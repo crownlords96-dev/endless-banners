@@ -366,7 +366,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop"]:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -581,6 +581,7 @@ func render_side() -> void:
 		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
+	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
 	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
@@ -857,6 +858,8 @@ func _refresh_panel() -> void:
 		"arena": v_arena()
 		"quests": v_quests()
 		"map": v_map()
+		"wardrobe": v_wardrobe()
+		"style_shop": v_style_shop()
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -1223,6 +1226,7 @@ func v_hero() -> void:
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
+	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
@@ -1779,15 +1783,147 @@ func v_map() -> void:
 
 func _map_pick(stage: int) -> void:
 	var cur := int(Data.S["stage"])
-	var rg := Data.region(stage)
 	var what := "Boss keep" if stage % 5 == 0 else "Road stop"
 	if stage < cur:
-		toast("Stage %d · %s · %s · cleared" % [stage, rg["n"], what])
+		toast("Stage %d · %s · cleared" % [stage, what])
 	elif stage == cur:
 		var f: Dictionary = Data.S["foe"]
-		toast("Stage %d · %s · next: %s" % [stage, rg["n"], f["name"]])
+		toast("Stage %d · next: %s" % [stage, f["name"]])
 	else:
-		toast("Stage %d · %s · %s · %d stages ahead" % [stage, rg["n"], what, stage - cur])
+		toast("Stage %d · %s · %d ahead" % [stage, what, stage - cur])
+
+# ---------------- wardrobe and style shop ----------------
+func _hero_preview(look: Dictionary, size: float) -> Control:
+	var eq: Dictionary = Data.S["eq"]
+	var gear := {}
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
+	var tr := TextureRect.new()
+	tr.texture = Look.build(String(Data.S["cls"]), look, gear)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size * 0.6)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_child(tr)
+	return pc
+
+## Change the hero's looks. Free options and anything unlocked by a style bundle.
+func v_wardrobe() -> void:
+	panel = "wardrobe"
+	var look := Look.get_look()
+	begin_win(false)
+	add(head("Wardrobe"))
+	add(lbl("Your gear shows on your hero: rarer armour, helms and weapons shine in their rarity colour.", 14, DIM))
+	var pv := _hero_preview(look, 280.0)
+	pv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add(pv)
+	var groups := [["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
+		["Outfit", "outfit", Look.OUTFITS], ["Cloak", "cloak", Look.CLOAKS], ["Accessory", "acc", Look.ACCS]]
+	for gr in groups:
+		add(lbl(gr[0], 14, DIM))
+		var r := row()
+		for id in gr[2]:
+			var kind: String = gr[1]
+			var iid: String = id
+			var nm: String = gr[2][id][0]
+			var have := Look.owned(kind, iid)
+			var on: bool = String(look.get(kind, "")) == iid
+			var b: Button
+			if have:
+				b = btn(nm, func(): _set_look(kind, iid), "grn" if on else "alt")
+			else:
+				var bundle := Look.needs(kind, iid)
+				b = btn(nm + " · " + String(Store.BUNDLES[bundle]["n"]).split(" ")[0], func(): _show_bundle(bundle), "alt")
+				b.modulate = Color(1, 1, 1, 0.7)
+			if kind in ["hairc", "skin"] or (kind in ["outfit", "cloak"] and String(gr[2][id][1]) != ""):
+				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+				swi.fill(Color(gr[2][id][1]))
+				b.icon = ImageTexture.create_from_image(swi)
+			r.add_child(b)
+		add(r)
+	var hr := row()
+	hr.add_child(btn("Helm: " + ("shown" if bool(look.get("helm", true)) else "hidden"), func(): _set_look("helm", not bool(look.get("helm", true))), "alt"))
+	hr.add_child(btn("Style Shop", v_style_shop))
+	hr.add_child(btn("Close", close_win, "alt"))
+	add(hr)
+
+func _set_look(kind: String, v) -> void:
+	var look := Look.get_look()
+	if typeof(v) == TYPE_STRING and not Look.owned(kind, v):
+		return
+	look[kind] = v
+	Data.save_game()
+	Sfx.play("click")
+	v_wardrobe()
+
+func _show_bundle(id: String) -> void:
+	sel = id
+	v_style_shop()
+
+## Style bundles for real money. Cosmetic only: no power is sold.
+func v_style_shop() -> void:
+	panel = "style_shop"
+	begin_win(false)
+	add(head("Style Shop"))
+	add(lbl("Special bundles of outfits, cloaks and accessories. Looks only: they never change your stats.", 14, DIM))
+	if Store.test_mode():
+		add(box("[color=#ffd24a]Test mode.[/color] Purchases are free while the game is in testing. Real prices apply after release on Google Play."))
+	for id in Store.ORDER:
+		var bd: Dictionary = Store.BUNDLES[id]
+		var look := Look.get_look().duplicate()
+		for k in bd["look"]:
+			look[k] = bd["look"][k]
+		look["helm"] = false
+		var pc := PanelContainer.new()
+		var gold := bool(bd.get("best", false))
+		pc.add_theme_stylebox_override("panel", sb("#2a2310" if gold else "#1b2029", "#ffd24a" if (gold or sel == id) else "#46506a", 3, 10))
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		hb.add_child(_hero_preview(look, 120.0))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(lbl(String(bd["n"]) + ("  ★ Best value" if gold else ""), 17, GOLD if gold else Color.WHITE))
+		v.add_child(lbl(String(bd["d"]), 14, DIM))
+		var iid: String = id
+		if Store.owns(id):
+			v.add_child(btn("Owned · Wear it", func(): _wear_bundle(iid), "grn"))
+		else:
+			v.add_child(btn("Buy · %s" % Store.price(id), func(): _buy_bundle(iid)))
+		hb.add_child(v)
+		pc.add_child(hb)
+		add(pc)
+	var r := row()
+	r.add_child(btn("Restore purchases", _restore_bundles, "alt"))
+	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
+	r.add_child(btn("Close", close_win, "alt"))
+	add(r)
+
+func _buy_bundle(id: String) -> void:
+	Store.buy(id, func(ok: bool):
+		if ok:
+			Sfx.play("loot")
+			_wear_bundle(id)
+			toast("%s unlocked!" % Store.BUNDLES[id]["n"])
+		else:
+			toast("Purchase not completed.")
+		if panel == "style_shop":
+			v_style_shop())
+
+func _wear_bundle(id: String) -> void:
+	var look := Look.get_look()
+	for k in Store.BUNDLES[id]["look"]:
+		look[k] = Store.BUNDLES[id]["look"][k]
+	Data.save_game()
+	if panel == "style_shop":
+		v_style_shop()
+
+func _restore_bundles() -> void:
+	if Store.test_mode():
+		toast("Restoring works after release on Google Play.")
+		return
+	Store.restore(func(n: int): toast("Restored %d bundles." % n))
 
 func v_dummy() -> void:
 	panel = "dummy"
@@ -2389,6 +2525,25 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.3).timeout
 	await _shot("24_world_map", shots)
 	_map_pick(int(Data.S["stage"]) + 3)
+	close_win()
+	# wardrobe and style shop
+	v_wardrobe()
+	await _shot("25_wardrobe", shots)
+	_set_look("hair", "long")
+	_set_look("outfit", "royal")
+	if String(Look.get_look()["outfit"]) == "royal":
+		push_error("locked outfit was applied")
+	_set_look("outfit", "crimson")
+	v_style_shop()
+	await _shot("26_style_shop", shots)
+	var bought := [false]
+	Store.buy("royal", func(ok): bought[0] = ok)
+	await get_tree().create_timer(0.8).timeout
+	if not bought[0] or not Store.owns("royal"):
+		push_error("test purchase failed")
+	_wear_bundle("royal")
+	v_wardrobe()
+	await _shot("27_wardrobe_royal", shots)
 	close_win()
 	# progression: gear sets, second class, rebirth
 	var it_w: Dictionary = Data.S["eq"]["weapon"]
