@@ -39,6 +39,8 @@ var title_bg: TextureRect
 var fx: Control
 var fx_parts: Array = []
 var fx_kind := ""
+var social: RefCounted  # social_ui.gd: chat and profile screens
+const SOCIAL_PANELS := ["chat", "dm", "player", "profile"]
 
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
@@ -54,6 +56,7 @@ func _ready() -> void:
 	battle.changed.connect(_on_battle_changed)
 	battle.finished.connect(_on_finished)
 	_build_ui()
+	social = preload("res://scripts/social_ui.gd").new(self)
 	get_viewport().size_changed.connect(_on_resize)
 	set_view("title")
 	v_title()
@@ -366,7 +369,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena"] + SOCIAL_PANELS:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -431,7 +434,9 @@ func render_hud() -> void:
 	avs.set_content_margin_all(4)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		av.add_theme_stylebox_override(st, avs)
-	av.icon = tex("res://assets/portraits/%s.png" % S["cls"])
+	var prof := Social.me()
+	avs.border_color = Color(String(Social.frame_def(String(prof["frame"]))["c"]))
+	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
 	av.custom_minimum_size = Vector2(60, 60)
 	av.pressed.connect(_on_btn.bind(v_hero))
@@ -580,6 +585,7 @@ func render_side() -> void:
 	if Meta.arena_open():
 		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
 	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
@@ -823,6 +829,8 @@ func begin_win(wide := false) -> void:
 
 func close_win() -> void:
 	overlay.visible = false
+	if panel in SOCIAL_PANELS:
+		social.closed()
 	panel = ""
 	sel = ""
 	render_all()
@@ -838,6 +846,10 @@ func _refresh_panel() -> void:
 		"skills": v_skills()
 		"arena": v_arena()
 		"quests": v_quests()
+		"chat": social.v_chat()
+		"profile": social.v_edit()
+		"player": social.v_player(social.view_id)
+		"dm": social.open_dm(social.dm_with)
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -1170,7 +1182,7 @@ func v_hero() -> void:
 	var S = Data.S
 	var s := Data.stats()
 	begin_win(false)
-	add(_npc_head("res://assets/portraits/%s.png" % S["cls"], String(S["name"]), "Level %d %s · Best stage %d · %d wins" % [int(S["lvl"]), Data.CL[S["cls"]]["n"], int(S["best"]), int(S["wins"])]))
+	add(social.profile_card(Social.me(), true))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 24)
@@ -1190,6 +1202,7 @@ func v_hero() -> void:
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
+	r.add_child(btn("Edit profile", v_profile, "grn"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
@@ -1975,7 +1988,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k: int = ev.keycode
-	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"]:
+	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"] + SOCIAL_PANELS:
 		close_win()
 		return
 	if panel != "":
@@ -2001,7 +2014,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] and view == "hub":
+		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] + SOCIAL_PANELS and view == "hub":
 			close_win()
 		elif view == "battle" and not battle.busy:
 			to_village()
@@ -2014,6 +2027,12 @@ func _on_battle_changed() -> void:
 func _on_btn(cb: Callable) -> void:
 	Sfx.play("click")
 	cb.call()
+
+func v_chat() -> void:
+	social.v_chat()
+
+func v_profile() -> void:
+	social.v_edit()
 
 func _go_menu() -> void:
 	set_view("title")
@@ -2214,6 +2233,52 @@ func _autotest(shots: bool) -> void:
 	await get_tree().process_frame
 	close_win()
 	await _shot("18_village_hud", shots)
+	# social: profile, chat, moderation (offline preview mode in CI)
+	if Social.clean("you are a fuck1ng idiot") == "you are a fuck1ng idiot" or not Social.has_bad("visit www.spam.com"):
+		push_error("chat filter did not mask bad words or links")
+	v_hero()
+	await _shot("19_hero_profile", shots)
+	Data.S["best"] = maxi(int(Data.S["best"]), 30)
+	v_profile()
+	social.draft["bio"] = "Spears forever. Arena at night."
+	social._pick("frame", "silver")
+	social._pick("icon", "boss_infantry")
+	await _shot("20_edit_profile", shots)
+	social._save_edit()
+	if String(Data.S["profile"]["frame"]) != "silver" or String(Social.me()["bio"]) == "":
+		push_error("profile not saved")
+	close_win()
+	v_chat()
+	await _shot("21_chat_rules", shots)
+	social._agree()
+	social.input.text = "Hello world chat!"
+	social._send("global")
+	await get_tree().process_frame
+	await _shot("22_chat_world", shots)
+	var mine_ok := false
+	for msg in Social.messages("global"):
+		if String(msg["body"]) == "Hello world chat!":
+			mine_ok = true
+	if not mine_ok:
+		push_error("chat message not sent")
+	Social._sent.clear()
+	social.open_dm("bot-aria")
+	social.input.text = "hi Aria, any tips?"
+	social._send(Social.dm_channel("bot-aria"))
+	await get_tree().create_timer(3.0).timeout
+	await _shot("23_chat_private", shots)
+	if Social.messages(Social.dm_channel("bot-aria")).size() < 2:
+		push_error("private chat reply missing")
+	social.v_player("bot-borin")
+	await _shot("24_player_card", shots)
+	social._block("bot-borin")
+	for msg in Social.messages("global"):
+		if String(msg["from"]) == "bot-borin":
+			push_error("blocked player still visible")
+	social._set_tab("private")
+	await _shot("25_chat_inbox", shots)
+	close_win()
+	Social.reset()
 	await _puppet_sheet(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
