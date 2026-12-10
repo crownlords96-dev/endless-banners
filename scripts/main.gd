@@ -34,6 +34,9 @@ var draft_name := ""
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
+var fx: Control
+var fx_parts: Array = []
+var fx_kind := ""
 
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
@@ -219,6 +222,13 @@ func _build_ui() -> void:
 	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_bg.visible = false
 	root.add_child(title_bg)
+	# seasonal event weather (snow, petals, embers, leaves)
+	fx = Control.new()
+	fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.visible = false
+	fx.draw.connect(_draw_fx)
+	root.add_child(fx)
 	# HUD
 	var hm := MarginContainer.new()
 	hm.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -294,7 +304,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena"]:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -306,6 +316,7 @@ func set_view(v: String) -> void:
 	hub.demo = v == "title"
 	hub.visible = v != "battle"
 	title_bg.visible = v == "title"
+	_update_fx()
 	battle.show_battle(v == "battle")
 	if v == "title":
 		Sfx.music("title")
@@ -541,6 +552,7 @@ func _refresh_panel() -> void:
 		"create": v_create()
 		"title": v_title()
 		"skills": v_skills()
+		"arena": v_arena()
 		"quests": v_quests()
 
 func add(c: Control) -> void:
@@ -1069,6 +1081,7 @@ func v_quests() -> void:
 	Meta.refresh_day()
 	begin_win(false)
 	add(head("Daily"))
+	add(_event_box())
 	add(lbl("Login reward", 14, DIM))
 	var days := HBoxContainer.new()
 	days.add_theme_constant_override("separation", 4)
@@ -1326,7 +1339,11 @@ func v_board() -> void:
 	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
 	var r := row()
 	r.add_child(btn("Take the road", start_battle))
+	if Meta.arena_open():
+		r.add_child(btn("Arena", v_arena, "alt"))
 	r.add_child(btn("Not yet", close_win, "alt"))
+	if not Meta.arena_open():
+		add(lbl("The Arena opens after you clear stage %d." % (Meta.ARENA_UNLOCK - 1), 14, DIM))
 	add(r)
 
 func v_dummy() -> void:
@@ -1362,9 +1379,154 @@ func start_battle() -> void:
 	battle.start(Data.S["foe"])
 	set_view("battle")
 
+func _update_fx() -> void:
+	var ev := Meta.event()
+	var on: bool = not ev.is_empty() and view in ["hub", "battle"]
+	fx.visible = on
+	fx_kind = String(ev.get("fx", "")) if on else ""
+	if on and fx_parts.is_empty():
+		for i in 60:
+			fx_parts.append(Vector3(randf(), randf(), randf()))
+
+func _process(delta: float) -> void:
+	if fx == null or not fx.visible:
+		return
+	var up := fx_kind == "embers"
+	for i in fx_parts.size():
+		var q: Vector3 = fx_parts[i]
+		var sp := (0.03 + q.z * 0.04) * delta
+		q.y = fposmod(q.y + (-sp if up else sp), 1.0)
+		q.x = fposmod(q.x + sin(q.y * 12.0 + q.z * 6.0) * 0.0008, 1.0)
+		fx_parts[i] = q
+	fx.queue_redraw()
+
+func _draw_fx() -> void:
+	var w := vw()
+	var h := vh()
+	var col := Color(1, 1, 1, 0.8)
+	match fx_kind:
+		"petals": col = Color("#ffc2dccc")
+		"embers": col = Color("#ffb04acc")
+		"leaves": col = Color("#d9822bcc")
+	for q in fx_parts:
+		var sz := 2.0 + floorf(q.z * 3.0)
+		fx.draw_rect(Rect2(floorf(q.x * w), floorf(q.y * h), sz, sz if fx_kind != "leaves" else sz * 0.6), col)
+
+# ---------- arena ----------
+func v_arena() -> void:
+	panel = "arena"
+	var a := Meta.arena()
+	begin_win(false)
+	add(head("Arena"))
+	add(lbl("A weekly ladder of %d computer champions. Beat a champion up to three places above you to take their rank. It resets every Monday and your best rank earns a reward. Duels against real players online are planned for a later update." % Meta.ARENA_SIZE, 14, DIM))
+	var wr := Meta.week_reward(int(a.get("prev_best", 0)))
+	if not bool(a.get("claimed_prev", true)) and not wr.is_empty():
+		add(btn("Claim last week's reward (best rank %d)" % int(a["prev_best"]), _claim_week, "grn"))
+	var me := int(a["rank"])
+	add(rt("Your rank: [color=#f2b03a]%s[/color] · Best this week: %s · Free challenges today: [color=#ffffff]%d/%d[/color]" % ["Unranked" if me > Meta.ARENA_SIZE else "#%d" % me, "none" if int(a["best"]) > Meta.ARENA_SIZE else "#%d" % int(a["best"]), maxi(0, Meta.arena_left()), Meta.ARENA_FREE], 15))
+	var show := [1, 2, 3]
+	for r in range(maxi(4, me - 4), mini(Meta.ARENA_SIZE, me + 1) + 1):
+		if not r in show:
+			show.append(r)
+	for r in show:
+		var f := Meta.champion(r)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		h.add_child(lbl("#%d" % r, 15, GOLD if r <= 3 else INK, F_HEAD_B, false))
+		h.add_child(img("res://assets/icons/%s.png" % f["cls"], 22))
+		var nl := lbl("%s · %s · HP %d · ATK %d" % [f["name"], Data.CL[f["cls"]]["n"], int(f["hp"]), int(f["atk"])], 14, INK, F_BODY)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(nl)
+		var rr: int = r
+		if r < me and r >= me - 3:
+			h.add_child(btn("Fight", func(): start_arena(rr), "red", Meta.arena_left() <= 0))
+		add(h)
+	if Meta.arena_left() <= 0:
+		var ah := HBoxContainer.new()
+		var al := lbl("Out of challenges for today. Optional: watch an ad for one more.", 14, DIM)
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ah.add_child(al)
+		ah.add_child(btn("Watch ad", _ad_arena, "alt", not Ads.ready_to_show()))
+		add(ah)
+	add(btn("Close", close_win, "alt"))
+
+func start_arena(r: int) -> void:
+	if Meta.arena_left() <= 0:
+		return
+	overlay.visible = false
+	panel = ""
+	battle.start(Meta.champion(r))
+	set_view("battle")
+
+func _back_to_arena() -> void:
+	set_view("hub")
+	v_arena()
+
+func _claim_week() -> void:
+	var r := Meta.claim_week_reward()
+	if r.is_empty():
+		return
+	Sfx.play("loot")
+	toast("Weekly Arena reward: +%d gold%s" % [int(r["gold"]), (", " + Data.gem_name(r["gem"])) if r.has("gem") else ""])
+	render_all()
+	v_arena()
+
+func _ad_arena() -> void:
+	Ads.show_rewarded(func(ok: bool):
+		if ok:
+			var a := Meta.arena()
+			a["used"] = int(a["used"]) - 1
+			Data.save_game()
+		v_arena())
+
+# ---------- seasonal event ----------
+func _event_box() -> Control:
+	var ev := Meta.event()
+	var v := VBoxContainer.new()
+	if ev.is_empty():
+		return v
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", String(ev["c"]), 2, 10))
+	var b := VBoxContainer.new()
+	b.add_child(lbl("Event · %s" % ev["n"], 16, Color(ev["c"]), F_HEAD_B))
+	b.add_child(lbl(String(ev["d"]), 14, DIM))
+	b.add_child(lbl("Crown Shards: %d" % Meta.shards(), 15, Color.WHITE, F_BODY))
+	var r := row()
+	for slot in Data.SLOT_ORDER:
+		var ss: String = slot
+		r.add_child(btn("Legendary %s · %d" % [Data.SLOTS[ss], Meta.SHARD_ITEM], func(): _buy_event_item(ss), "alt", Meta.shards() < Meta.SHARD_ITEM))
+	r.add_child(btn("Flawless gem · %d" % Meta.SHARD_GEM, _buy_event_gem, "alt", Meta.shards() < Meta.SHARD_GEM))
+	b.add_child(r)
+	pc.add_child(b)
+	v.add_child(pc)
+	return v
+
+func _buy_event_item(slot: String) -> void:
+	var it := Meta.buy_event_item(slot)
+	if it.is_empty():
+		return
+	Sfx.play("loot")
+	toast("%s added to your pack." % it["name"])
+	v_quests()
+
+func _buy_event_gem() -> void:
+	var g := Meta.buy_event_gem()
+	if g == "":
+		return
+	Sfx.play("gem")
+	toast("Got a %s." % Data.gem_name(g))
+	v_quests()
+
 func _on_finished(won: bool) -> void:
 	var S = Data.S
 	var n: int = battle.n
+	if int(battle.e.get("arena", 0)) > 0:
+		var ar := Meta.arena_result(won, int(battle.e["arena"]))
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"]}
+		Sfx.play("win" if won else "lose")
+		render_all()
+		v_result()
+		return
 	if won:
 		var s := Data.stats()
 		var boss := n % 5 == 0
@@ -1395,6 +1557,10 @@ func _on_finished(won: bool) -> void:
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
+		if not Meta.event().is_empty():
+			var sh := 3 if boss else 1
+			Meta.add_shards(sh)
+			result["shards"] = sh
 		Sfx.play("win")
 		Data.save_game()
 		battle.show_beams(loot)
@@ -1409,13 +1575,25 @@ func _on_finished(won: bool) -> void:
 func v_result() -> void:
 	panel = "result"
 	var r := result
+	if r.get("arena", false):
+		begin_win(false)
+		add(head("Arena victory" if r["win"] else "Arena defeat", 22, GOOD if r["win"] else BAD))
+		if r["win"]:
+			add(rt("You beat %s. [color=#f2b03a]+%d gold[/color] · Your rank: [color=#f2b03a]#%d[/color]" % [r["name"], int(r["gold"]), int(r["rank"])], 16))
+		else:
+			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
+		var ar := row()
+		ar.add_child(btn("Back to the Arena", _back_to_arena))
+		ar.add_child(btn("Return to village", to_village, "alt"))
+		add(ar)
+		return
 	if not r["win"]:
 		begin_win(false)
 		add(head("Defeated", 22, BAD))
 		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
-		if not battle.revived and Ads.ready_to_show():
+		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
 			rr.add_child(btn("Watch an ad to revive", _ad_revive, "grn"))
 		rr.add_child(btn("Try again", start_battle))
 		rr.add_child(btn("Return to village", to_village, "alt"))
@@ -1425,6 +1603,8 @@ func v_result() -> void:
 	begin_win(true)
 	add(head("Victory · Stage %d" % int(r["n"]), 22, GOOD))
 	add(rt("[color=#f2b03a]+%d gold[/color] · +%d XP%s" % [r["gold"], r["xp"], (" · [color=#f2b03a]Level up! Now level %d[/color]" % int(Data.S["lvl"])) if r["lv"] > 0 else ""], 16))
+	if int(r.get("shards", 0)) > 0:
+		add(rt("[color=%s]+%d Crown Shards[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["shards"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
 		var gh := HBoxContainer.new()
 		gh.add_theme_constant_override("separation", 8)
@@ -1511,7 +1691,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k: int = ev.keycode
-	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests"]:
+	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"]:
 		close_win()
 		return
 	if panel != "":
@@ -1724,6 +1904,29 @@ func _autotest(shots: bool) -> void:
 	if not Meta.import_code(code) or [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()] != before:
 		push_error("save transfer code round trip failed")
 	close_win()
+	# arena
+	Data.S["best"] = maxi(int(Data.S["best"]), 10)
+	v_arena()
+	await _shot("16_arena", shots)
+	var before_used := int(Meta.arena()["used"])
+	start_arena(Meta.ARENA_SIZE)
+	Engine.time_scale = 8.0
+	var g2 := 0
+	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 400:
+		g2 += 1
+		if battle.busy:
+			await get_tree().process_frame
+			continue
+		await battle.do_turn("skill" if battle.p["en"] >= 4 else ("heavy" if battle.p["en"] >= 2 else "strike"))
+	var w2 := 0
+	while panel != "result" and w2 < 600:
+		w2 += 1
+		await get_tree().process_frame
+	Engine.time_scale = 1.0
+	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
+		push_error("arena result not recorded")
+	await _shot("17_arena_result", shots)
+	to_village()
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 

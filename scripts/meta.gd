@@ -86,6 +86,7 @@ const QUESTS := [
 	{"id": "sell", "t": "Sell %d items", "n": [3, 6]},
 	{"id": "socket", "t": "Socket %d gem", "n": [1, 1]},
 	{"id": "potion", "t": "Drink %d potions", "n": [2, 3]},
+	{"id": "arena", "t": "Win %d Arena duels", "n": [1, 2]},
 ]
 const LOGIN_DAYS := 7
 
@@ -103,7 +104,7 @@ func refresh_day() -> void:
 	var d: Dictionary = Data.S.get("daily", {})
 	var t := today()
 	if String(d.get("day", "")) != t:
-		var pool := QUESTS.duplicate()
+		var pool := QUESTS.filter(func(q): return q["id"] != "arena" or arena_open())
 		pool.shuffle()
 		var qs := []
 		for q in pool.slice(0, 3):
@@ -234,3 +235,149 @@ func import_code(code: String) -> bool:
 	Data.S = d
 	Data.save_game()
 	return true
+
+# ---------------- arena ----------------
+## The Arena is an offline ladder of 20 computer champions that resets every
+## week. Beat the champion above you to take their rank. Online duels against
+## real players need a game server and are not part of this version.
+const ARENA_SIZE := 20
+const ARENA_FREE := 5
+const ARENA_UNLOCK := 6
+const ARENA_TITLES := ["the Bold", "the Swift", "Ironhand", "the Red", "of the Gate", "Oathkeeper", "the Grey", "Stormborn", "the Quiet", "Ashblade"]
+
+func week() -> String:
+	var d := Time.get_date_dict_from_system()
+	var t := Time.get_unix_time_from_datetime_dict(d)
+	var monday := t - ((int(d["weekday"]) + 6) % 7) * 86400
+	return Time.get_date_string_from_unix_time(monday)
+
+func arena() -> Dictionary:
+	var a: Dictionary = Data.S.get("arena", {})
+	var w := week()
+	if String(a.get("week", "")) != w:
+		var last_best := int(a.get("best", 0))
+		a = {"week": w, "rank": ARENA_SIZE + 1, "best": ARENA_SIZE + 1, "day": "", "used": 0, "prev_best": last_best, "claimed_prev": last_best == 0}
+		Data.S["arena"] = a
+	if String(a.get("day", "")) != today():
+		a["day"] = today()
+		a["used"] = 0
+	return a
+
+func arena_open() -> bool:
+	return int(Data.S["best"]) >= ARENA_UNLOCK - 1
+
+func arena_left() -> int:
+	return ARENA_FREE - int(arena()["used"])
+
+## The champion holding rank r (1 is the top). Same names all week.
+func champion(r: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(week() + ":" + str(r))
+	var cls: String = Data.ORDER[rng.randi() % Data.ORDER.size()]
+	var nm: String = Data.NAMES[rng.randi() % Data.NAMES.size()] + " " + ARENA_TITLES[rng.randi() % ARENA_TITLES.size()]
+	var base := maxi(3, int(Data.S["best"]))
+	var st := maxi(2, int(round(base * (0.55 + (ARENA_SIZE - r) * 0.035))))
+	var f := Data.mk_foe(st)
+	var c: Dictionary = Data.CL[cls]
+	var k := pow(1.03, st - 1) * (0.8 + 0.15 * (st - 1))
+	f["cls"] = cls
+	f["name"] = nm
+	f["boss"] = false
+	f["hp"] = int(round(c["hp"] * k * 1.1))
+	f["atk"] = int(round(c["atk"] * k))
+	f["arena"] = r
+	return f
+
+func arena_reward(r: int) -> int:
+	return 30 + int(Data.S["stage"]) * 4 + (ARENA_SIZE - r) * 6
+
+func arena_result(won: bool, r: int) -> Dictionary:
+	var a := arena()
+	a["used"] = int(a["used"]) + 1
+	var out := {"won": won, "rank": int(a["rank"]), "gold": 0}
+	if won:
+		if r < int(a["rank"]):
+			a["rank"] = r
+			a["best"] = mini(int(a["best"]), r)
+		var g := arena_reward(r)
+		Data.S["gold"] = int(Data.S["gold"]) + g
+		out["gold"] = g
+		out["rank"] = int(a["rank"])
+		track("arena")
+	Data.save_game()
+	return out
+
+func week_reward(best: int) -> Dictionary:
+	if best <= 0 or best > ARENA_SIZE:
+		return {}
+	var r := {"gold": 100 + (ARENA_SIZE - best) * 40}
+	if best <= 3:
+		r["gem"] = Data.roll_gem(int(Data.S["stage"]) + 30)
+	elif best <= 10:
+		r["gem"] = Data.roll_gem(int(Data.S["stage"]))
+	return r
+
+func claim_week_reward() -> Dictionary:
+	var a := arena()
+	if bool(a.get("claimed_prev", true)):
+		return {}
+	var r := week_reward(int(a.get("prev_best", 0)))
+	a["claimed_prev"] = true
+	if r.has("gold"):
+		Data.S["gold"] = int(Data.S["gold"]) + int(r["gold"])
+	if r.has("gem"):
+		Data.add_gem(r["gem"])
+	Data.save_game()
+	return r
+
+# ---------------- seasonal events ----------------
+## Events follow the calendar. While one runs, every duel win gives Crown
+## Shards (bosses give 3), which buy event rewards in the Daily panel.
+const EVENTS := [
+	{"id": "winter", "n": "Winter Crown", "months": [12, 1], "c": "#a8d8ff", "fx": "snow",
+		"d": "Snow falls on the road. Win duels to collect Crown Shards."},
+	{"id": "spring", "n": "Spring Tourney", "months": [4], "c": "#ffb3d1", "fx": "petals",
+		"d": "Petals drift over the tourney grounds. Win duels to collect Crown Shards."},
+	{"id": "summer", "n": "Sunfire Festival", "months": [7], "c": "#ffd36a", "fx": "embers",
+		"d": "The festival fires burn all month. Win duels to collect Crown Shards."},
+	{"id": "harvest", "n": "Harvest Moon", "months": [10], "c": "#ff9a4a", "fx": "leaves",
+		"d": "Leaves fall under the harvest moon. Win duels to collect Crown Shards."},
+]
+
+func event() -> Dictionary:
+	var m := int(Time.get_date_dict_from_system()["month"])
+	for e in EVENTS:
+		if m in e["months"]:
+			return e
+	return {}
+
+func shards() -> int:
+	return int(Data.S.get("shards", 0))
+
+func add_shards(n: int) -> void:
+	Data.S["shards"] = shards() + n
+
+const SHARD_ITEM := 30
+const SHARD_GEM := 12
+
+func buy_event_item(slot: String) -> Dictionary:
+	if shards() < SHARD_ITEM:
+		return {}
+	add_shards(-SHARD_ITEM)
+	var it := Data.mk_item(slot, maxi(1, int(Data.S["best"])), 3, Data.S["cls"])
+	it["name"] = String(event().get("n", "Event")) + " " + String(it["type"])
+	if Data.S["inv"].size() >= Data.PACKMAX:
+		var x = Data.S["inv"].pop_front()
+		Data.S["gold"] = int(Data.S["gold"]) + Data.sell_val(x)
+	Data.S["inv"].append(it)
+	Data.save_game()
+	return it
+
+func buy_event_gem() -> String:
+	if shards() < SHARD_GEM:
+		return ""
+	add_shards(-SHARD_GEM)
+	var g := "%s:1" % Data.pick(Data.GEM_ORDER)
+	Data.add_gem(g)
+	Data.save_game()
+	return g
