@@ -497,7 +497,7 @@ func add(c: Control) -> void:
 func v_title() -> void:
 	panel = "title"
 	begin_win(false)
-	add(head("Endless Banners", 40))
+	add(head("Crown 96", 40))
 	add(lbl("Raise a hero in a quiet village, then take the road and duel your way through endless stages. Read your foe, strike at the right moment, and forge the gear you win.", 16, DIM))
 	var r := row()
 	if Data.S != null:

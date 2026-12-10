@@ -1,4 +1,4 @@
-# Publishing Endless Banners
+# Publishing Crown 96
 
 Google Play comes first. The project is already set up for the Apple App Store too, so iOS can follow
 without changing the game.
@@ -43,7 +43,7 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 **Artifacts**. Every build gets a higher version code automatically, as Google Play requires.
 
 ### 5. Create the app in Play Console
-1. **Create app**: name "Endless Banners", type Game, Free.
+1. **Create app**: name "Crown 96", type Game, Free.
 2. Fill in **App content**: privacy policy URL (required; the game stores saves only on the device and
    collects no data), ads (none), content rating questionnaire (fantasy violence), target audience,
    data safety form (no data collected).
@@ -53,13 +53,13 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
    opt-in link. After 14 days, apply for production access.
 5. **Production**: upload the bundle, roll out, and wait for review (usually a few days).
 
-The package name is `com.endlessbanners.game`. It can't change after the first upload, so change it in
+The package name is `com.crown96.game`. It can't change after the first upload, so change it in
 `export_presets.cfg` before then if you want a different one.
 
 ## Part 2: Apple App Store (after Google Play)
 
 What is already ready in the project:
-- iOS export preset with bundle id `com.endlessbanners.game`, version and 1024px icon.
+- iOS export preset with bundle id `com.crown96.game`, version and 1024px icon.
 - Portrait layout that adapts to any phone size, touch controls, and no external services.
 - A build job that exports the **Xcode project** on a macOS runner: **Run workflow** and tick
   **ios_project**, then download `endless-banners-ios-xcode`.

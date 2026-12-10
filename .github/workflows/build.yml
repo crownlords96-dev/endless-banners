@@ -60,7 +60,7 @@ jobs:
             w=${size%x*}; h=${size#*x}
             timeout 300 xvfb-run -a -s "-screen 0 ${w}x${h}x24" godot --path . --rendering-driver opengl3 --resolution ${size} -- --shots 2>&1 | tee ci/shots_${size}.log || true
             mkdir -p ci/shots_${size}
-            cp ~/.local/share/godot/app_userdata/Endless\ Banners/shots/*.png ci/shots_${size}/ 2>/dev/null || true
+            cp ~/.local/share/godot/app_userdata/Crown\ 96/shots/*.png ci/shots_${size}/ 2>/dev/null || true
           done
 
       - name: Export Android debug APK
@@ -195,7 +195,7 @@ jobs:
         run: |
           mkdir -p build/ios
           "$GODOT" --headless --path . --import > /dev/null 2>&1 || true
-          "$GODOT" --headless --path . --export-release "iOS" build/ios/EndlessBanners.xcodeproj 2>&1 | tee ios.log
+          "$GODOT" --headless --path . --export-release "iOS" build/ios/Crown96.xcodeproj 2>&1 | tee ios.log
           ls -la build/ios
       - name: Upload Xcode project
         uses: actions/upload-artifact@v4
