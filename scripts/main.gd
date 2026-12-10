@@ -1,0 +1,1244 @@
+extends Node
+## Main controller: builds the whole UI in code and switches between title, village and duel.
+
+const INK := Color("#efe6d2")
+const DIM := Color("#a9a293")
+const GOLD := Color("#f2b03a")
+const GOOD := Color("#8fe08a")
+const BAD := Color("#ff7a66")
+const PRI := Color("#c7aefc")
+
+var F_BODY: Font
+var F_HEAD: Font
+var F_HEAD_B: Font
+
+var hub: Node2D
+var battle: Node2D
+var ui: CanvasLayer
+var root: Control
+var hud: PanelContainer
+var hud_box: HBoxContainer
+var duel: HBoxContainer
+var bottom_wrap: HBoxContainer
+var bottom: VBoxContainer
+var overlay: ColorRect
+var win: PanelContainer
+var win_box: VBoxContainer
+var scroll: ScrollContainer
+
+var view := "title"
+var panel := ""
+var sel := ""
+var pick_cls := "knight"
+var draft_name := ""
+var result := {}
+var sb_cache := {}
+
+func _ready() -> void:
+	F_BODY = load("res://assets/fonts/pixelify.woff2")
+	F_HEAD = load("res://assets/fonts/silkscreen.woff2")
+	F_HEAD_B = load("res://assets/fonts/silkscreen_bold.woff2")
+	hub = load("res://scripts/hub.gd").new()
+	add_child(hub)
+	battle = load("res://scripts/battle.gd").new()
+	add_child(battle)
+	battle.show_battle(false)
+	hub.npc_opened.connect(open_npc)
+	hub.near_changed.connect(func(_id): render_bottom())
+	battle.changed.connect(_on_battle_changed)
+	battle.finished.connect(_on_finished)
+	_build_ui()
+	get_viewport().size_changed.connect(_on_resize)
+	set_view("title")
+	v_title()
+	var args := OS.get_cmdline_user_args()
+	if "--smoke" in args or "--shots" in args:
+		_autotest("--shots" in args)
+
+# ================= styles =================
+func sb(bg: String, border: String, bw := 3, pad := 8) -> StyleBoxFlat:
+	var key := "%s%s%d%d" % [bg, border, bw, pad]
+	if sb_cache.has(key):
+		return sb_cache[key]
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(bg)
+	s.border_color = Color(border)
+	s.set_border_width_all(bw)
+	s.set_content_margin_all(pad)
+	sb_cache[key] = s
+	return s
+
+func _theme() -> Theme:
+	var th := Theme.new()
+	th.default_font = F_BODY
+	th.default_font_size = 16
+	th.set_stylebox("panel", "PanelContainer", sb("#1b2029", "#46506a"))
+	th.set_color("font_color", "Label", INK)
+	th.set_stylebox("normal", "Button", sb("#c8432f", "#ff8a6a", 2, 10))
+	th.set_stylebox("hover", "Button", sb("#d85540", "#ffa080", 2, 10))
+	th.set_stylebox("pressed", "Button", sb("#a8321f", "#ff8a6a", 2, 10))
+	th.set_stylebox("disabled", "Button", sb("#4a2a26", "#6a4a40", 2, 10))
+	th.set_stylebox("focus", "Button", sb("#00000000", "#f2b03a", 2, 10))
+	th.set_font("font", "Button", F_HEAD_B)
+	th.set_font_size("font_size", "Button", 13)
+	th.set_color("font_color", "Button", Color.WHITE)
+	th.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.4))
+	th.set_stylebox("normal", "LineEdit", sb("#0b0e14", "#46506a", 2, 10))
+	th.set_stylebox("focus", "LineEdit", sb("#0b0e14", "#f2b03a", 2, 10))
+	th.set_font_size("font_size", "LineEdit", 18)
+	th.set_stylebox("background", "ProgressBar", sb("#0b0e14", "#0b0e14", 2, 0))
+	th.set_stylebox("fill", "ProgressBar", sb("#3c6fd0", "#3c6fd0", 0, 0))
+	th.set_color("default_color", "RichTextLabel", INK)
+	th.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	return th
+
+func vw() -> float:
+	return get_viewport().get_visible_rect().size.x
+
+func vh() -> float:
+	return get_viewport().get_visible_rect().size.y
+
+# ================= widgets =================
+func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if font != null:
+		l.add_theme_font_override("font", font)
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func head(text: String, size := 22, col := GOLD) -> Label:
+	return lbl(text.to_upper(), size, col, F_HEAD_B)
+
+func rt(bb: String, size := 15, font: Font = null) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.text = bb
+	r.add_theme_font_size_override("normal_font_size", size)
+	if font != null:
+		r.add_theme_font_override("normal_font", font)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+func hexs(c: Color) -> String:
+	return "#" + c.to_html(false)
+
+func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.custom_minimum_size = Vector2(0, 46)
+	b.disabled = disabled
+	if kind == "alt":
+		b.add_theme_stylebox_override("normal", sb("#2c3342", "#56607a", 2, 10))
+		b.add_theme_stylebox_override("hover", sb("#38405a", "#6a7490", 2, 10))
+		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
+		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
+	elif kind == "grn":
+		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
+		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
+		b.add_theme_stylebox_override("pressed", sb("#256644", "#6fd09a", 2, 10))
+		b.add_theme_stylebox_override("disabled", sb("#22302a", "#3a4a40", 2, 10))
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+func row() -> HFlowContainer:
+	var r := HFlowContainer.new()
+	r.add_theme_constant_override("h_separation", 8)
+	r.add_theme_constant_override("v_separation", 8)
+	return r
+
+func box(bb: String) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 10))
+	pc.add_child(rt(bb))
+	return pc
+
+func bar(v: float, mx: float, text: String, kind := "") -> Control:
+	var pb := ProgressBar.new()
+	pb.min_value = 0
+	pb.max_value = maxf(1.0, mx)
+	pb.value = clampf(v, 0, mx)
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 20)
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := "#3c6fd0"
+	if kind == "hp": fill = "#c8432f"
+	elif kind == "en": fill = "#e19a1c"
+	pb.add_theme_stylebox_override("fill", sb(fill, fill, 0, 0))
+	var l := lbl(text.to_upper(), 11, Color.WHITE, F_HEAD_B, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 3)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pb.add_child(l)
+	return pb
+
+func tex(path: String) -> Texture2D:
+	return load(path)
+
+func img(path: String, size: float) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = tex(path)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = Vector2(size, size)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+func framed(path: String, size: float) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#2a2018", "#a8713a", 3, 0))
+	pc.add_child(img(path, size))
+	return pc
+
+# ================= layout =================
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	root = Control.new()
+	root.theme = _theme()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(root)
+	# HUD
+	var hm := MarginContainer.new()
+	hm.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	for s in ["left", "right", "top"]:
+		hm.add_theme_constant_override("margin_" + s, 8)
+	hm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hm)
+	hud_box = HBoxContainer.new()
+	hud_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_box.add_theme_constant_override("separation", 8)
+	hm.add_child(hud_box)
+	duel = HBoxContainer.new()
+	duel.add_theme_constant_override("separation", 8)
+	duel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dm := MarginContainer.new()
+	dm.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	for s in ["left", "right", "top"]:
+		dm.add_theme_constant_override("margin_" + s, 8)
+	dm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dm.add_child(duel)
+	root.add_child(dm)
+	# bottom bar
+	var bm := MarginContainer.new()
+	bm.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bm.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	for s in ["left", "right", "bottom"]:
+		bm.add_theme_constant_override("margin_" + s, 8)
+	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bm)
+	bottom_wrap = HBoxContainer.new()
+	bottom_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bm.add_child(bottom_wrap)
+	bottom = VBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 6)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_wrap.add_child(bottom)
+	# window overlay
+	overlay = ColorRect.new()
+	overlay.color = Color(0.02, 0.02, 0.04, 0.8)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.gui_input.connect(_on_overlay_input)
+	root.add_child(overlay)
+	var om := MarginContainer.new()
+	om.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for s in ["left", "right", "top", "bottom"]:
+		om.add_theme_constant_override("margin_" + s, 12)
+	om.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(om)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	om.add_child(scroll)
+	var center := HBoxContainer.new()
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+	var vc := VBoxContainer.new()
+	vc.alignment = BoxContainer.ALIGNMENT_CENTER
+	vc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_child(vc)
+	win = PanelContainer.new()
+	win.add_theme_stylebox_override("panel", sb("#1b2029", "#46506a", 4, 16))
+	vc.add_child(win)
+	win_box = VBoxContainer.new()
+	win_box.add_theme_constant_override("separation", 10)
+	win.add_child(win_box)
+
+func _on_resize() -> void:
+	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
+	if panel != "":
+		_refresh_panel()
+
+func _on_overlay_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"]:
+		close_win()
+
+func set_view(v: String) -> void:
+	view = v
+	hub.active = v == "hub"
+	hub.demo = v == "title"
+	hub.visible = v != "battle"
+	battle.show_battle(v == "battle")
+	if v != "battle":
+		hub.cam.make_current()
+	render_all()
+
+func render_all() -> void:
+	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
+	render_hud()
+	render_bottom()
+	render_duel()
+
+func clear(c: Node) -> void:
+	for ch in c.get_children():
+		c.remove_child(ch)
+		ch.queue_free()
+
+# ================= HUD / bottom / duel =================
+func render_hud() -> void:
+	clear(hud_box)
+	if view != "hub" or Data.S == null:
+		return
+	var S = Data.S
+	var por := framed("res://assets/portraits/%s.png" % S["cls"], 56)
+	hud_box.add_child(por)
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 3)
+	iv.custom_minimum_size.x = 150
+	iv.add_child(lbl("%s · LV %d" % [String(S["name"]).to_upper(), int(S["lvl"])], 12, GOLD, F_HEAD_B, false))
+	iv.add_child(lbl("◆ %d gold" % int(S["gold"]), 15, GOLD))
+	iv.add_child(bar(S["xp"], Data.xp_need(S["lvl"]), "XP %d/%d" % [int(S["xp"]), Data.xp_need(S["lvl"])]))
+	info.add_child(iv)
+	hud_box.add_child(info)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_box.add_child(sp)
+	var b1 := btn("Sound on" if Data.sound_on else "Muted", toggle_sound, "alt")
+	b1.custom_minimum_size = Vector2(0, 36)
+	hud_box.add_child(b1)
+	var b2 := btn("Menu", _go_menu, "alt")
+	b2.custom_minimum_size = Vector2(0, 36)
+	hud_box.add_child(b2)
+
+func toggle_sound() -> void:
+	Data.sound_on = not Data.sound_on
+	Data.save_game()
+	render_hud()
+
+func hot(icon: String, num: int, label: String, cb: Callable, disabled := false, skill := false) -> Button:
+	var b := Button.new()
+	b.icon = tex(icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.text = "%d %s" % [num, label]
+	b.add_theme_font_override("font", F_BODY)
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_color_override("font_color", DIM)
+	b.custom_minimum_size = Vector2(0, 64)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.disabled = disabled
+	var border := "#f2b03a" if skill else "#3a3f4e"
+	b.add_theme_stylebox_override("normal", sb("#141821", border, 2, 6))
+	b.add_theme_stylebox_override("hover", sb("#1c2230", border, 2, 6))
+	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 6))
+	b.add_theme_stylebox_override("disabled", sb("#101218", "#2a2e38", 2, 6))
+	b.pressed.connect(cb)
+	return b
+
+func render_bottom() -> void:
+	clear(bottom)
+	if view == "hub" and Data.S != null:
+		var S = Data.S
+		var s := Data.stats()
+		if hub.near != "":
+			var nm := ""
+			for n in hub.NPCS:
+				if n["id"] == hub.near:
+					nm = n["name"]
+			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
+			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near)))
+		var bars := HBoxContainer.new()
+		bars.add_theme_constant_override("separation", 6)
+		var b1 := bar(s["hp"], s["hp"], "HP %d" % s["hp"], "hp")
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b2 := bar(1, 1, "Stage %d" % int(S["stage"]))
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bars.add_child(b1)
+		bars.add_child(b2)
+		bottom.add_child(bars)
+		var hb := _hotbar()
+		hb.add_child(hot("res://assets/icons/bag.png", 1, "Bag", _open_bag))
+		hb.add_child(hot("res://assets/icons/hero.png", 2, "Hero", v_hero))
+		hb.add_child(hot("res://assets/icons/potion.png", 3, "Potions %d" % int(S["potions"]), func(): toast("Potions are used in duels. You have %d." % int(S["potions"]))))
+		hb.add_child(hot("res://assets/icons/flee.png", 4, "Road", hub.go_to_road))
+		return
+	if view == "battle" and not battle.p.is_empty():
+		var p: Dictionary = battle.p
+		var lg := battle.log_lines.slice(maxi(0, battle.log_lines.size() - 2))
+		lg.reverse()
+		var logp := PanelContainer.new()
+		logp.add_theme_stylebox_override("panel", sb("#0b0e14cc", "#0b0e14cc", 0, 6))
+		logp.add_child(lbl("\n".join(lg), 14))
+		bottom.add_child(logp)
+		var bars := HBoxContainer.new()
+		bars.add_theme_constant_override("separation", 6)
+		var b1 := bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp")
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b2 := bar(p["en"], 5, "Energy %d/5" % p["en"], "en")
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bars.add_child(b1)
+		bars.add_child(b2)
+		bottom.add_child(bars)
+		var hb := _hotbar()
+		hb.add_child(hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike")))
+		hb.add_child(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")))
+		hb.add_child(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")))
+		hb.add_child(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true))
+		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
+		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
+
+func _hotbar() -> HBoxContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#2a2018", "#6b4423", 3, 5))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	pc.add_child(hb)
+	bottom.add_child(pc)
+	return hb
+
+func render_duel() -> void:
+	clear(duel)
+	if view != "battle" or battle.p.is_empty():
+		return
+	var p: Dictionary = battle.p
+	var e: Dictionary = battle.e
+	var m := Data.matchup(p["cls"], e["cls"])
+	var c1 := PanelContainer.new()
+	c1.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+	c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v1 := VBoxContainer.new()
+	v1.add_child(head(String(p["name"]), 13))
+	v1.add_child(lbl(Data.CL[p["cls"]]["n"] + (" · Rallied" if p["buff"] > 0 else ""), 13, DIM))
+	v1.add_child(lbl(m["t"], 12, GOOD if m["k"] == "good" else (BAD if m["k"] == "bad" else DIM)))
+	c1.add_child(v1)
+	duel.add_child(c1)
+	var c2 := PanelContainer.new()
+	c2.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+	c2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v2 := VBoxContainer.new()
+	v2.add_theme_constant_override("separation", 4)
+	v2.add_child(head(String(e["name"]), 13))
+	v2.add_child(bar(e["hp"], e["max"], "%d/%d" % [e["hp"], e["max"]], "hp"))
+	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
+	if not battle.busy and e["hp"] > 0:
+		v2.add_child(rt("Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()], 13))
+	c2.add_child(v2)
+	duel.add_child(c2)
+
+func toast(text: String) -> void:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#1b2029", "#f2b03a", 2, 10))
+	pc.add_child(lbl(text, 15, INK, null, false))
+	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	pc.position.y = 86
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(pc)
+	await get_tree().process_frame
+	pc.position.x = (vw() - pc.size.x) / 2.0
+	var tw := create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(pc.queue_free)
+
+# ================= windows =================
+func begin_win(wide := false) -> void:
+	clear(win_box)
+	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
+	overlay.visible = true
+	scroll.scroll_vertical = 0
+	render_all()
+
+func close_win() -> void:
+	overlay.visible = false
+	panel = ""
+	sel = ""
+	render_all()
+
+func _refresh_panel() -> void:
+	match panel:
+		"bag": v_bag()
+		"smith": v_smith()
+		"shop": v_shop()
+		"hero": v_hero()
+		"create": v_create()
+		"title": v_title()
+
+func add(c: Control) -> void:
+	win_box.add_child(c)
+
+func v_title() -> void:
+	panel = "title"
+	begin_win(false)
+	add(head("Endless Banners", 40))
+	add(lbl("Raise a hero in a quiet village, then take the road and duel your way through endless stages. Read your foe, strike at the right moment, and forge the gear you win.", 16, DIM))
+	var r := row()
+	if Data.S != null:
+		r.add_child(btn("Continue: %s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
+		r.add_child(btn("New hero", _ask_new, "alt"))
+	else:
+		r.add_child(btn("Create your hero", v_create))
+	r.add_child(btn("How to play", v_help, "alt"))
+	add(r)
+
+func _help_done(back_to: String) -> void:
+	if Data.S != null and view == "hub" and back_to != "title":
+		close_win()
+	else:
+		v_title()
+
+func _retreat() -> void:
+	if not battle.busy:
+		to_village()
+
+func _continue() -> void:
+	if Data.S["loot"] != null:
+		result = {"win": true, "n": int(Data.S["stage"]) - 1, "gold": 0, "xp": 0, "lv": 0}
+		set_view("hub")
+		v_result()
+	else:
+		to_village()
+
+func _ask_new() -> void:
+	panel = "confirm"
+	begin_win(false)
+	add(head("Start over?"))
+	add(lbl("This replaces %s and all progress." % Data.S["name"], 16, DIM))
+	var r := row()
+	r.add_child(btn("Yes, start over", _new_confirmed))
+	r.add_child(btn("Cancel", v_title, "alt"))
+	add(r)
+
+func v_help() -> void:
+	var back_to := panel
+	panel = "help"
+	begin_win(false)
+	add(head("How to play"))
+	add(box("[color=#ffffff]Village.[/color] Tap the ground to walk, or use the arrow keys. Tap a person to talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	var r := row()
+	r.add_child(btn("Got it", _help_done.bind(back_to)))
+	add(r)
+
+func v_create() -> void:
+	panel = "create"
+	var c: Dictionary = Data.CL[pick_cls]
+	begin_win(true)
+	add(head("Create your hero"))
+	add(lbl("Hero name", 14, DIM))
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 8)
+	var le := LineEdit.new()
+	le.text = draft_name
+	le.max_length = 16
+	le.placeholder_text = "Name your hero"
+	le.custom_minimum_size = Vector2(0, 46)
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.text_changed.connect(func(tx): draft_name = tx)
+	le.text_submitted.connect(func(_tx): _start_game())
+	nr.add_child(le)
+	nr.add_child(btn("Random", _random_name.bind(le), "alt"))
+	add(nr)
+	var grid := GridContainer.new()
+	grid.columns = 2 if vw() < 700 else 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for k in Data.ORDER:
+		var b := Button.new()
+		b.icon = tex("res://assets/portraits/%s.png" % k)
+		b.expand_icon = true
+		b.text = Data.CL[k]["n"].to_upper()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var on := k == pick_cls
+		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
+		b.add_theme_color_override("font_color", GOLD)
+		b.pressed.connect(_pick_class.bind(k))
+		grid.add_child(b)
+	add(grid)
+	add(box("[color=#f2b03a]%s[/color] · %s\nHealth %d · Attack %d · Defense %d · Crit %d%%\nWeapon: %s (%.2f attack speed)\nSkill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [
+		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
+		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	var r := row()
+	r.add_child(btn("Begin the journey", _start_game))
+	r.add_child(btn("Back", v_title, "alt"))
+	add(r)
+
+func _start_game() -> void:
+	var nm := draft_name.strip_edges()
+	if nm == "":
+		nm = Data.pick(Data.NAMES)
+	Data.new_hero(nm, pick_cls)
+	hub.hero = Vector2(15.5, 12.5)
+	close_win()
+	set_view("hub")
+	toast("Welcome to the village. Tap the ground to walk.")
+
+# ---------- item tooltip ----------
+func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
+	var rc := Data.rcol(it["rar"])
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#14171e", "#4b5468", 3, 12))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var nm := String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else "")
+	var t1 := lbl(nm.to_upper(), 18, rc, F_HEAD_B)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t1)
+	var t2 := lbl(String(Data.RAR[int(it["rar"])]["n"]).to_upper(), 12, rc, F_HEAD_B)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t2)
+	v.add_child(HSeparator.new())
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	top.add_child(framed(Data.icon_path(it), 52))
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.add_child(lbl(String(it["type"]).to_upper(), 12, INK, F_HEAD))
+	if it["slot"] == "weapon":
+		var dps := Data.val(it, "dps")
+		var avg := dps / float(it["spd"])
+		hv.add_child(lbl("DPS", 12, INK, F_HEAD))
+		hv.add_child(rt("[color=#ffffff]%.1f[/color]%s" % [dps, _diff(it, cmp, "dps")], 24, F_HEAD_B))
+		hv.add_child(lbl("%d–%d DAMAGE" % [int(round(avg * 0.75)), int(round(avg * 1.25))], 12, INK, F_HEAD))
+		hv.add_child(lbl("%.2f ATTACK SPEED" % float(it["spd"]), 12, INK, F_HEAD))
+	else:
+		var is_def: bool = it["st"].has("def")
+		hv.add_child(lbl("ARMOR" if is_def else "CRIT CHANCE", 12, INK, F_HEAD))
+		hv.add_child(lbl((Data.fmt(Data.val(it, "def"))) if is_def else (Data.fmt(Data.val(it, "cc")) + "%"), 24, Color.WHITE, F_HEAD_B))
+	top.add_child(hv)
+	v.add_child(top)
+	v.add_child(HSeparator.new())
+	var pri := []
+	var bon := []
+	var skl := []
+	for k in it["base"]:
+		if k == "dps":
+			continue
+		pri.append(Data.line_for(k, Data.val(it, k)) + _diff(it, cmp, k))
+	for k in it["aff"]:
+		var s: String = Data.line_for(k, Data.val(it, k)) + ("" if k == "start" else _diff(it, cmp, k))
+		var g: String = Data.AFF_GROUP[k]
+		if g == "p": pri.append(s)
+		elif g == "b": bon.append(s)
+		else: skl.append(s)
+	var bb := ""
+	if pri.size() > 0:
+		bb += "PRIMARY\n" + _list(pri, "#c7aefc")
+	if bon.size() > 0:
+		bb += "BONUS\n" + _list(bon, "#8fe08a")
+	if skl.size() > 0:
+		bb += "SKILL STATS\n" + _list(skl, "#8fd4e0")
+	if bb != "":
+		v.add_child(rt(bb.strip_edges(), 12, F_HEAD))
+		v.add_child(HSeparator.new())
+	v.add_child(rt("[color=#a9a293]SELL VALUE: [/color][color=#f2b03a]%d[/color][color=#a9a293]   FORGE +%d/10   ITEM LEVEL %d[/color]" % [Data.sell_val(it), int(it["plus"]), int(it["lvl"])], 12, F_HEAD))
+	return pc
+
+func _list(a: Array, col: String) -> String:
+	var s := ""
+	for x in a:
+		s += "[color=#6b7385]◆[/color] [color=%s]%s[/color]\n" % [col, String(x).to_upper()]
+	return s + "\n"
+
+func _diff(it: Dictionary, cmp, k: String) -> String:
+	if cmp == null or cmp == it:
+		return ""
+	var other := Data.val(cmp, k) if cmp["st"].has(k) else 0.0
+	var d := Data.r1(Data.val(it, k) - other)
+	if d == 0.0:
+		return ""
+	return " [color=%s](%s%s)[/color]" % ["#8fe08a" if d > 0 else "#ff7a66", "+" if d > 0 else "", Data.fmt(d)]
+
+func cell(it: Dictionary, cb: Callable, tag := "") -> Button:
+	var b := Button.new()
+	b.icon = tex(Data.icon_path(it))
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(58, 58)
+	b.tooltip_text = String(it["name"])
+	var border := "#ffffff" if sel == str(it["id"]) else String(Data.RAR[int(it["rar"])]["c"])
+	b.add_theme_stylebox_override("normal", sb("#141821", border, 2, 8))
+	b.add_theme_stylebox_override("hover", sb("#1c2230", border, 2, 8))
+	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 8))
+	b.text = tag
+	b.add_theme_font_size_override("font_size", 10)
+	b.pressed.connect(_on_cell.bind(str(it["id"]), cb))
+	return b
+
+func _split(left: Control, right: Control) -> Control:
+	if vw() >= 760:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		right.custom_minimum_size.x = 330
+		h.add_child(left)
+		h.add_child(right)
+		return h
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(left)
+	v.add_child(right)
+	return v
+
+func _npc_head(img_path: String, title: String, quote: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.add_child(framed(img_path, 72))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(head(title))
+	v.add_child(lbl(quote, 15, DIM))
+	h.add_child(v)
+	return h
+
+func _gold_line() -> Label:
+	return lbl("◆ %d gold" % int(Data.S["gold"]), 16, GOLD, null, false)
+
+func v_bag() -> void:
+	panel = "bag"
+	var S = Data.S
+	if sel != "" and Data.find_item(sel).is_empty():
+		sel = ""
+	var f := Data.find_item(sel) if sel != "" else {}
+	begin_win(true)
+	var left := VBoxContainer.new()
+	left.add_child(head("Bag"))
+	left.add_child(lbl("Equipped", 14, DIM))
+	var eqr := HFlowContainer.new()
+	for k in Data.SLOT_ORDER:
+		if S["eq"].get(k) != null:
+			eqr.add_child(cell(S["eq"][k], v_bag, ""))
+		else:
+			var e := Button.new()
+			e.text = Data.SLOTS[k]
+			e.disabled = true
+			e.custom_minimum_size = Vector2(58, 58)
+			e.add_theme_font_size_override("font_size", 9)
+			e.add_theme_stylebox_override("disabled", sb("#141821", "#3a3f4e", 2, 4))
+			eqr.add_child(e)
+	left.add_child(eqr)
+	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX], 14, DIM))
+	if S["inv"].size() > 0:
+		var pr := HFlowContainer.new()
+		for it in S["inv"]:
+			pr.add_child(cell(it, v_bag))
+		left.add_child(pr)
+	else:
+		left.add_child(lbl("Empty. Win duels to earn spoils.", 15, DIM))
+	left.add_child(lbl("Visit the Blacksmith to forge items and the Merchant to sell them.", 14, DIM))
+	var right := VBoxContainer.new()
+	if not f.is_empty():
+		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
+		if not f["eq"]:
+			var id := str(f["it"]["id"])
+			right.add_child(btn("Equip", _equip_from_bag.bind(id), "grn"))
+	else:
+		right.add_child(box("Tap an item to see its details."))
+	add(_split(left, right))
+	add(btn("Close", close_win, "alt"))
+
+func v_hero() -> void:
+	panel = "hero"
+	var S = Data.S
+	var s := Data.stats()
+	begin_win(false)
+	add(_npc_head("res://assets/portraits/%s.png" % S["cls"], String(S["name"]), "Level %d %s · Best stage %d · %d wins" % [int(S["lvl"]), Data.CL[S["cls"]]["n"], int(S["best"]), int(S["wins"])]))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 24)
+	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
+		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
+		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
+	for pair in L:
+		var hb := HBoxContainer.new()
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var a := lbl(pair[0], 15, DIM, null, false)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(a)
+		hb.add_child(lbl(str(pair[1]), 15, Color.WHITE, null, false))
+		g.add_child(hb)
+	add(g)
+	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	var r := row()
+	r.add_child(btn("Close", close_win, "alt"))
+	r.add_child(btn("How to play", v_help, "alt"))
+	add(r)
+
+func v_smith() -> void:
+	panel = "smith"
+	if sel != "" and Data.find_item(sel).is_empty():
+		sel = ""
+	var f := Data.find_item(sel) if sel != "" else {}
+	begin_win(true)
+	add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Your gear", 14, DIM))
+	var pr := HFlowContainer.new()
+	for it in Data.all_items():
+		pr.add_child(cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else ""))
+	left.add_child(pr)
+	var right := VBoxContainer.new()
+	if not f.is_empty():
+		var it: Dictionary = f["it"]
+		right.add_child(tip_card(it))
+		var c := Data.forge_cost(it)
+		var maxed := int(it["plus"]) >= 10
+		var id := str(it["id"])
+		right.add_child(btn("Fully forged" if maxed else "Forge +%d · %d gold" % [int(it["plus"]) + 1, c], func(): _forge(id), "red", maxed or int(Data.S["gold"]) < c))
+	else:
+		right.add_child(box("Pick an item to forge."))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+func _forge(id: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty():
+		return
+	var it: Dictionary = f["it"]
+	var c := Data.forge_cost(it)
+	if int(Data.S["gold"]) < c or int(it["plus"]) >= 10:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - c
+	it["plus"] = int(it["plus"]) + 1
+	Data.save_game()
+	Sfx.play("anvil")
+	toast("%s is now +%d." % [it["name"], int(it["plus"])])
+	v_smith()
+
+func v_shop() -> void:
+	panel = "shop"
+	var S = Data.S
+	var it = null
+	for x in S["inv"]:
+		if str(x["id"]) == sel:
+			it = x
+	if it == null:
+		sel = ""
+	var pc := Data.pot_cost()
+	begin_win(true)
+	add(_npc_head("res://assets/portraits/merchant.png", "Merchant Pell", "\"Potions for the road, coin for your spare loot. Fair prices, mostly.\""))
+	var pot := HBoxContainer.new()
+	pot.add_theme_constant_override("separation", 10)
+	pot.add_child(img("res://assets/icons/potion.png", 32))
+	var pl := lbl("Health Potion: heals 40% in a duel. You carry %d/%d." % [int(S["potions"]), Data.POTMAX], 15)
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pot.add_child(pl)
+	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
+	add(pot)
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Sell from your pack", 14, DIM))
+	if S["inv"].size() > 0:
+		var pr := HFlowContainer.new()
+		for x in S["inv"]:
+			pr.add_child(cell(x, v_shop))
+		left.add_child(pr)
+		var junk := 0
+		for x in S["inv"]:
+			if int(x["rar"]) == 0:
+				junk += Data.sell_val(x)
+		if junk > 0:
+			left.add_child(btn("Sell all Common · %d gold" % junk, _sell_junk, "alt"))
+	else:
+		left.add_child(lbl("Your pack is empty.", 15, DIM))
+	var right := VBoxContainer.new()
+	if it != null:
+		right.add_child(tip_card(it, S["eq"].get(it["slot"])))
+		var id := str(it["id"])
+		right.add_child(btn("Sell · %d gold" % Data.sell_val(it), _sell_from_shop.bind(id)))
+	else:
+		right.add_child(box("Pick an item to sell. Equipped items stay with you."))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+func _buy_potion() -> void:
+	var c := Data.pot_cost()
+	if int(Data.S["gold"]) < c or int(Data.S["potions"]) >= Data.POTMAX:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - c
+	Data.S["potions"] = int(Data.S["potions"]) + 1
+	Data.save_game()
+	Sfx.play("coin")
+	v_shop()
+
+func _sell_junk() -> void:
+	var keep := []
+	var g := 0
+	for x in Data.S["inv"]:
+		if int(x["rar"]) == 0:
+			g += Data.sell_val(x)
+		else:
+			keep.append(x)
+	Data.S["inv"] = keep
+	Data.S["gold"] = int(Data.S["gold"]) + g
+	Data.save_game()
+	Sfx.play("coin")
+	sel = ""
+	toast("Sold for %d gold." % g)
+	v_shop()
+
+func v_board() -> void:
+	panel = "board"
+	var f: Dictionary = Data.S["foe"]
+	var m := Data.matchup(Data.S["cls"], f["cls"])
+	var s := Data.stats()
+	begin_win(false)
+	add(head("The Road · Stage %d" % int(f["stage"])))
+	add(lbl(Data.region(f["stage"])["n"] + (" · Boss stage" if f["boss"] else ""), 15, GOLD if f["boss"] else DIM))
+	var mc := "#8fe08a" if m["k"] == "good" else ("#ff7a66" if m["k"] == "bad" else "#a9a293")
+	add(box("[color=#ffffff]%s[/color]\n%s · Health %d · Attack %d · Defense %d\n[color=%s]%s[/color]" % [f["name"], Data.CL[f["cls"]]["n"], int(f["hp"]), int(f["atk"]), int(f["def"]), mc, m["t"]]))
+	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
+	var r := row()
+	r.add_child(btn("Take the road", start_battle))
+	r.add_child(btn("Not yet", close_win, "alt"))
+	add(r)
+
+func v_dummy() -> void:
+	panel = "dummy"
+	begin_win(false)
+	add(head("Training Dummy"))
+	add(lbl("A straw soldier covered in old cuts. A carved note reads:", 15, DIM))
+	add(box("Watch the foe's [color=#f2b03a]Next[/color] move. Guard against Heavy Blows and skills, hit hard when they guard or strike, and save 4 energy for your own skill. Bosses wait at every 5th stage, and a new land begins every 10."))
+	var r := row()
+	r.add_child(btn("Leave", close_win, "alt"))
+	r.add_child(btn("How to play", v_help, "alt"))
+	add(r)
+
+func open_npc(id: String) -> void:
+	if view != "hub":
+		return
+	sel = ""
+	hub.path = []
+	Sfx.play("click")
+	match id:
+		"smith": v_smith()
+		"shop": v_shop()
+		"board": v_board()
+		"dummy": v_dummy()
+
+# ---------- battle flow ----------
+func start_battle() -> void:
+	if Data.S["loot"] != null:
+		toast("Choose your spoils first.")
+		return
+	overlay.visible = false
+	panel = ""
+	battle.start(Data.S["foe"])
+	set_view("battle")
+
+func _on_finished(won: bool) -> void:
+	var S = Data.S
+	var n: int = battle.n
+	if won:
+		var s := Data.stats()
+		var boss := n % 5 == 0
+		var gold := int(round((15 + n * 6) * (2.0 if boss else 1.0) * (1.0 + s["gold"] / 100.0)))
+		var xp := int(round((20 + n * 8) * (1.5 if boss else 1.0) * (1.0 + s["xp"] / 100.0)))
+		S["gold"] = int(S["gold"]) + gold
+		S["xp"] = int(S["xp"]) + xp
+		S["wins"] = int(S["wins"]) + 1
+		var lv := 0
+		while int(S["xp"]) >= Data.xp_need(S["lvl"]):
+			S["xp"] = int(S["xp"]) - Data.xp_need(S["lvl"])
+			S["lvl"] = int(S["lvl"]) + 1
+			lv += 1
+		S["stage"] = n + 1
+		S["best"] = maxi(int(S["best"]), n)
+		var slots := Data.SLOT_ORDER.duplicate()
+		slots.shuffle()
+		var loot := []
+		for k in slots.slice(0, 3):
+			loot.append(Data.mk_item(k, n, Data.roll_rar(boss), S["cls"]))
+		S["loot"] = loot
+		S["foe"] = Data.mk_foe(n + 1)
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv}
+		Sfx.play("win")
+	else:
+		result = {"win": false, "n": n}
+		Sfx.play("lose")
+	Data.save_game()
+	render_all()
+	v_result()
+
+func v_result() -> void:
+	panel = "result"
+	var r := result
+	if not r["win"]:
+		begin_win(false)
+		add(head("Defeated", 22, BAD))
+		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
+		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
+		var rr := row()
+		rr.add_child(btn("Try again", start_battle))
+		rr.add_child(btn("Return to village", to_village, "alt"))
+		add(rr)
+
+		return
+	begin_win(true)
+	add(head("Victory · Stage %d" % int(r["n"]), 22, GOOD))
+	add(rt("[color=#f2b03a]+%d gold[/color] · +%d XP%s" % [r["gold"], r["xp"], (" · [color=#f2b03a]Level up! Now level %d[/color]" % int(Data.S["lvl"])) if r["lv"] > 0 else ""], 16))
+	if Data.S["loot"] == null:
+		add(btn("To the village", to_village))
+		return
+	add(head("Choose your spoils", 16))
+	var full: bool = Data.S["inv"].size() >= Data.PACKMAX
+	var grid := GridContainer.new()
+	grid.columns = 3 if vw() >= 760 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for it in Data.S["loot"]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(tip_card(it, Data.S["eq"].get(it["slot"])))
+		var br := row()
+		var id := str(it["id"])
+		br.add_child(btn("Equip", func(): _take_loot(id, true), "grn"))
+		br.add_child(btn("Keep", func(): _take_loot(id, false), "alt", full))
+		col.add_child(br)
+		grid.add_child(col)
+	add(grid)
+	add(lbl(("Your pack is full. " if full else "") + "Numbers in brackets compare with what you wear now. Swapped gear goes to your pack.", 14, DIM))
+	var g := 0
+	for it in Data.S["loot"]:
+		g += Data.sell_val(it)
+	add(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"))
+
+func _take_loot(id: String, equip: bool) -> void:
+	var S = Data.S
+	var it = null
+	for x in S["loot"]:
+		if str(x["id"]) == id:
+			it = x
+	if it == null:
+		return
+	if equip:
+		var old = S["eq"].get(it["slot"])
+		if old != null:
+			S["inv"].append(old)
+		S["eq"][it["slot"]] = it
+	else:
+		if S["inv"].size() >= Data.PACKMAX:
+			toast("Your pack is full.")
+			return
+		S["inv"].append(it)
+	if S["inv"].size() > Data.PACKMAX:
+		var x = S["inv"].pop_front()
+		S["gold"] = int(S["gold"]) + Data.sell_val(x)
+		toast("Pack full: sold %s." % x["name"])
+	S["loot"] = null
+	Data.save_game()
+	Sfx.play("coin")
+	to_village()
+
+func _skip_loot() -> void:
+	var g := 0
+	for it in Data.S["loot"]:
+		g += Data.sell_val(it)
+	Data.S["gold"] = int(Data.S["gold"]) + int(round(g / 2.0))
+	Data.S["loot"] = null
+	Data.save_game()
+	Sfx.play("coin")
+	to_village()
+
+func to_village() -> void:
+	overlay.visible = false
+	panel = ""
+	hub.place_at_gate()
+	set_view("hub")
+
+# ================= keys =================
+func _unhandled_input(ev: InputEvent) -> void:
+	if not (ev is InputEventKey and ev.pressed and not ev.echo):
+		return
+	var k: int = ev.keycode
+	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy"]:
+		close_win()
+		return
+	if panel != "":
+		return
+	if view == "battle":
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion"}
+		if acts.has(k):
+			battle.do_turn(acts[k])
+		elif k == KEY_6 and not battle.busy:
+			to_village()
+	elif view == "hub":
+		if (k == KEY_E or k == KEY_ENTER or k == KEY_SPACE) and hub.near != "":
+			open_npc(hub.near)
+		elif k == KEY_1:
+			sel = ""
+			v_bag()
+		elif k == KEY_2:
+			v_hero()
+		elif k == KEY_4:
+			hub.go_to_road()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] and view == "hub":
+			close_win()
+		elif view == "battle" and not battle.busy:
+			to_village()
+
+# ================= small callbacks =================
+func _on_battle_changed() -> void:
+	render_duel()
+	render_bottom()
+
+func _on_btn(cb: Callable) -> void:
+	Sfx.play("click")
+	cb.call()
+
+func _go_menu() -> void:
+	set_view("title")
+	v_title()
+
+func _open_bag() -> void:
+	sel = ""
+	v_bag()
+
+func _new_confirmed() -> void:
+	draft_name = ""
+	v_create()
+
+func _random_name(le: LineEdit) -> void:
+	draft_name = Data.pick(Data.NAMES)
+	le.text = draft_name
+
+func _pick_class(k: String) -> void:
+	pick_cls = k
+	v_create()
+
+func _on_cell(id: String, cb: Callable) -> void:
+	sel = id
+	Sfx.play("click")
+	cb.call()
+
+func _equip_from_bag(id: String) -> void:
+	Data.equip(id)
+	toast("Equipped.")
+	v_bag()
+
+func _sell_from_shop(id: String) -> void:
+	Data.sell(id)
+	Sfx.play("coin")
+	sel = ""
+	v_shop()
+
+# ================= automated test (used by CI) =================
+func _shot(name: String, shots: bool) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not shots:
+		return
+	var im := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	im.save_png("user://shots/%s.png" % name)
+	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+func _autotest(shots: bool) -> void:
+	await get_tree().create_timer(0.5).timeout
+	await _shot("01_title", shots)
+	Data.wipe()
+	v_create()
+	await _shot("02_create", shots)
+	pick_cls = "spears"
+	draft_name = "Tester"
+	_start_game()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("03_village", shots)
+	sel = str(Data.S["eq"]["weapon"]["id"])
+	v_smith()
+	await _shot("04_smith", shots)
+	v_shop()
+	sel = str(Data.S["eq"]["weapon"]["id"])
+	v_bag()
+	await _shot("05_bag", shots)
+	v_hero()
+	close_win()
+	Engine.time_scale = 8.0
+	var wins := 0
+	var losses := 0
+	for f in 6:
+		start_battle()
+		var guard := 0
+		while battle.p["hp"] > 0 and battle.e["hp"] > 0 and guard < 400:
+			guard += 1
+			if battle.busy:
+				await get_tree().process_frame
+				continue
+			var p: Dictionary = battle.p
+			var a := "strike"
+			if f == 0 and battle.turn_no == 2:
+				Engine.time_scale = 1.0
+				await _shot("06_battle", shots)
+				Engine.time_scale = 8.0
+			if p["hp"] < p["max"] * 0.3 and int(Data.S["potions"]) > 0:
+				a = "potion"
+			elif p["en"] >= 4:
+				a = "skill"
+			elif e_intent() in ["heavy", "skill"]:
+				a = "guard"
+			elif p["en"] >= 2:
+				a = "heavy"
+			await battle.do_turn(a)
+		var w := 0
+		while panel != "result" and w < 600:
+			w += 1
+			await get_tree().process_frame
+		if result.get("win", false):
+			wins += 1
+			if f == 0:
+				Engine.time_scale = 1.0
+				await _shot("07_victory", shots)
+				Engine.time_scale = 8.0
+			_take_loot(str(Data.S["loot"][0]["id"]), true)
+		else:
+			losses += 1
+			to_village()
+		await get_tree().process_frame
+	Engine.time_scale = 1.0
+	sel = ""
+	v_bag()
+	await _shot("08_bag_after", shots)
+	close_win()
+	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
+	get_tree().quit(0)
+
+func e_intent() -> String:
+	return String(battle.e.get("intent", "strike"))

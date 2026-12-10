@@ -1,0 +1,107 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -e
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          tpl="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tpl" /tmp/tpl
+          unzip -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$tpl/"
+          rm -f *.zip *.tpz
+          godot --version
+
+      - name: Import project
+        run: godot --headless --path . --import 2>&1 | tee import.log || true
+
+      - name: Smoke test (plays 6 duels automatically)
+        run: |
+          mkdir -p ci
+          timeout 600 godot --headless --path . -- --smoke 2>&1 | tee ci/smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid access|Invalid get index" ci/smoke.log; then echo "Script errors found"; exit 1; fi
+          grep -q "SMOKE OK" ci/smoke.log
+
+      - name: Screenshots
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          for size in 405x720 1280x720; do
+            w=${size%x*}; h=${size#*x}
+            timeout 300 xvfb-run -a -s "-screen 0 ${w}x${h}x24" godot --path . --rendering-driver opengl3 --resolution ${size} -- --shots 2>&1 | tee ci/shots_${size}.log || true
+            mkdir -p ci/shots_${size}
+            cp ~/.local/share/godot/app_userdata/Endless\ Banners/shots/*.png ci/shots_${size}/ 2>/dev/null || true
+          done
+
+      - name: Export Android debug APK
+        continue-on-error: true
+        run: |
+          set -e
+          mkdir -p build ~/.config/godot
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          cat > ~/.config/godot/editor_settings-4.5.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          EOT
+          sed -i 's/^ *//' ~/.config/godot/editor_settings-4.5.tres
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --path . --export-debug "Android" build/endless-banners-debug.apk 2>&1 | tee ci/android.log
+          ls -la build
+
+      - name: Export Web build
+        continue-on-error: true
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee ci/web.log
+          ls -la build/web
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: endless-banners-android-debug
+          path: build/endless-banners-debug.apk
+          if-no-files-found: warn
+
+      - name: Upload Web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: endless-banners-web
+          path: build/web
+          if-no-files-found: warn
+
+      - name: Publish test results to the ci-results branch
+        if: always()
+        run: |
+          cp import.log ci/ 2>/dev/null || true
+          ls -la build > ci/build_files.txt 2>&1 || true
+          cd ci
+          git init -q -b ci-results
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "CI results for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-results

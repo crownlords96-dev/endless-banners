@@ -1,0 +1,314 @@
+extends Node
+## Game data, formulas and save file. Autoloaded as "Data".
+
+const SAVE_PATH := "user://save.json"
+const PACKMAX := 16
+const POTMAX := 5
+
+const CL := {
+	"knight": {"n": "Knight", "hp": 110, "atk": 16, "def": 7, "crit": 8, "g": [12.0, 2.6, 1.1], "sk": "Charge",
+		"skd": "A mounted charge for 260% damage that breaks through guard.", "tag": "Fast, hard-hitting cavalry.",
+		"wt": "Lance", "wp": ["Lance", "War Lance", "Destrier Lance"], "spd": 0.9, "unit": "Rider"},
+	"infantry": {"n": "Infantry", "hp": 125, "atk": 13, "def": 9, "crit": 6, "g": [14.0, 2.2, 1.3], "sk": "Rally",
+		"skd": "Heal 30% of your health and gain +30% attack for 3 turns.", "tag": "Steady soldiers who outlast foes.",
+		"wt": "Sword", "wp": ["Shortsword", "Arming Sword", "Broadsword"], "spd": 1.4, "unit": "Footman"},
+	"spears": {"n": "Spears", "hp": 110, "atk": 14, "def": 8, "crit": 7, "g": [12.0, 2.4, 1.2], "sk": "Brace",
+		"skd": "Guard this turn and strike back for 150% when hit.", "tag": "Patient pikes that punish attackers.",
+		"wt": "Spear", "wp": ["Spear", "Pike", "Halberd"], "spd": 1.15, "unit": "Spearman"},
+	"shooters": {"n": "Shooters", "hp": 92, "atk": 15, "def": 5, "crit": 18, "g": [10.0, 2.7, 0.8], "sk": "Volley",
+		"skd": "Loose three arrows for 80% damage each. Each can crit.", "tag": "Fragile archers with deadly crits.",
+		"wt": "Bow", "wp": ["Shortbow", "Longbow", "Crossbow"], "spd": 1.6, "unit": "Archer"},
+	"armored": {"n": "Armored", "hp": 150, "atk": 11, "def": 13, "crit": 4, "g": [17.0, 1.9, 1.7], "sk": "Iron Wall",
+		"skd": "Take no damage this turn, then bash for 130%.", "tag": "Walls of steel that refuse to fall.",
+		"wt": "Hammer", "wp": ["Mace", "Warhammer", "Maul"], "spd": 0.85, "unit": "Ironclad"},
+}
+const ORDER := ["knight", "infantry", "spears", "shooters", "armored"]
+const BEATS := {"spears": "knight", "knight": "shooters", "shooters": "infantry", "infantry": "armored", "armored": "spears"}
+const LOSES := {"knight": "spears", "shooters": "knight", "infantry": "shooters", "armored": "infantry", "spears": "armored"}
+const RAR := [
+	{"n": "Common", "c": "#d6d0c2", "m": 1.0},
+	{"n": "Rare", "c": "#5fb4ff", "m": 1.3},
+	{"n": "Epic", "c": "#c58cff", "m": 1.65},
+	{"n": "Legendary", "c": "#f2b03a", "m": 2.1},
+	{"n": "Ancient Legendary", "c": "#ff7444", "m": 2.6},
+]
+const SLOTS := {"weapon": "Weapon", "armor": "Armor", "helm": "Helm", "charm": "Accessory"}
+const SLOT_ORDER := ["weapon", "armor", "helm", "charm"]
+const BASES := {"armor": ["Gambeson", "Mail Hauberk", "Plate Cuirass"], "helm": ["Cap", "Sallet", "Great Helm"],
+	"charm": ["Ring", "Amulet", "Banner Pin", "Signet", "War Horn"]}
+const PRE := [["Worn", "Plain", "Sturdy"], ["Fine", "Tempered", "Keen"], ["Runed", "Gilded", "Valiant"]]
+const UNIQ := ["Emberfall", "Thornwake", "Duskpiercer", "Galeheart", "Ironvow", "Starwhisper", "Ashen Promise",
+	"Kingsfall", "Hollowsong", "Sunder", "Brightmarrow", "Wolfsbane Oath"]
+const AFF_KEYS := ["str", "cc", "cd", "hp", "def", "gold", "xp", "leech", "skill", "guard", "start"]
+const AFF_GROUP := {"str": "p", "cc": "p", "cd": "p", "hp": "b", "def": "b", "gold": "b", "xp": "b", "leech": "b",
+	"skill": "s", "guard": "s", "start": "s"}
+const REG := [
+	{"n": "Greenmarch Fields", "sky": ["#6fb2e8", "#bfe3f5"], "m": ["#7d9fc0", "#5d8a6e"], "gr": "#5c9e44", "dt": "#8a6a44"},
+	{"n": "Ashen Plains", "sky": ["#6e5f72", "#d99a72"], "m": ["#8a6a68", "#5e4a48"], "gr": "#7a6a4a", "dt": "#5e4a38"},
+	{"n": "Frostfang Pass", "sky": ["#7aa8d8", "#e6f0f8"], "m": ["#b6c8dc", "#8aa2ba"], "gr": "#dfe9f0", "dt": "#9aaabb"},
+	{"n": "Sunken Marsh", "sky": ["#4f6e64", "#b8c690"], "m": ["#4a6658", "#36503f"], "gr": "#4f6a3a", "dt": "#3e4a2c"},
+	{"n": "Red Canyon", "sky": ["#d8744c", "#f6d090"], "m": ["#b45a3a", "#86402c"], "gr": "#b0703e", "dt": "#7a4a2a"},
+	{"n": "Moonlit Ruins", "sky": ["#141a3a", "#4a4c80"], "m": ["#30345e", "#22264a"], "gr": "#3a4a5a", "dt": "#262f3e"},
+]
+const ADJ := ["Bandit", "Rogue", "Hired", "Feral", "Grim", "Hollow", "Ember", "Exiled"]
+const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde", "Morrow", "Halvar", "Sabine"]
+const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
+const NAMES := ["Aldric", "Seren", "Tamsin", "Rook", "Idris", "Nadia", "Corvin", "Leira", "Bastian", "Zara", "Hakim", "Elowen"]
+const STAT_NAMES := {"hp": "Health", "atk": "Attack", "def": "Defense", "crit": "Crit chance"}
+
+var S = null  # the save, a Dictionary, or null when there is no hero yet
+var sound_on := true
+
+func _ready() -> void:
+	randomize()
+	load_game()
+
+# ---------------- helpers ----------------
+func r1(v: float) -> float:
+	return round(v * 10.0) / 10.0
+
+func rcol(rar) -> Color:
+	return Color(RAR[int(rar)]["c"])
+
+func region(n) -> Dictionary:
+	return REG[int((int(n) - 1) / 10) % REG.size()]
+
+func xp_need(l) -> int:
+	return int(round(50.0 * pow(float(l), 1.4)))
+
+func pick(a: Array):
+	return a[randi() % a.size()]
+
+# ---------------- items ----------------
+func aff_val(k: String, l: float, m: float) -> float:
+	match k:
+		"str": return (2.0 + l * 0.6) * m
+		"cc": return minf(10.0, 1.5 + m * 1.6)
+		"cd": return (8.0 + l * 0.4) * m
+		"hp": return (8.0 + l * 4.0) * m
+		"def": return (1.0 + l * 0.4) * m
+		"gold", "xp": return 4.0 + m * 5.0
+		"leech": return 1.0 + m * 1.5
+		"skill": return 3.0 + m * 5.0
+		"guard": return 3.0 + m * 3.0
+	return 1.0
+
+func line_for(k: String, v) -> String:
+	match k:
+		"str": return "+%s Strength" % fmt(v)
+		"cc": return "+%s%% Critical hit chance" % fmt(v)
+		"cd": return "Critical damage increased by %s%%" % fmt(v)
+		"hp": return "+%s Health" % fmt(v)
+		"def": return "+%s Armor" % fmt(v)
+		"gold": return "Find %s%% more gold" % fmt(v)
+		"xp": return "Gain %s%% more experience" % fmt(v)
+		"leech": return "Heal for %s%% of damage dealt" % fmt(v)
+		"skill": return "+%s%% Skill damage" % fmt(v)
+		"guard": return "+%s%% Guard strength" % fmt(v)
+		"start": return "Start duels with +1 energy"
+	return k
+
+func fmt(v) -> String:
+	var f := float(v)
+	if is_equal_approx(f, round(f)):
+		return str(int(round(f)))
+	return "%.1f" % f
+
+func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictionary:
+	var m: float = RAR[rar]["m"]
+	var tier := mini(2, int(l / 12.0))
+	var st := {}
+	var base := []
+	match slot:
+		"weapon":
+			st["dps"] = r1((4.0 + l * 1.5) * m)
+			base = ["dps"]
+		"armor":
+			st["def"] = round((2.0 + l * 0.7) * m)
+			st["hp"] = round((10.0 + l * 5.0) * m)
+			base = ["def", "hp"]
+		"helm":
+			st["def"] = round((1.0 + l * 0.45) * m)
+			st["hp"] = round((6.0 + l * 3.0) * m)
+			base = ["def", "hp"]
+		_:
+			st["cc"] = r1(minf(15.0, (2.0 + l * 0.2) * m))
+			st["str"] = round((1.0 + l * 0.5) * m)
+			base = ["cc", "str"]
+	var pool := []
+	for k in AFF_KEYS:
+		if not st.has(k):
+			pool.append(k)
+	pool.shuffle()
+	var aff := pool.slice(0, rar)
+	for k in aff:
+		var v := aff_val(k, l, m)
+		st[k] = r1(v) if (k == "cc" or k == "leech") else round(v)
+	var nm := ""
+	if rar >= 3:
+		nm = pick(UNIQ)
+	else:
+		var b := ""
+		if slot == "weapon":
+			b = CL[cls]["wp"][tier]
+		elif slot == "charm":
+			b = pick(BASES["charm"])
+		else:
+			b = BASES[slot][tier]
+		nm = pick(PRE[rar]) + " " + b
+	var type := "Accessory"
+	if slot == "weapon":
+		type = CL[cls]["wt"]
+	elif slot == "armor":
+		type = "Body Armor"
+	elif slot == "helm":
+		type = "Helm"
+	var id := str(Time.get_ticks_usec()) + str(randi() % 100000)
+	var plus := 0
+	if keep != null:
+		id = str(keep["id"])
+		plus = int(keep.get("plus", 0))
+	return {"v": 2, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
+		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0}
+
+func roll_rar(boss: bool) -> int:
+	var r := randf() * 100.0 - (12.0 if boss else 0.0)
+	if r < 1.5: return 4
+	if r < 5.0: return 3
+	if r < 16.0: return 2
+	if r < 46.0: return 1
+	return 0
+
+func val(it: Dictionary, k: String) -> float:
+	var x := float(it["st"][k])
+	if k == "start":
+		return x
+	var v := x * (1.0 + 0.12 * float(it["plus"]))
+	if k == "dps" or k == "cc" or k == "leech":
+		return r1(v)
+	return round(v)
+
+func forge_cost(it: Dictionary) -> int:
+	return int(round(18.0 * (float(it["lvl"]) + 1.0) * pow(1.35, float(it["plus"]))))
+
+func sell_val(it: Dictionary) -> int:
+	return int(round((5.0 + float(it["lvl"]) * 3.0) * (1.0 + float(it["rar"])) * (1.0 + float(it["plus"]) * 0.3)))
+
+func pot_cost() -> int:
+	return 15 + int(S["stage"]) * 3
+
+func icon_path(it: Dictionary) -> String:
+	return "res://assets/icons/%s_%d.png" % [String(it["type"]).to_lower().replace(" ", "_"), int(it["rar"])]
+
+# ---------------- hero ----------------
+func stats() -> Dictionary:
+	var c: Dictionary = CL[S["cls"]]
+	var l := float(int(S["lvl"]) - 1)
+	var s := {"hp": c["hp"] + c["g"][0] * l, "atk": c["atk"] + c["g"][1] * l, "def": c["def"] + c["g"][2] * l,
+		"crit": float(c["crit"]), "cd": 60.0, "gold": 0.0, "xp": 0.0, "leech": 0.0, "skill": 0.0, "guard": 0.0, "start": 0.0}
+	var mp := {"dps": "atk", "str": "atk", "cc": "crit"}
+	for k in S["eq"]:
+		var it = S["eq"][k]
+		if it == null:
+			continue
+		for t in it["st"]:
+			var key: String = mp.get(t, t)
+			s[key] = float(s.get(key, 0.0)) + val(it, t)
+	for t in s:
+		s[t] = int(round(s[t]))
+	s["crit"] = mini(60, s["crit"])
+	s["leech"] = mini(25, s["leech"])
+	s["guard"] = mini(60, s["guard"])
+	s["start"] = mini(2, s["start"])
+	return s
+
+func mk_foe(n: int) -> Dictionary:
+	var boss := n % 5 == 0
+	var cls: String = pick(ORDER)
+	var c: Dictionary = CL[cls]
+	var f := (0.8 + 0.15 * (n - 1)) * pow(1.02, n - 1)
+	var fd := (0.8 + 0.12 * (n - 1)) * pow(1.01, n - 1)
+	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + c["unit"])
+	return {"stage": n, "boss": boss, "cls": cls, "name": nm,
+		"hp": int(round(c["hp"] * f * (1.35 if boss else 1.0))), "atk": int(round(c["atk"] * f * (1.1 if boss else 1.0))),
+		"def": int(round(c["def"] * fd)), "crit": int(c["crit"]) + (5 if boss else 0), "rar": 3 if boss else mini(3, int(n / 12.0))}
+
+func matchup(a: String, b: String) -> Dictionary:
+	if BEATS[a] == b:
+		return {"k": "good", "t": "%s beat %s: you deal +30%% damage." % [CL[a]["n"], CL[b]["n"]]}
+	if BEATS[b] == a:
+		return {"k": "bad", "t": "%s beat %s: you deal 20%% less." % [CL[b]["n"], CL[a]["n"]]}
+	return {"k": "", "t": "Even matchup: no class bonus."}
+
+func new_hero(name: String, cls: String) -> void:
+	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
+		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null}
+	S["foe"] = mk_foe(1)
+	save_game()
+
+func find_item(id: String) -> Dictionary:
+	for k in S["eq"]:
+		var it = S["eq"][k]
+		if it != null and str(it["id"]) == id:
+			return {"it": it, "eq": true}
+	for it in S["inv"]:
+		if str(it["id"]) == id:
+			return {"it": it, "eq": false}
+	return {}
+
+func all_items() -> Array:
+	var out := []
+	for k in SLOT_ORDER:
+		if S["eq"].get(k) != null:
+			out.append(S["eq"][k])
+	out.append_array(S["inv"])
+	return out
+
+func equip(id: String) -> void:
+	for i in S["inv"].size():
+		var it = S["inv"][i]
+		if str(it["id"]) == id:
+			S["inv"].remove_at(i)
+			var old = S["eq"].get(it["slot"])
+			if old != null:
+				S["inv"].append(old)
+			S["eq"][it["slot"]] = it
+			save_game()
+			return
+
+func sell(id: String) -> void:
+	for i in S["inv"].size():
+		if str(S["inv"][i]["id"]) == id:
+			S["gold"] = int(S["gold"]) + sell_val(S["inv"][i])
+			S["inv"].remove_at(i)
+			save_game()
+			return
+
+# ---------------- save ----------------
+func save_game() -> void:
+	if S == null:
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on}))
+
+func load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	sound_on = bool(d.get("sound", true))
+	S = d.get("save")
+	if S != null and not S["eq"].has("armor"):
+		for k in SLOT_ORDER:
+			if not S["eq"].has(k):
+				S["eq"][k] = null
+
+func wipe() -> void:
+	S = null
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH)

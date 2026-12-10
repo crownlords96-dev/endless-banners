@@ -1,0 +1,74 @@
+extends Node
+## Tiny chiptune sound effects, generated at start-up. Autoloaded as "Sfx".
+
+const RATE := 22050
+var streams := {}
+var players: Array = []
+var idx := 0
+
+func _ready() -> void:
+	for i in 8:
+		var pl := AudioStreamPlayer.new()
+		add_child(pl)
+		players.append(pl)
+	streams["swing"] = _mk([[900, 200, 0.10, "saw", 0.35, 0.0]])
+	streams["hit"] = _mk([[170, 40, 0.16, "sq", 0.6, 0.0]])
+	streams["crit"] = _mk([[220, 50, 0.20, "sq", 0.6, 0.0], [1300, 600, 0.14, "tri", 0.4, 0.0]])
+	streams["bow"] = _mk([[700, 250, 0.10, "tri", 0.5, 0.0]])
+	streams["block"] = _mk([[1500, 1200, 0.10, "tri", 0.4, 0.0]])
+	streams["heal"] = _mk([[400, 900, 0.25, "sin", 0.6, 0.0]])
+	streams["win"] = _mk([[523, 523, 0.16, "sq", 0.35, 0.0], [659, 659, 0.16, "sq", 0.35, 0.11], [784, 784, 0.16, "sq", 0.35, 0.22], [1046, 1046, 0.2, "sq", 0.35, 0.33]])
+	streams["lose"] = _mk([[392, 350, 0.25, "tri", 0.5, 0.0], [330, 297, 0.25, "tri", 0.5, 0.18], [262, 236, 0.3, "tri", 0.5, 0.36]])
+	streams["coin"] = _mk([[988, 988, 0.07, "sq", 0.3, 0.0], [1319, 1319, 0.14, "sq", 0.3, 0.07]])
+	streams["click"] = _mk([[600, 500, 0.04, "sq", 0.2, 0.0]])
+	streams["step"] = _mk([[120, 90, 0.03, "tri", 0.15, 0.0]])
+	streams["anvil"] = _mk([[1800, 1700, 0.25, "tri", 0.45, 0.0], [2600, 2500, 0.2, "sin", 0.25, 0.02]])
+
+func _mk(parts: Array) -> AudioStreamWAV:
+	var total := 0.0
+	for pt in parts:
+		total = maxf(total, pt[2] + pt[5])
+	var nsamp := int(total * RATE) + 64
+	var buf := PackedFloat32Array()
+	buf.resize(nsamp)
+	for pt in parts:
+		var f1: float = pt[0]
+		var f2: float = pt[1]
+		var dur: float = pt[2]
+		var kind: String = pt[3]
+		var vol: float = pt[4]
+		var start := int(pt[5] * RATE)
+		var phase := 0.0
+		var cnt := int(dur * RATE)
+		for i in cnt:
+			var k := float(i) / cnt
+			var f := f1 * pow(f2 / f1, k)
+			phase += f / RATE
+			var ph := fmod(phase, 1.0)
+			var v := 0.0
+			match kind:
+				"sq": v = 1.0 if ph < 0.5 else -1.0
+				"saw": v = ph * 2.0 - 1.0
+				"tri": v = 1.0 - 4.0 * absf(ph - 0.5)
+				_: v = sin(phase * TAU)
+			var env := pow(1.0 - k, 2.0)
+			if start + i < nsamp:
+				buf[start + i] += v * vol * env * 0.5
+	var bytes := PackedByteArray()
+	bytes.resize(nsamp * 2)
+	for i in nsamp:
+		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = bytes
+	return w
+
+func play(name: String) -> void:
+	if not Data.sound_on or not streams.has(name):
+		return
+	var pl: AudioStreamPlayer = players[idx]
+	idx = (idx + 1) % players.size()
+	pl.stream = streams[name]
+	pl.play()

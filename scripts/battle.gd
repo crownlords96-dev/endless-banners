@@ -1,0 +1,399 @@
+extends Node2D
+## The duel: pixel battlefield, two fighters, turn logic with telegraphed enemy intent.
+
+signal changed
+signal finished(win: bool)
+
+var active := false
+var busy := false
+var n := 1
+var turn_no := 1
+var log_lines: Array = []
+var p: Dictionary = {}
+var e: Dictionary = {}
+
+var cam: Camera2D
+var spr_p: Sprite2D
+var spr_e: Sprite2D
+var float_layer: CanvasLayer
+var PS := 2.0
+var VW := 200.0
+var VH := 300.0
+var t := 0.0
+var arrows: Array = []
+var sparks: Array = []
+var hills: Array = []
+var font: Font
+
+func _ready() -> void:
+	cam = Camera2D.new()
+	cam.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
+	add_child(cam)
+	spr_e = _mk_sprite()
+	spr_p = _mk_sprite()
+	float_layer = CanvasLayer.new()
+	float_layer.layer = 5
+	add_child(float_layer)
+	font = load("res://assets/fonts/pixelify.woff2")
+
+func _mk_sprite() -> Sprite2D:
+	var s := Sprite2D.new()
+	s.centered = false
+	s.z_index = 2
+	add_child(s)
+	return s
+
+func show_battle(on: bool) -> void:
+	active = on
+	visible = on
+	float_layer.visible = on
+	if on:
+		cam.make_current()
+
+# ---------------- setup ----------------
+func start(foe: Dictionary) -> void:
+	var s := Data.stats()
+	var S = Data.S
+	n = int(foe["stage"])
+	turn_no = 1
+	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
+	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
+		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
+		"helm": S["eq"].get("helm") != null, "boss": false}, "p")
+	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
+		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"]}, "e")
+	e["intent"] = ai_pick(e)
+	busy = false
+	arrows.clear()
+	sparks.clear()
+	for c in float_layer.get_children():
+		c.queue_free()
+	var hk := "hero_%s_h%d_w0" % [p["cls"], 1 if p["helm"] else 0]
+	spr_p.texture = load("res://assets/sprites/%s.png" % hk)
+	spr_e.texture = load("res://assets/sprites/foe_%s.png" % e["cls"])
+	spr_e.flip_h = true
+	_build_hills()
+	queue_redraw()
+	changed.emit()
+
+func _mk_unit(o: Dictionary, side: String) -> Dictionary:
+	o["side"] = side
+	o["max"] = int(o["hp"])
+	o["hp"] = int(o["hp"])
+	o["en"] = 2 + int(o["start"])
+	o["guard"] = false
+	o["immune"] = false
+	o["brace"] = false
+	o["buff"] = 0
+	o["lunge"] = -100.0
+	o["ld"] = 20.0
+	o["flash"] = -100.0
+	o["dead"] = -1.0
+	return o
+
+func _build_hills() -> void:
+	hills = []
+	for x in 1200:
+		hills.append([absf(sin(x * 0.035 + 0.0)) * 22.0 + sin(x * 0.11) * 3.0, absf(sin(x * 0.07 + 3.0)) * 10.0 + sin(x * 0.11 + 1.0) * 3.0])
+
+# ---------------- AI and rules ----------------
+func ai_pick(u: Dictionary) -> String:
+	var r := randf()
+	if u["en"] >= 4 and r < (0.6 if u["boss"] else 0.45):
+		return "skill"
+	if u["en"] >= 2 and r < 0.7:
+		return "heavy" if randf() < 0.55 else "strike"
+	if randf() < (0.35 if u["en"] < 2 else 0.15):
+		return "guard"
+	return "strike"
+
+func act_name(u: Dictionary, a: String) -> String:
+	if a == "skill":
+		return Data.CL[u["cls"]]["sk"]
+	return {"strike": "Strike", "heavy": "Heavy Blow", "guard": "Guard", "potion": "Potion"}[a]
+
+func intent_tip() -> String:
+	var a: String = e["intent"]
+	if a == "heavy": return "A big hit is coming. Guard!"
+	if a == "guard": return "They will guard. Build energy or use your skill."
+	if a == "strike": return "A normal attack. Hit hard now."
+	return {"knight": "Charge breaks guard. Strike first!", "infantry": "They will heal. Press the attack.",
+		"spears": "They counter any attack. Guard and wait.", "shooters": "Three arrows incoming. Guard!",
+		"armored": "Untouchable this turn. Guard and build energy."}[e["cls"]]
+
+func can_act(a: String) -> bool:
+	if busy or p.is_empty() or p["hp"] <= 0 or e["hp"] <= 0:
+		return false
+	if a == "heavy": return p["en"] >= 2
+	if a == "skill": return p["en"] >= 4
+	if a == "potion": return int(Data.S["potions"]) > 0 and p["hp"] < p["max"]
+	return true
+
+func _stance(u: Dictionary, a: String) -> void:
+	match a:
+		"strike": u["en"] = mini(5, u["en"] + 1)
+		"heavy": u["en"] -= 2
+		"guard":
+			u["en"] = mini(5, u["en"] + 2)
+			u["guard"] = true
+		"potion":
+			Data.S["potions"] = int(Data.S["potions"]) - 1
+			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4)))
+			u["hp"] += h
+			_float(u, "+%d" % h, Color("#8fe08a"), true)
+			Sfx.play("heal")
+		"skill":
+			u["en"] -= 4
+			if u["cls"] == "spears":
+				u["guard"] = true
+				u["brace"] = true
+			elif u["cls"] == "armored":
+				u["immune"] = true
+			elif u["cls"] == "infantry":
+				var h2 := mini(u["max"] - u["hp"], int(round(u["max"] * 0.3 * (1.0 + u["skill"] / 100.0))))
+				u["hp"] += h2
+				u["buff"] = 4
+				_float(u, "+%d" % h2, Color("#8fe08a"), true)
+				Sfx.play("heal")
+
+func _offensive(u: Dictionary, a: String) -> bool:
+	return a == "strike" or a == "heavy" or (a == "skill" and u["cls"] != "infantry")
+
+func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dictionary:
+	var d: float = a["atk"] * (1.3 if a["buff"] > 0 else 1.0) * mult * 60.0 / (60.0 + tg["def"] * 1.5) * randf_range(0.9, 1.1)
+	if Data.BEATS[a["cls"]] == tg["cls"]:
+		d *= 1.3
+	elif Data.BEATS[tg["cls"]] == a["cls"]:
+		d *= 0.8
+	var crit := randf() * 100.0 < a["crit"]
+	if crit:
+		d *= 1.0 + a["cd"] / 100.0
+	if tg["immune"]:
+		d = 0.0
+	elif tg["guard"] and not ignore_guard:
+		d *= maxf(0.12, 0.4 * (1.0 - tg["guardB"] / 100.0))
+	var di := 0 if tg["immune"] else maxi(1, int(round(d)))
+	tg["hp"] = maxi(0, tg["hp"] - di)
+	if a["leech"] > 0 and di > 0:
+		var h := mini(a["max"] - a["hp"], int(round(di * a["leech"] / 100.0)))
+		if h > 0:
+			a["hp"] += h
+	return {"d": di, "crit": crit}
+
+func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
+	tg["flash"] = t
+	if r["d"] == 0:
+		_float(tg, "Blocked", Color("#f2b03a"), false)
+		Sfx.play("block")
+		return
+	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
+	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
+	var pos := _unit_pos(tg["side"])
+	for i in 16:
+		sparks.append({"p": Vector2(pos.x, pos.y - 10 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
+	Sfx.play("crit" if r["crit"] else "hit")
+	if tg["hp"] <= 0:
+		tg["dead"] = t
+	changed.emit()
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
+	var c: String = a["cls"]
+	var mult := 1.9 if act == "heavy" else 1.0
+	var hits := 1
+	var ig := false
+	var dealt := 0
+	if act == "skill":
+		if c == "knight":
+			mult = 2.6
+			ig = true
+		elif c == "shooters":
+			mult = 0.8
+			hits = 3
+		elif c == "armored":
+			mult = 1.3
+		mult *= 1.0 + a["skill"] / 100.0
+	var pa := _unit_pos(a["side"])
+	var pt := _unit_pos(tg["side"])
+	for i in hits:
+		if tg["hp"] <= 0:
+			break
+		if c == "shooters":
+			var dirx := 8.0 if a["side"] == "p" else -8.0
+			arrows.append({"a": Vector2(pa.x + dirx * pa.z, pa.y - 6 * pa.z), "b": Vector2(pt.x, pt.y - 8 * pt.z), "t0": t, "d": 0.28})
+			Sfx.play("bow")
+			await _wait(0.28)
+		else:
+			a["ld"] = absf(pt.x - pa.x) - (22.0 if (c == "knight" or c == "spears") else 14.0) * pa.z
+			a["lunge"] = t
+			Sfx.play("swing")
+			await _wait(0.17)
+		var r := _dmg(a, tg, mult, ig)
+		dealt += r["d"]
+		_impact(tg, r)
+		await _wait(0.14 if hits > 1 else 0.3)
+	if tg["brace"] and tg["hp"] > 0 and a["hp"] > 0 and dealt > 0:
+		log_lines.append("%s counters from a braced stance!" % tg["name"])
+		tg["ld"] = absf(pt.x - pa.x) - 22.0 * pt.z
+		tg["lunge"] = t
+		await _wait(0.17)
+		var r2 := _dmg(tg, a, 1.5, true)
+		_impact(a, r2, "Counter")
+		await _wait(0.32)
+
+func do_turn(act: String) -> void:
+	if not can_act(act):
+		return
+	var ea: String = e["intent"]
+	busy = true
+	for u in [p, e]:
+		u["guard"] = false
+		u["immune"] = false
+		u["brace"] = false
+	_stance(p, act)
+	_stance(e, ea)
+	log_lines.append("Turn %d: you use %s, the foe uses %s." % [turn_no, act_name(p, act), act_name(e, ea)])
+	changed.emit()
+	if _offensive(p, act):
+		await _attack(p, e, act)
+	if e["hp"] > 0 and p["hp"] > 0 and _offensive(e, ea):
+		await _attack(e, p, ea)
+	for u in [p, e]:
+		if u["buff"] > 0:
+			u["buff"] -= 1
+	turn_no += 1
+	if e["hp"] <= 0 or p["hp"] <= 0:
+		await _wait(0.7)
+		busy = false
+		finished.emit(e["hp"] <= 0)
+		return
+	e["intent"] = ai_pick(e)
+	busy = false
+	changed.emit()
+
+# ---------------- drawing ----------------
+func _unit_pos(side: String) -> Vector3:
+	var gy := round(VH * 0.62)
+	var sc := clampf(floor(minf(VH * 0.22 / 18.0, VW * 0.23 / 14.0)), 2.0, 6.0)
+	return Vector3(round(VW * (0.3 if side == "p" else 0.7)), gy + 3, sc)
+
+func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+	var pos := _unit_pos(u["side"])
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 26 if big else 20)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	l.add_theme_constant_override("outline_size", 6)
+	l.position = Vector2(pos.x * PS - 30 + randf_range(-10, 10), (pos.y - 22 * pos.z) * PS)
+	float_layer.add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - 40, 1.1)
+	tw.tween_property(l, "modulate:a", 0.0, 1.1).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(l.queue_free)
+
+func _process(delta: float) -> void:
+	if not active:
+		return
+	t += delta
+	var vis := get_viewport().get_visible_rect().size
+	PS = clampf(round(minf(vis.x / 190.0, vis.y / 150.0)), 2.0, 5.0)
+	VW = vis.x / PS
+	VH = vis.y / PS
+	cam.zoom = Vector2(PS, PS)
+	cam.position = Vector2.ZERO
+	if p.is_empty():
+		return
+	for pair in [[p, spr_p], [e, spr_e]]:
+		var u: Dictionary = pair[0]
+		var s: Sprite2D = pair[1]
+		var pos := _unit_pos(u["side"])
+		var sc := pos.z * (1.2 if u["boss"] else 1.0)
+		var f := 1.0 if u["side"] == "p" else -1.0
+		var dx := 0.0
+		var k: float = (t - u["lunge"]) / 0.34
+		if k >= 0.0 and k < 1.0:
+			dx = sin(k * PI) * u["ld"]
+		var sh := 0.0
+		if t - u["flash"] < 0.26:
+			sh = round(sin(t * 120.0) * 2.0)
+		var dead := 0.0
+		if u["hp"] <= 0 and u["dead"] >= 0.0:
+			dead = minf(1.0, (t - u["dead"]) / 0.45)
+		s.scale = Vector2(sc, sc)
+		# body sits at x 8..21 (or 18..31 when flipped) and y 5..22 inside the 40x24 sprite
+		var bx := 18.0 if s.flip_h else 8.0
+		s.position = Vector2(round(pos.x + dx * f - 7 * sc + sh - bx * sc), round(pos.y - 18 * sc - 5 * sc + dead * 6 * sc))
+		s.modulate = Color(8, 8, 8, 1) if t - u["flash"] < 0.1 else Color(1, 1, 1, 1.0 - dead * 0.6)
+	for sp in sparks:
+		sp["p"] = sp["p"] + sp["v"]
+		sp["v"] = sp["v"] + Vector2(0, 0.15)
+		sp["l"] -= 1
+	sparks = sparks.filter(func(x): return x["l"] > 0)
+	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"])
+	queue_redraw()
+
+func _draw() -> void:
+	if p.is_empty():
+		return
+	var rg := Data.region(n)
+	var w := ceilf(VW) + 1
+	var h := ceilf(VH) + 1
+	var gy := round(h * 0.62)
+	var a := Color(rg["sky"][0])
+	var b := Color(rg["sky"][1])
+	for i in 6:
+		draw_rect(Rect2(0, floor(gy * i / 6.0), w, ceil(gy / 6.0) + 1), a.lerp(b, i / 5.0))
+	draw_rect(Rect2(round(w * 0.78), round(h * 0.12), 12, 12), Color("#fff6d0"))
+	draw_rect(Rect2(round(w * 0.78) - 2, round(h * 0.12) + 2, 16, 8), Color("#fff6d0"))
+	for i in 3:
+		var cx := fposmod(t * 6.0 * (i + 1) + i * w * 0.4, w + 60) - 30
+		var cy := round(h * (0.1 + i * 0.07))
+		draw_rect(Rect2(round(cx), cy, 24, 4), Color(1, 1, 1, 0.35))
+		draw_rect(Rect2(round(cx) + 5, cy - 3, 14, 3), Color(1, 1, 1, 0.35))
+	for L in 2:
+		var col := Color(rg["m"][L])
+		for x in int(w):
+			var hv: float = hills[x % hills.size()][L]
+			var y := round(gy - (14.0 if L == 1 else 34.0) - hv)
+			draw_rect(Rect2(x, y, 1, gy - y), col)
+	var tree_a := Color("#3f8a42")
+	var tree_b := Color("#2a6a30")
+	var x0 := -6
+	while x0 < w:
+		var r := 6
+		draw_circle(Vector2(x0 + 5, gy - r + 1), r, tree_b)
+		draw_circle(Vector2(x0 + 4, gy - r), r - 2, tree_a)
+		x0 += 11
+	draw_rect(Rect2(0, gy, w, h - gy), Color(rg["dt"]))
+	draw_rect(Rect2(0, gy, w, 4), Color(rg["gr"]))
+	for x in range(0, int(w), 3):
+		draw_rect(Rect2(x, gy + 4, 1, 1 + (x * 7) % 3), Color(rg["gr"]))
+	for i in int(w * (h - gy) / 40.0):
+		draw_rect(Rect2(int(abs(sin(i * 12.9898) * 43758.5453)) % int(w), gy + 6 + int(abs(sin(i * 78.233) * 12345.678)) % maxi(1, int(h - gy - 6)), 2, 1), Color(0, 0, 0, 0.13))
+	# shadows and guard rings
+	for u in [p, e]:
+		var pos := _unit_pos(u["side"])
+		var sc := pos.z
+		var f := 1.0 if u["side"] == "p" else -1.0
+		draw_rect(Rect2(pos.x - 6 * sc, pos.y - sc, 12 * sc, 2 * sc), Color(0, 0, 0, 0.3))
+		if u["guard"] or u["immune"]:
+			var gc := Color(0.95, 0.69, 0.23, 0.45) if u["immune"] else Color(0.56, 0.83, 1.0, 0.4)
+			var gx := pos.x + f * 9 * sc
+			for j in range(-8, 9):
+				draw_rect(Rect2(gx + f * round(cos(j / 8.0) * 3 * sc) - sc, pos.y - 10 * sc + j * sc, sc, sc), gc)
+		if u["buff"] > 0:
+			draw_rect(Rect2(pos.x - 8 * sc, pos.y - 21 * sc, 16 * sc, 22 * sc), Color(0.95, 0.69, 0.23, 0.18))
+	for ar in arrows:
+		var k: float = (t - ar["t0"]) / ar["d"]
+		var q: Vector2 = ar["a"].lerp(ar["b"], k)
+		q.y -= sin(k * PI) * 12.0
+		var d := signf(ar["b"].x - ar["a"].x)
+		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
+		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
+	for sp in sparks:
+		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
