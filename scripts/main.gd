@@ -19,6 +19,8 @@ var root: Control
 var hud: PanelContainer
 var hud_box: HBoxContainer
 var duel: HBoxContainer
+var side_l: VBoxContainer
+var side_r: VBoxContainer
 var bottom_wrap: HBoxContainer
 var bottom: VBoxContainer
 var overlay: ColorRect
@@ -314,6 +316,18 @@ func _build_ui() -> void:
 	bottom.add_theme_constant_override("separation", 6)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_wrap.add_child(bottom)
+	# home screen side shortcuts
+	side_l = VBoxContainer.new()
+	side_r = VBoxContainer.new()
+	for sc in [[side_l, Control.PRESET_CENTER_LEFT], [side_r, Control.PRESET_CENTER_RIGHT]]:
+		var c: VBoxContainer = sc[0]
+		c.add_theme_constant_override("separation", 10)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.set_anchors_and_offsets_preset(sc[1])
+		c.grow_horizontal = Control.GROW_DIRECTION_END if sc[1] == Control.PRESET_CENTER_LEFT else Control.GROW_DIRECTION_BEGIN
+		c.grow_vertical = Control.GROW_DIRECTION_BOTH
+		c.position.x = 8.0 if sc[1] == Control.PRESET_CENTER_LEFT else -8.0
+		root.add_child(c)
 	# window overlay
 	overlay = ColorRect.new()
 	overlay.color = Color(0.02, 0.02, 0.04, 0.8)
@@ -385,6 +399,7 @@ func render_all() -> void:
 	render_hud()
 	render_bottom()
 	render_duel()
+	render_side()
 
 func clear(c: Node) -> void:
 	for ch in c.get_children():
@@ -397,43 +412,184 @@ func render_hud() -> void:
 	if view != "hub" or Data.S == null:
 		return
 	var S = Data.S
-	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 8))
-	var ih := HBoxContainer.new()
-	ih.add_theme_constant_override("separation", 10)
-	var av := PanelContainer.new()
+	var top := VBoxContainer.new()
+	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 8)
+	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# avatar with level and power
+	var av := Button.new()
 	var avs := StyleBoxFlat.new()
 	avs.bg_color = Color("#2a1f3a")
-	avs.border_color = Color("#b69cff")
-	avs.set_border_width_all(2)
-	avs.set_corner_radius_all(30)
-	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.45)
-	avs.shadow_size = 8
-	avs.set_content_margin_all(3)
-	av.add_theme_stylebox_override("panel", avs)
-	av.add_child(img("res://assets/portraits/%s.png" % S["cls"], 50))
-	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ih.add_child(av)
-	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 2)
-	iv.custom_minimum_size.x = 140
-	iv.add_child(lbl(String(S["name"]), 17, Color.WHITE, F_BODY, false))
-	iv.add_child(rt("[color=#f2b03a]●[/color] Level %d   [color=#8b9cff]✦[/color] [color=#38e1ff]XP %d[/color]" % [int(S["lvl"]), int(S["xp"])], 13, F_BODY))
-	iv.add_child(bar(S["xp"], Data.xp_need(S["lvl"]), "%d/%d" % [int(S["xp"]), Data.xp_need(S["lvl"])], "xp"))
-	iv.add_child(lbl("◆ %d gold" % int(S["gold"]), 14, GOLD, F_BODY, false))
-	ih.add_child(iv)
-	info.add_child(ih)
-	hud_box.add_child(info)
+	avs.border_color = Color("#ffffff")
+	avs.set_border_width_all(3)
+	avs.set_corner_radius_all(32)
+	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.5)
+	avs.shadow_size = 6
+	avs.set_content_margin_all(4)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		av.add_theme_stylebox_override(st, avs)
+	av.icon = tex("res://assets/portraits/%s.png" % S["cls"])
+	av.expand_icon = true
+	av.custom_minimum_size = Vector2(60, 60)
+	av.pressed.connect(_on_btn.bind(v_hero))
+	if Meta.points_free() > 0:
+		_badge(av)
+	r1.add_child(av)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.custom_minimum_size.x = 104
+	var lr := HBoxContainer.new()
+	lr.add_child(_pill_icon("res://assets/icons/guard.png", "%d" % int(S["lvl"]), Color("#5b8cff")))
+	var xb := bar(S["xp"], Data.xp_need(S["lvl"]), "", "xp")
+	xb.custom_minimum_size = Vector2(52, 12)
+	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lr.add_child(xb)
+	lv.add_child(lr)
+	lv.add_child(_pill_icon("res://assets/icons/heavy.png", _short(Data.power()), Color("#cfc6ea")))
+	r1.add_child(lv)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_box.add_child(sp)
-	var b1 := btn("Sound on" if Data.sound_on else "Muted", toggle_sound, "alt")
-	b1.custom_minimum_size = Vector2(0, 36)
-	hud_box.add_child(b1)
-	var b2 := btn("Menu", _go_menu, "alt")
-	b2.custom_minimum_size = Vector2(0, 36)
-	hud_box.add_child(b2)
+	r1.add_child(sp)
+	var gems := 0
+	for g in S.get("gems", {}):
+		gems += int(S["gems"][g])
+	r1.add_child(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop))
+	r1.add_child(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag))
+	var gear := btn("≡", _go_menu, "alt")
+	gear.custom_minimum_size = Vector2(40, 40)
+	gear.tooltip_text = "Menu"
+	r1.add_child(gear)
+	top.add_child(r1)
+	# stage banner
+	var f: Dictionary = S["foe"]
+	var ban := PanelContainer.new()
+	ban.add_theme_stylebox_override("panel", sb("#14806a", "#3ee0b4", 2, 8))
+	ban.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ban.custom_minimum_size.x = minf(300.0, vw() - 40.0)
+	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 2)
+	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 17, Color.WHITE, F_BODY, false)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.add_theme_color_override("font_outline_color", Color("#0b2a24"))
+	t1.add_theme_constant_override("outline_size", 4)
+	bv.add_child(t1)
+	var to_boss := 5 - ((int(S["stage"]) - 1) % 5) - 1
+	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 13, GOLD if f["boss"] else Color("#c9ffe9"), F_BODY, false)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(t2)
+	ban.add_child(bv)
+	top.add_child(ban)
+	hud_box.add_child(top)
+
+func _short(n: int) -> String:
+	if n >= 1000000:
+		return "%.1fM" % (n / 1000000.0)
+	if n >= 10000:
+		return "%dK" % int(n / 1000)
+	return str(n)
+
+func _pill_icon(icon: String, text: String, col: Color) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#0b0e14cc", "#0b0e14cc", 0, 4))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.add_child(img(icon, 18))
+	h.add_child(lbl(text, 15, col, F_BODY, false))
+	pc.add_child(h)
+	return pc
+
+func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
+	var b := Button.new()
+	b.icon = tex(icon)
+	b.expand_icon = false
+	b.text = text
+	b.add_theme_font_override("font", F_BODY)
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_color_override("font_color", col)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_constant_override("icon_max_width", 20)
+	var st := sb("#0b0e14cc", "#3a3f4e", 2, 6)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(k, st)
+	b.custom_minimum_size = Vector2(0, 40)
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+## A small red "!" dot in the top-right corner of a control.
+func _badge(c: Control, text := "!") -> void:
+	var d := PanelContainer.new()
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color("#e0243c")
+	ds.border_color = Color.WHITE
+	ds.set_border_width_all(2)
+	ds.set_corner_radius_all(11)
+	ds.content_margin_left = 6
+	ds.content_margin_right = 6
+	d.add_theme_stylebox_override("panel", ds)
+	var l := lbl(text, 12, Color.WHITE, F_HEAD_B, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.add_child(l)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	d.position = Vector2(-14, -6)
+	d.custom_minimum_size = Vector2(22, 22)
+	c.add_child(d)
+
+func _side_btn(icon: String, text: String, cb: Callable, badge := false) -> Button:
+	var b := Button.new()
+	b.icon = tex(icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.text = text
+	b.add_theme_font_override("font", F_BODY)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_outline_color", Color("#1a1628"))
+	b.add_theme_constant_override("outline_size", 4)
+	b.custom_minimum_size = Vector2(66, 66)
+	var st := sb("#1b2029cc", "#3a3f4e", 2, 6)
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
+	b.add_theme_stylebox_override("pressed", st)
+	b.add_theme_stylebox_override("focus", st)
+	b.pressed.connect(_on_btn.bind(cb))
+	if badge:
+		_badge(b)
+	return b
+
+func render_side() -> void:
+	clear(side_l)
+	clear(side_r)
+	var on: bool = view == "hub" and Data.S != null
+	side_l.visible = on
+	side_r.visible = on
+	if not on:
+		return
+	side_l.add_child(_side_btn("res://assets/icons/quests.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
+	if not Meta.event().is_empty():
+		side_l.add_child(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM))
+	if Meta.arena_open():
+		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
+	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
+	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
+
+func _open_shop() -> void:
+	sel = ""
+	v_shop()
+
+func _open_smith() -> void:
+	sel = ""
+	v_smith()
 
 func toggle_sound() -> void:
 	Data.sound_on = not Data.sound_on
@@ -477,22 +633,49 @@ func render_bottom() -> void:
 					nm = n["name"]
 			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
 			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near)))
-		var bars := HBoxContainer.new()
-		bars.add_theme_constant_override("separation", 6)
-		var b1 := bar(s["hp"], s["hp"], "HP %d" % s["hp"], "hp")
-		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b2 := bar(1, 1, "Stage %d" % int(S["stage"]))
-		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bars.add_child(b1)
-		bars.add_child(b2)
-		bottom.add_child(bars)
-		var hb := _hotbar()
-		hb.add_child(hot("res://assets/icons/bag.png", 1, "Bag", _open_bag))
-		hb.add_child(hot("res://assets/icons/hero.png", 2, "Hero", v_hero))
-		hb.add_child(hot("res://assets/icons/potion.png", 3, "Potions %d" % int(S["potions"]), func(): toast("Potions are used in duels. You have %d." % int(S["potions"]))))
-		hb.add_child(hot("res://assets/icons/flee.png", 4, "Road", hub.go_to_road))
-		var qn := Meta.quests_ready() + (1 if Meta.login_ready() else 0)
-		hb.add_child(hot("res://assets/icons/quests.png", 5, "Daily" + (" (%d)" % qn if qn > 0 else ""), v_quests))
+		# big start button
+		var sbw := CenterContainer.new()
+		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var start := Button.new()
+		start.text = "Start Battle"
+		start.add_theme_font_override("font", F_HEAD_B)
+		start.add_theme_font_size_override("font_size", 20)
+		start.add_theme_color_override("font_color", Color.WHITE)
+		start.add_theme_color_override("font_hover_color", Color.WHITE)
+		start.add_theme_color_override("font_outline_color", Color("#7a4a00"))
+		start.add_theme_constant_override("outline_size", 6)
+		var ys := StyleBoxFlat.new()
+		ys.bg_color = Color("#ffd23f")
+		ys.border_color = Color("#fff4b0")
+		ys.set_border_width_all(3)
+		ys.border_width_bottom = 7
+		ys.border_color = Color("#c98a00")
+		ys.set_corner_radius_all(16)
+		ys.shadow_color = Color(1.0, 0.8, 0.2, 0.45)
+		ys.shadow_size = 10
+		ys.set_content_margin_all(12)
+		var yh := ys.duplicate()
+		yh.bg_color = Color("#ffde6b")
+		for k in ["normal", "focus"]:
+			start.add_theme_stylebox_override(k, ys)
+		start.add_theme_stylebox_override("hover", yh)
+		start.add_theme_stylebox_override("pressed", yh)
+		start.custom_minimum_size = Vector2(minf(260.0, vw() - 80.0), 62)
+		start.pressed.connect(_on_btn.bind(start_battle))
+		sbw.add_child(start)
+		bottom.add_child(sbw)
+		# tab bar
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override("separation", 4)
+		var tp := PanelContainer.new()
+		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+		tp.add_child(tabs)
+		bottom.add_child(tp)
+		tabs.add_child(_tab("res://assets/icons/hero.png", "Hero", v_hero, Meta.points_free() > 0))
+		tabs.add_child(_tab("res://assets/icons/hammer_2.png", "Smith", _open_smith))
+		tabs.add_child(_tab("res://assets/icons/strike.png", "Road", v_board, false, true))
+		tabs.add_child(_tab("res://assets/icons/potion.png", "Shop", _open_shop))
+		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
 		return
 	if view == "battle" and not battle.p.is_empty():
 		var p: Dictionary = battle.p
@@ -518,6 +701,42 @@ func render_bottom() -> void:
 		hb.add_child(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true))
 		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
 		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
+
+func _tab(icon: String, text: String, cb: Callable, badge := false, big := false) -> Button:
+	var b := Button.new()
+	b.icon = tex(icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.text = text
+	b.add_theme_font_override("font", F_HEAD_B if big else F_BODY)
+	b.add_theme_font_size_override("font_size", 14 if big else 12)
+	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#cfc6ea"))
+	b.add_theme_color_override("font_outline_color", Color("#2a1650"))
+	b.add_theme_constant_override("outline_size", 4 if big else 0)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = 1.5 if big else 1.0
+	b.custom_minimum_size = Vector2(0, 74 if big else 62)
+	if big:
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = Color("#8b5cf6")
+		bs.border_color = Color("#d9c8ff")
+		bs.set_border_width_all(3)
+		bs.set_corner_radius_all(14)
+		bs.shadow_color = Color(0.6, 0.4, 1.0, 0.55)
+		bs.shadow_size = 10
+		bs.set_content_margin_all(6)
+		for k in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(k, bs)
+	else:
+		b.add_theme_stylebox_override("normal", sb("#141821", "#3a3f4e", 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
+		b.add_theme_stylebox_override("pressed", sb("#0e1118", "#3a3f4e", 2, 6))
+		b.add_theme_stylebox_override("focus", sb("#141821", "#3a3f4e", 2, 6))
+	b.pressed.connect(_on_btn.bind(cb))
+	if badge:
+		_badge(b)
+	return b
 
 func _hotbar() -> HBoxContainer:
 	var pc := PanelContainer.new()
