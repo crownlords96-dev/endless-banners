@@ -294,7 +294,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests"]:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -311,6 +311,10 @@ func set_view(v: String) -> void:
 		Sfx.music("title")
 	elif v == "hub":
 		Sfx.music("village")
+		if Data.S != null:
+			Meta.refresh_day()
+			if Meta.login_ready() and panel == "":
+				v_quests.call_deferred()
 	elif v == "battle":
 		Sfx.music("boss" if battle.e.get("boss", false) else "duel")
 	if v != "battle":
@@ -411,6 +415,8 @@ func render_bottom() -> void:
 		hb.add_child(hot("res://assets/icons/hero.png", 2, "Hero", v_hero))
 		hb.add_child(hot("res://assets/icons/potion.png", 3, "Potions %d" % int(S["potions"]), func(): toast("Potions are used in duels. You have %d." % int(S["potions"]))))
 		hb.add_child(hot("res://assets/icons/flee.png", 4, "Road", hub.go_to_road))
+		var qn := Meta.quests_ready() + (1 if Meta.login_ready() else 0)
+		hb.add_child(hot("res://assets/icons/quests.png", 5, "Daily" + (" (%d)" % qn if qn > 0 else ""), v_quests))
 		return
 	if view == "battle" and not battle.p.is_empty():
 		var p: Dictionary = battle.p
@@ -511,7 +517,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "transfer"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.02, 0.02, 0.04, 0.25 if on_title else 0.8)
 	win.add_theme_stylebox_override("panel", sb("#0b0e14d0" if on_title else "#1b2029", "#c89a3a" if on_title else "#46506a", 4, 16))
@@ -534,6 +540,8 @@ func _refresh_panel() -> void:
 		"hero": v_hero()
 		"create": v_create()
 		"title": v_title()
+		"skills": v_skills()
+		"quests": v_quests()
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -553,6 +561,7 @@ func v_title() -> void:
 	else:
 		r.add_child(btn("Create your hero", v_create))
 	r.add_child(btn("How to play", v_help, "alt"))
+	r.add_child(btn("Transfer save", v_transfer, "alt"))
 	add(r)
 
 func _help_done(back_to: String) -> void:
@@ -883,6 +892,8 @@ func v_hero() -> void:
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	var r := row()
+	var fp := Meta.points_free()
+	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
@@ -976,6 +987,7 @@ func _socket(id: String, i: int, g: String) -> void:
 		return
 	Data.S["gold"] = int(Data.S["gold"]) - c
 	Data.socket(it, i, g)
+	Meta.track("socket")
 	Sfx.play("gem")
 	toast("%s set into %s." % [Data.gem_name(g), it["name"]])
 	render_hud()
@@ -992,6 +1004,210 @@ func _combine(g: String) -> void:
 	render_hud()
 	v_smith()
 
+# ---------- skills ----------
+func v_skills() -> void:
+	panel = "skills"
+	begin_win(true)
+	add(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"]))
+	add(rt("You earn one skill point each level. Free points: [color=#f2b03a]%d[/color]. A skill needs one rank in the skill above it." % Meta.points_free(), 15))
+	var cols := HBoxContainer.new() if vw() >= 760 else null
+	var holder: Container = cols if cols != null else VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 10)
+	for b in 3:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(head(Meta.BRANCHES[b], 15, [BAD, Color("#8fd4ff"), PRI][b]))
+		for i in 3:
+			var r := Meta.rank(b, i)
+			var mx: int = Meta.SK_FX[b][i]["max"]
+			var can := Meta.can_learn(b, i)
+			var pc := PanelContainer.new()
+			pc.add_theme_stylebox_override("panel", sb("#22283a" if r > 0 else "#141821", "#f2b03a" if can else ("#6a7490" if r > 0 else "#3a3f4e"), 2, 8))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 8)
+			var v := VBoxContainer.new()
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			v.add_child(lbl("%s  %d/%d" % [Meta.sk_name(b, i), r, mx], 15, Color.WHITE if r > 0 else INK, F_BODY))
+			v.add_child(lbl(Meta.sk_desc(b, i, maxi(1, r)) + ("" if r == 0 or r >= mx else "  (next: %s)" % Meta.sk_desc(b, i, r + 1)), 13, GOOD if r > 0 else DIM, F_BODY))
+			h.add_child(v)
+			var bb: int = b
+			var ii: int = i
+			var lb := btn("Max" if r >= mx else "Learn", func(): _learn(bb, ii), "grn", not can)
+			lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(lb)
+			pc.add_child(h)
+			col.add_child(pc)
+		holder.add_child(col)
+	add(holder)
+	var rr := row()
+	rr.add_child(btn("Back", v_hero, "alt"))
+	if Meta.points_spent() > 0:
+		var c := Meta.reset_cost()
+		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
+	add(rr)
+
+func _learn(b: int, i: int) -> void:
+	Meta.learn(b, i)
+	Sfx.play("anvil")
+	render_hud()
+	v_skills()
+
+func _reset_skills() -> void:
+	if int(Data.S["gold"]) < Meta.reset_cost():
+		return
+	Meta.reset_skills()
+	Sfx.play("coin")
+	toast("Skill points returned.")
+	render_hud()
+	v_skills()
+
+# ---------- daily quests, login reward, rewarded ads ----------
+func v_quests() -> void:
+	if Data.S == null:
+		return
+	panel = "quests"
+	Meta.refresh_day()
+	begin_win(false)
+	add(head("Daily"))
+	add(lbl("Login reward", 14, DIM))
+	var days := HBoxContainer.new()
+	days.add_theme_constant_override("separation", 4)
+	var cur := Meta.login_day()
+	var done_today := not Meta.login_ready()
+	for d in range(1, Meta.LOGIN_DAYS + 1):
+		var got := d < cur or (d == cur and done_today)
+		var pc := PanelContainer.new()
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", sb("#2f7a52" if got else ("#22283a" if d == cur else "#141821"), "#f2b03a" if d == cur else "#3a3f4e", 2, 4))
+		var rw := Meta.login_reward(d)
+		var ic := "res://assets/icons/gem_ruby.png" if rw.has("gem") else ("res://assets/icons/potion.png" if rw.has("potion") else "")
+		var v := VBoxContainer.new()
+		var dl := lbl("Day %d" % d, 11, INK, F_HEAD, false)
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(dl)
+		if ic != "":
+			v.add_child(img(ic, 18))
+		var gl := lbl("%d" % int(rw["gold"]), 12, GOLD, F_BODY, false)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(gl)
+		pc.add_child(v)
+		days.add_child(pc)
+	add(days)
+	if Meta.login_ready():
+		add(btn("Claim day %d reward" % cur, _claim_login, "grn"))
+	else:
+		add(lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DIM))
+	add(lbl("Quests · finish all three for a bonus gem", 14, DIM))
+	var qs: Array = Meta.daily().get("q", [])
+	for i in qs.size():
+		var q: Dictionary = qs[i]
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var v2 := VBoxContainer.new()
+		v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v2.add_child(lbl(String(q["t"]), 15, Color.WHITE if not bool(q["claimed"]) else DIM, F_BODY))
+		v2.add_child(bar(q["have"], q["need"], "%d/%d" % [int(q["have"]), int(q["need"])]))
+		h.add_child(v2)
+		var ii: int = i
+		var ready: bool = int(q["have"]) >= int(q["need"]) and not bool(q["claimed"])
+		var qb := btn("Done" if bool(q["claimed"]) else "%d gold" % Meta.quest_reward(q), func(): _claim_quest(ii), "grn", not ready)
+		qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(qb)
+		add(h)
+	add(_ad_gold_row())
+	add(btn("Close", close_win, "alt"))
+
+func _claim_login() -> void:
+	var r := Meta.claim_login()
+	if r.is_empty():
+		return
+	var t := "+%d gold" % int(r["gold"])
+	if r.has("potion"):
+		t += ", +1 potion"
+	if r.has("gem"):
+		t += ", " + Data.gem_name(r["gem"])
+	Sfx.play("loot")
+	toast("Day reward: " + t)
+	render_all()
+	v_quests()
+
+func _claim_quest(i: int) -> void:
+	var g := Meta.claim_quest(i)
+	if g <= 0:
+		return
+	Sfx.play("coin")
+	toast("Quest complete: +%d gold" % g)
+	render_all()
+	v_quests()
+
+func _ad_gold_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var left := Meta.ad_gold_left()
+	var l := lbl("Optional: watch a short ad for %d gold (%d left today)." % [Meta.ad_gold_amount(), maxi(0, left)], 14, DIM)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	h.add_child(btn("Watch ad", _ad_gold, "alt", left <= 0 or not Ads.ready_to_show()))
+	return h
+
+func _ad_gold() -> void:
+	if Meta.ad_gold_left() <= 0:
+		return
+	var back := panel
+	Ads.show_rewarded(func(ok: bool):
+		if ok:
+			var g := Meta.grant_ad_gold()
+			Sfx.play("coin")
+			toast("+%d gold. Thanks for watching!" % g)
+			render_all()
+		_refresh_panel_named(back))
+
+func _ad_revive() -> void:
+	Ads.show_rewarded(func(ok: bool):
+		if not ok:
+			return
+		overlay.visible = false
+		panel = ""
+		set_view("battle")
+		battle.revive())
+
+func _refresh_panel_named(p: String) -> void:
+	match p:
+		"shop": v_shop()
+		"quests": v_quests()
+
+# ---------- save transfer ----------
+func v_transfer() -> void:
+	panel = "transfer"
+	begin_win(false)
+	add(head("Transfer save"))
+	add(lbl("Moving to a new phone? Copy this code and keep it somewhere safe, then paste it on the new phone. Anyone with the code can load your hero.", 15, DIM))
+	if Data.S != null:
+		var code := Meta.export_code()
+		var te := TextEdit.new()
+		te.text = code
+		te.editable = false
+		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		te.custom_minimum_size = Vector2(0, 90)
+		add(te)
+		add(btn("Copy code", func(): DisplayServer.clipboard_set(code); toast("Code copied."), "grn"))
+	add(lbl("Load a hero from a code (replaces the hero on this phone):", 14, DIM))
+	var le := LineEdit.new()
+	le.placeholder_text = "Paste a C96- code"
+	add(le)
+	var r := row()
+	r.add_child(btn("Load code", func(): _import_code(le.text)))
+	r.add_child(btn("Back", v_title, "alt"))
+	add(r)
+
+func _import_code(code: String) -> void:
+	if Meta.import_code(code):
+		toast("Hero loaded: %s." % Data.S["name"])
+		render_all()
+		v_title()
+	else:
+		toast("That code does not work. Check that it was copied in full.")
+
 func _forge(id: String) -> void:
 	var f := Data.find_item(id)
 	if f.is_empty():
@@ -1002,6 +1218,7 @@ func _forge(id: String) -> void:
 		return
 	Data.S["gold"] = int(Data.S["gold"]) - c
 	it["plus"] = int(it["plus"]) + 1
+	Meta.track("forge")
 	Data.save_game()
 	Sfx.play("anvil")
 	toast("%s is now +%d." % [it["name"], int(it["plus"])])
@@ -1027,6 +1244,7 @@ func v_shop() -> void:
 	pot.add_child(pl)
 	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
 	add(pot)
+	add(_ad_gold_row())
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Sell from your pack", 14, DIM))
 	if S["inv"].size() > 0:
@@ -1071,6 +1289,7 @@ func _sell_junk() -> void:
 	for x in Data.S["inv"]:
 		if int(x["rar"]) == 0:
 			g += Data.sell_val(x)
+			Meta.track("sell")
 		else:
 			keep.append(x)
 	Data.S["inv"] = keep
@@ -1173,6 +1392,9 @@ func _on_finished(won: bool) -> void:
 			gem = Data.roll_gem(n)
 			Data.add_gem(gem)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem}
+		Meta.track("win")
+		if boss:
+			Meta.track("boss")
 		Sfx.play("win")
 		Data.save_game()
 		battle.show_beams(loot)
@@ -1193,6 +1415,8 @@ func v_result() -> void:
 		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
+		if not battle.revived and Ads.ready_to_show():
+			rr.add_child(btn("Watch an ad to revive", _ad_revive, "grn"))
 		rr.add_child(btn("Try again", start_battle))
 		rr.add_child(btn("Return to village", to_village, "alt"))
 		add(rr)
@@ -1287,7 +1511,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k: int = ev.keycode
-	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy"]:
+	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests"]:
 		close_win()
 		return
 	if panel != "":
@@ -1308,6 +1532,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			v_hero()
 		elif k == KEY_4:
 			hub.go_to_road()
+		elif k == KEY_5:
+			v_quests()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -1357,6 +1583,7 @@ func _equip_from_bag(id: String) -> void:
 
 func _sell_from_shop(id: String) -> void:
 	Data.sell(id)
+	Meta.track("sell")
 	Sfx.play("coin")
 	sel = ""
 	v_shop()
@@ -1474,6 +1701,28 @@ func _autotest(shots: bool) -> void:
 	v_result()
 	await _shot("13_item_cards", shots)
 	Data.S["loot"] = null
+	close_win()
+	# skills, daily quests, login reward, transfer code
+	Data.S["lvl"] = maxi(int(Data.S["lvl"]), 6)
+	var hp0: int = Data.stats()["hp"]
+	Meta.learn(1, 0)
+	Meta.learn(1, 0)
+	Meta.learn(0, 0)
+	Meta.learn(0, 1)
+	Meta.learn(2, 0)
+	if Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+		push_error("skill tree bonuses not applied")
+	v_skills()
+	await _shot("14_skills", shots)
+	Meta.track("win", 9)
+	v_quests()
+	await _shot("15_daily", shots)
+	_claim_login()
+	_claim_quest(0)
+	var code := Meta.export_code()
+	var before := [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()]
+	if not Meta.import_code(code) or [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()] != before:
+		push_error("save transfer code round trip failed")
 	close_win()
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)

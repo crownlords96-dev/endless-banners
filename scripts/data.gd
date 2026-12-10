@@ -321,6 +321,14 @@ func stats() -> Dictionary:
 				var gs := gem_stat(g)
 				var gk: String = mp.get(gs[0], gs[0])
 				s[gk] = float(s.get(gk, 0.0)) + gs[1]
+	var sk: Dictionary = Meta.bonuses()
+	for t in sk:
+		if t in ["atkp", "hpp", "defp"]:
+			continue
+		s[t] = float(s.get(t, 0.0)) + float(sk[t])
+	s["atk"] = float(s["atk"]) * (1.0 + float(sk.get("atkp", 0.0)) / 100.0)
+	s["hp"] = float(s["hp"]) * (1.0 + float(sk.get("hpp", 0.0)) / 100.0)
+	s["def"] = float(s["def"]) * (1.0 + float(sk.get("defp", 0.0)) / 100.0)
 	for t in s:
 		s[t] = int(round(s[t]))
 	var uq := {}
