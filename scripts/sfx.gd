@@ -5,8 +5,14 @@ const RATE := 22050
 var streams := {}
 var players: Array = []
 var idx := 0
+var music_player: AudioStreamPlayer
+var music_name := ""
+var music_cache := {}
 
 func _ready() -> void:
+	music_player = AudioStreamPlayer.new()
+	music_player.volume_db = -9.0
+	add_child(music_player)
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
@@ -74,3 +80,34 @@ func play(name: String) -> void:
 	idx = (idx + 1) % players.size()
 	pl.stream = streams[name]
 	pl.play()
+
+# ---------------- music ----------------
+## Looping background tracks in assets/music (original chiptune loops).
+func music(name: String) -> void:
+	if name == music_name and music_player.playing:
+		return
+	music_name = name
+	if not Data.sound_on:
+		music_player.stop()
+		return
+	if not music_cache.has(name):
+		var st = load("res://assets/music/%s.ogg" % name)
+		if st == null:
+			return
+		st.loop = true
+		music_cache[name] = st
+	var tw := create_tween()
+	if music_player.playing:
+		tw.tween_property(music_player, "volume_db", -40.0, 0.35)
+	tw.tween_callback(func():
+		music_player.stream = music_cache[name]
+		music_player.volume_db = -9.0
+		music_player.play())
+
+func music_toggle() -> void:
+	if Data.sound_on:
+		var n := music_name
+		music_name = ""
+		music(n)
+	else:
+		music_player.stop()
