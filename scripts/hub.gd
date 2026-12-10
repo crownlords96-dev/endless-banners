@@ -57,7 +57,7 @@ var t := 0.0
 var smoke: Array = []
 
 var cam: Camera2D
-var hero_spr: Sprite2D
+var hero_spr: Puppet
 var actors: Node2D
 var fx: Node2D
 var top_node: Node2D
@@ -86,8 +86,7 @@ func _ready() -> void:
 		s.offset = Vector2(-(25 if n["flip"] else 15), -23)
 		s.position = Vector2(n["x"] * TS + 8, n["y"] * TS + 4)
 		actors.add_child(s)
-	hero_spr = Sprite2D.new()
-	hero_spr.centered = false
+	hero_spr = Puppet.new()
 	actors.add_child(hero_spr)
 	top_node = Node2D.new()
 	top_node.z_index = 3
@@ -237,17 +236,17 @@ func _tex(p: String) -> Texture2D:
 
 func _update_hero_sprite() -> void:
 	if Data.S == null:
-		hero_spr.texture = _tex("res://assets/sprites/hero_knight_h1_w0.png")
+		hero_spr.set_texture(_tex("res://assets/sprites/hero_knight_h1_w0.png"))
 	else:
 		var helm := 1 if Data.S["eq"].get("helm") != null else 0
-		var w := 1 if (moving and sin(walk_t * 14.0) > 0.0) else 0
-		hero_spr.texture = _tex("res://assets/sprites/hero_%s_h%d_w%d.png" % [Data.S["cls"], helm, w])
-	hero_spr.flip_h = dir < 0
+		hero_spr.set_texture(_tex("res://assets/sprites/hero_%s_h%d_w0.png" % [Data.S["cls"], helm]))
 	var bob := 0.0
 	if moving:
 		bob = round(absf(sin(walk_t * 10.0)))
-	hero_spr.offset = Vector2(-(25 if dir < 0 else 15), -26 + bob)
-	hero_spr.position = Vector2(round(hero.x * TS - 0.5), round(hero.y * TS))
+		hero_spr.pose("walk", 0.0, walk_t)
+	else:
+		hero_spr.pose("idle", 0.0, Time.get_ticks_msec() / 1000.0)
+	hero_spr.place(round(hero.x * TS - 0.5) - 7.0, round(hero.y * TS) - 26.0 + bob, 1.0, dir < 0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not active:

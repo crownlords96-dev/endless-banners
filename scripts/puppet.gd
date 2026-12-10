@@ -1,0 +1,121 @@
+## Cut-out "puppet" for the 40x24 unit sprites.
+## The sprite is split into parts (back leg, front leg, body, weapon arm, head)
+## that move on whole pixels, so the art stays crisp, and the weapon arm
+## swings around its shoulder. Animations are computed from time, so the
+## caller just says which one to show and how far along it is.
+class_name Puppet
+extends Node2D
+
+# name -> [region, pivot]; drawn in this order (back to front)
+const PARTS := [
+	["leg_b", Rect2(0, 20, 15, 4), Vector2(12, 20)],
+	["leg_f", Rect2(15, 20, 25, 4), Vector2(17, 20)],
+	["body", Rect2(0, 14, 21, 6), Vector2(15, 20)],
+	["weapon", Rect2(21, 14, 19, 6), Vector2(21, 17)],
+	["head", Rect2(0, 0, 40, 14), Vector2(15, 14)],
+]
+
+var parts := {}
+var flipped := false
+var anim := "idle"
+
+func _init() -> void:
+	for d in PARTS:
+		var s := Sprite2D.new()
+		s.centered = false
+		s.region_enabled = true
+		s.region_rect = d[1]
+		s.offset = d[1].position - d[2]
+		s.position = d[2]
+		add_child(s)
+		parts[d[0]] = s
+
+func set_texture(tex: Texture2D) -> void:
+	for s in parts.values():
+		(s as Sprite2D).texture = tex
+
+## Place the puppet so the body's left edge (column 8 of the sprite, or the
+## mirrored edge when flipped) lands at x = body_left, top row at y = top.
+func place(body_left: float, top: float, sc: float, flip: bool) -> void:
+	flipped = flip
+	if flip:
+		scale = Vector2(-sc, sc)
+		position = Vector2(body_left + 22.0 * sc, top)
+	else:
+		scale = Vector2(sc, sc)
+		position = Vector2(body_left - 8.0 * sc, top)
+
+func _part(part: String, dx: float, dy: float, rot: float = 0.0) -> void:
+	var s: Sprite2D = parts[part]
+	var base: Vector2 = s.region_rect.position - s.offset
+	s.position = base + Vector2(roundf(dx), roundf(dy))
+	s.rotation = rot
+
+## anim: idle | attack | hit | walk | cheer | die. k = 0..1 progress for
+## one-shot animations, time = seconds for looping ones.
+func pose(a: String, k: float, time: float) -> void:
+	anim = a
+	var head := Vector2.ZERO
+	var body := Vector2.ZERO
+	var wpn := Vector2.ZERO
+	var rot := 0.0
+	var lb := Vector2.ZERO
+	var lf := Vector2.ZERO
+	match a:
+		"idle":
+			var b := 1.0 if fmod(time, 1.4) > 0.7 else 0.0
+			head.y = b
+			wpn.y = 1.0 if fmod(time + 0.35, 1.4) > 0.7 else 0.0
+			rot = sin(time * 2.2) * 0.05
+		"attack":
+			# wind up (raise the weapon back), then strike through
+			if k < 0.35:
+				var q := k / 0.35
+				rot = -0.9 * q
+				head.x = -1.0 * q
+				body.x = -1.0 * q
+			else:
+				var q2 := minf(1.0, (k - 0.35) / 0.3)
+				rot = lerpf(-0.9, 0.55, q2)
+				head.x = 2.0 * q2
+				body.x = 1.0 * q2
+				wpn.x = 2.0 * q2
+				if k > 0.8:
+					var back := (k - 0.8) / 0.2
+					rot = lerpf(0.55, 0.0, back)
+					head.x = 2.0 * (1.0 - back)
+					body.x = 1.0 - back
+					wpn.x = 2.0 * (1.0 - back)
+		"hit":
+			var s := sin(k * PI)
+			head.x = -2.0 * s
+			body.x = -1.0 * s
+			wpn.x = -1.0 * s
+			rot = -0.35 * s
+		"walk":
+			var ph := sin(time * 14.0)
+			lb.y = -1.0 if ph > 0.0 else 0.0
+			lf.y = -1.0 if ph <= 0.0 else 0.0
+			lb.x = 1.0 if ph > 0.0 else 0.0
+			lf.x = -1.0 if ph <= 0.0 else 0.0
+			head.y = 1.0 if absf(ph) < 0.5 else 0.0
+			rot = ph * 0.15
+		"cheer":
+			var j := absf(sin(time * 6.0))
+			var up := -roundf(j * 3.0)
+			head.y = up
+			body.y = up
+			wpn.y = up
+			lb.y = up
+			lf.y = up
+			rot = -1.3 + sin(time * 12.0) * 0.15
+		"die":
+			head.y = roundf(k * 3.0)
+			head.x = -roundf(k * 2.0)
+			rot = 0.9 * k
+			wpn.y = roundf(k * 2.0)
+	_part("head", head.x, head.y)
+	_part("body", body.x, body.y)
+	_part("weapon", wpn.x, wpn.y, rot)
+	_part("leg_b", lb.x, lb.y)
+	_part("leg_f", lf.x, lf.y)

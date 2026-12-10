@@ -13,8 +13,8 @@ var p: Dictionary = {}
 var e: Dictionary = {}
 
 var cam: Camera2D
-var spr_p: Sprite2D
-var spr_e: Sprite2D
+var spr_p: Puppet
+var spr_e: Puppet
 var float_layer: CanvasLayer
 var PS := 2.0
 var VW := 200.0
@@ -40,9 +40,8 @@ func _ready() -> void:
 	add_child(float_layer)
 	font = load("res://assets/fonts/pixelify.woff2")
 
-func _mk_sprite() -> Sprite2D:
-	var s := Sprite2D.new()
-	s.centered = false
+func _mk_sprite() -> Puppet:
+	var s := Puppet.new()
 	s.z_index = 2
 	add_child(s)
 	return s
@@ -75,9 +74,8 @@ func start(foe: Dictionary) -> void:
 	for c in float_layer.get_children():
 		c.queue_free()
 	var hk := "hero_%s_h%d_w0" % [p["cls"], 1 if p["helm"] else 0]
-	spr_p.texture = load("res://assets/sprites/%s.png" % hk)
-	spr_e.texture = load("res://assets/sprites/foe_%s.png" % e["cls"])
-	spr_e.flip_h = true
+	spr_p.set_texture(load("res://assets/sprites/%s.png" % hk))
+	spr_e.set_texture(load("res://assets/sprites/foe_%s.png" % e["cls"]))
 	_build_hills()
 	queue_redraw()
 	changed.emit()
@@ -365,7 +363,7 @@ func _process(delta: float) -> void:
 		return
 	for pair in [[p, spr_p], [e, spr_e]]:
 		var u: Dictionary = pair[0]
-		var s: Sprite2D = pair[1]
+		var s: Puppet = pair[1]
 		var pos := _unit_pos(u["side"])
 		var sc := pos.z * (1.2 if u["boss"] else 1.0)
 		var f := 1.0 if u["side"] == "p" else -1.0
@@ -379,10 +377,21 @@ func _process(delta: float) -> void:
 		var dead := 0.0
 		if u["hp"] <= 0 and u["dead"] >= 0.0:
 			dead = minf(1.0, (t - u["dead"]) / 0.45)
-		s.scale = Vector2(sc, sc)
-		# body sits at x 8..21 (or 18..31 when flipped) and y 5..22 inside the 40x24 sprite
-		var bx := 18.0 if s.flip_h else 8.0
-		s.position = Vector2(round(pos.x + dx * f - 7 * sc + sh - bx * sc), round(pos.y - 18 * sc - 5 * sc + dead * 6 * sc))
+		# puppet animation: what is this unit doing right now?
+		var other: Dictionary = e if u["side"] == "p" else p
+		var ft: float = t - u["flash"]
+		if u["hp"] <= 0:
+			s.pose("die", dead, t)
+		elif k >= 0.0 and k < 1.0:
+			s.pose("attack", k, t)
+		elif ft >= 0.0 and ft < 0.3:
+			s.pose("hit", ft / 0.3, t)
+		elif other["hp"] <= 0:
+			s.pose("cheer", 0.0, t)
+		else:
+			s.pose("idle", 0.0, t + (0.5 if u["side"] == "e" else 0.0))
+		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
+		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + dead * 6 * sc), sc, u["side"] == "e")
 		s.modulate = Color(8, 8, 8, 1) if t - u["flash"] < 0.1 else Color(1, 1, 1, 1.0 - dead * 0.6)
 	for sp in sparks:
 		sp["p"] = sp["p"] + sp["v"]

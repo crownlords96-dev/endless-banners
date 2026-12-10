@@ -2214,8 +2214,34 @@ func _autotest(shots: bool) -> void:
 	await get_tree().process_frame
 	close_win()
 	await _shot("18_village_hud", shots)
+	await _puppet_sheet(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Test sheet: every puppet animation for every class, on a plain backdrop.
+func _puppet_sheet(shots: bool) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color("#f1ead8")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var anims := [["idle", 0.0, 0.2], ["idle", 0.0, 0.9], ["attack", 0.2, 0.0], ["attack", 0.6, 0.0],
+		["hit", 0.5, 0.0], ["walk", 0.0, 0.05], ["walk", 0.0, 0.3], ["cheer", 0.0, 0.25], ["die", 1.0, 0.0]]
+	var vis := get_viewport().get_visible_rect().size
+	var sc := maxf(1.0, floorf(minf(vis.x / (anims.size() * 34.0), vis.y / (5 * 26.0))))
+	var classes := ["knight", "infantry", "spears", "shooters", "armored"]
+	for r in classes.size():
+		for c in anims.size():
+			var pp := Puppet.new()
+			pp.set_texture(load("res://assets/sprites/hero_%s_h1_w0.png" % classes[r]) as Texture2D)
+			var a: Array = anims[c]
+			pp.pose(a[0], a[1], a[2])
+			pp.place(8 * sc + c * 34.0 * sc, 2 * sc + r * 26.0 * sc, sc, false)
+			layer.add_child(pp)
+	await _shot("19_puppet_poses", shots)
+	layer.queue_free()
 
 func e_intent() -> String:
 	return String(battle.e.get("intent", "strike"))
