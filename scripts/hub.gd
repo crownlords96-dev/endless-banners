@@ -294,7 +294,7 @@ func _draw_fx() -> void:
 		if k > 1.0:
 			continue
 		keep.append(s)
-		var r := floor(3 + k * 6)
+		var r := floorf(3 + k * 6)
 		fx.draw_rect(Rect2(floor(s["x"] + sin(k * 5.0) * 4 - r / 2), floor(s["y"] - k * 40), r, r), Color(0.8, 0.8, 0.82, 0.55 * (1.0 - k)))
 	smoke = keep
 
@@ -315,9 +315,9 @@ func _draw_top() -> void:
 	if demo or not active:
 		return
 	# green marker above hero
-	var hx := round(hero.x * TS - 7)
-	var hy := round(hero.y * TS - 21)
-	var ay := hy - 10 + round(sin(t * 6.0) * 1.5)
+	var hx := roundf(hero.x * TS - 7)
+	var hy := roundf(hero.y * TS - 21)
+	var ay: float = hy - 10 + roundf(sin(t * 6.0) * 1.5)
 	var g := Color("#4ce06a")
 	top.draw_rect(Rect2(hx + 5, ay, 5, 2), g)
 	top.draw_rect(Rect2(hx + 6, ay + 2, 3, 1), g)

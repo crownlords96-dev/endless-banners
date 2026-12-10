@@ -165,7 +165,7 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.3
 	elif Data.BEATS[tg["cls"]] == a["cls"]:
 		d *= 0.8
-	var crit := randf() * 100.0 < a["crit"]
+	var crit: bool = randf() * 100.0 < a["crit"]
 	if crit:
 		d *= 1.0 + a["cd"] / 100.0
 	if tg["immune"]:
@@ -275,7 +275,7 @@ func do_turn(act: String) -> void:
 
 # ---------------- drawing ----------------
 func _unit_pos(side: String) -> Vector3:
-	var gy := round(VH * 0.62)
+	var gy := roundf(VH * 0.62)
 	var sc := clampf(floor(minf(VH * 0.22 / 18.0, VW * 0.23 / 14.0)), 2.0, 6.0)
 	return Vector3(round(VW * (0.3 if side == "p" else 0.7)), gy + 3, sc)
 
@@ -343,7 +343,7 @@ func _draw() -> void:
 	var rg := Data.region(n)
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
-	var gy := round(h * 0.62)
+	var gy := roundf(h * 0.62)
 	var a := Color(rg["sky"][0])
 	var b := Color(rg["sky"][1])
 	for i in 6:
@@ -352,14 +352,14 @@ func _draw() -> void:
 	draw_rect(Rect2(round(w * 0.78) - 2, round(h * 0.12) + 2, 16, 8), Color("#fff6d0"))
 	for i in 3:
 		var cx := fposmod(t * 6.0 * (i + 1) + i * w * 0.4, w + 60) - 30
-		var cy := round(h * (0.1 + i * 0.07))
+		var cy := roundf(h * (0.1 + i * 0.07))
 		draw_rect(Rect2(round(cx), cy, 24, 4), Color(1, 1, 1, 0.35))
 		draw_rect(Rect2(round(cx) + 5, cy - 3, 14, 3), Color(1, 1, 1, 0.35))
 	for L in 2:
 		var col := Color(rg["m"][L])
 		for x in int(w):
 			var hv: float = hills[x % hills.size()][L]
-			var y := round(gy - (14.0 if L == 1 else 34.0) - hv)
+			var y := roundf(gy - (14.0 if L == 1 else 34.0) - hv)
 			draw_rect(Rect2(x, y, 1, gy - y), col)
 	var tree_a := Color("#3f8a42")
 	var tree_b := Color("#2a6a30")

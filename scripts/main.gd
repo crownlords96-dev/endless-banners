@@ -853,7 +853,7 @@ func v_shop() -> void:
 	var pot := HBoxContainer.new()
 	pot.add_theme_constant_override("separation", 10)
 	pot.add_child(img("res://assets/icons/potion.png", 32))
-	var pl := lbl("Health Potion: heals 40% in a duel. You carry %d/%d." % [int(S["potions"]), Data.POTMAX], 15)
+	var pl := lbl("Health Potion: heals 40%% in a duel. You carry %d/%d." % [int(S["potions"]), Data.POTMAX], 15)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pot.add_child(pl)
 	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
