@@ -96,6 +96,16 @@ jobs:
           path: build/endless-banners-debug.apk
           if-no-files-found: warn
 
+      - name: Publish test APK to the "test-build" release (easy phone download)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/endless-banners-debug.apk build/Crown96-test.apk
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build build/Crown96-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Crown 96 test build" --notes "Debug APK for testing on a phone. Built from ${GITHUB_SHA}."
+
       - name: Upload Web build
         uses: actions/upload-artifact@v4
         with:
