@@ -60,15 +60,43 @@ func _ready() -> void:
 		_autotest("--shots" in args)
 
 # ================= styles =================
+# Glass UI palette: older colours used across the screens map onto it here,
+# so every window, button and card picks up the new look in one place.
+const GLASS := {
+	"#1b2029": "#1d1a2be8", "#1b2029e6": "#1d1a2bd9", "#1b2029cc": "#1d1a2bcc",
+	"#141821": "#262238", "#0b0e14": "#14111f", "#0b0e14cc": "#14111fcc",
+	"#22283a": "#33294f", "#1c2230": "#2e2944", "#0e1118": "#1a1628", "#101218": "#1a1726",
+	"#2c3342": "#2b2640", "#38405a": "#3a3156", "#222838": "#221d33", "#22262e": "#211d2c",
+	"#2a2018": "#241f36", "#2a1a14": "#2a1f3a",
+	"#46506a": "#4a3d72", "#3a3f4e": "#3a3354", "#56607a": "#6c58a8", "#6a7490": "#8f7bd6",
+	"#2a2e38": "#2c2740", "#6b4423": "#4a3d72", "#a8713a": "#a78bfa", "#3a4a40": "#2f4a44",
+	"#c8432f": "#7c3aed", "#ff8a6a": "#b69cff", "#d85540": "#8b5cf6", "#ffa080": "#cdb8ff",
+	"#a8321f": "#6425d0", "#4a2a26": "#2f2747", "#6a4a40": "#463a66",
+	"#2f7a52": "#14806a", "#6fd09a": "#3ee0b4", "#3a8a60": "#18977d", "#8fe0aa": "#7af0cc",
+	"#256644": "#0f6b58", "#22302a": "#1b2c2c",
+}
+const GLOW_BORDERS := ["#a78bfa", "#b69cff", "#cdb8ff", "#3ee0b4", "#7af0cc", "#f2b03a", "#8f7bd6"]
+
 func sb(bg: String, border: String, bw := 3, pad := 8) -> StyleBoxFlat:
 	var key := "%s%s%d%d" % [bg, border, bw, pad]
 	if sb_cache.has(key):
 		return sb_cache[key]
+	var b2: String = GLASS.get(bg, bg)
+	var r2: String = GLASS.get(border, border)
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(bg)
-	s.border_color = Color(border)
-	s.set_border_width_all(bw)
+	s.bg_color = Color(b2)
+	s.border_color = Color(r2)
+	s.set_border_width_all(mini(bw, 2))
 	s.set_content_margin_all(pad)
+	var rad := 14 if pad >= 10 else (10 if pad >= 4 else 6)
+	if bw == 0 and pad == 0:
+		rad = 6
+	s.set_corner_radius_all(rad)
+	s.anti_aliasing = true
+	if r2 in GLOW_BORDERS and bw > 0:
+		var gc := Color(r2)
+		s.shadow_color = Color(gc.r, gc.g, gc.b, 0.35)
+		s.shadow_size = 8
 	sb_cache[key] = s
 	return s
 
@@ -115,7 +143,7 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func head(text: String, size := 22, col := GOLD) -> Label:
+func head(text: String, size := 22, col := Color("#e6dcff")) -> Label:
 	return lbl(text.to_upper(), size, col, F_HEAD_B)
 
 func rt(bb: String, size := 15, font: Font = null) -> RichTextLabel:
@@ -171,10 +199,13 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0, 20)
 	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := "#3c6fd0"
-	if kind == "hp": fill = "#c8432f"
-	elif kind == "en": fill = "#e19a1c"
-	pb.add_theme_stylebox_override("fill", sb(fill, fill, 0, 0))
+	var fill := "#5b6cf0"
+	if kind == "hp": fill = "#e0445e"
+	elif kind == "en": fill = "#f0a326"
+	if kind == "xp" or kind == "":
+		pb.add_theme_stylebox_override("fill", _grad_fill(Color("#38e1ff"), Color("#d66bff")))
+	else:
+		pb.add_theme_stylebox_override("fill", sb(fill, fill, 0, 0))
 	var l := lbl(text.to_upper(), 11, Color.WHITE, F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -183,6 +214,23 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pb.add_child(l)
 	return pb
+
+var grad_cache := {}
+func _grad_fill(a: Color, b: Color) -> StyleBox:
+	var k := a.to_html() + b.to_html()
+	if grad_cache.has(k):
+		return grad_cache[k]
+	var g := Gradient.new()
+	g.set_color(0, a)
+	g.set_color(1, b)
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 64
+	gt.height = 4
+	var st := StyleBoxTexture.new()
+	st.texture = gt
+	grad_cache[k] = st
+	return st
 
 func tex(path: String) -> Texture2D:
 	return load(path)
@@ -349,17 +397,32 @@ func render_hud() -> void:
 	if view != "hub" or Data.S == null:
 		return
 	var S = Data.S
-	var por := framed("res://assets/portraits/%s.png" % S["cls"], 56)
-	hud_box.add_child(por)
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+	info.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 8))
+	var ih := HBoxContainer.new()
+	ih.add_theme_constant_override("separation", 10)
+	var av := PanelContainer.new()
+	var avs := StyleBoxFlat.new()
+	avs.bg_color = Color("#2a1f3a")
+	avs.border_color = Color("#b69cff")
+	avs.set_border_width_all(2)
+	avs.set_corner_radius_all(30)
+	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.45)
+	avs.shadow_size = 8
+	avs.set_content_margin_all(3)
+	av.add_theme_stylebox_override("panel", avs)
+	av.add_child(img("res://assets/portraits/%s.png" % S["cls"], 50))
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ih.add_child(av)
 	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 3)
-	iv.custom_minimum_size.x = 150
-	iv.add_child(lbl("%s · LV %d" % [String(S["name"]).to_upper(), int(S["lvl"])], 12, GOLD, F_HEAD_B, false))
-	iv.add_child(lbl("◆ %d gold" % int(S["gold"]), 15, GOLD))
-	iv.add_child(bar(S["xp"], Data.xp_need(S["lvl"]), "XP %d/%d" % [int(S["xp"]), Data.xp_need(S["lvl"])]))
-	info.add_child(iv)
+	iv.add_theme_constant_override("separation", 2)
+	iv.custom_minimum_size.x = 140
+	iv.add_child(lbl(String(S["name"]), 17, Color.WHITE, F_BODY, false))
+	iv.add_child(rt("[color=#f2b03a]●[/color] Level %d   [color=#8b9cff]✦[/color] [color=#38e1ff]XP %d[/color]" % [int(S["lvl"]), int(S["xp"])], 13, F_BODY))
+	iv.add_child(bar(S["xp"], Data.xp_need(S["lvl"]), "%d/%d" % [int(S["xp"]), Data.xp_need(S["lvl"])], "xp"))
+	iv.add_child(lbl("◆ %d gold" % int(S["gold"]), 14, GOLD, F_BODY, false))
+	ih.add_child(iv)
+	info.add_child(ih)
 	hud_box.add_child(info)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -393,8 +456,10 @@ func hot(icon: String, num: int, label: String, cb: Callable, disabled := false,
 	b.clip_text = true
 	b.disabled = disabled
 	var border := "#f2b03a" if skill else "#3a3f4e"
+	b.add_theme_color_override("font_color", Color("#cfc6ea"))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_stylebox_override("normal", sb("#141821", border, 2, 6))
-	b.add_theme_stylebox_override("hover", sb("#1c2230", border, 2, 6))
+	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
 	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 6))
 	b.add_theme_stylebox_override("disabled", sb("#101218", "#2a2e38", 2, 6))
 	b.pressed.connect(cb)
@@ -456,7 +521,7 @@ func render_bottom() -> void:
 
 func _hotbar() -> HBoxContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#2a2018", "#6b4423", 3, 5))
+	pc.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
 	pc.add_child(hb)
@@ -530,7 +595,7 @@ func begin_win(wide := false) -> void:
 	clear(win_box)
 	var on_title := panel in ["title", "help", "create", "confirm", "transfer"] and view == "title"
 	title_bg.visible = view == "title"
-	overlay.color = Color(0.02, 0.02, 0.04, 0.25 if on_title else 0.8)
+	overlay.color = Color(0.05, 0.03, 0.09, 0.25 if on_title else 0.78)
 	win.add_theme_stylebox_override("panel", sb("#0b0e14d0" if on_title else "#1b2029", "#c89a3a" if on_title else "#46506a", 4, 16))
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
@@ -1927,6 +1992,9 @@ func _autotest(shots: bool) -> void:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
 	to_village()
+	await get_tree().process_frame
+	close_win()
+	await _shot("18_village_hud", shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
