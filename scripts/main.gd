@@ -695,12 +695,23 @@ func render_bottom() -> void:
 		bars.add_child(b2)
 		bottom.add_child(bars)
 		var hb := _hotbar()
-		hb.add_child(hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike")))
-		hb.add_child(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")))
-		hb.add_child(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")))
-		hb.add_child(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true))
+		hb.add_child(_combo_mark(hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike")), "strike"))
+		hb.add_child(_combo_mark(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")), "heavy"))
+		hb.add_child(_combo_mark(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")), "guard"))
+		hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true), "skill"))
 		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
 		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
+
+## Gold frame and a star on a hotbar move that would finish a combo.
+func _combo_mark(b: Button, a: String) -> Button:
+	var c: Dictionary = battle.combo_for(a)
+	if c.is_empty() or b.disabled:
+		return b
+	b.text = "★" + b.text.substr(b.text.find(" ") + 1)
+	b.tooltip_text = String(c["d"])
+	b.add_theme_color_override("font_color", GOLD)
+	b.add_theme_stylebox_override("normal", sb("#2a2310", "#ffd24a", 3, 6))
+	return b
 
 func _tab(icon: String, text: String, cb: Callable, badge := false, big := false) -> Button:
 	var b := Button.new()
@@ -761,6 +772,8 @@ func render_duel() -> void:
 	v1.add_child(head(String(p["name"]), 13))
 	v1.add_child(lbl(Data.CL[p["cls"]]["n"] + (" · Rallied" if p["buff"] > 0 else ""), 13, DIM))
 	v1.add_child(lbl(m["t"], 12, GOOD if m["k"] == "good" else (BAD if m["k"] == "bad" else DIM)))
+	if String(p.get("el", "")) != "":
+		v1.add_child(rt("Weapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""], 12))
 	c1.add_child(v1)
 	duel.add_child(c1)
 	var c2 := PanelContainer.new()
@@ -785,6 +798,8 @@ func render_duel() -> void:
 		v2.add_child(head(String(e["name"]), 13))
 	v2.add_child(bar(e["hp"], e["max"], "%d/%d" % [e["hp"], e["max"]], "hp"))
 	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
+	if String(e.get("el", "")) != "":
+		v2.add_child(rt("%s · weak to %s" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))], 12))
 	if not battle.busy and e["hp"] > 0:
 		v2.add_child(rt("Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()], 13))
 	c2.add_child(v2)
@@ -893,7 +908,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Tap the ground to walk, or use the arrow keys. Tap a person to talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Tap the ground to walk, or use the arrow keys. Tap a person to talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
 	add(r)
@@ -1009,6 +1024,10 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 		lines += "[color=%s]%s[/color] [color=%s]%s[/color]%s\n" % [gl[1], gl[0], gl[1], Data.line_for(k, Data.val(it, k)), "" if k == "start" else _diff(it, cmp, k)]
 	if lines != "":
 		v.add_child(rt(lines.strip_edges(), 15, F_BODY))
+	# element
+	var iel := String(it.get("el", ""))
+	if iel != "":
+		v.add_child(rt("[color=%s]◈ %s weapon[/color] [color=#a9a293]· +35%% vs %s foes · %s[/color]" % [Data.ELEM[iel]["c"], Data.ELEM[iel]["n"], Data.ELEM[Data.ELEM[iel]["beats"]]["n"], Data.ELEM[iel]["fx"]], 14, F_BODY))
 	# unique effect
 	var uq := String(it.get("uq", ""))
 	if uq != "" and Data.UQ.has(uq):
@@ -1215,6 +1234,18 @@ func v_smith() -> void:
 		var maxed := int(it["plus"]) >= 10
 		var id := str(it["id"])
 		right.add_child(btn("Fully forged" if maxed else "Forge +%d · %d gold" % [int(it["plus"]) + 1, c], func(): _forge(id), "red", maxed or int(Data.S["gold"]) < c))
+		if it["slot"] == "weapon":
+			var ic := Data.imbue_cost()
+			var ir := row()
+			for el in Data.ELEM_ORDER:
+				if el == String(it.get("el", "")):
+					continue
+				var ee: String = el
+				var ib := btn("Imbue %s · %d" % [Data.ELEM[el]["n"], ic], func(): _imbue(id, ee), "alt", int(Data.S["gold"]) < ic)
+				ib.add_theme_color_override("font_color", Color(Data.ELEM[el]["c"]))
+				ir.add_child(ib)
+			right.add_child(lbl("Imbue an element: +35% against foes weak to it.", 14, DIM))
+			right.add_child(ir)
 		var socks: Array = it.get("sock", [])
 		for i in socks.size():
 			var gems := _owned_gems()
@@ -1521,6 +1552,20 @@ func _forge(id: String) -> void:
 	toast("%s is now +%d." % [it["name"], int(it["plus"])])
 	v_smith()
 
+func _imbue(id: String, el: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty():
+		return
+	var c := Data.imbue_cost()
+	if int(Data.S["gold"]) < c:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - c
+	f["it"]["el"] = el
+	Data.save_game()
+	Sfx.play("anvil")
+	toast("%s now carries %s." % [f["it"]["name"], Data.ELEM[el]["n"]])
+	v_smith()
+
 func v_shop() -> void:
 	panel = "shop"
 	var S = Data.S
@@ -1620,6 +1665,11 @@ func v_board() -> void:
 		add(bh)
 	var mc := "#8fe08a" if m["k"] == "good" else ("#ff7a66" if m["k"] == "bad" else "#a9a293")
 	add(box("[color=#ffffff]%s[/color]\n%s · Health %d · Attack %d · Defense %d\n[color=%s]%s[/color]" % [f["name"], Data.CL[f["cls"]]["n"], int(f["hp"]), int(f["atk"]), int(f["def"]), mc, m["t"]]))
+	var fel := String(f.get("el", ""))
+	if fel != "":
+		var wel := Data.weapon_el()
+		var adv := "Your %s weapon hits its weak spot for +35%%!" % Data.el_name(wel) if Data.elem_mult(wel, fel) > 1.0 else ("It resists your %s weapon (-25%%). The Blacksmith can imbue another element." % Data.el_name(wel) if Data.elem_mult(wel, fel) < 1.0 else "Bring a %s weapon to hit its weak spot. The Blacksmith can imbue one." % Data.el_name(Data.weak_to(fel)))
+		add(box("Element: %s · Weak to %s\n[color=#a9a293]%s[/color]" % [Data.el_bb(fel), Data.el_bb(Data.weak_to(fel)), adv]))
 	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
 	var r := row()
 	r.add_child(btn("Take the road", start_battle))
@@ -2084,6 +2134,7 @@ func _autotest(shots: bool) -> void:
 	v_hero()
 	close_win()
 	Engine.time_scale = 8.0
+	battle.ts_base = 8.0
 	var wins := 0
 	var losses := 0
 	for f in 6:
@@ -2098,8 +2149,15 @@ func _autotest(shots: bool) -> void:
 			var a := "strike"
 			if (f == 0 or f == 4) and battle.turn_no == 2:
 				Engine.time_scale = 1.0
+				battle.ts_base = 1.0
+				if f == 0:
+					battle.p["seq"] = ["guard"]
+					if battle.combo_for("heavy").get("n", "") != "Riposte":
+						push_error("combo check failed")
+					render_all()
 				await _shot("06_battle" if f == 0 else "09_boss_dungeon", shots)
 				Engine.time_scale = 8.0
+				battle.ts_base = 8.0
 			if p["hp"] < p["max"] * 0.3 and int(Data.S["potions"]) > 0:
 				a = "potion"
 			elif p["en"] >= 4:
@@ -2117,12 +2175,16 @@ func _autotest(shots: bool) -> void:
 			wins += 1
 			if f == 0:
 				Engine.time_scale = 1.0
+				battle.ts_base = 1.0
 				await _shot("07_victory", shots)
 				Engine.time_scale = 8.0
+				battle.ts_base = 8.0
 			if f == 4:
 				Engine.time_scale = 1.0
+				battle.ts_base = 1.0
 				await _shot("11_boss_spoils", shots)
 				Engine.time_scale = 8.0
+				battle.ts_base = 8.0
 			var pickit = Data.S["loot"][0]
 			for li in Data.S["loot"]:
 				if Data.can_equip(li):
@@ -2134,6 +2196,7 @@ func _autotest(shots: bool) -> void:
 			to_village()
 		await get_tree().process_frame
 	Engine.time_scale = 1.0
+	battle.ts_base = 1.0
 	sel = ""
 	v_bag()
 	await _shot("08_bag_after", shots)
@@ -2195,6 +2258,7 @@ func _autotest(shots: bool) -> void:
 	var before_used := int(Meta.arena()["used"])
 	start_arena(Meta.ARENA_SIZE)
 	Engine.time_scale = 8.0
+	battle.ts_base = 8.0
 	var g2 := 0
 	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 400:
 		g2 += 1
@@ -2207,6 +2271,7 @@ func _autotest(shots: bool) -> void:
 		w2 += 1
 		await get_tree().process_frame
 	Engine.time_scale = 1.0
+	battle.ts_base = 1.0
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)

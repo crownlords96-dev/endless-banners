@@ -77,6 +77,14 @@ const GEM_ORDER := ["ruby", "sapphire", "emerald", "topaz", "amethyst"]
 const GEM_TIER := ["Chipped", "Flawless", "Royal"]
 const STAT_NAMES := {"hp": "Health", "atk": "Attack", "def": "Defense", "crit": "Crit chance"}
 
+# Elements: Fire melts Ice, Ice grounds Lightning, Lightning scorches Fire.
+const ELEM := {
+	"fire": {"n": "Fire", "c": "#ff8a3d", "beats": "ice", "fx": "Burns the foe for 3 turns."},
+	"ice": {"n": "Ice", "c": "#7fd6ff", "beats": "lightning", "fx": "Chills: the foe loses 1 energy."},
+	"lightning": {"n": "Lightning", "c": "#ffe14a", "beats": "fire", "fx": "Shock: a bonus jolt of damage."},
+}
+const ELEM_ORDER := ["fire", "ice", "lightning"]
+
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
 
@@ -196,11 +204,15 @@ func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictio
 	var uq := ""
 	if rar >= 3:
 		uq = pick(UQ.keys())
+	var el := ""
+	if slot == "weapon" and rar >= 1 and randf() < 0.5:
+		el = pick(ELEM_ORDER)
 	if keep != null:
 		sock = keep.get("sock", sock)
 		uq = String(keep.get("uq", uq))
+		el = String(keep.get("el", el))
 	return {"v": 3, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
-		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq}
+		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq, "el": el}
 
 func roll_rar(boss: bool) -> int:
 	var r := randf() * 100.0 - (12.0 if boss else 0.0)
@@ -356,7 +368,39 @@ func mk_foe(n: int) -> Dictionary:
 	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + c["unit"])
 	return {"stage": n, "boss": boss, "cls": cls, "name": nm,
 		"hp": int(round(c["hp"] * f * (1.35 if boss else 1.0))), "atk": int(round(c["atk"] * f * (1.1 if boss else 1.0))),
-		"def": int(round(c["def"] * fd)), "crit": int(c["crit"]) + (5 if boss else 0), "rar": 3 if boss else mini(3, int(n / 12.0))}
+		"def": int(round(c["def"] * fd)), "crit": int(c["crit"]) + (5 if boss else 0), "rar": 3 if boss else mini(3, int(n / 12.0)),
+		"el": pick(ELEM_ORDER) if (boss or n >= 3) else ""}
+
+# ---------------- elements ----------------
+## The element that is strong against el ("" if none).
+func weak_to(el: String) -> String:
+	for k in ELEM:
+		if ELEM[k]["beats"] == el:
+			return k
+	return ""
+
+## Damage multiplier for an attack of element a against a target of element b.
+func elem_mult(a: String, b: String) -> float:
+	if a == "" or b == "":
+		return 1.0
+	if ELEM[a]["beats"] == b:
+		return 1.35
+	if a == b:
+		return 0.75
+	return 1.0
+
+func weapon_el() -> String:
+	var w = S["eq"].get("weapon")
+	return "" if w == null else String(w.get("el", ""))
+
+func el_name(el: String) -> String:
+	return "None" if el == "" else String(ELEM[el]["n"])
+
+func el_bb(el: String) -> String:
+	return "[color=#a9a293]None[/color]" if el == "" else "[color=%s]%s[/color]" % [ELEM[el]["c"], ELEM[el]["n"]]
+
+func imbue_cost() -> int:
+	return 60 + int(S["stage"]) * 12
 
 func matchup(a: String, b: String) -> Dictionary:
 	if BEATS[a] == b:
