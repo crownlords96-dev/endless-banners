@@ -24,6 +24,9 @@ var arrows: Array = []
 var sparks: Array = []
 var hills: Array = []
 var font: Font
+var beams: Array = []  # loot shown as rarity-coloured light beams after a win
+var beam_t := 0.0
+var icon_cache := {}
 
 func _ready() -> void:
 	cam = Camera2D.new()
@@ -59,11 +62,12 @@ func start(foe: Dictionary) -> void:
 	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
 	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
 		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
-		"helm": S["eq"].get("helm") != null, "boss": false}, "p")
+		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {})}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
-		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"]}, "e")
+		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}}, "e")
 	e["intent"] = ai_pick(e)
 	busy = false
+	beams = []
 	arrows.clear()
 	sparks.clear()
 	for c in float_layer.get_children():
@@ -89,6 +93,11 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["ld"] = 20.0
 	o["flash"] = -100.0
 	o["dead"] = -1.0
+	o["hits"] = 0
+	o["warded"] = false
+	o["second"] = false
+	o["bleed"] = 0
+	o["bleed_d"] = 0
 	return o
 
 func _build_hills() -> void:
@@ -168,17 +177,46 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 	var crit: bool = randf() * 100.0 < a["crit"]
 	if crit:
 		d *= 1.0 + a["cd"] / 100.0
-	if tg["immune"]:
+	var au: Dictionary = a.get("uq", {})
+	var tu: Dictionary = tg.get("uq", {})
+	var note := ""
+	a["hits"] += 1
+	if au.has("overpower") and a["hits"] % 3 == 0:
+		d *= 1.45
+		note = "Overpower"
+	if au.has("execute") and tg["hp"] < tg["max"] * 0.3:
+		d *= 1.4
+	if au.has("giant") and tg["boss"]:
+		d *= 1.25
+	var blocked: bool = tg["immune"]
+	if tu.has("ward") and not tg["warded"]:
+		tg["warded"] = true
+		blocked = true
+	if blocked:
 		d = 0.0
 	elif tg["guard"] and not ignore_guard:
 		d *= maxf(0.12, 0.4 * (1.0 - tg["guardB"] / 100.0))
-	var di := 0 if tg["immune"] else maxi(1, int(round(d)))
+	var di := 0 if blocked else maxi(1, int(round(d)))
 	tg["hp"] = maxi(0, tg["hp"] - di)
+	if tg["hp"] <= 0 and tu.has("second") and not tg["second"]:
+		tg["second"] = true
+		tg["hp"] = 1
+		_float(tg, "Second Wind", Color("#6fc3ff"), true)
 	if a["leech"] > 0 and di > 0:
 		var h := mini(a["max"] - a["hp"], int(round(di * a["leech"] / 100.0)))
 		if h > 0:
 			a["hp"] += h
-	return {"d": di, "crit": crit}
+	if di > 0 and crit:
+		if au.has("fervor"):
+			a["en"] = mini(5, a["en"] + 1)
+		if au.has("bleed"):
+			tg["bleed"] = 3
+			tg["bleed_d"] = maxi(1, int(round(di * 0.3)))
+	if di > 0 and tu.has("thorns") and a["hp"] > 1:
+		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
+		a["hp"] -= th
+		_float(a, "Thorns %d" % th, Color("#c58cff"), false)
+	return {"d": di, "crit": crit, "note": note}
 
 func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	tg["flash"] = t
@@ -186,6 +224,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_float(tg, "Blocked", Color("#f2b03a"), false)
 		Sfx.play("block")
 		return
+	if label == "" and String(r.get("note", "")) != "":
+		label = String(r["note"])
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _unit_pos(tg["side"])
@@ -263,6 +303,14 @@ func do_turn(act: String) -> void:
 	for u in [p, e]:
 		if u["buff"] > 0:
 			u["buff"] -= 1
+		if u["bleed"] > 0 and u["hp"] > 0 and p["hp"] > 0 and e["hp"] > 0:
+			u["bleed"] -= 1
+			u["hp"] = maxi(0, u["hp"] - u["bleed_d"])
+			_float(u, "Bleed %d" % u["bleed_d"], Color("#ff5a5a"), false)
+			log_lines.append("%s bleeds for %d." % [u["name"], u["bleed_d"]])
+			if u["hp"] <= 0:
+				u["dead"] = t
+			changed.emit()
 	turn_no += 1
 	if e["hp"] <= 0 or p["hp"] <= 0:
 		await _wait(0.7)
@@ -340,10 +388,18 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if p.is_empty():
 		return
-	var rg := Data.region(n)
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := roundf(h * 0.62)
+	if e.get("boss", false):
+		_draw_dungeon(w, h, gy)
+	else:
+		_draw_field(w, h, gy)
+	_draw_units()
+	_draw_beams(w, gy)
+
+func _draw_field(w: float, h: float, gy: float) -> void:
+	var rg := Data.region(n)
 	var a := Color(rg["sky"][0])
 	var b := Color(rg["sky"][1])
 	for i in 6:
@@ -375,6 +431,8 @@ func _draw() -> void:
 		draw_rect(Rect2(x, gy + 4, 1, 1 + (x * 7) % 3), Color(rg["gr"]))
 	for i in int(w * (h - gy) / 40.0):
 		draw_rect(Rect2(int(abs(sin(i * 12.9898) * 43758.5453)) % int(w), gy + 6 + int(abs(sin(i * 78.233) * 12345.678)) % maxi(1, int(h - gy - 6)), 2, 1), Color(0, 0, 0, 0.13))
+
+func _draw_units() -> void:
 	# shadows and guard rings
 	for u in [p, e]:
 		var pos := _unit_pos(u["side"])
@@ -397,3 +455,128 @@ func _draw() -> void:
 		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
+# ---------------- boss dungeon ----------------
+func _hash(i: int) -> float:
+	return absf(sin(i * 12.9898) * 43758.5453) - floorf(absf(sin(i * 12.9898) * 43758.5453))
+
+func _draw_dungeon(w: float, h: float, gy: float) -> void:
+	# back wall of stone bricks
+	draw_rect(Rect2(0, 0, w, gy), Color("#2b241f"))
+	var bh := 8
+	var row := 0
+	var y := int(gy) - bh
+	while y > -bh:
+		var off := 0 if row % 2 == 0 else 8
+		var x := -off
+		while x < w:
+			var shade := 0.85 + _hash(row * 97 + x) * 0.3
+			draw_rect(Rect2(x + 1, y + 1, 14, bh - 1), Color("#3a312a") * Color(shade, shade, shade))
+			draw_rect(Rect2(x + 1, y + 1, 14, 1), Color("#4a3f35"))
+			x += 16
+		y -= bh
+		row += 1
+	# arched doorway at the back
+	var dx := roundf(w * 0.5)
+	var dw := 34.0
+	var dtop := gy - 62.0
+	draw_rect(Rect2(dx - dw / 2 - 3, dtop, dw + 6, gy - dtop), Color("#4a3f35"))
+	draw_circle(Vector2(dx, dtop), dw / 2 + 3, Color("#4a3f35"))
+	draw_rect(Rect2(dx - dw / 2, dtop, dw, gy - dtop), Color("#0d0a0c"))
+	draw_circle(Vector2(dx, dtop), dw / 2, Color("#0d0a0c"))
+	# hanging crown banner
+	var bx := dx - 9
+	var by := 6.0
+	draw_rect(Rect2(bx - 3, by - 2, 24, 2), Color("#6b4a2a"))
+	draw_rect(Rect2(bx, by, 18, 30), Color("#7a1e28"))
+	for i in 3:
+		draw_rect(Rect2(bx + i * 6, by + 30, 6, 3 + (i % 2) * 3), Color("#7a1e28"))
+	draw_rect(Rect2(bx + 1, by, 1, 30), Color("#c89a3a"))
+	draw_rect(Rect2(bx + 16, by, 1, 30), Color("#c89a3a"))
+	var cx := bx + 4
+	var cy := by + 10
+	draw_rect(Rect2(cx, cy + 4, 10, 4), Color("#f2b03a"))
+	draw_rect(Rect2(cx, cy, 2, 4), Color("#f2b03a"))
+	draw_rect(Rect2(cx + 4, cy - 1, 2, 5), Color("#f2b03a"))
+	draw_rect(Rect2(cx + 8, cy, 2, 4), Color("#f2b03a"))
+	# floor: stone tiles and a red carpet
+	draw_rect(Rect2(0, gy, w, h - gy), Color("#3b342e"))
+	var ty := gy
+	var trow := 0
+	while ty < h:
+		var th := 6.0 + trow * 2.0
+		draw_rect(Rect2(0, ty, w, 1), Color("#26201c"))
+		var tx := float(trow % 2) * 10.0
+		while tx < w:
+			draw_rect(Rect2(tx, ty, 1, th), Color("#26201c"))
+			tx += 20.0
+		ty += th
+		trow += 1
+	draw_rect(Rect2(dx - 26, gy, 52, h - gy), Color("#6a1f24"))
+	draw_rect(Rect2(dx - 26, gy, 2, h - gy), Color("#c89a3a"))
+	draw_rect(Rect2(dx + 24, gy, 2, h - gy), Color("#c89a3a"))
+	draw_rect(Rect2(0, gy, w, 2), Color("#1c1714"))
+	# treasure chests by the walls
+	_draw_chest(Vector2(roundf(w * 0.08), gy + 8))
+	_draw_chest(Vector2(roundf(w * 0.92) - 14, gy + 8))
+	# torches with flickering light
+	for tx2 in [w * 0.16, w * 0.84, w * 0.36, w * 0.64]:
+		_draw_torch(Vector2(roundf(tx2), gy - 44), tx2)
+	# vignette
+	for i in 6:
+		var a := 0.07 * (6 - i)
+		draw_rect(Rect2(0, 0, 3 + i * 3, h), Color(0, 0, 0, a * 0.5))
+		draw_rect(Rect2(w - 3 - i * 3, 0, 3 + i * 3, h), Color(0, 0, 0, a * 0.5))
+
+func _draw_torch(pos: Vector2, seed: float) -> void:
+	var fl := sin(t * 11.0 + seed) * 0.5 + sin(t * 17.0 + seed * 2.0) * 0.5
+	for i in 5:
+		draw_circle(pos + Vector2(0, -3), 34.0 - i * 6.0 + fl * 2.0, Color(1.0, 0.55, 0.2, 0.05))
+	draw_rect(Rect2(pos.x - 1, pos.y, 3, 9), Color("#5a3a22"))
+	draw_rect(Rect2(pos.x - 3, pos.y, 7, 2), Color("#7a5a3a"))
+	var fh := 6.0 + roundf(fl * 1.5)
+	draw_rect(Rect2(pos.x - 2, pos.y - fh, 5, fh), Color("#e8591c"))
+	draw_rect(Rect2(pos.x - 1, pos.y - fh + 2, 3, fh - 2), Color("#f2b03a"))
+	draw_rect(Rect2(pos.x, pos.y - fh + 3, 1, fh - 4), Color("#fff3c0"))
+
+func _draw_chest(pos: Vector2) -> void:
+	draw_rect(Rect2(pos.x, pos.y + 3, 14, 8), Color("#6b4423"))
+	draw_rect(Rect2(pos.x, pos.y, 14, 4), Color("#8a5a2e"))
+	draw_rect(Rect2(pos.x, pos.y + 3, 14, 1), Color("#c89a3a"))
+	draw_rect(Rect2(pos.x + 6, pos.y + 3, 2, 3), Color("#f2d03a"))
+	draw_rect(Rect2(pos.x - 1, pos.y + 11, 16, 1), Color(0, 0, 0, 0.35))
+
+# ---------------- loot beams ----------------
+func show_beams(items: Array) -> void:
+	beams = items
+	beam_t = t
+	Sfx.play("loot")
+
+func _icon(path: String) -> Texture2D:
+	if not icon_cache.has(path):
+		icon_cache[path] = load(path)
+	return icon_cache[path]
+
+func _draw_beams(w: float, gy: float) -> void:
+	if beams.is_empty():
+		return
+	var k := clampf((t - beam_t) / 0.5, 0.0, 1.0)
+	for i in beams.size():
+		var it: Dictionary = beams[i]
+		var c := Data.rcol(it["rar"])
+		var x := roundf(w * (0.5 + (i - (beams.size() - 1) / 2.0) * 0.2))
+		var y := gy + 14.0
+		var pulse := 0.8 + sin(t * 5.0 + i) * 0.2
+		var top := y - (y + 10.0) * k
+		var ws := [14.0, 9.0, 5.0, 2.0]
+		var al := [0.12, 0.18, 0.3, 0.7]
+		for j in 4:
+			var bw: float = ws[j] * (0.6 + 0.4 * float(it["rar"]) / 4.0)
+			draw_rect(Rect2(x - bw / 2.0, top, bw, y - top), Color(c.r, c.g, c.b, al[j] * pulse * k))
+		draw_circle(Vector2(x, y), 9.0 * k, Color(c.r, c.g, c.b, 0.35 * pulse))
+		for s2 in 3:
+			var sy := y - fposmod(t * 30.0 + s2 * 23.0 + i * 11.0, 60.0)
+			draw_rect(Rect2(x - 4 + s2 * 3, sy, 1, 1), Color(1, 1, 1, 0.8 * k))
+		if k >= 1.0:
+			var tx := _icon(Data.icon_path(it))
+			draw_texture_rect(tx, Rect2(x - 8, y - 18 + roundf(sin(t * 3.0 + i) * 1.5), 16, 16), false)
