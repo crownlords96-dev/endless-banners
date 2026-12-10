@@ -1,0 +1,76 @@
+# Publishing Endless Banners
+
+Google Play comes first. The project is already set up for the Apple App Store too, so iOS can follow
+without changing the game.
+
+## Part 1: Google Play
+
+### 1. Developer account (once)
+- Sign up at https://play.google.com/console with your Google account. The fee is **$25, paid once**.
+- Google checks your identity (ID document, and a phone number and address).
+- New **personal** accounts must run a **closed test with at least 12 testers for 14 days in a row**
+  before Google lets you publish to everyone. Start this early. Organization accounts skip this rule
+  but need a D-U-N-S number.
+
+### 2. Upload key (once, on your own computer)
+Google Play only accepts bundles signed with your private upload key. Make it yourself, so that only you
+hold it. With Java installed (Android Studio includes it), run:
+
+```
+keytool -genkeypair -v -keystore upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 10000 -storetype pkcs12
+```
+
+Pick a strong password and **keep the file and password backed up**. With Play App Signing (the
+default), Google holds the final signing key, and you can ask Google to reset a lost upload key.
+
+### 3. Give the key to the build (once)
+In GitHub open the repo, then **Settings > Secrets and variables > Actions > New repository secret**,
+and add three secrets:
+
+| Name | Value |
+| --- | --- |
+| `ANDROID_UPLOAD_KEYSTORE_B64` | the keystore as Base64 text (see below) |
+| `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | the password you chose |
+| `ANDROID_UPLOAD_KEY_ALIAS` | `upload` |
+
+To get the Base64 text:
+- Windows (PowerShell): `[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.keystore")) | Set-Clipboard`
+- Mac: `base64 -i upload.keystore | pbcopy`
+
+### 4. Build the bundle (.aab)
+Either push a version tag such as `v0.1.0`, or open **Actions > Build and test > Run workflow** and tick
+**play_release**. When it finishes, download `endless-banners-google-play-aab` from the run's
+**Artifacts**. Every build gets a higher version code automatically, as Google Play requires.
+
+### 5. Create the app in Play Console
+1. **Create app**: name "Endless Banners", type Game, Free.
+2. Fill in **App content**: privacy policy URL (required; the game stores saves only on the device and
+   collects no data), ads (none), content rating questionnaire (fantasy violence), target audience,
+   data safety form (no data collected).
+3. **Store listing**: short and full description, 512x512 icon, 1024x500 feature graphic, and at least
+   2 phone screenshots. These can be made from the game's own art.
+4. **Testing > Closed testing**: upload the `.aab`, add 12 or more tester emails, and send them the
+   opt-in link. After 14 days, apply for production access.
+5. **Production**: upload the bundle, roll out, and wait for review (usually a few days).
+
+The package name is `com.endlessbanners.game`. It can't change after the first upload, so change it in
+`export_presets.cfg` before then if you want a different one.
+
+## Part 2: Apple App Store (after Google Play)
+
+What is already ready in the project:
+- iOS export preset with bundle id `com.endlessbanners.game`, version and 1024px icon.
+- Portrait layout that adapts to any phone size, touch controls, and no external services.
+- A build job that exports the **Xcode project** on a macOS runner: **Run workflow** and tick
+  **ios_project**, then download `endless-banners-ios-xcode`.
+
+What you will need:
+1. An **Apple Developer Program** membership: **$99 per year** at https://developer.apple.com/programs/.
+2. A **Mac with Xcode** to sign and upload the build (or a rented cloud Mac, such as MacinCloud, or
+   Codemagic). Apple does not allow uploads from Windows.
+3. In App Store Connect, create the app with the same bundle id, then in Xcode: set your **Team**,
+   choose **Product > Archive**, and press **Distribute App**.
+4. Fill in the App Store listing: screenshots for 6.9" and 6.5" iPhones, description, privacy details
+   ("Data Not Collected"), and age rating. Review usually takes 1 to 3 days.
+
+Once your Apple team id is known, put it in `application/app_store_team_id` in `export_presets.cfg`.

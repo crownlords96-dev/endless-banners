@@ -18,7 +18,7 @@ A 2D pixel-art strategy duel RPG built with **Godot 4.5**. Name a hero, pick one
 
 ## Automatic builds
 Every push to `main` runs GitHub Actions: it imports the project, plays 6 duels automatically,
-takes screenshots, and exports an Android debug APK and a Web build (download them from the run's
+takes screenshots, and exports an Android debug APK and a Web build. Version tags (`v0.1.0`) also build the signed Google Play bundle (download them from the run's
 **Artifacts**). Logs and screenshots are pushed to the `ci-results` branch.
 
 See `STORE_GUIDE.md` for publishing to Google Play and the App Store.

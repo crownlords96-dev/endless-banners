@@ -3,7 +3,17 @@ name: Build and test
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      play_release:
+        description: "Also build the signed Google Play bundle (.aab)"
+        type: boolean
+        default: false
+      ios_project:
+        description: "Also export the iOS Xcode project (runs on macOS)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -105,3 +115,90 @@ jobs:
           git add -A
           git commit -q -m "CI results for ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-results
+
+  play-release:
+    # Signed Android App Bundle for Google Play. Runs on version tags (v0.1.0)
+    # or when started by hand with "play_release" ticked.
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.play_release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -e
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          tpl="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tpl" /tmp/tpl
+          unzip -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$tpl/"
+          rm -f *.zip *.tpz
+          godot --version
+
+      - name: Build signed AAB
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          set -e
+          if [ -z "$KEYSTORE_B64" ]; then echo "Missing ANDROID_UPLOAD_KEYSTORE_B64 secret"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > upload.keystore
+          mkdir -p build ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-4.5.tres
+          # Each build gets a higher version code, which Google Play requires.
+          code=$((100 + GITHUB_RUN_NUMBER))
+          sed -i "/^\[preset.3.options\]/,/^\[/ s/^version\/code=.*/version\/code=${code}/" export_presets.cfg
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+            sed -i "/^\[preset.3.options\]/,/^\[/ s/^version\/name=.*/version\/name=\"${v}\"/" export_presets.cfg
+          fi
+          godot --headless --path . --import > /dev/null 2>&1 || true
+          godot --headless --path . --install-android-build-template 2>&1 | tail -5
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/upload.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
+          godot --headless --path . --export-release "Android Play" build/endless-banners.aab 2>&1 | tee aab.log
+          rm -f upload.keystore
+          ls -la build/endless-banners.aab
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: endless-banners-google-play-aab
+          path: build/endless-banners.aab
+
+  ios-project:
+    # Exports an Xcode project for the App Store. Open it on a Mac with Xcode,
+    # set your Apple team, then Product > Archive to upload.
+    if: inputs.ios_project
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          set -e
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -sLO "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          curl -sLO "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          tpl="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tpl" /tmp/tpl
+          unzip -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$tpl/"
+          echo "GODOT=$PWD/Godot.app/Contents/MacOS/Godot" >> $GITHUB_ENV
+      - name: Export Xcode project
+        run: |
+          mkdir -p build/ios
+          "$GODOT" --headless --path . --import > /dev/null 2>&1 || true
+          "$GODOT" --headless --path . --export-release "iOS" build/ios/EndlessBanners.xcodeproj 2>&1 | tee ios.log
+          ls -la build/ios
+      - name: Upload Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: endless-banners-ios-xcode
+          path: build/ios
