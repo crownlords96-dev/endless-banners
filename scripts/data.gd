@@ -54,6 +54,27 @@ const ADJ := ["Bandit", "Rogue", "Hired", "Feral", "Grim", "Hollow", "Ember", "E
 const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde", "Morrow", "Halvar", "Sabine"]
 const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
 const NAMES := ["Aldric", "Seren", "Tamsin", "Rook", "Idris", "Nadia", "Corvin", "Leira", "Bastian", "Zara", "Hakim", "Elowen"]
+# Unique effects carried by Legendary and Ancient Legendary items.
+const UQ := {
+	"bleed": {"n": "Bloodthirst", "d": "Critical hits make the foe bleed for 30% of the hit each turn for 3 turns."},
+	"overpower": {"n": "Overpower", "d": "Every 3rd hit you land deals 45% more damage."},
+	"ward": {"n": "Ward", "d": "The first hit you take in each duel is fully blocked."},
+	"fervor": {"n": "Fervor", "d": "Critical hits restore 1 energy."},
+	"execute": {"n": "Executioner", "d": "Deal 40% more damage to foes below 30% health."},
+	"giant": {"n": "Giant Slayer", "d": "Deal 25% more damage to bosses."},
+	"second": {"n": "Second Wind", "d": "Once per duel, survive a killing blow with 1 health."},
+	"thorns": {"n": "Thorns", "d": "Attackers take 20% of the damage they deal to you."},
+}
+# Gems go into item sockets at the Blacksmith. Three of a kind combine into the next tier.
+const GEMS := {
+	"ruby": {"n": "Ruby", "c": "#ff5a5a", "k": "str", "v": [6.0, 16.0, 36.0]},
+	"sapphire": {"n": "Sapphire", "c": "#5fb4ff", "k": "cc", "v": [1.5, 3.0, 5.0]},
+	"emerald": {"n": "Emerald", "c": "#4ce06a", "k": "hp", "v": [30.0, 80.0, 180.0]},
+	"topaz": {"n": "Topaz", "c": "#f2d03a", "k": "gold", "v": [5.0, 10.0, 18.0]},
+	"amethyst": {"n": "Amethyst", "c": "#c58cff", "k": "leech", "v": [1.0, 2.0, 3.5]},
+}
+const GEM_ORDER := ["ruby", "sapphire", "emerald", "topaz", "amethyst"]
+const GEM_TIER := ["Chipped", "Flawless", "Royal"]
 const STAT_NAMES := {"hp": "Health", "atk": "Attack", "def": "Defense", "crit": "Crit chance"}
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
@@ -168,8 +189,18 @@ func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictio
 	if keep != null:
 		id = str(keep["id"])
 		plus = int(keep.get("plus", 0))
-	return {"v": 2, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
-		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0}
+	var socks: int = [0, 1 if randf() < 0.3 else 0, 1, 1, 2][rar]
+	var sock := []
+	for i in socks:
+		sock.append("")
+	var uq := ""
+	if rar >= 3:
+		uq = pick(UQ.keys())
+	if keep != null:
+		sock = keep.get("sock", sock)
+		uq = String(keep.get("uq", uq))
+	return {"v": 3, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
+		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq}
 
 func roll_rar(boss: bool) -> int:
 	var r := randf() * 100.0 - (12.0 if boss else 0.0)
@@ -187,6 +218,77 @@ func val(it: Dictionary, k: String) -> float:
 	if k == "dps" or k == "cc" or k == "leech":
 		return r1(v)
 	return round(v)
+
+func req_lvl(it: Dictionary) -> int:
+	return 1 + int(float(it["lvl"]) * 0.22)
+
+func can_equip(it: Dictionary) -> bool:
+	return int(S["lvl"]) >= req_lvl(it)
+
+func item_power(it: Dictionary) -> int:
+	var ip := (20.0 + float(it["lvl"]) * 9.0) * sqrt(float(RAR[int(it["rar"])]["m"])) + float(it["plus"]) * 12.0
+	for g in it.get("sock", []):
+		if String(g) != "":
+			ip += 10.0 * (1 + gem_tier(g))
+	return int(round(ip))
+
+func speed_name(spd: float) -> String:
+	if spd < 0.95: return "Slow"
+	if spd < 1.3: return "Normal"
+	if spd < 1.5: return "Fast"
+	return "Very Fast"
+
+# ---------------- gems ----------------
+## A gem id is "type:tier", for example "ruby:1".
+func gem_type(g: String) -> String:
+	return g.get_slice(":", 0)
+
+func gem_tier(g: String) -> int:
+	return int(g.get_slice(":", 1))
+
+func gem_name(g: String) -> String:
+	return GEM_TIER[gem_tier(g)] + " " + String(GEMS[gem_type(g)]["n"])
+
+func gem_stat(g: String) -> Array:
+	var d: Dictionary = GEMS[gem_type(g)]
+	return [String(d["k"]), float(d["v"][gem_tier(g)])]
+
+func gem_line(g: String) -> String:
+	var gs := gem_stat(g)
+	return line_for(gs[0], gs[1])
+
+func gem_icon(g: String) -> String:
+	return "res://assets/icons/gem_%s.png" % gem_type(g)
+
+func add_gem(g: String, count := 1) -> void:
+	var bag: Dictionary = S.get("gems", {})
+	bag[g] = int(bag.get(g, 0)) + count
+	if int(bag[g]) <= 0:
+		bag.erase(g)
+	S["gems"] = bag
+
+func gem_count(g: String) -> int:
+	return int(S.get("gems", {}).get(g, 0))
+
+func roll_gem(n: int) -> String:
+	var tier := 0 if n < 25 else (1 if n < 60 else 2)
+	return "%s:%d" % [pick(GEM_ORDER), tier]
+
+func socket_cost(it: Dictionary) -> int:
+	return 20 + int(it["lvl"]) * 4
+
+func socket(it: Dictionary, i: int, g: String) -> void:
+	add_gem(g, -1)
+	it["sock"][i] = g
+	save_game()
+
+func combine_cost(g: String) -> int:
+	return 60 * (1 + gem_tier(g) * 3)
+
+func combine(g: String) -> void:
+	add_gem(g, -3)
+	add_gem("%s:%d" % [gem_type(g), gem_tier(g) + 1])
+	save_game()
 
 func forge_cost(it: Dictionary) -> int:
 	return int(round(18.0 * (float(it["lvl"]) + 1.0) * pow(1.35, float(it["plus"]))))
@@ -214,8 +316,18 @@ func stats() -> Dictionary:
 		for t in it["st"]:
 			var key: String = mp.get(t, t)
 			s[key] = float(s.get(key, 0.0)) + val(it, t)
+		for g in it.get("sock", []):
+			if String(g) != "":
+				var gs := gem_stat(g)
+				var gk: String = mp.get(gs[0], gs[0])
+				s[gk] = float(s.get(gk, 0.0)) + gs[1]
 	for t in s:
 		s[t] = int(round(s[t]))
+	var uq := {}
+	for k in S["eq"]:
+		if S["eq"][k] != null and String(S["eq"][k].get("uq", "")) != "":
+			uq[String(S["eq"][k]["uq"])] = true
+	s["uq"] = uq
 	s["crit"] = mini(60, s["crit"])
 	s["leech"] = mini(25, s["leech"])
 	s["guard"] = mini(60, s["guard"])
@@ -242,7 +354,7 @@ func matchup(a: String, b: String) -> Dictionary:
 
 func new_hero(name: String, cls: String) -> void:
 	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
-		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null}
+		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}}
 	S["foe"] = mk_foe(1)
 	save_game()
 

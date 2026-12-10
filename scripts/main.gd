@@ -288,6 +288,9 @@ func _on_overlay_input(ev: InputEvent) -> void:
 
 func set_view(v: String) -> void:
 	view = v
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
 	hub.active = v == "hub"
 	hub.demo = v == "title"
 	hub.visible = v != "battle"
@@ -460,6 +463,10 @@ func toast(text: String) -> void:
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	pc.position.y = 86
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.set_meta("toast", true)
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
 	root.add_child(pc)
 	await get_tree().process_frame
 	pc.position.x = (vw() - pc.size.x) / 2.0
@@ -605,64 +612,108 @@ func _start_game() -> void:
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 	var rc := Data.rcol(it["rar"])
+	var rh := hexs(rc)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#14171e", "#4b5468", 3, 12))
+	pc.add_theme_stylebox_override("panel", sb(hexs(rc.darkened(0.86)), rh, 3, 12))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
-	var nm := String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else "")
-	var t1 := lbl(nm.to_upper(), 18, rc, F_HEAD_B)
-	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t1)
-	var t2 := lbl(String(Data.RAR[int(it["rar"])]["n"]).to_upper(), 12, rc, F_HEAD_B)
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t2)
-	v.add_child(HSeparator.new())
+	# header: icon, name, type, rarity, value and item power
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
-	top.add_child(framed(Data.icon_path(it), 52))
+	var fr := PanelContainer.new()
+	fr.add_theme_stylebox_override("panel", sb(hexs(rc.darkened(0.6)), rh, 3, 2))
+	fr.add_child(img(Data.icon_path(it), 52))
+	fr.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(fr)
 	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.add_theme_constant_override("separation", 0)
-	hv.add_child(lbl(String(it["type"]).to_upper(), 12, INK, F_HEAD))
-	if it["slot"] == "weapon":
-		var dps := Data.val(it, "dps")
-		var avg := dps / float(it["spd"])
-		hv.add_child(lbl("DPS", 12, INK, F_HEAD))
-		hv.add_child(rt("[color=#ffffff]%.1f[/color]%s" % [dps, _diff(it, cmp, "dps")], 24, F_HEAD_B))
-		hv.add_child(lbl("%d–%d DAMAGE" % [int(round(avg * 0.75)), int(round(avg * 1.25))], 12, INK, F_HEAD))
-		hv.add_child(lbl("%.2f ATTACK SPEED" % float(it["spd"]), 12, INK, F_HEAD))
-	else:
-		var is_def: bool = it["st"].has("def")
-		hv.add_child(lbl("ARMOR" if is_def else "CRIT CHANCE", 12, INK, F_HEAD))
-		hv.add_child(lbl((Data.fmt(Data.val(it, "def"))) if is_def else (Data.fmt(Data.val(it, "cc")) + "%"), 24, Color.WHITE, F_HEAD_B))
+	var nm := String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else "")
+	hv.add_child(lbl(nm, 19, rc, F_BODY))
+	hv.add_child(lbl(String(it["type"]), 14, INK, F_BODY))
+	hv.add_child(lbl(String(Data.RAR[int(it["rar"])]["n"]), 14, rc, F_BODY))
+	hv.add_child(rt("[color=#f2b03a]◆[/color] %s   [color=#a9a293]Item Power[/color] %d" % [_num(Data.sell_val(it)), Data.item_power(it)], 14, F_BODY))
 	top.add_child(hv)
 	v.add_child(top)
-	v.add_child(HSeparator.new())
-	var pri := []
-	var bon := []
-	var skl := []
+	v.add_child(_sep(rc))
+	# main stat with a percent comparison against the equipped item
+	var main := ""
+	if it["slot"] == "weapon":
+		var dps := Data.val(it, "dps")
+		var spd := float(it["spd"])
+		var avg := dps / spd
+		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Damage Per Second%s\n" % [_num(dps), _pct(it, cmp, "dps")]
+		main += "[color=#a9a293]⊢[/color] [%s - %s] Damage per Hit\n" % [_num(round(avg * 0.75)), _num(round(avg * 1.25))]
+		main += "[color=#ff7a66]✕[/color] %.2f Attacks per Second (%s)" % [spd, Data.speed_name(spd)]
+	elif it["st"].has("def"):
+		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Armor%s" % [Data.fmt(Data.val(it, "def")), _pct(it, cmp, "def")]
+	else:
+		main = "[font_size=20][color=#ffffff]%s%%[/color][/font_size] Critical Hit Chance%s" % [Data.fmt(Data.val(it, "cc")), _pct(it, cmp, "cc")]
+	v.add_child(rt(main, 15, F_BODY))
+	v.add_child(_sep(rc))
+	# stat lines
+	var lines := ""
+	var glyph := {"p": ["✦", "#c7aefc"], "b": ["✚", "#8fe08a"], "s": ["❖", "#8fd4e0"]}
 	for k in it["base"]:
-		if k == "dps":
+		if k == "dps" or (k == "def" and it["slot"] != "weapon") or (k == "cc" and it["slot"] == "charm"):
 			continue
-		pri.append(Data.line_for(k, Data.val(it, k)) + _diff(it, cmp, k))
+		lines += "[color=#c7aefc]✦[/color] %s%s\n" % [Data.line_for(k, Data.val(it, k)), _diff(it, cmp, k)]
 	for k in it["aff"]:
-		var s: String = Data.line_for(k, Data.val(it, k)) + ("" if k == "start" else _diff(it, cmp, k))
-		var g: String = Data.AFF_GROUP[k]
-		if g == "p": pri.append(s)
-		elif g == "b": bon.append(s)
-		else: skl.append(s)
-	var bb := ""
-	if pri.size() > 0:
-		bb += "PRIMARY\n" + _list(pri, "#c7aefc")
-	if bon.size() > 0:
-		bb += "BONUS\n" + _list(bon, "#8fe08a")
-	if skl.size() > 0:
-		bb += "SKILL STATS\n" + _list(skl, "#8fd4e0")
-	if bb != "":
-		v.add_child(rt(bb.strip_edges(), 12, F_HEAD))
-		v.add_child(HSeparator.new())
-	v.add_child(rt("[color=#a9a293]SELL VALUE: [/color][color=#f2b03a]%d[/color][color=#a9a293]   FORGE +%d/10   ITEM LEVEL %d[/color]" % [Data.sell_val(it), int(it["plus"]), int(it["lvl"])], 12, F_HEAD))
+		var gl: Array = glyph[Data.AFF_GROUP[k]]
+		lines += "[color=%s]%s[/color] [color=%s]%s[/color]%s\n" % [gl[1], gl[0], gl[1], Data.line_for(k, Data.val(it, k)), "" if k == "start" else _diff(it, cmp, k)]
+	if lines != "":
+		v.add_child(rt(lines.strip_edges(), 15, F_BODY))
+	# unique effect
+	var uq := String(it.get("uq", ""))
+	if uq != "" and Data.UQ.has(uq):
+		v.add_child(_sep(rc))
+		v.add_child(rt("[color=#6fc3ff]%s: %s[/color]" % [Data.UQ[uq]["n"], Data.UQ[uq]["d"]], 15, F_BODY))
+	# sockets
+	var socks: Array = it.get("sock", [])
+	if socks.size() > 0:
+		var sk := ""
+		for g in socks:
+			if String(g) == "":
+				sk += "[color=#a9a293]◯ Empty Socket[/color]\n"
+			else:
+				sk += "[color=%s]◆ %s: %s[/color]\n" % [Data.GEMS[Data.gem_type(g)]["c"], Data.gem_name(g), Data.gem_line(g)]
+		v.add_child(rt(sk.strip_edges(), 15, F_BODY))
+	# requirements and value
+	var req := Data.req_lvl(it)
+	var ok := Data.S == null or Data.can_equip(it)
+	var foot := rt("[right][color=%s]Requires Level %d[/color]\n[color=#a9a293]Forged +%d/10 · Item Level %d[/color][/right]" % ["#efe6d2" if ok else "#ff7a66", req, int(it["plus"]), int(it["lvl"])], 14, F_BODY)
+	v.add_child(foot)
+	v.add_child(_sep(rc))
+	v.add_child(rt("[right][color=#f2b03a]Sell Value: %s ◆[/color][/right]" % _num(Data.sell_val(it)), 15, F_BODY))
 	return pc
+
+func _sep(c: Color) -> Control:
+	var r := ColorRect.new()
+	r.color = Color(c.r, c.g, c.b, 0.45)
+	r.custom_minimum_size = Vector2(0, 2)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+func _num(x: float) -> String:
+	var n := int(round(x))
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+func _pct(it: Dictionary, cmp, k: String) -> String:
+	if cmp == null or cmp == it or not cmp["st"].has(k):
+		return ""
+	var o := Data.val(cmp, k)
+	if o <= 0.0:
+		return ""
+	var d := (Data.val(it, k) - o) / o * 100.0
+	if absf(d) < 0.5:
+		return ""
+	return " [color=%s](%s%d%%)[/color]" % ["#8fe08a" if d > 0 else "#ff7a66", "+" if d > 0 else "", int(round(d))]
 
 func _list(a: Array, col: String) -> String:
 	var s := ""
@@ -755,13 +806,15 @@ func v_bag() -> void:
 		left.add_child(pr)
 	else:
 		left.add_child(lbl("Empty. Win duels to earn spoils.", 15, DIM))
-	left.add_child(lbl("Visit the Blacksmith to forge items and the Merchant to sell them.", 14, DIM))
+	left.add_child(_gem_pouch())
+	left.add_child(lbl("Visit the Blacksmith to forge items and socket gems, and the Merchant to sell them.", 14, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
 		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
 		if not f["eq"]:
 			var id := str(f["it"]["id"])
-			right.add_child(btn("Equip", _equip_from_bag.bind(id), "grn"))
+			var can := Data.can_equip(f["it"])
+			right.add_child(btn("Equip" if can else "Needs level %d" % Data.req_lvl(f["it"]), _equip_from_bag.bind(id), "grn", not can))
 	else:
 		right.add_child(box("Tap an item to see its details."))
 	add(_split(left, right))
@@ -815,13 +868,89 @@ func v_smith() -> void:
 		var maxed := int(it["plus"]) >= 10
 		var id := str(it["id"])
 		right.add_child(btn("Fully forged" if maxed else "Forge +%d · %d gold" % [int(it["plus"]) + 1, c], func(): _forge(id), "red", maxed or int(Data.S["gold"]) < c))
+		var socks: Array = it.get("sock", [])
+		for i in socks.size():
+			var gems := _owned_gems()
+			if gems.is_empty():
+				break
+			right.add_child(lbl("Socket %d: %s" % [i + 1, "empty" if String(socks[i]) == "" else Data.gem_name(socks[i]) + " (replacing destroys it)"], 14, DIM))
+			var gr := row()
+			var sc := Data.socket_cost(it)
+			for g in gems:
+				var gg: String = g
+				var si: int = i
+				var gb := btn("%s · %d" % [Data.gem_name(gg), sc], func(): _socket(id, si, gg), "alt", int(Data.S["gold"]) < sc)
+				gb.icon = tex(Data.gem_icon(gg))
+				gr.add_child(gb)
+			right.add_child(gr)
 	else:
-		right.add_child(box("Pick an item to forge."))
+		right.add_child(box("Pick an item to forge or to socket a gem."))
 	add(_split(left, right))
+	var cr := row()
+	for g in _owned_gems():
+		if Data.gem_count(g) >= 3 and Data.gem_tier(g) < 2:
+			var gg2: String = g
+			var cc := Data.combine_cost(gg2)
+			var cb := btn("Combine 3 %s · %d" % [Data.gem_name(gg2), cc], func(): _combine(gg2), "alt", int(Data.S["gold"]) < cc)
+			cb.icon = tex(Data.gem_icon(gg2))
+			cr.add_child(cb)
+	if cr.get_child_count() > 0:
+		add(lbl("Gem cutting: three gems of a kind become one of the next tier.", 14, DIM))
+		add(cr)
 	var r := row()
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+func _owned_gems() -> Array:
+	var out := []
+	for k in Data.S.get("gems", {}):
+		if int(Data.S["gems"][k]) > 0:
+			out.append(String(k))
+	out.sort()
+	return out
+
+func _gem_pouch() -> Control:
+	var v := VBoxContainer.new()
+	v.add_child(lbl("Gems", 14, DIM))
+	var gems := _owned_gems()
+	if gems.is_empty():
+		v.add_child(lbl("None yet. Bosses always drop a gem.", 14, DIM))
+		return v
+	var r := row()
+	for g in gems:
+		var h := HBoxContainer.new()
+		h.add_child(img(Data.gem_icon(g), 22))
+		h.add_child(lbl("%s ×%d" % [Data.gem_name(g), Data.gem_count(g)], 14, Color(Data.GEMS[Data.gem_type(g)]["c"]), null, false))
+		r.add_child(h)
+	v.add_child(r)
+	return v
+
+func _socket(id: String, i: int, g: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty() or Data.gem_count(g) <= 0:
+		return
+	var it: Dictionary = f["it"]
+	var c := Data.socket_cost(it)
+	if int(Data.S["gold"]) < c:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - c
+	Data.socket(it, i, g)
+	Sfx.play("gem")
+	toast("%s set into %s." % [Data.gem_name(g), it["name"]])
+	render_hud()
+	v_smith()
+
+func _combine(g: String) -> void:
+	var c := Data.combine_cost(g)
+	if Data.gem_count(g) < 3 or int(Data.S["gold"]) < c:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - c
+	Data.combine(g)
+	Sfx.play("gem")
+	toast("Cut a %s." % Data.gem_name("%s:%d" % [Data.gem_type(g), Data.gem_tier(g) + 1]))
+	render_hud()
+	v_smith()
 
 func _forge(id: String) -> void:
 	var f := Data.find_item(id)
@@ -986,8 +1115,15 @@ func _on_finished(won: bool) -> void:
 			loot.append(Data.mk_item(k, n, Data.roll_rar(boss), S["cls"]))
 		S["loot"] = loot
 		S["foe"] = Data.mk_foe(n + 1)
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv}
+		var gem := ""
+		if boss or randf() < 0.25:
+			gem = Data.roll_gem(n)
+			Data.add_gem(gem)
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem}
 		Sfx.play("win")
+		Data.save_game()
+		battle.show_beams(loot)
+		await get_tree().create_timer(1.6).timeout
 	else:
 		result = {"win": false, "n": n}
 		Sfx.play("lose")
@@ -1012,6 +1148,14 @@ func v_result() -> void:
 	begin_win(true)
 	add(head("Victory · Stage %d" % int(r["n"]), 22, GOOD))
 	add(rt("[color=#f2b03a]+%d gold[/color] · +%d XP%s" % [r["gold"], r["xp"], (" · [color=#f2b03a]Level up! Now level %d[/color]" % int(Data.S["lvl"])) if r["lv"] > 0 else ""], 16))
+	if String(r.get("gem", "")) != "":
+		var gh := HBoxContainer.new()
+		gh.add_theme_constant_override("separation", 8)
+		gh.add_child(img(Data.gem_icon(r["gem"]), 28))
+		var gt := rt("Found a [color=%s]%s[/color]. Socket it at the Blacksmith." % [Data.GEMS[Data.gem_type(r["gem"])]["c"], Data.gem_name(r["gem"])], 15)
+		gt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gh.add_child(gt)
+		add(gh)
 	if Data.S["loot"] == null:
 		add(btn("To the village", to_village))
 		return
@@ -1027,7 +1171,8 @@ func v_result() -> void:
 		col.add_child(tip_card(it, Data.S["eq"].get(it["slot"])))
 		var br := row()
 		var id := str(it["id"])
-		br.add_child(btn("Equip", func(): _take_loot(id, true), "grn"))
+		var can := Data.can_equip(it)
+		br.add_child(btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can))
 		br.add_child(btn("Keep", func(): _take_loot(id, false), "alt", full))
 		col.add_child(br)
 		grid.add_child(col)
@@ -1045,6 +1190,9 @@ func _take_loot(id: String, equip: bool) -> void:
 		if str(x["id"]) == id:
 			it = x
 	if it == null:
+		return
+	if equip and not Data.can_equip(it):
+		toast("You need level %d to wear this." % Data.req_lvl(it))
 		return
 	if equip:
 		var old = S["eq"].get(it["slot"])
@@ -1204,9 +1352,9 @@ func _autotest(shots: bool) -> void:
 				continue
 			var p: Dictionary = battle.p
 			var a := "strike"
-			if f == 0 and battle.turn_no == 2:
+			if (f == 0 or f == 4) and battle.turn_no == 2:
 				Engine.time_scale = 1.0
-				await _shot("06_battle", shots)
+				await _shot("06_battle" if f == 0 else "09_boss_dungeon", shots)
 				Engine.time_scale = 8.0
 			if p["hp"] < p["max"] * 0.3 and int(Data.S["potions"]) > 0:
 				a = "potion"
@@ -1227,7 +1375,16 @@ func _autotest(shots: bool) -> void:
 				Engine.time_scale = 1.0
 				await _shot("07_victory", shots)
 				Engine.time_scale = 8.0
-			_take_loot(str(Data.S["loot"][0]["id"]), true)
+			if f == 4:
+				Engine.time_scale = 1.0
+				await _shot("11_boss_spoils", shots)
+				Engine.time_scale = 8.0
+			var pickit = Data.S["loot"][0]
+			for li in Data.S["loot"]:
+				if Data.can_equip(li):
+					pickit = li
+					break
+			_take_loot(str(pickit["id"]), Data.can_equip(pickit))
 		else:
 			losses += 1
 			to_village()
@@ -1236,6 +1393,34 @@ func _autotest(shots: bool) -> void:
 	sel = ""
 	v_bag()
 	await _shot("08_bag_after", shots)
+	close_win()
+	# boss room with loot beams
+	var keep_foe = Data.S["foe"]
+	Data.S["foe"] = Data.mk_foe(10)
+	start_battle()
+	battle.show_beams([Data.mk_item("weapon", 10, 4, Data.S["cls"]), Data.mk_item("armor", 10, 2, Data.S["cls"]), Data.mk_item("helm", 10, 1, Data.S["cls"])])
+	await get_tree().create_timer(1.0).timeout
+	await _shot("10_loot_beams", shots)
+	Data.S["foe"] = keep_foe
+	set_view("hub")
+	# gems and sockets
+	Data.add_gem("ruby:0", 3)
+	Data.add_gem("sapphire:1")
+	var wpn: Dictionary = Data.S["eq"]["weapon"]
+	if wpn.get("sock", []).is_empty():
+		wpn["sock"] = [""]
+	Data.S["gold"] = int(Data.S["gold"]) + 2000
+	_socket(str(wpn["id"]), 0, "sapphire:1")
+	_combine("ruby:0")
+	sel = str(wpn["id"])
+	v_smith()
+	await _shot("12_smith_gems", shots)
+	var leg := Data.mk_item("weapon", 40, 4, Data.S["cls"])
+	Data.S["loot"] = [leg, Data.mk_item("armor", 40, 3, Data.S["cls"]), Data.mk_item("charm", 40, 2, Data.S["cls"])]
+	result = {"win": true, "n": 40, "gold": 500, "xp": 300, "lv": 0, "gem": "emerald:2"}
+	v_result()
+	await _shot("13_item_cards", shots)
+	Data.S["loot"] = null
 	close_win()
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
