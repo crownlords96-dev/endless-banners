@@ -366,7 +366,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map"]:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -580,6 +580,7 @@ func render_side() -> void:
 	if Meta.arena_open():
 		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
 	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
@@ -855,6 +856,7 @@ func _refresh_panel() -> void:
 		"skills": v_skills()
 		"arena": v_arena()
 		"quests": v_quests()
+		"map": v_map()
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -1744,12 +1746,48 @@ func v_board() -> void:
 	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
 	var r := row()
 	r.add_child(btn("Take the road", start_battle))
+	r.add_child(btn("World map", v_map, "alt"))
 	if Meta.arena_open():
 		r.add_child(btn("Arena", v_arena, "alt"))
 	r.add_child(btn("Not yet", close_win, "alt"))
 	if not Meta.arena_open():
 		add(lbl("The Arena opens after you clear stage %d." % (Meta.ARENA_UNLOCK - 1), 14, DIM))
 	add(r)
+
+## World map: the road through every region, with cleared, current and coming stages.
+func v_map() -> void:
+	panel = "map"
+	begin_win(false)
+	var st := int(Data.S["stage"])
+	var lap := int((st - 1) / float(Data.REG.size() * 10))
+	add(head("World Map" + (" · Journey %d" % (lap + 1) if lap > 0 else "")))
+	add(lbl("Stage %d · %s. Gold stops are cleared, castles are bosses. Tap a stop to see it." % [st, Data.region(st)["n"]], 14, DIM))
+	var mp = load("res://scripts/world_map.gd").new()
+	mp.setup(st, String(Data.S["cls"]), minf(600.0, vw() - 64.0))
+	mp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mp.picked.connect(_map_pick)
+	add(mp)
+	var r := row()
+	r.add_child(btn("Take the road", start_battle))
+	r.add_child(btn("Close", close_win, "alt"))
+	add(r)
+	# scroll so the hero's stop is in view
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if panel == "map" and is_instance_valid(mp):
+		scroll.scroll_vertical = int(mp.position.y + mp.stop_pos(st).y - vh() * 0.4)
+
+func _map_pick(stage: int) -> void:
+	var cur := int(Data.S["stage"])
+	var rg := Data.region(stage)
+	var what := "Boss keep" if stage % 5 == 0 else "Road stop"
+	if stage < cur:
+		toast("Stage %d · %s · %s · cleared" % [stage, rg["n"], what])
+	elif stage == cur:
+		var f: Dictionary = Data.S["foe"]
+		toast("Stage %d · %s · next: %s" % [stage, rg["n"], f["name"]])
+	else:
+		toast("Stage %d · %s · %s · %d stages ahead" % [stage, rg["n"], what, stage - cur])
 
 func v_dummy() -> void:
 	panel = "dummy"
@@ -2346,6 +2384,12 @@ func _autotest(shots: bool) -> void:
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
+	# world map
+	v_map()
+	await get_tree().create_timer(0.3).timeout
+	await _shot("24_world_map", shots)
+	_map_pick(int(Data.S["stage"]) + 3)
+	close_win()
 	# progression: gear sets, second class, rebirth
 	var it_w: Dictionary = Data.S["eq"]["weapon"]
 	var keep_eq: Dictionary = Data.S["eq"].duplicate()
