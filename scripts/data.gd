@@ -342,6 +342,11 @@ func stats() -> Dictionary:
 	s["start"] = mini(2, s["start"])
 	return s
 
+## One number for the hero's overall strength, shown on the home screen.
+func power() -> int:
+	var s := stats()
+	return int(s["hp"] + s["atk"] * 6 + s["def"] * 4 + s["crit"] * 5 + s["cd"] + s["skill"] + s["leech"] * 5)
+
 func mk_foe(n: int) -> Dictionary:
 	var boss := n % 5 == 0
 	var cls: String = pick(ORDER)
