@@ -392,7 +392,7 @@ func render_bottom() -> void:
 		return
 	if view == "battle" and not battle.p.is_empty():
 		var p: Dictionary = battle.p
-		var lg := battle.log_lines.slice(maxi(0, battle.log_lines.size() - 2))
+		var lg: Array = battle.log_lines.slice(maxi(0, battle.log_lines.size() - 2))
 		lg.reverse()
 		var logp := PanelContainer.new()
 		logp.add_theme_stylebox_override("panel", sb("#0b0e14cc", "#0b0e14cc", 0, 6))
@@ -577,7 +577,7 @@ func v_create() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 64)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var on := k == pick_cls
+		var on: bool = k == pick_cls
 		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
 		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
 		b.add_theme_color_override("font_color", GOLD)
