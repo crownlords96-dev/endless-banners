@@ -24,6 +24,7 @@ var arrows: Array = []
 var sparks: Array = []
 var hills: Array = []
 var font: Font
+var revived := false
 var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
@@ -67,6 +68,7 @@ func start(foe: Dictionary) -> void:
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}}, "e")
 	e["intent"] = ai_pick(e)
 	busy = false
+	revived = false
 	beams = []
 	arrows.clear()
 	sparks.clear()
@@ -146,12 +148,15 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["en"] = mini(5, u["en"] + 2)
 			u["guard"] = true
 		"potion":
+			Meta.track("potion")
 			Data.S["potions"] = int(Data.S["potions"]) - 1
 			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4)))
 			u["hp"] += h
 			_float(u, "+%d" % h, Color("#8fe08a"), true)
 			Sfx.play("heal")
 		"skill":
+			if u["side"] == "p":
+				Meta.track("skill")
 			u["en"] -= 4
 			if u["cls"] == "spears":
 				u["guard"] = true
@@ -206,6 +211,8 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		var h := mini(a["max"] - a["hp"], int(round(di * a["leech"] / 100.0)))
 		if h > 0:
 			a["hp"] += h
+	if di > 0 and crit and a["side"] == "p":
+		Meta.track("crit")
 	if di > 0 and crit:
 		if au.has("fervor"):
 			a["en"] = mini(5, a["en"] + 1)
@@ -455,6 +462,19 @@ func _draw_units() -> void:
 		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
+## Rewarded-ad revive after a defeat: back on your feet with half health.
+func revive() -> void:
+	revived = true
+	p["hp"] = int(round(p["max"] * 0.5))
+	p["dead"] = -1.0
+	p["en"] = maxi(p["en"], 2)
+	e["intent"] = ai_pick(e)
+	log_lines.append("%s rises again!" % p["name"])
+	_float(p, "Revived", Color("#8fe08a"), true)
+	Sfx.play("heal")
+	busy = false
+	changed.emit()
 
 # ---------------- boss dungeon ----------------
 func _hash(i: int) -> float:
