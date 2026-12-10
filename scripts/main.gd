@@ -33,6 +33,7 @@ var pick_cls := "knight"
 var draft_name := ""
 var result := {}
 var sb_cache := {}
+var title_bg: TextureRect
 
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
@@ -208,6 +209,16 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(root)
+	# title key art (only on the title screen)
+	title_bg = TextureRect.new()
+	title_bg.texture = load("res://assets/art/title_bg.jpg")
+	title_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	title_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_bg.visible = false
+	root.add_child(title_bg)
 	# HUD
 	var hm := MarginContainer.new()
 	hm.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -294,7 +305,14 @@ func set_view(v: String) -> void:
 	hub.active = v == "hub"
 	hub.demo = v == "title"
 	hub.visible = v != "battle"
+	title_bg.visible = v == "title"
 	battle.show_battle(v == "battle")
+	if v == "title":
+		Sfx.music("title")
+	elif v == "hub":
+		Sfx.music("village")
+	elif v == "battle":
+		Sfx.music("boss" if battle.e.get("boss", false) else "duel")
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -342,6 +360,7 @@ func render_hud() -> void:
 func toggle_sound() -> void:
 	Data.sound_on = not Data.sound_on
 	Data.save_game()
+	Sfx.music_toggle()
 	render_hud()
 
 func hot(icon: String, num: int, label: String, cb: Callable, disabled := false, skill := false) -> Button:
@@ -448,7 +467,21 @@ func render_duel() -> void:
 	c2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v2 := VBoxContainer.new()
 	v2.add_theme_constant_override("separation", 4)
-	v2.add_child(head(String(e["name"]), 13))
+	if e.get("boss", false):
+		var bh := HBoxContainer.new()
+		bh.add_theme_constant_override("separation", 6)
+		var bp := PanelContainer.new()
+		bp.add_theme_stylebox_override("panel", sb("#2a1a14", "#f2b03a", 2, 0))
+		var bi := img("res://assets/art/boss_%s.png" % e["cls"], 40)
+		bi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		bp.add_child(bi)
+		bh.add_child(bp)
+		var bn := head(String(e["name"]), 13)
+		bn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bh.add_child(bn)
+		v2.add_child(bh)
+	else:
+		v2.add_child(head(String(e["name"]), 13))
 	v2.add_child(bar(e["hp"], e["max"], "%d/%d" % [e["hp"], e["max"]], "hp"))
 	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
 	if not battle.busy and e["hp"] > 0:
@@ -478,6 +511,10 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
+	var on_title := panel in ["title", "help", "create", "confirm"] and view == "title"
+	title_bg.visible = view == "title"
+	overlay.color = Color(0.02, 0.02, 0.04, 0.25 if on_title else 0.8)
+	win.add_theme_stylebox_override("panel", sb("#0b0e14d0" if on_title else "#1b2029", "#c89a3a" if on_title else "#46506a", 4, 16))
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -504,7 +541,10 @@ func add(c: Control) -> void:
 func v_title() -> void:
 	panel = "title"
 	begin_win(false)
-	add(head("Crown 96", 40))
+	var logo := img("res://assets/art/logo.png", 0)
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	logo.custom_minimum_size = Vector2(0, minf(220.0, (vw() - 60.0) * 0.67))
+	add(logo)
 	add(lbl("Raise a hero in a quiet village, then take the road and duel your way through endless stages. Read your foe, strike at the right moment, and forge the gear you win.", 16, DIM))
 	var r := row()
 	if Data.S != null:
@@ -1049,6 +1089,19 @@ func v_board() -> void:
 	begin_win(false)
 	add(head("The Road · Stage %d" % int(f["stage"])))
 	add(lbl(Data.region(f["stage"])["n"] + (" · Boss stage" if f["boss"] else ""), 15, GOLD if f["boss"] else DIM))
+	if f["boss"]:
+		var bh := HBoxContainer.new()
+		bh.add_theme_constant_override("separation", 12)
+		var bp := PanelContainer.new()
+		bp.add_theme_stylebox_override("panel", sb("#2a1a14", "#f2b03a", 3, 0))
+		var bi := img("res://assets/art/boss_%s.png" % f["cls"], 96)
+		bi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		bp.add_child(bi)
+		bh.add_child(bp)
+		var bl := lbl("A boss waits in the torch-lit hall at the end of the road. Bosses hit harder, and always drop a gem and rare spoils.", 15, DIM)
+		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bh.add_child(bl)
+		add(bh)
 	var mc := "#8fe08a" if m["k"] == "good" else ("#ff7a66" if m["k"] == "bad" else "#a9a293")
 	add(box("[color=#ffffff]%s[/color]\n%s · Health %d · Attack %d · Defense %d\n[color=%s]%s[/color]" % [f["name"], Data.CL[f["cls"]]["n"], int(f["hp"]), int(f["atk"]), int(f["def"]), mc, m["t"]]))
 	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
