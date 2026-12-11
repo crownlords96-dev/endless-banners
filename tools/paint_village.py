@@ -531,6 +531,71 @@ for (x, y) in at("L"):          # lantern post (glow is live in hub.gd)
     rect(x + 7, y - 6, 2, 21, D[0]); rect(x + 7, y - 6, 1, 21, D[2]); rect(x + 5, y + 13, 6, 2, S[2])
     rect(x + 8, y - 7, 5, 1, D[0]); rect(x + 10, y - 6, 4, 6, D[0]); rect(x + 11, y - 5, 2, 4, GLOW)
 
+# market stalls (M, two tiles wide each)
+STALLS = [
+    (hx("#c8372d"), hx("#f4e7cf"), "fruit"),
+    (hx("#7a3fb0"), hx("#efe0c0"), "potions"),
+    (hx("#2c5fb0"), hx("#e8eef8"), "arms"),
+    (hx("#3f8a3a"), hx("#f2c14e"), "bread"),
+]
+stall_i = 0
+for y in range(MH):
+    x = 0
+    while x < MW:
+        if tile(x, y) == "M" and tile(x + 1, y) == "M":
+            sx, sy = x * TS, y * TS
+            c1, c2, goods = STALLS[stall_i % len(STALLS)]
+            stall_i += 1
+            shadow(sx + 17, sy + 15, 17, 3, 0.45)
+            # back posts
+            rect(sx + 2, sy - 10, 2, 22, D[1]); rect(sx + 28, sy - 10, 2, 22, D[1])
+            # back shelf with goods
+            rect(sx + 3, sy - 4, 26, 3, D[2]); rect(sx + 3, sy - 4, 26, 1, D[4])
+            # counter: top and front
+            rect(sx + 1, sy + 2, 30, 4, D[3]); rect(sx + 1, sy + 2, 30, 1, D[4])
+            rect(sx + 1, sy + 6, 30, 8, D[2])
+            for px_ in range(sx + 3, sx + 31, 5):
+                rect(px_, sy + 6, 1, 8, D[1])
+            rect(sx + 1, sy + 13, 30, 1, D[0])
+            # goods
+            for k in range(6):
+                gx = sx + 3 + k * 5
+                if goods == "fruit":
+                    col = [hx("#e8484a"), hx("#7cc443"), hx("#f29a2e")][k % 3]
+                    ellipse(gx + 2, sy + 2, 2.2, 1.8, col); put(gx + 1, sy + 1, hx("#ffffff"))
+                    ellipse(gx + 2, sy - 5, 1.8, 1.5, [hx("#f2c14e"), hx("#e8484a"), hx("#9a5ad8")][k % 3])
+                elif goods == "potions":
+                    col = [hx("#e8484a"), hx("#4fa3ff"), hx("#7cc443"), hx("#c98cf2")][k % 4]
+                    rect(gx + 1, sy, 3, 3, col); put(gx + 2, sy - 1, S[4]); put(gx + 1, sy, hx("#ffffff"))
+                    rect(gx + 1, sy - 7, 2, 3, [hx("#f2c14e"), hx("#4fa3ff")][k % 2]); put(gx + 1, sy - 8, D[3])
+                elif goods == "arms":
+                    if k % 2 == 0:
+                        rect(gx + 2, sy - 9, 1, 8, S[4]); rect(gx + 1, sy - 2, 3, 1, hx("#c89a3a"))
+                    else:
+                        ellipse(gx + 2, sy - 5, 2.5, 3, S[3]); put(gx + 2, sy - 5, hx("#c8372d"))
+                    rect(gx, sy + 2, 4, 1, S[3])
+                else:
+                    ellipse(gx + 2, sy + 2, 2.4, 1.6, hx("#d9a45a")); put(gx + 1, sy + 1, hx("#f2d08a"))
+                    rect(gx, sy - 6, 4, 3, [hx("#c8372d"), hx("#2c5fb0"), hx("#f2c14e")][k % 3])
+            # front posts
+            rect(sx, sy - 12, 2, 26, D[1]); rect(sx, sy - 12, 1, 26, D[3])
+            rect(sx + 30, sy - 12, 2, 26, D[1]); rect(sx + 30, sy - 12, 1, 26, D[3])
+            # striped canopy with a scalloped edge
+            for cy in range(sy - 22, sy - 11):
+                k = cy - (sy - 22)
+                inset = max(0, 4 - k // 2)
+                for cx in range(sx - 2 + inset, sx + 34 - inset):
+                    c = c1 if ((cx - sx + 40) // 4) % 2 == 0 else c2
+                    put(cx, cy, c * (0.78 if k < 3 else 1.0))
+            for cx in range(sx - 2, sx + 34):
+                c = c1 if ((cx - sx + 40) // 4) % 2 == 0 else c2
+                if (cx - sx + 40) % 4 in (1, 2):
+                    put(cx, sy - 11, c * 0.85)
+            rect(sx - 2, sy - 23, 36, 1, OUT)
+            x += 2
+        else:
+            x += 1
+
 # gate arch over the south road (around row 22)
 gx0, gx1, gy = 12 * TS + 6, 17 * TS + 8, 22 * TS
 for x0 in (gx0, gx1):

@@ -25,7 +25,7 @@ const LAYOUT := [
 	"T..o......,,,,,,,,,...PPPPPP...T",
 	"T....D.....,,,,,,.....PPPPPP...T",
 	"TT..........,,,,......PPPPPP...T",
-	"TTT.........,,,,.............TTT",
+	"TTT.MM.MM...,,,,....MM.MM....TTT",
 	"TTT...o......,,,,B.......o...TTT",
 	"TTTT.........,,,,..........TTTTT",
 	"TTTTT.......L,,,,L........TTTTTT",
@@ -41,7 +41,7 @@ const NPCS := [
 	{"id": "board", "x": 17, "y": 18, "name": "Road Board", "tex": "", "flip": false},
 	{"id": "dummy", "x": 5, "y": 15, "name": "Training Dummy", "tex": "", "flip": false},
 ]
-const SOLID := "TFSPArwcoDBKWL"
+const SOLID := "TFSPArwcoDBKWLM"
 
 var active := false
 var demo := false
