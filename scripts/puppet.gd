@@ -28,6 +28,11 @@ const ART_H := 36.0 # game pixels tall (the old pixel sprites were 24)
 var art := Sprite2D.new()
 var art_on := false
 var art_k := 1.0
+## Cut-out rig (scripts/rig.gd) used instead of the single picture when the
+## art has one: arms and legs bend at the joints.
+var rig: Rig
+var rig_id := ""
+var rig_src: Texture2D
 
 func _init() -> void:
 	for d in PARTS:
@@ -52,6 +57,27 @@ func set_texture(tex: Texture2D) -> void:
 	if tex == null:
 		return
 	var is_art := tex.get_height() >= 128
+	var rid := String(tex.get_meta("art_id", "")) if tex.has_meta("art_id") else ""
+	if is_art and rid != "" and Rig.has_rig(rid):
+		if rig == null:
+			rig = Rig.new()
+			add_child(rig)
+		var rtex: Texture2D = tex.get_meta("rig_tex") if tex.has_meta("rig_tex") else null
+		if rig_id != rid or rig_src != rtex:
+			rig_id = rid
+			rig_src = rtex
+			rig.build(rid, rtex)
+		rig.visible = true
+		art.visible = false
+		art_on = true
+		for s in parts.values():
+			(s as Sprite2D).visible = false
+		pose(anim, 0.0, 0.0)
+		return
+	if rig != null and rig.visible:
+		rig.visible = false
+		rig_id = ""
+		art_on = not is_art
 	if is_art:
 		if art.texture != tex:
 			art.texture = tex
@@ -159,6 +185,14 @@ func pose(a: String, k: float, time: float) -> void:
 
 ## Whole-body animation for drawn art. Offsets in game pixels, pivot at the feet.
 func _art_pose(a: String, k: float, time: float) -> void:
+	if rig != null and rig.visible:
+		var rk := ART_H * RES / rig.height
+		rig.position = Vector2(15.0, 24.0) * RES
+		rig.scale = Vector2(rk, rk)
+		rig.rotation = -1.45 * k if a == "die" else 0.0
+		rig.pose(a, k, time)
+		return
+
 	var off := Vector2.ZERO
 	var rot := 0.0
 	var sy := 1.0
@@ -200,3 +234,18 @@ func _art_pose(a: String, k: float, time: float) -> void:
 	art.position = Vector2(15.0, 24.0) * RES + off * RES
 	art.rotation = rot
 	art.scale = Vector2(art_k, art_k * sy)
+
+## Special skill moves (spin, rise, thrust, slam, cast), k = 0..1. Drawn
+## pictures fall back to the plain attack.
+func move_pose(m: String, k: float, time: float) -> void:
+	anim = "attack"
+	if rig != null and rig.visible:
+		var rk := ART_H * RES / rig.height
+		rig.position = Vector2(15.0, 24.0) * RES
+		rig.rotation = 0.0
+		# a spin turns the body round: squash through the side view
+		var sx := cos(k * TAU) if m == "spin" else 1.0
+		rig.scale = Vector2(rk * (sx if absf(sx) > 0.15 else signf(sx + 0.0001) * 0.15), rk)
+		rig.move_pose(m, k, time)
+		return
+	pose("attack", k, time)

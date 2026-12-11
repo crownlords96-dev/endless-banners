@@ -147,6 +147,8 @@ static func unit_art(id: String) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
 	var tex: Texture2D = load(ART % id)
+	if tex != null:
+		tex.set_meta("art_id", id)
 	_cache[id] = tex
 	return tex
 
@@ -374,6 +376,9 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
 		aid = "hero_%s_%s" % [cls, face]
+	var rig_tex: Texture2D = null
+	if aid == "hero_" + cls and Rig.has_rig(aid):
+		rig_tex = _rig_art(aid, look, gear)
 	var im := unit_art(aid).get_image()
 	im.convert(Image.FORMAT_RGBA8)
 	var w := im.get_width()
@@ -456,8 +461,65 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	_art_acc(im, String(look.get("acc", "none")))
 	im.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(im)
+	tex.set_meta("art_id", aid)
+	if rig_tex != null:
+		tex.set_meta("rig_tex", rig_tex)
 	_cache[key] = tex
 	return tex
+
+## The hero's cut-out rig atlas with the same recolours as the picture: here
+## every part is known, so hair is only changed on the head and the rarity
+## metal goes by part (weapon, head = helm, the rest = armour).
+static func _rig_art(aid: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+	var base: Texture2D = load("res://assets/art/rigs/%s.png" % aid)
+	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
+	var sk: Array = SKINS.get(String(look.get("skin", "fair")), SKINS["fair"])
+	var of: Array = OUTFITS.get(String(look.get("outfit", "teal")), OUTFITS["teal"])
+	var do_hair := String(look.get("hairc", "ginger")) != "ginger"
+	var do_skin := String(look.get("skin", "fair")) != "fair"
+	var do_fit := String(look.get("outfit", "teal")) != "teal"
+	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
+	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
+	if not (do_hair or do_skin or do_fit or do_metal):
+		return base
+	var im := base.get_image()
+	im.convert(Image.FORMAT_RGBA8)
+	var tun := Color(of[1])
+	var pan := Color(of[2])
+	var trm := Color(of[3])
+	var hair := Color(hc[1])
+	var skin := Color(sk[1])
+	for p in RigData.RIGS[aid]["parts"]:
+		var n := String(p["n"])
+		var r: Array = p["rect"]
+		var metal := "weapon" if n == "weapon" else ("helm" if n == "head" else "armor")
+		var mr: int = rar[metal]
+		for y in range(int(r[1]), int(r[1]) + int(r[3])):
+			for x in range(int(r[0]), int(r[0]) + int(r[2])):
+				var c := im.get_pixel(x, y)
+				if c.a < 0.05:
+					continue
+				var hh := c.h
+				var ss := c.s
+				var vv := c.v
+				var nc := c
+				if do_hair and n == "head" and (hh < 0.11 or hh > 0.97) and ss > 0.62 and vv > 0.35:
+					nc = _shift(hair, ss / 0.8, vv / 0.85)
+				elif do_skin and n == "head" and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.55 and vv > 0.6:
+					nc = _shift(skin, ss / 0.38, vv / 0.93)
+				elif do_fit and n != "weapon" and n != "head" and ss > ART_TUNIC[2] and hh > ART_TUNIC[0] and hh < ART_TUNIC[1]:
+					nc = _shift(tun, ss / 0.6, vv / ART_TUNIC[3])
+				elif do_fit and n != "weapon" and ss > ART_PANTS[2] and hh > ART_PANTS[0] and hh < ART_PANTS[1]:
+					nc = _shift(pan, ss / 0.5, vv / ART_PANTS[3])
+				elif do_fit and n != "weapon" and n != "head" and hh > 0.09 and hh < 0.18 and ss > 0.12 and ss < 0.5 and vv > 0.72:
+					nc = _shift(trm, ss / 0.3, vv / 0.9)
+				elif mr >= 1 and ss < 0.14 and vv > 0.4:
+					var rc := Color(RAR_METAL[mini(4, mr)][1])
+					nc = Color.from_hsv(rc.h, minf(1.0, rc.s * 0.7 + ss), vv, c.a)
+				if nc != c:
+					nc.a = c.a
+					im.set_pixel(x, y, nc)
+	return ImageTexture.create_from_image(im)
 
 ## 1 where the face (skin) of this class's art is, grown by a few pixels.
 static func _face_mask(cls: String, w: int, h: int) -> PackedByteArray:
