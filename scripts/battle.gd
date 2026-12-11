@@ -1552,10 +1552,8 @@ func _draw_torch(pos: Vector2, seed: float) -> void:
 		draw_circle(pos + Vector2(0, -3), 34.0 - i * 6.0 + fl * 2.0, Color(1.0, 0.55, 0.2, 0.05))
 	draw_rect(Rect2(pos.x - 1, pos.y, 3, 9), Color("#5a3a22"))
 	draw_rect(Rect2(pos.x - 3, pos.y, 7, 2), Color("#7a5a3a"))
-	var fh := 6.0 + roundf(fl * 1.5)
-	draw_rect(Rect2(pos.x - 2, pos.y - fh, 5, fh), Color("#e8591c"))
-	draw_rect(Rect2(pos.x - 1, pos.y - fh + 2, 3, fh - 2), Color("#f2b03a"))
-	draw_rect(Rect2(pos.x, pos.y - fh + 3, 1, fh - 4), Color("#fff3c0"))
+	# wave fire from the fire tutorial (scripts/fire.gd)
+	Fire.flame(self, pos + Vector2(1, 1), 3.0, 1.0, t, int(seed), 0.0, 2)
 
 func _draw_chest(pos: Vector2) -> void:
 	draw_rect(Rect2(pos.x, pos.y + 3, 14, 8), Color("#6b4423"))

@@ -413,9 +413,7 @@ func _draw_fx() -> void:
 	_draw_dust()
 	# forge fire
 	var fxp := Vector2(3 * TS + 11, 3 * TS + 70)
-	for i in 14:
-		var h := 6.0 + absf(sin(t * 12.0 + i * 1.7)) * 12.0
-		fx.draw_rect(Rect2(fxp.x + 2 + floor(i * 1.7), fxp.y + 26 - floor(h), 2, floor(h)), Color("#f2862a") if i % 3 else Color("#ffd24a"))
+	Fire.flame(fx, Vector2(fxp.x + 14, fxp.y + 27), 5.0, 1.0, t, 9, 7.0, 4)
 	fx.draw_rect(Rect2(fxp.x - 8, fxp.y - 6, 42, 40), Color(1, 0.48, 0.16, 0.2))
 	# chimney smoke
 	var keep := []
