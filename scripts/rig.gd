@@ -492,6 +492,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var r := _stab(k)
 			lean = r.x
 			dx = r.y
+		"flame" when kind == "sword":
+			var r2 := _flame(k)
+			lean = r2.x
+			dx = r2.y
 		"thrust":
 			# hand drawn back at the hip, then the arm drives the point
 			# straight forward (the wrist turns further for a stab)
@@ -577,6 +581,64 @@ func _leg(u: float) -> Vector2:
 		# Catmull-Rom: smooth through every key
 		out[j] = 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (-a + 3.0 * b - 3.0 * c + d) * t * t * t)
 	return out
+
+## Fire on the blade, 0..1, read by the Smear node; it only counts while it
+## is fresh, so any other pose puts the fire out without a reset.
+var fire := 0.0
+var fire_ms := 0
+var fire_arc := false
+
+func set_fire(v: float) -> void:
+	fire = v
+	fire_ms = Time.get_ticks_msec()
+
+## Flame slash (from Yahya's reference): the blade burns low behind the hero,
+## rises over the head, then comes round over the top in one great arc down
+## to the front, into a deep crouch; the fire arc it leaves breaks into
+## embers. Returns (lean, dx).
+func _flame(k: float) -> Vector2:
+	var keys := [
+		# k,  uarm_f, farm_f, blade, thigh_f, shin_f, thigh_b, shin_b, lean, dx
+		[0.0,  0.3, -0.35, 0.9, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.24, -2.85, -0.55, 2.4, -0.2, 0.15, 0.2, 0.08, 0.06, -3.0],
+		[0.32, -2.9, -0.5, 2.5, -0.22, 0.2, 0.22, 0.1, 0.07, -3.0],
+		[0.46, -0.55, -0.1, 5.55, -0.75, 1.15, 0.6, 0.0, -0.22, 14.0],
+		[0.78, -0.55, -0.1, 5.5, -0.75, 1.15, 0.6, 0.0, -0.22, 14.0],
+		[1.0,  0.3, -0.35, 0.9 + TAU, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+	]
+	var i := 0
+	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
+		i += 1
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
+	var t := clampf((k - float(a[0])) / maxf(0.001, float(b[0]) - float(a[0])), 0.0, 1.0)
+	# the strike itself snaps; the rest eases
+	if i == 2:
+		t = 1.0 - pow(1.0 - t, 3.0)
+	else:
+		t = t * t * (3.0 - 2.0 * t)
+	var v := []
+	for j in range(1, a.size()):
+		v.append(lerpf(float(a[j]), float(b[j]), t))
+	_wrist = PI
+	_a("uarm_f", v[0])
+	_a("farm_f", v[1])
+	_w("weapon", v[2])
+	_a("thigh_f", v[3] - v[7])
+	_a("shin_f", v[4])
+	_a("thigh_b", v[5] - v[7])
+	_a("shin_b", v[6])
+	var reach := clampf(-v[7] / 0.2, 0.0, 1.0)
+	if parts.has("shield"):
+		_a("uarm_b", ang["uarm_b"] - 0.12 * reach)
+	else:
+		_a("uarm_b", -0.3 - 0.15 * reach)
+		_a("farm_b", -1.8 + 0.1 * reach)
+	_a("head", 0.9 * v[7])
+	_a("cape", 0.5 * reach)
+	set_fire(clampf(k / 0.08, 0.0, 1.0) * clampf((1.0 - k) / 0.1, 0.0, 1.0))
+	fire_arc = k > 0.3 and k < 0.8
+	return Vector2(v[7], v[8])
 
 ## Sword stab (from Yahya's reference): the blade points at the foe's chest
 ## the whole time; the arm bends to draw it straight back, then a deep lunge
