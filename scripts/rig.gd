@@ -775,11 +775,46 @@ func _trails(hand: Vector2, tip: Vector2) -> void:
 	var ln: float = _str["len"]
 	var fade := 1.0 - smoothstep(0.32, 0.46, _sk)
 	for tr in [_trail_h, _trail_b]:
-		while tr.size() > 9:
+		while tr.size() > 14:
 			tr.pop_front()
-		for i in range(1, tr.size()):
-			var q := float(i) / float(tr.size())
-			_layer.draw_line(tr[i - 1], tr[i], Color(0.86, 0.88, 0.92, 0.55 * q * fade), ln * 0.05 * q + 1.0, true)
+		_streaks(_smooth(tr), ln, fade)
+
+## Catmull-Rom through the recorded points, so a few frames still make a
+## round, even sweep.
+func _smooth(tr: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if tr.size() < 2:
+		return out
+	for i in tr.size() - 1:
+		var p0: Vector2 = tr[maxi(0, i - 1)]
+		var p1: Vector2 = tr[i]
+		var p2: Vector2 = tr[i + 1]
+		var p3: Vector2 = tr[mini(tr.size() - 1, i + 2)]
+		for j in 6:
+			var t := float(j) / 6.0
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3))
+	out.append(tr[tr.size() - 1])
+	return out
+
+## A bundle of thin parallel speed lines along the path: the middle ones run
+## the whole way, the outer ones are shorter and fainter, all fading at the tail.
+func _streaks(path: PackedVector2Array, ln: float, fade: float) -> void:
+	var n := path.size()
+	if n < 3 or fade <= 0.0:
+		return
+	var gap := ln * 0.011
+	for s in range(-4, 5):
+		var o := absf(float(s)) / 4.0
+		var start := int(float(n) * (0.1 + 0.45 * o))
+		var end := n - 1 - int(float(n) * 0.08 * o)
+		for i in range(maxi(1, start), end):
+			var tg := (path[i] - path[i - 1]).normalized()
+			var nm := Vector2(-tg.y, tg.x)
+			var q := float(i - start) / float(maxi(1, end - start))
+			var al := (0.65 - 0.45 * o) * q * fade
+			_layer.draw_line(path[i - 1] + nm * gap * float(s), path[i] + nm * gap * float(s), Color(0.9, 0.93, 1.0, al), maxf(1.0, ln / 260.0), true)
 
 ## The loose: the arrow leaves as fading echoes of itself, and rings of air
 ## burst off it and roll forward, with a soft puff at the string.
