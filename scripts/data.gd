@@ -55,6 +55,75 @@ const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde",
 const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
 const NAMES := ["Aldric", "Seren", "Tamsin", "Rook", "Idris", "Nadia", "Corvin", "Leira", "Bastian", "Zara", "Hakim", "Elowen"]
 # Unique effects carried by Legendary and Ancient Legendary items.
+# Infantry signature swords: picked when the hero is created (or later in the Hero window).
+# A permanent bonus that stays whatever weapon is equipped. "st": stats, "uq": unique effect,
+# "el": element used when the equipped weapon has none. Icons: assets/art/swords/sword_NN.png.
+const SWORDS := [
+	{"id": "dawn", "n": "Dawnblade of Ra", "civ": "Ancient Egypt", "c": "#f2c14e", "st": {"atk": 6, "skill": 6}, "el": "fire",
+		"fx": "Solar Flame", "fd": "Hits can set the foe ablaze (Fire), and your skill is 6% stronger.",
+		"d": "Gilded bronze carried by the temple guards of Thebes. It is said to hold the first light of the sun."},
+	{"id": "gladius", "n": "Legion Gladius", "civ": "Roman Empire", "c": "#d9d9e0", "st": {"atk": 4, "guard": 12}, "uq": "ward",
+		"fx": "Testudo", "fd": "The first hit you take in every battle is fully blocked, and Guard blocks 12% more.",
+		"d": "The short steel of the legions, made for fighting shoulder to shoulder behind a wall of shields."},
+	{"id": "jian", "n": "Jade Serpent Jian", "civ": "Han China", "c": "#4fb38a", "st": {"atk": 4, "crit": 5, "leech": 8},
+		"fx": "Serpent's Kiss", "fd": "Heal for 8% of the damage you deal.",
+		"d": "A scholar-general's straight sword with a jade-green blade, light and quick as a striking snake."},
+	{"id": "oath", "n": "Oathkeeper", "civ": "Frankish Kingdom", "c": "#e0e4ea", "st": {"atk": 7, "hp": 30}, "uq": "execute",
+		"fx": "Final Judgement", "fd": "Deal 40% more damage to foes below 30% health.",
+		"d": "A broad blade with a crimson cross-guard, sworn upon by the paladins of the Franks."},
+	{"id": "damascus", "n": "Damascene Crescent", "civ": "Damascus", "c": "#c8a24a", "st": {"atk": 5, "crit": 8}, "uq": "bleed",
+		"fx": "Watered Steel", "fd": "Critical hits make the foe bleed, and +8% critical chance.",
+		"d": "Folded Damascus steel with flowing water patterns, sharp enough to cut silk in the air."},
+	{"id": "xiphos", "n": "Xiphos of the Three Hundred", "civ": "Sparta", "c": "#d33a2c", "st": {"atk": 5, "def": 6}, "uq": "second",
+		"fx": "Never Yield", "fd": "Once per battle, survive a killing blow with 1 health.",
+		"d": "A Spartan blade with a red-bound grip. Its bearers came home with their shields, or on them."},
+	{"id": "mist", "n": "Mistblade of the Druids", "civ": "Celtic Tribes", "c": "#3f8a5a", "st": {"atk": 4, "cd": 15}, "uq": "fervor",
+		"fx": "Druid's Rhythm", "fd": "Critical hits restore 1 energy, and critical damage +15%.",
+		"d": "A green-tinged blade quenched in a sacred spring, whispered over by druids at the full moon."},
+	{"id": "frostfang", "n": "Frostfang", "civ": "Norse Vikings", "c": "#8fd3ff", "st": {"atk": 6, "hp": 20}, "el": "ice",
+		"fx": "Winter's Bite", "fd": "Hits can chill the foe (Ice) and drain their energy.",
+		"d": "Forged in a smithy at the edge of the ice. Frost creeps along the blade even in summer."},
+	{"id": "stars", "n": "Shamshir of the Starry Court", "civ": "Sassanid Persia", "c": "#5b8cff", "st": {"atk": 5, "skill": 10}, "el": "lightning",
+		"fx": "Storm of Stars", "fd": "Hits can shock the foe (Lightning), and your skill is 10% stronger.",
+		"d": "A blade of the royal guard of Ctesiphon, its gold-and-teal guard set with a star sapphire."},
+	{"id": "spatha", "n": "Imperial Spatha", "civ": "Byzantine Empire", "c": "#e0b44a", "st": {"atk": 6, "def": 4}, "uq": "overpower",
+		"fx": "Greek Fire Edge", "fd": "Every 3rd hit you land deals 45% more damage.",
+		"d": "The long sword of the Varangian and palace guards of Constantinople, gold on the hilt and red on the grip."},
+	{"id": "moon", "n": "Moonshadow Blade", "civ": "Feudal Japan", "c": "#f0f0f0", "st": {"atk": 5, "cd": 30},
+		"fx": "Single Cut", "fd": "Critical hits deal 30% more damage.",
+		"d": "Polished until it reflects the moon, made by a swordsmith who forged only one blade a year."},
+	{"id": "steppe", "n": "Steppe Wind Saber", "civ": "Mongol Empire", "c": "#6a7a8a", "st": {"atk": 5, "start": 1, "crit": 3},
+		"fx": "Horse Archer's Charge", "fd": "Start every battle with +1 energy.",
+		"d": "A curved rider's blade from the endless grasslands. It favours whoever strikes first."},
+	{"id": "toledo", "n": "Toledo Blade of Cordoba", "civ": "Al-Andalus", "c": "#5fd1c4", "st": {"atk": 5, "def": 5}, "uq": "thorns",
+		"fx": "Mirror of Cordoba", "fd": "Attackers take 20% of the damage they deal to you.",
+		"d": "Fine Andalusian steel from the workshops of Toledo, with a turquoise pommel from the markets of Cordoba."},
+	{"id": "kilij", "n": "Golden Kilij of the Sultans", "civ": "Ottoman Empire", "c": "#ffd24a", "st": {"atk": 7, "gold": 15}, "uq": "giant",
+		"fx": "Conqueror's Crown", "fd": "Deal 25% more damage to bosses, and find 15% more gold.",
+		"d": "A ceremonial blade of the palace, covered in gold leaf, carried by the champions of the Sultan."},
+]
+
+func sword() -> Dictionary:
+	if S == null or String(S["cls"]) != "infantry":
+		return {}
+	var id := String(S.get("sword", ""))
+	for w in SWORDS:
+		if w["id"] == id:
+			return w
+	return {}
+
+func sword_icon(w: Dictionary) -> String:
+	return "res://assets/art/swords/sword_%02d.png" % (SWORDS.find(w) + 1)
+
+## Sword stats grow a little with the hero's level.
+func sword_stat(w: Dictionary, k: String, lvl := -1) -> float:
+	var v := float(w["st"].get(k, 0))
+	if lvl < 0:
+		lvl = 1 if S == null else int(S["lvl"])
+	if k in ["atk", "hp", "def"]:
+		v *= 1.0 + (lvl - 1) * 0.06
+	return v
+
 const UQ := {
 	"bleed": {"n": "Bloodthirst", "d": "Critical hits make the foe bleed for 30% of the hit each turn for 3 turns."},
 	"overpower": {"n": "Overpower", "d": "Every 3rd hit you land deals 45% more damage."},
@@ -354,6 +423,9 @@ func stats() -> Dictionary:
 				var gs := gem_stat(g)
 				var gk: String = mp.get(gs[0], gs[0])
 				s[gk] = float(s.get(gk, 0.0)) + gs[1]
+	var sw := sword()
+	for k in sw.get("st", {}):
+		s[k] = float(s.get(k, 0.0)) + sword_stat(sw, k)
 	var sk: Dictionary = Meta.bonuses().duplicate()
 	for k in set_bonus():
 		sk[k] = float(sk.get(k, 0.0)) + float(set_bonus()[k])
@@ -383,6 +455,8 @@ func stats() -> Dictionary:
 	for k in S["eq"]:
 		if S["eq"][k] != null and String(S["eq"][k].get("uq", "")) != "":
 			uq[String(S["eq"][k]["uq"])] = true
+	if String(sw.get("uq", "")) != "":
+		uq[String(sw["uq"])] = true
 	s["uq"] = uq
 	s["crit"] = mini(60, s["crit"])
 	s["leech"] = mini(25, s["leech"])
@@ -504,7 +578,10 @@ func elem_mult(a: String, b: String) -> float:
 
 func weapon_el() -> String:
 	var w = S["eq"].get("weapon")
-	return "" if w == null else String(w.get("el", ""))
+	var el := "" if w == null else String(w.get("el", ""))
+	if el == "":
+		el = String(sword().get("el", ""))
+	return el
 
 func el_name(el: String) -> String:
 	return "None" if el == "" else String(ELEM[el]["n"])

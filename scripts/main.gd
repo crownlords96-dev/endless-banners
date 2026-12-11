@@ -39,6 +39,7 @@ var sel := ""
 var pick_cls := "knight"
 var draft_name := ""
 var draft_look := {}
+var draft_sword := "dawn"
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
@@ -1082,6 +1083,8 @@ func v_create() -> void:
 		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
 		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
 	_create_looks()
+	if pick_cls == "infantry":
+		_sword_picker(1, _pick_sword_create)
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
@@ -1133,13 +1136,15 @@ func _draft_look(kind: String, v: String) -> void:
 		draft_look["hairc"] = String(Look.FACES[v][1])
 		draft_look["skin"] = "fair"
 	Sfx.play("click")
-	v_create()
+	_keep_scroll(v_create)
 
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
+	if pick_cls == "infantry":
+		Data.S["sword"] = draft_sword
 	if not draft_look.is_empty():
 		Data.S["look"] = draft_look.duplicate()
 		draft_look = {}
@@ -1395,6 +1400,8 @@ func v_hero() -> void:
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_progression()
+	if String(S["cls"]) == "infantry":
+		_hero_sword()
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
@@ -1405,6 +1412,131 @@ func v_hero() -> void:
 	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 	add(social.play_box())
+
+## Infantry signature swords ----------------------------------------------
+const SWORD_ST := {"atk": "Attack", "hp": "Health", "def": "Defense", "crit": "Critical chance", "cd": "Critical damage",
+	"leech": "Life steal", "skill": "Skill damage", "guard": "Guard strength", "start": "Starting energy", "gold": "Gold find"}
+const SWORD_CHANGE := 300
+
+## Grid of the 14 swords plus the card of the selected one. lvl: hero level used for the numbers.
+func _sword_picker(lvl: int, cb: Callable) -> void:
+	add(lbl("Choose your sword", 16, GOLD))
+	add(lbl("Infantry fight with a signature blade from one of the great civilisations. Its bonus and special effect stay with you whatever weapon you equip.", 13, DIM))
+	var g := GridContainer.new()
+	g.columns = 7
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 4)
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for w in Data.SWORDS:
+		var id := String(w["id"])
+		var on := id == draft_sword
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(42, 100)
+		b.tooltip_text = String(w["n"])
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb("#2a2418" if on else "#141821", "#f2b03a" if on else "#46506a", 3 if on else 2, 4))
+		var ic := img(Data.sword_icon(w), 92)
+		ic.custom_minimum_size = Vector2(36, 92)
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 3; ic.offset_right = -3; ic.offset_top = 4; ic.offset_bottom = -4
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.add_child(ic)
+		b.pressed.connect(cb.bind(id))
+		g.add_child(b)
+	add(g)
+	for w in Data.SWORDS:
+		if String(w["id"]) == draft_sword:
+			add(_sword_card(w, lvl))
+
+func _sword_power(w: Dictionary, lvl: int) -> int:
+	var p := 0.0
+	for k in w["st"]:
+		var wt: float = {"atk": 10.0, "hp": 1.0, "def": 5.0, "start": 30.0}.get(k, 2.0)
+		p += Data.sword_stat(w, k, lvl) * wt
+	return int(roundf(p + (25.0 if w.has("uq") or w.has("el") else 0.0)))
+
+## Card: big icon, name, civilisation, story, stats, special effect.
+func _sword_card(w: Dictionary, lvl: int) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", String(w["c"]), 3, 10))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	var ic := img(Data.sword_icon(w), 150)
+	ic.custom_minimum_size = Vector2(56, 168)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hb.add_child(ic)
+	var lines: Array[String] = []
+	lines.append("[font_size=18][color=%s]%s[/color][/font_size]" % [w["c"], w["n"]])
+	lines.append("[color=#f2b03a]%s[/color] · Sword power [b]%d[/b]" % [w["civ"], _sword_power(w, lvl)])
+	lines.append("[i][color=#a9a293]%s[/color][/i]" % w["d"])
+	for k in w["st"]:
+		var v: float = Data.sword_stat(w, k, lvl)
+		var pct: bool = k in ["crit", "cd", "leech", "skill", "guard", "gold"]
+		lines.append("[color=#8fe08a]+%d%s[/color] %s" % [int(roundf(v)), "%" if pct else "", SWORD_ST.get(k, k)])
+	if w.has("el"):
+		lines.append("Element: [color=%s]%s[/color] (when your weapon has none)" % [Data.ELEM[w["el"]]["c"], Data.ELEM[w["el"]]["n"]])
+	lines.append("[color=#7fb8ff]%s: %s[/color]" % [w["fx"], w["fd"]])
+	var t := rt("\n".join(lines), 14)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(t)
+	pc.add_child(hb)
+	return pc
+
+## Hero window box for Infantry: current sword, or a free first pick for older heroes.
+func _hero_sword() -> void:
+	var w := Data.sword()
+	if w.is_empty():
+		add(box("[color=#f2b03a]Signature sword[/color]: Infantry can now carry a blade from one of 14 civilisations. Your first pick is free."))
+		add(btn("Choose your sword", v_swords, "grn"))
+		return
+	add(lbl("Signature sword", 16, GOLD))
+	add(_sword_card(w, int(Data.S["lvl"])))
+	add(btn("Change sword · %d gold" % SWORD_CHANGE, v_swords, "alt"))
+
+func _pick_sword_create(id: String) -> void:
+	draft_sword = id
+	Sfx.play("click")
+	_keep_scroll(v_create)
+
+func _pick_sword_win(id: String) -> void:
+	draft_sword = id
+	Sfx.play("click")
+	_keep_scroll(v_swords)
+
+## Rebuild a window without jumping back to its top.
+func _keep_scroll(f: Callable) -> void:
+	var y := scroll.scroll_vertical
+	f.call()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = y
+
+func v_swords() -> void:
+	var cur := String(Data.S.get("sword", ""))
+	if panel != "swords":
+		draft_sword = cur if cur != "" else "dawn"
+	panel = "swords"
+	begin_win(false)
+	add(head("Signature swords"))
+	_sword_picker(int(Data.S["lvl"]), _pick_sword_win)
+	var cost := 0 if cur == "" else SWORD_CHANGE
+	var r := row()
+	if draft_sword == cur:
+		r.add_child(btn("You carry this sword", v_hero, "alt", true))
+	else:
+		r.add_child(btn("Take this sword" + (" · %d gold" % cost if cost > 0 else ""), _take_sword.bind(cost), "grn", int(Data.S["gold"]) < cost))
+	r.add_child(btn("Back", v_hero, "alt"))
+	add(r)
+
+func _take_sword(cost: int) -> void:
+	if int(Data.S["gold"]) < cost:
+		return
+	Data.S["gold"] = int(Data.S["gold"]) - cost
+	Data.S["sword"] = draft_sword
+	Data.save_game()
+	Sfx.play("anvil")
+	toast("You now carry the %s." % Data.sword()["n"])
+	v_hero()
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -2570,6 +2702,12 @@ func _autotest(shots: bool) -> void:
 	scroll.scroll_vertical = 440
 	await _shot("02c_create_look_somali", shots)
 	draft_look = {}
+	pick_cls = "infantry"
+	v_create()
+	_pick_sword_create("damascus")
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await _shot("34_sword_pick", shots)
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
@@ -2997,8 +3135,42 @@ func _autotest(shots: bool) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot("20_button_fx", shots)
+	await _sword_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Infantry swords: stats and effects reach the hero, the Hero window shows the sword.
+func _sword_test(shots: bool) -> void:
+	var S = Data.S
+	var old_cls := String(S["cls"])
+	var base := Data.stats()
+	S["cls"] = "infantry"
+	S.erase("sword")
+	var no_sw := Data.stats()
+	v_hero()
+	await _shot("35_hero_no_sword", shots)
+	S["gold"] = int(S["gold"]) + 1000
+	v_swords()
+	_pick_sword_win("kilij")
+	await get_tree().process_frame
+	_take_sword(0)
+	var withs := Data.stats()
+	if String(S.get("sword", "")) != "kilij" or not withs["uq"].has("giant") or float(withs["atk"]) <= float(no_sw["atk"]):
+		push_error("sword bonus missing: %s vs %s" % [withs["atk"], no_sw["atk"]])
+	S["sword"] = "frostfang"
+	if Data.weapon_el() == "" :
+		push_error("sword element missing")
+	scroll.scroll_vertical = 0
+	v_hero()
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await get_tree().process_frame
+	await _shot("36_hero_sword", shots)
+	close_win()
+	S["cls"] = old_cls
+	S.erase("sword")
+	if float(Data.stats()["atk"]) != float(base["atk"]):
+		push_error("sword stats leaked into another class")
 
 ## Test sheet: every puppet animation for every class, on a plain backdrop.
 func _puppet_sheet(shots: bool) -> void:
