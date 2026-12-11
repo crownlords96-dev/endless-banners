@@ -80,12 +80,18 @@ func build(id: String, tex: Texture2D = null) -> void:
 	height = (bot - top) / size
 	_str.clear()
 	_layer = null
+	_smoke = null
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
 	elif kind == "spear" and parts.has("weapon"):
 		_layer = Node2D.new()
 		add_child(_layer)
 		_layer.draw.connect(_draw_spear)
+		# smoke under the feet sits behind the body
+		_smoke = Node2D.new()
+		add_child(_smoke)
+		move_child(_smoke, 0)
+		_smoke.draw.connect(_draw_smoke)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
@@ -490,6 +496,14 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rc := _keyed(CHARGE, k, 3)
 			lean = rc.x
 			dx = rc.y
+			# while it charges the body sinks and rises with the crackle
+			var b := _charge_bob(k)
+			_a("thigh_f", ang["thigh_f"] - 0.55 * b)
+			_a("shin_f", ang["shin_f"] + 1.0 * b)
+			_a("thigh_b", ang["thigh_b"] - 0.45 * b)
+			_a("shin_b", ang["shin_b"] + 0.9 * b)
+			lean += 0.1 * b
+			_a("head", 0.08 * b)
 		"whirl" when kind == "spear":
 			var r := _whirl(k)
 			lean = r.x
@@ -649,6 +663,8 @@ func _place(dx: float, lift: float) -> void:
 		s.rotation = w[n][1]
 	if _layer != null:
 		_layer.queue_redraw()
+	if _smoke != null:
+		_smoke.queue_redraw()
 
 # ---------------- the bow shot ----------------
 ## The painted bowstring is lifted off the bow picture and drawn live, so the
@@ -1054,6 +1070,53 @@ var _ck := -1.0               # where Sunbolt Sweep is (k), -1 = not playing
 var _sweep_t: Array = []      # tip path of the sweep
 var _sweep_m: Array = []      # a point down the shaft, for the crescent's inner edge
 
+var _smoke: Node2D           # smoke at the feet (behind the body)
+const BOBS := 3.0             # how many times the body sinks while charging
+
+## 0 = standing, 1 = deepest crouch; three even sinks while the spear charges.
+static func _charge_bob(k: float) -> float:
+	if k < 0.08 or k > 0.4:
+		return 0.0
+	var env := smoothstep(0.08, 0.12, k) * (1.0 - smoothstep(0.34, 0.4, k))
+	var ph := (k - 0.08) / 0.3 * BOBS
+	return env * (0.5 - 0.5 * cos(ph * TAU))
+
+## Dust and smoke rolling out from the feet while the spear charges: a puff
+## each time the body sinks, plus a steady drift, tinted by the gold light.
+func _draw_smoke() -> void:
+	if _ck < 0.04 or _ck > 0.62 or not parts.has("weapon"):
+		return
+	var ln: float = parts["weapon"]["size"].y
+	var fx := 0.0
+	for n in ["shin_f", "shin_b"]:
+		fx += (parts[n]["spr"] as Sprite2D).position.x * 0.5
+	var life := 0.2
+	for i in 26:
+		# births: the first 3 x 6 come in bursts at the bottom of each sink
+		var born: float
+		var burst := i < 18
+		if burst:
+			var bi := floorf(float(i) / 6.0)
+			born = 0.08 + (bi + 0.5) / BOBS * 0.3 - 0.01 + 0.02 * _rnd(float(i) * 1.3)
+		else:
+			born = 0.06 + 0.32 * float(i - 18) / 8.0
+		var age := (_ck - born) / life
+		if age < 0.0 or age > 1.0:
+			continue
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var r0 := _rnd(float(i) * 7.1)
+		var spread := ln * (0.12 + 0.5 * age) * (1.0 if burst else 0.55) * (0.7 + 0.6 * r0)
+		var p := Vector2(fx + side * spread, -ln * (0.01 + (0.08 if burst else 0.18) * age * (0.6 + 0.6 * _rnd(float(i) * 3.7))))
+		var rad := ln * (0.035 + 0.08 * age) * (0.8 + 0.5 * r0)
+		var al := (1.0 - age) * minf(1.0, age * 6.0) * (0.22 if burst else 0.14)
+		var grey := 0.6 + 0.2 * r0
+		# a soft, flat cloud of a few lobes
+		for j in 4:
+			var o := Vector2((float(j) - 1.5) * rad * 0.7, -absf(float(j) - 1.5) * rad * -0.15 - rad * 0.2 * _rnd(float(i * 4 + j)))
+			var rr := rad * (0.75 + 0.35 * _rnd(float(i * 4 + j) + 0.5))
+			_smoke.draw_circle(p + o, rr, Color(grey, grey * 0.95, grey * 0.88, al), true, -1.0, true)
+		_smoke.draw_circle(p + Vector2(0, -rad * 0.35), rad * 0.5, Color(1.0, 0.93, 0.72, al * 0.6), true, -1.0, true)
+
 static func _rnd(n: float) -> float:
 	var v := sin(n * 12.9898) * 43758.5453
 	return v - floorf(v)
@@ -1105,6 +1168,7 @@ func _draw_charge() -> void:
 	# charge: lightning round the head and the butt
 	if _ck >= 0.06 and _ck < 0.4:
 		var a := smoothstep(0.06, 0.12, _ck) * (1.0 - smoothstep(0.36, 0.4, _ck))
+		a *= 0.7 + 0.3 * _charge_bob(_ck) / maxf(0.01, smoothstep(0.08, 0.12, _ck) * (1.0 - smoothstep(0.34, 0.4, _ck)))
 		_crackle(tip, ln, _ck, a)
 		_crackle(butt, ln * 0.8, _ck + 0.5, a * 0.9)
 		# bolts running along the shaft
