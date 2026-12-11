@@ -266,7 +266,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		press_world = get_global_mouse_position()
-		joy.press(e.position)
+		if not joy.press(e.position):
+			_tap(press_world)
 		get_viewport().set_input_as_handled()
 
 ## Drag and release are read here so that sliding a finger over a button keeps the stick.
