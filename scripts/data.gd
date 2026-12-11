@@ -85,6 +85,21 @@ const ELEM := {
 }
 const ELEM_ORDER := ["fire", "ice", "lightning"]
 
+# Gear sets: wear 2 or 4 pieces of the same set for a bonus (4 adds to the 2-piece bonus).
+const SETS := {
+	"lion": {"n": "Lionheart", "c": "#f2b03a", "b2": {"atkp": 8.0}, "b4": {"cd": 30.0, "crit": 5.0},
+		"d2": "+8% Attack", "d4": "+30% Critical damage, +5% Critical hit chance"},
+	"frost": {"n": "Frostwall", "c": "#7fd6ff", "b2": {"defp": 10.0}, "b4": {"guard": 15.0, "hpp": 10.0},
+		"d2": "+10% Defense", "d4": "Guard blocks 15% more, +10% Health"},
+	"storm": {"n": "Stormcaller", "c": "#ffe14a", "b2": {"crit": 4.0}, "b4": {"start": 1.0, "skill": 25.0},
+		"d2": "+4% Critical hit chance", "d4": "Start duels with +1 energy, +25% Skill damage"},
+	"blood": {"n": "Bloodoath", "c": "#ff5a6a", "b2": {"leech": 4.0}, "b4": {"hpp": 12.0, "atkp": 6.0},
+		"d2": "+4% Life steal", "d4": "+12% Health, +6% Attack"},
+}
+const SET_ORDER := ["lion", "frost", "storm", "blood"]
+const SECOND_LVL := 30      # level that unlocks a second class
+const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
+
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
 
@@ -204,6 +219,9 @@ func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictio
 	var uq := ""
 	if rar >= 3:
 		uq = pick(UQ.keys())
+	var gset := ""
+	if rar >= 1 and randf() < (0.3 if rar < 3 else 0.4):
+		gset = pick(SET_ORDER)
 	var el := ""
 	if slot == "weapon" and rar >= 1 and randf() < 0.5:
 		el = pick(ELEM_ORDER)
@@ -211,8 +229,9 @@ func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictio
 		sock = keep.get("sock", sock)
 		uq = String(keep.get("uq", uq))
 		el = String(keep.get("el", el))
+		gset = String(keep.get("set", gset))
 	return {"v": 3, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
-		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq, "el": el}
+		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq, "el": el, "set": gset}
 
 func roll_rar(boss: bool) -> int:
 	var r := randf() * 100.0 - (12.0 if boss else 0.0)
@@ -333,7 +352,22 @@ func stats() -> Dictionary:
 				var gs := gem_stat(g)
 				var gk: String = mp.get(gs[0], gs[0])
 				s[gk] = float(s.get(gk, 0.0)) + gs[1]
-	var sk: Dictionary = Meta.bonuses()
+	var sk: Dictionary = Meta.bonuses().duplicate()
+	for k in set_bonus():
+		sk[k] = float(sk.get(k, 0.0)) + float(set_bonus()[k])
+	# second class: 15% of its base stats
+	var c2 := second_cls()
+	if c2 != "":
+		s["hp"] += CL[c2]["hp"] * 0.15
+		s["atk"] += CL[c2]["atk"] * 0.15
+		s["def"] += CL[c2]["def"] * 0.15
+	# crowns from Rebirth: each one +3% Attack and Health, +2% Defense, +5% Gold find
+	var cr := crowns()
+	if cr > 0:
+		sk["atkp"] = float(sk.get("atkp", 0.0)) + cr * 3.0
+		sk["hpp"] = float(sk.get("hpp", 0.0)) + cr * 3.0
+		sk["defp"] = float(sk.get("defp", 0.0)) + cr * 2.0
+		sk["gold"] = float(sk.get("gold", 0.0)) + cr * 5.0
 	for t in sk:
 		if t in ["atkp", "hpp", "defp"]:
 			continue
@@ -358,6 +392,83 @@ func stats() -> Dictionary:
 func power() -> int:
 	var s := stats()
 	return int(s["hp"] + s["atk"] * 6 + s["def"] * 4 + s["crit"] * 5 + s["cd"] + s["skill"] + s["leech"] * 5)
+
+# ---------------- gear sets ----------------
+func set_count(k: String) -> int:
+	var n := 0
+	for sl in S["eq"]:
+		var it = S["eq"][sl]
+		if it != null and String(it.get("set", "")) == k:
+			n += 1
+	return n
+
+func set_bonus() -> Dictionary:
+	var b := {}
+	for k in SET_ORDER:
+		var n := set_count(k)
+		var parts := []
+		if n >= 2:
+			parts.append(SETS[k]["b2"])
+		if n >= 4:
+			parts.append(SETS[k]["b4"])
+		for part in parts:
+			for st in part:
+				b[st] = float(b.get(st, 0.0)) + float(part[st])
+	return b
+
+# ---------------- second class ----------------
+## The chosen second class, "" until level 30 and a choice is made.
+func second_cls() -> String:
+	if int(S["lvl"]) < SECOND_LVL:
+		return ""
+	return String(S.get("cls2", ""))
+
+func can_pick_second() -> bool:
+	return int(S["lvl"]) >= SECOND_LVL and String(S.get("cls2", "")) == ""
+
+# ---------------- rebirth (prestige) ----------------
+func crowns() -> int:
+	return int(S.get("crowns", 0))
+
+func can_rebirth() -> bool:
+	return int(S["best"]) >= REBIRTH_STAGE
+
+func rebirth_crowns() -> int:
+	return maxi(1, int(int(S["best"]) / 25.0))
+
+## Start over at stage 1 and level 1 with permanent crowns. Keeps name, class, second class choice,
+## gems, crowns and cosmetics; gear, gold, skill points and stage progress reset.
+func rebirth() -> int:
+	var gain := rebirth_crowns()
+	S["crowns"] = crowns() + gain
+	S["rebirths"] = int(S.get("rebirths", 0)) + 1
+	S["best_ever"] = maxi(int(S.get("best_ever", 0)), int(S["best"]))
+	S["lvl"] = 1
+	S["xp"] = 0
+	S["stage"] = 1
+	S["best"] = 0
+	S["gold"] = 40 + crowns() * 60
+	S["potions"] = 2
+	S["sk"] = {}
+	S["inv"] = []
+	S["loot"] = null
+	S["eq"] = {"weapon": mk_item("weapon", 1, 1, S["cls"]), "armor": null, "helm": null, "charm": null}
+	S["foe"] = mk_foe(1)
+	save_game()
+	return gain
+
+## Rank title shown next to the hero name, by crowns.
+func crown_title() -> String:
+	var c := crowns()
+	if c <= 0:
+		return ""
+	var t := ["Crowned", "Twice-Crowned", "High Crown", "Crown Lord", "Crown King", "Crown 96"]
+	var i := mini(t.size() - 1, int(c / 4.0))
+	if c >= 96:
+		i = t.size() - 1
+	elif i == t.size() - 1:
+		i -= 1
+	return t[i]
 
 func mk_foe(n: int) -> Dictionary:
 	var boss := n % 5 == 0

@@ -699,6 +699,8 @@ func render_bottom() -> void:
 		hb.add_child(_combo_mark(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")), "heavy"))
 		hb.add_child(_combo_mark(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")), "guard"))
 		hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true), "skill"))
+		if String(p.get("cls2", "")) != "":
+			hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true), "skill2"))
 		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
 		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
 
@@ -903,7 +905,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
 
 func v_help() -> void:
 	var back_to := panel
@@ -1027,6 +1029,15 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 		lines += "[color=%s]%s[/color] [color=%s]%s[/color]%s\n" % [gl[1], gl[0], gl[1], Data.line_for(k, Data.val(it, k)), "" if k == "start" else _diff(it, cmp, k)]
 	if lines != "":
 		v.add_child(rt(lines.strip_edges(), 15, F_BODY))
+	# gear set
+	var gs := String(it.get("set", ""))
+	if gs != "" and Data.SETS.has(gs):
+		var sd: Dictionary = Data.SETS[gs]
+		var have := Data.set_count(gs) if Data.S != null else 0
+		var on2 := "#ffffff" if have >= 2 else "#6b6578"
+		var on4 := "#ffffff" if have >= 4 else "#6b6578"
+		v.add_child(_sep(rc))
+		v.add_child(rt("[color=%s]❖ %s Set[/color] [color=#a9a293](%d/4 worn)[/color]\n[color=%s](2) %s[/color]\n[color=%s](4) %s[/color]" % [sd["c"], sd["n"], have, on2, sd["d2"], on4, sd["d4"]], 14, F_BODY))
 	# element
 	var iel := String(it.get("el", ""))
 	if iel != "":
@@ -1209,12 +1220,72 @@ func v_hero() -> void:
 		g.add_child(hb)
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	_hero_progression()
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
+
+## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
+func _hero_progression() -> void:
+	var S = Data.S
+	var cr := Data.crowns()
+	if cr > 0:
+		add(box("[color=#ffd24a]♛ %s[/color] · %d crowns · reborn %d times\n[color=#a9a293]Each crown: +3%% Attack and Health, +2%% Defense, +5%% Gold find.[/color]" % [Data.crown_title(), cr, int(S.get("rebirths", 0))]))
+	var sets := ""
+	for k in Data.SET_ORDER:
+		var n := Data.set_count(k)
+		if n >= 2:
+			sets += "[color=%s]%s %d/4[/color]: %s%s\n" % [Data.SETS[k]["c"], Data.SETS[k]["n"], n, Data.SETS[k]["d2"], (", " + Data.SETS[k]["d4"]) if n >= 4 else ""]
+	if sets != "":
+		add(box("Set bonuses\n" + sets.strip_edges()))
+	var c2 := String(S.get("cls2", ""))
+	if int(S["lvl"]) < Data.SECOND_LVL:
+		add(lbl("Second class unlocks at level %d." % Data.SECOND_LVL, 14, DIM))
+	elif c2 == "":
+		add(box("[color=#ffd24a]Choose a second class.[/color] You gain 15% of its base Health, Attack and Defense, and its skill as a second skill (costs 5 energy, key 7). The choice is permanent."))
+		var cr2 := row()
+		for k in Data.ORDER:
+			if k == S["cls"]:
+				continue
+			var kk: String = k
+			var b := btn("%s · %s" % [Data.CL[k]["n"], Data.CL[k]["sk"]], func(): _pick_second(kk), "alt")
+			b.icon = tex("res://assets/icons/%s.png" % k)
+			cr2.add_child(b)
+		add(cr2)
+	else:
+		add(box("Second class: [color=#f2b03a]%s[/color] · skill [color=#f2b03a]%s[/color] (5 energy, key 7)" % [Data.CL[c2]["n"], Data.CL[c2]["sk"]]))
+	if Data.can_rebirth():
+		add(box("[color=#ffd24a]♛ Rebirth[/color]: start again from stage 1 and level 1 and gain [color=#ffd24a]%d crowns[/color] that make every future run stronger. You keep your name, class, gems, crowns and looks; gear, gold, skill points and stages reset." % Data.rebirth_crowns()))
+		add(btn("Rebirth for %d crowns" % Data.rebirth_crowns(), _confirm_rebirth, "grn"))
+	else:
+		add(lbl("Rebirth unlocks after stage %d (best so far: %d)." % [Data.REBIRTH_STAGE, int(S["best"])], 14, DIM))
+
+func _pick_second(k: String) -> void:
+	if not Data.can_pick_second():
+		return
+	Data.S["cls2"] = k
+	Data.save_game()
+	Sfx.play("win")
+	toast("You trained as %s. New skill: %s." % [Data.CL[k]["n"], Data.CL[k]["sk"]])
+	v_hero()
+
+var _rebirth_armed := false
+
+func _confirm_rebirth() -> void:
+	if not _rebirth_armed:
+		_rebirth_armed = true
+		toast("Tap Rebirth again to confirm. This resets your gear and stages.")
+		get_tree().create_timer(4.0).timeout.connect(func(): _rebirth_armed = false)
+		return
+	_rebirth_armed = false
+	var g := Data.rebirth()
+	Sfx.play("win")
+	toast("Reborn! +%d crowns. You are now %s." % [g, Data.crown_title()])
+	close_win()
+	render_all()
 
 func v_smith() -> void:
 	panel = "smith"
@@ -2034,7 +2105,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if panel != "":
 		return
 	if view == "battle":
-		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion"}
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2"}
 		if acts.has(k):
 			battle.do_turn(acts[k])
 		elif k == KEY_6 and not battle.busy:
@@ -2278,6 +2349,54 @@ func _autotest(shots: bool) -> void:
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
+	# progression: gear sets, second class, rebirth
+	var it_w: Dictionary = Data.S["eq"]["weapon"]
+	var keep_eq: Dictionary = Data.S["eq"].duplicate()
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		var gi := Data.mk_item(sl, 10, 2, Data.S["cls"])
+		gi["set"] = "lion"
+		Data.S["eq"][sl] = gi
+	if not Data.set_bonus().has("cd") or float(Data.set_bonus().get("atkp", 0)) != 8.0:
+		push_error("set bonus wrong")
+	sel = str(Data.S["eq"]["armor"]["id"])
+	v_bag()
+	await _shot("20_gear_set", shots)
+	Data.S["eq"] = keep_eq
+	Data.S["eq"]["weapon"] = it_w
+	var keep_lvl := int(Data.S["lvl"])
+	Data.S["lvl"] = 30
+	v_hero()
+	await _shot("21_second_class_pick", shots)
+	_pick_second("knight")
+	if Data.second_cls() != "knight":
+		push_error("second class not set")
+	start_battle()
+	battle.p["en"] = 5
+	render_all()
+	await _shot("22_second_skill", shots)
+	await battle.do_turn("skill2")
+	if battle.p["cls"] != Data.S["cls"]:
+		push_error("class not restored after second skill")
+	var bw := 0
+	while panel != "result" and battle.p["hp"] > 0 and battle.e["hp"] > 0 and bw < 300:
+		bw += 1
+		if battle.busy:
+			await get_tree().process_frame
+			continue
+		await battle.do_turn("strike")
+	while panel != "result" and bw < 900:
+		bw += 1
+		await get_tree().process_frame
+	var save_copy: Dictionary = Data.S.duplicate(true)
+	Data.S["best"] = 100
+	var g := Data.rebirth()
+	if Data.crowns() != g or int(Data.S["stage"]) != 1 or Data.crown_title() == "":
+		push_error("rebirth failed")
+	v_hero()
+	await _shot("23_rebirth", shots)
+	Data.S = save_copy
+	Data.S["lvl"] = keep_lvl
+	Data.save_game()
 	to_village()
 	await get_tree().process_frame
 	close_win()
