@@ -638,6 +638,7 @@ func render_bottom() -> void:
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var start := Button.new()
 		start.text = "Start Battle"
+		ButtonFx.style(start, "stamp", "glow")
 		start.add_theme_font_override("font", F_HEAD_B)
 		start.add_theme_font_size_override("font_size", 20)
 		start.add_theme_color_override("font_color", Color.WHITE)
@@ -1391,7 +1392,7 @@ func v_quests() -> void:
 		days.add_child(pc)
 	add(days)
 	if Meta.login_ready():
-		add(btn("Claim day %d reward" % cur, _claim_login, "grn"))
+		add(ButtonFx.style(btn("Claim day %d reward" % cur, _claim_login, "grn"), "coins", "beat"))
 	else:
 		add(lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DIM))
 	add(lbl("Quests · finish all three for a bonus gem", 14, DIM))
@@ -2215,6 +2216,17 @@ func _autotest(shots: bool) -> void:
 	close_win()
 	await _shot("18_village_hud", shots)
 	await _puppet_sheet(shots)
+	# button animation library: tap effects on the home screen buttons
+	var bs := root.find_children("*", "Button", true, false)
+	var fxs := ["coins", "stars", "ring", "slash", "shine", "stamp"]
+	var bi := 0
+	for b in bs:
+		if (b as Control).is_visible_in_tree() and bi < fxs.size():
+			ButtonFx.tap(b as Control, fxs[bi])
+			bi += 1
+	for i in 5:
+		await get_tree().process_frame
+	await _shot("20_button_fx", shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
