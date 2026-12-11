@@ -55,6 +55,12 @@ def tile(x, y):
 
 rng = random.Random(96)
 img = np.zeros((H, Wd, 3), dtype=np.float32)
+# motion mask for the hub shader: R = how far a leaf pixel sways (0 trunk .. 1 crown top),
+# G = the tree's own wind phase, B = water (255 waterfall, 128 pond)
+mot = np.zeros((H, Wd, 4), dtype=np.uint8)
+mot[..., 3] = 255
+CUR = [None]          # (crown base y, crown height, phase) while a canopy is being painted
+FX = {"lights": [], "petals": []}
 
 # ---------------------------------------------------------------- helpers
 def value_noise(h, w, cell, seed):
@@ -91,12 +97,21 @@ def put(x, y, c, a=1.0):
     x = int(x); y = int(y)
     if 0 <= x < Wd and 0 <= y < H:
         img[y, x] = img[y, x] * (1 - a) + c * a
+        if a > 0.5:
+            cur = CUR[0]
+            if cur is None:
+                mot[y, x, 0] = 0; mot[y, x, 1] = 0
+            else:
+                w = min(1.0, max(0.0, (cur[0] - y) / cur[1]))
+                mot[y, x, 0] = int(40 + 215 * w); mot[y, x, 1] = cur[2]
 
 def rect(x, y, w, h, c, a=1.0):
     x0, y0 = max(0, int(x)), max(0, int(y))
     x1, y1 = min(Wd, int(x + w)), min(H, int(y + h))
     if x1 > x0 and y1 > y0:
         img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1 - a) + c * a
+        if a > 0.5:
+            mot[y0:y1, x0:x1, :2] = 0
 
 def ellipse(cx, cy, rx, ry, c, a=1.0):
     for y in range(int(cy - ry - 1), int(cy + ry + 2)):
@@ -258,6 +273,7 @@ def pine(cx, by, s, pal_shift=0):
             w = hw * (j + 1) / hgt
             for x in range(int(cx - w), int(cx + w) + 1):
                 cells.add((x, int(ty - hgt + j + 1)))
+    CUR[0] = (by - 3 * s, 18 * s, 1 + (int(cx * 7 + by * 13) % 254))
     outline_blob(cells, OUT * 0.6 + FOREST * 0.4)
     base = [G[0], G[1], G[2], G[3]]
     for (x, y) in cells:
@@ -269,6 +285,7 @@ def pine(cx, by, s, pal_shift=0):
     # rim light on the left tips
     for (ty, hw) in tiers:
         put(cx - hw + 1, ty, G[4]); put(cx - hw + 2, ty - 1, G[4])
+    CUR[0] = None
 
 PAL = {
     "green": G,
@@ -291,6 +308,7 @@ def oak(cx, by, s, light=False, pal=None, dots=None):
             for x in range(int(bx - r), int(bx + r) + 1):
                 if (x - bx) ** 2 + (y - byy) ** 2 <= r * r:
                     cells.add((x, y))
+    CUR[0] = (by - 5 * s, 18 * s, 1 + (int(cx * 7 + by * 13) % 254))
     outline_blob(cells, OUT * 0.6 + FOREST * 0.4)
     top = by - 22 * s
     for (x, y) in cells:
@@ -313,19 +331,52 @@ def oak(cx, by, s, light=False, pal=None, dots=None):
             if (x + 1, y) in cells and (x, y + 1) in cells:
                 put(x, y, col); put(x + 1, y, col * 0.8); put(x, y + 1, col * 0.75)
                 put(x, y, col * 0.6 + hx("#ffffff") * 0.4)
+    CUR[0] = None
+    return cells
 
 def willow(cx, by):
-    shadow(cx + 2, by + 1, 10, 3, 0.5)
-    rect(cx - 2, by - 9, 4, 9, D[1]); rect(cx - 2, by - 9, 1, 9, D[3]); put(cx - 3, by - 1, D[1]); put(cx + 2, by - 1, D[1])
-    ellipse(cx, by - 16, 10, 7, OUT * 0.5 + FOREST * 0.5)
-    ellipse(cx, by - 16, 9, 6, G[3]); ellipse(cx - 3, by - 18, 5, 3, G[4]); put(cx - 4, by - 20, G[5])
+    """Weeping willow: a round crown with curtains of leaves hanging to the ground."""
+    shadow(cx + 2, by + 1, 11, 3, 0.5)
+    rect(cx - 2, by - 12, 4, 12, D[1]); rect(cx - 2, by - 12, 1, 12, D[3]); put(cx - 3, by - 1, D[1]); put(cx + 2, by - 1, D[1])
+    CUR[0] = (by + 24, 20, 1 + (int(cx * 7 + by * 13) % 254))
     rr = random.Random(int(cx * 7 + by))
-    for x in range(int(cx - 10), int(cx + 11)):
-        ln = rr.randint(4, 12)
-        top = by - 16 + int(5 * math.sqrt(max(0.0, 1 - ((x - cx) / 10.5) ** 2)))
+    cells = set()
+    for y in range(int(by - 24), int(by - 9)):
+        for x in range(int(cx - 11), int(cx + 12)):
+            if ((x + 0.5 - cx) / 10.5) ** 2 + ((y + 0.5 - (by - 16)) / 7.5) ** 2 <= 1.0:
+                cells.add((x, y))
+    hang = {}
+    for x in range(int(cx - 11), int(cx + 12)):
+        if abs(x - cx) > 10:
+            continue
+        # strands are longer at the sides, a gap in the middle shows the trunk
+        ln = 6 + int(abs(x - cx) * 0.6) + rr.randint(0, 3)
+        if abs(x - cx) <= 2:
+            ln = 2
+        top = by - 10
+        hang[x] = top + ln
         for y in range(top, top + ln):
-            put(x, y, G[2] if (x + y) % 3 else G[4])
-        put(x, top + ln, G[1])
+            cells.add((x, y))
+    outline_blob(cells, OUT * 0.55 + FOREST * 0.45)
+    for (x, y) in cells:
+        if y < by - 10:
+            l = -(x - cx) / 11 - (y - (by - 16)) / 8
+            k = 2 if l < -0.3 else (3 if l < 0.35 else 4)
+        else:
+            stripe = (x * 5) % 3
+            k = 1 if stripe == 0 else (2 if stripe == 1 else 3)
+            if y >= hang.get(x, 0) - 1:
+                k = max(1, k - 1)
+        put(x, y, G[k])
+    # leaf highlights and a few drooping tips
+    for i in range(14):
+        x = cx + rr.randint(-9, 9); y = by - 21 + rr.randint(0, 9)
+        if (x, y) in cells:
+            put(x, y, G[5])
+    for x, end in hang.items():
+        if (x * 3) % 4 == 0:
+            put(x, end - 3, G[4])
+    CUR[0] = None
 
 def rock_cluster(x, y):
     shadow(x + 9, y + 14, 11, 3, 0.45)
@@ -387,6 +438,9 @@ for (y, x, ch) in deco:
     px_, py_ = x * TS, y * TS
     if ch == "Y":
         kind = YKIND.get((x, y), "green")
+        petal = {"pink": "#f7a6c4", "flower": "#fff4e0", "autumn": "#f2862a", "fruit": "#9fd65a"}.get(kind)
+        if petal:
+            FX["petals"].append([px_ + 8, py_ + 14 - 13, 9, petal])
         if kind == "willow":
             willow(px_ + 8, py_ + 14)
         elif kind == "fruit":
@@ -486,6 +540,8 @@ def timber_wall(x0, y0, w, h):
 def window(x, y, w, h, lit=True):
     rect(x - 1, y - 1, w + 2, h + 2, D[0])
     rect(x, y, w, h, GLOW if lit else W[1])
+    if lit:
+        FX["lights"].append([int(x), int(y), int(w), int(h)])
     if lit:
         rect(x, y + h // 2, w, h - h // 2, hx("#f2a83a"))
     rect(x + w // 2, y, 1, h, D[1]); rect(x, y + h // 2, w, 1, D[1])
@@ -799,6 +855,21 @@ img = img * (1 - 0.25 * vign[..., None]) + SHADOW * 0.25 * vign[..., None]
 out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
 dst = ROOT / "assets/sprites/village.png"
 out.save(dst)
+
+# motion mask (water) + light/petal sources for scripts/hub.gd
+wm = tile_mask("W") > 0
+blue = (img[..., 2] > img[..., 0] + 40) & (img[..., 2] > 90)
+mot[wm & blue, 2] = 128
+mot[cy0 + 2:4 * TS + 2, fx0 + 1:fx1 - 1, 2] = 255
+mot[cy0 + 2:4 * TS + 2, fx0 + 1:fx1 - 1, :2] = 0
+Image.fromarray(mot, "RGBA").save(ROOT / "assets/sprites/village_motion.png")
+FX["fall"] = [fx0 + 1, cy0 + 2, fx1 - fx0 - 2, 4 * TS + 2 - (cy0 + 2)]
+import json
+# a script, not a .json file, so the Android/web exports always include it
+(ROOT / "scripts/village_fx.gd").write_text(
+    "## Generated by tools/paint_village.py: window lights, petal trees and the waterfall\n"
+    "## of village.png, for the hub's light and motion effects. Do not edit by hand.\n"
+    "class_name VillageFx\n\nconst DATA := " + json.dumps(FX) + "\n")
 print("wrote", dst, out.size)
 if "--x2" in sys.argv:
     p = sys.argv[sys.argv.index("--x2") + 1]
