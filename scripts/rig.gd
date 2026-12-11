@@ -978,5 +978,47 @@ func _draw_spear() -> void:
 	while _trail_s.size() > 10:
 		_trail_s.pop_front()
 	var ln: float = parts["weapon"]["size"].y
-	var fade := 1.0 - smoothstep(0.6, 0.7, _wk) if _wk > 0.5 else 1.0 - smoothstep(0.44, 0.5, _wk)
-	_streaks(_smooth(_trail_s), ln * 1.1, fade)
+	var fade := 1.0 - smoothstep(0.62, 0.72, _wk) if _wk > 0.5 else 1.0 - smoothstep(0.44, 0.5, _wk)
+	var path := _smooth(_trail_s)
+	# a soft glow under the speed lines, then the lines themselves
+	if path.size() > 2 and fade > 0.0:
+		var n := path.size()
+		for i in range(1, n):
+			var q := float(i) / float(n)
+			_layer.draw_line(path[i - 1], path[i], Color(0.75, 0.88, 1.0, 0.16 * q * fade), ln * 0.09 * q + 2.0, true)
+	_streaks(path, ln * 1.5, fade)
+	_streaks(path, ln * 0.7, fade * 0.8)
+	if _wk >= 0.52 and _wk < 0.72:
+		_thrust_fx(tip, ln, (_wk - 0.52) / 0.2)
+
+## The drive: long lines running on ahead of the point, rings of air bursting
+## off it and a glint on the blade.
+func _thrust_fx(tip: Vector2, ln: float, q: float) -> void:
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	var d := (tip - spr.position).normalized()
+	var side := Vector2(-d.y, d.x)
+	var a := 1.0 - q
+	var w := maxf(1.2, ln / 180.0)
+	for i in 7:
+		var o := float(i) - 3.0
+		var off := side * o * ln * 0.022
+		var st := tip + d * ln * (0.02 + 0.12 * q + 0.04 * absf(o)) + off
+		var l := ln * (0.42 - 0.05 * absf(o))
+		_layer.draw_line(st, st + d * l, Color(0.92, 0.96, 1.0, (0.85 - 0.18 * absf(o)) * a), w, true)
+	for i in 3:
+		var rq := clampf(q * 1.5 - float(i) * 0.2, 0.0, 1.0)
+		if rq <= 0.0 or rq >= 1.0:
+			continue
+		var c := tip + d * ln * (0.05 + 0.3 * rq + 0.1 * float(i))
+		var ry := ln * (0.05 + 0.13 * rq)
+		var pts := PackedVector2Array()
+		for j in 15:
+			var ang := lerpf(-1.25, 1.25, float(j) / 14.0)
+			pts.append(c + d * ry * 0.38 * cos(ang) + side * ry * sin(ang))
+		_layer.draw_polyline(pts, Color(0.9, 0.95, 1.0, 0.75 * (1.0 - rq)), w * (1.8 - rq), true)
+	# glint on the point
+	var g := sin(clampf(q * 2.0, 0.0, 1.0) * PI)
+	if g > 0.0:
+		var r := ln * 0.06 * g
+		_layer.draw_line(tip - d * r, tip + d * r, Color(1, 1, 1, g), w * 1.5, true)
+		_layer.draw_line(tip - side * r * 0.6, tip + side * r * 0.6, Color(1, 1, 1, g), w * 1.5, true)
