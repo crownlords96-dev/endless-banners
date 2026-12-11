@@ -369,7 +369,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena"] + SOCIAL_PANELS:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop"] + SOCIAL_PANELS:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -586,6 +586,8 @@ func render_side() -> void:
 		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
+	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
+	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
 	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
@@ -706,6 +708,8 @@ func render_bottom() -> void:
 		hb.add_child(_combo_mark(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")), "heavy"))
 		hb.add_child(_combo_mark(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")), "guard"))
 		hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true), "skill"))
+		if String(p.get("cls2", "")) != "":
+			hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true), "skill2"))
 		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
 		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
 
@@ -866,6 +870,9 @@ func _refresh_panel() -> void:
 		"profile": social.v_edit()
 		"player": social.v_player(social.view_id)
 		"dm": social.open_dm(social.dm_with)
+		"map": v_map()
+		"wardrobe": v_wardrobe()
+		"style_shop": v_style_shop()
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -916,14 +923,14 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
 
 func v_help() -> void:
 	var back_to := panel
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Tap the ground to walk, or use the arrow keys. Tap a person to talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Drag anywhere on the ground to move with the joystick, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -983,7 +990,7 @@ func _start_game() -> void:
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
 	set_view("hub")
-	toast("Welcome to the village. Tap the ground to walk.")
+	toast("Welcome to the village. Drag the circle to walk.")
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -1040,6 +1047,15 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 		lines += "[color=%s]%s[/color] [color=%s]%s[/color]%s\n" % [gl[1], gl[0], gl[1], Data.line_for(k, Data.val(it, k)), "" if k == "start" else _diff(it, cmp, k)]
 	if lines != "":
 		v.add_child(rt(lines.strip_edges(), 15, F_BODY))
+	# gear set
+	var gs := String(it.get("set", ""))
+	if gs != "" and Data.SETS.has(gs):
+		var sd: Dictionary = Data.SETS[gs]
+		var have := Data.set_count(gs) if Data.S != null else 0
+		var on2 := "#ffffff" if have >= 2 else "#6b6578"
+		var on4 := "#ffffff" if have >= 4 else "#6b6578"
+		v.add_child(_sep(rc))
+		v.add_child(rt("[color=%s]❖ %s Set[/color] [color=#a9a293](%d/4 worn)[/color]\n[color=%s](2) %s[/color]\n[color=%s](4) %s[/color]" % [sd["c"], sd["n"], have, on2, sd["d2"], on4, sd["d4"]], 14, F_BODY))
 	# element
 	var iel := String(it.get("el", ""))
 	if iel != "":
@@ -1222,13 +1238,74 @@ func v_hero() -> void:
 		g.add_child(hb)
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	_hero_progression()
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
 	r.add_child(btn("Edit profile", v_profile, "grn"))
+	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
+
+## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
+func _hero_progression() -> void:
+	var S = Data.S
+	var cr := Data.crowns()
+	if cr > 0:
+		add(box("[color=#ffd24a]♛ %s[/color] · %d crowns · reborn %d times\n[color=#a9a293]Each crown: +3%% Attack and Health, +2%% Defense, +5%% Gold find.[/color]" % [Data.crown_title(), cr, int(S.get("rebirths", 0))]))
+	var sets := ""
+	for k in Data.SET_ORDER:
+		var n := Data.set_count(k)
+		if n >= 2:
+			sets += "[color=%s]%s %d/4[/color]: %s%s\n" % [Data.SETS[k]["c"], Data.SETS[k]["n"], n, Data.SETS[k]["d2"], (", " + Data.SETS[k]["d4"]) if n >= 4 else ""]
+	if sets != "":
+		add(box("Set bonuses\n" + sets.strip_edges()))
+	var c2 := String(S.get("cls2", ""))
+	if int(S["lvl"]) < Data.SECOND_LVL:
+		add(lbl("Second class unlocks at level %d." % Data.SECOND_LVL, 14, DIM))
+	elif c2 == "":
+		add(box("[color=#ffd24a]Choose a second class.[/color] You gain 15% of its base Health, Attack and Defense, and its skill as a second skill (costs 5 energy, key 7). The choice is permanent."))
+		var cr2 := row()
+		for k in Data.ORDER:
+			if k == S["cls"]:
+				continue
+			var kk: String = k
+			var b := btn("%s · %s" % [Data.CL[k]["n"], Data.CL[k]["sk"]], func(): _pick_second(kk), "alt")
+			b.icon = tex("res://assets/icons/%s.png" % k)
+			cr2.add_child(b)
+		add(cr2)
+	else:
+		add(box("Second class: [color=#f2b03a]%s[/color] · skill [color=#f2b03a]%s[/color] (5 energy, key 7)" % [Data.CL[c2]["n"], Data.CL[c2]["sk"]]))
+	if Data.can_rebirth():
+		add(box("[color=#ffd24a]♛ Rebirth[/color]: start again from stage 1 and level 1 and gain [color=#ffd24a]%d crowns[/color] that make every future run stronger. You keep your name, class, gems, crowns and looks; gear, gold, skill points and stages reset." % Data.rebirth_crowns()))
+		add(btn("Rebirth for %d crowns" % Data.rebirth_crowns(), _confirm_rebirth, "grn"))
+	else:
+		add(lbl("Rebirth unlocks after stage %d (best so far: %d)." % [Data.REBIRTH_STAGE, int(S["best"])], 14, DIM))
+
+func _pick_second(k: String) -> void:
+	if not Data.can_pick_second():
+		return
+	Data.S["cls2"] = k
+	Data.save_game()
+	Sfx.play("win")
+	toast("You trained as %s. New skill: %s." % [Data.CL[k]["n"], Data.CL[k]["sk"]])
+	v_hero()
+
+var _rebirth_armed := false
+
+func _confirm_rebirth() -> void:
+	if not _rebirth_armed:
+		_rebirth_armed = true
+		toast("Tap Rebirth again to confirm. This resets your gear and stages.")
+		get_tree().create_timer(4.0).timeout.connect(func(): _rebirth_armed = false)
+		return
+	_rebirth_armed = false
+	var g := Data.rebirth()
+	Sfx.play("win")
+	toast("Reborn! +%d crowns. You are now %s." % [g, Data.crown_title()])
+	close_win()
+	render_all()
 
 func v_smith() -> void:
 	panel = "smith"
@@ -1690,12 +1767,180 @@ func v_board() -> void:
 	add(box("Your hero: Health %d · Attack %d · Defense %d · Potions %d" % [s["hp"], s["atk"], s["def"], int(Data.S["potions"])]))
 	var r := row()
 	r.add_child(btn("Take the road", start_battle))
+	r.add_child(btn("World map", v_map, "alt"))
 	if Meta.arena_open():
 		r.add_child(btn("Arena", v_arena, "alt"))
 	r.add_child(btn("Not yet", close_win, "alt"))
 	if not Meta.arena_open():
 		add(lbl("The Arena opens after you clear stage %d." % (Meta.ARENA_UNLOCK - 1), 14, DIM))
 	add(r)
+
+## World map: the road through every region, with cleared, current and coming stages.
+func v_map() -> void:
+	panel = "map"
+	begin_win(false)
+	var st := int(Data.S["stage"])
+	var lap := int((st - 1) / float(Data.REG.size() * 10))
+	add(head("World Map" + (" · Journey %d" % (lap + 1) if lap > 0 else "")))
+	add(lbl("Stage %d · %s. Gold stops are cleared, castles are bosses. Tap a stop to see it." % [st, Data.region(st)["n"]], 14, DIM))
+	var mp = load("res://scripts/world_map.gd").new()
+	mp.setup(st, String(Data.S["cls"]), minf(600.0, vw() - 64.0))
+	mp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mp.picked.connect(_map_pick)
+	add(mp)
+	var r := row()
+	r.add_child(btn("Take the road", start_battle))
+	r.add_child(btn("Close", close_win, "alt"))
+	add(r)
+	# scroll so the hero's stop is in view
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if panel == "map" and is_instance_valid(mp):
+		scroll.scroll_vertical = int(mp.position.y + mp.stop_pos(st).y - vh() * 0.4)
+
+func _map_pick(stage: int) -> void:
+	var cur := int(Data.S["stage"])
+	var what := "Boss keep" if stage % 5 == 0 else "Road stop"
+	if stage < cur:
+		toast("Stage %d · %s · cleared" % [stage, what])
+	elif stage == cur:
+		var f: Dictionary = Data.S["foe"]
+		toast("Stage %d · next: %s" % [stage, f["name"]])
+	else:
+		toast("Stage %d · %s · %d ahead" % [stage, what, stage - cur])
+
+# ---------------- wardrobe and style shop ----------------
+func _hero_preview(look: Dictionary, size: float) -> Control:
+	var eq: Dictionary = Data.S["eq"]
+	var gear := {}
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
+	var tr := TextureRect.new()
+	tr.texture = Look.build(String(Data.S["cls"]), look, gear)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size * 0.6)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_child(tr)
+	return pc
+
+## Change the hero's looks. Free options and anything unlocked by a style bundle.
+func v_wardrobe() -> void:
+	panel = "wardrobe"
+	var look := Look.get_look()
+	begin_win(false)
+	add(head("Wardrobe"))
+	add(lbl("Your gear shows on your hero: rarer armour, helms and weapons shine in their rarity colour.", 14, DIM))
+	var pv := _hero_preview(look, 280.0)
+	pv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add(pv)
+	var groups := [["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
+		["Outfit", "outfit", Look.OUTFITS], ["Cloak", "cloak", Look.CLOAKS], ["Accessory", "acc", Look.ACCS]]
+	for gr in groups:
+		add(lbl(gr[0], 14, DIM))
+		var r := row()
+		for id in gr[2]:
+			var kind: String = gr[1]
+			var iid: String = id
+			var nm: String = gr[2][id][0]
+			var have := Look.owned(kind, iid)
+			var on: bool = String(look.get(kind, "")) == iid
+			var b: Button
+			if have:
+				b = btn(nm, func(): _set_look(kind, iid), "grn" if on else "alt")
+			else:
+				var bundle := Look.needs(kind, iid)
+				b = btn(nm + " · " + String(Store.BUNDLES[bundle]["n"]).split(" ")[0], func(): _show_bundle(bundle), "alt")
+				b.modulate = Color(1, 1, 1, 0.7)
+			if kind in ["hairc", "skin"] or (kind in ["outfit", "cloak"] and String(gr[2][id][1]) != ""):
+				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+				swi.fill(Color(gr[2][id][1]))
+				b.icon = ImageTexture.create_from_image(swi)
+			r.add_child(b)
+		add(r)
+	var hr := row()
+	hr.add_child(btn("Helm: " + ("shown" if bool(look.get("helm", true)) else "hidden"), func(): _set_look("helm", not bool(look.get("helm", true))), "alt"))
+	hr.add_child(btn("Style Shop", v_style_shop))
+	hr.add_child(btn("Close", close_win, "alt"))
+	add(hr)
+
+func _set_look(kind: String, v) -> void:
+	var look := Look.get_look()
+	if typeof(v) == TYPE_STRING and not Look.owned(kind, v):
+		return
+	look[kind] = v
+	Data.save_game()
+	Sfx.play("click")
+	v_wardrobe()
+
+func _show_bundle(id: String) -> void:
+	sel = id
+	v_style_shop()
+
+## Style bundles for real money. Cosmetic only: no power is sold.
+func v_style_shop() -> void:
+	panel = "style_shop"
+	begin_win(false)
+	add(head("Style Shop"))
+	add(lbl("Special bundles of outfits, cloaks and accessories. Looks only: they never change your stats.", 14, DIM))
+	if Store.test_mode():
+		add(box("[color=#ffd24a]Test mode.[/color] Purchases are free while the game is in testing. Real prices apply after release on Google Play."))
+	for id in Store.ORDER:
+		var bd: Dictionary = Store.BUNDLES[id]
+		var look := Look.get_look().duplicate()
+		for k in bd["look"]:
+			look[k] = bd["look"][k]
+		look["helm"] = false
+		var pc := PanelContainer.new()
+		var gold := bool(bd.get("best", false))
+		pc.add_theme_stylebox_override("panel", sb("#2a2310" if gold else "#1b2029", "#ffd24a" if (gold or sel == id) else "#46506a", 3, 10))
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		hb.add_child(_hero_preview(look, 120.0))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(lbl(String(bd["n"]) + ("  ★ Best value" if gold else ""), 17, GOLD if gold else Color.WHITE))
+		v.add_child(lbl(String(bd["d"]), 14, DIM))
+		var iid: String = id
+		if Store.owns(id):
+			v.add_child(btn("Owned · Wear it", func(): _wear_bundle(iid), "grn"))
+		else:
+			v.add_child(btn("Buy · %s" % Store.price(id), func(): _buy_bundle(iid)))
+		hb.add_child(v)
+		pc.add_child(hb)
+		add(pc)
+	var r := row()
+	r.add_child(btn("Restore purchases", _restore_bundles, "alt"))
+	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
+	r.add_child(btn("Close", close_win, "alt"))
+	add(r)
+
+func _buy_bundle(id: String) -> void:
+	Store.buy(id, func(ok: bool):
+		if ok:
+			Sfx.play("loot")
+			_wear_bundle(id)
+			toast("%s unlocked!" % Store.BUNDLES[id]["n"])
+		else:
+			toast("Purchase not completed.")
+		if panel == "style_shop":
+			v_style_shop())
+
+func _wear_bundle(id: String) -> void:
+	var look := Look.get_look()
+	for k in Store.BUNDLES[id]["look"]:
+		look[k] = Store.BUNDLES[id]["look"][k]
+	Data.save_game()
+	if panel == "style_shop":
+		v_style_shop()
+
+func _restore_bundles() -> void:
+	if Store.test_mode():
+		toast("Restoring works after release on Google Play.")
+		return
+	Store.restore(func(n: int): toast("Restored %d bundles." % n))
 
 func v_dummy() -> void:
 	panel = "dummy"
@@ -2048,7 +2293,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if panel != "":
 		return
 	if view == "battle":
-		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion"}
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2"}
 		if acts.has(k):
 			battle.do_turn(acts[k])
 		elif k == KEY_6 and not battle.busy:
@@ -2298,6 +2543,79 @@ func _autotest(shots: bool) -> void:
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
+	# world map
+	v_map()
+	await get_tree().create_timer(0.3).timeout
+	await _shot("24_world_map", shots)
+	_map_pick(int(Data.S["stage"]) + 3)
+	close_win()
+	# wardrobe and style shop
+	v_wardrobe()
+	await _shot("25_wardrobe", shots)
+	_set_look("hair", "long")
+	_set_look("outfit", "royal")
+	if String(Look.get_look()["outfit"]) == "royal":
+		push_error("locked outfit was applied")
+	_set_look("outfit", "crimson")
+	v_style_shop()
+	await _shot("26_style_shop", shots)
+	var bought := [false]
+	Store.buy("royal", func(ok): bought[0] = ok)
+	await get_tree().create_timer(0.8).timeout
+	if not bought[0] or not Store.owns("royal"):
+		push_error("test purchase failed")
+	_wear_bundle("royal")
+	v_wardrobe()
+	await _shot("27_wardrobe_royal", shots)
+	close_win()
+	# progression: gear sets, second class, rebirth
+	var it_w: Dictionary = Data.S["eq"]["weapon"]
+	var keep_eq: Dictionary = Data.S["eq"].duplicate()
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		var gi := Data.mk_item(sl, 10, 2, Data.S["cls"])
+		gi["set"] = "lion"
+		Data.S["eq"][sl] = gi
+	if not Data.set_bonus().has("cd") or float(Data.set_bonus().get("atkp", 0)) != 8.0:
+		push_error("set bonus wrong")
+	sel = str(Data.S["eq"]["armor"]["id"])
+	v_bag()
+	await _shot("20b_gear_set", shots)
+	Data.S["eq"] = keep_eq
+	Data.S["eq"]["weapon"] = it_w
+	var keep_lvl := int(Data.S["lvl"])
+	Data.S["lvl"] = 30
+	v_hero()
+	await _shot("21_second_class_pick", shots)
+	_pick_second("knight")
+	if Data.second_cls() != "knight":
+		push_error("second class not set")
+	start_battle()
+	battle.p["en"] = 5
+	render_all()
+	await _shot("22_second_skill", shots)
+	await battle.do_turn("skill2")
+	if battle.p["cls"] != Data.S["cls"]:
+		push_error("class not restored after second skill")
+	var bw := 0
+	while panel != "result" and battle.p["hp"] > 0 and battle.e["hp"] > 0 and bw < 300:
+		bw += 1
+		if battle.busy:
+			await get_tree().process_frame
+			continue
+		await battle.do_turn("strike")
+	while panel != "result" and bw < 900:
+		bw += 1
+		await get_tree().process_frame
+	var save_copy: Dictionary = Data.S.duplicate(true)
+	Data.S["best"] = 100
+	var g := Data.rebirth()
+	if Data.crowns() != g or int(Data.S["stage"]) != 1 or Data.crown_title() == "":
+		push_error("rebirth failed")
+	v_hero()
+	await _shot("23_rebirth", shots)
+	Data.S = save_copy
+	Data.S["lvl"] = keep_lvl
+	Data.save_game()
 	to_village()
 	await get_tree().process_frame
 	close_win()
@@ -2349,6 +2667,17 @@ func _autotest(shots: bool) -> void:
 	close_win()
 	Social.reset()
 	await _puppet_sheet(shots)
+	# virtual joystick: hold and drag, the hero should walk
+	var jp: Vector2 = hub.joy.rest_pos()
+	var jbefore: Vector2 = hub.hero
+	hub.joy.press(jp)
+	hub.joy.drag(jp + Vector2(-30, 20))
+	for i in 30:
+		await get_tree().process_frame
+	await _shot("19_joystick", shots)
+	if hub.hero.distance_to(jbefore) < 0.3:
+		push_error("joystick did not move the hero")
+	hub.joy.lift()
 	# button animation library: tap effects on the home screen buttons
 	var bs := root.find_children("*", "Button", true, false)
 	var fxs := ["coins", "stars", "ring", "slash", "shine", "stamp"]

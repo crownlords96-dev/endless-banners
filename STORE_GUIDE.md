@@ -56,6 +56,27 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 The package name is `com.crown96.game`. It can't change after the first upload, so change it in
 `export_presets.cfg` before then if you want a different one.
 
+### 6. Style bundles (in-app purchases)
+The Style Shop sells cosmetic bundles only (looks, no power). Until billing is connected it runs in
+**test mode**: buying is free and only unlocks the bundle on that device.
+
+To sell them for real money:
+1. Play Console → **Setup → Payments profile**: create a merchant (payments) profile with your bank
+   details. Google checks it; this can take a few days.
+2. Upload at least one build (internal testing is enough) so the app can have products.
+3. Play Console → your app → **Monetize → Products → In-app products** → create these one-time
+   products with exactly these ids, set the price and activate them:
+   | Product id | Name | Suggested price |
+   |---|---|---|
+   | `bundle_starter` | Starter Style Pack | $0.99 |
+   | `bundle_royal` | Royal Bundle | $2.99 |
+   | `bundle_shadow` | Shadow Bundle | $2.99 |
+   | `bundle_frost` | Frost Lord Bundle | $2.99 |
+   | `bundle_crown96` | Crown 96 Legendary Bundle | $4.99 |
+4. Add your Gmail as a **license tester** (Setup → License testing) so test purchases are not charged.
+5. Tell Claude when this is done: the Google Play Billing plugin is then added to the Android export
+   (`scripts/store.gd` → `Store.set_provider(...)`) and the shop shows the real local prices.
+
 ## Part 2: Apple App Store (after Google Play)
 
 What is already ready in the project:
