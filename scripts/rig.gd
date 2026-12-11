@@ -14,6 +14,7 @@ const BACK := Color(0.74, 0.74, 0.82)
 ## hand closes round the handle: blade angle relative to the forearm.
 const GRIP_REL := -PI / 2.0
 const WRIST := 0.6
+const ELBOW_BACK := 0.05
 const BODY := ["head", "torso", "thigh_f", "thigh_b", "shin_f", "shin_b"]
 
 var parts := {}      # name -> {spr, pivot, parent, at, size}
@@ -23,6 +24,7 @@ var kind := "sword"
 var size := 1.0
 var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
+var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
 
 static func has_rig(id: String) -> bool:
@@ -87,12 +89,20 @@ func set_weapon(tex: Texture2D) -> void:
 		return
 	img = img.duplicate()
 	img.decompress()
-	if not _hilt_up(img):
+	var key := tex.resource_path.get_file().get_basename()
+	var known: Array = BLADE_GRIP.get(key, [])
+	var down := (not known.is_empty() and bool(known[0])) or (known.is_empty() and not _hilt_up(img))
+	if down:
 		img.flip_y()
 		tex = ImageTexture.create_from_image(img)
 	var info: Dictionary = parts["weapon"]
 	var spr: Sprite2D = info["spr"]
 	var grip := sword_grip(img)
+	if not known.is_empty():
+		var gy: int = int(known[1])
+		if down:
+			gy = img.get_height() - 1 - gy
+		grip = Vector2(_row_mid(img, gy), gy)
 	var k: float = info["size"].y / float(img.get_height())
 	spr.texture = tex
 	spr.region_enabled = false
@@ -100,6 +110,33 @@ func set_weapon(tex: Texture2D) -> void:
 	spr.scale = Vector2(k, k)
 	info["pivot"] = grip * k
 	info["size"] = Vector2(img.get_width(), img.get_height()) * k
+
+## Armory sword icons, measured by hand: [hilt drawn at the bottom, row of
+## the middle of the handle in the icon as drawn].
+const BLADE_GRIP := {
+	"sword_01": [false, 30], "sword_02": [true, 168], "sword_03": [false, 30],
+	"sword_04": [true, 166], "sword_05": [false, 30], "sword_06": [false, 30],
+	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
+	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
+	"sword_13": [false, 62], "sword_14": [true, 168],
+}
+
+## Centre of the opaque pixels on a row, or the nearest row that has any
+## (wrapped handles are drawn dashed).
+static func _row_mid(img: Image, y0: int) -> float:
+	for d in 8:
+		for y in [y0 - d, y0 + d]:
+			if y < 0 or y >= img.get_height():
+				continue
+			var sx := 0.0
+			var n := 0
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.4:
+					sx += x
+					n += 1
+			if n > 0:
+				return sx / n + 0.5
+	return img.get_width() * 0.5
 
 static func _row_widths(img: Image) -> PackedInt32Array:
 	var widths := PackedInt32Array()
@@ -210,10 +247,13 @@ func _solve(root_pos: Vector2) -> Dictionary:
 					# leaves the fist across it, never along the arm
 					var fw: float = pw[1] + aa
 					var want: float = float(_wt["weapon"]) - GRIP_REL
-					fw = want + clampf(wrapf(fw - want, -PI, PI), -WRIST, WRIST)
+					fw = want + clampf(wrapf(fw - want, -PI, PI), -_wrist, _wrist)
 					aa = fw - pw[1]
 				elif n == "weapon":
-					aa = GRIP_REL + clampf(wrapf(aa - GRIP_REL, -PI, PI), -WRIST, WRIST)
+					aa = GRIP_REL + clampf(wrapf(aa - GRIP_REL, -PI, PI), -_wrist, _wrist)
+			if n == "farm_f" or n == "farm_b":
+				# an elbow only folds forward, never backward
+				aa = clampf(wrapf(aa, -PI, PI), -2.7, ELBOW_BACK)
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
@@ -281,6 +321,7 @@ func pose(a: String, k: float, time: float) -> void:
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
+	_wrist = WRIST
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -385,9 +426,23 @@ func _attack(k: float) -> void:
 				_a("farm_b", -0.9)
 			_lean = 0.05 * draw
 			_dx = -2.0 * draw
+		"sword":
+			# overhead chop: the arm rises over the front, the blade cocked
+			# back over the head, then cuts down and forward; the blade stays
+			# across the fist all the way
+			_a("uarm_f", lerpf(lerpf(-0.3, -2.25, wind), -0.4, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.05, wind), -0.05, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -3.75, wind), -1.3, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", lerpf(0.2, -0.6, st) if not parts.has("shield") else -0.55)
+			_lean = lerpf(0.08 * wind, -0.2, hit) * (1.0 - back)
+			_dx = lerpf(-4.0 * wind, 10.0, hit) * (1.0 - back)
 		_:
 			var heavy := 1.0 if kind == "hammer" else 0.0
-			_a("uarm_f", lerpf(lerpf(-0.3, 2.7, wind), -1.25 + 0.4 * heavy, hit))
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.4, wind), -1.25 + 0.4 * heavy, hit))
 			_a("farm_f", lerpf(lerpf(-1.0, -0.9, wind), -0.15, hit))
 			_w("weapon", lerpf(lerpf(-2.1 - 0.65 * heavy, -3.75, wind), -1.1 + 0.5 * heavy, hit))
 			if back > 0.0:
@@ -408,6 +463,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
+	_wrist = WRIST
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -415,9 +471,12 @@ func move_pose(m: String, k: float, time: float) -> void:
 	var dx := 0.0
 	match m:
 		"thrust":
-			_a("uarm_f", lerpf(0.3, -1.35, s))
-			_a("farm_f", lerpf(-1.6, -0.1, s))
-			_w("weapon", -1.55)
+			# hand drawn back at the hip, then the arm drives the point
+			# straight forward (the wrist turns further for a stab)
+			_wrist = 1.0
+			_a("uarm_f", lerpf(0.4, -1.0, s))
+			_a("farm_f", lerpf(-0.9, 0.0, s))
+			_w("weapon", -1.6)
 			lean = -0.25 * s
 			dx = 20.0 * s
 			_a("thigh_f", -0.6 * s)
@@ -435,8 +494,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 		"slam":
 			var up := clampf(k / 0.45, 0.0, 1.0)
 			var down := clampf((k - 0.45) / 0.2, 0.0, 1.0)
-			_a("uarm_f", lerpf(lerpf(-0.3, 2.9, up), -1.0, down))
-			_a("uarm_b", lerpf(lerpf(0.1, 2.6, up), -0.8, down))
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.3, up), -1.0, down))
+			_a("uarm_b", lerpf(lerpf(0.1, -3.0, up), -0.8, down))
 			_a("farm_f", -0.3)
 			_a("farm_b", -0.4)
 			_w("weapon", lerpf(lerpf(-2.1, -4.0, up), -0.6, down))

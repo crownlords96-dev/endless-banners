@@ -44,7 +44,7 @@ SPECS = {
 # back to front
 ORDER = ["pack", "quiver", "cape", "uarm_b", "farm_b", "thigh_b", "shin_b", "thigh_f", "shin_f",
          "head", "torso", "shield", "uarm_f", "weapon", "farm_f"]
-GRIP = {"sword": None, "spear": 0.42, "hammer": 0.12, "bow": 0.5, "potion": 0.45}
+GRIP = {"sword": None, "spear": 0.42, "hammer": 0.4, "bow": 0.5, "potion": 0.45}
 
 
 def is_skin(p):
