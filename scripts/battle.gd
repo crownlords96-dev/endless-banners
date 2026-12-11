@@ -8,6 +8,8 @@ signal changed
 signal finished(win: bool)
 signal retreat_pressed
 
+## Length of the spear whirl strike (Rig WHIRL keys), seconds.
+const SPEAR_T := 1.0
 var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
@@ -617,8 +619,22 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22})
 			Sfx.play("bow")
 			await _wait(0.22)
+		elif c == "spears":
+			# Rig spear whirl: spin overhead, cock, lunge (the point lands at
+			# k 0.58); a second hit is the lunge alone
+			a["ld"] = 0.0
+			a["ldur"] = SPEAR_T
+			if i == 0:
+				a["lunge"] = t
+				Sfx.play("dodge")
+				await _wait(SPEAR_T * 0.46)
+			else:
+				a["lunge"] = t - SPEAR_T * 0.46
+			Sfx.play("swing")
+			await _wait(SPEAR_T * 0.12)
 		else:
 			a["ld"] = 5.0 * sc
+			a["ldur"] = 0.34
 			a["lunge"] = t
 			Sfx.play("swing")
 			await _wait(0.17)
@@ -1059,8 +1075,16 @@ func _foe_strike() -> void:
 			_move_to(e, Vector2(stop, float(e["y"])), 0.2)
 			Sfx.play("dodge")
 			await _wait(0.2)
+		elif c == "spears":
+			# the spin was the wind-up; now cock and lunge
+			e["ld"] = 0.0
+			e["ldur"] = SPEAR_T
+			e["lunge"] = t - SPEAR_T * 0.46
+			Sfx.play("swing")
+			await _wait(SPEAR_T * 0.12)
 		else:
 			e["ld"] = 6.0 * sc
+			e["ldur"] = 0.34
 			e["lunge"] = t
 			Sfx.play("swing")
 			await _wait(0.15)
@@ -1286,7 +1310,7 @@ func _process(delta: float) -> void:
 		var sc := pos.z * (1.2 if u["boss"] else 1.0)
 		var f := float(u["face"])
 		var dx := 0.0
-		var k: float = (t - u["lunge"]) / 0.34
+		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
 		if k >= 0.0 and k < 1.0:
 			dx = sin(k * PI) * u["ld"]
 		var sh := 0.0
@@ -1317,7 +1341,9 @@ func _process(delta: float) -> void:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
 			# hold the weapon back while the warning zone fills up
-			s.pose("attack", 0.34 * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
+			# a spear spins overhead while the zone fills (the whirl up to its cock)
+			var wk := 0.46 if String(u["cls"]) == "spears" else 0.34
+			s.pose("attack", wk * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
 		elif ft >= 0.0 and ft < 0.3:
 			s.pose("hit", ft / 0.3, t)
 		elif other["hp"] <= 0:

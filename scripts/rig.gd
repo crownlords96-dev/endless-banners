@@ -426,8 +426,8 @@ func _attack(k: float) -> void:
 	_arms_idle(0.0, 0.0)
 	match kind:
 		"spear":
-			# the end of the whirl alone: cock above the shoulder, deep lunge
-			var r := _keyed(SPEAR_STRIKE, k, -1)
+			# the whole whirl: spin overhead, cock, deep lunge (Yahya's pick)
+			var r := _whirl(k)
 			_lean = r.x
 			_dx = r.y
 			return
@@ -935,15 +935,6 @@ func _whirl(k: float) -> Vector2:
 	var r := _keyed(WHIRL, k, 1)
 	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
 	return r
-
-## Basic spear strike: [k, ...same columns as WHIRL].
-const SPEAR_STRIKE := [
-	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
-	[0.3, -2.6, -1.1, -1.75, -0.9, -0.4, -0.16, -4.0, -0.45, 0.65, 0.35, 0.3, 0.35],
-	[0.5, -1.6, -0.05, -1.57, 1.1, -0.2, 0.34, 18.0, -1.0, 1.0, 0.85, 0.1, 0.8],
-	[0.78, -1.58, -0.05, -1.57, 1.0, -0.2, 0.3, 17.0, -0.95, 0.95, 0.8, 0.1, 0.6],
-	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
-]
 
 ## Interpolates a key table; segment `spin` turns the spear at an even speed.
 func _keyed(keys: Array, k: float, spin: int) -> Vector2:
