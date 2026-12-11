@@ -23,6 +23,25 @@ func _run() -> void:
 		for i in 40:
 			await process_frame
 		root.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, s[0]])
+	# motion strip: wind in the trees, water, petals, and dust behind the hero
+	if args.has("anim"):
+		var data := root.get_node_or_null("/root/Data")
+		if data != null and data.get("S") != null and args.has("knight"):
+			data.S["cls"] = "knight"
+			data.S["look"] = {}
+		hub.hero = Vector2(19.5, 8.5)
+		hub.active = true
+		hub.path = [Vector2(11.5, 8.5)]
+		for i in 20:
+			await process_frame
+		hub.hero = Vector2(19.5, 8.5)
+		hub.path = [Vector2(11.5, 8.5)]
+		for f in 48:
+			for i in 3:
+				await process_frame
+			root.get_viewport().get_texture().get_image().save_png("%s/anim_%02d.png" % [out, f])
+			if f % 8 == 0: print("anim ", f, " hero ", hub.hero, " moving ", hub.moving, " dust ", hub.dust.size(), " petals ", hub.petals.size())
+		hub.active = false
 	# the 8-frame wing cycle, big
 	hub.queue_free()
 	var sheet := Node2D.new()
