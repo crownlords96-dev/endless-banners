@@ -8,6 +8,7 @@ signal changed
 signal finished(win: bool)
 signal retreat_pressed
 
+var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
 var over := false         # the fight is decided
@@ -126,6 +127,7 @@ func start(foe: Dictionary) -> void:
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
 	_build_hills()
+	backdrop = Backdrops.pick()
 	queue_redraw()
 	changed.emit()
 
@@ -1014,6 +1016,9 @@ func _draw_zones() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_field(w: float, h: float, gy: float) -> void:
+	if not backdrop.is_empty():
+		Backdrops.draw(self, backdrop, w, h, gy, t)
+		return
 	var rg := Data.region(n)
 	var a := Color(rg["sky"][0])
 	var b := Color(rg["sky"][1])
