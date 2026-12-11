@@ -111,6 +111,7 @@ func start(foe: Dictionary) -> void:
 		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el(), "cls2": Data.second_cls()}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
+	Moves.prune()
 	p["moves"] = Moves.equipped()
 	e["intent"] = ai_pick(e)
 	busy = false

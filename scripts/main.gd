@@ -1927,6 +1927,9 @@ func v_skills() -> void:
 ## two move buttons of the battle pad (scripts/moves.gd).
 func _move_tree() -> void:
 	var cls := String(Data.S["cls"])
+	Moves.prune()
+	if Moves.tree(cls).is_empty():
+		return  # this weapon's moves are not drawn yet
 	add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
 	var eq := Moves.equipped()
 	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20%% power. A tier opens at its level once you know a move of the tier before.", 13))
@@ -3203,13 +3206,18 @@ func _autotest(shots: bool) -> void:
 	render_all()
 	await _shot("22_second_skill", shots)
 	# move tree: learn, upgrade and equip special moves, then use them in battle
-	for mid in ["lightning_lunge", "undertow_sweep", "rising_spear", "thunder_piercer", "thunder_piercer"]:
+	# (sword moves only so far: test them on an Infantry hero, then switch back)
+	if not Moves.tree("spears").is_empty() or Moves.can_learn("crescent_tide"):
+		push_error("spear heroes must not get the sword moves")
+	var keep_cls := String(Data.S["cls"])
+	Data.S["cls"] = "infantry"
+	for mid in ["crescent_tide", "rising_fang", "riptide_spin", "heaven_splitter", "heaven_splitter"]:
 		Moves.learn(mid)
-	if Moves.rank("thunder_piercer") != 2 or Moves.equipped() != ["lightning_lunge", "undertow_sweep"]:
+	if Moves.rank("heaven_splitter") != 2 or Moves.equipped() != ["crescent_tide", "rising_fang"]:
 		push_error("move tree learn/auto-equip failed: %s" % str(Moves.equipped()))
-	if Moves.can_learn("tidal_trample"):
-		push_error("a knight move is learnable by spears")
-	Moves.equip("thunder_piercer", 1)
+	if Moves.can_learn("storm_lance"):
+		push_error("a knight move is learnable by infantry")
+	Moves.equip("heaven_splitter", 1)
 	v_skills()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3222,7 +3230,7 @@ func _autotest(shots: bool) -> void:
 	Engine.time_scale = 1.0
 	battle.ts_base = 1.0
 	start_battle()
-	if battle.move_of("m2").get("id", "") != "thunder_piercer":
+	if battle.move_of("m2").get("id", "") != "heaven_splitter":
 		push_error("move button 2 not set")
 	battle.p["en"] = 5
 	battle.p["x"] = battle.e["x"] - 30.0
@@ -3234,7 +3242,7 @@ func _autotest(shots: bool) -> void:
 	var hp_before: int = battle.e["hp"]
 	battle.do_turn("m2")
 	await get_tree().create_timer(0.2).timeout
-	await _shot("36_move_thunder_piercer", shots)
+	await _shot("36_move_heaven_splitter", shots)
 	while battle.busy:
 		await get_tree().process_frame
 	if int(battle.e["hp"]) >= hp_before:
@@ -3257,6 +3265,7 @@ func _autotest(shots: bool) -> void:
 				await get_tree().process_frame
 			await _shot("37_move_fx_%s_%s" % [ks[0], pal], shots)
 	battle.vfx.fx.clear()
+	Data.S["cls"] = keep_cls
 	start_battle()
 	battle.p["en"] = 5
 	render_all()
