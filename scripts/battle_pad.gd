@@ -20,7 +20,7 @@ var editing := false         # layout editor: drag controls instead of using the
 var drag_key := ""           # control being moved in the editor
 var drag_id := -2
 
-const DEMO := {"cls": "knight", "cls2": "spears", "en": 5}
+const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat"}
 
@@ -83,6 +83,15 @@ func buttons() -> Array:
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
 		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 90.0), "r": 29.0})
+	# special moves from the move tree (scripts/moves.gd): an outer arc above the ring
+	var mvs: Array = p.get("moves", [])
+	var mangs := [196.0, 234.0]
+	for i in mini(2, mvs.size()):
+		if String(mvs[i]) == "":
+			continue
+		var key := "m%d" % (i + 1)
+		var ma := deg_to_rad(float(mangs[i]))
+		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 162.0), "r": 27.0})
 	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 96.0, vs.y - 40.0)), "r": 25.0})
 	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
 	return list
@@ -96,12 +105,21 @@ func _icon_for(a: String) -> Texture2D:
 		path = "res://assets/icons/%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
 		path = "res://assets/icons/flee.png"
+	elif a == "m1" or a == "m2":
+		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
 		icons[path] = load(path) if ResourceLoader.exists(path) else null
 	return icons[path]
 
+func _move_id(a: String) -> String:
+	var mvs: Array = _pd().get("moves", [])
+	var i := 0 if a == "m1" else 1
+	return String(mvs[i]) if i < mvs.size() else ""
+
 func _label(a: String) -> String:
 	var p: Dictionary = _pd()
+	if a == "m1" or a == "m2":
+		return String(Moves.find(_move_id(a)).get("n", ""))
 	if a == "skill":
 		return Data.CL[String(p["cls"])]["sk"]
 	if a == "skill2":
@@ -297,7 +315,7 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 	if since < 0.14:
 		r *= 0.88 + 0.12 * since / 0.14
 	var combo := false
-	if act != "retreat" and act != "potion" and ok:
+	if act != "retreat" and act != "potion" and act != "m1" and act != "m2" and ok:
 		if not editing:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
@@ -327,6 +345,13 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		"potion":
 			edge = Color(0.1, 0.22, 0.08)
 			mid = Color(0.32, 0.55, 0.2)
+		"m1", "m2":
+			if String(Moves.find(_move_id(act)).get("fx", "")) == "water":
+				edge = Color(0.03, 0.12, 0.3)
+				mid = Color(0.2, 0.52, 0.95)
+			else:
+				edge = Color(0.1, 0.12, 0.32)
+				mid = Color(0.55, 0.78, 1.0)
 	if not ok:
 		edge = edge.lerp(Color(0.12, 0.1, 0.09), 0.6)
 		mid = mid.lerp(Color(0.25, 0.22, 0.2), 0.6)
@@ -351,6 +376,8 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			draw_colored_polygon(pts, Color(0.08, 0.04, 0.02, 0.6))
 	# energy cost as small gems on the top of the frame
 	var cost := int({"heavy": 2, "skill": 4, "skill2": 5}.get(act, 0))
+	if act == "m1" or act == "m2":
+		cost = int(Moves.find(_move_id(act)).get("cost", 0))
 	var en := int(_pd()["en"])
 	for i in cost:
 		_gem(c + Vector2((i - (cost - 1) * 0.5) * 9.0, -r + 1.0), 4.0, en > i, alpha)
