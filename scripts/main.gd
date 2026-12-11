@@ -918,7 +918,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Tap the ground to walk, or use the arrow keys. Tap a person to talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Drag anywhere on the ground to move with the joystick, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -978,7 +978,7 @@ func _start_game() -> void:
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
 	set_view("hub")
-	toast("Welcome to the village. Tap the ground to walk.")
+	toast("Welcome to the village. Drag the circle to walk.")
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -2602,6 +2602,17 @@ func _autotest(shots: bool) -> void:
 	close_win()
 	await _shot("18_village_hud", shots)
 	await _puppet_sheet(shots)
+	# virtual joystick: hold and drag, the hero should walk
+	var jp: Vector2 = hub.joy.rest_pos()
+	var jbefore: Vector2 = hub.hero
+	hub.joy.press(jp)
+	hub.joy.drag(jp + Vector2(-30, 20))
+	for i in 30:
+		await get_tree().process_frame
+	await _shot("19_joystick", shots)
+	if hub.hero.distance_to(jbefore) < 0.3:
+		push_error("joystick did not move the hero")
+	hub.joy.lift()
 	# button animation library: tap effects on the home screen buttons
 	var bs := root.find_children("*", "Button", true, false)
 	var fxs := ["coins", "stars", "ring", "slash", "shine", "stamp"]
