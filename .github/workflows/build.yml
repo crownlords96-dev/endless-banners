@@ -89,11 +89,15 @@ jobs:
         continue-on-error: true
         run: |
           set -e
-          godot --headless --path . --install-android-build-template 2>&1 | tail -3
+          # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
+          rm -rf android && mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
+          printf '%s.stable' "$GODOT_VERSION" > android/.build_version
+          touch android/build/.gdignore
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          godot --headless --path . --export-debug "Android Play" build/play-check.aab 2>&1 | tee ci/play-check.log | tail -20
+          timeout 1200 godot --headless --path . --export-debug "Android Play" build/play-check.aab 2>&1 | tee ci/play-check.log | tail -20
           ls -la build/play-check.aab
           wget -q -O bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
           java -jar bundletool.jar dump manifest --bundle build/play-check.aab > ci/play-manifest.xml
@@ -192,11 +196,15 @@ jobs:
             sed -i "/^\[preset.3.options\]/,/^\[/ s/^version\/name=.*/version\/name=\"${v}\"/" export_presets.cfg
           fi
           godot --headless --path . --import > /dev/null 2>&1 || true
-          godot --headless --path . --install-android-build-template 2>&1 | tail -5
+          # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
+          rm -rf android && mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
+          printf '%s.stable' "$GODOT_VERSION" > android/.build_version
+          touch android/build/.gdignore
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/upload.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
-          godot --headless --path . --export-release "Android Play" build/endless-banners.aab 2>&1 | tee aab.log
+          timeout 1800 godot --headless --path . --export-release "Android Play" build/endless-banners.aab 2>&1 | tee aab.log
           rm -f upload.keystore
           ls -la build/endless-banners.aab
 
