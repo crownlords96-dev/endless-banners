@@ -337,19 +337,24 @@ func pose(a: String, k: float, time: float) -> void:
 			_arms_idle(0.0, br)
 			_a("cape", 0.06 + 0.03 * sin(time * 1.7))
 		"walk":
-			var p := time * 10.5
-			var s := sin(p)
-			var c := cos(p)
-			_a("thigh_f", -0.5 * s)
-			_a("thigh_b", 0.5 * s)
-			_a("shin_f", 0.12 + 0.75 * maxf(0.0, c))
-			_a("shin_b", 0.12 + 0.75 * maxf(0.0, -c))
-			_arms_idle(s, 0.0)
-			_a("torso", -0.06)
-			_a("head", 0.03)
-			_a("cape", 0.2 + 0.08 * sin(p * 2.0))
-			_a("quiver", 0.05 * s)
-			_a("pack", 0.04 * s)
+			# walk cycle keyed like a classic 8-pose cycle: contact, down,
+			# passing, up for each leg; arms swing against the legs and the
+			# head follows a beat late
+			var u := fposmod(time * 10.5 / TAU, 1.0)
+			var lf := _leg(u)
+			var lb := _leg(fposmod(u + 0.5, 1.0))
+			_a("thigh_f", lf.x)
+			_a("shin_f", lf.y)
+			_a("thigh_b", lb.x)
+			_a("shin_b", lb.y)
+			var sw := sin(u * TAU)
+			_arms_idle(sw, 0.0)
+			var bob := cos(u * TAU * 2.0)
+			_a("torso", -0.06 + 0.015 * bob)
+			_a("head", 0.03 + 0.025 * cos(u * TAU * 2.0 - 0.9))
+			_a("cape", 0.2 + 0.08 * sin(u * TAU * 2.0 - 0.6))
+			_a("quiver", 0.05 * sw)
+			_a("pack", 0.04 * sw)
 		"attack":
 			_attack(k)
 			lean = _lean
@@ -526,6 +531,39 @@ func move_pose(m: String, k: float, time: float) -> void:
 			return
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
+
+## One leg through the walk cycle, u = 0..1 starting at its heel contact.
+## Returns (thigh, shin) angles. The foot on the ground always moves back.
+const LEG_KEYS := [
+	# thigh, shin
+	[-0.45, 0.05],  # contact: heel lands, leg straight
+	[-0.33, 0.32],  # down: the knee takes the weight
+	[-0.05, 0.14],  # passing: leg under the body
+	[0.25, 0.05],   # up: pushes the body to its highest
+	[0.45, 0.2],    # contact (back): toe-off
+	[0.32, 0.75],   # down: heel lifts, knee bends
+	[-0.12, 1.1],   # passing: knee forward, foot tucked
+	[-0.45, 0.35],  # up: reaching forward
+]
+
+func _leg(u: float) -> Vector2:
+	var n := LEG_KEYS.size()
+	var f := u * n
+	var i := int(f) % n
+	var t := f - floorf(f)
+	var p0: Array = LEG_KEYS[(i + n - 1) % n]
+	var p1: Array = LEG_KEYS[i]
+	var p2: Array = LEG_KEYS[(i + 1) % n]
+	var p3: Array = LEG_KEYS[(i + 2) % n]
+	var out := Vector2.ZERO
+	for j in 2:
+		var a := float(p0[j])
+		var b := float(p1[j])
+		var c := float(p2[j])
+		var d := float(p3[j])
+		# Catmull-Rom: smooth through every key
+		out[j] = 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (-a + 3.0 * b - 3.0 * c + d) * t * t * t)
+	return out
 
 ## Sword stab (from Yahya's reference): the blade points at the foe's chest
 ## the whole time; the arm bends to draw it straight back, then a deep lunge
