@@ -238,8 +238,7 @@ func _update_hero_sprite() -> void:
 	if Data.S == null:
 		hero_spr.set_texture(_tex("res://assets/sprites/hero_knight_h1_w0.png"))
 	else:
-		var helm := 1 if Data.S["eq"].get("helm") != null else 0
-		hero_spr.set_texture(_tex("res://assets/sprites/hero_%s_h%d_w0.png" % [Data.S["cls"], helm]))
+		hero_spr.set_texture(Look.hero_texture())
 	var bob := 0.0
 	if moving:
 		bob = round(absf(sin(walk_t * 10.0)))

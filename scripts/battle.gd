@@ -74,7 +74,7 @@ func start(foe: Dictionary) -> void:
 	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
 	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
 		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
-		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el()}, "p")
+		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el(), "cls2": Data.second_cls()}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
 	e["intent"] = ai_pick(e)
@@ -88,8 +88,7 @@ func start(foe: Dictionary) -> void:
 	sparks.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
-	var hk := "hero_%s_h%d_w0" % [p["cls"], 1 if p["helm"] else 0]
-	spr_p.set_texture(load("res://assets/sprites/%s.png" % hk))
+	spr_p.set_texture(Look.hero_texture())
 	spr_e.set_texture(load("res://assets/sprites/foe_%s.png" % e["cls"]))
 	_build_hills()
 	queue_redraw()
@@ -166,6 +165,8 @@ func ai_pick(u: Dictionary) -> String:
 func act_name(u: Dictionary, a: String) -> String:
 	if a == "skill":
 		return Data.CL[u["cls"]]["sk"]
+	if a == "skill2":
+		return Data.CL[String(u.get("cls2", u["cls"]))]["sk"] if String(u.get("cls2", "")) != "" else "Skill"
 	return {"strike": "Strike", "heavy": "Heavy Blow", "guard": "Guard", "potion": "Potion"}[a]
 
 func intent_tip() -> String:
@@ -182,6 +183,7 @@ func can_act(a: String) -> bool:
 		return false
 	if a == "heavy": return p["en"] >= 2
 	if a == "skill": return p["en"] >= 4
+	if a == "skill2": return String(p.get("cls2", "")) != "" and p["en"] >= 5
 	if a == "potion": return int(Data.S["potions"]) > 0 and p["hp"] < p["max"]
 	return true
 
@@ -394,6 +396,12 @@ func do_turn(act: String) -> void:
 		return
 	var ea: String = e["intent"]
 	busy = true
+	# second-class skill: costs 5 energy and is resolved as that class's skill
+	var main_cls: String = p["cls"]
+	if act == "skill2":
+		p["en"] -= 1
+		p["cls"] = p["cls2"]
+		act = "skill"
 	for u in [p, e]:
 		u["guard"] = false
 		u["immune"] = false
@@ -418,6 +426,7 @@ func do_turn(act: String) -> void:
 	changed.emit()
 	if _offensive(p, act):
 		await _attack(p, e, act)
+	p["cls"] = main_cls
 	if e["hp"] > 0 and p["hp"] > 0 and _offensive(e, ea):
 		await _attack(e, p, ea)
 	for u in [p, e]:
