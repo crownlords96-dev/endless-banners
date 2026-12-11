@@ -137,17 +137,23 @@ func _bars(pal: Dictionary, bx: float, bw: float) -> void:
 			_rect(cx, ey + 1, seg - 3, 2, Color("#ffe08a"))
 
 # ---------- portrait frames ----------
-func _portrait(c: Vector2, r: float) -> void:
+## The head picture, cut to the frame's opening: a circle, or an octagon (sides = 8).
+func _portrait(c: Vector2, r: float, sides := 48) -> void:
 	if portrait == null:
 		return
 	var q := _p(c.x, c.y)
-	var rr := Rect2(q - Vector2(r, r), Vector2(r * 2, r * 2))
-	var reg := region
-	if flip:
-		# mirror the face so the foe looks towards the hero
-		draw_set_transform(Vector2(q.x * 2.0, 0), 0.0, Vector2(-1, 1))
-	draw_texture_rect_region(portrait, rr, reg)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var ts := portrait.get_size()
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in sides:
+		var ang := (PI / 8.0 if sides == 8 else 0.0) + TAU * i / sides
+		var d := Vector2(cos(ang), sin(ang))
+		pts.append(q + d * r)
+		# the foe's face is mirrored so it looks towards the hero
+		var u := (-d.x if flip else d.x) * 0.5 + 0.5
+		var v := d.y * 0.5 + 0.5
+		uvs.append((region.position + Vector2(u, v) * region.size) / ts)
+	draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
 
 func _frame_round(c: Vector2, pal: Dictionary) -> void:
 	var q := _p(c.x, c.y)
@@ -200,7 +206,7 @@ func _frame_octagon(c: Vector2, pal: Dictionary) -> void:
 	_poly(oct.call(34.0), pal["a"])
 	_poly(oct.call(29.0), pal["d"])
 	_poly(oct.call(27.0), Color("#26303e"))
-	_portrait(c, 24)
+	_portrait(c, 27.0, 8)
 	# rivets on every corner
 	for q in oct.call(31.5):
 		var v: Vector2 = q
