@@ -10,26 +10,26 @@ const MH := 26
 const LAYOUT := [
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-	"TTT.........KKKKKKK..........TTT",
+	"TTT........YKKKKKKK........Y.TTT",
 	"TT.FFFFFFFF.KKKKKKK.SSSSSSSS..TT",
 	"TT.FFFFFFFF..WWWWW..SSSSSSSS..TT",
 	"TT.FFFFFFFF..WWWWW..SSSSSSSS...T",
-	"T..FFFFFFFF...WWW...SSSSSSSS...T",
+	"T..FFFFFFFF.Y.WWW...SSSSSSSS...T",
 	"T..FFFFFFFF.........SSSSSSSS...T",
 	"T.wFFFFFFFF,,,,,,,,,SSSSSSSS..TT",
 	"T.w..,,,,,,,,,,,,,,,,,,,,,,...TT",
-	"T....,,A,,r,,,,,,,,,,,,,,,,....T",
+	"T....,,A,,r,,,,,,,,,,,,,,,,...RT",
 	"TT...,,,,,,,,,,,,,,,,,,,,,,....T",
-	"TT..c.,,,,,,,,,,,,,,,,.........TT",
+	"TT..c.,,,,,,,,,,,,,,,,.......Y.TT",
 	"T........L,,,,,,,,,,L.PPPPPP..TT",
 	"T..o......,,,,,,,,,...PPPPPP...T",
-	"T....D.....,,,,,,.....PPPPPP...T",
-	"TT..........,,,,......PPPPPP...T",
+	"T....D.....,,,,,,.....PPPPPP.U.T",
+	"TTY.........,,,,......PPPPPPY..T",
 	"TTT.MM.MM...,,,,....MM.MM....TTT",
 	"TTT...o......,,,,B.......o...TTT",
-	"TTTT.........,,,,..........TTTTT",
-	"TTTTT.......L,,,,L........TTTTTT",
-	"TTTTTT.......,,,,........TTTTTTT",
+	"TTTT......R..,,,,....R.....TTTTT",
+	"TTTTT.U.....L,,,,L......U.TTTTTT",
+	"TTTTTT..Y....,,,,.....Y..TTTTTTT",
 	"TTTTTTTT.....,,,,......TTTTTTTTT",
 	"TTTTTTTTTT...,,,,....TTTTTTTTTTT",
 	"TTTTTTTTTTTTT,,,,TTTTTTTTTTTTTTT",
@@ -41,7 +41,7 @@ const NPCS := [
 	{"id": "board", "x": 17, "y": 18, "name": "Road Board", "tex": "", "flip": false},
 	{"id": "dummy", "x": 5, "y": 15, "name": "Training Dummy", "tex": "", "flip": false},
 ]
-const SOLID := "TFSPArwcoDBKWLM"
+const SOLID := "TFSPArwcoDBKWLMYRU"
 
 var active := false
 var demo := false
