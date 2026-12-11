@@ -84,6 +84,31 @@ jobs:
           godot --headless --path . --export-debug "Android" build/endless-banners-debug.apk 2>&1 | tee ci/android.log
           ls -la build
 
+      - name: Check the Google Play bundle (target SDK, 64-bit, permissions)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -e
+          # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
+          rm -rf android && mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
+          printf '%s.stable' "$GODOT_VERSION" > android/.build_version
+          touch android/build/.gdignore
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          timeout 1200 godot --headless --path . --export-debug "Android Play" build/play-check.aab 2>&1 | tee ci/play-check.log | grep -vE "ADDING:|^\s+- https" | tail -80
+          ls -la build/play-check.aab
+          wget -q -O bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar bundletool.jar dump manifest --bundle build/play-check.aab > ci/play-manifest.xml
+          grep -oE 'android:(minSdkVersion|targetSdkVersion)="[0-9]+"' ci/play-manifest.xml | tee ci/play-check.txt
+          grep -oE 'uses-permission[^>]*' ci/play-manifest.xml | tee -a ci/play-check.txt
+          unzip -l build/play-check.aab | grep -oE 'base/lib/[^/]+' | sort -u | tee -a ci/play-check.txt
+          t=$(grep -oE 'targetSdkVersion="[0-9]+"' ci/play-manifest.xml | grep -oE '[0-9]+')
+          [ "$t" -ge 36 ] || { echo "targetSdk $t is below 36 (required by Google Play)"; exit 1; }
+          grep -q 'arm64-v8a' ci/play-check.txt || { echo "no 64-bit library"; exit 1; }
+          echo "PLAY CHECK OK"
+
       - name: Export Web build
         continue-on-error: true
         run: |
@@ -120,6 +145,7 @@ jobs:
         run: |
           cp import.log ci/ 2>/dev/null || true
           ls -la build > ci/build_files.txt 2>&1 || true
+          if [ "${{ github.event_name }}" = "pull_request" ]; then echo "PR run: results stay in the job log"; exit 0; fi
           cd ci
           git init -q -b ci-results
           git config user.name "ci-bot"
@@ -170,11 +196,15 @@ jobs:
             sed -i "/^\[preset.3.options\]/,/^\[/ s/^version\/name=.*/version\/name=\"${v}\"/" export_presets.cfg
           fi
           godot --headless --path . --import > /dev/null 2>&1 || true
-          godot --headless --path . --install-android-build-template 2>&1 | tail -5
+          # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
+          rm -rf android && mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
+          printf '%s.stable' "$GODOT_VERSION" > android/.build_version
+          touch android/build/.gdignore
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/upload.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
-          godot --headless --path . --export-release "Android Play" build/endless-banners.aab 2>&1 | tee aab.log
+          timeout 1800 godot --headless --path . --export-release "Android Play" build/endless-banners.aab 2>&1 | tee aab.log
           rm -f upload.keystore
           ls -la build/endless-banners.aab
 

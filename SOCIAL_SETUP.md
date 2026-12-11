@@ -23,6 +23,12 @@ Firestore Database → **Rules** → replace everything with the contents of `fi
 Firestore Database → **TTL** (Time-to-live) → Create policy → collection group `messages`, field `exp`.
 Messages are deleted about 7 days after they are sent.
 
+## 5b. Index for "Delete my online data" (Google Play requires account deletion)
+Firestore Database → **Indexes** → **Single field** → Add exemption → collection ID `messages`,
+field path `from` → tick **Ascending** for *Collection group* scope → Save.
+(Without it, deleting a player's own messages fails; the profile and account are still deleted.)
+Paste the updated `firebase/firestore.rules` again too: it now allows players to delete their own data.
+
 ## 6. Send the two values
 Project settings (gear icon) → General → **Project ID**, and under "Your apps" add a **Web app** (</> icon,
 any nickname) to get the **apiKey**. They go into `scripts/social.gd`:

@@ -1,0 +1,4 @@
+Pixelify Sans and Silkscreen are licensed under the SIL Open Font License, Version 1.1.
+Pixelify Sans: Copyright 2021 The Pixelify Sans Project Authors.
+Silkscreen: Copyright 2001 Jason Kottke, 2020 The Silkscreen Project Authors.
+Full license text: https://openfontlicense.org/open-font-license-official-text/

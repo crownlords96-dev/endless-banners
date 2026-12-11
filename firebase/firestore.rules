@@ -26,6 +26,7 @@ service cloud.firestore {
 
     match /profiles/{uid} {
       allow read: if signedIn();
+      allow delete: if signedIn() && me() == uid;
       allow write: if signedIn() && me() == uid
         && request.resource.data.keys().hasOnly(['name', 'cls', 'lvl', 'best', 'icon', 'frame', 'bio'])
         && request.resource.data.name is string
@@ -43,6 +44,7 @@ service cloud.firestore {
     match /rooms/{room}/messages/{id} {
       allow read: if signedIn() && room in ['global'];
       allow create: if signedIn() && room in ['global'] && notBanned() && validMsg(request.resource.data) && rateOk();
+      allow delete: if signedIn() && resource.data.from == me();
     }
 
     // Private chats: dms/{uidA_uidB} with members [uidA, uidB] (sorted)
@@ -61,7 +63,13 @@ service cloud.firestore {
         allow create: if signedIn() && notBanned()
           && me() in getAfter(/databases/$(database)/documents/dms/$(pair)).data.members
           && validMsg(request.resource.data) && rateOk();
+        allow delete: if signedIn() && resource.data.from == me();
       }
+    }
+
+    // "Delete my online data": a player may find their own messages in every room and DM.
+    match /{path=**}/messages/{id} {
+      allow read: if signedIn() && resource.data.from == me();
     }
 
     match /reports/{id} {

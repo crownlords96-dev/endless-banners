@@ -126,6 +126,11 @@ func v_edit() -> void:
 	r.add_child(m.btn("Save", _save_edit, "grn"))
 	r.add_child(m.btn("Cancel", _cancel_edit, "alt"))
 	m.add(r)
+	m.add(m.head("Your data", 18))
+	m.add(m.lbl("Delete your chat account, public profile and your chat messages from our servers. Your hero on this phone is kept.", 13, DIM))
+	var dr: HFlowContainer = m.row()
+	dr.add_child(m.btn("Delete my online data", _ask_delete, "red"))
+	m.add(dr)
 
 func _picker(list: Array, kind: String) -> Control:
 	var g := HFlowContainer.new()
@@ -171,6 +176,22 @@ func _save_edit() -> void:
 	draft = {}
 	m.toast("Profile saved.")
 	m.v_hero()
+
+func _ask_delete() -> void:
+	m.begin_win(false)
+	m.add(m.head("Delete online data?", 20))
+	m.add(m.lbl("This deletes your chat account, profile, name, bio and the messages you sent. It cannot be undone.", 14, BAD))
+	var r: HFlowContainer = m.row()
+	r.add_child(m.btn("Delete", _do_delete, "red"))
+	r.add_child(m.btn("Cancel", v_edit, "alt"))
+	m.add(r)
+
+func _do_delete() -> void:
+	m.toast("Deleting...")
+	Social.delete_my_data(func(ok: bool):
+		draft = {}
+		m.toast("Your online data was deleted." if ok else "Could not reach the server. Try again later.")
+		m.v_hero())
 
 func _cancel_edit() -> void:
 	draft = {}

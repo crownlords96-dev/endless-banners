@@ -160,6 +160,45 @@ func reset() -> void:
 	if not online_mode():
 		_seed_mock()
 
+## Google Play account deletion: removes the profile, the messages this player sent
+## and the anonymous Firebase account, then forgets the local chat state. cb(ok).
+func delete_my_data(cb: Callable) -> void:
+	if not online_mode() or String(st["token"]) == "":
+		if online_mode():
+			cb.call(false)
+			return
+		reset()
+		cb.call(true)
+		return
+	var uid := String(st["uid"])
+	var q := {"from": [{"collectionId": "messages", "allDescendants": true}],
+		"where": {"fieldFilter": {"field": {"fieldPath": "from"}, "op": "EQUAL", "value": {"stringValue": uid}}}}
+	_fs("POST", ":runQuery", {"structuredQuery": q}, func(_c: int, data):
+		var writes := []
+		if typeof(data) == TYPE_ARRAY:
+			for row in data:
+				if typeof(row) == TYPE_DICTIONARY and row.has("document"):
+					writes.append({"delete": String(row["document"]["name"])})
+		var finish := func():
+			_fs("DELETE", "/profiles/" + uid, null, func(_c2: int, _d2):
+				var url := _auth_host + "/v1/accounts:delete?key=" + _key
+				_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]),
+					JSON.stringify({"idToken": String(st["token"])}), func(code: int, _d3):
+						if code != 200:
+							cb.call(false)
+							return
+						if Data.S != null:
+							Data.S.erase("profile")
+							Data.save_game()
+						reset()
+						status = "offline"
+						changed.emit("status")
+						cb.call(true)))
+		if writes.is_empty():
+			finish.call()
+		else:
+			_fs("POST", ":commit", {"writes": writes}, func(_c3: int, _d4): finish.call()))
+
 func my_id() -> String:
 	if online_mode() and String(st["uid"]) != "":
 		return String(st["uid"])
@@ -557,7 +596,9 @@ func _http(method: int, url: String, headers: PackedStringArray, body: String, c
 ## Firestore call. path is relative to the documents root, e.g. "/profiles/abc" or ":commit".
 func _fs(method: String, path: String, body, cb: Callable) -> void:
 	var m := HTTPClient.METHOD_GET
-	if method == "POST":
+	if method == "DELETE":
+		m = HTTPClient.METHOD_DELETE
+	elif method == "POST":
 		m = HTTPClient.METHOD_POST
 	elif method == "PATCH":
 		m = HTTPClient.METHOD_PATCH
