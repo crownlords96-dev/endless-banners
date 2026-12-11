@@ -1081,13 +1081,12 @@ func v_create() -> void:
 		b.pressed.connect(_pick_class.bind(k))
 		grid.add_child(b)
 	add(grid)
-	add(box("[color=#f2b03a]%s[/color] · %s\nHealth %d · Attack %d · Defense %d · Crit %d%%\nWeapon: %s (%.2f attack speed)\nSkill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [
-		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
-		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
+		c["n"], c["hp"], c["atk"], c["def"], c["sk"], Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
 	_create_looks()
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
-	_sword_picker(1, _pick_sword_create, pick_cls, "Choose your signature " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s"))
+	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s"))
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
@@ -1420,7 +1419,7 @@ const SWORD_ST := {"atk": "Attack", "hp": "Health", "def": "Defense", "crit": "C
 	"leech": "Life steal", "skill": "Skill damage", "guard": "Guard strength", "start": "Starting energy", "gold": "Gold find"}
 var arm_cls := ""
 
-## Grid of a class's signature weapons plus the card of the selected one.
+## Tiles of a class's signature weapons, then the card of the selected one with < > arrows.
 ## lvl: hero level used for the numbers. cls: whose weapons (default: the class being created).
 func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 	if cls == "":
@@ -1428,50 +1427,67 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 	var list: Array = Data.arm_list(cls)
 	if title != "":
 		add(lbl(title, 16, GOLD))
-		add(lbl("Every class fights with a signature weapon from one of the great civilisations. Its bonus and special effect stay with you whatever weapon you equip. Collect and master more in the Armory.", 13, DIM))
 	var g := GridContainer.new()
 	g.columns = 7 if list.size() > 8 else 8
-	g.add_theme_constant_override("h_separation", 4)
-	g.add_theme_constant_override("v_separation", 4)
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
 	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var in_game: bool = Data.S != null and view != "title"
-	for w in list:
+	var cur := 0
+	for i in list.size():
+		var w: Dictionary = list[i]
 		var id := String(w["id"])
 		var on := id == draft_sword
+		if on:
+			cur = i
 		var owned: bool = not in_game or Data.arm_owned(id)
 		var carried: bool = in_game and Data.sig_id(cls) == id
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(40, 100)
+		b.custom_minimum_size = Vector2(42 if g.columns == 7 else 38, 92)
 		b.tooltip_text = String(w["n"])
-		var edge := "#f2b03a" if on else ("#6fd09a" if carried else "#46506a")
+		var col := Color(String(w["c"]))
+		var bg := "#%s" % col.darkened(0.78).to_html(false) if on else "#11141c"
+		var edge := "#f2b03a" if on else ("#6fd09a" if carried else "#2c3242")
 		for st in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(st, sb("#2a2418" if on else "#141821", edge, 3 if on or carried else 2, 4))
-		var ic := img(Data.arm_icon(w), 92)
-		ic.custom_minimum_size = Vector2(34, 92)
+			b.add_theme_stylebox_override(st, sb(bg, edge, 2, 4))
+		var ic := img(Data.arm_icon(w), 84)
+		ic.custom_minimum_size = Vector2.ZERO
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ic.offset_left = 3; ic.offset_right = -3; ic.offset_top = 4; ic.offset_bottom = -4
+		ic.offset_left = 4; ic.offset_right = -4; ic.offset_top = 5; ic.offset_bottom = -5
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if not owned:
-			ic.modulate = Color(0.35, 0.35, 0.42)
+			ic.modulate = Color(0.3, 0.3, 0.36)
+		elif not on:
+			ic.modulate = Color(0.82, 0.82, 0.86)
 		b.add_child(ic)
-		if in_game and owned:
-			var m := lbl(("E " if carried else "") + str(Data.mastery(id)), 11, GOOD if carried else GOLD, null, false)
-			m.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-			m.position = Vector2(-4 - m.get_minimum_size().x, -18)
-			m.add_theme_color_override("font_outline_color", Color("#1a1628"))
-			m.add_theme_constant_override("outline_size", 4)
-			b.add_child(m)
-		elif in_game:
+		if in_game and not owned:
 			var lk := lbl("?", 16, DIM, null, false)
 			lk.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 			lk.position = Vector2(-4, -12)
 			b.add_child(lk)
+		elif carried:
+			var dot := ColorRect.new()
+			dot.color = GOOD
+			dot.size = Vector2(8, 8)
+			dot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			dot.position = Vector2(-12, -12)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(dot)
 		b.pressed.connect(cb.bind(id))
 		g.add_child(b)
 	add(g)
-	for w in list:
-		if String(w["id"]) == draft_sword:
-			add(_sword_card(w, lvl))
+	if list.is_empty():
+		return
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 14)
+	var prev_id := String(list[(cur - 1 + list.size()) % list.size()]["id"])
+	var next_id := String(list[(cur + 1) % list.size()]["id"])
+	nav.add_child(btn("<", cb.bind(prev_id), "alt"))
+	nav.add_child(lbl("%d / %d" % [cur + 1, list.size()], 14, DIM, null, false))
+	nav.add_child(btn(">", cb.bind(next_id), "alt"))
+	add(_sword_card(list[cur], lvl))
+	add(nav)
 
 func _sword_power(w: Dictionary, lvl: int) -> int:
 	var p := 0.0
@@ -1480,35 +1496,90 @@ func _sword_power(w: Dictionary, lvl: int) -> int:
 		p += Data.sword_stat(w, k, lvl) * wt
 	return int(roundf(p + (25.0 if w.has("uq") or w.has("el") else 0.0)))
 
-## Card: big icon, name, civilisation, story, stats, special effect, mastery.
-func _sword_card(w: Dictionary, lvl: int) -> Control:
+const STAT_SHORT := {"atk": "ATK", "hp": "HP", "def": "DEF", "crit": "CRIT", "cd": "CRIT DMG",
+	"leech": "LIFESTEAL", "skill": "SKILL", "guard": "GUARD", "start": "ENERGY", "gold": "GOLD"}
+
+## Small rounded label: "+5 ATK", "FIRE".
+func _chip(text: String, col: Color) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", String(w["c"]), 3, 10))
+	var st := StyleBoxFlat.new()
+	st.bg_color = col.darkened(0.72)
+	st.border_color = col.darkened(0.2)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(9)
+	st.content_margin_left = 8; st.content_margin_right = 8; st.content_margin_top = 2; st.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", st)
+	pc.add_child(lbl(text, 12, col.lightened(0.25), null, false))
+	return pc
+
+## Card: big icon, name, civilisation, power bar, stat chips and the special effect.
+func _sword_card(w: Dictionary, lvl: int) -> Control:
+	var col := Color(String(w["c"]))
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#12151d")
+	st.bg_color = st.bg_color.lerp(col, 0.07)
+	st.border_color = col
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	st.shadow_color = Color(col, 0.25)
+	st.shadow_size = 8
+	st.set_content_margin_all(12)
+	pc.add_theme_stylebox_override("panel", st)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
+	hb.add_theme_constant_override("separation", 12)
 	var ic := img(Data.arm_icon(w), 150)
-	ic.custom_minimum_size = Vector2(56, 168)
+	ic.custom_minimum_size = Vector2(52, 150)
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	hb.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	v.add_child(lbl(String(w["n"]), 18, col.lightened(0.15)))
 	var id := String(w["id"])
 	var in_game: bool = Data.S != null and view != "title"
-	var lines: Array[String] = []
-	lines.append("[font_size=18][color=%s]%s[/color][/font_size]" % [w["c"], w["n"]])
-	lines.append("[color=#f2b03a]%s[/color] · Power [b]%d[/b]" % [w["civ"], _sword_power(w, lvl)])
+	var sub := String(w["civ"]).to_upper()
 	if in_game and Data.arm_owned(id):
 		var m := Data.mastery(id)
-		lines.append("Mastery [color=#f2b03a]%s[/color][color=#46506a]%s[/color] %d/%d" % ["★".repeat(m), "★".repeat(Data.MASTERY_MAX - m), m, Data.MASTERY_MAX])
-	lines.append("[i][color=#a9a293]%s[/color][/i]" % w["d"])
+		sub += "   " + "★".repeat(m) + "☆".repeat(Data.MASTERY_MAX - m)
+	v.add_child(lbl(sub, 12, GOLD, null, false))
+	# power bar
+	var pw := _sword_power(w, lvl)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 8)
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.max_value = 1.0
+	pb.value = clampf(pw / (200.0 * (1.0 + (lvl - 1) * 0.06)), 0.08, 1.0)
+	pb.custom_minimum_size = Vector2(0, 10)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bgs := StyleBoxFlat.new()
+	bgs.bg_color = Color("#0a0c12")
+	bgs.set_corner_radius_all(5)
+	var fgs := StyleBoxFlat.new()
+	fgs.bg_color = col
+	fgs.set_corner_radius_all(5)
+	pb.add_theme_stylebox_override("background", bgs)
+	pb.add_theme_stylebox_override("fill", fgs)
+	bar_row.add_child(pb)
+	bar_row.add_child(lbl("%d" % pw, 15, Color.WHITE, null, false))
+	v.add_child(bar_row)
+	# stat chips
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 5)
+	chips.add_theme_constant_override("v_separation", 5)
 	for k in w["st"]:
-		var v: float = Data.sword_stat(w, k, lvl)
+		var sv: float = Data.sword_stat(w, k, lvl)
 		var pct: bool = k in ["crit", "cd", "leech", "skill", "guard", "gold"]
-		lines.append("[color=#8fe08a]+%d%s[/color] %s" % [int(roundf(v)), "%" if pct else "", SWORD_ST.get(k, k)])
+		chips.add_child(_chip("+%d%s %s" % [int(roundf(sv)), "%" if pct else "", STAT_SHORT.get(k, k)], GOOD))
 	if w.has("el"):
-		lines.append("Element: [color=%s]%s[/color] (when your weapon has none)" % [Data.ELEM[w["el"]]["c"], Data.ELEM[w["el"]]["n"]])
-	lines.append("[color=#7fb8ff]%s: %s[/color]" % [w["fx"], w["fd"]])
-	var t := rt("\n".join(lines), 14)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(t)
+		chips.add_child(_chip(String(Data.ELEM[w["el"]]["n"]).to_upper(), Color(String(Data.ELEM[w["el"]]["c"]))))
+	v.add_child(chips)
+	var fx := rt("[color=#7fb8ff][b]%s[/b][/color]  [color=#c9d6ee]%s[/color]" % [w["fx"], w["fd"]], 13)
+	fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(fx)
+	hb.add_child(v)
 	pc.add_child(hb)
 	return pc
 
