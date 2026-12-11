@@ -7,7 +7,7 @@ class_name Hd
 
 const SCALE := 2
 
-enum { NONE, OUTLINE, SKIN, HAIR, METAL, CLOTH }
+enum { NONE, OUTLINE, SKIN, HAIR, METAL, CLOTH, WOOD }
 
 const SKIN_SRC := ["f2c29a", "d99a73", "e8b48c"]
 const HAIR_SRC := ["e0782a", "a8501c"]
@@ -28,6 +28,8 @@ static func guess(c: Color) -> int:
 		return OUTLINE
 	if c.s < 0.13 and c.v > 0.5:
 		return METAL
+	if c.h > 0.03 and c.h < 0.14 and c.s > 0.3 and c.v < 0.8:
+		return WOOD
 	return CLOTH
 
 static func guess_map(im: Image) -> PackedByteArray:
@@ -37,7 +39,11 @@ static func guess_map(im: Image) -> PackedByteArray:
 	m.resize(w * h)
 	for y in h:
 		for x in w:
-			m[y * w + x] = guess(im.get_pixel(x, y))
+			var g := guess(im.get_pixel(x, y))
+			# brown on the head is hair, not wood
+			if g == WOOD and y < 14 and x < 22:
+				g = HAIR
+			m[y * w + x] = g
 	return m
 
 ## A plain unit sprite (foes, the class picker) in HD, cached by path.
@@ -177,7 +183,14 @@ static func upscale(im: Image, mat: PackedByteArray) -> Image:
 					elif up or lf:
 						amt = 0.32
 					elif dn2:
-						amt = -0.12
+						amt = 0.55 if X % 4 == 1 and _big(bmt, W, H, X, Y - 2) else -0.12 # rivets along the rim
+				WOOD:
+					if dn:
+						amt = -0.3
+					elif up:
+						amt = 0.18
+					elif X % 7 == 3 or (X + Y) % 9 == 0:
+						amt = -0.18 # grain and knots
 				_:
 					if dn:
 						amt = -0.26
@@ -187,8 +200,12 @@ static func upscale(im: Image, mat: PackedByteArray) -> Image:
 						amt = 0.12
 					elif dn2:
 						amt = -0.1
+					elif _ring(bmt, W, H, X, Y) and (X + Y) % 2 == 0:
+						amt = 0.2 # stitched seam inside the border
 			col[i] = _lit(c0, amt) if amt != 0.0 else c0
-	# 4. eyes: a lone dark pixel in skin gets a white catch-light
+	# 4. eyes: a lone dark pixel in skin gets a white catch-light,
+	# an eyebrow above it; a mouth sits under the pair of eyes
+	var eyes: Array[Vector2i] = []
 	for y in h:
 		for x in w:
 			if mat[y * w + x] != OUTLINE or x == 0 or y == 0 or x == w - 1 or y == h - 1:
@@ -200,6 +217,24 @@ static func upscale(im: Image, mat: PackedByteArray) -> Image:
 			if n >= 3:
 				col[(y * 2) * W + x * 2 + 1] = Color(1, 1, 1)
 				col[(y * 2 + 1) * W + x * 2 + 1] = (src[y * w + x] as Color).lerp(Color(0.2, 0.3, 0.6), 0.5)
+				eyes.append(Vector2i(x * 2, y * 2))
+				for bx in [x * 2, x * 2 + 1]:
+					var bi: int = (y * 2 - 2) * W + bx
+					if bi >= 0 and bmt[bi] == SKIN:
+						col[bi] = _lit(base[bi], -0.55)
+	if eyes.size() >= 2:
+		var e1 := eyes[0]
+		var e2 := eyes[1]
+		var my := maxi(e1.y, e2.y) + 4
+		var mx := (e1.x + e2.x) / 2 + 1
+		for mxx in [mx, mx + 1]:
+			var mi: int = my * W + mxx
+			if my < H and bmt[mi] == SKIN:
+				col[mi] = _lit(base[mi], -0.38)
+		# a little nose shadow between eyes and mouth
+		var ni: int = (my - 2) * W + mx + 2
+		if my - 2 < H and bmt[ni] == SKIN:
+			col[ni] = _lit(base[ni], -0.2)
 	for Y in H:
 		for X in W:
 			var cc: Color = col[Y * W + X]
@@ -233,3 +268,28 @@ static func _deep(bmt: PackedByteArray, W: int, H: int, X: int, Y: int) -> bool:
 			if qx < 0 or qy < 0 or qx >= W or qy >= H or bmt[qy * W + qx] != m:
 				return false
 	return true
+
+## One pixel inside the border of a big area of one material: where seams go.
+static func _ring(bmt: PackedByteArray, W: int, H: int, X: int, Y: int) -> bool:
+	if not _inside(bmt, W, H, X, Y, 1):
+		return false
+	return not _inside(bmt, W, H, X, Y, 2) and _big(bmt, W, H, X, Y)
+
+static func _inside(bmt: PackedByteArray, W: int, H: int, X: int, Y: int, r: int) -> bool:
+	var m := bmt[Y * W + X]
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var qx := X + dx
+			var qy := Y + dy
+			if qx < 0 or qy < 0 or qx >= W or qy >= H or bmt[qy * W + qx] != m:
+				return false
+	return true
+
+## The area reaches at least 6 px deep somewhere near, so tiny bits stay plain.
+static func _big(bmt: PackedByteArray, W: int, H: int, X: int, Y: int) -> bool:
+	for d in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3)]:
+		var qx: int = X + d.x
+		var qy: int = Y + d.y
+		if qx >= 0 and qy >= 0 and qx < W and qy < H and _inside(bmt, W, H, qx, qy, 2):
+			return true
+	return false
