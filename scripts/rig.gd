@@ -426,13 +426,11 @@ func _attack(k: float) -> void:
 	_arms_idle(0.0, 0.0)
 	match kind:
 		"spear":
-			_a("uarm_f", lerpf(lerpf(-0.15, 0.35, wind), -1.25, st))
-			_a("farm_f", lerpf(lerpf(-1.25, -1.6, wind), -0.25, st))
-			_w("weapon", -1.5)
-			_a("uarm_b", lerpf(-0.75, -1.2, st))
-			_a("farm_b", lerpf(-0.9, -0.4, st))
-			_lean = lerpf(0.06 * wind, -0.22, st)
-			_dx = lerpf(-4.0 * wind, 16.0, st)
+			# the end of the whirl alone: cock above the shoulder, deep lunge
+			var r := _keyed(SPEAR_STRIKE, k, -1)
+			_lean = r.x
+			_dx = r.y
+			return
 		"bow":
 			_bow_shot(k)
 			return
@@ -933,27 +931,40 @@ var _wk := -1.0           # where the whirl is (k), -1 = not whirling
 var _trail_s: Array = []  # spear tip path
 
 func _whirl(k: float) -> Vector2:
+	_wk = k
+	var r := _keyed(WHIRL, k, 1)
+	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
+	return r
+
+## Basic spear strike: [k, ...same columns as WHIRL].
+const SPEAR_STRIKE := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.3, -2.6, -1.1, -1.75, -0.9, -0.4, -0.16, -4.0, -0.45, 0.65, 0.35, 0.3, 0.35],
+	[0.5, -1.6, -0.05, -1.57, 1.1, -0.2, 0.34, 18.0, -1.0, 1.0, 0.85, 0.1, 0.8],
+	[0.78, -1.58, -0.05, -1.57, 1.0, -0.2, 0.3, 17.0, -0.95, 0.95, 0.8, 0.1, 0.6],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+
+## Interpolates a key table; segment `spin` turns the spear at an even speed.
+func _keyed(keys: Array, k: float, spin: int) -> Vector2:
 	var i := 0
-	while i < WHIRL.size() - 2 and k > float(WHIRL[i + 1][0]):
+	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
 		i += 1
-	var a: Array = WHIRL[i]
-	var b: Array = WHIRL[i + 1]
-	# the spin runs at an even speed; the other moves ease in and out
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
 	var lin := clampf((k - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
 	var u := smoothstep(float(a[0]), float(b[0]), k)
 	var names := ["uarm_f", "farm_f", "", "uarm_b", "farm_b"]
 	for j in names.size():
 		if names[j] != "":
 			_a(names[j], lerpf(a[j + 1], b[j + 1], u))
-	_w("weapon", lerpf(a[3], b[3], lin if i == 1 else u))
+	_w("weapon", lerpf(a[3], b[3], lin if i == spin else u))
 	# leg angles are kept in the world: the thighs take off the body's lean
 	var ln := lerpf(a[6], b[6], u)
 	var legs := ["thigh_f", "shin_f", "thigh_b", "shin_b", "cape"]
 	for j in legs.size():
 		_a(legs[j], lerpf(a[8 + j], b[8 + j], u) - (ln if legs[j].begins_with("thigh") else 0.0))
-	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
-	_wk = k
-	return Vector2(lerpf(a[6], b[6], u), lerpf(a[7], b[7], u))
+	return Vector2(ln, lerpf(a[7], b[7], u))
 
 func _spear_tip() -> Vector2:
 	var info: Dictionary = parts["weapon"]
