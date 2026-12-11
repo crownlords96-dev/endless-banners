@@ -72,7 +72,11 @@ func buy(id: String, cb: Callable) -> void:
 				_grant(id)
 			cb.call(ok))
 		return
-	# test mode: nothing is charged
+	# test mode: nothing is charged. Release builds never hand out paid items for free.
+	if not OS.is_debug_build():
+		busy = false
+		cb.call(false)
+		return
 	await get_tree().create_timer(0.4).timeout
 	busy = false
 	_grant(id)
