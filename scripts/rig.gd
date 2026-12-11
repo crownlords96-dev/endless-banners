@@ -568,6 +568,8 @@ func _stab(k: float) -> Vector2:
 	_a("thigh_b", v[7] - v[9])
 	_a("shin_b", v[8])
 	_a("cape", 0.5 * maxf(0.0, -v[9]) / 0.22)
+	# the neck reaches forward with the strike, eyes on the target
+	_a("head", 0.9 * v[9])
 	return Vector2(v[9], v[10])
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.
