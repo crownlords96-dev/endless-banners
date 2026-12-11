@@ -2,6 +2,8 @@ extends Node2D
 ## Touch controls for the real-time battle. A fixed joystick on the left for one thumb, round
 ## action buttons on the right for the other. Every finger is tracked on its own, so you can
 ## walk and attack at the same time. A mouse works too (desktop and tests).
+## In edit mode (Settings > Move buttons) every control can be dragged to a new spot; the
+## layout and the left/right swap are saved in Data.ctrl and used in every battle.
 
 const R_BASE := 54.0   # joystick ring radius, screen pixels
 const R_KNOB := 22.0
@@ -14,16 +16,29 @@ var knob := Vector2.ZERO
 var pressed_t := {}          # action -> time of the last press, for the press bounce
 var icons := {}
 var font: Font
+var editing := false         # layout editor: drag controls instead of using them
+var drag_key := ""           # control being moved in the editor
+var drag_id := -2
+
+const DEMO := {"cls": "knight", "cls2": "spears", "en": 5}
 
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat"}
 
 func _ready() -> void:
 	font = load("res://assets/fonts/pixelify.woff2")
 
+## The hero's battle data, or a stand-in while editing the layout.
+func _pd() -> Dictionary:
+	if editing or battle == null:
+		return DEMO
+	return battle.get("p")
+
 func _on() -> bool:
+	if editing:
+		return true
 	if battle == null or not bool(battle.get("active")) or bool(battle.get("over")):
 		return false
-	var p: Dictionary = battle.get("p")
+	var p: Dictionary = _pd()
 	if p.is_empty():
 		return false
 	var h = battle.get("host")
@@ -31,27 +46,49 @@ func _on() -> bool:
 
 func stick_pos() -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	return Vector2(minf(92.0, vs.x * 0.23), vs.y - 104.0)
+	return _place("stick", Vector2(minf(92.0, vs.x * 0.23), vs.y - 104.0))
+
+## Default spot, moved by the player's saved layout and mirrored when sides are swapped.
+## Saved spots are stored as [x / screen width, distance from the bottom] in the unswapped layout.
+func _place(key: String, def: Vector2) -> Vector2:
+	var vs := get_viewport().get_visible_rect().size
+	var q := def
+	var pos: Dictionary = Data.ctrl.get("pos", {})
+	if pos.has(key):
+		var v: Array = pos[key]
+		q = Vector2(float(v[0]) * vs.x, vs.y - float(v[1]))
+	if bool(Data.ctrl.get("swap", false)):
+		q.x = vs.x - q.x
+	return Vector2(clampf(q.x, 20.0, vs.x - 20.0), clampf(q.y, vs.y * 0.45, vs.y - 20.0))
+
+func _save_place(key: String, at: Vector2) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var q := at
+	if bool(Data.ctrl.get("swap", false)):
+		q.x = vs.x - q.x
+	var pos: Dictionary = Data.ctrl.get("pos", {})
+	pos[key] = [snappedf(q.x / vs.x, 0.001), roundf(vs.y - q.y)]
+	Data.ctrl["pos"] = pos
 
 ## Buttons: action, centre, radius. The big Strike sits under the right thumb, the rest on an arc.
 func buttons() -> Array:
 	var vs := get_viewport().get_visible_rect().size
 	var c := Vector2(vs.x - 80.0, vs.y - 96.0)
-	var list := [{"a": "strike", "c": c, "r": 44.0}]
-	var p: Dictionary = battle.get("p")
+	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0}]
+	var p: Dictionary = _pd()
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
 	var angs := [178.0, 218.0, 258.0, 298.0]
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
-		list.append({"a": ring[i], "c": c + Vector2(cos(ang), sin(ang)) * 90.0, "r": 29.0})
-	list.append({"a": "potion", "c": Vector2(stick_pos().x + 96.0, vs.y - 40.0), "r": 25.0})
-	list.append({"a": "retreat", "c": Vector2(26.0, vs.y - 212.0), "r": 18.0})
+		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 90.0), "r": 29.0})
+	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 96.0, vs.y - 40.0)), "r": 25.0})
+	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
 	return list
 
 func _icon_for(a: String) -> Texture2D:
-	var p: Dictionary = battle.get("p")
+	var p: Dictionary = _pd()
 	var path := "res://assets/icons/%s.png" % a
 	if a == "skill":
 		path = "res://assets/icons/%s.png" % String(p["cls"])
@@ -64,7 +101,7 @@ func _icon_for(a: String) -> Texture2D:
 	return icons[path]
 
 func _label(a: String) -> String:
-	var p: Dictionary = battle.get("p")
+	var p: Dictionary = _pd()
 	if a == "skill":
 		return Data.CL[String(p["cls"])]["sk"]
 	if a == "skill2":
@@ -74,6 +111,8 @@ func _label(a: String) -> String:
 	return NAMES.get(a, a)
 
 func _ready_to(a: String) -> bool:
+	if editing:
+		return true
 	if a == "retreat":
 		return not bool(battle.get("busy"))
 	return bool(battle.call("can_act", a))
@@ -94,6 +133,9 @@ func _input(ev: InputEvent) -> void:
 		_drag(99, ev.position)
 
 func _touch(id: int, pos: Vector2, down: bool) -> void:
+	if editing:
+		_edit_touch(id, pos, down)
+		return
 	if not down:
 		if id == stick_id:
 			_release()
@@ -111,8 +153,35 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 			return
 
 func _drag(id: int, pos: Vector2) -> void:
+	if editing:
+		if id == drag_id and drag_key != "":
+			_save_place(drag_key, pos)
+			get_viewport().set_input_as_handled()
+		return
 	if id == stick_id:
 		_set_knob(pos)
+		get_viewport().set_input_as_handled()
+
+## Editor: grab the control under the finger, move it while dragging, keep it on release.
+func _edit_touch(id: int, pos: Vector2, down: bool) -> void:
+	if not down:
+		if id == drag_id:
+			drag_key = ""
+			drag_id = -2
+			Data.save_game()
+		return
+	var best := ""
+	var bd := 1e9
+	var cands: Array = [{"a": "stick", "c": stick_pos(), "r": R_BASE}] + buttons()
+	for b in cands:
+		var d: float = pos.distance_to(b["c"])
+		if d <= float(b["r"]) + 10.0 and d < bd:
+			bd = d
+			best = String(b["a"])
+	if best != "":
+		drag_key = best
+		drag_id = id
+		Sfx.play("click")
 		get_viewport().set_input_as_handled()
 
 func _set_knob(pos: Vector2) -> void:
@@ -142,7 +211,7 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	if battle == null or (battle.get("p") as Dictionary).is_empty() or bool(battle.get("over")):
+	if not editing and (battle == null or _pd().is_empty() or bool(battle.get("over"))):
 		return
 	var dim := 1.0 if _on() else 0.35
 	# joystick
@@ -165,7 +234,7 @@ func _draw() -> void:
 	_fill(k, R_KNOB - 6.0, Color(0.55, 0.33, 0.12, a), Color(0.86, 0.6, 0.25, a))
 	draw_circle(k + Vector2(-4, -5), 4.0, Color(1, 0.95, 0.8, 0.45 * a))
 	# energy gems under the Strike button
-	var p: Dictionary = battle.get("p")
+	var p: Dictionary = _pd()
 	var en := int(p["en"])
 	var bl: Array = buttons()
 	var sc0: Vector2 = bl[0]["c"]
@@ -175,6 +244,15 @@ func _draw() -> void:
 	# buttons
 	for b in bl:
 		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim)
+	if editing:
+		# every control is movable: a dashed gold ring around each, a bright one on the grabbed one
+		var all: Array = [{"a": "stick", "c": stick_pos(), "r": R_BASE}] + bl
+		for b in all:
+			var on: bool = String(b["a"]) == drag_key
+			var rr := float(b["r"]) + 7.0
+			for i in 16:
+				var a0 := TAU * i / 16.0 + Time.get_ticks_msec() / 900.0
+				draw_arc(b["c"], rr, a0, a0 + TAU / 32.0, 4, Color(1.0, 0.85, 0.35, 1.0 if on else 0.6), 3.0 if on else 2.0)
 	# names last, so a neighbour's frame never covers them
 	for b in bl:
 		var act := String(b["a"])
@@ -220,7 +298,8 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		r *= 0.88 + 0.12 * since / 0.14
 	var combo := false
 	if act != "retreat" and act != "potion" and ok:
-		combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
+		if not editing:
+			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
 	var big := act == "strike"
 	draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
@@ -261,7 +340,7 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 	draw_circle(Vector2.ZERO, r * 0.38, Color(1, 1, 1, 0.13 * alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# cooldown sweep
-	if act != "retreat":
+	if act != "retreat" and not editing:
 		var cf := float(battle.call("cool_frac", act))
 		if cf > 0.0:
 			var pts := PackedVector2Array([c])
@@ -272,7 +351,7 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			draw_colored_polygon(pts, Color(0.08, 0.04, 0.02, 0.6))
 	# energy cost as small gems on the top of the frame
 	var cost := int({"heavy": 2, "skill": 4, "skill2": 5}.get(act, 0))
-	var en := int((battle.get("p") as Dictionary)["en"])
+	var en := int(_pd()["en"])
 	for i in cost:
 		_gem(c + Vector2((i - (cost - 1) * 0.5) * 9.0, -r + 1.0), 4.0, en > i, alpha)
 	if combo:
@@ -281,5 +360,6 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		return
 	if act == "potion":
 		# stack count in the corner, like the item slots
-		_text(c + Vector2(r * 0.05, r * 0.95), str(int(Data.S["potions"])), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
+		var pn := 3 if editing or Data.S == null else int(Data.S["potions"])
+		_text(c + Vector2(r * 0.05, r * 0.95), str(pn), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
 		return

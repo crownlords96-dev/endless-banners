@@ -8,6 +8,7 @@ signal changed
 signal finished(win: bool)
 signal retreat_pressed
 
+var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
 var over := false         # the fight is decided
@@ -38,6 +39,8 @@ var revived := false
 var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
+var vfx: Node2D           # pixel effects layer (scripts/vfx.gd)
+var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
 var kill_flash := -100.0  # time of the killing blow (white flash)
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
@@ -68,6 +71,9 @@ func _ready() -> void:
 	add_child(cam)
 	spr_e = _mk_sprite()
 	spr_p = _mk_sprite()
+	vfx = load("res://scripts/vfx.gd").new()
+	vfx.z_index = 3
+	add_child(vfx)
 	float_layer = CanvasLayer.new()
 	float_layer.layer = 5
 	add_child(float_layer)
@@ -111,6 +117,7 @@ func start(foe: Dictionary) -> void:
 	autopilot = false
 	revived = false
 	combo_now = ""
+	vfx.fx.clear()
 	shake = 0.0
 	Engine.time_scale = ts_base
 	beams = []
@@ -130,6 +137,7 @@ func start(foe: Dictionary) -> void:
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
 	_build_hills()
+	backdrop = Backdrops.pick()
 	queue_redraw()
 	changed.emit()
 
@@ -284,6 +292,7 @@ func _stance(u: Dictionary, a: String) -> void:
 			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4)))
 			u["hp"] += h
 			_float(u, "+%d" % h, Color("#8fe08a"), true)
+			_fx("heal", u)
 			Sfx.play("heal")
 		"skill":
 			if u["side"] == "p":
@@ -294,15 +303,19 @@ func _stance(u: Dictionary, a: String) -> void:
 				u["brace"] = true
 				u["guard_t"] = t + 1.8
 				u["brace_t"] = t + 1.8
+				_fx("shield", u)
 			elif u["cls"] == "armored":
 				u["immune"] = true
 				u["immune_t"] = t + 1.8
+				_fx("shield", u, {"c": "#f2b03a"})
 			elif u["cls"] == "infantry":
 				var h2 := mini(u["max"] - u["hp"], int(round(u["max"] * 0.3 * (1.0 + u["skill"] / 100.0))))
 				u["hp"] += h2
 				u["buff"] = 1
 				u["buff_t"] = t + 6.0
 				_float(u, "+%d" % h2, Color("#8fe08a"), true)
+				_fx("heal", u)
+				_fx("aura", u, {}, "chest")
 				Sfx.play("heal")
 
 func _offensive(u: Dictionary, a: String) -> bool:
@@ -388,14 +401,17 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 				tg["burn"] = 3
 				tg["burn_d"] = maxi(1, int(round(di * 0.15)))
 				_float(tg, "Burn", Color(Data.ELEM["fire"]["c"]), false)
+				_fx("flame", tg)
 			"ice":
 				if tg["en"] > 0:
 					tg["en"] -= 1
 				_float(tg, "Chilled", Color(Data.ELEM["ice"]["c"]), false)
+				_fx("frost", tg)
 			"lightning":
 				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
 				tg["hp"] -= jolt
 				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
+				_fx("bolt", tg)
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		a["hp"] -= th
@@ -414,16 +430,34 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _upos(tg)
 	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 10 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
+		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
+	var att: Dictionary = p if tg["side"] == "e" else e
+	var ael := String(att.get("el", ""))
+	var scol: String = Data.ELEM[ael]["c"] if ael != "" else "#ffffff"
+	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
+	if r["crit"]:
+		_fx("burst", tg, {"c": "#ffd24a"})
+	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
+		_fx("ring", tg, {}, "feet")
 	Sfx.play("crit" if r["crit"] else "hit")
 	shake = maxf(shake, 5.0 if r["crit"] else 2.5)
 	if r["crit"] and tg["hp"] > 0:
 		_hitstop(0.07)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
+		_fx("smoke", tg)
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Spawn a pixel effect on a unit. at: "chest" or "feet".
+func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
+	var pos := _upos(u)
+	var sc := pos.z * (1.2 if u["boss"] else 1.0)
+	var y := pos.y - (20.0 * sc if at == "chest" else sc)
+	if not opts.has("dir"):
+		opts["dir"] = float(u.get("face", 1.0))
+	vfx.spawn(kind, Vector2(pos.x, y), pos.z, opts)
 
 ## Freeze the action for a blink so a big hit lands with weight.
 func _hitstop(real_s: float) -> void:
@@ -532,6 +566,17 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 	var dir := _dir_to(a, tg)
 	a["face"] = dir
 	var reach := _reach(a)
+	cur_act = act
+	if act == "skill":
+		match c:
+			"knight": _fx("dash", a)
+			"shooters": _fx("arrows", tg, {"dir": dir})
+	if a["side"] == "p":
+		match combo_now:
+			"Whirlwind": _fx("whirl", a)
+			"Focus": _fx("aura", a)
+			"Riposte": _fx("chain", tg, {"c": "#ffffff", "from": Vector2(-(float(tg["x"]) - float(a["x"])) / _sc(), 0)})
+			"Follow-up": _fx("ring", a, {"c": "#ffd24a"}, "feet")
 	if c == "knight" and act == "skill":
 		# Charge: dash right up to the foe from anywhere
 		sure = true
@@ -570,6 +615,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 		await _wait(0.12 if hits > 1 else 0.2)
 	a["critB"] = 0
+	cur_act = ""
 	if tg["brace"] and tg["hp"] > 0 and a["hp"] > 0 and dealt > 0 and _in_reach(tg, a, _reach(tg) + 6.0):
 		await _counter(tg, a)
 
@@ -698,6 +744,9 @@ func _foe_strike() -> void:
 	var zones: Array = e["zones"]
 	var dealt := 0
 	var dodged := false
+	cur_act = a
+	if a == "skill" and e["boss"]:
+		_fx("meteor", p, {"dir": float(e["face"])})
 	for i in zones.size():
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
@@ -739,6 +788,7 @@ func _foe_strike() -> void:
 		_float(p, "Dodged", Color("#8fd3ff"), false)
 		Meta.track("dodge")
 	e["zones"] = []
+	cur_act = ""
 	if p["brace"] and p["hp"] > 0 and e["hp"] > 0 and dealt > 0 and _in_reach(p, e, _reach(p) + 6.0):
 		await _counter(p, e)
 	e["st"] = "recover"
@@ -788,6 +838,8 @@ func _check_end() -> void:
 	e["zones"] = []
 	e["st"] = "recover"
 	var win: bool = e["hp"] <= 0
+	if win:
+		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
 	await _wait(0.9)
@@ -1018,6 +1070,9 @@ func _draw_zones() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_field(w: float, h: float, gy: float) -> void:
+	if not backdrop.is_empty():
+		Backdrops.draw(self, backdrop, w, h, gy, t)
+		return
 	var rg := Data.region(n)
 	var a := Color(rg["sky"][0])
 	var b := Color(rg["sky"][1])
