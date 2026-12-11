@@ -159,6 +159,8 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["ld"] = 20.0
 	o["flash"] = -100.0
 	o["dead"] = -1.0
+	o["kd"] = -100.0
+	o["kd_d"] = 1.0
 	o["hits"] = 0
 	o["warded"] = false
 	o["second"] = false
@@ -713,6 +715,9 @@ func _stun(u: Dictionary, s: float) -> void:
 	u["moving"] = false
 	u["cd_until"] = maxf(float(u["cd_until"]), t + s + 0.4)
 	u["intent"] = ai_pick(u)
+	# knocked flat by the skill, up again when the daze ends
+	u["kd"] = t
+	u["kd_d"] = maxf(1.1, s + 0.5)
 	_float(u, "Stunned", Color("#fff27a"), false)
 
 func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
@@ -1134,7 +1139,7 @@ func _check_end() -> void:
 		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
-	await _wait(0.9)
+	await _wait(1.3)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -1294,7 +1299,7 @@ func _process(delta: float) -> void:
 			sh = round(sin(t * 120.0) * 2.0)
 		var dead := 0.0
 		if u["hp"] <= 0 and u["dead"] >= 0.0:
-			dead = minf(1.0, (t - u["dead"]) / 0.45)
+			dead = minf(1.0, (t - u["dead"]) / 1.0)
 		var dy := 0.0
 		var fl := f < 0.0
 		var mp: Dictionary = u.get("mp", {})
@@ -1313,11 +1318,16 @@ func _process(delta: float) -> void:
 			dy += mo.y
 			if String(mp["n"]) == "spin" and mo == Vector2.ZERO and not s.has_method("move_pose") and int(mk * 10.0) % 2 == 1:
 				fl = not fl
+		elif t - float(u["kd"]) < float(u["kd_d"]):
+			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif k >= 0.0 and k < 1.0:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
 			# hold the weapon back while the warning zone fills up
 			s.pose("attack", 0.34 * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
+		elif u["guard"]:
+			# the parry: a blow taken on the guard flashes and skids back
+			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
 		elif ft >= 0.0 and ft < 0.3:
 			s.pose("hit", ft / 0.3, t)
 		elif other["hp"] <= 0:
@@ -1327,7 +1337,7 @@ func _process(delta: float) -> void:
 		else:
 			s.pose("idle", 0.0, t + (0.5 if u["side"] == "e" else 0.0))
 		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
-		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + dead * 6 * sc + dy), sc, fl)
+		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = Color(8, 8, 8, 1) if t - u["flash"] < 0.1 else Color(1, 1, 1, 1.0 - dead * 0.6)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2

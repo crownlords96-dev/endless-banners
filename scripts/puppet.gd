@@ -119,6 +119,13 @@ func _part(part: String, dx: float, dy: float, rot: float = 0.0) -> void:
 ## anim: idle | attack | hit | walk | cheer | die. k = 0..1 progress for
 ## one-shot animations, time = seconds for looping ones.
 func pose(a: String, k: float, time: float) -> void:
+	if not has_rig():
+		# the knockdown and the parry are drawn by rigs only
+		if a == "knock":
+			a = "hit"
+			k = minf(1.0, k * 3.0)
+		elif a == "parry":
+			a = "idle"
 	anim = a
 	if art_on:
 		_art_pose(a, k, time)
@@ -194,7 +201,7 @@ func _art_pose(a: String, k: float, time: float) -> void:
 		var rk := ART_H * RES / rig.height
 		rig.position = Vector2(15.0, 24.0) * RES
 		rig.scale = Vector2(rk, rk)
-		rig.rotation = -1.45 * k if a == "die" else 0.0
+		rig.rotation = 0.0
 		rig.pose(a, k, time)
 		return
 
@@ -254,3 +261,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 		rig.move_pose(m, k, time)
 		return
 	pose("attack", k, time)
+
+
+## True when this unit is drawn by a bone rig (falls, parry, dropped weapons).
+func has_rig() -> bool:
+	return art_on and rig != null and rig.visible

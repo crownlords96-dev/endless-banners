@@ -63,6 +63,8 @@ func _run() -> void:
 		var t := f / 20.0
 		for i in rigs.size():
 			var k := fmod(t, 1.0)
+			if anims[i] in ["die", "knock", "parry"]:
+				k = minf(1.0, t / 1.8)
 			if String(anims[i]).begins_with("m_"):
 				rigs[i].move_pose(String(anims[i]).substr(2), k, t)
 			elif anims[i] == "walk_old":

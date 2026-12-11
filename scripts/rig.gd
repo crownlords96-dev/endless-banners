@@ -26,6 +26,12 @@ var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
 var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
+var _flat := false   # lying or kneeling: the lowest body point sits on the ground
+var _quiet := false  # no motion smear (falls, deaths)
+var _drop := {}      # dropped items: name -> [u 0..1, ground x, rotation, squash]
+var _clang := 0.0    # parry flash 0..1 at _clang_pt
+var _clang_pt := Vector2.ZERO
+var _clang_node: Node2D
 
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
@@ -83,6 +89,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
 	_add_smear()
+	_clang_node = Node2D.new()
+	add_child(_clang_node)
+	_clang_node.draw.connect(_draw_clang)
 
 ## The motion smear follows the held weapon (not bows or potions).
 func _add_smear() -> void:
@@ -339,6 +348,10 @@ func pose(a: String, k: float, time: float) -> void:
 		ang[n] = 0.0
 	_wt.clear()
 	_wrist = WRIST
+	_flat = false
+	_quiet = false
+	_drop.clear()
+	_clang = 0.0
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -403,15 +416,15 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("head", -0.1)
 			_a("cape", 0.15 + 0.2 * j)
 		"die":
-			var q := clampf(k, 0.0, 1.0)
-			_arms_idle(0.0, 0.0)
-			_a("uarm_f", 0.8 * q)
-			_a("farm_f", -0.3)
-			_a("uarm_b", 0.6 * q)
-			_a("head", 0.3 * q)
-			_a("thigh_f", -0.4 * q)
-			_a("shin_f", 0.6 * q)
-			_a("shin_b", 0.4 * q)
+			var r := _die(clampf(k, 0.0, 1.0))
+			dx = r.x
+			lift = r.y
+		"knock":
+			var r2 := _knock(clampf(k, 0.0, 1.0))
+			dx = r2.x
+			lift = r2.y
+		"parry":
+			dx = _parry(clampf(k, 0.0, 1.0))
 		_:
 			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
@@ -482,6 +495,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 		ang[n] = 0.0
 	_wt.clear()
 	_wrist = WRIST
+	_flat = false
+	_quiet = false
+	_drop.clear()
+	_clang = 0.0
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -696,6 +713,9 @@ func _stab(k: float) -> Vector2:
 func _place(dx: float, lift: float) -> void:
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
+	if _flat:
+		for n in BODY:
+			low = maxf(low, _lowest(w, n))
 	if low == 0.0:
 		low = ground
 	w = _solve(Vector2(dx, -low - lift))
@@ -703,6 +723,11 @@ func _place(dx: float, lift: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
+		s.scale = Vector2.ONE
+	for n in _drop:
+		_place_drop(n, _drop[n])
+	if _clang_node != null:
+		_clang_node.queue_redraw()
 	if _layer != null:
 		_layer.queue_redraw()
 
@@ -974,3 +999,238 @@ func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
 		var v := (-d).rotated(ang)
 		var pc := mid + v * ln * (0.03 + 0.1 * q)
 		_layer.draw_circle(pc, ln * (0.018 + 0.03 * q), Color(1, 1, 1, 0.35 * a), true, -1.0, true)
+
+
+# ---------------- falls, deaths and the parry ----------------
+## Lowest point of one part (all four corners).
+func _lowest(w: Dictionary, n: String) -> float:
+	if not w.has(n) or not parts.has(n):
+		return -INF
+	var info: Dictionary = parts[n]
+	var sz: Vector2 = info["size"]
+	var lo := -INF
+	for c in [Vector2.ZERO, Vector2(sz.x, 0.0), Vector2(0.0, sz.y), sz]:
+		var p: Vector2 = w[n][0] + (c - info["pivot"]).rotated(w[n][1])
+		lo = maxf(lo, p.y)
+	return lo
+
+## Key tables: each row is [k, values...]; smoothstep from row to row.
+static func _key_at(keys: Array, k: float) -> PackedFloat32Array:
+	var i := 0
+	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
+		i += 1
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
+	var u := clampf((k - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0])), 0.0, 1.0)
+	u = u * u * (3.0 - 2.0 * u)
+	var out := PackedFloat32Array()
+	for j in range(1, a.size()):
+		out.append(lerpf(float(a[j]), float(b[j]), u))
+	return out
+
+## A whole-body row: torso, head, upper arms and thighs as WORLD angles
+## (0 = down, -PI/2 = forward), forearms and shins relative (bends).
+## Columns: torso, head, uarm_f, farm_f, uarm_b, farm_b, thigh_f, shin_f,
+## thigh_b, shin_b, dx, lift. Returns (dx, lift).
+func _body_row(v: PackedFloat32Array, arms: float) -> Vector2:
+	var tor := v[0]
+	_a("torso", tor)
+	_a("head", v[1])
+	if arms > 0.0:
+		for pr in [["uarm_f", 2, "farm_f", 3], ["uarm_b", 4, "farm_b", 5]]:
+			var un: String = pr[0]
+			var fn: String = pr[2]
+			if ang.has(un):
+				var cur: float = ang[un]
+				ang[un] = cur + wrapf(v[int(pr[1])] - tor - cur, -PI, PI) * arms
+			if ang.has(fn):
+				ang[fn] = lerpf(ang[fn], v[int(pr[3])], arms)
+	_a("thigh_f", v[6] - tor)
+	_a("shin_f", v[7])
+	_a("thigh_b", v[8] - tor)
+	_a("shin_b", v[9])
+	var lay := smoothstep(0.7, 1.4, absf(tor))
+	_a("cape", lerpf(0.15 + 0.5 * absf(tor), 0.05 * signf(tor), lay))
+	return Vector2(v[10], v[11])
+
+const IDLE_ROW := [-0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0]
+
+## Knocked down by a skill in the middle of a fight (Yahya's reference):
+## a white flash, thrown back through the air, a hard landing on the back
+## with a bounce, a moment on the ground, then up through a kneel.
+func _knock(k: float) -> Vector2:
+	var keys := [
+		[0.0] + IDLE_ROW,
+		[0.08, -0.4, -0.45, -1.6, -0.4, -1.2, -0.5, -0.5, 0.5, 0.2, 0.6, -10.0, 6.0],
+		[0.22, -1.1, -0.3, -2.4, -0.3, -2.0, -0.4, -1.6, 0.9, -1.2, 1.3, -30.0, 26.0],
+		[0.34, -1.68, -0.1, -3.0, -0.2, -1.8, -0.3, -2.3, 0.6, -1.9, 0.9, -42.0, 4.0],
+		[0.40, -1.58, 0.15, -4.9, -0.1, -1.0, -0.1, -1.9, 0.3, -1.6, 0.4, -46.0, 0.0],
+		[0.47, -1.5, 0.0, -4.7, -0.2, -1.4, -0.2, -2.2, 0.6, -1.85, 0.7, -48.0, 6.0],
+		[0.56, -1.6, 0.2, -5.0, -0.1, -1.0, -0.1, -1.7, 0.2, -1.6, 0.3, -49.0, 0.0],
+		[0.70, -1.57, 0.18, -5.0, -0.1, -1.0, -0.1, -1.7, 0.25, -1.6, 0.3, -49.0, 0.0],
+		[0.80, -0.55, 0.3, -5.68, -0.2, 0.7, -0.2, -1.4, 1.5, -1.3, 1.9, -46.0, 0.0],
+		[0.90, 0.3, 0.1, -6.88, -0.9, -0.4, -0.8, -1.3, 1.4, 0.2, 1.5, -30.0, 0.0],
+		[1.0] + IDLE_ROW,
+	]
+	_flat = true
+	_quiet = true
+	_arms_idle(0.0, 0.0)
+	var back := smoothstep(0.9, 1.0, k)
+	var r := _body_row(_key_at(keys, k), 1.0 - back)
+	if back < 0.5:
+		_wt.erase("shield")
+		# the blade flails behind, lies flat over the head, then swings
+		# back round into the guard as the body rises
+		var wk := [[0.0, -2.1], [0.08, -3.3], [0.22, -3.7], [0.40, -4.45], [0.70, -4.45], [0.80, -6.0], [0.90, -7.0], [1.0, -8.38]]
+		_w("weapon", _key_at(wk, k)[0])
+		_wrist = PI
+	return r
+
+## Defeat. Swords (Yahya's swordsman reference): staggers, drops to the
+## knees as sword and shield fall away, sits back on the heels, then slumps
+## forward face down. Other weapons: thrown back, the knees give, and the
+## body falls flat on its back with a small bounce; the weapon flies loose.
+func _die(k: float) -> Vector2:
+	_flat = true
+	_quiet = true
+	_arms_idle(0.0, 0.0)
+	_wt.erase("weapon")
+	_wt.erase("shield")
+	var keys: Array
+	if kind == "sword":
+		keys = [
+			[0.0] + IDLE_ROW,
+			[0.10, -0.3, -0.45, -1.0, -0.4, -0.9, -0.5, -0.35, 0.3, 0.3, 0.4, -8.0, 2.0],
+			[0.30, 0.05, 0.3, 0.1, -0.3, 0.0, -0.3, -0.4, 1.85, -0.2, 1.7, -10.0, 0.0],
+			[0.45, 0.25, 0.5, 0.15, -0.1, 0.05, -0.1, -1.2, 2.6, -1.1, 2.55, -10.0, 0.0],
+			[0.62, 0.32, 0.62, 0.12, -0.1, 0.05, -0.1, -1.2, 2.6, -1.1, 2.55, -10.0, 0.0],
+			[0.80, 1.15, 0.35, -0.6, -0.2, -0.4, -0.2, -0.4, 2.0, -0.3, 1.9, -4.0, 0.0],
+			[0.90, 1.62, 0.0, -1.4, -0.1, -1.7, -0.1, 1.45, 0.15, 1.5, 0.1, 6.0, 3.0],
+			[1.0, 1.57, 0.15, -1.5, -0.05, -1.75, -0.05, 1.5, 0.05, 1.55, 0.0, 6.0, 0.0],
+		]
+		_drop_item("weapon", (k - 0.2) / 0.2, 150.0, -PI / 2.0, 1.0)
+		_drop_item("shield", (k - 0.24) / 0.2, -90.0, 0.0, 0.42)
+	else:
+		keys = [
+			[0.0] + IDLE_ROW,
+			[0.10, -0.35, -0.5, -1.4, -0.3, -1.0, -0.4, -0.4, 0.3, 0.3, 0.5, -8.0, 2.0],
+			[0.28, -0.15, 0.35, 0.2, -0.2, 0.3, -0.2, -1.1, 1.6, -0.6, 1.7, -10.0, 0.0],
+			[0.45, -0.7, 0.1, -0.6, -0.2, -0.3, -0.1, -1.3, 1.3, -1.0, 1.4, -14.0, 0.0],
+			[0.62, -1.62, -0.05, 1.1, -0.1, -1.3, -0.1, -1.9, 0.9, -1.6, 1.0, -20.0, 0.0],
+			[0.72, -1.5, 0.1, 1.3, -0.1, -1.4, 0.0, -2.1, 0.7, -1.8, 0.8, -21.0, 4.0],
+			[0.85, -1.6, 0.25, 1.4, -0.05, -1.5, 0.0, -1.75, 0.35, -1.6, 0.3, -22.0, 0.0],
+			[1.0, -1.58, 0.25, 1.4, -0.05, -1.5, 0.0, -1.72, 0.3, -1.6, 0.25, -22.0, 0.0],
+		]
+		if kind != "bow":
+			_drop_item("weapon", (k - 0.08) / 0.22, 170.0, -PI / 2.0 - 0.15, 1.0)
+		_drop_item("shield", (k - 0.12) / 0.22, 90.0, 0.0, 0.42)
+	return _body_row(_key_at(keys, k), 1.0)
+
+func _drop_item(n: String, u: float, x: float, rot: float, squash: float) -> void:
+	if parts.has(n) and u > 0.0:
+		_drop[n] = [minf(1.0, u), x * size, rot, squash]
+
+## A dropped item leaves the hand, turns as it flies and lands flat on the
+## ground (a shield lies as a flattened disc).
+func _place_drop(n: String, d: Array) -> void:
+	if not parts.has(n):
+		return
+	var info: Dictionary = parts[n]
+	var s: Sprite2D = info["spr"]
+	var u: float = d[0]
+	var e := 1.0 - (1.0 - u) * (1.0 - u)
+	var rot := lerp_angle(s.rotation, float(d[2]), e)
+	var sq := lerpf(1.0, float(d[3]), e)
+	var sz: Vector2 = info["size"]
+	var lo := -INF
+	for c in [Vector2.ZERO, Vector2(sz.x, 0.0), Vector2(0.0, sz.y), sz]:
+		lo = maxf(lo, ((c - info["pivot"]) * Vector2(1.0, sq)).rotated(rot).y)
+	var to := Vector2(float(d[1]), -lo)
+	var hop := sin(minf(1.0, u * 1.25) * PI) * 40.0 * size
+	if u >= 0.8:
+		hop = sin((u - 0.8) / 0.2 * PI) * 8.0 * size   # a small bounce
+	s.position = s.position.lerp(to, e) - Vector2(0.0, hop)
+	s.rotation = rot
+	s.scale = Vector2(1.0, sq)
+
+## Parry (the Guard): the blade comes up across the body (or the shield
+## up to the face), takes the blow with a bright clang and a short skid
+## back, holds, then lowers. k 0.15..0.4 is the impact. Returns dx.
+func _parry(k: float) -> float:
+	_arms_idle(0.0, 0.0)
+	var up := smoothstep(0.0, 0.15, k) * (1.0 - smoothstep(0.75, 1.0, k))
+	var hit := 0.0
+	if k > 0.15 and k < 0.5:
+		hit = sin((k - 0.15) / 0.35 * PI)
+	var tor := -0.03 - 0.07 * up - 0.12 * hit
+	_a("torso", tor)
+	_a("head", 0.02 + 0.06 * up - 0.12 * hit)
+	_a("thigh_f", lerpf(-0.15, -0.38, up) - 0.1 * hit - tor)
+	_a("shin_f", lerpf(0.12, 0.38, up) + 0.1 * hit)
+	_a("thigh_b", lerpf(0.11, 0.32, up) + 0.05 * hit - tor)
+	_a("shin_b", lerpf(0.05, 0.2, up) + 0.1 * hit)
+	_a("cape", 0.1 + 0.3 * hit)
+	var pt := ""
+	if parts.has("shield"):
+		# shield up to the face, weapon drawn back low and ready
+		_a("uarm_b", lerpf(ang["uarm_b"], -1.25, up))
+		_a("farm_b", lerpf(ang["farm_b"], -0.55, up))
+		_w("shield", -0.2 * hit)
+		pt = "shield"
+	elif parts.has("weapon"):
+		var w0: float = _wt.get("weapon", 0.0)
+		var wg := PI + 0.25 + 0.35 * hit
+		if kind == "spear" or kind == "hammer":
+			wg = PI + 0.95 + 0.25 * hit       # haft across the body
+		elif kind == "bow":
+			wg = PI - 0.2 + 0.2 * hit
+		_a("uarm_f", lerpf(ang["uarm_f"], -1.15 + 0.15 * hit - tor, up))
+		_a("farm_f", lerpf(ang["farm_f"], -1.05 - 0.1 * hit, up))
+		_w("weapon", lerp_angle(w0, wg, up))
+		_wrist = 0.4
+		if ang.has("uarm_b"):
+			_a("uarm_b", lerpf(ang["uarm_b"], 0.1, up))
+			_a("farm_b", lerpf(ang["farm_b"], -1.7, up))
+		pt = "weapon"
+	_quiet = true
+	_clang = 0.0
+	if k > 0.15 and k < 0.42:
+		_clang = 1.0 - (k - 0.15) / 0.27
+		_clang_part = pt
+	return -12.0 * size * smoothstep(0.15, 0.3, k) * (1.0 - smoothstep(0.6, 1.0, k))
+
+var _clang_part := ""
+
+## The clang of a parried blow: a white-gold star, a ring and sparks.
+func _draw_clang() -> void:
+	if _clang <= 0.0 or not parts.has(_clang_part):
+		return
+	var info: Dictionary = parts[_clang_part]
+	var s: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var p: Vector2
+	if _clang_part == "shield":
+		p = s.position + (sz * 0.5 - info["pivot"]).rotated(s.rotation) + Vector2(sz.x * 0.3, 0.0)
+	else:
+		var ln: float = sz.y - info["pivot"].y
+		p = s.position + Vector2(-sin(s.rotation), cos(s.rotation)) * ln * 0.55
+	_clang_pt = p
+	var c := _clang
+	var g := 1.0 - c
+	var gold := Color(1.0, 0.84, 0.4, c)
+	var white := Color(1.0, 1.0, 0.95, c)
+	_clang_node.draw_circle(p, (10.0 + 50.0 * g) * size, Color(1.0, 0.9, 0.6, 0.25 * c))
+	_clang_node.draw_arc(p, (18.0 + 60.0 * g) * size, 0.0, TAU, 24, gold, 4.0 * size * c + 1.0)
+	for i in 8:
+		var a := i * TAU / 8.0 + 0.2
+		var ln2 := 70.0 if i % 2 == 0 else 40.0
+		var d := Vector2(cos(a), sin(a))
+		var q := PackedVector2Array([p + d * 6.0 * size, p + d.rotated(PI / 2.0) * 5.0 * size, p + d * ln2 * size * (0.5 + 0.8 * g), p + d.rotated(-PI / 2.0) * 5.0 * size])
+		_clang_node.draw_colored_polygon(q, white if i % 2 == 0 else gold)
+	for i in 10:
+		var a2 := i * 2.39996 + 0.5
+		var d2 := Vector2(cos(a2), sin(a2) * 0.8 - 0.3).normalized()
+		var r0 := (30.0 + 110.0 * g) * size * (0.6 + 0.4 * float(i % 3) / 2.0)
+		var a0: Vector2 = p + d2 * r0 + Vector2(0.0, 60.0 * g * g * size)
+		_clang_node.draw_line(a0, a0 - d2 * 16.0 * size, Color(1.0, 0.75, 0.3, c), 3.0 * size)
+	_clang_node.draw_circle(p, (14.0 * c + 3.0) * size, white)
