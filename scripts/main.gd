@@ -2780,10 +2780,6 @@ func v_treasury() -> void:
 			"leaders": ids.append("ldr_" + lid)
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
-	# featured: the Mythic chest leads the War Chests
-	if tr_tab == "chests" and tr_cls == "":
-		ids.erase("pack_obsidian")
-		ids.push_front("pack_obsidian")
 	var grid := GridContainer.new()
 	grid.columns = 2 if vw() >= 700.0 else 1
 	grid.add_theme_constant_override("h_separation", 10)
@@ -2807,6 +2803,19 @@ func _tr_cls(c: String) -> void:
 	tr_cls = c
 	Sfx.play("click")
 	v_treasury()
+
+## An Ascendant champion's own drawn picture, framed like a hero preview.
+func _champ_preview(lid: String, size: float) -> Control:
+	var tr := TextureRect.new()
+	tr.texture = Look.unit_art("ldr_" + lid)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size * 0.95)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#3fe0ff", 2, 8))
+	pc.add_child(tr)
+	return pc
 
 ## A leader's look for a preview, with their weapon finish in hand.
 func _tr_look(lid: String, with_weapon := true) -> Dictionary:
@@ -2864,7 +2873,10 @@ func _tr_card(pid: String) -> Control:
 		"pack", "ldr":
 			var l: Dictionary = Treasury.LEADERS[key]
 			cls = String(l["cls"])
-			hb.add_child(_hero_preview(_tr_look(key), 116.0 if k == "pack" else 104.0, cls))
+			if Treasury.is_champ(key):
+				hb.add_child(_champ_preview(key, 116.0 if k == "pack" else 104.0))
+			else:
+				hb.add_child(_hero_preview(_tr_look(key), 116.0 if k == "pack" else 104.0, cls))
 		"wsk":
 			cls = String(Treasury.WSKINS[key]["cls"])
 			var wp := PanelContainer.new()
@@ -2896,10 +2908,12 @@ func _tr_card(pid: String) -> Control:
 			parts.add_child(_tr_weapon_img(String(l["w"]), 40.0))
 			parts.add_child(_tr_swatch(String(l["fx"]), null, Vector2(72, 40)))
 			info.add_child(parts)
-			info.add_child(rt("[color=#ffffff]%s[/color] · [color=#d7dce6]%s[/color] · [color=#d7dce6]%s[/color]" % [String(l["s"]) + " (Leader)", Treasury.WSKINS[String(l["w"])]["n"], Treasury.EFFECTS[String(l["fx"])]["n"]], 12))
+			info.add_child(rt("[color=#ffffff]%s[/color] · [color=#d7dce6]%s[/color] · [color=#d7dce6]%s[/color]" % [String(l["s"]) + (" (Champion)" if Treasury.is_champ(key) else " (Leader)"), Treasury.WSKINS[String(l["w"])]["n"], Treasury.EFFECTS[String(l["fx"])]["n"]], 12))
 		"ldr":
 			info.add_child(lbl(String(Treasury.LEADERS[key]["t"]), 13, Color("#ffe9b0")))
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
+			if Treasury.is_champ(key):
+				info.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
 		"wsk":
 			info.add_child(lbl("A finish for every %s you carry." % String(Data.ARM_KIND[cls]).to_lower().trim_suffix("s"), 12, Color("#ffe9b0")))
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
@@ -2924,6 +2938,9 @@ func _tr_use_btn(pid: String) -> Button:
 	var key := Treasury.key_of(pid)
 	match k:
 		"ldr", "pack":
+			var lc := String(Treasury.LEADERS[key]["cls"])
+			if Treasury.is_champ(key) and lc != String(Data.S["cls"]):
+				return btn("Owned · For %s heroes" % String(Data.CL[lc]["n"]), v_treasury, "alt", true)
 			if Treasury.worn_leader() == key and (k == "ldr" or (Treasury.skin_of(String(Treasury.LEADERS[key]["cls"])) == String(Treasury.LEADERS[key]["w"]) and Treasury.fx_id() == String(Treasury.LEADERS[key]["fx"]))):
 				return btn("Worn", v_treasury, "alt", true)
 			return btn("Owned · Wear", _tr_wear.bind(pid), "grn")
@@ -3886,7 +3903,7 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await battle.do_turn("skill2")
 	if battle.p["cls"] != Data.S["cls"]:
-		push_error("class not restored after second skill")
+		push_error("class not restored after second skill %s %s %s" % [battle.p["cls"], Data.S["cls"], battle.busy])
 	battle.autopilot = true
 	var bw := 0
 	while panel != "result" and bw < 20000:
@@ -4050,8 +4067,44 @@ func _autotest(shots: bool) -> void:
 		await get_tree().process_frame
 	await _shot("20_button_fx", shots)
 	await _sword_test(shots)
+	await _champ_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Ascendant champions: each one worn by a hero of their class, striking with their signature.
+func _champ_test(shots: bool) -> void:
+	# every Ascendant champion's signature strike (worn by a hero of their class)
+	var keep_cls := String(Data.S["cls"])
+	var keep_look: Dictionary = Look.get_look().duplicate()
+	var keep_fx := String(Data.S.get("wfx", ""))
+	Data.S["wfx"] = ""
+	for lid in Treasury.LEADER_ORDER:
+		if not Treasury.is_champ(lid):
+			continue
+		if not ("ldr_" + lid) in Data.S["owned"]:
+			Data.S["owned"].append("ldr_" + lid)
+		Data.S["cls"] = String(Treasury.LEADERS[lid]["cls"])
+		Treasury.wear_leader(lid)
+		Look.clear_cache()
+		if Treasury.champion() != lid:
+			push_error("champion %s was not worn" % lid)
+		start_battle()
+		battle.p["x"] = battle.e["x"] - (60.0 if lid == "sable" else 22.0)
+		battle.p["y"] = battle.e["y"]
+		battle.e["cd_until"] = battle.t + 30.0
+		await get_tree().create_timer(0.4).timeout
+		battle.do_turn("strike")
+		for i in 3:
+			await get_tree().create_timer(0.07).timeout
+			await _shot("42_champ_%s_%d" % [lid, i], shots)
+		while battle.busy:
+			await get_tree().process_frame
+	Data.S["cls"] = keep_cls
+	Data.S["look"] = keep_look
+	Data.S["wfx"] = keep_fx
+	Look.clear_cache()
+	start_battle()
+	await get_tree().create_timer(0.4).timeout
 
 ## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
 func _sword_test(shots: bool) -> void:

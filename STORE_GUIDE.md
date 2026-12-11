@@ -86,10 +86,31 @@ To sell them for real money:
    | `bundle_frost` | Frost Lord Bundle | $2.99 |
    | `bundle_crown96` | Crown 96 Legendary Bundle | $4.99 |
 
-   **Crown Treasury** (the official store, `scripts/treasury.gd`): 10 leaders, 10 weapon finishes,
-   10 weapon effects and 10 War Chests (leader + weapon + effect). Same kind of one-time products:
+   **Crown Treasury** (the official store, `scripts/treasury.gd`): 15 leaders (5 of them Ascendant
+   champions with their own drawn hero, weapon and signature strike), 15 weapon finishes,
+   15 weapon effects and 15 War Chests (leader + weapon + effect). Same kind of one-time products:
    | Product id | Name | Suggested price |
    |---|---|---|
+   | `pack_ashkar` | Twin Reaper War Chest | $7.99 |
+   | `pack_nox` | Void Lancer War Chest | $7.99 |
+   | `pack_sable` | Crimson Eye War Chest | $7.99 |
+   | `pack_morvane` | Pale Reaper War Chest | $7.99 |
+   | `pack_tharok` | Sunhide War Chest | $7.99 |
+   | `ldr_ashkar` | Ashkar the Twin Reaper | $4.99 |
+   | `ldr_nox` | Nox the Void Lancer | $4.99 |
+   | `ldr_sable` | Sable the Crimson Eye | $4.99 |
+   | `ldr_morvane` | Morvane the Pale Reaper | $4.99 |
+   | `ldr_tharok` | Tharok Sunhide | $4.99 |
+   | `wsk_soulreaper` | Soulreaper Blade | $2.49 |
+   | `wsk_starpiercer` | Starpiercer Glaive | $2.49 |
+   | `wsk_eyeofruin` | Eye of Ruin Bow | $2.49 |
+   | `wsk_gravebloom` | Gravebloom Lance | $2.49 |
+   | `wsk_bonefang` | Bonefang Hammer | $2.49 |
+   | `wfx_spirit` | Spirit Flame | $2.49 |
+   | `wfx_comet` | Cyan Comet | $2.49 |
+   | `wfx_bloodmoon` | Blood Moon | $2.49 |
+   | `wfx_venom` | Venom Wisp | $2.49 |
+   | `wfx_dunefury` | Dune Fury | $2.49 |
    | `pack_aldric` | Dawnbreaker War Chest | $4.99 |
    | `pack_valka` | Stormrider War Chest | $4.99 |
    | `pack_tariq` | Lionheart War Chest | $4.99 |

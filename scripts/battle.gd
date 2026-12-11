@@ -619,6 +619,12 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
 			if _wfx(a) != "":
 				ar["fx"] = _wfx(a)
+			if _sig(a) == "orb":
+				# Sable's eye-staff looses a blood-moon orb from its head
+				var tp := _tip(a)
+				ar["a"] = Vector2(tp.x, tp.y)
+				ar["orb"] = true
+				ar["d"] = 0.26
 			arrows.append(ar)
 			Sfx.play("bow")
 			await _wait(0.22)
@@ -632,7 +638,10 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			Sfx.play("swing")
 			await _wait(0.17)
 			# the weapon effect flashes at the tip as the blow lands
-			if wfx != "" and a["hp"] > 0:
+			var sg := _sig(a)
+			if sg != "" and wfx != "" and a["hp"] > 0:
+				_sig_fx(a, tg, sg, wfx, dir, act == "heavy")
+			elif wfx != "" and a["hp"] > 0:
 				var wk := String(Data.CL[c]["wt"])
 				if wk in ["Spear", "Lance"]:
 					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
@@ -881,6 +890,38 @@ func _wfx(u: Dictionary) -> String:
 	if String(u.get("side", "")) != "p":
 		return ""
 	return Treasury.fx_id()
+
+## The signature strike of the champion the hero wears ("twin", "orb"...), "" if none.
+func _sig(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	var ch := Treasury.champion()
+	return String(Treasury.LEADERS[ch]["sig"]) if ch != "" else ""
+
+## A champion's signature effect as their blow lands.
+func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float, heavy: bool) -> void:
+	var sc := _sc()
+	var pal := "fx:" + wfx
+	var hit := Treasury.fx_hit(wfx)
+	var tip := _tip(a)
+	match sg:
+		"twin":
+			# two spirit-flame crescents crossing in an X
+			_fx_at("crescent", tip + Vector2(-dir * 8.0 * sc, 0.0), {"pal": pal, "dir": dir})
+			_fx_at("crescent", tip + Vector2(-dir * 4.0 * sc, -2.0 * sc), {"pal": pal, "up": true, "dir": dir})
+		"comet":
+			# the glaive drives a comet into the foe
+			_fx_at("thrust", tip, {"pal": pal, "dir": dir})
+			_fx("burst", tg, {"c": hit})
+		"reap":
+			# a wide green reaping arc and a puff of venom on the foe
+			_fx_at("crescent", tip + Vector2(-dir * 10.0 * sc, 0.0), {"pal": pal, "down": true, "dir": dir})
+			_fx("smoke", tg, {"c": hit})
+		"quake":
+			# the cleaver hits the sand and a wave of burning dust rolls on
+			var pa := _upos(a)
+			_fx_at("wave", Vector2(tip.x, pa.y - sc), {"pal": pal, "dir": dir, "to": Vector2(dir * 34.0, 0.0)})
+			shake = maxf(shake, 4.0 if heavy else 3.0)
 
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
 func _track_tip(u: Dictionary) -> void:
@@ -1473,6 +1514,19 @@ func _draw_units() -> void:
 		var q: Vector2 = ar["a"].lerp(ar["b"], k)
 		q.y -= sin(k * PI) * 12.0
 		var d := signf(ar["b"].x - ar["a"].x)
+		if ar.get("orb", false):
+			# a glowing orb with a short tail, no arc
+			q = ar["a"].lerp(ar["b"], k)
+			var op := Treasury.fx_pal(String(ar.get("fx", "bloodmoon")))
+			for i in 5:
+				var tq: Vector2 = ar["a"].lerp(ar["b"], maxf(0.0, k - i * 0.05))
+				var rr := 4.0 - i * 0.6
+				draw_circle(tq, rr + 2.0, Color(op[3], 0.25 * (1.0 - i / 5.0)))
+				draw_circle(tq, rr, Color(op[2], 0.6 * (1.0 - i / 5.0)))
+			draw_circle(q, 6.0, Color(op[3], 0.45))
+			draw_circle(q, 4.0, op[2])
+			draw_circle(q, 2.0, op[0])
+			continue
 		# a short white streak behind the arrow (in the weapon effect's colours if one is worn)
 		if ar.has("fx"):
 			var fp := Treasury.fx_pal(String(ar["fx"]))

@@ -15,13 +15,33 @@ const TIERS := [
 	{"n": "Epic", "c": "#b07ae8"},
 	{"n": "Legendary", "c": "#f2b03a"},
 	{"n": "Mythic", "c": "#ff6a4a"},
+	{"n": "Ascendant", "c": "#3fe0ff"},
 ]
 const KINDS := {"ldr": "Leader", "wsk": "Weapon", "wfx": "Effect", "pack": "War Chest"}
-const PRICES := {"ldr": ["$2.99", "$2.99", "$3.99"], "wsk": ["$1.99", "$1.99", "$2.49"], "wfx": ["$1.49", "$1.49", "$1.99"],
-	"pack": ["$4.99", "$4.99", "$5.99"]}
+const PRICES := {"ldr": ["$2.99", "$2.99", "$3.99", "$4.99"], "wsk": ["$1.99", "$1.99", "$2.49", "$2.49"],
+	"wfx": ["$1.49", "$1.49", "$1.99", "$2.49"], "pack": ["$4.99", "$4.99", "$5.99", "$7.99"]}
 
 # Leaders: look = Look keys put on the hero; w = weapon finish, fx = effect in their War Chest.
+# Ascendant champions (champ): a whole drawn hero of their own with a cut-out
+# rig (assets/art/units/ldr_<id>.png, assets/art/rigs/ldr_<id>.png) holding
+# their signature weapon. Worn only by a hero of their class. sig = their
+# signature strike (Rig pose + battle effect), fx = the effect always on them.
 const LEADERS := {
+	"ashkar": {"n": "Ashkar the Twin Reaper", "s": "Ashkar", "cls": "infantry", "tier": 3, "t": "Bearer of the Spirit Flame",
+		"d": "He walked out of the burning shrine with two sickles and a fire that never went out. Every cut leaves a ghost-light behind.",
+		"champ": true, "sig": "twin", "look": {}, "w": "soulreaper", "fx": "spirit", "pack": "Twin Reaper War Chest"},
+	"nox": {"n": "Nox the Void Lancer", "s": "Nox", "cls": "spears", "tier": 3, "t": "Herald of the Falling Star",
+		"d": "His glaive was forged from a star that fell into the sea. When he thrusts, a comet follows.",
+		"champ": true, "sig": "comet", "look": {}, "w": "starpiercer", "fx": "comet", "pack": "Void Lancer War Chest"},
+	"sable": {"n": "Sable the Crimson Eye", "s": "Sable", "cls": "shooters", "tier": 3, "t": "Witch of the Blood Moon",
+		"d": "She needs no bow. The eye on her staff opens, and the moon's red light strikes for her.",
+		"champ": true, "sig": "orb", "look": {}, "w": "eyeofruin", "fx": "bloodmoon", "pack": "Crimson Eye War Chest"},
+	"morvane": {"n": "Morvane the Pale Reaper", "s": "Morvane", "cls": "knight", "tier": 3, "t": "Lord of the Grave Garden",
+		"d": "Flowers of green poison grow wherever his scythe has passed. He tends them like a gardener.",
+		"champ": true, "sig": "reap", "look": {}, "w": "gravebloom", "fx": "venom", "pack": "Pale Reaper War Chest"},
+	"tharok": {"n": "Tharok Sunhide", "s": "Tharok", "cls": "armored", "tier": 3, "t": "Chieftain of the Burning Sands",
+		"d": "He hunted the sand-wyrm with his bare hands and made a cleaver of its fang. The desert shakes when it lands.",
+		"champ": true, "sig": "quake", "look": {}, "w": "bonefang", "fx": "dunefury", "pack": "Sunhide War Chest"},
 	"aldric": {"n": "Aldric the Dawnbreaker", "s": "Aldric", "cls": "knight", "tier": 1, "t": "Lord of the First Light",
 		"d": "He rode out at sunrise against a host ten times his number, and the dawn rode with him.",
 		"look": {"outfit": "dawn", "cloak": "dawn", "acc": "sun_crown", "hairc": "blond", "hair": "short"},
@@ -63,11 +83,21 @@ const LEADERS := {
 		"look": {"outfit": "obsidian", "cloak": "void", "acc": "void_crown", "hairc": "black", "hair": "short"},
 		"w": "voidrock", "fx": "void", "pack": "Void Gate War Chest"},
 }
-const LEADER_ORDER := ["aldric", "valka", "tariq", "mei", "harun", "ingrid", "saba", "rook", "bastion", "obsidian"]
+const LEADER_ORDER := ["ashkar", "nox", "sable", "morvane", "tharok", "aldric", "valka", "tariq", "mei", "harun", "ingrid", "saba", "rook", "bastion", "obsidian"]
 
 # Weapon finishes. m = metal (light, mid, dark), a = colour that replaces wraps,
 # gems and paint. Works on every weapon of the class's kind.
 const WSKINS := {
+	"soulreaper": {"n": "Soulreaper Blade", "cls": "infantry", "tier": 3, "m": ["#e8fff8", "#7fd8c8", "#1e4a4a"], "a": "#5ff0d0",
+		"d": "Pale steel with a teal spirit-flame burning along the edge."},
+	"starpiercer": {"n": "Starpiercer Glaive", "cls": "spears", "tier": 3, "m": ["#e8f4ff", "#6a8ac8", "#141e3e"], "a": "#5fd8ff",
+		"d": "Night-black shaft, a head of fallen-star crystal that glows cyan."},
+	"eyeofruin": {"n": "Eye of Ruin Bow", "cls": "shooters", "tier": 3, "m": ["#ffd8d0", "#a83a3a", "#2a0a10"], "a": "#ff3a4a",
+		"d": "Blood-red wood with a crimson eye set in the grip that never blinks."},
+	"gravebloom": {"n": "Gravebloom Lance", "cls": "knight", "tier": 3, "m": ["#f0f0f8", "#8a8aa8", "#24243a"], "a": "#9aff4a",
+		"d": "Grave-iron wound with thorny vines whose flowers drip green venom."},
+	"bonefang": {"n": "Bonefang Hammer", "cls": "armored", "tier": 3, "m": ["#fff8e0", "#e8d0a0", "#6a4a2a"], "a": "#f28a1e",
+		"d": "Wyrm bone bound with sun-dyed leather, warm as desert stone."},
 	"dawnbreaker": {"n": "Dawnbreaker Lance", "cls": "knight", "tier": 1, "m": ["#fffbe8", "#f6d77a", "#b0801e"], "a": "#ffffff",
 		"d": "White gold that glows like the first light over the hills."},
 	"stormcaller": {"n": "Stormcaller Lance", "cls": "knight", "tier": 0, "m": ["#e8f4ff", "#8fb4e8", "#3a5a9a"], "a": "#fff27a",
@@ -93,6 +123,16 @@ const WSKINS := {
 # Weapon effects. pal = trail colours (edge, bright, body, deep, spark), the same
 # shape as the move palettes in vfx.gd. hit = colour of the hit slash and sparks.
 const EFFECTS := {
+	"spirit": {"n": "Spirit Flame", "tier": 3, "pal": ["#ffffff", "#d8fff6", "#5ff0d0", "#0e6a7a", "#aaffee"], "hit": "#5ff0d0",
+		"d": "Teal ghost-fire follows every cut and flickers where it lands."},
+	"comet": {"n": "Cyan Comet", "tier": 3, "pal": ["#ffffff", "#e0f8ff", "#5fd8ff", "#1a3ad8", "#ffffff"], "hit": "#7fe8ff",
+		"d": "A streak of starlight with a burning comet tail."},
+	"bloodmoon": {"n": "Blood Moon", "tier": 3, "pal": ["#ffe8e0", "#ff7a6a", "#d81e2a", "#4a0a14", "#ffb0a0"], "hit": "#ff3a4a",
+		"d": "Crimson moonlight bleeds from every strike."},
+	"venom": {"n": "Venom Wisp", "tier": 3, "pal": ["#f4ffe0", "#c8ff6a", "#6ad82a", "#1a5a1a", "#e8ff9a"], "hit": "#9aff4a",
+		"d": "Green poison mist curls behind the blade like smoke."},
+	"dunefury": {"n": "Dune Fury", "tier": 3, "pal": ["#fffbe0", "#ffd27a", "#f28a1e", "#8a3a10", "#fff27a"], "hit": "#ffb12a",
+		"d": "Burning sand and sun-fire burst from every blow."},
 	"solar": {"n": "Solar Flare", "tier": 1, "pal": ["#ffffff", "#fff6c8", "#ffd24a", "#f28a1e", "#ffffff"], "hit": "#ffd24a",
 		"d": "Every swing leaves a golden streak of sunlight."},
 	"thunder": {"n": "Thunder Arc", "tier": 0, "pal": ["#ffffff", "#eaf8ff", "#9fdcff", "#4c6aff", "#fff27a"], "hit": "#9fdcff",
@@ -195,6 +235,8 @@ static func worn_leader() -> String:
 static func wear_leader(id: String) -> void:
 	if Data.S == null or not LEADERS.has(id) or not owns("ldr_" + id):
 		return
+	if is_champ(id) and String(LEADERS[id]["cls"]) != String(Data.S.get("cls", "")):
+		return  # a champion only takes the place of a hero of their class
 	var look := Look.get_look()
 	var l: Dictionary = LEADERS[id]["look"]
 	for k in l:
@@ -225,7 +267,32 @@ static func fx_id() -> String:
 	if Data.S == null:
 		return ""
 	var id := String(Data.S.get("wfx", ""))
-	return id if EFFECTS.has(id) and owns("wfx_" + id) else ""
+	if EFFECTS.has(id) and owns("wfx_" + id):
+		return id
+	# a worn champion always carries their own effect
+	var ch := champion()
+	return String(LEADERS[ch]["fx"]) if ch != "" else ""
+
+static func is_champ(id: String) -> bool:
+	return LEADERS.has(id) and bool(LEADERS[id].get("champ", false))
+
+## The champion this look puts on a hero of class cls ("" when none: not a
+## champion, not owned, or another class).
+static func champ_for(look: Dictionary, cls: String) -> String:
+	var id := String(look.get("leader", ""))
+	if not is_champ(id) or String(LEADERS[id]["cls"]) != cls or not owns("ldr_" + id):
+		return ""
+	return id
+
+## The champion the current hero is wearing, "" if none.
+static func champion() -> String:
+	if Data.S == null:
+		return ""
+	return champ_for(Look.get_look(), String(Data.S.get("cls", "")))
+
+## Signature strike of a rig ("ldr_ashkar" -> "twin"), "" for everyone else.
+static func sig_of_rig(rid: String) -> String:
+	return String(RigData.RIGS.get(rid, {}).get("sig", ""))
 
 static func set_fx(id: String) -> void:
 	if Data.S == null:
