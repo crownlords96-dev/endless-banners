@@ -1,5 +1,6 @@
-## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x420 --script tools/rig_preview.gd -- out_dir [rig_id]
-## Frames of a cut-out rig: walk, idle, attack and cheer side by side.
+## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x420 --script tools/rig_preview.gd -- out_dir [rig_id|all] [anim] [speed]
+## Frames of cut-out rigs. One rig: walk, idle, attack and cheer side by side.
+## "all": every rig in RigData doing one animation (default walk).
 extends SceneTree
 
 func _init() -> void:
@@ -9,25 +10,40 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else "/tmp"
 	var id := args[1] if args.size() > 1 else "hero_knight"
+	var vs := root.get_visible_rect().size
 	var bg := ColorRect.new()
 	bg.color = Color("#2b3a2a")
-	bg.size = Vector2(960, 420)
+	bg.size = vs
 	root.add_child(bg)
-	var anims := ["walk", "idle", "attack", "cheer"]
-	if args.has("speed"):
+	var ids := []
+	var anims := []
+	if id == "all":
+		var an := args[2] if args.size() > 2 else "walk"
+		for r in RigData.RIGS.keys():
+			ids.append(r)
+			anims.append(an)
+	elif args.has("speed"):
+		ids = [id, id]
 		anims = ["walk_old", "walk"]
+	else:
+		ids = [id, id, id, id]
+		anims = ["walk", "idle", "attack", "cheer"]
+	var cols := mini(ids.size(), 6)
+	var rows := int(ceil(ids.size() / float(cols)))
+	var cw := vs.x / cols
+	var ch := vs.y / rows
 	var rigs := []
-	for i in anims.size():
+	for i in ids.size():
 		var r := Rig.new()
-		r.build(id)
-		var sc := 340.0 / r.height
+		r.build(ids[i])
+		var sc := ch * 0.8 / r.height
 		r.scale = Vector2(sc, sc)
-		r.position = Vector2(130 + i * 230, 395)
+		r.position = Vector2(cw * (i % cols) + cw * 0.4, ch * (i / cols) + ch * 0.95)
 		root.add_child(r)
 		rigs.append(r)
 	for f in 40:
 		var t := f / 20.0
-		for i in anims.size():
+		for i in rigs.size():
 			var k := fmod(t, 1.0)
 			if anims[i] == "walk_old":
 				rigs[i].pose("walk", k, t * 9.0 / 10.5)

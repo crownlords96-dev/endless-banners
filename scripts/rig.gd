@@ -1,18 +1,25 @@
 ## Cut-out character with bones (Spine/Rive style): head, torso, cape, two arms
-## (upper + forearm), two legs (thigh + shin), weapon. The parts come from
-## assets/art/rigs/<id>.png, laid out by tools/build_rig.py (RigData).
+## (upper + forearm), two legs (thigh + shin), the held item and an off-hand
+## shield. The parts come from assets/art/rigs/<id>.png, laid out by
+## tools/build_rig.py (RigData).
 ## Angles are radians relative to the parent bone, positive = clockwise.
+## A held item is drawn with its business end pointing down from the grip, so
+## its world angle w points that end along (-sin w, cos w): -PI/2 = forward.
 ## The rig faces right; its origin is the ground point between the feet.
 class_name Rig
 extends Node2D
 
 const BACK := Color(0.74, 0.74, 0.82)
+const BODY := ["head", "torso", "thigh_f", "thigh_b", "shin_f", "shin_b"]
 
-var parts := {}      # name -> {spr, pivot, parent, at}
+var parts := {}      # name -> {spr, pivot, parent, at, size}
 var order: Array = []  # parents before children
 var ang := {}
-var height := 1.0    # rest height in atlas pixels (feet to top of head)
-var ground := 0.0    # rest y of the soles below the root pivot
+var kind := "sword"
+var size := 1.0
+var height := 1.0    # rest height in atlas pixels (soles to top of head)
+var ground := 0.0
+var _wt := {}        # held items: wanted world angle
 
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
@@ -25,6 +32,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	var d: Dictionary = RigData.RIGS[id]
+	kind = String(d.get("kind", "sword"))
+	size = float(d.get("size", 1.0))
 	for p in d["parts"]:
 		var s := Sprite2D.new()
 		s.texture = tex
@@ -36,11 +45,10 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		s.offset = -pv
 		var n := String(p["n"])
-		if n.ends_with("_b"):
-			s.modulate = BACK
+		if n.ends_with("_b") or n == "shield":
+			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
 		add_child(s)
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": Vector2(p["at"][0], p["at"][1]), "size": Vector2(r[2], r[3])}
-	# parents first
 	var left: Array = parts.keys()
 	while not left.is_empty():
 		for n in left.duplicate():
@@ -51,35 +59,37 @@ func build(id: String, tex: Texture2D = null) -> void:
 	ang.clear()
 	for n in order:
 		ang[n] = 0.0
-	# rest pose: measure the height and where the soles are
-	var w := _solve(Vector2.ZERO, 0.0)
+	# rest pose: height from the body alone (a spear hanging down does not count)
+	var w := _solve(Vector2.ZERO)
 	var top := INF
 	var bot := -INF
-	for n in order:
+	for n in BODY:
+		if not parts.has(n):
+			continue
 		var info: Dictionary = parts[n]
 		var pos: Vector2 = w[n][0]
-		var sz: Vector2 = info["size"]
 		top = minf(top, pos.y - info["pivot"].y)
-		bot = maxf(bot, pos.y - info["pivot"].y + sz.y)
+		bot = maxf(bot, pos.y - info["pivot"].y + info["size"].y)
 	ground = bot
-	height = bot - top
+	height = (bot - top) / size
 
-## Forward kinematics: world pivot position and angle of every part.
-func _solve(root_pos: Vector2, root_ang: float) -> Dictionary:
+func _solve(root_pos: Vector2) -> Dictionary:
 	var w := {}
 	for n in order:
 		var info: Dictionary = parts[n]
 		var par: String = info["parent"]
 		if par == "":
-			w[n] = [root_pos, root_ang + ang[n]]
+			w[n] = [root_pos, ang[n]]
 		else:
 			var pw: Array = w[par]
 			var pinfo: Dictionary = parts[par]
 			var rel: Vector2 = (info["at"] - pinfo["pivot"]).rotated(pw[1])
-			w[n] = [pw[0] + rel, pw[1] + ang[n]]
+			var aa: float = ang[n]
+			if _wt.has(n):
+				aa = float(_wt[n]) - pw[1]
+			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
-## The lowest point of a shin (sole) for the current angles.
 func _sole(w: Dictionary, n: String) -> float:
 	if not w.has(n):
 		return 0.0
@@ -95,10 +105,55 @@ func _a(n: String, v: float) -> void:
 	if ang.has(n):
 		ang[n] = v
 
+## The held item (or shield) at this world angle, whatever the arm does.
+func _w(n: String, world: float) -> void:
+	if ang.has(n):
+		_wt[n] = world
+
+## Arms and the held item for this kind of weapon. s = walk swing (-1..1),
+## br = breathing.
+func _arms_idle(s: float, br: float) -> void:
+	match kind:
+		"spear":
+			_a("uarm_f", -0.15 + 0.08 * s + 0.03 * br)
+			_a("farm_f", -1.25)
+			_w("weapon", -1.42 + 0.03 * s)
+			_a("uarm_b", -0.75 - 0.08 * s)
+			_a("farm_b", -0.9)
+		"hammer":
+			_a("uarm_f", -0.25 + 0.15 * s + 0.03 * br)
+			_a("farm_f", -1.15)
+			_w("weapon", -2.75 + 0.06 * s)
+			_a("uarm_b", 0.15 - 0.35 * s)
+			_a("farm_b", -0.35 - 0.2 * maxf(0.0, s))
+		"bow":
+			_a("uarm_f", -0.25 + 0.3 * s + 0.03 * br)
+			_a("farm_f", -0.55)
+			_w("weapon", 0.2)
+			_a("uarm_b", 0.1 - 0.4 * s)
+			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
+		"potion":
+			_a("uarm_f", -0.55 + 0.05 * br)
+			_a("farm_f", -1.35 + 0.06 * sin(br * 2.0))
+			_w("weapon", 0.0)
+			_a("uarm_b", 0.12 - 0.3 * s)
+			_a("farm_b", -0.3)
+		_:
+			_a("uarm_f", -0.3 + 0.2 * s + 0.04 * br)
+			_a("farm_f", -1.0 - 0.15 * maxf(0.0, -s))
+			_w("weapon", -2.1)
+			_a("uarm_b", 0.18 - 0.45 * s - 0.03 * br)
+			_a("farm_b", -0.4 - 0.3 * maxf(0.0, s))
+	if parts.has("shield"):
+		_a("uarm_b", -0.55 - 0.1 * s)
+		_a("farm_b", -1.1)
+		_w("shield", 0.0)
+
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
 func pose(a: String, k: float, time: float) -> void:
 	for n in ang:
 		ang[n] = 0.0
+	_wt.clear()
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -111,11 +166,7 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("shin_f", 0.12)
 			_a("thigh_b", 0.14)
 			_a("shin_b", 0.05)
-			_a("uarm_f", -0.35 + 0.04 * br)
-			_a("farm_f", -1.0)
-			_a("weapon", -0.75)
-			_a("uarm_b", 0.18 - 0.03 * br)
-			_a("farm_b", -0.35)
+			_arms_idle(0.0, br)
 			_a("cape", 0.06 + 0.03 * sin(time * 1.7))
 		"walk":
 			var p := time * 10.5
@@ -125,49 +176,23 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("thigh_b", 0.5 * s)
 			_a("shin_f", 0.12 + 0.75 * maxf(0.0, c))
 			_a("shin_b", 0.12 + 0.75 * maxf(0.0, -c))
-			_a("uarm_f", -0.3 + 0.2 * s)
-			_a("farm_f", -0.95 - 0.15 * maxf(0.0, -s))
-			_a("weapon", -0.75)
-			_a("uarm_b", -0.45 * s)
-			_a("farm_b", -0.35 - 0.3 * maxf(0.0, s))
+			_arms_idle(s, 0.0)
 			_a("torso", -0.06)
 			_a("head", 0.03)
 			_a("cape", 0.2 + 0.08 * sin(p * 2.0))
+			_a("quiver", 0.05 * s)
+			_a("pack", 0.04 * s)
 		"attack":
-			# wind up over the shoulder, then cut down and through
-			var wind := clampf(k / 0.35, 0.0, 1.0)
-			var cut := clampf((k - 0.35) / 0.25, 0.0, 1.0)
-			var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
-			var u := lerpf(lerpf(-0.35, 2.7, wind), -1.25, cut)
-			var f := lerpf(lerpf(-1.0, -0.9, wind), -0.15, cut)
-			var wv := lerpf(lerpf(-0.75, -0.2, wind), -1.35, cut)
-			lean = lerpf(lerpf(0.0, 0.08, wind), -0.2, cut)
-			dx = lerpf(lerpf(0.0, -4.0, wind), 10.0, cut)
-			u = lerpf(u, -0.35, back)
-			f = lerpf(f, -1.0, back)
-			wv = lerpf(wv, -0.75, back)
-			lean = lerpf(lean, 0.0, back)
-			dx = lerpf(dx, 0.0, back)
-			_a("uarm_f", u)
-			_a("farm_f", f)
-			_a("weapon", wv)
-			_a("uarm_b", lerpf(0.2, -0.6, cut))
-			_a("farm_b", -0.5)
-			var st := cut * (1.0 - back)
-			_a("thigh_f", -0.12 - 0.45 * st)
-			_a("shin_f", 0.12 + 0.3 * st)
-			_a("thigh_b", 0.14 + 0.35 * st)
-			_a("shin_b", 0.05 + 0.25 * st)
-			_a("cape", 0.1 + 0.3 * cut * (1.0 - back))
+			_attack(k)
+			lean = _lean
+			dx = _dx
 		"hit":
 			var h := sin(k * PI)
+			_arms_idle(0.0, 0.0)
 			lean = 0.22 * h
 			dx = -6.0 * h
 			_a("head", 0.25 * h)
-			_a("uarm_f", -0.35 + 0.8 * h)
-			_a("farm_f", -1.0)
-			_a("weapon", -0.75)
-			_a("uarm_b", 0.5 * h)
+			_a("uarm_f", ang["uarm_f"] + 0.6 * h if ang.has("uarm_f") else 0.0)
 			_a("thigh_f", -0.12 - 0.2 * h)
 			_a("thigh_b", 0.14 + 0.1 * h)
 			_a("shin_b", 0.05 + 0.3 * h)
@@ -176,9 +201,11 @@ func pose(a: String, k: float, time: float) -> void:
 			lift = j * 14.0
 			_a("uarm_f", -2.9 + 0.15 * sin(time * 12.0))
 			_a("farm_f", -0.2)
-			_a("weapon", -0.1)
+			_w("weapon", -3.0 if kind != "bow" else -0.1)
 			_a("uarm_b", -0.6)
 			_a("farm_b", -1.2)
+			if parts.has("shield"):
+				_w("shield", 0.0)
 			_a("thigh_f", -0.25 * j)
 			_a("shin_f", 0.4 * j)
 			_a("thigh_b", 0.2 * j)
@@ -187,24 +214,136 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("cape", 0.15 + 0.2 * j)
 		"die":
 			var q := clampf(k, 0.0, 1.0)
+			_arms_idle(0.0, 0.0)
 			_a("uarm_f", 0.8 * q)
 			_a("farm_f", -0.3)
-			_a("weapon", -0.75 + 1.4 * q)
 			_a("uarm_b", 0.6 * q)
 			_a("head", 0.3 * q)
 			_a("thigh_f", -0.4 * q)
 			_a("shin_f", 0.6 * q)
 			_a("shin_b", 0.4 * q)
 		_:
-			pass
+			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
-	# put the root so the lower sole touches the ground (y = 0)
-	var w := _solve(Vector2.ZERO, 0.0)
+	_place(dx, lift)
+
+var _lean := 0.0
+var _dx := 0.0
+
+## The weapon's own strike: sword and hammer chop over the shoulder, the spear
+## thrusts, the bow draws and looses.
+func _attack(k: float) -> void:
+	var wind := clampf(k / 0.35, 0.0, 1.0)
+	var hit := clampf((k - 0.35) / 0.25, 0.0, 1.0)
+	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
+	var st := hit * (1.0 - back)
+	_arms_idle(0.0, 0.0)
+	match kind:
+		"spear":
+			_a("uarm_f", lerpf(lerpf(-0.15, 0.35, wind), -1.25, st))
+			_a("farm_f", lerpf(lerpf(-1.25, -1.6, wind), -0.25, st))
+			_w("weapon", -1.5)
+			_a("uarm_b", lerpf(-0.75, -1.2, st))
+			_a("farm_b", lerpf(-0.9, -0.4, st))
+			_lean = lerpf(0.06 * wind, -0.22, st)
+			_dx = lerpf(-4.0 * wind, 16.0, st)
+		"bow":
+			var draw := clampf(k / 0.55, 0.0, 1.0) * (1.0 - back)
+			_a("uarm_f", lerpf(-0.25, -1.5, minf(1.0, draw * 2.0)))
+			_a("farm_f", lerpf(-0.55, -0.05, minf(1.0, draw * 2.0)))
+			_w("weapon", lerpf(0.2, 0.0, minf(1.0, draw * 2.0)))
+			_a("uarm_b", lerpf(0.1, -1.55, minf(1.0, draw * 2.0)))
+			_a("farm_b", lerpf(-0.4, -1.5 - 0.8 * draw, minf(1.0, draw * 2.0)))
+			if k > 0.6 and k < 0.8:
+				_a("farm_b", -0.9)
+			_lean = 0.05 * draw
+			_dx = -2.0 * draw
+		_:
+			var heavy := 1.0 if kind == "hammer" else 0.0
+			_a("uarm_f", lerpf(lerpf(-0.3, 2.7, wind), -1.25 + 0.4 * heavy, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.9, wind), -0.15, hit))
+			_w("weapon", lerpf(lerpf(-2.1 - 0.65 * heavy, -3.75, wind), -1.1 + 0.5 * heavy, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1 if heavy == 0.0 else -2.75, back))
+			_a("uarm_b", lerpf(0.2, -0.6, st) if not parts.has("shield") else -0.55)
+			_lean = lerpf(0.08 * wind, -0.2 - 0.08 * heavy, hit) * (1.0 - back)
+			_dx = lerpf(-4.0 * wind, 10.0, hit) * (1.0 - back)
+	_a("thigh_f", -0.12 - 0.45 * st)
+	_a("shin_f", 0.12 + 0.3 * st)
+	_a("thigh_b", 0.14 + 0.35 * st)
+	_a("shin_b", 0.05 + 0.25 * st)
+	_a("cape", 0.1 + 0.3 * st)
+
+## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
+func move_pose(m: String, k: float, time: float) -> void:
+	for n in ang:
+		ang[n] = 0.0
+	_wt.clear()
+	_arms_idle(0.0, 0.0)
+	var s := sin(k * PI)
+	var lean := 0.0
+	var lift := 0.0
+	var dx := 0.0
+	match m:
+		"thrust":
+			_a("uarm_f", lerpf(0.3, -1.35, s))
+			_a("farm_f", lerpf(-1.6, -0.1, s))
+			_w("weapon", -1.55)
+			lean = -0.25 * s
+			dx = 20.0 * s
+			_a("thigh_f", -0.6 * s)
+			_a("shin_f", 0.3 * s)
+			_a("thigh_b", 0.45 * s)
+		"rise":
+			_a("uarm_f", lerpf(0.4, -2.8, k))
+			_a("farm_f", -0.3)
+			_w("weapon", lerpf(-0.5, -3.1, k))
+			lift = 24.0 * s
+			lean = lerpf(0.1, -0.1, k)
+			_a("thigh_f", -0.5 * s)
+			_a("shin_f", 0.8 * s)
+			_a("shin_b", 0.6 * s)
+		"slam":
+			var up := clampf(k / 0.45, 0.0, 1.0)
+			var down := clampf((k - 0.45) / 0.2, 0.0, 1.0)
+			_a("uarm_f", lerpf(lerpf(-0.3, 2.9, up), -1.0, down))
+			_a("uarm_b", lerpf(lerpf(0.1, 2.6, up), -0.8, down))
+			_a("farm_f", -0.3)
+			_a("farm_b", -0.4)
+			_w("weapon", lerpf(lerpf(-2.1, -4.0, up), -0.6, down))
+			lift = 18.0 * sin(up * PI) * (1.0 - down)
+			lean = -0.25 * down
+			_a("thigh_f", -0.6 * down)
+			_a("shin_f", 0.9 * down)
+			_a("thigh_b", 0.3 * down)
+			_a("shin_b", 0.9 * down)
+		"cast":
+			_a("uarm_f", lerpf(-0.3, -2.3, s))
+			_a("farm_f", lerpf(-1.0, -0.4, s))
+			_a("uarm_b", lerpf(0.1, -2.0, s))
+			_a("farm_b", -0.6)
+			_a("head", -0.15 * s)
+			lift = 6.0 * s
+			_a("cape", 0.4 * s)
+		"spin":
+			_attack(fmod(k * 1.4, 1.0))
+			lean = _lean
+			_a("cape", 0.6)
+		_:
+			pose("attack", k, time)
+			return
+	_a("torso", ang.get("torso", 0.0) + lean)
+	_place(dx, lift)
+
+## Put the root so the lower sole touches the ground (y = 0), then lay out.
+func _place(dx: float, lift: float) -> void:
+	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if low == 0.0:
 		low = ground
-	var root := Vector2(dx, -low - lift)
-	w = _solve(root, 0.0)
+	w = _solve(Vector2(dx, -low - lift))
 	for n in order:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]

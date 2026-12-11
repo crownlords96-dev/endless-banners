@@ -1,12 +1,14 @@
-"""Cut a cut-out parts sheet (AI-drawn, flat green background) into a rig for
-scripts/rig.gd: assets/art/rigs/<id>.png (packed parts atlas) + scripts/rig_data.gd.
+"""Cut AI-drawn cut-out parts sheets (tools/rig_src/<id>.png, keyed to alpha at
+half size by tools/rig_key.py) into rigs for scripts/rig.gd:
+assets/art/rigs/<id>.png (packed atlas) + scripts/rig_data.gd (RigData).
 
-Each rig spec names the parts by roughly where they sit on the sheet, the joint
-(pivot) of every part in sheet pixels relative to its own box, where it hangs on
-its parent, and the draw order. Skin-coloured "cut" caps at joints are painted
-over so a bent elbow or knee never shows a pink stump.
+A spec only says which piece is which (a point inside it), what the held item
+is and a few proportions; joints are found from the shapes: limbs hang
+straight down on the sheet, so a joint is the middle of the piece near its top
+or bottom. Skin-coloured "cut" caps at joints are painted over, so a bent knee
+never shows a pink stump.
 
-    python3 tools/build_rig.py            # every rig in SPECS
+    python3 tools/build_rig.py [id ...]
 """
 import json
 import sys
@@ -19,80 +21,170 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools/rig_src"
 OUT = ROOT / "assets/art/rigs"
-SCALE = 0.5          # sheet pixels -> atlas pixels
 
-# part: (sheet point inside the piece, pivot in the piece box, parent, attach point in the
-#        parent's box, z, cap boxes to paint over [x0, y0, x1, y1, shade])
+# parts: name -> point on the sheet. Pairs list the front piece first.
+# kind: sword | spear | hammer | bow | potion. flip: the held item's business
+# end is drawn at the top (turned so it points down from the grip).
+# hip: hip height as a fraction of the torso piece. size: height multiplier.
 SPECS = {
-    "hero_knight": {
-        "root": "torso",
-        "parts": {
-            "cape":    [(565, 176), (40, 12), "torso", (60, 20), 0, []],
-            "uarm_b":  [(934, 140), (40, 26), "torso", (34, 92), 1, [(0, 120, 80, 165, "metal")]],
-            "farm_b":  [(180, 490), (31, 14), "uarm_b", (40, 150), 2, [(0, 0, 62, 34, "metal")]],
-            "thigh_b": [(459, 500), (53, 14), "torso", (96, 214), 3, [(0, 0, 106, 30, "cloth"), (0, 186, 106, 214, "cloth")]],
-            "shin_b":  [(778, 510), (45, 16), "thigh_b", (50, 198), 4, [(0, 0, 122, 60, "boot")]],
-            "thigh_f": [(315, 500), (53, 14), "torso", (118, 216), 5, [(0, 0, 106, 30, "cloth"), (0, 186, 106, 214, "cloth")]],
-            "shin_f":  [(629, 510), (50, 16), "thigh_f", (47, 198), 6, [(0, 0, 116, 60, "boot")]],
-            "head":    [(108, 140), (92, 188), "torso", (102, 34), 7, []],
-            "torso":   [(344, 180), (110, 214), "", (0, 0), 8, [(5, 60, 70, 125, "metal")]],
-            "uarm_f":  [(777, 140), (40, 26), "torso", (40, 96), 9, [(0, 120, 80, 165, "metal")]],
-            "weapon":  [(940, 480), (63, 88), "farm_f", (34, 158), 10, []],
-            "farm_f":  [(57, 490), (31, 14), "uarm_f", (36, 150), 11, [(0, 0, 67, 34, "metal")]],
-        },
-    },
+    "hero_knight": dict(kind="sword", parts=dict(head=(54, 67), torso=(172, 90), cape=(282, 88), uarm_f=(388, 69), uarm_b=(467, 69), farm_f=(28, 246), farm_b=(90, 246), thigh_f=(157, 251), thigh_b=(229, 251), shin_f=(314, 256), shin_b=(389, 256), weapon=(470, 238))),
+    "hero_infantry": dict(kind="sword", parts=dict(head=(56, 69), torso=(155, 85), cape=(246, 73), uarm_f=(326, 81), uarm_b=(378, 81), farm_f=(430, 83), farm_b=(477, 83), thigh_f=(36, 247), thigh_b=(103, 247), shin_f=(185, 252), shin_b=(259, 252), weapon=(339, 248), shield=(442, 251))),
+    "hero_spears": dict(kind="spear", flip=True, parts=dict(head=(54, 88), torso=(166, 104), cape=(265, 95), uarm_f=(361, 94), uarm_b=(415, 94), farm_f=(34, 265), farm_b=(90, 265), thigh_f=(165, 265), thigh_b=(228, 265), shin_f=(315, 265), shin_b=(393, 265), weapon=(483, 171))),
+    "hero_shooters": dict(kind="bow", parts=dict(head=(66, 83), torso=(181, 88), quiver=(269, 84), uarm_f=(333, 83), uarm_b=(396, 83), farm_f=(32, 257), farm_b=(97, 257), thigh_f=(169, 257), thigh_b=(234, 257), shin_f=(318, 254), shin_b=(395, 254), weapon=(481, 171))),
+    "hero_armored": dict(kind="hammer", flip=True, size=1.06, parts=dict(head=(59, 72), torso=(180, 90), cape=(299, 86), uarm_f=(407, 83), uarm_b=(477, 83), farm_f=(35, 254), farm_b=(89, 254), thigh_f=(156, 252), thigh_b=(216, 252), shin_f=(293, 254), shin_b=(359, 254), weapon=(448, 240))),
+    "foe_knight": dict(kind="sword", parts=dict(head=(64, 69), torso=(184, 87), cape=(307, 89), uarm_f=(414, 77), uarm_b=(481, 77), farm_f=(34, 250), farm_b=(92, 250), thigh_f=(156, 253), thigh_b=(220, 253), shin_f=(295, 253), shin_b=(360, 253), weapon=(448, 243))),
+    "foe_infantry": dict(kind="sword", flip=True, parts=dict(head=(63, 77), torso=(178, 82), cape=(291, 76), uarm_f=(387, 79), uarm_b=(463, 79), farm_f=(31, 239), farm_b=(87, 239), thigh_f=(144, 241), thigh_b=(203, 241), shin_f=(267, 246), shin_b=(331, 246), weapon=(389, 244), shield=(464, 243))),
+    "foe_spears": dict(kind="spear", flip=True, parts=dict(head=(53, 90), torso=(162, 97), cape=(281, 93), uarm_f=(374, 89), uarm_b=(434, 89), farm_f=(41, 261), farm_b=(99, 261), thigh_f=(178, 258), thigh_b=(245, 258), shin_f=(329, 261), shin_b=(403, 261), weapon=(487, 172))),
+    "foe_shooters": dict(kind="bow", parts=dict(head=(51, 72), torso=(144, 79), cape=(250, 85), quiver=(457, 241), uarm_f=(337, 70), uarm_b=(389, 70), farm_f=(447, 74), farm_b=(493, 74), thigh_f=(39, 243), thigh_b=(100, 243), shin_f=(182, 254), shin_b=(260, 253), weapon=(361, 232))),
+    "foe_armored": dict(kind="hammer", flip=True, size=1.08, wscale=0.7, parts=dict(head=(62, 67), torso=(186, 77), cape=(319, 79), uarm_f=(63, 191), uarm_b=(152, 191), farm_f=(265, 193), farm_b=(339, 193), thigh_f=(66, 288), thigh_b=(155, 288), shin_f=(266, 286), shin_b=(351, 286), weapon=(455, 172))),
+    "npc_smith": dict(kind="hammer", flip=True, hip=0.55, size=1.04, parts=dict(head=(59, 80), torso=(172, 97), uarm_f=(268, 81), uarm_b=(337, 81), farm_f=(409, 90), farm_b=(472, 90), thigh_f=(56, 264), thigh_b=(133, 264), shin_f=(239, 264), shin_b=(333, 265), weapon=(438, 261))),
+    "npc_merchant": dict(kind="potion", hip=0.5, parts=dict(head=(67, 91), torso=(191, 101), pack=(327, 103), uarm_f=(425, 96), uarm_b=(481, 96), farm_f=(37, 267), farm_b=(96, 267), thigh_f=(160, 266), thigh_b=(225, 266), shin_f=(306, 267), shin_b=(387, 267), weapon=(461, 265))),
 }
 
-SHADES = {"metal": (88, 92, 104), "cloth": (60, 30, 70), "boot": (62, 34, 20)}
+# back to front
+ORDER = ["pack", "quiver", "cape", "uarm_b", "farm_b", "thigh_b", "shin_b", "thigh_f", "shin_f",
+         "head", "torso", "shield", "uarm_f", "weapon", "farm_f"]
+GRIP = {"sword": None, "spear": 0.42, "hammer": 0.12, "bow": 0.5, "potion": 0.45}
 
 
-def is_skin(a):
-    r, g, b = a[..., 0].astype(int), a[..., 1].astype(int), a[..., 2].astype(int)
-    return (r > 190) & (g > 140) & (g < 220) & (b > 110) & (b < 195) & (r - b > 40)
+def is_skin(p):
+    r, g, b = p[..., 0].astype(int), p[..., 1].astype(int), p[..., 2].astype(int)
+    return (r > 170) & (g > 120) & (g < 225) & (b > 90) & (b < 200) & (r - b > 35) & (r - g > 12) & (r - g < 75)
 
 
-def build(rid, spec):
-    sheet = np.asarray(Image.open(SRC / f"{rid}.png").convert("RGB")).astype(np.float32)
-    rgb = sheet.astype(int)
-    green = (rgb[..., 1] > 140) & (rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2]) > 60)
-    lab, _ = ndimage.label(~green)
+def mid_x(m, y0, y1):
+    ys = slice(max(0, int(y0)), max(int(y0) + 1, int(y1)))
+    cols = np.nonzero(m[ys].any(axis=0))[0]
+    if len(cols) == 0:
+        return m.shape[1] / 2
+    xs = np.nonzero(m[ys])[1]
+    return float(xs.mean())
+
+
+def paint_caps(px, m, y0, y1):
+    """Paint skin pixels in rows y0..y1 with the piece's own dark tone."""
+    sk = is_skin(px) & m
+    band = np.zeros_like(m)
+    band[max(0, int(y0)):int(y1)] = True
+    sel = sk & band
+    if not sel.any():
+        return
+    rest = m & ~sk
+    base = np.median(px[rest][:, :3], axis=0) if rest.any() else np.array([80, 80, 80])
+    lum = px[sel][:, :3].mean(axis=1, keepdims=True) / 220.0
+    px[sel, :3] = np.clip(base * 0.5 * (0.7 + 0.6 * lum), 0, 255)
+
+
+def build(rid, sp):
+    sheet = np.asarray(Image.open(SRC / f"{rid}.png").convert("RGBA")).copy()
+    # stray key-green specks
+    g = sheet[..., 1].astype(int)
+    hard = (g > 190) & (sheet[..., 0] < 110) & (sheet[..., 2] < 110)
+    sheet[hard, 3] = 0
+    m_all = sheet[..., 3] > 110
+    lab, _ = ndimage.label(m_all)
     boxes = ndimage.find_objects(lab)
-    pieces = {}
-    for name, (pt, pivot, parent, attach, z, caps) in spec["parts"].items():
-        # the biggest piece whose box holds the point
+    pc = {}
+    for name, pt in sp["parts"].items():
         best = None
         for i, b in enumerate(boxes):
             if b and b[0].start <= pt[1] < b[0].stop and b[1].start <= pt[0] < b[1].stop:
-                area = (b[0].stop - b[0].start) * (b[1].stop - b[1].start)
+                area = int((lab[b] == i + 1).sum())
                 if best is None or area > best[0]:
                     best = (area, i + 1)
         assert best, f"{rid}/{name}: no piece at {pt}"
         li = best[1]
         sl = boxes[li - 1]
         y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
-        m = lab[y0:y1, x0:x1] == li
+        m = ndimage.binary_dilation(lab[y0:y1, x0:x1] == li, iterations=1)
         px = sheet[y0:y1, x0:x1].copy()
-        # soft edge: fade the green fringe, then remove what is left of it
-        a = m.astype(np.float32)
-        a = np.minimum(a, ndimage.uniform_filter(a, 3) * 1.6)
-        spill = px[..., 1] - np.maximum(px[..., 0], px[..., 2])
-        px[..., 1] = np.where(spill > 0, px[..., 1] - spill * 0.85, px[..., 1])
-        sk = is_skin(px.astype(int)) & m
-        for (cx0, cy0, cx1, cy1, shade) in caps:
-            box = np.zeros_like(m)
-            box[cy0:cy1, cx0:cx1] = True
-            sel = sk & box
-            base = np.array(SHADES[shade], np.float32)
-            lum = px[sel].mean(axis=1, keepdims=True) / 200.0
-            px[sel] = np.clip(base * (0.75 + 0.5 * lum), 0, 255)
-        pieces[name] = (np.dstack([px, a * 255]).astype(np.uint8), pivot, parent, attach, z)
-    # pack into one atlas, row by row
-    ims = {n: Image.fromarray(p[0], "RGBA") for n, p in pieces.items()}
-    ims = {n: im.resize((max(1, round(im.width * SCALE)), max(1, round(im.height * SCALE))), Image.LANCZOS) for n, im in ims.items()}
+        px[~m, 3] = 0
+        if name == "weapon" and sp.get("flip"):
+            px = px[::-1, ::-1].copy()
+            m = m[::-1, ::-1].copy()
+        if name == "weapon" and sp.get("wscale"):
+            k = sp["wscale"]
+            im = Image.fromarray(px, "RGBA")
+            im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+            px = np.asarray(im).copy()
+            m = px[..., 3] > 110
+        pc[name] = [px, m]
+    J = {}   # name -> (pivot, {joint: point}) in piece pixels
+    for name, (px, m) in pc.items():
+        h, w = m.shape
+        if name.startswith("uarm"):
+            J[name] = ((mid_x(m, 0, h * 0.25), h * 0.14), {"end": (mid_x(m, h * 0.8, h), h * 0.9)})
+            paint_caps(px, m, h * 0.78, h)
+            paint_caps(px, m, 0, h * 0.2)
+        elif name.startswith("farm"):
+            J[name] = ((mid_x(m, 0, h * 0.15), h * 0.08), {"hand": (mid_x(m, h * 0.78, h), h * 0.86)})
+            paint_caps(px, m, 0, h * 0.24)
+        elif name.startswith("thigh"):
+            J[name] = ((mid_x(m, 0, h * 0.15), h * 0.07), {"end": (mid_x(m, h * 0.85, h), h * 0.92)})
+            paint_caps(px, m, 0, h * 0.22)
+            paint_caps(px, m, h * 0.8, h)
+        elif name.startswith("shin"):
+            J[name] = ((mid_x(m, 0, h * 0.12), h * 0.07), {})
+            paint_caps(px, m, 0, h * 0.26)
+        elif name == "head":
+            J[name] = ((mid_x(m, h * 0.88, h), h * 0.9), {})
+        elif name == "torso":
+            hip = sp.get("hip", 0.62)
+            rows = np.nonzero(m[int(h * 0.28)])[0]
+            sx = rows[0] + 0.3 * (rows[-1] - rows[0]) if len(rows) else w * 0.3
+            hx = mid_x(m, h * 0.45, h * 0.6)
+            J[name] = ((hx, h * hip), {
+                "neck": (mid_x(m, 0, h * 0.08) - w * 0.03, h * 0.06),
+                "shoulder_f": (sx + w * 0.03, h * 0.28), "shoulder_b": (sx - w * 0.02, h * 0.27),
+                "hip_f": (hx + w * 0.05, h * hip), "hip_b": (hx - w * 0.05, h * hip - 1),
+                "back": (rows[0] + w * 0.1 if len(rows) else w * 0.2, h * 0.2)})
+            # the arm holes at the shoulder
+            sk = is_skin(px) & m
+            yy, xx = np.mgrid[0:h, 0:w]
+            near = (xx - sx) ** 2 + (yy - h * 0.28) ** 2 < (w * 0.2) ** 2
+            if (sk & near).sum() > 8:
+                q = np.zeros_like(m)
+                q[near] = True
+                band = sk & q
+                rest = m & ~sk
+                base = np.median(px[rest][:, :3], axis=0)
+                px[band, :3] = np.clip(base * 0.45, 0, 255)
+        elif name in ("cape", "quiver", "pack"):
+            J[name] = ((mid_x(m, 0, h * 0.1), h * 0.05), {})
+            if name == "pack":
+                J[name] = ((w * 0.85, h * 0.3), {})
+            if name == "quiver":
+                J[name] = ((w * 0.5, h * 0.3), {})
+        elif name == "shield":
+            J[name] = ((w * 0.5, h * 0.5), {})
+        elif name == "weapon":
+            kind = sp["kind"]
+            if kind == "sword":
+                widths = m.sum(axis=1)
+                top = int(h * 0.45)
+                guard = int(np.argmax(widths[:top]))
+                gy = guard * 0.62
+            else:
+                gy = h * GRIP[kind]
+            if kind == "bow":
+                xs = np.nonzero(m[int(gy)])[0]
+                gx = float(xs.max() - 3) if len(xs) else w / 2
+            else:
+                gx = mid_x(m, gy - 2, gy + 3)
+            J[name] = ((gx, gy), {})
+    parent = {"head": ("torso", "neck"), "cape": ("torso", "back"), "quiver": ("torso", "back"), "pack": ("torso", "back"),
+              "uarm_f": ("torso", "shoulder_f"), "uarm_b": ("torso", "shoulder_b"),
+              "farm_f": ("uarm_f", "end"), "farm_b": ("uarm_b", "end"),
+              "thigh_f": ("torso", "hip_f"), "thigh_b": ("torso", "hip_b"),
+              "shin_f": ("thigh_f", "end"), "shin_b": ("thigh_b", "end"),
+              "weapon": ("farm_f", "hand"), "shield": ("farm_b", "hand"), "torso": ("", "")}
+    # pack into one atlas
+    names = [n for n in ORDER if n in pc]
+    ims = {n: Image.fromarray(pc[n][0], "RGBA") for n in names}
     W = 512
     x = y = rowh = 0
     place = {}
-    for n in sorted(ims, key=lambda n: -ims[n].height):
+    for n in sorted(names, key=lambda n: -ims[n].height):
         im = ims[n]
         if x + im.width + 2 > W:
             x, y, rowh = 0, y + rowh + 2, 0
@@ -100,22 +192,29 @@ def build(rid, spec):
         x += im.width + 2
         rowh = max(rowh, im.height)
     atlas = Image.new("RGBA", (W, y + rowh), (0, 0, 0, 0))
-    data = {"parts": []}
-    for n, (arr, pivot, parent, attach, z) in sorted(pieces.items(), key=lambda kv: kv[1][4]):
+    data = {"kind": sp["kind"], "size": sp.get("size", 1.0), "parts": []}
+    r1 = lambda v: [round(float(v[0]), 1), round(float(v[1]), 1)]
+    for z, n in enumerate(names):
         atlas.paste(ims[n], place[n])
-        data["parts"].append({
-            "n": n, "rect": [place[n][0], place[n][1], ims[n].width, ims[n].height],
-            "pivot": [round(pivot[0] * SCALE, 1), round(pivot[1] * SCALE, 1)],
-            "parent": parent, "at": [round(attach[0] * SCALE, 1), round(attach[1] * SCALE, 1)], "z": z,
-        })
+        par, jn = parent[n]
+        at = J[par][1][jn] if par else (0, 0)
+        data["parts"].append({"n": n, "rect": [place[n][0], place[n][1], ims[n].width, ims[n].height],
+                              "pivot": r1(J[n][0]), "parent": par, "at": r1(at), "z": z})
     OUT.mkdir(parents=True, exist_ok=True)
-    atlas.save(OUT / f"{rid}.png")
+    atlas.save(OUT / f"{rid}.png", optimize=True)
     print("wrote", rid, atlas.size)
     return data
 
 
 if __name__ == "__main__":
-    rigs = {rid: build(rid, sp) for rid, sp in SPECS.items() if len(sys.argv) < 2 or rid in sys.argv[1:]}
-    (ROOT / "scripts/rig_data.gd").write_text(
-        "## Generated by tools/build_rig.py: the parts of each cut-out rig, in atlas pixels.\n"
-        "## Do not edit by hand.\nclass_name RigData\n\nconst RIGS := " + json.dumps(rigs) + "\n")
+    ids = sys.argv[1:] or list(SPECS)
+    old = {}
+    p = ROOT / "scripts/rig_data.gd"
+    if p.exists() and sys.argv[1:]:
+        t = p.read_text()
+        old = json.loads(t[t.index("const RIGS := ") + 14:])
+    rigs = dict(old)
+    for rid in ids:
+        rigs[rid] = build(rid, SPECS[rid])
+    p.write_text("## Generated by tools/build_rig.py: the parts of each cut-out rig, in atlas pixels.\n"
+                 "## Do not edit by hand.\nclass_name RigData\n\nconst RIGS := " + json.dumps(rigs) + "\n")

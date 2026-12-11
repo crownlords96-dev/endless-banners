@@ -134,7 +134,7 @@ func _ready() -> void:
 			continue
 		# drawn NPC art, animated like the hero (Puppet art mode)
 		var s := Puppet.new()
-		s.set_texture(load("res://assets/art/units/%s.png" % n["art"]))
+		s.set_texture(Look.unit_art(String(n["art"])))
 		actors.add_child(s)
 		npc_spr[n["id"]] = s
 	hero_spr = Puppet.new()
