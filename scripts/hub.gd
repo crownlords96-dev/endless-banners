@@ -10,26 +10,26 @@ const MH := 26
 const LAYOUT := [
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-	"TTT.........KKKKKKK..........TTT",
+	"TTT........YKKKKKKK........Y.TTT",
 	"TT.FFFFFFFF.KKKKKKK.SSSSSSSS..TT",
 	"TT.FFFFFFFF..WWWWW..SSSSSSSS..TT",
 	"TT.FFFFFFFF..WWWWW..SSSSSSSS...T",
-	"T..FFFFFFFF...WWW...SSSSSSSS...T",
+	"T..FFFFFFFF.Y.WWW...SSSSSSSS...T",
 	"T..FFFFFFFF.........SSSSSSSS...T",
 	"T.wFFFFFFFF,,,,,,,,,SSSSSSSS..TT",
 	"T.w..,,,,,,,,,,,,,,,,,,,,,,...TT",
-	"T....,,A,,r,,,,,,,,,,,,,,,,....T",
+	"T....,,A,,r,,,,,,,,,,,,,,,,...RT",
 	"TT...,,,,,,,,,,,,,,,,,,,,,,....T",
-	"TT..c.,,,,,,,,,,,,,,,,.........TT",
+	"TT..c.,,,,,,,,,,,,,,,,.......Y.TT",
 	"T........L,,,,,,,,,,L.PPPPPP..TT",
 	"T..o......,,,,,,,,,...PPPPPP...T",
-	"T....D.....,,,,,,.....PPPPPP...T",
-	"TT..........,,,,......PPPPPP...T",
+	"T....D.....,,,,,,.....PPPPPP.U.T",
+	"TTY.........,,,,......PPPPPPY..T",
 	"TTT.MM.MM...,,,,....MM.MM....TTT",
 	"TTT...o......,,,,B.......o...TTT",
-	"TTTT.........,,,,..........TTTTT",
-	"TTTTT.......L,,,,L........TTTTTT",
-	"TTTTTT.......,,,,........TTTTTTT",
+	"TTTT......R..,,,,....R.....TTTTT",
+	"TTTTT.U.....L,,,,L......U.TTTTTT",
+	"TTTTTT..Y....,,,,.....Y..TTTTTTT",
 	"TTTTTTTT.....,,,,......TTTTTTTTT",
 	"TTTTTTTTTT...,,,,....TTTTTTTTTTT",
 	"TTTTTTTTTTTTT,,,,TTTTTTTTTTTTTTT",
@@ -41,7 +41,7 @@ const NPCS := [
 	{"id": "board", "x": 17, "y": 18, "name": "Road Board", "tex": "", "flip": false},
 	{"id": "dummy", "x": 5, "y": 15, "name": "Training Dummy", "tex": "", "flip": false},
 ]
-const SOLID := "TFSPArwcoDBKWLM"
+const SOLID := "TFSPArwcoDBKWLMYRU"
 
 var active := false
 var demo := false
@@ -67,12 +67,60 @@ var press_world := Vector2.ZERO
 var npc_spr := {}
 var birds: Birds
 var flies: Array = []
+var glow: Node2D
+var soft: GradientTexture2D
+var fxdata := {}
+var petals: Array = []
+var dust: Array = []
+var dust_t := 0.0
+
+## Wind in the trees and moving water, painted into the still village.png:
+## village_motion.png (from tools/paint_village.py) marks leaf pixels (R = how far,
+## G = the tree's own phase) and water (B: 255 waterfall, 128 pond).
+const MAP_SHADER := """
+shader_type canvas_item;
+uniform sampler2D motion : filter_nearest;
+uniform vec2 size;
+uniform vec4 fall;
+float disp(vec4 m) {
+	if (m.r <= 0.0) { return 0.0; }
+	float ph = m.g * 6.2832;
+	float s = sin(TIME * 1.5 + ph) * 0.7 + sin(TIME * 2.6 + ph * 2.0) * 0.35 + sin(TIME * 0.4) * 0.45;
+	return clamp(round(s * m.r * 1.25), -1.0, 1.0);
+}
+void fragment() {
+	vec2 px = floor(UV * size);
+	vec4 c = texture(TEXTURE, UV);
+	vec4 m = texture(motion, UV);
+	if (m.b > 0.9) {
+		float sy = px.y - mod(floor(TIME * 26.0), 21.0);
+		if (sy < fall.y) { sy += 21.0; }
+		c = texture(TEXTURE, (vec2(px.x, sy) + 0.5) / size);
+	} else if (m.b > 0.4) {
+		float d = round(sin(px.y * 0.55 + TIME * 2.2) * 0.7);
+		vec2 suv = (px + vec2(d, 0.0) + 0.5) / size;
+		float sb = texture(motion, suv).b;
+		if (sb > 0.4 && sb < 0.9) { c = texture(TEXTURE, suv); }
+		float band = sin(px.x * 0.35 + px.y * 0.8 - TIME * 2.4) + sin(px.x * 0.12 - TIME * 1.1);
+		if (band > 1.7) { c.rgb = mix(c.rgb, vec3(0.85, 0.97, 1.0), 0.35); }
+	} else {
+		for (int i = 0; i < 2; i++) {
+			float k = i == 0 ? -1.0 : 1.0;
+			vec2 suv = (px + vec2(k, 0.0) + 0.5) / size;
+			vec4 sm = texture(motion, suv);
+			if (sm.r > 0.0 && disp(sm) == -k) { c = texture(TEXTURE, suv); }
+		}
+	}
+	COLOR = c;
+}
+"""
 
 func _ready() -> void:
 	var map := Sprite2D.new()
 	map.texture = load("res://assets/sprites/village.png")
 	map.centered = false
 	add_child(map)
+	_setup_map_motion(map)
 	fx = Node2D.new()
 	fx.z_index = 1
 	fx.draw.connect(_draw_fx)
@@ -91,6 +139,23 @@ func _ready() -> void:
 		npc_spr[n["id"]] = s
 	hero_spr = Puppet.new()
 	actors.add_child(hero_spr)
+	soft = GradientTexture2D.new()
+	soft.width = 64
+	soft.height = 64
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1, 1, 1, 1))
+	gr.set_color(1, Color(1, 1, 1, 0))
+	soft.gradient = gr
+	glow = Node2D.new()
+	glow.z_index = 1
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = add
+	glow.draw.connect(_draw_glow)
+	add_child(glow)
 	top_node = Node2D.new()
 	top_node.z_index = 3
 	top_node.draw.connect(_draw_top)
@@ -190,10 +255,13 @@ func _process(delta: float) -> void:
 	_update_hero_sprite()
 	_update_npcs()
 	birds.update(delta)
+	_update_petals(delta)
+	_update_dust(delta)
 	cam.position = Vector2(hero.x * TS, hero.y * TS - 8)
 	if randf() < 0.08:
 		smoke.append({"x": 3 * TS + 22.0, "y": 3 * TS - 18.0, "t": t})
 	fx.queue_redraw()
+	glow.queue_redraw()
 	top_node.queue_redraw()
 
 func _move(delta: float) -> void:
@@ -230,6 +298,10 @@ func _move(delta: float) -> void:
 			dir = 1 if v.x > 0 else -1
 		walk_t += delta
 		step_t += delta
+		dust_t += delta * spd
+		if dust_t > 0.05:
+			dust_t = 0.0
+			_kick_dust(v)
 		if step_t > 0.28:
 			step_t = 0.0
 			Sfx.play("step")
@@ -338,6 +410,7 @@ func _draw_fx() -> void:
 	_draw_water()
 	_draw_lights()
 	birds.draw_shadows(fx)
+	_draw_dust()
 	# forge fire
 	var fxp := Vector2(3 * TS + 11, 3 * TS + 70)
 	for i in 14:
@@ -407,6 +480,7 @@ func _draw_lights() -> void:
 
 func _draw_top() -> void:
 	var top := top_node
+	_draw_petals()
 	birds.draw(top)
 	# speech bubbles
 	for n in NPCS:
@@ -433,3 +507,111 @@ func _draw_top() -> void:
 	if path.size() > 0:
 		var last: Vector2 = path[path.size() - 1]
 		top.draw_rect(Rect2(floor(last.x - 0.5) * TS + 0.5, floor(last.y - 0.5) * TS + 0.5, TS - 1, TS - 1), Color(1, 1, 1, 0.6), false, 1.0)
+
+func _setup_map_motion(map: Sprite2D) -> void:
+	fxdata = VillageFx.DATA
+	var mot: Texture2D = load("res://assets/sprites/village_motion.png")
+	if mot == null:
+		return
+	var sh := Shader.new()
+	sh.code = MAP_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("motion", mot)
+	mat.set_shader_parameter("size", Vector2(map.texture.get_size()))
+	var fa: Array = fxdata.get("fall", [0, 0, 0, 0])
+	mat.set_shader_parameter("fall", Vector4(fa[0], fa[1], fa[2], fa[3]))
+	map.material = mat
+
+## Soft light: warm windows that breathe, lantern halos and slow sun shafts.
+func _draw_glow() -> void:
+	for r in fxdata.get("lights", []):
+		var c := Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+		var k := 0.85 + 0.15 * sin(t * 2.3 + c.x * 0.1) + 0.05 * sin(t * 11.0 + c.y)
+		_soft(c, (r[2] * 0.5 + 16.0) * k, Color(1.0, 0.6, 0.2, 0.28))
+		glow.draw_rect(Rect2(r[0], r[1], r[2], r[3]), Color(1.0, 0.75, 0.35, 0.14 * k))
+	for y in MH:
+		for x in MW:
+			if tile(x, y) == "L":
+				var lc := Vector2(x * TS + 12.0, y * TS - 3.0)
+				var fl := 1.0 + 0.1 * sin(t * 8.0 + x * 3.0)
+				_soft(lc, 26.0 * fl, Color(1.0, 0.65, 0.25, 0.22))
+	# sun shafts falling from the upper left, drifting and breathing
+	var sun := Color(1.0, 0.92, 0.65, 0.0)
+	for i in 5:
+		var bx := fmod(i * 131.0 + t * 4.0, MW * TS + 220.0) - 120.0
+		var wdt := 18.0 + (i % 3) * 10.0
+		var a := 0.045 + 0.03 * sin(t * 0.6 + i * 1.7)
+		var top_c := Color(sun, a)
+		var bot_c := Color(sun, 0.0)
+		var pts := PackedVector2Array([Vector2(bx, -10), Vector2(bx + wdt, -10), Vector2(bx + wdt + 150, MH * TS * 0.75), Vector2(bx + 150, MH * TS * 0.75)])
+		glow.draw_polygon(pts, PackedColorArray([top_c, top_c, bot_c, bot_c]))
+
+func _soft(c: Vector2, r: float, col: Color) -> void:
+	glow.draw_texture_rect(soft, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+## Petals and leaves drifting down from the blossom, flower and autumn trees.
+func _update_petals(delta: float) -> void:
+	for src in fxdata.get("petals", []):
+		if randf() < delta * 1.6:
+			var a := randf() * TAU
+			var r := sqrt(randf()) * float(src[2])
+			petals.append({"x": src[0] + cos(a) * r, "y": src[1] + sin(a) * r * 0.7, "c": Color(src[3]),
+				"fall": 12.0 + randf() * 18.0, "d": 0.0, "ph": randf() * TAU, "land": -1.0})
+	var keep := []
+	for p in petals:
+		if p["land"] < 0.0:
+			var vy := 8.0 + sin(t * 3.0 + p["ph"]) * 3.0
+			p["y"] += vy * delta
+			p["d"] += vy * delta
+			p["x"] += (5.0 + sin(t * 2.2 + p["ph"]) * 9.0) * delta
+			if p["d"] >= p["fall"]:
+				p["land"] = t
+			keep.append(p)
+		elif t - p["land"] < 2.5:
+			keep.append(p)
+	petals = keep
+
+func _draw_petals() -> void:
+	for p in petals:
+		var c: Color = p["c"]
+		var x := floorf(p["x"])
+		var y := floorf(p["y"])
+		if p["land"] >= 0.0:
+			c.a = 1.0 - (t - p["land"]) / 2.5
+			top_node.draw_rect(Rect2(x, y, 2, 1), c)
+			continue
+		var spin := sin(t * 6.0 + p["ph"])
+		if spin > 0.3:
+			top_node.draw_rect(Rect2(x, y, 2, 1), c)
+		elif spin < -0.3:
+			top_node.draw_rect(Rect2(x, y, 1, 2), c.darkened(0.2))
+		else:
+			top_node.draw_rect(Rect2(x, y, 1, 1), c.lightened(0.2))
+
+## Little clouds of soil behind the hero's feet (grass bits on the lawn).
+func _kick_dust(v: Vector2) -> void:
+	var fx_ := hero.x * TS - v.x * 7.0 + randf_range(-2.0, 2.0)
+	var fy := hero.y * TS - 3.0 - v.y * 4.0 + randf_range(-1.0, 1.5)
+	var ch := tile(int(hero.x), int(hero.y))
+	var c := Color("#ecd3a0") if randf() < 0.7 else Color("#c99a62")
+	if ch == ".":
+		c = Color("#e0d6a8") if randf() < 0.6 else Color("#8fd35a")
+	dust.append({"x": fx_, "y": fy, "vx": -v.x * 10.0 + randf_range(-6.0, 6.0), "t": t, "c": c})
+
+func _update_dust(delta: float) -> void:
+	var keep := []
+	for d in dust:
+		if t - d["t"] < 0.6:
+			d["x"] += d["vx"] * delta
+			d["y"] -= 5.0 * delta
+			keep.append(d)
+	dust = keep
+
+func _draw_dust() -> void:
+	for d in dust:
+		var k: float = (t - d["t"]) / 0.6
+		var r := floorf(2.0 + k * 5.0)
+		var c: Color = d["c"]
+		c.a = minf(1.0, 1.4 * (1.0 - k))
+		fx.draw_rect(Rect2(floorf(d["x"] - r * 0.5), floorf(d["y"] - r * 0.5), r, r), c)
