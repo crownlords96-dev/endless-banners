@@ -102,6 +102,8 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
+var ctrl := {"swap": false, "pos": {}}
 
 func _ready() -> void:
 	randomize()
@@ -570,7 +572,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"save": S, "sound": sound_on}))
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "ctrl": ctrl}))
 	PlayGames.on_local_saved()
 
 func load_game() -> void:
@@ -583,6 +585,9 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	sound_on = bool(d.get("sound", true))
+	var c = d.get("ctrl")
+	if typeof(c) == TYPE_DICTIONARY:
+		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
 	S = d.get("save")
 	if S != null and not S["eq"].has("armor"):
 		for k in SLOT_ORDER:

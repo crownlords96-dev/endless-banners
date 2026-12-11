@@ -24,6 +24,8 @@ var side_r: VBoxContainer
 var bottom_wrap: HBoxContainer
 var bottom: VBoxContainer
 var overlay: ColorRect
+var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
+var ctrl_pad: Node2D = null
 var win: PanelContainer
 var win_box: VBoxContainer
 var scroll: ScrollContainer
@@ -840,7 +842,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "transfer"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "transfer", "settings"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.05, 0.03, 0.09, 0.25 if on_title else 0.78)
 	win.add_theme_stylebox_override("panel", sb("#0b0e14d0" if on_title else "#1b2029", "#c89a3a" if on_title else "#46506a", 4, 16))
@@ -906,6 +908,7 @@ func v_title() -> void:
 		r.add_child(btn("Create your hero", v_create))
 	r.add_child(btn("How to play", v_help, "alt"))
 	r.add_child(btn("Transfer save", v_transfer, "alt"))
+	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 
 func _help_done(back_to: String) -> void:
@@ -913,6 +916,99 @@ func _help_done(back_to: String) -> void:
 		close_win()
 	else:
 		v_title()
+
+# ================= settings =================
+func v_settings() -> void:
+	panel = "settings"
+	begin_win(false)
+	add(head("Settings"))
+	var r0 := row()
+	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
+	add(r0)
+	add(head("Battle controls", 16))
+	var sw := bool(Data.ctrl.get("swap", false))
+	add(lbl("Joystick on the %s, attack buttons on the %s." % (["right", "left"] if sw else ["left", "right"]), 15, DIM))
+	if not (Data.ctrl.get("pos", {}) as Dictionary).is_empty():
+		add(lbl("You have moved some buttons.", 14, DIM))
+	var r1 := row()
+	r1.add_child(btn("Swap left and right", _swap_ctrl))
+	r1.add_child(btn("Move buttons", v_ctrl_edit, "alt"))
+	r1.add_child(btn("Reset layout", _reset_ctrl, "alt"))
+	add(r1)
+	var r2 := row()
+	r2.add_child(btn("Done", _settings_done))
+	add(r2)
+
+func _settings_sound() -> void:
+	toggle_sound()
+	v_settings()
+
+func _swap_ctrl() -> void:
+	Data.ctrl["swap"] = not bool(Data.ctrl.get("swap", false))
+	Data.save_game()
+	if panel != "ctrl":
+		v_settings()
+
+func _reset_ctrl() -> void:
+	Data.ctrl = {"swap": false, "pos": {}}
+	Data.save_game()
+	toast("Battle controls reset.")
+	if panel != "ctrl":
+		v_settings()
+
+func _settings_done() -> void:
+	if Data.S != null and view == "hub":
+		close_win()
+	else:
+		v_title()
+
+## Full-screen layout editor: drag the joystick and buttons where your thumbs like them.
+func v_ctrl_edit() -> void:
+	panel = "ctrl"
+	overlay.visible = false
+	if ctrl_layer != null:
+		ctrl_layer.queue_free()
+	ctrl_layer = CanvasLayer.new()
+	ctrl_layer.layer = 30
+	add_child(ctrl_layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.09, 0.07, 0.05, 0.94)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ctrl_layer.add_child(bg)
+	# where the fighters walk, so you can see what the buttons cover
+	var ground := ColorRect.new()
+	ground.color = Color(0.36, 0.25, 0.15, 0.6)
+	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ground.anchor_top = 0.62
+	ground.offset_top = 0
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl_layer.add_child(ground)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	for k in ["left", "right", "top"]:
+		m.add_theme_constant_override("margin_" + k, 14)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(head("Move buttons", 20))
+	v.add_child(lbl("Drag the joystick or any button to a new spot. Changes are saved at once.", 15, DIM))
+	var r := row()
+	r.add_child(btn("Swap left and right", _swap_ctrl, "alt"))
+	r.add_child(btn("Reset", _reset_ctrl, "alt"))
+	r.add_child(btn("Done", _ctrl_done))
+	v.add_child(r)
+	m.add_child(v)
+	ctrl_layer.add_child(m)
+	ctrl_pad = load("res://scripts/battle_pad.gd").new()
+	ctrl_pad.set("editing", true)
+	ctrl_layer.add_child(ctrl_pad)
+
+func _ctrl_done() -> void:
+	if ctrl_layer != null:
+		ctrl_layer.queue_free()
+		ctrl_layer = null
+		ctrl_pad = null
+	Data.save_game()
+	v_settings()
 
 func _retreat() -> void:
 	if not battle.busy:
@@ -943,7 +1039,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick on the left (or WASD and the arrow keys) and fight with the round buttons on the right, one thumb each. Before every attack the foe marks a [color=#ff6a5a]red zone[/color] on the ground: step out of it, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe marks a [color=#ff6a5a]red zone[/color] on the ground: step out of it, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -1311,6 +1407,7 @@ func v_hero() -> void:
 	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
+	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 	add(social.play_box())
 
@@ -2356,6 +2453,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k: int = ev.keycode
+	if k == KEY_ESCAPE and panel == "ctrl":
+		_ctrl_done()
+		return
 	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"] + SOCIAL_PANELS:
 		close_win()
 		return
@@ -2382,6 +2482,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if panel == "ctrl":
+			_ctrl_done()
+			return
 		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] + SOCIAL_PANELS and view == "hub":
 			close_win()
 		elif view == "battle" and not battle.busy:
@@ -2720,6 +2823,54 @@ func _autotest(shots: bool) -> void:
 	while panel != "result" and bw < 20000:
 		bw += 1
 		await get_tree().process_frame
+	# settings: swap sides and move a button
+	close_win()
+	set_view("hub")
+	v_settings()
+	await get_tree().create_timer(0.8).timeout
+	await _shot("29_settings", shots)
+	v_ctrl_edit()
+	await get_tree().process_frame
+	var sb0: Vector2 = ctrl_pad.call("buttons")[0]["c"]
+	var vsz := get_viewport().get_visible_rect().size
+	var to := Vector2(vsz.x * 0.62, vsz.y - 170.0)
+	for ev in [[true, sb0], [false, to]]:
+		if ev[0]:
+			var tt := InputEventScreenTouch.new()
+			tt.index = 0
+			tt.position = ev[1]
+			tt.pressed = true
+			Input.parse_input_event(tt)
+		else:
+			var dd := InputEventScreenDrag.new()
+			dd.index = 0
+			dd.position = ev[1]
+			Input.parse_input_event(dd)
+			var tu := InputEventScreenTouch.new()
+			tu.index = 0
+			tu.position = ev[1]
+			tu.pressed = false
+			Input.parse_input_event(tu)
+		await get_tree().process_frame
+	var moved: Vector2 = ctrl_pad.call("buttons")[0]["c"]
+	if moved.distance_to(to) > 2.0 or not (Data.ctrl["pos"] as Dictionary).has("strike"):
+		push_error("dragging a button in the editor did not move it")
+	await _shot("30_ctrl_edit", shots)
+	_swap_ctrl()
+	await get_tree().process_frame
+	var sw_c: Vector2 = ctrl_pad.call("buttons")[0]["c"]
+	if absf(sw_c.x - (vsz.x - to.x)) > 2.0:
+		push_error("swap did not mirror the buttons")
+	await _shot("31_ctrl_swapped", shots)
+	_ctrl_done()
+	close_win()
+	Data.S["loot"] = null
+	start_battle()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("32_battle_swapped", shots)
+	to_village()
+	_reset_ctrl()
+	close_win()
 	var save_copy: Dictionary = Data.S.duplicate(true)
 	Data.S["best"] = 100
 	var g := Data.rebirth()
