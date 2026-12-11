@@ -38,6 +38,14 @@ func _process(delta: float) -> void:
 		h[2] += delta
 	while not _hist.is_empty() and float(_hist[0][2]) > LIFE:
 		_hist.pop_front()
+	# a move that draws its own trail (the spear whirl sets Rig._wk >= 0)
+	var wk = get_parent().get("_wk")
+	if wk != null and float(wk) >= 0.0:
+		_hist.clear()
+		_last_tip = Vector2.INF
+		spr.self_modulate = Color.WHITE
+		queue_redraw()
+		return
 	var s := _seg()
 	var tip: Vector2 = s[1]
 	var blade := maxf(1.0, (s[1] - s[0]).length() / (1.0 - base_k))
