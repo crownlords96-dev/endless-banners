@@ -147,6 +147,8 @@ static func unit_art(id: String) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
 	var tex: Texture2D = load(ART % id)
+	if tex != null:
+		tex.set_meta("art_id", id)
 	_cache[id] = tex
 	return tex
 
@@ -456,6 +458,7 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	_art_acc(im, String(look.get("acc", "none")))
 	im.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(im)
+	tex.set_meta("art_id", aid)
 	_cache[key] = tex
 	return tex
 

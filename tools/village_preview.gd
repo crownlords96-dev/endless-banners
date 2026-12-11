@@ -25,6 +25,10 @@ func _run() -> void:
 		root.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, s[0]])
 	# motion strip: wind in the trees, water, petals, and dust behind the hero
 	if args.has("anim"):
+		var data := root.get_node_or_null("/root/Data")
+		if data != null and data.get("S") != null and args.has("knight"):
+			data.S["cls"] = "knight"
+			data.S["look"] = {}
 		hub.hero = Vector2(19.5, 8.5)
 		hub.active = true
 		hub.path = [Vector2(11.5, 8.5)]
