@@ -78,6 +78,15 @@ func build(id: String, tex: Texture2D = null) -> void:
 		bot = maxf(bot, pos.y - info["pivot"].y + info["size"].y)
 	ground = bot
 	height = (bot - top) / size
+	_add_smear()
+
+## The motion smear follows the held weapon (not bows or potions).
+func _add_smear() -> void:
+	if not parts.has("weapon") or kind == "bow" or kind == "potion":
+		return
+	var sm := Smear.new()
+	add_child(sm)
+	sm.setup(parts["weapon"]["spr"], kind)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
