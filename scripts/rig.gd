@@ -532,14 +532,16 @@ func move_pose(m: String, k: float, time: float) -> void:
 ## with the sword arm straight and the blade in line with it, the other arm
 ## flung back. Returns (lean, dx).
 func _stab(k: float) -> Vector2:
+	# thighs are world angles (the lean is taken off below), so both soles
+	# stay on the ground: the knees bend down, never lift
 	var keys := [
 		# k,   uarm_f, farm_f, blade, uarm_b, farm_b, thigh_f, shin_f, thigh_b, shin_b, lean, dx
-		[0.0,  -0.35, -1.15, -1.6, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
-		[0.2,  0.55, -1.95, -1.6, -0.2, -0.6, -0.5, 0.65, 0.35, 0.45, 0.05, -4.0],
-		[0.38, 0.6, -2.0, -1.6, -0.2, -0.6, -0.55, 0.7, 0.35, 0.5, 0.06, -5.0],
-		[0.5,  -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
-		[0.72, -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
-		[1.0,  -0.35, -1.15, -1.6, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.0,  -0.35, -1.15, -1.55, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.2,  0.95, -2.5, -1.55, -0.2, -0.6, -0.4, 0.8, 0.4, 0.0, -0.12, -4.0],
+		[0.38, 1.0, -2.55, -1.55, -0.2, -0.6, -0.42, 0.84, 0.42, 0.0, -0.13, -5.0],
+		[0.5,  -1.32, 0.0, -1.55, 1.45, 0.0, -0.75, 1.15, 0.6, 0.0, -0.2, 22.0],
+		[0.72, -1.32, 0.0, -1.55, 1.45, 0.0, -0.75, 1.15, 0.6, 0.0, -0.2, 22.0],
+		[1.0,  -0.35, -1.15, -1.55, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
 	]
 	var i := 0
 	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
@@ -561,9 +563,9 @@ func _stab(k: float) -> Vector2:
 	_w("weapon", v[2])
 	_a("uarm_b", v[3])
 	_a("farm_b", v[4])
-	_a("thigh_f", v[5])
+	_a("thigh_f", v[5] - v[9])
 	_a("shin_f", v[6])
-	_a("thigh_b", v[7])
+	_a("thigh_b", v[7] - v[9])
 	_a("shin_b", v[8])
 	_a("cape", 0.5 * maxf(0.0, -v[9]) / 0.22)
 	return Vector2(v[9], v[10])
