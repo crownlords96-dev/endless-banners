@@ -297,9 +297,11 @@ func _stance(u: Dictionary, a: String) -> void:
 				u["brace"] = true
 				u["guard_t"] = t + 1.8
 				u["brace_t"] = t + 1.8
+				_fx("shield", u)
 			elif u["cls"] == "armored":
 				u["immune"] = true
 				u["immune_t"] = t + 1.8
+				_fx("shield", u, {"c": "#f2b03a"})
 			elif u["cls"] == "infantry":
 				var h2 := mini(u["max"] - u["hp"], int(round(u["max"] * 0.3 * (1.0 + u["skill"] / 100.0))))
 				u["hp"] += h2
@@ -422,11 +424,11 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _upos(tg)
 	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 10 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
+		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var ael := String(att.get("el", ""))
 	var scol: String = Data.ELEM[ael]["c"] if ael != "" else "#ffffff"
-	_fx("slash", tg, {"c": scol, "dir": 1.0 if att["side"] == "p" else -1.0})
+	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
@@ -444,11 +446,11 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 
 ## Spawn a pixel effect on a unit. at: "chest" or "feet".
 func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
-	var pos := _unit_pos(u["side"])
+	var pos := _upos(u)
 	var sc := pos.z * (1.2 if u["boss"] else 1.0)
-	var y := pos.y - (10.0 * sc if at == "chest" else sc)
+	var y := pos.y - (20.0 * sc if at == "chest" else sc)
 	if not opts.has("dir"):
-		opts["dir"] = 1.0 if u["side"] == "p" else -1.0
+		opts["dir"] = float(u.get("face", 1.0))
 	vfx.spawn(kind, Vector2(pos.x, y), pos.z, opts)
 
 ## Freeze the action for a blink so a big hit lands with weight.
@@ -558,6 +560,17 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 	var dir := _dir_to(a, tg)
 	a["face"] = dir
 	var reach := _reach(a)
+	cur_act = act
+	if act == "skill":
+		match c:
+			"knight": _fx("dash", a)
+			"shooters": _fx("arrows", tg, {"dir": dir})
+	if a["side"] == "p":
+		match combo_now:
+			"Whirlwind": _fx("whirl", a)
+			"Focus": _fx("aura", a)
+			"Riposte": _fx("chain", tg, {"c": "#ffffff", "from": Vector2(-(float(tg["x"]) - float(a["x"])) / _sc(), 0)})
+			"Follow-up": _fx("ring", a, {"c": "#ffd24a"}, "feet")
 	if c == "knight" and act == "skill":
 		# Charge: dash right up to the foe from anywhere
 		sure = true
@@ -596,6 +609,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 		await _wait(0.12 if hits > 1 else 0.2)
 	a["critB"] = 0
+	cur_act = ""
 	if tg["brace"] and tg["hp"] > 0 and a["hp"] > 0 and dealt > 0 and _in_reach(tg, a, _reach(tg) + 6.0):
 		await _counter(tg, a)
 
@@ -724,6 +738,9 @@ func _foe_strike() -> void:
 	var zones: Array = e["zones"]
 	var dealt := 0
 	var dodged := false
+	cur_act = a
+	if a == "skill" and e["boss"]:
+		_fx("meteor", p, {"dir": float(e["face"])})
 	for i in zones.size():
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
@@ -765,6 +782,7 @@ func _foe_strike() -> void:
 		_float(p, "Dodged", Color("#8fd3ff"), false)
 		Meta.track("dodge")
 	e["zones"] = []
+	cur_act = ""
 	if p["brace"] and p["hp"] > 0 and e["hp"] > 0 and dealt > 0 and _in_reach(p, e, _reach(p) + 6.0):
 		await _counter(p, e)
 	e["st"] = "recover"
@@ -814,6 +832,8 @@ func _check_end() -> void:
 	e["zones"] = []
 	e["st"] = "recover"
 	var win: bool = e["hp"] <= 0
+	if win:
+		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
 	await _wait(0.9)
