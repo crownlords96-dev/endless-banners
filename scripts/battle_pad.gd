@@ -149,32 +149,69 @@ func _draw() -> void:
 	var c := stick_pos()
 	var held := stick_id != -2
 	var k := knob if held else c
-	var a := dim * (0.55 if held else 0.85)
-	draw_circle(c, R_BASE, Color(0.05, 0.06, 0.12, 0.4 * a))
-	draw_arc(c, R_BASE, 0.0, TAU, 48, Color(1, 1, 1, 0.55 * a), 3.0)
-	draw_arc(c, R_BASE - 7.0, 0.0, TAU, 48, Color(1, 0.85, 0.3, 0.25 * a), 1.5)
+	var a := dim * (0.6 if held else 0.92)
+	# joystick: a big bronze medallion with a gold knob, like the button frames
+	_rim(c, R_BASE, a)
+	_fill(c, R_BASE - 7.0, Color(0.16, 0.09, 0.04, 0.55 * a), Color(0.29, 0.17, 0.08, 0.55 * a))
+	draw_arc(c, R_BASE - 16.0, 0.0, TAU, 48, Color(1.0, 0.86, 0.55, 0.18 * a), 1.5)
 	for i in 4:
 		var ang := i * PI * 0.5
 		var dv := Vector2(cos(ang), sin(ang))
-		var tip := c + dv * (R_BASE - 11.0)
-		draw_colored_polygon(PackedVector2Array([tip + dv * 5.0, tip + dv.orthogonal() * 4.0, tip - dv.orthogonal() * 4.0]), Color(1, 1, 1, 0.45 * a))
-	draw_circle(k + Vector2(0, 3), R_KNOB, Color(0, 0, 0, 0.3 * a))
-	draw_circle(k, R_KNOB, Color(1.0, 0.82, 0.28, 0.95 * a))
-	draw_circle(k, R_KNOB - 5.0, Color(1.0, 0.93, 0.6, 0.95 * a))
-	draw_arc(k, R_KNOB, 0.0, TAU, 32, Color(0.35, 0.2, 0.05, a), 2.0)
-	# energy pips above the buttons
+		var tip := c + dv * (R_BASE - 13.0)
+		var tri := PackedVector2Array([tip + dv * 6.0, tip + dv.orthogonal() * 5.0, tip - dv.orthogonal() * 5.0])
+		draw_colored_polygon(tri, Color(1.0, 0.85, 0.45, 0.75 * a))
+	draw_circle(k + Vector2(0, 4), R_KNOB, Color(0, 0, 0, 0.35 * a))
+	_rim(k, R_KNOB, a)
+	_fill(k, R_KNOB - 6.0, Color(0.55, 0.33, 0.12, a), Color(0.86, 0.6, 0.25, a))
+	draw_circle(k + Vector2(-4, -5), 4.0, Color(1, 0.95, 0.8, 0.45 * a))
+	# energy gems under the Strike button
 	var p: Dictionary = battle.get("p")
 	var en := int(p["en"])
 	var bl: Array = buttons()
 	var sc0: Vector2 = bl[0]["c"]
 	for i in 5:
-		var pc := sc0 + Vector2(-34.0 + i * 17.0, 72.0)
-		draw_circle(pc, 6.0, Color(0.05, 0.06, 0.12, 0.7 * dim))
-		if i < en:
-			draw_circle(pc, 4.5, Color(1.0, 0.78, 0.2, dim))
+		var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
+		_gem(pc, 7.0, i < en, dim)
 	# buttons
 	for b in bl:
 		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim)
+	# names last, so a neighbour's frame never covers them
+	for b in bl:
+		var act := String(b["a"])
+		if act == "retreat" or act == "potion":
+			continue
+		var fs := 13 if act == "strike" else 11
+		_text(b["c"] + Vector2(-60.0, float(b["r"]) + fs + 2.0), _label(act), fs, Color("#fff1cf"), dim * (1.0 if _ready_to(act) else 0.6))
+
+## Gold and bronze double rim of a round medallion button.
+func _rim(c: Vector2, r: float, a: float) -> void:
+	draw_circle(c, r + 2.0, Color(0.17, 0.09, 0.03, a))
+	draw_circle(c, r, Color(0.69, 0.47, 0.18, a))
+	# light on the top half, shade on the bottom half
+	draw_arc(c, r - 2.0, PI * 1.05, PI * 1.95, 32, Color(0.98, 0.84, 0.48, a), 3.0)
+	draw_arc(c, r - 2.0, PI * 0.1, PI * 0.9, 32, Color(0.43, 0.27, 0.09, a), 3.0)
+	draw_circle(c, r - 5.0, Color(0.23, 0.12, 0.05, a))
+
+## Inner fill: a soft radial blend from the edge colour to the centre colour.
+func _fill(c: Vector2, r: float, edge: Color, mid: Color) -> void:
+	var steps := 7
+	for i in steps:
+		var q := float(i) / float(steps - 1)
+		draw_circle(c, r * (1.0 - q * 0.6), edge.lerp(mid, q))
+
+func _gem(c: Vector2, r: float, lit: bool, a: float) -> void:
+	var d := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, 0), c + Vector2(0, r), c + Vector2(-r * 0.8, 0)])
+	var o := PackedVector2Array([c + Vector2(0, -r - 2), c + Vector2(r * 0.8 + 2, 0), c + Vector2(0, r + 2), c + Vector2(-r * 0.8 - 2, 0)])
+	draw_colored_polygon(o, Color(0.17, 0.09, 0.03, a))
+	draw_colored_polygon(d, Color(0.69, 0.47, 0.18, a) if lit else Color(0.25, 0.16, 0.08, 0.85 * a))
+	if lit:
+		var inner := PackedVector2Array([c + Vector2(0, -r + 3), c + Vector2(r * 0.8 - 3, 0), c + Vector2(0, r - 3), c + Vector2(-r * 0.8 + 3, 0)])
+		draw_colored_polygon(inner, Color(1.0, 0.8, 0.25, a))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r + 3), c + Vector2(r * 0.8 - 3, 0), c]), Color(1.0, 0.95, 0.7, 0.8 * a))
+
+func _text(pos: Vector2, txt: String, fs: int, col: Color, a: float, w: float = 120.0, al := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	draw_string_outline(font, pos, txt, al, w, fs, 5, Color(0.17, 0.09, 0.03, a))
+	draw_string(font, pos, txt, al, w, fs, Color(col, a))
 
 func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 	var ok := _ready_to(act)
@@ -184,20 +221,45 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 	var combo := false
 	if act != "retreat" and act != "potion" and ok:
 		combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
-	var alpha := dim * (1.0 if ok else 0.55)
+	var alpha := dim * (1.0 if ok else 0.6)
 	var big := act == "strike"
-	draw_circle(c + Vector2(0, 3), r, Color(0, 0, 0, 0.35 * alpha))
-	var base := Color("#7a2e1c") if big else (Color("#3b2a66") if act.begins_with("skill") else Color("#1b2233"))
-	if act == "potion":
-		base = Color("#1f3a2a")
-	draw_circle(c, r, Color(base, 0.85 * alpha))
-	draw_circle(c, r - 4.0, Color(base.lightened(0.12), 0.85 * alpha))
-	var ring := Color("#ffd24a") if combo else Color(1, 1, 1, 0.75)
-	draw_arc(c, r, 0.0, TAU, 40, Color(ring, alpha), 4.0 if combo else 2.5)
+	draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
+	if combo:
+		# a combo is ready: a pulsing golden glow around the frame
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
+		draw_circle(c, r + 6.0 + pulse * 2.0, Color(1.0, 0.82, 0.25, 0.28 + 0.2 * pulse))
+	_rim(c, r, alpha)
+	# skills are glowing orbs, the rest dark leather like the item slots
+	var edge := Color(0.24, 0.14, 0.06)
+	var mid := Color(0.42, 0.27, 0.13)
+	match act:
+		"skill":
+			edge = Color(0.2, 0.08, 0.36)
+			mid = Color(0.62, 0.36, 0.95)
+		"skill2":
+			edge = Color(0.05, 0.16, 0.38)
+			mid = Color(0.36, 0.7, 1.0)
+		"strike":
+			edge = Color(0.36, 0.1, 0.05)
+			mid = Color(0.74, 0.3, 0.12)
+		"guard":
+			edge = Color(0.08, 0.2, 0.2)
+			mid = Color(0.2, 0.5, 0.46)
+		"potion":
+			edge = Color(0.1, 0.22, 0.08)
+			mid = Color(0.32, 0.55, 0.2)
+	if not ok:
+		edge = edge.lerp(Color(0.12, 0.1, 0.09), 0.6)
+		mid = mid.lerp(Color(0.25, 0.22, 0.2), 0.6)
+	_fill(c, r - 6.0, Color(edge, alpha), Color(mid, alpha))
 	var tex := _icon_for(act)
 	if tex != null:
-		var s := r * (1.15 if big else 1.2)
-		draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, alpha))
+		var s := r * (1.05 if big else 1.1)
+		draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5 + Vector2(0, 1), Vector2(s, s)), false, Color(1, 1, 1, alpha))
+	# glossy highlight at the top left
+	draw_set_transform(c + Vector2(-r * 0.3, -r * 0.42), -0.5, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, r * 0.38, Color(1, 1, 1, 0.13 * alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# cooldown sweep
 	if act != "retreat":
 		var cf := float(battle.call("cool_frac", act))
@@ -206,22 +268,18 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			var steps := 24
 			for i in steps + 1:
 				var ang := -PI * 0.5 + TAU * cf * i / steps
-				pts.append(c + Vector2(cos(ang), sin(ang)) * (r - 1.0))
-			draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
-	# energy cost
+				pts.append(c + Vector2(cos(ang), sin(ang)) * (r - 5.0))
+			draw_colored_polygon(pts, Color(0.08, 0.04, 0.02, 0.6))
+	# energy cost as small gems on the top of the frame
 	var cost := int({"heavy": 2, "skill": 4, "skill2": 5}.get(act, 0))
+	var en := int((battle.get("p") as Dictionary)["en"])
 	for i in cost:
-		var pc := c + Vector2((i - (cost - 1) * 0.5) * 7.0, -r + 5.0)
-		draw_circle(pc, 3.0, Color("#ffcf3a") if int((battle.get("p") as Dictionary)["en"]) > i else Color(0.2, 0.2, 0.25))
+		_gem(c + Vector2((i - (cost - 1) * 0.5) * 9.0, -r + 1.0), 4.0, en > i, alpha)
 	if combo:
-		draw_string_outline(font, c + Vector2(r * 0.45, -r * 0.55), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#2a1650"))
-		draw_string(font, c + Vector2(r * 0.45, -r * 0.55), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#ffd24a"))
-	var txt := _label(act)
+		_text(c + Vector2(r * 0.35, -r * 0.45), "★", 18, Color("#ffd24a"), alpha, -1, HORIZONTAL_ALIGNMENT_LEFT)
 	if act == "retreat":
 		return
-	var fs := 13 if big else 11
-	var tp := c + Vector2(-60.0, r + fs + 1.0)
 	if act == "potion":
-		tp = c + Vector2(-60.0, r * 0.75)
-	draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, 4, Color(0.04, 0.05, 0.08, alpha))
-	draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 120, fs, Color(1, 1, 1, alpha))
+		# stack count in the corner, like the item slots
+		_text(c + Vector2(r * 0.05, r * 0.95), str(int(Data.S["potions"])), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
+		return
