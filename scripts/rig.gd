@@ -470,6 +470,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 	var lift := 0.0
 	var dx := 0.0
 	match m:
+		"thrust" when kind == "sword":
+			var r := _stab(k)
+			lean = r.x
+			dx = r.y
 		"thrust":
 			# hand drawn back at the hip, then the arm drives the point
 			# straight forward (the wrist turns further for a stab)
@@ -522,6 +526,46 @@ func move_pose(m: String, k: float, time: float) -> void:
 			return
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
+
+## Sword stab (from Yahya's reference): ready stance with the blade low and
+## forward, a crouch that draws the sword back at the hip, then a deep lunge
+## with the sword arm straight and the blade in line with it, the other arm
+## flung back. Returns (lean, dx).
+func _stab(k: float) -> Vector2:
+	var keys := [
+		# k,   uarm_f, farm_f, blade, uarm_b, farm_b, thigh_f, shin_f, thigh_b, shin_b, lean, dx
+		[0.0,  -0.25, -0.45, -0.75, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.18, 0.35, -1.45, 2.45, -0.2, -0.6, -0.55, 0.75, 0.35, 0.55, 0.06, -4.0],
+		[0.38, 0.35, -1.45, 2.45, -0.2, -0.6, -0.6, 0.8, 0.35, 0.6, 0.06, -5.0],
+		[0.5,  -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
+		[0.72, -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
+		[1.0,  -0.25, -0.45, -0.75, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+	]
+	var i := 0
+	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
+		i += 1
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
+	var t := clampf((k - float(a[0])) / maxf(0.001, float(b[0]) - float(a[0])), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	var v := []
+	for j in range(1, a.size()):
+		var x0 := float(a[j])
+		var x1 := float(b[j])
+		v.append(lerpf(x0, x1, t))
+	# the blade swings down and back into the chamber, not over the top
+	_wrist = PI
+	_a("uarm_f", v[0])
+	_a("farm_f", v[1])
+	_w("weapon", v[2])
+	_a("uarm_b", v[3])
+	_a("farm_b", v[4])
+	_a("thigh_f", v[5])
+	_a("shin_f", v[6])
+	_a("thigh_b", v[7])
+	_a("shin_b", v[8])
+	_a("cape", 0.5 * maxf(0.0, -v[9]) / 0.22)
+	return Vector2(v[9], v[10])
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.
 func _place(dx: float, lift: float) -> void:

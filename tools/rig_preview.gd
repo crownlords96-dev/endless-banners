@@ -1,5 +1,6 @@
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x420 --script tools/rig_preview.gd -- out_dir [rig_id|all] [anim] [speed]
 ## Frames of cut-out rigs. One rig: walk, idle, attack and cheer side by side.
+## "a,b,c": those rigs doing one animation.
 ## "swords": the infantry with each Armory sword.
 ## "all": every rig in RigData doing one animation (default walk).
 extends SceneTree
@@ -26,6 +27,12 @@ func _run() -> void:
 			ids.append("hero_infantry")
 			anims.append(an2)
 			blades.append("res://assets/art/swords/sword_%02d.png" % (i + 1))
+	elif id.contains(","):
+		# a list of rig ids, all doing one animation
+		var an3 := args[2] if args.size() > 2 else "walk"
+		for r in id.split(","):
+			ids.append(r)
+			anims.append(an3)
 	elif id == "all":
 		var an := args[2] if args.size() > 2 else "walk"
 		for r in RigData.RIGS.keys():
