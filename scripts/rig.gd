@@ -781,25 +781,38 @@ func _trails(hand: Vector2, tip: Vector2) -> void:
 			var q := float(i) / float(tr.size())
 			_layer.draw_line(tr[i - 1], tr[i], Color(0.86, 0.88, 0.92, 0.55 * q * fade), ln * 0.05 * q + 1.0, true)
 
-## The loose: a white snap at the string and a burst off the bow's front, with
-## speed lines running ahead of the arrow.
+## The loose: the arrow leaves as fading echoes of itself, and rings of air
+## burst off it and roll forward, with a soft puff at the string.
 func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
 	var d := (grip - mid).normalized()
 	var side := Vector2(-d.y, d.x)
 	var a := 1.0 - q
-	var white := Color(1, 1, 1, 0.85 * a)
-	# a fan opening backwards from the string
-	var r := ln * (0.12 + 0.2 * q)
-	_layer.draw_colored_polygon(PackedVector2Array([mid + d * ln * 0.03, mid - d * r * 0.35 + side * r, mid - d * r * 0.5, mid - d * r * 0.35 - side * r]), Color(1, 1, 1, 0.55 * a))
-	# star at the arrow rest
-	var c := grip + d * ln * 0.18
-	var sr := ln * (0.08 + 0.1 * q)
-	for i in 6:
-		var ang := float(i) * TAU / 6.0 + 0.3
-		var v := Vector2(cos(ang), sin(ang))
-		_layer.draw_line(c + v * sr * 0.25, c + v * sr, white, maxf(1.5, ln / 90.0), true)
-	# speed lines ahead
-	for k in 3:
-		var o := side * (float(k) - 1.0) * ln * 0.04
-		var s0 := c + d * ln * (0.08 + 0.5 * q) + o
-		_layer.draw_line(s0, s0 + d * ln * (0.22 - 0.06 * absf(float(k) - 1.0)), Color(1, 1, 1, 0.7 * a), maxf(1.2, ln / 140.0), true)
+	var aw := maxf(1.5, ln / 105.0)
+	# arrow echoes running ahead of the bow
+	var head := grip + d * ln * (0.14 + 0.9 * q)
+	for i in 4:
+		var t := head - d * ln * 0.26 * float(i)
+		var al := (0.75 - 0.17 * float(i)) * a
+		var body := ln * 0.34
+		_layer.draw_line(t - d * body, t, Color(0.95, 0.97, 1.0, al), aw * (1.0 - 0.15 * float(i)), true)
+		var hs := ln * 0.04
+		_layer.draw_colored_polygon(PackedVector2Array([t + d * hs, t + side * hs * 0.45, t - side * hs * 0.45]), Color(1, 1, 1, al))
+	# rings of air bursting off the arrow, rolling forward and opening up
+	for i in 3:
+		var rq := clampf(q * 1.4 - float(i) * 0.18, 0.0, 1.0)
+		if rq <= 0.0 or rq >= 1.0:
+			continue
+		var c := grip + d * ln * (0.16 + 0.3 * rq + 0.16 * float(i))
+		var ry := ln * (0.08 + 0.2 * rq)
+		var rx := ry * 0.38
+		var pts := PackedVector2Array()
+		for j in 15:
+			var ang := lerpf(-1.25, 1.25, float(j) / 14.0)
+			pts.append(c - d * rx * cos(ang) * -1.0 + side * ry * sin(ang))
+		_layer.draw_polyline(pts, Color(0.9, 0.95, 1.0, 0.7 * (1.0 - rq)), maxf(1.2, ln / 120.0) * (1.6 - rq), true)
+	# soft puff of air at the string
+	for i in 5:
+		var ang := float(i) / 4.0 * 2.2 - 1.1
+		var v := (-d).rotated(ang)
+		var pc := mid + v * ln * (0.03 + 0.1 * q)
+		_layer.draw_circle(pc, ln * (0.018 + 0.03 * q), Color(1, 1, 1, 0.35 * a), true, -1.0, true)
