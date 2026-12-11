@@ -610,6 +610,7 @@ func render_side() -> void:
 	if Meta.arena_open():
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
@@ -872,6 +873,7 @@ func _refresh_panel() -> void:
 		"smith": v_smith()
 		"shop": v_shop()
 		"hero": v_hero()
+		"armory": v_armory()
 		"create": v_create()
 		"title": v_title()
 		"skills": v_skills()
@@ -1083,8 +1085,9 @@ func v_create() -> void:
 		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
 		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
 	_create_looks()
-	if pick_cls == "infantry":
-		_sword_picker(1, _pick_sword_create)
+	if Data.arm_cls(draft_sword) != pick_cls:
+		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
+	_sword_picker(1, _pick_sword_create, pick_cls, "Choose your signature " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s"))
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
@@ -1143,8 +1146,8 @@ func _start_game() -> void:
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
-	if pick_cls == "infantry":
-		Data.S["sword"] = draft_sword
+	if Data.arm_cls(draft_sword) == pick_cls:
+		Data.carry(draft_sword)
 	if not draft_look.is_empty():
 		Data.S["look"] = draft_look.duplicate()
 		draft_look = {}
@@ -1400,8 +1403,7 @@ func v_hero() -> void:
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_progression()
-	if String(S["cls"]) == "infantry":
-		_hero_sword()
+	_hero_sword()
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
@@ -1413,38 +1415,61 @@ func v_hero() -> void:
 	add(r)
 	add(social.play_box())
 
-## Infantry signature swords ----------------------------------------------
+## Armory: signature weapons for every class ------------------------------
 const SWORD_ST := {"atk": "Attack", "hp": "Health", "def": "Defense", "crit": "Critical chance", "cd": "Critical damage",
 	"leech": "Life steal", "skill": "Skill damage", "guard": "Guard strength", "start": "Starting energy", "gold": "Gold find"}
-const SWORD_CHANGE := 300
+var arm_cls := ""
 
-## Grid of the 14 swords plus the card of the selected one. lvl: hero level used for the numbers.
-func _sword_picker(lvl: int, cb: Callable) -> void:
-	add(lbl("Choose your sword", 16, GOLD))
-	add(lbl("Infantry fight with a signature blade from one of the great civilisations. Its bonus and special effect stay with you whatever weapon you equip.", 13, DIM))
+## Grid of a class's signature weapons plus the card of the selected one.
+## lvl: hero level used for the numbers. cls: whose weapons (default: the class being created).
+func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
+	if cls == "":
+		cls = pick_cls
+	var list: Array = Data.arm_list(cls)
+	if title != "":
+		add(lbl(title, 16, GOLD))
+		add(lbl("Every class fights with a signature weapon from one of the great civilisations. Its bonus and special effect stay with you whatever weapon you equip. Collect and master more in the Armory.", 13, DIM))
 	var g := GridContainer.new()
-	g.columns = 7
+	g.columns = 7 if list.size() > 8 else 8
 	g.add_theme_constant_override("h_separation", 4)
 	g.add_theme_constant_override("v_separation", 4)
 	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for w in Data.SWORDS:
+	var in_game: bool = Data.S != null and view != "title"
+	for w in list:
 		var id := String(w["id"])
 		var on := id == draft_sword
+		var owned: bool = not in_game or Data.arm_owned(id)
+		var carried: bool = in_game and Data.sig_id(cls) == id
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(42, 100)
+		b.custom_minimum_size = Vector2(40, 100)
 		b.tooltip_text = String(w["n"])
+		var edge := "#f2b03a" if on else ("#6fd09a" if carried else "#46506a")
 		for st in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(st, sb("#2a2418" if on else "#141821", "#f2b03a" if on else "#46506a", 3 if on else 2, 4))
-		var ic := img(Data.sword_icon(w), 92)
-		ic.custom_minimum_size = Vector2(36, 92)
+			b.add_theme_stylebox_override(st, sb("#2a2418" if on else "#141821", edge, 3 if on or carried else 2, 4))
+		var ic := img(Data.arm_icon(w), 92)
+		ic.custom_minimum_size = Vector2(34, 92)
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ic.offset_left = 3; ic.offset_right = -3; ic.offset_top = 4; ic.offset_bottom = -4
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not owned:
+			ic.modulate = Color(0.35, 0.35, 0.42)
 		b.add_child(ic)
+		if in_game and owned:
+			var m := lbl(("E " if carried else "") + str(Data.mastery(id)), 11, GOOD if carried else GOLD, null, false)
+			m.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			m.position = Vector2(-4 - m.get_minimum_size().x, -18)
+			m.add_theme_color_override("font_outline_color", Color("#1a1628"))
+			m.add_theme_constant_override("outline_size", 4)
+			b.add_child(m)
+		elif in_game:
+			var lk := lbl("?", 16, DIM, null, false)
+			lk.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			lk.position = Vector2(-4, -12)
+			b.add_child(lk)
 		b.pressed.connect(cb.bind(id))
 		g.add_child(b)
 	add(g)
-	for w in Data.SWORDS:
+	for w in list:
 		if String(w["id"]) == draft_sword:
 			add(_sword_card(w, lvl))
 
@@ -1455,19 +1480,24 @@ func _sword_power(w: Dictionary, lvl: int) -> int:
 		p += Data.sword_stat(w, k, lvl) * wt
 	return int(roundf(p + (25.0 if w.has("uq") or w.has("el") else 0.0)))
 
-## Card: big icon, name, civilisation, story, stats, special effect.
+## Card: big icon, name, civilisation, story, stats, special effect, mastery.
 func _sword_card(w: Dictionary, lvl: int) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sb("#141821", String(w["c"]), 3, 10))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
-	var ic := img(Data.sword_icon(w), 150)
+	var ic := img(Data.arm_icon(w), 150)
 	ic.custom_minimum_size = Vector2(56, 168)
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	hb.add_child(ic)
+	var id := String(w["id"])
+	var in_game: bool = Data.S != null and view != "title"
 	var lines: Array[String] = []
 	lines.append("[font_size=18][color=%s]%s[/color][/font_size]" % [w["c"], w["n"]])
-	lines.append("[color=#f2b03a]%s[/color] · Sword power [b]%d[/b]" % [w["civ"], _sword_power(w, lvl)])
+	lines.append("[color=#f2b03a]%s[/color] · Power [b]%d[/b]" % [w["civ"], _sword_power(w, lvl)])
+	if in_game and Data.arm_owned(id):
+		var m := Data.mastery(id)
+		lines.append("Mastery [color=#f2b03a]%s[/color][color=#46506a]%s[/color] %d/%d" % ["★".repeat(m), "★".repeat(Data.MASTERY_MAX - m), m, Data.MASTERY_MAX])
 	lines.append("[i][color=#a9a293]%s[/color][/i]" % w["d"])
 	for k in w["st"]:
 		var v: float = Data.sword_stat(w, k, lvl)
@@ -1482,26 +1512,28 @@ func _sword_card(w: Dictionary, lvl: int) -> Control:
 	pc.add_child(hb)
 	return pc
 
-## Hero window box for Infantry: current sword, or a free first pick for older heroes.
+## Hero window box: the carried signature weapon, or a free first pick.
 func _hero_sword() -> void:
-	var w := Data.sword()
+	var cls := String(Data.S["cls"])
+	var w := Data.sig()
+	var kind: String = Data.ARM_KIND[cls]
 	if w.is_empty():
-		add(box("[color=#f2b03a]Signature sword[/color]: Infantry can now carry a blade from one of 14 civilisations. Your first pick is free."))
-		add(btn("Choose your sword", v_swords, "grn"))
+		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
+		add(btn("Open the Armory", v_armory, "grn"))
 		return
-	add(lbl("Signature sword", 16, GOLD))
+	add(lbl("Signature weapon", 16, GOLD))
 	add(_sword_card(w, int(Data.S["lvl"])))
-	add(btn("Change sword · %d gold" % SWORD_CHANGE, v_swords, "alt"))
+	add(btn("Open the Armory", v_armory, "alt"))
 
 func _pick_sword_create(id: String) -> void:
 	draft_sword = id
 	Sfx.play("click")
 	_keep_scroll(v_create)
 
-func _pick_sword_win(id: String) -> void:
+func _pick_arm(id: String) -> void:
 	draft_sword = id
 	Sfx.play("click")
-	_keep_scroll(v_swords)
+	_keep_scroll(v_armory)
 
 ## Rebuild a window without jumping back to its top.
 func _keep_scroll(f: Callable) -> void:
@@ -1511,32 +1543,92 @@ func _keep_scroll(f: Callable) -> void:
 	await get_tree().process_frame
 	scroll.scroll_vertical = y
 
+## Older code paths open the Armory.
 func v_swords() -> void:
-	var cur := String(Data.S.get("sword", ""))
-	if panel != "swords":
-		draft_sword = cur if cur != "" else "dawn"
-	panel = "swords"
-	begin_win(false)
-	add(head("Signature swords"))
-	_sword_picker(int(Data.S["lvl"]), _pick_sword_win)
-	var cost := 0 if cur == "" else SWORD_CHANGE
-	var r := row()
-	if draft_sword == cur:
-		r.add_child(btn("You carry this sword", v_hero, "alt", true))
-	else:
-		r.add_child(btn("Take this sword" + (" · %d gold" % cost if cost > 0 else ""), _take_sword.bind(cost), "grn", int(Data.S["gold"]) < cost))
-	r.add_child(btn("Back", v_hero, "alt"))
-	add(r)
+	v_armory()
 
-func _take_sword(cost: int) -> void:
-	if int(Data.S["gold"]) < cost:
-		return
-	Data.S["gold"] = int(Data.S["gold"]) - cost
-	Data.S["sword"] = draft_sword
-	Data.save_game()
+## The Armory: every class's signature weapons, collect them and train their mastery.
+func v_armory() -> void:
+	var S = Data.S
+	if panel != "armory" or arm_cls == "":
+		arm_cls = String(S["cls"])
+		draft_sword = Data.sig_id(arm_cls)
+	if Data.arm_cls(draft_sword) != arm_cls:
+		draft_sword = Data.sig_id(arm_cls)
+		if draft_sword == "":
+			draft_sword = String(Data.arm_list(arm_cls)[0]["id"])
+	panel = "armory"
+	begin_win(false)
+	add(head("Armory"))
+	var tabs := row()
+	for c in Data.ORDER:
+		var on: bool = c == arm_cls
+		var t := btn(String(Data.ARM_KIND[c]), _arm_tab.bind(c), "grn" if on else "alt")
+		t.custom_minimum_size = Vector2(0, 38)
+		t.icon = tex("res://assets/icons/%s.png" % c)
+		t.expand_icon = true
+		tabs.add_child(t)
+	add(tabs)
+	var list: Array = Data.arm_list(arm_cls)
+	var own := 0
+	for w in list:
+		if Data.arm_owned(String(w["id"])):
+			own += 1
+	var mine: bool = arm_cls == String(S["cls"])
+	var note := "Collected [color=#f2b03a]%d/%d[/color] · Gold [color=#f2b03a]%d[/color]" % [own, list.size(), int(S["gold"])]
+	if not mine:
+		note += "\n[color=#a9a293]Only %s can carry %s. Bosses drop weapons of your own class.[/color]" % [Data.CL[arm_cls]["n"], String(Data.ARM_KIND[arm_cls]).to_lower()]
+	add(rt(note, 14))
+	_sword_picker(int(S["lvl"]), _pick_arm, arm_cls)
+	var w := Data.arm_find(draft_sword)
+	var r := row()
+	if mine and not w.is_empty():
+		var id := String(w["id"])
+		if not Data.arm_owned(id):
+			var cost := 0 if Data.sig_id() == "" else Data.arm_price(w)
+			r.add_child(btn("Take it free" if cost == 0 else "Buy · %d gold" % cost, _arm_buy.bind(id), "grn", int(S["gold"]) < cost))
+		elif Data.sig_id() != id:
+			r.add_child(btn("Carry this weapon", _arm_carry.bind(id), "grn"))
+		else:
+			r.add_child(btn("You carry this weapon", v_armory, "alt", true))
+		if Data.arm_owned(id):
+			if Data.mastery(id) < Data.MASTERY_MAX:
+				var mc := Data.mastery_cost(id)
+				r.add_child(btn("Train mastery · %d gold" % mc, _arm_train.bind(id), "red", int(S["gold"]) < mc))
+			else:
+				r.add_child(btn("Mastered", v_armory, "alt", true))
+	r.add_child(btn("Back", close_win, "alt"))
+	add(r)
+	add(box("[color=#f2b03a]How it works.[/color] Your carried signature weapon adds its bonus and special effect on top of your equipped gear. Switching between weapons you own is free. Each mastery level adds 12%% to its numbers, up to level %d. Bosses can drop a weapon you do not own yet." % Data.MASTERY_MAX))
+
+func _arm_tab(c: String) -> void:
+	arm_cls = c
+	draft_sword = Data.sig_id(c)
+	if draft_sword == "":
+		draft_sword = String(Data.arm_list(c)[0]["id"])
+	Sfx.play("click")
+	v_armory()
+
+func _arm_buy(id: String) -> void:
+	if Data.arm_buy(id):
+		Sfx.play("coin")
+		toast("%s joins your Armory." % Data.arm_find(id)["n"])
+		render_all()
+	_keep_scroll(v_armory)
+
+func _arm_carry(id: String) -> void:
+	Data.carry(id)
 	Sfx.play("anvil")
-	toast("You now carry the %s." % Data.sword()["n"])
-	v_hero()
+	toast("You now carry the %s." % Data.arm_find(id)["n"])
+	render_all()
+	_keep_scroll(v_armory)
+
+func _arm_train(id: String) -> void:
+	if Data.arm_upgrade(id):
+		Sfx.play("anvil")
+		toast("Mastery %d: %s" % [Data.mastery(id), Data.arm_find(id)["n"]])
+		render_all()
+	_keep_scroll(v_armory)
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -2439,7 +2531,10 @@ func _on_finished(won: bool) -> void:
 		if boss or randf() < 0.25:
 			gem = Data.roll_gem(n)
 			Data.add_gem(gem)
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem}
+		var arm := ""
+		if boss and randf() < 0.35:
+			arm = Data.arm_drop()
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm}
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -2499,6 +2594,17 @@ func v_result() -> void:
 		gt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		gh.add_child(gt)
 		add(gh)
+	if String(r.get("arm", "")) != "":
+		var aw := Data.arm_find(String(r["arm"]))
+		var ah := HBoxContainer.new()
+		ah.add_theme_constant_override("separation", 8)
+		var ai := img(Data.arm_icon(aw), 56)
+		ai.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ah.add_child(ai)
+		var at := rt("The boss dropped a signature weapon: [color=%s]%s[/color] (%s). See it in the Armory." % [aw["c"], aw["n"], aw["civ"]], 15)
+		at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ah.add_child(at)
+		add(ah)
 	if Data.S["loot"] == null:
 		add(btn("To the village", to_village))
 		return
@@ -2708,6 +2814,11 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
 	await _shot("34_sword_pick", shots)
+	pick_cls = "knight"
+	v_create()
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await _shot("34b_lance_pick", shots)
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
@@ -3139,38 +3250,87 @@ func _autotest(shots: bool) -> void:
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
-## Infantry swords: stats and effects reach the hero, the Hero window shows the sword.
+## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
 func _sword_test(shots: bool) -> void:
 	var S = Data.S
 	var old_cls := String(S["cls"])
+	var old_gold := int(S["gold"])
+	var old_arm := {"sword": S.get("sword"), "sig": S.get("sig"), "arms": S.get("arms")}
 	var base := Data.stats()
+	S.erase("sig")
+	S.erase("arms")
 	S["cls"] = "infantry"
 	S.erase("sword")
 	var no_sw := Data.stats()
 	v_hero()
 	await _shot("35_hero_no_sword", shots)
-	S["gold"] = int(S["gold"]) + 1000
-	v_swords()
-	_pick_sword_win("kilij")
+	S["gold"] = 100000
+	v_armory()
+	_pick_arm("kilij")
 	await get_tree().process_frame
-	_take_sword(0)
+	_arm_buy("kilij")
 	var withs := Data.stats()
 	if String(S.get("sword", "")) != "kilij" or not withs["uq"].has("giant") or float(withs["atk"]) <= float(no_sw["atk"]):
 		push_error("sword bonus missing: %s vs %s" % [withs["atk"], no_sw["atk"]])
 	S["sword"] = "frostfang"
 	if Data.weapon_el() == "" :
 		push_error("sword element missing")
+	S["sword"] = "kilij"
 	scroll.scroll_vertical = 0
 	v_hero()
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
 	await get_tree().process_frame
 	await _shot("36_hero_sword", shots)
+	# other classes: first pick free, then buy, carry, train mastery
+	for c in ["knight", "spears", "shooters", "armored"]:
+		S["cls"] = c
+		var before := Data.stats()
+		var first: Dictionary = Data.arm_list(c)[0]
+		var g0 := int(S["gold"])
+		if not Data.arm_buy(String(first["id"])) or int(S["gold"]) != g0 or Data.sig_id() != String(first["id"]):
+			push_error("armory first pick failed for " + c)
+		var second: Dictionary = Data.arm_list(c)[3]
+		if not Data.arm_buy(String(second["id"])) or int(S["gold"]) != g0 - Data.arm_price(second):
+			push_error("armory buy failed for " + c)
+		Data.carry(String(second["id"]))
+		var a1 := float(Data.stats()["atk"])
+		if a1 <= float(before["atk"]):
+			push_error("armory weapon adds no attack for " + c)
+		for i in 3:
+			Data.arm_upgrade(String(second["id"]))
+		if Data.mastery(String(second["id"])) != 4 or float(Data.stats()["atk"]) <= a1:
+			push_error("armory mastery failed for " + c)
+	S["cls"] = "armored"
+	var got := Data.arm_drop()
+	if got == "" or not Data.arm_owned(got):
+		push_error("armory boss drop failed")
+	arm_cls = ""
+	v_armory()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("37_armory_armored", shots)
+	_arm_tab("shooters")
+	S["cls"] = "shooters"
+	_pick_arm("zhuge")
+	await get_tree().create_timer(0.3).timeout
+	await _shot("38_armory_bows", shots)
+	_arm_tab("knight")
+	S["cls"] = "knight"
+	_pick_arm(String(Data.arm_list("knight")[3]["id"]))
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await get_tree().process_frame
+	await _shot("39_armory_lances", shots)
 	close_win()
 	S["cls"] = old_cls
-	S.erase("sword")
+	for k in old_arm:
+		if old_arm[k] == null:
+			S.erase(k)
+		else:
+			S[k] = old_arm[k]
+	S["gold"] = old_gold
 	if float(Data.stats()["atk"]) != float(base["atk"]):
-		push_error("sword stats leaked into another class")
+		push_error("signature weapon stats leaked into another class")
 
 ## Test sheet: every puppet animation for every class, on a plain backdrop.
 func _puppet_sheet(shots: bool) -> void:
