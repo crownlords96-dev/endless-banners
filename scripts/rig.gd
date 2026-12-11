@@ -625,12 +625,13 @@ func _bow_shot(k: float) -> void:
 	if k >= LOOSE and k < LOOSE + 0.22:
 		var q := (k - LOOSE) / 0.22
 		_snap = sin(q * 26.0) * (1.0 - q)
-	# braced, wide and low while aiming
+	# braced while aiming
 	var e := smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.8, 1.0, k))
-	_a("thigh_f", -0.12 - 0.38 * e)
-	_a("shin_f", 0.12 + 0.55 * e)
-	_a("thigh_b", 0.14 + 0.4 * e)
-	_a("shin_b", 0.05 + 0.3 * e)
+	# feet planted straight under the body, only a slight lean
+	_a("thigh_f", -0.12 - 0.1 * e)
+	_a("shin_f", 0.12 + 0.06 * e)
+	_a("thigh_b", 0.14 + 0.08 * e)
+	_a("shin_b", 0.05 + 0.03 * e)
 	_a("head", 0.06 * e)
 	_a("cape", 0.1 + 0.15 * e)
 
