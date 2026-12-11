@@ -62,6 +62,22 @@ mot[..., 3] = 255
 CUR = [None]          # (crown base y, crown height, phase) while a canopy is being painted
 FX = {"lights": [], "petals": []}
 
+# y-sorting (Yahya's top-down tricks sheet): tall objects are also cut out
+# onto a "front" layer, one piece per object, each with its ground line
+# (the tile row it stands on). The hub y-sorts them with the hero and NPCs,
+# so the hero walks behind a tree, a lantern or the gate arch.
+OBJ = [None]
+OBJS = []
+objmask = np.full((H, Wd), -1, dtype=np.int32)
+WALK_SOLID = "TFSPArwcoDBKWLMYRU"   # same as SOLID in scripts/hub.gd
+
+def obj_begin(row):
+    OBJS.append(int(row) * 16 + 8)   # sort line: centre of the object's base tile row
+    OBJ[0] = len(OBJS) - 1
+
+def obj_end():
+    OBJ[0] = None
+
 # ---------------------------------------------------------------- helpers
 def value_noise(h, w, cell, seed):
     r = np.random.RandomState(seed)
@@ -97,6 +113,8 @@ def put(x, y, c, a=1.0):
     x = int(x); y = int(y)
     if 0 <= x < Wd and 0 <= y < H:
         img[y, x] = img[y, x] * (1 - a) + c * a
+        if a > 0.5 and OBJ[0] is not None:
+            objmask[y, x] = OBJ[0]
         if a > 0.5:
             cur = CUR[0]
             if cur is None:
@@ -110,6 +128,8 @@ def rect(x, y, w, h, c, a=1.0):
     x1, y1 = min(Wd, int(x + w)), min(H, int(y + h))
     if x1 > x0 and y1 > y0:
         img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1 - a) + c * a
+        if a > 0.5 and OBJ[0] is not None:
+            objmask[y0:y1, x0:x1] = OBJ[0]
         if a > 0.5:
             mot[y0:y1, x0:x1, :2] = 0
 
@@ -120,7 +140,10 @@ def ellipse(cx, cy, rx, ry, c, a=1.0):
                 put(x, y, c, a)
 
 def shadow(cx, cy, rx, ry, a=0.45):
+    keep = OBJ[0]
+    OBJ[0] = None   # shadows lie on the ground: never in front of anyone
     ellipse(cx, cy, rx, ry, SHADOW, a)
+    OBJ[0] = keep
 
 def sprite(x0, y0, rows, pal):
     """Draw an ASCII sprite: each char is a palette key, '.' is clear."""
@@ -417,12 +440,18 @@ for y in range(MH):
 trees.sort()
 for (by, cx, r) in trees:
     s = 0.85 + (r % 0.3)
+    tx, ty = int(cx // TS), int(round((by - 14) / TS))
+    # only trees the hero can stand behind (open ground just above or beside) get a cut-out
+    reach = any(tile(tx + dx, ty + dy) not in WALK_SOLID for dx in (-1, 0, 1) for dy in (-2, -1, 0))
+    if reach:
+        obj_begin(ty)
     if r < 0.55:
         pine(int(cx), int(by), s, 1 if r < 0.2 else 0)
     else:
         q = (r * 977) % 1.0
         pal = PAL["autumn"] if q < 0.12 else (PAL["teal"] if q < 0.2 else (PAL["deep"] if q < 0.3 else None))
         oak(int(cx), int(by), s * 0.9, light=r > 0.85 and pal is None, pal=pal)
+    obj_end()
 
 # special trees, rock clusters, stumps and logs in the clearing (solid tiles Y, R, U)
 YKIND = {(11, 2): "pink", (27, 2): "flower", (12, 6): "willow", (29, 12): "autumn", (2, 16): "fruit",
@@ -437,6 +466,7 @@ deco.sort()
 for (y, x, ch) in deco:
     px_, py_ = x * TS, y * TS
     if ch == "Y":
+        obj_begin(y)
         kind = YKIND.get((x, y), "green")
         petal = {"pink": "#f7a6c4", "flower": "#fff4e0", "autumn": "#f2862a", "fruit": "#9fd65a"}.get(kind)
         if petal:
@@ -449,7 +479,8 @@ for (y, x, ch) in deco:
             oak(px_ + 8, py_ + 14, 0.95, pal=PAL["green"], dots=(hx("#fff4e0"), 12))
         else:
             oak(px_ + 8, py_ + 14, 0.95, pal=PAL[kind])
-    elif ch == "R":
+    obj_end()
+    if ch == "R":
         rock_cluster(px_, py_)
     elif ch == "U":
         (stump if (x + y) % 2 else log)(px_, py_)
@@ -558,6 +589,7 @@ def door(x, y, w, h):
 # Forge (F: x3..10, y3..8) ------------------------------------------------
 bx, by = 3 * TS, 3 * TS
 shadow(bx + 66, by + 98, 70, 8, 0.4)
+obj_begin(8)
 # chimney (smoke spawns at 70,30)
 rect(62, 26, 18, 34, S[1]); stone_wall(63, 27, 16, 32); rect(61, 24, 20, 4, S[0]); rect(61, 24, 20, 1, S[4])
 shingles(bx - 4, by + 4, 136, 50, [hx("#4a1c1c"), hx("#7a2e24"), hx("#a8452f"), hx("#cf6a45")], hx("#2a1210"))
@@ -567,7 +599,9 @@ rect(bx, by + 56, 128, 2, D[0])
 # timber posts
 for x in (bx, bx + 44, bx + 125):
     rect(x, by + 56, 3, 40, D[1]); rect(x, by + 56, 1, 40, D[3])
-# forge opening (fire is animated at 59,118 by hub.gd)
+# forge opening (fire is animated at 59,118 by hub.gd): not on the front
+# layer, or the cut-out would hide the live fire
+OBJ[0] = None
 rect(56, 108, 34, 36, OUT)
 ellipse(73, 110, 17, 6, OUT)
 rect(58, 110, 30, 34, hx("#24121a"))
@@ -576,14 +610,19 @@ rect(58, 134, 30, 10, hx("#5a1e12"))
 rect(58, 140, 30, 4, hx("#8a3416"))
 for x in range(56, 91, 4):
     rect(x, 104, 3, 3, S[4]); put(x, 107, S[2])
+objmask[104:144, 54:92] = -1
+OBJ[0] = len(OBJS) - 1
 window(bx + 64, by + 64, 16, 12)
 door(bx + 96, by + 66, 18, 30)
 # hanging sign: anvil shape
 rect(bx + 86, by + 60, 1, 6, D[0]); rect(bx + 82, by + 65, 12, 8, D[2]); rect(bx + 84, by + 67, 8, 2, S[1]); rect(bx + 86, by + 69, 4, 2, S[1])
 
+obj_end()
+
 # Shop (S: x20..27, y3..8) -----------------------------------------------
 bx, by = 20 * TS, 3 * TS
 shadow(bx + 66, by + 98, 70, 8, 0.4)
+obj_begin(8)
 shingles(bx - 4, by + 2, 136, 52, [hx("#1b2f63"), hx("#2c4f94"), hx("#3f71c0"), hx("#76a6e6")], hx("#101a3a"))
 # dormer window on the roof
 rect(bx + 54, by + 12, 22, 20, D[1]); window(bx + 59, by + 17, 12, 10)
@@ -604,6 +643,8 @@ rect(bx + 78, by + 64, 1, 4, D[0]); rect(bx + 74, by + 67, 10, 10, D[2]); ellips
 # crates and a barrel beside the door
 rect(bx + 112, by + 84, 12, 12, D[3]); rect(bx + 112, by + 84, 12, 1, D[4]); rect(bx + 117, by + 84, 1, 12, D[1]); rect(bx + 112, by + 89, 12, 1, D[1])
 rect(bx + 40, by + 86, 10, 10, D[2]); rect(bx + 40, by + 88, 10, 1, S[2]); rect(bx + 40, by + 93, 10, 1, S[2])
+
+obj_end()
 
 # ---------------------------------------------------------------- farm (P)
 fx, fy = 22 * TS, 13 * TS
@@ -629,6 +670,8 @@ for y0 in (fy, fy + 60):
 for x0 in (fx, fx + 93):
     rect(x0, fy, 2, 62, D[2]); rect(x0, fy, 1, 62, D[4])
 
+obj_end()
+
 # ---------------------------------------------------------------- props
 def at(ch):
     return [(x * TS, y * TS) for y in range(MH) for x in range(MW) if tile(x, y) == ch]
@@ -639,10 +682,12 @@ for (x, y) in at("A"):          # anvil on a stump
     rect(x + 2, y + 4, 13, 3, S[1]); rect(x + 2, y + 4, 13, 1, S[4]); rect(x + 13, y + 5, 3, 1, S[2])
     rect(x + 6, y + 7, 5, 2, S[0])
 for (x, y) in at("r"):          # weapon rack
+    obj_begin(y // TS)
     shadow(x + 8, y + 14, 8, 2.5)
     rect(x + 1, y + 2, 2, 13, D[1]); rect(x + 13, y + 2, 2, 13, D[1]); rect(x + 1, y + 5, 14, 2, D[3]); rect(x + 1, y + 11, 14, 2, D[2])
     for i, c in enumerate((S[4], S[3], S[4])):
         rect(x + 4 + i * 3, y - 2, 1, 13, c); rect(x + 3 + i * 3, y + 8, 3, 1, hx("#c89a3a"))
+obj_end()
 for (x, y) in at("w"):          # woodpile
     shadow(x + 8, y + 14, 8, 2)
     for j in range(3):
@@ -659,20 +704,26 @@ for (x, y) in at("o"):          # mossy boulder
     ellipse(x + 8, y + 10, 7, 5.5, S[1]); ellipse(x + 7, y + 9, 6, 4.5, S[3]); ellipse(x + 6, y + 8, 3, 2, S[4])
     rect(x + 3, y + 5, 7, 2, G[3]); put(x + 4, y + 4, G[4])
 for (x, y) in at("D"):          # training dummy
+    obj_begin(y // TS)
     shadow(x + 8, y + 15, 7, 2)
     rect(x + 7, y + 2, 2, 14, D[2]); rect(x + 2, y + 6, 12, 2, D[2])
     ellipse(x + 8, y + 8, 4.5, 5.5, hx("#d9b45a")); ellipse(x + 8, y + 8, 2.5, 2.5, hx("#c8372d")); put(x + 8, y + 8, hx("#f4e7cf"))
     ellipse(x + 8, y + 1, 3, 3, hx("#e8c878")); put(x + 7, y, D[1]); put(x + 9, y, D[1])
+obj_end()
 for (x, y) in at("B"):          # road board
+    obj_begin(y // TS)
     shadow(x + 8, y + 15, 8, 2)
     rect(x + 2, y + 4, 2, 12, D[1]); rect(x + 12, y + 4, 2, 12, D[1])
     rect(x, y - 2, 16, 10, D[2]); rect(x, y - 2, 16, 1, D[4]); rect(x + 1, y - 1, 14, 8, D[3])
     rect(x + 2, y, 5, 6, hx("#f4e7cf")); rect(x + 8, y + 1, 6, 4, hx("#efd9a0")); put(x + 4, y, hx("#c8372d")); put(x + 10, y + 1, hx("#c8372d"))
+obj_end()
 for (x, y) in at("L"):          # lantern post (glow is live in hub.gd)
+    obj_begin(y // TS)
     shadow(x + 8, y + 15, 5, 1.5)
     rect(x + 7, y - 6, 2, 21, D[0]); rect(x + 7, y - 6, 1, 21, D[2]); rect(x + 5, y + 13, 6, 2, S[2])
     rect(x + 8, y - 7, 5, 1, D[0]); rect(x + 10, y - 6, 4, 6, D[0]); rect(x + 11, y - 5, 2, 4, GLOW)
 
+obj_end()
 # market stalls (M, two tiles wide each)
 STALLS = [
     (hx("#c8372d"), hx("#f4e7cf"), "fruit"),
@@ -689,6 +740,7 @@ for y in range(MH):
             c1, c2, goods = STALLS[stall_i % len(STALLS)]
             stall_i += 1
             shadow(sx + 17, sy + 15, 17, 3, 0.45)
+            obj_begin(y)
             # back posts
             rect(sx + 2, sy - 10, 2, 22, D[1]); rect(sx + 28, sy - 10, 2, 22, D[1])
             # back shelf with goods
@@ -738,8 +790,10 @@ for y in range(MH):
         else:
             x += 1
 
+obj_end()
 # gate arch over the south road (around row 22)
 gx0, gx1, gy = 12 * TS + 6, 17 * TS + 8, 22 * TS
+obj_begin(22)
 for x0 in (gx0, gx1):
     shadow(x0 + 2, gy + 14, 5, 2)
     rect(x0 - 2, gy - 18, 6, 32, D[1]); rect(x0 - 2, gy - 18, 2, 32, D[3]); rect(x0 - 3, gy + 10, 8, 4, S[2])
@@ -748,6 +802,8 @@ rect(gx0 - 6, gy - 22, gx1 - gx0 + 14, 5, D[2]); rect(gx0 - 6, gy - 22, gx1 - gx
 bxm = (gx0 + gx1) // 2
 rect(bxm - 5, gy - 17, 11, 12, hx("#2c4f94")); put(bxm - 5, gy - 5, hx("#2c4f94")); put(bxm + 5, gy - 5, hx("#2c4f94"))
 rect(bxm - 3, gy - 13, 7, 3, hx("#f2c14e")); put(bxm - 3, gy - 14, hx("#f2c14e")); put(bxm, gy - 15, hx("#f2c14e")); put(bxm + 3, gy - 14, hx("#f2c14e"))
+
+obj_end()
 
 # ---------------------------------------------------------------- decorations on grass
 def flower(x, y, c):
@@ -855,6 +911,20 @@ img = img * (1 - 0.25 * vign[..., None]) + SHADOW * 0.25 * vign[..., None]
 out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
 dst = ROOT / "assets/sprites/village.png"
 out.save(dst)
+
+# front layer: every cut-out object's final pixels, plus its box and sort line
+front = np.zeros((H, Wd, 4), dtype=np.uint8)
+fin = np.clip(img, 0, 255).astype(np.uint8)
+FX["front"] = []
+for i, ground in enumerate(OBJS):
+    m = objmask == i
+    if not m.any():
+        continue
+    front[m, :3] = fin[m]
+    front[m, 3] = 255
+    ys, xs = np.nonzero(m)
+    FX["front"].append([int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1), ground])
+Image.fromarray(front, "RGBA").save(ROOT / "assets/sprites/village_front.png")
 
 # motion mask (water) + light/petal sources for scripts/hub.gd
 wm = tile_mask("W") > 0
