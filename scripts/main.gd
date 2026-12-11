@@ -1851,10 +1851,10 @@ func _hero_preview(look: Dictionary, size: float) -> Control:
 		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
 	var tr := TextureRect.new()
 	tr.texture = Look.build(String(Data.S["cls"]), look, gear)
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(size, size * 0.6)
+	tr.custom_minimum_size = Vector2(size, size * 0.95)
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
 	pc.add_child(tr)
@@ -2771,15 +2771,16 @@ func _puppet_sheet(shots: bool) -> void:
 	var anims := [["idle", 0.0, 0.2], ["idle", 0.0, 0.9], ["attack", 0.2, 0.0], ["attack", 0.6, 0.0],
 		["hit", 0.5, 0.0], ["walk", 0.0, 0.05], ["walk", 0.0, 0.3], ["cheer", 0.0, 0.25], ["die", 1.0, 0.0]]
 	var vis := get_viewport().get_visible_rect().size
-	var sc := maxf(1.0, floorf(minf(vis.x / (anims.size() * 34.0), vis.y / (5 * 26.0))))
+	var sc := maxf(1.0, floorf(minf(vis.x / (anims.size() * 34.0), vis.y / (5 * 40.0))))
 	var classes := ["knight", "infantry", "spears", "shooters", "armored"]
 	for r in classes.size():
 		for c in anims.size():
 			var pp := Puppet.new()
-			pp.set_texture(Hd.texture("res://assets/sprites/hero_%s_h1_w0.png" % classes[r]))
+			pp.set_texture(Look.unit_art("hero_" + String(classes[r])))
 			var a: Array = anims[c]
 			pp.pose(a[0], a[1], a[2])
-			pp.place(8 * sc + c * 34.0 * sc, 2 * sc + r * 26.0 * sc, sc, false)
+			# drawn art stands 36 px tall with its feet at row 24
+			pp.place(8 * sc + c * 34.0 * sc, 14 * sc + r * 40.0 * sc, sc, false)
 			layer.add_child(pp)
 	await _shot("19_puppet_poses", shots)
 	layer.queue_free()
