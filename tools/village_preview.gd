@@ -1,0 +1,41 @@
+## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 810x640 --script tools/village_preview.gd -- out_dir
+## Screenshots of the village alone (no UI): the whole map, and close-ups of
+## the Blacksmith, the Merchant and the waterfall, to check the art.
+extends SceneTree
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var out := args[0] if args.size() > 0 else "/tmp"
+	var hub: Node2D = load("res://scripts/hub.gd").new()
+	root.add_child(hub)
+	hub.active = false
+	var shots := [
+		["village_smith", Vector2(8.6, 11.2), 3.0],
+		["village_shop", Vector2(22.4, 10.2), 3.0],
+		["village_falls", Vector2(15.5, 7.5), 3.0],
+		["village_gate", Vector2(15.0, 19.5), 2.5],
+	]
+	for s in shots:
+		hub.hero = s[1]
+		for i in 40:
+			await process_frame
+		root.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, s[0]])
+	# the 8-frame wing cycle, big
+	hub.queue_free()
+	var sheet := Node2D.new()
+	sheet.draw.connect(func() -> void:
+		sheet.draw_rect(Rect2(0, 0, 810, 640), Color("#231f2c"))
+		for c in 3:
+			for f in 8:
+				Birds.draw_bird(sheet, Vector2(55 + f * 90, 110 + c * 170), f, 1.0, Birds.COLS[c], 5.0))
+	var cam := Camera2D.new()
+	cam.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
+	sheet.add_child(cam)
+	root.add_child(sheet)
+	for i in 6:
+		await process_frame
+	root.get_viewport().get_texture().get_image().save_png("%s/birds.png" % out)
+	quit()
