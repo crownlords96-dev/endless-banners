@@ -89,7 +89,7 @@ func start(foe: Dictionary) -> void:
 	for c in float_layer.get_children():
 		c.queue_free()
 	spr_p.set_texture(Look.hero_texture())
-	spr_e.set_texture(Hd.texture("res://assets/sprites/foe_%s.png" % e["cls"]))
+	spr_e.set_texture(Look.unit_art("foe_" + String(e["cls"])))
 	_build_hills()
 	queue_redraw()
 	changed.emit()

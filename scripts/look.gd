@@ -113,14 +113,29 @@ static func clear_cache() -> void:
 ## The hero texture for the current save (class, gear and look).
 static func hero_texture() -> Texture2D:
 	if Data.S == null:
-		return load("res://assets/sprites/hero_knight_h1_w0.png")
+		return unit_art("hero_knight")
 	var eq: Dictionary = Data.S["eq"]
 	var gear := {}
 	for sl in ["weapon", "armor", "helm", "charm"]:
 		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
 	return build(String(Data.S["cls"]), get_look(), gear)
 
+const ART := "res://assets/art/units/%s.png"
+
+## Drawn high-resolution art of a unit ("hero_knight", "foe_spears"...), cached.
+static func unit_art(id: String) -> Texture2D:
+	if _cache.has(id):
+		return _cache[id]
+	var tex: Texture2D = load(ART % id)
+	_cache[id] = tex
+	return tex
+
+static func has_art(id: String) -> bool:
+	return ResourceLoader.exists(ART % id)
+
 static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+	if has_art("hero_" + cls):
+		return _build_art(cls, look, gear)
 	var key := "%s|%s|%s" % [cls, str(look), str(gear)]
 	if _cache.has(key):
 		return _cache[key]
@@ -289,3 +304,130 @@ static func _acc(im: Image, id: String, helm_on: bool) -> void:
 					var c := im.get_pixel(x, y)
 					if c.a > 0.5 and c.to_html(false) != Color(OUT).to_html(false):
 						_px(im, x, y, Color("#2a2836") if y == 13 else Color("#3a3846"))
+
+# typical colours in the drawn hero art, matched by hue (hue range, min sat, value ref)
+const ART_TUNIC := [0.42, 0.56, 0.18, 0.5]
+const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
+
+## Recolour drawn art by hue (tunic, trousers, trim, hair, skin), tint visible
+## gear by rarity and put crowns on the head.
+static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+	var key := "art|%s|%s|%s" % [cls, str(look), str(gear)]
+	if _cache.has(key):
+		return _cache[key]
+	var im := unit_art("hero_" + cls).get_image()
+	im.convert(Image.FORMAT_RGBA8)
+	var w := im.get_width()
+	var h := im.get_height()
+	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
+	var sk: Array = SKINS.get(String(look.get("skin", "fair")), SKINS["fair"])
+	var of: Array = OUTFITS.get(String(look.get("outfit", "teal")), OUTFITS["teal"])
+	var do_hair := String(look.get("hairc", "ginger")) != "ginger"
+	var do_skin := String(look.get("skin", "fair")) != "fair"
+	var do_fit := String(look.get("outfit", "teal")) != "teal"
+	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
+	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
+	if do_hair or do_skin or do_fit or do_metal:
+		var tun := Color(of[1])
+		var pan := Color(of[2])
+		var trm := Color(of[3])
+		var hair := Color(hc[1])
+		var skin := Color(sk[1])
+		for y in h:
+			for x in w:
+				var c := im.get_pixel(x, y)
+				if c.a < 0.05:
+					continue
+				var hh := c.h
+				var ss := c.s
+				var vv := c.v
+				var fy := float(y) / h
+				var nc := c
+				if do_fit and ss > ART_TUNIC[2] and hh > ART_TUNIC[0] and hh < ART_TUNIC[1]:
+					nc = _shift(tun, ss / 0.6, vv / ART_TUNIC[3])
+				elif do_fit and ss > ART_PANTS[2] and hh > ART_PANTS[0] and hh < ART_PANTS[1]:
+					nc = _shift(pan, ss / 0.5, vv / ART_PANTS[3])
+				elif do_fit and hh > 0.09 and hh < 0.18 and ss > 0.12 and ss < 0.5 and vv > 0.72:
+					nc = _shift(trm, ss / 0.3, vv / 0.9)
+				elif do_hair and fy < 0.32 and (hh < 0.11 or hh > 0.97) and ss > 0.5 and vv > 0.42:
+					nc = _shift(hair, ss / 0.8, vv / 0.85)
+				elif do_skin and fy < 0.4 and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.5 and vv > 0.62:
+					nc = _shift(skin, ss / 0.38, vv / 0.93)
+				elif do_metal and ss < 0.14 and vv > 0.4:
+					var part := "armor"
+					if float(x) / w > 0.62:
+						part = "weapon"
+					elif fy < 0.3:
+						part = "helm"
+					var r: int = rar[part]
+					if r >= 1:
+						var rc := Color(RAR_METAL[mini(4, r)][1])
+						nc = Color.from_hsv(rc.h, minf(1.0, rc.s * 0.7 + ss), vv, c.a)
+				if nc != c:
+					nc.a = c.a
+					im.set_pixel(x, y, nc)
+	_art_acc(im, String(look.get("acc", "none")))
+	im.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(im)
+	_cache[key] = tex
+	return tex
+
+## Target colour with the source pixel's shading (saturation and value ratios).
+static func _shift(t: Color, sk: float, vk: float) -> Color:
+	return Color.from_hsv(t.h, clampf(t.s * sk, 0.0, 1.0), clampf(t.v * vk, 0.0, 1.0))
+
+static func _art_acc(im: Image, id: String) -> void:
+	if not id in ["crown", "crown96", "circlet"]:
+		return
+	var w := im.get_width()
+	var h := im.get_height()
+	# top of the head: first rows with something in the middle of the picture
+	var top := -1
+	var sx := 0.0
+	var n := 0
+	for y in int(h * 0.4):
+		for x in range(int(w * 0.25), int(w * 0.75)):
+			if im.get_pixel(x, y).a > 0.5:
+				if top < 0:
+					top = y
+				if y < top + 8:
+					sx += x
+					n += 1
+		if top >= 0 and y >= top + 8:
+			break
+	if n == 0:
+		return
+	var cx := int(sx / n)
+	var cw := int(w * 0.17)
+	var o := Color("#3a2410")
+	if id == "circlet":
+		var by := top + int(h * 0.06)
+		for x in range(cx - cw / 2, cx + cw / 2):
+			for y in range(by, by + 3):
+				_px(im, x, y, Color("#bfe8ff") if y == by else Color("#5aa8e8"))
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				if absi(dx) + absi(dy) <= 3:
+					_px(im, cx + dx, by + 1 + dy, Color("#7fd6ff") if absi(dx) + absi(dy) < 3 else o)
+		return
+	var g := Color("#f2c84a") if id == "crown" else Color("#ffe27a")
+	var gd := Color("#b07a1e")
+	var ch := int(h * 0.045)
+	var base := top + 2
+	var x0 := cx - cw / 2
+	for x in range(x0 - 1, x0 + cw + 1):
+		for y in range(base - ch - 1, base + 2):
+			var lx := x - x0
+			var inside := lx >= 0 and lx < cw and y <= base
+			# three spikes on top of the band
+			var spike := false
+			for sp in [0, cw / 2, cw - 1]:
+				var d := absi(lx - sp)
+				if y < base - ch / 2 and d <= (y - (base - ch)) / 2:
+					spike = true
+			if inside and (y >= base - ch / 2 or spike):
+				_px(im, x, y, gd if y == base or y == base - ch / 2 else g)
+	var gem := Color("#d8343a") if id == "crown" else Color("#7fd6ff")
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			_px(im, cx + dx, base - ch / 4 + dy, gem)

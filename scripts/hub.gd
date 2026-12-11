@@ -250,7 +250,7 @@ func _tex(p: String) -> Texture2D:
 
 func _update_hero_sprite() -> void:
 	if Data.S == null:
-		hero_spr.set_texture(Hd.texture("res://assets/sprites/hero_knight_h1_w0.png"))
+		hero_spr.set_texture(Look.unit_art("hero_knight"))
 	else:
 		hero_spr.set_texture(Look.hero_texture())
 	var bob := 0.0
@@ -259,7 +259,9 @@ func _update_hero_sprite() -> void:
 		hero_spr.pose("walk", 0.0, walk_t)
 	else:
 		hero_spr.pose("idle", 0.0, Time.get_ticks_msec() / 1000.0)
-	hero_spr.place(round(hero.x * TS - 0.5) - 7.0, round(hero.y * TS) - 26.0 + bob, 1.0, dir < 0)
+	# drawn heroes are taller, so the village shows them a little smaller
+	var hs := 0.8
+	hero_spr.place(round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not active or demo:
