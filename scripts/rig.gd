@@ -561,8 +561,15 @@ func _stab(k: float) -> Vector2:
 	_a("uarm_f", v[0])
 	_a("farm_f", v[1])
 	_w("weapon", v[2])
-	_a("uarm_b", v[3])
-	_a("farm_b", v[4])
+	# the other hand: a shield stays up in its guard, only easing forward a
+	# little with the lunge; a free hand stays folded close to the chest
+	var reach := clampf(-v[9] / 0.2, 0.0, 1.0)
+	if parts.has("shield"):
+		_a("uarm_b", ang["uarm_b"] - 0.12 * reach)
+		_a("farm_b", ang["farm_b"] + 0.05 * reach)
+	else:
+		_a("uarm_b", -0.3 - 0.15 * reach)
+		_a("farm_b", -1.8 + 0.1 * reach)
 	_a("thigh_f", v[5] - v[9])
 	_a("shin_f", v[6])
 	_a("thigh_b", v[7] - v[9])
