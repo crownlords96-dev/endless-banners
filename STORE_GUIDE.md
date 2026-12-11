@@ -44,9 +44,10 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 
 ### 5. Create the app in Play Console
 1. **Create app**: name "Crown 96", type Game, Free.
-2. Fill in **App content**: privacy policy URL (required; the game stores saves only on the device and
-   collects no data), ads (none), content rating questionnaire (fantasy violence), target audience,
-   data safety form (no data collected).
+2. Fill in **App content**: privacy policy URL (required), ads (yes: opt-in rewarded ads), content
+   rating questionnaire (fantasy violence, users interact, digital purchases), target audience (13+),
+   and the data safety form. The exact answers are in the "Crown 96: Google Play pre-registration kit"
+   doc; declare AdMob, Play Billing and chat data there before launch.
 3. **Store listing**: short and full description, 512x512 icon, 1024x500 feature graphic, and at least
    2 phone screenshots. These can be made from the game's own art.
 4. **Testing > Closed testing**: upload the `.aab`, add 12 or more tester emails, and send them the
@@ -55,6 +56,13 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 
 The package name is `com.crown96.game`. It can't change after the first upload, so change it in
 `export_presets.cfg` before then if you want a different one.
+
+### 5b. "Coming soon" (pre-registration)
+Pre-registration shows the store page with a **Pre-register** button before launch. New personal
+accounts can only turn it on after the 12-tester, 14-day closed test above. Then open
+**Test and release > Pre-registration**: upload the `.aab` under Supported devices, pick countries, and
+press **Start pre-registration**. It can run for at most 90 days per country, then the game must launch
+to production in those countries.
 
 ### 6. Style bundles (in-app purchases)
 The Style Shop sells cosmetic bundles only (looks, no power). Until billing is connected it runs in
