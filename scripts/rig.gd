@@ -704,6 +704,8 @@ func _prep_bow(tex: Texture2D) -> void:
 	_str["col"].a = 1.0
 	_layer = Node2D.new()
 	add_child(_layer)
+	# under the bow and the fist that holds it: the arrow rests behind the hand
+	move_child(_layer, (parts["weapon"]["spr"] as Node).get_index())
 	_layer.draw.connect(_draw_string)
 
 func _bow_pt(p: Vector2) -> Vector2:
