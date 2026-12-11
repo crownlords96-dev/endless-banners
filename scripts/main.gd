@@ -30,6 +30,8 @@ var scroll: ScrollContainer
 
 var view := "title"
 var panel := ""
+var last_gold := -1
+var fx_panel := ""
 var sel := ""
 var pick_cls := "knight"
 var draft_name := ""
@@ -373,6 +375,7 @@ func _on_overlay_input(ev: InputEvent) -> void:
 		close_win()
 
 func set_view(v: String) -> void:
+	var came := v == "hub" and view != "hub"
 	view = v
 	for c in root.get_children():
 		if c.has_meta("toast"):
@@ -396,6 +399,13 @@ func set_view(v: String) -> void:
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
+	if came:
+		_side_entrance.call_deferred()
+
+func _side_entrance() -> void:
+	await get_tree().process_frame
+	ButtonFx.enter_all(side_l, "slide", 0.06)
+	ButtonFx.enter_all(side_r, "slide_r", 0.06)
 
 func render_all() -> void:
 	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
@@ -440,6 +450,7 @@ func render_hud() -> void:
 	av.expand_icon = true
 	av.custom_minimum_size = Vector2(60, 60)
 	av.pressed.connect(_on_btn.bind(v_hero))
+	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
 		_badge(av)
 	r1.add_child(av)
@@ -464,9 +475,13 @@ func render_hud() -> void:
 	var gems := 0
 	for g in S.get("gems", {}):
 		gems += int(S["gems"][g])
-	r1.add_child(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop))
-	r1.add_child(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag))
-	var gear := btn("≡", _go_menu, "alt")
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	r1.add_child(gp)
+	if last_gold >= 0 and int(S["gold"]) > last_gold:
+		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
+	last_gold = int(S["gold"])
+	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
 	gear.custom_minimum_size = Vector2(40, 40)
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
@@ -561,6 +576,7 @@ func _side_btn(icon: String, text: String, cb: Callable, badge := false) -> Butt
 	b.add_theme_color_override("font_outline_color", Color("#1a1628"))
 	b.add_theme_constant_override("outline_size", 4)
 	b.custom_minimum_size = Vector2(66, 66)
+	ButtonFx.style(b, "wiggle", "bob" if badge else "")
 	var st := sb("#1b2029cc", "#3a3f4e", 2, 6)
 	b.add_theme_stylebox_override("normal", st)
 	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
@@ -581,9 +597,9 @@ func render_side() -> void:
 		return
 	side_l.add_child(_side_btn("res://assets/icons/quests.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
 	if not Meta.event().is_empty():
-		side_l.add_child(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
 	if Meta.arena_open():
-		side_l.add_child(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
@@ -646,7 +662,7 @@ func render_bottom() -> void:
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var start := Button.new()
 		start.text = "Start Battle"
-		ButtonFx.style(start, "stamp", "glow")
+		ButtonFx.style(start, "stamp", "embers" if bool(Data.S["foe"].get("boss", false)) else "glow")
 		start.add_theme_font_override("font", F_HEAD_B)
 		start.add_theme_font_size_override("font_size", 20)
 		start.add_theme_color_override("font_color", Color.WHITE)
@@ -704,14 +720,14 @@ func render_bottom() -> void:
 		bars.add_child(b2)
 		bottom.add_child(bars)
 		var hb := _hotbar()
-		hb.add_child(_combo_mark(hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike")), "strike"))
-		hb.add_child(_combo_mark(hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy")), "heavy"))
-		hb.add_child(_combo_mark(hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard")), "guard"))
-		hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true), "skill"))
+		hb.add_child(_combo_mark(_hfx("slash", hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike"))), "strike"))
+		hb.add_child(_combo_mark(_hfx("ring", hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy"))), "heavy"))
+		hb.add_child(_combo_mark(_hfx("flash", hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard"))), "guard"))
+		hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true)), "skill"))
 		if String(p.get("cls2", "")) != "":
-			hb.add_child(_combo_mark(hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true), "skill2"))
-		hb.add_child(hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion")))
-		hb.add_child(hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy))
+			hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true)), "skill2"))
+		hb.add_child(_hfx("jelly", hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion"))))
+		hb.add_child(_hfx("wiggle", hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy)))
 
 ## Gold frame and a star on a hotbar move that would finish a combo.
 func _combo_mark(b: Button, a: String) -> Button:
@@ -756,9 +772,13 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 		b.add_theme_stylebox_override("pressed", sb("#0e1118", "#3a3f4e", 2, 6))
 		b.add_theme_stylebox_override("focus", sb("#141821", "#3a3f4e", 2, 6))
 	b.pressed.connect(_on_btn.bind(cb))
+	ButtonFx.style(b, "sink" if big else "pop", "border" if big else "")
 	if badge:
 		_badge(b)
 	return b
+
+func _hfx(fx: String, b: Button) -> Button:
+	return ButtonFx.style(b, fx) as Button
 
 func _hotbar() -> HBoxContainer:
 	var pc := PanelContainer.new()
@@ -846,12 +866,23 @@ func begin_win(wide := false) -> void:
 	overlay.visible = true
 	scroll.scroll_vertical = 0
 	render_all()
+	if panel != fx_panel:
+		fx_panel = panel
+		_win_entrance.call_deferred(panel)
+
+## 20/21: a freshly opened window's buttons pop in one by one (the victory
+## screen's drop in). Rebuilding the same window (forging, buying) doesn't replay it.
+func _win_entrance(p: String) -> void:
+	await get_tree().process_frame
+	if panel == p:
+		ButtonFx.enter_all(win_box, "drop" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
 	panel = ""
+	fx_panel = ""
 	sel = ""
 	render_all()
 
@@ -2225,7 +2256,10 @@ func v_result() -> void:
 		var br := row()
 		var id := str(it["id"])
 		var can := Data.can_equip(it)
-		br.add_child(btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can))
+		var eb := btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can)
+		if int(it["rar"]) >= 3:
+			ButtonFx.style(eb, "stars", "rainbow")
+		br.add_child(eb)
 		br.add_child(btn("Keep", func(): _take_loot(id, false), "alt", full))
 		col.add_child(br)
 		grid.add_child(col)
