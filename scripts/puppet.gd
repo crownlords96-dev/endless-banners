@@ -1,4 +1,5 @@
-## Cut-out "puppet" for the 40x24 unit sprites.
+## Cut-out "puppet" for the unit sprites: 40x24 game pixels, drawn from
+## HD textures with RES texture pixels per game pixel (see Hd).
 ## The sprite is split into parts (back leg, front leg, body, weapon arm, head)
 ## that move on whole pixels, so the art stays crisp, and the weapon arm
 ## swings around its shoulder. Animations are computed from time, so the
@@ -6,7 +7,9 @@
 class_name Puppet
 extends Node2D
 
-# name -> [region, pivot]; drawn in this order (back to front)
+const RES := Hd.SCALE
+
+# name -> [region, pivot] in game pixels; drawn in this order (back to front)
 const PARTS := [
 	["leg_b", Rect2(0, 20, 15, 4), Vector2(12, 20)],
 	["leg_f", Rect2(15, 20, 25, 4), Vector2(17, 20)],
@@ -24,9 +27,13 @@ func _init() -> void:
 		var s := Sprite2D.new()
 		s.centered = false
 		s.region_enabled = true
-		s.region_rect = d[1]
-		s.offset = d[1].position - d[2]
-		s.position = d[2]
+		var rg: Rect2 = d[1]
+		var pv: Vector2 = d[2]
+		rg = Rect2(rg.position * RES, rg.size * RES)
+		pv *= RES
+		s.region_rect = rg
+		s.offset = rg.position - pv
+		s.position = pv
 		add_child(s)
 		parts[d[0]] = s
 
@@ -39,16 +46,17 @@ func set_texture(tex: Texture2D) -> void:
 func place(body_left: float, top: float, sc: float, flip: bool) -> void:
 	flipped = flip
 	if flip:
-		scale = Vector2(-sc, sc)
+		scale = Vector2(-sc, sc) / RES
 		position = Vector2(body_left + 22.0 * sc, top)
 	else:
-		scale = Vector2(sc, sc)
+		scale = Vector2(sc, sc) / RES
 		position = Vector2(body_left - 8.0 * sc, top)
 
 func _part(part: String, dx: float, dy: float, rot: float = 0.0) -> void:
 	var s: Sprite2D = parts[part]
 	var base: Vector2 = s.region_rect.position - s.offset
-	s.position = base + Vector2(roundf(dx), roundf(dy))
+	# offsets are in game pixels; the HD texture lets them move in half steps
+	s.position = base + Vector2(roundf(dx * RES), roundf(dy * RES))
 	s.rotation = rot
 
 ## anim: idle | attack | hit | walk | cheer | die. k = 0..1 progress for

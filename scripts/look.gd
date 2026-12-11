@@ -128,6 +128,8 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	var base: Texture2D = load("res://assets/sprites/hero_%s_h%d_w0.png" % [cls, 1 if helm_on else 0])
 	var im := base.get_image()
 	im.convert(Image.FORMAT_RGBA8)
+	# materials (skin, hair, metal...) read from the source colours for the HD pass
+	var mat := Hd.guess_map(im)
 	var w := im.get_width()
 	var h := im.get_height()
 	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
@@ -171,6 +173,7 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 					var pal: Array = RAR_METAL[mini(4, r)]
 					var pi := 0 if mi == 0 else (1 if mi <= 1 else 2)
 					im.set_pixel(x, y, Color(pal[pi]).lerp(c, 0.25))
+	var pre := im.duplicate() as Image
 	# chest plate when body armour is worn (classes whose sprite has no plate yet)
 	if armor_r >= 0:
 		var pal2: Array = RAR_METAL[mini(4, armor_r)]
@@ -190,7 +193,15 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	var ch := int(gear.get("charm", -1))
 	if ch >= 0:
 		_px(im, 15, 16, Color(RAR_METAL[mini(4, ch)][1]))
-	var tex := ImageTexture.create_from_image(im)
+	# pixels the overlays drew get a material from their colour
+	var hair_cols := [Color(hc[1]).to_html(false), Color(hc[2]).to_html(false)]
+	for y in h:
+		for x in w:
+			var c4 := im.get_pixel(x, y)
+			if c4.is_equal_approx(pre.get_pixel(x, y)):
+				continue
+			mat[y * w + x] = Hd.HAIR if c4.to_html(false) in hair_cols else Hd.guess(c4)
+	var tex := ImageTexture.create_from_image(Hd.upscale(im, mat))
 	_cache[key] = tex
 	return tex
 
