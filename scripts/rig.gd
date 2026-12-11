@@ -453,9 +453,9 @@ func _attack(k: float) -> void:
 			_lean = lerpf(0.08 * wind, -0.2 - 0.08 * heavy, hit) * (1.0 - back)
 			_dx = lerpf(-4.0 * wind, 10.0, hit) * (1.0 - back)
 	_a("thigh_f", -0.12 - 0.45 * st)
-	_a("shin_f", 0.12 + 0.3 * st)
+	_a("shin_f", 0.12 + 0.62 * st)  # knee over a planted front foot, not a kick
 	_a("thigh_b", 0.14 + 0.35 * st)
-	_a("shin_b", 0.05 + 0.25 * st)
+	_a("shin_b", 0.05 + 0.06 * st)  # back leg stays long and pushes
 	_a("cape", 0.1 + 0.3 * st)
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
@@ -480,7 +480,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 			lean = -0.25 * s
 			dx = 20.0 * s
 			_a("thigh_f", -0.6 * s)
-			_a("shin_f", 0.3 * s)
+			_a("shin_f", 0.75 * s)
 			_a("thigh_b", 0.45 * s)
 		"rise":
 			_a("uarm_f", lerpf(0.4, -2.8, k))
@@ -502,9 +502,9 @@ func move_pose(m: String, k: float, time: float) -> void:
 			lift = 18.0 * sin(up * PI) * (1.0 - down)
 			lean = -0.25 * down
 			_a("thigh_f", -0.6 * down)
-			_a("shin_f", 0.9 * down)
-			_a("thigh_b", 0.3 * down)
-			_a("shin_b", 0.9 * down)
+			_a("shin_f", 0.7 * down)
+			_a("thigh_b", 0.4 * down)
+			_a("shin_b", 0.15 * down)
 		"cast":
 			_a("uarm_f", lerpf(-0.3, -2.3, s))
 			_a("farm_f", lerpf(-1.0, -0.4, s))
