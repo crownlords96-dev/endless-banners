@@ -83,6 +83,7 @@ const QUESTS := [
 	{"id": "forge", "t": "Forge items %d times", "n": [2, 4]},
 	{"id": "skill", "t": "Use your skill %d times", "n": [4, 8]},
 	{"id": "crit", "t": "Land %d critical hits", "n": [5, 10]},
+	{"id": "combo", "t": "Land %d combos", "n": [2, 4]},
 	{"id": "sell", "t": "Sell %d items", "n": [3, 6]},
 	{"id": "socket", "t": "Socket %d gem", "n": [1, 1]},
 	{"id": "potion", "t": "Drink %d potions", "n": [2, 3]},
