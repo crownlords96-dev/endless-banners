@@ -1,8 +1,8 @@
 extends Node2D
 ## On-screen virtual joystick for walking in the village.
-## A faint ring rests near the bottom centre of the screen. Press on the ring, or anywhere
-## on open ground, and drag: the hero walks in that direction (all 360 degrees).
-## The ring follows the finger's first touch, so it works for left and right hands.
+## The stick is fixed at the bottom centre of the screen and never moves. Press on it and
+## drag: the hero walks in that direction (all 360 degrees). While held it turns more
+## transparent so the village behind it stays easy to see.
 
 const R_BASE := 46.0   # base ring radius in screen pixels
 const R_KNOB := 20.0
@@ -26,14 +26,16 @@ func release() -> void:
 	vec = Vector2.ZERO
 	queue_redraw()
 
-## Called by the hub for a press that no button took. Starts the stick there.
-func press(p: Vector2) -> void:
-	if not enabled:
-		return
+## Called by the hub for a press that no button took. Returns true if it landed on the stick.
+func press(p: Vector2) -> bool:
+	if not enabled or p.distance_to(rest_pos()) > R_BASE * 1.35:
+		return false
 	held = true
 	travel = 0.0
 	press_t = Time.get_ticks_msec()
-	_begin(p)
+	_begin(rest_pos())
+	_drag(p)
+	return true
 
 ## Motion while held. Returns the new direction.
 func drag(p: Vector2) -> void:
@@ -55,11 +57,7 @@ func _begin(p: Vector2) -> void:
 
 func _drag(p: Vector2) -> void:
 	var d := p - origin
-	if d.length() > R_BASE:
-		# drag the base along so the stick never "sticks" at the edge
-		origin = p - d.normalized() * R_BASE
-		d = p - origin
-	knob = origin + d
+	knob = origin + d.limit_length(R_BASE)
 	var v := d / R_BASE
 	vec = Vector2.ZERO if v.length() < DEAD else v.limit_length(1.0)
 	queue_redraw()
@@ -74,9 +72,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	var c := origin if held else rest_pos()
+	var c := rest_pos()
 	var k := knob if held else c
-	var a := fade * (0.9 if held else 0.45)
+	var a := fade * (0.35 if held else 0.85)
 	draw_circle(c, R_BASE, Color(0.05, 0.06, 0.12, 0.35 * a))
 	draw_arc(c, R_BASE, 0.0, TAU, 48, Color(1, 1, 1, 0.55 * a), 3.0)
 	draw_arc(c, R_BASE - 6.0, 0.0, TAU, 48, Color(1, 0.85, 0.3, 0.25 * a), 1.5)
