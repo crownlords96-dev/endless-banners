@@ -14,6 +14,8 @@ func _run() -> void:
 	bg.size = Vector2(960, 420)
 	root.add_child(bg)
 	var anims := ["walk", "idle", "attack", "cheer"]
+	if args.has("speed"):
+		anims = ["walk_old", "walk"]
 	var rigs := []
 	for i in anims.size():
 		var r := Rig.new()
@@ -27,7 +29,10 @@ func _run() -> void:
 		var t := f / 20.0
 		for i in anims.size():
 			var k := fmod(t, 1.0)
-			rigs[i].pose(anims[i], k, t)
+			if anims[i] == "walk_old":
+				rigs[i].pose("walk", k, t * 9.0 / 10.5)
+			else:
+				rigs[i].pose(anims[i], k, t)
 		for j in 2:
 			await process_frame
 		root.get_viewport().get_texture().get_image().save_png("%s/rig_%02d.png" % [out, f])
