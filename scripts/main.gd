@@ -2,7 +2,7 @@ extends Node
 ## Main controller: builds the whole UI in code and switches between title, village and duel.
 
 const INK := Color("#efe6d2")
-const DIM := Color("#a9a293")
+const DIM := Color("#c6cbd4")
 const GOLD := Color("#f2b03a")
 const GOOD := Color("#8fe08a")
 const BAD := Color("#ff7a66")
@@ -25,6 +25,7 @@ var bottom_wrap: HBoxContainer
 var bottom: VBoxContainer
 var overlay: ColorRect
 const CLASS_HUD := preload("res://scripts/class_hud.gd")
+const ARM_STAGE := preload("res://scripts/arm_stage.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -79,19 +80,22 @@ func _ready() -> void:
 # Glass UI palette: older colours used across the screens map onto it here,
 # so every window, button and card picks up the new look in one place.
 const GLASS := {
-	"#1b2029": "#1d1a2be8", "#1b2029e6": "#1d1a2bd9", "#1b2029cc": "#1d1a2bcc",
-	"#141821": "#262238", "#0b0e14": "#14111f", "#0b0e14cc": "#14111fcc",
-	"#22283a": "#33294f", "#1c2230": "#2e2944", "#0e1118": "#1a1628", "#101218": "#1a1726",
-	"#2c3342": "#2b2640", "#38405a": "#3a3156", "#222838": "#221d33", "#22262e": "#211d2c",
-	"#2a2018": "#241f36", "#2a1a14": "#2a1f3a",
-	"#46506a": "#4a3d72", "#3a3f4e": "#3a3354", "#56607a": "#6c58a8", "#6a7490": "#8f7bd6",
-	"#2a2e38": "#2c2740", "#6b4423": "#4a3d72", "#a8713a": "#a78bfa", "#3a4a40": "#2f4a44",
-	"#c8432f": "#7c3aed", "#ff8a6a": "#b69cff", "#d85540": "#8b5cf6", "#ffa080": "#cdb8ff",
-	"#a8321f": "#6425d0", "#4a2a26": "#2f2747", "#6a4a40": "#463a66",
-	"#2f7a52": "#14806a", "#6fd09a": "#3ee0b4", "#3a8a60": "#18977d", "#8fe0aa": "#7af0cc",
-	"#256644": "#0f6b58", "#22302a": "#1b2c2c",
+	# windows and cards: light frosted glass (the overlay behind windows blurs the scene)
+	"#1b2029": "#ffffff1f", "#1b2029e6": "#ffffff1c", "#1b2029cc": "#ffffff1a",
+	"#141821": "#ffffff14", "#0b0e14": "#00000033", "#0b0e14cc": "#00000029",
+	"#22283a": "#ffffff33", "#1c2230": "#ffffff12", "#0e1118": "#0000002e", "#101218": "#00000026",
+	"#2c3342": "#ffffff26", "#38405a": "#ffffff38", "#222838": "#ffffff18", "#22262e": "#ffffff0d",
+	"#2a2018": "#ffffff14", "#2a1a14": "#ffffff14",
+	"#46506a": "#ffffff3d", "#3a3f4e": "#ffffff29", "#56607a": "#ffffff52", "#6a7490": "#ffffff80",
+	"#2a2e38": "#ffffff14", "#6b4423": "#ffffff3d", "#a8713a": "#bfe4ff", "#3a4a40": "#ffffff29",
+	# main buttons: sky blue
+	"#c8432f": "#2e9bffe6", "#ff8a6a": "#a8dcff", "#d85540": "#47a9ff", "#ffa080": "#cdeaff",
+	"#a8321f": "#1f7fe0", "#4a2a26": "#ffffff12", "#6a4a40": "#ffffff29",
+	# confirm buttons: mint
+	"#2f7a52": "#21b487e6", "#6fd09a": "#9ff2d6", "#3a8a60": "#2fc79a", "#8fe0aa": "#c2f8e6",
+	"#256644": "#1a9673", "#22302a": "#ffffff12",
 }
-const GLOW_BORDERS := ["#a78bfa", "#b69cff", "#cdb8ff", "#3ee0b4", "#7af0cc", "#f2b03a", "#8f7bd6"]
+const GLOW_BORDERS := ["#a8dcff", "#cdeaff", "#9ff2d6", "#c2f8e6", "#f2b03a", "#bfe4ff"]
 
 func sb(bg: String, border: String, bw := 3, pad := 8) -> StyleBoxFlat:
 	var key := "%s%s%d%d" % [bg, border, bw, pad]
@@ -115,6 +119,37 @@ func sb(bg: String, border: String, bw := 3, pad := 8) -> StyleBoxFlat:
 		s.shadow_size = 8
 	sb_cache[key] = s
 	return s
+
+## Frosted glass: the overlay behind every window shows the scene blurred and
+## tinted grey, so the see-through windows never sit on sharp pixel art.
+const BLUR_SHADER := """
+shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform float spread = 2.6;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * spread;
+	vec3 c = vec3(0.0);
+	float n = 0.0;
+	for (int x = -3; x <= 3; x++) {
+		for (int y = -3; y <= 3; y++) {
+			float w = 1.0 / (1.0 + float(x * x + y * y) * 0.25);
+			c += textureLod(scr, SCREEN_UV + vec2(float(x), float(y)) * px, 2.0).rgb * w;
+			n += w;
+		}
+	}
+	c /= n;
+	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	c = mix(c, vec3(g), 0.45);
+	COLOR = vec4(mix(c, COLOR.rgb, COLOR.a), 1.0);
+}
+"""
+
+func _blur_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = BLUR_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
 
 func _theme() -> Theme:
 	var th := Theme.new()
@@ -193,6 +228,8 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("pressed", sb("#256644", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("disabled", sb("#22302a", "#3a4a40", 2, 10))
 	b.pressed.connect(_on_btn.bind(cb))
+	if kind != "alt" and not disabled:
+		ButtonFx.style(b, "", "glow")
 	return b
 
 func row() -> HFlowContainer:
@@ -348,6 +385,8 @@ func _build_ui() -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.gui_input.connect(_on_overlay_input)
+	overlay.material = _blur_material()
+	ButtonFx.modal = overlay
 	root.add_child(overlay)
 	var om := MarginContainer.new()
 	om.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -841,8 +880,8 @@ func begin_win(wide := false) -> void:
 	clear(win_box)
 	var on_title := panel in ["title", "help", "create", "confirm", "transfer", "settings"] and view == "title"
 	title_bg.visible = view == "title"
-	overlay.color = Color(0.05, 0.03, 0.09, 0.25 if on_title else 0.78)
-	win.add_theme_stylebox_override("panel", sb("#0b0e14d0" if on_title else "#1b2029", "#c89a3a" if on_title else "#46506a", 4, 16))
+	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
+	win.add_theme_stylebox_override("panel", sb("#ffffff1c", "#ffffff59", 2, 16))
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -874,6 +913,7 @@ func _refresh_panel() -> void:
 		"shop": v_shop()
 		"hero": v_hero()
 		"armory": v_armory()
+		"arm_detail": v_arm_detail()
 		"create": v_create()
 		"title": v_title()
 		"skills": v_skills()
@@ -1513,12 +1553,11 @@ func _chip(text: String, col: Color) -> PanelContainer:
 	return pc
 
 ## Card: big icon, name, civilisation, power bar, stat chips and the special effect.
-func _sword_card(w: Dictionary, lvl: int) -> Control:
+func _sword_card(w: Dictionary, lvl: int, compact := false) -> Control:
 	var col := Color(String(w["c"]))
 	var pc := PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color("#12151d")
-	st.bg_color = st.bg_color.lerp(col, 0.07)
+	st.bg_color = Color(Color("#20242c").lerp(col, 0.12), 0.55)
 	st.border_color = col
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(14)
@@ -1528,21 +1567,24 @@ func _sword_card(w: Dictionary, lvl: int) -> Control:
 	pc.add_theme_stylebox_override("panel", st)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
-	var ic := img(Data.arm_icon(w), 150)
-	ic.custom_minimum_size = Vector2(52, 150)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	hb.add_child(ic)
+	if not compact:
+		var ic := img(Data.arm_icon(w), 150)
+		ic.custom_minimum_size = Vector2(52, 150)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hb.add_child(ic)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
-	v.add_child(lbl(String(w["n"]), 18, col.lightened(0.15)))
+	if not compact:
+		v.add_child(lbl(String(w["n"]), 18, col.lightened(0.15)))
 	var id := String(w["id"])
 	var in_game: bool = Data.S != null and view != "title"
 	var sub := String(w["civ"]).to_upper()
 	if in_game and Data.arm_owned(id):
 		var m := Data.mastery(id)
 		sub += "   " + "★".repeat(m) + "☆".repeat(Data.MASTERY_MAX - m)
-	v.add_child(lbl(sub, 12, GOLD, null, false))
+	if not compact:
+		v.add_child(lbl(sub, 12, GOLD, null, false))
 	# power bar
 	var pw := _sword_power(w, lvl)
 	var bar_row := HBoxContainer.new()
@@ -1618,10 +1660,25 @@ func _keep_scroll(f: Callable) -> void:
 func v_swords() -> void:
 	v_armory()
 
-## The Armory: every class's signature weapons, collect them and train their mastery.
+## The Armory: weapon list on the left, the chosen weapon on a glowing stage in
+## the middle (each weapon enters with its own motion), details on a second page.
+var arm_tiles := {}
+var arm_right: VBoxContainer
+var arm_stage: Control
+
+func _round_sb(bg: String, border: String, r := 24) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(bg)
+	st.border_color = Color(border)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(r)
+	st.anti_aliasing = true
+	st.set_content_margin_all(4)
+	return st
+
 func v_armory() -> void:
 	var S = Data.S
-	if panel != "armory" or arm_cls == "":
+	if panel not in ["armory", "arm_detail"] or arm_cls == "":
 		arm_cls = String(S["cls"])
 		draft_sword = Data.sig_id(arm_cls)
 	if Data.arm_cls(draft_sword) != arm_cls:
@@ -1629,48 +1686,216 @@ func v_armory() -> void:
 		if draft_sword == "":
 			draft_sword = String(Data.arm_list(arm_cls)[0]["id"])
 	panel = "armory"
-	begin_win(false)
+	begin_win(true)
+	# title + class tabs (icons only)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
 	add(head("Armory"))
-	var tabs := row()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 10)
 	for c in Data.ORDER:
 		var on: bool = c == arm_cls
-		var t := btn(String(Data.ARM_KIND[c]), _arm_tab.bind(c), "grn" if on else "alt")
-		t.custom_minimum_size = Vector2(0, 38)
+		var t := Button.new()
+		t.custom_minimum_size = Vector2(42, 42)
 		t.icon = tex("res://assets/icons/%s.png" % c)
 		t.expand_icon = true
-		tabs.add_child(t)
-	add(tabs)
+		t.tooltip_text = String(Data.ARM_KIND[c])
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
+		t.pressed.connect(_arm_tab.bind(c))
+		top.add_child(t)
+	add(top)
 	var list: Array = Data.arm_list(arm_cls)
 	var own := 0
 	for w in list:
 		if Data.arm_owned(String(w["id"])):
 			own += 1
-	var mine: bool = arm_cls == String(S["cls"])
-	var note := "Collected [color=#f2b03a]%d/%d[/color] · Gold [color=#f2b03a]%d[/color]" % [own, list.size(), int(S["gold"])]
-	if not mine:
-		note += "\n[color=#a9a293]Only %s can carry %s. Bosses drop weapons of your own class.[/color]" % [Data.CL[arm_cls]["n"], String(Data.ARM_KIND[arm_cls]).to_lower()]
-	add(rt(note, 14))
-	_sword_picker(int(S["lvl"]), _pick_arm, arm_cls)
-	var w := Data.arm_find(draft_sword)
-	var r := row()
-	if mine and not w.is_empty():
+	add(rt("[color=#d7dce6]%s[/color]  ·  [color=#ffffff]%d/%d[/color]  ·  [color=#f2b03a]◆ %d[/color]" % [String(Data.ARM_KIND[arm_cls]), own, list.size(), int(S["gold"])], 14))
+	# body: list | stage
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	var ls := ScrollContainer.new()
+	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ls.custom_minimum_size = Vector2(70, minf(470.0, vh() - 210.0))
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	ls.add_child(lv)
+	arm_tiles = {}
+	for w in list:
 		var id := String(w["id"])
-		if not Data.arm_owned(id):
-			var cost := 0 if Data.sig_id() == "" else Data.arm_price(w)
-			r.add_child(btn("Take it free" if cost == 0 else "Buy · %d gold" % cost, _arm_buy.bind(id), "grn", int(S["gold"]) < cost))
-		elif Data.sig_id() != id:
-			r.add_child(btn("Carry this weapon", _arm_carry.bind(id), "grn"))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(62, 84)
+		b.tooltip_text = String(w["n"])
+		var ic := img(Data.arm_icon(w), 70)
+		ic.custom_minimum_size = Vector2.ZERO
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 6; ic.offset_right = -6; ic.offset_top = 5; ic.offset_bottom = -5
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var owned: bool = Data.arm_owned(id)
+		if not owned:
+			ic.modulate = Color(0.35, 0.36, 0.4, 0.8)
+		b.add_child(ic)
+		if owned:
+			var m := lbl(str(Data.mastery(id)), 11, Color.WHITE, null, false)
+			m.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+			m.add_theme_constant_override("outline_size", 4)
+			m.position = Vector2(5, 62)
+			b.add_child(m)
 		else:
-			r.add_child(btn("You carry this weapon", v_armory, "alt", true))
-		if Data.arm_owned(id):
-			if Data.mastery(id) < Data.MASTERY_MAX:
-				var mc := Data.mastery_cost(id)
-				r.add_child(btn("Train mastery · %d gold" % mc, _arm_train.bind(id), "red", int(S["gold"]) < mc))
-			else:
-				r.add_child(btn("Mastered", v_armory, "alt", true))
-	r.add_child(btn("Back", close_win, "alt"))
+			var lk := lbl("?", 18, Color(1, 1, 1, 0.7), null, false)
+			lk.position = Vector2(26, 28)
+			b.add_child(lk)
+		if Data.sig_id(arm_cls) == id:
+			var dot := ColorRect.new()
+			dot.color = Color("#5fe3b0")
+			dot.size = Vector2(8, 8)
+			dot.position = Vector2(48, 6)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(dot)
+		b.pressed.connect(_arm_select.bind(id))
+		lv.add_child(b)
+		arm_tiles[id] = b
+	_arm_tile_styles()
+	body.add_child(ls)
+	arm_right = VBoxContainer.new()
+	arm_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arm_right.add_theme_constant_override("separation", 6)
+	body.add_child(arm_right)
+	add(body)
+	_arm_fill_right(false)
+	var sel_b: Control = arm_tiles.get(draft_sword)
+	if sel_b != null:
+		_arm_scroll_to.call_deferred(ls, sel_b)
+
+func _arm_scroll_to(ls: Variant, b: Variant) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(ls) and is_instance_valid(b):
+		(ls as ScrollContainer).scroll_vertical = int(maxf(0.0, (b as Control).position.y - 60.0))
+
+func _arm_tile_styles() -> void:
+	for id in arm_tiles:
+		var b: Button = arm_tiles[id]
+		if not is_instance_valid(b):
+			continue
+		var on: bool = id == draft_sword
+		var c := Color(String(Data.arm_find(id)["c"]))
+		var bg := Color(c, 0.35) if on else Color(1, 1, 1, 0.07)
+		var bd := Color(1, 1, 1, 0.9) if on else Color(1, 1, 1, 0.18)
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, _round_sb("#" + bg.to_html(true), "#" + bd.to_html(true), 14))
+		b.scale = Vector2(1.06, 1.06) if on else Vector2.ONE
+
+## Tap a weapon in the list: swap the stage without rebuilding the window.
+func _arm_select(id: String) -> void:
+	if id == draft_sword:
+		v_arm_detail()
+		return
+	draft_sword = id
+	Sfx.play("click")
+	_arm_tile_styles()
+	_arm_fill_right(true)
+
+func _arm_fill_right(animate: bool) -> void:
+	if arm_right == null or not is_instance_valid(arm_right):
+		return
+	clear(arm_right)
+	var w := Data.arm_find(draft_sword)
+	if w.is_empty():
+		return
+	var col := Color(String(w["c"]))
+	var nm := lbl(String(w["n"]), 17, col.lightened(0.35), F_HEAD_B)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	arm_right.add_child(nm)
+	var cv := lbl(String(w["civ"]).to_upper(), 12, Color("#d7dce6"), null, false)
+	cv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	arm_right.add_child(cv)
+	arm_stage = ARM_STAGE.new()
+	arm_stage.custom_minimum_size = Vector2(0, minf(300.0, vh() - 400.0))
+	arm_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arm_stage.opened.connect(v_arm_detail)
+	arm_right.add_child(arm_stage)
+	_arm_stage_show.call_deferred(arm_stage, w, animate)
+	var pw := lbl("POWER  %d" % _sword_power(w, int(Data.S["lvl"])), 18, Color.WHITE, F_HEAD_B, false)
+	pw.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	arm_right.add_child(pw)
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 8)
+	r.add_child(btn("Details", v_arm_detail, "alt"))
+	var act := _arm_action(w)
+	if act != null:
+		r.add_child(act)
+	arm_right.add_child(r)
+	arm_right.add_child(btn("Back", close_win, "alt"))
+
+func _arm_stage_show(st: Variant, w: Dictionary, animate: bool) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(st):
+		st.show_weapon(tex(Data.arm_icon(w)), w, animate)
+
+## The main action for a weapon: take, buy, carry or train.
+func _arm_action(w: Dictionary) -> Button:
+	var S = Data.S
+	if arm_cls != String(S["cls"]):
+		return null
+	var id := String(w["id"])
+	if not Data.arm_owned(id):
+		var cost := 0 if Data.sig_id() == "" else Data.arm_price(w)
+		return btn("Take free" if cost == 0 else "Buy ◆ %d" % cost, _arm_buy.bind(id), "grn", int(S["gold"]) < cost)
+	if Data.sig_id() != id:
+		return btn("Carry", _arm_carry.bind(id), "grn")
+	if Data.mastery(id) < Data.MASTERY_MAX:
+		var mc := Data.mastery_cost(id)
+		return btn("Train ◆ %d" % mc, _arm_train.bind(id), "red", int(S["gold"]) < mc)
+	return btn("Mastered", v_armory, "alt", true)
+
+## Second page: the weapon's story, numbers and every action.
+func v_arm_detail() -> void:
+	var S = Data.S
+	var w := Data.arm_find(draft_sword)
+	if w.is_empty():
+		v_armory()
+		return
+	panel = "arm_detail"
+	begin_win(true)
+	var id := String(w["id"])
+	var lvl := int(S["lvl"])
+	var col := Color(String(w["c"]))
+	var top := HBoxContainer.new()
+	var bk := btn("<", v_armory, "alt")
+	bk.custom_minimum_size = Vector2(46, 46)
+	top.add_child(bk)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tn := lbl(String(w["n"]), 18, col.lightened(0.35), F_HEAD_B)
+	tn.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	tn.add_theme_constant_override("outline_size", 5)
+	tv.add_child(tn)
+	var sub := String(w["civ"]).to_upper()
+	if Data.arm_owned(id):
+		var m := Data.mastery(id)
+		sub += "   " + "★".repeat(m) + "☆".repeat(Data.MASTERY_MAX - m)
+	tv.add_child(lbl(sub, 12, GOLD, null, false))
+	top.add_child(tv)
+	add(top)
+	var st: Control = ARM_STAGE.new()
+	st.custom_minimum_size = Vector2(0, 230)
+	add(st)
+	_arm_stage_show.call_deferred(st, w, true)
+	add(_sword_card(w, lvl, true))
+	add(lbl(String(w["d"]), 13, Color("#e4e8ef")))
+	var r := row()
+	var act := _arm_action(w)
+	if act != null:
+		r.add_child(act)
+	r.add_child(btn("Back", v_armory, "alt"))
 	add(r)
-	add(box("[color=#f2b03a]How it works.[/color] Your carried signature weapon adds its bonus and special effect on top of your equipped gear. Switching between weapons you own is free. Each mastery level adds 12%% to its numbers, up to level %d. Bosses can drop a weapon you do not own yet." % Data.MASTERY_MAX))
+	if arm_cls != String(S["cls"]):
+		add(lbl("Only %s can carry these." % Data.CL[arm_cls]["n"], 13, DIM))
+	else:
+		add(lbl("Mastery: +12%% per level, up to %d. Bosses can drop weapons." % Data.MASTERY_MAX, 13, DIM))
 
 func _arm_tab(c: String) -> void:
 	arm_cls = c
@@ -1685,21 +1910,27 @@ func _arm_buy(id: String) -> void:
 		Sfx.play("coin")
 		toast("%s joins your Armory." % Data.arm_find(id)["n"])
 		render_all()
-	_keep_scroll(v_armory)
+	_arm_refresh()
 
 func _arm_carry(id: String) -> void:
 	Data.carry(id)
 	Sfx.play("anvil")
 	toast("You now carry the %s." % Data.arm_find(id)["n"])
 	render_all()
-	_keep_scroll(v_armory)
+	_arm_refresh()
 
 func _arm_train(id: String) -> void:
 	if Data.arm_upgrade(id):
 		Sfx.play("anvil")
 		toast("Mastery %d: %s" % [Data.mastery(id), Data.arm_find(id)["n"]])
 		render_all()
-	_keep_scroll(v_armory)
+	_arm_refresh()
+
+func _arm_refresh() -> void:
+	if panel == "arm_detail":
+		_keep_scroll(v_arm_detail)
+	else:
+		_keep_scroll(v_armory)
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -3382,16 +3613,26 @@ func _sword_test(shots: bool) -> void:
 	await _shot("37_armory_armored", shots)
 	_arm_tab("shooters")
 	S["cls"] = "shooters"
-	_pick_arm("zhuge")
-	await get_tree().create_timer(0.3).timeout
+	draft_sword = String(Data.arm_list("shooters")[0]["id"])
+	_arm_tile_styles()
+	_arm_select("zhuge")
+	await get_tree().create_timer(0.12).timeout
+	await _shot("38a_armory_motion", shots)
+	await get_tree().create_timer(1.2).timeout
 	await _shot("38_armory_bows", shots)
+	_arm_select("zhuge")
+	await get_tree().create_timer(1.0).timeout
+	if panel != "arm_detail":
+		push_error("tapping the chosen weapon again should open its details")
 	_arm_tab("knight")
 	S["cls"] = "knight"
-	_pick_arm(String(Data.arm_list("knight")[3]["id"]))
-	await get_tree().create_timer(0.3).timeout
+	draft_sword = String(Data.arm_list("knight")[3]["id"])
+	v_arm_detail()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("39_armory_detail", shots)
 	scroll.scroll_vertical = 100000
-	await get_tree().process_frame
-	await _shot("39_armory_lances", shots)
+	await get_tree().create_timer(0.2).timeout
+	await _shot("39b_armory_detail_end", shots)
 	close_win()
 	S["cls"] = old_cls
 	for k in old_arm:
