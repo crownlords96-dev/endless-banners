@@ -97,7 +97,7 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          timeout 1200 godot --headless --path . --export-debug "Android Play" build/play-check.aab 2>&1 | tee ci/play-check.log | tail -20
+          timeout 1200 godot --headless --path . --export-debug "Android Play" build/play-check.aab 2>&1 | tee ci/play-check.log | grep -vE "ADDING:|^\s+- https" | tail -80
           ls -la build/play-check.aab
           wget -q -O bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
           java -jar bundletool.jar dump manifest --bundle build/play-check.aab > ci/play-manifest.xml
