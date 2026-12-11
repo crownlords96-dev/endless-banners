@@ -14,6 +14,8 @@ const TAP := {1: "squash", 2: "jelly", 3: "pop", 4: "sink", 5: "shine", 7: "ripp
 const IDLE := {6: "glow", 13: "beat", 14: "bob", 15: "border", 18: "flicker", 23: "rainbow",
 	26: "embers", 28: "sparkle"}
 const ENTER := {19: "slide", 20: "popin", 21: "drop"}
+# Not built in the game: 24 charge-up (would change how Heavy is played) and
+# 29 light-follow (needs a pointer hovering, not useful on phones).
 
 var default_tap := "squash"
 var enabled := true
@@ -60,6 +62,10 @@ func _on_node(n: Node) -> void:
 	b.pressed.connect(_tap.bind(b))
 	b.button_up.connect(_up.bind(b))
 	b.tree_exiting.connect(func(): idlers.erase(b))
+	# 8: a tap on a locked button shakes it ("no")
+	b.gui_input.connect(func(ev: InputEvent):
+		if b.disabled and enabled and ev is InputEventMouseButton and ev.pressed:
+			shake(b))
 	# entrance and idle choices are usually set right after creation
 	_after_setup.call_deferred(b)
 
@@ -69,10 +75,31 @@ func _after_setup(o: Variant) -> void:
 		return
 	var b: BaseButton = o
 	b.pivot_offset = b.size * 0.5
+	if not b.has_meta("fx") and b is Button:
+		var auto := auto_fx((b as Button).text)
+		if auto != "":
+			b.set_meta("fx", auto)
 	if b.has_meta("fx_idle") and not idlers.has(b):
 		idlers.append(b)
 	if enabled and b.has_meta("fx_in"):
 		enter(b, String(b.get_meta("fx_in")))
+
+## Pick a tap effect from what the button says, so every menu gets fitting
+## animations without each screen choosing them.
+const AUTO := [
+	["CLAIM", "coins"], ["SELL", "coins"], ["BUY", "shine"], ["FORGE", "stamp"],
+	["EQUIP", "flash"], ["KEEP", "pop"], ["SOCKET", "stars"], ["COMBINE", "stars"],
+	["LEARN", "stars"], ["WATCH AD", "jelly"], ["CHALLENGE", "slash"], ["FIGHT", "slash"],
+	["ARENA", "slash"], ["CLOSE", "ripple"], ["BACK", "ripple"], ["RETURN", "ripple"],
+	["RESET", "wiggle"], ["COPY", "flash"], ["NEW GAME", "stamp"], ["CONTINUE", "pop"],
+]
+
+func auto_fx(text: String) -> String:
+	var u := text.to_upper()
+	for a in AUTO:
+		if u.begins_with(a[0]) or u.contains(" " + a[0]):
+			return a[1]
+	return ""
 
 # ---------------- helpers ----------------
 func _rect(c: Control) -> Rect2:
@@ -191,6 +218,12 @@ func shake(b: Control) -> void:
 	for d in [-10, 10, -8, 8, -4, 4, 0]:
 		tw.tween_property(b, "position:x", x0 + d, 0.05)
 
+## 30: count a button's number up (the gold pill when gold comes in).
+func roll_button(b: Button, from: int, to: int, fmt: Callable) -> void:
+	tap(b, "roll")
+	var tw := b.create_tween()
+	tw.tween_method(func(v: float): b.text = fmt.call(int(v)), float(from), float(to), 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
 ## Count a label's number up to `to` (gold, power).
 func roll_label(l: Label, from: int, to: int, prefix: String = "") -> void:
 	var tw := l.create_tween()
@@ -212,6 +245,13 @@ func enter(b: Control, fx: String, delay: float = 0.0) -> void:
 			b.position.x = x0 - 240
 			tw.set_parallel(true)
 			tw.tween_property(b, "position:x", x0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(b, "modulate:a", 1.0, 0.25)
+		"slide_r":
+			b.modulate.a = 0.0
+			var xr := b.position.x
+			b.position.x = xr + 240
+			tw.set_parallel(true)
+			tw.tween_property(b, "position:x", xr, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(b, "modulate:a", 1.0, 0.25)
 		"drop":
 			var y0 := b.position.y
