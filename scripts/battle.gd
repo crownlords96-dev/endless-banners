@@ -439,11 +439,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _upos(tg)
-	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
 	var att: Dictionary = p if tg["side"] == "e" else e
+	var wfx := _wfx(att)
+	var spc := Treasury.fx_hit(wfx) if wfx != "" else Color("#ffe0c0")
+	for i in 16:
+		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else spc})
 	var ael := String(att.get("el", ""))
-	var scol: String = Data.ELEM[ael]["c"] if ael != "" else "#ffffff"
+	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
 	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
@@ -614,14 +616,28 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			await _wait(0.34 * 0.6)
 			pa = _upos(a)
 			pt = _upos(tg)
-			arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22})
+			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
+			if _wfx(a) != "":
+				ar["fx"] = _wfx(a)
+			arrows.append(ar)
 			Sfx.play("bow")
 			await _wait(0.22)
 		else:
 			a["ld"] = 5.0 * sc
 			a["lunge"] = t
+			# Crown Treasury weapon effect: the swing leaves the effect's trail
+			var wfx := _wfx(a)
+			if wfx != "" and (a.get("mp", {}) as Dictionary).is_empty():
+				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
 			Sfx.play("swing")
 			await _wait(0.17)
+			# the weapon effect flashes at the tip as the blow lands
+			if wfx != "" and a["hp"] > 0:
+				var wk := String(Data.CL[c]["wt"])
+				if wk in ["Spear", "Lance"]:
+					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
+				else:
+					_fx_at("crescent", _tip(a) + Vector2(-dir * 10.0 * sc, 0.0), {"pal": "fx:" + wfx, "up": act == "heavy", "dir": dir, "faint": true})
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
@@ -860,6 +876,12 @@ func _tip(u: Dictionary) -> Vector2:
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
 
+## The hero's worn Crown Treasury weapon effect ("" for none or for the foe).
+func _wfx(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	return Treasury.fx_id()
+
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
 func _track_tip(u: Dictionary) -> void:
 	var tr: Dictionary = u.get("trail", {})
@@ -870,7 +892,11 @@ func _track_tip(u: Dictionary) -> void:
 	# only a real blade, spear or hammer leaves a trail (not a bow, not art without a rig)
 	var mp: Dictionary = u.get("mp", {})
 	var on := false
-	if not mp.is_empty() and rig != null and String(rig.kind) != "bow":
+	var lk := (t - float(u["lunge"])) / 0.34
+	var basic := bool(tr.get("basic", false)) and mp.is_empty() and lk >= 0.0 and lk < 1.0
+	if basic and rig != null and String(rig.kind) != "bow":
+		on = lk >= 0.25 and lk <= 0.75
+	elif not mp.is_empty() and rig != null and String(rig.kind) != "bow":
 		# only the striking part of the pose, not the wind-up or the pull back
 		var mk := (t - float(mp["t0"])) / float(mp["d"])
 		var win: Array = {"attack": [0.3, 0.7], "slam": [0.4, 0.75], "rise": [0.1, 0.85], "thrust": [0.0, 0.6], "spin": [0.0, 1.0]}.get(String(mp["n"]), [2.0, 2.0])
@@ -884,7 +910,7 @@ func _track_tip(u: Dictionary) -> void:
 		pts.pop_front()
 	var pc := _upos(u)
 	vfx.trails[u["side"]] = {"pts": pts, "pal": tr["pal"], "w": tr["w"], "sc": _sc(), "t": t, "c": Vector2(pc.x, pc.y - 18.0 * pc.z)}
-	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty():
+	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty() and not basic:
 		u["trail"] = {}
 		vfx.trails.erase(u["side"])
 
@@ -1447,8 +1473,13 @@ func _draw_units() -> void:
 		var q: Vector2 = ar["a"].lerp(ar["b"], k)
 		q.y -= sin(k * PI) * 12.0
 		var d := signf(ar["b"].x - ar["a"].x)
-		# a short white streak behind the arrow
-		draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
+		# a short white streak behind the arrow (in the weapon effect's colours if one is worn)
+		if ar.has("fx"):
+			var fp := Treasury.fx_pal(String(ar["fx"]))
+			draw_rect(Rect2(round(q.x - (26 if d > 0 else -8)), round(q.y) - 1, 18, 3), Color(fp[3], 0.45))
+			draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(fp[1], 0.9))
+		else:
+			draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
 		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
 		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
 	for sp in sparks:
