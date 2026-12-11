@@ -178,6 +178,7 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["moving"] = false
 	o["mv"] = {}
 	o["mp"] = {}           # special move pose {"n", "t0", "d"} (scripts/moves.gd)
+	o["trail"] = {}        # weapon tip trail during a move
 	o["moves"] = []
 	o["st"] = "move"       # foe only: move | wind | strike | recover
 	o["st_t"] = 0.0
@@ -722,54 +723,69 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	cur_act = "move"
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
-	a["mp"] = {"n": pose_n, "t0": t, "d": 0.3 + 0.16 * hits, "hits": hits}
+	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
+	a["trail"] = {"pal": pal, "w": {"arc": 6.0, "rise": 5.0, "slam": 5.0, "spin": 4.0, "dash": 4.0, "thrust": 4.0}.get(kind, 3.0), "pts": []}
 	Sfx.play("swing")
-	match kind:
-		"dash":
-			_fx("thrust", a, {"pal": pal})
-			_move_to(a, Vector2(float(tg["x"]) - dir * 12.0 * sc, float(tg["y"])), 0.16)
-			Sfx.play("dodge")
-			await _wait(0.16)
-			_fx("thrust", a, {"pal": pal, "short": true})
-			if bool(mv.get("sky", false)):
-				_fx("skybolt", tg, {"pal": pal}, "feet")
-				shake = maxf(shake, 6.0)
-		"sky":
-			_fx("aura", a, {"c": "#bfe8ff"}, "feet")
-			await _wait(0.2)
-		"arc", "fan", "rise", "slam", "spin":
-			if not bool(mv.get("ranged", false)):
-				# step in, so the move lands from just out of reach
-				var gap := absf(float(tg["x"]) - float(a["x"]))
-				var step := clampf(gap - _reach(a) * 0.85, 0.0, 12.0 * sc)
-				if step > 0.0:
-					_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
-					await _wait(0.1)
+	if kind == "dash":
+		a["mp"] = {"n": "thrust", "t0": t, "d": 0.42}
+		_fx("thrust", a, {"pal": pal})
+		_move_to(a, Vector2(float(tg["x"]) - dir * 12.0 * sc, float(tg["y"])), 0.16)
+		Sfx.play("dodge")
+		await _wait(0.16)
+		_fx_at("thrust", _tip(a), {"pal": pal, "short": true, "dir": dir})
+		if bool(mv.get("sky", false)):
+			_fx("skybolt", tg, {"pal": pal}, "feet")
+			shake = maxf(shake, 6.0)
+	elif kind != "sky" and not bool(mv.get("ranged", false)) and String(a["cls"]) != "shooters":
+		# step in, so the move lands from just out of reach
+		var gap := absf(float(tg["x"]) - float(a["x"]))
+		var step := clampf(gap - _reach(a) * 0.85, 0.0, 12.0 * sc)
+		if step > 0.0:
+			_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
+			await _wait(0.1)
+	# one long pose for a spin, one swing per hit for the rest
+	var swing := 0.38 if hits == 1 else 0.26
 	if kind == "spin":
-		_fx("vortex", a, {"pal": pal, "life": 0.25 + 0.16 * hits}, "feet")
+		swing = 0.2
+		a["mp"] = {"n": "spin", "t0": t, "d": swing * hits + 0.1}
+		_fx("vortex", a, {"pal": pal, "life": swing * hits + 0.25}, "feet")
 	var dealt := 0
 	for i in hits:
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
-		var rel := _rel(a, tg)
-		var travel := 0.14
+		if kind != "spin" and kind != "dash":
+			a["mp"] = {"n": pose_n, "t0": t, "d": swing}
+		if kind != "sky":
+			Sfx.play("swing" if i % 2 == 0 else "dodge")
+		# wait for the weapon to come round to the front (the hit frames of the pose)
+		await _wait(swing * (0.5 if kind != "slam" else 0.6) if kind != "dash" else 0.06)
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			break
+		# effects start at the weapon tip, where the blade, spear or bow is right now
+		var tip := _tip(a)
+		var to := _rel_from(tip, tg)
+		var travel := 0.06
 		match kind:
-			"arc": _fx("crescent", a, {"pal": pal, "up": i % 2 == 1})
-			"fan": _fx("fan", a, {"pal": pal, "n": i, "len": maxf(22.0, absf(rel.x) + 4.0) if bool(mv.get("ranged", false)) else 24.0})
-			"rise": _fx("rise", a, {"pal": pal})
+			"arc":
+				if _rig_of(a) != null:
+					_fx_at("crescent", tip + Vector2(-dir * 18.0 * sc, 0.0), {"pal": pal, "up": i % 2 == 1, "dir": dir, "faint": true})
+				else:
+					_fx("crescent", a, {"pal": pal, "up": i % 2 == 1})
+			"fan": _fx_at("fan", tip, {"pal": pal, "n": i, "dir": dir, "len": maxf(18.0, absf(to.x) + 2.0) if bool(mv.get("ranged", false)) else 18.0})
+			"rise": _fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
 			"slam":
-				_fx("crescent", a, {"pal": pal, "down": true})
+				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#8fd8ff" if pal == "water" else "#fff27a"})
+				shake = maxf(shake, 6.0)
 			"sky":
 				_fx("skybolt", tg, {"pal": pal}, "feet")
 				shake = maxf(shake, 5.0)
 			"wave":
-				_fx("wave", a, {"pal": pal, "to": rel}, "feet")
-				travel = clampf(absf(rel.x) / 140.0, 0.12, 0.3)
+				var g := Vector2(tip.x, _upos(a).y - sc)
+				_fx_at("wave", g, {"pal": pal, "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
+				shake = maxf(shake, 3.0)
+				travel = clampf(absf(to.x) / 140.0, 0.12, 0.3)
 			"beam":
-				_fx("beam", a, {"pal": pal, "to": rel})
-				travel = 0.08
-		if kind != "sky":
-			Sfx.play("swing" if i % 2 == 0 else "dodge")
+				_fx_at("beam", tip, {"pal": pal, "dir": dir, "to": to})
 		await _wait(travel)
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
@@ -777,14 +793,12 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			var r := _dmg(a, tg, mult, ig)
 			dealt += r["d"]
 			_impact(tg, r)
-			if kind == "slam" and i == 0:
-				_fx("ring", a, {"c": "#8fd8ff" if pal == "water" else "#fff27a"}, "feet")
-				shake = maxf(shake, 6.0)
 			if r["d"] > 0 and mv.has("stun") and i == hits - 1:
 				_stun(tg, float(mv["stun"]))
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
-		await _wait(0.1 if hits > 1 else 0.16)
+		var rest := swing - swing * 0.5 - travel
+		await _wait(maxf(0.05, rest))
 	if mv.has("heal") and a["hp"] > 0 and dealt > 0:
 		var h := mini(a["max"] - a["hp"], int(round(a["max"] * float(mv["heal"]))))
 		if h > 0:
@@ -805,15 +819,81 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["mp"] = {}
 	cur_act = ""
 
+## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
+func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
+	vfx.spawn(kind, pos, _sc(), opts)
+
+## Offset from a world point to unit b's chest, in sprite pixels.
+func _rel_from(from: Vector2, b: Dictionary) -> Vector2:
+	var pb := _upos(b)
+	return (Vector2(pb.x, pb.y - 20.0 * pb.z) - from) / pb.z
+
+## Where the far end of the unit's weapon is now (world game pixels): the blade or
+## spear point from the bone rig (scripts/rig.gd), the middle of a bow, or a point in
+## front of the chest for art without a rig.
+func _rig_of(u: Dictionary):
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	var rig = s.get("rig")
+	if rig != null and rig.visible and (rig.parts as Dictionary).has("weapon"):
+		return rig
+	return null
+
+func _tip(u: Dictionary) -> Vector2:
+	var rig = _rig_of(u)
+	if rig != null:
+		var info: Dictionary = rig.parts["weapon"]
+		var spr: Sprite2D = info["spr"]
+		var sz: Vector2 = info["size"]
+		var pv: Vector2 = info["pivot"]
+		var loc := sz * 0.5 - pv
+		if String(rig.kind) != "bow":
+			var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+			var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+			loc = a0 if a0.length() > a1.length() else a1
+		return to_local(spr.to_global(loc))
+	var pos := _upos(u)
+	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
+
+## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
+func _track_tip(u: Dictionary) -> void:
+	var tr: Dictionary = u.get("trail", {})
+	if tr.is_empty():
+		return
+	var pts: Array = tr["pts"]
+	var rig = _rig_of(u)
+	# only a real blade, spear or hammer leaves a trail (not a bow, not art without a rig)
+	var mp: Dictionary = u.get("mp", {})
+	var on := false
+	if not mp.is_empty() and rig != null and String(rig.kind) != "bow":
+		# only the striking part of the pose, not the wind-up or the pull back
+		var mk := (t - float(mp["t0"])) / float(mp["d"])
+		var win: Array = {"attack": [0.3, 0.7], "slam": [0.4, 0.75], "rise": [0.1, 0.85], "thrust": [0.0, 0.6], "spin": [0.0, 1.0]}.get(String(mp["n"]), [2.0, 2.0])
+		on = mk >= float(win[0]) and mk <= float(win[1])
+	if on:
+		var tp := _tip(u)
+		if not pts.is_empty() and (tp - (pts[-1][0] as Vector2)).length() > 12.0 * _sc():
+			pts.clear()  # the pose jumped (a new swing): start a fresh trail
+		pts.append([tp, t])
+	while not pts.is_empty() and t - float(pts[0][1]) > 0.16:
+		pts.pop_front()
+	var pc := _upos(u)
+	vfx.trails[u["side"]] = {"pts": pts, "pal": tr["pal"], "w": tr["w"], "sc": _sc(), "t": t, "c": Vector2(pc.x, pc.y - 18.0 * pc.z)}
+	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty():
+		u["trail"] = {}
+		vfx.trails.erase(u["side"])
+
 ## Body motion for a special move: the rig's own pose when the art has one, else a
 ## plain attack pose plus a hop or lunge. Returns the extra (dx forward, dy) offset.
 func _move_pose(s: Puppet, n: String, k: float, sc: float) -> Vector2:
 	if s.has_method("move_pose"):
 		s.call("move_pose", n, k, t)
+		var rig = s.get("rig")
+		if rig != null and rig.visible:
+			return Vector2.ZERO  # the rig moves the body itself
 	elif n == "cast":
 		s.pose("cheer", 0.0, t)
 	else:
-		s.pose("attack", fmod(k * (3.0 if n == "spin" else 1.6), 1.0), t)
+		s.pose("attack", k if n == "attack" else fmod(k * (3.0 if n == "spin" else 1.6), 1.0), t)
 	match n:
 		"rise": return Vector2(2.0 * sc * k, -sin(k * PI) * 9.0 * sc)
 		"thrust": return Vector2(sin(minf(1.0, k * 1.5) * PI) * 6.0 * sc, 0.0)
@@ -1221,7 +1301,7 @@ func _process(delta: float) -> void:
 			var mo := _move_pose(s, String(mp["n"]), mk, sc)
 			dx += mo.x
 			dy += mo.y
-			if String(mp["n"]) == "spin" and int(mk * 10.0) % 2 == 1:
+			if String(mp["n"]) == "spin" and mo == Vector2.ZERO and not s.has_method("move_pose") and int(mk * 10.0) % 2 == 1:
 				fl = not fl
 		elif k >= 0.0 and k < 1.0:
 			s.pose("attack", k, t)
@@ -1241,6 +1321,7 @@ func _process(delta: float) -> void:
 		s.modulate = Color(8, 8, 8, 1) if t - u["flash"] < 0.1 else Color(1, 1, 1, 1.0 - dead * 0.6)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
+		_track_tip(u)
 	for sp in sparks:
 		sp["p"] = sp["p"] + sp["v"]
 		sp["v"] = sp["v"] + Vector2(0, 0.15)

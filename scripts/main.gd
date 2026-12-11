@@ -73,6 +73,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
+	elif "--moves" in args:
+		_move_frames()
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -2618,6 +2620,50 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## Frame strips of every special move with the real hero art, to check that the
+## effects follow the weapon (user://move_frames/<class>_<move>_<n>.png).
+## godot --path . -- --moves [class]
+func _move_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if Data.CL.has(a):
+			only = a
+	DirAccess.make_dir_recursive_absolute("user://move_frames")
+	for cls in ["knight", "infantry", "spears", "shooters", "armored"]:
+		if only != "" and cls != only:
+			continue
+		Data.wipe()
+		pick_cls = cls
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		Data.S["lvl"] = 60
+		for m in Moves.tree(cls):
+			Moves.learn(String(m["id"]))
+		close_win()
+		for m in Moves.tree(cls):
+			Data.S["moves"] = [String(m["id"]), ""]
+			start_battle()
+			battle.e["hp"] = 99999
+			battle.e["max"] = 99999
+			battle.p["en"] = 5
+			battle.p["y"] = battle.e["y"]
+			battle.p["x"] = battle.e["x"] - (60.0 if cls == "shooters" else 24.0) * battle._sc() / 3.0
+			battle.e["cd_until"] = battle.t + 60.0
+			await get_tree().create_timer(0.25).timeout
+			battle.do_turn("m1")
+			var n := 0
+			var t0 := Time.get_ticks_msec()
+			while (battle.busy or n < 4) and n < 30:
+				await get_tree().create_timer(0.05).timeout
+				var im := get_viewport().get_texture().get_image()
+				im.save_png("user://move_frames/%s_%s_%02d.png" % [cls, String(m["id"]), n])
+				n += 1
+			print("MOVE ", cls, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
 
 func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout

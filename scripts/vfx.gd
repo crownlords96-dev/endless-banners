@@ -8,6 +8,9 @@ extends Node2D
 ## move kinds (opts "pal": "water" | "storm"): crescent, rise, fan, vortex, thrust, wave, beam, skybolt
 
 var fx: Array = []
+## Weapon-tip trails of moves in progress, by side: {pts: [[pos, time]], pal, w, sc, t, c}.
+## Written every frame by battle.gd, so the swoosh follows the real blade or spear.
+var trails := {}
 const PAL_KINDS := ["crescent", "rise", "fan", "vortex", "thrust", "wave", "beam", "skybolt"]
 var t := 0.0
 
@@ -66,6 +69,8 @@ func _col(e: Dictionary, def: Color) -> Color:
 	return Color(e["o"].get("c", def)) if e["o"].has("c") else def
 
 func _draw() -> void:
+	for side in trails:
+		_draw_trail(trails[side])
 	for e in fx:
 		var k: float = (t - e["t0"]) / _life(e)
 		var c: Vector2 = e["p"]
@@ -306,7 +311,9 @@ func _draw_move(e: Dictionary, k: float, c: Vector2, s: float, dir: float, fade:
 		"crescent":
 			var head := minf(1.0, k / 0.32)
 			var tail := clampf((k - 0.32) / 0.68, 0.0, 1.0)
-			if bool(e["o"].get("down", false)):
+			if bool(e["o"].get("faint", false)):
+				_arc(c, s, dir, Vector2(dir * 2.0, 0.0), 16.0, -2.0 if not bool(e["o"].get("up", false)) else 1.6, 1.3 if not bool(e["o"].get("up", false)) else -1.9, head, tail, 4.0, pal, fade * 0.6, storm, sd)
+			elif bool(e["o"].get("down", false)):
 				_arc(c, s, dir, Vector2(dir * 5.0, 2.0), 19.0, -2.0, 1.0, head, tail, 7.0, pal, fade, storm, sd)
 			elif bool(e["o"].get("up", false)):
 				_arc(c, s, dir, Vector2(dir * 2.0, 1.0), 18.0, 1.9, -2.3, head, tail, 8.0, pal, fade, storm, sd)
@@ -484,3 +491,40 @@ func _draw_move(e: Dictionary, k: float, c: Vector2, s: float, dir: float, fade:
 					for xx in range(-3, 4):
 						for yy4 in range(-3, 1):
 							_px(c, xx, yy4, s, _a(pal[0], 1.0 - k / 0.2))
+
+
+## The swoosh behind a weapon tip: newest points thick and bright, fading to nothing.
+## The bright edge runs along the tip's own path; the body of the trail lies on the
+## side of the wielder, like the blade sweeping through the air.
+func _draw_trail(tr: Dictionary) -> void:
+	var pts: Array = tr["pts"]
+	if pts.size() < 2:
+		return
+	var s: float = tr["sc"]
+	var pal: Array = PAL.get(String(tr["pal"]), PAL["water"])
+	var storm := String(tr["pal"]) == "storm"
+	var body: Vector2 = tr["c"]
+	var now: float = tr["t"]
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1][0]
+		var b: Vector2 = pts[i][0]
+		var age := clampf((now - float(pts[i][1])) / 0.16, 0.0, 1.0)
+		var w := int(round(float(tr["w"]) * (1.0 - age)))
+		var seg := (b - a) / s
+		if seg.length() < 0.01:
+			continue
+		var nrm := seg.normalized().orthogonal()
+		if nrm.dot(body - b) < 0.0:
+			nrm = -nrm
+		for j in w + 1:
+			var col: Color
+			if j == 0:
+				col = pal[0]
+			elif j == 1:
+				col = pal[1]
+			else:
+				col = (pal[2] as Color).lerp(pal[3], (j - 2) / maxf(1.0, w - 2.0))
+			_line(Vector2.ZERO, a / s + nrm * j, b / s + nrm * j, s, _a(col, (1.0 - age) * (1.0 if j < w else 0.6)))
+		if storm and i % 3 == 0 and age < 0.5:
+			var o := b / s - nrm * 1.0
+			_line(Vector2.ZERO, o, o - nrm * 3.0 + seg.normalized() * 2.0, s, _a(pal[4], 1.0 - age))
