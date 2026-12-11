@@ -250,7 +250,7 @@ func _tex(p: String) -> Texture2D:
 
 func _update_hero_sprite() -> void:
 	if Data.S == null:
-		hero_spr.set_texture(_tex("res://assets/sprites/hero_knight_h1_w0.png"))
+		hero_spr.set_texture(Hd.texture("res://assets/sprites/hero_knight_h1_w0.png"))
 	else:
 		hero_spr.set_texture(Look.hero_texture())
 	var bob := 0.0

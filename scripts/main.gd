@@ -2743,7 +2743,7 @@ func _puppet_sheet(shots: bool) -> void:
 	for r in classes.size():
 		for c in anims.size():
 			var pp := Puppet.new()
-			pp.set_texture(load("res://assets/sprites/hero_%s_h1_w0.png" % classes[r]) as Texture2D)
+			pp.set_texture(Hd.texture("res://assets/sprites/hero_%s_h1_w0.png" % classes[r]))
 			var a: Array = anims[c]
 			pp.pose(a[0], a[1], a[2])
 			pp.place(8 * sc + c * 34.0 * sc, 2 * sc + r * 26.0 * sc, sc, false)
