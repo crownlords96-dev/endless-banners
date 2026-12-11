@@ -2608,6 +2608,16 @@ func _autotest(shots: bool) -> void:
 	battle.p["en"] = 5
 	render_all()
 	await _shot("22_second_skill", shots)
+	# pixel effects gallery
+	for grp in [["slash", "burst", "ring", "aura"], ["flame", "frost", "bolt", "shield"], ["whirl", "arrows", "heal", "smoke"], ["meteor", "chain", "dash", "levelup"]]:
+		battle.vfx.fx.clear()
+		battle._fx(grp[0], battle.e)
+		battle._fx(grp[1], battle.e)
+		battle._fx(grp[2], battle.p, {}, "feet" if grp[2] == "ring" else "chest")
+		battle._fx(grp[3], battle.p)
+		for i in 9:
+			await get_tree().process_frame
+		await _shot("28_fx_%s" % grp[0], shots)
 	await battle.do_turn("skill2")
 	if battle.p["cls"] != Data.S["cls"]:
 		push_error("class not restored after second skill")
