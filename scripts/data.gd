@@ -55,6 +55,318 @@ const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde",
 const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
 const NAMES := ["Aldric", "Seren", "Tamsin", "Rook", "Idris", "Nadia", "Corvin", "Leira", "Bastian", "Zara", "Hakim", "Elowen"]
 # Unique effects carried by Legendary and Ancient Legendary items.
+# Infantry signature swords: picked when the hero is created (or later in the Hero window).
+# A permanent bonus that stays whatever weapon is equipped. "st": stats, "uq": unique effect,
+# "el": element used when the equipped weapon has none. Icons: assets/art/swords/sword_NN.png.
+const SWORDS := [
+	{"id": "dawn", "n": "Dawnblade of Ra", "civ": "Ancient Egypt", "c": "#f2c14e", "st": {"atk": 6, "skill": 6}, "el": "fire",
+		"fx": "Solar Flame", "fd": "Hits can set the foe ablaze (Fire), and your skill is 6% stronger.",
+		"d": "Gilded bronze carried by the temple guards of Thebes. It is said to hold the first light of the sun."},
+	{"id": "gladius", "n": "Legion Gladius", "civ": "Roman Empire", "c": "#d9d9e0", "st": {"atk": 4, "guard": 12}, "uq": "ward",
+		"fx": "Testudo", "fd": "The first hit you take in every battle is fully blocked, and Guard blocks 12% more.",
+		"d": "The short steel of the legions, made for fighting shoulder to shoulder behind a wall of shields."},
+	{"id": "jian", "n": "Jade Serpent Jian", "civ": "Han China", "c": "#4fb38a", "st": {"atk": 4, "crit": 5, "leech": 8},
+		"fx": "Serpent's Kiss", "fd": "Heal for 8% of the damage you deal.",
+		"d": "A scholar-general's straight sword with a jade-green blade, light and quick as a striking snake."},
+	{"id": "oath", "n": "Oathkeeper", "civ": "Frankish Kingdom", "c": "#e0e4ea", "st": {"atk": 7, "hp": 30}, "uq": "execute",
+		"fx": "Final Judgement", "fd": "Deal 40% more damage to foes below 30% health.",
+		"d": "A broad blade with a crimson cross-guard, sworn upon by the paladins of the Franks."},
+	{"id": "damascus", "n": "Damascene Crescent", "civ": "Damascus", "c": "#c8a24a", "st": {"atk": 5, "crit": 8}, "uq": "bleed",
+		"fx": "Watered Steel", "fd": "Critical hits make the foe bleed, and +8% critical chance.",
+		"d": "Folded Damascus steel with flowing water patterns, sharp enough to cut silk in the air."},
+	{"id": "xiphos", "n": "Xiphos of the Three Hundred", "civ": "Sparta", "c": "#d33a2c", "st": {"atk": 5, "def": 6}, "uq": "second",
+		"fx": "Never Yield", "fd": "Once per battle, survive a killing blow with 1 health.",
+		"d": "A Spartan blade with a red-bound grip. Its bearers came home with their shields, or on them."},
+	{"id": "mist", "n": "Mistblade of the Druids", "civ": "Celtic Tribes", "c": "#3f8a5a", "st": {"atk": 4, "cd": 15}, "uq": "fervor",
+		"fx": "Druid's Rhythm", "fd": "Critical hits restore 1 energy, and critical damage +15%.",
+		"d": "A green-tinged blade quenched in a sacred spring, whispered over by druids at the full moon."},
+	{"id": "frostfang", "n": "Frostfang", "civ": "Norse Vikings", "c": "#8fd3ff", "st": {"atk": 6, "hp": 20}, "el": "ice",
+		"fx": "Winter's Bite", "fd": "Hits can chill the foe (Ice) and drain their energy.",
+		"d": "Forged in a smithy at the edge of the ice. Frost creeps along the blade even in summer."},
+	{"id": "stars", "n": "Shamshir of the Starry Court", "civ": "Sassanid Persia", "c": "#5b8cff", "st": {"atk": 5, "skill": 10}, "el": "lightning",
+		"fx": "Storm of Stars", "fd": "Hits can shock the foe (Lightning), and your skill is 10% stronger.",
+		"d": "A blade of the royal guard of Ctesiphon, its gold-and-teal guard set with a star sapphire."},
+	{"id": "spatha", "n": "Imperial Spatha", "civ": "Byzantine Empire", "c": "#e0b44a", "st": {"atk": 6, "def": 4}, "uq": "overpower",
+		"fx": "Greek Fire Edge", "fd": "Every 3rd hit you land deals 45% more damage.",
+		"d": "The long sword of the Varangian and palace guards of Constantinople, gold on the hilt and red on the grip."},
+	{"id": "moon", "n": "Moonshadow Blade", "civ": "Feudal Japan", "c": "#f0f0f0", "st": {"atk": 5, "cd": 30},
+		"fx": "Single Cut", "fd": "Critical hits deal 30% more damage.",
+		"d": "Polished until it reflects the moon, made by a swordsmith who forged only one blade a year."},
+	{"id": "steppe", "n": "Steppe Wind Saber", "civ": "Mongol Empire", "c": "#6a7a8a", "st": {"atk": 5, "start": 1, "crit": 3},
+		"fx": "Horse Archer's Charge", "fd": "Start every battle with +1 energy.",
+		"d": "A curved rider's blade from the endless grasslands. It favours whoever strikes first."},
+	{"id": "toledo", "n": "Toledo Blade of Cordoba", "civ": "Al-Andalus", "c": "#5fd1c4", "st": {"atk": 5, "def": 5}, "uq": "thorns",
+		"fx": "Mirror of Cordoba", "fd": "Attackers take 20% of the damage they deal to you.",
+		"d": "Fine Andalusian steel from the workshops of Toledo, with a turquoise pommel from the markets of Cordoba."},
+	{"id": "kilij", "n": "Golden Kilij of the Sultans", "civ": "Ottoman Empire", "c": "#ffd24a", "st": {"atk": 7, "gold": 15}, "uq": "giant",
+		"fx": "Conqueror's Crown", "fd": "Deal 25% more damage to bosses, and find 15% more gold.",
+		"d": "A ceremonial blade of the palace, covered in gold leaf, carried by the champions of the Sultan."},
+]
+
+
+# Armory: signature weapons for the other four classes (Infantry use SWORDS above).
+# Same fields as SWORDS. Icons: assets/art/armory/<id>.png, drawn by tools/draw_armory.py.
+const ARMORY := {
+	"knight": [
+		{"id": "hussar", "n": "Winged Hussar Lance", "civ": "Polish-Lithuanian Commonwealth", "c": "#e8443a", "st": {"atk": 6, "start": 1},
+			"fx": "Thunder of Wings", "fd": "Start every battle with +1 energy.",
+			"d": "A hollow lance painted red and white, carried by riders with feathered wings that roared as they charged."},
+		{"id": "kontos", "n": "Cataphract Kontos", "civ": "Parthian Empire", "c": "#a7b2c2", "st": {"atk": 5, "def": 6}, "uq": "ward",
+			"fx": "Iron Horseman", "fd": "The first hit you take in every battle is fully blocked.",
+			"d": "A long two-handed lance of the armoured horsemen of the east, rider and horse both clad in scales of iron."},
+		{"id": "mamluk", "n": "Mamluk Sun Lance", "civ": "Mamluk Sultanate", "c": "#f2c14e", "st": {"atk": 6, "gold": 10}, "el": "fire",
+			"fx": "Desert Sun", "fd": "Hits can set the foe ablaze (Fire), and +10% gold find.",
+			"d": "Gold and crimson, it flew the banner of the Cairo citadel. Its riders trained every morning in the hippodrome."},
+		{"id": "rajput", "n": "Rajput Thunder Lance", "civ": "Rajput Kingdoms", "c": "#ff9a3a", "st": {"atk": 5, "skill": 10}, "el": "lightning",
+			"fx": "Monsoon Charge", "fd": "Hits can shock the foe (Lightning), and your skill is 10% stronger.",
+			"d": "Saffron-wrapped and set with a sapphire, raised by warriors who swore never to retreat from the field."},
+		{"id": "tourney", "n": "Tourney Lance of the Lion", "civ": "Kingdom of England", "c": "#3a6ae8", "st": {"atk": 6, "hp": 30}, "uq": "overpower",
+			"fx": "Lists Champion", "fd": "Every 3rd hit you land deals 45% more damage.",
+			"d": "Striped blue and gold for the great tournaments. Champions broke three of these before a winner was named."},
+		{"id": "jineta", "n": "Jineta Lance of Granada", "civ": "Al-Andalus", "c": "#5fd1c4", "st": {"atk": 5, "crit": 6}, "uq": "bleed",
+			"fx": "Swift Rider", "fd": "Critical hits make the foe bleed, and +6% critical chance.",
+			"d": "A light lance of the nimble riders of Granada, who struck and wheeled away before the foe could turn."},
+		{"id": "novgorod", "n": "Frost Lance of Novgorod", "civ": "Kievan Rus'", "c": "#8fd3ff", "st": {"atk": 6, "hp": 20}, "el": "ice",
+			"fx": "Winter Road", "fd": "Hits can chill the foe (Ice) and drain their energy.",
+			"d": "Carried by the druzhina across frozen rivers. The steel never thaws, even by the fire."},
+		{"id": "seljuk", "n": "Seljuk Falcon Lance", "civ": "Seljuk Empire", "c": "#c8a24a", "st": {"atk": 7, "crit": 3}, "uq": "giant",
+			"fx": "Falcon Dive", "fd": "Deal 25% more damage to bosses.",
+			"d": "Its hooked head was made to pull great champions from the saddle, swift as a falcon on a heron."},
+	],
+	"spears": [
+		{"id": "dory", "n": "Dory of the Phalanx", "civ": "Ancient Greece", "c": "#e0a050", "st": {"atk": 5, "def": 6}, "uq": "thorns",
+			"fx": "Wall of Bronze", "fd": "Attackers take 20% of the damage they deal to you.",
+			"d": "A bronze-tipped spear with a spike at the butt, held in rows so tight no enemy could find a gap."},
+		{"id": "iklwa", "n": "Iklwa of the Impi", "civ": "Zulu Kingdom", "c": "#a0643a", "st": {"atk": 7, "crit": 5}, "uq": "bleed",
+			"fx": "Horns of the Buffalo", "fd": "Critical hits make the foe bleed, and +5% critical chance.",
+			"d": "A short stabbing spear with a broad blade, named for the sound it made. Made for the close charge."},
+		{"id": "yari", "n": "Yari of the Ashigaru", "civ": "Feudal Japan", "c": "#e04848", "st": {"atk": 5, "cd": 25},
+			"fx": "Straight Thrust", "fd": "Critical hits deal 25% more damage.",
+			"d": "A straight, triangular blade on a black lacquered shaft, wrapped in red cord by the castle smiths."},
+		{"id": "guandao", "n": "Green Dragon Crescent Blade", "civ": "Three Kingdoms China", "c": "#3fa36a", "st": {"atk": 7, "hp": 25}, "uq": "overpower",
+			"fx": "Dragon's Sweep", "fd": "Every 3rd hit you land deals 45% more damage.",
+			"d": "A heavy curved blade on a green shaft. Legends say only the bravest general could lift it."},
+		{"id": "swiss", "n": "Halberd of the Cantons", "civ": "Old Swiss Confederacy", "c": "#e8443a", "st": {"atk": 6, "def": 4}, "uq": "execute",
+			"fx": "Pike Square", "fd": "Deal 40% more damage to foes below 30% health.",
+			"d": "Axe, spike and hook in one. Mountain farmers used it to bring down armoured knights."},
+		{"id": "tepoz", "n": "Obsidian Tepoztopilli", "civ": "Aztec Empire", "c": "#7a5cff", "st": {"atk": 6, "leech": 8},
+			"fx": "Obsidian Edge", "fd": "Heal for 8% of the damage you deal.",
+			"d": "A broad wooden spearhead edged with obsidian, sharper than any steel, carried by jaguar warriors."},
+		{"id": "trident", "n": "Trident of Carthage", "civ": "Carthage", "c": "#5b8cff", "st": {"atk": 5, "skill": 8}, "el": "lightning",
+			"fx": "Sea Storm", "fd": "Hits can shock the foe (Lightning), and your skill is 8% stronger.",
+			"d": "A three-pronged spear of the harbour guard, blessed by sailors before every storm season."},
+		{"id": "aksum", "n": "Golden Spear of Aksum", "civ": "Kingdom of Aksum", "c": "#ffd24a", "st": {"atk": 6, "gold": 10}, "el": "fire",
+			"fx": "Highland Sun", "fd": "Hits can set the foe ablaze (Fire), and +10% gold find.",
+			"d": "Gilded for the royal guard of the stone obelisks, it shines like the sun over the highlands."},
+	],
+	"shooters": [
+		{"id": "hornbow", "n": "Horn Bow of the Steppe", "civ": "Mongol Empire", "c": "#c8a24a", "st": {"atk": 5, "crit": 4, "start": 1},
+			"fx": "Parting Shot", "fd": "Start every battle with +1 energy.",
+			"d": "Horn, wood and sinew glued in layers. A rider could hit a target while galloping away from it."},
+		{"id": "yew", "n": "Yew Longbow of Agincourt", "civ": "Kingdom of England", "c": "#b8783c", "st": {"atk": 7, "hp": 15}, "uq": "overpower",
+			"fx": "Arrow Storm", "fd": "Every 3rd hit you land deals 45% more damage.",
+			"d": "Taller than the archer, cut from a single yew stave. Its arrows fell like rain on the field."},
+		{"id": "flight", "n": "Flight Bow of the Ok Meydani", "civ": "Ottoman Empire", "c": "#e04848", "st": {"atk": 5, "crit": 8}, "uq": "fervor",
+			"fx": "Record Shot", "fd": "Critical hits restore 1 energy, and +8% critical chance.",
+			"d": "A small, deeply curved bow made for distance. Its marble markers still stand on the archers' field."},
+		{"id": "zhuge", "n": "Zhuge Repeating Crossbow", "civ": "Three Kingdoms China", "c": "#3fa36a", "st": {"atk": 4, "skill": 12},
+			"fx": "Hail of Bolts", "fd": "Your skill is 12% stronger.",
+			"d": "A box of ten bolts on top: pull the lever and it shoots again and again."},
+		{"id": "arbalest", "n": "Genoese Arbalest", "civ": "Republic of Genoa", "c": "#a7b2c2", "st": {"atk": 8, "def": 3}, "uq": "execute",
+			"fx": "Bolt Through Mail", "fd": "Deal 40% more damage to foes below 30% health.",
+			"d": "A steel bow wound by a crank. Slow to load, but its bolt goes through mail like cloth."},
+		{"id": "gorytos", "n": "Scythian Fire Bow", "civ": "Scythia", "c": "#ff7444", "st": {"atk": 5, "leech": 6}, "el": "fire",
+			"fx": "Steppe Fire", "fd": "Hits can set the foe ablaze (Fire), and heal for 6% of the damage you deal.",
+			"d": "Kept in a golden case with its arrows. Its riders lit the grass ahead of their enemies."},
+		{"id": "frostwind", "n": "Frostwind Bow", "civ": "Norse Vikings", "c": "#8fd3ff", "st": {"atk": 5, "hp": 20}, "el": "ice",
+			"fx": "Fjord Wind", "fd": "Hits can chill the foe (Ice) and drain their energy.",
+			"d": "Bent from ash wood found under the ice. Its string hums like the north wind."},
+		{"id": "starbow", "n": "Star Bow of Baghdad", "civ": "Abbasid Caliphate", "c": "#5b8cff", "st": {"atk": 6, "cd": 20}, "el": "lightning",
+			"fx": "Shooting Star", "fd": "Hits can shock the foe (Lightning), and critical hits deal 20% more damage.",
+			"d": "Made in the city of the House of Wisdom, inlaid with gold stars mapped by its astronomers."},
+	],
+	"armored": [
+		{"id": "shishpar", "n": "Shishpar of Isfahan", "civ": "Safavid Persia", "c": "#5fd1c4", "st": {"atk": 5, "def": 6}, "uq": "thorns",
+			"fx": "Six Feathers", "fd": "Attackers take 20% of the damage they deal to you.",
+			"d": "A flanged mace with six steel feathers, turquoise-handled, carried by the Shah's guard."},
+		{"id": "jarl", "n": "Thunder Hammer of the Jarls", "civ": "Norse Vikings", "c": "#8fd3ff", "st": {"atk": 6, "hp": 30}, "el": "lightning",
+			"fx": "Storm Strike", "fd": "Hits can shock the foe (Lightning).",
+			"d": "Every strike on the anvil that made it was timed with the thunder of a winter storm."},
+		{"id": "corbin", "n": "Bec de Corbin", "civ": "Kingdom of France", "c": "#3a6ae8", "st": {"atk": 6, "def": 4}, "uq": "overpower",
+			"fx": "Raven's Beak", "fd": "Every 3rd hit you land deals 45% more damage.",
+			"d": "A hammer with a crow's beak on the back, made to punch through the plate of other knights."},
+		{"id": "bohemia", "n": "Morning Star of Bohemia", "civ": "Kingdom of Bohemia", "c": "#8a8fa0", "st": {"atk": 6, "crit": 5}, "uq": "bleed",
+			"fx": "Iron Dawn", "fd": "Critical hits make the foe bleed, and +5% critical chance.",
+			"d": "A spiked iron ball on an oak haft, the weapon of the wagon-fort defenders."},
+		{"id": "dane", "n": "Bearded Axe of the Danes", "civ": "Danish Vikings", "c": "#d8e0ea", "st": {"atk": 7, "hp": 15}, "uq": "giant",
+			"fx": "Hook the Shield", "fd": "Deal 25% more damage to bosses.",
+			"d": "Its long beard hooks a shield away, leaving the giant behind it open to the next blow."},
+		{"id": "gada", "n": "Golden Gada of Vijayanagara", "civ": "Vijayanagara Empire", "c": "#ffd24a", "st": {"atk": 7, "gold": 15},
+			"fx": "City of Victory", "fd": "Find 15% more gold.",
+			"d": "A great golden mace carried in the festival parades of the City of Victory."},
+		{"id": "kanabo", "n": "Iron-Studded Kanabo", "civ": "Feudal Japan", "c": "#e04848", "st": {"atk": 8, "def": 3}, "uq": "second",
+			"fx": "Unbreakable", "fd": "Once per battle, survive a killing blow with 1 health.",
+			"d": "A long oak club covered in iron studs. The saying goes: like giving an iron club to a demon."},
+		{"id": "lionmace", "n": "Lion Mace of Nineveh", "civ": "Assyria", "c": "#e0a050", "st": {"atk": 6, "def": 5}, "uq": "ward",
+			"fx": "Lion Hunt", "fd": "The first hit you take in every battle is fully blocked.",
+			"d": "Bronze, shaped like a lion's head, from the palace where kings were carved hunting lions."},
+	],
+}
+const ARM_KIND := {"knight": "Lances", "infantry": "Swords", "spears": "Spears", "shooters": "Bows", "armored": "Hammers"}
+const MASTERY_MAX := 10
+
+func arm_list(cls: String) -> Array:
+	return SWORDS if cls == "infantry" else ARMORY.get(cls, [])
+
+func arm_cls(id: String) -> String:
+	for c in ORDER:
+		for w in arm_list(c):
+			if w["id"] == id:
+				return c
+	return ""
+
+func arm_find(id: String) -> Dictionary:
+	var c := arm_cls(id)
+	if c == "":
+		return {}
+	for w in arm_list(c):
+		if w["id"] == id:
+			return w
+	return {}
+
+func arm_icon(w: Dictionary) -> String:
+	if SWORDS.has(w):
+		return sword_icon(w)
+	return "res://assets/art/armory/%s.png" % w["id"]
+
+## Gold price in the Armory: later weapons in a list cost more.
+func arm_price(w: Dictionary) -> int:
+	var c := arm_cls(String(w["id"]))
+	var i := arm_list(c).find(w)
+	var step := 250 if arm_list(c).size() <= 8 else 150
+	return 500 + i * step
+
+## Carried signature weapon id per class (Infantry keep S["sword"] from before).
+func sig_id(cls := "") -> String:
+	if S == null:
+		return ""
+	if cls == "":
+		cls = String(S["cls"])
+	if cls == "infantry":
+		return String(S.get("sword", ""))
+	return String(S.get("sig", {}).get(cls, ""))
+
+func sig(cls := "") -> Dictionary:
+	if S == null:
+		return {}
+	if cls == "":
+		cls = String(S["cls"])
+	var id := sig_id(cls)
+	if id == "" or arm_cls(id) != cls:
+		return {}
+	return arm_find(id)
+
+func arm_owned(id: String) -> bool:
+	if S == null:
+		return false
+	if S.get("arms", {}).has(id):
+		return true
+	return id == String(S.get("sword", "")) or id in S.get("sig", {}).values()
+
+func mastery(id: String) -> int:
+	if S == null or not arm_owned(id):
+		return 1
+	return clampi(int(S.get("arms", {}).get(id, 1)), 1, MASTERY_MAX)
+
+## Each mastery level adds 12% to the weapon's numbers (level 10 = x2.08).
+func mastery_mult(id: String) -> float:
+	return 1.0 + (mastery(id) - 1) * 0.12
+
+func mastery_cost(id: String) -> int:
+	return int(roundf(250.0 * pow(float(mastery(id)), 1.6)))
+
+func _own(id: String, lvl := 1) -> void:
+	if not S.has("arms") or typeof(S["arms"]) != TYPE_DICTIONARY:
+		S["arms"] = {}
+	if not S["arms"].has(id):
+		S["arms"][id] = maxi(lvl, mastery(id))
+
+func carry(id: String) -> void:
+	var c := arm_cls(id)
+	if c == "":
+		return
+	_own(id)
+	if c == "infantry":
+		S["sword"] = id
+	else:
+		if not S.has("sig") or typeof(S["sig"]) != TYPE_DICTIONARY:
+			S["sig"] = {}
+		S["sig"][c] = id
+	save_game()
+
+## Buy a weapon (free if the class has none yet). Returns false when gold is short.
+func arm_buy(id: String) -> bool:
+	var w := arm_find(id)
+	if w.is_empty() or arm_owned(id):
+		return false
+	var cost := 0 if sig_id(arm_cls(id)) == "" else arm_price(w)
+	if int(S["gold"]) < cost:
+		return false
+	S["gold"] = int(S["gold"]) - cost
+	_own(id)
+	if sig_id(arm_cls(id)) == "":
+		carry(id)
+	save_game()
+	return true
+
+func arm_upgrade(id: String) -> bool:
+	if not arm_owned(id) or mastery(id) >= MASTERY_MAX:
+		return false
+	var cost := mastery_cost(id)
+	if int(S["gold"]) < cost:
+		return false
+	S["gold"] = int(S["gold"]) - cost
+	S["arms"][id] = mastery(id) + 1
+	save_game()
+	return true
+
+## Bosses can drop a signature weapon of the hero's class that they do not own yet.
+func arm_drop() -> String:
+	var pool := []
+	for w in arm_list(String(S["cls"])):
+		if not arm_owned(String(w["id"])):
+			pool.append(String(w["id"]))
+	if pool.is_empty():
+		return ""
+	var id: String = pick(pool)
+	_own(id)
+	if sig_id() == "":
+		carry(id)
+	return id
+
+func sword() -> Dictionary:
+	if S == null or String(S["cls"]) != "infantry":
+		return {}
+	var id := String(S.get("sword", ""))
+	for w in SWORDS:
+		if w["id"] == id:
+			return w
+	return {}
+
+func sword_icon(w: Dictionary) -> String:
+	return "res://assets/art/swords/sword_%02d.png" % (SWORDS.find(w) + 1)
+
+## Signature weapon stats grow a little with the hero's level and with Armory mastery.
+func sword_stat(w: Dictionary, k: String, lvl := -1) -> float:
+	var v := float(w["st"].get(k, 0))
+	if lvl < 0:
+		lvl = 1 if S == null else int(S["lvl"])
+	if k in ["atk", "hp", "def"]:
+		v *= 1.0 + (lvl - 1) * 0.06
+	if k != "start":
+		v *= mastery_mult(String(w["id"]))
+	return v
+
 const UQ := {
 	"bleed": {"n": "Bloodthirst", "d": "Critical hits make the foe bleed for 30% of the hit each turn for 3 turns."},
 	"overpower": {"n": "Overpower", "d": "Every 3rd hit you land deals 45% more damage."},
@@ -354,6 +666,9 @@ func stats() -> Dictionary:
 				var gs := gem_stat(g)
 				var gk: String = mp.get(gs[0], gs[0])
 				s[gk] = float(s.get(gk, 0.0)) + gs[1]
+	var sw := sig()
+	for k in sw.get("st", {}):
+		s[k] = float(s.get(k, 0.0)) + sword_stat(sw, k)
 	var sk: Dictionary = Meta.bonuses().duplicate()
 	for k in set_bonus():
 		sk[k] = float(sk.get(k, 0.0)) + float(set_bonus()[k])
@@ -383,6 +698,8 @@ func stats() -> Dictionary:
 	for k in S["eq"]:
 		if S["eq"][k] != null and String(S["eq"][k].get("uq", "")) != "":
 			uq[String(S["eq"][k]["uq"])] = true
+	if String(sw.get("uq", "")) != "":
+		uq[String(sw["uq"])] = true
 	s["uq"] = uq
 	s["crit"] = mini(60, s["crit"])
 	s["leech"] = mini(25, s["leech"])
@@ -504,7 +821,10 @@ func elem_mult(a: String, b: String) -> float:
 
 func weapon_el() -> String:
 	var w = S["eq"].get("weapon")
-	return "" if w == null else String(w.get("el", ""))
+	var el := "" if w == null else String(w.get("el", ""))
+	if el == "":
+		el = String(sig().get("el", ""))
+	return el
 
 func el_name(el: String) -> String:
 	return "None" if el == "" else String(ELEM[el]["n"])

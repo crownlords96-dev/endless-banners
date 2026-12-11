@@ -39,6 +39,7 @@ var sel := ""
 var pick_cls := "knight"
 var draft_name := ""
 var draft_look := {}
+var draft_sword := "dawn"
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
@@ -609,6 +610,7 @@ func render_side() -> void:
 	if Meta.arena_open():
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
@@ -871,6 +873,7 @@ func _refresh_panel() -> void:
 		"smith": v_smith()
 		"shop": v_shop()
 		"hero": v_hero()
+		"armory": v_armory()
 		"create": v_create()
 		"title": v_title()
 		"skills": v_skills()
@@ -1078,10 +1081,12 @@ func v_create() -> void:
 		b.pressed.connect(_pick_class.bind(k))
 		grid.add_child(b)
 	add(grid)
-	add(box("[color=#f2b03a]%s[/color] · %s\nHealth %d · Attack %d · Defense %d · Crit %d%%\nWeapon: %s (%.2f attack speed)\nSkill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [
-		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
-		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
+		c["n"], c["hp"], c["atk"], c["def"], c["sk"], Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
 	_create_looks()
+	if Data.arm_cls(draft_sword) != pick_cls:
+		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
+	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s"))
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
@@ -1133,13 +1138,15 @@ func _draft_look(kind: String, v: String) -> void:
 		draft_look["hairc"] = String(Look.FACES[v][1])
 		draft_look["skin"] = "fair"
 	Sfx.play("click")
-	v_create()
+	_keep_scroll(v_create)
 
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
+	if Data.arm_cls(draft_sword) == pick_cls:
+		Data.carry(draft_sword)
 	if not draft_look.is_empty():
 		Data.S["look"] = draft_look.duplicate()
 		draft_look = {}
@@ -1395,6 +1402,7 @@ func v_hero() -> void:
 	add(g)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_progression()
+	_hero_sword()
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
@@ -1405,6 +1413,293 @@ func v_hero() -> void:
 	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 	add(social.play_box())
+
+## Armory: signature weapons for every class ------------------------------
+const SWORD_ST := {"atk": "Attack", "hp": "Health", "def": "Defense", "crit": "Critical chance", "cd": "Critical damage",
+	"leech": "Life steal", "skill": "Skill damage", "guard": "Guard strength", "start": "Starting energy", "gold": "Gold find"}
+var arm_cls := ""
+
+## Tiles of a class's signature weapons, then the card of the selected one with < > arrows.
+## lvl: hero level used for the numbers. cls: whose weapons (default: the class being created).
+func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
+	if cls == "":
+		cls = pick_cls
+	var list: Array = Data.arm_list(cls)
+	if title != "":
+		add(lbl(title, 16, GOLD))
+	var g := GridContainer.new()
+	g.columns = 7 if list.size() > 8 else 8
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var in_game: bool = Data.S != null and view != "title"
+	var cur := 0
+	for i in list.size():
+		var w: Dictionary = list[i]
+		var id := String(w["id"])
+		var on := id == draft_sword
+		if on:
+			cur = i
+		var owned: bool = not in_game or Data.arm_owned(id)
+		var carried: bool = in_game and Data.sig_id(cls) == id
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(42 if g.columns == 7 else 38, 92)
+		b.tooltip_text = String(w["n"])
+		var col := Color(String(w["c"]))
+		var bg := "#%s" % col.darkened(0.78).to_html(false) if on else "#11141c"
+		var edge := "#f2b03a" if on else ("#6fd09a" if carried else "#2c3242")
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb(bg, edge, 2, 4))
+		var ic := img(Data.arm_icon(w), 84)
+		ic.custom_minimum_size = Vector2.ZERO
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 4; ic.offset_right = -4; ic.offset_top = 5; ic.offset_bottom = -5
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not owned:
+			ic.modulate = Color(0.3, 0.3, 0.36)
+		elif not on:
+			ic.modulate = Color(0.82, 0.82, 0.86)
+		b.add_child(ic)
+		if in_game and not owned:
+			var lk := lbl("?", 16, DIM, null, false)
+			lk.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			lk.position = Vector2(-4, -12)
+			b.add_child(lk)
+		elif carried:
+			var dot := ColorRect.new()
+			dot.color = GOOD
+			dot.size = Vector2(8, 8)
+			dot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			dot.position = Vector2(-12, -12)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(dot)
+		b.pressed.connect(cb.bind(id))
+		g.add_child(b)
+	add(g)
+	if list.is_empty():
+		return
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 14)
+	var prev_id := String(list[(cur - 1 + list.size()) % list.size()]["id"])
+	var next_id := String(list[(cur + 1) % list.size()]["id"])
+	nav.add_child(btn("<", cb.bind(prev_id), "alt"))
+	nav.add_child(lbl("%d / %d" % [cur + 1, list.size()], 14, DIM, null, false))
+	nav.add_child(btn(">", cb.bind(next_id), "alt"))
+	add(_sword_card(list[cur], lvl))
+	add(nav)
+
+func _sword_power(w: Dictionary, lvl: int) -> int:
+	var p := 0.0
+	for k in w["st"]:
+		var wt: float = {"atk": 10.0, "hp": 1.0, "def": 5.0, "start": 30.0}.get(k, 2.0)
+		p += Data.sword_stat(w, k, lvl) * wt
+	return int(roundf(p + (25.0 if w.has("uq") or w.has("el") else 0.0)))
+
+const STAT_SHORT := {"atk": "ATK", "hp": "HP", "def": "DEF", "crit": "CRIT", "cd": "CRIT DMG",
+	"leech": "LIFESTEAL", "skill": "SKILL", "guard": "GUARD", "start": "ENERGY", "gold": "GOLD"}
+
+## Small rounded label: "+5 ATK", "FIRE".
+func _chip(text: String, col: Color) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = col.darkened(0.72)
+	st.border_color = col.darkened(0.2)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(9)
+	st.content_margin_left = 8; st.content_margin_right = 8; st.content_margin_top = 2; st.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", st)
+	pc.add_child(lbl(text, 12, col.lightened(0.25), null, false))
+	return pc
+
+## Card: big icon, name, civilisation, power bar, stat chips and the special effect.
+func _sword_card(w: Dictionary, lvl: int) -> Control:
+	var col := Color(String(w["c"]))
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#12151d")
+	st.bg_color = st.bg_color.lerp(col, 0.07)
+	st.border_color = col
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	st.shadow_color = Color(col, 0.25)
+	st.shadow_size = 8
+	st.set_content_margin_all(12)
+	pc.add_theme_stylebox_override("panel", st)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var ic := img(Data.arm_icon(w), 150)
+	ic.custom_minimum_size = Vector2(52, 150)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hb.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	v.add_child(lbl(String(w["n"]), 18, col.lightened(0.15)))
+	var id := String(w["id"])
+	var in_game: bool = Data.S != null and view != "title"
+	var sub := String(w["civ"]).to_upper()
+	if in_game and Data.arm_owned(id):
+		var m := Data.mastery(id)
+		sub += "   " + "★".repeat(m) + "☆".repeat(Data.MASTERY_MAX - m)
+	v.add_child(lbl(sub, 12, GOLD, null, false))
+	# power bar
+	var pw := _sword_power(w, lvl)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 8)
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.max_value = 1.0
+	pb.value = clampf(pw / (200.0 * (1.0 + (lvl - 1) * 0.06)), 0.08, 1.0)
+	pb.custom_minimum_size = Vector2(0, 10)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bgs := StyleBoxFlat.new()
+	bgs.bg_color = Color("#0a0c12")
+	bgs.set_corner_radius_all(5)
+	var fgs := StyleBoxFlat.new()
+	fgs.bg_color = col
+	fgs.set_corner_radius_all(5)
+	pb.add_theme_stylebox_override("background", bgs)
+	pb.add_theme_stylebox_override("fill", fgs)
+	bar_row.add_child(pb)
+	bar_row.add_child(lbl("%d" % pw, 15, Color.WHITE, null, false))
+	v.add_child(bar_row)
+	# stat chips
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 5)
+	chips.add_theme_constant_override("v_separation", 5)
+	for k in w["st"]:
+		var sv: float = Data.sword_stat(w, k, lvl)
+		var pct: bool = k in ["crit", "cd", "leech", "skill", "guard", "gold"]
+		chips.add_child(_chip("+%d%s %s" % [int(roundf(sv)), "%" if pct else "", STAT_SHORT.get(k, k)], GOOD))
+	if w.has("el"):
+		chips.add_child(_chip(String(Data.ELEM[w["el"]]["n"]).to_upper(), Color(String(Data.ELEM[w["el"]]["c"]))))
+	v.add_child(chips)
+	var fx := rt("[color=#7fb8ff][b]%s[/b][/color]  [color=#c9d6ee]%s[/color]" % [w["fx"], w["fd"]], 13)
+	fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(fx)
+	hb.add_child(v)
+	pc.add_child(hb)
+	return pc
+
+## Hero window box: the carried signature weapon, or a free first pick.
+func _hero_sword() -> void:
+	var cls := String(Data.S["cls"])
+	var w := Data.sig()
+	var kind: String = Data.ARM_KIND[cls]
+	if w.is_empty():
+		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
+		add(btn("Open the Armory", v_armory, "grn"))
+		return
+	add(lbl("Signature weapon", 16, GOLD))
+	add(_sword_card(w, int(Data.S["lvl"])))
+	add(btn("Open the Armory", v_armory, "alt"))
+
+func _pick_sword_create(id: String) -> void:
+	draft_sword = id
+	Sfx.play("click")
+	_keep_scroll(v_create)
+
+func _pick_arm(id: String) -> void:
+	draft_sword = id
+	Sfx.play("click")
+	_keep_scroll(v_armory)
+
+## Rebuild a window without jumping back to its top.
+func _keep_scroll(f: Callable) -> void:
+	var y := scroll.scroll_vertical
+	f.call()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = y
+
+## Older code paths open the Armory.
+func v_swords() -> void:
+	v_armory()
+
+## The Armory: every class's signature weapons, collect them and train their mastery.
+func v_armory() -> void:
+	var S = Data.S
+	if panel != "armory" or arm_cls == "":
+		arm_cls = String(S["cls"])
+		draft_sword = Data.sig_id(arm_cls)
+	if Data.arm_cls(draft_sword) != arm_cls:
+		draft_sword = Data.sig_id(arm_cls)
+		if draft_sword == "":
+			draft_sword = String(Data.arm_list(arm_cls)[0]["id"])
+	panel = "armory"
+	begin_win(false)
+	add(head("Armory"))
+	var tabs := row()
+	for c in Data.ORDER:
+		var on: bool = c == arm_cls
+		var t := btn(String(Data.ARM_KIND[c]), _arm_tab.bind(c), "grn" if on else "alt")
+		t.custom_minimum_size = Vector2(0, 38)
+		t.icon = tex("res://assets/icons/%s.png" % c)
+		t.expand_icon = true
+		tabs.add_child(t)
+	add(tabs)
+	var list: Array = Data.arm_list(arm_cls)
+	var own := 0
+	for w in list:
+		if Data.arm_owned(String(w["id"])):
+			own += 1
+	var mine: bool = arm_cls == String(S["cls"])
+	var note := "Collected [color=#f2b03a]%d/%d[/color] · Gold [color=#f2b03a]%d[/color]" % [own, list.size(), int(S["gold"])]
+	if not mine:
+		note += "\n[color=#a9a293]Only %s can carry %s. Bosses drop weapons of your own class.[/color]" % [Data.CL[arm_cls]["n"], String(Data.ARM_KIND[arm_cls]).to_lower()]
+	add(rt(note, 14))
+	_sword_picker(int(S["lvl"]), _pick_arm, arm_cls)
+	var w := Data.arm_find(draft_sword)
+	var r := row()
+	if mine and not w.is_empty():
+		var id := String(w["id"])
+		if not Data.arm_owned(id):
+			var cost := 0 if Data.sig_id() == "" else Data.arm_price(w)
+			r.add_child(btn("Take it free" if cost == 0 else "Buy · %d gold" % cost, _arm_buy.bind(id), "grn", int(S["gold"]) < cost))
+		elif Data.sig_id() != id:
+			r.add_child(btn("Carry this weapon", _arm_carry.bind(id), "grn"))
+		else:
+			r.add_child(btn("You carry this weapon", v_armory, "alt", true))
+		if Data.arm_owned(id):
+			if Data.mastery(id) < Data.MASTERY_MAX:
+				var mc := Data.mastery_cost(id)
+				r.add_child(btn("Train mastery · %d gold" % mc, _arm_train.bind(id), "red", int(S["gold"]) < mc))
+			else:
+				r.add_child(btn("Mastered", v_armory, "alt", true))
+	r.add_child(btn("Back", close_win, "alt"))
+	add(r)
+	add(box("[color=#f2b03a]How it works.[/color] Your carried signature weapon adds its bonus and special effect on top of your equipped gear. Switching between weapons you own is free. Each mastery level adds 12%% to its numbers, up to level %d. Bosses can drop a weapon you do not own yet." % Data.MASTERY_MAX))
+
+func _arm_tab(c: String) -> void:
+	arm_cls = c
+	draft_sword = Data.sig_id(c)
+	if draft_sword == "":
+		draft_sword = String(Data.arm_list(c)[0]["id"])
+	Sfx.play("click")
+	v_armory()
+
+func _arm_buy(id: String) -> void:
+	if Data.arm_buy(id):
+		Sfx.play("coin")
+		toast("%s joins your Armory." % Data.arm_find(id)["n"])
+		render_all()
+	_keep_scroll(v_armory)
+
+func _arm_carry(id: String) -> void:
+	Data.carry(id)
+	Sfx.play("anvil")
+	toast("You now carry the %s." % Data.arm_find(id)["n"])
+	render_all()
+	_keep_scroll(v_armory)
+
+func _arm_train(id: String) -> void:
+	if Data.arm_upgrade(id):
+		Sfx.play("anvil")
+		toast("Mastery %d: %s" % [Data.mastery(id), Data.arm_find(id)["n"]])
+		render_all()
+	_keep_scroll(v_armory)
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -2307,7 +2602,10 @@ func _on_finished(won: bool) -> void:
 		if boss or randf() < 0.25:
 			gem = Data.roll_gem(n)
 			Data.add_gem(gem)
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem}
+		var arm := ""
+		if boss and randf() < 0.35:
+			arm = Data.arm_drop()
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm}
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -2367,6 +2665,17 @@ func v_result() -> void:
 		gt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		gh.add_child(gt)
 		add(gh)
+	if String(r.get("arm", "")) != "":
+		var aw := Data.arm_find(String(r["arm"]))
+		var ah := HBoxContainer.new()
+		ah.add_theme_constant_override("separation", 8)
+		var ai := img(Data.arm_icon(aw), 56)
+		ai.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ah.add_child(ai)
+		var at := rt("The boss dropped a signature weapon: [color=%s]%s[/color] (%s). See it in the Armory." % [aw["c"], aw["n"], aw["civ"]], 15)
+		at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ah.add_child(at)
+		add(ah)
 	if Data.S["loot"] == null:
 		add(btn("To the village", to_village))
 		return
@@ -2570,6 +2879,17 @@ func _autotest(shots: bool) -> void:
 	scroll.scroll_vertical = 440
 	await _shot("02c_create_look_somali", shots)
 	draft_look = {}
+	pick_cls = "infantry"
+	v_create()
+	_pick_sword_create("damascus")
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await _shot("34_sword_pick", shots)
+	pick_cls = "knight"
+	v_create()
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await _shot("34b_lance_pick", shots)
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
@@ -2997,8 +3317,91 @@ func _autotest(shots: bool) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot("20_button_fx", shots)
+	await _sword_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
+func _sword_test(shots: bool) -> void:
+	var S = Data.S
+	var old_cls := String(S["cls"])
+	var old_gold := int(S["gold"])
+	var old_arm := {"sword": S.get("sword"), "sig": S.get("sig"), "arms": S.get("arms")}
+	var base := Data.stats()
+	S.erase("sig")
+	S.erase("arms")
+	S["cls"] = "infantry"
+	S.erase("sword")
+	var no_sw := Data.stats()
+	v_hero()
+	await _shot("35_hero_no_sword", shots)
+	S["gold"] = 100000
+	v_armory()
+	_pick_arm("kilij")
+	await get_tree().process_frame
+	_arm_buy("kilij")
+	var withs := Data.stats()
+	if String(S.get("sword", "")) != "kilij" or not withs["uq"].has("giant") or float(withs["atk"]) <= float(no_sw["atk"]):
+		push_error("sword bonus missing: %s vs %s" % [withs["atk"], no_sw["atk"]])
+	S["sword"] = "frostfang"
+	if Data.weapon_el() == "" :
+		push_error("sword element missing")
+	S["sword"] = "kilij"
+	scroll.scroll_vertical = 0
+	v_hero()
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await get_tree().process_frame
+	await _shot("36_hero_sword", shots)
+	# other classes: first pick free, then buy, carry, train mastery
+	for c in ["knight", "spears", "shooters", "armored"]:
+		S["cls"] = c
+		var before := Data.stats()
+		var first: Dictionary = Data.arm_list(c)[0]
+		var g0 := int(S["gold"])
+		if not Data.arm_buy(String(first["id"])) or int(S["gold"]) != g0 or Data.sig_id() != String(first["id"]):
+			push_error("armory first pick failed for " + c)
+		var second: Dictionary = Data.arm_list(c)[3]
+		if not Data.arm_buy(String(second["id"])) or int(S["gold"]) != g0 - Data.arm_price(second):
+			push_error("armory buy failed for " + c)
+		Data.carry(String(second["id"]))
+		var a1 := float(Data.stats()["atk"])
+		if a1 <= float(before["atk"]):
+			push_error("armory weapon adds no attack for " + c)
+		for i in 3:
+			Data.arm_upgrade(String(second["id"]))
+		if Data.mastery(String(second["id"])) != 4 or float(Data.stats()["atk"]) <= a1:
+			push_error("armory mastery failed for " + c)
+	S["cls"] = "armored"
+	var got := Data.arm_drop()
+	if got == "" or not Data.arm_owned(got):
+		push_error("armory boss drop failed")
+	arm_cls = ""
+	v_armory()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("37_armory_armored", shots)
+	_arm_tab("shooters")
+	S["cls"] = "shooters"
+	_pick_arm("zhuge")
+	await get_tree().create_timer(0.3).timeout
+	await _shot("38_armory_bows", shots)
+	_arm_tab("knight")
+	S["cls"] = "knight"
+	_pick_arm(String(Data.arm_list("knight")[3]["id"]))
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await get_tree().process_frame
+	await _shot("39_armory_lances", shots)
+	close_win()
+	S["cls"] = old_cls
+	for k in old_arm:
+		if old_arm[k] == null:
+			S.erase(k)
+		else:
+			S[k] = old_arm[k]
+	S["gold"] = old_gold
+	if float(Data.stats()["atk"]) != float(base["atk"]):
+		push_error("signature weapon stats leaked into another class")
 
 ## Test sheet: every puppet animation for every class, on a plain backdrop.
 func _puppet_sheet(shots: bool) -> void:
