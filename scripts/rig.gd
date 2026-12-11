@@ -82,6 +82,10 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_layer = null
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
+	elif kind == "spear" and parts.has("weapon"):
+		_layer = Node2D.new()
+		add_child(_layer)
+		_layer.draw.connect(_draw_spear)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
@@ -325,6 +329,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
 	_sk = -1.0
+	_wk = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -468,6 +473,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
 	_sk = -1.0
+	_wk = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -479,6 +485,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 	var lift := 0.0
 	var dx := 0.0
 	match m:
+		"whirl" when kind == "spear":
+			var r := _whirl(k)
+			lean = r.x
+			dx = r.y
 		"thrust" when kind == "sword":
 			var r := _stab(k)
 			lean = r.x
@@ -903,3 +913,68 @@ func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
 		var v := (-d).rotated(ang)
 		var pc := mid + v * ln * (0.03 + 0.1 * q)
 		_layer.draw_circle(pc, ln * (0.018 + 0.03 * q), Color(1, 1, 1, 0.35 * a), true, -1.0, true)
+
+# ---------------- the spear whirl ----------------
+## From Yahya's spear reference: from guard the spear goes up and spins twice
+## over the head in a low crouch, is cocked above the shoulder, then driven
+## forward in a deep lunge with the cape flying, held, and brought back.
+## Keys: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx, thigh_f, shin_f,
+## thigh_b, shin_b, cape]. The spear angle is unwrapped so it can spin.
+const WHIRL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.1, -2.5, -0.5, -2.3, -0.3, -0.6, -0.03, 0.0, -0.4, 0.55, 0.35, 0.3, 0.3],
+	[0.42, -2.9, -0.25, -2.3 - 4.0 * PI, 0.6, -0.8, -0.06, 0.0, -0.7, 0.95, 0.5, 0.45, 0.6],
+	[0.5, -2.7, -1.1, -1.75 - 4.0 * PI, -0.9, -0.4, -0.18, -4.0, -0.5, 0.7, 0.4, 0.35, 0.4],
+	[0.58, -1.6, -0.05, -1.57 - 4.0 * PI, 1.1, -0.2, 0.36, 24.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.8, -1.58, -0.05, -1.57 - 4.0 * PI, 1.0, -0.2, 0.32, 23.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42 - 4.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+var _wk := -1.0           # where the whirl is (k), -1 = not whirling
+var _trail_s: Array = []  # spear tip path
+
+func _whirl(k: float) -> Vector2:
+	var i := 0
+	while i < WHIRL.size() - 2 and k > float(WHIRL[i + 1][0]):
+		i += 1
+	var a: Array = WHIRL[i]
+	var b: Array = WHIRL[i + 1]
+	# the spin runs at an even speed; the other moves ease in and out
+	var lin := clampf((k - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
+	var u := smoothstep(float(a[0]), float(b[0]), k)
+	var names := ["uarm_f", "farm_f", "", "uarm_b", "farm_b"]
+	for j in names.size():
+		if names[j] != "":
+			_a(names[j], lerpf(a[j + 1], b[j + 1], u))
+	_w("weapon", lerpf(a[3], b[3], lin if i == 1 else u))
+	# leg angles are kept in the world: the thighs take off the body's lean
+	var ln := lerpf(a[6], b[6], u)
+	var legs := ["thigh_f", "shin_f", "thigh_b", "shin_b", "cape"]
+	for j in legs.size():
+		_a(legs[j], lerpf(a[8 + j], b[8 + j], u) - (ln if legs[j].begins_with("thigh") else 0.0))
+	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
+	_wk = k
+	return Vector2(lerpf(a[6], b[6], u), lerpf(a[7], b[7], u))
+
+func _spear_tip() -> Vector2:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	return spr.transform * (Vector2(info["pivot"].x, sz.y - 2.0) + spr.offset)
+
+## Speed lines behind the spear point while it spins and while it drives in.
+func _draw_spear() -> void:
+	if _wk < 0.0 or _wk < _last_k:
+		_trail_s.clear()
+	_last_k = _wk
+	if _wk < 0.0:
+		return
+	var tip := _spear_tip()
+	if (_wk >= 0.08 and _wk <= 0.46) or (_wk >= 0.5 and _wk <= 0.6):
+		_trail_s.append(tip)
+	elif _wk > 0.46 and _wk < 0.5:
+		_trail_s.clear()
+	while _trail_s.size() > 10:
+		_trail_s.pop_front()
+	var ln: float = parts["weapon"]["size"].y
+	var fade := 1.0 - smoothstep(0.6, 0.7, _wk) if _wk > 0.5 else 1.0 - smoothstep(0.44, 0.5, _wk)
+	_streaks(_smooth(_trail_s), ln * 1.1, fade)
