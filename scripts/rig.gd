@@ -1070,13 +1070,25 @@ func _bolt(p: Vector2, dir: Vector2, len: float, seed: float, col: Color, w: flo
 
 func _crackle(c: Vector2, ln: float, k: float, a: float) -> void:
 	var f := floorf(k * 60.0)
-	var w := maxf(1.2, ln / 170.0)
-	for i in 4:
+	var w := maxf(1.6, ln / 120.0)
+	# a jagged ring of lightning round the point, redrawn every few frames
+	var ring := PackedVector2Array()
+	var r0 := ln * 0.2
+	for i in 15:
+		var ang := float(i) / 14.0 * TAU
+		var rr := r0 * (0.65 + 0.7 * _rnd(f * 1.7 + float(i) * 3.3))
+		ring.append(c + Vector2(cos(ang), sin(ang)) * rr)
+	_layer.draw_polyline(ring, Color(1, 1, 1, 0.55 * a), w * 2.2, true)
+	_layer.draw_polyline(ring, Color(GOLD_HI if int(f) % 2 == 0 else GOLD, a), w, true)
+	# bolts flying out of it
+	for i in 8:
 		var sd := f * 3.1 + float(i) * 11.7
 		var ang := _rnd(sd) * TAU
-		var col := GOLD_HI if int(f + float(i)) % 3 == 0 else GOLD
-		_bolt(c, Vector2(cos(ang), sin(ang)), ln * (0.1 + 0.12 * _rnd(sd + 1.0)), sd, Color(col, a), w)
-	_layer.draw_circle(c, ln * 0.03, Color(GOLD_HI, 0.5 * a), true, -1.0, true)
+		var dir := Vector2(cos(ang), sin(ang))
+		var len := ln * (0.18 + 0.2 * _rnd(sd + 1.0))
+		_bolt(c + dir * r0 * 0.5, dir, len, sd, Color(1, 1, 1, 0.45 * a), w * 2.0)
+		_bolt(c + dir * r0 * 0.5, dir, len, sd, Color(GOLD_HI if int(f + float(i)) % 3 == 0 else GOLD, a), w)
+	_layer.draw_circle(c, ln * 0.05, Color(GOLD_HI, 0.6 * a), true, -1.0, true)
 
 func _draw_charge() -> void:
 	var info: Dictionary = parts["weapon"]
@@ -1094,7 +1106,14 @@ func _draw_charge() -> void:
 	if _ck >= 0.06 and _ck < 0.4:
 		var a := smoothstep(0.06, 0.12, _ck) * (1.0 - smoothstep(0.36, 0.4, _ck))
 		_crackle(tip, ln, _ck, a)
-		_crackle(butt, ln * 0.7, _ck + 0.5, a * 0.8)
+		_crackle(butt, ln * 0.8, _ck + 0.5, a * 0.9)
+		# bolts running along the shaft
+		var sd2 := floorf(_ck * 60.0)
+		var sh := (tip - butt)
+		for i in 4:
+			var p0 := butt + sh * (0.15 + 0.2 * float(i))
+			var side := Vector2(-sh.y, sh.x).normalized() * (1.0 if i % 2 == 0 else -1.0)
+			_bolt(p0, (sh.normalized() + side * 0.6).normalized(), ln * 0.22, sd2 + float(i) * 9.0, Color(GOLD, 0.85 * a), maxf(1.4, ln / 150.0))
 	# the sweep: a filled golden crescent between the tip and the shaft
 	if _ck >= 0.34 and _ck <= 0.5:
 		_sweep_t.append(tip)
@@ -1112,8 +1131,13 @@ func _draw_charge() -> void:
 		for i in range(1, outer.size()):
 			var q2 := float(i) / float(outer.size())
 			_layer.draw_line(outer[i - 1], outer[i], Color(1, 1, 1, 0.95 * q2 * fade), maxf(2.0, ln / 60.0) * q2 + 1.0, true)
-		for i in range(2, outer.size(), 6):
-			_bolt(outer[i], (outer[i] - outer[i - 1]).normalized().rotated(-0.6), ln * 0.12, float(i) + floorf(_ck * 50.0), Color(GOLD, 0.8 * fade), maxf(1.2, ln / 200.0))
+		for i in range(2, outer.size(), 3):
+			var od := (outer[i] - outer[i - 1]).normalized()
+			for sgi in 2:
+				var sgn := -1.0 if sgi == 0 else 1.0
+				var sd3 := float(i) * 2.0 + sgn + floorf(_ck * 50.0)
+				_bolt(outer[i], od.rotated(-1.2 * sgn + 0.4), ln * (0.12 + 0.12 * _rnd(sd3)), sd3, Color(1, 1, 1, 0.5 * fade), maxf(2.4, ln / 90.0))
+				_bolt(outer[i], od.rotated(-1.2 * sgn + 0.4), ln * (0.12 + 0.12 * _rnd(sd3)), sd3, Color(GOLD, 0.95 * fade), maxf(1.4, ln / 150.0))
 	# the whirl in front: golden speed lines
 	if _ck >= 0.48 and _ck <= 0.66:
 		_trail_s.append(tip)
@@ -1124,10 +1148,21 @@ func _draw_charge() -> void:
 		var path := _smooth(_trail_s)
 		_streaks(path, ln * 1.5, f2, GOLD)
 		_streaks(path, ln * 0.7, f2 * 0.8, GOLD_HI)
+		for i in range(4, path.size(), 8):
+			var pd := (path[i] - path[i - 1]).normalized()
+			var sd4 := float(i) + floorf(_ck * 50.0)
+			_bolt(path[i], pd.rotated(1.3 if i % 16 == 4 else -1.3), ln * 0.2, sd4, Color(GOLD, 0.9 * f2), maxf(1.4, ln / 150.0))
+		if _ck < 0.66:
+			_crackle(tip, ln * 0.7, _ck, 0.8)
 	# the drive: lines, rings and bolts down the line
 	if _ck >= 0.68 and _ck < 0.9:
 		var q := (_ck - 0.68) / 0.22
 		_thrust_fx(tip, ln, q, GOLD_HI)
 		var d := (tip - spr.position).normalized()
-		for i in 3:
-			_bolt(tip + d * ln * 0.05 * float(i), d.rotated((float(i) - 1.0) * 0.35), ln * (0.3 + 0.2 * q), floorf(_ck * 50.0) + float(i) * 5.0, Color(GOLD, 0.9 * (1.0 - q)), maxf(1.2, ln / 170.0))
+		for i in 7:
+			var bd := d.rotated((float(i) - 3.0) * 0.28)
+			var sd5 := floorf(_ck * 50.0) + float(i) * 5.0
+			_bolt(tip + d * ln * 0.04 * float(i % 3), bd, ln * (0.3 + 0.3 * q), sd5, Color(1, 1, 1, 0.45 * (1.0 - q)), maxf(2.4, ln / 90.0))
+			_bolt(tip + d * ln * 0.04 * float(i % 3), bd, ln * (0.3 + 0.3 * q), sd5, Color(GOLD_HI if i % 2 == 0 else GOLD, 0.95 * (1.0 - q)), maxf(1.4, ln / 150.0))
+		if q < 0.6:
+			_crackle(tip, ln * 0.8, _ck, 1.0 - q / 0.6)
