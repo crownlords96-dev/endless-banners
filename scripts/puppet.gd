@@ -33,6 +33,7 @@ var art_k := 1.0
 var rig: Rig
 var rig_id := ""
 var rig_src: Texture2D
+var rig_wpn: Texture2D
 
 func _init() -> void:
 	for d in PARTS:
@@ -63,10 +64,14 @@ func set_texture(tex: Texture2D) -> void:
 			rig = Rig.new()
 			add_child(rig)
 		var rtex: Texture2D = tex.get_meta("rig_tex") if tex.has_meta("rig_tex") else null
-		if rig_id != rid or rig_src != rtex:
+		var wtex: Texture2D = tex.get_meta("rig_weapon") if tex.has_meta("rig_weapon") else null
+		if rig_id != rid or rig_src != rtex or rig_wpn != wtex:
 			rig_id = rid
 			rig_src = rtex
+			rig_wpn = wtex
 			rig.build(rid, rtex)
+			if wtex != null:
+				rig.set_weapon(wtex)
 		rig.visible = true
 		art.visible = false
 		art_on = true
