@@ -1,5 +1,6 @@
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x420 --script tools/rig_preview.gd -- out_dir [rig_id|all] [anim] [speed]
 ## Frames of cut-out rigs. One rig: walk, idle, attack and cheer side by side.
+## "swords": the infantry with each Armory sword.
 ## "all": every rig in RigData doing one animation (default walk).
 extends SceneTree
 
@@ -17,7 +18,15 @@ func _run() -> void:
 	root.add_child(bg)
 	var ids := []
 	var anims := []
-	if id == "all":
+	var blades := []
+	if id == "swords":
+		# hero_infantry holding each Armory sword
+		var an2 := args[2] if args.size() > 2 else "idle"
+		for i in 14:
+			ids.append("hero_infantry")
+			anims.append(an2)
+			blades.append("res://assets/art/swords/sword_%02d.png" % (i + 1))
+	elif id == "all":
 		var an := args[2] if args.size() > 2 else "walk"
 		for r in RigData.RIGS.keys():
 			ids.append(r)
@@ -28,7 +37,7 @@ func _run() -> void:
 	else:
 		ids = [id, id, id, id]
 		anims = ["walk", "idle", "attack", "cheer"]
-	var cols := mini(ids.size(), 6)
+	var cols := mini(ids.size(), 7)
 	var rows := int(ceil(ids.size() / float(cols)))
 	var cw := vs.x / cols
 	var ch := vs.y / rows
@@ -36,6 +45,8 @@ func _run() -> void:
 	for i in ids.size():
 		var r := Rig.new()
 		r.build(ids[i])
+		if i < blades.size():
+			r.set_weapon(load(blades[i]))
 		var sc := ch * 0.8 / r.height
 		r.scale = Vector2(sc, sc)
 		r.position = Vector2(cw * (i % cols) + cw * 0.4, ch * (i / cols) + ch * 0.95)

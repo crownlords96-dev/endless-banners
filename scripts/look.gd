@@ -369,7 +369,13 @@ const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
 ## Recolour drawn art by hue (tunic, trousers, trim, hair, skin), tint visible
 ## gear by rarity and put crowns on the head.
 static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
-	var key := "art|%s|%s|%s" % [cls, str(look), str(gear)]
+	# the infantry's chosen civilisation sword goes into the rig's hand
+	var blade := ""
+	if Data.S != null and cls == "infantry":
+		var sw: Dictionary = Data.sword()
+		if not sw.is_empty():
+			blade = Data.sword_icon(sw)
+	var key := "art|%s|%s|%s|%s" % [cls, str(look), str(gear), blade]
 	if _cache.has(key):
 		return _cache[key]
 	var face := String(look.get("face", "western"))
@@ -464,6 +470,8 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	tex.set_meta("art_id", aid)
 	if rig_tex != null:
 		tex.set_meta("rig_tex", rig_tex)
+		if blade != "" and ResourceLoader.exists(blade):
+			tex.set_meta("rig_weapon", load(blade))
 	_cache[key] = tex
 	return tex
 

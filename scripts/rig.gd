@@ -10,6 +10,10 @@ class_name Rig
 extends Node2D
 
 const BACK := Color(0.74, 0.74, 0.82)
+## A sword leaves the fist across the forearm (thumb side forward), so the
+## hand closes round the handle: blade angle relative to the forearm.
+const GRIP_REL := -PI / 2.0
+const WRIST := 0.6
 const BODY := ["head", "torso", "thigh_f", "thigh_b", "shin_f", "shin_b"]
 
 var parts := {}      # name -> {spr, pivot, parent, at, size}
@@ -73,6 +77,117 @@ func build(id: String, tex: Texture2D = null) -> void:
 	ground = bot
 	height = (bot - top) / size
 
+## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
+## down). It is sized to the drawn weapon and held at the middle of its handle.
+func set_weapon(tex: Texture2D) -> void:
+	if tex == null or not parts.has("weapon"):
+		return
+	var img := tex.get_image()
+	if img == null:
+		return
+	img = img.duplicate()
+	img.decompress()
+	if not _hilt_up(img):
+		img.flip_y()
+		tex = ImageTexture.create_from_image(img)
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var grip := sword_grip(img)
+	var k: float = info["size"].y / float(img.get_height())
+	spr.texture = tex
+	spr.region_enabled = false
+	spr.offset = -grip
+	spr.scale = Vector2(k, k)
+	info["pivot"] = grip * k
+	info["size"] = Vector2(img.get_width(), img.get_height()) * k
+
+static func _row_widths(img: Image) -> PackedInt32Array:
+	var widths := PackedInt32Array()
+	widths.resize(img.get_height())
+	for y in img.get_height():
+		var c := 0
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.4:
+				c += 1
+		widths[y] = c
+	return widths
+
+## Icons are drawn point up or point down. The blade is the wide side of the
+## cross-guard, the handle the thin one.
+static func _hilt_up(img: Image) -> bool:
+	var wd := _row_widths(img)
+	var h := wd.size()
+	var g := 0
+	for y in h:
+		if wd[y] > wd[g]:
+			g = y
+	var above := 0.0
+	var below := 0.0
+	var na := 0
+	var nb := 0
+	for y in h:
+		if wd[y] == 0 or absi(y - g) < 6:
+			continue
+		if y < g:
+			above += wd[y]
+			na += 1
+		else:
+			below += wd[y]
+			nb += 1
+	# the blade is clearly the longer side; if not, the wider one
+	if nb > na * 1.4:
+		return true
+	if na > nb * 1.4:
+		return false
+	return below / maxf(1.0, nb) >= above / maxf(1.0, na)
+
+## Middle of a sword's handle: the narrow run between the pommel and the
+## cross-guard (the widest row in the top part of the picture).
+static func sword_grip(img: Image) -> Vector2:
+	var w := img.get_width()
+	var h := img.get_height()
+	var widths := PackedInt32Array()
+	widths.resize(h)
+	var t0 := -1
+	for y in h:
+		var c := 0
+		for x in w:
+			if img.get_pixel(x, y).a > 0.4:
+				c += 1
+		widths[y] = c
+		if c > 0 and t0 < 0:
+			t0 = y
+	if t0 < 0:
+		return Vector2(w * 0.5, h * 0.15)
+	var lim := t0 + int((h - t0) * 0.6)
+	var guard := t0
+	for y in range(t0, lim):
+		if widths[y] > widths[guard]:
+			guard = y
+	# the guard is a band: take its top edge
+	while guard > t0 and widths[guard - 1] >= widths[guard] * 0.7:
+		guard -= 1
+	var minw := 9999
+	for y in range(t0, guard):
+		if widths[y] > 0:
+			minw = mini(minw, widths[y])
+	var lo := guard - 1
+	while lo > t0 and widths[lo] > minw * 1.8 + 1:
+		lo -= 1
+	var hi := lo
+	while lo > t0 and widths[lo - 1] <= minw * 1.8 + 1:
+		lo -= 1
+	var gy := (lo + hi) * 0.5 if hi > t0 else (t0 + guard) * 0.5
+	# a long two-hand hilt: hold it just under the guard
+	gy = maxf(gy, hi - h * 0.08)
+	var sx := 0.0
+	var n := 0
+	for x in w:
+		if img.get_pixel(x, int(gy)).a > 0.4:
+			sx += x
+			n += 1
+	return Vector2(sx / maxf(1.0, n) + 0.5, gy)
+
 func _solve(root_pos: Vector2) -> Dictionary:
 	var w := {}
 	for n in order:
@@ -87,6 +202,18 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			var aa: float = ang[n]
 			if _wt.has(n):
 				aa = float(_wt[n]) - pw[1]
+			elif n == "weapon" and kind == "sword":
+				aa += GRIP_REL
+			if kind == "sword":
+				if n == "farm_f" and _wt.has("weapon"):
+					# the wrist bends only so far: turn the forearm so the blade
+					# leaves the fist across it, never along the arm
+					var fw: float = pw[1] + aa
+					var want: float = float(_wt["weapon"]) - GRIP_REL
+					fw = want + clampf(wrapf(fw - want, -PI, PI), -WRIST, WRIST)
+					aa = fw - pw[1]
+				elif n == "weapon":
+					aa = GRIP_REL + clampf(wrapf(aa - GRIP_REL, -PI, PI), -WRIST, WRIST)
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
