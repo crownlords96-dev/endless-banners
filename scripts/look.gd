@@ -79,8 +79,28 @@ const RAR_METAL := [
 
 static var _cache := {}
 
+# face: features of the hero's people (drawn art per class); hair colour that suits it
+const FACES := {
+	"western": ["Western", "ginger"],
+	"arab": ["Arab", "black"],
+	"persian": ["Persian", "black"],
+	"somali": ["Somali", "black"],
+	"chinese": ["Chinese", "black"],
+	"russian": ["Russian", "blond"],
+}
+const FACE_ORDER := ["arab", "persian", "somali", "chinese", "russian", "western"]
+# faces drawn with fair skin, which the skin colour choice can tint
+const FAIR_FACES := ["western", "russian", "chinese"]
+const BEARDS := {
+	"none": ["No beard", ""],
+	"stubble": ["Stubble", ""],
+	"goatee": ["Goatee", ""],
+	"short": ["Short beard", ""],
+	"full": ["Full beard", ""],
+}
+
 static func default_look() -> Dictionary:
-	return {"hair": "short", "hairc": "ginger", "skin": "fair", "outfit": "teal", "cloak": "none", "acc": "none", "helm": true}
+	return {"hair": "short", "hairc": "ginger", "skin": "fair", "outfit": "teal", "cloak": "none", "acc": "none", "helm": true, "face": "western", "beard": "none"}
 
 static func get_look() -> Dictionary:
 	if Data.S == null:
@@ -113,14 +133,64 @@ static func clear_cache() -> void:
 ## The hero texture for the current save (class, gear and look).
 static func hero_texture() -> Texture2D:
 	if Data.S == null:
-		return load("res://assets/sprites/hero_knight_h1_w0.png")
+		return unit_art("hero_knight")
 	var eq: Dictionary = Data.S["eq"]
 	var gear := {}
 	for sl in ["weapon", "armor", "helm", "charm"]:
 		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
 	return build(String(Data.S["cls"]), get_look(), gear)
 
+const ART := "res://assets/art/units/%s.png"
+
+## Drawn high-resolution art of a unit ("hero_knight", "foe_spears"...), cached.
+static func unit_art(id: String) -> Texture2D:
+	if _cache.has(id):
+		return _cache[id]
+	var tex: Texture2D = load(ART % id)
+	_cache[id] = tex
+	return tex
+
+# Beards are painted once on the knight (beard_<style>.png, cut at BEARD_FIT.beards)
+# and fitted onto each face: a knight pixel p lands at p * s + (dx, dy), at[id] = [dx, dy, s].
+const BEARD_FIT := {
+	"beards": {"stubble": [186, 60], "goatee": [200, 58], "short": [186, 56], "full": [186, 48]},
+	"at": {
+		"hero_infantry": [-68.0, 0.0, 1.0],
+		"hero_infantry_arab": [-71.0, 0.0, 1.0],
+		"hero_infantry_chinese": [-69.0, 0.0, 1.0],
+		"hero_infantry_persian": [-71.0, 0.0, 1.0],
+		"hero_infantry_russian": [-59.25, 1.4, 0.95],
+		"hero_infantry_somali": [-70.0, 0.0, 1.0],
+		"hero_knight": [0.0, 0.0, 1.0],
+		"hero_knight_arab": [0.0, 0.0, 1.0],
+		"hero_knight_chinese": [0.0, 0.0, 1.0],
+		"hero_knight_persian": [-2.0, 0.0, 1.0],
+		"hero_knight_russian": [0.0, 0.0, 1.0],
+		"hero_knight_somali": [0.0, 0.0, 1.0],
+		"hero_shooters": [3.75, 17.4, 0.95],
+		"hero_shooters_arab": [8.25, 17.96, 0.93],
+		"hero_shooters_chinese": [8.25, 17.96, 0.93],
+		"hero_shooters_persian": [8.25, 17.96, 0.93],
+		"hero_shooters_russian": [8.25, 17.96, 0.93],
+		"hero_shooters_somali": [8.25, 17.96, 0.93],
+		"hero_spears": [11.25, -1.4, 1.05],
+		"hero_spears_arab": [21.0, 1.0, 1.0],
+		"hero_spears_chinese": [21.0, 2.0, 1.0],
+		"hero_spears_persian": [11.25, -1.4, 1.05],
+		"hero_spears_russian": [10.25, -2.4, 1.05],
+		"hero_spears_somali": [15.75, 0.16, 1.03],
+	},
+}
+
+static func _beard_fit() -> Dictionary:
+	return BEARD_FIT
+
+static func has_art(id: String) -> bool:
+	return ResourceLoader.exists(ART % id)
+
 static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+	if has_art("hero_" + cls):
+		return _build_art(cls, look, gear)
 	var key := "%s|%s|%s" % [cls, str(look), str(gear)]
 	if _cache.has(key):
 		return _cache[key]
@@ -128,6 +198,8 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	var base: Texture2D = load("res://assets/sprites/hero_%s_h%d_w0.png" % [cls, 1 if helm_on else 0])
 	var im := base.get_image()
 	im.convert(Image.FORMAT_RGBA8)
+	# materials (skin, hair, metal...) read from the source colours for the HD pass
+	var mat := Hd.guess_map(im)
 	var w := im.get_width()
 	var h := im.get_height()
 	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
@@ -171,6 +243,7 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 					var pal: Array = RAR_METAL[mini(4, r)]
 					var pi := 0 if mi == 0 else (1 if mi <= 1 else 2)
 					im.set_pixel(x, y, Color(pal[pi]).lerp(c, 0.25))
+	var pre := im.duplicate() as Image
 	# chest plate when body armour is worn (classes whose sprite has no plate yet)
 	if armor_r >= 0:
 		var pal2: Array = RAR_METAL[mini(4, armor_r)]
@@ -190,7 +263,15 @@ static func build(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	var ch := int(gear.get("charm", -1))
 	if ch >= 0:
 		_px(im, 15, 16, Color(RAR_METAL[mini(4, ch)][1]))
-	var tex := ImageTexture.create_from_image(im)
+	# pixels the overlays drew get a material from their colour
+	var hair_cols := [Color(hc[1]).to_html(false), Color(hc[2]).to_html(false)]
+	for y in h:
+		for x in w:
+			var c4 := im.get_pixel(x, y)
+			if c4.is_equal_approx(pre.get_pixel(x, y)):
+				continue
+			mat[y * w + x] = Hd.HAIR if c4.to_html(false) in hair_cols else Hd.guess(c4)
+	var tex := ImageTexture.create_from_image(Hd.upscale(im, mat))
 	_cache[key] = tex
 	return tex
 
@@ -278,3 +359,195 @@ static func _acc(im: Image, id: String, helm_on: bool) -> void:
 					var c := im.get_pixel(x, y)
 					if c.a > 0.5 and c.to_html(false) != Color(OUT).to_html(false):
 						_px(im, x, y, Color("#2a2836") if y == 13 else Color("#3a3846"))
+
+# typical colours in the drawn hero art, matched by hue (hue range, min sat, value ref)
+const ART_TUNIC := [0.42, 0.56, 0.18, 0.5]
+const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
+
+## Recolour drawn art by hue (tunic, trousers, trim, hair, skin), tint visible
+## gear by rarity and put crowns on the head.
+static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+	var key := "art|%s|%s|%s" % [cls, str(look), str(gear)]
+	if _cache.has(key):
+		return _cache[key]
+	var face := String(look.get("face", "western"))
+	var aid := "hero_" + cls
+	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
+		aid = "hero_%s_%s" % [cls, face]
+	var im := unit_art(aid).get_image()
+	im.convert(Image.FORMAT_RGBA8)
+	var w := im.get_width()
+	var h := im.get_height()
+	# beard: painted once on the knight, fitted onto each face (beard_fit.json),
+	# in hair colour (recoloured below with the hair)
+	var beard := String(look.get("beard", "none"))
+	var fit := _beard_fit()
+	if beard != "none" and has_art("beard_" + beard) and fit.get("at", {}).has(aid):
+		var bl := unit_art("beard_" + beard).get_image()
+		bl.convert(Image.FORMAT_RGBA8)
+		var at: Array = fit["at"][aid]
+		var org: Array = fit["beards"][beard]
+		var sc := float(at[2])
+		if not is_equal_approx(sc, 1.0):
+			bl.resize(maxi(1, roundi(bl.get_width() * sc)), maxi(1, roundi(bl.get_height() * sc)), Image.INTERPOLATE_BILINEAR)
+		if String(look.get("hairc", "ginger")) != "ginger":
+			var hcol := Color(HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])[1])
+			for by in bl.get_height():
+				for bx in bl.get_width():
+					var bc := bl.get_pixel(bx, by)
+					if bc.a > 0.0:
+						var nb := _shift(hcol, bc.s / 0.8, bc.v / 0.85)
+						nb.a = bc.a
+						bl.set_pixel(bx, by, nb)
+		var pos := Vector2i(roundi(float(org[0]) * sc + float(at[0])), roundi(float(org[1]) * sc + float(at[1])))
+		im.blend_rect(bl, Rect2i(Vector2i.ZERO, bl.get_size()), pos)
+	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
+	var sk: Array = SKINS.get(String(look.get("skin", "fair")), SKINS["fair"])
+	var of: Array = OUTFITS.get(String(look.get("outfit", "teal")), OUTFITS["teal"])
+	var do_hair := String(look.get("hairc", "ginger")) != "ginger"
+	var do_skin := String(look.get("skin", "fair")) != "fair" and face in FAIR_FACES
+	var do_fit := String(look.get("outfit", "teal")) != "teal"
+	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
+	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
+	if do_hair or do_skin or do_fit or do_metal:
+		var tun := Color(of[1])
+		var pan := Color(of[2])
+		var trm := Color(of[3])
+		var hair := Color(hc[1])
+		var skin := Color(sk[1])
+		# darker faces have orange-brown skin close to the orange hair: keep the
+		# hair colour off the face, using the fair-skinned art of the class as a map
+		var face_mask := PackedByteArray()
+		if do_hair and not face in FAIR_FACES:
+			face_mask = _face_mask(cls, w, h)
+		for y in h:
+			for x in w:
+				var c := im.get_pixel(x, y)
+				if c.a < 0.05:
+					continue
+				var hh := c.h
+				var ss := c.s
+				var vv := c.v
+				var fy := float(y) / h
+				var nc := c
+				if do_fit and ss > ART_TUNIC[2] and hh > ART_TUNIC[0] and hh < ART_TUNIC[1]:
+					nc = _shift(tun, ss / 0.6, vv / ART_TUNIC[3])
+				elif do_fit and ss > ART_PANTS[2] and hh > ART_PANTS[0] and hh < ART_PANTS[1]:
+					nc = _shift(pan, ss / 0.5, vv / ART_PANTS[3])
+				elif do_fit and hh > 0.09 and hh < 0.18 and ss > 0.12 and ss < 0.5 and vv > 0.72:
+					nc = _shift(trm, ss / 0.3, vv / 0.9)
+				elif do_hair and fy < 0.32 and (hh < 0.11 or hh > 0.97) and ss > 0.68 and vv > 0.42 and (face_mask.is_empty() or face_mask[y * w + x] == 0):
+					nc = _shift(hair, ss / 0.8, vv / 0.85)
+				elif do_skin and fy < 0.4 and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.5 and vv > 0.62:
+					nc = _shift(skin, ss / 0.38, vv / 0.93)
+				elif do_metal and ss < 0.14 and vv > 0.4:
+					var part := "armor"
+					if float(x) / w > 0.62:
+						part = "weapon"
+					elif fy < 0.3:
+						part = "helm"
+					var r: int = rar[part]
+					if r >= 1:
+						var rc := Color(RAR_METAL[mini(4, r)][1])
+						nc = Color.from_hsv(rc.h, minf(1.0, rc.s * 0.7 + ss), vv, c.a)
+				if nc != c:
+					nc.a = c.a
+					im.set_pixel(x, y, nc)
+	_art_acc(im, String(look.get("acc", "none")))
+	im.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(im)
+	_cache[key] = tex
+	return tex
+
+## 1 where the face (skin) of this class's art is, grown by a few pixels.
+static func _face_mask(cls: String, w: int, h: int) -> PackedByteArray:
+	var key := "mask|%s|%d" % [cls, w]
+	if _cache.has(key):
+		return _cache[key]
+	var m := PackedByteArray()
+	m.resize(w * h)
+	var rid := "hero_%s_chinese" % cls
+	if not has_art(rid):
+		rid = "hero_" + cls
+	var ref := unit_art(rid).get_image()
+	ref.convert(Image.FORMAT_RGBA8)
+	var ox := (ref.get_width() - w) / 2
+	var lim := int(h * 0.4)
+	var hits: Array[Vector2i] = []
+	for y in mini(lim, ref.get_height()):
+		for x in w:
+			var rx := x + ox
+			if rx < 0 or rx >= ref.get_width():
+				continue
+			var c := ref.get_pixel(rx, y)
+			if c.a > 0.5 and c.h > 0.02 and c.h < 0.13 and c.s > 0.12 and c.s < 0.55 and c.v > 0.55:
+				hits.append(Vector2i(x, y))
+	for p in hits:
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var qx := p.x + dx
+				var qy := p.y + dy
+				if qx >= 0 and qy >= 0 and qx < w and qy < h:
+					m[qy * w + qx] = 1
+	_cache[key] = m
+	return m
+
+## Target colour with the source pixel's shading (saturation and value ratios).
+static func _shift(t: Color, sk: float, vk: float) -> Color:
+	return Color.from_hsv(t.h, clampf(t.s * sk, 0.0, 1.0), clampf(t.v * vk, 0.0, 1.0))
+
+static func _art_acc(im: Image, id: String) -> void:
+	if not id in ["crown", "crown96", "circlet"]:
+		return
+	var w := im.get_width()
+	var h := im.get_height()
+	# top of the head: first rows with something in the middle of the picture
+	var top := -1
+	var sx := 0.0
+	var n := 0
+	for y in int(h * 0.4):
+		for x in range(int(w * 0.25), int(w * 0.75)):
+			if im.get_pixel(x, y).a > 0.5:
+				if top < 0:
+					top = y
+				if y < top + 8:
+					sx += x
+					n += 1
+		if top >= 0 and y >= top + 8:
+			break
+	if n == 0:
+		return
+	var cx := int(sx / n)
+	var cw := int(w * 0.17)
+	var o := Color("#3a2410")
+	if id == "circlet":
+		var by := top + int(h * 0.06)
+		for x in range(cx - cw / 2, cx + cw / 2):
+			for y in range(by, by + 3):
+				_px(im, x, y, Color("#bfe8ff") if y == by else Color("#5aa8e8"))
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				if absi(dx) + absi(dy) <= 3:
+					_px(im, cx + dx, by + 1 + dy, Color("#7fd6ff") if absi(dx) + absi(dy) < 3 else o)
+		return
+	var g := Color("#f2c84a") if id == "crown" else Color("#ffe27a")
+	var gd := Color("#b07a1e")
+	var ch := int(h * 0.045)
+	var base := top + 2
+	var x0 := cx - cw / 2
+	for x in range(x0 - 1, x0 + cw + 1):
+		for y in range(base - ch - 1, base + 2):
+			var lx := x - x0
+			var inside := lx >= 0 and lx < cw and y <= base
+			# three spikes on top of the band
+			var spike := false
+			for sp in [0, cw / 2, cw - 1]:
+				var d := absi(lx - sp)
+				if y < base - ch / 2 and d <= (y - (base - ch)) / 2:
+					spike = true
+			if inside and (y >= base - ch / 2 or spike):
+				_px(im, x, y, gd if y == base or y == base - ch / 2 else g)
+	var gem := Color("#d8343a") if id == "crown" else Color("#7fd6ff")
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			_px(im, cx + dx, base - ch / 4 + dy, gem)

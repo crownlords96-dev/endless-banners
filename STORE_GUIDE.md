@@ -44,9 +44,21 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 
 ### 5. Create the app in Play Console
 1. **Create app**: name "Crown 96", type Game, Free.
-2. Fill in **App content**: privacy policy URL (required; the game stores saves only on the device and
-   collects no data), ads (none), content rating questionnaire (fantasy violence), target audience,
-   data safety form (no data collected).
+2. Fill in **App content** (answers must match what the game really does):
+   - **Privacy policy URL**: publish `PRIVACY_POLICY.md` on a public page (for example a free
+     Google Sites page) and paste its link. Put your developer email in it.
+   - **Ads**: "Yes, my app contains ads" only once AdMob is connected; while the game still shows
+     the built-in test ad, answer "No".
+   - **App access**: all features available without special access.
+   - **Content rating**: fantasy violence, no blood; answer **Yes** to "users can interact /
+     exchange messages" (chat). Expected rating: Teen / PEGI 12.
+   - **Target audience**: 13-15, 16-17 and 18+ only (not under 13, because of open chat).
+   - **Data safety**: data is collected: *User IDs* (anonymous Firebase ID), *Name* (hero name /
+     profile), *Other user-generated content* (chat messages, bio); purpose: App functionality;
+     encrypted in transit: Yes; users can request deletion: Yes (in-app button and by email).
+     Add *Device or other IDs* (advertising) only after AdMob is added. Play Games and Billing are
+     covered by Google.
+   - **Delete account URL**: the same privacy policy page (section "Deleting your data").
 3. **Store listing**: short and full description, 512x512 icon, 1024x500 feature graphic, and at least
    2 phone screenshots. These can be made from the game's own art.
 4. **Testing > Closed testing**: upload the `.aab`, add 12 or more tester emails, and send them the

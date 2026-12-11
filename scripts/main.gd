@@ -35,12 +35,15 @@ var fx_panel := ""
 var sel := ""
 var pick_cls := "knight"
 var draft_name := ""
+var draft_look := {}
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
 var fx: Control
 var fx_parts: Array = []
 var fx_kind := ""
+var social: RefCounted  # social_ui.gd: chat and profile screens
+const SOCIAL_PANELS := ["chat", "dm", "player", "profile", "cloud"]
 
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
@@ -55,7 +58,12 @@ func _ready() -> void:
 	hub.near_changed.connect(func(_id): render_bottom())
 	battle.changed.connect(_on_battle_changed)
 	battle.finished.connect(_on_finished)
+	battle.retreat_pressed.connect(_retreat)
+	battle.host = self
 	_build_ui()
+	social = preload("res://scripts/social_ui.gd").new(self)
+	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
+	PlayGames.changed.connect(_on_play_games_changed)
 	get_viewport().size_changed.connect(_on_resize)
 	set_view("title")
 	v_title()
@@ -368,7 +376,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop"]:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop"] + SOCIAL_PANELS:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -441,7 +449,9 @@ func render_hud() -> void:
 	avs.set_content_margin_all(4)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		av.add_theme_stylebox_override(st, avs)
-	av.icon = tex("res://assets/portraits/%s.png" % S["cls"])
+	var prof := Social.me()
+	avs.border_color = Color(String(Social.frame_def(String(prof["frame"]))["c"]))
+	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
 	av.custom_minimum_size = Vector2(60, 60)
 	av.pressed.connect(_on_btn.bind(v_hero))
@@ -596,6 +606,7 @@ func render_side() -> void:
 	if Meta.arena_open():
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
@@ -696,32 +707,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/potion.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
 		return
-	if view == "battle" and not battle.p.is_empty():
-		var p: Dictionary = battle.p
-		var lg: Array = battle.log_lines.slice(maxi(0, battle.log_lines.size() - 2))
-		lg.reverse()
-		var logp := PanelContainer.new()
-		logp.add_theme_stylebox_override("panel", sb("#0b0e14cc", "#0b0e14cc", 0, 6))
-		logp.add_child(lbl("\n".join(lg), 14))
-		bottom.add_child(logp)
-		var bars := HBoxContainer.new()
-		bars.add_theme_constant_override("separation", 6)
-		var b1 := bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp")
-		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b2 := bar(p["en"], 5, "Energy %d/5" % p["en"], "en")
-		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bars.add_child(b1)
-		bars.add_child(b2)
-		bottom.add_child(bars)
-		var hb := _hotbar()
-		hb.add_child(_combo_mark(_hfx("slash", hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike"))), "strike"))
-		hb.add_child(_combo_mark(_hfx("ring", hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy"))), "heavy"))
-		hb.add_child(_combo_mark(_hfx("flash", hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard"))), "guard"))
-		hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true)), "skill"))
-		if String(p.get("cls2", "")) != "":
-			hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true)), "skill2"))
-		hb.add_child(_hfx("jelly", hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion"))))
-		hb.add_child(_hfx("wiggle", hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy)))
+	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
 
 ## Gold frame and a star on a hotbar move that would finish a combo.
 func _combo_mark(b: Button, a: String) -> Button:
@@ -797,6 +783,8 @@ func render_duel() -> void:
 	v1.add_child(head(String(p["name"]), 13))
 	v1.add_child(lbl(Data.CL[p["cls"]]["n"] + (" · Rallied" if p["buff"] > 0 else ""), 13, DIM))
 	v1.add_child(lbl(m["t"], 12, GOOD if m["k"] == "good" else (BAD if m["k"] == "bad" else DIM)))
+	v1.add_child(bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp"))
+	v1.add_child(bar(p["en"], 5, "Energy %d/5" % p["en"], "en"))
 	if String(p.get("el", "")) != "":
 		v1.add_child(rt("Weapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""], 12))
 	c1.add_child(v1)
@@ -825,7 +813,7 @@ func render_duel() -> void:
 	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
 	if String(e.get("el", "")) != "":
 		v2.add_child(rt("%s · weak to %s" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))], 12))
-	if not battle.busy and e["hp"] > 0:
+	if e["hp"] > 0 and not battle.over:
 		v2.add_child(rt("Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()], 13))
 	c2.add_child(v2)
 	duel.add_child(c2)
@@ -873,6 +861,8 @@ func _win_entrance(p: String) -> void:
 
 func close_win() -> void:
 	overlay.visible = false
+	if panel in SOCIAL_PANELS:
+		social.closed()
 	panel = ""
 	fx_panel = ""
 	sel = ""
@@ -889,6 +879,10 @@ func _refresh_panel() -> void:
 		"skills": v_skills()
 		"arena": v_arena()
 		"quests": v_quests()
+		"chat": social.v_chat()
+		"profile": social.v_edit()
+		"player": social.v_player(social.view_id)
+		"dm": social.open_dm(social.dm_with)
 		"map": v_map()
 		"wardrobe": v_wardrobe()
 		"style_shop": v_style_shop()
@@ -942,14 +936,14 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
 
 func v_help() -> void:
 	var back_to := panel
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Drag anywhere on the ground to move with the joystick, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick on the left (or WASD and the arrow keys) and fight with the round buttons on the right, one thumb each. Before every attack the foe marks a [color=#ff6a5a]red zone[/color] on the ground: step out of it, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -996,16 +990,68 @@ func v_create() -> void:
 	add(box("[color=#f2b03a]%s[/color] · %s\nHealth %d · Attack %d · Defense %d · Crit %d%%\nWeapon: %s (%.2f attack speed)\nSkill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [
 		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
 		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	_create_looks()
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
 	add(r)
+
+## New heroes pick their looks: face, beard (optional), hair and outfit colours.
+func _create_looks() -> void:
+	if draft_look.is_empty():
+		draft_look = Look.default_look()
+	add(lbl("Your hero's look", 16, GOLD))
+	var none := {"weapon": -1, "armor": -1, "helm": -1, "charm": -1}
+	var tr := TextureRect.new()
+	tr.texture = Look.build(pick_cls, draft_look, none)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(300, 280)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.add_child(tr)
+	add(pc)
+	if pick_cls == "armored":
+		add(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
+	var groups := [["Face", "face", Look.FACE_ORDER, Look.FACES], ["Beard", "beard", Look.BEARDS.keys(), Look.BEARDS],
+		["Hair colour", "hairc", Look.HAIR_COLORS.keys(), Look.HAIR_COLORS], ["Outfit colour", "outfit", Look.OUTFITS.keys(), Look.OUTFITS]]
+	for gr in groups:
+		add(lbl(gr[0], 14, DIM))
+		var r := row()
+		var dict: Dictionary = gr[3]
+		for id in gr[2]:
+			var kind: String = gr[1]
+			var iid: String = id
+			if not Look.owned(kind, iid):
+				continue
+			var on: bool = String(draft_look.get(kind, "")) == iid
+			var b := btn(String(dict[iid][0]), func(): _draft_look(kind, iid), "grn" if on else "alt")
+			if kind == "hairc" or kind == "outfit":
+				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+				swi.fill(Color(dict[iid][1]))
+				b.icon = ImageTexture.create_from_image(swi)
+			r.add_child(b)
+		add(r)
+
+func _draft_look(kind: String, v: String) -> void:
+	draft_look[kind] = v
+	# a new face brings the hair colour of its people (still changeable)
+	if kind == "face":
+		draft_look["hairc"] = String(Look.FACES[v][1])
+		draft_look["skin"] = "fair"
+	Sfx.play("click")
+	v_create()
 
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
+	if not draft_look.is_empty():
+		Data.S["look"] = draft_look.duplicate()
+		draft_look = {}
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
 	set_view("hub")
@@ -1240,7 +1286,7 @@ func v_hero() -> void:
 	var S = Data.S
 	var s := Data.stats()
 	begin_win(false)
-	add(_npc_head("res://assets/portraits/%s.png" % S["cls"], String(S["name"]), "Level %d %s · Best stage %d · %d wins" % [int(S["lvl"]), Data.CL[S["cls"]]["n"], int(S["best"]), int(S["wins"])]))
+	add(social.profile_card(Social.me(), true))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 24)
@@ -1261,10 +1307,12 @@ func v_hero() -> void:
 	var r := row()
 	var fp := Meta.points_free()
 	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
+	r.add_child(btn("Edit profile", v_profile, "grn"))
 	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
+	add(social.play_box())
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -1835,10 +1883,10 @@ func _hero_preview(look: Dictionary, size: float) -> Control:
 		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
 	var tr := TextureRect.new()
 	tr.texture = Look.build(String(Data.S["cls"]), look, gear)
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(size, size * 0.6)
+	tr.custom_minimum_size = Vector2(size, size * 0.95)
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
 	pc.add_child(tr)
@@ -1854,7 +1902,7 @@ func v_wardrobe() -> void:
 	var pv := _hero_preview(look, 280.0)
 	pv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add(pv)
-	var groups := [["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
+	var groups := [["Face", "face", Look.FACES], ["Beard", "beard", Look.BEARDS], ["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
 		["Outfit", "outfit", Look.OUTFITS], ["Cloak", "cloak", Look.CLOAKS], ["Accessory", "acc", Look.ACCS]]
 	for gr in groups:
 		add(lbl(gr[0], 14, DIM))
@@ -2308,7 +2356,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k: int = ev.keycode
-	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"]:
+	if k == KEY_ESCAPE and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "skills", "quests", "arena"] + SOCIAL_PANELS:
 		close_win()
 		return
 	if panel != "":
@@ -2334,7 +2382,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] and view == "hub":
+		if panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help"] + SOCIAL_PANELS and view == "hub":
 			close_win()
 		elif view == "battle" and not battle.busy:
 			to_village()
@@ -2347,6 +2395,16 @@ func _on_battle_changed() -> void:
 func _on_btn(cb: Callable) -> void:
 	Sfx.play("click")
 	cb.call()
+
+func _on_play_games_changed() -> void:
+	if panel == "hero" and Data.S != null:
+		v_hero()
+
+func v_chat() -> void:
+	social.v_chat()
+
+func v_profile() -> void:
+	social.v_edit()
 
 func _go_menu() -> void:
 	set_view("title")
@@ -2402,6 +2460,18 @@ func _autotest(shots: bool) -> void:
 	Data.wipe()
 	v_create()
 	await _shot("02_create", shots)
+	pick_cls = "knight"
+	_draft_look("face", "arab")
+	_draft_look("beard", "full")
+	await get_tree().process_frame
+	scroll.scroll_vertical = 440
+	await _shot("02b_create_look_arab", shots)
+	_draft_look("face", "somali")
+	_draft_look("beard", "goatee")
+	await get_tree().process_frame
+	scroll.scroll_vertical = 440
+	await _shot("02c_create_look_somali", shots)
+	draft_look = {}
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
@@ -2422,34 +2492,29 @@ func _autotest(shots: bool) -> void:
 	var losses := 0
 	for f in 6:
 		start_battle()
+		battle.autopilot = true
 		var guard := 0
-		while battle.p["hp"] > 0 and battle.e["hp"] > 0 and guard < 400:
+		var shot_done := f != 0 and f != 4
+		while battle.p["hp"] > 0 and battle.e["hp"] > 0 and guard < 20000:
 			guard += 1
-			if battle.busy:
-				await get_tree().process_frame
-				continue
-			var p: Dictionary = battle.p
-			var a := "strike"
-			if (f == 0 or f == 4) and battle.turn_no == 2:
+			if not shot_done and battle.e.get("st", "") == "wind" and battle.t > 1.0:
+				# freeze on a red warning zone for the screenshot
+				shot_done = true
 				Engine.time_scale = 1.0
 				battle.ts_base = 1.0
+				battle.autopilot = false
 				if f == 0:
 					battle.p["seq"] = ["guard"]
+					battle.p["seq_t"] = battle.t
 					if battle.combo_for("heavy").get("n", "") != "Riposte":
 						push_error("combo check failed")
 					render_all()
+				await get_tree().create_timer(0.3).timeout
 				await _shot("06_battle" if f == 0 else "09_boss_dungeon", shots)
+				battle.autopilot = true
 				Engine.time_scale = 8.0
 				battle.ts_base = 8.0
-			if p["hp"] < p["max"] * 0.3 and int(Data.S["potions"]) > 0:
-				a = "potion"
-			elif p["en"] >= 4:
-				a = "skill"
-			elif e_intent() in ["heavy", "skill"]:
-				a = "guard"
-			elif p["en"] >= 2:
-				a = "heavy"
-			await battle.do_turn(a)
+			await get_tree().process_frame
 		var w := 0
 		while panel != "result" and w < 600:
 			w += 1
@@ -2542,13 +2607,11 @@ func _autotest(shots: bool) -> void:
 	start_arena(Meta.ARENA_SIZE)
 	Engine.time_scale = 8.0
 	battle.ts_base = 8.0
+	battle.autopilot = true
 	var g2 := 0
-	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 400:
+	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 20000:
 		g2 += 1
-		if battle.busy:
-			await get_tree().process_frame
-			continue
-		await battle.do_turn("skill" if battle.p["en"] >= 4 else ("heavy" if battle.p["en"] >= 2 else "strike"))
+		await get_tree().process_frame
 	var w2 := 0
 	while panel != "result" and w2 < 600:
 		w2 += 1
@@ -2608,27 +2671,43 @@ func _autotest(shots: bool) -> void:
 	battle.p["en"] = 5
 	render_all()
 	await _shot("22_second_skill", shots)
-	# pixel effects gallery
-	for grp in [["slash", "burst", "ring", "aura"], ["flame", "frost", "bolt", "shield"], ["whirl", "arrows", "heal", "smoke"], ["meteor", "chain", "dash", "levelup"]]:
-		battle.vfx.fx.clear()
-		battle._fx(grp[0], battle.e)
-		battle._fx(grp[1], battle.e)
-		battle._fx(grp[2], battle.p, {}, "feet" if grp[2] == "ring" else "chest")
-		battle._fx(grp[3], battle.p)
-		for i in 9:
-			await get_tree().process_frame
-		await _shot("28_fx_%s" % grp[0], shots)
+	# two fingers at once: hold the joystick to the right with one, tap Guard with the other
+	var px := float(battle.p["x"])
+	var sp: Vector2 = battle.pad.stick_pos()
+	var t0 := InputEventScreenTouch.new()
+	t0.index = 0
+	t0.position = sp
+	t0.pressed = true
+	Input.parse_input_event(t0)
+	var d0 := InputEventScreenDrag.new()
+	d0.index = 0
+	d0.position = sp + Vector2(45, 0)
+	Input.parse_input_event(d0)
+	var gb := Vector2.ZERO
+	for b in battle.pad.buttons():
+		if b["a"] == "guard":
+			gb = b["c"]
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 1
+	t1.position = gb
+	t1.pressed = true
+	Input.parse_input_event(t1)
+	await get_tree().create_timer(0.4).timeout
+	t1.pressed = false
+	Input.parse_input_event(t1)
+	t0.pressed = false
+	Input.parse_input_event(t0)
+	if float(battle.p["x"]) <= px + 5.0:
+		push_error("battle joystick did not move the hero")
+	if battle.cool_frac("guard") <= 0.0 and float(battle.p["cool"].get("guard", 0.0)) <= 0.0:
+		push_error("guard button did not fire while the joystick was held")
+	await get_tree().create_timer(0.5).timeout
 	await battle.do_turn("skill2")
 	if battle.p["cls"] != Data.S["cls"]:
 		push_error("class not restored after second skill")
+	battle.autopilot = true
 	var bw := 0
-	while panel != "result" and battle.p["hp"] > 0 and battle.e["hp"] > 0 and bw < 300:
-		bw += 1
-		if battle.busy:
-			await get_tree().process_frame
-			continue
-		await battle.do_turn("strike")
-	while panel != "result" and bw < 900:
+	while panel != "result" and bw < 20000:
 		bw += 1
 		await get_tree().process_frame
 	var save_copy: Dictionary = Data.S.duplicate(true)
@@ -2645,6 +2724,78 @@ func _autotest(shots: bool) -> void:
 	await get_tree().process_frame
 	close_win()
 	await _shot("18_village_hud", shots)
+	# social: profile, chat, moderation (offline preview mode in CI)
+	if Social.clean("you are a fuck1ng idiot") == "you are a fuck1ng idiot" or not Social.has_bad("visit www.spam.com"):
+		push_error("chat filter did not mask bad words or links")
+	v_hero()
+	await _shot("19_hero_profile", shots)
+	Data.S["best"] = maxi(int(Data.S["best"]), 30)
+	v_profile()
+	social.draft["bio"] = "Spears forever. Arena at night."
+	social._pick("frame", "silver")
+	social._pick("icon", "boss_infantry")
+	await _shot("20_edit_profile", shots)
+	social._save_edit()
+	if String(Data.S["profile"]["frame"]) != "silver" or String(Social.me()["bio"]) == "":
+		push_error("profile not saved")
+	close_win()
+	v_chat()
+	await _shot("21_chat_rules", shots)
+	social._agree()
+	social.input.text = "Hello world chat!"
+	social._send("global")
+	await get_tree().process_frame
+	await _shot("22_chat_world", shots)
+	var mine_ok := false
+	for msg in Social.messages("global"):
+		if String(msg["body"]) == "Hello world chat!":
+			mine_ok = true
+	if not mine_ok:
+		push_error("chat message not sent")
+	Social._sent.clear()
+	social.open_dm("bot-aria")
+	social.input.text = "hi Aria, any tips?"
+	social._send(Social.dm_channel("bot-aria"))
+	await get_tree().create_timer(3.0).timeout
+	await _shot("23_chat_private", shots)
+	if Social.messages(Social.dm_channel("bot-aria")).size() < 2:
+		push_error("private chat reply missing")
+	social.v_player("bot-borin")
+	await _shot("24_player_card", shots)
+	social._block("bot-borin")
+	for msg in Social.messages("global"):
+		if String(msg["from"]) == "bot-borin":
+			push_error("blocked player still visible")
+	social._set_tab("private")
+	await _shot("25_chat_inbox", shots)
+	close_win()
+	Social.reset()
+	# Google Play Games (test mode): link, cloud upload, restore a cloud save with more progress
+	PlayGames.link()
+	await get_tree().process_frame
+	if not PlayGames.linked or not FileAccess.file_exists(PlayGames.TEST_CLOUD):
+		push_error("play games test link / upload failed")
+	v_hero()
+	await _shot("26_play_games_linked", shots)
+	var cloud = JSON.parse_string(FileAccess.get_file_as_string(PlayGames.TEST_CLOUD))
+	cloud["save"]["best"] = int(cloud["save"]["best"]) + 50
+	cloud["save"]["lvl"] = int(cloud["save"]["lvl"]) + 9
+	var cf := FileAccess.open(PlayGames.TEST_CLOUD, FileAccess.WRITE)
+	cf.store_string(JSON.stringify(cloud))
+	cf.close()
+	PlayGames._download()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _shot("27_cloud_found", shots)
+	if panel != "cloud":
+		push_error("cloud save offer not shown")
+	var want := int(cloud["save"]["best"])
+	social._restore_cloud()
+	if int(Data.S["best"]) != want:
+		push_error("cloud restore failed")
+	PlayGames.unlink()
+	DirAccess.remove_absolute(PlayGames.TEST_CLOUD)
+	DirAccess.remove_absolute(PlayGames.STATE_PATH)
 	await _puppet_sheet(shots)
 	# virtual joystick: hold and drag, the hero should walk
 	var jp: Vector2 = hub.joy.rest_pos()
@@ -2683,15 +2834,16 @@ func _puppet_sheet(shots: bool) -> void:
 	var anims := [["idle", 0.0, 0.2], ["idle", 0.0, 0.9], ["attack", 0.2, 0.0], ["attack", 0.6, 0.0],
 		["hit", 0.5, 0.0], ["walk", 0.0, 0.05], ["walk", 0.0, 0.3], ["cheer", 0.0, 0.25], ["die", 1.0, 0.0]]
 	var vis := get_viewport().get_visible_rect().size
-	var sc := maxf(1.0, floorf(minf(vis.x / (anims.size() * 34.0), vis.y / (5 * 26.0))))
+	var sc := maxf(1.0, floorf(minf(vis.x / (anims.size() * 34.0), vis.y / (5 * 40.0))))
 	var classes := ["knight", "infantry", "spears", "shooters", "armored"]
 	for r in classes.size():
 		for c in anims.size():
 			var pp := Puppet.new()
-			pp.set_texture(load("res://assets/sprites/hero_%s_h1_w0.png" % classes[r]) as Texture2D)
+			pp.set_texture(Look.unit_art("hero_" + String(classes[r])))
 			var a: Array = anims[c]
 			pp.pose(a[0], a[1], a[2])
-			pp.place(8 * sc + c * 34.0 * sc, 2 * sc + r * 26.0 * sc, sc, false)
+			# drawn art stands 36 px tall with its feet at row 24
+			pp.place(8 * sc + c * 34.0 * sc, 14 * sc + r * 40.0 * sc, sc, false)
 			layer.add_child(pp)
 	await _shot("19_puppet_poses", shots)
 	layer.queue_free()

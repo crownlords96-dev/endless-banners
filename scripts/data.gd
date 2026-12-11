@@ -571,6 +571,7 @@ func save_game() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"save": S, "sound": sound_on}))
+	PlayGames.on_local_saved()
 
 func load_game() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):

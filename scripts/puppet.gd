@@ -1,4 +1,5 @@
-## Cut-out "puppet" for the 40x24 unit sprites.
+## Cut-out "puppet" for the unit sprites: 40x24 game pixels, drawn from
+## HD textures with RES texture pixels per game pixel (see Hd).
 ## The sprite is split into parts (back leg, front leg, body, weapon arm, head)
 ## that move on whole pixels, so the art stays crisp, and the weapon arm
 ## swings around its shoulder. Animations are computed from time, so the
@@ -6,7 +7,9 @@
 class_name Puppet
 extends Node2D
 
-# name -> [region, pivot]; drawn in this order (back to front)
+const RES := Hd.SCALE
+
+# name -> [region, pivot] in game pixels; drawn in this order (back to front)
 const PARTS := [
 	["leg_b", Rect2(0, 20, 15, 4), Vector2(12, 20)],
 	["leg_f", Rect2(15, 20, 25, 4), Vector2(17, 20)],
@@ -19,42 +22,76 @@ var parts := {}
 var flipped := false
 var anim := "idle"
 
+## Drawn (high-resolution) unit art: one picture, feet at the bottom centre,
+## animated as a whole (lean, lunge, bob, fall) instead of cut-out parts.
+const ART_H := 36.0 # game pixels tall (the old pixel sprites were 24)
+var art := Sprite2D.new()
+var art_on := false
+var art_k := 1.0
+
 func _init() -> void:
 	for d in PARTS:
 		var s := Sprite2D.new()
 		s.centered = false
 		s.region_enabled = true
-		s.region_rect = d[1]
-		s.offset = d[1].position - d[2]
-		s.position = d[2]
+		var rg: Rect2 = d[1]
+		var pv: Vector2 = d[2]
+		rg = Rect2(rg.position * RES, rg.size * RES)
+		pv *= RES
+		s.region_rect = rg
+		s.offset = rg.position - pv
+		s.position = pv
 		add_child(s)
 		parts[d[0]] = s
+	art.centered = false
+	art.visible = false
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(art)
 
 func set_texture(tex: Texture2D) -> void:
-	for s in parts.values():
-		(s as Sprite2D).texture = tex
+	if tex == null:
+		return
+	var is_art := tex.get_height() >= 128
+	if is_art:
+		if art.texture != tex:
+			art.texture = tex
+			art.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
+			art_k = ART_H * RES / float(tex.get_height())
+	else:
+		for s in parts.values():
+			(s as Sprite2D).texture = tex
+	if is_art != art_on:
+		art_on = is_art
+		art.visible = art_on
+		for s in parts.values():
+			(s as Sprite2D).visible = not art_on
+		pose(anim, 0.0, 0.0)
 
 ## Place the puppet so the body's left edge (column 8 of the sprite, or the
 ## mirrored edge when flipped) lands at x = body_left, top row at y = top.
 func place(body_left: float, top: float, sc: float, flip: bool) -> void:
 	flipped = flip
 	if flip:
-		scale = Vector2(-sc, sc)
+		scale = Vector2(-sc, sc) / RES
 		position = Vector2(body_left + 22.0 * sc, top)
 	else:
-		scale = Vector2(sc, sc)
+		scale = Vector2(sc, sc) / RES
 		position = Vector2(body_left - 8.0 * sc, top)
 
 func _part(part: String, dx: float, dy: float, rot: float = 0.0) -> void:
 	var s: Sprite2D = parts[part]
 	var base: Vector2 = s.region_rect.position - s.offset
-	s.position = base + Vector2(roundf(dx), roundf(dy))
+	# offsets are in game pixels; the HD texture lets them move in half steps
+	s.position = base + Vector2(roundf(dx * RES), roundf(dy * RES))
 	s.rotation = rot
 
 ## anim: idle | attack | hit | walk | cheer | die. k = 0..1 progress for
 ## one-shot animations, time = seconds for looping ones.
 func pose(a: String, k: float, time: float) -> void:
 	anim = a
+	if art_on:
+		_art_pose(a, k, time)
+		return
 	var head := Vector2.ZERO
 	var body := Vector2.ZERO
 	var wpn := Vector2.ZERO
@@ -119,3 +156,47 @@ func pose(a: String, k: float, time: float) -> void:
 	_part("weapon", wpn.x, wpn.y, rot)
 	_part("leg_b", lb.x, lb.y)
 	_part("leg_f", lf.x, lf.y)
+
+## Whole-body animation for drawn art. Offsets in game pixels, pivot at the feet.
+func _art_pose(a: String, k: float, time: float) -> void:
+	var off := Vector2.ZERO
+	var rot := 0.0
+	var sy := 1.0
+	match a:
+		"idle":
+			var br := sin(time * 2.6)
+			sy = 1.0 + 0.014 * br
+			rot = 0.01 * sin(time * 1.3)
+		"attack":
+			if k < 0.35:
+				var q := k / 0.35
+				rot = -0.1 * q
+				off.x = -1.5 * q
+				sy = 1.0 - 0.03 * q
+			else:
+				var q2 := minf(1.0, (k - 0.35) / 0.3)
+				rot = lerpf(-0.1, 0.14, q2)
+				off.x = lerpf(-1.5, 5.0, q2)
+				if k > 0.8:
+					var back := (k - 0.8) / 0.2
+					rot = lerpf(0.14, 0.0, back)
+					off.x = lerpf(5.0, 0.0, back)
+		"hit":
+			var s := sin(k * PI)
+			off.x = -3.0 * s
+			rot = -0.12 * s
+		"walk":
+			var ph := sin(time * 14.0)
+			off.y = -absf(ph) * 1.2
+			rot = ph * 0.04
+		"cheer":
+			var j := absf(sin(time * 6.0))
+			off.y = -j * 4.0
+			sy = 1.0 + 0.04 * j
+			rot = sin(time * 6.0) * 0.03
+		"die":
+			rot = -1.45 * k
+			off.y = k * 2.0
+	art.position = Vector2(15.0, 24.0) * RES + off * RES
+	art.rotation = rot
+	art.scale = Vector2(art_k, art_k * sy)
