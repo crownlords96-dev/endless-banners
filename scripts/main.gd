@@ -24,6 +24,7 @@ var side_r: VBoxContainer
 var bottom_wrap: HBoxContainer
 var bottom: VBoxContainer
 var overlay: ColorRect
+const CLASS_HUD := preload("res://scripts/class_hud.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -778,47 +779,41 @@ func render_duel() -> void:
 	var p: Dictionary = battle.p
 	var e: Dictionary = battle.e
 	var m := Data.matchup(p["cls"], e["cls"])
-	var c1 := PanelContainer.new()
-	c1.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
-	c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# each side gets the health frame of its class (scripts/class_hud.gd)
 	var v1 := VBoxContainer.new()
-	v1.add_child(head(String(p["name"]), 13))
-	v1.add_child(lbl(Data.CL[p["cls"]]["n"] + (" · Rallied" if p["buff"] > 0 else ""), 13, DIM))
-	v1.add_child(lbl(m["t"], 12, GOOD if m["k"] == "good" else (BAD if m["k"] == "bad" else DIM)))
-	v1.add_child(bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp"))
-	v1.add_child(bar(p["en"], 5, "Energy %d/5" % p["en"], "en"))
+	v1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v1.add_theme_constant_override("separation", 0)
+	var h1 = CLASS_HUD.new()
+	h1.setup(String(p["cls"]), battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false)
+	v1.add_child(h1)
+	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
 	if String(p.get("el", "")) != "":
-		v1.add_child(rt("Weapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""], 12))
-	c1.add_child(v1)
-	duel.add_child(c1)
-	var c2 := PanelContainer.new()
-	c2.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
-	c2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
+	v1.add_child(_duel_note(t1))
+	duel.add_child(v1)
 	var v2 := VBoxContainer.new()
-	v2.add_theme_constant_override("separation", 4)
-	if e.get("boss", false):
-		var bh := HBoxContainer.new()
-		bh.add_theme_constant_override("separation", 6)
-		var bp := PanelContainer.new()
-		bp.add_theme_stylebox_override("panel", sb("#2a1a14", "#f2b03a", 2, 0))
-		var bi := img("res://assets/art/boss_%s.png" % e["cls"], 40)
-		bi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		bp.add_child(bi)
-		bh.add_child(bp)
-		var bn := head(String(e["name"]), 13)
-		bn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bh.add_child(bn)
-		v2.add_child(bh)
-	else:
-		v2.add_child(head(String(e["name"]), 13))
-	v2.add_child(bar(e["hp"], e["max"], "%d/%d" % [e["hp"], e["max"]], "hp"))
-	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
+	v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v2.add_theme_constant_override("separation", 0)
+	var h2 = CLASS_HUD.new()
+	var boss: bool = e.get("boss", false)
+	var ptex: Texture2D = tex("res://assets/art/boss_%s.png" % e["cls"]) if boss else battle.foe_tex
+	h2.setup(String(e["cls"]), ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss)
+	v2.add_child(h2)
+	var t2 := ""
 	if String(e.get("el", "")) != "":
-		v2.add_child(rt("%s · weak to %s" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))], 12))
+		t2 = "%s · weak to %s\n" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))]
 	if e["hp"] > 0 and not battle.over:
-		v2.add_child(rt("Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()], 13))
-	c2.add_child(v2)
-	duel.add_child(c2)
+		t2 += "Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()]
+	if t2 != "":
+		v2.add_child(_duel_note(t2, true))
+	duel.add_child(v2)
+
+## Small outlined text under a class frame.
+func _duel_note(bb: String, right := false) -> RichTextLabel:
+	var r := rt(("[right]%s[/right]" % bb) if right else bb, 12)
+	r.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	r.add_theme_constant_override("outline_size", 5)
+	return r
 
 func toast(text: String) -> void:
 	var pc := PanelContainer.new()
@@ -2774,6 +2769,28 @@ func _autotest(shots: bool) -> void:
 	battle.p["en"] = 5
 	render_all()
 	await _shot("22_second_skill", shots)
+	# every class frame, hero on the left and foe on the right
+	var gal := CanvasLayer.new()
+	gal.layer = 40
+	add_child(gal)
+	var gbg := ColorRect.new()
+	gbg.color = Color("#5d7aa0")
+	gbg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gal.add_child(gbg)
+	var gv := VBoxContainer.new()
+	gv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gv.add_theme_constant_override("separation", 14)
+	gal.add_child(gv)
+	for ck in ["knight", "infantry", "spears", "shooters", "armored"]:
+		var gr := HBoxContainer.new()
+		for side in [false, true]:
+			var gh = CLASS_HUD.new()
+			gh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			gh.setup(ck, Look.unit_art(("foe_" if side else "hero_") + ck), Data.CL[ck]["n"], 70 if side else 100, 100, 3, side, side and ck == "armored")
+			gr.add_child(gh)
+		gv.add_child(gr)
+	await _shot("33_class_frames", shots)
+	gal.queue_free()
 	# pixel effects gallery
 	for grp in [["slash", "burst", "ring", "aura"], ["flame", "frost", "bolt", "shield"], ["whirl", "arrows", "heal", "smoke"], ["meteor", "chain", "dash", "levelup"]]:
 		battle.vfx.fx.clear()

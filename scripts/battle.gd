@@ -44,6 +44,8 @@ var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
 var kill_flash := -100.0  # time of the killing blow (white flash)
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
+var hero_tex: Texture2D   # portraits for the class frames at the top
+var foe_tex: Texture2D
 var combo_now := ""       # name of the combo being used, for the log and the UI
 
 const SPEED := 62.0       # hero walk speed, game pixels per second
@@ -123,8 +125,10 @@ func start(foe: Dictionary) -> void:
 	sparks.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
-	spr_p.set_texture(Look.hero_texture())
-	spr_e.set_texture(Look.unit_art("foe_" + String(e["cls"])))
+	hero_tex = Look.hero_texture()
+	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
+	spr_p.set_texture(hero_tex)
+	spr_e.set_texture(foe_tex)
 	_layout()
 	p["x"] = roundf(VW * 0.26)
 	p["y"] = GY + roundf(BAND * 0.45)
