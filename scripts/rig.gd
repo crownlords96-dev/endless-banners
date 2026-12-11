@@ -345,19 +345,24 @@ func pose(a: String, k: float, time: float) -> void:
 			_arms_idle(0.0, br)
 			_a("cape", 0.06 + 0.03 * sin(time * 1.7))
 		"walk":
-			var p := time * 10.5
-			var s := sin(p)
-			var c := cos(p)
-			_a("thigh_f", -0.5 * s)
-			_a("thigh_b", 0.5 * s)
-			_a("shin_f", 0.12 + 0.75 * maxf(0.0, c))
-			_a("shin_b", 0.12 + 0.75 * maxf(0.0, -c))
-			_arms_idle(s, 0.0)
-			_a("torso", -0.06)
-			_a("head", 0.03)
-			_a("cape", 0.2 + 0.08 * sin(p * 2.0))
-			_a("quiver", 0.05 * s)
-			_a("pack", 0.04 * s)
+			# walk cycle keyed like a classic 8-pose cycle: contact, down,
+			# passing, up for each leg; arms swing against the legs and the
+			# head follows a beat late
+			var u := fposmod(time * 10.5 / TAU, 1.0)
+			var lf := _leg(u)
+			var lb := _leg(fposmod(u + 0.5, 1.0))
+			_a("thigh_f", lf.x)
+			_a("shin_f", lf.y)
+			_a("thigh_b", lb.x)
+			_a("shin_b", lb.y)
+			var sw := sin(u * TAU)
+			_arms_idle(sw, 0.0)
+			var bob := cos(u * TAU * 2.0)
+			_a("torso", -0.06 + 0.015 * bob)
+			_a("head", 0.03 + 0.025 * cos(u * TAU * 2.0 - 0.9))
+			_a("cape", 0.2 + 0.08 * sin(u * TAU * 2.0 - 0.6))
+			_a("quiver", 0.05 * sw)
+			_a("pack", 0.04 * sw)
 		"attack":
 			_attack(k)
 			lean = _lean
@@ -531,19 +536,54 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
 
-## Sword stab (from Yahya's reference): ready stance with the blade low and
-## forward, a crouch that draws the sword back at the hip, then a deep lunge
+## One leg through the walk cycle, u = 0..1 starting at its heel contact.
+## Returns (thigh, shin) angles. The foot on the ground always moves back.
+const LEG_KEYS := [
+	# thigh, shin
+	[-0.45, 0.05],  # contact: heel lands, leg straight
+	[-0.33, 0.32],  # down: the knee takes the weight
+	[-0.05, 0.14],  # passing: leg under the body
+	[0.25, 0.05],   # up: pushes the body to its highest
+	[0.45, 0.2],    # contact (back): toe-off
+	[0.32, 0.75],   # down: heel lifts, knee bends
+	[-0.12, 1.1],   # passing: knee forward, foot tucked
+	[-0.45, 0.35],  # up: reaching forward
+]
+
+func _leg(u: float) -> Vector2:
+	var n := LEG_KEYS.size()
+	var f := u * n
+	var i := int(f) % n
+	var t := f - floorf(f)
+	var p0: Array = LEG_KEYS[(i + n - 1) % n]
+	var p1: Array = LEG_KEYS[i]
+	var p2: Array = LEG_KEYS[(i + 1) % n]
+	var p3: Array = LEG_KEYS[(i + 2) % n]
+	var out := Vector2.ZERO
+	for j in 2:
+		var a := float(p0[j])
+		var b := float(p1[j])
+		var c := float(p2[j])
+		var d := float(p3[j])
+		# Catmull-Rom: smooth through every key
+		out[j] = 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (-a + 3.0 * b - 3.0 * c + d) * t * t * t)
+	return out
+
+## Sword stab (from Yahya's reference): the blade points at the foe's chest
+## the whole time; the arm bends to draw it straight back, then a deep lunge
 ## with the sword arm straight and the blade in line with it, the other arm
 ## flung back. Returns (lean, dx).
 func _stab(k: float) -> Vector2:
+	# thighs are world angles (the lean is taken off below), so both soles
+	# stay on the ground: the knees bend down, never lift
 	var keys := [
 		# k,   uarm_f, farm_f, blade, uarm_b, farm_b, thigh_f, shin_f, thigh_b, shin_b, lean, dx
-		[0.0,  -0.25, -0.45, -0.75, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
-		[0.18, 0.35, -1.45, 2.45, -0.2, -0.6, -0.55, 0.75, 0.35, 0.55, 0.06, -4.0],
-		[0.38, 0.35, -1.45, 2.45, -0.2, -0.6, -0.6, 0.8, 0.35, 0.6, 0.06, -5.0],
-		[0.5,  -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
-		[0.72, -1.62, 0.0, -1.6, 1.45, 0.0, -1.0, 1.05, 0.75, 0.05, -0.22, 22.0],
-		[1.0,  -0.25, -0.45, -0.75, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.0,  -0.35, -1.15, -1.55, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
+		[0.2,  0.95, -2.5, -1.55, -0.2, -0.6, -0.4, 0.8, 0.4, 0.0, -0.12, -4.0],
+		[0.38, 1.0, -2.55, -1.55, -0.2, -0.6, -0.42, 0.84, 0.42, 0.0, -0.13, -5.0],
+		[0.5,  -1.32, 0.0, -1.55, 1.45, 0.0, -0.75, 1.15, 0.6, 0.0, -0.2, 22.0],
+		[0.72, -1.32, 0.0, -1.55, 1.45, 0.0, -0.75, 1.15, 0.6, 0.0, -0.2, 22.0],
+		[1.0,  -0.35, -1.15, -1.55, 0.15, -0.3, -0.3, 0.2, 0.25, 0.1, 0.0, 0.0],
 	]
 	var i := 0
 	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
@@ -557,18 +597,28 @@ func _stab(k: float) -> Vector2:
 		var x0 := float(a[j])
 		var x1 := float(b[j])
 		v.append(lerpf(x0, x1, t))
-	# the blade swings down and back into the chamber, not over the top
+	# the blade keeps its line on the chest: drawn straight back with the
+	# arm bent, then driven out along the same line
 	_wrist = PI
 	_a("uarm_f", v[0])
 	_a("farm_f", v[1])
 	_w("weapon", v[2])
-	_a("uarm_b", v[3])
-	_a("farm_b", v[4])
-	_a("thigh_f", v[5])
+	# the other hand: a shield stays up in its guard, only easing forward a
+	# little with the lunge; a free hand stays folded close to the chest
+	var reach := clampf(-v[9] / 0.2, 0.0, 1.0)
+	if parts.has("shield"):
+		_a("uarm_b", ang["uarm_b"] - 0.12 * reach)
+		_a("farm_b", ang["farm_b"] + 0.05 * reach)
+	else:
+		_a("uarm_b", -0.3 - 0.15 * reach)
+		_a("farm_b", -1.8 + 0.1 * reach)
+	_a("thigh_f", v[5] - v[9])
 	_a("shin_f", v[6])
-	_a("thigh_b", v[7])
+	_a("thigh_b", v[7] - v[9])
 	_a("shin_b", v[8])
 	_a("cape", 0.5 * maxf(0.0, -v[9]) / 0.22)
+	# the neck reaches forward with the strike, eyes on the target
+	_a("head", 0.9 * v[9])
 	return Vector2(v[9], v[10])
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.

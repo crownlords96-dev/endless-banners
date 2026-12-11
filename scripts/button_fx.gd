@@ -18,6 +18,9 @@ const ENTER := {19: "slide", 20: "popin", 21: "drop"}
 # 29 light-follow (needs a pointer hovering, not useful on phones).
 
 var default_tap := "squash"
+## While this control (the window overlay) is showing, idle effects of buttons
+## hidden behind it are not drawn.
+var modal: Control = null
 var enabled := true
 
 var layer: CanvasLayer
@@ -74,6 +77,8 @@ func _after_setup(o: Variant) -> void:
 	if not is_instance_valid(o):
 		return
 	var b: BaseButton = o
+	if not b.is_inside_tree():
+		return
 	b.pivot_offset = b.size * 0.5
 	if not b.has_meta("fx") and b is Button:
 		var auto := auto_fx((b as Button).text)
@@ -92,6 +97,7 @@ const AUTO := [
 	["LEARN", "stars"], ["WATCH AD", "jelly"], ["CHALLENGE", "slash"], ["FIGHT", "slash"],
 	["ARENA", "slash"], ["CLOSE", "ripple"], ["BACK", "ripple"], ["RETURN", "ripple"],
 	["RESET", "wiggle"], ["COPY", "flash"], ["NEW GAME", "stamp"], ["CONTINUE", "pop"],
+	["CARRY", "flash"], ["TRAIN", "stamp"], ["DETAILS", "pop"], ["TAKE", "shine"], ["MASTERED", "stars"],
 ]
 
 func auto_fx(text: String) -> String:
@@ -277,7 +283,7 @@ func _process(delta: float) -> void:
 			idlers.erase(b)
 			continue
 		var c: Control = b
-		if not c.is_visible_in_tree():
+		if not c.is_visible_in_tree() or _covered(c):
 			continue
 		match String(c.get_meta("fx_idle", "")):
 			"beat":
@@ -311,6 +317,9 @@ func _process(delta: float) -> void:
 	draws = draws.filter(func(d): return t - d["t0"] < d["d"] and is_instance_valid(d["b"]))
 	ov.queue_redraw()
 
+func _covered(c: Control) -> bool:
+	return modal != null and is_instance_valid(modal) and modal.is_visible_in_tree() and not modal.is_ancestor_of(c)
+
 func _busy(c: Control) -> bool:
 	if not c.has_meta("fx_tw"):
 		return false
@@ -320,7 +329,7 @@ func _busy(c: Control) -> bool:
 func _draw_ov() -> void:
 	# looping outlines
 	for b in idlers:
-		if not is_instance_valid(b) or not (b as Control).is_visible_in_tree():
+		if not is_instance_valid(b) or not (b as Control).is_visible_in_tree() or _covered(b):
 			continue
 		var c: Control = b
 		var r := _rect(c).grow(3)
