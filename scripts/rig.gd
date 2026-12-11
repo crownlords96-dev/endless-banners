@@ -393,15 +393,19 @@ func pose(a: String, k: float, time: float) -> void:
 			lean = _lean
 			dx = _dx
 		"hit":
-			var h := sin(k * PI)
+			# one strong impact frame, then a slow recover; the head and the
+			# arms lag a beat behind the body, the knees give a little
+			var h := Rig.impact(k)
+			var lag := Rig.impact(maxf(0.0, k - 0.1)) if k >= IMPACT_K else 0.4
 			_arms_idle(0.0, 0.0)
-			lean = 0.22 * h
+			lean = 0.24 * h
 			dx = -6.0 * h
-			_a("head", 0.25 * h)
-			_a("uarm_f", ang["uarm_f"] + 0.6 * h if ang.has("uarm_f") else 0.0)
-			_a("thigh_f", -0.12 - 0.2 * h)
-			_a("thigh_b", 0.14 + 0.1 * h)
-			_a("shin_b", 0.05 + 0.3 * h)
+			_a("head", 0.3 * lag)
+			_a("uarm_f", ang["uarm_f"] + 0.7 * lag if ang.has("uarm_f") else 0.0)
+			_a("uarm_b", ang.get("uarm_b", 0.0) - 0.4 * lag)
+			_a("thigh_f", -0.12 - 0.22 * h)
+			_a("thigh_b", 0.14 + 0.12 * h)
+			_a("shin_b", 0.05 + 0.35 * h)
 		"cheer":
 			var j := absf(sin(time * 6.0))
 			lift = j * 14.0
@@ -437,6 +441,26 @@ func pose(a: String, k: float, time: float) -> void:
 
 var _lean := 0.0
 var _dx := 0.0
+
+## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
+## and the strongest, overshooting past the pose; then the body recovers
+## slowly back to idle (ease-out). k 0..1 over the whole reaction.
+const IMPACT_K := 0.07
+static func impact(k: float) -> float:
+	if k < 0.0 or k >= 1.0:
+		return 0.0
+	if k < IMPACT_K:
+		return 1.25            # the single impact frame, overshot
+	var q := (k - IMPACT_K) / (1.0 - IMPACT_K)
+	return pow(1.0 - q, 2.4)    # slow settle back to idle
+
+## Squash on impact, conserving mass: wider by as much as it gets shorter.
+static func squash(k: float) -> Vector2:
+	var h := impact(k)
+	if h <= 0.0:
+		return Vector2.ONE
+	var sy := 1.0 - 0.09 * minf(h, 1.25) * (1.0 if k < IMPACT_K else 0.5)
+	return Vector2(1.0 / sy, sy)
 
 ## The weapon's own strike: sword and hammer chop over the shoulder, the spear
 ## thrusts, the bow draws and looses.
