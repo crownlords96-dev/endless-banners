@@ -14,6 +14,7 @@ var lap := 0
 var font: Font
 var t := 0.0
 var icon_cache := {}
+var birds: Birds
 
 func setup(stage: int, hero_cls: String, w: float) -> void:
 	cur = stage
@@ -39,6 +40,8 @@ func stop_pos(stage: int) -> Vector2:
 
 func _process(delta: float) -> void:
 	t += delta
+	if birds:
+		birds.update(delta)
 	queue_redraw()
 
 func _icon(path: String) -> Texture2D:
@@ -152,3 +155,9 @@ func _draw() -> void:
 		if boss or st == cur:
 			var lab := str(st)
 			draw_string(font, p + Vector2(rad + 4, 5), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	# birds flying over the road around the hero's stop
+	if birds == null:
+		var c := stop_pos(cur)
+		birds = Birds.new(Rect2(0, c.y - 260, w, 460), 2.0, 4)
+	birds.draw_shadows(self)
+	birds.draw(self)

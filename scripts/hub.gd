@@ -10,25 +10,25 @@ const MH := 26
 const LAYOUT := [
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-	"TTT..........TTTTT...........TTT",
-	"TT.FFFFFFFF.....TT..SSSSSSSS..TT",
-	"TT.FFFFFFFF.........SSSSSSSS..TT",
-	"TT.FFFFFFFF.........SSSSSSSS...T",
-	"T..FFFFFFFF.........SSSSSSSS...T",
+	"TTT.........KKKKKKK..........TTT",
+	"TT.FFFFFFFF.KKKKKKK.SSSSSSSS..TT",
+	"TT.FFFFFFFF..WWWWW..SSSSSSSS..TT",
+	"TT.FFFFFFFF..WWWWW..SSSSSSSS...T",
+	"T..FFFFFFFF...WWW...SSSSSSSS...T",
 	"T..FFFFFFFF.........SSSSSSSS...T",
 	"T.wFFFFFFFF,,,,,,,,,SSSSSSSS..TT",
 	"T.w..,,,,,,,,,,,,,,,,,,,,,,...TT",
 	"T....,,A,,r,,,,,,,,,,,,,,,,....T",
 	"TT...,,,,,,,,,,,,,,,,,,,,,,....T",
 	"TT..c.,,,,,,,,,,,,,,,,.........TT",
-	"T.........,,,,,,,,,,..PPPPPP..TT",
+	"T........L,,,,,,,,,,L.PPPPPP..TT",
 	"T..o......,,,,,,,,,...PPPPPP...T",
 	"T....D.....,,,,,,.....PPPPPP...T",
 	"TT..........,,,,......PPPPPP...T",
 	"TTT.........,,,,.............TTT",
 	"TTT...o......,,,,B.......o...TTT",
 	"TTTT.........,,,,..........TTTTT",
-	"TTTTT........,,,,.........TTTTTT",
+	"TTTTT.......L,,,,L........TTTTTT",
 	"TTTTTT.......,,,,........TTTTTTT",
 	"TTTTTTTT.....,,,,......TTTTTTTTT",
 	"TTTTTTTTTT...,,,,....TTTTTTTTTTT",
@@ -36,12 +36,12 @@ const LAYOUT := [
 	"TTTTTTTTTTTTT,,,,TTTTTTTTTTTTTTT",
 ]
 const NPCS := [
-	{"id": "smith", "x": 6, "y": 10, "name": "Blacksmith Doran", "tex": "smith", "flip": true},
-	{"id": "shop", "x": 24, "y": 9, "name": "Merchant Pell", "tex": "shop", "flip": false},
+	{"id": "smith", "x": 6, "y": 10, "name": "Blacksmith Doran", "tex": "smith", "flip": true, "art": "npc_smith", "faces": 1},
+	{"id": "shop", "x": 24, "y": 9, "name": "Merchant Pell", "tex": "shop", "flip": false, "art": "npc_merchant", "faces": -1},
 	{"id": "board", "x": 17, "y": 18, "name": "Road Board", "tex": "", "flip": false},
 	{"id": "dummy", "x": 5, "y": 15, "name": "Training Dummy", "tex": "", "flip": false},
 ]
-const SOLID := "TFSPArwcoDB"
+const SOLID := "TFSPArwcoDBKWL"
 
 var active := false
 var demo := false
@@ -64,6 +64,9 @@ var top_node: Node2D
 var tex_cache := {}
 var joy: Node2D
 var press_world := Vector2.ZERO
+var npc_spr := {}
+var birds: Birds
+var flies: Array = []
 
 func _ready() -> void:
 	var map := Sprite2D.new()
@@ -81,19 +84,20 @@ func _ready() -> void:
 	for n in NPCS:
 		if n["tex"] == "":
 			continue
-		var s := Sprite2D.new()
-		s.texture = load("res://assets/sprites/%s.png" % n["tex"])
-		s.centered = false
-		s.flip_h = n["flip"]
-		s.offset = Vector2(-(25 if n["flip"] else 15), -23)
-		s.position = Vector2(n["x"] * TS + 8, n["y"] * TS + 4)
+		# drawn NPC art, animated like the hero (Puppet art mode)
+		var s := Puppet.new()
+		s.set_texture(load("res://assets/art/units/%s.png" % n["art"]))
 		actors.add_child(s)
+		npc_spr[n["id"]] = s
 	hero_spr = Puppet.new()
 	actors.add_child(hero_spr)
 	top_node = Node2D.new()
 	top_node.z_index = 3
 	top_node.draw.connect(_draw_top)
 	add_child(top_node)
+	birds = Birds.new(Rect2(0, 0, MW * TS, MH * TS - 40), 1.0, 3)
+	for i in 16:
+		flies.append({"x": randf() * MW * TS, "y": 40.0 + randf() * (MH * TS - 80), "ph": randf() * TAU})
 	cam = Camera2D.new()
 	cam.limit_left = 0
 	cam.limit_top = 0
@@ -184,6 +188,8 @@ func _process(delta: float) -> void:
 	var host = get_parent()
 	joy.enabled = active and not demo and visible and Data.S != null and (host == null or str(host.get("panel")) == "")
 	_update_hero_sprite()
+	_update_npcs()
+	birds.update(delta)
 	cam.position = Vector2(hero.x * TS, hero.y * TS - 8)
 	if randf() < 0.08:
 		smoke.append({"x": 3 * TS + 22.0, "y": 3 * TS - 18.0, "t": t})
@@ -263,6 +269,23 @@ func _update_hero_sprite() -> void:
 	var hs := 0.8
 	hero_spr.place(round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0)
 
+## NPCs breathe, and turn to face the hero when he comes close.
+func _update_npcs() -> void:
+	var sc := 0.82
+	for n in NPCS:
+		if not npc_spr.has(n["id"]):
+			continue
+		var s: Puppet = npc_spr[n["id"]]
+		var fx_ := float(n["x"] * TS + 8)
+		var fy_ := float(n["y"] * TS + 14)
+		var want := 1 if hero.x * TS > fx_ else -1
+		if near != n["id"]:
+			want = int(n["faces"])
+		# the art faces n["faces"]; flip it when the wanted side differs
+		var flip: bool = want != int(n["faces"])
+		s.pose("idle", 0.0, t + n["x"] * 0.37)
+		s.place(fx_ - 7.0 * sc, fy_ - 24.0 * sc, sc, flip)
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not active or demo:
 		return
@@ -307,11 +330,14 @@ func _tap(w: Vector2) -> void:
 
 func _draw_fx() -> void:
 	# grass margin below the map
-	fx.draw_rect(Rect2(-16, MH * TS, MW * TS + 32, 100), Color8(85, 149, 64))
+	fx.draw_rect(Rect2(-16, MH * TS, MW * TS + 32, 100), Color("#2b4a2a"))
 	for i in 90:
 		var gx := float((i * 53) % (MW * TS))
 		var gy := float(MH * TS + 4 + (i * 29) % 90)
-		fx.draw_rect(Rect2(gx, gy, 2 + i % 3, 2), Color8(100, 168, 75) if i % 2 else Color8(76, 138, 58))
+		fx.draw_rect(Rect2(gx, gy, 2 + i % 3, 2), Color("#3f7a2c") if i % 2 else Color("#22451f"))
+	_draw_water()
+	_draw_lights()
+	birds.draw_shadows(fx)
 	# forge fire
 	var fxp := Vector2(3 * TS + 11, 3 * TS + 70)
 	for i in 14:
@@ -329,14 +355,65 @@ func _draw_fx() -> void:
 		fx.draw_rect(Rect2(floor(s["x"] + sin(k * 5.0) * 4 - r / 2), floor(s["y"] - k * 40), r, r), Color(0.8, 0.8, 0.82, 0.55 * (1.0 - k)))
 	smoke = keep
 
+## Moving water: the waterfall pours down, the pond glints and ripples
+## where the falling water lands. The still picture is in village.png.
+func _draw_water() -> void:
+	var fx0 := 14.0 * TS + 4.0
+	var fw := 32.0
+	var y0 := 2.0 * TS + 2.0
+	var y1 := 4.0 * TS + 6.0
+	for i in 9:
+		var x := fx0 + 2.0 + float((i * 7) % int(fw - 4.0))
+		var len := 6.0 + float(i % 3) * 3.0
+		var y := y0 + fmod(t * (70.0 + i * 6.0) + i * 23.0, y1 - y0 + len) - len
+		var a := maxf(y0, y)
+		var b := minf(y1, y + len)
+		if b > a:
+			fx.draw_rect(Rect2(x, floorf(a), 1, floorf(b - a)), Color(0.86, 0.97, 1.0, 0.85))
+	# splash rings at the foot of the fall
+	for i in 3:
+		var k := fmod(t * 0.9 + i / 3.0, 1.0)
+		var r := 3.0 + k * 10.0
+		fx.draw_arc(Vector2(fx0 + fw * 0.5, y1 + 3.0), r, PI * 0.05, PI * 0.95, 10, Color(0.86, 0.97, 1.0, 0.6 * (1.0 - k)), 1.0)
+	# glints drifting on the pond
+	for i in 7:
+		var gx := 13.0 * TS + 6.0 + fmod(i * 13.0 + t * (3.0 + i % 3), 5.0 * TS - 14.0)
+		var gy := 5.0 * TS + 2.0 + float((i * 11) % 22) + sin(t * 1.3 + i) * 1.5
+		if tile(int(gx / TS), int(gy / TS)) != "W":
+			continue
+		var on := sin(t * 3.0 + i * 1.9) > 0.2
+		if on:
+			fx.draw_rect(Rect2(floorf(gx), floorf(gy), 3, 1), Color(0.95, 1.0, 1.0, 0.8))
+
+## Lantern glow, the forge's warm window, and fireflies near the forest.
+func _draw_lights() -> void:
+	for y in MH:
+		for x in MW:
+			if tile(x, y) != "L":
+				continue
+			var c := Vector2(x * TS + 12.0, y * TS - 3.0)
+			var fl := 1.0 + 0.08 * sin(t * 9.0 + x) + 0.05 * sin(t * 23.0 + y)
+			fx.draw_circle(c, 14.0 * fl, Color(1.0, 0.78, 0.35, 0.08))
+			fx.draw_circle(c, 8.0 * fl, Color(1.0, 0.82, 0.42, 0.12))
+			fx.draw_circle(c, 3.5, Color(1.0, 0.9, 0.55, 0.35))
+	for i in flies.size():
+		var f: Dictionary = flies[i]
+		var p := Vector2(f["x"] + sin(t * 0.7 + f["ph"]) * 10.0, f["y"] + sin(t * 1.1 + f["ph"] * 2.0) * 6.0)
+		var glow := 0.5 + 0.5 * sin(t * 2.2 + f["ph"] * 3.0)
+		if glow < 0.25:
+			continue
+		fx.draw_rect(Rect2(floorf(p.x), floorf(p.y), 1, 1), Color(0.95, 1.0, 0.55, glow))
+		fx.draw_circle(p, 2.5, Color(0.9, 1.0, 0.4, 0.12 * glow))
+
 func _draw_top() -> void:
 	var top := top_node
+	birds.draw(top)
 	# speech bubbles
 	for n in NPCS:
 		if n["tex"] == "":
 			continue
 		if near == n["id"] or sin(t * 4.0) > 0.0:
-			var b := Vector2(n["x"] * TS + 4, n["y"] * TS - 26)
+			var b := Vector2(n["x"] * TS + 4, n["y"] * TS - 32)
 			top.draw_rect(Rect2(b, Vector2(10, 8)), Color.WHITE)
 			top.draw_rect(Rect2(b + Vector2(2, 8), Vector2(2, 2)), Color.WHITE)
 			top.draw_rect(Rect2(b + Vector2(2, 3), Vector2(2, 2)), Color("#1b2029"))
