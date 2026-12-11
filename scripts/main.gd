@@ -42,7 +42,7 @@ var fx: Control
 var fx_parts: Array = []
 var fx_kind := ""
 var social: RefCounted  # social_ui.gd: chat and profile screens
-const SOCIAL_PANELS := ["chat", "dm", "player", "profile"]
+const SOCIAL_PANELS := ["chat", "dm", "player", "profile", "cloud"]
 
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
@@ -59,6 +59,8 @@ func _ready() -> void:
 	battle.finished.connect(_on_finished)
 	_build_ui()
 	social = preload("res://scripts/social_ui.gd").new(self)
+	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
+	PlayGames.changed.connect(_on_play_games_changed)
 	get_viewport().size_changed.connect(_on_resize)
 	set_view("title")
 	v_title()
@@ -1278,6 +1280,7 @@ func v_hero() -> void:
 	r.add_child(btn("Close", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
 	add(r)
+	add(social.play_box())
 
 ## Crowns, active gear sets, second class and Rebirth, shown in the Hero window.
 func _hero_progression() -> void:
@@ -2361,6 +2364,10 @@ func _on_btn(cb: Callable) -> void:
 	Sfx.play("click")
 	cb.call()
 
+func _on_play_games_changed() -> void:
+	if panel == "hero" and Data.S != null:
+		v_hero()
+
 func v_chat() -> void:
 	social.v_chat()
 
@@ -2700,6 +2707,32 @@ func _autotest(shots: bool) -> void:
 	await _shot("25_chat_inbox", shots)
 	close_win()
 	Social.reset()
+	# Google Play Games (test mode): link, cloud upload, restore a cloud save with more progress
+	PlayGames.link()
+	await get_tree().process_frame
+	if not PlayGames.linked or not FileAccess.file_exists(PlayGames.TEST_CLOUD):
+		push_error("play games test link / upload failed")
+	v_hero()
+	await _shot("26_play_games_linked", shots)
+	var cloud = JSON.parse_string(FileAccess.get_file_as_string(PlayGames.TEST_CLOUD))
+	cloud["save"]["best"] = int(cloud["save"]["best"]) + 50
+	cloud["save"]["lvl"] = int(cloud["save"]["lvl"]) + 9
+	var cf := FileAccess.open(PlayGames.TEST_CLOUD, FileAccess.WRITE)
+	cf.store_string(JSON.stringify(cloud))
+	cf.close()
+	PlayGames._download()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _shot("27_cloud_found", shots)
+	if panel != "cloud":
+		push_error("cloud save offer not shown")
+	var want := int(cloud["save"]["best"])
+	social._restore_cloud()
+	if int(Data.S["best"]) != want:
+		push_error("cloud restore failed")
+	PlayGames.unlink()
+	DirAccess.remove_absolute(PlayGames.TEST_CLOUD)
+	DirAccess.remove_absolute(PlayGames.STATE_PATH)
 	await _puppet_sheet(shots)
 	# virtual joystick: hold and drag, the hero should walk
 	var jp: Vector2 = hub.joy.rest_pos()

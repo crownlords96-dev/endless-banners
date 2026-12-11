@@ -508,3 +508,60 @@ func closed() -> void:
 	dm_with = ""
 	sel_msg = ""
 	draft = {}
+
+# ---------------------------------------------------------------- Google Play Games
+## Box in the Hero window: link Google Play and cloud save status.
+func play_box() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", m.sb("#141821", "#3ee0b4" if PlayGames.linked else "#3a3f4e", 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var tm := "  [color=#8a8fa3](test mode)[/color]" if PlayGames.test_mode() else ""
+	if not PlayGames.linked:
+		v.add_child(m.rt("[b]Google Play Games[/b]%s\nLink your account to save your hero in the cloud and keep it when you change phones." % tm, 14))
+		var r: HFlowContainer = m.row()
+		r.add_child(m.btn("Please wait..." if PlayGames.busy else "Link Google Play", PlayGames.link, "grn", PlayGames.busy))
+		v.add_child(r)
+		return pc
+	var ci: Dictionary = PlayGames.cloud_info
+	var cloud := "No cloud save yet."
+	if not ci.is_empty():
+		cloud = "Cloud save: Level %d, stage %d · %s" % [int(ci["lvl"]), int(ci["best"]), Social.ago(float(ci.get("t", 0.0)))]
+	v.add_child(m.rt("[b]Google Play Games[/b]%s\nLinked as [color=#3ee0b4]%s[/color]\n[color=#8a8fa3]%s[/color]" % [tm, PlayGames.player_name.xml_escape(), cloud], 14))
+	var r2: HFlowContainer = m.row()
+	r2.add_child(_small("Save now", _cloud_save_now))
+	if not ci.is_empty() and Data.S != null and PlayGames.ahead(ci, PlayGames.summary(Data.S)):
+		r2.add_child(_small("Restore", v_cloud.bind(ci)))
+	r2.add_child(_small("Unlink", PlayGames.unlink))
+	v.add_child(r2)
+	return pc
+
+func _cloud_save_now() -> void:
+	PlayGames.upload()
+	m.toast("Saved to the cloud." if PlayGames.cloud_info.has("t") else "Cloud save skipped.")
+
+## Offer to load a cloud save that has more progress than this phone.
+func v_cloud(info: Dictionary) -> void:
+	if m.view == "battle" or info.is_empty():
+		return
+	m.panel = "cloud"
+	m.begin_win(false)
+	m.add(m.head("Cloud save found"))
+	var cls := String(info["cls"])
+	var cn: String = Data.CL[cls]["n"] if Data.CL.has(cls) else cls
+	m.add(m.box("[b]%s[/b] · Level %d %s · Best stage %d\nSaved: %s" % [String(info["name"]).xml_escape(), int(info["lvl"]), cn, int(info["best"]),
+		Social.ago(float(info.get("t", 0.0)))]))
+	if Data.S != null:
+		m.add(m.lbl("This replaces the hero on this phone (Level %d, best stage %d)." % [int(Data.S["lvl"]), int(Data.S["best"])], 14, BAD))
+	var r: HFlowContainer = m.row()
+	r.add_child(m.btn("Load cloud save", _restore_cloud, "grn"))
+	r.add_child(m.btn("Keep this phone", Callable(m, "close_win"), "alt"))
+	m.add(r)
+
+func _restore_cloud() -> void:
+	if not PlayGames.restore():
+		m.toast("Cloud save not available.")
+		return
+	m.toast("Cloud save loaded.")
+	m.to_village()
