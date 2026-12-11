@@ -5,13 +5,16 @@ extends Node2D
 ##
 ## kinds: slash, whirl, bolt, chain, flame, frost, ring, burst, heal, shield, arrows, dash, aura,
 ##        smoke, levelup, meteor
+## move kinds (opts "pal": "water" | "storm"): crescent, rise, fan, vortex, thrust, wave, beam, skybolt
 
 var fx: Array = []
+const PAL_KINDS := ["crescent", "rise", "fan", "vortex", "thrust", "wave", "beam", "skybolt"]
 var t := 0.0
 
 const LIFE := {"slash": 0.34, "whirl": 0.5, "bolt": 0.38, "chain": 0.3, "flame": 0.7, "frost": 0.6, "ring": 0.45,
 	"burst": 0.5, "heal": 0.9, "shield": 0.7, "arrows": 0.7, "dash": 0.3, "aura": 0.8, "smoke": 0.8,
-	"levelup": 1.1, "meteor": 0.6}
+	"levelup": 1.1, "meteor": 0.6,
+	"crescent": 0.46, "rise": 0.42, "fan": 0.34, "vortex": 0.9, "thrust": 0.3, "wave": 0.62, "beam": 0.4, "skybolt": 0.55}
 
 func spawn(kind: String, pos: Vector2, sc: float, opts := {}) -> void:
 	var e := {"k": kind, "p": pos, "sc": maxf(1.0, sc), "t0": t, "o": opts, "seed": randi() % 1000}
@@ -35,13 +38,19 @@ func spawn(kind: String, pos: Vector2, sc: float, opts := {}) -> void:
 		"arrows":
 			for i in 14:
 				parts.append([randf_range(-10, 10), randf_range(0.0, 0.4)])
+		"crescent", "rise", "thrust", "vortex", "wave", "skybolt":
+			for i in 14:
+				parts.append([randf(), randf_range(3, 10), randf_range(2, 12)])
 	e["parts"] = parts
 	fx.append(e)
 
 func _process(delta: float) -> void:
 	t += delta
-	fx = fx.filter(func(e): return t - e["t0"] < LIFE.get(e["k"], 0.5))
+	fx = fx.filter(func(e): return t - e["t0"] < _life(e))
 	queue_redraw()
+
+func _life(e: Dictionary) -> float:
+	return float(e["o"].get("life", LIFE.get(e["k"], 0.5)))
 
 func _px(c: Vector2, x: float, y: float, s: float, col: Color, n := 1.0) -> void:
 	# one sprite pixel (n pixels wide) snapped to the sprite grid around centre c
@@ -58,11 +67,14 @@ func _col(e: Dictionary, def: Color) -> Color:
 
 func _draw() -> void:
 	for e in fx:
-		var k: float = (t - e["t0"]) / LIFE.get(e["k"], 0.5)
+		var k: float = (t - e["t0"]) / _life(e)
 		var c: Vector2 = e["p"]
 		var s: float = e["sc"]
 		var dir: float = float(e["o"].get("dir", 1.0))
 		var fade := clampf(1.0 - k, 0.0, 1.0)
+		if PAL_KINDS.has(e["k"]):
+			_draw_move(e, k, c, s, dir, minf(1.0, fade * 1.6))
+			continue
 		match e["k"]:
 			"slash":
 				# crescent sweeping top to bottom in front of the attacker
@@ -226,3 +238,249 @@ func _draw() -> void:
 					var back := Vector2(-30 * dir, -45).normalized() * j
 					_px(c, mpos.x + back.x, mpos.y + back.y, s, tc, 2.0)
 				_px(c, mpos.x - 1, mpos.y - 1, s, Color("#fff2a0"), 3.0)
+
+# ---------------- special move effects (scripts/moves.gd) ----------------
+# Water: deep blue body, white leading edge, droplets. Storm: pale blue-white with
+# jagged crackles and yellow sparks. Original drawings, inspired by Yahya's move sheets.
+const PAL := {
+	"water": [Color("#ffffff"), Color("#c8f0ff"), Color("#5fb8ff"), Color("#2a6fd6"), Color("#173f8f")],
+	"storm": [Color("#ffffff"), Color("#eaf8ff"), Color("#9fdcff"), Color("#4c9bff"), Color("#fff6a8")],
+}
+
+func _pal(e: Dictionary) -> Array:
+	return PAL.get(String(e["o"].get("pal", "water")), PAL["water"])
+
+func _a(col: Color, a: float) -> Color:
+	return Color(col.r, col.g, col.b, clampf(a, 0.0, 1.0))
+
+## A thick crescent along a circle (centre ctr, radius R) from angle a0 to a1.
+## Only the part between tail and head (0..1 along the arc) is drawn. x is mirrored by dir.
+func _arc(c: Vector2, s: float, dir: float, ctr: Vector2, R: float, a0: float, a1: float,
+		head: float, tail: float, th_max: float, pal: Array, fade: float, storm: bool, seed: int) -> void:
+	var n := int(absf(a1 - a0) * R * 1.1) + 8
+	for i in n + 1:
+		var q := i / float(n)
+		if q > head or q < tail:
+			continue
+		var a := lerpf(a0, a1, q)
+		# thick in the middle of what is visible, thin at both ends
+		var span := maxf(0.001, head - tail)
+		var local := (q - tail) / span
+		var th := int(round(1.0 + (th_max - 1.0) * sin(local * PI) * (0.4 + 0.6 * local)))
+		var dv := Vector2(dir * cos(a), sin(a))
+		for j in th:
+			var col: Color
+			if j == 0:
+				col = pal[0]
+			elif j == 1:
+				col = pal[1]
+			else:
+				col = (pal[2] as Color).lerp(pal[3], (j - 2) / maxf(1.0, th - 2.0))
+			_px(c, ctr.x + dv.x * (R - j), ctr.y + dv.y * (R - j), s, _a(col, fade * (1.0 if j < th - 1 else 0.75)))
+		# soft glow outside the bright edge
+		_px(c, ctr.x + dv.x * (R + 1), ctr.y + dv.y * (R + 1), s, _a(pal[2], fade * 0.3))
+		if storm and (i * 7 + seed) % 23 == 0:
+			# a small crackle jumping off the arc
+			var o := ctr + dv * (R + 1)
+			var o2 := o + dv * 3.0 + Vector2(dv.y, -dv.x) * (2.0 if (i + seed) % 2 else -2.0)
+			_line(c, o, o2, s, _a(pal[1], fade))
+			_line(c, o2, o2 + dv * 2.0, s, _a(pal[4], fade))
+
+func _jag(c: Vector2, a: Vector2, b: Vector2, s: float, col: Color, seed: int, amp: float, segs: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var prev := a
+	var nrm := (b - a).normalized().orthogonal()
+	for i in range(1, segs + 1):
+		var q := a.lerp(b, i / float(segs))
+		if i < segs:
+			q += nrm * rng.randf_range(-amp, amp)
+		_line(c, prev, q, s, col)
+		prev = q
+
+func _draw_move(e: Dictionary, k: float, c: Vector2, s: float, dir: float, fade: float) -> void:
+	var pal := _pal(e)
+	var storm := String(e["o"].get("pal", "water")) == "storm"
+	var sd: int = e["seed"]
+	match e["k"]:
+		"crescent":
+			var head := minf(1.0, k / 0.32)
+			var tail := clampf((k - 0.32) / 0.68, 0.0, 1.0)
+			if bool(e["o"].get("down", false)):
+				_arc(c, s, dir, Vector2(dir * 5.0, 2.0), 19.0, -2.0, 1.0, head, tail, 7.0, pal, fade, storm, sd)
+			elif bool(e["o"].get("up", false)):
+				_arc(c, s, dir, Vector2(dir * 2.0, 1.0), 18.0, 1.9, -2.3, head, tail, 8.0, pal, fade, storm, sd)
+			else:
+				_arc(c, s, dir, Vector2(dir * 2.0, 0.0), 18.0, -2.4, 1.5, head, tail, 8.0, pal, fade, storm, sd)
+			if not storm:
+				for pt in e["parts"]:
+					var a: float = lerpf(-2.4, 1.5, pt[0])
+					var lk := clampf((k - float(pt[0]) * 0.38) / 0.6, 0.0, 1.0)
+					if lk <= 0.0 or lk >= 1.0:
+						continue
+					var r: float = 18.0 + lk * float(pt[1])
+					_px(c, dir * (cos(a) * r + 2.0), sin(a) * r + lk * lk * 6.0, s, _a(pal[1 + int(pt[1]) % 2], 1.0 - lk))
+		"rise":
+			var head2 := minf(1.0, k / 0.35)
+			var tail2 := clampf((k - 0.2) / 0.7, 0.0, 1.0)
+			_arc(c, s, dir, Vector2(dir * 3.0, -2.0), 17.0, 1.4, -1.75, head2, tail2, 5.0, pal, fade, storm, sd)
+			_arc(c, s, dir, Vector2(dir * 6.0, -2.0), 12.0, 1.2, -1.5, head2, tail2, 3.0, pal, fade * 0.7, storm, sd + 5)
+			if k > 0.25:
+				for pt in e["parts"]:
+					var lk2 := clampf((k - 0.25) / 0.75, 0.0, 1.0)
+					_px(c, dir * (6.0 + float(pt[2]) * 0.6) + float(pt[0]) * 3.0, -20.0 - lk2 * float(pt[1]) * 1.4, s, _a(pal[4] if storm else pal[1], 1.0 - lk2))
+		"fan":
+			var idx := int(e["o"].get("n", 0))
+			var ang := lerpf(-0.75, 0.55, fmod(idx * 0.618 + 0.15, 1.0))
+			var ln := float(e["o"].get("len", 24.0))
+			var dv := Vector2(dir * cos(ang), sin(ang))
+			var o := Vector2(dir * 3.0, -1.0)
+			var hd := minf(1.0, k / 0.28) * ln
+			var tl := clampf((k - 0.12) / 0.6, 0.0, 1.0) * ln
+			if storm:
+				_jag(c, o + dv * tl, o + dv * hd, s, _a(pal[2], fade), sd + int(k * 12.0), 1.6, maxi(2, int((hd - tl) / 4.0)))
+				_line(c, o + dv * tl, o + dv * hd, s, _a(pal[0], fade))
+			else:
+				for w in [-1, 0, 1]:
+					var nn := dv.orthogonal() * float(w)
+					_line(c, o + dv * tl + nn, o + dv * hd + nn, s, _a(pal[0] if w == 0 else pal[2], fade * (1.0 if w == 0 else 0.8)))
+			# bright tip
+			var tip := o + dv * hd
+			for d4 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				_px(c, tip.x + d4.x, tip.y + d4.y, s, _a(pal[4] if storm else pal[1], fade))
+		"vortex":
+			for band in 3:
+				var ry: float = 7.0 - band
+				var rx: float = 22.0 - band * 3.0
+				var yy: float = -2.0 - band * 9.0
+				var rot: float = k * TAU * 2.6 * (1.0 if band % 2 == 0 else -1.0) + band * 2.1
+				var steps := 46
+				for i in steps:
+					var q := i / float(steps)
+					var a := rot + q * 2.6
+					var front := sin(a) > 0.0
+					var w := sin(q * PI)
+					var col: Color = pal[0] if q > 0.8 else ((pal[1] as Color).lerp(pal[3], 1.0 - q))
+					var al := fade * (1.0 if front else 0.45) * (0.4 + 0.6 * w)
+					_px(c, cos(a) * rx, yy + sin(a) * ry, s, _a(col, al), 2.0 if w > 0.5 else 1.0)
+					if w > 0.6:
+						_px(c, cos(a) * (rx - 1.5), yy + sin(a) * ry - 1.0, s, _a(pal[2], al * 0.7))
+			for pt in e["parts"]:
+				var lk3 := fmod(k * 2.0 + float(pt[2]) * 0.1, 1.0)
+				var a2: float = float(pt[0]) * TAU + k * 9.0
+				var r2: float = 18.0 + lk3 * 10.0
+				_px(c, cos(a2) * r2, -9.0 + sin(a2) * 7.0 - lk3 * 4.0, s, _a(pal[4] if storm else pal[1], fade * (1.0 - lk3)))
+		"thrust":
+			var short := bool(e["o"].get("short", false))
+			var back := 14.0 if short else 38.0
+			var fwd := 12.0 if short else 6.0
+			for row in range(-2, 3):
+				var yy2 := float(row) * 1.0
+				var len2 := back * (1.0 - absf(row) * 0.22)
+				for i in int(len2 + fwd):
+					var x := fwd - i
+					var q2 := i / (len2 + fwd)
+					var col2: Color = pal[0] if absi(row) == 0 else (pal[1] if absi(row) == 1 else pal[2])
+					_px(c, dir * x, yy2, s, _a(col2, fade * (1.0 - q2)))
+			if storm:
+				for b in 2:
+					var yb := -4.0 if b == 0 else 4.0
+					_jag(c, Vector2(dir * fwd, yb * 0.5), Vector2(-dir * back, yb), s, _a(pal[2], fade), sd + b * 7 + int(k * 10.0), 2.0, 6)
+			else:
+				for pt in e["parts"]:
+					_px(c, -dir * float(pt[0]) * back / 10.0, float(pt[1]) * 0.5 + k * 6.0, s, _a(pal[1], fade))
+		"wave":
+			var to: Vector2 = e["o"].get("to", Vector2(dir * 40.0, 0.0))
+			var travel := minf(1.0, k / 0.55)
+			var crest := Vector2(lerpf(dir * 6.0, to.x, travel), to.y * travel)
+			var hgt := 12.0 + 6.0 * sin(travel * PI * 0.5)
+			if travel < 1.0:
+				for xx in range(-24, 4):
+					var u := (xx + 24) / 27.0
+					var h := hgt * pow(u, 1.6)
+					if xx > 0:
+						h = hgt * (1.0 - xx / 4.0)
+					for yy3 in int(h) + 1:
+						var col3: Color
+						if yy3 >= int(h) - 1:
+							col3 = pal[0]
+						elif yy3 >= int(h) - 3:
+							col3 = pal[1]
+						else:
+							col3 = (pal[2] as Color).lerp(pal[3], 1.0 - yy3 / maxf(1.0, h))
+						_px(c, crest.x + dir * xx, crest.y - yy3, s, _a(col3, fade * (0.5 + 0.5 * u)))
+				# the curl at the top tips forward
+				for i in 4:
+					_px(c, crest.x + dir * (1 + i), crest.y - hgt - 1 + i * 0.6, s, _a(pal[0], fade))
+				if storm:
+					_jag(c, crest + Vector2(0, -hgt), crest + Vector2(-dir * 10.0, -2.0), s, _a(pal[4], fade), sd + int(k * 14.0), 2.0, 4)
+			# foam trail along the ground
+			var trail := crest.x - dir * 6.0
+			var x0 := dir * 6.0
+			var tn := int(absf(trail - x0) / 2.0)
+			for i in tn:
+				var xq := lerpf(x0, trail, i / maxf(1.0, float(tn)))
+				var yq := to.y * (xq - x0) / maxf(1.0, absf(to.x - x0)) * dir
+				_px(c, xq, yq + (i % 2), s, _a(pal[1 + i % 2], fade * 0.6 * (i / maxf(1.0, float(tn)))), 2.0)
+			if travel >= 1.0:
+				var sk := (k - 0.55) / 0.45
+				for pt in e["parts"]:
+					var a3: float = lerpf(-PI * 0.9, -PI * 0.1, float(pt[0]))
+					var r3: float = sk * float(pt[2]) * 1.6
+					_px(c, to.x + cos(a3) * r3, to.y + sin(a3) * r3 + sk * sk * 10.0, s, _a(pal[int(pt[2]) % 3], 1.0 - sk), 2.0)
+		"beam":
+			var to2: Vector2 = e["o"].get("to", Vector2(dir * 60.0, 0.0))
+			var st := Vector2(dir * 8.0, -1.0)
+			var en := to2
+			var grow := minf(1.0, k / 0.3)
+			var tip2 := st.lerp(en, grow)
+			var thin := 1.0 - clampf((k - 0.5) / 0.5, 0.0, 1.0)
+			var w2 := int(round(2.0 * thin))
+			for row in range(-w2, w2 + 1):
+				var col4: Color = pal[0] if row == 0 else (pal[1] if absi(row) == 1 else pal[2])
+				var off := Vector2(0, row)
+				if not storm:
+					off.y += sin(k * 30.0 + row) * 0.6
+				_line(c, st + off, tip2 + off, s, _a(col4, fade))
+			if storm:
+				for b in 2:
+					_jag(c, st, tip2, s, _a(pal[2 + b], fade * 0.8), sd + b * 11 + int(k * 16.0), 2.0, 8)
+			else:
+				for i in 6:
+					var bq := fmod(i / 6.0 + k * 2.0, 1.0)
+					var bp := st.lerp(tip2, bq)
+					_px(c, bp.x, bp.y + (2.0 if i % 2 else -2.0) * 2.0, s, _a(pal[1], fade))
+			# flash where it hits
+			if grow >= 1.0:
+				for a4 in 8:
+					var dv2 := Vector2(cos(a4 * TAU / 8.0), sin(a4 * TAU / 8.0))
+					_line(c, en + dv2 * 2.0, en + dv2 * (3.0 + 5.0 * fade), s, _a(pal[0 if a4 % 2 else 2], fade))
+		"skybolt":
+			# c is the target's feet
+			var strike := minf(1.0, k / 0.12)
+			var top := Vector2(randf_range(-1, 1) + dir * -6.0, -95.0)
+			var bot := Vector2(0, 0)
+			if int(k * 20.0) % 4 != 3 or k < 0.3:
+				var mid := top.lerp(bot, strike)
+				for w in [-2, 2, -1, 1, 0]:
+					var col5: Color = pal[0] if w == 0 else (pal[1] if absi(w) == 1 else pal[3])
+					_jag(c, top + Vector2(w, 0), mid + Vector2(w, 0), s, _a(col5, fade), sd + int(k * 8.0), 4.0, 10)
+				if strike >= 1.0:
+					# side branches
+					_jag(c, Vector2(0, -60), Vector2(dir * 14.0, -40), s, _a(pal[1], fade), sd + 3, 2.0, 5)
+					_jag(c, Vector2(0, -38), Vector2(-dir * 12.0, -22), s, _a(pal[1], fade), sd + 9, 2.0, 4)
+			if strike >= 1.0:
+				var gk := clampf((k - 0.12) / 0.6, 0.0, 1.0)
+				var rr := 4.0 + gk * 20.0
+				for i in 36:
+					var a5 := i * TAU / 36.0
+					_px(c, cos(a5) * rr, sin(a5) * rr * 0.3, s, _a(pal[2], fade), 2.0)
+					_px(c, cos(a5) * (rr - 2.0), sin(a5) * (rr - 2.0) * 0.3, s, _a(pal[0], fade * 0.6))
+				for pt in e["parts"]:
+					var a6: float = float(pt[0]) * PI + PI
+					var r6: float = gk * float(pt[2]) * 2.0
+					_px(c, cos(a6) * r6, sin(a6) * r6 * 1.3 + gk * gk * 12.0, s, _a(pal[4] if storm else pal[1], 1.0 - gk))
+				if k < 0.2:
+					for xx in range(-3, 4):
+						for yy4 in range(-3, 1):
+							_px(c, xx, yy4, s, _a(pal[0], 1.0 - k / 0.2))

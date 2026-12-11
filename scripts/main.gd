@@ -1618,12 +1618,79 @@ func v_skills() -> void:
 			col.add_child(pc)
 		holder.add_child(col)
 	add(holder)
+	_move_tree()
 	var rr := row()
 	rr.add_child(btn("Back", v_hero, "alt"))
 	if Meta.points_spent() > 0:
 		var c := Meta.reset_cost()
 		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
 	add(rr)
+
+## The class move tree: six special moves in three tiers. Learned moves go into the
+## two move buttons of the battle pad (scripts/moves.gd).
+func _move_tree() -> void:
+	var cls := String(Data.S["cls"])
+	add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
+	var eq := Moves.equipped()
+	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20%% power. A tier opens at its level once you know a move of the tier before.", 13))
+	for tier in 3:
+		var open := Moves.tier_open(tier)
+		var need := int(Moves.TIER_LVL[tier])
+		add(lbl("Tier %d · level %d%s" % [tier + 1, need, "" if open else ("  (locked)" if int(Data.S["lvl"]) >= need else "  (reach level %d)" % need)], 14, GOLD if open else DIM, F_BODY))
+		var tr := HBoxContainer.new() if vw() >= 620 else null
+		var hold: Container = tr if tr != null else VBoxContainer.new()
+		hold.add_theme_constant_override("separation", 8)
+		for m in Moves.tree(cls):
+			if int(m["tier"]) != tier:
+				continue
+			var id := String(m["id"])
+			var r := Moves.rank(id)
+			var can := Moves.can_learn(id)
+			var water := String(m["fx"]) == "water"
+			var pc := PanelContainer.new()
+			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var bd := "#f2b03a" if can else (("#5fb8ff" if water else "#bfe8ff") if r > 0 else "#3a3f4e")
+			pc.add_theme_stylebox_override("panel", sb(("#14243c" if water else "#1c2440") if r > 0 else "#141821", bd, 2, 8))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 8)
+			var ic := TextureRect.new()
+			var ip := "res://assets/art/moves/%s.png" % id
+			if ResourceLoader.exists(ip):
+				ic.texture = load(ip)
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.custom_minimum_size = Vector2(48, 48)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ic.modulate = Color.WHITE if r > 0 or open else Color(0.5, 0.5, 0.55)
+			h.add_child(ic)
+			var v := VBoxContainer.new()
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			v.add_child(lbl("%s  %d/%d" % [String(m["n"]), r, Moves.MAX_RANK], 15, Color.WHITE if r > 0 else INK, F_BODY))
+			v.add_child(lbl(Moves.desc(id), 12, GOOD if r > 0 else DIM, F_BODY))
+			var br := row()
+			br.add_child(btn("Max" if r >= Moves.MAX_RANK else ("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "grn", not can))
+			if r > 0:
+				for slot in 2:
+					var on: bool = eq[slot] == id
+					var sl: int = slot
+					br.add_child(btn(("In slot %d" if on else "Slot %d") % (slot + 1), func(): _equip_move(id, sl), "alt", on))
+			v.add_child(br)
+			h.add_child(v)
+			pc.add_child(h)
+			hold.add_child(pc)
+		add(hold)
+
+func _learn_move(id: String) -> void:
+	Moves.learn(id)
+	Sfx.play("anvil")
+	render_hud()
+	v_skills()
+
+func _equip_move(id: String, slot: int) -> void:
+	Moves.equip(id, slot)
+	Sfx.play("coin")
+	v_skills()
 
 func _learn(b: int, i: int) -> void:
 	Meta.learn(b, i)
@@ -2457,7 +2524,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if panel != "":
 		return
 	if view == "battle":
-		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2"}
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2", KEY_8: "m1", KEY_9: "m2"}
 		if acts.has(k):
 			battle.do_turn(acts[k])
 		elif k == KEY_6 and not battle.busy:
@@ -2769,6 +2836,64 @@ func _autotest(shots: bool) -> void:
 	battle.p["en"] = 5
 	render_all()
 	await _shot("22_second_skill", shots)
+	# move tree: learn, upgrade and equip special moves, then use them in battle
+	for mid in ["lightning_lunge", "undertow_sweep", "rising_spear", "thunder_piercer", "thunder_piercer"]:
+		Moves.learn(mid)
+	if Moves.rank("thunder_piercer") != 2 or Moves.equipped() != ["lightning_lunge", "undertow_sweep"]:
+		push_error("move tree learn/auto-equip failed: %s" % str(Moves.equipped()))
+	if Moves.can_learn("tidal_trample"):
+		push_error("a knight move is learnable by spears")
+	Moves.equip("thunder_piercer", 1)
+	v_skills()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = 100000
+	await get_tree().create_timer(0.9).timeout
+	scroll.scroll_vertical = 100000
+	await get_tree().process_frame
+	await _shot("34_move_tree", shots)
+	close_win()
+	Engine.time_scale = 1.0
+	battle.ts_base = 1.0
+	start_battle()
+	if battle.move_of("m2").get("id", "") != "thunder_piercer":
+		push_error("move button 2 not set")
+	battle.p["en"] = 5
+	battle.p["x"] = battle.e["x"] - 30.0
+	battle.p["y"] = battle.e["y"]
+	battle.e["cd_until"] = battle.t + 30.0
+	render_all()
+	await get_tree().create_timer(0.3).timeout
+	await _shot("35_move_buttons", shots)
+	var hp_before: int = battle.e["hp"]
+	battle.do_turn("m2")
+	await get_tree().create_timer(0.2).timeout
+	await _shot("36_move_thunder_piercer", shots)
+	while battle.busy:
+		await get_tree().process_frame
+	if int(battle.e["hp"]) >= hp_before:
+		push_error("move did no damage")
+	# every move effect, water and storm, frozen mid-way
+	var mkinds := [["crescent", "fan", "rise", "vortex"], ["wave", "beam", "skybolt", "thrust"]]
+	for gi in 2:
+		for pal in ["water", "storm"]:
+			battle.vfx.fx.clear()
+			var ks: Array = mkinds[gi]
+			battle._fx(ks[0], battle.p, {"pal": pal})
+			battle._fx(ks[1], battle.p, {"pal": pal, "len": 26.0})
+			battle._fx(ks[2], battle.e if ks[2] == "skybolt" else battle.p, {"pal": pal, "to": battle._rel(battle.p, battle.e)}, "feet" if ks[2] == "skybolt" or ks[2] == "vortex" else "chest")
+			battle._fx(ks[3], battle.p if ks[3] != "vortex" else battle.e, {"pal": pal}, "feet" if ks[3] == "vortex" else "chest")
+			if ks[1] == "beam":
+				battle.vfx.fx[1]["o"]["to"] = battle._rel(battle.p, battle.e)
+			if ks[0] == "wave":
+				battle.vfx.fx[0]["o"]["to"] = battle._rel(battle.p, battle.e)
+			for i in 9:
+				await get_tree().process_frame
+			await _shot("37_move_fx_%s_%s" % [ks[0], pal], shots)
+	battle.vfx.fx.clear()
+	start_battle()
+	battle.p["en"] = 5
+	render_all()
 	# every class frame, hero on the left and foe on the right
 	var gal := CanvasLayer.new()
 	gal.layer = 40
