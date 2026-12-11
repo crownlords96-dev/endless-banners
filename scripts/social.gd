@@ -9,8 +9,8 @@ extends Node
 ## While the two values are empty the game runs in OFFLINE PREVIEW mode: chat
 ## works locally with a few simulated players so the screens can be tested.
 
-const FIREBASE_API_KEY := ""
-const FIREBASE_PROJECT_ID := ""
+const FIREBASE_API_KEY := "AIzaSyC-TkZqr3jZEiDrOIgJZz32mDf4QyXx7PY"
+const FIREBASE_PROJECT_ID := "crown96-88dc3"
 
 signal changed(what: String)
 
@@ -114,6 +114,10 @@ func online_mode() -> bool:
 
 ## Local testing against the Firebase emulator: set CROWN96_EMULATOR=127.0.0.1
 func _setup_endpoints() -> void:
+	var args := OS.get_cmdline_user_args()
+	if "--smoke" in args or "--shots" in args or OS.get_environment("CROWN96_OFFLINE") != "":
+		_key = ""  # automated tests never touch the real chat
+		return
 	var emu := OS.get_environment("CROWN96_EMULATOR")
 	if emu != "":
 		_key = "emulator-key"
@@ -523,9 +527,23 @@ func _tick() -> void:
 func _docs_root() -> String:
 	return "projects/%s/databases/(default)/documents" % _project
 
+## Developer testing only: CROWN96_PROXY=host:port and CROWN96_CA=<pem file>.
+func _dev_proxy(hr: HTTPRequest) -> void:
+	var px := OS.get_environment("CROWN96_PROXY")
+	if px == "":
+		return
+	var hp := px.rsplit(":", true, 1)
+	hr.set_https_proxy(hp[0], int(hp[1]))
+	var ca := OS.get_environment("CROWN96_CA")
+	if ca != "":
+		var cert := X509Certificate.new()
+		if cert.load(ca) == OK:
+			hr.set_tls_options(TLSOptions.client(cert))
+
 func _http(method: int, url: String, headers: PackedStringArray, body: String, cb: Callable) -> void:
 	var hr := HTTPRequest.new()
 	hr.timeout = 15.0
+	_dev_proxy(hr)
 	add_child(hr)
 	hr.request_completed.connect(func(_r: int, code: int, _h: PackedStringArray, raw: PackedByteArray):
 		hr.queue_free()
