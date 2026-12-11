@@ -3438,8 +3438,9 @@ func _autotest(shots: bool) -> void:
 	await _shot("22_second_skill", shots)
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
-	if not Moves.tree("spears").is_empty() or Moves.can_learn("crescent_tide"):
-		push_error("spear heroes must not get the sword moves")
+	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
+	if spear_ids != ["sunbolt_sweep"] or Moves.can_learn("crescent_tide"):
+		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
 	for mid in ["crescent_tide", "rising_fang", "riptide_spin", "heaven_splitter", "heaven_splitter"]:
@@ -3496,6 +3497,26 @@ func _autotest(shots: bool) -> void:
 				await get_tree().process_frame
 			await _shot("37_move_fx_%s_%s" % [ks[0], pal], shots)
 	battle.vfx.fx.clear()
+	# spear move: Sunbolt Sweep (charge, sweep, drive) on a Spears hero
+	Data.S["cls"] = "spears"
+	Moves.learn("sunbolt_sweep")
+	if Moves.rank("sunbolt_sweep") != 1 or not Moves.equipped().has("sunbolt_sweep"):
+		push_error("Sunbolt Sweep not learned/equipped: %s" % str(Moves.equipped()))
+	start_battle()
+	battle.p["en"] = 5
+	battle.p["x"] = battle.e["x"] - 30.0
+	battle.p["y"] = battle.e["y"]
+	battle.e["cd_until"] = battle.t + 30.0
+	render_all()
+	await get_tree().create_timer(0.3).timeout
+	var hp_sp: int = battle.e["hp"]
+	battle.do_turn("m1" if battle.move_of("m1").get("id", "") == "sunbolt_sweep" else "m2")
+	await get_tree().create_timer(0.75).timeout
+	await _shot("38_move_sunbolt_sweep", shots)
+	while battle.busy:
+		await get_tree().process_frame
+	if int(battle.e["hp"]) >= hp_sp:
+		push_error("Sunbolt Sweep did no damage")
 	Data.S["cls"] = keep_cls
 	start_battle()
 	battle.p["en"] = 5

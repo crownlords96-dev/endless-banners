@@ -330,6 +330,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_nocked = false
 	_sk = -1.0
 	_wk = -1.0
+	_ck = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -472,6 +473,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_nocked = false
 	_sk = -1.0
 	_wk = -1.0
+	_ck = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -483,6 +485,11 @@ func move_pose(m: String, k: float, time: float) -> void:
 	var lift := 0.0
 	var dx := 0.0
 	match m:
+		"charge" when kind == "spear":
+			_ck = k
+			var rc := _keyed(CHARGE, k, 3)
+			lean = rc.x
+			dx = rc.y
 		"whirl" when kind == "spear":
 			var r := _whirl(k)
 			lean = r.x
@@ -860,7 +867,7 @@ func _smooth(tr: Array) -> PackedVector2Array:
 
 ## A bundle of thin parallel speed lines along the path: the middle ones run
 ## the whole way, the outer ones are shorter and fainter, all fading at the tail.
-func _streaks(path: PackedVector2Array, ln: float, fade: float) -> void:
+func _streaks(path: PackedVector2Array, ln: float, fade: float, col := Color(0.9, 0.93, 1.0)) -> void:
 	var n := path.size()
 	if n < 3 or fade <= 0.0:
 		return
@@ -874,7 +881,7 @@ func _streaks(path: PackedVector2Array, ln: float, fade: float) -> void:
 			var nm := Vector2(-tg.y, tg.x)
 			var q := float(i - start) / float(maxi(1, end - start))
 			var al := (0.65 - 0.45 * o) * q * fade
-			_layer.draw_line(path[i - 1] + nm * gap * float(s), path[i] + nm * gap * float(s), Color(0.9, 0.93, 1.0, al), maxf(1.0, ln / 260.0), true)
+			_layer.draw_line(path[i - 1] + nm * gap * float(s), path[i] + nm * gap * float(s), Color(col, al), maxf(1.0, ln / 260.0), true)
 
 ## The loose: the arrow leaves as fading echoes of itself, and rings of air
 ## burst off it and roll forward, with a soft puff at the string.
@@ -965,6 +972,9 @@ func _spear_tip() -> Vector2:
 
 ## Speed lines behind the spear point while it spins and while it drives in.
 func _draw_spear() -> void:
+	if _ck >= 0.0:
+		_draw_charge()
+		return
 	if _wk < 0.0 or _wk < _last_k:
 		_trail_s.clear()
 	_last_k = _wk
@@ -993,7 +1003,7 @@ func _draw_spear() -> void:
 
 ## The drive: long lines running on ahead of the point, rings of air bursting
 ## off it and a glint on the blade.
-func _thrust_fx(tip: Vector2, ln: float, q: float) -> void:
+func _thrust_fx(tip: Vector2, ln: float, q: float, col := Color(0.92, 0.96, 1.0)) -> void:
 	var spr: Sprite2D = parts["weapon"]["spr"]
 	var d := (tip - spr.position).normalized()
 	var side := Vector2(-d.y, d.x)
@@ -1004,7 +1014,7 @@ func _thrust_fx(tip: Vector2, ln: float, q: float) -> void:
 		var off := side * o * ln * 0.022
 		var st := tip + d * ln * (0.02 + 0.12 * q + 0.04 * absf(o)) + off
 		var l := ln * (0.42 - 0.05 * absf(o))
-		_layer.draw_line(st, st + d * l, Color(0.92, 0.96, 1.0, (0.85 - 0.18 * absf(o)) * a), w, true)
+		_layer.draw_line(st, st + d * l, Color(col, (0.85 - 0.18 * absf(o)) * a), w, true)
 	for i in 3:
 		var rq := clampf(q * 1.5 - float(i) * 0.2, 0.0, 1.0)
 		if rq <= 0.0 or rq >= 1.0:
@@ -1015,10 +1025,109 @@ func _thrust_fx(tip: Vector2, ln: float, q: float) -> void:
 		for j in 15:
 			var ang := lerpf(-1.25, 1.25, float(j) / 14.0)
 			pts.append(c + d * ry * 0.38 * cos(ang) + side * ry * sin(ang))
-		_layer.draw_polyline(pts, Color(0.9, 0.95, 1.0, 0.75 * (1.0 - rq)), w * (1.8 - rq), true)
+		_layer.draw_polyline(pts, Color(col, 0.75 * (1.0 - rq)), w * (1.8 - rq), true)
 	# glint on the point
 	var g := sin(clampf(q * 2.0, 0.0, 1.0) * PI)
 	if g > 0.0:
 		var r := ln * 0.06 * g
 		_layer.draw_line(tip - d * r, tip + d * r, Color(1, 1, 1, g), w * 1.5, true)
 		_layer.draw_line(tip - side * r * 0.6, tip + side * r * 0.6, Color(1, 1, 1, g), w * 1.5, true)
+
+# ---------------- Sunbolt Sweep (spear move, tier 1) ----------------
+## From Yahya's spear skill reference: the spear is raised up and back while
+## golden lightning crackles round its head and butt, then it sweeps over the
+## top in a great golden crescent, whirls once in front and is driven through
+## the foe in a lunge, bolts running down the line. Same columns as WHIRL.
+const CHARGE := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.08, -0.7, -1.5, -3.78, -2.3, -0.5, -0.08, -2.0, -0.5, 0.6, 0.55, 0.35, 0.3],
+	[0.34, -0.75, -1.45, -3.82, -2.35, -0.5, -0.1, -2.0, -0.52, 0.62, 0.56, 0.36, 0.35],
+	[0.48, -1.0, -0.3, -1.1, -0.6, -0.5, 0.25, 8.0, -0.7, 0.8, 0.6, 0.2, 0.7],
+	[0.62, -1.4, -0.2, -1.1 + TAU, -0.4, -0.5, 0.1, 6.0, -0.7, 0.8, 0.6, 0.2, 0.6],
+	[0.74, -1.6, -0.05, -1.57 + TAU, 1.1, -0.2, 0.36, 26.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.88, -1.58, -0.05, -1.57 + TAU, 1.0, -0.2, 0.32, 25.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42 + TAU, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const GOLD := Color(1.0, 0.86, 0.45)
+const GOLD_HI := Color(1.0, 0.97, 0.82)
+var _ck := -1.0               # where Sunbolt Sweep is (k), -1 = not playing
+var _sweep_t: Array = []      # tip path of the sweep
+var _sweep_m: Array = []      # a point down the shaft, for the crescent's inner edge
+
+static func _rnd(n: float) -> float:
+	var v := sin(n * 12.9898) * 43758.5453
+	return v - floorf(v)
+
+## A jagged bolt from p, about len long, heading roughly along dir.
+func _bolt(p: Vector2, dir: Vector2, len: float, seed: float, col: Color, w: float) -> void:
+	var pts := PackedVector2Array([p])
+	var side := Vector2(-dir.y, dir.x)
+	var q := p
+	for i in 5:
+		q += dir * len / 5.0 + side * (_rnd(seed + float(i) * 7.1) - 0.5) * len * 0.5
+		pts.append(q)
+	_layer.draw_polyline(pts, col, w, true)
+
+func _crackle(c: Vector2, ln: float, k: float, a: float) -> void:
+	var f := floorf(k * 60.0)
+	var w := maxf(1.2, ln / 170.0)
+	for i in 4:
+		var sd := f * 3.1 + float(i) * 11.7
+		var ang := _rnd(sd) * TAU
+		var col := GOLD_HI if int(f + float(i)) % 3 == 0 else GOLD
+		_bolt(c, Vector2(cos(ang), sin(ang)), ln * (0.1 + 0.12 * _rnd(sd + 1.0)), sd, Color(col, a), w)
+	_layer.draw_circle(c, ln * 0.03, Color(GOLD_HI, 0.5 * a), true, -1.0, true)
+
+func _draw_charge() -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var ln: float = info["size"].y
+	var tip := _spear_tip()
+	var butt := spr.transform * (Vector2(info["pivot"].x, 2.0) + spr.offset)
+	var mid := spr.position.lerp(tip, 0.72)
+	if _ck < _last_k:
+		_sweep_t.clear()
+		_sweep_m.clear()
+		_trail_s.clear()
+	_last_k = _ck
+	# charge: lightning round the head and the butt
+	if _ck >= 0.06 and _ck < 0.4:
+		var a := smoothstep(0.06, 0.12, _ck) * (1.0 - smoothstep(0.36, 0.4, _ck))
+		_crackle(tip, ln, _ck, a)
+		_crackle(butt, ln * 0.7, _ck + 0.5, a * 0.8)
+	# the sweep: a filled golden crescent between the tip and the shaft
+	if _ck >= 0.34 and _ck <= 0.5:
+		_sweep_t.append(tip)
+		_sweep_m.append(mid)
+	if _sweep_t.size() > 2 and _ck < 0.6:
+		var fade := 1.0 - smoothstep(0.5, 0.6, _ck)
+		var outer := _smooth(_sweep_t)
+		var inner := _smooth(_sweep_m)
+		# brightest at the head of the swing, fading towards its tail
+		var n := mini(outer.size(), inner.size())
+		for i in range(1, n):
+			var q := float(i) / float(n)
+			var c := GOLD.lerp(GOLD_HI, q)
+			_layer.draw_colored_polygon(PackedVector2Array([outer[i - 1], outer[i], inner[i], inner[i - 1]]), Color(c, 0.7 * q * q * fade))
+		for i in range(1, outer.size()):
+			var q2 := float(i) / float(outer.size())
+			_layer.draw_line(outer[i - 1], outer[i], Color(1, 1, 1, 0.95 * q2 * fade), maxf(2.0, ln / 60.0) * q2 + 1.0, true)
+		for i in range(2, outer.size(), 6):
+			_bolt(outer[i], (outer[i] - outer[i - 1]).normalized().rotated(-0.6), ln * 0.12, float(i) + floorf(_ck * 50.0), Color(GOLD, 0.8 * fade), maxf(1.2, ln / 200.0))
+	# the whirl in front: golden speed lines
+	if _ck >= 0.48 and _ck <= 0.66:
+		_trail_s.append(tip)
+		while _trail_s.size() > 12:
+			_trail_s.pop_front()
+	if _ck >= 0.48 and _ck < 0.74:
+		var f2 := 1.0 - smoothstep(0.66, 0.74, _ck)
+		var path := _smooth(_trail_s)
+		_streaks(path, ln * 1.5, f2, GOLD)
+		_streaks(path, ln * 0.7, f2 * 0.8, GOLD_HI)
+	# the drive: lines, rings and bolts down the line
+	if _ck >= 0.68 and _ck < 0.9:
+		var q := (_ck - 0.68) / 0.22
+		_thrust_fx(tip, ln, q, GOLD_HI)
+		var d := (tip - spr.position).normalized()
+		for i in 3:
+			_bolt(tip + d * ln * 0.05 * float(i), d.rotated((float(i) - 1.0) * 0.35), ln * (0.3 + 0.2 * q), floorf(_ck * 50.0) + float(i) * 5.0, Color(GOLD, 0.9 * (1.0 - q)), maxf(1.2, ln / 170.0))

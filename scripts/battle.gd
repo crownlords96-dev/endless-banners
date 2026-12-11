@@ -717,6 +717,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.3 and dxs > -4.0 and dy <= DEPTH_HIT
 		"slam":
 			return adx <= reach * 2.0 and dy <= DEPTH_HIT * 1.8
+		"charge":
+			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
 	return _in_reach(a, tg, reach)
 
 ## Interrupt the foe: its wind-up is cancelled and it stands dazed for s seconds.
@@ -744,6 +746,12 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	var old_el := String(a.get("el", ""))
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
+	if kind == "charge":
+		await _charge_move(a, tg, mv, mult)
+		a["el"] = old_el
+		a["mp"] = {}
+		cur_act = ""
+		return
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
@@ -841,6 +849,38 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = old_el
 	a["mp"] = {}
 	cur_act = ""
+
+## A posed move the rig draws itself (Rig.move_pose("charge")): charge up,
+## a sweep that hits at k 0.46, then the drive through at k 0.74.
+const CHARGE_T := 1.6
+func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var dir := float(a["face"])
+	var step := 0.0
+	a["mp"] = {"n": "charge", "t0": t, "d": CHARGE_T}
+	Sfx.play("dodge")
+	var done := 0.0
+	for hk in [0.46, 0.74]:
+		await _wait(CHARGE_T * (hk - done))
+		done = hk
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		# turn to the foe and close in for each hit (a foe may have moved)
+		dir = _dir_to(a, tg)
+		a["face"] = dir
+		step = clampf(absf(float(tg["x"]) - float(a["x"])) - _reach(a) * 0.85, 0.0, 14.0 * sc)
+		if step > 0.0:
+			a["x"] = _clamp_pos(Vector2(float(a["x"]) + dir * step, float(a["y"]))).x
+		Sfx.play("swing")
+		shake = maxf(shake, 4.0 if hk < 0.5 else 6.0)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult, true)
+			_impact(tg, r)
+			if r["d"] > 0 and mv.has("stun") and hk > 0.5:
+				_stun(tg, float(mv["stun"]))
+		else:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(CHARGE_T * (1.0 - done))
 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:

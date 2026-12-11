@@ -346,9 +346,13 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			edge = Color(0.1, 0.22, 0.08)
 			mid = Color(0.32, 0.55, 0.2)
 		"m1", "m2":
-			if String(Moves.find(_move_id(act)).get("fx", "")) == "water":
+			var mfx := String(Moves.find(_move_id(act)).get("fx", ""))
+			if mfx == "water":
 				edge = Color(0.03, 0.12, 0.3)
 				mid = Color(0.2, 0.52, 0.95)
+			elif mfx == "gold":
+				edge = Color(0.36, 0.22, 0.04)
+				mid = Color(0.95, 0.72, 0.25)
 			else:
 				edge = Color(0.1, 0.12, 0.32)
 				mid = Color(0.55, 0.78, 1.0)

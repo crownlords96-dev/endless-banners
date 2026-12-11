@@ -12,7 +12,9 @@ extends RefCounted
 ##   wave  rolls along the ground lane      rise  rising cut that stuns
 ##   sky   bolt from the sky, sure hit      beam  piercing line along the lane
 ##   slam  overhead blow with a wide ring
-## fx: "water" or "storm" (the look of the effect); el: element used by the hits.
+##   charge  posed weapon move drawn by the rig (Rig.move_pose("charge")):
+##           charge up, sweep (hit 1), drive through (hit 2)
+## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
 ## Original moves and art, inspired by the reference sheets Yahya sends.
 ## Every weapon has its own moves: the blue water and lightning moves are for the
 ## sword (Knight, Infantry). Spear, bow and hammer moves come from their own sheets.
@@ -37,6 +39,9 @@ const TREES := {
 		{"id": "static_edge", "n": "Static Edge", "tier": 1, "kind": "fan", "fx": "storm", "el": "lightning", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Four fast cuts that leave sparks in the air."},
 		{"id": "maelstrom_blade", "n": "Maelstrom Blade", "tier": 2, "kind": "spin", "fx": "water", "el": "ice", "mult": 0.75, "hits": 6, "cost": 5, "cd": 9.0, "heal": 0.12, "d": "A roaring whirlpool, six hits. Heals you a little."},
 		{"id": "heaven_splitter", "n": "Heaven Splitter", "tier": 2, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Raise your sword and split the sky over the foe."},
+	],
+	"spears": [
+		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
 	],
 }
 
