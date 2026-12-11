@@ -51,6 +51,7 @@ func _run() -> void:
 	var rigs := []
 	for i in ids.size():
 		var r := Rig.new()
+		r.dyn_dt = 0.05
 		r.build(ids[i])
 		if i < blades.size():
 			r.set_weapon(load(blades[i]))

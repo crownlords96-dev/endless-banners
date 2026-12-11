@@ -59,6 +59,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var n := String(p["n"])
 		if n.ends_with("_b") or n == "shield":
 			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
+		if DYN.has(n):
+			_flow_setup(s, Rect2(r[0], r[1], r[2], r[3]), pv, DYN[n], tex)
 		add_child(s)
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": Vector2(p["at"][0], p["at"][1]), "size": Vector2(r[2], r[3])}
 	var left: Array = parts.keys()
@@ -71,6 +73,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	ang.clear()
 	for n in order:
 		ang[n] = 0.0
+	_sp.clear()
 	# rest pose: height from the body alone (a spear hanging down does not count)
 	var w := _solve(Vector2.ZERO)
 	var top := INF
@@ -726,6 +729,7 @@ func _place(dx: float, lift: float) -> void:
 		s.scale = Vector2.ONE
 	for n in _drop:
 		_place_drop(n, _drop[n])
+	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
 	if _layer != null:
@@ -1077,6 +1081,11 @@ func _knock(k: float) -> Vector2:
 	_arms_idle(0.0, 0.0)
 	var back := smoothstep(0.9, 1.0, k)
 	var r := _body_row(_key_at(keys, k), 1.0 - back)
+	# sword and shield fly out of the hands, then come back as he rises
+	var up := clampf((0.93 - k) / 0.13, 0.0, 1.0)
+	if kind != "bow":
+		_drop_item("weapon", minf((k - 0.05) / 0.33, up), -175.0, PI / 2.0 + 0.1, 1.0, 220.0, -2.0)
+	_drop_item("shield", minf((k - 0.06) / 0.3, up), 110.0, 0.0, 0.42, 150.0, 1.0)
 	if back < 0.5:
 		_wt.erase("shield")
 		# the blade flails behind, lies flat over the head, then swings
@@ -1122,13 +1131,15 @@ func _die(k: float) -> Vector2:
 			[1.0, -1.58, 0.25, 1.4, -0.05, -1.5, 0.0, -1.72, 0.3, -1.6, 0.25, -22.0, 0.0],
 		]
 		if kind != "bow":
-			_drop_item("weapon", (k - 0.08) / 0.22, 170.0, -PI / 2.0 - 0.15, 1.0)
-		_drop_item("shield", (k - 0.12) / 0.22, 90.0, 0.0, 0.42)
+			_drop_item("weapon", (k - 0.06) / 0.4, -190.0, PI / 2.0 + 0.1, 1.0, 230.0, 2.0)
+		_drop_item("shield", (k - 0.08) / 0.36, 120.0, 0.0, 0.42, 160.0, -1.0)
 	return _body_row(_key_at(keys, k), 1.0)
 
-func _drop_item(n: String, u: float, x: float, rot: float, squash: float) -> void:
+## u 0..1 = in the hand .. on the ground; hop = height of the throw (atlas
+## px), turns = whole spins on the way.
+func _drop_item(n: String, u: float, x: float, rot: float, squash: float, hop := 40.0, turns := 0.0) -> void:
 	if parts.has(n) and u > 0.0:
-		_drop[n] = [minf(1.0, u), x * size, rot, squash]
+		_drop[n] = [minf(1.0, u), x * size, rot, squash, hop, turns]
 
 ## A dropped item leaves the hand, turns as it flies and lands flat on the
 ## ground (a shield lies as a flattened disc).
@@ -1139,14 +1150,14 @@ func _place_drop(n: String, d: Array) -> void:
 	var s: Sprite2D = info["spr"]
 	var u: float = d[0]
 	var e := 1.0 - (1.0 - u) * (1.0 - u)
-	var rot := lerp_angle(s.rotation, float(d[2]), e)
+	var rot := lerp_angle(s.rotation, float(d[2]), e) + TAU * float(d[5]) * e
 	var sq := lerpf(1.0, float(d[3]), e)
 	var sz: Vector2 = info["size"]
 	var lo := -INF
 	for c in [Vector2.ZERO, Vector2(sz.x, 0.0), Vector2(0.0, sz.y), sz]:
 		lo = maxf(lo, ((c - info["pivot"]) * Vector2(1.0, sq)).rotated(rot).y)
 	var to := Vector2(float(d[1]), -lo)
-	var hop := sin(minf(1.0, u * 1.25) * PI) * 40.0 * size
+	var hop := sin(minf(1.0, u * 1.25) * PI) * float(d[4]) * size
 	if u >= 0.8:
 		hop = sin((u - 0.8) / 0.2 * PI) * 8.0 * size   # a small bounce
 	s.position = s.position.lerp(to, e) - Vector2(0.0, hop)
@@ -1234,3 +1245,107 @@ func _draw_clang() -> void:
 		var a0: Vector2 = p + d2 * r0 + Vector2(0.0, 60.0 * g * g * size)
 		_clang_node.draw_line(a0, a0 - d2 * 16.0 * size, Color(1.0, 0.75, 0.3, c), 3.0 * size)
 	_clang_node.draw_circle(p, (14.0 * c + 3.0) * size, white)
+
+
+# ---------------- hair, cape and cloth in motion ----------------
+## Parts whose loose ends trail behind the motion: [weight starts (0 top ..
+## 1 bottom of the part), full weight at, most it can move (part fraction),
+## flutter].
+const DYN := {
+	"head": [0.6, 0.0, 0.13, 0.6],     # hair, plume
+	"cape": [0.0, 1.0, 0.32, 1.2],
+	"torso": [0.62, 1.0, 0.1, 0.8],    # tunic hem, belt flaps
+}
+const FLOW_PAD := 24.0
+## Seconds per pose call when set (previews render at a fixed step).
+var dyn_dt := 0.0
+var _sp := {}         # part -> [offset, velocity, last position]
+var _last_ms := 0
+var _last_g := Vector2.INF
+
+static var _flow_shader: Shader
+
+static func _flow() -> Shader:
+	if _flow_shader == null:
+		_flow_shader = Shader.new()
+		_flow_shader.code = """
+shader_type canvas_item;
+uniform vec4 reg;          // the part's own rect, in texture UV
+uniform vec2 flow;         // how far the loose end trails, in part sizes
+uniform float amp = 0.0;   // flutter
+uniform float y0 = 0.0;
+uniform float y1 = 1.0;
+uniform float seed = 0.0;
+varying vec4 vc;
+void vertex() { vc = COLOR; }
+void fragment() {
+	vec2 r = (UV - reg.xy) / reg.zw;
+	float w = clamp((r.y - y0) / (y1 - y0), 0.0, 1.0);
+	w = w * w * (3.0 - 2.0 * w);
+	float wave = sin(r.y * 11.0 - TIME * 8.0 + seed) * amp * w;
+	vec2 sr = r - flow * w - vec2(wave, wave * 0.3);
+	vec4 c = vec4(0.0);
+	if (sr.x >= 0.0 && sr.y >= 0.0 && sr.x <= 1.0 && sr.y <= 1.0) {
+		c = texture(TEXTURE, reg.xy + sr * reg.zw);
+	}
+	COLOR = c * vc;
+}
+"""
+	return _flow_shader
+
+## Grow the sprite past its part (so a trailing end has room) and give it
+## the flow material.
+func _flow_setup(s: Sprite2D, r: Rect2, pv: Vector2, d: Array, tex: Texture2D) -> void:
+	var ts := Vector2(tex.get_width(), tex.get_height())
+	s.region_rect = r.grow(FLOW_PAD)
+	s.offset = -pv - Vector2(FLOW_PAD, FLOW_PAD)
+	var m := ShaderMaterial.new()
+	m.shader = _flow()
+	m.set_shader_parameter("reg", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.size.x / ts.x, r.size.y / ts.y))
+	m.set_shader_parameter("y0", float(d[0]))
+	m.set_shader_parameter("y1", float(d[1]))
+	m.set_shader_parameter("seed", randf() * TAU)
+	s.material = m
+
+## Springs: each loose end is pushed against the way its part moves (and
+## hangs toward the ground when the body lies down), overshoots and settles.
+func _flow_tick() -> void:
+	var now := Time.get_ticks_msec()
+	var dt := dyn_dt
+	if dt <= 0.0:
+		dt = clampf((now - _last_ms) / 1000.0, 0.001, 0.1)
+	_last_ms = now
+	var g := global_position
+	var move := Vector2.ZERO
+	if _last_g != Vector2.INF and is_inside_tree():
+		move = get_global_transform().affine_inverse().basis_xform(g - _last_g)
+	_last_g = g
+	for n in DYN:
+		if not parts.has(n):
+			continue
+		var info: Dictionary = parts[n]
+		var spr: Sprite2D = info["spr"]
+		var m := spr.material as ShaderMaterial
+		if m == null:
+			continue
+		var d: Array = DYN[n]
+		var sz: Vector2 = info["size"]
+		if not _sp.has(n):
+			_sp[n] = [Vector2.ZERO, Vector2.ZERO, spr.position]
+		var st: Array = _sp[n]
+		var vel: Vector2 = (spr.position - st[2] + move) / dt
+		if vel.length() > 6000.0:
+			vel = Vector2.ZERO          # a jump to a new pose, not motion
+		st[2] = spr.position
+		var lv := vel.rotated(-spr.rotation) / sz
+		var down := Vector2(0.0, 1.0).rotated(-spr.rotation) - Vector2(0.0, 1.0)
+		var mx: float = d[2]
+		var want := (-lv * 0.045 + down * 0.6 * mx).limit_length(mx)
+		var off: Vector2 = st[0]
+		var v: Vector2 = st[1]
+		v += ((want - off) * 140.0 - v * 13.0) * dt
+		off = (off + v * dt).limit_length(mx * 1.3)
+		st[0] = off
+		st[1] = v
+		m.set_shader_parameter("flow", off)
+		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))
