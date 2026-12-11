@@ -78,6 +78,10 @@ func build(id: String, tex: Texture2D = null) -> void:
 		bot = maxf(bot, pos.y - info["pivot"].y + info["size"].y)
 	ground = bot
 	height = (bot - top) / size
+	_str.clear()
+	_layer = null
+	if kind == "bow" and parts.has("weapon"):
+		_prep_bow(tex)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
@@ -318,6 +322,9 @@ func _arms_idle(s: float, br: float) -> void:
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
 func pose(a: String, k: float, time: float) -> void:
+	_hold = false
+	_nocked = false
+	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -416,16 +423,8 @@ func _attack(k: float) -> void:
 			_lean = lerpf(0.06 * wind, -0.22, st)
 			_dx = lerpf(-4.0 * wind, 16.0, st)
 		"bow":
-			var draw := clampf(k / 0.55, 0.0, 1.0) * (1.0 - back)
-			_a("uarm_f", lerpf(-0.25, -1.5, minf(1.0, draw * 2.0)))
-			_a("farm_f", lerpf(-0.55, -0.05, minf(1.0, draw * 2.0)))
-			_w("weapon", lerpf(0.2, 0.0, minf(1.0, draw * 2.0)))
-			_a("uarm_b", lerpf(0.1, -1.55, minf(1.0, draw * 2.0)))
-			_a("farm_b", lerpf(-0.4, -1.5 - 0.8 * draw, minf(1.0, draw * 2.0)))
-			if k > 0.6 and k < 0.8:
-				_a("farm_b", -0.9)
-			_lean = 0.05 * draw
-			_dx = -2.0 * draw
+			_bow_shot(k)
+			return
 		"sword":
 			# overhead chop: the arm rises over the front, the blade cocked
 			# back over the head, then cuts down and forward; the blade stays
@@ -460,6 +459,9 @@ func _attack(k: float) -> void:
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
+	_hold = false
+	_nocked = false
+	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -578,3 +580,161 @@ func _place(dx: float, lift: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
+	if _layer != null:
+		_layer.queue_redraw()
+
+# ---------------- the bow shot ----------------
+## The painted bowstring is lifted off the bow picture and drawn live, so the
+## back hand can pull it: reach to the quiver, nock, draw to the cheek, loose
+## (the string snaps and shivers), then ease back.
+var _str := {}        # top, bot (bow picture px), col, w
+var _layer: Node2D
+var _hold := false    # the back hand holds the string
+var _nocked := false  # an arrow sits on the string
+var _snap := 0.0      # string shiver after the loose
+
+## Bow shot keys: [k, uarm_f, farm_f, bow, uarm_b, farm_b, lean, dx]
+const SHOT := [
+	[0.0, -0.25, -0.55, 0.2, 0.1, -0.4, 0.0, 0.0],
+	[0.16, -0.75, -0.5, -0.45, -2.9, -2.5, 0.02, 0.0],
+	[0.32, -1.5, -0.1, 0.05, -1.35, -0.55, 0.0, 0.0],
+	[0.44, -1.6, -0.04, 0.0, -0.45, -1.8, 0.03, -0.5],
+	[0.56, -1.62, -0.02, 0.0, 0.45, -2.9, 0.06, -1.0],
+	[0.62, -1.56, -0.02, 0.0, 0.8, -2.95, 0.1, -3.0],
+	[0.76, -1.48, -0.05, 0.0, 0.6, -2.6, 0.06, -2.0],
+	[1.0, -0.25, -0.55, 0.2, 0.1, -0.4, 0.0, 0.0],
+]
+const LOOSE := 0.6
+
+func _bow_shot(k: float) -> void:
+	var i := 0
+	while i < SHOT.size() - 2 and k > float(SHOT[i + 1][0]):
+		i += 1
+	var a: Array = SHOT[i]
+	var b: Array = SHOT[i + 1]
+	var u := smoothstep(float(a[0]), float(b[0]), k)
+	_a("uarm_f", lerpf(a[1], b[1], u))
+	_a("farm_f", lerpf(a[2], b[2], u))
+	_w("weapon", lerpf(a[3], b[3], u))
+	_a("uarm_b", lerpf(a[4], b[4], u))
+	_a("farm_b", lerpf(a[5], b[5], u))
+	_lean = lerpf(a[6], b[6], u)
+	_dx = lerpf(a[7], b[7], u)
+	_hold = k > 0.3 and k < LOOSE
+	_nocked = k > 0.24 and k < LOOSE
+	if k >= LOOSE and k < LOOSE + 0.22:
+		var q := (k - LOOSE) / 0.22
+		_snap = sin(q * 26.0) * (1.0 - q)
+	# braced, wide and low while aiming
+	var e := smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.8, 1.0, k))
+	_a("thigh_f", -0.12 - 0.38 * e)
+	_a("shin_f", 0.12 + 0.55 * e)
+	_a("thigh_b", 0.14 + 0.4 * e)
+	_a("shin_b", 0.05 + 0.3 * e)
+	_a("head", 0.06 * e)
+	_a("cape", 0.1 + 0.15 * e)
+
+## Lift the painted string off the bow: on each row, a thin run on the string
+## side, set apart from the limb by a clear gap.
+func _prep_bow(tex: Texture2D) -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var img := tex.get_image()
+	if img == null:
+		return
+	if img.is_compressed():
+		img.decompress()
+	var r := Rect2i(spr.region_rect)
+	img = img.get_region(r)
+	var pv: Vector2 = info["pivot"]
+	var ys: Array = []
+	var xs := 0.0
+	var wsum := 0.0
+	var col := Color(0, 0, 0, 0)
+	var cn := 0.0
+	for y in img.get_height():
+		var x0 := -1
+		var x1 := -1
+		for x in int(pv.x) - 8:
+			if img.get_pixel(x, y).a > 0.08:
+				if x0 < 0:
+					x0 = x
+				x1 = x
+			elif x0 >= 0:
+				break
+		if x0 < 0 or x1 - x0 > 5:
+			continue
+		# the limb must start after a gap, or this is the bow tip itself
+		var gap := true
+		for x in range(x1 + 1, mini(x1 + 3, img.get_width())):
+			if img.get_pixel(x, y).a > 0.08:
+				gap = false
+		var far := false
+		for x in range(x1 + 3, img.get_width()):
+			if img.get_pixel(x, y).a > 0.08:
+				far = true
+				break
+		if not gap or not far:
+			continue
+		ys.append(y)
+		for x in range(x0, x1 + 1):
+			var c := img.get_pixel(x, y)
+			if c.a > 0.9:
+				col += c
+				cn += 1.0
+			img.set_pixel(x, y, Color(0, 0, 0, 0))
+		xs += (x0 + x1) * 0.5
+		wsum += 1.0
+	if ys.size() < img.get_height() / 3:
+		return
+	var it := ImageTexture.create_from_image(img)
+	spr.texture = it
+	spr.region_enabled = false
+	var sx := xs / wsum
+	_str = {"top": Vector2(sx, float(ys[0]) - 2.0), "bot": Vector2(sx, float(ys[ys.size() - 1]) + 2.0),
+		"col": (col / maxf(1.0, cn)) if cn > 0.0 else Color("#c9c0a8"), "len": float(img.get_height())}
+	_str["col"].a = 1.0
+	_layer = Node2D.new()
+	add_child(_layer)
+	_layer.draw.connect(_draw_string)
+
+func _bow_pt(p: Vector2) -> Vector2:
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	return spr.transform * (p + spr.offset)
+
+## Where the back hand pinches the string: near the end of the forearm.
+func _hand_pt() -> Vector2:
+	var info: Dictionary = parts["farm_b"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	return spr.transform * (Vector2(sz.x * 0.5, sz.y * 0.86) + spr.offset)
+
+func _draw_string() -> void:
+	if _str.is_empty() or not parts.has("farm_b"):
+		return
+	var top := _bow_pt(_str["top"])
+	var bot := _bow_pt(_str["bot"])
+	var grip: Vector2 = (parts["weapon"]["spr"] as Sprite2D).position
+	var ln: float = _str["len"]
+	var mid := (top + bot) * 0.5
+	var n := mid
+	if _hold:
+		n = _hand_pt()
+	elif _snap != 0.0:
+		n = mid + (mid - grip).normalized() * _snap * ln * 0.04
+	var w := maxf(1.2, ln / 150.0)
+	_layer.draw_polyline(PackedVector2Array([top, n, bot]), _str["col"], w, true)
+	if not _nocked:
+		return
+	var d := (grip - n).normalized()
+	var tail := n
+	var tip := grip + d * ln * 0.14
+	if tail.distance_to(grip) < ln * 0.2:
+		tail = grip - d * ln * 0.22
+	var aw := maxf(1.5, ln / 105.0)
+	_layer.draw_line(tail, tip, Color("#8a5a2b"), aw, true)
+	var hs := ln * 0.045
+	var side := Vector2(-d.y, d.x)
+	_layer.draw_colored_polygon(PackedVector2Array([tip + d * hs, tip + side * hs * 0.5, tip - side * hs * 0.5]), Color("#c8ccd4"))
+	for sgn in [-1.0, 1.0]:
+		_layer.draw_line(tail + d * hs * 0.4, tail - d * hs * 0.6 + side * sgn * hs * 0.5, Color("#e8e2d0"), aw * 0.8, true)

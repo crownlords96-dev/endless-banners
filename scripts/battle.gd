@@ -595,6 +595,12 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		var pa := _upos(a)
 		var pt := _upos(tg)
 		if c == "shooters":
+			# draw and loose (Rig bow shot: the string leaves the hand at k 0.6)
+			a["ld"] = 0.0
+			a["lunge"] = t
+			await _wait(0.34 * 0.6)
+			pa = _upos(a)
+			pt = _upos(tg)
 			arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22})
 			Sfx.play("bow")
 			await _wait(0.22)
@@ -753,6 +759,10 @@ func _foe_strike() -> void:
 		var z: Dictionary = zones[i]
 		var hit := _in_zone(p, z)
 		if c == "shooters":
+			# from the held nock (wind-up pose) straight into the draw and loose
+			e["ld"] = 0.0
+			e["lunge"] = t - 0.34 * 0.35
+			await _wait(0.34 * 0.25)
 			var pe := _upos(e)
 			var zc := _zone_centre(z)
 			arrows.append({"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18})
