@@ -79,8 +79,28 @@ const RAR_METAL := [
 
 static var _cache := {}
 
+# face: features of the hero's people (drawn art per class); hair colour that suits it
+const FACES := {
+	"western": ["Western", "ginger"],
+	"arab": ["Arab", "black"],
+	"persian": ["Persian", "black"],
+	"somali": ["Somali", "black"],
+	"chinese": ["Chinese", "black"],
+	"russian": ["Russian", "blond"],
+}
+const FACE_ORDER := ["arab", "persian", "somali", "chinese", "russian", "western"]
+# faces drawn with fair skin, which the skin colour choice can tint
+const FAIR_FACES := ["western", "russian", "chinese"]
+const BEARDS := {
+	"none": ["No beard", ""],
+	"stubble": ["Stubble", ""],
+	"goatee": ["Goatee", ""],
+	"short": ["Short beard", ""],
+	"full": ["Full beard", ""],
+}
+
 static func default_look() -> Dictionary:
-	return {"hair": "short", "hairc": "ginger", "skin": "fair", "outfit": "teal", "cloak": "none", "acc": "none", "helm": true}
+	return {"hair": "short", "hairc": "ginger", "skin": "fair", "outfit": "teal", "cloak": "none", "acc": "none", "helm": true, "face": "western", "beard": "none"}
 
 static func get_look() -> Dictionary:
 	if Data.S == null:
@@ -129,6 +149,41 @@ static func unit_art(id: String) -> Texture2D:
 	var tex: Texture2D = load(ART % id)
 	_cache[id] = tex
 	return tex
+
+# Beards are painted once on the knight (beard_<style>.png, cut at BEARD_FIT.beards)
+# and fitted onto each face: a knight pixel p lands at p * s + (dx, dy), at[id] = [dx, dy, s].
+const BEARD_FIT := {
+	"beards": {"stubble": [186, 60], "goatee": [200, 58], "short": [186, 56], "full": [186, 48]},
+	"at": {
+		"hero_infantry": [-68.0, 0.0, 1.0],
+		"hero_infantry_arab": [-71.0, 0.0, 1.0],
+		"hero_infantry_chinese": [-69.0, 0.0, 1.0],
+		"hero_infantry_persian": [-71.0, 0.0, 1.0],
+		"hero_infantry_russian": [-59.25, 1.4, 0.95],
+		"hero_infantry_somali": [-70.0, 0.0, 1.0],
+		"hero_knight": [0.0, 0.0, 1.0],
+		"hero_knight_arab": [0.0, 0.0, 1.0],
+		"hero_knight_chinese": [0.0, 0.0, 1.0],
+		"hero_knight_persian": [-2.0, 0.0, 1.0],
+		"hero_knight_russian": [0.0, 0.0, 1.0],
+		"hero_knight_somali": [0.0, 0.0, 1.0],
+		"hero_shooters": [3.75, 17.4, 0.95],
+		"hero_shooters_arab": [8.25, 17.96, 0.93],
+		"hero_shooters_chinese": [8.25, 17.96, 0.93],
+		"hero_shooters_persian": [8.25, 17.96, 0.93],
+		"hero_shooters_russian": [8.25, 17.96, 0.93],
+		"hero_shooters_somali": [8.25, 17.96, 0.93],
+		"hero_spears": [11.25, -1.4, 1.05],
+		"hero_spears_arab": [21.0, 1.0, 1.0],
+		"hero_spears_chinese": [21.0, 2.0, 1.0],
+		"hero_spears_persian": [11.25, -1.4, 1.05],
+		"hero_spears_russian": [10.25, -2.4, 1.05],
+		"hero_spears_somali": [15.75, 0.16, 1.03],
+	},
+}
+
+static func _beard_fit() -> Dictionary:
+	return BEARD_FIT
 
 static func has_art(id: String) -> bool:
 	return ResourceLoader.exists(ART % id)
@@ -315,15 +370,42 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var key := "art|%s|%s|%s" % [cls, str(look), str(gear)]
 	if _cache.has(key):
 		return _cache[key]
-	var im := unit_art("hero_" + cls).get_image()
+	var face := String(look.get("face", "western"))
+	var aid := "hero_" + cls
+	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
+		aid = "hero_%s_%s" % [cls, face]
+	var im := unit_art(aid).get_image()
 	im.convert(Image.FORMAT_RGBA8)
 	var w := im.get_width()
 	var h := im.get_height()
+	# beard: painted once on the knight, fitted onto each face (beard_fit.json),
+	# in hair colour (recoloured below with the hair)
+	var beard := String(look.get("beard", "none"))
+	var fit := _beard_fit()
+	if beard != "none" and has_art("beard_" + beard) and fit.get("at", {}).has(aid):
+		var bl := unit_art("beard_" + beard).get_image()
+		bl.convert(Image.FORMAT_RGBA8)
+		var at: Array = fit["at"][aid]
+		var org: Array = fit["beards"][beard]
+		var sc := float(at[2])
+		if not is_equal_approx(sc, 1.0):
+			bl.resize(maxi(1, roundi(bl.get_width() * sc)), maxi(1, roundi(bl.get_height() * sc)), Image.INTERPOLATE_BILINEAR)
+		if String(look.get("hairc", "ginger")) != "ginger":
+			var hcol := Color(HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])[1])
+			for by in bl.get_height():
+				for bx in bl.get_width():
+					var bc := bl.get_pixel(bx, by)
+					if bc.a > 0.0:
+						var nb := _shift(hcol, bc.s / 0.8, bc.v / 0.85)
+						nb.a = bc.a
+						bl.set_pixel(bx, by, nb)
+		var pos := Vector2i(roundi(float(org[0]) * sc + float(at[0])), roundi(float(org[1]) * sc + float(at[1])))
+		im.blend_rect(bl, Rect2i(Vector2i.ZERO, bl.get_size()), pos)
 	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
 	var sk: Array = SKINS.get(String(look.get("skin", "fair")), SKINS["fair"])
 	var of: Array = OUTFITS.get(String(look.get("outfit", "teal")), OUTFITS["teal"])
 	var do_hair := String(look.get("hairc", "ginger")) != "ginger"
-	var do_skin := String(look.get("skin", "fair")) != "fair"
+	var do_skin := String(look.get("skin", "fair")) != "fair" and face in FAIR_FACES
 	var do_fit := String(look.get("outfit", "teal")) != "teal"
 	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
 	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
@@ -333,6 +415,11 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		var trm := Color(of[3])
 		var hair := Color(hc[1])
 		var skin := Color(sk[1])
+		# darker faces have orange-brown skin close to the orange hair: keep the
+		# hair colour off the face, using the fair-skinned art of the class as a map
+		var face_mask := PackedByteArray()
+		if do_hair and not face in FAIR_FACES:
+			face_mask = _face_mask(cls, w, h)
 		for y in h:
 			for x in w:
 				var c := im.get_pixel(x, y)
@@ -349,7 +436,7 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 					nc = _shift(pan, ss / 0.5, vv / ART_PANTS[3])
 				elif do_fit and hh > 0.09 and hh < 0.18 and ss > 0.12 and ss < 0.5 and vv > 0.72:
 					nc = _shift(trm, ss / 0.3, vv / 0.9)
-				elif do_hair and fy < 0.32 and (hh < 0.11 or hh > 0.97) and ss > 0.5 and vv > 0.42:
+				elif do_hair and fy < 0.32 and (hh < 0.11 or hh > 0.97) and ss > 0.68 and vv > 0.42 and (face_mask.is_empty() or face_mask[y * w + x] == 0):
 					nc = _shift(hair, ss / 0.8, vv / 0.85)
 				elif do_skin and fy < 0.4 and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.5 and vv > 0.62:
 					nc = _shift(skin, ss / 0.38, vv / 0.93)
@@ -371,6 +458,39 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var tex := ImageTexture.create_from_image(im)
 	_cache[key] = tex
 	return tex
+
+## 1 where the face (skin) of this class's art is, grown by a few pixels.
+static func _face_mask(cls: String, w: int, h: int) -> PackedByteArray:
+	var key := "mask|%s|%d" % [cls, w]
+	if _cache.has(key):
+		return _cache[key]
+	var m := PackedByteArray()
+	m.resize(w * h)
+	var rid := "hero_%s_chinese" % cls
+	if not has_art(rid):
+		rid = "hero_" + cls
+	var ref := unit_art(rid).get_image()
+	ref.convert(Image.FORMAT_RGBA8)
+	var ox := (ref.get_width() - w) / 2
+	var lim := int(h * 0.4)
+	var hits: Array[Vector2i] = []
+	for y in mini(lim, ref.get_height()):
+		for x in w:
+			var rx := x + ox
+			if rx < 0 or rx >= ref.get_width():
+				continue
+			var c := ref.get_pixel(rx, y)
+			if c.a > 0.5 and c.h > 0.02 and c.h < 0.13 and c.s > 0.12 and c.s < 0.55 and c.v > 0.55:
+				hits.append(Vector2i(x, y))
+	for p in hits:
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var qx := p.x + dx
+				var qy := p.y + dy
+				if qx >= 0 and qy >= 0 and qx < w and qy < h:
+					m[qy * w + qx] = 1
+	_cache[key] = m
+	return m
 
 ## Target colour with the source pixel's shading (saturation and value ratios).
 static func _shift(t: Color, sk: float, vk: float) -> Color:

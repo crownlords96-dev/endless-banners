@@ -35,6 +35,7 @@ var fx_panel := ""
 var sel := ""
 var pick_cls := "knight"
 var draft_name := ""
+var draft_look := {}
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
@@ -1010,16 +1011,68 @@ func v_create() -> void:
 	add(box("[color=#f2b03a]%s[/color] · %s\nHealth %d · Attack %d · Defense %d · Crit %d%%\nWeapon: %s (%.2f attack speed)\nSkill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [
 		c["n"], c["tag"], c["hp"], c["atk"], c["def"], c["crit"], c["wt"], c["spd"], c["sk"], c["skd"],
 		Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	_create_looks()
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
 	add(r)
+
+## New heroes pick their looks: face, beard (optional), hair and outfit colours.
+func _create_looks() -> void:
+	if draft_look.is_empty():
+		draft_look = Look.default_look()
+	add(lbl("Your hero's look", 16, GOLD))
+	var none := {"weapon": -1, "armor": -1, "helm": -1, "charm": -1}
+	var tr := TextureRect.new()
+	tr.texture = Look.build(pick_cls, draft_look, none)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(300, 280)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.add_child(tr)
+	add(pc)
+	if pick_cls == "armored":
+		add(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
+	var groups := [["Face", "face", Look.FACE_ORDER, Look.FACES], ["Beard", "beard", Look.BEARDS.keys(), Look.BEARDS],
+		["Hair colour", "hairc", Look.HAIR_COLORS.keys(), Look.HAIR_COLORS], ["Outfit colour", "outfit", Look.OUTFITS.keys(), Look.OUTFITS]]
+	for gr in groups:
+		add(lbl(gr[0], 14, DIM))
+		var r := row()
+		var dict: Dictionary = gr[3]
+		for id in gr[2]:
+			var kind: String = gr[1]
+			var iid: String = id
+			if not Look.owned(kind, iid):
+				continue
+			var on: bool = String(draft_look.get(kind, "")) == iid
+			var b := btn(String(dict[iid][0]), func(): _draft_look(kind, iid), "grn" if on else "alt")
+			if kind == "hairc" or kind == "outfit":
+				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+				swi.fill(Color(dict[iid][1]))
+				b.icon = ImageTexture.create_from_image(swi)
+			r.add_child(b)
+		add(r)
+
+func _draft_look(kind: String, v: String) -> void:
+	draft_look[kind] = v
+	# a new face brings the hair colour of its people (still changeable)
+	if kind == "face":
+		draft_look["hairc"] = String(Look.FACES[v][1])
+		draft_look["skin"] = "fair"
+	Sfx.play("click")
+	v_create()
 
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
+	if not draft_look.is_empty():
+		Data.S["look"] = draft_look.duplicate()
+		draft_look = {}
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
 	set_view("hub")
@@ -1870,7 +1923,7 @@ func v_wardrobe() -> void:
 	var pv := _hero_preview(look, 280.0)
 	pv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add(pv)
-	var groups := [["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
+	var groups := [["Face", "face", Look.FACES], ["Beard", "beard", Look.BEARDS], ["Hair", "hair", Look.HAIR_STYLES], ["Hair colour", "hairc", Look.HAIR_COLORS], ["Skin", "skin", Look.SKINS],
 		["Outfit", "outfit", Look.OUTFITS], ["Cloak", "cloak", Look.CLOAKS], ["Accessory", "acc", Look.ACCS]]
 	for gr in groups:
 		add(lbl(gr[0], 14, DIM))
@@ -2428,6 +2481,18 @@ func _autotest(shots: bool) -> void:
 	Data.wipe()
 	v_create()
 	await _shot("02_create", shots)
+	pick_cls = "knight"
+	_draft_look("face", "arab")
+	_draft_look("beard", "full")
+	await get_tree().process_frame
+	scroll.scroll_vertical = 440
+	await _shot("02b_create_look_arab", shots)
+	_draft_look("face", "somali")
+	_draft_look("beard", "goatee")
+	await get_tree().process_frame
+	scroll.scroll_vertical = 440
+	await _shot("02c_create_look_somali", shots)
+	draft_look = {}
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
