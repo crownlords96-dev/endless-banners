@@ -58,6 +58,8 @@ func _ready() -> void:
 	hub.near_changed.connect(func(_id): render_bottom())
 	battle.changed.connect(_on_battle_changed)
 	battle.finished.connect(_on_finished)
+	battle.retreat_pressed.connect(_retreat)
+	battle.host = self
 	_build_ui()
 	social = preload("res://scripts/social_ui.gd").new(self)
 	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
@@ -705,32 +707,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/potion.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
 		return
-	if view == "battle" and not battle.p.is_empty():
-		var p: Dictionary = battle.p
-		var lg: Array = battle.log_lines.slice(maxi(0, battle.log_lines.size() - 2))
-		lg.reverse()
-		var logp := PanelContainer.new()
-		logp.add_theme_stylebox_override("panel", sb("#0b0e14cc", "#0b0e14cc", 0, 6))
-		logp.add_child(lbl("\n".join(lg), 14))
-		bottom.add_child(logp)
-		var bars := HBoxContainer.new()
-		bars.add_theme_constant_override("separation", 6)
-		var b1 := bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp")
-		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b2 := bar(p["en"], 5, "Energy %d/5" % p["en"], "en")
-		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bars.add_child(b1)
-		bars.add_child(b2)
-		bottom.add_child(bars)
-		var hb := _hotbar()
-		hb.add_child(_combo_mark(_hfx("slash", hot("res://assets/icons/strike.png", 1, "Strike", func(): battle.do_turn("strike"), not battle.can_act("strike"))), "strike"))
-		hb.add_child(_combo_mark(_hfx("ring", hot("res://assets/icons/heavy.png", 2, "Heavy", func(): battle.do_turn("heavy"), not battle.can_act("heavy"))), "heavy"))
-		hb.add_child(_combo_mark(_hfx("flash", hot("res://assets/icons/guard.png", 3, "Guard", func(): battle.do_turn("guard"), not battle.can_act("guard"))), "guard"))
-		hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls"], 4, Data.CL[p["cls"]]["sk"], func(): battle.do_turn("skill"), not battle.can_act("skill"), true)), "skill"))
-		if String(p.get("cls2", "")) != "":
-			hb.add_child(_combo_mark(_hfx("stars", hot("res://assets/icons/%s.png" % p["cls2"], 7, Data.CL[p["cls2"]]["sk"] + " (5)", func(): battle.do_turn("skill2"), not battle.can_act("skill2"), true)), "skill2"))
-		hb.add_child(_hfx("jelly", hot("res://assets/icons/potion.png", 5, "Potion x%d" % int(Data.S["potions"]), func(): battle.do_turn("potion"), not battle.can_act("potion"))))
-		hb.add_child(_hfx("wiggle", hot("res://assets/icons/flee.png", 6, "Retreat", _retreat, battle.busy)))
+	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
 
 ## Gold frame and a star on a hotbar move that would finish a combo.
 func _combo_mark(b: Button, a: String) -> Button:
@@ -806,6 +783,8 @@ func render_duel() -> void:
 	v1.add_child(head(String(p["name"]), 13))
 	v1.add_child(lbl(Data.CL[p["cls"]]["n"] + (" · Rallied" if p["buff"] > 0 else ""), 13, DIM))
 	v1.add_child(lbl(m["t"], 12, GOOD if m["k"] == "good" else (BAD if m["k"] == "bad" else DIM)))
+	v1.add_child(bar(p["hp"], p["max"], "HP %d/%d" % [p["hp"], p["max"]], "hp"))
+	v1.add_child(bar(p["en"], 5, "Energy %d/5" % p["en"], "en"))
 	if String(p.get("el", "")) != "":
 		v1.add_child(rt("Weapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""], 12))
 	c1.add_child(v1)
@@ -834,7 +813,7 @@ func render_duel() -> void:
 	v2.add_child(bar(e["en"], 5, "Energy %d/5" % e["en"], "en"))
 	if String(e.get("el", "")) != "":
 		v2.add_child(rt("%s · weak to %s" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))], 12))
-	if not battle.busy and e["hp"] > 0:
+	if e["hp"] > 0 and not battle.over:
 		v2.add_child(rt("Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()], 13))
 	c2.add_child(v2)
 	duel.add_child(c2)
@@ -957,14 +936,14 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
 
 func v_help() -> void:
 	var back_to := panel
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Duels.[/color] Each turn you see what your foe plans next. Strike deals 100% and gives +1 energy. Heavy Blow costs 2 for 190%. Guard takes 40% damage and gives +2 energy. Your skill costs 4. A Potion heals 40% but uses your turn. Keys 1 to 6 work too.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick on the left (or WASD and the arrow keys) and fight with the round buttons on the right, one thumb each. Before every attack the foe marks a [color=#ff6a5a]red zone[/color] on the ground: step out of it, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -2513,34 +2492,29 @@ func _autotest(shots: bool) -> void:
 	var losses := 0
 	for f in 6:
 		start_battle()
+		battle.autopilot = true
 		var guard := 0
-		while battle.p["hp"] > 0 and battle.e["hp"] > 0 and guard < 400:
+		var shot_done := f != 0 and f != 4
+		while battle.p["hp"] > 0 and battle.e["hp"] > 0 and guard < 20000:
 			guard += 1
-			if battle.busy:
-				await get_tree().process_frame
-				continue
-			var p: Dictionary = battle.p
-			var a := "strike"
-			if (f == 0 or f == 4) and battle.turn_no == 2:
+			if not shot_done and battle.e.get("st", "") == "wind" and battle.t > 1.0:
+				# freeze on a red warning zone for the screenshot
+				shot_done = true
 				Engine.time_scale = 1.0
 				battle.ts_base = 1.0
+				battle.autopilot = false
 				if f == 0:
 					battle.p["seq"] = ["guard"]
+					battle.p["seq_t"] = battle.t
 					if battle.combo_for("heavy").get("n", "") != "Riposte":
 						push_error("combo check failed")
 					render_all()
+				await get_tree().create_timer(0.3).timeout
 				await _shot("06_battle" if f == 0 else "09_boss_dungeon", shots)
+				battle.autopilot = true
 				Engine.time_scale = 8.0
 				battle.ts_base = 8.0
-			if p["hp"] < p["max"] * 0.3 and int(Data.S["potions"]) > 0:
-				a = "potion"
-			elif p["en"] >= 4:
-				a = "skill"
-			elif e_intent() in ["heavy", "skill"]:
-				a = "guard"
-			elif p["en"] >= 2:
-				a = "heavy"
-			await battle.do_turn(a)
+			await get_tree().process_frame
 		var w := 0
 		while panel != "result" and w < 600:
 			w += 1
@@ -2633,13 +2607,11 @@ func _autotest(shots: bool) -> void:
 	start_arena(Meta.ARENA_SIZE)
 	Engine.time_scale = 8.0
 	battle.ts_base = 8.0
+	battle.autopilot = true
 	var g2 := 0
-	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 400:
+	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 20000:
 		g2 += 1
-		if battle.busy:
-			await get_tree().process_frame
-			continue
-		await battle.do_turn("skill" if battle.p["en"] >= 4 else ("heavy" if battle.p["en"] >= 2 else "strike"))
+		await get_tree().process_frame
 	var w2 := 0
 	while panel != "result" and w2 < 600:
 		w2 += 1
@@ -2699,17 +2671,43 @@ func _autotest(shots: bool) -> void:
 	battle.p["en"] = 5
 	render_all()
 	await _shot("22_second_skill", shots)
+	# two fingers at once: hold the joystick to the right with one, tap Guard with the other
+	var px := float(battle.p["x"])
+	var sp: Vector2 = battle.pad.stick_pos()
+	var t0 := InputEventScreenTouch.new()
+	t0.index = 0
+	t0.position = sp
+	t0.pressed = true
+	Input.parse_input_event(t0)
+	var d0 := InputEventScreenDrag.new()
+	d0.index = 0
+	d0.position = sp + Vector2(45, 0)
+	Input.parse_input_event(d0)
+	var gb := Vector2.ZERO
+	for b in battle.pad.buttons():
+		if b["a"] == "guard":
+			gb = b["c"]
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 1
+	t1.position = gb
+	t1.pressed = true
+	Input.parse_input_event(t1)
+	await get_tree().create_timer(0.4).timeout
+	t1.pressed = false
+	Input.parse_input_event(t1)
+	t0.pressed = false
+	Input.parse_input_event(t0)
+	if float(battle.p["x"]) <= px + 5.0:
+		push_error("battle joystick did not move the hero")
+	if battle.cool_frac("guard") <= 0.0 and float(battle.p["cool"].get("guard", 0.0)) <= 0.0:
+		push_error("guard button did not fire while the joystick was held")
+	await get_tree().create_timer(0.5).timeout
 	await battle.do_turn("skill2")
 	if battle.p["cls"] != Data.S["cls"]:
 		push_error("class not restored after second skill")
+	battle.autopilot = true
 	var bw := 0
-	while panel != "result" and battle.p["hp"] > 0 and battle.e["hp"] > 0 and bw < 300:
-		bw += 1
-		if battle.busy:
-			await get_tree().process_frame
-			continue
-		await battle.do_turn("strike")
-	while panel != "result" and bw < 900:
+	while panel != "result" and bw < 20000:
 		bw += 1
 		await get_tree().process_frame
 	var save_copy: Dictionary = Data.S.duplicate(true)
