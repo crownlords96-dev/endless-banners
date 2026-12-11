@@ -1,37 +1,54 @@
-# Chat and profiles: server setup (Supabase)
+# Chat and profiles: server setup (Firebase)
 
-The game has world chat, private messages and player profiles. Until a server is
+The game has world chat, private messages and player profiles. Until Firebase is
 connected they run in **offline preview** (simulated players, nothing leaves the phone).
+The game talks to Firebase over its REST API, so no Android/iOS plugin is needed.
 
-## 1. Create the Supabase project (free)
-1. Sign up at https://supabase.com (GitHub or email login).
-2. **New project** → name `crown96`, pick a strong database password, region close to your players (e.g. Frankfurt or Mumbai for the Middle East).
-3. Free plan is enough to start. Note: free projects pause after a week with no activity; upgrade to Pro (about $25/month) once the game is live.
+## 1. Create the project (free "Spark" plan to start)
+1. Open https://console.firebase.google.com with your Google account.
+2. **Create a project** → name `crown96` → Google Analytics can stay off → Create.
 
 ## 2. Turn on anonymous sign-in
-Authentication → Sign In / Providers → enable **Allow anonymous sign-ins**.
+Build → **Authentication** → Get started → Sign-in method → **Anonymous** → Enable → Save.
 (Each install gets its own account automatically, no email needed.)
 
-## 3. Create the tables
-SQL Editor → New query → paste all of `supabase/schema.sql` → **Run**.
+## 3. Create the database
+Build → **Firestore Database** → Create database → choose a location close to your players
+(for example `me-central1` Doha / `europe-west1`) → start in **production mode**.
 
-## 4. Connect the game
-Project Settings → API (or "Data API"): copy the **Project URL** and the **anon / publishable key**
-into `scripts/social.gd`:
+## 4. Paste the security rules
+Firestore Database → **Rules** → replace everything with the contents of `firebase/firestore.rules` → **Publish**.
+
+## 5. Auto-delete old messages (keeps the bill small)
+Firestore Database → **TTL** (Time-to-live) → Create policy → collection group `messages`, field `exp`.
+Messages are deleted about 7 days after they are sent.
+
+## 6. Send the two values
+Project settings (gear icon) → General → **Project ID**, and under "Your apps" add a **Web app** (</> icon,
+any nickname) to get the **apiKey**. They go into `scripts/social.gd`:
 
 ```gdscript
-const SUPABASE_URL := "https://xxxx.supabase.co"
-const SUPABASE_ANON_KEY := "eyJ..."
+const FIREBASE_API_KEY := "AIza..."
+const FIREBASE_PROJECT_ID := "crown96-xxxxx"
 ```
 
-The anon key is meant to be public; row level security in `schema.sql` protects the data.
-Never put the `service_role` key in the game.
+The web API key is meant to be public; `firestore.rules` protects the data.
+
+## Costs
+The free Spark plan covers about 50,000 reads and 20,000 writes a day. When the game grows,
+switch to **Blaze** (pay as you go): about $0.03 per 100,000 reads and $0.09 per 100,000 writes.
+Set a **budget alert** in Google Cloud billing when you do.
 
 ## Moderation
-- In the game: bad words, links, emails and phone numbers are hidden; spam is rate limited;
-  players can report and block. Players must accept the chat rules first.
-- On the server: Table Editor → `reports` shows every report. To ban a player, add a row to
-  `banned` with their `user_id` (leave `until` empty for permanent). To delete a message,
-  delete its row in `messages`.
-- Google Play requires this for apps with user chat: in Play Console, answer the
-  "User-generated content" questions in App content and keep the reports table checked.
+- In the game: bad words, links, emails and phone numbers are hidden; spam is rate limited
+  (also enforced by the rules: one message every 1.5 s); players must accept the chat rules;
+  players can **Report** and **Block**.
+- In the console: Firestore → `reports` lists every report (reason, message, player id).
+  To **ban** a player, create a document in collection `banned` with the player's id as the
+  document ID (any field, e.g. `reason`). To delete a message, delete its document under
+  `rooms/global/messages` or `dms/<pair>/messages`.
+- Google Play: in Play Console → App content, answer the "User-generated content" questions.
+
+## Testing locally (developers)
+`firebase emulators:start --only auth,firestore --project demo-crown96`, then run the game with
+`CROWN96_EMULATOR=127.0.0.1`. `tests/social_emulator_test.gd` is an end-to-end chat test.

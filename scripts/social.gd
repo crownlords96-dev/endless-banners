@@ -1,15 +1,16 @@
 extends Node
 ## Player profiles and chat (world chat + private messages). Autoloaded as "Social".
 ##
-## Backend: Supabase (free tier). Fill SUPABASE_URL and SUPABASE_ANON_KEY below
-## after creating the project (see SOCIAL_SETUP.md). The anon key is a public
-## key by design; the database is protected by row level security.
+## Backend: Firebase (Anonymous Authentication + Cloud Firestore), used through
+## their REST APIs, so no Android/iOS plugin is needed. Fill FIREBASE_API_KEY and
+## FIREBASE_PROJECT_ID after creating the project (see SOCIAL_SETUP.md). The web
+## API key is public by design; data is protected by firestore.rules.
 ##
 ## While the two values are empty the game runs in OFFLINE PREVIEW mode: chat
 ## works locally with a few simulated players so the screens can be tested.
 
-const SUPABASE_URL := ""
-const SUPABASE_ANON_KEY := ""
+const FIREBASE_API_KEY := ""
+const FIREBASE_PROJECT_ID := ""
 
 signal changed(what: String)
 
@@ -17,8 +18,11 @@ const STATE_PATH := "user://social.json"
 const MAX_MSG := 200
 const MAX_BIO := 120
 const MAX_NAME := 16
-const POLL_SEC := 4.0
+const TICK_SEC := 2.0
+const POLL_OPEN := 6.0     # seconds between checks while a chat is open
+const POLL_INBOX := 60.0   # seconds between private-inbox checks while chat is closed
 const KEEP := 80
+const KEEP_DAYS := 7       # messages expire after this (Firestore TTL on "exp")
 
 ## Avatar icons. "req" = unlock rule: {"lvl": n} hero level, {"best": n} best stage.
 const ICONS := [
@@ -74,23 +78,29 @@ const BOT_LINES := [
 const BOT_REPLIES := ["Hey! Good luck on your run.", "Nice to meet you!", "Sure, ask away.", "Haha same here.", "See you in the arena!"]
 
 var st := {}            # persisted state
-var msgs := {}          # channel -> Array of message dicts
+var msgs := {}          # channel -> Array of message dicts (sorted by t)
 var profiles := {}      # player id -> profile dict (cache)
 var status := "offline" # offline | connecting | online | error
-var active := ""        # channel the player is looking at ("" = chat closed)
+var active := ""        # channel the player is looking at ("" = chat closed, "private" = inbox)
 var last_err := ""
-var _last_id := {}      # channel -> highest message id seen (online)
-var _dm_last := 0
 var _timer: Timer
 var _sent: Array = []   # timestamps of own messages (spam guard)
 var _muted_until := 0.0
-var _busy := 0
-var _ticks := 0
+var _next_poll := 0.0
+var _next_inbox := 0.0
+var _refreshing := false
+var _key := FIREBASE_API_KEY
+var _project := FIREBASE_PROJECT_ID
+var _fs_host := "https://firestore.googleapis.com"
+var _auth_host := "https://identitytoolkit.googleapis.com"
+var _token_host := "https://securetoken.googleapis.com"
+var _dm_seen := {}      # pair id -> "updated" time already fetched
 
 func _ready() -> void:
+	_setup_endpoints()
 	_load()
 	_timer = Timer.new()
-	_timer.wait_time = POLL_SEC
+	_timer.wait_time = TICK_SEC
 	_timer.autostart = true
 	_timer.timeout.connect(_tick)
 	add_child(_timer)
@@ -100,7 +110,17 @@ func _ready() -> void:
 		_seed_mock()
 
 func online_mode() -> bool:
-	return SUPABASE_URL != "" and SUPABASE_ANON_KEY != ""
+	return _key != "" and _project != ""
+
+## Local testing against the Firebase emulator: set CROWN96_EMULATOR=127.0.0.1
+func _setup_endpoints() -> void:
+	var emu := OS.get_environment("CROWN96_EMULATOR")
+	if emu != "":
+		_key = "emulator-key"
+		_project = "demo-crown96"
+		_fs_host = "http://%s:8080" % emu
+		_auth_host = "http://%s:9099/identitytoolkit.googleapis.com" % emu
+		_token_host = "http://%s:9099/securetoken.googleapis.com" % emu
 
 # ---------------------------------------------------------------- state
 func _load() -> void:
@@ -114,7 +134,7 @@ func _load() -> void:
 				for k in d:
 					st[k] = d[k]
 	if String(st["local_id"]) == "":
-		st["local_id"] = "local-%08x" % (randi() & 0x7fffffff)
+		st["local_id"] = "local%08x" % (randi() & 0x7fffffff)
 	if not online_mode() and typeof(st["mock"]) == TYPE_DICTIONARY:
 		for ch in st["mock"]:
 			msgs[ch] = st["mock"][ch]
@@ -131,6 +151,7 @@ func reset() -> void:
 		DirAccess.remove_absolute(STATE_PATH)
 	msgs = {}
 	profiles = {}
+	_dm_seen = {}
 	_load()
 	if not online_mode():
 		_seed_mock()
@@ -227,12 +248,11 @@ func profile_of(id: String) -> Dictionary:
 func fetch_profile(id: String) -> void:
 	if not online_mode() or status != "online" or id == my_id():
 		return
-	_rest("GET", "/rest/v1/profiles?id=eq.%s&select=*" % id.uri_encode(), null, func(code: int, data):
-		if code == 200 and typeof(data) == TYPE_ARRAY and data.size() > 0:
-			var p: Dictionary = data[0]
-			profiles[id] = {"id": id, "name": String(p.get("name", "Player")), "cls": String(p.get("cls", "knight")),
-				"icon": String(p.get("icon", "knight")), "frame": String(p.get("frame", "wood")), "lvl": int(p.get("lvl", 1)),
-				"best": int(p.get("best", 0)), "bio": String(p.get("bio", ""))}
+	_fs("GET", "/profiles/" + id, null, func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY:
+			var p := _decode(data)
+			p["id"] = id
+			profiles[id] = p
 			changed.emit("profile"))
 
 func push_profile() -> void:
@@ -240,8 +260,7 @@ func push_profile() -> void:
 		return
 	var p := me()
 	p.erase("id")
-	p["id"] = my_id()
-	_rest("POST", "/rest/v1/profiles", p, func(_c: int, _d): pass, ["Prefer: resolution=merge-duplicates"])
+	_fs("PATCH", "/profiles/" + my_id(), {"fields": _encode(p)}, func(_c: int, _d): pass)
 
 # ---------------------------------------------------------------- moderation
 func _norm(word: String) -> String:
@@ -316,8 +335,9 @@ func report(player_id: String, msg: Dictionary, reason: String) -> void:
 		st["reported"].append(key)
 	_save()
 	if online_mode() and status == "online":
-		_rest("POST", "/rest/v1/reports", {"target": player_id, "message_id": msg.get("id", null), "body": String(msg.get("body", "")),
-			"reason": reason}, func(_c: int, _d): pass)
+		var rep := {"reporter": my_id(), "target": player_id, "msg": String(msg.get("id", "")),
+			"room": String(msg.get("ch", "")), "body": String(msg.get("body", "")), "reason": reason}
+		_commit([_create_w("/reports/" + _rand_id(), rep)], func(_c: int, _d): pass)
 
 func rules_ok() -> bool:
 	return bool(st["rules_ok"])
@@ -333,6 +353,9 @@ func dm_channel(other: String) -> String:
 	a.sort()
 	return "dm:%s:%s" % [a[0], a[1]]
 
+func _pair(ch: String) -> String:
+	return ch.substr(3).replace(":", "_")
+
 func dm_other(ch: String) -> String:
 	var p := ch.split(":")
 	if p.size() < 3:
@@ -347,17 +370,17 @@ func messages(ch: String) -> Array:
 	return out
 
 func unread(ch: String) -> int:
-	var lr := int(st["last_read"].get(ch, 0))
+	var lr := float(st["last_read"].get(ch, 0.0))
 	var n := 0
 	for m in messages(ch):
-		if int(m["id"]) > lr and String(m["from"]) != my_id():
+		if float(m["t"]) > lr and String(m["from"]) != my_id():
 			n += 1
 	return n
 
 func mark_read(ch: String) -> void:
 	var a: Array = msgs.get(ch, [])
 	if a.size() > 0:
-		st["last_read"][ch] = int(a[a.size() - 1]["id"])
+		st["last_read"][ch] = float(a[a.size() - 1]["t"])
 		_save()
 
 func dm_unread() -> int:
@@ -399,22 +422,21 @@ func send(ch: String, text: String) -> String:
 	if now < _muted_until:
 		return "Slow down. You can chat again in %ds." % int(ceil(_muted_until - now))
 	_sent = _sent.filter(func(t): return now - float(t) < 10.0)
-	if _sent.size() > 0 and now - float(_sent[_sent.size() - 1]) < 1.5:
+	if _sent.size() > 0 and now - float(_sent[_sent.size() - 1]) < 1.6:
 		return "Slow down a little."
 	if _sent.size() >= 5:
 		_muted_until = now + 30.0
 		return "Too many messages. Wait 30 seconds."
+	var body := clean(text)
 	for m in messages(ch).slice(-3):
-		if String(m["from"]) == my_id() and String(m["body"]) == clean(text) and now - float(m["t"]) < 30.0:
+		if String(m["from"]) == my_id() and String(m["body"]) == body and now - float(m["t"]) < 30.0:
 			return "You already sent that."
 	_sent.append(now)
-	var body := clean(text)
 	var p := me()
 	if online_mode():
 		if status != "online":
 			return "Not connected yet."
-		_rest("POST", "/rest/v1/messages", {"channel": ch, "body": body, "name": p["name"], "cls": p["cls"], "icon": p["icon"],
-			"frame": p["frame"], "lvl": p["lvl"]}, _on_sent, ["Prefer: return=minimal"])
+		_send_online(ch, p, body)
 		return ""
 	_add_local(ch, p, body)
 	if ch.begins_with("dm:"):
@@ -423,31 +445,32 @@ func send(ch: String, text: String) -> String:
 			get_tree().create_timer(2.5).timeout.connect(func(): _add_local(ch, profile_of(other), BOT_REPLIES[randi() % BOT_REPLIES.size()]))
 	return ""
 
-func _on_sent(code: int, _d) -> void:
-	if code >= 300:
-		last_err = "Message not sent."
-		changed.emit("error")
-	else:
-		_poll()
-
 func _add_local(ch: String, p: Dictionary, body: String) -> void:
-	var m := {"id": int(st["next_id"]), "ch": ch, "from": String(p["id"]), "name": String(p["name"]), "cls": String(p["cls"]),
+	var m := {"id": "m%d" % int(st["next_id"]), "ch": ch, "from": String(p["id"]), "name": String(p["name"]), "cls": String(p["cls"]),
 		"icon": String(p["icon"]), "frame": String(p["frame"]), "lvl": int(p["lvl"]), "body": body, "t": Time.get_unix_time_from_system()}
 	st["next_id"] = int(st["next_id"]) + 1
 	_append(ch, m)
 	_save()
 	changed.emit(ch)
 
-func _append(ch: String, m: Dictionary) -> void:
+## Adds a message if new. Returns true when it was added.
+func _append(ch: String, m: Dictionary) -> bool:
 	if not msgs.has(ch):
 		msgs[ch] = []
 	var a: Array = msgs[ch]
+	for x in a:
+		if String(x["id"]) == String(m["id"]):
+			return false
 	a.append(m)
+	a.sort_custom(func(x, y): return float(x["t"]) < float(y["t"]))
 	if a.size() > KEEP:
 		msgs[ch] = a.slice(a.size() - KEEP)
-	if String(m["from"]) != my_id() and not profiles.has(String(m["from"])) and not String(m["from"]).begins_with("bot-"):
-		profiles[String(m["from"])] = {"id": m["from"], "name": m["name"], "cls": m["cls"], "icon": m["icon"], "frame": m["frame"],
-			"lvl": m["lvl"], "best": 0, "bio": ""}
+	var from := String(m["from"])
+	if from != my_id() and not from.begins_with("bot-"):
+		var old: Dictionary = profiles.get(from, {})
+		profiles[from] = {"id": from, "name": m["name"], "cls": m["cls"], "icon": m["icon"], "frame": m["frame"],
+			"lvl": m["lvl"], "best": old.get("best", 0), "bio": old.get("bio", "")}
+	return true
 
 func ago(t: float) -> String:
 	var d := int(Time.get_unix_time_from_system() - t)
@@ -467,131 +490,317 @@ func _seed_mock() -> void:
 	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming gems?", "gg, just cleared a boss"]
 	for i in lines.size():
 		var b: Dictionary = BOTS[i % BOTS.size()]
-		var m := {"id": int(st["next_id"]), "ch": "global", "from": b["id"], "name": b["name"], "cls": b["cls"], "icon": b["icon"],
+		var m := {"id": "m%d" % int(st["next_id"]), "ch": "global", "from": b["id"], "name": b["name"], "cls": b["cls"], "icon": b["icon"],
 			"frame": b["frame"], "lvl": b["lvl"], "body": lines[i], "t": now - (lines.size() - i) * 140.0}
 		st["next_id"] = int(st["next_id"]) + 1
 		_append("global", m)
 	_save()
 
 func _tick() -> void:
-	if online_mode():
-		_ticks += 1
-		if status == "online" and (active != "" or _ticks % 4 == 0):
-			_poll()
+	if not online_mode():
+		if active == "global" and randf() < 0.15:
+			var b: Dictionary = BOTS[randi() % BOTS.size()]
+			_add_local("global", b, BOT_LINES[randi() % BOT_LINES.size()])
 		return
-	if active == "global" and randf() < 0.3:
-		var b: Dictionary = BOTS[randi() % BOTS.size()]
-		_add_local("global", b, BOT_LINES[randi() % BOT_LINES.size()])
+	if status != "online":
+		return
+	var now := Time.get_unix_time_from_system()
+	if now > float(st["exp"]) - 120.0:
+		_refresh()
+		return
+	if active != "" and now >= _next_poll:
+		_next_poll = now + POLL_OPEN
+		if active == "global":
+			_poll_room("global")
+		elif active.begins_with("dm:"):
+			_poll_dm(active)
+		_poll_inbox()
+	elif now >= _next_inbox:
+		_next_inbox = now + POLL_INBOX
+		_poll_inbox()
 
-# ---------------------------------------------------------------- Supabase
-func _headers(extra: Array = []) -> PackedStringArray:
-	var h := PackedStringArray(["apikey: " + SUPABASE_ANON_KEY, "Content-Type: application/json"])
-	if String(st["token"]) != "":
-		h.append("Authorization: Bearer " + String(st["token"]))
-	for e in extra:
-		h.append(String(e))
-	return h
+# ---------------------------------------------------------------- Firebase REST
+func _docs_root() -> String:
+	return "projects/%s/databases/(default)/documents" % _project
 
-func _rest(method: String, path: String, body, cb: Callable, extra: Array = []) -> void:
+func _http(method: int, url: String, headers: PackedStringArray, body: String, cb: Callable) -> void:
 	var hr := HTTPRequest.new()
 	hr.timeout = 15.0
 	add_child(hr)
-	_busy += 1
 	hr.request_completed.connect(func(_r: int, code: int, _h: PackedStringArray, raw: PackedByteArray):
-		_busy -= 1
 		hr.queue_free()
 		var txt := raw.get_string_from_utf8()
 		var data = JSON.parse_string(txt) if txt != "" else null
-		if code == 401 and path.begins_with("/rest/") and String(st["refresh"]) != "":
-			status = "connecting"
-			_refresh()
-			return
 		cb.call(code, data))
+	if hr.request(url, headers, method, body) != OK:
+		hr.queue_free()
+		cb.call(0, null)
+
+## Firestore call. path is relative to the documents root, e.g. "/profiles/abc" or ":commit".
+func _fs(method: String, path: String, body, cb: Callable) -> void:
 	var m := HTTPClient.METHOD_GET
 	if method == "POST":
 		m = HTTPClient.METHOD_POST
 	elif method == "PATCH":
 		m = HTTPClient.METHOD_PATCH
-	var err := hr.request(SUPABASE_URL + path, _headers(extra), m, "" if body == null else JSON.stringify(body))
-	if err != OK:
-		_busy -= 1
-		hr.queue_free()
-		cb.call(0, null)
+	var h := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + String(st["token"])])
+	var url := _fs_host + "/v1/" + _docs_root() + path
+	_http(m, url, h, "" if body == null else JSON.stringify(body), func(code: int, data):
+		if code == 401:
+			_refresh()
+		elif code == 403 and path == ":commit":
+			last_err = "Message not sent (you may be muted)."
+			changed.emit("error")
+		cb.call(code, data))
 
 func _auth() -> void:
 	status = "connecting"
 	if String(st["refresh"]) != "":
 		_refresh()
 		return
-	# anonymous sign-in: one account per install, no email needed
-	_rest("POST", "/auth/v1/signup", {}, _on_auth)
+	_signup()
+
+## Anonymous sign-in: one account per install, no email needed.
+func _signup() -> void:
+	var url := _auth_host + "/v1/accounts:signUp?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]), JSON.stringify({"returnSecureToken": true}), func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY and data.has("idToken"):
+			_on_token(String(data["idToken"]), String(data.get("refreshToken", "")), float(data.get("expiresIn", "3600")), String(data.get("localId", "")))
+		else:
+			_auth_failed())
 
 func _refresh() -> void:
+	if _refreshing:
+		return
+	_refreshing = true
+	status = "connecting"
 	var rt := String(st["refresh"])
 	st["token"] = ""
-	_rest("POST", "/auth/v1/token?grant_type=refresh_token", {"refresh_token": rt}, func(code: int, data):
-		if code == 200:
-			_on_auth(code, data)
-		else:
-			st["refresh"] = ""
-			_rest("POST", "/auth/v1/signup", {}, _on_auth))
+	var url := _token_host + "/v1/token?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/x-www-form-urlencoded"]),
+		"grant_type=refresh_token&refresh_token=" + rt.uri_encode(), func(code: int, data):
+			_refreshing = false
+			if code == 200 and typeof(data) == TYPE_DICTIONARY and data.has("id_token"):
+				_on_token(String(data["id_token"]), String(data.get("refresh_token", rt)), float(data.get("expires_in", "3600")), String(data.get("user_id", st["uid"])))
+			else:
+				st["refresh"] = ""
+				_signup())
 
-func _on_auth(code: int, data) -> void:
-	if code != 200 or typeof(data) != TYPE_DICTIONARY or not data.has("access_token"):
-		status = "error"
-		last_err = "Could not connect to chat."
-		changed.emit("status")
-		return
-	st["token"] = String(data["access_token"])
-	st["refresh"] = String(data.get("refresh_token", ""))
-	st["exp"] = Time.get_unix_time_from_system() + float(data.get("expires_in", 3600))
-	var u = data.get("user", {})
-	if typeof(u) == TYPE_DICTIONARY and u.has("id"):
-		st["uid"] = String(u["id"])
-	_save()
-	status = "online"
-	push_profile()
+func _auth_failed() -> void:
+	status = "error"
+	last_err = "Could not connect to chat."
 	changed.emit("status")
-	_poll()
 
-func _iso_to_unix(s: String) -> float:
-	return float(Time.get_unix_time_from_datetime_string(s.substr(0, 19)))
+func _on_token(token: String, refresh: String, expires: float, uid: String) -> void:
+	st["token"] = token
+	st["refresh"] = refresh
+	st["exp"] = Time.get_unix_time_from_system() + expires
+	if uid != "":
+		st["uid"] = uid
+	_save()
+	var first := status != "online"
+	status = "online"
+	if first:
+		push_profile()
+		changed.emit("status")
+		_next_inbox = 0.0
+		_next_poll = 0.0
 
-func _from_row(r: Dictionary) -> Dictionary:
-	return {"id": int(r["id"]), "ch": String(r["channel"]), "from": String(r["sender"]), "name": String(r.get("name", "Player")),
-		"cls": String(r.get("cls", "knight")), "icon": String(r.get("icon", "knight")), "frame": String(r.get("frame", "wood")),
-		"lvl": int(r.get("lvl", 1)), "body": String(r.get("body", "")), "t": _iso_to_unix(String(r.get("created_at", "")))}
+# --- value encoding (Firestore REST uses typed values)
+func _enc(v) -> Dictionary:
+	match typeof(v):
+		TYPE_BOOL:
+			return {"booleanValue": v}
+		TYPE_INT:
+			return {"integerValue": str(v)}
+		TYPE_FLOAT:
+			return {"doubleValue": v}
+		TYPE_ARRAY:
+			var vals: Array = []
+			for x in v:
+				vals.append(_enc(x))
+			return {"arrayValue": {"values": vals}}
+		TYPE_DICTIONARY:
+			return {"mapValue": {"fields": _encode(v)}}
+		TYPE_NIL:
+			return {"nullValue": null}
+	return {"stringValue": str(v)}
 
-func _poll() -> void:
-	if Time.get_unix_time_from_system() > float(st["exp"]) - 120.0:
-		status = "connecting"
-		_refresh()
-		return
-	var g := int(_last_id.get("global", 0))
-	var q := "/rest/v1/messages?channel=eq.global&order=id.desc&limit=50" if g == 0 else "/rest/v1/messages?channel=eq.global&id=gt.%d&order=id.asc&limit=100" % g
-	_rest("GET", q, null, func(code: int, data): _on_rows(code, data, "global"))
-	_rest("GET", "/rest/v1/messages?channel=like.dm:*&id=gt.%d&order=id.asc&limit=200" % _dm_last, null, func(code: int, data): _on_rows(code, data, "dm"))
+func _encode(d: Dictionary) -> Dictionary:
+	var f := {}
+	for k in d:
+		f[k] = _enc(d[k])
+	return f
 
-func _on_rows(code: int, data, kind: String) -> void:
-	if code != 200 or typeof(data) != TYPE_ARRAY or data.is_empty():
-		return
-	var rows: Array = data
-	rows.sort_custom(func(a, b): return int(a["id"]) < int(b["id"]))
-	var touched := {}
-	for r in rows:
-		var m := _from_row(r)
-		var ch := String(m["ch"])
-		var known := false
-		for x in msgs.get(ch, []):
-			if int(x["id"]) == int(m["id"]):
-				known = true
-		if known:
-			continue
-		_append(ch, m)
-		touched[ch] = true
-		if kind == "global":
-			_last_id["global"] = maxi(int(_last_id.get("global", 0)), int(m["id"]))
+func _dec(v: Dictionary):
+	if v.has("stringValue"):
+		return String(v["stringValue"])
+	if v.has("integerValue"):
+		return int(String(v["integerValue"]))
+	if v.has("doubleValue"):
+		return float(v["doubleValue"])
+	if v.has("booleanValue"):
+		return bool(v["booleanValue"])
+	if v.has("timestampValue"):
+		return _ts(String(v["timestampValue"]))
+	if v.has("arrayValue"):
+		var out: Array = []
+		for x in v["arrayValue"].get("values", []):
+			out.append(_dec(x))
+		return out
+	if v.has("mapValue"):
+		var o := {}
+		var fs: Dictionary = v["mapValue"].get("fields", {})
+		for k in fs:
+			o[k] = _dec(fs[k])
+		return o
+	return null
+
+## Decodes a Firestore document into a plain dictionary.
+func _decode(doc: Dictionary) -> Dictionary:
+	var out := {}
+	var fs: Dictionary = doc.get("fields", {})
+	for k in fs:
+		out[k] = _dec(fs[k])
+	return out
+
+func _ts(s: String) -> float:
+	var base := float(Time.get_unix_time_from_datetime_string(s.substr(0, 19)))
+	var dot := s.find(".")
+	if dot == 19:
+		var frac := ""
+		for i in range(20, s.length()):
+			if s[i] >= "0" and s[i] <= "9":
+				frac += s[i]
+			else:
+				break
+		base += float("0." + frac) if frac != "" else 0.0
+	return base
+
+func _iso(t: float) -> String:
+	var ms := int(roundf(fposmod(t, 1.0) * 1000.0))
+	return Time.get_datetime_string_from_unix_time(int(t)) + ".%03dZ" % mini(ms, 999)
+
+func _rand_id() -> String:
+	const A := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	var s := ""
+	for i in 20:
+		s += A[randi() % A.length()]
+	return s
+
+func _create_w(path: String, fields: Dictionary, server_time := "t") -> Dictionary:
+	var w := {"update": {"name": _docs_root() + path, "fields": _encode(fields)}, "currentDocument": {"exists": false}}
+	if server_time != "":
+		w["updateTransforms"] = [{"fieldPath": server_time, "setToServerValue": "REQUEST_TIME"}]
+	return w
+
+func _commit(writes: Array, cb: Callable) -> void:
+	_fs("POST", ":commit", {"writes": writes}, cb)
+
+func _send_online(ch: String, p: Dictionary, body: String) -> void:
+	var exp_iso := _iso(Time.get_unix_time_from_system() + KEEP_DAYS * 86400.0)
+	var fields := {"from": my_id(), "body": body, "name": p["name"], "cls": p["cls"], "icon": p["icon"], "frame": p["frame"], "lvl": p["lvl"]}
+	var id := _rand_id()
+	var writes: Array = []
+	var path := ""
+	if ch == "global":
+		path = "/rooms/global/messages/" + id
+	else:
+		var pair := _pair(ch)
+		var other := dm_other(ch)
+		var members := [my_id(), other]
+		members.sort()
+		var head := {"members": members, "last": body.substr(0, 60), "lastFrom": my_id()}
+		writes.append({"update": {"name": _docs_root() + "/dms/" + pair, "fields": _encode(head)},
+			"updateTransforms": [{"fieldPath": "updated", "setToServerValue": "REQUEST_TIME"}]})
+		path = "/dms/%s/messages/%s" % [pair, id]
+	var w := _create_w(path, fields)
+	w["update"]["fields"]["exp"] = {"timestampValue": exp_iso}
+	writes.append(w)
+	# server-side spam limit: the rules compare this with the previous send time
+	writes.append({"update": {"name": _docs_root() + "/rate/" + my_id(), "fields": {}},
+		"updateTransforms": [{"fieldPath": "last", "setToServerValue": "REQUEST_TIME"}]})
+	# show it right away; the next poll brings the server copy with the same id
+	var local := fields.duplicate()
+	local["id"] = id
+	local["ch"] = ch
+	local["t"] = Time.get_unix_time_from_system()
+	_append(ch, local)
+	changed.emit(ch)
+	_commit(writes, func(code: int, _d):
+		if code != 200:
+			_drop(ch, id)
+			if code != 403:
+				last_err = "Message not sent."
+				changed.emit("error")
 		else:
-			_dm_last = maxi(_dm_last, int(m["id"]))
-	for ch in touched:
-		changed.emit(ch)
+			_next_poll = 0.0)
+
+func _drop(ch: String, id: String) -> void:
+	var a: Array = msgs.get(ch, [])
+	for i in a.size():
+		if String(a[i]["id"]) == id:
+			a.remove_at(i)
+			changed.emit(ch)
+			return
+
+## Newest messages of a collection after the last one we have.
+func _query_msgs(parent: String, ch: String) -> void:
+	var a: Array = msgs.get(ch, [])
+	var since := 0.0
+	for m in a:
+		since = maxf(since, float(m["t"]) - 5.0)  # small overlap; duplicates are ignored
+	var q := {"from": [{"collectionId": "messages"}], "orderBy": [{"field": {"fieldPath": "t"}, "direction": "DESCENDING"}], "limit": 50}
+	if since > 0.0:
+		q["where"] = {"fieldFilter": {"field": {"fieldPath": "t"}, "op": "GREATER_THAN", "value": {"timestampValue": _iso(since)}}}
+	_fs("POST", parent + ":runQuery", {"structuredQuery": q}, func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_ARRAY:
+			return
+		var added := false
+		for row in data:
+			if typeof(row) != TYPE_DICTIONARY or not row.has("document"):
+				continue
+			var doc: Dictionary = row["document"]
+			var d := _decode(doc)
+			var m := {"id": String(doc["name"]).get_file(), "ch": ch, "from": String(d.get("from", "")), "name": String(d.get("name", "Player")),
+				"cls": String(d.get("cls", "knight")), "icon": String(d.get("icon", "knight")), "frame": String(d.get("frame", "wood")),
+				"lvl": int(d.get("lvl", 1)), "body": String(d.get("body", "")), "t": float(d.get("t", 0.0))}
+			if _replace_or_append(ch, m):
+				added = true
+		if added:
+			changed.emit(ch))
+
+func _replace_or_append(ch: String, m: Dictionary) -> bool:
+	for x in msgs.get(ch, []):
+		if String(x["id"]) == String(m["id"]):
+			x["t"] = m["t"]  # server time replaces the local guess
+			return false
+	return _append(ch, m)
+
+func _poll_room(room: String) -> void:
+	_query_msgs("/rooms/" + room, room)
+
+func _poll_dm(ch: String) -> void:
+	_query_msgs("/dms/" + _pair(ch), ch)
+
+## Lists my private chats; fetches messages of the ones that changed.
+func _poll_inbox() -> void:
+	var q := {"from": [{"collectionId": "dms"}], "where": {"fieldFilter": {"field": {"fieldPath": "members"}, "op": "ARRAY_CONTAINS",
+		"value": {"stringValue": my_id()}}}, "limit": 50}
+	_fs("POST", ":runQuery", {"structuredQuery": q}, func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_ARRAY:
+			return
+		for row in data:
+			if typeof(row) != TYPE_DICTIONARY or not row.has("document"):
+				continue
+			var doc: Dictionary = row["document"]
+			var pair := String(doc["name"]).get_file()
+			var d := _decode(doc)
+			var upd := float(d.get("updated", 0.0))
+			if float(_dm_seen.get(pair, -1.0)) >= upd:
+				continue
+			_dm_seen[pair] = upd
+			var mem: Array = d.get("members", [])
+			if mem.size() != 2:
+				continue
+			_poll_dm("dm:%s:%s" % [mem[0], mem[1]]))

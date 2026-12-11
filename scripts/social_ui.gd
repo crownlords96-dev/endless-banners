@@ -9,7 +9,7 @@ var m: Node            # main.gd
 var tab := "global"    # global | private | blocked
 var dm_with := ""      # player id of the open private chat
 var view_id := ""      # player id of the open profile card
-var sel_msg := -1      # message id whose actions are shown
+var sel_msg := ""      # message id whose actions are shown
 var list_box: VBoxContainer
 var list_scroll: ScrollContainer
 var input: LineEdit
@@ -236,7 +236,7 @@ func _agree() -> void:
 	v_chat()
 
 func _set_tab(t: String) -> void:
-	sel_msg = -1
+	sel_msg = ""
 	dm_with = ""
 	v_chat(t)
 
@@ -302,10 +302,10 @@ func _msg_row(msg: Dictionary, ch: String) -> Control:
 	tv.add_child(body)
 	tv.mouse_filter = Control.MOUSE_FILTER_STOP
 	if not mine:
-		tv.gui_input.connect(_msg_input.bind(int(msg["id"]), ch))
+		tv.gui_input.connect(_msg_input.bind(String(msg["id"]), ch))
 	h.add_child(tv)
 	v.add_child(h)
-	if sel_msg == int(msg["id"]) and not mine:
+	if sel_msg == String(msg["id"]) and not mine:
 		var r: HFlowContainer = m.row()
 		var pid := String(msg["from"])
 		r.add_child(_small("Profile", _open_player.bind(pid)))
@@ -316,7 +316,7 @@ func _msg_row(msg: Dictionary, ch: String) -> Control:
 		v.add_child(r)
 	return v
 
-func _msg_input(ev: InputEvent, id: int, ch: String) -> void:
+func _msg_input(ev: InputEvent, id: String, ch: String) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 		Sfx.play("click")
 		_toggle_msg(id, ch)
@@ -327,8 +327,8 @@ func _small(text: String, cb: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", 12)
 	return b
 
-func _toggle_msg(id: int, ch: String) -> void:
-	sel_msg = -1 if sel_msg == id else id
+func _toggle_msg(id: String, ch: String) -> void:
+	sel_msg = "" if sel_msg == id else id
 	_fill(ch)
 
 func _send(ch: String) -> void:
@@ -401,7 +401,7 @@ func open_dm(pid: String) -> void:
 		m.toast("You blocked this player.")
 		return
 	dm_with = pid
-	sel_msg = -1
+	sel_msg = ""
 	if not Social.rules_ok():
 		v_chat()
 		return
@@ -489,7 +489,7 @@ func _do_report(pid: String, msg: Dictionary, reason: String) -> void:
 
 func _block(pid: String) -> void:
 	Social.block(pid)
-	sel_msg = -1
+	sel_msg = ""
 	m.toast("Player blocked. You won't see their messages.")
 	if dm_with == pid:
 		dm_with = ""
@@ -506,5 +506,5 @@ func _unblock(pid: String) -> void:
 func closed() -> void:
 	Social.active = ""
 	dm_with = ""
-	sel_msg = -1
+	sel_msg = ""
 	draft = {}
