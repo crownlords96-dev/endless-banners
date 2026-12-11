@@ -419,10 +419,12 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("head", -0.1)
 			_a("cape", 0.15 + 0.2 * j)
 		"die":
+			_fall_roll(a, k)
 			var r := _die(clampf(k, 0.0, 1.0))
 			dx = r.x
 			lift = r.y
 		"knock":
+			_fall_roll(a, k)
 			var r2 := _knock(clampf(k, 0.0, 1.0))
 			dx = r2.x
 			lift = r2.y
@@ -1084,8 +1086,8 @@ func _knock(k: float) -> Vector2:
 	# sword and shield fly out of the hands, then come back as he rises
 	var up := clampf((0.93 - k) / 0.13, 0.0, 1.0)
 	if kind != "bow":
-		_drop_item("weapon", minf((k - 0.05) / 0.33, up), -175.0, PI / 2.0 + 0.1, 1.0, 220.0, -2.0)
-	_drop_item("shield", minf((k - 0.06) / 0.3, up), 110.0, 0.0, 0.42, 150.0, 1.0)
+		_drop_item("weapon", (k - 0.05) / 0.45, -380.0, PI / 2.0 + 0.1, 1.0, 220.0, -2.0, 1.0 - up)
+	_drop_item("shield", (k - 0.06) / 0.42, 190.0, 0.0, 0.42, 150.0, 1.0, 1.0 - up)
 	if back < 0.5:
 		_wt.erase("shield")
 		# the blade flails behind, lies flat over the head, then swings
@@ -1117,8 +1119,8 @@ func _die(k: float) -> Vector2:
 			[0.90, 1.62, 0.0, -1.4, -0.1, -1.7, -0.1, 1.45, 0.15, 1.5, 0.1, 6.0, 3.0],
 			[1.0, 1.57, 0.15, -1.5, -0.05, -1.75, -0.05, 1.5, 0.05, 1.55, 0.0, 6.0, 0.0],
 		]
-		_drop_item("weapon", (k - 0.2) / 0.2, 150.0, -PI / 2.0, 1.0)
-		_drop_item("shield", (k - 0.24) / 0.2, -90.0, 0.0, 0.42)
+		_drop_item("weapon", (k - 0.2) / 0.35, 150.0, -PI / 2.0, 1.0, 60.0, 0.25)
+		_drop_item("shield", (k - 0.24) / 0.35, -90.0, 0.0, 0.42, 50.0, -0.25)
 	else:
 		keys = [
 			[0.0] + IDLE_ROW,
@@ -1131,36 +1133,110 @@ func _die(k: float) -> Vector2:
 			[1.0, -1.58, 0.25, 1.4, -0.05, -1.5, 0.0, -1.72, 0.3, -1.6, 0.25, -22.0, 0.0],
 		]
 		if kind != "bow":
-			_drop_item("weapon", (k - 0.06) / 0.4, -190.0, PI / 2.0 + 0.1, 1.0, 230.0, 2.0)
-		_drop_item("shield", (k - 0.08) / 0.36, 120.0, 0.0, 0.42, 160.0, -1.0)
+			_drop_item("weapon", (k - 0.06) / 0.55, -190.0, PI / 2.0 + 0.1, 1.0, 230.0, 2.0)
+		_drop_item("shield", (k - 0.08) / 0.5, 120.0, 0.0, 0.42, 160.0, -1.0)
 	return _body_row(_key_at(keys, k), 1.0)
 
-## u 0..1 = in the hand .. on the ground; hop = height of the throw (atlas
-## px), turns = whole spins on the way.
-func _drop_item(n: String, u: float, x: float, rot: float, squash: float, hop := 40.0, turns := 0.0) -> void:
-	if parts.has(n) and u > 0.0:
-		_drop[n] = [minf(1.0, u), x * size, rot, squash, hop, turns]
+## How heavy each thing is: heavy ones fly lower and shorter, spin slower
+## and bounce less; light ones skip along the ground.
+const WEIGHT := {"sword": 1.0, "spear": 1.3, "hammer": 2.3, "bow": 0.6, "potion": 0.5, "shield": 1.7}
 
-## A dropped item leaves the hand, turns as it flies and lands flat on the
-## ground (a shield lies as a flattened disc).
+## Wind over the duel ground (world x, -1..1), set per backdrop by the battle;
+## it bends hair and capes and carries light things a little further.
+static var wind := 0.15
+
+var _fall_a := ""
+var _fall_k := 0.0
+var _fall_seed := 0.0
+
+## A new fall picks a new throw (where things land, how they spin).
+func _fall_roll(a: String, k: float) -> void:
+	if a != _fall_a or k < _fall_k - 0.05:
+		_fall_seed = randf() * 1000.0
+	_fall_a = a
+	_fall_k = k
+
+func _facing() -> float:
+	if is_inside_tree():
+		return signf(get_global_transform().x.x + 0.0001)
+	return 1.0
+
+## u 0..1 = in the hand .. at rest on the ground (the last part is bounces);
+## hop = height of the throw (atlas px), turns = whole spins in the air,
+## back 0..1 = picked up again (flies back to the hand).
+func _drop_item(n: String, u: float, x: float, rot: float, squash: float, hop := 40.0, turns := 0.0, back := 0.0) -> void:
+	if not parts.has(n) or u <= 0.0:
+		return
+	var wt: float = WEIGHT.get(n if n == "shield" else kind, 1.0)
+	var h := absf(sin(_fall_seed * 12.9898 + n.length() * 78.233) * 43758.5453)
+	var r1 := fmod(h, 1.0)
+	var r2 := fmod(h * 7.31, 1.0)
+	var r3 := fmod(h * 3.17, 1.0)
+	x *= lerpf(0.85, 1.25, r1) / pow(wt, 0.3)
+	x += wind * _facing() * 70.0 / wt
+	hop *= lerpf(0.75, 1.3, r2) / pow(wt, 0.7)
+	turns = roundf((turns + (r3 - 0.5)) / wt)   # whole turns: it still lands flat
+	if n == "weapon" and r3 > 0.6:
+		rot += PI              # lands pointing the other way
+	rot += (r2 - 0.5) * 0.3
+	var bounces := clampi(int(round(3.6 - 1.1 * wt)), 1, 3)
+	var rest := clampf(0.42 / sqrt(wt), 0.15, 0.55)
+	_drop[n] = [minf(1.0, u), x * size, rot, squash, hop, turns, bounces, rest, back]
+
+## A dropped item leaves the hand, spins through the air, hits the ground,
+## bounces a few times (lower each time, by its weight) and settles; a shield
+## lies as a flattened disc.
 func _place_drop(n: String, d: Array) -> void:
 	if not parts.has(n):
 		return
 	var info: Dictionary = parts[n]
 	var s: Sprite2D = info["spr"]
 	var u: float = d[0]
-	var e := 1.0 - (1.0 - u) * (1.0 - u)
-	var rot := lerp_angle(s.rotation, float(d[2]), e) + TAU * float(d[5]) * e
-	var sq := lerpf(1.0, float(d[3]), e)
+	var H: float = float(d[4]) * size
+	var nb: int = d[6]
+	var rest: float = d[7]
+	var start := s.position
+	var srot := s.rotation
+	const F := 0.58
+	var a := minf(1.0, u / F)
+	var ea := 1.0 - (1.0 - a) * (1.0 - a)
+	var rot := lerp_angle(srot, float(d[2]), a) + TAU * float(d[5]) * a
+	var sq := lerpf(1.0, float(d[3]), ea)
+	var hop := sin(a * PI) * H
+	var px := 0.82 * a
+	if u > F:
+		# the bounces: each lower and shorter than the last
+		var b := (u - F) / (1.0 - F)
+		var tot := 0.0
+		for i in nb:
+			tot += sqrt(pow(rest, i + 1))
+		var acc := 0.0
+		hop = 0.0
+		for i in nb:
+			var seg := sqrt(pow(rest, i + 1)) / tot
+			if b <= acc + seg:
+				var c := (b - acc) / seg
+				var hh := H * pow(rest, i + 1)
+				hop = sin(c * PI) * hh
+				rot += sin(c * PI) * 0.5 * pow(rest, i + 1) * (1.0 if i % 2 == 0 else -1.0)
+				break
+			acc += seg
+		px = 0.82 + 0.18 * b
 	var sz: Vector2 = info["size"]
 	var lo := -INF
-	for c in [Vector2.ZERO, Vector2(sz.x, 0.0), Vector2(0.0, sz.y), sz]:
-		lo = maxf(lo, ((c - info["pivot"]) * Vector2(1.0, sq)).rotated(rot).y)
+	for c2 in [Vector2.ZERO, Vector2(sz.x, 0.0), Vector2(0.0, sz.y), sz]:
+		lo = maxf(lo, ((c2 - info["pivot"]) * Vector2(1.0, sq)).rotated(rot).y)
 	var to := Vector2(float(d[1]), -lo)
-	var hop := sin(minf(1.0, u * 1.25) * PI) * float(d[4]) * size
-	if u >= 0.8:
-		hop = sin((u - 0.8) / 0.2 * PI) * 8.0 * size   # a small bounce
-	s.position = s.position.lerp(to, e) - Vector2(0.0, hop)
+	var y := lerpf(start.y, to.y, ea) if u < F else to.y
+	var pos := Vector2(lerpf(start.x, to.x, px), y - hop)
+	var back: float = d[8]
+	if back > 0.0:
+		# picked up: from where it lies, back up into the hand
+		var eb := back * back * (3.0 - 2.0 * back)
+		pos = pos.lerp(start, eb) - Vector2(0.0, sin(back * PI) * H * 0.35)
+		rot = lerp_angle(rot, srot, eb)
+		sq = lerpf(sq, 1.0, eb)
+	s.position = pos
 	s.rotation = rot
 	s.scale = Vector2(1.0, sq)
 
@@ -1320,6 +1396,7 @@ func _flow_tick() -> void:
 	if _last_g != Vector2.INF and is_inside_tree():
 		move = get_global_transform().affine_inverse().basis_xform(g - _last_g)
 	_last_g = g
+	var basis_wind := Vector2(wind * _facing(), 0.0)
 	for n in DYN:
 		if not parts.has(n):
 			continue
@@ -1340,7 +1417,10 @@ func _flow_tick() -> void:
 		var lv := vel.rotated(-spr.rotation) / sz
 		var down := Vector2(0.0, 1.0).rotated(-spr.rotation) - Vector2(0.0, 1.0)
 		var mx: float = d[2]
-		var want := (-lv * 0.045 + down * 0.6 * mx).limit_length(mx)
+		# wind in the part's own frame, with gusts
+		var gust := 0.75 + 0.25 * sin(now * 0.0021 + n.length()) + 0.15 * sin(now * 0.0073)
+		var wl := basis_wind.rotated(-spr.rotation) * gust
+		var want := (-lv * 0.045 + down * 0.6 * mx + wl * 0.7 * mx).limit_length(mx)
 		var off: Vector2 = st[0]
 		var v: Vector2 = st[1]
 		v += ((want - off) * 140.0 - v * 13.0) * dt
@@ -1348,4 +1428,4 @@ func _flow_tick() -> void:
 		st[0] = off
 		st[1] = v
 		m.set_shader_parameter("flow", off)
-		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))
+		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.012 * absf(wind) * gust + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))

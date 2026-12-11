@@ -30,7 +30,7 @@ func _run() -> void:
 	elif id.contains(","):
 		# a list of rig ids, all doing one animation
 		var an3 := args[2] if args.size() > 2 else "walk"
-		for r in id.split(","):
+		for r in id.split(",", false):
 			ids.append(r)
 			anims.append(an3)
 	elif id == "all":
@@ -49,6 +49,8 @@ func _run() -> void:
 	var cw := vs.x / cols
 	var ch := vs.y / rows
 	var rigs := []
+	if OS.get_environment("WIND") != "":
+		Rig.wind = float(OS.get_environment("WIND"))
 	for i in ids.size():
 		var r := Rig.new()
 		r.dyn_dt = 0.05
