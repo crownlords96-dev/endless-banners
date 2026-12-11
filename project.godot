@@ -18,6 +18,7 @@ Data="*res://scripts/data.gd"
 Sfx="*res://scripts/sfx.gd"
 Meta="*res://scripts/meta.gd"
 Ads="*res://scripts/ads.gd"
+Social="*res://scripts/social.gd"
 Store="*res://scripts/store.gd"
 ButtonFx="*res://scripts/button_fx.gd"
 

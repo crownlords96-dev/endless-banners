@@ -1,0 +1,806 @@
+extends Node
+## Player profiles and chat (world chat + private messages). Autoloaded as "Social".
+##
+## Backend: Firebase (Anonymous Authentication + Cloud Firestore), used through
+## their REST APIs, so no Android/iOS plugin is needed. Fill FIREBASE_API_KEY and
+## FIREBASE_PROJECT_ID after creating the project (see SOCIAL_SETUP.md). The web
+## API key is public by design; data is protected by firestore.rules.
+##
+## While the two values are empty the game runs in OFFLINE PREVIEW mode: chat
+## works locally with a few simulated players so the screens can be tested.
+
+const FIREBASE_API_KEY := ""
+const FIREBASE_PROJECT_ID := ""
+
+signal changed(what: String)
+
+const STATE_PATH := "user://social.json"
+const MAX_MSG := 200
+const MAX_BIO := 120
+const MAX_NAME := 16
+const TICK_SEC := 2.0
+const POLL_OPEN := 6.0     # seconds between checks while a chat is open
+const POLL_INBOX := 60.0   # seconds between private-inbox checks while chat is closed
+const KEEP := 80
+const KEEP_DAYS := 7       # messages expire after this (Firestore TTL on "exp")
+
+## Avatar icons. "req" = unlock rule: {"lvl": n} hero level, {"best": n} best stage.
+const ICONS := [
+	{"id": "knight", "n": "Knight", "p": "res://assets/portraits/knight.png", "req": {}},
+	{"id": "infantry", "n": "Infantry", "p": "res://assets/portraits/infantry.png", "req": {}},
+	{"id": "spears", "n": "Spears", "p": "res://assets/portraits/spears.png", "req": {}},
+	{"id": "shooters", "n": "Shooters", "p": "res://assets/portraits/shooters.png", "req": {}},
+	{"id": "armored", "n": "Armored", "p": "res://assets/portraits/armored.png", "req": {}},
+	{"id": "merchant", "n": "Merchant", "p": "res://assets/portraits/merchant.png", "req": {"lvl": 5}},
+	{"id": "smith", "n": "Blacksmith", "p": "res://assets/portraits/smith.png", "req": {"lvl": 10}},
+	{"id": "boss_infantry", "n": "Warlord", "p": "res://assets/art/boss_infantry.png", "req": {"best": 5}},
+	{"id": "boss_spears", "n": "Pike Tyrant", "p": "res://assets/art/boss_spears.png", "req": {"best": 15}},
+	{"id": "boss_shooters", "n": "Hawk Lord", "p": "res://assets/art/boss_shooters.png", "req": {"best": 25}},
+	{"id": "boss_armored", "n": "Iron Colossus", "p": "res://assets/art/boss_armored.png", "req": {"best": 40}},
+	{"id": "boss_knight", "n": "Dread Knight", "p": "res://assets/art/boss_knight.png", "req": {"best": 60}},
+]
+
+## Avatar frames: border colour, width and glow.
+const FRAMES := [
+	{"id": "wood", "n": "Wood", "c": "#8a6a44", "c2": "#5a4128", "glow": 0, "req": {}},
+	{"id": "iron", "n": "Iron", "c": "#9aa4b5", "c2": "#5c6474", "glow": 0, "req": {"lvl": 5}},
+	{"id": "bronze", "n": "Bronze", "c": "#d08a46", "c2": "#7a4a1e", "glow": 0, "req": {"best": 10}},
+	{"id": "silver", "n": "Silver", "c": "#e4e9f2", "c2": "#8a94a8", "glow": 4, "req": {"best": 25}},
+	{"id": "emerald", "n": "Emerald", "c": "#4ce06a", "c2": "#1d7a35", "glow": 6, "req": {"lvl": 20}},
+	{"id": "gold", "n": "Gold", "c": "#f2b03a", "c2": "#a86a00", "glow": 8, "req": {"best": 50}},
+	{"id": "amethyst", "n": "Amethyst", "c": "#c58cff", "c2": "#6a3aa8", "glow": 10, "req": {"lvl": 35}},
+	{"id": "crown", "n": "Crown 96", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"best": 96}},
+]
+
+const REPORT_REASONS := ["Offensive", "Spam", "Cheating", "Other"]
+
+## Words masked in chat, names and bios. Kept short on purpose; extend as needed.
+const BAD_WORDS := [
+	"fuck", "fucker", "fucking", "shit", "bitch", "bastard", "asshole", "dick", "cunt", "pussy",
+	"whore", "slut", "nigger", "nigga", "faggot", "fag", "retard", "rape", "rapist", "nazi",
+	"motherfucker", "wanker", "twat", "cock", "porn", "sex", "kys", "killyourself",
+]
+const LEET := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"}
+
+## Simulated players for the offline preview only.
+const BOTS := [
+	{"id": "bot-aria", "name": "Aria", "cls": "shooters", "icon": "shooters", "frame": "silver", "lvl": 24, "best": 31, "bio": "Arrows first, questions later."},
+	{"id": "bot-borin", "name": "Borin", "cls": "armored", "icon": "boss_infantry", "frame": "bronze", "lvl": 15, "best": 18, "bio": "Shield up. Always."},
+	{"id": "bot-kael", "name": "Kael", "cls": "knight", "icon": "knight", "frame": "gold", "lvl": 41, "best": 57, "bio": "Looking for a duel partner."},
+	{"id": "bot-nyra", "name": "Nyra", "cls": "spears", "icon": "spears", "frame": "emerald", "lvl": 22, "best": 26, "bio": "Spears beat knights. Fact."},
+]
+const BOT_LINES := [
+	"Anyone beat the stage 20 boss yet?", "Spears are so good against knights", "Just forged a +7 sword!",
+	"Tip: guard when the enemy shows a heavy attack", "Which class is best for the arena?", "gg everyone",
+	"The Hawk Lord hits hard, bring potions", "Looking for tips on gems", "Rubies on the weapon, emeralds on armor",
+	"Finally got an Ancient Legendary drop!", "Daily quests are worth it for the gold",
+]
+const BOT_REPLIES := ["Hey! Good luck on your run.", "Nice to meet you!", "Sure, ask away.", "Haha same here.", "See you in the arena!"]
+
+var st := {}            # persisted state
+var msgs := {}          # channel -> Array of message dicts (sorted by t)
+var profiles := {}      # player id -> profile dict (cache)
+var status := "offline" # offline | connecting | online | error
+var active := ""        # channel the player is looking at ("" = chat closed, "private" = inbox)
+var last_err := ""
+var _timer: Timer
+var _sent: Array = []   # timestamps of own messages (spam guard)
+var _muted_until := 0.0
+var _next_poll := 0.0
+var _next_inbox := 0.0
+var _refreshing := false
+var _key := FIREBASE_API_KEY
+var _project := FIREBASE_PROJECT_ID
+var _fs_host := "https://firestore.googleapis.com"
+var _auth_host := "https://identitytoolkit.googleapis.com"
+var _token_host := "https://securetoken.googleapis.com"
+var _dm_seen := {}      # pair id -> "updated" time already fetched
+
+func _ready() -> void:
+	_setup_endpoints()
+	_load()
+	_timer = Timer.new()
+	_timer.wait_time = TICK_SEC
+	_timer.autostart = true
+	_timer.timeout.connect(_tick)
+	add_child(_timer)
+	if online_mode():
+		_auth()
+	else:
+		_seed_mock()
+
+func online_mode() -> bool:
+	return _key != "" and _project != ""
+
+## Local testing against the Firebase emulator: set CROWN96_EMULATOR=127.0.0.1
+func _setup_endpoints() -> void:
+	var emu := OS.get_environment("CROWN96_EMULATOR")
+	if emu != "":
+		_key = "emulator-key"
+		_project = "demo-crown96"
+		_fs_host = "http://%s:8080" % emu
+		_auth_host = "http://%s:9099/identitytoolkit.googleapis.com" % emu
+		_token_host = "http://%s:9099/securetoken.googleapis.com" % emu
+
+# ---------------------------------------------------------------- state
+func _load() -> void:
+	st = {"uid": "", "token": "", "refresh": "", "exp": 0, "blocked": [], "reported": [], "rules_ok": false,
+		"last_read": {}, "mock": {}, "next_id": 1, "local_id": ""}
+	if FileAccess.file_exists(STATE_PATH):
+		var f := FileAccess.open(STATE_PATH, FileAccess.READ)
+		if f:
+			var d = JSON.parse_string(f.get_as_text())
+			if typeof(d) == TYPE_DICTIONARY:
+				for k in d:
+					st[k] = d[k]
+	if String(st["local_id"]) == "":
+		st["local_id"] = "local%08x" % (randi() & 0x7fffffff)
+	if not online_mode() and typeof(st["mock"]) == TYPE_DICTIONARY:
+		for ch in st["mock"]:
+			msgs[ch] = st["mock"][ch]
+
+func _save() -> void:
+	if not online_mode():
+		st["mock"] = msgs
+	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(st))
+
+func reset() -> void:
+	if FileAccess.file_exists(STATE_PATH):
+		DirAccess.remove_absolute(STATE_PATH)
+	msgs = {}
+	profiles = {}
+	_dm_seen = {}
+	_load()
+	if not online_mode():
+		_seed_mock()
+
+func my_id() -> String:
+	if online_mode() and String(st["uid"]) != "":
+		return String(st["uid"])
+	return String(st["local_id"])
+
+# ---------------------------------------------------------------- profile
+func _req_ok(req: Dictionary) -> bool:
+	if Data.S == null:
+		return req.is_empty()
+	if req.has("lvl") and int(Data.S["lvl"]) < int(req["lvl"]):
+		return false
+	if req.has("best") and int(Data.S["best"]) < int(req["best"]):
+		return false
+	return true
+
+func req_text(req: Dictionary) -> String:
+	if req.has("lvl"):
+		return "Reach level %d" % int(req["lvl"])
+	if req.has("best"):
+		return "Clear stage %d" % int(req["best"])
+	return ""
+
+func icon_def(id: String) -> Dictionary:
+	for d in ICONS:
+		if d["id"] == id:
+			return d
+	return ICONS[0]
+
+func frame_def(id: String) -> Dictionary:
+	for d in FRAMES:
+		if d["id"] == id:
+			return d
+	return FRAMES[0]
+
+func icon_unlocked(id: String) -> bool:
+	return _req_ok(icon_def(id)["req"])
+
+func frame_unlocked(id: String) -> bool:
+	return _req_ok(frame_def(id)["req"])
+
+func icon_path(id: String) -> String:
+	return String(icon_def(id)["p"])
+
+## The player's own profile, read from the save (defaults filled in).
+func me() -> Dictionary:
+	if Data.S == null:
+		return {}
+	var p: Dictionary = Data.S.get("profile", {})
+	var icon := String(p.get("icon", Data.S["cls"]))
+	var frame := String(p.get("frame", "wood"))
+	if not icon_unlocked(icon):
+		icon = String(Data.S["cls"])
+	if not frame_unlocked(frame):
+		frame = "wood"
+	return {"id": my_id(), "name": String(Data.S["name"]), "cls": String(Data.S["cls"]), "lvl": int(Data.S["lvl"]),
+		"best": int(Data.S["best"]), "icon": icon, "frame": frame, "bio": String(p.get("bio", ""))}
+
+## Saves name, bio, icon and frame. Returns "" or an error to show.
+func save_profile(name: String, bio: String, icon: String, frame: String) -> String:
+	name = name.strip_edges()
+	bio = bio.strip_edges().replace("\n", " ")
+	if name.length() < 2:
+		return "Name needs at least 2 letters."
+	if name.length() > MAX_NAME:
+		return "Name is too long."
+	if has_bad(name):
+		return "Please choose another name."
+	if bio.length() > MAX_BIO:
+		bio = bio.substr(0, MAX_BIO)
+	bio = clean(bio)
+	if not icon_unlocked(icon) or not frame_unlocked(frame):
+		return "That item is still locked."
+	Data.S["name"] = name
+	Data.S["profile"] = {"icon": icon, "frame": frame, "bio": bio}
+	Data.save_game()
+	push_profile()
+	changed.emit("profile")
+	return ""
+
+func profile_of(id: String) -> Dictionary:
+	if id == my_id():
+		return me()
+	if profiles.has(id):
+		return profiles[id]
+	for b in BOTS:
+		if b["id"] == id:
+			return b
+	return {"id": id, "name": "Player", "cls": "knight", "icon": "knight", "frame": "wood", "lvl": 1, "best": 0, "bio": ""}
+
+func fetch_profile(id: String) -> void:
+	if not online_mode() or status != "online" or id == my_id():
+		return
+	_fs("GET", "/profiles/" + id, null, func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY:
+			var p := _decode(data)
+			p["id"] = id
+			profiles[id] = p
+			changed.emit("profile"))
+
+func push_profile() -> void:
+	if not online_mode() or status != "online" or Data.S == null:
+		return
+	var p := me()
+	p.erase("id")
+	_fs("PATCH", "/profiles/" + my_id(), {"fields": _encode(p)}, func(_c: int, _d): pass)
+
+# ---------------------------------------------------------------- moderation
+func _norm(word: String) -> String:
+	var out := ""
+	for ch in word.to_lower():
+		out += LEET.get(ch, ch)
+	# collapse repeats: "fuuuck" -> "fuck"
+	var c := ""
+	for ch in out:
+		if c.length() > 0 and c[c.length() - 1] == ch:
+			continue
+		c += ch
+	return c
+
+func _is_bad_word(w: String) -> bool:
+	var raw := ""
+	for ch in w.to_lower():
+		var x: String = LEET.get(ch, ch)
+		if (x >= "a" and x <= "z"):
+			raw += x
+	if raw == "":
+		return false
+	var col := _norm(raw)
+	for b in BAD_WORDS:
+		var bc := _norm(b)
+		if raw == b or col == bc or (b.length() >= 5 and (raw.contains(b) or col.contains(bc))):
+			return true
+	return false
+
+func has_bad(text: String) -> bool:
+	for w in text.split(" ", false):
+		if _is_bad_word(w):
+			return true
+	return _link_re().search(text) != null
+
+var _re: RegEx
+func _link_re() -> RegEx:
+	if _re == null:
+		_re = RegEx.new()
+		_re.compile("(?i)(https?://\\S+|www\\.\\S+|\\b\\S+\\.(com|net|org|io|gg|me|ly|xyz|ru)\\b|\\S+@\\S+\\.\\S+|\\+?\\d[\\d\\s-]{7,}\\d)")
+	return _re
+
+## Masks bad words and removes links, emails and phone numbers.
+func clean(text: String) -> String:
+	text = _link_re().sub(text, "[removed]", true)
+	var parts := text.split(" ", true)
+	for i in parts.size():
+		if _is_bad_word(parts[i]):
+			parts[i] = "*".repeat(maxi(3, parts[i].length()))
+	return " ".join(parts)
+
+func is_blocked(id: String) -> bool:
+	return id in st["blocked"]
+
+func block(id: String) -> void:
+	if not is_blocked(id) and id != my_id():
+		st["blocked"].append(id)
+		_save()
+		changed.emit("block")
+
+func unblock(id: String) -> void:
+	st["blocked"].erase(id)
+	_save()
+	changed.emit("block")
+
+func blocked_list() -> Array:
+	return st["blocked"]
+
+func report(player_id: String, msg: Dictionary, reason: String) -> void:
+	var key := "%s:%s" % [player_id, str(msg.get("id", ""))]
+	if not key in st["reported"]:
+		st["reported"].append(key)
+	_save()
+	if online_mode() and status == "online":
+		var rep := {"reporter": my_id(), "target": player_id, "msg": String(msg.get("id", "")),
+			"room": String(msg.get("ch", "")), "body": String(msg.get("body", "")), "reason": reason}
+		_commit([_create_w("/reports/" + _rand_id(), rep)], func(_c: int, _d): pass)
+
+func rules_ok() -> bool:
+	return bool(st["rules_ok"])
+
+func accept_rules() -> void:
+	st["rules_ok"] = true
+	_save()
+	push_profile()
+
+# ---------------------------------------------------------------- messages
+func dm_channel(other: String) -> String:
+	var a := [my_id(), other]
+	a.sort()
+	return "dm:%s:%s" % [a[0], a[1]]
+
+func _pair(ch: String) -> String:
+	return ch.substr(3).replace(":", "_")
+
+func dm_other(ch: String) -> String:
+	var p := ch.split(":")
+	if p.size() < 3:
+		return ""
+	return p[2] if p[1] == my_id() else p[1]
+
+func messages(ch: String) -> Array:
+	var out: Array = []
+	for m in msgs.get(ch, []):
+		if not is_blocked(String(m["from"])):
+			out.append(m)
+	return out
+
+func unread(ch: String) -> int:
+	var lr := float(st["last_read"].get(ch, 0.0))
+	var n := 0
+	for m in messages(ch):
+		if float(m["t"]) > lr and String(m["from"]) != my_id():
+			n += 1
+	return n
+
+func mark_read(ch: String) -> void:
+	var a: Array = msgs.get(ch, [])
+	if a.size() > 0:
+		st["last_read"][ch] = float(a[a.size() - 1]["t"])
+		_save()
+
+func dm_unread() -> int:
+	var n := 0
+	for ch in msgs:
+		if String(ch).begins_with("dm:"):
+			n += unread(ch)
+	return n
+
+## Private conversations, newest first.
+func conversations() -> Array:
+	var out: Array = []
+	for ch in msgs:
+		if not String(ch).begins_with("dm:"):
+			continue
+		var other := dm_other(ch)
+		if other == "" or is_blocked(other):
+			continue
+		var a: Array = msgs[ch]
+		if a.is_empty():
+			continue
+		var last: Dictionary = a[a.size() - 1]
+		out.append({"ch": ch, "id": other, "last": last, "unread": unread(ch)})
+	out.sort_custom(func(x, y): return float(x["last"]["t"]) > float(y["last"]["t"]))
+	return out
+
+## Returns "" when sent, otherwise a reason to show the player.
+func send(ch: String, text: String) -> String:
+	if Data.S == null:
+		return "No hero yet."
+	text = text.strip_edges().replace("\n", " ")
+	if text == "":
+		return "Type a message first."
+	if text.length() > MAX_MSG:
+		text = text.substr(0, MAX_MSG)
+	if ch.begins_with("dm:") and is_blocked(dm_other(ch)):
+		return "You blocked this player."
+	var now := Time.get_unix_time_from_system()
+	if now < _muted_until:
+		return "Slow down. You can chat again in %ds." % int(ceil(_muted_until - now))
+	_sent = _sent.filter(func(t): return now - float(t) < 10.0)
+	if _sent.size() > 0 and now - float(_sent[_sent.size() - 1]) < 1.6:
+		return "Slow down a little."
+	if _sent.size() >= 5:
+		_muted_until = now + 30.0
+		return "Too many messages. Wait 30 seconds."
+	var body := clean(text)
+	for m in messages(ch).slice(-3):
+		if String(m["from"]) == my_id() and String(m["body"]) == body and now - float(m["t"]) < 30.0:
+			return "You already sent that."
+	_sent.append(now)
+	var p := me()
+	if online_mode():
+		if status != "online":
+			return "Not connected yet."
+		_send_online(ch, p, body)
+		return ""
+	_add_local(ch, p, body)
+	if ch.begins_with("dm:"):
+		var other := dm_other(ch)
+		if other.begins_with("bot-"):
+			get_tree().create_timer(2.5).timeout.connect(func(): _add_local(ch, profile_of(other), BOT_REPLIES[randi() % BOT_REPLIES.size()]))
+	return ""
+
+func _add_local(ch: String, p: Dictionary, body: String) -> void:
+	var m := {"id": "m%d" % int(st["next_id"]), "ch": ch, "from": String(p["id"]), "name": String(p["name"]), "cls": String(p["cls"]),
+		"icon": String(p["icon"]), "frame": String(p["frame"]), "lvl": int(p["lvl"]), "body": body, "t": Time.get_unix_time_from_system()}
+	st["next_id"] = int(st["next_id"]) + 1
+	_append(ch, m)
+	_save()
+	changed.emit(ch)
+
+## Adds a message if new. Returns true when it was added.
+func _append(ch: String, m: Dictionary) -> bool:
+	if not msgs.has(ch):
+		msgs[ch] = []
+	var a: Array = msgs[ch]
+	for x in a:
+		if String(x["id"]) == String(m["id"]):
+			return false
+	a.append(m)
+	a.sort_custom(func(x, y): return float(x["t"]) < float(y["t"]))
+	if a.size() > KEEP:
+		msgs[ch] = a.slice(a.size() - KEEP)
+	var from := String(m["from"])
+	if from != my_id() and not from.begins_with("bot-"):
+		var old: Dictionary = profiles.get(from, {})
+		profiles[from] = {"id": from, "name": m["name"], "cls": m["cls"], "icon": m["icon"], "frame": m["frame"],
+			"lvl": m["lvl"], "best": old.get("best", 0), "bio": old.get("bio", "")}
+	return true
+
+func ago(t: float) -> String:
+	var d := int(Time.get_unix_time_from_system() - t)
+	if d < 60:
+		return "now"
+	if d < 3600:
+		return "%dm" % int(d / 60)
+	if d < 86400:
+		return "%dh" % int(d / 3600)
+	return "%dd" % int(d / 86400)
+
+# ---------------------------------------------------------------- offline preview
+func _seed_mock() -> void:
+	if msgs.has("global") and not (msgs["global"] as Array).is_empty():
+		return
+	var now := Time.get_unix_time_from_system()
+	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming gems?", "gg, just cleared a boss"]
+	for i in lines.size():
+		var b: Dictionary = BOTS[i % BOTS.size()]
+		var m := {"id": "m%d" % int(st["next_id"]), "ch": "global", "from": b["id"], "name": b["name"], "cls": b["cls"], "icon": b["icon"],
+			"frame": b["frame"], "lvl": b["lvl"], "body": lines[i], "t": now - (lines.size() - i) * 140.0}
+		st["next_id"] = int(st["next_id"]) + 1
+		_append("global", m)
+	_save()
+
+func _tick() -> void:
+	if not online_mode():
+		if active == "global" and randf() < 0.15:
+			var b: Dictionary = BOTS[randi() % BOTS.size()]
+			_add_local("global", b, BOT_LINES[randi() % BOT_LINES.size()])
+		return
+	if status != "online":
+		return
+	var now := Time.get_unix_time_from_system()
+	if now > float(st["exp"]) - 120.0:
+		_refresh()
+		return
+	if active != "" and now >= _next_poll:
+		_next_poll = now + POLL_OPEN
+		if active == "global":
+			_poll_room("global")
+		elif active.begins_with("dm:"):
+			_poll_dm(active)
+		_poll_inbox()
+	elif now >= _next_inbox:
+		_next_inbox = now + POLL_INBOX
+		_poll_inbox()
+
+# ---------------------------------------------------------------- Firebase REST
+func _docs_root() -> String:
+	return "projects/%s/databases/(default)/documents" % _project
+
+func _http(method: int, url: String, headers: PackedStringArray, body: String, cb: Callable) -> void:
+	var hr := HTTPRequest.new()
+	hr.timeout = 15.0
+	add_child(hr)
+	hr.request_completed.connect(func(_r: int, code: int, _h: PackedStringArray, raw: PackedByteArray):
+		hr.queue_free()
+		var txt := raw.get_string_from_utf8()
+		var data = JSON.parse_string(txt) if txt != "" else null
+		cb.call(code, data))
+	if hr.request(url, headers, method, body) != OK:
+		hr.queue_free()
+		cb.call(0, null)
+
+## Firestore call. path is relative to the documents root, e.g. "/profiles/abc" or ":commit".
+func _fs(method: String, path: String, body, cb: Callable) -> void:
+	var m := HTTPClient.METHOD_GET
+	if method == "POST":
+		m = HTTPClient.METHOD_POST
+	elif method == "PATCH":
+		m = HTTPClient.METHOD_PATCH
+	var h := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + String(st["token"])])
+	var url := _fs_host + "/v1/" + _docs_root() + path
+	_http(m, url, h, "" if body == null else JSON.stringify(body), func(code: int, data):
+		if code == 401:
+			_refresh()
+		elif code == 403 and path == ":commit":
+			last_err = "Message not sent (you may be muted)."
+			changed.emit("error")
+		cb.call(code, data))
+
+func _auth() -> void:
+	status = "connecting"
+	if String(st["refresh"]) != "":
+		_refresh()
+		return
+	_signup()
+
+## Anonymous sign-in: one account per install, no email needed.
+func _signup() -> void:
+	var url := _auth_host + "/v1/accounts:signUp?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]), JSON.stringify({"returnSecureToken": true}), func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY and data.has("idToken"):
+			_on_token(String(data["idToken"]), String(data.get("refreshToken", "")), float(data.get("expiresIn", "3600")), String(data.get("localId", "")))
+		else:
+			_auth_failed())
+
+func _refresh() -> void:
+	if _refreshing:
+		return
+	_refreshing = true
+	status = "connecting"
+	var rt := String(st["refresh"])
+	st["token"] = ""
+	var url := _token_host + "/v1/token?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/x-www-form-urlencoded"]),
+		"grant_type=refresh_token&refresh_token=" + rt.uri_encode(), func(code: int, data):
+			_refreshing = false
+			if code == 200 and typeof(data) == TYPE_DICTIONARY and data.has("id_token"):
+				_on_token(String(data["id_token"]), String(data.get("refresh_token", rt)), float(data.get("expires_in", "3600")), String(data.get("user_id", st["uid"])))
+			else:
+				st["refresh"] = ""
+				_signup())
+
+func _auth_failed() -> void:
+	status = "error"
+	last_err = "Could not connect to chat."
+	changed.emit("status")
+
+func _on_token(token: String, refresh: String, expires: float, uid: String) -> void:
+	st["token"] = token
+	st["refresh"] = refresh
+	st["exp"] = Time.get_unix_time_from_system() + expires
+	if uid != "":
+		st["uid"] = uid
+	_save()
+	var first := status != "online"
+	status = "online"
+	if first:
+		push_profile()
+		changed.emit("status")
+		_next_inbox = 0.0
+		_next_poll = 0.0
+
+# --- value encoding (Firestore REST uses typed values)
+func _enc(v) -> Dictionary:
+	match typeof(v):
+		TYPE_BOOL:
+			return {"booleanValue": v}
+		TYPE_INT:
+			return {"integerValue": str(v)}
+		TYPE_FLOAT:
+			return {"doubleValue": v}
+		TYPE_ARRAY:
+			var vals: Array = []
+			for x in v:
+				vals.append(_enc(x))
+			return {"arrayValue": {"values": vals}}
+		TYPE_DICTIONARY:
+			return {"mapValue": {"fields": _encode(v)}}
+		TYPE_NIL:
+			return {"nullValue": null}
+	return {"stringValue": str(v)}
+
+func _encode(d: Dictionary) -> Dictionary:
+	var f := {}
+	for k in d:
+		f[k] = _enc(d[k])
+	return f
+
+func _dec(v: Dictionary):
+	if v.has("stringValue"):
+		return String(v["stringValue"])
+	if v.has("integerValue"):
+		return int(String(v["integerValue"]))
+	if v.has("doubleValue"):
+		return float(v["doubleValue"])
+	if v.has("booleanValue"):
+		return bool(v["booleanValue"])
+	if v.has("timestampValue"):
+		return _ts(String(v["timestampValue"]))
+	if v.has("arrayValue"):
+		var out: Array = []
+		for x in v["arrayValue"].get("values", []):
+			out.append(_dec(x))
+		return out
+	if v.has("mapValue"):
+		var o := {}
+		var fs: Dictionary = v["mapValue"].get("fields", {})
+		for k in fs:
+			o[k] = _dec(fs[k])
+		return o
+	return null
+
+## Decodes a Firestore document into a plain dictionary.
+func _decode(doc: Dictionary) -> Dictionary:
+	var out := {}
+	var fs: Dictionary = doc.get("fields", {})
+	for k in fs:
+		out[k] = _dec(fs[k])
+	return out
+
+func _ts(s: String) -> float:
+	var base := float(Time.get_unix_time_from_datetime_string(s.substr(0, 19)))
+	var dot := s.find(".")
+	if dot == 19:
+		var frac := ""
+		for i in range(20, s.length()):
+			if s[i] >= "0" and s[i] <= "9":
+				frac += s[i]
+			else:
+				break
+		base += float("0." + frac) if frac != "" else 0.0
+	return base
+
+func _iso(t: float) -> String:
+	var ms := int(roundf(fposmod(t, 1.0) * 1000.0))
+	return Time.get_datetime_string_from_unix_time(int(t)) + ".%03dZ" % mini(ms, 999)
+
+func _rand_id() -> String:
+	const A := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	var s := ""
+	for i in 20:
+		s += A[randi() % A.length()]
+	return s
+
+func _create_w(path: String, fields: Dictionary, server_time := "t") -> Dictionary:
+	var w := {"update": {"name": _docs_root() + path, "fields": _encode(fields)}, "currentDocument": {"exists": false}}
+	if server_time != "":
+		w["updateTransforms"] = [{"fieldPath": server_time, "setToServerValue": "REQUEST_TIME"}]
+	return w
+
+func _commit(writes: Array, cb: Callable) -> void:
+	_fs("POST", ":commit", {"writes": writes}, cb)
+
+func _send_online(ch: String, p: Dictionary, body: String) -> void:
+	var exp_iso := _iso(Time.get_unix_time_from_system() + KEEP_DAYS * 86400.0)
+	var fields := {"from": my_id(), "body": body, "name": p["name"], "cls": p["cls"], "icon": p["icon"], "frame": p["frame"], "lvl": p["lvl"]}
+	var id := _rand_id()
+	var writes: Array = []
+	var path := ""
+	if ch == "global":
+		path = "/rooms/global/messages/" + id
+	else:
+		var pair := _pair(ch)
+		var other := dm_other(ch)
+		var members := [my_id(), other]
+		members.sort()
+		var head := {"members": members, "last": body.substr(0, 60), "lastFrom": my_id()}
+		writes.append({"update": {"name": _docs_root() + "/dms/" + pair, "fields": _encode(head)},
+			"updateTransforms": [{"fieldPath": "updated", "setToServerValue": "REQUEST_TIME"}]})
+		path = "/dms/%s/messages/%s" % [pair, id]
+	var w := _create_w(path, fields)
+	w["update"]["fields"]["exp"] = {"timestampValue": exp_iso}
+	writes.append(w)
+	# server-side spam limit: the rules compare this with the previous send time
+	writes.append({"update": {"name": _docs_root() + "/rate/" + my_id(), "fields": {}},
+		"updateTransforms": [{"fieldPath": "last", "setToServerValue": "REQUEST_TIME"}]})
+	# show it right away; the next poll brings the server copy with the same id
+	var local := fields.duplicate()
+	local["id"] = id
+	local["ch"] = ch
+	local["t"] = Time.get_unix_time_from_system()
+	_append(ch, local)
+	changed.emit(ch)
+	_commit(writes, func(code: int, _d):
+		if code != 200:
+			_drop(ch, id)
+			if code != 403:
+				last_err = "Message not sent."
+				changed.emit("error")
+		else:
+			_next_poll = 0.0)
+
+func _drop(ch: String, id: String) -> void:
+	var a: Array = msgs.get(ch, [])
+	for i in a.size():
+		if String(a[i]["id"]) == id:
+			a.remove_at(i)
+			changed.emit(ch)
+			return
+
+## Newest messages of a collection after the last one we have.
+func _query_msgs(parent: String, ch: String) -> void:
+	var a: Array = msgs.get(ch, [])
+	var since := 0.0
+	for m in a:
+		since = maxf(since, float(m["t"]) - 5.0)  # small overlap; duplicates are ignored
+	var q := {"from": [{"collectionId": "messages"}], "orderBy": [{"field": {"fieldPath": "t"}, "direction": "DESCENDING"}], "limit": 50}
+	if since > 0.0:
+		q["where"] = {"fieldFilter": {"field": {"fieldPath": "t"}, "op": "GREATER_THAN", "value": {"timestampValue": _iso(since)}}}
+	_fs("POST", parent + ":runQuery", {"structuredQuery": q}, func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_ARRAY:
+			return
+		var added := false
+		for row in data:
+			if typeof(row) != TYPE_DICTIONARY or not row.has("document"):
+				continue
+			var doc: Dictionary = row["document"]
+			var d := _decode(doc)
+			var m := {"id": String(doc["name"]).get_file(), "ch": ch, "from": String(d.get("from", "")), "name": String(d.get("name", "Player")),
+				"cls": String(d.get("cls", "knight")), "icon": String(d.get("icon", "knight")), "frame": String(d.get("frame", "wood")),
+				"lvl": int(d.get("lvl", 1)), "body": String(d.get("body", "")), "t": float(d.get("t", 0.0))}
+			if _replace_or_append(ch, m):
+				added = true
+		if added:
+			changed.emit(ch))
+
+func _replace_or_append(ch: String, m: Dictionary) -> bool:
+	for x in msgs.get(ch, []):
+		if String(x["id"]) == String(m["id"]):
+			x["t"] = m["t"]  # server time replaces the local guess
+			return false
+	return _append(ch, m)
+
+func _poll_room(room: String) -> void:
+	_query_msgs("/rooms/" + room, room)
+
+func _poll_dm(ch: String) -> void:
+	_query_msgs("/dms/" + _pair(ch), ch)
+
+## Lists my private chats; fetches messages of the ones that changed.
+func _poll_inbox() -> void:
+	var q := {"from": [{"collectionId": "dms"}], "where": {"fieldFilter": {"field": {"fieldPath": "members"}, "op": "ARRAY_CONTAINS",
+		"value": {"stringValue": my_id()}}}, "limit": 50}
+	_fs("POST", ":runQuery", {"structuredQuery": q}, func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_ARRAY:
+			return
+		for row in data:
+			if typeof(row) != TYPE_DICTIONARY or not row.has("document"):
+				continue
+			var doc: Dictionary = row["document"]
+			var pair := String(doc["name"]).get_file()
+			var d := _decode(doc)
+			var upd := float(d.get("updated", 0.0))
+			if float(_dm_seen.get(pair, -1.0)) >= upd:
+				continue
+			_dm_seen[pair] = upd
+			var mem: Array = d.get("members", [])
+			if mem.size() != 2:
+				continue
+			_poll_dm("dm:%s:%s" % [mem[0], mem[1]]))
