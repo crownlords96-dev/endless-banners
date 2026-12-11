@@ -88,8 +88,7 @@ func start(foe: Dictionary) -> void:
 	sparks.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
-	var hk := "hero_%s_h%d_w0" % [p["cls"], 1 if p["helm"] else 0]
-	spr_p.set_texture(load("res://assets/sprites/%s.png" % hk))
+	spr_p.set_texture(Look.hero_texture())
 	spr_e.set_texture(load("res://assets/sprites/foe_%s.png" % e["cls"]))
 	_build_hills()
 	queue_redraw()
