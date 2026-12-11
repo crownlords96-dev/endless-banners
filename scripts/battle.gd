@@ -28,6 +28,18 @@ var revived := false
 var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
+var shake := 0.0          # screen shake strength in world pixels, decays every frame
+var kill_flash := -100.0  # time of the killing blow (white flash)
+var ts_base := 1.0       # normal game speed (the smoke test runs faster)
+var combo_now := ""       # name of the combo used this turn, for the log and the UI
+
+# Combos: the hero's last moves followed by this move. Longest first.
+const COMBOS := [
+	{"seq": ["strike", "strike", "heavy"], "n": "Whirlwind", "d": "Strike, Strike, then Heavy: the blow hits twice."},
+	{"seq": ["guard", "heavy"], "n": "Riposte", "d": "Guard, then Heavy: +40% damage and it breaks guard."},
+	{"seq": ["guard", "skill"], "n": "Focus", "d": "Guard, then your skill: skill +35% power."},
+	{"seq": ["heavy", "strike"], "n": "Follow-up", "d": "Heavy, then Strike: +40% critical chance."},
+]
 
 func _ready() -> void:
 	cam = Camera2D.new()
@@ -62,12 +74,15 @@ func start(foe: Dictionary) -> void:
 	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
 	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
 		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
-		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {})}, "p")
+		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el()}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
-		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0))}, "e")
+		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
 	e["intent"] = ai_pick(e)
 	busy = false
 	revived = false
+	combo_now = ""
+	shake = 0.0
+	Engine.time_scale = ts_base
 	beams = []
 	arrows.clear()
 	sparks.clear()
@@ -98,7 +113,39 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["second"] = false
 	o["bleed"] = 0
 	o["bleed_d"] = 0
+	o["burn"] = 0
+	o["burn_d"] = 0
+	o["critB"] = 0
+	o["seq"] = []
+	if not o.has("el"):
+		o["el"] = ""
 	return o
+
+## The combo this move would finish for unit u ({} if none).
+func combo_for(a: String, u: Dictionary = {}) -> Dictionary:
+	if u.is_empty():
+		u = p
+	if u.is_empty():
+		return {}
+	var seq: Array = u.get("seq", [])
+	for c in COMBOS:
+		var need: Array = c["seq"]
+		if need[need.size() - 1] != a or seq.size() < need.size() - 1:
+			continue
+		var ok := true
+		for i in need.size() - 1:
+			if seq[seq.size() - (need.size() - 1) + i] != need[i]:
+				ok = false
+				break
+		if ok:
+			return c
+	return {}
+
+func weakness_tip() -> String:
+	var el: String = e.get("el", "")
+	if el == "":
+		return ""
+	return "%s foe · weak to %s" % [Data.el_name(el), Data.el_name(Data.weak_to(el))]
 
 func _build_hills() -> void:
 	hills = []
@@ -177,12 +224,18 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.3
 	elif Data.BEATS[tg["cls"]] == a["cls"]:
 		d *= 0.8
-	var crit: bool = randf() * 100.0 < a["crit"]
+	var em := Data.elem_mult(String(a.get("el", "")), String(tg.get("el", "")))
+	d *= em
+	var crit: bool = randf() * 100.0 < a["crit"] + a.get("critB", 0)
 	if crit:
 		d *= 1.0 + a["cd"] / 100.0
 	var au: Dictionary = a.get("uq", {})
 	var tu: Dictionary = tg.get("uq", {})
 	var note := ""
+	if em > 1.0:
+		note = "Weak!"
+	elif em < 1.0:
+		note = "Resist"
 	a["hits"] += 1
 	if au.has("overpower") and a["hits"] % 3 == 0:
 		d *= 1.45
@@ -217,6 +270,22 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		if au.has("bleed"):
 			tg["bleed"] = 3
 			tg["bleed_d"] = maxi(1, int(round(di * 0.3)))
+	# element effects (25% on any landed hit)
+	var ael := String(a.get("el", ""))
+	if di > 0 and ael != "" and tg["hp"] > 0 and randf() < 0.25:
+		match ael:
+			"fire":
+				tg["burn"] = 3
+				tg["burn_d"] = maxi(1, int(round(di * 0.15)))
+				_float(tg, "Burn", Color(Data.ELEM["fire"]["c"]), false)
+			"ice":
+				if tg["en"] > 0:
+					tg["en"] -= 1
+				_float(tg, "Chilled", Color(Data.ELEM["ice"]["c"]), false)
+			"lightning":
+				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
+				tg["hp"] -= jolt
+				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		a["hp"] -= th
@@ -237,9 +306,28 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	for i in 16:
 		sparks.append({"p": Vector2(pos.x, pos.y - 10 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
 	Sfx.play("crit" if r["crit"] else "hit")
+	shake = maxf(shake, 5.0 if r["crit"] else 2.5)
+	if r["crit"] and tg["hp"] > 0:
+		_hitstop(0.07)
 	if tg["hp"] <= 0:
 		tg["dead"] = t
+		_slowmo()
 	changed.emit()
+
+## Freeze the action for a blink so a big hit lands with weight.
+func _hitstop(real_s: float) -> void:
+	Engine.time_scale = ts_base * 0.05
+	await get_tree().create_timer(real_s, true, false, true).timeout
+	if Engine.time_scale < ts_base and t - kill_flash > 0.8:
+		Engine.time_scale = ts_base
+
+## Killing blow: white flash, heavy shake and a moment of slow motion.
+func _slowmo() -> void:
+	kill_flash = t
+	shake = 9.0
+	Engine.time_scale = ts_base * 0.25
+	await get_tree().create_timer(0.75 / ts_base, true, false, true).timeout
+	Engine.time_scale = ts_base
 
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
@@ -260,6 +348,18 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		elif c == "armored":
 			mult = 1.3
 		mult *= 1.0 + a["skill"] / 100.0
+	if a["side"] == "p":
+		match combo_now:
+			"Riposte":
+				mult *= 1.4
+				ig = true
+			"Focus":
+				mult *= 1.35
+			"Whirlwind":
+				hits = 2
+				mult *= 0.8
+			"Follow-up":
+				a["critB"] = 40
 	var pa := _unit_pos(a["side"])
 	var pt := _unit_pos(tg["side"])
 	for i in hits:
@@ -277,8 +377,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			await _wait(0.17)
 		var r := _dmg(a, tg, mult, ig)
 		dealt += r["d"]
-		_impact(tg, r)
+		_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
 		await _wait(0.14 if hits > 1 else 0.3)
+	a["critB"] = 0
 	if tg["brace"] and tg["hp"] > 0 and a["hp"] > 0 and dealt > 0:
 		log_lines.append("%s counters from a braced stance!" % tg["name"])
 		tg["ld"] = absf(pt.x - pa.x) - 22.0 * pt.z
@@ -297,9 +398,23 @@ func do_turn(act: String) -> void:
 		u["guard"] = false
 		u["immune"] = false
 		u["brace"] = false
+	var cb := combo_for(act)
+	combo_now = String(cb.get("n", ""))
 	_stance(p, act)
+	if combo_now == "Focus" and p["cls"] == "infantry":
+		var fh := mini(p["max"] - p["hp"], int(round(p["max"] * 0.1)))
+		p["hp"] += fh
 	_stance(e, ea)
 	log_lines.append("Turn %d: you use %s, the foe uses %s." % [turn_no, act_name(p, act), act_name(e, ea)])
+	if combo_now != "":
+		log_lines.append("Combo: %s!" % combo_now)
+		Meta.track("combo")
+		_float(p, combo_now + "!", Color("#ffd24a"), true)
+	p["seq"].append(act if act != "potion" else "")
+	if p["seq"].size() > 3:
+		p["seq"].pop_front()
+	if combo_now != "":
+		p["seq"] = []
 	changed.emit()
 	if _offensive(p, act):
 		await _attack(p, e, act)
@@ -315,6 +430,15 @@ func do_turn(act: String) -> void:
 			log_lines.append("%s bleeds for %d." % [u["name"], u["bleed_d"]])
 			if u["hp"] <= 0:
 				u["dead"] = t
+			changed.emit()
+		if u["burn"] > 0 and u["hp"] > 0 and p["hp"] > 0 and e["hp"] > 0:
+			u["burn"] -= 1
+			u["hp"] = maxi(0, u["hp"] - u["burn_d"])
+			_float(u, "Burn %d" % u["burn_d"], Color(Data.ELEM["fire"]["c"]), false)
+			log_lines.append("%s burns for %d." % [u["name"], u["burn_d"]])
+			if u["hp"] <= 0:
+				u["dead"] = t
+				_slowmo()
 			changed.emit()
 	turn_no += 1
 	if e["hp"] <= 0 or p["hp"] <= 0:
@@ -341,12 +465,25 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
 	l.add_theme_constant_override("outline_size", 6)
-	l.position = Vector2(pos.x * PS - 30 + randf_range(-10, 10), (pos.y - 22 * pos.z) * PS)
+	# stack labels that pop at nearly the same moment so they never overlap
+	var key := "fl_" + String(u["side"])
+	var stack := 0
+	if t - float(get_meta(key + "_t", -9.0)) < 0.35:
+		stack = int(get_meta(key + "_n", 0)) + 1
+	set_meta(key + "_t", t)
+	set_meta(key + "_n", stack)
+	l.position = Vector2(pos.x * PS - 30 + randf_range(-10, 10), (pos.y - 22 * pos.z) * PS - (stack % 4) * 26)
 	float_layer.add_child(l)
+	# pop in, arc up and drift sideways, then fade
+	l.pivot_offset = Vector2(30, 14)
+	l.scale = Vector2(0.4, 0.4)
+	var side := -1.0 if u["side"] == "p" else 1.0
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 40, 1.1)
-	tw.tween_property(l, "modulate:a", 0.0, 1.1).set_ease(Tween.EASE_IN)
+	tw.tween_property(l, "scale", Vector2(1.35, 1.35) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y - 56, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(l.queue_free)
 
 func _process(delta: float) -> void:
@@ -359,6 +496,8 @@ func _process(delta: float) -> void:
 	VH = vis.y / PS
 	cam.zoom = Vector2(PS, PS)
 	cam.position = Vector2.ZERO
+	shake = maxf(0.0, shake - delta * 30.0)
+	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round() if shake > 0.3 else Vector2.ZERO
 	if p.is_empty():
 		return
 	for pair in [[p, spr_p], [e, spr_e]]:
@@ -413,6 +552,9 @@ func _draw() -> void:
 		_draw_field(w, h, gy)
 	_draw_units()
 	_draw_beams(w, gy)
+	var kf := t - kill_flash
+	if kf >= 0.0 and kf < 0.18:
+		draw_rect(Rect2(-20, -20, w + 40, h + 40), Color(1, 1, 1, 0.55 * (1.0 - kf / 0.18)))
 
 func _draw_field(w: float, h: float, gy: float) -> void:
 	var rg := Data.region(n)
