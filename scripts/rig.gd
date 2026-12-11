@@ -118,7 +118,7 @@ func pose(a: String, k: float, time: float) -> void:
 			_a("farm_b", -0.35)
 			_a("cape", 0.06 + 0.03 * sin(time * 1.7))
 		"walk":
-			var p := time * 9.0
+			var p := time * 10.5
 			var s := sin(p)
 			var c := cos(p)
 			_a("thigh_f", -0.5 * s)
