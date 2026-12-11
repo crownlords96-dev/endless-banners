@@ -324,6 +324,7 @@ func _arms_idle(s: float, br: float) -> void:
 func pose(a: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
+	_sk = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -461,6 +462,7 @@ func _attack(k: float) -> void:
 func move_pose(m: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
+	_sk = -1.0
 	_snap = 0.0
 	for n in ang:
 		ang[n] = 0.0
@@ -592,6 +594,10 @@ var _layer: Node2D
 var _hold := false    # the back hand holds the string
 var _nocked := false  # an arrow sits on the string
 var _snap := 0.0      # string shiver after the loose
+var _sk := -1.0       # where the shot is (k), -1 = not shooting
+var _trail_h: Array = []  # back hand path while pulling an arrow from the quiver
+var _trail_b: Array = []  # bow tip path while the bow swings up
+var _last_k := -1.0
 
 ## Bow shot keys: [k, uarm_f, farm_f, bow, uarm_b, farm_b, lean, dx]
 const SHOT := [
@@ -621,7 +627,8 @@ func _bow_shot(k: float) -> void:
 	_lean = lerpf(a[6], b[6], u)
 	_dx = lerpf(a[7], b[7], u)
 	_hold = k > 0.3 and k < LOOSE
-	_nocked = k > 0.24 and k < LOOSE
+	_nocked = k > 0.3 and k < LOOSE
+	_sk = k
 	if k >= LOOSE and k < LOOSE + 0.22:
 		var q := (k - LOOSE) / 0.22
 		_snap = sin(q * 26.0) * (1.0 - q)
@@ -718,20 +725,34 @@ func _draw_string() -> void:
 	var grip: Vector2 = (parts["weapon"]["spr"] as Sprite2D).position
 	var ln: float = _str["len"]
 	var mid := (top + bot) * 0.5
+	var hand := _hand_pt()
+	_trails(hand, top)
 	var n := mid
 	if _hold:
-		n = _hand_pt()
+		n = hand
 	elif _snap != 0.0:
 		n = mid + (mid - grip).normalized() * _snap * ln * 0.04
 	var w := maxf(1.2, ln / 150.0)
 	_layer.draw_polyline(PackedVector2Array([top, n, bot]), _str["col"], w, true)
-	if not _nocked:
-		return
-	var d := (grip - n).normalized()
-	var tail := n
-	var tip := grip + d * ln * 0.14
-	if tail.distance_to(grip) < ln * 0.2:
-		tail = grip - d * ln * 0.22
+	if _sk > 0.1 and _sk <= 0.3:
+		# the arrow just pulled from the quiver rides in the hand, point first
+		var fa: Sprite2D = parts["farm_b"]["spr"]
+		var dir := Vector2(-sin(fa.rotation), cos(fa.rotation))
+		var t := smoothstep(0.1, 0.3, _sk)
+		# out of the quiver the point trails back, then it swings to the bow
+		var ad := (-dir).lerp((grip - hand).normalized(), t).normalized()
+		_arrow(hand - ad * ln * 0.1, hand + ad * ln * 0.36, ln)
+	if _nocked:
+		var d := (grip - n).normalized()
+		var tail := n
+		if tail.distance_to(grip) < ln * 0.2:
+			tail = grip - d * ln * 0.22
+		_arrow(tail, grip + d * ln * 0.14, ln)
+	if _sk >= LOOSE and _sk < LOOSE + 0.14:
+		_loose_flash(mid, grip, ln, (_sk - LOOSE) / 0.14)
+
+func _arrow(tail: Vector2, tip: Vector2, ln: float) -> void:
+	var d := (tip - tail).normalized()
 	var aw := maxf(1.5, ln / 105.0)
 	_layer.draw_line(tail, tip, Color("#8a5a2b"), aw, true)
 	var hs := ln * 0.045
@@ -739,3 +760,46 @@ func _draw_string() -> void:
 	_layer.draw_colored_polygon(PackedVector2Array([tip + d * hs, tip + side * hs * 0.5, tip - side * hs * 0.5]), Color("#c8ccd4"))
 	for sgn in [-1.0, 1.0]:
 		_layer.draw_line(tail + d * hs * 0.4, tail - d * hs * 0.6 + side * sgn * hs * 0.5, Color("#e8e2d0"), aw * 0.8, true)
+
+## Motion smears: the hand's sweep out of the quiver and the bow tip swinging
+## up, kept for a few frames and drawn as fading ribbons.
+func _trails(hand: Vector2, tip: Vector2) -> void:
+	if _sk < 0.0 or _sk < _last_k:
+		_trail_h.clear()
+		_trail_b.clear()
+	_last_k = _sk
+	if _sk >= 0.08 and _sk <= 0.3:
+		_trail_h.append(hand)
+	if _sk >= 0.12 and _sk <= 0.34:
+		_trail_b.append(tip)
+	var ln: float = _str["len"]
+	var fade := 1.0 - smoothstep(0.32, 0.46, _sk)
+	for tr in [_trail_h, _trail_b]:
+		while tr.size() > 9:
+			tr.pop_front()
+		for i in range(1, tr.size()):
+			var q := float(i) / float(tr.size())
+			_layer.draw_line(tr[i - 1], tr[i], Color(0.86, 0.88, 0.92, 0.55 * q * fade), ln * 0.05 * q + 1.0, true)
+
+## The loose: a white snap at the string and a burst off the bow's front, with
+## speed lines running ahead of the arrow.
+func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
+	var d := (grip - mid).normalized()
+	var side := Vector2(-d.y, d.x)
+	var a := 1.0 - q
+	var white := Color(1, 1, 1, 0.85 * a)
+	# a fan opening backwards from the string
+	var r := ln * (0.12 + 0.2 * q)
+	_layer.draw_colored_polygon(PackedVector2Array([mid + d * ln * 0.03, mid - d * r * 0.35 + side * r, mid - d * r * 0.5, mid - d * r * 0.35 - side * r]), Color(1, 1, 1, 0.55 * a))
+	# star at the arrow rest
+	var c := grip + d * ln * 0.18
+	var sr := ln * (0.08 + 0.1 * q)
+	for i in 6:
+		var ang := float(i) * TAU / 6.0 + 0.3
+		var v := Vector2(cos(ang), sin(ang))
+		_layer.draw_line(c + v * sr * 0.25, c + v * sr, white, maxf(1.5, ln / 90.0), true)
+	# speed lines ahead
+	for k in 3:
+		var o := side * (float(k) - 1.0) * ln * 0.04
+		var s0 := c + d * ln * (0.08 + 0.5 * q) + o
+		_layer.draw_line(s0, s0 + d * ln * (0.22 - 0.06 * absf(float(k) - 1.0)), Color(1, 1, 1, 0.7 * a), maxf(1.2, ln / 140.0), true)

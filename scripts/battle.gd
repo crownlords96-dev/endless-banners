@@ -1143,6 +1143,8 @@ func _draw_units() -> void:
 		var q: Vector2 = ar["a"].lerp(ar["b"], k)
 		q.y -= sin(k * PI) * 12.0
 		var d := signf(ar["b"].x - ar["a"].x)
+		# a short white streak behind the arrow
+		draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
 		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
 		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
 	for sp in sparks:
