@@ -253,7 +253,10 @@ const PAL := {
 }
 
 func _pal(e: Dictionary) -> Array:
-	return PAL.get(String(e["o"].get("pal", "water")), PAL["water"])
+	var pn := String(e["o"].get("pal", "water"))
+	if pn.begins_with("fx:"):
+		return Treasury.fx_pal(pn.substr(3))
+	return PAL.get(pn, PAL["water"])
 
 func _a(col: Color, a: float) -> Color:
 	return Color(col.r, col.g, col.b, clampf(a, 0.0, 1.0))
@@ -305,7 +308,7 @@ func _jag(c: Vector2, a: Vector2, b: Vector2, s: float, col: Color, seed: int, a
 
 func _draw_move(e: Dictionary, k: float, c: Vector2, s: float, dir: float, fade: float) -> void:
 	var pal := _pal(e)
-	var storm := String(e["o"].get("pal", "water")) == "storm"
+	var storm := String(e["o"].get("pal", "water")) == "storm" or String(e["o"].get("pal", "")) == "fx:thunder"
 	var sd: int = e["seed"]
 	match e["k"]:
 		"crescent":
@@ -501,8 +504,9 @@ func _draw_trail(tr: Dictionary) -> void:
 	if pts.size() < 2:
 		return
 	var s: float = tr["sc"]
-	var pal: Array = PAL.get(String(tr["pal"]), PAL["water"])
-	var storm := String(tr["pal"]) == "storm"
+	var pn := String(tr["pal"])
+	var pal: Array = Treasury.fx_pal(pn.substr(3)) if pn.begins_with("fx:") else PAL.get(pn, PAL["water"])
+	var storm := pn == "storm" or pn == "fx:thunder"
 	var body: Vector2 = tr["c"]
 	var now: float = tr["t"]
 	for i in range(1, pts.size()):

@@ -22,6 +22,7 @@ var order: Array = []  # parents before children
 var ang := {}
 var kind := "sword"
 var size := 1.0
+var sig := ""        # an Ascendant champion's signature strike (RigData "sig")
 var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
 var _wrist := 0.6     # how far the wrist bends this pose
@@ -39,6 +40,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
+	sig = String(d.get("sig", ""))
 	size = float(d.get("size", 1.0))
 	for p in d["parts"]:
 		var s := Sprite2D.new()
@@ -123,6 +125,7 @@ const BLADE_GRIP := {
 	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
 	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
 	"sword_13": [false, 62], "sword_14": [true, 168],
+	"sword_15": [false, 26],
 }
 
 ## Centre of the opaque pixels on a row, or the nearest row that has any
@@ -319,6 +322,24 @@ func _arms_idle(s: float, br: float) -> void:
 		_a("uarm_b", -0.55 - 0.1 * s)
 		_a("farm_b", -1.1)
 		_w("shield", 0.0)
+	match sig:
+		"twin":
+			# a sickle in each fist, blades hanging forward and down
+			_w("weapon", -2.0 + 0.06 * s)
+			_a("uarm_b", 0.1 - 0.3 * s)
+			_a("farm_b", -0.9)
+			_w("shield", -2.2 - 0.06 * s)
+		"orb":
+			# the eye-staff stands upright beside her
+			_a("uarm_f", -0.35 + 0.1 * s + 0.03 * br)
+			_a("farm_f", -1.25)
+			_w("weapon", -3.05 + 0.04 * s)
+			_a("uarm_b", 0.12 - 0.35 * s)
+			_a("farm_b", -0.35 - 0.2 * maxf(0.0, s))
+		"comet":
+			# the glaive in one hand, the free arm hangs and swings
+			_a("uarm_b", 0.12 - 0.35 * s - 0.03 * br)
+			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
 func pose(a: String, k: float, time: float) -> void:
@@ -420,6 +441,12 @@ func _attack(k: float) -> void:
 	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
 	var st := hit * (1.0 - back)
 	_arms_idle(0.0, 0.0)
+	if sig == "twin":
+		_twin_cut(k)
+		return
+	if sig == "orb":
+		_orb_cast(k)
+		return
 	match kind:
 		"spear":
 			_a("uarm_f", lerpf(lerpf(-0.15, 0.35, wind), -1.25, st))
@@ -463,6 +490,46 @@ func _attack(k: float) -> void:
 	_a("thigh_b", 0.14 + 0.35 * st)
 	_a("shin_b", 0.05 + 0.06 * st)  # back leg stays long and pushes
 	_a("cape", 0.1 + 0.3 * st)
+
+## Ashkar: the front sickle cuts down, then the back one crosses it (an X).
+func _twin_cut(k: float) -> void:
+	var w1 := clampf(k / 0.25, 0.0, 1.0)
+	var h1 := clampf((k - 0.25) / 0.2, 0.0, 1.0)
+	var w2 := clampf((k - 0.2) / 0.25, 0.0, 1.0)
+	var h2 := clampf((k - 0.45) / 0.2, 0.0, 1.0)
+	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
+	_a("uarm_f", lerpf(lerpf(lerpf(-0.3, -2.4, w1), -0.35, h1), -0.3, back))
+	_a("farm_f", lerpf(lerpf(-1.0, -0.2, w1), -0.1, h1) * (1.0 - back) - 1.0 * back)
+	_w("weapon", lerpf(lerpf(lerpf(-2.0, -3.9, w1), -1.0, h1), -2.0, back))
+	_a("uarm_b", lerpf(lerpf(lerpf(0.1, -2.2, w2), -0.7, h2), 0.1, back))
+	_a("farm_b", lerpf(lerpf(-0.9, -0.3, w2), -0.2, h2) * (1.0 - back) - 0.9 * back)
+	_w("shield", lerpf(lerpf(lerpf(-2.2, -3.8, w2), -0.9, h2), -2.2, back))
+	var st := maxf(h1, h2) * (1.0 - back)
+	_lean = lerpf(0.06 * w1, -0.18, st)
+	_dx = lerpf(-3.0 * w1, 12.0, st)
+	_a("thigh_f", -0.12 - 0.45 * st)
+	_a("shin_f", 0.12 + 0.62 * st)
+	_a("thigh_b", 0.14 + 0.35 * st)
+	_a("shin_b", 0.05 + 0.06 * st)
+	_a("cape", 0.1 + 0.3 * st)
+
+## Sable: the staff lifts, the eye turns to the foe and looses its orb at k 0.6.
+func _orb_cast(k: float) -> void:
+	var lift := clampf(k / 0.4, 0.0, 1.0)
+	var push := clampf((k - 0.45) / 0.15, 0.0, 1.0)
+	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
+	var st := push * (1.0 - back)
+	_a("uarm_f", lerpf(lerpf(-0.35, -1.9, lift), -1.45, st) * (1.0 - back) - 0.35 * back)
+	_a("farm_f", lerpf(lerpf(-1.25, -0.5, lift), -0.15, st) * (1.0 - back) - 1.25 * back)
+	_w("weapon", lerpf(lerpf(-3.05, -3.4, lift), -2.25, st) * (1.0 - back) - 3.05 * back)
+	_a("uarm_b", lerpf(0.1, -1.3, maxf(lift * 0.5, st)))
+	_a("farm_b", lerpf(-0.4, -0.1, st))
+	_lean = lerpf(0.1 * lift, -0.12, st)
+	_dx = lerpf(-2.0 * lift, 4.0, st)
+	_a("thigh_f", -0.1 - 0.25 * st)
+	_a("shin_f", 0.1 + 0.3 * st)
+	_a("thigh_b", 0.1 + 0.2 * st)
+	_a("cape", 0.15 + 0.25 * lift)
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
