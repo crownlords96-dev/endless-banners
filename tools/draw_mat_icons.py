@@ -7,7 +7,7 @@ Gemini sheet; same file names, so dropping in new PNGs replaces them.
     python3 tools/draw_mat_icons.py
 """
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "icons"
 N = 32
@@ -119,6 +119,29 @@ def ingot(base, glint):
     return outline(im)
 
 
+def repair():
+    """Crossed hammer and wrench for the Smith's Repair tab (assets/icons/icon_repair.png)."""
+    im = blank()
+    px = im.load()
+    d = ImageDraw.Draw(im)
+    steel, steel_d, steel_l = (170, 182, 196, 255), (110, 122, 140, 255), (226, 234, 242, 255)
+    d.line([(25, 25), (11, 11)], fill=steel_d, width=3)
+    d.line([(24, 24), (11, 11)], fill=steel, width=1)
+    d.ellipse([4, 4, 13, 13], fill=steel_d)
+    d.ellipse([5, 5, 12, 12], fill=steel)
+    d.rectangle([4, 4, 8, 8], fill=(0, 0, 0, 0))  # wrench jaw
+    d.ellipse([21, 21, 28, 28], fill=steel_d)
+    d.ellipse([22, 22, 27, 27], fill=steel)
+    px[23, 23] = steel_l
+    px[7, 10] = steel_l
+    d.line([(6, 26), (20, 12)], fill=(100, 60, 28, 255), width=3)
+    d.line([(6, 25), (19, 12)], fill=(196, 132, 72, 255), width=1)
+    d.polygon([(15, 8), (21, 2), (28, 9), (22, 15)], fill=steel_d)
+    d.polygon([(16, 8), (21, 3), (27, 9), (22, 14)], fill=steel)
+    d.line([(17, 7), (21, 3)], fill=steel_l)
+    return outline(im)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     icons = {
@@ -130,6 +153,8 @@ def main():
     for k, im in icons.items():
         im.save(OUT / f"mat_{k}.png")
         print("wrote", OUT / f"mat_{k}.png")
+    repair().save(OUT / "icon_repair.png")
+    print("wrote", OUT / "icon_repair.png")
 
 
 if __name__ == "__main__":

@@ -2704,7 +2704,7 @@ func v_smith() -> void:
 		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
 	else:
 		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
-	add(_seg_tabs([["forge", "Forge"], ["repair", "Repair"]], smith_tab, _smith_set_tab))
+	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"]], smith_tab, _smith_set_tab))
 	if smith_tab == "repair":
 		_smith_repair(f)
 		return
@@ -2794,6 +2794,11 @@ func _seg_tabs(tabs_def: Array, cur: String, cb: Callable) -> Control:
 		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, st)
+		if tb.size() > 2:
+			b.icon = tex(String(tb[2]))
+			b.expand_icon = false
+			b.add_theme_constant_override("icon_max_width", 26)
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if String(tb[0]) == "repair" and _smith_alert():
 			_badge(b)
 		b.pressed.connect(_tap_ok.bind(cb.bind(String(tb[0]))))
