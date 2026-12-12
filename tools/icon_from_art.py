@@ -54,6 +54,8 @@ for j in range(N):
     for i in range(N):
         sx0, sy0 = cx - side / 2 + i * c, cy - side / 2 + j * c
         m = c / 4
+        if sy0 + m < 0 or sx0 + m < 0 or sy0 + c - m > H or sx0 + c - m > W:
+            continue  # outside a non-square picture (negative slices would wrap)
         r = (slice(int(sy0 + m), int(sy0 + c - m)), slice(int(sx0 + m), int(sx0 + c - m)))
         f = fg[r]
         if f.size == 0 or f.mean() < 0.5:

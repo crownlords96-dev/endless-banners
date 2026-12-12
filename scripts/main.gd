@@ -582,22 +582,31 @@ func render_hud() -> void:
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
 	top.add_child(r1)
-	# stage banner
+	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
 	var f: Dictionary = S["foe"]
-	var ban := PanelContainer.new()
-	ban.add_theme_stylebox_override("panel", sb("#14806a", "#3ee0b4", 2, 8))
+	var ban := Control.new()
+	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
 	ban.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ban.custom_minimum_size.x = minf(300.0, vw() - 40.0)
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bt := TextureRect.new()
+	bt.texture = tex("res://assets/art/ui/stage_banner.png")
+	bt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bt.stretch_mode = TextureRect.STRETCH_SCALE
+	bt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ban.add_child(bt)
 	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 2)
-	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 17, Color.WHITE, F_BODY, false)
+	bv.add_theme_constant_override("separation", 0)
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.position = Vector2(40, 33)  # the parchment strip: x 40..280, y 32..64
+	bv.size = Vector2(240, 34)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 15, Color("#4a2410"), F_BODY, false)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t1.add_theme_color_override("font_outline_color", Color("#0b2a24"))
-	t1.add_theme_constant_override("outline_size", 4)
 	bv.add_child(t1)
 	var to_boss := 5 - ((int(S["stage"]) - 1) % 5) - 1
-	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 13, GOLD if f["boss"] else Color("#c9ffe9"), F_BODY, false)
+	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 12, Color("#b0201a") if f["boss"] else Color("#7a4a26"), F_BODY, false)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(t2)
 	ban.add_child(bv)
