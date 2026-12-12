@@ -47,6 +47,7 @@ var draft_sword := "dawn"
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
+var title_ui: Control
 var fx: Control
 var fx_parts: Array = []
 var fx_kind := ""
@@ -388,6 +389,12 @@ func _build_ui() -> void:
 		c.grow_vertical = Control.GROW_DIRECTION_BOTH
 		c.position.x = 8.0 if sc[1] == Control.PRESET_CENTER_LEFT else -8.0
 		root.add_child(c)
+	# title screen layer (logo, glass menu, corner icons); windows cover it
+	title_ui = Control.new()
+	title_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_ui.visible = false
+	root.add_child(title_ui)
 	# window overlay
 	overlay = ColorRect.new()
 	overlay.color = Color(0.02, 0.02, 0.04, 0.8)
@@ -465,6 +472,8 @@ func _side_entrance() -> void:
 	ButtonFx.enter_all(side_r, "slide_r", 0.06)
 
 func render_all() -> void:
+	if title_ui != null:
+		title_ui.visible = view == "title" and not overlay.visible
 	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
 	render_hud()
 	render_bottom()
@@ -890,7 +899,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "settings"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", sb("#ffffff1c", "#ffffff59", 2, 16))
@@ -923,6 +932,9 @@ func close_win() -> void:
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
+	if view == "title":
+		v_title()
+		return
 	panel = ""
 	fx_panel = ""
 	sel = ""
@@ -955,21 +967,268 @@ func add(c: Control) -> void:
 
 func v_title() -> void:
 	panel = "title"
-	begin_win(false)
+	fx_panel = "title"
+	overlay.visible = false
+	clear(title_ui)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + k, 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	title_ui.add_child(m)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
+	m.add_child(col)
+	# top corner: sound and profile
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 10)
+	top.add_child(_round_icon("sound_on" if Data.sound_on else "sound_off", _title_sound))
+	if Data.S != null:
+		top.add_child(_round_icon("profile", _title_profile))
+	col.add_child(top)
 	var logo := img("res://assets/art/logo.png", 0)
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(0, minf(220.0, (vw() - 60.0) * 0.67))
-	add(logo)
-	add(lbl("Raise a hero in a quiet village, then take the road and duel your way through endless stages. Read your foe, strike at the right moment, and forge the gear you win.", 16, DIM))
-	var r := row()
+	logo.custom_minimum_size = Vector2(0, minf(240.0, (vw() - 40.0) * 0.6))
+	logo.position.y = -20
+	col.add_child(logo)
+	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
+	tag.add_theme_constant_override("outline_size", 5)
+	col.add_child(tag)
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.size_flags_stretch_ratio = 0.35
+	col.add_child(gap)
+	# the glass menu
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(cc)
+	var glass := _glass_card(Vector2(minf(400.0, vw() - 48.0), 0))
+	cc.add_child(glass)
+	var box: VBoxContainer = glass.get_meta("box")
 	if Data.S != null:
-		r.add_child(btn("Continue: %s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
-		r.add_child(btn("New hero", _ask_new, "alt"))
+		box.add_child(_big_btn("Continue", "%s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
 	else:
-		r.add_child(btn("Create your hero", v_create))
-	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Settings", v_settings, "alt"))
-	add(r)
+		box.add_child(_big_btn("Create your hero", "Pick a class and take the road", v_create))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	var items := []
+	if Data.S != null:
+		items.append(["New hero", _ask_new])
+	items.append(["How to play", v_help])
+	items.append(["Settings", v_settings])
+	for it in items:
+		var b := btn(String(it[0]), it[1], "alt")
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 42
+		g.add_child(b)
+	if items.size() % 2 == 1:
+		# an odd last button takes the whole row
+		var last := g.get_child(g.get_child_count() - 1) as Button
+		g.remove_child(last)
+		box.add_child(g)
+		box.add_child(last)
+	else:
+		box.add_child(g)
+	var gap2 := Control.new()
+	gap2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(gap2)
+	# bottom corners: version and daily gift
+	var bot := HBoxContainer.new()
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ver := lbl("v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")), 13, Color(1, 1, 1, 0.6), null, false)
+	ver.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	ver.add_theme_constant_override("outline_size", 4)
+	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ver.size_flags_vertical = Control.SIZE_SHRINK_END
+	bot.add_child(ver)
+	if Data.S != null:
+		Meta.refresh_day()
+		var gift := _round_icon("gift", _title_gift)
+		gift.set_meta("dot", Meta.login_ready())
+		bot.add_child(gift)
+	col.add_child(bot)
+	render_all()
+	_title_entrance.call_deferred(glass)
+
+func _title_entrance(glass: Variant) -> void:
+	if not is_instance_valid(glass):
+		return
+	var gc := glass as Control
+	gc.pivot_offset = gc.size * 0.5
+	gc.modulate.a = 0.0
+	gc.scale = Vector2(0.94, 0.94)
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(gc, "modulate:a", 1.0, 0.35)
+	tw.tween_property(gc, "scale", Vector2.ONE, 0.45)
+	ButtonFx.enter_all(gc.get_meta("box"), "popin", 0.05)
+
+## A frosted glass card: the scene behind it is blurred inside rounded corners.
+const GLASS_CARD_SHADER := """
+shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform vec2 rect_size = vec2(300.0, 200.0);
+uniform float radius = 22.0;
+uniform vec4 tint : source_color = vec4(0.62, 0.64, 0.68, 0.38);
+void fragment() {
+	vec2 p = UV * rect_size;
+	vec2 q = abs(p - rect_size * 0.5) - (rect_size * 0.5 - vec2(radius));
+	float d = length(max(q, 0.0)) - radius;
+	float a = clamp(0.5 - d, 0.0, 1.0);
+	vec2 px = SCREEN_PIXEL_SIZE * 3.0;
+	vec3 c = vec3(0.0);
+	float n = 0.0;
+	for (int x = -3; x <= 3; x++) {
+		for (int y = -3; y <= 3; y++) {
+			float w = 1.0 / (1.0 + float(x * x + y * y) * 0.25);
+			c += textureLod(scr, SCREEN_UV + vec2(float(x), float(y)) * px, 2.5).rgb * w;
+			n += w;
+		}
+	}
+	c /= n;
+	COLOR = vec4(mix(c, tint.rgb, tint.a), a);
+}
+"""
+
+func _glass_card(min_size: Vector2) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = min_size
+	var none := StyleBoxEmpty.new()
+	card.add_theme_stylebox_override("panel", none)
+	var blur := ColorRect.new()
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = GLASS_CARD_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	blur.material = mat
+	blur.resized.connect(func(): mat.set_shader_parameter("rect_size", blur.size))
+	card.add_child(blur)
+	var mc := MarginContainer.new()
+	for k in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + k, 18)
+	card.add_child(mc)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	mc.add_child(box)
+	var rim := Panel.new()
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(1, 1, 1, 0.04)
+	rs.border_color = Color(1, 1, 1, 0.42)
+	rs.set_border_width_all(2)
+	rs.set_corner_radius_all(22)
+	rs.anti_aliasing = true
+	rs.shadow_color = Color(0, 0, 0, 0.18)
+	rs.shadow_size = 10
+	rim.add_theme_stylebox_override("panel", rs)
+	card.add_child(rim)
+	card.move_child(rim, 0)
+	card.set_meta("box", box)
+	return card
+
+## The big sky-blue button with a small line under its label.
+func _big_btn(title: String, sub: String, cb: Callable) -> Button:
+	var b := btn("", cb)
+	b.custom_minimum_size = Vector2(0, 62)
+	var bases := {"normal": sb("#c8432f", "#ff8a6a", 2, 10), "hover": sb("#d85540", "#ffa080", 2, 10), "pressed": sb("#a8321f", "#ff8a6a", 2, 10)}
+	for st in bases:
+		var s2 := (bases[st] as StyleBoxFlat).duplicate() as StyleBoxFlat
+		s2.set_corner_radius_all(31)
+		b.add_theme_stylebox_override(st, s2)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := lbl(title.to_upper(), 20, Color.WHITE, F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var s := lbl(sub, 14, Color(1, 1, 1, 0.85), null, false)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.clip_text = true
+	v.add_child(s)
+	b.add_child(v)
+	return b
+
+## A round frosted button with a white glyph (sound, profile, gift).
+func _round_icon(kind: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(52, 52)
+	b.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(1, 1, 1, 0.30 if st == "hover" else (0.16 if st == "pressed" else 0.22))
+		s.border_color = Color(1, 1, 1, 0.55)
+		s.set_border_width_all(2)
+		s.set_corner_radius_all(26)
+		s.anti_aliasing = true
+		s.shadow_color = Color(0, 0, 0, 0.18)
+		s.shadow_size = 6
+		if st == "focus":
+			s.draw_center = false
+			s.set_border_width_all(0)
+			s.shadow_size = 0
+		b.add_theme_stylebox_override(st, s)
+	b.set_meta("glyph", kind)
+	b.draw.connect(_draw_glyph.bind(b))
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+func _draw_glyph(b: Button) -> void:
+	var c := b.size * 0.5
+	var w := Color(1, 1, 1, 0.95)
+	match String(b.get_meta("glyph")):
+		"sound_on", "sound_off":
+			var body := PackedVector2Array([c + Vector2(-11, -5), c + Vector2(-5, -5), c + Vector2(2, -11), c + Vector2(2, 11), c + Vector2(-5, 5), c + Vector2(-11, 5)])
+			b.draw_colored_polygon(body, w)
+			if String(b.get_meta("glyph")) == "sound_on":
+				b.draw_arc(c + Vector2(3, 0), 6.0, -0.9, 0.9, 10, w, 2.4, true)
+				b.draw_arc(c + Vector2(3, 0), 11.0, -0.9, 0.9, 14, w, 2.4, true)
+			else:
+				b.draw_line(c + Vector2(6, -5), c + Vector2(14, 5), w, 2.4, true)
+				b.draw_line(c + Vector2(6, 5), c + Vector2(14, -5), w, 2.4, true)
+		"profile":
+			b.draw_circle(c + Vector2(0, -6), 6.5, w)
+			var pts := PackedVector2Array()
+			for i in range(13):
+				var a := PI + PI * float(i) / 12.0
+				pts.append(c + Vector2(cos(a) * 12.0, 13.0 + sin(a) * 10.0))
+			b.draw_colored_polygon(pts, w)
+		"gift":
+			b.draw_rect(Rect2(c + Vector2(-11, -3), Vector2(22, 15)), w)
+			b.draw_rect(Rect2(c + Vector2(-13, -8), Vector2(26, 6)), w)
+			var gap := Color(0.55, 0.5, 0.45, 0.9)
+			b.draw_rect(Rect2(c + Vector2(-1.5, -8), Vector2(3, 20)), gap)
+			b.draw_rect(Rect2(c + Vector2(-11, -2.5), Vector2(22, 1.5)), gap)
+			b.draw_arc(c + Vector2(-5, -10), 4.0, PI * 0.1, PI * 1.9, 10, w, 2.2, true)
+			b.draw_arc(c + Vector2(5, -10), 4.0, -PI * 0.9, PI * 0.9, 10, w, 2.2, true)
+	if b.get_meta("dot", false):
+		b.draw_circle(Vector2(b.size.x - 7, 7), 7.0, Color("#ff3b3b"))
+		b.draw_arc(Vector2(b.size.x - 7, 7), 7.0, 0, TAU, 16, Color(1, 1, 1, 0.9), 1.5, true)
+
+func _title_sound() -> void:
+	toggle_sound()
+	v_title()
+
+func _title_profile() -> void:
+	v_hero()
+
+## The gift opens the village, where the day's login reward pops up.
+func _title_gift() -> void:
+	_continue()
 
 func _help_done(back_to: String) -> void:
 	if Data.S != null and view == "hub" and back_to != "title":
@@ -4121,7 +4380,15 @@ func _move_frames() -> void:
 func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot("01_title", shots)
+	if Data.S != null:
+		_title_profile()
+		await _shot("01b_title_hero", shots)
+		close_win()
+		if panel != "title" or not title_ui.visible:
+			push_error("closing a window on the title did not bring the menu back")
 	Data.wipe()
+	v_title()
+	await _shot("01c_title_new", shots)
 	v_create()
 	await _shot("02_create", shots)
 	pick_cls = "knight"
