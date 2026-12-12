@@ -166,30 +166,54 @@ const ARMORY := {
 			"d": "Gilded for the royal guard of the stone obelisks, it shines like the sun over the highlands."},
 	],
 	"shooters": [
-		{"id": "hornbow", "n": "Horn Bow of the Steppe", "civ": "Mongol Empire", "c": "#c8a24a", "st": {"atk": 5, "crit": 4, "start": 1},
-			"fx": "Parting Shot", "fd": "Start every battle with +1 energy.",
-			"d": "Horn, wood and sinew glued in layers. A rider could hit a target while galloping away from it."},
-		{"id": "yew", "n": "Yew Longbow of Agincourt", "civ": "Kingdom of England", "c": "#b8783c", "st": {"atk": 7, "hp": 15}, "uq": "overpower",
-			"fx": "Arrow Storm", "fd": "Every 3rd hit you land deals 45% more damage.",
-			"d": "Taller than the archer, cut from a single yew stave. Its arrows fell like rain on the field."},
-		{"id": "flight", "n": "Flight Bow of the Ok Meydani", "civ": "Ottoman Empire", "c": "#e04848", "st": {"atk": 5, "crit": 8}, "uq": "fervor",
-			"fx": "Record Shot", "fd": "Critical hits restore 1 energy, and +8% critical chance.",
-			"d": "A small, deeply curved bow made for distance. Its marble markers still stand on the archers' field."},
-		{"id": "zhuge", "n": "Zhuge Repeating Crossbow", "civ": "Three Kingdoms China", "c": "#3fa36a", "st": {"atk": 4, "skill": 12},
-			"fx": "Hail of Bolts", "fd": "Your skill is 12% stronger.",
-			"d": "A box of ten bolts on top: pull the lever and it shoots again and again."},
-		{"id": "arbalest", "n": "Genoese Arbalest", "civ": "Republic of Genoa", "c": "#a7b2c2", "st": {"atk": 8, "def": 3}, "uq": "execute",
-			"fx": "Bolt Through Mail", "fd": "Deal 40% more damage to foes below 30% health.",
-			"d": "A steel bow wound by a crank. Slow to load, but its bolt goes through mail like cloth."},
-		{"id": "gorytos", "n": "Scythian Fire Bow", "civ": "Scythia", "c": "#ff7444", "st": {"atk": 5, "leech": 6}, "el": "fire",
-			"fx": "Steppe Fire", "fd": "Hits can set the foe ablaze (Fire), and heal for 6% of the damage you deal.",
-			"d": "Kept in a golden case with its arrows. Its riders lit the grass ahead of their enemies."},
-		{"id": "frostwind", "n": "Frostwind Bow", "civ": "Norse Vikings", "c": "#8fd3ff", "st": {"atk": 5, "hp": 20}, "el": "ice",
+		{"id": "ash", "n": "Ash Hunting Bow", "civ": "Anglo-Saxon England", "c": "#a08070", "st": {"atk": 4, "hp": 15},
+			"fx": "Forest Patience", "fd": "+15 Health that grows with your level.",
+			"d": "Cut from a young ash in the king's forest. Simple, light and always ready."},
+		{"id": "elm", "n": "Elm Warbow of Gwent", "civ": "Welsh Kingdoms", "c": "#8a6a5a", "st": {"atk": 5, "crit": 3},
+			"fx": "Valley Archer", "fd": "+3% critical chance.",
+			"d": "The hill archers of Gwent shot so hard their arrows pinned mail to the saddle."},
+		{"id": "hun", "n": "Sinew Bow of the Huns", "civ": "Hunnic Empire", "c": "#a89090", "st": {"atk": 5, "start": 1},
+			"fx": "Riders of the Storm", "fd": "Start every battle with +1 energy.",
+			"d": "Short and strong, layered with sinew. The first arrow always flew before the enemy was ready."},
+		{"id": "bone", "n": "Bone Bow of the Steppe", "civ": "Scythia", "c": "#e8e0d0", "st": {"atk": 5, "cd": 15},
+			"fx": "Bone Whistle", "fd": "Critical hits deal 15% more damage.",
+			"d": "Pale horn and bone, carved with running deer. Its arrows whistle as they fly."},
+		{"id": "frost", "n": "Frostwind Bow", "civ": "Norse Vikings", "c": "#bfeaff", "st": {"atk": 6, "hp": 20}, "el": "ice",
 			"fx": "Fjord Wind", "fd": "Hits can chill the foe (Ice) and drain their energy.",
-			"d": "Bent from ash wood found under the ice. Its string hums like the north wind."},
-		{"id": "starbow", "n": "Star Bow of Baghdad", "civ": "Abbasid Caliphate", "c": "#5b8cff", "st": {"atk": 6, "cd": 20}, "el": "lightning",
-			"fx": "Shooting Star", "fd": "Hits can shock the foe (Lightning), and critical hits deal 20% more damage.",
-			"d": "Made in the city of the House of Wisdom, inlaid with gold stars mapped by its astronomers."},
+			"d": "Bent from ash found under the ice. Its string hums like the north wind."},
+		{"id": "night", "n": "Nightfall Bow of Samarkand", "civ": "Timurid Empire", "c": "#4a5ab0", "st": {"atk": 6, "crit": 6}, "uq": "bleed",
+			"fx": "Blue Dusk", "fd": "Critical hits make the foe bleed, and +6% critical chance.",
+			"d": "Dark lacquer and blue tile-work, made in the city of turquoise domes."},
+		{"id": "condor", "n": "Condor Feather Bow", "civ": "Inca Empire", "c": "#c8f0e8", "st": {"atk": 5, "skill": 10}, "el": "lightning",
+			"fx": "Andes Wind", "fd": "Hits can shock the foe (Lightning), and your skill is 10% stronger.",
+			"d": "Crowned with silver feathers, carried by the messengers of the mountain roads."},
+		{"id": "amber", "n": "Amber Horn Bow of the Khans", "civ": "Mongol Empire", "c": "#f0a050", "st": {"atk": 6, "gold": 10}, "uq": "giant",
+			"fx": "Great Hunt", "fd": "Deal 25% more damage to bosses, and +10% gold find.",
+			"d": "Horn the colour of honey. The khans used it in the great hunts that lasted for weeks."},
+		{"id": "jade", "n": "Jade Viper Bow", "civ": "Han China", "c": "#8fd040", "st": {"atk": 5, "leech": 8},
+			"fx": "Viper's Bite", "fd": "Heal for 8% of the damage you deal.",
+			"d": "Green as spring jade and curved like a striking snake."},
+		{"id": "crimson", "n": "Crimson Bow of the Janissaries", "civ": "Ottoman Empire", "c": "#e04848", "st": {"atk": 5, "crit": 8}, "uq": "fervor",
+			"fx": "Red Banner", "fd": "Critical hits restore 1 energy, and +8% critical chance.",
+			"d": "Painted red for the palace corps. Its archers trained from childhood."},
+		{"id": "serpent", "n": "Feathered Serpent Bow", "civ": "Aztec Empire", "c": "#3fa36a", "st": {"atk": 6, "def": 3}, "uq": "execute",
+			"fx": "Serpent's Eye", "fd": "Deal 40% more damage to foes below 30% health.",
+			"d": "A coiled green serpent with a watching eye, made for the eagle warriors."},
+		{"id": "kush", "n": "Ember Bow of Kush", "civ": "Kingdom of Kush", "c": "#d06040", "st": {"atk": 5, "leech": 5}, "el": "fire",
+			"fx": "Land of the Bow", "fd": "Hits can set the foe ablaze (Fire), and heal for 5% of the damage you deal.",
+			"d": "Ancient Egypt called Kush the Land of the Bow. Its archers were feared on the Nile."},
+		{"id": "corsair", "n": "Skull Bow of the Corsairs", "civ": "Barbary Coast", "c": "#5fb4ff", "st": {"atk": 7, "hp": 10}, "uq": "second",
+			"fx": "Death Defied", "fd": "Once per battle, survive a killing blow with 1 health.",
+			"d": "A bone skull on the grip and sea-blue string. Its owner swore the sea would never take him."},
+		{"id": "sun", "n": "Sunstone Bow of the Mughals", "civ": "Mughal Empire", "c": "#ff9a3a", "st": {"atk": 6, "skill": 8}, "uq": "overpower",
+			"fx": "Sunstone", "fd": "Every 3rd hit you land deals 45% more damage, and your skill is 8% stronger.",
+			"d": "A glowing orange stone set in the riser, gifted by the emperor to his best archer."},
+		{"id": "peacock", "n": "Peacock Bow of the Immortals", "civ": "Achaemenid Persia", "c": "#40c0b0", "st": {"atk": 6, "def": 5}, "uq": "ward",
+			"fx": "Ten Thousand", "fd": "The first hit you take in every battle is fully blocked.",
+			"d": "Teal and green like a peacock's tail, carried by the king's guard of ten thousand."},
+		{"id": "purple", "n": "Imperial Purple Bow", "civ": "Byzantine Empire", "c": "#b060d0", "st": {"atk": 6, "cd": 20}, "uq": "thorns",
+			"fx": "Purple Thorns", "fd": "Attackers take 20% of the damage they deal to you, and crits deal 20% more.",
+			"d": "Only the emperor's guard could wear purple. Its thorny riser bites back."},
 	],
 	"armored": [
 		{"id": "shishpar", "n": "Shishpar of Isfahan", "civ": "Safavid Persia", "c": "#5fd1c4", "st": {"atk": 5, "def": 6}, "uq": "thorns",
@@ -220,6 +244,11 @@ const ARMORY := {
 }
 const ARM_KIND := {"knight": "Lances", "infantry": "Swords", "spears": "Spears", "shooters": "Bows", "armored": "Hammers"}
 const MASTERY_MAX := 10
+## Classes whose signature weapon is chosen once and kept for good (no buying or switching).
+const ONE_PICK := ["shooters"]
+
+func one_pick(cls: String) -> bool:
+	return cls in ONE_PICK and not sig(cls).is_empty()
 
 ## The weapons a class can pick, buy in the Armory or get from a boss.
 ## Store-only gold swords are left out unless all is true.
@@ -335,7 +364,7 @@ func _own(id: String, lvl := 1) -> void:
 
 func carry(id: String) -> void:
 	var c := arm_cls(id)
-	if c == "":
+	if c == "" or (one_pick(c) and sig_id(c) != id):
 		return
 	_own(id)
 	if c == "infantry":
@@ -349,16 +378,16 @@ func carry(id: String) -> void:
 ## Buy a weapon (free if the class has none yet). Returns false when gold is short.
 func arm_buy(id: String) -> bool:
 	var w := arm_find(id)
-	if w.is_empty() or arm_owned(id):
+	if w.is_empty() or arm_owned(id) or one_pick(arm_cls(id)):
 		return false
 	if w.get("shop", false):
 		return shop_buy(id)
-	var cost := 0 if sig_id(arm_cls(id)) == "" else arm_price(w)
+	var cost := 0 if sig(arm_cls(id)).is_empty() else arm_price(w)
 	if int(S["gold"]) < cost:
 		return false
 	S["gold"] = int(S["gold"]) - cost
 	_own(id)
-	if sig_id(arm_cls(id)) == "":
+	if sig(arm_cls(id)).is_empty():
 		carry(id)
 	save_game()
 	return true
@@ -376,6 +405,8 @@ func arm_upgrade(id: String) -> bool:
 
 ## Bosses can drop a signature weapon of the hero's class that they do not own yet.
 func arm_drop() -> String:
+	if String(S["cls"]) in ONE_PICK:
+		return ""
 	var pool := []
 	for w in arm_list(String(S["cls"])):
 		if not arm_owned(String(w["id"])):

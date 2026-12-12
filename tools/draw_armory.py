@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the Armory weapon icons (original pixel art) for Knight, Spears, Shooters and Armored.
+"""Draws the Armory weapon icons (original pixel art) for Knight, Spears and Armored.
+(Shooters' bows come from Yahya's own bow sheet; Infantry swords from his sword sheet.)
 
 Each weapon is built from simple parts on a 20x64 pixel grid (tip at the top), shaded per row
 like a cylinder (highlight left, shadow right), outlined in dark ink and scaled 3x with nearest
@@ -411,15 +412,7 @@ ART = {
     "tepoz": (spear, {"kind": "obsidian", "shaft": "wood", "ring": "#3fa36a", "tassel": "#3fa36a"}),
     "trident": (spear, {"kind": "trident", "head": "#5b8cff", "ring": "gold", "shaft": "dark", "gem": "#8fd3ff"}),
     "aksum": (spear, {"kind": "partisan", "head": "gold", "ring": "gold", "shaft": "dark", "butt": "gold", "tassel": "#e04848"}),
-    # shooters
-    "hornbow": (bow, {"kind": "recurve", "limb": "#c8a24a", "tip": "bone", "bands": "#e04848"}),
-    "yew": (bow, {"kind": "long", "limb": "wood", "tip": "bone", "arrow": "steel", "fletch": "#f4f0e8"}),
-    "flight": (bow, {"kind": "flight", "limb": "#e04848", "tip": "gold", "bands": "gold"}),
-    "zhuge": (bow, {"kind": "repeater", "stock": "#8a3a2a", "prod": "steel", "box": "#3fa36a", "trim": "gold"}),
-    "arbalest": (bow, {"kind": "crossbow", "stock": "dark", "prod": "iron", "trim": "steel", "gem": "#e04848"}),
-    "gorytos": (bow, {"kind": "recurve", "limb": "#d2a050", "tip": "gold", "bands": "#ff7444", "arrow": "#ff7444", "fletch": "#ffd24a"}),
-    "frostwind": (bow, {"kind": "long", "limb": "ice", "tip": "steel", "bands": "steel", "arrow": "ice", "fletch": "#8fd3ff"}),
-    "starbow": (bow, {"kind": "recurve", "limb": "#3a4ab0", "tip": "gold", "bands": "gold", "arrow": "#8fd3ff", "fletch": "#5b8cff"}),
+    # shooters: their 16 bows are cut from Yahya's bow sheet (assets/art/armory/<id>.png), not drawn here
     # armored
     "shishpar": (hammer, {"kind": "flanged", "head": "#5fd1c4", "trim": "gold", "handle": "dark"}),
     "jarl": (hammer, {"kind": "warhammer", "head": "steel", "trim": "#8fd3ff", "handle": "dark", "spark": "#8fd3ff"}),
