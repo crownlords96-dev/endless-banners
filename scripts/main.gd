@@ -26,6 +26,7 @@ var bottom: VBoxContainer
 var overlay: ColorRect
 const CLASS_HUD := preload("res://scripts/class_hud.gd")
 const ARM_STAGE := preload("res://scripts/arm_stage.gd")
+const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -421,7 +422,7 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop"] + SOCIAL_PANELS:
+	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop", "treasury"] + SOCIAL_PANELS:
 		close_win()
 
 func set_view(v: String) -> void:
@@ -654,6 +655,7 @@ func render_side() -> void:
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
+	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
 	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
@@ -928,6 +930,7 @@ func _refresh_panel() -> void:
 		"map": v_map()
 		"wardrobe": v_wardrobe()
 		"style_shop": v_style_shop()
+		"treasury": v_treasury()
 
 func add(c: Control) -> void:
 	win_box.add_child(c)
@@ -1707,7 +1710,7 @@ func v_armory() -> void:
 		t.pressed.connect(_arm_tab.bind(c))
 		top.add_child(t)
 	add(top)
-	var list: Array = Data.arm_list(arm_cls)
+	var list: Array = Data.arm_shown(arm_cls)
 	var own := 0
 	for w in list:
 		if Data.arm_owned(String(w["id"])):
@@ -2159,11 +2162,28 @@ func v_skills() -> void:
 func _move_tree() -> void:
 	var cls := String(Data.S["cls"])
 	Moves.prune()
-	if Moves.tree(cls).is_empty():
+	if Moves.champ() == "" and Moves.tree(cls).is_empty():
 		return  # this weapon's moves are not drawn yet
-	add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
+	var ch := Moves.champ()
+	if ch != "":
+		# a worn champion brings their own tree and trait
+		var tc := Treasury.fx_hit(String(Treasury.LEADERS[ch]["fx"]))
+		add(head("Moves · %s" % String(Treasury.LEADERS[ch]["s"]), 18, tc))
+		var tb := HBoxContainer.new()
+		tb.add_theme_constant_override("separation", 10)
+		tb.add_child(_champ_preview(ch, 72.0))
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tr0: Dictionary = Moves.TRAITS[ch]
+		tv.add_child(lbl("Champion trait · %s" % String(tr0["n"]), 15, tc.lightened(0.3), F_BODY))
+		tv.add_child(lbl(String(tr0["d"]), 12, Color("#d7dce6"), F_BODY))
+		tv.add_child(lbl("%s's own moves replace the %s moves while you wear them." % [String(Treasury.LEADERS[ch]["s"]), Data.CL[cls]["n"]], 12, DIM, F_BODY))
+		tb.add_child(tv)
+		add(tb)
+	else:
+		add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
 	var eq := Moves.equipped()
-	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20%% power. A tier opens at its level once you know a move of the tier before.", 13))
+	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20% power. A tier opens at its level once you know a move of the tier before.", 13))
 	for tier in 3:
 		var open := Moves.tier_open(tier)
 		var need := int(Moves.TIER_LVL[tier])
@@ -2171,17 +2191,17 @@ func _move_tree() -> void:
 		var tr := HBoxContainer.new() if vw() >= 620 else null
 		var hold: Container = tr if tr != null else VBoxContainer.new()
 		hold.add_theme_constant_override("separation", 8)
-		for m in Moves.tree(cls):
+		for m in Moves.active_tree():
 			if int(m["tier"]) != tier:
 				continue
 			var id := String(m["id"])
 			var r := Moves.rank(id)
 			var can := Moves.can_learn(id)
-			var water := String(m["fx"]) == "water"
+			var mc := Moves.color(id)
 			var pc := PanelContainer.new()
 			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var bd := "#f2b03a" if can else (("#5fb8ff" if water else "#bfe8ff") if r > 0 else "#3a3f4e")
-			pc.add_theme_stylebox_override("panel", sb(("#14243c" if water else "#1c2440") if r > 0 else "#141821", bd, 2, 8))
+			var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
+			pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 8)
 			var ic := TextureRect.new()
@@ -2566,13 +2586,15 @@ func _map_pick(stage: int) -> void:
 		toast("Stage %d · %s · %d ahead" % [stage, what, stage - cur])
 
 # ---------------- wardrobe and style shop ----------------
-func _hero_preview(look: Dictionary, size: float) -> Control:
+func _hero_preview(look: Dictionary, size: float, cls := "") -> Control:
+	if cls == "":
+		cls = String(Data.S["cls"])
 	var eq: Dictionary = Data.S["eq"]
 	var gear := {}
 	for sl in ["weapon", "armor", "helm", "charm"]:
 		gear[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
 	var tr := TextureRect.new()
-	tr.texture = Look.build(String(Data.S["cls"]), look, gear)
+	tr.texture = Look.build(cls, look, gear)
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2608,7 +2630,7 @@ func v_wardrobe() -> void:
 				b = btn(nm, func(): _set_look(kind, iid), "grn" if on else "alt")
 			else:
 				var bundle := Look.needs(kind, iid)
-				b = btn(nm + " · " + String(Store.BUNDLES[bundle]["n"]).split(" ")[0], func(): _show_bundle(bundle), "alt")
+				b = btn(nm + " · " + Store.name_of(bundle).split(" ")[0], func(): _show_bundle(bundle), "alt")
 				b.modulate = Color(1, 1, 1, 0.7)
 			if kind in ["hairc", "skin"] or (kind in ["outfit", "cloak"] and String(gr[2][id][1]) != ""):
 				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
@@ -2618,7 +2640,7 @@ func v_wardrobe() -> void:
 		add(r)
 	var hr := row()
 	hr.add_child(btn("Helm: " + ("shown" if bool(look.get("helm", true)) else "hidden"), func(): _set_look("helm", not bool(look.get("helm", true))), "alt"))
-	hr.add_child(btn("Style Shop", v_style_shop))
+	hr.add_child(btn("Crown Treasury", _open_treasury))
 	hr.add_child(btn("Close", close_win, "alt"))
 	add(hr)
 
@@ -2627,12 +2649,18 @@ func _set_look(kind: String, v) -> void:
 	if typeof(v) == TYPE_STRING and not Look.owned(kind, v):
 		return
 	look[kind] = v
+	if kind in ["outfit", "cloak", "acc"]:
+		look["leader"] = ""
 	Data.save_game()
 	Sfx.play("click")
 	v_wardrobe()
 
 func _show_bundle(id: String) -> void:
 	sel = id
+	if Treasury.has_item(id):
+		tr_tab = "leaders"
+		v_treasury()
+		return
 	v_style_shop()
 
 ## Style bundles for real money. Cosmetic only: no power is sold.
@@ -2669,6 +2697,7 @@ func v_style_shop() -> void:
 		add(pc)
 	var r := row()
 	r.add_child(btn("Restore purchases", _restore_bundles, "alt"))
+	r.add_child(btn("Crown Treasury", _open_treasury, "alt"))
 	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
 	r.add_child(btn("Close", close_win, "alt"))
 	add(r)
@@ -2688,6 +2717,7 @@ func _wear_bundle(id: String) -> void:
 	var look := Look.get_look()
 	for k in Store.BUNDLES[id]["look"]:
 		look[k] = Store.BUNDLES[id]["look"][k]
+	look["leader"] = ""
 	Data.save_game()
 	if panel == "style_shop":
 		v_style_shop()
@@ -2697,6 +2727,393 @@ func _restore_bundles() -> void:
 		toast("Restoring works after release on Google Play.")
 		return
 	Store.restore(func(n: int): toast("Restored %d bundles." % n))
+
+# ---------------- Crown Treasury: the official store (scripts/treasury.gd) ----------------
+var tr_tab := "chests"   # chests | leaders | weapons | effects
+var tr_cls := ""         # class filter, "" = all
+
+func _open_treasury() -> void:
+	sel = ""
+	tr_cls = ""
+	v_treasury()
+
+const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["effects", "Effects"]]
+
+func v_treasury() -> void:
+	panel = "treasury"
+	begin_win(true)
+	add(head("Crown Treasury"))
+	add(rt("[color=#d7dce6]The official store of Crown 96.[/color]  [color=#5fe3b0]Leaders, finishes and effects are looks only.[/color] [color=#f2b03a]Gold swords are real weapons, bought with gold.[/color]", 14))
+	if Store.test_mode():
+		add(box("[color=#ffd24a]Test mode.[/color] Purchases are free while the game is in testing. Real prices apply after release on Google Play."))
+	# tabs
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 4)
+	for tb in TR_TABS:
+		var on: bool = tr_tab == tb[0]
+		var b := Button.new()
+		b.text = String(tb[1]).to_upper()
+		b.custom_minimum_size = Vector2(0, 38)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.add_theme_font_override("font", F_HEAD_B)
+		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_color_override("font_color", Color.WHITE if on else Color("#d7dce6"))
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, _round_sb("#5fb4ffaa" if on else "#ffffff14", "#ffffffcc" if on else "#ffffff30", 19))
+		b.pressed.connect(_tr_tab.bind(String(tb[0])))
+		tabs.add_child(b)
+	add(tabs)
+	# class filter: leaders and weapons belong to one type of hero
+	if tr_tab != "effects":
+		var fl := HBoxContainer.new()
+		fl.alignment = BoxContainer.ALIGNMENT_CENTER
+		fl.add_theme_constant_override("separation", 6)
+		var all := Button.new()
+		all.text = "ALL"
+		all.custom_minimum_size = Vector2(42, 42)
+		all.add_theme_font_size_override("font_size", 12)
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			all.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if tr_cls == "" else "#ffffff12", "#ffffffcc" if tr_cls == "" else "#ffffff30", 21))
+		all.pressed.connect(_tr_cls.bind(""))
+		fl.add_child(all)
+		for c in Data.ORDER:
+			var on: bool = c == tr_cls
+			var t := Button.new()
+			t.custom_minimum_size = Vector2(42, 42)
+			t.icon = tex("res://assets/icons/%s.png" % c)
+			t.expand_icon = true
+			t.tooltip_text = String(Data.CL[c]["n"])
+			for stn in ["normal", "hover", "pressed", "focus"]:
+				t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
+			t.pressed.connect(_tr_cls.bind(c))
+			fl.add_child(t)
+		add(fl)
+	var ids: Array = []
+	for lid in Treasury.LEADER_ORDER:
+		var l: Dictionary = Treasury.LEADERS[lid]
+		if tr_cls != "" and String(l["cls"]) != tr_cls:
+			continue
+		match tr_tab:
+			"chests": ids.append("pack_" + lid)
+			"leaders": ids.append("ldr_" + lid)
+			"weapons": ids.append("wsk_" + String(l["w"]))
+			"effects": ids.append("wfx_" + String(l["fx"]))
+	var grid := GridContainer.new()
+	grid.columns = 2 if vw() >= 700.0 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+		for w in Data.shop_swords():
+			grid.add_child(_tr_gold_card(String(w["id"])))
+	for pid in ids:
+		grid.add_child(_tr_card(pid))
+	add(grid)
+	var r := row()
+	r.add_child(btn("Restore purchases", _restore_bundles, "alt"))
+	r.add_child(btn("Outfit bundles", v_style_shop, "alt"))
+	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
+	r.add_child(btn("Close", close_win, "alt"))
+	add(r)
+
+func _tr_tab(t: String) -> void:
+	tr_tab = t
+	Sfx.play("click")
+	v_treasury()
+
+func _tr_cls(c: String) -> void:
+	tr_cls = c
+	Sfx.play("click")
+	v_treasury()
+
+## An Ascendant champion's own drawn picture, framed like a hero preview.
+func _champ_preview(lid: String, size: float) -> Control:
+	var tr := TextureRect.new()
+	tr.texture = Look.unit_art("ldr_" + lid)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size * 0.95)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#141821", "#3fe0ff", 2, 8))
+	pc.add_child(tr)
+	return pc
+
+## A leader's look for a preview, with their weapon finish in hand.
+func _tr_look(lid: String, with_weapon := true) -> Dictionary:
+	var l: Dictionary = Treasury.LEADERS[lid]
+	var look := Look.get_look().duplicate()
+	for k in l["look"]:
+		look[k] = l["look"][k]
+	look["helm"] = false
+	if with_weapon:
+		look["wsk"] = String(l["w"])
+	return look
+
+func _tr_tier(t: int) -> Label:
+	var tl := lbl(String(Treasury.TIERS[t]["n"]).to_upper(), 11, Treasury.tier_col(t), F_HEAD_B, false)
+	tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	tl.add_theme_constant_override("outline_size", 4)
+	return tl
+
+## The weapon finish on the class's carried weapon (or its first one).
+func _tr_weapon_img(wid: String, size: float) -> TextureRect:
+	var cls := String(Treasury.WSKINS[wid]["cls"])
+	var ic := img(Treasury.weapon_icon(cls), size)
+	ic.texture = Treasury.skin_texture(ic.texture, wid)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return ic
+
+func _tr_swatch(fid: String, wtex: Texture2D, sz: Vector2) -> Control:
+	var sw: Control = FX_SWATCH.new()
+	sw.custom_minimum_size = sz
+	sw.setup(fid, wtex)
+	return sw
+
+func _tr_card(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var k := String(it["kind"])
+	var key := Treasury.key_of(pid)
+	var tier := int(it["tier"])
+	var tc := Treasury.tier_col(tier)
+	var owned := Store.owns(pid)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg := Color(tc, 0.16) if not owned else Color(1, 1, 1, 0.08)
+	pc.add_theme_stylebox_override("panel", sb("#" + bg.to_html(true), "#" + Color(tc, 0.9 if sel == pid else 0.55).to_html(true), 3 if sel == pid else 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	v.add_child(hb)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 3)
+	var cls := ""
+	match k:
+		"pack", "ldr":
+			var l: Dictionary = Treasury.LEADERS[key]
+			cls = String(l["cls"])
+			if Treasury.is_champ(key):
+				hb.add_child(_champ_preview(key, 116.0 if k == "pack" else 104.0))
+			else:
+				hb.add_child(_hero_preview(_tr_look(key), 116.0 if k == "pack" else 104.0, cls))
+		"wsk":
+			cls = String(Treasury.WSKINS[key]["cls"])
+			var wp := PanelContainer.new()
+			wp.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+			wp.add_child(_tr_weapon_img(key, 96.0))
+			hb.add_child(wp)
+		"wfx":
+			hb.add_child(_tr_swatch(key, null, Vector2(104, 104)))
+	hb.add_child(info)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	trow.add_child(_tr_tier(tier))
+	if cls != "":
+		var ci := img("res://assets/icons/%s.png" % cls, 16)
+		trow.add_child(ci)
+		trow.add_child(lbl(String(Data.CL[cls]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
+	elif k == "wfx":
+		trow.add_child(lbl("ALL WEAPONS", 11, Color("#d7dce6"), F_HEAD_B, false))
+	info.add_child(trow)
+	var nm := lbl(String(it["n"]), 17, tc.lightened(0.35), F_HEAD_B)
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	info.add_child(nm)
+	match k:
+		"pack":
+			var l: Dictionary = Treasury.LEADERS[key]
+			var parts := HBoxContainer.new()
+			parts.add_theme_constant_override("separation", 6)
+			parts.add_child(_tr_weapon_img(String(l["w"]), 40.0))
+			parts.add_child(_tr_swatch(String(l["fx"]), null, Vector2(72, 40)))
+			info.add_child(parts)
+			info.add_child(rt("[color=#ffffff]%s[/color] · [color=#d7dce6]%s[/color] · [color=#d7dce6]%s[/color]" % [String(l["s"]) + (" (Champion)" if Treasury.is_champ(key) else " (Leader)"), Treasury.WSKINS[String(l["w"])]["n"], Treasury.EFFECTS[String(l["fx"])]["n"]], 12))
+		"ldr":
+			info.add_child(lbl(String(Treasury.LEADERS[key]["t"]), 13, Color("#ffe9b0")))
+			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
+			if Treasury.is_champ(key):
+				info.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
+		"wsk":
+			info.add_child(lbl("A finish for every %s you carry." % String(Data.ARM_KIND[cls]).to_lower().trim_suffix("s"), 12, Color("#ffe9b0")))
+			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
+		"wfx":
+			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
+			info.add_child(lbl("Shows on your Strike and Heavy hits.", 12, Color("#ffe9b0")))
+	# price and action
+	if owned:
+		v.add_child(_tr_use_btn(pid))
+	else:
+		if k == "pack":
+			var full := Treasury.pack_full_price(key)
+			var now := String(Store.price(pid)).trim_prefix("$").to_float()
+			var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+			info.add_child(rt("[color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [full, off], 13))
+		v.add_child(btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "grn"))
+	return pc
+
+## Wear / use / take off something already owned.
+## A Store sword sold for gold: a real weapon with its own stats, Infantry only.
+func _tr_gold_card(id: String) -> Control:
+	var w := Data.arm_find(id)
+	var gc := Color("#f2b03a")
+	var col := Color(String(w["c"]))
+	var owned := Data.arm_owned(id)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", sb("#" + Color(gc, 0.14 if not owned else 0.07).to_html(true), "#" + Color(gc, 0.7).to_html(true), 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	v.add_child(hb)
+	var wp := PanelContainer.new()
+	wp.add_theme_stylebox_override("panel", sb("#141821", "#" + col.to_html(false), 2, 8))
+	var ic := img(Data.arm_icon(w), 104)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.custom_minimum_size = Vector2(60, 104)
+	wp.add_child(ic)
+	hb.add_child(wp)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 3)
+	hb.add_child(info)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	var tl := lbl("GOLD SWORD", 11, gc, F_HEAD_B, false)
+	tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	tl.add_theme_constant_override("outline_size", 4)
+	trow.add_child(tl)
+	trow.add_child(img("res://assets/icons/infantry.png", 16))
+	trow.add_child(lbl("INFANTRY ONLY", 11, Color("#d7dce6"), F_HEAD_B, false))
+	info.add_child(trow)
+	var nm := lbl(String(w["n"]), 17, col.lightened(0.3), F_HEAD_B)
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	info.add_child(nm)
+	var st: Dictionary = w["st"]
+	var parts: Array = []
+	for key in st:
+		parts.append("+%d%s %s" % [int(st[key]), "" if key in ["atk", "hp", "def"] else "%", String(SWORD_ST.get(key, key))])
+	info.add_child(rt("[color=#ffffff]%s[/color]  ·  [color=#ff9a6a]%s[/color]" % ["  ".join(parts), String(w.get("el", "")).capitalize()], 12))
+	info.add_child(lbl("%s: %s" % [String(w["fx"]), String(w["fd"])], 12, Color("#ffe9b0")))
+	info.add_child(lbl(String(w["d"]), 12, Color("#d7dce6")))
+	var is_inf: bool = String(Data.S["cls"]) == "infantry"
+	if owned:
+		if Data.sig_id("infantry") == id:
+			v.add_child(btn("Owned · Carried", v_treasury, "alt", true))
+		else:
+			v.add_child(btn("Owned · Carry", _tr_gold_carry.bind(id), "grn"))
+	elif not is_inf:
+		v.add_child(btn("Infantry heroes only", v_treasury, "alt", true))
+	else:
+		var cost := int(w["gold"])
+		var b := btn("Buy · ◆ %s" % _commas(cost), _tr_gold_buy.bind(id), "grn" if int(Data.S["gold"]) >= cost else "alt")
+		v.add_child(b)
+	return pc
+
+func _commas(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.right(3) + out
+		t = t.left(t.length() - 3)
+	return t + out
+
+func _tr_gold_buy(id: String) -> void:
+	var w := Data.arm_find(id)
+	if String(Data.S["cls"]) != "infantry":
+		toast("Only Infantry heroes can carry this sword.")
+		return
+	if int(Data.S["gold"]) < int(w["gold"]):
+		toast("Not enough gold: you need ◆ %s." % _commas(int(w["gold"])))
+		Sfx.play("click")
+		return
+	if Data.shop_buy(id):
+		Sfx.play("loot")
+		toast("%s is yours, and in your hand!" % String(w["n"]))
+		Look.clear_cache()
+		render_all()
+	if panel == "treasury":
+		v_treasury()
+
+func _tr_gold_carry(id: String) -> void:
+	Data.carry(id)
+	Sfx.play("click")
+	Look.clear_cache()
+	render_all()
+	v_treasury()
+
+func _tr_use_btn(pid: String) -> Button:
+	var k := Treasury.kind_of(pid)
+	var key := Treasury.key_of(pid)
+	match k:
+		"ldr", "pack":
+			var lc := String(Treasury.LEADERS[key]["cls"])
+			if Treasury.is_champ(key) and lc != String(Data.S["cls"]):
+				return btn("Owned · For %s heroes" % String(Data.CL[lc]["n"]), v_treasury, "alt", true)
+			if Treasury.worn_leader() == key and (k == "ldr" or (Treasury.skin_of(String(Treasury.LEADERS[key]["cls"])) == String(Treasury.LEADERS[key]["w"]) and Treasury.fx_id() == String(Treasury.LEADERS[key]["fx"]))):
+				return btn("Worn", v_treasury, "alt", true)
+			return btn("Owned · Wear", _tr_wear.bind(pid), "grn")
+		"wsk":
+			var cls := String(Treasury.WSKINS[key]["cls"])
+			if Treasury.skin_of(cls) == key:
+				return btn("In use · Take off", _tr_skin.bind(cls, ""), "alt")
+			return btn("Owned · Use", _tr_skin.bind(cls, key), "grn")
+		"wfx":
+			if Treasury.fx_id() == key:
+				return btn("In use · Take off", _tr_fx.bind(""), "alt")
+			return btn("Owned · Use", _tr_fx.bind(key), "grn")
+	return btn("Owned", v_treasury, "alt", true)
+
+func _tr_buy(pid: String) -> void:
+	sel = pid
+	Store.buy(pid, func(ok: bool):
+		if ok:
+			Sfx.play("loot")
+			_tr_wear(pid, false)
+			toast("%s unlocked!" % Store.name_of(pid))
+		else:
+			toast("Purchase not completed.")
+		if panel == "treasury":
+			v_treasury())
+
+## Put on what was bought: a leader's look, a finish, an effect, or all three.
+func _tr_wear(pid: String, refresh := true) -> void:
+	var k := Treasury.kind_of(pid)
+	var key := Treasury.key_of(pid)
+	match k:
+		"ldr":
+			Treasury.wear_leader(key)
+		"pack":
+			var l: Dictionary = Treasury.LEADERS[key]
+			Treasury.wear_leader(key)
+			Treasury.set_skin(String(l["cls"]), String(l["w"]))
+			Treasury.set_fx(String(l["fx"]))
+		"wsk":
+			Treasury.set_skin(String(Treasury.WSKINS[key]["cls"]), key)
+		"wfx":
+			Treasury.set_fx(key)
+	Look.clear_cache()
+	render_all()
+	if refresh and panel == "treasury":
+		Sfx.play("click")
+		v_treasury()
+
+func _tr_skin(cls: String, id: String) -> void:
+	Treasury.set_skin(cls, id)
+	render_all()
+	Sfx.play("click")
+	v_treasury()
+
+func _tr_fx(id: String) -> void:
+	Treasury.set_fx(id)
+	Sfx.play("click")
+	v_treasury()
 
 func v_dummy() -> void:
 	panel = "dummy"
@@ -3154,6 +3571,54 @@ func _sell_from_shop(id: String) -> void:
 	v_shop()
 
 # ================= automated test (used by CI) =================
+## Store gold sword: Infantry only, priced in gold, never offered for free.
+func _gold_sword_test(shots: bool) -> void:
+	var gs := "cenotaph"
+	for w in Data.arm_list("infantry"):
+		if String(w["id"]) == gs:
+			push_error("store sword is in the free sword list")
+	if Data.arm_price(Data.arm_find(gs)) != 12000:
+		push_error("store sword price is not 12000 gold")
+	var keep := {"cls": Data.S["cls"], "gold": Data.S["gold"], "sword": Data.S.get("sword", ""),
+		"arms": Data.S.get("arms", {}).duplicate()}
+	Data.S["cls"] = "knight"
+	Data.S["gold"] = 50000
+	if Data.shop_buy(gs):
+		push_error("a non-Infantry hero bought the Infantry store sword")
+	tr_tab = "weapons"
+	tr_cls = ""
+	v_treasury()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40c_gold_sword_locked", shots)
+	Data.S["cls"] = "infantry"
+	Data.S["gold"] = 100
+	if Data.shop_buy(gs):
+		push_error("store sword bought without enough gold")
+	Data.S["gold"] = 20000
+	tr_cls = "infantry"
+	v_treasury()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40d_gold_sword_buy", shots)
+	_tr_gold_buy(gs)
+	await get_tree().create_timer(0.3).timeout
+	if String(Data.sword().get("id", "")) != gs or int(Data.S["gold"]) != 8000:
+		push_error("store sword purchase failed")
+	await _shot("40e_gold_sword_owned", shots)
+	if shots:
+		close_win()
+		arm_cls = "infantry"
+		draft_sword = gs
+		v_arm_detail()
+		await get_tree().create_timer(1.2).timeout
+		await _shot("40f_gold_sword_stage", shots)
+		close_win()
+	for k in keep:
+		Data.S[k] = keep[k]
+	Look.clear_cache()
+	render_all()
+	_open_treasury()
+	await get_tree().create_timer(0.2).timeout
+
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3171,12 +3636,17 @@ func _move_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var only := ""
 	for a in OS.get_cmdline_user_args():
-		if Data.CL.has(a):
+		if Data.CL.has(a) or Moves.CHAMP_TREES.has(a):
 			only = a
 	DirAccess.make_dir_recursive_absolute("user://move_frames")
-	for cls in ["knight", "infantry", "spears", "shooters", "armored"]:
-		if only != "" and cls != only:
+	# classes, then the Ascendant champions (worn by a hero of their class)
+	var runs: Array = ["knight", "infantry", "spears", "shooters", "armored"]
+	runs.append_array(Moves.CHAMP_TREES.keys())
+	for run in runs:
+		if only != "" and run != only:
 			continue
+		var champ_id := String(run) if Moves.CHAMP_TREES.has(run) else ""
+		var cls := String(Treasury.LEADERS[champ_id]["cls"]) if champ_id != "" else String(run)
 		Data.wipe()
 		pick_cls = cls
 		draft_name = "Tester"
@@ -3184,11 +3654,18 @@ func _move_frames() -> void:
 		_start_game()
 		await get_tree().process_frame
 		Data.S["lvl"] = 60
-		for m in Moves.tree(cls):
+		if champ_id != "":
+			if not Data.S.has("owned"):
+				Data.S["owned"] = []
+			Data.S["owned"].append("ldr_" + champ_id)
+			Treasury.wear_leader(champ_id)
+			Look.clear_cache()
+			render_all()
+		for m in Moves.active_tree():
 			Moves.learn(String(m["id"]))
 		close_win()
-		for m in Moves.tree(cls):
-			Data.S["moves"] = [String(m["id"]), ""]
+		for m in Moves.active_tree():
+			Moves._store([String(m["id"]), ""])
 			start_battle()
 			battle.e["hp"] = 99999
 			battle.e["max"] = 99999
@@ -3203,9 +3680,9 @@ func _move_frames() -> void:
 			while (battle.busy or n < 4) and n < 30:
 				await get_tree().create_timer(0.05).timeout
 				var im := get_viewport().get_texture().get_image()
-				im.save_png("user://move_frames/%s_%s_%02d.png" % [cls, String(m["id"]), n])
+				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
-			print("MOVE ", cls, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:
@@ -3411,6 +3888,36 @@ func _autotest(shots: bool) -> void:
 	v_wardrobe()
 	await _shot("27_wardrobe_royal", shots)
 	close_win()
+	# Crown Treasury: tabs, a War Chest for the hero's own type, wearing it
+	_open_treasury()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40a_treasury_chests", shots)
+	for tb in ["leaders", "weapons", "effects"]:
+		_tr_tab(tb)
+		await get_tree().create_timer(0.5).timeout
+		await _shot("40b_treasury_%s" % tb, shots)
+	await _gold_sword_test(shots)
+	var my_l := ""
+	for lid in Treasury.LEADER_ORDER:
+		if String(Treasury.LEADERS[lid]["cls"]) == String(Data.S["cls"]) and not Treasury.is_champ(lid):
+			my_l = lid
+			break
+	tr_tab = "chests"
+	tr_cls = String(Data.S["cls"])
+	v_treasury()
+	var got := [false]
+	Store.buy("pack_" + my_l, func(ok): got[0] = ok)
+	await get_tree().create_timer(0.8).timeout
+	if not got[0] or not Store.owns("ldr_" + my_l) or not Store.owns("wfx_" + String(Treasury.LEADERS[my_l]["fx"])):
+		push_error("war chest purchase failed")
+	_tr_wear("pack_" + my_l)
+	if Treasury.worn_leader() != my_l or Treasury.skin_of(String(Data.S["cls"])) == "" or Treasury.fx_id() == "":
+		push_error("war chest was not worn")
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40c_treasury_owned", shots)
+	v_wardrobe()
+	await _shot("40d_wardrobe_leader", shots)
+	close_win()
 	# progression: gear sets, second class, rebirth
 	var it_w: Dictionary = Data.S["eq"]["weapon"]
 	var keep_eq: Dictionary = Data.S["eq"].duplicate()
@@ -3479,6 +3986,19 @@ func _autotest(shots: bool) -> void:
 		await get_tree().process_frame
 	if int(battle.e["hp"]) >= hp_before:
 		push_error("move did no damage")
+	# the worn weapon effect trails a plain strike
+	if Treasury.fx_id() != "":
+		start_battle()
+		battle.p["x"] = battle.e["x"] - 22.0
+		battle.p["y"] = battle.e["y"]
+		battle.e["cd_until"] = battle.t + 30.0
+		await get_tree().create_timer(0.4).timeout
+		battle.do_turn("strike")
+		for i in 4:
+			await get_tree().create_timer(0.05).timeout
+			await _shot("41_strike_weapon_fx_%d" % i, shots)
+		while battle.busy:
+			await get_tree().process_frame
 	# every move effect, water and storm, frozen mid-way
 	var mkinds := [["crescent", "fan", "rise", "vortex"], ["wave", "beam", "skybolt", "thrust"]]
 	for gi in 2:
@@ -3606,7 +4126,7 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await battle.do_turn("skill2")
 	if battle.p["cls"] != Data.S["cls"]:
-		push_error("class not restored after second skill")
+		push_error("class not restored after second skill %s %s %s" % [battle.p["cls"], Data.S["cls"], battle.busy])
 	battle.autopilot = true
 	var bw := 0
 	while panel != "result" and bw < 20000:
@@ -3770,8 +4290,90 @@ func _autotest(shots: bool) -> void:
 		await get_tree().process_frame
 	await _shot("20_button_fx", shots)
 	await _sword_test(shots)
+	await _champ_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Ascendant champions: each one worn by a hero of their class, striking with their signature.
+func _champ_test(shots: bool) -> void:
+	# every Ascendant champion's signature strike (worn by a hero of their class)
+	var keep_cls := String(Data.S["cls"])
+	var keep_look: Dictionary = Look.get_look().duplicate()
+	var keep_fx := String(Data.S.get("wfx", ""))
+	var keep_lvl := int(Data.S["lvl"])
+	var keep_sk: Dictionary = Data.S.get("sk", {}).duplicate()
+	var keep_moves: Array = Moves.equipped()
+	Data.S["wfx"] = ""
+	Data.S["lvl"] = 60
+	for lid in Treasury.LEADER_ORDER:
+		if not Treasury.is_champ(lid):
+			continue
+		if not Data.S.has("owned"):
+			Data.S["owned"] = []
+		if not ("ldr_" + lid) in Data.S["owned"]:
+			Data.S["owned"].append("ldr_" + lid)
+		Data.S["cls"] = String(Treasury.LEADERS[lid]["cls"])
+		Treasury.wear_leader(lid)
+		Look.clear_cache()
+		if Treasury.champion() != lid:
+			push_error("champion %s was not worn" % lid)
+		# their own move tree: the first move learned goes into their own button
+		var tree0: Array = Moves.active_tree()
+		var first := String(tree0[0]["id"])
+		if Moves.champ() != lid or not Moves.CHAMP_TREES[lid].has(tree0[0]):
+			push_error("champion %s tree is not active" % lid)
+		Moves.learn(first)
+		if Moves.rank(first) != 1 or Moves.equipped()[0] != first:
+			push_error("champion %s move not learned/equipped: %s" % [lid, str(Moves.equipped())])
+		if lid == "ashkar":
+			v_skills()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			for n in root.find_children("*", "Label", true, false):
+				if (n as Label).text.begins_with("Champion trait"):
+					var lc := n as Control
+					scroll.scroll_vertical = int(lc.global_position.y - scroll.global_position.y) + scroll.scroll_vertical - 140
+			await get_tree().create_timer(0.3).timeout
+			await _shot("43_champ_tree_ashkar", shots)
+			close_win()
+		Data.S["loot"] = null  # a kill in the last round leaves spoils to pick
+		start_battle()
+		if String(battle.p.get("trait", "")) != lid:
+			push_error("champion %s trait missing in battle" % lid)
+		battle.e["hp"] = 99999  # the foe outlasts the strike, so the move can be seen too
+		battle.e["max"] = 99999
+		battle.p["x"] = battle.e["x"] - (60.0 if lid == "sable" else 22.0)
+		battle.p["y"] = battle.e["y"]
+		battle.e["cd_until"] = battle.t + 30.0
+		await get_tree().create_timer(0.4).timeout
+		battle.do_turn("strike")
+		for i in 3:
+			await get_tree().create_timer(0.07).timeout
+			await _shot("42_champ_%s_%d" % [lid, i], shots)
+		while battle.busy:
+			await get_tree().process_frame
+		# their first special move, in their colours
+		battle.p["en"] = 5
+		battle.e["cd_until"] = battle.t + 30.0
+		var hp0 := int(battle.e["hp"])
+		battle.do_turn("m1")
+		await get_tree().create_timer(0.15).timeout
+		await _shot("44_champ_move_%s" % lid, shots)
+		while battle.busy:
+			await get_tree().process_frame
+		if int(battle.e["hp"]) >= hp0:
+			push_error("champion %s move did no damage" % lid)
+	Data.S["cls"] = keep_cls
+	Data.S["look"] = keep_look
+	Data.S["wfx"] = keep_fx
+	Data.S["lvl"] = keep_lvl
+	Data.S["sk"] = keep_sk
+	Look.clear_cache()
+	if Moves.equipped() != keep_moves:
+		push_error("class moves changed by champions: %s" % str(Moves.equipped()))
+	Data.S["loot"] = null
+	start_battle()
+	await get_tree().create_timer(0.4).timeout
 
 ## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
 func _sword_test(shots: bool) -> void:
