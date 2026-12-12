@@ -3,7 +3,7 @@
 Usage: python3 tools/icon_from_art.py in.jpg out.png [size]
 Keys the near-white background (flood fill from the edges), squares the
 subject's box and samples one median colour per grid cell (centre half only),
-so JPEG noise and blur between art pixels are dropped. Used for Daily (48).
+so JPEG noise and blur between art pixels are dropped. Loose sparkles and the\ndrop shadow are left out. Used for the side buttons (48).
 """
 import sys
 from collections import deque
@@ -15,7 +15,8 @@ N = int(sys.argv[3]) if len(sys.argv) > 3 else 48
 a = np.asarray(Image.open(src).convert("RGB")).astype(int)
 H, W, _ = a.shape
 mn, mx = a.min(2), a.max(2)
-light = (mn > 215) & ((mx - mn) < 25)
+# near-white paper and the soft grey drop shadow (cream art stays: it is warmer)
+light = (mn > 180) & ((mx - mn) < 30)
 bg = np.zeros((H, W), bool)
 q = deque()
 for x in range(W):
@@ -33,6 +34,13 @@ while q:
         if 0 <= ny < H and 0 <= nx < W and light[ny, nx] and not bg[ny, nx]:
             bg[ny, nx] = True; q.append((ny, nx))
 fg = ~bg
+# drop loose sparkles and specks: keep parts at least 3% of the biggest one
+from scipy import ndimage
+lab, n = ndimage.label(fg)
+if n > 1:
+    area = ndimage.sum(fg, lab, range(1, n + 1))
+    keep = np.isin(lab, 1 + np.where(area >= area.max() * 0.03)[0])
+    fg &= keep
 ys, xs = np.where(fg)
 x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
 side = max(x1 - x0, y1 - y0) + 1

@@ -654,12 +654,12 @@ func render_side() -> void:
 		return
 	side_l.add_child(_side_btn("res://assets/icons/daily.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
 	if not Meta.event().is_empty():
-		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/event.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
 	if Meta.arena_open():
-		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
-	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
-	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
-	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/arena.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
+	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
+	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_bare(_side_btn("res://assets/icons/map.png", "Map", v_map)))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
