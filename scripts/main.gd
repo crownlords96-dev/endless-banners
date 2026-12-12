@@ -489,42 +489,81 @@ func render_hud() -> void:
 	var r1 := HBoxContainer.new()
 	r1.add_theme_constant_override("separation", 8)
 	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# avatar with level and power
+	# profile card (Yahya: bigger portrait, clearer details): brown card, framed
+	# portrait on the left, hero name, level with XP bar and power on the right
+	var card := PanelContainer.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color("#3d2412c8")
+	cs.border_color = Color("#a8743c")
+	cs.set_border_width_all(2)
+	cs.set_corner_radius_all(12)
+	cs.content_margin_left = 4
+	cs.content_margin_top = 4
+	cs.content_margin_bottom = 4
+	cs.content_margin_right = 10
+	cs.shadow_color = Color(0.08, 0.04, 0.01, 0.55)
+	cs.shadow_size = 6
+	cs.shadow_offset = Vector2(0, 3)
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 8)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var av := Button.new()
 	var avs := StyleBoxFlat.new()
-	avs.bg_color = Color("#2a1f3a")
-	avs.border_color = Color("#ffffff")
+	avs.bg_color = Color("#24160c")
 	avs.set_border_width_all(3)
-	avs.set_corner_radius_all(32)
-	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.5)
-	avs.shadow_size = 6
-	avs.set_content_margin_all(4)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		av.add_theme_stylebox_override(st, avs)
+	avs.set_corner_radius_all(10)
+	avs.set_content_margin_all(3)
 	var prof := Social.me()
 	avs.border_color = Color(String(Social.frame_def(String(prof["frame"]))["c"]))
+	for st in ["normal", "hover", "pressed", "focus"]:
+		av.add_theme_stylebox_override(st, avs)
 	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
-	av.custom_minimum_size = Vector2(60, 60)
+	av.custom_minimum_size = Vector2(72, 72)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
 		_badge(av)
-	r1.add_child(av)
+	ch.add_child(av)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
+	lv.add_theme_constant_override("separation", 3)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lv.custom_minimum_size.x = 104
+	lv.custom_minimum_size.x = 96
+	var nm := lbl(String(S.get("name", "Hero")), 15, Color("#fff1d0"), F_BODY, false)
+	nm.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	nm.add_theme_constant_override("outline_size", 3)
+	nm.clip_text = true
+	nm.custom_minimum_size.x = 96
+	lv.add_child(nm)
 	var lr := HBoxContainer.new()
-	lr.add_child(_pill_icon("res://assets/icons/guard.png", "%d" % int(S["lvl"]), Color("#5b8cff")))
+	lr.add_theme_constant_override("separation", 5)
+	var lvl_l := lbl("Lv %d" % int(S["lvl"]), 13, Color("#9cc4ff"), F_BODY, false)
+	lvl_l.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	lvl_l.add_theme_constant_override("outline_size", 3)
+	lr.add_child(lvl_l)
 	var xb := bar(S["xp"], Data.xp_need(S["lvl"]), "", "xp")
-	xb.custom_minimum_size = Vector2(52, 12)
+	xb.custom_minimum_size = Vector2(50, 10)
 	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lr.add_child(xb)
 	lv.add_child(lr)
-	lv.add_child(_pill_icon("res://assets/icons/heavy.png", _short(Data.power()), Color("#cfc6ea")))
-	r1.add_child(lv)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 4)
+	pr.add_child(img("res://assets/icons/heavy.png", 16))
+	var pw := lbl(_short(Data.power()), 14, GOLD, F_BODY, false)
+	pw.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	pw.add_theme_constant_override("outline_size", 3)
+	pr.add_child(pw)
+	var pt := lbl("Power", 11, Color("#d9b98a"), F_BODY, false)
+	pt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pr.add_child(pt)
+	lv.add_child(pr)
+	ch.add_child(lv)
+	card.add_child(ch)
+	r1.add_child(card)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
