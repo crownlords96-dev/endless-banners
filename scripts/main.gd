@@ -4743,6 +4743,7 @@ func _autotest(shots: bool) -> void:
 		if String(msg["from"]) == "bot-borin":
 			push_error("blocked player still visible")
 	social._set_tab("private")
+	await get_tree().create_timer(0.7).timeout  # let the window pop-in finish
 	await _shot("25_chat_inbox", shots)
 	close_win()
 	Social.reset()
