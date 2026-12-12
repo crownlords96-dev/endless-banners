@@ -129,16 +129,17 @@ func _ready() -> void:
 	actors.y_sort_enabled = true
 	actors.z_index = 2
 	add_child(actors)
+	_add_front(map)
 	for n in NPCS:
 		if n["tex"] == "":
 			continue
 		# drawn NPC art, animated like the hero (Puppet art mode)
 		var s := Puppet.new()
 		s.set_texture(Look.unit_art(String(n["art"])))
-		actors.add_child(s)
+		actors.add_child(_feet(s))
 		npc_spr[n["id"]] = s
 	hero_spr = Puppet.new()
-	actors.add_child(hero_spr)
+	actors.add_child(_feet(hero_spr))
 	soft = GradientTexture2D.new()
 	soft.width = 64
 	soft.height = 64
@@ -150,7 +151,7 @@ func _ready() -> void:
 	gr.set_color(1, Color(1, 1, 1, 0))
 	soft.gradient = gr
 	glow = Node2D.new()
-	glow.z_index = 1
+	glow.z_index = 3   # over the front cut-outs, so windows and lanterns still shine
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = add
@@ -326,6 +327,38 @@ func _tex(p: String) -> Texture2D:
 		tex_cache[p] = load(p)
 	return tex_cache[p]
 
+## Y-sorting (Yahya's top-down tricks sheet): every tall object of the
+## painted village (trees, lanterns, houses, stalls, the gate arch...) is
+## also a cut-out on village_front.png. Each cut-out is a node whose
+## position is its ground line (the tile row it stands on), and the hero and
+## NPCs sort by their feet, so the hero walks behind a tree or under the arch.
+func _add_front(map: Sprite2D) -> void:
+	var tex: Texture2D = load("res://assets/sprites/village_front.png")
+	if tex == null:
+		return
+	for o in VillageFx.DATA.get("front", []):
+		var sp := Sprite2D.new()
+		sp.texture = tex
+		sp.centered = false
+		sp.region_enabled = true
+		sp.region_rect = Rect2(o[0], o[1], o[2], o[3])
+		sp.position = Vector2(o[0], o[4])          # sort by the ground line
+		sp.offset = Vector2(0, o[1] - o[4])        # but draw where it was painted
+		sp.material = map.material                 # same tree sway as the map
+		actors.add_child(sp)
+
+## A sort anchor at the feet; the puppet (drawn from its top-left) hangs from it.
+func _feet(p: Puppet) -> Node2D:
+	var a := Node2D.new()
+	a.add_child(p)
+	return a
+
+## Place a puppet whose anchor stands at `feet` (world coordinates).
+func _place_at(p: Puppet, feet: Vector2, left: float, top: float, sc: float, flip: bool) -> void:
+	var a := p.get_parent() as Node2D
+	a.position = feet
+	p.place(left - feet.x, top - feet.y, sc, flip)
+
 func _update_hero_sprite() -> void:
 	if Data.S == null:
 		hero_spr.set_texture(Look.unit_art("hero_knight"))
@@ -339,7 +372,7 @@ func _update_hero_sprite() -> void:
 		hero_spr.pose("idle", 0.0, Time.get_ticks_msec() / 1000.0)
 	# drawn heroes are taller, so the village shows them a little smaller
 	var hs := 0.8
-	hero_spr.place(round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0)
+	_place_at(hero_spr, Vector2(round(hero.x * TS - 0.5), round(hero.y * TS) + 1.0), round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0)
 
 ## NPCs breathe, and turn to face the hero when he comes close.
 func _update_npcs() -> void:
@@ -356,7 +389,7 @@ func _update_npcs() -> void:
 		# the art faces n["faces"]; flip it when the wanted side differs
 		var flip: bool = want != int(n["faces"])
 		s.pose("idle", 0.0, t + n["x"] * 0.37)
-		s.place(fx_ - 7.0 * sc, fy_ - 24.0 * sc, sc, flip)
+		_place_at(s, Vector2(fx_, n["y"] * TS + 9), fx_ - 7.0 * sc, fy_ - 24.0 * sc, sc, flip)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not active or demo:

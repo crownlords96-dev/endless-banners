@@ -17,6 +17,11 @@ func _run() -> void:
 		["village_shop", Vector2(22.4, 10.2), 3.0],
 		["village_falls", Vector2(15.5, 7.5), 3.0],
 		["village_gate", Vector2(15.0, 19.5), 2.5],
+		# y-sorting checks: hero behind the willow, behind / in front of the gate arch, behind a lantern
+		["sort_willow", Vector2(12.4, 5.9), 4.0],
+		["sort_gate_behind", Vector2(14.6, 21.4), 4.0],
+		["sort_gate_front", Vector2(14.6, 23.2), 4.0],
+		["sort_lantern", Vector2(9.7, 12.9), 4.0],
 	]
 	for s in shots:
 		hub.hero = s[1]
