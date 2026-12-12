@@ -1897,18 +1897,29 @@ func v_bag() -> void:
 	var left := VBoxContainer.new()
 	left.add_child(head_icon("Bag", "res://assets/icons/bag_side.png"))
 	left.add_child(lbl("Equipped", 14, DIM))
-	var eqr := HFlowContainer.new()
+	# four equal slots, each with its name underneath; empty ones show a faint outline icon
+	var eqr := HBoxContainer.new()
+	eqr.add_theme_constant_override("separation", 8)
+	var slot_icon := {"weapon": "sword_0", "armor": "body_armor_0", "helm": "helm_0", "charm": "accessory_0"}
 	for k in Data.SLOT_ORDER:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
 		if S["eq"].get(k) != null:
-			eqr.add_child(cell(S["eq"][k], v_bag, ""))
+			col.add_child(cell(S["eq"][k], v_bag, ""))
 		else:
-			var e := Button.new()
-			e.text = Data.SLOTS[k]
-			e.disabled = true
+			var e := PanelContainer.new()
 			e.custom_minimum_size = Vector2(58, 58)
-			e.add_theme_font_size_override("font_size", 9)
-			e.add_theme_stylebox_override("disabled", sb("#141821", "#3a3f4e", 2, 4))
-			eqr.add_child(e)
+			e.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 8))
+			var ic := img("res://assets/icons/%s.png" % slot_icon[k], 36)
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.modulate = Color(1, 1, 1, 0.22)
+			e.add_child(ic)
+			col.add_child(e)
+		var nl := lbl(Data.SLOTS[k], 11, DIM, null, false)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.custom_minimum_size.x = 58
+		col.add_child(nl)
+		eqr.add_child(col)
 	left.add_child(eqr)
 	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX] + (" · empty, win duels for loot" if S["inv"].is_empty() else ""), 14, DIM))
 	if S["inv"].size() > 0:
@@ -4779,6 +4790,7 @@ func _autotest(shots: bool) -> void:
 	v_shop()
 	sel = str(Data.S["eq"]["weapon"]["id"])
 	v_bag()
+	await get_tree().create_timer(0.6, true, false, true).timeout  # let the pop-in finish
 	await _shot("05_bag", shots)
 	v_hero()
 	close_win()
