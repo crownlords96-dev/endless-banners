@@ -436,6 +436,8 @@ func pose(a: String, k: float, time: float) -> void:
 	_push = Vector2.ZERO
 	_sky = -1.0
 	_quake = -1.0
+	_coin_on = false
+	_stuck = false
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -718,6 +720,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_push = Vector2.ZERO
 	_sky = -1.0
 	_quake = -1.0
+	_coin_on = false
+	_stuck = false
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -745,6 +749,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
+		"emote_shrug", "emote_flex", "emote_coins":
+			var re := _emote(m.substr(6), k, time)
+			dx = re.x
+			lift = re.y
 		"win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored":
 			if sig != "" or not WIN.has(m.substr(4)):
 				pose("cheer", 0.0, time)
@@ -978,6 +986,8 @@ func _place(dx: float, lift: float) -> void:
 		s.scale = Vector2.ONE
 	for n in _drop:
 		_place_drop(n, _drop[n])
+	if _stuck:
+		_place_stuck()
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
@@ -2460,6 +2470,7 @@ func _win(cls: String, k: float, time: float) -> Vector2:
 ## The victory's own effects: the arrow climbing into the sky and its burst,
 ## the hammer's quake ring and flying stones.
 func _draw_win_fx() -> void:
+	_draw_coins()
 	if _sky >= 0.0 and parts.has("weapon"):
 		var s: Sprite2D = parts["weapon"]["spr"]
 		var top := s.position + _win_aim * 300.0 * size
@@ -2500,3 +2511,125 @@ func _draw_win_fx() -> void:
 			var p2 := Vector2(hit.x, gy) + d2 * sp * g2 * 1.6 + Vector2(0.0, 260.0 * g2 * g2 * size)
 			var gs := (7.0 + 3.0 * float(i % 2)) * size
 			_clang_node.draw_rect(Rect2(p2 - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, c2))
+
+
+# ---------------- collectible victory emotes ----------------
+## Original victory emotes won as daily / level rewards (Yahya, Dec 13; ideas
+## from his emote sheet, made our own). The weapon is stuck in the ground
+## ahead (STUCK) so both hands are free. k loops 0..1 over EMOTE_T seconds.
+## Rows: [k] + a body row without dx (torso, head, uarm_f, farm_f, uarm_b,
+## farm_b, thigh_f, shin_f, thigh_b, shin_b, lift; see _body_row).
+const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6}
+const EMOTES := {
+	# Shrug of Kings: both palms turned up, shoulders raised, head tilted
+	"shrug": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.2, -0.08, -0.25, 0.05, -1.7, 0.2, -1.6, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.55, -0.08, -0.28, 0.05, -1.75, 0.2, -1.65, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.72, -0.03, 0.05, -0.1, -0.6, 0.15, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Iron Flex: the near arm curls up, fist on the hip, chest out, twice
+	"flex": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, -0.12, -0.15, -1.6, -2.4, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 0.0],
+		[0.3, -0.08, -0.1, -1.45, -1.8, 0.4, -1.9, -0.25, 0.15, 0.2, 0.1, 0.0],
+		[0.45, -0.15, -0.2, -1.65, -2.55, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.8, -0.14, -0.18, -1.62, -2.5, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Coin Shower: a hand to the purse, then gold thrown high three times
+	"coins": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.1, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.2, -0.1, -0.2, -2.9, -0.2, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 4.0],
+		[0.3, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.4, -0.1, -0.2, -2.9, -0.2, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 4.0],
+		[0.5, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.6, -0.12, -0.25, -3.0, -0.15, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 6.0],
+		[0.9, -0.06, -0.2, -2.6, -0.4, 0.4, -1.9, -0.18, 0.1, 0.13, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+}
+const EMOTE_THROWS := {"coins": [0.19, 0.39, 0.59]}
+## While an emote plays the weapon stands stuck in the ground in front of the
+## hero, freeing both hands: [rotation, how far past the grip it sinks (0..1
+## of the blade side), x ahead of the feet (atlas px)].
+const STUCK := {
+	"sword": [0.12, 0.72, 70.0],
+	"spear": [PI - 0.08, 0.0, 70.0],
+	"hammer": [0.15, 0.95, 75.0],
+	"bow": [0.3, 1.0, 75.0],
+}
+var _stuck := false
+var _coin_on := false
+var _coin_throws: Array = []   # [time thrown, hand pos, seed]
+var _coin_t := 0.0
+var _coin_pend := false
+var _coin_k := -1.0
+
+func _emote(id: String, k: float, time: float) -> Vector2:
+	var T: float = EMOTE_T.get(id, 2.0)
+	var kk := fposmod(time / T, 1.0) if k < 0.0 else fposmod(k, 1.0)
+	_quiet = true
+	_wrist = PI
+	var v: PackedFloat32Array = _key_at(EMOTES[id], kk)
+	var row := PackedFloat32Array([v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], 0.0, v[10]])
+	var r := _body_row(row, 1.0)
+	_stuck = parts.has("weapon")
+	if parts.has("shield"):
+		_w("shield", 0.0)
+	if ang.has("cape"):
+		_a("cape", ang["cape"] + 0.06 * sin(time * 1.7))
+	# coins leave the hand at each throw (drawn by _draw_coins)
+	_coin_on = id == "coins"
+	_coin_t = time
+	if _coin_on:
+		for th in EMOTE_THROWS["coins"]:
+			if _coin_k >= 0.0 and _coin_k < float(th) and kk >= float(th):
+				_coin_pend = true
+		_coin_k = kk
+	return r
+
+func _hand_b() -> Vector2:
+	if not parts.has("farm_f"):
+		return Vector2.ZERO
+	var s: Sprite2D = parts["farm_f"]["spr"]
+	var info: Dictionary = parts["farm_f"]
+	var ln: float = float(info["size"].y) - float(info["pivot"].y)
+	return s.position + Vector2(-sin(s.rotation), cos(s.rotation)) * ln * 0.9
+
+func _draw_coins() -> void:
+	if _coin_pend:
+		_coin_pend = false
+		_coin_throws.append([_coin_t, _hand_b(), randi() % 1000])
+	_coin_throws = _coin_throws.filter(func(c): return _coin_t - float(c[0]) < 1.6 and _coin_t >= float(c[0]))
+	for c in _coin_throws:
+		var dt := _coin_t - float(c[0])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(c[2])
+		for i in 12:
+			var a := -PI * 0.5 + rng.randf_range(-0.7, 0.9)
+			var sp := rng.randf_range(620.0, 980.0) * size
+			var p: Vector2 = c[1] + Vector2(cos(a), sin(a)) * sp * dt + Vector2(0.0, 1800.0 * size * dt * dt)
+			if p.y > 0.0:
+				continue
+			var spin := absf(cos(dt * 14.0 + i))
+			var w := (6.0 + 20.0 * spin) * size
+			var h := 26.0 * size
+			var gold := Color("#f2c14e") if i % 3 else Color("#fff1a8")
+			_clang_node.draw_rect(Rect2(p - Vector2(w, h) * 0.5, Vector2(w, h)), Color("#7a4a12"))
+			_clang_node.draw_rect(Rect2(p - Vector2(w - 2.0 * size, h - 2.0 * size) * 0.5, Vector2(w - 2.0 * size, h - 2.0 * size)), gold)
+
+## The weapon stuck in the ground ahead of the feet (ground = y 0).
+func _place_stuck() -> void:
+	var info: Dictionary = parts["weapon"]
+	var s: Sprite2D = info["spr"]
+	var st: Array = STUCK.get(kind, STUCK["sword"])
+	var r: float = st[0]
+	var pv: Vector2 = info["pivot"]
+	var sz: Vector2 = info["size"]
+	# distance from the grip to the end that touches the ground
+	var down := (sz.y - pv.y) * float(st[1]) if absf(wrapf(r, -PI, PI)) < PI * 0.5 else pv.y
+	s.rotation = r
+	s.position = Vector2(float(st[2]) * size, -down * absf(cos(r)))
