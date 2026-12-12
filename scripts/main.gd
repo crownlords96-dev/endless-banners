@@ -1035,9 +1035,16 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 func toast(text: String) -> void:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sb("#1b2029", "#f2b03a", 2, 10))
-	pc.add_child(lbl(text, 15, INK, null, false))
+	var tl := lbl(text, 14, INK, null, false)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > vw() - 60.0:
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.custom_minimum_size.x = vw() - 60.0
+	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pc.position.y = 86
+	# with a window open, sit in the strip above it so no title is covered
+	var y := 10.0 if overlay.visible else 86.0
+	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
 	for c in root.get_children():
@@ -1046,7 +1053,16 @@ func toast(text: String) -> void:
 	root.add_child(pc)
 	await get_tree().process_frame
 	pc.position.x = (vw() - pc.size.x) / 2.0
+	if overlay.visible:
+		# keep it above the window's top edge
+		var top := win.get_global_rect().position.y
+		if top > 0.0 and y + pc.size.y > top - 4.0:
+			pc.position.y = maxf(4.0, top - 4.0 - pc.size.y)
 	var tw := create_tween()
+	pc.position.y -= 12.0
+	pc.modulate.a = 0.0
+	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(1.8)
 	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(pc.queue_free)
