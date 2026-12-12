@@ -162,10 +162,10 @@ func pose(a: String, k: float, time: float) -> void:
 					body.x = 1.0 - back
 					wpn.x = 2.0 * (1.0 - back)
 		"hit":
-			var s := sin(k * PI)
-			head.x = -2.0 * s
-			body.x = -1.0 * s
-			wpn.x = -1.0 * s
+			var s := Rig.impact(k)
+			head.x = -roundf(2.0 * s)
+			body.x = -roundf(1.0 * s)
+			wpn.x = -roundf(1.0 * s)
 			rot = -0.35 * s
 		"walk":
 			var ph := sin(time * 14.0)
@@ -200,7 +200,8 @@ func _art_pose(a: String, k: float, time: float) -> void:
 	if rig != null and rig.visible:
 		var rk := ART_H * RES / rig.height
 		rig.position = Vector2(15.0, 24.0) * RES
-		rig.scale = Vector2(rk, rk)
+		var sq := Rig.squash(k) if a == "hit" else Vector2.ONE
+		rig.scale = Vector2(rk * sq.x, rk * sq.y)
 		rig.rotation = 0.0
 		rig.pose(a, k, time)
 		return
@@ -228,9 +229,10 @@ func _art_pose(a: String, k: float, time: float) -> void:
 					rot = lerpf(0.14, 0.0, back)
 					off.x = lerpf(5.0, 0.0, back)
 		"hit":
-			var s := sin(k * PI)
+			var s := Rig.impact(k)
 			off.x = -3.0 * s
 			rot = -0.12 * s
+			sy = Rig.squash(k).y
 		"walk":
 			var ph := sin(time * 14.0)
 			off.y = -absf(ph) * 1.2
@@ -245,7 +247,8 @@ func _art_pose(a: String, k: float, time: float) -> void:
 			off.y = k * 2.0
 	art.position = Vector2(15.0, 24.0) * RES + off * RES
 	art.rotation = rot
-	art.scale = Vector2(art_k, art_k * sy)
+	# squash conserves mass: as wide as it got shorter
+	art.scale = Vector2(art_k / sy if a == "hit" else art_k, art_k * sy)
 
 ## Special skill moves (spin, rise, thrust, slam, cast), k = 0..1. Drawn
 ## pictures fall back to the plain attack.
