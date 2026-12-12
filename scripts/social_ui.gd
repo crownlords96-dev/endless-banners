@@ -348,7 +348,14 @@ func v_chat(t := "") -> void:
 		tab = t
 	m.panel = "chat"
 	m.begin_win(false)
-	m.add(_bar(null, null, "Chats", _status_text(), _icon_btn("X", Callable(m, "close_win"))))
+	var ic := TextureRect.new()
+	ic.texture = m.tex("res://assets/icons/chat_title.png")
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(36, 40)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	m.add(_bar(null, ic, "Chats", _status_text(), _icon_btn("X", Callable(m, "close_win"))))
 	if not Social.rules_ok():
 		_rules()
 		return
