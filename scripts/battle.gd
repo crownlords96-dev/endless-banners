@@ -50,6 +50,7 @@ var cam_focus := Vector2.ZERO  # world point the extra zoom closes in on
 var kill_flash := -100.0  # time of the killing blow (white flash)
 ## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
 ## recover (Rig.impact), so the reaction runs a little longer than before.
+const SHOW_ZONES := false  # Yahya: no red warning zones on the ground (the foe's wind-up pose is the tell)
 const HIT_T := 0.42
 const STAG_T := 1.3      # heavy-hit reaction: flinch/skid/stagger in the first half, knee drop in the second
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
@@ -287,9 +288,9 @@ func act_name(u: Dictionary, a: String) -> String:
 
 func intent_tip() -> String:
 	var a: String = e["intent"]
-	if a == "heavy": return "A big hit is coming. Step out of the red zone!"
+	if a == "heavy": return "A big hit is coming. Watch the wind-up and step away!"
 	if a == "guard": return "They will guard. Build energy, then hit hard."
-	if a == "strike": return "A quick attack. Watch the red zone."
+	if a == "strike": return "A quick attack. Watch the wind-up."
 	return {"knight": "A long charge along the ground. Move up or down!", "infantry": "They will heal. Press the attack.",
 		"spears": "A braced thrust, then they counter. Dodge, then wait.", "shooters": "Three arrows on your spot. Keep moving!",
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
@@ -1797,7 +1798,8 @@ func _draw() -> void:
 		_draw_dungeon(w, h, gy)
 	else:
 		_draw_field(w, h, gy)
-	_draw_zones()
+	if SHOW_ZONES:
+		_draw_zones()
 	_draw_units()
 	_draw_beams(w, gy)
 	var kf := t - kill_flash
