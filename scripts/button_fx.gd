@@ -357,6 +357,9 @@ func _draw_ov() -> void:
 		if not is_instance_valid(b) or not (b as Control).is_visible_in_tree() or _covered(b):
 			continue
 		var c: Control = b
+		# no outline while the button is still fading/bouncing in
+		if c.modulate.a < 0.95 or c.scale.x < 0.95:
+			continue
 		var r := _rect(c).grow(3)
 		match String(c.get_meta("fx_idle", "")):
 			"glow":
