@@ -536,7 +536,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 
 ## Which blow of a sword chain the unit's rig plays next (0 chop, 1 rising
 ## slash, 2 jump smash, 3 charged thrust). Returns it, or -1 without a sword rig.
-func _swing(u: Dictionary, n: int) -> int:
+func _set_swing(u: Dictionary, n: int) -> int:
 	var s: Puppet = spr_p if u["side"] == "p" else spr_e
 	if s == null or s.rig == null or not s.has_rig() or s.rig.kind != "sword" or s.rig.sig != "":
 		return -1
@@ -800,7 +800,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 					sw = 0
 				a["chain"] = sw
 				a["chain_t"] = t
-			sw = _swing(a, sw)
+			sw = _set_swing(a, sw)
 			a["lunge"] = t
 			# Crown Treasury weapon effect: the swing leaves the effect's trail
 			var wfx := _wfx(a)
@@ -1439,7 +1439,7 @@ func _foe_strike() -> void:
 		else:
 			e["ld"] = 6.0 * sc
 			e["ldur"] = 0.34
-			_swing(e, randi() % 3)
+			_set_swing(e, randi() % 3)
 			e["lunge"] = t
 			Sfx.play(_swing(e))
 			await _wait(0.15)
