@@ -992,6 +992,8 @@ func load_game() -> void:
 	if typeof(c) == TYPE_DICTIONARY:
 		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
 	S = d.get("save")
+	# the old 3x3 skill grid became the skill web: its points come back free
+	SkillWeb.migrate()
 	if S != null and not S["eq"].has("armor"):
 		for k in SLOT_ORDER:
 			if not S["eq"].has(k):

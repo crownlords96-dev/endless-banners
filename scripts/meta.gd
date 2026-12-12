@@ -2,23 +2,9 @@ extends Node
 ## Long-term progress outside duels: skill trees, daily quests, the daily login
 ## reward and the save transfer code. Autoloaded as "Meta". All state lives in Data.S.
 
-# ---------------- skill trees ----------------
-# Every class has three branches (Offense, Defense, Mastery) of three skills.
-# A skill needs one rank in the skill above it. Effects are added in Data.stats().
-const BRANCHES := ["Offense", "Defense", "Mastery"]
-const SK_FX := [
-	[{"k": "atkp", "v": 4.0, "max": 3, "d": "+%s%% Attack"}, {"k": "crit", "v": 2.0, "max": 3, "d": "+%s%% Critical hit chance"}, {"k": "cd", "v": 12.0, "max": 3, "d": "+%s%% Critical damage"}],
-	[{"k": "hpp", "v": 5.0, "max": 3, "d": "+%s%% Health"}, {"k": "defp", "v": 6.0, "max": 3, "d": "+%s%% Defense"}, {"k": "guard", "v": 6.0, "max": 3, "d": "+%s%% Guard strength"}],
-	[{"k": "skill", "v": 10.0, "max": 3, "d": "+%s%% Skill damage"}, {"k": "leech", "v": 2.0, "max": 3, "d": "Heal for %s%% of damage dealt"}, {"k": "start", "v": 1.0, "max": 1, "d": "Start duels with +%s energy"}],
-]
-const SK_NAMES := {
-	"knight": [["Lance Drill", "Spur Strike", "Trample"], ["Barding", "Kite Shield", "Steady Seat"], ["Charge Mastery", "Spoils of the Hunt", "Trumpet Call"]],
-	"infantry": [["Sword Drill", "Find the Gap", "Finishing Cut"], ["Field Rations", "Shield Line", "Hold the Line"], ["Rally Mastery", "Second Breath", "Forced March"]],
-	"spears": [["Long Reach", "Needle Point", "Deep Thrust"], ["Padded Coat", "Pike Square", "Set for Charge"], ["Brace Mastery", "Bleeding Edge", "First Rank"]],
-	"shooters": [["Heavy Draw", "Eagle Eye", "Broadhead"], ["Light Feet", "Mantlet", "Duck and Cover"], ["Volley Mastery", "Field Surgeon", "Arrow on String"]],
-	"armored": [["Hammer Drill", "Crack Armor", "Crushing Blow"], ["Iron Body", "Riveted Plate", "Living Wall"], ["Iron Wall Mastery", "Vigor", "Ready Stance"]],
-}
-
+# ---------------- skill points ----------------
+# One point per level, spent in the skill web (scripts/skill_web.gd) and on
+# special moves (scripts/moves.gd). Effects are added in Data.stats().
 func points_total() -> int:
 	return int(Data.S["lvl"]) - 1
 
@@ -31,30 +17,6 @@ func points_spent() -> int:
 func points_free() -> int:
 	return points_total() - points_spent()
 
-func rank(b: int, i: int) -> int:
-	return int(Data.S.get("sk", {}).get("%d_%d" % [b, i], 0))
-
-func sk_name(b: int, i: int) -> String:
-	return SK_NAMES[Data.S["cls"]][b][i]
-
-func sk_desc(b: int, i: int, r := -1) -> String:
-	var fx: Dictionary = SK_FX[b][i]
-	var rr: int = maxi(1, r if r >= 0 else rank(b, i))
-	return String(fx["d"]) % Data.fmt(float(fx["v"]) * rr)
-
-func can_learn(b: int, i: int) -> bool:
-	if points_free() <= 0 or rank(b, i) >= int(SK_FX[b][i]["max"]):
-		return false
-	return i == 0 or rank(b, i - 1) > 0
-
-func learn(b: int, i: int) -> void:
-	if not can_learn(b, i):
-		return
-	var sk: Dictionary = Data.S.get("sk", {})
-	sk["%d_%d" % [b, i]] = rank(b, i) + 1
-	Data.S["sk"] = sk
-	Data.save_game()
-
 func reset_cost() -> int:
 	return 25 * int(Data.S["lvl"])
 
@@ -63,18 +25,10 @@ func reset_skills() -> void:
 	Data.S["sk"] = {}
 	Data.save_game()
 
-## Skill effects as flat or percent bonuses, applied by Data.stats().
+## Skill effects as flat or percent bonuses, applied by Data.stats(). The
+## skill web (scripts/skill_web.gd) replaced the old 3x3 grid.
 func bonuses() -> Dictionary:
-	var out := {}
-	if Data.S == null:
-		return out
-	for b in 3:
-		for i in 3:
-			var r := rank(b, i)
-			if r > 0:
-				var fx: Dictionary = SK_FX[b][i]
-				out[fx["k"]] = float(out.get(fx["k"], 0.0)) + float(fx["v"]) * r
-	return out
+	return SkillWeb.bonuses()
 
 # ---------------- daily quests and login reward ----------------
 const QUESTS := [

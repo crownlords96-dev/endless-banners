@@ -27,6 +27,7 @@ var overlay: ColorRect
 const CLASS_HUD := preload("res://scripts/class_hud.gd")
 const ARM_STAGE := preload("res://scripts/arm_stage.gd")
 const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
+const SKILL_WEB_VIEW := preload("res://scripts/skill_web_view.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -38,6 +39,7 @@ var panel := ""
 var last_gold := -1
 var fx_panel := ""
 var sel := ""
+var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
 var draft_name := ""
 var draft_look := {}
@@ -2124,36 +2126,19 @@ func v_skills() -> void:
 	panel = "skills"
 	begin_win(true)
 	add(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"]))
-	add(rt("You earn one skill point each level. Free points: [color=#f2b03a]%d[/color]. A skill needs one rank in the skill above it." % Meta.points_free(), 15))
-	var cols := HBoxContainer.new() if vw() >= 760 else null
-	var holder: Container = cols if cols != null else VBoxContainer.new()
-	holder.add_theme_constant_override("separation", 10)
-	for b in 3:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(head(Meta.BRANCHES[b], 15, [BAD, Color("#8fd4ff"), PRI][b]))
-		for i in 3:
-			var r := Meta.rank(b, i)
-			var mx: int = Meta.SK_FX[b][i]["max"]
-			var can := Meta.can_learn(b, i)
-			var pc := PanelContainer.new()
-			pc.add_theme_stylebox_override("panel", sb("#22283a" if r > 0 else "#141821", "#f2b03a" if can else ("#6a7490" if r > 0 else "#3a3f4e"), 2, 8))
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 8)
-			var v := VBoxContainer.new()
-			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			v.add_child(lbl("%s  %d/%d" % [Meta.sk_name(b, i), r, mx], 15, Color.WHITE if r > 0 else INK, F_BODY))
-			v.add_child(lbl(Meta.sk_desc(b, i, maxi(1, r)) + ("" if r == 0 or r >= mx else "  (next: %s)" % Meta.sk_desc(b, i, r + 1)), 13, GOOD if r > 0 else DIM, F_BODY))
-			h.add_child(v)
-			var bb: int = b
-			var ii: int = i
-			var lb := btn("Max" if r >= mx else "Learn", func(): _learn(bb, ii), "grn", not can)
-			lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(lb)
-			pc.add_child(h)
-			col.add_child(pc)
-		holder.add_child(col)
-	add(holder)
+	add(rt("One skill point each level. Free points: [color=#f2b03a]%d[/color]. Grow the web from the root: [color=#ff5a5a]red[/color] power, [color=#ffd24a]yellow[/color] your class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 14))
+	if SkillWeb.node(sel_web).is_empty():
+		sel_web = "sig"
+	var web = SKILL_WEB_VIEW.new()
+	web.sel = sel_web
+	web.custom_minimum_size = Vector2(0, clampf(vw() * 0.95, 330.0, 470.0))
+	web.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	web.picked.connect(func(id: String):
+		sel_web = id
+		Sfx.play("click")
+		v_skills())
+	add(web)
+	add(_web_card(sel_web))
 	_move_tree()
 	var rr := row()
 	rr.add_child(btn("Back", v_hero, "alt"))
@@ -2161,6 +2146,45 @@ func v_skills() -> void:
 		var c := Meta.reset_cost()
 		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
 	add(rr)
+
+## The picked node of the skill web: what it does now and next, and Learn.
+func _web_card(id: String) -> Control:
+	var nd := SkillWeb.node(id)
+	var col: Color = SkillWeb.COL[nd["b"]]
+	var r := SkillWeb.rank(id)
+	var mx := int(nd["max"])
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" or id == "sig2" else id)
+	if ResourceLoader.exists(path):
+		var ic := TextureRect.new()
+		ic.texture = load(path)
+		ic.custom_minimum_size = Vector2(52, 52)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(lbl("%s  %d/%d" % [SkillWeb.title(id), r, mx], 16, col.lightened(0.35), F_BODY))
+	var sub := String(SkillWeb.BRANCH_NAME[nd["b"]])
+	if id == "sig":
+		sub += " · changes your %s" % String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
+	v.add_child(lbl(sub, 12, DIM, F_BODY))
+	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
+	if r > 0 and r < mx:
+		v.add_child(lbl("Next: " + SkillWeb.desc(id, r + 1), 12, DIM, F_BODY))
+	elif not SkillWeb.is_open(id):
+		v.add_child(lbl("Learn a skill it grows from first.", 12, BAD, F_BODY))
+	h.add_child(v)
+	var lb := btn("Max" if r >= mx else "Learn", func(): _learn_web(id), "grn", not SkillWeb.can_learn(id))
+	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(lb)
+	pc.add_child(h)
+	return pc
 
 ## The class move tree: six special moves in three tiers. Learned moves go into the
 ## two move buttons of the battle pad (scripts/moves.gd).
@@ -2248,8 +2272,8 @@ func _equip_move(id: String, slot: int) -> void:
 	Sfx.play("coin")
 	v_skills()
 
-func _learn(b: int, i: int) -> void:
-	Meta.learn(b, i)
+func _learn_web(id: String) -> void:
+	SkillWeb.learn(id)
 	Sfx.play("anvil")
 	render_hud()
 	v_skills()
@@ -3845,12 +3869,13 @@ func _autotest(shots: bool) -> void:
 	# skills, daily quests, login reward, transfer code
 	Data.S["lvl"] = maxi(int(Data.S["lvl"]), 6)
 	var hp0: int = Data.stats()["hp"]
-	Meta.learn(1, 0)
-	Meta.learn(1, 0)
-	Meta.learn(0, 0)
-	Meta.learn(0, 1)
-	Meta.learn(2, 0)
-	if Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+	var sk0: Dictionary = Data.S.get("sk", {})
+	sk0["0_1"] = 1   # an old grid rank comes back as a free point
+	Data.S["sk"] = sk0
+	SkillWeb.migrate()
+	for id in ["might", "ironskin", "vigor", "vigor", "sig"]:
+		SkillWeb.learn(id)
+	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("fury") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
 		push_error("skill tree bonuses not applied")
 	v_skills()
 	await _shot("14_skills", shots)
