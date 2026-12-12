@@ -4639,7 +4639,7 @@ func _v_victory(r: Dictionary) -> void:
 		var g := 0
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
-		var sk := _rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
+		var sk := _skip_btn(g)
 		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
 		bv.add_child(sk)
 	for b in bv.get_children():
@@ -4659,6 +4659,27 @@ func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	l.add_theme_constant_override("outline_size", 5)
 	v.add_child(l)
 	return v
+
+## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
+func _skip_btn(g: int) -> Button:
+	var sk := _rfx(btn("Skip and take %d" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
+	sk.icon = tex("res://assets/icons/gold.png")
+	sk.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sk.add_theme_constant_override("icon_max_width", 22)
+	sk.add_theme_constant_override("h_separation", 4)
+	# a Button's icon sits at its far edge: size the plate to the text so the
+	# coin ends up right after the number
+	sk.ready.connect(func():
+		for n in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var st := sk.get_theme_stylebox(n)
+			if st != null:
+				st = st.duplicate()
+				st.content_margin_left = st.get_margin(SIDE_LEFT) + 14.0
+				st.content_margin_right = st.get_margin(SIDE_RIGHT) + 14.0
+				sk.add_theme_stylebox_override(n, st)
+		sk.custom_minimum_size.x = 0.0
+		sk.custom_minimum_size.x = sk.get_minimum_size().x)
+	return sk
 
 ## A won weapon or piece of gear: its icon on a card of its rarity colour,
 ## the rarity name under it ("+N" more on the last one when there are more).
@@ -4743,7 +4764,7 @@ func _v_spoils() -> void:
 	var g := 0
 	for it in Data.S["loot"]:
 		g += Data.sell_val(it)
-	add(_rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt"))
+	add(_skip_btn(g))
 
 ## Button motion on the Victory / Defeated windows. Each entry is
 ## [tap, idle, entrance] by name; the numbers match the button-effects gallery
