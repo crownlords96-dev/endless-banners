@@ -15,9 +15,10 @@ const GREY := Color(0.36, 0.38, 0.44)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	for nd in SkillWeb.NODES:
 		var id := String(nd["id"])
-		var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" or id == "sig2" else id)
+		var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
 		if ResourceLoader.exists(path):
 			_icons[id] = load(path)
 

@@ -2157,14 +2157,14 @@ func _web_card(id: String) -> Control:
 	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" or id == "sig2" else id)
+	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
 	if ResourceLoader.exists(path):
 		var ic := TextureRect.new()
 		ic.texture = load(path)
 		ic.custom_minimum_size = Vector2(52, 52)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ic)
 	var v := VBoxContainer.new()
