@@ -1444,6 +1444,8 @@ func _hero_tick(delta: float) -> void:
 			var ky := int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 			v = Vector2(kx, ky).limit_length(1.0)
 	p["moving"] = false
+	if absf(v.x) > 0.2:
+		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
 		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
@@ -1463,7 +1465,9 @@ func _hero_tick(delta: float) -> void:
 func _slide() -> void:
 	busy = true
 	p["cool"]["slide"] = t + float(CD["slide"])
-	var dir := -float(_dir_to(p, e))
+	# the way the stick points; with the stick let go, the way the hero last
+	# walked (sliding used to always go away from the foe, i.e. left)
+	var dir := float(p.get("last_dx", p["face"]))
 	var pv = pad.get("vec") if pad != null else null
 	if pv is Vector2 and absf((pv as Vector2).x) > 0.2:
 		dir = signf((pv as Vector2).x)
@@ -1504,6 +1508,7 @@ func _bot() -> Vector2:
 					vy = -vy
 				var prog := (t - float(e["st_t"])) / float(e["wind"])
 				if prog > 0.7 and can_act("slide"):
+					p["last_dx"] = -dir   # slide out, away from the foe
 					do_turn("slide")
 				elif prog > 0.6 and can_act("guard"):
 					do_turn("guard")
