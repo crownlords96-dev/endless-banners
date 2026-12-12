@@ -1130,8 +1130,7 @@ func v_title() -> void:
 	col.add_child(top)
 	var logo := img("res://assets/art/logo.png", 0)
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(0, minf(240.0, (vw() - 40.0) * 0.6))
-	logo.position.y = -20
+	logo.custom_minimum_size = Vector2(0, minf(175.0, (vw() - 40.0) * 0.44))
 	col.add_child(logo)
 	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1141,7 +1140,7 @@ func v_title() -> void:
 	var gap := Control.new()
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	gap.size_flags_stretch_ratio = 0.35
+	gap.size_flags_stretch_ratio = 0.12
 	col.add_child(gap)
 	# the glass menu
 	var cc := CenterContainer.new()
