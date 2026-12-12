@@ -4581,20 +4581,33 @@ func _v_victory(r: Dictionary) -> void:
 	var slots := HBoxContainer.new()
 	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	slots.add_theme_constant_override("separation", 10)
-	var sz := clampf((w - 60.0) / 3.0, 70.0, 110.0)
+	# the weapons and gear won come out of the chest too, one slot each
+	var loot: Array = Data.S["loot"] if Data.S["loot"] != null else []
+	var shown := mini(loot.size(), 3)
+	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 110.0)
+	slots.add_theme_constant_override("separation", 10 if shown == 0 else 6)
 	slots.add_child(_vic_slot("coins", "+%d" % int(r["gold"]), Color("#ffd23f"), sz))
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
-	if Data.S["loot"] != null:
-		slots.add_child(_vic_slot("chest", "%d item%s" % [Data.S["loot"].size(), "" if Data.S["loot"].size() == 1 else "s"], Color("#c4b5fd"), sz))
+	for i in shown:
+		var more := loot.size() - shown if i == shown - 1 else 0
+		slots.add_child(_vic_item_slot(loot[i], sz, more))
 	# the rewards come out of a chest (played once per result; rebuilds skip it)
 	var rc: Control = load("res://scripts/reward_chest.gd").new()
 	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
-	var nums := [int(r["gold"]), int(r["xp"]), Data.S["loot"].size() if Data.S["loot"] != null else 0]
-	var names := ["coins", "gem", "chest"]
 	for i in slots.get_child_count():
 		var sv := slots.get_child(i)
 		var sl := sv.get_child(1) as Label
-		rc.targets.append({"icon": sv.get_child(0), "lbl": sl, "txt": sl.text, "n": nums[i], "tex": tex("res://assets/art/victory/%s.png" % names[i])})
+		var tx: Texture2D
+		var n := 0
+		if i == 0:
+			tx = tex("res://assets/art/victory/coins.png")
+			n = int(r["gold"])
+		elif i == 1:
+			tx = tex("res://assets/art/victory/gem.png")
+			n = int(r["xp"])
+		else:
+			tx = tex(Data.icon_path(loot[i - 2]))
+		rc.targets.append({"icon": sv.get_child(0), "lbl": sl, "txt": sl.text, "n": n, "tex": tx, "pix": i >= 2})
 	rc.done = bool(r.get("chest_seen", false))
 	r["chest_seen"] = true
 	pv.add_child(rc)
@@ -4641,6 +4654,32 @@ func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	i.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	v.add_child(i)
 	var l: Label = lbl(txt.to_upper(), 18, col, F_HEAD_B)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color("#120e18"))
+	l.add_theme_constant_override("outline_size", 5)
+	v.add_child(l)
+	return v
+
+## A won weapon or piece of gear: its icon on a card of its rarity colour,
+## the rarity name under it ("+N" more on the last one when there are more).
+func _vic_item_slot(it: Dictionary, sz: float, more: int) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var col := Data.rcol(it["rar"])
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(sz, sz)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", sb(Color(col.darkened(0.72), 0.95).to_html(), col.to_html(false), 3, 8))
+	var i := img(Data.icon_path(it), sz * 0.7)
+	i.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	i.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(i)
+	v.add_child(card)
+	var name := String(Data.RAR[int(it["rar"])]["n"]).split(" ")[-1]
+	var l: Label = lbl((name + (" +%d" % more if more > 0 else "")).to_upper(), 12 if sz < 80.0 else 14, col, F_HEAD_B)
+	l.clip_text = false
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_color_override("font_outline_color", Color("#120e18"))
 	l.add_theme_constant_override("outline_size", 5)

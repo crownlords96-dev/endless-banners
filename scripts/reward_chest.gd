@@ -32,6 +32,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = false
 	z_index = 5
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for g in targets:
 		(g["icon"] as Control).modulate.a = 0.0
 		(g["lbl"] as Control).modulate.a = 0.0
