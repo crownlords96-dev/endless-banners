@@ -21,6 +21,8 @@ func _ready() -> void:
 		var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
 		if ResourceLoader.exists(path):
 			_icons[id] = load(path)
+	if ResourceLoader.exists("res://assets/art/skills/root.png"):
+		_icons["root"] = load("res://assets/art/skills/root.png")
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -86,9 +88,20 @@ func _draw() -> void:
 			var on := SkillWeb.rank(String(f)) > 0
 			_link(_npos(pn), to, col if on else GREY, lit and on)
 	# the root
-	draw_circle(root, r * 0.9, Color(0.12, 0.13, 0.16))
-	draw_arc(root, r * 0.9, 0.0, TAU, 32, Color(1, 1, 1, 0.5), 2.0, true)
-	draw_circle(root, r * 0.35, Color(1.0, 0.9, 0.6, 0.6 + 0.3 * sin(_t * 3.0)))
+	var rt: Texture2D = _icons.get("root")
+	if rt != null:
+		# the talent core: crowned three-colour gem where every branch starts
+		var rr := r * 1.15
+		var pu := 0.5 + 0.5 * sin(_t * 2.5)
+		draw_circle(root, rr * (1.25 + 0.08 * pu), Color(1.0, 0.9, 0.6, 0.10 + 0.08 * pu))
+		draw_circle(root, rr, Color(0.08, 0.09, 0.11))
+		var s := rr * 1.9
+		draw_texture_rect(rt, Rect2(root - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+		draw_arc(root, rr, 0.0, TAU, 40, Color(0.91, 0.93, 0.96, 0.85), maxf(2.0, rr * 0.12), true)
+	else:
+		draw_circle(root, r * 0.9, Color(0.12, 0.13, 0.16))
+		draw_arc(root, r * 0.9, 0.0, TAU, 32, Color(1, 1, 1, 0.5), 2.0, true)
+		draw_circle(root, r * 0.35, Color(1.0, 0.9, 0.6, 0.6 + 0.3 * sin(_t * 3.0)))
 	# nodes
 	for nd in SkillWeb.NODES:
 		_node(nd, r)
