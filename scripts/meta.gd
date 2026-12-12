@@ -18,11 +18,16 @@ func points_spent() -> int:
 func points_free() -> int:
 	return points_total() - points_spent()
 
+## The first reset is free (try another build at no cost), later ones cost gold.
+func free_reset() -> bool:
+	return not bool(Data.S.get("reset_used", false))
+
 func reset_cost() -> int:
-	return 25 * int(Data.S["lvl"])
+	return 0 if free_reset() else 25 * int(Data.S["lvl"])
 
 func reset_skills() -> void:
 	Data.S["gold"] = int(Data.S["gold"]) - reset_cost()
+	Data.S["reset_used"] = true
 	Data.S["sk"] = {}
 	Data.save_game()
 
