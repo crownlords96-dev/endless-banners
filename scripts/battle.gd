@@ -118,6 +118,12 @@ func start(foe: Dictionary) -> void:
 		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el(), "cls2": Data.second_cls()}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
+	# the skill web (scripts/skill_web.gd): speed, healing and the class strike
+	for k in ["spd", "hcd", "heal", "regen", "gheal", "save"]:
+		p[k] = float(s.get(k, 0.0))
+	p["sig"] = SkillWeb.strike()
+	p["regen_t"] = 0.0
+	p["saved"] = false
 	Moves.prune()
 	p["moves"] = Moves.equipped()
 	# an Ascendant champion's trait (Moves.TRAITS)
@@ -181,6 +187,8 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["warded"] = false
 	o["second"] = false
 	o["bleed"] = 0
+	o["pain"] = 0.0
+	o["pain_t"] = -1.0
 	o["bleed_d"] = 0
 	o["burn"] = 0
 	o["burn_d"] = 0
@@ -317,7 +325,7 @@ func _stance(u: Dictionary, a: String) -> void:
 		"potion":
 			Meta.track("potion")
 			Data.S["potions"] = int(Data.S["potions"]) - 1
-			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4)))
+			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4 * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
 			u["hp"] += h
 			_float(u, "+%d" % h, Color("#8fe08a"), true)
 			_fx("heal", u)
@@ -397,6 +405,9 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.25
 	if String(tg.get("trait", "")) == "tharok":
 		d *= 0.85
+	# Pain Strike (spears' class strike): the foe takes more for 2 seconds
+	if t < float(tg.get("pain_t", -1.0)):
+		d *= 1.0 + float(tg["pain"]) / 100.0
 	var blocked: bool = tg["immune"]
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
@@ -407,8 +418,19 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= maxf(0.12, 0.4 * (1.0 - tg["guardB"] / 100.0))
 		_gain(tg, 2)
 		note = "Guarded"
+		if float(tg.get("gheal", 0.0)) > 0.0 and tg["hp"] > 0:
+			var gh := mini(tg["max"] - tg["hp"], int(round(tg["max"] * float(tg["gheal"]) / 100.0)))
+			if gh > 0:
+				tg["hp"] += gh
+				_float(tg, "+%d" % gh, Color("#8fe08a"), false)
 	var di := 0 if blocked else maxi(1, int(round(d)))
 	tg["hp"] = maxi(0, tg["hp"] - di)
+	if tg["hp"] <= 0 and float(tg.get("save", 0.0)) > 0.0 and not bool(tg.get("saved", true)):
+		# Last Stand (skill web): once a duel, stay up and heal
+		tg["saved"] = true
+		tg["hp"] = 1 + int(round(tg["max"] * float(tg["save"]) / 100.0))
+		_float(tg, "Last Stand", Color("#8fe08a"), true)
+		_fx("heal", tg)
 	if tg["hp"] <= 0 and tu.has("second") and not tg["second"]:
 		tg["second"] = true
 		tg["hp"] = 1
@@ -544,7 +566,7 @@ func do_turn(act: String) -> void:
 		return
 	busy = true
 	turn_no += 1
-	p["cool"][act] = t + float(CD[act])
+	p["cool"][act] = t + float(CD[act]) * ((1.0 - float(p.get("hcd", 0.0)) / 100.0) if act == "heavy" else 1.0)
 	var main_cls: String = p["cls"]
 	var a := act
 	if act == "skill2":
@@ -612,6 +634,25 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				mult *= 0.8
 			"Follow-up":
 				a["critB"] = 40
+	# the class strike from the skill web (scripts/skill_web.gd)
+	var cs: Dictionary = a.get("sig", {}) if a["side"] == "p" else {}
+	if not cs.is_empty() and String(cs["cls"]) != c:
+		cs = {}   # a second-class skill is not changed
+	var extra := 0
+	if not cs.is_empty():
+		match c:
+			"knight":
+				if act == "heavy":
+					extra = int(cs["v"])
+					hits += extra
+			"shooters":
+				if act == "skill":
+					extra = hits
+					hits *= 2
+			"infantry":
+				if act == "heavy" and tg["hp"] < tg["max"] * 0.35:
+					mult *= 1.0 + float(cs["v"]) / 100.0
+					_float(tg, "Finishing Blow", Color("#ffd24a"), true)
 	var dir := _dir_to(a, tg)
 	a["face"] = dir
 	var reach := _reach(a)
@@ -698,8 +739,23 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
-			var r := _dmg(a, tg, mult, ig)
+			var mi := mult
+			if extra > 0 and i >= hits - extra:
+				# the group strike's quick follow-ups, the volley's echo arrows
+				mi *= (0.45 * float(cs["boost"])) if c == "knight" else float(cs["v"]) / 100.0
+				if i == hits - extra:
+					_float(tg, "Group Strike" if c == "knight" else "Echo", Color("#ffd24a"), true)
+			var r := _dmg(a, tg, mi, ig)
 			dealt += r["d"]
+			if not cs.is_empty() and act == "heavy" and r["d"] > 0 and i == 0:
+				if c == "spears":
+					tg["pain"] = float(cs["v"])
+					tg["pain_t"] = t + 2.0
+					_float(tg, "Pain", Color("#ff5a5a"), true)
+					_fx("ring", tg, {"c": "#ff4a4a"}, "chest")
+				elif c == "armored":
+					_stun(tg, float(cs["v"]))
+					_fx("ring", tg, {"c": "#ffd24a"}, "feet")
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
@@ -1332,6 +1388,13 @@ func _status_tick() -> void:
 			changed.emit()
 		if u["hp"] <= 0:
 			continue
+		if float(u.get("regen", 0.0)) > 0.0 and t - float(u["regen_t"]) >= 2.0:
+			u["regen_t"] = t
+			var rh := mini(u["max"] - u["hp"], int(round(u["max"] * float(u["regen"]) / 100.0)))
+			if rh > 0:
+				u["hp"] += rh
+				_float(u, "+%d" % rh, Color("#8fe08a"), false)
+				changed.emit()
 		if t - float(u["en_t"]) >= 4.0:
 			u["en_t"] = t
 			if int(u["en"]) < 5:
@@ -1382,7 +1445,8 @@ func _hero_tick(delta: float) -> void:
 			v = Vector2(kx, ky).limit_length(1.0)
 	p["moving"] = false
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var np := Vector2(float(p["x"]) + v.x * SPEED * delta, float(p["y"]) + v.y * SPEED * 0.75 * delta)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0)
+		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
 		if absf(np.x - float(e["x"])) < 13.0 * sc and absf(np.y - float(e["y"])) < DEPTH_HIT and e["hp"] > 0:
