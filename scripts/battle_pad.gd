@@ -99,13 +99,18 @@ func buttons() -> Array:
 	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
 	return list
 
+const SKILL_ICON := {"strike": "might", "heavy": "fury", "guard": "ironskin", "slide": "swift", "potion": "mend"}
+
 func _icon_for(a: String) -> Texture2D:
 	var p: Dictionary = _pd()
 	var path := "res://assets/icons/%s.png" % a
+	# Yahya: the action buttons wear his painted skill icons (assets/art/skills)
+	if SKILL_ICON.has(a):
+		path = "res://assets/art/skills/%s.png" % SKILL_ICON[a]
 	if a == "skill":
-		path = "res://assets/icons/%s.png" % String(p["cls"])
+		path = "res://assets/art/skills/sig_%s.png" % String(p["cls"])
 	elif a == "skill2":
-		path = "res://assets/icons/%s.png" % String(p.get("cls2", p["cls"]))
+		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
 		path = "res://assets/icons/flee.png"
 	elif a == "m1" or a == "m2":
