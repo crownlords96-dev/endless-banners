@@ -219,7 +219,16 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	return l
 
 func head(text: String, size := 22, col := Color("#e6dcff")) -> Label:
-	return lbl(text.to_upper(), size, col, F_HEAD_B)
+	var l := lbl(text.to_upper(), size, col, F_HEAD_B)
+	# 3-slice: window titles sit on a ribbon, sub-headings on a gem divider
+	if size >= 20:
+		l.add_theme_stylebox_override("normal", Frames.banner())
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_outline_color", Color("#1c3a66"))
+		l.add_theme_constant_override("outline_size", 4)
+	else:
+		l.add_theme_stylebox_override("normal", Frames.underline())
+	return l
 
 func rt(bb: String, size := 15, font: Font = null) -> RichTextLabel:
 	var r := RichTextLabel.new()
@@ -269,7 +278,7 @@ func row() -> HFlowContainer:
 
 func box(bb: String) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 10))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.add_child(rt(bb))
 	return pc
 
@@ -294,6 +303,8 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 3)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if kind != "xp":   # the HUD xp strip is too thin for the frame
+		pb.add_child(Frames.bar_frame())
 	pb.add_child(l)
 	return pb
 
@@ -440,7 +451,8 @@ func _build_ui() -> void:
 	vc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.add_child(vc)
 	win = PanelContainer.new()
-	win.add_theme_stylebox_override("panel", sb("#1b2029", "#46506a", 4, 16))
+	win.add_theme_stylebox_override("panel", Frames.window())
+	Frames.animate(win)
 	vc.add_child(win)
 	win_box = VBoxContainer.new()
 	win_box.add_theme_constant_override("separation", 10)
@@ -917,7 +929,7 @@ func begin_win(wide := false) -> void:
 	var on_title := panel in ["title", "help", "create", "confirm", "transfer", "settings"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
-	win.add_theme_stylebox_override("panel", sb("#ffffff1c", "#ffffff59", 2, 16))
+	win.add_theme_stylebox_override("panel", Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -1192,7 +1204,7 @@ func _create_looks() -> void:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pc.add_child(tr)
 	add(pc)
@@ -2698,7 +2710,7 @@ func _hero_preview(look: Dictionary, size: float, cls := "") -> Control:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(size, size * 0.95)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.add_child(tr)
 	return pc
 
