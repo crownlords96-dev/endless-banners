@@ -1690,7 +1690,95 @@ func _stat_chip(icon: String, bb: String) -> HBoxContainer:
 func _cr_weapon() -> void:
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
-	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""))
+	add(lbl("Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""), 16, GOLD))
+	_weapon_carousel(_pick_sword_create)
+
+## Yahya: weapon pick as a carousel: one big weapon in the middle, gold arrows and
+## swipe to change, its card under it and a strip of small icons to jump.
+func _weapon_carousel(cb: Callable) -> void:
+	var list: Array = Data.arm_list(pick_cls)
+	if list.is_empty():
+		return
+	var cur := 0
+	for i in list.size():
+		if String(list[i]["id"]) == draft_sword:
+			cur = i
+	var w: Dictionary = list[cur]
+	var prev_id := String(list[(cur - 1 + list.size()) % list.size()]["id"])
+	var next_id := String(list[(cur + 1) % list.size()]["id"])
+	var square: bool = pick_cls == "shooters"
+	# stage
+	var row_c := HBoxContainer.new()
+	row_c.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_c.add_theme_constant_override("separation", 8)
+	var lb := _cr_btn("<", cb.bind(prev_id))
+	lb.custom_minimum_size = Vector2(52, 52)
+	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_c.add_child(lb)
+	var stage := PanelContainer.new()
+	var col := Color(String(w["c"]))
+	stage.add_theme_stylebox_override("panel", sb("#%s" % col.darkened(0.8).to_html(false), "#f2b03a", 2, 10))
+	stage.custom_minimum_size = Vector2(180, 210)
+	var ic := img(Data.arm_icon(w), 0)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.custom_minimum_size = Vector2(170, 200) if not square else Vector2(170, 170)
+	stage.add_child(ic)
+	var drag := {"x": 0.0, "on": false}
+	stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				drag["x"] = ev.position.x
+				drag["on"] = true
+			elif drag["on"]:
+				drag["on"] = false
+				var dx: float = ev.position.x - float(drag["x"])
+				if dx < -40.0:
+					cb.call(next_id)
+				elif dx > 40.0:
+					cb.call(prev_id))
+	row_c.add_child(stage)
+	var rb := _cr_btn(">", cb.bind(next_id))
+	rb.custom_minimum_size = Vector2(52, 52)
+	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_c.add_child(rb)
+	add(row_c)
+	var nm := lbl(String(w["n"]), 18, Color("#fff1c8"), F_HEAD_B, false)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(nm)
+	var cnt := lbl("%d / %d" % [cur + 1, list.size()], 13, DIM, null, false)
+	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(cnt)
+	add(_sword_card(w, 1))
+	# strip of small icons
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, 70 if not square else 62)
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 5)
+	sc.add_child(strip)
+	for i in list.size():
+		var it: Dictionary = list[i]
+		var on := i == cur
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(54, 54) if square else Vector2(32, 62)
+		b.tooltip_text = String(it["n"])
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb("#2a1a0e" if not on else "#5a3a14", "#f2b03a" if on else "#5a4028", 2, 4))
+		var t := img(Data.arm_icon(it), 0)
+		t.custom_minimum_size = Vector2.ZERO
+		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		t.offset_left = 3; t.offset_right = -3; t.offset_top = 3; t.offset_bottom = -3
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not on:
+			t.modulate = Color(0.75, 0.75, 0.8)
+		b.add_child(t)
+		b.pressed.connect(_tap_ok.bind(cb.bind(String(it["id"]))))
+		strip.add_child(b)
+	add(sc)
+	# keep the chosen icon in view
+	var target := maxf(0.0, cur * ((54.0 if square else 32.0) + 5.0) - 120.0)
+	(func() -> void: sc.scroll_horizontal = int(target)).call_deferred()
 
 ## New heroes pick their looks: face, beard (optional), hair and outfit colours.
 func _create_looks() -> void:
