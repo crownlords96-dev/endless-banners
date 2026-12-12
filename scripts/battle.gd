@@ -47,6 +47,7 @@ var shake := 0.0          # screen shake strength in world pixels, decays every 
 var cam_kick := 0.0       # extra camera zoom (0.06 = 6 % closer), decays every frame
 var punch := Vector2.ZERO # camera nudge toward where the blow travels, decays every frame
 var cam_focus := Vector2.ZERO  # world point the extra zoom closes in on
+var win_beat := 0         # victory camera: next beat of the class's pose to fire
 var kill_flash := -100.0  # time of the killing blow (white flash)
 ## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
 ## recover (Rig.impact), so the reaction runs a little longer than before.
@@ -143,6 +144,8 @@ func start(foe: Dictionary) -> void:
 	combo_now = ""
 	vfx.fx.clear()
 	shake = 0.0
+	cam_kick = 0.0
+	win_beat = 0
 	Engine.time_scale = ts_base
 	beams = []
 	arrows.clear()
@@ -1523,7 +1526,8 @@ func _check_end() -> void:
 		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
-	await _wait(1.3)
+	# a win holds on the hero's victory pose and its camera before the page
+	await _wait(WIN_DELAY + Rig.WIN_T + 0.5 if win and _win_cls() != "" else 1.3)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -1688,9 +1692,11 @@ func _process(delta: float) -> void:
 	cam.position = cam_focus * (1.0 - 1.0 / (1.0 + cam_kick))
 	shake = maxf(0.0, shake - delta * 30.0)
 	var sk := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.3 else Vector2.ZERO
-	cam.offset = (sk + punch).round()
 	if p.is_empty():
+		cam.offset = (sk + punch).round()
 		return
+	_win_cam()
+	cam.offset = (sk + punch).round()
 	if not over and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
@@ -1768,6 +1774,9 @@ func _process(delta: float) -> void:
 			if u["side"] == "p" and Data.S != null and String(Data.S["cls"]) == "spears" and Moves.rank("cyclone_twirl") > 0 and s.rig != null and s.rig.visible:
 				# Cyclone Twirl learned: the spear is twirled in victory
 				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
+			elif u["side"] == "p" and Data.S != null and s.rig != null and s.rig.visible:
+				# each class's own victory (Rig.WIN): played once, then held
+				s.move_pose("win_" + String(Data.S["cls"]), maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T, t)
 			else:
 				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
@@ -2101,3 +2110,111 @@ func _draw_beams(w: float, gy: float) -> void:
 		if k >= 1.0:
 			var tx := _icon(Data.icon_path(it))
 			draw_texture_rect(tx, Rect2(x - 8, y - 18 + roundf(sin(t * 3.0 + i) * 1.5), 16, 16), false)
+
+
+# ---------------- the victory camera ----------------
+## Only after a win (Yahya, Dec 12): the camera closes in on the hero and
+## moves with the class's victory pose (Rig.WIN); each beat of the pose
+## shakes, punches, flashes or bursts. Beats are pose progress k (0..1).
+const WIN_DELAY := 0.3    # the pose starts this long after the foe falls
+const WIN_BEATS := {
+	"knight": [[0.24, "glint"], [0.84, "plant"]],
+	"infantry": [[0.18, "clang"], [0.36, "clang"], [0.58, "roar"], [0.76, "land"]],
+	"spears": [[0.26, "pump"], [0.46, "pump"], [0.74, "plant"]],
+	"shooters": [[0.375, "loose"], [0.56, "star"]],
+	"armored": [[0.22, "heave"], [0.32, "quake"]],
+}
+
+## The class whose victory pose plays now, or "" (foe won, champion, twirl).
+func _win_cls() -> String:
+	if p.is_empty() or e.is_empty() or p["hp"] <= 0 or e["hp"] > 0 or Data.S == null:
+		return ""
+	var cls := String(Data.S["cls"])
+	if not WIN_BEATS.has(cls) or spr_p == null or spr_p.rig == null or not spr_p.rig.visible:
+		return ""
+	if String(spr_p.rig.sig) != "" or (cls == "spears" and Moves.rank("cyclone_twirl") > 0):
+		return ""
+	return cls
+
+func _win_cam() -> void:
+	if not over or float(e.get("dead", -1.0)) < 0.0:
+		return
+	var cls := _win_cls()
+	if cls == "":
+		return
+	var el := t - float(e["dead"]) - WIN_DELAY
+	var k := el / Rig.WIN_T
+	var hp := _upos(p)
+	var sc := hp.z
+	var f := float(p["face"])
+	var chest := Vector2(hp.x, hp.y - 20.0 * sc)
+	# close in on the hero, a little ahead of the face, with a slow drift
+	var z := 0.3 * smoothstep(-0.25, 0.5, el)
+	var fy := chest.y - 4.0 * sc
+	match cls:
+		"shooters":
+			# follow the arrow up into the sky, then come back down
+			var up := smoothstep(0.36, 0.5, k) * (1.0 - smoothstep(0.62, 0.8, k))
+			fy -= 34.0 * sc * up
+			z -= 0.08 * up
+		"infantry":
+			fy -= 6.0 * sc * smoothstep(0.5, 0.62, k) * (1.0 - smoothstep(0.62, 0.78, k))
+		"knight":
+			# a slow push in on the salute
+			z += 0.06 * smoothstep(0.22, 0.55, k) * (1.0 - smoothstep(0.6, 0.8, k))
+		"armored":
+			# pulled back while the hammer goes up
+			z -= 0.06 * smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.3, 0.34, k))
+	var want := Vector2(hp.x + f * 6.0 * sc + 3.0 * sin(t * 0.7), fy)
+	cam_focus = cam_focus.lerp(want, 0.12) if cam_kick > 0.02 else want
+	cam_kick = maxf(cam_kick, z)
+	var beats: Array = WIN_BEATS[cls]
+	while win_beat < beats.size() and k >= float(beats[win_beat][0]):
+		_win_hit(String(beats[win_beat][1]), z, hp, f)
+		win_beat += 1
+
+func _win_hit(b: String, z: float, hp: Vector3, f: float) -> void:
+	var sc := hp.z
+	var feet := Vector2(hp.x + f * 12.0 * sc, hp.y - sc)
+	var gold := Color("#ffd75e")
+	match b:
+		"glint":
+			_fx_at("burst", _tip(p), {"c": "#fff3c0"})
+			_fx_at("ring", _tip(p), {"c": gold})
+		"plant":
+			shake = maxf(shake, 5.0)
+			punch = Vector2(0.0, 3.0)
+			cam_kick = z + 0.05
+			_fx_at("smoke", feet)
+			_fx_at("ring", feet, {"c": gold})
+			_fx_at("burst", _tip(p), {"c": gold})
+		"clang":
+			shake = maxf(shake, 3.5)
+			cam_kick = z + 0.04
+			punch = Vector2(-f * 2.0, 0.0)
+			_fx_at("burst", Vector2(hp.x + f * 8.0 * sc, hp.y - 20.0 * sc), {"c": "#fff3c0"})
+		"roar":
+			cam_kick = z + 0.06
+			_fx("aura", p, {"c": gold})
+		"land", "pump":
+			shake = maxf(shake, 3.0)
+			cam_kick = z + 0.035
+			_fx_at("smoke", feet)
+			if b == "pump":
+				_fx_at("burst", _tip(p), {"c": gold})
+		"loose":
+			punch = Vector2(-f * 3.0, 0.0)
+			shake = maxf(shake, 2.0)
+		"star":
+			kill_flash = t
+			shake = maxf(shake, 3.0)
+		"heave":
+			_fx("aura", p, {"c": "#ffb347"})
+		"quake":
+			kill_flash = t
+			shake = maxf(shake, 12.0)
+			punch = Vector2(0.0, 5.0)
+			cam_kick = z + 0.1
+			_fx_at("smoke", feet)
+			_fx_at("ring", feet, {"c": "#ffb347"})
+			_fx_at("burst", feet, {"c": "#ffb347"})
