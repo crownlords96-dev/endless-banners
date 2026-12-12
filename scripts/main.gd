@@ -1225,6 +1225,65 @@ func v_title() -> void:
 	col.add_child(bot)
 	render_all()
 	_title_entrance.call_deferred(glass)
+	_title_motion(box, top, bot)
+
+## Title menu motion: the main button breathes and a shine sweeps across it
+## with a few sparkles, the other plates catch the light one after another,
+## the gold coins sway, and the gift shakes while a reward is waiting.
+const SPARKS := [Color("#fff6c8"), Color("#ffd75a"), Color("#ffb52e")]
+
+func _title_motion(box: VBoxContainer, top: Control, bot: Control) -> void:
+	var plates: Array = []
+	for c in box.get_children():
+		if c is GridContainer:
+			plates.append_array(c.get_children())
+		elif c is Button:
+			plates.append(c)
+	for i in plates.size():
+		var b := plates[i] as Button
+		if i == 0:
+			ButtonFx.style(b, "stars", "beat")
+			_title_loop(b, 3.2, 0.9, func(): _title_gleam(b, true))
+		else:
+			b.remove_meta("fx_idle")
+			ButtonFx.idlers.erase(b)
+			b.set_meta("fx", ["stamp", "pop", "ripple"][(i - 1) % 3])
+			_title_loop(b, 5.0, 1.8 + 0.6 * i, func(): _title_gleam(b, false))
+	var coins: Array = top.get_children() + bot.get_children().filter(func(n): return n is TextureButton)
+	for i in coins.size():
+		var c := coins[i] as Control
+		c.set_meta("fx", "ring" if i == 0 else "jelly")
+		_title_sway(c, 0.35 * i)
+		if c.get_meta("dot", false):
+			_title_loop(c, 2.4, 1.2, func(): ButtonFx.tap(c, "wiggle"))
+
+func _title_gleam(b: Button, sparks: bool) -> void:
+	if panel != "title" or not b.is_visible_in_tree():
+		return
+	ButtonFx.tap(b, "shine")
+	if sparks:
+		ButtonFx.burst(b, SPARKS, 7, "star")
+
+## Calls cb every `every` seconds (first after `first`) while b lives.
+func _title_loop(b: Control, every: float, first: float, cb: Callable) -> void:
+	var tw := b.create_tween()
+	tw.tween_interval(first)
+	tw.tween_callback(cb)
+	tw.tween_callback(func():
+		var lp := b.create_tween().set_loops()
+		lp.tween_interval(every)
+		lp.tween_callback(cb))
+
+## A slow sway and float for the round coin buttons.
+func _title_sway(c: Control, delay: float) -> void:
+	var tw := c.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(func():
+		c.pivot_offset = c.size * 0.5
+		var lp := c.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		lp.tween_property(c, "rotation", deg_to_rad(5.0), 1.1)
+		lp.tween_property(c, "rotation", deg_to_rad(-5.0), 2.2)
+		lp.tween_property(c, "rotation", 0.0, 1.1))
 
 func _title_entrance(glass: Variant) -> void:
 	if not is_instance_valid(glass):
