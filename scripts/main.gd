@@ -552,7 +552,7 @@ func render_hud() -> void:
 	lv.add_child(lr)
 	var pr := HBoxContainer.new()
 	pr.add_theme_constant_override("separation", 4)
-	pr.add_child(img("res://assets/icons/heavy.png", 16))
+	pr.add_child(img("res://assets/icons/power.png", 20))
 	var pw := lbl(_short(Data.power()), 14, GOLD, F_BODY, false)
 	pw.add_theme_color_override("font_outline_color", Color("#2a1608"))
 	pw.add_theme_constant_override("outline_size", 3)
