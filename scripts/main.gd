@@ -31,6 +31,7 @@ const TOUCH_SCROLL := preload("res://scripts/touch_scroll.gd")
 var touch_scroll: TOUCH_SCROLL
 const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
 const SKILL_WEB_VIEW := preload("res://scripts/skill_web_view.gd")
+const GOLD_SHINE := preload("res://scripts/gold_shine.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -51,6 +52,7 @@ var cr_step := 0  # hero creation page
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
+var title_ui: Control
 var fx: Control
 var fx_parts: Array = []
 var fx_kind := ""
@@ -92,6 +94,8 @@ func _ready() -> void:
 		_store_shots()
 	elif "--buttons" in args:
 		_button_sheet()
+	elif "--result-frames" in args:
+		_result_frames()
 	elif "--intro-shots" in args:
 		_intro_shots()
 	elif not "--no-intro" in args:
@@ -316,6 +320,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_color_override("font_pressed_color", Color("#2a1904"))
 		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
 		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
+		b.add_child(GOLD_SHINE.new())
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -489,6 +494,12 @@ func _build_ui() -> void:
 		c.grow_vertical = Control.GROW_DIRECTION_BOTH
 		c.position.x = 8.0 if sc[1] == Control.PRESET_CENTER_LEFT else -8.0
 		root.add_child(c)
+	# title screen layer (logo, glass menu, corner icons); windows cover it
+	title_ui = Control.new()
+	title_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_ui.visible = false
+	root.add_child(title_ui)
 	# window overlay
 	overlay = ColorRect.new()
 	overlay.color = Color(0.02, 0.02, 0.04, 0.8)
@@ -571,6 +582,8 @@ func _side_entrance() -> void:
 	ButtonFx.enter_all(side_r, "slide_r", 0.06)
 
 func render_all() -> void:
+	if title_ui != null:
+		title_ui.visible = view == "title" and not overlay.visible
 	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
 	render_hud()
 	render_bottom()
@@ -683,8 +696,11 @@ func render_hud() -> void:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
 	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
-	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
-	gear.custom_minimum_size = Vector2(40, 40)
+	var gear := ButtonFx.style(btn("", _go_menu, "alt"), "flip") as Button
+	_bare(gear)  # Yahya's gear-and-scroll icon, no panel behind it
+	gear.icon = tex("res://assets/icons/menu.png")
+	gear.expand_icon = true
+	gear.custom_minimum_size = Vector2(44, 44)
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
 	top.add_child(r1)
@@ -705,7 +721,7 @@ func render_hud() -> void:
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 0)
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.position = Vector2(40, 33)  # the parchment strip: x 40..280, y 32..64
+	bv.position = Vector2(40, 30)  # the parchment strip: x 40..280, y 32..64
 	bv.size = Vector2(240, 34)
 	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 15, Color("#4a2410"), F_BODY, false)
@@ -1033,17 +1049,29 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	return r
 
 func toast(text: String) -> void:
+	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#1b2029", "#f2b03a", 2, 10))
-	var tl := lbl(text, 14, INK, null, false)
+	var st := StyleBoxTexture.new()
+	st.texture = tex("res://assets/art/ui/toast_scroll.png")
+	st.texture_margin_left = 26
+	st.texture_margin_right = 26
+	st.texture_margin_top = 18
+	st.texture_margin_bottom = 18
+	st.content_margin_left = 34
+	st.content_margin_right = 34
+	st.content_margin_top = 23
+	st.content_margin_bottom = 23
+	pc.add_theme_stylebox_override("panel", st)
+	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var tl := lbl(text, 13, Color("#4a2410"), null, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > vw() - 60.0:
+	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > vw() - 100.0:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tl.custom_minimum_size.x = vw() - 60.0
+		tl.custom_minimum_size.x = vw() - 100.0
 	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	# with a window open, sit in the strip above it so no title is covered
-	var y := 10.0 if overlay.visible else 86.0
+	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
@@ -1070,7 +1098,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "settings"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", Frames.window())
@@ -1103,6 +1131,9 @@ func close_win() -> void:
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
+	if view == "title":
+		v_title()
+		return
 	panel = ""
 	fx_panel = ""
 	sel = ""
@@ -1135,21 +1166,230 @@ func add(c: Control) -> void:
 
 func v_title() -> void:
 	panel = "title"
-	begin_win(false)
+	fx_panel = "title"
+	overlay.visible = false
+	clear(title_ui)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + k, 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	title_ui.add_child(m)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
+	m.add_child(col)
+	# top corner: sound and profile
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 10)
+	top.add_child(_round_icon("sound_on" if Data.sound_on else "sound_off", _title_sound))
+	if Data.S != null:
+		top.add_child(_round_icon("profile", _title_profile))
+	col.add_child(top)
 	var logo := img("res://assets/art/logo.png", 0)
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(0, minf(220.0, (vw() - 60.0) * 0.67))
-	add(logo)
-	add(lbl("Raise a hero in a quiet village, then take the road and duel your way through endless stages. Read your foe, strike at the right moment, and forge the gear you win.", 16, DIM))
-	var r := row()
+	logo.custom_minimum_size = Vector2(0, minf(175.0, (vw() - 40.0) * 0.44))
+	col.add_child(logo)
+	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
+	tag.add_theme_constant_override("outline_size", 5)
+	col.add_child(tag)
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.size_flags_stretch_ratio = 0.12
+	col.add_child(gap)
+	# the glass menu
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(cc)
+	var glass := _glass_card(Vector2(minf(400.0, vw() - 48.0), 0))
+	cc.add_child(glass)
+	var box: VBoxContainer = glass.get_meta("box")
 	if Data.S != null:
-		r.add_child(btn("Continue: %s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
-		r.add_child(btn("New hero", _ask_new, "alt"))
+		box.add_child(_big_btn("Continue", "%s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
 	else:
-		r.add_child(btn("Create your hero", v_create.bind(0)))
-	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Settings", v_settings, "alt"))
-	add(r)
+		box.add_child(_big_btn("Create your hero", "Pick a class and take the road", v_create.bind(0)))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	var items := []
+	if Data.S != null:
+		items.append(["New hero", _ask_new])
+	items.append(["How to play", v_help])
+	items.append(["Settings", v_settings])
+	for it in items:
+		var b := btn(String(it[0]), it[1], "gold")
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.custom_minimum_size.x = 0
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 44
+		g.add_child(b)
+	if items.size() % 2 == 1:
+		# an odd last button takes the whole row
+		var last := g.get_child(g.get_child_count() - 1) as Button
+		g.remove_child(last)
+		box.add_child(g)
+		box.add_child(last)
+	else:
+		box.add_child(g)
+	var gap2 := Control.new()
+	gap2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(gap2)
+	# bottom corners: version and daily gift
+	var bot := HBoxContainer.new()
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ver := lbl("v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")), 13, Color(1, 1, 1, 0.6), null, false)
+	ver.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	ver.add_theme_constant_override("outline_size", 4)
+	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ver.size_flags_vertical = Control.SIZE_SHRINK_END
+	bot.add_child(ver)
+	if Data.S != null:
+		Meta.refresh_day()
+		var gift := _round_icon("gift", _title_gift)
+		gift.set_meta("dot", Meta.login_ready())
+		bot.add_child(gift)
+	col.add_child(bot)
+	render_all()
+	_title_entrance.call_deferred(glass)
+
+func _title_entrance(glass: Variant) -> void:
+	if not is_instance_valid(glass):
+		return
+	var gc := glass as Control
+	gc.pivot_offset = gc.size * 0.5
+	gc.modulate.a = 0.0
+	gc.scale = Vector2(0.94, 0.94)
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(gc, "modulate:a", 1.0, 0.35)
+	tw.tween_property(gc, "scale", Vector2.ONE, 0.45)
+	ButtonFx.enter_all(gc.get_meta("box"), "popin", 0.05)
+
+## A frosted glass card: the scene behind it is blurred inside rounded corners.
+const GLASS_CARD_SHADER := """
+shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform vec2 rect_size = vec2(300.0, 200.0);
+uniform float radius = 22.0;
+uniform vec4 tint : source_color = vec4(0.62, 0.64, 0.68, 0.38);
+void fragment() {
+	vec2 p = UV * rect_size;
+	vec2 q = abs(p - rect_size * 0.5) - (rect_size * 0.5 - vec2(radius));
+	float d = length(max(q, 0.0)) - radius;
+	float a = clamp(0.5 - d, 0.0, 1.0);
+	vec2 px = SCREEN_PIXEL_SIZE * 3.0;
+	vec3 c = vec3(0.0);
+	float n = 0.0;
+	for (int x = -3; x <= 3; x++) {
+		for (int y = -3; y <= 3; y++) {
+			float w = 1.0 / (1.0 + float(x * x + y * y) * 0.25);
+			c += textureLod(scr, SCREEN_UV + vec2(float(x), float(y)) * px, 2.5).rgb * w;
+			n += w;
+		}
+	}
+	c /= n;
+	COLOR = vec4(mix(c, tint.rgb, tint.a), a);
+}
+"""
+
+func _glass_card(min_size: Vector2) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = min_size
+	var none := StyleBoxEmpty.new()
+	card.add_theme_stylebox_override("panel", none)
+	var blur := ColorRect.new()
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = GLASS_CARD_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	blur.material = mat
+	blur.resized.connect(func(): mat.set_shader_parameter("rect_size", blur.size))
+	card.add_child(blur)
+	var mc := MarginContainer.new()
+	for k in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + k, 18)
+	card.add_child(mc)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	mc.add_child(box)
+	var rim := Panel.new()
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(1, 1, 1, 0.04)
+	rs.border_color = Color(1, 1, 1, 0.42)
+	rs.set_border_width_all(2)
+	rs.set_corner_radius_all(22)
+	rs.anti_aliasing = true
+	rs.shadow_color = Color(0, 0, 0, 0.18)
+	rs.shadow_size = 10
+	rim.add_theme_stylebox_override("panel", rs)
+	card.add_child(rim)
+	card.move_child(rim, 0)
+	card.set_meta("box", box)
+	return card
+
+## The big sky-blue button with a small line under its label.
+func _big_btn(title: String, sub: String, cb: Callable) -> Button:
+	var b := btn("", cb, "gold")
+	b.custom_minimum_size = Vector2(0, 64)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := lbl(title.to_upper(), 20, Color("#3a2306"), F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var s := lbl(sub, 14, Color("#6b3d10"), null, false)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.clip_text = true
+	v.add_child(s)
+	b.add_child(v)
+	return b
+
+## A round gold coin button from Yahya's Gemini sheet (sound, profile, gift,
+## gear): assets/icons/round_<kind>.png, and round_<kind>_p.png while held.
+func _round_icon(kind: String, cb: Callable) -> TextureButton:
+	var b := TextureButton.new()
+	b.custom_minimum_size = Vector2(54, 54)
+	b.focus_mode = Control.FOCUS_NONE
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_normal = tex("res://assets/icons/round_%s.png" % kind)
+	b.texture_pressed = tex("res://assets/icons/round_%s_p.png" % kind)
+	b.draw.connect(_draw_dot.bind(b))
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+## The red "something waiting" dot on a round button.
+func _draw_dot(b: Control) -> void:
+	if b.get_meta("dot", false):
+		b.draw_circle(Vector2(b.size.x - 7, 7), 7.0, Color("#ff3b3b"))
+		b.draw_arc(Vector2(b.size.x - 7, 7), 7.0, 0, TAU, 16, Color(1, 1, 1, 0.9), 1.5, true)
+
+func _title_sound() -> void:
+	toggle_sound()
+	v_title()
+
+func _title_profile() -> void:
+	v_hero()
+
+## The gift opens the village, where the day's login reward pops up.
+func _title_gift() -> void:
+	_continue()
 
 func _help_done(back_to: String) -> void:
 	if Data.S != null and view == "hub" and back_to != "title":
@@ -1399,10 +1639,25 @@ func _create_looks() -> void:
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
+	# Castle armory room behind the hero (Yahya's Gemini art, assets/art/ui/create_room.png).
+	var bg := TextureRect.new()
+	bg.texture = tex("res://assets/art/ui/create_room.png")
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(300, 300)
+	stage.clip_contents = true
+	stage.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(tr)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tr.offset_top = 18
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pc.add_child(tr)
+	pc.add_child(stage)
 	add(pc)
 	if pick_cls == "armored":
 		add(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
@@ -1423,6 +1678,12 @@ func _create_looks() -> void:
 				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
 				swi.fill(Color(dict[iid][1]))
 				b.icon = ImageTexture.create_from_image(swi)
+			elif kind == "face" or kind == "beard":
+				# medallion portrait above the name (Yahya's Gemini icons, tools/cut_look_icons.py)
+				b.icon = tex("res://assets/icons/%s_%s.png" % [kind, iid])
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.custom_minimum_size = Vector2(104, 0)
 			r.add_child(b)
 		add(r)
 
@@ -2451,9 +2712,13 @@ func _web_card(id: String) -> Control:
 	sub += " · row %d" % SkillWeb.row_of(id)
 	v.add_child(lbl(sub, 12, DIM, F_BODY))
 	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
-	if r > 0 and r < mx:
+	var pv := SkillWeb.preview(id)
+	if not pv.is_empty():
+		# what one more rank gives: now -> after
+		v.add_child(rt("%s  [color=#c8ccd6]%s[/color] [color=#f2c44a]→ %s[/color]" % pv, 14, F_BODY))
+	elif r > 0 and r < mx:
 		v.add_child(lbl("Next: " + SkillWeb.desc(id, r + 1), 12, DIM, F_BODY))
-	elif not SkillWeb.is_open(id):
+	if not SkillWeb.is_open(id):
 		v.add_child(lbl("Learn a skill it grows from first.", 12, BAD, F_BODY))
 	h.add_child(v)
 	var c := SkillWeb.cost(id)
@@ -3928,8 +4193,8 @@ func v_result() -> void:
 		else:
 			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
 		var ar := row()
-		ar.add_child(btn("Back to the Arena", _back_to_arena))
-		ar.add_child(btn("Return to village", to_village, "alt"))
+		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
+		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(ar)
 		return
 	if not r["win"]:
@@ -3939,9 +4204,9 @@ func v_result() -> void:
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
 		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
-			rr.add_child(btn("Watch an ad to revive", _ad_revive, "grn"))
-		rr.add_child(btn("Try again", start_battle))
-		rr.add_child(btn("Return to village", to_village, "alt"))
+			rr.add_child(_rfx(btn("Watch an ad to revive", _ad_revive, "grn"), "ad"))
+		rr.add_child(_rfx(btn("Try again", start_battle), "main"))
+		rr.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(rr)
 
 		return
@@ -3970,7 +4235,7 @@ func v_result() -> void:
 		ah.add_child(at)
 		add(ah)
 	if Data.S["loot"] == null:
-		add(btn("To the village", to_village))
+		add(_rfx(btn("To the village", to_village), "main"))
 		return
 	add(head("Choose your spoils", 16))
 	var full: bool = Data.S["inv"].size() >= Data.PACKMAX
@@ -3988,8 +4253,10 @@ func v_result() -> void:
 		var eb := btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can)
 		if int(it["rar"]) >= 3:
 			ButtonFx.style(eb, "stars", "rainbow")
+		elif can:
+			_rfx(eb, "main")
 		br.add_child(eb)
-		br.add_child(btn("Keep", func(): _take_loot(id, false), "alt", full))
+		br.add_child(_rfx(btn("Keep", func(): _take_loot(id, false), "alt", full), "alt"))
 		col.add_child(br)
 		grid.add_child(col)
 	add(grid)
@@ -3997,7 +4264,25 @@ func v_result() -> void:
 	var g := 0
 	for it in Data.S["loot"]:
 		g += Data.sell_val(it)
-	add(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"))
+	add(_rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt"))
+
+## Button motion on the Victory / Defeated windows. Each entry is
+## [tap, idle, entrance] by name; the numbers match the button-effects gallery
+## (ButtonFx.TAP / IDLE / ENTER), so a pick like "use 13 on the ad button" is one edit here.
+const RESULT_FX := {
+	"ad": ["spring", "breathe", ""],    # 32 spring + 31 breathing with a shine sweep
+	"main": ["spring", "", "bounce"],   # 32 spring press + 34 bounce-in
+	"alt": ["dip", "", ""],             # 33 light press dip only
+}
+
+func _rfx(b: BaseButton, kind: String) -> BaseButton:
+	var f: Array = RESULT_FX[kind]
+	b.set_meta("fx", f[0])
+	if f[1] != "":
+		ButtonFx.style(b, "", f[1])
+	if f[2] != "":
+		b.set_meta("fx_in", f[2])
+	return b
 
 func _take_loot(id: String, equip: bool) -> void:
 	var S = Data.S
@@ -4205,6 +4490,31 @@ func _gold_sword_test(shots: bool) -> void:
 	_open_treasury()
 	await get_tree().create_timer(0.2).timeout
 
+## Frames of the Defeated and Victory windows' button motion (user://result_frames).
+func _result_frames() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	_start_game()
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	start_battle()
+	await get_tree().create_timer(0.8).timeout
+	DirAccess.make_dir_recursive_absolute("user://result_frames")
+	for kind in ["defeat", "victory"]:
+		if kind == "defeat":
+			result = {"win": false, "n": int(Data.S["stage"])}
+		else:
+			Data.S["loot"] = null
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 0}
+		close_win()
+		v_result()
+		for i in 48:
+			await get_tree().create_timer(1.0 / 12.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://result_frames/%s_%02d.png" % [kind, i])
+	get_tree().quit()
+
 ## Screenshots of the opening intro at a few moments (user://shots/intro_*.png).
 func _intro_shots() -> void:
 	var intro: Node = load("res://scripts/intro.gd").new()
@@ -4406,7 +4716,15 @@ func _move_frames() -> void:
 func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot("01_title", shots)
+	if Data.S != null:
+		_title_profile()
+		await _shot("01b_title_hero", shots)
+		close_win()
+		if panel != "title" or not title_ui.visible:
+			push_error("closing a window on the title did not bring the menu back")
 	Data.wipe()
+	v_title()
+	await _shot("01c_title_new", shots)
 	v_create(0)
 	await _shot("02_create", shots)
 	pick_cls = "knight"
@@ -4577,6 +4895,9 @@ func _autotest(shots: bool) -> void:
 	Data.S["lvl"] = int(Data.S["lvl"]) + 1   # one more point: a row 1 rank fits, a row 2 rank does not
 	if not SkillWeb.can_learn("might") or SkillWeb.can_learn("ironskin"):
 		push_error("skill tree bonuses not applied")
+	var pv := SkillWeb.preview("vigor")
+	if pv.size() != 3 or int(pv[2]) <= int(pv[1]) or SkillWeb.rank("vigor") != 2:
+		push_error("skill preview wrong: %s" % str(pv))
 	v_skills()
 	await _shot("14_skills", shots)
 	Meta.track("win", 9)
