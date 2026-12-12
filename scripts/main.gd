@@ -1089,7 +1089,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
@@ -1273,6 +1273,65 @@ func v_title() -> void:
 	col.add_child(bot)
 	render_all()
 	_title_entrance.call_deferred(glass)
+	_title_motion(box, top, bot)
+
+## Title menu motion: the main button breathes and a shine sweeps across it
+## with a few sparkles, the other plates catch the light one after another,
+## the gold coins sway, and the gift shakes while a reward is waiting.
+const SPARKS := [Color("#fff6c8"), Color("#ffd75a"), Color("#ffb52e")]
+
+func _title_motion(box: VBoxContainer, top: Control, bot: Control) -> void:
+	var plates: Array = []
+	for c in box.get_children():
+		if c is GridContainer:
+			plates.append_array(c.get_children())
+		elif c is Button:
+			plates.append(c)
+	for i in plates.size():
+		var b := plates[i] as Button
+		if i == 0:
+			ButtonFx.style(b, "stars", "beat")
+			_title_loop(b, 3.2, 0.9, func(): _title_gleam(b, true))
+		else:
+			b.remove_meta("fx_idle")
+			ButtonFx.idlers.erase(b)
+			b.set_meta("fx", ["stamp", "pop", "ripple"][(i - 1) % 3])
+			_title_loop(b, 5.0, 1.8 + 0.6 * i, func(): _title_gleam(b, false))
+	var coins: Array = top.get_children() + bot.get_children().filter(func(n): return n is TextureButton)
+	for i in coins.size():
+		var c := coins[i] as Control
+		c.set_meta("fx", "ring" if i == 0 else "jelly")
+		_title_sway(c, 0.35 * i)
+		if c.get_meta("dot", false):
+			_title_loop(c, 2.4, 1.2, func(): ButtonFx.tap(c, "wiggle"))
+
+func _title_gleam(b: Button, sparks: bool) -> void:
+	if panel != "title" or not b.is_visible_in_tree():
+		return
+	ButtonFx.tap(b, "shine")
+	if sparks:
+		ButtonFx.burst(b, SPARKS, 7, "star")
+
+## Calls cb every `every` seconds (first after `first`) while b lives.
+func _title_loop(b: Control, every: float, first: float, cb: Callable) -> void:
+	var tw := b.create_tween()
+	tw.tween_interval(first)
+	tw.tween_callback(cb)
+	tw.tween_callback(func():
+		var lp := b.create_tween().set_loops()
+		lp.tween_interval(every)
+		lp.tween_callback(cb))
+
+## A slow sway and float for the round coin buttons.
+func _title_sway(c: Control, delay: float) -> void:
+	var tw := c.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(func():
+		c.pivot_offset = c.size * 0.5
+		var lp := c.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		lp.tween_property(c, "rotation", deg_to_rad(5.0), 1.1)
+		lp.tween_property(c, "rotation", deg_to_rad(-5.0), 2.2)
+		lp.tween_property(c, "rotation", 0.0, 1.1))
 
 func _title_entrance(glass: Variant) -> void:
 	if not is_instance_valid(glass):
@@ -1400,9 +1459,10 @@ func _title_sound() -> void:
 func _title_profile() -> void:
 	v_hero()
 
-## The gift opens the village, where the day's login reward pops up.
+## The gift opens the daily rewards window (login calendar, quests, ad gold)
+## over the title; closing it brings the menu back.
 func _title_gift() -> void:
-	_continue()
+	v_quests()
 
 func _help_done(back_to: String) -> void:
 	if Data.S != null and view == "hub" and back_to != "title":
@@ -3042,61 +3102,252 @@ func _reset_skills() -> void:
 	v_skills()
 
 # ---------- daily quests, login reward, rewarded ads ----------
+## Daily rewards window, from Yahya's Gemini design: brown parchment window in
+## a gold frame with ruby corners, crown and ribbon title, event card, 7 login
+## day tiles, quest rows with gold bars, and the opt-in ad row.
+const DQ_GOLD := Color("#f5c451")
+const DQ_CREAM := Color("#f3e3c0")
+const DQ_DIM := Color("#c9b48a")
+const DQ_ART := "res://assets/art/daily/"
+
+func _dq_frame() -> StyleBoxTexture:
+	var st := StyleBoxTexture.new()
+	st.texture = tex(DQ_ART + "frame.png")
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		st.set_texture_margin(side, 20)
+		st.set_content_margin(side, 18)
+	return st
+
+func _dq_card(bg := "#4b3115", border := "#c9973c", pad := 8) -> StyleBoxFlat:
+	var c := StyleBoxFlat.new()
+	c.bg_color = Color(bg)
+	c.border_color = Color(border)
+	c.set_border_width_all(2)
+	c.set_corner_radius_all(4)
+	c.set_content_margin_all(pad)
+	c.shadow_color = Color(0, 0, 0, 0.35)
+	c.shadow_size = 3
+	c.shadow_offset = Vector2(0, 2)
+	return c
+
+## A section title: gold text between two thin gold lines with diamonds.
+func _dq_title(text: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for side in [0, 1]:
+		var ln := Control.new()
+		ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ln.custom_minimum_size = Vector2(0, 26)
+		var right: bool = side == 1
+		ln.draw.connect(func():
+			var y := ln.size.y * 0.5
+			ln.draw_line(Vector2(0, y), Vector2(ln.size.x, y), Color(0.85, 0.62, 0.25, 0.7), 2.0)
+			var dx := 4.0 if right else ln.size.x - 4.0
+			ln.draw_colored_polygon(PackedVector2Array([Vector2(dx, y - 4), Vector2(dx + 4, y), Vector2(dx, y + 4), Vector2(dx - 4, y)]), DQ_GOLD))
+		if side == 1:
+			var t := lbl(text, 19, DQ_GOLD, F_HEAD_B, false)
+			t.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+			t.add_theme_constant_override("outline_size", 4)
+			h.add_child(t)
+		h.add_child(ln)
+	return h
+
+func _dq_icon(path: String, size: float) -> TextureRect:
+	var r := img(path, size)
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return r
+
 func v_quests() -> void:
 	if Data.S == null:
 		return
 	panel = "quests"
 	Meta.refresh_day()
 	begin_win(false)
-	add(head("Daily"))
-	add(_event_box())
-	add(lbl("Login reward", 14, DIM))
+	win.add_theme_stylebox_override("panel", _dq_frame())
+	win_box.add_theme_constant_override("separation", 10)
+	# crown and ribbon title, gold coin close button in the corner
+	var top := Control.new()
+	top.custom_minimum_size = Vector2(0, 104)
+	var hd := _dq_icon(DQ_ART + "header.png", 0)
+	hd.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	hd.offset_left = -126
+	hd.offset_right = 126
+	hd.offset_top = -6
+	hd.offset_bottom = 104
+	top.add_child(hd)
+	var cl := TextureButton.new()
+	cl.texture_normal = tex(DQ_ART + "close.png")
+	cl.ignore_texture_size = true
+	cl.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	cl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	cl.offset_left = -40
+	cl.offset_right = 0
+	cl.offset_top = 0
+	cl.offset_bottom = 40
+	cl.pressed.connect(_on_btn.bind(close_win))
+	ButtonFx.style(cl, "ripple")
+	top.add_child(cl)
+	add(top)
+	var ev := _event_box()
+	if ev.get_child_count() > 0:
+		add(ev)
+	# login days
+	add(_dq_title("Login Reward"))
 	var days := HBoxContainer.new()
 	days.add_theme_constant_override("separation", 4)
 	var cur := Meta.login_day()
 	var done_today := not Meta.login_ready()
 	for d in range(1, Meta.LOGIN_DAYS + 1):
-		var got := d < cur or (d == cur and done_today)
-		var pc := PanelContainer.new()
-		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pc.add_theme_stylebox_override("panel", sb("#2f7a52" if got else ("#22283a" if d == cur else "#141821"), "#f2b03a" if d == cur else "#3a3f4e", 2, 4))
-		var rw := Meta.login_reward(d)
-		var ic := "res://assets/icons/gem_ruby.png" if rw.has("gem") else ("res://assets/icons/potion.png" if rw.has("potion") else "")
-		var v := VBoxContainer.new()
-		var dl := lbl("Day %d" % d, 11, INK, F_HEAD, false)
-		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(dl)
-		if ic != "":
-			v.add_child(img(ic, 18))
-		var gl := lbl("%d" % int(rw["gold"]), 12, GOLD, F_BODY, false)
-		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(gl)
-		pc.add_child(v)
-		days.add_child(pc)
+		days.add_child(_dq_day(d, cur, done_today))
 	add(days)
 	if Meta.login_ready():
-		add(ButtonFx.style(btn("Claim day %d reward" % cur, _claim_login, "grn"), "coins", "beat"))
+		var cb := btn("Claim day %d" % cur, _claim_login, "gold")
+		cb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cb.custom_minimum_size = Vector2(190, 52)
+		cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ButtonFx.style(cb, "coins", "beat")
+		add(cb)
 	else:
-		add(lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DIM))
-	add(lbl("Quests · finish all three for a bonus gem", 14, DIM))
+		var wl := lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DQ_DIM)
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(wl)
+	# quests
+	add(_dq_title("Daily Quests"))
 	var qs: Array = Meta.daily().get("q", [])
 	for i in qs.size():
-		var q: Dictionary = qs[i]
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		var v2 := VBoxContainer.new()
-		v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v2.add_child(lbl(String(q["t"]), 15, Color.WHITE if not bool(q["claimed"]) else DIM, F_BODY))
-		v2.add_child(bar(q["have"], q["need"], "%d/%d" % [int(q["have"]), int(q["need"])]))
-		h.add_child(v2)
-		var ii: int = i
-		var ready: bool = int(q["have"]) >= int(q["need"]) and not bool(q["claimed"])
-		var qb := btn("Done" if bool(q["claimed"]) else "%d gold" % Meta.quest_reward(q), func(): _claim_quest(ii), "grn", not ready)
-		qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(qb)
-		add(h)
+		add(_dq_quest(i, qs[i]))
+	var bonus := HBoxContainer.new()
+	bonus.alignment = BoxContainer.ALIGNMENT_CENTER
+	bonus.add_theme_constant_override("separation", 6)
+	bonus.add_child(lbl("Finish all three for a bonus gem", 14, DQ_GOLD, null, false))
+	bonus.add_child(_dq_icon("res://assets/icons/gem_ruby.png", 18))
+	add(bonus)
+	# opt-in ad gold
+	add(_dq_title("Free Gold"))
 	add(_ad_gold_row())
-	add(btn("Close", close_win, "alt"))
+
+## One login day tile: claimed (dim, green tick), today (glowing gold), or locked.
+func _dq_day(d: int, cur: int, done_today: bool) -> Control:
+	var got := d < cur or (d == cur and done_today)
+	var today := d == cur and not done_today
+	var rw := Meta.login_reward(d)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 2)
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(0, 46)
+	var st := _dq_card("#2e2a26" if got else ("#6b4a1a" if today else "#3c2a14"), "#ffd76a" if today else ("#7a6a58" if got else "#8a6a3a"), 3)
+	if today:
+		st.shadow_color = Color(1, 0.8, 0.3, 0.55)
+		st.shadow_size = 8
+		st.shadow_offset = Vector2.ZERO
+	tile.add_theme_stylebox_override("panel", st)
+	var ic := "res://assets/icons/gem_ruby.png" if rw.has("gem") else ("res://assets/icons/potion.png" if rw.has("potion") else DQ_ART + "r_gold.png")
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 36)
+	var icon := _dq_icon(ic, 0)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 2
+	icon.offset_right = -2
+	icon.offset_top = 2
+	icon.offset_bottom = -2
+	if got:
+		icon.modulate = Color(0.6, 0.6, 0.6)
+	elif not today:
+		icon.modulate = Color(0.75, 0.7, 0.62)
+	holder.add_child(icon)
+	var mark := Control.new()
+	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.draw.connect(func():
+		var w := mark.size
+		if got:
+			var pts := PackedVector2Array([Vector2(w.x - 18, w.y - 10), Vector2(w.x - 12, w.y - 4), Vector2(w.x - 1, w.y - 17)])
+			mark.draw_polyline(pts, Color("#1c3b10"), 6.0)
+			mark.draw_polyline(pts, Color("#5fd34a"), 3.5))
+	holder.add_child(mark)
+	if not got and not today:
+		var lk := _dq_icon(DQ_ART + "lock.png", 0)
+		lk.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		lk.offset_left = -13
+		lk.offset_top = -15
+		lk.offset_right = 1
+		lk.offset_bottom = 1
+		holder.add_child(lk)
+	tile.add_child(holder)
+	col.add_child(tile)
+	var dl := lbl("Day %d" % d, 12, DQ_CREAM if today else DQ_DIM, F_BODY, false)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(dl)
+	var gl := lbl("%d" % int(rw["gold"]), 11, DQ_GOLD if not got else DQ_DIM, F_BODY, false)
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(gl)
+	return col
+
+const DQ_QICON := {"win": "q_win", "arena": "q_win", "boss": "q_win", "crit": "q_win", "combo": "q_win", "skill": "q_win",
+	"socket": "q_socket", "forge": "q_forge", "sell": "q_forge", "potion": "q_forge"}
+
+## One quest row: icon, text, gold progress bar, reward box (tap to claim).
+func _dq_quest(i: int, q: Dictionary) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#9b7436", 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var qid := String(q.get("id", ""))
+	var ic := _dq_icon(DQ_ART + String(DQ_QICON.get(qid, "q_win")) + ".png", 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 3)
+	var claimed := bool(q["claimed"])
+	v.add_child(lbl(String(q["t"]), 15, DQ_DIM if claimed else DQ_CREAM, F_BODY, false))
+	var have := int(q["have"])
+	var need := int(q["need"])
+	var pb := Control.new()
+	pb.custom_minimum_size = Vector2(0, 16)
+	pb.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, pb.size)
+		pb.draw_rect(r, Color("#1e1206"))
+		var k := clampf(float(have) / maxf(1.0, float(need)), 0.0, 1.0)
+		if k > 0.0:
+			var fr := Rect2(Vector2(2, 2), Vector2((pb.size.x - 4) * k, pb.size.y - 4))
+			pb.draw_rect(fr, Color("#e8a92e"))
+			pb.draw_rect(Rect2(fr.position, Vector2(fr.size.x, 3)), Color("#ffe08a"))
+		pb.draw_rect(r, Color("#c9973c"), false, 2.0)
+		var txt := "%d/%d" % [mini(have, need), need]
+		var f: Font = F_BODY
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		pb.draw_string_outline(f, Vector2((pb.size.x - tw) * 0.5, 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color("#1e1206"))
+		pb.draw_string(f, Vector2((pb.size.x - tw) * 0.5, 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DQ_CREAM))
+	v.add_child(pb)
+	h.add_child(v)
+	var ready: bool = have >= need and not claimed
+	var rb := Button.new()
+	rb.custom_minimum_size = Vector2(48, 48)
+	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rb.focus_mode = Control.FOCUS_NONE
+	var rs := _dq_card("#6b4a1a" if ready else "#3c2a14", "#ffd76a" if ready else "#9b7436", 4)
+	if ready:
+		rs.shadow_color = Color(1, 0.8, 0.3, 0.6)
+		rs.shadow_size = 7
+		rs.shadow_offset = Vector2.ZERO
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		rb.add_theme_stylebox_override(stn, rs)
+	rb.icon = tex(DQ_ART + "r_gold.png")
+	rb.expand_icon = true
+	rb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rb.tooltip_text = "%d gold" % Meta.quest_reward(q)
+	rb.disabled = not ready
+	if claimed:
+		rb.modulate = Color(0.55, 0.55, 0.55)
+	var ii := i
+	rb.pressed.connect(_on_btn.bind(func(): _claim_quest(ii)))
+	if ready:
+		ButtonFx.style(rb, "coins", "beat")
+	h.add_child(rb)
+	pc.add_child(h)
+	return pc
 
 func _claim_login() -> void:
 	var r := Meta.claim_login()
@@ -3122,14 +3373,26 @@ func _claim_quest(i: int) -> void:
 	v_quests()
 
 func _ad_gold_row() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#9b7436", 6))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var left := Meta.ad_gold_left()
-	var l := lbl("Optional: watch a short ad for %d gold (%d left today)." % [Meta.ad_gold_amount(), maxi(0, left)], 14, DIM)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(l)
-	h.add_child(btn("Watch ad", _ad_gold, "alt", left <= 0 or not Ads.ready_to_show()))
-	return h
+	var ic := _dq_icon(DQ_ART + "coins_big.png", 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
+	v.add_child(lbl("Optional · %d left today" % maxi(0, left), 12, DQ_DIM, null, false))
+	h.add_child(v)
+	var wb := btn("Watch", _ad_gold, "gold", left <= 0 or not Ads.ready_to_show())
+	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	wb.custom_minimum_size = Vector2(96, 44)
+	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(wb)
+	pc.add_child(h)
+	return pc
 
 func _ad_gold() -> void:
 	if Meta.ad_gold_left() <= 0:
@@ -4453,20 +4716,77 @@ func _event_box() -> Control:
 	if ev.is_empty():
 		return v
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", String(ev["c"]), 2, 10))
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#c9973c", 8))
 	var b := VBoxContainer.new()
-	b.add_child(lbl("Event · %s" % ev["n"], 16, Color(ev["c"]), F_HEAD_B))
-	b.add_child(lbl(String(ev["d"]), 14, DIM))
-	b.add_child(lbl("Crown Shards: %d" % Meta.shards(), 15, Color.WHITE, F_BODY))
-	var r := row()
+	b.add_theme_constant_override("separation", 6)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var th := _dq_icon(DQ_ART + "event_winter.png", 0)
+	th.custom_minimum_size = Vector2(70, 76)
+	h.add_child(th)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_theme_constant_override("separation", 2)
+	var nm := lbl(String(ev["n"]), 20, DQ_GOLD, F_HEAD_B, false)
+	nm.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+	nm.add_theme_constant_override("outline_size", 4)
+	tv.add_child(nm)
+	tv.add_child(lbl(String(ev["d"]), 13, DQ_DIM))
+	var pill := PanelContainer.new()
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pill.add_theme_stylebox_override("panel", _dq_card("#2a1a08", "#6b4d22", 3))
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 5)
+	ph.add_child(_dq_icon(DQ_ART + "shard.png", 16))
+	ph.add_child(lbl("%d" % Meta.shards(), 16, DQ_CREAM, F_HEAD_B, false))
+	pill.add_child(ph)
+	tv.add_child(pill)
+	h.add_child(tv)
+	b.add_child(h)
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	for slot in Data.SLOT_ORDER:
 		var ss: String = slot
-		r.add_child(btn("Legendary %s · %d" % [Data.SLOTS[ss], Meta.SHARD_ITEM], func(): _buy_event_item(ss), "alt", Meta.shards() < Meta.SHARD_ITEM))
-	r.add_child(btn("Flawless gem · %d" % Meta.SHARD_GEM, _buy_event_gem, "alt", Meta.shards() < Meta.SHARD_GEM))
+		var sample := Data.mk_item(ss, 1, 3, Data.S["cls"])
+		r.add_child(_dq_shop_slot(Data.icon_path(sample), Data.RAR[3]["c"], Meta.SHARD_ITEM, func(): _buy_event_item(ss), "Legendary " + String(Data.SLOTS[ss])))
+	r.add_child(_dq_shop_slot(DQ_ART + "r_gem.png", "#5fb4ff", Meta.SHARD_GEM, _buy_event_gem, "Flawless gem"))
 	b.add_child(r)
 	pc.add_child(b)
 	v.add_child(pc)
 	return v
+
+## An event reward slot: rarity-framed icon with a shard cost tag under it.
+func _dq_shop_slot(icon: String, rc: String, cost: int, cb: Callable, tip: String) -> Control:
+	var can := Meta.shards() >= cost
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(50, 50)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	var st := _dq_card("#2a1a08", rc, 4)
+	st.set_border_width_all(3)
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(stn, st)
+	b.icon = tex(icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.disabled = not can
+	b.pressed.connect(_on_btn.bind(cb))
+	if not can:
+		b.modulate = Color(0.8, 0.78, 0.74)
+	col.add_child(b)
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", _dq_card("#d9a43a" if can else "#6b5a40", "#ffe08a" if can else "#8a7a60", 1))
+	var th := HBoxContainer.new()
+	th.alignment = BoxContainer.ALIGNMENT_CENTER
+	th.add_theme_constant_override("separation", 2)
+	th.add_child(_dq_icon(DQ_ART + "shard.png", 12))
+	th.add_child(lbl("%d" % cost, 12, Color("#3a2306"), F_HEAD_B, false))
+	tag.add_child(th)
+	col.add_child(tag)
+	return col
 
 func _buy_event_item(slot: String) -> void:
 	var it := Meta.buy_event_item(slot)
@@ -5191,6 +5511,9 @@ func _autotest(shots: bool) -> void:
 	if Data.S != null:
 		_title_profile()
 		await _shot("01b_title_hero", shots)
+		close_win()
+		_title_gift()
+		await _shot("01d_title_gift", shots)
 		close_win()
 		if panel != "title" or not title_ui.visible:
 			push_error("closing a window on the title did not bring the menu back")
