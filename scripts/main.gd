@@ -1637,11 +1637,12 @@ func _cr_class() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	for k in Data.ORDER:
 		var b := Button.new()
-		b.icon = tex("res://assets/portraits/%s.png" % k)
-		b.expand_icon = true
+		# Yahya's Gemini class medallions (same as the store chips, tools/cut_class_icons.py)
+		b.icon = tex("res://assets/icons/%s.png" % k)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		b.text = Data.CL[k]["n"].to_upper()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 64)
+		b.custom_minimum_size = Vector2(0, 84)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var on: bool = k == pick_cls
 		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
