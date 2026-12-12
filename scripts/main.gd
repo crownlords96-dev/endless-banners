@@ -43,6 +43,7 @@ var panel := ""
 var last_gold := -1
 var fx_panel := ""
 var sel := ""
+var smith_tab := "forge"   # Blacksmith window tab: forge | repair
 var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
 var draft_name := ""
@@ -845,7 +846,12 @@ func _open_shop() -> void:
 
 func _open_smith() -> void:
 	sel = ""
+	# a broken or badly worn weapon opens straight on the Repair tab
+	smith_tab = "repair" if Data.dur(Data.S["eq"].get("weapon")) <= 25 else "forge"
 	v_smith()
+
+func _smith_alert() -> bool:
+	return Data.S != null and Data.dur(Data.S["eq"].get("weapon")) <= 25
 
 func toggle_sound() -> void:
 	Data.sound_on = not Data.sound_on
@@ -928,7 +934,7 @@ func render_bottom() -> void:
 		tp.add_child(tabs)
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
-		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
+		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith, _smith_alert()))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
@@ -1521,7 +1527,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials."
 
 func v_help() -> void:
 	var back_to := panel
@@ -1910,6 +1916,9 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Damage Per Second%s\n" % [_num(dps), _pct(it, cmp, "dps")]
 		main += "[color=#a9a293]⊢[/color] [%s - %s] Damage per Hit\n" % [_num(round(avg * 0.75)), _num(round(avg * 1.25))]
 		main += "[color=#ff7a66]✕[/color] %.2f Attacks per Second (%s)" % [spd, Data.speed_name(spd)]
+		var du := Data.dur(it)
+		var dc := "#ff7a66" if du <= 0 else ("#f2b03a" if du <= 25 else "#a9a293")
+		main += "\n[color=%s]⚒ Durability %d/%d%s[/color]" % [dc, du, Data.DUR_MAX, " · BROKEN: half stats" if du <= 0 else ""]
 	elif it["st"].has("def"):
 		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Armor%s" % [Data.fmt(Data.val(it, "def")), _pct(it, cmp, "def")]
 	else:
@@ -2093,6 +2102,8 @@ func v_bag() -> void:
 			pr.add_child(cell(it, v_bag))
 		left.add_child(pr)
 	left.add_child(_gem_pouch())
+	left.add_child(lbl("Materials (the Blacksmith repairs weapons with them)", 14, DIM))
+	left.add_child(_mat_row(S.get("mats", {})))
 	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
@@ -2689,7 +2700,14 @@ func v_smith() -> void:
 		sel = ""
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
-	add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+	if smith_tab == "repair":
+		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
+	else:
+		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+	add(_seg_tabs([["forge", "Forge"], ["repair", "Repair"]], smith_tab, _smith_set_tab))
+	if smith_tab == "repair":
+		_smith_repair(f)
+		return
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Your gear", 14, DIM))
 	var pr := HFlowContainer.new()
@@ -2749,6 +2767,144 @@ func v_smith() -> void:
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+func _smith_set_tab(t: String) -> void:
+	smith_tab = t
+	if t == "repair" and (sel == "" or Data.find_item(sel).is_empty() or Data.find_item(sel)["it"]["slot"] != "weapon"):
+		sel = ""
+	v_smith()
+
+## Gold segmented tab bar (same look as the Crown Treasury tabs); cb gets the tab id.
+func _seg_tabs(tabs_def: Array, cur: String, cb: Callable) -> Control:
+	var seg := PanelContainer.new()
+	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	seg.add_child(tabs)
+	for tb in tabs_def:
+		var on: bool = cur == String(tb[0])
+		var b := Button.new()
+		b.text = String(tb[1]).to_upper()
+		b.custom_minimum_size = Vector2(0, 38)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_override("font", F_HEAD_B)
+		b.add_theme_font_size_override("font_size", 13)
+		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
+		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, st)
+		if String(tb[0]) == "repair" and _smith_alert():
+			_badge(b)
+		b.pressed.connect(_tap_ok.bind(cb.bind(String(tb[0]))))
+		tabs.add_child(b)
+	return seg
+
+## Repair tab: weapons with their durability, the materials pouch, and the repair price.
+func _smith_repair(f: Dictionary) -> void:
+	var weapons := []
+	for it in Data.all_items():
+		if it["slot"] == "weapon":
+			weapons.append(it)
+	if f.is_empty() or f["it"]["slot"] != "weapon":
+		var w = Data.S["eq"].get("weapon")
+		if w == null and not weapons.is_empty():
+			w = weapons[0]
+		if w != null:
+			sel = str(w["id"])
+			f = Data.find_item(sel)
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Your weapons", 14, DIM))
+	var pr := HFlowContainer.new()
+	for it in weapons:
+		var du := Data.dur(it)
+		var c := cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else "")
+		# a thin durability strip along the bottom of the cell
+		var bg := ColorRect.new()
+		bg.color = Color(0, 0, 0, 0.6)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.anchor_left = 0.0
+		bg.anchor_right = 1.0
+		bg.anchor_top = 1.0
+		bg.anchor_bottom = 1.0
+		bg.offset_left = 6
+		bg.offset_right = -6
+		bg.offset_top = -9
+		bg.offset_bottom = -5
+		c.add_child(bg)
+		var fg := ColorRect.new()
+		fg.color = Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
+		fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fg.anchor_bottom = 1.0
+		fg.anchor_right = maxf(0.08, float(du) / Data.DUR_MAX)
+		bg.add_child(fg)
+		pr.add_child(c)
+	left.add_child(pr)
+	left.add_child(lbl("Materials", 14, DIM))
+	left.add_child(_mat_row(Data.S.get("mats", {})))
+	left.add_child(lbl("Duels and bosses drop materials. Bosses always give iron and silver.", 13, DIM))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	if f.is_empty():
+		right.add_child(box("You carry no weapon to repair."))
+	else:
+		var it: Dictionary = f["it"]
+		var du := Data.dur(it)
+		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
+		right.add_child(_dur_bar(du))
+		var id := str(it["id"])
+		if du >= Data.DUR_MAX:
+			right.add_child(lbl("This weapon is in perfect shape.", 15, GOOD))
+			right.add_child(btn("Fully repaired", func(): pass, "alt", true))
+		else:
+			var c := Data.repair_cost(it)
+			right.add_child(lbl("Repair to %d/%d needs:" % [Data.DUR_MAX, Data.DUR_MAX], 14, DIM))
+			right.add_child(_mat_row({}, false, c["mats"]))
+			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "gold", not Data.can_repair(it))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			b.custom_minimum_size.x = 220
+			right.add_child(b)
+			if int(Data.S["gold"]) < int(c["gold"]):
+				right.add_child(lbl("Not enough gold.", 13, BAD))
+		right.add_child(tip_card(it))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+## A durability bar: green when sound, gold when worn, red when broken.
+func _dur_bar(du: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(lbl("⚒", 16, GOLD, null, false))
+	var pb := ProgressBar.new()
+	pb.max_value = Data.DUR_MAX
+	pb.value = du
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 14)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var col := Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
+	pb.add_theme_stylebox_override("background", _tsb(Color(0, 0, 0, 0.45), Color("#a8743c"), 6, 1, -1, 0))
+	pb.add_theme_stylebox_override("fill", _tsb(col, col.lightened(0.3), 6, 0, -1, 0))
+	h.add_child(pb)
+	h.add_child(lbl("%d/%d" % [du, Data.DUR_MAX], 15, INK, F_HEAD_B, false))
+	return h
+
+func _repair(id: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty():
+		return
+	var it: Dictionary = f["it"]
+	if not Data.repair(it):
+		return
+	Meta.track("repair")
+	Sfx.play("anvil")
+	toast("%s is whole again." % it["name"])
+	Data.save_game()
+	render_hud()
+	v_smith()
 
 func _owned_gems() -> Array:
 	var out := []
@@ -4450,9 +4606,11 @@ func _buy_event_gem() -> void:
 func _on_finished(won: bool) -> void:
 	var S = Data.S
 	var n: int = battle.n
+	var in_arena := int(battle.e.get("arena", 0)) > 0
+	var wr := Data.wear(won, n % 5 == 0 and not in_arena)
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"]}
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr}
 		Sfx.jingle("victory" if won else "defeat")
 		render_all()
 		v_result()
@@ -4486,7 +4644,8 @@ func _on_finished(won: bool) -> void:
 		var arm := ""
 		if boss and randf() < 0.35:
 			arm = Data.arm_drop()
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm}
+		var mats := Data.roll_mats(n, boss)
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr}
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -4499,7 +4658,7 @@ func _on_finished(won: bool) -> void:
 		battle.show_beams(loot)
 		await get_tree().create_timer(1.6).timeout
 	else:
-		result = {"win": false, "n": n}
+		result = {"win": false, "n": n, "wear": wr}
 		Sfx.jingle("defeat")
 	Data.save_game()
 	render_all()
@@ -4515,6 +4674,7 @@ func v_result() -> void:
 			add(rt("You beat %s. [color=#f2b03a]+%d gold[/color] · Your rank: [color=#f2b03a]#%d[/color]" % [r["name"], int(r["gold"]), int(r["rank"])], 16))
 		else:
 			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
+		_wear_line(r)
 		var ar := row()
 		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
 		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
@@ -4524,6 +4684,7 @@ func v_result() -> void:
 		begin_win(false)
 		add(head("Defeated", 22, BAD))
 		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
+		_wear_line(r)
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
 		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
@@ -4635,10 +4796,60 @@ func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	v.add_child(l)
 	return v
 
+## Materials as small icons with counts; plus=true writes "+N" (found), else "×N" (owned).
+func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 14)
+	for k in Data.MAT_ORDER:
+		if not need.is_empty():
+			if not need.has(k):
+				continue
+		elif not mats.has(k) or int(mats[k]) <= 0:
+			if plus:
+				continue
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		var ic := img("res://assets/icons/mat_%s.png" % k, 30)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.tooltip_text = String(Data.MATS[k]["n"])
+		h.add_child(ic)
+		var t := ""
+		var col := Color(Data.MATS[k]["c"])
+		if not need.is_empty():
+			var have := Data.mat_count(k)
+			t = "%d/%d" % [have, int(need[k])]
+			col = GOOD if have >= int(need[k]) else BAD
+		else:
+			t = ("+%d" if plus else "×%d") % int(mats.get(k, 0))
+		var l := lbl(t, 16, col, F_HEAD_B, false)
+		l.add_theme_color_override("font_outline_color", Color("#120e18"))
+		l.add_theme_constant_override("outline_size", 4)
+		h.add_child(l)
+		r.add_child(h)
+	return r
+
+## One line under a duel result: how worn the weapon is now, and a warning when it broke.
+func _wear_line(r: Dictionary) -> void:
+	var w: Dictionary = r.get("wear", {})
+	if w.is_empty():
+		return
+	var a := int(w["after"])
+	if a <= 0 and int(w["before"]) > 0:
+		add(rt("[center][color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it.[/center]", 15))
+	elif a <= 0:
+		add(rt("[center][color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith.[/center]", 15))
+	elif a <= 25:
+		add(rt("[center][color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon.[/center]" % [a, Data.DUR_MAX], 15))
+
 ## Shards, gems and boss weapons found in this fight, under the reward row.
 func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 	var keep := win_box
 	win_box = parent
+	var mats: Dictionary = r.get("mats", {})
+	if not mats.is_empty():
+		add(_mat_row(mats, true))
+	_wear_line(r)
 	if int(r.get("shards", 0)) > 0:
 		add(rt("[color=%s]+%d Crown Shards[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["shards"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
@@ -5312,6 +5523,40 @@ func _autotest(shots: bool) -> void:
 	sel = str(wpn["id"])
 	v_smith()
 	await _shot("12_smith_gems", shots)
+	# weapon wear and Smith repairs
+	var ww: Dictionary = Data.S["eq"]["weapon"]
+	ww["dur"] = 2
+	var atk_ok: int = Data.stats()["atk"]
+	Data.wear(false, true)
+	if Data.dur(ww) != 0 or not Data.broken(ww) or Data.stats()["atk"] >= atk_ok:
+		push_error("a broken weapon should be at 0 and weaken Attack")
+	var mgot := Data.roll_mats(15, true)
+	if not mgot.has("iron") or not mgot.has("silver") or Data.mat_count("stone") < 3:
+		push_error("a boss should always drop stone, iron and silver")
+	Data.add_mat("wood", 2)
+	Data.add_mat("iron", 3)
+	Data.add_mat("silver", 2)
+	smith_tab = "repair"
+	sel = str(ww["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12b_smith_repair", shots)
+	var g0 := int(Data.S["gold"])
+	_repair(str(ww["id"]))
+	if Data.dur(ww) != Data.DUR_MAX or int(Data.S["gold"]) >= g0 or Data.stats()["atk"] != atk_ok:
+		push_error("repair did not restore the weapon (dur %d)" % Data.dur(ww))
+	await _shot("12c_smith_repaired", shots)
+	ww["dur"] = 18
+	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}
+	result = rw
+	var keep_loot = Data.S["loot"]
+	Data.S["loot"] = null
+	v_result()
+	await _shot("12d_victory_materials", shots)
+	Data.S["loot"] = keep_loot
+	ww["dur"] = Data.DUR_MAX
+	smith_tab = "forge"
+	close_win()
 	var leg := Data.mk_item("weapon", 40, 4, Data.S["cls"])
 	Data.S["loot"] = [leg, Data.mk_item("armor", 40, 3, Data.S["cls"]), Data.mk_item("charm", 40, 2, Data.S["cls"])]
 	result = {"win": true, "n": 40, "gold": 500, "xp": 300, "lv": 0, "gem": "emerald:2"}

@@ -1,0 +1,136 @@
+"""Draws the four repair materials as 32x32 pixel icons: assets/icons/mat_<kind>.png.
+
+Stone (rough grey chunk), Wood (cut log with rings), Iron (blue-grey ingot) and
+Silver (bright ingot with a glint). Placeholder art until Yahya sends his own
+Gemini sheet; same file names, so dropping in new PNGs replaces them.
+
+    python3 tools/draw_mat_icons.py
+"""
+from pathlib import Path
+from PIL import Image
+
+OUT = Path(__file__).resolve().parent.parent / "assets" / "icons"
+N = 32
+OUTLINE = (34, 22, 16, 255)
+
+
+def blank():
+    return Image.new("RGBA", (N, N), (0, 0, 0, 0))
+
+
+def outline(im):
+    """1 px dark outline around every opaque pixel."""
+    px = im.load()
+    src = im.copy().load()
+    for y in range(N):
+        for x in range(N):
+            if src[x, y][3]:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < N and 0 <= yy < N and src[xx, yy][3] and src[xx, yy] != OUTLINE:
+                    px[x, y] = OUTLINE
+                    break
+    return im
+
+
+def shade(base, f):
+    return tuple(max(0, min(255, int(c * f))) for c in base[:3]) + (255,)
+
+
+def stone():
+    im = blank()
+    px = im.load()
+    base = (150, 144, 134)
+    # an irregular chunk: rows of (x0, x1)
+    rows = {}
+    shape = [(12, 19), (9, 22), (7, 24), (6, 25), (5, 26), (5, 27), (4, 27), (4, 27), (4, 27), (4, 26),
+             (5, 26), (5, 26), (6, 25), (6, 25), (7, 24), (8, 23), (10, 21)]
+    top = 8
+    for i, (a, b) in enumerate(shape):
+        rows[top + i] = (a, b)
+    for y, (a, b) in rows.items():
+        for x in range(a, b + 1):
+            # light from the top left, facets at x+y bands
+            f = 1.15 - (x - 4) * 0.012 - (y - top) * 0.025
+            if (x + 2 * y) % 11 == 0:
+                f -= 0.18
+            px[x, y] = shade(base, f)
+    # facet highlight and cracks
+    for x, y in ((10, 10), (11, 10), (12, 10), (9, 11), (10, 11), (8, 12), (9, 12)):
+        px[x, y] = (214, 208, 196, 255)
+    for x, y in ((18, 13), (19, 14), (19, 15), (20, 16), (16, 18), (15, 19)):
+        px[x, y] = shade(base, 0.55)
+    return outline(im)
+
+
+def wood():
+    im = blank()
+    px = im.load()
+    bark = (110, 68, 34)
+    # log body (side view) from x 6..22, y 11..23, end grain ellipse on the right
+    for y in range(11, 24):
+        for x in range(6, 23):
+            f = 1.15 if y < 14 else (0.75 if y > 20 else 1.0)
+            if (x * 3 + y) % 7 == 0:
+                f -= 0.2
+            px[x, y] = shade(bark, f)
+    cx, cy, rx, ry = 22.5, 17, 5.5, 6.5
+    for y in range(9, 26):
+        for x in range(16, 30):
+            d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+            if d <= 1.0:
+                ring = int((d ** 0.5) * 4)
+                col = [(232, 186, 120), (214, 160, 96), (232, 186, 120), (196, 140, 80), (120, 74, 38)][min(ring, 4)]
+                px[x, y] = col + (255,)
+    px[22, 17] = (150, 96, 50, 255)
+    # a small twig stub
+    for x, y in ((9, 10), (10, 9), (10, 10)):
+        px[x, y] = shade(bark, 0.9)
+    return outline(im)
+
+
+def ingot(base, glint):
+    im = blank()
+    px = im.load()
+    # trapezoid ingot: top face lighter, front face mid, right side dark
+    for y in range(11, 16):          # top face
+        a = 8 + (15 - y) // 2 - 1
+        b = 23 - (15 - y) // 2 + 1
+        for x in range(a + 2, b - 1):
+            px[x, y] = shade(base, 1.25)
+    for y in range(16, 23):          # front face
+        for x in range(6, 25):
+            px[x, y] = shade(base, 1.0 if x < 22 else 0.7)
+    for y in range(11, 16):          # bevel edges
+        px[8 + (15 - y) // 2, y] = shade(base, 1.0)
+        px[24 - (15 - y) // 2, y] = shade(base, 0.7)
+    for x in range(7, 24):
+        px[x, 16] = shade(base, 1.4)
+    if glint:
+        for x, y in ((11, 13), (12, 12), (13, 13), (12, 14), (12, 13), (19, 18), (20, 19), (8, 20)):
+            px[x, y] = (255, 255, 255, 255)
+    else:
+        for x in (10, 11, 12, 13):
+            px[x, 13] = shade(base, 1.45)
+    # stamp line on the front
+    for x in range(10, 19):
+        px[x, 19] = shade(base, 0.8)
+    return outline(im)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    icons = {
+        "stone": stone(),
+        "wood": wood(),
+        "iron": ingot((112, 128, 146), False),
+        "silver": ingot((196, 204, 214), True),
+    }
+    for k, im in icons.items():
+        im.save(OUT / f"mat_{k}.png")
+        print("wrote", OUT / f"mat_{k}.png")
+
+
+if __name__ == "__main__":
+    main()
