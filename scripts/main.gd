@@ -78,6 +78,8 @@ func _ready() -> void:
 		_autotest("--shots" in args)
 	elif "--moves" in args:
 		_move_frames()
+	elif "--store" in args:
+		_store_shots()
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -890,9 +892,19 @@ func begin_win(wide := false) -> void:
 	overlay.visible = true
 	scroll.scroll_vertical = 0
 	render_all()
+	# a rebuilt window of the same height as the old one is not re-laid out by
+	# its parent, and can keep a position from while it was empty: sort again
+	_relayout_win.call_deferred()
 	if panel != fx_panel:
 		fx_panel = panel
 		_win_entrance.call_deferred(panel)
+
+func _relayout_win() -> void:
+	var vc := win.get_parent() as Control
+	var c := vc.get_parent() as Control
+	c.reset_size()
+	vc.reset_size()
+	scroll.queue_sort()
 
 ## 20/21: a freshly opened window's buttons pop in one by one (the victory
 ## screen's drop in). Rebuilding the same window (forging, buying) doesn't replay it.
@@ -2740,21 +2752,85 @@ var tr_cls := ""         # class filter, "" = all
 func _open_treasury() -> void:
 	sel = ""
 	tr_cls = ""
+	tr_item = ""
 	v_treasury()
 
+var tr_item := ""   # the item whose page is open; "" = the grid of tiles
+
 const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["effects", "Effects"]]
+const TR_GOLD := Color("#f2b03a")
+
+## A flat style with its own colours (no glass mapping), a rounder corner and
+## a thicker bottom edge for a pressable, raised look.
+func _tsb(bg: Color, border: Color, r := 14, bw := 2, bottom := -1, pad := 6) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(bw)
+	st.border_width_bottom = bw if bottom < 0 else bottom
+	st.set_corner_radius_all(r)
+	st.anti_aliasing = true
+	st.set_content_margin_all(pad)
+	return st
+
+## Store buttons: cash = real money (mint), gold = in-game gold (amber),
+## own = already owned (glass, mint text), off = can't (dim).
+func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.custom_minimum_size = Vector2(0, h)
+	b.add_theme_font_override("font", F_HEAD_B)
+	b.add_theme_font_size_override("font_size", 14)
+	var cols := {
+		"cash": [Color("#22b98a"), Color("#a8f5dc"), Color("#12795a"), Color.WHITE],
+		"gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#a86a14"), Color("#3b2405")],
+		"own": [Color(1, 1, 1, 0.14), Color(0.62, 0.95, 0.84, 0.7), Color(0.62, 0.95, 0.84, 0.7), Color("#c2f8e6")],
+		"off": [Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.45)],
+	}
+	var c: Array = cols.get(kind, cols["cash"])
+	var bg: Color = c[0]
+	b.add_theme_stylebox_override("normal", _tsb(bg, c[1], int(h / 2.0), 2, 5))
+	b.add_theme_stylebox_override("hover", _tsb(bg.lightened(0.08), c[1], int(h / 2.0), 2, 5))
+	b.add_theme_stylebox_override("focus", _tsb(bg, c[1], int(h / 2.0), 2, 5))
+	b.add_theme_stylebox_override("pressed", _tsb(bg.darkened(0.1), c[2], int(h / 2.0), 2, 2))
+	b.add_theme_stylebox_override("disabled", _tsb(bg, c[1], int(h / 2.0), 2, 2))
+	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(fc, c[3])
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.25 if kind == "cash" else 0.0))
+	b.add_theme_constant_override("outline_size", 3)
+	b.disabled = kind == "off"
+	b.pressed.connect(_on_btn.bind(cb))
+	if kind in ["cash", "gold"]:
+		ButtonFx.style(b, "", "glow")
+	return b
+
+## The little price tag at the bottom of a tile (the tile itself is the button).
+func _tr_tag(text: String, kind: String) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var c := {"cash": [Color("#22b98a"), Color("#a8f5dc"), Color.WHITE], "gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#3b2405")],
+		"own": [Color(1, 1, 1, 0.12), Color(0.62, 0.95, 0.84, 0.6), Color("#c2f8e6")], "off": [Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.5)]}
+	var cc: Array = c.get(kind, c["cash"])
+	pc.add_theme_stylebox_override("panel", _tsb(cc[0], cc[1], 15, 2, 4, 4))
+	pc.custom_minimum_size = Vector2(0, 32)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := lbl(text.to_upper(), 12, cc[2], F_HEAD_B, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pc.add_child(l)
+	return pc
 
 func v_treasury() -> void:
 	panel = "treasury"
 	begin_win(true)
-	add(head("Crown Treasury"))
-	add(rt("[color=#d7dce6]The official store of Crown 96.[/color]  [color=#5fe3b0]Leaders, finishes and effects are looks only.[/color] [color=#f2b03a]Gold swords are real weapons, bought with gold.[/color]", 14))
-	if Store.test_mode():
-		add(box("[color=#ffd24a]Test mode.[/color] Purchases are free while the game is in testing. Real prices apply after release on Google Play."))
-	# tabs
+	_tr_header()
+	if tr_item != "":
+		_tr_detail()
+		return
+	# tabs: one segmented bar
+	var seg := PanelContainer.new()
+	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
 	var tabs := HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation", 4)
+	tabs.add_theme_constant_override("separation", 2)
+	seg.add_child(tabs)
 	for tb in TR_TABS:
 		var on: bool = tr_tab == tb[0]
 		var b := Button.new()
@@ -2764,38 +2840,44 @@ func v_treasury() -> void:
 		b.clip_text = true
 		b.add_theme_font_override("font", F_HEAD_B)
 		b.add_theme_font_size_override("font_size", 11)
-		b.add_theme_color_override("font_color", Color.WHITE if on else Color("#d7dce6"))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
+		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
 		for stn in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(stn, _round_sb("#5fb4ffaa" if on else "#ffffff14", "#ffffffcc" if on else "#ffffff30", 19))
+			b.add_theme_stylebox_override(stn, st)
 		b.pressed.connect(_tr_tab.bind(String(tb[0])))
 		tabs.add_child(b)
-	add(tabs)
-	# class filter: leaders and weapons belong to one type of hero
+	add(seg)
+	# class filter chips: leaders and weapons belong to one type of hero
 	if tr_tab != "effects":
 		var fl := HBoxContainer.new()
 		fl.alignment = BoxContainer.ALIGNMENT_CENTER
 		fl.add_theme_constant_override("separation", 6)
-		var all := Button.new()
-		all.text = "ALL"
-		all.custom_minimum_size = Vector2(42, 42)
-		all.add_theme_font_size_override("font_size", 12)
-		for stn in ["normal", "hover", "pressed", "focus"]:
-			all.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if tr_cls == "" else "#ffffff12", "#ffffffcc" if tr_cls == "" else "#ffffff30", 21))
-		all.pressed.connect(_tr_cls.bind(""))
-		fl.add_child(all)
-		for c in Data.ORDER:
+		var opts: Array = [""]
+		opts.append_array(Data.ORDER)
+		for c in opts:
 			var on: bool = c == tr_cls
 			var t := Button.new()
-			t.custom_minimum_size = Vector2(42, 42)
-			t.icon = tex("res://assets/icons/%s.png" % c)
-			t.expand_icon = true
-			t.tooltip_text = String(Data.CL[c]["n"])
+			t.custom_minimum_size = Vector2(46 if c == "" else 36, 36)
+			if c == "":
+				t.text = "ALL"
+				t.add_theme_font_override("font", F_HEAD_B)
+				t.add_theme_font_size_override("font_size", 11)
+				t.add_theme_color_override("font_color", Color("#3b2405") if on else Color("#e6eaf2"))
+			else:
+				t.icon = tex("res://assets/icons/%s.png" % c)
+				t.expand_icon = true
+				t.tooltip_text = String(Data.CL[c]["n"])
+			var st2 := _tsb(Color(TR_GOLD, 0.9) if on else Color(1, 1, 1, 0.08), Color("#ffe6a0") if on else Color(1, 1, 1, 0.22), 18, 2, -1, 5)
 			for stn in ["normal", "hover", "pressed", "focus"]:
-				t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
-			t.pressed.connect(_tr_cls.bind(c))
+				t.add_theme_stylebox_override(stn, st2)
+			t.pressed.connect(_tr_cls.bind(String(c)))
 			fl.add_child(t)
 		add(fl)
 	var ids: Array = []
+	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+		for w in Data.shop_swords():
+			ids.append("gold_" + String(w["id"]))
 	for lid in Treasury.LEADER_ORDER:
 		var l: Dictionary = Treasury.LEADERS[lid]
 		if tr_cls != "" and String(l["cls"]) != tr_cls:
@@ -2806,24 +2888,228 @@ func v_treasury() -> void:
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
 	var grid := GridContainer.new()
-	grid.columns = 2 if vw() >= 700.0 else 1
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
-		for w in Data.shop_swords():
-			grid.add_child(_tr_gold_card(String(w["id"])))
+	grid.columns = 4 if vw() >= 700.0 else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	for pid in ids:
-		grid.add_child(_tr_card(pid))
+		grid.add_child(_tr_tile(String(pid)))
 	add(grid)
-	var r := row()
-	r.add_child(btn("Restore purchases", _restore_bundles, "alt"))
-	r.add_child(btn("Outfit bundles", v_style_shop, "alt"))
-	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
-	r.add_child(btn("Close", close_win, "alt"))
+	# small links at the bottom
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 6)
+	for it in [["Restore purchases", _restore_bundles], ["Outfit bundles", v_style_shop], ["Wardrobe", v_wardrobe]]:
+		var lb := LinkButton.new()
+		lb.text = String(it[0])
+		lb.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
+		lb.add_theme_font_size_override("font_size", 13)
+		lb.add_theme_color_override("font_color", Color("#cfe6ff"))
+		lb.pressed.connect(_on_btn.bind(it[1]))
+		r.add_child(lb)
+		if it[0] != "Wardrobe":
+			r.add_child(lbl("·", 13, Color(1, 1, 1, 0.4), null, false))
 	add(r)
+
+## Title, gold balance, close; one short line on what the store sells.
+func _tr_header() -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var tl := head("Crown Treasury", 18)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hb.add_child(tl)
+	var gp := PanelContainer.new()
+	gp.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.3), Color(TR_GOLD, 0.8), 16, 2, -1, 6))
+	gp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gl := lbl("◆ " + _commas(int(Data.S["gold"])), 14, Color("#ffd979"), F_HEAD_B, false)
+	gp.add_child(gl)
+	hb.add_child(gp)
+	var x := Button.new()
+	x.text = "✕"
+	x.custom_minimum_size = Vector2(36, 36)
+	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	x.add_theme_font_size_override("font_size", 16)
+	for stn in ["normal", "hover", "pressed", "focus"]:
+		x.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.12 if stn != "hover" else 0.2), Color(1, 1, 1, 0.35), 18, 2, -1, 4))
+	x.pressed.connect(_on_btn.bind(close_win))
+	hb.add_child(x)
+	add(hb)
+	var line := "[color=#d7dce6]Leaders, finishes and effects are looks only. [color=#f2b03a]Gold swords[/color] are real weapons.[/color]"
+	if Store.test_mode():
+		line += "  [color=#ffd24a]· Test mode: purchases are free.[/color]"
+	add(rt(line, 12))
+
+## One item in the grid: picture, tier, name and price. Tap for its page.
+func _tr_tile(pid: String) -> Control:
+	var gold := pid.begins_with("gold_")
+	var nm := ""
+	var tc := TR_GOLD
+	var tier_txt := "GOLD SWORD"
+	var cls := ""
+	var tag := ""
+	var tag_kind := "cash"
+	var badge := ""
+	var art: Control
+	if gold:
+		var id := pid.trim_prefix("gold_")
+		var w := Data.arm_find(id)
+		nm = String(w["n"])
+		cls = "infantry"
+		var ic := img(Data.arm_icon(w), 118)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		art = ic
+		if Data.arm_owned(id):
+			tag = "✓ Carried" if Data.sig_id("infantry") == id else "Owned"
+			tag_kind = "own"
+		elif String(Data.S["cls"]) != "infantry":
+			tag = "Infantry only"
+			tag_kind = "off"
+		else:
+			tag = "◆ " + _commas(int(w["gold"]))
+			tag_kind = "gold" if int(Data.S["gold"]) >= int(w["gold"]) else "off"
+	else:
+		var it := Treasury.item(pid)
+		var k := String(it["kind"])
+		var key := Treasury.key_of(pid)
+		var tier := int(it["tier"])
+		tc = Treasury.tier_col(tier)
+		tier_txt = String(Treasury.TIERS[tier]["n"]).to_upper()
+		nm = String(it["n"])
+		match k:
+			"pack", "ldr":
+				cls = String(Treasury.LEADERS[key]["cls"])
+				art = _champ_art(key, 116.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 110.0, cls)
+				if k == "pack":
+					var full := Treasury.pack_full_price(key)
+					var now := String(Store.price(pid)).trim_prefix("$").to_float()
+					badge = "-%d%%" % int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+			"wsk":
+				cls = String(Treasury.WSKINS[key]["cls"])
+				art = _tr_weapon_img(key, 110.0)
+			"wfx":
+				art = _tr_swatch(key, null, Vector2(150, 110))
+		if Store.owns(pid):
+			var worn := false
+			match k:
+				"ldr": worn = Treasury.worn_leader() == key
+				"pack": worn = Treasury.worn_leader() == key and Treasury.fx_id() == String(Treasury.LEADERS[key]["fx"])
+				"wsk": worn = Treasury.skin_of(cls) == key
+				"wfx": worn = Treasury.fx_id() == key
+			tag = "✓ In use" if worn else "Owned"
+			tag_kind = "own"
+		else:
+			tag = String(Store.price(pid))
+	var b := Button.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 236)
+	b.tooltip_text = nm
+	var st := _tsb(Color(tc, 0.16), Color(tc, 0.75), 16, 2, 4, 0)
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("focus", st)
+	b.add_theme_stylebox_override("hover", _tsb(Color(tc, 0.26), Color(tc.lightened(0.2), 0.95), 16, 2, 4, 0))
+	b.add_theme_stylebox_override("pressed", _tsb(Color(tc, 0.3), Color(tc, 0.95), 16, 2, 2, 0))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 8; v.offset_right = -8; v.offset_top = 8; v.offset_bottom = -10
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	# picture on a dark well, tier ribbon and discount badge on top
+	var cc := _tr_well(tc, 122.0)
+	cc.add_child(art)
+	v.add_child(cc.get_parent())
+	var rib := lbl(tier_txt, 10, tc.lightened(0.25), F_HEAD_B, false)
+	rib.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	rib.add_theme_constant_override("outline_size", 4)
+	rib.position = Vector2(14, 12)
+	b.add_child(rib)
+	if badge != "":
+		var bp := PanelContainer.new()
+		bp.add_theme_stylebox_override("panel", _tsb(Color("#e8433a"), Color("#ffb0a0"), 10, 1, 2, 3))
+		bp.add_child(lbl(badge, 11, Color.WHITE, F_HEAD_B, false))
+		bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		bp.position = Vector2(-52, 10)
+		b.add_child(bp)
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 4)
+	row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if cls != "":
+		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
+		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
+	else:
+		row2.add_child(lbl("ALL WEAPONS", 10, Color("#c9cfdb"), F_HEAD_B, false))
+	v.add_child(row2)
+	var nl := lbl(nm, 13, tc.lightened(0.4), F_HEAD_B)
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	nl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nl.add_theme_constant_override("outline_size", 4)
+	v.add_child(nl)
+	v.add_child(_tr_tag(tag, tag_kind))
+	_ignore_mouse(v)
+	b.pressed.connect(_tr_open.bind(pid))
+	return b
+
+## A dark rounded showcase for an item's picture; returns its centre box.
+func _tr_well(tc: Color, h: float) -> CenterContainer:
+	var well := PanelContainer.new()
+	well.add_theme_stylebox_override("panel", _tsb(Color(0.05, 0.06, 0.09, 0.55), Color(tc, 0.35), 12, 1, -1, 2))
+	well.custom_minimum_size = Vector2(0, h)
+	well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	well.add_child(cc)
+	return cc
+
+## A champion's drawn picture without a frame (tiles and item pages have their own).
+func _champ_art(lid: String, size: float) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = Look.unit_art("ldr_" + lid)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size)
+	return tr
+
+func _ignore_mouse(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ignore_mouse(c)
+
+func _tr_open(pid: String) -> void:
+	tr_item = pid
+	sel = pid
+	Sfx.play("click")
+	v_treasury()
+	scroll.scroll_vertical = 0
+
+func _tr_back() -> void:
+	tr_item = ""
+	Sfx.play("click")
+	v_treasury()
+
+## An item's own page: the full card with its story, stats and buy button.
+func _tr_detail() -> void:
+	var bk := Button.new()
+	bk.text = "‹  BACK TO " + String(TR_TABS.filter(func(t): return t[0] == tr_tab)[0][1]).to_upper()
+	bk.custom_minimum_size = Vector2(0, 34)
+	bk.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bk.add_theme_font_override("font", F_HEAD_B)
+	bk.add_theme_font_size_override("font_size", 11)
+	for stn in ["normal", "hover", "pressed", "focus"]:
+		bk.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.1 if stn != "hover" else 0.18), Color(1, 1, 1, 0.3), 17, 1, -1, 8))
+	bk.pressed.connect(_tr_back)
+	add(bk)
+	if tr_item.begins_with("gold_"):
+		add(_tr_gold_card(tr_item.trim_prefix("gold_")))
+	else:
+		add(_tr_card(tr_item))
 
 func _tr_tab(t: String) -> void:
 	tr_tab = t
+	tr_item = ""
 	Sfx.play("click")
 	v_treasury()
 
@@ -2890,6 +3176,8 @@ func _tr_card(pid: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
+	var show := _tr_well(tc, 236.0)
+	v.add_child(show.get_parent())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	v.add_child(hb)
@@ -2902,17 +3190,14 @@ func _tr_card(pid: String) -> Control:
 			var l: Dictionary = Treasury.LEADERS[key]
 			cls = String(l["cls"])
 			if Treasury.is_champ(key):
-				hb.add_child(_champ_preview(key, 116.0 if k == "pack" else 104.0))
+				show.add_child(_champ_art(key, 224.0))
 			else:
-				hb.add_child(_hero_preview(_tr_look(key), 116.0 if k == "pack" else 104.0, cls))
+				show.add_child(_hero_preview(_tr_look(key), 220.0, cls))
 		"wsk":
 			cls = String(Treasury.WSKINS[key]["cls"])
-			var wp := PanelContainer.new()
-			wp.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
-			wp.add_child(_tr_weapon_img(key, 96.0))
-			hb.add_child(wp)
+			show.add_child(_tr_weapon_img(key, 210.0))
 		"wfx":
-			hb.add_child(_tr_swatch(key, null, Vector2(104, 104)))
+			show.add_child(_tr_swatch(key, null, Vector2(320, 220)))
 	hb.add_child(info)
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
@@ -2957,7 +3242,7 @@ func _tr_card(pid: String) -> Control:
 			var now := String(Store.price(pid)).trim_prefix("$").to_float()
 			var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			info.add_child(rt("[color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [full, off], 13))
-		v.add_child(btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "grn"))
+		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
 	return pc
 
 ## Wear / use / take off something already owned.
@@ -2973,16 +3258,14 @@ func _tr_gold_card(id: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
+	var show := _tr_well(gc, 236.0)
+	v.add_child(show.get_parent())
+	var ic := img(Data.arm_icon(w), 224)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	show.add_child(ic)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	v.add_child(hb)
-	var wp := PanelContainer.new()
-	wp.add_theme_stylebox_override("panel", sb("#141821", "#" + col.to_html(false), 2, 8))
-	var ic := img(Data.arm_icon(w), 104)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ic.custom_minimum_size = Vector2(60, 104)
-	wp.add_child(ic)
-	hb.add_child(wp)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 3)
@@ -3010,14 +3293,14 @@ func _tr_gold_card(id: String) -> Control:
 	var is_inf: bool = String(Data.S["cls"]) == "infantry"
 	if owned:
 		if Data.sig_id("infantry") == id:
-			v.add_child(btn("Owned · Carried", v_treasury, "alt", true))
+			v.add_child(_tr_btn("✓ Carried", v_treasury, "off"))
 		else:
-			v.add_child(btn("Owned · Carry", _tr_gold_carry.bind(id), "grn"))
+			v.add_child(_tr_btn("Owned · Carry", _tr_gold_carry.bind(id), "own"))
 	elif not is_inf:
-		v.add_child(btn("Infantry heroes only", v_treasury, "alt", true))
+		v.add_child(_tr_btn("Infantry heroes only", v_treasury, "off"))
 	else:
 		var cost := int(w["gold"])
-		var b := btn("Buy · ◆ %s" % _commas(cost), _tr_gold_buy.bind(id), "grn" if int(Data.S["gold"]) >= cost else "alt")
+		var b := _tr_btn("Buy · ◆ %s" % _commas(cost), _tr_gold_buy.bind(id), "gold" if int(Data.S["gold"]) >= cost else "off")
 		v.add_child(b)
 	return pc
 
@@ -3060,20 +3343,20 @@ func _tr_use_btn(pid: String) -> Button:
 		"ldr", "pack":
 			var lc := String(Treasury.LEADERS[key]["cls"])
 			if Treasury.is_champ(key) and lc != String(Data.S["cls"]):
-				return btn("Owned · For %s heroes" % String(Data.CL[lc]["n"]), v_treasury, "alt", true)
+				return _tr_btn("Owned · For %s heroes" % String(Data.CL[lc]["n"]), v_treasury, "off")
 			if Treasury.worn_leader() == key and (k == "ldr" or (Treasury.skin_of(String(Treasury.LEADERS[key]["cls"])) == String(Treasury.LEADERS[key]["w"]) and Treasury.fx_id() == String(Treasury.LEADERS[key]["fx"]))):
-				return btn("Worn", v_treasury, "alt", true)
-			return btn("Owned · Wear", _tr_wear.bind(pid), "grn")
+				return _tr_btn("✓ Worn", v_treasury, "off")
+			return _tr_btn("Owned · Wear", _tr_wear.bind(pid), "own")
 		"wsk":
 			var cls := String(Treasury.WSKINS[key]["cls"])
 			if Treasury.skin_of(cls) == key:
-				return btn("In use · Take off", _tr_skin.bind(cls, ""), "alt")
-			return btn("Owned · Use", _tr_skin.bind(cls, key), "grn")
+				return _tr_btn("In use · Take off", _tr_skin.bind(cls, ""), "own")
+			return _tr_btn("Owned · Use", _tr_skin.bind(cls, key), "own")
 		"wfx":
 			if Treasury.fx_id() == key:
-				return btn("In use · Take off", _tr_fx.bind(""), "alt")
-			return btn("Owned · Use", _tr_fx.bind(key), "grn")
-	return btn("Owned", v_treasury, "alt", true)
+				return _tr_btn("In use · Take off", _tr_fx.bind(""), "own")
+			return _tr_btn("Owned · Use", _tr_fx.bind(key), "own")
+	return _tr_btn("Owned", v_treasury, "off")
 
 func _tr_buy(pid: String) -> void:
 	sel = pid
@@ -3638,6 +3921,34 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## Store screens for design checks: every tab, top and scrolled
+## (user://store_shots/*.png). godot --path . -- --store
+func _store_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	Data.S["gold"] = 15000
+	DirAccess.make_dir_recursive_absolute("user://store_shots")
+	_open_treasury()
+	for tb in ["chests", "leaders", "weapons", "effects"]:
+		tr_tab = tb
+		v_treasury()
+		await get_tree().create_timer(0.9).timeout
+		get_viewport().get_texture().get_image().save_png("user://store_shots/%s_a.png" % tb)
+		scroll.scroll_vertical = 420
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png("user://store_shots/%s_b.png" % tb)
+	for pid in ["pack_ashkar", "gold_cenotaph", "wfx_spirit"]:
+		_tr_open(pid)
+		await get_tree().create_timer(0.9).timeout
+		get_viewport().get_texture().get_image().save_png("user://store_shots/item_%s.png" % pid)
+	print("STORE SHOTS ", ProjectSettings.globalize_path("user://store_shots"))
+	get_tree().quit()
 
 ## Frame strips of every special move with the real hero art, to check that the
 ## effects follow the weapon (user://move_frames/<class>_<move>_<n>.png).
