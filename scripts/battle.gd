@@ -44,6 +44,9 @@ var icon_cache := {}
 var vfx: Node2D           # pixel effects layer (scripts/vfx.gd)
 var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
+var cam_kick := 0.0       # extra camera zoom (0.06 = 6 % closer), decays every frame
+var punch := Vector2.ZERO # camera nudge toward where the blow travels, decays every frame
+var cam_focus := Vector2.ZERO  # world point the extra zoom closes in on
 var kill_flash := -100.0  # time of the killing blow (white flash)
 ## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
 ## recover (Rig.impact), so the reaction runs a little longer than before.
@@ -496,9 +499,27 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
 		_fx("ring", tg, {}, "feet")
 	Sfx.play("crit" if r["crit"] else "hit_" + _wkind(att))
-	shake = maxf(shake, 5.0 if r["crit"] else 2.5)
-	if r["crit"] and tg["hp"] > 0:
-		_hitstop(0.07)
+	# weight scales with the blow: a share of the target's life decides the
+	# freeze, the shove back, the camera punch and the reaction
+	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
+	var heavy: bool = bool(r["crit"]) or frac > 0.12 or (att == p and (cur_act == "heavy" or combo_now != ""))
+	shake = maxf(shake, (5.0 if r["crit"] else 2.5) + frac * 10.0)
+	var dir := _dir_to(att, tg)
+	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
+	if heavy:
+		tg["hh"] = t
+		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
+		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
+	if tg["hp"] > 0:
+		if heavy or frac > 0.06:
+			_hitstop(clampf(0.03 + frac * 0.35 + (0.03 if r["crit"] else 0.0), 0.03, 0.12))
+		if (tg["mv"] as Dictionary).is_empty() and not tg["boss"]:
+			var push := 3.0 + frac * 40.0 + (9.0 if heavy else 0.0)
+			_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.26 if heavy else 0.14)
+			if heavy:
+				_dust(tg, -dir, 7)
+		elif (tg["mv"] as Dictionary).is_empty():
+			_move_to(tg, Vector2(float(tg["x"]) + dir * (2.0 + frac * 12.0), float(tg["y"])), 0.14)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
 		# weapon clatters out of the hands, then the body hits the ground
@@ -509,6 +530,12 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
+func _dust(u: Dictionary, dir: float, n: int) -> void:
+	var pos := _upos(u)
+	for i in n:
+		sparks.append({"p": Vector2(pos.x + randf_range(-4, 4), pos.y - 1.0), "v": Vector2(dir * randf_range(0.3, 1.4), randf_range(-0.9, -0.2)), "l": randi_range(14, 24), "c": Color("#c9a878") if i % 3 else Color("#8f7656")})
 
 ## Spawn a pixel effect on a unit. at: "chest" or "feet".
 func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
@@ -539,6 +566,11 @@ func _hit_tint(ft: float, dead: float) -> Color:
 func _slowmo() -> void:
 	kill_flash = t
 	shake = 9.0
+	# close in on the fallen fighter while time crawls
+	var dn: Dictionary = e if e["hp"] <= 0 else p
+	var dp := _upos(dn)
+	cam_focus = Vector2(dp.x, dp.y - 14.0 * dp.z)
+	cam_kick = 0.16
 	Engine.time_scale = ts_base * 0.25
 	await get_tree().create_timer(0.75 / ts_base, true, false, true).timeout
 	Engine.time_scale = ts_base
@@ -570,6 +602,10 @@ func _snd_at(name: String, delay: float) -> void:
 # ---------------- the hero's actions ----------------
 ## Slide a fighter to a new spot over dur seconds (dashes, charges, knock-back).
 func _move_to(u: Dictionary, to: Vector2, dur: float) -> void:
+	# a fast long dash kicks dust behind the runner
+	var dist := to.x - float(u["x"])
+	if absf(dist) > 16.0 and dur < 0.35:
+		_dust(u, -signf(dist), 6)
 	u["mv"] = {"a": Vector2(float(u["x"]), float(u["y"])), "b": _clamp_pos(to), "t0": t, "d": maxf(0.01, dur)}
 
 func _clamp_pos(v: Vector2) -> Vector2:
@@ -1610,10 +1646,16 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	_layout()
-	cam.zoom = Vector2(PS, PS)
-	cam.position = Vector2.ZERO
+	# the extra zoom closes in on cam_focus; the camera is anchored top-left so
+	# shift it to keep that point still on screen
+	var rd := minf(delta, 0.05) / maxf(0.05, Engine.time_scale / maxf(0.01, ts_base))
+	cam_kick = maxf(0.0, cam_kick - rd * 0.22)
+	punch = punch.move_toward(Vector2.ZERO, rd * 14.0)
+	cam.zoom = Vector2(PS, PS) * (1.0 + cam_kick)
+	cam.position = cam_focus * (1.0 - 1.0 / (1.0 + cam_kick))
 	shake = maxf(0.0, shake - delta * 30.0)
-	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round() if shake > 0.3 else Vector2.ZERO
+	var sk := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.3 else Vector2.ZERO
+	cam.offset = (sk + punch).round()
 	if p.is_empty():
 		return
 	if not over and p["hp"] > 0 and e["hp"] > 0:
@@ -1634,9 +1676,21 @@ func _process(delta: float) -> void:
 		var dx := 0.0
 		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
 		if k >= 0.0 and k < 1.0:
-			dx = sin(k * PI) * u["ld"]
+			# draw back first (anticipation), drive in, then settle past the
+			# start for a beat (follow-through)
+			var ld := float(u["ld"])
+			if k < 0.16:
+				dx = -sin(k / 0.16 * PI) * ld * 0.16
+			elif k < 0.86:
+				dx = sin((k - 0.16) / 0.7 * PI) * ld
+			else:
+				dx = -sin((k - 0.86) / 0.14 * PI) * ld * 0.06
 		var sh := 0.0
-		if t - u["flash"] < 0.26:
+		var hh := t - float(u.get("hh", -100.0))
+		if hh < 0.38:
+			# heavy blows rattle harder and longer than light ones
+			sh = round(sin(t * 110.0) * 3.0 * (1.0 - hh / 0.38))
+		elif t - u["flash"] < 0.26:
 			sh = round(sin(t * 120.0) * 2.0)
 		var dead := 0.0
 		if u["hp"] <= 0 and u["dead"] >= 0.0:
@@ -1673,6 +1727,8 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
+		elif hh >= 0.0 and hh < HIT_T * 1.5:
+			s.pose("hit", hh / (HIT_T * 1.5), t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
 		elif other["hp"] <= 0:

@@ -149,6 +149,45 @@ static func bonuses() -> Dictionary:
 		out[k] = float(out.get(k, 0.0)) + float(nd["v"]) * r
 	return out
 
+## What one more rank changes, for the skill card: [label, now, after] as text,
+## or [] when the description already says it (class strike and mastery).
+## Attack, Defense and Health show the hero's real totals.
+const PREVIEW := {
+	"atkp": ["Attack", "atk"], "defp": ["Defense", "def"], "hpp": ["Health", "hp"],
+	"spd": ["Move speed", "%"], "skill": ["Skill damage", "%"], "hcd": ["Heavy Blow cooldown", "-%"],
+	"start": ["Start energy", "+"], "heal": ["Potion healing", "%"], "leech": ["Life drain", "%"],
+	"regen": ["Health every 2 s", "%"], "gheal": ["Heal on guard", "%"], "save": ["Last Stand heal", "%"],
+}
+
+static func preview(id: String) -> Array:
+	var nd := node(id)
+	if nd.is_empty() or not PREVIEW.has(nd["k"]):
+		return []
+	var r := rank(id)
+	if r >= int(nd["max"]):
+		return []
+	var pv: Array = PREVIEW[nd["k"]]
+	var unit := String(pv[1])
+	if unit in ["atk", "def", "hp"]:
+		var before: float = float(Data.stats()[unit])
+		var sk: Dictionary = Data.S.get("sk", {})
+		sk["w:" + id] = r + 1
+		var after: float = float(Data.stats()[unit])
+		if r > 0:
+			sk["w:" + id] = r
+		else:
+			sk.erase("w:" + id)
+		return [pv[0], str(int(roundf(before))), str(int(roundf(after)))]
+	var total := float(bonuses().get(nd["k"], 0.0))
+	var step := float(nd["v"])
+	var f := func(x: float) -> String:
+		var t := str(int(x)) if is_equal_approx(x, roundf(x)) else "%.1f" % x
+		match unit:
+			"%": return t + "%"
+			"-%": return "-" + t + "%"
+			_: return "+" + t
+	return [pv[0], f.call(total), f.call(total + step)]
+
 ## The class strike for battle: {} when not learned.
 static func strike() -> Dictionary:
 	var r := rank("sig")
