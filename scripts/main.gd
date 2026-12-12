@@ -92,6 +92,10 @@ func _ready() -> void:
 		_store_shots()
 	elif "--buttons" in args:
 		_button_sheet()
+	elif "--intro-shots" in args:
+		_intro_shots()
+	elif not "--no-intro" in args:
+		add_child(load("res://scripts/intro.gd").new())
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -4158,6 +4162,18 @@ func _gold_sword_test(shots: bool) -> void:
 	render_all()
 	_open_treasury()
 	await get_tree().create_timer(0.2).timeout
+
+## Screenshots of the opening intro at a few moments (user://shots/intro_*.png).
+func _intro_shots() -> void:
+	var intro: Node = load("res://scripts/intro.gd").new()
+	add_child(intro)
+	intro.set_process(false)
+	for sec in [1.0, 4.0, 6.3, 6.9, 8.0, 10.5, 11.2]:
+		intro.seek(sec)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _shot("intro_%04.1f" % sec, true)
+	get_tree().quit()
 
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
