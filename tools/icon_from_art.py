@@ -1,6 +1,6 @@
 """Turn a pixel-art picture on a light background into a game icon.
 
-Usage: python3 tools/icon_from_art.py in.jpg out.png [size] [keep] [fringe]
+Usage: python3 tools/icon_from_art.py in.jpg out.png [size] [keep] [fringe] [holes]
 Keys the near-white background (flood fill from the edges), squares the
 subject's box and samples one median colour per grid cell (centre half only),
 so JPEG noise and blur between art pixels are dropped. Loose sparkles and the\ndrop shadow are left out. Used for the side buttons (48).
@@ -14,6 +14,7 @@ src, dst = sys.argv[1], sys.argv[2]
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 48
 KEEP = float(sys.argv[4]) if len(sys.argv) > 4 else 0.03  # smallest part kept, vs the biggest
 FRINGE = int(sys.argv[5]) if len(sys.argv) > 5 else 0  # passes peeling pale glow off the edge
+HOLES = len(sys.argv) > 6 and sys.argv[6] == "holes"  # also key white seen through gaps
 a = np.asarray(Image.open(src).convert("RGB")).astype(int)
 H, W, _ = a.shape
 mn, mx = a.min(2), a.max(2)
@@ -36,6 +37,8 @@ while q:
         if 0 <= ny < H and 0 <= nx < W and light[ny, nx] and not bg[ny, nx]:
             bg[ny, nx] = True; q.append((ny, nx))
 fg = ~bg
+if HOLES:
+    fg &= ~light
 # drop loose sparkles and specks: keep parts at least 3% of the biggest one
 from scipy import ndimage
 lab, n = ndimage.label(fg)
