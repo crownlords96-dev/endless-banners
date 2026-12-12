@@ -68,8 +68,8 @@ Either push a version tag such as `v0.1.0`, or open **Actions > Build and test >
 The package name is `com.crown96.game`. It can't change after the first upload, so change it in
 `export_presets.cfg` before then if you want a different one.
 
-### 6. Style bundles (in-app purchases)
-The Style Shop sells cosmetic bundles only (looks, no power). Until billing is connected it runs in
+### 6. Style bundles and the Crown Treasury (in-app purchases)
+The Style Shop and the Crown Treasury sell cosmetic bundles only (looks, no power). Until billing is connected it runs in
 **test mode**: buying is free and only unlocks the bundle on that device.
 
 To sell them for real money:
@@ -85,6 +85,72 @@ To sell them for real money:
    | `bundle_shadow` | Shadow Bundle | $2.99 |
    | `bundle_frost` | Frost Lord Bundle | $2.99 |
    | `bundle_crown96` | Crown 96 Legendary Bundle | $4.99 |
+
+   **Crown Treasury** (the official store, `scripts/treasury.gd`): 15 leaders (5 of them Ascendant
+   champions with their own drawn hero, weapon and signature strike), 15 weapon finishes,
+   15 weapon effects and 15 War Chests (leader + weapon + effect). Same kind of one-time products:
+   | Product id | Name | Suggested price |
+   |---|---|---|
+   | `pack_ashkar` | Twin Reaper War Chest | $7.99 |
+   | `pack_nox` | Void Lancer War Chest | $7.99 |
+   | `pack_sable` | Crimson Eye War Chest | $7.99 |
+   | `pack_morvane` | Pale Reaper War Chest | $7.99 |
+   | `pack_tharok` | Sunhide War Chest | $7.99 |
+   | `ldr_ashkar` | Ashkar the Twin Reaper | $4.99 |
+   | `ldr_nox` | Nox the Void Lancer | $4.99 |
+   | `ldr_sable` | Sable the Crimson Eye | $4.99 |
+   | `ldr_morvane` | Morvane the Pale Reaper | $4.99 |
+   | `ldr_tharok` | Tharok Sunhide | $4.99 |
+   | `wsk_soulreaper` | Soulreaper Blade | $2.49 |
+   | `wsk_starpiercer` | Starpiercer Glaive | $2.49 |
+   | `wsk_eyeofruin` | Eye of Ruin Bow | $2.49 |
+   | `wsk_gravebloom` | Gravebloom Lance | $2.49 |
+   | `wsk_bonefang` | Bonefang Hammer | $2.49 |
+   | `wfx_spirit` | Spirit Flame | $2.49 |
+   | `wfx_comet` | Cyan Comet | $2.49 |
+   | `wfx_bloodmoon` | Blood Moon | $2.49 |
+   | `wfx_venom` | Venom Wisp | $2.49 |
+   | `wfx_dunefury` | Dune Fury | $2.49 |
+   | `pack_aldric` | Dawnbreaker War Chest | $4.99 |
+   | `pack_valka` | Stormrider War Chest | $4.99 |
+   | `pack_tariq` | Lionheart War Chest | $4.99 |
+   | `pack_mei` | Jade Gate War Chest | $4.99 |
+   | `pack_harun` | Sandstorm War Chest | $4.99 |
+   | `pack_ingrid` | Frostspear War Chest | $4.99 |
+   | `pack_saba` | Falcon-Eye War Chest | $4.99 |
+   | `pack_rook` | Nightshade War Chest | $4.99 |
+   | `pack_bastion` | Iron King War Chest | $4.99 |
+   | `pack_obsidian` | Void Gate War Chest | $5.99 |
+   | `ldr_aldric` | Aldric the Dawnbreaker | $2.99 |
+   | `ldr_valka` | Valka Stormrider | $2.99 |
+   | `ldr_tariq` | Tariq Lionheart | $2.99 |
+   | `ldr_mei` | Mei of the Jade Gate | $2.99 |
+   | `ldr_harun` | Harun the Sandstorm | $2.99 |
+   | `ldr_ingrid` | Ingrid Frostspear | $2.99 |
+   | `ldr_saba` | Saba Falcon-Eye | $2.99 |
+   | `ldr_rook` | Rook Nightshade | $2.99 |
+   | `ldr_bastion` | Bastion the Iron King | $2.99 |
+   | `ldr_obsidian` | The Obsidian Warden | $3.99 |
+   | `wsk_dawnbreaker` | Dawnbreaker Lance | $1.99 |
+   | `wsk_stormcaller` | Stormcaller Lance | $1.99 |
+   | `wsk_lionheart` | Lionheart Blade | $1.99 |
+   | `wsk_jadeleaf` | Jadeleaf Sword | $1.99 |
+   | `wsk_sandstorm` | Sandstorm Pike | $1.99 |
+   | `wsk_glacier` | Glacier Spear | $1.99 |
+   | `wsk_falconwing` | Falconwing Bow | $1.99 |
+   | `wsk_nightshade` | Nightshade Bow | $1.99 |
+   | `wsk_kingsforge` | Kingsforge Hammer | $1.99 |
+   | `wsk_voidrock` | Voidrock Maul | $2.49 |
+   | `wfx_solar` | Solar Flare | $1.49 |
+   | `wfx_thunder` | Thunder Arc | $1.49 |
+   | `wfx_ember` | Ember Trail | $1.49 |
+   | `wfx_petals` | Jade Petals | $1.49 |
+   | `wfx_desert` | Desert Wind | $1.49 |
+   | `wfx_frost` | Frost Wake | $1.49 |
+   | `wfx_feathers` | Wind Feathers | $1.49 |
+   | `wfx_mist` | Shadow Mist | $1.49 |
+   | `wfx_molten` | Molten Sparks | $1.49 |
+   | `wfx_void` | Void Rift | $1.99 |
 4. Add your Gmail as a **license tester** (Setup → License testing) so test purchases are not charged.
 5. Tell Claude when this is done: the Google Play Billing plugin is then added to the Android export
    (`scripts/store.gd` → `Store.set_provider(...)`) and the shop shows the real local prices.

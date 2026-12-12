@@ -45,6 +45,9 @@ var vfx: Node2D           # pixel effects layer (scripts/vfx.gd)
 var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
 var kill_flash := -100.0  # time of the killing blow (white flash)
+## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
+## recover (Rig.impact), so the reaction runs a little longer than before.
+const HIT_T := 0.42
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
 var hero_tex: Texture2D   # portraits for the class frames at the top
 var foe_tex: Texture2D
@@ -54,7 +57,9 @@ const SPEED := 62.0       # hero walk speed, game pixels per second
 const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
-const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0}
+const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2}
+const SLIDE_T := 0.55     # the slide pose; the body travels for most of it
+const SLIDE_DIST := 64.0  # game pixels at scale 1
 const COST := {"heavy": 2, "skill": 4, "skill2": 5}
 const WIND := {"strike": 0.62, "heavy": 0.95, "skill": 1.0}
 const COMBO_WINDOW := 2.5 # seconds between moves that still count as one combo
@@ -114,6 +119,10 @@ func start(foe: Dictionary) -> void:
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
 	p["moves"] = Moves.equipped()
+	# an Ascendant champion's trait (Moves.TRAITS)
+	p["trait"] = Moves.champ()
+	if p["trait"] == "sable":
+		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
 	busy = false
 	over = false
@@ -141,6 +150,8 @@ func start(foe: Dictionary) -> void:
 	e["cd_until"] = t + 1.1
 	_build_hills()
 	backdrop = Backdrops.pick()
+	# each duel ground has its own wind, blowing one way or the other
+	Rig.wind = float(backdrop.get("wind", 0.2)) * (1.0 if randf() < 0.5 else -1.0)
 	queue_redraw()
 	changed.emit()
 
@@ -161,6 +172,10 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["ld"] = 20.0
 	o["flash"] = -100.0
 	o["dead"] = -1.0
+	o["kd"] = -100.0
+	o["slide_t"] = -100.0
+	o["inv_until"] = -1.0
+	o["kd_d"] = 1.0
 	o["hits"] = 0
 	o["warded"] = false
 	o["second"] = false
@@ -377,6 +392,10 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.4
 	if au.has("giant") and tg["boss"]:
 		d *= 1.25
+	if String(a.get("trait", "")) == "morvane" and tg["hp"] < tg["max"] * 0.5:
+		d *= 1.25
+	if String(tg.get("trait", "")) == "tharok":
+		d *= 0.85
 	var blocked: bool = tg["immune"]
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
@@ -441,11 +460,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _upos(tg)
-	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
 	var att: Dictionary = p if tg["side"] == "e" else e
+	var wfx := _wfx(att)
+	var spc := Treasury.fx_hit(wfx) if wfx != "" else Color("#ffe0c0")
+	for i in 16:
+		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else spc})
 	var ael := String(att.get("el", ""))
-	var scol: String = Data.ELEM[ael]["c"] if ael != "" else "#ffffff"
+	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
 	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
@@ -478,6 +499,15 @@ func _hitstop(real_s: float) -> void:
 	if Engine.time_scale < ts_base and t - kill_flash > 0.8:
 		Engine.time_scale = ts_base
 
+## Contrast frames on a hit: one black frame, then white, then normal; a
+## dead unit fades out slowly (like the blood and effects in the sheet).
+func _hit_tint(ft: float, dead: float) -> Color:
+	if ft >= 0.0 and ft < 0.035:
+		return Color(0, 0, 0, 1)
+	if ft >= 0.0 and ft < 0.1:
+		return Color(8, 8, 8, 1)
+	return Color(1, 1, 1, 1.0 - dead * 0.6)
+
 ## Killing blow: white flash, heavy shake and a moment of slow motion.
 func _slowmo() -> void:
 	kill_flash = t
@@ -507,6 +537,9 @@ func do_turn(act: String) -> void:
 		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
+		return
+	if act == "slide":
+		await _slide()
 		return
 	busy = true
 	turn_no += 1
@@ -616,7 +649,16 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			await _wait(0.34 * 0.6)
 			pa = _upos(a)
 			pt = _upos(tg)
-			arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22})
+			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
+			if _wfx(a) != "":
+				ar["fx"] = _wfx(a)
+			if _sig(a) == "orb":
+				# Sable's eye-staff looses a blood-moon orb from its head
+				var tp := _tip(a)
+				ar["a"] = Vector2(tp.x, tp.y)
+				ar["orb"] = true
+				ar["d"] = 0.26
+			arrows.append(ar)
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -636,8 +678,22 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			a["ld"] = 5.0 * sc
 			a["ldur"] = 0.34
 			a["lunge"] = t
+			# Crown Treasury weapon effect: the swing leaves the effect's trail
+			var wfx := _wfx(a)
+			if wfx != "" and (a.get("mp", {}) as Dictionary).is_empty():
+				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
 			Sfx.play("swing")
 			await _wait(0.17)
+			# the weapon effect flashes at the tip as the blow lands
+			var sg := _sig(a)
+			if sg != "" and wfx != "" and a["hp"] > 0:
+				_sig_fx(a, tg, sg, wfx, dir, act == "heavy")
+			elif wfx != "" and a["hp"] > 0:
+				var wk := String(Data.CL[c]["wt"])
+				if wk in ["Spear", "Lance"]:
+					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
+				else:
+					_fx_at("crescent", _tip(a) + Vector2(-dir * 10.0 * sc, 0.0), {"pal": "fx:" + wfx, "up": act == "heavy", "dir": dir, "faint": true})
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
@@ -646,6 +702,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if act == "strike" and r["d"] > 0:
+				var ex: int = await _trait_strike(a, tg, mult, ig, dir)
+				dealt += ex
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 		await _wait(0.12 if hits > 1 else 0.2)
@@ -681,7 +740,7 @@ func _do_move(act: String) -> void:
 	p["seq"] = []
 	combo_now = ""
 	log_lines.append("You use %s." % String(mv["n"]))
-	_float(p, String(mv["n"]), Color("#8fd8ff") if String(mv["fx"]) == "water" else Color("#fff27a"), true)
+	_float(p, String(mv["n"]), Moves.color(String(mv["id"])), true)
 	changed.emit()
 	await _move_attack(p, e, mv)
 	busy = false
@@ -729,6 +788,9 @@ func _stun(u: Dictionary, s: float) -> void:
 	u["moving"] = false
 	u["cd_until"] = maxf(float(u["cd_until"]), t + s + 0.4)
 	u["intent"] = ai_pick(u)
+	# knocked flat by the skill, up again when the daze ends
+	u["kd"] = t
+	u["kd_d"] = maxf(1.1, s + 0.5)
 	_float(u, "Stunned", Color("#fff27a"), false)
 
 func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
@@ -796,7 +858,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			"fan": _fx_at("fan", tip, {"pal": pal, "n": i, "dir": dir, "len": maxf(18.0, absf(to.x) + 2.0) if bool(mv.get("ranged", false)) else 18.0})
 			"rise": _fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
 			"slam":
-				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#8fd8ff" if pal == "water" else "#fff27a"})
+				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#" + Moves.color(String(mv["id"])).to_html(false)})
 				shake = maxf(shake, 6.0)
 			"sky":
 				_fx("skybolt", tg, {"pal": pal}, "feet")
@@ -876,6 +938,74 @@ func _tip(u: Dictionary) -> Vector2:
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
 
+## The hero's worn Crown Treasury weapon effect ("" for none or for the foe).
+func _wfx(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	return Treasury.fx_id()
+
+## The signature strike of the champion the hero wears ("twin", "orb"...), "" if none.
+func _sig(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	var ch := Treasury.champion()
+	return String(Treasury.LEADERS[ch]["sig"]) if ch != "" else ""
+
+## Champion traits that ride on a landed Strike: Ashkar's second sickle,
+## Nox's falling star every fourth Strike. Returns the extra damage dealt.
+func _trait_strike(a: Dictionary, tg: Dictionary, mult: float, ig: bool, dir: float) -> int:
+	var tr := String(a.get("trait", ""))
+	if tr == "" or tg["hp"] <= 0:
+		return 0
+	match tr:
+		"ashkar":
+			await _wait(0.08)
+			if tg["hp"] <= 0 or a["hp"] <= 0:
+				return 0
+			_fx_at("crescent", _tip(a) + Vector2(-dir * 6.0 * _sc(), -2.0 * _sc()), {"pal": "fx:spirit", "up": true, "dir": dir})
+			var r := _dmg(a, tg, mult * 0.5, ig)
+			_impact(tg, r)
+			return int(r["d"])
+		"nox":
+			a["stars"] = int(a.get("stars", 0)) + 1
+			if int(a["stars"]) % 4 != 0:
+				return 0
+			_fx("skybolt", tg, {"pal": "fx:comet"}, "feet")
+			shake = maxf(shake, 5.0)
+			_float(tg, "Starfall", Treasury.fx_hit("comet"), true)
+			await _wait(0.1)
+			if tg["hp"] <= 0:
+				return 0
+			var r2 := _dmg(a, tg, 0.9, true)
+			_impact(tg, r2)
+			return int(r2["d"])
+	return 0
+
+## A champion's signature effect as their blow lands.
+func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float, heavy: bool) -> void:
+	var sc := _sc()
+	var pal := "fx:" + wfx
+	var hit := Treasury.fx_hit(wfx)
+	var tip := _tip(a)
+	match sg:
+		"twin":
+			# two spirit-flame crescents crossing in an X
+			_fx_at("crescent", tip + Vector2(-dir * 8.0 * sc, 0.0), {"pal": pal, "dir": dir})
+			_fx_at("crescent", tip + Vector2(-dir * 4.0 * sc, -2.0 * sc), {"pal": pal, "up": true, "dir": dir})
+		"comet":
+			# the glaive drives a comet into the foe
+			_fx_at("thrust", tip, {"pal": pal, "dir": dir})
+			_fx("burst", tg, {"c": hit})
+		"reap":
+			# a wide green reaping arc and a puff of venom on the foe
+			_fx_at("crescent", tip + Vector2(-dir * 10.0 * sc, 0.0), {"pal": pal, "down": true, "dir": dir})
+			_fx("smoke", tg, {"c": hit})
+		"quake":
+			# the cleaver hits the sand and a wave of burning dust rolls on
+			var pa := _upos(a)
+			_fx_at("wave", Vector2(tip.x, pa.y - sc), {"pal": pal, "dir": dir, "to": Vector2(dir * 34.0, 0.0)})
+			shake = maxf(shake, 4.0 if heavy else 3.0)
+
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
 func _track_tip(u: Dictionary) -> void:
 	var tr: Dictionary = u.get("trail", {})
@@ -886,7 +1016,11 @@ func _track_tip(u: Dictionary) -> void:
 	# only a real blade, spear or hammer leaves a trail (not a bow, not art without a rig)
 	var mp: Dictionary = u.get("mp", {})
 	var on := false
-	if not mp.is_empty() and rig != null and String(rig.kind) != "bow":
+	var lk := (t - float(u["lunge"])) / 0.34
+	var basic := bool(tr.get("basic", false)) and mp.is_empty() and lk >= 0.0 and lk < 1.0
+	if basic and rig != null and String(rig.kind) != "bow":
+		on = lk >= 0.25 and lk <= 0.75
+	elif not mp.is_empty() and rig != null and String(rig.kind) != "bow":
 		# only the striking part of the pose, not the wind-up or the pull back
 		var mk := (t - float(mp["t0"])) / float(mp["d"])
 		var win: Array = {"attack": [0.3, 0.7], "slam": [0.4, 0.75], "rise": [0.1, 0.85], "thrust": [0.0, 0.6], "spin": [0.0, 1.0]}.get(String(mp["n"]), [2.0, 2.0])
@@ -900,7 +1034,7 @@ func _track_tip(u: Dictionary) -> void:
 		pts.pop_front()
 	var pc := _upos(u)
 	vfx.trails[u["side"]] = {"pts": pts, "pal": tr["pal"], "w": tr["w"], "sc": _sc(), "t": t, "c": Vector2(pc.x, pc.y - 18.0 * pc.z)}
-	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty():
+	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty() and not basic:
 		u["trail"] = {}
 		vfx.trails.erase(u["side"])
 
@@ -1091,6 +1225,8 @@ func _foe_strike() -> void:
 			hit = _in_zone(p, z)
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
+		if hit and t < float(p["inv_until"]):
+			hit = false     # slid under the blow
 		if hit:
 			var r := _dmg(e, p, mult, ig)
 			dealt += r["d"]
@@ -1158,7 +1294,7 @@ func _check_end() -> void:
 		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
-	await _wait(0.9)
+	await _wait(1.3)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -1188,6 +1324,24 @@ func _hero_tick(delta: float) -> void:
 	if not busy:
 		p["face"] = _dir_to(p, e)
 
+## The slide: a fast low dash along the ground (the way the stick points,
+## else away from the foe) that passes under blows for most of its length.
+func _slide() -> void:
+	busy = true
+	p["cool"]["slide"] = t + float(CD["slide"])
+	var dir := -float(_dir_to(p, e))
+	var pv = pad.get("vec") if pad != null else null
+	if pv is Vector2 and absf((pv as Vector2).x) > 0.2:
+		dir = signf((pv as Vector2).x)
+	p["face"] = dir
+	p["slide_t"] = t
+	p["inv_until"] = t + SLIDE_T * 0.75
+	Sfx.play("dodge")
+	await _wait(SLIDE_T * 0.12)
+	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
+	await _wait(SLIDE_T * 0.88)
+	busy = false
+
 ## Slides from _move_to.
 func _move_tick() -> void:
 	for u in [p, e]:
@@ -1215,7 +1369,9 @@ func _bot() -> Vector2:
 				if (vy > 0.0 and float(p["y"]) >= GY + BAND - 1.0) or (vy < 0.0 and float(p["y"]) <= GY + 3.0):
 					vy = -vy
 				var prog := (t - float(e["st_t"])) / float(e["wind"])
-				if prog > 0.6 and can_act("guard"):
+				if prog > 0.7 and can_act("slide"):
+					do_turn("slide")
+				elif prog > 0.6 and can_act("guard"):
 					do_turn("guard")
 				return Vector2(-dir * 0.5, vy).normalized()
 		return Vector2.ZERO
@@ -1318,7 +1474,7 @@ func _process(delta: float) -> void:
 			sh = round(sin(t * 120.0) * 2.0)
 		var dead := 0.0
 		if u["hp"] <= 0 and u["dead"] >= 0.0:
-			dead = minf(1.0, (t - u["dead"]) / 0.45)
+			dead = minf(1.0, (t - u["dead"]) / 1.0)
 		var dy := 0.0
 		var fl := f < 0.0
 		var mp: Dictionary = u.get("mp", {})
@@ -1337,6 +1493,10 @@ func _process(delta: float) -> void:
 			dy += mo.y
 			if String(mp["n"]) == "spin" and mo == Vector2.ZERO and not s.has_method("move_pose") and int(mk * 10.0) % 2 == 1:
 				fl = not fl
+		elif t - float(u["slide_t"]) < SLIDE_T:
+			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
+		elif t - float(u["kd"]) < float(u["kd_d"]):
+			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif k >= 0.0 and k < 1.0:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
@@ -1344,8 +1504,11 @@ func _process(delta: float) -> void:
 			# a spear spins overhead while the zone fills (the whirl up to its cock)
 			var wk := 0.46 if String(u["cls"]) == "spears" else 0.34
 			s.pose("attack", wk * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
-		elif ft >= 0.0 and ft < 0.3:
-			s.pose("hit", ft / 0.3, t)
+		elif u["guard"]:
+			# the parry: a blow taken on the guard flashes and skids back
+			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
+		elif ft >= 0.0 and ft < HIT_T:
+			s.pose("hit", ft / HIT_T, t)
 		elif other["hp"] <= 0:
 			s.pose("cheer", 0.0, t)
 		elif u["moving"]:
@@ -1353,8 +1516,8 @@ func _process(delta: float) -> void:
 		else:
 			s.pose("idle", 0.0, t + (0.5 if u["side"] == "e" else 0.0))
 		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
-		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + dead * 6 * sc + dy), sc, fl)
-		s.modulate = Color(8, 8, 8, 1) if t - u["flash"] < 0.1 else Color(1, 1, 1, 1.0 - dead * 0.6)
+		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
+		s.modulate = _hit_tint(t - float(u["flash"]), dead)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
@@ -1363,7 +1526,7 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
-	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"])
+	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
 func _draw() -> void:
@@ -1469,16 +1632,72 @@ func _draw_units() -> void:
 		if u["buff"] > 0:
 			draw_rect(Rect2(pos.x - 8 * sc, pos.y - 21 * sc, 16 * sc, 22 * sc), Color(0.95, 0.69, 0.23, 0.18))
 	for ar in arrows:
-		var k: float = (t - ar["t0"]) / ar["d"]
-		var q: Vector2 = ar["a"].lerp(ar["b"], k)
-		q.y -= sin(k * PI) * 12.0
-		var d := signf(ar["b"].x - ar["a"].x)
-		# a short white streak behind the arrow
-		draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
-		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
-		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
+		if ar.get("orb", false):
+			# a glowing orb with a short tail, no arc; gone when it lands
+			var k: float = (t - ar["t0"]) / ar["d"]
+			if k > 1.0:
+				continue
+			var q: Vector2 = ar["a"].lerp(ar["b"], k)
+			var op := Treasury.fx_pal(String(ar.get("fx", "bloodmoon")))
+			for i in 5:
+				var tq: Vector2 = ar["a"].lerp(ar["b"], maxf(0.0, k - i * 0.05))
+				var rr := 4.0 - i * 0.6
+				draw_circle(tq, rr + 2.0, Color(op[3], 0.25 * (1.0 - i / 5.0)))
+				draw_circle(tq, rr, Color(op[2], 0.6 * (1.0 - i / 5.0)))
+			draw_circle(q, 6.0, Color(op[3], 0.45))
+			draw_circle(q, 4.0, op[2])
+			draw_circle(q, 2.0, op[0])
+			continue
+		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
+## How long an arrow stays stuck where it landed, shaking, before it goes.
+const ARROW_STICK := 0.4
+const ARROW_ARC := 12.0
+
+func _arrow_at(ar: Dictionary, k: float) -> Vector2:
+	var q: Vector2 = ar["a"].lerp(ar["b"], k)
+	q.y -= sin(k * PI) * ARROW_ARC
+	return q
+
+## An arrow in flight: almost one frame of travel, so it is drawn as a long
+## smear along its arc, nose along the path. When it lands it sticks and
+## shivers (the follow-through), then fades.
+func _draw_arrow(ar: Dictionary) -> void:
+	var age: float = t - ar["t0"]
+	var dur: float = ar["d"]
+	var k := minf(1.0, age / dur)
+	var q := _arrow_at(ar, k)
+	var span: Vector2 = ar["b"] - ar["a"]
+	var tg := (span + Vector2(0, -ARROW_ARC * PI * cos(k * PI))).normalized()
+	var al := 1.0
+	if age > dur:
+		# stuck: the tail wags round the point, less and less
+		var s := (age - dur) / ARROW_STICK
+		tg = tg.rotated(sin(s * 34.0) * 0.45 * pow(1.0 - s, 1.5))
+		al = 1.0 - smoothstep(0.7, 1.0, s)
+	else:
+		# the smear: the path just flown, fading back to the bow
+		var k0 := maxf(0.0, k - 0.45)
+		for i in 6:
+			var u0 := lerpf(k0, k, float(i) / 6.0)
+			var u1 := lerpf(k0, k, float(i + 1) / 6.0)
+			var a0 := _arrow_at(ar, u0)
+			var a1 := _arrow_at(ar, u1)
+			if ar.has("fx"):
+				# the worn weapon effect tints the smear
+				var fp := Treasury.fx_pal(String(ar["fx"]))
+				draw_line(a0, a1, Color(fp[3], 0.1 + 0.08 * float(i)), 3.0)
+				draw_line(a0, a1, Color(fp[1], 0.15 + 0.12 * float(i)), 1.0)
+			else:
+				draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	var tail := q - tg * 9.0
+	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
+	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
+	var sd := Vector2(-tg.y, tg.x)
+	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
+	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
