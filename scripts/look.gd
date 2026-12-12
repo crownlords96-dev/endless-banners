@@ -414,6 +414,9 @@ const ART_TUNIC := [0.42, 0.56, 0.18, 0.5]
 const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
 
 ## Recolour drawn art by hue (tunic, trousers, trim, hair, skin), tint visible
+## Armory signature weapons (not infantry) that are swords and show in the rig's hand.
+const RIG_BLADES := ["sunforged_longsword"]
+
 ## gear by rarity and put crowns on the head.
 static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	# the infantry's chosen civilisation sword goes into the rig's hand
@@ -422,6 +425,9 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		var sw: Dictionary = Data.sword()
 		if not sw.is_empty():
 			blade = Data.sword_icon(sw)
+	elif Data.S != null and Data.sig_id(cls) in RIG_BLADES:
+		# signature swords drawn upright go into the rig's hand too
+		blade = "res://assets/art/armory/%s.png" % Data.sig_id(cls)
 	# Crown Treasury weapon finish for this class
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
 	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]

@@ -1,6 +1,7 @@
 """Cut the hero-creation look icons out of Yahya's green-screen Gemini sheets:
 tools/icon_src/face_icons_src.png  -> assets/icons/face_<id>.png  (6 faces)
 tools/icon_src/beard_icons_src.png -> assets/icons/beard_<id>.png (5 beards)
+tools/icon_src/stat_icons_src.png  -> assets/icons/stat_<id>.png  (6 class-info stat icons, 24 px grid)
 Same method as tools/cut_class_icons.py: green key, square, 40 px native grid, 2x nearest.
 Run from the repo root:  /tmp/rv/bin/python tools/cut_look_icons.py
 """
@@ -13,12 +14,14 @@ from pixelate import key_green  # noqa: E402
 SHEETS = [
     ("tools/icon_src/face_icons_src.png", "face", ["arab", "persian", "somali", "chinese", "russian", "western"]),
     ("tools/icon_src/beard_icons_src.png", "beard", ["none", "stubble", "goatee", "short", "full"]),
+    ("tools/icon_src/stat_icons_src.png", "stat", ["hp", "atk", "def", "skill", "beats", "weak"], 24, 60, 0),
 ]
 NATIVE = 40
 SCALE = 2
 
 
-def cut(src, prefix, order):
+def cut(src, prefix, order, native=NATIVE, gap=25, padk=16):
+    NATIVE = native
     im = key_green(Image.open(src))
     a = im.split()[3]
     w, h = im.size
@@ -33,7 +36,7 @@ def cut(src, prefix, order):
         x += 1
     merged = []
     for r in runs:
-        if merged and r[0] - merged[-1][1] < 25:
+        if merged and r[0] - merged[-1][1] < gap:
             merged[-1] = (merged[-1][0], r[1])
         else:
             merged.append(r)
@@ -45,7 +48,7 @@ def cut(src, prefix, order):
         side = max(part.size)
         sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
         sq.paste(part, ((side - part.width) // 2, (side - part.height) // 2))
-        pad = side // 16
+        pad = side // padk if padk else 0
         big = Image.new("RGBA", (side + pad * 2, side + pad * 2), (0, 0, 0, 0))
         big.paste(sq, (pad, pad))
         small = big.resize((NATIVE, NATIVE), Image.BOX)
