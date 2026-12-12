@@ -4,7 +4,8 @@ class_name SkillWeb
 ##   yellow the class strike: an extra effect on the attack buttons, one per class
 ##   green  Healing
 ## A node opens once a node it hangs from has a rank. Ranks are kept in
-## S.sk as "w:<id>" and cost one skill point each (Meta.points_free()).
+## S.sk as "w:<id>". Each rank costs its row in points: row 1 (the roots) costs
+## 1 point, row 2 costs 2, and so on (Meta.points_free()).
 
 const COL := {"red": Color(1.0, 0.27, 0.27), "yellow": Color(1.0, 0.82, 0.25), "green": Color(0.35, 0.9, 0.45)}
 const BRANCH_NAME := {"red": "Power", "yellow": "Class strike", "green": "Healing"}
@@ -67,9 +68,34 @@ static func is_open(id: String) -> bool:
 			return true
 	return false
 
+## Row of a node: 1 for the roots, then one more than its nearest parent.
+static func row_of(id: String) -> int:
+	var nd := node(id)
+	if nd.is_empty():
+		return 1
+	var fr: Array = nd["from"]
+	if fr.is_empty():
+		return 1
+	var best := 99
+	for f in fr:
+		best = mini(best, row_of(String(f)))
+	return best + 1
+
+## Points one rank of this node costs (its row).
+static func cost(id: String) -> int:
+	return row_of(id)
+
+## Points spent on the web: every rank costs its row.
+static func spent() -> int:
+	var n := 0
+	for nd in NODES:
+		var id := String(nd["id"])
+		n += rank(id) * cost(id)
+	return n
+
 static func can_learn(id: String) -> bool:
 	var nd := node(id)
-	if nd.is_empty() or Meta.points_free() <= 0:
+	if nd.is_empty() or Meta.points_free() < cost(id):
 		return false
 	return rank(id) < int(nd["max"]) and is_open(id)
 
@@ -140,3 +166,9 @@ static func migrate() -> void:
 		var ks := String(k)
 		if ks.length() == 3 and ks[1] == "_":
 			sk.erase(k)
+	Data.S["sk"] = sk
+	# ranks bought before rows had costs: if they no longer fit, refund the web
+	if Meta.points_free() < 0:
+		for k in sk.keys():
+			if String(k).begins_with("w:"):
+				sk.erase(k)
