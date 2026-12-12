@@ -1710,7 +1710,7 @@ func v_armory() -> void:
 		t.pressed.connect(_arm_tab.bind(c))
 		top.add_child(t)
 	add(top)
-	var list: Array = Data.arm_list(arm_cls)
+	var list: Array = Data.arm_shown(arm_cls)
 	var own := 0
 	for w in list:
 		if Data.arm_owned(String(w["id"])):
@@ -2740,7 +2740,7 @@ func v_treasury() -> void:
 	panel = "treasury"
 	begin_win(true)
 	add(head("Crown Treasury"))
-	add(rt("[color=#d7dce6]The official store of Crown 96.[/color]  [color=#5fe3b0]Looks only: nothing here changes your power.[/color]", 14))
+	add(rt("[color=#d7dce6]The official store of Crown 96.[/color]  [color=#5fe3b0]Leaders, finishes and effects are looks only.[/color] [color=#f2b03a]Gold swords are real weapons, bought with gold.[/color]", 14))
 	if Store.test_mode():
 		add(box("[color=#ffd24a]Test mode.[/color] Purchases are free while the game is in testing. Real prices apply after release on Google Play."))
 	# tabs
@@ -2801,6 +2801,9 @@ func v_treasury() -> void:
 	grid.columns = 2 if vw() >= 700.0 else 1
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
+	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+		for w in Data.shop_swords():
+			grid.add_child(_tr_gold_card(String(w["id"])))
 	for pid in ids:
 		grid.add_child(_tr_card(pid))
 	add(grid)
@@ -2950,6 +2953,98 @@ func _tr_card(pid: String) -> Control:
 	return pc
 
 ## Wear / use / take off something already owned.
+## A Store sword sold for gold: a real weapon with its own stats, Infantry only.
+func _tr_gold_card(id: String) -> Control:
+	var w := Data.arm_find(id)
+	var gc := Color("#f2b03a")
+	var col := Color(String(w["c"]))
+	var owned := Data.arm_owned(id)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", sb("#" + Color(gc, 0.14 if not owned else 0.07).to_html(true), "#" + Color(gc, 0.7).to_html(true), 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	v.add_child(hb)
+	var wp := PanelContainer.new()
+	wp.add_theme_stylebox_override("panel", sb("#141821", "#" + col.to_html(false), 2, 8))
+	var ic := img(Data.arm_icon(w), 104)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.custom_minimum_size = Vector2(60, 104)
+	wp.add_child(ic)
+	hb.add_child(wp)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 3)
+	hb.add_child(info)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	var tl := lbl("GOLD SWORD", 11, gc, F_HEAD_B, false)
+	tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	tl.add_theme_constant_override("outline_size", 4)
+	trow.add_child(tl)
+	trow.add_child(img("res://assets/icons/infantry.png", 16))
+	trow.add_child(lbl("INFANTRY ONLY", 11, Color("#d7dce6"), F_HEAD_B, false))
+	info.add_child(trow)
+	var nm := lbl(String(w["n"]), 17, col.lightened(0.3), F_HEAD_B)
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	info.add_child(nm)
+	var st: Dictionary = w["st"]
+	var parts: Array = []
+	for key in st:
+		parts.append("+%d%s %s" % [int(st[key]), "" if key in ["atk", "hp", "def"] else "%", String(SWORD_ST.get(key, key))])
+	info.add_child(rt("[color=#ffffff]%s[/color]  ·  [color=#ff9a6a]%s[/color]" % ["  ".join(parts), String(w.get("el", "")).capitalize()], 12))
+	info.add_child(lbl("%s: %s" % [String(w["fx"]), String(w["fd"])], 12, Color("#ffe9b0")))
+	info.add_child(lbl(String(w["d"]), 12, Color("#d7dce6")))
+	var is_inf: bool = String(Data.S["cls"]) == "infantry"
+	if owned:
+		if Data.sig_id("infantry") == id:
+			v.add_child(btn("Owned · Carried", v_treasury, "alt", true))
+		else:
+			v.add_child(btn("Owned · Carry", _tr_gold_carry.bind(id), "grn"))
+	elif not is_inf:
+		v.add_child(btn("Infantry heroes only", v_treasury, "alt", true))
+	else:
+		var cost := int(w["gold"])
+		var b := btn("Buy · ◆ %s" % _commas(cost), _tr_gold_buy.bind(id), "grn" if int(Data.S["gold"]) >= cost else "alt")
+		v.add_child(b)
+	return pc
+
+func _commas(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.right(3) + out
+		t = t.left(t.length() - 3)
+	return t + out
+
+func _tr_gold_buy(id: String) -> void:
+	var w := Data.arm_find(id)
+	if String(Data.S["cls"]) != "infantry":
+		toast("Only Infantry heroes can carry this sword.")
+		return
+	if int(Data.S["gold"]) < int(w["gold"]):
+		toast("Not enough gold: you need ◆ %s." % _commas(int(w["gold"])))
+		Sfx.play("click")
+		return
+	if Data.shop_buy(id):
+		Sfx.play("loot")
+		toast("%s is yours, and in your hand!" % String(w["n"]))
+		Look.clear_cache()
+		render_all()
+	if panel == "treasury":
+		v_treasury()
+
+func _tr_gold_carry(id: String) -> void:
+	Data.carry(id)
+	Sfx.play("click")
+	Look.clear_cache()
+	render_all()
+	v_treasury()
+
 func _tr_use_btn(pid: String) -> Button:
 	var k := Treasury.kind_of(pid)
 	var key := Treasury.key_of(pid)
@@ -3473,6 +3568,54 @@ func _sell_from_shop(id: String) -> void:
 	v_shop()
 
 # ================= automated test (used by CI) =================
+## Store gold sword: Infantry only, priced in gold, never offered for free.
+func _gold_sword_test(shots: bool) -> void:
+	var gs := "cenotaph"
+	for w in Data.arm_list("infantry"):
+		if String(w["id"]) == gs:
+			push_error("store sword is in the free sword list")
+	if Data.arm_price(Data.arm_find(gs)) != 12000:
+		push_error("store sword price is not 12000 gold")
+	var keep := {"cls": Data.S["cls"], "gold": Data.S["gold"], "sword": Data.S.get("sword", ""),
+		"arms": Data.S.get("arms", {}).duplicate()}
+	Data.S["cls"] = "knight"
+	Data.S["gold"] = 50000
+	if Data.shop_buy(gs):
+		push_error("a non-Infantry hero bought the Infantry store sword")
+	tr_tab = "weapons"
+	tr_cls = ""
+	v_treasury()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40c_gold_sword_locked", shots)
+	Data.S["cls"] = "infantry"
+	Data.S["gold"] = 100
+	if Data.shop_buy(gs):
+		push_error("store sword bought without enough gold")
+	Data.S["gold"] = 20000
+	tr_cls = "infantry"
+	v_treasury()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("40d_gold_sword_buy", shots)
+	_tr_gold_buy(gs)
+	await get_tree().create_timer(0.3).timeout
+	if String(Data.sword().get("id", "")) != gs or int(Data.S["gold"]) != 8000:
+		push_error("store sword purchase failed")
+	await _shot("40e_gold_sword_owned", shots)
+	if shots:
+		close_win()
+		arm_cls = "infantry"
+		draft_sword = gs
+		v_arm_detail()
+		await get_tree().create_timer(1.2).timeout
+		await _shot("40f_gold_sword_stage", shots)
+		close_win()
+	for k in keep:
+		Data.S[k] = keep[k]
+	Look.clear_cache()
+	render_all()
+	_open_treasury()
+	await get_tree().create_timer(0.2).timeout
+
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3750,6 +3893,7 @@ func _autotest(shots: bool) -> void:
 		_tr_tab(tb)
 		await get_tree().create_timer(0.5).timeout
 		await _shot("40b_treasury_%s" % tb, shots)
+	await _gold_sword_test(shots)
 	var my_l := ""
 	for lid in Treasury.LEADER_ORDER:
 		if String(Treasury.LEADERS[lid]["cls"]) == String(Data.S["cls"]) and not Treasury.is_champ(lid):
