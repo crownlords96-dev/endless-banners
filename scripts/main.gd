@@ -326,6 +326,8 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
 	b.pressed.connect(_on_btn.bind(cb))
+	if text.to_lower() == "close":
+		_btn_icon(b, "close", 18)
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
