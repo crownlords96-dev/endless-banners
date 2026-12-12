@@ -1708,6 +1708,9 @@ func _process(delta: float) -> void:
 			if u["side"] == "p" and Data.S != null and String(Data.S["cls"]) == "spears" and Moves.rank("cyclone_twirl") > 0 and s.rig != null and s.rig.visible:
 				# Cyclone Twirl learned: the spear is twirled in victory
 				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
+			elif u["side"] == "p" and Data.S != null and s.rig != null and s.rig.visible:
+				# each class's own victory (Rig.WIN): played once, then held
+				s.move_pose("win_" + String(Data.S["cls"]), maxf(0.0, t - float(other["dead"]) - 0.3) / Rig.WIN_T, t)
 			else:
 				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
