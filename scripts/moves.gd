@@ -45,8 +45,103 @@ const TREES := {
 	],
 }
 
+# Ascendant champions (Treasury) bring their own tree in place of the class tree
+# while the hero wears them, and a trait that is always on. fx "fx:<effect>" draws
+# the move in the champion's Treasury effect colours. Learned ranks are kept per
+# move, and the champion's two move buttons are kept apart (S["cmoves"][champ]).
+const CHAMP_TREES := {
+	"ashkar": [
+		{"id": "spirit_cross", "n": "Spirit Cross", "tier": 0, "kind": "arc", "fx": "fx:spirit", "el": "fire", "mult": 1.2, "hits": 2, "cost": 3, "cd": 5.0, "d": "Both sickles cut at once and leave a burning X of spirit-fire."},
+		{"id": "ghostfire_rush", "n": "Ghostfire Rush", "tier": 0, "kind": "dash", "fx": "fx:spirit", "el": "fire", "mult": 2.2, "hits": 1, "cost": 3, "cd": 6.0, "d": "Vanish into teal flame and reappear blades-first at the foe."},
+		{"id": "reapers_whirl", "n": "Reaper's Whirl", "tier": 1, "kind": "spin", "fx": "fx:spirit", "el": "fire", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Spin with both sickles out, a wheel of ghost-light."},
+		{"id": "soul_harvest", "n": "Soul Harvest", "tier": 1, "kind": "fan", "fx": "fx:spirit", "el": "fire", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "heal": 0.1, "d": "Four quick reaping cuts that pull life back into you."},
+		{"id": "twin_moon_execution", "n": "Twin Moon Execution", "tier": 2, "kind": "rise", "fx": "fx:spirit", "el": "fire", "mult": 3.6, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Hook the foe with both moons and rip upward. Stuns."},
+		{"id": "thousand_ghosts", "n": "Thousand Ghosts", "tier": 2, "kind": "fan", "fx": "fx:spirit", "el": "fire", "mult": 0.7, "hits": 6, "cost": 5, "cd": 9.0, "d": "Six cuts so fast the spirits of the shrine seem to cut with you."},
+	],
+	"nox": [
+		{"id": "comet_thrust", "n": "Comet Thrust", "tier": 0, "kind": "beam", "fx": "fx:comet", "el": "lightning", "mult": 2.2, "hits": 1, "cost": 3, "cd": 5.0, "d": "Thrust and a comet flies on down the lane."},
+		{"id": "starfall_lunge", "n": "Starfall Lunge", "tier": 0, "kind": "dash", "fx": "fx:comet", "el": "lightning", "mult": 2.2, "hits": 1, "cost": 3, "cd": 6.0, "d": "Leap at the foe like a falling star."},
+		{"id": "orbit_glaive", "n": "Orbit Glaive", "tier": 1, "kind": "spin", "fx": "fx:comet", "el": "lightning", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "The glaive circles you like a moon in orbit."},
+		{"id": "meteor_rise", "n": "Meteor Rise", "tier": 1, "kind": "rise", "fx": "fx:comet", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "Hurl the foe skyward on the glaive's tip. Stuns."},
+		{"id": "supernova_pierce", "n": "Supernova Pierce", "tier": 2, "kind": "beam", "fx": "fx:comet", "el": "lightning", "mult": 1.3, "hits": 3, "cost": 5, "cd": 9.0, "d": "Three thrusts that burst like a dying star."},
+		{"id": "falling_star", "n": "Falling Star", "tier": 2, "kind": "sky", "fx": "fx:comet", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the glaive at the sky and pull a star down on the foe."},
+	],
+	"sable": [
+		{"id": "crimson_gaze", "n": "Crimson Gaze", "tier": 0, "kind": "beam", "fx": "fx:bloodmoon", "el": "fire", "mult": 2.2, "hits": 1, "cost": 3, "cd": 5.0, "d": "The eye on the staff opens and stares a red beam through the lane."},
+		{"id": "blood_rain", "n": "Blood Rain", "tier": 0, "kind": "sky", "fx": "fx:bloodmoon", "el": "fire", "mult": 2.0, "hits": 1, "cost": 3, "cd": 5.0, "d": "Red moonlight falls on the foe like rain."},
+		{"id": "moonlit_fan", "n": "Moonlit Fan", "tier": 1, "kind": "fan", "fx": "fx:bloodmoon", "el": "fire", "mult": 0.65, "hits": 5, "cost": 4, "cd": 7.0, "ranged": true, "d": "Five blood-moon orbs spread in a fan."},
+		{"id": "eye_of_ruin", "n": "Eye of Ruin", "tier": 1, "kind": "sky", "fx": "fx:bloodmoon", "el": "fire", "mult": 2.8, "hits": 1, "cost": 4, "cd": 7.0, "stun": 0.6, "d": "A great eye opens above the foe and strikes. Stuns."},
+		{"id": "red_eclipse", "n": "Red Eclipse", "tier": 2, "kind": "beam", "fx": "fx:bloodmoon", "el": "fire", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "d": "The moon goes dark and its whole light pours through the lane."},
+		{"id": "blood_moon_rising", "n": "Blood Moon Rising", "tier": 2, "kind": "sky", "fx": "fx:bloodmoon", "el": "fire", "mult": 1.3, "hits": 3, "cost": 5, "cd": 9.0, "heal": 0.1, "d": "Three strikes of moonlight. Each one feeds you."},
+	],
+	"morvane": [
+		{"id": "grave_reap", "n": "Grave Reap", "tier": 0, "kind": "arc", "fx": "fx:venom", "el": "ice", "mult": 1.15, "hits": 2, "cost": 3, "cd": 5.0, "d": "Two wide reaps of the scythe, cold as the grave."},
+		{"id": "venom_charge", "n": "Venom Charge", "tier": 0, "kind": "dash", "fx": "fx:venom", "el": "ice", "mult": 2.2, "hits": 1, "cost": 3, "cd": 6.0, "d": "Glide at the foe in a cloud of green poison."},
+		{"id": "withering_fan", "n": "Withering Fan", "tier": 1, "kind": "fan", "fx": "fx:venom", "el": "ice", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Four cuts that wilt whatever they touch."},
+		{"id": "blooming_tomb", "n": "Blooming Tomb", "tier": 1, "kind": "wave", "fx": "fx:venom", "el": "ice", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Poison flowers burst out of the ground down your lane."},
+		{"id": "pale_harvest", "n": "Pale Harvest", "tier": 2, "kind": "spin", "fx": "fx:venom", "el": "ice", "mult": 0.85, "hits": 5, "cost": 5, "cd": 9.0, "heal": 0.12, "d": "Reap all around you five times and drink what you gather."},
+		{"id": "garden_of_graves", "n": "Garden of Graves", "tier": 2, "kind": "slam", "fx": "fx:venom", "el": "ice", "mult": 3.4, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Drive the scythe into the earth and the dead hold the foe. Stuns."},
+	],
+	"tharok": [
+		{"id": "sand_breaker", "n": "Sand Breaker", "tier": 0, "kind": "wave", "fx": "fx:dunefury", "el": "fire", "mult": 2.0, "hits": 1, "cost": 3, "cd": 5.0, "d": "Smash the ground and a dune rolls down your lane."},
+		{"id": "fang_cyclone", "n": "Fang Cyclone", "tier": 0, "kind": "spin", "fx": "fx:dunefury", "el": "fire", "mult": 0.75, "hits": 3, "cost": 3, "cd": 6.0, "d": "Whirl the bone cleaver in a storm of burning sand."},
+		{"id": "sunhide_charge", "n": "Sunhide Charge", "tier": 1, "kind": "dash", "fx": "fx:dunefury", "el": "fire", "mult": 2.4, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "Charge like the sand-wyrm he hunted. Stuns."},
+		{"id": "quake_slam", "n": "Quake Slam", "tier": 1, "kind": "slam", "fx": "fx:dunefury", "el": "fire", "mult": 2.8, "hits": 1, "cost": 4, "cd": 7.0, "d": "An overhead blow that cracks the earth in a ring."},
+		{"id": "dune_fury", "n": "Dune Fury", "tier": 2, "kind": "wave", "fx": "fx:dunefury", "el": "fire", "mult": 1.9, "hits": 2, "cost": 5, "cd": 9.0, "d": "Two great dunes of fire-sand crash into the foe."},
+		{"id": "burning_sun", "n": "Burning Sun", "tier": 2, "kind": "sky", "fx": "fx:dunefury", "el": "fire", "mult": 3.0, "hits": 1, "cost": 5, "cd": 9.0, "immune": 1.5, "d": "Call down the desert sun and stand untouchable in its light."},
+	],
+}
+
+# Champion traits: always on while the champion is worn (battle.gd reads p["trait"]).
+const TRAITS := {
+	"ashkar": {"n": "Twin Fury", "d": "Every Strike cuts twice: the second sickle follows for 50% more damage."},
+	"nox": {"n": "Starfall", "d": "Every fourth Strike calls a falling star down on the foe."},
+	"sable": {"n": "Blood Moon", "d": "Your hits heal you for 8% of the damage they deal."},
+	"morvane": {"n": "Grave Venom", "d": "Your hits deal 25% more damage to foes below half health."},
+	"tharok": {"n": "Sunhide", "d": "You take 15% less damage from every hit."},
+}
+
 static func tree(cls: String) -> Array:
 	return TREES.get(cls, [])
+
+## The champion whose tree is active ("" = the class tree).
+static func champ() -> String:
+	if Data.S == null:
+		return ""
+	var ch := Treasury.champion()
+	return ch if CHAMP_TREES.has(ch) else ""
+
+## The tree the hero uses now: the worn champion's, or the class tree.
+static func active_tree() -> Array:
+	var ch := champ()
+	if ch != "":
+		return CHAMP_TREES[ch]
+	return tree(String(Data.S["cls"])) if Data.S != null else []
+
+## The move's main colour: water blue, storm yellow, or the champion effect's hit colour.
+static func color(id: String) -> Color:
+	var fx := String(find(id).get("fx", "storm"))
+	if fx.begins_with("fx:"):
+		return Treasury.fx_hit(fx.substr(3))
+	return Color("#8fd8ff") if fx == "water" else Color("#fff27a")
+
+## Pad button colours (edge, middle) for a move.
+static func pad_cols(id: String) -> Array:
+	var fx := String(find(id).get("fx", "storm"))
+	if fx.begins_with("fx:"):
+		var pal := Treasury.fx_pal(fx.substr(3))
+		return [(pal[3] as Color).darkened(0.35), pal[2]]
+	if fx == "water":
+		return [Color(0.03, 0.12, 0.3), Color(0.2, 0.52, 0.95)]
+	if fx == "gold":
+		return [Color(0.36, 0.22, 0.04), Color(0.95, 0.72, 0.25)]
+	return [Color(0.1, 0.12, 0.32), Color(0.55, 0.78, 1.0)]
+
+static func in_active(id: String) -> bool:
+	for m in active_tree():
+		if m["id"] == id:
+			return true
+	return false
 
 static func in_tree(cls: String, id: String) -> bool:
 	for m in tree(cls):
@@ -57,6 +152,10 @@ static func in_tree(cls: String, id: String) -> bool:
 static func find(id: String) -> Dictionary:
 	for c in TREES:
 		for m in TREES[c]:
+			if m["id"] == id:
+				return m
+	for c in CHAMP_TREES:
+		for m in CHAMP_TREES[c]:
 			if m["id"] == id:
 				return m
 	return {}
@@ -80,14 +179,14 @@ static func tier_open(tier: int) -> bool:
 		return false
 	if tier == 0:
 		return true
-	for m in tree(String(Data.S["cls"])):
+	for m in active_tree():
 		if int(m["tier"]) == tier - 1 and rank(m["id"]) > 0:
 			return true
 	return false
 
 static func can_learn(id: String) -> bool:
 	var m := find(id)
-	if m.is_empty() or not in_tree(String(Data.S["cls"]), id) or Meta.points_free() <= 0 or rank(id) >= MAX_RANK:
+	if m.is_empty() or not in_active(id) or Meta.points_free() <= 0 or rank(id) >= MAX_RANK:
 		return false
 	return tier_open(int(m["tier"]))
 
@@ -104,8 +203,18 @@ static func learn(id: String) -> void:
 			if eq[i] == "":
 				eq[i] = id
 				break
-		Data.S["moves"] = eq
+		_store(eq)
 	Data.save_game()
+
+## Save the two move buttons where the active tree keeps them.
+static func _store(eq: Array) -> void:
+	var ch := champ()
+	if ch == "":
+		Data.S["moves"] = eq
+		return
+	if not Data.S.has("cmoves") or typeof(Data.S["cmoves"]) != TYPE_DICTIONARY:
+		Data.S["cmoves"] = {}
+	Data.S["cmoves"][ch] = eq
 
 ## The two move buttons, "" when empty. Moves of another class or no longer learned are dropped.
 static func equipped() -> Array:
@@ -113,10 +222,13 @@ static func equipped() -> Array:
 	if Data.S == null:
 		return out
 	var cur: Array = Data.S.get("moves", [])
-	var cls := String(Data.S["cls"])
+	var ch := champ()
+	if ch != "":
+		var cm = Data.S.get("cmoves", {})
+		cur = cm.get(ch, []) if typeof(cm) == TYPE_DICTIONARY else []
 	for i in mini(2, cur.size()):
 		var id := String(cur[i])
-		if rank(id) > 0 and in_tree(cls, id):
+		if rank(id) > 0 and in_active(id):
 			out[i] = id
 	return out
 
@@ -127,7 +239,7 @@ static func equip(id: String, slot: int) -> void:
 	if eq[other] == id:
 		eq[other] = eq[slot]
 	eq[slot] = id
-	Data.S["moves"] = eq
+	_store(eq)
 	Data.save_game()
 
 static func power(id: String) -> float:

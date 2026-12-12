@@ -40,7 +40,7 @@ def glyph(kind, pal, idx):
         arc(d, 13 * k, 17 * k, 11 * k, 1.6, -1.7, 7 * k, p[3])
         arc(d, 13 * k, 17 * k, 11 * k, 1.6, -1.7, 4 * k, p[2])
         arc(d, 14 * k, 17 * k, 12 * k, 1.5, -1.6, 2 * k, p[0])
-        d.polygon([(22 * k, 2 * k), (28 * k, 9 * k), (17 * k, 9 * k)], fill=p[4] if pal is PAL["storm"] else p[1])
+        d.polygon([(22 * k, 2 * k), (28 * k, 9 * k), (17 * k, 9 * k)], fill=p[1] if pal is PAL["water"] else p[4])
     elif kind == "fan":
         for i, a in enumerate([-0.9, -0.45, 0.0, 0.45]):
             x1, y1 = 5 * k, 24 * k
@@ -95,8 +95,8 @@ def glyph(kind, pal, idx):
         d.line([(6 * k, 27 * k), (24 * k, 7 * k)], fill=(150, 96, 52, 255), width=2 * k)
         d.polygon([(24 * k, 3 * k), (28 * k, 6 * k), (22 * k, 10 * k)], fill=(225, 232, 245, 255))
         bolt(d, [(27 * k, 2 * k), (24 * k, 5 * k), (28 * k, 7 * k), (25 * k, 11 * k)], k, p[4])
-    # storm and gold moves get a few sparks, water moves droplets
-    if pal is PAL["storm"] or pal is PAL["gold"]:
+    # storm (and champion) moves get a few sparks, water moves droplets
+    if pal is not PAL["water"]:
         for (x, y) in [(26, 5), (5, 6), (27, 26)][: 1 + idx % 3]:
             d.line([(x * k, (y - 2) * k), (x * k, (y + 2) * k)], fill=p[4], width=k)
             d.line([((x - 2) * k, y * k), ((x + 2) * k, y * k)], fill=p[4], width=k)
@@ -120,12 +120,25 @@ def glyph(kind, pal, idx):
     return out
 
 
+def hexrgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def champ_pal(name):
+    """Palette of a Crown Treasury effect (fx:<id> in moves.gd), from treasury.gd."""
+    src = open("scripts/treasury.gd").read()
+    m = re.search(r'"%s": \{"n": "[^"]*", "tier": \d, "pal": \[([^\]]*)\]' % name, src)
+    return [hexrgb(c.strip().strip('"')) for c in m.group(1).split(",")]
+
+
 def main():
     src = open("scripts/moves.gd").read()
     os.makedirs("assets/art/moves", exist_ok=True)
-    rows = re.findall(r'"id": "(\w+)".*?"kind": "(\w+)", "fx": "(\w+)"', src)
+    rows = re.findall(r'"id": "(\w+)".*?"kind": "(\w+)", "fx": "([\w:]+)"', src)
     for i, (mid, kind, fx) in enumerate(rows):
-        glyph(kind, PAL[fx], i).save("assets/art/moves/%s.png" % mid)
+        pal = PAL[fx] if fx in PAL else champ_pal(fx[3:])
+        glyph(kind, pal, i).save("assets/art/moves/%s.png" % mid)
     print(len(rows), "icons")
 
 

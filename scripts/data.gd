@@ -101,6 +101,12 @@ const SWORDS := [
 	{"id": "kilij", "n": "Golden Kilij of the Sultans", "civ": "Ottoman Empire", "c": "#ffd24a", "st": {"atk": 7, "gold": 15}, "uq": "giant",
 		"fx": "Conqueror's Crown", "fd": "Deal 25% more damage to bosses, and find 15% more gold.",
 		"d": "A ceremonial blade of the palace, covered in gold leaf, carried by the champions of the Sultan."},
+	# Crown Treasury gold swords: bought only in the Store with gold, Infantry only.
+	# Never offered at hero creation, as a free pick or as a boss drop.
+	{"id": "cenotaph", "n": "Crimson Cenotaph", "civ": "Crown Treasury", "c": "#e0303a", "st": {"atk": 11, "crit": 6, "leech": 4}, "el": "fire", "uq": "overpower",
+		"shop": true, "gold": 12000,
+		"fx": "Ember Core", "fd": "Hits can set the foe ablaze (Fire), every 3rd hit deals 45% more damage, and heal for 4% of the damage you deal.",
+		"d": "A tombstone of black iron with a burning crystal edge, forged for the fallen kings of the Crown. Only a foot soldier can lift it."},
 ]
 
 
@@ -215,12 +221,46 @@ const ARMORY := {
 const ARM_KIND := {"knight": "Lances", "infantry": "Swords", "spears": "Spears", "shooters": "Bows", "armored": "Hammers"}
 const MASTERY_MAX := 10
 
-func arm_list(cls: String) -> Array:
-	return SWORDS if cls == "infantry" else ARMORY.get(cls, [])
+## The weapons a class can pick, buy in the Armory or get from a boss.
+## Store-only gold swords are left out unless all is true.
+func arm_list(cls: String, all := false) -> Array:
+	if cls != "infantry":
+		return ARMORY.get(cls, [])
+	if all:
+		return SWORDS
+	return SWORDS.filter(func(w: Dictionary) -> bool: return not w.get("shop", false))
+
+## The Armory list: the normal weapons plus any Store sword the hero owns.
+func arm_shown(cls: String) -> Array:
+	var out := arm_list(cls).duplicate()
+	for w in shop_swords():
+		if cls == "infantry" and arm_owned(String(w["id"])):
+			out.append(w)
+	return out
+
+## Crown Treasury swords sold for gold (Infantry only).
+func shop_swords() -> Array:
+	return SWORDS.filter(func(w: Dictionary) -> bool: return w.get("shop", false))
+
+## Buy a Store gold sword: Infantry heroes only, carried at once.
+func shop_buy(id: String) -> bool:
+	var w := arm_find(id)
+	if w.is_empty() or not w.get("shop", false) or arm_owned(id):
+		return false
+	if String(S["cls"]) != "infantry":
+		return false
+	var cost := int(w["gold"])
+	if int(S["gold"]) < cost:
+		return false
+	S["gold"] = int(S["gold"]) - cost
+	_own(id)
+	carry(id)
+	save_game()
+	return true
 
 func arm_cls(id: String) -> String:
 	for c in ORDER:
-		for w in arm_list(c):
+		for w in arm_list(c, true):
 			if w["id"] == id:
 				return c
 	return ""
@@ -229,7 +269,7 @@ func arm_find(id: String) -> Dictionary:
 	var c := arm_cls(id)
 	if c == "":
 		return {}
-	for w in arm_list(c):
+	for w in arm_list(c, true):
 		if w["id"] == id:
 			return w
 	return {}
@@ -241,6 +281,8 @@ func arm_icon(w: Dictionary) -> String:
 
 ## Gold price in the Armory: later weapons in a list cost more.
 func arm_price(w: Dictionary) -> int:
+	if w.has("gold"):
+		return int(w["gold"])
 	var c := arm_cls(String(w["id"]))
 	var i := arm_list(c).find(w)
 	var step := 250 if arm_list(c).size() <= 8 else 150
@@ -309,6 +351,8 @@ func arm_buy(id: String) -> bool:
 	var w := arm_find(id)
 	if w.is_empty() or arm_owned(id):
 		return false
+	if w.get("shop", false):
+		return shop_buy(id)
 	var cost := 0 if sig_id(arm_cls(id)) == "" else arm_price(w)
 	if int(S["gold"]) < cost:
 		return false

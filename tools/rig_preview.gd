@@ -23,10 +23,12 @@ func _run() -> void:
 	if id == "swords":
 		# hero_infantry holding each Armory sword
 		var an2 := args[2] if args.size() > 2 else "idle"
-		for i in 14:
+		var i := 0
+		while ResourceLoader.exists("res://assets/art/swords/sword_%02d.png" % (i + 1)):
 			ids.append("hero_infantry")
 			anims.append(an2)
 			blades.append("res://assets/art/swords/sword_%02d.png" % (i + 1))
+			i += 1
 	elif id.contains(","):
 		# a list of rig ids, all doing one animation
 		var an3 := args[2] if args.size() > 2 else "walk"
