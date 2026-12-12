@@ -32,7 +32,7 @@ func _run() -> void:
 	elif id.contains(","):
 		# a list of rig ids, all doing one animation
 		var an3 := args[2] if args.size() > 2 else "walk"
-		for r in id.split(","):
+		for r in id.split(",", false):
 			ids.append(r)
 			anims.append(an3)
 	elif id == "all":
@@ -51,8 +51,11 @@ func _run() -> void:
 	var cw := vs.x / cols
 	var ch := vs.y / rows
 	var rigs := []
+	if OS.get_environment("WIND") != "":
+		Rig.wind = float(OS.get_environment("WIND"))
 	for i in ids.size():
 		var r := Rig.new()
+		r.dyn_dt = 0.05
 		r.build(ids[i])
 		if i < blades.size():
 			r.set_weapon(load(blades[i]))
@@ -65,6 +68,8 @@ func _run() -> void:
 		var t := f / 20.0
 		for i in rigs.size():
 			var k := fmod(t, 1.0)
+			if anims[i] in ["die", "knock", "parry", "slide"]:
+				k = minf(1.0, t / 1.8)
 			if String(anims[i]).begins_with("m_"):
 				rigs[i].move_pose(String(anims[i]).substr(2), k, t)
 			elif anims[i] == "walk_old":
