@@ -705,7 +705,7 @@ func render_hud() -> void:
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 0)
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.position = Vector2(40, 33)  # the parchment strip: x 40..280, y 32..64
+	bv.position = Vector2(40, 30)  # the parchment strip: x 40..280, y 32..64
 	bv.size = Vector2(240, 34)
 	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 15, Color("#4a2410"), F_BODY, false)
@@ -1033,11 +1033,23 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	return r
 
 func toast(text: String) -> void:
+	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#1b2029", "#f2b03a", 2, 10))
-	pc.add_child(lbl(text, 15, INK, null, false))
+	var st := StyleBoxTexture.new()
+	st.texture = tex("res://assets/art/ui/toast_scroll.png")
+	st.texture_margin_left = 26
+	st.texture_margin_right = 26
+	st.texture_margin_top = 18
+	st.texture_margin_bottom = 18
+	st.content_margin_left = 34
+	st.content_margin_right = 34
+	st.content_margin_top = 23
+	st.content_margin_bottom = 23
+	pc.add_theme_stylebox_override("panel", st)
+	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pc.add_child(lbl(text, 13, Color("#4a2410"), null, false))
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pc.position.y = 86
+	pc.position.y = 180 if view == "hub" else 86  # hub: under the stage banner
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
 	for c in root.get_children():
