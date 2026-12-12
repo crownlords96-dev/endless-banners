@@ -10,6 +10,16 @@ var sel := ""
 var _t := 0.0
 var _icons := {}
 const ROOT := Vector2(0.5, -0.06)
+## Learn burst: the node that was just learned and when (msec). Static, so the
+## burst keeps playing when the skills window is rebuilt after Learn.
+static var burst_id := ""
+static var burst_at := 0
+const BURST_T := 1.1
+
+## Start the learn burst on a node (called by the skills window on Learn).
+static func burst(id: String) -> void:
+	burst_id = id
+	burst_at = Time.get_ticks_msec()
 const BG := Color(0.07, 0.08, 0.1, 0.92)
 const GREY := Color(0.36, 0.38, 0.44)
 
@@ -105,6 +115,56 @@ func _draw() -> void:
 	# nodes
 	for nd in SkillWeb.NODES:
 		_node(nd, r)
+	_burst(r)
+
+## The learn burst: white flash, two rings, flying sparks, and a light running
+## from the learned node down every link to the skills it opens.
+func _burst(r: float) -> void:
+	if burst_id == "":
+		return
+	var k := float(Time.get_ticks_msec() - burst_at) / 1000.0 / BURST_T
+	if k >= 1.0:
+		burst_id = ""
+		return
+	var nd := SkillWeb.node(burst_id)
+	if nd.is_empty():
+		return
+	var c := _npos(nd)
+	var col: Color = SkillWeb.COL[nd["b"]]
+	var hot := col.lightened(0.55)
+	var e := 1.0 - pow(1.0 - k, 3.0)   # ease out
+	# flash on the node
+	if k < 0.35:
+		draw_circle(c, r * (1.0 + 0.4 * k), Color(1, 1, 1, 0.75 * (1.0 - k / 0.35)))
+	# two shock rings
+	draw_arc(c, r * (1.0 + 1.6 * e), 0.0, TAU, 48, Color(hot, 0.9 * (1.0 - k)), maxf(1.5, r * 0.16 * (1.0 - k)), true)
+	var k2 := clampf((k - 0.15) / 0.85, 0.0, 1.0)
+	if k2 > 0.0:
+		var e2 := 1.0 - pow(1.0 - k2, 3.0)
+		draw_arc(c, r * (1.0 + 2.4 * e2), 0.0, TAU, 48, Color(col, 0.6 * (1.0 - k2)), maxf(1.0, r * 0.1 * (1.0 - k2)), true)
+	# sparks flying out
+	var n := 14
+	for i in n:
+		var a := TAU * float(i) / float(n) + float(i % 3) * 0.21
+		var sp := 1.0 + 0.45 * float((i * 7) % 5) / 4.0
+		var p := c + Vector2(cos(a), sin(a)) * r * (1.1 + 2.2 * e * sp)
+		var sz := maxf(1.0, r * 0.13 * (1.0 - k))
+		draw_rect(Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(hot if i % 2 == 0 else Color.WHITE, 1.0 - k))
+	# light running to the skills this one opens
+	var kr := clampf((k - 0.1) / 0.7, 0.0, 1.0)
+	if kr <= 0.0 or kr >= 1.0:
+		return
+	for ch in SkillWeb.NODES:
+		var fr: Array = ch["from"]
+		if not (burst_id in fr):
+			continue
+		var pts := _curve(c, _npos(ch))
+		var idx := int(kr * float(pts.size() - 1))
+		var head := pts[idx]
+		var tail := pts[maxi(0, idx - 6)]
+		draw_line(tail, head, Color(hot, 0.8), maxf(2.0, r * 0.16), true)
+		draw_circle(head, r * 0.24, Color(1, 1, 1, 0.95))
+		draw_circle(head, r * 0.45, Color(hot, 0.35))
 
 func _node(nd: Dictionary, r: float) -> void:
 	var id := String(nd["id"])
