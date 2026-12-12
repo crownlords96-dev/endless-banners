@@ -356,6 +356,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_drop.clear()
 	_clang = 0.0
 	_dust = 0.0
+	_push = Vector2.ZERO
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -534,6 +535,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_drop.clear()
 	_clang = 0.0
 	_dust = 0.0
+	_push = Vector2.ZERO
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -1457,7 +1459,7 @@ func _flow_tick() -> void:
 		if not _sp.has(n):
 			_sp[n] = [Vector2.ZERO, Vector2.ZERO, spr.position]
 		var st: Array = _sp[n]
-		var vel: Vector2 = (spr.position - st[2] + move) / dt
+		var vel: Vector2 = (spr.position - st[2] + move) / dt + _push
 		if vel.length() > 6000.0:
 			vel = Vector2.ZERO          # a jump to a new pose, not motion
 		st[2] = spr.position
@@ -1482,6 +1484,9 @@ func _flow_tick() -> void:
 
 # ---------------- the slide ----------------
 var _dust := 0.0     # slide dust 0..1, behind the front foot
+## Motion the pose itself implies (rig px/s), for hair and cloth: a slide
+## streams them back even where the unit is not really moving (previews).
+var _push := Vector2.ZERO
 var _dust_t := 0.0
 
 ## Slide (from Yahya's slide/roll/dash sheet), feet first the way it faces:
@@ -1515,6 +1520,11 @@ func _slide(k: float, time: float) -> Vector2:
 		var w0: float = _wt.get("weapon", -2.1)
 		_w("weapon", lerp_angle(w0, PI + 0.08, up))
 		_wrist = lerpf(_wrist, 0.9, up)
+	# the rush of air: hair streams back, the cape trails low behind, fast
+	var rush := smoothstep(0.06, 0.18, k) * (1.0 - smoothstep(0.62, 0.85, k))
+	_push = Vector2(2600.0 * rush * size, -300.0 * rush * size)
+	if ang.has("cape"):
+		_a("cape", lerpf(ang["cape"], 2.15 + 0.12 * sin(time * 38.0), rush))
 	_dust = loop
 	_dust_t = time
 	return r
@@ -1536,6 +1546,13 @@ func _draw_dust() -> void:
 		var y := -ph * (30.0 + 12.0 * float(i % 3)) * size
 		var rad := (10.0 + 26.0 * ph) * size
 		_clang_node.draw_circle(Vector2(x, y), rad, Color(0.86, 0.8, 0.68, 0.45 * (1.0 - ph) * _dust))
+	# grit thrown up by the slide
+	for i in 7:
+		var ph2 := fmod(_dust_t * 2.6 + i * 0.29, 1.0)
+		var px := heel.x - ph2 * (120.0 + 30.0 * float(i % 3)) * size
+		var py := -sin(ph2 * PI) * (40.0 + 15.0 * float(i % 2)) * size
+		var gs := (5.0 + 2.0 * float(i % 3)) * size
+		_clang_node.draw_rect(Rect2(Vector2(px, py) - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, (1.0 - ph2) * _dust))
 	var tor: Sprite2D = parts["torso"]["spr"]
 	for j in 5:
 		var y2 := tor.position.y - (20.0 + 26.0 * j) * size
