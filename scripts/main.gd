@@ -2050,7 +2050,13 @@ func _split(left: Control, right: Control) -> Control:
 func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	h.add_child(framed(img_path, 72))
+	# the portrait fills the whole frame, however tall the quote makes it
+	var fr := framed(img_path, 72)
+	var pic := fr.get_child(0) as TextureRect
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	h.add_child(fr)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(head(title))
@@ -2701,9 +2707,9 @@ func v_smith() -> void:
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
 	if smith_tab == "repair":
-		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
 	else:
-		add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
 	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"]], smith_tab, _smith_set_tab))
 	if smith_tab == "repair":
 		_smith_repair(f)
