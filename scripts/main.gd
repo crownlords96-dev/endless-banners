@@ -3955,6 +3955,7 @@ func _autotest(shots: bool) -> void:
 	_pick_second("knight")
 	if Data.second_cls() != "knight":
 		push_error("second class not set")
+	Data.S["loot"] = null
 	start_battle()
 	battle.p["en"] = 5
 	render_all()
@@ -3984,6 +3985,7 @@ func _autotest(shots: bool) -> void:
 	close_win()
 	Engine.time_scale = 1.0
 	battle.ts_base = 1.0
+	Data.S["loot"] = null
 	start_battle()
 	if battle.move_of("m2").get("id", "") != "heaven_splitter":
 		push_error("move button 2 not set")
@@ -3991,6 +3993,7 @@ func _autotest(shots: bool) -> void:
 	battle.p["x"] = battle.e["x"] - 30.0
 	battle.p["y"] = battle.e["y"]
 	battle.e["cd_until"] = battle.t + 30.0
+	battle.e["st"] = "recover"   # stand still: a Shooters foe would back out of reach
 	render_all()
 	await get_tree().create_timer(0.3).timeout
 	await _shot("35_move_buttons", shots)
@@ -4004,6 +4007,7 @@ func _autotest(shots: bool) -> void:
 		push_error("move did no damage")
 	# the worn weapon effect trails a plain strike
 	if Treasury.fx_id() != "":
+		Data.S["loot"] = null
 		start_battle()
 		battle.p["x"] = battle.e["x"] - 22.0
 		battle.p["y"] = battle.e["y"]
@@ -4038,11 +4042,13 @@ func _autotest(shots: bool) -> void:
 	Moves.learn("sunbolt_sweep")
 	if Moves.rank("sunbolt_sweep") != 1 or not Moves.equipped().has("sunbolt_sweep"):
 		push_error("Sunbolt Sweep not learned/equipped: %s" % str(Moves.equipped()))
+	Data.S["loot"] = null   # spoils from the last test duel would block the new one
 	start_battle()
 	battle.p["en"] = 5
 	battle.p["x"] = battle.e["x"] - 30.0
 	battle.p["y"] = battle.e["y"]
 	battle.e["cd_until"] = battle.t + 30.0
+	battle.e["st"] = "recover"   # stand still: a Shooters foe would back out of reach
 	render_all()
 	await get_tree().create_timer(0.3).timeout
 	var hp_sp: int = battle.e["hp"]
@@ -4057,11 +4063,13 @@ func _autotest(shots: bool) -> void:
 	Moves.learn("cyclone_twirl")
 	if Moves.rank("cyclone_twirl") != 1 or not Moves.equipped().has("cyclone_twirl"):
 		push_error("Cyclone Twirl not learned/equipped: %s" % str(Moves.equipped()))
+	Data.S["loot"] = null   # spoils from the last test duel would block the new one
 	start_battle()
 	battle.p["en"] = 5
 	battle.p["x"] = battle.e["x"] - 30.0
 	battle.p["y"] = battle.e["y"]
 	battle.e["cd_until"] = battle.t + 30.0
+	battle.e["st"] = "recover"   # stand still: a Shooters foe would back out of reach
 	render_all()
 	await get_tree().create_timer(0.3).timeout
 	battle.e["hp"] = int(battle.e["hp"]) * 20   # four hits must not end the fight before the check
@@ -4074,6 +4082,7 @@ func _autotest(shots: bool) -> void:
 	if int(battle.e["hp"]) >= hp_tw:
 		push_error("Cyclone Twirl did no damage")
 	Data.S["cls"] = keep_cls
+	Data.S["loot"] = null
 	start_battle()
 	battle.p["en"] = 5
 	render_all()
@@ -4109,7 +4118,18 @@ func _autotest(shots: bool) -> void:
 		for i in 9:
 			await get_tree().process_frame
 		await _shot("28_fx_%s" % grp[0], shots)
-	# two fingers at once: hold the joystick to the right with one, tap Guard with the other
+	# two fingers at once: hold the joystick to the right with one, tap Guard with the other.
+	# A fresh duel first, so no leftover window (result, spoils) takes the touches.
+	panel = ""
+	overlay.visible = false
+	Data.S["loot"] = null
+	start_battle()
+	battle.p["en"] = 5
+	battle.p["x"] = 40.0
+	battle.e["cd_until"] = battle.t + 30.0
+	battle.e["st"] = "recover"
+	render_all()
+	await get_tree().create_timer(0.3).timeout
 	var px := float(battle.p["x"])
 	var sp: Vector2 = battle.pad.stick_pos()
 	var t0 := InputEventScreenTouch.new()

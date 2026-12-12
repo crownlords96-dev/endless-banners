@@ -10,6 +10,23 @@
 class_name Smear
 extends Node2D
 
+## Filled polygon drawn as a triangle fan with draw_primitive, which never
+## runs Godot's triangulator: smear and trail shapes go flat or cross over
+## when the blade stops, and draw_polygon then logs "triangulation failed".
+static func fan(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray) -> void:
+	var n := pts.size()
+	if n < 3:
+		return
+	var one := cols.size() == 1
+	for i in range(1, n - 1):
+		var tri := PackedVector2Array([pts[0], pts[i], pts[i + 1]])
+		if absf((tri[1] - tri[0]).cross(tri[2] - tri[0])) < 0.01:
+			continue
+		if one:
+			ci.draw_primitive(tri, PackedColorArray([cols[0], cols[0], cols[0]]), PackedVector2Array())
+		else:
+			ci.draw_primitive(tri, PackedColorArray([cols[0], cols[i], cols[i + 1]]), PackedVector2Array())
+
 const LIFE := 0.15          # seconds a swept slice stays visible
 const FIRE_LIFE := 0.42
 const MIN_SPEED := 2.2      # blade lengths per second before a smear shows
@@ -163,7 +180,7 @@ func _draw() -> void:
 			elif _fire > 0.0:
 				c_tip = Color(FLAME.r, FLAME.g, FLAME.b, 0.8 * f)
 				c_base = Color(CRIMSON.r, CRIMSON.g, CRIMSON.b, 0.0)
-			draw_polygon(PackedVector2Array([a[0], a[1], b[1], b[0]]),
+			fan(self, PackedVector2Array([a[0], a[1], b[1], b[0]]),
 				PackedColorArray([c_base, c_tip, c_tip, c_base]))
 		if _fire > 0.0:
 			# a ragged crimson flame edge outside the crescent
@@ -176,8 +193,8 @@ func _draw() -> void:
 				var out: Vector2 = (a2[1] - a2[0]).normalized()
 				var h := (14.0 + 20.0 * absf(sin(_t * 23.0 + i * 1.7))) * f2
 				var m: Vector2 = (a2[1] + b2[1]) * 0.5 + out * h
-				draw_colored_polygon(PackedVector2Array([a2[1], m, b2[1]]), Color(FLAME.r, FLAME.g, FLAME.b, 0.85 * f2))
-				draw_colored_polygon(PackedVector2Array([a2[1], (a2[1] + m) * 0.5 + out * 3.0, b2[1]]), Color(CRIMSON.r, CRIMSON.g, CRIMSON.b, 0.9 * f2))
+				fan(self, PackedVector2Array([a2[1], m, b2[1]]), PackedColorArray([Color(FLAME.r, FLAME.g, FLAME.b, 0.85 * f2)]))
+				fan(self, PackedVector2Array([a2[1], (a2[1] + m) * 0.5 + out * 3.0, b2[1]]), PackedColorArray([Color(CRIMSON.r, CRIMSON.g, CRIMSON.b, 0.9 * f2)]))
 		var pts := PackedVector2Array()
 		for h2 in _hist:
 			pts.append(h2[1])
@@ -220,7 +237,7 @@ func _draw_blade_fire() -> void:
 			])
 			var c := col
 			c.a = (0.92 if layer < 2 else 0.8) * _fire
-			_top.draw_colored_polygon(poly, c)
+			fan(_top, poly, PackedColorArray([c]))
 	var hc := HOT
 	hc.a = 0.7 * _fire
 	_top.draw_line(a, b, hc, 3.0, true)
