@@ -1619,10 +1619,25 @@ func _create_looks() -> void:
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
+	# Castle armory room behind the hero (Yahya's Gemini art, assets/art/ui/create_room.png).
+	var bg := TextureRect.new()
+	bg.texture = tex("res://assets/art/ui/create_room.png")
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(300, 300)
+	stage.clip_contents = true
+	stage.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(tr)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tr.offset_top = 18
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pc.add_child(tr)
+	pc.add_child(stage)
 	add(pc)
 	if pick_cls == "armored":
 		add(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
@@ -1643,6 +1658,12 @@ func _create_looks() -> void:
 				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
 				swi.fill(Color(dict[iid][1]))
 				b.icon = ImageTexture.create_from_image(swi)
+			elif kind == "face" or kind == "beard":
+				# medallion portrait above the name (Yahya's Gemini icons, tools/cut_look_icons.py)
+				b.icon = tex("res://assets/icons/%s_%s.png" % [kind, iid])
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.custom_minimum_size = Vector2(104, 0)
 			r.add_child(b)
 		add(r)
 
