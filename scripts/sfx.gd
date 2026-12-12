@@ -20,7 +20,8 @@ func _ready() -> void:
 	jingle_player.volume_db = -6.0
 	jingle_player.finished.connect(_jingle_done)
 	add_child(jingle_player)
-	for i in 8:
+	_load_bank()
+	for i in 12:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
 		players.append(pl)
@@ -84,12 +85,44 @@ func _mk(parts: Array) -> AudioStreamWAV:
 	w.data = bytes
 	return w
 
+## Recorded-style battle sounds in assets/sfx/<name>_<n>.ogg (tools/make_sfx.py),
+## BANK_VARS takes each; play() picks one at random with a small pitch change so
+## repeated hits never sound the same.
+const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
+	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop"]
+const BANK_VARS := 3
+const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0}
+var bank := {}
+
+func _load_bank() -> void:
+	for n in BANK:
+		var arr: Array = []
+		for v in BANK_VARS:
+			var st = load("res://assets/sfx/%s_%d.ogg" % [n, v + 1])
+			if st != null:
+				arr.append(st)
+		if not arr.is_empty():
+			bank[n] = arr
+
 func play(name: String) -> void:
-	if not Data.sound_on or not streams.has(name):
+	if not Data.sound_on:
+		return
+	var st = null
+	var pitch := 1.0
+	var db := 0.0
+	if bank.has(name):
+		st = (bank[name] as Array).pick_random()
+		pitch = randf_range(0.93, 1.07)
+		db = float(BANK_DB.get(name, 0.0))
+	elif streams.has(name):
+		st = streams[name]
+	else:
 		return
 	var pl: AudioStreamPlayer = players[idx]
 	idx = (idx + 1) % players.size()
-	pl.stream = streams[name]
+	pl.stream = st
+	pl.pitch_scale = pitch
+	pl.volume_db = db
 	pl.play()
 
 # ---------------- music ----------------
