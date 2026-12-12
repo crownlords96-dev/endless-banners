@@ -638,6 +638,12 @@ func _side_btn(icon: String, text: String, cb: Callable, badge := false) -> Butt
 		_badge(b)
 	return b
 
+## No panel and no border behind a side button: just the icon and its label.
+func _bare(b: Button) -> Button:
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	return b
+
 func render_side() -> void:
 	clear(side_l)
 	clear(side_r)
@@ -654,7 +660,7 @@ func render_side() -> void:
 	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
 	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
-	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
+	side_r.add_child(_bare(_side_btn("res://assets/icons/map.png", "Map", v_map)))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
