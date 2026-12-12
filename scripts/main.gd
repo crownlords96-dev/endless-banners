@@ -47,6 +47,7 @@ var pick_cls := "knight"
 var draft_name := ""
 var draft_look := {}
 var draft_sword := "dawn"
+var cr_step := 0  # hero creation page
 var result := {}
 var sb_cache := {}
 var title_bg: TextureRect
@@ -1102,7 +1103,7 @@ func v_title() -> void:
 		r.add_child(btn("Continue: %s · Stage %d" % [Data.S["name"], int(Data.S["stage"])], _continue))
 		r.add_child(btn("New hero", _ask_new, "alt"))
 	else:
-		r.add_child(btn("Create your hero", v_create))
+		r.add_child(btn("Create your hero", v_create.bind(0)))
 	r.add_child(btn("How to play", v_help, "alt"))
 	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
@@ -1241,12 +1242,63 @@ func v_help() -> void:
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
 	add(r)
 
-func v_create() -> void:
+const CR_STEPS := ["Name", "Class", "Look", "Weapon"]
+
+## Hero creation, one page per step: name, class, look, weapon.
+func v_create(step := -1) -> void:
+	if step >= 0:
+		cr_step = step
+	cr_step = clampi(cr_step, 0, CR_STEPS.size() - 1)
 	panel = "create"
-	var c: Dictionary = Data.CL[pick_cls]
 	begin_win(true)
 	add(head("Create your hero"))
-	add(lbl("Hero name", 14, DIM))
+	_cr_steps_bar()
+	match cr_step:
+		0: _cr_name()
+		1: _cr_class()
+		2: _create_looks()
+		3: _cr_weapon()
+	var r := row()
+	if cr_step < CR_STEPS.size() - 1:
+		r.add_child(btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
+	else:
+		r.add_child(btn("Begin the journey", _start_game))
+	r.add_child(btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1), "alt"))
+	add(r)
+
+## Step bar: one medallion per page (Yahya's Gemini icons), current one gold and lit,
+## finished ones ticked green, later ones dimmed.
+func _cr_steps_bar() -> void:
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 6)
+	for i in CR_STEPS.size():
+		if i > 0:
+			var ln := ColorRect.new()
+			ln.color = Color("#8fe08a") if i <= cr_step else Color("#4a5064")
+			ln.custom_minimum_size = Vector2(14, 2)
+			ln.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.add_child(ln)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := img("res://assets/icons/step_%s.png" % String(CR_STEPS[i]).to_lower(), 80 if i == cr_step else 40)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if i > cr_step:
+			ic.modulate = Color(0.55, 0.55, 0.6, 0.85)
+		col.add_child(ic)
+		var tc := GOLD if i == cr_step else (Color("#8fe08a") if i < cr_step else Color("#7d8396"))
+		var t := lbl(("\u2713 " if i < cr_step else "") + String(CR_STEPS[i]).to_upper(), 13, tc, null, false)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(t)
+		col.size_flags_vertical = Control.SIZE_SHRINK_END
+		bar.add_child(col)
+	add(bar)
+	add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
+
+func _cr_name() -> void:
+	add(lbl("What is your hero called?", 16, GOLD))
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 8)
 	var le := LineEdit.new()
@@ -1256,10 +1308,15 @@ func v_create() -> void:
 	le.custom_minimum_size = Vector2(0, 46)
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	le.text_changed.connect(func(tx): draft_name = tx)
-	le.text_submitted.connect(func(_tx): _start_game())
+	le.text_submitted.connect(func(_tx): v_create(1))
 	nr.add_child(le)
 	nr.add_child(btn("Random", _random_name.bind(le), "alt"))
 	add(nr)
+	add(lbl("Leave it empty and the banners will pick a name for you.", 13, DIM))
+
+func _cr_class() -> void:
+	var c: Dictionary = Data.CL[pick_cls]
+	add(lbl("Choose your class", 16, GOLD))
 	var grid := GridContainer.new()
 	grid.columns = 2 if vw() < 700 else 3
 	grid.add_theme_constant_override("h_separation", 8)
@@ -1281,14 +1338,11 @@ func v_create() -> void:
 	add(grid)
 	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
 		c["n"], c["hp"], c["atk"], c["def"], c["sk"], Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
-	_create_looks()
+
+func _cr_weapon() -> void:
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
 	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""))
-	var r := row()
-	r.add_child(btn("Begin the journey", _start_game))
-	r.add_child(btn("Back", v_title, "alt"))
-	add(r)
 
 ## New heroes pick their looks: face, beard (optional), hair and outfit colours.
 func _create_looks() -> void:
@@ -4024,7 +4078,7 @@ func _open_bag() -> void:
 
 func _new_confirmed() -> void:
 	draft_name = ""
-	v_create()
+	v_create(0)
 
 func _random_name(le: LineEdit) -> void:
 	draft_name = Data.pick(Data.NAMES)
@@ -4295,9 +4349,13 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot("01_title", shots)
 	Data.wipe()
-	v_create()
+	v_create(0)
 	await _shot("02_create", shots)
 	pick_cls = "knight"
+	v_create(1)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("02a_create_class", shots)
+	v_create(2)
 	_draft_look("face", "arab")
 	_draft_look("beard", "full")
 	await get_tree().process_frame
@@ -4310,18 +4368,18 @@ func _autotest(shots: bool) -> void:
 	await _shot("02c_create_look_somali", shots)
 	draft_look = {}
 	pick_cls = "infantry"
-	v_create()
+	v_create(3)
 	_pick_sword_create("damascus")
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
 	await _shot("34_sword_pick", shots)
 	pick_cls = "knight"
-	v_create()
+	v_create(3)
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
 	await _shot("34b_lance_pick", shots)
 	pick_cls = "shooters"
-	v_create()
+	v_create(3)
 	_pick_sword_create("night")
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
