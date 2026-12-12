@@ -51,6 +51,7 @@ var kill_flash := -100.0  # time of the killing blow (white flash)
 ## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
 ## recover (Rig.impact), so the reaction runs a little longer than before.
 const HIT_T := 0.42
+const STAG_T := 1.3      # heavy-hit reaction: flinch/skid/stagger in the first half, knee drop in the second
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
 var hero_tex: Texture2D   # portraits for the class frames at the top
 var foe_tex: Texture2D
@@ -508,6 +509,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
 	if heavy:
 		tg["hh"] = t
+		# a crushing blow drops the foe to one knee for a beat
+		tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (bool(r["crit"]) or frac > 0.2)
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
 	if tg["hp"] > 0:
@@ -526,6 +529,15 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Which blow of a sword chain the unit's rig plays next (0 chop, 1 rising
+## slash, 2 jump smash, 3 charged thrust). Returns it, or -1 without a sword rig.
+func _swing(u: Dictionary, n: int) -> int:
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	if s == null or s.rig == null or not s.has_rig() or s.rig.kind != "sword" or s.rig.sig != "":
+		return -1
+	s.rig.swing = n
+	return n
 
 ## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
@@ -755,6 +767,15 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		else:
 			a["ld"] = 5.0 * sc
 			a["ldur"] = 0.34
+			# sword chain (Yahya's combo sheet): chop, rising slash, jump
+			# smash; a heavy is the charged thrust
+			var sw := 3 if act == "heavy" else (int(a.get("chain", -1)) + 1) % 3
+			if act != "heavy":
+				if t - float(a.get("chain_t", -100.0)) > 1.4:
+					sw = 0
+				a["chain"] = sw
+				a["chain_t"] = t
+			sw = _swing(a, sw)
 			a["lunge"] = t
 			# Crown Treasury weapon effect: the swing leaves the effect's trail
 			var wfx := _wfx(a)
@@ -762,6 +783,12 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
 			Sfx.play("swing")
 			await _wait(0.17)
+			if sw == 2 and a["hp"] > 0:
+				# the smash lands: dust both ways and a shock ring
+				_dust(a, 1.0, 6)
+				_dust(a, -1.0, 6)
+				_fx("ring", a, {}, "feet")
+				shake = maxf(shake, 4.0)
 			# the weapon effect flashes at the tip as the blow lands
 			var sg := _sig(a)
 			if sg != "" and wfx != "" and a["hp"] > 0:
@@ -1273,6 +1300,10 @@ func _zone_centre(z: Dictionary) -> Vector2:
 
 func _foe_tick(delta: float) -> void:
 	var st := String(e["st"])
+	if e.get("hk", false) and t - float(e.get("hh", -100.0)) < STAG_T and st != "wind" and st != "strike":
+		# down on one knee: no walking or new attacks until he is up
+		e["moving"] = false
+		return
 	if st == "wind":
 		if t - float(e["st_t"]) >= float(e["wind"]):
 			e["st"] = "strike"
@@ -1381,6 +1412,7 @@ func _foe_strike() -> void:
 		else:
 			e["ld"] = 6.0 * sc
 			e["ldur"] = 0.34
+			_swing(e, randi() % 3)
 			e["lunge"] = t
 			Sfx.play("swing")
 			await _wait(0.15)
@@ -1700,8 +1732,8 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
-		elif hh >= 0.0 and hh < HIT_T * 1.5:
-			s.pose("hit", hh / (HIT_T * 1.5), t)
+		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5):
+			s.pose("stagger", hh / STAG_T, t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
 		elif other["hp"] <= 0:
