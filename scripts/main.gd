@@ -525,42 +525,81 @@ func render_hud() -> void:
 	var r1 := HBoxContainer.new()
 	r1.add_theme_constant_override("separation", 8)
 	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# avatar with level and power
+	# profile card (Yahya: bigger portrait, clearer details): brown card, framed
+	# portrait on the left, hero name, level with XP bar and power on the right
+	var card := PanelContainer.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color("#3d2412c8")
+	cs.border_color = Color("#a8743c")
+	cs.set_border_width_all(2)
+	cs.set_corner_radius_all(12)
+	cs.content_margin_left = 4
+	cs.content_margin_top = 4
+	cs.content_margin_bottom = 4
+	cs.content_margin_right = 10
+	cs.shadow_color = Color(0.08, 0.04, 0.01, 0.55)
+	cs.shadow_size = 6
+	cs.shadow_offset = Vector2(0, 3)
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 8)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var av := Button.new()
 	var avs := StyleBoxFlat.new()
-	avs.bg_color = Color("#2a1f3a")
-	avs.border_color = Color("#ffffff")
+	avs.bg_color = Color("#24160c")
 	avs.set_border_width_all(3)
-	avs.set_corner_radius_all(32)
-	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.5)
-	avs.shadow_size = 6
-	avs.set_content_margin_all(4)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		av.add_theme_stylebox_override(st, avs)
+	avs.set_corner_radius_all(10)
+	avs.set_content_margin_all(3)
 	var prof := Social.me()
 	avs.border_color = Color(String(Social.frame_def(String(prof["frame"]))["c"]))
+	for st in ["normal", "hover", "pressed", "focus"]:
+		av.add_theme_stylebox_override(st, avs)
 	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
-	av.custom_minimum_size = Vector2(60, 60)
+	av.custom_minimum_size = Vector2(72, 72)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
 		_badge(av)
-	r1.add_child(av)
+	ch.add_child(av)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
+	lv.add_theme_constant_override("separation", 3)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lv.custom_minimum_size.x = 104
+	lv.custom_minimum_size.x = 96
+	var nm := lbl(String(S.get("name", "Hero")), 15, Color("#fff1d0"), F_BODY, false)
+	nm.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	nm.add_theme_constant_override("outline_size", 3)
+	nm.clip_text = true
+	nm.custom_minimum_size.x = 96
+	lv.add_child(nm)
 	var lr := HBoxContainer.new()
-	lr.add_child(_pill_icon("res://assets/icons/guard.png", "%d" % int(S["lvl"]), Color("#5b8cff")))
+	lr.add_theme_constant_override("separation", 5)
+	var lvl_l := lbl("Lv %d" % int(S["lvl"]), 13, Color("#9cc4ff"), F_BODY, false)
+	lvl_l.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	lvl_l.add_theme_constant_override("outline_size", 3)
+	lr.add_child(lvl_l)
 	var xb := bar(S["xp"], Data.xp_need(S["lvl"]), "", "xp")
-	xb.custom_minimum_size = Vector2(52, 12)
+	xb.custom_minimum_size = Vector2(50, 10)
 	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lr.add_child(xb)
 	lv.add_child(lr)
-	lv.add_child(_pill_icon("res://assets/icons/heavy.png", _short(Data.power()), Color("#cfc6ea")))
-	r1.add_child(lv)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 4)
+	pr.add_child(img("res://assets/icons/power.png", 20))
+	var pw := lbl(_short(Data.power()), 14, GOLD, F_BODY, false)
+	pw.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	pw.add_theme_constant_override("outline_size", 3)
+	pr.add_child(pw)
+	var pt := lbl("Power", 11, Color("#d9b98a"), F_BODY, false)
+	pt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pr.add_child(pt)
+	lv.add_child(pr)
+	ch.add_child(lv)
+	card.add_child(ch)
+	r1.add_child(card)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -568,33 +607,42 @@ func render_hud() -> void:
 	var gems := 0
 	for g in S.get("gems", {}):
 		gems += int(S["gems"][g])
-	var gp := ButtonFx.style(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
 	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
 	gear.custom_minimum_size = Vector2(40, 40)
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
 	top.add_child(r1)
-	# stage banner
+	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
 	var f: Dictionary = S["foe"]
-	var ban := PanelContainer.new()
-	ban.add_theme_stylebox_override("panel", sb("#14806a", "#3ee0b4", 2, 8))
+	var ban := Control.new()
+	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
 	ban.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ban.custom_minimum_size.x = minf(300.0, vw() - 40.0)
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bt := TextureRect.new()
+	bt.texture = tex("res://assets/art/ui/stage_banner.png")
+	bt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bt.stretch_mode = TextureRect.STRETCH_SCALE
+	bt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ban.add_child(bt)
 	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 2)
-	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 17, Color.WHITE, F_BODY, false)
+	bv.add_theme_constant_override("separation", 0)
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.position = Vector2(40, 33)  # the parchment strip: x 40..280, y 32..64
+	bv.size = Vector2(240, 34)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 15, Color("#4a2410"), F_BODY, false)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t1.add_theme_color_override("font_outline_color", Color("#0b2a24"))
-	t1.add_theme_constant_override("outline_size", 4)
 	bv.add_child(t1)
 	var to_boss := 5 - ((int(S["stage"]) - 1) % 5) - 1
-	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 13, GOLD if f["boss"] else Color("#c9ffe9"), F_BODY, false)
+	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 12, Color("#b0201a") if f["boss"] else Color("#7a4a26"), F_BODY, false)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(t2)
 	ban.add_child(bv)
@@ -697,7 +745,6 @@ func render_side() -> void:
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/arena.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
-	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/style.png", "Style", v_wardrobe))
@@ -790,14 +837,24 @@ func render_bottom() -> void:
 		var tabs := HBoxContainer.new()
 		tabs.add_theme_constant_override("separation", 4)
 		var tp := PanelContainer.new()
-		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+		# Yahya: brown bar with a drop shadow under it
+		var tps := StyleBoxFlat.new()
+		tps.bg_color = Color("#3d2412b8")
+		tps.border_color = Color("#a8743c")
+		tps.set_border_width_all(2)
+		tps.set_corner_radius_all(10)
+		tps.set_content_margin_all(6)
+		tps.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
+		tps.shadow_size = 8
+		tps.shadow_offset = Vector2(0, 4)
+		tp.add_theme_stylebox_override("panel", tps)
 		tp.add_child(tabs)
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
-		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
+		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
 
@@ -821,28 +878,29 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 	b.text = text
 	b.add_theme_font_override("font", F_HEAD_B if big else F_BODY)
 	b.add_theme_font_size_override("font_size", 14 if big else 12)
-	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#cfc6ea"))
-	b.add_theme_color_override("font_outline_color", Color("#2a1650"))
-	b.add_theme_constant_override("outline_size", 4 if big else 0)
+	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#f3e3c3"))
+	b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+	b.add_theme_constant_override("outline_size", 4 if big else 3)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.5 if big else 1.0
 	b.custom_minimum_size = Vector2(0, 74 if big else 62)
 	if big:
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color("#8b5cf6")
-		bs.border_color = Color("#d9c8ff")
+		bs.bg_color = Color("#7a4a26")  # Yahya: brown, to match the PVP fort icon
+		bs.border_color = Color("#e8c27a")
 		bs.set_border_width_all(3)
 		bs.set_corner_radius_all(14)
-		bs.shadow_color = Color(0.6, 0.4, 1.0, 0.55)
+		bs.shadow_color = Color(0.85, 0.55, 0.2, 0.5)
 		bs.shadow_size = 10
 		bs.set_content_margin_all(6)
 		for k in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(k, bs)
 	else:
-		b.add_theme_stylebox_override("normal", sb("#141821", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
-		b.add_theme_stylebox_override("pressed", sb("#0e1118", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("focus", sb("#141821", "#3a3f4e", 2, 6))
+		# Yahya: see-through brown, to sit with the brown PVP tab
+		b.add_theme_stylebox_override("normal", sb("#6b4220a0", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#7a4a26c0", "#e8c27a", 2, 6))
+		b.add_theme_stylebox_override("pressed", sb("#4a2c14c8", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("focus", sb("#6b4220a0", "#c8955580", 2, 6))
 	b.pressed.connect(_on_btn.bind(cb))
 	ButtonFx.style(b, "sink" if big else "pop", "border" if big else "")
 	if badge:
