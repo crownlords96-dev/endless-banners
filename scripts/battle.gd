@@ -112,6 +112,10 @@ func start(foe: Dictionary) -> void:
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
 	p["moves"] = Moves.equipped()
+	# an Ascendant champion's trait (Moves.TRAITS)
+	p["trait"] = Moves.champ()
+	if p["trait"] == "sable":
+		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
 	busy = false
 	over = false
@@ -375,6 +379,10 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.4
 	if au.has("giant") and tg["boss"]:
 		d *= 1.25
+	if String(a.get("trait", "")) == "morvane" and tg["hp"] < tg["max"] * 0.5:
+		d *= 1.25
+	if String(tg.get("trait", "")) == "tharok":
+		d *= 0.85
 	var blocked: bool = tg["immune"]
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
@@ -439,11 +447,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
 	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
 	var pos := _upos(tg)
-	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else Color("#ffe0c0")})
 	var att: Dictionary = p if tg["side"] == "e" else e
+	var wfx := _wfx(att)
+	var spc := Treasury.fx_hit(wfx) if wfx != "" else Color("#ffe0c0")
+	for i in 16:
+		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else spc})
 	var ael := String(att.get("el", ""))
-	var scol: String = Data.ELEM[ael]["c"] if ael != "" else "#ffffff"
+	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
 	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
@@ -614,14 +624,37 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			await _wait(0.34 * 0.6)
 			pa = _upos(a)
 			pt = _upos(tg)
-			arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22})
+			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
+			if _wfx(a) != "":
+				ar["fx"] = _wfx(a)
+			if _sig(a) == "orb":
+				# Sable's eye-staff looses a blood-moon orb from its head
+				var tp := _tip(a)
+				ar["a"] = Vector2(tp.x, tp.y)
+				ar["orb"] = true
+				ar["d"] = 0.26
+			arrows.append(ar)
 			Sfx.play("bow")
 			await _wait(0.22)
 		else:
 			a["ld"] = 5.0 * sc
 			a["lunge"] = t
+			# Crown Treasury weapon effect: the swing leaves the effect's trail
+			var wfx := _wfx(a)
+			if wfx != "" and (a.get("mp", {}) as Dictionary).is_empty():
+				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
 			Sfx.play("swing")
 			await _wait(0.17)
+			# the weapon effect flashes at the tip as the blow lands
+			var sg := _sig(a)
+			if sg != "" and wfx != "" and a["hp"] > 0:
+				_sig_fx(a, tg, sg, wfx, dir, act == "heavy")
+			elif wfx != "" and a["hp"] > 0:
+				var wk := String(Data.CL[c]["wt"])
+				if wk in ["Spear", "Lance"]:
+					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
+				else:
+					_fx_at("crescent", _tip(a) + Vector2(-dir * 10.0 * sc, 0.0), {"pal": "fx:" + wfx, "up": act == "heavy", "dir": dir, "faint": true})
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
@@ -630,6 +663,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if act == "strike" and r["d"] > 0:
+				var ex: int = await _trait_strike(a, tg, mult, ig, dir)
+				dealt += ex
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 		await _wait(0.12 if hits > 1 else 0.2)
@@ -665,7 +701,7 @@ func _do_move(act: String) -> void:
 	p["seq"] = []
 	combo_now = ""
 	log_lines.append("You use %s." % String(mv["n"]))
-	_float(p, String(mv["n"]), Color("#8fd8ff") if String(mv["fx"]) == "water" else Color("#fff27a"), true)
+	_float(p, String(mv["n"]), Moves.color(String(mv["id"])), true)
 	changed.emit()
 	await _move_attack(p, e, mv)
 	busy = false
@@ -780,7 +816,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			"fan": _fx_at("fan", tip, {"pal": pal, "n": i, "dir": dir, "len": maxf(18.0, absf(to.x) + 2.0) if bool(mv.get("ranged", false)) else 18.0})
 			"rise": _fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
 			"slam":
-				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#8fd8ff" if pal == "water" else "#fff27a"})
+				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#" + Moves.color(String(mv["id"])).to_html(false)})
 				shake = maxf(shake, 6.0)
 			"sky":
 				_fx("skybolt", tg, {"pal": pal}, "feet")
@@ -860,6 +896,74 @@ func _tip(u: Dictionary) -> Vector2:
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
 
+## The hero's worn Crown Treasury weapon effect ("" for none or for the foe).
+func _wfx(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	return Treasury.fx_id()
+
+## The signature strike of the champion the hero wears ("twin", "orb"...), "" if none.
+func _sig(u: Dictionary) -> String:
+	if String(u.get("side", "")) != "p":
+		return ""
+	var ch := Treasury.champion()
+	return String(Treasury.LEADERS[ch]["sig"]) if ch != "" else ""
+
+## Champion traits that ride on a landed Strike: Ashkar's second sickle,
+## Nox's falling star every fourth Strike. Returns the extra damage dealt.
+func _trait_strike(a: Dictionary, tg: Dictionary, mult: float, ig: bool, dir: float) -> int:
+	var tr := String(a.get("trait", ""))
+	if tr == "" or tg["hp"] <= 0:
+		return 0
+	match tr:
+		"ashkar":
+			await _wait(0.08)
+			if tg["hp"] <= 0 or a["hp"] <= 0:
+				return 0
+			_fx_at("crescent", _tip(a) + Vector2(-dir * 6.0 * _sc(), -2.0 * _sc()), {"pal": "fx:spirit", "up": true, "dir": dir})
+			var r := _dmg(a, tg, mult * 0.5, ig)
+			_impact(tg, r)
+			return int(r["d"])
+		"nox":
+			a["stars"] = int(a.get("stars", 0)) + 1
+			if int(a["stars"]) % 4 != 0:
+				return 0
+			_fx("skybolt", tg, {"pal": "fx:comet"}, "feet")
+			shake = maxf(shake, 5.0)
+			_float(tg, "Starfall", Treasury.fx_hit("comet"), true)
+			await _wait(0.1)
+			if tg["hp"] <= 0:
+				return 0
+			var r2 := _dmg(a, tg, 0.9, true)
+			_impact(tg, r2)
+			return int(r2["d"])
+	return 0
+
+## A champion's signature effect as their blow lands.
+func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float, heavy: bool) -> void:
+	var sc := _sc()
+	var pal := "fx:" + wfx
+	var hit := Treasury.fx_hit(wfx)
+	var tip := _tip(a)
+	match sg:
+		"twin":
+			# two spirit-flame crescents crossing in an X
+			_fx_at("crescent", tip + Vector2(-dir * 8.0 * sc, 0.0), {"pal": pal, "dir": dir})
+			_fx_at("crescent", tip + Vector2(-dir * 4.0 * sc, -2.0 * sc), {"pal": pal, "up": true, "dir": dir})
+		"comet":
+			# the glaive drives a comet into the foe
+			_fx_at("thrust", tip, {"pal": pal, "dir": dir})
+			_fx("burst", tg, {"c": hit})
+		"reap":
+			# a wide green reaping arc and a puff of venom on the foe
+			_fx_at("crescent", tip + Vector2(-dir * 10.0 * sc, 0.0), {"pal": pal, "down": true, "dir": dir})
+			_fx("smoke", tg, {"c": hit})
+		"quake":
+			# the cleaver hits the sand and a wave of burning dust rolls on
+			var pa := _upos(a)
+			_fx_at("wave", Vector2(tip.x, pa.y - sc), {"pal": pal, "dir": dir, "to": Vector2(dir * 34.0, 0.0)})
+			shake = maxf(shake, 4.0 if heavy else 3.0)
+
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
 func _track_tip(u: Dictionary) -> void:
 	var tr: Dictionary = u.get("trail", {})
@@ -870,7 +974,11 @@ func _track_tip(u: Dictionary) -> void:
 	# only a real blade, spear or hammer leaves a trail (not a bow, not art without a rig)
 	var mp: Dictionary = u.get("mp", {})
 	var on := false
-	if not mp.is_empty() and rig != null and String(rig.kind) != "bow":
+	var lk := (t - float(u["lunge"])) / 0.34
+	var basic := bool(tr.get("basic", false)) and mp.is_empty() and lk >= 0.0 and lk < 1.0
+	if basic and rig != null and String(rig.kind) != "bow":
+		on = lk >= 0.25 and lk <= 0.75
+	elif not mp.is_empty() and rig != null and String(rig.kind) != "bow":
 		# only the striking part of the pose, not the wind-up or the pull back
 		var mk := (t - float(mp["t0"])) / float(mp["d"])
 		var win: Array = {"attack": [0.3, 0.7], "slam": [0.4, 0.75], "rise": [0.1, 0.85], "thrust": [0.0, 0.6], "spin": [0.0, 1.0]}.get(String(mp["n"]), [2.0, 2.0])
@@ -884,7 +992,7 @@ func _track_tip(u: Dictionary) -> void:
 		pts.pop_front()
 	var pc := _upos(u)
 	vfx.trails[u["side"]] = {"pts": pts, "pal": tr["pal"], "w": tr["w"], "sc": _sc(), "t": t, "c": Vector2(pc.x, pc.y - 18.0 * pc.z)}
-	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty():
+	if pts.is_empty() and (u.get("mp", {}) as Dictionary).is_empty() and not basic:
 		u["trail"] = {}
 		vfx.trails.erase(u["side"])
 
@@ -1337,7 +1445,7 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
-	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"])
+	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
 func _draw() -> void:
@@ -1443,16 +1551,72 @@ func _draw_units() -> void:
 		if u["buff"] > 0:
 			draw_rect(Rect2(pos.x - 8 * sc, pos.y - 21 * sc, 16 * sc, 22 * sc), Color(0.95, 0.69, 0.23, 0.18))
 	for ar in arrows:
-		var k: float = (t - ar["t0"]) / ar["d"]
-		var q: Vector2 = ar["a"].lerp(ar["b"], k)
-		q.y -= sin(k * PI) * 12.0
-		var d := signf(ar["b"].x - ar["a"].x)
-		# a short white streak behind the arrow
-		draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
-		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
-		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
+		if ar.get("orb", false):
+			# a glowing orb with a short tail, no arc; gone when it lands
+			var k: float = (t - ar["t0"]) / ar["d"]
+			if k > 1.0:
+				continue
+			var q: Vector2 = ar["a"].lerp(ar["b"], k)
+			var op := Treasury.fx_pal(String(ar.get("fx", "bloodmoon")))
+			for i in 5:
+				var tq: Vector2 = ar["a"].lerp(ar["b"], maxf(0.0, k - i * 0.05))
+				var rr := 4.0 - i * 0.6
+				draw_circle(tq, rr + 2.0, Color(op[3], 0.25 * (1.0 - i / 5.0)))
+				draw_circle(tq, rr, Color(op[2], 0.6 * (1.0 - i / 5.0)))
+			draw_circle(q, 6.0, Color(op[3], 0.45))
+			draw_circle(q, 4.0, op[2])
+			draw_circle(q, 2.0, op[0])
+			continue
+		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
+## How long an arrow stays stuck where it landed, shaking, before it goes.
+const ARROW_STICK := 0.4
+const ARROW_ARC := 12.0
+
+func _arrow_at(ar: Dictionary, k: float) -> Vector2:
+	var q: Vector2 = ar["a"].lerp(ar["b"], k)
+	q.y -= sin(k * PI) * ARROW_ARC
+	return q
+
+## An arrow in flight: almost one frame of travel, so it is drawn as a long
+## smear along its arc, nose along the path. When it lands it sticks and
+## shivers (the follow-through), then fades.
+func _draw_arrow(ar: Dictionary) -> void:
+	var age: float = t - ar["t0"]
+	var dur: float = ar["d"]
+	var k := minf(1.0, age / dur)
+	var q := _arrow_at(ar, k)
+	var span: Vector2 = ar["b"] - ar["a"]
+	var tg := (span + Vector2(0, -ARROW_ARC * PI * cos(k * PI))).normalized()
+	var al := 1.0
+	if age > dur:
+		# stuck: the tail wags round the point, less and less
+		var s := (age - dur) / ARROW_STICK
+		tg = tg.rotated(sin(s * 34.0) * 0.45 * pow(1.0 - s, 1.5))
+		al = 1.0 - smoothstep(0.7, 1.0, s)
+	else:
+		# the smear: the path just flown, fading back to the bow
+		var k0 := maxf(0.0, k - 0.45)
+		for i in 6:
+			var u0 := lerpf(k0, k, float(i) / 6.0)
+			var u1 := lerpf(k0, k, float(i + 1) / 6.0)
+			var a0 := _arrow_at(ar, u0)
+			var a1 := _arrow_at(ar, u1)
+			if ar.has("fx"):
+				# the worn weapon effect tints the smear
+				var fp := Treasury.fx_pal(String(ar["fx"]))
+				draw_line(a0, a1, Color(fp[3], 0.1 + 0.08 * float(i)), 3.0)
+				draw_line(a0, a1, Color(fp[1], 0.15 + 0.12 * float(i)), 1.0)
+			else:
+				draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	var tail := q - tg * 9.0
+	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
+	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
+	var sd := Vector2(-tg.y, tg.x)
+	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
+	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
