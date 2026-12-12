@@ -1085,7 +1085,7 @@ func begin_win(wide := false) -> void:
 	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
-	win.add_theme_stylebox_override("panel", Frames.window())
+	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -1096,6 +1096,22 @@ func begin_win(wide := false) -> void:
 	if panel != fx_panel:
 		fx_panel = panel
 		_win_entrance.call_deferred(panel)
+
+## Yahya: hero creation window = see-through brown with a gold frame (window only, buttons unchanged).
+var _brown_sb: StyleBoxFlat
+func _brown_win() -> StyleBoxFlat:
+	if _brown_sb == null:
+		_brown_sb = StyleBoxFlat.new()
+		_brown_sb.bg_color = Color("#3d2412a8")
+		_brown_sb.border_color = Color("#e0a83a")
+		_brown_sb.set_border_width_all(3)
+		_brown_sb.set_corner_radius_all(12)
+		_brown_sb.set_content_margin_all(22)
+		_brown_sb.content_margin_top = 26
+		_brown_sb.shadow_color = Color(0.08, 0.04, 0.01, 0.55)
+		_brown_sb.shadow_size = 10
+		_brown_sb.shadow_offset = Vector2(0, 4)
+	return _brown_sb
 
 func _relayout_win() -> void:
 	var vc := win.get_parent() as Control
@@ -1518,7 +1534,7 @@ func v_create(step := -1) -> void:
 	cr_step = clampi(cr_step, 0, CR_STEPS.size() - 1)
 	panel = "create"
 	begin_win(true)
-	add(head("Create your hero"))
+	_cr_title("Create your hero")
 	_cr_steps_bar()
 	match cr_step:
 		0: _cr_name()
@@ -1527,11 +1543,42 @@ func v_create(step := -1) -> void:
 		3: _cr_weapon()
 	var r := row()
 	if cr_step < CR_STEPS.size() - 1:
-		r.add_child(btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
+		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
-		r.add_child(btn("Begin the journey", _start_game))
-	r.add_child(btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1), "alt"))
+		r.add_child(_cr_btn("Begin the journey", _start_game))
+	r.add_child(_cr_btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1)))
 	add(r)
+
+## Yahya's crowned red ribbon (Gemini art, assets/art/ui/title_ribbon.png) under the window title.
+func _cr_title(text: String) -> void:
+	var st := Control.new()
+	st.custom_minimum_size = Vector2(0, 116)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rb := TextureRect.new()
+	rb.texture = tex("res://assets/art/ui/title_ribbon.png")
+	rb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	rb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.add_child(rb)
+	rb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := lbl(text.to_upper(), 22, Color("#fff1c8"), F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_outline_color", Color("#4a1206"))
+	t.add_theme_constant_override("outline_size", 6)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.add_child(t)
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	t.offset_top = 4
+	add(st)
+
+## Yahya: creation buttons use his gold plate (same as the title menu) with its shine.
+func _cr_btn(text: String, cb: Callable) -> Button:
+	var b := btn(text, cb, "gold")
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.custom_minimum_size = Vector2(maxf(124.0, 30.0 + 11.0 * text.length()), 46)
+	return b
 
 ## Step bar: one medallion per page (Yahya's Gemini icons), current one gold and lit,
 ## finished ones ticked green, later ones dimmed.
@@ -1577,7 +1624,7 @@ func _cr_name() -> void:
 	le.text_changed.connect(func(tx): draft_name = tx)
 	le.text_submitted.connect(func(_tx): v_create(1))
 	nr.add_child(le)
-	nr.add_child(btn("Random", _random_name.bind(le), "alt"))
+	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
 	add(lbl("Leave it empty and the banners will pick a name for you.", 13, DIM))
 
@@ -1590,11 +1637,12 @@ func _cr_class() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	for k in Data.ORDER:
 		var b := Button.new()
-		b.icon = tex("res://assets/portraits/%s.png" % k)
-		b.expand_icon = true
+		# Yahya's Gemini class medallions (same as the store chips, tools/cut_class_icons.py)
+		b.icon = tex("res://assets/icons/%s.png" % k)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		b.text = Data.CL[k]["n"].to_upper()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 64)
+		b.custom_minimum_size = Vector2(0, 84)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var on: bool = k == pick_cls
 		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
@@ -1603,13 +1651,134 @@ func _cr_class() -> void:
 		b.pressed.connect(_tap_ok.bind(_pick_class.bind(k)))
 		grid.add_child(b)
 	add(grid)
-	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
-		c["n"], c["hp"], c["atk"], c["def"], c["sk"], Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	_cr_class_info(c)
+
+## Class card with Yahya's stat icons (assets/icons/stat_*.png, tools/cut_look_icons.py).
+func _cr_class_info(c: Dictionary) -> void:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	v.add_child(lbl(String(c["n"]).to_upper(), 18, GOLD, F_HEAD_B, false))
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 14)
+	for st in [["hp", "HP", c["hp"]], ["atk", "ATK", c["atk"]], ["def", "DEF", c["def"]]]:
+		r1.add_child(_stat_chip(String(st[0]), "%s [b]%d[/b]" % [st[1], int(st[2])]))
+	v.add_child(r1)
+	v.add_child(_stat_chip("skill", "Skill: [color=#f2b03a]%s[/color]" % c["sk"]))
+	var r2 := HFlowContainer.new()
+	r2.add_theme_constant_override("h_separation", 14)
+	r2.add_child(_stat_chip("beats", "Beats [color=#8fe08a]%s[/color]" % Data.CL[Data.BEATS[pick_cls]]["n"]))
+	r2.add_child(_stat_chip("weak", "Weak to [color=#ff7a66]%s[/color]" % Data.CL[Data.LOSES[pick_cls]]["n"]))
+	v.add_child(r2)
+	add(pc)
+
+func _stat_chip(icon: String, bb: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var ic := img("res://assets/icons/stat_%s.png" % icon, 24)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var t := rt(bb, 15)
+	t.autowrap_mode = TextServer.AUTOWRAP_OFF
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	return h
 
 func _cr_weapon() -> void:
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
-	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""))
+	add(lbl("Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""), 16, GOLD))
+	_weapon_carousel(_pick_sword_create)
+
+## Yahya: weapon pick as a carousel: one big weapon in the middle, gold arrows and
+## swipe to change, its card under it and a strip of small icons to jump.
+func _weapon_carousel(cb: Callable) -> void:
+	var list: Array = Data.arm_list(pick_cls)
+	if list.is_empty():
+		return
+	var cur := 0
+	for i in list.size():
+		if String(list[i]["id"]) == draft_sword:
+			cur = i
+	var w: Dictionary = list[cur]
+	var prev_id := String(list[(cur - 1 + list.size()) % list.size()]["id"])
+	var next_id := String(list[(cur + 1) % list.size()]["id"])
+	var square: bool = pick_cls == "shooters"
+	# stage
+	var row_c := HBoxContainer.new()
+	row_c.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_c.add_theme_constant_override("separation", 8)
+	var lb := _cr_btn("<", cb.bind(prev_id))
+	lb.custom_minimum_size = Vector2(52, 52)
+	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_c.add_child(lb)
+	var stage := PanelContainer.new()
+	var col := Color(String(w["c"]))
+	stage.add_theme_stylebox_override("panel", sb("#%s" % col.darkened(0.8).to_html(false), "#f2b03a", 2, 10))
+	stage.custom_minimum_size = Vector2(180, 210)
+	var ic := img(Data.arm_icon(w), 0)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.custom_minimum_size = Vector2(170, 200) if not square else Vector2(170, 170)
+	stage.add_child(ic)
+	var drag := {"x": 0.0, "on": false}
+	stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				drag["x"] = ev.position.x
+				drag["on"] = true
+			elif drag["on"]:
+				drag["on"] = false
+				var dx: float = ev.position.x - float(drag["x"])
+				if dx < -40.0:
+					cb.call(next_id)
+				elif dx > 40.0:
+					cb.call(prev_id))
+	row_c.add_child(stage)
+	var rb := _cr_btn(">", cb.bind(next_id))
+	rb.custom_minimum_size = Vector2(52, 52)
+	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_c.add_child(rb)
+	add(row_c)
+	var nm := lbl(String(w["n"]), 18, Color("#fff1c8"), F_HEAD_B, false)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(nm)
+	var cnt := lbl("%d / %d" % [cur + 1, list.size()], 13, DIM, null, false)
+	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(cnt)
+	add(_sword_card(w, 1))
+	# strip of small icons
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, 70 if not square else 62)
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 5)
+	sc.add_child(strip)
+	for i in list.size():
+		var it: Dictionary = list[i]
+		var on := i == cur
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(54, 54) if square else Vector2(32, 62)
+		b.tooltip_text = String(it["n"])
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb("#2a1a0e" if not on else "#5a3a14", "#f2b03a" if on else "#5a4028", 2, 4))
+		var t := img(Data.arm_icon(it), 0)
+		t.custom_minimum_size = Vector2.ZERO
+		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		t.offset_left = 3; t.offset_right = -3; t.offset_top = 3; t.offset_bottom = -3
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not on:
+			t.modulate = Color(0.75, 0.75, 0.8)
+		b.add_child(t)
+		b.pressed.connect(_tap_ok.bind(cb.bind(String(it["id"]))))
+		strip.add_child(b)
+	add(sc)
+	# keep the chosen icon in view
+	var target := maxf(0.0, cur * ((54.0 if square else 32.0) + 5.0) - 120.0)
+	(func() -> void: sc.scroll_horizontal = int(target)).call_deferred()
 
 ## New heroes pick their looks: face, beard (optional), hair and outfit colours.
 func _create_looks() -> void:
