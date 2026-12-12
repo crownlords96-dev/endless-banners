@@ -1131,14 +1131,35 @@ func v_create(step := -1) -> void:
 	r.add_child(btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1), "alt"))
 	add(r)
 
+## Step bar: one medallion per page (Yahya's Gemini icons), current one gold and lit,
+## finished ones ticked green, later ones dimmed.
 func _cr_steps_bar() -> void:
-	var parts: Array[String] = []
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 6)
 	for i in CR_STEPS.size():
-		var col := "#f2b03a" if i == cr_step else ("#8fe08a" if i < cr_step else "#7d8396")
-		var mark := "\u2713 " if i < cr_step else "%d " % (i + 1)
-		parts.append("[color=%s]%s%s[/color]" % [col, mark, String(CR_STEPS[i]).to_upper()])
-	var t := rt("[center]" + "  [color=#4a5064]\u2014[/color]  ".join(parts) + "[/center]", 15)
-	add(t)
+		if i > 0:
+			var ln := ColorRect.new()
+			ln.color = Color("#8fe08a") if i <= cr_step else Color("#4a5064")
+			ln.custom_minimum_size = Vector2(14, 2)
+			ln.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.add_child(ln)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := img("res://assets/icons/step_%s.png" % String(CR_STEPS[i]).to_lower(), 80 if i == cr_step else 40)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if i > cr_step:
+			ic.modulate = Color(0.55, 0.55, 0.6, 0.85)
+		col.add_child(ic)
+		var tc := GOLD if i == cr_step else (Color("#8fe08a") if i < cr_step else Color("#7d8396"))
+		var t := lbl(("\u2713 " if i < cr_step else "") + String(CR_STEPS[i]).to_upper(), 13, tc, null, false)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(t)
+		col.size_flags_vertical = Control.SIZE_SHRINK_END
+		bar.add_child(col)
+	add(bar)
 	add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
 
 func _cr_name() -> void:
