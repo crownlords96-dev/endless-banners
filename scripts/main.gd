@@ -31,6 +31,7 @@ const TOUCH_SCROLL := preload("res://scripts/touch_scroll.gd")
 var touch_scroll: TOUCH_SCROLL
 const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
 const SKILL_WEB_VIEW := preload("res://scripts/skill_web_view.gd")
+const GOLD_SHINE := preload("res://scripts/gold_shine.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
@@ -317,6 +318,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_color_override("font_pressed_color", Color("#2a1904"))
 		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
 		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
+		b.add_child(GOLD_SHINE.new())
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
