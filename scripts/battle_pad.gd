@@ -111,7 +111,13 @@ func _icon_for(a: String) -> Texture2D:
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
-		icons[path] = load(path) if ResourceLoader.exists(path) else null
+		var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+		if t != null and t.get_width() > 48:
+			# painted move icons are 96 px: shrink smoothly once, the pad draws without filtering
+			var img := t.get_image()
+			img.resize(48, 48, Image.INTERPOLATE_LANCZOS)
+			t = ImageTexture.create_from_image(img)
+		icons[path] = t
 	return icons[path]
 
 func _move_id(a: String) -> String:

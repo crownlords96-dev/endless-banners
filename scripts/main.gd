@@ -2929,7 +2929,8 @@ func _move_tree() -> void:
 			var ip := "res://assets/art/moves/%s.png" % id
 			if ResourceLoader.exists(ip):
 				ic.texture = load(ip)
-			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			# old drawn icons are 32 px pixel art; the painted ones (96 px) scale smoothly
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ic.custom_minimum_size = Vector2(48, 48)
@@ -5275,7 +5276,7 @@ func _autotest(shots: bool) -> void:
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
 	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
-	if spear_ids != ["sunbolt_sweep", "cyclone_twirl"] or Moves.can_learn("crescent_tide"):
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "sun_wheel", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
