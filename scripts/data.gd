@@ -107,6 +107,14 @@ const SWORDS := [
 		"shop": true, "gold": 12000,
 		"fx": "Ember Core", "fd": "Hits can set the foe ablaze (Fire), every 3rd hit deals 45% more damage, and heal for 4% of the damage you deal.",
 		"d": "A tombstone of black iron with a burning crystal edge, forged for the fallen kings of the Crown. Only a foot soldier can lift it."},
+	{"id": "prismbound", "n": "Prismbound Edge", "civ": "Crown Treasury", "c": "#5adcfa", "st": {"atk": 8, "crit": 8, "cd": 15}, "el": "lightning", "uq": "fervor",
+		"shop": true, "gold": 9000,
+		"fx": "Summoned Prism", "fd": "Hits can shock the foe (Lightning), critical hits restore 1 energy, and critical damage +15%.",
+		"d": "A blade of living crystal, called out of the air by the court mages. It hums in every colour of the sky."},
+	{"id": "glacier", "n": "Glacier Crown", "civ": "Crown Treasury", "c": "#a0d2fa", "st": {"atk": 7, "def": 6, "guard": 10}, "el": "ice", "uq": "ward",
+		"shop": true, "gold": 6000,
+		"fx": "Winter Ward", "fd": "Hits can chill the foe (Ice), the first hit you take in each battle is fully blocked, and Guard blocks 10% more.",
+		"d": "Ice-blue steel under a crown of curled gold, forged for the guards of the northern throne."},
 ]
 
 
