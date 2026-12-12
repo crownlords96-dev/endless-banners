@@ -754,7 +754,17 @@ func render_bottom() -> void:
 		var tabs := HBoxContainer.new()
 		tabs.add_theme_constant_override("separation", 4)
 		var tp := PanelContainer.new()
-		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+		# Yahya: brown bar with a drop shadow under it
+		var tps := StyleBoxFlat.new()
+		tps.bg_color = Color("#3d2412b8")
+		tps.border_color = Color("#a8743c")
+		tps.set_border_width_all(2)
+		tps.set_corner_radius_all(10)
+		tps.set_content_margin_all(6)
+		tps.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
+		tps.shadow_size = 8
+		tps.shadow_offset = Vector2(0, 4)
+		tp.add_theme_stylebox_override("panel", tps)
 		tp.add_child(tabs)
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
