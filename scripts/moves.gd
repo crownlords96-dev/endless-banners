@@ -50,6 +50,12 @@ const TREES := {
 		{"id": "heavens_spear", "n": "Heaven's Spear", "tier": 2, "kind": "sky", "fx": "gold", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the spear at the sky and a spear of light falls on the foe. Stuns."},
 		{"id": "dragon_lunge", "n": "Dragon Lunge", "tier": 2, "kind": "dash", "fx": "gold", "el": "fire", "mult": 3.5, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Lunge through the foe as a golden dragon of flame. Stuns."},
 	],
+	"shooters": [
+		{"id": "piercing_arrow", "n": "Piercing Arrow", "tier": 0, "kind": "beam", "fx": "jade", "el": "", "mult": 2.2, "hits": 1, "cost": 3, "cd": 5.0, "d": "Loose one arrow so hard it flies straight through the foe."},
+		{"id": "fan_volley", "n": "Fan Volley", "tier": 0, "kind": "fan", "fx": "jade", "el": "", "mult": 0.6, "hits": 5, "cost": 3, "cd": 6.0, "ranged": true, "d": "Five arrows at once, spread like a fan."},
+		{"id": "fire_rain", "n": "Fire Rain", "tier": 1, "kind": "sky", "fx": "ember", "el": "fire", "mult": 1.0, "hits": 3, "cost": 4, "cd": 7.0, "d": "Shoot into the sky and burning arrows rain down on the foe."},
+		{"id": "frost_snare", "n": "Frost Snare", "tier": 1, "kind": "wave", "fx": "water", "el": "ice", "mult": 2.2, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "An arrow into the ground: ice bursts up and freezes the foe in place. Stuns."},
+	],
 	"armored": [
 		{"id": "ground_slam", "n": "Ground Slam", "tier": 0, "kind": "slam", "fx": "ember", "el": "", "mult": 2.0, "hits": 1, "cost": 3, "cd": 6.0, "stun": 0.8, "d": "Bring the hammer down and crack the ground under the foe. Stuns."},
 		{"id": "shield_bash", "n": "Shield Bash", "tier": 0, "kind": "dash", "fx": "ember", "el": "", "mult": 1.8, "hits": 1, "cost": 3, "cd": 6.0, "stun": 1.0, "d": "Charge shield-first and slam it into the foe. Stuns."},
@@ -150,6 +156,8 @@ static func pad_cols(id: String) -> Array:
 		return [Color(0.03, 0.12, 0.3), Color(0.2, 0.52, 0.95)]
 	if fx == "gold":
 		return [Color(0.36, 0.22, 0.04), Color(0.95, 0.72, 0.25)]
+	if fx == "jade":
+		return [Color(0.03, 0.24, 0.2), Color(0.31, 0.84, 0.69)]
 	if fx == "ember":
 		return [Color(0.34, 0.12, 0.03), Color(1.0, 0.54, 0.23)]
 	return [Color(0.1, 0.12, 0.32), Color(0.55, 0.78, 1.0)]
