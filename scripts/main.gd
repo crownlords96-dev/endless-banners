@@ -14,6 +14,9 @@ var F_HEAD_B: Font
 var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
 
 var hub: Node2D
+# Yahya: the stage banner shows only when the game starts, then rolls up after 4 s
+var _ban_until := 0  # msec; 0 = not shown yet this launch
+var _ban_node: Control = null
 var battle: Node2D
 var ui: CanvasLayer
 var root: Control
@@ -725,6 +728,12 @@ func render_hud() -> void:
 	r1.add_child(gear)
 	top.add_child(r1)
 	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
+	if view != "hub" or (_ban_until > 0 and Time.get_ticks_msec() > _ban_until):
+		hud_box.add_child(top)
+		return
+	var first := _ban_until == 0
+	if first:
+		_ban_until = Time.get_ticks_msec() + 4000
 	var f: Dictionary = S["foe"]
 	var ban := Control.new()
 	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
@@ -754,6 +763,20 @@ func render_hud() -> void:
 	ban.add_child(bv)
 	top.add_child(ban)
 	hud_box.add_child(top)
+	_ban_node = ban
+	if first:
+		get_tree().create_timer(4.0).timeout.connect(func():
+			if is_instance_valid(_ban_node):
+				roll_up(_ban_node))
+
+## Roll a parchment up like a page folding away (pivot on its top edge), then free it.
+func roll_up(c: Control, dur := 0.45) -> void:
+	c.pivot_offset = Vector2(c.size.x / 2.0, c.size.y * 0.3)
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(1.04, 0.85), 0.08).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(c, "scale", Vector2(0.2, 0.0), dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(c, "modulate:a", 0.0, dur * 0.5).set_delay(dur * 0.5)
+	tw.tween_callback(c.queue_free)
 
 func _short(n: int) -> String:
 	if n >= 1000000:
@@ -1076,7 +1099,7 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	r.add_theme_constant_override("outline_size", 5)
 	return r
 
-func toast(text: String) -> void:
+func toast(text: String, hold := 1.8) -> void:
 	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
 	var st := StyleBoxTexture.new()
@@ -1102,10 +1125,9 @@ func toast(text: String) -> void:
 	root.add_child(pc)
 	await get_tree().process_frame
 	pc.position.x = (vw() - pc.size.x) / 2.0
-	var tw := create_tween()
-	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(pc.queue_free)
+	get_tree().create_timer(hold).timeout.connect(func():
+		if is_instance_valid(pc):
+			roll_up(pc, 0.35))
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
@@ -1513,6 +1535,8 @@ func _continue() -> void:
 		v_result()
 	else:
 		to_village()
+	if _ban_until == 0 or Time.get_ticks_msec() < _ban_until:
+		toast("Welcome back, %s!" % Data.S["name"], 4.0)
 
 func _ask_new() -> void:
 	panel = "confirm"
@@ -1720,8 +1744,9 @@ func _start_game() -> void:
 		draft_look = {}
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
+	_ban_until = 0
 	set_view("hub")
-	toast("Welcome to the village. Drag the circle to walk.")
+	toast("Welcome to the village. Drag the circle to walk.", 4.0)
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
