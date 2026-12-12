@@ -1,8 +1,11 @@
 # Google Play Games: sign-in and cloud save
 
-The game has a "Link Google Play" box in the Hero window. Linked players get their hero saved
-to the cloud (Play Games "Saved Games") and can restore it on a new phone. The only data the
-game shows is the Play Games display name: no email, no photo.
+Each player's progress is kept in **their own Google account** (Play Games "Saved Games").
+The game signs in by itself at launch (Play Games asks once on a new phone), uploads the hero
+automatically, and when the account's cloud save has more progress than the phone it offers to
+load it. There is no save code to share between players. The only data the game shows is the
+Play Games display name: no email, no photo. If a player dismisses the sign-in, the Hero window
+has a "Sign in with Google Play" button.
 
 Until the steps below are done, the box runs in **test mode** (a fake "Test Player", the
 "cloud" is a local file).
