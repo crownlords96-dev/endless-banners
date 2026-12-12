@@ -1486,17 +1486,17 @@ var _dust_t := 0.0
 
 ## Slide (from Yahya's slide/roll/dash sheet), feet first the way it faces:
 ## one frame to prepare (drop low, already leaning back), a short loop
-## almost lying on the ground (back hand planted behind, weapon arm up for
-## balance, front leg straight along the ground, back leg tucked, a small
-## shudder), then two frames to recover: sit up over bent knees, then rise
+## almost lying on the ground (both elbows bent in, sword straight up, the
+## left arm folded tighter; front leg straight along the ground, back leg
+## folded flat, a small shudder), then two frames to recover: sit up over bent knees, then rise
 ## overshooting forward before the idle. Dust and speed streaks
 ## while it slides. Returns (dx, lift).
 func _slide(k: float, time: float) -> Vector2:
 	var keys := [
 		[0.0] + IDLE_ROW,
 		[0.10, -0.4, 0.25, -1.3, -0.6, 0.5, -0.2, -1.0, 1.3, -0.1, 1.7, 6.0, 0.0],
-		[0.20, -1.2, 0.6, -2.2, -0.4, 1.0, 0.0, -1.5, 0.05, -1.25, 2.6, 12.0, 0.0],
-		[0.60, -1.15, 0.55, -2.15, -0.45, 0.95, 0.0, -1.47, 0.08, -1.2, 2.6, 14.0, 0.0],
+		[0.20, -1.2, 0.6, -1.25, -1.25, 0.15, -2.1, -1.5, 0.05, -1.25, 2.6, 12.0, 0.0],
+		[0.60, -1.15, 0.55, -1.2, -1.3, 0.1, -2.15, -1.47, 0.08, -1.2, 2.6, 14.0, 0.0],
 		[0.75, -0.25, 0.15, -1.0, -0.8, 0.4, -0.3, -1.35, 1.6, -0.9, 2.4, 10.0, 0.0],
 		[0.88, 0.2, 0.0, -0.5, -1.0, 0.2, -0.5, -0.6, 0.8, 0.15, 0.5, 6.0, 0.0],
 		[1.0] + IDLE_ROW,
@@ -1508,6 +1508,13 @@ func _slide(k: float, time: float) -> Vector2:
 	var loop := smoothstep(0.12, 0.2, k) * (1.0 - smoothstep(0.6, 0.7, k))
 	v[0] += sin(time * 55.0) * 0.025 * loop
 	var r := _body_row(v, 1.0)
+	# both elbows bent in, the sword held straight up (the left arm folds
+	# tighter than the sword arm)
+	var up := smoothstep(0.06, 0.2, k) * (1.0 - smoothstep(0.7, 0.9, k))
+	if up > 0.0 and parts.has("weapon"):
+		var w0: float = _wt.get("weapon", -2.1)
+		_w("weapon", lerp_angle(w0, PI + 0.08, up))
+		_wrist = lerpf(_wrist, 0.9, up)
 	_dust = loop
 	_dust_t = time
 	return r
