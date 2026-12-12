@@ -630,14 +630,16 @@ func _side_btn(icon: String, text: String, cb: Callable, badge := false) -> Butt
 	b.add_theme_constant_override("outline_size", 4)
 	b.custom_minimum_size = Vector2(66, 66)
 	ButtonFx.style(b, "wiggle", "bob" if badge else "")
-	var st := sb("#1b2029cc", "#3a3f4e", 2, 6)
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
-	b.add_theme_stylebox_override("pressed", st)
-	b.add_theme_stylebox_override("focus", st)
+	_bare(b)  # Yahya: every side button is see-through, no panel or border
 	b.pressed.connect(_on_btn.bind(cb))
 	if badge:
 		_badge(b)
+	return b
+
+## No panel and no border behind a side button: just the icon and its label.
+func _bare(b: Button) -> Button:
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	return b
 
 func render_side() -> void:
@@ -648,19 +650,19 @@ func render_side() -> void:
 	side_r.visible = on
 	if not on:
 		return
-	side_l.add_child(_side_btn("res://assets/icons/quests.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
+	side_l.add_child(_side_btn("res://assets/icons/daily.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
 	if not Meta.event().is_empty():
-		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/event.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
 	if Meta.arena_open():
-		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/knight.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
-	side_l.add_child(_side_btn("res://assets/icons/skills.png", "Skills", v_skills, Meta.points_free() > 0))
-	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/%s_3.png" % String(Data.CL[Data.S["cls"]]["wt"]).to_lower(), "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
-	side_r.add_child(_side_btn("res://assets/icons/chat.png", "Chat", v_chat, Social.dm_unread() > 0))
+		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/arena.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
+	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
+	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
+	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
-	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
-	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
-	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
+	side_r.add_child(_side_btn("res://assets/icons/style.png", "Style", v_wardrobe))
+	side_r.add_child(_side_btn("res://assets/icons/bag_side.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
+	side_r.add_child(_side_btn("res://assets/icons/potions.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
 func _open_shop() -> void:
 	sel = ""
@@ -751,10 +753,10 @@ func render_bottom() -> void:
 		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
 		tp.add_child(tabs)
 		bottom.add_child(tp)
-		tabs.add_child(_tab("res://assets/icons/hero.png", "Hero", v_hero, Meta.points_free() > 0))
-		tabs.add_child(_tab("res://assets/icons/hammer_2.png", "Smith", _open_smith))
-		tabs.add_child(_tab("res://assets/icons/strike.png", "Road", v_board, false, true))
-		tabs.add_child(_tab("res://assets/icons/potion.png", "Shop", _open_shop))
+		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
+		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
+		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
+		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
@@ -3186,7 +3188,26 @@ func _update_fx() -> void:
 		for i in 60:
 			fx_parts.append(Vector3(randf(), randf(), randf()))
 
+## Village side buttons fade out while the hero walks, and come back once
+## he has stood still for SIDE_BACK seconds.
+const SIDE_FADE := 0.22
+const SIDE_BACK := 5.0
+var _still := 99.0
+
+func _fade_sides(delta: float) -> void:
+	if side_l == null or side_r == null:
+		return
+	var walking: bool = hub != null and is_instance_valid(hub) and hub.visible and bool(hub.get("moving"))
+	_still = 0.0 if walking else _still + delta
+	var want := SIDE_FADE if _still < SIDE_BACK else 1.0
+	# quick fade out, slower fade back in
+	var rate := 6.0 if want < side_l.modulate.a else 2.5
+	var a := move_toward(side_l.modulate.a, want, rate * delta)
+	side_l.modulate.a = a
+	side_r.modulate.a = a
+
 func _process(delta: float) -> void:
+	_fade_sides(delta)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
@@ -3765,6 +3786,12 @@ func _autotest(shots: bool) -> void:
 		hub.face = fc
 		await get_tree().create_timer(0.3).timeout
 		await _shot("03b_village_" + fc, shots)
+	hub.face = "side"
+	# walking with the joystick fades the side buttons
+	hub.joy.vec = Vector2(0.0, 1.0)
+	await get_tree().create_timer(0.6).timeout
+	await _shot("03c_village_walking", shots)
+	hub.joy.vec = Vector2.ZERO
 	hub.face = "side"
 	sel = str(Data.S["eq"]["weapon"]["id"])
 	v_smith()
