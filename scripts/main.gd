@@ -1910,16 +1910,14 @@ func v_bag() -> void:
 			e.add_theme_stylebox_override("disabled", sb("#141821", "#3a3f4e", 2, 4))
 			eqr.add_child(e)
 	left.add_child(eqr)
-	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX], 14, DIM))
+	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX] + (" · empty, win duels for loot" if S["inv"].is_empty() else ""), 14, DIM))
 	if S["inv"].size() > 0:
 		var pr := HFlowContainer.new()
 		for it in S["inv"]:
 			pr.add_child(cell(it, v_bag))
 		left.add_child(pr)
-	else:
-		left.add_child(lbl("Empty. Win duels to earn spoils.", 15, DIM))
 	left.add_child(_gem_pouch())
-	left.add_child(lbl("Visit the Blacksmith to forge items and socket gems, and the Merchant to sell them.", 14, DIM))
+	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
 		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
@@ -2586,11 +2584,11 @@ func _owned_gems() -> Array:
 
 func _gem_pouch() -> Control:
 	var v := VBoxContainer.new()
-	v.add_child(lbl("Gems", 14, DIM))
 	var gems := _owned_gems()
 	if gems.is_empty():
-		v.add_child(lbl("None yet. Bosses always drop a gem.", 14, DIM))
+		v.add_child(lbl("Gems: none yet (bosses drop them)", 14, DIM))
 		return v
+	v.add_child(lbl("Gems", 14, DIM))
 	var r := row()
 	for g in gems:
 		var h := HBoxContainer.new()
