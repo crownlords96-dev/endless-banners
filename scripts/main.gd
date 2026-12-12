@@ -93,6 +93,10 @@ func _ready() -> void:
 		_store_shots()
 	elif "--buttons" in args:
 		_button_sheet()
+	elif "--intro-shots" in args:
+		_intro_shots()
+	elif not "--no-intro" in args:
+		add_child(load("res://scripts/intro.gd").new())
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -300,10 +304,19 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
 		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
 	elif kind == "gold":
-		b.add_theme_stylebox_override("normal", sb("#8a6414", "#f2c44a", 2, 10))
-		b.add_theme_stylebox_override("hover", sb("#a07418", "#ffd86a", 2, 10))
-		b.add_theme_stylebox_override("pressed", sb("#6e500f", "#f2c44a", 2, 10))
-		b.add_theme_stylebox_override("disabled", sb("#2e2818", "#4e4430", 2, 10))
+		# gold plate from Yahya's Gemini art: normal, pressed and locked states
+		b.custom_minimum_size = Vector2(112, 50)
+		var gn := _plate("btn_gold", 24, 14)
+		b.add_theme_stylebox_override("normal", gn)
+		b.add_theme_stylebox_override("hover", gn)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("pressed", _plate("btn_gold_pressed", 22, 12))
+		b.add_theme_stylebox_override("disabled", _plate("btn_gold_off", 22, 12))
+		b.add_theme_color_override("font_color", Color("#3a2306"))
+		b.add_theme_color_override("font_hover_color", Color("#3a2306"))
+		b.add_theme_color_override("font_pressed_color", Color("#2a1904"))
+		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
+		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -313,6 +326,20 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
+
+## A 9-slice button plate from assets/art/ui/<name>.png (corners kept, middle stretches).
+func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
+	var st := StyleBoxTexture.new()
+	st.texture = load("res://assets/art/ui/%s.png" % name)
+	st.texture_margin_left = mx
+	st.texture_margin_right = mx
+	st.texture_margin_top = my
+	st.texture_margin_bottom = my
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 4
+	st.content_margin_bottom = 4
+	return st
 
 func row() -> HFlowContainer:
 	var r := HFlowContainer.new()
@@ -1163,8 +1190,9 @@ func v_title() -> void:
 	items.append(["How to play", v_help])
 	items.append(["Settings", v_settings])
 	for it in items:
-		var b := btn(String(it[0]), it[1], "alt")
-		_plate(b)
+		var b := btn(String(it[0]), it[1], "gold")
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.custom_minimum_size.x = 0
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
 		g.add_child(b)
@@ -1276,15 +1304,15 @@ func _glass_card(min_size: Vector2) -> Control:
 
 ## The big sky-blue button with a small line under its label.
 func _big_btn(title: String, sub: String, cb: Callable) -> Button:
-	var b := btn("", cb)
+	var b := btn("", cb, "gold")
 	b.custom_minimum_size = Vector2(0, 64)
-	_plate(b, true)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := lbl(title.to_upper(), 20, PLATE_INK, F_HEAD_B, false)
+	var t := lbl(title.to_upper(), 20, Color("#3a2306"), F_HEAD_B, false)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
@@ -1295,41 +1323,6 @@ func _big_btn(title: String, sub: String, cb: Callable) -> Button:
 	v.add_child(s)
 	b.add_child(v)
 	return b
-
-## Yahya's gold plate buttons (his Gemini sheet): bright gold for the main
-## button, gold for the rest, stone when disabled. 2x pixels, 9-sliced.
-const PLATE_INK := Color("#3b2208")
-var plate_cache := {}
-
-func _plate_box(name: String, dim := 1.0) -> StyleBoxTexture:
-	var key := "%s%.2f" % [name, dim]
-	if plate_cache.has(key):
-		return plate_cache[key]
-	var st := StyleBoxTexture.new()
-	st.texture = tex("res://assets/art/ui/btn_%s.png" % name)
-	st.texture_margin_left = 24
-	st.texture_margin_right = 24
-	st.texture_margin_top = 16
-	st.texture_margin_bottom = 16
-	st.content_margin_left = 18
-	st.content_margin_right = 18
-	st.content_margin_top = 6
-	st.content_margin_bottom = 8
-	st.modulate_color = Color(dim, dim, dim)
-	plate_cache[key] = st
-	return st
-
-func _plate(b: Button, main := false) -> void:
-	var base := "gold_hi" if main else "gold"
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	b.add_theme_stylebox_override("normal", _plate_box(base))
-	b.add_theme_stylebox_override("hover", _plate_box("gold_hi", 1.06 if main else 1.0))
-	b.add_theme_stylebox_override("pressed", _plate_box(base, 0.82))
-	b.add_theme_stylebox_override("disabled", _plate_box("stone"))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(c, PLATE_INK)
-	b.add_theme_color_override("font_disabled_color", Color("#3a352c"))
 
 ## A round frosted button with a white glyph (sound, profile, gift).
 func _round_icon(kind: String, cb: Callable) -> Button:
@@ -2797,8 +2790,11 @@ func _equip_move(id: String, slot: int) -> void:
 	v_skills()
 
 func _learn_web(id: String) -> void:
+	if not SkillWeb.can_learn(id):
+		return
 	SkillWeb.learn(id)
-	Sfx.play("anvil")
+	SKILL_WEB_VIEW.burst(id)
+	Sfx.play("learn")
 	render_hud()
 	v_skills()
 
@@ -4448,6 +4444,18 @@ func _gold_sword_test(shots: bool) -> void:
 	render_all()
 	_open_treasury()
 	await get_tree().create_timer(0.2).timeout
+
+## Screenshots of the opening intro at a few moments (user://shots/intro_*.png).
+func _intro_shots() -> void:
+	var intro: Node = load("res://scripts/intro.gd").new()
+	add_child(intro)
+	intro.set_process(false)
+	for sec in [1.0, 4.0, 6.3, 6.9, 8.0, 10.5, 11.2]:
+		intro.seek(sec)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _shot("intro_%04.1f" % sec, true)
+	get_tree().quit()
 
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
