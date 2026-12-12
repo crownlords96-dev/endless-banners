@@ -328,6 +328,8 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
 	b.pressed.connect(_on_btn.bind(cb))
+	if text.to_lower() == "close":
+		_btn_icon(b, "close", 18)
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -2211,7 +2213,8 @@ func v_hero() -> void:
 	add(social.profile_card(Social.me(), true))
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 4)
 	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
 		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
 		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
@@ -2221,20 +2224,31 @@ func v_hero() -> void:
 		var a := lbl(pair[0], 15, DIM, null, false)
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(a)
-		hb.add_child(lbl(str(pair[1]), 15, Color.WHITE, null, false))
+		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
 		g.add_child(hb)
-	add(g)
+	add(head("Stats", 14))
+	var sc := PanelContainer.new()
+	sc.add_theme_stylebox_override("panel", Frames.card())
+	sc.add_child(g)
+	add(sc)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_progression()
 	_hero_sword()
-	var r := row()
 	var fp := Meta.points_free()
-	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
-	r.add_child(btn("Edit profile", v_profile, "grn"))
-	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
-	r.add_child(btn("Close", close_win, "alt"))
-	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Settings", v_settings, "alt"))
+	var r := GridContainer.new()
+	r.columns = 2
+	r.add_theme_constant_override("h_separation", 8)
+	r.add_theme_constant_override("v_separation", 8)
+	for it in [["Skills" + (" (%d)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"], ["Edit profile", v_profile, "alt"],
+			["Wardrobe", v_wardrobe, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
+		var b := btn(String(it[0]), it[1], String(it[2]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 44
+		r.add_child(b)
+	var cb := btn("Close", close_win, "alt")
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb.custom_minimum_size.y = 44
+	r.add_child(cb)
 	add(r)
 	add(social.play_box())
 
@@ -2341,15 +2355,7 @@ func _chip(text: String, col: Color) -> PanelContainer:
 func _sword_card(w: Dictionary, lvl: int, compact := false) -> Control:
 	var col := Color(String(w["c"]))
 	var pc := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(Color("#20242c").lerp(col, 0.12), 0.55)
-	st.border_color = col
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(14)
-	st.shadow_color = Color(col, 0.25)
-	st.shadow_size = 8
-	st.set_content_margin_all(12)
-	pc.add_theme_stylebox_override("panel", st)
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	if not compact:
@@ -2419,7 +2425,7 @@ func _hero_sword() -> void:
 		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
 		add(btn("Open the Armory", v_armory, "grn"))
 		return
-	add(lbl("Signature weapon", 16, GOLD))
+	add(head("Signature weapon", 14))
 	add(_sword_card(w, int(Data.S["lvl"])))
 	add(btn("Open the Armory", v_armory, "alt"))
 
@@ -6212,6 +6218,7 @@ func _autotest(shots: bool) -> void:
 	if Social.clean("you are a fuck1ng idiot") == "you are a fuck1ng idiot" or not Social.has_bad("visit www.spam.com"):
 		push_error("chat filter did not mask bad words or links")
 	v_hero()
+	await get_tree().create_timer(0.6, true, false, true).timeout
 	await _shot("19_hero_profile", shots)
 	Data.S["best"] = maxi(int(Data.S["best"]), 30)
 	v_profile()
@@ -6467,7 +6474,7 @@ func _sword_test(shots: bool) -> void:
 	S["sword"] = "kilij"
 	scroll.scroll_vertical = 0
 	v_hero()
-	await get_tree().create_timer(0.3).timeout
+	await get_tree().create_timer(3.2).timeout
 	scroll.scroll_vertical = 100000
 	await get_tree().process_frame
 	await _shot("36_hero_sword", shots)
