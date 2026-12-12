@@ -1359,9 +1359,9 @@ func _draw_clang() -> void:
 ## 1 bottom of the part), full weight at, most it can move (part fraction),
 ## flutter].
 const DYN := {
-	"head": [0.6, 0.0, 0.13, 0.6],     # hair, plume
-	"cape": [0.0, 1.0, 0.32, 1.2],
-	"torso": [0.62, 1.0, 0.1, 0.8],    # tunic hem, belt flaps
+	"head": [0.6, 0.0, 0.13, 0.6, 1.0],     # hair (in locks), plume, bangs
+	"cape": [0.0, 1.0, 0.32, 1.2, 0.0],
+	"torso": [0.62, 1.0, 0.1, 0.8, 0.0],    # tunic hem, belt flaps
 }
 const FLOW_PAD := 24.0
 ## Seconds per pose call when set (previews render at a fixed step).
@@ -1377,20 +1377,35 @@ static func _flow() -> Shader:
 		_flow_shader = Shader.new()
 		_flow_shader.code = """
 shader_type canvas_item;
+// Cloth and hair in the wind (after Yahya's fabric/hair wind sheet): the
+// wave starts small at the attached edge and grows, longer and wider, toward
+// the free end; hair moves as separate locks; strong wind gives fast tight
+// ripples, calm air slow wide ones.
 uniform vec4 reg;          // the part's own rect, in texture UV
 uniform vec2 flow;         // how far the loose end trails, in part sizes
-uniform float amp = 0.0;   // flutter
-uniform float y0 = 0.0;
-uniform float y1 = 1.0;
+uniform float amp = 0.0;   // ripple size at the free end
+uniform float y0 = 0.0;    // attached edge
+uniform float y1 = 1.0;    // free end
 uniform float seed = 0.0;
+uniform float locks = 0.0; // 1 = hair: locks out of step, bangs flow
+uniform float wspd = 0.0;  // wind strength 0..1
 varying vec4 vc;
 void vertex() { vc = COLOR; }
 void fragment() {
 	vec2 r = (UV - reg.xy) / reg.zw;
-	float w = clamp((r.y - y0) / (y1 - y0), 0.0, 1.0);
-	w = w * w * (3.0 - 2.0 * w);
-	float wave = sin(r.y * 11.0 - TIME * 8.0 + seed) * amp * w;
-	vec2 sr = r - flow * w - vec2(wave, wave * 0.3);
+	float d = clamp((r.y - y0) / (y1 - y0), 0.0, 1.0);
+	float w = d * d * (3.0 - 2.0 * d);
+	float lane = r.x * 3.0;
+	float lp = locks * (sin(lane * 2.3 + seed) * 1.6 + sin(lane * 5.1) * 0.6);
+	float ls = 1.0 + locks * 0.35 * sin(lane * 1.7 + seed * 0.5);
+	float spd = (3.0 + 10.0 * wspd) * ls;
+	float kk = 4.5 + 8.0 * wspd;
+	float ph = pow(d, 0.65) * kk - TIME * spd + seed + lp;
+	float a = amp * pow(d, 1.6);
+	float wave = sin(ph) * a + sin(ph * 1.9 + 1.3) * a * 0.3;
+	float bang = locks * smoothstep(0.6, 0.85, r.x) * smoothstep(0.12, 0.28, r.y) * (1.0 - smoothstep(0.42, 0.58, r.y));
+	wave += bang * sin(TIME * spd * 0.8 + r.y * 9.0 + seed) * (amp * 0.35 + 0.003);
+	vec2 sr = r - flow * (w + bang * 0.3) - vec2(wave, wave * 0.25);
 	vec4 c = vec4(0.0);
 	if (sr.x >= 0.0 && sr.y >= 0.0 && sr.x <= 1.0 && sr.y <= 1.0) {
 		c = texture(TEXTURE, reg.xy + sr * reg.zw);
@@ -1412,6 +1427,7 @@ func _flow_setup(s: Sprite2D, r: Rect2, pv: Vector2, d: Array, tex: Texture2D) -
 	m.set_shader_parameter("y0", float(d[0]))
 	m.set_shader_parameter("y1", float(d[1]))
 	m.set_shader_parameter("seed", randf() * TAU)
+	m.set_shader_parameter("locks", float(d[4]))
 	s.material = m
 
 ## Springs: each loose end is pushed against the way its part moves (and
@@ -1459,7 +1475,9 @@ func _flow_tick() -> void:
 		st[0] = off
 		st[1] = v
 		m.set_shader_parameter("flow", off)
-		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.012 * absf(wind) * gust + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))
+		var ws := clampf(absf(wind) * gust, 0.0, 1.0)
+		m.set_shader_parameter("wspd", ws)
+		m.set_shader_parameter("amp", float(d[3]) * (0.01 + 0.08 * ws + 0.03 * clampf(lv.length() / 3.0, 0.0, 1.0)))
 
 
 # ---------------- the slide ----------------
