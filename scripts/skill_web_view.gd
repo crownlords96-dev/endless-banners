@@ -187,11 +187,11 @@ func _node(nd: Dictionary, r: float) -> void:
 	draw_arc(c, rr, 0.0, TAU, 40, ring, maxf(2.0, rr * 0.13), true)
 	if big:
 		draw_arc(c, rr * 0.82, 0.0, TAU, 40, Color(ring, 0.6), 1.5, true)
-	if cap:
+	if cap and not ResourceLoader.exists("res://assets/art/skills/%s.png" % id):
 		_crown(c + Vector2(0, -rr * 1.12), rr * 0.55, ring if rk > 0 or open else GREY)
 	var tex: Texture2D = _icons.get(id)
 	if tex != null:
-		var s := rr * 1.55
+		var s := rr * (1.9 if cap else 1.55)
 		var m := Color(1, 1, 1, 1) if rk > 0 else (Color(0.8, 0.8, 0.8, 0.85) if open else Color(0.45, 0.45, 0.5, 0.6))
 		draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, m)
 	# rank pips round the bottom of the ring
