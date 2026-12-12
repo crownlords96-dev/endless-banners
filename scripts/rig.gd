@@ -81,6 +81,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_str.clear()
 	_layer = null
 	_smoke = null
+	_hands.clear()
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
 	elif kind == "spear" and parts.has("weapon"):
@@ -92,6 +93,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		add_child(_smoke)
 		move_child(_smoke, 0)
 		_smoke.draw.connect(_draw_smoke)
+		_cut_hands(id, tex)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
@@ -339,6 +341,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_ck = -1.0
 	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -483,6 +486,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_ck = -1.0
 	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -1012,7 +1016,87 @@ func _twirl(k: float, tbl: Array, spin: int) -> Vector2:
 		_a("thigh_b", ang["thigh_b"] - 0.1 * b)
 		_a("shin_b", ang["shin_b"] + 0.2 * b)
 		_a("head", 0.06 * b)
+		# the hands roll over each other with the shaft: forearms circle a
+		# little, wrists turn and the fingers loosen and close on every turn
+		var ph := float(_wt.get("weapon", 0.0))
+		_a("farm_f", ang["farm_f"] + 0.16 * sin(ph))
+		_a("uarm_f", ang["uarm_f"] + 0.08 * cos(ph))
+		_a("farm_b", ang["farm_b"] + 0.16 * sin(ph + PI))
+		_a("uarm_b", ang["uarm_b"] + 0.08 * cos(ph + PI))
+		_roll_hands(ph, maxf(_tk, 0.0))
 	return r
+
+## Spear hands cut off the forearm art: wrist (the fist) and fingers, so the
+## twirl can turn them on their own. The forearm keeps the rest.
+## Row where the cuff ends and the fist starts, per rig (atlas pixels from the
+## top of the forearm); other spear rigs cut at HAND_AT of the forearm.
+const HAND_CUT := {"hero_spears": 82.0, "foe_spears": 86.0}
+const HAND_AT := 0.72
+var _hands := {}   # forearm name -> {hand, fingers, full, cut}
+
+func _cut_hands(id: String, tex: Texture2D) -> void:
+	for fa in ["farm_f", "farm_b"]:
+		if not parts.has(fa):
+			continue
+		var info: Dictionary = parts[fa]
+		var spr: Sprite2D = info["spr"]
+		var full := spr.region_rect
+		var pv: Vector2 = info["pivot"]
+		var cut := float(HAND_CUT.get(id, full.size.y * HAND_AT))
+		var fcut := cut + (full.size.y - cut) * 0.48   # knuckles
+		var hand := Sprite2D.new()
+		hand.texture = tex
+		hand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		hand.centered = false
+		hand.region_enabled = true
+		hand.region_rect = Rect2(full.position.x, full.position.y + cut, full.size.x, fcut - cut)
+		hand.offset = Vector2(-pv.x, 0.0)
+		hand.position = Vector2(0.0, cut - pv.y)
+		hand.visible = false
+		var fing := Sprite2D.new()
+		fing.texture = tex
+		fing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		fing.centered = false
+		fing.region_enabled = true
+		fing.region_rect = Rect2(full.position.x, full.position.y + fcut, full.size.x, full.size.y - fcut)
+		fing.offset = Vector2(-pv.x, -1.0)   # one row of overlap at the knuckles
+		fing.position = Vector2(0.0, fcut - cut)
+		hand.add_child(fing)
+		spr.add_child(hand)
+		_hands[fa] = {"hand": hand, "fingers": fing, "full": full, "cut": cut}
+
+## Turn the spear hands with the spin: ph = the shaft's world angle, a = how
+## much (0 = the painted forearm as it is). The wrist rocks and rolls (the fist
+## narrows edge-on and darkens on the palm side); the fingers open a little
+## each time the shaft runs through them and close again.
+func _roll_hands(ph: float, a: float) -> void:
+	for fa in _hands:
+		var h: Dictionary = _hands[fa]
+		var spr: Sprite2D = parts[fa]["spr"]
+		var hand: Sprite2D = h["hand"]
+		var fing: Sprite2D = h["fingers"]
+		var full: Rect2 = h["full"]
+		if a <= 0.0:
+			if hand.visible:
+				hand.visible = false
+				spr.region_rect = full
+			continue
+		if not hand.visible:
+			hand.visible = true
+			spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+		var p := ph + (PI if fa == "farm_b" else 0.0)
+		var c := cos(p)
+		# the fist turns on the wrist: narrower edge-on, never flat
+		hand.rotation = a * 0.22 * sin(p)
+		hand.scale = Vector2(lerpf(1.0, 0.74 + 0.26 * absf(c), a), 1.0 + a * 0.05 * (1.0 - absf(c)))
+		# palm side a shade darker
+		var dk := lerpf(1.0, 0.82, a * clampf(-c * 3.0, 0.0, 1.0))
+		hand.self_modulate = Color(dk, dk, dk)
+		fing.self_modulate = Color(dk, dk, dk)
+		# the fingers ease open as the shaft rolls through and grip again
+		var op := maxf(0.0, sin(p * 2.0))
+		fing.rotation = a * 0.16 * op
+		fing.scale = Vector2(1.0, 1.0 - a * 0.12 * op)
 
 ## Interpolates a key table; segment `spin` turns the spear at an even speed.
 func _keyed(keys: Array, k: float, spin: int) -> Vector2:
