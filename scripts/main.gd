@@ -1650,8 +1650,41 @@ func _cr_class() -> void:
 		b.pressed.connect(_tap_ok.bind(_pick_class.bind(k)))
 		grid.add_child(b)
 	add(grid)
-	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
-		c["n"], c["hp"], c["atk"], c["def"], c["sk"], Data.CL[Data.BEATS[pick_cls]]["n"], Data.CL[Data.LOSES[pick_cls]]["n"]]))
+	_cr_class_info(c)
+
+## Class card with Yahya's stat icons (assets/icons/stat_*.png, tools/cut_look_icons.py).
+func _cr_class_info(c: Dictionary) -> void:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	v.add_child(lbl(String(c["n"]).to_upper(), 18, GOLD, F_HEAD_B, false))
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 14)
+	for st in [["hp", "HP", c["hp"]], ["atk", "ATK", c["atk"]], ["def", "DEF", c["def"]]]:
+		r1.add_child(_stat_chip(String(st[0]), "%s [b]%d[/b]" % [st[1], int(st[2])]))
+	v.add_child(r1)
+	v.add_child(_stat_chip("skill", "Skill: [color=#f2b03a]%s[/color]" % c["sk"]))
+	var r2 := HFlowContainer.new()
+	r2.add_theme_constant_override("h_separation", 14)
+	r2.add_child(_stat_chip("beats", "Beats [color=#8fe08a]%s[/color]" % Data.CL[Data.BEATS[pick_cls]]["n"]))
+	r2.add_child(_stat_chip("weak", "Weak to [color=#ff7a66]%s[/color]" % Data.CL[Data.LOSES[pick_cls]]["n"]))
+	v.add_child(r2)
+	add(pc)
+
+func _stat_chip(icon: String, bb: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var ic := img("res://assets/icons/stat_%s.png" % icon, 24)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var t := rt(bb, 15)
+	t.autowrap_mode = TextServer.AUTOWRAP_OFF
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	return h
 
 func _cr_weapon() -> void:
 	if Data.arm_cls(draft_sword) != pick_cls:
