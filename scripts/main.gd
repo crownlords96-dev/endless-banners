@@ -2864,7 +2864,7 @@ func _web_card(id: String) -> Control:
 	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
+	var path := SkillWeb.icon_path(id)
 	if ResourceLoader.exists(path):
 		var ic := TextureRect.new()
 		ic.texture = load(path)
@@ -5339,6 +5339,22 @@ func _autotest(shots: bool) -> void:
 	var pv := SkillWeb.preview("vigor")
 	if pv.size() != 3 or int(pv[2]) <= int(pv[1]) or SkillWeb.rank("vigor") != 2:
 		push_error("skill preview wrong: %s" % str(pv))
+	# capstones: row 5 (5 points), locked until the row 4 node of their branch has a rank
+	for cid in ["warlord", "ascendant", "phoenix"]:
+		if SkillWeb.cost(cid) != 5 or SkillWeb.is_open(cid):
+			push_error("capstone %s cost/lock wrong" % cid)
+	var skc: Dictionary = Data.S["sk"]
+	var b0: Dictionary = SkillWeb.bonuses()
+	var v0 := float(SkillWeb.strike()["v"])
+	skc["w:warlord"] = 1
+	skc["w:ascendant"] = 1
+	var b1: Dictionary = SkillWeb.bonuses()
+	if float(b1.get("defp", 0.0)) - float(b0.get("defp", 0.0)) != 8.0 or float(b1.get("hpp", 0.0)) - float(b0.get("hpp", 0.0)) != 8.0:
+		push_error("Warlord bonuses wrong: %s" % str(b1))
+	if SkillWeb.cls() != "knight" and float(SkillWeb.strike()["v"]) <= v0:
+		push_error("Ascendant does not boost the class strike")
+	skc.erase("w:warlord")
+	skc.erase("w:ascendant")
 	v_skills()
 	await _shot("14_skills", shots)
 	Meta.track("win", 9)

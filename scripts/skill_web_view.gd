@@ -26,9 +26,9 @@ const GREY := Color(0.36, 0.38, 0.44)
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	for nd in SkillWeb.NODES:
+	for nd in SkillWeb.all():
 		var id := String(nd["id"])
-		var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
+		var path := SkillWeb.icon_path(id)
 		if ResourceLoader.exists(path):
 			_icons[id] = load(path)
 	if ResourceLoader.exists("res://assets/art/skills/root.png"):
@@ -85,7 +85,7 @@ func _draw() -> void:
 		draw_line(Vector2(0, y), Vector2(size.x, y), Color(1, 1, 1, 0.025), 1.0)
 	var root := _root()
 	# links: root to each branch's first node, then node to node
-	for nd in SkillWeb.NODES:
+	for nd in SkillWeb.all():
 		var id := String(nd["id"])
 		var col: Color = SkillWeb.COL[nd["b"]]
 		var lit := SkillWeb.rank(id) > 0
@@ -113,7 +113,7 @@ func _draw() -> void:
 		draw_arc(root, r * 0.9, 0.0, TAU, 32, Color(1, 1, 1, 0.5), 2.0, true)
 		draw_circle(root, r * 0.35, Color(1.0, 0.9, 0.6, 0.6 + 0.3 * sin(_t * 3.0)))
 	# nodes
-	for nd in SkillWeb.NODES:
+	for nd in SkillWeb.all():
 		_node(nd, r)
 	_burst(r)
 
@@ -154,7 +154,7 @@ func _burst(r: float) -> void:
 	var kr := clampf((k - 0.1) / 0.7, 0.0, 1.0)
 	if kr <= 0.0 or kr >= 1.0:
 		return
-	for ch in SkillWeb.NODES:
+	for ch in SkillWeb.all():
 		var fr: Array = ch["from"]
 		if not (burst_id in fr):
 			continue
@@ -174,7 +174,8 @@ func _node(nd: Dictionary, r: float) -> void:
 	var mx := int(nd["max"])
 	var open := SkillWeb.is_open(id)
 	var can := SkillWeb.can_learn(id)
-	var big := id == "sig" or id == "sig2"
+	var cap := bool(nd.get("cap", false))
+	var big := id == "sig" or id == "sig2" or cap
 	var rr := r * (1.25 if big else 1.0)
 	if rk > 0:
 		draw_circle(c, rr * 1.45, Color(col, 0.16))
@@ -186,6 +187,8 @@ func _node(nd: Dictionary, r: float) -> void:
 	draw_arc(c, rr, 0.0, TAU, 40, ring, maxf(2.0, rr * 0.13), true)
 	if big:
 		draw_arc(c, rr * 0.82, 0.0, TAU, 40, Color(ring, 0.6), 1.5, true)
+	if cap:
+		_crown(c + Vector2(0, -rr * 1.12), rr * 0.55, ring if rk > 0 or open else GREY)
 	var tex: Texture2D = _icons.get(id)
 	if tex != null:
 		var s := rr * 1.55
@@ -199,6 +202,17 @@ func _node(nd: Dictionary, r: float) -> void:
 	if id == sel:
 		draw_arc(c, rr * 1.32, 0.0, TAU, 48, Color(1, 1, 1, 0.9), 2.0, true)
 
+## Small three-point crown over a capstone.
+func _crown(c: Vector2, w: float, col: Color) -> void:
+	var h := w * 0.6
+	var pts := PackedVector2Array([c + Vector2(-w, h * 0.5), c + Vector2(-w, -h * 0.4), c + Vector2(-w * 0.5, h * 0.05),
+		c + Vector2(0, -h * 0.75), c + Vector2(w * 0.5, h * 0.05), c + Vector2(w, -h * 0.4), c + Vector2(w, h * 0.5)])
+	draw_colored_polygon(pts, Color(0.1, 0.11, 0.14))
+	pts.append(pts[0])
+	draw_polyline(pts, col, 1.6, true)
+	for q in [Vector2(-w, -h * 0.4), Vector2(0, -h * 0.75), Vector2(w, -h * 0.4)]:
+		draw_circle(c + q, maxf(1.6, w * 0.13), col.lightened(0.3))
+
 func _gui_input(ev: InputEvent) -> void:
 	var press: bool = (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed)
 	if not press:
@@ -206,7 +220,7 @@ func _gui_input(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position
 	var best := ""
 	var bd := _r() * 1.6
-	for nd in SkillWeb.NODES:
+	for nd in SkillWeb.all():
 		var d := p.distance_to(_npos(nd))
 		if d < bd:
 			bd = d
