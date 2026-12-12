@@ -796,7 +796,7 @@ func stats() -> Dictionary:
 	s["crit"] = mini(60, s["crit"])
 	s["leech"] = mini(25, s["leech"])
 	s["guard"] = mini(60, s["guard"])
-	s["start"] = mini(2, s["start"])
+	s["start"] = mini(3, s["start"])   # base 2 energy + 3 = a full bar at most
 	return s
 
 ## One number for the hero's overall strength, shown on the home screen.
