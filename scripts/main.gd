@@ -14,6 +14,9 @@ var F_HEAD_B: Font
 var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
 
 var hub: Node2D
+# Yahya: the stage banner shows only when the game starts, then rolls up after 4 s
+var _ban_until := 0  # msec; 0 = not shown yet this launch
+var _ban_node: Control = null
 var battle: Node2D
 var ui: CanvasLayer
 var root: Control
@@ -327,6 +330,26 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
+	elif kind == "wood":
+		# Yahya's gold-rimmed wooden plank (art 160x42, stored at 2x): rim and rivets stay, wood stretches
+		b.custom_minimum_size = Vector2(0, 54)
+		var wn := _plate("action_plate", 28, 22)
+		wn.texture_margin_bottom = 26
+		wn.content_margin_bottom = 8
+		var wh := wn.duplicate() as StyleBoxTexture
+		wh.modulate_color = Color(1.12, 1.08, 1.0)
+		var wp := wn.duplicate() as StyleBoxTexture
+		wp.modulate_color = Color(0.82, 0.78, 0.74)
+		b.add_theme_stylebox_override("normal", wn)
+		b.add_theme_stylebox_override("hover", wh)
+		b.add_theme_stylebox_override("pressed", wp)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color("#fbe9c4"))
+		b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+		b.add_theme_constant_override("outline_size", 5)
+		b.add_theme_font_size_override("font_size", 15)
 	b.pressed.connect(_on_btn.bind(cb))
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
@@ -711,6 +734,12 @@ func render_hud() -> void:
 	r1.add_child(gear)
 	top.add_child(r1)
 	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
+	if view != "hub" or (_ban_until > 0 and Time.get_ticks_msec() > _ban_until):
+		hud_box.add_child(top)
+		return
+	var first := _ban_until == 0
+	if first:
+		_ban_until = Time.get_ticks_msec() + 4000
 	var f: Dictionary = S["foe"]
 	var ban := Control.new()
 	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
@@ -740,6 +769,20 @@ func render_hud() -> void:
 	ban.add_child(bv)
 	top.add_child(ban)
 	hud_box.add_child(top)
+	_ban_node = ban
+	if first:
+		get_tree().create_timer(4.0).timeout.connect(func():
+			if is_instance_valid(_ban_node):
+				roll_up(_ban_node))
+
+## Roll a parchment up like a page folding away (pivot on its top edge), then free it.
+func roll_up(c: Control, dur := 0.45) -> void:
+	c.pivot_offset = Vector2(c.size.x / 2.0, c.size.y * 0.3)
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(1.04, 0.85), 0.08).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(c, "scale", Vector2(0.2, 0.0), dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(c, "modulate:a", 0.0, dur * 0.5).set_delay(dur * 0.5)
+	tw.tween_callback(c.queue_free)
 
 func _short(n: int) -> String:
 	if n >= 1000000:
@@ -892,9 +935,17 @@ func render_bottom() -> void:
 				if n["id"] == hub.near:
 					nm = n["name"]
 			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
-			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near)))
-		# big start button
+			# Yahya: near a character the talk plate takes the battle button's place
+			var tw := CenterContainer.new()
+			tw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var talk := btn("%s %s" % [verb, nm], func(): open_npc(hub.near), "wood")
+			talk.custom_minimum_size = Vector2(minf(300.0, vw() - 60.0), 62)
+			talk.add_theme_font_size_override("font_size", 16)
+			tw.add_child(talk)
+			bottom.add_child(tw)
+		# big start button (hidden while a character is near)
 		var sbw := CenterContainer.new()
+		sbw.visible = hub.near == ""
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var start := Button.new()
 		start.text = "Start Battle"
@@ -934,7 +985,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
-		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
+		tabs.add_child(_tab("res://assets/icons/shop_tab.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
@@ -1043,7 +1094,7 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	r.add_theme_constant_override("outline_size", 5)
 	return r
 
-func toast(text: String) -> void:
+func toast(text: String, hold := 1.8) -> void:
 	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
 	var st := StyleBoxTexture.new()
@@ -1086,9 +1137,10 @@ func toast(text: String) -> void:
 	pc.modulate.a = 0.0
 	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(pc.queue_free)
+	# Yahya: leaves by rolling up like a page
+	get_tree().create_timer(hold).timeout.connect(func():
+		if is_instance_valid(pc):
+			roll_up(pc, 0.35))
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
@@ -1609,6 +1661,8 @@ func _continue() -> void:
 		v_result()
 	else:
 		to_village()
+	if _ban_until == 0 or Time.get_ticks_msec() < _ban_until:
+		toast("Welcome back, %s!" % Data.S["name"], 4.0)
 
 func _ask_new() -> void:
 	panel = "confirm"
@@ -1969,8 +2023,9 @@ func _start_game() -> void:
 		draft_look = {}
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
+	_ban_until = 0
 	set_view("hub")
-	toast("Welcome to the village. Drag the circle to walk.")
+	toast("Welcome to the village. Drag the circle to walk.", 4.0)
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -5675,6 +5730,15 @@ func _autotest(shots: bool) -> void:
 		await get_tree().create_timer(0.3).timeout
 		await _shot("03b_village_" + fc, shots)
 	hub.face = "side"
+	# next to the merchant: the wooden "Talk to" plate
+	var keep_pos: Vector2 = hub.hero
+	for n in hub.NPCS:
+		if n["id"] == "shop":
+			hub.hero = Vector2(n["x"] + 0.5, n["y"] + 1.6)
+	await get_tree().create_timer(0.4).timeout
+	await _shot("03d_village_talk", shots)
+	hub.hero = keep_pos
+	await get_tree().create_timer(0.2).timeout
 	# walking with the joystick fades the side buttons
 	hub.joy.vec = Vector2(0.0, 1.0)
 	await get_tree().create_timer(0.6).timeout
