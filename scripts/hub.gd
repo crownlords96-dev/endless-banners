@@ -503,14 +503,6 @@ func _draw_top() -> void:
 				top.draw_rect(Rect2(b + Vector2(4, 3), Vector2(2, 2)), Color("#f2b03a"))
 	if demo or not active:
 		return
-	# green marker above hero
-	var hx := roundf(hero.x * TS - 7)
-	var hy := roundf(hero.y * TS - 21)
-	var ay: float = hy - 10 + roundf(sin(t * 6.0) * 1.5)
-	var g := Color("#4ce06a")
-	top.draw_rect(Rect2(hx + 5, ay, 5, 2), g)
-	top.draw_rect(Rect2(hx + 6, ay + 2, 3, 1), g)
-	top.draw_rect(Rect2(hx + 7, ay + 3, 1, 1), g)
 	if path.size() > 0:
 		var last: Vector2 = path[path.size() - 1]
 		top.draw_rect(Rect2(floor(last.x - 0.5) * TS + 0.5, floor(last.y - 0.5) * TS + 0.5, TS - 1, TS - 1), Color(1, 1, 1, 0.6), false, 1.0)
