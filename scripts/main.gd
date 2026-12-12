@@ -559,21 +559,24 @@ func set_view(v: String) -> void:
 	title_bg.visible = v == "title"
 	_update_fx()
 	battle.show_battle(v == "battle")
-	if v == "title":
-		Sfx.music("title")
-	elif v == "hub":
-		Sfx.music("village")
+	_view_music()
+	if v == "hub":
 		if Data.S != null:
 			Meta.refresh_day()
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
-	elif v == "battle":
-		Sfx.music("boss" if battle.e.get("boss", false) else "duel")
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
 	if came:
 		_side_entrance.call_deferred()
+
+## Background loop for the current screen (tracks made with Higgsfield, assets/music).
+func _view_music() -> void:
+	match view:
+		"title": Sfx.music("title")
+		"hub": Sfx.music("village")
+		"battle": Sfx.music("boss" if battle.e.get("boss", false) else "duel")
 
 func _side_entrance() -> void:
 	await get_tree().process_frame
@@ -1132,6 +1135,8 @@ func _win_entrance(p: String) -> void:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
+	if panel == "map":
+		_view_music()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
@@ -3418,6 +3423,7 @@ func v_map() -> void:
 	var lap := int((st - 1) / float(Data.REG.size() * 10))
 	add(head("World Map" + (" · Journey %d" % (lap + 1) if lap > 0 else "")))
 	add(lbl("Stage %d · %s. Gold stops are cleared, castles are bosses. Tap a stop to see it." % [st, Data.region(st)["n"]], 14, DIM))
+	Sfx.music("map")
 	var mp = load("res://scripts/world_map.gd").new()
 	mp.setup(st, String(Data.S["cls"]), minf(600.0, vw() - 64.0))
 	mp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -4447,7 +4453,7 @@ func _on_finished(won: bool) -> void:
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
 		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"]}
-		Sfx.play("win" if won else "lose")
+		Sfx.jingle("victory" if won else "defeat")
 		render_all()
 		v_result()
 		return
@@ -4488,13 +4494,13 @@ func _on_finished(won: bool) -> void:
 			var sh := 3 if boss else 1
 			Meta.add_shards(sh)
 			result["shards"] = sh
-		Sfx.play("win")
+		Sfx.jingle("victory")
 		Data.save_game()
 		battle.show_beams(loot)
 		await get_tree().create_timer(1.6).timeout
 	else:
 		result = {"win": false, "n": n}
-		Sfx.play("lose")
+		Sfx.jingle("defeat")
 	Data.save_game()
 	render_all()
 	v_result()

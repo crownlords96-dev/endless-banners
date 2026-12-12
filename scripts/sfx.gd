@@ -8,12 +8,20 @@ var idx := 0
 var music_player: AudioStreamPlayer
 var music_name := ""
 var music_cache := {}
+var jingle_player: AudioStreamPlayer
+var music_tw: Tween
+const MUSIC_DB := -9.0
 
 func _ready() -> void:
 	music_player = AudioStreamPlayer.new()
 	music_player.volume_db = -9.0
 	add_child(music_player)
-	for i in 8:
+	jingle_player = AudioStreamPlayer.new()
+	jingle_player.volume_db = -6.0
+	jingle_player.finished.connect(_jingle_done)
+	add_child(jingle_player)
+	_load_bank()
+	for i in 12:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
 		players.append(pl)
@@ -77,16 +85,50 @@ func _mk(parts: Array) -> AudioStreamWAV:
 	w.data = bytes
 	return w
 
+## Battle sounds in assets/sfx/<name>_<n>.ogg, generated with Higgsfield (ElevenLabs,
+## trimmed + peak-normalised), 1-3 takes each; play() picks one at random with a small
+## pitch change so repeated hits never sound the same.
+const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
+	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop"]
+const BANK_VARS := 3
+const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0}
+var bank := {}
+
+func _load_bank() -> void:
+	for n in BANK:
+		var arr: Array = []
+		for v in BANK_VARS:
+			var path := "res://assets/sfx/%s_%d.ogg" % [n, v + 1]
+			if ResourceLoader.exists(path):
+				arr.append(load(path))
+		if not arr.is_empty():
+			bank[n] = arr
+
 func play(name: String) -> void:
-	if not Data.sound_on or not streams.has(name):
+	if not Data.sound_on:
+		return
+	var st = null
+	var pitch := 1.0
+	var db := 0.0
+	if bank.has(name):
+		st = (bank[name] as Array).pick_random()
+		pitch = randf_range(0.93, 1.07)
+		db = float(BANK_DB.get(name, 0.0))
+	elif streams.has(name):
+		st = streams[name]
+	else:
 		return
 	var pl: AudioStreamPlayer = players[idx]
 	idx = (idx + 1) % players.size()
-	pl.stream = streams[name]
+	pl.stream = st
+	pl.pitch_scale = pitch
+	pl.volume_db = db
 	pl.play()
 
 # ---------------- music ----------------
-## Looping background tracks in assets/music (original chiptune loops).
+## Looping background tracks in assets/music (made with Higgsfield / ElevenLabs Music,
+## loop seams crossfaded): title, village, map, duel, boss. Short stingers victory/defeat
+## play once over a ducked loop via jingle().
 func music(name: String) -> void:
 	if name == music_name and music_player.playing:
 		return
@@ -94,19 +136,47 @@ func music(name: String) -> void:
 	if not Data.sound_on:
 		music_player.stop()
 		return
+	var st = _track(name, true)
+	if st == null:
+		return
+	if music_tw != null and music_tw.is_valid():
+		music_tw.kill()
+	music_tw = create_tween()
+	if music_player.playing:
+		music_tw.tween_property(music_player, "volume_db", -40.0, 0.35)
+	music_tw.tween_callback(func():
+		music_player.stream = st
+		music_player.volume_db = -40.0 if jingle_player.playing else MUSIC_DB
+		music_player.play())
+
+func _track(name: String, looped: bool):
 	if not music_cache.has(name):
 		var st = load("res://assets/music/%s.ogg" % name)
 		if st == null:
-			return
-		st.loop = true
+			return null
+		st.loop = looped
 		music_cache[name] = st
-	var tw := create_tween()
-	if music_player.playing:
-		tw.tween_property(music_player, "volume_db", -40.0, 0.35)
-	tw.tween_callback(func():
-		music_player.stream = music_cache[name]
-		music_player.volume_db = -9.0
-		music_player.play())
+	return music_cache[name]
+
+## One-shot stinger (victory/defeat): the loop dips while it plays, then swells back.
+func jingle(name: String) -> void:
+	if not Data.sound_on:
+		return
+	var st = _track(name, false)
+	if st == null:
+		return
+	if music_tw != null and music_tw.is_valid():
+		music_tw.kill()
+	music_tw = create_tween()
+	music_tw.tween_property(music_player, "volume_db", -40.0, 0.25)
+	jingle_player.stream = st
+	jingle_player.play()
+
+func _jingle_done() -> void:
+	if music_tw != null and music_tw.is_valid():
+		music_tw.kill()
+	music_tw = create_tween()
+	music_tw.tween_property(music_player, "volume_db", MUSIC_DB, 1.5)
 
 func music_toggle() -> void:
 	if Data.sound_on:
@@ -115,3 +185,4 @@ func music_toggle() -> void:
 		music(n)
 	else:
 		music_player.stop()
+		jingle_player.stop()

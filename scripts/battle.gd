@@ -498,7 +498,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_fx("burst", tg, {"c": "#ffd24a"})
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
 		_fx("ring", tg, {}, "feet")
-	Sfx.play("crit" if r["crit"] else "hit")
+	Sfx.play("crit" if r["crit"] else "hit_" + _wkind(att))
 	# weight scales with the blow: a share of the target's life decides the
 	# freeze, the shove back, the camera punch and the reaction
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
@@ -522,6 +522,10 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			_move_to(tg, Vector2(float(tg["x"]) + dir * (2.0 + frac * 12.0), float(tg["y"])), 0.14)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
+		# weapon clatters out of the hands, then the body hits the ground
+		# (sword fighters kneel first, the others go straight down on their back)
+		_snd_at("drop", 0.25)
+		_snd_at("fall", 0.7 if _wkind(tg) == "sword" else 0.4)
 		_fx("smoke", tg)
 		_slowmo()
 	changed.emit()
@@ -573,6 +577,27 @@ func _slowmo() -> void:
 
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
+
+## Which weapon sound family a fighter uses: sword, spear, heavy (hammer) or arrow.
+func _wkind(u: Dictionary) -> String:
+	match String(u.get("cls", "")):
+		"spears": return "spear"
+		"armored": return "heavy"
+		"shooters": return "arrow"
+	return "sword"
+
+## The whoosh of a fighter's basic swing.
+func _swing(u: Dictionary) -> String:
+	match _wkind(u):
+		"spear": return "swing_spear"
+		"heavy": return "swing_heavy"
+	return "swing_sword"
+
+## Play a sound a little later (fire and forget), e.g. a body landing after the fall starts.
+func _snd_at(name: String, delay: float) -> void:
+	await _wait(delay)
+	if is_inside_tree():
+		Sfx.play(name)
 
 # ---------------- the hero's actions ----------------
 ## Slide a fighter to a new spot over dur seconds (dashes, charges, knock-back).
@@ -746,11 +771,11 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			a["ldur"] = SPEAR_T
 			if i == 0:
 				a["lunge"] = t
-				Sfx.play("dodge")
+				Sfx.play("whirl_spear")
 				await _wait(SPEAR_T * 0.46)
 			else:
 				a["lunge"] = t - SPEAR_T * 0.46
-			Sfx.play("swing")
+			Sfx.play("swing_spear")
 			await _wait(SPEAR_T * 0.12)
 		else:
 			a["ld"] = 5.0 * sc
@@ -760,7 +785,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			var wfx := _wfx(a)
 			if wfx != "" and (a.get("mp", {}) as Dictionary).is_empty():
 				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
-			Sfx.play("swing")
+			Sfx.play(_swing(a))
 			await _wait(0.17)
 			# the weapon effect flashes at the tip as the blow lands
 			var sg := _sig(a)
@@ -888,6 +913,8 @@ func _stun(u: Dictionary, s: float) -> void:
 	# knocked flat by the skill, up again when the daze ends
 	u["kd"] = t
 	u["kd_d"] = maxf(1.1, s + 0.5)
+	_snd_at("drop", 0.12)
+	_snd_at("fall", 0.3 * float(u["kd_d"]))
 	_float(u, "Stunned", Color("#fff27a"), false)
 
 func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
@@ -915,7 +942,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
 	a["trail"] = {"pal": pal, "w": {"arc": 6.0, "rise": 5.0, "slam": 5.0, "spin": 4.0, "dash": 4.0, "thrust": 4.0}.get(kind, 3.0), "pts": []}
-	Sfx.play("swing")
+	Sfx.play(_swing(a))
 	if kind == "dash":
 		a["mp"] = {"n": "thrust", "t0": t, "d": 0.42}
 		_fx("thrust", a, {"pal": pal})
@@ -946,7 +973,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		if kind != "spin" and kind != "dash":
 			a["mp"] = {"n": pose_n, "t0": t, "d": swing}
 		if kind != "sky":
-			Sfx.play("swing" if i % 2 == 0 else "dodge")
+			Sfx.play(_swing(a) if i % 2 == 0 else "dodge")
 		# wait for the weapon to come round to the front (the hit frames of the pose)
 		await _wait(swing * (0.5 if kind != "slam" else 0.6) if kind != "dash" else 0.06)
 		if tg["hp"] <= 0 or a["hp"] <= 0:
@@ -1030,7 +1057,7 @@ func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) ->
 		step = clampf(absf(float(tg["x"]) - float(a["x"])) - _reach(a) * 0.85, 0.0, 14.0 * sc)
 		if step > 0.0:
 			a["x"] = _clamp_pos(Vector2(float(a["x"]) + dir * step, float(a["y"]))).x
-		Sfx.play("swing")
+		Sfx.play(_swing(a))
 		shake = maxf(shake, 4.0 if hk < 0.5 else 6.0)
 		if _move_hits(a, tg, mv):
 			var r := _dmg(a, tg, mult, true)
@@ -1054,7 +1081,7 @@ func _twirl_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> 
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			return
 		a["face"] = _dir_to(a, tg)
-		Sfx.play("swing")
+		Sfx.play(_swing(a))
 		var last: bool = hk > 0.8
 		shake = maxf(shake, 5.0 if last else 2.5)
 		if _move_hits(a, tg, mv):
@@ -1376,13 +1403,13 @@ func _foe_strike() -> void:
 			e["ld"] = 0.0
 			e["ldur"] = SPEAR_T
 			e["lunge"] = t - SPEAR_T * 0.46
-			Sfx.play("swing")
+			Sfx.play("swing_spear")
 			await _wait(SPEAR_T * 0.12)
 		else:
 			e["ld"] = 6.0 * sc
 			e["ldur"] = 0.34
 			e["lunge"] = t
-			Sfx.play("swing")
+			Sfx.play(_swing(e))
 			await _wait(0.15)
 			hit = _in_zone(p, z)
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
