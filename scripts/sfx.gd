@@ -32,6 +32,8 @@ func _ready() -> void:
 	streams["step"] = _mk([[120, 90, 0.03, "tri", 0.15, 0.0]])
 	streams["loot"] = _mk([[1568, 1568, 0.12, "tri", 0.3, 0.0], [2093, 2093, 0.12, "tri", 0.3, 0.06], [2637, 2637, 0.18, "tri", 0.3, 0.12], [3136, 3136, 0.3, "sin", 0.25, 0.18]])
 	streams["gem"] = _mk([[2349, 2349, 0.2, "sin", 0.35, 0.0], [3136, 3136, 0.3, "sin", 0.3, 0.08]])
+	# skill learned: a quick rising sparkle over a soft thump
+	streams["learn"] = _mk([[160, 90, 0.14, "tri", 0.5, 0.0], [784, 1568, 0.18, "sin", 0.35, 0.02], [1175, 2349, 0.22, "tri", 0.25, 0.08], [2093, 3136, 0.3, "sin", 0.22, 0.14]])
 	streams["anvil"] = _mk([[1800, 1700, 0.25, "tri", 0.45, 0.0], [2600, 2500, 0.2, "sin", 0.25, 0.02]])
 
 func _mk(parts: Array) -> AudioStreamWAV:
