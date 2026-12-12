@@ -658,9 +658,9 @@ func render_side() -> void:
 	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
-	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
-	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
-	side_r.add_child(_side_btn("res://assets/icons/potion.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
+	side_r.add_child(_side_btn("res://assets/icons/style.png", "Style", v_wardrobe))
+	side_r.add_child(_side_btn("res://assets/icons/bag_side.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
+	side_r.add_child(_side_btn("res://assets/icons/potions.png", "x%d" % int(Data.S["potions"]), _open_shop, int(Data.S["potions"]) == 0))
 
 func _open_shop() -> void:
 	sel = ""
@@ -751,8 +751,8 @@ func render_bottom() -> void:
 		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
 		tp.add_child(tabs)
 		bottom.add_child(tp)
-		tabs.add_child(_tab("res://assets/icons/hero.png", "Hero", v_hero, Meta.points_free() > 0))
-		tabs.add_child(_tab("res://assets/icons/hammer_2.png", "Smith", _open_smith))
+		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
+		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/strike.png", "Road", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
