@@ -2056,6 +2056,23 @@ func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# gold frame around the portrait (border kept outside the picture)
+	var gf := StyleBoxFlat.new()
+	gf.bg_color = Color("#2a2018")
+	gf.border_color = Color("#f2b03a")
+	gf.set_border_width_all(3)
+	gf.set_corner_radius_all(4)
+	gf.set_content_margin_all(4)
+	gf.shadow_color = Color(0, 0, 0, 0.5)
+	gf.shadow_size = 3
+	fr.add_theme_stylebox_override("panel", gf)
+	var shine := ReferenceRect.new()   # thin light inner line, like the gold plates
+	shine.border_color = Color("#ffe6a0")
+	shine.border_width = 1.0
+	shine.editor_only = false
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.add_child(shine)
 	h.add_child(fr)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
