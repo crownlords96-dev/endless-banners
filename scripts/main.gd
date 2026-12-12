@@ -4109,8 +4109,12 @@ func _autotest(shots: bool) -> void:
 		for i in 9:
 			await get_tree().process_frame
 		await _shot("28_fx_%s" % grp[0], shots)
-	# two fingers at once: hold the joystick to the right with one, tap Guard with the other
+	# two fingers at once: hold the joystick with one, tap Guard with the other.
+	# A result window left from an earlier test fight would swallow the touches.
+	panel = ""
 	var px := float(battle.p["x"])
+	# push away from the foe: walking into them is blocked once they are close
+	var away := -1.0 if float(battle.e["x"]) > px else 1.0
 	var sp: Vector2 = battle.pad.stick_pos()
 	var t0 := InputEventScreenTouch.new()
 	t0.index = 0
@@ -4119,7 +4123,7 @@ func _autotest(shots: bool) -> void:
 	Input.parse_input_event(t0)
 	var d0 := InputEventScreenDrag.new()
 	d0.index = 0
-	d0.position = sp + Vector2(45, 0)
+	d0.position = sp + Vector2(45.0 * away, 0)
 	Input.parse_input_event(d0)
 	var gb := Vector2.ZERO
 	for b in battle.pad.buttons():
@@ -4135,7 +4139,7 @@ func _autotest(shots: bool) -> void:
 	Input.parse_input_event(t1)
 	t0.pressed = false
 	Input.parse_input_event(t0)
-	if float(battle.p["x"]) <= px + 5.0:
+	if (float(battle.p["x"]) - px) * away <= 5.0:
 		push_error("battle joystick did not move the hero")
 	if battle.cool_frac("guard") <= 0.0 and float(battle.p["cool"].get("guard", 0.0)) <= 0.0:
 		push_error("guard button did not fire while the joystick was held")
