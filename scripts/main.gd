@@ -906,9 +906,17 @@ func render_bottom() -> void:
 				if n["id"] == hub.near:
 					nm = n["name"]
 			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
-			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near), "wood"))
-		# big start button
+			# Yahya: near a character the talk plate takes the battle button's place
+			var tw := CenterContainer.new()
+			tw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var talk := btn("%s %s" % [verb, nm], func(): open_npc(hub.near), "wood")
+			talk.custom_minimum_size = Vector2(minf(300.0, vw() - 60.0), 62)
+			talk.add_theme_font_size_override("font_size", 16)
+			tw.add_child(talk)
+			bottom.add_child(tw)
+		# big start button (hidden while a character is near)
 		var sbw := CenterContainer.new()
+		sbw.visible = hub.near == ""
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var start := Button.new()
 		start.text = "Start Battle"
