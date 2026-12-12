@@ -3095,44 +3095,64 @@ func _move_tree() -> void:
 		for m in Moves.active_tree():
 			if int(m["tier"]) != tier:
 				continue
-			var id := String(m["id"])
-			var r := Moves.rank(id)
-			var can := Moves.can_learn(id)
-			var mc := Moves.color(id)
-			var pc := PanelContainer.new()
-			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
-			pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 8)
-			var ic := TextureRect.new()
-			var ip := "res://assets/art/moves/%s.png" % id
-			if ResourceLoader.exists(ip):
-				ic.texture = load(ip)
-			# old drawn icons are 32 px pixel art; the painted ones (96 px) scale smoothly
-			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.custom_minimum_size = Vector2(48, 48)
-			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ic.modulate = Color.WHITE if r > 0 or open else Color(0.5, 0.5, 0.55)
-			h.add_child(ic)
-			var v := VBoxContainer.new()
-			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			v.add_child(lbl("%s  %d/%d" % [String(m["n"]), r, Moves.MAX_RANK], 15, Color.WHITE if r > 0 else INK, F_BODY))
-			v.add_child(lbl(Moves.desc(id), 12, GOOD if r > 0 else DIM, F_BODY))
-			var br := row()
-			br.add_child(btn("Max" if r >= Moves.MAX_RANK else ("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "grn", not can))
-			if r > 0:
-				for slot in 2:
-					var on: bool = eq[slot] == id
-					var sl: int = slot
-					br.add_child(btn(("In slot %d" if on else "Slot %d") % (slot + 1), func(): _equip_move(id, sl), "alt", on))
-			v.add_child(br)
-			h.add_child(v)
-			pc.add_child(h)
-			hold.add_child(pc)
+			hold.add_child(_move_card(m, eq, open))
 		add(hold)
+	# store moves (Moves.SHOP): bought in the Store, rank 1 comes with them
+	var shop: Array = Moves.shop_for(cls) if ch == "" else []
+	if not shop.is_empty():
+		add(lbl("Store moves", 14, Color("#7fc8ff"), F_BODY))
+		for m in shop:
+			if Moves.owns(String(m["id"])):
+				add(_move_card(m, eq, true))
+				continue
+			var pc := _move_card(m, eq, false)
+			var bx: Node = pc.find_child("MoveButtons", true, false)
+			if bx != null:
+				for c in bx.get_children():
+					c.queue_free()
+				bx.add_child(btn("Get it in the Store", func(): v_treasury(), "lit"))
+			add(pc)
+
+## One move's card: icon, name and rank, what it does, Learn / Upgrade and the slot buttons.
+func _move_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
+	var id := String(m["id"])
+	var r := Moves.rank(id)
+	var can := Moves.can_learn(id)
+	var mc := Moves.color(id)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
+	pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var ic := TextureRect.new()
+	var ip := "res://assets/art/moves/%s.png" % id
+	if ResourceLoader.exists(ip):
+		ic.texture = load(ip)
+	# old drawn icons are 32 px pixel art; the painted ones (96 px) scale smoothly
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(48, 48)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.modulate = Color.WHITE if r > 0 or open else Color(0.5, 0.5, 0.55)
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(lbl("%s  %d/%d" % [String(m["n"]), r, Moves.MAX_RANK], 15, Color.WHITE if r > 0 else INK, F_BODY))
+	v.add_child(lbl(Moves.desc(id), 12, GOOD if r > 0 else DIM, F_BODY))
+	var br := row()
+	br.name = "MoveButtons"
+	br.add_child(btn("Max" if r >= Moves.MAX_RANK else ("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "grn", not can))
+	if r > 0:
+		for slot in 2:
+			var on: bool = eq[slot] == id
+			var sl: int = slot
+			br.add_child(btn(("In slot %d" if on else "Slot %d") % (slot + 1), func(): _equip_move(id, sl), "alt", on))
+	v.add_child(br)
+	h.add_child(v)
+	pc.add_child(h)
+	return pc
 
 func _learn_move(id: String) -> void:
 	Moves.learn(id)
@@ -5590,9 +5610,12 @@ func _store_shots() -> void:
 func _move_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var only := ""
+	var only_mv := ""
 	for a in OS.get_cmdline_user_args():
 		if Data.CL.has(a) or Moves.CHAMP_TREES.has(a):
 			only = a
+		elif not Moves.find(a).is_empty():
+			only_mv = a
 	DirAccess.make_dir_recursive_absolute("user://move_frames")
 	# classes, then the Ascendant champions (worn by a hero of their class)
 	var runs: Array = ["knight", "infantry", "spears", "shooters", "armored"]
@@ -5609,9 +5632,11 @@ func _move_frames() -> void:
 		_start_game()
 		await get_tree().process_frame
 		Data.S["lvl"] = 60
+		if not Data.S.has("owned"):
+			Data.S["owned"] = []
+		for sm in Moves.shop_for(cls):
+			Data.S["owned"].append(String(sm["pid"]))  # store moves too
 		if champ_id != "":
-			if not Data.S.has("owned"):
-				Data.S["owned"] = []
 			Data.S["owned"].append("ldr_" + champ_id)
 			Treasury.wear_leader(champ_id)
 			Look.clear_cache()
@@ -5620,6 +5645,8 @@ func _move_frames() -> void:
 			Moves.learn(String(m["id"]))
 		close_win()
 		for m in Moves.active_tree():
+			if only_mv != "" and String(m["id"]) != only_mv:
+				continue
 			Moves._store([String(m["id"]), ""])
 			start_battle()
 			battle.e["hp"] = 99999
@@ -5632,7 +5659,7 @@ func _move_frames() -> void:
 			battle.do_turn("m1")
 			var n := 0
 			var t0 := Time.get_ticks_msec()
-			while (battle.busy or n < 4) and n < 30:
+			while (battle.busy or n < 4) and n < 70:
 				await get_tree().create_timer(0.05).timeout
 				var im := get_viewport().get_texture().get_image()
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
@@ -5899,6 +5926,17 @@ func _autotest(shots: bool) -> void:
 		push_error("free skill reset wrong")
 	Data.S["sk"] = rs_sk
 	Data.S.erase("reset_used")
+	# a store move: owning it gives rank 1 free of skill points, a reset keeps it
+	var sm_sp := Meta.points_spent()
+	var sm_sword := String(Data.S["cls"]) in ["knight", "infantry"]
+	if Moves.rank("azure_wrath") != 0 or Moves.in_active("azure_wrath"):
+		push_error("store move active before it is bought")
+	if not Data.S.has("owned"):
+		Data.S["owned"] = []
+	Data.S["owned"].append("mv_azure_wrath")
+	if Moves.rank("azure_wrath") != 1 or Meta.points_spent() != sm_sp or Moves.in_active("azure_wrath") != (sm_sword and Moves.champ() == ""):
+		push_error("store move rank/points wrong")
+	Data.S["owned"].erase("mv_azure_wrath")
 	Meta.track("win", 9)
 	v_quests()
 	await _shot("15_daily", shots)

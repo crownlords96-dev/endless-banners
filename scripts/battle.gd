@@ -953,6 +953,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
 		"twirl":
 			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
+		"combo":
+			return adx <= reach * 1.8 and dxs > -4.0 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
 
 ## Interrupt the foe: its wind-up is cancelled and it stands dazed for s seconds.
@@ -986,9 +988,11 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
 	cam_actor = a
-	if kind == "charge" or kind == "twirl":
+	if kind == "charge" or kind == "twirl" or kind == "combo":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
+		elif kind == "combo":
+			await _combo_move(a, tg, mv, mult)
 		else:
 			await _twirl_move(a, tg, mv, mult)
 		a["el"] = old_el
@@ -1147,6 +1151,108 @@ func _twirl_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> 
 		elif last:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 	await _wait(TWIRL_T * (1.0 - done))
+
+## Azure Wrath (store move, Moves.SHOP): the sword chain in blue light - a
+## crescent chop with a star burst, a rising cut, a leaping smash that stuns -
+## then the sword is thrown, spins in a ring of light on the foe (three hits)
+## and flies back to the hand. Original move, inspired by Yahya's reference GIF.
+const THROW_OUT := 0.26
+const THROW_HOLD := 0.66
+const THROW_BACK := 0.26
+func _combo_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var pal := String(mv["fx"])
+	var col := "#" + Moves.color(String(mv["id"])).to_html(false)
+	a["mp"] = {}
+	a["trail"] = {"pal": pal, "w": 6.0, "pts": [], "basic": true}
+	var dir := _dir_to(a, tg)
+	var gap := absf(float(tg["x"]) - float(a["x"]))
+	var step := clampf(gap - _reach(a) * 0.8, 0.0, 14.0 * sc)
+	if step > 0.0:
+		_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
+		await _wait(0.1)
+	# 1-3: chop, rising cut, leaping smash (the rig's sword chain)
+	for n in 3:
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		dir = _dir_to(a, tg)
+		a["face"] = dir
+		a["ld"] = (8.0 if n == 2 else 5.0) * sc
+		a["ldur"] = 0.34
+		_set_swing(a, n)
+		a["lunge"] = t
+		a["trail"] = {"pal": pal, "w": 6.0, "pts": [], "basic": true}
+		Sfx.play(_swing(a))
+		await _wait(0.17)
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		var tip := _tip(a)
+		match n:
+			0:
+				_fx_at("crescent", tip + Vector2(-dir * 14.0 * sc, 0.0), {"pal": pal, "dir": dir})
+				_fx("burst", tg, {"c": col})
+			1:
+				_fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
+			2:
+				_dust(a, 1.0, 8)
+				_dust(a, -1.0, 8)
+				_fx("ring", a, {"c": col}, "feet")
+				_fx_at("crescent", tip + Vector2(-dir * 10.0 * sc, -6.0 * sc), {"pal": pal, "up": true, "dir": dir})
+				_fx("frost", tg)
+				shake = maxf(shake, 6.0)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult * (1.3 if n == 2 else 1.0), n == 2)
+			_impact(tg, r)
+			if n == 2 and r["d"] > 0:
+				_stun(tg, float(mv.get("stun", 0.8)))
+		else:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+		await _wait(0.2)
+	if tg["hp"] <= 0 or a["hp"] <= 0:
+		return
+	# 4: the throw - the sword leaves the hand, spins on the foe, comes back
+	var rig = _rig_of(a)
+	var spr: Sprite2D = null
+	var tex: Texture2D = null
+	var reg := Rect2()
+	var ln := 24.0 * sc
+	var from := _tip(a)
+	if rig != null and String(rig.kind) == "sword":
+		spr = rig.parts["weapon"]["spr"]
+		tex = spr.texture
+		if tex != null:
+			reg = spr.region_rect if spr.region_enabled else Rect2(Vector2.ZERO, tex.get_size())
+			var sp: Puppet = spr_p if a["side"] == "p" else spr_e
+			var grip := to_local(sp.rig_point(spr.global_position))
+			ln = clampf(grip.distance_to(from) * 1.25, 14.0 * sc, 40.0 * sc)
+			from = grip.lerp(from, 0.5)
+	dir = _dir_to(a, tg)
+	a["face"] = dir
+	a["mp"] = {"n": "cast", "t0": t, "d": 0.34}
+	Sfx.play("dodge")
+	await _wait(0.1)
+	var tp := _upos(tg)
+	var to := Vector2(tp.x, tp.y - 18.0 * tp.z)
+	if spr != null:
+		spr.visible = false
+	vfx.spawn("throwblade", from, sc, {"pal": pal, "dir": dir, "tex": tex, "reg": reg, "len": ln, "a": from, "b": to,
+		"g": tp.y - sc, "sc": sc, "out": THROW_OUT, "hold": THROW_HOLD, "back": THROW_BACK,
+		"life": THROW_OUT + THROW_HOLD + THROW_BACK})
+	var done := 0.0
+	for hk in [THROW_OUT + 0.06, THROW_OUT + 0.3, THROW_OUT + 0.56]:
+		await _wait(hk - done)
+		done = hk
+		if tg["hp"] > 0 and a["hp"] > 0:
+			Sfx.play(_swing(a))
+			shake = maxf(shake, 3.0)
+			var r := _dmg(a, tg, mult * 0.8, true)
+			_impact(tg, r)
+	await _wait(THROW_OUT + THROW_HOLD + THROW_BACK - done)
+	# caught again
+	if spr != null and is_instance_valid(spr):
+		spr.visible = true
+	if a["hp"] > 0:
+		_fx_at("burst", from, {"c": col})
 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
