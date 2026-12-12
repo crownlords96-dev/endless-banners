@@ -49,6 +49,7 @@ func _mip(tex: Texture2D) -> Texture2D:
 	if tex.resource_path != "":
 		_mips[tex] = it
 	return it
+var swing := 0       # which blow of a sword chain: 0 chop, 1 rising slash, 2 jump smash, 3 charged thrust
 var sig := ""        # an Ascendant champion's signature strike (RigData "sig")
 var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
@@ -470,6 +471,14 @@ func pose(a: String, k: float, time: float) -> void:
 			_attack(k)
 			lean = _lean
 			dx = _dx
+			lift = _lift
+		"stagger":
+			# a heavy blow (Yahya's hit-reaction sheet): flinch, skid back on
+			# one leg, stagger, back to guard by k 0.5; a crushing one carries
+			# on to a knee drop and a push back up
+			var r4 := _stagger(clampf(k, 0.0, 1.0))
+			dx = r4.x
+			lift = r4.y
 		"hit":
 			# one strong impact frame, then a slow recover; the head and the
 			# arms lag a beat behind the body, the knees give a little
@@ -523,6 +532,7 @@ func pose(a: String, k: float, time: float) -> void:
 
 var _lean := 0.0
 var _dx := 0.0
+var _lift := 0.0
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -551,6 +561,7 @@ func _attack(k: float) -> void:
 	var hit := clampf((k - 0.35) / 0.25, 0.0, 1.0)
 	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
 	var st := hit * (1.0 - back)
+	_lift = 0.0
 	_arms_idle(0.0, 0.0)
 	if sig == "twin":
 		_twin_cut(k)
@@ -567,6 +578,48 @@ func _attack(k: float) -> void:
 			return
 		"bow":
 			_bow_shot(k)
+			return
+		"sword" when swing == 3:
+			# charged heavy: the blade drawn back along the chest, then a
+			# long lunging thrust (Yahya's combo sheet, row 3)
+			var rs := _stab(k)
+			_lean = rs.x
+			_dx = rs.y
+			return
+		"sword" when swing == 1:
+			# second blow of the chain: a rising slash from low behind up
+			# past the head, the body lifting with it
+			_a("uarm_f", lerpf(lerpf(-0.3, 0.55, wind), -2.7, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.3, wind), -0.1, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -0.25, wind), -3.6, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.55 if parts.has("shield") else lerpf(0.2, -0.6, st))
+			_lean = lerpf(0.16 * wind, -0.12, hit) * (1.0 - back)
+			_dx = lerpf(-2.0 * wind, 9.0, hit) * (1.0 - back)
+		"sword" when swing == 2:
+			# chain finisher: a leap with the blade over the head, then a
+			# smash into the ground landing in a deep crouch
+			var air := sin(clampf(k / 0.58, 0.0, 1.0) * PI)
+			var land := clampf((k - 0.5) / 0.1, 0.0, 1.0) * (1.0 - back)
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.1, wind), -0.5, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.2, wind), -0.05, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -4.2, wind), -0.7, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.75 if parts.has("shield") else -0.9)
+			_lift = 40.0 * air
+			_lean = lerpf(0.1 * wind, 0.45, hit) * (1.0 - back)
+			_dx = lerpf(3.0 * wind, 12.0, hit) * (1.0 - back)
+			_a("thigh_f", lerpf(-0.12 - 0.8 * air, -1.1, land) - _lean)
+			_a("shin_f", lerpf(0.12 + 1.1 * air, 1.4, land))
+			_a("thigh_b", lerpf(0.14 + 0.1 * air, 0.5, land) - _lean)
+			_a("shin_b", lerpf(0.05 + 0.9 * air, 1.1, land))
+			_a("cape", 0.3 + 0.4 * air)
 			return
 		"sword":
 			# overhead chop: the arm rises over the front, the blade cocked
@@ -1718,6 +1771,32 @@ func _body_row(v: PackedFloat32Array, arms: float) -> Vector2:
 	return Vector2(v[10], v[11])
 
 const IDLE_ROW := [-0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0]
+
+## Heavy hit reaction (Yahya's knight sheet, row 4). k 0..0.5: flinch with
+## the head thrown back, skid on the back foot with the front leg up, a
+## stagger, back to guard. k 0.5..1: knee drop with the blade on the ground,
+## then pushed back up into the guard.
+const STAGGER := [
+	[0.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+	[0.05, -0.45, -0.55, 0.5, -0.6, -0.9, -0.5, -0.45, 0.5, 0.25, 0.1, -4.0, 0.0],
+	[0.18, -0.38, -0.35, 0.7, -0.4, -1.1, -0.6, -0.75, 0.3, 0.35, 0.25, -8.0, 0.0],
+	[0.32, -0.15, 0.1, 0.2, -0.9, -0.5, -0.8, -0.4, 0.6, 0.3, 0.5, -5.0, 0.0],
+	[0.5, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+	[0.62, 0.35, 0.2, -0.5, -0.6, -0.4, -0.9, -1.35, 1.45, 0.15, 1.55, 0.0, 0.0],
+	[0.75, 0.4, 0.15, -0.45, -0.6, -0.4, -0.9, -1.35, 1.45, 0.15, 1.55, 0.0, 0.0],
+	[0.88, 0.2, -0.0, -0.35, -0.8, -0.2, -0.7, -0.8, 0.9, 0.25, 0.7, 0.0, 0.0],
+	[1.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+]
+const STAGGER_W := [[0.0, -2.1], [0.05, -3.5], [0.18, -3.3], [0.32, -2.6], [0.5, -2.1], [0.62, -1.15], [0.75, -1.15], [0.88, -1.6], [1.0, -2.1]]
+
+func _stagger(k: float) -> Vector2:
+	_flat = true
+	_arms_idle(0.0, 0.0)
+	var r := _body_row(_key_at(STAGGER, k), 1.0)
+	if kind != "bow":
+		_wrist = PI
+		_w("weapon", _key_at(STAGGER_W, k)[0])
+	return r
 
 ## Knocked down by a skill in the middle of a fight (Yahya's reference):
 ## a white flash, thrown back through the air, a hard landing on the back
