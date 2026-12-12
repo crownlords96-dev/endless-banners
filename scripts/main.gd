@@ -2507,8 +2507,11 @@ func _equip_move(id: String, slot: int) -> void:
 	v_skills()
 
 func _learn_web(id: String) -> void:
+	if not SkillWeb.can_learn(id):
+		return
 	SkillWeb.learn(id)
-	Sfx.play("anvil")
+	SKILL_WEB_VIEW.burst(id)
+	Sfx.play("learn")
 	render_hud()
 	v_skills()
 
