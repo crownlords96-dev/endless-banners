@@ -321,6 +321,26 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
 		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
 		b.add_child(GOLD_SHINE.new())
+	elif kind == "wood":
+		# Yahya's gold-rimmed wooden plank (art 160x42, stored at 2x): rim and rivets stay, wood stretches
+		b.custom_minimum_size = Vector2(0, 54)
+		var wn := _plate("action_plate", 28, 22)
+		wn.texture_margin_bottom = 26
+		wn.content_margin_bottom = 8
+		var wh := wn.duplicate() as StyleBoxTexture
+		wh.modulate_color = Color(1.12, 1.08, 1.0)
+		var wp := wn.duplicate() as StyleBoxTexture
+		wp.modulate_color = Color(0.82, 0.78, 0.74)
+		b.add_theme_stylebox_override("normal", wn)
+		b.add_theme_stylebox_override("hover", wh)
+		b.add_theme_stylebox_override("pressed", wp)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color("#fbe9c4"))
+		b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+		b.add_theme_constant_override("outline_size", 5)
+		b.add_theme_font_size_override("font_size", 15)
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -886,7 +906,7 @@ func render_bottom() -> void:
 				if n["id"] == hub.near:
 					nm = n["name"]
 			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
-			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near)))
+			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near), "wood"))
 		# big start button
 		var sbw := CenterContainer.new()
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4756,6 +4776,15 @@ func _autotest(shots: bool) -> void:
 		await get_tree().create_timer(0.3).timeout
 		await _shot("03b_village_" + fc, shots)
 	hub.face = "side"
+	# next to the merchant: the wooden "Talk to" plate
+	var keep_pos: Vector2 = hub.hero
+	for n in hub.NPCS:
+		if n["id"] == "shop":
+			hub.hero = Vector2(n["x"] + 0.5, n["y"] + 1.6)
+	await get_tree().create_timer(0.4).timeout
+	await _shot("03d_village_talk", shots)
+	hub.hero = keep_pos
+	await get_tree().create_timer(0.2).timeout
 	# walking with the joystick fades the side buttons
 	hub.joy.vec = Vector2(0.0, 1.0)
 	await get_tree().create_timer(0.6).timeout
