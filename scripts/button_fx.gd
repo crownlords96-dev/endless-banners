@@ -10,10 +10,10 @@ extends Node
 
 const TAP := {1: "squash", 2: "jelly", 3: "pop", 4: "sink", 5: "shine", 7: "ripple", 8: "shake",
 	9: "coins", 10: "stars", 11: "flash", 12: "wiggle", 16: "ring", 17: "stamp", 22: "flip",
-	25: "slash", 27: "lift", 30: "roll"}
+	25: "slash", 27: "lift", 30: "roll", 32: "spring", 33: "dip"}
 const IDLE := {6: "glow", 13: "beat", 14: "bob", 15: "border", 18: "flicker", 23: "rainbow",
-	26: "embers", 28: "sparkle"}
-const ENTER := {19: "slide", 20: "popin", 21: "drop"}
+	26: "embers", 28: "sparkle", 31: "breathe"}
+const ENTER := {19: "slide", 20: "popin", 21: "drop", 34: "bounce"}
 # Not built in the game: 24 charge-up (would change how Heavy is played) and
 # 29 light-follow (needs a pointer hovering, not useful on phones).
 
@@ -146,6 +146,8 @@ func _down(b: BaseButton) -> void:
 	var fx := String(b.get_meta("fx", default_tap))
 	if fx == "sink":
 		_tw(b).tween_property(b, "scale", Vector2(1.0, 0.92), 0.06)
+	elif fx == "dip":
+		_tw(b).tween_property(b, "scale", Vector2(0.97, 0.95), 0.06)
 	elif fx == "lift":
 		_tw(b).tween_property(b, "scale", Vector2(1.06, 1.06), 0.12)
 	else:
@@ -214,6 +216,12 @@ func tap(b: Control, fx: String) -> void:
 			draws.append({"k": "slash", "b": b, "t0": t, "d": 0.28})
 		"lift":
 			_scale_keys(b, [Vector2(1.08, 1.08)], 0.4)
+		"spring":
+			# 32: springy squash, overshoot and settle
+			_scale_keys(b, [Vector2(1.14, 0.84), Vector2(0.92, 1.1), Vector2(1.05, 0.96), Vector2(0.99, 1.01)], 0.42)
+		"dip":
+			# 33: light press dip, nothing else
+			_scale_keys(b, [Vector2(0.97, 0.95)], 0.14)
 		"roll":
 			_scale_keys(b, [Vector2(1.22, 1.22), Vector2(0.95, 0.95)], 0.28)
 			burst(b, [Color("#ffd23f")], 8, "coin")
@@ -259,6 +267,13 @@ func enter(b: Control, fx: String, delay: float = 0.0) -> void:
 			tw.set_parallel(true)
 			tw.tween_property(b, "position:x", xr, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(b, "modulate:a", 1.0, 0.25)
+		"bounce":
+			# 34: small bounce-in when the window opens
+			b.scale = Vector2(0.6, 0.6)
+			b.modulate.a = 0.0
+			tw.set_parallel(true)
+			tw.tween_property(b, "modulate:a", 1.0, 0.15)
+			tw.tween_property(b, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 		"drop":
 			var y0 := b.position.y
 			b.position.y = y0 - 140
@@ -268,7 +283,8 @@ func enter(b: Control, fx: String, delay: float = 0.0) -> void:
 func enter_all(root: Node, fx: String, step: float = 0.05) -> void:
 	var i := 0
 	for n in root.find_children("*", "BaseButton", true, false):
-		enter(n as Control, fx, i * step)
+		# a button's own entrance (fx_in) wins over the window's
+		enter(n as Control, String(n.get_meta("fx_in", fx)), i * step)
 		i += 1
 
 # ---------------- loop ----------------
@@ -291,6 +307,15 @@ func _process(delta: float) -> void:
 				var s := 1.0 + (0.08 * sin(k * TAU * 2.5) if k < 0.4 else 0.0)
 				if not _busy(c):
 					c.scale = Vector2(s, s)
+			"breathe":
+				# 31: slow breathing 1.0..1.04 and a soft shine sweep every 2.5 s
+				if not _busy(c):
+					var s3 := 1.02 + 0.02 * sin(t * TAU / 2.2)
+					c.scale = Vector2(s3, s3)
+				var last := float(c.get_meta("fx_shine_t", -9.0))
+				if t - last >= 2.5:
+					c.set_meta("fx_shine_t", t)
+					draws.append({"k": "soft_shine", "b": c, "t0": t, "d": 0.9})
 			"bob":
 				if not _busy(c):
 					var s2 := 1.0 + 0.035 * sin(t * 3.5)
@@ -354,6 +379,17 @@ func _draw_ov() -> void:
 				var x := r2.position.x - 20 + (r2.size.x + 40) * k
 				ov.draw_colored_polygon(PackedVector2Array([Vector2(x, r2.position.y), Vector2(x + 16, r2.position.y),
 					Vector2(x + 4, r2.end.y), Vector2(x - 12, r2.end.y)]), Color(1, 1, 1, 0.45))
+			"soft_shine":
+				# 31: a wide soft band, clipped to the button so nothing spills out
+				var xs := r2.position.x - 30 + (r2.size.x + 60) * k
+				var rb := r2.grow(-3)
+				var box := PackedVector2Array([rb.position, Vector2(rb.end.x, rb.position.y), rb.end, Vector2(rb.position.x, rb.end.y)])
+				for band in [[26.0, 0.12], [12.0, 0.22]]:
+					var w: float = band[0]
+					var poly := PackedVector2Array([Vector2(xs - w * 0.5 + 8, r2.position.y), Vector2(xs + w * 0.5 + 8, r2.position.y),
+						Vector2(xs + w * 0.5 - 8, r2.end.y), Vector2(xs - w * 0.5 - 8, r2.end.y)])
+					for cp in Geometry2D.intersect_polygons(poly, box):
+						ov.draw_colored_polygon(cp, Color(1, 1, 1, band[1]))
 			"ripple":
 				ov.draw_circle(r2.get_center(), r2.size.x * 0.7 * k, Color(1, 1, 1, 0.35 * (1.0 - k)))
 			"ring":

@@ -92,6 +92,8 @@ func _ready() -> void:
 		_store_shots()
 	elif "--buttons" in args:
 		_button_sheet()
+	elif "--result-frames" in args:
+		_result_frames()
 	elif "--intro-shots" in args:
 		_intro_shots()
 	elif not "--no-intro" in args:
@@ -3912,8 +3914,8 @@ func v_result() -> void:
 		else:
 			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
 		var ar := row()
-		ar.add_child(btn("Back to the Arena", _back_to_arena))
-		ar.add_child(btn("Return to village", to_village, "alt"))
+		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
+		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(ar)
 		return
 	if not r["win"]:
@@ -3923,9 +3925,9 @@ func v_result() -> void:
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
 		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
-			rr.add_child(btn("Watch an ad to revive", _ad_revive, "grn"))
-		rr.add_child(btn("Try again", start_battle))
-		rr.add_child(btn("Return to village", to_village, "alt"))
+			rr.add_child(_rfx(btn("Watch an ad to revive", _ad_revive, "grn"), "ad"))
+		rr.add_child(_rfx(btn("Try again", start_battle), "main"))
+		rr.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(rr)
 
 		return
@@ -3954,7 +3956,7 @@ func v_result() -> void:
 		ah.add_child(at)
 		add(ah)
 	if Data.S["loot"] == null:
-		add(btn("To the village", to_village))
+		add(_rfx(btn("To the village", to_village), "main"))
 		return
 	add(head("Choose your spoils", 16))
 	var full: bool = Data.S["inv"].size() >= Data.PACKMAX
@@ -3972,8 +3974,10 @@ func v_result() -> void:
 		var eb := btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can)
 		if int(it["rar"]) >= 3:
 			ButtonFx.style(eb, "stars", "rainbow")
+		elif can:
+			_rfx(eb, "main")
 		br.add_child(eb)
-		br.add_child(btn("Keep", func(): _take_loot(id, false), "alt", full))
+		br.add_child(_rfx(btn("Keep", func(): _take_loot(id, false), "alt", full), "alt"))
 		col.add_child(br)
 		grid.add_child(col)
 	add(grid)
@@ -3981,7 +3985,25 @@ func v_result() -> void:
 	var g := 0
 	for it in Data.S["loot"]:
 		g += Data.sell_val(it)
-	add(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"))
+	add(_rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt"))
+
+## Button motion on the Victory / Defeated windows. Each entry is
+## [tap, idle, entrance] by name; the numbers match the button-effects gallery
+## (ButtonFx.TAP / IDLE / ENTER), so a pick like "use 13 on the ad button" is one edit here.
+const RESULT_FX := {
+	"ad": ["spring", "breathe", ""],    # 32 spring + 31 breathing with a shine sweep
+	"main": ["spring", "", "bounce"],   # 32 spring press + 34 bounce-in
+	"alt": ["dip", "", ""],             # 33 light press dip only
+}
+
+func _rfx(b: BaseButton, kind: String) -> BaseButton:
+	var f: Array = RESULT_FX[kind]
+	b.set_meta("fx", f[0])
+	if f[1] != "":
+		ButtonFx.style(b, "", f[1])
+	if f[2] != "":
+		b.set_meta("fx_in", f[2])
+	return b
 
 func _take_loot(id: String, equip: bool) -> void:
 	var S = Data.S
@@ -4188,6 +4210,31 @@ func _gold_sword_test(shots: bool) -> void:
 	render_all()
 	_open_treasury()
 	await get_tree().create_timer(0.2).timeout
+
+## Frames of the Defeated and Victory windows' button motion (user://result_frames).
+func _result_frames() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	_start_game()
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	start_battle()
+	await get_tree().create_timer(0.8).timeout
+	DirAccess.make_dir_recursive_absolute("user://result_frames")
+	for kind in ["defeat", "victory"]:
+		if kind == "defeat":
+			result = {"win": false, "n": int(Data.S["stage"])}
+		else:
+			Data.S["loot"] = null
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 0}
+		close_win()
+		v_result()
+		for i in 48:
+			await get_tree().create_timer(1.0 / 12.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://result_frames/%s_%02d.png" % [kind, i])
+	get_tree().quit()
 
 ## Screenshots of the opening intro at a few moments (user://shots/intro_*.png).
 func _intro_shots() -> void:
