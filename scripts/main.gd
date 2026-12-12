@@ -1164,8 +1164,9 @@ func v_title() -> void:
 	items.append(["Settings", v_settings])
 	for it in items:
 		var b := btn(String(it[0]), it[1], "alt")
+		_plate(b)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 42
+		b.custom_minimum_size.y = 44
 		g.add_child(b)
 	if items.size() % 2 == 1:
 		# an odd last button takes the whole row
@@ -1276,28 +1277,59 @@ func _glass_card(min_size: Vector2) -> Control:
 ## The big sky-blue button with a small line under its label.
 func _big_btn(title: String, sub: String, cb: Callable) -> Button:
 	var b := btn("", cb)
-	b.custom_minimum_size = Vector2(0, 62)
-	var bases := {"normal": sb("#c8432f", "#ff8a6a", 2, 10), "hover": sb("#d85540", "#ffa080", 2, 10), "pressed": sb("#a8321f", "#ff8a6a", 2, 10)}
-	for st in bases:
-		var s2 := (bases[st] as StyleBoxFlat).duplicate() as StyleBoxFlat
-		s2.set_corner_radius_all(31)
-		b.add_theme_stylebox_override(st, s2)
+	b.custom_minimum_size = Vector2(0, 64)
+	_plate(b, true)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := lbl(title.to_upper(), 20, Color.WHITE, F_HEAD_B, false)
+	var t := lbl(title.to_upper(), 20, PLATE_INK, F_HEAD_B, false)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
-	var s := lbl(sub, 14, Color(1, 1, 1, 0.85), null, false)
+	var s := lbl(sub, 14, Color("#6b3d10"), null, false)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.clip_text = true
 	v.add_child(s)
 	b.add_child(v)
 	return b
+
+## Yahya's gold plate buttons (his Gemini sheet): bright gold for the main
+## button, gold for the rest, stone when disabled. 2x pixels, 9-sliced.
+const PLATE_INK := Color("#3b2208")
+var plate_cache := {}
+
+func _plate_box(name: String, dim := 1.0) -> StyleBoxTexture:
+	var key := "%s%.2f" % [name, dim]
+	if plate_cache.has(key):
+		return plate_cache[key]
+	var st := StyleBoxTexture.new()
+	st.texture = tex("res://assets/art/ui/btn_%s.png" % name)
+	st.texture_margin_left = 24
+	st.texture_margin_right = 24
+	st.texture_margin_top = 16
+	st.texture_margin_bottom = 16
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	st.content_margin_top = 6
+	st.content_margin_bottom = 8
+	st.modulate_color = Color(dim, dim, dim)
+	plate_cache[key] = st
+	return st
+
+func _plate(b: Button, main := false) -> void:
+	var base := "gold_hi" if main else "gold"
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.add_theme_stylebox_override("normal", _plate_box(base))
+	b.add_theme_stylebox_override("hover", _plate_box("gold_hi", 1.06 if main else 1.0))
+	b.add_theme_stylebox_override("pressed", _plate_box(base, 0.82))
+	b.add_theme_stylebox_override("disabled", _plate_box("stone"))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, PLATE_INK)
+	b.add_theme_color_override("font_disabled_color", Color("#3a352c"))
 
 ## A round frosted button with a white glyph (sound, profile, gift).
 func _round_icon(kind: String, cb: Callable) -> Button:
