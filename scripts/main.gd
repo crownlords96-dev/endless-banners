@@ -2172,7 +2172,7 @@ func _skills_banner() -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"], 20))
-	var r := rt("One talent point each level. Free points: [color=#f2b03a]%d[/color]. Row 1 skills cost 1 point a rank, row 2 cost 2, and so on. [color=#ff5a5a]Red[/color] power, [color=#ffd24a]yellow[/color] class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 13)
+	var r := rt("Points: [color=#f2b03a]%d[/color]  ·  +1 each level\n[color=#ff5a5a]●[/color] Power   [color=#ffd24a]●[/color] Strike   [color=#6fe07a]●[/color] Heal" % Meta.points_free(), 14)
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(r)
 	h.add_child(v)
@@ -2204,9 +2204,8 @@ func _web_card(id: String) -> Control:
 	v.add_child(lbl("%s  %d/%d" % [SkillWeb.title(id), r, mx], 16, col.lightened(0.35), F_BODY))
 	var sub := String(SkillWeb.BRANCH_NAME[nd["b"]])
 	if id == "sig":
-		sub += " · changes your %s" % String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
-	var cst := SkillWeb.cost(id)
-	sub += " · row %d: %d point%s a rank" % [SkillWeb.row_of(id), cst, "" if cst == 1 else "s"]
+		sub = String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
+	sub += " · row %d" % SkillWeb.row_of(id)
 	v.add_child(lbl(sub, 12, DIM, F_BODY))
 	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
 	if r > 0 and r < mx:
