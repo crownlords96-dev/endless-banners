@@ -39,14 +39,28 @@ func set_provider(p: Object) -> void:
 func test_mode() -> bool:
 	return provider == null
 
+## Any product: a style bundle id ("royal") or a Crown Treasury id ("ldr_aldric").
+func item(id: String) -> Dictionary:
+	if BUNDLES.has(id):
+		return BUNDLES[id]
+	return Treasury.item(id)
+
+func name_of(id: String) -> String:
+	return String(item(id).get("n", id))
+
 func price(id: String) -> String:
+	var it := item(id)
+	if it.is_empty():
+		return ""
 	if provider != null:
-		var pr := String(provider.price(BUNDLES[id]["pid"]))
+		var pr := String(provider.price(it["pid"]))
 		if pr != "":
 			return pr
-	return String(BUNDLES[id]["price"])
+	return String(it["price"])
 
 func owns(id: String) -> bool:
+	if Treasury.has_item(id):
+		return Treasury.owns(id)
 	return Data.S != null and id in Data.S.get("owned", [])
 
 func _grant(id: String) -> void:
@@ -54,19 +68,23 @@ func _grant(id: String) -> void:
 		return
 	if not Data.S.has("owned"):
 		Data.S["owned"] = []
-	if not id in Data.S["owned"]:
-		Data.S["owned"].append(id)
+	var ids := [id]
+	if Treasury.kind_of(id) == "pack":
+		ids.append_array(Treasury.pack_parts(Treasury.key_of(id)))
+	for i in ids:
+		if not i in Data.S["owned"]:
+			Data.S["owned"].append(i)
 	Data.save_game()
 	changed.emit()
 
 ## Buy a bundle, then cb(ok).
 func buy(id: String, cb: Callable) -> void:
-	if busy or not BUNDLES.has(id) or owns(id):
+	if busy or item(id).is_empty() or owns(id):
 		cb.call(false)
 		return
 	busy = true
 	if provider != null:
-		provider.buy(BUNDLES[id]["pid"], func(ok: bool):
+		provider.buy(item(id)["pid"], func(ok: bool):
 			busy = false
 			if ok:
 				_grant(id)
@@ -89,8 +107,8 @@ func restore(cb: Callable) -> void:
 		return
 	provider.restore(func(pids: Array):
 		var n := 0
-		for id in BUNDLES:
-			if BUNDLES[id]["pid"] in pids and not owns(id):
+		for id in BUNDLES.keys() + Treasury.all_ids():
+			if item(id)["pid"] in pids and not owns(id):
 				_grant(id)
 				n += 1
 		cb.call(n))
