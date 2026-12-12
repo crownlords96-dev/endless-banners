@@ -105,20 +105,20 @@ func _ready() -> void:
 # Glass UI palette: older colours used across the screens map onto it here,
 # so every window, button and card picks up the new look in one place.
 const GLASS := {
-	# windows and cards: light frosted glass (the overlay behind windows blurs the scene)
-	"#1b2029": "#ffffff1f", "#1b2029e6": "#ffffff1c", "#1b2029cc": "#ffffff1a",
-	"#141821": "#ffffff14", "#0b0e14": "#00000033", "#0b0e14cc": "#00000029",
-	"#22283a": "#ffffff33", "#1c2230": "#ffffff12", "#0e1118": "#0000002e", "#101218": "#00000026",
-	"#2c3342": "#ffffff26", "#38405a": "#ffffff38", "#222838": "#ffffff18", "#22262e": "#ffffff0d",
-	"#2a2018": "#ffffff14", "#2a1a14": "#ffffff14",
-	"#46506a": "#ffffff3d", "#3a3f4e": "#ffffff29", "#56607a": "#ffffff52", "#6a7490": "#ffffff80",
-	"#2a2e38": "#ffffff14", "#6b4423": "#ffffff3d", "#a8713a": "#bfe4ff", "#3a4a40": "#ffffff29",
+	# windows and cards: translucent brown with gold rims (Yahya, Dec 12)
+	"#1b2029": "#2a170a59", "#1b2029e6": "#2a170a55", "#1b2029cc": "#2a170a4d",
+	"#141821": "#2a170a40", "#0b0e14": "#1a0d0466", "#0b0e14cc": "#1a0d0455",
+	"#22283a": "#5a3a1e80", "#1c2230": "#2a170a33", "#0e1118": "#1a0d045c", "#101218": "#1a0d044d",
+	"#2c3342": "#5a3a1ecc", "#38405a": "#6e4826dd", "#222838": "#3f2612cc", "#22262e": "#2a170a40",
+	"#2a2018": "#2a170a40", "#2a1a14": "#2a170a40",
+	"#46506a": "#c9973e99", "#3a3f4e": "#a8701e88", "#56607a": "#d9a84e", "#6a7490": "#f2c14e",
+	"#2a2e38": "#2a170a40", "#6b4423": "#c9973e99", "#a8713a": "#f2c14e", "#3a4a40": "#a8701e88",
 	# main buttons: sky blue
 	"#c8432f": "#2e9bffe6", "#ff8a6a": "#a8dcff", "#d85540": "#47a9ff", "#ffa080": "#cdeaff",
-	"#a8321f": "#1f7fe0", "#4a2a26": "#ffffff12", "#6a4a40": "#ffffff29",
+	"#a8321f": "#1f7fe0", "#4a2a26": "#2a170a40", "#6a4a40": "#a8701e66",
 	# confirm buttons: mint
 	"#2f7a52": "#21b487e6", "#6fd09a": "#9ff2d6", "#3a8a60": "#2fc79a", "#8fe0aa": "#c2f8e6",
-	"#256644": "#1a9673", "#22302a": "#ffffff12",
+	"#256644": "#1a9673", "#22302a": "#2a170a40",
 }
 const BTN_INK := Color("#3a2306")
 const GLOW_BORDERS := ["#a8dcff", "#cdeaff", "#9ff2d6", "#c2f8e6", "#f2b03a", "#bfe4ff"]
@@ -273,13 +273,26 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func head(text: String, size := 22, col := Color("#e6dcff")) -> Label:
+## Window heading with a pixel icon on its left.
+func head_icon(text: String, icon: String, size := 22) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var t := img(icon, 40)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	var l := head(text, size)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return h
+
+func head(text: String, size := 22, col := Color("#ffe7a8")) -> Label:
 	var l := lbl(text.to_upper(), size, col, F_HEAD_B)
 	# 3-slice: window titles sit on a ribbon, sub-headings on a gem divider
 	if size >= 20:
 		l.add_theme_stylebox_override("normal", Frames.banner())
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_outline_color", Color("#1c3a66"))
+		l.add_theme_color_override("font_outline_color", Color("#2a170a"))
 		l.add_theme_constant_override("outline_size", 4)
 	else:
 		l.add_theme_stylebox_override("normal", Frames.underline())
@@ -2026,31 +2039,40 @@ func v_bag() -> void:
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
 	var left := VBoxContainer.new()
-	left.add_child(head("Bag"))
+	left.add_child(head_icon("Bag", "res://assets/icons/bag_side.png"))
 	left.add_child(lbl("Equipped", 14, DIM))
-	var eqr := HFlowContainer.new()
+	# four equal slots, each with its name underneath; empty ones show a faint outline icon
+	var eqr := HBoxContainer.new()
+	eqr.add_theme_constant_override("separation", 8)
+	var slot_icon := {"weapon": "sword_0", "armor": "body_armor_0", "helm": "helm_0", "charm": "accessory_0"}
 	for k in Data.SLOT_ORDER:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
 		if S["eq"].get(k) != null:
-			eqr.add_child(cell(S["eq"][k], v_bag, ""))
+			col.add_child(cell(S["eq"][k], v_bag, ""))
 		else:
-			var e := Button.new()
-			e.text = Data.SLOTS[k]
-			e.disabled = true
+			var e := PanelContainer.new()
 			e.custom_minimum_size = Vector2(58, 58)
-			e.add_theme_font_size_override("font_size", 9)
-			e.add_theme_stylebox_override("disabled", sb("#141821", "#3a3f4e", 2, 4))
-			eqr.add_child(e)
+			e.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 8))
+			var ic := img("res://assets/icons/%s.png" % slot_icon[k], 36)
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.modulate = Color(1, 1, 1, 0.22)
+			e.add_child(ic)
+			col.add_child(e)
+		var nl := lbl(Data.SLOTS[k], 11, DIM, null, false)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.custom_minimum_size.x = 58
+		col.add_child(nl)
+		eqr.add_child(col)
 	left.add_child(eqr)
-	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX], 14, DIM))
+	left.add_child(lbl("Pack %d/%d" % [S["inv"].size(), Data.PACKMAX] + (" · empty, win duels for loot" if S["inv"].is_empty() else ""), 14, DIM))
 	if S["inv"].size() > 0:
 		var pr := HFlowContainer.new()
 		for it in S["inv"]:
 			pr.add_child(cell(it, v_bag))
 		left.add_child(pr)
-	else:
-		left.add_child(lbl("Empty. Win duels to earn spoils.", 15, DIM))
 	left.add_child(_gem_pouch())
-	left.add_child(lbl("Visit the Blacksmith to forge items and socket gems, and the Merchant to sell them.", 14, DIM))
+	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
 		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
@@ -2717,11 +2739,11 @@ func _owned_gems() -> Array:
 
 func _gem_pouch() -> Control:
 	var v := VBoxContainer.new()
-	v.add_child(lbl("Gems", 14, DIM))
 	var gems := _owned_gems()
 	if gems.is_empty():
-		v.add_child(lbl("None yet. Bosses always drop a gem.", 14, DIM))
+		v.add_child(lbl("Gems: none yet (bosses drop them)", 14, DIM))
 		return v
+	v.add_child(lbl("Gems", 14, DIM))
 	var r := row()
 	for g in gems:
 		var h := HBoxContainer.new()
@@ -5024,6 +5046,7 @@ func _autotest(shots: bool) -> void:
 	v_shop()
 	sel = str(Data.S["eq"]["weapon"]["id"])
 	v_bag()
+	await get_tree().create_timer(0.6, true, false, true).timeout  # let the pop-in finish
 	await _shot("05_bag", shots)
 	v_hero()
 	close_win()

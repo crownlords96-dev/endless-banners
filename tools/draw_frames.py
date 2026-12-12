@@ -21,20 +21,20 @@ def C(h, a=255):
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
 
 T = (0, 0, 0, 0)
-O = C("2b3a55")          # outline (deep slate)
-Oa = C("2b3a55", 150)
-R = C("eef8ff")          # rim light
-S = C("a8dcff")          # sky
-B = C("4f95d6")          # blue
-G = C("d3dbe6")          # silver
-g = C("8a97ab")          # silver shadow
+O = C("2a170a")          # outline (dark brown)
+Oa = C("2a170a", 150)
+R = C("fff1b8")          # rim light (pale gold)
+S = C("f2c14e")          # gold
+B = C("a8701e")          # bronze
+G = C("f6d27a")          # light gold
+g = C("9a6420")          # gold shadow
 Y = C("f2b03a")          # gold
 y = C("b8741c")          # gold shadow
 W = C("fff6c8")          # gold highlight
-M = C("9ff2d6")          # mint gem
-m = C("21b487")
-FILL = C("ffffff", 30)   # glass fill (matches the old #ffffff1c look)
-CFILL = C("ffffff", 20)
+M = C("ff8a6a")          # ruby gem
+m = C("b8321f")
+FILL = C("3b2312", 200)  # translucent brown window fill
+CFILL = C("2a170a", 110)
 
 
 def img(w, h, c=T):
@@ -169,7 +169,7 @@ def foot_gem():
 
 # ---------------- card (9-slice, margin 6, tile 6) ----------------
 CM, CT = 6, 6
-CBAND = [C("2b3a55", 140), C("eef8ff", 190), C("a8dcff", 90)]
+CBAND = [C("2a170a", 200), C("f2c14e", 220), C("a8701e", 140)]
 
 
 def card_edge(variant):
@@ -183,7 +183,7 @@ def card_edge(variant):
         im.putpixel((2, 1), C("ffffff"))
         im.putpixel((3, 1), C("ffffff"))
     elif variant == 2:
-        im.putpixel((3, 2), C("eef8ff", 160))
+        im.putpixel((3, 2), C("fff1b8", 170))
     return im
 
 
@@ -215,8 +215,8 @@ def ban_col(r):
     if r == BH - 2:
         return S
     t = (r - 2) / (BH - 5)
-    a = C("4f95d6", 170)
-    b = C("2e6fb0", 190)
+    a = C("7a4a1e", 235)
+    b = C("4e2c10", 240)
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(4))
 
 
@@ -229,8 +229,8 @@ def banner_mid(variant):
     for x in range(BT):
         on = ((x + variant * 2) // 2) % 2 == 0
         if on:
-            im.putpixel((x, 3), C("a8dcff", 160))
-            im.putpixel((x, BH - 4), C("a8dcff", 120))
+            im.putpixel((x, 3), C("f2c14e", 170))
+            im.putpixel((x, BH - 4), C("f2c14e", 130))
     return im
 
 
@@ -265,7 +265,7 @@ def bar_mid(variant):
             im.putpixel((x, r), c)
     if variant == 1:   # segment tick (the tutorial's "dividers" on bars)
         for r in range(3, RH - 3):
-            im.putpixel((4, r), C("2b3a55", 110))
+            im.putpixel((4, r), C("2a170a", 110))
         im.putpixel((4, 2), O)
         im.putpixel((4, RH - 3), O)
     return im
@@ -302,10 +302,10 @@ DH, DT, DC = 7, 8, 7
 def div_mid(variant):
     im = img(DT, DH)
     for x in range(DT):
-        im.putpixel((x, 3), C("eef8ff", 200))
-        im.putpixel((x, 4), C("2b3a55", 90))
+        im.putpixel((x, 3), C("fff1b8", 200))
+        im.putpixel((x, 4), C("2a170a", 90))
     if variant == 1:
-        im.putpixel((4, 2), C("a8dcff", 200))
+        im.putpixel((4, 2), C("f2c14e", 200))
         im.putpixel((4, 3), C("ffffff"))
     return im
 
@@ -314,16 +314,16 @@ def div_cap():
     im = img(DC, DH)
     for x in range(DC):
         a = int(40 + 160 * x / (DC - 1))
-        im.putpixel((x, 3), C("eef8ff", a))
-        im.putpixel((x, 4), C("2b3a55", a // 2))
+        im.putpixel((x, 3), C("fff1b8", a))
+        im.putpixel((x, 4), C("2a170a", a // 2))
     return im
 
 
 def div_center():
     im = img(DH + 4, DH)
     for x in range(DH + 4):
-        im.putpixel((x, 3), C("eef8ff", 200))
-        im.putpixel((x, 4), C("2b3a55", 90))
+        im.putpixel((x, 3), C("fff1b8", 200))
+        im.putpixel((x, 4), C("2a170a", 90))
     gem(im, (DH + 4) // 2, 3, 3, S, B, C("ffffff"))
     return im
 
