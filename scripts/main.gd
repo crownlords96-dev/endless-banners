@@ -571,12 +571,12 @@ func render_hud() -> void:
 	var gems := 0
 	for g in S.get("gems", {}):
 		gems += int(S["gems"][g])
-	var gp := ButtonFx.style(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
 	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
 	gear.custom_minimum_size = Vector2(40, 40)
 	gear.tooltip_text = "Menu"
