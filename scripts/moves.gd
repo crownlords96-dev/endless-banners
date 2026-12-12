@@ -45,6 +45,18 @@ const TREES := {
 	"spears": [
 		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
 		{"id": "cyclone_twirl", "n": "Cyclone Twirl", "tier": 0, "kind": "twirl", "fx": "gold", "el": "", "mult": 0.75, "hits": 4, "cost": 3, "cd": 6.0, "d": "Spin the spear in both hands: three turns that each strike the foe, then snap it forward. Once learned, your hero twirls it after every victory."},
+		{"id": "thunder_pike", "n": "Thunder Pike", "tier": 1, "kind": "beam", "fx": "gold", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Thrust the spear and a bolt of golden lightning flies on down the lane."},
+		{"id": "sun_wheel", "n": "Sun Wheel", "tier": 1, "kind": "spin", "fx": "gold", "el": "fire", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Spin the spear inside a blazing ring of sunlight, hitting all around."},
+		{"id": "heavens_spear", "n": "Heaven's Spear", "tier": 2, "kind": "sky", "fx": "gold", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the spear at the sky and a spear of light falls on the foe. Stuns."},
+		{"id": "dragon_lunge", "n": "Dragon Lunge", "tier": 2, "kind": "dash", "fx": "gold", "el": "fire", "mult": 3.5, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Lunge through the foe as a golden dragon of flame. Stuns."},
+	],
+	"armored": [
+		{"id": "ground_slam", "n": "Ground Slam", "tier": 0, "kind": "slam", "fx": "ember", "el": "", "mult": 2.0, "hits": 1, "cost": 3, "cd": 6.0, "stun": 0.8, "d": "Bring the hammer down and crack the ground under the foe. Stuns."},
+		{"id": "shield_bash", "n": "Shield Bash", "tier": 0, "kind": "dash", "fx": "ember", "el": "", "mult": 1.8, "hits": 1, "cost": 3, "cd": 6.0, "stun": 1.0, "d": "Charge shield-first and slam it into the foe. Stuns."},
+		{"id": "quake_wave", "n": "Quake Wave", "tier": 1, "kind": "wave", "fx": "ember", "el": "", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Strike the earth and a line of stone spikes bursts down your lane."},
+		{"id": "iron_spin", "n": "Iron Spin", "tier": 1, "kind": "spin", "fx": "ember", "el": "", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Swing the hammer around you in a storm of dust, hitting four times."},
+		{"id": "meteor_hammer", "n": "Meteor Hammer", "tier": 2, "kind": "sky", "fx": "ember", "el": "fire", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Hurl the hammer skyward and it falls on the foe like a burning meteor. Stuns."},
+		{"id": "titans_roar", "n": "Titan's Roar", "tier": 2, "kind": "beam", "fx": "ember", "el": "", "mult": 2.8, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.5, "heal": 0.1, "d": "A roar that shakes the foe to a standstill and steels you. Stuns and heals a little."},
 	],
 }
 
@@ -138,6 +150,8 @@ static func pad_cols(id: String) -> Array:
 		return [Color(0.03, 0.12, 0.3), Color(0.2, 0.52, 0.95)]
 	if fx == "gold":
 		return [Color(0.36, 0.22, 0.04), Color(0.95, 0.72, 0.25)]
+	if fx == "ember":
+		return [Color(0.34, 0.12, 0.03), Color(1.0, 0.54, 0.23)]
 	return [Color(0.1, 0.12, 0.32), Color(0.55, 0.78, 1.0)]
 
 static func in_active(id: String) -> bool:
