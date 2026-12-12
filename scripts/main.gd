@@ -299,10 +299,19 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
 		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
 	elif kind == "gold":
-		b.add_theme_stylebox_override("normal", sb("#8a6414", "#f2c44a", 2, 10))
-		b.add_theme_stylebox_override("hover", sb("#a07418", "#ffd86a", 2, 10))
-		b.add_theme_stylebox_override("pressed", sb("#6e500f", "#f2c44a", 2, 10))
-		b.add_theme_stylebox_override("disabled", sb("#2e2818", "#4e4430", 2, 10))
+		# gold plate from Yahya's Gemini art: normal, pressed and locked states
+		b.custom_minimum_size = Vector2(112, 50)
+		var gn := _plate("btn_gold", 24, 14)
+		b.add_theme_stylebox_override("normal", gn)
+		b.add_theme_stylebox_override("hover", gn)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("pressed", _plate("btn_gold_pressed", 22, 12))
+		b.add_theme_stylebox_override("disabled", _plate("btn_gold_off", 22, 12))
+		b.add_theme_color_override("font_color", Color("#3a2306"))
+		b.add_theme_color_override("font_hover_color", Color("#3a2306"))
+		b.add_theme_color_override("font_pressed_color", Color("#2a1904"))
+		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
+		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -312,6 +321,20 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
+
+## A 9-slice button plate from assets/art/ui/<name>.png (corners kept, middle stretches).
+func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
+	var st := StyleBoxTexture.new()
+	st.texture = load("res://assets/art/ui/%s.png" % name)
+	st.texture_margin_left = mx
+	st.texture_margin_right = mx
+	st.texture_margin_top = my
+	st.texture_margin_bottom = my
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 4
+	st.content_margin_bottom = 4
+	return st
 
 func row() -> HFlowContainer:
 	var r := HFlowContainer.new()
