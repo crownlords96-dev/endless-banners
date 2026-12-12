@@ -1128,7 +1128,7 @@ func v_create() -> void:
 	_create_looks()
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
-	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s"))
+	_sword_picker(1, _pick_sword_create, pick_cls, "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""))
 	var r := row()
 	r.add_child(btn("Begin the journey", _start_game))
 	r.add_child(btn("Back", v_title, "alt"))
@@ -1470,7 +1470,8 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 	if title != "":
 		add(lbl(title, 16, GOLD))
 	var g := GridContainer.new()
-	g.columns = 7 if list.size() > 8 else 8
+	var square: bool = cls == "shooters"   # bows are drawn diagonally in square tiles
+	g.columns = 4 if square else (7 if list.size() > 8 else 8)
 	g.add_theme_constant_override("h_separation", 5)
 	g.add_theme_constant_override("v_separation", 5)
 	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1485,7 +1486,7 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 		var owned: bool = not in_game or Data.arm_owned(id)
 		var carried: bool = in_game and Data.sig_id(cls) == id
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(42 if g.columns == 7 else 38, 92)
+		b.custom_minimum_size = Vector2(76, 76) if square else Vector2(42 if g.columns == 7 else 38, 92)
 		b.tooltip_text = String(w["n"])
 		var col := Color(String(w["c"]))
 		var bg := "#%s" % col.darkened(0.78).to_html(false) if on else "#11141c"
@@ -1843,8 +1844,10 @@ func _arm_action(w: Dictionary) -> Button:
 	if arm_cls != String(S["cls"]):
 		return null
 	var id := String(w["id"])
+	if Data.one_pick(arm_cls) and Data.sig_id() != id:
+		return btn("Chosen once", v_armory, "alt", true)
 	if not Data.arm_owned(id):
-		var cost := 0 if Data.sig_id() == "" else Data.arm_price(w)
+		var cost := 0 if Data.sig().is_empty() else Data.arm_price(w)
 		return btn("Take free" if cost == 0 else "Buy ◆ %d" % cost, _arm_buy.bind(id), "grn", int(S["gold"]) < cost)
 	if Data.sig_id() != id:
 		return btn("Carry", _arm_carry.bind(id), "grn")
@@ -1896,6 +1899,8 @@ func v_arm_detail() -> void:
 	add(r)
 	if arm_cls != String(S["cls"]):
 		add(lbl("Only %s can carry these." % Data.CL[arm_cls]["n"], 13, DIM))
+	elif arm_cls in Data.ONE_PICK:
+		add(lbl("Shooters choose their bow once and keep it for good. Mastery: +12%% per level, up to %d." % Data.MASTERY_MAX, 13, DIM))
 	else:
 		add(lbl("Mastery: +12%% per level, up to %d. Bosses can drop weapons." % Data.MASTERY_MAX, 13, DIM))
 
@@ -3234,6 +3239,12 @@ func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.3).timeout
 	scroll.scroll_vertical = 100000
 	await _shot("34b_lance_pick", shots)
+	pick_cls = "shooters"
+	v_create()
+	_pick_sword_create("night")
+	await get_tree().create_timer(0.3).timeout
+	scroll.scroll_vertical = 100000
+	await _shot("34c_bow_pick", shots)
 	pick_cls = "spears"
 	draft_name = "Tester"
 	_start_game()
@@ -3764,7 +3775,13 @@ func _sword_test(shots: bool) -> void:
 		if not Data.arm_buy(String(first["id"])) or int(S["gold"]) != g0 or Data.sig_id() != String(first["id"]):
 			push_error("armory first pick failed for " + c)
 		var second: Dictionary = Data.arm_list(c)[3]
-		if not Data.arm_buy(String(second["id"])) or int(S["gold"]) != g0 - Data.arm_price(second):
+		if c in Data.ONE_PICK:
+			# chosen once: no buying, no switching, no boss drops; mastery still trains
+			Data.carry(String(second["id"]))
+			if Data.arm_buy(String(second["id"])) or Data.sig_id() != String(first["id"]) or Data.arm_drop() != "":
+				push_error("one-pick bow could be changed for " + c)
+			second = first
+		elif not Data.arm_buy(String(second["id"])) or int(S["gold"]) != g0 - Data.arm_price(second):
 			push_error("armory buy failed for " + c)
 		Data.carry(String(second["id"]))
 		var a1 := float(Data.stats()["atk"])
@@ -3786,12 +3803,12 @@ func _sword_test(shots: bool) -> void:
 	S["cls"] = "shooters"
 	draft_sword = String(Data.arm_list("shooters")[0]["id"])
 	_arm_tile_styles()
-	_arm_select("zhuge")
+	_arm_select("condor")
 	await get_tree().create_timer(0.12).timeout
 	await _shot("38a_armory_motion", shots)
 	await get_tree().create_timer(1.2).timeout
 	await _shot("38_armory_bows", shots)
-	_arm_select("zhuge")
+	_arm_select("condor")
 	await get_tree().create_timer(1.0).timeout
 	if panel != "arm_detail":
 		push_error("tapping the chosen weapon again should open its details")
