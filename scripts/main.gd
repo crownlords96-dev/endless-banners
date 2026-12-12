@@ -785,9 +785,9 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 	b.text = text
 	b.add_theme_font_override("font", F_HEAD_B if big else F_BODY)
 	b.add_theme_font_size_override("font_size", 14 if big else 12)
-	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#cfc6ea"))
-	b.add_theme_color_override("font_outline_color", Color("#3a1f0c") if big else Color("#2a1650"))
-	b.add_theme_constant_override("outline_size", 4 if big else 0)
+	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#f3e3c3"))
+	b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+	b.add_theme_constant_override("outline_size", 4 if big else 3)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.5 if big else 1.0
 	b.custom_minimum_size = Vector2(0, 74 if big else 62)
@@ -803,10 +803,11 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 		for k in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(k, bs)
 	else:
-		b.add_theme_stylebox_override("normal", sb("#141821", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
-		b.add_theme_stylebox_override("pressed", sb("#0e1118", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("focus", sb("#141821", "#3a3f4e", 2, 6))
+		# Yahya: see-through brown, to sit with the brown PVP tab
+		b.add_theme_stylebox_override("normal", sb("#6b4220a0", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#7a4a26c0", "#e8c27a", 2, 6))
+		b.add_theme_stylebox_override("pressed", sb("#4a2c14c8", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("focus", sb("#6b4220a0", "#c8955580", 2, 6))
 	b.pressed.connect(_on_btn.bind(cb))
 	ButtonFx.style(b, "sink" if big else "pop", "border" if big else "")
 	if badge:
