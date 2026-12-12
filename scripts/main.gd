@@ -652,7 +652,7 @@ func render_side() -> void:
 	side_r.visible = on
 	if not on:
 		return
-	side_l.add_child(_side_btn("res://assets/icons/quests.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
+	side_l.add_child(_side_btn("res://assets/icons/daily.png", "Daily", v_quests, Meta.login_ready() or Meta.quests_ready() > 0))
 	if not Meta.event().is_empty():
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/gem_sapphire.png", "Event", v_quests, Meta.shards() >= Meta.SHARD_GEM), "stars", "sparkle"))
 	if Meta.arena_open():
