@@ -2125,8 +2125,7 @@ func _combine(g: String) -> void:
 func v_skills() -> void:
 	panel = "skills"
 	begin_win(true)
-	add(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"]))
-	add(rt("One skill point each level. Free points: [color=#f2b03a]%d[/color]. Grow the web from the root: [color=#ff5a5a]red[/color] power, [color=#ffd24a]yellow[/color] your class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 14))
+	add(_skills_banner())
 	if SkillWeb.node(sel_web).is_empty():
 		sel_web = "sig"
 	var web = SKILL_WEB_VIEW.new()
@@ -2146,6 +2145,34 @@ func v_skills() -> void:
 		var c := Meta.reset_cost()
 		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
 	add(rr)
+
+## Top banner of the skills window: the class strike icon beside the title,
+## on the same dark card as the picked-skill card below.
+func _skills_banner() -> Control:
+	var col: Color = SkillWeb.COL["yellow"]
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var path := "res://assets/art/skills/sig_%s.png" % SkillWeb.cls()
+	if ResourceLoader.exists(path):
+		var ic := TextureRect.new()
+		ic.texture = load(path)
+		ic.custom_minimum_size = Vector2(56, 56)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"], 20))
+	var r := rt("One skill point each level. Free points: [color=#f2b03a]%d[/color]. Grow the web from the root: [color=#ff5a5a]red[/color] power, [color=#ffd24a]yellow[/color] your class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 13)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(r)
+	h.add_child(v)
+	pc.add_child(h)
+	return pc
 
 ## The picked node of the skill web: what it does now and next, and Learn.
 func _web_card(id: String) -> Control:
