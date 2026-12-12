@@ -890,7 +890,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "transfer", "settings"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", sb("#ffffff1c", "#ffffff59", 2, 16))
@@ -968,7 +968,6 @@ func v_title() -> void:
 	else:
 		r.add_child(btn("Create your hero", v_create))
 	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Transfer save", v_transfer, "alt"))
 	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 
@@ -2418,38 +2417,6 @@ func _refresh_panel_named(p: String) -> void:
 	match p:
 		"shop": v_shop()
 		"quests": v_quests()
-
-# ---------- save transfer ----------
-func v_transfer() -> void:
-	panel = "transfer"
-	begin_win(false)
-	add(head("Transfer save"))
-	add(lbl("Moving to a new phone? Copy this code and keep it somewhere safe, then paste it on the new phone. Anyone with the code can load your hero.", 15, DIM))
-	if Data.S != null:
-		var code := Meta.export_code()
-		var te := TextEdit.new()
-		te.text = code
-		te.editable = false
-		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-		te.custom_minimum_size = Vector2(0, 90)
-		add(te)
-		add(btn("Copy code", func(): DisplayServer.clipboard_set(code); toast("Code copied."), "grn"))
-	add(lbl("Load a hero from a code (replaces the hero on this phone):", 14, DIM))
-	var le := LineEdit.new()
-	le.placeholder_text = "Paste a C96- code"
-	add(le)
-	var r := row()
-	r.add_child(btn("Load code", func(): _import_code(le.text)))
-	r.add_child(btn("Back", v_title, "alt"))
-	add(r)
-
-func _import_code(code: String) -> void:
-	if Meta.import_code(code):
-		toast("Hero loaded: %s." % Data.S["name"])
-		render_all()
-		v_title()
-	else:
-		toast("That code does not work. Check that it was copied in full.")
 
 func _forge(id: String) -> void:
 	var f := Data.find_item(id)
@@ -4304,7 +4271,7 @@ func _autotest(shots: bool) -> void:
 	await _shot("13_item_cards", shots)
 	Data.S["loot"] = null
 	close_win()
-	# skills, daily quests, login reward, transfer code
+	# skills, daily quests, login reward
 	Data.S["lvl"] = maxi(int(Data.S["lvl"]), 6)
 	var hp0: int = Data.stats()["hp"]
 	var sk0: Dictionary = Data.S.get("sk", {})
@@ -4322,10 +4289,6 @@ func _autotest(shots: bool) -> void:
 	await _shot("15_daily", shots)
 	_claim_login()
 	_claim_quest(0)
-	var code := Meta.export_code()
-	var before := [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()]
-	if not Meta.import_code(code) or [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()] != before:
-		push_error("save transfer code round trip failed")
 	close_win()
 	# arena
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
