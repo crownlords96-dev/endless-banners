@@ -333,6 +333,12 @@ func _arms_idle(s: float, br: float) -> void:
 			_a("uarm_f", -0.35 + 0.1 * s + 0.03 * br)
 			_a("farm_f", -1.25)
 			_w("weapon", -3.05 + 0.04 * s)
+			_a("uarm_b", 0.12 - 0.35 * s)
+			_a("farm_b", -0.35 - 0.2 * maxf(0.0, s))
+		"comet":
+			# the glaive in one hand, the free arm hangs and swings
+			_a("uarm_b", 0.12 - 0.35 * s - 0.03 * br)
+			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
 func pose(a: String, k: float, time: float) -> void:

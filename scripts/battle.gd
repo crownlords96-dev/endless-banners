@@ -112,6 +112,10 @@ func start(foe: Dictionary) -> void:
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
 	p["moves"] = Moves.equipped()
+	# an Ascendant champion's trait (Moves.TRAITS)
+	p["trait"] = Moves.champ()
+	if p["trait"] == "sable":
+		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
 	busy = false
 	over = false
@@ -375,6 +379,10 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 		d *= 1.4
 	if au.has("giant") and tg["boss"]:
 		d *= 1.25
+	if String(a.get("trait", "")) == "morvane" and tg["hp"] < tg["max"] * 0.5:
+		d *= 1.25
+	if String(tg.get("trait", "")) == "tharok":
+		d *= 0.85
 	var blocked: bool = tg["immune"]
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
@@ -655,6 +663,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if act == "strike" and r["d"] > 0:
+				var ex: int = await _trait_strike(a, tg, mult, ig, dir)
+				dealt += ex
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 		await _wait(0.12 if hits > 1 else 0.2)
@@ -690,7 +701,7 @@ func _do_move(act: String) -> void:
 	p["seq"] = []
 	combo_now = ""
 	log_lines.append("You use %s." % String(mv["n"]))
-	_float(p, String(mv["n"]), Color("#8fd8ff") if String(mv["fx"]) == "water" else Color("#fff27a"), true)
+	_float(p, String(mv["n"]), Moves.color(String(mv["id"])), true)
 	changed.emit()
 	await _move_attack(p, e, mv)
 	busy = false
@@ -805,7 +816,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			"fan": _fx_at("fan", tip, {"pal": pal, "n": i, "dir": dir, "len": maxf(18.0, absf(to.x) + 2.0) if bool(mv.get("ranged", false)) else 18.0})
 			"rise": _fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
 			"slam":
-				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#8fd8ff" if pal == "water" else "#fff27a"})
+				_fx_at("ring", Vector2(tip.x, _upos(a).y - sc), {"c": "#" + Moves.color(String(mv["id"])).to_html(false)})
 				shake = maxf(shake, 6.0)
 			"sky":
 				_fx("skybolt", tg, {"pal": pal}, "feet")
@@ -897,6 +908,36 @@ func _sig(u: Dictionary) -> String:
 		return ""
 	var ch := Treasury.champion()
 	return String(Treasury.LEADERS[ch]["sig"]) if ch != "" else ""
+
+## Champion traits that ride on a landed Strike: Ashkar's second sickle,
+## Nox's falling star every fourth Strike. Returns the extra damage dealt.
+func _trait_strike(a: Dictionary, tg: Dictionary, mult: float, ig: bool, dir: float) -> int:
+	var tr := String(a.get("trait", ""))
+	if tr == "" or tg["hp"] <= 0:
+		return 0
+	match tr:
+		"ashkar":
+			await _wait(0.08)
+			if tg["hp"] <= 0 or a["hp"] <= 0:
+				return 0
+			_fx_at("crescent", _tip(a) + Vector2(-dir * 6.0 * _sc(), -2.0 * _sc()), {"pal": "fx:spirit", "up": true, "dir": dir})
+			var r := _dmg(a, tg, mult * 0.5, ig)
+			_impact(tg, r)
+			return int(r["d"])
+		"nox":
+			a["stars"] = int(a.get("stars", 0)) + 1
+			if int(a["stars"]) % 4 != 0:
+				return 0
+			_fx("skybolt", tg, {"pal": "fx:comet"}, "feet")
+			shake = maxf(shake, 5.0)
+			_float(tg, "Starfall", Treasury.fx_hit("comet"), true)
+			await _wait(0.1)
+			if tg["hp"] <= 0:
+				return 0
+			var r2 := _dmg(a, tg, 0.9, true)
+			_impact(tg, r2)
+			return int(r2["d"])
+	return 0
 
 ## A champion's signature effect as their blow lands.
 func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float, heavy: bool) -> void:

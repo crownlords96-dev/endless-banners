@@ -2161,9 +2161,26 @@ func v_skills() -> void:
 ## two move buttons of the battle pad (scripts/moves.gd).
 func _move_tree() -> void:
 	var cls := String(Data.S["cls"])
-	add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
+	var ch := Moves.champ()
+	if ch != "":
+		# a worn champion brings their own tree and trait
+		var tc := Treasury.fx_hit(String(Treasury.LEADERS[ch]["fx"]))
+		add(head("Moves · %s" % String(Treasury.LEADERS[ch]["s"]), 18, tc))
+		var tb := HBoxContainer.new()
+		tb.add_theme_constant_override("separation", 10)
+		tb.add_child(_champ_preview(ch, 72.0))
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tr0: Dictionary = Moves.TRAITS[ch]
+		tv.add_child(lbl("Champion trait · %s" % String(tr0["n"]), 15, tc.lightened(0.3), F_BODY))
+		tv.add_child(lbl(String(tr0["d"]), 12, Color("#d7dce6"), F_BODY))
+		tv.add_child(lbl("%s's own moves replace the %s moves while you wear them." % [String(Treasury.LEADERS[ch]["s"]), Data.CL[cls]["n"]], 12, DIM, F_BODY))
+		tb.add_child(tv)
+		add(tb)
+	else:
+		add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
 	var eq := Moves.equipped()
-	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20%% power. A tier opens at its level once you know a move of the tier before.", 13))
+	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20% power. A tier opens at its level once you know a move of the tier before.", 13))
 	for tier in 3:
 		var open := Moves.tier_open(tier)
 		var need := int(Moves.TIER_LVL[tier])
@@ -2171,17 +2188,17 @@ func _move_tree() -> void:
 		var tr := HBoxContainer.new() if vw() >= 620 else null
 		var hold: Container = tr if tr != null else VBoxContainer.new()
 		hold.add_theme_constant_override("separation", 8)
-		for m in Moves.tree(cls):
+		for m in Moves.active_tree():
 			if int(m["tier"]) != tier:
 				continue
 			var id := String(m["id"])
 			var r := Moves.rank(id)
 			var can := Moves.can_learn(id)
-			var water := String(m["fx"]) == "water"
+			var mc := Moves.color(id)
 			var pc := PanelContainer.new()
 			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var bd := "#f2b03a" if can else (("#5fb8ff" if water else "#bfe8ff") if r > 0 else "#3a3f4e")
-			pc.add_theme_stylebox_override("panel", sb(("#14243c" if water else "#1c2440") if r > 0 else "#141821", bd, 2, 8))
+			var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
+			pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 8)
 			var ic := TextureRect.new()
@@ -3473,12 +3490,17 @@ func _move_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var only := ""
 	for a in OS.get_cmdline_user_args():
-		if Data.CL.has(a):
+		if Data.CL.has(a) or Moves.CHAMP_TREES.has(a):
 			only = a
 	DirAccess.make_dir_recursive_absolute("user://move_frames")
-	for cls in ["knight", "infantry", "spears", "shooters", "armored"]:
-		if only != "" and cls != only:
+	# classes, then the Ascendant champions (worn by a hero of their class)
+	var runs: Array = ["knight", "infantry", "spears", "shooters", "armored"]
+	runs.append_array(Moves.CHAMP_TREES.keys())
+	for run in runs:
+		if only != "" and run != only:
 			continue
+		var champ_id := String(run) if Moves.CHAMP_TREES.has(run) else ""
+		var cls := String(Treasury.LEADERS[champ_id]["cls"]) if champ_id != "" else String(run)
 		Data.wipe()
 		pick_cls = cls
 		draft_name = "Tester"
@@ -3486,11 +3508,18 @@ func _move_frames() -> void:
 		_start_game()
 		await get_tree().process_frame
 		Data.S["lvl"] = 60
-		for m in Moves.tree(cls):
+		if champ_id != "":
+			if not Data.S.has("owned"):
+				Data.S["owned"] = []
+			Data.S["owned"].append("ldr_" + champ_id)
+			Treasury.wear_leader(champ_id)
+			Look.clear_cache()
+			render_all()
+		for m in Moves.active_tree():
 			Moves.learn(String(m["id"]))
 		close_win()
-		for m in Moves.tree(cls):
-			Data.S["moves"] = [String(m["id"]), ""]
+		for m in Moves.active_tree():
+			Moves._store([String(m["id"]), ""])
 			start_battle()
 			battle.e["hp"] = 99999
 			battle.e["max"] = 99999
@@ -3505,9 +3534,9 @@ func _move_frames() -> void:
 			while (battle.busy or n < 4) and n < 30:
 				await get_tree().create_timer(0.05).timeout
 				var im := get_viewport().get_texture().get_image()
-				im.save_png("user://move_frames/%s_%s_%02d.png" % [cls, String(m["id"]), n])
+				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
-			print("MOVE ", cls, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:
@@ -3723,7 +3752,7 @@ func _autotest(shots: bool) -> void:
 		await _shot("40b_treasury_%s" % tb, shots)
 	var my_l := ""
 	for lid in Treasury.LEADER_ORDER:
-		if String(Treasury.LEADERS[lid]["cls"]) == String(Data.S["cls"]):
+		if String(Treasury.LEADERS[lid]["cls"]) == String(Data.S["cls"]) and not Treasury.is_champ(lid):
 			my_l = lid
 			break
 	tr_tab = "chests"
@@ -4077,10 +4106,16 @@ func _champ_test(shots: bool) -> void:
 	var keep_cls := String(Data.S["cls"])
 	var keep_look: Dictionary = Look.get_look().duplicate()
 	var keep_fx := String(Data.S.get("wfx", ""))
+	var keep_lvl := int(Data.S["lvl"])
+	var keep_sk: Dictionary = Data.S.get("sk", {}).duplicate()
+	var keep_moves: Array = Moves.equipped()
 	Data.S["wfx"] = ""
+	Data.S["lvl"] = 60
 	for lid in Treasury.LEADER_ORDER:
 		if not Treasury.is_champ(lid):
 			continue
+		if not Data.S.has("owned"):
+			Data.S["owned"] = []
 		if not ("ldr_" + lid) in Data.S["owned"]:
 			Data.S["owned"].append("ldr_" + lid)
 		Data.S["cls"] = String(Treasury.LEADERS[lid]["cls"])
@@ -4088,7 +4123,31 @@ func _champ_test(shots: bool) -> void:
 		Look.clear_cache()
 		if Treasury.champion() != lid:
 			push_error("champion %s was not worn" % lid)
+		# their own move tree: the first move learned goes into their own button
+		var tree0: Array = Moves.active_tree()
+		var first := String(tree0[0]["id"])
+		if Moves.champ() != lid or not Moves.CHAMP_TREES[lid].has(tree0[0]):
+			push_error("champion %s tree is not active" % lid)
+		Moves.learn(first)
+		if Moves.rank(first) != 1 or Moves.equipped()[0] != first:
+			push_error("champion %s move not learned/equipped: %s" % [lid, str(Moves.equipped())])
+		if lid == "ashkar":
+			v_skills()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			for n in root.find_children("*", "Label", true, false):
+				if (n as Label).text.begins_with("Champion trait"):
+					var lc := n as Control
+					scroll.scroll_vertical = int(lc.global_position.y - scroll.global_position.y) + scroll.scroll_vertical - 140
+			await get_tree().create_timer(0.3).timeout
+			await _shot("43_champ_tree_ashkar", shots)
+			close_win()
+		Data.S["loot"] = null  # a kill in the last round leaves spoils to pick
 		start_battle()
+		if String(battle.p.get("trait", "")) != lid:
+			push_error("champion %s trait missing in battle" % lid)
+		battle.e["hp"] = 99999  # the foe outlasts the strike, so the move can be seen too
+		battle.e["max"] = 99999
 		battle.p["x"] = battle.e["x"] - (60.0 if lid == "sable" else 22.0)
 		battle.p["y"] = battle.e["y"]
 		battle.e["cd_until"] = battle.t + 30.0
@@ -4099,10 +4158,26 @@ func _champ_test(shots: bool) -> void:
 			await _shot("42_champ_%s_%d" % [lid, i], shots)
 		while battle.busy:
 			await get_tree().process_frame
+		# their first special move, in their colours
+		battle.p["en"] = 5
+		battle.e["cd_until"] = battle.t + 30.0
+		var hp0 := int(battle.e["hp"])
+		battle.do_turn("m1")
+		await get_tree().create_timer(0.15).timeout
+		await _shot("44_champ_move_%s" % lid, shots)
+		while battle.busy:
+			await get_tree().process_frame
+		if int(battle.e["hp"]) >= hp0:
+			push_error("champion %s move did no damage" % lid)
 	Data.S["cls"] = keep_cls
 	Data.S["look"] = keep_look
 	Data.S["wfx"] = keep_fx
+	Data.S["lvl"] = keep_lvl
+	Data.S["sk"] = keep_sk
 	Look.clear_cache()
+	if Moves.equipped() != keep_moves:
+		push_error("class moves changed by champions: %s" % str(Moves.equipped()))
+	Data.S["loot"] = null
 	start_battle()
 	await get_tree().create_timer(0.4).timeout
 
