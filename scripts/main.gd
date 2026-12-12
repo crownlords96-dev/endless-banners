@@ -1534,7 +1534,7 @@ func v_create(step := -1) -> void:
 	cr_step = clampi(cr_step, 0, CR_STEPS.size() - 1)
 	panel = "create"
 	begin_win(true)
-	add(head("Create your hero"))
+	_cr_title("Create your hero")
 	_cr_steps_bar()
 	match cr_step:
 		0: _cr_name()
@@ -1548,6 +1548,30 @@ func v_create(step := -1) -> void:
 		r.add_child(_cr_btn("Begin the journey", _start_game))
 	r.add_child(_cr_btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1)))
 	add(r)
+
+## Yahya's crowned red ribbon (Gemini art, assets/art/ui/title_ribbon.png) under the window title.
+func _cr_title(text: String) -> void:
+	var st := Control.new()
+	st.custom_minimum_size = Vector2(0, 116)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rb := TextureRect.new()
+	rb.texture = tex("res://assets/art/ui/title_ribbon.png")
+	rb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	rb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.add_child(rb)
+	rb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := lbl(text.to_upper(), 22, Color("#fff1c8"), F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_outline_color", Color("#4a1206"))
+	t.add_theme_constant_override("outline_size", 6)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.add_child(t)
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	t.offset_top = 4
+	add(st)
 
 ## Yahya: creation buttons use his gold plate (same as the title menu) with its shine.
 func _cr_btn(text: String, cb: Callable) -> Button:
