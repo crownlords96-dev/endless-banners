@@ -73,41 +73,48 @@ func _save_place(key: String, at: Vector2) -> void:
 ## Buttons: action, centre, radius. The big Strike sits under the right thumb, the rest on an arc.
 func buttons() -> Array:
 	var vs := get_viewport().get_visible_rect().size
-	var c := Vector2(vs.x - 80.0, vs.y - 96.0)
+	var c := Vector2(vs.x - 78.0, vs.y - 104.0)
 	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0}]
 	var p: Dictionary = _pd()
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
-	var angs := [178.0, 218.0, 258.0, 298.0]
+	var angs := [192.0, 230.0, 268.0, 306.0]
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
-		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 90.0), "r": 29.0})
+		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 106.0), "r": 29.0})
 	# special moves from the move tree (scripts/moves.gd): an outer arc above the ring
 	var mvs: Array = p.get("moves", [])
-	var mangs := [196.0, 234.0]
+	var mangs := [204.0, 242.0]
 	for i in mini(2, mvs.size()):
 		if String(mvs[i]) == "":
 			continue
 		var key := "m%d" % (i + 1)
 		var ma := deg_to_rad(float(mangs[i]))
-		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 162.0), "r": 27.0})
+		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 184.0), "r": 27.0})
 	# the slide: low and left of Strike, near the thumb
-	var sa := deg_to_rad(138.0)
-	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 84.0), "r": 24.0})
-	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 96.0, vs.y - 40.0)), "r": 25.0})
-	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
+	var sa := deg_to_rad(146.0)
+	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
+	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
+	# Yahya: the menu button sits at the top centre, under the two health bars;
+	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
+	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
 	return list
+
+const SKILL_ICON := {"strike": "might", "heavy": "fury", "guard": "ironskin", "slide": "swift", "potion": "mend"}
 
 func _icon_for(a: String) -> Texture2D:
 	var p: Dictionary = _pd()
 	var path := "res://assets/icons/%s.png" % a
+	# Yahya: the action buttons wear his painted skill icons (assets/art/skills)
+	if SKILL_ICON.has(a):
+		path = "res://assets/art/skills/%s.png" % SKILL_ICON[a]
 	if a == "skill":
-		path = "res://assets/icons/%s.png" % String(p["cls"])
+		path = "res://assets/art/skills/sig_%s.png" % String(p["cls"])
 	elif a == "skill2":
-		path = "res://assets/icons/%s.png" % String(p.get("cls2", p["cls"]))
+		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
-		path = "res://assets/icons/flee.png"
+		path = "res://assets/icons/menu.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
