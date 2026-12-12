@@ -1105,11 +1105,11 @@ func _relayout_win() -> void:
 	scroll.queue_sort()
 
 ## 20/21: a freshly opened window's buttons pop in one by one (the victory
-## screen's drop in). Rebuilding the same window (forging, buying) doesn't replay it.
+## screen's rise in). Rebuilding the same window (forging, buying) doesn't replay it.
 func _win_entrance(p: String) -> void:
 	await get_tree().process_frame
 	if panel == p:
-		ButtonFx.enter_all(win_box, "drop" if p == "result" else "popin", 0.04)
+		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
 	overlay.visible = false
@@ -4363,7 +4363,7 @@ var vic_spoils := false
 const RESULT_FX := {
 	"ad": ["spring", "breathe", ""],    # 32 spring + 31 breathing with a shine sweep
 	"main": ["spring", "", "bounce"],   # 32 spring press + 34 bounce-in
-	"alt": ["dip", "", ""],             # 33 light press dip only
+	"alt": ["dip", "", "rise"],             # 33 light press dip only
 }
 
 func _rfx(b: BaseButton, kind: String) -> BaseButton:

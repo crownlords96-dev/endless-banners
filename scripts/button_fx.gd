@@ -13,7 +13,7 @@ const TAP := {1: "squash", 2: "jelly", 3: "pop", 4: "sink", 5: "shine", 7: "ripp
 	25: "slash", 27: "lift", 30: "roll", 32: "spring", 33: "dip"}
 const IDLE := {6: "glow", 13: "beat", 14: "bob", 15: "border", 18: "flicker", 23: "rainbow",
 	26: "embers", 28: "sparkle", 31: "breathe"}
-const ENTER := {19: "slide", 20: "popin", 21: "drop", 34: "bounce"}
+const ENTER := {19: "slide", 20: "popin", 21: "drop", 34: "bounce", 35: "rise"}
 # Not built in the game: 24 charge-up (would change how Heavy is played) and
 # 29 light-follow (needs a pointer hovering, not useful on phones).
 
@@ -274,6 +274,14 @@ func enter(b: Control, fx: String, delay: float = 0.0) -> void:
 			tw.set_parallel(true)
 			tw.tween_property(b, "modulate:a", 1.0, 0.15)
 			tw.tween_property(b, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		"rise":
+			# 35: soft fade-in while floating up a little (no fall)
+			var yr := b.position.y
+			b.position.y = yr + 16
+			b.modulate.a = 0.0
+			tw.set_parallel(true)
+			tw.tween_property(b, "position:y", yr, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(b, "modulate:a", 1.0, 0.3)
 		"drop":
 			var y0 := b.position.y
 			b.position.y = y0 - 140
