@@ -227,6 +227,11 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("hover", sb("#38405a", "#6a7490", 2, 10))
 		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
 		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
+	elif kind == "gold":
+		b.add_theme_stylebox_override("normal", sb("#8a6414", "#f2c44a", 2, 10))
+		b.add_theme_stylebox_override("hover", sb("#a07418", "#ffd86a", 2, 10))
+		b.add_theme_stylebox_override("pressed", sb("#6e500f", "#f2c44a", 2, 10))
+		b.add_theme_stylebox_override("disabled", sb("#2e2818", "#4e4430", 2, 10))
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -2167,7 +2172,7 @@ func _skills_banner() -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"], 20))
-	var r := rt("One skill point each level. Free points: [color=#f2b03a]%d[/color]. Grow the web from the root: [color=#ff5a5a]red[/color] power, [color=#ffd24a]yellow[/color] your class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 13)
+	var r := rt("One talent point each level. Free points: [color=#f2b03a]%d[/color]. Row 1 skills cost 1 point a rank, row 2 cost 2, and so on. [color=#ff5a5a]Red[/color] power, [color=#ffd24a]yellow[/color] class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 13)
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(r)
 	h.add_child(v)
@@ -2200,6 +2205,8 @@ func _web_card(id: String) -> Control:
 	var sub := String(SkillWeb.BRANCH_NAME[nd["b"]])
 	if id == "sig":
 		sub += " · changes your %s" % String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
+	var cst := SkillWeb.cost(id)
+	sub += " · row %d: %d point%s a rank" % [SkillWeb.row_of(id), cst, "" if cst == 1 else "s"]
 	v.add_child(lbl(sub, 12, DIM, F_BODY))
 	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
 	if r > 0 and r < mx:
@@ -2207,7 +2214,8 @@ func _web_card(id: String) -> Control:
 	elif not SkillWeb.is_open(id):
 		v.add_child(lbl("Learn a skill it grows from first.", 12, BAD, F_BODY))
 	h.add_child(v)
-	var lb := btn("Max" if r >= mx else "Learn", func(): _learn_web(id), "grn", not SkillWeb.can_learn(id))
+	var c := SkillWeb.cost(id)
+	var lb := btn("Max" if r >= mx else "Learn · %d" % c, func(): _learn_web(id), "gold", not SkillWeb.can_learn(id))
 	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(lb)
 	pc.add_child(h)
@@ -3894,15 +3902,21 @@ func _autotest(shots: bool) -> void:
 	Data.S["loot"] = null
 	close_win()
 	# skills, daily quests, login reward, transfer code
-	Data.S["lvl"] = maxi(int(Data.S["lvl"]), 6)
 	var hp0: int = Data.stats()["hp"]
 	var sk0: Dictionary = Data.S.get("sk", {})
 	sk0["0_1"] = 1   # an old grid rank comes back as a free point
 	Data.S["sk"] = sk0
 	SkillWeb.migrate()
+	# rows cost 1, 2, 3, 4 points a rank: might 1 + ironskin 2 + vigor 3 + 3 + sig 1 = 10
+	Data.S["lvl"] = Meta.points_spent() + 11
 	for id in ["might", "ironskin", "vigor", "vigor", "sig"]:
 		SkillWeb.learn(id)
-	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("fury") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+	if SkillWeb.cost("fury") != 4 or SkillWeb.cost("sig2") != 3 or SkillWeb.cost("swift") != 2:
+		push_error("skill web row costs wrong")
+	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("might") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+		push_error("skill tree bonuses not applied")
+	Data.S["lvl"] = int(Data.S["lvl"]) + 1   # one more point: a row 1 rank fits, a row 2 rank does not
+	if not SkillWeb.can_learn("might") or SkillWeb.can_learn("ironskin"):
 		push_error("skill tree bonuses not applied")
 	v_skills()
 	await _shot("14_skills", shots)
