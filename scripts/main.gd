@@ -80,6 +80,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--store" in args:
 		_store_shots()
+	elif "--buttons" in args:
+		_button_sheet()
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -2825,6 +2827,44 @@ func v_treasury() -> void:
 	if tr_item != "":
 		_tr_detail()
 		return
+	_tr_tabs_and_chips()
+	var ids: Array = []
+	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+		for w in Data.shop_swords():
+			ids.append("gold_" + String(w["id"]))
+	for lid in Treasury.LEADER_ORDER:
+		var l: Dictionary = Treasury.LEADERS[lid]
+		if tr_cls != "" and String(l["cls"]) != tr_cls:
+			continue
+		match tr_tab:
+			"chests": ids.append("pack_" + lid)
+			"leaders": ids.append("ldr_" + lid)
+			"weapons": ids.append("wsk_" + String(l["w"]))
+			"effects": ids.append("wfx_" + String(l["fx"]))
+	var grid := GridContainer.new()
+	grid.columns = 4 if vw() >= 700.0 else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for pid in ids:
+		grid.add_child(_tr_tile(String(pid)))
+	add(grid)
+	# small links at the bottom
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 6)
+	for it in [["Restore purchases", _restore_bundles], ["Outfit bundles", v_style_shop], ["Wardrobe", v_wardrobe]]:
+		var lb := LinkButton.new()
+		lb.text = String(it[0])
+		lb.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
+		lb.add_theme_font_size_override("font_size", 13)
+		lb.add_theme_color_override("font_color", Color("#cfe6ff"))
+		lb.pressed.connect(_on_btn.bind(it[1]))
+		r.add_child(lb)
+		if it[0] != "Wardrobe":
+			r.add_child(lbl("·", 13, Color(1, 1, 1, 0.4), null, false))
+	add(r)
+
+func _tr_tabs_and_chips() -> void:
 	# tabs: one segmented bar
 	var seg := PanelContainer.new()
 	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
@@ -2874,41 +2914,6 @@ func v_treasury() -> void:
 			t.pressed.connect(_tr_cls.bind(String(c)))
 			fl.add_child(t)
 		add(fl)
-	var ids: Array = []
-	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
-		for w in Data.shop_swords():
-			ids.append("gold_" + String(w["id"]))
-	for lid in Treasury.LEADER_ORDER:
-		var l: Dictionary = Treasury.LEADERS[lid]
-		if tr_cls != "" and String(l["cls"]) != tr_cls:
-			continue
-		match tr_tab:
-			"chests": ids.append("pack_" + lid)
-			"leaders": ids.append("ldr_" + lid)
-			"weapons": ids.append("wsk_" + String(l["w"]))
-			"effects": ids.append("wfx_" + String(l["fx"]))
-	var grid := GridContainer.new()
-	grid.columns = 4 if vw() >= 700.0 else 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for pid in ids:
-		grid.add_child(_tr_tile(String(pid)))
-	add(grid)
-	# small links at the bottom
-	var r := HBoxContainer.new()
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_theme_constant_override("separation", 6)
-	for it in [["Restore purchases", _restore_bundles], ["Outfit bundles", v_style_shop], ["Wardrobe", v_wardrobe]]:
-		var lb := LinkButton.new()
-		lb.text = String(it[0])
-		lb.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
-		lb.add_theme_font_size_override("font_size", 13)
-		lb.add_theme_color_override("font_color", Color("#cfe6ff"))
-		lb.pressed.connect(_on_btn.bind(it[1]))
-		r.add_child(lb)
-		if it[0] != "Wardrobe":
-			r.add_child(lbl("·", 13, Color(1, 1, 1, 0.4), null, false))
-	add(r)
 
 ## Title, gold balance, close; one short line on what the store sells.
 func _tr_header() -> void:
@@ -3092,6 +3097,13 @@ func _tr_back() -> void:
 
 ## An item's own page: the full card with its story, stats and buy button.
 func _tr_detail() -> void:
+	_tr_back_btn()
+	if tr_item.begins_with("gold_"):
+		add(_tr_gold_card(tr_item.trim_prefix("gold_")))
+	else:
+		add(_tr_card(tr_item))
+
+func _tr_back_btn() -> void:
 	var bk := Button.new()
 	bk.text = "‹  BACK TO " + String(TR_TABS.filter(func(t): return t[0] == tr_tab)[0][1]).to_upper()
 	bk.custom_minimum_size = Vector2(0, 34)
@@ -3102,10 +3114,6 @@ func _tr_detail() -> void:
 		bk.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.1 if stn != "hover" else 0.18), Color(1, 1, 1, 0.3), 17, 1, -1, 8))
 	bk.pressed.connect(_tr_back)
 	add(bk)
-	if tr_item.begins_with("gold_"):
-		add(_tr_gold_card(tr_item.trim_prefix("gold_")))
-	else:
-		add(_tr_card(tr_item))
 
 func _tr_tab(t: String) -> void:
 	tr_tab = t
@@ -3921,6 +3929,98 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## Every store button and tag, numbered with its size, for art swaps
+## (user://store_shots/buttons.png). godot --path . -- --buttons
+func _button_sheet() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	Data.S["gold"] = 15000
+	panel = "sheet"
+	begin_win(true)
+	add(head("Store buttons", 18))
+	var noop := func(): pass
+	var items: Array = [
+		["1", "Buy with real money", _tr_btn("Buy · $7.99", noop, "cash"), "pill, 50 px tall"],
+		["2", "Buy with gold", _tr_btn("Buy · ◆ 12,000", noop, "gold"), "pill, 50 px tall"],
+		["3", "Owned: use / wear / take off", _tr_btn("Owned · Wear", noop, "own"), "pill, 50 px tall"],
+		["4", "Can't: worn, locked, no gold", _tr_btn("Infantry heroes only", noop, "off"), "pill, 50 px tall"],
+		["5", "Tile price: real money", _tr_tag("$2.99", "cash"), "tag, 32 px tall"],
+		["6", "Tile price: gold", _tr_tag("◆ 9,000", "gold"), "tag, 32 px tall"],
+		["7", "Tile: owned / in use", _tr_tag("✓ In use", "own"), "tag, 32 px tall"],
+		["8", "Tile: locked / not enough gold", _tr_tag("Infantry only", "off"), "tag, 32 px tall"],
+	]
+	for it in items:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 8)
+		var n := lbl(String(it[0]), 18, TR_GOLD, F_HEAD_B, false)
+		n.custom_minimum_size = Vector2(26, 0)
+		r.add_child(n)
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_child(lbl(String(it[1]) + "  ·  " + String(it[3]), 11, Color("#d7dce6"), null, false))
+		var w: Control = it[2]
+		w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_child(w)
+		r.add_child(c)
+		add(r)
+	# tabs, chips, header bits
+	add(lbl("9  Tabs: chosen (gold) and not chosen  ·  38 px tall", 11, Color("#d7dce6"), null, false))
+	var keep_tab := tr_tab
+	tr_tab = "leaders"
+	var seg_holder := VBoxContainer.new()
+	add(seg_holder)
+	add(lbl("10  Class chips: All, chosen, not chosen  ·  36 px round", 11, Color("#d7dce6"), null, false))
+	add(lbl("11  Gold balance   12  Close ✕ (36 px)   13  Back (34 px)   14  Discount badge", 11, Color("#d7dce6"), null, false))
+	tr_tab = keep_tab
+	await get_tree().process_frame
+	# build tabs/chips by drawing the real store into a scratch box and moving them here
+	var tmp := win_box
+	var scratch := VBoxContainer.new()
+	win_box = scratch
+	tr_cls = "infantry"
+	tr_tab = "leaders"
+	tr_item = ""
+	_tr_header()
+	var hdr: Control = scratch.get_child(0)
+	scratch.remove_child(hdr)
+	win_box = tmp
+	clear(scratch)
+	seg_holder.get_parent().remove_child(seg_holder)
+	var parts := VBoxContainer.new()
+	parts.add_theme_constant_override("separation", 10)
+	# re-run the tab/chip part of v_treasury into parts
+	win_box = parts
+	_tr_tabs_and_chips()
+	win_box = tmp
+	var idx := win_box.get_child_count() - 2
+	win_box.add_child(parts)
+	win_box.move_child(parts, idx)
+	add(hdr)
+	var bk := VBoxContainer.new()
+	win_box = bk
+	tr_item = "x"
+	_tr_back_btn()
+	win_box = tmp
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(bk)
+	var bp := PanelContainer.new()
+	bp.add_theme_stylebox_override("panel", _tsb(Color("#e8433a"), Color("#ffb0a0"), 10, 1, 2, 3))
+	bp.add_child(lbl("-20%", 11, Color.WHITE, F_HEAD_B, false))
+	bp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bp)
+	add(row)
+	await get_tree().create_timer(1.0).timeout
+	DirAccess.make_dir_recursive_absolute("user://store_shots")
+	get_viewport().get_texture().get_image().save_png("user://store_shots/buttons.png")
+	print("BUTTON SHEET ", ProjectSettings.globalize_path("user://store_shots/buttons.png"))
+	get_tree().quit()
 
 ## Store screens for design checks: every tab, top and scrolled
 ## (user://store_shots/*.png). godot --path . -- --store
