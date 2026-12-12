@@ -4640,11 +4640,11 @@ func _v_victory(r: Dictionary) -> void:
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
 		var sk := _rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
-		sk.custom_minimum_size = Vector2(bw * 0.8, 44)
+		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
 		bv.add_child(sk)
 	for b in bv.get_children():
 		(b as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else 18)
+		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else (18 if (b as Button).text.length() <= 16 else 16))
 	add(bv)
 
 func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
