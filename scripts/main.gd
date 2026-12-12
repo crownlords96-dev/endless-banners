@@ -1543,11 +1543,18 @@ func v_create(step := -1) -> void:
 		3: _cr_weapon()
 	var r := row()
 	if cr_step < CR_STEPS.size() - 1:
-		r.add_child(btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
+		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
-		r.add_child(btn("Begin the journey", _start_game))
-	r.add_child(btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1), "alt"))
+		r.add_child(_cr_btn("Begin the journey", _start_game))
+	r.add_child(_cr_btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1)))
 	add(r)
+
+## Yahya: creation buttons use his gold plate (same as the title menu) with its shine.
+func _cr_btn(text: String, cb: Callable) -> Button:
+	var b := btn(text, cb, "gold")
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.custom_minimum_size = Vector2(maxf(124.0, 30.0 + 11.0 * text.length()), 46)
+	return b
 
 ## Step bar: one medallion per page (Yahya's Gemini icons), current one gold and lit,
 ## finished ones ticked green, later ones dimmed.
@@ -1593,7 +1600,7 @@ func _cr_name() -> void:
 	le.text_changed.connect(func(tx): draft_name = tx)
 	le.text_submitted.connect(func(_tx): v_create(1))
 	nr.add_child(le)
-	nr.add_child(btn("Random", _random_name.bind(le), "alt"))
+	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
 	add(lbl("Leave it empty and the banners will pick a name for you.", 13, DIM))
 
