@@ -96,7 +96,9 @@ func buttons() -> Array:
 	var sa := deg_to_rad(146.0)
 	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
 	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
-	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
+	# Yahya: the menu button sits at the top centre, under the two health bars;
+	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
+	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
 	return list
 
 const SKILL_ICON := {"strike": "might", "heavy": "fury", "guard": "ironskin", "slide": "swift", "potion": "mend"}
@@ -112,7 +114,7 @@ func _icon_for(a: String) -> Texture2D:
 	elif a == "skill2":
 		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
-		path = "res://assets/icons/flee.png"
+		path = "res://assets/icons/menu.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):

@@ -1135,6 +1135,10 @@ func _win_entrance(p: String) -> void:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
+	if battle_paused:
+		# closed some other way (back key): the duel goes on
+		battle_paused = false
+		battle.process_mode = Node.PROCESS_MODE_INHERIT
 	if panel == "map":
 		_view_music()
 	overlay.visible = false
@@ -1446,6 +1450,9 @@ func _reset_ctrl() -> void:
 		v_settings()
 
 func _settings_done() -> void:
+	if battle_paused:
+		v_pause()
+		return
 	if Data.S != null and view == "hub":
 		close_win()
 	else:
@@ -1499,9 +1506,38 @@ func _ctrl_done() -> void:
 	Data.save_game()
 	v_settings()
 
+## The battle menu button (top centre): pause the duel and offer Resume,
+## Settings or Retreat.
+var battle_paused := false
 func _retreat() -> void:
-	if not battle.busy:
-		to_village()
+	if battle.busy or battle.over:
+		return
+	battle_paused = true
+	battle.process_mode = Node.PROCESS_MODE_DISABLED
+	v_pause()
+
+func v_pause() -> void:
+	panel = "pause"
+	begin_win(false)
+	add(head("Paused"))
+	var r := row()
+	r.add_child(btn("Resume", _resume_battle))
+	add(r)
+	var r2 := row()
+	r2.add_child(btn("Settings", v_settings, "alt"))
+	r2.add_child(btn("Retreat", _retreat_now, "alt"))
+	add(r2)
+
+func _resume_battle() -> void:
+	battle_paused = false
+	battle.process_mode = Node.PROCESS_MODE_INHERIT
+	close_win()
+
+func _retreat_now() -> void:
+	battle_paused = false
+	battle.process_mode = Node.PROCESS_MODE_INHERIT
+	close_win()
+	to_village()
 
 func _continue() -> void:
 	if Data.S["loot"] != null:
