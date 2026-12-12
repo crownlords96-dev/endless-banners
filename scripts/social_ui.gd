@@ -198,26 +198,173 @@ func _cancel_edit() -> void:
 	m.v_hero()
 
 # ---------------------------------------------------------------- chat window
+## WhatsApp-style colours (dark theme)
+const WA_BG := "#0b141a"
+const WA_BAR := "#202c33"
+const WA_IN := "#202c33"
+const WA_OUT := "#005c4b"
+const WA_GREEN := "#00a884"
+const WA_FIELD := "#2a3942"
+const WA_TEXT := Color("#e9edef")
+const WA_META := Color("#8696a0")
+const WA_META_OUT := Color("#99beb7")
+const WA_BLUE := Color("#53bdeb")
+const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+## Two little check marks drawn as lines (the pixel fonts have no ✓ glyph).
+class Ticks extends Control:
+	var col: Color
+	func _init(c: Color) -> void:
+		col = c
+		custom_minimum_size = Vector2(16, 11)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		draw_polyline(PackedVector2Array([Vector2(0.5, 5.5), Vector2(3.5, 8.5), Vector2(9.5, 1.5)]), col, 1.6, true)
+		draw_polyline(PackedVector2Array([Vector2(6.0, 7.5), Vector2(7.0, 8.5), Vector2(13.5, 1.5)]), col, 1.6, true)
+
+## Paper-plane arrow for the round send button.
+class SendIcon extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+	func _draw() -> void:
+		var c := size / 2.0
+		var pts := PackedVector2Array([c + Vector2(-8, -8), c + Vector2(10, 0), c + Vector2(-8, 8), c + Vector2(-5, 0)])
+		draw_colored_polygon(pts, Color("#111b21"))
+
+## Faint doodle wallpaper behind the messages.
+class Wallpaper extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var col := Color(1, 1, 1, 0.035)
+		var step := 34.0
+		var y := 10.0
+		var odd := false
+		while y < size.y:
+			var x := 10.0 + (step / 2.0 if odd else 0.0)
+			while x < size.x:
+				# tiny crown / diamond / dot, in turn
+				var k := int(x / step + y / step) % 3
+				if k == 0:
+					draw_polyline(PackedVector2Array([Vector2(x - 5, y + 3), Vector2(x - 5, y - 2), Vector2(x - 2, y + 1), Vector2(x, y - 4), Vector2(x + 2, y + 1), Vector2(x + 5, y - 2), Vector2(x + 5, y + 3), Vector2(x - 5, y + 3)]), col, 1.0)
+				elif k == 1:
+					draw_polyline(PackedVector2Array([Vector2(x, y - 4), Vector2(x + 4, y), Vector2(x, y + 4), Vector2(x - 4, y), Vector2(x, y - 4)]), col, 1.0)
+				else:
+					draw_circle(Vector2(x, y), 1.6, col)
+				x += step
+			y += step * 0.8
+			odd = not odd
+
+func _wsb(bg: String, rad := 10, tail := "", pad_h := 9, pad_v := 6) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(bg)
+	s.set_corner_radius_all(rad)
+	if tail == "left":
+		s.corner_radius_top_left = 2
+	elif tail == "right":
+		s.corner_radius_top_right = 2
+	s.content_margin_left = pad_h
+	s.content_margin_right = pad_h
+	s.content_margin_top = pad_v
+	s.content_margin_bottom = pad_v
+	s.anti_aliasing = true
+	return s
+
+func _bias() -> int:
+	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+
+func _clock(t: float) -> String:
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + _bias())
+	return "%02d:%02d" % [int(d["hour"]), int(d["minute"])]
+
+func _day_no(t: float) -> int:
+	return int(floorf((t + float(_bias())) / 86400.0))
+
+func _day_label(t: float) -> String:
+	var diff := _day_no(Time.get_unix_time_from_system()) - _day_no(t)
+	if diff <= 0:
+		return "TODAY"
+	if diff == 1:
+		return "YESTERDAY"
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + _bias())
+	return "%d %s %d" % [int(d["day"]), MONTHS[int(d["month"]) - 1], int(d["year"])]
+
+## Time shown in the chats list: clock today, "Yesterday", else a short date.
+func _list_time(t: float) -> String:
+	var diff := _day_no(Time.get_unix_time_from_system()) - _day_no(t)
+	if diff <= 0:
+		return _clock(t)
+	if diff == 1:
+		return "Yesterday"
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + _bias())
+	return "%02d/%02d/%02d" % [int(d["day"]), int(d["month"]), int(d["year"]) % 100]
+
+## Top bar of a chat screen: [back/close] [avatar] title + subtitle.
+func _bar(left: Control, av: Control, title: String, sub: String, right: Control = null) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _wsb(WA_BAR, 10, "", 8, 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	if left != null:
+		h.add_child(left)
+	if av != null:
+		h.add_child(av)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	tv.add_child(m.lbl(title, 17, WA_TEXT, m.F_HEAD_B, false))
+	if sub != "":
+		tv.add_child(m.lbl(sub, 12, WA_META, null, false))
+	h.add_child(tv)
+	if right != null:
+		h.add_child(right)
+	pc.add_child(h)
+	return pc
+
+func _icon_btn(text: String, cb: Callable, w := 40.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(w, 40)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var e := StyleBoxEmpty.new()
+	for k in ["normal", "focus", "disabled"]:
+		b.add_theme_stylebox_override(k, e)
+	var hv := _wsb("#ffffff14", 20, "", 4, 4)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", _wsb("#ffffff26", 20, "", 4, 4))
+	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_color_override("font_color", WA_TEXT)
+	b.add_theme_color_override("font_hover_color", WA_TEXT)
+	b.add_theme_color_override("font_pressed_color", WA_TEXT)
+	b.pressed.connect(Callable(m, "_on_btn").bind(cb))
+	return b
+
 func v_chat(t := "") -> void:
 	if t != "":
 		tab = t
 	m.panel = "chat"
 	m.begin_win(false)
-	var hr := HBoxContainer.new()
-	var hd: Label = m.head("Chat")
-	hd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hr.add_child(hd)
-	hr.add_child(m.btn("Close", Callable(m, "close_win"), "alt"))
-	m.add(hr)
-	m.add(_status_line())
+	var ic := TextureRect.new()
+	ic.texture = m.tex("res://assets/icons/chat_title.png")
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(36, 40)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	m.add(_bar(null, ic, "Chats", _status_text(), _icon_btn("X", Callable(m, "close_win"))))
 	if not Social.rules_ok():
 		_rules()
 		return
-	var tabs: HFlowContainer = m.row()
 	var pu := Social.dm_unread()
-	tabs.add_child(m.btn("World", _set_tab.bind("global"), "red" if tab == "global" else "alt"))
-	tabs.add_child(m.btn("Private" + (" (%d)" % pu if pu > 0 else ""), _set_tab.bind("private"), "red" if tab == "private" else "alt"))
-	tabs.add_child(m.btn("Blocked (%d)" % Social.blocked_list().size(), _set_tab.bind("blocked"), "red" if tab == "blocked" else "alt"))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 0)
+	tabs.add_child(_tab_btn("World", "global", 0))
+	tabs.add_child(_tab_btn("Chats", "private", pu))
+	tabs.add_child(_tab_btn("Blocked", "blocked", 0))
 	m.add(tabs)
 	if tab == "global":
 		Social.active = "global"
@@ -229,21 +376,40 @@ func v_chat(t := "") -> void:
 		Social.active = ""
 		_blocked()
 
-func _status_line() -> Control:
-	var txt := ""
-	var col := Color("#c9ffe9")
+## A WhatsApp-like tab: text with a green underline when active, green badge for unread.
+func _tab_btn(text: String, id: String, badge: int) -> Button:
+	var on := tab == id
+	var b := Button.new()
+	b.text = text.to_upper() + ("  %d" % badge if badge > 0 else "")
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 42)
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(WA_BAR)
+	s.border_color = Color(WA_GREEN) if on else Color(WA_BAR)
+	s.border_width_bottom = 3
+	s.set_content_margin_all(4)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(k, s)
+	var c := Color(WA_GREEN) if on else WA_META
+	b.add_theme_color_override("font_color", c)
+	b.add_theme_color_override("font_hover_color", Color(WA_GREEN) if on else WA_TEXT)
+	b.add_theme_color_override("font_pressed_color", c)
+	b.add_theme_font_size_override("font_size", 13)
+	b.pressed.connect(Callable(m, "_on_btn").bind(_set_tab.bind(id)))
+	return b
+
+func _status_text() -> String:
 	if not Social.online_mode():
-		txt = "Offline preview: other players are simulated until the chat server is connected."
-		col = GOLD
-	elif Social.status == "online":
-		txt = "Connected. Be kind, players can report and block you."
-	elif Social.status == "connecting":
-		txt = "Connecting to chat..."
-		col = DIM
-	else:
-		txt = Social.last_err if Social.last_err != "" else "Chat is unavailable right now."
-		col = BAD
-	return m.lbl(txt, 13, col)
+		return "Offline preview: players are simulated"
+	if Social.status == "online":
+		return "Connected · be kind"
+	if Social.status == "connecting":
+		return "Connecting..."
+	return Social.last_err if Social.last_err != "" else "Chat is unavailable right now"
+
+func _status_line() -> Control:
+	return m.lbl(_status_text(), 13, WA_META)
 
 func _rules() -> void:
 	m.add(m.box("[b]Chat rules[/b]\n• Be respectful. No insults, hate or harassment.\n• No spam, ads, links or personal info (phone, email, address).\n• No cheating or selling accounts.\n• Bad words are hidden automatically. Tap a player to [color=#ff7a66]report[/color] or [color=#ff7a66]block[/color] them.\n• Breaking the rules can get you muted or banned."))
@@ -261,30 +427,57 @@ func _set_tab(t: String) -> void:
 	dm_with = ""
 	v_chat(t)
 
+## Dark chat pane with wallpaper, message list and the input bar.
 func _chat_area(ch: String) -> void:
+	var pane := PanelContainer.new()
+	pane.add_theme_stylebox_override("panel", _wsb(WA_BG, 10, "", 6, 6))
+	pane.add_child(Wallpaper.new())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pane.add_child(v)
 	list_scroll = ScrollContainer.new()
-	list_scroll.custom_minimum_size = Vector2(0, clampf(m.vh() * 0.46, 220.0, 520.0))
+	list_scroll.custom_minimum_size = Vector2(0, clampf(m.vh() * 0.52, 240.0, 560.0))
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", m.sb("#10131b", "#2c3342", 2, 6))
-	pc.add_child(list_scroll)
+	v.add_child(list_scroll)
 	list_box = VBoxContainer.new()
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_box.add_theme_constant_override("separation", 6)
+	list_box.add_theme_constant_override("separation", 2)
 	list_scroll.add_child(list_box)
-	m.add(pc)
-	_fill(ch)
+	# input bar: rounded field + round green send button
 	var ir := HBoxContainer.new()
 	ir.add_theme_constant_override("separation", 6)
+	var field := PanelContainer.new()
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_stylebox_override("panel", _wsb(WA_FIELD, 22, "", 14, 2))
 	input = LineEdit.new()
 	input.max_length = Social.MAX_MSG
-	input.placeholder_text = "Message world chat..." if ch == "global" else "Private message..."
-	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.custom_minimum_size.y = 46
+	input.placeholder_text = "Message"
+	input.custom_minimum_size.y = 42
+	var e := StyleBoxEmpty.new()
+	for k in ["normal", "focus", "read_only"]:
+		input.add_theme_stylebox_override(k, e)
+	input.add_theme_color_override("font_color", WA_TEXT)
+	input.add_theme_color_override("font_placeholder_color", WA_META)
+	input.add_theme_color_override("caret_color", Color(WA_GREEN))
+	input.add_theme_font_size_override("font_size", 15)
 	input.text_submitted.connect(func(_t: String): _send(ch))
-	ir.add_child(input)
-	ir.add_child(m.btn("Send", _send.bind(ch), "grn"))
-	m.add(ir)
+	field.add_child(input)
+	ir.add_child(field)
+	var sb := Button.new()
+	sb.focus_mode = Control.FOCUS_NONE
+	sb.custom_minimum_size = Vector2(46, 46)
+	sb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sb.add_theme_stylebox_override("normal", _wsb(WA_GREEN, 23, "", 0, 0))
+	sb.add_theme_stylebox_override("hover", _wsb("#06cf9c", 23, "", 0, 0))
+	sb.add_theme_stylebox_override("pressed", _wsb("#008f6f", 23, "", 0, 0))
+	sb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	sb.tooltip_text = "Send"
+	sb.add_child(SendIcon.new())
+	sb.pressed.connect(Callable(m, "_on_btn").bind(_send.bind(ch)))
+	ir.add_child(sb)
+	v.add_child(ir)
+	m.add(pane)
+	_fill(ch)
 
 func _fill(ch: String) -> void:
 	if list_box == null or not is_instance_valid(list_box):
@@ -292,11 +485,40 @@ func _fill(ch: String) -> void:
 	m.clear(list_box)
 	var a := Social.messages(ch)
 	if a.is_empty():
-		list_box.add_child(m.lbl("No messages yet. Say hello!", 14, DIM))
+		list_box.add_child(_pill("No messages yet. Say hello!"))
+	# in a private chat, my messages count as read once the other player answered
+	var other_last := 0.0
 	for msg in a:
-		list_box.add_child(_msg_row(msg, ch))
+		if String(msg["from"]) != Social.my_id():
+			other_last = maxf(other_last, float(msg["t"]))
+	var prev: Dictionary = {}
+	for msg in a:
+		var t := float(msg["t"])
+		if prev.is_empty() or _day_no(t) != _day_no(float(prev["t"])):
+			list_box.add_child(_pill(_day_label(t)))
+			prev = {}
+		var first := prev.is_empty() or String(prev["from"]) != String(msg["from"]) or t - float(prev["t"]) > 300.0
+		if first and not prev.is_empty():
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 6
+			list_box.add_child(gap)
+		list_box.add_child(_msg_row(msg, ch, first, ch.begins_with("dm:") and t <= other_last))
+		prev = msg
 	Social.mark_read(ch)
 	_scroll_end.call_deferred()
+
+## Centered date / notice pill.
+func _pill(text: String) -> Control:
+	var c := CenterContainer.new()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _wsb("#182229", 8, "", 10, 4))
+	pc.add_child(m.lbl(text, 12, WA_META, null, false))
+	c.add_child(pc)
+	var mg := MarginContainer.new()
+	mg.add_theme_constant_override("margin_top", 6)
+	mg.add_theme_constant_override("margin_bottom", 6)
+	mg.add_child(c)
+	return mg
 
 func _scroll_end() -> void:
 	if list_scroll != null and is_instance_valid(list_scroll):
@@ -304,36 +526,84 @@ func _scroll_end() -> void:
 		if is_instance_valid(list_scroll):
 			list_scroll.scroll_vertical = int(list_scroll.get_v_scroll_bar().max_value)
 
-func _msg_row(msg: Dictionary, ch: String) -> Control:
+## One chat bubble. Mine: right, green. Others: left, grey, with their name in
+## world chat. `first` = first of a run from the same player (tail, avatar, name).
+func _msg_row(msg: Dictionary, ch: String, first := true, seen := false) -> Control:
 	var mine := String(msg["from"]) == Social.my_id()
+	var group := ch == "global"
+	var pid := String(msg["from"])
+	var win_w := minf(640.0, m.vw() - 24.0) - 32.0 - 12.0
+	var max_w := floorf(win_w * 0.86) - (40.0 if group and not mine else 0.0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var av := avatar(String(msg["icon"]), String(msg["frame"]), 40)
-	h.add_child(_flat_btn(av, _open_player.bind(String(msg["from"]))) if not mine else av)
-	var tv := VBoxContainer.new()
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_theme_constant_override("separation", 0)
-	var nc := Color(String(Social.frame_def(String(msg["frame"]))["c"]))
-	var top: RichTextLabel = m.rt("[color=%s]%s[/color] [color=#8a8fa3]Lv%d · %s[/color]" % [
-		"#8fe08a" if mine else m.hexs(nc), String(msg["name"]).xml_escape(), int(msg["lvl"]), Social.ago(float(msg["t"]))], 13)
-	tv.add_child(top)
-	var body: Label = m.lbl(String(msg["body"]), 15, Color.WHITE)
-	tv.add_child(body)
-	tv.mouse_filter = Control.MOUSE_FILTER_STOP
+	h.add_theme_constant_override("separation", 6)
+	if mine:
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(sp)
+	elif group:
+		if first:
+			h.add_child(_flat_btn(avatar(String(msg["icon"]), String(msg["frame"]), 34), _open_player.bind(pid)))
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 34
+			h.add_child(gap)
+	var bub := PanelContainer.new()
+	bub.add_theme_stylebox_override("panel", _wsb(WA_OUT if mine else WA_IN, 9, ("right" if mine else "left") if first else ""))
+	bub.size_flags_horizontal = Control.SIZE_SHRINK_END if mine else Control.SIZE_SHRINK_BEGIN
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 1)
+	bv.mouse_filter = Control.MOUSE_FILTER_STOP
+	var body_txt := String(msg["body"])
+	var tw: float = m.F_BODY.get_string_size(body_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2.0
+	if group and not mine and first:
+		var nc := Color(String(Social.frame_def(String(msg["frame"]))["c"]))
+		var name_l: Label = m.lbl("%s  ·  Lv%d" % [String(msg["name"]), int(msg["lvl"])], 13, nc.lightened(0.15), null, false)
+		bv.add_child(name_l)
+		tw = maxf(tw, m.F_BODY.get_string_size(name_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x - 50.0)
+	var body: Label = m.lbl(body_txt, 15, WA_TEXT)
+	# meta: time (+ ticks on mine)
+	var meta := HBoxContainer.new()
+	meta.add_theme_constant_override("separation", 3)
+	meta.size_flags_vertical = Control.SIZE_SHRINK_END
+	meta.size_flags_horizontal = Control.SIZE_SHRINK_END
+	meta.add_child(m.lbl(_clock(float(msg["t"])), 11, WA_META_OUT if mine else WA_META, null, false))
+	if mine:
+		meta.add_child(Ticks.new(WA_BLUE if seen else WA_META_OUT))
+	var meta_w := 40.0 + (19.0 if mine else 0.0)
+	if tw + meta_w + 6.0 <= max_w:
+		# short message: time sits on the same line, like WhatsApp
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		body.autowrap_mode = TextServer.AUTOWRAP_OFF
+		line.add_child(body)
+		line.add_child(meta)
+		bv.add_child(line)
+	else:
+		body.custom_minimum_size.x = minf(tw, max_w)
+		bv.add_child(body)
+		bv.add_child(meta)
+	bub.add_child(bv)
 	if not mine:
-		tv.gui_input.connect(_msg_input.bind(String(msg["id"]), ch))
-	h.add_child(tv)
+		bv.gui_input.connect(_msg_input.bind(String(msg["id"]), ch))
+	h.add_child(bub)
 	v.add_child(h)
 	if sel_msg == String(msg["id"]) and not mine:
-		var r: HFlowContainer = m.row()
-		var pid := String(msg["from"])
-		r.add_child(_small("Profile", _open_player.bind(pid)))
-		if ch == "global":
-			r.add_child(_small("Message", open_dm.bind(pid)))
-		r.add_child(_small("Report", _report_menu.bind(pid, msg)))
-		r.add_child(_small("Block", _block.bind(pid)))
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6)
+		if group:
+			var gap2 := Control.new()
+			gap2.custom_minimum_size.x = 40
+			r.add_child(gap2)
+		var fl: HFlowContainer = m.row()
+		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fl.add_child(_small("Profile", _open_player.bind(pid)))
+		if group:
+			fl.add_child(_small("Message", open_dm.bind(pid)))
+		fl.add_child(_small("Report", _report_menu.bind(pid, msg)))
+		fl.add_child(_small("Block", _block.bind(pid)))
+		r.add_child(fl)
 		v.add_child(r)
 	return v
 
@@ -379,43 +649,95 @@ func _on_changed(what: String) -> void:
 		m.render_side()
 
 # ---------------------------------------------------------------- private chat
+## WhatsApp-like chats list: avatar, name, time, last message, green unread badge.
 func _conversations() -> void:
 	var cs := Social.conversations()
+	var pane := PanelContainer.new()
+	pane.add_theme_stylebox_override("panel", _wsb(WA_BG, 10, "", 4, 4))
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 0)
+	pane.add_child(lv)
+	m.add(pane)
 	if cs.is_empty():
-		m.add(m.lbl("No private chats yet. Tap a player in World chat and choose Message.", 14, DIM))
+		lv.add_child(_pill("No private chats yet"))
+		var hint: Label = m.lbl("Tap a player in World chat and choose Message.", 13, WA_META)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lv.add_child(hint)
 		return
-	for c in cs:
+	for i in cs.size():
+		var c: Dictionary = cs[i]
 		var p := Social.profile_of(String(c["id"]))
 		var last: Dictionary = c["last"]
+		var mine := String(last["from"]) == Social.my_id()
+		var un := int(c["unread"])
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
+		h.add_theme_constant_override("separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(avatar(String(last["icon"]) if String(last["from"]) != Social.my_id() else String(p["icon"]),
-			String(last["frame"]) if String(last["from"]) != Social.my_id() else String(p["frame"]), 48))
+		h.add_child(avatar(String(last["icon"]) if not mine else String(p["icon"]),
+			String(last["frame"]) if not mine else String(p["frame"]), 48))
 		var tv := VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tv.add_theme_constant_override("separation", 2)
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var un := int(c["unread"])
-		tv.add_child(m.rt("[b]%s[/b]  [color=#8a8fa3]%s[/color]%s" % [String(p["name"]).xml_escape(), Social.ago(float(last["t"])),
-			"  [color=#ff7a66](%d new)[/color]" % un if un > 0 else ""], 15))
-		var prev := String(last["body"])
-		if prev.length() > 48:
-			prev = prev.substr(0, 46) + "…"
-		tv.add_child(m.lbl(("You: " if String(last["from"]) == Social.my_id() else "") + prev, 13, DIM, null, false))
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var nm: Label = m.lbl(String(p["name"]), 16, WA_TEXT, null, false)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.clip_text = true
+		top.add_child(nm)
+		top.add_child(m.lbl(_list_time(float(last["t"])), 12, Color(WA_GREEN) if un > 0 else WA_META, null, false))
+		tv.add_child(top)
+		var bot := HBoxContainer.new()
+		bot.add_theme_constant_override("separation", 4)
+		bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if mine:
+			var a := Social.messages(String(c["ch"]))
+			var seen := false
+			for x in a:
+				if String(x["from"]) != Social.my_id() and float(x["t"]) >= float(last["t"]):
+					seen = true
+			bot.add_child(Ticks.new(WA_BLUE if seen else WA_META))
+		var prev: Label = m.lbl(String(last["body"]), 13, WA_META, null, false)
+		prev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		prev.clip_text = true
+		prev.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		bot.add_child(prev)
+		if un > 0:
+			var badge := PanelContainer.new()
+			badge.add_theme_stylebox_override("panel", _wsb(WA_GREEN, 10, "", 6, 1))
+			badge.custom_minimum_size = Vector2(20, 20)
+			var bl: Label = m.lbl(str(un), 12, Color("#111b21"), m.F_HEAD_B, false)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_child(bl)
+			bot.add_child(badge)
+		tv.add_child(bot)
 		h.add_child(tv)
-		var pc := PanelContainer.new()
-		pc.add_theme_stylebox_override("panel", m.sb("#141821", "#3a3f4e" if un == 0 else "#ff7a66", 2, 8))
-		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.add_child(h)
+		var mg := MarginContainer.new()
+		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for side in ["left", "right"]:
+			mg.add_theme_constant_override("margin_" + side, 8)
+		mg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mg.add_child(h)
 		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
 		var e := StyleBoxEmpty.new()
-		for k in ["normal", "hover", "pressed", "focus"]:
+		for k in ["normal", "focus"]:
 			b.add_theme_stylebox_override(k, e)
+		b.add_theme_stylebox_override("hover", _wsb("#ffffff0d", 8, "", 0, 0))
+		b.add_theme_stylebox_override("pressed", _wsb("#ffffff1a", 8, "", 0, 0))
 		b.custom_minimum_size = Vector2(0, 70)
-		pc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		b.add_child(pc)
+		b.add_child(mg)
 		b.pressed.connect(Callable(m, "_on_btn").bind(open_dm.bind(String(c["id"]))))
-		m.add(b)
+		lv.add_child(b)
+		if i < cs.size() - 1:
+			var line := ColorRect.new()
+			line.color = Color("#222d34")
+			line.custom_minimum_size = Vector2(0, 1)
+			var lm := MarginContainer.new()
+			lm.add_theme_constant_override("margin_left", 68)
+			lm.add_child(line)
+			lv.add_child(lm)
 
 func open_dm(pid: String) -> void:
 	if Social.is_blocked(pid):
@@ -430,14 +752,9 @@ func open_dm(pid: String) -> void:
 	m.begin_win(false)
 	var p := Social.profile_of(pid)
 	Social.fetch_profile(pid)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	h.add_child(m.btn("‹ Back", _set_tab.bind("private"), "alt"))
-	h.add_child(_flat_btn(avatar(String(p["icon"]), String(p["frame"]), 46), _open_player.bind(pid)))
-	var nm: Label = m.head(String(p["name"]), 18)
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(nm)
-	m.add(h)
+	var info := _flat_btn(avatar(String(p["icon"]), String(p["frame"]), 40), _open_player.bind(pid))
+	m.add(_bar(_icon_btn("<", _set_tab.bind("private"), 34), info, String(p["name"]),
+		"Lv%d · tap the picture for profile" % int(p.get("lvl", 1))))
 	var ch := Social.dm_channel(pid)
 	Social.active = ch
 	_chat_area(ch)
