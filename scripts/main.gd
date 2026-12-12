@@ -26,6 +26,8 @@ var bottom: VBoxContainer
 var overlay: ColorRect
 const CLASS_HUD := preload("res://scripts/class_hud.gd")
 const ARM_STAGE := preload("res://scripts/arm_stage.gd")
+const TOUCH_SCROLL := preload("res://scripts/touch_scroll.gd")
+var touch_scroll: TOUCH_SCROLL
 const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
@@ -176,6 +178,19 @@ func _theme() -> Theme:
 	th.set_stylebox("fill", "ProgressBar", sb("#3c6fd0", "#3c6fd0", 0, 0))
 	th.set_color("default_color", "RichTextLabel", INK)
 	th.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	# thin, see-through scroll indicator (lists are scrolled by dragging, not by the bar)
+	var bar_bg := StyleBoxEmpty.new()
+	bar_bg.content_margin_left = 2
+	bar_bg.content_margin_right = 2
+	th.set_stylebox("scroll", "VScrollBar", bar_bg)
+	th.set_stylebox("scroll_focus", "VScrollBar", bar_bg)
+	for gk in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var gr := StyleBoxFlat.new()
+		gr.bg_color = Color(1, 1, 1, 0.55 if gk == "grabber" else 0.8)
+		gr.set_corner_radius_all(3)
+		gr.content_margin_left = 2
+		gr.content_margin_right = 2
+		th.set_stylebox(gk, "VScrollBar", gr)
 	return th
 
 func vw() -> float:
@@ -400,6 +415,10 @@ func _build_ui() -> void:
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	om.add_child(scroll)
+	touch_scroll = TOUCH_SCROLL.new()
+	touch_scroll.area = overlay
+	touch_scroll.main_scroll = scroll
+	overlay.add_child(touch_scroll)
 	var center := HBoxContainer.new()
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -695,7 +714,7 @@ func hot(icon: String, num: int, label: String, cb: Callable, disabled := false,
 	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
 	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 6))
 	b.add_theme_stylebox_override("disabled", sb("#101218", "#2a2e38", 2, 6))
-	b.pressed.connect(cb)
+	b.pressed.connect(_tap_ok.bind(cb))
 	return b
 
 func render_bottom() -> void:
@@ -1123,7 +1142,7 @@ func v_create() -> void:
 		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
 		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
 		b.add_theme_color_override("font_color", GOLD)
-		b.pressed.connect(_pick_class.bind(k))
+		b.pressed.connect(_tap_ok.bind(_pick_class.bind(k)))
 		grid.add_child(b)
 	add(grid)
 	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
@@ -1347,7 +1366,7 @@ func cell(it: Dictionary, cb: Callable, tag := "") -> Button:
 	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 8))
 	b.text = tag
 	b.add_theme_font_size_override("font_size", 10)
-	b.pressed.connect(_on_cell.bind(str(it["id"]), cb))
+	b.pressed.connect(_tap_ok.bind(_on_cell.bind(str(it["id"]), cb)))
 	return b
 
 func _split(left: Control, right: Control) -> Control:
@@ -1519,7 +1538,7 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 			dot.position = Vector2(-12, -12)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(dot)
-		b.pressed.connect(cb.bind(id))
+		b.pressed.connect(_tap_ok.bind(cb.bind(id)))
 		g.add_child(b)
 	add(g)
 	if list.is_empty():
@@ -1708,7 +1727,7 @@ func v_armory() -> void:
 		t.tooltip_text = String(Data.ARM_KIND[c])
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
-		t.pressed.connect(_arm_tab.bind(c))
+		t.pressed.connect(_tap_ok.bind(_arm_tab.bind(c)))
 		top.add_child(t)
 	add(top)
 	var list: Array = Data.arm_shown(arm_cls)
@@ -1758,7 +1777,7 @@ func v_armory() -> void:
 			dot.position = Vector2(48, 6)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(dot)
-		b.pressed.connect(_arm_select.bind(id))
+		b.pressed.connect(_tap_ok.bind(_arm_select.bind(id)))
 		lv.add_child(b)
 		arm_tiles[id] = b
 	_arm_tile_styles()
@@ -2767,7 +2786,7 @@ func v_treasury() -> void:
 		b.add_theme_color_override("font_color", Color.WHITE if on else Color("#d7dce6"))
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, _round_sb("#5fb4ffaa" if on else "#ffffff14", "#ffffffcc" if on else "#ffffff30", 19))
-		b.pressed.connect(_tr_tab.bind(String(tb[0])))
+		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
 		tabs.add_child(b)
 	add(tabs)
 	# class filter: leaders and weapons belong to one type of hero
@@ -2781,7 +2800,7 @@ func v_treasury() -> void:
 		all.add_theme_font_size_override("font_size", 12)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			all.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if tr_cls == "" else "#ffffff12", "#ffffffcc" if tr_cls == "" else "#ffffff30", 21))
-		all.pressed.connect(_tr_cls.bind(""))
+		all.pressed.connect(_tap_ok.bind(_tr_cls.bind("")))
 		fl.add_child(all)
 		for c in Data.ORDER:
 			var on: bool = c == tr_cls
@@ -2792,7 +2811,7 @@ func v_treasury() -> void:
 			t.tooltip_text = String(Data.CL[c]["n"])
 			for stn in ["normal", "hover", "pressed", "focus"]:
 				t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
-			t.pressed.connect(_tr_cls.bind(c))
+			t.pressed.connect(_tap_ok.bind(_tr_cls.bind(c)))
 			fl.add_child(t)
 		add(fl)
 	var ids: Array = []
@@ -3524,7 +3543,15 @@ func _on_battle_changed() -> void:
 	render_duel()
 	render_bottom()
 
+## Tap handlers of list tiles: skip the release that ends a scrolling drag.
+func _tap_ok(cb: Callable) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
+	cb.call()
+
 func _on_btn(cb: Callable) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
 	Sfx.play("click")
 	cb.call()
 
@@ -4334,6 +4361,7 @@ func _autotest(shots: bool) -> void:
 	await _shot("20_button_fx", shots)
 	await _sword_test(shots)
 	await _champ_test(shots)
+	await _scroll_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
@@ -4417,6 +4445,54 @@ func _champ_test(shots: bool) -> void:
 	Data.S["loot"] = null
 	start_battle()
 	await get_tree().create_timer(0.4).timeout
+
+## Touch scrolling: a drag that starts on a button scrolls the window and does
+## not press the button.
+func _scroll_test(shots: bool) -> void:
+	v_hero()
+	await get_tree().create_timer(0.9).timeout
+	scroll.scroll_vertical = 0
+	await get_tree().process_frame
+	var target: Button = null
+	for b in win_box.find_children("*", "Button", true, false):
+		var bb: Button = b
+		var r := bb.get_global_rect()
+		var cy := r.get_center().y
+		if bb.is_visible_in_tree() and cy > 260.0 and cy < vh() - 60.0:
+			target = bb
+	if target == null:
+		push_error("scroll test: no button found (max %d)" % touch_scroll._max(scroll))
+		close_win()
+		return
+	var p := target.get_global_rect().get_center()
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = p
+	ev.global_position = p
+	Input.parse_input_event(ev)
+	await get_tree().process_frame
+	for i in 12:
+		var mm := InputEventMouseMotion.new()
+		mm.position = p + Vector2(0, -18.0 * (i + 1))
+		mm.global_position = mm.position
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		Input.parse_input_event(mm)
+		await get_tree().process_frame
+	await _shot("40_touch_scroll", shots)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = p + Vector2(0, -216)
+	up.global_position = up.position
+	Input.parse_input_event(up)
+	await get_tree().create_timer(0.6).timeout
+	if scroll.scroll_vertical < 100:
+		push_error("touch scroll did not move the window (%d)" % scroll.scroll_vertical)
+	if panel != "hero":
+		push_error("a scrolling drag pressed a button (now %s)" % panel)
+	print("SCROLL OK ", scroll.scroll_vertical)
+	close_win()
 
 ## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
 func _sword_test(shots: bool) -> void:
