@@ -146,6 +146,10 @@ const ARMORY := {
 		{"id": "seljuk", "n": "Seljuk Falcon Lance", "civ": "Seljuk Empire", "c": "#c8a24a", "st": {"atk": 7, "crit": 3}, "uq": "giant",
 			"fx": "Falcon Dive", "fd": "Deal 25% more damage to bosses.",
 			"d": "Its hooked head was made to pull great champions from the saddle, swift as a falcon on a heron."},
+		# first weapon drawn by Yahya in Gemini (Dec 12); the knight carries it in hand
+		{"id": "sunforged_longsword", "n": "Sunforged Longsword", "civ": "Crown Forge", "c": "#ffc234", "st": {"atk": 8, "crit": 5}, "el": "fire", "gold": 2600,
+			"fx": "Noon Blaze", "fd": "Hits can set the foe ablaze (Fire), and +5% critical chance.",
+			"d": "Steel folded with a vein of gold and crowned by a sun-ray guard. Smiths say it was quenched at high noon."},
 	],
 	"spears": [
 		{"id": "dory", "n": "Dory of the Phalanx", "civ": "Ancient Greece", "c": "#e0a050", "st": {"atk": 5, "def": 6}, "uq": "thorns",
@@ -322,7 +326,12 @@ func arm_price(w: Dictionary) -> int:
 		return int(w["gold"])
 	var c := arm_cls(String(w["id"]))
 	var i := arm_list(c).find(w)
-	var step := 250 if arm_list(c).size() <= 8 else 150
+	# weapons with a fixed price (added later) don't change the others' prices
+	var n := 0
+	for x in arm_list(c):
+		if not (x as Dictionary).has("gold"):
+			n += 1
+	var step := 250 if n <= 8 else 150
 	return 500 + i * step
 
 ## Carried signature weapon id per class (Infantry keep S["sword"] from before).
