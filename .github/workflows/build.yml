@@ -214,6 +214,15 @@ jobs:
           name: endless-banners-google-play-aab
           path: build/endless-banners.aab
 
+      - name: Attach the AAB to the private "play-build" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/endless-banners.aab "build/Crown96-play-${GITHUB_RUN_NUMBER}.aab"
+          gh release delete play-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create play-build "build/Crown96-play-${GITHUB_RUN_NUMBER}.aab" --prerelease --target "$GITHUB_SHA" \
+            --title "Crown 96 Google Play bundle" --notes "Signed AAB for Play Console. Version code $((100 + GITHUB_RUN_NUMBER)). Built from ${GITHUB_SHA}."
+
   ios-project:
     # Exports an Xcode project for the App Store. Open it on a Mac with Xcode,
     # set your Apple team, then Product > Archive to upload.

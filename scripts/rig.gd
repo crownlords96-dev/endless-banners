@@ -1123,7 +1123,7 @@ func _arrow(tail: Vector2, tip: Vector2, ln: float) -> void:
 	_layer.draw_line(tail, tip, Color("#8a5a2b"), aw, true)
 	var hs := ln * 0.045
 	var side := Vector2(-d.y, d.x)
-	_layer.draw_colored_polygon(PackedVector2Array([tip + d * hs, tip + side * hs * 0.5, tip - side * hs * 0.5]), Color("#c8ccd4"))
+	Smear.fan(_layer, PackedVector2Array([tip + d * hs, tip + side * hs * 0.5, tip - side * hs * 0.5]), PackedColorArray([Color("#c8ccd4")]))
 	for sgn in [-1.0, 1.0]:
 		_layer.draw_line(tail + d * hs * 0.4, tail - d * hs * 0.6 + side * sgn * hs * 0.5, Color("#e8e2d0"), aw * 0.8, true)
 
@@ -1197,7 +1197,7 @@ func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
 		var body := ln * 0.34
 		_layer.draw_line(t - d * body, t, Color(0.95, 0.97, 1.0, al), aw * (1.0 - 0.15 * float(i)), true)
 		var hs := ln * 0.04
-		_layer.draw_colored_polygon(PackedVector2Array([t + d * hs, t + side * hs * 0.45, t - side * hs * 0.45]), Color(1, 1, 1, al))
+		Smear.fan(_layer, PackedVector2Array([t + d * hs, t + side * hs * 0.45, t - side * hs * 0.45]), PackedColorArray([Color(1, 1, 1, al)]))
 	# rings of air bursting off the arrow, rolling forward and opening up
 	for i in 3:
 		var rq := clampf(q * 1.4 - float(i) * 0.18, 0.0, 1.0)
@@ -1624,7 +1624,7 @@ func _draw_charge() -> void:
 		for i in range(1, n):
 			var q := float(i) / float(n)
 			var c := GOLD.lerp(GOLD_HI, q)
-			_layer.draw_colored_polygon(PackedVector2Array([outer[i - 1], outer[i], inner[i], inner[i - 1]]), Color(c, 0.7 * q * q * fade))
+			Smear.fan(_layer, PackedVector2Array([outer[i - 1], outer[i], inner[i], inner[i - 1]]), PackedColorArray([Color(c, 0.7 * q * q * fade)]))
 		for i in range(1, outer.size()):
 			var q2 := float(i) / float(outer.size())
 			_layer.draw_line(outer[i - 1], outer[i], Color(1, 1, 1, 0.95 * q2 * fade), maxf(2.0, ln / 60.0) * q2 + 1.0, true)
@@ -1974,7 +1974,7 @@ func _draw_clang() -> void:
 		var ln2 := 70.0 if i % 2 == 0 else 40.0
 		var d := Vector2(cos(a), sin(a))
 		var q := PackedVector2Array([p + d * 6.0 * size, p + d.rotated(PI / 2.0) * 5.0 * size, p + d * ln2 * size * (0.5 + 0.8 * g), p + d.rotated(-PI / 2.0) * 5.0 * size])
-		_clang_node.draw_colored_polygon(q, white if i % 2 == 0 else gold)
+		Smear.fan(_clang_node, q, PackedColorArray([white if i % 2 == 0 else gold]))
 	for i in 10:
 		var a2 := i * 2.39996 + 0.5
 		var d2 := Vector2(cos(a2), sin(a2) * 0.8 - 0.3).normalized()
