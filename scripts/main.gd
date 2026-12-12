@@ -661,7 +661,6 @@ func render_side() -> void:
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/arena.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
-	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/style.png", "Style", v_wardrobe))
@@ -771,7 +770,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
-		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
+		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
 
