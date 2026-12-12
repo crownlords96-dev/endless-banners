@@ -269,13 +269,26 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+## Window heading with a pixel icon on its left.
+func head_icon(text: String, icon: String, size := 22) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var t := img(icon, 40)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	var l := head(text, size)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return h
+
 func head(text: String, size := 22, col := Color("#ffe7a8")) -> Label:
 	var l := lbl(text.to_upper(), size, col, F_HEAD_B)
 	# 3-slice: window titles sit on a ribbon, sub-headings on a gem divider
 	if size >= 20:
 		l.add_theme_stylebox_override("normal", Frames.banner())
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_outline_color", Color("#1c3a66"))
+		l.add_theme_color_override("font_outline_color", Color("#2a170a"))
 		l.add_theme_constant_override("outline_size", 4)
 	else:
 		l.add_theme_stylebox_override("normal", Frames.underline())
@@ -1882,7 +1895,7 @@ func v_bag() -> void:
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
 	var left := VBoxContainer.new()
-	left.add_child(head("Bag"))
+	left.add_child(head_icon("Bag", "res://assets/icons/bag_side.png"))
 	left.add_child(lbl("Equipped", 14, DIM))
 	var eqr := HFlowContainer.new()
 	for k in Data.SLOT_ORDER:
