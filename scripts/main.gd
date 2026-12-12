@@ -11,6 +11,7 @@ const PRI := Color("#c7aefc")
 var F_BODY: Font
 var F_HEAD: Font
 var F_HEAD_B: Font
+var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
 
 var hub: Node2D
 var battle: Node2D
@@ -56,7 +57,11 @@ const SOCIAL_PANELS := ["chat", "dm", "player", "profile", "cloud"]
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
 	F_HEAD = load("res://assets/fonts/silkscreen.woff2")
-	F_HEAD_B = load("res://assets/fonts/silkscreen_bold.woff2")
+	F_HEAD_B = _pixel_font("res://assets/fonts/jersey15.ttf")
+	F_HEAD_S = _pixel_font("res://assets/fonts/jersey10.ttf")
+	# Jersey 15 (buttons and titles) is drawn smaller than Silkscreen at the
+	# same size: every control that uses it gets its size scaled once
+	get_tree().node_added.connect(_scale_head_font)
 	hub = load("res://scripts/hub.gd").new()
 	add_child(hub)
 	battle = load("res://scripts/battle.gd").new()
@@ -159,6 +164,43 @@ func _blur_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	return m
+
+## Jersey 15 at Silkscreen's sizes reads small: scale the font size of every
+## Label / Button that ends up using F_HEAD_B, once per control.
+const HEAD_K := 1.45
+
+## Pixel fonts stay crisp only at whole multiples of their pixel grid:
+## Jersey 15 at 30 / 45 / 60 for titles, Jersey 10 at 20 for everything smaller.
+func _pixel_font(path: String) -> FontFile:
+	var f := (load(path) as FontFile).duplicate() as FontFile
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return f
+
+func _scale_head_font(n: Node) -> void:
+	if not (n is Label or n is Button):
+		return
+	# now, so the first frame already shows the right size; and once more after
+	# the frame, for controls that get their font only after being added
+	_scale_head_now(n)
+	_scale_head_now.call_deferred(n)
+
+func _scale_head_now(n: Variant) -> void:
+	if not is_instance_valid(n):
+		return
+	var c := n as Control
+	if c == null or c.has_meta("hs") or not c.is_inside_tree():
+		return
+	if c.get_theme_font("font") != F_HEAD_B:
+		return
+	c.set_meta("hs", true)
+	var want := c.get_theme_font_size("font_size") * HEAD_K
+	if want < 24.0:
+		c.add_theme_font_override("font", F_HEAD_S)
+		c.add_theme_font_size_override("font_size", 20)
+	else:
+		c.add_theme_font_size_override("font_size", 30 if want < 38.0 else (45 if want < 52.0 else 60))
 
 func _theme() -> Theme:
 	var th := Theme.new()
@@ -3032,7 +3074,7 @@ func _tr_tile(pid: String) -> Control:
 			tag = String(Store.price(pid))
 	var b := Button.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 236)
+	b.custom_minimum_size = Vector2(0, 252)
 	b.tooltip_text = nm
 	var st := _tsb(Color(tc, 0.16), Color(tc, 0.75), 16, 2, 4, 0)
 	b.add_theme_stylebox_override("normal", st)
