@@ -939,7 +939,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
-		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
+		tabs.add_child(_tab("res://assets/icons/shop_tab.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
