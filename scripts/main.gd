@@ -753,7 +753,7 @@ func render_bottom() -> void:
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
-		tabs.add_child(_tab("res://assets/icons/strike.png", "Road", v_board, false, true))
+		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
 		return

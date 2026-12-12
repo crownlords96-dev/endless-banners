@@ -1,6 +1,6 @@
 """Turn a pixel-art picture on a light background into a game icon.
 
-Usage: python3 tools/icon_from_art.py in.jpg out.png [size]
+Usage: python3 tools/icon_from_art.py in.jpg out.png [size] [keep]
 Keys the near-white background (flood fill from the edges), squares the
 subject's box and samples one median colour per grid cell (centre half only),
 so JPEG noise and blur between art pixels are dropped. Loose sparkles and the\ndrop shadow are left out. Used for the side buttons (48).
@@ -12,6 +12,7 @@ from PIL import Image
 
 src, dst = sys.argv[1], sys.argv[2]
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 48
+KEEP = float(sys.argv[4]) if len(sys.argv) > 4 else 0.03  # smallest part kept, vs the biggest
 a = np.asarray(Image.open(src).convert("RGB")).astype(int)
 H, W, _ = a.shape
 mn, mx = a.min(2), a.max(2)
@@ -39,7 +40,7 @@ from scipy import ndimage
 lab, n = ndimage.label(fg)
 if n > 1:
     area = ndimage.sum(fg, lab, range(1, n + 1))
-    keep = np.isin(lab, 1 + np.where(area >= area.max() * 0.03)[0])
+    keep = np.isin(lab, 1 + np.where(area >= area.max() * KEEP)[0])
     fg &= keep
 ys, xs = np.where(fg)
 x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
