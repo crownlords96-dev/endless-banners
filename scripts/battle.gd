@@ -29,6 +29,9 @@ var float_layer: CanvasLayer
 var pad: Node2D
 var PS := 2.0
 var VW := 200.0
+var AW := 600.0          # arena width: three screens; the camera scrolls with the fighters (Yahya: no walls to be pinned on)
+var scroll := 0.0        # world x of the screen's left edge
+var cam_actor: Dictionary = {}  # who is doing a skill or move right now: the camera follows them
 var VH := 300.0
 var GY := 186.0           # ground line in game pixels
 var BAND := 40.0          # walkable depth below the ground line
@@ -145,6 +148,7 @@ func start(foe: Dictionary) -> void:
 	vfx.fx.clear()
 	shake = 0.0
 	cam_kick = 0.0
+	cam_actor = {}
 	win_beat = 0
 	Engine.time_scale = ts_base
 	beams = []
@@ -157,9 +161,10 @@ func start(foe: Dictionary) -> void:
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_layout()
-	p["x"] = roundf(VW * 0.26)
+	p["x"] = roundf(AW * 0.5 - VW * 0.24)
 	p["y"] = GY + roundf(BAND * 0.45)
-	e["x"] = roundf(VW * 0.74)
+	e["x"] = roundf(AW * 0.5 + VW * 0.24)
+	scroll = roundf(AW * 0.5 - VW * 0.5)
 	e["y"] = p["y"]
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
@@ -229,6 +234,7 @@ func _layout() -> void:
 	var vis := get_viewport().get_visible_rect().size
 	PS = clampf(round(minf(vis.x / 190.0, vis.y / 150.0)), 2.0, 5.0)
 	VW = vis.x / PS
+	AW = VW * 3.0
 	VH = vis.y / PS
 	GY = roundf(VH * 0.62)
 	# the joystick and the buttons cover the bottom ~190 screen pixels
@@ -511,10 +517,15 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	shake = maxf(shake, (5.0 if r["crit"] else 2.5) + frac * 10.0)
 	var dir := _dir_to(att, tg)
 	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
-	if heavy:
-		tg["hh"] = t
-		# a crushing blow drops the foe to one knee for a beat
-		tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (bool(r["crit"]) or frac > 0.2)
+	# Yahya: a skill or move that lands drops the foe to one knee, then he stands
+	var skill_hit: bool = att == p and cur_act in ["skill", "skill2", "move"]
+	if heavy or skill_hit:
+		var kneeling: bool = tg.get("hk", false) and t - float(tg.get("hh", -100.0)) < STAG_T * 0.8
+		if not kneeling:
+			# a multi-hit move keeps him down instead of restarting the fall
+			tg["hh"] = t
+			# a crushing blow drops the foe to one knee for a beat
+			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (skill_hit or bool(r["crit"]) or frac > 0.2)
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
 	if tg["hp"] > 0:
@@ -546,6 +557,19 @@ func _set_swing(u: Dictionary, n: int) -> int:
 		return -1
 	s.rig.swing = n
 	return n
+
+## The arena is wider than the screen: the camera pans to keep both
+## fighters in view (the one doing a skill leads), so nobody is pinned
+## against a wall at the screen's edge.
+func _scroll_tick(delta: float, acting: bool) -> void:
+	if p.is_empty():
+		return
+	var mid := (float(p["x"]) + float(e["x"])) * 0.5
+	if acting:
+		mid = lerpf(mid, float(cam_actor["x"]), 0.5)
+	var want := clampf(mid - VW * 0.5, 0.0, AW - VW)
+	var k := 1.0 - exp(-delta * (5.0 if acting else 3.0))
+	scroll = lerpf(scroll, want, k)
 
 ## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
@@ -625,7 +649,7 @@ func _move_to(u: Dictionary, to: Vector2, dur: float) -> void:
 	u["mv"] = {"a": Vector2(float(u["x"]), float(u["y"])), "b": _clamp_pos(to), "t0": t, "d": maxf(0.01, dur)}
 
 func _clamp_pos(v: Vector2) -> Vector2:
-	return Vector2(clampf(v.x, 10.0, VW - 10.0), clampf(v.y, GY + 2.0, GY + BAND))
+	return Vector2(clampf(v.x, 10.0, AW - 10.0), clampf(v.y, GY + 2.0, GY + BAND))
 
 func _dir_to(a: Dictionary, b: Dictionary) -> float:
 	var d := signf(float(b["x"]) - float(a["x"]))
@@ -734,6 +758,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 	a["face"] = dir
 	var reach := _reach(a)
 	cur_act = act
+	cam_actor = a if act == "skill" or act == "skill2" else {}
 	if act == "skill":
 		match c:
 			"knight": _fx("dash", a)
@@ -960,6 +985,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	var old_el := String(a.get("el", ""))
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
+	cam_actor = a
 	if kind == "charge" or kind == "twirl":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
@@ -1303,7 +1329,7 @@ func _zones_for(a: String) -> Array:
 			return [{"c": hp, "rad": 5.0 * sc}, {"c": _clamp_pos(hp + Vector2(-9.0 * sc, 4.0)), "rad": 5.0 * sc}, {"c": _clamp_pos(hp + Vector2(9.0 * sc, -4.0)), "rad": 5.0 * sc}]
 		return [{"c": hp, "rad": (7.0 if a == "heavy" else 5.5) * sc}]
 	if a == "skill" and c == "knight":
-		var far := VW - 12.0 if dir > 0 else 12.0
+		var far := scroll + VW - 12.0 if dir > 0 else scroll + 12.0
 		var x0 := minf(ex, far)
 		return [{"r": Rect2(x0, ey - DEPTH_HIT, absf(far - ex), DEPTH_HIT * 2.0), "dash": far}]
 	if a == "skill" and c == "armored":
@@ -1350,10 +1376,10 @@ func _foe_tick(delta: float) -> void:
 	var dir := _dir_to(e, p)
 	var reach := _reach(e)
 	var want_x := float(p["x"]) - dir * (minf(34.0 * sc, VW * 0.45) if c == "shooters" else maxf(reach * 0.8, 14.0 * sc))
-	if want_x < 10.0 or want_x > VW - 10.0:
+	if want_x < 10.0 or want_x > AW - 10.0:
 		# no room on this side: walk round to the other side of the hero
 		want_x = float(p["x"]) + dir * maxf(reach * 0.8, 14.0 * sc)
-	var v := Vector2(clampf(want_x, 10.0, VW - 10.0) - float(e["x"]), float(p["y"]) - float(e["y"]))
+	var v := Vector2(clampf(want_x, 10.0, AW - 10.0) - float(e["x"]), float(p["y"]) - float(e["y"]))
 	var spd := FOE_SPEED * (1.15 if e["boss"] else 1.0)
 	if v.length() > 2.0:
 		var step := v.normalized() * minf(v.length(), spd * delta)
@@ -1407,6 +1433,7 @@ func _foe_strike() -> void:
 	var dealt := 0
 	var dodged := false
 	cur_act = a
+	cam_actor = e if a == "skill" else {}
 	if a == "skill" and e["boss"]:
 		_fx("meteor", p, {"dir": float(e["face"])})
 	for i in zones.size():
@@ -1664,7 +1691,7 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		stack = int(get_meta(key + "_n", 0)) + 1
 	set_meta(key + "_t", t)
 	set_meta(key + "_n", stack)
-	l.position = Vector2(pos.x * PS - 30 + randf_range(-10, 10), (pos.y - 36 * pos.z) * PS - (stack % 4) * 26)
+	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-10, 10), (pos.y - 36 * pos.z) * PS - (stack % 4) * 26)
 	float_layer.add_child(l)
 	# pop in, arc up and drift sideways, then fade
 	l.pivot_offset = Vector2(30, 14)
@@ -1688,8 +1715,18 @@ func _process(delta: float) -> void:
 	var rd := minf(delta, 0.05) / maxf(0.05, Engine.time_scale / maxf(0.01, ts_base))
 	cam_kick = maxf(0.0, cam_kick - rd * 0.22)
 	punch = punch.move_toward(Vector2.ZERO, rd * 14.0)
+	# the camera follows whoever is doing a skill or move (Yahya)
+	var acting := not cam_actor.is_empty() and cur_act in ["skill", "skill2", "move"] and not over
+	if not p.is_empty() and acting:
+		var ap := _upos(cam_actor)
+		var want := Vector2(ap.x + float(cam_actor["face"]) * 8.0 * ap.z, ap.y - 18.0 * ap.z)
+		cam_focus = cam_focus.lerp(want, 0.15) if cam_kick > 0.03 else want
+		cam_kick = maxf(cam_kick, 0.12)
+	_scroll_tick(delta, acting)
 	cam.zoom = Vector2(PS, PS) * (1.0 + cam_kick)
-	cam.position = cam_focus * (1.0 - 1.0 / (1.0 + cam_kick))
+	# zoom about cam_focus with the top-left anchor at the scroll position
+	var base := Vector2(scroll, 0.0)
+	cam.position = base + (cam_focus - base) * (1.0 - 1.0 / (1.0 + cam_kick))
 	shake = maxf(0.0, shake - delta * 30.0)
 	var sk := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.3 else Vector2.ZERO
 	if p.is_empty():
@@ -1803,17 +1840,26 @@ func _draw() -> void:
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := GY
-	if e.get("boss", false):
-		_draw_dungeon(w, h, gy)
-	else:
-		_draw_field(w, h, gy)
+	# the backdrop repeats across the wide arena, every other copy mirrored so
+	# the seams match
+	var i0 := int(floor(scroll / w)) - 1
+	for i in range(i0, i0 + 3):
+		if i % 2 == 0:
+			draw_set_transform(Vector2(i * w, 0.0))
+		else:
+			draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
+		if e.get("boss", false):
+			_draw_dungeon(w, h, gy)
+		else:
+			_draw_field(w, h, gy)
+	draw_set_transform(Vector2.ZERO)
 	if SHOW_ZONES:
 		_draw_zones()
 	_draw_units()
 	_draw_beams(w, gy)
 	var kf := t - kill_flash
 	if kf >= 0.0 and kf < 0.18:
-		draw_rect(Rect2(-20, -20, w + 40, h + 40), Color(1, 1, 1, 0.55 * (1.0 - kf / 0.18)))
+		draw_rect(Rect2(scroll - 20, -20, w + 40, h + 40), Color(1, 1, 1, 0.55 * (1.0 - kf / 0.18)))
 
 ## The foe's red warning zones: they fill up as the attack winds up.
 func _draw_zones() -> void:
@@ -2094,7 +2140,7 @@ func _draw_beams(w: float, gy: float) -> void:
 	for i in beams.size():
 		var it: Dictionary = beams[i]
 		var c := Data.rcol(it["rar"])
-		var x := roundf(w * (0.5 + (i - (beams.size() - 1) / 2.0) * 0.2))
+		var x := roundf(scroll + w * (0.5 + (i - (beams.size() - 1) / 2.0) * 0.2))
 		var y := gy + 14.0
 		var pulse := 0.8 + sin(t * 5.0 + i) * 0.2
 		var top := y - (y + 10.0) * k
