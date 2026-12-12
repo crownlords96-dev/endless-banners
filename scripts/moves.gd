@@ -12,8 +12,14 @@ extends RefCounted
 ##   wave  rolls along the ground lane      rise  rising cut that stuns
 ##   sky   bolt from the sky, sure hit      beam  piercing line along the lane
 ##   slam  overhead blow with a wide ring
-## fx: "water" or "storm" (the look of the effect); el: element used by the hits.
+##   charge  posed weapon move drawn by the rig (Rig.move_pose("charge")):
+##           charge up, sweep (hit 1), drive through (hit 2)
+##   twirl   spear spun round in both hands (Rig.move_pose("twirl")): a hit per
+##           turn, then a snap forward; also the victory pose once learned
+## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
 ## Original moves and art, inspired by the reference sheets Yahya sends.
+## Every weapon has its own moves: the blue water and lightning moves are for the
+## sword (Knight, Infantry). Spear, bow and hammer moves come from their own sheets.
 
 const TIER_LVL := [3, 12, 25]
 const MAX_RANK := 3
@@ -37,28 +43,8 @@ const TREES := {
 		{"id": "heaven_splitter", "n": "Heaven Splitter", "tier": 2, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Raise your sword and split the sky over the foe."},
 	],
 	"spears": [
-		{"id": "lightning_lunge", "n": "Lightning Lunge", "tier": 0, "kind": "dash", "fx": "storm", "el": "lightning", "mult": 2.2, "hits": 1, "cost": 3, "cd": 6.0, "d": "Leap forward spear first, trailing lightning."},
-		{"id": "undertow_sweep", "n": "Undertow Sweep", "tier": 0, "kind": "wave", "fx": "water", "el": "ice", "mult": 2.0, "hits": 1, "cost": 3, "cd": 5.0, "d": "A low sweep sends a wave along the ground."},
-		{"id": "spiral_pike", "n": "Spiral Pike", "tier": 1, "kind": "spin", "fx": "water", "el": "ice", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Whirl the spear in a spiral of water."},
-		{"id": "rising_spear", "n": "Rising Spear", "tier": 1, "kind": "rise", "fx": "storm", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "Flip the foe up with the spear tip. Stuns."},
-		{"id": "thunder_piercer", "n": "Thunder Piercer", "tier": 2, "kind": "beam", "fx": "storm", "el": "lightning", "mult": 1.3, "hits": 3, "cost": 5, "cd": 9.0, "d": "A thrust so fast it throws lightning down the lane."},
-		{"id": "whirlpool_fortress", "n": "Whirlpool Fortress", "tier": 2, "kind": "spin", "fx": "water", "el": "ice", "mult": 0.8, "hits": 4, "cost": 5, "cd": 9.0, "brace": 2.0, "d": "Spin, then brace inside the whirlpool and counter."},
-	],
-	"shooters": [
-		{"id": "storm_arrow", "n": "Storm Arrow", "tier": 0, "kind": "beam", "fx": "storm", "el": "lightning", "mult": 2.2, "hits": 1, "cost": 3, "cd": 5.0, "d": "An arrow that flies as a bolt of lightning."},
-		{"id": "tide_shot", "n": "Tide Shot", "tier": 0, "kind": "wave", "fx": "water", "el": "ice", "mult": 2.0, "hits": 1, "cost": 3, "cd": 5.0, "d": "An arrow into the ground raises a running wave."},
-		{"id": "fan_of_sparks", "n": "Fan of Sparks", "tier": 1, "kind": "fan", "fx": "storm", "el": "lightning", "mult": 0.65, "hits": 5, "cost": 4, "cd": 7.0, "ranged": true, "d": "Five charged arrows loosed in a fan."},
-		{"id": "rain_of_thunder", "n": "Rain of Thunder", "tier": 1, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 2.8, "hits": 1, "cost": 4, "cd": 7.0, "stun": 0.6, "d": "Shoot into the clouds. Lightning answers."},
-		{"id": "leviathan_arrow", "n": "Leviathan Arrow", "tier": 2, "kind": "beam", "fx": "water", "el": "ice", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "d": "A huge arrow of water that pierces the lane."},
-		{"id": "tempest_volley", "n": "Tempest Volley", "tier": 2, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 1.3, "hits": 3, "cost": 5, "cd": 9.0, "d": "Three bolts strike the foe one after another."},
-	],
-	"armored": [
-		{"id": "breaker_wave", "n": "Breaker Wave", "tier": 0, "kind": "wave", "fx": "water", "el": "ice", "mult": 2.0, "hits": 1, "cost": 3, "cd": 5.0, "d": "Strike the ground and send a breaker wave."},
-		{"id": "iron_cyclone", "n": "Iron Cyclone", "tier": 0, "kind": "spin", "fx": "storm", "el": "lightning", "mult": 0.75, "hits": 3, "cost": 3, "cd": 6.0, "d": "Swing the hammer round in a crackling circle."},
-		{"id": "thunder_bash", "n": "Thunder Bash", "tier": 1, "kind": "dash", "fx": "storm", "el": "lightning", "mult": 2.4, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "Rush in shield first with a thunderclap. Stuns."},
-		{"id": "tidal_slam", "n": "Tidal Slam", "tier": 1, "kind": "slam", "fx": "water", "el": "ice", "mult": 2.8, "hits": 1, "cost": 4, "cd": 7.0, "d": "An overhead slam that bursts into a wide ring."},
-		{"id": "earthsplitter", "n": "Earthsplitter", "tier": 2, "kind": "wave", "fx": "water", "el": "ice", "mult": 1.9, "hits": 2, "cost": 5, "cd": 9.0, "d": "Two great waves split the ground in your lane."},
-		{"id": "storm_bastion", "n": "Storm Bastion", "tier": 2, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 3.0, "hits": 1, "cost": 5, "cd": 9.0, "immune": 1.5, "d": "Call the storm down and stand untouchable in it."},
+		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
+		{"id": "cyclone_twirl", "n": "Cyclone Twirl", "tier": 0, "kind": "twirl", "fx": "gold", "el": "", "mult": 0.75, "hits": 4, "cost": 3, "cd": 6.0, "d": "Spin the spear in both hands: three turns that each strike the foe, then snap it forward. Once learned, your hero twirls it after every victory."},
 	],
 }
 
@@ -150,6 +136,8 @@ static func pad_cols(id: String) -> Array:
 		return [(pal[3] as Color).darkened(0.35), pal[2]]
 	if fx == "water":
 		return [Color(0.03, 0.12, 0.3), Color(0.2, 0.52, 0.95)]
+	if fx == "gold":
+		return [Color(0.36, 0.22, 0.04), Color(0.95, 0.72, 0.25)]
 	return [Color(0.1, 0.12, 0.32), Color(0.55, 0.78, 1.0)]
 
 static func in_active(id: String) -> bool:
@@ -174,6 +162,15 @@ static func find(id: String) -> Dictionary:
 			if m["id"] == id:
 				return m
 	return {}
+
+## Give back points spent on moves that no longer exist (moves are reworked per weapon).
+static func prune() -> void:
+	if Data.S == null:
+		return
+	var sk: Dictionary = Data.S.get("sk", {})
+	for k in sk.keys():
+		if String(k).begins_with("m:") and find(String(k).substr(2)).is_empty():
+			sk.erase(k)
 
 static func rank(id: String) -> int:
 	if Data.S == null:

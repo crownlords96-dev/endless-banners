@@ -8,6 +8,8 @@ signal changed
 signal finished(win: bool)
 signal retreat_pressed
 
+## Length of the spear whirl strike (Rig WHIRL keys), seconds.
+const SPEAR_T := 1.0
 var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
@@ -116,6 +118,7 @@ func start(foe: Dictionary) -> void:
 		"helm": S["eq"].get("helm") != null, "boss": false, "uq": s.get("uq", {}), "el": Data.weapon_el(), "cls2": Data.second_cls()}, "p")
 	e = _mk_unit({"name": foe["name"], "cls": foe["cls"], "hp": foe["hp"], "atk": foe["atk"], "def": foe["def"],
 		"crit": foe["crit"], "cd": 60, "leech": 0, "skill": 0, "guardB": 0, "start": 0, "helm": true, "boss": foe["boss"], "uq": {}, "arena": int(foe.get("arena", 0)), "el": String(foe.get("el", ""))}, "e")
+	Moves.prune()
 	p["moves"] = Moves.equipped()
 	# an Ascendant champion's trait (Moves.TRAITS)
 	p["trait"] = Moves.champ()
@@ -659,8 +662,22 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			arrows.append(ar)
 			Sfx.play("bow")
 			await _wait(0.22)
+		elif c == "spears":
+			# Rig spear whirl: spin overhead, cock, lunge (the point lands at
+			# k 0.58); a second hit is the lunge alone
+			a["ld"] = 0.0
+			a["ldur"] = SPEAR_T
+			if i == 0:
+				a["lunge"] = t
+				Sfx.play("dodge")
+				await _wait(SPEAR_T * 0.46)
+			else:
+				a["lunge"] = t - SPEAR_T * 0.46
+			Sfx.play("swing")
+			await _wait(SPEAR_T * 0.12)
 		else:
 			a["ld"] = 5.0 * sc
+			a["ldur"] = 0.34
 			a["lunge"] = t
 			# Crown Treasury weapon effect: the swing leaves the effect's trail
 			var wfx := _wfx(a)
@@ -759,6 +776,10 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.3 and dxs > -4.0 and dy <= DEPTH_HIT
 		"slam":
 			return adx <= reach * 2.0 and dy <= DEPTH_HIT * 1.8
+		"charge":
+			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
+		"twirl":
+			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
 
 ## Interrupt the foe: its wind-up is cancelled and it stands dazed for s seconds.
@@ -789,6 +810,15 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	var old_el := String(a.get("el", ""))
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
+	if kind == "charge" or kind == "twirl":
+		if kind == "charge":
+			await _charge_move(a, tg, mv, mult)
+		else:
+			await _twirl_move(a, tg, mv, mult)
+		a["el"] = old_el
+		a["mp"] = {}
+		cur_act = ""
+		return
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
@@ -886,6 +916,61 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = old_el
 	a["mp"] = {}
 	cur_act = ""
+
+## A posed move the rig draws itself (Rig.move_pose("charge")): charge up,
+## a sweep that hits at k 0.46, then the drive through at k 0.74.
+const CHARGE_T := 1.6
+func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var dir := float(a["face"])
+	var step := 0.0
+	a["mp"] = {"n": "charge", "t0": t, "d": CHARGE_T}
+	Sfx.play("dodge")
+	var done := 0.0
+	for hk in [0.46, 0.74]:
+		await _wait(CHARGE_T * (hk - done))
+		done = hk
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		# turn to the foe and close in for each hit (a foe may have moved)
+		dir = _dir_to(a, tg)
+		a["face"] = dir
+		step = clampf(absf(float(tg["x"]) - float(a["x"])) - _reach(a) * 0.85, 0.0, 14.0 * sc)
+		if step > 0.0:
+			a["x"] = _clamp_pos(Vector2(float(a["x"]) + dir * step, float(a["y"]))).x
+		Sfx.play("swing")
+		shake = maxf(shake, 4.0 if hk < 0.5 else 6.0)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult, true)
+			_impact(tg, r)
+			if r["d"] > 0 and mv.has("stun") and hk > 0.5:
+				_stun(tg, float(mv["stun"]))
+		else:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(CHARGE_T * (1.0 - done))
+
+## Cyclone Twirl (Rig.move_pose("twirl")): the spear spins three times (k
+## 0.12..0.74), one hit per turn, then snaps forward at k 0.84 for the last.
+const TWIRL_T := 1.5
+func _twirl_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	a["mp"] = {"n": "twirl", "t0": t, "d": TWIRL_T}
+	Sfx.play("dodge")
+	var done := 0.0
+	for hk in [0.29, 0.5, 0.7, 0.84]:
+		await _wait(TWIRL_T * (hk - done))
+		done = hk
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		a["face"] = _dir_to(a, tg)
+		Sfx.play("swing")
+		var last: bool = hk > 0.8
+		shake = maxf(shake, 5.0 if last else 2.5)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult * (1.6 if last else 1.0), true)
+			_impact(tg, r)
+		elif last:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(TWIRL_T * (1.0 - done))
 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
@@ -1193,8 +1278,16 @@ func _foe_strike() -> void:
 			_move_to(e, Vector2(stop, float(e["y"])), 0.2)
 			Sfx.play("dodge")
 			await _wait(0.2)
+		elif c == "spears":
+			# the spin was the wind-up; now cock and lunge
+			e["ld"] = 0.0
+			e["ldur"] = SPEAR_T
+			e["lunge"] = t - SPEAR_T * 0.46
+			Sfx.play("swing")
+			await _wait(SPEAR_T * 0.12)
 		else:
 			e["ld"] = 6.0 * sc
+			e["ldur"] = 0.34
 			e["lunge"] = t
 			Sfx.play("swing")
 			await _wait(0.15)
@@ -1442,7 +1535,7 @@ func _process(delta: float) -> void:
 		var sc := pos.z * (1.2 if u["boss"] else 1.0)
 		var f := float(u["face"])
 		var dx := 0.0
-		var k: float = (t - u["lunge"]) / 0.34
+		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
 		if k >= 0.0 and k < 1.0:
 			dx = sin(k * PI) * u["ld"]
 		var sh := 0.0
@@ -1477,14 +1570,20 @@ func _process(delta: float) -> void:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
 			# hold the weapon back while the warning zone fills up
-			s.pose("attack", 0.34 * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
+			# a spear spins overhead while the zone fills (the whirl up to its cock)
+			var wk := 0.46 if String(u["cls"]) == "spears" else 0.34
+			s.pose("attack", wk * clampf((t - float(u["st_t"])) / float(u["wind"]) * 1.4, 0.0, 1.0), t)
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
 		elif other["hp"] <= 0:
-			s.pose("cheer", 0.0, t)
+			if u["side"] == "p" and Data.S != null and String(Data.S["cls"]) == "spears" and Moves.rank("cyclone_twirl") > 0 and s.rig != null and s.rig.visible:
+				# Cyclone Twirl learned: the spear is twirled in victory
+				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
+			else:
+				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
 			s.pose("walk", 0.0, t)
 		else:

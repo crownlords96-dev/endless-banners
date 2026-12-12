@@ -91,8 +91,20 @@ func build(id: String, tex: Texture2D = null) -> void:
 	height = (bot - top) / size
 	_str.clear()
 	_layer = null
+	_smoke = null
+	_hands.clear()
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
+	elif kind == "spear" and parts.has("weapon"):
+		_layer = Node2D.new()
+		add_child(_layer)
+		_layer.draw.connect(_draw_spear)
+		# smoke under the feet sits behind the body
+		_smoke = Node2D.new()
+		add_child(_smoke)
+		move_child(_smoke, 0)
+		_smoke.draw.connect(_draw_smoke)
+		_cut_hands(id, tex)
 	_add_smear()
 	_clang_node = Node2D.new()
 	add_child(_clang_node)
@@ -367,7 +379,11 @@ func pose(a: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
 	_sk = -1.0
+	_wk = -1.0
+	_ck = -1.0
+	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -506,13 +522,11 @@ func _attack(k: float) -> void:
 		return
 	match kind:
 		"spear":
-			_a("uarm_f", lerpf(lerpf(-0.15, 0.35, wind), -1.25, st))
-			_a("farm_f", lerpf(lerpf(-1.25, -1.6, wind), -0.25, st))
-			_w("weapon", -1.5)
-			_a("uarm_b", lerpf(-0.75, -1.2, st))
-			_a("farm_b", lerpf(-0.9, -0.4, st))
-			_lean = lerpf(0.06 * wind, -0.22, st)
-			_dx = lerpf(-4.0 * wind, 16.0, st)
+			# the whole whirl: spin overhead, cock, deep lunge (Yahya's pick)
+			var r := _whirl(k)
+			_lean = r.x
+			_dx = r.y
+			return
 		"bow":
 			_bow_shot(k)
 			return
@@ -593,7 +607,11 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_hold = false
 	_nocked = false
 	_sk = -1.0
+	_wk = -1.0
+	_ck = -1.0
+	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -611,6 +629,32 @@ func move_pose(m: String, k: float, time: float) -> void:
 	var lift := 0.0
 	var dx := 0.0
 	match m:
+		"charge" when kind == "spear":
+			_ck = k
+			var rc := _keyed(CHARGE, k, 3)
+			lean = rc.x
+			dx = rc.y
+			# while it charges the body sinks and rises with the crackle
+			var b := _charge_bob(k)
+			_a("thigh_f", ang["thigh_f"] - 0.55 * b)
+			_a("shin_f", ang["shin_f"] + 1.0 * b)
+			_a("thigh_b", ang["thigh_b"] - 0.45 * b)
+			_a("shin_b", ang["shin_b"] + 0.9 * b)
+			lean += 0.1 * b
+			_a("head", 0.08 * b)
+		"whirl" when kind == "spear":
+			var r := _whirl(k)
+			lean = r.x
+			dx = r.y
+		"twirl" when kind == "spear":
+			var rt := _twirl(k, TWIRL, 1)
+			lean = rt.x
+			dx = rt.y
+		"twirl_win" when kind == "spear":
+			# the victory loop: twirl, then plant the spear upright and hold
+			var rw := _twirl(fposmod(k, 1.0), TWIRL_WIN, 1)
+			lean = rw.x
+			dx = rw.y
 		"thrust" when kind == "sword":
 			var r := _stab(k)
 			lean = r.x
@@ -837,6 +881,8 @@ func _place(dx: float, lift: float) -> void:
 		_clang_node.queue_redraw()
 	if _layer != null:
 		_layer.queue_redraw()
+	if _smoke != null:
+		_smoke.queue_redraw()
 
 # ---------------- the bow shot ----------------
 ## The painted bowstring is lifted off the bow picture and drawn live, so the
@@ -1082,7 +1128,7 @@ func _smooth(tr: Array) -> PackedVector2Array:
 
 ## A bundle of thin parallel speed lines along the path: the middle ones run
 ## the whole way, the outer ones are shorter and fainter, all fading at the tail.
-func _streaks(path: PackedVector2Array, ln: float, fade: float) -> void:
+func _streaks(path: PackedVector2Array, ln: float, fade: float, col := Color(0.9, 0.93, 1.0)) -> void:
 	var n := path.size()
 	if n < 3 or fade <= 0.0:
 		return
@@ -1096,7 +1142,7 @@ func _streaks(path: PackedVector2Array, ln: float, fade: float) -> void:
 			var nm := Vector2(-tg.y, tg.x)
 			var q := float(i - start) / float(maxi(1, end - start))
 			var al := (0.65 - 0.45 * o) * q * fade
-			_layer.draw_line(path[i - 1] + nm * gap * float(s), path[i] + nm * gap * float(s), Color(0.9, 0.93, 1.0, al), maxf(1.0, ln / 260.0), true)
+			_layer.draw_line(path[i - 1] + nm * gap * float(s), path[i] + nm * gap * float(s), Color(col, al), maxf(1.0, ln / 260.0), true)
 
 ## The loose: the arrow leaves as fading echoes of itself, and rings of air
 ## burst off it and roll forward, with a soft puff at the string.
@@ -1133,6 +1179,452 @@ func _loose_flash(mid: Vector2, grip: Vector2, ln: float, q: float) -> void:
 		var v := (-d).rotated(ang)
 		var pc := mid + v * ln * (0.03 + 0.1 * q)
 		_layer.draw_circle(pc, ln * (0.018 + 0.03 * q), Color(1, 1, 1, 0.35 * a), true, -1.0, true)
+
+# ---------------- the spear whirl ----------------
+## From Yahya's spear reference: from guard the spear goes up and spins twice
+## over the head in a low crouch, is cocked above the shoulder, then driven
+## forward in a deep lunge with the cape flying, held, and brought back.
+## Keys: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx, thigh_f, shin_f,
+## thigh_b, shin_b, cape]. The spear angle is unwrapped so it can spin.
+const WHIRL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.1, -2.5, -0.5, -2.3, -0.3, -0.6, -0.03, 0.0, -0.4, 0.55, 0.35, 0.3, 0.3],
+	[0.42, -2.9, -0.25, -2.3 - 4.0 * PI, 0.6, -0.8, -0.06, 0.0, -0.7, 0.95, 0.5, 0.45, 0.6],
+	[0.5, -2.7, -1.1, -1.75 - 4.0 * PI, -0.9, -0.4, -0.18, -4.0, -0.5, 0.7, 0.4, 0.35, 0.4],
+	[0.58, -1.6, -0.05, -1.57 - 4.0 * PI, 1.1, -0.2, 0.36, 24.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.8, -1.58, -0.05, -1.57 - 4.0 * PI, 1.0, -0.2, 0.32, 23.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42 - 4.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+var _wk := -1.0           # where the whirl is (k), -1 = not whirling
+var _trail_s: Array = []  # spear tip path
+
+func _whirl(k: float) -> Vector2:
+	_wk = k
+	var r := _keyed(WHIRL, k, 1)
+	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
+	return r
+
+## Spear twirl (planned like Yahya's animation-planning sheet: still frame =
+## the idle guard, rough timing, keyframes, then in-betweens and extra spin
+## frames): both hands bring the shaft to the chest, the spear spins three
+## times round its middle in front of the body, then snaps forward at the foe
+## and comes back to guard. The back hand stays on the shaft by the front one.
+## Keys: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx, thigh_f, shin_f,
+## thigh_b, shin_b, cape]; segment 1 is the even-speed spin.
+const TWIRL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.12, -0.55, -1.35, -1.0, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.25],
+	[0.74, -0.55, -1.35, -1.0 - 6.0 * PI, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.45],
+	[0.84, -1.45, -0.1, -1.57 - 6.0 * PI, 0.9, -0.3, 0.26, 14.0, -0.8, 0.9, 0.7, 0.15, 0.7],
+	[0.9, -1.45, -0.1, -1.57 - 6.0 * PI, 0.9, -0.3, 0.24, 13.0, -0.75, 0.85, 0.65, 0.15, 0.6],
+	[1.0, -0.15, -1.25, -1.42 - 6.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+## Victory: two spins, then the spear is planted upright at the side, held.
+const TWIRL_WIN_T := 2.4
+const TWIRL_WIN := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.08, -0.55, -1.35, -1.0, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.25],
+	[0.48, -0.55, -1.35, -1.0 - 4.0 * PI, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.45],
+	[0.58, -0.35, -0.6, -3.14 - 4.0 * PI, -0.5, -1.4, -0.06, 0.0, -0.1, 0.1, 0.12, 0.05, 0.2],
+	[0.92, -0.35, -0.6, -3.14 - 4.0 * PI, -0.5, -1.4, -0.06, 0.0, -0.1, 0.1, 0.12, 0.05, 0.15],
+	[1.0, -0.15, -1.25, -1.42 - 4.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+var _tk := -1.0           # spin speed blur 0..1 while twirling, -1 = not twirling
+var _tk_tbl: Array = []
+
+func _twirl(k: float, tbl: Array, spin: int) -> Vector2:
+	var r := _keyed(tbl, k, spin)
+	var a0 := float(tbl[spin][0])
+	var a1 := float(tbl[spin + 1][0])
+	# blur only while the spear really spins (in-between "extra spin frames")
+	_tk = clampf(minf((k - a0) / 0.05, (a1 - k) / 0.05), 0.0, 1.0) if k > a0 and k < a1 else -1.0
+	if k > a0 and k < a1:
+		# a light bounce in the knees with every turn
+		var b := absf(sin((k - a0) / (a1 - a0) * PI * 3.0))
+		_a("thigh_f", ang["thigh_f"] - 0.12 * b)
+		_a("shin_f", ang["shin_f"] + 0.22 * b)
+		_a("thigh_b", ang["thigh_b"] - 0.1 * b)
+		_a("shin_b", ang["shin_b"] + 0.2 * b)
+		_a("head", 0.06 * b)
+		# the hands roll over each other with the shaft: forearms circle a
+		# little, wrists turn and the fingers loosen and close on every turn
+		var ph := float(_wt.get("weapon", 0.0))
+		_a("farm_f", ang["farm_f"] + 0.16 * sin(ph))
+		_a("uarm_f", ang["uarm_f"] + 0.08 * cos(ph))
+		_a("farm_b", ang["farm_b"] + 0.16 * sin(ph + PI))
+		_a("uarm_b", ang["uarm_b"] + 0.08 * cos(ph + PI))
+		_roll_hands(ph, maxf(_tk, 0.0))
+	return r
+
+## Spear hands cut off the forearm art: wrist (the fist) and fingers, so the
+## twirl can turn them on their own. The forearm keeps the rest.
+## Row where the cuff ends and the fist starts, per rig (atlas pixels from the
+## top of the forearm); other spear rigs cut at HAND_AT of the forearm.
+const HAND_CUT := {"hero_spears": 82.0, "foe_spears": 86.0}
+const HAND_AT := 0.72
+var _hands := {}   # forearm name -> {hand, fingers, full, cut}
+
+func _cut_hands(id: String, tex: Texture2D) -> void:
+	for fa in ["farm_f", "farm_b"]:
+		if not parts.has(fa):
+			continue
+		var info: Dictionary = parts[fa]
+		var spr: Sprite2D = info["spr"]
+		var full := spr.region_rect
+		var pv: Vector2 = info["pivot"]
+		var cut := float(HAND_CUT.get(id, full.size.y * HAND_AT))
+		var fcut := cut + (full.size.y - cut) * 0.48   # knuckles
+		var hand := Sprite2D.new()
+		hand.texture = tex
+		hand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		hand.centered = false
+		hand.region_enabled = true
+		hand.region_rect = Rect2(full.position.x, full.position.y + cut, full.size.x, fcut - cut)
+		hand.offset = Vector2(-pv.x, 0.0)
+		hand.position = Vector2(0.0, cut - pv.y)
+		hand.visible = false
+		var fing := Sprite2D.new()
+		fing.texture = tex
+		fing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		fing.centered = false
+		fing.region_enabled = true
+		fing.region_rect = Rect2(full.position.x, full.position.y + fcut, full.size.x, full.size.y - fcut)
+		fing.offset = Vector2(-pv.x, -1.0)   # one row of overlap at the knuckles
+		fing.position = Vector2(0.0, fcut - cut)
+		hand.add_child(fing)
+		spr.add_child(hand)
+		_hands[fa] = {"hand": hand, "fingers": fing, "full": full, "cut": cut}
+
+## Turn the spear hands with the spin: ph = the shaft's world angle, a = how
+## much (0 = the painted forearm as it is). The wrist rocks and rolls (the fist
+## narrows edge-on and darkens on the palm side); the fingers open a little
+## each time the shaft runs through them and close again.
+func _roll_hands(ph: float, a: float) -> void:
+	for fa in _hands:
+		var h: Dictionary = _hands[fa]
+		var spr: Sprite2D = parts[fa]["spr"]
+		var hand: Sprite2D = h["hand"]
+		var fing: Sprite2D = h["fingers"]
+		var full: Rect2 = h["full"]
+		if a <= 0.0:
+			if hand.visible:
+				hand.visible = false
+				spr.region_rect = full
+			continue
+		if not hand.visible:
+			hand.visible = true
+			spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+		var p := ph + (PI if fa == "farm_b" else 0.0)
+		var c := cos(p)
+		# the fist turns on the wrist: narrower edge-on, never flat
+		hand.rotation = a * 0.22 * sin(p)
+		hand.scale = Vector2(lerpf(1.0, 0.74 + 0.26 * absf(c), a), 1.0 + a * 0.05 * (1.0 - absf(c)))
+		# palm side a shade darker
+		var dk := lerpf(1.0, 0.82, a * clampf(-c * 3.0, 0.0, 1.0))
+		hand.self_modulate = Color(dk, dk, dk)
+		fing.self_modulate = Color(dk, dk, dk)
+		# the fingers ease open as the shaft rolls through and grip again
+		var op := maxf(0.0, sin(p * 2.0))
+		fing.rotation = a * 0.16 * op
+		fing.scale = Vector2(1.0, 1.0 - a * 0.12 * op)
+
+## Interpolates a key table; segment `spin` turns the spear at an even speed.
+func _keyed(keys: Array, k: float, spin: int) -> Vector2:
+	var i := 0
+	while i < keys.size() - 2 and k > float(keys[i + 1][0]):
+		i += 1
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
+	var lin := clampf((k - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
+	var u := smoothstep(float(a[0]), float(b[0]), k)
+	var names := ["uarm_f", "farm_f", "", "uarm_b", "farm_b"]
+	for j in names.size():
+		if names[j] != "":
+			_a(names[j], lerpf(a[j + 1], b[j + 1], u))
+	_w("weapon", lerpf(a[3], b[3], lin if i == spin else u))
+	# leg angles are kept in the world: the thighs take off the body's lean
+	var ln := lerpf(a[6], b[6], u)
+	var legs := ["thigh_f", "shin_f", "thigh_b", "shin_b", "cape"]
+	for j in legs.size():
+		_a(legs[j], lerpf(a[8 + j], b[8 + j], u) - (ln if legs[j].begins_with("thigh") else 0.0))
+	return Vector2(ln, lerpf(a[7], b[7], u))
+
+func _spear_tip() -> Vector2:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	return spr.transform * (Vector2(info["pivot"].x, sz.y - 2.0) + spr.offset)
+
+## Speed lines behind the spear point while it spins and while it drives in.
+func _draw_spear() -> void:
+	if _ck >= 0.0:
+		_draw_charge()
+		return
+	if _tk >= 0.0:
+		_draw_twirl()
+		return
+	if _wk < 0.0 or _wk < _last_k:
+		_trail_s.clear()
+	_last_k = _wk
+	if _wk < 0.0:
+		return
+	var tip := _spear_tip()
+	if (_wk >= 0.08 and _wk <= 0.46) or (_wk >= 0.5 and _wk <= 0.6):
+		_trail_s.append(tip)
+	elif _wk > 0.46 and _wk < 0.5:
+		_trail_s.clear()
+	while _trail_s.size() > 10:
+		_trail_s.pop_front()
+	var ln: float = parts["weapon"]["size"].y
+	var fade := 1.0 - smoothstep(0.62, 0.72, _wk) if _wk > 0.5 else 1.0 - smoothstep(0.44, 0.5, _wk)
+	var path := _smooth(_trail_s)
+	# a soft glow under the speed lines, then the lines themselves
+	if path.size() > 2 and fade > 0.0:
+		var n := path.size()
+		for i in range(1, n):
+			var q := float(i) / float(n)
+			_layer.draw_line(path[i - 1], path[i], Color(0.75, 0.88, 1.0, 0.16 * q * fade), ln * 0.09 * q + 2.0, true)
+	_streaks(path, ln * 1.5, fade)
+	_streaks(path, ln * 0.7, fade * 0.8)
+	if _wk >= 0.52 and _wk < 0.72:
+		_thrust_fx(tip, ln, (_wk - 0.52) / 0.2)
+
+## The twirl's spin blur: a pale disc where the shaft sweeps, and arcs of
+## speed lines behind both ends.
+func _draw_twirl() -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var hub := spr.position
+	var tip := _spear_tip()
+	var butt := spr.transform * (Vector2(info["pivot"].x, 2.0) + spr.offset)
+	var rt := tip.distance_to(hub)
+	var rb := butt.distance_to(hub)
+	var a := _tk
+	_layer.draw_circle(hub, maxf(rt, rb), Color(0.85, 0.92, 1.0, 0.07 * a))
+	_layer.draw_arc(hub, rt * 0.98, 0.0, TAU, 48, Color(0.92, 0.96, 1.0, 0.22 * a), maxf(1.5, sz.y * 0.012), true)
+	var at := (tip - hub).angle()
+	var ab := (butt - hub).angle()
+	# speed arcs trail behind each end (the spin turns the angle down)
+	for i in 4:
+		var w := maxf(1.2, sz.y * (0.018 - i * 0.003))
+		var col := Color(1, 1, 1, (0.75 - i * 0.16) * a)
+		_layer.draw_arc(hub, rt * (1.0 - i * 0.07), at, at + 1.1 - i * 0.18, 12, col, w, true)
+		_layer.draw_arc(hub, rb * (1.0 - i * 0.07), ab, ab + 1.1 - i * 0.18, 12, col, w, true)
+
+## The drive: long lines running on ahead of the point, rings of air bursting
+## off it and a glint on the blade.
+func _thrust_fx(tip: Vector2, ln: float, q: float, col := Color(0.92, 0.96, 1.0)) -> void:
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	var d := (tip - spr.position).normalized()
+	var side := Vector2(-d.y, d.x)
+	var a := 1.0 - q
+	var w := maxf(1.2, ln / 180.0)
+	for i in 7:
+		var o := float(i) - 3.0
+		var off := side * o * ln * 0.022
+		var st := tip + d * ln * (0.02 + 0.12 * q + 0.04 * absf(o)) + off
+		var l := ln * (0.42 - 0.05 * absf(o))
+		_layer.draw_line(st, st + d * l, Color(col, (0.85 - 0.18 * absf(o)) * a), w, true)
+	for i in 3:
+		var rq := clampf(q * 1.5 - float(i) * 0.2, 0.0, 1.0)
+		if rq <= 0.0 or rq >= 1.0:
+			continue
+		var c := tip + d * ln * (0.05 + 0.3 * rq + 0.1 * float(i))
+		var ry := ln * (0.05 + 0.13 * rq)
+		var pts := PackedVector2Array()
+		for j in 15:
+			var ang := lerpf(-1.25, 1.25, float(j) / 14.0)
+			pts.append(c + d * ry * 0.38 * cos(ang) + side * ry * sin(ang))
+		_layer.draw_polyline(pts, Color(col, 0.75 * (1.0 - rq)), w * (1.8 - rq), true)
+	# glint on the point
+	var g := sin(clampf(q * 2.0, 0.0, 1.0) * PI)
+	if g > 0.0:
+		var r := ln * 0.06 * g
+		_layer.draw_line(tip - d * r, tip + d * r, Color(1, 1, 1, g), w * 1.5, true)
+		_layer.draw_line(tip - side * r * 0.6, tip + side * r * 0.6, Color(1, 1, 1, g), w * 1.5, true)
+
+# ---------------- Sunbolt Sweep (spear move, tier 1) ----------------
+## From Yahya's spear skill reference: the spear is raised up and back while
+## golden lightning crackles round its head and butt, then it sweeps over the
+## top in a great golden crescent, whirls once in front and is driven through
+## the foe in a lunge, bolts running down the line. Same columns as WHIRL.
+const CHARGE := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.08, -0.7, -1.5, -3.78, -2.3, -0.5, -0.08, -2.0, -0.5, 0.6, 0.55, 0.35, 0.3],
+	[0.34, -0.75, -1.45, -3.82, -2.35, -0.5, -0.1, -2.0, -0.52, 0.62, 0.56, 0.36, 0.35],
+	[0.48, -1.0, -0.3, -1.1, -0.6, -0.5, 0.25, 8.0, -0.7, 0.8, 0.6, 0.2, 0.7],
+	[0.62, -1.4, -0.2, -1.1 + TAU, -0.4, -0.5, 0.1, 6.0, -0.7, 0.8, 0.6, 0.2, 0.6],
+	[0.74, -1.6, -0.05, -1.57 + TAU, 1.1, -0.2, 0.36, 26.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.88, -1.58, -0.05, -1.57 + TAU, 1.0, -0.2, 0.32, 25.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42 + TAU, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const GOLD := Color(1.0, 0.86, 0.45)
+const GOLD_HI := Color(1.0, 0.97, 0.82)
+var _ck := -1.0               # where Sunbolt Sweep is (k), -1 = not playing
+var _sweep_t: Array = []      # tip path of the sweep
+var _sweep_m: Array = []      # a point down the shaft, for the crescent's inner edge
+
+var _smoke: Node2D           # smoke at the feet (behind the body)
+const BOBS := 3.0             # how many times the body sinks while charging
+
+## 0 = standing, 1 = deepest crouch; three even sinks while the spear charges.
+static func _charge_bob(k: float) -> float:
+	if k < 0.08 or k > 0.4:
+		return 0.0
+	var env := smoothstep(0.08, 0.12, k) * (1.0 - smoothstep(0.34, 0.4, k))
+	var ph := (k - 0.08) / 0.3 * BOBS
+	return env * (0.5 - 0.5 * cos(ph * TAU))
+
+## Dust and smoke rolling out from the feet while the spear charges: a puff
+## each time the body sinks, plus a steady drift, tinted by the gold light.
+func _draw_smoke() -> void:
+	if _ck < 0.04 or _ck > 0.62 or not parts.has("weapon"):
+		return
+	var ln: float = parts["weapon"]["size"].y
+	var fx := 0.0
+	for n in ["shin_f", "shin_b"]:
+		fx += (parts[n]["spr"] as Sprite2D).position.x * 0.5
+	var life := 0.2
+	for i in 26:
+		# births: the first 3 x 6 come in bursts at the bottom of each sink
+		var born: float
+		var burst := i < 18
+		if burst:
+			var bi := floorf(float(i) / 6.0)
+			born = 0.08 + (bi + 0.5) / BOBS * 0.3 - 0.01 + 0.02 * _rnd(float(i) * 1.3)
+		else:
+			born = 0.06 + 0.32 * float(i - 18) / 8.0
+		var age := (_ck - born) / life
+		if age < 0.0 or age > 1.0:
+			continue
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var r0 := _rnd(float(i) * 7.1)
+		var spread := ln * (0.12 + 0.5 * age) * (1.0 if burst else 0.55) * (0.7 + 0.6 * r0)
+		var p := Vector2(fx + side * spread, -ln * (0.01 + (0.08 if burst else 0.18) * age * (0.6 + 0.6 * _rnd(float(i) * 3.7))))
+		var rad := ln * (0.035 + 0.08 * age) * (0.8 + 0.5 * r0)
+		var al := (1.0 - age) * minf(1.0, age * 6.0) * (0.22 if burst else 0.14)
+		var grey := 0.6 + 0.2 * r0
+		# a soft, flat cloud of a few lobes
+		for j in 4:
+			var o := Vector2((float(j) - 1.5) * rad * 0.7, -absf(float(j) - 1.5) * rad * -0.15 - rad * 0.2 * _rnd(float(i * 4 + j)))
+			var rr := rad * (0.75 + 0.35 * _rnd(float(i * 4 + j) + 0.5))
+			_smoke.draw_circle(p + o, rr, Color(grey, grey * 0.95, grey * 0.88, al), true, -1.0, true)
+		_smoke.draw_circle(p + Vector2(0, -rad * 0.35), rad * 0.5, Color(1.0, 0.93, 0.72, al * 0.6), true, -1.0, true)
+
+static func _rnd(n: float) -> float:
+	var v := sin(n * 12.9898) * 43758.5453
+	return v - floorf(v)
+
+## A jagged bolt from p, about len long, heading roughly along dir.
+func _bolt(p: Vector2, dir: Vector2, len: float, seed: float, col: Color, w: float) -> void:
+	var pts := PackedVector2Array([p])
+	var side := Vector2(-dir.y, dir.x)
+	var q := p
+	for i in 5:
+		q += dir * len / 5.0 + side * (_rnd(seed + float(i) * 7.1) - 0.5) * len * 0.5
+		pts.append(q)
+	_layer.draw_polyline(pts, col, w, true)
+
+func _crackle(c: Vector2, ln: float, k: float, a: float) -> void:
+	var f := floorf(k * 60.0)
+	var w := maxf(1.6, ln / 120.0)
+	# a jagged ring of lightning round the point, redrawn every few frames
+	var ring := PackedVector2Array()
+	var r0 := ln * 0.2
+	for i in 15:
+		var ang := float(i) / 14.0 * TAU
+		var rr := r0 * (0.65 + 0.7 * _rnd(f * 1.7 + float(i) * 3.3))
+		ring.append(c + Vector2(cos(ang), sin(ang)) * rr)
+	_layer.draw_polyline(ring, Color(1, 1, 1, 0.55 * a), w * 2.2, true)
+	_layer.draw_polyline(ring, Color(GOLD_HI if int(f) % 2 == 0 else GOLD, a), w, true)
+	# bolts flying out of it
+	for i in 8:
+		var sd := f * 3.1 + float(i) * 11.7
+		var ang := _rnd(sd) * TAU
+		var dir := Vector2(cos(ang), sin(ang))
+		var len := ln * (0.18 + 0.2 * _rnd(sd + 1.0))
+		_bolt(c + dir * r0 * 0.5, dir, len, sd, Color(1, 1, 1, 0.45 * a), w * 2.0)
+		_bolt(c + dir * r0 * 0.5, dir, len, sd, Color(GOLD_HI if int(f + float(i)) % 3 == 0 else GOLD, a), w)
+	_layer.draw_circle(c, ln * 0.05, Color(GOLD_HI, 0.6 * a), true, -1.0, true)
+
+func _draw_charge() -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var ln: float = info["size"].y
+	var tip := _spear_tip()
+	var butt := spr.transform * (Vector2(info["pivot"].x, 2.0) + spr.offset)
+	var mid := spr.position.lerp(tip, 0.72)
+	if _ck < _last_k:
+		_sweep_t.clear()
+		_sweep_m.clear()
+		_trail_s.clear()
+	_last_k = _ck
+	# charge: lightning round the head and the butt
+	if _ck >= 0.06 and _ck < 0.4:
+		var a := smoothstep(0.06, 0.12, _ck) * (1.0 - smoothstep(0.36, 0.4, _ck))
+		a *= 0.7 + 0.3 * _charge_bob(_ck) / maxf(0.01, smoothstep(0.08, 0.12, _ck) * (1.0 - smoothstep(0.34, 0.4, _ck)))
+		_crackle(tip, ln, _ck, a)
+		_crackle(butt, ln * 0.8, _ck + 0.5, a * 0.9)
+		# bolts running along the shaft
+		var sd2 := floorf(_ck * 60.0)
+		var sh := (tip - butt)
+		for i in 4:
+			var p0 := butt + sh * (0.15 + 0.2 * float(i))
+			var side := Vector2(-sh.y, sh.x).normalized() * (1.0 if i % 2 == 0 else -1.0)
+			_bolt(p0, (sh.normalized() + side * 0.6).normalized(), ln * 0.22, sd2 + float(i) * 9.0, Color(GOLD, 0.85 * a), maxf(1.4, ln / 150.0))
+	# the sweep: a filled golden crescent between the tip and the shaft
+	if _ck >= 0.34 and _ck <= 0.5:
+		_sweep_t.append(tip)
+		_sweep_m.append(mid)
+	if _sweep_t.size() > 2 and _ck < 0.6:
+		var fade := 1.0 - smoothstep(0.5, 0.6, _ck)
+		var outer := _smooth(_sweep_t)
+		var inner := _smooth(_sweep_m)
+		# brightest at the head of the swing, fading towards its tail
+		var n := mini(outer.size(), inner.size())
+		for i in range(1, n):
+			var q := float(i) / float(n)
+			var c := GOLD.lerp(GOLD_HI, q)
+			_layer.draw_colored_polygon(PackedVector2Array([outer[i - 1], outer[i], inner[i], inner[i - 1]]), Color(c, 0.7 * q * q * fade))
+		for i in range(1, outer.size()):
+			var q2 := float(i) / float(outer.size())
+			_layer.draw_line(outer[i - 1], outer[i], Color(1, 1, 1, 0.95 * q2 * fade), maxf(2.0, ln / 60.0) * q2 + 1.0, true)
+		for i in range(2, outer.size(), 3):
+			var od := (outer[i] - outer[i - 1]).normalized()
+			for sgi in 2:
+				var sgn := -1.0 if sgi == 0 else 1.0
+				var sd3 := float(i) * 2.0 + sgn + floorf(_ck * 50.0)
+				_bolt(outer[i], od.rotated(-1.2 * sgn + 0.4), ln * (0.12 + 0.12 * _rnd(sd3)), sd3, Color(1, 1, 1, 0.5 * fade), maxf(2.4, ln / 90.0))
+				_bolt(outer[i], od.rotated(-1.2 * sgn + 0.4), ln * (0.12 + 0.12 * _rnd(sd3)), sd3, Color(GOLD, 0.95 * fade), maxf(1.4, ln / 150.0))
+	# the whirl in front: golden speed lines
+	if _ck >= 0.48 and _ck <= 0.66:
+		_trail_s.append(tip)
+		while _trail_s.size() > 12:
+			_trail_s.pop_front()
+	if _ck >= 0.48 and _ck < 0.74:
+		var f2 := 1.0 - smoothstep(0.66, 0.74, _ck)
+		var path := _smooth(_trail_s)
+		_streaks(path, ln * 1.5, f2, GOLD)
+		_streaks(path, ln * 0.7, f2 * 0.8, GOLD_HI)
+		for i in range(4, path.size(), 8):
+			var pd := (path[i] - path[i - 1]).normalized()
+			var sd4 := float(i) + floorf(_ck * 50.0)
+			_bolt(path[i], pd.rotated(1.3 if i % 16 == 4 else -1.3), ln * 0.2, sd4, Color(GOLD, 0.9 * f2), maxf(1.4, ln / 150.0))
+		if _ck < 0.66:
+			_crackle(tip, ln * 0.7, _ck, 0.8)
+	# the drive: lines, rings and bolts down the line
+	if _ck >= 0.68 and _ck < 0.9:
+		var q := (_ck - 0.68) / 0.22
+		_thrust_fx(tip, ln, q, GOLD_HI)
+		var d := (tip - spr.position).normalized()
+		for i in 7:
+			var bd := d.rotated((float(i) - 3.0) * 0.28)
+			var sd5 := floorf(_ck * 50.0) + float(i) * 5.0
+			_bolt(tip + d * ln * 0.04 * float(i % 3), bd, ln * (0.3 + 0.3 * q), sd5, Color(1, 1, 1, 0.45 * (1.0 - q)), maxf(2.4, ln / 90.0))
+			_bolt(tip + d * ln * 0.04 * float(i % 3), bd, ln * (0.3 + 0.3 * q), sd5, Color(GOLD_HI if i % 2 == 0 else GOLD, 0.95 * (1.0 - q)), maxf(1.4, ln / 150.0))
+		if q < 0.6:
+			_crackle(tip, ln * 0.8, _ck, 1.0 - q / 0.6)
 
 
 # ---------------- falls, deaths and the parry ----------------

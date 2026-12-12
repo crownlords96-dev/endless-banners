@@ -2166,6 +2166,9 @@ func v_skills() -> void:
 ## two move buttons of the battle pad (scripts/moves.gd).
 func _move_tree() -> void:
 	var cls := String(Data.S["cls"])
+	Moves.prune()
+	if Moves.champ() == "" and Moves.tree(cls).is_empty():
+		return  # this weapon's moves are not drawn yet
 	var ch := Moves.champ()
 	if ch != "":
 		# a worn champion brings their own tree and trait
@@ -3952,13 +3955,19 @@ func _autotest(shots: bool) -> void:
 	render_all()
 	await _shot("22_second_skill", shots)
 	# move tree: learn, upgrade and equip special moves, then use them in battle
-	for mid in ["lightning_lunge", "undertow_sweep", "rising_spear", "thunder_piercer", "thunder_piercer"]:
+	# (sword moves only so far: test them on an Infantry hero, then switch back)
+	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl"] or Moves.can_learn("crescent_tide"):
+		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
+	var keep_cls := String(Data.S["cls"])
+	Data.S["cls"] = "infantry"
+	for mid in ["crescent_tide", "rising_fang", "riptide_spin", "heaven_splitter", "heaven_splitter"]:
 		Moves.learn(mid)
-	if Moves.rank("thunder_piercer") != 2 or Moves.equipped() != ["lightning_lunge", "undertow_sweep"]:
+	if Moves.rank("heaven_splitter") != 2 or Moves.equipped() != ["crescent_tide", "rising_fang"]:
 		push_error("move tree learn/auto-equip failed: %s" % str(Moves.equipped()))
-	if Moves.can_learn("tidal_trample"):
-		push_error("a knight move is learnable by spears")
-	Moves.equip("thunder_piercer", 1)
+	if Moves.can_learn("storm_lance"):
+		push_error("a knight move is learnable by infantry")
+	Moves.equip("heaven_splitter", 1)
 	v_skills()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3971,7 +3980,7 @@ func _autotest(shots: bool) -> void:
 	Engine.time_scale = 1.0
 	battle.ts_base = 1.0
 	start_battle()
-	if battle.move_of("m2").get("id", "") != "thunder_piercer":
+	if battle.move_of("m2").get("id", "") != "heaven_splitter":
 		push_error("move button 2 not set")
 	battle.p["en"] = 5
 	battle.p["x"] = battle.e["x"] - 30.0
@@ -3983,7 +3992,7 @@ func _autotest(shots: bool) -> void:
 	var hp_before: int = battle.e["hp"]
 	battle.do_turn("m2")
 	await get_tree().create_timer(0.2).timeout
-	await _shot("36_move_thunder_piercer", shots)
+	await _shot("36_move_heaven_splitter", shots)
 	while battle.busy:
 		await get_tree().process_frame
 	if int(battle.e["hp"]) >= hp_before:
@@ -4019,6 +4028,47 @@ func _autotest(shots: bool) -> void:
 				await get_tree().process_frame
 			await _shot("37_move_fx_%s_%s" % [ks[0], pal], shots)
 	battle.vfx.fx.clear()
+	# spear move: Sunbolt Sweep (charge, sweep, drive) on a Spears hero
+	Data.S["cls"] = "spears"
+	Moves.learn("sunbolt_sweep")
+	if Moves.rank("sunbolt_sweep") != 1 or not Moves.equipped().has("sunbolt_sweep"):
+		push_error("Sunbolt Sweep not learned/equipped: %s" % str(Moves.equipped()))
+	start_battle()
+	battle.p["en"] = 5
+	battle.p["x"] = battle.e["x"] - 30.0
+	battle.p["y"] = battle.e["y"]
+	battle.e["cd_until"] = battle.t + 30.0
+	render_all()
+	await get_tree().create_timer(0.3).timeout
+	var hp_sp: int = battle.e["hp"]
+	battle.do_turn("m1" if battle.move_of("m1").get("id", "") == "sunbolt_sweep" else "m2")
+	await get_tree().create_timer(0.75).timeout
+	await _shot("38_move_sunbolt_sweep", shots)
+	while battle.busy:
+		await get_tree().process_frame
+	if int(battle.e["hp"]) >= hp_sp:
+		push_error("Sunbolt Sweep did no damage")
+	# Cyclone Twirl: the spear spun in both hands, then the victory twirl
+	Moves.learn("cyclone_twirl")
+	if Moves.rank("cyclone_twirl") != 1 or not Moves.equipped().has("cyclone_twirl"):
+		push_error("Cyclone Twirl not learned/equipped: %s" % str(Moves.equipped()))
+	start_battle()
+	battle.p["en"] = 5
+	battle.p["x"] = battle.e["x"] - 30.0
+	battle.p["y"] = battle.e["y"]
+	battle.e["cd_until"] = battle.t + 30.0
+	render_all()
+	await get_tree().create_timer(0.3).timeout
+	battle.e["hp"] = int(battle.e["hp"]) * 20   # four hits must not end the fight before the check
+	var hp_tw: int = battle.e["hp"]
+	battle.do_turn("m1" if battle.move_of("m1").get("id", "") == "cyclone_twirl" else "m2")
+	await get_tree().create_timer(0.6).timeout
+	await _shot("39_move_cyclone_twirl", shots)
+	while battle.busy:
+		await get_tree().process_frame
+	if int(battle.e["hp"]) >= hp_tw:
+		push_error("Cyclone Twirl did no damage")
+	Data.S["cls"] = keep_cls
 	start_battle()
 	battle.p["en"] = 5
 	render_all()

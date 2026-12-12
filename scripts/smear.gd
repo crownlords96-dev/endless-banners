@@ -106,8 +106,9 @@ func _process(delta: float) -> void:
 		_embers.pop_front()
 	# a move that draws its own trail (the spear whirl sets Rig._wk >= 0)
 	var wk = get_parent().get("_wk")
+	var ck = get_parent().get("_ck")   # Sunbolt Sweep draws its own gold trail
 	var quiet = get_parent().get("_quiet")
-	if (wk != null and float(wk) >= 0.0) or (quiet != null and bool(quiet)):
+	if (wk != null and float(wk) >= 0.0) or (ck != null and float(ck) >= 0.0) or (quiet != null and bool(quiet)):
 		_hist.clear()
 		_last_tip = Vector2.INF
 		spr.self_modulate = Color.WHITE
