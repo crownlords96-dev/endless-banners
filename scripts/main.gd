@@ -1520,13 +1520,12 @@ func v_pause() -> void:
 	panel = "pause"
 	begin_win(false)
 	add(head("Paused"))
-	var r := row()
-	r.add_child(btn("Resume", _resume_battle))
-	add(r)
-	var r2 := row()
-	r2.add_child(btn("Settings", v_settings, "alt"))
-	r2.add_child(btn("Retreat", _retreat_now, "alt"))
-	add(r2)
+	# one wide button per line, so every label sits well inside its plate
+	for it in [["Resume", _resume_battle, "red"], ["Settings", v_settings, "alt"], ["Retreat", _retreat_now, "alt"]]:
+		var b := btn(String(it[0]), it[1], String(it[2]))
+		b.custom_minimum_size = Vector2(minf(260.0, vw() - 90.0), 50.0)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		add(b)
 
 func _resume_battle() -> void:
 	battle_paused = false
