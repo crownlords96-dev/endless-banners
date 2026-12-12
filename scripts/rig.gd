@@ -83,6 +83,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_str.clear()
 	_layer = null
 	_smoke = null
+	_hands.clear()
 	if kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
 	elif kind == "spear" and parts.has("weapon"):
@@ -94,6 +95,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		add_child(_smoke)
 		move_child(_smoke, 0)
 		_smoke.draw.connect(_draw_smoke)
+		_cut_hands(id, tex)
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
@@ -358,7 +360,9 @@ func pose(a: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -548,7 +552,9 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_tk = -1.0
 	_snap = 0.0
+	_roll_hands(0.0, 0.0)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -577,6 +583,15 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var r := _whirl(k)
 			lean = r.x
 			dx = r.y
+		"twirl" when kind == "spear":
+			var rt := _twirl(k, TWIRL, 1)
+			lean = rt.x
+			dx = rt.y
+		"twirl_win" when kind == "spear":
+			# the victory loop: twirl, then plant the spear upright and hold
+			var rw := _twirl(fposmod(k, 1.0), TWIRL_WIN, 1)
+			lean = rw.x
+			dx = rw.y
 		"thrust" when kind == "sword":
 			var r := _stab(k)
 			lean = r.x
@@ -1055,6 +1070,130 @@ func _whirl(k: float) -> Vector2:
 	_a("head", 0.1 * sin(clampf(k / 0.45, 0.0, 1.0) * PI))
 	return r
 
+## Spear twirl (planned like Yahya's animation-planning sheet: still frame =
+## the idle guard, rough timing, keyframes, then in-betweens and extra spin
+## frames): both hands bring the shaft to the chest, the spear spins three
+## times round its middle in front of the body, then snaps forward at the foe
+## and comes back to guard. The back hand stays on the shaft by the front one.
+## Keys: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx, thigh_f, shin_f,
+## thigh_b, shin_b, cape]; segment 1 is the even-speed spin.
+const TWIRL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.12, -0.55, -1.35, -1.0, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.25],
+	[0.74, -0.55, -1.35, -1.0 - 6.0 * PI, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.45],
+	[0.84, -1.45, -0.1, -1.57 - 6.0 * PI, 0.9, -0.3, 0.26, 14.0, -0.8, 0.9, 0.7, 0.15, 0.7],
+	[0.9, -1.45, -0.1, -1.57 - 6.0 * PI, 0.9, -0.3, 0.24, 13.0, -0.75, 0.85, 0.65, 0.15, 0.6],
+	[1.0, -0.15, -1.25, -1.42 - 6.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+## Victory: two spins, then the spear is planted upright at the side, held.
+const TWIRL_WIN_T := 2.4
+const TWIRL_WIN := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.08, -0.55, -1.35, -1.0, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.25],
+	[0.48, -0.55, -1.35, -1.0 - 4.0 * PI, -0.2, -1.55, -0.04, 0.0, -0.3, 0.45, 0.3, 0.35, 0.45],
+	[0.58, -0.35, -0.6, -3.14 - 4.0 * PI, -0.5, -1.4, -0.06, 0.0, -0.1, 0.1, 0.12, 0.05, 0.2],
+	[0.92, -0.35, -0.6, -3.14 - 4.0 * PI, -0.5, -1.4, -0.06, 0.0, -0.1, 0.1, 0.12, 0.05, 0.15],
+	[1.0, -0.15, -1.25, -1.42 - 4.0 * PI, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+var _tk := -1.0           # spin speed blur 0..1 while twirling, -1 = not twirling
+var _tk_tbl: Array = []
+
+func _twirl(k: float, tbl: Array, spin: int) -> Vector2:
+	var r := _keyed(tbl, k, spin)
+	var a0 := float(tbl[spin][0])
+	var a1 := float(tbl[spin + 1][0])
+	# blur only while the spear really spins (in-between "extra spin frames")
+	_tk = clampf(minf((k - a0) / 0.05, (a1 - k) / 0.05), 0.0, 1.0) if k > a0 and k < a1 else -1.0
+	if k > a0 and k < a1:
+		# a light bounce in the knees with every turn
+		var b := absf(sin((k - a0) / (a1 - a0) * PI * 3.0))
+		_a("thigh_f", ang["thigh_f"] - 0.12 * b)
+		_a("shin_f", ang["shin_f"] + 0.22 * b)
+		_a("thigh_b", ang["thigh_b"] - 0.1 * b)
+		_a("shin_b", ang["shin_b"] + 0.2 * b)
+		_a("head", 0.06 * b)
+		# the hands roll over each other with the shaft: forearms circle a
+		# little, wrists turn and the fingers loosen and close on every turn
+		var ph := float(_wt.get("weapon", 0.0))
+		_a("farm_f", ang["farm_f"] + 0.16 * sin(ph))
+		_a("uarm_f", ang["uarm_f"] + 0.08 * cos(ph))
+		_a("farm_b", ang["farm_b"] + 0.16 * sin(ph + PI))
+		_a("uarm_b", ang["uarm_b"] + 0.08 * cos(ph + PI))
+		_roll_hands(ph, maxf(_tk, 0.0))
+	return r
+
+## Spear hands cut off the forearm art: wrist (the fist) and fingers, so the
+## twirl can turn them on their own. The forearm keeps the rest.
+## Row where the cuff ends and the fist starts, per rig (atlas pixels from the
+## top of the forearm); other spear rigs cut at HAND_AT of the forearm.
+const HAND_CUT := {"hero_spears": 82.0, "foe_spears": 86.0}
+const HAND_AT := 0.72
+var _hands := {}   # forearm name -> {hand, fingers, full, cut}
+
+func _cut_hands(id: String, tex: Texture2D) -> void:
+	for fa in ["farm_f", "farm_b"]:
+		if not parts.has(fa):
+			continue
+		var info: Dictionary = parts[fa]
+		var spr: Sprite2D = info["spr"]
+		var full := spr.region_rect
+		var pv: Vector2 = info["pivot"]
+		var cut := float(HAND_CUT.get(id, full.size.y * HAND_AT))
+		var fcut := cut + (full.size.y - cut) * 0.48   # knuckles
+		var hand := Sprite2D.new()
+		hand.texture = tex
+		hand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		hand.centered = false
+		hand.region_enabled = true
+		hand.region_rect = Rect2(full.position.x, full.position.y + cut, full.size.x, fcut - cut)
+		hand.offset = Vector2(-pv.x, 0.0)
+		hand.position = Vector2(0.0, cut - pv.y)
+		hand.visible = false
+		var fing := Sprite2D.new()
+		fing.texture = tex
+		fing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		fing.centered = false
+		fing.region_enabled = true
+		fing.region_rect = Rect2(full.position.x, full.position.y + fcut, full.size.x, full.size.y - fcut)
+		fing.offset = Vector2(-pv.x, -1.0)   # one row of overlap at the knuckles
+		fing.position = Vector2(0.0, fcut - cut)
+		hand.add_child(fing)
+		spr.add_child(hand)
+		_hands[fa] = {"hand": hand, "fingers": fing, "full": full, "cut": cut}
+
+## Turn the spear hands with the spin: ph = the shaft's world angle, a = how
+## much (0 = the painted forearm as it is). The wrist rocks and rolls (the fist
+## narrows edge-on and darkens on the palm side); the fingers open a little
+## each time the shaft runs through them and close again.
+func _roll_hands(ph: float, a: float) -> void:
+	for fa in _hands:
+		var h: Dictionary = _hands[fa]
+		var spr: Sprite2D = parts[fa]["spr"]
+		var hand: Sprite2D = h["hand"]
+		var fing: Sprite2D = h["fingers"]
+		var full: Rect2 = h["full"]
+		if a <= 0.0:
+			if hand.visible:
+				hand.visible = false
+				spr.region_rect = full
+			continue
+		if not hand.visible:
+			hand.visible = true
+			spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+		var p := ph + (PI if fa == "farm_b" else 0.0)
+		var c := cos(p)
+		# the fist turns on the wrist: narrower edge-on, never flat
+		hand.rotation = a * 0.22 * sin(p)
+		hand.scale = Vector2(lerpf(1.0, 0.74 + 0.26 * absf(c), a), 1.0 + a * 0.05 * (1.0 - absf(c)))
+		# palm side a shade darker
+		var dk := lerpf(1.0, 0.82, a * clampf(-c * 3.0, 0.0, 1.0))
+		hand.self_modulate = Color(dk, dk, dk)
+		fing.self_modulate = Color(dk, dk, dk)
+		# the fingers ease open as the shaft rolls through and grip again
+		var op := maxf(0.0, sin(p * 2.0))
+		fing.rotation = a * 0.16 * op
+		fing.scale = Vector2(1.0, 1.0 - a * 0.12 * op)
+
 ## Interpolates a key table; segment `spin` turns the spear at an even speed.
 func _keyed(keys: Array, k: float, spin: int) -> Vector2:
 	var i := 0
@@ -1087,6 +1226,9 @@ func _draw_spear() -> void:
 	if _ck >= 0.0:
 		_draw_charge()
 		return
+	if _tk >= 0.0:
+		_draw_twirl()
+		return
 	if _wk < 0.0 or _wk < _last_k:
 		_trail_s.clear()
 	_last_k = _wk
@@ -1112,6 +1254,29 @@ func _draw_spear() -> void:
 	_streaks(path, ln * 0.7, fade * 0.8)
 	if _wk >= 0.52 and _wk < 0.72:
 		_thrust_fx(tip, ln, (_wk - 0.52) / 0.2)
+
+## The twirl's spin blur: a pale disc where the shaft sweeps, and arcs of
+## speed lines behind both ends.
+func _draw_twirl() -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var hub := spr.position
+	var tip := _spear_tip()
+	var butt := spr.transform * (Vector2(info["pivot"].x, 2.0) + spr.offset)
+	var rt := tip.distance_to(hub)
+	var rb := butt.distance_to(hub)
+	var a := _tk
+	_layer.draw_circle(hub, maxf(rt, rb), Color(0.85, 0.92, 1.0, 0.07 * a))
+	_layer.draw_arc(hub, rt * 0.98, 0.0, TAU, 48, Color(0.92, 0.96, 1.0, 0.22 * a), maxf(1.5, sz.y * 0.012), true)
+	var at := (tip - hub).angle()
+	var ab := (butt - hub).angle()
+	# speed arcs trail behind each end (the spin turns the angle down)
+	for i in 4:
+		var w := maxf(1.2, sz.y * (0.018 - i * 0.003))
+		var col := Color(1, 1, 1, (0.75 - i * 0.16) * a)
+		_layer.draw_arc(hub, rt * (1.0 - i * 0.07), at, at + 1.1 - i * 0.18, 12, col, w, true)
+		_layer.draw_arc(hub, rb * (1.0 - i * 0.07), ab, ab + 1.1 - i * 0.18, 12, col, w, true)
 
 ## The drive: long lines running on ahead of the point, rings of air bursting
 ## off it and a glint on the blade.

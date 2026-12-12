@@ -87,6 +87,14 @@ def glyph(kind, pal, idx):
         d.rectangle([8 * k, 2 * k, 23 * k, 3 * k], fill=(240, 245, 255, 255))
         d.ellipse([2 * k, 21 * k, 30 * k, 30 * k], outline=p[3], width=3 * k)
         d.ellipse([5 * k, 23 * k, 27 * k, 28 * k], outline=p[0], width=k)
+    if kind == "twirl":
+        # a spear spinning round its middle inside a golden ring
+        arc(d, 16 * k, 16 * k, 12 * k, 0.0, 6.2, 5 * k, p[3])
+        arc(d, 16 * k, 16 * k, 12 * k, -0.4, 2.4, 3 * k, p[2])
+        arc(d, 16 * k, 16 * k, 12 * k, 2.8, 5.6, 3 * k, p[2])
+        d.line([(7 * k, 25 * k), (25 * k, 7 * k)], fill=(150, 96, 52, 255), width=2 * k)
+        d.polygon([(26 * k, 3 * k), (29 * k, 6 * k), (23 * k, 10 * k)], fill=(225, 232, 245, 255))
+        d.ellipse([13 * k, 13 * k, 19 * k, 19 * k], fill=p[1])
     if kind == "charge":
         # a spear sweeping a golden crescent, bolts at the head
         arc(d, 15 * k, 17 * k, 12 * k, -2.6, 0.9, 8 * k, p[3])

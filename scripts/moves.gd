@@ -14,6 +14,8 @@ extends RefCounted
 ##   slam  overhead blow with a wide ring
 ##   charge  posed weapon move drawn by the rig (Rig.move_pose("charge")):
 ##           charge up, sweep (hit 1), drive through (hit 2)
+##   twirl   spear spun round in both hands (Rig.move_pose("twirl")): a hit per
+##           turn, then a snap forward; also the victory pose once learned
 ## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
 ## Original moves and art, inspired by the reference sheets Yahya sends.
 ## Every weapon has its own moves: the blue water and lightning moves are for the
@@ -42,6 +44,7 @@ const TREES := {
 	],
 	"spears": [
 		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
+		{"id": "cyclone_twirl", "n": "Cyclone Twirl", "tier": 0, "kind": "twirl", "fx": "gold", "el": "", "mult": 0.75, "hits": 4, "cost": 3, "cd": 6.0, "d": "Spin the spear in both hands: three turns that each strike the foe, then snap it forward. Once learned, your hero twirls it after every victory."},
 	],
 }
 
