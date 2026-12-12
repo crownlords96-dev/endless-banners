@@ -38,13 +38,19 @@ SPECS = {
     "foe_shooters": dict(kind="bow", parts=dict(head=(51, 72), torso=(144, 79), cape=(250, 85), quiver=(457, 241), uarm_f=(337, 70), uarm_b=(389, 70), farm_f=(447, 74), farm_b=(493, 74), thigh_f=(39, 243), thigh_b=(100, 243), shin_f=(182, 254), shin_b=(260, 253), weapon=(361, 232))),
     "foe_armored": dict(kind="hammer", flip=True, size=1.08, wscale=0.7, parts=dict(head=(62, 67), torso=(186, 77), cape=(319, 79), uarm_f=(63, 191), uarm_b=(152, 191), farm_f=(265, 193), farm_b=(339, 193), thigh_f=(66, 288), thigh_b=(155, 288), shin_f=(266, 286), shin_b=(351, 286), weapon=(455, 172))),
     "npc_smith": dict(kind="hammer", flip=True, hip=0.55, size=1.04, parts=dict(head=(59, 80), torso=(172, 97), uarm_f=(268, 81), uarm_b=(337, 81), farm_f=(409, 90), farm_b=(472, 90), thigh_f=(56, 264), thigh_b=(133, 264), shin_f=(239, 264), shin_b=(333, 265), weapon=(438, 261))),
+    # Crown Treasury Mythic leaders (sheets keyed with rembg isnet-general-use, weapons redrawn alone)
+    "ldr_ashkar": dict(sig="twin", kind="sword", flip=True, shield_held=True, grip=0.22, parts=dict(head=(101, 78), torso=(252, 107), uarm_f=(340, 82), uarm_b=(404, 82), farm_f=(35, 253), farm_b=(97, 255), thigh_f=(155, 247), thigh_b=(195, 251), shin_f=(272, 259), shin_b=(337, 255), weapon=(400, 250), shield=(474, 250))),
+    "ldr_nox": dict(sig="comet", kind="spear", flip=True, neck_at=(112, 120), parts=dict(head=(124, 68), torso=(214, 97), cape=(312, 95), uarm_f=(362, 75), uarm_b=(414, 75), farm_f=(36, 250), farm_b=(108, 247), thigh_f=(191, 240), thigh_b=(237, 244), shin_f=(323, 255), shin_b=(387, 250), weapon=(484, 150))),
+    "ldr_sable": dict(sig="orb", kind="spear", flip=True, parts=dict(head=(72, 76), torso=(179, 90), cape=(333, 119), uarm_f=(365, 86), uarm_b=(404, 86), farm_f=(35, 256), farm_b=(91, 256), thigh_f=(178, 246), thigh_b=(218, 246), shin_f=(293, 267), shin_b=(385, 254), weapon=(494, 92))),
+    "ldr_morvane": dict(sig="reap", kind="hammer", flip=True, grip=0.5, parts=dict(head=(62, 81), torso=(179, 78), cape=(342, 104), uarm_f=(411, 74), uarm_b=(455, 75), farm_f=(26, 253), farm_b=(91, 252), thigh_f=(153, 241), thigh_b=(229, 240), shin_f=(310, 252), shin_b=(360, 252), weapon=(467, 174))),
+    "ldr_tharok": dict(sig="quake", kind="hammer", flip=True, neck_at=(72, 128), size=1.08, parts=dict(head=(114, 82), torso=(178, 101), cape=(245, 72), uarm_f=(366, 88), uarm_b=(436, 88), farm_f=(31, 257), farm_b=(95, 257), thigh_f=(161, 250), thigh_b=(234, 248), shin_f=(331, 259), shin_b=(384, 255), weapon=(466, 99))),
     "npc_merchant": dict(kind="potion", hip=0.5, parts=dict(head=(67, 91), torso=(191, 101), pack=(327, 103), uarm_f=(425, 96), uarm_b=(481, 96), farm_f=(37, 267), farm_b=(96, 267), thigh_f=(160, 266), thigh_b=(225, 266), shin_f=(306, 267), shin_b=(387, 267), weapon=(461, 265))),
 }
 
 # back to front
 ORDER = ["pack", "quiver", "cape", "uarm_b", "farm_b", "thigh_b", "shin_b", "thigh_f", "shin_f",
          "head", "torso", "shield", "uarm_f", "weapon", "farm_f"]
-GRIP = {"sword": None, "spear": 0.42, "hammer": 0.12, "bow": 0.5, "potion": 0.45}
+GRIP = {"sword": None, "spear": 0.42, "hammer": 0.4, "bow": 0.5, "potion": 0.45}
 
 
 def is_skin(p):
@@ -85,6 +91,7 @@ def build(rid, sp):
     lab, _ = ndimage.label(m_all)
     boxes = ndimage.find_objects(lab)
     pc = {}
+    offs = {}
     for name, pt in sp["parts"].items():
         best = None
         for i, b in enumerate(boxes):
@@ -99,7 +106,7 @@ def build(rid, sp):
         m = ndimage.binary_dilation(lab[y0:y1, x0:x1] == li, iterations=1)
         px = sheet[y0:y1, x0:x1].copy()
         px[~m, 3] = 0
-        if name == "weapon" and sp.get("flip"):
+        if (name == "weapon" or (name == "shield" and sp.get("shield_held"))) and sp.get("flip"):
             px = px[::-1, ::-1].copy()
             m = m[::-1, ::-1].copy()
         if name == "weapon" and sp.get("wscale"):
@@ -109,6 +116,7 @@ def build(rid, sp):
             px = np.asarray(im).copy()
             m = px[..., 3] > 110
         pc[name] = [px, m]
+        offs[name] = (x0, y0)
     J = {}   # name -> (pivot, {joint: point}) in piece pixels
     for name, (px, m) in pc.items():
         h, w = m.shape
@@ -128,6 +136,8 @@ def build(rid, sp):
             paint_caps(px, m, 0, h * 0.26)
         elif name == "head":
             J[name] = ((mid_x(m, h * 0.88, h), h * 0.9), {})
+            if "neck_at" in sp:  # plumes/hair that hang below the chin: the neck point on the sheet
+                J[name] = ((sp["neck_at"][0] - offs[name][0], sp["neck_at"][1] - offs[name][1]), {})
         elif name == "torso":
             hip = sp.get("hip", 0.62)
             rows = np.nonzero(m[int(h * 0.28)])[0]
@@ -155,11 +165,14 @@ def build(rid, sp):
                 J[name] = ((w * 0.85, h * 0.3), {})
             if name == "quiver":
                 J[name] = ((w * 0.5, h * 0.3), {})
-        elif name == "shield":
+        elif name == "shield" and not sp.get("shield_held"):
             J[name] = ((w * 0.5, h * 0.5), {})
-        elif name == "weapon":
+        elif name in ("weapon", "shield"):
+            # shield_held: a second weapon in the back hand (twin blades), gripped the same way
             kind = sp["kind"]
-            if kind == "sword":
+            if "grip" in sp:
+                gy = h * sp["grip"]
+            elif kind == "sword":
                 widths = m.sum(axis=1)
                 top = int(h * 0.45)
                 guard = int(np.argmax(widths[:top]))
@@ -193,6 +206,8 @@ def build(rid, sp):
         rowh = max(rowh, im.height)
     atlas = Image.new("RGBA", (W, y + rowh), (0, 0, 0, 0))
     data = {"kind": sp["kind"], "size": sp.get("size", 1.0), "parts": []}
+    if sp.get("sig"):
+        data["sig"] = sp["sig"]  # an Ascendant champion's signature strike
     r1 = lambda v: [round(float(v[0]), 1), round(float(v[1]), 1)]
     for z, n in enumerate(names):
         atlas.paste(ims[n], place[n])

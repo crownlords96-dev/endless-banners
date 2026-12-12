@@ -50,6 +50,17 @@ const OUTFITS := {
 	"shadow": ["Shadow Garb", "#2a2836", "#16141e", "#8a5ad8", "shadow"],
 	"frost": ["Frost Lord Garb", "#dff2ff", "#5a7aa8", "#7fd6ff", "frost"],
 	"gold96": ["Crown 96 Regalia", "#e8b43a", "#6a2a2a", "#fff2b0", "crown96"],
+	# Crown Treasury leaders (scripts/treasury.gd)
+	"dawn": ["Dawnbreaker Plate", "#f4ead2", "#8a6a3a", "#f6d77a", "ldr_aldric"],
+	"storm": ["Stormrider Mail", "#2e4a7a", "#1e2a44", "#cfe4ff", "ldr_valka"],
+	"lion": ["Lionheart Tabard", "#b8282e", "#4a2a1a", "#f2c84a", "ldr_tariq"],
+	"jade": ["Jade Gate Silk", "#2fa86a", "#1e3a2a", "#ffc8e0", "ldr_mei"],
+	"dune": ["Sandstorm Robes", "#d8a85a", "#6a4a2a", "#3a8ad8", "ldr_harun"],
+	"glacier": ["Frostspear Furs", "#bfe4ff", "#3a5a8a", "#ffffff", "ldr_ingrid"],
+	"falcon": ["Falcon-Eye Leathers", "#6a8a3a", "#3a2a1a", "#e8d8a0", "ldr_saba"],
+	"nightshade": ["Nightshade Hood", "#3a2a4e", "#16121e", "#c58cff", "ldr_rook"],
+	"ironking": ["Iron King Plate", "#7a808e", "#3a3a44", "#f2c84a", "ldr_bastion"],
+	"obsidian": ["Obsidian Shell", "#221c2e", "#0e0a14", "#d84ae8", "ldr_obsidian"],
 }
 # cloak: light, dark
 const CLOAKS := {
@@ -59,6 +70,16 @@ const CLOAKS := {
 	"night": ["Night Cloak", "#3a2e5a", "#1e1830", "shadow"],
 	"fur": ["White Fur Cloak", "#f4f4f8", "#b8c0d0", "frost"],
 	"gold": ["Golden Cloak", "#f2c84a", "#b07a1e", "crown96"],
+	"dawn": ["Sunrise Cloak", "#e8443a", "#a8281e", "ldr_aldric"],
+	"storm": ["Thunderhead Cloak", "#4c6aa8", "#26345a", "ldr_valka"],
+	"lion": ["Lion's Mane Cloak", "#d89a3a", "#8a5a1e", "ldr_tariq"],
+	"jade": ["Blossom Sash", "#ff9ac8", "#c8588a", "ldr_mei"],
+	"dune": ["Dune Mantle", "#f2dca8", "#b0864a", "ldr_harun"],
+	"glacier": ["Snowfall Cloak", "#e8f6ff", "#9ab8d8", "ldr_ingrid"],
+	"falcon": ["Falcon Feather Cape", "#8a6a3a", "#4a3a22", "ldr_saba"],
+	"nightshade": ["Nightshade Cloak", "#2a1e3a", "#120c1a", "ldr_rook"],
+	"ironking": ["Kingsguard Cloak", "#8a2a2a", "#4a1414", "ldr_bastion"],
+	"void": ["Void Cloak", "#4a2a7a", "#1e0e3a", "ldr_obsidian"],
 }
 const ACCS := {
 	"none": ["None", ""],
@@ -67,6 +88,32 @@ const ACCS := {
 	"circlet": ["Frost Circlet", "frost"],
 	"mask": ["Shadow Mask", "shadow"],
 	"crown96": ["Crown of 96", "crown96"],
+	"sun_crown": ["Sun Crown", "ldr_aldric"],
+	"storm_circlet": ["Storm Circlet", "ldr_valka"],
+	"lion_crown": ["Lion Crown", "ldr_tariq"],
+	"jade_circlet": ["Jade Circlet", "ldr_mei"],
+	"sand_circlet": ["Desert Circlet", "ldr_harun"],
+	"ice_crown": ["Ice Crown", "ldr_ingrid"],
+	"feather_circlet": ["Falcon Circlet", "ldr_saba"],
+	"night_circlet": ["Night Circlet", "ldr_rook"],
+	"iron_crown": ["Iron Crown", "ldr_bastion"],
+	"void_crown": ["Void Crown", "ldr_obsidian"],
+}
+# drawn head pieces on the painted art: shape, main, dark, gem
+const ACC_ART := {
+	"crown": ["crown", "#f2c84a", "#b07a1e", "#d8343a"],
+	"crown96": ["crown", "#ffe27a", "#b07a1e", "#7fd6ff"],
+	"circlet": ["circlet", "#bfe8ff", "#5aa8e8", "#7fd6ff"],
+	"sun_crown": ["crown", "#fff6c8", "#d8a02a", "#ff8a2a"],
+	"storm_circlet": ["circlet", "#e8f4ff", "#4c6aa8", "#fff27a"],
+	"lion_crown": ["crown", "#f2c84a", "#8a4a10", "#c8343a"],
+	"jade_circlet": ["circlet", "#a8f0c8", "#2fa86a", "#ff9ac8"],
+	"sand_circlet": ["circlet", "#f2dca8", "#b0864a", "#3a8ad8"],
+	"ice_crown": ["crown", "#ffffff", "#7fb8e8", "#a8e4ff"],
+	"feather_circlet": ["circlet", "#e8d8a0", "#6a8a3a", "#5fd16a"],
+	"night_circlet": ["circlet", "#7a5aa8", "#2a1a4a", "#c58cff"],
+	"iron_crown": ["crown", "#c8ccd8", "#5a5e6a", "#f2c84a"],
+	"void_crown": ["crown", "#4a2a7a", "#16081e", "#ff5ad8"],
 }
 # rarity tints for visible gear (light, mid, dark)
 const RAR_METAL := [
@@ -369,16 +416,28 @@ const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
 ## Recolour drawn art by hue (tunic, trousers, trim, hair, skin), tint visible
 ## gear by rarity and put crowns on the head.
 static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
-	var key := "art|%s|%s|%s" % [cls, str(look), str(gear)]
+	# the infantry's chosen civilisation sword goes into the rig's hand
+	var blade := ""
+	if Data.S != null and cls == "infantry":
+		var sw: Dictionary = Data.sword()
+		if not sw.is_empty():
+			blade = Data.sword_icon(sw)
+	# Crown Treasury weapon finish for this class
+	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
+	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]
 	if _cache.has(key):
 		return _cache[key]
+	# an Ascendant champion is a whole drawn hero with their own rig and weapon
+	var champ := Treasury.champ_for(look, cls)
+	if champ != "" and has_art("ldr_" + champ):
+		return unit_art("ldr_" + champ)
 	var face := String(look.get("face", "western"))
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
 		aid = "hero_%s_%s" % [cls, face]
 	var rig_tex: Texture2D = null
 	if aid == "hero_" + cls and Rig.has_rig(aid):
-		rig_tex = _rig_art(aid, look, gear)
+		rig_tex = _rig_art(aid, look, gear, wsk)
 	var im := unit_art(aid).get_image()
 	im.convert(Image.FORMAT_RGBA8)
 	var w := im.get_width()
@@ -414,7 +473,7 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var do_fit := String(look.get("outfit", "teal")) != "teal"
 	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
 	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
-	if do_hair or do_skin or do_fit or do_metal:
+	if do_hair or do_skin or do_fit or do_metal or wsk != "":
 		var tun := Color(of[1])
 		var pan := Color(of[2])
 		var trm := Color(of[3])
@@ -445,6 +504,8 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 					nc = _shift(hair, ss / 0.8, vv / 0.85)
 				elif do_skin and fy < 0.4 and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.5 and vv > 0.62:
 					nc = _shift(skin, ss / 0.38, vv / 0.93)
+				elif wsk != "" and ss < 0.14 and vv > 0.4 and float(x) / w > 0.62 and fy >= 0.3:
+					nc = Treasury.skin_pixel(c, wsk)
 				elif do_metal and ss < 0.14 and vv > 0.4:
 					var part := "armor"
 					if float(x) / w > 0.62:
@@ -464,13 +525,15 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	tex.set_meta("art_id", aid)
 	if rig_tex != null:
 		tex.set_meta("rig_tex", rig_tex)
+		if blade != "" and ResourceLoader.exists(blade):
+			tex.set_meta("rig_weapon", Treasury.skin_texture(load(blade), wsk))
 	_cache[key] = tex
 	return tex
 
 ## The hero's cut-out rig atlas with the same recolours as the picture: here
 ## every part is known, so hair is only changed on the head and the rarity
 ## metal goes by part (weapon, head = helm, the rest = armour).
-static func _rig_art(aid: String, look: Dictionary, gear: Dictionary) -> Texture2D:
+static func _rig_art(aid: String, look: Dictionary, gear: Dictionary, wsk := "") -> Texture2D:
 	var base: Texture2D = load("res://assets/art/rigs/%s.png" % aid)
 	var hc: Array = HAIR_COLORS.get(String(look.get("hairc", "ginger")), HAIR_COLORS["ginger"])
 	var sk: Array = SKINS.get(String(look.get("skin", "fair")), SKINS["fair"])
@@ -480,7 +543,7 @@ static func _rig_art(aid: String, look: Dictionary, gear: Dictionary) -> Texture
 	var do_fit := String(look.get("outfit", "teal")) != "teal"
 	var rar := {"weapon": int(gear.get("weapon", -1)), "armor": int(gear.get("armor", -1)), "helm": int(gear.get("helm", -1))}
 	var do_metal := int(rar["weapon"]) >= 1 or int(rar["armor"]) >= 1 or int(rar["helm"]) >= 1
-	if not (do_hair or do_skin or do_fit or do_metal):
+	if not (do_hair or do_skin or do_fit or do_metal or wsk != ""):
 		return base
 	var im := base.get_image()
 	im.convert(Image.FORMAT_RGBA8)
@@ -503,7 +566,9 @@ static func _rig_art(aid: String, look: Dictionary, gear: Dictionary) -> Texture
 				var ss := c.s
 				var vv := c.v
 				var nc := c
-				if do_hair and n == "head" and (hh < 0.11 or hh > 0.97) and ss > 0.62 and vv > 0.35:
+				if wsk != "" and n == "weapon":
+					nc = Treasury.skin_pixel(c, wsk)
+				elif do_hair and n == "head" and (hh < 0.11 or hh > 0.97) and ss > 0.62 and vv > 0.35:
 					nc = _shift(hair, ss / 0.8, vv / 0.85)
 				elif do_skin and n == "head" and hh > 0.03 and hh < 0.12 and ss > 0.18 and ss <= 0.55 and vv > 0.6:
 					nc = _shift(skin, ss / 0.38, vv / 0.93)
@@ -559,8 +624,9 @@ static func _shift(t: Color, sk: float, vk: float) -> Color:
 	return Color.from_hsv(t.h, clampf(t.s * sk, 0.0, 1.0), clampf(t.v * vk, 0.0, 1.0))
 
 static func _art_acc(im: Image, id: String) -> void:
-	if not id in ["crown", "crown96", "circlet"]:
+	if not ACC_ART.has(id):
 		return
+	var aa: Array = ACC_ART[id]
 	var w := im.get_width()
 	var h := im.get_height()
 	# top of the head: first rows with something in the middle of the picture
@@ -582,18 +648,18 @@ static func _art_acc(im: Image, id: String) -> void:
 	var cx := int(sx / n)
 	var cw := int(w * 0.17)
 	var o := Color("#3a2410")
-	if id == "circlet":
+	if String(aa[0]) == "circlet":
 		var by := top + int(h * 0.06)
 		for x in range(cx - cw / 2, cx + cw / 2):
 			for y in range(by, by + 3):
-				_px(im, x, y, Color("#bfe8ff") if y == by else Color("#5aa8e8"))
+				_px(im, x, y, Color(String(aa[1])) if y == by else Color(String(aa[2])))
 		for dy in range(-3, 4):
 			for dx in range(-3, 4):
 				if absi(dx) + absi(dy) <= 3:
-					_px(im, cx + dx, by + 1 + dy, Color("#7fd6ff") if absi(dx) + absi(dy) < 3 else o)
+					_px(im, cx + dx, by + 1 + dy, Color(String(aa[3])) if absi(dx) + absi(dy) < 3 else o)
 		return
-	var g := Color("#f2c84a") if id == "crown" else Color("#ffe27a")
-	var gd := Color("#b07a1e")
+	var g := Color(String(aa[1]))
+	var gd := Color(String(aa[2]))
 	var ch := int(h * 0.045)
 	var base := top + 2
 	var x0 := cx - cw / 2
@@ -609,7 +675,7 @@ static func _art_acc(im: Image, id: String) -> void:
 					spike = true
 			if inside and (y >= base - ch / 2 or spike):
 				_px(im, x, y, gd if y == base or y == base - ch / 2 else g)
-	var gem := Color("#d8343a") if id == "crown" else Color("#7fd6ff")
+	var gem := Color(String(aa[3]))
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			_px(im, cx + dx, base - ch / 4 + dy, gem)
