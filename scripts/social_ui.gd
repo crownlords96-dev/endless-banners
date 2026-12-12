@@ -540,21 +540,20 @@ func play_box() -> Control:
 	pc.add_child(v)
 	var tm := "  [color=#8a8fa3](test mode)[/color]" if PlayGames.test_mode() else ""
 	if not PlayGames.linked:
-		v.add_child(m.rt("[b]Google Play Games[/b]%s\nLink your account to save your hero in the cloud and keep it when you change phones." % tm, 14))
+		v.add_child(m.rt("[b]Google Play Games[/b]%s\nSign in to keep your hero in your Google account. It is saved automatically and comes back when you change phones." % tm, 14))
 		var r: HFlowContainer = m.row()
-		r.add_child(m.btn("Please wait..." if PlayGames.busy else "Link Google Play", PlayGames.link, "grn", PlayGames.busy))
+		r.add_child(m.btn("Please wait..." if PlayGames.busy else "Sign in with Google Play", PlayGames.link, "grn", PlayGames.busy))
 		v.add_child(r)
 		return pc
 	var ci: Dictionary = PlayGames.cloud_info
 	var cloud := "No cloud save yet."
 	if not ci.is_empty():
 		cloud = "Cloud save: Level %d, stage %d · %s" % [int(ci["lvl"]), int(ci["best"]), Social.ago(float(ci.get("t", 0.0)))]
-	v.add_child(m.rt("[b]Google Play Games[/b]%s\nLinked as [color=#3ee0b4]%s[/color]\n[color=#8a8fa3]%s[/color]" % [tm, PlayGames.player_name.xml_escape(), cloud], 14))
+	v.add_child(m.rt("[b]Google Play Games[/b]%s\nSaved automatically to [color=#3ee0b4]%s[/color]\n[color=#8a8fa3]%s[/color]" % [tm, PlayGames.player_name.xml_escape(), cloud], 14))
 	var r2: HFlowContainer = m.row()
 	r2.add_child(_small("Save now", _cloud_save_now))
 	if not ci.is_empty() and Data.S != null and PlayGames.ahead(ci, PlayGames.summary(Data.S)):
 		r2.add_child(_small("Restore", v_cloud.bind(ci)))
-	r2.add_child(_small("Unlink", PlayGames.unlink))
 	v.add_child(r2)
 	return pc
 
