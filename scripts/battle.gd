@@ -1337,7 +1337,7 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
-	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"])
+	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
 func _draw() -> void:
@@ -1443,16 +1443,50 @@ func _draw_units() -> void:
 		if u["buff"] > 0:
 			draw_rect(Rect2(pos.x - 8 * sc, pos.y - 21 * sc, 16 * sc, 22 * sc), Color(0.95, 0.69, 0.23, 0.18))
 	for ar in arrows:
-		var k: float = (t - ar["t0"]) / ar["d"]
-		var q: Vector2 = ar["a"].lerp(ar["b"], k)
-		q.y -= sin(k * PI) * 12.0
-		var d := signf(ar["b"].x - ar["a"].x)
-		# a short white streak behind the arrow
-		draw_rect(Rect2(round(q.x - (20 if d > 0 else -8)), round(q.y), 12, 1), Color(1, 1, 1, 0.35))
-		draw_rect(Rect2(round(q.x - (8 if d > 0 else 0)), round(q.y), 8, 1), Color("#c9a26b"))
-		draw_rect(Rect2(round(q.x + (0 if d > 0 else -2)), round(q.y) - 1, 2, 3), Color.WHITE)
+		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
+## How long an arrow stays stuck where it landed, shaking, before it goes.
+const ARROW_STICK := 0.4
+const ARROW_ARC := 12.0
+
+func _arrow_at(ar: Dictionary, k: float) -> Vector2:
+	var q: Vector2 = ar["a"].lerp(ar["b"], k)
+	q.y -= sin(k * PI) * ARROW_ARC
+	return q
+
+## An arrow in flight: almost one frame of travel, so it is drawn as a long
+## smear along its arc, nose along the path. When it lands it sticks and
+## shivers (the follow-through), then fades.
+func _draw_arrow(ar: Dictionary) -> void:
+	var age: float = t - ar["t0"]
+	var dur: float = ar["d"]
+	var k := minf(1.0, age / dur)
+	var q := _arrow_at(ar, k)
+	var span: Vector2 = ar["b"] - ar["a"]
+	var tg := (span + Vector2(0, -ARROW_ARC * PI * cos(k * PI))).normalized()
+	var al := 1.0
+	if age > dur:
+		# stuck: the tail wags round the point, less and less
+		var s := (age - dur) / ARROW_STICK
+		tg = tg.rotated(sin(s * 34.0) * 0.45 * pow(1.0 - s, 1.5))
+		al = 1.0 - smoothstep(0.7, 1.0, s)
+	else:
+		# the smear: the path just flown, fading back to the bow
+		var k0 := maxf(0.0, k - 0.45)
+		for i in 6:
+			var u0 := lerpf(k0, k, float(i) / 6.0)
+			var u1 := lerpf(k0, k, float(i + 1) / 6.0)
+			var a0 := _arrow_at(ar, u0)
+			var a1 := _arrow_at(ar, u1)
+			draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	var tail := q - tg * 9.0
+	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
+	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
+	var sd := Vector2(-tg.y, tg.x)
+	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
+	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
