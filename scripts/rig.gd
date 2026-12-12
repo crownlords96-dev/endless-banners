@@ -347,6 +347,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_nocked = false
 	_sk = -1.0
 	_snap = 0.0
+	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -536,6 +537,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_nocked = false
 	_sk = -1.0
 	_snap = 0.0
+	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
 	_wt.clear()
@@ -746,9 +748,15 @@ func _bow_shot(k: float) -> void:
 	_hold = k > 0.3 and k < LOOSE
 	_nocked = k > 0.3 and k < LOOSE
 	_sk = k
-	if k >= LOOSE and k < LOOSE + 0.22:
-		var q := (k - LOOSE) / 0.22
-		_snap = sin(q * 26.0) * (1.0 - q)
+	if k >= LOOSE and k < LOOSE + 0.3:
+		# the string shivers after the loose, the limbs shaking with it
+		var q := (k - LOOSE) / 0.3
+		_snap = sin(q * 30.0) * pow(1.0 - q, 1.6)
+	else:
+		_snap = 0.0
+	# the limbs bend as the string is drawn, and spring back on the loose
+	var draw := smoothstep(0.32, 0.56, k) if k < LOOSE else 0.0
+	_flex(draw - 0.45 * _snap)
 	# braced while aiming
 	var e := smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.8, 1.0, k))
 	# feet planted straight under the body, only a slight lean
@@ -825,6 +833,13 @@ func _prep_bow(tex: Texture2D) -> void:
 	move_child(_layer, (parts["weapon"]["spr"] as Node).get_index())
 	_layer.draw.connect(_draw_string)
 
+## Bend the bow: drawn (1) it grows deeper and a little shorter, so its tips
+## come in towards the string; below 0 it is flung the other way.
+func _flex(f: float) -> void:
+	if kind != "bow" or not parts.has("weapon"):
+		return
+	(parts["weapon"]["spr"] as Sprite2D).scale = Vector2(1.0 + 0.3 * f, 1.0 - 0.09 * f)
+
 func _bow_pt(p: Vector2) -> Vector2:
 	var spr: Sprite2D = parts["weapon"]["spr"]
 	return spr.transform * (p + spr.offset)
@@ -847,12 +862,26 @@ func _draw_string() -> void:
 	var hand := _hand_pt()
 	_trails(hand, top)
 	var n := mid
+	var w := maxf(1.2, ln / 150.0)
 	if _hold:
 		n = hand
+		_layer.draw_polyline(PackedVector2Array([top, n, bot]), _str["col"], w, true)
 	elif _snap != 0.0:
-		n = mid + (mid - grip).normalized() * _snap * ln * 0.04
-	var w := maxf(1.2, ln / 150.0)
-	_layer.draw_polyline(PackedVector2Array([top, n, bot]), _str["col"], w, true)
+		# a shivering string bows in a curve, through and past the bow
+		var nd := (mid - grip).normalized()
+		var pts := PackedVector2Array()
+		for i in 13:
+			var t := float(i) / 12.0
+			pts.append(top.lerp(bot, t) + nd * _snap * ln * 0.11 * sin(t * PI))
+		_layer.draw_polyline(pts, _str["col"], w, true)
+		# a faint ghost of the string's last swing
+		var gpts := PackedVector2Array()
+		for i in 13:
+			var t := float(i) / 12.0
+			gpts.append(top.lerp(bot, t) - nd * _snap * ln * 0.08 * sin(t * PI))
+		_layer.draw_polyline(gpts, Color(_str["col"], 0.3 * absf(_snap)), w, true)
+	else:
+		_layer.draw_polyline(PackedVector2Array([top, n, bot]), _str["col"], w, true)
 	if _sk > 0.1 and _sk <= 0.3:
 		# the arrow just pulled from the quiver rides in the hand, point first
 		var fa: Sprite2D = parts["farm_b"]["spr"]
