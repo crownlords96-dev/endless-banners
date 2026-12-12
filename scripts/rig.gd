@@ -1484,25 +1484,28 @@ func _flow_tick() -> void:
 var _dust := 0.0     # slide dust 0..1, behind the front foot
 var _dust_t := 0.0
 
-## Slide (from Yahya's slide/roll/dash sheet): one frame to prepare (drop
-## low, lean in), a short loop on the ground (leaning back, front leg out,
-## back leg tucked, a hand trailing, a little shudder), then two frames to
-## recover, overshooting forward before the idle. Dust and speed streaks
+## Slide (from Yahya's slide/roll/dash sheet), feet first the way it faces:
+## one frame to prepare (drop low, already leaning back), a short loop
+## almost lying on the ground (back hand planted behind, weapon arm up for
+## balance, front leg straight along the ground, back leg tucked, a small
+## shudder), then two frames to recover: sit up over bent knees, then rise
+## overshooting forward before the idle. Dust and speed streaks
 ## while it slides. Returns (dx, lift).
 func _slide(k: float, time: float) -> Vector2:
 	var keys := [
 		[0.0] + IDLE_ROW,
-		[0.12, 0.45, -0.2, -0.6, -0.9, 0.6, -0.5, -0.9, 1.2, 0.3, 1.1, 4.0, 0.0],
-		[0.22, -0.78, 0.45, -1.1, -0.6, 0.95, -0.2, -1.5, 0.05, -0.5, 1.95, 10.0, 0.0],
-		[0.62, -0.7, 0.4, -1.0, -0.65, 0.9, -0.2, -1.45, 0.08, -0.45, 1.9, 12.0, 0.0],
-		[0.78, 0.25, 0.05, -0.5, -1.0, 0.3, -0.6, -1.1, 1.3, 0.2, 1.0, 9.0, 0.0],
-		[0.90, 0.14, 0.0, -0.4, -1.0, 0.25, -0.5, -0.25, 0.35, 0.25, 0.2, 4.0, 0.0],
+		[0.10, -0.4, 0.25, -1.3, -0.6, 0.5, -0.2, -1.0, 1.3, -0.1, 1.7, 6.0, 0.0],
+		[0.20, -1.2, 0.6, -2.2, -0.4, 1.0, 0.0, -1.5, 0.05, -1.25, 2.6, 12.0, 0.0],
+		[0.60, -1.15, 0.55, -2.15, -0.45, 0.95, 0.0, -1.47, 0.08, -1.2, 2.6, 14.0, 0.0],
+		[0.75, -0.25, 0.15, -1.0, -0.8, 0.4, -0.3, -1.35, 1.6, -0.9, 2.4, 10.0, 0.0],
+		[0.88, 0.2, 0.0, -0.5, -1.0, 0.2, -0.5, -0.6, 0.8, 0.15, 0.5, 6.0, 0.0],
 		[1.0] + IDLE_ROW,
 	]
 	_flat = true
+	_quiet = true
 	_arms_idle(0.0, 0.0)
 	var v := _key_at(keys, k)
-	var loop := smoothstep(0.16, 0.24, k) * (1.0 - smoothstep(0.6, 0.7, k))
+	var loop := smoothstep(0.12, 0.2, k) * (1.0 - smoothstep(0.6, 0.7, k))
 	v[0] += sin(time * 55.0) * 0.025 * loop
 	var r := _body_row(v, 1.0)
 	_dust = loop
@@ -1518,6 +1521,7 @@ func _draw_dust() -> void:
 	var sz: Vector2 = info["size"]
 	var pv: Vector2 = info["pivot"]
 	var heel: Vector2 = sh.position + Vector2(0.0, sz.y - pv.y).rotated(sh.rotation)
+	heel.x = minf(heel.x, (parts["torso"]["spr"] as Sprite2D).position.x)   # from where the body rides the ground
 	heel.y = 0.0
 	for i in 9:
 		var ph := fmod(_dust_t * 3.2 + i * 0.37, 1.0)
