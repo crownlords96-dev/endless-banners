@@ -45,6 +45,10 @@ const TREES := {
 	"spears": [
 		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
 		{"id": "cyclone_twirl", "n": "Cyclone Twirl", "tier": 0, "kind": "twirl", "fx": "gold", "el": "", "mult": 0.75, "hits": 4, "cost": 3, "cd": 6.0, "d": "Spin the spear in both hands: three turns that each strike the foe, then snap it forward. Once learned, your hero twirls it after every victory."},
+		{"id": "thunder_pike", "n": "Thunder Pike", "tier": 1, "kind": "beam", "fx": "gold", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Thrust the spear and a bolt of golden lightning flies on down the lane."},
+		{"id": "sun_wheel", "n": "Sun Wheel", "tier": 1, "kind": "spin", "fx": "gold", "el": "fire", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Spin the spear inside a blazing ring of sunlight, hitting all around."},
+		{"id": "heavens_spear", "n": "Heaven's Spear", "tier": 2, "kind": "sky", "fx": "gold", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the spear at the sky and a spear of light falls on the foe. Stuns."},
+		{"id": "dragon_lunge", "n": "Dragon Lunge", "tier": 2, "kind": "dash", "fx": "gold", "el": "fire", "mult": 3.5, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Lunge through the foe as a golden dragon of flame. Stuns."},
 	],
 }
 
