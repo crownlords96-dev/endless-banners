@@ -39,7 +39,7 @@ func _npos(nd: Dictionary) -> Vector2:
 	return _pos(float(nd["x"]), float(nd["y"]))
 
 func _root() -> Vector2:
-	return _pos(ROOT.x, 0.0) + Vector2(0, _r() * 0.4)
+	return _pos(ROOT.x, 0.0)
 
 ## A soft vertical S-curve from a to b.
 func _curve(a: Vector2, b: Vector2) -> PackedVector2Array:
@@ -91,7 +91,7 @@ func _draw() -> void:
 	var rt: Texture2D = _icons.get("root")
 	if rt != null:
 		# the talent core: crowned three-colour gem where every branch starts
-		var rr := r * 1.15
+		var rr := r
 		var pu := 0.5 + 0.5 * sin(_t * 2.5)
 		draw_circle(root, rr * (1.25 + 0.08 * pu), Color(1.0, 0.9, 0.6, 0.10 + 0.08 * pu))
 		draw_circle(root, rr, Color(0.08, 0.09, 0.11))
