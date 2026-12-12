@@ -90,6 +90,8 @@ func _ready() -> void:
 		_autotest("--shots" in args)
 	elif "--moves" in args:
 		_move_frames()
+	elif "--win-frames" in args:
+		_win_frames()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -5140,6 +5142,34 @@ func _move_frames() -> void:
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
 			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
+
+## Dev: each class's victory pose and camera, frames in user://win_frames.
+func _win_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://win_frames")
+	for cls in ["knight", "infantry", "spears", "shooters", "armored"]:
+		Data.wipe()
+		pick_cls = cls
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		close_win()
+		start_battle()
+		battle.p["y"] = battle.e["y"]
+		battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+		battle.e["cd_until"] = battle.t + 60.0
+		await get_tree().create_timer(0.3).timeout
+		battle.e["hp"] = 0
+		battle.e["dead"] = battle.t
+		battle._slowmo()
+		battle._check_end()
+		for n in 66:
+			await get_tree().create_timer(1.0 / 15.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
+		print("WIN ", cls)
+		await get_tree().create_timer(1.5).timeout
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:
