@@ -3439,7 +3439,7 @@ func _autotest(shots: bool) -> void:
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
 	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
-	if spear_ids != ["sunbolt_sweep"] or Moves.can_learn("crescent_tide"):
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl"] or Moves.can_learn("crescent_tide"):
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
@@ -3517,6 +3517,26 @@ func _autotest(shots: bool) -> void:
 		await get_tree().process_frame
 	if int(battle.e["hp"]) >= hp_sp:
 		push_error("Sunbolt Sweep did no damage")
+	# Cyclone Twirl: the spear spun in both hands, then the victory twirl
+	Moves.learn("cyclone_twirl")
+	if Moves.rank("cyclone_twirl") != 1 or not Moves.equipped().has("cyclone_twirl"):
+		push_error("Cyclone Twirl not learned/equipped: %s" % str(Moves.equipped()))
+	start_battle()
+	battle.p["en"] = 5
+	battle.p["x"] = battle.e["x"] - 30.0
+	battle.p["y"] = battle.e["y"]
+	battle.e["cd_until"] = battle.t + 30.0
+	render_all()
+	await get_tree().create_timer(0.3).timeout
+	battle.e["hp"] = int(battle.e["hp"]) * 20   # four hits must not end the fight before the check
+	var hp_tw: int = battle.e["hp"]
+	battle.do_turn("m1" if battle.move_of("m1").get("id", "") == "cyclone_twirl" else "m2")
+	await get_tree().create_timer(0.6).timeout
+	await _shot("39_move_cyclone_twirl", shots)
+	while battle.busy:
+		await get_tree().process_frame
+	if int(battle.e["hp"]) >= hp_tw:
+		push_error("Cyclone Twirl did no damage")
 	Data.S["cls"] = keep_cls
 	start_battle()
 	battle.p["en"] = 5

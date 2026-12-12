@@ -719,6 +719,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 2.0 and dy <= DEPTH_HIT * 1.8
 		"charge":
 			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
+		"twirl":
+			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
 
 ## Interrupt the foe: its wind-up is cancelled and it stands dazed for s seconds.
@@ -746,8 +748,11 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	var old_el := String(a.get("el", ""))
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
-	if kind == "charge":
-		await _charge_move(a, tg, mv, mult)
+	if kind == "charge" or kind == "twirl":
+		if kind == "charge":
+			await _charge_move(a, tg, mv, mult)
+		else:
+			await _twirl_move(a, tg, mv, mult)
 		a["el"] = old_el
 		a["mp"] = {}
 		cur_act = ""
@@ -881,6 +886,29 @@ func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) ->
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 	await _wait(CHARGE_T * (1.0 - done))
+
+## Cyclone Twirl (Rig.move_pose("twirl")): the spear spins three times (k
+## 0.12..0.74), one hit per turn, then snaps forward at k 0.84 for the last.
+const TWIRL_T := 1.5
+func _twirl_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	a["mp"] = {"n": "twirl", "t0": t, "d": TWIRL_T}
+	Sfx.play("dodge")
+	var done := 0.0
+	for hk in [0.29, 0.5, 0.7, 0.84]:
+		await _wait(TWIRL_T * (hk - done))
+		done = hk
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		a["face"] = _dir_to(a, tg)
+		Sfx.play("swing")
+		var last: bool = hk > 0.8
+		shake = maxf(shake, 5.0 if last else 2.5)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult * (1.6 if last else 1.0), true)
+			_impact(tg, r)
+		elif last:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(TWIRL_T * (1.0 - done))
 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
@@ -1388,7 +1416,11 @@ func _process(delta: float) -> void:
 		elif ft >= 0.0 and ft < 0.3:
 			s.pose("hit", ft / 0.3, t)
 		elif other["hp"] <= 0:
-			s.pose("cheer", 0.0, t)
+			if u["side"] == "p" and Data.S != null and String(Data.S["cls"]) == "spears" and Moves.rank("cyclone_twirl") > 0 and s.rig != null and s.rig.visible:
+				# Cyclone Twirl learned: the spear is twirled in victory
+				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
+			else:
+				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
 			s.pose("walk", 0.0, t)
 		else:
