@@ -50,6 +50,7 @@ var path: Array = []
 var goal := ""
 var dir := 1
 var walk_t := 0.0
+var face := "side" # hero seen from the side, the front or the back
 var moving := false
 var near := ""
 var step_t := 0.0
@@ -296,6 +297,11 @@ func _move(delta: float) -> void:
 		if free_at(ny): hero.y = ny.y
 		if absf(v.x) > 0.2:
 			dir = 1 if v.x > 0 else -1
+		# mostly up or down: show the hero from the back or the front
+		if absf(v.y) > absf(v.x) * 1.2:
+			face = "back" if v.y < 0 else "front"
+		elif absf(v.x) > absf(v.y) * 0.8:
+			face = "side"
 		walk_t += delta
 		step_t += delta
 		dust_t += delta * spd
@@ -327,6 +333,7 @@ func _tex(p: String) -> Texture2D:
 	return tex_cache[p]
 
 func _update_hero_sprite() -> void:
+	hero_spr.walk_view = face
 	if Data.S == null:
 		hero_spr.set_texture(Look.unit_art("hero_knight"))
 	else:
@@ -339,7 +346,7 @@ func _update_hero_sprite() -> void:
 		hero_spr.pose("idle", 0.0, Time.get_ticks_msec() / 1000.0)
 	# drawn heroes are taller, so the village shows them a little smaller
 	var hs := 0.8
-	hero_spr.place(round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0)
+	hero_spr.place(round(hero.x * TS - 0.5) - 7.0 * hs, round(hero.y * TS) - 2.0 - 24.0 * hs + bob, hs, dir < 0 and face == "side")
 
 ## NPCs breathe, and turn to face the hero when he comes close.
 func _update_npcs() -> void:

@@ -54,6 +54,9 @@ var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
 var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
+## side (profile, battle) or front / back (village walk views, see _pose_fb)
+var view := "side"
+var _sy := {}        # front/back views: part -> height scale (foreshortening)
 var _flat := false   # lying or kneeling: the lowest body point sits on the ground
 var _quiet := false  # no motion smear (falls, deaths)
 var _drop := {}      # dropped items: name -> [u 0..1, ground x, rotation, squash]
@@ -76,6 +79,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
 	size = float(d.get("size", 1.0))
+	view = String(d.get("view", "side"))
+	_sy.clear()
 	for p in d["parts"]:
 		var s := Sprite2D.new()
 		s.texture = tex
@@ -87,7 +92,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		s.offset = -pv
 		var n := String(p["n"])
-		if n.ends_with("_b") or n == "shield":
+		if view == "side" and (n.ends_with("_b") or n == "shield"):
 			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
 		if DYN.has(n):
 			_flow_setup(s, Rect2(r[0], r[1], r[2], r[3]), pv, DYN[n], tex)
@@ -121,7 +126,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_layer = null
 	_smoke = null
 	_hands.clear()
-	if kind == "bow" and parts.has("weapon"):
+	if view != "side":
+		pass # walk views: plain pictures, no bowstring / spear layers
+	elif kind == "bow" and parts.has("weapon"):
 		_prep_bow(tex)
 	elif kind == "spear" and parts.has("weapon"):
 		_layer = Node2D.new()
@@ -303,13 +310,13 @@ func _solve(root_pos: Vector2) -> Dictionary:
 		else:
 			var pw: Array = w[par]
 			var pinfo: Dictionary = parts[par]
-			var rel: Vector2 = (info["at"] - pinfo["pivot"]).rotated(pw[1])
+			var rel: Vector2 = ((info["at"] - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
 				aa = float(_wt[n]) - pw[1]
-			elif n == "weapon" and kind == "sword":
+			elif n == "weapon" and kind == "sword" and view == "side":
 				aa += GRIP_REL
-			if kind == "sword":
+			if kind == "sword" and view == "side":
 				if n == "farm_f" and _wt.has("weapon"):
 					# the wrist bends only so far: turn the forearm so the blade
 					# leaves the fist across it, never along the arm
@@ -404,6 +411,9 @@ func _arms_idle(s: float, br: float) -> void:
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
 func pose(a: String, k: float, time: float) -> void:
+	if view != "side":
+		_pose_fb(a, time)
+		return
 	_hold = false
 	_nocked = false
 	_sk = -1.0
@@ -2178,3 +2188,66 @@ func _draw_dust() -> void:
 		var ln := (90.0 + 50.0 * float((j * 7) % 3)) * size
 		var x2 := tor.position.x - 70.0 * size - fmod(_dust_t * 900.0 + j * 41.0, 60.0) * size
 		_clang_node.draw_line(Vector2(x2, y2), Vector2(x2 - ln, y2), Color(1, 1, 1, 0.28 * _dust), 4.0 * size)
+
+# ---------------- front / back walk views (village) ----------------
+## Seen from the front or the back, limbs cannot swing in the screen plane.
+## A leg that steps is lifted by foreshortening: thigh and shin get shorter
+## (the knee comes toward or away from the camera), the body bobs, the arms
+## counter-swing a little and the weapon hangs at the side. 4 key frames
+## like a classic 3/4 top-down walk: pass, left up, pass, right up.
+const FB_FRAMES := 4
+func _pose_fb(a: String, time: float) -> void:
+	for n in ang:
+		ang[n] = 0.0
+	_wt.clear()
+	_sy.clear()
+	_drop.clear()
+	var bob := 0.0
+	var fwd_f := 0.0 # how far the weapon-side leg is lifted (0..1)
+	var fwd_b := 0.0
+	if a == "walk":
+		var u := fposmod(time * 10.5 / TAU, 1.0)
+		var fr := int(u * FB_FRAMES) % FB_FRAMES
+		# frames 0 and 2 = passing, 1 = left leg up, 3 = right leg up
+		match fr:
+			1:
+				fwd_b = 1.0
+			3:
+				fwd_f = 1.0
+		bob = -6.0 if fr == 1 or fr == 3 else 0.0
+	elif a == "cheer":
+		bob = -absf(sin(time * 6.0)) * 12.0
+	else:
+		bob = -2.0 * (0.5 + 0.5 * sin(time * 2.4))
+	var flip := -1.0 if view == "front" else 1.0
+	# legs: the stepping one is shorter (foreshortened), the planted one straight
+	_sy["thigh_f"] = 1.0 - 0.22 * fwd_f
+	_sy["shin_f"] = 1.0 - 0.12 * fwd_f
+	_sy["thigh_b"] = 1.0 - 0.22 * fwd_b
+	_sy["shin_b"] = 1.0 - 0.12 * fwd_b
+	# arms swing against the legs: the forward arm looks shorter, turns in a little
+	var arm_f := fwd_b
+	var arm_b := fwd_f
+	_sy["uarm_f"] = 1.0 - 0.1 * arm_f
+	_sy["farm_f"] = 1.0 - 0.14 * arm_f
+	_sy["uarm_b"] = 1.0 - 0.1 * arm_b
+	_sy["farm_b"] = 1.0 - 0.14 * arm_b
+	_a("uarm_f", -flip * (0.1 - 0.05 * arm_f + 0.04 * arm_b))
+	_a("uarm_b", flip * (0.1 - 0.05 * arm_b + 0.04 * arm_f))
+	_a("farm_f", 0.0)
+	_a("farm_b", 0.0)
+	_a("head", 0.0)
+	_a("cape", 0.0)
+	_place_fb(bob)
+
+func _place_fb(bob: float) -> void:
+	var w := _solve(Vector2.ZERO)
+	# stand on the straight (planted) legs at rest
+	var low := ground
+	w = _solve(Vector2(0.0, -low + bob))
+	for n in order:
+		var s: Sprite2D = parts[n]["spr"]
+		s.position = w[n][0]
+		s.rotation = w[n][1]
+		s.scale = Vector2(1.0, float(_sy.get(n, 1.0)))
+	_flow_tick()

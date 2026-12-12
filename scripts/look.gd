@@ -525,6 +525,11 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	tex.set_meta("art_id", aid)
 	if rig_tex != null:
 		tex.set_meta("rig_tex", rig_tex)
+		# village walk views wear the same colours
+		for v in ["f", "b"]:
+			var vid := "%s_%s" % [aid, v]
+			if Rig.has_rig(vid):
+				tex.set_meta("rig_tex_" + v, _rig_art(vid, look, gear, wsk))
 		if blade != "" and ResourceLoader.exists(blade):
 			tex.set_meta("rig_weapon", Treasury.skin_texture(load(blade), wsk))
 	_cache[key] = tex

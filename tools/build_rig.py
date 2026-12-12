@@ -44,12 +44,32 @@ SPECS = {
     "ldr_sable": dict(sig="orb", kind="spear", flip=True, parts=dict(head=(72, 76), torso=(179, 90), cape=(333, 119), uarm_f=(365, 86), uarm_b=(404, 86), farm_f=(35, 256), farm_b=(91, 256), thigh_f=(178, 246), thigh_b=(218, 246), shin_f=(293, 267), shin_b=(385, 254), weapon=(494, 92))),
     "ldr_morvane": dict(sig="reap", kind="hammer", flip=True, grip=0.5, parts=dict(head=(62, 81), torso=(179, 78), cape=(342, 104), uarm_f=(411, 74), uarm_b=(455, 75), farm_f=(26, 253), farm_b=(91, 252), thigh_f=(153, 241), thigh_b=(229, 240), shin_f=(310, 252), shin_b=(360, 252), weapon=(467, 174))),
     "ldr_tharok": dict(sig="quake", kind="hammer", flip=True, neck_at=(72, 128), size=1.08, parts=dict(head=(114, 82), torso=(178, 101), cape=(245, 72), uarm_f=(366, 88), uarm_b=(436, 88), farm_f=(31, 257), farm_b=(95, 257), thigh_f=(161, 250), thigh_b=(234, 248), shin_f=(331, 259), shin_b=(384, 255), weapon=(466, 99))),
+    # village walk views (front = walking toward the camera, back = away);
+    # the character's right hand (farm_f, holds the weapon) is on screen left
+    # in front views and on screen right in back views
+    "hero_knight_f": dict(view="front", kind="sword", parts=dict(head=(65, 85), torso=(182, 97), cape=(296, 92), uarm_f=(386, 84), uarm_b=(470, 84), farm_f=(39, 254), farm_b=(102, 254), thigh_f=(171, 258), thigh_b=(251, 258), shin_f=(320, 259), shin_b=(385, 259), weapon=(457, 245))),
+    "hero_knight_b": dict(view="back", kind="sword", parts=dict(head=(60, 85), torso=(169, 92), cape=(292, 95), uarm_f=(388, 85), uarm_b=(467, 85), farm_f=(36, 266), farm_b=(104, 266), thigh_f=(176, 265), thigh_b=(255, 265), shin_f=(331, 266), shin_b=(403, 266), weapon=(475, 252))),
+    "hero_infantry_f": dict(view="front", kind="sword", parts=dict(head=(61, 88), torso=(174, 93), shield=(294, 94), uarm_f=(391, 78), uarm_b=(478, 78), farm_f=(30, 266), farm_b=(101, 266), thigh_f=(175, 260), thigh_b=(253, 260), shin_f=(326, 261), shin_b=(399, 261), weapon=(470, 259))),
+    "hero_spears_f": dict(view="front", kind="spear", grip=0.6, wscale=1.5, parts=dict(head=(60, 85), torso=(170, 93), cape=(288, 78), uarm_f=(379, 89), uarm_b=(438, 89), farm_f=(37, 259), farm_b=(108, 259), thigh_f=(179, 256), thigh_b=(258, 256), shin_f=(335, 260), shin_b=(403, 260), weapon=(486, 172))),
+    "hero_armored_f": dict(view="front", kind="hammer", size=1.06, parts=dict(head=(53, 85), torso=(164, 95), cape=(285, 104), uarm_f=(385, 86), uarm_b=(466, 86), farm_f=(27, 257), farm_b=(92, 257), thigh_f=(159, 250), thigh_b=(230, 250), shin_f=(303, 263), shin_b=(371, 263), weapon=(457, 247))),
+    "hero_infantry_b": dict(view="back", kind="sword", parts=dict(head=(65, 85), torso=(177, 88), shield=(297, 90), uarm_f=(395, 79), uarm_b=(476, 80), farm_f=(37, 257), farm_b=(103, 257), thigh_f=(172, 258), thigh_b=(253, 258), shin_f=(327, 262), shin_b=(399, 262), weapon=(470, 255))),
+    "hero_spears_b": dict(view="back", kind="spear", grip=0.6, wscale=1.5, parts=dict(head=(59, 86), torso=(165, 95), cape=(286, 93), uarm_f=(383, 86), uarm_b=(458, 86), farm_f=(39, 259), farm_b=(109, 259), thigh_f=(179, 257), thigh_b=(254, 257), shin_f=(328, 262), shin_b=(404, 262), weapon=(475, 216))),
+    "hero_armored_b": dict(view="back", kind="hammer", size=1.06, parts=dict(head=(54, 83), torso=(160, 94), cape=(287, 100), uarm_f=(396, 84), uarm_b=(475, 84), farm_f=(33, 259), farm_b=(94, 259), thigh_f=(163, 248), thigh_b=(228, 248), shin_f=(304, 261), shin_b=(370, 261), weapon=(455, 247))),
+    "hero_shooters_f": dict(view="front", kind="bow", parts=dict(head=(72, 86), torso=(201, 91), quiver=(304, 95), uarm_f=(387, 86), uarm_b=(472, 86), farm_f=(31, 260), farm_b=(103, 260), thigh_f=(173, 262), thigh_b=(250, 262), shin_f=(323, 262), shin_b=(394, 262), weapon=(456, 247))),
+    "hero_shooters_b": dict(view="back", kind="bow", parts=dict(head=(70, 88), torso=(198, 86), quiver=(302, 86), uarm_f=(379, 81), uarm_b=(469, 81), farm_f=(34, 256), farm_b=(104, 256), thigh_f=(172, 251), thigh_b=(247, 251), shin_f=(321, 261), shin_b=(395, 261), weapon=(451, 247))),
     "npc_merchant": dict(kind="potion", hip=0.5, parts=dict(head=(67, 91), torso=(191, 101), pack=(327, 103), uarm_f=(425, 96), uarm_b=(481, 96), farm_f=(37, 267), farm_b=(96, 267), thigh_f=(160, 266), thigh_b=(225, 266), shin_f=(306, 267), shin_b=(387, 267), weapon=(461, 265))),
 }
 
 # back to front
 ORDER = ["pack", "quiver", "cape", "uarm_b", "farm_b", "thigh_b", "shin_b", "thigh_f", "shin_f",
          "head", "torso", "shield", "uarm_f", "weapon", "farm_f"]
+# front / back views: what is drawn over what
+ORDER_VIEW = {
+    "front": ["cape", "quiver", "pack", "thigh_b", "shin_b", "thigh_f", "shin_f", "uarm_b", "uarm_f", "torso", "head",
+              "farm_b", "shield", "weapon", "farm_f"],
+    "back": ["thigh_b", "shin_b", "thigh_f", "shin_f", "torso", "pack", "quiver", "cape", "weapon", "shield",
+             "uarm_b", "farm_b", "uarm_f", "farm_f", "head"],
+}
 GRIP = {"sword": None, "spear": 0.42, "hammer": 0.4, "bow": 0.5, "potion": 0.45}
 
 
@@ -138,6 +158,22 @@ def build(rid, sp):
             J[name] = ((mid_x(m, h * 0.88, h), h * 0.9), {})
             if "neck_at" in sp:  # plumes/hair that hang below the chin: the neck point on the sheet
                 J[name] = ((sp["neck_at"][0] - offs[name][0], sp["neck_at"][1] - offs[name][1]), {})
+        elif name == "torso" and sp.get("view", "side") != "side":
+            hip = sp.get("hip", 0.8)
+            # the right side of the body is on screen left when it faces us
+            fs = -1 if sp["view"] == "front" else 1
+            # shoulders at the widest row of the chest (not the collar)
+            band = [np.nonzero(m[y])[0] for y in range(int(h * 0.08), int(h * 0.3))]
+            band = [rw for rw in band if len(rw)]
+            wide = max(band, key=lambda rw: rw[-1] - rw[0]) if band else np.array([0, w - 1])
+            l, r = wide[0], wide[-1]
+            cx = (l + r) / 2
+            half = (r - l) / 2
+            J[name] = ((cx, h * hip), {
+                "neck": (mid_x(m, 0, h * 0.06), h * 0.05),
+                "shoulder_f": (cx + fs * half * 0.97, h * 0.12), "shoulder_b": (cx - fs * half * 0.97, h * 0.12),
+                "hip_f": (cx + fs * w * 0.17, h * hip), "hip_b": (cx - fs * w * 0.17, h * hip),
+                "back": (cx, h * 0.04)})
         elif name == "torso":
             hip = sp.get("hip", 0.62)
             rows = np.nonzero(m[int(h * 0.28)])[0]
@@ -179,7 +215,7 @@ def build(rid, sp):
                 gy = guard * 0.62
             else:
                 gy = h * GRIP[kind]
-            if kind == "bow":
+            if kind == "bow" and sp.get("view", "side") == "side":
                 xs = np.nonzero(m[int(gy)])[0]
                 gx = float(xs.max() - 3) if len(xs) else w / 2
             else:
@@ -192,7 +228,8 @@ def build(rid, sp):
               "shin_f": ("thigh_f", "end"), "shin_b": ("thigh_b", "end"),
               "weapon": ("farm_f", "hand"), "shield": ("farm_b", "hand"), "torso": ("", "")}
     # pack into one atlas
-    names = [n for n in ORDER if n in pc]
+    view = sp.get("view", "side")
+    names = [n for n in ORDER_VIEW.get(view, ORDER) if n in pc]
     ims = {n: Image.fromarray(pc[n][0], "RGBA") for n in names}
     W = 512
     x = y = rowh = 0
@@ -206,6 +243,8 @@ def build(rid, sp):
         rowh = max(rowh, im.height)
     atlas = Image.new("RGBA", (W, y + rowh), (0, 0, 0, 0))
     data = {"kind": sp["kind"], "size": sp.get("size", 1.0), "parts": []}
+    if view != "side":
+        data["view"] = view
     if sp.get("sig"):
         data["sig"] = sp["sig"]  # an Ascendant champion's signature strike
     r1 = lambda v: [round(float(v[0]), 1), round(float(v[1]), 1)]
