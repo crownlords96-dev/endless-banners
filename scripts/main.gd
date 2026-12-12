@@ -628,11 +628,7 @@ func _side_btn(icon: String, text: String, cb: Callable, badge := false) -> Butt
 	b.add_theme_constant_override("outline_size", 4)
 	b.custom_minimum_size = Vector2(66, 66)
 	ButtonFx.style(b, "wiggle", "bob" if badge else "")
-	var st := sb("#1b2029cc", "#3a3f4e", 2, 6)
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
-	b.add_theme_stylebox_override("pressed", st)
-	b.add_theme_stylebox_override("focus", st)
+	_bare(b)  # Yahya: every side button is see-through, no panel or border
 	b.pressed.connect(_on_btn.bind(cb))
 	if badge:
 		_badge(b)
@@ -660,7 +656,7 @@ func render_side() -> void:
 	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
 	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
-	side_r.add_child(_bare(_side_btn("res://assets/icons/map.png", "Map", v_map)))
+	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/hero.png", "Style", v_wardrobe))
 	side_r.add_child(_side_btn("res://assets/icons/bag.png", "Bag", _open_bag, Data.S["inv"].size() >= Data.PACKMAX))
