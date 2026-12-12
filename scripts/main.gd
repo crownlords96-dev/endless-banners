@@ -1324,58 +1324,23 @@ func _big_btn(title: String, sub: String, cb: Callable) -> Button:
 	b.add_child(v)
 	return b
 
-## A round frosted button with a white glyph (sound, profile, gift).
-func _round_icon(kind: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(52, 52)
+## A round gold coin button from Yahya's Gemini sheet (sound, profile, gift,
+## gear): assets/icons/round_<kind>.png, and round_<kind>_p.png while held.
+func _round_icon(kind: String, cb: Callable) -> TextureButton:
+	var b := TextureButton.new()
+	b.custom_minimum_size = Vector2(54, 54)
 	b.focus_mode = Control.FOCUS_NONE
-	for st in ["normal", "hover", "pressed", "focus"]:
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color(1, 1, 1, 0.30 if st == "hover" else (0.16 if st == "pressed" else 0.22))
-		s.border_color = Color(1, 1, 1, 0.55)
-		s.set_border_width_all(2)
-		s.set_corner_radius_all(26)
-		s.anti_aliasing = true
-		s.shadow_color = Color(0, 0, 0, 0.18)
-		s.shadow_size = 6
-		if st == "focus":
-			s.draw_center = false
-			s.set_border_width_all(0)
-			s.shadow_size = 0
-		b.add_theme_stylebox_override(st, s)
-	b.set_meta("glyph", kind)
-	b.draw.connect(_draw_glyph.bind(b))
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_normal = tex("res://assets/icons/round_%s.png" % kind)
+	b.texture_pressed = tex("res://assets/icons/round_%s_p.png" % kind)
+	b.draw.connect(_draw_dot.bind(b))
 	b.pressed.connect(_on_btn.bind(cb))
 	return b
 
-func _draw_glyph(b: Button) -> void:
-	var c := b.size * 0.5
-	var w := Color(1, 1, 1, 0.95)
-	match String(b.get_meta("glyph")):
-		"sound_on", "sound_off":
-			var body := PackedVector2Array([c + Vector2(-11, -5), c + Vector2(-5, -5), c + Vector2(2, -11), c + Vector2(2, 11), c + Vector2(-5, 5), c + Vector2(-11, 5)])
-			b.draw_colored_polygon(body, w)
-			if String(b.get_meta("glyph")) == "sound_on":
-				b.draw_arc(c + Vector2(3, 0), 6.0, -0.9, 0.9, 10, w, 2.4, true)
-				b.draw_arc(c + Vector2(3, 0), 11.0, -0.9, 0.9, 14, w, 2.4, true)
-			else:
-				b.draw_line(c + Vector2(6, -5), c + Vector2(14, 5), w, 2.4, true)
-				b.draw_line(c + Vector2(6, 5), c + Vector2(14, -5), w, 2.4, true)
-		"profile":
-			b.draw_circle(c + Vector2(0, -6), 6.5, w)
-			var pts := PackedVector2Array()
-			for i in range(13):
-				var a := PI + PI * float(i) / 12.0
-				pts.append(c + Vector2(cos(a) * 12.0, 13.0 + sin(a) * 10.0))
-			b.draw_colored_polygon(pts, w)
-		"gift":
-			b.draw_rect(Rect2(c + Vector2(-11, -3), Vector2(22, 15)), w)
-			b.draw_rect(Rect2(c + Vector2(-13, -8), Vector2(26, 6)), w)
-			var gap := Color(0.55, 0.5, 0.45, 0.9)
-			b.draw_rect(Rect2(c + Vector2(-1.5, -8), Vector2(3, 20)), gap)
-			b.draw_rect(Rect2(c + Vector2(-11, -2.5), Vector2(22, 1.5)), gap)
-			b.draw_arc(c + Vector2(-5, -10), 4.0, PI * 0.1, PI * 1.9, 10, w, 2.2, true)
-			b.draw_arc(c + Vector2(5, -10), 4.0, -PI * 0.9, PI * 0.9, 10, w, 2.2, true)
+## The red "something waiting" dot on a round button.
+func _draw_dot(b: Control) -> void:
 	if b.get_meta("dot", false):
 		b.draw_circle(Vector2(b.size.x - 7, 7), 7.0, Color("#ff3b3b"))
 		b.draw_arc(Vector2(b.size.x - 7, 7), 7.0, 0, TAU, 16, Color(1, 1, 1, 0.9), 1.5, true)
