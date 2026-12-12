@@ -85,9 +85,9 @@ func _mk(parts: Array) -> AudioStreamWAV:
 	w.data = bytes
 	return w
 
-## Recorded-style battle sounds in assets/sfx/<name>_<n>.ogg (tools/make_sfx.py),
-## BANK_VARS takes each; play() picks one at random with a small pitch change so
-## repeated hits never sound the same.
+## Battle sounds in assets/sfx/<name>_<n>.ogg, generated with Higgsfield (ElevenLabs,
+## trimmed + peak-normalised), 1-3 takes each; play() picks one at random with a small
+## pitch change so repeated hits never sound the same.
 const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
 	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop"]
 const BANK_VARS := 3
@@ -98,9 +98,9 @@ func _load_bank() -> void:
 	for n in BANK:
 		var arr: Array = []
 		for v in BANK_VARS:
-			var st = load("res://assets/sfx/%s_%d.ogg" % [n, v + 1])
-			if st != null:
-				arr.append(st)
+			var path := "res://assets/sfx/%s_%d.ogg" % [n, v + 1]
+			if ResourceLoader.exists(path):
+				arr.append(load(path))
 		if not arr.is_empty():
 			bank[n] = arr
 
