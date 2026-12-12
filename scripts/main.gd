@@ -105,20 +105,20 @@ func _ready() -> void:
 # Glass UI palette: older colours used across the screens map onto it here,
 # so every window, button and card picks up the new look in one place.
 const GLASS := {
-	# windows and cards: light frosted glass (the overlay behind windows blurs the scene)
-	"#1b2029": "#ffffff1f", "#1b2029e6": "#ffffff1c", "#1b2029cc": "#ffffff1a",
-	"#141821": "#ffffff14", "#0b0e14": "#00000033", "#0b0e14cc": "#00000029",
-	"#22283a": "#ffffff33", "#1c2230": "#ffffff12", "#0e1118": "#0000002e", "#101218": "#00000026",
-	"#2c3342": "#ffffff26", "#38405a": "#ffffff38", "#222838": "#ffffff18", "#22262e": "#ffffff0d",
-	"#2a2018": "#ffffff14", "#2a1a14": "#ffffff14",
-	"#46506a": "#ffffff3d", "#3a3f4e": "#ffffff29", "#56607a": "#ffffff52", "#6a7490": "#ffffff80",
-	"#2a2e38": "#ffffff14", "#6b4423": "#ffffff3d", "#a8713a": "#bfe4ff", "#3a4a40": "#ffffff29",
+	# windows and cards: translucent brown with gold rims (Yahya, Dec 12)
+	"#1b2029": "#2a170a59", "#1b2029e6": "#2a170a55", "#1b2029cc": "#2a170a4d",
+	"#141821": "#2a170a40", "#0b0e14": "#1a0d0466", "#0b0e14cc": "#1a0d0455",
+	"#22283a": "#5a3a1e80", "#1c2230": "#2a170a33", "#0e1118": "#1a0d045c", "#101218": "#1a0d044d",
+	"#2c3342": "#5a3a1ecc", "#38405a": "#6e4826dd", "#222838": "#3f2612cc", "#22262e": "#2a170a40",
+	"#2a2018": "#2a170a40", "#2a1a14": "#2a170a40",
+	"#46506a": "#c9973e99", "#3a3f4e": "#a8701e88", "#56607a": "#d9a84e", "#6a7490": "#f2c14e",
+	"#2a2e38": "#2a170a40", "#6b4423": "#c9973e99", "#a8713a": "#f2c14e", "#3a4a40": "#a8701e88",
 	# main buttons: sky blue
 	"#c8432f": "#2e9bffe6", "#ff8a6a": "#a8dcff", "#d85540": "#47a9ff", "#ffa080": "#cdeaff",
-	"#a8321f": "#1f7fe0", "#4a2a26": "#ffffff12", "#6a4a40": "#ffffff29",
+	"#a8321f": "#1f7fe0", "#4a2a26": "#2a170a40", "#6a4a40": "#a8701e66",
 	# confirm buttons: mint
 	"#2f7a52": "#21b487e6", "#6fd09a": "#9ff2d6", "#3a8a60": "#2fc79a", "#8fe0aa": "#c2f8e6",
-	"#256644": "#1a9673", "#22302a": "#ffffff12",
+	"#256644": "#1a9673", "#22302a": "#2a170a40",
 }
 const GLOW_BORDERS := ["#a8dcff", "#cdeaff", "#9ff2d6", "#c2f8e6", "#f2b03a", "#bfe4ff"]
 
@@ -269,7 +269,7 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func head(text: String, size := 22, col := Color("#e6dcff")) -> Label:
+func head(text: String, size := 22, col := Color("#ffe7a8")) -> Label:
 	var l := lbl(text.to_upper(), size, col, F_HEAD_B)
 	# 3-slice: window titles sit on a ribbon, sub-headings on a gem divider
 	if size >= 20:
