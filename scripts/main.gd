@@ -3162,7 +3162,26 @@ func _update_fx() -> void:
 		for i in 60:
 			fx_parts.append(Vector3(randf(), randf(), randf()))
 
+## Village side buttons fade out while the hero walks, and come back once
+## he has stood still for SIDE_BACK seconds.
+const SIDE_FADE := 0.22
+const SIDE_BACK := 5.0
+var _still := 99.0
+
+func _fade_sides(delta: float) -> void:
+	if side_l == null or side_r == null:
+		return
+	var walking: bool = hub != null and is_instance_valid(hub) and hub.visible and bool(hub.get("moving"))
+	_still = 0.0 if walking else _still + delta
+	var want := SIDE_FADE if _still < SIDE_BACK else 1.0
+	# quick fade out, slower fade back in
+	var rate := 6.0 if want < side_l.modulate.a else 2.5
+	var a := move_toward(side_l.modulate.a, want, rate * delta)
+	side_l.modulate.a = a
+	side_r.modulate.a = a
+
 func _process(delta: float) -> void:
+	_fade_sides(delta)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
@@ -3741,6 +3760,12 @@ func _autotest(shots: bool) -> void:
 		hub.face = fc
 		await get_tree().create_timer(0.3).timeout
 		await _shot("03b_village_" + fc, shots)
+	hub.face = "side"
+	# walking with the joystick fades the side buttons
+	hub.joy.vec = Vector2(0.0, 1.0)
+	await get_tree().create_timer(0.6).timeout
+	await _shot("03c_village_walking", shots)
+	hub.joy.vec = Vector2.ZERO
 	hub.face = "side"
 	sel = str(Data.S["eq"]["weapon"]["id"])
 	v_smith()
