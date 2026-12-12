@@ -2823,7 +2823,8 @@ func v_skills() -> void:
 	rr.add_child(btn("Back", v_hero, "alt"))
 	if Meta.points_spent() > 0:
 		var c := Meta.reset_cost()
-		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
+		var rl := "Reset skills · Free once" if Meta.free_reset() else "Reset skills · %d gold" % c
+		rr.add_child(btn(rl, _reset_skills, "gold" if Meta.free_reset() else "alt", int(Data.S["gold"]) < c))
 	add(rr)
 
 ## Top banner of the skills window: the class strike icon beside the title,
@@ -2998,9 +2999,10 @@ func _learn_web(id: String) -> void:
 func _reset_skills() -> void:
 	if int(Data.S["gold"]) < Meta.reset_cost():
 		return
+	var was_free := Meta.free_reset()
 	Meta.reset_skills()
 	Sfx.play("coin")
-	toast("Skill points returned.")
+	toast("Skill points returned. Your free reset is used: the next one costs gold." if was_free else "Skill points returned.")
 	render_hud()
 	v_skills()
 
@@ -5341,6 +5343,16 @@ func _autotest(shots: bool) -> void:
 		push_error("skill preview wrong: %s" % str(pv))
 	v_skills()
 	await _shot("14_skills", shots)
+	# the first skill reset is free, the next costs gold
+	var rs_sk: Dictionary = Data.S["sk"].duplicate()
+	var rs_gold := int(Data.S["gold"])
+	if not Meta.free_reset() or Meta.reset_cost() != 0:
+		push_error("first skill reset should be free")
+	Meta.reset_skills()
+	if int(Data.S["gold"]) != rs_gold or Meta.free_reset() or Meta.reset_cost() <= 0 or Meta.points_spent() != 0:
+		push_error("free skill reset wrong")
+	Data.S["sk"] = rs_sk
+	Data.S.erase("reset_used")
 	Meta.track("win", 9)
 	v_quests()
 	await _shot("15_daily", shots)
