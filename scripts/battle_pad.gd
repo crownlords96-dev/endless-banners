@@ -73,29 +73,29 @@ func _save_place(key: String, at: Vector2) -> void:
 ## Buttons: action, centre, radius. The big Strike sits under the right thumb, the rest on an arc.
 func buttons() -> Array:
 	var vs := get_viewport().get_visible_rect().size
-	var c := Vector2(vs.x - 80.0, vs.y - 96.0)
+	var c := Vector2(vs.x - 78.0, vs.y - 104.0)
 	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0}]
 	var p: Dictionary = _pd()
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
-	var angs := [178.0, 218.0, 258.0, 298.0]
+	var angs := [192.0, 230.0, 268.0, 306.0]
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
-		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 90.0), "r": 29.0})
+		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 106.0), "r": 29.0})
 	# special moves from the move tree (scripts/moves.gd): an outer arc above the ring
 	var mvs: Array = p.get("moves", [])
-	var mangs := [196.0, 234.0]
+	var mangs := [204.0, 242.0]
 	for i in mini(2, mvs.size()):
 		if String(mvs[i]) == "":
 			continue
 		var key := "m%d" % (i + 1)
 		var ma := deg_to_rad(float(mangs[i]))
-		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 162.0), "r": 27.0})
+		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 184.0), "r": 27.0})
 	# the slide: low and left of Strike, near the thumb
-	var sa := deg_to_rad(138.0)
-	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 84.0), "r": 24.0})
-	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 96.0, vs.y - 40.0)), "r": 25.0})
+	var sa := deg_to_rad(146.0)
+	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
+	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
 	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
 	return list
 
