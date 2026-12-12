@@ -355,6 +355,8 @@ func pose(a: String, k: float, time: float) -> void:
 	_quiet = false
 	_drop.clear()
 	_clang = 0.0
+	_dust = 0.0
+	_push = Vector2.ZERO
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -434,6 +436,10 @@ func pose(a: String, k: float, time: float) -> void:
 			lift = r2.y
 		"parry":
 			dx = _parry(clampf(k, 0.0, 1.0))
+		"slide":
+			var r3 := _slide(clampf(k, 0.0, 1.0), time)
+			dx = r3.x
+			lift = r3.y
 		_:
 			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
@@ -528,6 +534,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_quiet = false
 	_drop.clear()
 	_clang = 0.0
+	_dust = 0.0
+	_push = Vector2.ZERO
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -1314,6 +1322,7 @@ var _clang_part := ""
 
 ## The clang of a parried blow: a white-gold star, a ring and sparks.
 func _draw_clang() -> void:
+	_draw_dust()
 	if _clang <= 0.0 or not parts.has(_clang_part):
 		return
 	var info: Dictionary = parts[_clang_part]
@@ -1352,9 +1361,9 @@ func _draw_clang() -> void:
 ## 1 bottom of the part), full weight at, most it can move (part fraction),
 ## flutter].
 const DYN := {
-	"head": [0.6, 0.0, 0.13, 0.6],     # hair, plume
-	"cape": [0.0, 1.0, 0.32, 1.2],
-	"torso": [0.62, 1.0, 0.1, 0.8],    # tunic hem, belt flaps
+	"head": [0.6, 0.0, 0.13, 0.6, 1.0],     # hair (in locks), plume, bangs
+	"cape": [0.0, 1.0, 0.32, 1.2, 0.0],
+	"torso": [0.62, 1.0, 0.1, 0.8, 0.0],    # tunic hem, belt flaps
 }
 const FLOW_PAD := 24.0
 ## Seconds per pose call when set (previews render at a fixed step).
@@ -1370,20 +1379,35 @@ static func _flow() -> Shader:
 		_flow_shader = Shader.new()
 		_flow_shader.code = """
 shader_type canvas_item;
+// Cloth and hair in the wind (after Yahya's fabric/hair wind sheet): the
+// wave starts small at the attached edge and grows, longer and wider, toward
+// the free end; hair moves as separate locks; strong wind gives fast tight
+// ripples, calm air slow wide ones.
 uniform vec4 reg;          // the part's own rect, in texture UV
 uniform vec2 flow;         // how far the loose end trails, in part sizes
-uniform float amp = 0.0;   // flutter
-uniform float y0 = 0.0;
-uniform float y1 = 1.0;
+uniform float amp = 0.0;   // ripple size at the free end
+uniform float y0 = 0.0;    // attached edge
+uniform float y1 = 1.0;    // free end
 uniform float seed = 0.0;
+uniform float locks = 0.0; // 1 = hair: locks out of step, bangs flow
+uniform float wspd = 0.0;  // wind strength 0..1
 varying vec4 vc;
 void vertex() { vc = COLOR; }
 void fragment() {
 	vec2 r = (UV - reg.xy) / reg.zw;
-	float w = clamp((r.y - y0) / (y1 - y0), 0.0, 1.0);
-	w = w * w * (3.0 - 2.0 * w);
-	float wave = sin(r.y * 11.0 - TIME * 8.0 + seed) * amp * w;
-	vec2 sr = r - flow * w - vec2(wave, wave * 0.3);
+	float d = clamp((r.y - y0) / (y1 - y0), 0.0, 1.0);
+	float w = d * d * (3.0 - 2.0 * d);
+	float lane = r.x * 3.0;
+	float lp = locks * (sin(lane * 2.3 + seed) * 1.6 + sin(lane * 5.1) * 0.6);
+	float ls = 1.0 + locks * 0.35 * sin(lane * 1.7 + seed * 0.5);
+	float spd = (3.0 + 10.0 * wspd) * ls;
+	float kk = 4.5 + 8.0 * wspd;
+	float ph = pow(d, 0.65) * kk - TIME * spd + seed + lp;
+	float a = amp * pow(d, 1.6);
+	float wave = sin(ph) * a + sin(ph * 1.9 + 1.3) * a * 0.3;
+	float bang = locks * smoothstep(0.6, 0.85, r.x) * smoothstep(0.12, 0.28, r.y) * (1.0 - smoothstep(0.42, 0.58, r.y));
+	wave += bang * sin(TIME * spd * 0.8 + r.y * 9.0 + seed) * (amp * 0.35 + 0.003);
+	vec2 sr = r - flow * (w + bang * 0.3) - vec2(wave, wave * 0.25);
 	vec4 c = vec4(0.0);
 	if (sr.x >= 0.0 && sr.y >= 0.0 && sr.x <= 1.0 && sr.y <= 1.0) {
 		c = texture(TEXTURE, reg.xy + sr * reg.zw);
@@ -1405,6 +1429,7 @@ func _flow_setup(s: Sprite2D, r: Rect2, pv: Vector2, d: Array, tex: Texture2D) -
 	m.set_shader_parameter("y0", float(d[0]))
 	m.set_shader_parameter("y1", float(d[1]))
 	m.set_shader_parameter("seed", randf() * TAU)
+	m.set_shader_parameter("locks", float(d[4]))
 	s.material = m
 
 ## Springs: each loose end is pushed against the way its part moves (and
@@ -1434,7 +1459,7 @@ func _flow_tick() -> void:
 		if not _sp.has(n):
 			_sp[n] = [Vector2.ZERO, Vector2.ZERO, spr.position]
 		var st: Array = _sp[n]
-		var vel: Vector2 = (spr.position - st[2] + move) / dt
+		var vel: Vector2 = (spr.position - st[2] + move) / dt + _push
 		if vel.length() > 6000.0:
 			vel = Vector2.ZERO          # a jump to a new pose, not motion
 		st[2] = spr.position
@@ -1452,4 +1477,85 @@ func _flow_tick() -> void:
 		st[0] = off
 		st[1] = v
 		m.set_shader_parameter("flow", off)
-		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.012 * absf(wind) * gust + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))
+		var ws := clampf(absf(wind) * gust, 0.0, 1.0)
+		m.set_shader_parameter("wspd", ws)
+		m.set_shader_parameter("amp", float(d[3]) * (0.01 + 0.08 * ws + 0.03 * clampf(lv.length() / 3.0, 0.0, 1.0)))
+
+
+# ---------------- the slide ----------------
+var _dust := 0.0     # slide dust 0..1, behind the front foot
+## Motion the pose itself implies (rig px/s), for hair and cloth: a slide
+## streams them back even where the unit is not really moving (previews).
+var _push := Vector2.ZERO
+var _dust_t := 0.0
+
+## Slide (from Yahya's slide/roll/dash sheet), feet first the way it faces:
+## one frame to prepare (drop low, already leaning back), a short loop
+## almost lying on the ground (both elbows bent in, sword straight up, the
+## left arm folded tighter; front leg straight along the ground, back leg
+## folded flat, a small shudder), then two frames to recover: sit up over bent knees, then rise
+## overshooting forward before the idle. Dust and speed streaks
+## while it slides. Returns (dx, lift).
+func _slide(k: float, time: float) -> Vector2:
+	var keys := [
+		[0.0] + IDLE_ROW,
+		[0.10, -0.4, 0.25, -1.3, -0.6, 0.5, -0.2, -1.0, 1.3, -0.1, 1.7, 6.0, 0.0],
+		[0.20, -1.2, 0.6, -1.25, -1.25, 0.15, -2.1, -1.5, 0.05, -1.25, 2.6, 12.0, 0.0],
+		[0.60, -1.15, 0.55, -1.2, -1.3, 0.1, -2.15, -1.47, 0.08, -1.2, 2.6, 14.0, 0.0],
+		[0.75, -0.25, 0.15, -1.0, -0.8, 0.4, -0.3, -1.35, 1.6, -0.9, 2.4, 10.0, 0.0],
+		[0.88, 0.2, 0.0, -0.5, -1.0, 0.2, -0.5, -0.6, 0.8, 0.15, 0.5, 6.0, 0.0],
+		[1.0] + IDLE_ROW,
+	]
+	_flat = true
+	_quiet = true
+	_arms_idle(0.0, 0.0)
+	var v := _key_at(keys, k)
+	var loop := smoothstep(0.12, 0.2, k) * (1.0 - smoothstep(0.6, 0.7, k))
+	v[0] += sin(time * 55.0) * 0.025 * loop
+	var r := _body_row(v, 1.0)
+	# both elbows bent in, the sword held straight up (the left arm folds
+	# tighter than the sword arm)
+	var up := smoothstep(0.06, 0.2, k) * (1.0 - smoothstep(0.7, 0.9, k))
+	if up > 0.0 and parts.has("weapon"):
+		var w0: float = _wt.get("weapon", -2.1)
+		_w("weapon", lerp_angle(w0, PI + 0.08, up))
+		_wrist = lerpf(_wrist, 0.9, up)
+	# the rush of air: hair streams back, the cape trails low behind, fast
+	var rush := smoothstep(0.06, 0.18, k) * (1.0 - smoothstep(0.62, 0.85, k))
+	_push = Vector2(2600.0 * rush * size, -300.0 * rush * size)
+	if ang.has("cape"):
+		_a("cape", lerpf(ang["cape"], 2.15 + 0.12 * sin(time * 38.0), rush))
+	_dust = loop
+	_dust_t = time
+	return r
+
+## Dust kicked up behind the front heel and speed streaks behind the body.
+func _draw_dust() -> void:
+	if _dust <= 0.0 or not parts.has("shin_f") or not parts.has("torso"):
+		return
+	var info: Dictionary = parts["shin_f"]
+	var sh: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var heel: Vector2 = sh.position + Vector2(0.0, sz.y - pv.y).rotated(sh.rotation)
+	heel.x = minf(heel.x, (parts["torso"]["spr"] as Sprite2D).position.x)   # from where the body rides the ground
+	heel.y = 0.0
+	for i in 9:
+		var ph := fmod(_dust_t * 3.2 + i * 0.37, 1.0)
+		var x := heel.x - ph * 170.0 * size - i * 6.0 * size
+		var y := -ph * (30.0 + 12.0 * float(i % 3)) * size
+		var rad := (10.0 + 26.0 * ph) * size
+		_clang_node.draw_circle(Vector2(x, y), rad, Color(0.86, 0.8, 0.68, 0.45 * (1.0 - ph) * _dust))
+	# grit thrown up by the slide
+	for i in 7:
+		var ph2 := fmod(_dust_t * 2.6 + i * 0.29, 1.0)
+		var px := heel.x - ph2 * (120.0 + 30.0 * float(i % 3)) * size
+		var py := -sin(ph2 * PI) * (40.0 + 15.0 * float(i % 2)) * size
+		var gs := (5.0 + 2.0 * float(i % 3)) * size
+		_clang_node.draw_rect(Rect2(Vector2(px, py) - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, (1.0 - ph2) * _dust))
+	var tor: Sprite2D = parts["torso"]["spr"]
+	for j in 5:
+		var y2 := tor.position.y - (20.0 + 26.0 * j) * size
+		var ln := (90.0 + 50.0 * float((j * 7) % 3)) * size
+		var x2 := tor.position.x - 70.0 * size - fmod(_dust_t * 900.0 + j * 41.0, 60.0) * size
+		_clang_node.draw_line(Vector2(x2, y2), Vector2(x2 - ln, y2), Color(1, 1, 1, 0.28 * _dust), 4.0 * size)

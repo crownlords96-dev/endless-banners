@@ -55,7 +55,9 @@ const SPEED := 62.0       # hero walk speed, game pixels per second
 const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
-const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0}
+const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2}
+const SLIDE_T := 0.55     # the slide pose; the body travels for most of it
+const SLIDE_DIST := 64.0  # game pixels at scale 1
 const COST := {"heavy": 2, "skill": 4, "skill2": 5}
 const WIND := {"strike": 0.62, "heavy": 0.95, "skill": 1.0}
 const COMBO_WINDOW := 2.5 # seconds between moves that still count as one combo
@@ -165,6 +167,8 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["flash"] = -100.0
 	o["dead"] = -1.0
 	o["kd"] = -100.0
+	o["slide_t"] = -100.0
+	o["inv_until"] = -1.0
 	o["kd_d"] = 1.0
 	o["hits"] = 0
 	o["warded"] = false
@@ -521,6 +525,9 @@ func do_turn(act: String) -> void:
 		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
+		return
+	if act == "slide":
+		await _slide()
 		return
 	busy = true
 	turn_no += 1
@@ -1086,6 +1093,8 @@ func _foe_strike() -> void:
 			hit = _in_zone(p, z)
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
+		if hit and t < float(p["inv_until"]):
+			hit = false     # slid under the blow
 		if hit:
 			var r := _dmg(e, p, mult, ig)
 			dealt += r["d"]
@@ -1183,6 +1192,24 @@ func _hero_tick(delta: float) -> void:
 	if not busy:
 		p["face"] = _dir_to(p, e)
 
+## The slide: a fast low dash along the ground (the way the stick points,
+## else away from the foe) that passes under blows for most of its length.
+func _slide() -> void:
+	busy = true
+	p["cool"]["slide"] = t + float(CD["slide"])
+	var dir := -float(_dir_to(p, e))
+	var pv = pad.get("vec") if pad != null else null
+	if pv is Vector2 and absf((pv as Vector2).x) > 0.2:
+		dir = signf((pv as Vector2).x)
+	p["face"] = dir
+	p["slide_t"] = t
+	p["inv_until"] = t + SLIDE_T * 0.75
+	Sfx.play("dodge")
+	await _wait(SLIDE_T * 0.12)
+	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
+	await _wait(SLIDE_T * 0.88)
+	busy = false
+
 ## Slides from _move_to.
 func _move_tick() -> void:
 	for u in [p, e]:
@@ -1210,7 +1237,9 @@ func _bot() -> Vector2:
 				if (vy > 0.0 and float(p["y"]) >= GY + BAND - 1.0) or (vy < 0.0 and float(p["y"]) <= GY + 3.0):
 					vy = -vy
 				var prog := (t - float(e["st_t"])) / float(e["wind"])
-				if prog > 0.6 and can_act("guard"):
+				if prog > 0.7 and can_act("slide"):
+					do_turn("slide")
+				elif prog > 0.6 and can_act("guard"):
 					do_turn("guard")
 				return Vector2(-dir * 0.5, vy).normalized()
 		return Vector2.ZERO
@@ -1332,6 +1361,8 @@ func _process(delta: float) -> void:
 			dy += mo.y
 			if String(mp["n"]) == "spin" and mo == Vector2.ZERO and not s.has_method("move_pose") and int(mk * 10.0) % 2 == 1:
 				fl = not fl
+		elif t - float(u["slide_t"]) < SLIDE_T:
+			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
 			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif k >= 0.0 and k < 1.0:
