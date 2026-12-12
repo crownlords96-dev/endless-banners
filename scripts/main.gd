@@ -1082,7 +1082,7 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", Frames.window())
@@ -1430,9 +1430,10 @@ func _title_sound() -> void:
 func _title_profile() -> void:
 	v_hero()
 
-## The gift opens the village, where the day's login reward pops up.
+## The gift opens the daily rewards window (login calendar, quests, ad gold)
+## over the title; closing it brings the menu back.
 func _title_gift() -> void:
-	_continue()
+	v_quests()
 
 func _help_done(back_to: String) -> void:
 	if Data.S != null and view == "hub" and back_to != "title":
@@ -4762,6 +4763,9 @@ func _autotest(shots: bool) -> void:
 	if Data.S != null:
 		_title_profile()
 		await _shot("01b_title_hero", shots)
+		close_win()
+		_title_gift()
+		await _shot("01d_title_gift", shots)
 		close_win()
 		if panel != "title" or not title_ui.visible:
 			push_error("closing a window on the title did not bring the menu back")
