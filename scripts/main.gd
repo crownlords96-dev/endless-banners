@@ -1057,7 +1057,7 @@ func begin_win(wide := false) -> void:
 	var on_title := panel in ["title", "help", "create", "confirm", "settings"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
-	win.add_theme_stylebox_override("panel", Frames.window())
+	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -1068,6 +1068,22 @@ func begin_win(wide := false) -> void:
 	if panel != fx_panel:
 		fx_panel = panel
 		_win_entrance.call_deferred(panel)
+
+## Yahya: hero creation window = see-through brown with a gold frame (window only, buttons unchanged).
+var _brown_sb: StyleBoxFlat
+func _brown_win() -> StyleBoxFlat:
+	if _brown_sb == null:
+		_brown_sb = StyleBoxFlat.new()
+		_brown_sb.bg_color = Color("#3d2412a8")
+		_brown_sb.border_color = Color("#e0a83a")
+		_brown_sb.set_border_width_all(3)
+		_brown_sb.set_corner_radius_all(12)
+		_brown_sb.set_content_margin_all(22)
+		_brown_sb.content_margin_top = 26
+		_brown_sb.shadow_color = Color(0.08, 0.04, 0.01, 0.55)
+		_brown_sb.shadow_size = 10
+		_brown_sb.shadow_offset = Vector2(0, 4)
+	return _brown_sb
 
 func _relayout_win() -> void:
 	var vc := win.get_parent() as Control
