@@ -683,8 +683,11 @@ func render_hud() -> void:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
 	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
-	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
-	gear.custom_minimum_size = Vector2(40, 40)
+	var gear := ButtonFx.style(btn("", _go_menu, "alt"), "flip") as Button
+	_bare(gear)  # Yahya's gear-and-scroll icon, no panel behind it
+	gear.icon = tex("res://assets/icons/menu.png")
+	gear.expand_icon = true
+	gear.custom_minimum_size = Vector2(44, 44)
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
 	top.add_child(r1)
