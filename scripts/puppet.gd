@@ -20,6 +20,9 @@ const PARTS := [
 
 var parts := {}
 var flipped := false
+## Village walking: "side" (profile), "front" (toward the camera) or "back".
+## Heroes with a front/back rig (hero_<cls>_f / _b) turn to match.
+var walk_view := "side"
 var anim := "idle"
 
 ## Drawn (high-resolution) unit art: one picture, feet at the bottom centre,
@@ -70,6 +73,13 @@ func set_texture(tex: Texture2D) -> void:
 		return
 	var is_art := tex.get_height() >= 128
 	var rid := String(tex.get_meta("art_id", "")) if tex.has_meta("art_id") else ""
+	var turned := false
+	if walk_view != "side" and is_art and rid.begins_with("hero_"):
+		# village walk views: the class's front / back rig (plain colours)
+		var fid := "hero_%s_%s" % [rid.get_slice("_", 1), "f" if walk_view == "front" else "b"]
+		if Rig.has_rig(fid):
+			rid = fid
+			turned = true
 	if is_art and rid != "" and Rig.has_rig(rid):
 		if rig == null:
 			rig = Rig.new()
@@ -79,8 +89,11 @@ func set_texture(tex: Texture2D) -> void:
 				vp.add_child(rig)
 			else:
 				add_child(rig)
-		var rtex: Texture2D = tex.get_meta("rig_tex") if tex.has_meta("rig_tex") else null
-		var wtex: Texture2D = tex.get_meta("rig_weapon") if tex.has_meta("rig_weapon") else null
+		var rtex: Texture2D = tex.get_meta("rig_tex") if tex.has_meta("rig_tex") and not turned else null
+		if turned:
+			var mk := "rig_tex_" + rid.right(1)
+			rtex = tex.get_meta(mk) if tex.has_meta(mk) else null
+		var wtex: Texture2D = tex.get_meta("rig_weapon") if tex.has_meta("rig_weapon") and not turned else null
 		if rig_id != rid or rig_src != rtex or rig_wpn != wtex:
 			rig_id = rid
 			rig_src = rtex

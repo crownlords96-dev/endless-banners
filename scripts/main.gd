@@ -3735,6 +3735,13 @@ func _autotest(shots: bool) -> void:
 	_start_game()
 	await get_tree().create_timer(0.6).timeout
 	await _shot("03_village", shots)
+	# the hero turns to the camera / away when walking down / up
+	close_win()
+	for fc in ["front", "back"]:
+		hub.face = fc
+		await get_tree().create_timer(0.3).timeout
+		await _shot("03b_village_" + fc, shots)
+	hub.face = "side"
 	sel = str(Data.S["eq"]["weapon"]["id"])
 	v_smith()
 	await _shot("04_smith", shots)
