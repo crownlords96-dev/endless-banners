@@ -1422,6 +1422,12 @@ func _create_looks() -> void:
 				var swi := Image.create(12, 12, false, Image.FORMAT_RGBA8)
 				swi.fill(Color(dict[iid][1]))
 				b.icon = ImageTexture.create_from_image(swi)
+			elif kind == "face" or kind == "beard":
+				# medallion portrait above the name (Yahya's Gemini icons, tools/cut_look_icons.py)
+				b.icon = tex("res://assets/icons/%s_%s.png" % [kind, iid])
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.custom_minimum_size = Vector2(104, 0)
 			r.add_child(b)
 		add(r)
 
