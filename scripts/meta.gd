@@ -11,8 +11,9 @@ func points_total() -> int:
 func points_spent() -> int:
 	var n := 0
 	for k in Data.S.get("sk", {}):
-		n += int(Data.S["sk"][k])
-	return n
+		if not String(k).begins_with("w:"):
+			n += int(Data.S["sk"][k])
+	return n + SkillWeb.spent()
 
 func points_free() -> int:
 	return points_total() - points_spent()
