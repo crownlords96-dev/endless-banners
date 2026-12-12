@@ -3580,8 +3580,13 @@ func _sell_from_shop(id: String) -> void:
 func _gold_sword_test(shots: bool) -> void:
 	var gs := "cenotaph"
 	for w in Data.arm_list("infantry"):
-		if String(w["id"]) == gs:
+		if w.get("shop", false):
 			push_error("store sword is in the free sword list")
+	if Data.shop_swords().size() < 3:
+		push_error("store swords missing")
+	for w in Data.shop_swords():
+		if not ResourceLoader.exists(Data.arm_icon(w)):
+			push_error("store sword icon missing: " + String(w["id"]))
 	if Data.arm_price(Data.arm_find(gs)) != 12000:
 		push_error("store sword price is not 12000 gold")
 	var keep := {"cls": Data.S["cls"], "gold": Data.S["gold"], "sword": Data.S.get("sword", ""),
