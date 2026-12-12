@@ -4586,6 +4586,18 @@ func _v_victory(r: Dictionary) -> void:
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
 	if Data.S["loot"] != null:
 		slots.add_child(_vic_slot("chest", "%d item%s" % [Data.S["loot"].size(), "" if Data.S["loot"].size() == 1 else "s"], Color("#c4b5fd"), sz))
+	# the rewards come out of a chest (played once per result; rebuilds skip it)
+	var rc: Control = load("res://scripts/reward_chest.gd").new()
+	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
+	var nums := [int(r["gold"]), int(r["xp"]), Data.S["loot"].size() if Data.S["loot"] != null else 0]
+	var names := ["coins", "gem", "chest"]
+	for i in slots.get_child_count():
+		var sv := slots.get_child(i)
+		var sl := sv.get_child(1) as Label
+		rc.targets.append({"icon": sv.get_child(0), "lbl": sl, "txt": sl.text, "n": nums[i], "tex": tex("res://assets/art/victory/%s.png" % names[i])})
+	rc.done = bool(r.get("chest_seen", false))
+	r["chest_seen"] = true
+	pv.add_child(rc)
 	pv.add_child(slots)
 	_vic_extras(r, pv)
 	var pm := MarginContainer.new()
