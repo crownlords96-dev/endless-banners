@@ -120,6 +120,7 @@ const GLASS := {
 	"#2f7a52": "#21b487e6", "#6fd09a": "#9ff2d6", "#3a8a60": "#2fc79a", "#8fe0aa": "#c2f8e6",
 	"#256644": "#1a9673", "#22302a": "#ffffff12",
 }
+const BTN_INK := Color("#3a2306")
 const GLOW_BORDERS := ["#a8dcff", "#cdeaff", "#9ff2d6", "#c2f8e6", "#f2b03a", "#bfe4ff"]
 
 func sb(bg: String, border: String, bw := 3, pad := 8) -> StyleBoxFlat:
@@ -219,15 +220,18 @@ func _theme() -> Theme:
 	th.default_font_size = 16
 	th.set_stylebox("panel", "PanelContainer", sb("#1b2029", "#46506a"))
 	th.set_color("font_color", "Label", INK)
-	th.set_stylebox("normal", "Button", sb("#c8432f", "#ff8a6a", 2, 10))
-	th.set_stylebox("hover", "Button", sb("#d85540", "#ffa080", 2, 10))
-	th.set_stylebox("pressed", "Button", sb("#a8321f", "#ff8a6a", 2, 10))
-	th.set_stylebox("disabled", "Button", sb("#4a2a26", "#6a4a40", 2, 10))
-	th.set_stylebox("focus", "Button", sb("#00000000", "#f2b03a", 2, 10))
+	# Yahya's gold button theme (Dec 12): gold plate, lit plate on hover, grey when locked
+	th.set_stylebox("normal", "Button", _plate("btn_plate", 24, 18))
+	th.set_stylebox("hover", "Button", _plate("btn_plate_lit", 24, 18))
+	th.set_stylebox("pressed", "Button", _plate("btn_plate_pressed", 24, 18))
+	th.set_stylebox("disabled", "Button", _plate("btn_plate_off", 24, 18))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_font("font", "Button", F_HEAD_B)
 	th.set_font_size("font_size", "Button", 13)
-	th.set_color("font_color", "Button", Color.WHITE)
-	th.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.4))
+	for fc in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color"]:
+		th.set_color(fc, "Button", BTN_INK)
+	th.set_color("font_pressed_color", "Button", Color("#2a1904"))
+	th.set_color("font_disabled_color", "Button", Color("#3e3a30"))
 	th.set_stylebox("normal", "LineEdit", sb("#0b0e14", "#46506a", 2, 10))
 	th.set_stylebox("focus", "LineEdit", sb("#0b0e14", "#f2b03a", 2, 10))
 	th.set_font_size("font_size", "LineEdit", 18)
@@ -301,31 +305,13 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	b.text = text.to_upper()
 	b.custom_minimum_size = Vector2(0, 46)
 	b.disabled = disabled
-	if kind == "alt":
-		b.add_theme_stylebox_override("normal", sb("#2c3342", "#56607a", 2, 10))
-		b.add_theme_stylebox_override("hover", sb("#38405a", "#6a7490", 2, 10))
-		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
-		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
-	elif kind == "gold":
-		# gold plate from Yahya's Gemini art: normal, pressed and locked states
+	# every kind wears the gold plate; main actions (red / grn / gold) show the lit
+	# plate, secondary ones (alt) the plain plate until hovered
+	var lit := kind != "alt"
+	b.add_theme_stylebox_override("normal", _plate("btn_plate_lit" if lit else "btn_plate", 24, 18))
+	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
-		var gn := _plate("btn_gold", 24, 14)
-		b.add_theme_stylebox_override("normal", gn)
-		b.add_theme_stylebox_override("hover", gn)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.add_theme_stylebox_override("pressed", _plate("btn_gold_pressed", 22, 12))
-		b.add_theme_stylebox_override("disabled", _plate("btn_gold_off", 22, 12))
-		b.add_theme_color_override("font_color", Color("#3a2306"))
-		b.add_theme_color_override("font_hover_color", Color("#3a2306"))
-		b.add_theme_color_override("font_pressed_color", Color("#2a1904"))
-		b.add_theme_color_override("font_disabled_color", Color("#4a4438"))
-		b.add_theme_color_override("font_outline_color", Color(1, 0.93, 0.6, 0.0))
 		b.add_child(GOLD_SHINE.new())
-	elif kind == "grn":
-		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
-		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
-		b.add_theme_stylebox_override("pressed", sb("#256644", "#6fd09a", 2, 10))
-		b.add_theme_stylebox_override("disabled", sb("#22302a", "#3a4a40", 2, 10))
 	b.pressed.connect(_on_btn.bind(cb))
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
@@ -339,10 +325,10 @@ func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
 	st.texture_margin_right = mx
 	st.texture_margin_top = my
 	st.texture_margin_bottom = my
-	st.content_margin_left = 10
-	st.content_margin_right = 10
+	st.content_margin_left = 14
+	st.content_margin_right = 14
 	st.content_margin_top = 4
-	st.content_margin_bottom = 4
+	st.content_margin_bottom = 6
 	return st
 
 func row() -> HFlowContainer:
@@ -899,22 +885,11 @@ func render_bottom() -> void:
 		start.add_theme_color_override("font_hover_color", Color.WHITE)
 		start.add_theme_color_override("font_outline_color", Color("#7a4a00"))
 		start.add_theme_constant_override("outline_size", 6)
-		var ys := StyleBoxFlat.new()
-		ys.bg_color = Color("#ffd23f")
-		ys.border_color = Color("#fff4b0")
-		ys.set_border_width_all(3)
-		ys.border_width_bottom = 7
-		ys.border_color = Color("#c98a00")
-		ys.set_corner_radius_all(16)
-		ys.shadow_color = Color(1.0, 0.8, 0.2, 0.45)
-		ys.shadow_size = 10
-		ys.set_content_margin_all(12)
-		var yh := ys.duplicate()
-		yh.bg_color = Color("#ffde6b")
-		for k in ["normal", "focus"]:
+		# gold button theme: lit plate, pressed plate on tap
+		var ys := _plate("btn_plate_lit", 24, 18)
+		for k in ["normal", "focus", "hover"]:
 			start.add_theme_stylebox_override(k, ys)
-		start.add_theme_stylebox_override("hover", yh)
-		start.add_theme_stylebox_override("pressed", yh)
+		start.add_theme_stylebox_override("pressed", _plate("btn_plate_pressed", 24, 18))
 		start.custom_minimum_size = Vector2(minf(260.0, vw() - 80.0), 62)
 		start.pressed.connect(_on_btn.bind(start_battle))
 		sbw.add_child(start)
