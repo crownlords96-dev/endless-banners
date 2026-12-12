@@ -1,6 +1,6 @@
 extends Node
 ## Long-term progress outside duels: skill trees, daily quests, the daily login
-## reward and the save transfer code. Autoloaded as "Meta". All state lives in Data.S.
+## reward and the packed save text. Autoloaded as "Meta". All state lives in Data.S.
 
 # ---------------- skill points ----------------
 # One point per level, spent in the skill web (scripts/skill_web.gd) and on
@@ -11,8 +11,9 @@ func points_total() -> int:
 func points_spent() -> int:
 	var n := 0
 	for k in Data.S.get("sk", {}):
-		n += int(Data.S["sk"][k])
-	return n
+		if not String(k).begins_with("w:"):
+			n += int(Data.S["sk"][k])
+	return n + SkillWeb.spent()
 
 func points_free() -> int:
 	return points_total() - points_spent()
@@ -164,10 +165,10 @@ func grant_ad_gold() -> int:
 	Data.save_game()
 	return g
 
-# ---------------- save transfer code ----------------
-## A copy of the whole save as text, so a player can move their hero to a new
-## phone (Settings > Transfer). Cloud sync through Google Play Games can use
-## the same text once that service is set up.
+# ---------------- save as text ----------------
+## The whole save packed as text. Not shown to players: progress moves between
+## phones only through the player's Google account (cloud save). Kept for the
+## cloud save upload format.
 func export_code() -> String:
 	var raw := JSON.stringify(Data.S).to_utf8_buffer()
 	var packed := raw.compress(FileAccess.COMPRESSION_DEFLATE)

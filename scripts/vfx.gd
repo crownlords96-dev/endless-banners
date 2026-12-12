@@ -14,7 +14,7 @@ var trails := {}
 const PAL_KINDS := ["crescent", "rise", "fan", "vortex", "thrust", "wave", "beam", "skybolt"]
 var t := 0.0
 
-const LIFE := {"slash": 0.34, "whirl": 0.5, "bolt": 0.38, "chain": 0.3, "flame": 0.7, "frost": 0.6, "ring": 0.45,
+const LIFE := {"slash": 0.34, "whirl": 0.5, "bolt": 0.38, "chain": 0.3, "flame": 0.9, "frost": 0.6, "ring": 0.45,
 	"burst": 0.5, "heal": 0.9, "shield": 0.7, "arrows": 0.7, "dash": 0.3, "aura": 0.8, "smoke": 0.8,
 	"levelup": 1.1, "meteor": 0.6,
 	"crescent": 0.46, "rise": 0.42, "fan": 0.34, "vortex": 0.9, "thrust": 0.3, "wave": 0.62, "beam": 0.4, "skybolt": 0.55}
@@ -24,9 +24,6 @@ func spawn(kind: String, pos: Vector2, sc: float, opts := {}) -> void:
 	# particles for effects that need them
 	var parts := []
 	match kind:
-		"flame":
-			for i in 22:
-				parts.append([randf_range(-6, 6), randf_range(-2, 4), randf_range(0.0, 0.35), randf_range(10, 20)])
 		"frost":
 			for i in 10:
 				var a := i * TAU / 10.0 + randf_range(-0.2, 0.2)
@@ -131,15 +128,11 @@ func _draw() -> void:
 					var dv := Vector2(cos(a4 * TAU / 8.0), sin(a4 * TAU / 8.0))
 					_px(c, dv.x * 3, dv.y * 3, s, Color(col4.r, col4.g, col4.b, fade))
 			"flame":
-				for pt in e["parts"]:
-					var lk: float = (k - float(pt[2])) / (1.0 - float(pt[2]))
-					if lk < 0.0 or lk > 1.0:
-						continue
-					var y: float = pt[1] - lk * pt[3]
-					var x: float = pt[0] * (1.0 - lk * 0.6) + sin(lk * 9.0 + pt[3]) * 0.8
-					var fc := Color("#fff2a0").lerp(Color("#ff8a3d"), lk * 1.6).lerp(Color("#c8343a"), maxf(0.0, lk - 0.5) * 2.0)
-					fc.a = 1.0 - lk
-					_px(c, x, y, s, fc, 2.0 if lk < 0.4 else 1.0)
+				# wave fire (scripts/fire.gd) licking up the target, plus hit sparks
+				var fo := Vector2(roundf(c.x), roundf(c.y + 6.0 * s))
+				Fire.flame(self, fo, 3.5, s, t - float(e["t0"]), int(e["seed"]), 1.0, 5, clampf((1.0 - k) * 2.2, 0.0, 1.0))
+				if k < 0.6:
+					Fire.sparks(self, Vector2(roundf(c.x), roundf(c.y)), s, k / 0.6, int(e["seed"]))
 			"frost":
 				for pt in e["parts"]:
 					var d: float = pt[2] * minf(1.0, k * 3.0)

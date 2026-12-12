@@ -7,6 +7,11 @@ extends Node
 ## a TEST MODE simulates a linked player and stores the "cloud" save locally.
 ##
 ## Data shown in the game: the Play Games display name only. No email, no photo.
+##
+## Progress lives in each player's own Google account: the game signs in by
+## itself at launch (Play Games asks once on a new phone), uploads the hero
+## automatically, and offers a restore when the account's cloud save is ahead.
+## There is no save code to copy between players.
 
 signal changed                       # link state or cloud status changed
 signal cloud_found(info: Dictionary) # a cloud save with more progress than this phone
@@ -27,7 +32,8 @@ var _dirty := false
 var _sign_in: Node
 var _players: Node
 var _snapshots: Node
-var _st := {"want_link": false}
+var _st := {}
+var _asked := false      # sign-in prompt already shown this launch
 
 func _ready() -> void:
 	_load_state()
@@ -43,10 +49,10 @@ func _ready() -> void:
 			_snapshots.connect("game_loaded", _on_game_loaded)
 			_snapshots.connect("game_saved", _on_game_saved)
 			_snapshots.connect("conflict_emitted", func(_c): _download())
-			# Play Games v2 signs players in automatically at launch when they allowed it before
+			# Play Games v2 signs returning players in by itself; a new phone gets one prompt
 			_sign_in.call("is_authenticated")
-	elif bool(_st["want_link"]) and not _is_ci():
-		_test_link()
+	elif not _is_ci():
+		_test_link.call_deferred()
 	var t := Timer.new()
 	t.wait_time = 15.0
 	t.autostart = true
@@ -78,10 +84,8 @@ func _save_state() -> void:
 		f.store_string(JSON.stringify(_st))
 
 # ---------------------------------------------------------------- linking
-## Called by the "Link Google Play" button.
+## Called by the "Sign in with Google Play" button (if the launch prompt was dismissed).
 func link() -> void:
-	_st["want_link"] = true
-	_save_state()
 	if available:
 		busy = true
 		changed.emit()
@@ -89,10 +93,8 @@ func link() -> void:
 	else:
 		_test_link()
 
-## Forget the link on this phone (Play Games itself stays signed in).
+## Tests only: drop the simulated link.
 func unlink() -> void:
-	_st["want_link"] = false
-	_save_state()
 	linked = false
 	player_name = ""
 	player_id = ""
@@ -107,10 +109,15 @@ func _test_link() -> void:
 
 func _on_authenticated(ok: bool) -> void:
 	busy = false
+	if not ok and not _asked:
+		# first launch on this phone: show the Play Games sign-in once
+		_asked = true
+		busy = true
+		_sign_in.call("sign_in")
+		changed.emit()
+		return
 	linked = ok
 	if ok:
-		_st["want_link"] = true
-		_save_state()
 		_players.call("load_current_player", false)
 		_download()
 	changed.emit()

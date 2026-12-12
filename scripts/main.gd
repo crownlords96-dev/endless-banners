@@ -11,6 +11,7 @@ const PRI := Color("#c7aefc")
 var F_BODY: Font
 var F_HEAD: Font
 var F_HEAD_B: Font
+var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
 
 var hub: Node2D
 var battle: Node2D
@@ -26,6 +27,8 @@ var bottom: VBoxContainer
 var overlay: ColorRect
 const CLASS_HUD := preload("res://scripts/class_hud.gd")
 const ARM_STAGE := preload("res://scripts/arm_stage.gd")
+const TOUCH_SCROLL := preload("res://scripts/touch_scroll.gd")
+var touch_scroll: TOUCH_SCROLL
 const FX_SWATCH := preload("res://scripts/fx_swatch.gd")
 const SKILL_WEB_VIEW := preload("res://scripts/skill_web_view.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
@@ -57,7 +60,11 @@ const SOCIAL_PANELS := ["chat", "dm", "player", "profile", "cloud"]
 func _ready() -> void:
 	F_BODY = load("res://assets/fonts/pixelify.woff2")
 	F_HEAD = load("res://assets/fonts/silkscreen.woff2")
-	F_HEAD_B = load("res://assets/fonts/silkscreen_bold.woff2")
+	F_HEAD_B = _pixel_font("res://assets/fonts/jersey15.ttf")
+	F_HEAD_S = _pixel_font("res://assets/fonts/jersey10.ttf")
+	# Jersey 15 (buttons and titles) is drawn smaller than Silkscreen at the
+	# same size: every control that uses it gets its size scaled once
+	get_tree().node_added.connect(_scale_head_font)
 	hub = load("res://scripts/hub.gd").new()
 	add_child(hub)
 	battle = load("res://scripts/battle.gd").new()
@@ -161,6 +168,43 @@ func _blur_material() -> ShaderMaterial:
 	m.shader = sh
 	return m
 
+## Jersey 15 at Silkscreen's sizes reads small: scale the font size of every
+## Label / Button that ends up using F_HEAD_B, once per control.
+const HEAD_K := 1.45
+
+## Pixel fonts stay crisp only at whole multiples of their pixel grid:
+## Jersey 15 at 30 / 45 / 60 for titles, Jersey 10 at 20 for everything smaller.
+func _pixel_font(path: String) -> FontFile:
+	var f := (load(path) as FontFile).duplicate() as FontFile
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return f
+
+func _scale_head_font(n: Node) -> void:
+	if not (n is Label or n is Button):
+		return
+	# now, so the first frame already shows the right size; and once more after
+	# the frame, for controls that get their font only after being added
+	_scale_head_now(n)
+	_scale_head_now.call_deferred(n)
+
+func _scale_head_now(n: Variant) -> void:
+	if not is_instance_valid(n):
+		return
+	var c := n as Control
+	if c == null or c.has_meta("hs") or not c.is_inside_tree():
+		return
+	if c.get_theme_font("font") != F_HEAD_B:
+		return
+	c.set_meta("hs", true)
+	var want := c.get_theme_font_size("font_size") * HEAD_K
+	if want < 24.0:
+		c.add_theme_font_override("font", F_HEAD_S)
+		c.add_theme_font_size_override("font_size", 20)
+	else:
+		c.add_theme_font_size_override("font_size", 30 if want < 38.0 else (45 if want < 52.0 else 60))
+
 func _theme() -> Theme:
 	var th := Theme.new()
 	th.default_font = F_BODY
@@ -183,6 +227,19 @@ func _theme() -> Theme:
 	th.set_stylebox("fill", "ProgressBar", sb("#3c6fd0", "#3c6fd0", 0, 0))
 	th.set_color("default_color", "RichTextLabel", INK)
 	th.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	# thin, see-through scroll indicator (lists are scrolled by dragging, not by the bar)
+	var bar_bg := StyleBoxEmpty.new()
+	bar_bg.content_margin_left = 2
+	bar_bg.content_margin_right = 2
+	th.set_stylebox("scroll", "VScrollBar", bar_bg)
+	th.set_stylebox("scroll_focus", "VScrollBar", bar_bg)
+	for gk in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var gr := StyleBoxFlat.new()
+		gr.bg_color = Color(1, 1, 1, 0.55 if gk == "grabber" else 0.8)
+		gr.set_corner_radius_all(3)
+		gr.content_margin_left = 2
+		gr.content_margin_right = 2
+		th.set_stylebox(gk, "VScrollBar", gr)
 	return th
 
 func vw() -> float:
@@ -205,7 +262,16 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	return l
 
 func head(text: String, size := 22, col := Color("#e6dcff")) -> Label:
-	return lbl(text.to_upper(), size, col, F_HEAD_B)
+	var l := lbl(text.to_upper(), size, col, F_HEAD_B)
+	# 3-slice: window titles sit on a ribbon, sub-headings on a gem divider
+	if size >= 20:
+		l.add_theme_stylebox_override("normal", Frames.banner())
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_outline_color", Color("#1c3a66"))
+		l.add_theme_constant_override("outline_size", 4)
+	else:
+		l.add_theme_stylebox_override("normal", Frames.underline())
+	return l
 
 func rt(bb: String, size := 15, font: Font = null) -> RichTextLabel:
 	var r := RichTextLabel.new()
@@ -232,6 +298,11 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("hover", sb("#38405a", "#6a7490", 2, 10))
 		b.add_theme_stylebox_override("pressed", sb("#222838", "#56607a", 2, 10))
 		b.add_theme_stylebox_override("disabled", sb("#22262e", "#3a3f4e", 2, 10))
+	elif kind == "gold":
+		b.add_theme_stylebox_override("normal", sb("#8a6414", "#f2c44a", 2, 10))
+		b.add_theme_stylebox_override("hover", sb("#a07418", "#ffd86a", 2, 10))
+		b.add_theme_stylebox_override("pressed", sb("#6e500f", "#f2c44a", 2, 10))
+		b.add_theme_stylebox_override("disabled", sb("#2e2818", "#4e4430", 2, 10))
 	elif kind == "grn":
 		b.add_theme_stylebox_override("normal", sb("#2f7a52", "#6fd09a", 2, 10))
 		b.add_theme_stylebox_override("hover", sb("#3a8a60", "#8fe0aa", 2, 10))
@@ -250,7 +321,7 @@ func row() -> HFlowContainer:
 
 func box(bb: String) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 10))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.add_child(rt(bb))
 	return pc
 
@@ -275,6 +346,8 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 3)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if kind != "xp":   # the HUD xp strip is too thin for the frame
+		pb.add_child(Frames.bar_frame())
 	pb.add_child(l)
 	return pb
 
@@ -407,6 +480,10 @@ func _build_ui() -> void:
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	om.add_child(scroll)
+	touch_scroll = TOUCH_SCROLL.new()
+	touch_scroll.area = overlay
+	touch_scroll.main_scroll = scroll
+	overlay.add_child(touch_scroll)
 	var center := HBoxContainer.new()
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -417,7 +494,8 @@ func _build_ui() -> void:
 	vc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.add_child(vc)
 	win = PanelContainer.new()
-	win.add_theme_stylebox_override("panel", sb("#1b2029", "#46506a", 4, 16))
+	win.add_theme_stylebox_override("panel", Frames.window())
+	Frames.animate(win)
 	vc.add_child(win)
 	win_box = VBoxContainer.new()
 	win_box.add_theme_constant_override("separation", 10)
@@ -490,42 +568,81 @@ func render_hud() -> void:
 	var r1 := HBoxContainer.new()
 	r1.add_theme_constant_override("separation", 8)
 	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# avatar with level and power
+	# profile card (Yahya: bigger portrait, clearer details): brown card, framed
+	# portrait on the left, hero name, level with XP bar and power on the right
+	var card := PanelContainer.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color("#3d2412c8")
+	cs.border_color = Color("#a8743c")
+	cs.set_border_width_all(2)
+	cs.set_corner_radius_all(12)
+	cs.content_margin_left = 4
+	cs.content_margin_top = 4
+	cs.content_margin_bottom = 4
+	cs.content_margin_right = 10
+	cs.shadow_color = Color(0.08, 0.04, 0.01, 0.55)
+	cs.shadow_size = 6
+	cs.shadow_offset = Vector2(0, 3)
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 8)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var av := Button.new()
 	var avs := StyleBoxFlat.new()
-	avs.bg_color = Color("#2a1f3a")
-	avs.border_color = Color("#ffffff")
+	avs.bg_color = Color("#24160c")
 	avs.set_border_width_all(3)
-	avs.set_corner_radius_all(32)
-	avs.shadow_color = Color(0.65, 0.55, 1.0, 0.5)
-	avs.shadow_size = 6
-	avs.set_content_margin_all(4)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		av.add_theme_stylebox_override(st, avs)
+	avs.set_corner_radius_all(10)
+	avs.set_content_margin_all(3)
 	var prof := Social.me()
 	avs.border_color = Color(String(Social.frame_def(String(prof["frame"]))["c"]))
+	for st in ["normal", "hover", "pressed", "focus"]:
+		av.add_theme_stylebox_override(st, avs)
 	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
-	av.custom_minimum_size = Vector2(60, 60)
+	av.custom_minimum_size = Vector2(72, 72)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
 		_badge(av)
-	r1.add_child(av)
+	ch.add_child(av)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
+	lv.add_theme_constant_override("separation", 3)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lv.custom_minimum_size.x = 104
+	lv.custom_minimum_size.x = 96
+	var nm := lbl(String(S.get("name", "Hero")), 15, Color("#fff1d0"), F_BODY, false)
+	nm.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	nm.add_theme_constant_override("outline_size", 3)
+	nm.clip_text = true
+	nm.custom_minimum_size.x = 96
+	lv.add_child(nm)
 	var lr := HBoxContainer.new()
-	lr.add_child(_pill_icon("res://assets/icons/guard.png", "%d" % int(S["lvl"]), Color("#5b8cff")))
+	lr.add_theme_constant_override("separation", 5)
+	var lvl_l := lbl("Lv %d" % int(S["lvl"]), 13, Color("#9cc4ff"), F_BODY, false)
+	lvl_l.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	lvl_l.add_theme_constant_override("outline_size", 3)
+	lr.add_child(lvl_l)
 	var xb := bar(S["xp"], Data.xp_need(S["lvl"]), "", "xp")
-	xb.custom_minimum_size = Vector2(52, 12)
+	xb.custom_minimum_size = Vector2(50, 10)
 	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lr.add_child(xb)
 	lv.add_child(lr)
-	lv.add_child(_pill_icon("res://assets/icons/heavy.png", _short(Data.power()), Color("#cfc6ea")))
-	r1.add_child(lv)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 4)
+	pr.add_child(img("res://assets/icons/power.png", 20))
+	var pw := lbl(_short(Data.power()), 14, GOLD, F_BODY, false)
+	pw.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	pw.add_theme_constant_override("outline_size", 3)
+	pr.add_child(pw)
+	var pt := lbl("Power", 11, Color("#d9b98a"), F_BODY, false)
+	pt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pr.add_child(pt)
+	lv.add_child(pr)
+	ch.add_child(lv)
+	card.add_child(ch)
+	r1.add_child(card)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -533,33 +650,42 @@ func render_hud() -> void:
 	var gems := 0
 	for g in S.get("gems", {}):
 		gems += int(S["gems"][g])
-	var gp := ButtonFx.style(_res_pill("res://assets/icons/bag.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_amethyst.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
 	var gear := ButtonFx.style(btn("≡", _go_menu, "alt"), "flip") as Button
 	gear.custom_minimum_size = Vector2(40, 40)
 	gear.tooltip_text = "Menu"
 	r1.add_child(gear)
 	top.add_child(r1)
-	# stage banner
+	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
 	var f: Dictionary = S["foe"]
-	var ban := PanelContainer.new()
-	ban.add_theme_stylebox_override("panel", sb("#14806a", "#3ee0b4", 2, 8))
+	var ban := Control.new()
+	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
 	ban.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ban.custom_minimum_size.x = minf(300.0, vw() - 40.0)
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bt := TextureRect.new()
+	bt.texture = tex("res://assets/art/ui/stage_banner.png")
+	bt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bt.stretch_mode = TextureRect.STRETCH_SCALE
+	bt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ban.add_child(bt)
 	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 2)
-	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 17, Color.WHITE, F_BODY, false)
+	bv.add_theme_constant_override("separation", 0)
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.position = Vector2(40, 33)  # the parchment strip: x 40..280, y 32..64
+	bv.size = Vector2(240, 34)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t1 := lbl("Stage %d · %s" % [int(S["stage"]), Data.region(S["stage"])["n"]], 15, Color("#4a2410"), F_BODY, false)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t1.add_theme_color_override("font_outline_color", Color("#0b2a24"))
-	t1.add_theme_constant_override("outline_size", 4)
 	bv.add_child(t1)
 	var to_boss := 5 - ((int(S["stage"]) - 1) % 5) - 1
-	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 13, GOLD if f["boss"] else Color("#c9ffe9"), F_BODY, false)
+	var t2 := lbl("Boss stage!" if f["boss"] else "Boss in %d stage%s" % [to_boss, "" if to_boss == 1 else "s"], 12, Color("#b0201a") if f["boss"] else Color("#7a4a26"), F_BODY, false)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(t2)
 	ban.add_child(bv)
@@ -662,7 +788,6 @@ func render_side() -> void:
 		side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/arena.png", "Arena", v_arena, Meta.arena_left() > 0), "slash", "flicker"))
 	side_l.add_child(_side_btn("res://assets/icons/skill_tree.png", "Skills", v_skills, Meta.points_free() > 0))
 	side_l.add_child(ButtonFx.style(_side_btn("res://assets/icons/armory.png", "Armory", v_armory, Data.sig_id() == ""), "slash", "embers"))
-	side_r.add_child(_side_btn("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 	side_r.add_child(_side_btn("res://assets/icons/map.png", "Map", v_map))
 	side_r.add_child(ButtonFx.style(_side_btn("res://assets/icons/store.png", "Store", _open_treasury), "stars", "sparkle"))
 	side_r.add_child(_side_btn("res://assets/icons/style.png", "Style", v_wardrobe))
@@ -704,7 +829,7 @@ func hot(icon: String, num: int, label: String, cb: Callable, disabled := false,
 	b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
 	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 6))
 	b.add_theme_stylebox_override("disabled", sb("#101218", "#2a2e38", 2, 6))
-	b.pressed.connect(cb)
+	b.pressed.connect(_tap_ok.bind(cb))
 	return b
 
 func render_bottom() -> void:
@@ -755,14 +880,24 @@ func render_bottom() -> void:
 		var tabs := HBoxContainer.new()
 		tabs.add_theme_constant_override("separation", 4)
 		var tp := PanelContainer.new()
-		tp.add_theme_stylebox_override("panel", sb("#1b2029e6", "#46506a", 2, 6))
+		# Yahya: brown bar with a drop shadow under it
+		var tps := StyleBoxFlat.new()
+		tps.bg_color = Color("#3d2412b8")
+		tps.border_color = Color("#a8743c")
+		tps.set_border_width_all(2)
+		tps.set_corner_radius_all(10)
+		tps.set_content_margin_all(6)
+		tps.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
+		tps.shadow_size = 8
+		tps.shadow_offset = Vector2(0, 4)
+		tp.add_theme_stylebox_override("panel", tps)
 		tp.add_child(tabs)
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
-		tabs.add_child(_tab("res://assets/icons/flee.png", "Walk", hub.go_to_road))
+		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
 
@@ -786,28 +921,29 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 	b.text = text
 	b.add_theme_font_override("font", F_HEAD_B if big else F_BODY)
 	b.add_theme_font_size_override("font_size", 14 if big else 12)
-	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#cfc6ea"))
-	b.add_theme_color_override("font_outline_color", Color("#2a1650"))
-	b.add_theme_constant_override("outline_size", 4 if big else 0)
+	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#f3e3c3"))
+	b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+	b.add_theme_constant_override("outline_size", 4 if big else 3)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.5 if big else 1.0
 	b.custom_minimum_size = Vector2(0, 74 if big else 62)
 	if big:
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color("#8b5cf6")
-		bs.border_color = Color("#d9c8ff")
+		bs.bg_color = Color("#7a4a26")  # Yahya: brown, to match the PVP fort icon
+		bs.border_color = Color("#e8c27a")
 		bs.set_border_width_all(3)
 		bs.set_corner_radius_all(14)
-		bs.shadow_color = Color(0.6, 0.4, 1.0, 0.55)
+		bs.shadow_color = Color(0.85, 0.55, 0.2, 0.5)
 		bs.shadow_size = 10
 		bs.set_content_margin_all(6)
 		for k in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(k, bs)
 	else:
-		b.add_theme_stylebox_override("normal", sb("#141821", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("hover", sb("#1c2230", "#a78bfa", 2, 6))
-		b.add_theme_stylebox_override("pressed", sb("#0e1118", "#3a3f4e", 2, 6))
-		b.add_theme_stylebox_override("focus", sb("#141821", "#3a3f4e", 2, 6))
+		# Yahya: see-through brown, to sit with the brown PVP tab
+		b.add_theme_stylebox_override("normal", sb("#6b4220a0", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#7a4a26c0", "#e8c27a", 2, 6))
+		b.add_theme_stylebox_override("pressed", sb("#4a2c14c8", "#c8955580", 2, 6))
+		b.add_theme_stylebox_override("focus", sb("#6b4220a0", "#c8955580", 2, 6))
 	b.pressed.connect(_on_btn.bind(cb))
 	ButtonFx.style(b, "sink" if big else "pop", "border" if big else "")
 	if badge:
@@ -891,10 +1027,10 @@ func toast(text: String) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "transfer", "settings"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
-	win.add_theme_stylebox_override("panel", sb("#ffffff1c", "#ffffff59", 2, 16))
+	win.add_theme_stylebox_override("panel", Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	overlay.visible = true
 	scroll.scroll_vertical = 0
@@ -969,7 +1105,6 @@ func v_title() -> void:
 	else:
 		r.add_child(btn("Create your hero", v_create.bind(0)))
 	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Transfer save", v_transfer, "alt"))
 	r.add_child(btn("Settings", v_settings, "alt"))
 	add(r)
 
@@ -1198,7 +1333,7 @@ func _cr_class() -> void:
 		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else "#3a3f4e", 2, 6))
 		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
 		b.add_theme_color_override("font_color", GOLD)
-		b.pressed.connect(_pick_class.bind(k))
+		b.pressed.connect(_tap_ok.bind(_pick_class.bind(k)))
 		grid.add_child(b)
 	add(grid)
 	add(box("[color=#f2b03a]%s[/color]  ·  HP %d  ·  ATK %d  ·  DEF %d\nSkill: [color=#f2b03a]%s[/color]\nBeats [color=#8fe08a]%s[/color]  ·  Weak to [color=#ff7a66]%s[/color]" % [
@@ -1222,7 +1357,7 @@ func _create_looks() -> void:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pc.add_child(tr)
 	add(pc)
@@ -1419,7 +1554,7 @@ func cell(it: Dictionary, cb: Callable, tag := "") -> Button:
 	b.add_theme_stylebox_override("pressed", sb("#0e1118", border, 2, 8))
 	b.text = tag
 	b.add_theme_font_size_override("font_size", 10)
-	b.pressed.connect(_on_cell.bind(str(it["id"]), cb))
+	b.pressed.connect(_tap_ok.bind(_on_cell.bind(str(it["id"]), cb)))
 	return b
 
 func _split(left: Control, right: Control) -> Control:
@@ -1591,7 +1726,7 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 			dot.position = Vector2(-12, -12)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(dot)
-		b.pressed.connect(cb.bind(id))
+		b.pressed.connect(_tap_ok.bind(cb.bind(id)))
 		g.add_child(b)
 	add(g)
 	if list.is_empty():
@@ -1780,7 +1915,7 @@ func v_armory() -> void:
 		t.tooltip_text = String(Data.ARM_KIND[c])
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			t.add_theme_stylebox_override(stn, _round_sb("#ffffff40" if on else "#ffffff12", "#ffffffcc" if on else "#ffffff30", 21))
-		t.pressed.connect(_arm_tab.bind(c))
+		t.pressed.connect(_tap_ok.bind(_arm_tab.bind(c)))
 		top.add_child(t)
 	add(top)
 	var list: Array = Data.arm_shown(arm_cls)
@@ -1830,7 +1965,7 @@ func v_armory() -> void:
 			dot.position = Vector2(48, 6)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(dot)
-		b.pressed.connect(_arm_select.bind(id))
+		b.pressed.connect(_tap_ok.bind(_arm_select.bind(id)))
 		lv.add_child(b)
 		arm_tiles[id] = b
 	_arm_tile_styles()
@@ -2195,8 +2330,7 @@ func _combine(g: String) -> void:
 func v_skills() -> void:
 	panel = "skills"
 	begin_win(true)
-	add(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"]))
-	add(rt("One skill point each level. Free points: [color=#f2b03a]%d[/color]. Grow the web from the root: [color=#ff5a5a]red[/color] power, [color=#ffd24a]yellow[/color] your class strike, [color=#6fe07a]green[/color] healing." % Meta.points_free(), 14))
+	add(_skills_banner())
 	if SkillWeb.node(sel_web).is_empty():
 		sel_web = "sig"
 	var web = SKILL_WEB_VIEW.new()
@@ -2217,6 +2351,34 @@ func v_skills() -> void:
 		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
 	add(rr)
 
+## Top banner of the skills window: the class strike icon beside the title,
+## on the same dark card as the picked-skill card below.
+func _skills_banner() -> Control:
+	var col: Color = SkillWeb.COL["yellow"]
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var path := "res://assets/art/skills/sig_%s.png" % SkillWeb.cls()
+	if ResourceLoader.exists(path):
+		var ic := TextureRect.new()
+		ic.texture = load(path)
+		ic.custom_minimum_size = Vector2(56, 56)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(head("Skills · %s" % Data.CL[Data.S["cls"]]["n"], 20))
+	var r := rt("Points: [color=#f2b03a]%d[/color]  ·  +1 each level\n[color=#ff5a5a]●[/color] Power   [color=#ffd24a]●[/color] Strike   [color=#6fe07a]●[/color] Heal" % Meta.points_free(), 14)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(r)
+	h.add_child(v)
+	pc.add_child(h)
+	return pc
+
 ## The picked node of the skill web: what it does now and next, and Learn.
 func _web_card(id: String) -> Control:
 	var nd := SkillWeb.node(id)
@@ -2227,14 +2389,14 @@ func _web_card(id: String) -> Control:
 	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" or id == "sig2" else id)
+	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
 	if ResourceLoader.exists(path):
 		var ic := TextureRect.new()
 		ic.texture = load(path)
 		ic.custom_minimum_size = Vector2(52, 52)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ic)
 	var v := VBoxContainer.new()
@@ -2242,7 +2404,8 @@ func _web_card(id: String) -> Control:
 	v.add_child(lbl("%s  %d/%d" % [SkillWeb.title(id), r, mx], 16, col.lightened(0.35), F_BODY))
 	var sub := String(SkillWeb.BRANCH_NAME[nd["b"]])
 	if id == "sig":
-		sub += " · changes your %s" % String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
+		sub = String(SkillWeb.SIG[SkillWeb.cls()]["btn"])
+	sub += " · row %d" % SkillWeb.row_of(id)
 	v.add_child(lbl(sub, 12, DIM, F_BODY))
 	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
 	if r > 0 and r < mx:
@@ -2250,7 +2413,8 @@ func _web_card(id: String) -> Control:
 	elif not SkillWeb.is_open(id):
 		v.add_child(lbl("Learn a skill it grows from first.", 12, BAD, F_BODY))
 	h.add_child(v)
-	var lb := btn("Max" if r >= mx else "Learn", func(): _learn_web(id), "grn", not SkillWeb.can_learn(id))
+	var c := SkillWeb.cost(id)
+	var lb := btn("Max" if r >= mx else "Learn · %d" % c, func(): _learn_web(id), "gold", not SkillWeb.can_learn(id))
 	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(lb)
 	pc.add_child(h)
@@ -2473,38 +2637,6 @@ func _refresh_panel_named(p: String) -> void:
 		"shop": v_shop()
 		"quests": v_quests()
 
-# ---------- save transfer ----------
-func v_transfer() -> void:
-	panel = "transfer"
-	begin_win(false)
-	add(head("Transfer save"))
-	add(lbl("Moving to a new phone? Copy this code and keep it somewhere safe, then paste it on the new phone. Anyone with the code can load your hero.", 15, DIM))
-	if Data.S != null:
-		var code := Meta.export_code()
-		var te := TextEdit.new()
-		te.text = code
-		te.editable = false
-		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-		te.custom_minimum_size = Vector2(0, 90)
-		add(te)
-		add(btn("Copy code", func(): DisplayServer.clipboard_set(code); toast("Code copied."), "grn"))
-	add(lbl("Load a hero from a code (replaces the hero on this phone):", 14, DIM))
-	var le := LineEdit.new()
-	le.placeholder_text = "Paste a C96- code"
-	add(le)
-	var r := row()
-	r.add_child(btn("Load code", func(): _import_code(le.text)))
-	r.add_child(btn("Back", v_title, "alt"))
-	add(r)
-
-func _import_code(code: String) -> void:
-	if Meta.import_code(code):
-		toast("Hero loaded: %s." % Data.S["name"])
-		render_all()
-		v_title()
-	else:
-		toast("That code does not work. Check that it was copied in full.")
-
 func _forge(id: String) -> void:
 	var f := Data.find_item(id)
 	if f.is_empty():
@@ -2699,7 +2831,7 @@ func _hero_preview(look: Dictionary, size: float, cls := "") -> Control:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(size, size * 0.95)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", "#46506a", 2, 8))
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.add_child(tr)
 	return pc
 
@@ -2965,7 +3097,7 @@ func _tr_tabs_and_chips() -> void:
 		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, st)
-		b.pressed.connect(_tr_tab.bind(String(tb[0])))
+		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
 		tabs.add_child(b)
 	add(seg)
 	# class filter chips: leaders and weapons belong to one type of hero
@@ -2991,7 +3123,7 @@ func _tr_tabs_and_chips() -> void:
 			var st2 := _tsb(Color(TR_GOLD, 0.9) if on else Color(1, 1, 1, 0.08), Color("#ffe6a0") if on else Color(1, 1, 1, 0.22), 18, 2, -1, 5)
 			for stn in ["normal", "hover", "pressed", "focus"]:
 				t.add_theme_stylebox_override(stn, st2)
-			t.pressed.connect(_tr_cls.bind(String(c)))
+			t.pressed.connect(_tap_ok.bind(_tr_cls.bind(String(c))))
 			fl.add_child(t)
 		add(fl)
 
@@ -3086,7 +3218,7 @@ func _tr_tile(pid: String) -> Control:
 			tag = String(Store.price(pid))
 	var b := Button.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 236)
+	b.custom_minimum_size = Vector2(0, 252)
 	b.tooltip_text = nm
 	var st := _tsb(Color(tc, 0.16), Color(tc, 0.75), 16, 2, 4, 0)
 	b.add_theme_stylebox_override("normal", st)
@@ -3133,7 +3265,7 @@ func _tr_tile(pid: String) -> Control:
 	v.add_child(nl)
 	v.add_child(_tr_tag(tag, tag_kind))
 	_ignore_mouse(v)
-	b.pressed.connect(_tr_open.bind(pid))
+	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
@@ -3192,7 +3324,7 @@ func _tr_back_btn() -> void:
 	bk.add_theme_font_size_override("font_size", 11)
 	for stn in ["normal", "hover", "pressed", "focus"]:
 		bk.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.1 if stn != "hover" else 0.18), Color(1, 1, 1, 0.3), 17, 1, -1, 8))
-	bk.pressed.connect(_tr_back)
+	bk.pressed.connect(_tap_ok.bind(_tr_back))
 	add(bk)
 
 func _tr_tab(t: String) -> void:
@@ -3914,7 +4046,15 @@ func _on_battle_changed() -> void:
 	render_duel()
 	render_bottom()
 
+## Tap handlers of list tiles: skip the release that ends a scrolling drag.
+func _tap_ok(cb: Callable) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
+	cb.call()
+
 func _on_btn(cb: Callable) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
 	Sfx.play("click")
 	cb.call()
 
@@ -4362,16 +4502,22 @@ func _autotest(shots: bool) -> void:
 	await _shot("13_item_cards", shots)
 	Data.S["loot"] = null
 	close_win()
-	# skills, daily quests, login reward, transfer code
-	Data.S["lvl"] = maxi(int(Data.S["lvl"]), 6)
+	# skills, daily quests, login reward
 	var hp0: int = Data.stats()["hp"]
 	var sk0: Dictionary = Data.S.get("sk", {})
 	sk0["0_1"] = 1   # an old grid rank comes back as a free point
 	Data.S["sk"] = sk0
 	SkillWeb.migrate()
+	# rows cost 1, 2, 3, 4 points a rank: might 1 + ironskin 2 + vigor 3 + 3 + sig 1 = 10
+	Data.S["lvl"] = Meta.points_spent() + 11
 	for id in ["might", "ironskin", "vigor", "vigor", "sig"]:
 		SkillWeb.learn(id)
-	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("fury") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+	if SkillWeb.cost("fury") != 4 or SkillWeb.cost("sig2") != 3 or SkillWeb.cost("swift") != 2:
+		push_error("skill web row costs wrong")
+	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("might") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
+		push_error("skill tree bonuses not applied")
+	Data.S["lvl"] = int(Data.S["lvl"]) + 1   # one more point: a row 1 rank fits, a row 2 rank does not
+	if not SkillWeb.can_learn("might") or SkillWeb.can_learn("ironskin"):
 		push_error("skill tree bonuses not applied")
 	v_skills()
 	await _shot("14_skills", shots)
@@ -4380,10 +4526,6 @@ func _autotest(shots: bool) -> void:
 	await _shot("15_daily", shots)
 	_claim_login()
 	_claim_quest(0)
-	var code := Meta.export_code()
-	var before := [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()]
-	if not Meta.import_code(code) or [String(Data.S["name"]), int(Data.S["gold"]), int(Data.S["stage"]), Data.S["inv"].size(), Meta.points_spent()] != before:
-		push_error("save transfer code round trip failed")
 	close_win()
 	# arena
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
@@ -4801,6 +4943,7 @@ func _autotest(shots: bool) -> void:
 		if String(msg["from"]) == "bot-borin":
 			push_error("blocked player still visible")
 	social._set_tab("private")
+	await get_tree().create_timer(0.7).timeout  # let the window pop-in finish
 	await _shot("25_chat_inbox", shots)
 	close_win()
 	Social.reset()
@@ -4855,6 +4998,7 @@ func _autotest(shots: bool) -> void:
 	await _shot("20_button_fx", shots)
 	await _sword_test(shots)
 	await _champ_test(shots)
+	await _scroll_test(shots)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
@@ -4938,6 +5082,54 @@ func _champ_test(shots: bool) -> void:
 	Data.S["loot"] = null
 	start_battle()
 	await get_tree().create_timer(0.4).timeout
+
+## Touch scrolling: a drag that starts on a button scrolls the window and does
+## not press the button.
+func _scroll_test(shots: bool) -> void:
+	v_hero()
+	await get_tree().create_timer(0.9).timeout
+	scroll.scroll_vertical = 0
+	await get_tree().process_frame
+	var target: Button = null
+	for b in win_box.find_children("*", "Button", true, false):
+		var bb: Button = b
+		var r := bb.get_global_rect()
+		var cy := r.get_center().y
+		if bb.is_visible_in_tree() and cy > 260.0 and cy < vh() - 60.0:
+			target = bb
+	if target == null:
+		push_error("scroll test: no button found (max %d)" % touch_scroll._max(scroll))
+		close_win()
+		return
+	var p := target.get_global_rect().get_center()
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = p
+	ev.global_position = p
+	Input.parse_input_event(ev)
+	await get_tree().process_frame
+	for i in 12:
+		var mm := InputEventMouseMotion.new()
+		mm.position = p + Vector2(0, -18.0 * (i + 1))
+		mm.global_position = mm.position
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		Input.parse_input_event(mm)
+		await get_tree().process_frame
+	await _shot("40_touch_scroll", shots)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = p + Vector2(0, -216)
+	up.global_position = up.position
+	Input.parse_input_event(up)
+	await get_tree().create_timer(0.6).timeout
+	if scroll.scroll_vertical < 100:
+		push_error("touch scroll did not move the window (%d)" % scroll.scroll_vertical)
+	if panel != "hero":
+		push_error("a scrolling drag pressed a button (now %s)" % panel)
+	print("SCROLL OK ", scroll.scroll_vertical)
+	close_win()
 
 ## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
 func _sword_test(shots: bool) -> void:
