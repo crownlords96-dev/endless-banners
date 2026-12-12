@@ -49,6 +49,7 @@ func _mip(tex: Texture2D) -> Texture2D:
 	if tex.resource_path != "":
 		_mips[tex] = it
 	return it
+var swing := 0       # which blow of a sword chain: 0 chop, 1 rising slash, 2 jump smash, 3 charged thrust
 var sig := ""        # an Ascendant champion's signature strike (RigData "sig")
 var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
@@ -433,6 +434,8 @@ func pose(a: String, k: float, time: float) -> void:
 	_clang = 0.0
 	_dust = 0.0
 	_push = Vector2.ZERO
+	_sky = -1.0
+	_quake = -1.0
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -470,6 +473,14 @@ func pose(a: String, k: float, time: float) -> void:
 			_attack(k)
 			lean = _lean
 			dx = _dx
+			lift = _lift
+		"stagger":
+			# a heavy blow (Yahya's hit-reaction sheet): flinch, skid back on
+			# one leg, stagger, back to guard by k 0.5; a crushing one carries
+			# on to a knee drop and a push back up
+			var r4 := _stagger(clampf(k, 0.0, 1.0))
+			dx = r4.x
+			lift = r4.y
 		"hit":
 			# one strong impact frame, then a slow recover; the head and the
 			# arms lag a beat behind the body, the knees give a little
@@ -523,6 +534,7 @@ func pose(a: String, k: float, time: float) -> void:
 
 var _lean := 0.0
 var _dx := 0.0
+var _lift := 0.0
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -551,6 +563,7 @@ func _attack(k: float) -> void:
 	var hit := clampf((k - 0.35) / 0.25, 0.0, 1.0)
 	var back := clampf((k - 0.8) / 0.2, 0.0, 1.0)
 	var st := hit * (1.0 - back)
+	_lift = 0.0
 	_arms_idle(0.0, 0.0)
 	if sig == "twin":
 		_twin_cut(k)
@@ -567,6 +580,48 @@ func _attack(k: float) -> void:
 			return
 		"bow":
 			_bow_shot(k)
+			return
+		"sword" when swing == 3:
+			# charged heavy: the blade drawn back along the chest, then a
+			# long lunging thrust (Yahya's combo sheet, row 3)
+			var rs := _stab(k)
+			_lean = rs.x
+			_dx = rs.y
+			return
+		"sword" when swing == 1:
+			# second blow of the chain: a rising slash from low behind up
+			# past the head, the body lifting with it
+			_a("uarm_f", lerpf(lerpf(-0.3, 0.55, wind), -2.7, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.3, wind), -0.1, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -0.25, wind), -3.6, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.55 if parts.has("shield") else lerpf(0.2, -0.6, st))
+			_lean = lerpf(0.16 * wind, -0.12, hit) * (1.0 - back)
+			_dx = lerpf(-2.0 * wind, 9.0, hit) * (1.0 - back)
+		"sword" when swing == 2:
+			# chain finisher: a leap with the blade over the head, then a
+			# smash into the ground landing in a deep crouch
+			var air := sin(clampf(k / 0.58, 0.0, 1.0) * PI)
+			var land := clampf((k - 0.5) / 0.1, 0.0, 1.0) * (1.0 - back)
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.1, wind), -0.5, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.2, wind), -0.05, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -4.2, wind), -0.7, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.75 if parts.has("shield") else -0.9)
+			_lift = 40.0 * air
+			_lean = lerpf(0.1 * wind, 0.45, hit) * (1.0 - back)
+			_dx = lerpf(3.0 * wind, 12.0, hit) * (1.0 - back)
+			_a("thigh_f", lerpf(-0.12 - 0.8 * air, -1.1, land) - _lean)
+			_a("shin_f", lerpf(0.12 + 1.1 * air, 1.4, land))
+			_a("thigh_b", lerpf(0.14 + 0.1 * air, 0.5, land) - _lean)
+			_a("shin_b", lerpf(0.05 + 0.9 * air, 1.1, land))
+			_a("cape", 0.3 + 0.4 * air)
 			return
 		"sword":
 			# overhead chop: the arm rises over the front, the blade cocked
@@ -661,6 +716,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_clang = 0.0
 	_dust = 0.0
 	_push = Vector2.ZERO
+	_sky = -1.0
+	_quake = -1.0
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -688,6 +745,13 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
+		"win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored":
+			if sig != "" or not WIN.has(m.substr(4)):
+				pose("cheer", 0.0, time)
+				return
+			var rv := _win(m.substr(4), k, time)
+			dx = rv.x
+			lift = rv.y
 		"twirl_win" when kind == "spear":
 			# the victory loop: twirl, then plant the spear upright and hold
 			var rw := _twirl(fposmod(k, 1.0), TWIRL_WIN, 1)
@@ -1719,6 +1783,32 @@ func _body_row(v: PackedFloat32Array, arms: float) -> Vector2:
 
 const IDLE_ROW := [-0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0]
 
+## Heavy hit reaction (Yahya's knight sheet, row 4). k 0..0.5: flinch with
+## the head thrown back, skid on the back foot with the front leg up, a
+## stagger, back to guard. k 0.5..1: knee drop with the blade on the ground,
+## then pushed back up into the guard.
+const STAGGER := [
+	[0.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+	[0.05, -0.45, -0.55, 0.5, -0.6, -0.9, -0.5, -0.45, 0.5, 0.25, 0.1, -4.0, 0.0],
+	[0.18, -0.38, -0.35, 0.7, -0.4, -1.1, -0.6, -0.75, 0.3, 0.35, 0.25, -8.0, 0.0],
+	[0.32, -0.15, 0.1, 0.2, -0.9, -0.5, -0.8, -0.4, 0.6, 0.3, 0.5, -5.0, 0.0],
+	[0.5, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+	[0.62, 0.35, 0.2, -0.5, -0.6, -0.4, -0.9, -1.35, 1.45, 0.15, 1.55, 0.0, 0.0],
+	[0.75, 0.4, 0.15, -0.45, -0.6, -0.4, -0.9, -1.35, 1.45, 0.15, 1.55, 0.0, 0.0],
+	[0.88, 0.2, -0.0, -0.35, -0.8, -0.2, -0.7, -0.8, 0.9, 0.25, 0.7, 0.0, 0.0],
+	[1.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+]
+const STAGGER_W := [[0.0, -2.1], [0.05, -3.5], [0.18, -3.3], [0.32, -2.6], [0.5, -2.1], [0.62, -1.15], [0.75, -1.15], [0.88, -1.6], [1.0, -2.1]]
+
+func _stagger(k: float) -> Vector2:
+	_flat = true
+	_arms_idle(0.0, 0.0)
+	var r := _body_row(_key_at(STAGGER, k), 1.0)
+	if kind != "bow":
+		_wrist = PI
+		_w("weapon", _key_at(STAGGER_W, k)[0])
+	return r
+
 ## Knocked down by a skill in the middle of a fight (Yahya's reference):
 ## a white flash, thrown back through the air, a hard landing on the back
 ## with a bounce, a moment on the ground, then up through a kneel.
@@ -1951,6 +2041,7 @@ var _clang_part := ""
 ## The clang of a parried blow: a white-gold star, a ring and sparks.
 func _draw_clang() -> void:
 	_draw_dust()
+	_draw_win_fx()
 	if _clang <= 0.0 or not parts.has(_clang_part):
 		return
 	var info: Dictionary = parts[_clang_part]
@@ -2251,3 +2342,161 @@ func _place_fb(bob: float) -> void:
 		s.rotation = w[n][1]
 		s.scale = Vector2(1.0, float(_sy.get(n, 1.0)))
 	_flow_tick()
+
+
+# ---------------- victory poses ----------------
+## Each class wins in its own way (Yahya, Dec 12): the move plays once, then
+## the last key is held, breathing. k = seconds since the win / WIN_T, so
+## past 1 is the hold. Rows: [k] + a body row (torso, head, uarm_f, farm_f,
+## uarm_b, farm_b, thigh_f, shin_f, thigh_b, shin_b, dx, lift; see
+## _body_row) + the weapon's and the shield's world angles.
+const WIN_T := 2.8
+const WIN := {
+	# Knight's Oath: the blade raised upright before the face in salute, then
+	# swept down and planted point first, both hands resting on the pommel
+	"knight": [
+		[0.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0, -2.1, 0.0],
+		[0.12, 0.05, 0.06, 0.15, -0.5, 0.2, -0.6, -0.2, 0.28, 0.16, 0.22, 0.0, 0.0, -0.8, 0.0],
+		[0.30, -0.05, -0.1, -0.45, -2.05, -0.15, -2.0, -0.04, 0.02, 0.04, 0.02, 0.0, 0.0, -3.12, 0.0],
+		[0.55, -0.05, -0.12, -0.45, -2.05, -0.15, -2.0, -0.04, 0.02, 0.04, 0.02, 0.0, 0.0, -3.12, 0.0],
+		[0.70, 0.04, 0.02, -1.15, -0.3, 0.1, -0.8, -0.12, 0.12, 0.1, 0.06, 0.0, 0.0, -1.2, 0.0],
+		[0.84, 0.03, 0.08, -0.4, -1.05, -0.35, -1.05, -0.14, 0.06, 0.14, 0.06, 0.0, 0.0, -0.02, 0.0],
+		[1.0, 0.0, -0.06, -0.38, -1.08, -0.33, -1.08, -0.14, 0.06, 0.14, 0.06, 0.0, 0.0, -0.02, 0.0],
+	],
+	# Shield Clash: the sword beats twice on the shield, then a roar with the
+	# blade raised high and the shield swung wide
+	"infantry": [
+		[0.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0, -2.1, 0.0],
+		[0.10, -0.04, 0.0, -2.3, -0.7, -1.2, -0.5, -0.3, 0.25, 0.25, 0.2, 0.0, 0.0, -3.7, -0.1],
+		[0.18, 0.08, 0.06, -1.25, -0.6, -1.2, -0.5, -0.3, 0.3, 0.25, 0.25, 0.0, 0.0, -1.7, -0.1],
+		[0.28, -0.04, 0.0, -2.3, -0.7, -1.2, -0.5, -0.3, 0.25, 0.25, 0.2, 0.0, 0.0, -3.7, -0.1],
+		[0.36, 0.08, 0.06, -1.25, -0.6, -1.2, -0.5, -0.3, 0.3, 0.25, 0.25, 0.0, 0.0, -1.7, -0.1],
+		[0.48, 0.12, 0.1, -0.9, -0.5, -0.6, -0.6, -0.4, 0.6, 0.35, 0.5, 0.0, -2.0, -1.0, 0.0],
+		[0.62, -0.1, -0.25, -2.95, -0.15, 0.6, -0.4, -0.45, 0.3, 0.4, 0.25, 0.0, 12.0, -3.05, 0.5],
+		[0.76, -0.06, -0.2, -2.9, -0.15, 0.55, -0.4, -0.4, 0.35, 0.35, 0.3, 0.0, 0.0, -3.05, 0.5],
+		[1.0, -0.05, -0.15, -2.85, -0.2, 0.5, -0.45, -0.35, 0.25, 0.3, 0.2, 0.0, 0.0, -3.05, 0.45],
+	],
+	# Banner Lift: the spear raised overhead in both hands and pumped twice,
+	# then planted upright at the side, chin up
+	"spears": [
+		[0.0, -0.03, 0.02, -0.15, -1.25, -0.75, -0.9, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0, -1.42, 0.0],
+		[0.12, 0.1, 0.1, -0.6, -1.2, -0.9, -0.9, -0.3, 0.5, 0.25, 0.45, 0.0, -1.5, -1.5, 0.0],
+		[0.26, -0.06, -0.15, -2.75, -0.35, -2.95, -0.25, -0.2, 0.1, 0.15, 0.05, 0.0, 8.0, -1.57, 0.0],
+		[0.36, 0.0, -0.05, -2.3, -0.6, -2.5, -0.5, -0.25, 0.35, 0.2, 0.3, 0.0, 0.0, -1.57, 0.0],
+		[0.46, -0.06, -0.18, -2.8, -0.3, -3.0, -0.2, -0.2, 0.1, 0.15, 0.05, 0.0, 10.0, -1.57, 0.0],
+		[0.58, 0.0, -0.05, -2.3, -0.6, -2.5, -0.5, -0.25, 0.35, 0.2, 0.3, 0.0, 0.0, -1.57, 0.0],
+		[0.74, -0.03, -0.1, -0.7, -1.3, 0.3, -1.7, -0.1, 0.08, 0.1, 0.05, 0.0, 0.0, -3.14, 0.0],
+		[1.0, -0.04, -0.12, -0.7, -1.3, 0.3, -1.7, -0.1, 0.06, 0.1, 0.04, 0.0, 0.0, -3.14, 0.0],
+	],
+	# Sky Arrow: an arrow loosed high into the sky (drawn by _win), then the
+	# bow raised overhead while it bursts
+	"shooters": [
+		[0.0, 0.08, 0.04, -2.05, -0.1, -0.1, -2.45, -0.12, 0.15, 0.2, 0.06, 0.0, 0.0, -0.72, 0.0],
+		[0.18, -0.04, -0.15, -2.9, -0.15, 0.35, -1.9, -0.25, 0.15, 0.25, 0.1, 0.0, 0.0, -1.55, 0.0],
+		[1.0, -0.04, -0.15, -2.85, -0.18, 0.35, -1.9, -0.25, 0.15, 0.25, 0.1, 0.0, 0.0, -1.55, 0.0],
+	],
+	# Earthshaker: the hammer heaved overhead and slammed into the ground (a
+	# quake ring and stones), then rested on the shoulder, fist on the hip
+	"armored": [
+		[0.0, -0.03, 0.02, -0.25, -1.15, 0.15, -0.35, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0, -2.75, 0.0],
+		[0.22, -0.12, -0.1, -2.95, -0.35, -2.85, -0.45, -0.4, 0.25, 0.4, 0.2, 0.0, 0.0, -3.9, 0.0],
+		[0.32, 0.4, 0.15, -0.9, -0.1, -0.8, -0.2, -0.8, 0.95, 0.45, 0.6, 6.0, -6.0, -0.15, 0.0],
+		[0.50, 0.38, 0.15, -0.88, -0.1, -0.78, -0.2, -0.78, 0.92, 0.45, 0.58, 6.0, -6.0, -0.15, 0.0],
+		[0.72, -0.04, -0.12, -0.2, -2.4, 0.35, -1.9, -0.25, 0.12, 0.25, 0.08, 0.0, 0.0, -3.75, 0.0],
+		[1.0, -0.05, -0.15, -0.2, -2.4, 0.35, -1.9, -0.25, 0.12, 0.25, 0.08, 0.0, 0.0, -3.75, 0.0],
+	],
+}
+const SKY_K := 0.5        # shooters: the shot takes this much of the win
+var _sky := -1.0          # the victory arrow's flight 0..1, -1 = none
+var _quake := -1.0        # the hammer's quake 0..1, -1 = none
+var _win_aim := Vector2.ZERO
+
+func _win(cls: String, k: float, time: float) -> Vector2:
+	var hold := clampf(k - 1.0, 0.0, 1.0)
+	var kk := clampf(k, 0.0, 1.0)
+	_quiet = true
+	_wrist = PI
+	if cls == "shooters" and kk < SKY_K:
+		# the normal bow shot, aimed up at the sky
+		var q := kk / SKY_K
+		_bow_shot(q * 0.8)
+		var up := -0.75 * smoothstep(0.0, 0.35, q)
+		_a("torso", 0.1 * up)
+		_a("uarm_f", ang["uarm_f"] + up)
+		_a("uarm_b", ang["uarm_b"] + up)
+		_w("weapon", float(_wt.get("weapon", 0.0)) + up)
+		var aim := -1.6 + up - 0.1 * up
+		_win_aim = Vector2(-sin(aim), cos(aim))
+		var lk := SKY_K * LOOSE / 0.8
+		if kk >= lk:
+			_sky = (kk - lk) / (SKY_K - lk) * 0.5
+		return Vector2(_dx, 0.0)
+	var keys: Array = WIN[cls]
+	if cls == "shooters":
+		kk = (kk - SKY_K) / (1.0 - SKY_K)
+		_sky = 0.5 + 0.5 * kk if kk < 1.0 else -1.0
+	var v := _key_at(keys, kk)
+	# the hold breathes, the cape stirs
+	v[0] += 0.015 * sin(time * 2.4) * hold
+	v[1] += 0.02 * sin(time * 2.4 - 0.6) * hold
+	var r := _body_row(v.slice(0, 12), 1.0)
+	_w("weapon", v[12])
+	if parts.has("shield"):
+		_w("shield", v[13])
+	if ang.has("cape"):
+		_a("cape", ang["cape"] + 0.06 * sin(time * 1.7))
+	match cls:
+		"infantry":
+			# the clang of each beat on the shield
+			for c0 in [0.18, 0.36]:
+				if kk >= c0 and kk < c0 + 0.08:
+					_clang = 1.0 - (kk - c0) / 0.08
+					_clang_part = "shield"
+		"armored":
+			if kk >= 0.32 and kk < 0.7:
+				_quake = (kk - 0.32) / 0.38
+	return r
+
+## The victory's own effects: the arrow climbing into the sky and its burst,
+## the hammer's quake ring and flying stones.
+func _draw_win_fx() -> void:
+	if _sky >= 0.0 and parts.has("weapon"):
+		var s: Sprite2D = parts["weapon"]["spr"]
+		var top := s.position + _win_aim * 300.0 * size
+		if _sky < 0.5:
+			var f := _sky / 0.5
+			var head := s.position.lerp(top, f)
+			var tail := s.position.lerp(top, maxf(0.0, f - 0.25))
+			_clang_node.draw_line(tail, head, Color(1.0, 0.95, 0.75, 0.7), 5.0 * size)
+			_clang_node.draw_line(head - _win_aim * 18.0 * size, head, Color(1, 1, 1, 0.95), 4.0 * size)
+		else:
+			# a gold star bursts where the arrow tops out
+			var g := (_sky - 0.5) / 0.5
+			var c := 1.0 - g
+			var gold := Color(1.0, 0.84, 0.4, c)
+			_clang_node.draw_circle(top, (8.0 + 30.0 * g) * size, Color(1.0, 0.95, 0.7, 0.4 * c))
+			_clang_node.draw_arc(top, (14.0 + 70.0 * g) * size, 0.0, TAU, 28, gold, 3.0 * size * c + 1.0)
+			for i in 12:
+				var a := i * TAU / 12.0
+				var d := Vector2(cos(a), sin(a))
+				var p := top + d * (20.0 + 90.0 * g) * size + Vector2(0.0, 50.0 * g * g * size)
+				_clang_node.draw_circle(p, (4.0 * c + 1.0) * size, Color(1.0, 0.9 if i % 2 == 0 else 0.7, 0.45, c))
+	if _quake >= 0.0 and parts.has("weapon"):
+		var s2: Sprite2D = parts["weapon"]["spr"]
+		var info: Dictionary = parts["weapon"]
+		var ln: float = float(info["size"].y) - float(info["pivot"].y)
+		var hit := s2.position + Vector2(-sin(s2.rotation), cos(s2.rotation)) * ln * 0.9
+		var g2 := _quake
+		var c2 := 1.0 - g2
+		var gy := 0.0
+		for j in 2:
+			var rr := (30.0 + 220.0 * clampf(g2 * 1.4 - j * 0.3, 0.0, 1.0)) * size
+			_clang_node.draw_arc(Vector2(hit.x, gy), rr, PI, TAU, 32, Color(0.95, 0.82, 0.55, 0.7 * c2), (5.0 - 2.0 * j) * size)
+		_clang_node.draw_circle(Vector2(hit.x, gy - 10.0 * size), (20.0 + 60.0 * g2) * size, Color(0.86, 0.8, 0.68, 0.4 * c2))
+		for i in 9:
+			var a2 := PI + 0.25 + i * (PI - 0.5) / 8.0
+			var d2 := Vector2(cos(a2), sin(a2))
+			var sp := (80.0 + 40.0 * float(i % 3)) * size
+			var p2 := Vector2(hit.x, gy) + d2 * sp * g2 * 1.6 + Vector2(0.0, 260.0 * g2 * g2 * size)
+			var gs := (7.0 + 3.0 * float(i % 2)) * size
+			_clang_node.draw_rect(Rect2(p2 - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, c2))

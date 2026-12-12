@@ -40,9 +40,9 @@ SPECS = {
     "npc_smith": dict(kind="hammer", flip=True, hip=0.55, size=1.04, parts=dict(head=(59, 80), torso=(172, 97), uarm_f=(268, 81), uarm_b=(337, 81), farm_f=(409, 90), farm_b=(472, 90), thigh_f=(56, 264), thigh_b=(133, 264), shin_f=(239, 264), shin_b=(333, 265), weapon=(438, 261))),
     # Crown Treasury Mythic leaders (sheets keyed with rembg isnet-general-use, weapons redrawn alone)
     "ldr_ashkar": dict(sig="twin", kind="sword", flip=True, shield_held=True, grip=0.22, parts=dict(head=(101, 78), torso=(252, 107), uarm_f=(340, 82), uarm_b=(404, 82), farm_f=(35, 253), farm_b=(97, 255), thigh_f=(155, 247), thigh_b=(195, 251), shin_f=(272, 259), shin_b=(337, 255), weapon=(400, 250), shield=(474, 250))),
-    "ldr_nox": dict(sig="comet", kind="spear", flip=True, neck_at=(112, 120), parts=dict(head=(124, 68), torso=(214, 97), cape=(312, 95), uarm_f=(362, 75), uarm_b=(414, 75), farm_f=(36, 250), farm_b=(108, 247), thigh_f=(191, 240), thigh_b=(237, 244), shin_f=(323, 255), shin_b=(387, 250), weapon=(484, 150))),
-    "ldr_sable": dict(sig="orb", kind="spear", flip=True, parts=dict(head=(72, 76), torso=(179, 90), cape=(333, 119), uarm_f=(365, 86), uarm_b=(404, 86), farm_f=(35, 256), farm_b=(91, 256), thigh_f=(178, 246), thigh_b=(218, 246), shin_f=(293, 267), shin_b=(385, 254), weapon=(494, 92))),
-    "ldr_morvane": dict(sig="reap", kind="hammer", flip=True, grip=0.5, parts=dict(head=(62, 81), torso=(179, 78), cape=(342, 104), uarm_f=(411, 74), uarm_b=(455, 75), farm_f=(26, 253), farm_b=(91, 252), thigh_f=(153, 241), thigh_b=(229, 240), shin_f=(310, 252), shin_b=(360, 252), weapon=(467, 174))),
+    "ldr_nox": dict(head_over=True, sig="comet", kind="spear", flip=True, neck_at=(88, 96), parts=dict(head=(70, 75), torso=(200, 120), cape=(380, 110), uarm_f=(70, 285), uarm_b=(160, 280), farm_f=(250, 290), farm_b=(335, 290), thigh_f=(70, 420), thigh_b=(160, 420), shin_f=(255, 430), shin_b=(350, 430), weapon=(450, 340))),
+    "ldr_sable": dict(head_over=True, sig="orb", kind="spear", flip=True, neck_at=(80, 95), parts=dict(head=(73, 80), torso=(201, 119), cape=(371, 111), uarm_f=(72, 281), uarm_b=(162, 284), farm_f=(334, 286), farm_b=(249, 286), thigh_f=(69, 398), thigh_b=(159, 403), shin_f=(254, 424), shin_b=(347, 424), weapon=(448, 345))),
+    "ldr_morvane": dict(head_over=True, sig="reap", kind="hammer", flip=True, grip=0.5, neck_at=(89, 101), parts=dict(head=(72, 85), torso=(204, 122), cape=(376, 117), uarm_f=(69, 284), uarm_b=(162, 284), farm_f=(337, 289), farm_b=(252, 292), thigh_f=(72, 405), thigh_b=(156, 405), shin_f=(257, 424), shin_b=(350, 424), weapon=(450, 345))),
     "ldr_tharok": dict(sig="quake", kind="hammer", flip=True, neck_at=(72, 128), size=1.08, parts=dict(head=(114, 82), torso=(178, 101), cape=(245, 72), uarm_f=(366, 88), uarm_b=(436, 88), farm_f=(31, 257), farm_b=(95, 257), thigh_f=(161, 250), thigh_b=(234, 248), shin_f=(331, 259), shin_b=(384, 255), weapon=(466, 99))),
     # village walk views (front = walking toward the camera, back = away);
     # the character's right hand (farm_f, holds the weapon) is on screen left
@@ -230,6 +230,9 @@ def build(rid, sp):
     # pack into one atlas
     view = sp.get("view", "side")
     names = [n for n in ORDER_VIEW.get(view, ORDER) if n in pc]
+    if sp.get("head_over") and "head" in names:  # bust heads (collar drawn on the head piece) go over the torso
+        names.remove("head")
+        names.insert(names.index("torso") + 1, "head")
     ims = {n: Image.fromarray(pc[n][0], "RGBA") for n in names}
     W = 512
     x = y = rowh = 0

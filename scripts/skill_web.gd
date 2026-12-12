@@ -15,23 +15,31 @@ const BRANCH_NAME := {"red": "Power", "yellow": "Class strike", "green": "Healin
 ## effect key, v: amount per rank (d formats v * rank).
 const NODES := [
 	# ---- red: power ----
-	{"id": "might", "b": "red", "x": 0.74, "y": 0.18, "from": [], "max": 5, "k": "atkp", "v": 4.0, "n": "Might", "d": "+%s%% Attack"},
-	{"id": "swift", "b": "red", "x": 0.92, "y": 0.38, "from": ["might"], "max": 3, "k": "spd", "v": 6.0, "n": "Swiftness", "d": "+%s%% Movement speed"},
-	{"id": "ironskin", "b": "red", "x": 0.73, "y": 0.46, "from": ["might"], "max": 5, "k": "defp", "v": 5.0, "n": "Iron Skin", "d": "+%s%% Defense"},
-	{"id": "vigor", "b": "red", "x": 0.76, "y": 0.7, "from": ["ironskin"], "max": 5, "k": "hpp", "v": 5.0, "n": "Vigor", "d": "+%s%% Health"},
-	{"id": "focus", "b": "red", "x": 0.94, "y": 0.62, "from": ["swift"], "max": 5, "k": "skill", "v": 8.0, "n": "Skill Power", "d": "+%s%% Skill damage"},
-	{"id": "fury", "b": "red", "x": 0.86, "y": 0.9, "from": ["focus", "vigor"], "max": 3, "k": "atkp", "v": 5.0, "n": "Fury", "d": "+%s%% Attack"},
+	{"id": "might", "b": "red", "x": 0.74, "y": 0.155, "from": [], "max": 5, "k": "atkp", "v": 4.0, "n": "Might", "d": "+%s%% Attack"},
+	{"id": "swift", "b": "red", "x": 0.92, "y": 0.327, "from": ["might"], "max": 3, "k": "spd", "v": 6.0, "n": "Swiftness", "d": "+%s%% Movement speed"},
+	{"id": "ironskin", "b": "red", "x": 0.73, "y": 0.396, "from": ["might"], "max": 5, "k": "defp", "v": 5.0, "n": "Iron Skin", "d": "+%s%% Defense"},
+	{"id": "vigor", "b": "red", "x": 0.76, "y": 0.602, "from": ["ironskin"], "max": 5, "k": "hpp", "v": 5.0, "n": "Vigor", "d": "+%s%% Health"},
+	{"id": "focus", "b": "red", "x": 0.94, "y": 0.533, "from": ["swift"], "max": 5, "k": "skill", "v": 8.0, "n": "Skill Power", "d": "+%s%% Skill damage"},
+	{"id": "fury", "b": "red", "x": 0.86, "y": 0.774, "from": ["focus", "vigor"], "max": 3, "k": "atkp", "v": 5.0, "n": "Fury", "d": "+%s%% Attack"},
 	# ---- yellow: the class strike ----
-	{"id": "sig", "b": "yellow", "x": 0.5, "y": 0.32, "from": [], "max": 3, "k": "sig", "v": 1.0, "n": "", "d": ""},
-	{"id": "drill", "b": "yellow", "x": 0.41, "y": 0.56, "from": ["sig"], "max": 3, "k": "hcd", "v": 8.0, "n": "Heavy Drill", "d": "Heavy Blow cooldown -%s%%"},
-	{"id": "rhythm", "b": "yellow", "x": 0.59, "y": 0.56, "from": ["sig"], "max": 1, "k": "start", "v": 1.0, "n": "Battle Rhythm", "d": "Start duels with +%s energy"},
-	{"id": "sig2", "b": "yellow", "x": 0.5, "y": 0.84, "from": ["drill", "rhythm"], "max": 2, "k": "sigp", "v": 25.0, "n": "", "d": ""},
+	{"id": "sig", "b": "yellow", "x": 0.5, "y": 0.275, "from": [], "max": 3, "k": "sig", "v": 1.0, "n": "", "d": ""},
+	{"id": "drill", "b": "yellow", "x": 0.41, "y": 0.482, "from": ["sig"], "max": 3, "k": "hcd", "v": 8.0, "n": "Heavy Drill", "d": "Heavy Blow cooldown -%s%%"},
+	{"id": "rhythm", "b": "yellow", "x": 0.59, "y": 0.482, "from": ["sig"], "max": 1, "k": "start", "v": 1.0, "n": "Battle Rhythm", "d": "Start duels with +%s energy"},
+	{"id": "sig2", "b": "yellow", "x": 0.5, "y": 0.722, "from": ["drill", "rhythm"], "max": 2, "k": "sigp", "v": 25.0, "n": "", "d": ""},
 	# ---- green: healing ----
-	{"id": "mend", "b": "green", "x": 0.26, "y": 0.18, "from": [], "max": 3, "k": "heal", "v": 10.0, "n": "Mending", "d": "Potions heal +%s%% more"},
-	{"id": "leech", "b": "green", "x": 0.08, "y": 0.38, "from": ["mend"], "max": 3, "k": "leech", "v": 2.0, "n": "Life Drain", "d": "Heal for %s%% of damage dealt"},
-	{"id": "regen", "b": "green", "x": 0.27, "y": 0.46, "from": ["mend"], "max": 3, "k": "regen", "v": 1.0, "n": "Second Breath", "d": "Recover %s%% health every 2 seconds"},
-	{"id": "shieldheal", "b": "green", "x": 0.18, "y": 0.68, "from": ["leech", "regen"], "max": 3, "k": "gheal", "v": 3.0, "n": "Guarded Recovery", "d": "Heal %s%% health when you guard a blow"},
-	{"id": "lastrites", "b": "green", "x": 0.06, "y": 0.9, "from": ["shieldheal"], "max": 1, "k": "save", "v": 30.0, "n": "Last Stand", "d": "Once a duel, a killing blow leaves you at 1 health and heals %s%%"},
+	{"id": "mend", "b": "green", "x": 0.26, "y": 0.155, "from": [], "max": 3, "k": "heal", "v": 10.0, "n": "Mending", "d": "Potions heal +%s%% more"},
+	{"id": "leech", "b": "green", "x": 0.08, "y": 0.327, "from": ["mend"], "max": 3, "k": "leech", "v": 2.0, "n": "Life Drain", "d": "Heal for %s%% of damage dealt"},
+	{"id": "regen", "b": "green", "x": 0.27, "y": 0.396, "from": ["mend"], "max": 3, "k": "regen", "v": 1.0, "n": "Second Breath", "d": "Recover %s%% health every 2 seconds"},
+	{"id": "shieldheal", "b": "green", "x": 0.18, "y": 0.585, "from": ["leech", "regen"], "max": 3, "k": "gheal", "v": 3.0, "n": "Guarded Recovery", "d": "Heal %s%% health when you guard a blow"},
+	{"id": "lastrites", "b": "green", "x": 0.06, "y": 0.774, "from": ["shieldheal"], "max": 1, "k": "save", "v": 30.0, "n": "Last Stand", "d": "Once a duel, a killing blow leaves you at 1 health and heals %s%%"},
+]
+
+## Capstones: one crown node at the top of each branch, row 5 (5 points), one rank.
+## "ks" = several stat keys at once (k/v is the one the card preview shows).
+const CAPS := [
+	{"id": "warlord", "b": "red", "x": 0.84, "y": 0.95, "from": ["fury"], "max": 1, "cap": true, "row": 5, "k": "atkp", "v": 8.0, "ks": {"atkp": 8.0, "defp": 8.0, "hpp": 8.0}, "icon": "fury", "n": "Warlord", "d": "+%s%% Attack, Defense and Health"},
+	{"id": "ascendant", "b": "yellow", "x": 0.5, "y": 0.95, "from": ["sig2"], "max": 1, "cap": true, "row": 5, "k": "sigc", "v": 50.0, "icon": "mastery", "n": "", "d": ""},
+	{"id": "phoenix", "b": "green", "x": 0.16, "y": 0.95, "from": ["lastrites"], "max": 1, "cap": true, "row": 5, "k": "regen", "v": 1.0, "ks": {"regen": 1.0, "heal": 20.0, "gheal": 3.0}, "icon": "lastrites", "n": "Phoenix Heart", "d": "Recover +%s%% health every 2 seconds, potions heal +20%% more and guarding heals +3%% more"},
 ]
 
 ## The class strike: the yellow root changes one attack button per class.
@@ -45,8 +53,11 @@ const SIG := {
 ## Per rank of the class strike (x 1 + sig2 boost for the % ones).
 const SIG_V := {"infantry": 25.0, "knight": 1.0, "shooters": 40.0, "spears": 10.0, "armored": 0.3}
 
+static func all() -> Array:
+	return NODES + CAPS
+
 static func node(id: String) -> Dictionary:
-	for nd in NODES:
+	for nd in all():
 		if nd["id"] == id:
 			return nd
 	return {}
@@ -73,6 +84,8 @@ static func row_of(id: String) -> int:
 	var nd := node(id)
 	if nd.is_empty():
 		return 1
+	if nd.has("row"):
+		return int(nd["row"])
 	var fr: Array = nd["from"]
 	if fr.is_empty():
 		return 1
@@ -88,7 +101,7 @@ static func cost(id: String) -> int:
 ## Points spent on the web: every rank costs its row.
 static func spent() -> int:
 	var n := 0
-	for nd in NODES:
+	for nd in all():
 		var id := String(nd["id"])
 		n += rank(id) * cost(id)
 	return n
@@ -116,7 +129,21 @@ static func title(id: String) -> String:
 		return String(SIG[cls()]["n"])
 	if id == "sig2":
 		return "%s Mastery" % String(SIG[cls()]["n"])
+	if id == "ascendant":
+		return "Ascendant %s" % String(SIG[cls()]["n"])
 	return String(nd.get("n", id))
+
+## Icon file for a node (capstones borrow a branch icon until their own art arrives).
+static func icon_path(id: String) -> String:
+	var nd := node(id)
+	var f := id
+	if id == "sig":
+		f = "sig_" + cls()
+	elif id == "sig2":
+		f = "mastery"
+	if not ResourceLoader.exists("res://assets/art/skills/%s.png" % f) and nd.has("icon"):
+		f = String(nd["icon"])
+	return "res://assets/art/skills/%s.png" % f
 
 ## What the node does at rank r (r 0 = what rank 1 would do).
 static func desc(id: String, r := -1) -> String:
@@ -127,6 +154,8 @@ static func desc(id: String, r := -1) -> String:
 		return String(SIG[c]["d"]) % Data.fmt(sig_amount(c, rr, rank("sig2")))
 	if id == "sig2":
 		return "%s is %s%% stronger" % [String(SIG[c]["n"]), Data.fmt(float(nd["v"]) * rr)]
+	if id == "ascendant":
+		return "%s is %s%% stronger again" % [String(SIG[c]["n"]), Data.fmt(float(nd["v"]))]
 	return String(nd["d"]) % Data.fmt(float(nd["v"]) * rr)
 
 ## Strength of the class strike for a class at these ranks.
@@ -134,19 +163,24 @@ static func sig_amount(c: String, r: int, r2: int) -> float:
 	var v := float(SIG_V.get(c, 0.0)) * r
 	if c == "knight":
 		return float(r)    # extra hits: mastery makes them stronger instead
-	return v * (1.0 + 0.25 * r2)
+	return v * sig_boost(r2)
+
+## Mastery adds 25% a rank, the Ascendant capstone another 50%.
+static func sig_boost(r2: int) -> float:
+	return 1.0 + 0.25 * r2 + 0.5 * rank("ascendant")
 
 ## Stat bonuses, merged into Data.stats() by Meta.bonuses().
 static func bonuses() -> Dictionary:
 	var out := {}
 	if Data.S == null:
 		return out
-	for nd in NODES:
+	for nd in all():
 		var r := rank(String(nd["id"]))
-		if r <= 0 or nd["k"] == "sig" or nd["k"] == "sigp":
+		if r <= 0 or nd["k"] in ["sig", "sigp", "sigc"]:
 			continue
-		var k := String(nd["k"])
-		out[k] = float(out.get(k, 0.0)) + float(nd["v"]) * r
+		var ks: Dictionary = nd.get("ks", {nd["k"]: nd["v"]})
+		for k in ks:
+			out[k] = float(out.get(k, 0.0)) + float(ks[k]) * r
 	return out
 
 ## What one more rank changes, for the skill card: [label, now, after] as text,
@@ -194,7 +228,7 @@ static func strike() -> Dictionary:
 	if r <= 0:
 		return {}
 	var c := cls()
-	return {"cls": c, "r": r, "v": sig_amount(c, r, rank("sig2")), "boost": 1.0 + 0.25 * rank("sig2")}
+	return {"cls": c, "r": r, "v": sig_amount(c, r, rank("sig2")), "boost": sig_boost(rank("sig2"))}
 
 ## Old 3x3 skill ranks ("b_i" keys) go back as free points.
 static func migrate() -> void:

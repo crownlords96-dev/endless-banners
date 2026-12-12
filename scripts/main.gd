@@ -14,6 +14,9 @@ var F_HEAD_B: Font
 var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
 
 var hub: Node2D
+# Yahya: the stage banner shows only when the game starts, then rolls up after 4 s
+var _ban_until := 0  # msec; 0 = not shown yet this launch
+var _ban_node: Control = null
 var battle: Node2D
 var ui: CanvasLayer
 var root: Control
@@ -91,6 +94,8 @@ func _ready() -> void:
 		_autotest("--shots" in args)
 	elif "--moves" in args:
 		_move_frames()
+	elif "--win-frames" in args:
+		_win_frames()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -326,7 +331,29 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
+	elif kind == "wood":
+		# Yahya's gold-rimmed wooden plank (art 160x42, stored at 2x): rim and rivets stay, wood stretches
+		b.custom_minimum_size = Vector2(0, 54)
+		var wn := _plate("action_plate", 28, 22)
+		wn.texture_margin_bottom = 26
+		wn.content_margin_bottom = 8
+		var wh := wn.duplicate() as StyleBoxTexture
+		wh.modulate_color = Color(1.12, 1.08, 1.0)
+		var wp := wn.duplicate() as StyleBoxTexture
+		wp.modulate_color = Color(0.82, 0.78, 0.74)
+		b.add_theme_stylebox_override("normal", wn)
+		b.add_theme_stylebox_override("hover", wh)
+		b.add_theme_stylebox_override("pressed", wp)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color("#fbe9c4"))
+		b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
+		b.add_theme_constant_override("outline_size", 5)
+		b.add_theme_font_size_override("font_size", 15)
 	b.pressed.connect(_on_btn.bind(cb))
+	if text.to_lower() == "close":
+		_btn_icon(b, "close", 18)
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -708,6 +735,12 @@ func render_hud() -> void:
 	r1.add_child(gear)
 	top.add_child(r1)
 	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
+	if view != "hub" or (_ban_until > 0 and Time.get_ticks_msec() > _ban_until):
+		hud_box.add_child(top)
+		return
+	var first := _ban_until == 0
+	if first:
+		_ban_until = Time.get_ticks_msec() + 4000
 	var f: Dictionary = S["foe"]
 	var ban := Control.new()
 	ban.custom_minimum_size = Vector2(320, 84)  # art is 160x42, drawn at 2x
@@ -737,6 +770,20 @@ func render_hud() -> void:
 	ban.add_child(bv)
 	top.add_child(ban)
 	hud_box.add_child(top)
+	_ban_node = ban
+	if first:
+		get_tree().create_timer(4.0).timeout.connect(func():
+			if is_instance_valid(_ban_node):
+				roll_up(_ban_node))
+
+## Roll a parchment up like a page folding away (pivot on its top edge), then free it.
+func roll_up(c: Control, dur := 0.45) -> void:
+	c.pivot_offset = Vector2(c.size.x / 2.0, c.size.y * 0.3)
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(1.04, 0.85), 0.08).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(c, "scale", Vector2(0.2, 0.0), dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(c, "modulate:a", 0.0, dur * 0.5).set_delay(dur * 0.5)
+	tw.tween_callback(c.queue_free)
 
 func _short(n: int) -> String:
 	if n >= 1000000:
@@ -894,9 +941,17 @@ func render_bottom() -> void:
 				if n["id"] == hub.near:
 					nm = n["name"]
 			var verb := "Read" if hub.near == "board" else ("Inspect" if hub.near == "dummy" else "Talk to")
-			bottom.add_child(btn("%s %s" % [verb, nm], func(): open_npc(hub.near)))
-		# big start button
+			# Yahya: near a character the talk plate takes the battle button's place
+			var tw := CenterContainer.new()
+			tw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var talk := btn("%s %s" % [verb, nm], func(): open_npc(hub.near), "wood")
+			talk.custom_minimum_size = Vector2(minf(300.0, vw() - 60.0), 62)
+			talk.add_theme_font_size_override("font_size", 16)
+			tw.add_child(talk)
+			bottom.add_child(tw)
+		# big start button (hidden while a character is near)
 		var sbw := CenterContainer.new()
+		sbw.visible = hub.near == ""
 		sbw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var start := Button.new()
 		start.text = "Start Battle"
@@ -936,7 +991,7 @@ func render_bottom() -> void:
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
 		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith, _smith_alert()))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
-		tabs.add_child(_tab("res://assets/icons/shop.png", "Shop", _open_shop))
+		tabs.add_child(_tab("res://assets/icons/shop_tab.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
 		return
 	# battle: the joystick and the action buttons are drawn by battle_pad.gd, nothing down here
@@ -1045,7 +1100,7 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	r.add_theme_constant_override("outline_size", 5)
 	return r
 
-func toast(text: String) -> void:
+func toast(text: String, hold := 1.8) -> void:
 	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
 	var st := StyleBoxTexture.new()
@@ -1088,14 +1143,15 @@ func toast(text: String) -> void:
 	pc.modulate.a = 0.0
 	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(pc.queue_free)
+	# Yahya: leaves by rolling up like a page
+	get_tree().create_timer(hold).timeout.connect(func():
+		if is_instance_valid(pc):
+			roll_up(pc, 0.35))
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
-	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile"] and view == "title"
+	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
@@ -1141,6 +1197,10 @@ func _win_entrance(p: String) -> void:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
+	if battle_paused:
+		# closed some other way (back key): the duel goes on
+		battle_paused = false
+		battle.process_mode = Node.PROCESS_MODE_INHERIT
 	if panel == "map":
 		_view_music()
 	overlay.visible = false
@@ -1275,6 +1335,65 @@ func v_title() -> void:
 	col.add_child(bot)
 	render_all()
 	_title_entrance.call_deferred(glass)
+	_title_motion(box, top, bot)
+
+## Title menu motion: the main button breathes and a shine sweeps across it
+## with a few sparkles, the other plates catch the light one after another,
+## the gold coins sway, and the gift shakes while a reward is waiting.
+const SPARKS := [Color("#fff6c8"), Color("#ffd75a"), Color("#ffb52e")]
+
+func _title_motion(box: VBoxContainer, top: Control, bot: Control) -> void:
+	var plates: Array = []
+	for c in box.get_children():
+		if c is GridContainer:
+			plates.append_array(c.get_children())
+		elif c is Button:
+			plates.append(c)
+	for i in plates.size():
+		var b := plates[i] as Button
+		if i == 0:
+			ButtonFx.style(b, "stars", "beat")
+			_title_loop(b, 3.2, 0.9, func(): _title_gleam(b, true))
+		else:
+			b.remove_meta("fx_idle")
+			ButtonFx.idlers.erase(b)
+			b.set_meta("fx", ["stamp", "pop", "ripple"][(i - 1) % 3])
+			_title_loop(b, 5.0, 1.8 + 0.6 * i, func(): _title_gleam(b, false))
+	var coins: Array = top.get_children() + bot.get_children().filter(func(n): return n is TextureButton)
+	for i in coins.size():
+		var c := coins[i] as Control
+		c.set_meta("fx", "ring" if i == 0 else "jelly")
+		_title_sway(c, 0.35 * i)
+		if c.get_meta("dot", false):
+			_title_loop(c, 2.4, 1.2, func(): ButtonFx.tap(c, "wiggle"))
+
+func _title_gleam(b: Button, sparks: bool) -> void:
+	if panel != "title" or not b.is_visible_in_tree():
+		return
+	ButtonFx.tap(b, "shine")
+	if sparks:
+		ButtonFx.burst(b, SPARKS, 7, "star")
+
+## Calls cb every `every` seconds (first after `first`) while b lives.
+func _title_loop(b: Control, every: float, first: float, cb: Callable) -> void:
+	var tw := b.create_tween()
+	tw.tween_interval(first)
+	tw.tween_callback(cb)
+	tw.tween_callback(func():
+		var lp := b.create_tween().set_loops()
+		lp.tween_interval(every)
+		lp.tween_callback(cb))
+
+## A slow sway and float for the round coin buttons.
+func _title_sway(c: Control, delay: float) -> void:
+	var tw := c.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(func():
+		c.pivot_offset = c.size * 0.5
+		var lp := c.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		lp.tween_property(c, "rotation", deg_to_rad(5.0), 1.1)
+		lp.tween_property(c, "rotation", deg_to_rad(-5.0), 2.2)
+		lp.tween_property(c, "rotation", 0.0, 1.1))
 
 func _title_entrance(glass: Variant) -> void:
 	if not is_instance_valid(glass):
@@ -1402,9 +1521,10 @@ func _title_sound() -> void:
 func _title_profile() -> void:
 	v_hero()
 
-## The gift opens the village, where the day's login reward pops up.
+## The gift opens the daily rewards window (login calendar, quests, ad gold)
+## over the title; closing it brings the menu back.
 func _title_gift() -> void:
-	_continue()
+	v_quests()
 
 func _help_done(back_to: String) -> void:
 	if Data.S != null and view == "hub" and back_to != "title":
@@ -1452,6 +1572,9 @@ func _reset_ctrl() -> void:
 		v_settings()
 
 func _settings_done() -> void:
+	if battle_paused:
+		v_pause()
+		return
 	if Data.S != null and view == "hub":
 		close_win()
 	else:
@@ -1505,9 +1628,37 @@ func _ctrl_done() -> void:
 	Data.save_game()
 	v_settings()
 
+## The battle menu button (top centre): pause the duel and offer Resume,
+## Settings or Retreat.
+var battle_paused := false
 func _retreat() -> void:
-	if not battle.busy:
-		to_village()
+	if battle.busy or battle.over:
+		return
+	battle_paused = true
+	battle.process_mode = Node.PROCESS_MODE_DISABLED
+	v_pause()
+
+func v_pause() -> void:
+	panel = "pause"
+	begin_win(false)
+	add(head("Paused"))
+	# one wide button per line, so every label sits well inside its plate
+	for it in [["Resume", _resume_battle, "red"], ["Settings", v_settings, "alt"], ["Retreat", _retreat_now, "alt"]]:
+		var b := btn(String(it[0]), it[1], String(it[2]))
+		b.custom_minimum_size = Vector2(minf(260.0, vw() - 90.0), 50.0)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		add(b)
+
+func _resume_battle() -> void:
+	battle_paused = false
+	battle.process_mode = Node.PROCESS_MODE_INHERIT
+	close_win()
+
+func _retreat_now() -> void:
+	battle_paused = false
+	battle.process_mode = Node.PROCESS_MODE_INHERIT
+	close_win()
+	to_village()
 
 func _continue() -> void:
 	if Data.S["loot"] != null:
@@ -1516,6 +1667,8 @@ func _continue() -> void:
 		v_result()
 	else:
 		to_village()
+	if _ban_until == 0 or Time.get_ticks_msec() < _ban_until:
+		toast("Welcome back, %s!" % Data.S["name"], 4.0)
 
 func _ask_new() -> void:
 	panel = "confirm"
@@ -1534,7 +1687,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe marks a [color=#ff6a5a]red zone[/color] on the ground: step out of it, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Village.[/color] Hold and drag the joystick at the bottom to move, or use the arrow keys. Tap a person to walk over and talk. The [color=#f2b03a]Blacksmith[/color] forges your gear stronger. The [color=#f2b03a]Merchant[/color] buys loot and sells potions. The [color=#f2b03a]Road Board[/color] and the south gate lead to your next duel.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe [color=#ff6a5a]winds up[/color]: step away, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -1876,8 +2029,9 @@ func _start_game() -> void:
 		draft_look = {}
 	hub.hero = Vector2(15.5, 12.5)
 	close_win()
+	_ban_until = 0
 	set_view("hub")
-	toast("Welcome to the village. Drag the circle to walk.")
+	toast("Welcome to the village. Drag the circle to walk.", 4.0)
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -2148,7 +2302,8 @@ func v_hero() -> void:
 	add(social.profile_card(Social.me(), true))
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 4)
 	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
 		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
 		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
@@ -2158,20 +2313,31 @@ func v_hero() -> void:
 		var a := lbl(pair[0], 15, DIM, null, false)
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(a)
-		hb.add_child(lbl(str(pair[1]), 15, Color.WHITE, null, false))
+		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
 		g.add_child(hb)
-	add(g)
+	add(head("Stats", 14))
+	var sc := PanelContainer.new()
+	sc.add_theme_stylebox_override("panel", Frames.card())
+	sc.add_child(g)
+	add(sc)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_progression()
 	_hero_sword()
-	var r := row()
 	var fp := Meta.points_free()
-	r.add_child(btn("Skills" + (" (%d points)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"))
-	r.add_child(btn("Edit profile", v_profile, "grn"))
-	r.add_child(btn("Wardrobe", v_wardrobe, "alt"))
-	r.add_child(btn("Close", close_win, "alt"))
-	r.add_child(btn("How to play", v_help, "alt"))
-	r.add_child(btn("Settings", v_settings, "alt"))
+	var r := GridContainer.new()
+	r.columns = 2
+	r.add_theme_constant_override("h_separation", 8)
+	r.add_theme_constant_override("v_separation", 8)
+	for it in [["Skills" + (" (%d)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"], ["Edit profile", v_profile, "alt"],
+			["Wardrobe", v_wardrobe, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
+		var b := btn(String(it[0]), it[1], String(it[2]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 44
+		r.add_child(b)
+	var cb := btn("Close", close_win, "alt")
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb.custom_minimum_size.y = 44
+	r.add_child(cb)
 	add(r)
 	add(social.play_box())
 
@@ -2278,15 +2444,7 @@ func _chip(text: String, col: Color) -> PanelContainer:
 func _sword_card(w: Dictionary, lvl: int, compact := false) -> Control:
 	var col := Color(String(w["c"]))
 	var pc := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(Color("#20242c").lerp(col, 0.12), 0.55)
-	st.border_color = col
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(14)
-	st.shadow_color = Color(col, 0.25)
-	st.shadow_size = 8
-	st.set_content_margin_all(12)
-	pc.add_theme_stylebox_override("panel", st)
+	pc.add_theme_stylebox_override("panel", Frames.card())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	if not compact:
@@ -2356,7 +2514,7 @@ func _hero_sword() -> void:
 		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
 		add(btn("Open the Armory", v_armory, "grn"))
 		return
-	add(lbl("Signature weapon", 16, GOLD))
+	add(head("Signature weapon", 14))
 	add(_sword_card(w, int(Data.S["lvl"])))
 	add(btn("Open the Armory", v_armory, "alt"))
 
@@ -3007,7 +3165,8 @@ func v_skills() -> void:
 	rr.add_child(btn("Back", v_hero, "alt"))
 	if Meta.points_spent() > 0:
 		var c := Meta.reset_cost()
-		rr.add_child(btn("Reset skills · %d gold" % c, _reset_skills, "alt", int(Data.S["gold"]) < c))
+		var rl := "Reset skills · Free once" if Meta.free_reset() else "Reset skills · %d gold" % c
+		rr.add_child(btn(rl, _reset_skills, "gold" if Meta.free_reset() else "alt", int(Data.S["gold"]) < c))
 	add(rr)
 
 ## Top banner of the skills window: the class strike icon beside the title,
@@ -3048,7 +3207,7 @@ func _web_card(id: String) -> Control:
 	pc.add_theme_stylebox_override("panel", sb("#161a24", "#" + col.darkened(0.2).to_html(false), 2, 10))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var path := "res://assets/art/skills/%s.png" % (("sig_" + SkillWeb.cls()) if id == "sig" else ("mastery" if id == "sig2" else id))
+	var path := SkillWeb.icon_path(id)
 	if ResourceLoader.exists(path):
 		var ic := TextureRect.new()
 		ic.texture = load(path)
@@ -3182,68 +3341,260 @@ func _learn_web(id: String) -> void:
 func _reset_skills() -> void:
 	if int(Data.S["gold"]) < Meta.reset_cost():
 		return
+	var was_free := Meta.free_reset()
 	Meta.reset_skills()
 	Sfx.play("coin")
-	toast("Skill points returned.")
+	toast("Skill points returned. Your free reset is used: the next one costs gold." if was_free else "Skill points returned.")
 	render_hud()
 	v_skills()
 
 # ---------- daily quests, login reward, rewarded ads ----------
+## Daily rewards window, from Yahya's Gemini design: brown parchment window in
+## a gold frame with ruby corners, crown and ribbon title, event card, 7 login
+## day tiles, quest rows with gold bars, and the opt-in ad row.
+const DQ_GOLD := Color("#f5c451")
+const DQ_CREAM := Color("#f3e3c0")
+const DQ_DIM := Color("#c9b48a")
+const DQ_ART := "res://assets/art/daily/"
+
+func _dq_frame() -> StyleBoxTexture:
+	var st := StyleBoxTexture.new()
+	st.texture = tex(DQ_ART + "frame.png")
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		st.set_texture_margin(side, 20)
+		st.set_content_margin(side, 18)
+	return st
+
+func _dq_card(bg := "#4b3115", border := "#c9973c", pad := 8) -> StyleBoxFlat:
+	var c := StyleBoxFlat.new()
+	c.bg_color = Color(bg)
+	c.border_color = Color(border)
+	c.set_border_width_all(2)
+	c.set_corner_radius_all(4)
+	c.set_content_margin_all(pad)
+	c.shadow_color = Color(0, 0, 0, 0.35)
+	c.shadow_size = 3
+	c.shadow_offset = Vector2(0, 2)
+	return c
+
+## A section title: gold text between two thin gold lines with diamonds.
+func _dq_title(text: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for side in [0, 1]:
+		var ln := Control.new()
+		ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ln.custom_minimum_size = Vector2(0, 26)
+		var right: bool = side == 1
+		ln.draw.connect(func():
+			var y := ln.size.y * 0.5
+			ln.draw_line(Vector2(0, y), Vector2(ln.size.x, y), Color(0.85, 0.62, 0.25, 0.7), 2.0)
+			var dx := 4.0 if right else ln.size.x - 4.0
+			ln.draw_colored_polygon(PackedVector2Array([Vector2(dx, y - 4), Vector2(dx + 4, y), Vector2(dx, y + 4), Vector2(dx - 4, y)]), DQ_GOLD))
+		if side == 1:
+			var t := lbl(text, 19, DQ_GOLD, F_HEAD_B, false)
+			t.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+			t.add_theme_constant_override("outline_size", 4)
+			h.add_child(t)
+		h.add_child(ln)
+	return h
+
+func _dq_icon(path: String, size: float) -> TextureRect:
+	var r := img(path, size)
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return r
+
 func v_quests() -> void:
 	if Data.S == null:
 		return
 	panel = "quests"
 	Meta.refresh_day()
 	begin_win(false)
-	add(head("Daily"))
-	add(_event_box())
-	add(lbl("Login reward", 14, DIM))
+	win.add_theme_stylebox_override("panel", _dq_frame())
+	win_box.add_theme_constant_override("separation", 10)
+	# crown and ribbon title, gold coin close button in the corner
+	var top := Control.new()
+	top.custom_minimum_size = Vector2(0, 104)
+	var hd := _dq_icon(DQ_ART + "header.png", 0)
+	hd.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	hd.offset_left = -126
+	hd.offset_right = 126
+	hd.offset_top = -6
+	hd.offset_bottom = 104
+	top.add_child(hd)
+	var cl := TextureButton.new()
+	cl.texture_normal = tex(DQ_ART + "close.png")
+	cl.ignore_texture_size = true
+	cl.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	cl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	cl.offset_left = -40
+	cl.offset_right = 0
+	cl.offset_top = 0
+	cl.offset_bottom = 40
+	cl.pressed.connect(_on_btn.bind(close_win))
+	ButtonFx.style(cl, "ripple")
+	top.add_child(cl)
+	add(top)
+	var ev := _event_box()
+	if ev.get_child_count() > 0:
+		add(ev)
+	# login days
+	add(_dq_title("Login Reward"))
 	var days := HBoxContainer.new()
 	days.add_theme_constant_override("separation", 4)
 	var cur := Meta.login_day()
 	var done_today := not Meta.login_ready()
 	for d in range(1, Meta.LOGIN_DAYS + 1):
-		var got := d < cur or (d == cur and done_today)
-		var pc := PanelContainer.new()
-		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pc.add_theme_stylebox_override("panel", sb("#2f7a52" if got else ("#22283a" if d == cur else "#141821"), "#f2b03a" if d == cur else "#3a3f4e", 2, 4))
-		var rw := Meta.login_reward(d)
-		var ic := "res://assets/icons/gem_ruby.png" if rw.has("gem") else ("res://assets/icons/potion.png" if rw.has("potion") else "")
-		var v := VBoxContainer.new()
-		var dl := lbl("Day %d" % d, 11, INK, F_HEAD, false)
-		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(dl)
-		if ic != "":
-			v.add_child(img(ic, 18))
-		var gl := lbl("%d" % int(rw["gold"]), 12, GOLD, F_BODY, false)
-		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(gl)
-		pc.add_child(v)
-		days.add_child(pc)
+		days.add_child(_dq_day(d, cur, done_today))
 	add(days)
 	if Meta.login_ready():
-		add(ButtonFx.style(btn("Claim day %d reward" % cur, _claim_login, "grn"), "coins", "beat"))
+		var cb := btn("Claim day %d" % cur, _claim_login, "gold")
+		cb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cb.custom_minimum_size = Vector2(190, 52)
+		cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ButtonFx.style(cb, "coins", "beat")
+		add(cb)
 	else:
-		add(lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DIM))
-	add(lbl("Quests · finish all three for a bonus gem", 14, DIM))
+		var wl := lbl("Come back tomorrow for day %d. Miss a day and the streak starts again." % (cur % Meta.LOGIN_DAYS + 1), 14, DQ_DIM)
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(wl)
+	# quests
+	add(_dq_title("Daily Quests"))
 	var qs: Array = Meta.daily().get("q", [])
 	for i in qs.size():
-		var q: Dictionary = qs[i]
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		var v2 := VBoxContainer.new()
-		v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v2.add_child(lbl(String(q["t"]), 15, Color.WHITE if not bool(q["claimed"]) else DIM, F_BODY))
-		v2.add_child(bar(q["have"], q["need"], "%d/%d" % [int(q["have"]), int(q["need"])]))
-		h.add_child(v2)
-		var ii: int = i
-		var ready: bool = int(q["have"]) >= int(q["need"]) and not bool(q["claimed"])
-		var qb := btn("Done" if bool(q["claimed"]) else "%d gold" % Meta.quest_reward(q), func(): _claim_quest(ii), "grn", not ready)
-		qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(qb)
-		add(h)
+		add(_dq_quest(i, qs[i]))
+	var bonus := HBoxContainer.new()
+	bonus.alignment = BoxContainer.ALIGNMENT_CENTER
+	bonus.add_theme_constant_override("separation", 6)
+	bonus.add_child(lbl("Finish all three for a bonus gem", 14, DQ_GOLD, null, false))
+	bonus.add_child(_dq_icon("res://assets/icons/gem_ruby.png", 18))
+	add(bonus)
+	# opt-in ad gold
+	add(_dq_title("Free Gold"))
 	add(_ad_gold_row())
-	add(btn("Close", close_win, "alt"))
+
+## One login day tile: claimed (dim, green tick), today (glowing gold), or locked.
+func _dq_day(d: int, cur: int, done_today: bool) -> Control:
+	var got := d < cur or (d == cur and done_today)
+	var today := d == cur and not done_today
+	var rw := Meta.login_reward(d)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 2)
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(0, 46)
+	var st := _dq_card("#2e2a26" if got else ("#6b4a1a" if today else "#3c2a14"), "#ffd76a" if today else ("#7a6a58" if got else "#8a6a3a"), 3)
+	if today:
+		st.shadow_color = Color(1, 0.8, 0.3, 0.55)
+		st.shadow_size = 8
+		st.shadow_offset = Vector2.ZERO
+	tile.add_theme_stylebox_override("panel", st)
+	var ic := "res://assets/icons/gem_ruby.png" if rw.has("gem") else ("res://assets/icons/potion.png" if rw.has("potion") else DQ_ART + "r_gold.png")
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 36)
+	var icon := _dq_icon(ic, 0)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 2
+	icon.offset_right = -2
+	icon.offset_top = 2
+	icon.offset_bottom = -2
+	if got:
+		icon.modulate = Color(0.6, 0.6, 0.6)
+	elif not today:
+		icon.modulate = Color(0.75, 0.7, 0.62)
+	holder.add_child(icon)
+	var mark := Control.new()
+	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.draw.connect(func():
+		var w := mark.size
+		if got:
+			var pts := PackedVector2Array([Vector2(w.x - 18, w.y - 10), Vector2(w.x - 12, w.y - 4), Vector2(w.x - 1, w.y - 17)])
+			mark.draw_polyline(pts, Color("#1c3b10"), 6.0)
+			mark.draw_polyline(pts, Color("#5fd34a"), 3.5))
+	holder.add_child(mark)
+	if not got and not today:
+		var lk := _dq_icon(DQ_ART + "lock.png", 0)
+		lk.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		lk.offset_left = -13
+		lk.offset_top = -15
+		lk.offset_right = 1
+		lk.offset_bottom = 1
+		holder.add_child(lk)
+	tile.add_child(holder)
+	col.add_child(tile)
+	var dl := lbl("Day %d" % d, 12, DQ_CREAM if today else DQ_DIM, F_BODY, false)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(dl)
+	var gl := lbl("%d" % int(rw["gold"]), 11, DQ_GOLD if not got else DQ_DIM, F_BODY, false)
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(gl)
+	return col
+
+const DQ_QICON := {"win": "q_win", "arena": "q_win", "boss": "q_win", "crit": "q_win", "combo": "q_win", "skill": "q_win",
+	"socket": "q_socket", "forge": "q_forge", "sell": "q_forge", "potion": "q_forge"}
+
+## One quest row: icon, text, gold progress bar, reward box (tap to claim).
+func _dq_quest(i: int, q: Dictionary) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#9b7436", 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var qid := String(q.get("id", ""))
+	var ic := _dq_icon(DQ_ART + String(DQ_QICON.get(qid, "q_win")) + ".png", 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 3)
+	var claimed := bool(q["claimed"])
+	v.add_child(lbl(String(q["t"]), 15, DQ_DIM if claimed else DQ_CREAM, F_BODY, false))
+	var have := int(q["have"])
+	var need := int(q["need"])
+	var pb := Control.new()
+	pb.custom_minimum_size = Vector2(0, 16)
+	pb.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, pb.size)
+		pb.draw_rect(r, Color("#1e1206"))
+		var k := clampf(float(have) / maxf(1.0, float(need)), 0.0, 1.0)
+		if k > 0.0:
+			var fr := Rect2(Vector2(2, 2), Vector2((pb.size.x - 4) * k, pb.size.y - 4))
+			pb.draw_rect(fr, Color("#e8a92e"))
+			pb.draw_rect(Rect2(fr.position, Vector2(fr.size.x, 3)), Color("#ffe08a"))
+		pb.draw_rect(r, Color("#c9973c"), false, 2.0)
+		var txt := "%d/%d" % [mini(have, need), need]
+		var f: Font = F_BODY
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		pb.draw_string_outline(f, Vector2((pb.size.x - tw) * 0.5, 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color("#1e1206"))
+		pb.draw_string(f, Vector2((pb.size.x - tw) * 0.5, 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DQ_CREAM))
+	v.add_child(pb)
+	h.add_child(v)
+	var ready: bool = have >= need and not claimed
+	var rb := Button.new()
+	rb.custom_minimum_size = Vector2(48, 48)
+	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rb.focus_mode = Control.FOCUS_NONE
+	var rs := _dq_card("#6b4a1a" if ready else "#3c2a14", "#ffd76a" if ready else "#9b7436", 4)
+	if ready:
+		rs.shadow_color = Color(1, 0.8, 0.3, 0.6)
+		rs.shadow_size = 7
+		rs.shadow_offset = Vector2.ZERO
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		rb.add_theme_stylebox_override(stn, rs)
+	rb.icon = tex(DQ_ART + "r_gold.png")
+	rb.expand_icon = true
+	rb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rb.tooltip_text = "%d gold" % Meta.quest_reward(q)
+	rb.disabled = not ready
+	if claimed:
+		rb.modulate = Color(0.55, 0.55, 0.55)
+	var ii := i
+	rb.pressed.connect(_on_btn.bind(func(): _claim_quest(ii)))
+	if ready:
+		ButtonFx.style(rb, "coins", "beat")
+	h.add_child(rb)
+	pc.add_child(h)
+	return pc
 
 func _claim_login() -> void:
 	var r := Meta.claim_login()
@@ -3269,14 +3620,26 @@ func _claim_quest(i: int) -> void:
 	v_quests()
 
 func _ad_gold_row() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#9b7436", 6))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var left := Meta.ad_gold_left()
-	var l := lbl("Optional: watch a short ad for %d gold (%d left today)." % [Meta.ad_gold_amount(), maxi(0, left)], 14, DIM)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(l)
-	h.add_child(btn("Watch ad", _ad_gold, "alt", left <= 0 or not Ads.ready_to_show()))
-	return h
+	var ic := _dq_icon(DQ_ART + "coins_big.png", 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
+	v.add_child(lbl("Optional · %d left today" % maxi(0, left), 12, DQ_DIM, null, false))
+	h.add_child(v)
+	var wb := btn("Watch", _ad_gold, "gold", left <= 0 or not Ads.ready_to_show())
+	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	wb.custom_minimum_size = Vector2(96, 44)
+	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(wb)
+	pc.add_child(h)
+	return pc
 
 func _ad_gold() -> void:
 	if Meta.ad_gold_left() <= 0:
@@ -4600,20 +4963,77 @@ func _event_box() -> Control:
 	if ev.is_empty():
 		return v
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sb("#141821", String(ev["c"]), 2, 10))
+	pc.add_theme_stylebox_override("panel", _dq_card("#4b3115", "#c9973c", 8))
 	var b := VBoxContainer.new()
-	b.add_child(lbl("Event · %s" % ev["n"], 16, Color(ev["c"]), F_HEAD_B))
-	b.add_child(lbl(String(ev["d"]), 14, DIM))
-	b.add_child(lbl("Crown Shards: %d" % Meta.shards(), 15, Color.WHITE, F_BODY))
-	var r := row()
+	b.add_theme_constant_override("separation", 6)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var th := _dq_icon(DQ_ART + "event_winter.png", 0)
+	th.custom_minimum_size = Vector2(70, 76)
+	h.add_child(th)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_theme_constant_override("separation", 2)
+	var nm := lbl(String(ev["n"]), 20, DQ_GOLD, F_HEAD_B, false)
+	nm.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+	nm.add_theme_constant_override("outline_size", 4)
+	tv.add_child(nm)
+	tv.add_child(lbl(String(ev["d"]), 13, DQ_DIM))
+	var pill := PanelContainer.new()
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pill.add_theme_stylebox_override("panel", _dq_card("#2a1a08", "#6b4d22", 3))
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 5)
+	ph.add_child(_dq_icon(DQ_ART + "shard.png", 16))
+	ph.add_child(lbl("%d" % Meta.shards(), 16, DQ_CREAM, F_HEAD_B, false))
+	pill.add_child(ph)
+	tv.add_child(pill)
+	h.add_child(tv)
+	b.add_child(h)
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	for slot in Data.SLOT_ORDER:
 		var ss: String = slot
-		r.add_child(btn("Legendary %s · %d" % [Data.SLOTS[ss], Meta.SHARD_ITEM], func(): _buy_event_item(ss), "alt", Meta.shards() < Meta.SHARD_ITEM))
-	r.add_child(btn("Flawless gem · %d" % Meta.SHARD_GEM, _buy_event_gem, "alt", Meta.shards() < Meta.SHARD_GEM))
+		var sample := Data.mk_item(ss, 1, 3, Data.S["cls"])
+		r.add_child(_dq_shop_slot(Data.icon_path(sample), Data.RAR[3]["c"], Meta.SHARD_ITEM, func(): _buy_event_item(ss), "Legendary " + String(Data.SLOTS[ss])))
+	r.add_child(_dq_shop_slot(DQ_ART + "r_gem.png", "#5fb4ff", Meta.SHARD_GEM, _buy_event_gem, "Flawless gem"))
 	b.add_child(r)
 	pc.add_child(b)
 	v.add_child(pc)
 	return v
+
+## An event reward slot: rarity-framed icon with a shard cost tag under it.
+func _dq_shop_slot(icon: String, rc: String, cost: int, cb: Callable, tip: String) -> Control:
+	var can := Meta.shards() >= cost
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(50, 50)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	var st := _dq_card("#2a1a08", rc, 4)
+	st.set_border_width_all(3)
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(stn, st)
+	b.icon = tex(icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.disabled = not can
+	b.pressed.connect(_on_btn.bind(cb))
+	if not can:
+		b.modulate = Color(0.8, 0.78, 0.74)
+	col.add_child(b)
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", _dq_card("#d9a43a" if can else "#6b5a40", "#ffe08a" if can else "#8a7a60", 1))
+	var th := HBoxContainer.new()
+	th.alignment = BoxContainer.ALIGNMENT_CENTER
+	th.add_theme_constant_override("separation", 2)
+	th.add_child(_dq_icon(DQ_ART + "shard.png", 12))
+	th.add_child(lbl("%d" % cost, 12, Color("#3a2306"), F_HEAD_B, false))
+	tag.add_child(th)
+	col.add_child(tag)
+	return col
 
 func _buy_event_item(slot: String) -> void:
 	var it := Meta.buy_event_item(slot)
@@ -4770,11 +5190,36 @@ func _v_victory(r: Dictionary) -> void:
 	var slots := HBoxContainer.new()
 	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	slots.add_theme_constant_override("separation", 10)
-	var sz := clampf((w - 60.0) / 3.0, 70.0, 110.0)
+	# the weapons and gear won come out of the chest too, one slot each
+	var loot: Array = Data.S["loot"] if Data.S["loot"] != null else []
+	var shown := mini(loot.size(), 3)
+	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 110.0)
+	slots.add_theme_constant_override("separation", 10 if shown == 0 else 6)
 	slots.add_child(_vic_slot("coins", "+%d" % int(r["gold"]), Color("#ffd23f"), sz))
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
-	if Data.S["loot"] != null:
-		slots.add_child(_vic_slot("chest", "%d item%s" % [Data.S["loot"].size(), "" if Data.S["loot"].size() == 1 else "s"], Color("#c4b5fd"), sz))
+	for i in shown:
+		var more := loot.size() - shown if i == shown - 1 else 0
+		slots.add_child(_vic_item_slot(loot[i], sz, more))
+	# the rewards come out of a chest (played once per result; rebuilds skip it)
+	var rc: Control = load("res://scripts/reward_chest.gd").new()
+	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
+	for i in slots.get_child_count():
+		var sv := slots.get_child(i)
+		var sl := sv.get_child(1) as Label
+		var tx: Texture2D
+		var n := 0
+		if i == 0:
+			tx = tex("res://assets/art/victory/coins.png")
+			n = int(r["gold"])
+		elif i == 1:
+			tx = tex("res://assets/art/victory/gem.png")
+			n = int(r["xp"])
+		else:
+			tx = tex(Data.icon_path(loot[i - 2]))
+		rc.targets.append({"icon": sv.get_child(0), "lbl": sl, "txt": sl.text, "n": n, "tex": tx, "pix": i >= 2})
+	rc.done = bool(r.get("chest_seen", false))
+	r["chest_seen"] = true
+	pv.add_child(rc)
 	pv.add_child(slots)
 	_vic_extras(r, pv)
 	var pm := MarginContainer.new()
@@ -4803,12 +5248,12 @@ func _v_victory(r: Dictionary) -> void:
 		var g := 0
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
-		var sk := _rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
-		sk.custom_minimum_size = Vector2(bw * 0.8, 44)
+		var sk := _skip_btn(g)
+		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
 		bv.add_child(sk)
 	for b in bv.get_children():
 		(b as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else 18)
+		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else (18 if (b as Button).text.length() <= 16 else 16))
 	add(bv)
 
 func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
@@ -4869,6 +5314,53 @@ func _wear_line(r: Dictionary) -> void:
 		add(rt("[center][color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith.[/center]", 15))
 	elif a <= 25:
 		add(rt("[center][color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon.[/center]" % [a, Data.DUR_MAX], 15))
+
+## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
+func _skip_btn(g: int) -> Button:
+	var sk := _rfx(btn("Skip and take %d" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
+	sk.icon = tex("res://assets/icons/gold.png")
+	sk.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sk.add_theme_constant_override("icon_max_width", 22)
+	sk.add_theme_constant_override("h_separation", 4)
+	# a Button's icon sits at its far edge: size the plate to the text so the
+	# coin ends up right after the number
+	sk.ready.connect(func():
+		for n in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var st := sk.get_theme_stylebox(n)
+			if st != null:
+				st = st.duplicate()
+				st.content_margin_left = st.get_margin(SIDE_LEFT) + 14.0
+				st.content_margin_right = st.get_margin(SIDE_RIGHT) + 14.0
+				sk.add_theme_stylebox_override(n, st)
+		sk.custom_minimum_size.x = 0.0
+		sk.custom_minimum_size.x = sk.get_minimum_size().x)
+	return sk
+
+## A won weapon or piece of gear: its icon on a card of its rarity colour,
+## the rarity name under it ("+N" more on the last one when there are more).
+func _vic_item_slot(it: Dictionary, sz: float, more: int) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var col := Data.rcol(it["rar"])
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(sz, sz)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", sb(Color(col.darkened(0.72), 0.95).to_html(), col.to_html(false), 3, 8))
+	var i := img(Data.icon_path(it), sz * 0.7)
+	i.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	i.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(i)
+	v.add_child(card)
+	var name := String(Data.RAR[int(it["rar"])]["n"]).split(" ")[-1]
+	var l: Label = lbl((name + (" +%d" % more if more > 0 else "")).to_upper(), 12 if sz < 80.0 else 14, col, F_HEAD_B)
+	l.clip_text = false
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color("#120e18"))
+	l.add_theme_constant_override("outline_size", 5)
+	v.add_child(l)
+	return v
 
 ## Shards, gems and boss weapons found in this fight, under the reward row.
 func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
@@ -4931,7 +5423,7 @@ func _v_spoils() -> void:
 	var g := 0
 	for it in Data.S["loot"]:
 		g += Data.sell_val(it)
-	add(_rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt"))
+	add(_skip_btn(g))
 
 ## Button motion on the Victory / Defeated windows. Each entry is
 ## [tap, idle, entrance] by name; the numbers match the button-effects gallery
@@ -5387,12 +5879,43 @@ func _move_frames() -> void:
 			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
 	get_tree().quit()
 
+## Dev: each class's victory pose and camera, frames in user://win_frames.
+func _win_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://win_frames")
+	for cls in ["knight", "infantry", "spears", "shooters", "armored"]:
+		Data.wipe()
+		pick_cls = cls
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		close_win()
+		start_battle()
+		battle.p["y"] = battle.e["y"]
+		battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+		battle.e["cd_until"] = battle.t + 60.0
+		await get_tree().create_timer(0.3).timeout
+		battle.e["hp"] = 0
+		battle.e["dead"] = battle.t
+		battle._slowmo()
+		battle._check_end()
+		for n in 66:
+			await get_tree().create_timer(1.0 / 15.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
+		print("WIN ", cls)
+		await get_tree().create_timer(1.5).timeout
+	get_tree().quit()
+
 func _autotest(shots: bool) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot("01_title", shots)
 	if Data.S != null:
 		_title_profile()
 		await _shot("01b_title_hero", shots)
+		close_win()
+		_title_gift()
+		await _shot("01d_title_gift", shots)
 		close_win()
 		if panel != "title" or not title_ui.visible:
 			push_error("closing a window on the title did not bring the menu back")
@@ -5446,6 +5969,15 @@ func _autotest(shots: bool) -> void:
 		await get_tree().create_timer(0.3).timeout
 		await _shot("03b_village_" + fc, shots)
 	hub.face = "side"
+	# next to the merchant: the wooden "Talk to" plate
+	var keep_pos: Vector2 = hub.hero
+	for n in hub.NPCS:
+		if n["id"] == "shop":
+			hub.hero = Vector2(n["x"] + 0.5, n["y"] + 1.6)
+	await get_tree().create_timer(0.4).timeout
+	await _shot("03d_village_talk", shots)
+	hub.hero = keep_pos
+	await get_tree().create_timer(0.2).timeout
 	# walking with the joystick fades the side buttons
 	hub.joy.vec = Vector2(0.0, 1.0)
 	await get_tree().create_timer(0.6).timeout
@@ -5612,8 +6144,34 @@ func _autotest(shots: bool) -> void:
 	var pv := SkillWeb.preview("vigor")
 	if pv.size() != 3 or int(pv[2]) <= int(pv[1]) or SkillWeb.rank("vigor") != 2:
 		push_error("skill preview wrong: %s" % str(pv))
+	# capstones: row 5 (5 points), locked until the row 4 node of their branch has a rank
+	for cid in ["warlord", "ascendant", "phoenix"]:
+		if SkillWeb.cost(cid) != 5 or SkillWeb.is_open(cid):
+			push_error("capstone %s cost/lock wrong" % cid)
+	var skc: Dictionary = Data.S["sk"]
+	var b0: Dictionary = SkillWeb.bonuses()
+	var v0 := float(SkillWeb.strike()["v"])
+	skc["w:warlord"] = 1
+	skc["w:ascendant"] = 1
+	var b1: Dictionary = SkillWeb.bonuses()
+	if float(b1.get("defp", 0.0)) - float(b0.get("defp", 0.0)) != 8.0 or float(b1.get("hpp", 0.0)) - float(b0.get("hpp", 0.0)) != 8.0:
+		push_error("Warlord bonuses wrong: %s" % str(b1))
+	if SkillWeb.cls() != "knight" and float(SkillWeb.strike()["v"]) <= v0:
+		push_error("Ascendant does not boost the class strike")
+	skc.erase("w:warlord")
+	skc.erase("w:ascendant")
 	v_skills()
 	await _shot("14_skills", shots)
+	# the first skill reset is free, the next costs gold
+	var rs_sk: Dictionary = Data.S["sk"].duplicate()
+	var rs_gold := int(Data.S["gold"])
+	if not Meta.free_reset() or Meta.reset_cost() != 0:
+		push_error("first skill reset should be free")
+	Meta.reset_skills()
+	if int(Data.S["gold"]) != rs_gold or Meta.free_reset() or Meta.reset_cost() <= 0 or Meta.points_spent() != 0:
+		push_error("free skill reset wrong")
+	Data.S["sk"] = rs_sk
+	Data.S.erase("reset_used")
 	Meta.track("win", 9)
 	v_quests()
 	await _shot("15_daily", shots)
@@ -5997,6 +6555,7 @@ func _autotest(shots: bool) -> void:
 	if Social.clean("you are a fuck1ng idiot") == "you are a fuck1ng idiot" or not Social.has_bad("visit www.spam.com"):
 		push_error("chat filter did not mask bad words or links")
 	v_hero()
+	await get_tree().create_timer(0.6, true, false, true).timeout
 	await _shot("19_hero_profile", shots)
 	Data.S["best"] = maxi(int(Data.S["best"]), 30)
 	v_profile()
@@ -6252,7 +6811,7 @@ func _sword_test(shots: bool) -> void:
 	S["sword"] = "kilij"
 	scroll.scroll_vertical = 0
 	v_hero()
-	await get_tree().create_timer(0.3).timeout
+	await get_tree().create_timer(3.2).timeout
 	scroll.scroll_vertical = 100000
 	await get_tree().process_frame
 	await _shot("36_hero_sword", shots)

@@ -47,10 +47,13 @@ var shake := 0.0          # screen shake strength in world pixels, decays every 
 var cam_kick := 0.0       # extra camera zoom (0.06 = 6 % closer), decays every frame
 var punch := Vector2.ZERO # camera nudge toward where the blow travels, decays every frame
 var cam_focus := Vector2.ZERO  # world point the extra zoom closes in on
+var win_beat := 0         # victory camera: next beat of the class's pose to fire
 var kill_flash := -100.0  # time of the killing blow (white flash)
 ## Take-hit (Yahya's death / take-hit sheet): one impact frame then a slow
 ## recover (Rig.impact), so the reaction runs a little longer than before.
+const SHOW_ZONES := false  # Yahya: no red warning zones on the ground (the foe's wind-up pose is the tell)
 const HIT_T := 0.42
+const STAG_T := 1.3      # heavy-hit reaction: flinch/skid/stagger in the first half, knee drop in the second
 var ts_base := 1.0       # normal game speed (the smoke test runs faster)
 var hero_tex: Texture2D   # portraits for the class frames at the top
 var foe_tex: Texture2D
@@ -141,6 +144,8 @@ func start(foe: Dictionary) -> void:
 	combo_now = ""
 	vfx.fx.clear()
 	shake = 0.0
+	cam_kick = 0.0
+	win_beat = 0
 	Engine.time_scale = ts_base
 	beams = []
 	arrows.clear()
@@ -286,9 +291,9 @@ func act_name(u: Dictionary, a: String) -> String:
 
 func intent_tip() -> String:
 	var a: String = e["intent"]
-	if a == "heavy": return "A big hit is coming. Step out of the red zone!"
+	if a == "heavy": return "A big hit is coming. Watch the wind-up and step away!"
 	if a == "guard": return "They will guard. Build energy, then hit hard."
-	if a == "strike": return "A quick attack. Watch the red zone."
+	if a == "strike": return "A quick attack. Watch the wind-up."
 	return {"knight": "A long charge along the ground. Move up or down!", "infantry": "They will heal. Press the attack.",
 		"spears": "A braced thrust, then they counter. Dodge, then wait.", "shooters": "Three arrows on your spot. Keep moving!",
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
@@ -508,6 +513,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
 	if heavy:
 		tg["hh"] = t
+		# a crushing blow drops the foe to one knee for a beat
+		tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (bool(r["crit"]) or frac > 0.2)
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
 	if tg["hp"] > 0:
@@ -530,6 +537,15 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Which blow of a sword chain the unit's rig plays next (0 chop, 1 rising
+## slash, 2 jump smash, 3 charged thrust). Returns it, or -1 without a sword rig.
+func _set_swing(u: Dictionary, n: int) -> int:
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	if s == null or s.rig == null or not s.has_rig() or s.rig.kind != "sword" or s.rig.sig != "":
+		return -1
+	s.rig.swing = n
+	return n
 
 ## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
@@ -780,6 +796,15 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		else:
 			a["ld"] = 5.0 * sc
 			a["ldur"] = 0.34
+			# sword chain (Yahya's combo sheet): chop, rising slash, jump
+			# smash; a heavy is the charged thrust
+			var sw := 3 if act == "heavy" else (int(a.get("chain", -1)) + 1) % 3
+			if act != "heavy":
+				if t - float(a.get("chain_t", -100.0)) > 1.4:
+					sw = 0
+				a["chain"] = sw
+				a["chain_t"] = t
+			sw = _set_swing(a, sw)
 			a["lunge"] = t
 			# Crown Treasury weapon effect: the swing leaves the effect's trail
 			var wfx := _wfx(a)
@@ -787,6 +812,12 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				a["trail"] = {"pal": "fx:" + wfx, "w": 5.0 if act == "heavy" else 4.0, "pts": [], "basic": true}
 			Sfx.play(_swing(a))
 			await _wait(0.17)
+			if sw == 2 and a["hp"] > 0:
+				# the smash lands: dust both ways and a shock ring
+				_dust(a, 1.0, 6)
+				_dust(a, -1.0, 6)
+				_fx("ring", a, {}, "feet")
+				shake = maxf(shake, 4.0)
 			# the weapon effect flashes at the tip as the blow lands
 			var sg := _sig(a)
 			if sg != "" and wfx != "" and a["hp"] > 0:
@@ -1300,6 +1331,10 @@ func _zone_centre(z: Dictionary) -> Vector2:
 
 func _foe_tick(delta: float) -> void:
 	var st := String(e["st"])
+	if e.get("hk", false) and t - float(e.get("hh", -100.0)) < STAG_T and st != "wind" and st != "strike":
+		# down on one knee: no walking or new attacks until he is up
+		e["moving"] = false
+		return
 	if st == "wind":
 		if t - float(e["st_t"]) >= float(e["wind"]):
 			e["st"] = "strike"
@@ -1408,6 +1443,7 @@ func _foe_strike() -> void:
 		else:
 			e["ld"] = 6.0 * sc
 			e["ldur"] = 0.34
+			_set_swing(e, randi() % 3)
 			e["lunge"] = t
 			Sfx.play(_swing(e))
 			await _wait(0.15)
@@ -1490,7 +1526,8 @@ func _check_end() -> void:
 		_fx("levelup", p)
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
-	await _wait(1.3)
+	# a win holds on the hero's victory pose and its camera before the page
+	await _wait(WIN_DELAY + Rig.WIN_T + 0.5 if win and _win_cls() != "" else 1.3)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -1655,9 +1692,11 @@ func _process(delta: float) -> void:
 	cam.position = cam_focus * (1.0 - 1.0 / (1.0 + cam_kick))
 	shake = maxf(0.0, shake - delta * 30.0)
 	var sk := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.3 else Vector2.ZERO
-	cam.offset = (sk + punch).round()
 	if p.is_empty():
+		cam.offset = (sk + punch).round()
 		return
+	_win_cam()
+	cam.offset = (sk + punch).round()
 	if not over and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
@@ -1727,14 +1766,17 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
-		elif hh >= 0.0 and hh < HIT_T * 1.5:
-			s.pose("hit", hh / (HIT_T * 1.5), t)
+		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5):
+			s.pose("stagger", hh / STAG_T, t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
 		elif other["hp"] <= 0:
 			if u["side"] == "p" and Data.S != null and String(Data.S["cls"]) == "spears" and Moves.rank("cyclone_twirl") > 0 and s.rig != null and s.rig.visible:
 				# Cyclone Twirl learned: the spear is twirled in victory
 				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
+			elif u["side"] == "p" and Data.S != null and s.rig != null and s.rig.visible:
+				# each class's own victory (Rig.WIN): played once, then held
+				s.move_pose("win_" + String(Data.S["cls"]), maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T, t)
 			else:
 				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
@@ -1765,7 +1807,8 @@ func _draw() -> void:
 		_draw_dungeon(w, h, gy)
 	else:
 		_draw_field(w, h, gy)
-	_draw_zones()
+	if SHOW_ZONES:
+		_draw_zones()
 	_draw_units()
 	_draw_beams(w, gy)
 	var kf := t - kill_flash
@@ -2067,3 +2110,111 @@ func _draw_beams(w: float, gy: float) -> void:
 		if k >= 1.0:
 			var tx := _icon(Data.icon_path(it))
 			draw_texture_rect(tx, Rect2(x - 8, y - 18 + roundf(sin(t * 3.0 + i) * 1.5), 16, 16), false)
+
+
+# ---------------- the victory camera ----------------
+## Only after a win (Yahya, Dec 12): the camera closes in on the hero and
+## moves with the class's victory pose (Rig.WIN); each beat of the pose
+## shakes, punches, flashes or bursts. Beats are pose progress k (0..1).
+const WIN_DELAY := 0.3    # the pose starts this long after the foe falls
+const WIN_BEATS := {
+	"knight": [[0.24, "glint"], [0.84, "plant"]],
+	"infantry": [[0.18, "clang"], [0.36, "clang"], [0.58, "roar"], [0.76, "land"]],
+	"spears": [[0.26, "pump"], [0.46, "pump"], [0.74, "plant"]],
+	"shooters": [[0.375, "loose"], [0.56, "star"]],
+	"armored": [[0.22, "heave"], [0.32, "quake"]],
+}
+
+## The class whose victory pose plays now, or "" (foe won, champion, twirl).
+func _win_cls() -> String:
+	if p.is_empty() or e.is_empty() or p["hp"] <= 0 or e["hp"] > 0 or Data.S == null:
+		return ""
+	var cls := String(Data.S["cls"])
+	if not WIN_BEATS.has(cls) or spr_p == null or spr_p.rig == null or not spr_p.rig.visible:
+		return ""
+	if String(spr_p.rig.sig) != "" or (cls == "spears" and Moves.rank("cyclone_twirl") > 0):
+		return ""
+	return cls
+
+func _win_cam() -> void:
+	if not over or float(e.get("dead", -1.0)) < 0.0:
+		return
+	var cls := _win_cls()
+	if cls == "":
+		return
+	var el := t - float(e["dead"]) - WIN_DELAY
+	var k := el / Rig.WIN_T
+	var hp := _upos(p)
+	var sc := hp.z
+	var f := float(p["face"])
+	var chest := Vector2(hp.x, hp.y - 20.0 * sc)
+	# close in on the hero, a little ahead of the face, with a slow drift
+	var z := 0.3 * smoothstep(-0.25, 0.5, el)
+	var fy := chest.y - 4.0 * sc
+	match cls:
+		"shooters":
+			# follow the arrow up into the sky, then come back down
+			var up := smoothstep(0.36, 0.5, k) * (1.0 - smoothstep(0.62, 0.8, k))
+			fy -= 34.0 * sc * up
+			z -= 0.08 * up
+		"infantry":
+			fy -= 6.0 * sc * smoothstep(0.5, 0.62, k) * (1.0 - smoothstep(0.62, 0.78, k))
+		"knight":
+			# a slow push in on the salute
+			z += 0.06 * smoothstep(0.22, 0.55, k) * (1.0 - smoothstep(0.6, 0.8, k))
+		"armored":
+			# pulled back while the hammer goes up
+			z -= 0.06 * smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.3, 0.34, k))
+	var want := Vector2(hp.x + f * 6.0 * sc + 3.0 * sin(t * 0.7), fy)
+	cam_focus = cam_focus.lerp(want, 0.12) if cam_kick > 0.02 else want
+	cam_kick = maxf(cam_kick, z)
+	var beats: Array = WIN_BEATS[cls]
+	while win_beat < beats.size() and k >= float(beats[win_beat][0]):
+		_win_hit(String(beats[win_beat][1]), z, hp, f)
+		win_beat += 1
+
+func _win_hit(b: String, z: float, hp: Vector3, f: float) -> void:
+	var sc := hp.z
+	var feet := Vector2(hp.x + f * 12.0 * sc, hp.y - sc)
+	var gold := Color("#ffd75e")
+	match b:
+		"glint":
+			_fx_at("burst", _tip(p), {"c": "#fff3c0"})
+			_fx_at("ring", _tip(p), {"c": gold})
+		"plant":
+			shake = maxf(shake, 5.0)
+			punch = Vector2(0.0, 3.0)
+			cam_kick = z + 0.05
+			_fx_at("smoke", feet)
+			_fx_at("ring", feet, {"c": gold})
+			_fx_at("burst", _tip(p), {"c": gold})
+		"clang":
+			shake = maxf(shake, 3.5)
+			cam_kick = z + 0.04
+			punch = Vector2(-f * 2.0, 0.0)
+			_fx_at("burst", Vector2(hp.x + f * 8.0 * sc, hp.y - 20.0 * sc), {"c": "#fff3c0"})
+		"roar":
+			cam_kick = z + 0.06
+			_fx("aura", p, {"c": gold})
+		"land", "pump":
+			shake = maxf(shake, 3.0)
+			cam_kick = z + 0.035
+			_fx_at("smoke", feet)
+			if b == "pump":
+				_fx_at("burst", _tip(p), {"c": gold})
+		"loose":
+			punch = Vector2(-f * 3.0, 0.0)
+			shake = maxf(shake, 2.0)
+		"star":
+			kill_flash = t
+			shake = maxf(shake, 3.0)
+		"heave":
+			_fx("aura", p, {"c": "#ffb347"})
+		"quake":
+			kill_flash = t
+			shake = maxf(shake, 12.0)
+			punch = Vector2(0.0, 5.0)
+			cam_kick = z + 0.1
+			_fx_at("smoke", feet)
+			_fx_at("ring", feet, {"c": "#ffb347"})
+			_fx_at("burst", feet, {"c": "#ffb347"})

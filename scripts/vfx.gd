@@ -244,6 +244,8 @@ const PAL := {
 	"water": [Color("#ffffff"), Color("#c8f0ff"), Color("#5fb8ff"), Color("#2a6fd6"), Color("#173f8f")],
 	"storm": [Color("#ffffff"), Color("#eaf8ff"), Color("#9fdcff"), Color("#4c9bff"), Color("#fff6a8")],
 	"gold": [Color("#ffffff"), Color("#fff4cf"), Color("#ffdb73"), Color("#d99a2b"), Color("#fff6a8")],
+	# bow moves: teal-green arrow light
+	"jade": [Color("#ffffff"), Color("#d6fff1"), Color("#4fd6b0"), Color("#1e8f78"), Color("#fff6a8")],
 	# hammer moves: molten orange with stone-dust sparks
 	"ember": [Color("#fff8e8"), Color("#ffd29a"), Color("#ff8a3a"), Color("#b8471c"), Color("#c9b79a")],
 }
