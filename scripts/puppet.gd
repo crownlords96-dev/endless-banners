@@ -34,6 +34,17 @@ var rig: Rig
 var rig_id := ""
 var rig_src: Texture2D
 var rig_wpn: Texture2D
+## Pixel look (Yahya, Dec 12): the rig is drawn into its own small canvas
+## where the body is PIX_H pixels tall, then shown at the usual size with
+## hard pixels and a dark outline, so the units read as pixel art next to
+## the painted backgrounds (about 2 unit pixels per background pixel).
+static var pixel := true
+const PIX_H := 165.0
+const VP := Vector2i(512, 320)
+const FEET := Vector2(256.0, 250.0)
+var vp: SubViewport
+var view: Sprite2D
+static var _px_shader: Shader
 
 func _init() -> void:
 	for d in PARTS:
@@ -62,7 +73,12 @@ func set_texture(tex: Texture2D) -> void:
 	if is_art and rid != "" and Rig.has_rig(rid):
 		if rig == null:
 			rig = Rig.new()
-			add_child(rig)
+			if pixel:
+				_make_view()
+				rig.mipmaps = true
+				vp.add_child(rig)
+			else:
+				add_child(rig)
 		var rtex: Texture2D = tex.get_meta("rig_tex") if tex.has_meta("rig_tex") else null
 		var wtex: Texture2D = tex.get_meta("rig_weapon") if tex.has_meta("rig_weapon") else null
 		if rig_id != rid or rig_src != rtex or rig_wpn != wtex:
@@ -73,6 +89,9 @@ func set_texture(tex: Texture2D) -> void:
 			if wtex != null:
 				rig.set_weapon(wtex)
 		rig.visible = true
+		if view != null:
+			view.visible = true
+			vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		art.visible = false
 		art_on = true
 		for s in parts.values():
@@ -81,6 +100,9 @@ func set_texture(tex: Texture2D) -> void:
 		return
 	if rig != null and rig.visible:
 		rig.visible = false
+		if view != null:
+			view.visible = false
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		rig_id = ""
 		art_on = not is_art
 	if is_art:
@@ -200,11 +222,8 @@ func pose(a: String, k: float, time: float) -> void:
 ## Whole-body animation for drawn art. Offsets in game pixels, pivot at the feet.
 func _art_pose(a: String, k: float, time: float) -> void:
 	if rig != null and rig.visible:
-		var rk := ART_H * RES / rig.height
-		rig.position = Vector2(15.0, 24.0) * RES
 		var sq := Rig.squash(k) if a == "hit" else Vector2.ONE
-		rig.scale = Vector2(rk * sq.x, rk * sq.y)
-		rig.rotation = 0.0
+		_rig_xf(sq)
 		rig.pose(a, k, time)
 		return
 
@@ -257,12 +276,9 @@ func _art_pose(a: String, k: float, time: float) -> void:
 func move_pose(m: String, k: float, time: float) -> void:
 	anim = "attack"
 	if rig != null and rig.visible:
-		var rk := ART_H * RES / rig.height
-		rig.position = Vector2(15.0, 24.0) * RES
-		rig.rotation = 0.0
 		# a spin turns the body round: squash through the side view
 		var sx := cos(k * TAU) if m == "spin" else 1.0
-		rig.scale = Vector2(rk * (sx if absf(sx) > 0.15 else signf(sx + 0.0001) * 0.15), rk)
+		_rig_xf(Vector2(sx if absf(sx) > 0.15 else signf(sx + 0.0001) * 0.15, 1.0))
 		rig.move_pose(m, k, time)
 		return
 	pose("attack", k, time)
@@ -271,3 +287,84 @@ func move_pose(m: String, k: float, time: float) -> void:
 ## True when this unit is drawn by a bone rig (falls, parry, dropped weapons).
 func has_rig() -> bool:
 	return art_on and rig != null and rig.visible
+
+## Place the rig: feet at the sprite's foot point, sq = extra squash/stretch.
+func _rig_xf(sq: Vector2) -> void:
+	var rk := ART_H * RES / rig.height
+	if view == null:
+		rig.position = Vector2(15.0, 24.0) * RES
+		rig.rotation = 0.0
+		rig.scale = Vector2(rk * sq.x, rk * sq.y)
+		rig.outer_on = false
+		return
+	var pk := PIX_H / rig.height
+	rig.position = FEET
+	rig.rotation = 0.0
+	rig.scale = Vector2(pk, pk)
+	var vk := ART_H * RES / PIX_H
+	view.position = Vector2(15.0, 24.0) * RES
+	view.scale = Vector2(vk * sq.x, vk * sq.y)
+	# the rig's springs, wind and dropped weapons need its place on screen
+	rig.outer_on = is_inside_tree()
+	if rig.outer_on:
+		rig.outer = view.get_global_transform() * Transform2D(0.0, view.offset) * rig.transform
+
+## A point in the rig's canvas (its global coordinates) as a canvas point.
+func rig_point(p: Vector2) -> Vector2:
+	if view == null:
+		return p
+	return view.to_global(p + view.offset)
+
+func _make_view() -> void:
+	vp = SubViewport.new()
+	vp.size = VP
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	view = Sprite2D.new()
+	view.centered = false
+	view.offset = -FEET
+	view.texture = vp.get_texture()
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if _px_shader == null:
+		_px_shader = Shader.new()
+		_px_shader.code = PX_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _px_shader
+	view.material = m
+	add_child(view)
+
+## Hard pixels: solid where the body covers at least half a pixel, a dark
+## outline just outside it, see-through effects (smears, sparks) kept soft.
+const PX_SHADER := """
+shader_type canvas_item;
+varying vec4 tint;
+void vertex() { tint = COLOR; }
+vec4 at(sampler2D t, vec2 uv) { return texture(t, uv); }
+void fragment() {
+	vec2 px = TEXTURE_PIXEL_SIZE;
+	vec4 c = texture(TEXTURE, UV);
+	vec4 o;
+	if (c.a >= 0.5) {
+		o = vec4(c.rgb / c.a, 1.0);
+	} else {
+		vec3 acc = vec3(0.0);
+		float n = 0.0;
+		vec4 s;
+		s = texture(TEXTURE, UV + vec2(px.x, 0.0)); if (s.a >= 0.5) { acc += s.rgb / s.a; n += 1.0; }
+		s = texture(TEXTURE, UV - vec2(px.x, 0.0)); if (s.a >= 0.5) { acc += s.rgb / s.a; n += 1.0; }
+		s = texture(TEXTURE, UV + vec2(0.0, px.y)); if (s.a >= 0.5) { acc += s.rgb / s.a; n += 1.0; }
+		s = texture(TEXTURE, UV - vec2(0.0, px.y)); if (s.a >= 0.5) { acc += s.rgb / s.a; n += 1.0; }
+		if (n > 0.0) {
+			o = vec4(acc / n * 0.28, 1.0);
+		} else if (c.a >= 0.08) {
+			o = vec4(c.rgb / c.a, c.a);
+		} else {
+			o = vec4(0.0);
+		}
+	}
+	COLOR = o * tint;
+}
+"""

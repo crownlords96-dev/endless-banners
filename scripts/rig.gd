@@ -22,6 +22,33 @@ var order: Array = []  # parents before children
 var ang := {}
 var kind := "sword"
 var size := 1.0
+## Set by Puppet when the rig is drawn in its own pixel canvas: the rig's
+## real transform on screen (for facing, wind and the springs).
+var outer := Transform2D.IDENTITY
+var outer_on := false
+## Drawn small (pixel canvas): textures get mipmaps so they shrink cleanly.
+var mipmaps := false
+static var _mips := {}
+
+func _mip(tex: Texture2D) -> Texture2D:
+	if not mipmaps or tex == null:
+		return tex
+	if tex is ImageTexture:
+		var im0 := tex.get_image()
+		if im0 != null and im0.has_mipmaps():
+			return tex
+	if _mips.has(tex):
+		return _mips[tex]
+	var img := tex.get_image()
+	if img == null:
+		return tex
+	img = img.duplicate()
+	img.decompress()
+	img.generate_mipmaps()
+	var it := ImageTexture.create_from_image(img)
+	if tex.resource_path != "":
+		_mips[tex] = it
+	return it
 var sig := ""        # an Ascendant champion's signature strike (RigData "sig")
 var height := 1.0    # rest height in atlas pixels (soles to top of head)
 var ground := 0.0
@@ -44,6 +71,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	order.clear()
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
+	tex = _mip(tex)
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -51,7 +79,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	for p in d["parts"]:
 		var s := Sprite2D.new()
 		s.texture = tex
-		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if mipmaps else CanvasItem.TEXTURE_FILTER_LINEAR
 		s.centered = false
 		s.region_enabled = true
 		var r: Array = p["rect"]
@@ -143,7 +171,7 @@ func set_weapon(tex: Texture2D) -> void:
 			gy = img.get_height() - 1 - gy
 		grip = Vector2(_row_mid(img, gy), gy)
 	var k: float = info["size"].y / float(img.get_height())
-	spr.texture = tex
+	spr.texture = _mip(tex)
 	spr.region_enabled = false
 	spr.offset = -grip
 	spr.scale = Vector2(k, k)
@@ -1000,7 +1028,7 @@ func _prep_bow(tex: Texture2D) -> void:
 		wsum += 1.0
 	if ys.size() < img.get_height() / 3:
 		return
-	var it := ImageTexture.create_from_image(img)
+	var it := _mip(ImageTexture.create_from_image(img))
 	spr.texture = it
 	spr.region_enabled = false
 	var sx := xs / wsum
@@ -1777,6 +1805,8 @@ func _fall_roll(a: String, k: float) -> void:
 	_fall_k = k
 
 func _facing() -> float:
+	if outer_on:
+		return signf(outer.x.x + 0.0001)
 	if is_inside_tree():
 		return signf(get_global_transform().x.x + 0.0001)
 	return 1.0
@@ -2028,10 +2058,11 @@ func _flow_tick() -> void:
 	if dt <= 0.0:
 		dt = clampf((now - _last_ms) / 1000.0, 0.001, 0.1)
 	_last_ms = now
-	var g := global_position
+	var gx := outer if outer_on else (get_global_transform() if is_inside_tree() else Transform2D.IDENTITY)
+	var g := gx.origin
 	var move := Vector2.ZERO
 	if _last_g != Vector2.INF and is_inside_tree():
-		move = get_global_transform().affine_inverse().basis_xform(g - _last_g)
+		move = gx.affine_inverse().basis_xform(g - _last_g)
 	_last_g = g
 	var basis_wind := Vector2(wind * _facing(), 0.0)
 	for n in DYN:

@@ -1003,7 +1003,8 @@ func _tip(u: Dictionary) -> Vector2:
 			var a0 := Vector2(sz.x * 0.5, 0.0) - pv
 			var a1 := Vector2(sz.x * 0.5, sz.y) - pv
 			loc = a0 if a0.length() > a1.length() else a1
-		return to_local(spr.to_global(loc))
+		var sp: Puppet = spr_p if u["side"] == "p" else spr_e
+		return to_local(sp.rig_point(spr.to_global(loc)))
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
 
