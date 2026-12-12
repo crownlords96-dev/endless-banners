@@ -780,18 +780,18 @@ func _tab(icon: String, text: String, cb: Callable, badge := false, big := false
 	b.add_theme_font_override("font", F_HEAD_B if big else F_BODY)
 	b.add_theme_font_size_override("font_size", 14 if big else 12)
 	b.add_theme_color_override("font_color", Color.WHITE if big else Color("#cfc6ea"))
-	b.add_theme_color_override("font_outline_color", Color("#2a1650"))
+	b.add_theme_color_override("font_outline_color", Color("#3a1f0c") if big else Color("#2a1650"))
 	b.add_theme_constant_override("outline_size", 4 if big else 0)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.5 if big else 1.0
 	b.custom_minimum_size = Vector2(0, 74 if big else 62)
 	if big:
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color("#8b5cf6")
-		bs.border_color = Color("#d9c8ff")
+		bs.bg_color = Color("#7a4a26")  # Yahya: brown, to match the PVP fort icon
+		bs.border_color = Color("#e8c27a")
 		bs.set_border_width_all(3)
 		bs.set_corner_radius_all(14)
-		bs.shadow_color = Color(0.6, 0.4, 1.0, 0.55)
+		bs.shadow_color = Color(0.85, 0.55, 0.2, 0.5)
 		bs.shadow_size = 10
 		bs.set_content_margin_all(6)
 		for k in ["normal", "hover", "pressed", "focus"]:
