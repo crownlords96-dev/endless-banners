@@ -4938,11 +4938,36 @@ func _v_victory(r: Dictionary) -> void:
 	var slots := HBoxContainer.new()
 	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	slots.add_theme_constant_override("separation", 10)
-	var sz := clampf((w - 60.0) / 3.0, 70.0, 110.0)
+	# the weapons and gear won come out of the chest too, one slot each
+	var loot: Array = Data.S["loot"] if Data.S["loot"] != null else []
+	var shown := mini(loot.size(), 3)
+	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 110.0)
+	slots.add_theme_constant_override("separation", 10 if shown == 0 else 6)
 	slots.add_child(_vic_slot("coins", "+%d" % int(r["gold"]), Color("#ffd23f"), sz))
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
-	if Data.S["loot"] != null:
-		slots.add_child(_vic_slot("chest", "%d item%s" % [Data.S["loot"].size(), "" if Data.S["loot"].size() == 1 else "s"], Color("#c4b5fd"), sz))
+	for i in shown:
+		var more := loot.size() - shown if i == shown - 1 else 0
+		slots.add_child(_vic_item_slot(loot[i], sz, more))
+	# the rewards come out of a chest (played once per result; rebuilds skip it)
+	var rc: Control = load("res://scripts/reward_chest.gd").new()
+	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
+	for i in slots.get_child_count():
+		var sv := slots.get_child(i)
+		var sl := sv.get_child(1) as Label
+		var tx: Texture2D
+		var n := 0
+		if i == 0:
+			tx = tex("res://assets/art/victory/coins.png")
+			n = int(r["gold"])
+		elif i == 1:
+			tx = tex("res://assets/art/victory/gem.png")
+			n = int(r["xp"])
+		else:
+			tx = tex(Data.icon_path(loot[i - 2]))
+		rc.targets.append({"icon": sv.get_child(0), "lbl": sl, "txt": sl.text, "n": n, "tex": tx, "pix": i >= 2})
+	rc.done = bool(r.get("chest_seen", false))
+	r["chest_seen"] = true
+	pv.add_child(rc)
 	pv.add_child(slots)
 	_vic_extras(r, pv)
 	var pm := MarginContainer.new()
@@ -4971,12 +4996,12 @@ func _v_victory(r: Dictionary) -> void:
 		var g := 0
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
-		var sk := _rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
-		sk.custom_minimum_size = Vector2(bw * 0.8, 44)
+		var sk := _skip_btn(g)
+		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
 		bv.add_child(sk)
 	for b in bv.get_children():
 		(b as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else 18)
+		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else (18 if (b as Button).text.length() <= 16 else 16))
 	add(bv)
 
 func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
@@ -4986,6 +5011,53 @@ func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	i.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	v.add_child(i)
 	var l: Label = lbl(txt.to_upper(), 18, col, F_HEAD_B)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color("#120e18"))
+	l.add_theme_constant_override("outline_size", 5)
+	v.add_child(l)
+	return v
+
+## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
+func _skip_btn(g: int) -> Button:
+	var sk := _rfx(btn("Skip and take %d" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
+	sk.icon = tex("res://assets/icons/gold.png")
+	sk.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sk.add_theme_constant_override("icon_max_width", 22)
+	sk.add_theme_constant_override("h_separation", 4)
+	# a Button's icon sits at its far edge: size the plate to the text so the
+	# coin ends up right after the number
+	sk.ready.connect(func():
+		for n in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var st := sk.get_theme_stylebox(n)
+			if st != null:
+				st = st.duplicate()
+				st.content_margin_left = st.get_margin(SIDE_LEFT) + 14.0
+				st.content_margin_right = st.get_margin(SIDE_RIGHT) + 14.0
+				sk.add_theme_stylebox_override(n, st)
+		sk.custom_minimum_size.x = 0.0
+		sk.custom_minimum_size.x = sk.get_minimum_size().x)
+	return sk
+
+## A won weapon or piece of gear: its icon on a card of its rarity colour,
+## the rarity name under it ("+N" more on the last one when there are more).
+func _vic_item_slot(it: Dictionary, sz: float, more: int) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var col := Data.rcol(it["rar"])
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(sz, sz)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", sb(Color(col.darkened(0.72), 0.95).to_html(), col.to_html(false), 3, 8))
+	var i := img(Data.icon_path(it), sz * 0.7)
+	i.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	i.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(i)
+	v.add_child(card)
+	var name := String(Data.RAR[int(it["rar"])]["n"]).split(" ")[-1]
+	var l: Label = lbl((name + (" +%d" % more if more > 0 else "")).to_upper(), 12 if sz < 80.0 else 14, col, F_HEAD_B)
+	l.clip_text = false
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_color_override("font_outline_color", Color("#120e18"))
 	l.add_theme_constant_override("outline_size", 5)
@@ -5049,7 +5121,7 @@ func _v_spoils() -> void:
 	var g := 0
 	for it in Data.S["loot"]:
 		g += Data.sell_val(it)
-	add(_rfx(btn("Skip and take %d gold" % int(round(g / 2.0)), _skip_loot, "alt"), "alt"))
+	add(_skip_btn(g))
 
 ## Button motion on the Victory / Defeated windows. Each entry is
 ## [tap, idle, entrance] by name; the numbers match the button-effects gallery
