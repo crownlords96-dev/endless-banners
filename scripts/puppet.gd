@@ -126,6 +126,8 @@ func pose(a: String, k: float, time: float) -> void:
 			k = minf(1.0, k * 3.0)
 		elif a == "parry":
 			a = "idle"
+		elif a == "slide":
+			a = "walk"
 	anim = a
 	if art_on:
 		_art_pose(a, k, time)

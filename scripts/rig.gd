@@ -355,6 +355,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_quiet = false
 	_drop.clear()
 	_clang = 0.0
+	_dust = 0.0
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -434,6 +435,10 @@ func pose(a: String, k: float, time: float) -> void:
 			lift = r2.y
 		"parry":
 			dx = _parry(clampf(k, 0.0, 1.0))
+		"slide":
+			var r3 := _slide(clampf(k, 0.0, 1.0), time)
+			dx = r3.x
+			lift = r3.y
 		_:
 			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
@@ -528,6 +533,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_quiet = false
 	_drop.clear()
 	_clang = 0.0
+	_dust = 0.0
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -1314,6 +1320,7 @@ var _clang_part := ""
 
 ## The clang of a parried blow: a white-gold star, a ring and sparks.
 func _draw_clang() -> void:
+	_draw_dust()
 	if _clang <= 0.0 or not parts.has(_clang_part):
 		return
 	var info: Dictionary = parts[_clang_part]
@@ -1453,3 +1460,56 @@ func _flow_tick() -> void:
 		st[1] = v
 		m.set_shader_parameter("flow", off)
 		m.set_shader_parameter("amp", float(d[3]) * (0.004 + 0.012 * absf(wind) * gust + 0.02 * clampf(lv.length() / 3.0, 0.0, 1.0)))
+
+
+# ---------------- the slide ----------------
+var _dust := 0.0     # slide dust 0..1, behind the front foot
+var _dust_t := 0.0
+
+## Slide (from Yahya's slide/roll/dash sheet): one frame to prepare (drop
+## low, lean in), a short loop on the ground (leaning back, front leg out,
+## back leg tucked, a hand trailing, a little shudder), then two frames to
+## recover, overshooting forward before the idle. Dust and speed streaks
+## while it slides. Returns (dx, lift).
+func _slide(k: float, time: float) -> Vector2:
+	var keys := [
+		[0.0] + IDLE_ROW,
+		[0.12, 0.45, -0.2, -0.6, -0.9, 0.6, -0.5, -0.9, 1.2, 0.3, 1.1, 4.0, 0.0],
+		[0.22, -0.78, 0.45, -1.1, -0.6, 0.95, -0.2, -1.5, 0.05, -0.5, 1.95, 10.0, 0.0],
+		[0.62, -0.7, 0.4, -1.0, -0.65, 0.9, -0.2, -1.45, 0.08, -0.45, 1.9, 12.0, 0.0],
+		[0.78, 0.25, 0.05, -0.5, -1.0, 0.3, -0.6, -1.1, 1.3, 0.2, 1.0, 9.0, 0.0],
+		[0.90, 0.14, 0.0, -0.4, -1.0, 0.25, -0.5, -0.25, 0.35, 0.25, 0.2, 4.0, 0.0],
+		[1.0] + IDLE_ROW,
+	]
+	_flat = true
+	_arms_idle(0.0, 0.0)
+	var v := _key_at(keys, k)
+	var loop := smoothstep(0.16, 0.24, k) * (1.0 - smoothstep(0.6, 0.7, k))
+	v[0] += sin(time * 55.0) * 0.025 * loop
+	var r := _body_row(v, 1.0)
+	_dust = loop
+	_dust_t = time
+	return r
+
+## Dust kicked up behind the front heel and speed streaks behind the body.
+func _draw_dust() -> void:
+	if _dust <= 0.0 or not parts.has("shin_f") or not parts.has("torso"):
+		return
+	var info: Dictionary = parts["shin_f"]
+	var sh: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var heel: Vector2 = sh.position + Vector2(0.0, sz.y - pv.y).rotated(sh.rotation)
+	heel.y = 0.0
+	for i in 9:
+		var ph := fmod(_dust_t * 3.2 + i * 0.37, 1.0)
+		var x := heel.x - ph * 170.0 * size - i * 6.0 * size
+		var y := -ph * (30.0 + 12.0 * float(i % 3)) * size
+		var rad := (10.0 + 26.0 * ph) * size
+		_clang_node.draw_circle(Vector2(x, y), rad, Color(0.86, 0.8, 0.68, 0.45 * (1.0 - ph) * _dust))
+	var tor: Sprite2D = parts["torso"]["spr"]
+	for j in 5:
+		var y2 := tor.position.y - (20.0 + 26.0 * j) * size
+		var ln := (90.0 + 50.0 * float((j * 7) % 3)) * size
+		var x2 := tor.position.x - 70.0 * size - fmod(_dust_t * 900.0 + j * 41.0, 60.0) * size
+		_clang_node.draw_line(Vector2(x2, y2), Vector2(x2 - ln, y2), Color(1, 1, 1, 0.28 * _dust), 4.0 * size)

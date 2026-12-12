@@ -22,7 +22,7 @@ var drag_id := -2
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
-const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat"}
+const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide"}
 
 func _ready() -> void:
 	font = load("res://assets/fonts/pixelify.woff2")
@@ -92,6 +92,9 @@ func buttons() -> Array:
 		var key := "m%d" % (i + 1)
 		var ma := deg_to_rad(float(mangs[i]))
 		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 162.0), "r": 27.0})
+	# the slide: low and left of Strike, near the thumb
+	var sa := deg_to_rad(138.0)
+	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 84.0), "r": 24.0})
 	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 96.0, vs.y - 40.0)), "r": 25.0})
 	list.append({"a": "retreat", "c": _place("retreat", Vector2(26.0, vs.y - 212.0)), "r": 18.0})
 	return list
@@ -342,6 +345,9 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		"guard":
 			edge = Color(0.08, 0.2, 0.2)
 			mid = Color(0.2, 0.5, 0.46)
+		"slide":
+			edge = Color(0.26, 0.2, 0.08)
+			mid = Color(0.66, 0.54, 0.26)
 		"potion":
 			edge = Color(0.1, 0.22, 0.08)
 			mid = Color(0.32, 0.55, 0.2)
