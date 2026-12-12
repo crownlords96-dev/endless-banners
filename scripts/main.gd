@@ -2408,9 +2408,13 @@ func _web_card(id: String) -> Control:
 	sub += " · row %d" % SkillWeb.row_of(id)
 	v.add_child(lbl(sub, 12, DIM, F_BODY))
 	v.add_child(lbl(SkillWeb.desc(id, maxi(1, r)), 13, GOOD if r > 0 else INK, F_BODY))
-	if r > 0 and r < mx:
+	var pv := SkillWeb.preview(id)
+	if not pv.is_empty():
+		# what one more rank gives: now -> after
+		v.add_child(rt("%s  [color=#c8ccd6]%s[/color] [color=#f2c44a]→ %s[/color]" % pv, 14, F_BODY))
+	elif r > 0 and r < mx:
 		v.add_child(lbl("Next: " + SkillWeb.desc(id, r + 1), 12, DIM, F_BODY))
-	elif not SkillWeb.is_open(id):
+	if not SkillWeb.is_open(id):
 		v.add_child(lbl("Learn a skill it grows from first.", 12, BAD, F_BODY))
 	h.add_child(v)
 	var c := SkillWeb.cost(id)
@@ -4519,6 +4523,9 @@ func _autotest(shots: bool) -> void:
 	Data.S["lvl"] = int(Data.S["lvl"]) + 1   # one more point: a row 1 rank fits, a row 2 rank does not
 	if not SkillWeb.can_learn("might") or SkillWeb.can_learn("ironskin"):
 		push_error("skill tree bonuses not applied")
+	var pv := SkillWeb.preview("vigor")
+	if pv.size() != 3 or int(pv[2]) <= int(pv[1]) or SkillWeb.rank("vigor") != 2:
+		push_error("skill preview wrong: %s" % str(pv))
 	v_skills()
 	await _shot("14_skills", shots)
 	Meta.track("win", 9)
