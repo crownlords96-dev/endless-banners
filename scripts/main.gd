@@ -1441,6 +1441,23 @@ func _win_entrance(p: String) -> void:
 	if panel == p:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
+## Keep the top-right X off a title: the title row ends before the X's corner
+## (both sides when the title is centred across the window).
+func _x_room(c: Control, both: bool) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var room := 44.0
+	if both:
+		var l := Control.new()
+		l.custom_minimum_size.x = room
+		h.add_child(l)
+	h.add_child(c)
+	var r := Control.new()
+	r.custom_minimum_size.x = room
+	h.add_child(r)
+	return h
+
 ## Show the top-right X on this window instead of a "Leave" button.
 func _top_x() -> void:
 	win_x_on = true
@@ -2521,7 +2538,11 @@ func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	h.add_child(fr)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(head(title))
+	var ht := head(title, 20)
+	ht.autowrap_mode = TextServer.AUTOWRAP_OFF   # one line; shrinks to fit beside the X
+	ht.add_theme_font_size_override("font_size", 17 if title.length() <= 13 else 14)
+	ht.clip_text = true   # never pushes the window wider than the screen
+	v.add_child(_x_room(ht, false))
 	v.add_child(lbl(quote, 15, DIM))
 	h.add_child(v)
 	return h
@@ -6215,7 +6236,7 @@ func _tr_fx(id: String) -> void:
 func v_dummy() -> void:
 	panel = "dummy"
 	begin_win(false)
-	add(head("Training Dummy"))
+	add(_x_room(head("Training Dummy"), true))
 	add(lbl("A straw soldier covered in old cuts. A carved note reads:", 15, DIM))
 	add(box("Watch the foe's [color=#f2b03a]Next[/color] move. Guard against Heavy Blows and skills, hit hard when they guard or strike, and save 4 energy for your own skill. Bosses wait at every 5th stage, and a new land begins every 10."))
 	var r := row()
@@ -6282,7 +6303,7 @@ func _process(delta: float) -> void:
 	_tick_step(delta)
 	win_x.visible = win_x_on and overlay.visible
 	if win_x.visible:
-		win_x.global_position = win.global_position + Vector2(win.size.x - win_x.size.x - 12.0, 12.0)
+		win_x.global_position = win.global_position + Vector2(win.size.x - win_x.size.x - 10.0, 12.0)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
