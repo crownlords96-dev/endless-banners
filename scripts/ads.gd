@@ -33,6 +33,8 @@ func show_rewarded(cb: Callable) -> void:
 
 func _done(ok: bool, cb: Callable) -> void:
 	showing = false
+	if ok:
+		Analytics.event("ad_reward")
 	finished.emit(ok)
 	cb.call(ok)
 
