@@ -338,6 +338,15 @@ func _update_hero_sprite() -> void:
 		hero_spr.set_texture(Look.unit_art("hero_knight"))
 	else:
 		hero_spr.set_texture(Look.hero_texture())
+	# a worn or broken weapon shows on the hero in the village too
+	if hero_spr.rig != null and hero_spr.rig.visible and Data.S != null and Data.S["eq"].get("weapon") != null:
+		var hw = Data.S["eq"]["weapon"]
+		var hst := Data.weapon_state(hw)
+		var drawn: bool = hero_spr.rig.set_weapon_state(hst)
+		if drawn and hst in ["worn", "broken", "repaired"]:
+			hero_spr.rig.set_wear(1.0, false)
+		else:
+			hero_spr.rig.set_wear(float(Data.dur(hw)) / Data.DUR_MAX, Data.broken(hw) and not drawn)
 	var bob := 0.0
 	if moving:
 		bob = round(absf(sin(walk_t * 10.0)))
