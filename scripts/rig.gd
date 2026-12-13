@@ -2896,6 +2896,7 @@ var _coin_pend := false
 var _coin_k := -1.0
 var _coin_prev := 0.0      # _coin_t at the last draw (landing sounds)
 var _clink_at := -9.0
+var _sing_at := -99.0
 
 func _emote(id: String, k: float, time: float) -> Vector2:
 	var T: float = EMOTE_T.get(id, 2.0)
@@ -2921,6 +2922,11 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 	if id == "drum" and _drum_fit.is_empty():
 		_fit_drum()
 		_body_row(row, 1.0)
+	# Minstrel Step: the bard's song (Higgsfield) starts with the dance and
+	# again on the next loop that begins after it has ended
+	if id == "minstrel" and kk < 0.1 and (time - _sing_at > 5.4 or time < _sing_at):
+		_sing_at = time
+		_sfx("sing")
 	_coin_on = id == "coins"
 	_coin_t = time
 	if _coin_on:

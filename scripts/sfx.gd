@@ -90,7 +90,7 @@ func _mk(parts: Array) -> AudioStreamWAV:
 ## pitch change so repeated hits never sound the same.
 const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
 	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop",
-	"coin_clink", "coin_toss"]
+	"coin_clink", "coin_toss", "sing"]
 const BANK_VARS := 3
 const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"coin_clink": -7.0, "coin_toss": -4.0}
@@ -114,7 +114,7 @@ func play(name: String) -> void:
 	var db := 0.0
 	if bank.has(name):
 		st = (bank[name] as Array).pick_random()
-		pitch = randf_range(0.93, 1.07)
+		pitch = 1.0 if name == "sing" else randf_range(0.93, 1.07)
 		db = float(BANK_DB.get(name, 0.0))
 	elif streams.has(name):
 		st = streams[name]
