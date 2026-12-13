@@ -2849,9 +2849,9 @@ const EMOTES := {
 	"dragon": [
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.2, 0.25, 0.2, 0.35, -1.8, 0.4, -1.9, -0.7, 1.1, 0.1, 0.9, -6.0],
-		[0.34, -0.28, -0.5, -2.2, -0.3, 2.0, 0.2, -0.35, 0.15, 0.3, 0.1, 2.0],
-		[0.6, -0.3, -0.52, -2.25, -0.35, 2.05, 0.25, -0.35, 0.15, 0.3, 0.1, 2.0],
-		[0.85, -0.28, -0.48, -2.2, -0.3, 2.0, 0.2, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.34, -0.28, -0.5, -2.2, -0.3, 2.55, 0.1, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.6, -0.3, -0.52, -2.25, -0.35, 2.6, 0.12, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.85, -0.28, -0.48, -2.2, -0.3, 2.55, 0.1, -0.35, 0.15, 0.3, 0.1, 2.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 }
@@ -3500,10 +3500,11 @@ const PALM_AT := 0.68   # where the painted fist starts on a forearm (0..1)
 ## Painted face spots in head-atlas px: [eye, mouth]. Heroes in a closed
 ## helm have none (they laugh with the body only).
 const FACES := {
-	"hero_knight": [Vector2(67, 61), Vector2(73, 81)],
-	"hero_infantry": [Vector2(66, 62), Vector2(70, 79)],
-	"hero_spears": [Vector2(67, 58), Vector2(77, 80)],
-	"hero_shooters": [Vector2(95, 57), Vector2(98, 80)],
+	# eye centre measured from the painted white of the eye in each head
+	"hero_knight": [Vector2(64, 60), Vector2(73, 81)],
+	"hero_infantry": [Vector2(62, 55), Vector2(70, 79)],
+	"hero_spears": [Vector2(68, 60), Vector2(77, 80)],
+	"hero_shooters": [Vector2(90, 65), Vector2(98, 80)],
 }
 var _palm_full := {}   # forearm -> its full region while the fist is hidden
 var _cols := {}        # cached colours sampled from the atlas
@@ -3692,12 +3693,19 @@ func _face(ci: CanvasItem, mode: String) -> void:
 		ci.draw_line(_head_pt(eye + Vector2(-5, -8)), _head_pt(eye + Vector2(4, -9.5)), ink, 1.8)
 		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, 0)), _head_pt(mo + Vector2(-1, 0.8)), _head_pt(mo + Vector2(2, -1.5))]), ink, 1.8)
 	else:
-		var ep := _head_pt(eye)
-		ci.draw_circle(ep, 5.0, skin)
-		ci.draw_circle(ep + Vector2(2.5, 0).rotated(float(parts["head"]["spr"].rotation)), 4.0, skin)
+		_cover_eye(ci, eye, skin)
 		ci.draw_polyline(PackedVector2Array([_head_pt(eye + Vector2(-5.5, 1)), _head_pt(eye + Vector2(0, -3)), _head_pt(eye + Vector2(4.5, 1))]), ink, 2.4)
 		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, -1)), _head_pt(mo + Vector2(-1, 1.5)), _head_pt(mo + Vector2(2.5, -1))]), ink, 2.0)
 		ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## Paint skin over the whole painted eye (lashes, iris and white) so a drawn
+## expression never shows the old eye beside it; the brow stays.
+func _cover_eye(ci: CanvasItem, eye: Vector2, skin: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 14:
+		var a := TAU * float(k) / 14.0
+		pts.append(_head_pt(eye + Vector2(cos(a) * 7.5, sin(a) * 5.5 + 0.5)))
+	ci.draw_colored_polygon(pts, skin)
 
 ## Closed happy eye and an open laughing mouth over the painted face.
 func _laugh_face(ci: CanvasItem) -> void:
@@ -3709,11 +3717,8 @@ func _laugh_face(ci: CanvasItem) -> void:
 	var hs: Vector2 = parts["head"]["size"]
 	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
 	var ink := Color("#3a1a10")
-	var r: float = parts["head"]["spr"].rotation
 	# cover the open eye with skin, draw a ^ shaped closed eye
-	var ep := _head_pt(eye)
-	ci.draw_circle(ep, 5.0, skin)
-	ci.draw_circle(ep + Vector2(2.5, 0).rotated(r), 4.0, skin)
+	_cover_eye(ci, eye, skin)
 	var a := _head_pt(eye + Vector2(-5.5, 2))
 	var b := _head_pt(eye + Vector2(0, -3.5))
 	var c := _head_pt(eye + Vector2(4.5, 2))
