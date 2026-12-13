@@ -173,6 +173,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var zooms: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_scale", {})
+		if zooms.has(n):
+			parts[n]["zoom"] = float(zooms[n])
 		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
 		if grips.has(n):
 			parts[n]["grip"] = float(grips[n])
@@ -1304,7 +1307,7 @@ func _place(dx: float, lift: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2.ONE
+		s.scale = Vector2.ONE * float(parts[n].get("zoom", 1.0))
 	for n in _drop:
 		_place_drop(n, _drop[n])
 	_flow_tick()
@@ -2691,7 +2694,7 @@ func _place_fb(bob: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2(1.0, float(_sy.get(n, 1.0)))
+		s.scale = Vector2(1.0, float(_sy.get(n, 1.0))) * float(parts[n].get("zoom", 1.0))
 	_flow_tick()
 
 

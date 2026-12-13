@@ -38,6 +38,9 @@ var frame_lbl := Label.new()
 var save_btn := Button.new()
 var rpanel: PanelContainer
 var ground := Line2D.new()
+var cam_zoom := 1.0
+var cam_pan := Vector2.ZERO
+var panning := false
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
@@ -160,6 +163,28 @@ func _ready() -> void:
 		var d: float = pair[1]
 		b.pressed.connect(func(): _grip(d))
 		row3.add_child(b)
+	var row4 := HBoxContainer.new()
+	box.add_child(row4)
+	for pair in [["Part smaller", -0.05], ["Part bigger", 0.05]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func(): _zoom_part(d))
+		row4.add_child(b)
+	var row5 := HBoxContainer.new()
+	box.add_child(row5)
+	for pair in [["Camera back", -0.15], ["Camera in", 0.15], ["Camera reset", 0.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func():
+			cam_zoom = 1.0 if d == 0.0 else clampf(cam_zoom + d, 0.4, 4.0)
+			if d == 0.0:
+				cam_pan = Vector2.ZERO
+			_fit())
+		row5.add_child(b)
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
@@ -167,7 +192,7 @@ func _ready() -> void:
 		dirty = true
 		_info())
 	box.add_child(reset_all)
-	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview.")
+	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview. Wheel: camera zoom, right-drag: move camera.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
@@ -268,14 +293,36 @@ func _aset(n: String, v) -> void:
 	_info()
 
 ## size and place the character for the window it is in, feet on the ground line
+func _part_zoom(n: String) -> float:
+	return float(tw.get(rid, {}).get("_scale", {}).get(n, 1.0))
+
+func _zoom_part(d: float) -> void:
+	if sel == "":
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var z: Dictionary = tw[rid].get("_scale", {})
+	var v := clampf(_part_zoom(sel) + d, 0.3, 3.0)
+	if absf(v - 1.0) < 0.001:
+		z.erase(sel)
+	else:
+		z[sel] = snappedf(v, 0.01)
+	if z.is_empty():
+		tw[rid].erase("_scale")
+	else:
+		tw[rid]["_scale"] = z
+	dirty = true
+	_info()
+
 func _fit() -> void:
 	if rig == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
 	var gy := vs.y * 0.88
-	var sc := vs.y * 0.7 / maxf(rig.height, 1.0)
+	var sc := vs.y * 0.7 / maxf(rig.height, 1.0) * cam_zoom
 	rig.scale = Vector2(sc, sc)
-	rig.position = Vector2(vs.x * 0.47, gy)
+	gy += cam_pan.y
+	rig.position = Vector2(vs.x * 0.47 + cam_pan.x, gy)
 	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
 	if rpanel != null:
 		rpanel.position = Vector2(vs.x - 238, 8)
@@ -443,6 +490,8 @@ func _info() -> void:
 			var a := _aget(sel)
 			var keyed := _keys(sel).has(str(frame))
 			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
+		if absf(_part_zoom(sel) - 1.0) > 0.001:
+			s += "Size x%.2f\n" % _part_zoom(sel)
 		if absf(_grip_of(sel)) > 0.01:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
@@ -459,6 +508,7 @@ func _process(dt: float) -> void:
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n)
 		rig.parts[n]["grip"] = _grip_of(n)
+		rig.parts[n]["zoom"] = _part_zoom(n)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	var k := 0.0
 	var tt := 0.0
@@ -512,6 +562,17 @@ func _pick(p: Vector2) -> String:
 	return best
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		cam_zoom = clampf(cam_zoom * (1.1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), 0.4, 4.0)
+		_fit()
+		return
+	if ev is InputEventMouseButton and ev.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		panning = ev.pressed
+		return
+	if ev is InputEventMouseMotion and panning:
+		cam_pan += ev.relative
+		_fit()
+		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			var n := _pick(get_global_mouse_position())
