@@ -48,6 +48,10 @@ var BAND := 40.0          # walkable depth below the ground line
 var t := 0.0
 var arrows: Array = []
 var sparks: Array = []
+var clash_t := -100.0
+var side_sign := 0.0
+const BODY_GAP := 22.0   # least distance between the two fighters' centres, in sprite pixels
+const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but not overlap
 var hills: Array = []
 var font: Font
 var revived := false
@@ -131,6 +135,8 @@ func start(foe: Dictionary) -> void:
 	var S = Data.S
 	n = int(foe["stage"])
 	turn_no = 1
+	side_sign = 0.0
+	clash_t = -100.0
 	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
 	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
 		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
@@ -396,9 +402,9 @@ func _reach(u: Dictionary) -> float:
 	var sc := _sc()
 	match String(u["cls"]):
 		"shooters": return 999.0
-		"spears": return 25.0 * sc
-		"knight": return 22.0 * sc
-	return 19.0 * sc
+		"spears": return 28.0 * sc
+		"knight": return 25.0 * sc
+	return 24.0 * sc  # just past BODY_GAP: fighters kept apart still hit
 
 func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	var dy := absf(float(tg["y"]) - float(a["y"]))
@@ -511,6 +517,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if r["d"] == 0:
 		_float(tg, "Blocked", Color("#f2b03a"), false)
 		Sfx.play("block")
+		var ba: Dictionary = p if tg["side"] == "e" else e
+		if _clashes(ba, tg) and t - clash_t > 0.12:
+			_clash_at(_tip(tg))
 		return
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
@@ -1468,6 +1477,109 @@ func _tip(u: Dictionary) -> Vector2:
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
 
+## Both ends of a fighter's weapon as drawn: [grip end, tip], or [] without a rig.
+func _blade(u: Dictionary) -> Array:
+	var rig = _rig_of(u)
+	if rig == null:
+		return []
+	var info: Dictionary = rig.parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+	var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+	var sp: Puppet = spr_p if u["side"] == "p" else spr_e
+	var g := to_local(sp.rig_point(spr.to_global(a1 if a0.length() > a1.length() else a0)))
+	return [g, _tip(u)]
+
+## Metal on metal: only sword on sword, or sword on hammer, throws sparks (Yahya).
+func _clashes(a: Dictionary, b: Dictionary) -> bool:
+	var ra = _rig_of(a)
+	var rb = _rig_of(b)
+	if ra == null or rb == null:
+		return false
+	var ka := String(ra.kind)
+	var kb := String(rb.kind)
+	return (ka == "sword" and (kb == "sword" or kb == "hammer")) or (kb == "sword" and ka == "hammer")
+
+## Is this fighter swinging right now (basic blow, move or wind-up)?
+func _swinging(u: Dictionary) -> bool:
+	var k: float = (t - float(u["lunge"])) / float(u.get("ldur", 0.34))
+	if k >= 0.15 and k < 0.9:
+		return true
+	if not (u.get("mp", {}) as Dictionary).is_empty():
+		return true
+	return String(u.get("st", "")) == "wind"
+
+## A shower of bright sparks where two blades meet, with a ring of steel.
+func _clash_at(pt: Vector2) -> void:
+	clash_t = t
+	var sc := _sc()
+	for i in 18:
+		var a := randf_range(-PI, 0.0) if i % 3 else randf_range(0.0, PI)
+		var sp := randf_range(1.2, 3.6) * sc / 3.0
+		sparks.append({"p": pt, "v": Vector2(cos(a), sin(a)) * sp, "l": randi_range(12, 26), "c": Color("#fff6c8") if i % 2 else Color("#ffc23a")})
+	_fx_at("burst", pt, {"c": "#fff2b0"})
+	Sfx.play("block")
+	shake = maxf(shake, 2.0)
+
+## Watch both blades every frame: when they cross mid-swing, sparks fly.
+func _clash_tick() -> void:
+	if t - clash_t < 0.28 or p["hp"] <= 0 or e["hp"] <= 0 or not _clashes(p, e):
+		return
+	if not (_swinging(p) or _swinging(e)):
+		return
+	if absf(float(p["y"]) - float(e["y"])) > DEPTH_HIT * 1.5:
+		return
+	var bp := _blade(p)
+	var be := _blade(e)
+	if bp.is_empty() or be.is_empty():
+		return
+	var q: PackedVector2Array = Geometry2D.get_closest_points_between_segments(bp[0], bp[1], be[0], be[1])
+	if q.size() == 2 and q[0].distance_to(q[1]) <= 2.5 * _sc():
+		_clash_at((q[0] + q[1]) * 0.5)
+
+## No part of one fighter's body may sink into the other's (Yahya): in the same
+## depth lane they keep at least BODY_GAP apart and never pass through.
+func _separate() -> void:
+	if p.is_empty() or e.is_empty():
+		return
+	var dx := float(e["x"]) - float(p["x"])
+	if absf(float(p["y"]) - float(e["y"])) >= DEPTH_HIT:
+		if absf(dx) > 0.5:
+			side_sign = signf(dx)
+		return
+	if side_sign == 0.0:
+		side_sign = signf(dx) if absf(dx) > 0.5 else 1.0
+	var gap := BODY_GAP * _sc() * (1.15 if e["boss"] else 1.0)
+	var have := dx * side_sign
+	if have >= gap:
+		return
+	var need := gap - have
+	# whoever is rushing in is the one stopped; otherwise both give way
+	var pm := not (p["mv"] as Dictionary).is_empty() and signf((p["mv"]["b"] as Vector2).x - float(p["x"])) == side_sign
+	var em := not (e["mv"] as Dictionary).is_empty() and signf((e["mv"]["b"] as Vector2).x - float(e["x"])) == -side_sign
+	var kp := 0.5
+	if e["boss"] or (pm and not em):
+		kp = 1.0
+	elif em and not pm:
+		kp = 0.0
+	if pm:
+		p["mv"] = {}
+	if em:
+		e["mv"] = {}
+	var np := _clamp_pos(Vector2(float(p["x"]) - side_sign * need * kp, float(p["y"])))
+	var ne := _clamp_pos(Vector2(float(e["x"]) + side_sign * need * (1.0 - kp), float(e["y"])))
+	# a wall stops one: the other takes the rest
+	var short := gap - (ne.x - np.x) * side_sign
+	if short > 0.01:
+		if absf(np.x - (float(p["x"]) - side_sign * need * kp)) > 0.01:
+			ne = _clamp_pos(Vector2(ne.x + side_sign * short, ne.y))
+		else:
+			np = _clamp_pos(Vector2(np.x - side_sign * short, np.y))
+	p["x"] = np.x
+	e["x"] = ne.x
+
 ## The hero's worn Crown Treasury weapon effect ("" for none or for the foe).
 func _wfx(u: Dictionary) -> String:
 	if String(u.get("side", "")) != "p":
@@ -2038,6 +2150,7 @@ func _process(delta: float) -> void:
 		p["moving"] = false
 		e["moving"] = false
 	_move_tick()
+	_separate()
 	for pair in [[p, spr_p], [e, spr_e]]:
 		var u: Dictionary = pair[0]
 		var s: Puppet = pair[1]
@@ -2116,12 +2229,20 @@ func _process(delta: float) -> void:
 			s.pose("walk", 0.0, t)
 		else:
 			s.pose("idle", 0.0, t + (0.5 if u["side"] == "e" else 0.0))
+		# a lunge or move pose never pushes the body into the other fighter
+		if other["hp"] > 0 and absf(float(other["y"]) - float(u["y"])) < DEPTH_HIT and dx * f != 0.0:
+			var toward := signf(float(other["x"]) - float(u["x"]))
+			if signf(dx * f) == toward:
+				var room := maxf(0.0, absf(float(other["x"]) - float(u["x"])) - VIS_GAP * sc)
+				dx = signf(dx) * minf(absf(dx), room)
 		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
 		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = _hit_tint(t - float(u["flash"]), dead)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
+	if not over and not round_break:
+		_clash_tick()
 	for sp in sparks:
 		sp["p"] = sp["p"] + sp["v"]
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
