@@ -2580,16 +2580,16 @@ const EMOTES := {
 		[0.9, -0.06, -0.2, -2.6, -0.4, 0.4, -1.9, -0.18, 0.1, 0.13, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
-	# Dust Off: brush the far shoulder twice, then the thighs, chin up
+	# Dust Off (Yahya): the arm folds, hand high on the chest, one wipe down
+	# to the waist with dust flying off along it, a flick, then a shine
 	"dust": [
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.12, -0.02, 0.2, -1.05, -2.15, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.22, -0.02, 0.12, -0.55, -0.55, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.32, -0.02, 0.2, -1.05, -2.15, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.42, -0.02, 0.12, -0.55, -0.55, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.54, 0.12, 0.25, 0.05, -0.7, 0.3, -0.6, -0.2, 0.15, 0.14, 0.08, 0.0],
-		[0.64, 0.12, 0.25, -0.35, -0.15, 0.0, -0.2, -0.2, 0.15, 0.14, 0.08, 0.0],
-		[0.8, -0.1, -0.2, 0.05, -0.3, 0.3, -0.3, -0.15, 0.1, 0.12, 0.05, 1.0],
+		[0.16, 0.0, 0.12, -0.45, -2.75, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.3, 0.02, 0.18, -0.42, -2.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.52, 0.06, 0.22, -0.12, -1.35, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.6, 0.02, 0.12, -0.45, -0.45, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.76, -0.1, -0.22, 0.05, -0.35, 0.25, -0.35, -0.15, 0.1, 0.12, 0.05, 1.0],
+		[0.9, -0.1, -0.2, 0.0, -0.4, 0.2, -0.38, -0.15, 0.1, 0.12, 0.05, 0.5],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 	# Herald's Point: point at the fallen foe, hand on hip, then at the sky
@@ -2688,6 +2688,8 @@ var _stuck := false
 var _emo_id := ""     # emote playing now ("" = none): props and effects
 var _emo_k := 0.0
 var _emo_T := 2.0
+var _dust_pts: Array = []   # Dust Off: [k, pos] puffs left along the wipe
+var _dust_k := 0.0
 var _coin_on := false
 var _coin_throws: Array = []   # [time thrown, hand pos, seed]
 var _coin_t := 0.0
@@ -2935,16 +2937,27 @@ func _draw_emote_fx() -> void:
 				if q >= 0.0:
 					_ha(ci, _head_c() + Vector2(H * (0.12 + 0.04 * float(int(at * 10.0) % 2)), -H * (0.12 + 0.1 * q)), q, H)
 		"dust":
-			for at in [0.17, 0.37]:
-				var q := _ev(at, 0.5)
-				if q >= 0.0:
-					_puff(ci, _hand_of("farm_f") + Vector2(H * 0.04, 0), q, H * 0.05)
-			var q2 := _ev(0.6, 0.5)
-			if q2 >= 0.0:
-				_puff(ci, _hand_of("farm_f"), q2, H * 0.05)
-			var q3 := _ev(0.78, 0.45)
-			if q3 >= 0.0:
-				_glint(ci, _head_c() + Vector2(H * 0.06, -H * 0.02), q3, H * 0.07)
+			# the wipe leaves puffs where the hand passed
+			if _emo_k < _dust_k:
+				_dust_pts.clear()
+			for ke in [0.31, 0.35, 0.39, 0.43, 0.47, 0.51]:
+				if _dust_k < ke and _emo_k >= ke:
+					_dust_pts.append([ke, _hand_of("farm_f") + Vector2(H * 0.02, 0)])
+			_dust_k = _emo_k
+			for dp in _dust_pts:
+				var q := (_emo_k - float(dp[0])) * _emo_T / 0.7
+				if q >= 0.0 and q < 1.0:
+					_puff(ci, dp[1] + Vector2(H * 0.06 * q, H * 0.02 * q), q, H * 0.045)
+			var qf := _ev(0.56, 0.5)
+			if qf >= 0.0:
+				_puff(ci, _hand_of("farm_f"), qf, H * 0.06)
+			# the wiped chest shines
+			for gi in 2:
+				var qg := _ev(0.62 + 0.1 * gi, 0.45)
+				if qg >= 0.0 and parts.has("torso"):
+					var tsz: Vector2 = parts["torso"]["size"]
+					var cp := _part_pt("torso", Vector2(tsz.x * (0.66 + 0.08 * gi), tsz.y * (0.3 + 0.12 * gi)))
+					_glint(ci, cp, qg, H * (0.09 - 0.02 * gi))
 		"herald":
 			var tip := _hand_of("farm_f") + _dir_of("farm_f") * H * 0.03
 			for at in [0.17, 0.66]:
