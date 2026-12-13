@@ -3016,6 +3016,7 @@ func _sfx(n: String) -> void:
 ## Take the landed coins away (call when the reward page opens).
 func clear_coins() -> void:
 	_coin_throws.clear()
+	_crack_on = false
 	if _clang_node != null:
 		_clang_node.queue_redraw()
 
@@ -3070,6 +3071,9 @@ const TWINKLE_TEX := preload("res://assets/art/fx/twinkle.png")
 const DUST_TEX := preload("res://assets/art/fx/step_dust.png")
 const STOMP_TEX := preload("res://assets/art/fx/stomp_dust.png")
 const RING_TEX := preload("res://assets/art/fx/shock_ring.png")
+const CRACK_TEX := preload("res://assets/art/fx/ground_crack.png")
+var _crack_on := false
+var _crack_x := 0.0
 const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
 const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
@@ -3332,6 +3336,9 @@ func _draw_emote_fx() -> void:
 			if qr >= 0.0:
 				var rs := H * 0.75 / 104.0
 				_tex_cell(ci, RING_TEX, mini(5, int(qr * 6.0)), 6, Vector2(fx, 0.0), 0.0, rs, 1.0)
+				if qr >= 0.5 and not _crack_on:
+					_crack_on = true   # the cracks stay in the floor (_draw_back)
+					_crack_x = fx
 			var q := _ev(0.8, 0.55)
 			if q >= 0.0:
 				var ds := H * 0.65 / 111.0
@@ -3445,6 +3452,9 @@ func _draw_back() -> void:
 	var H := height * size
 	if _stuck:
 		_draw_plant_glow(ci, H)
+	# Arena Taunt: the stomp cracks stay in the floor until the reward page (Yahya)
+	if _crack_on:
+		_tex_cell(ci, CRACK_TEX, 0, 1, Vector2(_crack_x, 0.0), 0.0, H * 0.75 / 104.0, 1.0)
 	if _emo_id == "shrug" and _emo_k > 0.08 and _emo_k < 0.72:
 		_open_palm(ci, "farm_b")
 	if _emo_id == "banner" and _emo_k > 0.1 and _emo_k < 0.95:
