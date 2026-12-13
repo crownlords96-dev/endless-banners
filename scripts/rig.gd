@@ -945,7 +945,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
-		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_feast", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
+		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
 			var re := _emote(m.substr(6), k, time)
 			dx = re.x
 			lift = re.y
@@ -2727,7 +2727,7 @@ func _draw_win_fx() -> void:
 ## ahead (STUCK) so both hands are free. k loops 0..1 over EMOTE_T seconds.
 ## Rows: [k] + a body row without dx (torso, head, uarm_f, farm_f, uarm_b,
 ## farm_b, thigh_f, shin_f, thigh_b, shin_b, lift; see _body_row).
-const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6, "dust": 2.4, "herald": 2.4, "feast": 2.6,
+const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6, "dust": 2.4, "herald": 2.4,
 	"minstrel": 2.4, "taunt": 2.4, "banner": 2.6, "drum": 2.6, "dragon": 3.0}
 const EMOTES := {
 	# Shrug of Kings: open palms up, shoulders raised, laughing (Yahya: open
@@ -2789,18 +2789,6 @@ const EMOTES := {
 		[0.45, 0.07, 0.12, -1.3, -0.05, 0.5, -2.0, -0.42, 0.15, 0.22, 0.05, 0.0],
 		[0.6, -0.12, -0.32, -2.75, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
 		[0.85, -0.12, -0.3, -2.7, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
-		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-	],
-	# Feast Break: out comes a roast drumstick, two big bites, held up high
-	"feast": [
-		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.12, -0.03, 0.05, -0.6, -1.6, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.25, -0.05, 0.18, -0.6, -2.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.32, -0.05, -0.02, -0.5, -2.3, -0.2, -1.7, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.42, -0.05, 0.2, -0.6, -2.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.5, -0.05, -0.02, -0.5, -2.3, -0.2, -1.7, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.65, -0.1, -0.22, -2.6, -0.4, -0.2, -1.6, -0.2, 0.2, 0.15, 0.1, 5.0],
-		[0.82, -0.08, -0.15, -2.5, -0.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 	# Minstrel Step: knee lifts left and right with swinging arms, a flourish
@@ -3210,19 +3198,6 @@ func _draw_emote_fx() -> void:
 					var a := -PI * 0.5 + (float(k) - 2.5) * 0.35
 					var p := tip + Vector2(cos(a), sin(a)) * H * (0.05 + 0.3 * q2)
 					ci.draw_rect(Rect2(p - Vector2(2, 2) * size, Vector2(4, 4) * size), Color(1.0, 0.85, 0.35, 1.0 - q2))
-		"feast":
-			if _emo_k > 0.06 and _emo_k < 0.94:
-				_drumstick(ci, _hand_of("farm_f"), _dir_of("farm_f"), H)
-			for at in [0.25, 0.42]:
-				var q := _ev(at, 0.6)
-				if q >= 0.0:
-					var m := _head_c() + Vector2(H * 0.07, H * 0.03)
-					for k in 5:
-						var p := m + Vector2((float(k) - 2.0) * H * 0.012 + H * 0.02 * q, H * 0.25 * q * q + H * 0.01 * k * q)
-						ci.draw_rect(Rect2(p, Vector2(3, 3) * size), Color(0.85, 0.55, 0.25, 1.0 - q))
-			var q3 := _ev(0.62, 0.5)
-			if q3 >= 0.0:
-				_glint(ci, _hand_of("farm_f") + _dir_of("farm_f") * H * 0.1, q3, H * 0.07)
 		"minstrel":
 			for at in [0.1, 0.34, 0.58, 0.84]:
 				var q := _ev(at, 0.9)
@@ -3412,20 +3387,6 @@ func _fit_drum() -> void:
 	ang = saved
 	if cnt > 0:
 		_drum_fit = [sum / float(cnt)]
-
-## A roast drumstick held in the hand, along the forearm.
-func _drumstick(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
-	var d := dir.normalized()
-	var n := Vector2(-d.y, d.x)
-	var bone := hand - d * H * 0.02
-	var meat := hand + d * H * 0.06
-	ci.draw_line(bone - d * H * 0.03, bone + d * H * 0.03, Color("#3a2414"), 7.0 * size)
-	ci.draw_line(bone - d * H * 0.03, bone + d * H * 0.03, Color("#f4ead2"), 4.0 * size)
-	ci.draw_circle(bone - d * H * 0.035 + n * H * 0.008, H * 0.012, Color("#f4ead2"))
-	ci.draw_circle(bone - d * H * 0.035 - n * H * 0.008, H * 0.012, Color("#f4ead2"))
-	ci.draw_circle(meat, H * 0.048, Color("#3a2414"))
-	ci.draw_circle(meat, H * 0.042, Color("#a8501f"))
-	ci.draw_circle(meat + d * H * 0.012 - n * H * 0.012, H * 0.02, Color("#d9823a"))
 
 ## A banner on a pole: the pole runs along the raised forearm, the cloth flaps.
 ## The banner pole runs through both fists (drawn behind them, on the back

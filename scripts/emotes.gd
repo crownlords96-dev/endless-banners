@@ -11,7 +11,6 @@ const LIST := [
 	{"id": "banner", "n": "Banner Wave", "d": "Raise your colours over the field.", "lvl": 30},
 	{"id": "drum", "n": "War Drum", "d": "Beat the drum of victory.", "lvl": 40},
 	{"id": "dragon", "n": "Dragon Roar", "d": "Roar, and a dragon's shadow roars with you.", "lvl": 60},
-	{"id": "feast", "n": "Feast Break", "d": "A well-earned bite.", "day": 3},
 	{"id": "coins", "n": "Coin Shower", "d": "Throw gold to the crowd.", "day": 7},
 	{"id": "minstrel", "n": "Minstrel Step", "d": "A little dance on the battlefield.", "day": 14},
 	{"id": "taunt", "n": "Arena Taunt", "d": "Wave the crowd on. Who's next?", "day": 21},
@@ -33,8 +32,9 @@ static func owned() -> Array:
 		return []
 	return Data.S.get("emotes", [])
 
+## Owned and still in the game (a removed pose in an old save counts as not owned).
 static func has(id: String) -> bool:
-	return owned().has(id)
+	return owned().has(id) and not info(id).is_empty()
 
 static func equipped() -> String:
 	if Data.S == null:
