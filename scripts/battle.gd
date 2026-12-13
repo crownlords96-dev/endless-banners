@@ -997,6 +997,8 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		return
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
+	if String(a["cls"]) == "shooters" and pose_n == "thrust":
+		pose_n = "attack"  # an archer shoots the beam from the drawn bow, not a lance thrust
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
 	a["trail"] = {"pal": pal, "w": {"arc": 6.0, "rise": 5.0, "slam": 5.0, "spin": 4.0, "dash": 4.0, "thrust": 4.0}.get(kind, 3.0), "pts": []}
 	Sfx.play(_swing(a))
