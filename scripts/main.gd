@@ -6029,6 +6029,13 @@ func v_result() -> void:
 		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(ar)
 		return
+	# a milestone level was reached in this duel: the welcome page comes first
+	if r["win"] and int(r.get("lv", 0)) > 0 and not r.get("lv_seen", false):
+		r["lv_seen"] = true
+		var mile := _lv_milestone(int(Data.S["lvl"]) - int(r["lv"]), int(Data.S["lvl"]))
+		if mile > 0:
+			v_levelup(mile, int(r["lv"]))
+			return
 	if not r["win"]:
 		begin_win(false)
 		add(head("Defeated", 22, BAD))
@@ -6514,9 +6521,13 @@ func _result_frames() -> void:
 	await get_tree().create_timer(0.8).timeout
 	battle.process_mode = Node.PROCESS_MODE_DISABLED  # keep the duel from ending mid-capture
 	DirAccess.make_dir_recursive_absolute("user://result_frames")
-	for kind in ["defeat", "victory", "victory_loot"]:
+	for kind in ["defeat", "victory", "victory_loot", "levelup"]:
 		vic_spoils = false
-		if kind == "defeat":
+		if kind == "levelup":
+			Data.S["lvl"] = 12
+			Data.S["loot"] = null
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1}
+		elif kind == "defeat":
 			result = {"win": false, "n": int(Data.S["stage"])}
 		elif kind == "victory":
 			Data.S["loot"] = null
@@ -8262,3 +8273,101 @@ func _puppet_sheet(shots: bool) -> void:
 func e_intent() -> String:
 	return String(battle.e.get("intent", "strike"))
 
+
+
+# ---------- level welcome page ----------
+## Levels that get the welcome page (Yahya, Dec 13): every level that opens
+## something, and round numbers. Other level ups stay a line on the victory page.
+const LV_MILESTONES := [3, 5, 10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
+
+## The highest milestone in (from, to], 0 when none.
+func _lv_milestone(from: int, to: int) -> int:
+	var best := 0
+	for m in LV_MILESTONES:
+		if m > from and m <= to:
+			best = m
+	if best == 0 and to > 100 and int(to / 25) > int(from / 25):
+		best = int(to / 25) * 25
+	return best
+
+## What opens at level lv, as [icon path, title, line].
+func _lv_unlocks(lv: int) -> Array:
+	var out := []
+	for t in 3:
+		if int(Moves.TIER_LVL[t]) == lv and Moves.champ() == "" and not Moves.tree(String(Data.S["cls"])).is_empty():
+			var names := []
+			var icon := ""
+			for m in Moves.active_tree():
+				if int(m["tier"]) == t:
+					names.append(String(m["n"]))
+					if icon == "":
+						icon = "res://assets/art/moves/%s.png" % String(m["id"])
+			out.append([icon, "Tier %s moves" % ROMAN[t], " and ".join(names) + " can be learned now."])
+	if lv == Data.SECOND_LVL:
+		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
+	return out
+
+func v_levelup(lv: int, gained: int) -> void:
+	panel = "levelup"
+	begin_win(false)
+	Sfx.jingle("victory")
+	var w := minf(vw() - 40.0, 520.0)
+	# rays behind a big gold level number
+	var hdr := Control.new()
+	hdr.custom_minimum_size = Vector2(w, 170)
+	var rays: Control = load("res://scripts/victory_fx.gd").new()
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rays.center_k = Vector2(0.5, 0.55)
+	hdr.add_child(rays)
+	var cv := VBoxContainer.new()
+	cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 0)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t1: Label = lbl("LEVEL UP", 24, Color("#fbe9c4"), F_HEAD_B, false)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+	t1.add_theme_constant_override("outline_size", 6)
+	cv.add_child(t1)
+	var num: Label = lbl(str(lv), 84, Color("#f5c451"), F_HEAD_B, false)
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	num.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+	num.add_theme_constant_override("outline_size", 10)
+	num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	num.add_theme_constant_override("shadow_offset_y", 4)
+	cv.add_child(num)
+	hdr.add_child(cv)
+	add(hdr)
+	var wl: Label = lbl("Welcome to level %d, %s!" % [lv, String(Data.S["name"])], 17, Color.WHITE, F_BODY)
+	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(wl)
+	# rewards: talent points, then whatever opens at this level
+	var rows := [["res://assets/art/skills/root.png", "+%d talent point%s" % [gained, "" if gained == 1 else "s"], "Spend them on the skill web: power, strikes or healing."]]
+	rows.append_array(_lv_unlocks(lv))
+	for rw in rows:
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", _dq_card("#3a2712", "#c9973c", 8))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		var ip := String(rw[0])
+		if ip != "" and ResourceLoader.exists(ip):
+			var ic := img(ip, 44)
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(lbl(String(rw[1]), 16, DQ_GOLD, F_BODY))
+		v.add_child(lbl(String(rw[2]), 13, DQ_CREAM, F_BODY))
+		h.add_child(v)
+		pc.add_child(h)
+		add(pc)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 10)
+	var bw := minf(w - 40.0, 300.0)
+	# the chest still waits on the victory page, so Continue goes back there
+	var cb := btn("Continue", v_result, "gold")
+	cb.custom_minimum_size = Vector2(bw, 52)
+	cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bv.add_child(cb)
+	add(bv)
