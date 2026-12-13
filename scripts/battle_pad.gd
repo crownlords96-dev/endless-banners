@@ -114,7 +114,7 @@ func _icon_for(a: String) -> Texture2D:
 	elif a == "skill2":
 		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
-		path = "res://assets/icons/menu.png"
+		path = "res://assets/icons/pause.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
@@ -336,6 +336,13 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
 	var big := act == "strike"
+	if act == "retreat":
+		# Yahya's gold pause coin is the whole button, no medallion around it
+		var ptex := _icon_for(act)
+		if ptex != null:
+			var ps := r * 2.3
+			draw_texture_rect(ptex, Rect2(c - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, Color(1, 1, 1, alpha))
+			return
 	draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
 	if combo:
 		# a combo is ready: a pulsing golden glow around the frame

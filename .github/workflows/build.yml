@@ -90,10 +90,12 @@ jobs:
         run: |
           set -e
           # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
-          rm -rf android && mkdir -p android/build
+          # (android/firebase_* hold the Firebase plugin libraries: keep them)
+          rm -rf android/build && mkdir -p android/build
           unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
           printf '%s.stable' "$GODOT_VERSION" > android/.build_version
           touch android/build/.gdignore
+          bash tools/patch_gradle_firebase.sh
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
@@ -197,10 +199,12 @@ jobs:
           fi
           godot --headless --path . --import > /dev/null 2>&1 || true
           # Install the Gradle build template by hand ("--install-android-build-template" hangs headless)
-          rm -rf android && mkdir -p android/build
+          # (android/firebase_* hold the Firebase plugin libraries: keep them)
+          rm -rf android/build && mkdir -p android/build
           unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
           printf '%s.stable' "$GODOT_VERSION" > android/.build_version
           touch android/build/.gdignore
+          bash tools/patch_gradle_firebase.sh
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/upload.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
