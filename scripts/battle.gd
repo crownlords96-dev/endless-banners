@@ -2007,12 +2007,36 @@ func _draw_arrow(ar: Dictionary) -> void:
 				draw_line(a0, a1, Color(fp[1], 0.15 + 0.12 * float(i)), 1.0)
 			else:
 				draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	# Yahya's arrow drawn in 8 directions: pick the nearest, so the pixels stay crisp
+	var ang := tg.angle()
+	var idx := posmod(int(roundf(ang / (PI / 4.0))), 8)
+	var tx := _arrow_tex(idx)
+	if tx != null:
+		var c := q - tg * ARROW_LEN * 0.5
+		var rest := 0.0
+		if age > dur:
+			rest = ang - float(idx) * PI / 4.0  # the wag turns the sprite a little
+		draw_set_transform(c, wrapf(rest, -PI, PI))
+		draw_texture_rect(tx, Rect2(-ARROW_BOX * 0.5, -ARROW_BOX * 0.5, ARROW_BOX, ARROW_BOX), false, Color(1, 1, 1, al))
+		draw_set_transform(Vector2.ZERO)
+		return
 	var tail := q - tg * 9.0
 	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
 	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
 	var sd := Vector2(-tg.y, tg.x)
 	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
 	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
+
+const ARROW_LEN := 11.0   # tip to nock, in field pixels
+const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
+var _arrow_texs: Array = []
+
+func _arrow_tex(i: int) -> Texture2D:
+	if _arrow_texs.is_empty():
+		for k in 8:
+			var path := "res://assets/art/fx/arrow_%d.png" % k
+			_arrow_texs.append(load(path) if ResourceLoader.exists(path) else null)
+	return _arrow_texs[i]
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
