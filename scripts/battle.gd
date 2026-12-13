@@ -1294,6 +1294,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
 		"rush":
 			return adx <= reach * 1.7 and dxs > -6.0 and dy <= DEPTH_HIT * 1.5
+		"leap":
+			return adx <= reach * 2.0 and dy <= DEPTH_HIT * 1.8
 		"combo":
 			return adx <= reach * 1.8 and dxs > -4.0 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
@@ -1329,9 +1331,11 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
 	cam_actor = a
-	if kind == "charge" or kind == "twirl" or kind == "combo" or kind == "rush":
+	if kind == "charge" or kind == "twirl" or kind == "combo" or kind == "rush" or kind == "leap":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
+		elif kind == "leap":
+			await _leap_move(a, tg, mv, mult)
 		elif kind == "rush":
 			await _rush_move(a, tg, mv, mult)
 		elif kind == "combo":
@@ -1540,6 +1544,59 @@ func _rush_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 	else:
 		_float(tg, "Miss", Color("#9aa3b5"), false)
 	await _wait(RUSH_T * (1.0 - 0.66))
+
+## Sky Plunge (Rig.move_pose("leap")): crouch, leap high with the spear raised
+## (k 0.16..0.58), land a spear's reach before the foe and drive the point
+## into the ground: a dust wave rolls out, cracks, a heavy shake; the blast
+## hits and stuns. Yahya's spear idea 2. The point lands in front of the foe,
+## never the hero's body (Yahya: the point always meets the foe first).
+const LEAP_T := 1.5
+const LEAP_TIP := 30.0  # game px (/ _sc) from the feet to where the point lands
+func _leap_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var pal := String(mv["fx"])
+	var col := "#" + Moves.color(String(mv["id"])).to_html(false)
+	var dir := _dir_to(a, tg)
+	a["face"] = dir
+	a["mp"] = {"n": "leap", "t0": t, "d": LEAP_T}
+	Sfx.play("dodge")
+	await _wait(LEAP_T * 0.16)
+	if tg["hp"] <= 0 or a["hp"] <= 0:
+		return
+	_dust(a, 1.0, 6)
+	_dust(a, -1.0, 6)
+	Sfx.play("dodge")
+	# through the air, re-aimed so the point comes down just before the foe
+	var air := LEAP_T * (0.58 - 0.16)
+	for i in 3:
+		dir = _dir_to(a, tg)
+		a["face"] = dir
+		var stop := Vector2(float(tg["x"]) - dir * LEAP_TIP * sc, float(tg["y"]))
+		_move_to(a, Vector2(lerpf(float(a["x"]), stop.x, 1.0 / float(3 - i)), lerpf(float(a["y"]), stop.y, 1.0 / float(3 - i))), air / 3.0)
+		await _wait(air / 3.0)
+	if a["hp"] <= 0:
+		return
+	# the point bites the ground
+	Sfx.play("drop")
+	Sfx.play(_swing(a))
+	shake = maxf(shake, 10.0)
+	var tip := _tip(a)
+	var g := Vector2(tip.x, _upos(a).y - sc)
+	_fx_at("ring", g, {"c": col})
+	_fx_at("burst", g, {"c": col})
+	for side in [-1.0, 1.0]:
+		for i in 9:
+			sparks.append({"p": Vector2(g.x + randf_range(-3, 3), g.y), "v": Vector2(side * randf_range(0.6, 2.2), randf_range(-1.6, -0.3)), "l": randi_range(16, 28), "c": Color("#c9a878") if i % 3 else Color("#8f7656")})
+	if tg["hp"] > 0:
+		_fx_at("wave", g, {"pal": pal, "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult, true)
+			_impact(tg, r)
+			if r["d"] > 0 and mv.has("stun"):
+				_stun(tg, float(mv["stun"]))
+		else:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(LEAP_T * (1.0 - 0.58))
 
 ## Cyclone Twirl (Rig.move_pose("twirl")): the spear spins three times (k
 ## 0.12..0.74), one hit per turn, then snaps forward at k 0.84 for the last.

@@ -18,6 +18,8 @@ extends RefCounted
 ##           turn, then a snap forward; also the victory pose once learned
 ##   rush    spear sprint (Rig.move_pose("rush")): wind-up, run at the foe point
 ##           first, one pierce that shoves it back (battle._rush_move)
+##   leap    spear jump (Rig.move_pose("leap")): leap high, the point is driven
+##           into the ground before the foe, a blast that stuns (battle._leap_move)
 ##   combo   store move (SHOP): chop, rising cut, leap smash, then the sword is
 ##           thrown, spins in a ring on the foe and flies back (battle._combo_move)
 ## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
@@ -59,7 +61,7 @@ const TREES := {
 		{"id": "thunder_pike", "n": "Thunder Pike", "tier": 1, "kind": "beam", "fx": "gold", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Thrust the spear and a bolt of golden lightning flies on down the lane."},
 		{"id": "charging_thrust", "n": "Charging Thrust", "tier": 1, "kind": "rush", "fx": "gold", "el": "", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Lower the spear and sprint at the foe: run it through and drive it back across the field."},
 		{"id": "heavens_spear", "n": "Heaven's Spear", "tier": 2, "kind": "sky", "fx": "gold", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the spear at the sky and a spear of light falls on the foe. Stuns."},
-		{"id": "dragon_lunge", "n": "Dragon Lunge", "tier": 2, "kind": "dash", "fx": "gold", "el": "fire", "mult": 3.5, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Lunge through the foe as a golden dragon of flame. Stuns."},
+		{"id": "sky_plunge", "n": "Sky Plunge", "tier": 2, "kind": "leap", "fx": "gold", "el": "", "mult": 3.6, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Leap high and drive the spear into the ground before the foe: the blast hits, shakes the earth and stuns."},
 	],
 	"shooters": [
 		{"id": "piercing_arrow", "n": "Piercing Arrow", "tier": 0, "kind": "beam", "fx": "jade", "el": "", "mult": 2.2, "hits": 1, "cost": 3, "cd": 5.0, "d": "Loose one arrow so hard it flies straight through the foe."},
