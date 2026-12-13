@@ -1194,6 +1194,7 @@ func _win_entrance(p: String) -> void:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
+	_tr_pop_close()
 	if battle_paused:
 		# closed some other way (back key): the duel goes on
 		battle_paused = false
@@ -4558,10 +4559,10 @@ func _tr_offer(pid: String) -> Control:
 	if owned:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
 	else:
-		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
+		pb = _tr_price_btn("Details", _tr_pop.bind(pid))
 	_tr_corner(pb, 6.0, 4.0)
 	card.add_child(pb)
-	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
+	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
@@ -4607,11 +4608,170 @@ func _tr_art_offer(pid: String) -> Control:
 	if owned:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
 	else:
-		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
+		pb = _tr_price_btn("Details", _tr_pop.bind(pid))
 	_tr_corner(pb, 10.0, 8.0)
 	card.add_child(pb)
-	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
+	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
 	return card
+
+## Yahya (Dec 13): offer cards show a "Details" button; it pops up this window
+## that explains the bundle (each part with its picture) and holds the buy button.
+var tr_pop: Control
+
+func _tr_pop(pid: String) -> void:
+	_tr_pop_close()
+	Sfx.play("click")
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var k := String(it["kind"])
+	var owned := Store.owns(pid)
+	var pop := Control.new()
+	pop.name = "TreasuryPop"
+	pop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(pop)
+	tr_pop = pop
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.01, 0.8)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_tr_pop_close())
+	pop.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pop.add_child(cc)
+	var w := minf(380.0, vw() - 24.0)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size.x = w
+	pc.add_theme_stylebox_override("panel", Frames.window())
+	cc.add_child(pc)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	pc.add_child(outer)
+	# the middle scrolls on short screens; name and buy button always show
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	# header: bundle name + close
+	var top := HBoxContainer.new()
+	var nm := lbl(String(it["n"]).to_upper(), 16, Color("#ffd977"), F_HEAD_B)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nm)
+	var cx := TextureButton.new()
+	cx.texture_normal = load("res://assets/icons/ui_close.png")
+	cx.ignore_texture_size = true
+	cx.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	cx.custom_minimum_size = Vector2(30, 30)
+	cx.pressed.connect(func():
+		Sfx.play("click")
+		_tr_pop_close())
+	top.add_child(cx)
+	outer.add_child(top)
+	outer.add_child(sc)
+	# the card picture (Yahya's art, animated when there is a GIF)
+	var art_path := "res://assets/art/store_cards/%s.png" % key
+	var iw := w - 40.0
+	if k == "pack" and ResourceLoader.exists(art_path):
+		var tr := TextureRect.new()
+		tr.texture = _card_anim_tex(key) if (tr_card_anim and CARD_ANIM.has(key)) else load(art_path)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.custom_minimum_size = Vector2(iw, iw * 9.0 / 16.0)
+		v.add_child(tr)
+	var l: Dictionary = Treasury.LEADERS[key]
+	var cls := String(l["cls"])
+	var sub := "%s · %s" % [String(l["t"]), String(Data.CL[cls]["n"])]
+	v.add_child(lbl(sub, 12, Color("#ffe9b0")))
+	v.add_child(lbl("WHAT'S INSIDE" if k == "pack" else "THE LEADER", 12, Color("#d7dce6"), F_HEAD_B))
+	var parts: Array = Treasury.pack_parts(key) if k == "pack" else [pid]
+	for part in parts:
+		v.add_child(_tr_pop_row(String(part)))
+	if Treasury.is_champ(key):
+		v.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
+	else:
+		v.add_child(lbl("Looks only: no extra power.", 11, Color("#9aa3b5")))
+	if k == "pack" and not owned:
+		var full := Treasury.pack_full_price(key)
+		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+		if off > 0:
+			v.add_child(rt("[center][color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color][/center]" % [full, off], 13))
+	var act: Button
+	if owned:
+		act = _tr_use_btn(pid)
+	else:
+		act = _tr_price_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid))
+		act.custom_minimum_size = Vector2(0, 44)
+		act.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	act.pressed.connect(_tr_pop_close)
+	outer.add_child(act)
+	pc.scale = Vector2(0.85, 0.85)
+	pc.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(pop):
+		return
+	sc.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, pop.size.y - 200.0)
+	await get_tree().process_frame
+	if not is_instance_valid(pop):
+		return
+	pc.pivot_offset = pc.size / 2.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(pc, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.14)
+
+## One part of a bundle: its picture, name and what it does.
+func _tr_pop_row(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var k := String(it["kind"])
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", Frames.card(8))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	row.add_child(h)
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(64, 56)
+	pic.clip_contents = true
+	var tag := ""
+	match k:
+		"ldr":
+			tag = "LEADER"
+			var c: Control = _champ_art(key, 56.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 54.0, String(Treasury.LEADERS[key]["cls"]))
+			pic.add_child(c)
+		"wsk":
+			tag = "WEAPON FINISH"
+			var wi := _tr_weapon_img(key, 52.0)
+			wi.position = Vector2(6, 2)
+			pic.add_child(wi)
+		"wfx":
+			tag = "HIT EFFECT"
+			var sw := _tr_swatch(key, null, Vector2(64, 56))
+			sw.size = Vector2(64, 56)
+			pic.add_child(sw)
+	_ignore_mouse(pic)
+	h.add_child(pic)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	info.add_child(lbl(tag, 10, Treasury.tier_col(int(it["tier"])).lightened(0.3), F_HEAD_B, false))
+	info.add_child(lbl(String(it["n"]), 14, Color.WHITE, F_HEAD_B))
+	var d := String(it["d"])
+	if k == "wsk":
+		d = "For every %s you carry. %s" % [String(Data.ARM_KIND[String(Treasury.WSKINS[key]["cls"])]).to_lower().trim_suffix("s"), d]
+	elif k == "wfx":
+		d += " Shows on Strike and Heavy hits."
+	info.add_child(lbl(d, 11, Color("#d7dce6")))
+	h.add_child(info)
+	return row
+
+func _tr_pop_close() -> void:
+	if is_instance_valid(tr_pop):
+		tr_pop.queue_free()
+	tr_pop = null
 
 ## Price button on an offer card: the game's lit gold plate with dark price text
 ## (owned: the plain plate).
@@ -6150,6 +6310,12 @@ func _store_shots() -> void:
 	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_1.png")
 	await get_tree().create_timer(1.3).timeout
 	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_2.png")
+	# the Details popup that explains a bundle (art card and a drawn card)
+	for pp in ["pack_ashkar", "pack_" + String(Treasury.LEADER_ORDER[1]), "ldr_ashkar"]:
+		_tr_pop(pp)
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png("user://store_shots/pop_%s.png" % pp)
+	_tr_pop_close()
 	tr_card_anim = false
 	for pid in ["pack_ashkar", "gold_cenotaph", "wfx_spirit"]:
 		_tr_open(pid)
