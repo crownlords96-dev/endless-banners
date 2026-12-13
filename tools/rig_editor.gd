@@ -88,7 +88,8 @@ func _ready() -> void:
 			anim = ANIMS[i]
 			frame = 0)
 	box.add_child(anim_pick)
-	only_anim.text = "Edit this frame only (this animation)"
+	only_anim.text = "Per frame (untick: change all frames)"
+	only_anim.button_pressed = true
 	only_anim.toggled.connect(func(_on): _info())
 	box.add_child(only_anim)
 	var frow := HBoxContainer.new()
