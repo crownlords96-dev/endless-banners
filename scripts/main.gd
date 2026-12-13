@@ -527,7 +527,17 @@ func _build_ui() -> void:
 	for s in ["left", "right", "top"]:
 		dm.add_theme_constant_override("margin_" + s, 8)
 	dm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dm.add_child(duel)
+	var dv := VBoxContainer.new()
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_theme_constant_override("separation", 2)
+	dm.add_child(dv)
+	dv.add_child(duel)
+	# one duel tip at a time, typed out, the next one replacing it (Yahya)
+	tick_lbl = rt("", 12)
+	tick_lbl.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	tick_lbl.add_theme_constant_override("outline_size", 5)
+	tick_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(tick_lbl)
 	root.add_child(dm)
 	# bottom bar
 	var bm := MarginContainer.new()
@@ -1216,6 +1226,7 @@ func _hotbar() -> HBoxContainer:
 func render_duel() -> void:
 	clear(duel)
 	if view != "battle" or battle.p.is_empty():
+		_tick_set([])
 		return
 	var p: Dictionary = battle.p
 	var e: Dictionary = battle.e
@@ -1230,7 +1241,6 @@ func render_duel() -> void:
 	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
 	if String(p.get("el", "")) != "":
 		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
-	v1.add_child(_duel_note(t1))
 	duel.add_child(v1)
 	var v2 := VBoxContainer.new()
 	v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1240,14 +1250,56 @@ func render_duel() -> void:
 	var ptex: Texture2D = tex("res://assets/art/boss_%s.png" % e["cls"]) if boss else battle.foe_tex
 	h2.setup(String(e["cls"]), ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss)
 	v2.add_child(h2)
-	var t2 := ""
-	if String(e.get("el", "")) != "":
-		t2 = "%s · weak to %s\n" % [Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))]
-	if e["hp"] > 0 and not battle.over:
-		t2 += "Next: [color=#f2b03a]%s[/color] · %s" % [battle.act_name(e, e["intent"]), battle.intent_tip()]
-	if t2 != "":
-		v2.add_child(_duel_note(t2, true))
 	duel.add_child(v2)
+	# the tips under the frames: the foe's next move first, then the rest in turn
+	var tips: Array = []
+	if e["hp"] > 0 and not battle.over:
+		tips.append("%s next: [color=#f2b03a]%s[/color] · %s" % [String(e["name"]), battle.act_name(e, e["intent"]), battle.intent_tip()])
+	tips.append(t1.replace("\n", " · "))
+	if String(e.get("el", "")) != "":
+		tips.append("%s: %s · weak to %s" % [String(e["name"]), Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))])
+	_tick_set(tips)
+
+## The duel tip ticker: one line at a time, typed out letter by letter, held,
+## then the next tip replaces it. A new "next move" line jumps the queue.
+var tick_lbl: RichTextLabel
+var _tips: Array = []
+var _tip_i := 0
+var _tip_t := 0.0
+const TIP_HOLD := 2.6
+
+func _tick_set(tips: Array) -> void:
+	var first_changed := _tips.is_empty() or tips.is_empty() or String(tips[0]) != String(_tips[0])
+	_tips = tips
+	if first_changed:
+		_tip_i = 0
+		_tip_t = 0.0
+	_tip_i = mini(_tip_i, maxi(0, _tips.size() - 1))
+	_tick_show()
+
+func _tick_show() -> void:
+	if tick_lbl == null:
+		return
+	tick_lbl.visible = view == "battle" and not _tips.is_empty()
+	if not tick_lbl.visible:
+		return
+	var txt := "[center]%s[/center]" % String(_tips[_tip_i])
+	if tick_lbl.text != txt:
+		tick_lbl.text = txt
+	var n := maxf(1.0, float(tick_lbl.get_total_character_count()))
+	tick_lbl.visible_ratio = clampf(_tip_t * 45.0 / n, 0.0, 1.0)
+
+func _tick_step(delta: float) -> void:
+	if tick_lbl == null or _tips.is_empty():
+		if tick_lbl != null:
+			tick_lbl.visible = false
+		return
+	_tip_t += delta
+	var n := float(tick_lbl.get_total_character_count())
+	if _tip_t > n / 45.0 + TIP_HOLD:
+		_tip_t = 0.0
+		_tip_i = (_tip_i + 1) % _tips.size()
+	_tick_show()
 
 ## Small outlined text under a class frame.
 func _duel_note(bb: String, right := false) -> RichTextLabel:
@@ -5335,7 +5387,7 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
@@ -6121,6 +6173,7 @@ func _fade_sides(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_sides(delta)
+	_tick_step(delta)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
@@ -8410,7 +8463,7 @@ func _autotest(shots: bool) -> void:
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
 	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
-	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "charging_thrust", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "charging_thrust", "heavens_spear", "sky_plunge"] or Moves.can_learn("crescent_tide"):
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"

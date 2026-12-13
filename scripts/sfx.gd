@@ -180,6 +180,38 @@ func _jingle_done() -> void:
 	music_tw = create_tween()
 	music_tw.tween_property(music_player, "volume_db", MUSIC_DB, 1.5)
 
+# ---------------- voice ----------------
+## The guide's spoken line: one at a time (a new line cuts the last), music dips while he talks.
+## voice(null) stops him.
+var voice_player: AudioStreamPlayer
+const VOICE_DUCK_DB := -20.0
+
+func voice(st: AudioStream) -> void:
+	if voice_player == null:
+		voice_player = AudioStreamPlayer.new()
+		voice_player.volume_db = 0.0
+		voice_player.finished.connect(_voice_done)
+		add_child(voice_player)
+	voice_player.stop()
+	if st == null or not Data.sound_on:
+		_voice_done()
+		return
+	voice_player.stream = st
+	voice_player.play()
+	if not jingle_player.playing:
+		if music_tw != null and music_tw.is_valid():
+			music_tw.kill()
+		music_tw = create_tween()
+		music_tw.tween_property(music_player, "volume_db", VOICE_DUCK_DB, 0.2)
+
+func _voice_done() -> void:
+	if jingle_player.playing or music_player.volume_db >= MUSIC_DB - 0.01:
+		return
+	if music_tw != null and music_tw.is_valid():
+		music_tw.kill()
+	music_tw = create_tween()
+	music_tw.tween_property(music_player, "volume_db", MUSIC_DB, 0.6)
+
 func music_toggle() -> void:
 	if Data.sound_on:
 		var n := music_name
@@ -188,3 +220,5 @@ func music_toggle() -> void:
 	else:
 		music_player.stop()
 		jingle_player.stop()
+		if voice_player != null:
+			voice_player.stop()
