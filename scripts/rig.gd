@@ -86,6 +86,19 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	for n in parts:
 		var i: int = (parts[n]["spr"] as Node).get_index()
 		first = i if first < 0 else mini(first, i)
+	# a full order from the Rig Editor list, front first
+	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_order", [])
+	if not ord.is_empty():
+		var slots := []
+		var names := []
+		for n in ord:
+			if parts.has(n):
+				names.append(n)
+				slots.append((parts[n]["spr"] as Node).get_index())
+		slots.sort()
+		names.reverse()
+		for j in names.size():
+			move_child(parts[names[j]]["spr"], slots[j])
 	for n in lay:
 		if not parts.has(n):
 			continue
@@ -137,6 +150,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
+		if grips.has(n):
+			parts[n]["grip"] = float(grips[n])
 		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
 		if rots.has(n):
 			parts[n]["rot"] = deg_to_rad(float(rots[n]))
@@ -1632,6 +1648,19 @@ func _roll_hands(ph: float, a: float) -> void:
 		var hand: Sprite2D = h["hand"]
 		var fing: Sprite2D = h["fingers"]
 		var full: Rect2 = h["full"]
+		var grip := float(parts[fa].get("grip", 0.0))
+		if a <= 0.0 and absf(grip) > 0.001:
+			# Rig Editor hand: + opens the fingers, - closes them tighter
+			if not hand.visible:
+				hand.visible = true
+				spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+			hand.rotation = 0.0
+			hand.scale = Vector2.ONE
+			hand.self_modulate = Color.WHITE
+			fing.self_modulate = Color.WHITE
+			fing.rotation = deg_to_rad(grip)
+			fing.scale = Vector2(1.0, 1.0 - 0.004 * absf(grip))
+			continue
 		if a <= 0.0:
 			if hand.visible:
 				hand.visible = false

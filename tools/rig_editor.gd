@@ -61,9 +61,10 @@ func _ready() -> void:
 		playing = not playing
 		play_btn.text = "Pause" if playing else "Play")
 	box.add_child(play_btn)
-	_lbl(box, "Parts (click one, or click it on the character)")
+	_lbl(box, "Parts, front layer first (click one, or drag it up / down to change its layer)")
 	part_list.custom_minimum_size = Vector2(0, 150)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
+	part_list.gui_input.connect(_list_input)
 	box.add_child(part_list)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
@@ -89,6 +90,15 @@ func _ready() -> void:
 		var deg: float = pair[1]
 		b.pressed.connect(func(): _turn(deg))
 		row2.add_child(b)
+	var row3 := HBoxContainer.new()
+	box.add_child(row3)
+	for pair in [["Close hand", -5.0], ["Open hand", 5.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func(): _grip(d))
+		row3.add_child(b)
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
@@ -132,9 +142,7 @@ func _load(id: String) -> void:
 		var n := String(p["n"])
 		base[n] = Vector2(p["at"][0], p["at"][1])
 		tint[n] = (rig.parts[n]["spr"] as Sprite2D).modulate
-	for n in rig.order:
-		if String(rig.parts[n]["parent"]) != "":
-			part_list.add_item(n)
+	_fill_list()
 	sel = ""
 	_info()
 
@@ -176,6 +184,65 @@ func _turn(deg: float) -> void:
 		tw[rid]["_rot"] = r
 	dirty = true
 	_info()
+
+## open / close the fingers of the selected forearm (farm_f / farm_b)
+func _grip_of(n: String) -> float:
+	return float(tw.get(rid, {}).get("_grip", {}).get(n, 0.0))
+
+func _grip(d: float) -> void:
+	if not sel.begins_with("farm"):
+		info.text = "Pick a forearm (farm_f or farm_b) to open or close its hand"
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var g: Dictionary = tw[rid].get("_grip", {})
+	var v := clampf(_grip_of(sel) + d, -40.0, 40.0)
+	if absf(v) < 0.01:
+		g.erase(sel)
+	else:
+		g[sel] = v
+	if g.is_empty():
+		tw[rid].erase("_grip")
+	else:
+		tw[rid]["_grip"] = g
+	dirty = true
+	_info()
+
+## the list in layer order, front first; drag a row up or down to reorder
+func _fill_list() -> void:
+	part_list.clear()
+	var names: Array = rig.parts.keys()
+	names.sort_custom(func(a, b): return (rig.parts[a]["spr"] as Node).get_index() > (rig.parts[b]["spr"] as Node).get_index())
+	for n in names:
+		part_list.add_item(n)
+	if sel != "":
+		for i in part_list.item_count:
+			if part_list.get_item_text(i) == sel:
+				part_list.select(i)
+
+var _drag_row := -1
+
+func _list_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		var row := part_list.get_item_at_position(ev.position, true)
+		if ev.pressed:
+			_drag_row = row
+		elif _drag_row >= 0 and row >= 0 and row != _drag_row:
+			var names := []
+			for i in part_list.item_count:
+				names.append(part_list.get_item_text(i))
+			var moved: String = names[_drag_row]
+			names.remove_at(_drag_row)
+			names.insert(row, moved)
+			if not tw.has(rid):
+				tw[rid] = {}
+			tw[rid]["_order"] = names
+			tw[rid].erase("_layer")
+			dirty = true
+			_load_keep(moved)
+			_drag_row = -1
+		else:
+			_drag_row = -1
 
 func _set_layer(where: String) -> void:
 	if sel == "":
@@ -229,6 +296,8 @@ func _info() -> void:
 		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
+		if absf(_grip_of(sel)) > 0.01:
+			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
 			s += "Turned %.0f deg\n" % _rot(sel)
 		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
@@ -241,6 +310,7 @@ func _process(dt: float) -> void:
 		return
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	if playing:
 		t += dt
