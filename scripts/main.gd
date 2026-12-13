@@ -55,7 +55,7 @@ var draft_sword := "dawn"
 var cr_step := 0  # hero creation page
 var result := {}
 var sb_cache := {}
-var title_bg: TextureRect
+var title_bg: TitleScene
 var title_ui: Control
 var fx: Control
 var fx_parts: Array = []
@@ -490,11 +490,8 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(root)
 	# title key art (only on the title screen)
-	title_bg = TextureRect.new()
-	title_bg.texture = load("res://assets/art/title_bg.jpg")
-	title_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	title_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	title_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# (living layers: clouds, birds, flags, smoke, water, glow; scripts/title_scene.gd)
+	title_bg = TitleScene.new()
 	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_bg.visible = false
