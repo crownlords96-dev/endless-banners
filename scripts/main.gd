@@ -1145,6 +1145,7 @@ func toast(text: String, hold := 1.8) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
+	Analytics.screen(panel)
 	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
@@ -1533,6 +1534,7 @@ func v_settings() -> void:
 	add(head("Settings"))
 	var r0 := row()
 	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
+	r0.add_child(btn("Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt"))
 	add(r0)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
@@ -1550,6 +1552,14 @@ func v_settings() -> void:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+## Anonymous usage stats (Firebase Analytics): which stages and screens
+## players reach. No names or chat.
+func _settings_stats() -> void:
+	Data.stats_on = not Data.stats_on
+	Data.save_game()
+	Analytics.set_enabled(Data.stats_on)
 	v_settings()
 
 func _swap_ctrl() -> void:
@@ -4652,6 +4662,7 @@ func start_battle() -> void:
 	panel = ""
 	battle.start(Data.S["foe"])
 	set_view("battle")
+	Analytics.battle_start(int(battle.n), int(battle.e.get("arena", 0)) > 0)
 
 func _update_fx() -> void:
 	var ev := Meta.event()
@@ -4870,6 +4881,10 @@ func _buy_event_gem() -> void:
 func _on_finished(won: bool) -> void:
 	var S = Data.S
 	var n: int = battle.n
+	var lv0 := int(S["lvl"])
+	Analytics.battle_end(n, won, int(battle.e.get("arena", 0)) > 0)
+	if won and n % 5 == 0:
+		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
 		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"]}
@@ -4892,6 +4907,8 @@ func _on_finished(won: bool) -> void:
 			lv += 1
 		S["stage"] = n + 1
 		S["best"] = maxi(int(S["best"]), n)
+		if int(S["lvl"]) > lv0:
+			Analytics.event("level_up", {"level": int(S["lvl"]), "cls": S["cls"]})
 		var slots := Data.SLOT_ORDER.duplicate()
 		slots.shuffle()
 		var loot := []
@@ -6378,6 +6395,9 @@ func _autotest(shots: bool) -> void:
 	await _sword_test(shots)
 	await _champ_test(shots)
 	await _scroll_test(shots)
+	for evn in ["battle_start", "battle_end", "screen_open"]:
+		if not Analytics.has(evn):
+			push_error("analytics event missing: " + evn)
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
