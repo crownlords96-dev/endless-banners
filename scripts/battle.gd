@@ -1292,6 +1292,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
 		"twirl":
 			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
+		"rush":
+			return adx <= reach * 1.7 and dxs > -6.0 and dy <= DEPTH_HIT * 1.5
 		"combo":
 			return adx <= reach * 1.8 and dxs > -4.0 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
@@ -1327,9 +1329,11 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
 	cam_actor = a
-	if kind == "charge" or kind == "twirl" or kind == "combo":
+	if kind == "charge" or kind == "twirl" or kind == "combo" or kind == "rush":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
+		elif kind == "rush":
+			await _rush_move(a, tg, mv, mult)
 		elif kind == "combo":
 			await _combo_move(a, tg, mv, mult)
 		else:
@@ -1481,6 +1485,54 @@ func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) ->
 		else:
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 	await _wait(CHARGE_T * (1.0 - done))
+
+## Charging Thrust (Rig.move_pose("rush")): crouch with the spear drawn back,
+## sprint at the foe point first (k 0.33..0.62), pierce it at k 0.66 and drive
+## it back across the field with a skid of dust. Yahya's spear idea 1.
+const RUSH_T := 1.3
+const RUSH_PUSH := 22.0
+func _rush_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var pal := String(mv["fx"])
+	var col := "#" + Moves.color(String(mv["id"])).to_html(false)
+	var dir := _dir_to(a, tg)
+	a["face"] = dir
+	a["mp"] = {"n": "rush", "t0": t, "d": RUSH_T}
+	Sfx.play("dodge")
+	_dust(a, -dir, 4)
+	await _wait(RUSH_T * 0.33)
+	if tg["hp"] <= 0 or a["hp"] <= 0:
+		return
+	# the run: aim where the foe stands now, stop with the point in it
+	dir = _dir_to(a, tg)
+	a["face"] = dir
+	var run := RUSH_T * (0.62 - 0.33)
+	var stop := Vector2(float(tg["x"]) - dir * maxf(12.0 * sc, _reach(a) * 0.3), float(tg["y"]))
+	if absf(stop.x - float(a["x"])) > 2.0 and signf(stop.x - float(a["x"])) == dir:
+		_move_to(a, stop, run)
+	Sfx.play("dodge")
+	for i in 4:
+		_dust(a, -dir, 3)
+		await _wait(run / 4.0)
+	await _wait(RUSH_T * 0.04)
+	if tg["hp"] <= 0 or a["hp"] <= 0:
+		return
+	Sfx.play(_swing(a))
+	shake = maxf(shake, 7.0)
+	if _move_hits(a, tg, mv):
+		var r := _dmg(a, tg, mult, true)
+		_impact(tg, r)
+		_fx_at("thrust", _tip(a), {"pal": pal, "short": true, "dir": dir})
+		_fx("burst", tg, {"c": col})
+		if r["d"] > 0 and tg["hp"] > 0:
+			# run through: the foe is shoved back and skids
+			_move_to(tg, Vector2(float(tg["x"]) + dir * RUSH_PUSH * sc, float(tg["y"])), 0.24)
+			_dust(tg, dir, 10)
+			if mv.has("stun"):
+				_stun(tg, float(mv["stun"]))
+	else:
+		_float(tg, "Miss", Color("#9aa3b5"), false)
+	await _wait(RUSH_T * (1.0 - 0.66))
 
 ## Cyclone Twirl (Rig.move_pose("twirl")): the spear spins three times (k
 ## 0.12..0.74), one hit per turn, then snaps forward at k 0.84 for the last.
