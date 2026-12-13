@@ -105,6 +105,11 @@ func _ready() -> void:
 	vfx = load("res://scripts/vfx.gd").new()
 	vfx.z_index = 3
 	add_child(vfx)
+	# painted ground bursts and waves play over the fighters (cracks stay under)
+	gfx_front = Node2D.new()
+	gfx_front.z_index = 4
+	gfx_front.draw.connect(func(): _draw_gfx(gfx_front, false))
+	add_child(gfx_front)
 	float_layer = CanvasLayer.new()
 	float_layer.layer = 5
 	add_child(float_layer)
@@ -171,6 +176,7 @@ func start(foe: Dictionary) -> void:
 	beams = []
 	arrows.clear()
 	sparks.clear()
+	gfx.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
 	arena_ui = null
@@ -899,10 +905,57 @@ const GROUND := {
 	"stone": {"pal": "g_stone", "dust": ["#b4afb4", "#76727a"], "bits": ["#d2ced2", "#8a868c", "#5a565c"], "crack": "#26242a", "glow": "#fff2c0", "puff": 0.8, "sparks": true},
 	"snow": {"pal": "g_snow", "dust": ["#f4f8ff", "#c8d6ee"], "bits": ["#ffffff", "#dce8ff", "#a8c4f0"], "crack": "#6f86b8", "glow": "#e8f4ff", "puff": 1.6},
 }
-func _ground() -> Dictionary:
+func _mat() -> String:
 	if bool(e.get("boss", false)) or backdrop.is_empty():
-		return GROUND["stone"]
-	return GROUND.get(String(backdrop.get("mat", "dirt")), GROUND["dirt"])
+		return "stone"
+	var m := String(backdrop.get("mat", "dirt"))
+	return m if GROUND.has(m) else "dirt"
+
+func _ground() -> Dictionary:
+	return GROUND[_mat()]
+
+## Ground FX strips painted by Yahya in Gemini (tools/cut_ground_fx.py), one per
+## floor: 6 frames a row, row 0 impact burst, 1 ground wave rolling right,
+## 2 crack. 2x art (GFX_CELL px a frame) drawn at half the game scale.
+const GFX_CELL := Vector2(76, 56)
+const GFX_CRACK_Y := 44.0
+var gfx: Array = []
+var gfx_front: Node2D
+static var _gfx_cache := {}
+
+func _gfx_tex() -> Texture2D:
+	var m := _mat()
+	if not _gfx_cache.has(m):
+		var path := "res://assets/art/fx/ground_%s.png" % m
+		_gfx_cache[m] = load(path) if ResourceLoader.exists(path) else null
+	return _gfx_cache[m]
+
+## Play row of this floor's strip at pos (on the ground line). travel: how far
+## the wave rolls (field px, signed). False when this floor has no strip yet.
+func _gfx(row: int, pos: Vector2, dir: float, fps := 12.0, travel := 0.0) -> bool:
+	var tex := _gfx_tex()
+	if tex == null:
+		return false
+	gfx.append({"tex": tex, "row": row, "t0": t, "p": pos, "dir": dir, "fps": fps, "travel": travel})
+	return true
+
+## cracks: true draws the crack row (under the fighters), false the rest.
+func _draw_gfx(ci: CanvasItem, cracks: bool) -> void:
+	var k := _sc() * 0.5
+	for g in gfx:
+		var row := int(g["row"])
+		if (row == 2) != cracks:
+			continue
+		var f := int((t - float(g["t0"])) * float(g["fps"]))
+		if f < 0 or f > 5:
+			continue
+		var p: Vector2 = g["p"]
+		if row == 1:
+			p.x += float(g["travel"]) * (float(f) + 0.5) / 6.0
+		var ay := GFX_CRACK_Y if row == 2 else GFX_CELL.y
+		ci.draw_set_transform(p, 0.0, Vector2(k * signf(float(g["dir"])), k))
+		ci.draw_texture_rect_region(g["tex"], Rect2(-GFX_CELL.x * 0.5, -ay, GFX_CELL.x, GFX_CELL.y), Rect2(f * GFX_CELL.x, row * GFX_CELL.y, GFX_CELL.x, GFX_CELL.y))
+	ci.draw_set_transform(Vector2.ZERO)
 
 ## A heavy blow into the ground at g: a puff of its dust, chunks of it
 ## thrown up (grass and clods, sand, straw, stone chips, snow), sparks off stone.
@@ -1599,7 +1652,7 @@ func _leap_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 	var rig = _rig_of(a)
 	if rig != null:
 		var gd := _ground()
-		rig.crack = [Color(gd["crack"]), Color(gd["glow"])]
+		rig.crack = [] if _gfx_tex() != null else [Color(gd["crack"]), Color(gd["glow"])]
 	Sfx.play("dodge")
 	await _wait(LEAP_T * 0.16)
 	if tg["hp"] <= 0 or a["hp"] <= 0:
@@ -1624,12 +1677,21 @@ func _leap_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 	var tip := _tip(a)
 	var g := Vector2(tip.x, _upos(a).y - sc)
 	_fx_at("ring", g, {"c": col})
-	_fx_at("burst", g, {"c": col})
-	_ground_burst(g, 1.0)
+	var painted := _gfx(2, g, dir, 6.0)
+	if painted:
+		_gfx(0, g, dir)
+		_ground_burst(g, 0.35)
+	else:
+		_fx_at("burst", g, {"c": col})
+		_ground_burst(g, 1.0)
 	if tg["hp"] > 0:
 		# the ground itself heaves and rolls to the foe, throwing up its own debris
-		_fx_at("wave", g, {"pal": String(_ground()["pal"]), "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
-		_ground_ripple(g, float(tg["x"]))
+		if painted:
+			var gx := g.x + dir * 10.0 * sc
+			_gfx(1, Vector2(gx, g.y), dir, 12.0, float(tg["x"]) - gx - dir * 6.0 * sc)
+		else:
+			_fx_at("wave", g, {"pal": String(_ground()["pal"]), "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
+			_ground_ripple(g, float(tg["x"]))
 		if _move_hits(a, tg, mv):
 			var r := _dmg(a, tg, mult, true)
 			_impact(tg, r)
@@ -2626,6 +2688,8 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
+	gfx = gfx.filter(func(x): return t - float(x["t0"]) < 6.0 / float(x["fps"]))
+	gfx_front.queue_redraw()
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
@@ -2759,6 +2823,7 @@ func _draw_units() -> void:
 			draw_circle(q, 2.0, op[0])
 			continue
 		_draw_arrow(ar)
+	_draw_gfx(self, true)
 	for sp in sparks:
 		var ss := float(sp.get("s", 1))
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), ss, ss), sp["c"])

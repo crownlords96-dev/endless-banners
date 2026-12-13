@@ -2662,8 +2662,9 @@ func _draw_leap() -> void:
 		if q < 0.3:
 			var fr := ln * (0.08 + 0.3 * q)
 			_layer.draw_circle(tip, fr, Color(1, 0.97, 0.85, 0.8 * (1.0 - q / 0.3)))
-		# cracks running out along the ground, both ways
-		for side in [-1.0, 1.0]:
+		# cracks running out along the ground, both ways (none when the
+		# floor has its painted crack strip: battle.GFX)
+		for side in ([] if crack.is_empty() else [-1.0, 1.0]):
 			for c in 3:
 				var p := tip
 				var reach := ln * (0.25 + 0.15 * float(c)) * minf(1.0, q * 4.0)
