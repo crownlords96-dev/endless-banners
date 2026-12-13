@@ -3041,6 +3041,9 @@ func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -
 const DRAGON_TEX := preload("res://assets/art/fx/dragon_spirit.png")
 const ROAR_TEX := preload("res://assets/art/fx/roar_arcs.png")
 const EMBER_TEX := preload("res://assets/art/fx/embers.png")
+const NOTES_TEX := preload("res://assets/art/fx/music_notes.png")
+const TWINKLE_TEX := preload("res://assets/art/fx/twinkle.png")
+const DUST_TEX := preload("res://assets/art/fx/step_dust.png")
 const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
 const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
@@ -3267,15 +3270,32 @@ func _draw_emote_fx() -> void:
 					var p := tip + Vector2(cos(a), sin(a)) * H * (0.05 + 0.3 * q2)
 					ci.draw_rect(Rect2(p - Vector2(2, 2) * size, Vector2(4, 4) * size), Color(1.0, 0.85, 0.35, 1.0 - q2))
 		"minstrel":
-			for at in [0.1, 0.34, 0.58, 0.84]:
-				var q := _ev(at, 0.9)
+			# Yahya's Gemini notes float up from the head on every step
+			var ats := [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.84]
+			for j in ats.size():
+				var q := _ev(float(ats[j]), 1.0)
 				if q >= 0.0:
-					var p := _head_c() + Vector2(H * (0.08 + 0.05 * sin(q * 9.0)), -H * (0.08 + 0.3 * q))
-					_note(ci, p, H * 0.07, Color(1.0, 0.86, 0.4, 1.0 - q))
+					var side := 1.0 if j % 2 == 0 else -0.6
+					var p := _head_c() + Vector2(H * (0.06 * side + 0.04 * sin(q * 8.0 + j)), -H * (0.08 + 0.32 * q))
+					var a := minf(1.0, q * 6.0) * (1.0 - smoothstep(0.6, 1.0, q))
+					var sc := H * 0.15 / 40.0 * lerpf(0.7, 1.0, minf(1.0, q * 4.0))
+					_tex_cell(ci, NOTES_TEX, (j * 3) % 8, 8, p, 0.25 * sin(q * 6.0 + j), sc, a)
+			# a gold twinkle on each knee lift and on the closing flourish
+			for at in [0.12, 0.36, 0.6]:
+				var q := _ev(at, 0.3)
+				if q >= 0.0:
+					var kn := "shin_f" if at != 0.36 else "shin_b"
+					_tex_cell(ci, TWINKLE_TEX, mini(5, int(q * 6.0)), 6, _part_pos(kn), 0.0, H * 0.16 / 48.0, 1.0)
+			var qf := _ev(0.84, 0.35)
+			if qf >= 0.0:
+				_tex_cell(ci, TWINKLE_TEX, mini(5, int(qf * 6.0)), 6, _hand_of("farm_f"), 0.0, H * 0.22 / 48.0, 1.0)
+			# dust where each foot lands
 			for at in [0.24, 0.48, 0.72]:
-				var q := _ev(at, 0.35)
+				var q := _ev(at, 0.4)
 				if q >= 0.0:
-					_puff(ci, Vector2(_part_pos("thigh_f").x, -H * 0.02), q, H * 0.035)
+					var ft := "shin_f" if at != 0.48 else "shin_b"
+					var sc := H * 0.42 / 72.0
+					_tex_cell(ci, DUST_TEX, mini(5, int(q * 6.0)), 6, Vector2(_hand_of(ft).x, -40.0 * sc * 0.5), 0.0, sc, 1.0)
 		"taunt":
 			var q := _ev(0.8, 0.5)
 			if q >= 0.0:
