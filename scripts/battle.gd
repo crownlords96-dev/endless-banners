@@ -675,6 +675,26 @@ func _arena_pips() -> void:
 
 ## The VS intro: both names slide in from the sides, a big VS pops between.
 func _arena_intro() -> void:
+	if VsScreen.has_art():
+		# Yahya's drawn VS screen: halves slam in, fighters and names, then the rounds
+		var vl := CanvasLayer.new()
+		vl.layer = 20
+		add_child(vl)
+		var v := VsScreen.new()
+		vl.add_child(v)
+		var face := ""
+		if Data.S != null and Data.S.get("look") is Dictionary:
+			face = String((Data.S["look"] as Dictionary).get("face", ""))
+		v.setup(String(p["name"]), String(p["cls"]), face, String(e["name"]), String(e["cls"]), font)
+		v.done.connect(func():
+			vl.queue_free()
+			if not active or not arena_mode:
+				return
+			_banner("ROUND 1", Color("#fff1cf"), 0.35)
+			await get_tree().create_timer(0.5).timeout
+			if active and arena_mode and round_no == 1:
+				_banner("FIGHT!", Color("#ffd24a"), 0.5))
+		return
 	var lay := _arena_layer()
 	var vs := get_viewport().get_visible_rect().size
 	var cy := vs.y * 0.3

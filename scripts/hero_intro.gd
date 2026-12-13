@@ -27,8 +27,7 @@ static func has_intro(cls: String) -> bool:
 	return ResourceLoader.exists(DIR + cls + "_1.jpg")
 
 func setup(cls: String, hero_name: String, font: Font) -> void:
-	# under a CanvasLayer the anchors alone leave it 0x0: size it to the screen
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# under a CanvasLayer full-rect anchors leave it 0x0: size it to the screen
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
