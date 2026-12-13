@@ -67,6 +67,8 @@ var _drop := {}      # dropped items: name -> [u 0..1, ground x, rotation, squas
 var _clang := 0.0    # parry flash 0..1 at _clang_pt
 var _clang_pt := Vector2.ZERO
 var _clang_node: Node2D
+var _glow_back: Node2D   # additive light behind the body
+var _glow_front: Node2D  # additive light over the body
 var _back_node: Node2D   # drawn behind the body (emote props, dragon shadow)
 
 static func has_rig(id: String) -> bool:
@@ -156,10 +158,22 @@ func build(id: String, tex: Texture2D = null) -> void:
 	move_child(_back_node, 0)
 	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_back_node.draw.connect(_draw_back)
+	# additive light layers (emote lighting): one behind everything, one on top
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_back = Node2D.new()
+	_glow_back.material = add_mat
+	add_child(_glow_back)
+	move_child(_glow_back, 0)
+	_glow_back.draw.connect(_draw_glow_back)
+	_glow_front = Node2D.new()
+	_glow_front.material = add_mat
 	_clang_node = Node2D.new()
 	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_clang_node)
 	_clang_node.draw.connect(_draw_clang)
+	add_child(_glow_front)
+	_glow_front.draw.connect(_draw_glow_front)
 
 ## The motion smear follows the held weapon (not bows or potions).
 func _add_smear() -> void:
@@ -1177,6 +1191,9 @@ func _place(dx: float, lift: float) -> void:
 		_clang_node.queue_redraw()
 	if _back_node != null:
 		_back_node.queue_redraw()
+	if _glow_back != null:
+		_glow_back.queue_redraw()
+		_glow_front.queue_redraw()
 	if _layer != null:
 		_layer.queue_redraw()
 	if _smoke != null:
@@ -3264,6 +3281,63 @@ func _draw_emote_fx() -> void:
 					p.x += sin(t * 3.0 + float(i)) * H * 0.03
 					var fade := minf(1.0, (_emo_k - 0.3) / 0.06) * minf(1.0, (0.95 - _emo_k) / 0.08)
 					_tex_cell(ci, EMBER_TEX, i % 8, 8, p, 0.0, size * (1.2 + 0.8 * h2), (1.0 - life) * fade)
+
+## A soft round light (radial gradient), shared by every rig.
+static var _radial: Texture2D
+static func _light_tex() -> Texture2D:
+	if _radial == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 128
+		t.height = 128
+		_radial = t
+	return _radial
+
+func _light(ci: CanvasItem, p: Vector2, r: Vector2, col: Color) -> void:
+	if col.a <= 0.0:
+		return
+	ci.draw_texture_rect(_light_tex(), Rect2(p - r, r * 2.0), false, col)
+
+## Emote lighting behind the body (additive).
+func _draw_glow_back() -> void:
+	if _emo_id != "dragon":
+		return
+	var H := height * size
+	var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+	if a <= 0.0:
+		return
+	var t := _emo_k * _emo_T
+	var fl := 0.85 + 0.1 * sin(t * 13.0) + 0.05 * sin(t * 31.0)
+	# the dragon's own fire lights the air around it
+	_light(_glow_back, Vector2(-H * 0.1, -H * 0.95), Vector2(H * 0.95, H * 0.85), Color(1.0, 0.45, 0.12, 0.55 * a * fl))
+	_light(_glow_back, Vector2(H * 0.25, -H * 1.3), Vector2(H * 0.3, H * 0.3), Color(1.0, 0.75, 0.3, 0.5 * a * fl))
+	# warm pool of light on the ground
+	_light(_glow_back, Vector2(0, -H * 0.01), Vector2(H * 0.75, H * 0.12), Color(1.0, 0.5, 0.15, 0.6 * a * fl))
+
+## Emote lighting over the body (additive): firelight on the hero, a flash
+## at each roar.
+func _draw_glow_front() -> void:
+	if _emo_id != "dragon":
+		return
+	var H := height * size
+	var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+	var t := _emo_k * _emo_T
+	var fl := 0.85 + 0.1 * sin(t * 13.0) + 0.05 * sin(t * 31.0)
+	# rim of firelight from behind and above, on the hero's back and head
+	_light(_glow_front, Vector2(-H * 0.12, -H * 0.75), Vector2(H * 0.38, H * 0.55), Color(1.0, 0.42, 0.1, 0.18 * a * fl))
+	for at in [0.36, 0.48, 0.6, 0.72]:
+		var q := _ev(at, 0.35)
+		if q >= 0.0:
+			var f := (1.0 - q) * (1.0 - q)
+			var m := _head_c() + Vector2(H * 0.06, -H * 0.05)
+			_light(_glow_front, m, Vector2(H * 0.5, H * 0.5) * (0.6 + 0.6 * q), Color(1.0, 0.65, 0.25, 0.32 * f))
 
 ## Behind the body: the drum and the dragon's shadow.
 func _draw_back() -> void:
