@@ -5928,11 +5928,17 @@ func _autotest(shots: bool) -> void:
 	await _shot("16_arena", shots)
 	var before_used := int(Meta.arena()["used"])
 	start_arena(Meta.ARENA_SIZE)
+	# the VS intro, then the round banner and clock
+	await get_tree().create_timer(0.9).timeout
+	await _shot("16b_arena_vs", shots)
+	await get_tree().create_timer(2.4).timeout
+	await _shot("16c_arena_round", shots)
 	Engine.time_scale = 8.0
 	battle.ts_base = 8.0
 	battle.autopilot = true
 	var g2 := 0
-	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 20000:
+	# best of three rounds: wait for the whole duel, not the first knockout
+	while not battle.over and g2 < 40000:
 		g2 += 1
 		await get_tree().process_frame
 	var w2 := 0
