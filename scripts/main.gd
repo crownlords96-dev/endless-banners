@@ -1848,7 +1848,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab. A whetstone from the Merchant (bosses drop some too) sharpens a weapon anywhere for +25 durability: use it from the bag or the Repair tab."
 
 func v_help() -> void:
 	var back_to := panel
@@ -2451,10 +2451,14 @@ func v_bag() -> void:
 	left.add_child(_gem_pouch())
 	left.add_child(lbl("Materials (the Blacksmith repairs weapons with them)", 14, DIM))
 	left.add_child(_mat_row(S.get("mats", {})))
+	if Data.whets() > 0:
+		left.add_child(lbl("Whetstones ×%d: pick a weapon to sharpen it (+%d durability)" % [Data.whets(), Data.WHET_DUR], 14, DIM))
 	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
 		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
+		if f["it"]["slot"] == "weapon" and Data.whets() > 0:
+			right.add_child(_whet_btn(str(f["it"]["id"])))
 		if not f["eq"]:
 			var id := str(f["it"]["id"])
 			var can := Data.can_equip(f["it"])
@@ -3229,12 +3233,27 @@ func _smith_repair(f: Dictionary) -> void:
 			right.add_child(b)
 			if int(Data.S["gold"]) < int(c["gold"]):
 				right.add_child(lbl("Not enough gold.", 13, BAD))
+			right.add_child(_whet_btn(id))
 		right.add_child(tip_card(it))
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+## "Use Whetstone" button for a weapon, or a hint where to get one.
+func _whet_btn(id: String) -> Control:
+	var f := Data.find_item(id)
+	if f.is_empty() or Data.dur(f["it"]) >= Data.DUR_MAX:
+		return Control.new()
+	if Data.whets() <= 0:
+		return lbl("No whetstones: the Merchant sells them (+%d durability each)." % Data.WHET_DUR, 13, DIM)
+	var b := btn("Whetstone +%d · %d left" % [Data.WHET_DUR, Data.whets()], func(): _use_whet(id), "grn")
+	b.icon = tex("res://assets/icons/whetstone.png")
+	b.expand_icon = true
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.custom_minimum_size.x = 220
+	return b
 
 ## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
 func _smith_smelt(f: Dictionary) -> void:
@@ -4280,6 +4299,15 @@ func v_shop() -> void:
 	pot.add_child(pl)
 	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
 	add(pot)
+	var wh := HBoxContainer.new()
+	wh.add_theme_constant_override("separation", 10)
+	wh.add_child(img("res://assets/icons/whetstone.png", 32))
+	var wc := Data.whet_cost()
+	var wl := lbl("Whetstone: sharpens a weapon, +%d durability anywhere. You carry %d/%d." % [Data.WHET_DUR, Data.whets(), Data.WHET_MAX], 15)
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wh.add_child(wl)
+	wh.add_child(btn("Buy · %d gold" % wc, _buy_whet, "grn", int(S["gold"]) < wc or Data.whets() >= Data.WHET_MAX))
+	add(wh)
 	add(_ad_gold_row())
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Sell from your pack", 14, DIM))
@@ -4308,6 +4336,26 @@ func v_shop() -> void:
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+func _buy_whet() -> void:
+	if not Data.buy_whet():
+		return
+	Data.save_game()
+	Sfx.play("coin")
+	v_shop()
+
+## Sharpen a weapon with a whetstone, then refresh whichever window is open.
+func _use_whet(id: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty() or not Data.use_whet(f["it"]):
+		return
+	Data.save_game()
+	Sfx.play("forge")
+	toast("Sharpened: %s is at %d/%d." % [f["it"]["name"], Data.dur(f["it"]), Data.DUR_MAX])
+	if panel == "smith":
+		v_smith()
+	elif panel == "bag":
+		v_bag()
 
 func _buy_potion() -> void:
 	var c := Data.pot_cost()
@@ -6291,6 +6339,10 @@ func _on_finished(won: bool) -> void:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr}
+		# bosses sometimes leave a whetstone
+		if boss and randf() < 0.4 and Data.whets() < Data.WHET_MAX:
+			Data.S["whet"] = Data.whets() + 1
+			result["whet"] = 1
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -6509,6 +6561,8 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 
 ## One line under a duel result: how worn the weapon is now, and a warning when it broke.
 func _wear_line(r: Dictionary) -> void:
+	if int(r.get("whet", 0)) > 0:
+		add(rt("[center][color=#cfd8e3]+1 Whetstone[/color] (sharpens a weapon, +%d durability).[/center]" % Data.WHET_DUR, 15))
 	var w: Dictionary = r.get("wear", {})
 	if w.is_empty():
 		return
@@ -7994,6 +8048,32 @@ func _autotest(shots: bool) -> void:
 	Data.S["sword"] = wk_sword
 	Data.S["foe"] = wk_foe
 	Data.S["cls"] = wk_cls
+	# whetstone: buy from the Merchant, sharpen in the Repair tab
+	var whw: Dictionary = Data.S["eq"]["weapon"]
+	whw["dur"] = 40
+	Data.S["whet"] = 0
+	Data.S["gold"] = int(Data.S["gold"]) + 500
+	close_win()
+	v_shop()
+	_buy_whet()
+	_buy_whet()
+	if Data.whets() != 2:
+		push_error("two whetstones should have been bought")
+	await get_tree().create_timer(0.6).timeout
+	close_win()
+	v_shop()   # the daily popup can open over it first
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12k_shop_whetstone", shots)
+	close_win()
+	smith_tab = "repair"
+	sel = str(whw["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12l_smith_whetstone", shots)
+	_use_whet(str(whw["id"]))
+	if Data.dur(whw) != 65 or Data.whets() != 1:
+		push_error("a whetstone should add 25 durability and be used up")
+	close_win()
 	smith_tab = "repair"
 	ww["dur"] = 18
 	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}
