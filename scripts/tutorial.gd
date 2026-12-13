@@ -96,7 +96,7 @@ func _build() -> void:
 	st.set_border_width_all(3)
 	st.set_corner_radius_all(10)
 	st.content_margin_left = 14
-	st.content_margin_right = KNIGHT_W - 34.0
+	st.content_margin_right = KNIGHT_W - 2.0   # text ends before the knight
 	st.content_margin_top = 18
 	st.content_margin_bottom = 8
 	st.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
@@ -354,7 +354,10 @@ func _tick(delta: float) -> void:
 			var at := Vector2(float(p["x"]), float(p["y"]))
 			moved += at.distance_to(last_pos)
 			last_pos = at
-			if moved > 36.0:
+			# pushing the stick counts too: the foe may already block the way
+			if pad != null and (pad.get("vec") as Vector2).length() > 0.3:
+				timer += delta
+			if moved > 36.0 or timer > 0.7:
 				_go(2)
 		2:
 			var c := _cool("strike")
@@ -429,9 +432,14 @@ func _draw_arrow() -> void:
 		return
 	var c: Vector2 = sp["c"]
 	var r := float(sp["r"])
+	# a wide target (window buttons) gets a rounded box instead of a ring
+	var rect: Rect2 = sp.get("rect", Rect2())
 	# soft glow behind the control
 	for i in 4:
-		arrow.draw_circle(c, r + 4.0 + i * 5.0, Color(1.0, 0.8, 0.3, 0.07))
+		if rect.has_area():
+			_rbox(rect.grow(4.0 + i * 4.0), Color(1.0, 0.8, 0.3, 0.07), true, 1.0)
+		else:
+			arrow.draw_circle(c, r + 4.0 + i * 5.0, Color(1.0, 0.8, 0.3, 0.07))
 	# tap cycle: 0 high, 0.5 touching the control
 	var k := fmod(now, TAP_T) / TAP_T
 	var d := (1.0 - cos(k * TAU)) * 0.5
@@ -439,27 +447,35 @@ func _draw_arrow() -> void:
 	var bump := clampf((d - 0.8) / 0.2, 0.0, 1.0)
 	# ripple from the last touch
 	var age := fmod(now - TAP_T * 0.5 + TAP_T, TAP_T) / TAP_T
-	arrow.draw_arc(c, r + 3.0 + age * 26.0, 0.0, TAU, 56, Color(1.0, 0.86, 0.4, (1.0 - age) * 0.9), 3.0 - age * 2.0, true)
-	arrow.draw_arc(c, r + 2.0, 0.0, TAU, 56, Color(1.0, 0.95, 0.7, 0.55 + bump * 0.45), 2.0 + bump * 2.0, true)
-	# sparkles circling the ring
-	for i in 4:
-		var ang := now * 1.6 + i * TAU / 4.0
-		_spark(c + Vector2(cos(ang), sin(ang)) * (r + 9.0), 3.0 + 1.5 * sin(now * 7.0 + i))
+	if rect.has_area():
+		_rbox(rect.grow(3.0 + age * 18.0), Color(1.0, 0.86, 0.4, (1.0 - age) * 0.9), false, 3.0 - age * 2.0)
+		_rbox(rect.grow(2.0), Color(1.0, 0.95, 0.7, 0.55 + bump * 0.45), false, 2.0 + bump * 2.0)
+		r = rect.size.y * 0.5
+	else:
+		arrow.draw_arc(c, r + 3.0 + age * 26.0, 0.0, TAU, 56, Color(1.0, 0.86, 0.4, (1.0 - age) * 0.9), 3.0 - age * 2.0, true)
+		arrow.draw_arc(c, r + 2.0, 0.0, TAU, 56, Color(1.0, 0.95, 0.7, 0.55 + bump * 0.45), 2.0 + bump * 2.0, true)
+		# sparkles circling the ring
+		for i in 4:
+			var ang := now * 1.6 + i * TAU / 4.0
+			_spark(c + Vector2(cos(ang), sin(ang)) * (r + 9.0), 3.0 + 1.5 * sin(now * 7.0 + i))
 	# the pointer
-	var tip := c + Vector2(0.0, -r - 30.0 + d * 24.0)
+	# near the top edge the pointer comes from below, pointing up
+	var up := c.y - r < 100.0
+	var tip := c + (Vector2(0.0, r + 30.0 - d * 24.0) if up else Vector2(0.0, -r - 30.0 + d * 24.0))
+	var rot := PI if up else 0.0
 	var sq := Vector2(1.0 + bump * 0.22, 1.0 - bump * 0.18)
 	if not pointer_tried:
 		pointer_tried = true
 		if ResourceLoader.exists("res://assets/art/tutorial/pointer.png"):
 			pointer_tex = load("res://assets/art/tutorial/pointer.png")
 	if pointer_tex != null:
-		var h := 74.0
+		var h := 74.0 if not rect.has_area() else 56.0
 		var w := h * float(pointer_tex.get_width()) / float(pointer_tex.get_height())
-		arrow.draw_set_transform(tip, 0.0, sq)
+		arrow.draw_set_transform(tip, rot, sq)
 		arrow.draw_texture_rect(pointer_tex, Rect2(-w * 0.5, -h, w, h), false)
 		arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	arrow.draw_set_transform(tip, 0.0, sq)
+	arrow.draw_set_transform(tip, rot, sq)
 	var head := PackedVector2Array([Vector2.ZERO, Vector2(16, -20), Vector2(-16, -20)])
 	var shaft := Rect2(Vector2(-6, -40), Vector2(12, 21))
 	arrow.draw_rect(Rect2(shaft.position + Vector2(2, 3), shaft.size), Color(0.1, 0.05, 0.0, 0.5))
@@ -471,6 +487,15 @@ func _draw_arrow() -> void:
 	arrow.draw_rect(shaft, Color("#5a3206"), false, 2.0)
 	arrow.draw_polyline(PackedVector2Array([head[0], head[1], head[2], head[0]]), Color("#5a3206"), 2.0, true)
 	arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _rbox(rc: Rect2, col: Color, filled: bool, w: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col if filled else Color(0, 0, 0, 0)
+	sb.set_corner_radius_all(10)
+	if not filled:
+		sb.border_color = col
+		sb.set_border_width_all(maxi(1, int(round(w))))
+	arrow.draw_style_box(sb, rc)
 
 func _spark(at: Vector2, s: float) -> void:
 	var col := Color(1.0, 0.95, 0.7, 0.9)

@@ -105,6 +105,28 @@ func _ready() -> void:
 		_intro_shots()
 	elif "--tutorial-shots" in args:
 		_tutorial_shots()
+	elif "--smith-shots" in args:
+		_smith_shots()
+	elif "--shop-shots" in args:
+		_shop_shots()
+	elif "--skills-shots" in args:
+		_skills_shots()
+	elif "--bag-shots" in args:
+		_bag_shots()
+	elif "--armory-shots" in args:
+		_armory_shots()
+	elif "--arena-shots" in args:
+		_arena_shots()
+	elif "--map-shots" in args:
+		_map_shots()
+	elif "--daily-shots" in args:
+		_daily_shots()
+	elif "--event-shots" in args:
+		_event_shots()
+	elif "--chat-shots" in args:
+		_chat_shots()
+	elif "--style-shots" in args:
+		_style_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -594,11 +616,112 @@ func set_view(v: String) -> void:
 			Meta.refresh_day()
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
+			_maybe_smith_lesson()
+			_maybe_shop_lesson()
+			_maybe_skills_lesson()
+			_maybe_bag_lesson()
+			_maybe_armory_lesson()
+			_maybe_arena_lesson()
+			_maybe_map_lesson()
+			_maybe_daily_lesson()
+			_maybe_lesson("event_tutorial", "should_run_event")
+			_maybe_lesson("chat_tutorial", "should_run_chat")
+			_maybe_lesson("style_tutorial", "should_run_style")
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
 	if came:
 		_side_entrance.call_deferred()
+
+## After the first win, Sir Alden shows the Blacksmith once (scripts/smith_tutorial.gd).
+func _maybe_smith_lesson() -> void:
+	var st: GDScript = load("res://scripts/smith_tutorial.gd")
+	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## Adds scripts/<file>.gd as a lesson when its check passes and no other lesson is on.
+func _maybe_lesson(file: String, check: String) -> void:
+	var st: GDScript = load("res://scripts/%s.gd" % file)
+	if not bool(st.call(check, self)):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson, the Daily lesson once, when no other lesson is on (scripts/daily_tutorial.gd).
+func _maybe_daily_lesson() -> void:
+	var st: GDScript = load("res://scripts/daily_tutorial.gd")
+	if not st.should_run_daily(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson and a fourth win, the World Map lesson once, when no other lesson is on (scripts/map_tutorial.gd).
+func _maybe_map_lesson() -> void:
+	var st: GDScript = load("res://scripts/map_tutorial.gd")
+	if not st.should_run_map(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## The first time the Arena is open, its lesson once, when no other lesson is on (scripts/arena_tutorial.gd).
+func _maybe_arena_lesson() -> void:
+	var st: GDScript = load("res://scripts/arena_tutorial.gd")
+	if not st.should_run_arena(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson and a third win, the Armory lesson once, when no other lesson is on (scripts/armory_tutorial.gd).
+func _maybe_armory_lesson() -> void:
+	var st: GDScript = load("res://scripts/armory_tutorial.gd")
+	if not st.should_run_armory(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # the Skills or Gear lesson goes first
+	add_child(st.new(self))
+
+## The first wearable loot after the Shop (and Skills) lessons gets the Gear lesson once (scripts/bag_tutorial.gd).
+func _maybe_bag_lesson() -> void:
+	var st: GDScript = load("res://scripts/bag_tutorial.gd")
+	if not st.should_run_bag(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Shop lesson, the first free talent point gets the Skills lesson once (scripts/skills_tutorial.gd).
+func _maybe_skills_lesson() -> void:
+	var st: GDScript = load("res://scripts/skills_tutorial.gd")
+	if not st.should_run_skills(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Smith lesson and a second win, Sir Alden shows the Shop once (scripts/shop_tutorial.gd).
+func _maybe_shop_lesson() -> void:
+	var st: GDScript = load("res://scripts/shop_tutorial.gd")
+	if not st.should_run_shop(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
 
 ## Background loop for the current screen (tracks made with Higgsfield, assets/music).
 func _view_music() -> void:
@@ -6473,6 +6596,420 @@ func _tutorial_shots() -> void:
 	await get_tree().create_timer(1.6).timeout
 	await _shot("tut_6", true)
 	print("TUT step=", tut.get("step") if is_instance_valid(tut) else "done", " tut=", Data.S.get("tut", false))
+	get_tree().quit()
+
+## The Smith lesson, played through (user://shots/smith_*.png). godot --path . -- --smith-shots
+func _smith_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	Data.new_hero("Yahya", "knight")
+	Data.S["tut"] = true
+	Data.S["wins"] = 1
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_button"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("smith_0", true)
+	_open_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_1", true)
+	var w: Button = st.call("_find", "weapon")
+	if w != null:
+		w.pressed.emit()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_2", true)
+	var f: Button = st.call("_find", "forge")
+	if f != null:
+		f.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_5", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SMITH step=", st.get("step") if is_instance_valid(st) else "done", " tut_smith=", Data.S.get("tut_smith", false), " plus=", Data.S["eq"]["weapon"]["plus"])
+	get_tree().quit()
+
+## The Shop lesson, played through (user://shots/shop_*.png). godot --path . -- --shop-shots
+func _shop_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["potions"] = 1
+	Data.S["inv"].append(Data.mk_item("armor", 1, 0, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_after_buy"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("shop_0", true)
+	_open_shop()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("shop_1", true)
+	var b: Button = st.call("_find", "buy")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SHOP step=", st.get("step") if is_instance_valid(st) else "done", " tut_shop=", Data.S.get("tut_shop", false), " potions=", Data.S["potions"])
+	get_tree().quit()
+
+## The Skills lesson, played through (user://shots/skills_*.png). godot --path . -- --skills-shots
+func _skills_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 3
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("skills_0", true)
+	v_skills()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_2", true)
+	var b: Button = st.call("_find", "learn")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_4", true)
+	var bk: Button = st.call("_find", "back")
+	if bk != null:
+		bk.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("SKILLS step=", st.get("step") if is_instance_valid(st) else "done", " tut_skills=", Data.S.get("tut_skills", false), " spent=", Meta.points_spent())
+	get_tree().quit()
+
+## The Gear lesson, played through (user://shots/bag_*.png). godot --path . -- --bag-shots
+func _bag_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["inv"].append(Data.mk_item("armor", 1, 2, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_wearable"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("bag_0", true)
+	_open_bag()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_1", true)
+	var it: Button = st.call("_find", "item")
+	if it != null:
+		it.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("bag_2", true)
+	var eb: Button = st.call("_find", "equip")
+	if eb != null:
+		eb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("bag_3", true)
+	close_win()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_4", true)
+	v_hero()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("bag_5", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("bag_6", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("BAG step=", st.get("step") if is_instance_valid(st) else "done", " tut_bag=", Data.S.get("tut_bag", false), " eq_armor=", Data.S["eq"].get("armor") != null)
+	get_tree().quit()
+
+## The Armory lesson, played through (user://shots/armory_*.png). godot --path . -- --armory-shots
+func _armory_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	draft_sword = String(Data.arm_list("knight")[0]["id"])
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_in_armory"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("armory_0", true)
+	v_armory()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_2", true)
+	var tb: Button = st.call("_find", "train")
+	if tb != null:
+		tb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_3", true)
+	var ob: Button = st.call("_find", "other")
+	if ob != null:
+		ob.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
+	get_tree().quit()
+
+## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
+func _arena_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["best"] = Meta.ARENA_UNLOCK
+	render_all()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl") and c.get_script().resource_path.ends_with("arena_tutorial.gd"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("arena_0", true)
+	v_arena()
+	await get_tree().create_timer(2.4).timeout
+	await _shot("arena_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("arena_2", true)
+	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	get_tree().quit()
+
+## The World Map lesson, played through (user://shots/map_*.png). godot --path . -- --map-shots
+func _map_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_map"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("map_0", true)
+	v_map()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("MAP step=", st.get("step") if is_instance_valid(st) else "done", " tut_map=", Data.S.get("tut_map", false))
+	get_tree().quit()
+
+## The Daily lesson, played through (user://shots/daily_*.png). godot --path . -- --daily-shots
+func _daily_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.get_script() != null and String(c.get_script().resource_path).ends_with("daily_tutorial.gd"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("daily_0", true)
+	v_quests()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("daily_1", true)
+	var cb: Button = st.call("_find", "claim")
+	if cb != null:
+		cb.pressed.emit()
+	else:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("daily_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("daily_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("DAILY step=", st.get("step") if is_instance_valid(st) else "done", " tut_daily=", Data.S.get("tut_daily", false), " login_ready=", Meta.login_ready())
+	get_tree().quit()
+
+## Finds the running lesson made from scripts/<file>.gd.
+func _lesson_node(file: String) -> Node:
+	for c in get_children():
+		if c.get_script() != null and String(c.get_script().resource_path).ends_with(file + ".gd"):
+			return c
+	return null
+
+## The Event lesson, played through (user://shots/event_*.png). godot --path . -- --event-shots
+func _event_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("event_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("event_0", true)
+	v_quests()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("event_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("EVENT step=", st.get("step") if is_instance_valid(st) else "done", " tut_event=", Data.S.get("tut_event", false), " event=", not Meta.event().is_empty())
+	get_tree().quit()
+
+## The Chat lesson, played through (user://shots/chat_*.png). godot --path . -- --chat-shots
+func _chat_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("chat_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("chat_0", true)
+	v_chat()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("chat_1", true)
+	var ab: Button = st.call("_find", "agree")
+	if ab != null:
+		ab.pressed.emit()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("chat_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("CHAT step=", st.get("step") if is_instance_valid(st) else "done", " tut_chat=", Data.S.get("tut_chat", false))
+	get_tree().quit()
+
+## The Style lesson, played through (user://shots/style_*.png). godot --path . -- --style-shots
+func _style_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("style_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("style_0", true)
+	v_wardrobe()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("style_1", true)
+	var tb: Button = st.call("_find", "try")
+	if tb != null:
+		tb.pressed.emit()
+	else:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(2.0).timeout
+	await _shot("style_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("style_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("STYLE step=", st.get("step") if is_instance_valid(st) else "done", " tut_style=", Data.S.get("tut_style", false), " look=", Look.get_look().get("hairc", ""))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
