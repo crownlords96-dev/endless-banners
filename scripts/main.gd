@@ -3998,7 +3998,7 @@ func _open_treasury() -> void:
 
 var tr_item := ""   # the item whose page is open; "" = the grid of tiles
 
-const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["effects", "Effects"]]
+const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 const TR_GOLD := Color("#f2b03a")
 
 ## A flat style with its own colours (no glass mapping), a rounder corner and
@@ -4066,7 +4066,43 @@ func v_treasury() -> void:
 	if tr_item != "":
 		_tr_detail()
 		return
-	_tr_tabs_and_chips()
+	# Yahya's layout: categories down a rail on the left, the shelf on the right
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	body.add_child(_tr_rail())
+	var shelf := VBoxContainer.new()
+	shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shelf.add_theme_constant_override("separation", 8)
+	body.add_child(shelf)
+	add(body)
+	var wb := win_box
+	win_box = shelf
+	_tr_shelf()
+	win_box = wb
+	_tr_links()
+
+## The shelf of the open category: wide offer cards for chests and leaders,
+## a grid of tiles for the rest.
+func _tr_shelf() -> void:
+	_tr_tabs_and_chips(false)
+	if tr_tab in ["chests", "leaders"]:
+		var any := false
+		for tier in [3, 2, 1, 0]:
+			var ids: Array = []
+			for lid in Treasury.LEADER_ORDER:
+				var l: Dictionary = Treasury.LEADERS[lid]
+				if int(l["tier"]) != tier or (tr_cls != "" and String(l["cls"]) != tr_cls):
+					continue
+				ids.append(("pack_" if tr_tab == "chests" else "ldr_") + lid)
+			if ids.is_empty():
+				continue
+			any = true
+			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + (" Champions" if tier == 3 else " Leaders"), Treasury.tier_col(tier)))
+			for pid in ids:
+				add(_tr_offer(String(pid)))
+		if not any:
+			add(lbl("Nothing for this class here yet.", 13, DIM))
+		return
 	var ids: Array = []
 	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
 		for w in Data.shop_swords():
@@ -4080,17 +4116,25 @@ func v_treasury() -> void:
 			"leaders": ids.append("ldr_" + lid)
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
+	if tr_tab == "moves":
+		for m in Moves.SHOP:
+			if tr_cls == "" or tr_cls in m["cls"]:
+				ids.append(String(m["pid"]))
 	var grid := GridContainer.new()
-	grid.columns = 4 if vw() >= 700.0 else 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 3 if vw() >= 700.0 else 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
 	for pid in ids:
 		grid.add_child(_tr_tile(String(pid)))
 	add(grid)
-	# small links at the bottom
-	var r := HBoxContainer.new()
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_theme_constant_override("separation", 6)
+	if ids.is_empty() and tr_tab == "moves":
+		add(lbl("No store moves for this class yet. More are coming.", 13, DIM))
+
+## Small links under the store: restore, outfit bundles, wardrobe.
+func _tr_links() -> void:
+	var r := HFlowContainer.new()
+	r.alignment = FlowContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("h_separation", 6)
 	for it in [["Restore purchases", _restore_bundles], ["Outfit bundles", v_style_shop], ["Wardrobe", v_wardrobe]]:
 		var lb := LinkButton.new()
 		lb.text = String(it[0])
@@ -4103,7 +4147,10 @@ func v_treasury() -> void:
 			r.add_child(lbl("·", 13, Color(1, 1, 1, 0.4), null, false))
 	add(r)
 
-func _tr_tabs_and_chips() -> void:
+func _tr_tabs_and_chips(top_tabs := true) -> void:
+	if not top_tabs:
+		_tr_chips()
+		return
 	# tabs: one segmented bar
 	var seg := PanelContainer.new()
 	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
@@ -4116,18 +4163,22 @@ func _tr_tabs_and_chips() -> void:
 		b.text = String(tb[1]).to_upper()
 		b.custom_minimum_size = Vector2(0, 38)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = 2.0 + String(tb[1]).length()  # longer names get more room
 		b.clip_text = true
 		b.add_theme_font_override("font", F_HEAD_B)
-		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_font_size_override("font_size", 10)
 		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
-		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 2) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 2)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, st)
 		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
 		tabs.add_child(b)
 	add(seg)
-	# class filter chips: leaders and weapons belong to one type of hero
+	_tr_chips()
+
+## Class filter chips: leaders and weapons belong to one type of hero.
+func _tr_chips() -> void:
 	if tr_tab != "effects":
 		var fl := HBoxContainer.new()
 		fl.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -4178,7 +4229,7 @@ func _tr_header() -> void:
 	x.pressed.connect(_on_btn.bind(close_win))
 	hb.add_child(x)
 	add(hb)
-	var line := "[color=#d7dce6]Leaders, finishes and effects are looks only. [color=#f2b03a]Gold swords[/color] are real weapons.[/color]"
+	var line := "[color=#d7dce6]Leaders, finishes and effects are looks only. [color=#f2b03a]Gold swords[/color] and [color=#7fc8ff]moves[/color] are real power.[/color]"
 	if Store.test_mode():
 		line += "  [color=#ffd24a]· Test mode: purchases are free.[/color]"
 	add(rt(line, 12))
@@ -4194,7 +4245,18 @@ func _tr_tile(pid: String) -> Control:
 	var tag_kind := "cash"
 	var badge := ""
 	var art: Control
-	if gold:
+	var mv := Moves.by_pid(pid)
+	if not mv.is_empty():
+		tc = Treasury.tier_col(3)
+		tier_txt = "COMBAT MOVE"
+		nm = String(mv["n"])
+		art = _tr_move_art(mv, 104.0)
+		if Store.owns(pid):
+			tag = "Owned"
+			tag_kind = "own"
+		else:
+			tag = String(Store.price(pid))
+	elif gold:
 		var id := pid.trim_prefix("gold_")
 		var w := Data.arm_find(id)
 		nm = String(w["n"])
@@ -4231,7 +4293,7 @@ func _tr_tile(pid: String) -> Control:
 				cls = String(Treasury.WSKINS[key]["cls"])
 				art = _tr_weapon_img(key, 110.0)
 			"wfx":
-				art = _tr_swatch(key, null, Vector2(150, 110))
+				art = _tr_swatch(key, null, Vector2(112, 104))
 		if Store.owns(pid):
 			var worn := false
 			match k:
@@ -4278,7 +4340,11 @@ func _tr_tile(pid: String) -> Control:
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 4)
 	row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if cls != "":
+	if not mv.is_empty():
+		for c in mv["cls"]:
+			row2.add_child(img("res://assets/icons/%s.png" % c, 14))
+		row2.add_child(lbl(" & ".join(mv["cls"].map(func(c): return String(Data.CL[c]["n"]))).to_upper(), 10, Color("#c9cfdb"), F_HEAD_B, false))
+	elif cls != "":
 		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
 		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
 	else:
@@ -4294,6 +4360,202 @@ func _tr_tile(pid: String) -> Control:
 	_ignore_mouse(v)
 	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
+
+const TR_RAIL := {"chests": "res://assets/icons/store.png", "leaders": "res://assets/icons/style.png",
+	"weapons": "res://assets/icons/sword_3.png", "moves": "res://assets/icons/skills.png", "effects": "res://assets/icons/ui_fire.png"}
+
+## The category rail on the left of the store (icon over name, the open one lit).
+func _tr_rail() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _tsb(Color(0.12, 0.07, 0.03, 0.55), Color(TR_GOLD, 0.35), 12, 1, -1, 3))
+	pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	pc.add_child(v)
+	for tb in TR_TABS:
+		var on: bool = tr_tab == tb[0]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(66, 70)
+		b.tooltip_text = String(tb[1])
+		var st := _tsb(Color("#f5b53d") if on else Color(1, 1, 1, 0.0), Color("#ffe6a0") if on else Color(1, 1, 1, 0.0), 10, 2 if on else 0, 4 if on else 0, 2)
+		if on:
+			st.bg_color = Color("#8a4a12")
+			st.border_color = Color("#ffd979")
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, st)
+		var bv := VBoxContainer.new()
+		bv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.add_theme_constant_override("separation", 1)
+		var cc := CenterContainer.new()
+		var ic := img(String(TR_RAIL.get(tb[0], "res://assets/icons/store.png")), 38)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not on:
+			ic.modulate = Color(1, 1, 1, 0.75)
+		cc.add_child(ic)
+		bv.add_child(cc)
+		var nl := lbl(String(tb[1]), 11, Color("#fff2c8") if on else Color("#d8c8a8"), F_HEAD_B, false)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		nl.add_theme_constant_override("outline_size", 3)
+		bv.add_child(nl)
+		b.add_child(bv)
+		_ignore_mouse(b)
+		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
+		v.add_child(b)
+	return pc
+
+## A gold-edged title bar between groups of offers.
+func _tr_section(text: String, tc: Color) -> Control:
+	var pc := PanelContainer.new()
+	var st := _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	pc.add_theme_stylebox_override("panel", st)
+	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color("#3b1a05"))
+	l.add_theme_constant_override("outline_size", 5)
+	pc.add_child(l)
+	return pc
+
+## A wide offer card (Yahya's reference): the leader on the left, his weapon
+## with its effect in the middle, what is inside as small chips, a discount
+## ribbon top right, the name along the bottom and the price button on the right.
+func _tr_offer(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var l: Dictionary = Treasury.LEADERS[key]
+	var tier := int(it["tier"])
+	var tc := Treasury.tier_col(tier)
+	var cls := String(l["cls"])
+	var pack := String(it["kind"]) == "pack"
+	var owned := Store.owns(pid)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(0, 168)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = String(it["n"])
+	card.clip_contents = true
+	var st := _tsb(tc.darkened(0.55), Color("#ffd979").lerp(tc, 0.3), 12, 2, 5, 0)
+	for stn in ["normal", "hover", "focus"]:
+		card.add_theme_stylebox_override(stn, st)
+	card.add_theme_stylebox_override("pressed", _tsb(tc.darkened(0.62), Color("#ffd979"), 12, 2, 3, 0))
+	# sun rays behind everything
+	var rays := Control.new()
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rays.draw.connect(func():
+		var sz := rays.size
+		var c := Vector2(sz.x * 0.62, sz.y * 0.42)
+		for i in 14:
+			var a0 := TAU * float(i) / 14.0
+			var a1 := a0 + TAU / 28.0
+			rays.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * 420.0, c + Vector2(cos(a1), sin(a1)) * 420.0]), Color(tc.lightened(0.3), 0.10))
+		rays.draw_circle(c, 46.0, Color(tc.lightened(0.5), 0.12)))
+	card.add_child(rays)
+	# leader on the left, feet on the name band
+	var art: Control = _champ_art(key, 150.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 128.0, cls)
+	var lw := Control.new()
+	lw.position = Vector2(-4, 2)
+	lw.size = Vector2(120, 150)
+	art.position = Vector2.ZERO
+	art.size = Vector2(120, 150)
+	if art is TextureRect:
+		(art as TextureRect).custom_minimum_size = Vector2(120, 150)
+	lw.add_child(art)
+	card.add_child(lw)
+	# weapon with its effect in the middle
+	var wtex: Texture2D = null
+	var wimg := _tr_weapon_img(String(l["w"]), 64.0)
+	wtex = wimg.texture
+	var mid := Control.new()
+	mid.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	mid.position = Vector2(112, 26)
+	mid.size = Vector2(110, 72)
+	var sw := _tr_swatch(String(l["fx"]), wtex, Vector2(110, 72))
+	sw.size = Vector2(110, 72)
+	mid.add_child(sw)
+	wimg.position = Vector2(23, 4)
+	wimg.size = Vector2(64, 64)
+	mid.add_child(wimg)
+	card.add_child(mid)
+	# what is inside: leader, finish, effect (a leader alone shows one chip)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 3)
+	chips.position = Vector2(104, 88)
+	var parts: Array = Treasury.pack_parts(key) if pack else [pid]
+	for p in parts:
+		var k := Treasury.kind_of(String(p))
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", _tsb(Color(0.06, 0.04, 0.03, 0.75), Color(1, 1, 1, 0.35), 6, 1, -1, 2))
+		chip.custom_minimum_size = Vector2(42, 32)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 0)
+		var ccc := CenterContainer.new()
+		var ci: Control
+		match k:
+			"ldr": ci = img("res://assets/icons/%s.png" % cls, 16)
+			"wsk": ci = _tr_weapon_img(String(l["w"]), 16.0)
+			_:
+				var dot := ColorRect.new()
+				dot.color = Treasury.fx_hit(String(l["fx"]))
+				dot.custom_minimum_size = Vector2(12, 12)
+				ci = dot
+		ccc.add_child(ci)
+		cv.add_child(ccc)
+		var cl := lbl(String(Treasury.KINDS[k]).to_upper() if k != "wsk" else "FINISH", 8, Color("#fff2c8"), F_HEAD_B, false)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(cl)
+		chip.add_child(cv)
+		chips.add_child(chip)
+	card.add_child(chips)
+	# discount ribbon, top right
+	if pack and not owned:
+		var full := Treasury.pack_full_price(key)
+		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+		if save > 0:
+			var rb := PanelContainer.new()
+			var rs := _tsb(Color("#d8283a"), Color("#ff9a9a"), 0, 0, 3, 3)
+			rs.corner_radius_bottom_left = 10
+			rs.content_margin_left = 10
+			rb.add_theme_stylebox_override("panel", rs)
+			rb.add_child(lbl("SAVE %d%%" % save, 12, Color.WHITE, F_HEAD_B, false))
+			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			rb.position = Vector2(-78, 0)
+			card.add_child(rb)
+	# tier label, top left over the leader
+	var tl := _tr_tier(tier)
+	tl.position = Vector2(8, 6)
+	card.add_child(tl)
+	# name band along the bottom
+	var band := ColorRect.new()
+	band.color = Color(0.04, 0.02, 0.01, 0.78)
+	band.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	band.offset_top = -40
+	band.offset_bottom = 0
+	card.add_child(band)
+	var nm := lbl(String(it["n"]), 11, Color("#fff2c8"), F_HEAD_B, false)
+	nm.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	nm.position = Vector2(8, -29)
+	nm.size = Vector2(160, 22)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	nm.add_theme_constant_override("outline_size", 3)
+	card.add_child(nm)
+	_ignore_mouse(card)
+	# price (or owned) button, bottom right: buys straight away
+	var worn := Treasury.worn_leader() == key
+	var pb: Button
+	if owned:
+		pb = _tr_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), "own" if worn else "gold", 40.0)
+	else:
+		pb = _tr_btn(String(Store.price(pid)), _tr_buy.bind(pid), "cash", 40.0)
+	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	pb.custom_minimum_size = Vector2(92, 36)
+	pb.position = Vector2(-98, -40)
+	pb.size = Vector2(92, 36)
+	card.add_child(pb)
+	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
+	return card
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
 func _tr_well(tc: Color, h: float) -> CenterContainer:
@@ -4339,6 +4601,8 @@ func _tr_detail() -> void:
 	_tr_back_btn()
 	if tr_item.begins_with("gold_"):
 		add(_tr_gold_card(tr_item.trim_prefix("gold_")))
+	elif not Moves.by_pid(tr_item).is_empty():
+		add(_tr_move_card(tr_item))
 	else:
 		add(_tr_card(tr_item))
 
@@ -4489,6 +4753,65 @@ func _tr_card(pid: String) -> Control:
 			var now := String(Store.price(pid)).trim_prefix("$").to_float()
 			var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			info.add_child(rt("[color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [full, off], 13))
+		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
+	return pc
+
+## A store move's picture: its painted icon, or a glowing sword glyph until the art arrives.
+func _tr_move_art(m: Dictionary, size: float) -> Control:
+	var ip := "res://assets/art/moves/%s.png" % String(m["id"])
+	var t := TextureRect.new()
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(size, size)
+	if ResourceLoader.exists(ip):
+		t.texture = load(ip)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if t.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
+	else:
+		t.texture = tex("res://assets/icons/ui_atk.png")
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.modulate = Moves.color(String(m["id"])).lightened(0.2)
+	return t
+
+## A store move's own page: what it does, who can use it, buy or equip.
+func _tr_move_card(pid: String) -> Control:
+	var m := Moves.by_pid(pid)
+	var id := String(m["id"])
+	var tc := Treasury.tier_col(3)
+	var owned := Store.owns(pid)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", sb("#" + Color(tc, 0.16 if not owned else 0.08).to_html(true), "#" + Color(tc, 0.8).to_html(true), 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var show := _tr_well(tc, 220.0)
+	show.add_child(_tr_move_art(m, 196.0))
+	v.add_child(show.get_parent())
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	trow.add_child(lbl("COMBAT MOVE", 11, tc.lightened(0.25), F_HEAD_B, false))
+	for c in m["cls"]:
+		trow.add_child(img("res://assets/icons/%s.png" % c, 16))
+		trow.add_child(lbl(String(Data.CL[c]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
+	v.add_child(trow)
+	var nm := lbl(String(m["n"]), 17, tc.lightened(0.35), F_HEAD_B)
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	v.add_child(nm)
+	v.add_child(lbl(String(m["d"]), 12, Color("#d7dce6")))
+	v.add_child(lbl("%d hits · %s · %.0f s cooldown · %d energy" % [int(m["hits"]), String(m["el"]).capitalize(), float(m["cd"]), int(m["cost"])], 12, Color("#ffe9b0")))
+	v.add_child(lbl("Starts at rank 1. Ranks 2 and 3 cost skill points.", 12, Color("#9aa3b5")))
+	var mine: bool = String(Data.S["cls"]) in m["cls"]
+	if owned:
+		if not mine:
+			v.add_child(_tr_btn("Owned · For %s heroes" % " & ".join(m["cls"].map(func(c): return String(Data.CL[c]["n"]))), v_treasury, "off"))
+		elif Moves.equipped().has(id):
+			v.add_child(_tr_btn("✓ On your move button", v_treasury, "off"))
+		else:
+			v.add_child(_tr_btn("Owned · Equip in Skills", v_skills, "own"))
+	elif not mine:
+		v.add_child(_tr_btn("For %s heroes" % " & ".join(m["cls"].map(func(c): return String(Data.CL[c]["n"]))), v_treasury, "off"))
+	else:
 		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
 	return pc
 
@@ -5606,7 +5929,7 @@ func _store_shots() -> void:
 	Data.S["gold"] = 15000
 	DirAccess.make_dir_recursive_absolute("user://store_shots")
 	_open_treasury()
-	for tb in ["chests", "leaders", "weapons", "effects"]:
+	for tb in ["chests", "leaders", "weapons", "moves", "effects"]:
 		tr_tab = tb
 		v_treasury()
 		await get_tree().create_timer(0.9).timeout
@@ -5618,6 +5941,16 @@ func _store_shots() -> void:
 		_tr_open(pid)
 		await get_tree().create_timer(0.9).timeout
 		get_viewport().get_texture().get_image().save_png("user://store_shots/item_%s.png" % pid)
+	# a store move: its page, then bought (test mode) and put on a move button
+	tr_tab = "moves"
+	_tr_open("mv_azure_wrath")
+	await get_tree().create_timer(0.9).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/item_mv_azure_wrath.png")
+	_tr_buy("mv_azure_wrath")
+	await get_tree().create_timer(1.2).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/item_mv_azure_wrath_owned.png")
+	if not Moves.owns("azure_wrath") or not Moves.equipped().has("azure_wrath"):
+		push_error("store move: bought Azure Wrath is not owned / not on a move button")
 	print("STORE SHOTS ", ProjectSettings.globalize_path("user://store_shots"))
 	get_tree().quit()
 
@@ -6442,6 +6775,8 @@ func _autotest(shots: bool) -> void:
 	for evn in ["battle_start", "battle_end", "screen_open"]:
 		if not Analytics.has(evn):
 			push_error("analytics event missing: " + evn)
+	if Store.price("mv_azure_wrath") != "$2.99" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
+		push_error("store move: Azure Wrath has no Store listing")
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
