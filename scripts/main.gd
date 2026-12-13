@@ -3121,7 +3121,6 @@ func _move_tree() -> void:
 
 const MV_CARD := "#2b1d10"
 const MV_RIM := "#8a6328"
-const MV_MINT := Color("#5fd0a0")
 const ROMAN := ["I", "II", "III"]
 
 ## The "Skill points: N" gold pill above the slots.
@@ -3319,23 +3318,38 @@ func _mv_chip(text: String) -> Control:
 	pc.add_child(lbl(text, 11, Color("#d8c8a4"), F_BODY, false))
 	return pc
 
-## The mint Equip button.
-func _mv_mint(text: String, cb: Callable) -> Button:
-	var b := btn(text, cb, "grn")
-	b.custom_minimum_size = Vector2(0, 34)
-	for k in ["normal", "hover", "pressed", "focus"]:
-		var st := StyleBoxFlat.new()
-		st.bg_color = MV_MINT.lightened(0.12) if k == "hover" else (MV_MINT.darkened(0.15) if k == "pressed" else MV_MINT)
-		st.border_color = Color("#2e7d5c")
-		st.set_border_width_all(2)
-		st.border_width_bottom = 4
-		st.set_corner_radius_all(6)
-		st.set_content_margin_all(4)
-		b.add_theme_stylebox_override(k, st if k != "focus" else StyleBoxEmpty.new())
+## The Upgrade / Equip plates from Yahya's Gemini sheet (assets/art/ui/btn_upgrade*,
+## btn_equip*) with his shine animation (scripts/plate_shine.gd).
+func _mv_plate(text: String, cb: Callable, kind: String, disabled := false) -> Button:
+	var b := btn(text, cb, "alt", disabled)
+	b.custom_minimum_size = Vector2(0, 44)
+	for st in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
+		var t := StyleBoxTexture.new()
+		t.texture = load("res://assets/art/ui/btn_%s%s.png" % [kind, st[1]])
+		t.texture_margin_left = 30
+		t.texture_margin_right = 14
+		t.texture_margin_top = 12
+		t.texture_margin_bottom = 12
+		t.content_margin_left = 30
+		t.content_margin_right = 12
+		t.content_margin_top = 4
+		t.content_margin_bottom = 6
+		if st[0] == "hover":
+			t.modulate_color = Color(1.08, 1.06, 1.02)
+		b.add_theme_stylebox_override(String(st[0]), t)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var ink := Color("#4a2a06") if kind == "upgrade" else Color("#0f3a28")
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, Color("#103a28"))
-	b.add_theme_constant_override("outline_size", 0)
-	b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_color_override(k, ink)
+	b.add_theme_color_override("font_disabled_color", Color("#4e463a"))
+	b.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
+	b.add_theme_constant_override("outline_size", 2)
+	b.add_theme_font_size_override("font_size", 13)
+	var sh: Control = load("res://scripts/plate_shine.gd").new()
+	if kind == "equip":
+		sh.set("tint", Color(0.9, 1.0, 0.97))
+	b.add_child(sh)
 	return b
 
 ## One move card: medallion, name, rank pips, line, chips, then Learn / Upgrade and Equip.
@@ -3376,12 +3390,9 @@ func _mv_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
 	v.add_child(sp)
 	if open:
 		if r < Moves.MAX_RANK:
-			var lb := btn(("Upgrade · 1" if r > 0 else "Learn · 1"), func(): _learn_move(id), "gold", not can)
-			lb.custom_minimum_size = Vector2(0, 38)
-			lb.add_theme_font_size_override("font_size", 13)
-			v.add_child(lb)
+			v.add_child(_mv_plate(("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "upgrade", not can))
 		if r > 0 and not on:
-			v.add_child(_mv_mint("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1)))
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip"))
 		elif r >= Moves.MAX_RANK and on:
 			var mx := lbl("Max rank", 12, DQ_GOLD, F_BODY)
 			mx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3451,11 +3462,9 @@ func _mv_store_card(m: Dictionary, eq: Array) -> Control:
 		v.add_child(gb)
 	else:
 		if r < Moves.MAX_RANK:
-			var ub := btn("Upgrade · 1", func(): _learn_move(id), "gold", not Moves.can_learn(id))
-			ub.custom_minimum_size = Vector2(0, 38)
-			v.add_child(ub)
+			v.add_child(_mv_plate("Upgrade", func(): _learn_move(id), "upgrade", not Moves.can_learn(id)))
 		if not on:
-			v.add_child(_mv_mint("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1)))
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip"))
 	h.add_child(v)
 	pc.add_child(h)
 	if on:
