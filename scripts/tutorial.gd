@@ -399,24 +399,64 @@ func _target_spot() -> Dictionary:
 			return b
 	return {}
 
-## A bobbing gold arrow and a pulsing ring on the control the guide is talking about.
+## A gold pointer that taps the control the guide is talking about: it drops, squashes
+## on contact and sends out a ripple, with a soft glow and sparkles circling the control.
+## Yahya's painted pointer (assets/art/tutorial/pointer.png, tip at the bottom centre)
+## replaces the drawn arrow once it is in.
+const TAP_T := 0.9
+var pointer_tex: Texture2D = null
+var pointer_tried := false
+
 func _draw_arrow() -> void:
 	var sp := _target_spot()
 	if sp.is_empty():
 		return
 	var c: Vector2 = sp["c"]
 	var r := float(sp["r"])
-	var pulse := 0.5 + 0.5 * sin(now * 6.0)
-	arrow.draw_arc(c, r + 6.0 + pulse * 6.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.3, 0.9 - pulse * 0.5), 3.0, true)
-	arrow.draw_arc(c, r + 2.0, 0.0, TAU, 48, Color(1.0, 0.95, 0.7, 0.5), 2.0, true)
-	# arrow above the control, pointing down at it
-	var bob := sin(now * 5.0) * 6.0
-	var tip := c + Vector2(0.0, -r - 12.0 + bob)
-	var head := PackedVector2Array([tip, tip + Vector2(16, -20), tip + Vector2(-16, -20)])
-	var shaft := Rect2(tip + Vector2(-6, -40), Vector2(12, 21))
+	# soft glow behind the control
+	for i in 4:
+		arrow.draw_circle(c, r + 4.0 + i * 5.0, Color(1.0, 0.8, 0.3, 0.07))
+	# tap cycle: 0 high, 0.5 touching the control
+	var k := fmod(now, TAP_T) / TAP_T
+	var d := (1.0 - cos(k * TAU)) * 0.5
+	d = d * d
+	var bump := clampf((d - 0.8) / 0.2, 0.0, 1.0)
+	# ripple from the last touch
+	var age := fmod(now - TAP_T * 0.5 + TAP_T, TAP_T) / TAP_T
+	arrow.draw_arc(c, r + 3.0 + age * 26.0, 0.0, TAU, 56, Color(1.0, 0.86, 0.4, (1.0 - age) * 0.9), 3.0 - age * 2.0, true)
+	arrow.draw_arc(c, r + 2.0, 0.0, TAU, 56, Color(1.0, 0.95, 0.7, 0.55 + bump * 0.45), 2.0 + bump * 2.0, true)
+	# sparkles circling the ring
+	for i in 4:
+		var ang := now * 1.6 + i * TAU / 4.0
+		_spark(c + Vector2(cos(ang), sin(ang)) * (r + 9.0), 3.0 + 1.5 * sin(now * 7.0 + i))
+	# the pointer
+	var tip := c + Vector2(0.0, -r - 30.0 + d * 24.0)
+	var sq := Vector2(1.0 + bump * 0.22, 1.0 - bump * 0.18)
+	if not pointer_tried:
+		pointer_tried = true
+		if ResourceLoader.exists("res://assets/art/tutorial/pointer.png"):
+			pointer_tex = load("res://assets/art/tutorial/pointer.png")
+	if pointer_tex != null:
+		var h := 52.0
+		var w := h * float(pointer_tex.get_width()) / float(pointer_tex.get_height())
+		arrow.draw_set_transform(tip, 0.0, sq)
+		arrow.draw_texture_rect(pointer_tex, Rect2(-w * 0.5, -h, w, h), false)
+		arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	arrow.draw_set_transform(tip, 0.0, sq)
+	var head := PackedVector2Array([Vector2.ZERO, Vector2(16, -20), Vector2(-16, -20)])
+	var shaft := Rect2(Vector2(-6, -40), Vector2(12, 21))
 	arrow.draw_rect(Rect2(shaft.position + Vector2(2, 3), shaft.size), Color(0.1, 0.05, 0.0, 0.5))
 	arrow.draw_colored_polygon(PackedVector2Array([head[0] + Vector2(2, 3), head[1] + Vector2(2, 3), head[2] + Vector2(2, 3)]), Color(0.1, 0.05, 0.0, 0.5))
 	arrow.draw_rect(shaft, Color("#f2c14e"))
 	arrow.draw_colored_polygon(head, Color("#f2c14e"))
+	# a light streak down the left side
+	arrow.draw_rect(Rect2(Vector2(-4, -38), Vector2(3, 18)), Color(1.0, 0.95, 0.75, 0.8))
 	arrow.draw_rect(shaft, Color("#5a3206"), false, 2.0)
 	arrow.draw_polyline(PackedVector2Array([head[0], head[1], head[2], head[0]]), Color("#5a3206"), 2.0, true)
+	arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _spark(at: Vector2, s: float) -> void:
+	var col := Color(1.0, 0.95, 0.7, 0.9)
+	arrow.draw_line(at + Vector2(-s, 0), at + Vector2(s, 0), col, 1.5)
+	arrow.draw_line(at + Vector2(0, -s), at + Vector2(0, s), col, 1.5)
