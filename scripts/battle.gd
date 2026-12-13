@@ -142,62 +142,130 @@ func _weapon_tick() -> void:
 	else:
 		spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w) and not drawn)
 
-## Blood drops falling from the hero's blade tip to the ground, with a splash.
+## Blood on the hero's blade: it trickles down the edge, gathers at the tip as a
+## swelling bead, falls as a teardrop, splashes in a little crown and leaves a
+## puddle that soaks into the ground.
 var _live_stain := ""
 var _bloody := false
-var drops: Array = []
+var drops: Array = []     # {s: run|hang|fall|land, k, p, vy, g, f0, side, t0}
 var _drop_t := 0.0
+const DRIP_RUN := 0.55    # seconds a trickle takes to reach the tip
+const DRIP_HANG := 0.35   # the bead swells at the tip this long
+const DRIP_G := 260.0     # fall gravity (game px/s², times the zoom)
+
+## A point on the hero's blade: f 0 = the grip, 1 = the tip; side nudges it to an edge.
+func _blade_pt(f: float, side := 0.0) -> Vector2:
+	var rig = _rig_of(p)
+	if rig == null:
+		return _tip(p)
+	var info: Dictionary = rig.parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+	var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+	var loc := a0 if a0.length() > a1.length() else a1
+	var q := loc * f + Vector2(sz.x * 0.18 * side, 0.0)
+	return to_local(spr_p.rig_point(spr.to_global(q)))
 
 func _drip_tick(delta: float) -> void:
 	if _bloody and not p.is_empty() and float(p["hp"]) > 0.0:
 		_drop_t -= delta
 		if _drop_t <= 0.0:
-			_drop_t = randf_range(0.3, 0.65)
-			var tp := _tip(p)
-			var fy := _upos(p).y
-			if tp.y < fy - 2.0:
-				drops.append({"p": tp + Vector2(randf_range(-1.0, 1.0), 0.0), "vy": 0.0, "g": fy + randf_range(-3.0, 3.0), "hang": 0.18, "land": -1.0})
+			_drop_t = randf_range(0.45, 0.9)
+			drops.append({"s": "run", "k": 0.0, "f0": randf_range(0.35, 0.6), "side": [-1.0, 1.0].pick_random(),
+				"p": Vector2.ZERO, "vy": 0.0, "g": 0.0, "t0": t})
+	var z := maxf(1.0, roundf(_sc()))
 	for d in drops:
-		if float(d["hang"]) > 0.0:
-			d["hang"] = float(d["hang"]) - delta
-			continue
-		if float(d["land"]) < 0.0:
-			d["vy"] = float(d["vy"]) + 420.0 * _sc() * delta
-			d["p"] = d["p"] + Vector2(0.0, float(d["vy"]) * delta)
-			if d["p"].y >= float(d["g"]):
-				d["p"].y = float(d["g"])
-				d["land"] = t
-		elif t - float(d["land"]) > 2.0:
-			d["dead"] = true
+		match String(d["s"]):
+			"run":
+				d["k"] = float(d["k"]) + delta / DRIP_RUN
+				if float(d["k"]) >= 1.0:
+					d["s"] = "hang"
+					d["k"] = 0.0
+			"hang":
+				d["k"] = float(d["k"]) + delta / DRIP_HANG
+				d["p"] = _tip(p)
+				if float(d["k"]) >= 1.0:
+					d["s"] = "fall"
+					d["g"] = _upos(p).y + randf_range(-3.0, 3.0) * z
+					if d["p"].y >= float(d["g"]) - 2.0:
+						d["dead"] = true
+			"fall":
+				d["vy"] = float(d["vy"]) + DRIP_G * z * delta
+				d["p"] = d["p"] + Vector2(0.0, float(d["vy"]) * delta)
+				if d["p"].y >= float(d["g"]):
+					d["p"].y = float(d["g"])
+					d["s"] = "land"
+					d["t0"] = t
+			"land":
+				if t - float(d["t0"]) > 3.0:
+					d["dead"] = true
 	drops = drops.filter(func(x): return not x.has("dead"))
 
-const BLOOD_D := Color("#5c080e")
-const BLOOD_M := Color("#961018")
-const BLOOD_L := Color("#d23232")
+const BLOOD_D := Color("#4a050b")
+const BLOOD_M := Color("#8e0e18")
+const BLOOD_B := Color("#b81822")
+const BLOOD_L := Color("#ff7468")
+
+## A square game pixel at the current zoom.
+func _bpx(q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
+	draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
 
 func _draw_drops() -> void:
 	var z := maxf(1.0, roundf(_sc()))
+	# puddles first, so the drops land on top of them
 	for d in drops:
+		if String(d["s"]) != "land":
+			continue
+		var lt := t - float(d["t0"])
 		var q: Vector2 = d["p"].round()
-		if float(d["hang"]) > 0.0:
-			# a bead swelling at the tip
-			draw_rect(Rect2(q.x, q.y, z, z * (1 + int(2.0 * (1.0 - float(d["hang"]) / 0.18)))), BLOOD_M)
-		elif float(d["land"]) < 0.0:
-			var ln := clampi(1 + int(float(d["vy"]) / (60.0 * z)), 1, 4)
-			draw_rect(Rect2(q.x, q.y - (ln - 1) * z, z, ln * z), BLOOD_M)
-			draw_rect(Rect2(q.x, q.y, z, z), BLOOD_D)
-			draw_rect(Rect2(q.x, q.y - (ln - 1) * z, z, z), BLOOD_L)
+		var grow := clampf(lt / 0.3, 0.0, 1.0)
+		var a := clampf(1.0 - (lt - 1.2) / 1.8, 0.0, 1.0)
+		var wd := roundf(2.0 + 3.0 * grow)
+		draw_rect(Rect2(q.x - wd * z, q.y, (wd * 2.0 + 1.0) * z, z), Color(BLOOD_D, 0.9 * a))
+		if wd > 3.0:
+			draw_rect(Rect2(q.x - (wd - 2.0) * z, q.y - z, (wd * 2.0 - 3.0) * z, z), Color(BLOOD_M, 0.85 * a))
+			_bpx(q + Vector2(-z, -z), z, Color(BLOOD_L, 0.5 * a))
+	for d in drops:
+		var st := String(d["s"])
+		if st == "run":
+			# a thin trickle growing along the blade edge toward the tip
+			var f0 := float(d["f0"])
+			var f1 := f0 + (1.0 - f0) * float(d["k"])
+			var n := 10
+			for i in n + 1:
+				var f := lerpf(f0, f1, i / float(n))
+				_bpx(_blade_pt(f, float(d["side"])).round(), z, BLOOD_M if i < n else BLOOD_B)
+		elif st == "hang":
+			# the bead swells at the tip, then stretches before it lets go
+			var q: Vector2 = d["p"].round()
+			var k := float(d["k"])
+			_bpx(q, z, BLOOD_M)
+			if k > 0.3:
+				_bpx(q + Vector2(0, z), z, BLOOD_B, 1.0 + (1.0 if k > 0.6 else 0.0), 1.0)
+			if k > 0.6:
+				_bpx(q + Vector2(0, 2.0 * z), z, BLOOD_D, 2.0, 1.0)
+				_bpx(q + Vector2(0, z), z, BLOOD_L)
+		elif st == "fall":
+			# a teardrop: thin tail on top, round body below with a highlight
+			var q: Vector2 = d["p"].round()
+			var tail := clampi(int(float(d["vy"]) / (70.0 * z)), 0, 3)
+			for i in tail:
+				_bpx(q - Vector2(0, (i + 2) * z), z, Color(BLOOD_M, 1.0 - i * 0.25))
+			_bpx(q - Vector2(0, z), z, BLOOD_B, 2.0, 1.0)
+			_bpx(q, z, BLOOD_D, 2.0, 1.0)
+			_bpx(q - Vector2(0, z), z, BLOOD_L)
 		else:
-			var lt := t - float(d["land"])
-			if lt < 0.25:
-				# splash: a few specks thrown out sideways
-				var k := lt / 0.25
-				for sx in [-1, 1]:
-					draw_rect(Rect2(q.x + sx * z * roundf(1.0 + 3.0 * k), q.y - z * roundf(2.0 * sin(k * PI)), z, z), BLOOD_M)
-					draw_rect(Rect2(q.x + sx * z * roundf(1.0 + 1.5 * k), q.y - z * roundf(3.0 * sin(k * PI)), z, z), BLOOD_L)
-			# a stain that fades into the ground
-			var a := clampf(1.0 - (lt - 0.6) / 1.4, 0.0, 1.0)
-			draw_rect(Rect2(q.x - z, q.y, 3 * z, z), Color(BLOOD_D, 0.85 * a))
+			var lt := t - float(d["t0"])
+			if lt < 0.4:
+				# a little crown: specks thrown up and out, falling back
+				var q: Vector2 = d["p"].round()
+				var k := lt / 0.4
+				for sp in [[-1.0, 1.0], [1.0, 1.0], [-2.0, 0.7], [2.0, 0.7], [0.0, 1.3]]:
+					var sx := float(sp[0]) * (1.0 + 2.5 * k)
+					var hy := float(sp[1]) * 4.0 * (k - k * k) * 2.0
+					_bpx(q + Vector2(roundf(sx) * z, -roundf(hy) * z), z, BLOOD_B if int(sp[0]) % 2 == 0 else BLOOD_M)
 
 func _weapon_look() -> void:
 	var w = Data.S["eq"].get("weapon") if Data.S != null else null
