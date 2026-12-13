@@ -674,15 +674,58 @@ func _arms_idle(s: float, br: float) -> void:
 ## (a victory's inner "cheer" keeps its own win_* name)
 var cur_anim := ""
 
+## where in its loop the animation is, 0..1 (frame = phase * KEY_FRAMES)
+var cur_phase := 0.0
+const KEY_FRAMES := 12
+const _LOOP_RATE := {"walk": 10.5, "idle": 2.4, "cheer": 2.4}
+
+static func _rate(a: String) -> float:
+	if a.begins_with("win_"):
+		return 2.4
+	return float(_LOOP_RATE.get(a, 0.0))
+
+static func phase_of(a: String, k: float, time: float) -> float:
+	var r := _rate(a)
+	return fposmod(time * r / TAU, 1.0) if r > 0.0 else clampf(k, 0.0, 1.0)
+
+## [k, time] that put animation a at the given phase
+static func time_for(a: String, phase: float) -> Array:
+	var r := _rate(a)
+	return [phase, phase * TAU / r] if r > 0.0 else [phase, phase]
+
 func _anim_tw(n: String) -> Array:
 	if cur_anim == "":
 		return []
 	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
-	return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
+	if keys.is_empty():
+		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+	# keyed frames, eased straight between them around the loop
+	var fs := []
+	for f in keys:
+		fs.append(int(f))
+	fs.sort()
+	if fs.size() == 1:
+		return keys[str(fs[0])]
+	var x := cur_phase * KEY_FRAMES
+	var a: int = fs[fs.size() - 1]
+	var b: int = fs[0]
+	for f in fs:
+		if f <= x:
+			a = f
+	for i in range(fs.size() - 1, -1, -1):
+		if fs[i] > x:
+			b = fs[i]
+	var span := fposmod(float(b - a), KEY_FRAMES)
+	var u := 0.0 if span < 0.001 else fposmod(x - a, KEY_FRAMES) / span
+	var va: Array = keys[str(a)]
+	var vb: Array = keys[str(b)]
+	return [lerpf(va[0], vb[0], u), lerpf(va[1], vb[1], u), lerpf(va[2], vb[2], u)]
 
 func pose(a: String, k: float, time: float) -> void:
 	if not (a == "cheer" and cur_anim.begins_with("win_")):
 		cur_anim = a
+		cur_phase = phase_of(a, k, time)
 	if view != "side":
 		_pose_fb(a, time)
 		return
@@ -971,6 +1014,7 @@ func _orb_cast(k: float) -> void:
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
 	cur_anim = m
+	cur_phase = phase_of(m, k, time)
 	_hold = false
 	_nocked = false
 	_sk = -1.0
