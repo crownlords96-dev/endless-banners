@@ -14,11 +14,13 @@ var vec := Vector2.ZERO      # output: walk direction, length 0..1
 var stick_id := -2           # touch index holding the stick, -2 = none
 var knob := Vector2.ZERO
 var pressed_t := {}          # action -> time of the last press, for the press bounce
+var held := {}               # touch index -> action button still held down (charged shot)
 var icons := {}
 var font: Font
 var editing := false         # layout editor: drag controls instead of using them
 var drag_key := ""           # control being moved in the editor
 var drag_id := -2
+var only: Array = []         # tutorial: when set, only these controls (and the menu) are shown and work
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
@@ -99,7 +101,12 @@ func buttons() -> Array:
 	# Yahya: the menu button sits at the top centre, under the two health bars;
 	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
 	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
+	if not only.is_empty() and not editing:
+		return list.filter(func(b): return String(b["a"]) in only or String(b["a"]) == "retreat")
 	return list
+
+func _stick_on() -> bool:
+	return only.is_empty() or editing or "stick" in only
 
 const SKILL_ICON := {"strike": "might", "heavy": "fury", "guard": "ironskin", "slide": "swift", "potion": "mend"}
 
@@ -114,7 +121,7 @@ func _icon_for(a: String) -> Texture2D:
 	elif a == "skill2":
 		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
-		path = "res://assets/icons/menu.png"
+		path = "res://assets/icons/pause.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
@@ -171,17 +178,19 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 		_edit_touch(id, pos, down)
 		return
 	if not down:
+		held.erase(id)
 		if id == stick_id:
 			_release()
 			get_viewport().set_input_as_handled()
 		return
-	if stick_id == -2 and pos.distance_to(stick_pos()) <= R_BASE * 1.5:
+	if stick_id == -2 and _stick_on() and pos.distance_to(stick_pos()) <= R_BASE * 1.5:
 		stick_id = id
 		_set_knob(pos)
 		get_viewport().set_input_as_handled()
 		return
 	for b in buttons():
 		if pos.distance_to(b["c"]) <= float(b["r"]) + 8.0:
+			held[id] = String(b["a"])
 			press(String(b["a"]))
 			get_viewport().set_input_as_handled()
 			return
@@ -228,6 +237,13 @@ func _release() -> void:
 	stick_id = -2
 	vec = Vector2.ZERO
 
+## Is an action button still held down (by a finger, the mouse or its key)?
+func is_held(a: String) -> bool:
+	if a in held.values():
+		return true
+	var keys := {"heavy": KEY_2}
+	return keys.has(a) and Input.is_physical_key_pressed(keys[a])
+
 func press(a: String) -> void:
 	pressed_t[a] = Time.get_ticks_msec()
 	if a == "retreat":
@@ -248,7 +264,20 @@ func _draw() -> void:
 	if not editing and (battle == null or _pd().is_empty() or bool(battle.get("over"))):
 		return
 	var dim := 1.0 if _on() else 0.35
-	# joystick
+	if _stick_on():
+		_draw_stick(dim)
+	# energy gems under the Strike button
+	var p: Dictionary = _pd()
+	var en := int(p["en"])
+	var bl: Array = buttons()
+	if not bl.is_empty() and String(bl[0]["a"]) == "strike":
+		var sc0: Vector2 = bl[0]["c"]
+		for i in 5:
+			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
+			_gem(pc, 7.0, i < en, dim)
+	_draw_rest(bl, dim)
+
+func _draw_stick(dim: float) -> void:
 	var c := stick_pos()
 	var held := stick_id != -2
 	var k := knob if held else c
@@ -267,14 +296,8 @@ func _draw() -> void:
 	_rim(k, R_KNOB, a)
 	_fill(k, R_KNOB - 6.0, Color(0.55, 0.33, 0.12, a), Color(0.86, 0.6, 0.25, a))
 	draw_circle(k + Vector2(-4, -5), 4.0, Color(1, 0.95, 0.8, 0.45 * a))
-	# energy gems under the Strike button
-	var p: Dictionary = _pd()
-	var en := int(p["en"])
-	var bl: Array = buttons()
-	var sc0: Vector2 = bl[0]["c"]
-	for i in 5:
-		var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
-		_gem(pc, 7.0, i < en, dim)
+
+func _draw_rest(bl: Array, dim: float) -> void:
 	# buttons
 	for b in bl:
 		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim)
@@ -336,6 +359,13 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
 	var big := act == "strike"
+	if act == "retreat":
+		# Yahya's gold pause coin is the whole button, no medallion around it
+		var ptex := _icon_for(act)
+		if ptex != null:
+			var ps := r * 2.3
+			draw_texture_rect(ptex, Rect2(c - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, Color(1, 1, 1, alpha))
+			return
 	draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
 	if combo:
 		# a combo is ready: a pulsing golden glow around the frame

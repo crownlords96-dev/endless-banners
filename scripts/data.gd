@@ -506,6 +506,15 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+var vib_on := true   # phone vibration on heavy blows (Settings)
+
+## Short phone buzz for a heavy blow. Does nothing on desktop or when the
+## player turned vibration off in Settings.
+func buzz(ms: int, amp := -1.0) -> void:
+	if not vib_on or not OS.has_feature("mobile"):
+		return
+	Input.vibrate_handheld(clampi(ms, 10, 400), amp)
+var stats_on := true  # anonymous usage stats (Settings > Usage stats)
 ## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
 var ctrl := {"swap": false, "pos": {}}
 
@@ -637,7 +646,8 @@ func mk_item(slot: String, l: int, rar: int, cls: String, keep = null) -> Dictio
 		el = String(keep.get("el", el))
 		gset = String(keep.get("set", gset))
 	return {"v": 3, "id": id, "slot": slot, "name": nm, "type": type, "rar": rar, "lvl": l, "plus": plus,
-		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq, "el": el, "set": gset}
+		"st": st, "base": base, "aff": aff, "spd": float(CL[cls]["spd"]) if slot == "weapon" else 0.0, "sock": sock, "uq": uq, "el": el, "set": gset,
+		"dur": int(keep.get("dur", DUR_MAX)) if keep != null else DUR_MAX}
 
 func roll_rar(boss: bool) -> int:
 	var r := randf() * 100.0 - (12.0 if boss else 0.0)
@@ -730,6 +740,129 @@ func combine(g: String) -> void:
 func forge_cost(it: Dictionary) -> int:
 	return int(round(18.0 * (float(it["lvl"]) + 1.0) * pow(1.35, float(it["plus"]))))
 
+# ---------- weapon wear and repairs ----------
+## Weapons wear down a little in every duel. At 0 a weapon is broken: it still
+## works, at half its stats, until the Blacksmith repairs it for gold and materials.
+const DUR_MAX := 100
+const WEAR_WIN := 3
+const WEAR_LOSS := 5
+const WEAR_BOSS := 2      # extra wear in a boss fight
+const BROKEN_MULT := 0.5
+const MATS := {
+	"stone": {"n": "Stone", "c": "#b9b2a4"},
+	"wood": {"n": "Wood", "c": "#c98d4e"},
+	"iron": {"n": "Iron", "c": "#9fb4c8"},
+	"silver": {"n": "Silver", "c": "#e8eef6"},
+}
+const MAT_ORDER := ["stone", "wood", "iron", "silver"]
+## Materials for a full repair (0 -> 100) by rarity; a partial repair takes its share.
+const REPAIR_MATS := [
+	{"stone": 2, "wood": 2},
+	{"stone": 3, "wood": 2, "iron": 1},
+	{"stone": 3, "wood": 2, "iron": 3},
+	{"wood": 2, "iron": 4, "silver": 1},
+	{"stone": 2, "iron": 5, "silver": 3},
+]
+
+func dur(it) -> int:
+	if it == null or String(it.get("slot", "")) != "weapon":
+		return DUR_MAX
+	return clampi(int(it.get("dur", DUR_MAX)), 0, DUR_MAX)
+
+func broken(it) -> bool:
+	return it != null and String(it.get("slot", "")) == "weapon" and dur(it) <= 0
+
+func dur_mult(it) -> float:
+	return BROKEN_MULT if broken(it) else 1.0
+
+## Wears the equipped weapon after a duel; returns {before, after} (empty without a weapon).
+func wear(won: bool, boss: bool) -> Dictionary:
+	var w = S["eq"].get("weapon")
+	if w == null:
+		return {}
+	var before := dur(w)
+	var after := maxi(0, before - (WEAR_WIN if won else WEAR_LOSS) - (WEAR_BOSS if boss else 0))
+	w["dur"] = after
+	if won:
+		w["stain"] = "bones" if boss else "blood"
+	if after < 90:
+		w.erase("fresh")
+	return {"before": before, "after": after}
+
+## Which drawn state the weapon is in: broken, blood, bones, worn, repaired or "".
+## live_stain is the stain picked up in the duel being fought.
+func weapon_state(it, live_stain := "") -> String:
+	if it == null:
+		return ""
+	if broken(it):
+		return "broken"
+	var st := live_stain if live_stain != "" else String(it.get("stain", ""))
+	if st != "":
+		return st
+	if dur(it) < 65:
+		return "worn"
+	if bool(it.get("fresh", false)):
+		return "repaired"
+	return ""
+
+func mat_count(k: String) -> int:
+	return int(S.get("mats", {}).get(k, 0))
+
+func add_mat(k: String, n := 1) -> void:
+	if not S.has("mats") or typeof(S["mats"]) != TYPE_DICTIONARY:
+		S["mats"] = {}
+	S["mats"][k] = mat_count(k) + n
+
+## Materials found after a won duel at stage n; bosses always give more and some silver.
+func roll_mats(n: int, boss: bool) -> Dictionary:
+	var got := {}
+	got["stone"] = randi_range(1, 2) + (2 if boss else 0)
+	var wd := randi_range(0, 2) + (2 if boss else 0)
+	if wd > 0:
+		got["wood"] = wd
+	if boss or randf() < 0.3 + minf(0.2, n * 0.005):
+		got["iron"] = (2 if boss else 1)
+	if boss or (n >= 10 and randf() < 0.08):
+		got["silver"] = 1
+	for k in got:
+		add_mat(k, int(got[k]))
+	return got
+
+## What a repair to full costs now: {"gold": int, "mats": {kind: n}}.
+func repair_cost(it: Dictionary) -> Dictionary:
+	var miss := DUR_MAX - dur(it)
+	if miss <= 0:
+		return {"gold": 0, "mats": {}}
+	var f := float(miss) / DUR_MAX
+	var r := clampi(int(it["rar"]), 0, REPAIR_MATS.size() - 1)
+	var mats := {}
+	for k in REPAIR_MATS[r]:
+		mats[k] = maxi(1, int(ceil(float(REPAIR_MATS[r][k]) * f)))
+	var gold := maxi(1, int(round((10.0 + int(it["lvl"]) * 3.0) * (1.0 + r * 0.6) * (1.0 + int(it["plus"]) * 0.1) * f)))
+	return {"gold": gold, "mats": mats}
+
+func can_repair(it: Dictionary) -> bool:
+	var c := repair_cost(it)
+	if c["mats"].is_empty() or int(S["gold"]) < int(c["gold"]):
+		return false
+	for k in c["mats"]:
+		if mat_count(k) < int(c["mats"][k]):
+			return false
+	return true
+
+func repair(it: Dictionary) -> bool:
+	if not can_repair(it):
+		return false
+	var c := repair_cost(it)
+	S["gold"] = int(S["gold"]) - int(c["gold"])
+	for k in c["mats"]:
+		S["mats"][k] = mat_count(k) - int(c["mats"][k])
+	it["dur"] = DUR_MAX
+	it["shine"] = true   # the next time it is seen in a duel, it gleams
+	it["fresh"] = true   # polished look until it wears again
+	it.erase("stain")    # the smith cleans it too
+	return true
+
 func sell_val(it: Dictionary) -> int:
 	return int(round((5.0 + float(it["lvl"]) * 3.0) * (1.0 + float(it["rar"])) * (1.0 + float(it["plus"]) * 0.3)))
 
@@ -750,9 +883,10 @@ func stats() -> Dictionary:
 		var it = S["eq"][k]
 		if it == null:
 			continue
+		var wm := dur_mult(it)
 		for t in it["st"]:
 			var key: String = mp.get(t, t)
-			s[key] = float(s.get(key, 0.0)) + val(it, t)
+			s[key] = float(s.get(key, 0.0)) + val(it, t) * wm
 		for g in it.get("sock", []):
 			if String(g) != "":
 				var gs := gem_stat(g)
@@ -936,9 +1070,10 @@ func matchup(a: String, b: String) -> Dictionary:
 
 func new_hero(name: String, cls: String) -> void:
 	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
-		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}}
+		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}, "mats": {}}
 	S["foe"] = mk_foe(1)
 	save_game()
+	Analytics.event("hero_created", {"cls": cls})
 
 func find_item(id: String) -> Dictionary:
 	for k in S["eq"]:
@@ -970,6 +1105,46 @@ func equip(id: String) -> void:
 			save_game()
 			return
 
+## Smelting at the Blacksmith: a spare item (in the bag, not worn) becomes materials.
+## Metal by rarity, weapons also give wood (the haft), forging adds iron, and gems
+## set in it go back to the pouch.
+const SMELT := [
+	{"stone": 1, "iron": 1},
+	{"stone": 1, "iron": 2},
+	{"iron": 3},
+	{"iron": 4, "silver": 1},
+	{"iron": 5, "silver": 2},
+]
+
+func smelt_yield(it: Dictionary) -> Dictionary:
+	var r := clampi(int(it["rar"]), 0, SMELT.size() - 1)
+	var y: Dictionary = SMELT[r].duplicate()
+	if String(it["slot"]) == "charm":
+		# accessories are mostly precious metal
+		y = {"stone": 1} if r < 2 else {"silver": r - 1}
+	elif String(it["slot"]) == "weapon":
+		y["wood"] = 1
+	var extra := int(floor(int(it.get("plus", 0)) / 3.0))
+	if extra > 0:
+		y["iron"] = int(y.get("iron", 0)) + extra
+	return y
+
+## Smelts a bag item; returns what it gave (empty if the id is not in the bag).
+func smelt(id: String) -> Dictionary:
+	for i in S["inv"].size():
+		var it: Dictionary = S["inv"][i]
+		if str(it["id"]) != id:
+			continue
+		var y := smelt_yield(it)
+		for k in y:
+			add_mat(k, int(y[k]))
+		for g in it.get("sock", []):
+			if String(g) != "":
+				add_gem(String(g))
+		S["inv"].remove_at(i)
+		return y
+	return {}
+
 func sell(id: String) -> void:
 	for i in S["inv"].size():
 		if str(S["inv"][i]["id"]) == id:
@@ -984,7 +1159,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "ctrl": ctrl}))
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "vib": vib_on, "stats": stats_on, "ctrl": ctrl}))
 	PlayGames.on_local_saved()
 
 func load_game() -> void:
@@ -997,6 +1172,8 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	sound_on = bool(d.get("sound", true))
+	vib_on = bool(d.get("vib", true))
+	stats_on = bool(d.get("stats", true))
 	var c = d.get("ctrl")
 	if typeof(c) == TYPE_DICTIONARY:
 		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
@@ -1005,6 +1182,9 @@ func load_game() -> void:
 	SkillWeb.migrate()
 	# victory poses for levels already reached
 	Emotes.sync_level()
+	# weapon wear: old saves start with no materials and fully repaired weapons
+	if S != null and typeof(S.get("mats")) != TYPE_DICTIONARY:
+		S["mats"] = {}
 	if S != null and not S["eq"].has("armor"):
 		for k in SLOT_ORDER:
 			if not S["eq"].has(k):

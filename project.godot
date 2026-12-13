@@ -19,6 +19,7 @@ Data="*res://scripts/data.gd"
 Sfx="*res://scripts/sfx.gd"
 Meta="*res://scripts/meta.gd"
 Ads="*res://scripts/ads.gd"
+Analytics="*res://scripts/analytics.gd"
 Social="*res://scripts/social.gd"
 Store="*res://scripts/store.gd"
 ButtonFx="*res://scripts/button_fx.gd"
@@ -27,7 +28,7 @@ PlayGames="*res://scripts/play_games.gd"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/GodotPlayGameServices/plugin.cfg")
+enabled=PackedStringArray("res://addons/GodotPlayGameServices/plugin.cfg", "res://addons/godotx_firebase/plugin.cfg")
 
 [display]
 

@@ -14,6 +14,17 @@ var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
 var over := false         # the fight is decided
+# Arena duels (Yahya): a VS intro, best of 3 rounds, each on a clock
+const ROUND_T := 60.0
+const ROUNDS_TO_WIN := 2
+var arena_mode := false
+var round_no := 1
+var wins_p := 0
+var wins_e := 0
+var intro_on := false    # the hero's Arena entrance clip is playing
+var fight_at := 0.0       # the fighters may act from this time (intro / round banners)
+var round_break := false  # between rounds: nobody acts
+var arena_ui: Control
 var autopilot := false    # a simple bot plays the hero (smoke test)
 var host: Node = null     # main.gd, to know when a window covers the battle
 var n := 1
@@ -38,6 +49,10 @@ var BAND := 40.0          # walkable depth below the ground line
 var t := 0.0
 var arrows: Array = []
 var sparks: Array = []
+var clash_t := -100.0
+var side_sign := 0.0
+const BODY_GAP := 22.0   # least distance between the two fighters' centres, in sprite pixels
+const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but not overlap
 var hills: Array = []
 var font: Font
 var revived := false
@@ -101,6 +116,234 @@ func _ready() -> void:
 	pl.add_child(pad)
 	font = load("res://assets/fonts/pixelify.woff2")
 
+## The hero's weapon shows its wear (dull, rusty, cracked when broken), and
+## gleams once in the first duel after a repair.
+
+var _shine_pending := false
+
+## Every frame: keep the wear look on the hero's weapon sprite (the rig can
+## rebuild its parts), and play the repair gleam once the rig is ready.
+func _weapon_tick() -> void:
+	if spr_p == null or spr_p.rig == null or not spr_p.rig.visible or Data.S == null or not spr_p.rig.parts.has("weapon"):
+		return
+	var w = Data.S["eq"].get("weapon")
+	if w == null:
+		return
+	# the blade gets bloody once the foe is badly hurt (bone shards on bosses)
+	if _live_stain == "" and not e.is_empty() and int(e["hp"]) < int(e["max"]) * 0.7:
+		_live_stain = "bones" if bool(e.get("boss", false)) else "blood"
+	var st := Data.weapon_state(w, _live_stain)
+	var drawn: bool = spr_p.rig.set_weapon_state(st)
+	_bloody = st == "blood"
+	_bony = st == "bones"
+	if _shine_pending:
+		_shine_pending = false
+		spr_p.rig.gleam_weapon(0.5)
+		Sfx.play("gem")
+		return
+	if spr_p.rig._gleam_tw != null and spr_p.rig._gleam_tw.is_running():
+		return
+	if drawn and st in ["worn", "broken", "repaired"]:
+		spr_p.rig.set_wear(1.0, false)   # the picture already shows it
+	else:
+		spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w) and not drawn)
+
+## Blood on the hero's blade: it trickles down the edge, gathers at the tip as a
+## swelling bead, falls as a teardrop, splashes in a little crown and leaves a
+## puddle that soaks into the ground.
+var _live_stain := ""
+var _bloody := false
+var drops: Array = []     # {s: run|hang|fall|land, k, p, vy, g, f0, side, t0}
+var _drop_t := 0.0
+const DRIP_RUN := 0.55    # seconds a trickle takes to reach the tip
+const DRIP_HANG := 0.35   # the bead swells at the tip this long
+const DRIP_G := 260.0     # fall gravity (game px/s², times the zoom)
+
+## A point on the hero's blade: f 0 = the grip, 1 = the tip; side nudges it to an edge.
+func _blade_pt(f: float, side := 0.0) -> Vector2:
+	var rig = _rig_of(p)
+	if rig == null:
+		return _tip(p)
+	var info: Dictionary = rig.parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+	var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+	var loc := a0 if a0.length() > a1.length() else a1
+	var q := loc * f + Vector2(sz.x * 0.18 * side, 0.0)
+	return to_local(spr_p.rig_point(spr.to_global(q)))
+
+func _drip_tick(delta: float) -> void:
+	_bone_tick(delta)
+	if _bloody and not p.is_empty() and float(p["hp"]) > 0.0:
+		_drop_t -= delta
+		if _drop_t <= 0.0:
+			_drop_t = randf_range(0.45, 0.9)
+			drops.append({"s": "run", "k": 0.0, "f0": randf_range(0.35, 0.6), "side": [-1.0, 1.0].pick_random(),
+				"p": Vector2.ZERO, "vy": 0.0, "g": 0.0, "t0": t})
+	var z := maxf(1.0, roundf(_sc()))
+	for d in drops:
+		match String(d["s"]):
+			"run":
+				d["k"] = float(d["k"]) + delta / DRIP_RUN
+				if float(d["k"]) >= 1.0:
+					d["s"] = "hang"
+					d["k"] = 0.0
+			"hang":
+				d["k"] = float(d["k"]) + delta / DRIP_HANG
+				d["p"] = _tip(p)
+				if float(d["k"]) >= 1.0:
+					d["s"] = "fall"
+					d["p"] = d["p"] + Vector2(0.0, 11.0 * z / 3.0)   # the bottom of the stretched bead
+					d["g"] = _upos(p).y + randf_range(-3.0, 3.0) * z
+					if d["p"].y >= float(d["g"]) - 2.0:
+						d["dead"] = true
+			"fall":
+				d["vy"] = float(d["vy"]) + DRIP_G * z * delta
+				d["p"] = d["p"] + Vector2(0.0, float(d["vy"]) * delta)
+				if d["p"].y >= float(d["g"]):
+					d["p"].y = float(d["g"])
+					d["s"] = "land"
+					d["t0"] = t
+			"land":
+				pass   # the puddle stays on the ground until the duel ends (Yahya)
+	drops = drops.filter(func(x): return not x.has("dead"))
+	# keep the newest puddles if a long duel leaves very many
+	var landed := drops.filter(func(x): return String(x["s"]) == "land")
+	if landed.size() > 80:
+		var old: Dictionary = landed[0]
+		drops.erase(old)
+
+const BLOOD_D := Color("#4a050b")
+const BLOOD_M := Color("#8e0e18")
+const BLOOD_B := Color("#b81822")
+const BLOOD_L := Color("#ff7468")
+
+## A square game pixel at the current zoom.
+func _bpx(ci: CanvasItem, q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
+	ci.draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
+
+## Yahya's Gemini drop sheet: 12 frames of 14x21 (bead 0-3, fall 4-5, splash
+## 6-8, puddle 9-11), drawn one sheet pixel per screen pixel.
+const DRIP_TEX := preload("res://assets/art/fx/blood_drip.png")
+const DRIP_FW := 14.0
+const DRIP_FH := 21.0
+const DRIP_GROUND := 18.0       # sheet row the splash and puddle sit on
+const DRIP_FALL_BOT := [14.0, 17.0]
+
+## Frame f with its sheet point (ax, ay) placed at q.
+func _drip_frame(ci: CanvasItem, f: int, q: Vector2, ay: float, a := 1.0) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var pos := (q - Vector2(7.0, ay) * k).round()
+	ci.draw_texture_rect_region(DRIP_TEX, Rect2(pos, Vector2(DRIP_FW, DRIP_FH) * k),
+		Rect2(f * DRIP_FW, 0.0, DRIP_FW, DRIP_FH), Color(1, 1, 1, a))
+
+func _paint_drops() -> void:
+	var ci: CanvasItem = self
+	var z := maxf(1.0, roundf(_sc()))
+	for d in drops:
+		# the splash plays on top; the puddle it leaves is drawn on the ground
+		# under the fighters (_draw_puddles)
+		if String(d["s"]) == "land" and t - float(d["t0"]) < 0.36:
+			_drip_frame(ci, 6 + int((t - float(d["t0"])) / 0.12), d["p"], DRIP_GROUND)
+	for d in drops:
+		var st := String(d["s"])
+		if st == "run":
+			# a thin trickle growing along the blade edge toward the tip
+			var f0 := float(d["f0"])
+			var f1 := f0 + (1.0 - f0) * float(d["k"])
+			var n := 10
+			for i in n + 1:
+				var f := lerpf(f0, f1, i / float(n))
+				_bpx(ci, _blade_pt(f, float(d["side"])).round(), z, BLOOD_M if i < n else BLOOD_B)
+		elif st == "hang":
+			# the bead swells at the tip, then stretches before it lets go
+			_drip_frame(ci, mini(3, int(float(d["k"]) * 4.0)), d["p"], 0.0)
+		elif st == "fall":
+			var fast := 1 if float(d["vy"]) > 90.0 * z else 0
+			_drip_frame(ci, 4 + fast, d["p"], DRIP_FALL_BOT[fast])
+
+## Puddles on the ground, under both fighters; they stay until the duel ends.
+func _draw_puddles() -> void:
+	for d in drops:
+		if String(d["s"]) != "land":
+			continue
+		var lt := t - float(d["t0"])
+		if lt >= 0.36:
+			_drip_frame(self, 9 if lt < 0.6 else 10, d["p"], DRIP_GROUND)
+
+## Bone shards (bone-crushing blade on bosses): they break off the blade with a
+## puff of dust, tumble down, bounce on the ground and stay there until the duel
+## ends. Yahya's Gemini sheet: 12 frames of 32x48 (break 0-1, tumble 2-5,
+## bounce 6-8, resting pieces 9-11). Like the blood, drawn behind the fighters.
+const BONE_TEX := preload("res://assets/art/fx/bone_shard.png")
+const BONE_FW := 32.0
+const BONE_FH := 48.0
+const BONE_MID := [20.0, 25.0, 30.0, 34.0]   # centre row of tumble frames 2-5
+const BONE_GROUND := 43.0
+var _bony := false
+var bones: Array = []      # {s: break|fall|land, p, vx, vy, g, t0, rest}
+var _bone_t := 0.0
+
+func _bone_tick(delta: float) -> void:
+	if _bony and not p.is_empty() and float(p["hp"]) > 0.0:
+		_bone_t -= delta
+		if _bone_t <= 0.0:
+			_bone_t = randf_range(0.7, 1.4)
+			bones.append({"s": "break", "p": _blade_pt(randf_range(0.5, 0.95), [-1.0, 1.0].pick_random()),
+				"vx": randf_range(-14.0, 14.0), "vy": randf_range(-30.0, -10.0), "g": 0.0, "t0": t,
+				"rest": randi_range(9, 11), "flip": randf() < 0.5})
+	var z := maxf(1.0, roundf(_sc()))
+	for b in bones:
+		match String(b["s"]):
+			"break":
+				if t - float(b["t0"]) > 0.2:
+					b["s"] = "fall"
+					b["t0"] = t
+					b["g"] = _upos(p).y + randf_range(-3.0, 4.0) * z
+			"fall":
+				b["vy"] = float(b["vy"]) + DRIP_G * z * delta
+				b["p"] = b["p"] + Vector2(float(b["vx"]) * z / 3.0, float(b["vy"])) * delta
+				if b["p"].y >= float(b["g"]):
+					b["p"].y = float(b["g"])
+					b["s"] = "land"
+					b["t0"] = t
+	if bones.size() > 60:
+		bones.remove_at(0)
+
+func _bone_frame(f: int, q: Vector2, ay: float, flip := false) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var sz := Vector2(BONE_FW, BONE_FH) * k
+	var pos := (q - Vector2(16.0, ay) * k).round()
+	var dst := Rect2(pos, sz)
+	if flip:
+		dst = Rect2(pos + Vector2(sz.x, 0.0), Vector2(-sz.x, sz.y))
+	draw_texture_rect_region(BONE_TEX, dst, Rect2(f * BONE_FW, 0.0, BONE_FW, BONE_FH))
+
+func _draw_bones() -> void:
+	for b in bones:
+		var lt := t - float(b["t0"])
+		var q: Vector2 = b["p"]
+		var fl := bool(b["flip"])
+		match String(b["s"]):
+			"break":
+				_bone_frame(0 if lt < 0.1 else 1, q, 8.0, fl)
+			"fall":
+				var f := int(lt / 0.07) % 4
+				_bone_frame(2 + f, q, BONE_MID[f], fl)
+			"land":
+				if lt < 0.3:
+					_bone_frame(6 + int(lt / 0.1), q, BONE_GROUND, fl)
+				else:
+					_bone_frame(int(b["rest"]), q, BONE_GROUND, fl)
+
+func _weapon_look() -> void:
+	var w = Data.S["eq"].get("weapon") if Data.S != null else null
+	if w != null and bool(w.get("shine", false)):
+		w.erase("shine")
+		_shine_pending = true
+
 func _mk_sprite() -> Puppet:
 	var s := Puppet.new()
 	s.z_index = 2
@@ -121,6 +364,8 @@ func start(foe: Dictionary) -> void:
 	var S = Data.S
 	n = int(foe["stage"])
 	turn_no = 1
+	side_sign = 0.0
+	clash_t = -100.0
 	log_lines = ["Stage %d: %s blocks the road." % [n, foe["name"]]]
 	p = _mk_unit({"name": S["name"], "cls": S["cls"], "hp": s["hp"], "atk": s["atk"], "def": s["def"], "crit": s["crit"],
 		"cd": s["cd"], "leech": s["leech"], "skill": s["skill"], "guardB": s["guard"], "start": s["start"],
@@ -156,10 +401,20 @@ func start(foe: Dictionary) -> void:
 	sparks.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
+	arena_ui = null
 	hero_tex = Look.hero_texture()
 	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	_weapon_look()
+	_live_stain = ""
+	_bloody = false
+	_bony = false
+	bones.clear()
+	drops.clear()
+	var w0 = Data.S["eq"].get("weapon")
+	if w0 != null:
+		w0.erase("stain")   # a fresh duel starts with a wiped blade
 	_layout()
 	p["x"] = roundf(AW * 0.5 - VW * 0.24)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -170,6 +425,32 @@ func start(foe: Dictionary) -> void:
 	e["cd_until"] = t + 1.1
 	_build_hills()
 	backdrop = Backdrops.pick()
+	arena_mode = int(e.get("arena", 0)) > 0
+	round_no = 1
+	wins_p = 0
+	wins_e = 0
+	round_break = false
+	fight_at = t
+	if arena_mode:
+		var hc := String(p["cls"])
+		if HeroIntro.has_intro(hc):
+			# the hero's own entrance clip first, then the VS screen
+			fight_at = t + 9999.0
+			intro_on = true
+			var lay := CanvasLayer.new()
+			lay.layer = 20  # above the HUD (10), under settings and ads
+			add_child(lay)
+			var hi := HeroIntro.new()
+			lay.add_child(hi)
+			hi.setup(hc, String(p["name"]), font)
+			hi.done.connect(func():
+				lay.queue_free()
+				intro_on = false
+				fight_at = t + 2.6
+				_arena_intro())
+		else:
+			fight_at = t + 2.6
+			_arena_intro()
 	# each duel ground has its own wind, blowing one way or the other
 	Rig.wind = float(backdrop.get("wind", 0.2)) * (1.0 if randf() < 0.5 else -1.0)
 	queue_redraw()
@@ -376,15 +657,19 @@ func _reach(u: Dictionary) -> float:
 	var sc := _sc()
 	match String(u["cls"]):
 		"shooters": return 999.0
-		"spears": return 25.0 * sc
-		"knight": return 22.0 * sc
-	return 19.0 * sc
+		"spears": return 28.0 * sc
+		"knight": return 25.0 * sc
+	return 24.0 * sc  # just past BODY_GAP: fighters kept apart still hit
 
 func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	var dy := absf(float(tg["y"]) - float(a["y"]))
 	if String(a["cls"]) == "shooters":
 		return dy <= DEPTH_HIT + 4.0
-	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 and dy <= DEPTH_HIT
+	# a boss is bigger and is kept further away (see _separate): his blows and
+	# the blows aimed at him reach that much further, or melee could never land
+	if bool(a.get("boss", false)) or bool(tg.get("boss", false)):
+		reach += BODY_GAP * 0.15 * _sc()
+	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 * _sc() and dy <= DEPTH_HIT
 
 func _gain(u: Dictionary, k: int) -> void:
 	u["en"] = clampi(int(u["en"]) + k, 0, 5)
@@ -470,16 +755,30 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 				tg["burn_d"] = maxi(1, int(round(di * 0.15)))
 				_float(tg, "Burn", Color(Data.ELEM["fire"]["c"]), false)
 				_fx("flame", tg)
+				if String(a["cls"]) == "shooters":
+					# a fire arrow leaves flames on the ground: it burns longer
+					tg["burn"] = 5
+					_fx("flame", tg, {}, "feet")
 			"ice":
 				if tg["en"] > 0:
 					tg["en"] -= 1
 				_float(tg, "Chilled", Color(Data.ELEM["ice"]["c"]), false)
 				_fx("frost", tg)
+				if String(a["cls"]) == "shooters":
+					# an ice arrow slows the foe: its next attack comes later
+					tg["cd_until"] = maxf(float(tg.get("cd_until", 0.0)), t) + 0.8
+					_float(tg, "Slowed", Color(Data.ELEM["ice"]["c"]), false)
 			"lightning":
 				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
 				tg["hp"] -= jolt
 				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
 				_fx("bolt", tg)
+				if String(a["cls"]) == "shooters" and tg["hp"] > 0:
+					# a lightning arrow jumps: the bolt strikes a second time
+					var j2 := mini(tg["hp"], maxi(1, int(round(di * 0.2))))
+					tg["hp"] -= j2
+					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
+					_fx("bolt", tg, {}, "feet")
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		a["hp"] -= th
@@ -491,6 +790,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if r["d"] == 0:
 		_float(tg, "Blocked", Color("#f2b03a"), false)
 		Sfx.play("block")
+		var ba: Dictionary = p if tg["side"] == "e" else e
+		if _clashes(ba, tg) and t - clash_t > 0.12:
+			_clash_at(_tip(tg))
 		return
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
@@ -528,6 +830,10 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (skill_hit or bool(r["crit"]) or frac > 0.2)
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
+	# phone buzz on heavy blows only; a blow on the hero is felt harder
+	if heavy and tg["hp"] > 0:
+		var hurt_me: bool = tg == p
+		Data.buzz(int(25.0 + frac * 90.0 + (20.0 if r["crit"] else 0.0) + (25.0 if hurt_me else 0.0)), 1.0 if hurt_me or r["crit"] else 0.6)
 	if tg["hp"] > 0:
 		if heavy or frac > 0.06:
 			_hitstop(clampf(0.03 + frac * 0.35 + (0.03 if r["crit"] else 0.0), 0.03, 0.12))
@@ -571,6 +877,256 @@ func _scroll_tick(delta: float, acting: bool) -> void:
 	var k := 1.0 - exp(-delta * (5.0 if acting else 3.0))
 	scroll = lerpf(scroll, want, k)
 
+# ---------------- Arena rounds ----------------
+## The round clock ran out: whoever has more of their life left takes it.
+func _round_timeout() -> void:
+	var fp := float(p["hp"]) / maxf(1.0, float(p["max"]))
+	var fe := float(e["hp"]) / maxf(1.0, float(e["max"]))
+	if fp >= fe:
+		e["hp"] = 0
+	else:
+		p["hp"] = 0
+	_banner("TIME!", Color("#ffd24a"), 0.9)
+	_check_end()
+
+## A round is decided but not the duel: a pause, both fighters back to full
+## life on their marks, then the next round's banner.
+func _next_round(won: bool) -> void:
+	round_break = true
+	e["zones"] = []
+	e["st"] = "recover"
+	await _wait(0.5)
+	_banner("ROUND WON" if won else "ROUND LOST", Color("#ffd24a") if won else Color("#ff6a5a"), 1.2)
+	_arena_pips()
+	await _wait(1.6)
+	round_no += 1
+	for u in [p, e]:
+		u["hp"] = int(u["max"])
+		u["dead"] = -1.0
+		u["mv"] = {}
+		u["bleed"] = 0
+		u["burn"] = 0
+		u["en"] = 2 + int(u["start"])
+		u["cool"] = {}
+		u["guard"] = false
+		u["hh"] = -100.0
+		u["hk"] = false
+	p["x"] = roundf(scroll + VW * 0.26)
+	e["x"] = roundf(scroll + VW * 0.74)
+	p["y"] = GY + roundf(BAND * 0.45)
+	e["y"] = p["y"]
+	p["face"] = 1.0
+	e["face"] = -1.0
+	e["st"] = "move"
+	e["cd_until"] = t + 1.6
+	kill_flash = -100.0
+	Engine.time_scale = ts_base
+	_banner("ROUND %d" % round_no, Color("#fff1cf"), 0.9)
+	fight_at = t + 1.2
+	round_break = false
+	changed.emit()
+	await _wait(1.0)
+	_banner("FIGHT!", Color("#ffd24a"), 0.6)
+
+## Screen-space arena overlay (round pips, clock, banners) on the float layer.
+func _arena_layer() -> Control:
+	if arena_ui == null or not is_instance_valid(arena_ui):
+		arena_ui = Control.new()
+		arena_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		arena_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		float_layer.add_child(arena_ui)
+		arena_ui.draw.connect(_draw_arena_ui)
+	return arena_ui
+
+func _arena_pips() -> void:
+	_arena_layer().queue_redraw()
+
+## The VS intro: both names slide in from the sides, a big VS pops between.
+func _arena_intro() -> void:
+	if VsScreen.has_art():
+		# Yahya's drawn VS screen: halves slam in, fighters and names, then the rounds
+		var vl := CanvasLayer.new()
+		vl.layer = 20
+		add_child(vl)
+		var v := VsScreen.new()
+		vl.add_child(v)
+		var face := ""
+		if Data.S != null and Data.S.get("look") is Dictionary:
+			face = String((Data.S["look"] as Dictionary).get("face", ""))
+		v.setup(String(p["name"]), String(p["cls"]), face, String(e["name"]), String(e["cls"]), font)
+		v.done.connect(func():
+			vl.queue_free()
+			if not active or not arena_mode:
+				return
+			_banner("ROUND 1", Color("#fff1cf"), 0.35)
+			await get_tree().create_timer(0.5).timeout
+			if active and arena_mode and round_no == 1:
+				_banner("FIGHT!", Color("#ffd24a"), 0.5))
+		return
+	var lay := _arena_layer()
+	var vs := get_viewport().get_visible_rect().size
+	var cy := vs.y * 0.3
+	var mk := func(txt: String, col: Color, size: int) -> Label:
+		var l := Label.new()
+		l.text = txt
+		l.add_theme_font_override("font", font)
+		l.add_theme_font_size_override("font_size", size)
+		l.add_theme_color_override("font_color", col)
+		l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+		l.add_theme_constant_override("outline_size", 8)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size = Vector2(vs.x, 40)
+		lay.add_child(l)
+		return l
+	var a: Label = mk.call(String(p["name"]), Color("#8fd0ff"), 26)
+	var b: Label = mk.call(String(e["name"]), Color("#ff8a7a"), 26)
+	var v: Label = mk.call("VS", Color("#ffd24a"), 54)
+	a.position = Vector2(-vs.x, cy - 54)
+	b.position = Vector2(vs.x, cy + 40)
+	v.position = Vector2(0, cy - 12)
+	v.pivot_offset = Vector2(vs.x * 0.5, 30)
+	v.scale = Vector2(3, 3)
+	v.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(a, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(v, "scale", Vector2.ONE, 0.3).set_delay(0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(v, "modulate:a", 1.0, 0.15).set_delay(0.3)
+	tw.chain().tween_interval(1.0)
+	tw.chain().tween_callback(func():
+		Sfx.play("crit")
+		shake = maxf(shake, 4.0))
+	tw.chain().set_parallel(true)
+	for l in [a, b, v]:
+		tw.tween_property(l, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(func():
+		for l in [a, b, v]:
+			l.queue_free()
+		_banner("ROUND 1", Color("#fff1cf"), 0.6))
+	await get_tree().create_timer(2.2).timeout
+	if active and arena_mode and round_no == 1:
+		_banner("FIGHT!", Color("#ffd24a"), 0.5)
+
+## A big centred word that pops in and fades (ROUND 2, FIGHT!, TIME!).
+func _banner(txt: String, col: Color, hold: float) -> void:
+	# Yahya's drawn words take over ROUND n and FIGHT!
+	if txt.begins_with("ROUND ") and txt.substr(6).is_valid_int() and ResourceLoader.exists("res://assets/art/ui/round_%s.png" % txt.substr(6)):
+		_round_art(int(txt.substr(6)), hold)
+		return
+	if txt == "FIGHT!" and ResourceLoader.exists("res://assets/art/ui/fight.png"):
+		_fight_art(hold)
+		return
+	var lay := _arena_layer()
+	var vs := get_viewport().get_visible_rect().size
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 46)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	l.add_theme_constant_override("outline_size", 9)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size = Vector2(vs.x, 60)
+	l.position = Vector2(0, vs.y * 0.3)
+	l.pivot_offset = Vector2(vs.x * 0.5, 30)
+	l.scale = Vector2(2.2, 2.2)
+	l.modulate.a = 0.0
+	lay.add_child(l)
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 1.0, 0.12)
+	tw.chain().tween_interval(hold)
+	tw.chain().tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.chain().tween_callback(l.queue_free)
+
+func _art_rect(path: String, w: float) -> TextureRect:
+	var tex: Texture2D = load(path)
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.size = Vector2(w, w * float(tex.get_height()) / float(tex.get_width()))
+	r.pivot_offset = r.size * 0.5
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arena_layer().add_child(r)
+	return r
+
+## ROUND slides in from the left, its gold numeral slams down beside it.
+func _round_art(n: int, hold: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var word := _art_rect("res://assets/art/ui/round_word.png", minf(vs.x * 0.58, 260.0))
+	var num := _art_rect("res://assets/art/ui/round_%d.png" % n, 0.0)
+	var nh := word.size.y * 1.5
+	var nt: Texture2D = num.texture
+	num.size = Vector2(nh * float(nt.get_width()) / float(nt.get_height()), nh)
+	num.pivot_offset = num.size * 0.5
+	var gap := 8.0
+	var x0 := (vs.x - word.size.x - gap - num.size.x) * 0.5
+	var cy := vs.y * 0.33
+	word.position = Vector2(-word.size.x, cy - word.size.y * 0.5)
+	num.position = Vector2(x0 + word.size.x + gap, cy - num.size.y * 0.5)
+	num.scale = Vector2(3.0, 3.0)
+	num.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(word, "position:x", x0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(true)
+	tw.chain().tween_property(num, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.tween_property(num, "modulate:a", 1.0, 0.1)
+	tw.chain().tween_callback(func():
+		Sfx.play("block")
+		shake = maxf(shake, 3.0))
+	tw.chain().tween_interval(hold)
+	tw.chain().set_parallel(true)
+	tw.tween_property(word, "modulate:a", 0.0, 0.22)
+	tw.tween_property(num, "modulate:a", 0.0, 0.22)
+	tw.tween_property(word, "position:x", x0 - 30.0, 0.22)
+	tw.chain().tween_callback(func():
+		word.queue_free()
+		num.queue_free())
+
+## FIGHT! crashes onto the screen with a shake, then bursts outward and fades.
+func _fight_art(hold: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var f := _art_rect("res://assets/art/ui/fight.png", minf(vs.x * 0.86, 380.0))
+	f.position = Vector2((vs.x - f.size.x) * 0.5, vs.y * 0.33 - f.size.y * 0.5)
+	f.scale = Vector2(2.6, 2.6)
+	f.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(f, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.tween_property(f, "modulate:a", 1.0, 0.1)
+	tw.chain().tween_callback(func():
+		Sfx.play("crit")
+		shake = maxf(shake, 7.0))
+	tw.chain().tween_property(f, "scale", Vector2(1.06, 1.06), 0.08)
+	tw.chain().tween_property(f, "scale", Vector2.ONE, 0.1)
+	tw.chain().tween_interval(hold)
+	tw.chain().set_parallel(true)
+	tw.tween_property(f, "scale", Vector2(1.35, 1.35), 0.22)
+	tw.tween_property(f, "modulate:a", 0.0, 0.22)
+	tw.chain().tween_callback(f.queue_free)
+
+## Round pips under the menu button and the round clock.
+func _draw_arena_ui() -> void:
+	if not arena_mode or p.is_empty():
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var cx := vs.x * 0.5
+	var y := 104.0
+	var left := ROUND_T if t < fight_at else maxf(0.0, ROUND_T - (t - fight_at))
+	var txt := "%d" % int(ceil(left))
+	var col := Color("#ff6a5a") if left <= 10.0 else Color("#fff1cf")
+	arena_ui.draw_string_outline(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, 6, Color("#0b0e14"))
+	arena_ui.draw_string(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, col)
+	for i in ROUNDS_TO_WIN:
+		var lp := Vector2(cx - 26 - i * 12, y + 10)
+		var rp := Vector2(cx + 26 + i * 12, y + 10)
+		arena_ui.draw_circle(lp, 4.5, Color("#0b0e14"))
+		arena_ui.draw_circle(rp, 4.5, Color("#0b0e14"))
+		arena_ui.draw_circle(lp, 3.2, Color("#ffd24a") if wins_p > i else Color("#4a3a2a"))
+		arena_ui.draw_circle(rp, 3.2, Color("#ffd24a") if wins_e > i else Color("#4a3a2a"))
+
 ## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
 	var pos := _upos(u)
@@ -605,6 +1161,7 @@ func _hit_tint(ft: float, dead: float) -> Color:
 ## Killing blow: white flash, heavy shake and a moment of slow motion.
 func _slowmo() -> void:
 	kill_flash = t
+	Data.buzz(140, 1.0)
 	shake = 9.0
 	# close in on the fallen fighter while time crawls
 	var dn: Dictionary = e if e["hp"] <= 0 else p
@@ -786,7 +1343,24 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			break
 		var pa := _upos(a)
 		var pt := _upos(tg)
-		if c == "shooters":
+		if c == "shooters" and act == "heavy" and a["side"] == "p":
+			# charged shot: draw and hold the bow while the button is held
+			# (at least a short draw); the longer the draw, the harder and the
+			# more it pierces
+			var chg := await _charge_draw(a, tg)
+			mult *= 1.0 + 0.8 * chg
+			ig = ig or chg >= 0.6
+			pa = _upos(a)
+			pt = _upos(tg)
+			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
+			arrows.append(car)
+			Sfx.play("bow")
+			if chg >= 0.6:
+				_fx_at("beam", car["a"], {"pal": "jade", "dir": dir, "to": (car["b"] - car["a"]) / sc})
+				shake = maxf(shake, 4.0)
+				_float(a, "Full draw!", Color("#9ff0d4"), true)
+			await _wait(float(car["d"]))
+		elif c == "shooters":
 			# draw and loose (Rig bow shot: the string leaves the hand at k 0.6)
 			a["ld"] = 0.0
 			a["lunge"] = t
@@ -876,6 +1450,8 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if c == "shooters" and a["side"] == "p" and act == "strike" and r["d"] > 0:
+				await _stuck_arrow(a, tg)
 			if act == "strike" and r["d"] > 0:
 				var ex: int = await _trait_strike(a, tg, mult, ig, dir)
 				dealt += ex
@@ -953,6 +1529,8 @@ func _move_hits(a: Dictionary, tg: Dictionary, mv: Dictionary) -> bool:
 			return adx <= reach * 1.9 and dxs > -4.0 and dy <= DEPTH_HIT * 1.4
 		"twirl":
 			return adx <= reach * 1.6 and dy <= DEPTH_HIT * 1.5
+		"combo":
+			return adx <= reach * 1.8 and dxs > -4.0 and dy <= DEPTH_HIT * 1.5
 	return _in_reach(a, tg, reach)
 
 ## Interrupt the foe: its wind-up is cancelled and it stands dazed for s seconds.
@@ -986,9 +1564,11 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
 	cam_actor = a
-	if kind == "charge" or kind == "twirl":
+	if kind == "charge" or kind == "twirl" or kind == "combo":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
+		elif kind == "combo":
+			await _combo_move(a, tg, mv, mult)
 		else:
 			await _twirl_move(a, tg, mv, mult)
 		a["el"] = old_el
@@ -997,6 +1577,8 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		return
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
+	if String(a["cls"]) == "shooters" and pose_n == "thrust":
+		pose_n = "attack"  # an archer shoots the beam from the drawn bow, not a lance thrust
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
 	a["trail"] = {"pal": pal, "w": {"arc": 6.0, "rise": 5.0, "slam": 5.0, "spin": 4.0, "dash": 4.0, "thrust": 4.0}.get(kind, 3.0), "pts": []}
 	Sfx.play(_swing(a))
@@ -1017,6 +1599,18 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		if step > 0.0:
 			_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
 			await _wait(0.1)
+	if kind == "sky" and String(a["cls"]) == "shooters":
+		# arrow rain: shoot up, a red zone marks where the arrows fall, then they land
+		a["mp"] = {"n": "cast", "t0": t, "d": 0.4}
+		Sfx.play("bow")
+		for rz in 3:
+			_fx("ring", tg, {"c": "#ff4a4a", "life": 0.3}, "feet")
+			await _wait(0.2)
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			a["el"] = old_el
+			a["mp"] = {}
+			cur_act = ""
+			return
 	# one long pose for a spin, one swing per hit for the rest
 	var swing := 0.38 if hits == 1 else 0.26
 	if kind == "spin":
@@ -1148,6 +1742,108 @@ func _twirl_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> 
 			_float(tg, "Miss", Color("#9aa3b5"), false)
 	await _wait(TWIRL_T * (1.0 - done))
 
+## Azure Wrath (store move, Moves.SHOP): the sword chain in blue light - a
+## crescent chop with a star burst, a rising cut, a leaping smash that stuns -
+## then the sword is thrown, spins in a ring of light on the foe (three hits)
+## and flies back to the hand. Original move, inspired by Yahya's reference GIF.
+const THROW_OUT := 0.26
+const THROW_HOLD := 0.66
+const THROW_BACK := 0.26
+func _combo_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
+	var sc := _sc()
+	var pal := String(mv["fx"])
+	var col := "#" + Moves.color(String(mv["id"])).to_html(false)
+	a["mp"] = {}
+	a["trail"] = {"pal": pal, "w": 6.0, "pts": [], "basic": true}
+	var dir := _dir_to(a, tg)
+	var gap := absf(float(tg["x"]) - float(a["x"]))
+	var step := clampf(gap - _reach(a) * 0.8, 0.0, 14.0 * sc)
+	if step > 0.0:
+		_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
+		await _wait(0.1)
+	# 1-3: chop, rising cut, leaping smash (the rig's sword chain)
+	for n in 3:
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		dir = _dir_to(a, tg)
+		a["face"] = dir
+		a["ld"] = (8.0 if n == 2 else 5.0) * sc
+		a["ldur"] = 0.34
+		_set_swing(a, n)
+		a["lunge"] = t
+		a["trail"] = {"pal": pal, "w": 6.0, "pts": [], "basic": true}
+		Sfx.play(_swing(a))
+		await _wait(0.17)
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			return
+		var tip := _tip(a)
+		match n:
+			0:
+				_fx_at("crescent", tip + Vector2(-dir * 14.0 * sc, 0.0), {"pal": pal, "dir": dir})
+				_fx("burst", tg, {"c": col})
+			1:
+				_fx_at("rise", tip + Vector2(-dir * 4.0 * sc, 10.0 * sc), {"pal": pal, "dir": dir})
+			2:
+				_dust(a, 1.0, 8)
+				_dust(a, -1.0, 8)
+				_fx("ring", a, {"c": col}, "feet")
+				_fx_at("crescent", tip + Vector2(-dir * 10.0 * sc, -6.0 * sc), {"pal": pal, "up": true, "dir": dir})
+				_fx("frost", tg)
+				shake = maxf(shake, 6.0)
+		if _move_hits(a, tg, mv):
+			var r := _dmg(a, tg, mult * (1.3 if n == 2 else 1.0), n == 2)
+			_impact(tg, r)
+			if n == 2 and r["d"] > 0:
+				_stun(tg, float(mv.get("stun", 0.8)))
+		else:
+			_float(tg, "Miss", Color("#9aa3b5"), false)
+		await _wait(0.2)
+	if tg["hp"] <= 0 or a["hp"] <= 0:
+		return
+	# 4: the throw - the sword leaves the hand, spins on the foe, comes back
+	var rig = _rig_of(a)
+	var spr: Sprite2D = null
+	var tex: Texture2D = null
+	var reg := Rect2()
+	var ln := 24.0 * sc
+	var from := _tip(a)
+	if rig != null and String(rig.kind) == "sword":
+		spr = rig.parts["weapon"]["spr"]
+		tex = spr.texture
+		if tex != null:
+			reg = spr.region_rect if spr.region_enabled else Rect2(Vector2.ZERO, tex.get_size())
+			var sp: Puppet = spr_p if a["side"] == "p" else spr_e
+			var grip := to_local(sp.rig_point(spr.global_position))
+			ln = clampf(grip.distance_to(from) * 1.25, 14.0 * sc, 40.0 * sc)
+			from = grip.lerp(from, 0.5)
+	dir = _dir_to(a, tg)
+	a["face"] = dir
+	a["mp"] = {"n": "cast", "t0": t, "d": 0.34}
+	Sfx.play("dodge")
+	await _wait(0.1)
+	var tp := _upos(tg)
+	var to := Vector2(tp.x, tp.y - 18.0 * tp.z)
+	if spr != null:
+		spr.visible = false
+	vfx.spawn("throwblade", from, sc, {"pal": pal, "dir": dir, "tex": tex, "reg": reg, "len": ln, "a": from, "b": to,
+		"g": tp.y - sc, "sc": sc, "out": THROW_OUT, "hold": THROW_HOLD, "back": THROW_BACK,
+		"life": THROW_OUT + THROW_HOLD + THROW_BACK})
+	var done := 0.0
+	for hk in [THROW_OUT + 0.06, THROW_OUT + 0.3, THROW_OUT + 0.56]:
+		await _wait(hk - done)
+		done = hk
+		if tg["hp"] > 0 and a["hp"] > 0:
+			Sfx.play(_swing(a))
+			shake = maxf(shake, 3.0)
+			var r := _dmg(a, tg, mult * 0.8, true)
+			_impact(tg, r)
+	await _wait(THROW_OUT + THROW_HOLD + THROW_BACK - done)
+	# caught again
+	if spr != null and is_instance_valid(spr):
+		spr.visible = true
+	if a["hp"] > 0:
+		_fx_at("burst", from, {"c": col})
+
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
 	vfx.spawn(kind, pos, _sc(), opts)
@@ -1183,6 +1879,109 @@ func _tip(u: Dictionary) -> Vector2:
 		return to_local(sp.rig_point(spr.to_global(loc)))
 	var pos := _upos(u)
 	return Vector2(pos.x + float(u["face"]) * 12.0 * pos.z, pos.y - 20.0 * pos.z)
+
+## Both ends of a fighter's weapon as drawn: [grip end, tip], or [] without a rig.
+func _blade(u: Dictionary) -> Array:
+	var rig = _rig_of(u)
+	if rig == null:
+		return []
+	var info: Dictionary = rig.parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+	var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+	var sp: Puppet = spr_p if u["side"] == "p" else spr_e
+	var g := to_local(sp.rig_point(spr.to_global(a1 if a0.length() > a1.length() else a0)))
+	return [g, _tip(u)]
+
+## Metal on metal: only sword on sword, or sword on hammer, throws sparks (Yahya).
+func _clashes(a: Dictionary, b: Dictionary) -> bool:
+	var ra = _rig_of(a)
+	var rb = _rig_of(b)
+	if ra == null or rb == null:
+		return false
+	var ka := String(ra.kind)
+	var kb := String(rb.kind)
+	return (ka == "sword" and (kb == "sword" or kb == "hammer")) or (kb == "sword" and ka == "hammer")
+
+## Is this fighter swinging right now (basic blow, move or wind-up)?
+func _swinging(u: Dictionary) -> bool:
+	var k: float = (t - float(u["lunge"])) / float(u.get("ldur", 0.34))
+	if k >= 0.15 and k < 0.9:
+		return true
+	if not (u.get("mp", {}) as Dictionary).is_empty():
+		return true
+	return String(u.get("st", "")) == "wind"
+
+## A shower of bright sparks where two blades meet, with a ring of steel.
+func _clash_at(pt: Vector2) -> void:
+	clash_t = t
+	var sc := _sc()
+	for i in 18:
+		var a := randf_range(-PI, 0.0) if i % 3 else randf_range(0.0, PI)
+		var sp := randf_range(1.2, 3.6) * sc / 3.0
+		sparks.append({"p": pt, "v": Vector2(cos(a), sin(a)) * sp, "l": randi_range(12, 26), "c": Color("#fff6c8") if i % 2 else Color("#ffc23a")})
+	_fx_at("burst", pt, {"c": "#fff2b0"})
+	Sfx.play("block")
+	shake = maxf(shake, 2.0)
+
+## Watch both blades every frame: when they cross mid-swing, sparks fly.
+func _clash_tick() -> void:
+	if t - clash_t < 0.28 or p["hp"] <= 0 or e["hp"] <= 0 or not _clashes(p, e):
+		return
+	if not (_swinging(p) or _swinging(e)):
+		return
+	if absf(float(p["y"]) - float(e["y"])) > DEPTH_HIT * 1.5:
+		return
+	var bp := _blade(p)
+	var be := _blade(e)
+	if bp.is_empty() or be.is_empty():
+		return
+	var q: PackedVector2Array = Geometry2D.get_closest_points_between_segments(bp[0], bp[1], be[0], be[1])
+	if q.size() == 2 and q[0].distance_to(q[1]) <= 2.5 * _sc():
+		_clash_at((q[0] + q[1]) * 0.5)
+
+## No part of one fighter's body may sink into the other's (Yahya): in the same
+## depth lane they keep at least BODY_GAP apart and never pass through.
+func _separate() -> void:
+	if p.is_empty() or e.is_empty():
+		return
+	var dx := float(e["x"]) - float(p["x"])
+	if absf(float(p["y"]) - float(e["y"])) >= DEPTH_HIT:
+		if absf(dx) > 0.5:
+			side_sign = signf(dx)
+		return
+	if side_sign == 0.0:
+		side_sign = signf(dx) if absf(dx) > 0.5 else 1.0
+	var gap := BODY_GAP * _sc() * (1.15 if e["boss"] else 1.0)
+	var have := dx * side_sign
+	if have >= gap:
+		return
+	var need := gap - have
+	# whoever is rushing in is the one stopped; otherwise both give way
+	var pm := not (p["mv"] as Dictionary).is_empty() and signf((p["mv"]["b"] as Vector2).x - float(p["x"])) == side_sign
+	var em := not (e["mv"] as Dictionary).is_empty() and signf((e["mv"]["b"] as Vector2).x - float(e["x"])) == -side_sign
+	var kp := 0.5
+	if e["boss"] or (pm and not em):
+		kp = 1.0
+	elif em and not pm:
+		kp = 0.0
+	if pm:
+		p["mv"] = {}
+	if em:
+		e["mv"] = {}
+	var np := _clamp_pos(Vector2(float(p["x"]) - side_sign * need * kp, float(p["y"])))
+	var ne := _clamp_pos(Vector2(float(e["x"]) + side_sign * need * (1.0 - kp), float(e["y"])))
+	# a wall stops one: the other takes the rest
+	var short := gap - (ne.x - np.x) * side_sign
+	if short > 0.01:
+		if absf(np.x - (float(p["x"]) - side_sign * need * kp)) > 0.01:
+			ne = _clamp_pos(Vector2(ne.x + side_sign * short, ne.y))
+		else:
+			np = _clamp_pos(Vector2(np.x - side_sign * short, np.y))
+	p["x"] = np.x
+	e["x"] = ne.x
 
 ## The hero's worn Crown Treasury weapon effect ("" for none or for the foe).
 func _wfx(u: Dictionary) -> String:
@@ -1543,8 +2342,16 @@ func _status_tick() -> void:
 			_check_end()
 
 func _check_end() -> void:
-	if over or p.is_empty() or (e["hp"] > 0 and p["hp"] > 0):
+	if over or round_break or p.is_empty() or (e["hp"] > 0 and p["hp"] > 0):
 		return
+	if arena_mode:
+		if e["hp"] <= 0:
+			wins_p += 1
+		else:
+			wins_e += 1
+		if wins_p < ROUNDS_TO_WIN and wins_e < ROUNDS_TO_WIN:
+			_next_round(e["hp"] <= 0)
+			return
 	over = true
 	e["zones"] = []
 	e["st"] = "recover"
@@ -1610,7 +2417,62 @@ func _slide() -> void:
 	await _wait(SLIDE_T * 0.12)
 	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
 	await _wait(SLIDE_T * 0.88)
+	if String(p["cls"]) == "shooters" and e["hp"] > 0 and p["hp"] > 0:
+		await _slide_shot()
 	busy = false
+
+## Shooters: the slide ends with an arrow loosed back at the foe (leap away and shoot).
+func _slide_shot() -> void:
+	var dir := _dir_to(p, e)
+	p["face"] = dir
+	p["ld"] = 0.0
+	p["ldur"] = 0.34
+	p["lunge"] = t
+	await _wait(0.34 * 0.6)
+	var pa := _upos(p)
+	var pt := _upos(e)
+	arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+	Sfx.play("bow")
+	await _wait(0.2)
+	if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 6.0:
+		_impact(e, _dmg(p, e, 0.7, false))
+
+## Shooters' charged shot: hold the drawn bow while Heavy is held (0.35 s at
+## least, 1.2 s for a full draw). Returns the charge, 0..1.
+const CHARGE_FULL := 1.2
+func _charge_draw(a: Dictionary, tg: Dictionary) -> float:
+	a["ld"] = 0.0
+	a["ldur"] = 0.34
+	a["lunge"] = t
+	await _wait(0.34 * 0.5)
+	var c0 := t
+	var chg := 0.0
+	while a["hp"] > 0 and tg["hp"] > 0 and t - c0 < CHARGE_FULL:
+		var holding := pad != null and bool(pad.call("is_held", "heavy"))
+		if t - c0 >= 0.35 and not holding:
+			break
+		a["lunge"] = t - 0.34 * 0.5  # hold the full draw
+		chg = clampf((t - c0) / CHARGE_FULL, 0.0, 1.0)
+		var tp := _tip(a)
+		if randf() < 0.5:
+			sparks.append({"p": tp + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2(randf_range(-0.4, 0.4), randf_range(-0.8, -0.1)), "l": randi_range(8, 14), "c": Color("#9ff0d4") if randf() < 0.6 else Color("#ffffff")})
+		await get_tree().process_frame
+	a["lunge"] = t - 0.34 * 0.6  # loose
+	return chg
+
+## Shooters' stuck arrows: each Strike arrow stays in the foe; the third bursts.
+func _stuck_arrow(a: Dictionary, tg: Dictionary) -> void:
+	tg["stuck"] = int(tg.get("stuck", 0)) + 1
+	if int(tg["stuck"]) < 3 or tg["hp"] <= 0:
+		return
+	tg["stuck"] = 0
+	await _wait(0.12)
+	if tg["hp"] <= 0:
+		return
+	_fx("burst", tg, {"c": "#4fd6b0"})
+	shake = maxf(shake, 4.0)
+	_float(tg, "Burst!", Color("#9ff0d4"), true)
+	_impact(tg, _dmg(a, tg, 0.9, true))
 
 ## Slides from _move_to.
 func _move_tick() -> void:
@@ -1739,7 +2601,11 @@ func _process(delta: float) -> void:
 		return
 	_win_cam()
 	cam.offset = (sk + punch).round()
-	if not over and p["hp"] > 0 and e["hp"] > 0:
+	if arena_mode and arena_ui != null and is_instance_valid(arena_ui):
+		arena_ui.queue_redraw()
+	if arena_mode and not over and not round_break and t >= fight_at and t - fight_at > ROUND_T:
+		_round_timeout()
+	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
 		_status_tick()
@@ -1747,6 +2613,7 @@ func _process(delta: float) -> void:
 		p["moving"] = false
 		e["moving"] = false
 	_move_tick()
+	_separate()
 	for pair in [[p, spr_p], [e, spr_e]]:
 		var u: Dictionary = pair[0]
 		var s: Puppet = pair[1]
@@ -1784,6 +2651,8 @@ func _process(delta: float) -> void:
 			mk = (t - float(mp["t0"])) / float(mp["d"])
 			if mk >= 1.0:
 				mk = -1.0
+		if u["side"] == "p":
+			_weapon_tick()
 		# puppet animation: what is this unit doing right now?
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:
@@ -1833,17 +2702,26 @@ func _process(delta: float) -> void:
 			s.pose("walk", 0.0, t)
 		else:
 			s.pose("idle", 0.0, t + (0.5 if u["side"] == "e" else 0.0))
+		# a lunge or move pose never pushes the body into the other fighter
+		if other["hp"] > 0 and absf(float(other["y"]) - float(u["y"])) < DEPTH_HIT and dx * f != 0.0:
+			var toward := signf(float(other["x"]) - float(u["x"]))
+			if signf(dx * f) == toward:
+				var room := maxf(0.0, absf(float(other["x"]) - float(u["x"])) - VIS_GAP * sc)
+				dx = signf(dx) * minf(absf(dx), room)
 		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
 		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = _hit_tint(t - float(u["flash"]), dead)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
+	if not over and not round_break:
+		_clash_tick()
 	for sp in sparks:
 		sp["p"] = sp["p"] + sp["v"]
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
+	_drip_tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
@@ -1866,6 +2744,10 @@ func _draw() -> void:
 		else:
 			_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
+	# blood is always behind the fighters and their effects (Yahya)
+	_draw_puddles()
+	_paint_drops()
+	_draw_bones()
 	if SHOW_ZONES:
 		_draw_zones()
 	_draw_units()
@@ -1980,6 +2862,7 @@ func _draw_units() -> void:
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
 
+
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
 const ARROW_STICK := 0.4
 const ARROW_ARC := 12.0
@@ -1997,6 +2880,10 @@ func _draw_arrow(ar: Dictionary) -> void:
 	var dur: float = ar["d"]
 	var k := minf(1.0, age / dur)
 	var q := _arrow_at(ar, k)
+	if float(ar.get("glow", 0.0)) > 0.0 and age <= dur:
+		var gl := float(ar["glow"])
+		draw_circle(q, 3.0 + gl * 5.0, Color(0.31, 0.84, 0.69, 0.35))
+		draw_circle(q, 1.5 + gl * 2.5, Color(0.84, 1.0, 0.95, 0.85))
 	var span: Vector2 = ar["b"] - ar["a"]
 	var tg := (span + Vector2(0, -ARROW_ARC * PI * cos(k * PI))).normalized()
 	var al := 1.0
@@ -2020,12 +2907,36 @@ func _draw_arrow(ar: Dictionary) -> void:
 				draw_line(a0, a1, Color(fp[1], 0.15 + 0.12 * float(i)), 1.0)
 			else:
 				draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	# Yahya's arrow drawn in 8 directions: pick the nearest, so the pixels stay crisp
+	var ang := tg.angle()
+	var idx := posmod(int(roundf(ang / (PI / 4.0))), 8)
+	var tx := _arrow_tex(idx)
+	if tx != null:
+		var c := q - tg * ARROW_LEN * 0.5
+		var rest := 0.0
+		if age > dur:
+			rest = ang - float(idx) * PI / 4.0  # the wag turns the sprite a little
+		draw_set_transform(c, wrapf(rest, -PI, PI))
+		draw_texture_rect(tx, Rect2(-ARROW_BOX * 0.5, -ARROW_BOX * 0.5, ARROW_BOX, ARROW_BOX), false, Color(1, 1, 1, al))
+		draw_set_transform(Vector2.ZERO)
+		return
 	var tail := q - tg * 9.0
 	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
 	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
 	var sd := Vector2(-tg.y, tg.x)
 	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
 	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
+
+const ARROW_LEN := 11.0   # tip to nock, in field pixels
+const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
+var _arrow_texs: Array = []
+
+func _arrow_tex(i: int) -> Texture2D:
+	if _arrow_texs.is_empty():
+		for k in 8:
+			var path := "res://assets/art/fx/arrow_%d.png" % k
+			_arrow_texs.append(load(path) if ResourceLoader.exists(path) else null)
+	return _arrow_texs[i]
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:

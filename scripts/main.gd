@@ -46,6 +46,7 @@ var panel := ""
 var last_gold := -1
 var fx_panel := ""
 var sel := ""
+var smith_tab := "forge"   # Blacksmith window tab: forge | repair
 var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
 var draft_name := ""
@@ -105,6 +106,36 @@ func _ready() -> void:
 		_result_frames()
 	elif "--intro-shots" in args:
 		_intro_shots()
+	elif "--tutorial-shots" in args:
+		_tutorial_shots()
+	elif "--smith-shots" in args:
+		_smith_shots()
+	elif "--shop-shots" in args:
+		_shop_shots()
+	elif "--skills-shots" in args:
+		_skills_shots()
+	elif "--bag-shots" in args:
+		_bag_shots()
+	elif "--armory-shots" in args:
+		_armory_shots()
+	elif "--arena-shots" in args:
+		_arena_shots()
+	elif "--map-shots" in args:
+		_map_shots()
+	elif "--daily-shots" in args:
+		_daily_shots()
+	elif "--event-shots" in args:
+		_event_shots()
+	elif "--chat-shots" in args:
+		_chat_shots()
+	elif "--style-shots" in args:
+		_style_shots()
+	elif "--replay-shots" in args:
+		_replay_shots()
+	elif "--repair-shots" in args:
+		_repair_shots()
+	elif "--moves-lesson-shots" in args:
+		_moves_lesson_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -594,11 +625,129 @@ func set_view(v: String) -> void:
 			Meta.refresh_day()
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
+			_maybe_lessons()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
 	if came:
 		_side_entrance.call_deferred()
+
+## After the first win, Sir Alden shows the Blacksmith once (scripts/smith_tutorial.gd).
+func _maybe_smith_lesson() -> void:
+	var st: GDScript = load("res://scripts/smith_tutorial.gd")
+	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## Sir Alden's village lessons, in order: each starts only when its turn has come.
+func _maybe_lessons() -> void:
+	_maybe_smith_lesson()
+	_maybe_shop_lesson()
+	_maybe_skills_lesson()
+	_maybe_bag_lesson()
+	_maybe_armory_lesson()
+	_maybe_arena_lesson()
+	_maybe_map_lesson()
+	_maybe_daily_lesson()
+	_maybe_lesson("event_tutorial", "should_run_event")
+	_maybe_lesson("chat_tutorial", "should_run_chat")
+	_maybe_lesson("repair_tutorial", "should_run_repair")
+	_maybe_lesson("style_tutorial", "should_run_style")
+	_maybe_lesson("moves_tutorial", "should_run_moves")
+
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves"]
+
+## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
+func _replay_lessons() -> void:
+	for f in LESSON_FLAGS:
+		Data.S.erase(f)
+	Data.save_game()
+	close_win()
+	toast("Sir Alden will show you around the village again.")
+	_maybe_lessons()
+
+## Adds scripts/<file>.gd as a lesson when its check passes and no other lesson is on.
+func _maybe_lesson(file: String, check: String) -> void:
+	var st: GDScript = load("res://scripts/%s.gd" % file)
+	if not bool(st.call(check, self)):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson, the Daily lesson once, when no other lesson is on (scripts/daily_tutorial.gd).
+func _maybe_daily_lesson() -> void:
+	var st: GDScript = load("res://scripts/daily_tutorial.gd")
+	if not st.should_run_daily(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson and a fourth win, the World Map lesson once, when no other lesson is on (scripts/map_tutorial.gd).
+func _maybe_map_lesson() -> void:
+	var st: GDScript = load("res://scripts/map_tutorial.gd")
+	if not st.should_run_map(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## The first time the Arena is open, its lesson once, when no other lesson is on (scripts/arena_tutorial.gd).
+func _maybe_arena_lesson() -> void:
+	var st: GDScript = load("res://scripts/arena_tutorial.gd")
+	if not st.should_run_arena(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
+	add_child(st.new(self))
+
+## After the Shop lesson and a third win, the Armory lesson once, when no other lesson is on (scripts/armory_tutorial.gd).
+func _maybe_armory_lesson() -> void:
+	var st: GDScript = load("res://scripts/armory_tutorial.gd")
+	if not st.should_run_armory(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # the Skills or Gear lesson goes first
+	add_child(st.new(self))
+
+## The first wearable loot after the Shop (and Skills) lessons gets the Gear lesson once (scripts/bag_tutorial.gd).
+func _maybe_bag_lesson() -> void:
+	var st: GDScript = load("res://scripts/bag_tutorial.gd")
+	if not st.should_run_bag(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Shop lesson, the first free talent point gets the Skills lesson once (scripts/skills_tutorial.gd).
+func _maybe_skills_lesson() -> void:
+	var st: GDScript = load("res://scripts/skills_tutorial.gd")
+	if not st.should_run_skills(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Smith lesson and a second win, Sir Alden shows the Shop once (scripts/shop_tutorial.gd).
+func _maybe_shop_lesson() -> void:
+	var st: GDScript = load("res://scripts/shop_tutorial.gd")
+	if not st.should_run_shop(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
 
 ## Background loop for the current screen (tracks made with Higgsfield, assets/music).
 func _view_music() -> void:
@@ -894,7 +1043,12 @@ func _open_shop() -> void:
 
 func _open_smith() -> void:
 	sel = ""
+	# a broken or badly worn weapon opens straight on the Repair tab
+	smith_tab = "repair" if Data.dur(Data.S["eq"].get("weapon")) <= 25 else "forge"
 	v_smith()
+
+func _smith_alert() -> bool:
+	return Data.S != null and Data.dur(Data.S["eq"].get("weapon")) <= 25
 
 func toggle_sound() -> void:
 	Data.sound_on = not Data.sound_on
@@ -985,7 +1139,7 @@ func render_bottom() -> void:
 		tp.add_child(tabs)
 		bottom.add_child(tp)
 		tabs.add_child(_tab("res://assets/icons/hero_tab.png", "Hero", v_hero, Meta.points_free() > 0))
-		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith))
+		tabs.add_child(_tab("res://assets/icons/smith_tab.png", "Smith", _open_smith, _smith_alert()))
 		tabs.add_child(_tab("res://assets/icons/pvp_tab.png", "PVP", v_board, false, true))
 		tabs.add_child(_tab("res://assets/icons/shop_tab.png", "Shop", _open_shop))
 		tabs.add_child(_tab("res://assets/icons/chat_side.png", "Chat", v_chat, Social.dm_unread() > 0))
@@ -1147,6 +1301,7 @@ func toast(text: String, hold := 1.8) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
+	Analytics.screen(panel)
 	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
@@ -1193,6 +1348,7 @@ func _win_entrance(p: String) -> void:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
 
 func close_win() -> void:
+	_tr_pop_close()
 	if battle_paused:
 		# closed some other way (back key): the duel goes on
 		battle_paused = false
@@ -1535,7 +1691,11 @@ func v_settings() -> void:
 	add(head("Settings"))
 	var r0 := row()
 	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
+	r0.add_child(btn("Vibration: " + ("On" if Data.vib_on else "Off"), _settings_vib, "alt"))
 	add(r0)
+	var rs := row()
+	rs.add_child(btn("Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt"))
+	add(rs)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
 	add(lbl("Joystick on the %s, attack buttons on the %s." % (["right", "left"] if sw else ["left", "right"]), 15, DIM))
@@ -1552,6 +1712,20 @@ func v_settings() -> void:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+func _settings_vib() -> void:
+	Data.vib_on = not Data.vib_on
+	Data.save_game()
+	Data.buzz(60, 1.0)
+	v_settings()
+
+## Anonymous usage stats (Firebase Analytics): which stages and screens
+## players reach. No names or chat.
+func _settings_stats() -> void:
+	Data.stats_on = not Data.stats_on
+	Data.save_game()
+	Analytics.set_enabled(Data.stats_on)
 	v_settings()
 
 func _swap_ctrl() -> void:
@@ -1676,7 +1850,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab."
 
 func v_help() -> void:
 	var back_to := panel
@@ -1687,6 +1861,8 @@ func v_help() -> void:
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
+	if Data.S != null and view == "hub" and back_to != "title":
+		r.add_child(btn("Replay lessons", _replay_lessons, "alt"))
 	add(r)
 
 const CR_STEPS := ["Name", "Class", "Look", "Weapon"]
@@ -2066,6 +2242,9 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Damage Per Second%s\n" % [_num(dps), _pct(it, cmp, "dps")]
 		main += "[color=#a9a293]⊢[/color] [%s - %s] Damage per Hit\n" % [_num(round(avg * 0.75)), _num(round(avg * 1.25))]
 		main += "[color=#ff7a66]✕[/color] %.2f Attacks per Second (%s)" % [spd, Data.speed_name(spd)]
+		var du := Data.dur(it)
+		var dc := "#ff7a66" if du <= 0 else ("#f2b03a" if du <= 25 else "#a9a293")
+		main += "\n[color=%s]⚒ Durability %d/%d%s[/color]" % [dc, du, Data.DUR_MAX, " · BROKEN: half stats" if du <= 0 else ""]
 	elif it["st"].has("def"):
 		main = "[font_size=20][color=#ffffff]%s[/color][/font_size] Armor%s" % [Data.fmt(Data.val(it, "def")), _pct(it, cmp, "def")]
 	else:
@@ -2197,7 +2376,30 @@ func _split(left: Control, right: Control) -> Control:
 func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	h.add_child(framed(img_path, 72))
+	# the portrait fills the whole frame, however tall the quote makes it
+	var fr := framed(img_path, 72)
+	var pic := fr.get_child(0) as TextureRect
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# gold frame around the portrait (border kept outside the picture)
+	var gf := StyleBoxFlat.new()
+	gf.bg_color = Color("#2a2018")
+	gf.border_color = Color("#f2b03a")
+	gf.set_border_width_all(3)
+	gf.set_corner_radius_all(4)
+	gf.set_content_margin_all(4)
+	gf.shadow_color = Color(0, 0, 0, 0.5)
+	gf.shadow_size = 3
+	fr.add_theme_stylebox_override("panel", gf)
+	var shine := ReferenceRect.new()   # thin light inner line, like the gold plates
+	shine.border_color = Color("#ffe6a0")
+	shine.border_width = 1.0
+	shine.editor_only = false
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.add_child(shine)
+	h.add_child(fr)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(head(title))
@@ -2249,6 +2451,8 @@ func v_bag() -> void:
 			pr.add_child(cell(it, v_bag))
 		left.add_child(pr)
 	left.add_child(_gem_pouch())
+	left.add_child(lbl("Materials (the Blacksmith repairs weapons with them)", 14, DIM))
+	left.add_child(_mat_row(S.get("mats", {})))
 	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
@@ -2849,7 +3053,19 @@ func v_smith() -> void:
 		sel = ""
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
-	add(_npc_head("res://assets/portraits/smith.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+	if smith_tab == "smelt":
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Spare blades and old armor? Into the furnace with them. You'll get the iron and silver back for your repairs.\""))
+	elif smith_tab == "repair":
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
+	else:
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
+	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab))
+	if smith_tab == "repair":
+		_smith_repair(f)
+		return
+	if smith_tab == "smelt":
+		_smith_smelt(f)
+		return
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Your gear", 14, DIM))
 	var pr := HFlowContainer.new()
@@ -2909,6 +3125,223 @@ func v_smith() -> void:
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+func _smith_set_tab(t: String) -> void:
+	smith_tab = t
+	if t == "smelt":
+		sel = ""
+	if t == "repair" and (sel == "" or Data.find_item(sel).is_empty() or Data.find_item(sel)["it"]["slot"] != "weapon"):
+		sel = ""
+	v_smith()
+
+## Gold segmented tab bar (same look as the Crown Treasury tabs); cb gets the tab id.
+func _seg_tabs(tabs_def: Array, cur: String, cb: Callable) -> Control:
+	var seg := PanelContainer.new()
+	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	seg.add_child(tabs)
+	for tb in tabs_def:
+		var on: bool = cur == String(tb[0])
+		var b := Button.new()
+		b.text = String(tb[1]).to_upper()
+		b.custom_minimum_size = Vector2(0, 38)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_override("font", F_HEAD_B)
+		b.add_theme_font_size_override("font_size", 13)
+		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
+		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, st)
+		if tb.size() > 2:
+			b.icon = tex(String(tb[2]))
+			b.expand_icon = false
+			b.add_theme_constant_override("icon_max_width", 26)
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if String(tb[0]) == "repair" and _smith_alert():
+			_badge(b)
+		b.pressed.connect(_tap_ok.bind(cb.bind(String(tb[0]))))
+		tabs.add_child(b)
+	return seg
+
+## Repair tab: weapons with their durability, the materials pouch, and the repair price.
+func _smith_repair(f: Dictionary) -> void:
+	var weapons := []
+	for it in Data.all_items():
+		if it["slot"] == "weapon":
+			weapons.append(it)
+	if f.is_empty() or f["it"]["slot"] != "weapon":
+		var w = Data.S["eq"].get("weapon")
+		if w == null and not weapons.is_empty():
+			w = weapons[0]
+		if w != null:
+			sel = str(w["id"])
+			f = Data.find_item(sel)
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Your weapons", 14, DIM))
+	var pr := HFlowContainer.new()
+	for it in weapons:
+		var du := Data.dur(it)
+		var c := cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else "")
+		# a thin durability strip along the bottom of the cell
+		var bg := ColorRect.new()
+		bg.color = Color(0, 0, 0, 0.6)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.anchor_left = 0.0
+		bg.anchor_right = 1.0
+		bg.anchor_top = 1.0
+		bg.anchor_bottom = 1.0
+		bg.offset_left = 6
+		bg.offset_right = -6
+		bg.offset_top = -9
+		bg.offset_bottom = -5
+		c.add_child(bg)
+		var fg := ColorRect.new()
+		fg.color = Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
+		fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fg.anchor_bottom = 1.0
+		fg.anchor_right = maxf(0.08, float(du) / Data.DUR_MAX)
+		bg.add_child(fg)
+		pr.add_child(c)
+	left.add_child(pr)
+	left.add_child(lbl("Materials", 14, DIM))
+	left.add_child(_mat_row(Data.S.get("mats", {})))
+	left.add_child(lbl("Duels and bosses drop materials. Bosses always give iron and silver.", 13, DIM))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	if f.is_empty():
+		right.add_child(box("You carry no weapon to repair."))
+	else:
+		var it: Dictionary = f["it"]
+		var du := Data.dur(it)
+		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
+		right.add_child(_dur_bar(du))
+		var id := str(it["id"])
+		if du >= Data.DUR_MAX:
+			right.add_child(lbl("This weapon is in perfect shape.", 15, GOOD))
+			right.add_child(btn("Fully repaired", func(): pass, "alt", true))
+		else:
+			var c := Data.repair_cost(it)
+			right.add_child(lbl("Repair to %d/%d needs:" % [Data.DUR_MAX, Data.DUR_MAX], 14, DIM))
+			right.add_child(_mat_row({}, false, c["mats"]))
+			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "gold", not Data.can_repair(it))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			b.custom_minimum_size.x = 220
+			right.add_child(b)
+			if int(Data.S["gold"]) < int(c["gold"]):
+				right.add_child(lbl("Not enough gold.", 13, BAD))
+		right.add_child(tip_card(it))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
+func _smith_smelt(f: Dictionary) -> void:
+	var inv: Array = Data.S["inv"]
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Spare gear in your bag", 14, DIM))
+	var pr := HFlowContainer.new()
+	for it in inv:
+		pr.add_child(cell(it, v_smith))
+	left.add_child(pr)
+	if inv.is_empty():
+		left.add_child(lbl("Your bag is empty. Worn gear can't be smelted.", 14, DIM))
+	left.add_child(lbl("Materials", 14, DIM))
+	left.add_child(_mat_row(Data.S.get("mats", {})))
+	var commons := []
+	for it in inv:
+		if int(it["rar"]) == 0:
+			commons.append(str(it["id"]))
+	if commons.size() >= 2:
+		var all_y := {}
+		for it in inv:
+			if int(it["rar"]) == 0:
+				var y := Data.smelt_yield(it)
+				for k in y:
+					all_y[k] = int(all_y.get(k, 0)) + int(y[k])
+		left.add_child(lbl("All %d Common items give:" % commons.size(), 14, DIM))
+		left.add_child(_mat_row(all_y, true))
+		left.add_child(btn("Smelt all %d Common" % commons.size(), func(): _smelt_many(commons), "alt"))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	var it_sel = null
+	if not f.is_empty() and not f["eq"]:
+		it_sel = f["it"]
+	if it_sel == null:
+		right.add_child(box("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and gems set in it go back to your pouch."))
+	else:
+		var it: Dictionary = it_sel
+		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
+		right.add_child(lbl("Smelting gives:", 14, DIM))
+		right.add_child(_mat_row(Data.smelt_yield(it), true))
+		var id := str(it["id"])
+		var b := btn("Smelt", func(): _smelt_many([id]), "gold")
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size.x = 200
+		right.add_child(b)
+		right.add_child(lbl("Or sell it to the Merchant for %d gold." % Data.sell_val(it), 13, DIM))
+		right.add_child(tip_card(it))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+func _smelt_many(ids: Array) -> void:
+	var tot := {}
+	for id in ids:
+		var y := Data.smelt(String(id))
+		for k in y:
+			tot[k] = int(tot.get(k, 0)) + int(y[k])
+	if tot.is_empty():
+		return
+	sel = ""
+	var parts := []
+	for k in Data.MAT_ORDER:
+		if tot.has(k):
+			parts.append("%d %s" % [int(tot[k]), Data.MATS[k]["n"]])
+	Meta.track("smelt")
+	Sfx.play("anvil")
+	toast("Smelted into " + ", ".join(parts) + ".")
+	Data.save_game()
+	render_hud()
+	v_smith()
+
+## A durability bar: green when sound, gold when worn, red when broken.
+func _dur_bar(du: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(lbl("⚒", 16, GOLD, null, false))
+	var pb := ProgressBar.new()
+	pb.max_value = Data.DUR_MAX
+	pb.value = du
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 14)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var col := Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
+	pb.add_theme_stylebox_override("background", _tsb(Color(0, 0, 0, 0.45), Color("#a8743c"), 6, 1, -1, 0))
+	pb.add_theme_stylebox_override("fill", _tsb(col, col.lightened(0.3), 6, 0, -1, 0))
+	h.add_child(pb)
+	h.add_child(lbl("%d/%d" % [du, Data.DUR_MAX], 15, INK, F_HEAD_B, false))
+	return h
+
+func _repair(id: String) -> void:
+	var f := Data.find_item(id)
+	if f.is_empty():
+		return
+	var it: Dictionary = f["it"]
+	if not Data.repair(it):
+		return
+	Meta.track("repair")
+	Sfx.play("anvil")
+	toast("%s is whole again." % it["name"])
+	Data.save_game()
+	render_hud()
+	v_smith()
 
 func _owned_gems() -> Array:
 	var out := []
@@ -3084,57 +3517,371 @@ func _move_tree() -> void:
 		tb.add_child(tv)
 		add(tb)
 	else:
-		add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
+		add(_dq_title("MOVES · %s" % String(Data.CL[cls]["n"]).to_upper()))
+	var pts := HBoxContainer.new()
+	pts.alignment = BoxContainer.ALIGNMENT_CENTER
+	pts.add_child(_mv_points_pill())
+	add(pts)
 	var eq := Moves.equipped()
-	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20% power. A tier opens at its level once you know a move of the tier before.", 13))
+	add(_mv_equipped(eq))
+	var n_open := 0
 	for tier in 3:
-		var open := Moves.tier_open(tier)
-		var need := int(Moves.TIER_LVL[tier])
-		add(lbl("Tier %d · level %d%s" % [tier + 1, need, "" if open else ("  (locked)" if int(Data.S["lvl"]) >= need else "  (reach level %d)" % need)], 14, GOLD if open else DIM, F_BODY))
-		var tr := HBoxContainer.new() if vw() >= 620 else null
-		var hold: Container = tr if tr != null else VBoxContainer.new()
-		hold.add_theme_constant_override("separation", 8)
-		for m in Moves.active_tree():
-			if int(m["tier"]) != tier:
-				continue
-			var id := String(m["id"])
-			var r := Moves.rank(id)
-			var can := Moves.can_learn(id)
-			var mc := Moves.color(id)
-			var pc := PanelContainer.new()
-			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
-			pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 8)
-			var ic := TextureRect.new()
-			var ip := "res://assets/art/moves/%s.png" % id
-			if ResourceLoader.exists(ip):
-				ic.texture = load(ip)
-			# old drawn icons are 32 px pixel art; the painted ones (96 px) scale smoothly
-			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.custom_minimum_size = Vector2(48, 48)
-			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ic.modulate = Color.WHITE if r > 0 or open else Color(0.5, 0.5, 0.55)
-			h.add_child(ic)
-			var v := VBoxContainer.new()
-			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			v.add_child(lbl("%s  %d/%d" % [String(m["n"]), r, Moves.MAX_RANK], 15, Color.WHITE if r > 0 else INK, F_BODY))
-			v.add_child(lbl(Moves.desc(id), 12, GOOD if r > 0 else DIM, F_BODY))
-			var br := row()
-			br.add_child(btn("Max" if r >= Moves.MAX_RANK else ("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "grn", not can))
-			if r > 0:
-				for slot in 2:
-					var on: bool = eq[slot] == id
-					var sl: int = slot
-					br.add_child(btn(("In slot %d" if on else "Slot %d") % (slot + 1), func(): _equip_move(id, sl), "alt", on))
-			v.add_child(br)
-			h.add_child(v)
-			pc.add_child(h)
-			hold.add_child(pc)
-		add(hold)
+		if Moves.tier_open(tier):
+			n_open += 1
+	var seen_key := ch if ch != "" else cls
+	var seen: Dictionary = Data.S.get("mv_seen", {}) if typeof(Data.S.get("mv_seen", {})) == TYPE_DICTIONARY else {}
+	_mv_seen_before = int(seen.get(seen_key, n_open))
+	seen[seen_key] = n_open
+	Data.S["mv_seen"] = seen
+	for tier in 3:
+		add(_mv_tier_row(tier, eq))
+	# store moves (Moves.SHOP): bought in the Store, rank 1 comes with them
+	var shop: Array = Moves.shop_for(cls) if ch == "" else []
+	if not shop.is_empty():
+		add(_dq_title("STORE MOVES"))
+		for m in shop:
+			add(_mv_store_card(m, eq))
+
+const MV_CARD := "#2b1d10"
+const MV_RIM := "#8a6328"
+const ROMAN := ["I", "II", "III"]
+const LOCK_OVERLAY := preload("res://scripts/lock_overlay.gd")
+const LOCK_BADGE := preload("res://assets/art/ui/lock_badge.png")
+var _mv_seen_before := 3   # open tiers when the list was last shown (Data.S "mv_seen")
+
+## The "Skill points: N" gold pill above the slots.
+func _mv_points_pill() -> Control:
+	var pc := PanelContainer.new()
+	var st := _dq_card("#3a2712", "#c9973c", 6)
+	st.set_corner_radius_all(14)
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	pc.add_theme_stylebox_override("panel", st)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var gem := Control.new()
+	gem.custom_minimum_size = Vector2(12, 16)
+	gem.draw.connect(func():
+		var c := gem.size * 0.5
+		gem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(6, -2), c + Vector2(0, 7), c + Vector2(-6, -2)]), Color("#f5c451"))
+		gem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(6, -2), c + Vector2(0, -1)]), Color("#fff1b8")))
+	h.add_child(gem)
+	h.add_child(lbl("Skill points: %d" % Meta.points_free(), 14, Color("#fbe9c4"), F_BODY, false))
+	pc.add_child(h)
+	return pc
+
+## A round move medallion: the painted icon in a dark disc with a gold ring.
+func _mv_medal(id: String, size: float, dim := false) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(size, size)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var tx: Texture2D = null
+	var ip := "res://assets/art/moves/%s.png" % id
+	if id != "" and ResourceLoader.exists(ip):
+		tx = load(ip)
+	var col := Moves.color(id) if id != "" else Color("#6b5636")
+	c.draw.connect(func():
+		var r := size * 0.5
+		var ctr := Vector2(r, r)
+		c.draw_circle(ctr, r, Color(col.r, col.g, col.b, 0.25 if not dim else 0.08))
+		c.draw_circle(ctr, r - 2.0, Color("#120c07"))
+		if tx != null:
+			c.draw_texture_rect(tx, Rect2(ctr - Vector2(r - 3.0, r - 3.0), Vector2(r - 3.0, r - 3.0) * 2.0), false, Color(1, 1, 1, 0.45) if dim else Color.WHITE)
+		else:
+			c.draw_line(ctr - Vector2(0, r * 0.3), ctr + Vector2(0, r * 0.3), Color("#8a6a3a"), 3.0)
+			c.draw_line(ctr - Vector2(r * 0.3, 0), ctr + Vector2(r * 0.3, 0), Color("#8a6a3a"), 3.0)
+		c.draw_arc(ctr, r - 1.5, 0.0, TAU, 48, Color("#7a5420") if dim else Color("#e9b74a"), 3.0, true)
+		c.draw_arc(ctr, r - 4.0, PI * 1.1, PI * 1.6, 12, Color(1, 0.95, 0.75, 0.0 if dim else 0.5), 1.5, true))
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return c
+
+## Two slot medallions with the Swap button between them.
+func _mv_equipped(eq: Array) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card(MV_CARD, MV_RIM, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var t := lbl("EQUIPPED", 16, DQ_GOLD, F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	for slot in 2:
+		var id := String(eq[slot])
+		var sv := VBoxContainer.new()
+		sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sv.add_theme_constant_override("separation", 4)
+		var sl := lbl("Slot %d" % (slot + 1), 13, DQ_DIM, F_BODY, false)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(sl)
+		var mc := CenterContainer.new()
+		mc.add_child(_mv_medal(id, 64.0, id == ""))
+		sv.add_child(mc)
+		var nm := lbl(String(Moves.find(id)["n"]) if id != "" else "Empty", 14, Color.WHITE if id != "" else DQ_DIM, F_BODY)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(nm)
+		h.add_child(sv)
+		if slot == 0:
+			var sw := btn("Swap", func():
+				Moves._store([eq[1], eq[0]])
+				Data.save_game()
+				Sfx.play("coin")
+				v_skills(), "alt", eq[0] == "" and eq[1] == "")
+			sw.custom_minimum_size = Vector2(84, 40)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(sw)
+	v.add_child(h)
+	pc.add_child(v)
+	return pc
+
+## The vertical tier pennant on the left of a tier row.
+func _mv_banner(tier: int, open: bool) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(32, 112)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var need := int(Moves.TIER_LVL[tier])
+	c.draw.connect(func():
+		var w := c.size.x
+		var hgt := 108.0
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, hgt - 12), Vector2(w * 0.5, hgt), Vector2(0, hgt - 12)])
+		c.draw_colored_polygon(pts, Color("#5a3a16") if open else Color("#3a2a18"))
+		var rim := pts.duplicate()
+		rim.append(pts[0])
+		c.draw_polyline(rim, DQ_GOLD if open else Color("#7a5a30"), 2.0, true)
+		var f: Font = F_BODY
+		var ink := Color("#fbe9c4") if open else Color("#a89070")
+		c.draw_string(f, Vector2(0, 18), "TIER", HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
+		c.draw_string(F_HEAD_B, Vector2(0, 48), ROMAN[tier], HORIZONTAL_ALIGNMENT_CENTER, w, 28, DQ_GOLD if open else Color("#a08050"))
+		c.draw_string(f, Vector2(0, 70), "LV %d" % need, HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
+		if not open:
+			c.draw_texture_rect(LOCK_BADGE, Rect2(Vector2(w * 0.5 - 11, 76), Vector2(22, 22)), false))
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return c
+
+## One tier: the pennant, then its two move cards side by side.
+func _mv_tier_row(tier: int, eq: Array) -> Control:
+	var open := Moves.tier_open(tier)
+	var need := int(Moves.TIER_LVL[tier])
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#22170c", "#6b4a1e" if open else "#4a3418", 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.add_child(_mv_banner(tier, open))
+	var cards := HBoxContainer.new()
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards.add_theme_constant_override("separation", 6)
+	for m in Moves.active_tree():
+		if int(m["tier"]) == tier:
+			cards.add_child(_mv_card(m, eq, open))
+	h.add_child(cards)
+	pc.add_child(h)
+	# newly opened since the list was last shown (level up, or a move of the tier
+	# before just learned): play the padlock opening once
+	if open:
+		if tier >= _mv_seen_before:
+			var un: Control = LOCK_OVERLAY.new()
+			un.set("unlocking", true)
+			un.set("left", 32.0)
+			un.set("why", "Unlocked!")
+			un.set("font", F_BODY)
+			pc.add_child(un)
+		return pc
+	var why := "Unlocks at Level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move first" % ROMAN[tier - 1]
+	var ov: Control = LOCK_OVERLAY.new()
+	ov.set("why", why)
+	ov.set("left", 32.0)
+	ov.set("font", F_BODY)
+	pc.add_child(ov)
+	return pc
+
+## Rank pips: filled gold dots for learned ranks, hollow for the rest.
+func _mv_pips(r: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(Moves.MAX_RANK * 13 + 34, 14)
+	c.draw.connect(func():
+		for i in Moves.MAX_RANK:
+			var p := Vector2(6 + i * 13, 7)
+			if i < r:
+				c.draw_circle(p, 5.0, Color("#f5c451"))
+				c.draw_circle(p + Vector2(-1.5, -1.5), 1.6, Color("#fff4c4"))
+			else:
+				c.draw_arc(p, 4.5, 0.0, TAU, 14, Color("#8a7a5a"), 1.5, true)
+		c.draw_string(F_BODY, Vector2(Moves.MAX_RANK * 13 + 4, 12), "%d/%d" % [r, Moves.MAX_RANK], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f3e3c0")))
+	return c
+
+## A small stat chip ("3 energy", "6s").
+func _mv_chip(text: String) -> Control:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0, 0, 0, 0.25)
+	st.border_color = Color("#6b5030")
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(4)
+	st.content_margin_left = 5
+	st.content_margin_right = 5
+	st.content_margin_top = 1
+	st.content_margin_bottom = 1
+	pc.add_theme_stylebox_override("panel", st)
+	pc.add_child(lbl(text, 11, Color("#d8c8a4"), F_BODY, false))
+	return pc
+
+## The Upgrade / Equip plates from Yahya's Gemini sheet (assets/art/ui/btn_upgrade*,
+## btn_equip*) with his shine animation (scripts/plate_shine.gd).
+func _mv_plate(text: String, cb: Callable, kind: String, disabled := false, behind := Color("#2a1d10")) -> Button:
+	var b := btn(text, cb, "alt", disabled)
+	b.custom_minimum_size = Vector2(0, 44)
+	for st in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
+		var t := StyleBoxTexture.new()
+		t.texture = load("res://assets/art/ui/btn_%s%s.png" % [kind, st[1]])
+		t.texture_margin_left = 30
+		t.texture_margin_right = 14
+		t.texture_margin_top = 12
+		t.texture_margin_bottom = 12
+		t.content_margin_left = 30
+		t.content_margin_right = 12
+		t.content_margin_top = 4
+		t.content_margin_bottom = 6
+		if st[0] == "hover":
+			t.modulate_color = Color(1.08, 1.06, 1.02)
+		b.add_theme_stylebox_override(String(st[0]), t)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# the label is "cut through" the plate (Yahya, Dec 13): it takes the card's
+	# colour behind the button, with a lit lower lip like a hole in metal
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, behind)
+	b.add_theme_color_override("font_disabled_color", behind.lightened(0.08))
+	b.add_theme_color_override("font_shadow_color", Color("#fff0b8") if kind == "upgrade" else Color("#d8fff0"))
+	b.add_theme_constant_override("shadow_offset_x", 0)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+	b.add_theme_constant_override("outline_size", 0)
+	b.add_theme_font_size_override("font_size", 13)
+	var sh: Control = load("res://scripts/plate_shine.gd").new()
+	if kind == "equip":
+		sh.set("tint", Color(0.9, 1.0, 0.97))
+	b.add_child(sh)
+	return b
+
+## One move card: medallion, name, rank pips, line, chips, then Learn / Upgrade and Equip.
+func _mv_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
+	var id := String(m["id"])
+	var r := Moves.rank(id)
+	var can := Moves.can_learn(id)
+	var on: bool = eq.has(id)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.size_flags_stretch_ratio = 1.0
+	var card_bg := "#3a2914" if r > 0 else "#2a1d10"
+	var st := _dq_card(card_bg, "#e0b04a" if on else ("#a8803a" if r > 0 else "#5a4222"), 7)
+	st.set_corner_radius_all(6)
+	pc.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	top.add_child(_mv_medal(id, 34.0, not open))
+	var nv := VBoxContainer.new()
+	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nv.add_theme_constant_override("separation", 2)
+	nv.add_child(lbl(String(m["n"]), 13, Color.WHITE if open else DQ_DIM, F_BODY))
+	nv.add_child(_mv_pips(r))
+	top.add_child(nv)
+	v.add_child(top)
+	v.add_child(lbl(String(m["d"]), 11, Color("#e6d8b8") if open else Color("#8a7a5a"), F_BODY))
+	var dmg := roundi(Moves.power(id) * float(m["hits"]) * 100.0) if r > 0 else roundi(float(m["mult"]) * float(m["hits"]) * 100.0)
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.add_child(_mv_chip("%d%%%s" % [dmg, "" if int(m["hits"]) == 1 else " ×%d" % int(m["hits"])]))
+	chips.add_child(_mv_chip("%d energy" % int(m["cost"])))
+	chips.add_child(_mv_chip("%ss" % Data.fmt(float(m["cd"]))))
+	v.add_child(chips)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	if open:
+		if r < Moves.MAX_RANK:
+			v.add_child(_mv_plate(("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "upgrade", not can, Color(card_bg)))
+		if r > 0 and not on:
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip", false, Color(card_bg)))
+		elif r >= Moves.MAX_RANK and on:
+			var mx := lbl("Max rank", 12, DQ_GOLD, F_BODY)
+			mx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(mx)
+	pc.add_child(v)
+	if on:
+		pc.add_child(_mv_ribbon())
+	return pc
+
+## The gold "EQUIPPED" corner ribbon on a card in a slot.
+func _mv_ribbon() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.draw.connect(func():
+		var a := Vector2(-6, 30)
+		var b := Vector2(30, -6)
+		var n := (b - a).orthogonal().normalized() * 7.0
+		c.draw_colored_polygon(PackedVector2Array([a - n, b - n, b + n, a + n]), Color("#d9a33a"))
+		c.draw_set_transform((a + b) * 0.5, -PI / 4.0, Vector2.ONE)
+		c.draw_string(F_BODY, Vector2(-20, 3.5), "EQUIPPED", HORIZONTAL_ALIGNMENT_CENTER, 40, 9, Color("#3a2306"))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+	c.clip_contents = false
+	return c
+
+## A store move: medallion, name and STORE tag, line, chips, and Equip / Upgrade or "Get it in the Store".
+func _mv_store_card(m: Dictionary, eq: Array) -> Control:
+	var id := String(m["id"])
+	var owned := Moves.owns(id)
+	var r := Moves.rank(id)
+	var on: bool = eq.has(id)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card(MV_CARD, "#e0b04a" if on else MV_RIM, 10))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_mv_medal(id, 64.0))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 4)
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 6)
+	nr.add_child(lbl(String(m["n"]), 15, Color.WHITE, F_BODY, false))
+	var tag := PanelContainer.new()
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color("#e9b94a")
+	ts.set_corner_radius_all(3)
+	ts.content_margin_left = 4
+	ts.content_margin_right = 4
+	tag.add_theme_stylebox_override("panel", ts)
+	tag.add_child(lbl("STORE", 10, Color("#3a2306"), F_BODY, false))
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nr.add_child(tag)
+	v.add_child(nr)
+	if owned:
+		v.add_child(_mv_pips(r))
+	v.add_child(lbl(String(m["d"]), 11, Color("#e6d8b8"), F_BODY))
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.add_child(_mv_chip("%d energy" % int(m["cost"])))
+	chips.add_child(_mv_chip("%ss" % Data.fmt(float(m["cd"]))))
+	v.add_child(chips)
+	if not owned:
+		var gb := btn("Get it in the Store", func(): v_treasury(), "gold")
+		gb.custom_minimum_size = Vector2(0, 40)
+		gb.add_theme_font_size_override("font_size", 13)
+		v.add_child(gb)
+	else:
+		if r < Moves.MAX_RANK:
+			v.add_child(_mv_plate("Upgrade", func(): _learn_move(id), "upgrade", not Moves.can_learn(id), Color(MV_CARD)))
+		if not on:
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip", false, Color(MV_CARD)))
+	h.add_child(v)
+	pc.add_child(h)
+	if on:
+		pc.add_child(_mv_ribbon())
+	return pc
 
 func _learn_move(id: String) -> void:
 	Moves.learn(id)
@@ -4026,7 +4773,7 @@ func _open_treasury() -> void:
 
 var tr_item := ""   # the item whose page is open; "" = the grid of tiles
 
-const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["effects", "Effects"]]
+const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 const TR_GOLD := Color("#f2b03a")
 
 ## A flat style with its own colours (no glass mapping), a rounder corner and
@@ -4094,7 +4841,43 @@ func v_treasury() -> void:
 	if tr_item != "":
 		_tr_detail()
 		return
-	_tr_tabs_and_chips()
+	# Yahya's layout: categories down a rail on the left, the shelf on the right
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	body.add_child(_tr_rail())
+	var shelf := VBoxContainer.new()
+	shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shelf.add_theme_constant_override("separation", 8)
+	body.add_child(shelf)
+	add(body)
+	var wb := win_box
+	win_box = shelf
+	_tr_shelf()
+	win_box = wb
+	_tr_links()
+
+## The shelf of the open category: wide offer cards for chests and leaders,
+## a grid of tiles for the rest.
+func _tr_shelf() -> void:
+	_tr_tabs_and_chips(false)
+	if tr_tab in ["chests", "leaders"]:
+		var any := false
+		for tier in [3, 2, 1, 0]:
+			var ids: Array = []
+			for lid in Treasury.LEADER_ORDER:
+				var l: Dictionary = Treasury.LEADERS[lid]
+				if int(l["tier"]) != tier or (tr_cls != "" and String(l["cls"]) != tr_cls):
+					continue
+				ids.append(("pack_" if tr_tab == "chests" else "ldr_") + lid)
+			if ids.is_empty():
+				continue
+			any = true
+			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + (" Champions" if tier == 3 else " Leaders"), Treasury.tier_col(tier)))
+			for pid in ids:
+				add(_tr_offer(String(pid)))
+		if not any:
+			add(lbl("Nothing for this class here yet.", 13, DIM))
+		return
 	var ids: Array = []
 	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
 		for w in Data.shop_swords():
@@ -4108,17 +4891,25 @@ func v_treasury() -> void:
 			"leaders": ids.append("ldr_" + lid)
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
+	if tr_tab == "moves":
+		for m in Moves.SHOP:
+			if tr_cls == "" or tr_cls in m["cls"]:
+				ids.append(String(m["pid"]))
 	var grid := GridContainer.new()
-	grid.columns = 4 if vw() >= 700.0 else 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 3 if vw() >= 700.0 else 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
 	for pid in ids:
 		grid.add_child(_tr_tile(String(pid)))
 	add(grid)
-	# small links at the bottom
-	var r := HBoxContainer.new()
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_theme_constant_override("separation", 6)
+	if ids.is_empty() and tr_tab == "moves":
+		add(lbl("No store moves for this class yet. More are coming.", 13, DIM))
+
+## Small links under the store: restore, outfit bundles, wardrobe.
+func _tr_links() -> void:
+	var r := HFlowContainer.new()
+	r.alignment = FlowContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("h_separation", 6)
 	for it in [["Restore purchases", _restore_bundles], ["Outfit bundles", v_style_shop], ["Wardrobe", v_wardrobe]]:
 		var lb := LinkButton.new()
 		lb.text = String(it[0])
@@ -4131,7 +4922,10 @@ func v_treasury() -> void:
 			r.add_child(lbl("·", 13, Color(1, 1, 1, 0.4), null, false))
 	add(r)
 
-func _tr_tabs_and_chips() -> void:
+func _tr_tabs_and_chips(top_tabs := true) -> void:
+	if not top_tabs:
+		_tr_chips()
+		return
 	# tabs: one segmented bar
 	var seg := PanelContainer.new()
 	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
@@ -4144,18 +4938,22 @@ func _tr_tabs_and_chips() -> void:
 		b.text = String(tb[1]).to_upper()
 		b.custom_minimum_size = Vector2(0, 38)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = 2.0 + String(tb[1]).length()  # longer names get more room
 		b.clip_text = true
 		b.add_theme_font_override("font", F_HEAD_B)
-		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_font_size_override("font_size", 10)
 		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
-		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 2) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 2)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, st)
 		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
 		tabs.add_child(b)
 	add(seg)
-	# class filter chips: leaders and weapons belong to one type of hero
+	_tr_chips()
+
+## Class filter chips: leaders and weapons belong to one type of hero.
+func _tr_chips() -> void:
 	if tr_tab != "effects":
 		var fl := HBoxContainer.new()
 		fl.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -4206,7 +5004,7 @@ func _tr_header() -> void:
 	x.pressed.connect(_on_btn.bind(close_win))
 	hb.add_child(x)
 	add(hb)
-	var line := "[color=#d7dce6]Leaders, finishes and effects are looks only. [color=#f2b03a]Gold swords[/color] are real weapons.[/color]"
+	var line := "[color=#d7dce6]Leaders, finishes and effects are looks only. [color=#f2b03a]Gold swords[/color] and [color=#7fc8ff]moves[/color] are real power.[/color]"
 	if Store.test_mode():
 		line += "  [color=#ffd24a]· Test mode: purchases are free.[/color]"
 	add(rt(line, 12))
@@ -4222,7 +5020,18 @@ func _tr_tile(pid: String) -> Control:
 	var tag_kind := "cash"
 	var badge := ""
 	var art: Control
-	if gold:
+	var mv := Moves.by_pid(pid)
+	if not mv.is_empty():
+		tc = Treasury.tier_col(3)
+		tier_txt = "COMBAT MOVE"
+		nm = String(mv["n"])
+		art = _tr_move_art(mv, 104.0)
+		if Store.owns(pid):
+			tag = "Owned"
+			tag_kind = "own"
+		else:
+			tag = String(Store.price(pid))
+	elif gold:
 		var id := pid.trim_prefix("gold_")
 		var w := Data.arm_find(id)
 		nm = String(w["n"])
@@ -4259,7 +5068,7 @@ func _tr_tile(pid: String) -> Control:
 				cls = String(Treasury.WSKINS[key]["cls"])
 				art = _tr_weapon_img(key, 110.0)
 			"wfx":
-				art = _tr_swatch(key, null, Vector2(150, 110))
+				art = _tr_swatch(key, null, Vector2(112, 104))
 		if Store.owns(pid):
 			var worn := false
 			match k:
@@ -4306,7 +5115,11 @@ func _tr_tile(pid: String) -> Control:
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 4)
 	row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if cls != "":
+	if not mv.is_empty():
+		for c in mv["cls"]:
+			row2.add_child(img("res://assets/icons/%s.png" % c, 14))
+		row2.add_child(lbl(" & ".join(mv["cls"].map(func(c): return String(Data.CL[c]["n"]))).to_upper(), 10, Color("#c9cfdb"), F_HEAD_B, false))
+	elif cls != "":
 		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
 		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
 	else:
@@ -4322,6 +5135,502 @@ func _tr_tile(pid: String) -> Control:
 	_ignore_mouse(v)
 	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
+
+const TR_RAIL := {"chests": "res://assets/icons/store.png", "leaders": "res://assets/icons/style.png",
+	"weapons": "res://assets/icons/sword_3.png", "moves": "res://assets/icons/skills.png", "effects": "res://assets/icons/ui_fire.png"}
+
+## The category rail on the left of the store (icon over name, the open one lit).
+func _tr_rail() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _tsb(Color(0.12, 0.07, 0.03, 0.55), Color(TR_GOLD, 0.35), 12, 1, -1, 3))
+	pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	pc.add_child(v)
+	for tb in TR_TABS:
+		var on: bool = tr_tab == tb[0]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(66, 70)
+		b.tooltip_text = String(tb[1])
+		var st := _tsb(Color("#f5b53d") if on else Color(1, 1, 1, 0.0), Color("#ffe6a0") if on else Color(1, 1, 1, 0.0), 10, 2 if on else 0, 4 if on else 0, 2)
+		if on:
+			st.bg_color = Color("#8a4a12")
+			st.border_color = Color("#ffd979")
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(stn, st)
+		var bv := VBoxContainer.new()
+		bv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.add_theme_constant_override("separation", 1)
+		var cc := CenterContainer.new()
+		var ic := img(String(TR_RAIL.get(tb[0], "res://assets/icons/store.png")), 38)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not on:
+			ic.modulate = Color(1, 1, 1, 0.75)
+		cc.add_child(ic)
+		bv.add_child(cc)
+		var nl := lbl(String(tb[1]), 11, Color("#fff2c8") if on else Color("#d8c8a8"), F_HEAD_B, false)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		nl.add_theme_constant_override("outline_size", 3)
+		bv.add_child(nl)
+		b.add_child(bv)
+		_ignore_mouse(b)
+		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
+		v.add_child(b)
+	return pc
+
+## A gold-edged title bar between groups of offers.
+func _tr_section(text: String, tc: Color) -> Control:
+	var pc := PanelContainer.new()
+	var st := _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	pc.add_theme_stylebox_override("panel", st)
+	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color("#3b1a05"))
+	l.add_theme_constant_override("outline_size", 5)
+	pc.add_child(l)
+	return pc
+
+## A wide offer card (Yahya's reference): the leader on the left, his weapon
+## with its effect in the middle, what is inside as small chips, a discount
+## ribbon top right, the name along the bottom and the price button on the right.
+func _tr_offer(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % key):
+		return _tr_art_offer(pid)
+	var l: Dictionary = Treasury.LEADERS[key]
+	var tier := int(it["tier"])
+	var tc := Treasury.tier_col(tier)
+	var cls := String(l["cls"])
+	var pack := String(it["kind"]) == "pack"
+	var owned := Store.owns(pid)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(0, 168)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = String(it["n"])
+	card.clip_contents = true
+	var st := _tsb(tc.darkened(0.55), Color("#ffd979").lerp(tc, 0.3), 12, 2, 5, 0)
+	for stn in ["normal", "hover", "focus"]:
+		card.add_theme_stylebox_override(stn, st)
+	card.add_theme_stylebox_override("pressed", _tsb(tc.darkened(0.62), Color("#ffd979"), 12, 2, 3, 0))
+	# sun rays behind everything
+	var rays := Control.new()
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rays.draw.connect(func():
+		var sz := rays.size
+		if sz.x < 10.0 or sz.y < 10.0:
+			return
+		var c := Vector2(sz.x * 0.62, sz.y * 0.42)
+		for i in 14:
+			var a0 := TAU * float(i) / 14.0
+			var a1 := a0 + TAU / 28.0
+			rays.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * 420.0, c + Vector2(cos(a1), sin(a1)) * 420.0]), Color(tc.lightened(0.3), 0.10))
+		rays.draw_circle(c, 46.0, Color(tc.lightened(0.5), 0.12)))
+	card.add_child(rays)
+	# leader on the left, feet on the name band
+	var art: Control = _champ_art(key, 150.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 128.0, cls)
+	var lw := Control.new()
+	lw.position = Vector2(-4, 2)
+	lw.size = Vector2(120, 150)
+	art.position = Vector2.ZERO
+	art.size = Vector2(120, 150)
+	if art is TextureRect:
+		(art as TextureRect).custom_minimum_size = Vector2(120, 150)
+	lw.add_child(art)
+	card.add_child(lw)
+	# weapon with its effect in the middle
+	var wtex: Texture2D = null
+	var wimg := _tr_weapon_img(String(l["w"]), 64.0)
+	wtex = wimg.texture
+	var mid := Control.new()
+	mid.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	mid.position = Vector2(112, 26)
+	mid.size = Vector2(110, 72)
+	var sw := _tr_swatch(String(l["fx"]), wtex, Vector2(110, 72))
+	sw.size = Vector2(110, 72)
+	mid.add_child(sw)
+	wimg.position = Vector2(23, 4)
+	wimg.size = Vector2(64, 64)
+	mid.add_child(wimg)
+	card.add_child(mid)
+	# what is inside: leader, finish, effect (a leader alone shows one chip)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 3)
+	chips.position = Vector2(104, 88)
+	var parts: Array = Treasury.pack_parts(key) if pack else [pid]
+	for p in parts:
+		var k := Treasury.kind_of(String(p))
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", _tsb(Color(0.06, 0.04, 0.03, 0.75), Color(1, 1, 1, 0.35), 6, 1, -1, 2))
+		chip.custom_minimum_size = Vector2(42, 32)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 0)
+		var ccc := CenterContainer.new()
+		var ci: Control
+		match k:
+			"ldr": ci = img("res://assets/icons/%s.png" % cls, 16)
+			"wsk": ci = _tr_weapon_img(String(l["w"]), 16.0)
+			_:
+				var dot := ColorRect.new()
+				dot.color = Treasury.fx_hit(String(l["fx"]))
+				dot.custom_minimum_size = Vector2(12, 12)
+				ci = dot
+		ccc.add_child(ci)
+		cv.add_child(ccc)
+		var cl := lbl(String(Treasury.KINDS[k]).to_upper() if k != "wsk" else "FINISH", 8, Color("#fff2c8"), F_HEAD_B, false)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(cl)
+		chip.add_child(cv)
+		chips.add_child(chip)
+	card.add_child(chips)
+	# discount ribbon, top right
+	if pack and not owned:
+		var full := Treasury.pack_full_price(key)
+		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+		if save > 0:
+			var rb := _tr_save_ribbon(save)
+			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			rb.position = Vector2(-96, 6)
+			card.add_child(rb)
+	# tier label, top left over the leader
+	var tl := _tr_tier(tier)
+	tl.position = Vector2(8, 6)
+	card.add_child(tl)
+	# name band along the bottom
+	var band := ColorRect.new()
+	band.color = Color(0.04, 0.02, 0.01, 0.78)
+	band.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	band.offset_top = -40
+	band.offset_bottom = 0
+	card.add_child(band)
+	var nm := lbl(String(it["n"]), 11, Color("#fff2c8"), F_HEAD_B, false)
+	nm.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	nm.position = Vector2(8, -29)
+	nm.size = Vector2(160, 22)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	nm.add_theme_constant_override("outline_size", 3)
+	card.add_child(nm)
+	_ignore_mouse(card)
+	# price (or owned) button, bottom right: buys straight away
+	var worn := Treasury.worn_leader() == key
+	var pb: Button
+	if owned:
+		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
+	else:
+		pb = _tr_price_btn("Details", _tr_pop.bind(pid))
+	_tr_corner(pb, 6.0, 4.0)
+	card.add_child(pb)
+	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
+	return card
+
+## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100]}
+var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
+
+## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
+## drawn in): the game only adds the discount ribbon, the price button and a
+## gold shine that sweeps across now and then.
+func _tr_art_offer(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var owned := Store.owns(pid)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(0, 150)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = String(it["n"])
+	card.clip_contents = true
+	var flat := StyleBoxEmpty.new()
+	for stn in ["normal", "hover", "focus", "pressed"]:
+		card.add_theme_stylebox_override(stn, flat)
+	# keep the picture's 16:9 shape whatever the card width
+	card.resized.connect(func():
+		var want := roundf(card.size.x * 9.0 / 16.0)
+		if absf(card.custom_minimum_size.y - want) > 1.0:
+			card.custom_minimum_size.y = want)
+	var pic := TextureRect.new()
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.texture = load("res://assets/art/store_cards/%s.png" % key)
+	if tr_card_anim and CARD_ANIM.has(key) and ResourceLoader.exists("res://assets/art/store_cards/%s_anim.png" % key):
+		pic.texture = _card_anim_tex(key)
+	card.add_child(pic)
+	if not (tr_card_anim and CARD_ANIM.has(key)):
+		var shine: Control = GOLD_SHINE.new()
+		card.add_child(shine)
+	# the discount badge is painted into Yahya's card art, so none is added here
+	_ignore_mouse(card)
+	var worn := Treasury.worn_leader() == key
+	var pb: Button
+	if owned:
+		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
+	else:
+		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
+	_tr_corner(pb, 8.0, 6.0)
+	pb.custom_minimum_size.y = 30
+	card.add_child(pb)
+	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
+	return card
+
+## Yahya (Dec 13): offer cards show a "Details" button; it pops up this window
+## that explains the bundle (each part with its picture) and holds the buy button.
+var tr_pop: Control
+
+func _tr_pop(pid: String) -> void:
+	_tr_pop_close()
+	Sfx.play("click")
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var k := String(it["kind"])
+	var owned := Store.owns(pid)
+	var pop := Control.new()
+	pop.name = "TreasuryPop"
+	pop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(pop)
+	tr_pop = pop
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.01, 0.8)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_tr_pop_close())
+	pop.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pop.add_child(cc)
+	var w := minf(380.0, vw() - 24.0)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size.x = w
+	pc.add_theme_stylebox_override("panel", Frames.window())
+	cc.add_child(pc)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	pc.add_child(outer)
+	# the middle scrolls on short screens; name and buy button always show
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	# header: bundle name + close
+	var top := HBoxContainer.new()
+	var nm := lbl(String(it["n"]).to_upper(), 16, Color("#ffd977"), F_HEAD_B)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nm)
+	var cx := TextureButton.new()
+	cx.texture_normal = load("res://assets/icons/ui_close.png")
+	cx.ignore_texture_size = true
+	cx.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	cx.custom_minimum_size = Vector2(30, 30)
+	cx.pressed.connect(func():
+		Sfx.play("click")
+		_tr_pop_close())
+	top.add_child(cx)
+	outer.add_child(top)
+	outer.add_child(sc)
+	# the card picture (Yahya's art, animated when there is a GIF)
+	var art_path := "res://assets/art/store_cards/%s.png" % key
+	var iw := w - 40.0
+	if k == "pack" and ResourceLoader.exists(art_path):
+		var tr := TextureRect.new()
+		tr.texture = _card_anim_tex(key) if (tr_card_anim and CARD_ANIM.has(key)) else load(art_path)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.custom_minimum_size = Vector2(iw, iw * 9.0 / 16.0)
+		v.add_child(tr)
+	var l: Dictionary = Treasury.LEADERS[key]
+	var cls := String(l["cls"])
+	var sub := "%s · %s" % [String(l["t"]), String(Data.CL[cls]["n"])]
+	v.add_child(lbl(sub, 12, Color("#ffe9b0")))
+	v.add_child(lbl("WHAT'S INSIDE" if k == "pack" else "THE LEADER", 12, Color("#d7dce6"), F_HEAD_B))
+	var parts: Array = Treasury.pack_parts(key) if k == "pack" else [pid]
+	for part in parts:
+		v.add_child(_tr_pop_row(String(part)))
+	if Treasury.is_champ(key):
+		v.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
+	else:
+		v.add_child(lbl("Looks only: no extra power.", 11, Color("#9aa3b5")))
+	if k == "pack" and not owned:
+		var full := Treasury.pack_full_price(key)
+		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+		if off > 0:
+			v.add_child(rt("[center][color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color][/center]" % [full, off], 13))
+	var act: Button
+	if owned:
+		act = _tr_use_btn(pid)
+	else:
+		act = _tr_price_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid))
+		act.custom_minimum_size = Vector2(0, 44)
+		act.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	act.pressed.connect(_tr_pop_close)
+	outer.add_child(act)
+	pc.scale = Vector2(0.85, 0.85)
+	pc.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(pop):
+		return
+	sc.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, pop.size.y - 200.0)
+	await get_tree().process_frame
+	if not is_instance_valid(pop):
+		return
+	pc.pivot_offset = pc.size / 2.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(pc, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.14)
+
+## One part of a bundle: its picture, name and what it does.
+func _tr_pop_row(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var k := String(it["kind"])
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", Frames.card(8))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	row.add_child(h)
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(64, 56)
+	pic.clip_contents = true
+	var tag := ""
+	match k:
+		"ldr":
+			tag = "LEADER"
+			var c: Control = _champ_art(key, 56.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 54.0, String(Treasury.LEADERS[key]["cls"]))
+			pic.add_child(c)
+		"wsk":
+			tag = "WEAPON FINISH"
+			var wi := _tr_weapon_img(key, 52.0)
+			wi.position = Vector2(6, 2)
+			pic.add_child(wi)
+		"wfx":
+			tag = "HIT EFFECT"
+			var sw := _tr_swatch(key, null, Vector2(64, 56))
+			sw.size = Vector2(64, 56)
+			pic.add_child(sw)
+	_ignore_mouse(pic)
+	h.add_child(pic)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	info.add_child(lbl(tag, 10, Treasury.tier_col(int(it["tier"])).lightened(0.3), F_HEAD_B, false))
+	info.add_child(lbl(String(it["n"]), 14, Color.WHITE, F_HEAD_B))
+	var d := String(it["d"])
+	if k == "wsk":
+		d = "For every %s you carry. %s" % [String(Data.ARM_KIND[String(Treasury.WSKINS[key]["cls"])]).to_lower().trim_suffix("s"), d]
+	elif k == "wfx":
+		d += " Shows on Strike and Heavy hits."
+	info.add_child(lbl(d, 11, Color("#d7dce6")))
+	h.add_child(info)
+	return row
+
+func _tr_pop_close() -> void:
+	if is_instance_valid(tr_pop):
+		tr_pop.queue_free()
+	tr_pop = null
+
+## Price button on an offer card: the game's lit gold plate with dark price text
+## (owned: the plain plate).
+func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.add_theme_font_override("font", F_HEAD_B)
+	b.add_theme_font_size_override("font_size", 12 if small else 15)
+	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
+	# room for the plate's gem ends on both sides, so the text never touches them
+	var side := 22 if small else 30
+	n.content_margin_left = side
+	n.content_margin_right = side
+	n.content_margin_top = 2
+	n.content_margin_bottom = 4
+	var h := n.duplicate() as StyleBoxTexture
+	h.modulate_color = Color(1.12, 1.08, 1.0)
+	var pr := _plate("btn_plate_pressed", 24, 18)
+	pr.content_margin_left = side
+	pr.content_margin_right = side
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("focus", n)
+	b.add_theme_stylebox_override("pressed", pr)
+	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(fc, Color("#3b1a05"))
+	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5))
+	b.add_theme_constant_override("outline_size", 2)
+	b.pressed.connect(_on_btn.bind(cb))
+	if lit:
+		b.add_child(GOLD_SHINE.new())
+	return b
+
+## Pins a button to the bottom-right corner; it is as wide as its text needs
+## and grows to the left.
+func _tr_corner(b: Control, right: float, bottom: float) -> void:
+	b.custom_minimum_size = Vector2(0, 36)
+	b.anchor_left = 1.0
+	b.anchor_right = 1.0
+	b.anchor_top = 1.0
+	b.anchor_bottom = 1.0
+	b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	b.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	b.offset_right = -right
+	b.offset_bottom = -bottom
+	b.offset_left = -right
+	b.offset_top = -bottom
+
+## Discount ribbon: a red banner with a gold rim and a notched tail.
+func _tr_save_ribbon(save: int) -> Control:
+	var rb := Control.new()
+	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rb.custom_minimum_size = Vector2(96, 26)
+	rb.size = Vector2(96, 26)
+	rb.draw.connect(func():
+		var w := rb.size.x
+		var hh := rb.size.y
+		if w < 24.0 or hh < 8.0:
+			return
+		var body := PackedVector2Array([Vector2(10, 0), Vector2(w, 0), Vector2(w, hh), Vector2(10, hh), Vector2(0, hh * 0.5)])
+		rb.draw_colored_polygon(body, Color("#c8202e"))
+		rb.draw_colored_polygon(PackedVector2Array([Vector2(12, 3), Vector2(w, 3), Vector2(w, hh * 0.45), Vector2(6, hh * 0.45)]), Color(1, 0.55, 0.5, 0.25))
+		var rim := body.duplicate()
+		rim.append(body[0])
+		rb.draw_polyline(rim, Color("#ffd979"), 2.0)
+		var f := F_HEAD_B
+		var txt := "SAVE %d%%" % save
+		var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var pos := Vector2(8 + (w - 8 - ts.x) * 0.5, hh * 0.5 + 5)
+		rb.draw_string_outline(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color("#4a0a10"))
+		rb.draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff2c8")))
+	return rb
+
+## The GIF version of a card: frames from a 6-column sheet, played in a loop.
+func _card_anim_tex(key: String) -> AnimatedTexture:
+	# frames are cut into their own textures (an AtlasTexture frame would show the whole sheet)
+	var sheet: Image = (load("res://assets/art/store_cards/%s_anim.png" % key) as Texture2D).get_image()
+	var n: int = int(CARD_ANIM[key][0])
+	var texs: Array[ImageTexture] = []
+	for i in n:
+		var fr := sheet.get_region(Rect2i((i % 6) * 400, (i / 6) * 225, 400, 225))
+		texs.append(ImageTexture.create_from_image(fr))
+	# Yahya (Dec 13): play forward, then backward, forever (ping-pong), so the
+	# loop never jumps from the last frame back to the first
+	var order: Array[int] = []
+	for i in n:
+		order.append(i)
+	for i in range(n - 2, 0, -1):
+		order.append(i)
+	var at := AnimatedTexture.new()
+	at.frames = order.size()
+	for j in order.size():
+		at.set_frame_texture(j, texs[order[j]])
+		at.set_frame_duration(j, float(CARD_ANIM[key][1]) / 1000.0)
+	return at
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
 func _tr_well(tc: Color, h: float) -> CenterContainer:
@@ -4367,6 +5676,8 @@ func _tr_detail() -> void:
 	_tr_back_btn()
 	if tr_item.begins_with("gold_"):
 		add(_tr_gold_card(tr_item.trim_prefix("gold_")))
+	elif not Moves.by_pid(tr_item).is_empty():
+		add(_tr_move_card(tr_item))
 	else:
 		add(_tr_card(tr_item))
 
@@ -4517,6 +5828,65 @@ func _tr_card(pid: String) -> Control:
 			var now := String(Store.price(pid)).trim_prefix("$").to_float()
 			var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			info.add_child(rt("[color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [full, off], 13))
+		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
+	return pc
+
+## A store move's picture: its painted icon, or a glowing sword glyph until the art arrives.
+func _tr_move_art(m: Dictionary, size: float) -> Control:
+	var ip := "res://assets/art/moves/%s.png" % String(m["id"])
+	var t := TextureRect.new()
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(size, size)
+	if ResourceLoader.exists(ip):
+		t.texture = load(ip)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if t.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
+	else:
+		t.texture = tex("res://assets/icons/ui_atk.png")
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.modulate = Moves.color(String(m["id"])).lightened(0.2)
+	return t
+
+## A store move's own page: what it does, who can use it, buy or equip.
+func _tr_move_card(pid: String) -> Control:
+	var m := Moves.by_pid(pid)
+	var id := String(m["id"])
+	var tc := Treasury.tier_col(3)
+	var owned := Store.owns(pid)
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", sb("#" + Color(tc, 0.16 if not owned else 0.08).to_html(true), "#" + Color(tc, 0.8).to_html(true), 2, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var show := _tr_well(tc, 220.0)
+	show.add_child(_tr_move_art(m, 196.0))
+	v.add_child(show.get_parent())
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	trow.add_child(lbl("COMBAT MOVE", 11, tc.lightened(0.25), F_HEAD_B, false))
+	for c in m["cls"]:
+		trow.add_child(img("res://assets/icons/%s.png" % c, 16))
+		trow.add_child(lbl(String(Data.CL[c]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
+	v.add_child(trow)
+	var nm := lbl(String(m["n"]), 17, tc.lightened(0.35), F_HEAD_B)
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	nm.add_theme_constant_override("outline_size", 5)
+	v.add_child(nm)
+	v.add_child(lbl(String(m["d"]), 12, Color("#d7dce6")))
+	v.add_child(lbl("%d hits · %s · %.0f s cooldown · %d energy" % [int(m["hits"]), String(m["el"]).capitalize(), float(m["cd"]), int(m["cost"])], 12, Color("#ffe9b0")))
+	v.add_child(lbl("Starts at rank 1. Ranks 2 and 3 cost skill points.", 12, Color("#9aa3b5")))
+	var mine: bool = String(Data.S["cls"]) in m["cls"]
+	if owned:
+		if not mine:
+			v.add_child(_tr_btn("Owned · For %s heroes" % " & ".join(m["cls"].map(func(c): return String(Data.CL[c]["n"]))), v_treasury, "off"))
+		elif Moves.equipped().has(id):
+			v.add_child(_tr_btn("✓ On your move button", v_treasury, "off"))
+		else:
+			v.add_child(_tr_btn("Owned · Equip in Skills", v_skills, "own"))
+	elif not mine:
+		v.add_child(_tr_btn("For %s heroes" % " & ".join(m["cls"].map(func(c): return String(Data.CL[c]["n"]))), v_treasury, "off"))
+	else:
 		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
 	return pc
 
@@ -4710,6 +6080,11 @@ func start_battle() -> void:
 	panel = ""
 	battle.start(Data.S["foe"])
 	set_view("battle")
+	Analytics.battle_start(int(battle.n), int(battle.e.get("arena", 0)) > 0)
+	# a new hero's first duel: the guide knight teaches the controls (scripts/tutorial.gd)
+	var tut: GDScript = load("res://scripts/tutorial.gd")
+	if tut.should_run(self):
+		add_child(tut.new(self))
 
 func _update_fx() -> void:
 	var ev := Meta.event()
@@ -4931,9 +6306,15 @@ func _on_finished(won: bool) -> void:
 	if battle != null and battle.spr_p != null and battle.spr_p.rig != null:
 		battle.spr_p.rig.clear_coins()
 	var n: int = battle.n
+	var in_arena := int(battle.e.get("arena", 0)) > 0
+	var wr := Data.wear(won, n % 5 == 0 and not in_arena)
+	var lv0 := int(S["lvl"])
+	Analytics.battle_end(n, won, int(battle.e.get("arena", 0)) > 0)
+	if won and n % 5 == 0:
+		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"]}
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr}
 		Sfx.jingle("victory" if won else "defeat")
 		render_all()
 		v_result()
@@ -4954,6 +6335,8 @@ func _on_finished(won: bool) -> void:
 		var poses := Emotes.sync_level()
 		S["stage"] = n + 1
 		S["best"] = maxi(int(S["best"]), n)
+		if int(S["lvl"]) > lv0:
+			Analytics.event("level_up", {"level": int(S["lvl"]), "cls": S["cls"]})
 		var slots := Data.SLOT_ORDER.duplicate()
 		slots.shuffle()
 		var loot := []
@@ -4968,7 +6351,8 @@ func _on_finished(won: bool) -> void:
 		var arm := ""
 		if boss and randf() < 0.35:
 			arm = Data.arm_drop()
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "poses": poses}
+		var mats := Data.roll_mats(n, boss)
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -4981,7 +6365,7 @@ func _on_finished(won: bool) -> void:
 		battle.show_beams(loot)
 		await get_tree().create_timer(1.6).timeout
 	else:
-		result = {"win": false, "n": n}
+		result = {"win": false, "n": n, "wear": wr}
 		Sfx.jingle("defeat")
 	Data.save_game()
 	render_all()
@@ -4997,15 +6381,24 @@ func v_result() -> void:
 			add(rt("You beat %s. [color=#f2b03a]+%d gold[/color] · Your rank: [color=#f2b03a]#%d[/color]" % [r["name"], int(r["gold"]), int(r["rank"])], 16))
 		else:
 			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
+		_wear_line(r)
 		var ar := row()
 		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
 		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
 		add(ar)
 		return
+	# a milestone level was reached in this duel: the welcome page comes first
+	if r["win"] and int(r.get("lv", 0)) > 0 and not r.get("lv_seen", false):
+		r["lv_seen"] = true
+		var mile := _lv_milestone(int(Data.S["lvl"]) - int(r["lv"]), int(Data.S["lvl"]))
+		if mile > 0:
+			v_levelup(mile, int(r["lv"]))
+			return
 	if not r["win"]:
 		begin_win(false)
 		add(head("Defeated", 22, BAD))
 		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
+		_wear_line(r)
 		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
 		var rr := row()
 		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
@@ -5146,6 +6539,53 @@ func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	v.add_child(l)
 	return v
 
+## Materials as small icons with counts; plus=true writes "+N" (found), else "×N" (owned).
+func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 14)
+	for k in Data.MAT_ORDER:
+		if not need.is_empty():
+			if not need.has(k):
+				continue
+		elif not mats.has(k) or int(mats[k]) <= 0:
+			if plus:
+				continue
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		var ic := img("res://assets/icons/mat_%s.png" % k, 30)
+		# drawn 32 px icons stay crisp; bigger art (Yahya's Gemini icons) is scaled smoothly
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if ic.texture != null and ic.texture.get_width() <= 32 else CanvasItem.TEXTURE_FILTER_LINEAR
+		ic.tooltip_text = String(Data.MATS[k]["n"])
+		h.add_child(ic)
+		var t := ""
+		var col := Color(Data.MATS[k]["c"])
+		if not need.is_empty():
+			var have := Data.mat_count(k)
+			t = "%d/%d" % [have, int(need[k])]
+			col = GOOD if have >= int(need[k]) else BAD
+		else:
+			t = ("+%d" if plus else "×%d") % int(mats.get(k, 0))
+		var l := lbl(t, 16, col, F_HEAD_B, false)
+		l.add_theme_color_override("font_outline_color", Color("#120e18"))
+		l.add_theme_constant_override("outline_size", 4)
+		h.add_child(l)
+		r.add_child(h)
+	return r
+
+## One line under a duel result: how worn the weapon is now, and a warning when it broke.
+func _wear_line(r: Dictionary) -> void:
+	var w: Dictionary = r.get("wear", {})
+	if w.is_empty():
+		return
+	var a := int(w["after"])
+	if a <= 0 and int(w["before"]) > 0:
+		add(rt("[center][color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it.[/center]", 15))
+	elif a <= 0:
+		add(rt("[center][color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith.[/center]", 15))
+	elif a <= 25:
+		add(rt("[center][color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon.[/center]" % [a, Data.DUR_MAX], 15))
+
 ## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
 func _skip_btn(g: int) -> Button:
 	var sk := _rfx(btn("Skip and take %d" % int(round(g / 2.0)), _skip_loot, "alt"), "alt")
@@ -5197,6 +6637,10 @@ func _vic_item_slot(it: Dictionary, sz: float, more: int) -> Control:
 func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 	var keep := win_box
 	win_box = parent
+	var mats: Dictionary = r.get("mats", {})
+	if not mats.is_empty():
+		add(_mat_row(mats, true))
+	_wear_line(r)
 	if int(r.get("shards", 0)) > 0:
 		add(rt("[color=%s]+%d Crown Shards[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["shards"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
@@ -5491,9 +6935,13 @@ func _result_frames() -> void:
 	await get_tree().create_timer(0.8).timeout
 	battle.process_mode = Node.PROCESS_MODE_DISABLED  # keep the duel from ending mid-capture
 	DirAccess.make_dir_recursive_absolute("user://result_frames")
-	for kind in ["defeat", "victory", "victory_loot"]:
+	for kind in ["defeat", "victory", "victory_loot", "levelup"]:
 		vic_spoils = false
-		if kind == "defeat":
+		if kind == "levelup":
+			Data.S["lvl"] = 12
+			Data.S["loot"] = null
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1}
+		elif kind == "defeat":
 			result = {"win": false, "n": int(Data.S["stage"])}
 		elif kind == "victory":
 			Data.S["loot"] = null
@@ -5519,6 +6967,603 @@ func _intro_shots() -> void:
 		await get_tree().process_frame
 		await _shot("intro_%04.1f" % sec, true)
 	get_tree().quit()
+
+## The first-duel tutorial, step by step (user://shots/tut_*.png). godot --path . -- --tutorial-shots
+func _tutorial_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	start_battle()
+	var tut: Node = null
+	for c in get_children():
+		if c.has_method("_go"):
+			tut = c
+	if tut == null:
+		get_tree().quit(1)
+		return
+	# plays the lesson through like a player would, with a shot per step
+	var pad: Node2D = battle.pad
+	await get_tree().create_timer(2.5).timeout
+	await _shot("tut_0", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("tut_1", true)
+	pad.set("vec", Vector2(1, 0))
+	await get_tree().create_timer(1.2).timeout
+	pad.set("vec", Vector2.ZERO)
+	await _shot("tut_2", true)
+	for i in 3:
+		pad.call("press", "strike")
+		await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.8).timeout
+	await _shot("tut_3_intro", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	for i in 40:
+		await get_tree().create_timer(0.25).timeout
+		if String(tut.get("sub")) == "now":
+			break
+	await get_tree().create_timer(1.0).timeout
+	await _shot("tut_3_now", true)
+	pad.call("press", "guard")
+	await get_tree().create_timer(2.5).timeout
+	await _shot("tut_4", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("tut_5", true)
+	pad.call("press", "potion")
+	await get_tree().create_timer(1.6).timeout
+	await _shot("tut_6", true)
+	print("TUT step=", tut.get("step") if is_instance_valid(tut) else "done", " tut=", Data.S.get("tut", false))
+	get_tree().quit()
+
+## The Smith lesson, played through (user://shots/smith_*.png). godot --path . -- --smith-shots
+func _smith_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	Data.new_hero("Yahya", "knight")
+	Data.S["tut"] = true
+	Data.S["wins"] = 1
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_button"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("smith_0", true)
+	_open_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_1", true)
+	var w: Button = st.call("_find", "weapon")
+	if w != null:
+		w.pressed.emit()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_2", true)
+	var f: Button = st.call("_find", "forge")
+	if f != null:
+		f.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_5", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SMITH step=", st.get("step") if is_instance_valid(st) else "done", " tut_smith=", Data.S.get("tut_smith", false), " plus=", Data.S["eq"]["weapon"]["plus"])
+	get_tree().quit()
+
+## The Shop lesson, played through (user://shots/shop_*.png). godot --path . -- --shop-shots
+func _shop_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["potions"] = 1
+	Data.S["inv"].append(Data.mk_item("armor", 1, 0, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_after_buy"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("shop_0", true)
+	_open_shop()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("shop_1", true)
+	var b: Button = st.call("_find", "buy")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SHOP step=", st.get("step") if is_instance_valid(st) else "done", " tut_shop=", Data.S.get("tut_shop", false), " potions=", Data.S["potions"])
+	get_tree().quit()
+
+## The Skills lesson, played through (user://shots/skills_*.png). godot --path . -- --skills-shots
+func _skills_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 3
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("skills_0", true)
+	v_skills()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_2", true)
+	var b: Button = st.call("_find", "learn")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_4", true)
+	var bk: Button = st.call("_find", "back")
+	if bk != null:
+		bk.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("SKILLS step=", st.get("step") if is_instance_valid(st) else "done", " tut_skills=", Data.S.get("tut_skills", false), " spent=", Meta.points_spent())
+	get_tree().quit()
+
+## The Gear lesson, played through (user://shots/bag_*.png). godot --path . -- --bag-shots
+func _bag_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["inv"].append(Data.mk_item("armor", 1, 2, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_wearable"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("bag_0", true)
+	_open_bag()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_1", true)
+	var it: Button = st.call("_find", "item")
+	if it != null:
+		it.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("bag_2", true)
+	var eb: Button = st.call("_find", "equip")
+	if eb != null:
+		eb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("bag_3", true)
+	close_win()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_4", true)
+	v_hero()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("bag_5", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("bag_6", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("BAG step=", st.get("step") if is_instance_valid(st) else "done", " tut_bag=", Data.S.get("tut_bag", false), " eq_armor=", Data.S["eq"].get("armor") != null)
+	get_tree().quit()
+
+## The Armory lesson, played through (user://shots/armory_*.png). godot --path . -- --armory-shots
+func _armory_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	draft_sword = String(Data.arm_list("knight")[0]["id"])
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_in_armory"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("armory_0", true)
+	v_armory()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_2", true)
+	var tb: Button = st.call("_find", "train")
+	if tb != null:
+		tb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_3", true)
+	var ob: Button = st.call("_find", "other")
+	if ob != null:
+		ob.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
+	get_tree().quit()
+
+## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
+func _arena_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["best"] = Meta.ARENA_UNLOCK
+	render_all()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl") and c.get_script().resource_path.ends_with("arena_tutorial.gd"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("arena_0", true)
+	v_arena()
+	await get_tree().create_timer(2.4).timeout
+	await _shot("arena_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("arena_2", true)
+	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	get_tree().quit()
+
+## The World Map lesson, played through (user://shots/map_*.png). godot --path . -- --map-shots
+func _map_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_map"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("map_0", true)
+	v_map()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("MAP step=", st.get("step") if is_instance_valid(st) else "done", " tut_map=", Data.S.get("tut_map", false))
+	get_tree().quit()
+
+## The Daily lesson, played through (user://shots/daily_*.png). godot --path . -- --daily-shots
+func _daily_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.get_script() != null and String(c.get_script().resource_path).ends_with("daily_tutorial.gd"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("daily_0", true)
+	v_quests()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("daily_1", true)
+	var cb: Button = st.call("_find", "claim")
+	if cb != null:
+		cb.pressed.emit()
+	else:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("daily_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("daily_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("DAILY step=", st.get("step") if is_instance_valid(st) else "done", " tut_daily=", Data.S.get("tut_daily", false), " login_ready=", Meta.login_ready())
+	get_tree().quit()
+
+## Finds the running lesson made from scripts/<file>.gd.
+func _lesson_node(file: String) -> Node:
+	for c in get_children():
+		if c.get_script() != null and String(c.get_script().resource_path).ends_with(file + ".gd"):
+			return c
+	return null
+
+## The Event lesson, played through (user://shots/event_*.png). godot --path . -- --event-shots
+func _event_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("event_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("event_0", true)
+	v_quests()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("event_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("EVENT step=", st.get("step") if is_instance_valid(st) else "done", " tut_event=", Data.S.get("tut_event", false), " event=", not Meta.event().is_empty())
+	get_tree().quit()
+
+## The Chat lesson, played through (user://shots/chat_*.png). godot --path . -- --chat-shots
+func _chat_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("chat_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("chat_0", true)
+	v_chat()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("chat_1", true)
+	var ab: Button = st.call("_find", "agree")
+	if ab != null:
+		ab.pressed.emit()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("chat_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("CHAT step=", st.get("step") if is_instance_valid(st) else "done", " tut_chat=", Data.S.get("tut_chat", false))
+	get_tree().quit()
+
+## The Style lesson, played through (user://shots/style_*.png). godot --path . -- --style-shots
+func _style_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("style_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("style_0", true)
+	v_wardrobe()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("style_1", true)
+	var tb: Button = st.call("_find", "try")
+	if tb != null:
+		tb.pressed.emit()
+	else:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(2.0).timeout
+	await _shot("style_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("style_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("STYLE step=", st.get("step") if is_instance_valid(st) else "done", " tut_style=", Data.S.get("tut_style", false), " look=", Look.get_look().get("hairc", ""))
+	get_tree().quit()
+
+## How to play > Replay lessons, played through (user://shots/replay_*.png). godot --path . -- --replay-shots
+func _replay_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["wins"] = 6
+	for f in LESSON_FLAGS:
+		Data.S[f] = true
+	await get_tree().create_timer(1.5).timeout
+	v_hero()
+	v_help()
+	await get_tree().create_timer(1.0).timeout
+	await _shot("replay_0", true)
+	var rb: Button = null
+	for c in overlay.find_children("*", "Button", true, false):
+		if (c as Button).text.to_upper() == "REPLAY LESSONS":
+			rb = c
+	if rb == null:
+		print("REPLAY no button")
+		get_tree().quit(1)
+		return
+	rb.pressed.emit()
+	await get_tree().create_timer(5.5).timeout
+	await _shot("replay_1", true)
+	var st := _lesson_node("smith_tutorial")
+	print("REPLAY smith_lesson=", st != null, " step=", st.get("step") if st != null else -1, " tut_smith=", Data.S.get("tut_smith", false))
+	get_tree().quit()
+
+## The Moves lesson, played through (user://shots/mvl_*.png). godot --path . -- --moves-lesson-shots
+func _moves_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 4
+	Data.S["tut"] = true
+	Data.S["tut_skills"] = true
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("moves_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("mvl_0", true)
+	v_skills()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_2", true)
+	var lb: Button = st.call("_find", "learn")
+	if lb != null:
+		lb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_3", true)
+	var eb: Button = st.call("_find", "equip")
+	if eb != null:
+		eb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_4", true)
+	var bk: Button = st.call("_find", "back")
+	if bk != null:
+		bk.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("MOVES step=", st.get("step") if is_instance_valid(st) else "done", " tut_moves=", Data.S.get("tut_moves", false), " eq=", Moves.equipped())
+	get_tree().quit()
+
+## The Repair lesson, played through (user://shots/repair_*.png). Needs weapon wear (Data.dur).
+## godot --path . -- --repair-shots
+func _repair_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	var w = Data.S["eq"].get("weapon")
+	if w is Dictionary:
+		w["dur"] = 40
+	Data.S["mats"] = {"stone": 9, "wood": 9, "iron": 9, "silver": 9}
+	Data.S["gold"] = 500
+	Data.S["inv"].append(Data.mk_item("armor", 1, 0, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("repair_tutorial")
+	if st == null:
+		print("REPAIR no lesson (no weapon wear in this build)")
+		get_tree().quit(1)
+		return
+	await _shot("repair_0", true)
+	call("_open_smith")
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_1", true)
+	var tb: Button = st.call("_find", "tab_repair")
+	if tb != null:
+		tb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_2", true)
+	var rb: Button = st.call("_find", "repair")
+	if rb != null:
+		rb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_3", true)
+	var sb: Button = st.call("_find", "tab_smelt")
+	if sb != null:
+		sb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_4", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("repair_5", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("REPAIR step=", st.get("step") if is_instance_valid(st) else "done", " tut_repair=", Data.S.get("tut_repair", false), " dur=", (w as Dictionary).get("dur", -1) if w is Dictionary else -1)
+	get_tree().quit()
+
+func _tap_ev() -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.pressed = true
+	ev.button_index = MOUSE_BUTTON_LEFT
+	return ev
 
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
@@ -5635,7 +7680,7 @@ func _store_shots() -> void:
 	Data.S["gold"] = 15000
 	DirAccess.make_dir_recursive_absolute("user://store_shots")
 	_open_treasury()
-	for tb in ["chests", "leaders", "weapons", "effects"]:
+	for tb in ["chests", "leaders", "weapons", "moves", "effects"]:
 		tr_tab = tb
 		v_treasury()
 		await get_tree().create_timer(0.9).timeout
@@ -5643,10 +7688,35 @@ func _store_shots() -> void:
 		scroll.scroll_vertical = 420
 		await get_tree().create_timer(0.3).timeout
 		get_viewport().get_texture().get_image().save_png("user://store_shots/%s_b.png" % tb)
+	# painted card art: the GIF version, two moments apart
+	tr_card_anim = true
+	tr_tab = "chests"
+	v_treasury()
+	await get_tree().create_timer(0.9).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_1.png")
+	await get_tree().create_timer(1.3).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_2.png")
+	# the Details popup that explains a bundle (art card and a drawn card)
+	for pp in ["pack_ashkar", "pack_" + String(Treasury.LEADER_ORDER[1]), "ldr_ashkar"]:
+		_tr_pop(pp)
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png("user://store_shots/pop_%s.png" % pp)
+	_tr_pop_close()
+	tr_card_anim = false
 	for pid in ["pack_ashkar", "gold_cenotaph", "wfx_spirit"]:
 		_tr_open(pid)
 		await get_tree().create_timer(0.9).timeout
 		get_viewport().get_texture().get_image().save_png("user://store_shots/item_%s.png" % pid)
+	# a store move: its page, then bought (test mode) and put on a move button
+	tr_tab = "moves"
+	_tr_open("mv_azure_wrath")
+	await get_tree().create_timer(0.9).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/item_mv_azure_wrath.png")
+	_tr_buy("mv_azure_wrath")
+	await get_tree().create_timer(1.2).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/item_mv_azure_wrath_owned.png")
+	if not Moves.owns("azure_wrath") or not Moves.equipped().has("azure_wrath"):
+		push_error("store move: bought Azure Wrath is not owned / not on a move button")
 	print("STORE SHOTS ", ProjectSettings.globalize_path("user://store_shots"))
 	get_tree().quit()
 
@@ -5656,9 +7726,12 @@ func _store_shots() -> void:
 func _move_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var only := ""
+	var only_mv := ""
 	for a in OS.get_cmdline_user_args():
 		if Data.CL.has(a) or Moves.CHAMP_TREES.has(a):
 			only = a
+		elif not Moves.find(a).is_empty():
+			only_mv = a
 	DirAccess.make_dir_recursive_absolute("user://move_frames")
 	# classes, then the Ascendant champions (worn by a hero of their class)
 	var runs: Array = ["knight", "infantry", "spears", "shooters", "armored"]
@@ -5675,9 +7748,11 @@ func _move_frames() -> void:
 		_start_game()
 		await get_tree().process_frame
 		Data.S["lvl"] = 60
+		if not Data.S.has("owned"):
+			Data.S["owned"] = []
+		for sm in Moves.shop_for(cls):
+			Data.S["owned"].append(String(sm["pid"]))  # store moves too
 		if champ_id != "":
-			if not Data.S.has("owned"):
-				Data.S["owned"] = []
 			Data.S["owned"].append("ldr_" + champ_id)
 			Treasury.wear_leader(champ_id)
 			Look.clear_cache()
@@ -5686,6 +7761,8 @@ func _move_frames() -> void:
 			Moves.learn(String(m["id"]))
 		close_win()
 		for m in Moves.active_tree():
+			if only_mv != "" and String(m["id"]) != only_mv:
+				continue
 			Moves._store([String(m["id"]), ""])
 			start_battle()
 			battle.e["hp"] = 99999
@@ -5698,7 +7775,7 @@ func _move_frames() -> void:
 			battle.do_turn("m1")
 			var n := 0
 			var t0 := Time.get_ticks_msec()
-			while (battle.busy or n < 4) and n < 30:
+			while (battle.busy or n < 4) and n < 70:
 				await get_tree().create_timer(0.05).timeout
 				var im := get_viewport().get_texture().get_image()
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
@@ -5944,6 +8021,91 @@ func _autotest(shots: bool) -> void:
 	sel = str(wpn["id"])
 	v_smith()
 	await _shot("12_smith_gems", shots)
+	# weapon wear and Smith repairs
+	var ww: Dictionary = Data.S["eq"]["weapon"]
+	ww["dur"] = 2
+	var atk_ok: int = Data.stats()["atk"]
+	Data.wear(false, true)
+	if Data.dur(ww) != 0 or not Data.broken(ww) or Data.stats()["atk"] >= atk_ok:
+		push_error("a broken weapon should be at 0 and weaken Attack")
+	var mgot := Data.roll_mats(15, true)
+	if not mgot.has("iron") or not mgot.has("silver") or Data.mat_count("stone") < 3:
+		push_error("a boss should always drop stone, iron and silver")
+	Data.add_mat("wood", 2)
+	Data.add_mat("iron", 3)
+	Data.add_mat("silver", 2)
+	smith_tab = "repair"
+	sel = str(ww["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12b_smith_repair", shots)
+	var g0 := int(Data.S["gold"])
+	_repair(str(ww["id"]))
+	if Data.dur(ww) != Data.DUR_MAX or int(Data.S["gold"]) >= g0 or Data.stats()["atk"] != atk_ok:
+		push_error("repair did not restore the weapon (dur %d)" % Data.dur(ww))
+	await _shot("12c_smith_repaired", shots)
+	# smelting spare gear into materials
+	var spare_w := Data.mk_item("weapon", 12, 3, Data.S["cls"])
+	spare_w["plus"] = 3
+	Data.S["inv"].append(spare_w)
+	Data.S["inv"].append(Data.mk_item("helm", 12, 0, Data.S["cls"]))
+	Data.S["inv"].append(Data.mk_item("armor", 12, 0, Data.S["cls"]))
+	smith_tab = "smelt"
+	sel = str(spare_w["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12e_smith_smelt", shots)
+	var iron0 := Data.mat_count("iron")
+	var silver0 := Data.mat_count("silver")
+	var inv0: int = Data.S["inv"].size()
+	_smelt_many([str(spare_w["id"])])
+	if Data.mat_count("iron") != iron0 + 5 or Data.mat_count("silver") != silver0 + 1 or Data.S["inv"].size() != inv0 - 1:
+		push_error("smelting a Legendary +3 weapon should give 5 iron, 1 silver and leave the bag")
+	# worn / broken / freshly repaired weapon in a duel
+	close_win()
+	var wk_foe = Data.S["foe"]
+	var wk_cls = Data.S["cls"]
+	var wk_sword = Data.S.get("sword", "")
+	Data.S["cls"] = "infantry"   # a sword shows the wear best
+	Data.S["sword"] = "dawn"     # it has drawn state pictures
+	for wv in [[0, false, "12f_weapon_broken", ""], [30, false, "12g_weapon_worn", ""], [100, true, "12h_weapon_gleam", ""],
+			[100, false, "12i_weapon_blood", "blood"], [100, false, "12j_weapon_bones", "bones"]]:
+		var ew: Dictionary = Data.S["eq"]["weapon"]
+		ew["dur"] = int(wv[0])
+		ew.erase("shine")
+		ew.erase("fresh")
+		if bool(wv[1]):
+			ew["shine"] = true
+			ew["fresh"] = true
+		Data.S["foe"] = Data.mk_foe(12)
+		close_win()
+		start_battle()
+		battle._live_stain = String(wv[3])
+		await get_tree().create_timer(0.95 if bool(wv[1]) else 1.35).timeout
+		close_win()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if String(wv[3]) == "bones" and battle.bones.is_empty():
+			push_error("a bone-crushing blade should shed bone shards")
+		if String(wv[3]) == "blood" and battle.drops.is_empty():
+			push_error("a bloody blade should drip")
+		await _shot(String(wv[2]), shots)
+		set_view("hub")
+	Data.S["sword"] = wk_sword
+	Data.S["foe"] = wk_foe
+	Data.S["cls"] = wk_cls
+	smith_tab = "repair"
+	ww["dur"] = 18
+	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}
+	result = rw
+	var keep_loot = Data.S["loot"]
+	Data.S["loot"] = null
+	v_result()
+	await _shot("12d_victory_materials", shots)
+	Data.S["loot"] = keep_loot
+	ww["dur"] = Data.DUR_MAX
+	smith_tab = "forge"
+	close_win()
 	var leg := Data.mk_item("weapon", 40, 4, Data.S["cls"])
 	Data.S["loot"] = [leg, Data.mk_item("armor", 40, 3, Data.S["cls"]), Data.mk_item("charm", 40, 2, Data.S["cls"])]
 	result = {"win": true, "n": 40, "gold": 500, "xp": 300, "lv": 0, "gem": "emerald:2"}
@@ -5999,6 +8161,17 @@ func _autotest(shots: bool) -> void:
 		push_error("free skill reset wrong")
 	Data.S["sk"] = rs_sk
 	Data.S.erase("reset_used")
+	# a store move: owning it gives rank 1 free of skill points, a reset keeps it
+	var sm_sp := Meta.points_spent()
+	var sm_sword := String(Data.S["cls"]) in ["knight", "infantry"]
+	if Moves.rank("azure_wrath") != 0 or Moves.in_active("azure_wrath"):
+		push_error("store move active before it is bought")
+	if not Data.S.has("owned"):
+		Data.S["owned"] = []
+	Data.S["owned"].append("mv_azure_wrath")
+	if Moves.rank("azure_wrath") != 1 or Meta.points_spent() != sm_sp or Moves.in_active("azure_wrath") != (sm_sword and Moves.champ() == ""):
+		push_error("store move rank/points wrong")
+	Data.S["owned"].erase("mv_azure_wrath")
 	Meta.track("win", 9)
 	v_quests()
 	await _shot("15_daily", shots)
@@ -6011,11 +8184,24 @@ func _autotest(shots: bool) -> void:
 	await _shot("16_arena", shots)
 	var before_used := int(Meta.arena()["used"])
 	start_arena(Meta.ARENA_SIZE)
+	# the hero's entrance clip, then the VS intro, the round banner and clock
+	if battle.intro_on:
+		await get_tree().create_timer(2.6).timeout
+		await _shot("16a_arena_entrance", shots)
+		var gi := 0
+		while battle.intro_on and gi < 400:
+			await get_tree().process_frame
+			gi += 1
+	await get_tree().create_timer(0.9).timeout
+	await _shot("16b_arena_vs", shots)
+	await get_tree().create_timer(2.4).timeout
+	await _shot("16c_arena_round", shots)
 	Engine.time_scale = 8.0
 	battle.ts_base = 8.0
 	battle.autopilot = true
 	var g2 := 0
-	while battle.p["hp"] > 0 and battle.e["hp"] > 0 and g2 < 20000:
+	# best of three rounds: wait for the whole duel, not the first knockout
+	while not battle.over and g2 < 40000:
 		g2 += 1
 		await get_tree().process_frame
 	var w2 := 0
@@ -6027,6 +8213,31 @@ func _autotest(shots: bool) -> void:
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
+	# melee heroes must be able to hurt a boss (he is kept further away: Yahya's
+	# Armored hero once could not touch Osric the Grim)
+	close_win()
+	var keep_c := String(Data.S["cls"])
+	for bc in ["armored", "infantry"]:
+		Data.S["cls"] = bc
+		var bf := Data.mk_foe(5)
+		bf["boss"] = true
+		bf["hp"] = 99999
+		battle.start(bf)
+		set_view("battle")
+		Engine.time_scale = 8.0
+		battle.ts_base = 8.0
+		battle.autopilot = true
+		var gb := 0
+		while battle.e["hp"] >= 99999 and battle.p["hp"] > 0 and gb < 6000:
+			gb += 1
+			await get_tree().process_frame
+		if int(battle.e["hp"]) >= 99999:
+			push_error("%s hero could not damage a boss" % bc)
+		battle.active = false
+		Engine.time_scale = 1.0
+		battle.ts_base = 1.0
+	Data.S["cls"] = keep_c
+	set_view("hub")
 	# world map
 	v_map()
 	await get_tree().create_timer(0.3).timeout
@@ -6478,6 +8689,11 @@ func _autotest(shots: bool) -> void:
 	await _sword_test(shots)
 	await _champ_test(shots)
 	await _scroll_test(shots)
+	for evn in ["battle_start", "battle_end", "screen_open"]:
+		if not Analytics.has(evn):
+			push_error("analytics event missing: " + evn)
+	if Store.price("mv_azure_wrath") != "$2.99" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
+		push_error("store move: Azure Wrath has no Store listing")
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
@@ -6736,3 +8952,102 @@ func _puppet_sheet(shots: bool) -> void:
 
 func e_intent() -> String:
 	return String(battle.e.get("intent", "strike"))
+
+
+
+# ---------- level welcome page ----------
+## Levels that get the welcome page (Yahya, Dec 13): every level that opens
+## something, and round numbers. Other level ups stay a line on the victory page.
+const LV_MILESTONES := [3, 5, 10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
+
+## The highest milestone in (from, to], 0 when none.
+func _lv_milestone(from: int, to: int) -> int:
+	var best := 0
+	for m in LV_MILESTONES:
+		if m > from and m <= to:
+			best = m
+	if best == 0 and to > 100 and int(to / 25) > int(from / 25):
+		best = int(to / 25) * 25
+	return best
+
+## What opens at level lv, as [icon path, title, line].
+func _lv_unlocks(lv: int) -> Array:
+	var out := []
+	for t in 3:
+		if int(Moves.TIER_LVL[t]) == lv and Moves.champ() == "" and not Moves.tree(String(Data.S["cls"])).is_empty():
+			var names := []
+			var icon := ""
+			for m in Moves.active_tree():
+				if int(m["tier"]) == t:
+					names.append(String(m["n"]))
+					if icon == "":
+						icon = "res://assets/art/moves/%s.png" % String(m["id"])
+			out.append([icon, "Tier %s moves" % ROMAN[t], " and ".join(names) + " can be learned now."])
+	if lv == Data.SECOND_LVL:
+		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
+	return out
+
+func v_levelup(lv: int, gained: int) -> void:
+	panel = "levelup"
+	begin_win(false)
+	Sfx.jingle("victory")
+	var w := minf(vw() - 40.0, 520.0)
+	# rays behind a big gold level number
+	var hdr := Control.new()
+	hdr.custom_minimum_size = Vector2(w, 170)
+	var rays: Control = load("res://scripts/victory_fx.gd").new()
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rays.center_k = Vector2(0.5, 0.55)
+	hdr.add_child(rays)
+	var cv := VBoxContainer.new()
+	cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 0)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t1: Label = lbl("LEVEL UP", 24, Color("#fbe9c4"), F_HEAD_B, false)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+	t1.add_theme_constant_override("outline_size", 6)
+	cv.add_child(t1)
+	var num: Label = lbl(str(lv), 84, Color("#f5c451"), F_HEAD_B, false)
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	num.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+	num.add_theme_constant_override("outline_size", 10)
+	num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	num.add_theme_constant_override("shadow_offset_y", 4)
+	cv.add_child(num)
+	hdr.add_child(cv)
+	add(hdr)
+	var wl: Label = lbl("Welcome to level %d, %s!" % [lv, String(Data.S["name"])], 17, Color.WHITE, F_BODY)
+	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add(wl)
+	# rewards: talent points, then whatever opens at this level
+	var rows := [["res://assets/art/skills/root.png", "+%d talent point%s" % [gained, "" if gained == 1 else "s"], "Spend them on the skill web: power, strikes or healing."]]
+	rows.append_array(_lv_unlocks(lv))
+	for rw in rows:
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", _dq_card("#3a2712", "#c9973c", 8))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		var ip := String(rw[0])
+		if ip != "" and ResourceLoader.exists(ip):
+			var ic := img(ip, 44)
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(lbl(String(rw[1]), 16, DQ_GOLD, F_BODY))
+		v.add_child(lbl(String(rw[2]), 13, DQ_CREAM, F_BODY))
+		h.add_child(v)
+		pc.add_child(h)
+		add(pc)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 10)
+	var bw := minf(w - 40.0, 300.0)
+	# the chest still waits on the victory page, so Continue goes back there
+	var cb := btn("Continue", v_result, "gold")
+	cb.custom_minimum_size = Vector2(bw, 52)
+	cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bv.add_child(cb)
+	add(bv)
