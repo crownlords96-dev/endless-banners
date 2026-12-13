@@ -2604,6 +2604,10 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 	var list: Array = Data.arm_list(cls)
 	if title != "":
 		add(lbl(title, 16, GOLD))
+	if cls in Data.ARM_HIDDEN:
+		# being redrawn (Yahya, Dec 13): no tiles until the new art is in
+		add(lbl("New %s are being forged. Coming soon." % Data.ARM_KIND[cls].to_lower(), 15, GOLD))
+		return
 	var g := GridContainer.new()
 	var square: bool = cls == "shooters"   # bows are drawn diagonally in square tiles
 	g.columns = 4 if square else (7 if list.size() > 8 else 8)
@@ -5351,7 +5355,7 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name

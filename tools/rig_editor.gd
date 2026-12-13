@@ -1,0 +1,502 @@
+## Rig Editor: open tools/rig_editor.tscn in Godot and press F6 (Run Current Scene).
+## Pick a character, click a body part (or pick it in the list), drag it with
+## the mouse or nudge it with the arrow keys (Shift = bigger steps), watch the
+## walk live, then press Save. Nudges go to scripts/rig_tweaks.gd and are used
+## everywhere the rig is drawn (village, battles, store) from the next run.
+extends Node2D
+
+const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
+## back to a general move on other weapons)
+const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+const VIEW_SCALE := 1.15
+const RIG_AT := Vector2(410, 930)
+
+var rig: Rig
+var rid := ""
+var anim := "walk"
+var playing := false
+var frame := 0
+var t := 0.0
+var sel := ""
+var dragging := false
+var tw := {}      # rig id -> part -> [dx, dy] (atlas pixels)
+var base := {}    # part -> Vector2, "at" straight from RigData
+var tint := {}    # part -> modulate before highlighting
+var dirty := false
+
+var rig_pick := OptionButton.new()
+var anim_pick := OptionButton.new()
+var part_list := ItemList.new()
+var info := Label.new()
+var play_btn := Button.new()
+var only_anim := CheckBox.new()
+var frame_lbl := Label.new()
+
+func _ready() -> void:
+	tw = RigTweaks.T.duplicate(true)
+	var bg := ColorRect.new()
+	bg.color = Color("#3a3f4a")
+	bg.size = Vector2(4000, 4000)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(8, 8)
+	ui.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(200, 0)
+	panel.add_child(box)
+	_lbl(box, "Character")
+	var ids: Array = RigData.RIGS.keys()
+	ids.sort()
+	for id in ids:
+		if String(RigData.RIGS[id].get("view", "side")) == "side":
+			rig_pick.add_item(String(id))
+	rig_pick.item_selected.connect(func(i): _load(rig_pick.get_item_text(i)))
+	box.add_child(rig_pick)
+	_lbl(box, "Animation")
+	for a in ANIMS:
+		anim_pick.add_item(a)
+	anim_pick.select(ANIMS.find(anim))
+	anim_pick.item_selected.connect(func(i): anim = ANIMS[i])
+	box.add_child(anim_pick)
+	only_anim.text = "Edit this frame only (this animation)"
+	only_anim.toggled.connect(func(_on): _info())
+	box.add_child(only_anim)
+	var frow := HBoxContainer.new()
+	box.add_child(frow)
+	var prev := Button.new()
+	prev.text = "<"
+	prev.pressed.connect(func(): _step(-1))
+	frow.add_child(prev)
+	frame_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	frow.add_child(frame_lbl)
+	var nxt := Button.new()
+	nxt.text = ">"
+	nxt.pressed.connect(func(): _step(1))
+	frow.add_child(nxt)
+	play_btn.text = "Preview"
+	play_btn.pressed.connect(func():
+		playing = not playing
+		if not playing:
+			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
+		play_btn.text = "Stop" if playing else "Preview"
+		_info())
+	frow.add_child(play_btn)
+	_lbl(box, "Parts, front layer first (click one, or drag it up / down to change its layer)")
+	part_list.custom_minimum_size = Vector2(0, 150)
+	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
+	part_list.gui_input.connect(_list_input)
+	box.add_child(part_list)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(info)
+	var reset := Button.new()
+	reset.text = "Reset this part"
+	reset.pressed.connect(func(): _aset(sel, null) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
+	box.add_child(reset)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var where: String = pair[1]
+		b.pressed.connect(func(): _set_layer(where))
+		row.add_child(b)
+	var row2 := HBoxContainer.new()
+	box.add_child(row2)
+	for pair in [["Turn -5", -5.0], ["Turn -1", -1.0], ["Turn +1", 1.0], ["Turn +5", 5.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var deg: float = pair[1]
+		b.pressed.connect(func(): _turn(deg))
+		row2.add_child(b)
+	var row3 := HBoxContainer.new()
+	box.add_child(row3)
+	for pair in [["Close hand", -5.0], ["Open hand", 5.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func(): _grip(d))
+		row3.add_child(b)
+	var reset_all := Button.new()
+	reset_all.text = "Reset whole character"
+	reset_all.pressed.connect(func():
+		tw.erase(rid)
+		dirty = true
+		_info())
+	box.add_child(reset_all)
+	var save := Button.new()
+	save.text = "Save"
+	save.pressed.connect(_save)
+	box.add_child(save)
+	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview.")
+	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
+	for i in rig_pick.item_count:
+		if rig_pick.get_item_text(i) == start:
+			rig_pick.select(i)
+	_load(start)
+
+func _lbl(box: Control, s: String) -> void:
+	var l := Label.new()
+	l.text = s
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(l)
+
+func _load(id: String) -> void:
+	if rig != null:
+		rig.queue_free()
+	rid = id
+	rig = Rig.new()
+	add_child(rig)
+	Rig.no_layers = true
+	Rig.editor_tw = tw
+	rig.build(id)
+	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
+	rig.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
+	rig.position = RIG_AT - Vector2(0, rig.ground * VIEW_SCALE)
+	base.clear()
+	tint.clear()
+	part_list.clear()
+	for p in RigData.RIGS[id]["parts"]:
+		var n := String(p["n"])
+		base[n] = Vector2(p["at"][0], p["at"][1])
+		tint[n] = (rig.parts[n]["spr"] as Sprite2D).modulate
+	_fill_list()
+	sel = ""
+	_info()
+
+func _step(d: int) -> void:
+	playing = false
+	play_btn.text = "Preview"
+	frame = posmod(frame + d, Rig.KEY_FRAMES)
+	_info()
+
+func _keys(n: String) -> Dictionary:
+	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
+
+## [dx, dy, turn] of the selected part on this frame: its own key, or what
+## the frames around it give
+func _aget(n: String) -> Array:
+	var k := _keys(n)
+	if k.has(str(frame)):
+		return (k[str(frame)] as Array).duplicate()
+	if rig == null:
+		return [0.0, 0.0, 0.0]
+	rig.cur_anim = anim
+	rig.cur_phase = float(frame) / Rig.KEY_FRAMES
+	var v: Array = rig._anim_tw(n)
+	return v.duplicate() if v.size() == 3 else [0.0, 0.0, 0.0]
+
+## v = null removes this frame's key
+func _aset(n: String, v) -> void:
+	if not tw.has(rid):
+		tw[rid] = {}
+	var all: Dictionary = tw[rid].get("_key", {})
+	var one: Dictionary = all.get(anim, {})
+	var k: Dictionary = one.get(n, {})
+	if v == null:
+		k.erase(str(frame))
+	else:
+		k[str(frame)] = [snappedf(v[0], 0.1), snappedf(v[1], 0.1), snappedf(v[2], 0.1)]
+	if k.is_empty():
+		one.erase(n)
+	else:
+		one[n] = k
+	if one.is_empty():
+		all.erase(anim)
+	else:
+		all[anim] = one
+	if all.is_empty():
+		tw[rid].erase("_key")
+	else:
+		tw[rid]["_key"] = all
+	dirty = true
+	_info()
+
+func _off(n: String) -> Vector2:
+	var a: Array = tw.get(rid, {}).get(n, [])
+	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
+
+func _nudge_set(v: Vector2) -> void:
+	if sel == "":
+		return
+	if only_anim.button_pressed:
+		var a := _aget(sel)
+		var d := v - _off(sel)   # callers pass the global value plus a step
+		_aset(sel, [a[0] + d.x, a[1] + d.y, a[2]])
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	if v.length() < 0.01:
+		tw[rid].erase(sel)
+	else:
+		tw[rid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
+	dirty = true
+	_info()
+
+## tilt the selected part on its joint: for a weapon, - raises the tip and
+## drops the butt, + lowers the tip (degrees, kept in the save)
+func _rot(n: String) -> float:
+	return float(tw.get(rid, {}).get("_rot", {}).get(n, 0.0))
+
+func _turn(deg: float) -> void:
+	if sel == "":
+		return
+	if only_anim.button_pressed:
+		var a := _aget(sel)
+		_aset(sel, [a[0], a[1], a[2] + deg])
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var r: Dictionary = tw[rid].get("_rot", {})
+	var v := _rot(sel) + deg
+	if absf(v) < 0.01:
+		r.erase(sel)
+	else:
+		r[sel] = v
+	if r.is_empty():
+		tw[rid].erase("_rot")
+	else:
+		tw[rid]["_rot"] = r
+	dirty = true
+	_info()
+
+## open / close the fingers of the selected forearm (farm_f / farm_b)
+func _grip_of(n: String) -> float:
+	return float(tw.get(rid, {}).get("_grip", {}).get(n, 0.0))
+
+func _grip(d: float) -> void:
+	if not sel.begins_with("farm"):
+		info.text = "Pick a forearm (farm_f or farm_b) to open or close its hand"
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var g: Dictionary = tw[rid].get("_grip", {})
+	var v := clampf(_grip_of(sel) + d, -40.0, 40.0)
+	if absf(v) < 0.01:
+		g.erase(sel)
+	else:
+		g[sel] = v
+	if g.is_empty():
+		tw[rid].erase("_grip")
+	else:
+		tw[rid]["_grip"] = g
+	dirty = true
+	_info()
+
+## the list in layer order, front first; drag a row up or down to reorder
+func _fill_list() -> void:
+	part_list.clear()
+	var names: Array = rig.parts.keys()
+	names.sort_custom(func(a, b): return (rig.parts[a]["spr"] as Node).get_index() > (rig.parts[b]["spr"] as Node).get_index())
+	for n in names:
+		part_list.add_item(n)
+	if sel != "":
+		for i in part_list.item_count:
+			if part_list.get_item_text(i) == sel:
+				part_list.select(i)
+
+var _drag_row := -1
+
+func _list_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		var row := part_list.get_item_at_position(ev.position, true)
+		if ev.pressed:
+			_drag_row = row
+		elif _drag_row >= 0 and row >= 0 and row != _drag_row:
+			var names := []
+			for i in part_list.item_count:
+				names.append(part_list.get_item_text(i))
+			var moved: String = names[_drag_row]
+			names.remove_at(_drag_row)
+			names.insert(row, moved)
+			if not tw.has(rid):
+				tw[rid] = {}
+			tw[rid]["_order"] = names
+			tw[rid].erase("_layer")
+			dirty = true
+			_load_keep(moved)
+			_drag_row = -1
+		else:
+			_drag_row = -1
+
+func _set_layer(where: String) -> void:
+	if sel == "":
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	if where == "flip":
+		var fl: Dictionary = tw[rid].get("_flip", {})
+		if fl.get(sel, false):
+			fl.erase(sel)
+		else:
+			fl[sel] = true
+		if fl.is_empty():
+			tw[rid].erase("_flip")
+		else:
+			tw[rid]["_flip"] = fl
+		dirty = true
+		_load_keep(sel)
+		return
+	var lay: Dictionary = tw[rid].get("_layer", {})
+	if where == "":
+		lay.erase(sel)
+	else:
+		lay[sel] = where
+	if lay.is_empty():
+		tw[rid].erase("_layer")
+	else:
+		tw[rid]["_layer"] = lay
+	dirty = true
+	_load_keep(sel)
+
+## rebuild the rig so a layer change shows, keeping the selection
+func _load_keep(n: String) -> void:
+	_load(rid)
+	_select(n)
+
+func _select(n: String) -> void:
+	if sel != "" and rig.parts.has(sel):
+		(rig.parts[sel]["spr"] as Sprite2D).modulate = tint[sel]
+	sel = n
+	for i in part_list.item_count:
+		if part_list.get_item_text(i) == n:
+			part_list.select(i)
+	_info()
+
+func _info() -> void:
+	var s := "Character: %s\n" % rid
+	if sel != "":
+		var o := _off(sel)
+		s += "Part: %s  moved (%.1f, %.1f)\n" % [sel, o.x, o.y]
+		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
+		if ly != "":
+			s += "Layer: %s\n" % ly
+		if only_anim.button_pressed:
+			var a := _aget(sel)
+			var keyed := _keys(sel).has(str(frame))
+			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
+		if absf(_grip_of(sel)) > 0.01:
+			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
+		if absf(_rot(sel)) > 0.01:
+			s += "Turned %.0f deg\n" % _rot(sel)
+		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
+			s += "Flipped\n"
+	s += "Not saved yet" if dirty else "Saved"
+	info.text = s
+
+func _process(dt: float) -> void:
+	if rig == null:
+		return
+	for n in base:
+		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["grip"] = _grip_of(n)
+		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
+	var k := 0.0
+	var tt := 0.0
+	if playing:
+		t += dt
+		k = fmod(t * 0.5, 1.0) if anim in MOVES else fmod(t, 1.0)
+		tt = t
+	else:
+		var kt := Rig.time_for(anim, float(frame) / Rig.KEY_FRAMES)
+		k = kt[0]
+		tt = kt[1]
+	if anim in MOVES:
+		rig.move_pose(anim, k, tt)
+	else:
+		rig.pose(anim, k, tt)
+	var shown := int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES if playing else frame
+	frame_lbl.text = "Frame %d / %d" % [shown + 1, Rig.KEY_FRAMES]
+	if sel != "" and rig.parts.has(sel):
+		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
+		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
+
+## The part's parent bone angle in the current pose, so a drag moves the part
+## the way the mouse went even when the body is leaning.
+func _parent_angle(n: String) -> float:
+	var par := String(rig.parts[n]["parent"])
+	if par == "":
+		return 0.0
+	var w: Dictionary = rig._solve(Vector2.ZERO)
+	return float(w[par][1])
+
+func _pick(p: Vector2) -> String:
+	var best := ""
+	var best_z := -1
+	for n in rig.parts:
+		if String(rig.parts[n]["parent"]) == "":
+			continue
+		var s: Sprite2D = rig.parts[n]["spr"]
+		if not s.visible:
+			continue
+		var local := s.to_local(p)
+		var r := s.get_rect()
+		if r.has_point(local) and s.get_index() > best_z:
+			var px := local - r.position
+			var img := s.texture.get_image() if s.texture else null
+			if img != null:
+				var ap := Vector2i(s.region_rect.position + px)
+				if ap.x >= 0 and ap.y >= 0 and ap.x < img.get_width() and ap.y < img.get_height() and img.get_pixelv(ap).a < 0.3:
+					continue
+			best = n
+			best_z = s.get_index()
+	return best
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			var n := _pick(get_global_mouse_position())
+			if n != "":
+				_select(n)
+				dragging = true
+		else:
+			dragging = false
+	elif ev is InputEventMouseMotion and dragging and sel != "":
+		var d: Vector2 = (ev.relative / VIEW_SCALE).rotated(-_parent_angle(sel))
+		_nudge_set(_off(sel) + d)
+	elif ev is InputEventKey and ev.pressed:
+		var step := 2.0 if ev.shift_pressed else 0.5
+		var d := Vector2.ZERO
+		match ev.keycode:
+			KEY_LEFT: d.x = -step
+			KEY_RIGHT: d.x = step
+			KEY_UP: d.y = -step
+			KEY_DOWN: d.y = step
+			KEY_Q:
+				_turn(-1.0)
+			KEY_E:
+				_turn(1.0)
+			KEY_SPACE:
+				play_btn.pressed.emit()
+			KEY_COMMA:
+				_step(-1)
+			KEY_PERIOD:
+				_step(1)
+		if d != Vector2.ZERO and sel != "":
+			_nudge_set(_off(sel) + d.rotated(-_parent_angle(sel)))
+
+func _save() -> void:
+	var clean := {}
+	for id in tw:
+		if not (tw[id] as Dictionary).is_empty():
+			clean[id] = tw[id]
+	var f := FileAccess.open("res://scripts/rig_tweaks.gd", FileAccess.WRITE)
+	if f == null:
+		info.text = "Could not write scripts/rig_tweaks.gd"
+		return
+	f.store_string("## Written by the Rig Editor (tools/rig_editor.tscn): per rig, per part, a\n"
+		+ "## nudge in atlas pixels added to the joint position from RigData. Kept apart\n"
+		+ "## from rig_data.gd so rebuilding a rig with tools/build_rig.py keeps them.\n"
+		+ "class_name RigTweaks\n\nconst T := " + JSON.stringify(clean, "\t") + "\n")
+	f.close()
+	dirty = false
+	_info()
