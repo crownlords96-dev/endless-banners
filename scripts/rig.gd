@@ -71,6 +71,28 @@ var _clang_node: Node2D
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
 
+## Rig Editor layer picks: a part sent to the very front or back of the rig.
+## the Rig Editor applies its own unsaved picks instead
+static var no_layers := false
+
+func apply_layers(lay: Dictionary = {}, force := false) -> void:
+	if no_layers and not force:
+		return
+	if lay.is_empty() and not force:
+		lay = RigTweaks.T.get(rig_name, {}).get("_layer", {})
+	var first := -1
+	for n in parts:
+		var i: int = (parts[n]["spr"] as Node).get_index()
+		first = i if first < 0 else mini(first, i)
+	for n in lay:
+		if not parts.has(n):
+			continue
+		var s: Node = parts[n]["spr"]
+		if lay[n] == "front":
+			move_child(s, get_child_count() - 1)
+		elif lay[n] == "back":
+			move_child(s, maxi(first, 0))
+
 func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
@@ -108,6 +130,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+	apply_layers()
 	var left: Array = parts.keys()
 	while not left.is_empty():
 		for n in left.duplicate():
