@@ -53,6 +53,16 @@ def glyph(kind, pal, idx):
         d.line([(8 * k, 16 * k), (26 * k, 16 * k)], fill=p[3], width=6 * k)
         d.line([(8 * k, 16 * k), (26 * k, 16 * k)], fill=p[0], width=2 * k)
         d.polygon([(30 * k, 16 * k), (23 * k, 10 * k), (23 * k, 22 * k)], fill=p[0])
+    elif kind == "leap":
+        # a spear driven point-down into cracked ground, an arc of the jump above
+        arc(d, 14 * k, 18 * k, 11 * k, 3.4, 5.9, 2 * k, p[2])
+        d.line([(22 * k, 2 * k), (16 * k, 22 * k)], fill=(150, 96, 52, 255), width=3 * k)
+        d.polygon([(15 * k, 28 * k), (13 * k, 20 * k), (16 * k, 22 * k), (19 * k, 21 * k)], fill=(225, 232, 245, 255))
+        for (x2, y2) in [(3, 27), (29, 28), (8, 31), (24, 31)]:
+            d.line([(15 * k, 28 * k), (x2 * k, y2 * k)], fill=p[0], width=k)
+        d.line([(1 * k, 29 * k), (31 * k, 29 * k)], fill=(201, 168, 120, 255), width=2 * k)
+        for (x, y, r) in [(6, 25, 3), (25, 25, 3), (11, 23, 2), (20, 23, 2)]:
+            d.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=(201, 168, 120, 255))
     elif kind == "rush":
         # a levelled spear driving right, speed lines and dust behind it
         for i, y in enumerate([9, 14, 23]):

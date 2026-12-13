@@ -254,6 +254,12 @@ const PAL := {
 	"ember": [Color("#fff8e8"), Color("#ffd29a"), Color("#ff8a3a"), Color("#b8471c"), Color("#c9b79a")],
 	# store greatsword combo (Azure Wrath): white-hot edge over bright sky blue, ice shards
 	"azure": [Color("#ffffff"), Color("#dff4ff"), Color("#6cc4ff"), Color("#1f5fe0"), Color("#e8fbff")],
+	# ground waves (battle.GROUND): the earth of the duel heaves up and rolls on
+	"g_grass": [Color("#d8eca0"), Color("#9ccf5a"), Color("#6a9a3a"), Color("#4a3a22"), Color("#c9a878")],
+	"g_sand": [Color("#fff0d0"), Color("#f0c890"), Color("#d9a066"), Color("#9a6a3e"), Color("#ffe2a8")],
+	"g_dirt": [Color("#ffe6b0"), Color("#d6b07a"), Color("#a87a48"), Color("#5e4226"), Color("#e0b24a")],
+	"g_stone": [Color("#f0eef0"), Color("#c8c4c8"), Color("#8e8a90"), Color("#4a474e"), Color("#fff2c0")],
+	"g_snow": [Color("#ffffff"), Color("#f4f8ff"), Color("#d0def4"), Color("#8aa2cc"), Color("#e8f4ff")],
 }
 
 func _pal(e: Dictionary) -> Array:
