@@ -2586,7 +2586,7 @@ const EMOTES := {
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.16, 0.0, 0.12, -0.45, -2.75, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.3, 0.02, 0.18, -0.42, -2.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.52, 0.06, 0.22, -0.12, -1.35, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.52, 0.06, 0.22, 0.12, -1.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.6, 0.02, 0.12, -0.45, -0.45, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.76, -0.1, -0.22, 0.05, -0.35, 0.25, -0.35, -0.15, 0.1, 0.12, 0.05, 1.0],
 		[0.9, -0.1, -0.2, 0.0, -0.4, 0.2, -0.38, -0.15, 0.1, 0.12, 0.05, 0.5],
@@ -2712,7 +2712,7 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 	_emo_id = id
 	_emo_k = kk
 	_emo_T = T
-	if id == "shrug" and kk > 0.08 and kk < 0.72:
+	if (id == "shrug" and kk > 0.08 and kk < 0.72) or (id == "dust" and kk > 0.1 and kk < 0.6):
 		_palms(true)
 	# coins leave the hand at each throw (drawn by _draw_coins)
 	_coin_on = id == "coins"
@@ -2937,6 +2937,9 @@ func _draw_emote_fx() -> void:
 				if q >= 0.0:
 					_ha(ci, _head_c() + Vector2(H * (0.12 + 0.04 * float(int(at * 10.0) % 2)), -H * (0.12 + 0.1 * q)), q, H)
 		"dust":
+			# open hand laid flat on the chest for the wipe
+			if _emo_k > 0.1 and _emo_k < 0.6:
+				_open_palm(ci, "farm_f", 0.06, Vector2(-1.2, 0.0))
 			# the wipe leaves puffs where the hand passed
 			if _emo_k < _dust_k:
 				_dust_pts.clear()
@@ -3211,14 +3214,16 @@ func _sample(n: String, uv: Vector2) -> Color:
 
 ## An open hand with spread fingers at the end of a forearm, in the glove or
 ## skin colour painted on that fist.
-func _open_palm(ci: CanvasItem, fa: String) -> void:
+func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZERO) -> void:
 	if not parts.has(fa) or not _palm_full.has(fa):
 		return
 	var spr: Sprite2D = parts[fa]["spr"]
 	var sz: Vector2 = parts[fa]["size"]
 	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
-	var nrm := Vector2(-d.y, d.x)
 	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * PALM_AT))
+	if toward != Vector2.ZERO:
+		d = (d + toward).normalized()   # the wrist bends the hand that way
+	var nrm := Vector2(-d.y, d.x)
 	var hl := sz.y * (1.0 - PALM_AT) * 1.15
 	var hw := sz.x * 0.36
 	var col := _sample(fa, Vector2(0.45, 0.86))
@@ -3228,9 +3233,9 @@ func _open_palm(ci: CanvasItem, fa: String) -> void:
 	var palm := PackedVector2Array([wrist + nrm * hw * 0.8, wrist - nrm * hw * 0.8, pc - nrm * hw + d * hl * 0.25, pc + nrm * hw + d * hl * 0.25])
 	var tips := []
 	for k in 4:
-		var a := (float(k) - 1.5) * 0.3
+		var a := (float(k) - 1.5) * spread
 		var fd := d.rotated(a)
-		var base := pc + d * hl * 0.22 + nrm * (float(k) - 1.5) * hw * 0.55
+		var base := pc + d * hl * 0.22 + nrm * (float(k) - 1.5) * hw * (0.55 if spread > 0.15 else 0.42)
 		tips.append([base, base + fd * hl * (0.62 if k in [1, 2] else 0.52)])
 	var tb := wrist + d * hl * 0.2 + nrm * hw * 0.9
 	tips.append([tb, tb + d.rotated(-1.1) * hl * 0.45])
