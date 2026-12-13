@@ -129,6 +129,8 @@ func _ready() -> void:
 		_style_shots()
 	elif "--replay-shots" in args:
 		_replay_shots()
+	elif "--repair-shots" in args:
+		_repair_shots()
 	elif "--moves-lesson-shots" in args:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
@@ -649,6 +651,7 @@ func _maybe_lessons() -> void:
 	_maybe_daily_lesson()
 	_maybe_lesson("event_tutorial", "should_run_event")
 	_maybe_lesson("chat_tutorial", "should_run_chat")
+	_maybe_lesson("repair_tutorial", "should_run_repair")
 	_maybe_lesson("style_tutorial", "should_run_style")
 	_maybe_lesson("moves_tutorial", "should_run_moves")
 
@@ -7109,6 +7112,55 @@ func _moves_lesson_shots() -> void:
 		bk.pressed.emit()
 	await get_tree().create_timer(0.5).timeout
 	print("MOVES step=", st.get("step") if is_instance_valid(st) else "done", " tut_moves=", Data.S.get("tut_moves", false), " eq=", Moves.equipped())
+	get_tree().quit()
+
+## The Repair lesson, played through (user://shots/repair_*.png). Needs weapon wear (Data.dur).
+## godot --path . -- --repair-shots
+func _repair_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	var w = Data.S["eq"].get("weapon")
+	if w is Dictionary:
+		w["dur"] = 40
+	Data.S["mats"] = {"stone": 9, "wood": 9, "iron": 9, "silver": 9}
+	Data.S["gold"] = 500
+	Data.S["inv"].append(Data.mk_item("armor", 1, 0, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("repair_tutorial")
+	if st == null:
+		print("REPAIR no lesson (no weapon wear in this build)")
+		get_tree().quit(1)
+		return
+	await _shot("repair_0", true)
+	call("_open_smith")
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_1", true)
+	var tb: Button = st.call("_find", "tab_repair")
+	if tb != null:
+		tb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_2", true)
+	var rb: Button = st.call("_find", "repair")
+	if rb != null:
+		rb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_3", true)
+	var sb: Button = st.call("_find", "tab_smelt")
+	if sb != null:
+		sb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("repair_4", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("repair_5", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("REPAIR step=", st.get("step") if is_instance_valid(st) else "done", " tut_repair=", Data.S.get("tut_repair", false), " dur=", (w as Dictionary).get("dur", -1) if w is Dictionary else -1)
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
