@@ -6220,6 +6220,27 @@ func _autotest(shots: bool) -> void:
 	_smelt_many([str(spare_w["id"])])
 	if Data.mat_count("iron") != iron0 + 5 or Data.mat_count("silver") != silver0 + 1 or Data.S["inv"].size() != inv0 - 1:
 		push_error("smelting a Legendary +3 weapon should give 5 iron, 1 silver and leave the bag")
+	# worn / broken / freshly repaired weapon in a duel
+	close_win()
+	var wk_foe = Data.S["foe"]
+	var wk_cls = Data.S["cls"]
+	Data.S["cls"] = "infantry"   # a sword shows the wear best
+	for wv in [[0, false, "12f_weapon_broken"], [30, false, "12g_weapon_worn"], [100, true, "12h_weapon_gleam"]]:
+		Data.S["eq"]["weapon"]["dur"] = int(wv[0])
+		Data.S["eq"]["weapon"].erase("shine")
+		if bool(wv[1]):
+			Data.S["eq"]["weapon"]["shine"] = true
+		Data.S["foe"] = Data.mk_foe(12)
+		close_win()
+		start_battle()
+		await get_tree().create_timer(0.95 if bool(wv[1]) else 1.35).timeout
+		close_win()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _shot(String(wv[2]), shots)
+		set_view("hub")
+	Data.S["foe"] = wk_foe
+	Data.S["cls"] = wk_cls
 	smith_tab = "repair"
 	ww["dur"] = 18
 	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}

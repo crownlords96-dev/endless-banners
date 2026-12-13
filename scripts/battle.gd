@@ -111,6 +111,34 @@ func _ready() -> void:
 	pl.add_child(pad)
 	font = load("res://assets/fonts/pixelify.woff2")
 
+## The hero's weapon shows its wear (dull, rusty, cracked when broken), and
+## gleams once in the first duel after a repair.
+
+var _shine_pending := false
+
+## Every frame: keep the wear look on the hero's weapon sprite (the rig can
+## rebuild its parts), and play the repair gleam once the rig is ready.
+func _weapon_tick() -> void:
+	if spr_p == null or spr_p.rig == null or not spr_p.rig.visible or Data.S == null or not spr_p.rig.parts.has("weapon"):
+		return
+	if _shine_pending:
+		_shine_pending = false
+		spr_p.rig.gleam_weapon(0.5)
+		Sfx.play("gem")
+		return
+	if spr_p.rig._gleam_tw != null and spr_p.rig._gleam_tw.is_running():
+		return
+	var w = Data.S["eq"].get("weapon")
+	if w == null:
+		return
+	spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w))
+
+func _weapon_look() -> void:
+	var w = Data.S["eq"].get("weapon") if Data.S != null else null
+	if w != null and bool(w.get("shine", false)):
+		w.erase("shine")
+		_shine_pending = true
+
 func _mk_sprite() -> Puppet:
 	var s := Puppet.new()
 	s.z_index = 2
@@ -171,6 +199,7 @@ func start(foe: Dictionary) -> void:
 	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	_weapon_look()
 	_layout()
 	p["x"] = roundf(AW * 0.5 - VW * 0.24)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -1969,6 +1998,8 @@ func _process(delta: float) -> void:
 			mk = (t - float(mp["t0"])) / float(mp["d"])
 			if mk >= 1.0:
 				mk = -1.0
+		if u["side"] == "p":
+			_weapon_tick()
 		# puppet animation: what is this unit doing right now?
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:

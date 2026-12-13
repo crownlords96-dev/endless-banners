@@ -830,6 +830,7 @@ func repair(it: Dictionary) -> bool:
 	for k in c["mats"]:
 		S["mats"][k] = mat_count(k) - int(c["mats"][k])
 	it["dur"] = DUR_MAX
+	it["shine"] = true   # the next time it is seen in a duel, it gleams
 	return true
 
 func sell_val(it: Dictionary) -> int:

@@ -187,6 +187,136 @@ func set_weapon(tex: Texture2D) -> void:
 	info["pivot"] = grip * k
 	info["size"] = Vector2(img.get_width(), img.get_height()) * k
 
+# ---------- weapon wear look ----------
+## A worn weapon looks dull, grey and rusty; a broken one also shows cracks.
+## After a repair the blade catches a bright gleam that sweeps across it once.
+const WEAR_SHADER := """
+shader_type canvas_item;
+uniform float wear = 0.0;     // 0 like new .. 1 badly worn
+uniform float broken = 0.0;   // 1 = cracked
+uniform float gleam = -1.0;   // sweep position, <0 off
+uniform vec4 reg = vec4(0.0, 0.0, 1.0, 1.0);  // the weapon's region in the texture (UV)
+uniform float grip = 0.5;     // grip position along the length (local v)
+uniform float tip = 1.0;      // 1 = the tip is at v = 1, 0 = at v = 0
+
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+}
+// distance to the nearest Voronoi edge: thin crack lines
+float edge(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	float d1 = 8.0; float d2 = 8.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 g = vec2(float(x), float(y));
+		float d = length(g + h22(i + g) - f);
+		if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+	}
+	return d2 - d1;
+}
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	vec2 lv = (UV - reg.xy) / reg.zw;
+	if (broken > 0.5) {
+		// snapped: the far half of the blade is gone, with a jagged break
+		float along = tip > 0.5 ? lv.y : 1.0 - lv.y;
+		float g = tip > 0.5 ? grip : 1.0 - grip;
+		float jag = (h21(vec2(floor(lv.x * 9.0), 3.0)) - 0.5) * 0.06;
+		if (along > g + (1.0 - g) * 0.62 + jag) {
+			c.a = 0.0;
+		}
+	}
+	if (c.a > 0.01) {
+		vec2 px = UV / TEXTURE_PIXEL_SIZE;
+		float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+		// dull: lose colour and shine
+		c.rgb = mix(c.rgb, vec3(l), wear * 0.85);
+		c.rgb *= 1.0 - 0.38 * wear;
+		// rust patches
+		float n = vnoise(px * 0.09) * 0.7 + vnoise(px * 0.23) * 0.3;
+		float rust = smoothstep(0.6 - wear * 0.4, 0.78 - wear * 0.3, n) * min(1.0, wear * 1.3);
+		c.rgb = mix(c.rgb, vec3(0.55, 0.28, 0.12) * (0.55 + l), clamp(rust * 1.2 + wear * 0.2, 0.0, 1.0));
+		// cracks
+		if (broken > 0.5) {
+			float e = edge(px * 0.07);
+			c.rgb *= mix(0.25, 1.0, smoothstep(0.02, 0.07, e));
+		}
+		// repair gleam: a bright diagonal band sweeping across
+		if (gleam >= 0.0) {
+			float d = lv.x * 0.5 + lv.y - gleam;
+			c.rgb += vec3(1.0, 0.95, 0.8) * smoothstep(0.12, 0.0, abs(d)) * 1.1;
+		}
+	}
+	COLOR = c;
+}
+"""
+static var _wear_sh: Shader = null
+var _gleam_tw: Tween = null
+
+## dur_frac 1 = like new, 0 = broken. Wear shows from 60% down.
+func set_wear(dur_frac: float, is_broken: bool) -> void:
+	if not parts.has("weapon"):
+		return
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	var w := clampf((0.65 - dur_frac) / 0.5, 0.0, 1.0)
+	if w <= 0.0 and not is_broken:
+		if spr.material != null and spr.material.has_meta("wear"):
+			spr.material = null
+		return
+	var m := spr.material as ShaderMaterial
+	if m == null or not m.has_meta("wear"):
+		if _wear_sh == null:
+			_wear_sh = Shader.new()
+			_wear_sh.code = WEAR_SHADER
+		m = ShaderMaterial.new()
+		m.shader = _wear_sh
+		m.set_meta("wear", true)
+		spr.material = m
+	m.set_shader_parameter("wear", maxf(w, 1.0 if is_broken else 0.0))
+	m.set_shader_parameter("broken", 1.0 if is_broken else 0.0)
+	_wear_axis(m)
+
+## Where the weapon sits in its texture and which end is the tip (the end
+## farther from the grip), so a broken blade can be snapped in the right place.
+func _wear_axis(m: ShaderMaterial) -> void:
+	var info: Dictionary = parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var reg := Vector4(0, 0, 1, 1)
+	if spr.region_enabled and spr.texture != null:
+		var ts := Vector2(spr.texture.get_width(), spr.texture.get_height())
+		var r := spr.region_rect
+		reg = Vector4(r.position.x / ts.x, r.position.y / ts.y, r.size.x / ts.x, r.size.y / ts.y)
+	var sz: Vector2 = info["size"]
+	var g := clampf(float(info["pivot"].y) / maxf(1.0, sz.y), 0.0, 1.0)
+	m.set_shader_parameter("reg", reg)
+	m.set_shader_parameter("grip", g)
+	m.set_shader_parameter("tip", 1.0 if g < 0.5 else 0.0)
+
+## A one-off gleam along the weapon (after a repair).
+func gleam_weapon(delay := 0.4) -> void:
+	if not parts.has("weapon"):
+		return
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	if _wear_sh == null:
+		_wear_sh = Shader.new()
+		_wear_sh.code = WEAR_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _wear_sh
+	m.set_meta("wear", true)
+	spr.material = m
+	if _gleam_tw != null:
+		_gleam_tw.kill()
+	_gleam_tw = create_tween()
+	_gleam_tw.tween_interval(delay)
+	_gleam_tw.tween_method(func(v: float): m.set_shader_parameter("gleam", v), -0.2, 2.2, 0.9)
+	_gleam_tw.tween_interval(0.25)
+	_gleam_tw.tween_method(func(v: float): m.set_shader_parameter("gleam", v), -0.2, 2.2, 0.9)
+	_gleam_tw.tween_callback(func():
+		if is_instance_valid(spr):
+			spr.material = null)
+
 ## Armory sword icons, measured by hand: [hilt drawn at the bottom, row of
 ## the middle of the handle in the icon as drawn].
 const BLADE_GRIP := {
