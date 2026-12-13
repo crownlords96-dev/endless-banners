@@ -88,6 +88,7 @@ func buy(id: String, cb: Callable) -> void:
 			busy = false
 			if ok:
 				_grant(id)
+				Analytics.event("store_purchase", {"item": id})
 			cb.call(ok))
 		return
 	# test mode: nothing is charged. Release builds never hand out paid items for free.
@@ -98,6 +99,7 @@ func buy(id: String, cb: Callable) -> void:
 	await get_tree().create_timer(0.4).timeout
 	busy = false
 	_grant(id)
+	Analytics.event("store_purchase", {"item": id, "test": 1})
 	cb.call(true)
 
 ## Restore bundles bought on another install (needs the billing provider).

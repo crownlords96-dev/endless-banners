@@ -44,6 +44,7 @@ func _mip(tex: Texture2D) -> Texture2D:
 		return tex
 	img = img.duplicate()
 	img.decompress()
+	img.clear_mipmaps()  # rebuilt by _mip after the edits below
 	img.generate_mipmaps()
 	var it := ImageTexture.create_from_image(img)
 	if tex.resource_path != "":
@@ -1061,6 +1062,9 @@ func _prep_bow(tex: Texture2D) -> void:
 		img.decompress()
 	var r := Rect2i(spr.region_rect)
 	img = img.get_region(r)
+	# a recoloured hero atlas carries mipmaps: drop them, or the pixel view
+	# (which samples the small levels) shows the old, uncut picture - or none
+	img.clear_mipmaps()
 	var pv: Vector2 = info["pivot"]
 	var ys: Array = []
 	var xs := 0.0

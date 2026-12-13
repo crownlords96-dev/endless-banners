@@ -506,6 +506,7 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+var stats_on := true  # anonymous usage stats (Settings > Usage stats)
 ## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
 var ctrl := {"swap": false, "pos": {}}
 
@@ -1041,6 +1042,7 @@ func new_hero(name: String, cls: String) -> void:
 		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}, "mats": {}}
 	S["foe"] = mk_foe(1)
 	save_game()
+	Analytics.event("hero_created", {"cls": cls})
 
 func find_item(id: String) -> Dictionary:
 	for k in S["eq"]:
@@ -1086,7 +1088,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "ctrl": ctrl}))
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "stats": stats_on, "ctrl": ctrl}))
 	PlayGames.on_local_saved()
 
 func load_game() -> void:
@@ -1099,6 +1101,7 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	sound_on = bool(d.get("sound", true))
+	stats_on = bool(d.get("stats", true))
 	var c = d.get("ctrl")
 	if typeof(c) == TYPE_DICTIONARY:
 		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
