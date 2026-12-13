@@ -127,6 +127,8 @@ func _ready() -> void:
 		_chat_shots()
 	elif "--style-shots" in args:
 		_style_shots()
+	elif "--replay-shots" in args:
+		_replay_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -616,17 +618,7 @@ func set_view(v: String) -> void:
 			Meta.refresh_day()
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
-			_maybe_smith_lesson()
-			_maybe_shop_lesson()
-			_maybe_skills_lesson()
-			_maybe_bag_lesson()
-			_maybe_armory_lesson()
-			_maybe_arena_lesson()
-			_maybe_map_lesson()
-			_maybe_daily_lesson()
-			_maybe_lesson("event_tutorial", "should_run_event")
-			_maybe_lesson("chat_tutorial", "should_run_chat")
-			_maybe_lesson("style_tutorial", "should_run_style")
+			_maybe_lessons()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -642,6 +634,31 @@ func _maybe_smith_lesson() -> void:
 		if c.get_script() == st:
 			return
 	add_child(st.new(self))
+
+## Sir Alden's village lessons, in order: each starts only when its turn has come.
+func _maybe_lessons() -> void:
+	_maybe_smith_lesson()
+	_maybe_shop_lesson()
+	_maybe_skills_lesson()
+	_maybe_bag_lesson()
+	_maybe_armory_lesson()
+	_maybe_arena_lesson()
+	_maybe_map_lesson()
+	_maybe_daily_lesson()
+	_maybe_lesson("event_tutorial", "should_run_event")
+	_maybe_lesson("chat_tutorial", "should_run_chat")
+	_maybe_lesson("style_tutorial", "should_run_style")
+
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style"]
+
+## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
+func _replay_lessons() -> void:
+	for f in LESSON_FLAGS:
+		Data.S.erase(f)
+	Data.save_game()
+	close_win()
+	toast("Sir Alden will show you around the village again.")
+	_maybe_lessons()
 
 ## Adds scripts/<file>.gd as a lesson when its check passes and no other lesson is on.
 func _maybe_lesson(file: String, check: String) -> void:
@@ -1830,6 +1847,8 @@ func v_help() -> void:
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
+	if Data.S != null and view == "hub" and back_to != "title":
+		r.add_child(btn("Replay lessons", _replay_lessons, "alt"))
 	add(r)
 
 const CR_STEPS := ["Name", "Class", "Look", "Weapon"]
@@ -7012,6 +7031,38 @@ func _style_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("STYLE step=", st.get("step") if is_instance_valid(st) else "done", " tut_style=", Data.S.get("tut_style", false), " look=", Look.get_look().get("hairc", ""))
+	get_tree().quit()
+
+## How to play > Replay lessons, played through (user://shots/replay_*.png). godot --path . -- --replay-shots
+func _replay_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["wins"] = 6
+	for f in LESSON_FLAGS:
+		Data.S[f] = true
+	await get_tree().create_timer(1.5).timeout
+	v_hero()
+	v_help()
+	await get_tree().create_timer(1.0).timeout
+	await _shot("replay_0", true)
+	var rb: Button = null
+	for c in overlay.find_children("*", "Button", true, false):
+		if (c as Button).text.to_upper() == "REPLAY LESSONS":
+			rb = c
+	if rb == null:
+		print("REPLAY no button")
+		get_tree().quit(1)
+		return
+	rb.pressed.emit()
+	await get_tree().create_timer(5.5).timeout
+	await _shot("replay_1", true)
+	var st := _lesson_node("smith_tutorial")
+	print("REPLAY smith_lesson=", st != null, " step=", st.get("step") if st != null else -1, " tut_smith=", Data.S.get("tut_smith", false))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
