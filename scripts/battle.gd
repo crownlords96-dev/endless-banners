@@ -188,6 +188,7 @@ func _drip_tick(delta: float) -> void:
 				d["p"] = _tip(p)
 				if float(d["k"]) >= 1.0:
 					d["s"] = "fall"
+					d["p"] = d["p"] + Vector2(0.0, 20.0 * z / 3.0)   # the bottom of the stretched bead
 					d["g"] = _upos(p).y + randf_range(-3.0, 3.0) * z
 					if d["p"].y >= float(d["g"]) - 2.0:
 						d["dead"] = true
@@ -209,24 +210,51 @@ const BLOOD_B := Color("#b81822")
 const BLOOD_L := Color("#ff7468")
 
 ## A square game pixel at the current zoom.
-func _bpx(q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
-	draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
+func _bpx(ci: CanvasItem, q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
+	ci.draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
+
+## Yahya's Gemini drop sheet: 12 frames of 24x36 (bead 0-3, fall 4-5, splash
+## 6-8, puddle 9-11), drawn one sheet pixel per screen pixel.
+const DRIP_TEX := preload("res://assets/art/fx/blood_drip.png")
+const DRIP_FW := 24.0
+const DRIP_FH := 36.0
+const DRIP_GROUND := 31.0       # sheet row the splash and puddle sit on
+const DRIP_FALL_BOT := [23.0, 28.0]
+
+## Frame f with its sheet point (ax, ay) placed at q.
+func _drip_frame(ci: CanvasItem, f: int, q: Vector2, ay: float, a := 1.0) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var pos := (q - Vector2(12.0, ay) * k).round()
+	ci.draw_texture_rect_region(DRIP_TEX, Rect2(pos, Vector2(DRIP_FW, DRIP_FH) * k),
+		Rect2(f * DRIP_FW, 0.0, DRIP_FW, DRIP_FH), Color(1, 1, 1, a))
+
+## Drawn on their own layer above both fighters, so a foe standing close
+## doesn't hide them.
+var _drip_layer: Node2D = null
 
 func _draw_drops() -> void:
+	if _drip_layer == null:
+		_drip_layer = Node2D.new()
+		_drip_layer.z_index = 6
+		_drip_layer.draw.connect(_paint_drops)
+		add_child(_drip_layer)
+	_drip_layer.queue_redraw()
+
+func _paint_drops() -> void:
+	var ci: CanvasItem = _drip_layer
 	var z := maxf(1.0, roundf(_sc()))
-	# puddles first, so the drops land on top of them
+	# splashes and puddles first, so falling drops show on top of them
 	for d in drops:
 		if String(d["s"]) != "land":
 			continue
 		var lt := t - float(d["t0"])
-		var q: Vector2 = d["p"].round()
-		var grow := clampf(lt / 0.3, 0.0, 1.0)
-		var a := clampf(1.0 - (lt - 1.2) / 1.8, 0.0, 1.0)
-		var wd := roundf(2.0 + 3.0 * grow)
-		draw_rect(Rect2(q.x - wd * z, q.y, (wd * 2.0 + 1.0) * z, z), Color(BLOOD_D, 0.9 * a))
-		if wd > 3.0:
-			draw_rect(Rect2(q.x - (wd - 2.0) * z, q.y - z, (wd * 2.0 - 3.0) * z, z), Color(BLOOD_M, 0.85 * a))
-			_bpx(q + Vector2(-z, -z), z, Color(BLOOD_L, 0.5 * a))
+		var q: Vector2 = d["p"]
+		if lt < 0.36:
+			_drip_frame(ci, 6 + int(lt / 0.12), q, DRIP_GROUND)
+		elif lt < 2.0:
+			_drip_frame(ci, 9 if lt < 0.6 else 10, q, DRIP_GROUND)
+		else:
+			_drip_frame(ci, 11, q, DRIP_GROUND, clampf(1.0 - (lt - 2.4) / 0.6, 0.0, 1.0))
 	for d in drops:
 		var st := String(d["s"])
 		if st == "run":
@@ -236,36 +264,13 @@ func _draw_drops() -> void:
 			var n := 10
 			for i in n + 1:
 				var f := lerpf(f0, f1, i / float(n))
-				_bpx(_blade_pt(f, float(d["side"])).round(), z, BLOOD_M if i < n else BLOOD_B)
+				_bpx(ci, _blade_pt(f, float(d["side"])).round(), z, BLOOD_M if i < n else BLOOD_B)
 		elif st == "hang":
 			# the bead swells at the tip, then stretches before it lets go
-			var q: Vector2 = d["p"].round()
-			var k := float(d["k"])
-			_bpx(q, z, BLOOD_M)
-			if k > 0.3:
-				_bpx(q + Vector2(0, z), z, BLOOD_B, 1.0 + (1.0 if k > 0.6 else 0.0), 1.0)
-			if k > 0.6:
-				_bpx(q + Vector2(0, 2.0 * z), z, BLOOD_D, 2.0, 1.0)
-				_bpx(q + Vector2(0, z), z, BLOOD_L)
+			_drip_frame(ci, mini(3, int(float(d["k"]) * 4.0)), d["p"], 0.0)
 		elif st == "fall":
-			# a teardrop: thin tail on top, round body below with a highlight
-			var q: Vector2 = d["p"].round()
-			var tail := clampi(int(float(d["vy"]) / (70.0 * z)), 0, 3)
-			for i in tail:
-				_bpx(q - Vector2(0, (i + 2) * z), z, Color(BLOOD_M, 1.0 - i * 0.25))
-			_bpx(q - Vector2(0, z), z, BLOOD_B, 2.0, 1.0)
-			_bpx(q, z, BLOOD_D, 2.0, 1.0)
-			_bpx(q - Vector2(0, z), z, BLOOD_L)
-		else:
-			var lt := t - float(d["t0"])
-			if lt < 0.4:
-				# a little crown: specks thrown up and out, falling back
-				var q: Vector2 = d["p"].round()
-				var k := lt / 0.4
-				for sp in [[-1.0, 1.0], [1.0, 1.0], [-2.0, 0.7], [2.0, 0.7], [0.0, 1.3]]:
-					var sx := float(sp[0]) * (1.0 + 2.5 * k)
-					var hy := float(sp[1]) * 4.0 * (k - k * k) * 2.0
-					_bpx(q + Vector2(roundf(sx) * z, -roundf(hy) * z), z, BLOOD_B if int(sp[0]) % 2 == 0 else BLOOD_M)
+			var fast := 1 if float(d["vy"]) > 90.0 * z else 0
+			_drip_frame(ci, 4 + fast, d["p"], DRIP_FALL_BOT[fast])
 
 func _weapon_look() -> void:
 	var w = Data.S["eq"].get("weapon") if Data.S != null else null
