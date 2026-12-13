@@ -2604,7 +2604,9 @@ func _draw_coins() -> void:
 	if _coin_pend:
 		_coin_pend = false
 		_coin_throws.append([_coin_t, _hand_b(), randi() % 1000])
-	_coin_throws = _coin_throws.filter(func(c): return _coin_t - float(c[0]) < 1.6 and _coin_t >= float(c[0]))
+	_coin_throws = _coin_throws.filter(func(c): return _coin_t - float(c[0]) < 2.6 and _coin_t >= float(c[0]))
+	var g := 3600.0 * size   # fall acceleration (y grows downward, ground = y 0)
+	var ch := 28.0 * size    # coin height
 	for c in _coin_throws:
 		var dt := _coin_t - float(c[0])
 		var rng := RandomNumberGenerator.new()
@@ -2612,11 +2614,59 @@ func _draw_coins() -> void:
 		for i in 12:
 			var a := -PI * 0.5 + rng.randf_range(-0.7, 0.9)
 			var sp := rng.randf_range(620.0, 980.0) * size
-			var p: Vector2 = c[1] + Vector2(cos(a), sin(a)) * sp * dt + Vector2(0.0, 1800.0 * size * dt * dt)
-			if p.y > 0.0:
+			var v := Vector2(cos(a), sin(a)) * sp
+			var h0: Vector2 = c[1]
+			# when the coin's rim reaches the ground
+			var y0 := h0.y + ch * 0.5
+			var tl := (-v.y + sqrt(maxf(0.0, v.y * v.y - 2.0 * g * y0))) / g
+			if dt < tl:
+				var p := h0 + v * dt + Vector2(0.0, 0.5 * g * dt * dt)
+				_coin_frame(_clang_node, p, ch, int(dt * 16.0 + i * 1.7) % 6)
 				continue
-			var fr := int(dt * 16.0 + i * 1.7) % 6
-			_coin_frame(_clang_node, p, 28.0 * size, fr)
+			_coin_land(h0 + v * tl + Vector2(0.0, 0.5 * g * tl * tl), v.x, dt - tl, ch, g, i)
+
+## A coin after it hits the ground: impact sparks and dust, one small bounce,
+## a wobble as it settles flat, then it fades.
+func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -> void:
+	var ci := _clang_node
+	var gy := 0.0
+	# 1) impact: white flash star + dust puffs + gold sparks
+	if q < 0.28:
+		var e := q / 0.28
+		var star := (1.0 - e) * ch * 0.6
+		var sc := Color(1.0, 0.97, 0.75, 1.0 - e)
+		ci.draw_line(Vector2(at.x - star, gy - ch * 0.15), Vector2(at.x + star, gy - ch * 0.15), sc, 2.0 * size)
+		ci.draw_line(Vector2(at.x, gy - ch * 0.15 - star * 0.7), Vector2(at.x, gy - ch * 0.15 + star * 0.4), sc, 2.0 * size)
+		for k in 3:
+			var dx := (float(k) - 1.0) * ch * 0.55 * (0.4 + e)
+			ci.draw_circle(Vector2(at.x + dx, gy - ch * 0.12 - e * ch * 0.25), ch * (0.12 + 0.18 * e), Color(0.78, 0.68, 0.52, 0.55 * (1.0 - e)))
+		for k in 4:
+			var sa := -PI * 0.5 + (float(k) - 1.5) * 0.55
+			var sp := Vector2(cos(sa), sin(sa)) * ch * 2.6 * e
+			var pp := Vector2(at.x, gy - ch * 0.2) + sp + Vector2(0.0, 0.5 * g * 0.15 * (q * q) * 4.0)
+			ci.draw_rect(Rect2(pp - Vector2(1.5, 1.5) * size, Vector2(3.0, 3.0) * size), Color(1.0, 0.85, 0.3, 1.0 - e))
+	# 2) one small bounce, still spinning
+	var bt := 0.22
+	var x := at.x + vx * 0.12 * minf(q, bt)
+	if q < bt:
+		var up := ch * 0.9 * 4.0 * (q / bt) * (1.0 - q / bt)
+		_coin_frame(ci, Vector2(x, gy - ch * 0.5 - up), ch, int(q * 22.0 + i) % 6)
+		return
+	# 3) settle: the coin tips over and wobbles flat, a glint, then fades
+	var r := q - bt
+	var tip := smoothstep(0.0, 0.18, r)
+	var wob := 1.0 + sin(r * 40.0) * 0.12 * maxf(0.0, 1.0 - r / 0.4)
+	var hh := lerpf(ch, ch * 0.32, tip) * wob
+	var fade := 1.0 - smoothstep(0.9, 1.4, r)
+	if fade <= 0.0:
+		return
+	var w := ch / 37.0 * 40.0
+	ci.draw_texture_rect_region(COIN_TEX, Rect2(Vector2(x - w * 0.5, gy - hh), Vector2(w, hh)), Rect2(0, 0, 40, 40), Color(1, 1, 1, fade))
+	if r > 0.3 and r < 0.6:
+		var gl := sin((r - 0.3) / 0.3 * PI)
+		var gp := Vector2(x - w * 0.15, gy - hh * 0.7)
+		ci.draw_line(gp - Vector2(ch * 0.25 * gl, 0), gp + Vector2(ch * 0.25 * gl, 0), Color(1, 1, 1, gl * fade), 2.0 * size)
+		ci.draw_line(gp - Vector2(0, ch * 0.25 * gl), gp + Vector2(0, ch * 0.25 * gl), Color(1, 1, 1, gl * fade), 2.0 * size)
 
 ## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
 ## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
