@@ -3393,9 +3393,11 @@ func _mv_tier_row(tier: int, eq: Array) -> Control:
 			var un: Control = LOCK_OVERLAY.new()
 			un.set("unlocking", true)
 			un.set("left", 32.0)
+			un.set("why", "Unlocked!")
+			un.set("font", F_BODY)
 			pc.add_child(un)
 		return pc
-	var why := "Unlocks at Level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move to unlock" % ROMAN[tier - 1]
+	var why := "Unlocks at Level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move first" % ROMAN[tier - 1]
 	var ov: Control = LOCK_OVERLAY.new()
 	ov.set("why", why)
 	ov.set("left", 32.0)
