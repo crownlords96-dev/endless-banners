@@ -2761,31 +2761,52 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 	var l := Label.new()
 	l.text = txt
 	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", 26 if big else 20)
+	l.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	l.add_theme_constant_override("outline_size", 6)
-	# one line at a time over each fighter (Yahya): a new one clears the last
-	var key := "fl_" + String(u["side"])
-	var old = get_meta(key, null)
-	if is_instance_valid(old):
-		var ol: Label = old
-		if ol.has_meta("tw"):
-			(ol.get_meta("tw") as Tween).kill()
-		var ow := create_tween()
-		ow.set_parallel(true)
-		ow.tween_property(ol, "modulate:a", 0.0, 0.1)
-		ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
-		ow.chain().tween_callback(ol.queue_free)
-	set_meta(key, l)
-	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
-	float_layer.add_child(l)
-	l.pivot_offset = Vector2(30, 14)
+	l.add_theme_constant_override("outline_size", 7)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# each line lives in its own holder so older numbers can be pushed up
+	var hold := Control.new()
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.add_child(l)
+	var words := not _has_digit(txt)
 	var side := -float(u.get("face", 1.0))
+	hold.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
+	if words:
+		# one line of words at a time over each fighter (Yahya): a new one clears the last
+		var key := "fl_" + String(u["side"])
+		var old = get_meta(key, null)
+		if is_instance_valid(old):
+			var ol: Label = old
+			if ol.has_meta("tw"):
+				(ol.get_meta("tw") as Tween).kill()
+			var ow := create_tween()
+			ow.set_parallel(true)
+			ow.tween_property(ol, "modulate:a", 0.0, 0.1)
+			ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
+			ow.chain().tween_callback(ol.get_parent().queue_free)
+		set_meta(key, l)
+	else:
+		# damage numbers stack: a new one pushes the ones still in the air
+		# up a step, so fast hits never land on top of each other
+		var sk := "fn_" + String(u["side"])
+		var st: Array = get_meta(sk, [])
+		st = st.filter(func(o): return is_instance_valid(o))
+		for o in st:
+			var oh: Control = o
+			create_tween().tween_property(oh, "position:y", oh.position.y - 30.0, 0.09).set_ease(Tween.EASE_OUT)
+		hold.position.x += side * 8.0 * (st.size() % 2)
+		st.append(hold)
+		set_meta(sk, st)
+	float_layer.add_child(hold)
+	# keep the whole line on screen near the edges
+	var lw := l.get_minimum_size().x * 1.2
+	hold.position.x = clampf(hold.position.x, 4.0, maxf(4.0, get_viewport_rect().size.x - lw - 4.0))
+	l.pivot_offset = Vector2(30, 14)
 	var tw := create_tween()
 	l.set_meta("tw", tw)
 	tw.set_parallel(true)
-	var words := not txt.is_valid_int() and not txt.begins_with("+") and not txt.begins_with("-")
 	if words:
 		# words are typed out letter by letter, then float off
 		l.visible_ratio = 0.0
@@ -2794,14 +2815,36 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "visible_ratio", 1.0, type_t)
 		tw.tween_property(l, "position:y", l.position.y - 40, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.9)
+	elif big and txt.ends_with("!"):
+		# critical hits: slam in large, shake, then rise and fade
+		l.add_theme_font_size_override("font_size", 42)
+		l.add_theme_constant_override("outline_size", 8)
+		l.add_theme_color_override("font_outline_color", Color("#3a1600"))
+		l.scale = Vector2(2.2, 2.2)
+		l.modulate = Color(1.6, 1.4, 1.0)
+		var bx := l.position.x
+		tw.tween_property(l, "scale", Vector2(1.2, 1.2), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate", Color.WHITE, 0.25)
+		var sh := create_tween()
+		for i in 4:
+			sh.tween_property(l, "position:x", bx + (5.0 if i % 2 == 0 else -5.0) * (1.0 - i * 0.2), 0.04)
+		sh.tween_property(l, "position:x", bx, 0.04)
+		tw.tween_property(l, "position:y", l.position.y - 48, 1.2).set_delay(0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate:a", 0.0, 0.45).set_delay(0.9)
 	else:
 		# numbers pop in, arc up and drift sideways, then fade
 		l.scale = Vector2(0.4, 0.4)
-		tw.tween_property(l, "scale", Vector2(1.35, 1.35) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "scale", Vector2(1.3, 1.3) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "position:y", l.position.y - 56, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
 		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
-	tw.chain().tween_callback(l.queue_free)
+	tw.chain().tween_callback(hold.queue_free)
+
+func _has_digit(txt: String) -> bool:
+	for ch in txt:
+		if ch >= "0" and ch <= "9":
+			return true
+	return false
 
 func _process(delta: float) -> void:
 	if not active:
