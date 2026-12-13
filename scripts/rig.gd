@@ -2821,6 +2821,7 @@ func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -
 
 ## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
 ## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
+const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
 const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
 const COIN_SPIN := [0, 1, 2, 3, 2, 1]
@@ -3080,27 +3081,17 @@ func _draw_back() -> void:
 		_banner(ci, H)
 	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
 		var c := _drum_c(H)
-		var w := H * 0.2
-		var h := H * 0.17
-		var out := Color("#2a160c")
 		var hit := 0.0
 		for at in [0.15, 0.3, 0.45, 0.6, 0.76]:
 			var q := _ev(at, 0.15)
 			if q >= 0.0:
 				hit = maxf(hit, 1.0 - q)
+		# Yahya's crimson war drum (Gemini art); it squashes and flashes on a hit
 		var sq := 1.0 - 0.06 * hit
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.5 - 2 * size, -h * sq - 2 * size), Vector2(w + 4 * size, h * sq + 4 * size)), out)
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.5, -h * sq), Vector2(w, h * sq)), Color("#9a3b1f"))
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.5, -h * sq), Vector2(w * 0.25, h * sq)), Color("#b9542c"))
-		# rope zigzag
-		var pts := PackedVector2Array()
-		for k in 7:
-			pts.append(c + Vector2(-w * 0.5 + w * float(k) / 6.0, -h * sq * (0.2 if k % 2 == 0 else 0.8)))
-		ci.draw_polyline(pts, Color("#f0d9a0"), 2.5 * size)
-		# rims and the drum head on top
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.55, -h * sq - 3 * size), Vector2(w * 1.1, 5 * size)), Color("#d9a441"))
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.55, -3 * size), Vector2(w * 1.1, 5 * size)), Color("#d9a441"))
-		ci.draw_rect(Rect2(c + Vector2(-w * 0.45, -h * sq - 7 * size), Vector2(w * 0.9, 4 * size)), Color(1.0, 0.93, 0.78).lerp(Color.WHITE, hit))
+		var dw := H * 0.26
+		var dh := dw * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width()) * sq
+		var bright := 1.0 + 0.45 * hit
+		ci.draw_texture_rect(DRUM_TEX, Rect2(c + Vector2(-dw * 0.5, -dh), Vector2(dw, dh)), false, Color(bright, bright, bright * 0.95))
 	if _emo_id == "dragon":
 		var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
 		if a > 0.0:
