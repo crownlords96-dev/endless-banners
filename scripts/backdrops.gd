@@ -8,16 +8,17 @@ extends RefCounted
 
 const DIR := "res://assets/art/backdrops/%s.png"
 # id, floor line (fraction of the height), ground colour, darker ground colour,
-# wind strength over that ground (hair, capes, thrown weapons)
+# wind strength over that ground (hair, capes, thrown weapons); mat = what
+# the ground is made of (battle.GROUND: dust, debris and cracks of a ground hit)
 const LIST := [
-	{"id": "dusk_ruins", "floor": 0.80, "g": "#2f4a58", "d": "#1d2d36", "wind": 0.5},
-	{"id": "moon_city", "floor": 0.79, "g": "#c9764b", "d": "#7c492e", "wind": 0.35},
-	{"id": "old_town", "floor": 0.77, "g": "#a48c85", "d": "#655652", "wind": 0.25},
-	{"id": "golden_villa", "floor": 0.80, "g": "#9f6a33", "d": "#62411f", "wind": 0.3},
-	{"id": "night_market", "floor": 0.79, "g": "#64626c", "d": "#3e3c42", "wind": 0.15},
-	{"id": "castle_gate", "floor": 0.82, "g": "#a9938b", "d": "#685b56", "wind": 0.55},
-	{"id": "bazaar_day", "floor": 0.80, "g": "#dec4b8", "d": "#897972", "wind": 0.3},
-	{"id": "frost_pass", "floor": 0.84, "g": "#a3b4d9", "d": "#656f86", "wind": 0.9},
+	{"id": "dusk_ruins", "mat": "grass", "floor": 0.80, "g": "#2f4a58", "d": "#1d2d36", "wind": 0.5},
+	{"id": "moon_city", "mat": "sand", "floor": 0.79, "g": "#c9764b", "d": "#7c492e", "wind": 0.35},
+	{"id": "old_town", "mat": "grass", "floor": 0.77, "g": "#a48c85", "d": "#655652", "wind": 0.25},
+	{"id": "golden_villa", "mat": "dirt", "floor": 0.80, "g": "#9f6a33", "d": "#62411f", "wind": 0.3},
+	{"id": "night_market", "mat": "stone", "floor": 0.79, "g": "#64626c", "d": "#3e3c42", "wind": 0.15},
+	{"id": "castle_gate", "mat": "stone", "floor": 0.82, "g": "#a9938b", "d": "#685b56", "wind": 0.55},
+	{"id": "bazaar_day", "mat": "stone", "floor": 0.80, "g": "#dec4b8", "d": "#897972", "wind": 0.3},
+	{"id": "frost_pass", "mat": "snow", "floor": 0.84, "g": "#a3b4d9", "d": "#656f86", "wind": 0.9},
 ]
 
 static var _cache := {}

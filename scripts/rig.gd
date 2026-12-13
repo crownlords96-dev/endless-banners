@@ -568,7 +568,10 @@ func _arms_idle(s: float, br: float) -> void:
 			_a("uarm_b", 0.12 - 0.35 * s)
 			_a("farm_b", -0.35 - 0.2 * maxf(0.0, s))
 		"comet":
-			# the glaive in one hand, the free arm hangs and swings
+			# the glaive in one hand, tip raised a little, the butt dipping
+			# below the fist (Yahya, Dec 13); the free arm hangs and swings
+			_a("farm_f", -1.05)
+			_w("weapon", -1.85 + 0.03 * s)
 			_a("uarm_b", 0.12 - 0.35 * s - 0.03 * br)
 			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
@@ -582,6 +585,8 @@ func pose(a: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_rk = -1.0
+	_lk = -1.0
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
@@ -864,6 +869,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_rk = -1.0
+	_lk = -1.0
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
@@ -899,6 +906,15 @@ func move_pose(m: String, k: float, time: float) -> void:
 			_a("shin_b", ang["shin_b"] + 0.9 * b)
 			lean += 0.1 * b
 			_a("head", 0.08 * b)
+		"leap" when kind == "spear":
+			var rl := _leap(k)
+			lean = rl.x
+			dx = rl.y
+			lift = _leap_lift(k)
+		"rush" when kind == "spear":
+			var rr := _rush(k)
+			lean = rr.x
+			dx = rr.y
 		"whirl" when kind == "spear":
 			var r := _whirl(k)
 			lean = r.x
@@ -1624,6 +1640,12 @@ func _spear_tip() -> Vector2:
 
 ## Speed lines behind the spear point while it spins and while it drives in.
 func _draw_spear() -> void:
+	if _lk >= 0.0:
+		_draw_leap()
+		return
+	if _rk >= 0.0:
+		_draw_rush()
+		return
 	if _ck >= 0.0:
 		_draw_charge()
 		return
@@ -2665,3 +2687,158 @@ func _draw_win_fx() -> void:
 			var p2 := Vector2(hit.x, gy) + d2 * sp * g2 * 1.6 + Vector2(0.0, 260.0 * g2 * g2 * size)
 			var gs := (7.0 + 3.0 * float(i % 2)) * size
 			_clang_node.draw_rect(Rect2(p2 - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, c2))
+
+# ---------------- Charging Thrust (spear move, tier II) ----------------
+## Yahya's spear idea 1: crouch with the spear drawn back at the hip, then run
+## at the foe with the point levelled, pierce it and drive it back. The run
+## itself (moving the fighter) is battle._rush_move; the rig plays the legs.
+## Same columns as WHIRL / TWIRL.
+const RUSH := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.16, 0.35, -1.7, -1.57, -0.3, -1.3, -0.12, -6.0, -0.65, 1.0, 0.55, 0.45, 0.3],
+	[0.3, 0.38, -1.72, -1.57, -0.3, -1.3, -0.14, -7.0, -0.68, 1.05, 0.58, 0.48, 0.35],
+	[0.36, 0.3, -1.65, -1.57, -0.25, -1.3, 0.28, -4.0, -0.4, 0.5, 0.4, 0.4, 0.8],
+	[0.6, 0.32, -1.66, -1.57, -0.25, -1.3, 0.3, -4.0, -0.4, 0.5, 0.4, 0.4, 0.9],
+	[0.66, -1.6, -0.05, -1.57, 1.1, -0.2, 0.36, 20.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.84, -1.58, -0.05, -1.57, 1.0, -0.2, 0.32, 19.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const RUSH_RUN := Vector2(0.33, 0.62)   # k window of the run (legs cycle)
+const RUSH_HIT := 0.66                  # k of the pierce
+var _rk := -1.0                        # where Charging Thrust is (k), -1 = not playing
+
+func _rush(k: float) -> Vector2:
+	_rk = k
+	var r := _keyed(RUSH, k, -1)
+	if k > RUSH_RUN.x and k < RUSH_RUN.y:
+		# sprinting: a fast leg cycle (2.5 strides) with a deep forward lean
+		var u := (k - RUSH_RUN.x) / (RUSH_RUN.y - RUSH_RUN.x)
+		var ease := minf(1.0, minf(u, 1.0 - u) / 0.12)
+		var lf := _leg(fposmod(u * 2.5, 1.0))
+		var lb := _leg(fposmod(u * 2.5 + 0.5, 1.0))
+		_a("thigh_f", lerpf(ang["thigh_f"], lf.x * 1.3 - r.x, ease))
+		_a("shin_f", lerpf(ang["shin_f"], lf.y * 1.3, ease))
+		_a("thigh_b", lerpf(ang["thigh_b"], lb.x * 1.3 - r.x, ease))
+		_a("shin_b", lerpf(ang["shin_b"], lb.y * 1.3, ease))
+		_a("head", 0.12)
+		return Vector2(r.x, r.y - 2.5 * absf(sin(u * 2.5 * TAU)) * ease)
+	if k > 0.1 and k < 0.32:
+		_a("head", 0.08)  # eyes on the target while it winds up
+	return r
+
+## Speed lines streaming back from the point during the run, a glint at the
+## tip in the wind-up, and the pierce burst at the hit.
+func _draw_rush() -> void:
+	if _rk < _last_k:
+		_trail_s.clear()
+	_last_k = _rk
+	var tip := _spear_tip()
+	var ln: float = parts["weapon"]["size"].y
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	var d := (tip - spr.position).normalized()
+	var side := Vector2(-d.y, d.x)
+	var w := maxf(1.2, ln / 180.0)
+	# wind-up glint on the point
+	if _rk > 0.14 and _rk < 0.34:
+		var g := sin((_rk - 0.14) / 0.2 * PI)
+		var r := ln * 0.09 * g
+		_layer.draw_line(tip - d * r, tip + d * r, Color(GOLD_HI, g), w * 1.6, true)
+		_layer.draw_line(tip - side * r * 0.7, tip + side * r * 0.7, Color(GOLD_HI, g), w * 1.6, true)
+	# run: gold speed lines trailing back along the shaft and the body
+	if _rk > RUSH_RUN.x and _rk < RUSH_HIT + 0.04:
+		var a := minf(1.0, (_rk - RUSH_RUN.x) / 0.05)
+		for i in 9:
+			var o := float(i) - 4.0
+			var seed := fposmod(float(i) * 0.37 + _rk * 7.0, 1.0)
+			var st := tip - d * ln * (0.1 + 0.9 * seed) + side * o * ln * 0.05
+			var l := ln * (0.35 + 0.25 * fposmod(float(i) * 0.61, 1.0))
+			var c := GOLD if i % 3 else GOLD_HI
+			_layer.draw_line(st, st - d * l, Color(c, (0.75 - 0.12 * absf(o)) * a), w, true)
+	# the pierce
+	if _rk >= RUSH_HIT - 0.02 and _rk < 0.86:
+		_thrust_fx(tip, ln, clampf((_rk - RUSH_HIT + 0.02) / 0.2, 0.0, 1.0), GOLD_HI)
+
+# ---------------- Sky Plunge (spear move, tier III) ----------------
+## Yahya's spear idea 2: crouch, leap high with the spear raised overhead,
+## then drive the point down into the ground before the foe: dust wave, cracks
+## and a heavy screen shake (battle._leap_move moves the fighter through the
+## air). Same columns as WHIRL / TWIRL; the height comes from _leap_lift.
+const LEAP := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.14, -0.6, -1.4, -1.2, -0.5, -1.4, 0.15, -2.0, -0.75, 1.2, 0.6, 0.6, 0.3],
+	[0.3, -2.4, -0.5, -0.9, -2.2, -0.6, -0.05, 2.0, -0.6, 1.1, 0.1, 0.9, 0.9],
+	[0.46, -2.7, -0.4, -0.7, -2.5, -0.5, -0.1, 4.0, -0.7, 1.3, 0.0, 1.0, 1.0],
+	[0.58, -0.9, -0.35, -0.3, -0.7, -0.6, 0.35, 8.0, -0.8, 1.2, 0.7, 0.4, 0.6],
+	[0.82, -0.9, -0.35, -0.3, -0.7, -0.6, 0.33, 8.0, -0.8, 1.2, 0.7, 0.4, 0.4],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const LEAP_UP := Vector2(0.16, 0.58)   # k from take-off to the landing
+const LEAP_HIT := 0.58
+const LEAP_H := 170.0                  # rig px at the top of the jump (about half the hero)
+var _lk := -1.0                        # where Sky Plunge is (k), -1 = not playing
+var _leap_t: Array = []                # tip path while it falls
+var crack: Array = [Color(0.3, 0.2, 0.1), GOLD_HI]  # crack colours of this ground (battle.GROUND)
+
+func _leap(k: float) -> Vector2:
+	_lk = k
+	return _keyed(LEAP, k, -1)
+
+static func _leap_lift(k: float) -> float:
+	if k <= LEAP_UP.x or k >= LEAP_UP.y:
+		return 0.0
+	var u := (k - LEAP_UP.x) / (LEAP_UP.y - LEAP_UP.x)
+	# up fast, a short hang at the top, then down hard
+	var peak := 0.55
+	if u < peak:
+		var a := u / peak
+		return LEAP_H * (1.0 - (1.0 - a) * (1.0 - a))
+	var b := (u - peak) / (1.0 - peak)
+	return LEAP_H * (1.0 - b * b * b)
+
+## Speed lines above the point as it falls, a flash and gold cracks where it
+## bites the ground, a glint on the point at the top of the jump.
+func _draw_leap() -> void:
+	if _lk < _last_k:
+		_leap_t.clear()
+	_last_k = _lk
+	var tip := _spear_tip()
+	var ln: float = parts["weapon"]["size"].y
+	var w := maxf(1.2, ln / 180.0)
+	if _lk > 0.4 and _lk < 0.5:
+		var g := sin((_lk - 0.4) / 0.1 * PI)
+		var r := ln * 0.09 * g
+		_layer.draw_line(tip + Vector2(-r, 0), tip + Vector2(r, 0), Color(GOLD_HI, g), w * 1.6, true)
+		_layer.draw_line(tip + Vector2(0, -r), tip + Vector2(0, r), Color(GOLD_HI, g), w * 1.6, true)
+	if _lk > 0.46 and _lk < LEAP_HIT + 0.02:
+		_leap_t.append(tip)
+		while _leap_t.size() > 8:
+			_leap_t.pop_front()
+		var path := _smooth(_leap_t)
+		_streaks(path, ln * 1.2, 1.0, GOLD_HI)
+		for i in 7:
+			var o := (float(i) - 3.0) * ln * 0.035
+			var l := ln * (0.5 + 0.3 * fposmod(float(i) * 0.61, 1.0))
+			_layer.draw_line(tip + Vector2(o, -ln * 0.1), tip + Vector2(o * 1.4, -ln * 0.1 - l), Color(GOLD if i % 2 else GOLD_HI, 0.7 - 0.08 * absf(float(i) - 3.0)), w, true)
+	if _lk >= LEAP_HIT and _lk < 0.9:
+		var q := (_lk - LEAP_HIT) / (0.9 - LEAP_HIT)
+		var a := 1.0 - q
+		# flash
+		if q < 0.3:
+			var fr := ln * (0.08 + 0.3 * q)
+			_layer.draw_circle(tip, fr, Color(1, 0.97, 0.85, 0.8 * (1.0 - q / 0.3)))
+		# cracks running out along the ground, both ways (none when the
+		# floor has its painted crack strip: battle.GFX)
+		for side in ([] if crack.is_empty() else [-1.0, 1.0]):
+			for c in 3:
+				var p := tip
+				var reach := ln * (0.25 + 0.15 * float(c)) * minf(1.0, q * 4.0)
+				var steps := 4
+				for j in steps:
+					var f := float(j + 1) / float(steps)
+					var nx: float = tip.x + side * reach * f
+					var ny: float = tip.y + (float(c) - 1.0) * ln * 0.02 * f + (_rnd(float(c * 7 + j) + side) - 0.5) * ln * 0.03
+					var np := Vector2(nx, ny)
+					# the crack in the ground's own dark, a thin glow running along it
+					_layer.draw_line(p, np, Color(crack[0], a * (0.95 - 0.2 * f)), w * (2.4 - f), true)
+					_layer.draw_line(p, np, Color(crack[1], a * (0.7 - 0.2 * f) * (1.0 if c == 1 else 0.6)), w * (1.0 - 0.4 * f), true)
+					p = np
