@@ -71,6 +71,15 @@ func _ready() -> void:
 	reset.text = "Reset this part"
 	reset.pressed.connect(func(): _nudge_set(Vector2.ZERO))
 	box.add_child(reset)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var where: String = pair[1]
+		b.pressed.connect(func(): _set_layer(where))
+		row.add_child(b)
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
@@ -101,7 +110,9 @@ func _load(id: String) -> void:
 	rid = id
 	rig = Rig.new()
 	add_child(rig)
+	Rig.no_layers = true
 	rig.build(id)
+	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
 	rig.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
 	rig.position = RIG_AT - Vector2(0, rig.ground * VIEW_SCALE)
 	base.clear()
@@ -133,6 +144,28 @@ func _nudge_set(v: Vector2) -> void:
 	dirty = true
 	_info()
 
+func _set_layer(where: String) -> void:
+	if sel == "":
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var lay: Dictionary = tw[rid].get("_layer", {})
+	if where == "":
+		lay.erase(sel)
+	else:
+		lay[sel] = where
+	if lay.is_empty():
+		tw[rid].erase("_layer")
+	else:
+		tw[rid]["_layer"] = lay
+	dirty = true
+	_load_keep(sel)
+
+## rebuild the rig so a layer change shows, keeping the selection
+func _load_keep(n: String) -> void:
+	_load(rid)
+	_select(n)
+
 func _select(n: String) -> void:
 	if sel != "" and rig.parts.has(sel):
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = tint[sel]
@@ -147,6 +180,9 @@ func _info() -> void:
 	if sel != "":
 		var o := _off(sel)
 		s += "Part: %s  moved (%.1f, %.1f)\n" % [sel, o.x, o.y]
+		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
+		if ly != "":
+			s += "Layer: %s\n" % ly
 	s += "Not saved yet" if dirty else "Saved"
 	info.text = s
 
