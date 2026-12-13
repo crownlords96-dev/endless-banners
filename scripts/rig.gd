@@ -3270,6 +3270,8 @@ func _draw_emote_fx() -> void:
 					var p := tip + Vector2(cos(a), sin(a)) * H * (0.05 + 0.3 * q2)
 					ci.draw_rect(Rect2(p - Vector2(2, 2) * size, Vector2(4, 4) * size), Color(1.0, 0.85, 0.35, 1.0 - q2))
 		"minstrel":
+			if _emo_k > 0.05 and _emo_k < 0.95:
+				_sing_face(ci)
 			# Yahya's Gemini notes float up from the head on every step
 			var ats := [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.84]
 			for j in ats.size():
@@ -3859,6 +3861,39 @@ func _laugh_face(ci: CanvasItem) -> void:
 	ci.draw_circle(_head_pt(mo + Vector2(-1, 2 + shake)), 2.0, Color("#e2737a"))
 	ci.draw_line(_head_pt(mo + Vector2(-4, -2)), _head_pt(mo + Vector2(2, -2.5)), Color(1, 1, 1, 0.9), 1.4)
 	# laugh line on the cheek
+	ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## Singing (Minstrel Step): closed happy eye, raised brow and a round open
+## mouth that opens wide on each beat and narrows between them.
+func _sing_face(ci: CanvasItem) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	if _arm_over(_head_pt(eye)) or _arm_over(_head_pt(mo)):
+		return
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	_cover_eye(ci, eye, skin)
+	ci.draw_polyline(PackedVector2Array([_head_pt(eye + Vector2(-5.5, 1.5)), _head_pt(eye + Vector2(0, -3)), _head_pt(eye + Vector2(4.5, 1.5))]), ink, 2.4)
+	ci.draw_line(_head_pt(eye + Vector2(-5, -8.5)), _head_pt(eye + Vector2(4, -10)), ink, 1.8)
+	# the mouth opens on every beat (8 beats per loop)
+	var beat := fposmod(_emo_k * 8.0, 1.0)
+	var op := lerpf(0.45, 1.0, pow(1.0 - beat, 1.5))
+	var rx := 3.2 * lerpf(1.0, 0.8, op)
+	var ry := 4.6 * op
+	var c := mo + Vector2(-0.5, 1.5)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for k in 16:
+		var a := TAU * float(k) / 16.0
+		outer.append(_head_pt(c + Vector2(cos(a) * (rx + 1.2), sin(a) * (ry + 1.2))))
+		inner.append(_head_pt(c + Vector2(cos(a) * rx, sin(a) * ry)))
+	ci.draw_colored_polygon(outer, ink)
+	ci.draw_colored_polygon(inner, Color("#7a1e22"))
+	ci.draw_circle(_head_pt(c + Vector2(0, ry * 0.5)), rx * 0.6, Color("#e2737a"))
 	ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
 
 ## A "HA!" popping up beside the head.
