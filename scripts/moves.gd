@@ -16,6 +16,8 @@ extends RefCounted
 ##           charge up, sweep (hit 1), drive through (hit 2)
 ##   twirl   spear spun round in both hands (Rig.move_pose("twirl")): a hit per
 ##           turn, then a snap forward; also the victory pose once learned
+##   rush    spear sprint (Rig.move_pose("rush")): wind-up, run at the foe point
+##           first, one pierce that shoves it back (battle._rush_move)
 ##   combo   store move (SHOP): chop, rising cut, leap smash, then the sword is
 ##           thrown, spins in a ring on the foe and flies back (battle._combo_move)
 ## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
@@ -55,7 +57,7 @@ const TREES := {
 		{"id": "sunbolt_sweep", "n": "Sunbolt Sweep", "tier": 0, "kind": "charge", "fx": "gold", "el": "lightning", "mult": 1.5, "hits": 2, "cost": 3, "cd": 7.0, "stun": 0.8, "d": "Charge the spear with golden lightning, sweep a great crescent, then drive it through. Stuns."},
 		{"id": "cyclone_twirl", "n": "Cyclone Twirl", "tier": 0, "kind": "twirl", "fx": "gold", "el": "", "mult": 0.75, "hits": 4, "cost": 3, "cd": 6.0, "d": "Spin the spear in both hands: three turns that each strike the foe, then snap it forward. Once learned, your hero twirls it after every victory."},
 		{"id": "thunder_pike", "n": "Thunder Pike", "tier": 1, "kind": "beam", "fx": "gold", "el": "lightning", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Thrust the spear and a bolt of golden lightning flies on down the lane."},
-		{"id": "sun_wheel", "n": "Sun Wheel", "tier": 1, "kind": "spin", "fx": "gold", "el": "fire", "mult": 0.8, "hits": 4, "cost": 4, "cd": 7.0, "d": "Spin the spear inside a blazing ring of sunlight, hitting all around."},
+		{"id": "charging_thrust", "n": "Charging Thrust", "tier": 1, "kind": "rush", "fx": "gold", "el": "", "mult": 2.6, "hits": 1, "cost": 4, "cd": 7.0, "d": "Lower the spear and sprint at the foe: run it through and drive it back across the field."},
 		{"id": "heavens_spear", "n": "Heaven's Spear", "tier": 2, "kind": "sky", "fx": "gold", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.8, "d": "Point the spear at the sky and a spear of light falls on the foe. Stuns."},
 		{"id": "dragon_lunge", "n": "Dragon Lunge", "tier": 2, "kind": "dash", "fx": "gold", "el": "fire", "mult": 3.5, "hits": 1, "cost": 5, "cd": 9.0, "stun": 1.0, "d": "Lunge through the foe as a golden dragon of flame. Stuns."},
 	],

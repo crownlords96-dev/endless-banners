@@ -585,6 +585,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_rk = -1.0
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
@@ -867,6 +868,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_sk = -1.0
 	_wk = -1.0
 	_ck = -1.0
+	_rk = -1.0
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
@@ -902,6 +904,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 			_a("shin_b", ang["shin_b"] + 0.9 * b)
 			lean += 0.1 * b
 			_a("head", 0.08 * b)
+		"rush" when kind == "spear":
+			var rr := _rush(k)
+			lean = rr.x
+			dx = rr.y
 		"whirl" when kind == "spear":
 			var r := _whirl(k)
 			lean = r.x
@@ -1627,6 +1633,9 @@ func _spear_tip() -> Vector2:
 
 ## Speed lines behind the spear point while it spins and while it drives in.
 func _draw_spear() -> void:
+	if _rk >= 0.0:
+		_draw_rush()
+		return
 	if _ck >= 0.0:
 		_draw_charge()
 		return
@@ -2668,3 +2677,73 @@ func _draw_win_fx() -> void:
 			var p2 := Vector2(hit.x, gy) + d2 * sp * g2 * 1.6 + Vector2(0.0, 260.0 * g2 * g2 * size)
 			var gs := (7.0 + 3.0 * float(i % 2)) * size
 			_clang_node.draw_rect(Rect2(p2 - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, c2))
+
+# ---------------- Charging Thrust (spear move, tier II) ----------------
+## Yahya's spear idea 1: crouch with the spear drawn back at the hip, then run
+## at the foe with the point levelled, pierce it and drive it back. The run
+## itself (moving the fighter) is battle._rush_move; the rig plays the legs.
+## Same columns as WHIRL / TWIRL.
+const RUSH := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.16, 0.35, -1.7, -1.57, -0.3, -1.3, -0.12, -6.0, -0.65, 1.0, 0.55, 0.45, 0.3],
+	[0.3, 0.38, -1.72, -1.57, -0.3, -1.3, -0.14, -7.0, -0.68, 1.05, 0.58, 0.48, 0.35],
+	[0.36, 0.3, -1.65, -1.57, -0.25, -1.3, 0.28, -4.0, -0.4, 0.5, 0.4, 0.4, 0.8],
+	[0.6, 0.32, -1.66, -1.57, -0.25, -1.3, 0.3, -4.0, -0.4, 0.5, 0.4, 0.4, 0.9],
+	[0.66, -1.6, -0.05, -1.57, 1.1, -0.2, 0.36, 20.0, -1.0, 1.0, 0.85, 0.1, 0.9],
+	[0.84, -1.58, -0.05, -1.57, 1.0, -0.2, 0.32, 19.0, -0.95, 0.95, 0.8, 0.1, 0.7],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const RUSH_RUN := Vector2(0.33, 0.62)   # k window of the run (legs cycle)
+const RUSH_HIT := 0.66                  # k of the pierce
+var _rk := -1.0                        # where Charging Thrust is (k), -1 = not playing
+
+func _rush(k: float) -> Vector2:
+	_rk = k
+	var r := _keyed(RUSH, k, -1)
+	if k > RUSH_RUN.x and k < RUSH_RUN.y:
+		# sprinting: a fast leg cycle (2.5 strides) with a deep forward lean
+		var u := (k - RUSH_RUN.x) / (RUSH_RUN.y - RUSH_RUN.x)
+		var ease := minf(1.0, minf(u, 1.0 - u) / 0.12)
+		var lf := _leg(fposmod(u * 2.5, 1.0))
+		var lb := _leg(fposmod(u * 2.5 + 0.5, 1.0))
+		_a("thigh_f", lerpf(ang["thigh_f"], lf.x * 1.3 - r.x, ease))
+		_a("shin_f", lerpf(ang["shin_f"], lf.y * 1.3, ease))
+		_a("thigh_b", lerpf(ang["thigh_b"], lb.x * 1.3 - r.x, ease))
+		_a("shin_b", lerpf(ang["shin_b"], lb.y * 1.3, ease))
+		_a("head", 0.12)
+		return Vector2(r.x, r.y - 2.5 * absf(sin(u * 2.5 * TAU)) * ease)
+	if k > 0.1 and k < 0.32:
+		_a("head", 0.08)  # eyes on the target while it winds up
+	return r
+
+## Speed lines streaming back from the point during the run, a glint at the
+## tip in the wind-up, and the pierce burst at the hit.
+func _draw_rush() -> void:
+	if _rk < _last_k:
+		_trail_s.clear()
+	_last_k = _rk
+	var tip := _spear_tip()
+	var ln: float = parts["weapon"]["size"].y
+	var spr: Sprite2D = parts["weapon"]["spr"]
+	var d := (tip - spr.position).normalized()
+	var side := Vector2(-d.y, d.x)
+	var w := maxf(1.2, ln / 180.0)
+	# wind-up glint on the point
+	if _rk > 0.14 and _rk < 0.34:
+		var g := sin((_rk - 0.14) / 0.2 * PI)
+		var r := ln * 0.09 * g
+		_layer.draw_line(tip - d * r, tip + d * r, Color(GOLD_HI, g), w * 1.6, true)
+		_layer.draw_line(tip - side * r * 0.7, tip + side * r * 0.7, Color(GOLD_HI, g), w * 1.6, true)
+	# run: gold speed lines trailing back along the shaft and the body
+	if _rk > RUSH_RUN.x and _rk < RUSH_HIT + 0.04:
+		var a := minf(1.0, (_rk - RUSH_RUN.x) / 0.05)
+		for i in 9:
+			var o := float(i) - 4.0
+			var seed := fposmod(float(i) * 0.37 + _rk * 7.0, 1.0)
+			var st := tip - d * ln * (0.1 + 0.9 * seed) + side * o * ln * 0.05
+			var l := ln * (0.35 + 0.25 * fposmod(float(i) * 0.61, 1.0))
+			var c := GOLD if i % 3 else GOLD_HI
+			_layer.draw_line(st, st - d * l, Color(c, (0.75 - 0.12 * absf(o)) * a), w, true)
+	# the pierce
+	if _rk >= RUSH_HIT - 0.02 and _rk < 0.86:
+		_thrust_fx(tip, ln, clampf((_rk - RUSH_HIT + 0.02) / 0.2, 0.0, 1.0), GOLD_HI)

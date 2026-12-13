@@ -8222,7 +8222,7 @@ func _autotest(shots: bool) -> void:
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
 	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
-	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "sun_wheel", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "charging_thrust", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
