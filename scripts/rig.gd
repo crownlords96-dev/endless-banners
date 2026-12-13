@@ -71,6 +71,29 @@ var _clang_node: Node2D
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
 
+## Capes whose clasp and top fold sit over the chest while the rest hangs
+## behind: rows of the cape art (from its top) cut off into "cape_top".
+const CAPE_TOP := {"hero_armored": 30}
+
+func _split_cape(id: String) -> void:
+	if not CAPE_TOP.has(id) or not parts.has("cape") or not parts.has("torso"):
+		return
+	var c: Dictionary = parts["cape"]
+	var cs: Sprite2D = c["spr"]
+	var s := Sprite2D.new()
+	s.texture = cs.texture
+	s.texture_filter = cs.texture_filter
+	s.centered = false
+	s.region_enabled = true
+	var r := cs.region_rect
+	s.region_rect = Rect2(r.position, Vector2(r.size.x, float(CAPE_TOP[id])))
+	s.offset = cs.offset
+	s.flip_h = cs.flip_h
+	s.modulate = cs.modulate
+	add_child(s)
+	move_child(s, (parts["torso"]["spr"] as Node).get_index() + 1)
+	parts["cape_top"] = {"spr": s, "pivot": c["pivot"], "parent": "torso", "at": c["at"], "size": Vector2(r.size.x, float(CAPE_TOP[id]))}
+
 ## Rig Editor layer picks: a part sent to the very front or back of the rig.
 ## the Rig Editor applies its own unsaved picks instead
 static var no_layers := false
@@ -156,6 +179,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
 		if rots.has(n):
 			parts[n]["rot"] = deg_to_rad(float(rots[n]))
+	_split_cape(id)
 	apply_layers()
 	var left: Array = parts.keys()
 	while not left.is_empty():
@@ -525,6 +549,11 @@ func _solve(root_pos: Vector2) -> Dictionary:
 	for n in order:
 		var info: Dictionary = parts[n]
 		var par: String = info["parent"]
+		if n == "cape_top" and w.has("cape"):
+			# rides with the cape (plus any Rig Editor nudge)
+			var tw0: Array = w["torso"]
+			w[n] = [w["cape"][0] + (Vector2(info["at"]) - Vector2(parts["cape"]["at"])).rotated(tw0[1]), w["cape"][1]]
+			continue
 		if par == "":
 			w[n] = [root_pos, ang[n]]
 		else:
