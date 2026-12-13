@@ -2582,6 +2582,10 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 	var list: Array = Data.arm_list(cls)
 	if title != "":
 		add(lbl(title, 16, GOLD))
+	if cls in Data.ARM_HIDDEN:
+		# being redrawn (Yahya, Dec 13): no tiles until the new art is in
+		add(lbl("New %s are being forged. Coming soon." % Data.ARM_KIND[cls].to_lower(), 15, GOLD))
+		return
 	var g := GridContainer.new()
 	var square: bool = cls == "shooters"   # bows are drawn diagonally in square tiles
 	g.columns = 4 if square else (7 if list.size() > 8 else 8)
