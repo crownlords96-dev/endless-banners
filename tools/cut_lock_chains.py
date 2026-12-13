@@ -18,8 +18,18 @@ BOXES = {
 }
 
 a = np.array(Image.open(SRC).convert("RGB")).astype(int)
-for name, (x, y, w, h) in BOXES.items():
-    cw, ch = round(w / PIX), round(h / PIX)
+# the hanging sign under the padlock (his second sheet, art pixel ~10.4 px)
+PLAQUE_SRC = "tools/icon_src/lock_plaque_src.png"
+PLAQUE = {"lock_plaque": (561, 156, 1374, 593)}  # his glow version keeps a green fringe; the game draws its own glow
+
+
+def cut(a, boxes, pix):
+    for name, (x, y, w, h) in boxes.items():
+        _cut_one(a, name, x, y, w, h, pix)
+
+
+def _cut_one(a, name, x, y, w, h, pix):
+    cw, ch = round(w / pix), round(h / pix)
     sx, sy = w / cw, h / ch
     out = np.zeros((ch, cw, 4), np.uint8)
     for j in range(ch):
@@ -35,3 +45,7 @@ for name, (x, y, w, h) in BOXES.items():
     im = im.crop(im.getbbox())
     im.save(OUT + name + ".png")
     print(name, im.size)
+
+
+cut(a, BOXES, PIX)
+cut(np.array(Image.open(PLAQUE_SRC).convert("RGB")).astype(int), PLAQUE, 10.4)
