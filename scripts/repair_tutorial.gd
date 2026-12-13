@@ -71,7 +71,7 @@ func _go(s: int) -> void:
 			Data.S["tut_repair"] = true
 			Data.save_game()
 			skip_btn.visible = false
-			_say("Keep your blade sharp, champion! Tap LEAVE.", false, "leave")
+			_say("Keep your blade sharp, champion! Tap the X to close.", false, "leave")
 		6:
 			_end()
 
@@ -129,5 +129,5 @@ func _find(key: String) -> Control:
 			# the first spare item in the bag
 			return _find_button(wb, func(b: Button): return b.tooltip_text != "" and b.custom_minimum_size == Vector2(58, 58))
 		"leave":
-			return _find_button(wb, func(b: Button): return b.text == "LEAVE")
+			return main.get("win_x")
 	return null

@@ -82,7 +82,7 @@ func _go(s: int) -> void:
 		4:
 			_say("Weapons wear down in battle. Repair them here with stone, wood, iron and silver.", true, "repair")
 		5:
-			_say("That's the forge! Tap LEAVE and ride to your next duel. For the Crown!", false, "leave")
+			_say("That's the forge! Tap the X and ride to your next duel. For the Crown!", false, "leave")
 		6:
 			Data.S["tut_smith"] = true
 			Data.save_game()
@@ -178,7 +178,7 @@ func _find(key: String) -> Control:
 		"repair":
 			return _find_button(main.get("win_box"), func(b: Button): return b.text.to_upper().begins_with("REPAIR"))
 		"leave":
-			return _find_button(main.get("win_box"), func(b: Button): return b.text == "LEAVE")
+			return main.get("win_x")
 	return null
 
 func _find_button(from: Node, ok: Callable) -> Button:

@@ -38,6 +38,8 @@ const GOLD_SHINE := preload("res://scripts/gold_shine.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
+var win_x: Button        # top-right X that closes the window (Yahya: replaces "Leave")
+var win_x_on := false    # set per window by _top_x(); begin_win clears it
 var win_box: VBoxContainer
 var scroll: ScrollContainer
 
@@ -622,6 +624,14 @@ func _build_ui() -> void:
 	win_box = VBoxContainer.new()
 	win_box.add_theme_constant_override("separation", 10)
 	win.add_child(win_box)
+	win_x = Button.new()
+	win_x.custom_minimum_size = Vector2(40, 40)
+	win_x.size = Vector2(40, 40)
+	win_x.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	win_x.visible = false
+	_x_style(win_x)
+	win_x.pressed.connect(_on_btn.bind(close_win))
+	overlay.add_child(win_x)
 
 func _on_resize() -> void:
 	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
@@ -1326,6 +1336,7 @@ func toast(text: String, hold := 1.8) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	clear(win_box)
+	win_x_on = false
 	Analytics.screen(panel)
 	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
@@ -1371,6 +1382,31 @@ func _win_entrance(p: String) -> void:
 	await get_tree().process_frame
 	if panel == p:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
+
+## Show the top-right X on this window instead of a "Leave" button.
+func _top_x() -> void:
+	win_x_on = true
+
+## X button look: Yahya's Gemini plate when it exists (assets/art/ui/btn_x{,_pressed}.png),
+## else the gold plate with the red X icon.
+func _x_style(b: Button) -> void:
+	if ResourceLoader.exists("res://assets/art/ui/btn_x.png"):
+		for pair in [["normal", ""], ["hover", ""], ["pressed", "_pressed"]]:
+			var st := StyleBoxTexture.new()
+			st.texture = load("res://assets/art/ui/btn_x%s.png" % pair[1])
+			if pair[0] == "hover":
+				st.modulate_color = Color(1.12, 1.08, 1.04)
+			b.add_theme_stylebox_override(pair[0], st)
+	else:
+		var st := _plate("btn_plate_lit", 12, 12)
+		st.content_margin_left = 4
+		st.content_margin_right = 4
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", st)
+		b.add_theme_stylebox_override("pressed", _plate("btn_plate_pressed", 12, 12))
+		_btn_icon(b, "close", 22)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func close_win() -> void:
 	_tr_pop_close()
@@ -3152,8 +3188,8 @@ func v_smith() -> void:
 		add(cr)
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 func _smith_set_tab(t: String) -> void:
 	smith_tab = t
@@ -3265,8 +3301,8 @@ func _smith_repair(f: Dictionary) -> void:
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 ## "Use Whetstone" button for a weapon, or a hint where to get one.
 func _whet_btn(id: String) -> Control:
@@ -3380,8 +3416,8 @@ func _smith_smelt(f: Dictionary) -> void:
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 func _smelt_many(ids: Array) -> void:
 	var tot := {}
@@ -4410,8 +4446,8 @@ func v_shop() -> void:
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 func _buy_whet() -> void:
 	if not Data.buy_whet():
@@ -6125,8 +6161,8 @@ func v_dummy() -> void:
 	add(lbl("A straw soldier covered in old cuts. A carved note reads:", 15, DIM))
 	add(box("Watch the foe's [color=#f2b03a]Next[/color] move. Guard against Heavy Blows and skills, hit hard when they guard or strike, and save 4 energy for your own skill. Bosses wait at every 5th stage, and a new land begins every 10."))
 	var r := row()
-	r.add_child(btn("Leave", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
+	_top_x()
 	add(r)
 
 func open_npc(id: String) -> void:
@@ -6185,6 +6221,9 @@ func _fade_sides(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_sides(delta)
+	win_x.visible = win_x_on and overlay.visible
+	if win_x.visible:
+		win_x.global_position = win.global_position + Vector2(win.size.x - win_x.size.x - 12.0, 12.0)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
