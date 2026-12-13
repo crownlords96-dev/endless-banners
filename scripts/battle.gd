@@ -121,6 +121,15 @@ var _shine_pending := false
 func _weapon_tick() -> void:
 	if spr_p == null or spr_p.rig == null or not spr_p.rig.visible or Data.S == null or not spr_p.rig.parts.has("weapon"):
 		return
+	var w = Data.S["eq"].get("weapon")
+	if w == null:
+		return
+	# the blade gets bloody once the foe is badly hurt (bone shards on bosses)
+	if _live_stain == "" and not e.is_empty() and int(e["hp"]) < int(e["max"]) * 0.7:
+		_live_stain = "bones" if bool(e.get("boss", false)) else "blood"
+	var st := Data.weapon_state(w, _live_stain)
+	var drawn: bool = spr_p.rig.set_weapon_state(st)
+	_bloody = st == "blood"
 	if _shine_pending:
 		_shine_pending = false
 		spr_p.rig.gleam_weapon(0.5)
@@ -128,10 +137,67 @@ func _weapon_tick() -> void:
 		return
 	if spr_p.rig._gleam_tw != null and spr_p.rig._gleam_tw.is_running():
 		return
-	var w = Data.S["eq"].get("weapon")
-	if w == null:
-		return
-	spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w))
+	if drawn and st in ["worn", "broken", "repaired"]:
+		spr_p.rig.set_wear(1.0, false)   # the picture already shows it
+	else:
+		spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w) and not drawn)
+
+## Blood drops falling from the hero's blade tip to the ground, with a splash.
+var _live_stain := ""
+var _bloody := false
+var drops: Array = []
+var _drop_t := 0.0
+
+func _drip_tick(delta: float) -> void:
+	if _bloody and not p.is_empty() and float(p["hp"]) > 0.0:
+		_drop_t -= delta
+		if _drop_t <= 0.0:
+			_drop_t = randf_range(0.3, 0.65)
+			var tp := _tip(p)
+			var fy := _upos(p).y
+			if tp.y < fy - 2.0:
+				drops.append({"p": tp + Vector2(randf_range(-1.0, 1.0), 0.0), "vy": 0.0, "g": fy + randf_range(-3.0, 3.0), "hang": 0.18, "land": -1.0})
+	for d in drops:
+		if float(d["hang"]) > 0.0:
+			d["hang"] = float(d["hang"]) - delta
+			continue
+		if float(d["land"]) < 0.0:
+			d["vy"] = float(d["vy"]) + 420.0 * _sc() * delta
+			d["p"] = d["p"] + Vector2(0.0, float(d["vy"]) * delta)
+			if d["p"].y >= float(d["g"]):
+				d["p"].y = float(d["g"])
+				d["land"] = t
+		elif t - float(d["land"]) > 2.0:
+			d["dead"] = true
+	drops = drops.filter(func(x): return not x.has("dead"))
+
+const BLOOD_D := Color("#5c080e")
+const BLOOD_M := Color("#961018")
+const BLOOD_L := Color("#d23232")
+
+func _draw_drops() -> void:
+	var z := maxf(1.0, roundf(_sc()))
+	for d in drops:
+		var q: Vector2 = d["p"].round()
+		if float(d["hang"]) > 0.0:
+			# a bead swelling at the tip
+			draw_rect(Rect2(q.x, q.y, z, z * (1 + int(2.0 * (1.0 - float(d["hang"]) / 0.18)))), BLOOD_M)
+		elif float(d["land"]) < 0.0:
+			var ln := clampi(1 + int(float(d["vy"]) / (60.0 * z)), 1, 4)
+			draw_rect(Rect2(q.x, q.y - (ln - 1) * z, z, ln * z), BLOOD_M)
+			draw_rect(Rect2(q.x, q.y, z, z), BLOOD_D)
+			draw_rect(Rect2(q.x, q.y - (ln - 1) * z, z, z), BLOOD_L)
+		else:
+			var lt := t - float(d["land"])
+			if lt < 0.25:
+				# splash: a few specks thrown out sideways
+				var k := lt / 0.25
+				for sx in [-1, 1]:
+					draw_rect(Rect2(q.x + sx * z * roundf(1.0 + 3.0 * k), q.y - z * roundf(2.0 * sin(k * PI)), z, z), BLOOD_M)
+					draw_rect(Rect2(q.x + sx * z * roundf(1.0 + 1.5 * k), q.y - z * roundf(3.0 * sin(k * PI)), z, z), BLOOD_L)
+			# a stain that fades into the ground
+			var a := clampf(1.0 - (lt - 0.6) / 1.4, 0.0, 1.0)
+			draw_rect(Rect2(q.x - z, q.y, 3 * z, z), Color(BLOOD_D, 0.85 * a))
 
 func _weapon_look() -> void:
 	var w = Data.S["eq"].get("weapon") if Data.S != null else null
@@ -200,6 +266,12 @@ func start(foe: Dictionary) -> void:
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()
+	_live_stain = ""
+	_bloody = false
+	drops.clear()
+	var w0 = Data.S["eq"].get("weapon")
+	if w0 != null:
+		w0.erase("stain")   # a fresh duel starts with a wiped blade
 	_layout()
 	p["x"] = roundf(AW * 0.5 - VW * 0.24)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -2052,6 +2124,7 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
+	_drip_tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
@@ -2187,6 +2260,7 @@ func _draw_units() -> void:
 		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+	_draw_drops()
 
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
 const ARROW_STICK := 0.4

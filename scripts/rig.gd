@@ -157,7 +157,7 @@ func _add_smear() -> void:
 
 ## Put another blade in the hand (an Armory sword icon drawn hilt up, blade
 ## down). It is sized to the drawn weapon and held at the middle of its handle.
-func set_weapon(tex: Texture2D) -> void:
+func set_weapon(tex: Texture2D, as_key := "") -> void:
 	if tex == null or not parts.has("weapon"):
 		return
 	var img := tex.get_image()
@@ -165,7 +165,11 @@ func set_weapon(tex: Texture2D) -> void:
 		return
 	img = img.duplicate()
 	img.decompress()
-	var key := tex.resource_path.get_file().get_basename()
+	var key := tex.resource_path.get_file().get_basename() if as_key == "" else as_key
+	if as_key == "":
+		weapon_key = key
+		_wbase = tex
+		_wstate = ""
 	var known: Array = BLADE_GRIP.get(key, [])
 	var down := (not known.is_empty() and bool(known[0])) or (known.is_empty() and not _hilt_up(img))
 	if down:
@@ -186,6 +190,33 @@ func set_weapon(tex: Texture2D) -> void:
 	spr.scale = Vector2(k, k)
 	info["pivot"] = grip * k
 	info["size"] = Vector2(img.get_width(), img.get_height()) * k
+
+# ---------- weapon state pictures ----------
+## Some swords have drawn pictures for each state (Yahya's Gemini art):
+## assets/art/swords/states/<sword>_<state>.png, same canvas as the sword.
+const STATE_DIR := "res://assets/art/swords/states/"
+var weapon_key := ""
+var _wbase: Texture2D = null
+var _wstate := ""
+
+static func state_art(key: String, st: String) -> String:
+	if key == "" or st == "":
+		return ""
+	var path := STATE_DIR + key + "_" + st + ".png"
+	return path if ResourceLoader.exists(path) else ""
+
+## Show the drawn picture for this state, or the plain sword ("" or no picture).
+## Returns true when a drawn picture is showing.
+func set_weapon_state(st: String) -> bool:
+	var path := state_art(weapon_key, st)
+	var want := st if path != "" else ""
+	if want != _wstate and _wbase != null:
+		if want == "":
+			set_weapon(_wbase, weapon_key)
+		else:
+			set_weapon(load(path), weapon_key)
+		_wstate = want
+	return want != ""
 
 # ---------- weapon wear look ----------
 ## A worn weapon looks dull, grey and rusty; a broken one also shows cracks.

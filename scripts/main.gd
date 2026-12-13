@@ -6224,21 +6224,31 @@ func _autotest(shots: bool) -> void:
 	close_win()
 	var wk_foe = Data.S["foe"]
 	var wk_cls = Data.S["cls"]
+	var wk_sword = Data.S.get("sword", "")
 	Data.S["cls"] = "infantry"   # a sword shows the wear best
-	for wv in [[0, false, "12f_weapon_broken"], [30, false, "12g_weapon_worn"], [100, true, "12h_weapon_gleam"]]:
-		Data.S["eq"]["weapon"]["dur"] = int(wv[0])
-		Data.S["eq"]["weapon"].erase("shine")
+	Data.S["sword"] = "dawn"     # it has drawn state pictures
+	for wv in [[0, false, "12f_weapon_broken", ""], [30, false, "12g_weapon_worn", ""], [100, true, "12h_weapon_gleam", ""],
+			[100, false, "12i_weapon_blood", "blood"], [100, false, "12j_weapon_bones", "bones"]]:
+		var ew: Dictionary = Data.S["eq"]["weapon"]
+		ew["dur"] = int(wv[0])
+		ew.erase("shine")
+		ew.erase("fresh")
 		if bool(wv[1]):
-			Data.S["eq"]["weapon"]["shine"] = true
+			ew["shine"] = true
+			ew["fresh"] = true
 		Data.S["foe"] = Data.mk_foe(12)
 		close_win()
 		start_battle()
+		battle._live_stain = String(wv[3])
 		await get_tree().create_timer(0.95 if bool(wv[1]) else 1.35).timeout
 		close_win()
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if String(wv[3]) == "blood" and battle.drops.is_empty():
+			push_error("a bloody blade should drip")
 		await _shot(String(wv[2]), shots)
 		set_view("hub")
+	Data.S["sword"] = wk_sword
 	Data.S["foe"] = wk_foe
 	Data.S["cls"] = wk_cls
 	smith_tab = "repair"

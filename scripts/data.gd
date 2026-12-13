@@ -775,7 +775,27 @@ func wear(won: bool, boss: bool) -> Dictionary:
 	var before := dur(w)
 	var after := maxi(0, before - (WEAR_WIN if won else WEAR_LOSS) - (WEAR_BOSS if boss else 0))
 	w["dur"] = after
+	if won:
+		w["stain"] = "bones" if boss else "blood"
+	if after < 90:
+		w.erase("fresh")
 	return {"before": before, "after": after}
+
+## Which drawn state the weapon is in: broken, blood, bones, worn, repaired or "".
+## live_stain is the stain picked up in the duel being fought.
+func weapon_state(it, live_stain := "") -> String:
+	if it == null:
+		return ""
+	if broken(it):
+		return "broken"
+	var st := live_stain if live_stain != "" else String(it.get("stain", ""))
+	if st != "":
+		return st
+	if dur(it) < 65:
+		return "worn"
+	if bool(it.get("fresh", false)):
+		return "repaired"
+	return ""
 
 func mat_count(k: String) -> int:
 	return int(S.get("mats", {}).get(k, 0))
@@ -831,6 +851,8 @@ func repair(it: Dictionary) -> bool:
 		S["mats"][k] = mat_count(k) - int(c["mats"][k])
 	it["dur"] = DUR_MAX
 	it["shine"] = true   # the next time it is seen in a duel, it gleams
+	it["fresh"] = true   # polished look until it wears again
+	it.erase("stain")    # the smith cleans it too
 	return true
 
 func sell_val(it: Dictionary) -> int:
