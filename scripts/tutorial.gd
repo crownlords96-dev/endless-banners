@@ -9,6 +9,7 @@ extends CanvasLayer
 const GUIDE_NAME := "Sir Alden"
 const GUIDE_ART := "res://assets/art/tutorial/guide.png"   # Yahya's Gemini portrait goes here
 const GUIDE_FALLBACK := "res://assets/art/units/foe_knight.png"
+const KNIGHT_W := 150.0     # the guide on the right, overlapping the box
 const CPS := 46.0            # typewriter letters per second
 const HERO_FLOOR := 0.35     # share of max HP each fighter keeps until the last step
 const FOE_FLOOR := 0.4
@@ -31,6 +32,7 @@ var now := 0.0
 var root: Control
 var box: PanelContainer
 var portrait: TextureRect
+var ribbon: PanelContainer
 var name_lbl: Label
 var text_lbl: Label
 var hint_lbl: Label
@@ -62,11 +64,15 @@ func _init(m: Node) -> void:
 func _ready() -> void:
 	_build()
 	box.visible = false
+	portrait.visible = false
+	ribbon.visible = false
 	# let the duel draw its first frames before the guide pauses it
 	await get_tree().create_timer(0.7).timeout
 	if not is_instance_valid(battle) or bool(battle.get("over")):
 		return
 	box.visible = true
+	portrait.visible = true
+	ribbon.visible = true
 	_go(0)
 
 # ---------------- UI ----------------
@@ -80,70 +86,74 @@ func _build() -> void:
 	arrow.draw.connect(_draw_arrow)
 	add_child(arrow)
 
+	# Yahya's layout (Dec 13, from his counselor reference): the dialog sits under the
+	# health bars, Sir Alden stands big on the right overlapping it, his name on a ribbon tab
 	box = PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color("#2a170ae6")
+	st.bg_color = Color("#2a170aeb")
 	st.border_color = Color("#e0a83a")
 	st.set_border_width_all(3)
-	st.set_corner_radius_all(12)
-	st.content_margin_left = 10
-	st.content_margin_right = 14
-	st.content_margin_top = 10
-	st.content_margin_bottom = 12
+	st.set_corner_radius_all(10)
+	st.content_margin_left = 14
+	st.content_margin_right = KNIGHT_W - 34.0
+	st.content_margin_top = 18
+	st.content_margin_bottom = 8
 	st.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
 	st.shadow_size = 8
 	st.shadow_offset = Vector2(0, 3)
 	box.add_theme_stylebox_override("panel", st)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(box)
-	# everything sits inside the box, so the portrait and Skip always move with it
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(hb)
-	portrait = TextureRect.new()
-	portrait.texture = _guide_tex()
-	portrait.custom_minimum_size = Vector2(76, 76)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pf := PanelContainer.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color("#1a0d04b0")
-	ps.border_color = Color("#e0a83a")
-	ps.set_border_width_all(2)
-	ps.set_corner_radius_all(8)
-	ps.set_content_margin_all(2)
-	pf.add_theme_stylebox_override("panel", ps)
-	pf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pf.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	pf.add_child(portrait)
-	hb.add_child(pf)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(col)
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(top)
-	name_lbl = _label(GUIDE_NAME.to_upper(), 17, Color("#f2c14e"), main.get("F_HEAD_B"))
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(name_lbl)
+	box.add_child(col)
+	text_lbl = _label("", 15, Color("#fbe9c4"), main.get("F_BODY"))
+	text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_lbl.custom_minimum_size = Vector2(0, 44)
+	col.add_child(text_lbl)
+	var bot := HBoxContainer.new()
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(bot)
 	skip_btn = main.call("btn", "Skip", _skip, "gold")
 	skip_btn.custom_minimum_size = Vector2(76, 32)
 	skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	skip_btn.add_theme_font_size_override("font_size", 13)
-	top.add_child(skip_btn)
-	text_lbl = _label("", 15, Color("#fbe9c4"), main.get("F_BODY"))
-	text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(text_lbl)
+	bot.add_child(skip_btn)
 	hint_lbl = _label("Tap to continue", 12, Color("#e0a83a"), main.get("F_BODY"))
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	col.add_child(hint_lbl)
+	hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bot.add_child(hint_lbl)
+
+	portrait = TextureRect.new()
+	portrait.texture = _guide_tex()
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	portrait.flip_h = true   # he turns toward the words
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(portrait)
+
+	ribbon = PanelContainer.new()
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color("#8e1f1a")
+	rs.border_color = Color("#f2c14e")
+	rs.set_border_width_all(2)
+	rs.set_corner_radius_all(6)
+	rs.corner_radius_bottom_right = 14
+	rs.content_margin_left = 14
+	rs.content_margin_right = 16
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 3
+	rs.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
+	rs.shadow_size = 4
+	rs.shadow_offset = Vector2(0, 2)
+	ribbon.add_theme_stylebox_override("panel", rs)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_lbl = _label(GUIDE_NAME, 19, Color("#fff1c8"), main.get("F_HEAD_B"))
+	ribbon.add_child(name_lbl)
+	root.add_child(ribbon)
 	_layout()
 
 func _label(txt: String, fs: int, c: Color, f: Font) -> Label:
@@ -175,13 +185,20 @@ func _guide_tex() -> Texture2D:
 	at.region = Rect2(w * 0.12, 0.0, w * 0.6, w * 0.6)
 	return at
 
+## Placed every frame from the box's real size, so the guide and his ribbon never drift.
 func _layout() -> void:
 	var vs := root.get_viewport_rect().size
-	var w := minf(vs.x - 16.0, 420.0)
-	box.position = Vector2((vs.x - w) * 0.5, 134.0)
+	var w := minf(vs.x - 12.0, 440.0)
 	box.size = Vector2(w, 0.0)
 	box.reset_size()
 	box.size.x = w
+	# under the health bars, above the fighters, so the duel stays in sight
+	box.position = Vector2((vs.x - w) * 0.5, 128.0)
+	var kh := KNIGHT_W * 600.0 / 585.0
+	portrait.size = Vector2(KNIGHT_W, kh)
+	portrait.position = Vector2(box.position.x + w - KNIGHT_W + 6.0, box.position.y + box.size.y - kh)
+	ribbon.reset_size()
+	ribbon.position = Vector2(portrait.position.x - ribbon.size.x + 34.0, box.position.y - ribbon.size.y * 0.55)
 
 # ---------------- steps ----------------
 func _say(txt: String, tap: bool, tgt := "") -> void:
@@ -192,11 +209,9 @@ func _say(txt: String, tap: bool, tgt := "") -> void:
 	hint_lbl.visible = tap
 	_freeze(tap)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP if tap else Control.MOUSE_FILTER_IGNORE
-	box.pivot_offset = Vector2(box.size.x * 0.5, 0.0)
-	box.scale = Vector2(0.96, 0.96)
-	create_tween().tween_property(box, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	box.modulate.a = 0.6
+	create_tween().tween_property(box, "modulate:a", 1.0, 0.15)
 	Sfx.play("click")
-	call_deferred("_layout")
 
 func _go(s: int) -> void:
 	step = s
@@ -291,6 +306,7 @@ func _process(delta: float) -> void:
 		typing += delta
 		text_lbl.visible_ratio = minf(1.0, typing * CPS / maxf(1.0, float(text_lbl.text.length())))
 	hint_lbl.modulate.a = 0.55 + 0.45 * sin(now * 5.0)
+	_layout()
 	arrow.queue_redraw()
 	if frozen:
 		return
