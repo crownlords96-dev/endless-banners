@@ -1074,6 +1074,46 @@ func equip(id: String) -> void:
 			save_game()
 			return
 
+## Smelting at the Blacksmith: a spare item (in the bag, not worn) becomes materials.
+## Metal by rarity, weapons also give wood (the haft), forging adds iron, and gems
+## set in it go back to the pouch.
+const SMELT := [
+	{"stone": 1, "iron": 1},
+	{"stone": 1, "iron": 2},
+	{"iron": 3},
+	{"iron": 4, "silver": 1},
+	{"iron": 5, "silver": 2},
+]
+
+func smelt_yield(it: Dictionary) -> Dictionary:
+	var r := clampi(int(it["rar"]), 0, SMELT.size() - 1)
+	var y: Dictionary = SMELT[r].duplicate()
+	if String(it["slot"]) == "charm":
+		# accessories are mostly precious metal
+		y = {"stone": 1} if r < 2 else {"silver": r - 1}
+	elif String(it["slot"]) == "weapon":
+		y["wood"] = 1
+	var extra := int(floor(int(it.get("plus", 0)) / 3.0))
+	if extra > 0:
+		y["iron"] = int(y.get("iron", 0)) + extra
+	return y
+
+## Smelts a bag item; returns what it gave (empty if the id is not in the bag).
+func smelt(id: String) -> Dictionary:
+	for i in S["inv"].size():
+		var it: Dictionary = S["inv"][i]
+		if str(it["id"]) != id:
+			continue
+		var y := smelt_yield(it)
+		for k in y:
+			add_mat(k, int(y[k]))
+		for g in it.get("sock", []):
+			if String(g) != "":
+				add_gem(String(g))
+		S["inv"].remove_at(i)
+		return y
+	return {}
+
 func sell(id: String) -> void:
 	for i in S["inv"].size():
 		if str(S["inv"][i]["id"]) == id:

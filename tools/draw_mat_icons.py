@@ -144,6 +144,27 @@ def repair():
     return outline(im)
 
 
+def smelt():
+    """A crucible of glowing metal over flames, for the Smith's Smelt tab (icon_smelt.png)."""
+    im = blank()
+    d = ImageDraw.Draw(im)
+    # flames under the pot
+    for x0, h, col in ((7, 9, (255, 120, 30)), (12, 12, (255, 170, 40)), (17, 10, (255, 120, 30)), (21, 8, (230, 80, 20))):
+        d.polygon([(x0, 30), (x0 + 2, 30 - h), (x0 + 5, 30)], fill=col + (255,))
+    for x0 in (13, 18):
+        d.polygon([(x0, 30), (x0 + 1, 24), (x0 + 3, 30)], fill=(255, 230, 120, 255))
+    # crucible body
+    d.polygon([(5, 9), (27, 9), (24, 24), (8, 24)], fill=(70, 70, 82, 255))
+    d.polygon([(6, 10), (26, 10), (25, 13), (7, 13)], fill=(96, 98, 112, 255))
+    d.line([(9, 15), (10, 22)], fill=(120, 122, 136, 255))
+    # molten metal on top
+    d.ellipse([7, 6, 25, 12], fill=(255, 150, 40, 255))
+    d.ellipse([10, 7, 20, 10], fill=(255, 220, 110, 255))
+    im.putpixel((14, 4), (255, 200, 80, 255))
+    im.putpixel((19, 3), (255, 170, 60, 255))
+    return outline(im)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     # all four materials are now Yahya's Gemini art (tools/mat_from_gemini.py);
@@ -156,6 +177,7 @@ def main():
         im.save(OUT / f"mat_{k}.png")
         print("wrote", OUT / f"mat_{k}.png")
     repair().save(OUT / "icon_repair.png")
+    smelt().save(OUT / "icon_smelt.png")
     print("wrote", OUT / "icon_repair.png")
 
 

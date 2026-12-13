@@ -1690,7 +1690,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab."
 
 func v_help() -> void:
 	var back_to := panel
@@ -2891,13 +2891,18 @@ func v_smith() -> void:
 		sel = ""
 	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
-	if smith_tab == "repair":
+	if smith_tab == "smelt":
+		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Spare blades and old armor? Into the furnace with them. You'll get the iron and silver back for your repairs.\""))
+	elif smith_tab == "repair":
 		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
 	else:
 		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
-	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"]], smith_tab, _smith_set_tab))
+	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab))
 	if smith_tab == "repair":
 		_smith_repair(f)
+		return
+	if smith_tab == "smelt":
+		_smith_smelt(f)
 		return
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Your gear", 14, DIM))
@@ -2961,6 +2966,8 @@ func v_smith() -> void:
 
 func _smith_set_tab(t: String) -> void:
 	smith_tab = t
+	if t == "smelt":
+		sel = ""
 	if t == "repair" and (sel == "" or Data.find_item(sel).is_empty() or Data.find_item(sel)["it"]["slot"] != "weapon"):
 		sel = ""
 	v_smith()
@@ -3068,6 +3075,78 @@ func _smith_repair(f: Dictionary) -> void:
 	r.add_child(_gold_line())
 	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+
+## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
+func _smith_smelt(f: Dictionary) -> void:
+	var inv: Array = Data.S["inv"]
+	var left := VBoxContainer.new()
+	left.add_child(lbl("Spare gear in your bag", 14, DIM))
+	var pr := HFlowContainer.new()
+	for it in inv:
+		pr.add_child(cell(it, v_smith))
+	left.add_child(pr)
+	if inv.is_empty():
+		left.add_child(lbl("Your bag is empty. Worn gear can't be smelted.", 14, DIM))
+	left.add_child(lbl("Materials", 14, DIM))
+	left.add_child(_mat_row(Data.S.get("mats", {})))
+	var commons := []
+	for it in inv:
+		if int(it["rar"]) == 0:
+			commons.append(str(it["id"]))
+	if commons.size() >= 2:
+		var all_y := {}
+		for it in inv:
+			if int(it["rar"]) == 0:
+				var y := Data.smelt_yield(it)
+				for k in y:
+					all_y[k] = int(all_y.get(k, 0)) + int(y[k])
+		left.add_child(lbl("All %d Common items give:" % commons.size(), 14, DIM))
+		left.add_child(_mat_row(all_y, true))
+		left.add_child(btn("Smelt all %d Common" % commons.size(), func(): _smelt_many(commons), "alt"))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	var it_sel = null
+	if not f.is_empty() and not f["eq"]:
+		it_sel = f["it"]
+	if it_sel == null:
+		right.add_child(box("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and gems set in it go back to your pouch."))
+	else:
+		var it: Dictionary = it_sel
+		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
+		right.add_child(lbl("Smelting gives:", 14, DIM))
+		right.add_child(_mat_row(Data.smelt_yield(it), true))
+		var id := str(it["id"])
+		var b := btn("Smelt", func(): _smelt_many([id]), "gold")
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size.x = 200
+		right.add_child(b)
+		right.add_child(lbl("Or sell it to the Merchant for %d gold." % Data.sell_val(it), 13, DIM))
+		right.add_child(tip_card(it))
+	add(_split(left, right))
+	var r := row()
+	r.add_child(_gold_line())
+	r.add_child(btn("Leave", close_win, "alt"))
+	add(r)
+
+func _smelt_many(ids: Array) -> void:
+	var tot := {}
+	for id in ids:
+		var y := Data.smelt(String(id))
+		for k in y:
+			tot[k] = int(tot.get(k, 0)) + int(y[k])
+	if tot.is_empty():
+		return
+	sel = ""
+	var parts := []
+	for k in Data.MAT_ORDER:
+		if tot.has(k):
+			parts.append("%d %s" % [int(tot[k]), Data.MATS[k]["n"]])
+	Meta.track("smelt")
+	Sfx.play("anvil")
+	toast("Smelted into " + ", ".join(parts) + ".")
+	Data.save_game()
+	render_hud()
+	v_smith()
 
 ## A durability bar: green when sound, gold when worn, red when broken.
 func _dur_bar(du: int) -> Control:
@@ -6124,6 +6203,24 @@ func _autotest(shots: bool) -> void:
 	if Data.dur(ww) != Data.DUR_MAX or int(Data.S["gold"]) >= g0 or Data.stats()["atk"] != atk_ok:
 		push_error("repair did not restore the weapon (dur %d)" % Data.dur(ww))
 	await _shot("12c_smith_repaired", shots)
+	# smelting spare gear into materials
+	var spare_w := Data.mk_item("weapon", 12, 3, Data.S["cls"])
+	spare_w["plus"] = 3
+	Data.S["inv"].append(spare_w)
+	Data.S["inv"].append(Data.mk_item("helm", 12, 0, Data.S["cls"]))
+	Data.S["inv"].append(Data.mk_item("armor", 12, 0, Data.S["cls"]))
+	smith_tab = "smelt"
+	sel = str(spare_w["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12e_smith_smelt", shots)
+	var iron0 := Data.mat_count("iron")
+	var silver0 := Data.mat_count("silver")
+	var inv0: int = Data.S["inv"].size()
+	_smelt_many([str(spare_w["id"])])
+	if Data.mat_count("iron") != iron0 + 5 or Data.mat_count("silver") != silver0 + 1 or Data.S["inv"].size() != inv0 - 1:
+		push_error("smelting a Legendary +3 weapon should give 5 iron, 1 silver and leave the bag")
+	smith_tab = "repair"
 	ww["dur"] = 18
 	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}
 	result = rw
