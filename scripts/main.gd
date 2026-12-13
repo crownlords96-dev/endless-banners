@@ -362,17 +362,18 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
-	elif kind == "repair":
-		# Yahya's Gemini repair plate (tools/plate_from_gemini.py): hammer+wrench and
-		# rim stay fixed, the slate middle stretches
+	elif kind == "repair" or kind == "whet":
+		# Yahya's Gemini slate plates (tools/plate_from_gemini.py): the icon (hammer+wrench
+		# or whetstone) and rim stay fixed, the slate middle stretches
+		var pl := "btn_repair" if kind == "repair" else "btn_whet"
 		b.custom_minimum_size = Vector2(0, 50)
-		var rn := _repair_plate("")
+		var rn := _repair_plate("", pl)
 		var rh := rn.duplicate() as StyleBoxTexture
 		rh.modulate_color = Color(1.12, 1.08, 1.04)
 		b.add_theme_stylebox_override("normal", rn)
 		b.add_theme_stylebox_override("hover", rh)
-		b.add_theme_stylebox_override("pressed", _repair_plate("_pressed"))
-		b.add_theme_stylebox_override("disabled", _repair_plate("_off"))
+		b.add_theme_stylebox_override("pressed", _repair_plate("_pressed", pl))
+		b.add_theme_stylebox_override("disabled", _repair_plate("_off", pl))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
@@ -407,8 +408,8 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		ButtonFx.style(b, "", "glow")
 	return b
 
-func _repair_plate(suf: String) -> StyleBoxTexture:
-	var st := _plate("btn_repair" + suf, 12, 12)
+func _repair_plate(suf: String, pl := "btn_repair") -> StyleBoxTexture:
+	var st := _plate(pl + suf, 12, 12)
 	st.texture_margin_left = 44
 	st.content_margin_left = 46
 	st.content_margin_right = 14
@@ -3279,41 +3280,49 @@ func _whet_btn(id: String) -> Control:
 	var box := HBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
-	var b := btn("Whetstone x%d · +%d" % [n, mini(n * Data.WHET_DUR, Data.DUR_MAX - Data.dur(f["it"]))], func(): _use_whet(id, n), "grn")
-	b.icon = tex("res://assets/icons/whetstone.png")
-	b.expand_icon = true
-	b.custom_minimum_size.x = 200
+	var b := btn("Whetstone x%d · +%d" % [n, mini(n * Data.WHET_DUR, Data.DUR_MAX - Data.dur(f["it"]))], func(): _use_whet(id, n), "whet")
+	b.custom_minimum_size.x = 180
 	box.add_child(b)
 	# quantity picker: how many stones to use in one tap (capped by stones owned and what the blade needs)
 	var q := HBoxContainer.new()
 	q.add_theme_constant_override("separation", 2)
-	var minus := btn("-", func(): _whet_set(n - 1), "alt", n <= 1)
-	var plus := btn("+", func(): _whet_set(n + 1), "alt", n >= mx)
-	for qb in [minus, plus]:
-		# placeholder look until Yahya's Gemini quantity buttons arrive
-		qb.custom_minimum_size = Vector2(40, 44)
-		for st_name in ["normal", "hover", "pressed", "disabled"]:
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color("#3a4250") if st_name != "pressed" else Color("#2a303a")
-			if st_name == "disabled":
-				sb.bg_color = Color("#4a4a4a")
-			sb.border_color = Color("#d9a441") if st_name != "disabled" else Color("#7a7a7a")
-			sb.set_border_width_all(3)
-			sb.set_corner_radius_all(4)
-			qb.add_theme_stylebox_override(st_name, sb)
-		qb.add_theme_font_size_override("font_size", 22)
-		qb.add_theme_color_override("font_color", Color("#f6dfa8"))
-		qb.add_theme_color_override("font_hover_color", Color("#fff2c8"))
-		qb.add_theme_color_override("font_disabled_color", Color("#9a9a9a"))
-	var cnt := lbl("%d/%d" % [n, Data.whets()], 15, Color("#f6dfa8"))
-	cnt.custom_minimum_size.x = 40
-	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cnt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var minus := _qty_btn("minus", func(): _whet_set(n - 1), n <= 1)
+	var plus := _qty_btn("plus", func(): _whet_set(n + 1), n >= mx)
+	var cnt := PanelContainer.new()
+	var cst := _plate("btn_qty_count", 10, 10)
+	cst.content_margin_left = 8
+	cst.content_margin_right = 8
+	cst.content_margin_top = 0
+	cst.content_margin_bottom = 2
+	cnt.add_theme_stylebox_override("panel", cst)
+	cnt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cnt.custom_minimum_size = Vector2(56, 44)
+	var cl := lbl("%d/%d" % [n, Data.whets()], 15, Color("#f6dfa8"))
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cl.add_theme_color_override("font_outline_color", Color("#14181e"))
+	cl.add_theme_constant_override("outline_size", 4)
+	cnt.add_child(cl)
 	q.add_child(minus)
 	q.add_child(cnt)
 	q.add_child(plus)
 	box.add_child(q)
 	return box
+
+## Square quantity button from Yahya's Gemini sheet (btn_qty_<kind>{,_pressed,_off}.png).
+func _qty_btn(kind: String, cb: Callable, disabled: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	b.disabled = disabled
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for pair in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
+		var st := _plate("btn_qty_%s%s" % [kind, pair[1]], 12, 12)
+		if pair[0] == "hover":
+			st.modulate_color = Color(1.12, 1.08, 1.04)
+		b.add_theme_stylebox_override(pair[0], st)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
 
 func _whet_set(n: int) -> void:
 	whet_qty = maxi(1, n)

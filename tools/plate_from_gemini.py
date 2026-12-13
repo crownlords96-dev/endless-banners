@@ -1,7 +1,9 @@
 """Cut Yahya's Gemini button-plate sheet (3 plates side by side on flat #00FF00:
 normal, pressed, disabled) into 9-slice plates for main._plate.
 
-    python3 tools/plate_from_gemini.py sheet.jpg assets/art/ui/btn_repair [height]
+    python3 tools/plate_from_gemini.py sheet.jpg assets/art/ui/btn_repair [height] [suffixes]
+
+suffixes: comma list, one per plate left to right ("" allowed); default ",_pressed,_off".
 
 Writes <out>.png, <out>_pressed.png, <out>_off.png. Each plate is sampled with
 one median colour per cell so it lands on a clean pixel grid at <height> px.
@@ -22,11 +24,12 @@ while x < len(cols):
         s = x
         while x < len(cols) and cols[x]:
             x += 1
-        if x - s > a.shape[1] * 0.05:
+        if x - s > a.shape[1] * 0.03:
             runs.append((s, x))
     x += 1
-assert len(runs) == 3, runs
-for (x0, x1), suf in zip(runs, ["", "_pressed", "_off"]):
+sufs = sys.argv[4].split(",") if len(sys.argv) > 4 else ["", "_pressed", "_off"]
+assert len(runs) == len(sufs), runs
+for (x0, x1), suf in zip(runs, sufs):
     sub = green[:, x0:x1]
     ys = np.where((~sub).sum(axis=1) > (x1 - x0) * 0.05)[0]
     y0, y1 = ys.min(), ys.max() + 1
