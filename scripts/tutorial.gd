@@ -96,7 +96,7 @@ func _build() -> void:
 	st.set_border_width_all(3)
 	st.set_corner_radius_all(10)
 	st.content_margin_left = 14
-	st.content_margin_right = KNIGHT_W - 34.0
+	st.content_margin_right = KNIGHT_W - 2.0   # text ends before the knight
 	st.content_margin_top = 18
 	st.content_margin_bottom = 8
 	st.shadow_color = Color(0.08, 0.04, 0.01, 0.6)
