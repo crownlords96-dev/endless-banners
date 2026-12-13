@@ -5,7 +5,7 @@
 ## everywhere the rig is drawn (village, battles, store) from the next run.
 extends Node2D
 
-const ANIMS := ["idle", "walk", "attack", "cheer", "hit"]
+const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored"]
 const VIEW_SCALE := 1.15
 const RIG_AT := Vector2(410, 930)
 
@@ -26,6 +26,7 @@ var anim_pick := OptionButton.new()
 var part_list := ItemList.new()
 var info := Label.new()
 var play_btn := Button.new()
+var only_anim := CheckBox.new()
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
@@ -56,6 +57,9 @@ func _ready() -> void:
 	anim_pick.select(ANIMS.find(anim))
 	anim_pick.item_selected.connect(func(i): anim = ANIMS[i])
 	box.add_child(anim_pick)
+	only_anim.text = "Edit this animation only"
+	only_anim.toggled.connect(func(_on): _info())
+	box.add_child(only_anim)
 	play_btn.text = "Pause"
 	play_btn.pressed.connect(func():
 		playing = not playing
@@ -70,7 +74,7 @@ func _ready() -> void:
 	box.add_child(info)
 	var reset := Button.new()
 	reset.text = "Reset this part"
-	reset.pressed.connect(func(): _nudge_set(Vector2.ZERO))
+	reset.pressed.connect(func(): _aset(sel, [0.0, 0.0, 0.0]) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
 	box.add_child(reset)
 	var row := HBoxContainer.new()
 	box.add_child(row)
@@ -146,12 +150,42 @@ func _load(id: String) -> void:
 	sel = ""
 	_info()
 
+## [dx, dy, turn] for the selected part in the shown animation only
+func _aget(n: String) -> Array:
+	var a: Array = tw.get(rid, {}).get("_anim", {}).get(anim, {}).get(n, [])
+	return a if a.size() == 3 else [0.0, 0.0, 0.0]
+
+func _aset(n: String, v: Array) -> void:
+	if not tw.has(rid):
+		tw[rid] = {}
+	var all: Dictionary = tw[rid].get("_anim", {})
+	var one: Dictionary = all.get(anim, {})
+	if absf(v[0]) + absf(v[1]) + absf(v[2]) < 0.01:
+		one.erase(n)
+	else:
+		one[n] = [snappedf(v[0], 0.1), snappedf(v[1], 0.1), snappedf(v[2], 0.1)]
+	if one.is_empty():
+		all.erase(anim)
+	else:
+		all[anim] = one
+	if all.is_empty():
+		tw[rid].erase("_anim")
+	else:
+		tw[rid]["_anim"] = all
+	dirty = true
+	_info()
+
 func _off(n: String) -> Vector2:
 	var a: Array = tw.get(rid, {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 func _nudge_set(v: Vector2) -> void:
 	if sel == "":
+		return
+	if only_anim.button_pressed:
+		var a := _aget(sel)
+		var d := v - _off(sel)   # callers pass the global value plus a step
+		_aset(sel, [a[0] + d.x, a[1] + d.y, a[2]])
 		return
 	if not tw.has(rid):
 		tw[rid] = {}
@@ -169,6 +203,10 @@ func _rot(n: String) -> float:
 
 func _turn(deg: float) -> void:
 	if sel == "":
+		return
+	if only_anim.button_pressed:
+		var a := _aget(sel)
+		_aset(sel, [a[0], a[1], a[2] + deg])
 		return
 	if not tw.has(rid):
 		tw[rid] = {}
@@ -296,6 +334,9 @@ func _info() -> void:
 		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
+		if only_anim.button_pressed:
+			var a := _aget(sel)
+			s += "In %s only: moved (%.1f, %.1f) turned %.0f\n" % [anim, a[0], a[1], a[2]]
 		if absf(_grip_of(sel)) > 0.01:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
