@@ -71,9 +71,34 @@ var _clang_node: Node2D
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
 
+## Capes whose clasp and top fold sit over the chest while the rest hangs
+## behind: rows of the cape art (from its top) cut off into "cape_top".
+const CAPE_TOP := {"hero_armored": 30}
+
+func _split_cape(id: String) -> void:
+	if not CAPE_TOP.has(id) or not parts.has("cape") or not parts.has("torso"):
+		return
+	var c: Dictionary = parts["cape"]
+	var cs: Sprite2D = c["spr"]
+	var s := Sprite2D.new()
+	s.texture = cs.texture
+	s.texture_filter = cs.texture_filter
+	s.centered = false
+	s.region_enabled = true
+	var r := cs.region_rect
+	s.region_rect = Rect2(r.position, Vector2(r.size.x, float(CAPE_TOP[id])))
+	s.offset = cs.offset
+	s.flip_h = cs.flip_h
+	s.modulate = cs.modulate
+	add_child(s)
+	move_child(s, (parts["torso"]["spr"] as Node).get_index() + 1)
+	parts["cape_top"] = {"spr": s, "pivot": c["pivot"], "parent": "torso", "at": c["at"], "size": Vector2(r.size.x, float(CAPE_TOP[id]))}
+
 ## Rig Editor layer picks: a part sent to the very front or back of the rig.
 ## the Rig Editor applies its own unsaved picks instead
 static var no_layers := false
+## the Rig Editor's unsaved tweaks, used while no_layers is on
+static var editor_tw := {}
 
 func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	if no_layers and not force:
@@ -84,6 +109,19 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	for n in parts:
 		var i: int = (parts[n]["spr"] as Node).get_index()
 		first = i if first < 0 else mini(first, i)
+	# a full order from the Rig Editor list, front first
+	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_order", [])
+	if not ord.is_empty():
+		var slots := []
+		var names := []
+		for n in ord:
+			if parts.has(n):
+				names.append(n)
+				slots.append((parts[n]["spr"] as Node).get_index())
+		slots.sort()
+		names.reverse()
+		for j in names.size():
+			move_child(parts[names[j]]["spr"], slots[j])
 	for n in lay:
 		if not parts.has(n):
 			continue
@@ -119,6 +157,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		s.offset = -pv
 		var n := String(p["n"])
+		# Rig Editor "Flip": the piece mirrored around its joint
+		var flips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_flip", {})
+		if flips.get(n, false):
+			s.flip_h = true
+			s.offset.x = -(float(r[2]) - pv.x)
 		if view == "side" and (n.ends_with("_b") or n == "shield"):
 			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
 		if DYN.has(n):
@@ -130,6 +173,13 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
+		if grips.has(n):
+			parts[n]["grip"] = float(grips[n])
+		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
+		if rots.has(n):
+			parts[n]["rot"] = deg_to_rad(float(rots[n]))
+	_split_cape(id)
 	apply_layers()
 	var left: Array = parts.keys()
 	while not left.is_empty():
@@ -499,6 +549,11 @@ func _solve(root_pos: Vector2) -> Dictionary:
 	for n in order:
 		var info: Dictionary = parts[n]
 		var par: String = info["parent"]
+		if n == "cape_top" and w.has("cape"):
+			# rides with the cape (plus any Rig Editor nudge)
+			var tw0: Array = w["torso"]
+			w[n] = [w["cape"][0] + (Vector2(info["at"]) - Vector2(parts["cape"]["at"])).rotated(tw0[1]), w["cape"][1]]
+			continue
 		if par == "":
 			w[n] = [root_pos, ang[n]]
 		else:
@@ -523,6 +578,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			if n == "farm_f" or n == "farm_b":
 				# an elbow only folds forward, never backward
 				aa = clampf(wrapf(aa, -PI, PI), -2.7, ELBOW_BACK)
+			# Rig Editor turn: the piece tilted on its joint (weapon tip up / down)
+			aa += float(info.get("rot", 0.0))
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
@@ -1620,6 +1677,19 @@ func _roll_hands(ph: float, a: float) -> void:
 		var hand: Sprite2D = h["hand"]
 		var fing: Sprite2D = h["fingers"]
 		var full: Rect2 = h["full"]
+		var grip := float(parts[fa].get("grip", 0.0))
+		if a <= 0.0 and absf(grip) > 0.001:
+			# Rig Editor hand: + opens the fingers, - closes them tighter
+			if not hand.visible:
+				hand.visible = true
+				spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+			hand.rotation = 0.0
+			hand.scale = Vector2.ONE
+			hand.self_modulate = Color.WHITE
+			fing.self_modulate = Color.WHITE
+			fing.rotation = deg_to_rad(grip)
+			fing.scale = Vector2(1.0, 1.0 - 0.004 * absf(grip))
+			continue
 		if a <= 0.0:
 			if hand.visible:
 				hand.visible = false
