@@ -803,7 +803,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
-	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
+	# plain hits take a light tint of the attacker's element (fire/ice/lightning)
+	var hcol := Color.WHITE
+	var hit_by: Dictionary = p if tg["side"] == "e" else e
+	var hel := String(hit_by.get("el", ""))
+	if hel != "" and Data.ELEM.has(hel):
+		hcol = Color.WHITE.lerp(Color(Data.ELEM[hel]["c"]), 0.55)
+	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"])
 	var pos := _upos(tg)
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var wfx := _wfx(att)
