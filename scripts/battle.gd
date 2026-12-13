@@ -2956,18 +2956,23 @@ func _draw() -> void:
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := GY
-	# the backdrop repeats across the wide arena, every other copy mirrored so
-	# the seams match
-	var i0 := int(floor(scroll / w)) - 1
-	for i in range(i0, i0 + 3):
-		if i % 2 == 0:
-			draw_set_transform(Vector2(i * w, 0.0))
-		else:
-			draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
-		if e.get("boss", false):
-			_draw_dungeon(w, h, gy)
-		else:
-			_draw_field(w, h, gy)
+	# a painted backdrop lives in world space: layers at their own depth,
+	# flickering lights, weather and birds (Backdrops.draw_world)
+	if not e.get("boss", false) and not backdrop.is_empty():
+		Backdrops.draw_world(self, backdrop, w, h, gy, t, scroll)
+	else:
+		# the backdrop repeats across the wide arena, every other copy mirrored so
+		# the seams match
+		var i0 := int(floor(scroll / w)) - 1
+		for i in range(i0, i0 + 3):
+			if i % 2 == 0:
+				draw_set_transform(Vector2(i * w, 0.0))
+			else:
+				draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
+			if e.get("boss", false):
+				_draw_dungeon(w, h, gy)
+			else:
+				_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
 	# blood is always behind the fighters and their effects (Yahya)
 	_draw_puddles()
