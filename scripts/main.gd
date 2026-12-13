@@ -132,6 +132,8 @@ func _ready() -> void:
 		_replay_shots()
 	elif "--repair-shots" in args:
 		_repair_shots()
+	elif "--poses-lesson-shots" in args:
+		_poses_lesson_shots()
 	elif "--moves-lesson-shots" in args:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
@@ -655,8 +657,9 @@ func _maybe_lessons() -> void:
 	_maybe_lesson("repair_tutorial", "should_run_repair")
 	_maybe_lesson("style_tutorial", "should_run_style")
 	_maybe_lesson("moves_tutorial", "should_run_moves")
+	_maybe_lesson("poses_tutorial", "should_run_poses")
 
-const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves"]
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses"]
 
 ## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
 func _replay_lessons() -> void:
@@ -7491,6 +7494,46 @@ func _repair_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("REPAIR step=", st.get("step") if is_instance_valid(st) else "done", " tut_repair=", Data.S.get("tut_repair", false), " dur=", (w as Dictionary).get("dur", -1) if w is Dictionary else -1)
+	get_tree().quit()
+
+## The Victory poses lesson, played through (user://shots/psl_*.png). Needs victory poses
+## (main.v_poses). godot --path . -- --poses-lesson-shots
+func _poses_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 5
+	Data.S["tut"] = true
+	Data.S["emotes"] = ["shrug"]
+	Data.S["emote"] = "shrug"
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("poses_tutorial")
+	if st == null:
+		print("POSES no lesson (no victory poses in this build)")
+		get_tree().quit(1)
+		return
+	await _shot("psl_0", true)
+	v_hero()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("psl_1", true)
+	var pb: Button = st.call("_find", "poses")
+	if pb != null:
+		pb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("psl_2", true)
+	for i in 3:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+		await get_tree().create_timer(1.4).timeout
+		await _shot("psl_%d" % (i + 3), true)
+	var cb: Button = st.call("_find", "close")
+	if cb != null:
+		cb.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("POSES step=", st.get("step") if is_instance_valid(st) else "done", " tut_poses=", Data.S.get("tut_poses", false))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
