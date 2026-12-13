@@ -3293,7 +3293,7 @@ func _draw_back() -> void:
 	if _emo_id == "dragon":
 		var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
 		if a > 0.0:
-			_dragon_spirit(ci, Vector2(-H * 0.06, -H * 0.98), H, a)
+			_dragon_spirit(ci, Vector2(-H * 0.12, -H * 0.91), H, a)
 
 ## Where the drum stands (bottom centre). The drum head is placed so the
 ## fists land exactly on the middle of the skin: _fit_drum measured where the
@@ -3445,13 +3445,13 @@ func _tex_cell(ci: CanvasItem, tex: Texture2D, i: int, n: int, p: Vector2, rot: 
 	ci.draw_texture_rect_region(tex, Rect2(-cw * 0.5, -ch * 0.5, cw, ch), Rect2(cw * float(i), 0, cw, ch), Color(1, 1, 1, a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-## Yahya's flame spirit dragon (Gemini art) rising behind the roaring hero:
-## it swells in, its wings beat (the outer grid columns lift and fall) and
+## Yahya's flame spirit dragon (Gemini art, side view facing the hero's way)
+## rising behind the roaring hero: it swells in, its wings beat and
 ## it breathes with a slow glow.
 func _dragon_spirit(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
 	var t := _emo_k * _emo_T
 	var grow := lerpf(0.55, 1.0, smoothstep(0.0, 1.0, a))
-	var w := H * 1.25 * grow
+	var w := H * 1.0 * grow
 	var h := w * float(DRAGON_TEX.get_height()) / float(DRAGON_TEX.get_width())
 	var flap := sin(t * 5.5) * H * 0.07
 	var glow := 0.8 + 0.2 * sin(t * 3.0)
@@ -3464,9 +3464,10 @@ func _dragon_spirit(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
 			var pts := PackedVector2Array()
 			var cols := PackedColorArray()
 			for uv in uvs:
-				var side := maxf(0.0, absf(uv.x - 0.5) - 0.14) / 0.36
-				var lift := -flap * side * side * (1.0 - uv.y * 0.6)
-				pts.append(c + Vector2((uv.x - 0.5) * w, (uv.y - 0.35) * h + lift))
+				# side view: the wings (upper left) beat about their root
+				var side := clampf((0.55 - uv.x) / 0.55, 0.0, 1.0) * clampf((0.6 - uv.y) / 0.6, 0.0, 1.0)
+				var lift := -flap * side * 1.6
+				pts.append(c + Vector2((uv.x - 0.5) * w, (uv.y - 0.5) * h + lift))
 				cols.append(Color(glow + 0.2, glow, glow, 0.9 * a))
 			ci.draw_polygon(pts, cols, uvs, DRAGON_TEX)
 
