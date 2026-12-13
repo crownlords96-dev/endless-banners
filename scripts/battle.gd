@@ -1133,7 +1133,8 @@ func _fight_art(hold: float) -> void:
 
 ## Round pips under the menu button and the round clock.
 func _draw_arena_ui() -> void:
-	if not arena_mode or p.is_empty():
+	# a redraw queued on the old layer can still arrive after a new duel cleared it
+	if not arena_mode or p.is_empty() or arena_ui == null or not is_instance_valid(arena_ui):
 		return
 	var vs := get_viewport().get_visible_rect().size
 	var cx := vs.x * 0.5
