@@ -2643,15 +2643,18 @@ const EMOTES := {
 		[0.92, -0.14, -0.2, -2.5, -0.3, -2.3, -0.3, -0.3, 0.1, 0.18, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
-	# Banner Wave: the hero's colours raised high and waved, hand on hip
+	# Banner Wave: both hands on the pole (top hand high, low hand at the
+	# chest), raised, swept forward and back twice, then held up proud
 	"banner": [
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.15, -0.05, -0.1, -2.6, -0.15, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
-		[0.3, -0.1, -0.2, -3.0, -0.05, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
-		[0.45, -0.05, -0.1, -2.45, -0.2, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
-		[0.6, -0.1, -0.2, -3.0, -0.05, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
-		[0.75, -0.05, -0.1, -2.5, -0.2, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
-		[0.9, -0.08, -0.15, -2.7, -0.1, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.12, 0.06, 0.06, -1.2, -0.7, -0.4, -1.1, -0.25, 0.25, 0.2, 0.2, -2.0],
+		[0.24, -0.08, -0.15, -2.7, -0.15, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 2.0],
+		[0.36, 0.02, -0.05, -2.2, -0.35, -0.6, -1.2, -0.32, 0.14, 0.24, 0.08, 0.0],
+		[0.48, -0.18, -0.12, -2.8, 0.05, -0.85, -1.35, -0.28, 0.08, 0.26, 0.04, 1.0],
+		[0.6, 0.02, -0.05, -2.2, -0.35, -0.6, -1.2, -0.32, 0.14, 0.24, 0.08, 0.0],
+		[0.72, -0.18, -0.12, -2.8, 0.05, -0.85, -1.35, -0.28, 0.08, 0.26, 0.04, 1.0],
+		[0.84, -0.1, -0.2, -2.75, -0.12, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 1.5],
+		[0.92, -0.1, -0.2, -2.75, -0.12, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 1.5],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 	# War Drum: a drum at the belt, struck left-right-left-right, then BOOM
@@ -3020,9 +3023,6 @@ func _draw_emote_fx() -> void:
 				var q2 := _ev(at, 0.3)
 				if q2 >= 0.0:
 					_glint(ci, _hand_of("farm_f"), q2, H * 0.04)
-		"banner":
-			if _emo_k > 0.06 and _emo_k < 0.92:
-				_banner(ci, _hand_of("farm_f"), _dir_of("farm_f"), H)
 		"drum":
 			var dc := _drum_c(H)
 			for at in [0.15, 0.3, 0.45, 0.6]:
@@ -3052,6 +3052,8 @@ func _draw_back() -> void:
 		_draw_plant_glow(ci, H)
 	if _emo_id == "shrug" and _emo_k > 0.08 and _emo_k < 0.72:
 		_open_palm(ci, "farm_b")
+	if _emo_id == "banner" and _emo_k > 0.1 and _emo_k < 0.95:
+		_banner(ci, H)
 	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
 		var c := _drum_c(H)
 		var w := H * 0.2
@@ -3099,41 +3101,70 @@ func _drumstick(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
 	ci.draw_circle(meat + d * H * 0.012 - n * H * 0.012, H * 0.02, Color("#d9823a"))
 
 ## A banner on a pole: the pole runs along the raised forearm, the cloth flaps.
-func _banner(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
-	var d := dir.normalized()
-	var bot := hand - d * H * 0.12
-	var top := hand + d * H * 0.5
-	ci.draw_line(bot, top, Color("#2a160c"), 6.0 * size)
-	ci.draw_line(bot, top, Color("#8a5a2b"), 3.5 * size)
-	ci.draw_circle(top, 5.0 * size, Color("#d9a441"))
-	# cloth hangs from the top, trailing back and waving
+## The banner pole runs through both fists (drawn behind them, on the back
+## node); the cloth hangs from the top and trails back, lagging the sweep.
+func _banner(ci: CanvasItem, H: float) -> void:
+	var hf := _grip_of("farm_f")
+	var hb := _grip_of("farm_b")
+	var d := (hf - hb).normalized()
+	if d.y > 0.0:
+		d = -d
+	var bot := hb - d * H * 0.14
+	var top := hf + d * H * 0.42
+	var a := clampf((_emo_k - 0.1) / 0.06, 0.0, 1.0)
+	var w := 6.5 * size
+	ci.draw_line(bot, top, Color("#2a160c", a), w)
+	ci.draw_line(bot, top, Color("#8a5a2b", a), w * 0.55)
+	ci.draw_line(bot + Vector2(-w * 0.12, 0), top + Vector2(-w * 0.12, 0), Color("#b07a40", a), w * 0.18)
+	ci.draw_circle(bot, w * 0.45, Color("#2a160c", a))
+	ci.draw_circle(top, w * 0.9, Color("#2a160c", a))
+	ci.draw_circle(top, w * 0.7, Color("#d9a441", a))
+	# cloth: from just under the finial, trailing behind the hero
 	var n := Vector2(-d.y, d.x)
 	if n.x > 0.0:
 		n = -n
-	var L := H * 0.3
-	var W := H * 0.2
+	var L := H * 0.34
+	var W := H * 0.21
 	var t := _emo_k * _emo_T
+	# the sweep: the pole tip's sideways speed bends the cloth the other way
+	var lean := d.x
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
-	for k in 9:
-		var f := float(k) / 8.0
-		var wv := sin(t * 9.0 - f * 5.0) * H * 0.035 * f
-		var base := top - d * H * 0.03 + n * L * f
+	for k in 10:
+		var f := float(k) / 9.0
+		var wv := sin(t * 10.0 - f * 5.5) * H * 0.04 * f
+		var sag := Vector2(0, H * 0.06 * f * f) + Vector2(0, -lean * H * 0.12 * f)
+		var base := top - d * H * 0.04 + n * L * f + sag
 		up.append(base + d * wv)
-		dn.append(base - d * (W - wv * 0.6) + d * wv)
+		dn.append(base - d * (W - wv * 0.5 + 0.02 * H * f) + d * wv)
 	var poly := PackedVector2Array(up)
 	var rev := dn.duplicate()
 	rev.reverse()
 	poly.append_array(rev)
-	ci.draw_colored_polygon(poly, Color("#a3202a"))
-	ci.draw_polyline(up, Color("#d9a441"), 3.0 * size)
-	ci.draw_polyline(dn, Color("#d9a441"), 3.0 * size)
-	# a simple gold crown in the middle of the cloth
+	ci.draw_colored_polygon(poly, Color(0.64, 0.13, 0.16, a))
+	# a darker fold band follows the wave
+	for k in 9:
+		var f := float(k) / 9.0
+		var sh := 0.5 + 0.5 * sin(t * 10.0 - f * 5.5 - 1.2)
+		var q := PackedVector2Array([up[k], up[k + 1], dn[k + 1], dn[k]])
+		ci.draw_colored_polygon(q, Color(0.35, 0.05, 0.08, 0.35 * sh * a))
+	ci.draw_polyline(up, Color("#d9a441", a), 3.0 * size)
+	ci.draw_polyline(dn, Color("#d9a441", a), 3.0 * size)
 	var c := (up[4] + dn[4]) * 0.5
 	var s := H * 0.05
 	var crown := PackedVector2Array([c + Vector2(-s, s * 0.6), c + Vector2(-s, -s * 0.4), c + Vector2(-s * 0.5, 0), c + Vector2(0, -s * 0.7),
 		c + Vector2(s * 0.5, 0), c + Vector2(s, -s * 0.4), c + Vector2(s, s * 0.6)])
-	ci.draw_colored_polygon(crown, Color("#f2c14e"))
+	ci.draw_colored_polygon(crown, Color(0.95, 0.76, 0.31, a))
+
+## The centre of the painted fist (where a held pole passes through).
+func _grip_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.ZERO
+	var sz: Vector2 = parts[fa]["size"]
+	var r: Rect2 = parts[fa]["spr"].region_rect
+	if _palm_full.has(fa):
+		return _hand_of(fa)
+	return _part_pt(fa, Vector2(sz.x * 0.45, sz.y * 0.86)) if r.size.y > 0.0 else _hand_of(fa)
 
 ## A music note (for Minstrel Step).
 func _note(ci: CanvasItem, p: Vector2, s: float, col: Color) -> void:
@@ -3329,6 +3360,21 @@ func _head_pt(p: Vector2) -> Vector2:
 
 ## Face expressions drawn over the painted face: "smug" (half-lidded eye,
 ## one-sided smirk) or "proud" (closed smiling eye, wide smile).
+## True when the front arm passes over point p (so a face drawn there would
+## show on top of the arm).
+func _arm_over(p: Vector2) -> bool:
+	for n in ["uarm_f", "farm_f"]:
+		if not parts.has(n):
+			continue
+		var spr: Sprite2D = parts[n]["spr"]
+		var sz: Vector2 = parts[n]["size"]
+		var a := _part_pt(n, Vector2(sz.x * 0.5, sz.y * (0.55 if n == "uarm_f" else 0.0)))
+		var b := _part_pt(n, Vector2(sz.x * 0.5, sz.y))
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+		if q.distance_to(p) < sz.x * 0.4 * absf(spr.scale.x):
+			return true
+	return false
+
 func _face(ci: CanvasItem, mode: String) -> void:
 	if not FACES.has(rig_id) or not parts.has("head"):
 		return
@@ -3336,6 +3382,8 @@ func _face(ci: CanvasItem, mode: String) -> void:
 	var eye: Vector2 = f[0]
 	var mo: Vector2 = f[1]
 	var hs: Vector2 = parts["head"]["size"]
+	if _arm_over(_head_pt(eye)) or _arm_over(_head_pt(mo)):
+		return
 	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
 	var ink := Color("#3a1a10")
 	if mode == "smug":
