@@ -741,6 +741,13 @@ func _arena_intro() -> void:
 
 ## A big centred word that pops in and fades (ROUND 2, FIGHT!, TIME!).
 func _banner(txt: String, col: Color, hold: float) -> void:
+	# Yahya's drawn words take over ROUND n and FIGHT!
+	if txt.begins_with("ROUND ") and txt.substr(6).is_valid_int() and ResourceLoader.exists("res://assets/art/ui/round_%s.png" % txt.substr(6)):
+		_round_art(int(txt.substr(6)), hold)
+		return
+	if txt == "FIGHT!" and ResourceLoader.exists("res://assets/art/ui/fight.png"):
+		_fight_art(hold)
+		return
 	var lay := _arena_layer()
 	var vs := get_viewport().get_visible_rect().size
 	var l := Label.new()
@@ -764,6 +771,73 @@ func _banner(txt: String, col: Color, hold: float) -> void:
 	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(l, "modulate:a", 0.0, 0.25)
 	tw.chain().tween_callback(l.queue_free)
+
+func _art_rect(path: String, w: float) -> TextureRect:
+	var tex: Texture2D = load(path)
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.size = Vector2(w, w * float(tex.get_height()) / float(tex.get_width()))
+	r.pivot_offset = r.size * 0.5
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arena_layer().add_child(r)
+	return r
+
+## ROUND slides in from the left, its gold numeral slams down beside it.
+func _round_art(n: int, hold: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var word := _art_rect("res://assets/art/ui/round_word.png", minf(vs.x * 0.58, 260.0))
+	var num := _art_rect("res://assets/art/ui/round_%d.png" % n, 0.0)
+	var nh := word.size.y * 1.5
+	var nt: Texture2D = num.texture
+	num.size = Vector2(nh * float(nt.get_width()) / float(nt.get_height()), nh)
+	num.pivot_offset = num.size * 0.5
+	var gap := 8.0
+	var x0 := (vs.x - word.size.x - gap - num.size.x) * 0.5
+	var cy := vs.y * 0.33
+	word.position = Vector2(-word.size.x, cy - word.size.y * 0.5)
+	num.position = Vector2(x0 + word.size.x + gap, cy - num.size.y * 0.5)
+	num.scale = Vector2(3.0, 3.0)
+	num.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(word, "position:x", x0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(true)
+	tw.chain().tween_property(num, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.tween_property(num, "modulate:a", 1.0, 0.1)
+	tw.chain().tween_callback(func():
+		Sfx.play("block")
+		shake = maxf(shake, 3.0))
+	tw.chain().tween_interval(hold)
+	tw.chain().set_parallel(true)
+	tw.tween_property(word, "modulate:a", 0.0, 0.22)
+	tw.tween_property(num, "modulate:a", 0.0, 0.22)
+	tw.tween_property(word, "position:x", x0 - 30.0, 0.22)
+	tw.chain().tween_callback(func():
+		word.queue_free()
+		num.queue_free())
+
+## FIGHT! crashes onto the screen with a shake, then bursts outward and fades.
+func _fight_art(hold: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var f := _art_rect("res://assets/art/ui/fight.png", minf(vs.x * 0.86, 380.0))
+	f.position = Vector2((vs.x - f.size.x) * 0.5, vs.y * 0.33 - f.size.y * 0.5)
+	f.scale = Vector2(2.6, 2.6)
+	f.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(f, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.tween_property(f, "modulate:a", 1.0, 0.1)
+	tw.chain().tween_callback(func():
+		Sfx.play("crit")
+		shake = maxf(shake, 7.0))
+	tw.chain().tween_property(f, "scale", Vector2(1.06, 1.06), 0.08)
+	tw.chain().tween_property(f, "scale", Vector2.ONE, 0.1)
+	tw.chain().tween_interval(hold)
+	tw.chain().set_parallel(true)
+	tw.tween_property(f, "scale", Vector2(1.35, 1.35), 0.22)
+	tw.tween_property(f, "modulate:a", 0.0, 0.22)
+	tw.chain().tween_callback(f.queue_free)
 
 ## Round pips under the menu button and the round clock.
 func _draw_arena_ui() -> void:
