@@ -3110,6 +3110,15 @@ func _move_tree() -> void:
 	add(pts)
 	var eq := Moves.equipped()
 	add(_mv_equipped(eq))
+	var n_open := 0
+	for tier in 3:
+		if Moves.tier_open(tier):
+			n_open += 1
+	var seen_key := ch if ch != "" else cls
+	var seen: Dictionary = Data.S.get("mv_seen", {}) if typeof(Data.S.get("mv_seen", {})) == TYPE_DICTIONARY else {}
+	_mv_seen_before = int(seen.get(seen_key, n_open))
+	seen[seen_key] = n_open
+	Data.S["mv_seen"] = seen
 	for tier in 3:
 		add(_mv_tier_row(tier, eq))
 	# store moves (Moves.SHOP): bought in the Store, rank 1 comes with them
@@ -3122,6 +3131,9 @@ func _move_tree() -> void:
 const MV_CARD := "#2b1d10"
 const MV_RIM := "#8a6328"
 const ROMAN := ["I", "II", "III"]
+const LOCK_OVERLAY := preload("res://scripts/lock_overlay.gd")
+const LOCK_BADGE := preload("res://assets/art/ui/lock_badge.png")
+var _mv_seen_before := 3   # open tiers when the list was last shown (Data.S "mv_seen")
 
 ## The "Skill points: N" gold pill above the slots.
 func _mv_points_pill() -> Control:
@@ -3229,9 +3241,8 @@ func _mv_banner(tier: int, open: bool) -> Control:
 		c.draw_string(F_HEAD_B, Vector2(0, 48), ROMAN[tier], HORIZONTAL_ALIGNMENT_CENTER, w, 28, DQ_GOLD if open else Color("#a08050"))
 		c.draw_string(f, Vector2(0, 70), "LV %d" % need, HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
 		if not open:
-			var lc := Vector2(w * 0.5, 86)
-			c.draw_arc(lc + Vector2(0, -3), 4.0, PI, TAU, 10, ink, 2.0)
-			c.draw_rect(Rect2(lc + Vector2(-5, -3), Vector2(10, 8)), ink))
+			c.draw_texture_rect(LOCK_BADGE, Rect2(Vector2(w * 0.5 - 11, 76), Vector2(22, 22)), false))
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	return c
 
 ## One tier: the pennant, then its two move cards side by side.
@@ -3251,41 +3262,22 @@ func _mv_tier_row(tier: int, eq: Array) -> Control:
 			cards.add_child(_mv_card(m, eq, open))
 	h.add_child(cards)
 	pc.add_child(h)
+	# newly opened since the list was last shown (level up, or a move of the tier
+	# before just learned): play the padlock opening once
 	if open:
+		if tier >= _mv_seen_before:
+			var un: Control = LOCK_OVERLAY.new()
+			un.set("unlocking", true)
+			un.set("left", 32.0)
+			pc.add_child(un)
 		return pc
-	# locked: chains across the row, a padlock and what opens it
 	var why := "Reach level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move first" % ROMAN[tier - 1]
-	var ov := Control.new()
-	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ov.draw.connect(func():
-		var s := ov.size
-		_mv_chain(ov, Vector2(38, 6), Vector2(s.x - 6, s.y - 6))
-		_mv_chain(ov, Vector2(38, s.y - 6), Vector2(s.x - 6, 6))
-		var lc := Vector2(38 + (s.x - 44) * 0.5, s.y * 0.5 - 8)
-		ov.draw_arc(lc + Vector2(0, -8), 8.0, PI, TAU, 14, Color("#c9a24a"), 4.0, true)
-		ov.draw_rect(Rect2(lc + Vector2(-12, -8), Vector2(24, 20)), Color("#e0b44c"))
-		ov.draw_rect(Rect2(lc + Vector2(-12, -8), Vector2(24, 20)), Color("#7a5420"), false, 2.0)
-		ov.draw_circle(lc + Vector2(0, 0), 3.0, Color("#3a2410"))
-		ov.draw_rect(Rect2(lc + Vector2(-1.5, 0), Vector2(3, 7)), Color("#3a2410"))
-		var tw := F_BODY.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		var tp := Vector2(lc.x - tw * 0.5, lc.y + 32)
-		ov.draw_rect(Rect2(tp + Vector2(-8, -16), Vector2(tw + 16, 22)), Color(0.08, 0.05, 0.02, 0.85))
-		ov.draw_string(F_BODY, tp, why, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DQ_GOLD))
+	var ov: Control = LOCK_OVERLAY.new()
+	ov.set("why", why)
+	ov.set("left", 32.0)
+	ov.set("font", F_BODY)
 	pc.add_child(ov)
 	return pc
-
-## A chain of oval links from a to b.
-func _mv_chain(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
-	var d := b - a
-	var n := int(d.length() / 9.0)
-	var ang := d.angle()
-	for i in n:
-		var p := a + d * (float(i) + 0.5) / float(n)
-		var flat := i % 2 == 0
-		ci.draw_set_transform(p, ang, Vector2(1.0, 0.55 if flat else 0.22))
-		ci.draw_arc(Vector2.ZERO, 6.0, 0.0, TAU, 14, Color("#9a9aa0") if flat else Color("#6a6a70"), 3.0 if flat else 5.0, true)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## Rank pips: filled gold dots for learned ranks, hollow for the rest.
 func _mv_pips(r: int) -> Control:
