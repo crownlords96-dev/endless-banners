@@ -111,6 +111,8 @@ func _ready() -> void:
 		_shop_shots()
 	elif "--skills-shots" in args:
 		_skills_shots()
+	elif "--bag-shots" in args:
+		_bag_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -603,6 +605,7 @@ func set_view(v: String) -> void:
 			_maybe_smith_lesson()
 			_maybe_shop_lesson()
 			_maybe_skills_lesson()
+			_maybe_bag_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -613,6 +616,16 @@ func set_view(v: String) -> void:
 func _maybe_smith_lesson() -> void:
 	var st: GDScript = load("res://scripts/smith_tutorial.gd")
 	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## The first wearable loot after the Shop (and Skills) lessons gets the Gear lesson once (scripts/bag_tutorial.gd).
+func _maybe_bag_lesson() -> void:
+	var st: GDScript = load("res://scripts/bag_tutorial.gd")
+	if not st.should_run_bag(self):
 		return
 	for c in get_children():
 		if c.get_script() == st:
@@ -6044,6 +6057,52 @@ func _skills_shots() -> void:
 		bk.pressed.emit()
 	await get_tree().create_timer(0.5).timeout
 	print("SKILLS step=", st.get("step") if is_instance_valid(st) else "done", " tut_skills=", Data.S.get("tut_skills", false), " spent=", Meta.points_spent())
+	get_tree().quit()
+
+## The Gear lesson, played through (user://shots/bag_*.png). godot --path . -- --bag-shots
+func _bag_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["inv"].append(Data.mk_item("armor", 1, 2, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_wearable"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("bag_0", true)
+	_open_bag()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_1", true)
+	var it: Button = st.call("_find", "item")
+	if it != null:
+		it.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("bag_2", true)
+	var eb: Button = st.call("_find", "equip")
+	if eb != null:
+		eb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("bag_3", true)
+	close_win()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("bag_4", true)
+	v_hero()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("bag_5", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("bag_6", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("BAG step=", st.get("step") if is_instance_valid(st) else "done", " tut_bag=", Data.S.get("tut_bag", false), " eq_armor=", Data.S["eq"].get("armor") != null)
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
