@@ -116,6 +116,234 @@ func _ready() -> void:
 	pl.add_child(pad)
 	font = load("res://assets/fonts/pixelify.woff2")
 
+## The hero's weapon shows its wear (dull, rusty, cracked when broken), and
+## gleams once in the first duel after a repair.
+
+var _shine_pending := false
+
+## Every frame: keep the wear look on the hero's weapon sprite (the rig can
+## rebuild its parts), and play the repair gleam once the rig is ready.
+func _weapon_tick() -> void:
+	if spr_p == null or spr_p.rig == null or not spr_p.rig.visible or Data.S == null or not spr_p.rig.parts.has("weapon"):
+		return
+	var w = Data.S["eq"].get("weapon")
+	if w == null:
+		return
+	# the blade gets bloody once the foe is badly hurt (bone shards on bosses)
+	if _live_stain == "" and not e.is_empty() and int(e["hp"]) < int(e["max"]) * 0.7:
+		_live_stain = "bones" if bool(e.get("boss", false)) else "blood"
+	var st := Data.weapon_state(w, _live_stain)
+	var drawn: bool = spr_p.rig.set_weapon_state(st)
+	_bloody = st == "blood"
+	_bony = st == "bones"
+	if _shine_pending:
+		_shine_pending = false
+		spr_p.rig.gleam_weapon(0.5)
+		Sfx.play("gem")
+		return
+	if spr_p.rig._gleam_tw != null and spr_p.rig._gleam_tw.is_running():
+		return
+	if drawn and st in ["worn", "broken", "repaired"]:
+		spr_p.rig.set_wear(1.0, false)   # the picture already shows it
+	else:
+		spr_p.rig.set_wear(float(Data.dur(w)) / Data.DUR_MAX, Data.broken(w) and not drawn)
+
+## Blood on the hero's blade: it trickles down the edge, gathers at the tip as a
+## swelling bead, falls as a teardrop, splashes in a little crown and leaves a
+## puddle that soaks into the ground.
+var _live_stain := ""
+var _bloody := false
+var drops: Array = []     # {s: run|hang|fall|land, k, p, vy, g, f0, side, t0}
+var _drop_t := 0.0
+const DRIP_RUN := 0.55    # seconds a trickle takes to reach the tip
+const DRIP_HANG := 0.35   # the bead swells at the tip this long
+const DRIP_G := 260.0     # fall gravity (game px/s², times the zoom)
+
+## A point on the hero's blade: f 0 = the grip, 1 = the tip; side nudges it to an edge.
+func _blade_pt(f: float, side := 0.0) -> Vector2:
+	var rig = _rig_of(p)
+	if rig == null:
+		return _tip(p)
+	var info: Dictionary = rig.parts["weapon"]
+	var spr: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var a0 := Vector2(sz.x * 0.5, 0.0) - pv
+	var a1 := Vector2(sz.x * 0.5, sz.y) - pv
+	var loc := a0 if a0.length() > a1.length() else a1
+	var q := loc * f + Vector2(sz.x * 0.18 * side, 0.0)
+	return to_local(spr_p.rig_point(spr.to_global(q)))
+
+func _drip_tick(delta: float) -> void:
+	_bone_tick(delta)
+	if _bloody and not p.is_empty() and float(p["hp"]) > 0.0:
+		_drop_t -= delta
+		if _drop_t <= 0.0:
+			_drop_t = randf_range(0.45, 0.9)
+			drops.append({"s": "run", "k": 0.0, "f0": randf_range(0.35, 0.6), "side": [-1.0, 1.0].pick_random(),
+				"p": Vector2.ZERO, "vy": 0.0, "g": 0.0, "t0": t})
+	var z := maxf(1.0, roundf(_sc()))
+	for d in drops:
+		match String(d["s"]):
+			"run":
+				d["k"] = float(d["k"]) + delta / DRIP_RUN
+				if float(d["k"]) >= 1.0:
+					d["s"] = "hang"
+					d["k"] = 0.0
+			"hang":
+				d["k"] = float(d["k"]) + delta / DRIP_HANG
+				d["p"] = _tip(p)
+				if float(d["k"]) >= 1.0:
+					d["s"] = "fall"
+					d["p"] = d["p"] + Vector2(0.0, 11.0 * z / 3.0)   # the bottom of the stretched bead
+					d["g"] = _upos(p).y + randf_range(-3.0, 3.0) * z
+					if d["p"].y >= float(d["g"]) - 2.0:
+						d["dead"] = true
+			"fall":
+				d["vy"] = float(d["vy"]) + DRIP_G * z * delta
+				d["p"] = d["p"] + Vector2(0.0, float(d["vy"]) * delta)
+				if d["p"].y >= float(d["g"]):
+					d["p"].y = float(d["g"])
+					d["s"] = "land"
+					d["t0"] = t
+			"land":
+				pass   # the puddle stays on the ground until the duel ends (Yahya)
+	drops = drops.filter(func(x): return not x.has("dead"))
+	# keep the newest puddles if a long duel leaves very many
+	var landed := drops.filter(func(x): return String(x["s"]) == "land")
+	if landed.size() > 80:
+		var old: Dictionary = landed[0]
+		drops.erase(old)
+
+const BLOOD_D := Color("#4a050b")
+const BLOOD_M := Color("#8e0e18")
+const BLOOD_B := Color("#b81822")
+const BLOOD_L := Color("#ff7468")
+
+## A square game pixel at the current zoom.
+func _bpx(ci: CanvasItem, q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
+	ci.draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
+
+## Yahya's Gemini drop sheet: 12 frames of 14x21 (bead 0-3, fall 4-5, splash
+## 6-8, puddle 9-11), drawn one sheet pixel per screen pixel.
+const DRIP_TEX := preload("res://assets/art/fx/blood_drip.png")
+const DRIP_FW := 14.0
+const DRIP_FH := 21.0
+const DRIP_GROUND := 18.0       # sheet row the splash and puddle sit on
+const DRIP_FALL_BOT := [14.0, 17.0]
+
+## Frame f with its sheet point (ax, ay) placed at q.
+func _drip_frame(ci: CanvasItem, f: int, q: Vector2, ay: float, a := 1.0) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var pos := (q - Vector2(7.0, ay) * k).round()
+	ci.draw_texture_rect_region(DRIP_TEX, Rect2(pos, Vector2(DRIP_FW, DRIP_FH) * k),
+		Rect2(f * DRIP_FW, 0.0, DRIP_FW, DRIP_FH), Color(1, 1, 1, a))
+
+func _paint_drops() -> void:
+	var ci: CanvasItem = self
+	var z := maxf(1.0, roundf(_sc()))
+	for d in drops:
+		# the splash plays on top; the puddle it leaves is drawn on the ground
+		# under the fighters (_draw_puddles)
+		if String(d["s"]) == "land" and t - float(d["t0"]) < 0.36:
+			_drip_frame(ci, 6 + int((t - float(d["t0"])) / 0.12), d["p"], DRIP_GROUND)
+	for d in drops:
+		var st := String(d["s"])
+		if st == "run":
+			# a thin trickle growing along the blade edge toward the tip
+			var f0 := float(d["f0"])
+			var f1 := f0 + (1.0 - f0) * float(d["k"])
+			var n := 10
+			for i in n + 1:
+				var f := lerpf(f0, f1, i / float(n))
+				_bpx(ci, _blade_pt(f, float(d["side"])).round(), z, BLOOD_M if i < n else BLOOD_B)
+		elif st == "hang":
+			# the bead swells at the tip, then stretches before it lets go
+			_drip_frame(ci, mini(3, int(float(d["k"]) * 4.0)), d["p"], 0.0)
+		elif st == "fall":
+			var fast := 1 if float(d["vy"]) > 90.0 * z else 0
+			_drip_frame(ci, 4 + fast, d["p"], DRIP_FALL_BOT[fast])
+
+## Puddles on the ground, under both fighters; they stay until the duel ends.
+func _draw_puddles() -> void:
+	for d in drops:
+		if String(d["s"]) != "land":
+			continue
+		var lt := t - float(d["t0"])
+		if lt >= 0.36:
+			_drip_frame(self, 9 if lt < 0.6 else 10, d["p"], DRIP_GROUND)
+
+## Bone shards (bone-crushing blade on bosses): they break off the blade with a
+## puff of dust, tumble down, bounce on the ground and stay there until the duel
+## ends. Yahya's Gemini sheet: 12 frames of 32x48 (break 0-1, tumble 2-5,
+## bounce 6-8, resting pieces 9-11). Like the blood, drawn behind the fighters.
+const BONE_TEX := preload("res://assets/art/fx/bone_shard.png")
+const BONE_FW := 32.0
+const BONE_FH := 48.0
+const BONE_MID := [20.0, 25.0, 30.0, 34.0]   # centre row of tumble frames 2-5
+const BONE_GROUND := 43.0
+var _bony := false
+var bones: Array = []      # {s: break|fall|land, p, vx, vy, g, t0, rest}
+var _bone_t := 0.0
+
+func _bone_tick(delta: float) -> void:
+	if _bony and not p.is_empty() and float(p["hp"]) > 0.0:
+		_bone_t -= delta
+		if _bone_t <= 0.0:
+			_bone_t = randf_range(0.7, 1.4)
+			bones.append({"s": "break", "p": _blade_pt(randf_range(0.5, 0.95), [-1.0, 1.0].pick_random()),
+				"vx": randf_range(-14.0, 14.0), "vy": randf_range(-30.0, -10.0), "g": 0.0, "t0": t,
+				"rest": randi_range(9, 11), "flip": randf() < 0.5})
+	var z := maxf(1.0, roundf(_sc()))
+	for b in bones:
+		match String(b["s"]):
+			"break":
+				if t - float(b["t0"]) > 0.2:
+					b["s"] = "fall"
+					b["t0"] = t
+					b["g"] = _upos(p).y + randf_range(-3.0, 4.0) * z
+			"fall":
+				b["vy"] = float(b["vy"]) + DRIP_G * z * delta
+				b["p"] = b["p"] + Vector2(float(b["vx"]) * z / 3.0, float(b["vy"])) * delta
+				if b["p"].y >= float(b["g"]):
+					b["p"].y = float(b["g"])
+					b["s"] = "land"
+					b["t0"] = t
+	if bones.size() > 60:
+		bones.remove_at(0)
+
+func _bone_frame(f: int, q: Vector2, ay: float, flip := false) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var sz := Vector2(BONE_FW, BONE_FH) * k
+	var pos := (q - Vector2(16.0, ay) * k).round()
+	var dst := Rect2(pos, sz)
+	if flip:
+		dst = Rect2(pos + Vector2(sz.x, 0.0), Vector2(-sz.x, sz.y))
+	draw_texture_rect_region(BONE_TEX, dst, Rect2(f * BONE_FW, 0.0, BONE_FW, BONE_FH))
+
+func _draw_bones() -> void:
+	for b in bones:
+		var lt := t - float(b["t0"])
+		var q: Vector2 = b["p"]
+		var fl := bool(b["flip"])
+		match String(b["s"]):
+			"break":
+				_bone_frame(0 if lt < 0.1 else 1, q, 8.0, fl)
+			"fall":
+				var f := int(lt / 0.07) % 4
+				_bone_frame(2 + f, q, BONE_MID[f], fl)
+			"land":
+				if lt < 0.3:
+					_bone_frame(6 + int(lt / 0.1), q, BONE_GROUND, fl)
+				else:
+					_bone_frame(int(b["rest"]), q, BONE_GROUND, fl)
+
+func _weapon_look() -> void:
+	var w = Data.S["eq"].get("weapon") if Data.S != null else null
+	if w != null and bool(w.get("shine", false)):
+		w.erase("shine")
+		_shine_pending = true
+
 func _mk_sprite() -> Puppet:
 	var s := Puppet.new()
 	s.z_index = 2
@@ -178,6 +406,15 @@ func start(foe: Dictionary) -> void:
 	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	_weapon_look()
+	_live_stain = ""
+	_bloody = false
+	_bony = false
+	bones.clear()
+	drops.clear()
+	var w0 = Data.S["eq"].get("weapon")
+	if w0 != null:
+		w0.erase("stain")   # a fresh duel starts with a wiped blade
 	_layout()
 	p["x"] = roundf(AW * 0.5 - VW * 0.24)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -2409,6 +2646,8 @@ func _process(delta: float) -> void:
 			mk = (t - float(mp["t0"])) / float(mp["d"])
 			if mk >= 1.0:
 				mk = -1.0
+		if u["side"] == "p":
+			_weapon_tick()
 		# puppet animation: what is this unit doing right now?
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:
@@ -2469,6 +2708,7 @@ func _process(delta: float) -> void:
 		sp["v"] = sp["v"] + Vector2(0, 0.15)
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
+	_drip_tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
@@ -2491,6 +2731,10 @@ func _draw() -> void:
 		else:
 			_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
+	# blood is always behind the fighters and their effects (Yahya)
+	_draw_puddles()
+	_paint_drops()
+	_draw_bones()
 	if SHOW_ZONES:
 		_draw_zones()
 	_draw_units()
@@ -2604,6 +2848,7 @@ func _draw_units() -> void:
 		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+
 
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
 const ARROW_STICK := 0.4
