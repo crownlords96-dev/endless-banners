@@ -3320,7 +3320,7 @@ func _mv_chip(text: String) -> Control:
 
 ## The Upgrade / Equip plates from Yahya's Gemini sheet (assets/art/ui/btn_upgrade*,
 ## btn_equip*) with his shine animation (scripts/plate_shine.gd).
-func _mv_plate(text: String, cb: Callable, kind: String, disabled := false) -> Button:
+func _mv_plate(text: String, cb: Callable, kind: String, disabled := false, behind := Color("#2a1d10")) -> Button:
 	var b := btn(text, cb, "alt", disabled)
 	b.custom_minimum_size = Vector2(0, 44)
 	for st in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
@@ -3339,12 +3339,15 @@ func _mv_plate(text: String, cb: Callable, kind: String, disabled := false) -> B
 		b.add_theme_stylebox_override(String(st[0]), t)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var ink := Color("#4a2a06") if kind == "upgrade" else Color("#0f3a28")
+	# the label is "cut through" the plate (Yahya, Dec 13): it takes the card's
+	# colour behind the button, with a lit lower lip like a hole in metal
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, ink)
-	b.add_theme_color_override("font_disabled_color", Color("#4e463a"))
-	b.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
-	b.add_theme_constant_override("outline_size", 2)
+		b.add_theme_color_override(k, behind)
+	b.add_theme_color_override("font_disabled_color", behind.lightened(0.08))
+	b.add_theme_color_override("font_shadow_color", Color("#fff0b8") if kind == "upgrade" else Color("#d8fff0"))
+	b.add_theme_constant_override("shadow_offset_x", 0)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+	b.add_theme_constant_override("outline_size", 0)
 	b.add_theme_font_size_override("font_size", 13)
 	var sh: Control = load("res://scripts/plate_shine.gd").new()
 	if kind == "equip":
@@ -3361,7 +3364,8 @@ func _mv_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.size_flags_stretch_ratio = 1.0
-	var st := _dq_card("#3a2914" if r > 0 else "#2a1d10", "#e0b04a" if on else ("#a8803a" if r > 0 else "#5a4222"), 7)
+	var card_bg := "#3a2914" if r > 0 else "#2a1d10"
+	var st := _dq_card(card_bg, "#e0b04a" if on else ("#a8803a" if r > 0 else "#5a4222"), 7)
 	st.set_corner_radius_all(6)
 	pc.add_theme_stylebox_override("panel", st)
 	var v := VBoxContainer.new()
@@ -3390,9 +3394,9 @@ func _mv_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
 	v.add_child(sp)
 	if open:
 		if r < Moves.MAX_RANK:
-			v.add_child(_mv_plate(("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "upgrade", not can))
+			v.add_child(_mv_plate(("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "upgrade", not can, Color(card_bg)))
 		if r > 0 and not on:
-			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip"))
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip", false, Color(card_bg)))
 		elif r >= Moves.MAX_RANK and on:
 			var mx := lbl("Max rank", 12, DQ_GOLD, F_BODY)
 			mx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3462,9 +3466,9 @@ func _mv_store_card(m: Dictionary, eq: Array) -> Control:
 		v.add_child(gb)
 	else:
 		if r < Moves.MAX_RANK:
-			v.add_child(_mv_plate("Upgrade", func(): _learn_move(id), "upgrade", not Moves.can_learn(id)))
+			v.add_child(_mv_plate("Upgrade", func(): _learn_move(id), "upgrade", not Moves.can_learn(id), Color(MV_CARD)))
 		if not on:
-			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip"))
+			v.add_child(_mv_plate("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1), "equip", false, Color(MV_CARD)))
 	h.add_child(v)
 	pc.add_child(h)
 	if on:
