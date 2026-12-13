@@ -3220,7 +3220,9 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 	var spr: Sprite2D = parts[fa]["spr"]
 	var sz: Vector2 = parts[fa]["size"]
 	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
-	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * PALM_AT))
+	var d0 := d
+	# the palm starts a little inside the cuff so no gap shows at the wrist
+	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * (PALM_AT - 0.04)))
 	if toward != Vector2.ZERO:
 		d = (d + toward).normalized()   # the wrist bends the hand that way
 	var nrm := Vector2(-d.y, d.x)
@@ -3240,7 +3242,10 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 	var tb := wrist + d * hl * 0.2 + nrm * hw * 0.9
 	tips.append([tb, tb + d.rotated(-1.1) * hl * 0.45])
 	var fw := hw * 0.42
-	# outline pass, then fill
+	# outline pass, then fill; a round wrist joint links cuff and palm
+	var wj := wrist + d0 * hl * 0.02
+	var wr := hw * 0.95
+	ci.draw_circle(wj, wr + 1.5, out)
 	var grow := PackedVector2Array()
 	for p in palm:
 		grow.append(pc + (p - pc) * 1.25)
@@ -3248,6 +3253,7 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 	for f in tips:
 		ci.draw_line(f[0], f[1], out, fw + 3.0)
 		ci.draw_circle(f[1], fw * 0.5 + 1.5, out)
+	ci.draw_circle(wj, wr, col)
 	ci.draw_colored_polygon(palm, col)
 	for f in tips:
 		ci.draw_line(f[0], f[1], col, fw)
