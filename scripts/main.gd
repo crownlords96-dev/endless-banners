@@ -129,6 +129,8 @@ func _ready() -> void:
 		_style_shots()
 	elif "--replay-shots" in args:
 		_replay_shots()
+	elif "--moves-lesson-shots" in args:
+		_moves_lesson_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -648,8 +650,9 @@ func _maybe_lessons() -> void:
 	_maybe_lesson("event_tutorial", "should_run_event")
 	_maybe_lesson("chat_tutorial", "should_run_chat")
 	_maybe_lesson("style_tutorial", "should_run_style")
+	_maybe_lesson("moves_tutorial", "should_run_moves")
 
-const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style"]
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves"]
 
 ## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
 func _replay_lessons() -> void:
@@ -7065,6 +7068,47 @@ func _replay_shots() -> void:
 	await _shot("replay_1", true)
 	var st := _lesson_node("smith_tutorial")
 	print("REPLAY smith_lesson=", st != null, " step=", st.get("step") if st != null else -1, " tut_smith=", Data.S.get("tut_smith", false))
+	get_tree().quit()
+
+## The Moves lesson, played through (user://shots/mvl_*.png). godot --path . -- --moves-lesson-shots
+func _moves_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 4
+	Data.S["tut"] = true
+	Data.S["tut_skills"] = true
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("moves_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("mvl_0", true)
+	v_skills()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_2", true)
+	var lb: Button = st.call("_find", "learn")
+	if lb != null:
+		lb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_3", true)
+	var eb: Button = st.call("_find", "equip")
+	if eb != null:
+		eb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("mvl_4", true)
+	var bk: Button = st.call("_find", "back")
+	if bk != null:
+		bk.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("MOVES step=", st.get("step") if is_instance_valid(st) else "done", " tut_moves=", Data.S.get("tut_moves", false), " eq=", Moves.equipped())
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
