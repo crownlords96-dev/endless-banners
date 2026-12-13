@@ -368,10 +368,10 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
-	elif kind == "repair" or kind == "whet":
+	elif kind == "repair" or kind == "whet" or kind == "buy":
 		# Yahya's Gemini slate plates (tools/plate_from_gemini.py): the icon (hammer+wrench
 		# or whetstone) and rim stay fixed, the slate middle stretches
-		var pl := "btn_repair" if kind == "repair" else "btn_whet"
+		var pl := {"repair": "btn_repair", "whet": "btn_whet", "buy": "btn_buy"}[kind] as String
 		b.custom_minimum_size = Vector2(0, 50)
 		var rn := _repair_plate("", pl)
 		var rh := rn.duplicate() as StyleBoxTexture
@@ -4488,7 +4488,9 @@ func v_shop() -> void:
 	var pl := lbl("Health Potion: heals 40%% in a duel. You carry %d/%d." % [int(S["potions"]), Data.POTMAX], 15)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pot.add_child(pl)
-	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
+	var pb := btn("Buy · %d gold" % pc, _buy_potion, "buy", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX)
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # keep the plate (and its coins) unstretched
+	pot.add_child(pb)
 	add(pot)
 	var wh := HBoxContainer.new()
 	wh.add_theme_constant_override("separation", 10)
@@ -4497,7 +4499,9 @@ func v_shop() -> void:
 	var wl := lbl("Whetstone: sharpens a weapon, +%d durability anywhere. You carry %d/%d." % [Data.WHET_DUR, Data.whets(), Data.WHET_MAX], 15)
 	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wh.add_child(wl)
-	wh.add_child(btn("Buy · %d gold" % wc, _buy_whet, "grn", int(S["gold"]) < wc or Data.whets() >= Data.WHET_MAX))
+	var wb := btn("Buy · %d gold" % wc, _buy_whet, "buy", int(S["gold"]) < wc or Data.whets() >= Data.WHET_MAX)
+	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wh.add_child(wb)
 	add(wh)
 	add(_ad_gold_row())
 	var left := VBoxContainer.new()
