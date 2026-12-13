@@ -64,6 +64,7 @@ var _drop := {}      # dropped items: name -> [u 0..1, ground x, rotation, squas
 var _clang := 0.0    # parry flash 0..1 at _clang_pt
 var _clang_pt := Vector2.ZERO
 var _clang_node: Node2D
+var _back_node: Node2D   # drawn behind the body (emote props, dragon shadow)
 
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
@@ -142,6 +143,10 @@ func build(id: String, tex: Texture2D = null) -> void:
 		_smoke.draw.connect(_draw_smoke)
 		_cut_hands(id, tex)
 	_add_smear()
+	_back_node = Node2D.new()
+	add_child(_back_node)
+	move_child(_back_node, 0)
+	_back_node.draw.connect(_draw_back)
 	_clang_node = Node2D.new()
 	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_clang_node)
@@ -438,6 +443,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_sky = -1.0
 	_quake = -1.0
 	_coin_on = false
+	_emo_id = ""
 	_stuck = false
 	var lean := 0.0
 	var lift := 0.0
@@ -722,6 +728,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_sky = -1.0
 	_quake = -1.0
 	_coin_on = false
+	_emo_id = ""
 	_stuck = false
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
@@ -750,7 +757,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
-		"emote_shrug", "emote_flex", "emote_coins":
+		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_feast", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
 			var re := _emote(m.substr(6), k, time)
 			dx = re.x
 			lift = re.y
@@ -992,6 +999,8 @@ func _place(dx: float, lift: float) -> void:
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
+	if _back_node != null:
+		_back_node.queue_redraw()
 	if _layer != null:
 		_layer.queue_redraw()
 	if _smoke != null:
@@ -2472,6 +2481,8 @@ func _win(cls: String, k: float, time: float) -> Vector2:
 ## the hammer's quake ring and flying stones.
 func _draw_win_fx() -> void:
 	_draw_coins()
+	if _emo_id != "":
+		_draw_emote_fx()
 	if _sky >= 0.0 and parts.has("weapon"):
 		var s: Sprite2D = parts["weapon"]["spr"]
 		var top := s.position + _win_aim * 300.0 * size
@@ -2520,7 +2531,8 @@ func _draw_win_fx() -> void:
 ## ahead (STUCK) so both hands are free. k loops 0..1 over EMOTE_T seconds.
 ## Rows: [k] + a body row without dx (torso, head, uarm_f, farm_f, uarm_b,
 ## farm_b, thigh_f, shin_f, thigh_b, shin_b, lift; see _body_row).
-const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6}
+const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6, "dust": 2.4, "herald": 2.4, "feast": 2.6,
+	"minstrel": 2.4, "taunt": 2.4, "banner": 2.6, "drum": 2.6, "dragon": 3.0}
 const EMOTES := {
 	# Shrug of Kings: both palms turned up, shoulders raised, head tilted
 	"shrug": [
@@ -2551,6 +2563,99 @@ const EMOTES := {
 		[0.9, -0.06, -0.2, -2.6, -0.4, 0.4, -1.9, -0.18, 0.1, 0.13, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
+	# Dust Off: brush the far shoulder twice, then the thighs, chin up
+	"dust": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.02, 0.2, -1.05, -2.15, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.22, -0.02, 0.12, -0.55, -0.55, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.32, -0.02, 0.2, -1.05, -2.15, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.42, -0.02, 0.12, -0.55, -0.55, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.54, 0.12, 0.25, 0.05, -0.7, 0.3, -0.6, -0.2, 0.15, 0.14, 0.08, 0.0],
+		[0.64, 0.12, 0.25, -0.35, -0.15, 0.0, -0.2, -0.2, 0.15, 0.14, 0.08, 0.0],
+		[0.8, -0.1, -0.2, 0.05, -0.3, 0.3, -0.3, -0.15, 0.1, 0.12, 0.05, 1.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Herald's Point: point at the fallen foe, hand on hip, then at the sky
+	"herald": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, 0.06, 0.1, -1.35, -0.05, 0.5, -2.0, -0.42, 0.15, 0.22, 0.05, 0.0],
+		[0.45, 0.07, 0.12, -1.3, -0.05, 0.5, -2.0, -0.42, 0.15, 0.22, 0.05, 0.0],
+		[0.6, -0.12, -0.32, -2.75, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
+		[0.85, -0.12, -0.3, -2.7, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Feast Break: out comes a roast drumstick, two big bites, held up high
+	"feast": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.03, 0.05, -0.6, -1.6, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.25, -0.05, 0.18, -0.6, -2.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.32, -0.05, -0.02, -0.5, -2.3, -0.2, -1.7, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.42, -0.05, 0.2, -0.6, -2.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.5, -0.05, -0.02, -0.5, -2.3, -0.2, -1.7, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.65, -0.1, -0.22, -2.6, -0.4, -0.2, -1.6, -0.2, 0.2, 0.15, 0.1, 5.0],
+		[0.82, -0.08, -0.15, -2.5, -0.5, -0.2, -1.6, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Minstrel Step: knee lifts left and right with swinging arms, a flourish
+	"minstrel": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.08, -0.05, -0.8, -1.4, 0.5, -1.6, -1.2, 1.4, 0.15, 0.05, 4.0],
+		[0.24, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.36, 0.04, 0.08, 0.45, -1.2, -0.7, -1.4, -0.05, 0.05, -0.9, 1.4, 4.0],
+		[0.48, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.6, -0.08, -0.05, -0.8, -1.4, 0.5, -1.6, -1.2, 1.4, 0.15, 0.05, 4.0],
+		[0.72, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.86, -0.12, -0.25, -2.5, -0.6, 0.6, -0.5, -0.35, 0.1, 0.3, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Arena Taunt: both hands beckon the crowd three times, knee up, stamp
+	"taunt": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.22, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.32, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.42, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.52, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.62, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.72, -0.08, -0.05, -2.2, -0.6, -2.0, -0.6, -0.8, 0.9, 0.15, 0.05, 4.0],
+		[0.8, -0.05, 0.05, -2.4, -0.4, -2.2, -0.4, -0.3, 0.1, 0.18, 0.05, 0.0],
+		[0.92, -0.14, -0.2, -2.5, -0.3, -2.3, -0.3, -0.3, 0.1, 0.18, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Banner Wave: the hero's colours raised high and waved, hand on hip
+	"banner": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, -0.05, -0.1, -2.6, -0.15, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.3, -0.1, -0.2, -3.0, -0.05, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.45, -0.05, -0.1, -2.45, -0.2, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.6, -0.1, -0.2, -3.0, -0.05, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.75, -0.05, -0.1, -2.5, -0.2, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.9, -0.08, -0.15, -2.7, -0.1, 0.5, -2.0, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# War Drum: a drum at the belt, struck left-right-left-right, then BOOM
+	"drum": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.1, 0.02, 0.1, -0.7, -2.2, -0.3, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.15, 0.04, 0.12, -0.35, -0.9, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.3, 0.04, 0.12, -0.7, -2.2, -0.3, -0.9, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.45, 0.04, 0.12, -0.35, -0.9, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.6, 0.04, 0.12, -0.7, -2.2, -0.3, -0.9, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.7, -0.15, -0.25, -2.4, -1.2, -2.2, -1.2, -0.3, 0.2, 0.2, 0.1, 3.0],
+		[0.76, 0.08, 0.15, -0.35, -0.8, -0.5, -0.8, -0.35, 0.35, 0.25, 0.25, -2.0],
+		[0.9, 0.04, 0.05, -0.8, -1.2, -0.4, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Dragon Roar: crouch, rise with arms flung wide and roar at the sky while a
+	# dragon's shadow spreads its wings behind
+	"dragon": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.2, 0.25, 0.2, 0.35, -1.8, 0.4, -1.9, -0.7, 1.1, 0.1, 0.9, -6.0],
+		[0.34, -0.28, -0.5, -2.2, -0.3, 2.0, 0.2, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.6, -0.3, -0.52, -2.25, -0.35, 2.05, 0.25, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.85, -0.28, -0.48, -2.2, -0.3, 2.0, 0.2, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
 }
 const EMOTE_THROWS := {"coins": [0.19, 0.39, 0.59]}
 ## While an emote plays the weapon stands stuck in the ground in front of the
@@ -2563,6 +2668,9 @@ const STUCK := {
 	"bow": [0.3, 1.0, 75.0],
 }
 var _stuck := false
+var _emo_id := ""     # emote playing now ("" = none): props and effects
+var _emo_k := 0.0
+var _emo_T := 2.0
 var _coin_on := false
 var _coin_throws: Array = []   # [time thrown, hand pos, seed]
 var _coin_t := 0.0
@@ -2582,6 +2690,9 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 		_w("shield", 0.0)
 	if ang.has("cape"):
 		_a("cape", ang["cape"] + 0.06 * sin(time * 1.7))
+	_emo_id = id
+	_emo_k = kk
+	_emo_T = T
 	# coins leave the hand at each throw (drawn by _draw_coins)
 	_coin_on = id == "coins"
 	_coin_t = time
@@ -2698,3 +2809,257 @@ func _place_stuck() -> void:
 	var down := (sz.y - pv.y) * float(st[1]) if absf(wrapf(r, -PI, PI)) < PI * 0.5 else pv.y
 	s.rotation = r
 	s.position = Vector2(float(st[2]) * size, -down * absf(cos(r)))
+
+# ---------------- emote props and effects ----------------
+## Progress 0..1 of an effect that starts at emote k `at` and lasts `dur`
+## seconds, or -1 outside it.
+func _ev(at: float, dur: float) -> float:
+	var age := (_emo_k - at) * _emo_T
+	return age / dur if age >= 0.0 and age < dur else -1.0
+
+func _hand_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.ZERO
+	var s: Sprite2D = parts[fa]["spr"]
+	var info: Dictionary = parts[fa]
+	var ln: float = float(info["size"].y) - float(info["pivot"].y)
+	return s.position + Vector2(-sin(s.rotation), cos(s.rotation)) * ln * 0.9
+
+func _dir_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.DOWN
+	var r: float = parts[fa]["spr"].rotation
+	return Vector2(-sin(r), cos(r))
+
+func _part_pos(n: String) -> Vector2:
+	return parts[n]["spr"].position if parts.has(n) else Vector2.ZERO
+
+func _head_c() -> Vector2:
+	if not parts.has("head"):
+		return Vector2(0, -height * size * 0.85)
+	var info: Dictionary = parts["head"]
+	var s: Sprite2D = info["spr"]
+	var up := Vector2(sin(s.rotation), -cos(s.rotation))
+	return s.position + up * float(info["size"].y) * 0.45
+
+func _puff(ci: CanvasItem, c: Vector2, q: float, r: float, col := Color(0.92, 0.87, 0.76)) -> void:
+	for k in 4:
+		var a := float(k) / 4.0 * TAU + 0.6
+		var p := c + Vector2(cos(a), sin(a) * 0.6) * r * (0.4 + q * 1.4) + Vector2(0, -r * q)
+		ci.draw_circle(p, r * (0.45 + 0.5 * q), Color(col.r, col.g, col.b, 0.8 * (1.0 - q)))
+
+func _ring(ci: CanvasItem, c: Vector2, q: float, r: float, col: Color, flat := 0.5) -> void:
+	var pts := PackedVector2Array()
+	for k in 25:
+		var a := float(k) / 24.0 * TAU
+		pts.append(c + Vector2(cos(a), sin(a) * flat) * r * (0.3 + q))
+	ci.draw_polyline(pts, Color(col.r, col.g, col.b, col.a * (1.0 - q)), maxf(1.0, 4.0 * size * (1.0 - q)))
+
+func _glint(ci: CanvasItem, c: Vector2, q: float, r: float) -> void:
+	var g := sin(q * PI)
+	var col := Color(1.0, 0.97, 0.75, g)
+	ci.draw_line(c - Vector2(r * g, 0), c + Vector2(r * g, 0), col, 3.0 * size)
+	ci.draw_line(c - Vector2(0, r * g), c + Vector2(0, r * g), col, 3.0 * size)
+	ci.draw_circle(c, r * 0.18 * g, Color(1, 1, 1, g))
+
+func _draw_emote_fx() -> void:
+	var ci := _clang_node
+	var H := height * size
+	match _emo_id:
+		"dust":
+			for at in [0.17, 0.37]:
+				var q := _ev(at, 0.5)
+				if q >= 0.0:
+					_puff(ci, _hand_of("farm_f") + Vector2(H * 0.04, 0), q, H * 0.05)
+			var q2 := _ev(0.6, 0.5)
+			if q2 >= 0.0:
+				_puff(ci, _hand_of("farm_f"), q2, H * 0.05)
+			var q3 := _ev(0.78, 0.45)
+			if q3 >= 0.0:
+				_glint(ci, _head_c() + Vector2(H * 0.06, -H * 0.02), q3, H * 0.07)
+		"herald":
+			var tip := _hand_of("farm_f") + _dir_of("farm_f") * H * 0.03
+			for at in [0.17, 0.66]:
+				var q := _ev(at, 0.5)
+				if q >= 0.0:
+					_glint(ci, tip, q, H * 0.08)
+			var q2 := _ev(0.62, 0.7)
+			if q2 >= 0.0:
+				for k in 6:
+					var a := -PI * 0.5 + (float(k) - 2.5) * 0.35
+					var p := tip + Vector2(cos(a), sin(a)) * H * (0.05 + 0.3 * q2)
+					ci.draw_rect(Rect2(p - Vector2(2, 2) * size, Vector2(4, 4) * size), Color(1.0, 0.85, 0.35, 1.0 - q2))
+		"feast":
+			if _emo_k > 0.06 and _emo_k < 0.94:
+				_drumstick(ci, _hand_of("farm_f"), _dir_of("farm_f"), H)
+			for at in [0.25, 0.42]:
+				var q := _ev(at, 0.6)
+				if q >= 0.0:
+					var m := _head_c() + Vector2(H * 0.07, H * 0.03)
+					for k in 5:
+						var p := m + Vector2((float(k) - 2.0) * H * 0.012 + H * 0.02 * q, H * 0.25 * q * q + H * 0.01 * k * q)
+						ci.draw_rect(Rect2(p, Vector2(3, 3) * size), Color(0.85, 0.55, 0.25, 1.0 - q))
+			var q3 := _ev(0.62, 0.5)
+			if q3 >= 0.0:
+				_glint(ci, _hand_of("farm_f") + _dir_of("farm_f") * H * 0.1, q3, H * 0.07)
+		"minstrel":
+			for at in [0.1, 0.34, 0.58, 0.84]:
+				var q := _ev(at, 0.9)
+				if q >= 0.0:
+					var p := _head_c() + Vector2(H * (0.08 + 0.05 * sin(q * 9.0)), -H * (0.08 + 0.3 * q))
+					_note(ci, p, H * 0.07, Color(1.0, 0.86, 0.4, 1.0 - q))
+			for at in [0.24, 0.48, 0.72]:
+				var q := _ev(at, 0.35)
+				if q >= 0.0:
+					_puff(ci, Vector2(_part_pos("thigh_f").x, -H * 0.02), q, H * 0.035)
+		"taunt":
+			var q := _ev(0.8, 0.5)
+			if q >= 0.0:
+				_puff(ci, Vector2(_hand_of("shin_f").x, -H * 0.02), q, H * 0.06)
+				_ring(ci, Vector2(_hand_of("shin_f").x, 0.0), q, H * 0.25, Color(1.0, 0.9, 0.6, 0.8), 0.25)
+			for at in [0.22, 0.42, 0.62]:
+				var q2 := _ev(at, 0.3)
+				if q2 >= 0.0:
+					_glint(ci, _hand_of("farm_f"), q2, H * 0.04)
+		"banner":
+			if _emo_k > 0.06 and _emo_k < 0.92:
+				_banner(ci, _hand_of("farm_f"), _dir_of("farm_f"), H)
+		"drum":
+			var dc := _drum_c(H)
+			for at in [0.15, 0.3, 0.45, 0.6]:
+				var q := _ev(at, 0.4)
+				if q >= 0.0:
+					_ring(ci, dc + Vector2(0, -H * 0.06), q, H * 0.2, Color(1.0, 0.85, 0.5, 0.9), 0.35)
+			var qb := _ev(0.76, 0.7)
+			if qb >= 0.0:
+				_ring(ci, dc, qb, H * 0.6, Color(1.0, 0.75, 0.35, 1.0), 0.4)
+				_ring(ci, dc, minf(1.0, qb * 1.4), H * 0.35, Color(1.0, 1.0, 0.85, 0.9), 0.4)
+				_puff(ci, Vector2(dc.x - H * 0.1, -H * 0.02), qb, H * 0.07)
+				_puff(ci, Vector2(dc.x + H * 0.15, -H * 0.02), qb, H * 0.07)
+		"dragon":
+			var m := _head_c() + Vector2(H * 0.05, -H * 0.06)
+			for at in [0.36, 0.48, 0.6, 0.72]:
+				var q := _ev(at, 0.6)
+				if q >= 0.0:
+					_ring(ci, m, q, H * 0.4, Color(1.0, 0.55, 0.25, 0.8), 0.7)
+
+## Behind the body: the drum and the dragon's shadow.
+func _draw_back() -> void:
+	if _emo_id == "":
+		return
+	var ci := _back_node
+	var H := height * size
+	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
+		var c := _drum_c(H)
+		var w := H * 0.2
+		var h := H * 0.17
+		var out := Color("#2a160c")
+		var hit := 0.0
+		for at in [0.15, 0.3, 0.45, 0.6, 0.76]:
+			var q := _ev(at, 0.15)
+			if q >= 0.0:
+				hit = maxf(hit, 1.0 - q)
+		var sq := 1.0 - 0.06 * hit
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.5 - 2 * size, -h * sq - 2 * size), Vector2(w + 4 * size, h * sq + 4 * size)), out)
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.5, -h * sq), Vector2(w, h * sq)), Color("#9a3b1f"))
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.5, -h * sq), Vector2(w * 0.25, h * sq)), Color("#b9542c"))
+		# rope zigzag
+		var pts := PackedVector2Array()
+		for k in 7:
+			pts.append(c + Vector2(-w * 0.5 + w * float(k) / 6.0, -h * sq * (0.2 if k % 2 == 0 else 0.8)))
+		ci.draw_polyline(pts, Color("#f0d9a0"), 2.5 * size)
+		# rims and the drum head on top
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.55, -h * sq - 3 * size), Vector2(w * 1.1, 5 * size)), Color("#d9a441"))
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.55, -3 * size), Vector2(w * 1.1, 5 * size)), Color("#d9a441"))
+		ci.draw_rect(Rect2(c + Vector2(-w * 0.45, -h * sq - 7 * size), Vector2(w * 0.9, 4 * size)), Color(1.0, 0.93, 0.78).lerp(Color.WHITE, hit))
+	if _emo_id == "dragon":
+		var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+		if a > 0.0:
+			_dragon_shadow(ci, Vector2(-H * 0.12, -H * 0.62), H, a)
+
+func _drum_c(H: float) -> Vector2:
+	var hip := _part_pos("thigh_f")
+	return Vector2(hip.x + H * 0.2, hip.y + H * 0.17)
+
+## A roast drumstick held in the hand, along the forearm.
+func _drumstick(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
+	var d := dir.normalized()
+	var n := Vector2(-d.y, d.x)
+	var bone := hand - d * H * 0.02
+	var meat := hand + d * H * 0.06
+	ci.draw_line(bone - d * H * 0.03, bone + d * H * 0.03, Color("#3a2414"), 7.0 * size)
+	ci.draw_line(bone - d * H * 0.03, bone + d * H * 0.03, Color("#f4ead2"), 4.0 * size)
+	ci.draw_circle(bone - d * H * 0.035 + n * H * 0.008, H * 0.012, Color("#f4ead2"))
+	ci.draw_circle(bone - d * H * 0.035 - n * H * 0.008, H * 0.012, Color("#f4ead2"))
+	ci.draw_circle(meat, H * 0.048, Color("#3a2414"))
+	ci.draw_circle(meat, H * 0.042, Color("#a8501f"))
+	ci.draw_circle(meat + d * H * 0.012 - n * H * 0.012, H * 0.02, Color("#d9823a"))
+
+## A banner on a pole: the pole runs along the raised forearm, the cloth flaps.
+func _banner(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
+	var d := dir.normalized()
+	var bot := hand - d * H * 0.12
+	var top := hand + d * H * 0.5
+	ci.draw_line(bot, top, Color("#2a160c"), 6.0 * size)
+	ci.draw_line(bot, top, Color("#8a5a2b"), 3.5 * size)
+	ci.draw_circle(top, 5.0 * size, Color("#d9a441"))
+	# cloth hangs from the top, trailing back and waving
+	var n := Vector2(-d.y, d.x)
+	if n.x > 0.0:
+		n = -n
+	var L := H * 0.3
+	var W := H * 0.2
+	var t := _emo_k * _emo_T
+	var up := PackedVector2Array()
+	var dn := PackedVector2Array()
+	for k in 9:
+		var f := float(k) / 8.0
+		var wv := sin(t * 9.0 - f * 5.0) * H * 0.035 * f
+		var base := top - d * H * 0.03 + n * L * f
+		up.append(base + d * wv)
+		dn.append(base - d * (W - wv * 0.6) + d * wv)
+	var poly := PackedVector2Array(up)
+	var rev := dn.duplicate()
+	rev.reverse()
+	poly.append_array(rev)
+	ci.draw_colored_polygon(poly, Color("#a3202a"))
+	ci.draw_polyline(up, Color("#d9a441"), 3.0 * size)
+	ci.draw_polyline(dn, Color("#d9a441"), 3.0 * size)
+	# a simple gold crown in the middle of the cloth
+	var c := (up[4] + dn[4]) * 0.5
+	var s := H * 0.05
+	var crown := PackedVector2Array([c + Vector2(-s, s * 0.6), c + Vector2(-s, -s * 0.4), c + Vector2(-s * 0.5, 0), c + Vector2(0, -s * 0.7),
+		c + Vector2(s * 0.5, 0), c + Vector2(s, -s * 0.4), c + Vector2(s, s * 0.6)])
+	ci.draw_colored_polygon(crown, Color("#f2c14e"))
+
+## A music note (for Minstrel Step).
+func _note(ci: CanvasItem, p: Vector2, s: float, col: Color) -> void:
+	ci.draw_circle(p, s * 0.45, col)
+	ci.draw_line(p + Vector2(s * 0.4, 0), p + Vector2(s * 0.4, -s * 1.6), col, 2.5 * size)
+	ci.draw_line(p + Vector2(s * 0.4, -s * 1.6), p + Vector2(s * 1.1, -s * 1.1), col, 2.5 * size)
+
+## The dragon's shadow behind the roaring hero: wings spread, head raised,
+## glowing eyes. Original silhouette, dark crimson and see-through.
+func _dragon_shadow(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
+	var spread := smoothstep(0.0, 1.0, a)
+	var t := _emo_k * _emo_T
+	var flap := sin(t * 5.0) * 0.08
+	var col := Color(0.3, 0.02, 0.06, 0.62 * a)
+	var rim := Color(1.0, 0.4, 0.15, 0.45 * a)
+	H *= 0.85
+	for sd in [-1.0, 1.0]:
+		var root := c + Vector2(sd * H * 0.08, 0)
+		var tipv := Vector2(sd * cos(0.55 + flap), -sin(0.55 + flap)) * H * 0.95 * spread
+		var wing := PackedVector2Array([root, root + tipv * 0.45 + Vector2(0, -H * 0.18), root + tipv,
+			root + tipv * 0.82 + Vector2(0, H * 0.22), root + tipv * 0.6 + Vector2(0, H * 0.12),
+			root + tipv * 0.42 + Vector2(0, H * 0.3), root + tipv * 0.22 + Vector2(0, H * 0.18), root + Vector2(0, H * 0.32)])
+		ci.draw_colored_polygon(wing, col)
+		var edge := PackedVector2Array([root, root + tipv * 0.45 + Vector2(0, -H * 0.18), root + tipv])
+		ci.draw_polyline(edge, rim, 3.0 * size)
+	# body, long neck and horned head
+	var body := PackedVector2Array([c + Vector2(-H * 0.14, H * 0.1), c + Vector2(-H * 0.1, -H * 0.15), c + Vector2(H * 0.04, -H * 0.3),
+		c + Vector2(H * 0.14, -H * 0.5), c + Vector2(H * 0.3, -H * 0.6), c + Vector2(H * 0.36, -H * 0.55), c + Vector2(H * 0.24, -H * 0.46),
+		c + Vector2(H * 0.14, -H * 0.24), c + Vector2(H * 0.14, H * 0.12)])
+	ci.draw_colored_polygon(body, col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(H * 0.25, -H * 0.6), c + Vector2(H * 0.2, -H * 0.72), c + Vector2(H * 0.29, -H * 0.62)]), col)
+	ci.draw_circle(c + Vector2(H * 0.3, -H * 0.575), H * 0.012, Color(1.0, 0.85, 0.3, a))
