@@ -144,8 +144,7 @@ func _draw() -> void:
 		var f := 1.0 - (t - SHAKE) / 0.2
 		draw_circle(_mouth(), s * (10.0 + 30.0 * (1.0 - f)), Color(1, 1, 0.9, 0.7 * f))
 	for cn in coins:
-		var w := absf(cos(cn["r"])) * 2.0 * s + s
-		draw_rect(Rect2(cn["p"] - Vector2(w, 2.0 * s) * 0.5, Vector2(w, 2.0 * s)), GOLD if int(cn["r"] * 3.0) % 2 == 0 else GOLD_L)
+		Rig._coin_frame(self, cn["p"], 5.0 * s, int(cn["r"] * 2.0))
 	# rewards in flight: out of the mouth, up in an arc, down onto the slot
 	var inv := get_global_transform().affine_inverse()
 	for i in targets.size():

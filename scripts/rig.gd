@@ -143,6 +143,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		_cut_hands(id, tex)
 	_add_smear()
 	_clang_node = Node2D.new()
+	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_clang_node)
 	_clang_node.draw.connect(_draw_clang)
 
@@ -2614,12 +2615,18 @@ func _draw_coins() -> void:
 			var p: Vector2 = c[1] + Vector2(cos(a), sin(a)) * sp * dt + Vector2(0.0, 1800.0 * size * dt * dt)
 			if p.y > 0.0:
 				continue
-			var spin := absf(cos(dt * 14.0 + i))
-			var w := (6.0 + 20.0 * spin) * size
-			var h := 26.0 * size
-			var gold := Color("#f2c14e") if i % 3 else Color("#fff1a8")
-			_clang_node.draw_rect(Rect2(p - Vector2(w, h) * 0.5, Vector2(w, h)), Color("#7a4a12"))
-			_clang_node.draw_rect(Rect2(p - Vector2(w - 2.0 * size, h - 2.0 * size) * 0.5, Vector2(w - 2.0 * size, h - 2.0 * size)), gold)
+			var fr := int(dt * 16.0 + i * 1.7) % 6
+			_coin_frame(_clang_node, p, 28.0 * size, fr)
+
+## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
+## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
+const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
+const COIN_SPIN := [0, 1, 2, 3, 2, 1]
+
+static func _coin_frame(ci: CanvasItem, p: Vector2, h: float, fr: int) -> void:
+	var f: int = COIN_SPIN[fr % COIN_SPIN.size()]
+	var w := h / 37.0 * 40.0
+	ci.draw_texture_rect_region(COIN_TEX, Rect2(p - Vector2(w, w) * 0.5, Vector2(w, w)), Rect2(f * 40, 0, 40, 40))
 
 ## The weapon stuck in the ground ahead of the feet (ground = y 0).
 func _place_stuck() -> void:
