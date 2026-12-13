@@ -21,6 +21,7 @@ var arena_mode := false
 var round_no := 1
 var wins_p := 0
 var wins_e := 0
+var intro_on := false    # the hero's Arena entrance clip is playing
 var fight_at := 0.0       # the fighters may act from this time (intro / round banners)
 var round_break := false  # between rounds: nobody acts
 var arena_ui: Control
@@ -188,8 +189,25 @@ func start(foe: Dictionary) -> void:
 	round_break = false
 	fight_at = t
 	if arena_mode:
-		fight_at = t + 2.6
-		_arena_intro()
+		var hc := String(p["cls"])
+		if HeroIntro.has_intro(hc):
+			# the hero's own entrance clip first, then the VS screen
+			fight_at = t + 9999.0
+			intro_on = true
+			var lay := CanvasLayer.new()
+			lay.layer = 20  # above the HUD (10), under settings and ads
+			add_child(lay)
+			var hi := HeroIntro.new()
+			lay.add_child(hi)
+			hi.setup(hc, String(p["name"]), font)
+			hi.done.connect(func():
+				lay.queue_free()
+				intro_on = false
+				fight_at = t + 2.6
+				_arena_intro())
+		else:
+			fight_at = t + 2.6
+			_arena_intro()
 	# each duel ground has its own wind, blowing one way or the other
 	Rig.wind = float(backdrop.get("wind", 0.2)) * (1.0 if randf() < 0.5 else -1.0)
 	queue_redraw()

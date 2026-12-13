@@ -6299,7 +6299,14 @@ func _autotest(shots: bool) -> void:
 	await _shot("16_arena", shots)
 	var before_used := int(Meta.arena()["used"])
 	start_arena(Meta.ARENA_SIZE)
-	# the VS intro, then the round banner and clock
+	# the hero's entrance clip, then the VS intro, the round banner and clock
+	if battle.intro_on:
+		await get_tree().create_timer(2.6).timeout
+		await _shot("16a_arena_entrance", shots)
+		var gi := 0
+		while battle.intro_on and gi < 400:
+			await get_tree().process_frame
+			gi += 1
 	await get_tree().create_timer(0.9).timeout
 	await _shot("16b_arena_vs", shots)
 	await get_tree().create_timer(2.4).timeout
