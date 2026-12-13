@@ -4574,7 +4574,6 @@ var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 1
 func _tr_art_offer(pid: String) -> Control:
 	var it := Treasury.item(pid)
 	var key := Treasury.key_of(pid)
-	var pack := String(it["kind"]) == "pack"
 	var owned := Store.owns(pid)
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(0, 150)
@@ -4601,15 +4600,7 @@ func _tr_art_offer(pid: String) -> Control:
 	if not (tr_card_anim and CARD_ANIM.has(key)):
 		var shine: Control = GOLD_SHINE.new()
 		card.add_child(shine)
-	if pack and not owned:
-		var full := Treasury.pack_full_price(key)
-		var now := String(Store.price(pid)).trim_prefix("$").to_float()
-		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
-		if save > 0:
-			var rb := _tr_save_ribbon(save)
-			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			rb.position = Vector2(-104, 12)
-			card.add_child(rb)
+	# the discount badge is painted into Yahya's card art, so none is added here
 	_ignore_mouse(card)
 	var worn := Treasury.worn_leader() == key
 	var pb: Button
