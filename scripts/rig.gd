@@ -2830,6 +2830,9 @@ func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -
 
 ## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
 ## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
+const DRAGON_TEX := preload("res://assets/art/fx/dragon_spirit.png")
+const ROAR_TEX := preload("res://assets/art/fx/roar_arcs.png")
+const EMBER_TEX := preload("res://assets/art/fx/embers.png")
 const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
 const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
@@ -3070,11 +3073,32 @@ func _draw_emote_fx() -> void:
 				_puff(ci, Vector2(dc.x - H * 0.1, -H * 0.02), qb, H * 0.07)
 				_puff(ci, Vector2(dc.x + H * 0.15, -H * 0.02), qb, H * 0.07)
 		"dragon":
-			var m := _head_c() + Vector2(H * 0.05, -H * 0.06)
+			if _emo_k > 0.32 and _emo_k < 0.86:
+				_laugh_face(ci)
+			# roar waves (Gemini arcs) fly from the mouth, up toward the sky
+			var m := _head_c() + Vector2(H * 0.06, -H * 0.05)
+			var dir := Vector2(cos(-0.75), sin(-0.75))
 			for at in [0.36, 0.48, 0.6, 0.72]:
-				var q := _ev(at, 0.6)
+				var q := _ev(at, 0.55)
 				if q >= 0.0:
-					_ring(ci, m, q, H * 0.4, Color(1.0, 0.55, 0.25, 0.8), 0.7)
+					for j in 3:
+						var qj := q - 0.12 * j
+						if qj < 0.0:
+							continue
+						var p := m + dir * H * (0.12 + 0.5 * qj)
+						var sc := (0.22 + 0.5 * qj) * H / 140.0
+						_tex_cell(ci, ROAR_TEX, j, 3, p, dir.angle(), sc, 0.9 * (1.0 - qj))
+			# embers drift up around the hero and the dragon
+			if _emo_k > 0.3 and _emo_k < 0.95:
+				var t := _emo_k * _emo_T
+				for i in 16:
+					var h := fmod(absf(sin(float(i) * 12.9898) * 43758.5453), 1.0)
+					var h2 := fmod(h * 7.31, 1.0)
+					var life := fmod(t * (0.6 + 0.5 * h2) + h, 1.0)
+					var p := Vector2((h - 0.5) * H * 1.3, -H * (0.15 + 0.2 * h2) - life * H * 0.75)
+					p.x += sin(t * 3.0 + float(i)) * H * 0.03
+					var fade := minf(1.0, (_emo_k - 0.3) / 0.06) * minf(1.0, (0.95 - _emo_k) / 0.08)
+					_tex_cell(ci, EMBER_TEX, i % 8, 8, p, 0.0, size * (1.2 + 0.8 * h2), (1.0 - life) * fade)
 
 ## Behind the body: the drum and the dragon's shadow.
 func _draw_back() -> void:
@@ -3104,7 +3128,7 @@ func _draw_back() -> void:
 	if _emo_id == "dragon":
 		var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
 		if a > 0.0:
-			_dragon_shadow(ci, Vector2(-H * 0.12, -H * 0.62), H, a)
+			_dragon_spirit(ci, Vector2(-H * 0.06, -H * 0.98), H, a)
 
 ## Where the drum stands (bottom centre). The drum head is placed so the
 ## fists land exactly on the middle of the skin: _fit_drum measured where the
@@ -3246,6 +3270,41 @@ func _note(ci: CanvasItem, p: Vector2, s: float, col: Color) -> void:
 
 ## The dragon's shadow behind the roaring hero: wings spread, head raised,
 ## glowing eyes. Original silhouette, dark crimson and see-through.
+## One cell of a horizontal strip texture, centred at p, rotated and scaled.
+func _tex_cell(ci: CanvasItem, tex: Texture2D, i: int, n: int, p: Vector2, rot: float, sc: float, a: float) -> void:
+	if a <= 0.0:
+		return
+	var cw := float(tex.get_width()) / float(n)
+	var ch := float(tex.get_height())
+	ci.draw_set_transform(p, rot, Vector2(sc, sc))
+	ci.draw_texture_rect_region(tex, Rect2(-cw * 0.5, -ch * 0.5, cw, ch), Rect2(cw * float(i), 0, cw, ch), Color(1, 1, 1, a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Yahya's flame spirit dragon (Gemini art) rising behind the roaring hero:
+## it swells in, its wings beat (the outer grid columns lift and fall) and
+## it breathes with a slow glow.
+func _dragon_spirit(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
+	var t := _emo_k * _emo_T
+	var grow := lerpf(0.55, 1.0, smoothstep(0.0, 1.0, a))
+	var w := H * 1.25 * grow
+	var h := w * float(DRAGON_TEX.get_height()) / float(DRAGON_TEX.get_width())
+	var flap := sin(t * 5.5) * H * 0.07
+	var glow := 0.8 + 0.2 * sin(t * 3.0)
+	var NU := 10
+	var NV := 6
+	for i in NU:
+		for j in NV:
+			var uvs := PackedVector2Array([Vector2(float(i) / NU, float(j) / NV), Vector2(float(i + 1) / NU, float(j) / NV),
+				Vector2(float(i + 1) / NU, float(j + 1) / NV), Vector2(float(i) / NU, float(j + 1) / NV)])
+			var pts := PackedVector2Array()
+			var cols := PackedColorArray()
+			for uv in uvs:
+				var side := maxf(0.0, absf(uv.x - 0.5) - 0.14) / 0.36
+				var lift := -flap * side * side * (1.0 - uv.y * 0.6)
+				pts.append(c + Vector2((uv.x - 0.5) * w, (uv.y - 0.35) * h + lift))
+				cols.append(Color(glow + 0.2, glow, glow, 0.9 * a))
+			ci.draw_polygon(pts, cols, uvs, DRAGON_TEX)
+
 func _dragon_shadow(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
 	var spread := smoothstep(0.0, 1.0, a)
 	var t := _emo_k * _emo_T
