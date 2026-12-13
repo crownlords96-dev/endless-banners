@@ -463,6 +463,16 @@ func _draw_arrow() -> void:
 	var up := c.y - r < 100.0
 	var tip := c + (Vector2(0.0, r + 30.0 - d * 24.0) if up else Vector2(0.0, -r - 30.0 + d * 24.0))
 	var rot := PI if up else 0.0
+	# never lay the pointer over the dialog text: point from inside a big target,
+	# or come from below for a small one
+	var br := Rect2(box.position, box.size) if box.visible else Rect2()
+	if not up and br.has_area() and br.intersects(Rect2(tip - Vector2(20.0, 80.0), Vector2(40.0, 80.0))):
+		if rect.has_area() and rect.size.y > 110.0:
+			tip = Vector2(c.x, rect.position.y + 84.0 + d * 24.0)
+		else:
+			up = true
+			rot = PI
+			tip = c + Vector2(0.0, r + 30.0 - d * 24.0)
 	var sq := Vector2(1.0 + bump * 0.22, 1.0 - bump * 0.18)
 	if not pointer_tried:
 		pointer_tried = true
