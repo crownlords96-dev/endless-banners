@@ -202,6 +202,7 @@ func _layout() -> void:
 
 # ---------------- steps ----------------
 func _say(txt: String, tap: bool, tgt := "") -> void:
+	_show_only(tgt)
 	text_lbl.text = txt
 	text_lbl.visible_ratio = 0.0
 	typing = 0.0
@@ -277,6 +278,8 @@ func _skip() -> void:
 
 func _end() -> void:
 	_freeze(false)
+	if pad != null and is_instance_valid(pad):
+		pad.set("only", [])
 	queue_free()
 
 ## Pause the duel while the guide talks (the pad sleeps with it).
@@ -289,6 +292,8 @@ func _freeze(on: bool) -> void:
 	battle.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 func _exit_tree() -> void:
+	if pad != null and is_instance_valid(pad):
+		pad.set("only", [])
 	if frozen and not bool(main.get("battle_paused")):
 		battle.process_mode = Node.PROCESS_MODE_INHERIT
 
@@ -350,6 +355,7 @@ func _tick(delta: float) -> void:
 				if String(e["st"]) == "wind":
 					sub = "now"
 					target = "guard"
+					_show_only("guard")
 					text_lbl.text = "NOW! Tap GUARD!"
 					text_lbl.visible_ratio = 1.0
 			if sub == "now":
@@ -373,6 +379,14 @@ func _tick(delta: float) -> void:
 			timer -= delta
 			if timer <= 0.0:
 				_end()
+
+## Yahya: while the guide explains a control, the pad shows only that control and the
+## menu button, so it stands out. The last step brings every control back.
+func _show_only(tgt: String) -> void:
+	if pad == null:
+		return
+	pad.set("only", [] if step >= 6 else ([tgt] if tgt != "" else ["none"]))
+	pad.queue_redraw()   # the pad sleeps while the duel is paused
 
 # ---------------- pointer ----------------
 func _target_spot() -> Dictionary:

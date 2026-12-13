@@ -19,6 +19,7 @@ var font: Font
 var editing := false         # layout editor: drag controls instead of using them
 var drag_key := ""           # control being moved in the editor
 var drag_id := -2
+var only: Array = []         # tutorial: when set, only these controls (and the menu) are shown and work
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
@@ -99,7 +100,12 @@ func buttons() -> Array:
 	# Yahya: the menu button sits at the top centre, under the two health bars;
 	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
 	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
+	if not only.is_empty() and not editing:
+		return list.filter(func(b): return String(b["a"]) in only or String(b["a"]) == "retreat")
 	return list
+
+func _stick_on() -> bool:
+	return only.is_empty() or editing or "stick" in only
 
 const SKILL_ICON := {"strike": "might", "heavy": "fury", "guard": "ironskin", "slide": "swift", "potion": "mend"}
 
@@ -175,7 +181,7 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 			_release()
 			get_viewport().set_input_as_handled()
 		return
-	if stick_id == -2 and pos.distance_to(stick_pos()) <= R_BASE * 1.5:
+	if stick_id == -2 and _stick_on() and pos.distance_to(stick_pos()) <= R_BASE * 1.5:
 		stick_id = id
 		_set_knob(pos)
 		get_viewport().set_input_as_handled()
@@ -248,7 +254,20 @@ func _draw() -> void:
 	if not editing and (battle == null or _pd().is_empty() or bool(battle.get("over"))):
 		return
 	var dim := 1.0 if _on() else 0.35
-	# joystick
+	if _stick_on():
+		_draw_stick(dim)
+	# energy gems under the Strike button
+	var p: Dictionary = _pd()
+	var en := int(p["en"])
+	var bl: Array = buttons()
+	if not bl.is_empty() and String(bl[0]["a"]) == "strike":
+		var sc0: Vector2 = bl[0]["c"]
+		for i in 5:
+			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
+			_gem(pc, 7.0, i < en, dim)
+	_draw_rest(bl, dim)
+
+func _draw_stick(dim: float) -> void:
 	var c := stick_pos()
 	var held := stick_id != -2
 	var k := knob if held else c
@@ -267,14 +286,8 @@ func _draw() -> void:
 	_rim(k, R_KNOB, a)
 	_fill(k, R_KNOB - 6.0, Color(0.55, 0.33, 0.12, a), Color(0.86, 0.6, 0.25, a))
 	draw_circle(k + Vector2(-4, -5), 4.0, Color(1, 0.95, 0.8, 0.45 * a))
-	# energy gems under the Strike button
-	var p: Dictionary = _pd()
-	var en := int(p["en"])
-	var bl: Array = buttons()
-	var sc0: Vector2 = bl[0]["c"]
-	for i in 5:
-		var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
-		_gem(pc, 7.0, i < en, dim)
+
+func _draw_rest(bl: Array, dim: float) -> void:
 	# buttons
 	for b in bl:
 		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim)
