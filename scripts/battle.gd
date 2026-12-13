@@ -890,11 +890,49 @@ func _draw_arena_ui() -> void:
 		arena_ui.draw_circle(lp, 3.2, Color("#ffd24a") if wins_p > i else Color("#4a3a2a"))
 		arena_ui.draw_circle(rp, 3.2, Color("#ffd24a") if wins_e > i else Color("#4a3a2a"))
 
-## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
+## What the ground of this duel is made of (Yahya: a hit on the ground looks
+## like the ground it lands on). Backdrops.LIST "mat"; boss dungeons are stone.
+const GROUND := {
+	"grass": {"pal": "g_grass", "dust": ["#9a8a5c", "#6a5c3c"], "bits": ["#6fb444", "#3f7a2a", "#6b4a2a"], "crack": "#3b2a18", "glow": "#e9d48a", "puff": 1.0},
+	"sand": {"pal": "g_sand", "dust": ["#e6b980", "#c48a58"], "bits": ["#f0c890", "#b5794a"], "crack": "#8a5a34", "glow": "#ffe2a8", "puff": 1.8},
+	"dirt": {"pal": "g_dirt", "dust": ["#c9a878", "#8f7656"], "bits": ["#e0b24a", "#8f6a3a", "#5a3e22"], "crack": "#4a3018", "glow": "#ffd27a", "puff": 1.2},
+	"stone": {"pal": "g_stone", "dust": ["#b4afb4", "#76727a"], "bits": ["#d2ced2", "#8a868c", "#5a565c"], "crack": "#26242a", "glow": "#fff2c0", "puff": 0.8, "sparks": true},
+	"snow": {"pal": "g_snow", "dust": ["#f4f8ff", "#c8d6ee"], "bits": ["#ffffff", "#dce8ff", "#a8c4f0"], "crack": "#6f86b8", "glow": "#e8f4ff", "puff": 1.6},
+}
+func _ground() -> Dictionary:
+	if bool(e.get("boss", false)) or backdrop.is_empty():
+		return GROUND["stone"]
+	return GROUND.get(String(backdrop.get("mat", "dirt")), GROUND["dirt"])
+
+## A heavy blow into the ground at g: a puff of its dust, chunks of it
+## thrown up (grass and clods, sand, straw, stone chips, snow), sparks off stone.
+func _ground_burst(g: Vector2, power: float) -> void:
+	var gd := _ground()
+	var puff := float(gd["puff"])
+	var bits: Array = gd["bits"]
+	for side in [-1.0, 1.0]:
+		for i in int(10.0 * power * puff):
+			sparks.append({"p": Vector2(g.x + randf_range(-3, 3), g.y), "v": Vector2(side * randf_range(0.4, 2.2), randf_range(-1.4, -0.2) * (0.7 + 0.3 * puff)), "l": randi_range(16, 30), "c": Color(gd["dust"][i % 2])})
+		for i in int(5.0 * power):
+			sparks.append({"p": Vector2(g.x + randf_range(-2, 2), g.y - 1.0), "v": Vector2(side * randf_range(0.5, 1.8), randf_range(-3.2, -1.4)), "l": randi_range(22, 34), "c": Color(bits[i % bits.size()]), "s": 2})
+	if bool(gd.get("sparks", false)):
+		for i in int(10.0 * power):
+			var a := randf_range(-PI * 0.95, -PI * 0.05)
+			var sp := randf_range(1.5, 3.5)
+			sparks.append({"p": g, "v": Vector2(cos(a), sin(a)) * sp, "l": randi_range(8, 16), "c": Color("#fff6c8") if i % 2 else Color("#ffc23a")})
+
+## Small bursts of the ground running along the floor from g to x.
+func _ground_ripple(g: Vector2, x: float) -> void:
+	for j in range(1, 5):
+		await _wait(0.05)
+		_ground_burst(Vector2(lerpf(g.x, x, j / 4.0), g.y), 0.35)
+
+## Dust puffs in the ground's colours kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
 	var pos := _upos(u)
+	var gd := _ground()
 	for i in n:
-		sparks.append({"p": Vector2(pos.x + randf_range(-4, 4), pos.y - 1.0), "v": Vector2(dir * randf_range(0.3, 1.4), randf_range(-0.9, -0.2)), "l": randi_range(14, 24), "c": Color("#c9a878") if i % 3 else Color("#8f7656")})
+		sparks.append({"p": Vector2(pos.x + randf_range(-4, 4), pos.y - 1.0), "v": Vector2(dir * randf_range(0.3, 1.4), randf_range(-0.9, -0.2)), "l": randi_range(14, 24), "c": Color(gd["dust"][0]) if i % 3 else Color(gd["dust"][1])})
 
 ## Spawn a pixel effect on a unit. at: "chest" or "feet".
 func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
@@ -1554,11 +1592,14 @@ const LEAP_T := 1.5
 const LEAP_TIP := 30.0  # game px (/ _sc) from the feet to where the point lands
 func _leap_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
 	var sc := _sc()
-	var pal := String(mv["fx"])
 	var col := "#" + Moves.color(String(mv["id"])).to_html(false)
 	var dir := _dir_to(a, tg)
 	a["face"] = dir
 	a["mp"] = {"n": "leap", "t0": t, "d": LEAP_T}
+	var rig = _rig_of(a)
+	if rig != null:
+		var gd := _ground()
+		rig.crack = [Color(gd["crack"]), Color(gd["glow"])]
 	Sfx.play("dodge")
 	await _wait(LEAP_T * 0.16)
 	if tg["hp"] <= 0 or a["hp"] <= 0:
@@ -1584,11 +1625,11 @@ func _leap_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 	var g := Vector2(tip.x, _upos(a).y - sc)
 	_fx_at("ring", g, {"c": col})
 	_fx_at("burst", g, {"c": col})
-	for side in [-1.0, 1.0]:
-		for i in 9:
-			sparks.append({"p": Vector2(g.x + randf_range(-3, 3), g.y), "v": Vector2(side * randf_range(0.6, 2.2), randf_range(-1.6, -0.3)), "l": randi_range(16, 28), "c": Color("#c9a878") if i % 3 else Color("#8f7656")})
+	_ground_burst(g, 1.0)
 	if tg["hp"] > 0:
-		_fx_at("wave", g, {"pal": pal, "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
+		# the ground itself heaves and rolls to the foe, throwing up its own debris
+		_fx_at("wave", g, {"pal": String(_ground()["pal"]), "dir": dir, "to": Vector2(float(tg["x"]) - g.x, _upos(tg).y - sc - g.y) / sc})
+		_ground_ripple(g, float(tg["x"]))
 		if _move_hits(a, tg, mv):
 			var r := _dmg(a, tg, mult, true)
 			_impact(tg, r)
@@ -2719,7 +2760,8 @@ func _draw_units() -> void:
 			continue
 		_draw_arrow(ar)
 	for sp in sparks:
-		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+		var ss := float(sp.get("s", 1))
+		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), ss, ss), sp["c"])
 
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
 const ARROW_STICK := 0.4

@@ -2613,6 +2613,7 @@ const LEAP_HIT := 0.58
 const LEAP_H := 170.0                  # rig px at the top of the jump (about half the hero)
 var _lk := -1.0                        # where Sky Plunge is (k), -1 = not playing
 var _leap_t: Array = []                # tip path while it falls
+var crack: Array = [Color(0.3, 0.2, 0.1), GOLD_HI]  # crack colours of this ground (battle.GROUND)
 
 func _leap(k: float) -> Vector2:
 	_lk = k
@@ -2672,5 +2673,7 @@ func _draw_leap() -> void:
 					var nx: float = tip.x + side * reach * f
 					var ny: float = tip.y + (float(c) - 1.0) * ln * 0.02 * f + (_rnd(float(c * 7 + j) + side) - 0.5) * ln * 0.03
 					var np := Vector2(nx, ny)
-					_layer.draw_line(p, np, Color(GOLD_HI if c == 1 else GOLD, a * (0.9 - 0.2 * f)), w * (1.6 - f), true)
+					# the crack in the ground's own dark, a thin glow running along it
+					_layer.draw_line(p, np, Color(crack[0], a * (0.95 - 0.2 * f)), w * (2.4 - f), true)
+					_layer.draw_line(p, np, Color(crack[1], a * (0.7 - 0.2 * f) * (1.0 if c == 1 else 0.6)), w * (1.0 - 0.4 * f), true)
 					p = np
