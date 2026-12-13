@@ -109,6 +109,8 @@ func _ready() -> void:
 		_smith_shots()
 	elif "--shop-shots" in args:
 		_shop_shots()
+	elif "--skills-shots" in args:
+		_skills_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -600,6 +602,7 @@ func set_view(v: String) -> void:
 				v_quests.call_deferred()
 			_maybe_smith_lesson()
 			_maybe_shop_lesson()
+			_maybe_skills_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -610,6 +613,16 @@ func set_view(v: String) -> void:
 func _maybe_smith_lesson() -> void:
 	var st: GDScript = load("res://scripts/smith_tutorial.gd")
 	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Shop lesson, the first free talent point gets the Skills lesson once (scripts/skills_tutorial.gd).
+func _maybe_skills_lesson() -> void:
+	var st: GDScript = load("res://scripts/skills_tutorial.gd")
+	if not st.should_run_skills(self):
 		return
 	for c in get_children():
 		if c.get_script() == st:
@@ -5990,6 +6003,47 @@ func _shop_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("SHOP step=", st.get("step") if is_instance_valid(st) else "done", " tut_shop=", Data.S.get("tut_shop", false), " potions=", Data.S["potions"])
+	get_tree().quit()
+
+## The Skills lesson, played through (user://shots/skills_*.png). godot --path . -- --skills-shots
+func _skills_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 3
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("skills_0", true)
+	v_skills()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_2", true)
+	var b: Button = st.call("_find", "learn")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("skills_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("skills_4", true)
+	var bk: Button = st.call("_find", "back")
+	if bk != null:
+		bk.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("SKILLS step=", st.get("step") if is_instance_valid(st) else "done", " tut_skills=", Data.S.get("tut_skills", false), " spent=", Meta.points_spent())
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
