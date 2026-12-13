@@ -89,9 +89,11 @@ func _mk(parts: Array) -> AudioStreamWAV:
 ## trimmed + peak-normalised), 1-3 takes each; play() picks one at random with a small
 ## pitch change so repeated hits never sound the same.
 const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
-	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop"]
+	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop",
+	"coin_clink", "coin_toss"]
 const BANK_VARS := 3
-const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0}
+const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+	"coin_clink": -7.0, "coin_toss": -4.0}
 var bank := {}
 
 func _load_bank() -> void:

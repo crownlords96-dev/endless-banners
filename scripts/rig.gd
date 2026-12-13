@@ -2881,6 +2881,8 @@ var _coin_throws: Array = []   # [time thrown, hand pos, seed]
 var _coin_t := 0.0
 var _coin_pend := false
 var _coin_k := -1.0
+var _coin_prev := 0.0      # _coin_t at the last draw (landing sounds)
+var _clink_at := -9.0
 
 func _emote(id: String, k: float, time: float) -> Vector2:
 	var T: float = EMOTE_T.get(id, 2.0)
@@ -2932,6 +2934,10 @@ func _draw_coins() -> void:
 	if _coin_pend:
 		_coin_pend = false
 		_coin_throws.append([_coin_t, _hand_b(), randi() % 1000])
+		_sfx("coin_toss")
+	if _coin_prev > _coin_t:   # the pose restarted
+		_coin_prev = _coin_t
+	var lands := 0
 	# landed coins stay on the ground for the rest of the scene (Yahya);
 	# clear_coins() takes them away once the reward page is up
 	_coin_throws = _coin_throws.filter(func(c): return _coin_t >= float(c[0]))
@@ -2955,7 +2961,20 @@ func _draw_coins() -> void:
 				var p := h0 + v * dt + Vector2(0.0, 0.5 * g * dt * dt)
 				_coin_frame(_clang_node, p, ch, int(dt * 16.0 + i * 1.7) % 6)
 				continue
+			if _coin_prev < float(c[0]) + tl:
+				lands += 1
 			_coin_land(h0 + v * tl + Vector2(0.0, 0.5 * g * tl * tl), v.x, dt - tl, ch, g, i)
+	# one clink per landing, spaced so a shower rings instead of buzzing
+	if lands > 0 and _coin_t - _clink_at > 0.045:
+		_clink_at = _coin_t
+		_sfx("coin_clink")
+	_coin_prev = _coin_t
+
+## Play a game sound when the Sfx autoload is there (previews run without it).
+func _sfx(n: String) -> void:
+	var s := get_node_or_null("/root/Sfx")
+	if s != null:
+		s.call("play", n)
 
 ## Take the landed coins away (call when the reward page opens).
 func clear_coins() -> void:
