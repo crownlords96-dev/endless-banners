@@ -232,20 +232,8 @@ func _drip_frame(ci: CanvasItem, f: int, q: Vector2, ay: float, a := 1.0) -> voi
 	ci.draw_texture_rect_region(DRIP_TEX, Rect2(pos, Vector2(DRIP_FW, DRIP_FH) * k),
 		Rect2(f * DRIP_FW, 0.0, DRIP_FW, DRIP_FH), Color(1, 1, 1, a))
 
-## Drawn on their own layer above both fighters, so a foe standing close
-## doesn't hide them.
-var _drip_layer: Node2D = null
-
-func _draw_drops() -> void:
-	if _drip_layer == null:
-		_drip_layer = Node2D.new()
-		_drip_layer.z_index = 6
-		_drip_layer.draw.connect(_paint_drops)
-		add_child(_drip_layer)
-	_drip_layer.queue_redraw()
-
 func _paint_drops() -> void:
-	var ci: CanvasItem = _drip_layer
+	var ci: CanvasItem = self
 	var z := maxf(1.0, roundf(_sc()))
 	for d in drops:
 		# the splash plays on top; the puddle it leaves is drawn on the ground
@@ -2226,6 +2214,9 @@ func _draw() -> void:
 		else:
 			_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
+	# blood is always behind the fighters and their effects (Yahya)
+	_draw_puddles()
+	_paint_drops()
 	if SHOW_ZONES:
 		_draw_zones()
 	_draw_units()
@@ -2339,8 +2330,7 @@ func _draw_units() -> void:
 		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
-	_draw_puddles()
-	_draw_drops()
+
 
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
 const ARROW_STICK := 0.4
