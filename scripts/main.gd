@@ -115,6 +115,8 @@ func _ready() -> void:
 		_bag_shots()
 	elif "--armory-shots" in args:
 		_armory_shots()
+	elif "--arena-shots" in args:
+		_arena_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -609,6 +611,7 @@ func set_view(v: String) -> void:
 			_maybe_skills_lesson()
 			_maybe_bag_lesson()
 			_maybe_armory_lesson()
+			_maybe_arena_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -623,6 +626,16 @@ func _maybe_smith_lesson() -> void:
 	for c in get_children():
 		if c.get_script() == st:
 			return
+	add_child(st.new(self))
+
+## The first time the Arena is open, its lesson once, when no other lesson is on (scripts/arena_tutorial.gd).
+func _maybe_arena_lesson() -> void:
+	var st: GDScript = load("res://scripts/arena_tutorial.gd")
+	if not st.should_run_arena(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
 	add_child(st.new(self))
 
 ## After the Shop lesson and a third win, the Armory lesson once, when no other lesson is on (scripts/armory_tutorial.gd).
@@ -6156,6 +6169,35 @@ func _armory_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
+	get_tree().quit()
+
+## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
+func _arena_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["best"] = Meta.ARENA_UNLOCK
+	render_all()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_ctrl") and c.get_script().resource_path.ends_with("arena_tutorial.gd"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("arena_0", true)
+	v_arena()
+	await get_tree().create_timer(2.4).timeout
+	await _shot("arena_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("arena_2", true)
+	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
