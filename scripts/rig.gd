@@ -1007,6 +1007,8 @@ func _place(dx: float, lift: float) -> void:
 		_place_drop(n, _drop[n])
 	if _stuck:
 		_place_stuck()
+		if _emo_id == "banner":
+			_shield_aside()
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
@@ -2846,6 +2848,26 @@ func _place_stuck() -> void:
 		var f := age / PLANT_T
 		s.position.y -= (1.0 - f * f) * height * size * 0.45
 	_clip_ground(s)
+
+## Banner Wave: the shield is set down on its rim, leaning beside the planted
+## sword, so both hands can hold the pole; it is picked up again at the end.
+func _shield_aside() -> void:
+	if not parts.has("shield"):
+		return
+	var info: Dictionary = parts["shield"]
+	var s: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var f := smoothstep(0.03, 0.13, _emo_k) * (1.0 - smoothstep(0.9, 0.99, _emo_k))
+	if f <= 0.0:
+		return
+	var rot := 0.22
+	var c := (sz * 0.5 - pv).rotated(rot)
+	var ground_pos := Vector2((float(STUCK["sword"][2]) + 26.0) * size, -(c.y + sz.y * 0.5 * cos(rot)))
+	# a little hop as it is set down
+	ground_pos.y -= sin(clampf((_emo_k - 0.03) / 0.1, 0.0, 1.0) * PI) * 4.0 * size
+	s.position = s.position.lerp(ground_pos, f)
+	s.rotation = lerp_angle(s.rotation, rot, f)
 
 ## Cut off the part of the stuck weapon that is under the ground (y > 0).
 var _clip_full := Rect2()
