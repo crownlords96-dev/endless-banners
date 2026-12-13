@@ -1195,6 +1195,7 @@ func _place(dx: float, lift: float) -> void:
 		_place_stuck()
 		if _emo_id in ["banner", "drum", "dragon"]:
 			_shield_aside()
+	_shield_back(_stuck and _emo_id == "minstrel")
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
@@ -3088,6 +3089,32 @@ func _shield_aside() -> void:
 	ground_pos.y -= sin(clampf((_emo_k - 0.03) / 0.1, 0.0, 1.0) * PI) * 4.0 * size
 	s.position = s.position.lerp(ground_pos, f)
 	s.rotation = lerp_angle(s.rotation, rot, f)
+
+## Minstrel Step (Yahya): the shield is slung on the back, turned over and
+## drawn behind the body, so it does not hang off the dancing arm.
+var _shield_idx := -1
+func _shield_back(on: bool) -> void:
+	if not parts.has("shield"):
+		return
+	var s: Sprite2D = parts["shield"]["spr"]
+	if on and _shield_idx < 0:
+		_shield_idx = s.get_index()
+		move_child(s, (parts["torso"]["spr"] as Node).get_index())
+	elif not on and _shield_idx >= 0:
+		move_child(s, _shield_idx)
+		_shield_idx = -1
+	if not on:
+		return
+	var sz: Vector2 = parts["shield"]["size"]
+	var pv: Vector2 = parts["shield"]["pivot"]
+	var tz: Vector2 = parts["torso"]["size"]
+	var ts: Sprite2D = parts["torso"]["spr"]
+	var target := _part_pt("torso", Vector2(tz.x * 0.22, tz.y * 0.42))
+	var rot := ts.rotation - 0.35
+	s.scale = Vector2(-1.0, 1.0)
+	s.rotation = rot
+	var q := sz * 0.5 - pv
+	s.position = target - Vector2(-q.x, q.y).rotated(rot)
 
 ## Cut off the part of the stuck weapon that is under the ground (y > 0).
 var _clip_full := Rect2()
