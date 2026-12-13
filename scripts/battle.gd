@@ -528,6 +528,10 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (skill_hit or bool(r["crit"]) or frac > 0.2)
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
+	# phone buzz on heavy blows only; a blow on the hero is felt harder
+	if heavy and tg["hp"] > 0:
+		var hurt_me: bool = tg == p
+		Data.buzz(int(25.0 + frac * 90.0 + (20.0 if r["crit"] else 0.0) + (25.0 if hurt_me else 0.0)), 1.0 if hurt_me or r["crit"] else 0.6)
 	if tg["hp"] > 0:
 		if heavy or frac > 0.06:
 			_hitstop(clampf(0.03 + frac * 0.35 + (0.03 if r["crit"] else 0.0), 0.03, 0.12))
@@ -605,6 +609,7 @@ func _hit_tint(ft: float, dead: float) -> Color:
 ## Killing blow: white flash, heavy shake and a moment of slow motion.
 func _slowmo() -> void:
 	kill_flash = t
+	Data.buzz(140, 1.0)
 	shake = 9.0
 	# close in on the fallen fighter while time crawls
 	var dn: Dictionary = e if e["hp"] <= 0 else p

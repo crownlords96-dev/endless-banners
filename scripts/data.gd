@@ -506,6 +506,14 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+var vib_on := true   # phone vibration on heavy blows (Settings)
+
+## Short phone buzz for a heavy blow. Does nothing on desktop or when the
+## player turned vibration off in Settings.
+func buzz(ms: int, amp := -1.0) -> void:
+	if not vib_on or not OS.has_feature("mobile"):
+		return
+	Input.vibrate_handheld(clampi(ms, 10, 400), amp)
 ## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
 var ctrl := {"swap": false, "pos": {}}
 
@@ -984,7 +992,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "ctrl": ctrl}))
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "vib": vib_on, "ctrl": ctrl}))
 	PlayGames.on_local_saved()
 
 func load_game() -> void:
@@ -997,6 +1005,7 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	sound_on = bool(d.get("sound", true))
+	vib_on = bool(d.get("vib", true))
 	var c = d.get("ctrl")
 	if typeof(c) == TYPE_DICTIONARY:
 		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}

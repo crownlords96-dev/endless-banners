@@ -1533,6 +1533,7 @@ func v_settings() -> void:
 	add(head("Settings"))
 	var r0 := row()
 	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
+	r0.add_child(btn("Vibration: " + ("On" if Data.vib_on else "Off"), _settings_vib, "alt"))
 	add(r0)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
@@ -1550,6 +1551,12 @@ func v_settings() -> void:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+func _settings_vib() -> void:
+	Data.vib_on = not Data.vib_on
+	Data.save_game()
+	Data.buzz(60, 1.0)
 	v_settings()
 
 func _swap_ctrl() -> void:
