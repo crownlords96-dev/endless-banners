@@ -2604,7 +2604,11 @@ func _draw_coins() -> void:
 	if _coin_pend:
 		_coin_pend = false
 		_coin_throws.append([_coin_t, _hand_b(), randi() % 1000])
-	_coin_throws = _coin_throws.filter(func(c): return _coin_t - float(c[0]) < 2.6 and _coin_t >= float(c[0]))
+	# landed coins stay on the ground for the rest of the scene (Yahya);
+	# clear_coins() takes them away once the reward page is up
+	_coin_throws = _coin_throws.filter(func(c): return _coin_t >= float(c[0]))
+	if _coin_throws.size() > 6:
+		_coin_throws = _coin_throws.slice(_coin_throws.size() - 6)
 	var g := 3600.0 * size   # fall acceleration (y grows downward, ground = y 0)
 	var ch := 28.0 * size    # coin height
 	for c in _coin_throws:
@@ -2625,8 +2629,14 @@ func _draw_coins() -> void:
 				continue
 			_coin_land(h0 + v * tl + Vector2(0.0, 0.5 * g * tl * tl), v.x, dt - tl, ch, g, i)
 
+## Take the landed coins away (call when the reward page opens).
+func clear_coins() -> void:
+	_coin_throws.clear()
+	if _clang_node != null:
+		_clang_node.queue_redraw()
+
 ## A coin after it hits the ground: impact sparks and dust, one small bounce,
-## a wobble as it settles flat, then it fades.
+## a wobble as it settles flat, then it stays there.
 func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -> void:
 	var ci := _clang_node
 	var gy := 0.0
@@ -2657,9 +2667,7 @@ func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -
 	var tip := smoothstep(0.0, 0.18, r)
 	var wob := 1.0 + sin(r * 40.0) * 0.12 * maxf(0.0, 1.0 - r / 0.4)
 	var hh := lerpf(ch, ch * 0.32, tip) * wob
-	var fade := 1.0 - smoothstep(0.9, 1.4, r)
-	if fade <= 0.0:
-		return
+	var fade := 1.0
 	var w := ch / 37.0 * 40.0
 	ci.draw_texture_rect_region(COIN_TEX, Rect2(Vector2(x - w * 0.5, gy - hh), Vector2(w, hh)), Rect2(0, 0, 40, 40), Color(1, 1, 1, fade))
 	if r > 0.3 and r < 0.6:
