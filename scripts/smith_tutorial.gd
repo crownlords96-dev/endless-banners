@@ -47,7 +47,7 @@ func _skip() -> void:
 	_end()
 
 func _exit_tree() -> void:
-	pass
+	Sfx.voice(null)
 
 # ---------------- steps ----------------
 func _go(s: int) -> void:

@@ -202,8 +202,9 @@ func _layout() -> void:
 	ribbon.position = Vector2(portrait.position.x - ribbon.size.x + 34.0, box.position.y - ribbon.size.y * 0.55)
 
 # ---------------- steps ----------------
-func _say(txt: String, tap: bool, tgt := "") -> void:
+func _say(txt: String, tap: bool, tgt := "", vo := "") -> void:
 	_show_only(tgt)
+	_voice(txt, vo)
 	text_lbl.text = txt
 	text_lbl.visible_ratio = 0.0
 	typing = 0.0
@@ -225,11 +226,11 @@ func _go(s: int) -> void:
 	var hero := String(Data.S.get("name", "hero"))
 	match s:
 		0:
-			_say("Well met, %s! I am %s, keeper of the Crown Banner. Before you ride on, let me show you how to fight." % [hero, GUIDE_NAME], true)
+			_say("Well met, %s! I am %s, keeper of the Crown Banner. Before you ride on, let me show you how to fight." % [hero, GUIDE_NAME], true, "", "welcome")
 		1:
 			last_pos = Vector2(float(p["x"]), float(p["y"]))
 			moved = 0.0
-			_say("Drag the stick to walk. Step toward %s!" % String(e.get("name", "your foe")), false, "stick")
+			_say("Drag the stick to walk. Step toward %s!" % String(e.get("name", "your foe")), false, "stick", "stick")
 		2:
 			last_cool = _cool("strike")
 			_say("Tap STRIKE to swing your weapon. Hit him 3 times!  (0/3)", false, "strike")
@@ -289,6 +290,17 @@ func _hud_back() -> void:
 	if d is CanvasItem and is_instance_valid(d):
 		d.modulate.a = 1.0
 
+## Sir Alden speaks the line (Higgsfield voice "Gideon", assets/voice/alden/<key>.ogg, made by
+## tools/alden_voice.py). The key is the first 10 hex digits of the text's MD5, or vo for lines
+## that hold a name. Lines without a recording stay silent.
+func _voice(txt: String, vo: String) -> void:
+	var key := vo if vo != "" else txt.md5_text().left(10)
+	var path := "res://assets/voice/alden/%s.ogg" % key
+	if ResourceLoader.exists(path):
+		Sfx.voice(load(path))
+	else:
+		Sfx.voice(null)
+
 func _end() -> void:
 	_hud_back()
 	_freeze(false)
@@ -306,6 +318,7 @@ func _freeze(on: bool) -> void:
 	battle.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 func _exit_tree() -> void:
+	Sfx.voice(null)
 	_hud_back()
 	if pad != null and is_instance_valid(pad):
 		pad.set("only", [])
