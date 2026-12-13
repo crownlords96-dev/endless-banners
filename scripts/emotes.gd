@@ -82,3 +82,17 @@ static func next_day() -> int:
 		if e.has("day") and not has(e["id"]):
 			return int(e["day"])
 	return 0
+
+## Colours of the burst when the hero plants the weapon for a pose: the worn
+## Crown Treasury weapon effect, else the weapon's element, else gold.
+## [bright core, main, deep].
+static func plant_pal(el := "") -> Array:
+	var fx := Treasury.fx_id()
+	if fx != "":
+		var pal := Treasury.fx_pal(fx)
+		var hit := Treasury.fx_hit(fx)
+		return [pal[1] if pal.size() > 1 else Color.WHITE, hit, pal[3] if pal.size() > 3 else hit.darkened(0.3)]
+	if Data.ELEM.has(el):
+		var c := Color(String(Data.ELEM[el]["c"]))
+		return [c.lightened(0.6), c, c.darkened(0.35)]
+	return [Color("#fff6c8"), Color("#ffd24a"), Color("#f28a1e")]

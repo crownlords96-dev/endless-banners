@@ -58,6 +58,7 @@ var _wt := {}        # held items: wanted world angle
 ## side (profile, battle) or front / back (village walk views, see _pose_fb)
 var view := "side"
 var rig_id := ""      # the RigData id this rig was built from
+var plant_pal: Array = []   # emote weapon-plant burst colours (Emotes.plant_pal); empty = gold
 var _sy := {}        # front/back views: part -> height scale (foreshortening)
 var _flat := false   # lying or kneeling: the lowest body point sits on the ground
 var _quiet := false  # no motion smear (falls, deaths)
@@ -2824,6 +2825,11 @@ func _place_stuck() -> void:
 	var down := (sz.y - pv.y) * float(st[1]) if absf(wrapf(r, -PI, PI)) < PI * 0.5 else pv.y
 	s.rotation = r
 	s.position = Vector2(float(st[2]) * size, -down * absf(cos(r)))
+	# a pose starts by driving the weapon down into the ground
+	var age := _emo_k * _emo_T if _emo_id != "" else 1.0
+	if age < PLANT_T:
+		var f := age / PLANT_T
+		s.position.y -= (1.0 - f * f) * height * size * 0.45
 
 # ---------------- emote props and effects ----------------
 ## Progress 0..1 of an effect that starts at emote k `at` and lasts `dur`
@@ -2880,6 +2886,8 @@ func _glint(ci: CanvasItem, c: Vector2, q: float, r: float) -> void:
 func _draw_emote_fx() -> void:
 	var ci := _clang_node
 	var H := height * size
+	if _stuck:
+		_draw_plant(ci, H)
 	match _emo_id:
 		"shrug":
 			if _emo_k > 0.08 and _emo_k < 0.72:
@@ -2972,6 +2980,8 @@ func _draw_back() -> void:
 		return
 	var ci := _back_node
 	var H := height * size
+	if _stuck:
+		_draw_plant_glow(ci, H)
 	if _emo_id == "shrug" and _emo_k > 0.08 and _emo_k < 0.72:
 		_open_palm(ci, "farm_b")
 	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
@@ -3236,3 +3246,89 @@ func _ha(ci: CanvasItem, p: Vector2, q: float, H: float) -> void:
 	ci.draw_string_outline(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0.25, 0.1, 0.05, col.a))
 	ci.draw_string(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---------------- planting the weapon (every emote) ----------------
+const PLANT_T := 0.14   # seconds the weapon takes to drive into the ground
+
+func _plant_cols() -> Array:
+	return plant_pal if plant_pal.size() >= 3 else [Color("#fff6c8"), Color("#ffd24a"), Color("#f28a1e")]
+
+func _plant_pt() -> Vector2:
+	var st: Array = STUCK.get(kind, STUCK["sword"])
+	return Vector2(float(st[2]) * size, 0.0)
+
+## Impact when the weapon bites the ground: flash, a ring on the ground,
+## cracks, sparks flying out, then small embers rising from the spot.
+func _draw_plant(ci: CanvasItem, H: float) -> void:
+	var cols := _plant_cols()
+	var c0: Color = cols[0]
+	var c1: Color = cols[1]
+	var c2: Color = cols[2]
+	var g := _plant_pt()
+	var age := _emo_k * _emo_T - PLANT_T
+	if age < 0.0:
+		# streak above the falling weapon
+		var f := (_emo_k * _emo_T) / PLANT_T
+		ci.draw_line(g + Vector2(0, -H * (0.95 - 0.45 * f)), g + Vector2(0, -H * (0.55 - 0.45 * f)), Color(c0.r, c0.g, c0.b, 0.6), 5.0 * size)
+		return
+	if age < 0.12:
+		var f := 1.0 - age / 0.12
+		ci.draw_circle(g + Vector2(0, -H * 0.03), H * (0.06 + 0.1 * (1.0 - f)), Color(c0.r, c0.g, c0.b, 0.85 * f))
+	if age < 0.6:
+		var q := age / 0.6
+		_ring(ci, g, q, H * 0.45, Color(c1.r, c1.g, c1.b, 0.9), 0.22)
+		_ring(ci, g, minf(1.0, q * 1.6), H * 0.25, Color(c0.r, c0.g, c0.b, 0.9), 0.22)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for i in 22:
+			var a := -PI * 0.5 + rng.randf_range(-1.3, 1.3)
+			var sp := rng.randf_range(0.5, 1.1) * H * 1.6
+			var p := g + Vector2(cos(a), sin(a)) * sp * age + Vector2(0, H * 2.2 * age * age)
+			var col: Color = (c0 if i % 3 == 0 else c1).lerp(c2, q)
+			col.a = 1.0 - q
+			ci.draw_rect(Rect2(p - Vector2(3.5, 3.5) * size, Vector2(7, 7) * size), col)
+	# a column of light shoots up from the spot
+	if age < 0.35:
+		var f := 1.0 - age / 0.35
+		var w := H * 0.07 * f
+		ci.draw_rect(Rect2(g + Vector2(-w, -H * 0.9), Vector2(w * 2.0, H * 0.9)), Color(c1.r, c1.g, c1.b, 0.35 * f))
+		ci.draw_rect(Rect2(g + Vector2(-w * 0.4, -H * 0.9), Vector2(w * 0.8, H * 0.9)), Color(c0.r, c0.g, c0.b, 0.6 * f))
+	# cracks stay a while, then fade
+	var cf := 1.0 - smoothstep(1.2, 1.8, age)
+	if cf > 0.0:
+		var rng2 := RandomNumberGenerator.new()
+		rng2.seed = 31
+		var grow := smoothstep(0.0, 0.15, age)
+		for i in 5:
+			var dx := (float(i) - 2.0) * 0.5 + rng2.randf_range(-0.2, 0.2)
+			var p0 := g + Vector2(0, -2.0 * size)
+			var p1 := p0 + Vector2(dx * H * 0.12, rng2.randf_range(-1.0, 1.5) * size) * grow
+			var p2 := p1 + Vector2(dx * H * 0.07, rng2.randf_range(-1.0, 1.5) * size) * grow
+			ci.draw_polyline(PackedVector2Array([p0, p1, p2]), Color(c2.r * 0.4, c2.g * 0.3, c2.b * 0.3, 0.8 * cf), 2.5 * size)
+			ci.draw_polyline(PackedVector2Array([p0, p1]), Color(c1.r, c1.g, c1.b, 0.7 * cf * (1.0 - smoothstep(0.3, 1.0, age))), 1.5 * size)
+	# embers rising from the spot while the weapon stands
+	for i in 6:
+		var ph := fposmod(age * 0.7 + float(i) / 6.0, 1.0)
+		var x := g.x + sin(float(i) * 2.3 + age * 3.0) * H * 0.05
+		var p := Vector2(x, g.y - H * 0.04 - ph * H * 0.35)
+		var col: Color = c1 if i % 2 == 0 else c0
+		col.a = 0.8 * (1.0 - ph) * smoothstep(0.0, 0.3, age)
+		ci.draw_rect(Rect2(p - Vector2(1.5, 1.5) * size, Vector2(3, 3) * size), col)
+
+## A soft glow on the ground behind the stuck weapon, pulsing.
+func _draw_plant_glow(ci: CanvasItem, H: float) -> void:
+	var age := _emo_k * _emo_T - PLANT_T
+	if age < 0.0:
+		return
+	var cols := _plant_cols()
+	var c1: Color = cols[1]
+	var g := _plant_pt()
+	var pulse := 0.75 + 0.25 * sin(age * 6.0)
+	var a := smoothstep(0.0, 0.1, age) * pulse
+	for k in 4:
+		var r := H * (0.16 - 0.03 * k)
+		var pts := PackedVector2Array()
+		for j in 17:
+			var t := float(j) / 16.0 * TAU
+			pts.append(g + Vector2(cos(t) * r, sin(t) * r * 0.25))
+		ci.draw_colored_polygon(pts, Color(c1.r, c1.g, c1.b, 0.12 * a))

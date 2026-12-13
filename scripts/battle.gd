@@ -1821,6 +1821,8 @@ func _process(delta: float) -> void:
 				var wk := maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T
 				var em := Emotes.equipped()
 				if wk >= 1.0 and em != "" and _win_cls() != "":
+					if s.rig.plant_pal.is_empty():
+						s.rig.plant_pal = Emotes.plant_pal(String(p.get("el", "")))
 					# then the collectible victory pose, played once
 					s.move_pose("emote_" + em, minf(0.999, (wk - 1.0) * Rig.WIN_T / float(Rig.EMOTE_T.get(em, 2.0))), t)
 				else:

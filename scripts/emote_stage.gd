@@ -10,6 +10,7 @@ func _ready() -> void:
 	clip_contents = true
 	rig = Rig.new()
 	rig.build("hero_" + cls)
+	rig.plant_pal = Emotes.plant_pal()
 	add_child(rig)
 
 func show_pose(new_id: String) -> void:
