@@ -107,6 +107,8 @@ func _ready() -> void:
 		_tutorial_shots()
 	elif "--smith-shots" in args:
 		_smith_shots()
+	elif "--shop-shots" in args:
+		_shop_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -597,6 +599,7 @@ func set_view(v: String) -> void:
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
 			_maybe_smith_lesson()
+			_maybe_shop_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -607,6 +610,16 @@ func set_view(v: String) -> void:
 func _maybe_smith_lesson() -> void:
 	var st: GDScript = load("res://scripts/smith_tutorial.gd")
 	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
+
+## After the Smith lesson and a second win, Sir Alden shows the Shop once (scripts/shop_tutorial.gd).
+func _maybe_shop_lesson() -> void:
+	var st: GDScript = load("res://scripts/shop_tutorial.gd")
+	if not st.should_run_shop(self):
 		return
 	for c in get_children():
 		if c.get_script() == st:
@@ -5937,6 +5950,46 @@ func _smith_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("SMITH step=", st.get("step") if is_instance_valid(st) else "done", " tut_smith=", Data.S.get("tut_smith", false), " plus=", Data.S["eq"]["weapon"]["plus"])
+	get_tree().quit()
+
+## The Shop lesson, played through (user://shots/shop_*.png). godot --path . -- --shop-shots
+func _shop_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["potions"] = 1
+	Data.S["inv"].append(Data.mk_item("armor", 1, 0, "knight"))
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_after_buy"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("shop_0", true)
+	_open_shop()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("shop_1", true)
+	var b: Button = st.call("_find", "buy")
+	if b != null:
+		b.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("shop_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SHOP step=", st.get("step") if is_instance_valid(st) else "done", " tut_shop=", Data.S.get("tut_shop", false), " potions=", Data.S["potions"])
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:

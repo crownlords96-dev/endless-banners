@@ -114,7 +114,7 @@ func _process(delta: float) -> void:
 			timer = 0.0
 			return
 		timer += delta
-		if timer < 4.5 and not "--smith-shots" in OS.get_cmdline_user_args():
+		if timer < 4.5 and not _dev_flag() in OS.get_cmdline_user_args():
 			return
 		box.visible = true
 		portrait.visible = true
@@ -131,6 +131,13 @@ func _process(delta: float) -> void:
 	_layout()
 	arrow.queue_redraw()
 	dim.queue_redraw()
+	_check(panel)
+
+func _dev_flag() -> String:
+	return "--smith-shots"
+
+## Moves the lesson on from what the window shows (overridden by other lessons).
+func _check(panel: String) -> void:
 	match step:
 		0:
 			if panel == "smith":
