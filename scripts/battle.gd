@@ -1491,6 +1491,7 @@ func _charge_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) ->
 ## it back across the field with a skid of dust. Yahya's spear idea 1.
 const RUSH_T := 1.3
 const RUSH_PUSH := 22.0
+const RUSH_TIP := 32.0  # game px (/ _sc) from the feet to where the point should land
 func _rush_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> void:
 	var sc := _sc()
 	var pal := String(mv["fx"])
@@ -1500,18 +1501,24 @@ func _rush_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 	a["mp"] = {"n": "rush", "t0": t, "d": RUSH_T}
 	Sfx.play("dodge")
 	_dust(a, -dir, 4)
+	# the point must meet the foe first: the hero ends the run a spear's
+	# length away (tip at the hit pose ~RUSH_TIP game px ahead of the feet),
+	# stepping back in the wind-up if it starts too close
+	var keep := RUSH_TIP * sc
+	if absf(float(tg["x"]) - float(a["x"])) < keep:
+		_move_to(a, Vector2(float(tg["x"]) - dir * keep, float(a["y"])), RUSH_T * 0.2)
 	await _wait(RUSH_T * 0.33)
 	if tg["hp"] <= 0 or a["hp"] <= 0:
 		return
-	# the run: aim where the foe stands now, stop with the point in it
+	# the run: aim where the foe stands now
 	dir = _dir_to(a, tg)
 	a["face"] = dir
 	var run := RUSH_T * (0.62 - 0.33)
-	var stop := Vector2(float(tg["x"]) - dir * maxf(12.0 * sc, _reach(a) * 0.3), float(tg["y"]))
-	if absf(stop.x - float(a["x"])) > 2.0 and signf(stop.x - float(a["x"])) == dir:
-		_move_to(a, stop, run)
 	Sfx.play("dodge")
 	for i in 4:
+		# re-aim each stride: a foe walking in must not end up past the point
+		var stop := Vector2(float(tg["x"]) - dir * keep, float(tg["y"]))
+		_move_to(a, Vector2(lerpf(float(a["x"]), stop.x, 1.0 / float(4 - i)) if i < 3 else stop.x, stop.y), run / 4.0)
 		_dust(a, -dir, 3)
 		await _wait(run / 4.0)
 	await _wait(RUSH_T * 0.04)
@@ -1523,7 +1530,7 @@ func _rush_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> v
 		var r := _dmg(a, tg, mult, true)
 		_impact(tg, r)
 		_fx_at("thrust", _tip(a), {"pal": pal, "short": true, "dir": dir})
-		_fx("burst", tg, {"c": col})
+		_fx_at("burst", _tip(a), {"c": col})
 		if r["d"] > 0 and tg["hp"] > 0:
 			# run through: the foe is shoved back and skids
 			_move_to(tg, Vector2(float(tg["x"]) + dir * RUSH_PUSH * sc, float(tg["y"])), 0.24)
