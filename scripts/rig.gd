@@ -1210,7 +1210,7 @@ func _place(dx: float, lift: float) -> void:
 		_place_stuck()
 		if _emo_id in ["banner", "drum", "dragon"]:
 			_shield_aside()
-	_shield_back(_stuck and _emo_id == "minstrel")
+	_shield_back(_stuck and _emo_id in ["minstrel", "taunt"])
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
