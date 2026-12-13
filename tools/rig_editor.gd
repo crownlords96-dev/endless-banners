@@ -11,8 +11,9 @@ const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_inf
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
 	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
-const VIEW_SCALE := 1.15
-const RIG_AT := Vector2(410, 930)
+const WIN := Vector2(1180, 940)
+const VIEW_SCALE := 1.8
+const RIG_AT := Vector2(600, 900)
 
 var rig: Rig
 var rid := ""
@@ -34,9 +35,14 @@ var info := Label.new()
 var play_btn := Button.new()
 var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
+var save_btn := Button.new()
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
+	# a wide window: tools left, the character in the middle, layers and save right
+	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	get_window().size = Vector2i(WIN.x, WIN.y)
+	get_window().move_to_center()
 	var bg := ColorRect.new()
 	bg.color = Color("#3a3f4a")
 	bg.size = Vector2(4000, 4000)
@@ -56,13 +62,22 @@ func _ready() -> void:
 	for id in ids:
 		if String(RigData.RIGS[id].get("view", "side")) == "side":
 			rig_pick.add_item(String(id))
-	rig_pick.item_selected.connect(func(i): _load(rig_pick.get_item_text(i)))
+	rig_pick.item_selected.connect(func(i):
+		if _blocked():
+			_pick_text(rig_pick, rid)
+		else:
+			_load(rig_pick.get_item_text(i)))
 	box.add_child(rig_pick)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
 	anim_pick.select(ANIMS.find(anim))
-	anim_pick.item_selected.connect(func(i): anim = ANIMS[i])
+	anim_pick.item_selected.connect(func(i):
+		if _blocked():
+			_pick_text(anim_pick, anim)
+		else:
+			anim = ANIMS[i]
+			frame = 0)
 	box.add_child(anim_pick)
 	only_anim.text = "Edit this frame only (this animation)"
 	only_anim.toggled.connect(func(_on): _info())
@@ -82,25 +97,38 @@ func _ready() -> void:
 	frow.add_child(nxt)
 	play_btn.text = "Preview"
 	play_btn.pressed.connect(func():
+		if not playing and _blocked():
+			return
 		playing = not playing
 		if not playing:
 			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
 		play_btn.text = "Stop" if playing else "Preview"
 		_info())
 	frow.add_child(play_btn)
-	_lbl(box, "Parts, front layer first (click one, or drag it up / down to change its layer)")
-	part_list.custom_minimum_size = Vector2(0, 150)
+	var rpanel := PanelContainer.new()
+	rpanel.position = Vector2(WIN.x - 238, 8)
+	ui.add_child(rpanel)
+	var rbox := VBoxContainer.new()
+	rbox.custom_minimum_size = Vector2(230, 0)
+	rpanel.add_child(rbox)
+	save_btn.text = "Save"
+	save_btn.custom_minimum_size = Vector2(0, 44)
+	save_btn.pressed.connect(_save)
+	rbox.add_child(save_btn)
+	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
+	part_list.custom_minimum_size = Vector2(0, 420)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
 	part_list.gui_input.connect(_list_input)
-	box.add_child(part_list)
+	rbox.add_child(part_list)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
 	var reset := Button.new()
 	reset.text = "Reset this part"
 	reset.pressed.connect(func(): _aset(sel, null) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
 	box.add_child(reset)
-	var row := HBoxContainer.new()
-	box.add_child(row)
+	var row := GridContainer.new()
+	row.columns = 2
+	rbox.add_child(row)
 	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"]]:
 		var b := Button.new()
 		b.text = pair[0]
@@ -133,10 +161,6 @@ func _ready() -> void:
 		dirty = true
 		_info())
 	box.add_child(reset_all)
-	var save := Button.new()
-	save.text = "Save"
-	save.pressed.connect(_save)
-	box.add_child(save)
 	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
 	for i in rig_pick.item_count:
@@ -173,7 +197,24 @@ func _load(id: String) -> void:
 	sel = ""
 	_info()
 
+## no moving to another frame, animation or character with unsaved changes
+func _blocked() -> bool:
+	if not dirty:
+		return false
+	info.text = "Press Save first (right panel) before moving on."
+	var tween := create_tween()
+	save_btn.modulate = Color(1.6, 1.3, 0.4)
+	tween.tween_property(save_btn, "modulate", Color.WHITE, 0.8)
+	return true
+
+func _pick_text(ob: OptionButton, txt: String) -> void:
+	for i in ob.item_count:
+		if ob.get_item_text(i) == txt:
+			ob.select(i)
+
 func _step(d: int) -> void:
+	if _blocked():
+		return
 	playing = false
 	play_btn.text = "Preview"
 	frame = posmod(frame + d, Rig.KEY_FRAMES)
@@ -391,6 +432,7 @@ func _info() -> void:
 		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
 			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
+	save_btn.text = "Save (frame %d not saved)" % (frame + 1) if dirty else "Saved"
 	info.text = s
 
 func _process(dt: float) -> void:
