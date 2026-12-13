@@ -2605,25 +2605,42 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
 	l.add_theme_constant_override("outline_size", 6)
-	# stack labels that pop at nearly the same moment so they never overlap
+	# one line at a time over each fighter (Yahya): a new one clears the last
 	var key := "fl_" + String(u["side"])
-	var stack := 0
-	if t - float(get_meta(key + "_t", -9.0)) < 0.35:
-		stack = int(get_meta(key + "_n", 0)) + 1
-	set_meta(key + "_t", t)
-	set_meta(key + "_n", stack)
-	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-10, 10), (pos.y - 36 * pos.z) * PS - (stack % 4) * 26)
+	var old = get_meta(key, null)
+	if is_instance_valid(old):
+		var ol: Label = old
+		if ol.has_meta("tw"):
+			(ol.get_meta("tw") as Tween).kill()
+		var ow := create_tween()
+		ow.set_parallel(true)
+		ow.tween_property(ol, "modulate:a", 0.0, 0.1)
+		ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
+		ow.chain().tween_callback(ol.queue_free)
+	set_meta(key, l)
+	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
 	float_layer.add_child(l)
-	# pop in, arc up and drift sideways, then fade
 	l.pivot_offset = Vector2(30, 14)
-	l.scale = Vector2(0.4, 0.4)
 	var side := -float(u.get("face", 1.0))
 	var tw := create_tween()
+	l.set_meta("tw", tw)
 	tw.set_parallel(true)
-	tw.tween_property(l, "scale", Vector2(1.35, 1.35) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:y", l.position.y - 56, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
-	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	var words := not txt.is_valid_int() and not txt.begins_with("+") and not txt.begins_with("-")
+	if words:
+		# words are typed out letter by letter, then float off
+		l.visible_ratio = 0.0
+		l.scale = Vector2(1.25, 1.25) if big else Vector2(1.05, 1.05)
+		var type_t := clampf(0.035 * txt.length(), 0.12, 0.4)
+		tw.tween_property(l, "visible_ratio", 1.0, type_t)
+		tw.tween_property(l, "position:y", l.position.y - 40, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.9)
+	else:
+		# numbers pop in, arc up and drift sideways, then fade
+		l.scale = Vector2(0.4, 0.4)
+		tw.tween_property(l, "scale", Vector2(1.35, 1.35) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "position:y", l.position.y - 56, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
+		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(l.queue_free)
 
 func _process(delta: float) -> void:
