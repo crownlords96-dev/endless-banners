@@ -4404,7 +4404,6 @@ func _ad_gold_row() -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
-	v.add_child(lbl("Optional · %d left today" % maxi(0, left), 12, DQ_DIM, null, false))
 	h.add_child(v)
 	var wb := btn("Watch", _ad_gold, "watch", left <= 0 or not Ads.ready_to_show())
 	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
