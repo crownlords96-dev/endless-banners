@@ -4434,6 +4434,8 @@ func _tr_section(text: String, tc: Color) -> Control:
 func _tr_offer(pid: String) -> Control:
 	var it := Treasury.item(pid)
 	var key := Treasury.key_of(pid)
+	if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % key):
+		return _tr_art_offer(pid)
 	var l: Dictionary = Treasury.LEADERS[key]
 	var tier := int(it["tier"])
 	var tc := Treasury.tier_col(tier)
@@ -4523,14 +4525,9 @@ func _tr_offer(pid: String) -> Control:
 		var now := String(Store.price(pid)).trim_prefix("$").to_float()
 		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 		if save > 0:
-			var rb := PanelContainer.new()
-			var rs := _tsb(Color("#d8283a"), Color("#ff9a9a"), 0, 0, 3, 3)
-			rs.corner_radius_bottom_left = 10
-			rs.content_margin_left = 10
-			rb.add_theme_stylebox_override("panel", rs)
-			rb.add_child(lbl("SAVE %d%%" % save, 12, Color.WHITE, F_HEAD_B, false))
+			var rb := _tr_save_ribbon(save)
 			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			rb.position = Vector2(-78, 0)
+			rb.position = Vector2(-96, 6)
 			card.add_child(rb)
 	# tier label, top left over the leader
 	var tl := _tr_tier(tier)
@@ -4557,9 +4554,9 @@ func _tr_offer(pid: String) -> Control:
 	var worn := Treasury.worn_leader() == key
 	var pb: Button
 	if owned:
-		pb = _tr_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), "own" if worn else "gold", 40.0)
+		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
 	else:
-		pb = _tr_btn(String(Store.price(pid)), _tr_buy.bind(pid), "cash", 40.0)
+		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
 	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	pb.custom_minimum_size = Vector2(92, 36)
 	pb.position = Vector2(-98, -40)
@@ -4567,6 +4564,131 @@ func _tr_offer(pid: String) -> Control:
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return card
+
+## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
+const CARD_ANIM := {"ashkar": [30, 100]}
+var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
+
+## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
+## drawn in): the game only adds the discount ribbon, the price button and a
+## gold shine that sweeps across now and then.
+func _tr_art_offer(pid: String) -> Control:
+	var it := Treasury.item(pid)
+	var key := Treasury.key_of(pid)
+	var pack := String(it["kind"]) == "pack"
+	var owned := Store.owns(pid)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(0, 150)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = String(it["n"])
+	card.clip_contents = true
+	var flat := StyleBoxEmpty.new()
+	for stn in ["normal", "hover", "focus", "pressed"]:
+		card.add_theme_stylebox_override(stn, flat)
+	# keep the picture's 16:9 shape whatever the card width
+	card.resized.connect(func():
+		var want := roundf(card.size.x * 9.0 / 16.0)
+		if absf(card.custom_minimum_size.y - want) > 1.0:
+			card.custom_minimum_size.y = want)
+	var pic := TextureRect.new()
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.texture = load("res://assets/art/store_cards/%s.png" % key)
+	if tr_card_anim and CARD_ANIM.has(key) and ResourceLoader.exists("res://assets/art/store_cards/%s_anim.png" % key):
+		pic.texture = _card_anim_tex(key)
+	card.add_child(pic)
+	if not (tr_card_anim and CARD_ANIM.has(key)):
+		var shine: Control = GOLD_SHINE.new()
+		card.add_child(shine)
+	if pack and not owned:
+		var full := Treasury.pack_full_price(key)
+		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
+		if save > 0:
+			var rb := _tr_save_ribbon(save)
+			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			rb.position = Vector2(-104, 12)
+			card.add_child(rb)
+	_ignore_mouse(card)
+	var worn := Treasury.worn_leader() == key
+	var pb: Button
+	if owned:
+		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
+	else:
+		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
+	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	pb.custom_minimum_size = Vector2(92, 36)
+	pb.position = Vector2(-102, -44)
+	pb.size = Vector2(92, 36)
+	card.add_child(pb)
+	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
+	return card
+
+## Price button on an offer card: the game's lit gold plate with dark price text
+## (owned: the plain plate).
+func _tr_price_btn(text: String, cb: Callable, lit := true) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.add_theme_font_override("font", F_HEAD_B)
+	b.add_theme_font_size_override("font_size", 15)
+	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
+	n.content_margin_top = 2
+	n.content_margin_bottom = 4
+	var h := n.duplicate() as StyleBoxTexture
+	h.modulate_color = Color(1.12, 1.08, 1.0)
+	var pr := _plate("btn_plate_pressed", 24, 18)
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("focus", n)
+	b.add_theme_stylebox_override("pressed", pr)
+	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(fc, Color("#3b1a05"))
+	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5))
+	b.add_theme_constant_override("outline_size", 2)
+	b.pressed.connect(_on_btn.bind(cb))
+	if lit:
+		b.add_child(GOLD_SHINE.new())
+	return b
+
+## Discount ribbon: a red banner with a gold rim and a notched tail.
+func _tr_save_ribbon(save: int) -> Control:
+	var rb := Control.new()
+	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rb.custom_minimum_size = Vector2(96, 26)
+	rb.size = Vector2(96, 26)
+	rb.draw.connect(func():
+		var w := rb.size.x
+		var hh := rb.size.y
+		if w < 24.0 or hh < 8.0:
+			return
+		var body := PackedVector2Array([Vector2(10, 0), Vector2(w, 0), Vector2(w, hh), Vector2(10, hh), Vector2(0, hh * 0.5)])
+		rb.draw_colored_polygon(body, Color("#c8202e"))
+		rb.draw_colored_polygon(PackedVector2Array([Vector2(12, 3), Vector2(w, 3), Vector2(w, hh * 0.45), Vector2(6, hh * 0.45)]), Color(1, 0.55, 0.5, 0.25))
+		var rim := body.duplicate()
+		rim.append(body[0])
+		rb.draw_polyline(rim, Color("#ffd979"), 2.0)
+		var f := F_HEAD_B
+		var txt := "SAVE %d%%" % save
+		var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var pos := Vector2(8 + (w - 8 - ts.x) * 0.5, hh * 0.5 + 5)
+		rb.draw_string_outline(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color("#4a0a10"))
+		rb.draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff2c8")))
+	return rb
+
+## The GIF version of a card: frames from a 6-column sheet, played in a loop.
+func _card_anim_tex(key: String) -> AnimatedTexture:
+	# frames are cut into their own textures (an AtlasTexture frame would show the whole sheet)
+	var sheet: Image = (load("res://assets/art/store_cards/%s_anim.png" % key) as Texture2D).get_image()
+	var n: int = int(CARD_ANIM[key][0])
+	var at := AnimatedTexture.new()
+	at.frames = n
+	for i in n:
+		var fr := sheet.get_region(Rect2i((i % 6) * 400, (i / 6) * 225, 400, 225))
+		at.set_frame_texture(i, ImageTexture.create_from_image(fr))
+		at.set_frame_duration(i, float(CARD_ANIM[key][1]) / 1000.0)
+	return at
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
 func _tr_well(tc: Color, h: float) -> CenterContainer:
@@ -6013,6 +6135,15 @@ func _store_shots() -> void:
 		scroll.scroll_vertical = 420
 		await get_tree().create_timer(0.3).timeout
 		get_viewport().get_texture().get_image().save_png("user://store_shots/%s_b.png" % tb)
+	# painted card art: the GIF version, two moments apart
+	tr_card_anim = true
+	tr_tab = "chests"
+	v_treasury()
+	await get_tree().create_timer(0.9).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_1.png")
+	await get_tree().create_timer(1.3).timeout
+	get_viewport().get_texture().get_image().save_png("user://store_shots/anim_2.png")
+	tr_card_anim = false
 	for pid in ["pack_ashkar", "gold_cenotaph", "wfx_spirit"]:
 		_tr_open(pid)
 		await get_tree().create_timer(0.9).timeout
