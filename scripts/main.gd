@@ -5284,7 +5284,8 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 4)
 		var ic := img("res://assets/icons/mat_%s.png" % k, 30)
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# drawn 32 px icons stay crisp; bigger art (Yahya's Gemini icons) is scaled smoothly
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if ic.texture != null and ic.texture.get_width() <= 32 else CanvasItem.TEXTURE_FILTER_LINEAR
 		ic.tooltip_text = String(Data.MATS[k]["n"])
 		h.add_child(ic)
 		var t := ""

@@ -1,7 +1,8 @@
 """Draws the four repair materials as 32x32 pixel icons: assets/icons/mat_<kind>.png.
 
 Stone (rough grey chunk), Wood (cut log with rings), Iron (blue-grey ingot) and
-Silver (bright ingot with a glint). Placeholder art until Yahya sends his own
+Silver (bright ingot with a glint). Wood now comes from Yahya's Gemini art
+(assets/icons/mat_wood.png, 64 px); wood() is kept as a fallback. Placeholder art until Yahya sends his own
 Gemini sheet; same file names, so dropping in new PNGs replaces them.
 
     python3 tools/draw_mat_icons.py
@@ -146,7 +147,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     icons = {
         "stone": stone(),
-        "wood": wood(),
+        # "wood" is Yahya's Gemini art (64 px, green keyed), not drawn here any more
         "iron": ingot((112, 128, 146), False),
         "silver": ingot((196, 204, 214), True),
     }
