@@ -152,6 +152,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_back_node = Node2D.new()
 	add_child(_back_node)
 	move_child(_back_node, 0)
+	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_back_node.draw.connect(_draw_back)
 	_clang_node = Node2D.new()
 	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2818,6 +2819,7 @@ func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -
 
 ## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
 ## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
+const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
 const COIN_SPIN := [0, 1, 2, 3, 2, 1]
 
@@ -3110,7 +3112,7 @@ func _banner(ci: CanvasItem, H: float) -> void:
 	if d.y > 0.0:
 		d = -d
 	var bot := hb - d * H * 0.14
-	var top := hf + d * H * 0.42
+	var top := hf + d * H * 0.6
 	var a := clampf((_emo_k - 0.1) / 0.06, 0.0, 1.0)
 	var w := 6.5 * size
 	ci.draw_line(bot, top, Color("#2a160c", a), w)
@@ -3119,98 +3121,35 @@ func _banner(ci: CanvasItem, H: float) -> void:
 	ci.draw_circle(bot, w * 0.45, Color("#2a160c", a))
 	ci.draw_circle(top, w * 0.9, Color("#2a160c", a))
 	ci.draw_circle(top, w * 0.7, Color("#d9a441", a))
-	# cloth: a swallowtail standard trailing behind the hero
+	# cloth trails behind the hero
 	var n := Vector2(-d.y, d.x)
 	if n.x > 0.0:
 		n = -n
 	_bn = [top - d * H * 0.05, d, n, H, _emo_k * _emo_T, d.x]
-	var crim := Color(0.66, 0.11, 0.14, a)
-	var deep := Color(0.36, 0.04, 0.07, a)
-	var gold := Color(0.95, 0.75, 0.3, a)
-	var gold_d := Color(0.62, 0.42, 0.12, a)
-	var ink := Color(0.16, 0.06, 0.04, a)
-	# outline: hoist top -> fly top -> notch -> fly bottom -> hoist bottom
-	var shape := [Vector2(0, 0), Vector2(1, 0), Vector2(0.74, 0.5), Vector2(1, 1), Vector2(0, 1)]
-	var edge := PackedVector2Array()
-	for i in shape.size():
-		var p0: Vector2 = shape[i]
-		var p1: Vector2 = shape[(i + 1) % shape.size()]
-		for k in 6:
-			edge.append(_bn_pt(p0.lerp(p1, float(k) / 6.0)))
-	var thick := PackedVector2Array()
-	var cen := _bn_pt(Vector2(0.4, 0.5))
-	for e in edge:
-		thick.append(cen + (e - cen) * 1.0 + (e - cen).normalized() * 2.5 * size)
-	ci.draw_colored_polygon(thick, ink)
-	ci.draw_colored_polygon(edge, crim)
-	# folds: darker bands that ride the wave
-	for k in 8:
-		var u0 := float(k) / 8.0
-		var u1 := float(k + 1) / 8.0
-		var sh := 0.5 + 0.5 * sin(_bn[4] * 10.0 - u0 * 5.5 - 1.2)
-		var vt0 := 0.0
-		var vb0 := 1.0
-		var vt1 := 0.0
-		var vb1 := 1.0
-		if u1 > 0.74:
-			# stay inside the notch
-			var cut0 := clampf((u0 - 0.74) / 0.26, 0.0, 1.0) * 0.5
-			var cut1 := clampf((u1 - 0.74) / 0.26, 0.0, 1.0) * 0.5
-			var q1 := PackedVector2Array([_bn_pt(Vector2(u0, 0)), _bn_pt(Vector2(u1, 0)), _bn_pt(Vector2(u1, 0.5 - cut1)), _bn_pt(Vector2(u0, 0.5 - cut0))])
-			var q2 := PackedVector2Array([_bn_pt(Vector2(u0, 0.5 + cut0)), _bn_pt(Vector2(u1, 0.5 + cut1)), _bn_pt(Vector2(u1, 1)), _bn_pt(Vector2(u0, 1))])
-			ci.draw_colored_polygon(q1, Color(deep, 0.45 * sh * a))
-			ci.draw_colored_polygon(q2, Color(deep, 0.45 * sh * a))
-			continue
-		var q := PackedVector2Array([_bn_pt(Vector2(u0, vt0)), _bn_pt(Vector2(u1, vt1)), _bn_pt(Vector2(u1, vb1)), _bn_pt(Vector2(u0, vb0))])
-		ci.draw_colored_polygon(q, Color(deep, 0.45 * sh * a))
-	# gold trim inside the edge, and a band down the hoist
-	var trim := PackedVector2Array()
-	var inset := [Vector2(0.03, 0.07), Vector2(0.95, 0.07), Vector2(0.69, 0.5), Vector2(0.95, 0.93), Vector2(0.03, 0.93), Vector2(0.03, 0.07)]
-	for i in inset.size() - 1:
-		for k in 5:
-			trim.append(_bn_pt((inset[i] as Vector2).lerp(inset[i + 1], float(k) / 5.0)))
-	trim.append(_bn_pt(inset[0]))
-	ci.draw_polyline(trim, gold, 2.5 * size)
-	var hoist := PackedVector2Array([_bn_pt(Vector2(0, 0)), _bn_pt(Vector2(0.08, 0)), _bn_pt(Vector2(0.08, 1)), _bn_pt(Vector2(0, 1))])
-	ci.draw_colored_polygon(hoist, gold_d)
-	for k in 4:
-		ci.draw_circle(_bn_pt(Vector2(0.04, 0.15 + 0.23 * float(k))), 1.6 * size, gold)
-	# tassels on the two tails
-	for tp in [Vector2(1, 0), Vector2(1, 1)]:
-		var tt := _bn_pt(tp)
-		var hang := tt + Vector2(0, H * 0.05)
-		ci.draw_line(tt, hang, gold_d, 2.0 * size)
-		ci.draw_circle(hang + Vector2(0, H * 0.008), 3.0 * size, gold)
-	# emblem: crossed sword and spear under a crown (rides the cloth)
-	var e0 := Vector2(0.4, 0.56)
-	var sw_a := _bn_pt(e0 + Vector2(-0.17, 0.3))
-	var sw_b := _bn_pt(e0 + Vector2(0.17, -0.26))
-	var sp_a := _bn_pt(e0 + Vector2(0.17, 0.3))
-	var sp_b := _bn_pt(e0 + Vector2(-0.19, -0.3))
-	for ln in [[sw_a, sw_b, 4.0], [sp_a, sp_b, 2.6]]:
-		ci.draw_line(ln[0], ln[1], ink, (ln[2] + 2.0) * size)
-	ci.draw_line(sp_a, sp_b, Color(0.55, 0.36, 0.18, a), 2.6 * size)
-	var spd := (sp_b - sp_a).normalized()
-	var spn := Vector2(-spd.y, spd.x)
-	ci.draw_colored_polygon(PackedVector2Array([sp_b + spd * H * 0.035, sp_b + spn * H * 0.012, sp_b - spn * H * 0.012]), Color(0.86, 0.88, 0.92, a))
-	ci.draw_line(sw_a, sw_b, Color(0.86, 0.88, 0.92, a), 4.0 * size)
-	var swd := (sw_b - sw_a).normalized()
-	var swn := Vector2(-swd.y, swd.x)
-	var gq := sw_a + swd * H * 0.03
-	ci.draw_line(gq - swn * H * 0.022, gq + swn * H * 0.022, gold, 3.5 * size)
-	ci.draw_circle(sw_a, 2.6 * size, gold)
-	var cc := _bn_pt(e0 + Vector2(0.0, -0.3))
-	var cs := H * 0.045
-	var crown := PackedVector2Array([cc + Vector2(-cs, cs * 0.55), cc + Vector2(-cs, -cs * 0.45), cc + Vector2(-cs * 0.5, -cs * 0.05),
-		cc + Vector2(0, -cs * 0.75), cc + Vector2(cs * 0.5, -cs * 0.05), cc + Vector2(cs, -cs * 0.45), cc + Vector2(cs, cs * 0.55)])
-	var cro := PackedVector2Array()
-	for c in crown:
-		cro.append(cc + (c - cc) * 1.25)
-	ci.draw_colored_polygon(cro, ink)
-	ci.draw_colored_polygon(crown, gold)
-	ci.draw_circle(cc + Vector2(0, cs * 0.2), 1.8 * size, Color(0.85, 0.12, 0.15, a))
+	# Yahya's crimson crown standard (Gemini art), laid on a waving grid;
+	# u runs along the fly (0 = the gold sleeve at the pole), v down the drop
+	var NU := 8
+	var NV := 6
+	for i in NU:
+		for j in NV:
+			var u0 := float(i) / NU
+			var u1 := float(i + 1) / NU
+			var v0 := float(j) / NV
+			var v1 := float(j + 1) / NV
+			var pts := PackedVector2Array([_bn_pt(Vector2(u0, v0)), _bn_pt(Vector2(u1, v0)), _bn_pt(Vector2(u1, v1)), _bn_pt(Vector2(u0, v1))])
+			var uvs := PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)])
+			var cols := PackedColorArray()
+			for uv in uvs:
+				cols.append(_bn_shade(uv.x, a))
+			ci.draw_polygon(pts, cols, uvs, BANNER_TEX)
 
 var _bn := []
+
+## Light and dark folds that ride the wave (vertex colour on the cloth).
+func _bn_shade(u: float, a: float) -> Color:
+	var sh := 0.5 + 0.5 * sin(float(_bn[4]) * 10.0 - u * 5.5 - 1.2)
+	var l := 1.0 - 0.3 * sh * smoothstep(0.0, 0.25, u)
+	return Color(l, l, l, a)
 
 ## A point on the waving standard: u along the fly (0 = pole), v down the hoist.
 func _bn_pt(uv: Vector2) -> Vector2:
@@ -3220,8 +3159,8 @@ func _bn_pt(uv: Vector2) -> Vector2:
 	var H: float = _bn[3]
 	var t: float = _bn[4]
 	var lean: float = _bn[5]
-	var L := H * 0.38
-	var W := H * 0.24
+	var L := H * 0.25
+	var W := H * 0.36
 	var f := uv.x
 	var wv := sin(t * 10.0 - f * 5.5) * H * 0.04 * f
 	var sag := Vector2(0, H * 0.06 * f * f) + Vector2(0, -lean * H * 0.12 * f)
