@@ -84,6 +84,7 @@ func _build() -> void:
 	add_child(root)
 	arrow = Node2D.new()
 	arrow.draw.connect(_draw_arrow)
+	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(arrow)
 
 	# Yahya's layout (Dec 13, from his counselor reference): the dialog sits under the
@@ -437,7 +438,7 @@ func _draw_arrow() -> void:
 		if ResourceLoader.exists("res://assets/art/tutorial/pointer.png"):
 			pointer_tex = load("res://assets/art/tutorial/pointer.png")
 	if pointer_tex != null:
-		var h := 52.0
+		var h := 74.0
 		var w := h * float(pointer_tex.get_width()) / float(pointer_tex.get_height())
 		arrow.draw_set_transform(tip, 0.0, sq)
 		arrow.draw_texture_rect(pointer_tex, Rect2(-w * 0.5, -h, w, h), false)
