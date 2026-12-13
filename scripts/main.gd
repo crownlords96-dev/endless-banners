@@ -361,6 +361,24 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
+	elif kind == "repair":
+		# Yahya's Gemini repair plate (tools/plate_from_gemini.py): hammer+wrench and
+		# rim stay fixed, the slate middle stretches
+		b.custom_minimum_size = Vector2(0, 50)
+		var rn := _repair_plate("")
+		var rh := rn.duplicate() as StyleBoxTexture
+		rh.modulate_color = Color(1.12, 1.08, 1.04)
+		b.add_theme_stylebox_override("normal", rn)
+		b.add_theme_stylebox_override("hover", rh)
+		b.add_theme_stylebox_override("pressed", _repair_plate("_pressed"))
+		b.add_theme_stylebox_override("disabled", _repair_plate("_off"))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color("#f6dfa8"))
+		b.add_theme_color_override("font_disabled_color", Color("#c9c9c9"))
+		b.add_theme_color_override("font_outline_color", Color("#14181e"))
+		b.add_theme_constant_override("outline_size", 5)
 	elif kind == "wood":
 		# Yahya's gold-rimmed wooden plank (art 160x42, stored at 2x): rim and rivets stay, wood stretches
 		b.custom_minimum_size = Vector2(0, 54)
@@ -387,6 +405,13 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
+
+func _repair_plate(suf: String) -> StyleBoxTexture:
+	var st := _plate("btn_repair" + suf, 12, 12)
+	st.texture_margin_left = 44
+	st.content_margin_left = 46
+	st.content_margin_right = 14
+	return st
 
 ## A 9-slice button plate from assets/art/ui/<name>.png (corners kept, middle stretches).
 func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
@@ -3222,12 +3247,12 @@ func _smith_repair(f: Dictionary) -> void:
 		var id := str(it["id"])
 		if du >= Data.DUR_MAX:
 			right.add_child(lbl("This weapon is in perfect shape.", 15, GOOD))
-			right.add_child(btn("Fully repaired", func(): pass, "alt", true))
+			right.add_child(btn("Fully repaired", func(): pass, "repair", true))
 		else:
 			var c := Data.repair_cost(it)
 			right.add_child(lbl("Repair to %d/%d needs:" % [Data.DUR_MAX, Data.DUR_MAX], 14, DIM))
 			right.add_child(_mat_row({}, false, c["mats"]))
-			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "gold", not Data.can_repair(it))
+			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "repair", not Data.can_repair(it))
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			b.custom_minimum_size.x = 220
 			right.add_child(b)
