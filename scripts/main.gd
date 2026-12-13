@@ -136,6 +136,8 @@ func _ready() -> void:
 		_poses_lesson_shots()
 	elif "--gems-lesson-shots" in args:
 		_gems_lesson_shots()
+	elif "--rise-lesson-shots" in args:
+		_rise_lesson_shots()
 	elif "--moves-lesson-shots" in args:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
@@ -671,8 +673,9 @@ func _maybe_lessons() -> void:
 	_maybe_lesson("style_tutorial", "should_run_style")
 	_maybe_lesson("moves_tutorial", "should_run_moves")
 	_maybe_lesson("poses_tutorial", "should_run_poses")
+	_maybe_lesson("rise_tutorial", "should_run_rise")
 
-const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses", "tut_gems"]
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses", "tut_gems", "tut_second", "tut_rebirth"]
 
 ## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
 func _replay_lessons() -> void:
@@ -7636,6 +7639,45 @@ func _gems_lesson_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("GEMS step=", st.get("step") if is_instance_valid(st) else "done", " tut_gems=", Data.S.get("tut_gems", false), " sock=", it.get("sock"))
+	get_tree().quit()
+
+## The second class lesson (or, with "rebirth", the Rebirth lesson), played through
+## (user://shots/rsl_*.png). godot --path . -- --rise-lesson-shots [rebirth]
+func _rise_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	var reb := "rebirth" in OS.get_cmdline_user_args()
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["lvl"] = 30
+	if reb:
+		Data.S["cls2"] = "infantry"
+		Data.S["best"] = Data.REBIRTH_STAGE
+		Data.S["stage"] = Data.REBIRTH_STAGE
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("rise_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("rsl_0", true)
+	v_hero()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("RISE mode=", st.get("mode") if is_instance_valid(st) else "-", " step=", st.get("step") if is_instance_valid(st) else "done",
+		" tut_second=", Data.S.get("tut_second", false), " tut_rebirth=", Data.S.get("tut_rebirth", false), " cls2=", Data.S.get("cls2", ""), " stage=", Data.S["stage"])
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
