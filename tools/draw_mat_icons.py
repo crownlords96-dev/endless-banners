@@ -7,6 +7,7 @@ Gemini sheet; same file names, so dropping in new PNGs replaces them.
 
     python3 tools/draw_mat_icons.py
 """
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -145,12 +146,12 @@ def repair():
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    icons = {
-        "stone": stone(),
-        # "wood" is Yahya's Gemini art (64 px, green keyed), not drawn here any more
-        "iron": ingot((112, 128, 146), False),
-        "silver": ingot((196, 204, 214), True),
-    }
+    # all four materials are now Yahya's Gemini art (tools/mat_from_gemini.py);
+    # pass --mats to redraw the old placeholders
+    icons = {}
+    if "--mats" in sys.argv:
+        icons = {"stone": stone(), "wood": wood(), "iron": ingot((112, 128, 146), False),
+                 "silver": ingot((196, 204, 214), True)}
     for k, im in icons.items():
         im.save(OUT / f"mat_{k}.png")
         print("wrote", OUT / f"mat_{k}.png")
