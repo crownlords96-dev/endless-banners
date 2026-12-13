@@ -130,6 +130,7 @@ func _weapon_tick() -> void:
 	var st := Data.weapon_state(w, _live_stain)
 	var drawn: bool = spr_p.rig.set_weapon_state(st)
 	_bloody = st == "blood"
+	_bony = st == "bones"
 	if _shine_pending:
 		_shine_pending = false
 		spr_p.rig.gleam_weapon(0.5)
@@ -169,6 +170,7 @@ func _blade_pt(f: float, side := 0.0) -> Vector2:
 	return to_local(spr_p.rig_point(spr.to_global(q)))
 
 func _drip_tick(delta: float) -> void:
+	_bone_tick(delta)
 	if _bloody and not p.is_empty() and float(p["hp"]) > 0.0:
 		_drop_t -= delta
 		if _drop_t <= 0.0:
@@ -266,6 +268,71 @@ func _draw_puddles() -> void:
 		if lt >= 0.36:
 			_drip_frame(self, 9 if lt < 0.6 else 10, d["p"], DRIP_GROUND)
 
+## Bone shards (bone-crushing blade on bosses): they break off the blade with a
+## puff of dust, tumble down, bounce on the ground and stay there until the duel
+## ends. Yahya's Gemini sheet: 12 frames of 32x48 (break 0-1, tumble 2-5,
+## bounce 6-8, resting pieces 9-11). Like the blood, drawn behind the fighters.
+const BONE_TEX := preload("res://assets/art/fx/bone_shard.png")
+const BONE_FW := 32.0
+const BONE_FH := 48.0
+const BONE_MID := [20.0, 25.0, 30.0, 34.0]   # centre row of tumble frames 2-5
+const BONE_GROUND := 43.0
+var _bony := false
+var bones: Array = []      # {s: break|fall|land, p, vx, vy, g, t0, rest}
+var _bone_t := 0.0
+
+func _bone_tick(delta: float) -> void:
+	if _bony and not p.is_empty() and float(p["hp"]) > 0.0:
+		_bone_t -= delta
+		if _bone_t <= 0.0:
+			_bone_t = randf_range(0.7, 1.4)
+			bones.append({"s": "break", "p": _blade_pt(randf_range(0.5, 0.95), [-1.0, 1.0].pick_random()),
+				"vx": randf_range(-14.0, 14.0), "vy": randf_range(-30.0, -10.0), "g": 0.0, "t0": t,
+				"rest": randi_range(9, 11), "flip": randf() < 0.5})
+	var z := maxf(1.0, roundf(_sc()))
+	for b in bones:
+		match String(b["s"]):
+			"break":
+				if t - float(b["t0"]) > 0.2:
+					b["s"] = "fall"
+					b["t0"] = t
+					b["g"] = _upos(p).y + randf_range(-3.0, 4.0) * z
+			"fall":
+				b["vy"] = float(b["vy"]) + DRIP_G * z * delta
+				b["p"] = b["p"] + Vector2(float(b["vx"]) * z / 3.0, float(b["vy"])) * delta
+				if b["p"].y >= float(b["g"]):
+					b["p"].y = float(b["g"])
+					b["s"] = "land"
+					b["t0"] = t
+	if bones.size() > 60:
+		bones.remove_at(0)
+
+func _bone_frame(f: int, q: Vector2, ay: float, flip := false) -> void:
+	var k := maxf(1.0, roundf(_sc())) / 3.0
+	var sz := Vector2(BONE_FW, BONE_FH) * k
+	var pos := (q - Vector2(16.0, ay) * k).round()
+	var dst := Rect2(pos, sz)
+	if flip:
+		dst = Rect2(pos + Vector2(sz.x, 0.0), Vector2(-sz.x, sz.y))
+	draw_texture_rect_region(BONE_TEX, dst, Rect2(f * BONE_FW, 0.0, BONE_FW, BONE_FH))
+
+func _draw_bones() -> void:
+	for b in bones:
+		var lt := t - float(b["t0"])
+		var q: Vector2 = b["p"]
+		var fl := bool(b["flip"])
+		match String(b["s"]):
+			"break":
+				_bone_frame(0 if lt < 0.1 else 1, q, 8.0, fl)
+			"fall":
+				var f := int(lt / 0.07) % 4
+				_bone_frame(2 + f, q, BONE_MID[f], fl)
+			"land":
+				if lt < 0.3:
+					_bone_frame(6 + int(lt / 0.1), q, BONE_GROUND, fl)
+				else:
+					_bone_frame(int(b["rest"]), q, BONE_GROUND, fl)
+
 func _weapon_look() -> void:
 	var w = Data.S["eq"].get("weapon") if Data.S != null else null
 	if w != null and bool(w.get("shine", false)):
@@ -335,6 +402,8 @@ func start(foe: Dictionary) -> void:
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
+	_bony = false
+	bones.clear()
 	drops.clear()
 	var w0 = Data.S["eq"].get("weapon")
 	if w0 != null:
@@ -2217,6 +2286,7 @@ func _draw() -> void:
 	# blood is always behind the fighters and their effects (Yahya)
 	_draw_puddles()
 	_paint_drops()
+	_draw_bones()
 	if SHOW_ZONES:
 		_draw_zones()
 	_draw_units()

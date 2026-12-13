@@ -6244,6 +6244,8 @@ func _autotest(shots: bool) -> void:
 		close_win()
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if String(wv[3]) == "bones" and battle.bones.is_empty():
+			push_error("a bone-crushing blade should shed bone shards")
 		if String(wv[3]) == "blood" and battle.drops.is_empty():
 			push_error("a bloody blade should drip")
 		await _shot(String(wv[2]), shots)
