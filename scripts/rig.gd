@@ -2716,7 +2716,8 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 	_emo_id = id
 	_emo_k = kk
 	_emo_T = T
-	if (id == "shrug" and kk > 0.08 and kk < 0.72) or (id == "dust" and kk > 0.1 and kk < 0.6):
+	if (id == "shrug" and kk > 0.08 and kk < 0.72) or (id == "dust" and kk > 0.1 and kk < 0.6) \
+			or (id == "herald" and kk > 0.1 and kk < 0.52):
 		_palms(true)
 	# coins leave the hand at each throw (drawn by _draw_coins)
 	_coin_on = id == "coins"
@@ -2970,7 +2971,13 @@ func _draw_emote_fx() -> void:
 					var cp := _part_pt("torso", Vector2(tsz.x * (0.66 + 0.08 * gi), tsz.y * (0.3 + 0.12 * gi)))
 					_glint(ci, cp, qg, H * (0.09 - 0.02 * gi))
 		"herald":
-			var tip := _hand_of("farm_f") + _dir_of("farm_f") * H * 0.03
+			# index finger out while pointing; the fist closes again for the raise
+			if _emo_k > 0.1 and _emo_k < 0.52:
+				_point_hand(ci, "farm_f")
+				_face(ci, "smug")
+			elif _emo_k > 0.58 and _emo_k < 0.92:
+				_face(ci, "proud")
+			var tip := _hand_of("farm_f") + _dir_of("farm_f") * H * (0.075 if _emo_k > 0.1 and _emo_k < 0.52 else 0.03)
 			for at in [0.17, 0.66]:
 				var q := _ev(at, 0.5)
 				if q >= 0.0:
@@ -3269,6 +3276,53 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 		ci.draw_line(f[0], f[1], col, fw)
 		ci.draw_circle(f[1], fw * 0.5, col)
 		ci.draw_line(f[0].lerp(f[1], 0.3), f[1], lite, fw * 0.3)
+
+## A pointing hand over the cut forearm: folded fingers, thumb tucked,
+## index finger straight out along the forearm.
+func _point_hand(ci: CanvasItem, fa: String) -> void:
+	if not parts.has(fa) or not _palm_full.has(fa):
+		return
+	var spr: Sprite2D = parts[fa]["spr"]
+	var sz: Vector2 = parts[fa]["size"]
+	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
+	var nrm := Vector2(-d.y, d.x)
+	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * (PALM_AT - 0.04)))
+	var hl := sz.y * (1.0 - PALM_AT) * 1.15
+	var hw := sz.x * 0.36
+	var col := _sample(fa, Vector2(0.45, 0.86))
+	var out := col.darkened(0.6)
+	var lite := col.lightened(0.18)
+	var dark := col.darkened(0.25)
+	var wj := wrist + d * hl * 0.02
+	var wr := hw * 0.95
+	var pc := wrist + d * hl * 0.36
+	# the side of the hand the index sits on (the top of the fist)
+	var side := -1.0 if nrm.y > 0.0 else 1.0
+	var fist := PackedVector2Array([wrist + nrm * hw * 0.85, wrist - nrm * hw * 0.85,
+		pc - nrm * hw * 0.95 + d * hl * 0.2, pc + nrm * hw * 0.95 + d * hl * 0.2])
+	var ib := pc + d * hl * 0.12 + nrm * side * hw * 0.55
+	var it := ib + d * hl * 0.8
+	var fw := hw * 0.46
+	ci.draw_circle(wj, wr + 1.5, out)
+	var grow := PackedVector2Array()
+	for p in fist:
+		grow.append(pc + (p - pc) * 1.22)
+	ci.draw_colored_polygon(grow, out)
+	ci.draw_line(ib, it, out, fw + 3.0)
+	ci.draw_circle(it, fw * 0.5 + 1.5, out)
+	ci.draw_circle(wj, wr, col)
+	ci.draw_colored_polygon(fist, col)
+	# curled finger knuckles across the front of the fist
+	for k in 3:
+		var kp := pc + d * hl * 0.2 + nrm * (side * hw * 0.1 - side * hw * 0.42 * float(k))
+		ci.draw_circle(kp, fw * 0.48, dark)
+		ci.draw_circle(kp - d * fw * 0.12, fw * 0.36, col)
+	# thumb tucked over the curled fingers
+	var tb := wrist + d * hl * 0.15 + nrm * side * hw * 0.7
+	ci.draw_line(tb, tb + (d - nrm * side * 0.9).normalized() * hl * 0.42, dark, fw * 0.75)
+	ci.draw_line(ib, it, col, fw)
+	ci.draw_circle(it, fw * 0.5, col)
+	ci.draw_line(ib.lerp(it, 0.25), it, lite, fw * 0.3)
 
 func _head_pt(p: Vector2) -> Vector2:
 	return _part_pt("head", p)
