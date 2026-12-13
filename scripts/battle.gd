@@ -2614,8 +2614,8 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 			(ol.get_meta("tw") as Tween).kill()
 		var ow := create_tween()
 		ow.set_parallel(true)
-		ow.tween_property(ol, "modulate:a", 0.0, 0.1)
-		ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
+		ow.tween_property(ol, "modulate:a", 0.0, 0.16)
+		ow.tween_property(ol, "position:y", ol.position.y - 18, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		ow.chain().tween_callback(ol.queue_free)
 	set_meta(key, l)
 	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
@@ -2627,13 +2627,15 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 	tw.set_parallel(true)
 	var words := not txt.is_valid_int() and not txt.begins_with("+") and not txt.begins_with("-")
 	if words:
-		# words are typed out letter by letter, then float off
-		l.visible_ratio = 0.0
+		# words rise in from below as they fade in, hold, then lift away and fade
+		var y0 := l.position.y
+		l.position.y = y0 + 16
+		l.modulate.a = 0.0
 		l.scale = Vector2(1.25, 1.25) if big else Vector2(1.05, 1.05)
-		var type_t := clampf(0.035 * txt.length(), 0.12, 0.4)
-		tw.tween_property(l, "visible_ratio", 1.0, type_t)
-		tw.tween_property(l, "position:y", l.position.y - 40, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.9)
+		tw.tween_property(l, "position:y", y0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate:a", 1.0, 0.22)
+		tw.tween_property(l, "position:y", y0 - 18, 0.3).set_delay(1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(1.0)
 	else:
 		# numbers pop in, arc up and drift sideways, then fade
 		l.scale = Vector2(0.4, 0.4)
