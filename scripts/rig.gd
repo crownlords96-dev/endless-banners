@@ -2939,7 +2939,7 @@ func _draw_emote_fx() -> void:
 		"dust":
 			# open hand laid flat on the chest for the wipe
 			if _emo_k > 0.1 and _emo_k < 0.6:
-				_open_palm(ci, "farm_f", 0.06, Vector2(-1.2, 0.0))
+				_open_palm(ci, "farm_f", 0.06, Vector2.ZERO, Vector2(-0.35, -1.0))
 			# the wipe leaves puffs where the hand passed
 			if _emo_k < _dust_k:
 				_dust_pts.clear()
@@ -3214,7 +3214,7 @@ func _sample(n: String, uv: Vector2) -> Color:
 
 ## An open hand with spread fingers at the end of a forearm, in the glove or
 ## skin colour painted on that fist.
-func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZERO) -> void:
+func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZERO, fixed := Vector2.ZERO) -> void:
 	if not parts.has(fa) or not _palm_full.has(fa):
 		return
 	var spr: Sprite2D = parts[fa]["spr"]
@@ -3223,7 +3223,9 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 	var d0 := d
 	# the palm starts a little inside the cuff so no gap shows at the wrist
 	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * (PALM_AT - 0.04)))
-	if toward != Vector2.ZERO:
+	if fixed != Vector2.ZERO:
+		d = fixed.normalized()          # the hand keeps one direction (laid on the body)
+	elif toward != Vector2.ZERO:
 		d = (d + toward).normalized()   # the wrist bends the hand that way
 	var nrm := Vector2(-d.y, d.x)
 	var hl := sz.y * (1.0 - PALM_AT) * 1.15
