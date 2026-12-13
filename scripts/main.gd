@@ -7547,6 +7547,31 @@ func _autotest(shots: bool) -> void:
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
 	await _shot("17_arena_result", shots)
+	# melee heroes must be able to hurt a boss (he is kept further away: Yahya's
+	# Armored hero once could not touch Osric the Grim)
+	close_win()
+	var keep_c := String(Data.S["cls"])
+	for bc in ["armored", "infantry"]:
+		Data.S["cls"] = bc
+		var bf := Data.mk_foe(5)
+		bf["boss"] = true
+		bf["hp"] = 99999
+		battle.start(bf)
+		set_view("battle")
+		Engine.time_scale = 8.0
+		battle.ts_base = 8.0
+		battle.autopilot = true
+		var gb := 0
+		while battle.e["hp"] >= 99999 and battle.p["hp"] > 0 and gb < 6000:
+			gb += 1
+			await get_tree().process_frame
+		if int(battle.e["hp"]) >= 99999:
+			push_error("%s hero could not damage a boss" % bc)
+		battle.active = false
+		Engine.time_scale = 1.0
+		battle.ts_base = 1.0
+	Data.S["cls"] = keep_c
+	set_view("hub")
 	# world map
 	v_map()
 	await get_tree().create_timer(0.3).timeout
