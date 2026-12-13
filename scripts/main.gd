@@ -105,6 +105,8 @@ func _ready() -> void:
 		_intro_shots()
 	elif "--tutorial-shots" in args:
 		_tutorial_shots()
+	elif "--smith-shots" in args:
+		_smith_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -594,11 +596,22 @@ func set_view(v: String) -> void:
 			Meta.refresh_day()
 			if Meta.login_ready() and panel == "":
 				v_quests.call_deferred()
+			_maybe_smith_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
 	if came:
 		_side_entrance.call_deferred()
+
+## After the first win, Sir Alden shows the Blacksmith once (scripts/smith_tutorial.gd).
+func _maybe_smith_lesson() -> void:
+	var st: GDScript = load("res://scripts/smith_tutorial.gd")
+	if not st.should_run_smith(self):
+		return
+	for c in get_children():
+		if c.get_script() == st:
+			return
+	add_child(st.new(self))
 
 ## Background loop for the current screen (tracks made with Higgsfield, assets/music).
 func _view_music() -> void:
@@ -5882,6 +5895,48 @@ func _tutorial_shots() -> void:
 	await get_tree().create_timer(1.6).timeout
 	await _shot("tut_6", true)
 	print("TUT step=", tut.get("step") if is_instance_valid(tut) else "done", " tut=", Data.S.get("tut", false))
+	get_tree().quit()
+
+## The Smith lesson, played through (user://shots/smith_*.png). godot --path . -- --smith-shots
+func _smith_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	Data.new_hero("Yahya", "knight")
+	Data.S["tut"] = true
+	Data.S["wins"] = 1
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_find_button"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("smith_0", true)
+	_open_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_1", true)
+	var w: Button = st.call("_find", "weapon")
+	if w != null:
+		w.pressed.emit()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("smith_2", true)
+	var f: Button = st.call("_find", "forge")
+	if f != null:
+		f.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("smith_5", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("SMITH step=", st.get("step") if is_instance_valid(st) else "done", " tut_smith=", Data.S.get("tut_smith", false), " plus=", Data.S["eq"]["weapon"]["plus"])
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
