@@ -4456,6 +4456,8 @@ func _tr_offer(pid: String) -> Control:
 	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rays.draw.connect(func():
 		var sz := rays.size
+		if sz.x < 10.0 or sz.y < 10.0:
+			return
 		var c := Vector2(sz.x * 0.62, sz.y * 0.42)
 		for i in 14:
 			var a0 := TAU * float(i) / 14.0
@@ -4557,10 +4559,7 @@ func _tr_offer(pid: String) -> Control:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
 	else:
 		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
-	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	pb.custom_minimum_size = Vector2(92, 36)
-	pb.position = Vector2(-98, -40)
-	pb.size = Vector2(92, 36)
+	_tr_corner(pb, 6.0, 4.0)
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return card
@@ -4618,10 +4617,7 @@ func _tr_art_offer(pid: String) -> Control:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
 	else:
 		pb = _tr_price_btn(String(Store.price(pid)), _tr_buy.bind(pid))
-	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	pb.custom_minimum_size = Vector2(92, 36)
-	pb.position = Vector2(-102, -44)
-	pb.size = Vector2(92, 36)
+	_tr_corner(pb, 10.0, 8.0)
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return card
@@ -4634,11 +4630,16 @@ func _tr_price_btn(text: String, cb: Callable, lit := true) -> Button:
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 15)
 	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
+	# room for the plate's gem ends on both sides, so the text never touches them
+	n.content_margin_left = 30
+	n.content_margin_right = 30
 	n.content_margin_top = 2
 	n.content_margin_bottom = 4
 	var h := n.duplicate() as StyleBoxTexture
 	h.modulate_color = Color(1.12, 1.08, 1.0)
 	var pr := _plate("btn_plate_pressed", 24, 18)
+	pr.content_margin_left = 30
+	pr.content_margin_right = 30
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("focus", n)
@@ -4651,6 +4652,21 @@ func _tr_price_btn(text: String, cb: Callable, lit := true) -> Button:
 	if lit:
 		b.add_child(GOLD_SHINE.new())
 	return b
+
+## Pins a button to the bottom-right corner; it is as wide as its text needs
+## and grows to the left.
+func _tr_corner(b: Control, right: float, bottom: float) -> void:
+	b.custom_minimum_size = Vector2(0, 36)
+	b.anchor_left = 1.0
+	b.anchor_right = 1.0
+	b.anchor_top = 1.0
+	b.anchor_bottom = 1.0
+	b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	b.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	b.offset_right = -right
+	b.offset_bottom = -bottom
+	b.offset_left = -right
+	b.offset_top = -bottom
 
 ## Discount ribbon: a red banner with a gold rim and a notched tail.
 func _tr_save_ribbon(save: int) -> Control:
