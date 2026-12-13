@@ -3068,6 +3068,8 @@ const EMBER_TEX := preload("res://assets/art/fx/embers.png")
 const NOTES_TEX := preload("res://assets/art/fx/music_notes.png")
 const TWINKLE_TEX := preload("res://assets/art/fx/twinkle.png")
 const DUST_TEX := preload("res://assets/art/fx/step_dust.png")
+const STOMP_TEX := preload("res://assets/art/fx/stomp_dust.png")
+const RING_TEX := preload("res://assets/art/fx/shock_ring.png")
 const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
 const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
 const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
@@ -3323,10 +3325,17 @@ func _draw_emote_fx() -> void:
 					var sc := H * 0.42 / 72.0
 					_tex_cell(ci, DUST_TEX, mini(5, int(q * 6.0)), 6, Vector2(_hand_of(ft).x, -40.0 * sc * 0.5), 0.0, sc, 1.0)
 		"taunt":
-			var q := _ev(0.8, 0.5)
+			# the stomp: Yahya's Gemini shock ring cracks the floor, then the
+			# dust explosion rolls out over it
+			var fx := _hand_of("shin_f").x
+			var qr := _ev(0.8, 0.4)
+			if qr >= 0.0:
+				var rs := H * 0.75 / 104.0
+				_tex_cell(ci, RING_TEX, mini(5, int(qr * 6.0)), 6, Vector2(fx, 0.0), 0.0, rs, 1.0)
+			var q := _ev(0.8, 0.55)
 			if q >= 0.0:
-				_puff(ci, Vector2(_hand_of("shin_f").x, -H * 0.02), q, H * 0.06)
-				_ring(ci, Vector2(_hand_of("shin_f").x, 0.0), q, H * 0.25, Color(1.0, 0.9, 0.6, 0.8), 0.25)
+				var ds := H * 0.65 / 111.0
+				_tex_cell(ci, STOMP_TEX, mini(7, int(q * 8.0)), 8, Vector2(fx, -56.0 * ds * 0.5 + H * 0.01), 0.0, ds, 1.0)
 			for at in [0.22, 0.42, 0.62]:
 				var q2 := _ev(at, 0.3)
 				if q2 >= 0.0:
