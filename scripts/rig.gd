@@ -1008,7 +1008,7 @@ func _place(dx: float, lift: float) -> void:
 		_place_drop(n, _drop[n])
 	if _stuck:
 		_place_stuck()
-		if _emo_id in ["banner", "drum"]:
+		if _emo_id in ["banner", "drum", "dragon"]:
 			_shield_aside()
 	_flow_tick()
 	if _clang_node != null:
