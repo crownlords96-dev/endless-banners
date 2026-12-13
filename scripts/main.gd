@@ -113,6 +113,8 @@ func _ready() -> void:
 		_skills_shots()
 	elif "--bag-shots" in args:
 		_bag_shots()
+	elif "--armory-shots" in args:
+		_armory_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -606,6 +608,7 @@ func set_view(v: String) -> void:
 			_maybe_shop_lesson()
 			_maybe_skills_lesson()
 			_maybe_bag_lesson()
+			_maybe_armory_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -620,6 +623,16 @@ func _maybe_smith_lesson() -> void:
 	for c in get_children():
 		if c.get_script() == st:
 			return
+	add_child(st.new(self))
+
+## After the Shop lesson and a third win, the Armory lesson once, when no other lesson is on (scripts/armory_tutorial.gd).
+func _maybe_armory_lesson() -> void:
+	var st: GDScript = load("res://scripts/armory_tutorial.gd")
+	if not st.should_run_armory(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # the Skills or Gear lesson goes first
 	add_child(st.new(self))
 
 ## The first wearable loot after the Shop (and Skills) lessons gets the Gear lesson once (scripts/bag_tutorial.gd).
@@ -6103,6 +6116,46 @@ func _bag_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("BAG step=", st.get("step") if is_instance_valid(st) else "done", " tut_bag=", Data.S.get("tut_bag", false), " eq_armor=", Data.S["eq"].get("armor") != null)
+	get_tree().quit()
+
+## The Armory lesson, played through (user://shots/armory_*.png). godot --path . -- --armory-shots
+func _armory_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	draft_sword = String(Data.arm_list("knight")[0]["id"])
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_in_armory"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("armory_0", true)
+	v_armory()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_2", true)
+	var tb: Button = st.call("_find", "train")
+	if tb != null:
+		tb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("armory_3", true)
+	var ob: Button = st.call("_find", "other")
+	if ob != null:
+		ob.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("armory_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
