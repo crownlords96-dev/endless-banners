@@ -1,0 +1,547 @@
+[
+ {
+  "key": "78f83de53d",
+  "text": "The Arena is open! Champions wait for you there. Tap ARENA.",
+  "say": "The Arena is open! Champions wait for you there. Tap Arena."
+ },
+ {
+  "key": "3221ee074b",
+  "text": "Tap ARENA to come back to the champions.",
+  "say": "Tap Arena to come back to the champions."
+ },
+ {
+  "key": "536b25c637",
+  "text": "Your signature weapon grows with you. Tap ARMORY to see it.",
+  "say": "Your signature weapon grows with you. Tap Armory to see it."
+ },
+ {
+  "key": "e2c0601417",
+  "text": "Tap ARMORY to come back to your weapons.",
+  "say": "Tap Armory to come back to your weapons."
+ },
+ {
+  "key": "879a987c87",
+  "text": "This is the weapon you carry, marked with a green dot. Its POWER adds to your hero.",
+  "say": "This is the weapon you carry, marked with a green dot. Its Power adds to your hero."
+ },
+ {
+  "key": "5a7b915da1",
+  "text": "A Shooter's bow is chosen once and stays yours forever. You can still train it.",
+  "say": "A Shooter's bow is chosen once and stays yours forever. You can still train it."
+ },
+ {
+  "key": "6b1191c6ab",
+  "text": "These are the other great weapons of your class. Buy them with gold, or win them from bosses. Tap one to look.",
+  "say": "These are the other great weapons of your class. Buy them with gold, or win them from bosses. Tap one to look."
+ },
+ {
+  "key": "7286ec77eb",
+  "text": "Swap and train whenever you like. Tap BACK when you are done.",
+  "say": "Swap and train whenever you like. Tap Back when you are done."
+ },
+ {
+  "key": "1d7b3ff55d",
+  "text": "You won new gear on the road! Tap BAG to look at it.",
+  "say": "You won new gear on the road! Tap Bag to look at it."
+ },
+ {
+  "key": "51dbfc62d4",
+  "text": "Tap BAG to come back to your gear.",
+  "say": "Tap Bag to come back to your gear."
+ },
+ {
+  "key": "8fd19095a5",
+  "text": "Tap the new item in your pack.",
+  "say": "Tap the new item in your pack."
+ },
+ {
+  "key": "8e840b3bea",
+  "text": "Green numbers are better than what you wear now, red are worse. You need a higher level for this one.",
+  "say": "Green numbers are better than what you wear now, red are worse. You need a higher level for this one."
+ },
+ {
+  "key": "1fc2ea4bc5",
+  "text": "Green numbers are better than what you wear now, red are worse. Tap EQUIP to wear it.",
+  "say": "Green numbers are better than what you wear now, red are worse. Tap Equip to wear it."
+ },
+ {
+  "key": "775d3c1722",
+  "text": "Equipped! Spare gear stays in your pack, and you can sell it at the Shop. Tap CLOSE.",
+  "say": "Equipped! Spare gear stays in your pack, and you can sell it at the Shop. Tap Close."
+ },
+ {
+  "key": "b5a61ef685",
+  "text": "Tap HERO to see how strong you are now.",
+  "say": "Tap Hero to see how strong you are now."
+ },
+ {
+  "key": "9d3a241638",
+  "text": "Every piece of gear, talent and forge level adds to these stats. Health and Attack matter most.",
+  "say": "Every piece of gear, talent and forge level adds to these stats. Health and Attack matter most."
+ },
+ {
+  "key": "c0fabe7bf1",
+  "text": "Good luck, champion! Tap CLOSE.",
+  "say": "Good luck, champion! Tap Close."
+ },
+ {
+  "key": "f691a64a90",
+  "text": "Other champions are out there! Tap CHAT to talk with them.",
+  "say": "Other champions are out there! Tap Chat to talk with them."
+ },
+ {
+  "key": "9bc4dddaaa",
+  "text": "Tap CHAT to come back to the other champions.",
+  "say": "Tap Chat to come back to the other champions."
+ },
+ {
+  "key": "d5792a7873",
+  "text": "Read the chat rules first, then tap I AGREE to join.",
+  "say": "Read the chat rules first, then tap I Agree to join."
+ },
+ {
+  "key": "c58cbacecb",
+  "text": "WORLD talks to every player. CHATS keeps your private messages.",
+  "say": "World talks to every player. Chats keeps your private messages."
+ },
+ {
+  "key": "42c4998d9b",
+  "text": "Tap a player's name to see their profile, or to report or block them. Be kind!",
+  "say": "Tap a player's name to see their profile, or to report or block them. Be kind!"
+ },
+ {
+  "key": "8f7aa34c09",
+  "text": "Tap X to close the chat.",
+  "say": "Tap X to close the chat."
+ },
+ {
+  "key": "ff4ea10381",
+  "text": "Gifts wait for you every day. Tap DAILY.",
+  "say": "Gifts wait for you every day. Tap Daily."
+ },
+ {
+  "key": "f3bd46a37d",
+  "text": "Tap DAILY to come back to your gifts.",
+  "say": "Tap Daily to come back to your gifts."
+ },
+ {
+  "key": "75ae019405",
+  "text": "Log in every day for a reward. Miss a day and the streak starts again.",
+  "say": "Log in every day for a reward. Miss a day and the streak starts again."
+ },
+ {
+  "key": "242e32bf8f",
+  "text": "Log in every day for a reward, and it grows with your streak. Tap CLAIM to take today's!",
+  "say": "Log in every day for a reward, and it grows with your streak. Tap Claim to take today's!"
+ },
+ {
+  "key": "f3f502b8a1",
+  "text": "Three new quests come every day. Finish all three for a bonus gem!",
+  "say": "Three new quests come every day. Finish all three for a bonus gem!"
+ },
+ {
+  "key": "5bd9af800b",
+  "text": "Tap the gold coin to close. See you tomorrow!",
+  "say": "Tap the gold coin to close. See you tomorrow!"
+ },
+ {
+  "key": "29ede2ca10",
+  "text": "A seasonal event has begun! Tap EVENT to see it.",
+  "say": "A seasonal event has begun! Tap Event to see it."
+ },
+ {
+  "key": "f7d2752660",
+  "text": "Tap EVENT to come back to the festival.",
+  "say": "Tap Event to come back to the festival."
+ },
+ {
+  "key": "f865d5e769",
+  "text": "Events come every month. Win duels on the road to collect Crown Shards.",
+  "say": "Events come every month. Win duels on the road to collect Crown Shards."
+ },
+ {
+  "key": "b57c201571",
+  "text": "Trade your shards here for Legendary gear or a Flawless gem, before the event ends!",
+  "say": "Trade your shards here for Legendary gear or a Flawless gem, before the event ends!"
+ },
+ {
+  "key": "c94a6e41f7",
+  "text": "Tap the gold coin to close. Good hunting!",
+  "say": "Tap the gold coin to close. Good hunting!"
+ },
+ {
+  "key": "7cb7f6d149",
+  "text": "You found a gem! Gems give your gear extra power. Tap SMITH.",
+  "say": "You found a gem! Gems give your gear extra power. Tap Smith."
+ },
+ {
+  "key": "c6dada7c17",
+  "text": "Tap SMITH to come back to the forge.",
+  "say": "Tap Smith to come back to the forge."
+ },
+ {
+  "key": "91f94b4dad",
+  "text": "Tap the FORGE tab.",
+  "say": "Tap the Forge tab."
+ },
+ {
+  "key": "347753475c",
+  "text": "This item has an empty socket. Tap it.",
+  "say": "This item has an empty socket. Tap it."
+ },
+ {
+  "key": "83ec37e127",
+  "text": "Each socket takes one gem, for a little gold. Win more gold, then come back and set it.",
+  "say": "Each socket takes one gem, for a little gold. Win more gold, then come back and set it."
+ },
+ {
+  "key": "57dd237309",
+  "text": "Tap a gem to set it into the socket. A gem set over another destroys the old one.",
+  "say": "Tap a gem to set it into the socket. A gem set over another destroys the old one."
+ },
+ {
+  "key": "f0f396938e",
+  "text": "Three gems of a kind can be cut into one stronger gem down here.",
+  "say": "Three gems of a kind can be cut into one stronger gem down here."
+ },
+ {
+  "key": "b70f8b7d56",
+  "text": "Bosses drop the best gems, champion! Tap LEAVE.",
+  "say": "Bosses drop the best gems, champion! Tap Leave."
+ },
+ {
+  "key": "edf6f3b22b",
+  "text": "Want to see how far you have come? Tap MAP.",
+  "say": "Want to see how far you have come? Tap Map."
+ },
+ {
+  "key": "1d35120dbb",
+  "text": "Tap MAP to come back to the road.",
+  "say": "Tap Map to come back to the road."
+ },
+ {
+  "key": "9b227c1da6",
+  "text": "This road is your journey. Gold stops are cleared, and your banner shows where you stand now.",
+  "say": "This road is your journey. Gold stops are cleared, and your banner shows where you stand now."
+ },
+ {
+  "key": "feeb30296c",
+  "text": "Castles are boss keeps, one every 5 stages. Bosses hit hard but drop the best loot.",
+  "say": "Castles are boss keeps, one every 5 stages. Bosses hit hard but drop the best loot."
+ },
+ {
+  "key": "032cf1394e",
+  "text": "Every 10 stages a new region begins, with stronger foes. Tap TAKE THE ROAD to fight on!",
+  "say": "Every 10 stages a new region begins, with stronger foes. Tap Take The Road to fight on!"
+ },
+ {
+  "key": "e18c79596b",
+  "text": "New moves are open! Tap SKILLS to learn your first special attack.",
+  "say": "New moves are open! Tap Skills to learn your first special attack."
+ },
+ {
+  "key": "6d23980dd1",
+  "text": "Tap SKILLS to come back to your moves.",
+  "say": "Tap Skills to come back to your moves."
+ },
+ {
+  "key": "dd4130fa41",
+  "text": "Under the talent web are your MOVES. The two slots here become round buttons in battle.",
+  "say": "Under the talent web are your Moves. The two slots here become round buttons in battle."
+ },
+ {
+  "key": "7b338d9499",
+  "text": "Tap LEARN on a move to spend a skill point on it.",
+  "say": "Tap Learn on a move to spend a skill point on it."
+ },
+ {
+  "key": "b6cf764560",
+  "text": "Tap LEARN to spend a skill point on this move.",
+  "say": "Tap Learn to spend a skill point on this move."
+ },
+ {
+  "key": "3fbadc73c9",
+  "text": "Now tap EQUIP to put it in a slot. Try it in your next duel!",
+  "say": "Now tap Equip to put it in a slot. Try it in your next duel!"
+ },
+ {
+  "key": "c9c96da948",
+  "text": "Your move sits in a slot, ready for battle. Upgrade it as you level up. Tap BACK when you are done.",
+  "say": "Your move sits in a slot, ready for battle. Upgrade it as you level up. Tap Back when you are done."
+ },
+ {
+  "key": "e0d717c633",
+  "text": "You earned a victory pose, champion! Tap HERO to see it.",
+  "say": "You earned a victory pose, champion! Tap Hero to see it."
+ },
+ {
+  "key": "eb5758ec06",
+  "text": "Tap HERO to come back to your poses.",
+  "say": "Tap Hero to come back to your poses."
+ },
+ {
+  "key": "f012d15cc1",
+  "text": "Tap VICTORY POSES.",
+  "say": "Tap Victory Poses."
+ },
+ {
+  "key": "f10676677d",
+  "text": "After your class's own victory pose, your hero plays the pose shown here.",
+  "say": "After your class's own victory pose, your hero plays the pose shown here."
+ },
+ {
+  "key": "a2abf3a5f4",
+  "text": "Your first pose is already on. Tap EQUIP on another one to swap it.",
+  "say": "Your first pose is already on. Tap Equip on another one to swap it."
+ },
+ {
+  "key": "9972977bef",
+  "text": "Locked poses tell you how to win them: reach new levels, or keep your daily login streak.",
+  "say": "Locked poses tell you how to win them: reach new levels, or keep your daily login streak."
+ },
+ {
+  "key": "08862cb112",
+  "text": "Strike a pose after every win! Tap CLOSE.",
+  "say": "Strike a pose after every win! Tap Close."
+ },
+ {
+  "key": "4804d97387",
+  "text": "Your weapon is wearing down from all those duels! Tap SMITH.",
+  "say": "Your weapon is wearing down from all those duels! Tap Smith."
+ },
+ {
+  "key": "9cc4324753",
+  "text": "Tap the REPAIR tab.",
+  "say": "Tap the Repair tab."
+ },
+ {
+  "key": "67d2e375bc",
+  "text": "Every duel wears your weapon. At 0 it gets weaker, but it is never lost. Repairs take materials: win duels and beat bosses for stone, wood, iron and silver.",
+  "say": "Every duel wears your weapon. At 0 it gets weaker, but it is never lost. Repairs take materials: win duels and beat bosses for stone, wood, iron and silver."
+ },
+ {
+  "key": "532f8629cf",
+  "text": "Every duel wears your weapon. At 0 it gets weaker, but it is never lost. Tap REPAIR to fix it with materials and gold.",
+  "say": "Every duel wears your weapon. At 0 it gets weaker, but it is never lost. Tap Repair to fix it with materials and gold."
+ },
+ {
+  "key": "7478c84495",
+  "text": "Short on materials? Tap the SMELT tab.",
+  "say": "Short on materials? Tap the Smelt tab."
+ },
+ {
+  "key": "22fa96d612",
+  "text": "Melt down gear you don't need here, and it turns into materials for repairs.",
+  "say": "Melt down gear you don't need here, and it turns into materials for repairs."
+ },
+ {
+  "key": "7737a0efe9",
+  "text": "Keep your blade sharp, champion! Tap LEAVE.",
+  "say": "Keep your blade sharp, champion! Tap Leave."
+ },
+ {
+  "key": "76cbd7cdc0",
+  "text": "Running low on potions? Tap SHOP to visit Merchant Pell.",
+  "say": "Running low on potions? Tap Shop to visit Merchant Pell."
+ },
+ {
+  "key": "ed3964c820",
+  "text": "Tap SHOP to come back to the merchant.",
+  "say": "Tap Shop to come back to the merchant."
+ },
+ {
+  "key": "ded0573e68",
+  "text": "Short on gold? Watch a short ad here for free gold. Only if you want to!",
+  "say": "Short on gold? Watch a short ad here for free gold. Only if you want to!"
+ },
+ {
+  "key": "780faa7f13",
+  "text": "Sell the loot you don't need from your pack. Equipped gear always stays with you.",
+  "say": "Sell the loot you don't need from your pack. Equipped gear always stays with you."
+ },
+ {
+  "key": "da8c766753",
+  "text": "Well traded! Tap LEAVE, and good luck on the road.",
+  "say": "Well traded! Tap Leave, and good luck on the road."
+ },
+ {
+  "key": "cbd4fe5d89",
+  "text": "You grew stronger! Every level gives you 1 talent point. Tap SKILLS to spend it.",
+  "say": "You grew stronger! Every level gives you 1 talent point. Tap Skills to spend it."
+ },
+ {
+  "key": "20883e18d4",
+  "text": "Tap SKILLS to come back to your talents.",
+  "say": "Tap Skills to come back to your talents."
+ },
+ {
+  "key": "5543f9898c",
+  "text": "Your talent web: red is Power, yellow is your class Strike, green is Heal. Tap any talent to read it.",
+  "say": "Your talent web: red is Power, yellow is your class Strike, green is Heal. Tap any talent to read it."
+ },
+ {
+  "key": "5d56589885",
+  "text": "Pick a talent next to one you know, then tap LEARN to spend your point.",
+  "say": "Pick a talent next to one you know, then tap Learn to spend your point."
+ },
+ {
+  "key": "3aee09d337",
+  "text": "Tap LEARN to spend your point on this talent.",
+  "say": "Tap Learn to spend your point on this talent."
+ },
+ {
+  "key": "c9540ffb5e",
+  "text": "Well chosen! Deeper talents cost more: row 2 costs 2 points, row 3 costs 3.",
+  "say": "Well chosen! Deeper talents cost more: row 2 costs 2 points, row 3 costs 3."
+ },
+ {
+  "key": "61d797f0e6",
+  "text": "Come back whenever you level up. Tap BACK when you are done.",
+  "say": "Come back whenever you level up. Tap Back when you are done."
+ },
+ {
+  "key": "1b87e7198e",
+  "text": "Well fought! Every hero needs a good smith. Tap SMITH to visit Blacksmith Doran.",
+  "say": "Well fought! Every hero needs a good smith. Tap Smith to visit Blacksmith Doran."
+ },
+ {
+  "key": "3eee17c2f5",
+  "text": "These are your items. Tap your weapon to pick it.",
+  "say": "These are your items. Tap your weapon to pick it."
+ },
+ {
+  "key": "8295219d70",
+  "text": "Imbue gives your weapon an element: +35% against foes weak to it. Save gold for it later.",
+  "say": "Imbue gives your weapon an element: +35% against foes weak to it. Save gold for it later."
+ },
+ {
+  "key": "63854c1aa7",
+  "text": "Weapons wear down in battle. Repair them here with stone, wood, iron and silver.",
+  "say": "Weapons wear down in battle. Repair them here with stone, wood, iron and silver."
+ },
+ {
+  "key": "e03000a0ec",
+  "text": "That's the forge! Tap LEAVE and ride to your next duel. For the Crown!",
+  "say": "That's the forge! Tap Leave and ride to your next duel. For the Crown!"
+ },
+ {
+  "key": "8249369684",
+  "text": "A champion should look the part! Tap STYLE to change your look.",
+  "say": "A champion should look the part! Tap Style to change your look."
+ },
+ {
+  "key": "6334d8c9ac",
+  "text": "Tap STYLE to come back to your wardrobe.",
+  "say": "Tap Style to come back to your wardrobe."
+ },
+ {
+  "key": "2a0d46e3d8",
+  "text": "Change your face, hair, cloak and more here. Many looks are free!",
+  "say": "Change your face, hair, cloak and more here. Many looks are free!"
+ },
+ {
+  "key": "90e8356e9c",
+  "text": "Many looks are free. Tap one to try it on!",
+  "say": "Many looks are free. Tap one to try it on!"
+ },
+ {
+  "key": "1e8bd6c98c",
+  "text": "Some looks come in Crown Treasury bundles. They only change how you look, never your power, so it is up to you.",
+  "say": "Some looks come in Crown Treasury bundles. They only change how you look, never your power, so it is up to you."
+ },
+ {
+  "key": "376367ca52",
+  "text": "Looking sharp! Tap CLOSE when you are done.",
+  "say": "Looking sharp! Tap Close when you are done."
+ },
+ {
+  "key": "09f046f36b",
+  "text": "Tap STRIKE to swing your weapon. Hit him 3 times!  (0/3)",
+  "say": "Tap Strike to swing your weapon. Hit him 3 times!"
+ },
+ {
+  "key": "63bef113f0",
+  "text": "Careful! When a foe raises his weapon, a blow is coming. Guard just before it lands.",
+  "say": "Careful! When a foe raises his weapon, a blow is coming. Guard just before it lands."
+ },
+ {
+  "key": "dd55802cbe",
+  "text": "Well blocked! A guarded blow only grazes you, and it fills your energy too.",
+  "say": "Well blocked! A guarded blow only grazes you, and it fills your energy too."
+ },
+ {
+  "key": "78b1256018",
+  "text": "You took some cuts. Tap POTION to drink and heal. Here, the first one is on me!",
+  "say": "You took some cuts. Tap Potion to drink and heal. Here, the first one is on me!"
+ },
+ {
+  "key": "344e0cdbdc",
+  "text": "Now finish him! Strike, guard when he winds up, and win your first duel. For the Crown!",
+  "say": "Now finish him! Strike, guard when he winds up, and win your first duel. For the Crown!"
+ },
+ {
+  "key": "097f2b30e7",
+  "text": "Watch him... When he winds up, tap GUARD to raise your shield!",
+  "say": "Watch him... When he winds up, tap Guard to raise your shield!"
+ },
+ {
+  "key": "d56a9169e7",
+  "text": "Each week 20 champions hold a ladder. Beat one up to 3 places above you to take their rank. Your best rank wins a reward on Monday.",
+  "say": "Each week 20 champions hold a ladder. Beat one up to 3 places above you to take their rank. Your best rank wins a reward on Monday."
+ },
+ {
+  "key": "cf6b6f5545",
+  "text": "You have used today's free challenges. Come back tomorrow for 5 more!",
+  "say": "You have used today's free challenges. Come back tomorrow for 5 more!"
+ },
+ {
+  "key": "7b39c4e3e1",
+  "text": "You get 5 free challenges a day. Tap FIGHT when you are ready!",
+  "say": "You get 5 free challenges a day. Tap Fight when you are ready!"
+ },
+ {
+  "key": "15fb9a99cd",
+  "text": "Tap TRAIN to raise its mastery. Every level adds 12% power.",
+  "say": "Tap Train to raise its mastery. Every level adds 12% power."
+ },
+ {
+  "key": "a4b7593311",
+  "text": "Tap TRAIN to raise its mastery. Every level adds 12% power. The first lesson is on me!",
+  "say": "Tap Train to raise its mastery. Every level adds 12% power. The first lesson is on me!"
+ },
+ {
+  "key": "1d7aaf01bd",
+  "text": "Buy Health Potions here. Each heals 40% in a duel, and you can carry 5. Your bag is full for now!",
+  "say": "Buy Health Potions here. Each heals 40% in a duel, and you can carry 5. Your bag is full for now!"
+ },
+ {
+  "key": "83b65fe2fa",
+  "text": "Tap BUY for a Health Potion: it heals 40% in a duel. You can carry 5.",
+  "say": "Tap Buy for a Health Potion: it heals 40% in a duel. You can carry 5."
+ },
+ {
+  "key": "fdc919faf3",
+  "text": "Tap BUY for a Health Potion: it heals 40% in a duel. You can carry 5. This one is on me!",
+  "say": "Tap Buy for a Health Potion: it heals 40% in a duel. You can carry 5. This one is on me!"
+ },
+ {
+  "key": "8b6c9e9520",
+  "text": "Tap FORGE: every hammer stroke adds 12% to the item's stats. It costs gold.",
+  "say": "Tap Forge: every hammer stroke adds 12% to the item's stats. It costs gold."
+ },
+ {
+  "key": "7aabde2db3",
+  "text": "Tap FORGE: every hammer stroke adds 12% to the item's stats. It costs gold. Here, the first one is on me!",
+  "say": "Tap Forge: every hammer stroke adds 12% to the item's stats. It costs gold. Here, the first one is on me!"
+ },
+ {
+  "key": "welcome",
+  "text": "Well met, champion! I am Sir Alden, keeper of the Crown Banner. Before you ride on, let me show you how to fight.",
+  "say": "Well met, champion! I am Sir Alden, keeper of the Crown Banner. Before you ride on, let me show you how to fight."
+ },
+ {
+  "key": "stick",
+  "text": "Drag the stick to walk. Step toward your foe!",
+  "say": "Drag the stick to walk. Step toward your foe!"
+ }
+]
