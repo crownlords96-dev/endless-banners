@@ -255,6 +255,8 @@ const ARMORY := {
 	],
 }
 const ARM_KIND := {"knight": "Lances", "infantry": "Swords", "spears": "Spears", "shooters": "Bows", "armored": "Hammers"}
+## Classes whose Armory tiles are hidden while their weapons are redrawn.
+const ARM_HIDDEN := ["spears"]
 const MASTERY_MAX := 10
 ## Classes whose signature weapon is chosen once and kept for good (no buying or switching).
 const ONE_PICK := ["shooters"]
