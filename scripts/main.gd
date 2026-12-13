@@ -4981,7 +4981,7 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
@@ -5021,10 +5021,11 @@ func _tr_art_offer(pid: String) -> Control:
 	var worn := Treasury.worn_leader() == key
 	var pb: Button
 	if owned:
-		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn)
+		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
 	else:
-		pb = _tr_price_btn("Details", _tr_pop.bind(pid))
-	_tr_corner(pb, 10.0, 8.0)
+		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
+	_tr_corner(pb, 8.0, 6.0)
+	pb.custom_minimum_size.y = 30
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
 	return card
@@ -5190,22 +5191,23 @@ func _tr_pop_close() -> void:
 
 ## Price button on an offer card: the game's lit gold plate with dark price text
 ## (owned: the plain plate).
-func _tr_price_btn(text: String, cb: Callable, lit := true) -> Button:
+func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> Button:
 	var b := Button.new()
 	b.text = text.to_upper()
 	b.add_theme_font_override("font", F_HEAD_B)
-	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_font_size_override("font_size", 12 if small else 15)
 	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
 	# room for the plate's gem ends on both sides, so the text never touches them
-	n.content_margin_left = 30
-	n.content_margin_right = 30
+	var side := 22 if small else 30
+	n.content_margin_left = side
+	n.content_margin_right = side
 	n.content_margin_top = 2
 	n.content_margin_bottom = 4
 	var h := n.duplicate() as StyleBoxTexture
 	h.modulate_color = Color(1.12, 1.08, 1.0)
 	var pr := _plate("btn_plate_pressed", 24, 18)
-	pr.content_margin_left = 30
-	pr.content_margin_right = 30
+	pr.content_margin_left = side
+	pr.content_margin_right = side
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("focus", n)
