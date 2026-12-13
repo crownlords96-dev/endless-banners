@@ -76,6 +76,66 @@ var _back_node: Node2D   # drawn behind the body (emote props, dragon shadow)
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
 
+## Capes whose clasp and top fold sit over the chest while the rest hangs
+## behind: rows of the cape art (from its top) cut off into "cape_top".
+const CAPE_TOP := {"hero_armored": 30}
+
+func _split_cape(id: String) -> void:
+	if not CAPE_TOP.has(id) or not parts.has("cape") or not parts.has("torso"):
+		return
+	var c: Dictionary = parts["cape"]
+	var cs: Sprite2D = c["spr"]
+	var s := Sprite2D.new()
+	s.texture = cs.texture
+	s.texture_filter = cs.texture_filter
+	s.centered = false
+	s.region_enabled = true
+	var r := cs.region_rect
+	s.region_rect = Rect2(r.position, Vector2(r.size.x, float(CAPE_TOP[id])))
+	s.offset = cs.offset
+	s.flip_h = cs.flip_h
+	s.modulate = cs.modulate
+	add_child(s)
+	move_child(s, (parts["torso"]["spr"] as Node).get_index() + 1)
+	parts["cape_top"] = {"spr": s, "pivot": c["pivot"], "parent": "torso", "at": c["at"], "size": Vector2(r.size.x, float(CAPE_TOP[id]))}
+
+## Rig Editor layer picks: a part sent to the very front or back of the rig.
+## the Rig Editor applies its own unsaved picks instead
+static var no_layers := false
+## the Rig Editor's unsaved tweaks, used while no_layers is on
+static var editor_tw := {}
+
+func apply_layers(lay: Dictionary = {}, force := false) -> void:
+	if no_layers and not force:
+		return
+	if lay.is_empty() and not force:
+		lay = RigTweaks.T.get(rig_name, {}).get("_layer", {})
+	var first := -1
+	for n in parts:
+		var i: int = (parts[n]["spr"] as Node).get_index()
+		first = i if first < 0 else mini(first, i)
+	# a full order from the Rig Editor list, front first
+	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_order", [])
+	if not ord.is_empty():
+		var slots := []
+		var names := []
+		for n in ord:
+			if parts.has(n):
+				names.append(n)
+				slots.append((parts[n]["spr"] as Node).get_index())
+		slots.sort()
+		names.reverse()
+		for j in names.size():
+			move_child(parts[names[j]]["spr"], slots[j])
+	for n in lay:
+		if not parts.has(n):
+			continue
+		var s: Node = parts[n]["spr"]
+		if lay[n] == "front":
+			move_child(s, get_child_count() - 1)
+		elif lay[n] == "back":
+			move_child(s, maxi(first, 0))
+
 func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
@@ -107,6 +167,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		s.offset = -pv
 		var n := String(p["n"])
+		# Rig Editor "Flip": the piece mirrored around its joint
+		var flips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_flip", {})
+		if flips.get(n, false):
+			s.flip_h = true
+			s.offset.x = -(float(r[2]) - pv.x)
 		if view == "side" and (n.ends_with("_b") or n == "shield"):
 			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
 		if DYN.has(n):
@@ -118,6 +183,14 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
+		if grips.has(n):
+			parts[n]["grip"] = float(grips[n])
+		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
+		if rots.has(n):
+			parts[n]["rot"] = deg_to_rad(float(rots[n]))
+	_split_cape(id)
+	apply_layers()
 	var left: Array = parts.keys()
 	while not left.is_empty():
 		for n in left.duplicate():
@@ -504,12 +577,21 @@ func _solve(root_pos: Vector2) -> Dictionary:
 	for n in order:
 		var info: Dictionary = parts[n]
 		var par: String = info["parent"]
+		if n == "cape_top" and w.has("cape"):
+			# rides with the cape (plus any Rig Editor nudge)
+			var tw0: Array = w["torso"]
+			w[n] = [w["cape"][0] + (Vector2(info["at"]) - Vector2(parts["cape"]["at"])).rotated(tw0[1]), w["cape"][1]]
+			continue
 		if par == "":
 			w[n] = [root_pos, ang[n]]
 		else:
 			var pw: Array = w[par]
 			var pinfo: Dictionary = parts[par]
-			var rel: Vector2 = ((info["at"] - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
+			var at0: Vector2 = info["at"]
+			var atw := _anim_tw(n)
+			if atw.size() >= 2:
+				at0 += Vector2(atw[0], atw[1])
+			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
 				aa = float(_wt[n]) - pw[1]
@@ -528,6 +610,10 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			if n == "farm_f" or n == "farm_b":
 				# an elbow only folds forward, never backward
 				aa = clampf(wrapf(aa, -PI, PI), -2.7, ELBOW_BACK)
+			# Rig Editor turn: the piece tilted on its joint (weapon tip up / down)
+			aa += float(info.get("rot", 0.0))
+			if atw.size() >= 3:
+				aa += deg_to_rad(float(atw[2]))
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
@@ -612,7 +698,62 @@ func _arms_idle(s: float, br: float) -> void:
 			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
+## the animation being posed, for Rig Editor tweaks made for one animation
+## (a victory's inner "cheer" keeps its own win_* name)
+var cur_anim := ""
+
+## where in its loop the animation is, 0..1 (frame = phase * KEY_FRAMES)
+var cur_phase := 0.0
+const KEY_FRAMES := 12
+const _LOOP_RATE := {"walk": 10.5, "idle": 2.4, "cheer": 2.4}
+
+static func _rate(a: String) -> float:
+	if a.begins_with("win_"):
+		return 2.4
+	return float(_LOOP_RATE.get(a, 0.0))
+
+static func phase_of(a: String, k: float, time: float) -> float:
+	var r := _rate(a)
+	return fposmod(time * r / TAU, 1.0) if r > 0.0 else clampf(k, 0.0, 1.0)
+
+## [k, time] that put animation a at the given phase
+static func time_for(a: String, phase: float) -> Array:
+	var r := _rate(a)
+	return [phase, phase * TAU / r] if r > 0.0 else [phase, phase]
+
+func _anim_tw(n: String) -> Array:
+	if cur_anim == "":
+		return []
+	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
+	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
+	if keys.is_empty():
+		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+	# keyed frames, eased straight between them around the loop
+	var fs := []
+	for f in keys:
+		fs.append(int(f))
+	fs.sort()
+	if fs.size() == 1:
+		return keys[str(fs[0])]
+	var x := cur_phase * KEY_FRAMES
+	var a: int = fs[fs.size() - 1]
+	var b: int = fs[0]
+	for f in fs:
+		if f <= x:
+			a = f
+	for i in range(fs.size() - 1, -1, -1):
+		if fs[i] > x:
+			b = fs[i]
+	var span := fposmod(float(b - a), KEY_FRAMES)
+	var u := 0.0 if span < 0.001 else fposmod(x - a, KEY_FRAMES) / span
+	var va: Array = keys[str(a)]
+	var vb: Array = keys[str(b)]
+	return [lerpf(va[0], vb[0], u), lerpf(va[1], vb[1], u), lerpf(va[2], vb[2], u)]
+
 func pose(a: String, k: float, time: float) -> void:
+	if not (a == "cheer" and cur_anim.begins_with("win_")):
+		cur_anim = a
+		cur_phase = phase_of(a, k, time)
 	if view != "side":
 		_pose_fb(a, time)
 		return
@@ -905,6 +1046,8 @@ func _orb_cast(k: float) -> void:
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
+	cur_anim = m
+	cur_phase = phase_of(m, k, time)
 	_hold = false
 	_nocked = false
 	_sk = -1.0
@@ -1649,6 +1792,19 @@ func _roll_hands(ph: float, a: float) -> void:
 		var hand: Sprite2D = h["hand"]
 		var fing: Sprite2D = h["fingers"]
 		var full: Rect2 = h["full"]
+		var grip := float(parts[fa].get("grip", 0.0))
+		if a <= 0.0 and absf(grip) > 0.001:
+			# Rig Editor hand: + opens the fingers, - closes them tighter
+			if not hand.visible:
+				hand.visible = true
+				spr.region_rect = Rect2(full.position, Vector2(full.size.x, float(h["cut"]) + 1.0))
+			hand.rotation = 0.0
+			hand.scale = Vector2.ONE
+			hand.self_modulate = Color.WHITE
+			fing.self_modulate = Color.WHITE
+			fing.rotation = deg_to_rad(grip)
+			fing.scale = Vector2(1.0, 1.0 - 0.004 * absf(grip))
+			continue
 		if a <= 0.0:
 			if hand.visible:
 				hand.visible = false

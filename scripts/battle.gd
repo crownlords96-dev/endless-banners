@@ -50,6 +50,8 @@ var t := 0.0
 var arrows: Array = []
 var sparks: Array = []
 var clash_t := -100.0
+var step_t := 0.0
+var beat_t := 0.0
 var side_sign := 0.0
 const BODY_GAP := 22.0   # least distance between the two fighters' centres, in sprite pixels
 const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but not overlap
@@ -630,7 +632,8 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["hp"] += h
 			_float(u, "+%d" % h, Color("#8fe08a"), true)
 			_fx("heal", u)
-			Sfx.play("heal")
+			Sfx.play("potion")
+			_snd_at("heal", 0.45)
 		"skill":
 			if u["side"] == "p":
 				Meta.track("skill")
@@ -803,7 +806,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
-	_float(tg, txt, Color("#f2b03a") if r["crit"] else Color.WHITE, r["crit"])
+	# plain hits take a light tint of the attacker's element (fire/ice/lightning)
+	var hcol := Color.WHITE
+	var hit_by: Dictionary = p if tg["side"] == "e" else e
+	var hel := String(hit_by.get("el", ""))
+	if hel != "" and Data.ELEM.has(hel):
+		hcol = Color.WHITE.lerp(Color(Data.ELEM[hel]["c"]), 0.55)
+	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"])
 	var pos := _upos(tg)
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var wfx := _wfx(att)
@@ -818,6 +827,11 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
 		_fx("ring", tg, {}, "feet")
 	Sfx.play("crit" if r["crit"] else "hit_" + _wkind(att))
+	# an imbued weapon adds its element, and the one hit cries out now and then
+	if ael != "":
+		Sfx.play({"fire": "fire", "ice": "ice", "lightning": "thunder"}.get(ael, ""))
+	if tg["hp"] > 0 and (r["crit"] or randf() < 0.35):
+		_snd_at("grunt", 0.05)
 	# weight scales with the blow: a share of the target's life decides the
 	# freeze, the shove back, the camera punch and the reaction
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
@@ -852,6 +866,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			_move_to(tg, Vector2(float(tg["x"]) + dir * (2.0 + frac * 12.0), float(tg["y"])), 0.14)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
+		Sfx.play("roar" if tg["boss"] else "death")
 		# weapon clatters out of the hands, then the body hits the ground
 		# (sword fighters kneel first, the others go straight down on their back)
 		_snd_at("drop", 0.25)
@@ -1093,6 +1108,9 @@ func _round_art(n: int, hold: float) -> void:
 
 ## FIGHT! crashes onto the screen with a shake, then bursts outward and fades.
 func _fight_art(hold: float) -> void:
+	Sfx.play("horn")
+	if not e.is_empty() and e["boss"]:
+		_snd_at("roar", 0.6)
 	var vs := get_viewport().get_visible_rect().size
 	var f := _art_rect("res://assets/art/ui/fight.png", minf(vs.x * 0.86, 380.0))
 	f.position = Vector2((vs.x - f.size.x) * 0.5, vs.y * 0.33 - f.size.y * 0.5)
@@ -1232,6 +1250,22 @@ func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
 	if not opts.has("dir"):
 		opts["dir"] = float(u.get("face", 1.0))
 	vfx.spawn(kind, Vector2(pos.x, y), pos.z, opts)
+	_fx_snd(kind, opts)
+
+## The sound of a skill or move effect: lightning cracks, fire roars, ice shatters...
+## (Sfx skips the same sound twice in a blink, so stacked effects don't double up).
+func _fx_snd(kind: String, opts: Dictionary) -> void:
+	var pal := String(opts.get("pal", ""))
+	match kind:
+		"skybolt", "bolt", "chain": Sfx.play("thunder")
+		"flame", "meteor": Sfx.play("fire")
+		"frost": Sfx.play("ice")
+		"wave": Sfx.play("water" if pal == "water" else "skill")
+		"beam": Sfx.play("beam")
+		"crescent", "rise", "fan", "thrust": Sfx.play("thunder" if pal == "storm" else "skill")
+		"vortex", "whirl": Sfx.play("wind")
+		"shield": Sfx.play("shield")
+		"aura": Sfx.play("power")
 
 ## Freeze the action for a blink so a big hit lands with weight.
 func _hitstop(real_s: float) -> void:
@@ -1644,6 +1678,7 @@ func _stun(u: Dictionary, s: float) -> void:
 	u["kd_d"] = maxf(1.1, s + 0.5)
 	_snd_at("drop", 0.12)
 	_snd_at("fall", 0.3 * float(u["kd_d"]))
+	Sfx.play("stun")
 	_float(u, "Stunned", Color("#fff27a"), false)
 
 func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
@@ -2066,6 +2101,7 @@ func _combo_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
 	vfx.spawn(kind, pos, _sc(), opts)
+	_fx_snd(kind, opts)
 
 ## Offset from a world point to unit b's chest, in sprite pixels.
 func _rel_from(from: Vector2, b: Dictionary) -> Vector2:
@@ -2268,6 +2304,7 @@ func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float,
 			# the cleaver hits the sand and a wave of burning dust rolls on
 			var pa := _upos(a)
 			_fx_at("wave", Vector2(tip.x, pa.y - sc), {"pal": pal, "dir": dir, "to": Vector2(dir * 34.0, 0.0)})
+			Sfx.play("quake")
 			shake = maxf(shake, 4.0 if heavy else 3.0)
 
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
@@ -2615,6 +2652,10 @@ func _hero_tick(delta: float) -> void:
 		p["moving"] = np.distance_to(Vector2(float(p["x"]), float(p["y"]))) > 0.05
 		p["x"] = np.x
 		p["y"] = np.y
+	# footsteps while walking
+	if p["moving"] and t >= step_t:
+		step_t = t + 0.34 / (1.0 + float(p.get("spd", 0.0)) / 100.0)
+		Sfx.play("step")
 	if not busy:
 		p["face"] = _dir_to(p, e)
 
@@ -2632,7 +2673,7 @@ func _slide() -> void:
 	p["face"] = dir
 	p["slide_t"] = t
 	p["inv_until"] = t + SLIDE_T * 0.75
-	Sfx.play("dodge")
+	Sfx.play("slide")
 	await _wait(SLIDE_T * 0.12)
 	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
 	await _wait(SLIDE_T * 0.88)
@@ -2766,31 +2807,52 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 	var l := Label.new()
 	l.text = txt
 	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", 26 if big else 20)
+	l.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	l.add_theme_constant_override("outline_size", 6)
-	# one line at a time over each fighter (Yahya): a new one clears the last
-	var key := "fl_" + String(u["side"])
-	var old = get_meta(key, null)
-	if is_instance_valid(old):
-		var ol: Label = old
-		if ol.has_meta("tw"):
-			(ol.get_meta("tw") as Tween).kill()
-		var ow := create_tween()
-		ow.set_parallel(true)
-		ow.tween_property(ol, "modulate:a", 0.0, 0.1)
-		ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
-		ow.chain().tween_callback(ol.queue_free)
-	set_meta(key, l)
-	l.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
-	float_layer.add_child(l)
-	l.pivot_offset = Vector2(30, 14)
+	l.add_theme_constant_override("outline_size", 7)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# each line lives in its own holder so older numbers can be pushed up
+	var hold := Control.new()
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.add_child(l)
+	var words := not _has_digit(txt)
 	var side := -float(u.get("face", 1.0))
+	hold.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
+	if words:
+		# one line of words at a time over each fighter (Yahya): a new one clears the last
+		var key := "fl_" + String(u["side"])
+		var old = get_meta(key, null)
+		if is_instance_valid(old):
+			var ol: Label = old
+			if ol.has_meta("tw"):
+				(ol.get_meta("tw") as Tween).kill()
+			var ow := create_tween()
+			ow.set_parallel(true)
+			ow.tween_property(ol, "modulate:a", 0.0, 0.1)
+			ow.tween_property(ol, "position:y", ol.position.y - 10, 0.1)
+			ow.chain().tween_callback(ol.get_parent().queue_free)
+		set_meta(key, l)
+	else:
+		# damage numbers stack: a new one pushes the ones still in the air
+		# up a step, so fast hits never land on top of each other
+		var sk := "fn_" + String(u["side"])
+		var st: Array = get_meta(sk, [])
+		st = st.filter(func(o): return is_instance_valid(o))
+		for o in st:
+			var oh: Control = o
+			create_tween().tween_property(oh, "position:y", oh.position.y - 30.0, 0.09).set_ease(Tween.EASE_OUT)
+		hold.position.x += side * 8.0 * (st.size() % 2)
+		st.append(hold)
+		set_meta(sk, st)
+	float_layer.add_child(hold)
+	# keep the whole line on screen near the edges
+	var lw := l.get_minimum_size().x * 1.2
+	hold.position.x = clampf(hold.position.x, 4.0, maxf(4.0, get_viewport_rect().size.x - lw - 4.0))
+	l.pivot_offset = Vector2(30, 14)
 	var tw := create_tween()
 	l.set_meta("tw", tw)
 	tw.set_parallel(true)
-	var words := not txt.is_valid_int() and not txt.begins_with("+") and not txt.begins_with("-")
 	if words:
 		# words are typed out letter by letter, then float off
 		l.visible_ratio = 0.0
@@ -2799,20 +2861,46 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "visible_ratio", 1.0, type_t)
 		tw.tween_property(l, "position:y", l.position.y - 40, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.9)
+	elif big and txt.ends_with("!"):
+		# critical hits: slam in large, shake, then rise and fade
+		l.add_theme_font_size_override("font_size", 42)
+		l.add_theme_constant_override("outline_size", 8)
+		l.add_theme_color_override("font_outline_color", Color("#3a1600"))
+		l.scale = Vector2(2.2, 2.2)
+		l.modulate = Color(1.6, 1.4, 1.0)
+		var bx := l.position.x
+		tw.tween_property(l, "scale", Vector2(1.2, 1.2), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate", Color.WHITE, 0.25)
+		var sh := create_tween()
+		for i in 4:
+			sh.tween_property(l, "position:x", bx + (5.0 if i % 2 == 0 else -5.0) * (1.0 - i * 0.2), 0.04)
+		sh.tween_property(l, "position:x", bx, 0.04)
+		tw.tween_property(l, "position:y", l.position.y - 48, 1.2).set_delay(0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "modulate:a", 0.0, 0.45).set_delay(0.9)
 	else:
 		# numbers pop in, arc up and drift sideways, then fade
 		l.scale = Vector2(0.4, 0.4)
-		tw.tween_property(l, "scale", Vector2(1.35, 1.35) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(l, "scale", Vector2(1.3, 1.3) if big else Vector2(1.1, 1.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "position:y", l.position.y - 56, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
 		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
-	tw.chain().tween_callback(l.queue_free)
+	tw.chain().tween_callback(hold.queue_free)
+
+func _has_digit(txt: String) -> bool:
+	for ch in txt:
+		if ch >= "0" and ch <= "9":
+			return true
+	return false
 
 func _process(delta: float) -> void:
 	if not active:
 		return
 	t += delta
 	_layout()
+	# low life: a heavy heartbeat
+	if not over and not p.is_empty() and p["hp"] > 0 and float(p["hp"]) < float(p["max"]) * 0.25 and t >= beat_t:
+		beat_t = t + 1.1
+		Sfx.play("heartbeat")
 	# the extra zoom closes in on cam_focus; the camera is anchored top-left so
 	# shift it to keep that point still on screen
 	var rd := minf(delta, 0.05) / maxf(0.05, Engine.time_scale / maxf(0.01, ts_base))

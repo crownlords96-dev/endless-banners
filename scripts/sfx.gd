@@ -90,10 +90,19 @@ func _mk(parts: Array) -> AudioStreamWAV:
 ## pitch change so repeated hits never sound the same.
 const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodge",
 	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop",
+	# Dec 13: skill/element/body sounds (same pipeline)
+	"thunder", "fire", "ice", "water", "beam", "skill", "wind", "shield", "power", "potion",
+	"quake", "horn", "stun", "death", "roar", "grunt", "heartbeat", "step", "slide",
+	# victory poses: Coin Shower clinks, Minstrel Step song
 	"coin_clink", "coin_toss", "sing"]
 const BANK_VARS := 3
 const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0}
+## sounds that never get a pitch change (voices would sound chipmunky)
+const NO_JITTER := ["horn", "heartbeat", "sing"]
+const GAP := 0.07
+var last_at := {}
 var bank := {}
 
 func _load_bank() -> void:
@@ -112,9 +121,14 @@ func play(name: String) -> void:
 	var st = null
 	var pitch := 1.0
 	var db := 0.0
+	# the same sound twice in a blink (stacked effects) plays once
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(last_at.get(name, -1.0)) < GAP:
+		return
+	last_at[name] = now
 	if bank.has(name):
 		st = (bank[name] as Array).pick_random()
-		pitch = 1.0 if name == "sing" else randf_range(0.93, 1.07)
+		pitch = 1.0 if name in NO_JITTER else randf_range(0.93, 1.07)
 		db = float(BANK_DB.get(name, 0.0))
 	elif streams.has(name):
 		st = streams[name]
