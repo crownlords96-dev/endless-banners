@@ -36,6 +36,8 @@ var play_btn := Button.new()
 var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
 var save_btn := Button.new()
+var rpanel: PanelContainer
+var ground := Line2D.new()
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
@@ -48,6 +50,10 @@ func _ready() -> void:
 	bg.size = Vector2(4000, 4000)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	ground.width = 3.0
+	ground.default_color = Color(0.85, 0.75, 0.45, 0.8)
+	add_child(ground)
+	get_viewport().size_changed.connect(_fit)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
@@ -105,7 +111,7 @@ func _ready() -> void:
 		play_btn.text = "Stop" if playing else "Preview"
 		_info())
 	frow.add_child(play_btn)
-	var rpanel := PanelContainer.new()
+	rpanel = PanelContainer.new()
 	rpanel.position = Vector2(WIN.x - 238, 8)
 	ui.add_child(rpanel)
 	var rbox := VBoxContainer.new()
@@ -184,8 +190,7 @@ func _load(id: String) -> void:
 	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
-	rig.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
-	rig.position = RIG_AT - Vector2(0, rig.ground * VIEW_SCALE)
+	_fit()
 	base.clear()
 	tint.clear()
 	part_list.clear()
@@ -261,6 +266,19 @@ func _aset(n: String, v) -> void:
 		tw[rid]["_key"] = all
 	dirty = true
 	_info()
+
+## size and place the character for the window it is in, feet on the ground line
+func _fit() -> void:
+	if rig == null:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var gy := vs.y * 0.88
+	var sc := vs.y * 0.7 / maxf(rig.height, 1.0)
+	rig.scale = Vector2(sc, sc)
+	rig.position = Vector2(vs.x * 0.47, gy)
+	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
+	if rpanel != null:
+		rpanel.position = Vector2(vs.x - 238, 8)
 
 func _off(n: String) -> Vector2:
 	var a: Array = tw.get(rid, {}).get(n, [])
@@ -503,7 +521,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		else:
 			dragging = false
 	elif ev is InputEventMouseMotion and dragging and sel != "":
-		var d: Vector2 = (ev.relative / VIEW_SCALE).rotated(-_parent_angle(sel))
+		var d: Vector2 = (ev.relative / rig.scale.x).rotated(-_parent_angle(sel))
 		_nudge_set(_off(sel) + d)
 	elif ev is InputEventKey and ev.pressed:
 		var step := 2.0 if ev.shift_pressed else 0.5
