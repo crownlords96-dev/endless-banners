@@ -62,15 +62,11 @@ func _init(m: Node) -> void:
 func _ready() -> void:
 	_build()
 	box.visible = false
-	portrait.visible = false
-	skip_btn.visible = false
 	# let the duel draw its first frames before the guide pauses it
 	await get_tree().create_timer(0.7).timeout
 	if not is_instance_valid(battle) or bool(battle.get("over")):
 		return
 	box.visible = true
-	portrait.visible = true
-	skip_btn.visible = true
 	_go(0)
 
 # ---------------- UI ----------------
@@ -90,7 +86,7 @@ func _build() -> void:
 	st.border_color = Color("#e0a83a")
 	st.set_border_width_all(3)
 	st.set_corner_radius_all(12)
-	st.content_margin_left = 92
+	st.content_margin_left = 10
 	st.content_margin_right = 14
 	st.content_margin_top = 10
 	st.content_margin_bottom = 12
@@ -100,30 +96,54 @@ func _build() -> void:
 	box.add_theme_stylebox_override("panel", st)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(box)
+	# everything sits inside the box, so the portrait and Skip always move with it
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(hb)
+	portrait = TextureRect.new()
+	portrait.texture = _guide_tex()
+	portrait.custom_minimum_size = Vector2(76, 76)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pf := PanelContainer.new()
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color("#1a0d04b0")
+	ps.border_color = Color("#e0a83a")
+	ps.set_border_width_all(2)
+	ps.set_corner_radius_all(8)
+	ps.set_content_margin_all(2)
+	pf.add_theme_stylebox_override("panel", ps)
+	pf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pf.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	pf.add_child(portrait)
+	hb.add_child(pf)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(col)
+	hb.add_child(col)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(top)
 	name_lbl = _label(GUIDE_NAME.to_upper(), 17, Color("#f2c14e"), main.get("F_HEAD_B"))
-	col.add_child(name_lbl)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(name_lbl)
+	skip_btn = main.call("btn", "Skip", _skip, "gold")
+	skip_btn.custom_minimum_size = Vector2(76, 32)
+	skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	skip_btn.add_theme_font_size_override("font_size", 13)
+	top.add_child(skip_btn)
 	text_lbl = _label("", 15, Color("#fbe9c4"), main.get("F_BODY"))
 	text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(text_lbl)
 	hint_lbl = _label("Tap to continue", 12, Color("#e0a83a"), main.get("F_BODY"))
-	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(hint_lbl)
-
-	portrait = TextureRect.new()
-	portrait.texture = _guide_tex()
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(portrait)
-
-	skip_btn = main.call("btn", "Skip", _skip, "gold")
-	skip_btn.custom_minimum_size = Vector2(84, 36)
-	skip_btn.add_theme_font_size_override("font_size", 14)
-	root.add_child(skip_btn)
 	_layout()
 
 func _label(txt: String, fs: int, c: Color, f: Font) -> Label:
@@ -162,10 +182,6 @@ func _layout() -> void:
 	box.size = Vector2(w, 0.0)
 	box.reset_size()
 	box.size.x = w
-	portrait.size = Vector2(96, 96)
-	portrait.position = box.position + Vector2(-4.0, -14.0)
-	skip_btn.reset_size()
-	skip_btn.position = Vector2(box.position.x + w - skip_btn.size.x - 4.0, box.position.y + box.size.y + 4.0)
 
 # ---------------- steps ----------------
 func _say(txt: String, tap: bool, tgt := "") -> void:
