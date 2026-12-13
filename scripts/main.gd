@@ -125,6 +125,8 @@ func _ready() -> void:
 		_event_shots()
 	elif "--chat-shots" in args:
 		_chat_shots()
+	elif "--style-shots" in args:
+		_style_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -624,6 +626,7 @@ func set_view(v: String) -> void:
 			_maybe_daily_lesson()
 			_maybe_lesson("event_tutorial", "should_run_event")
 			_maybe_lesson("chat_tutorial", "should_run_chat")
+			_maybe_lesson("style_tutorial", "should_run_style")
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -6382,6 +6385,40 @@ func _chat_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("CHAT step=", st.get("step") if is_instance_valid(st) else "done", " tut_chat=", Data.S.get("tut_chat", false))
+	get_tree().quit()
+
+## The Style lesson, played through (user://shots/style_*.png). godot --path . -- --style-shots
+func _style_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("style_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("style_0", true)
+	v_wardrobe()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("style_1", true)
+	var tb: Button = st.call("_find", "try")
+	if tb != null:
+		tb.pressed.emit()
+	else:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(2.0).timeout
+	await _shot("style_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("style_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("STYLE step=", st.get("step") if is_instance_valid(st) else "done", " tut_style=", Data.S.get("tut_style", false), " look=", Look.get_look().get("hairc", ""))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
