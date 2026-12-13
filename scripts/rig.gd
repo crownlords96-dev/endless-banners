@@ -2580,16 +2580,20 @@ const EMOTES := {
 		[0.9, -0.06, -0.2, -2.6, -0.4, 0.4, -1.9, -0.18, 0.1, 0.13, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
-	# Dust Off (Yahya): the arm folds, hand high on the chest, one wipe down
-	# to the waist with dust flying off along it, a flick, then a shine
+	# Dust Off (Yahya): a dip, the arm folds, open hand high on the chest, one
+	# wipe down to the waist leaning into it, a flick with a little hop, then
+	# chest out with the other fist on the hip
 	"dust": [
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.16, 0.0, 0.12, -0.45, -2.75, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.3, 0.02, 0.18, -0.42, -2.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.52, 0.06, 0.22, 0.12, -1.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.6, 0.02, 0.12, -0.45, -0.45, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.76, -0.1, -0.22, 0.05, -0.35, 0.25, -0.35, -0.15, 0.1, 0.12, 0.05, 1.0],
-		[0.9, -0.1, -0.2, 0.0, -0.4, 0.2, -0.38, -0.15, 0.1, 0.12, 0.05, 0.5],
+		[0.08, 0.08, 0.1, -0.2, -1.6, 0.25, -0.6, -0.2, 0.25, 0.18, 0.2, -3.0],
+		[0.17, 0.0, 0.16, -0.45, -2.75, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 1.0],
+		[0.3, -0.02, 0.2, -0.42, -2.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.36, 0.06, 0.22, -0.38, -2.6, 0.28, -0.6, -0.2, 0.2, 0.16, 0.15, -1.5],
+		[0.52, 0.12, 0.26, 0.12, -1.8, 0.35, -0.7, -0.28, 0.22, 0.2, 0.15, -1.5],
+		[0.6, -0.04, -0.1, -0.5, -0.4, 0.3, -0.6, -0.18, 0.1, 0.12, 0.05, 4.0],
+		[0.66, -0.06, -0.15, -0.3, -0.4, 0.4, -1.2, -0.2, 0.2, 0.15, 0.15, -1.0],
+		[0.76, -0.15, -0.28, 0.05, -0.35, 0.5, -2.0, -0.18, 0.1, 0.14, 0.05, 1.0],
+		[0.9, -0.13, -0.24, 0.0, -0.4, 0.5, -2.0, -0.16, 0.1, 0.13, 0.05, 0.5],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 	# Herald's Point: point at the fallen foe, hand on hip, then at the sky
@@ -2937,6 +2941,10 @@ func _draw_emote_fx() -> void:
 				if q >= 0.0:
 					_ha(ci, _head_c() + Vector2(H * (0.12 + 0.04 * float(int(at * 10.0) % 2)), -H * (0.12 + 0.1 * q)), q, H)
 		"dust":
+			if _emo_k > 0.14 and _emo_k < 0.58:
+				_face(ci, "smug")
+			elif _emo_k >= 0.6 and _emo_k < 0.95:
+				_face(ci, "proud")
 			# open hand laid flat on the chest for the wipe
 			if _emo_k > 0.1 and _emo_k < 0.6:
 				_open_palm(ci, "farm_f", 0.06, Vector2.ZERO, Vector2(-0.35, -1.0))
@@ -3264,6 +3272,33 @@ func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZER
 
 func _head_pt(p: Vector2) -> Vector2:
 	return _part_pt("head", p)
+
+## Face expressions drawn over the painted face: "smug" (half-lidded eye,
+## one-sided smirk) or "proud" (closed smiling eye, wide smile).
+func _face(ci: CanvasItem, mode: String) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	if mode == "smug":
+		# the upper lid drops over half the eye
+		var lid := PackedVector2Array([_head_pt(eye + Vector2(-6, -5)), _head_pt(eye + Vector2(5, -5)), _head_pt(eye + Vector2(5, 0.5)), _head_pt(eye + Vector2(-6, -0.5))])
+		ci.draw_colored_polygon(lid, skin)
+		ci.draw_line(_head_pt(eye + Vector2(-6, -0.5)), _head_pt(eye + Vector2(5, 0.5)), ink, 2.2)
+		# brow raised a touch, smirk turned up at the corner
+		ci.draw_line(_head_pt(eye + Vector2(-5, -8)), _head_pt(eye + Vector2(4, -9.5)), ink, 1.8)
+		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, 0)), _head_pt(mo + Vector2(-1, 0.8)), _head_pt(mo + Vector2(2, -1.5))]), ink, 1.8)
+	else:
+		var ep := _head_pt(eye)
+		ci.draw_circle(ep, 5.0, skin)
+		ci.draw_circle(ep + Vector2(2.5, 0).rotated(float(parts["head"]["spr"].rotation)), 4.0, skin)
+		ci.draw_polyline(PackedVector2Array([_head_pt(eye + Vector2(-5.5, 1)), _head_pt(eye + Vector2(0, -3)), _head_pt(eye + Vector2(4.5, 1))]), ink, 2.4)
+		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, -1)), _head_pt(mo + Vector2(-1, 1.5)), _head_pt(mo + Vector2(2.5, -1))]), ink, 2.0)
+		ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
 
 ## Closed happy eye and an open laughing mouth over the painted face.
 func _laugh_face(ci: CanvasItem) -> void:
