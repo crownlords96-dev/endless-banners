@@ -121,6 +121,10 @@ func _ready() -> void:
 		_map_shots()
 	elif "--daily-shots" in args:
 		_daily_shots()
+	elif "--event-shots" in args:
+		_event_shots()
+	elif "--chat-shots" in args:
+		_chat_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -618,6 +622,8 @@ func set_view(v: String) -> void:
 			_maybe_arena_lesson()
 			_maybe_map_lesson()
 			_maybe_daily_lesson()
+			_maybe_lesson("event_tutorial", "should_run_event")
+			_maybe_lesson("chat_tutorial", "should_run_chat")
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -632,6 +638,16 @@ func _maybe_smith_lesson() -> void:
 	for c in get_children():
 		if c.get_script() == st:
 			return
+	add_child(st.new(self))
+
+## Adds scripts/<file>.gd as a lesson when its check passes and no other lesson is on.
+func _maybe_lesson(file: String, check: String) -> void:
+	var st: GDScript = load("res://scripts/%s.gd" % file)
+	if not bool(st.call(check, self)):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
 	add_child(st.new(self))
 
 ## After the Shop lesson, the Daily lesson once, when no other lesson is on (scripts/daily_tutorial.gd).
@@ -6294,6 +6310,78 @@ func _daily_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("DAILY step=", st.get("step") if is_instance_valid(st) else "done", " tut_daily=", Data.S.get("tut_daily", false), " login_ready=", Meta.login_ready())
+	get_tree().quit()
+
+## Finds the running lesson made from scripts/<file>.gd.
+func _lesson_node(file: String) -> Node:
+	for c in get_children():
+		if c.get_script() != null and String(c.get_script().resource_path).ends_with(file + ".gd"):
+			return c
+	return null
+
+## The Event lesson, played through (user://shots/event_*.png). godot --path . -- --event-shots
+func _event_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("event_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("event_0", true)
+	v_quests()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("event_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("event_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("EVENT step=", st.get("step") if is_instance_valid(st) else "done", " tut_event=", Data.S.get("tut_event", false), " event=", not Meta.event().is_empty())
+	get_tree().quit()
+
+## The Chat lesson, played through (user://shots/chat_*.png). godot --path . -- --chat-shots
+func _chat_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("chat_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("chat_0", true)
+	v_chat()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("chat_1", true)
+	var ab: Button = st.call("_find", "agree")
+	if ab != null:
+		ab.pressed.emit()
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.8).timeout
+	await _shot("chat_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.0).timeout
+	await _shot("chat_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("CHAT step=", st.get("step") if is_instance_valid(st) else "done", " tut_chat=", Data.S.get("tut_chat", false))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
