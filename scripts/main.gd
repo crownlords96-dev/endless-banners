@@ -1534,8 +1534,11 @@ func v_settings() -> void:
 	add(head("Settings"))
 	var r0 := row()
 	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
-	r0.add_child(btn("Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt"))
+	r0.add_child(btn("Vibration: " + ("On" if Data.vib_on else "Off"), _settings_vib, "alt"))
 	add(r0)
+	var rs := row()
+	rs.add_child(btn("Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt"))
+	add(rs)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
 	add(lbl("Joystick on the %s, attack buttons on the %s." % (["right", "left"] if sw else ["left", "right"]), 15, DIM))
@@ -1552,6 +1555,12 @@ func v_settings() -> void:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+func _settings_vib() -> void:
+	Data.vib_on = not Data.vib_on
+	Data.save_game()
+	Data.buzz(60, 1.0)
 	v_settings()
 
 ## Anonymous usage stats (Firebase Analytics): which stages and screens
