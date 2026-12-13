@@ -77,6 +77,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	parts.clear()
 	order.clear()
 	rig_id = id
+	_clipped = false
 	_palm_full.clear()
 	_cols.clear()
 	if tex == null:
@@ -435,6 +436,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
 	_palms(false)
+	_unclip()
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -721,6 +723,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
 	_palms(false)
+	_unclip()
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -2830,6 +2833,40 @@ func _place_stuck() -> void:
 	if age < PLANT_T:
 		var f := age / PLANT_T
 		s.position.y -= (1.0 - f * f) * height * size * 0.45
+	_clip_ground(s)
+
+## Cut off the part of the stuck weapon that is under the ground (y > 0).
+var _clip_full := Rect2()
+var _clip_off := Vector2.ZERO
+var _clipped := false
+func _clip_ground(s: Sprite2D) -> void:
+	if not _clipped:
+		_clip_full = s.region_rect
+		_clip_off = s.offset
+		_clipped = true
+	var full := _clip_full
+	var r := s.rotation
+	var cr := cos(r)
+	if absf(cr) < 0.05:
+		return
+	var xc := full.size.x * 0.5 + _clip_off.x
+	var qy := (-s.position.y - xc * sin(r)) / cr - _clip_off.y
+	if cr > 0.0:
+		s.region_rect = Rect2(full.position, Vector2(full.size.x, clampf(qy, 1.0, full.size.y)))
+		s.offset = _clip_off
+	else:
+		var cut := clampf(qy, 0.0, full.size.y - 1.0)
+		s.region_rect = Rect2(full.position + Vector2(0, cut), Vector2(full.size.x, full.size.y - cut))
+		s.offset = _clip_off + Vector2(0, cut)
+
+func _unclip() -> void:
+	if not _clipped or not parts.has("weapon"):
+		_clipped = false
+		return
+	var s: Sprite2D = parts["weapon"]["spr"]
+	s.region_rect = _clip_full
+	s.offset = _clip_off
+	_clipped = false
 
 # ---------------- emote props and effects ----------------
 ## Progress 0..1 of an effect that starts at emote k `at` and lasts `dur`
@@ -3306,6 +3343,7 @@ func _draw_plant(ci: CanvasItem, H: float) -> void:
 			var p2 := p1 + Vector2(dx * H * 0.07, rng2.randf_range(-1.0, 1.5) * size) * grow
 			ci.draw_polyline(PackedVector2Array([p0, p1, p2]), Color(c2.r * 0.4, c2.g * 0.3, c2.b * 0.3, 0.8 * cf), 2.5 * size)
 			ci.draw_polyline(PackedVector2Array([p0, p1]), Color(c1.r, c1.g, c1.b, 0.7 * cf * (1.0 - smoothstep(0.3, 1.0, age))), 1.5 * size)
+	_rock_pile(ci, g, H, age, c1)
 	# embers rising from the spot while the weapon stands
 	for i in 6:
 		var ph := fposmod(age * 0.7 + float(i) / 6.0, 1.0)
@@ -3332,3 +3370,37 @@ func _draw_plant_glow(ci: CanvasItem, H: float) -> void:
 			var t := float(j) / 16.0 * TAU
 			pts.append(g + Vector2(cos(t) * r, sin(t) * r * 0.25))
 		ci.draw_colored_polygon(pts, Color(c1.r, c1.g, c1.b, 0.12 * a))
+
+## A heap of broken stones round the planted weapon, tinted with the effect
+## colour, glowing in the cracks; it pops up on impact.
+func _rock_pile(ci: CanvasItem, g: Vector2, H: float, age: float, tint: Color) -> void:
+	var pop := smoothstep(0.0, 0.08, age)
+	var bounce := 1.0 + 0.25 * sin(clampf(age / 0.18, 0.0, 1.0) * PI)
+	var base := Color("#7d7468").lerp(tint, 0.5)
+	var dark := base.darkened(0.45)
+	var lite := base.lightened(0.3)
+	var out := Color("#241a14")
+	# [x offset, size, height] of each stone, back row first
+	var stones := [[-0.075, 0.05, 0.035], [0.07, 0.048, 0.03], [-0.02, 0.06, 0.045], [0.035, 0.055, 0.04],
+		[-0.1, 0.035, 0.02], [0.105, 0.035, 0.02], [-0.045, 0.045, 0.025], [0.015, 0.05, 0.028]]
+	for i in stones.size():
+		var st: Array = stones[i]
+		var w: float = float(st[1]) * H * pop * 1.5
+		var h: float = float(st[2]) * H * pop * bounce * 1.6
+		var cx: float = g.x + float(st[0]) * H * 1.4
+		var pts := PackedVector2Array([Vector2(cx - w, g.y + 2.0 * size), Vector2(cx - w * 0.8, g.y - h * 0.7), Vector2(cx - w * 0.2, g.y - h),
+			Vector2(cx + w * 0.5, g.y - h * 0.85), Vector2(cx + w, g.y - h * 0.3), Vector2(cx + w * 0.9, g.y + 2.0 * size)])
+		var grow := PackedVector2Array()
+		var cc := Vector2(cx, g.y - h * 0.4)
+		for p in pts:
+			grow.append(cc + (p - cc) * 1.12)
+		ci.draw_colored_polygon(grow, out)
+		ci.draw_colored_polygon(pts, base if i % 2 == 0 else base.darkened(0.12))
+		# lit top-left face and a shaded lower right
+		ci.draw_colored_polygon(PackedVector2Array([pts[1], pts[2], pts[3], cc]), lite)
+		ci.draw_colored_polygon(PackedVector2Array([cc, pts[4], pts[5], Vector2(cx, g.y + 2.0 * size)]), dark)
+	# glowing seams between the stones
+	var gl := (0.55 + 0.35 * sin(age * 6.0)) * pop
+	for i in 3:
+		var x := g.x + (float(i) - 1.0) * H * 0.065
+		ci.draw_line(Vector2(x, g.y), Vector2(x + H * 0.012, g.y - H * 0.045), Color(tint.r, tint.g, tint.b, gl), 2.5 * size)
