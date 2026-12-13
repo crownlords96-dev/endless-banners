@@ -568,7 +568,10 @@ func _arms_idle(s: float, br: float) -> void:
 			_a("uarm_b", 0.12 - 0.35 * s)
 			_a("farm_b", -0.35 - 0.2 * maxf(0.0, s))
 		"comet":
-			# the glaive in one hand, the free arm hangs and swings
+			# the glaive in one hand, tip raised a little, the butt dipping
+			# below the fist (Yahya, Dec 13); the free arm hangs and swings
+			_a("farm_f", -1.05)
+			_w("weapon", -1.85 + 0.03 * s)
 			_a("uarm_b", 0.12 - 0.35 * s - 0.03 * br)
 			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
