@@ -200,9 +200,13 @@ func _drip_tick(delta: float) -> void:
 					d["s"] = "land"
 					d["t0"] = t
 			"land":
-				if t - float(d["t0"]) > 3.0:
-					d["dead"] = true
+				pass   # the puddle stays on the ground until the duel ends (Yahya)
 	drops = drops.filter(func(x): return not x.has("dead"))
+	# keep the newest puddles if a long duel leaves very many
+	var landed := drops.filter(func(x): return String(x["s"]) == "land")
+	if landed.size() > 80:
+		var old: Dictionary = landed[0]
+		drops.erase(old)
 
 const BLOOD_D := Color("#4a050b")
 const BLOOD_M := Color("#8e0e18")
@@ -243,18 +247,11 @@ func _draw_drops() -> void:
 func _paint_drops() -> void:
 	var ci: CanvasItem = _drip_layer
 	var z := maxf(1.0, roundf(_sc()))
-	# splashes and puddles first, so falling drops show on top of them
 	for d in drops:
-		if String(d["s"]) != "land":
-			continue
-		var lt := t - float(d["t0"])
-		var q: Vector2 = d["p"]
-		if lt < 0.36:
-			_drip_frame(ci, 6 + int(lt / 0.12), q, DRIP_GROUND)
-		elif lt < 2.0:
-			_drip_frame(ci, 9 if lt < 0.6 else 10, q, DRIP_GROUND)
-		else:
-			_drip_frame(ci, 11, q, DRIP_GROUND, clampf(1.0 - (lt - 2.4) / 0.6, 0.0, 1.0))
+		# the splash plays on top; the puddle it leaves is drawn on the ground
+		# under the fighters (_draw_puddles)
+		if String(d["s"]) == "land" and t - float(d["t0"]) < 0.36:
+			_drip_frame(ci, 6 + int((t - float(d["t0"])) / 0.12), d["p"], DRIP_GROUND)
 	for d in drops:
 		var st := String(d["s"])
 		if st == "run":
@@ -271,6 +268,15 @@ func _paint_drops() -> void:
 		elif st == "fall":
 			var fast := 1 if float(d["vy"]) > 90.0 * z else 0
 			_drip_frame(ci, 4 + fast, d["p"], DRIP_FALL_BOT[fast])
+
+## Puddles on the ground, under both fighters; they stay until the duel ends.
+func _draw_puddles() -> void:
+	for d in drops:
+		if String(d["s"]) != "land":
+			continue
+		var lt := t - float(d["t0"])
+		if lt >= 0.36:
+			_drip_frame(self, 9 if lt < 0.6 else 10, d["p"], DRIP_GROUND)
 
 func _weapon_look() -> void:
 	var w = Data.S["eq"].get("weapon") if Data.S != null else null
@@ -2333,6 +2339,7 @@ func _draw_units() -> void:
 		_draw_arrow(ar)
 	for sp in sparks:
 		draw_rect(Rect2(round(sp["p"].x), round(sp["p"].y), 1, 1), sp["c"])
+	_draw_puddles()
 	_draw_drops()
 
 ## How long an arrow stays stuck where it landed, shaking, before it goes.
