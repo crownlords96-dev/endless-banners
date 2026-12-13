@@ -17,6 +17,7 @@ var t := 0.0
 const LIFE := {"slash": 0.34, "whirl": 0.5, "bolt": 0.38, "chain": 0.3, "flame": 0.9, "frost": 0.6, "ring": 0.45,
 	"burst": 0.5, "heal": 0.9, "shield": 0.7, "arrows": 0.7, "dash": 0.3, "aura": 0.8, "smoke": 0.8,
 	"levelup": 1.1, "meteor": 0.6,
+	"throwblade": 1.2,
 	"crescent": 0.46, "rise": 0.42, "fan": 0.34, "vortex": 0.9, "thrust": 0.3, "wave": 0.62, "beam": 0.4, "skybolt": 0.55}
 
 func spawn(kind: String, pos: Vector2, sc: float, opts := {}) -> void:
@@ -76,6 +77,9 @@ func _draw() -> void:
 		var fade := clampf(1.0 - k, 0.0, 1.0)
 		if PAL_KINDS.has(e["k"]):
 			_draw_move(e, k, c, s, dir, minf(1.0, fade * 1.6))
+			continue
+		if e["k"] == "throwblade":
+			_draw_throw(e)
 			continue
 		match e["k"]:
 			"slash":
@@ -248,6 +252,8 @@ const PAL := {
 	"jade": [Color("#ffffff"), Color("#d6fff1"), Color("#4fd6b0"), Color("#1e8f78"), Color("#fff6a8")],
 	# hammer moves: molten orange with stone-dust sparks
 	"ember": [Color("#fff8e8"), Color("#ffd29a"), Color("#ff8a3a"), Color("#b8471c"), Color("#c9b79a")],
+	# store greatsword combo (Azure Wrath): white-hot edge over bright sky blue, ice shards
+	"azure": [Color("#ffffff"), Color("#dff4ff"), Color("#6cc4ff"), Color("#1f5fe0"), Color("#e8fbff")],
 }
 
 func _pal(e: Dictionary) -> Array:
@@ -530,3 +536,74 @@ func _draw_trail(tr: Dictionary) -> void:
 		if storm and i % 3 == 0 and age < 0.5:
 			var o := b / s - nrm * 1.0
 			_line(Vector2.ZERO, o, o - nrm * 3.0 + seg.normalized() * 2.0, s, _a(pal[4], 1.0 - age))
+
+# ---------------- thrown spinning sword (Azure Wrath, battle._combo_move) ----------------
+## Where the thrown blade is at time el: flies out to b, hovers there spinning,
+## then flies back to a. Returns [pos, phase 0 out / 1 hover / 2 back].
+func _throw_pos(o: Dictionary, el: float) -> Array:
+	var a: Vector2 = o["a"]
+	var b: Vector2 = o["b"]
+	var to_o := float(o["out"])
+	var th := float(o["hold"])
+	if el < to_o:
+		var k := el / to_o
+		# a little arc up on the way out
+		return [a.lerp(b, 1.0 - pow(1.0 - k, 2.0)) + Vector2(0, -sin(k * PI) * 10.0 * float(o["sc"])), 0]
+	if el < to_o + th:
+		var h := (el - to_o) / th
+		return [b + Vector2(sin(h * TAU * 2.0) * 2.0, cos(h * TAU * 2.0) * 1.5) * float(o["sc"]), 1]
+	var k2 := clampf((el - to_o - th) / float(o["back"]), 0.0, 1.0)
+	return [b.lerp(a, k2 * k2) + Vector2(0, -sin(k2 * PI) * 8.0 * float(o["sc"])), 2]
+
+func _draw_throw(e: Dictionary) -> void:
+	var o: Dictionary = e["o"]
+	var el: float = t - float(e["t0"])
+	var pal := _pal(e)
+	var sc := float(o["sc"])
+	var dir := float(o.get("dir", 1.0))
+	var tex = o.get("tex")
+	var reg: Rect2 = o["reg"]
+	var ln := float(o["len"])
+	var w := ln * reg.size.x / maxf(1.0, reg.size.y)
+	var spin := TAU * 3.4 * dir
+	# dust kicked up from the ground under the blade while it hovers and grinds
+	var pg := _throw_pos(o, el)
+	var gy := float(o["g"])
+	if int(pg[1]) == 1:
+		for i in 10:
+			var r := fposmod(float(e["seed"]) * 0.37 + i * 0.618 + el * 2.2, 1.0)
+			var dx := (float(i % 5) - 2.0) * 3.0 * sc + dir * r * 14.0 * sc
+			var dy := -r * 9.0 * sc
+			var dc := Color("#c9a878") if i % 3 else Color("#8f7656")
+			dc.a = 1.0 - r
+			draw_rect(Rect2(round((pg[0] as Vector2).x + dx), round(gy + dy), sc, sc), dc)
+	# after-images along the path (the dust trail of the flight)
+	for i in range(4, 0, -1):
+		var q := _throw_pos(o, maxf(0.0, el - i * 0.03))
+		var gc: Color = pal[2]
+		gc.a = 0.32 * (1.0 - i / 5.0)
+		draw_circle(q[0], ln * 0.42, gc)
+	var p: Vector2 = pg[0]
+	# the glowing ring the blade spins inside
+	var pulse := 0.85 + 0.15 * sin(el * 30.0)
+	var rr := ln * 0.5 * pulse
+	var c3: Color = pal[3]
+	c3.a = 0.18
+	draw_circle(p, rr, c3)
+	var cg: Color = pal[2]
+	cg.a = 0.25
+	draw_arc(p, rr + sc, 0.0, TAU, 40, cg, 3.0 * sc)
+	draw_arc(p, rr, 0.0, TAU, 40, pal[2], sc)
+	draw_arc(p, rr * 0.82, el * 9.0, el * 9.0 + PI * 1.3, 24, pal[1], sc)
+	draw_arc(p, rr * 0.82, el * 9.0 + PI, el * 9.0 + PI * 2.3, 24, pal[0], sc)
+	# white shards flying off the ring
+	for i in 6:
+		var an := float(e["seed"]) + i * TAU / 6.0 + el * 5.0
+		var d := rr + fposmod(el * 40.0 + i * 7.0, 8.0) * sc
+		draw_rect(Rect2(round(p.x + cos(an) * d), round(p.y + sin(an) * d), sc, sc), pal[4])
+	# the sword itself, spinning round its middle
+	if tex == null:
+		return
+	draw_set_transform(p, el * spin, Vector2.ONE)
+	draw_texture_rect_region(tex, Rect2(-w * 0.5, -ln * 0.5, w, ln), reg, Color(1.15, 1.2, 1.35))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

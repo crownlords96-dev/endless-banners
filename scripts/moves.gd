@@ -16,6 +16,8 @@ extends RefCounted
 ##           charge up, sweep (hit 1), drive through (hit 2)
 ##   twirl   spear spun round in both hands (Rig.move_pose("twirl")): a hit per
 ##           turn, then a snap forward; also the victory pose once learned
+##   combo   store move (SHOP): chop, rising cut, leap smash, then the sword is
+##           thrown, spins in a ring on the foe and flies back (battle._combo_move)
 ## fx: "water", "storm" or "gold" (the look of the effect); el: element of the hits.
 ## Original moves and art, inspired by the reference sheets Yahya sends.
 ## Every weapon has its own moves: the blue water and lightning moves are for the
@@ -24,6 +26,13 @@ extends RefCounted
 const TIER_LVL := [3, 12, 25]
 const MAX_RANK := 3
 const RANK_BONUS := 0.2   # +20% power per rank after the first
+
+# Store moves: bought in the Store (product id "pid", kept in Data.S["owned"]),
+# for the classes in "cls" only. Owning one gives rank 1 without skill points
+# (a skill reset keeps it); ranks 2-3 cost points like any move.
+const SHOP := [
+	{"id": "azure_wrath", "n": "Azure Wrath", "pid": "mv_azure_wrath", "cls": ["knight", "infantry"], "tier": -1, "shop": true, "kind": "combo", "fx": "azure", "el": "ice", "mult": 0.7, "hits": 6, "cost": 5, "cd": 12.0, "stun": 0.8, "d": "Store move. A blue crescent chop, a rising cut and a leaping smash, then the sword is thrown, spins in a ring of light on the foe and flies back."},
+]
 
 const TREES := {
 	"knight": [
@@ -139,13 +148,53 @@ static func active_tree() -> Array:
 	var ch := champ()
 	if ch != "":
 		return CHAMP_TREES[ch]
-	return tree(String(Data.S["cls"])) if Data.S != null else []
+	if Data.S == null:
+		return []
+	var out: Array = tree(String(Data.S["cls"])).duplicate()
+	for m in shop_for(String(Data.S["cls"])):
+		if owns(String(m["id"])):
+			out.append(m)
+	return out
+
+## Store moves a class can use (owned or not).
+static func shop_for(cls: String) -> Array:
+	return SHOP.filter(func(m): return cls in m["cls"])
+
+## Is this a store move the player has bought? (false for tree moves)
+static func owns(id: String) -> bool:
+	var m := find(id)
+	if not m.get("shop", false) or Data.S == null:
+		return false
+	return String(m["pid"]) in Data.S.get("owned", [])
+
+## The store move sold under a product id, {} if none.
+static func by_pid(pid: String) -> Dictionary:
+	for m in SHOP:
+		if m["pid"] == pid:
+			return m
+	return {}
+
+## After a purchase: put the new store move into an empty move button.
+static func on_bought(pid: String) -> void:
+	var m := by_pid(pid)
+	if m.is_empty() or Data.S == null or not in_active(String(m["id"])):
+		return
+	var eq := equipped()
+	if not eq.has(m["id"]):
+		for i in eq.size():
+			if eq[i] == "":
+				eq[i] = m["id"]
+				break
+		_store(eq)
+	Data.save_game()
 
 ## The move's main colour: water blue, storm yellow, or the champion effect's hit colour.
 static func color(id: String) -> Color:
 	var fx := String(find(id).get("fx", "storm"))
 	if fx.begins_with("fx:"):
 		return Treasury.fx_hit(fx.substr(3))
+	if fx == "azure":
+		return Color("#7fc8ff")
 	return Color("#8fd8ff") if fx == "water" else Color("#fff27a")
 
 ## Pad button colours (edge, middle) for a move.
@@ -162,6 +211,8 @@ static func pad_cols(id: String) -> Array:
 		return [Color(0.03, 0.24, 0.2), Color(0.31, 0.84, 0.69)]
 	if fx == "ember":
 		return [Color(0.34, 0.12, 0.03), Color(1.0, 0.54, 0.23)]
+	if fx == "azure":
+		return [Color(0.02, 0.1, 0.36), Color(0.45, 0.8, 1.0)]
 	return [Color(0.1, 0.12, 0.32), Color(0.55, 0.78, 1.0)]
 
 static func in_active(id: String) -> bool:
@@ -185,6 +236,9 @@ static func find(id: String) -> Dictionary:
 		for m in CHAMP_TREES[c]:
 			if m["id"] == id:
 				return m
+	for m in SHOP:
+		if m["id"] == id:
+			return m
 	return {}
 
 ## Give back points spent on moves that no longer exist (moves are reworked per weapon).
@@ -199,7 +253,10 @@ static func prune() -> void:
 static func rank(id: String) -> int:
 	if Data.S == null:
 		return 0
-	return int(Data.S.get("sk", {}).get("m:" + id, 0))
+	var r := int(Data.S.get("sk", {}).get("m:" + id, 0))
+	if owns(id):
+		r += 1  # a bought store move starts at rank 1
+	return mini(r, MAX_RANK)
 
 static func tier_open(tier: int) -> bool:
 	if int(Data.S["lvl"]) < int(TIER_LVL[tier]):
@@ -215,13 +272,15 @@ static func can_learn(id: String) -> bool:
 	var m := find(id)
 	if m.is_empty() or not in_active(id) or Meta.points_free() <= 0 or rank(id) >= MAX_RANK:
 		return false
+	if m.get("shop", false):
+		return owns(id)
 	return tier_open(int(m["tier"]))
 
 static func learn(id: String) -> void:
 	if not can_learn(id):
 		return
 	var sk: Dictionary = Data.S.get("sk", {})
-	sk["m:" + id] = rank(id) + 1
+	sk["m:" + id] = int(sk.get("m:" + id, 0)) + 1
 	Data.S["sk"] = sk
 	# the first moves learned go straight into empty buttons
 	var eq := equipped()

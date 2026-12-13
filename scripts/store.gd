@@ -29,6 +29,8 @@ const BUNDLES := {
 		"look": {"outfit": "gold96", "cloak": "gold", "acc": "crown96", "hairc": "flame", "hair": "spiky"}, "best": true},
 }
 const ORDER := ["starter", "royal", "shadow", "frost", "crown96"]
+# Store moves (Moves.SHOP, product id = "pid"): real combat moves, sold for money.
+const MOVE_PRICES := {"mv_azure_wrath": "$2.99"}
 
 var provider: Object = null
 var busy := false
@@ -43,6 +45,9 @@ func test_mode() -> bool:
 func item(id: String) -> Dictionary:
 	if BUNDLES.has(id):
 		return BUNDLES[id]
+	var mv := Moves.by_pid(id)
+	if not mv.is_empty():
+		return {"pid": id, "n": mv["n"], "price": MOVE_PRICES.get(id, "$2.99"), "kind": "mv", "tier": 3, "d": mv["d"]}
 	return Treasury.item(id)
 
 func name_of(id: String) -> String:
@@ -75,6 +80,8 @@ func _grant(id: String) -> void:
 		if not i in Data.S["owned"]:
 			Data.S["owned"].append(i)
 	Data.save_game()
+	if not Moves.by_pid(id).is_empty():
+		Moves.on_bought(id)  # into an empty move button
 	changed.emit()
 
 ## Buy a bundle, then cb(ok).
@@ -109,7 +116,7 @@ func restore(cb: Callable) -> void:
 		return
 	provider.restore(func(pids: Array):
 		var n := 0
-		for id in BUNDLES.keys() + Treasury.all_ids():
+		for id in BUNDLES.keys() + Treasury.all_ids() + Moves.SHOP.map(func(m): return m["pid"]):
 			if item(id)["pid"] in pids and not owns(id):
 				_grant(id)
 				n += 1
