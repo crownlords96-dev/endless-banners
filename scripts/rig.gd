@@ -80,6 +80,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_clipped = false
 	_palm_full.clear()
 	_cols.clear()
+	_drum_fit = []
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
@@ -2665,11 +2666,16 @@ const EMOTES := {
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[0.1, 0.02, 0.1, -0.7, -2.2, -0.3, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[0.15, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.175, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[0.3, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.325, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[0.45, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.475, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[0.6, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.625, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[0.7, -0.15, -0.25, -2.4, -1.2, -2.2, -1.2, -0.3, 0.2, 0.2, 0.1, 3.0],
-		[0.76, 0.08, 0.15, -0.55, -1.15, -0.65, -1.15, -0.35, 0.35, 0.25, 0.25, -2.0],
+		[0.76, 0.08, 0.15, -0.55, -1.25, -0.62, -1.04, -0.35, 0.35, 0.25, 0.25, -2.0],
+		[0.785, 0.08, 0.15, -0.55, -1.25, -0.62, -1.04, -0.35, 0.35, 0.25, 0.25, -2.0],
 		[0.9, 0.04, 0.05, -0.8, -1.2, -0.4, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
@@ -2726,6 +2732,9 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 			or (id == "herald" and kk > 0.1 and kk < 0.52):
 		_palms(true)
 	# coins leave the hand at each throw (drawn by _draw_coins)
+	if id == "drum" and _drum_fit.is_empty():
+		_fit_drum()
+		_body_row(row, 1.0)
 	_coin_on = id == "coins"
 	_coin_t = time
 	if _coin_on:
@@ -3053,11 +3062,11 @@ func _draw_emote_fx() -> void:
 			for at in [0.15, 0.3, 0.45, 0.6]:
 				var q := _ev(at, 0.4)
 				if q >= 0.0:
-					_ring(ci, dc + Vector2(0, -H * 0.06), q, H * 0.2, Color(1.0, 0.85, 0.5, 0.9), 0.35)
+					_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), q, H * 0.2, Color(1.0, 0.85, 0.5, 0.9), 0.35)
 			var qb := _ev(0.76, 0.7)
 			if qb >= 0.0:
-				_ring(ci, dc, qb, H * 0.6, Color(1.0, 0.75, 0.35, 1.0), 0.4)
-				_ring(ci, dc, minf(1.0, qb * 1.4), H * 0.35, Color(1.0, 1.0, 0.85, 0.9), 0.4)
+				_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), qb, H * 0.6, Color(1.0, 0.75, 0.35, 1.0), 0.4)
+				_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), minf(1.0, qb * 1.4), H * 0.35, Color(1.0, 1.0, 0.85, 0.9), 0.4)
 				_puff(ci, Vector2(dc.x - H * 0.1, -H * 0.02), qb, H * 0.07)
 				_puff(ci, Vector2(dc.x + H * 0.15, -H * 0.02), qb, H * 0.07)
 		"dragon":
@@ -3086,8 +3095,8 @@ func _draw_back() -> void:
 			var q := _ev(at, 0.15)
 			if q >= 0.0:
 				hit = maxf(hit, 1.0 - q)
-		# Yahya's crimson war drum (Gemini art); it squashes and flashes on a hit
-		var sq := 1.0 - 0.06 * hit
+		# Yahya's crimson war drum (Gemini art); it flashes on a hit
+		var sq := 1.0
 		var dw := H * 0.26
 		var dh := dw * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width()) * sq
 		var bright := 1.0 + 0.45 * hit
@@ -3097,9 +3106,49 @@ func _draw_back() -> void:
 		if a > 0.0:
 			_dragon_shadow(ci, Vector2(-H * 0.12, -H * 0.62), H, a)
 
+## Where the drum stands (bottom centre). The drum head is placed so the
+## fists land exactly on the middle of the skin: _fit_drum measured where the
+## bottom of each fist is at its strike key, relative to the hip.
+const DRUM_SKIN := Vector2(0.5, 0.31)   # middle of the skin oval in the art
+var _drum_fit := []
 func _drum_c(H: float) -> Vector2:
 	var hip := _part_pos("thigh_f")
-	return Vector2(hip.x + H * 0.2, hip.y + H * 0.17)
+	var dw := H * 0.26
+	var dh := dw * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width())
+	if _drum_fit.is_empty():
+		return Vector2(hip.x + H * 0.2, hip.y + H * 0.17)
+	var hit: Vector2 = _drum_fit[0]
+	return hip + hit + Vector2(0.0, dh * (1.0 - DRUM_SKIN.y))
+
+func _drum_dh(H: float) -> float:
+	return H * 0.26 * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width())
+
+## Pose the rig at each strike key, find the bottom of the striking fist
+## relative to the hip, and keep the mean as the drum head's contact point.
+func _fit_drum() -> void:
+	var saved := ang.duplicate()
+	var keys: Array = EMOTES["drum"]
+	var sum := Vector2.ZERO
+	var cnt := 0
+	# key 2 = front-hand strike (0.15), key 4 = back-hand strike (0.3)
+	for ki in [[2, "farm_f"], [4, "farm_b"]]:
+		var v: Array = keys[int(ki[0])]
+		var row := PackedFloat32Array([v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], 0.0, v[11]])
+		_body_row(row, 1.0)
+		var w := _solve(Vector2.ZERO)
+		var fa: String = ki[1]
+		if not parts.has(fa) or not w.has(fa) or not w.has("thigh_f"):
+			continue
+		var spr: Sprite2D = parts[fa]["spr"]
+		var sz: Vector2 = parts[fa]["size"]
+		var r: Rect2 = _palm_full[fa] if _palm_full.has(fa) else spr.region_rect
+		var pad := (r.size - sz) * 0.5
+		var tip: Vector2 = w[fa][0] + (Vector2(sz.x * 0.5, sz.y) + pad + spr.offset).rotated(float(w[fa][1]))
+		sum += tip - (w["thigh_f"][0] as Vector2)
+		cnt += 1
+	ang = saved
+	if cnt > 0:
+		_drum_fit = [sum / float(cnt)]
 
 ## A roast drumstick held in the hand, along the forearm.
 func _drumstick(ci: CanvasItem, hand: Vector2, dir: Vector2, H: float) -> void:
