@@ -532,7 +532,7 @@ func _build_ui() -> void:
 	dv.add_child(duel)
 	# one duel tip at a time, typed out, the next one replacing it (Yahya)
 	tick_box = Control.new()
-	tick_box.custom_minimum_size = Vector2(0, 32)
+	tick_box.custom_minimum_size = Vector2(0, 32 + TIP_DOWN)
 	tick_box.clip_contents = true
 	tick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(tick_box)
@@ -1275,6 +1275,7 @@ var _tip_t := 0.0
 const TIP_IN := 0.32
 const TIP_HOLD := 2.6
 const TIP_OUT := 0.26
+const TIP_DOWN := 16.0  # gap between the health frames and the tip line (Yahya)
 
 func _tick_set(tips: Array) -> void:
 	var first_changed := _tips.is_empty() or tips.is_empty() or String(tips[0]) != String(_tips[0])
@@ -1306,7 +1307,7 @@ func _tick_show() -> void:
 		var k2 := clampf((_tip_t - TIP_IN - TIP_HOLD) / TIP_OUT, 0.0, 1.0)
 		y = -12.0 * k2 * k2
 		a = 1.0 - k2
-	tick_lbl.position = Vector2(0, y)
+	tick_lbl.position = Vector2(0, TIP_DOWN + y)
 	tick_lbl.modulate.a = a
 
 func _tick_step(delta: float) -> void:
