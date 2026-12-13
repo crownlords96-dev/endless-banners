@@ -4872,6 +4872,9 @@ func _tr_shelf() -> void:
 				var l: Dictionary = Treasury.LEADERS[lid]
 				if int(l["tier"]) != tier or (tr_cls != "" and String(l["cls"]) != tr_cls):
 					continue
+				# Yahya (Dec 13): only leaders whose card he has painted are shown
+				if not ResourceLoader.exists("res://assets/art/store_cards/%s.png" % lid):
+					continue
 				ids.append(("pack_" if tr_tab == "chests" else "ldr_") + lid)
 			if ids.is_empty():
 				continue
