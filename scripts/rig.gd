@@ -559,7 +559,11 @@ func _solve(root_pos: Vector2) -> Dictionary:
 		else:
 			var pw: Array = w[par]
 			var pinfo: Dictionary = parts[par]
-			var rel: Vector2 = ((info["at"] - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
+			var at0: Vector2 = info["at"]
+			var atw := _anim_tw(n)
+			if atw.size() >= 2:
+				at0 += Vector2(atw[0], atw[1])
+			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
 				aa = float(_wt[n]) - pw[1]
@@ -580,6 +584,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 				aa = clampf(wrapf(aa, -PI, PI), -2.7, ELBOW_BACK)
 			# Rig Editor turn: the piece tilted on its joint (weapon tip up / down)
 			aa += float(info.get("rot", 0.0))
+			if atw.size() >= 3:
+				aa += deg_to_rad(float(atw[2]))
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 
@@ -664,7 +670,19 @@ func _arms_idle(s: float, br: float) -> void:
 			_a("farm_b", -0.4 - 0.25 * maxf(0.0, s))
 
 ## anim: idle | walk | attack | hit | cheer | die (same names as Puppet).
+## the animation being posed, for Rig Editor tweaks made for one animation
+## (a victory's inner "cheer" keeps its own win_* name)
+var cur_anim := ""
+
+func _anim_tw(n: String) -> Array:
+	if cur_anim == "":
+		return []
+	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
+	return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+
 func pose(a: String, k: float, time: float) -> void:
+	if not (a == "cheer" and cur_anim.begins_with("win_")):
+		cur_anim = a
 	if view != "side":
 		_pose_fb(a, time)
 		return
@@ -952,6 +970,7 @@ func _orb_cast(k: float) -> void:
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
+	cur_anim = m
 	_hold = false
 	_nocked = false
 	_sk = -1.0
