@@ -277,7 +277,20 @@ func _skip() -> void:
 	Data.save_game()
 	_end()
 
+## Yahya: the health frames and portraits at the top hide while the guide talks, so they
+## don't clash with him; they fade back for the real fight.
+func _hud_fade(want: float, delta: float) -> void:
+	var d = main.get("duel")
+	if d is CanvasItem and is_instance_valid(d):
+		d.modulate.a = move_toward(d.modulate.a, want, delta * 4.0)
+
+func _hud_back() -> void:
+	var d = main.get("duel")
+	if d is CanvasItem and is_instance_valid(d):
+		d.modulate.a = 1.0
+
 func _end() -> void:
+	_hud_back()
 	_freeze(false)
 	if pad != null and is_instance_valid(pad):
 		pad.set("only", [])
@@ -293,6 +306,7 @@ func _freeze(on: bool) -> void:
 	battle.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 func _exit_tree() -> void:
+	_hud_back()
 	if pad != null and is_instance_valid(pad):
 		pad.set("only", [])
 	if frozen and not bool(main.get("battle_paused")):
@@ -313,6 +327,7 @@ func _process(delta: float) -> void:
 		text_lbl.visible_ratio = minf(1.0, typing * CPS / maxf(1.0, float(text_lbl.text.length())))
 	hint_lbl.modulate.a = 0.55 + 0.45 * sin(now * 5.0)
 	_layout()
+	_hud_fade(1.0 if step >= 6 and timer < 0.4 else 0.0, delta)
 	arrow.queue_redraw()
 	if frozen:
 		return
