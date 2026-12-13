@@ -3103,76 +3103,363 @@ func _move_tree() -> void:
 		tb.add_child(tv)
 		add(tb)
 	else:
-		add(head("Moves · %s" % Data.CL[cls]["n"], 18, Color("#8fd8ff")))
+		add(_dq_title("MOVES · %s" % String(Data.CL[cls]["n"]).to_upper()))
+	var pts := HBoxContainer.new()
+	pts.alignment = BoxContainer.ALIGNMENT_CENTER
+	pts.add_child(_mv_points_pill())
+	add(pts)
 	var eq := Moves.equipped()
-	add(rt("Special moves for the two move buttons in battle (keys 8 and 9). Each rank costs one skill point and adds 20% power. A tier opens at its level once you know a move of the tier before.", 13))
+	add(_mv_equipped(eq))
 	for tier in 3:
-		var open := Moves.tier_open(tier)
-		var need := int(Moves.TIER_LVL[tier])
-		add(lbl("Tier %d · level %d%s" % [tier + 1, need, "" if open else ("  (locked)" if int(Data.S["lvl"]) >= need else "  (reach level %d)" % need)], 14, GOLD if open else DIM, F_BODY))
-		var tr := HBoxContainer.new() if vw() >= 620 else null
-		var hold: Container = tr if tr != null else VBoxContainer.new()
-		hold.add_theme_constant_override("separation", 8)
-		for m in Moves.active_tree():
-			if int(m["tier"]) != tier:
-				continue
-			hold.add_child(_move_card(m, eq, open))
-		add(hold)
+		add(_mv_tier_row(tier, eq))
 	# store moves (Moves.SHOP): bought in the Store, rank 1 comes with them
 	var shop: Array = Moves.shop_for(cls) if ch == "" else []
 	if not shop.is_empty():
-		add(lbl("Store moves", 14, Color("#7fc8ff"), F_BODY))
+		add(_dq_title("STORE MOVES"))
 		for m in shop:
-			if Moves.owns(String(m["id"])):
-				add(_move_card(m, eq, true))
-				continue
-			var pc := _move_card(m, eq, false)
-			var bx: Node = pc.find_child("MoveButtons", true, false)
-			if bx != null:
-				for c in bx.get_children():
-					c.queue_free()
-				bx.add_child(btn("Get it in the Store", func(): v_treasury(), "lit"))
-			add(pc)
+			add(_mv_store_card(m, eq))
 
-## One move's card: icon, name and rank, what it does, Learn / Upgrade and the slot buttons.
-func _move_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
+const MV_CARD := "#2b1d10"
+const MV_RIM := "#8a6328"
+const MV_MINT := Color("#5fd0a0")
+const ROMAN := ["I", "II", "III"]
+
+## The "Skill points: N" gold pill above the slots.
+func _mv_points_pill() -> Control:
+	var pc := PanelContainer.new()
+	var st := _dq_card("#3a2712", "#c9973c", 6)
+	st.set_corner_radius_all(14)
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	pc.add_theme_stylebox_override("panel", st)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var gem := Control.new()
+	gem.custom_minimum_size = Vector2(12, 16)
+	gem.draw.connect(func():
+		var c := gem.size * 0.5
+		gem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(6, -2), c + Vector2(0, 7), c + Vector2(-6, -2)]), Color("#f5c451"))
+		gem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(6, -2), c + Vector2(0, -1)]), Color("#fff1b8")))
+	h.add_child(gem)
+	h.add_child(lbl("Skill points: %d" % Meta.points_free(), 14, Color("#fbe9c4"), F_BODY, false))
+	pc.add_child(h)
+	return pc
+
+## A round move medallion: the painted icon in a dark disc with a gold ring.
+func _mv_medal(id: String, size: float, dim := false) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(size, size)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var tx: Texture2D = null
+	var ip := "res://assets/art/moves/%s.png" % id
+	if id != "" and ResourceLoader.exists(ip):
+		tx = load(ip)
+	var col := Moves.color(id) if id != "" else Color("#6b5636")
+	c.draw.connect(func():
+		var r := size * 0.5
+		var ctr := Vector2(r, r)
+		c.draw_circle(ctr, r, Color(col.r, col.g, col.b, 0.25 if not dim else 0.08))
+		c.draw_circle(ctr, r - 2.0, Color("#120c07"))
+		if tx != null:
+			c.draw_texture_rect(tx, Rect2(ctr - Vector2(r - 3.0, r - 3.0), Vector2(r - 3.0, r - 3.0) * 2.0), false, Color(1, 1, 1, 0.45) if dim else Color.WHITE)
+		else:
+			c.draw_line(ctr - Vector2(0, r * 0.3), ctr + Vector2(0, r * 0.3), Color("#8a6a3a"), 3.0)
+			c.draw_line(ctr - Vector2(r * 0.3, 0), ctr + Vector2(r * 0.3, 0), Color("#8a6a3a"), 3.0)
+		c.draw_arc(ctr, r - 1.5, 0.0, TAU, 48, Color("#7a5420") if dim else Color("#e9b74a"), 3.0, true)
+		c.draw_arc(ctr, r - 4.0, PI * 1.1, PI * 1.6, 12, Color(1, 0.95, 0.75, 0.0 if dim else 0.5), 1.5, true))
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return c
+
+## Two slot medallions with the Swap button between them.
+func _mv_equipped(eq: Array) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card(MV_CARD, MV_RIM, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var t := lbl("EQUIPPED", 16, DQ_GOLD, F_HEAD_B, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	for slot in 2:
+		var id := String(eq[slot])
+		var sv := VBoxContainer.new()
+		sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sv.add_theme_constant_override("separation", 4)
+		var sl := lbl("Slot %d" % (slot + 1), 13, DQ_DIM, F_BODY, false)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(sl)
+		var mc := CenterContainer.new()
+		mc.add_child(_mv_medal(id, 64.0, id == ""))
+		sv.add_child(mc)
+		var nm := lbl(String(Moves.find(id)["n"]) if id != "" else "Empty", 14, Color.WHITE if id != "" else DQ_DIM, F_BODY)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(nm)
+		h.add_child(sv)
+		if slot == 0:
+			var sw := btn("Swap", func():
+				Moves._store([eq[1], eq[0]])
+				Data.save_game()
+				Sfx.play("coin")
+				v_skills(), "alt", eq[0] == "" and eq[1] == "")
+			sw.custom_minimum_size = Vector2(84, 40)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(sw)
+	v.add_child(h)
+	pc.add_child(v)
+	return pc
+
+## The vertical tier pennant on the left of a tier row.
+func _mv_banner(tier: int, open: bool) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(32, 112)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var need := int(Moves.TIER_LVL[tier])
+	c.draw.connect(func():
+		var w := c.size.x
+		var hgt := 108.0
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, hgt - 12), Vector2(w * 0.5, hgt), Vector2(0, hgt - 12)])
+		c.draw_colored_polygon(pts, Color("#5a3a16") if open else Color("#3a2a18"))
+		var rim := pts.duplicate()
+		rim.append(pts[0])
+		c.draw_polyline(rim, DQ_GOLD if open else Color("#7a5a30"), 2.0, true)
+		var f: Font = F_BODY
+		var ink := Color("#fbe9c4") if open else Color("#a89070")
+		c.draw_string(f, Vector2(0, 18), "TIER", HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
+		c.draw_string(F_HEAD_B, Vector2(0, 48), ROMAN[tier], HORIZONTAL_ALIGNMENT_CENTER, w, 28, DQ_GOLD if open else Color("#a08050"))
+		c.draw_string(f, Vector2(0, 70), "LV %d" % need, HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
+		if not open:
+			var lc := Vector2(w * 0.5, 86)
+			c.draw_arc(lc + Vector2(0, -3), 4.0, PI, TAU, 10, ink, 2.0)
+			c.draw_rect(Rect2(lc + Vector2(-5, -3), Vector2(10, 8)), ink))
+	return c
+
+## One tier: the pennant, then its two move cards side by side.
+func _mv_tier_row(tier: int, eq: Array) -> Control:
+	var open := Moves.tier_open(tier)
+	var need := int(Moves.TIER_LVL[tier])
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card("#22170c", "#6b4a1e" if open else "#4a3418", 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.add_child(_mv_banner(tier, open))
+	var cards := HBoxContainer.new()
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards.add_theme_constant_override("separation", 6)
+	for m in Moves.active_tree():
+		if int(m["tier"]) == tier:
+			cards.add_child(_mv_card(m, eq, open))
+	h.add_child(cards)
+	pc.add_child(h)
+	if open:
+		return pc
+	# locked: chains across the row, a padlock and what opens it
+	var why := "Reach level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move first" % ROMAN[tier - 1]
+	var ov := Control.new()
+	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.draw.connect(func():
+		var s := ov.size
+		_mv_chain(ov, Vector2(38, 6), Vector2(s.x - 6, s.y - 6))
+		_mv_chain(ov, Vector2(38, s.y - 6), Vector2(s.x - 6, 6))
+		var lc := Vector2(38 + (s.x - 44) * 0.5, s.y * 0.5 - 8)
+		ov.draw_arc(lc + Vector2(0, -8), 8.0, PI, TAU, 14, Color("#c9a24a"), 4.0, true)
+		ov.draw_rect(Rect2(lc + Vector2(-12, -8), Vector2(24, 20)), Color("#e0b44c"))
+		ov.draw_rect(Rect2(lc + Vector2(-12, -8), Vector2(24, 20)), Color("#7a5420"), false, 2.0)
+		ov.draw_circle(lc + Vector2(0, 0), 3.0, Color("#3a2410"))
+		ov.draw_rect(Rect2(lc + Vector2(-1.5, 0), Vector2(3, 7)), Color("#3a2410"))
+		var tw := F_BODY.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var tp := Vector2(lc.x - tw * 0.5, lc.y + 32)
+		ov.draw_rect(Rect2(tp + Vector2(-8, -16), Vector2(tw + 16, 22)), Color(0.08, 0.05, 0.02, 0.85))
+		ov.draw_string(F_BODY, tp, why, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DQ_GOLD))
+	pc.add_child(ov)
+	return pc
+
+## A chain of oval links from a to b.
+func _mv_chain(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var d := b - a
+	var n := int(d.length() / 9.0)
+	var ang := d.angle()
+	for i in n:
+		var p := a + d * (float(i) + 0.5) / float(n)
+		var flat := i % 2 == 0
+		ci.draw_set_transform(p, ang, Vector2(1.0, 0.55 if flat else 0.22))
+		ci.draw_arc(Vector2.ZERO, 6.0, 0.0, TAU, 14, Color("#9a9aa0") if flat else Color("#6a6a70"), 3.0 if flat else 5.0, true)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Rank pips: filled gold dots for learned ranks, hollow for the rest.
+func _mv_pips(r: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(Moves.MAX_RANK * 13 + 34, 14)
+	c.draw.connect(func():
+		for i in Moves.MAX_RANK:
+			var p := Vector2(6 + i * 13, 7)
+			if i < r:
+				c.draw_circle(p, 5.0, Color("#f5c451"))
+				c.draw_circle(p + Vector2(-1.5, -1.5), 1.6, Color("#fff4c4"))
+			else:
+				c.draw_arc(p, 4.5, 0.0, TAU, 14, Color("#8a7a5a"), 1.5, true)
+		c.draw_string(F_BODY, Vector2(Moves.MAX_RANK * 13 + 4, 12), "%d/%d" % [r, Moves.MAX_RANK], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f3e3c0")))
+	return c
+
+## A small stat chip ("3 energy", "6s").
+func _mv_chip(text: String) -> Control:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0, 0, 0, 0.25)
+	st.border_color = Color("#6b5030")
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(4)
+	st.content_margin_left = 5
+	st.content_margin_right = 5
+	st.content_margin_top = 1
+	st.content_margin_bottom = 1
+	pc.add_theme_stylebox_override("panel", st)
+	pc.add_child(lbl(text, 11, Color("#d8c8a4"), F_BODY, false))
+	return pc
+
+## The mint Equip button.
+func _mv_mint(text: String, cb: Callable) -> Button:
+	var b := btn(text, cb, "grn")
+	b.custom_minimum_size = Vector2(0, 34)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = MV_MINT.lightened(0.12) if k == "hover" else (MV_MINT.darkened(0.15) if k == "pressed" else MV_MINT)
+		st.border_color = Color("#2e7d5c")
+		st.set_border_width_all(2)
+		st.border_width_bottom = 4
+		st.set_corner_radius_all(6)
+		st.set_content_margin_all(4)
+		b.add_theme_stylebox_override(k, st if k != "focus" else StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, Color("#103a28"))
+	b.add_theme_constant_override("outline_size", 0)
+	b.add_theme_font_size_override("font_size", 14)
+	return b
+
+## One move card: medallion, name, rank pips, line, chips, then Learn / Upgrade and Equip.
+func _mv_card(m: Dictionary, eq: Array, open: bool) -> PanelContainer:
 	var id := String(m["id"])
 	var r := Moves.rank(id)
 	var can := Moves.can_learn(id)
-	var mc := Moves.color(id)
+	var on: bool = eq.has(id)
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var bd := "#f2b03a" if can else ("#" + mc.to_html(false) if r > 0 else "#3a3f4e")
-	pc.add_theme_stylebox_override("panel", sb("#" + mc.darkened(0.82).to_html(false) if r > 0 else "#141821", bd, 2, 8))
+	pc.size_flags_stretch_ratio = 1.0
+	var st := _dq_card("#3a2914" if r > 0 else "#2a1d10", "#e0b04a" if on else ("#a8803a" if r > 0 else "#5a4222"), 7)
+	st.set_corner_radius_all(6)
+	pc.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	top.add_child(_mv_medal(id, 34.0, not open))
+	var nv := VBoxContainer.new()
+	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nv.add_theme_constant_override("separation", 2)
+	nv.add_child(lbl(String(m["n"]), 13, Color.WHITE if open else DQ_DIM, F_BODY))
+	nv.add_child(_mv_pips(r))
+	top.add_child(nv)
+	v.add_child(top)
+	v.add_child(lbl(String(m["d"]), 11, Color("#e6d8b8") if open else Color("#8a7a5a"), F_BODY))
+	var dmg := roundi(Moves.power(id) * float(m["hits"]) * 100.0) if r > 0 else roundi(float(m["mult"]) * float(m["hits"]) * 100.0)
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.add_child(_mv_chip("%d%%%s" % [dmg, "" if int(m["hits"]) == 1 else " ×%d" % int(m["hits"])]))
+	chips.add_child(_mv_chip("%d energy" % int(m["cost"])))
+	chips.add_child(_mv_chip("%ss" % Data.fmt(float(m["cd"]))))
+	v.add_child(chips)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	if open:
+		if r < Moves.MAX_RANK:
+			var lb := btn(("Upgrade · 1" if r > 0 else "Learn · 1"), func(): _learn_move(id), "gold", not can)
+			lb.custom_minimum_size = Vector2(0, 38)
+			lb.add_theme_font_size_override("font_size", 13)
+			v.add_child(lb)
+		if r > 0 and not on:
+			v.add_child(_mv_mint("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1)))
+		elif r >= Moves.MAX_RANK and on:
+			var mx := lbl("Max rank", 12, DQ_GOLD, F_BODY)
+			mx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(mx)
+	pc.add_child(v)
+	if on:
+		pc.add_child(_mv_ribbon())
+	return pc
+
+## The gold "EQUIPPED" corner ribbon on a card in a slot.
+func _mv_ribbon() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.draw.connect(func():
+		var a := Vector2(-6, 30)
+		var b := Vector2(30, -6)
+		var n := (b - a).orthogonal().normalized() * 7.0
+		c.draw_colored_polygon(PackedVector2Array([a - n, b - n, b + n, a + n]), Color("#d9a33a"))
+		c.draw_set_transform((a + b) * 0.5, -PI / 4.0, Vector2.ONE)
+		c.draw_string(F_BODY, Vector2(-20, 3.5), "EQUIPPED", HORIZONTAL_ALIGNMENT_CENTER, 40, 9, Color("#3a2306"))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+	c.clip_contents = false
+	return c
+
+## A store move: medallion, name and STORE tag, line, chips, and Equip / Upgrade or "Get it in the Store".
+func _mv_store_card(m: Dictionary, eq: Array) -> Control:
+	var id := String(m["id"])
+	var owned := Moves.owns(id)
+	var r := Moves.rank(id)
+	var on: bool = eq.has(id)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card(MV_CARD, "#e0b04a" if on else MV_RIM, 10))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var ic := TextureRect.new()
-	var ip := "res://assets/art/moves/%s.png" % id
-	if ResourceLoader.exists(ip):
-		ic.texture = load(ip)
-	# old drawn icons are 32 px pixel art; the painted ones (96 px) scale smoothly
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.custom_minimum_size = Vector2(48, 48)
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ic.modulate = Color.WHITE if r > 0 or open else Color(0.5, 0.5, 0.55)
-	h.add_child(ic)
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_mv_medal(id, 64.0))
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(lbl("%s  %d/%d" % [String(m["n"]), r, Moves.MAX_RANK], 15, Color.WHITE if r > 0 else INK, F_BODY))
-	v.add_child(lbl(Moves.desc(id), 12, GOOD if r > 0 else DIM, F_BODY))
-	var br := row()
-	br.name = "MoveButtons"
-	br.add_child(btn("Max" if r >= Moves.MAX_RANK else ("Upgrade" if r > 0 else "Learn"), func(): _learn_move(id), "grn", not can))
-	if r > 0:
-		for slot in 2:
-			var on: bool = eq[slot] == id
-			var sl: int = slot
-			br.add_child(btn(("In slot %d" if on else "Slot %d") % (slot + 1), func(): _equip_move(id, sl), "alt", on))
-	v.add_child(br)
+	v.add_theme_constant_override("separation", 4)
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 6)
+	nr.add_child(lbl(String(m["n"]), 15, Color.WHITE, F_BODY, false))
+	var tag := PanelContainer.new()
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color("#e9b94a")
+	ts.set_corner_radius_all(3)
+	ts.content_margin_left = 4
+	ts.content_margin_right = 4
+	tag.add_theme_stylebox_override("panel", ts)
+	tag.add_child(lbl("STORE", 10, Color("#3a2306"), F_BODY, false))
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nr.add_child(tag)
+	v.add_child(nr)
+	if owned:
+		v.add_child(_mv_pips(r))
+	v.add_child(lbl(String(m["d"]), 11, Color("#e6d8b8"), F_BODY))
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.add_child(_mv_chip("%d energy" % int(m["cost"])))
+	chips.add_child(_mv_chip("%ss" % Data.fmt(float(m["cd"]))))
+	v.add_child(chips)
+	if not owned:
+		var gb := btn("Get it in the Store", func(): v_treasury(), "gold")
+		gb.custom_minimum_size = Vector2(0, 40)
+		gb.add_theme_font_size_override("font_size", 13)
+		v.add_child(gb)
+	else:
+		if r < Moves.MAX_RANK:
+			var ub := btn("Upgrade · 1", func(): _learn_move(id), "gold", not Moves.can_learn(id))
+			ub.custom_minimum_size = Vector2(0, 38)
+			v.add_child(ub)
+		if not on:
+			v.add_child(_mv_mint("Equip", func(): _equip_move(id, 0 if eq[0] == "" else 1)))
 	h.add_child(v)
 	pc.add_child(h)
+	if on:
+		pc.add_child(_mv_ribbon())
 	return pc
 
 func _learn_move(id: String) -> void:
@@ -7249,3 +7536,4 @@ func _puppet_sheet(shots: bool) -> void:
 
 func e_intent() -> String:
 	return String(battle.e.get("intent", "strike"))
+
