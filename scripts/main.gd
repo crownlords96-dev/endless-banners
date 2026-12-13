@@ -3271,7 +3271,7 @@ func _mv_tier_row(tier: int, eq: Array) -> Control:
 			un.set("left", 32.0)
 			pc.add_child(un)
 		return pc
-	var why := "Reach level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move first" % ROMAN[tier - 1]
+	var why := "Unlocks at Level %d" % need if int(Data.S["lvl"]) < need else "Learn a Tier %s move to unlock" % ROMAN[tier - 1]
 	var ov: Control = LOCK_OVERLAY.new()
 	ov.set("why", why)
 	ov.set("left", 32.0)
