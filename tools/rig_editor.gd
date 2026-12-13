@@ -73,7 +73,7 @@ func _ready() -> void:
 	box.add_child(reset)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""]]:
+	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -111,6 +111,7 @@ func _load(id: String) -> void:
 	rig = Rig.new()
 	add_child(rig)
 	Rig.no_layers = true
+	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
 	rig.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
@@ -149,6 +150,19 @@ func _set_layer(where: String) -> void:
 		return
 	if not tw.has(rid):
 		tw[rid] = {}
+	if where == "flip":
+		var fl: Dictionary = tw[rid].get("_flip", {})
+		if fl.get(sel, false):
+			fl.erase(sel)
+		else:
+			fl[sel] = true
+		if fl.is_empty():
+			tw[rid].erase("_flip")
+		else:
+			tw[rid]["_flip"] = fl
+		dirty = true
+		_load_keep(sel)
+		return
 	var lay: Dictionary = tw[rid].get("_layer", {})
 	if where == "":
 		lay.erase(sel)
@@ -183,6 +197,8 @@ func _info() -> void:
 		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
+		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
+			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
 	info.text = s
 

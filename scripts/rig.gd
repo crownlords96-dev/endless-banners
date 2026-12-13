@@ -74,6 +74,8 @@ static func has_rig(id: String) -> bool:
 ## Rig Editor layer picks: a part sent to the very front or back of the rig.
 ## the Rig Editor applies its own unsaved picks instead
 static var no_layers := false
+## the Rig Editor's unsaved tweaks, used while no_layers is on
+static var editor_tw := {}
 
 func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	if no_layers and not force:
@@ -119,6 +121,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		s.offset = -pv
 		var n := String(p["n"])
+		# Rig Editor "Flip": the piece mirrored around its joint
+		var flips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_flip", {})
+		if flips.get(n, false):
+			s.flip_h = true
+			s.offset.x = -(float(r[2]) - pv.x)
 		if view == "side" and (n.ends_with("_b") or n == "shield"):
 			s.modulate = BACK if n != "shield" else Color(0.9, 0.9, 0.94)
 		if DYN.has(n):
