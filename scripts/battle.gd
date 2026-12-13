@@ -428,7 +428,11 @@ func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	var dy := absf(float(tg["y"]) - float(a["y"]))
 	if String(a["cls"]) == "shooters":
 		return dy <= DEPTH_HIT + 4.0
-	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 and dy <= DEPTH_HIT
+	# a boss is bigger and is kept further away (see _separate): his blows and
+	# the blows aimed at him reach that much further, or melee could never land
+	if bool(a.get("boss", false)) or bool(tg.get("boss", false)):
+		reach += BODY_GAP * 0.15 * _sc()
+	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 * _sc() and dy <= DEPTH_HIT
 
 func _gain(u: Dictionary, k: int) -> void:
 	u["en"] = clampi(int(u["en"]) + k, 0, 5)
