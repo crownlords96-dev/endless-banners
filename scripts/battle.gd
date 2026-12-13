@@ -188,7 +188,7 @@ func _drip_tick(delta: float) -> void:
 				d["p"] = _tip(p)
 				if float(d["k"]) >= 1.0:
 					d["s"] = "fall"
-					d["p"] = d["p"] + Vector2(0.0, 20.0 * z / 3.0)   # the bottom of the stretched bead
+					d["p"] = d["p"] + Vector2(0.0, 11.0 * z / 3.0)   # the bottom of the stretched bead
 					d["g"] = _upos(p).y + randf_range(-3.0, 3.0) * z
 					if d["p"].y >= float(d["g"]) - 2.0:
 						d["dead"] = true
@@ -213,18 +213,18 @@ const BLOOD_L := Color("#ff7468")
 func _bpx(ci: CanvasItem, q: Vector2, z: float, c: Color, w := 1.0, h := 1.0) -> void:
 	ci.draw_rect(Rect2(q.x, q.y, z * w, z * h), c)
 
-## Yahya's Gemini drop sheet: 12 frames of 24x36 (bead 0-3, fall 4-5, splash
+## Yahya's Gemini drop sheet: 12 frames of 14x21 (bead 0-3, fall 4-5, splash
 ## 6-8, puddle 9-11), drawn one sheet pixel per screen pixel.
 const DRIP_TEX := preload("res://assets/art/fx/blood_drip.png")
-const DRIP_FW := 24.0
-const DRIP_FH := 36.0
-const DRIP_GROUND := 31.0       # sheet row the splash and puddle sit on
-const DRIP_FALL_BOT := [23.0, 28.0]
+const DRIP_FW := 14.0
+const DRIP_FH := 21.0
+const DRIP_GROUND := 18.0       # sheet row the splash and puddle sit on
+const DRIP_FALL_BOT := [14.0, 17.0]
 
 ## Frame f with its sheet point (ax, ay) placed at q.
 func _drip_frame(ci: CanvasItem, f: int, q: Vector2, ay: float, a := 1.0) -> void:
 	var k := maxf(1.0, roundf(_sc())) / 3.0
-	var pos := (q - Vector2(12.0, ay) * k).round()
+	var pos := (q - Vector2(7.0, ay) * k).round()
 	ci.draw_texture_rect_region(DRIP_TEX, Rect2(pos, Vector2(DRIP_FW, DRIP_FH) * k),
 		Rect2(f * DRIP_FW, 0.0, DRIP_FW, DRIP_FH), Color(1, 1, 1, a))
 
