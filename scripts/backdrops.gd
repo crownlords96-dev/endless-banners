@@ -161,17 +161,24 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 		ls = [[texture(b), 1.0]]
 	for li in ls.size():
 		var f: float = ls[li][1]
+		var tex: Texture2D = ls[li][0]
 		var off := roundf(scroll * (1.0 - f))
-		var i0 := int(floor((scroll - off) / w)) - 1
+		# one copy is a screen wide, or a long panorama (wider than 3:2) as
+		# wide as its own pixels: Yahya wants the place to go on, not repeat
+		var ft := _fit(b, tex, w, gy)
+		var pano := _is_pano(tex)
+		var per := roundf(tex.get_width() * float(ft[1])) if pano else w
+		var x0 := roundf(1.5 * w - per * 0.5) if pano else 0.0
+		var i0 := int(floor((scroll - off - x0) / per)) - 1
 		for i in range(i0, i0 + 3):
 			if i % 2 == 0:
-				ci.draw_set_transform(Vector2(i * w + off, 0.0))
+				ci.draw_set_transform(Vector2(x0 + i * per + off, 0.0))
 			else:
-				ci.draw_set_transform(Vector2((i + 1) * w + off, 0.0), 0.0, Vector2(-1.0, 1.0))
-			_draw_tex(ci, b, ls[li][0], w, h, gy, li == ls.size() - 1)
+				ci.draw_set_transform(Vector2(x0 + (i + 1) * per + off, 0.0), 0.0, Vector2(-1.0, 1.0))
+			_draw_tex(ci, b, tex, per, h, gy, li == ls.size() - 1)
 			for fx in life.get("fx", []):
 				if ls.size() == 1 or int(fx["l"]) == li:
-					_draw_fx(ci, b, fx, w, gy, t, i)
+					_draw_fx(ci, b, fx, ft, t, i)
 		if li == 0:
 			ci.draw_set_transform(Vector2.ZERO)
 			_draw_clouds(ci, b, w, gy, t, scroll)
@@ -184,8 +191,14 @@ static func _fit(b: Dictionary, tex: Texture2D, w: float, gy: float) -> Array:
 	var tw := float(tex.get_width())
 	var th := float(tex.get_height())
 	var fl := float(b["floor"]) * th
+	if _is_pano(tex):
+		var sp := gy / fl
+		return [Vector2(0.0, roundf(gy - fl * sp)), sp]
 	var s := maxf(gy / fl, w / tw)
 	return [Vector2(roundf((w - tw * s) * 0.5), roundf(gy - fl * s)), s]
+
+static func _is_pano(tex: Texture2D) -> bool:
+	return tex.get_width() > tex.get_height() * 1.5
 
 static func _draw_tex(ci: CanvasItem, b: Dictionary, tex: Texture2D, w: float, h: float, gy: float, ground: bool) -> void:
 	var ft := _fit(b, tex, w, gy)
@@ -224,8 +237,8 @@ static func _glow_tex() -> Texture2D:
 		_cache["_glow"] = tex
 	return _cache["_glow"]
 
-static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, w: float, gy: float, t: float, tile: int) -> void:
-	var ft := _fit(b, texture(b), w, gy)
+## ft = _fit of the layer the detail sits on (its pixels are the detail's).
+static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t: float, tile: int) -> void:
 	var s: float = ft[1]
 	var o: Vector2 = ft[0]
 	var ph := float(tile) * 1.7

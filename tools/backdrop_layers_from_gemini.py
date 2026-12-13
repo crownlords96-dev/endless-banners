@@ -6,7 +6,8 @@ layers scripts/backdrops.gd stacks with depth.
 Reads <id>_sky.png, <id>_far.png, <id>_mid.png, <id>_near.png and
 <id>_clouds.png from the folder. Every layer is scaled to the backdrop's own
 size (assets/art/backdrops/<id>.png, 320x240) so they line up with the floor
-line in Backdrops.LIST. Sky stays opaque; the cloud sheet is split into one
+line in Backdrops.LIST; a panorama wider than 3:2 keeps its width (240 high)
+and the game shows it as one long place instead of repeating a screen. Sky stays opaque; the cloud sheet is split into one
 PNG per cloud. Output: assets/art/backdrops/<id>/.
 
 The key is strict (tol, default 110 = how much greener than red and blue a
@@ -83,15 +84,17 @@ for layer in ["sky", "far", "mid", "near", "clouds"]:
         print("missing", p)
         continue
     im = Image.open(p)
+    # a long panorama (wider than 3:2) keeps its width: 240 game pixels high
+    size = (round(SIZE[1] * im.width / im.height), SIZE[1]) if im.width > im.height * 1.5 else SIZE
     if layer == "sky":
-        shrink(im.convert("RGB"), SIZE).save(os.path.join(OUT, "sky.png"))
+        shrink(im.convert("RGB"), size).save(os.path.join(OUT, "sky.png"))
     elif layer == "clouds":
         k = key(im)
         k = shrink(k, (SIZE[0], round(im.height * SIZE[0] / im.width)))
         k.putalpha(k.getchannel("A").point(lambda v: 255 if v > 140 else 0))
         print("clouds:", split_clouds(k))
     else:
-        k = shrink(key(im), SIZE)
+        k = shrink(key(im), size)
         k.putalpha(k.getchannel("A").point(lambda v: 255 if v > 140 else 0))
         k.save(os.path.join(OUT, layer + ".png"))
     print("ok", layer)
