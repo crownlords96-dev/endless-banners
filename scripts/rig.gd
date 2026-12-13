@@ -57,6 +57,7 @@ var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
 ## side (profile, battle) or front / back (village walk views, see _pose_fb)
 var view := "side"
+var rig_id := ""      # the RigData id this rig was built from
 var _sy := {}        # front/back views: part -> height scale (foreshortening)
 var _flat := false   # lying or kneeling: the lowest body point sits on the ground
 var _quiet := false  # no motion smear (falls, deaths)
@@ -74,6 +75,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 		c.queue_free()
 	parts.clear()
 	order.clear()
+	rig_id = id
+	_palm_full.clear()
+	_cols.clear()
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
@@ -429,6 +433,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
+	_palms(false)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -714,6 +719,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
+	_palms(false)
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -2534,12 +2540,19 @@ func _draw_win_fx() -> void:
 const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6, "dust": 2.4, "herald": 2.4, "feast": 2.6,
 	"minstrel": 2.4, "taunt": 2.4, "banner": 2.6, "drum": 2.6, "dragon": 3.0}
 const EMOTES := {
-	# Shrug of Kings: both palms turned up, shoulders raised, head tilted
+	# Shrug of Kings: open palms up, shoulders raised, laughing (Yahya: open
+	# fingers and a laugh); the shoulders shake with the laugh
 	"shrug": [
 		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
-		[0.2, -0.08, -0.25, 0.05, -1.7, 0.2, -1.6, -0.12, 0.08, 0.12, 0.05, 4.0],
-		[0.55, -0.08, -0.28, 0.05, -1.75, 0.2, -1.65, -0.12, 0.08, 0.12, 0.05, 4.0],
-		[0.72, -0.03, 0.05, -0.1, -0.6, 0.15, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, -0.1, -0.3, 0.05, -2.2, 0.2, -2.1, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.22, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.28, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.34, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.4, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.46, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.52, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.6, -0.1, -0.3, 0.05, -2.2, 0.2, -2.1, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.74, -0.03, 0.05, -0.1, -0.6, 0.15, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
 		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
 	],
 	# Iron Flex: the near arm curls up, fist on the hip, chest out, twice
@@ -2693,6 +2706,8 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 	_emo_id = id
 	_emo_k = kk
 	_emo_T = T
+	if id == "shrug" and kk > 0.08 and kk < 0.72:
+		_palms(true)
 	# coins leave the hand at each throw (drawn by _draw_coins)
 	_coin_on = id == "coins"
 	_coin_t = time
@@ -2866,6 +2881,14 @@ func _draw_emote_fx() -> void:
 	var ci := _clang_node
 	var H := height * size
 	match _emo_id:
+		"shrug":
+			if _emo_k > 0.08 and _emo_k < 0.72:
+				_open_palm(_clang_node, "farm_f")
+				_laugh_face(ci)
+			for at in [0.2, 0.32, 0.44]:
+				var q := _ev(at, 0.45)
+				if q >= 0.0:
+					_ha(ci, _head_c() + Vector2(H * (0.12 + 0.04 * float(int(at * 10.0) % 2)), -H * (0.12 + 0.1 * q)), q, H)
 		"dust":
 			for at in [0.17, 0.37]:
 				var q := _ev(at, 0.5)
@@ -2949,6 +2972,8 @@ func _draw_back() -> void:
 		return
 	var ci := _back_node
 	var H := height * size
+	if _emo_id == "shrug" and _emo_k > 0.08 and _emo_k < 0.72:
+		_open_palm(ci, "farm_b")
 	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
 		var c := _drum_c(H)
 		var w := H * 0.2
@@ -3063,3 +3088,151 @@ func _dragon_shadow(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
 	ci.draw_colored_polygon(body, col)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(H * 0.25, -H * 0.6), c + Vector2(H * 0.2, -H * 0.72), c + Vector2(H * 0.29, -H * 0.62)]), col)
 	ci.draw_circle(c + Vector2(H * 0.3, -H * 0.575), H * 0.012, Color(1.0, 0.85, 0.3, a))
+
+# ---------------- open palms and a laughing face (Shrug of Kings) ----------------
+const PALM_AT := 0.68   # where the painted fist starts on a forearm (0..1)
+## Painted face spots in head-atlas px: [eye, mouth]. Heroes in a closed
+## helm have none (they laugh with the body only).
+const FACES := {
+	"hero_knight": [Vector2(67, 61), Vector2(73, 81)],
+	"hero_infantry": [Vector2(66, 62), Vector2(70, 79)],
+	"hero_spears": [Vector2(67, 58), Vector2(77, 80)],
+	"hero_shooters": [Vector2(95, 57), Vector2(98, 80)],
+}
+var _palm_full := {}   # forearm -> its full region while the fist is hidden
+var _cols := {}        # cached colours sampled from the atlas
+
+## Padding around a part's painted rect inside its sprite region.
+func _pad(n: String) -> Vector2:
+	var spr: Sprite2D = parts[n]["spr"]
+	var r: Rect2 = _palm_full[n] if _palm_full.has(n) else spr.region_rect
+	return (r.size - Vector2(parts[n]["size"])) * 0.5
+
+## Rig-space position of a point given in the part's painted-rect pixels.
+func _part_pt(n: String, p: Vector2) -> Vector2:
+	var spr: Sprite2D = parts[n]["spr"]
+	return spr.transform * (p + _pad(n) + spr.offset)
+
+## Hide (or bring back) the painted fists so open hands can be drawn there.
+func _palms(on: bool) -> void:
+	for fa in ["farm_f", "farm_b"]:
+		if not parts.has(fa) or (_hands.has(fa) and _hands[fa]["hand"].visible):
+			continue
+		var spr: Sprite2D = parts[fa]["spr"]
+		if on and not _palm_full.has(fa):
+			var pad := (spr.region_rect.size - Vector2(parts[fa]["size"])) * 0.5
+			_palm_full[fa] = spr.region_rect
+			var full: Rect2 = _palm_full[fa]
+			spr.region_rect = Rect2(full.position, Vector2(full.size.x, pad.y + float(parts[fa]["size"].y) * PALM_AT))
+		elif not on and _palm_full.has(fa):
+			spr.region_rect = _palm_full[fa]
+			_palm_full.erase(fa)
+
+## A colour from the part's painted rect at (u, v) (0..1), cached.
+func _sample(n: String, uv: Vector2) -> Color:
+	var key := n + str(uv)
+	if _cols.has(key):
+		return _cols[key]
+	var c := Color("#8a5a3a")
+	if parts.has(n):
+		var spr: Sprite2D = parts[n]["spr"]
+		var r: Rect2 = _palm_full[n] if _palm_full.has(n) else spr.region_rect
+		var img: Image = spr.texture.get_image() if spr.texture != null else null
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			var sz: Vector2 = parts[n]["size"]
+			var p := Vector2i(r.position + _pad(n) + sz * uv)
+			p = p.clamp(Vector2i.ZERO, Vector2i(img.get_width() - 1, img.get_height() - 1))
+			c = img.get_pixelv(p)
+			c.a = 1.0
+	_cols[key] = c
+	return c
+
+## An open hand with spread fingers at the end of a forearm, in the glove or
+## skin colour painted on that fist.
+func _open_palm(ci: CanvasItem, fa: String) -> void:
+	if not parts.has(fa) or not _palm_full.has(fa):
+		return
+	var spr: Sprite2D = parts[fa]["spr"]
+	var sz: Vector2 = parts[fa]["size"]
+	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
+	var nrm := Vector2(-d.y, d.x)
+	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * PALM_AT))
+	var hl := sz.y * (1.0 - PALM_AT) * 1.15
+	var hw := sz.x * 0.36
+	var col := _sample(fa, Vector2(0.45, 0.86))
+	var out := col.darkened(0.6)
+	var lite := col.lightened(0.18)
+	var pc := wrist + d * hl * 0.32
+	var palm := PackedVector2Array([wrist + nrm * hw * 0.8, wrist - nrm * hw * 0.8, pc - nrm * hw + d * hl * 0.25, pc + nrm * hw + d * hl * 0.25])
+	var tips := []
+	for k in 4:
+		var a := (float(k) - 1.5) * 0.3
+		var fd := d.rotated(a)
+		var base := pc + d * hl * 0.22 + nrm * (float(k) - 1.5) * hw * 0.55
+		tips.append([base, base + fd * hl * (0.62 if k in [1, 2] else 0.52)])
+	var tb := wrist + d * hl * 0.2 + nrm * hw * 0.9
+	tips.append([tb, tb + d.rotated(-1.1) * hl * 0.45])
+	var fw := hw * 0.42
+	# outline pass, then fill
+	var grow := PackedVector2Array()
+	for p in palm:
+		grow.append(pc + (p - pc) * 1.25)
+	ci.draw_colored_polygon(grow, out)
+	for f in tips:
+		ci.draw_line(f[0], f[1], out, fw + 3.0)
+		ci.draw_circle(f[1], fw * 0.5 + 1.5, out)
+	ci.draw_colored_polygon(palm, col)
+	for f in tips:
+		ci.draw_line(f[0], f[1], col, fw)
+		ci.draw_circle(f[1], fw * 0.5, col)
+		ci.draw_line(f[0].lerp(f[1], 0.3), f[1], lite, fw * 0.3)
+
+func _head_pt(p: Vector2) -> Vector2:
+	return _part_pt("head", p)
+
+## Closed happy eye and an open laughing mouth over the painted face.
+func _laugh_face(ci: CanvasItem) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	var r: float = parts["head"]["spr"].rotation
+	# cover the open eye with skin, draw a ^ shaped closed eye
+	var ep := _head_pt(eye)
+	ci.draw_circle(ep, 5.0, skin)
+	ci.draw_circle(ep + Vector2(2.5, 0).rotated(r), 4.0, skin)
+	var a := _head_pt(eye + Vector2(-5.5, 2))
+	var b := _head_pt(eye + Vector2(0, -3.5))
+	var c := _head_pt(eye + Vector2(4.5, 2))
+	ci.draw_polyline(PackedVector2Array([a, b, c]), ink, 2.6)
+	# open mouth: dark D with a tongue
+	var shake := sin(_emo_k * _emo_T * 34.0) * 0.6
+	var m := PackedVector2Array([_head_pt(mo + Vector2(-5, -2)), _head_pt(mo + Vector2(2, -3)), _head_pt(mo + Vector2(3, 1 + shake)),
+		_head_pt(mo + Vector2(0, 4 + shake)), _head_pt(mo + Vector2(-4, 3 + shake))])
+	var grow := PackedVector2Array()
+	var mc := _head_pt(mo)
+	for p in m:
+		grow.append(mc + (p - mc) * 1.3)
+	ci.draw_colored_polygon(grow, ink)
+	ci.draw_colored_polygon(m, Color("#7a1e22"))
+	ci.draw_circle(_head_pt(mo + Vector2(-1, 2 + shake)), 2.0, Color("#e2737a"))
+	ci.draw_line(_head_pt(mo + Vector2(-4, -2)), _head_pt(mo + Vector2(2, -2.5)), Color(1, 1, 1, 0.9), 1.4)
+	# laugh line on the cheek
+	ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## A "HA!" popping up beside the head.
+func _ha(ci: CanvasItem, p: Vector2, q: float, H: float) -> void:
+	var fnt := ThemeDB.fallback_font
+	var fs := int(H * 0.08)
+	var sc := 0.6 + 0.5 * smoothstep(0.0, 0.25, q)
+	var col := Color(1.0, 0.92, 0.55, 1.0 - smoothstep(0.6, 1.0, q))
+	ci.draw_set_transform(p, -0.15, Vector2(sc, sc))
+	ci.draw_string_outline(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0.25, 0.1, 0.05, col.a))
+	ci.draw_string(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
