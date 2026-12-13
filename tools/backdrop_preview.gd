@@ -20,7 +20,7 @@ func _run() -> void:
 		var st := {"t": 0.0}
 		n.draw.connect(func() -> void:
 			var sc := 200.0 + sin(st["t"] * 0.4) * 60.0
-			n.draw_set_transform(Vector2(-sc, 0))
+			n.position.x = -sc * 2.0
 			Backdrops.draw_world(n, b, 201.0, 301.0, 186.0, st["t"], sc))
 		root.add_child(n)
 		for f in frames:

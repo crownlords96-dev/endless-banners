@@ -49,8 +49,11 @@ const LIFE := {
 			{"k": "glow", "p": Vector2(280, 100), "r": 9.0, "a": 0.6, "l": 3},
 			{"k": "glow", "p": Vector2(102, 166), "r": 10.0, "a": 0.5, "l": 3},
 			{"k": "glow", "p": Vector2(252, 166), "r": 10.0, "a": 0.5, "l": 3}]},
-	"castle_gate": {"wx": ["leaves"], "birds": [Rect2(180, 0, 140, 25), "#4a4a5a", 2],
-		"fx": [{"k": "glow", "p": Vector2(16, 116), "r": 9.0, "a": 0.55, "l": 3},
+	"castle_gate": {"wx": ["leaves"], "birds": [Rect2(180, 0, 140, 40), "#4a4a5a", 3],
+		"fx": [{"k": "anim", "name": "banner", "rect": Rect2(170, 76, 37, 62), "fps": 7.0, "l": 3},
+			{"k": "anim", "name": "torch", "rect": Rect2(14, 109, 14, 30), "fps": 9.0, "l": 3},
+			{"k": "anim", "name": "torch", "rect": Rect2(132.6, 109, 14, 30), "fps": 9.0, "l": 3},
+{"k": "glow", "p": Vector2(16, 116), "r": 9.0, "a": 0.55, "l": 3},
 			{"k": "glow", "p": Vector2(138, 116), "r": 9.0, "a": 0.55, "l": 3}]},
 	"bazaar_day": {"wx": ["pollen"], "birds": [Rect2(0, 0, 320, 35), "#3a4660", 3],
 		"fx": [{"k": "fountain", "p": Vector2(215, 140), "l": 3}]},
@@ -136,6 +139,15 @@ static func layers(b: Dictionary) -> Array:
 				clouds.append(load(p))
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
+		# animated details cut from Gemini's details sheet: <name>_<n>.png
+		for nm in ["banner", "torch", "bird", "smoke", "water"]:
+			var fr: Array = []
+			for i in 16:
+				var p := "res://assets/art/backdrops/%s/%s_%d.png" % [id, nm, i]
+				if not ResourceLoader.exists(p):
+					break
+				fr.append(load(p))
+			_cache[id + "/anim/" + nm] = fr
 	return _cache[key]
 
 ## The whole living backdrop across the view, in world pixels: the arena is
@@ -218,6 +230,14 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, w: float, gy
 	var o: Vector2 = ft[0]
 	var ph := float(tile) * 1.7
 	match fx["k"]:
+		"anim":
+			# a looping Gemini animation laid over its painted twin
+			var fr: Array = _cache.get(b["id"] + "/anim/" + fx["name"], [])
+			if fr.is_empty():
+				return
+			var rc: Rect2 = fx["rect"]
+			var k := int(t * float(fx["fps"]) + rc.position.x * 0.13 + tile) % fr.size()
+			ci.draw_texture_rect(fr[k], Rect2((o + rc.position * s).round(), (rc.size * s).round()), false)
 		"glow":
 			var i := float(fx["p"].x) * 0.37 + ph
 			var fl := 0.78 + 0.14 * sin(t * 7.0 + i) + 0.08 * sin(t * 13.0 + i * 2.0)
@@ -276,6 +296,7 @@ static func _draw_birds(ci: CanvasItem, b: Dictionary, life: Dictionary, w: floa
 	var col := Color(bd[1])
 	var sil := [col, col.lightened(0.15), col.lightened(0.3), col]
 	var span := w + 60.0
+	var frames: Array = _cache.get(b["id"] + "/anim/bird", [])
 	for i in int(bd[2]):
 		var dir := 1.0 if i % 2 == 0 else -1.0
 		var sp := 14.0 + i * 3.0
@@ -283,8 +304,17 @@ static func _draw_birds(ci: CanvasItem, b: Dictionary, life: Dictionary, w: floa
 		if dir < 0.0:
 			x = span - 60.0 - x
 		var y: float = ft[0].y + (area.position.y + fmod(i * 17.0, area.size.y)) * s + sin(t * 1.3 + i) * 3.0
+		var at := Vector2(roundf(scroll * 0.85 + x), roundf(y))
+		if not frames.is_empty():
+			# Gemini's bird, drawn facing the way it flies
+			var tex: Texture2D = frames[int(t * 9.0 + i * 2.0) % frames.size()]
+			var sz := tex.get_size() * minf(s, 1.0)
+			ci.draw_set_transform(at + Vector2(sz.x * 0.5 * -dir, -sz.y * 0.5), 0.0, Vector2(dir, 1.0))
+			ci.draw_texture_rect(tex, Rect2(Vector2.ZERO, sz), false)
+			ci.draw_set_transform(Vector2.ZERO)
+			continue
 		var f := int(t * 11.0 + i * 3.0) % 8
-		Birds.draw_bird(ci, Vector2(roundf(scroll * 0.85 + x), roundf(y)), f, dir, sil, 1.0)
+		Birds.draw_bird(ci, at, f, dir, sil, 1.0)
 
 ## Weather over the whole view (screen-fixed, so it never runs out).
 static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, gy: float, t: float, scroll: float) -> void:
