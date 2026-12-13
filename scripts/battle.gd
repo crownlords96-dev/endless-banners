@@ -14,6 +14,16 @@ var backdrop := {}   # painted duel background (Backdrops), picked in start()
 var active := false
 var busy := false         # the hero is in the middle of an action
 var over := false         # the fight is decided
+# Arena duels (Yahya): a VS intro, best of 3 rounds, each on a clock
+const ROUND_T := 60.0
+const ROUNDS_TO_WIN := 2
+var arena_mode := false
+var round_no := 1
+var wins_p := 0
+var wins_e := 0
+var fight_at := 0.0       # the fighters may act from this time (intro / round banners)
+var round_break := false  # between rounds: nobody acts
+var arena_ui: Control
 var autopilot := false    # a simple bot plays the hero (smoke test)
 var host: Node = null     # main.gd, to know when a window covers the battle
 var n := 1
@@ -156,6 +166,7 @@ func start(foe: Dictionary) -> void:
 	sparks.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
+	arena_ui = null
 	hero_tex = Look.hero_texture()
 	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
 	spr_p.set_texture(hero_tex)
@@ -170,6 +181,15 @@ func start(foe: Dictionary) -> void:
 	e["cd_until"] = t + 1.1
 	_build_hills()
 	backdrop = Backdrops.pick()
+	arena_mode = int(e.get("arena", 0)) > 0
+	round_no = 1
+	wins_p = 0
+	wins_e = 0
+	round_break = false
+	fight_at = t
+	if arena_mode:
+		fight_at = t + 2.6
+		_arena_intro()
 	# each duel ground has its own wind, blowing one way or the other
 	Rig.wind = float(backdrop.get("wind", 0.2)) * (1.0 if randf() < 0.5 else -1.0)
 	queue_redraw()
@@ -570,6 +590,162 @@ func _scroll_tick(delta: float, acting: bool) -> void:
 	var want := clampf(mid - VW * 0.5, 0.0, AW - VW)
 	var k := 1.0 - exp(-delta * (5.0 if acting else 3.0))
 	scroll = lerpf(scroll, want, k)
+
+# ---------------- Arena rounds ----------------
+## The round clock ran out: whoever has more of their life left takes it.
+func _round_timeout() -> void:
+	var fp := float(p["hp"]) / maxf(1.0, float(p["max"]))
+	var fe := float(e["hp"]) / maxf(1.0, float(e["max"]))
+	if fp >= fe:
+		e["hp"] = 0
+	else:
+		p["hp"] = 0
+	_banner("TIME!", Color("#ffd24a"), 0.9)
+	_check_end()
+
+## A round is decided but not the duel: a pause, both fighters back to full
+## life on their marks, then the next round's banner.
+func _next_round(won: bool) -> void:
+	round_break = true
+	e["zones"] = []
+	e["st"] = "recover"
+	await _wait(0.5)
+	_banner("ROUND WON" if won else "ROUND LOST", Color("#ffd24a") if won else Color("#ff6a5a"), 1.2)
+	_arena_pips()
+	await _wait(1.6)
+	round_no += 1
+	for u in [p, e]:
+		u["hp"] = int(u["max"])
+		u["dead"] = -1.0
+		u["mv"] = {}
+		u["bleed"] = 0
+		u["burn"] = 0
+		u["en"] = 2 + int(u["start"])
+		u["cool"] = {}
+		u["guard"] = false
+		u["hh"] = -100.0
+		u["hk"] = false
+	p["x"] = roundf(scroll + VW * 0.26)
+	e["x"] = roundf(scroll + VW * 0.74)
+	p["y"] = GY + roundf(BAND * 0.45)
+	e["y"] = p["y"]
+	p["face"] = 1.0
+	e["face"] = -1.0
+	e["st"] = "move"
+	e["cd_until"] = t + 1.6
+	kill_flash = -100.0
+	Engine.time_scale = ts_base
+	_banner("ROUND %d" % round_no, Color("#fff1cf"), 0.9)
+	fight_at = t + 1.2
+	round_break = false
+	changed.emit()
+	await _wait(1.0)
+	_banner("FIGHT!", Color("#ffd24a"), 0.6)
+
+## Screen-space arena overlay (round pips, clock, banners) on the float layer.
+func _arena_layer() -> Control:
+	if arena_ui == null or not is_instance_valid(arena_ui):
+		arena_ui = Control.new()
+		arena_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		arena_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		float_layer.add_child(arena_ui)
+		arena_ui.draw.connect(_draw_arena_ui)
+	return arena_ui
+
+func _arena_pips() -> void:
+	_arena_layer().queue_redraw()
+
+## The VS intro: both names slide in from the sides, a big VS pops between.
+func _arena_intro() -> void:
+	var lay := _arena_layer()
+	var vs := get_viewport().get_visible_rect().size
+	var cy := vs.y * 0.3
+	var mk := func(txt: String, col: Color, size: int) -> Label:
+		var l := Label.new()
+		l.text = txt
+		l.add_theme_font_override("font", font)
+		l.add_theme_font_size_override("font_size", size)
+		l.add_theme_color_override("font_color", col)
+		l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+		l.add_theme_constant_override("outline_size", 8)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size = Vector2(vs.x, 40)
+		lay.add_child(l)
+		return l
+	var a: Label = mk.call(String(p["name"]), Color("#8fd0ff"), 26)
+	var b: Label = mk.call(String(e["name"]), Color("#ff8a7a"), 26)
+	var v: Label = mk.call("VS", Color("#ffd24a"), 54)
+	a.position = Vector2(-vs.x, cy - 54)
+	b.position = Vector2(vs.x, cy + 40)
+	v.position = Vector2(0, cy - 12)
+	v.pivot_offset = Vector2(vs.x * 0.5, 30)
+	v.scale = Vector2(3, 3)
+	v.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(a, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(v, "scale", Vector2.ONE, 0.3).set_delay(0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(v, "modulate:a", 1.0, 0.15).set_delay(0.3)
+	tw.chain().tween_interval(1.0)
+	tw.chain().tween_callback(func():
+		Sfx.play("crit")
+		shake = maxf(shake, 4.0))
+	tw.chain().set_parallel(true)
+	for l in [a, b, v]:
+		tw.tween_property(l, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(func():
+		for l in [a, b, v]:
+			l.queue_free()
+		_banner("ROUND 1", Color("#fff1cf"), 0.6))
+	await get_tree().create_timer(2.2).timeout
+	if active and arena_mode and round_no == 1:
+		_banner("FIGHT!", Color("#ffd24a"), 0.5)
+
+## A big centred word that pops in and fades (ROUND 2, FIGHT!, TIME!).
+func _banner(txt: String, col: Color, hold: float) -> void:
+	var lay := _arena_layer()
+	var vs := get_viewport().get_visible_rect().size
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 46)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	l.add_theme_constant_override("outline_size", 9)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size = Vector2(vs.x, 60)
+	l.position = Vector2(0, vs.y * 0.3)
+	l.pivot_offset = Vector2(vs.x * 0.5, 30)
+	l.scale = Vector2(2.2, 2.2)
+	l.modulate.a = 0.0
+	lay.add_child(l)
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 1.0, 0.12)
+	tw.chain().tween_interval(hold)
+	tw.chain().tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.chain().tween_callback(l.queue_free)
+
+## Round pips under the menu button and the round clock.
+func _draw_arena_ui() -> void:
+	if not arena_mode or p.is_empty():
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var cx := vs.x * 0.5
+	var y := 104.0
+	var left := ROUND_T if t < fight_at else maxf(0.0, ROUND_T - (t - fight_at))
+	var txt := "%d" % int(ceil(left))
+	var col := Color("#ff6a5a") if left <= 10.0 else Color("#fff1cf")
+	arena_ui.draw_string_outline(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, 6, Color("#0b0e14"))
+	arena_ui.draw_string(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, col)
+	for i in ROUNDS_TO_WIN:
+		var lp := Vector2(cx - 26 - i * 12, y + 10)
+		var rp := Vector2(cx + 26 + i * 12, y + 10)
+		arena_ui.draw_circle(lp, 4.5, Color("#0b0e14"))
+		arena_ui.draw_circle(rp, 4.5, Color("#0b0e14"))
+		arena_ui.draw_circle(lp, 3.2, Color("#ffd24a") if wins_p > i else Color("#4a3a2a"))
+		arena_ui.draw_circle(rp, 3.2, Color("#ffd24a") if wins_e > i else Color("#4a3a2a"))
 
 ## Little brown dust puffs kicked up at a unit's feet (skids, dashes).
 func _dust(u: Dictionary, dir: float, n: int) -> void:
@@ -997,6 +1173,8 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		return
 	var pose_n: String = {"arc": "attack", "fan": "attack", "dash": "thrust", "spin": "spin", "wave": "slam",
 		"rise": "rise", "sky": "cast", "beam": "thrust", "slam": "slam"}[kind]
+	if String(a["cls"]) == "shooters" and pose_n == "thrust":
+		pose_n = "attack"  # an archer shoots the beam from the drawn bow, not a lance thrust
 	# the weapon tip leaves a trail in the move's colours for as long as the move lasts
 	a["trail"] = {"pal": pal, "w": {"arc": 6.0, "rise": 5.0, "slam": 5.0, "spin": 4.0, "dash": 4.0, "thrust": 4.0}.get(kind, 3.0), "pts": []}
 	Sfx.play(_swing(a))
@@ -1543,8 +1721,16 @@ func _status_tick() -> void:
 			_check_end()
 
 func _check_end() -> void:
-	if over or p.is_empty() or (e["hp"] > 0 and p["hp"] > 0):
+	if over or round_break or p.is_empty() or (e["hp"] > 0 and p["hp"] > 0):
 		return
+	if arena_mode:
+		if e["hp"] <= 0:
+			wins_p += 1
+		else:
+			wins_e += 1
+		if wins_p < ROUNDS_TO_WIN and wins_e < ROUNDS_TO_WIN:
+			_next_round(e["hp"] <= 0)
+			return
 	over = true
 	e["zones"] = []
 	e["st"] = "recover"
@@ -1734,7 +1920,11 @@ func _process(delta: float) -> void:
 		return
 	_win_cam()
 	cam.offset = (sk + punch).round()
-	if not over and p["hp"] > 0 and e["hp"] > 0:
+	if arena_mode and arena_ui != null and is_instance_valid(arena_ui):
+		arena_ui.queue_redraw()
+	if arena_mode and not over and not round_break and t >= fight_at and t - fight_at > ROUND_T:
+		_round_timeout()
+	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
 		_status_tick()
@@ -2007,12 +2197,36 @@ func _draw_arrow(ar: Dictionary) -> void:
 				draw_line(a0, a1, Color(fp[1], 0.15 + 0.12 * float(i)), 1.0)
 			else:
 				draw_line(a0, a1, Color(1, 1, 1, 0.08 + 0.07 * float(i)), 1.0)
+	# Yahya's arrow drawn in 8 directions: pick the nearest, so the pixels stay crisp
+	var ang := tg.angle()
+	var idx := posmod(int(roundf(ang / (PI / 4.0))), 8)
+	var tx := _arrow_tex(idx)
+	if tx != null:
+		var c := q - tg * ARROW_LEN * 0.5
+		var rest := 0.0
+		if age > dur:
+			rest = ang - float(idx) * PI / 4.0  # the wag turns the sprite a little
+		draw_set_transform(c, wrapf(rest, -PI, PI))
+		draw_texture_rect(tx, Rect2(-ARROW_BOX * 0.5, -ARROW_BOX * 0.5, ARROW_BOX, ARROW_BOX), false, Color(1, 1, 1, al))
+		draw_set_transform(Vector2.ZERO)
+		return
 	var tail := q - tg * 9.0
 	draw_line(tail, q - tg * 1.5, Color("#c9a26b", al), 1.0)
 	draw_line(q - tg * 2.0, q, Color(1, 1, 1, al), 2.0)
 	var sd := Vector2(-tg.y, tg.x)
 	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
 	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
+
+const ARROW_LEN := 11.0   # tip to nock, in field pixels
+const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
+var _arrow_texs: Array = []
+
+func _arrow_tex(i: int) -> Texture2D:
+	if _arrow_texs.is_empty():
+		for k in 8:
+			var path := "res://assets/art/fx/arrow_%d.png" % k
+			_arrow_texs.append(load(path) if ResourceLoader.exists(path) else null)
+	return _arrow_texs[i]
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
