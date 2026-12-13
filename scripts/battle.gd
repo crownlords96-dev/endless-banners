@@ -50,6 +50,8 @@ var t := 0.0
 var arrows: Array = []
 var sparks: Array = []
 var clash_t := -100.0
+var step_t := 0.0
+var beat_t := 0.0
 var side_sign := 0.0
 const BODY_GAP := 22.0   # least distance between the two fighters' centres, in sprite pixels
 const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but not overlap
@@ -630,7 +632,8 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["hp"] += h
 			_float(u, "+%d" % h, Color("#8fe08a"), true)
 			_fx("heal", u)
-			Sfx.play("heal")
+			Sfx.play("potion")
+			_snd_at("heal", 0.45)
 		"skill":
 			if u["side"] == "p":
 				Meta.track("skill")
@@ -824,6 +827,11 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
 		_fx("ring", tg, {}, "feet")
 	Sfx.play("crit" if r["crit"] else "hit_" + _wkind(att))
+	# an imbued weapon adds its element, and the one hit cries out now and then
+	if ael != "":
+		Sfx.play({"fire": "fire", "ice": "ice", "lightning": "thunder"}.get(ael, ""))
+	if tg["hp"] > 0 and (r["crit"] or randf() < 0.35):
+		_snd_at("grunt", 0.05)
 	# weight scales with the blow: a share of the target's life decides the
 	# freeze, the shove back, the camera punch and the reaction
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
@@ -858,6 +866,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			_move_to(tg, Vector2(float(tg["x"]) + dir * (2.0 + frac * 12.0), float(tg["y"])), 0.14)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
+		Sfx.play("roar" if tg["boss"] else "death")
 		# weapon clatters out of the hands, then the body hits the ground
 		# (sword fighters kneel first, the others go straight down on their back)
 		_snd_at("drop", 0.25)
@@ -1099,6 +1108,9 @@ func _round_art(n: int, hold: float) -> void:
 
 ## FIGHT! crashes onto the screen with a shake, then bursts outward and fades.
 func _fight_art(hold: float) -> void:
+	Sfx.play("horn")
+	if not e.is_empty() and e["boss"]:
+		_snd_at("roar", 0.6)
 	var vs := get_viewport().get_visible_rect().size
 	var f := _art_rect("res://assets/art/ui/fight.png", minf(vs.x * 0.86, 380.0))
 	f.position = Vector2((vs.x - f.size.x) * 0.5, vs.y * 0.33 - f.size.y * 0.5)
@@ -1238,6 +1250,22 @@ func _fx(kind: String, u: Dictionary, opts := {}, at := "chest") -> void:
 	if not opts.has("dir"):
 		opts["dir"] = float(u.get("face", 1.0))
 	vfx.spawn(kind, Vector2(pos.x, y), pos.z, opts)
+	_fx_snd(kind, opts)
+
+## The sound of a skill or move effect: lightning cracks, fire roars, ice shatters...
+## (Sfx skips the same sound twice in a blink, so stacked effects don't double up).
+func _fx_snd(kind: String, opts: Dictionary) -> void:
+	var pal := String(opts.get("pal", ""))
+	match kind:
+		"skybolt", "bolt", "chain": Sfx.play("thunder")
+		"flame", "meteor": Sfx.play("fire")
+		"frost": Sfx.play("ice")
+		"wave": Sfx.play("water" if pal == "water" else "skill")
+		"beam": Sfx.play("beam")
+		"crescent", "rise", "fan", "thrust": Sfx.play("thunder" if pal == "storm" else "skill")
+		"vortex", "whirl": Sfx.play("wind")
+		"shield": Sfx.play("shield")
+		"aura": Sfx.play("power")
 
 ## Freeze the action for a blink so a big hit lands with weight.
 func _hitstop(real_s: float) -> void:
@@ -1650,6 +1678,7 @@ func _stun(u: Dictionary, s: float) -> void:
 	u["kd_d"] = maxf(1.1, s + 0.5)
 	_snd_at("drop", 0.12)
 	_snd_at("fall", 0.3 * float(u["kd_d"]))
+	Sfx.play("stun")
 	_float(u, "Stunned", Color("#fff27a"), false)
 
 func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
@@ -2072,6 +2101,7 @@ func _combo_move(a: Dictionary, tg: Dictionary, mv: Dictionary, mult: float) -> 
 ## Spawn a pixel effect at a world position (game pixels), e.g. a weapon tip.
 func _fx_at(kind: String, pos: Vector2, opts := {}) -> void:
 	vfx.spawn(kind, pos, _sc(), opts)
+	_fx_snd(kind, opts)
 
 ## Offset from a world point to unit b's chest, in sprite pixels.
 func _rel_from(from: Vector2, b: Dictionary) -> Vector2:
@@ -2274,6 +2304,7 @@ func _sig_fx(a: Dictionary, tg: Dictionary, sg: String, wfx: String, dir: float,
 			# the cleaver hits the sand and a wave of burning dust rolls on
 			var pa := _upos(a)
 			_fx_at("wave", Vector2(tip.x, pa.y - sc), {"pal": pal, "dir": dir, "to": Vector2(dir * 34.0, 0.0)})
+			Sfx.play("quake")
 			shake = maxf(shake, 4.0 if heavy else 3.0)
 
 ## Record the weapon tip every frame of a move, for the trail drawn by vfx.gd.
@@ -2616,6 +2647,10 @@ func _hero_tick(delta: float) -> void:
 		p["moving"] = np.distance_to(Vector2(float(p["x"]), float(p["y"]))) > 0.05
 		p["x"] = np.x
 		p["y"] = np.y
+	# footsteps while walking
+	if p["moving"] and t >= step_t:
+		step_t = t + 0.34 / (1.0 + float(p.get("spd", 0.0)) / 100.0)
+		Sfx.play("step")
 	if not busy:
 		p["face"] = _dir_to(p, e)
 
@@ -2633,7 +2668,7 @@ func _slide() -> void:
 	p["face"] = dir
 	p["slide_t"] = t
 	p["inv_until"] = t + SLIDE_T * 0.75
-	Sfx.play("dodge")
+	Sfx.play("slide")
 	await _wait(SLIDE_T * 0.12)
 	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
 	await _wait(SLIDE_T * 0.88)
@@ -2857,6 +2892,10 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	_layout()
+	# low life: a heavy heartbeat
+	if not over and not p.is_empty() and p["hp"] > 0 and float(p["hp"]) < float(p["max"]) * 0.25 and t >= beat_t:
+		beat_t = t + 1.1
+		Sfx.play("heartbeat")
 	# the extra zoom closes in on cam_focus; the camera is anchored top-left so
 	# shift it to keep that point still on screen
 	var rd := minf(delta, 0.05) / maxf(0.05, Engine.time_scale / maxf(0.01, ts_base))
