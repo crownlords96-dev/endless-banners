@@ -56,6 +56,7 @@ const TREES := {
 		{"id": "fire_rain", "n": "Fire Rain", "tier": 1, "kind": "sky", "fx": "ember", "el": "fire", "mult": 1.0, "hits": 3, "cost": 4, "cd": 7.0, "d": "Shoot into the sky and burning arrows rain down on the foe."},
 		{"id": "frost_snare", "n": "Frost Snare", "tier": 1, "kind": "wave", "fx": "water", "el": "ice", "mult": 2.2, "hits": 1, "cost": 4, "cd": 7.0, "stun": 1.2, "d": "An arrow into the ground: ice bursts up and freezes the foe in place. Stuns."},
 		{"id": "storm_arrow", "n": "Storm Arrow", "tier": 2, "kind": "sky", "fx": "storm", "el": "lightning", "mult": 3.0, "hits": 1, "cost": 5, "cd": 9.0, "stun": 0.6, "d": "Shoot into the storm clouds: the arrow comes back down as a bolt of lightning. Stuns."},
+		{"id": "eagle_shot", "n": "Eagle Shot", "tier": 2, "kind": "beam", "fx": "jade", "el": "", "mult": 3.4, "hits": 1, "cost": 5, "cd": 10.0, "d": "A fully charged arrow that flies like a swooping eagle of light and tears through the foe."},
 	],
 	"armored": [
 		{"id": "ground_slam", "n": "Ground Slam", "tier": 0, "kind": "slam", "fx": "ember", "el": "", "mult": 2.0, "hits": 1, "cost": 3, "cd": 6.0, "stun": 0.8, "d": "Bring the hammer down and crack the ground under the foe. Stuns."},
