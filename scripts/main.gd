@@ -4858,7 +4858,7 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
@@ -5141,12 +5141,22 @@ func _card_anim_tex(key: String) -> AnimatedTexture:
 	# frames are cut into their own textures (an AtlasTexture frame would show the whole sheet)
 	var sheet: Image = (load("res://assets/art/store_cards/%s_anim.png" % key) as Texture2D).get_image()
 	var n: int = int(CARD_ANIM[key][0])
-	var at := AnimatedTexture.new()
-	at.frames = n
+	var texs: Array[ImageTexture] = []
 	for i in n:
 		var fr := sheet.get_region(Rect2i((i % 6) * 400, (i / 6) * 225, 400, 225))
-		at.set_frame_texture(i, ImageTexture.create_from_image(fr))
-		at.set_frame_duration(i, float(CARD_ANIM[key][1]) / 1000.0)
+		texs.append(ImageTexture.create_from_image(fr))
+	# Yahya (Dec 13): play forward, then backward, forever (ping-pong), so the
+	# loop never jumps from the last frame back to the first
+	var order: Array[int] = []
+	for i in n:
+		order.append(i)
+	for i in range(n - 2, 0, -1):
+		order.append(i)
+	var at := AnimatedTexture.new()
+	at.frames = order.size()
+	for j in order.size():
+		at.set_frame_texture(j, texs[order[j]])
+		at.set_frame_duration(j, float(CARD_ANIM[key][1]) / 1000.0)
 	return at
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
