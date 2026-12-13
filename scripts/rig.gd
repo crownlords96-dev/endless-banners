@@ -3189,7 +3189,7 @@ func _draw_emote_fx() -> void:
 		"coins":
 			# the fingers spring open at the top of each throw
 			if _coin_open(_emo_k):
-				_open_palm(ci, "farm_f", 0.45)
+				_open_palm(ci, "farm_f", 0.25)
 		"herald":
 			# index finger out while pointing; the fist closes again for the raise
 			if _emo_k > 0.1 and _emo_k < 0.52:
