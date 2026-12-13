@@ -889,6 +889,12 @@ func buy_whet() -> bool:
 func can_whet(it) -> bool:
 	return it != null and whets() > 0 and dur(it) < DUR_MAX
 
+## Whetstones needed to bring a weapon back to full (each +WHET_DUR).
+func whet_need(it) -> int:
+	if it == null:
+		return 0
+	return ceili(float(DUR_MAX - dur(it)) / float(WHET_DUR))
+
 ## Sharpen a weapon: +25 durability (a broken one works again once above 0).
 func use_whet(it) -> bool:
 	if not can_whet(it):

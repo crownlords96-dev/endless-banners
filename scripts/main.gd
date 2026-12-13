@@ -46,6 +46,7 @@ var panel := ""
 var last_gold := -1
 var fx_panel := ""
 var sel := ""
+var whet_qty := 0  # stones to use at once on the Repair tab / bag (0 = auto: what the weapon needs)
 var smith_tab := "forge"   # Blacksmith window tab: forge | repair
 var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
@@ -3273,12 +3274,53 @@ func _whet_btn(id: String) -> Control:
 		return Control.new()
 	if Data.whets() <= 0:
 		return lbl("No whetstones: the Merchant sells them (+%d durability each)." % Data.WHET_DUR, 13, DIM)
-	var b := btn("Whetstone +%d · %d left" % [Data.WHET_DUR, Data.whets()], func(): _use_whet(id), "grn")
+	var mx := mini(Data.whets(), Data.whet_need(f["it"]))
+	var n := clampi(whet_qty if whet_qty > 0 else mx, 1, mx)
+	var box := HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	var b := btn("Whetstone x%d · +%d" % [n, mini(n * Data.WHET_DUR, Data.DUR_MAX - Data.dur(f["it"]))], func(): _use_whet(id, n), "grn")
 	b.icon = tex("res://assets/icons/whetstone.png")
 	b.expand_icon = true
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.custom_minimum_size.x = 220
-	return b
+	b.custom_minimum_size.x = 200
+	box.add_child(b)
+	# quantity picker: how many stones to use in one tap (capped by stones owned and what the blade needs)
+	var q := HBoxContainer.new()
+	q.add_theme_constant_override("separation", 2)
+	var minus := btn("-", func(): _whet_set(n - 1), "alt", n <= 1)
+	var plus := btn("+", func(): _whet_set(n + 1), "alt", n >= mx)
+	for qb in [minus, plus]:
+		# placeholder look until Yahya's Gemini quantity buttons arrive
+		qb.custom_minimum_size = Vector2(40, 44)
+		for st_name in ["normal", "hover", "pressed", "disabled"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#3a4250") if st_name != "pressed" else Color("#2a303a")
+			if st_name == "disabled":
+				sb.bg_color = Color("#4a4a4a")
+			sb.border_color = Color("#d9a441") if st_name != "disabled" else Color("#7a7a7a")
+			sb.set_border_width_all(3)
+			sb.set_corner_radius_all(4)
+			qb.add_theme_stylebox_override(st_name, sb)
+		qb.add_theme_font_size_override("font_size", 22)
+		qb.add_theme_color_override("font_color", Color("#f6dfa8"))
+		qb.add_theme_color_override("font_hover_color", Color("#fff2c8"))
+		qb.add_theme_color_override("font_disabled_color", Color("#9a9a9a"))
+	var cnt := lbl("%d/%d" % [n, Data.whets()], 15, Color("#f6dfa8"))
+	cnt.custom_minimum_size.x = 40
+	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cnt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	q.add_child(minus)
+	q.add_child(cnt)
+	q.add_child(plus)
+	box.add_child(q)
+	return box
+
+func _whet_set(n: int) -> void:
+	whet_qty = maxi(1, n)
+	if panel == "smith":
+		v_smith()
+	elif panel == "bag":
+		v_bag()
 
 ## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
 func _smith_smelt(f: Dictionary) -> void:
@@ -4370,9 +4412,13 @@ func _buy_whet() -> void:
 	v_shop()
 
 ## Sharpen a weapon with a whetstone, then refresh whichever window is open.
-func _use_whet(id: String) -> void:
+func _use_whet(id: String, n := 1) -> void:
 	var f := Data.find_item(id)
-	if f.is_empty() or not Data.use_whet(f["it"]):
+	var used := 0
+	while used < n and not f.is_empty() and Data.use_whet(f["it"]):
+		used += 1
+	whet_qty = 0
+	if used == 0:
 		return
 	Data.save_game()
 	Sfx.play("forge")
