@@ -28,7 +28,7 @@ PlayGames="*res://scripts/play_games.gd"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/GodotPlayGameServices/plugin.cfg")
+enabled=PackedStringArray("res://addons/GodotPlayGameServices/plugin.cfg", "res://addons/godotx_firebase/plugin.cfg")
 
 [display]
 
