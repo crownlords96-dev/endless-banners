@@ -134,6 +134,10 @@ func _ready() -> void:
 		_replay_shots()
 	elif "--repair-shots" in args:
 		_repair_shots()
+	elif "--poses-lesson-shots" in args:
+		_poses_lesson_shots()
+	elif "--gems-lesson-shots" in args:
+		_gems_lesson_shots()
 	elif "--moves-lesson-shots" in args:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
@@ -655,10 +659,12 @@ func _maybe_lessons() -> void:
 	_maybe_lesson("event_tutorial", "should_run_event")
 	_maybe_lesson("chat_tutorial", "should_run_chat")
 	_maybe_lesson("repair_tutorial", "should_run_repair")
+	_maybe_lesson("gems_tutorial", "should_run_gems")
 	_maybe_lesson("style_tutorial", "should_run_style")
 	_maybe_lesson("moves_tutorial", "should_run_moves")
+	_maybe_lesson("poses_tutorial", "should_run_poses")
 
-const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves"]
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses", "tut_gems"]
 
 ## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
 func _replay_lessons() -> void:
@@ -5329,7 +5335,7 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
@@ -7559,6 +7565,88 @@ func _repair_shots() -> void:
 	print("REPAIR step=", st.get("step") if is_instance_valid(st) else "done", " tut_repair=", Data.S.get("tut_repair", false), " dur=", (w as Dictionary).get("dur", -1) if w is Dictionary else -1)
 	get_tree().quit()
 
+## The Victory poses lesson, played through (user://shots/psl_*.png). Needs victory poses
+## (main.v_poses). godot --path . -- --poses-lesson-shots
+func _poses_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["lvl"] = 5
+	Data.S["tut"] = true
+	Data.S["emotes"] = ["shrug"]
+	Data.S["emote"] = "shrug"
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("poses_tutorial")
+	if st == null:
+		print("POSES no lesson (no victory poses in this build)")
+		get_tree().quit(1)
+		return
+	await _shot("psl_0", true)
+	v_hero()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("psl_1", true)
+	var pb: Button = st.call("_find", "poses")
+	if pb != null:
+		pb.pressed.emit()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("psl_2", true)
+	for i in 3:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+		await get_tree().create_timer(1.4).timeout
+		await _shot("psl_%d" % (i + 3), true)
+	var cb: Button = st.call("_find", "close")
+	if cb != null:
+		cb.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	print("POSES step=", st.get("step") if is_instance_valid(st) else "done", " tut_poses=", Data.S.get("tut_poses", false))
+	get_tree().quit()
+
+## The Gems lesson, played through (user://shots/gml_*.png). godot --path . -- --gems-lesson-shots
+func _gems_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["gold"] = 800
+	Data.add_gem("ruby:0", 4)
+	Data.add_gem("sapphire:0", 1)
+	var it := Data.mk_item("armor", 1, 2, "knight")
+	Data.S["inv"].append(it)
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("gems_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("gml_0", true)
+	call("_open_smith")
+	await get_tree().create_timer(1.4).timeout
+	await _shot("gml_1", true)
+	var cb: Button = st.call("_find", "item")
+	if cb != null:
+		cb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("gml_2", true)
+	var gb: Button = st.call("_find", "gem")
+	if gb != null:
+		gb.pressed.emit()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("gml_3", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("gml_4", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("GEMS step=", st.get("step") if is_instance_valid(st) else "done", " tut_gems=", Data.S.get("tut_gems", false), " sock=", it.get("sock"))
+	get_tree().quit()
+
 func _tap_ev() -> InputEventMouseButton:
 	var ev := InputEventMouseButton.new()
 	ev.pressed = true
@@ -8322,7 +8410,7 @@ func _autotest(shots: bool) -> void:
 	# move tree: learn, upgrade and equip special moves, then use them in battle
 	# (sword moves only so far: test them on an Infantry hero, then switch back)
 	var spear_ids: Array = Moves.tree("spears").map(func(m): return String(m["id"]))
-	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "sun_wheel", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
+	if spear_ids != ["sunbolt_sweep", "cyclone_twirl", "thunder_pike", "charging_thrust", "heavens_spear", "dragon_lunge"] or Moves.can_learn("crescent_tide"):
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
