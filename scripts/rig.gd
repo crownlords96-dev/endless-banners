@@ -58,6 +58,8 @@ var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
 ## side (profile, battle) or front / back (village walk views, see _pose_fb)
 var view := "side"
+## the RigData id this rig was built from
+var rig_name := ""
 var _sy := {}        # front/back views: part -> height scale (foreshortening)
 var _flat := false   # lying or kneeling: the lowest body point sits on the ground
 var _quiet := false  # no motion smear (falls, deaths)
@@ -77,6 +79,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
+	rig_name = id
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -99,7 +102,12 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if DYN.has(n):
 			_flow_setup(s, Rect2(r[0], r[1], r[2], r[3]), pv, DYN[n], tex)
 		add_child(s)
-		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": Vector2(p["at"][0], p["at"][1]), "size": Vector2(r[2], r[3])}
+		var at := Vector2(p["at"][0], p["at"][1])
+		# hand-placed nudges from the Rig Editor (tools/rig_editor.tscn)
+		var tw: Array = RigTweaks.T.get(id, {}).get(n, [])
+		if tw.size() == 2:
+			at += Vector2(tw[0], tw[1])
+		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
 	var left: Array = parts.keys()
 	while not left.is_empty():
 		for n in left.duplicate():
