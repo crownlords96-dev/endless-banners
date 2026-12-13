@@ -173,6 +173,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var hides: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hide", {})
+		if hides.get(n, false):
+			parts[n]["hide"] = true
 		var zooms: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_scale", {})
 		if zooms.has(n):
 			parts[n]["zoom"] = float(zooms[n])
@@ -1308,6 +1311,8 @@ func _place(dx: float, lift: float) -> void:
 		s.position = w[n][0]
 		s.rotation = w[n][1]
 		s.scale = Vector2.ONE * float(parts[n].get("zoom", 1.0))
+		if parts[n].get("hide", false):
+			s.visible = false
 	for n in _drop:
 		_place_drop(n, _drop[n])
 	_flow_tick()

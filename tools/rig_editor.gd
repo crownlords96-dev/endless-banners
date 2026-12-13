@@ -139,7 +139,7 @@ func _ready() -> void:
 	var row := GridContainer.new()
 	row.columns = 2
 	rbox.add_child(row)
-	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"]]:
+	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"], ["Hide / show", "hide"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -440,6 +440,19 @@ func _set_layer(where: String) -> void:
 		return
 	if not tw.has(rid):
 		tw[rid] = {}
+	if where == "hide":
+		var hd: Dictionary = tw[rid].get("_hide", {})
+		if hd.get(sel, false):
+			hd.erase(sel)
+		else:
+			hd[sel] = true
+		if hd.is_empty():
+			tw[rid].erase("_hide")
+		else:
+			tw[rid]["_hide"] = hd
+		dirty = true
+		_load_keep(sel)
+		return
 	if where == "flip":
 		var fl: Dictionary = tw[rid].get("_flip", {})
 		if fl.get(sel, false):
@@ -491,6 +504,8 @@ func _info() -> void:
 			var a := _aget(sel)
 			var keyed := _keys(sel).has(str(frame))
 			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
+		if tw.get(rid, {}).get("_hide", {}).get(sel, false):
+			s += "Hidden (Hide / show again to bring it back)\n"
 		if absf(_part_zoom(sel) - 1.0) > 0.001:
 			s += "Size x%.2f\n" % _part_zoom(sel)
 		if absf(_grip_of(sel)) > 0.01:
@@ -510,6 +525,7 @@ func _process(dt: float) -> void:
 		rig.parts[n]["at"] = base[n] + _off(n)
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
+		rig.parts[n]["hide"] = tw.get(rid, {}).get("_hide", {}).get(n, false)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	var k := 0.0
 	var tt := 0.0
