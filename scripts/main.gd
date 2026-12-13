@@ -117,6 +117,8 @@ func _ready() -> void:
 		_armory_shots()
 	elif "--arena-shots" in args:
 		_arena_shots()
+	elif "--map-shots" in args:
+		_map_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -612,6 +614,7 @@ func set_view(v: String) -> void:
 			_maybe_bag_lesson()
 			_maybe_armory_lesson()
 			_maybe_arena_lesson()
+			_maybe_map_lesson()
 	if v != "battle":
 		hub.cam.make_current()
 	render_all()
@@ -626,6 +629,16 @@ func _maybe_smith_lesson() -> void:
 	for c in get_children():
 		if c.get_script() == st:
 			return
+	add_child(st.new(self))
+
+## After the Shop lesson and a fourth win, the World Map lesson once, when no other lesson is on (scripts/map_tutorial.gd).
+func _maybe_map_lesson() -> void:
+	var st: GDScript = load("res://scripts/map_tutorial.gd")
+	if not st.should_run_map(self):
+		return
+	for c in get_children():
+		if c.has_method("_find_ctrl"):
+			return   # another lesson goes first
 	add_child(st.new(self))
 
 ## The first time the Arena is open, its lesson once, when no other lesson is on (scripts/arena_tutorial.gd).
@@ -6198,6 +6211,39 @@ func _arena_shots() -> void:
 	await get_tree().create_timer(1.6).timeout
 	await _shot("arena_2", true)
 	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	get_tree().quit()
+
+## The World Map lesson, played through (user://shots/map_*.png). godot --path . -- --map-shots
+func _map_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(2.0).timeout
+	var st: Node = null
+	for c in get_children():
+		if c.has_method("_map"):
+			st = c
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("map_0", true)
+	v_map()
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.6).timeout
+	await _shot("map_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("MAP step=", st.get("step") if is_instance_valid(st) else "done", " tut_map=", Data.S.get("tut_map", false))
 	get_tree().quit()
 
 func _tap_ev() -> InputEventMouseButton:
