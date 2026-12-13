@@ -1007,7 +1007,7 @@ func _place(dx: float, lift: float) -> void:
 		_place_drop(n, _drop[n])
 	if _stuck:
 		_place_stuck()
-		if _emo_id == "banner":
+		if _emo_id in ["banner", "drum"]:
 			_shield_aside()
 	_flow_tick()
 	if _clang_node != null:
@@ -2849,7 +2849,7 @@ func _place_stuck() -> void:
 		s.position.y -= (1.0 - f * f) * height * size * 0.45
 	_clip_ground(s)
 
-## Banner Wave: the shield is set down on its rim, leaning beside the planted
+## Banner Wave / War Drum: the shield is set down on its rim, leaning beside the planted
 ## sword, so both hands can hold the pole; it is picked up again at the end.
 func _shield_aside() -> void:
 	if not parts.has("shield"):
