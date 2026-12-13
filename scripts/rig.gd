@@ -970,6 +970,7 @@ func _orb_cast(k: float) -> void:
 
 ## Special moves (battle skills): spin, rise, thrust, slam, cast. k = 0..1.
 func move_pose(m: String, k: float, time: float) -> void:
+	cur_anim = m
 	_hold = false
 	_nocked = false
 	_sk = -1.0

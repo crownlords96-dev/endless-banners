@@ -5,7 +5,12 @@
 ## everywhere the rig is drawn (village, battles, store) from the next run.
 extends Node2D
 
-const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored"]
+const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
+## back to a general move on other weapons)
+const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
 const VIEW_SCALE := 1.15
 const RIG_AT := Vector2(410, 930)
 
@@ -355,7 +360,10 @@ func _process(dt: float) -> void:
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	if playing:
 		t += dt
-	rig.pose(anim, fmod(t, 1.0), t)
+	if anim in MOVES:
+		rig.move_pose(anim, fmod(t * 0.5, 1.0), t)
+	else:
+		rig.pose(anim, fmod(t, 1.0), t)
 	if sel != "" and rig.parts.has(sel):
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
