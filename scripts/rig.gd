@@ -137,6 +137,9 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
+		if rots.has(n):
+			parts[n]["rot"] = deg_to_rad(float(rots[n]))
 	apply_layers()
 	var left: Array = parts.keys()
 	while not left.is_empty():
@@ -530,6 +533,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			if n == "farm_f" or n == "farm_b":
 				# an elbow only folds forward, never backward
 				aa = clampf(wrapf(aa, -PI, PI), -2.7, ELBOW_BACK)
+			# Rig Editor turn: the piece tilted on its joint (weapon tip up / down)
+			aa += float(info.get("rot", 0.0))
 			w[n] = [pw[0] + rel, pw[1] + aa]
 	return w
 

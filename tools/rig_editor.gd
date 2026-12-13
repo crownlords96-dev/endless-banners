@@ -80,6 +80,15 @@ func _ready() -> void:
 		var where: String = pair[1]
 		b.pressed.connect(func(): _set_layer(where))
 		row.add_child(b)
+	var row2 := HBoxContainer.new()
+	box.add_child(row2)
+	for pair in [["Turn -5", -5.0], ["Turn -1", -1.0], ["Turn +1", 1.0], ["Turn +5", 5.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var deg: float = pair[1]
+		b.pressed.connect(func(): _turn(deg))
+		row2.add_child(b)
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
@@ -91,7 +100,7 @@ func _ready() -> void:
 	save.text = "Save"
 	save.pressed.connect(_save)
 	box.add_child(save)
-	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Space: play / pause.")
+	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. Space: play / pause.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
@@ -142,6 +151,29 @@ func _nudge_set(v: Vector2) -> void:
 		tw[rid].erase(sel)
 	else:
 		tw[rid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
+	dirty = true
+	_info()
+
+## tilt the selected part on its joint: for a weapon, - raises the tip and
+## drops the butt, + lowers the tip (degrees, kept in the save)
+func _rot(n: String) -> float:
+	return float(tw.get(rid, {}).get("_rot", {}).get(n, 0.0))
+
+func _turn(deg: float) -> void:
+	if sel == "":
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var r: Dictionary = tw[rid].get("_rot", {})
+	var v := _rot(sel) + deg
+	if absf(v) < 0.01:
+		r.erase(sel)
+	else:
+		r[sel] = v
+	if r.is_empty():
+		tw[rid].erase("_rot")
+	else:
+		tw[rid]["_rot"] = r
 	dirty = true
 	_info()
 
@@ -197,6 +229,8 @@ func _info() -> void:
 		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
+		if absf(_rot(sel)) > 0.01:
+			s += "Turned %.0f deg\n" % _rot(sel)
 		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
 			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
@@ -207,6 +241,7 @@ func _process(dt: float) -> void:
 		return
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	if playing:
 		t += dt
 	rig.pose(anim, fmod(t, 1.0), t)
@@ -265,6 +300,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_RIGHT: d.x = step
 			KEY_UP: d.y = -step
 			KEY_DOWN: d.y = step
+			KEY_Q:
+				_turn(-1.0)
+			KEY_E:
+				_turn(1.0)
 			KEY_SPACE:
 				play_btn.pressed.emit()
 		if d != Vector2.ZERO and sel != "":
