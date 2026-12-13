@@ -17,7 +17,8 @@ const RIG_AT := Vector2(410, 930)
 var rig: Rig
 var rid := ""
 var anim := "walk"
-var playing := true
+var playing := false
+var frame := 0
 var t := 0.0
 var sel := ""
 var dragging := false
@@ -32,6 +33,7 @@ var part_list := ItemList.new()
 var info := Label.new()
 var play_btn := Button.new()
 var only_anim := CheckBox.new()
+var frame_lbl := Label.new()
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
@@ -62,14 +64,30 @@ func _ready() -> void:
 	anim_pick.select(ANIMS.find(anim))
 	anim_pick.item_selected.connect(func(i): anim = ANIMS[i])
 	box.add_child(anim_pick)
-	only_anim.text = "Edit this animation only"
+	only_anim.text = "Edit this frame only (this animation)"
 	only_anim.toggled.connect(func(_on): _info())
 	box.add_child(only_anim)
-	play_btn.text = "Pause"
+	var frow := HBoxContainer.new()
+	box.add_child(frow)
+	var prev := Button.new()
+	prev.text = "<"
+	prev.pressed.connect(func(): _step(-1))
+	frow.add_child(prev)
+	frame_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	frow.add_child(frame_lbl)
+	var nxt := Button.new()
+	nxt.text = ">"
+	nxt.pressed.connect(func(): _step(1))
+	frow.add_child(nxt)
+	play_btn.text = "Preview"
 	play_btn.pressed.connect(func():
 		playing = not playing
-		play_btn.text = "Pause" if playing else "Play")
-	box.add_child(play_btn)
+		if not playing:
+			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
+		play_btn.text = "Stop" if playing else "Preview"
+		_info())
+	frow.add_child(play_btn)
 	_lbl(box, "Parts, front layer first (click one, or drag it up / down to change its layer)")
 	part_list.custom_minimum_size = Vector2(0, 150)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
@@ -79,7 +97,7 @@ func _ready() -> void:
 	box.add_child(info)
 	var reset := Button.new()
 	reset.text = "Reset this part"
-	reset.pressed.connect(func(): _aset(sel, [0.0, 0.0, 0.0]) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
+	reset.pressed.connect(func(): _aset(sel, null) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
 	box.add_child(reset)
 	var row := HBoxContainer.new()
 	box.add_child(row)
@@ -119,7 +137,7 @@ func _ready() -> void:
 	save.text = "Save"
 	save.pressed.connect(_save)
 	box.add_child(save)
-	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. Space: play / pause.")
+	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
@@ -155,28 +173,51 @@ func _load(id: String) -> void:
 	sel = ""
 	_info()
 
-## [dx, dy, turn] for the selected part in the shown animation only
-func _aget(n: String) -> Array:
-	var a: Array = tw.get(rid, {}).get("_anim", {}).get(anim, {}).get(n, [])
-	return a if a.size() == 3 else [0.0, 0.0, 0.0]
+func _step(d: int) -> void:
+	playing = false
+	play_btn.text = "Preview"
+	frame = posmod(frame + d, Rig.KEY_FRAMES)
+	_info()
 
-func _aset(n: String, v: Array) -> void:
+func _keys(n: String) -> Dictionary:
+	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
+
+## [dx, dy, turn] of the selected part on this frame: its own key, or what
+## the frames around it give
+func _aget(n: String) -> Array:
+	var k := _keys(n)
+	if k.has(str(frame)):
+		return (k[str(frame)] as Array).duplicate()
+	if rig == null:
+		return [0.0, 0.0, 0.0]
+	rig.cur_anim = anim
+	rig.cur_phase = float(frame) / Rig.KEY_FRAMES
+	var v: Array = rig._anim_tw(n)
+	return v.duplicate() if v.size() == 3 else [0.0, 0.0, 0.0]
+
+## v = null removes this frame's key
+func _aset(n: String, v) -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	var all: Dictionary = tw[rid].get("_anim", {})
+	var all: Dictionary = tw[rid].get("_key", {})
 	var one: Dictionary = all.get(anim, {})
-	if absf(v[0]) + absf(v[1]) + absf(v[2]) < 0.01:
+	var k: Dictionary = one.get(n, {})
+	if v == null:
+		k.erase(str(frame))
+	else:
+		k[str(frame)] = [snappedf(v[0], 0.1), snappedf(v[1], 0.1), snappedf(v[2], 0.1)]
+	if k.is_empty():
 		one.erase(n)
 	else:
-		one[n] = [snappedf(v[0], 0.1), snappedf(v[1], 0.1), snappedf(v[2], 0.1)]
+		one[n] = k
 	if one.is_empty():
 		all.erase(anim)
 	else:
 		all[anim] = one
 	if all.is_empty():
-		tw[rid].erase("_anim")
+		tw[rid].erase("_key")
 	else:
-		tw[rid]["_anim"] = all
+		tw[rid]["_key"] = all
 	dirty = true
 	_info()
 
@@ -341,7 +382,8 @@ func _info() -> void:
 			s += "Layer: %s\n" % ly
 		if only_anim.button_pressed:
 			var a := _aget(sel)
-			s += "In %s only: moved (%.1f, %.1f) turned %.0f\n" % [anim, a[0], a[1], a[2]]
+			var keyed := _keys(sel).has(str(frame))
+			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
 		if absf(_grip_of(sel)) > 0.01:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
@@ -358,12 +400,22 @@ func _process(dt: float) -> void:
 		rig.parts[n]["at"] = base[n] + _off(n)
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
+	var k := 0.0
+	var tt := 0.0
 	if playing:
 		t += dt
-	if anim in MOVES:
-		rig.move_pose(anim, fmod(t * 0.5, 1.0), t)
+		k = fmod(t * 0.5, 1.0) if anim in MOVES else fmod(t, 1.0)
+		tt = t
 	else:
-		rig.pose(anim, fmod(t, 1.0), t)
+		var kt := Rig.time_for(anim, float(frame) / Rig.KEY_FRAMES)
+		k = kt[0]
+		tt = kt[1]
+	if anim in MOVES:
+		rig.move_pose(anim, k, tt)
+	else:
+		rig.pose(anim, k, tt)
+	var shown := int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES if playing else frame
+	frame_lbl.text = "Frame %d / %d" % [shown + 1, Rig.KEY_FRAMES]
 	if sel != "" and rig.parts.has(sel):
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
@@ -425,6 +477,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_turn(1.0)
 			KEY_SPACE:
 				play_btn.pressed.emit()
+			KEY_COMMA:
+				_step(-1)
+			KEY_PERIOD:
+				_step(1)
 		if d != Vector2.ZERO and sel != "":
 			_nudge_set(_off(sel) + d.rotated(-_parent_angle(sel)))
 
