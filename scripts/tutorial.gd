@@ -459,7 +459,10 @@ func _draw_arrow() -> void:
 			var ang := now * 1.6 + i * TAU / 4.0
 			_spark(c + Vector2(cos(ang), sin(ang)) * (r + 9.0), 3.0 + 1.5 * sin(now * 7.0 + i))
 	# the pointer
-	var tip := c + Vector2(0.0, -r - 30.0 + d * 24.0)
+	# near the top edge the pointer comes from below, pointing up
+	var up := c.y - r < 100.0
+	var tip := c + (Vector2(0.0, r + 30.0 - d * 24.0) if up else Vector2(0.0, -r - 30.0 + d * 24.0))
+	var rot := PI if up else 0.0
 	var sq := Vector2(1.0 + bump * 0.22, 1.0 - bump * 0.18)
 	if not pointer_tried:
 		pointer_tried = true
@@ -468,11 +471,11 @@ func _draw_arrow() -> void:
 	if pointer_tex != null:
 		var h := 74.0 if not rect.has_area() else 56.0
 		var w := h * float(pointer_tex.get_width()) / float(pointer_tex.get_height())
-		arrow.draw_set_transform(tip, 0.0, sq)
+		arrow.draw_set_transform(tip, rot, sq)
 		arrow.draw_texture_rect(pointer_tex, Rect2(-w * 0.5, -h, w, h), false)
 		arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	arrow.draw_set_transform(tip, 0.0, sq)
+	arrow.draw_set_transform(tip, rot, sq)
 	var head := PackedVector2Array([Vector2.ZERO, Vector2(16, -20), Vector2(-16, -20)])
 	var shaft := Rect2(Vector2(-6, -40), Vector2(12, 21))
 	arrow.draw_rect(Rect2(shaft.position + Vector2(2, 3), shaft.size), Color(0.1, 0.05, 0.0, 0.5))
