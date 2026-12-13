@@ -2899,7 +2899,8 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 	_emo_k = kk
 	_emo_T = T
 	if (id == "shrug" and kk > 0.08 and kk < 0.72) or (id == "dust" and kk > 0.1 and kk < 0.6) \
-			or (id == "herald" and kk > 0.1 and kk < 0.52):
+			or (id == "herald" and kk > 0.1 and kk < 0.52) \
+			or (id == "coins" and _coin_open(kk)):
 		_palms(true)
 	# coins leave the hand at each throw (drawn by _draw_coins)
 	if id == "drum" and _drum_fit.is_empty():
@@ -2913,6 +2914,11 @@ func _emote(id: String, k: float, time: float) -> Vector2:
 				_coin_pend = true
 		_coin_k = kk
 	return r
+
+## Coin Shower: the hand is open from each release until it reaches back for
+## the next handful (and stays open after the last throw).
+func _coin_open(kk: float) -> bool:
+	return (kk > 0.185 and kk < 0.27) or (kk > 0.385 and kk < 0.47) or (kk > 0.585 and kk < 0.9)
 
 func _hand_b() -> Vector2:
 	if not parts.has("farm_f"):
@@ -3180,6 +3186,10 @@ func _draw_emote_fx() -> void:
 					var tsz: Vector2 = parts["torso"]["size"]
 					var cp := _part_pt("torso", Vector2(tsz.x * (0.66 + 0.08 * gi), tsz.y * (0.3 + 0.12 * gi)))
 					_glint(ci, cp, qg, H * (0.09 - 0.02 * gi))
+		"coins":
+			# the fingers spring open at the top of each throw
+			if _coin_open(_emo_k):
+				_open_palm(ci, "farm_f", 0.45)
 		"herald":
 			# index finger out while pointing; the fist closes again for the raise
 			if _emo_k > 0.1 and _emo_k < 0.52:
