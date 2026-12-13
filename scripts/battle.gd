@@ -496,16 +496,30 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 				tg["burn_d"] = maxi(1, int(round(di * 0.15)))
 				_float(tg, "Burn", Color(Data.ELEM["fire"]["c"]), false)
 				_fx("flame", tg)
+				if String(a["cls"]) == "shooters":
+					# a fire arrow leaves flames on the ground: it burns longer
+					tg["burn"] = 5
+					_fx("flame", tg, {}, "feet")
 			"ice":
 				if tg["en"] > 0:
 					tg["en"] -= 1
 				_float(tg, "Chilled", Color(Data.ELEM["ice"]["c"]), false)
 				_fx("frost", tg)
+				if String(a["cls"]) == "shooters":
+					# an ice arrow slows the foe: its next attack comes later
+					tg["cd_until"] = maxf(float(tg.get("cd_until", 0.0)), t) + 0.8
+					_float(tg, "Slowed", Color(Data.ELEM["ice"]["c"]), false)
 			"lightning":
 				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
 				tg["hp"] -= jolt
 				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
 				_fx("bolt", tg)
+				if String(a["cls"]) == "shooters" and tg["hp"] > 0:
+					# a lightning arrow jumps: the bolt strikes a second time
+					var j2 := mini(tg["hp"], maxi(1, int(round(di * 0.2))))
+					tg["hp"] -= j2
+					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
+					_fx("bolt", tg, {}, "feet")
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		a["hp"] -= th
@@ -976,7 +990,24 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			break
 		var pa := _upos(a)
 		var pt := _upos(tg)
-		if c == "shooters":
+		if c == "shooters" and act == "heavy" and a["side"] == "p":
+			# charged shot: draw and hold the bow while the button is held
+			# (at least a short draw); the longer the draw, the harder and the
+			# more it pierces
+			var chg := await _charge_draw(a, tg)
+			mult *= 1.0 + 0.8 * chg
+			ig = ig or chg >= 0.6
+			pa = _upos(a)
+			pt = _upos(tg)
+			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
+			arrows.append(car)
+			Sfx.play("bow")
+			if chg >= 0.6:
+				_fx_at("beam", car["a"], {"pal": "jade", "dir": dir, "to": (car["b"] - car["a"]) / sc})
+				shake = maxf(shake, 4.0)
+				_float(a, "Full draw!", Color("#9ff0d4"), true)
+			await _wait(float(car["d"]))
+		elif c == "shooters":
 			# draw and loose (Rig bow shot: the string leaves the hand at k 0.6)
 			a["ld"] = 0.0
 			a["lunge"] = t
@@ -1066,6 +1097,8 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if c == "shooters" and a["side"] == "p" and act == "strike" and r["d"] > 0:
+				await _stuck_arrow(a, tg)
 			if act == "strike" and r["d"] > 0:
 				var ex: int = await _trait_strike(a, tg, mult, ig, dir)
 				dealt += ex
@@ -1213,6 +1246,18 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		if step > 0.0:
 			_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
 			await _wait(0.1)
+	if kind == "sky" and String(a["cls"]) == "shooters":
+		# arrow rain: shoot up, a red zone marks where the arrows fall, then they land
+		a["mp"] = {"n": "cast", "t0": t, "d": 0.4}
+		Sfx.play("bow")
+		for rz in 3:
+			_fx("ring", tg, {"c": "#ff4a4a", "life": 0.3}, "feet")
+			await _wait(0.2)
+		if tg["hp"] <= 0 or a["hp"] <= 0:
+			a["el"] = old_el
+			a["mp"] = {}
+			cur_act = ""
+			return
 	# one long pose for a spin, one swing per hit for the rest
 	var swing := 0.38 if hits == 1 else 0.26
 	if kind == "spin":
@@ -2014,7 +2059,62 @@ func _slide() -> void:
 	await _wait(SLIDE_T * 0.12)
 	_move_to(p, Vector2(float(p["x"]) + dir * SLIDE_DIST * _sc(), float(p["y"])), SLIDE_T * 0.6)
 	await _wait(SLIDE_T * 0.88)
+	if String(p["cls"]) == "shooters" and e["hp"] > 0 and p["hp"] > 0:
+		await _slide_shot()
 	busy = false
+
+## Shooters: the slide ends with an arrow loosed back at the foe (leap away and shoot).
+func _slide_shot() -> void:
+	var dir := _dir_to(p, e)
+	p["face"] = dir
+	p["ld"] = 0.0
+	p["ldur"] = 0.34
+	p["lunge"] = t
+	await _wait(0.34 * 0.6)
+	var pa := _upos(p)
+	var pt := _upos(e)
+	arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+	Sfx.play("bow")
+	await _wait(0.2)
+	if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 6.0:
+		_impact(e, _dmg(p, e, 0.7, false))
+
+## Shooters' charged shot: hold the drawn bow while Heavy is held (0.35 s at
+## least, 1.2 s for a full draw). Returns the charge, 0..1.
+const CHARGE_FULL := 1.2
+func _charge_draw(a: Dictionary, tg: Dictionary) -> float:
+	a["ld"] = 0.0
+	a["ldur"] = 0.34
+	a["lunge"] = t
+	await _wait(0.34 * 0.5)
+	var c0 := t
+	var chg := 0.0
+	while a["hp"] > 0 and tg["hp"] > 0 and t - c0 < CHARGE_FULL:
+		var holding := pad != null and bool(pad.call("is_held", "heavy"))
+		if t - c0 >= 0.35 and not holding:
+			break
+		a["lunge"] = t - 0.34 * 0.5  # hold the full draw
+		chg = clampf((t - c0) / CHARGE_FULL, 0.0, 1.0)
+		var tp := _tip(a)
+		if randf() < 0.5:
+			sparks.append({"p": tp + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2(randf_range(-0.4, 0.4), randf_range(-0.8, -0.1)), "l": randi_range(8, 14), "c": Color("#9ff0d4") if randf() < 0.6 else Color("#ffffff")})
+		await get_tree().process_frame
+	a["lunge"] = t - 0.34 * 0.6  # loose
+	return chg
+
+## Shooters' stuck arrows: each Strike arrow stays in the foe; the third bursts.
+func _stuck_arrow(a: Dictionary, tg: Dictionary) -> void:
+	tg["stuck"] = int(tg.get("stuck", 0)) + 1
+	if int(tg["stuck"]) < 3 or tg["hp"] <= 0:
+		return
+	tg["stuck"] = 0
+	await _wait(0.12)
+	if tg["hp"] <= 0:
+		return
+	_fx("burst", tg, {"c": "#4fd6b0"})
+	shake = maxf(shake, 4.0)
+	_float(tg, "Burst!", Color("#9ff0d4"), true)
+	_impact(tg, _dmg(a, tg, 0.9, true))
 
 ## Slides from _move_to.
 func _move_tick() -> void:
@@ -2406,6 +2506,10 @@ func _draw_arrow(ar: Dictionary) -> void:
 	var dur: float = ar["d"]
 	var k := minf(1.0, age / dur)
 	var q := _arrow_at(ar, k)
+	if float(ar.get("glow", 0.0)) > 0.0 and age <= dur:
+		var gl := float(ar["glow"])
+		draw_circle(q, 3.0 + gl * 5.0, Color(0.31, 0.84, 0.69, 0.35))
+		draw_circle(q, 1.5 + gl * 2.5, Color(0.84, 1.0, 0.95, 0.85))
 	var span: Vector2 = ar["b"] - ar["a"]
 	var tg := (span + Vector2(0, -ARROW_ARC * PI * cos(k * PI))).normalized()
 	var al := 1.0

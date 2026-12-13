@@ -14,6 +14,7 @@ var vec := Vector2.ZERO      # output: walk direction, length 0..1
 var stick_id := -2           # touch index holding the stick, -2 = none
 var knob := Vector2.ZERO
 var pressed_t := {}          # action -> time of the last press, for the press bounce
+var held := {}               # touch index -> action button still held down (charged shot)
 var icons := {}
 var font: Font
 var editing := false         # layout editor: drag controls instead of using them
@@ -171,6 +172,7 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 		_edit_touch(id, pos, down)
 		return
 	if not down:
+		held.erase(id)
 		if id == stick_id:
 			_release()
 			get_viewport().set_input_as_handled()
@@ -182,6 +184,7 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 		return
 	for b in buttons():
 		if pos.distance_to(b["c"]) <= float(b["r"]) + 8.0:
+			held[id] = String(b["a"])
 			press(String(b["a"]))
 			get_viewport().set_input_as_handled()
 			return
@@ -227,6 +230,13 @@ func _set_knob(pos: Vector2) -> void:
 func _release() -> void:
 	stick_id = -2
 	vec = Vector2.ZERO
+
+## Is an action button still held down (by a finger, the mouse or its key)?
+func is_held(a: String) -> bool:
+	if a in held.values():
+		return true
+	var keys := {"heavy": KEY_2}
+	return keys.has(a) and Input.is_physical_key_pressed(keys[a])
 
 func press(a: String) -> void:
 	pressed_t[a] = Time.get_ticks_msec()
