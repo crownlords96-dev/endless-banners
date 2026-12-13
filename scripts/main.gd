@@ -103,6 +103,8 @@ func _ready() -> void:
 		_result_frames()
 	elif "--intro-shots" in args:
 		_intro_shots()
+	elif "--tutorial-shots" in args:
+		_tutorial_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
 
@@ -4652,6 +4654,10 @@ func start_battle() -> void:
 	panel = ""
 	battle.start(Data.S["foe"])
 	set_view("battle")
+	# a new hero's first duel: the guide knight teaches the controls (scripts/tutorial.gd)
+	var tut: GDScript = load("res://scripts/tutorial.gd")
+	if tut.should_run(self):
+		add_child(tut.new(self))
 
 func _update_fx() -> void:
 	var ev := Meta.event()
@@ -5453,6 +5459,67 @@ func _intro_shots() -> void:
 		await get_tree().process_frame
 		await _shot("intro_%04.1f" % sec, true)
 	get_tree().quit()
+
+## The first-duel tutorial, step by step (user://shots/tut_*.png). godot --path . -- --tutorial-shots
+func _tutorial_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	start_battle()
+	var tut: Node = null
+	for c in get_children():
+		if c.has_method("_go"):
+			tut = c
+	if tut == null:
+		get_tree().quit(1)
+		return
+	# plays the lesson through like a player would, with a shot per step
+	var pad: Node2D = battle.pad
+	await get_tree().create_timer(2.5).timeout
+	await _shot("tut_0", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("tut_1", true)
+	pad.set("vec", Vector2(1, 0))
+	await get_tree().create_timer(1.2).timeout
+	pad.set("vec", Vector2.ZERO)
+	await _shot("tut_2", true)
+	for i in 3:
+		pad.call("press", "strike")
+		await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.8).timeout
+	await _shot("tut_3_intro", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	for i in 40:
+		await get_tree().create_timer(0.25).timeout
+		if String(tut.get("sub")) == "now":
+			break
+	await get_tree().create_timer(1.0).timeout
+	await _shot("tut_3_now", true)
+	pad.call("press", "guard")
+	await get_tree().create_timer(2.5).timeout
+	await _shot("tut_4", true)
+	tut.call("_on_tap", _tap_ev())
+	tut.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.2).timeout
+	await _shot("tut_5", true)
+	pad.call("press", "potion")
+	await get_tree().create_timer(1.6).timeout
+	await _shot("tut_6", true)
+	print("TUT step=", tut.get("step") if is_instance_valid(tut) else "done", " tut=", Data.S.get("tut", false))
+	get_tree().quit()
+
+func _tap_ev() -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.pressed = true
+	ev.button_index = MOUSE_BUTTON_LEFT
+	return ev
 
 func _shot(name: String, shots: bool) -> void:
 	await get_tree().process_frame
