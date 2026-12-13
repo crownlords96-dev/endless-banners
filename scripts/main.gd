@@ -368,10 +368,10 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
-	elif kind == "repair" or kind == "whet" or kind == "buy":
+	elif kind in ["repair", "whet", "buy", "watch"]:
 		# Yahya's Gemini slate plates (tools/plate_from_gemini.py): the icon (hammer+wrench
 		# or whetstone) and rim stay fixed, the slate middle stretches
-		var pl := {"repair": "btn_repair", "whet": "btn_whet", "buy": "btn_buy"}[kind] as String
+		var pl := {"repair": "btn_repair", "whet": "btn_whet", "buy": "btn_buy", "watch": "btn_watch"}[kind] as String
 		b.custom_minimum_size = Vector2(0, 50)
 		var rn := _repair_plate("", pl)
 		var rh := rn.duplicate() as StyleBoxTexture
@@ -4406,9 +4406,9 @@ func _ad_gold_row() -> Control:
 	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
 	v.add_child(lbl("Optional · %d left today" % maxi(0, left), 12, DQ_DIM, null, false))
 	h.add_child(v)
-	var wb := btn("Watch", _ad_gold, "gold", left <= 0 or not Ads.ready_to_show())
+	var wb := btn("Watch", _ad_gold, "watch", left <= 0 or not Ads.ready_to_show())
 	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	wb.custom_minimum_size = Vector2(96, 44)
+	wb.custom_minimum_size = Vector2(136, 48)
 	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(wb)
 	pc.add_child(h)
