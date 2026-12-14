@@ -2350,7 +2350,7 @@ func _sig(u: Dictionary) -> String:
 	if String(u.get("side", "")) != "p":
 		return ""
 	var ch := Treasury.champion()
-	return String(Treasury.LEADERS[ch]["sig"]) if ch != "" else ""
+	return String(Treasury.LEADERS[ch].get("sig", "")) if ch != "" else ""
 
 ## Champion traits that ride on a landed Strike: Ashkar's second sickle,
 ## Nox's falling star every fourth Strike. Returns the extra damage dealt.

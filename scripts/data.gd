@@ -312,6 +312,13 @@ func build_weapons(ed = null) -> void:
 			SW.append(o)
 		elif ARM.has(c):
 			ARM[c].append(o)
+	# Yahya's Shop page: gold price, name and words of the Store gold swords
+	for o in SW:
+		if o.get("shop", false):
+			var spid := "gold_" + String(o["id"])
+			o["gold"] = int(ShopCfg.val(spid, "price", o.get("gold", 0)))
+			o["n"] = String(ShopCfg.val(spid, "n", o["n"]))
+			o["d"] = String(ShopCfg.val(spid, "d", o.get("d", "")))
 
 func one_pick(cls: String) -> bool:
 	return cls in ONE_PICK and not sig(cls).is_empty()

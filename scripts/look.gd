@@ -466,8 +466,12 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		return _cache[key]
 	# an Ascendant champion is a whole drawn hero with their own rig and weapon
 	var champ := Treasury.champ_for(look, cls)
-	if champ != "" and has_art("ldr_" + champ):
-		return unit_art("ldr_" + champ)
+	if champ != "":
+		var crig := Treasury.rig_of(champ)
+		if has_art(crig):
+			return unit_art(crig)
+		if Rig.has_rig(crig):
+			return rig_art(crig)
 	var face := String(look.get("face", "western"))
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
