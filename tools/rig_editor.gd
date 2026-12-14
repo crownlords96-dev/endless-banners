@@ -30,6 +30,10 @@ var dirty := false
 
 var rig_pick := OptionButton.new()
 var hurt_box := CheckBox.new()
+const UP_TEXT := "Save all + upload to GitHub"
+var up_btn := Button.new()
+var up_thread: Thread
+var up_t := 0.0
 var role_pick := OptionButton.new()
 var cls_pick := OptionButton.new()
 var piv_box := CheckBox.new()
@@ -172,10 +176,9 @@ func _ready() -> void:
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
 	rbox.add_child(save_btn)
-	var up := Button.new()
-	up.text = "Save all + upload to GitHub"
-	up.pressed.connect(_upload)
-	rbox.add_child(up)
+	up_btn.text = UP_TEXT
+	up_btn.pressed.connect(_upload)
+	rbox.add_child(up_btn)
 	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
 	part_list.custom_minimum_size = Vector2(0, 420)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
@@ -607,6 +610,7 @@ func _info() -> void:
 	info.text = s
 
 func _process(dt: float) -> void:
+	_upload_tick(dt)
 	if piv_box.button_pressed:
 		piv.queue_redraw()
 	if rig == null:
@@ -783,36 +787,61 @@ func _draw_pivots() -> void:
 		piv.draw_string(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
 
 
-## Save, then commit every character file and push this branch (never main)
+## Save, then commit every character file and push this branch (never main).
+## The button spins while git works (in a thread, so the editor stays live), turns
+## green "Ready" when done, then goes back; pressing again meanwhile does nothing.
 func _upload() -> void:
+	if up_thread != null:
+		return
 	if dirty:
 		_save()
+	up_btn.disabled = true
+	up_t = 0.0
+	up_thread = Thread.new()
+	up_thread.start(_upload_work.bind(ProjectSettings.globalize_path("res://")))
+
+
+func _upload_work(proj: String) -> String:
 	var git := "C:/Program Files/Git/cmd/git.exe"
 	if not FileAccess.file_exists(git):
 		git = "git"
-	var proj := ProjectSettings.globalize_path("res://")
 	var out := []
 	OS.execute(git, ["-C", proj, "rev-parse", "--abbrev-ref", "HEAD"], out, true)
 	var br := "\n".join(out).strip_edges()
 	if br == "main" or br == "" or br == "HEAD":
-		status_note("Not uploaded: on main. Ask Claude for a branch.")
-		return
-	status_note("Uploading ...")
-	await get_tree().process_frame
-	await get_tree().process_frame
+		return "Not uploaded: on main. Ask Claude for a branch."
 	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
 		"tools/rig_src", "assets/art/rigs"], [], true)
-	out = []
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
-		"commit", "-m", "Rig Editor: Yahya's edits"], out, true)
-	var msg := "\n".join(out)
-	if msg.contains("nothing to commit") and not msg.contains("changes not staged"):
-		pass
+		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
 	out = []
-	var code := OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true)
-	status_note(("Uploaded to " + br) if code == 0 else ("Upload failed: " + "\n".join(out).right(160)))
+	if OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true) != 0:
+		return "Upload failed: " + "\n".join(out).right(160)
+	return ""
 
 
+func _upload_tick(dt: float) -> void:
+	if up_thread == null:
+		return
+	up_t += dt
+	if up_thread.is_alive():
+		up_btn.text = "%s  Uploading ..." % ["|", "/", "-", "\\"][int(up_t * 8.0) % 4]
+		return
+	var err: String = up_thread.wait_to_finish()
+	up_thread = null
+	if err != "":
+		up_btn.text = UP_TEXT
+		up_btn.disabled = false
+		status_note(err)
+		return
+	up_btn.text = "✓  Ready"
+	up_btn.add_theme_color_override("font_disabled_color", Color(0.4, 1, 0.45))
+	up_btn.modulate = Color(0.7, 1.4, 0.7)
+	await get_tree().create_timer(2.0).timeout
+	up_btn.remove_theme_color_override("font_disabled_color")
+	up_btn.modulate = Color.WHITE
+	up_btn.text = UP_TEXT
+	up_btn.disabled = false
 ## "In the game": an enemy of a class (fights in battles of that class) or not used.
 ## Heroes, leaders and the smith are fixed in the game's code.
 func _game_fixed() -> bool:
