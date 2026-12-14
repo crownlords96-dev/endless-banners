@@ -34,6 +34,7 @@ const UP_TEXT := "Save all + upload to GitHub"
 var up_btn := Button.new()
 var up_thread: Thread
 var up_t := 0.0
+var up_pr := ""  # the pull request link of the last upload
 var role_pick := OptionButton.new()
 var cls_pick := OptionButton.new()
 var civ_pick := OptionButton.new()
@@ -853,8 +854,11 @@ func _upload_work(proj: String) -> String:
 	var out := []
 	OS.execute(git, ["-C", proj, "rev-parse", "--abbrev-ref", "HEAD"], out, true)
 	var br := "\n".join(out).strip_edges()
-	if br == "main" or br == "" or br == "HEAD":
-		return "Not uploaded: on main. Ask Claude for a branch."
+	if br == "" or br == "HEAD":
+		return "Not uploaded: git is not ready. Ask Claude."
+	if br == "main":  # never push main: put the work on its own branch for a PR
+		br = "rig/edits-" + Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
+		OS.execute(git, ["-C", proj, "switch", "-c", br], [], true)
 	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
 		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src"], [], true)
@@ -863,6 +867,7 @@ func _upload_work(proj: String) -> String:
 	out = []
 	if OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true) != 0:
 		return "Upload failed: " + "\n".join(out).right(160)
+	up_pr = "https://github.com/crownlords96-dev/endless-banners/pull/new/" + br
 	return ""
 
 
@@ -880,6 +885,10 @@ func _upload_tick(dt: float) -> void:
 		up_btn.disabled = false
 		status_note(err)
 		return
+	if up_pr != "":
+		DisplayServer.clipboard_set(up_pr)
+		OS.shell_open(up_pr)
+		status_note("Uploaded. Press Create pull request, then Merge.")
 	up_btn.text = "✓  Ready"
 	up_btn.add_theme_color_override("font_disabled_color", Color(0.4, 1, 0.45))
 	up_btn.modulate = Color(0.7, 1.4, 0.7)
