@@ -3162,19 +3162,11 @@ func _has_digit(txt: String) -> bool:
 			return true
 	return false
 
-## a character with a hurt look (Rig Editor "Hurt look...") wears it below half life
-func _hurt_look(sp: Puppet, u: Dictionary) -> void:
-	if sp != null and sp.rig != null and not u.is_empty() and u.has("max"):
-		sp.rig.set_hurt(float(u["hp"]) < float(u["max"]) * 0.5)
-
-
 func _process(delta: float) -> void:
 	if not active:
 		return
 	t += delta
 	_layout()
-	_hurt_look(spr_p, p)
-	_hurt_look(spr_e, e)
 	# low life: a heavy heartbeat
 	if not over and not p.is_empty() and p["hp"] > 0 and float(p["hp"]) < float(p["max"]) * 0.25 and t >= beat_t:
 		beat_t = t + 1.1

@@ -136,29 +136,20 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 		elif lay[n] == "back":
 			move_child(s, maxi(first, 0))
 
-var _base_tex: Texture2D
-## Wounded look: assets/art/rigs/<id>_hurt.png (same layout as the atlas, built by
-## the Rig Editor's "Hurt look...") swapped in on every piece.
-var hurt := false
-## where the hurt pieces sit, moved in the Rig Editor ("_hurt_at": {part: [dx, dy]})
+## where the hurt pieces sit, moved in the Rig Editor ("_hurt_at": {part: [dx, dy]});
+## used while the wounded atlas (<id>_w1.png, set_wound) is worn
 var _hurt_at := {}
 
 
+## a Gemini hurt atlas made in the Rig Editor ("Hurt look...")
 static func has_hurt(id: String) -> bool:
-	return ResourceLoader.exists("res://assets/art/rigs/%s_hurt.png" % id)
+	return ResourceLoader.exists("res://assets/art/rigs/%s_w1.png" % id)
 
 
+## Rig Editor preview of the hurt look (the battle uses set_wound)
 func set_hurt(on: bool) -> void:
-	if on == hurt or _base_tex == null or not has_hurt(rig_name):
-		return
 	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
-	var ht := _mip(load("res://assets/art/rigs/%s_hurt.png" % rig_name))
-	var from := ht if hurt else _base_tex
-	var to := ht if on else _base_tex
-	hurt = on
-	for s in find_children("*", "Sprite2D", true, false):
-		if s.texture == from:
-			s.texture = to
+	set_wound(1 if on else 0)
 
 
 func build(id: String, tex: Texture2D = null) -> void:
@@ -179,9 +170,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
-	_base_tex = tex
-	hurt = false
 	rig_name = id
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hurt_at", {})
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -629,7 +619,7 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			var atw := _anim_tw(n)
 			if atw.size() >= 2:
 				at0 += Vector2(atw[0], atw[1])
-			if hurt and _hurt_at.has(n):
+			if wound > 0 and _hurt_at.has(n):
 				at0 += Vector2(_hurt_at[n][0], _hurt_at[n][1])
 			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]

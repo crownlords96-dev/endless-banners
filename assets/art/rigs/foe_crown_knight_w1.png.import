@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dlpxuqaarpyhk"
-path="res://.godot/imported/foe_crown_knight_hurt.png-93f94c4c0656682f3fee35fcf3303699.ctex"
+uid="uid://u40ip5x8sngr"
+path="res://.godot/imported/foe_crown_knight_w1.png-9fadd90023501ec4ccd62ba810016014.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/rigs/foe_crown_knight_hurt.png"
-dest_files=["res://.godot/imported/foe_crown_knight_hurt.png-93f94c4c0656682f3fee35fcf3303699.ctex"]
+source_file="res://assets/art/rigs/foe_crown_knight_w1.png"
+dest_files=["res://.godot/imported/foe_crown_knight_w1.png-9fadd90023501ec4ccd62ba810016014.ctex"]
 
 [params]
 

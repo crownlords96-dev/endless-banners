@@ -98,7 +98,7 @@ def hurt(src, rid, pts):
             pc = pc.crop((0, 0, pc.width, h))
         atlas.alpha_composite(pc, (x + (w - pc.width) // 2, y))
         done.append(n)
-    atlas.save(ROOT / "assets/art/rigs" / f"{rid}_hurt.png", optimize=True)
+    atlas.save(ROOT / "assets/art/rigs" / f"{rid}_w1.png", optimize=True)
     print("hurt parts:", done)
 
 
