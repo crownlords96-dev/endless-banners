@@ -19,6 +19,7 @@ const LIST := [
 	{"id": "castle_gate", "mat": "stone", "floor": 0.82, "g": "#a9938b", "d": "#685b56", "wind": 0.55},
 	{"id": "bazaar_day", "mat": "stone", "floor": 0.80, "g": "#dec4b8", "d": "#897972", "wind": 0.3},
 	{"id": "frost_pass", "mat": "snow", "floor": 0.84, "g": "#a3b4d9", "d": "#656f86", "wind": 0.9},
+	{"id": "castle_town", "mat": "stone", "floor": 0.85, "g": "#b3a07f", "d": "#7d6d55", "wind": 0.35},
 ]
 
 # ---- life in the backdrops (Yahya, Dec 13: "alive" battle backgrounds) ----
@@ -57,6 +58,18 @@ const LIFE := {
 			{"k": "glow", "p": Vector2(138, 116), "r": 9.0, "a": 0.55, "l": 3}]},
 	"bazaar_day": {"wx": ["pollen"], "birds": [Rect2(0, 0, 320, 35), "#3a4660", 3],
 		"fx": [{"k": "fountain", "p": Vector2(215, 140), "l": 3}]},
+	# Yahya's seamless Gemini panorama (Dec 14): positions in near-layer pixels (560 x 240)
+	"castle_town": {"wx": ["pollen"], "birds": [Rect2(0, 10, 560, 40), "#4a4a5a", 3],
+		"fx": [{"k": "anim", "name": "banner", "rect": Rect2(149.8, 117, 26.6, 38.4), "fps": 7.0, "l": 3},
+			{"k": "anim", "name": "bannerR", "rect": Rect2(338, 119, 23.8, 34.2), "fps": 7.0, "l": 3},
+			{"k": "anim", "name": "torch", "rect": Rect2(16.7, 145, 12, 21), "fps": 9.0, "l": 3},
+			{"k": "anim", "name": "torch", "rect": Rect2(95.7, 146, 12, 21), "fps": 9.0, "l": 3},
+			{"k": "anim", "name": "torch", "rect": Rect2(526.3, 144, 12, 21), "fps": 9.0, "l": 3},
+			{"k": "anim", "name": "smoke", "rect": Rect2(250, 58, 16, 14), "fps": 5.0, "l": 3},
+			{"k": "anim", "name": "smoke", "rect": Rect2(364, 52, 16, 14), "fps": 5.0, "l": 3},
+			{"k": "glow", "p": Vector2(25, 154), "r": 9.0, "a": 0.55, "l": 3},
+			{"k": "glow", "p": Vector2(104, 155), "r": 9.0, "a": 0.55, "l": 3},
+			{"k": "glow", "p": Vector2(535, 153), "r": 9.0, "a": 0.55, "l": 3}]},
 	"frost_pass": {"wx": ["snow"], "birds": [Rect2(40, 10, 200, 40), "#3a4660", 2],
 		"fx": [{"k": "falls", "rect": Rect2(148, 150, 28, 46), "l": 2}]},
 }
@@ -140,7 +153,7 @@ static func layers(b: Dictionary) -> Array:
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
-		for nm in ["banner", "torch", "bird", "smoke", "water"]:
+		for nm in ["banner", "bannerR", "torch", "bird", "smoke", "water"]:
 			var fr: Array = []
 			for i in 16:
 				var p := "res://assets/art/backdrops/%s/%s_%d.png" % [id, nm, i]
@@ -170,7 +183,7 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 		var per := roundf(tex.get_width() * float(ft[1])) if pano else w
 		var x0 := roundf(1.5 * w - per * 0.5) if pano else 0.0
 		var i0 := int(floor((scroll - off - x0) / per)) - 1
-		for i in range(i0, i0 + 3):
+		for i in range(i0, i0 + 3 + int(w / per)):
 			# a panorama is drawn as a seamless loop (its last column meets its
 			# first); a one-screen picture is mirrored every other copy instead
 			if pano or i % 2 == 0:
@@ -207,7 +220,10 @@ static func _draw_tex(ci: CanvasItem, b: Dictionary, tex: Texture2D, w: float, h
 	var s: float = ft[1]
 	var at: Vector2 = ft[0]
 	var dh := tex.get_height() * s
-	ci.draw_texture_rect(tex, Rect2(at, Vector2(tex.get_width() * s, dh)), false)
+	# a panorama copy is exactly one loop wide (w = its rounded width), so
+	# neighbouring copies meet without a hairline gap
+	var dw := w if _is_pano(tex) else tex.get_width() * s
+	ci.draw_texture_rect(tex, Rect2(at, Vector2(dw, dh)), false)
 	if not ground:
 		return
 	var bottom := at.y + dh

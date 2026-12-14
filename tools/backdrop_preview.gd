@@ -11,6 +11,7 @@ func _run() -> void:
 	var out := args[0] if args.size() > 0 else "/tmp"
 	var only := args[1] if args.size() > 1 else ""
 	var frames := int(args[2]) if args.size() > 2 else 1
+	var vw := float(args[3]) if args.size() > 3 else 201.0   # view width in game pixels
 	for b in Backdrops.LIST:
 		if only != "" and only != "all" and b["id"] != only:
 			continue
@@ -19,9 +20,9 @@ func _run() -> void:
 		n.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var st := {"t": 0.0}
 		n.draw.connect(func() -> void:
-			var sc := 200.0 + sin(st["t"] * 0.4) * 60.0
+			var sc := (200.0 + sin(st["t"] * 0.4) * 60.0) if vw < 300.0 else vw
 			n.position.x = -sc * 2.0
-			Backdrops.draw_world(n, b, 201.0, 301.0, 186.0, st["t"], sc))
+			Backdrops.draw_world(n, b, vw, 301.0, 186.0, st["t"], sc))
 		root.add_child(n)
 		for f in frames:
 			for i in 4:
