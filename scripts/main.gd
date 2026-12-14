@@ -52,6 +52,8 @@ var pick_cls := "knight"
 var draft_name := ""
 var draft_look := {}
 var draft_sword := "dawn"
+var draft_civ := "arabia"
+var draft_cmdr := ""
 var cr_step := 0  # hero creation page
 var result := {}
 var sb_cache := {}
@@ -110,6 +112,8 @@ func _ready() -> void:
 		_result_frames()
 	elif "--intro-shots" in args:
 		_intro_shots()
+	elif "--create-shots" in args:
+		_create_shots()
 	elif "--tutorial-shots" in args:
 		_tutorial_shots()
 	elif "--smith-shots" in args:
@@ -1956,21 +1960,23 @@ func v_help() -> void:
 		r.add_child(btn("Replay lessons", _replay_lessons, "alt"))
 	add(r)
 
-const CR_STEPS := ["Name", "Class", "Look", "Weapon"]
+const CR_STEPS := ["Name", "Civilization", "Commander", "Weapon"]
+## step medallion art per page (Civilization/Commander reuse look/class until Yahya's icons)
+const CR_ICONS := {"Name": "name", "Civilization": "look", "Commander": "class", "Weapon": "weapon"}
 
-## Hero creation, one page per step: name, class, look, weapon.
+## Account creation, one page per step: account name, civilization, commander, weapon.
 func v_create(step := -1) -> void:
 	if step >= 0:
 		cr_step = step
 	cr_step = clampi(cr_step, 0, CR_STEPS.size() - 1)
 	panel = "create"
 	begin_win(true)
-	_cr_title("Create your hero")
+	_cr_title("Raise your banner")
 	_cr_steps_bar()
 	match cr_step:
 		0: _cr_name()
-		1: _cr_class()
-		2: _create_looks()
+		1: _cr_civ()
+		2: _cr_cmdr()
 		3: _cr_weapon()
 	var r := row()
 	if cr_step < CR_STEPS.size() - 1:
@@ -2028,7 +2034,7 @@ func _cr_steps_bar() -> void:
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := img("res://assets/icons/step_%s.png" % String(CR_STEPS[i]).to_lower(), (52 if land() else 80) if i == cr_step else (30 if land() else 40))
+		var ic := img("res://assets/icons/step_%s.png" % String(CR_ICONS[CR_STEPS[i]]), (52 if land() else 80) if i == cr_step else (30 if land() else 40))
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if i > cr_step:
 			ic.modulate = Color(0.55, 0.55, 0.6, 0.85)
@@ -2043,13 +2049,13 @@ func _cr_steps_bar() -> void:
 	add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
 
 func _cr_name() -> void:
-	add(lbl("What is your hero called?", 16, GOLD))
+	add(lbl("Choose your account name", 16, GOLD))
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 8)
 	var le := LineEdit.new()
 	le.text = draft_name
 	le.max_length = 16
-	le.placeholder_text = "Name your hero"
+	le.placeholder_text = "Account name"
 	le.custom_minimum_size = Vector2(0, 46)
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	le.text_changed.connect(func(tx): draft_name = tx)
@@ -2057,7 +2063,82 @@ func _cr_name() -> void:
 	nr.add_child(le)
 	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
-	add(lbl("Leave it empty and the banners will pick a name for you.", 13, DIM))
+	add(lbl("This name is shown above you in every battle. Leave it empty and the banners will pick one.", 13, DIM))
+
+## Civilization page: one crest button per civilization (Yahya's crest art later).
+func _cr_civ() -> void:
+	add(lbl("Choose your civilization", 16, GOLD))
+	var grid := GridContainer.new()
+	grid.columns = 4 if land() else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for c in Data.CIVS:
+		var b := Button.new()
+		var crest := "res://assets/art/civs/crest_%s.png" % c["id"]
+		if ResourceLoader.exists(crest):
+			b.icon = tex(crest)
+			b.expand_icon = true
+		b.text = String(c["n"]).to_upper()
+		b.custom_minimum_size = Vector2(0, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var on: bool = c["id"] == draft_civ
+		var cc := Color(c["c"])
+		b.add_theme_stylebox_override("normal", sb(hexs(cc.darkened(0.55 if on else 0.75)), "#f2b03a" if on else hexs(cc.darkened(0.3)), 3 if on else 2, 6))
+		b.add_theme_stylebox_override("hover", sb(hexs(cc.darkened(0.5)), "#f2b03a", 2, 6))
+		b.add_theme_color_override("font_color", GOLD if on else Color("#f3e6c4"))
+		b.pressed.connect(_tap_ok.bind(_pick_civ.bind(String(c["id"]))))
+		grid.add_child(b)
+	add(grid)
+	var c: Dictionary = Data.civ(draft_civ)
+	var n := Data.commanders(draft_civ).filter(func(m): return m["id"] != "").size()
+	add(box("[color=#f2b03a][b]%s[/b][/color]\n%s\n[color=#9aa0b4]%s[/color]" % [String(c["n"]).to_upper(), c["d"],
+		("%d commander%s of their own" % [n, "" if n == 1 else "s"]) if n > 0 else "Its own commanders are coming soon."]))
+
+func _pick_civ(id: String) -> void:
+	if id != draft_civ:
+		draft_cmdr = ""
+	draft_civ = id
+	v_create(1)
+
+## Commander page: the civilization's fixed characters, then the classic class heroes.
+## Kept until account level Data.CMDR_LVL.
+func _cr_cmdr() -> void:
+	var list: Array = Data.commanders(draft_civ)
+	var cur: Dictionary = {}
+	for m in list:
+		if m["id"] == draft_cmdr and m["cls"] == pick_cls:
+			cur = m
+	if cur.is_empty():
+		cur = list[0]
+		draft_cmdr = cur["id"]
+		pick_cls = cur["cls"]
+	add(lbl("Choose your commander of %s" % Data.civ(draft_civ)["n"], 16, GOLD))
+	var grid := GridContainer.new()
+	grid.columns = 3 if land() else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for m in list:
+		var b := Button.new()
+		b.icon = tex("res://assets/icons/%s.png" % m["cls"])
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.text = String(m["n"]).to_upper()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 60)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var on: bool = m == cur
+		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else ("#8a6a2a" if m["id"] != "" else "#3a3f4e"), 2, 6))
+		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
+		b.add_theme_color_override("font_color", GOLD)
+		b.pressed.connect(_tap_ok.bind(_pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
+		grid.add_child(b)
+	add(grid)
+	_cr_class_info(Data.CL[pick_cls])
+	add(lbl("Your commander stays with you until account level %d." % Data.CMDR_LVL, 13, DIM))
+
+func _pick_cmdr(id: String, cls: String) -> void:
+	draft_cmdr = id
+	pick_cls = cls
+	v_create(2)
 
 func _cr_class() -> void:
 	var c: Dictionary = Data.CL[pick_cls]
@@ -2300,6 +2381,9 @@ func _start_game() -> void:
 	if nm == "":
 		nm = Data.pick(Data.NAMES)
 	Data.new_hero(nm, pick_cls)
+	Data.S["civ"] = draft_civ
+	Data.S["cmdr"] = draft_cmdr
+	Data.save_game()
 	if Data.arm_cls(draft_sword) == pick_cls:
 		Data.carry(draft_sword)
 	if not draft_look.is_empty():
@@ -2599,6 +2683,7 @@ func v_hero() -> void:
 	sc.add_child(g)
 	add(sc)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	_hero_commander()
 	_hero_progression()
 	_hero_sword()
 	var fp := Meta.points_free()
@@ -2618,6 +2703,46 @@ func v_hero() -> void:
 	r.add_child(cb)
 	add(r)
 	add(social.play_box())
+
+## Hero window: civilization + commander, changeable from account level Data.CMDR_LVL.
+func _hero_commander() -> void:
+	var S = Data.S
+	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
+	if cv.is_empty():
+		return
+	var id := String(S.get("cmdr", ""))
+	var nm := Data.cmdr_name(id) if id != "" else "%s Recruit" % Data.CL[S["cls"]]["n"]
+	add(box("Civilization [color=#f2b03a]%s[/color] · Commander [color=#f2b03a]%s[/color]" % [cv["n"], nm]))
+	if Data.cmdr_can_change():
+		var opts := Data.commanders(String(S["civ"])).filter(func(m): return m["cls"] == S["cls"] and m["id"] != id)
+		if not opts.is_empty():
+			add(btn("Change commander", v_cmdr, "alt"))
+	else:
+		add(lbl("You can change your commander at account level %d." % Data.CMDR_LVL, 13, DIM))
+
+## Change commander (account level 10+): same civilization and class, so moves,
+## weapons and skills stay as they are.
+func v_cmdr() -> void:
+	panel = "cmdr"
+	begin_win(false)
+	var S = Data.S
+	add(head("Change commander", 18))
+	for m in Data.commanders(String(S["civ"])):
+		if m["cls"] != S["cls"]:
+			continue
+		var on: bool = String(m["id"]) == String(S.get("cmdr", ""))
+		var b := btn(String(m["n"]) + ("  (current)" if on else ""), _set_cmdr.bind(String(m["id"])), "alt" if on else "gold")
+		b.disabled = on
+		b.custom_minimum_size.y = 46
+		add(b)
+	add(btn("Back", v_hero, "alt"))
+
+func _set_cmdr(id: String) -> void:
+	Data.S["cmdr"] = id
+	Data.save_game()
+	Look.clear_cache()
+	toast("Your new commander takes the field.", 3.0)
+	v_hero()
 
 ## Armory: signature weapons for every class ------------------------------
 const SWORD_ST := {"atk": "Attack", "hp": "Health", "def": "Defense", "crit": "Critical chance", "cd": "Critical damage",
@@ -7098,6 +7223,16 @@ func _intro_shots() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await _shot("intro_%04.1f" % sec, true)
+	get_tree().quit()
+
+## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots
+func _create_shots() -> void:
+	draft_name = "Yahya"
+	for st in [0, 1, 2, 3]:
+		v_create(st)
+		for _i in 4:
+			await get_tree().process_frame
+		await _shot("create_%d" % st, true)
 	get_tree().quit()
 
 ## The first-duel tutorial, step by step (user://shots/tut_*.png). godot --path . -- --tutorial-shots

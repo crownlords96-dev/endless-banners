@@ -50,6 +50,22 @@ const REG := [
 	{"n": "Red Canyon", "sky": ["#d8744c", "#f6d090"], "m": ["#b45a3a", "#86402c"], "gr": "#b0703e", "dt": "#7a4a2a"},
 	{"n": "Moonlit Ruins", "sky": ["#141a3a", "#4a4c80"], "m": ["#30345e", "#22264a"], "gr": "#3a4a5a", "dt": "#262f3e"},
 ]
+## Civilizations (Yahya, Dec 14): the account picks one at the start, then one of its
+## fixed commanders. Commanders are Rig Editor characters with RigTweaks "_game"
+## {"role": "hero", "cls": <class>, "civ": <civ id>}; the five classic heroes stand in
+## for every civilization until Yahya has drawn its own.
+const CIVS := [
+	{"id": "spain", "n": "Spain", "c": "#c8372d", "d": "Castles of the high plains and the iron squares of the tercios."},
+	{"id": "china", "n": "China", "c": "#d8402a", "d": "Dragon banners along the great wall and the jade rivers."},
+	{"id": "japan", "n": "Japan", "c": "#e86f8e", "d": "Cherry blossom castles and the blades of the samurai."},
+	{"id": "korea", "n": "Korea", "c": "#3a6fd0", "d": "Mountain palaces, white tigers and turtle-armoured ships."},
+	{"id": "arabia", "n": "Arabia", "c": "#2f9a5a", "d": "Desert riders, golden domes and the oasis cities of the sands."},
+	{"id": "ottomans", "n": "Ottomans", "c": "#e0303a", "d": "Tulip gardens, great domes and the janissaries of the sultans."},
+	{"id": "byzantium", "n": "Byzantium", "c": "#8a4ad0", "d": "The golden city of the double-headed eagle and its cataphracts."},
+]
+## account level at which the commander can be changed
+const CMDR_LVL := 10
+
 const ADJ := ["Bandit", "Rogue", "Hired", "Feral", "Grim", "Hollow", "Ember", "Exiled"]
 const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde", "Morrow", "Halvar", "Sabine"]
 const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
@@ -1069,6 +1085,33 @@ func matchup(a: String, b: String) -> Dictionary:
 	if BEATS[b] == a:
 		return {"k": "bad", "t": "%s beat %s: you deal 20%% less." % [CL[b]["n"], CL[a]["n"]]}
 	return {"k": "", "t": "Even matchup: no class bonus."}
+
+func civ(id: String) -> Dictionary:
+	for c in CIVS:
+		if c["id"] == id:
+			return c
+	return {}
+
+## Commanders of a civilization: [{"id": rig id or "", "cls", "n"}]; id "" = classic class hero.
+func commanders(civ_id: String) -> Array:
+	var out := []
+	for id in RigTweaks.T:
+		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
+			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
+	for k in ORDER:
+		out.append({"id": "", "cls": k, "n": "%s Recruit" % CL[k]["n"]})
+	return out
+
+## "foe_saladin" -> "Saladin"
+func cmdr_name(id: String) -> String:
+	for pre in ["foe_", "hero_", "ldr_", "npc_"]:
+		if id.begins_with(pre):
+			id = id.substr(pre.length())
+	return id.replace("_", " ").capitalize()
+
+func cmdr_can_change() -> bool:
+	return S != null and int(S["lvl"]) >= CMDR_LVL
 
 func new_hero(name: String, cls: String) -> void:
 	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
