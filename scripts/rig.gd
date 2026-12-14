@@ -437,7 +437,7 @@ const BLADE_GRIP := {
 	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
 	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
 	"sword_13": [false, 62], "sword_14": [true, 168],
-	"sword_15": [false, 25], "sword_16": [false, 26], "sword_17": [false, 26],
+	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [false, 26],
 }
 
 ## Centre of the opaque pixels on a row, or the nearest row that has any
