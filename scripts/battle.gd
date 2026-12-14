@@ -430,8 +430,8 @@ func start(foe: Dictionary) -> void:
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
 	_build_hills()
-	backdrop = Backdrops.pick()
 	arena_mode = int(e.get("arena", 0)) > 0
+	backdrop = Backdrops.pick(arena_mode)
 	round_no = 1
 	wins_p = 0
 	wins_e = 0

@@ -80,11 +80,21 @@ const LAYERS := [["sky", 0.08], ["far", 0.3], ["mid", 0.6], ["near", 1.0]]
 static var _cache := {}
 static var _last := -1
 
-## A random backdrop (never the same one twice in a row). {} if none exist.
-static func pick() -> Dictionary:
+## Story duels always fight in the endless castle town (Yahya, Dec 14:
+## "only this one in battle, not in the arena"); the arena keeps picking a
+## random one of the older pictures (never the same one twice in a row).
+## {} if none exist.
+const BATTLE_ID := "castle_town"
+
+static func pick(arena: bool = false) -> Dictionary:
 	var ok: Array = []
 	for i in LIST.size():
-		if ResourceLoader.exists(DIR % LIST[i]["id"]):
+		var id: String = LIST[i]["id"]
+		if not ResourceLoader.exists(DIR % id):
+			continue
+		if not arena and id == BATTLE_ID:
+			return LIST[i]
+		if arena and id != BATTLE_ID:
 			ok.append(i)
 	if ok.is_empty():
 		return {}
