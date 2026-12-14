@@ -196,11 +196,11 @@ func _jingle_done() -> void:
 
 # ---------------- voice ----------------
 ## The guide's spoken line: one at a time (a new line cuts the last), music dips while he talks.
-## voice(null) stops him.
+## voice(null) stops him. db: loudness of this line (a character's voice lines, VoiceLines).
 var voice_player: AudioStreamPlayer
 const VOICE_DUCK_DB := -20.0
 
-func voice(st: AudioStream) -> void:
+func voice(st: AudioStream, db := 0.0) -> void:
 	if voice_player == null:
 		voice_player = AudioStreamPlayer.new()
 		voice_player.volume_db = 0.0
@@ -211,6 +211,7 @@ func voice(st: AudioStream) -> void:
 		_voice_done()
 		return
 	voice_player.stream = st
+	voice_player.volume_db = db
 	voice_player.play()
 	if not jingle_player.playing:
 		if music_tw != null and music_tw.is_valid():

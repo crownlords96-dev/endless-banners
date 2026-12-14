@@ -155,6 +155,14 @@ func _ready() -> void:
 		se.host = self
 		add_child(se))
 	box.add_child(shp)
+	# Voice lines: MP3s a character says in battle, entry + per move (tools/voice_editor.gd)
+	var vo := Button.new()
+	vo.text = "Voice lines..."
+	vo.pressed.connect(func():
+		var ve: Window = load("res://tools/voice_editor.gd").new()
+		ve.host = self
+		add_child(ve))
+	box.add_child(vo)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -857,7 +865,8 @@ func _upload_work(proj: String) -> String:
 		return "Not uploaded: on main. Ask Claude for a branch."
 	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
 		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
-		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src"], [], true)
+		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
+		"scripts/voice_edits.gd", "assets/voice/chars"], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
 		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
 	out = []
