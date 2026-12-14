@@ -2046,7 +2046,8 @@ func _cr_steps_bar() -> void:
 		col.size_flags_vertical = Control.SIZE_SHRINK_END
 		bar.add_child(col)
 	add(bar)
-	add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
+	if not land():
+		add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
 
 func _cr_name() -> void:
 	add(lbl("Choose your account name", 16, GOLD))
@@ -2065,34 +2066,70 @@ func _cr_name() -> void:
 	add(nr)
 	add(lbl("This name is shown above you in every battle. Leave it empty and the banners will pick one.", 13, DIM))
 
-## Civilization page: one crest button per civilization (Yahya's crest art later).
+## Civilization page (Yahya's Gemini mockup): commander on the left, the civilization's
+## card on the right (crest, name, city picture), the seven crests in a row below.
 func _cr_civ() -> void:
-	add(lbl("Choose your civilization", 16, GOLD))
-	var grid := GridContainer.new()
-	grid.columns = 4 if land() else 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for c in Data.CIVS:
-		var b := Button.new()
-		var crest := "res://assets/art/civs/crest_%s.png" % c["id"]
-		if ResourceLoader.exists(crest):
-			b.icon = tex(crest)
-			b.expand_icon = true
-		b.text = String(c["n"]).to_upper()
-		b.custom_minimum_size = Vector2(0, 52)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var on: bool = c["id"] == draft_civ
-		var cc := Color(c["c"])
-		b.add_theme_stylebox_override("normal", sb(hexs(cc.darkened(0.55 if on else 0.75)), "#f2b03a" if on else hexs(cc.darkened(0.3)), 3 if on else 2, 6))
-		b.add_theme_stylebox_override("hover", sb(hexs(cc.darkened(0.5)), "#f2b03a", 2, 6))
-		b.add_theme_color_override("font_color", GOLD if on else Color("#f3e6c4"))
-		b.pressed.connect(_tap_ok.bind(_pick_civ.bind(String(c["id"]))))
-		grid.add_child(b)
-	add(grid)
 	var c: Dictionary = Data.civ(draft_civ)
-	var n := Data.commanders(draft_civ).filter(func(m): return m["id"] != "").size()
-	add(box("[color=#f2b03a][b]%s[/b][/color]\n%s\n[color=#9aa0b4]%s[/color]" % [String(c["n"]).to_upper(), c["d"],
-		("%d commander%s of their own" % [n, "" if n == 1 else "s"]) if n > 0 else "Its own commanders are coming soon."]))
+	var own := Data.commanders(draft_civ).filter(func(m): return m["id"] != "")
+	# the crests on a ledge: the chosen one bigger and lit
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4 if land() else 2)
+	var big := 50.0 if land() else 46.0
+	for cv in Data.CIVS:
+		var on: bool = cv["id"] == draft_civ
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		col.size_flags_vertical = Control.SIZE_SHRINK_END
+		var tb := TextureButton.new()
+		tb.texture_normal = tex("res://assets/art/civs/crest_%s%s.png" % [cv["id"], "_on" if on else ""])
+		tb.ignore_texture_size = true
+		tb.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+		tb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var sz := big * (1.2 if on else 0.9)
+		tb.custom_minimum_size = Vector2(sz, sz * 1.15)
+		tb.pressed.connect(_tap_ok.bind(_pick_civ.bind(String(cv["id"]))))
+		col.add_child(tb)
+		var t := lbl(String(cv["n"]).to_upper(), 10 if land() else 9, GOLD if on else Color("#d8c9a4"), F_HEAD_B, false)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(t)
+		row.add_child(col)
+	add(row)
+	var side := HBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	var fig := _cmdr_figure(own[0] if not own.is_empty() else Data.commanders(draft_civ)[0], Vector2(140, 172) if land() else Vector2(130, 170))
+	side.add_child(fig)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	top.add_child(img("res://assets/art/civs/crest_%s.png" % draft_civ, 46))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.add_child(lbl(String(c["n"]).to_upper(), 24, GOLD, F_HEAD_B, false))
+	tv.add_child(lbl(("Commanders: %d" % own.size()) if not own.is_empty() else "Commanders: coming soon", 13, Color("#d8c9a4"), null, false))
+	top.add_child(tv)
+	v.add_child(top)
+	var city := "res://assets/art/civs/city_%s.jpg" % draft_civ
+	if ResourceLoader.exists(city):
+		var ci := TextureRect.new()
+		ci.texture = tex(city)
+		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		ci.custom_minimum_size = Vector2(0, 84 if land() else 120)
+		ci.clip_contents = true
+		var fr := PanelContainer.new()
+		fr.add_theme_stylebox_override("panel", sb("#00000000", "#c99a3a", 2, 2))
+		fr.add_child(ci)
+		v.add_child(fr)
+	v.add_child(lbl(String(c["d"]), 13, Color("#f3e6c4")))
+	side.add_child(pc)
+	add(side)
 
 func _pick_civ(id: String) -> void:
 	if id != draft_civ:
@@ -2100,8 +2137,52 @@ func _pick_civ(id: String) -> void:
 	draft_civ = id
 	v_create(1)
 
-## Commander page: the civilization's fixed characters, then the classic class heroes.
-## Kept until account level Data.CMDR_LVL.
+## A commander standing on a lit stage: their portrait art, or their rig drawn live.
+func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
+	var id := String(m["id"])
+	var art := id if id != "" else "hero_" + String(m["cls"])
+	var stage := Control.new()
+	stage.custom_minimum_size = size
+	stage.clip_contents = true
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var glow := TextureRect.new()
+	glow.texture = tex("res://assets/art/ui/create_room.png")
+	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(glow)
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if Look.has_art(art):
+		var tr := TextureRect.new()
+		tr.texture = Look.unit_art(art)
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(tr)
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.offset_top = 8
+		tr.offset_bottom = -4
+	elif Rig.has_rig(art):
+		var pp := Puppet.new()
+		pp.set_texture(Look.rig_art(art))
+		pp.pose("idle", 0.0, 0.3)
+		# drawn units stand 36 game px tall, 22 wide, feet at row 24 of the puppet
+		var sc := (size.y - 16.0) / 40.0
+		pp.place((size.x - 22.0 * sc) * 0.5, size.y - 30.0 * sc, sc, false)
+		stage.add_child(pp)
+	if not framed:
+		return stage
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(stage)
+	return pc
+
+## Commander page (Yahya's Gemini mockup): the chosen commander large on the left,
+## gold-framed cards with name ribbons on the right. Kept until account level Data.CMDR_LVL.
 func _cr_cmdr() -> void:
 	var list: Array = Data.commanders(draft_civ)
 	var cur: Dictionary = {}
@@ -2112,27 +2193,47 @@ func _cr_cmdr() -> void:
 		cur = list[0]
 		draft_cmdr = cur["id"]
 		pick_cls = cur["cls"]
-	add(lbl("Choose your commander of %s" % Data.civ(draft_civ)["n"], 16, GOLD))
+	add(lbl("%s · Select commander" % String(Data.civ(draft_civ)["n"]).to_upper(), 15, GOLD, F_HEAD_B))
+	var side := HBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 4)
+	left.add_child(_cmdr_figure(cur, Vector2(140, 168) if land() else Vector2(130, 160)))
+	var nm := lbl(String(cur["n"]).to_upper(), 16, GOLD, F_HEAD_B, false)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	left.add_child(nm)
+	left.add_child(_stat_chip("skill", "Class: [color=#f2b03a]%s[/color]" % Data.CL[cur["cls"]]["n"]))
+	side.add_child(left)
 	var grid := GridContainer.new()
-	grid.columns = 3 if land() else 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 4 if land() else 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in list:
-		var b := Button.new()
-		b.icon = tex("res://assets/icons/%s.png" % m["cls"])
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b.text = String(m["n"]).to_upper()
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 60)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var on: bool = m == cur
-		b.add_theme_stylebox_override("normal", sb("#22283a" if on else "#141821", "#f2b03a" if on else ("#8a6a2a" if m["id"] != "" else "#3a3f4e"), 2, 6))
-		b.add_theme_stylebox_override("hover", sb("#22283a", "#f2b03a" if on else "#56607a", 2, 6))
-		b.add_theme_color_override("font_color", GOLD)
-		b.pressed.connect(_tap_ok.bind(_pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
-		grid.add_child(b)
-	add(grid)
-	_cr_class_info(Data.CL[pick_cls])
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(88, 116) if land() else Vector2(80, 112)
+		card.add_theme_stylebox_override("normal", sb("#3a2a14" if on else "#22180c", "#ffd24a" if on else "#8a6a2a", 3 if on else 2, 4))
+		card.add_theme_stylebox_override("hover", sb("#3a2a14", "#ffd24a", 2, 4))
+		card.add_theme_stylebox_override("pressed", sb("#4a3418", "#ffd24a", 3, 4))
+		card.pressed.connect(_tap_ok.bind(_pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 2)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var fig := _cmdr_figure(m, Vector2(card.custom_minimum_size.x - 8, card.custom_minimum_size.y - 24), false)
+		fig.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cv.add_child(fig)
+		var t := lbl(String(m["n"]).to_upper(), 9, GOLD if on else Color("#f3e6c4"), F_HEAD_B, false)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.clip_text = true
+		t.custom_minimum_size.x = card.custom_minimum_size.x - 6
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(t)
+		grid.add_child(card)
+	side.add_child(grid)
+	add(side)
 	add(lbl("Your commander stays with you until account level %d." % Data.CMDR_LVL, 13, DIM))
 
 func _pick_cmdr(id: String, cls: String) -> void:
@@ -2711,7 +2812,7 @@ func _hero_commander() -> void:
 	if cv.is_empty():
 		return
 	var id := String(S.get("cmdr", ""))
-	var nm := Data.cmdr_name(id) if id != "" else "%s Recruit" % Data.CL[S["cls"]]["n"]
+	var nm := Data.cmdr_name(id) if id != "" else String(Data.CL[S["cls"]]["n"])
 	add(box("Civilization [color=#f2b03a]%s[/color] · Commander [color=#f2b03a]%s[/color]" % [cv["n"], nm]))
 	if Data.cmdr_can_change():
 		var opts := Data.commanders(String(S["civ"])).filter(func(m): return m["cls"] == S["cls"] and m["id"] != id)

@@ -1092,7 +1092,8 @@ func civ(id: String) -> Dictionary:
 			return c
 	return {}
 
-## Commanders of a civilization: [{"id": rig id or "", "cls", "n"}]; id "" = classic class hero.
+## Commanders of a civilization: [{"id": rig id or "", "cls", "n"}]; id "" = classic class hero
+## (named after its class).
 func commanders(civ_id: String) -> Array:
 	var out := []
 	for id in RigTweaks.T:
@@ -1100,7 +1101,7 @@ func commanders(civ_id: String) -> Array:
 		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
 			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
 	for k in ORDER:
-		out.append({"id": "", "cls": k, "n": "%s Recruit" % CL[k]["n"]})
+		out.append({"id": "", "cls": k, "n": String(CL[k]["n"])})
 	return out
 
 ## "foe_saladin" -> "Saladin"
