@@ -814,7 +814,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var hel := String(hit_by.get("el", ""))
 	if hel != "" and Data.ELEM.has(hel):
 		hcol = Color.WHITE.lerp(Color(Data.ELEM[hel]["c"]), 0.55)
-	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"])
+	# drawn digits: crit gold, else the attacker's element (fire/ice/lightning)
+	var dstyle := "crit" if r["crit"] else (hel if hel in DigitData.ROWS else "normal")
+	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"], dstyle)
 	var pos := _upos(tg)
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var wfx := _wfx(att)
@@ -2807,15 +2809,29 @@ func _upos(u: Dictionary) -> Vector3:
 func _unit_pos(side: String) -> Vector3:
 	return _upos(p if side == "p" else e)
 
-func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> void:
 	var pos := _upos(u)
-	var l := Label.new()
-	l.text = txt
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	l.add_theme_constant_override("outline_size", 7)
+	if not _digit_txt(txt) and _letters_ok(txt):
+		_word_pops(u, txt, col, big)
+		return
+	var l: Control
+	if _digit_txt(txt):
+		# pure numbers use Yahya's drawn digit sprites (assets/art/fx/digits.png)
+		if style == "":
+			style = "crit" if big and txt.ends_with("!") else ("heal" if txt.begins_with("+") else "normal")
+		l = _digits(txt, style, 3.0 if style == "crit" else (2.7 if big else 2.5))
+	elif _letters_ok(txt):
+		# words use Yahya's drawn letters (assets/art/fx/letters.png), tinted
+		l = _letters(txt, col, 1.8 if big else 1.6)
+	else:
+		var lb := Label.new()
+		lb.text = txt
+		lb.add_theme_font_override("font", font)
+		lb.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
+		lb.add_theme_color_override("font_color", col)
+		lb.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+		lb.add_theme_constant_override("outline_size", 7)
+		l = lb
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# each line lives in its own holder so older numbers can be pushed up
 	var hold := Control.new()
@@ -2829,7 +2845,7 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		var key := "fl_" + String(u["side"])
 		var old = get_meta(key, null)
 		if is_instance_valid(old):
-			var ol: Label = old
+			var ol: Control = old
 			if ol.has_meta("tw"):
 				(ol.get_meta("tw") as Tween).kill()
 			var ow := create_tween()
@@ -2846,15 +2862,18 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		st = st.filter(func(o): return is_instance_valid(o))
 		for o in st:
 			var oh: Control = o
-			create_tween().tween_property(oh, "position:y", oh.position.y - 30.0, 0.09).set_ease(Tween.EASE_OUT)
+			create_tween().tween_property(oh, "position:y", oh.position.y - 36.0, 0.09).set_ease(Tween.EASE_OUT)
 		hold.position.x += side * 8.0 * (st.size() % 2)
 		st.append(hold)
 		set_meta(sk, st)
 	float_layer.add_child(hold)
 	# keep the whole line on screen near the edges
-	var lw := l.get_minimum_size().x * 1.2
-	hold.position.x = clampf(hold.position.x, 4.0, maxf(4.0, get_viewport_rect().size.x - lw - 4.0))
-	l.pivot_offset = Vector2(30, 14)
+	var lw := l.get_minimum_size().x
+	if l.has_meta("digits"):
+		# drawn lines sit centred over the fighter instead of starting at it
+		hold.position.x += 30.0 - lw * 0.5
+	hold.position.x = clampf(hold.position.x, 4.0 + lw * 0.15, maxf(4.0, get_viewport_rect().size.x - lw * 1.15 - 4.0))
+	l.pivot_offset = l.get_minimum_size() * 0.5 if l.has_meta("digits") else Vector2(30, 14)
 	var tw := create_tween()
 	l.set_meta("tw", tw)
 	tw.set_parallel(true)
@@ -2870,9 +2889,10 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(1.0)
 	elif big and txt.ends_with("!"):
 		# critical hits: slam in large, shake, then rise and fade
-		l.add_theme_font_size_override("font_size", 42)
-		l.add_theme_constant_override("outline_size", 8)
-		l.add_theme_color_override("font_outline_color", Color("#3a1600"))
+		if l is Label:
+			l.add_theme_font_size_override("font_size", 42)
+			l.add_theme_constant_override("outline_size", 8)
+			l.add_theme_color_override("font_outline_color", Color("#3a1600"))
 		l.scale = Vector2(2.2, 2.2)
 		l.modulate = Color(1.6, 1.4, 1.0)
 		var bx := l.position.x
@@ -2892,6 +2912,150 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
 		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(hold.queue_free)
+
+## Words (status lines, move names) pop out one word at a time from above
+## the fighter's head and fly back in a small arc, away from the foe (Yahya).
+func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+	var pos := _upos(u)
+	var back := -float(u.get("face", 1.0))
+	# one line at a time over each fighter: a new line clears the last one
+	var key := "fw_" + String(u["side"])
+	var olds: Array = get_meta(key, [])
+	for o in olds:
+		if is_instance_valid(o):
+			var oc: Control = o
+			if oc.has_meta("tw"):
+				(oc.get_meta("tw") as Tween).kill()
+			var ow := create_tween()
+			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
+			ow.tween_callback(oc.queue_free)
+	var group: Array = []
+	var head := Vector2((pos.x - scroll) * PS, (pos.y - 36 * pos.z) * PS - 16.0)
+	var vw := get_viewport_rect().size.x
+	var i := 0
+	for w in txt.split(" ", false):
+		var box := _letters(String(w), col, 1.55 if big else 1.35)
+		var bw := box.custom_minimum_size.x
+		# later words start a step higher so they never run into the one before
+		var y0 := head.y - 15.0 * i
+		var hold := Control.new()
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.add_child(box)
+		float_layer.add_child(hold)
+		hold.position = Vector2(clampf(head.x - bw * 0.5, 4.0, maxf(4.0, vw - bw - 4.0)), y0)
+		box.pivot_offset = box.custom_minimum_size * 0.5
+		box.scale = Vector2(0.3, 0.3)
+		hold.modulate.a = 0.0
+		var d := 0.35 * i
+		var x1 := clampf(hold.position.x + back * 70.0, 4.0, maxf(4.0, vw - bw - 4.0))
+		var tw := create_tween()
+		hold.set_meta("tw", tw)
+		tw.set_parallel(true)
+		tw.tween_property(hold, "modulate:a", 1.0, 0.1).set_delay(d)
+		tw.tween_property(box, "scale", Vector2.ONE, 0.16).set_delay(d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# the arc: drift back the whole time, rise then settle a little
+		tw.tween_property(hold, "position:x", x1, 1.0).set_delay(d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 30.0, 0.45).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 16.0, 0.5).set_delay(d + 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(hold, "modulate:a", 0.0, 0.3).set_delay(d + 0.8)
+		tw.chain().tween_callback(hold.queue_free)
+		group.append(hold)
+		i += 1
+	set_meta(key, group)
+
+func _digit_txt(txt: String) -> bool:
+	var body := txt.trim_prefix("+").trim_suffix("!")
+	return body != "" and body.is_valid_int() and not body.begins_with("-")
+
+static var _digit_tex: Texture2D
+
+## A row of drawn digit sprites for txt ("123", "+45", "88!") in one style.
+func _digits(txt: String, style: String, sc: float) -> Control:
+	if _digit_tex == null:
+		_digit_tex = load("res://assets/art/fx/digits.png")
+	var row := maxi(0, DigitData.ROWS.find(style))
+	var bounds: Array = DigitData.BOUNDS[DigitData.ROWS[row]]
+	var c := DigitData.CELL
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_meta("digits", true)
+	var x := 0.0
+	for ch in txt:
+		var gi := DigitData.GLYPHS.find(ch)
+		if gi < 0:
+			continue
+		var bd: Array = bounds[gi]
+		var w := int(bd[1]) - int(bd[0])
+		var at := AtlasTexture.new()
+		at.atlas = _digit_tex
+		at.region = Rect2(gi * c + int(bd[0]), row * c, w, c)
+		var tr := TextureRect.new()
+		tr.texture = at
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.position = Vector2(x, 0)
+		tr.size = Vector2(w, c) * sc
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		box.add_child(tr)
+		# glyphs overlap by one outline pixel so they read as one number
+		x += (w - 1) * sc
+	box.custom_minimum_size = Vector2(x + sc, c * sc)
+	box.size = box.custom_minimum_size
+	return box
+
+static var _letter_tex: Texture2D
+
+func _letters_ok(txt: String) -> bool:
+	for ch in txt.to_upper():
+		if ch != " " and not LetterData.RECTS.has(ch) and not (ch >= "0" and ch <= "9"):
+			return false
+	return true
+
+## A line of drawn letters (white art tinted to col); digits inside words
+## come from the plain digit row so "Shock 18" reads as one line.
+func _letters(txt: String, col: Color, sc: float) -> Control:
+	if _letter_tex == null:
+		_letter_tex = load("res://assets/art/fx/letters.png")
+	if _digit_tex == null:
+		_digit_tex = load("res://assets/art/fx/digits.png")
+	var h := LetterData.H
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_meta("digits", true)
+	box.modulate = Color(col.r, col.g, col.b).lerp(Color.WHITE, 0.15)
+	var x := 0.0
+	for ch in txt.to_upper():
+		if ch == " ":
+			x += 4 * sc
+			continue
+		var at := AtlasTexture.new()
+		var w := 0
+		if ch >= "0" and ch <= "9":
+			var gi := DigitData.GLYPHS.find(ch)
+			var bd: Array = DigitData.BOUNDS["normal"][gi]
+			w = int(bd[1]) - int(bd[0])
+			at.atlas = _digit_tex
+			# digit ink starts 3 px down its 16 px cell; letters start at the top
+			at.region = Rect2(gi * DigitData.CELL + int(bd[0]), 3, w, h)
+		else:
+			var rc: Array = LetterData.RECTS[ch]
+			w = int(rc[1])
+			at.atlas = _letter_tex
+			at.region = Rect2(int(rc[0]), 0, w, h)
+		var tr := TextureRect.new()
+		tr.texture = at
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.position = Vector2(x, 0)
+		tr.size = Vector2(w, h) * sc
+		box.add_child(tr)
+		x += (w - 1) * sc
+	box.custom_minimum_size = Vector2(x + sc, h * sc)
+	box.size = box.custom_minimum_size
+	return box
 
 func _has_digit(txt: String) -> bool:
 	for ch in txt:
