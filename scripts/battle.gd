@@ -2578,6 +2578,8 @@ func _check_end() -> void:
 			return
 		if e["hp"] <= 0:
 			Backdrops.celebrate()
+		else:
+			Backdrops.foe_wins()
 	over = true
 	e["zones"] = []
 	e["st"] = "recover"

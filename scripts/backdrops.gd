@@ -80,11 +80,13 @@ const LIFE := {
 			{"k": "glow", "p": Vector2(535, 153), "r": 9.0, "a": 0.55, "l": 3}]},
 	# positions in near-layer pixels once Yahya's pictures are cut (240 high);
 	# banner / brazier / cheer anims get placed on their painted twins then
-	"colosseum": {"wx": ["dust", "confetti", "roses", "fireworks", "embers"],
+	"colosseum": {"wx": ["dust", "confetti", "roses", "fireworks", "streamers", "embers"],
 		"birds": [Rect2(0, 0, 720, 40), "#f4eee0", 4],
 		"fx": [{"k": "rays", "n": 5, "l": 2},
 			{"k": "walkers", "rect": Rect2(0, 60, 720, 70), "l": 3},
-			{"k": "sparkle", "rect": Rect2(0, 60, 720, 90), "l": 6}]},
+			{"k": "sparkle", "rect": Rect2(0, 60, 720, 90), "l": 6},
+			# the popcorn seller pushing his cart along a row of the stands
+			{"k": "vendor", "rect": Rect2(0, 150, 720, 0), "l": 6}]},
 	"frost_pass": {"wx": ["snow"], "birds": [Rect2(40, 10, 200, 40), "#3a4660", 2],
 		"fx": [{"k": "falls", "rect": Rect2(148, 150, 28, 46), "l": 2}]},
 }
@@ -104,6 +106,8 @@ static var _ct := -1.0         # last draw time, to ease the values
 static var _bursts: Array = [] # fireworks: [x on screen, y, start t, colour]
 static var _roses: Array = []  # thrown roses: [x on screen, start t, side]
 static var _party := 0         # fireworks still to launch after a win
+static var outcome := 0        # 1 the hero won the duel, -1 the foe did (vendor reacts)
+static var _won_t := -1.0      # when the win party started (streamers)
 
 ## A new arena duel: empty stands, people start walking in.
 static func arena_start() -> void:
@@ -113,6 +117,8 @@ static func arena_start() -> void:
 	_bursts.clear()
 	_roses.clear()
 	_party = 0
+	outcome = 0
+	_won_t = -1.0
 
 static func set_crowd(goal: float) -> void:
 	crowd_goal = clampf(goal, 0.0, 1.0)
@@ -128,7 +134,13 @@ static func cheer(k: float) -> void:
 static func celebrate() -> void:
 	crowd_goal = 1.0
 	cheer(1.0)
-	_party = 9
+	_party = 14
+	outcome = 1
+
+## The foe took the duel: the crowd goes quiet, the vendor is upset.
+static func foe_wins() -> void:
+	outcome = -1
+	hype = 0.0
 
 static func _hash(i: int) -> float:
 	return fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
@@ -220,7 +232,8 @@ static func layers(b: Dictionary) -> Array:
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
-		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker"]
+		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker",
+			"streamer", "vendor_walk", "vendor_happy", "vendor_sad"]
 		for fx in LIFE.get(id, {}).get("fx", []):
 			if fx["k"] == "anim" and not names.has(fx["name"]):
 				names.append(fx["name"])
@@ -406,6 +419,41 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 					ci.draw_rect(Rect2(px - 1, py - 7, 5, 4), tun)
 					ci.draw_rect(Rect2(px + leg, py - 3, 1, 3), Color("#4a3524"))
 					ci.draw_rect(Rect2(px + 3 - leg, py - 3, 1, 3), Color("#4a3524"))
+		"vendor":
+			# walks his cart up and down a row; stops to react when the duel
+			# ends: happy (popcorn in the air) when the foe loses, sad when it wins
+			if tile % 2 != 0:
+				return
+			var rc: Rect2 = fx["rect"]
+			var span := minf(rc.size.x, 300.0)
+			var u := fposmod(t * 7.0, span * 2.0)
+			var dir := 1.0 if u < span else -1.0
+			var x := rc.position.x + 210.0 + (u if u < span else span * 2.0 - u)
+			var q := (o + Vector2(x, rc.position.y) * s).round()
+			var st := "walk" if outcome == 0 else ("happy" if outcome > 0 else "sad")
+			var fr: Array = _cache.get(b["id"] + "/anim/vendor_" + st, [])
+			if fr.size() > 0:
+				var ftex: Texture2D = fr[int(t * 8.0) % fr.size()]
+				var sz := Vector2(ftex.get_size()) * s * 0.5
+				ci.draw_texture_rect(ftex, Rect2(q - Vector2(sz.x * 0.5 * dir, sz.y), Vector2(sz.x * dir, sz.y)), false)
+			else:
+				var hop := -2.0 if st == "happy" and int(t * 6.0) % 2 == 0 else 0.0
+				var cx := q.x + 6.0 * dir
+				ci.draw_rect(Rect2(cx - 4, q.y - 7, 8, 5), Color("#c0392b"))
+				ci.draw_rect(Rect2(cx - 4, q.y - 7, 8, 1), Color("#f4f0e0"))
+				ci.draw_rect(Rect2(cx - 3, q.y - 10, 6, 3), Color("#fff3b0"))
+				ci.draw_rect(Rect2(cx - 3, q.y - 2, 2, 2), Color("#3a2a1a"))
+				ci.draw_rect(Rect2(cx + 1, q.y - 2, 2, 2), Color("#3a2a1a"))
+				ci.draw_rect(Rect2(q.x - 1, q.y - 12 + hop, 3, 3), Color("#e0b088"))
+				ci.draw_rect(Rect2(q.x - 2, q.y - 9 + hop, 5, 6), Color("#f2f2f2"))
+				ci.draw_rect(Rect2(q.x - 2, q.y - 13 + hop, 5, 1), Color("#c0392b"))
+				if st == "sad":
+					ci.draw_rect(Rect2(q.x - 1, q.y - 9, 3, 2), Color("#e0b088"))
+			if st == "happy":
+				for i in 10:
+					var k := fposmod(t * 1.2 + i * 0.1, 1.0)
+					var pp := q + Vector2(6.0 * dir + sin(i * 2.3) * 14.0 * k, -12.0 - sin(k * PI) * 16.0)
+					ci.draw_rect(Rect2(pp.round(), Vector2(1, 1)), Color("#fff6c8"))
 		"sparkle":
 			# glints of helmets and coins in the stands, more when it cheers
 			var rc: Rect2 = fx["rect"]
@@ -588,6 +636,27 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 						if q % 3 == 0 and a > 0.4:
 							ci.draw_rect(Rect2(x0 + floorf(pp.x * 0.85 + bu[0] * 0.15), floorf(pp.y * 0.85 + bu[1] * 0.15), 1, 1), Color(1, 1, 0.9, a * 0.6))
 				_bursts = _bursts.filter(func(bu): return t - float(bu[2]) < 1.8)
+			"streamers":
+				# the hero won: long victory ribbons ripple down the sky
+				if outcome <= 0:
+					_won_t = -1.0
+					continue
+				if _won_t < 0.0:
+					_won_t = t
+				var k := t - _won_t
+				var cols := [Color("#ffd24a"), Color("#e64a3a"), Color("#4aa3e6"), Color("#f0f0f0"), Color("#6ac45a")]
+				var fr: Array = _cache.get("colosseum/anim/streamer", [])
+				for i in 9:
+					var sx := (i + 0.5) / 9.0 * w + sin(i * 4.1) * 10.0
+					var drop := minf(gy * 0.55, k * (40.0 + (i % 3) * 12.0)) - 4.0
+					if fr.size() > 0:
+						var ftex: Texture2D = fr[int(t * 8.0 + i) % fr.size()]
+						ci.draw_texture_rect(ftex, Rect2(x0 + sx - 6.0, drop - 30.0, 12.0, 30.0), false)
+						continue
+					var c: Color = cols[i % cols.size()]
+					for y in range(0, int(maxf(0.0, drop)), 1):
+						var xx := sx + sin(y * 0.18 - t * 5.0 + i) * 3.0
+						ci.draw_rect(Rect2(x0 + floorf(xx), y, 2, 1), c if (y / 6) % 2 == 0 else c.darkened(0.25))
 			"stars":
 				var r: Rect2 = life.get("stars", Rect2(0, 0, 320, 60))
 				for i in 22:
