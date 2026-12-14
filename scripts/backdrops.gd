@@ -24,7 +24,7 @@ const LIST := [
 	# Its own layer list, back to front: [file, camera follow, options];
 	# "crowd" layers are people only (cut in strips that fill the empty
 	# stands seat by seat as the duel goes on, and bob / jump when it cheers)
-	{"id": "colosseum", "arena": true, "mat": "sand", "floor": 0.80, "g": "#d6a65e", "d": "#8a6234", "wind": 0.3,
+	{"id": "colosseum", "arena": true, "mat": "sand", "floor": 0.855, "g": "#d6a65e", "d": "#8a6234", "wind": 0.3,
 		"layers": [["sky", 0.05], ["far", 0.15], ["ring", 0.3], ["stands", 0.45],
 			["crowd_far", 0.45, {"crowd": 0}], ["crowd_mid", 0.45, {"crowd": 1}], ["crowd_near", 0.45, {"crowd": 2}],
 			["gates", 0.75], ["near", 1.0]]},
@@ -81,12 +81,32 @@ const LIFE := {
 	# positions in near-layer pixels once Yahya's pictures are cut (240 high);
 	# banner / brazier / cheer anims get placed on their painted twins then
 	"colosseum": {"wx": ["dust", "confetti", "roses", "fireworks", "streamers", "embers"],
-		"birds": [Rect2(0, 0, 720, 40), "#f4eee0", 4],
-		"fx": [{"k": "rays", "n": 5, "l": 2},
-			{"k": "walkers", "rect": Rect2(0, 60, 720, 70), "l": 3},
-			{"k": "sparkle", "rect": Rect2(0, 60, 720, 90), "l": 6},
-			# the popcorn seller pushing his cart along a row of the stands
-			{"k": "vendor", "rect": Rect2(0, 150, 720, 0), "l": 6}]},
+		# Yahya's Gemini layers (Dec 14), each in its own layer's pixels
+		# (240 high; tools/build_colosseum.py): the layers are painted with
+		# nothing moving, every banner, flame and torch below is his sheet
+		"birds": [Rect2(0, 0, 720, 30), "#f4eee0", 4],
+		"fx": [{"k": "rays", "n": 4, "w": 271.0, "l": 2},
+			{"k": "walkers", "rect": Rect2(0, 92, 603, 60), "l": 3},
+			{"k": "sparkle", "rect": Rect2(0, 112, 350, 55), "l": 6},
+			# the popcorn seller pushing his cart along the front row
+			{"k": "vendor", "rect": Rect2(0, 166, 350, 0), "l": 6},
+			# fire in the empty bowls on the gate pillars
+			{"k": "anim", "name": "brazier", "rect": Rect2(38.2, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(111.5, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(296.7, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(355.5, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "glow", "p": Vector2(46, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(119.5, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(304.7, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(363.5, 104), "r": 12.0, "a": 0.5, "l": 7},
+			# banners on the arena wall, torches on its bare pillars
+			{"k": "anim", "name": "banner", "rect": Rect2(94, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "banner", "rect": Rect2(235, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "banner", "rect": Rect2(376, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "torch", "rect": Rect2(207, 167, 10, 20), "fps": 9.0, "l": 8},
+			{"k": "anim", "name": "torch", "rect": Rect2(348, 167, 10, 20), "fps": 9.0, "l": 8},
+			{"k": "glow", "p": Vector2(214, 170), "r": 9.0, "a": 0.5, "l": 8},
+			{"k": "glow", "p": Vector2(355, 170), "r": 9.0, "a": 0.5, "l": 8}]},
 	"frost_pass": {"wx": ["snow"], "birds": [Rect2(40, 10, 200, 40), "#3a4660", 2],
 		"fx": [{"k": "falls", "rect": Rect2(148, 150, 28, 46), "l": 2}]},
 }
@@ -238,7 +258,7 @@ static func layers(b: Dictionary) -> Array:
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
-		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker",
+		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker", "walkerL",
 			"streamer", "vendor_walk", "vendor_happy", "vendor_sad",
 			"ray", "glint", "popcorn", "ember", "dust", "confetti"]
 		for fx in LIFE.get(id, {}).get("fx", []):
@@ -412,16 +432,17 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 			# people still arriving walk along the aisles to their seats
 			var rc: Rect2 = fx["rect"]
 			var n := int(ceilf(clampf((crowd_goal - crowd) * 30.0 + (1.0 - crowd) * 4.0, 0.0, 8.0)))
-			var fr: Array = _cache.get(b["id"] + "/anim/walker", [])
 			for i in n:
 				var dir := 1.0 if i % 2 == 0 else -1.0
+				# frames face right; walkerL = the same frames pre-flipped
+				var fr: Array = _cache.get(b["id"] + "/anim/" + ("walker" if dir > 0.0 else "walkerL"), [])
 				var lane := float(i % 3) / 3.0
 				var x := fposmod(_hash(i + tile * 17) * rc.size.x + t * (9.0 + (i % 3) * 3.0) * dir, rc.size.x)
 				var q := o + (rc.position + Vector2(x, rc.size.y * lane)) * s
 				if fr.size() > 0:
 					var ftex: Texture2D = fr[int(t * 8.0 + i) % fr.size()]
-					var sz := Vector2(ftex.get_size()) * s * 0.5
-					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(0, sz.y), Vector2(sz.x * dir, sz.y)), false)
+					var sz := Vector2(ftex.get_size()) * s
+					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(0, sz.y), sz), false)
 				else:
 					var tun: Color = [Color("#b5402e"), Color("#3a6aa8"), Color("#4f8a3c"), Color("#d9a63a")][i % 4]
 					var leg := int(t * 8.0 + i) % 2
@@ -437,16 +458,16 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 			if tile % 2 != 0:
 				return
 			var rc: Rect2 = fx["rect"]
-			var span := minf(rc.size.x, 300.0)
+			var span := rc.size.x
 			var u := fposmod(t * 7.0, span * 2.0)
 			var dir := 1.0 if u < span else -1.0
-			var x := rc.position.x + 210.0 + (u if u < span else span * 2.0 - u)
+			var x := rc.position.x + (u if u < span else span * 2.0 - u)
 			var q := (o + Vector2(x, rc.position.y) * s).round()
 			var st := "walk" if outcome == 0 else ("happy" if outcome > 0 else "sad")
 			var fr: Array = _cache.get(b["id"] + "/anim/vendor_" + st, [])
 			if fr.size() > 0:
 				var ftex: Texture2D = fr[int(t * 8.0) % fr.size()]
-				var sz := Vector2(ftex.get_size()) * s * 0.5
+				var sz := Vector2(ftex.get_size()) * s
 				ci.draw_texture_rect(ftex, Rect2(q - Vector2(sz.x * 0.5 * dir, sz.y), Vector2(sz.x * dir, sz.y)), false)
 			else:
 				var hop := -2.0 if st == "happy" and int(t * 6.0) % 2 == 0 else 0.0
