@@ -99,6 +99,21 @@ func _ready() -> void:
 	swap.text = "Swap front/back (selected part)"
 	swap.pressed.connect(_swap_pair)
 	box.add_child(swap)
+	var repl := Button.new()
+	repl.text = "Replace part picture..."
+	repl.pressed.connect(func():
+		if _blocked() or sel == "":
+			status_note("Click the part to replace first.")
+			return
+		var d := FileDialog.new()
+		d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		d.access = FileDialog.ACCESS_FILESYSTEM
+		d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
+		d.use_native_dialog = true
+		d.file_selected.connect(func(f): _run_tool("replace_part.py", [rid, sel, f]))
+		add_child(d)
+		d.popup_centered(Vector2i(900, 600)))
+	box.add_child(repl)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -698,12 +713,18 @@ func _swap_pair() -> void:
 	var other := sel.left(-1) + ("b" if sel.ends_with("_f") else "f")
 	if not rig.parts.has(other):
 		return
+	_run_tool("swap_parts.py", [rid, sel, other])
+
+
+## run a tools/*.py step on this rig, then reimport and reopen the editor on it
+func _run_tool(script: String, args: Array) -> void:
 	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
 	if not FileAccess.file_exists(py):
 		py = "python"
 	var out := []
-	if OS.execute(py, [ProjectSettings.globalize_path("res://tools/swap_parts.py"), rid, sel, other], out, true) != 0:
-		status_note("Swap failed: " + "\n".join(out).right(200))
+	status_note("Working ...")
+	if OS.execute(py, [ProjectSettings.globalize_path("res://tools/" + script)] + args, out, true) != 0:
+		status_note("Failed: " + "\n".join(out).right(200))
 		return
 	var proj := ProjectSettings.globalize_path("res://")
 	OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true)
