@@ -416,7 +416,7 @@ func start(foe: Dictionary) -> void:
 		c.queue_free()
 	arena_ui = null
 	hero_tex = Look.hero_texture()
-	foe_tex = Look.unit_art("foe_" + String(e["cls"]))
+	foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()

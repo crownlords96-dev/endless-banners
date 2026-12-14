@@ -30,6 +30,8 @@ var dirty := false
 
 var rig_pick := OptionButton.new()
 var hurt_box := CheckBox.new()
+var role_pick := OptionButton.new()
+var cls_pick := OptionButton.new()
 var piv_box := CheckBox.new()
 var piv := Node2D.new()  # pivot dots drawn over the character
 var anim_pick := OptionButton.new()
@@ -179,6 +181,18 @@ func _ready() -> void:
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
 	part_list.gui_input.connect(_list_input)
 	rbox.add_child(part_list)
+	_lbl(rbox, "In the game")
+	var grow := HBoxContainer.new()
+	rbox.add_child(grow)
+	for r in ["Not in game", "Enemy"]:
+		role_pick.add_item(r)
+	role_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	role_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(role_pick)
+	for c in Data.ORDER:
+		cls_pick.add_item(c)
+	cls_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(cls_pick)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
 	var reset := Button.new()
@@ -273,6 +287,7 @@ func _load(id: String) -> void:
 	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
+	_show_game()
 	hurt_box.disabled = not Rig.has_hurt(id)
 	if hurt_box.disabled:
 		hurt_box.set_pressed_no_signal(false)
@@ -796,3 +811,28 @@ func _upload() -> void:
 	out = []
 	var code := OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true)
 	status_note(("Uploaded to " + br) if code == 0 else ("Upload failed: " + "\n".join(out).right(160)))
+
+
+## "In the game": an enemy of a class (fights in battles of that class) or not used.
+## Heroes, leaders and the smith are fixed in the game's code.
+func _game_fixed() -> bool:
+	return rid.begins_with("hero_") or rid.begins_with("ldr_") or rid.begins_with("npc_")
+
+
+func _show_game() -> void:
+	var g: Dictionary = tw.get(rid, {}).get("_game", {})
+	var builtin_foe := rid.begins_with("foe_") and Data.ORDER.has(rid.substr(4))
+	var role := String(g.get("role", "enemy" if builtin_foe else "off"))
+	role_pick.select(1 if role == "enemy" else 0)
+	var cls := String(g.get("cls", rid.substr(4) if builtin_foe else "knight"))
+	cls_pick.select(maxi(Data.ORDER.find(cls), 0))
+	role_pick.disabled = _game_fixed()
+	cls_pick.disabled = _game_fixed() or builtin_foe
+
+
+func _set_game() -> void:
+	if not tw.has(rid):
+		tw[rid] = {}
+	tw[rid]["_game"] = {"role": "enemy" if role_pick.selected == 1 else "off", "cls": Data.ORDER[cls_pick.selected]}
+	dirty = true
+	_info()

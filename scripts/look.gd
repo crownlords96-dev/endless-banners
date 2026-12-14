@@ -190,6 +190,36 @@ static func hero_texture() -> Texture2D:
 const ART := "res://assets/art/units/%s.png"
 
 ## Drawn high-resolution art of a unit ("hero_knight", "foe_spears"...), cached.
+## the enemy of a class for one battle: its own foe_<cls>, or a character Yahya
+## put in the game from the Rig Editor ("In the game: Enemy", RigTweaks "_game")
+static func foe_art(cls: String) -> Texture2D:
+	var own := "foe_" + cls
+	var pool := []
+	if String(RigTweaks.T.get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
+		pool.append(own)
+	for id in RigTweaks.T:
+		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+		if id != own and g.get("role", "") == "enemy" and g.get("cls", "") == cls and RigData.RIGS.has(id):
+			pool.append(id)
+	if pool.is_empty():
+		pool.append(own)
+	var id: String = pool.pick_random()
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
+## a stand-in picture for a rig-only character (no portrait art): the puppet
+## sees art_id and draws the rig
+static func rig_art(id: String) -> Texture2D:
+	if _cache.has(id):
+		return _cache[id]
+	var tex := ImageTexture.create_from_image(Image.create(256, 256, false, Image.FORMAT_RGBA8))
+	tex.set_meta("art_id", id)
+	_cache[id] = tex
+	return tex
+
+
 static func unit_art(id: String) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
