@@ -96,6 +96,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--win-frames" in args:
 		_win_frames()
+	elif "--fx-frames" in args:
+		_fx_frames()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -4927,6 +4929,15 @@ func _tr_shelf() -> void:
 		for m in Moves.SHOP:
 			if tr_cls == "" or tr_cls in m["cls"]:
 				ids.append(String(m["pid"]))
+	# Yahya (Dec 14): weapons he has painted a wide card for show as wide cards first
+	if tr_tab == "weapons":
+		var rest: Array = []
+		for pid in ids:
+			if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % _tr_art_key(String(pid))):
+				add(_tr_art_offer(String(pid)))
+			else:
+				rest.append(pid)
+		ids = rest
 	var grid := GridContainer.new()
 	grid.columns = 3 if vw() >= 700.0 else 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -5361,20 +5372,26 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100], "harun": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100], "harun": [30, 100], "w_cenotaph": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
 ## drawn in): the game only adds the discount ribbon, the price button and a
 ## gold shine that sweeps across now and then.
+## Picture file of an offer card: leaders by id, weapons as "w_<id>".
+func _tr_art_key(pid: String) -> String:
+	if pid.begins_with("gold_") or pid.begins_with("wsk_"):
+		return "w_" + Treasury.key_of(pid)
+	return Treasury.key_of(pid)
+
 func _tr_art_offer(pid: String) -> Control:
-	var it := Treasury.item(pid)
-	var key := Treasury.key_of(pid)
-	var owned := Store.owns(pid)
+	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_")
+	var key := _tr_art_key(pid)
+	var owned := Data.arm_owned(pid.trim_prefix("gold_")) if pid.begins_with("gold_") else Store.owns(pid)
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(0, 150)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.tooltip_text = String(it["n"])
+	card.tooltip_text = String(Data.arm_find(pid.trim_prefix("gold_"))["n"]) if pid.begins_with("gold_") else String(Treasury.item(pid)["n"])
 	card.clip_contents = true
 	var flat := StyleBoxEmpty.new()
 	for stn in ["normal", "hover", "focus", "pressed"]:
@@ -5400,14 +5417,17 @@ func _tr_art_offer(pid: String) -> Control:
 	_ignore_mouse(card)
 	var worn := Treasury.worn_leader() == key
 	var pb: Button
-	if owned:
+	if weapon:
+		# weapons open their item page, which holds buy / carry / use
+		pb = _tr_price_btn("Owned" if owned else "Details", _tr_open.bind(pid), not owned, true)
+	elif owned:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
 	else:
 		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
 	_tr_corner(pb, 8.0, 6.0)
 	pb.custom_minimum_size.y = 30
 	card.add_child(pb)
-	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
+	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid) if weapon else _tr_pop.bind(pid)))
 	return card
 
 ## Yahya (Dec 13): offer cards show a "Details" button; it pops up this window
@@ -7955,6 +7975,48 @@ func _win_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
 		print("WIN ", cls)
 		await get_tree().create_timer(1.5).timeout
+	get_tree().quit()
+
+## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
+## fighters, frames in user://fx_frames/<id>_NN.png.
+func _fx_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://fx_frames")
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 600.0
+	battle.p["cd_until"] = battle.t + 600.0
+	await get_tree().create_timer(0.3).timeout
+	for id in battle.FX_SHEETS:
+		var pt: Vector2 = battle._tip(battle.p)
+		battle._anim(id, pt)
+		var n := int(battle.FX_SHEETS[id]["n"])
+		var fps := float(battle.FX_SHEETS[id]["fps"])
+		for i in n + 2:
+			await get_tree().create_timer(1.0 / fps).timeout
+			get_viewport().get_texture().get_image().save_png("user://fx_frames/%s_%02d.png" % [id, i])
+		print("FX ", id)
+	# real fighting (the smoke-test bot plays the hero) so the arcs can be
+	# checked against the swing: slash, blood, splats
+	battle.autopilot = true
+	battle.e["cd_until"] = battle.t
+	for i in 240:
+		battle.e["hp"] = battle.e["max"]
+		battle.p["hp"] = battle.p["max"]
+		await get_tree().create_timer(1.0 / 30.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://fx_frames/hit_%03d.png" % i)
+		if battle.anims.any(func(a): return a["id"] == "slash" and battle.t - float(a["t0"]) < 0.034):
+			print("SLASH_AT ", i)
+	print("FX hits")
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:

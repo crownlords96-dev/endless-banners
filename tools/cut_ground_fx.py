@@ -17,8 +17,14 @@ CELL = (76, 56)
 CRACK_Y = 44
 
 
+STRICT = False  # floors with no green in them: green-tinted dust edges are key too
+
+
 def is_green(blk):
-    return (blk[..., 1] > 140) & (blk[..., 0] < 140) & (blk[..., 2] < 140) & (blk[..., 1] > blk[..., 0] + 45)
+    g = (blk[..., 1] > 140) & (blk[..., 0] < 140) & (blk[..., 2] < 140) & (blk[..., 1] > blk[..., 0] + 45)
+    if STRICT:
+        g |= (blk[..., 1] >= blk[..., 0] - 2) & (blk[..., 1] > blk[..., 2] + 30)
+    return g
 
 
 def bands(a):
@@ -52,7 +58,11 @@ def sample(a, x, y, w, h):
 
 def cut(mat):
     src = [f for f in ("tools/icon_src/ground_%s_src.png" % mat, "tools/icon_src/ground_%s_src.jpg" % mat) if os.path.exists(f)][0]
+    global PIX, STRICT
     a = np.array(Image.open(src).convert("RGB")).astype(int)
+    # sheets come at different sizes: keep the grass sheet's pixel per cell width
+    PIX = 5.9 * a.shape[1] / 2720.0
+    STRICT = mat != "grass"
     bs = bands(a)
     assert len(bs) == 3, bs
     W = a.shape[1] / 6.0
@@ -65,6 +75,13 @@ def cut(mat):
             oy = CELL[1] - im.height if r < 2 else CRACK_Y - im.height // 2
             part = im.crop((max(0, -ox), max(0, -oy), min(im.width, CELL[0] - ox), min(im.height, CELL[1] - oy)))
             sheet.alpha_composite(part, (c * CELL[0] + max(0, ox), r * CELL[1] + max(0, oy)))
+    if STRICT:
+        # dust half-blended with the green key reads olive: pull it back to brown
+        px = np.array(sheet).astype(int)
+        r, g, b = px[..., 0], px[..., 1], px[..., 2]
+        olive = (px[..., 3] > 0) & (g > r - 18) & (g > b + 25) & (r < 215)
+        px[..., 1] = np.where(olive, np.minimum(g, np.maximum((r * 0.86).astype(int), b)), g)
+        sheet = Image.fromarray(px.astype(np.uint8), "RGBA")
     sheet.save("assets/art/fx/ground_%s.png" % mat)
     print(mat, src, bs)
 

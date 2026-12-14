@@ -110,7 +110,9 @@ func _ready() -> void:
 	# painted ground bursts and waves play over the fighters (cracks stay under)
 	gfx_front = Node2D.new()
 	gfx_front.z_index = 4
-	gfx_front.draw.connect(func(): _draw_gfx(gfx_front, false))
+	gfx_front.draw.connect(func():
+		_draw_gfx(gfx_front, false)
+		_draw_anims(gfx_front))
 	add_child(gfx_front)
 	float_layer = CanvasLayer.new()
 	float_layer.layer = 5
@@ -407,6 +409,7 @@ func start(foe: Dictionary) -> void:
 	arrows.clear()
 	sparks.clear()
 	gfx.clear()
+	anims.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
 	arena_ui = null
@@ -420,6 +423,7 @@ func start(foe: Dictionary) -> void:
 	_bony = false
 	bones.clear()
 	drops.clear()
+	splats.clear()
 	var w0 = Data.S["eq"].get("weapon")
 	if w0 != null:
 		w0.erase("stain")   # a fresh duel starts with a wiped blade
@@ -432,8 +436,10 @@ func start(foe: Dictionary) -> void:
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
 	_build_hills()
-	backdrop = Backdrops.pick()
 	arena_mode = int(e.get("arena", 0)) > 0
+	backdrop = Backdrops.pick(arena_mode)
+	if backdrop.get("arena", false):
+		Backdrops.arena_start()
 	round_no = 1
 	wins_p = 0
 	wins_e = 0
@@ -812,16 +818,19 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var hel := String(hit_by.get("el", ""))
 	if hel != "" and Data.ELEM.has(hel):
 		hcol = Color.WHITE.lerp(Color(Data.ELEM[hel]["c"]), 0.55)
-	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"])
+	# drawn digits: crit gold, else the attacker's element (fire/ice/lightning)
+	var dstyle := "crit" if r["crit"] else (hel if hel in DigitData.ROWS else "normal")
+	_float(tg, txt, Color("#f2b03a") if r["crit"] else hcol, r["crit"], dstyle)
 	var pos := _upos(tg)
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var wfx := _wfx(att)
 	var spc := Treasury.fx_hit(wfx) if wfx != "" else Color("#ffe0c0")
-	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else spc})
 	var ael := String(att.get("el", ""))
 	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
-	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
+	# Yahya's Gemini art: a slash arc across the target, then blood (bones on bosses)
+	var face := float(att["face"])
+	_slash_fx(att, tg, pos, Color(scol))
+	_bleed(tg, pos, face, bool(r["crit"]))
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
@@ -837,6 +846,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
 	var heavy: bool = bool(r["crit"]) or frac > 0.12 or (att == p and (cur_act == "heavy" or combo_now != ""))
 	shake = maxf(shake, (5.0 if r["crit"] else 2.5) + frac * 10.0)
+	if r["crit"] or frac > 0.12:
+		Backdrops.cheer(0.7 if r["crit"] else 0.4)
 	var dir := _dir_to(att, tg)
 	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
 	# Yahya: a skill or move that lands drops the foe to one knee, then he stands
@@ -1176,6 +1187,95 @@ func _ground() -> Dictionary:
 const GFX_CELL := Vector2(76, 56)
 const GFX_CRACK_Y := 44.0
 var gfx: Array = []
+
+## Battle effects painted by Yahya in Gemini: one row of n frames of w x h art
+## pixels (tools/fx_sheet_from_gemini.py), drawn in front of the fighters at
+## k * _sc() screen px per art pixel.
+const FX_SHEETS := {
+	"clash": {"tex": preload("res://assets/art/fx/clash_sparks.png"), "n": 8, "w": 54.0, "h": 54.0, "fps": 20.0, "k": 0.5},
+	# spurts to the right from (ax, ay); flipped for blows from the right
+	"blood": {"tex": preload("res://assets/art/fx/blood_spray.png"), "n": 8, "w": 100.0, "h": 100.0, "fps": 18.0, "k": 0.28, "ax": 12.0, "ay": 47.0},
+	"bones": {"tex": preload("res://assets/art/fx/bone_burst.png"), "n": 8, "w": 60.0, "h": 60.0, "fps": 16.0, "k": 0.35},
+	# white-silver arc, tinted by the attacker's element or weapon effect
+	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.26},
+}
+
+## Blood splats left on the ground (6 painted variants, 66x50, ground line on
+## row 25); they stay under the fighters until the duel ends.
+const SPLAT_TEX := preload("res://assets/art/fx/blood_splats.png")
+const SPLAT_MAX := 10
+var splats: Array = []   # {p, f, fl, t0}
+var anims: Array = []
+
+## Play sheet id at pos; flip/rot give each burst its own look.
+func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0, col := Color.WHITE) -> void:
+	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col})
+
+## The slash arc follows the real blade: it cuts across the target's chest,
+## turned to the way the weapon tip travels just after the blow lands (the
+## damage comes mid-swing, so the next beat of the tip is the cut itself:
+## chop down, rising cut, jump smash, sideways thrust), bulging away from the
+## attacker. Sheet base pose: the blade sweeps DOWN through the arc.
+const SLASH_LOOK := 0.07
+func _slash_fx(att: Dictionary, tg: Dictionary, pos: Vector3, col: Color) -> void:
+	var rig = _rig_of(att)
+	if rig != null and String(rig.kind) == "bow":
+		return
+	var face := float(att["face"])
+	var sk := pos.z * (1.2 if tg["boss"] else 1.0)
+	var at := Vector2(pos.x + randf_range(-2.0, 2.0) * sk, pos.y - randf_range(17.0, 22.0) * sk)
+	var v := Vector2(0.0, 1.0)
+	if rig != null:
+		var a0 := _tip(att)
+		await _wait(SLASH_LOOK)
+		if not is_inside_tree() or _rig_of(att) == null:
+			return
+		var d := _tip(att) - a0
+		if d.length() > 2.0:
+			v = d.normalized()
+		# the target may have been knocked back meanwhile
+		var np := _upos(tg)
+		at += Vector2(np.x - pos.x, np.y - pos.y)
+	var rot := v.angle() - PI * 0.5
+	var fl := face if absf(cos(rot)) < 0.2 else signf(cos(rot)) * face
+	_anim("slash", at, fl, rot, col)
+
+## A blow that draws blood: a spray away from the attacker (dir) and, now and
+## then, a splat on the ground by the target's feet. Bosses spill bones instead.
+func _bleed(tg: Dictionary, pos: Vector3, dir: float, crit: bool) -> void:
+	var chest := Vector2(pos.x, pos.y - 20.0 * pos.z * (1.2 if tg["boss"] else 1.0))
+	if tg["side"] == "e" and bool(tg["boss"]):
+		_anim("bones", chest, -1.0 if randf() < 0.5 else 1.0)
+		return
+	_anim("blood", chest + Vector2(-dir * 2.0 * pos.z / 3.0, 0.0), dir, randf_range(-0.25, 0.25))
+	if crit or randf() < 0.5:
+		var g := Vector2(pos.x + dir * randf_range(4.0, 16.0) * pos.z / 3.0, pos.y + randf_range(-1.0, 2.0))
+		splats.append({"p": g, "f": randi() % 6, "fl": -1.0 if randf() < 0.5 else 1.0, "t0": t})
+		if splats.size() > SPLAT_MAX:
+			splats.pop_front()
+
+func _draw_splats() -> void:
+	var k := _sc() * 0.22
+	for sp in splats:
+		var a := clampf((t - float(sp["t0"])) / 0.25, 0.0, 1.0)
+		draw_set_transform(sp["p"], 0.0, Vector2(k * float(sp["fl"]), k))
+		draw_texture_rect_region(SPLAT_TEX, Rect2(-33.0, -25.0, 66.0, 50.0), Rect2(float(sp["f"]) * 66.0, 0.0, 66.0, 50.0), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
+
+func _draw_anims(ci: CanvasItem) -> void:
+	for a in anims:
+		var sh: Dictionary = FX_SHEETS[a["id"]]
+		var f := int((t - float(a["t0"])) * float(sh["fps"]))
+		if f < 0 or f >= int(sh["n"]):
+			continue
+		var w := float(sh["w"])
+		var h := float(sh["h"])
+		var k := _sc() * float(sh["k"])
+		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(a["fl"]), k))
+		var ax := float(sh.get("ax", w * 0.5))
+		var ay := float(sh.get("ay", h * 0.5))
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
+	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 static var _gfx_cache := {}
 
@@ -2170,15 +2270,11 @@ func _swinging(u: Dictionary) -> bool:
 		return true
 	return String(u.get("st", "")) == "wind"
 
-## A shower of bright sparks where two blades meet, with a ring of steel.
+## A burst of sparks where two blades meet, with a ring of steel.
 func _clash_at(pt: Vector2) -> void:
 	clash_t = t
-	var sc := _sc()
-	for i in 18:
-		var a := randf_range(-PI, 0.0) if i % 3 else randf_range(0.0, PI)
-		var sp := randf_range(1.2, 3.6) * sc / 3.0
-		sparks.append({"p": pt, "v": Vector2(cos(a), sin(a)) * sp, "l": randi_range(12, 26), "c": Color("#fff6c8") if i % 2 else Color("#ffc23a")})
-	_fx_at("burst", pt, {"c": "#fff2b0"})
+	# Yahya's Gemini spark sheet, flipped/turned so no two clashes look alike
+	_anim("clash", pt, -1.0 if randf() < 0.5 else 1.0, (randi() % 4) * PI * 0.5)
 	Sfx.play("block")
 	shake = maxf(shake, 2.0)
 
@@ -2606,9 +2702,14 @@ func _check_end() -> void:
 			wins_p += 1
 		else:
 			wins_e += 1
+		Backdrops.cheer(1.0)
 		if wins_p < ROUNDS_TO_WIN and wins_e < ROUNDS_TO_WIN:
 			_next_round(e["hp"] <= 0)
 			return
+		if e["hp"] <= 0:
+			Backdrops.celebrate()
+		else:
+			Backdrops.foe_wins()
 	over = true
 	e["zones"] = []
 	e["st"] = "recover"
@@ -2798,15 +2899,29 @@ func _upos(u: Dictionary) -> Vector3:
 func _unit_pos(side: String) -> Vector3:
 	return _upos(p if side == "p" else e)
 
-func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> void:
 	var pos := _upos(u)
-	var l := Label.new()
-	l.text = txt
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	l.add_theme_constant_override("outline_size", 7)
+	if not _digit_txt(txt) and _letters_ok(txt):
+		_word_pops(u, txt, col, big)
+		return
+	var l: Control
+	if _digit_txt(txt):
+		# pure numbers use Yahya's drawn digit sprites (assets/art/fx/digits.png)
+		if style == "":
+			style = "crit" if big and txt.ends_with("!") else ("heal" if txt.begins_with("+") else "normal")
+		l = _digits(txt, style, 3.0 if style == "crit" else (2.7 if big else 2.5))
+	elif _letters_ok(txt):
+		# words use Yahya's drawn letters (assets/art/fx/letters.png), tinted
+		l = _letters(txt, col, 1.8 if big else 1.6)
+	else:
+		var lb := Label.new()
+		lb.text = txt
+		lb.add_theme_font_override("font", font)
+		lb.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
+		lb.add_theme_color_override("font_color", col)
+		lb.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+		lb.add_theme_constant_override("outline_size", 7)
+		l = lb
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# each line lives in its own holder so older numbers can be pushed up
 	var hold := Control.new()
@@ -2820,7 +2935,7 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		var key := "fl_" + String(u["side"])
 		var old = get_meta(key, null)
 		if is_instance_valid(old):
-			var ol: Label = old
+			var ol: Control = old
 			if ol.has_meta("tw"):
 				(ol.get_meta("tw") as Tween).kill()
 			var ow := create_tween()
@@ -2837,15 +2952,18 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		st = st.filter(func(o): return is_instance_valid(o))
 		for o in st:
 			var oh: Control = o
-			create_tween().tween_property(oh, "position:y", oh.position.y - 30.0, 0.09).set_ease(Tween.EASE_OUT)
+			create_tween().tween_property(oh, "position:y", oh.position.y - 36.0, 0.09).set_ease(Tween.EASE_OUT)
 		hold.position.x += side * 8.0 * (st.size() % 2)
 		st.append(hold)
 		set_meta(sk, st)
 	float_layer.add_child(hold)
 	# keep the whole line on screen near the edges
-	var lw := l.get_minimum_size().x * 1.2
-	hold.position.x = clampf(hold.position.x, 4.0, maxf(4.0, get_viewport_rect().size.x - lw - 4.0))
-	l.pivot_offset = Vector2(30, 14)
+	var lw := l.get_minimum_size().x
+	if l.has_meta("digits"):
+		# drawn lines sit centred over the fighter instead of starting at it
+		hold.position.x += 30.0 - lw * 0.5
+	hold.position.x = clampf(hold.position.x, 4.0 + lw * 0.15, maxf(4.0, get_viewport_rect().size.x - lw * 1.15 - 4.0))
+	l.pivot_offset = l.get_minimum_size() * 0.5 if l.has_meta("digits") else Vector2(30, 14)
 	var tw := create_tween()
 	l.set_meta("tw", tw)
 	tw.set_parallel(true)
@@ -2861,9 +2979,10 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(1.0)
 	elif big and txt.ends_with("!"):
 		# critical hits: slam in large, shake, then rise and fade
-		l.add_theme_font_size_override("font_size", 42)
-		l.add_theme_constant_override("outline_size", 8)
-		l.add_theme_color_override("font_outline_color", Color("#3a1600"))
+		if l is Label:
+			l.add_theme_font_size_override("font_size", 42)
+			l.add_theme_constant_override("outline_size", 8)
+			l.add_theme_color_override("font_outline_color", Color("#3a1600"))
 		l.scale = Vector2(2.2, 2.2)
 		l.modulate = Color(1.6, 1.4, 1.0)
 		var bx := l.position.x
@@ -2883,6 +3002,150 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
 		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(hold.queue_free)
+
+## Words (status lines, move names) pop out one word at a time from above
+## the fighter's head and fly back in a small arc, away from the foe (Yahya).
+func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+	var pos := _upos(u)
+	var back := -float(u.get("face", 1.0))
+	# one line at a time over each fighter: a new line clears the last one
+	var key := "fw_" + String(u["side"])
+	var olds: Array = get_meta(key, [])
+	for o in olds:
+		if is_instance_valid(o):
+			var oc: Control = o
+			if oc.has_meta("tw"):
+				(oc.get_meta("tw") as Tween).kill()
+			var ow := create_tween()
+			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
+			ow.tween_callback(oc.queue_free)
+	var group: Array = []
+	var head := Vector2((pos.x - scroll) * PS, (pos.y - 36 * pos.z) * PS - 16.0)
+	var vw := get_viewport_rect().size.x
+	var i := 0
+	for w in txt.split(" ", false):
+		var box := _letters(String(w), col, 1.55 if big else 1.35)
+		var bw := box.custom_minimum_size.x
+		# later words start a step higher so they never run into the one before
+		var y0 := head.y - 15.0 * i
+		var hold := Control.new()
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.add_child(box)
+		float_layer.add_child(hold)
+		hold.position = Vector2(clampf(head.x - bw * 0.5, 4.0, maxf(4.0, vw - bw - 4.0)), y0)
+		box.pivot_offset = box.custom_minimum_size * 0.5
+		box.scale = Vector2(0.3, 0.3)
+		hold.modulate.a = 0.0
+		var d := 0.35 * i
+		var x1 := clampf(hold.position.x + back * 70.0, 4.0, maxf(4.0, vw - bw - 4.0))
+		var tw := create_tween()
+		hold.set_meta("tw", tw)
+		tw.set_parallel(true)
+		tw.tween_property(hold, "modulate:a", 1.0, 0.1).set_delay(d)
+		tw.tween_property(box, "scale", Vector2.ONE, 0.16).set_delay(d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# the arc: drift back the whole time, rise then settle a little
+		tw.tween_property(hold, "position:x", x1, 1.0).set_delay(d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 30.0, 0.45).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 16.0, 0.5).set_delay(d + 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(hold, "modulate:a", 0.0, 0.3).set_delay(d + 0.8)
+		tw.chain().tween_callback(hold.queue_free)
+		group.append(hold)
+		i += 1
+	set_meta(key, group)
+
+func _digit_txt(txt: String) -> bool:
+	var body := txt.trim_prefix("+").trim_suffix("!")
+	return body != "" and body.is_valid_int() and not body.begins_with("-")
+
+static var _digit_tex: Texture2D
+
+## A row of drawn digit sprites for txt ("123", "+45", "88!") in one style.
+func _digits(txt: String, style: String, sc: float) -> Control:
+	if _digit_tex == null:
+		_digit_tex = load("res://assets/art/fx/digits.png")
+	var row := maxi(0, DigitData.ROWS.find(style))
+	var bounds: Array = DigitData.BOUNDS[DigitData.ROWS[row]]
+	var c := DigitData.CELL
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_meta("digits", true)
+	var x := 0.0
+	for ch in txt:
+		var gi := DigitData.GLYPHS.find(ch)
+		if gi < 0:
+			continue
+		var bd: Array = bounds[gi]
+		var w := int(bd[1]) - int(bd[0])
+		var at := AtlasTexture.new()
+		at.atlas = _digit_tex
+		at.region = Rect2(gi * c + int(bd[0]), row * c, w, c)
+		var tr := TextureRect.new()
+		tr.texture = at
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.position = Vector2(x, 0)
+		tr.size = Vector2(w, c) * sc
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		box.add_child(tr)
+		# glyphs overlap by one outline pixel so they read as one number
+		x += (w - 1) * sc
+	box.custom_minimum_size = Vector2(x + sc, c * sc)
+	box.size = box.custom_minimum_size
+	return box
+
+static var _letter_tex: Texture2D
+
+func _letters_ok(txt: String) -> bool:
+	for ch in txt.to_upper():
+		if ch != " " and not LetterData.RECTS.has(ch) and not (ch >= "0" and ch <= "9"):
+			return false
+	return true
+
+## A line of drawn letters (white art tinted to col); digits inside words
+## come from the plain digit row so "Shock 18" reads as one line.
+func _letters(txt: String, col: Color, sc: float) -> Control:
+	if _letter_tex == null:
+		_letter_tex = load("res://assets/art/fx/letters.png")
+	if _digit_tex == null:
+		_digit_tex = load("res://assets/art/fx/digits.png")
+	var h := LetterData.H
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_meta("digits", true)
+	box.modulate = Color(col.r, col.g, col.b).lerp(Color.WHITE, 0.15)
+	var x := 0.0
+	for ch in txt.to_upper():
+		if ch == " ":
+			x += 4 * sc
+			continue
+		var at := AtlasTexture.new()
+		var w := 0
+		if ch >= "0" and ch <= "9":
+			var gi := DigitData.GLYPHS.find(ch)
+			var bd: Array = DigitData.BOUNDS["normal"][gi]
+			w = int(bd[1]) - int(bd[0])
+			at.atlas = _digit_tex
+			# digit ink starts 3 px down its 16 px cell; letters start at the top
+			at.region = Rect2(gi * DigitData.CELL + int(bd[0]), 3, w, h)
+		else:
+			var rc: Array = LetterData.RECTS[ch]
+			w = int(rc[1])
+			at.atlas = _letter_tex
+			at.region = Rect2(int(rc[0]), 0, w, h)
+		var tr := TextureRect.new()
+		tr.texture = at
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.position = Vector2(x, 0)
+		tr.size = Vector2(w, h) * sc
+		box.add_child(tr)
+		x += (w - 1) * sc
+	box.custom_minimum_size = Vector2(x + sc, h * sc)
+	box.size = box.custom_minimum_size
+	return box
 
 func _has_digit(txt: String) -> bool:
 	for ch in txt:
@@ -2927,6 +3190,12 @@ func _process(delta: float) -> void:
 		arena_ui.queue_redraw()
 	if arena_mode and not over and not round_break and t >= fight_at and t - fight_at > ROUND_T:
 		_round_timeout()
+	if arena_mode and backdrop.get("arena", false) and not over:
+		# the stands fill as the duel goes on (Yahya): people walk in at the
+		# start, half full by round 2, packed for the deciding round
+		var fr := clampf((t - fight_at) / ROUND_T, 0.0, 1.0)
+		var r := clampi(round_no, 1, 3) - 1
+		Backdrops.set_crowd(lerpf([0.15, 0.5, 0.85][r], [0.5, 0.85, 1.0][r], fr))
 	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
@@ -3028,6 +3297,7 @@ func _process(delta: float) -> void:
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
+		# how the weapon tip moved this frame (the slash arc follows it)
 	if not over and not round_break:
 		_clash_tick()
 	for sp in sparks:
@@ -3036,6 +3306,7 @@ func _process(delta: float) -> void:
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
 	gfx = gfx.filter(func(x): return t - float(x["t0"]) < 6.0 / float(x["fps"]))
+	anims = anims.filter(func(x): return t - float(x["t0"]) < float(FX_SHEETS[x["id"]]["n"]) / float(FX_SHEETS[x["id"]]["fps"]))
 	gfx_front.queue_redraw()
 	_drip_tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
@@ -3047,20 +3318,26 @@ func _draw() -> void:
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := GY
-	# the backdrop repeats across the wide arena, every other copy mirrored so
-	# the seams match
-	var i0 := int(floor(scroll / w)) - 1
-	for i in range(i0, i0 + 3):
-		if i % 2 == 0:
-			draw_set_transform(Vector2(i * w, 0.0))
-		else:
-			draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
-		if e.get("boss", false):
-			_draw_dungeon(w, h, gy)
-		else:
-			_draw_field(w, h, gy)
+	# a painted backdrop lives in world space: layers at their own depth,
+	# flickering lights, weather and birds (Backdrops.draw_world)
+	if not e.get("boss", false) and not backdrop.is_empty():
+		Backdrops.draw_world(self, backdrop, w, h, gy, t, scroll)
+	else:
+		# the backdrop repeats across the wide arena, every other copy mirrored so
+		# the seams match
+		var i0 := int(floor(scroll / w)) - 1
+		for i in range(i0, i0 + 3):
+			if i % 2 == 0:
+				draw_set_transform(Vector2(i * w, 0.0))
+			else:
+				draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
+			if e.get("boss", false):
+				_draw_dungeon(w, h, gy)
+			else:
+				_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
 	# blood is always behind the fighters and their effects (Yahya)
+	_draw_splats()
 	_draw_puddles()
 	_paint_drops()
 	_draw_bones()
