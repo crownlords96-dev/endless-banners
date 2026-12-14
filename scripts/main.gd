@@ -8360,7 +8360,7 @@ func _autotest(shots: bool) -> void:
 	var wk_cls = Data.S["cls"]
 	var wk_sword = Data.S.get("sword", "")
 	Data.S["cls"] = "infantry"   # a sword shows the wear best
-	Data.S["sword"] = "dawn"     # it has drawn state pictures
+	Data.S["sword"] = "glacier"  # it has drawn state pictures (Gemini art)
 	for wv in [[0, false, "12f_weapon_broken", ""], [30, false, "12g_weapon_worn", ""], [100, true, "12h_weapon_gleam", ""],
 			[100, false, "12i_weapon_blood", "blood"], [100, false, "12j_weapon_bones", "bones"]]:
 		var ew: Dictionary = Data.S["eq"]["weapon"]
