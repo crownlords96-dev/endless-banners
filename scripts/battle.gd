@@ -432,8 +432,10 @@ func start(foe: Dictionary) -> void:
 	e["face"] = -1.0
 	e["cd_until"] = t + 1.1
 	_build_hills()
-	backdrop = Backdrops.pick()
 	arena_mode = int(e.get("arena", 0)) > 0
+	backdrop = Backdrops.pick(arena_mode)
+	if backdrop.get("arena", false):
+		Backdrops.arena_start()
 	round_no = 1
 	wins_p = 0
 	wins_e = 0
@@ -837,6 +839,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
 	var heavy: bool = bool(r["crit"]) or frac > 0.12 or (att == p and (cur_act == "heavy" or combo_now != ""))
 	shake = maxf(shake, (5.0 if r["crit"] else 2.5) + frac * 10.0)
+	if r["crit"] or frac > 0.12:
+		Backdrops.cheer(0.7 if r["crit"] else 0.4)
 	var dir := _dir_to(att, tg)
 	punch = Vector2(dir * (3.0 if heavy else 1.2), 0.0)
 	# Yahya: a skill or move that lands drops the foe to one knee, then he stands
@@ -2606,9 +2610,14 @@ func _check_end() -> void:
 			wins_p += 1
 		else:
 			wins_e += 1
+		Backdrops.cheer(1.0)
 		if wins_p < ROUNDS_TO_WIN and wins_e < ROUNDS_TO_WIN:
 			_next_round(e["hp"] <= 0)
 			return
+		if e["hp"] <= 0:
+			Backdrops.celebrate()
+		else:
+			Backdrops.foe_wins()
 	over = true
 	e["zones"] = []
 	e["st"] = "recover"
@@ -2927,6 +2936,12 @@ func _process(delta: float) -> void:
 		arena_ui.queue_redraw()
 	if arena_mode and not over and not round_break and t >= fight_at and t - fight_at > ROUND_T:
 		_round_timeout()
+	if arena_mode and backdrop.get("arena", false) and not over:
+		# the stands fill as the duel goes on (Yahya): people walk in at the
+		# start, half full by round 2, packed for the deciding round
+		var fr := clampf((t - fight_at) / ROUND_T, 0.0, 1.0)
+		var r := clampi(round_no, 1, 3) - 1
+		Backdrops.set_crowd(lerpf([0.15, 0.5, 0.85][r], [0.5, 0.85, 1.0][r], fr))
 	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
 		_hero_tick(delta)
 		_foe_tick(delta)
@@ -3047,18 +3062,23 @@ func _draw() -> void:
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := GY
-	# the backdrop repeats across the wide arena, every other copy mirrored so
-	# the seams match
-	var i0 := int(floor(scroll / w)) - 1
-	for i in range(i0, i0 + 3):
-		if i % 2 == 0:
-			draw_set_transform(Vector2(i * w, 0.0))
-		else:
-			draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
-		if e.get("boss", false):
-			_draw_dungeon(w, h, gy)
-		else:
-			_draw_field(w, h, gy)
+	# a painted backdrop lives in world space: layers at their own depth,
+	# flickering lights, weather and birds (Backdrops.draw_world)
+	if not e.get("boss", false) and not backdrop.is_empty():
+		Backdrops.draw_world(self, backdrop, w, h, gy, t, scroll)
+	else:
+		# the backdrop repeats across the wide arena, every other copy mirrored so
+		# the seams match
+		var i0 := int(floor(scroll / w)) - 1
+		for i in range(i0, i0 + 3):
+			if i % 2 == 0:
+				draw_set_transform(Vector2(i * w, 0.0))
+			else:
+				draw_set_transform(Vector2((i + 1) * w, 0.0), 0.0, Vector2(-1.0, 1.0))
+			if e.get("boss", false):
+				_draw_dungeon(w, h, gy)
+			else:
+				_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
 	# blood is always behind the fighters and their effects (Yahya)
 	_draw_puddles()
