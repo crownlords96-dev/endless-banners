@@ -24,7 +24,7 @@ var only: Array = []         # tutorial: when set, only these controls (and the 
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
-const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide"}
+const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
 
 func _ready() -> void:
 	font = load("res://assets/fonts/pixelify.woff2")
@@ -97,6 +97,10 @@ func buttons() -> Array:
 	# the slide: low and left of Strike, near the thumb
 	var sa := deg_to_rad(146.0)
 	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
+	# the jump (Moves.JUMP): swords and bows, once learned; left of Slide and Heavy
+	if _has_jump():
+		var ja := deg_to_rad(168.0)
+		list.append({"a": "jump", "c": _place("jump", c + Vector2(cos(ja), sin(ja)) * 172.0), "r": 25.0})
 	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
 	# Yahya: the menu button sits at the top centre, under the two health bars;
 	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
@@ -104,6 +108,11 @@ func buttons() -> Array:
 	if not only.is_empty() and not editing:
 		return list.filter(func(b): return String(b["a"]) in only or String(b["a"]) == "retreat")
 	return list
+
+func _has_jump() -> bool:
+	if editing or battle == null:
+		return Moves.jump_cls(String(_pd().get("cls", "")))
+	return Moves.has_jump()
 
 func _stick_on() -> bool:
 	return only.is_empty() or editing or "stick" in only
@@ -122,6 +131,8 @@ func _icon_for(a: String) -> Texture2D:
 		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
 		path = "res://assets/icons/pause.png"
+	elif a == "jump":
+		path = "res://assets/art/moves/jump.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
@@ -143,6 +154,8 @@ func _label(a: String) -> String:
 	var p: Dictionary = _pd()
 	if a == "m1" or a == "m2":
 		return String(Moves.find(_move_id(a)).get("n", ""))
+	if a == "strike" and not editing and battle != null and bool(battle.call("airborne")):
+		return Moves.jump_attack_name(String(p["cls"]))
 	if a == "skill":
 		return Data.CL[String(p["cls"])]["sk"]
 	if a == "skill2":
@@ -391,6 +404,9 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		"slide":
 			edge = Color(0.26, 0.2, 0.08)
 			mid = Color(0.66, 0.54, 0.26)
+		"jump":
+			edge = Color(0.12, 0.16, 0.3)
+			mid = Color(0.36, 0.5, 0.82)
 		"potion":
 			edge = Color(0.1, 0.22, 0.08)
 			mid = Color(0.32, 0.55, 0.2)

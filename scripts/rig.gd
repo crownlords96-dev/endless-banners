@@ -906,6 +906,10 @@ func pose(a: String, k: float, time: float) -> void:
 			var r3 := _slide(clampf(k, 0.0, 1.0), time)
 			dx = r3.x
 			lift = r3.y
+		"jump":
+			var rj := _jump(clampf(k, 0.0, 1.0), time)
+			lean = rj.x
+			lift = rj.y
 		_:
 			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
@@ -914,6 +918,71 @@ func pose(a: String, k: float, time: float) -> void:
 var _lean := 0.0
 var _dx := 0.0
 var _lift := 0.0
+
+# ---------------- the jump (swords and bows, Moves.JUMP) ----------------
+## k 0..1 over the whole jump: crouch, spring up, tuck in the air, land in a
+## crouch and stand. battle moves the fighter along the ground meanwhile.
+## jump_atk is set by battle before each pose: -1 = no air attack, else the
+## attack's own progress 0..1 (a sword cuts down from over the head, a bow
+## draws and looses in mid-air).
+const JUMP_UP := Vector2(0.14, 0.86)   # take-off and touch-down k
+const JUMP_H := 70.0                    # rig px at the top of the arc
+var jump_atk := -1.0
+
+static func jump_lift(k: float) -> float:
+	if k <= JUMP_UP.x or k >= JUMP_UP.y:
+		return 0.0
+	var u := (k - JUMP_UP.x) / (JUMP_UP.y - JUMP_UP.x)
+	# a quick rise, a short hang at the top, a slightly faster fall
+	if u < 0.5:
+		return JUMP_H * (1.0 - pow(1.0 - u / 0.5, 2.0))
+	return JUMP_H * (1.0 - pow((u - 0.5) / 0.5, 2.2))
+
+## Returns (lean, lift).
+func _jump(k: float, time: float) -> Vector2:
+	var crouch := 0.0
+	if k < JUMP_UP.x:
+		crouch = sin(k / JUMP_UP.x * PI * 0.5)           # sink, then spring
+	elif k > JUMP_UP.y:
+		crouch = sin((1.0 - (k - JUMP_UP.y) / (1.0 - JUMP_UP.y)) * PI * 0.5)  # land, rise
+	var air := 0.0
+	if k > JUMP_UP.x and k < JUMP_UP.y:
+		air = sin((k - JUMP_UP.x) / (JUMP_UP.y - JUMP_UP.x) * PI)
+	var lean := 0.18 * crouch + 0.08 * air
+	_arms_idle(0.0, 0.0)
+	var atk := jump_atk
+	if atk >= 0.0 and atk <= 1.0:
+		if kind == "bow":
+			_bow_shot(atk)
+			lean = _lean * 0.6 + 0.05 * air
+		else:
+			# the jump smash's arms: blade over the head, then down and through
+			var wind := clampf(atk / 0.35, 0.0, 1.0)
+			var hit := clampf((atk - 0.35) / 0.25, 0.0, 1.0)
+			var back := clampf((atk - 0.8) / 0.2, 0.0, 1.0)
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.1, wind), -0.5, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.2, wind), -0.05, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -4.2, wind), -0.7, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.75 if parts.has("shield") else -0.9)
+			lean += 0.4 * hit * (1.0 - back)
+	elif kind != "bow" and air > 0.0:
+		# the free jump: the blade lifts a little, ready to cut
+		_a("uarm_f", lerpf(-0.3, -1.2, air))
+		_a("farm_f", lerpf(-1.0, -0.7, air))
+		_w("weapon", lerpf(-2.1, -2.9, air))
+		_a("uarm_b", lerpf(0.0, -0.8, air))
+	# legs: crouched on the ground, tucked up in the air
+	_a("thigh_f", -0.12 - 1.0 * crouch - 0.9 * air - lean)
+	_a("shin_f", 0.12 + 1.3 * crouch + 1.3 * air)
+	_a("thigh_b", 0.14 + 0.45 * crouch - 0.1 * air - lean)
+	_a("shin_b", 0.05 + 1.1 * crouch + 1.2 * air)
+	_a("head", 0.06 * crouch - 0.05 * air)
+	_a("cape", 0.15 + 0.5 * air + 0.04 * sin(time * 9.0))
+	return Vector2(lean, jump_lift(k))
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers

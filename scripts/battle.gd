@@ -83,7 +83,10 @@ const SPEED := 62.0       # hero walk speed, game pixels per second
 const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
-const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2}
+const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2, "jump": 1.4}
+const JUMP_T := 0.9       # the whole jump, crouch to stand (Rig.JUMP_UP = take-off, touch-down)
+const JUMP_DIST := 40.0   # game pixels at scale 1 travelled through the air
+const AIR_ATK_T := 0.34   # an air attack's own animation (sword cut, or bow draw and loose)
 const SLIDE_T := 0.55     # the slide pose; the body travels for most of it
 const SLIDE_DIST := 64.0  # game pixels at scale 1
 const COST := {"heavy": 2, "skill": 4, "skill2": 5}
@@ -492,6 +495,8 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["dead"] = -1.0
 	o["kd"] = -100.0
 	o["slide_t"] = -100.0
+	o["jump_t"] = -100.0
+	o["jatk"] = -100.0      # when Strike was pressed in the air (-100 = not yet)
 	o["inv_until"] = -1.0
 	o["kd_d"] = 1.0
 	o["hits"] = 0
@@ -603,9 +608,14 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if a == "strike" and airborne():
+		# Strike in the air: one air attack per jump
+		return not over and p["hp"] > 0 and e["hp"] > 0 and float(p["jatk"]) < 0.0
 	if busy or over or p.is_empty() or p["hp"] <= 0 or e["hp"] <= 0:
 		return false
 	if float(p["cool"].get(a, 0.0)) > t:
+		return false
+	if a == "jump" and not Moves.has_jump():
 		return false
 	if a == "skill2" and String(p.get("cls2", "")) == "":
 		return false
@@ -1451,6 +1461,12 @@ func do_turn(act: String) -> void:
 		return
 	if act == "slide":
 		await _slide()
+		return
+	if act == "jump":
+		await _jump()
+		return
+	if act == "strike" and airborne():
+		_air_attack()
 		return
 	busy = true
 	turn_no += 1
@@ -2803,6 +2819,101 @@ func _slide_shot() -> void:
 	if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 6.0:
 		_impact(e, _dmg(p, e, 0.7, false))
 
+## The jump (Moves.JUMP, swords and bows only): crouch, leap the way the
+## stick points (else at the foe), blows along the ground pass under. Strike
+## in the air = one air attack (_air_attack), resolved here as it plays.
+func _jump() -> void:
+	busy = true
+	p["cool"]["jump"] = t + float(CD["jump"]) * wounds.slow(p)
+	var sc := _sc()
+	var dir := _dir_to(p, e)
+	var go := dir
+	var vy := 0.0
+	var pv = pad.get("vec") if pad != null else null
+	if pv is Vector2:
+		if absf((pv as Vector2).x) > 0.2:
+			go = signf((pv as Vector2).x)
+		vy = (pv as Vector2).y
+	p["face"] = go
+	p["jump_t"] = t
+	p["jatk"] = -100.0
+	p["inv_until"] = t + JUMP_T * Rig.JUMP_UP.y
+	Sfx.play("dodge")
+	await _wait(JUMP_T * Rig.JUMP_UP.x)
+	if p["hp"] <= 0:
+		busy = false
+		return
+	_dust(p, 1.0, 5)
+	_dust(p, -1.0, 5)
+	# through the air; over the foe is allowed, landing inside him is not
+	var ex := float(e["x"])
+	var tx := float(p["x"]) + go * JUMP_DIST * sc
+	if e["hp"] > 0 and absf(tx - ex) < 14.0 * sc:
+		var side := signf(tx - ex)
+		if side == 0.0:
+			side = -go
+		tx = ex + side * 14.0 * sc
+	var to := _clamp_pos(Vector2(tx, float(p["y"]) + vy * 10.0))
+	_move_to(p, to, JUMP_T * (Rig.JUMP_UP.y - Rig.JUMP_UP.x))
+	var hit_done := false
+	var landed := false
+	while true:
+		var jk := (t - float(p["jump_t"])) / JUMP_T
+		var ja := float(p["jatk"])
+		if not hit_done and ja >= 0.0 and t - ja >= AIR_ATK_T * (0.6 if Moves.jump_bow(String(p["cls"])) else 0.5):
+			hit_done = true
+			_air_hit()
+		if not landed and jk >= Rig.JUMP_UP.y:
+			landed = true
+			Sfx.play("drop")
+			_dust(p, 1.0, 5)
+			_dust(p, -1.0, 5)
+			shake = maxf(shake, 2.0)
+		if jk >= 1.0 and (ja < 0.0 or hit_done):
+			break
+		if over or p["hp"] <= 0:
+			break
+		await get_tree().process_frame
+	busy = false
+
+## In the air, between take-off and touch-down.
+func airborne() -> bool:
+	if p.is_empty():
+		return false
+	var jk := (t - float(p.get("jump_t", -100.0))) / JUMP_T
+	return jk > Rig.JUMP_UP.x and jk < Rig.JUMP_UP.y - 0.06
+
+## Strike pressed in the air: the cut or the shot starts now, _jump lands it.
+func _air_attack() -> void:
+	p["jatk"] = t
+	p["face"] = _dir_to(p, e)
+	if not Moves.jump_bow(String(p["cls"])):
+		Sfx.play(_swing(p))
+	changed.emit()
+
+## The air attack lands: a sword cuts what is in reach below, a bow looses an
+## arrow from up high (it reaches a little deeper than one shot from the ground).
+func _air_hit() -> void:
+	if e["hp"] <= 0 or p["hp"] <= 0:
+		return
+	var cls := String(p["cls"])
+	var mult := Moves.jump_mult(cls)
+	var word := Moves.jump_attack_name(cls)
+	if Moves.jump_bow(cls):
+		var dir := _dir_to(p, e)
+		p["face"] = dir
+		var from := _tip(p)
+		var pt := _upos(e)
+		arrows.append({"a": from, "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+		Sfx.play("bow")
+		await _wait(0.2)
+		if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 8.0:
+			_impact(e, _dmg(p, e, mult, false), word)
+		return
+	if _in_reach(p, e, _reach(p) * 1.2):
+		_impact(e, _dmg(p, e, mult, false), word)
+		shake = maxf(shake, 5.0)
+
 ## Shooters' charged shot: hold the drawn bow while Heavy is held (0.35 s at
 ## least, 1.2 s for a full draw). Returns the charge, 0..1.
 const CHARGE_FULL := 1.2
@@ -2874,8 +2985,14 @@ func _bot() -> Vector2:
 					do_turn("guard")
 				return Vector2(-dir * 0.5, vy).normalized()
 		return Vector2.ZERO
+	# the jump (Moves.JUMP): strike at the top of a jump; jump now and then
+	if airborne() and can_act("strike") and t - float(p["jump_t"]) > JUMP_T * 0.3:
+		do_turn("strike")
 	if not busy:
 		var inr := _in_reach(p, e, _reach(p))
+		if can_act("jump") and (inr or String(p["cls"]) == "shooters") and randf() < 0.02:
+			do_turn("jump")
+			return Vector2.ZERO
 		var bm := ""
 		for ma in ["m2", "m1"]:
 			if can_act(ma) and (inr or _move_far(move_of(ma))):
@@ -3263,6 +3380,16 @@ func _process(delta: float) -> void:
 			dy += mo.y
 			if String(mp["n"]) == "spin" and mo == Vector2.ZERO and not s.has_method("move_pose") and int(mk * 10.0) % 2 == 1:
 				fl = not fl
+		elif t - float(u.get("jump_t", -100.0)) < JUMP_T or (float(u.get("jatk", -100.0)) >= 0.0 and t - float(u["jatk"]) < AIR_ATK_T and t - float(u["jump_t"]) < JUMP_T + AIR_ATK_T):
+			# the jump (Moves.JUMP), with its air attack when Strike was pressed up there
+			var jk := minf(1.0, (t - float(u["jump_t"])) / JUMP_T)
+			var ja := float(u.get("jatk", -100.0))
+			var rg = s.get("rig")
+			if rg != null:
+				rg.set("jump_atk", (t - ja) / AIR_ATK_T if ja >= 0.0 and t - ja < AIR_ATK_T else -1.0)
+			s.pose("jump", jk, t)
+			if not s.has_rig():
+				dy -= Rig.jump_lift(jk) / Rig.JUMP_H * 14.0 * sc
 		elif t - float(u["slide_t"]) < SLIDE_T:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
