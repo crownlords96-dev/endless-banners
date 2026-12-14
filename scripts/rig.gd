@@ -58,6 +58,8 @@ var _wrist := 0.6     # how far the wrist bends this pose
 var _wt := {}        # held items: wanted world angle
 ## side (profile, battle) or front / back (village walk views, see _pose_fb)
 var view := "side"
+var rig_id := ""      # the RigData id this rig was built from
+var plant_pal: Array = []   # emote weapon-plant burst colours (Emotes.plant_pal); empty = gold
 ## the RigData id this rig was built from
 var rig_name := ""
 var _sy := {}        # front/back views: part -> height scale (foreshortening)
@@ -67,6 +69,9 @@ var _drop := {}      # dropped items: name -> [u 0..1, ground x, rotation, squas
 var _clang := 0.0    # parry flash 0..1 at _clang_pt
 var _clang_pt := Vector2.ZERO
 var _clang_node: Node2D
+var _glow_back: Node2D   # additive light behind the body
+var _glow_front: Node2D  # additive light over the body
+var _back_node: Node2D   # drawn behind the body (emote props, dragon shadow)
 
 static func has_rig(id: String) -> bool:
 	return RigData.RIGS.has(id) and ResourceLoader.exists("res://assets/art/rigs/%s.png" % id)
@@ -136,6 +141,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		c.queue_free()
 	parts.clear()
 	order.clear()
+	rig_id = id
+	_clipped = false
+	_palm_full.clear()
+	_cols.clear()
+	_drum_fit = []
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
@@ -224,9 +234,27 @@ func build(id: String, tex: Texture2D = null) -> void:
 		_smoke.draw.connect(_draw_smoke)
 		_cut_hands(id, tex)
 	_add_smear()
+	_back_node = Node2D.new()
+	add_child(_back_node)
+	move_child(_back_node, 0)
+	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_back_node.draw.connect(_draw_back)
+	# additive light layers (emote lighting): one behind everything, one on top
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_back = Node2D.new()
+	_glow_back.material = add_mat
+	add_child(_glow_back)
+	move_child(_glow_back, 0)
+	_glow_back.draw.connect(_draw_glow_back)
+	_glow_front = Node2D.new()
+	_glow_front.material = add_mat
 	_clang_node = Node2D.new()
+	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_clang_node)
 	_clang_node.draw.connect(_draw_clang)
+	add_child(_glow_front)
+	_glow_front.draw.connect(_draw_glow_front)
 
 ## The motion smear follows the held weapon (not bows or potions).
 func _add_smear() -> void:
@@ -739,6 +767,8 @@ func pose(a: String, k: float, time: float) -> void:
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
+	_palms(false)
+	_unclip()
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -752,6 +782,9 @@ func pose(a: String, k: float, time: float) -> void:
 	_push = Vector2.ZERO
 	_sky = -1.0
 	_quake = -1.0
+	_coin_on = false
+	_emo_id = ""
+	_stuck = false
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -1025,6 +1058,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_tk = -1.0
 	_snap = 0.0
 	_roll_hands(0.0, 0.0)
+	_palms(false)
+	_unclip()
 	_flex(0.0)
 	for n in ang:
 		ang[n] = 0.0
@@ -1038,6 +1073,9 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_push = Vector2.ZERO
 	_sky = -1.0
 	_quake = -1.0
+	_coin_on = false
+	_emo_id = ""
+	_stuck = false
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -1074,6 +1112,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
+		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
+			var re := _emote(m.substr(6), k, time)
+			dx = re.x
+			lift = re.y
 		"win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored":
 			if sig != "" or not WIN.has(m.substr(4)):
 				pose("cheer", 0.0, time)
@@ -1307,9 +1349,19 @@ func _place(dx: float, lift: float) -> void:
 		s.scale = Vector2.ONE
 	for n in _drop:
 		_place_drop(n, _drop[n])
+	if _stuck:
+		_place_stuck()
+		if _emo_id in ["banner", "drum", "dragon"]:
+			_shield_aside()
+	_shield_back(_stuck and _emo_id in ["minstrel", "taunt"])
 	_flow_tick()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
+	if _back_node != null:
+		_back_node.queue_redraw()
+	if _glow_back != null:
+		_glow_back.queue_redraw()
+		_glow_front.queue_redraw()
 	if _layer != null:
 		_layer.queue_redraw()
 	if _smoke != null:
@@ -2811,6 +2863,9 @@ func _win(cls: String, k: float, time: float) -> Vector2:
 ## The victory's own effects: the arrow climbing into the sky and its burst,
 ## the hammer's quake ring and flying stones.
 func _draw_win_fx() -> void:
+	_draw_coins()
+	if _emo_id != "":
+		_draw_emote_fx()
 	if _sky >= 0.0 and parts.has("weapon"):
 		var s: Sprite2D = parts["weapon"]["spr"]
 		var top := s.position + _win_aim * 300.0 * size
@@ -2851,6 +2906,1326 @@ func _draw_win_fx() -> void:
 			var p2 := Vector2(hit.x, gy) + d2 * sp * g2 * 1.6 + Vector2(0.0, 260.0 * g2 * g2 * size)
 			var gs := (7.0 + 3.0 * float(i % 2)) * size
 			_clang_node.draw_rect(Rect2(p2 - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), Color(0.45, 0.36, 0.26, c2))
+
+
+# ---------------- collectible victory emotes ----------------
+## Original victory emotes won as daily / level rewards (Yahya, Dec 13; ideas
+## from his emote sheet, made our own). The weapon is stuck in the ground
+## ahead (STUCK) so both hands are free. k loops 0..1 over EMOTE_T seconds.
+## Rows: [k] + a body row without dx (torso, head, uarm_f, farm_f, uarm_b,
+## farm_b, thigh_f, shin_f, thigh_b, shin_b, lift; see _body_row).
+const EMOTE_T := {"shrug": 2.2, "flex": 2.0, "coins": 2.6, "dust": 2.4, "herald": 2.4,
+	"minstrel": 2.4, "taunt": 2.4, "banner": 2.6, "drum": 2.6, "dragon": 3.0}
+const EMOTES := {
+	# Shrug of Kings: open palms up, shoulders raised, laughing (Yahya: open
+	# fingers and a laugh); the shoulders shake with the laugh
+	"shrug": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, -0.1, -0.3, 0.05, -2.2, 0.2, -2.1, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.22, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.28, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.34, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.4, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.46, -0.14, -0.42, 0.08, -2.3, 0.24, -2.2, -0.12, 0.08, 0.12, 0.05, 7.0],
+		[0.52, -0.08, -0.26, 0.04, -2.15, 0.2, -2.05, -0.12, 0.08, 0.12, 0.05, 3.0],
+		[0.6, -0.1, -0.3, 0.05, -2.2, 0.2, -2.1, -0.12, 0.08, 0.12, 0.05, 4.0],
+		[0.74, -0.03, 0.05, -0.1, -0.6, 0.15, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Iron Flex: the near arm curls up, fist on the hip, chest out, twice
+	"flex": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, -0.12, -0.15, -1.6, -2.4, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 0.0],
+		[0.3, -0.08, -0.1, -1.45, -1.8, 0.4, -1.9, -0.25, 0.15, 0.2, 0.1, 0.0],
+		[0.45, -0.15, -0.2, -1.65, -2.55, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[0.8, -0.14, -0.18, -1.62, -2.5, 0.4, -1.9, -0.25, 0.1, 0.2, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Coin Shower: a hand to the purse, then gold thrown high three times
+	"coins": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.1, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.2, -0.1, -0.2, -2.9, -0.2, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 4.0],
+		[0.3, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.4, -0.1, -0.2, -2.9, -0.2, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 4.0],
+		[0.5, 0.08, 0.12, 0.3, -1.5, 0.4, -1.9, -0.2, 0.2, 0.15, 0.1, 0.0],
+		[0.6, -0.12, -0.25, -3.0, -0.15, 0.4, -1.9, -0.2, 0.05, 0.15, 0.05, 6.0],
+		[0.9, -0.06, -0.2, -2.6, -0.4, 0.4, -1.9, -0.18, 0.1, 0.13, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.4, -1.9, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Dust Off (Yahya): a dip, the arm folds, open hand high on the chest, one
+	# wipe down to the waist leaning into it, a flick with a little hop, then
+	# chest out with the other fist on the hip
+	"dust": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.08, 0.08, 0.1, -0.2, -1.6, 0.25, -0.6, -0.2, 0.25, 0.18, 0.2, -3.0],
+		[0.17, 0.0, 0.16, -0.45, -2.75, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 1.0],
+		[0.3, -0.02, 0.2, -0.42, -2.8, 0.2, -0.5, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.36, 0.06, 0.22, -0.38, -2.6, 0.28, -0.6, -0.2, 0.2, 0.16, 0.15, -1.5],
+		[0.52, 0.12, 0.26, 0.12, -1.8, 0.35, -0.7, -0.28, 0.22, 0.2, 0.15, -1.5],
+		[0.6, -0.04, -0.1, -0.5, -0.4, 0.3, -0.6, -0.18, 0.1, 0.12, 0.05, 4.0],
+		[0.66, -0.06, -0.15, -0.3, -0.4, 0.4, -1.2, -0.2, 0.2, 0.15, 0.15, -1.0],
+		[0.76, -0.15, -0.28, 0.05, -0.35, 0.5, -2.0, -0.18, 0.1, 0.14, 0.05, 1.0],
+		[0.9, -0.13, -0.24, 0.0, -0.4, 0.5, -2.0, -0.16, 0.1, 0.13, 0.05, 0.5],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Herald's Point: point at the fallen foe, hand on hip, then at the sky
+	"herald": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.15, 0.06, 0.1, -1.35, -0.05, 0.5, -2.0, -0.42, 0.15, 0.22, 0.05, 0.0],
+		[0.45, 0.07, 0.12, -1.3, -0.05, 0.5, -2.0, -0.42, 0.15, 0.22, 0.05, 0.0],
+		[0.6, -0.12, -0.32, -2.75, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
+		[0.85, -0.12, -0.3, -2.7, -0.1, 0.5, -2.0, -0.35, 0.12, 0.2, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Minstrel Step: knee lifts left and right with swinging arms, a flourish
+	"minstrel": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.08, -0.05, -0.8, -1.4, 0.5, -1.6, -1.2, 1.4, 0.15, 0.05, 4.0],
+		[0.24, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.36, 0.04, 0.08, 0.45, -1.2, -0.7, -1.4, -0.05, 0.05, -0.9, 1.4, 4.0],
+		[0.48, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.6, -0.08, -0.05, -0.8, -1.4, 0.5, -1.6, -1.2, 1.4, 0.15, 0.05, 4.0],
+		[0.72, -0.02, 0.05, -0.2, -1.0, 0.2, -1.0, -0.15, 0.1, 0.12, 0.05, 0.0],
+		[0.86, -0.12, -0.25, -2.5, -0.6, 0.6, -0.5, -0.35, 0.1, 0.3, 0.05, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Arena Taunt: both hands beckon the crowd three times, knee up, stamp
+	"taunt": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.22, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.32, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.42, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.52, -0.1, -0.1, -1.7, -0.25, -1.5, -0.3, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.62, -0.12, -0.12, -1.6, -1.9, -1.4, -1.9, -0.3, 0.1, 0.2, 0.05, 0.0],
+		[0.72, -0.08, -0.05, -2.2, -0.6, -2.0, -0.6, -0.8, 0.9, 0.15, 0.05, 4.0],
+		[0.8, -0.05, 0.05, -2.4, -0.4, -2.2, -0.4, -0.3, 0.1, 0.18, 0.05, 0.0],
+		[0.92, -0.14, -0.2, -2.5, -0.3, -2.3, -0.3, -0.3, 0.1, 0.18, 0.05, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Banner Wave: both hands on the pole (top hand high, low hand at the
+	# chest), raised, swept forward and back twice, then held up proud
+	"banner": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.12, 0.06, 0.06, -1.2, -0.7, -0.4, -1.1, -0.25, 0.25, 0.2, 0.2, -2.0],
+		[0.24, -0.08, -0.15, -2.7, -0.15, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 2.0],
+		[0.36, 0.02, -0.05, -2.2, -0.35, -0.6, -1.2, -0.32, 0.14, 0.24, 0.08, 0.0],
+		[0.48, -0.18, -0.12, -2.8, 0.05, -0.85, -1.35, -0.28, 0.08, 0.26, 0.04, 1.0],
+		[0.6, 0.02, -0.05, -2.2, -0.35, -0.6, -1.2, -0.32, 0.14, 0.24, 0.08, 0.0],
+		[0.72, -0.18, -0.12, -2.8, 0.05, -0.85, -1.35, -0.28, 0.08, 0.26, 0.04, 1.0],
+		[0.84, -0.1, -0.2, -2.75, -0.12, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 1.5],
+		[0.92, -0.1, -0.2, -2.75, -0.12, -0.75, -1.3, -0.3, 0.1, 0.25, 0.05, 1.5],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# War Drum: a drum at the belt, struck left-right-left-right, then BOOM
+	"drum": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.1, 0.02, 0.1, -0.7, -2.2, -0.3, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.15, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.175, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.3, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.325, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.45, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.475, 0.04, 0.12, -0.55, -1.25, -0.6, -2.0, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.6, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.625, 0.04, 0.12, -0.7, -2.2, -0.5, -1.25, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[0.7, -0.15, -0.25, -2.4, -1.2, -2.2, -1.2, -0.3, 0.2, 0.2, 0.1, 3.0],
+		[0.76, 0.08, 0.15, -0.55, -1.25, -0.62, -1.04, -0.35, 0.35, 0.25, 0.25, -2.0],
+		[0.785, 0.08, 0.15, -0.55, -1.25, -0.62, -1.04, -0.35, 0.35, 0.25, 0.25, -2.0],
+		[0.9, 0.04, 0.05, -0.8, -1.2, -0.4, -1.2, -0.25, 0.2, 0.2, 0.1, 0.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+	# Dragon Roar: crouch, rise with arms flung wide and roar at the sky while a
+	# dragon's shadow spreads its wings behind
+	"dragon": [
+		[0.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+		[0.2, 0.25, 0.2, 0.35, -1.8, 0.4, -1.9, -0.7, 1.1, 0.1, 0.9, -6.0],
+		[0.34, -0.28, -0.5, -2.2, -0.3, 2.55, 0.1, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.6, -0.3, -0.52, -2.25, -0.35, 2.6, 0.12, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[0.85, -0.28, -0.48, -2.2, -0.3, 2.55, 0.1, -0.35, 0.15, 0.3, 0.1, 2.0],
+		[1.0, -0.03, 0.02, -0.1, -0.5, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0],
+	],
+}
+const EMOTE_THROWS := {"coins": [0.19, 0.39, 0.59]}
+## While an emote plays the weapon stands stuck in the ground in front of the
+## hero, freeing both hands: [rotation, how far past the grip it sinks (0..1
+## of the blade side), x ahead of the feet (atlas px)].
+const STUCK := {
+	"sword": [0.12, 0.72, 70.0],
+	"spear": [PI - 0.08, 0.0, 70.0],
+	"hammer": [0.15, 0.95, 75.0],
+	"bow": [0.3, 1.0, 75.0],
+}
+var _stuck := false
+var _emo_id := ""     # emote playing now ("" = none): props and effects
+var _emo_k := 0.0
+var _emo_T := 2.0
+var _dust_pts: Array = []   # Dust Off: [k, pos] puffs left along the wipe
+var _dust_k := 0.0
+var _coin_on := false
+var _coin_throws: Array = []   # [time thrown, hand pos, seed]
+var _coin_t := 0.0
+var _coin_pend := false
+var _coin_k := -1.0
+var _coin_prev := 0.0      # _coin_t at the last draw (landing sounds)
+var _clink_at := -9.0
+var _sing_at := -99.0
+
+func _emote(id: String, k: float, time: float) -> Vector2:
+	var T: float = EMOTE_T.get(id, 2.0)
+	var kk := fposmod(time / T, 1.0) if k < 0.0 else fposmod(k, 1.0)
+	_quiet = true
+	_wrist = PI
+	var v: PackedFloat32Array = _key_at(EMOTES[id], kk)
+	var row := PackedFloat32Array([v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], 0.0, v[10]])
+	var r := _body_row(row, 1.0)
+	_stuck = parts.has("weapon")
+	if parts.has("shield"):
+		_w("shield", 0.0)
+	if ang.has("cape"):
+		_a("cape", ang["cape"] + 0.06 * sin(time * 1.7))
+	_emo_id = id
+	_emo_k = kk
+	_emo_T = T
+	if (id == "shrug" and kk > 0.08 and kk < 0.72) or (id == "dust" and kk > 0.1 and kk < 0.6) \
+			or (id == "herald" and kk > 0.1 and kk < 0.52) \
+			or (id == "coins" and _coin_open(kk)):
+		_palms(true)
+	# coins leave the hand at each throw (drawn by _draw_coins)
+	if id == "drum" and _drum_fit.is_empty():
+		_fit_drum()
+		_body_row(row, 1.0)
+	# Minstrel Step: the bard's song (Higgsfield) starts with the dance and
+	# again on the next loop that begins after it has ended
+	if id == "minstrel" and kk < 0.1 and (time - _sing_at > 5.4 or time < _sing_at):
+		_sing_at = time
+		_sfx("sing")
+	_coin_on = id == "coins"
+	_coin_t = time
+	if _coin_on:
+		for th in EMOTE_THROWS["coins"]:
+			if _coin_k >= 0.0 and _coin_k < float(th) and kk >= float(th):
+				_coin_pend = true
+		_coin_k = kk
+	return r
+
+## Coin Shower: the hand is open from each release until it reaches back for
+## the next handful (and stays open after the last throw).
+func _coin_open(kk: float) -> bool:
+	return (kk > 0.185 and kk < 0.27) or (kk > 0.385 and kk < 0.47) or (kk > 0.585 and kk < 0.9)
+
+func _hand_b() -> Vector2:
+	if not parts.has("farm_f"):
+		return Vector2.ZERO
+	var s: Sprite2D = parts["farm_f"]["spr"]
+	var info: Dictionary = parts["farm_f"]
+	var ln: float = float(info["size"].y) - float(info["pivot"].y)
+	return s.position + Vector2(-sin(s.rotation), cos(s.rotation)) * ln * 0.9
+
+func _draw_coins() -> void:
+	if _coin_pend:
+		_coin_pend = false
+		_coin_throws.append([_coin_t, _hand_b(), randi() % 1000])
+		_sfx("coin_toss")
+	if _coin_prev > _coin_t:   # the pose restarted
+		_coin_prev = _coin_t
+	var lands := 0
+	# landed coins stay on the ground for the rest of the scene (Yahya);
+	# clear_coins() takes them away once the reward page is up
+	_coin_throws = _coin_throws.filter(func(c): return _coin_t >= float(c[0]))
+	if _coin_throws.size() > 6:
+		_coin_throws = _coin_throws.slice(_coin_throws.size() - 6)
+	var g := 3600.0 * size   # fall acceleration (y grows downward, ground = y 0)
+	var ch := 28.0 * size    # coin height
+	for c in _coin_throws:
+		var dt := _coin_t - float(c[0])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(c[2])
+		for i in 12:
+			var a := -PI * 0.5 + rng.randf_range(-0.7, 0.9)
+			var sp := rng.randf_range(620.0, 980.0) * size
+			var v := Vector2(cos(a), sin(a)) * sp
+			var h0: Vector2 = c[1]
+			# when the coin's rim reaches the ground
+			var y0 := h0.y + ch * 0.5
+			var tl := (-v.y + sqrt(maxf(0.0, v.y * v.y - 2.0 * g * y0))) / g
+			if dt < tl:
+				var p := h0 + v * dt + Vector2(0.0, 0.5 * g * dt * dt)
+				_coin_frame(_clang_node, p, ch, int(dt * 16.0 + i * 1.7) % 6)
+				continue
+			if _coin_prev < float(c[0]) + tl:
+				lands += 1
+			_coin_land(h0 + v * tl + Vector2(0.0, 0.5 * g * tl * tl), v.x, dt - tl, ch, g, i)
+	# one clink per landing, spaced so a shower rings instead of buzzing
+	if lands > 0 and _coin_t - _clink_at > 0.045:
+		_clink_at = _coin_t
+		_sfx("coin_clink")
+	_coin_prev = _coin_t
+
+## Play a game sound when the Sfx autoload is there (previews run without it).
+func _sfx(n: String) -> void:
+	var s := get_node_or_null("/root/Sfx")
+	if s != null:
+		s.call("play", n)
+
+## Take the landed coins away (call when the reward page opens).
+func clear_coins() -> void:
+	_coin_throws.clear()
+	_crack_on = false
+	if _clang_node != null:
+		_clang_node.queue_redraw()
+
+## A coin after it hits the ground: impact sparks and dust, one small bounce,
+## a wobble as it settles flat, then it stays there.
+func _coin_land(at: Vector2, vx: float, q: float, ch: float, g: float, i: int) -> void:
+	var ci := _clang_node
+	var gy := 0.0
+	# 1) impact: white flash star + dust puffs + gold sparks
+	if q < 0.28:
+		var e := q / 0.28
+		var star := (1.0 - e) * ch * 0.6
+		var sc := Color(1.0, 0.97, 0.75, 1.0 - e)
+		ci.draw_line(Vector2(at.x - star, gy - ch * 0.15), Vector2(at.x + star, gy - ch * 0.15), sc, 2.0 * size)
+		ci.draw_line(Vector2(at.x, gy - ch * 0.15 - star * 0.7), Vector2(at.x, gy - ch * 0.15 + star * 0.4), sc, 2.0 * size)
+		for k in 3:
+			var dx := (float(k) - 1.0) * ch * 0.55 * (0.4 + e)
+			ci.draw_circle(Vector2(at.x + dx, gy - ch * 0.12 - e * ch * 0.25), ch * (0.12 + 0.18 * e), Color(0.78, 0.68, 0.52, 0.55 * (1.0 - e)))
+		for k in 4:
+			var sa := -PI * 0.5 + (float(k) - 1.5) * 0.55
+			var sp := Vector2(cos(sa), sin(sa)) * ch * 2.6 * e
+			var pp := Vector2(at.x, gy - ch * 0.2) + sp + Vector2(0.0, 0.5 * g * 0.15 * (q * q) * 4.0)
+			ci.draw_rect(Rect2(pp - Vector2(1.5, 1.5) * size, Vector2(3.0, 3.0) * size), Color(1.0, 0.85, 0.3, 1.0 - e))
+	# 2) one small bounce, still spinning
+	var bt := 0.22
+	var x := at.x + vx * 0.12 * minf(q, bt)
+	if q < bt:
+		var up := ch * 0.9 * 4.0 * (q / bt) * (1.0 - q / bt)
+		_coin_frame(ci, Vector2(x, gy - ch * 0.5 - up), ch, int(q * 22.0 + i) % 6)
+		return
+	# 3) settle: the coin tips over and wobbles flat, a glint, then fades
+	var r := q - bt
+	var tip := smoothstep(0.0, 0.18, r)
+	var wob := 1.0 + sin(r * 40.0) * 0.12 * maxf(0.0, 1.0 - r / 0.4)
+	var hh := lerpf(ch, ch * 0.32, tip) * wob
+	var fade := 1.0
+	var w := ch / 37.0 * 40.0
+	ci.draw_texture_rect_region(COIN_TEX, Rect2(Vector2(x - w * 0.5, gy - hh), Vector2(w, hh)), Rect2(0, 0, 40, 40), Color(1, 1, 1, fade))
+	if r > 0.3 and r < 0.6:
+		var gl := sin((r - 0.3) / 0.3 * PI)
+		var gp := Vector2(x - w * 0.15, gy - hh * 0.7)
+		ci.draw_line(gp - Vector2(ch * 0.25 * gl, 0), gp + Vector2(ch * 0.25 * gl, 0), Color(1, 1, 1, gl * fade), 2.0 * size)
+		ci.draw_line(gp - Vector2(0, ch * 0.25 * gl), gp + Vector2(0, ch * 0.25 * gl), Color(1, 1, 1, gl * fade), 2.0 * size)
+
+## Yahya's Gemini coin (assets/art/fx/coin_spin.png, 4 frames of 40 px):
+## front, turned, edge, back. Spin order ping-pongs 0 1 2 3 2 1.
+const DRAGON_TEX := preload("res://assets/art/fx/dragon_spirit.png")
+const ROAR_TEX := preload("res://assets/art/fx/roar_arcs.png")
+const EMBER_TEX := preload("res://assets/art/fx/embers.png")
+const NOTES_TEX := preload("res://assets/art/fx/music_notes.png")
+const TWINKLE_TEX := preload("res://assets/art/fx/twinkle.png")
+const DUST_TEX := preload("res://assets/art/fx/step_dust.png")
+const STOMP_TEX := preload("res://assets/art/fx/stomp_dust.png")
+const RING_TEX := preload("res://assets/art/fx/shock_ring.png")
+const CRACK_TEX := preload("res://assets/art/fx/ground_crack.png")
+var _crack_on := false
+var _crack_x := 0.0
+const DRUM_TEX := preload("res://assets/art/fx/war_drum.png")
+const BANNER_TEX := preload("res://assets/art/fx/banner_cloth.png")
+const COIN_TEX := preload("res://assets/art/fx/coin_spin.png")
+const COIN_SPIN := [0, 1, 2, 3, 2, 1]
+
+static func _coin_frame(ci: CanvasItem, p: Vector2, h: float, fr: int) -> void:
+	var f: int = COIN_SPIN[fr % COIN_SPIN.size()]
+	var w := h / 37.0 * 40.0
+	ci.draw_texture_rect_region(COIN_TEX, Rect2(p - Vector2(w, w) * 0.5, Vector2(w, w)), Rect2(f * 40, 0, 40, 40))
+
+## The weapon stuck in the ground ahead of the feet (ground = y 0).
+func _place_stuck() -> void:
+	var info: Dictionary = parts["weapon"]
+	var s: Sprite2D = info["spr"]
+	var st: Array = STUCK.get(kind, STUCK["sword"])
+	var r: float = st[0]
+	var pv: Vector2 = info["pivot"]
+	var sz: Vector2 = info["size"]
+	# distance from the grip to the end that touches the ground
+	var down := (sz.y - pv.y) * float(st[1]) if absf(wrapf(r, -PI, PI)) < PI * 0.5 else pv.y
+	s.rotation = r
+	s.position = Vector2(float(st[2]) * size, -down * absf(cos(r)))
+	# a pose starts by driving the weapon down into the ground
+	var age := _emo_k * _emo_T if _emo_id != "" else 1.0
+	if age < PLANT_T:
+		var f := age / PLANT_T
+		s.position.y -= (1.0 - f * f) * height * size * 0.45
+	_clip_ground(s)
+
+## Banner Wave / War Drum: the shield is set down on its rim, leaning beside the planted
+## sword, so both hands can hold the pole; it is picked up again at the end.
+func _shield_aside() -> void:
+	if not parts.has("shield"):
+		return
+	var info: Dictionary = parts["shield"]
+	var s: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var f := smoothstep(0.03, 0.13, _emo_k) * (1.0 - smoothstep(0.9, 0.99, _emo_k))
+	if f <= 0.0:
+		return
+	var rot := 0.22
+	var c := (sz * 0.5 - pv).rotated(rot)
+	var ground_pos := Vector2((float(STUCK["sword"][2]) + 26.0) * size, -(c.y + sz.y * 0.5 * cos(rot)))
+	# a little hop as it is set down
+	ground_pos.y -= sin(clampf((_emo_k - 0.03) / 0.1, 0.0, 1.0) * PI) * 4.0 * size
+	s.position = s.position.lerp(ground_pos, f)
+	s.rotation = lerp_angle(s.rotation, rot, f)
+
+## Minstrel Step (Yahya): the shield is slung on the back, turned over and
+## drawn behind the body, so it does not hang off the dancing arm.
+var _shield_idx := -1
+func _shield_back(on: bool) -> void:
+	if not parts.has("shield"):
+		return
+	var s: Sprite2D = parts["shield"]["spr"]
+	if on and _shield_idx < 0:
+		_shield_idx = s.get_index()
+		move_child(s, (parts["torso"]["spr"] as Node).get_index())
+	elif not on and _shield_idx >= 0:
+		move_child(s, _shield_idx)
+		_shield_idx = -1
+	if not on:
+		return
+	var sz: Vector2 = parts["shield"]["size"]
+	var pv: Vector2 = parts["shield"]["pivot"]
+	var tz: Vector2 = parts["torso"]["size"]
+	var ts: Sprite2D = parts["torso"]["spr"]
+	var target := _part_pt("torso", Vector2(tz.x * 0.22, tz.y * 0.42))
+	var rot := ts.rotation - 0.35
+	s.scale = Vector2(-1.0, 1.0)
+	s.rotation = rot
+	var q := sz * 0.5 - pv
+	s.position = target - Vector2(-q.x, q.y).rotated(rot)
+
+## Cut off the part of the stuck weapon that is under the ground (y > 0).
+var _clip_full := Rect2()
+var _clip_off := Vector2.ZERO
+var _clipped := false
+func _clip_ground(s: Sprite2D) -> void:
+	if not _clipped:
+		_clip_full = s.region_rect
+		_clip_off = s.offset
+		_clipped = true
+	var full := _clip_full
+	var r := s.rotation
+	var cr := cos(r)
+	if absf(cr) < 0.05:
+		return
+	var xc := full.size.x * 0.5 + _clip_off.x
+	var qy := (-s.position.y - xc * sin(r)) / cr - _clip_off.y
+	if cr > 0.0:
+		s.region_rect = Rect2(full.position, Vector2(full.size.x, clampf(qy, 1.0, full.size.y)))
+		s.offset = _clip_off
+	else:
+		var cut := clampf(qy, 0.0, full.size.y - 1.0)
+		s.region_rect = Rect2(full.position + Vector2(0, cut), Vector2(full.size.x, full.size.y - cut))
+		s.offset = _clip_off + Vector2(0, cut)
+
+func _unclip() -> void:
+	if not _clipped or not parts.has("weapon"):
+		_clipped = false
+		return
+	var s: Sprite2D = parts["weapon"]["spr"]
+	s.region_rect = _clip_full
+	s.offset = _clip_off
+	_clipped = false
+
+# ---------------- emote props and effects ----------------
+## Progress 0..1 of an effect that starts at emote k `at` and lasts `dur`
+## seconds, or -1 outside it.
+func _ev(at: float, dur: float) -> float:
+	var age := (_emo_k - at) * _emo_T
+	return age / dur if age >= 0.0 and age < dur else -1.0
+
+func _hand_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.ZERO
+	var s: Sprite2D = parts[fa]["spr"]
+	var info: Dictionary = parts[fa]
+	var ln: float = float(info["size"].y) - float(info["pivot"].y)
+	return s.position + Vector2(-sin(s.rotation), cos(s.rotation)) * ln * 0.9
+
+func _dir_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.DOWN
+	var r: float = parts[fa]["spr"].rotation
+	return Vector2(-sin(r), cos(r))
+
+func _part_pos(n: String) -> Vector2:
+	return parts[n]["spr"].position if parts.has(n) else Vector2.ZERO
+
+func _head_c() -> Vector2:
+	if not parts.has("head"):
+		return Vector2(0, -height * size * 0.85)
+	var info: Dictionary = parts["head"]
+	var s: Sprite2D = info["spr"]
+	var up := Vector2(sin(s.rotation), -cos(s.rotation))
+	return s.position + up * float(info["size"].y) * 0.45
+
+func _puff(ci: CanvasItem, c: Vector2, q: float, r: float, col := Color(0.92, 0.87, 0.76)) -> void:
+	for k in 4:
+		var a := float(k) / 4.0 * TAU + 0.6
+		var p := c + Vector2(cos(a), sin(a) * 0.6) * r * (0.4 + q * 1.4) + Vector2(0, -r * q)
+		ci.draw_circle(p, r * (0.45 + 0.5 * q), Color(col.r, col.g, col.b, 0.8 * (1.0 - q)))
+
+func _ring(ci: CanvasItem, c: Vector2, q: float, r: float, col: Color, flat := 0.5) -> void:
+	var pts := PackedVector2Array()
+	for k in 25:
+		var a := float(k) / 24.0 * TAU
+		pts.append(c + Vector2(cos(a), sin(a) * flat) * r * (0.3 + q))
+	ci.draw_polyline(pts, Color(col.r, col.g, col.b, col.a * (1.0 - q)), maxf(1.0, 4.0 * size * (1.0 - q)))
+
+func _glint(ci: CanvasItem, c: Vector2, q: float, r: float) -> void:
+	var g := sin(q * PI)
+	var col := Color(1.0, 0.97, 0.75, g)
+	ci.draw_line(c - Vector2(r * g, 0), c + Vector2(r * g, 0), col, 3.0 * size)
+	ci.draw_line(c - Vector2(0, r * g), c + Vector2(0, r * g), col, 3.0 * size)
+	ci.draw_circle(c, r * 0.18 * g, Color(1, 1, 1, g))
+
+func _draw_emote_fx() -> void:
+	var ci := _clang_node
+	var H := height * size
+	if _stuck:
+		_draw_plant(ci, H)
+	match _emo_id:
+		"shrug":
+			if _emo_k > 0.08 and _emo_k < 0.72:
+				_open_palm(_clang_node, "farm_f")
+				_laugh_face(ci)
+			for at in [0.2, 0.32, 0.44]:
+				var q := _ev(at, 0.45)
+				if q >= 0.0:
+					_ha(ci, _head_c() + Vector2(H * (0.12 + 0.04 * float(int(at * 10.0) % 2)), -H * (0.12 + 0.1 * q)), q, H)
+		"dust":
+			if _emo_k > 0.14 and _emo_k < 0.58:
+				_face(ci, "smug")
+			elif _emo_k >= 0.6 and _emo_k < 0.95:
+				_face(ci, "proud")
+			# open hand laid flat on the chest for the wipe
+			if _emo_k > 0.1 and _emo_k < 0.6:
+				_open_palm(ci, "farm_f", 0.06, Vector2.ZERO, Vector2(-0.35, -1.0))
+			# the wipe leaves puffs where the hand passed
+			if _emo_k < _dust_k:
+				_dust_pts.clear()
+			for ke in [0.31, 0.35, 0.39, 0.43, 0.47, 0.51]:
+				if _dust_k < ke and _emo_k >= ke:
+					_dust_pts.append([ke, _hand_of("farm_f") + Vector2(H * 0.02, 0)])
+			_dust_k = _emo_k
+			for dp in _dust_pts:
+				var q := (_emo_k - float(dp[0])) * _emo_T / 0.7
+				if q >= 0.0 and q < 1.0:
+					_puff(ci, dp[1] + Vector2(H * 0.06 * q, H * 0.02 * q), q, H * 0.045)
+			var qf := _ev(0.56, 0.5)
+			if qf >= 0.0:
+				_puff(ci, _hand_of("farm_f"), qf, H * 0.06)
+			# the wiped chest shines
+			for gi in 2:
+				var qg := _ev(0.62 + 0.1 * gi, 0.45)
+				if qg >= 0.0 and parts.has("torso"):
+					var tsz: Vector2 = parts["torso"]["size"]
+					var cp := _part_pt("torso", Vector2(tsz.x * (0.66 + 0.08 * gi), tsz.y * (0.3 + 0.12 * gi)))
+					_glint(ci, cp, qg, H * (0.09 - 0.02 * gi))
+		"coins":
+			# the fingers spring open at the top of each throw
+			if _coin_open(_emo_k):
+				_open_palm(ci, "farm_f", 0.25)
+		"herald":
+			# index finger out while pointing; the fist closes again for the raise
+			if _emo_k > 0.1 and _emo_k < 0.52:
+				_point_hand(ci, "farm_f")
+				_face(ci, "smug")
+			elif _emo_k > 0.58 and _emo_k < 0.92:
+				_face(ci, "proud")
+			var tip := _hand_of("farm_f") + _dir_of("farm_f") * H * (0.075 if _emo_k > 0.1 and _emo_k < 0.52 else 0.03)
+			for at in [0.17, 0.66]:
+				var q := _ev(at, 0.5)
+				if q >= 0.0:
+					_glint(ci, tip, q, H * 0.08)
+			var q2 := _ev(0.62, 0.7)
+			if q2 >= 0.0:
+				for k in 6:
+					var a := -PI * 0.5 + (float(k) - 2.5) * 0.35
+					var p := tip + Vector2(cos(a), sin(a)) * H * (0.05 + 0.3 * q2)
+					ci.draw_rect(Rect2(p - Vector2(2, 2) * size, Vector2(4, 4) * size), Color(1.0, 0.85, 0.35, 1.0 - q2))
+		"minstrel":
+			if _emo_k > 0.05 and _emo_k < 0.95:
+				_sing_face(ci)
+			# Yahya's Gemini notes float up from the head on every step
+			var ats := [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.84]
+			for j in ats.size():
+				var q := _ev(float(ats[j]), 1.0)
+				if q >= 0.0:
+					var side := 1.0 if j % 2 == 0 else -0.6
+					var p := _head_c() + Vector2(H * (0.06 * side + 0.04 * sin(q * 8.0 + j)), -H * (0.08 + 0.32 * q))
+					var a := minf(1.0, q * 6.0) * (1.0 - smoothstep(0.6, 1.0, q))
+					var sc := H * 0.15 / 40.0 * lerpf(0.7, 1.0, minf(1.0, q * 4.0))
+					_tex_cell(ci, NOTES_TEX, (j * 3) % 8, 8, p, 0.25 * sin(q * 6.0 + j), sc, a)
+			# a gold twinkle on each knee lift and on the closing flourish
+			for at in [0.12, 0.36, 0.6]:
+				var q := _ev(at, 0.3)
+				if q >= 0.0:
+					var kn := "shin_f" if at != 0.36 else "shin_b"
+					_tex_cell(ci, TWINKLE_TEX, mini(5, int(q * 6.0)), 6, _part_pos(kn), 0.0, H * 0.16 / 48.0, 1.0)
+			var qf := _ev(0.84, 0.35)
+			if qf >= 0.0:
+				_tex_cell(ci, TWINKLE_TEX, mini(5, int(qf * 6.0)), 6, _hand_of("farm_f"), 0.0, H * 0.22 / 48.0, 1.0)
+			# dust where each foot lands
+			for at in [0.24, 0.48, 0.72]:
+				var q := _ev(at, 0.4)
+				if q >= 0.0:
+					var ft := "shin_f" if at != 0.48 else "shin_b"
+					var sc := H * 0.42 / 72.0
+					_tex_cell(ci, DUST_TEX, mini(5, int(q * 6.0)), 6, Vector2(_hand_of(ft).x, -40.0 * sc * 0.5), 0.0, sc, 1.0)
+		"taunt":
+			# the stomp: Yahya's Gemini shock ring cracks the floor, then the
+			# dust explosion rolls out over it
+			var fx := _hand_of("shin_f").x
+			var qr := _ev(0.8, 0.4)
+			if qr >= 0.0:
+				var rs := H * 0.75 / 104.0
+				_tex_cell(ci, RING_TEX, mini(5, int(qr * 6.0)), 6, Vector2(fx, 0.0), 0.0, rs, 1.0)
+				if qr >= 0.5 and not _crack_on:
+					_crack_on = true   # the cracks stay in the floor (_draw_back)
+					_crack_x = fx
+			var q := _ev(0.8, 0.55)
+			if q >= 0.0:
+				var ds := H * 0.65 / 111.0
+				_tex_cell(ci, STOMP_TEX, mini(7, int(q * 8.0)), 8, Vector2(fx, -56.0 * ds * 0.5 + H * 0.01), 0.0, ds, 1.0)
+			for at in [0.22, 0.42, 0.62]:
+				var q2 := _ev(at, 0.3)
+				if q2 >= 0.0:
+					_glint(ci, _hand_of("farm_f"), q2, H * 0.04)
+		"drum":
+			var dc := _drum_c(H)
+			for at in [0.15, 0.3, 0.45, 0.6]:
+				var q := _ev(at, 0.4)
+				if q >= 0.0:
+					_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), q, H * 0.2, Color(1.0, 0.85, 0.5, 0.9), 0.35)
+			var qb := _ev(0.76, 0.7)
+			if qb >= 0.0:
+				_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), qb, H * 0.6, Color(1.0, 0.75, 0.35, 1.0), 0.4)
+				_ring(ci, dc + Vector2(0, -_drum_dh(H) * (1.0 - DRUM_SKIN.y)), minf(1.0, qb * 1.4), H * 0.35, Color(1.0, 1.0, 0.85, 0.9), 0.4)
+				_puff(ci, Vector2(dc.x - H * 0.1, -H * 0.02), qb, H * 0.07)
+				_puff(ci, Vector2(dc.x + H * 0.15, -H * 0.02), qb, H * 0.07)
+		"dragon":
+			if _emo_k > 0.32 and _emo_k < 0.86:
+				_laugh_face(ci)
+			# roar waves (Gemini arcs) fly from the mouth, up toward the sky
+			var m := _head_c() + Vector2(H * 0.06, -H * 0.05)
+			var dir := Vector2(cos(-0.75), sin(-0.75))
+			for at in [0.36, 0.48, 0.6, 0.72]:
+				var q := _ev(at, 0.55)
+				if q >= 0.0:
+					for j in 3:
+						var qj := q - 0.12 * j
+						if qj < 0.0:
+							continue
+						var p := m + dir * H * (0.12 + 0.5 * qj)
+						var sc := (0.22 + 0.5 * qj) * H / 140.0
+						_tex_cell(ci, ROAR_TEX, j, 3, p, dir.angle(), sc, 0.9 * (1.0 - qj))
+			# embers drift up around the hero and the dragon
+			if _emo_k > 0.3 and _emo_k < 0.95:
+				var t := _emo_k * _emo_T
+				for i in 16:
+					var h := fmod(absf(sin(float(i) * 12.9898) * 43758.5453), 1.0)
+					var h2 := fmod(h * 7.31, 1.0)
+					var life := fmod(t * (0.6 + 0.5 * h2) + h, 1.0)
+					var p := Vector2((h - 0.5) * H * 1.3, -H * (0.15 + 0.2 * h2) - life * H * 0.75)
+					p.x += sin(t * 3.0 + float(i)) * H * 0.03
+					var fade := minf(1.0, (_emo_k - 0.3) / 0.06) * minf(1.0, (0.95 - _emo_k) / 0.08)
+					_tex_cell(ci, EMBER_TEX, i % 8, 8, p, 0.0, size * (1.2 + 0.8 * h2), (1.0 - life) * fade)
+
+## A soft round light (radial gradient), shared by every rig.
+static var _radial: Texture2D
+static func _light_tex() -> Texture2D:
+	if _radial == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 128
+		t.height = 128
+		_radial = t
+	return _radial
+
+func _light(ci: CanvasItem, p: Vector2, r: Vector2, col: Color) -> void:
+	if col.a <= 0.0:
+		return
+	ci.draw_texture_rect(_light_tex(), Rect2(p - r, r * 2.0), false, col)
+
+## Emote lighting behind the body (additive).
+func _draw_glow_back() -> void:
+	if _emo_id != "dragon":
+		return
+	var H := height * size
+	var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+	if a <= 0.0:
+		return
+	var t := _emo_k * _emo_T
+	var fl := 0.85 + 0.1 * sin(t * 13.0) + 0.05 * sin(t * 31.0)
+	# the dragon's own fire lights the air around it
+	_light(_glow_back, Vector2(-H * 0.1, -H * 0.95), Vector2(H * 0.95, H * 0.85), Color(1.0, 0.45, 0.12, 0.55 * a * fl))
+	_light(_glow_back, Vector2(H * 0.25, -H * 1.3), Vector2(H * 0.3, H * 0.3), Color(1.0, 0.75, 0.3, 0.5 * a * fl))
+	# warm pool of light on the ground
+	_light(_glow_back, Vector2(0, -H * 0.01), Vector2(H * 0.75, H * 0.12), Color(1.0, 0.5, 0.15, 0.6 * a * fl))
+
+## Emote lighting over the body (additive): firelight on the hero, a flash
+## at each roar.
+func _draw_glow_front() -> void:
+	if _emo_id != "dragon":
+		return
+	var H := height * size
+	var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+	var t := _emo_k * _emo_T
+	var fl := 0.85 + 0.1 * sin(t * 13.0) + 0.05 * sin(t * 31.0)
+	# rim of firelight from behind and above, on the hero's back and head
+	_light(_glow_front, Vector2(-H * 0.12, -H * 0.75), Vector2(H * 0.38, H * 0.55), Color(1.0, 0.42, 0.1, 0.18 * a * fl))
+	for at in [0.36, 0.48, 0.6, 0.72]:
+		var q := _ev(at, 0.35)
+		if q >= 0.0:
+			var f := (1.0 - q) * (1.0 - q)
+			var m := _head_c() + Vector2(H * 0.06, -H * 0.05)
+			_light(_glow_front, m, Vector2(H * 0.5, H * 0.5) * (0.6 + 0.6 * q), Color(1.0, 0.65, 0.25, 0.32 * f))
+
+## Behind the body: the drum and the dragon's shadow.
+func _draw_back() -> void:
+	if _emo_id == "":
+		return
+	var ci := _back_node
+	var H := height * size
+	if _stuck:
+		_draw_plant_glow(ci, H)
+	# Arena Taunt: the stomp cracks stay in the floor until the reward page (Yahya)
+	if _crack_on:
+		_tex_cell(ci, CRACK_TEX, 0, 1, Vector2(_crack_x, 0.0), 0.0, H * 0.75 / 104.0, 1.0)
+	if _emo_id == "shrug" and _emo_k > 0.08 and _emo_k < 0.72:
+		_open_palm(ci, "farm_b")
+	if _emo_id == "banner" and _emo_k > 0.1 and _emo_k < 0.95:
+		_banner(ci, H)
+	if _emo_id == "drum" and _emo_k > 0.03 and _emo_k < 0.97:
+		var c := _drum_c(H)
+		var hit := 0.0
+		for at in [0.15, 0.3, 0.45, 0.6, 0.76]:
+			var q := _ev(at, 0.15)
+			if q >= 0.0:
+				hit = maxf(hit, 1.0 - q)
+		# Yahya's crimson war drum (Gemini art); it flashes on a hit
+		var sq := 1.0
+		var dw := H * 0.26
+		var dh := dw * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width()) * sq
+		var bright := 1.0 + 0.45 * hit
+		ci.draw_texture_rect(DRUM_TEX, Rect2(c + Vector2(-dw * 0.5, -dh), Vector2(dw, dh)), false, Color(bright, bright, bright * 0.95))
+	if _emo_id == "dragon":
+		var a := smoothstep(0.26, 0.4, _emo_k) * (1.0 - smoothstep(0.82, 0.97, _emo_k))
+		if a > 0.0:
+			_dragon_spirit(ci, Vector2(-H * 0.12, -H * 0.91), H, a)
+
+## Where the drum stands (bottom centre). The drum head is placed so the
+## fists land exactly on the middle of the skin: _fit_drum measured where the
+## bottom of each fist is at its strike key, relative to the hip.
+const DRUM_SKIN := Vector2(0.5, 0.31)   # middle of the skin oval in the art
+var _drum_fit := []
+func _drum_c(H: float) -> Vector2:
+	var hip := _part_pos("thigh_f")
+	var dw := H * 0.26
+	var dh := dw * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width())
+	if _drum_fit.is_empty():
+		return Vector2(hip.x + H * 0.2, hip.y + H * 0.17)
+	var hit: Vector2 = _drum_fit[0]
+	return hip + hit + Vector2(0.0, dh * (1.0 - DRUM_SKIN.y))
+
+func _drum_dh(H: float) -> float:
+	return H * 0.26 * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width())
+
+## Pose the rig at each strike key, find the bottom of the striking fist
+## relative to the hip, and keep the mean as the drum head's contact point.
+func _fit_drum() -> void:
+	var saved := ang.duplicate()
+	var keys: Array = EMOTES["drum"]
+	var sum := Vector2.ZERO
+	var cnt := 0
+	# key 2 = front-hand strike (0.15), key 4 = back-hand strike (0.3)
+	for ki in [[2, "farm_f"], [4, "farm_b"]]:
+		var v: Array = keys[int(ki[0])]
+		var row := PackedFloat32Array([v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], 0.0, v[11]])
+		_body_row(row, 1.0)
+		var w := _solve(Vector2.ZERO)
+		var fa: String = ki[1]
+		if not parts.has(fa) or not w.has(fa) or not w.has("thigh_f"):
+			continue
+		var spr: Sprite2D = parts[fa]["spr"]
+		var sz: Vector2 = parts[fa]["size"]
+		var r: Rect2 = _palm_full[fa] if _palm_full.has(fa) else spr.region_rect
+		var pad := (r.size - sz) * 0.5
+		var tip: Vector2 = w[fa][0] + (Vector2(sz.x * 0.5, sz.y) + pad + spr.offset).rotated(float(w[fa][1]))
+		sum += tip - (w["thigh_f"][0] as Vector2)
+		cnt += 1
+	ang = saved
+	if cnt > 0:
+		_drum_fit = [sum / float(cnt)]
+
+## A banner on a pole: the pole runs along the raised forearm, the cloth flaps.
+## The banner pole runs through both fists (drawn behind them, on the back
+## node); the cloth hangs from the top and trails back, lagging the sweep.
+func _banner(ci: CanvasItem, H: float) -> void:
+	var hf := _grip_of("farm_f")
+	var hb := _grip_of("farm_b")
+	var d := (hf - hb).normalized()
+	if d.y > 0.0:
+		d = -d
+	var bot := hb - d * H * 0.14
+	var top := hf + d * H * 0.6
+	var a := clampf((_emo_k - 0.1) / 0.06, 0.0, 1.0)
+	var w := 6.5 * size
+	ci.draw_line(bot, top, Color("#2a160c", a), w)
+	ci.draw_line(bot, top, Color("#8a5a2b", a), w * 0.55)
+	ci.draw_line(bot + Vector2(-w * 0.12, 0), top + Vector2(-w * 0.12, 0), Color("#b07a40", a), w * 0.18)
+	ci.draw_circle(bot, w * 0.45, Color("#2a160c", a))
+	ci.draw_circle(top, w * 0.9, Color("#2a160c", a))
+	ci.draw_circle(top, w * 0.7, Color("#d9a441", a))
+	# cloth trails behind the hero
+	var n := Vector2(-d.y, d.x)
+	if n.x > 0.0:
+		n = -n
+	_bn = [top - d * H * 0.05, d, n, H, _emo_k * _emo_T, d.x]
+	# Yahya's crimson crown standard (Gemini art), laid on a waving grid;
+	# u runs along the fly (0 = the gold sleeve at the pole), v down the drop
+	var NU := 8
+	var NV := 6
+	for i in NU:
+		for j in NV:
+			var u0 := float(i) / NU
+			var u1 := float(i + 1) / NU
+			var v0 := float(j) / NV
+			var v1 := float(j + 1) / NV
+			var pts := PackedVector2Array([_bn_pt(Vector2(u0, v0)), _bn_pt(Vector2(u1, v0)), _bn_pt(Vector2(u1, v1)), _bn_pt(Vector2(u0, v1))])
+			var uvs := PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)])
+			var cols := PackedColorArray()
+			for uv in uvs:
+				cols.append(_bn_shade(uv.x, a))
+			ci.draw_polygon(pts, cols, uvs, BANNER_TEX)
+
+var _bn := []
+
+## Light and dark folds that ride the wave (vertex colour on the cloth).
+func _bn_shade(u: float, a: float) -> Color:
+	var sh := 0.5 + 0.5 * sin(float(_bn[4]) * 10.0 - u * 5.5 - 1.2)
+	var l := 1.0 - 0.3 * sh * smoothstep(0.0, 0.25, u)
+	return Color(l, l, l, a)
+
+## A point on the waving standard: u along the fly (0 = pole), v down the hoist.
+func _bn_pt(uv: Vector2) -> Vector2:
+	var top: Vector2 = _bn[0]
+	var d: Vector2 = _bn[1]
+	var n: Vector2 = _bn[2]
+	var H: float = _bn[3]
+	var t: float = _bn[4]
+	var lean: float = _bn[5]
+	var L := H * 0.25
+	var W := H * 0.36
+	var f := uv.x
+	var wv := sin(t * 10.0 - f * 5.5) * H * 0.04 * f
+	var sag := Vector2(0, H * 0.06 * f * f) + Vector2(0, -lean * H * 0.12 * f)
+	return top + n * L * f + sag - d * (W * uv.y * (1.0 + 0.08 * f)) + d * wv
+
+## The centre of the painted fist (where a held pole passes through).
+func _grip_of(fa: String) -> Vector2:
+	if not parts.has(fa):
+		return Vector2.ZERO
+	var sz: Vector2 = parts[fa]["size"]
+	var r: Rect2 = parts[fa]["spr"].region_rect
+	if _palm_full.has(fa):
+		return _hand_of(fa)
+	return _part_pt(fa, Vector2(sz.x * 0.45, sz.y * 0.86)) if r.size.y > 0.0 else _hand_of(fa)
+
+## A music note (for Minstrel Step).
+func _note(ci: CanvasItem, p: Vector2, s: float, col: Color) -> void:
+	ci.draw_circle(p, s * 0.45, col)
+	ci.draw_line(p + Vector2(s * 0.4, 0), p + Vector2(s * 0.4, -s * 1.6), col, 2.5 * size)
+	ci.draw_line(p + Vector2(s * 0.4, -s * 1.6), p + Vector2(s * 1.1, -s * 1.1), col, 2.5 * size)
+
+## The dragon's shadow behind the roaring hero: wings spread, head raised,
+## glowing eyes. Original silhouette, dark crimson and see-through.
+## One cell of a horizontal strip texture, centred at p, rotated and scaled.
+func _tex_cell(ci: CanvasItem, tex: Texture2D, i: int, n: int, p: Vector2, rot: float, sc: float, a: float) -> void:
+	if a <= 0.0:
+		return
+	var cw := float(tex.get_width()) / float(n)
+	var ch := float(tex.get_height())
+	ci.draw_set_transform(p, rot, Vector2(sc, sc))
+	ci.draw_texture_rect_region(tex, Rect2(-cw * 0.5, -ch * 0.5, cw, ch), Rect2(cw * float(i), 0, cw, ch), Color(1, 1, 1, a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Yahya's flame spirit dragon (Gemini art, side view facing the hero's way)
+## rising behind the roaring hero: it swells in, its wings beat and
+## it breathes with a slow glow.
+func _dragon_spirit(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
+	var t := _emo_k * _emo_T
+	var grow := lerpf(0.55, 1.0, smoothstep(0.0, 1.0, a))
+	var w := H * 1.0 * grow
+	var h := w * float(DRAGON_TEX.get_height()) / float(DRAGON_TEX.get_width())
+	var flap := sin(t * 5.5) * H * 0.07
+	var glow := 0.8 + 0.2 * sin(t * 3.0)
+	var NU := 10
+	var NV := 6
+	for i in NU:
+		for j in NV:
+			var uvs := PackedVector2Array([Vector2(float(i) / NU, float(j) / NV), Vector2(float(i + 1) / NU, float(j) / NV),
+				Vector2(float(i + 1) / NU, float(j + 1) / NV), Vector2(float(i) / NU, float(j + 1) / NV)])
+			var pts := PackedVector2Array()
+			var cols := PackedColorArray()
+			for uv in uvs:
+				# side view: the wings (upper left) beat about their root
+				var side := clampf((0.55 - uv.x) / 0.55, 0.0, 1.0) * clampf((0.6 - uv.y) / 0.6, 0.0, 1.0)
+				var lift := -flap * side * 1.6
+				pts.append(c + Vector2((uv.x - 0.5) * w, (uv.y - 0.5) * h + lift))
+				cols.append(Color(glow + 0.2, glow, glow, 0.9 * a))
+			ci.draw_polygon(pts, cols, uvs, DRAGON_TEX)
+
+func _dragon_shadow(ci: CanvasItem, c: Vector2, H: float, a: float) -> void:
+	var spread := smoothstep(0.0, 1.0, a)
+	var t := _emo_k * _emo_T
+	var flap := sin(t * 5.0) * 0.08
+	var col := Color(0.3, 0.02, 0.06, 0.62 * a)
+	var rim := Color(1.0, 0.4, 0.15, 0.45 * a)
+	H *= 0.85
+	for sd in [-1.0, 1.0]:
+		var root := c + Vector2(sd * H * 0.08, 0)
+		var tipv := Vector2(sd * cos(0.55 + flap), -sin(0.55 + flap)) * H * 0.95 * spread
+		var wing := PackedVector2Array([root, root + tipv * 0.45 + Vector2(0, -H * 0.18), root + tipv,
+			root + tipv * 0.82 + Vector2(0, H * 0.22), root + tipv * 0.6 + Vector2(0, H * 0.12),
+			root + tipv * 0.42 + Vector2(0, H * 0.3), root + tipv * 0.22 + Vector2(0, H * 0.18), root + Vector2(0, H * 0.32)])
+		ci.draw_colored_polygon(wing, col)
+		var edge := PackedVector2Array([root, root + tipv * 0.45 + Vector2(0, -H * 0.18), root + tipv])
+		ci.draw_polyline(edge, rim, 3.0 * size)
+	# body, long neck and horned head
+	var body := PackedVector2Array([c + Vector2(-H * 0.14, H * 0.1), c + Vector2(-H * 0.1, -H * 0.15), c + Vector2(H * 0.04, -H * 0.3),
+		c + Vector2(H * 0.14, -H * 0.5), c + Vector2(H * 0.3, -H * 0.6), c + Vector2(H * 0.36, -H * 0.55), c + Vector2(H * 0.24, -H * 0.46),
+		c + Vector2(H * 0.14, -H * 0.24), c + Vector2(H * 0.14, H * 0.12)])
+	ci.draw_colored_polygon(body, col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(H * 0.25, -H * 0.6), c + Vector2(H * 0.2, -H * 0.72), c + Vector2(H * 0.29, -H * 0.62)]), col)
+	ci.draw_circle(c + Vector2(H * 0.3, -H * 0.575), H * 0.012, Color(1.0, 0.85, 0.3, a))
+
+# ---------------- open palms and a laughing face (Shrug of Kings) ----------------
+const PALM_AT := 0.68   # where the painted fist starts on a forearm (0..1)
+## Painted face spots in head-atlas px: [eye, mouth]. Heroes in a closed
+## helm have none (they laugh with the body only).
+const FACES := {
+	# eye centre measured from the painted white of the eye in each head
+	"hero_knight": [Vector2(64, 60), Vector2(73, 81)],
+	"hero_infantry": [Vector2(62, 55), Vector2(70, 79)],
+	"hero_spears": [Vector2(68, 60), Vector2(77, 80)],
+	"hero_shooters": [Vector2(90, 65), Vector2(98, 80)],
+}
+var _palm_full := {}   # forearm -> its full region while the fist is hidden
+var _cols := {}        # cached colours sampled from the atlas
+
+## Padding around a part's painted rect inside its sprite region.
+func _pad(n: String) -> Vector2:
+	var spr: Sprite2D = parts[n]["spr"]
+	var r: Rect2 = _palm_full[n] if _palm_full.has(n) else spr.region_rect
+	return (r.size - Vector2(parts[n]["size"])) * 0.5
+
+## Rig-space position of a point given in the part's painted-rect pixels.
+func _part_pt(n: String, p: Vector2) -> Vector2:
+	var spr: Sprite2D = parts[n]["spr"]
+	return spr.transform * (p + _pad(n) + spr.offset)
+
+## Hide (or bring back) the painted fists so open hands can be drawn there.
+func _palms(on: bool) -> void:
+	for fa in ["farm_f", "farm_b"]:
+		if not parts.has(fa) or (_hands.has(fa) and _hands[fa]["hand"].visible):
+			continue
+		var spr: Sprite2D = parts[fa]["spr"]
+		if on and not _palm_full.has(fa):
+			var pad := (spr.region_rect.size - Vector2(parts[fa]["size"])) * 0.5
+			_palm_full[fa] = spr.region_rect
+			var full: Rect2 = _palm_full[fa]
+			spr.region_rect = Rect2(full.position, Vector2(full.size.x, pad.y + float(parts[fa]["size"].y) * PALM_AT))
+		elif not on and _palm_full.has(fa):
+			spr.region_rect = _palm_full[fa]
+			_palm_full.erase(fa)
+
+## A colour from the part's painted rect at (u, v) (0..1), cached.
+func _sample(n: String, uv: Vector2) -> Color:
+	var key := n + str(uv)
+	if _cols.has(key):
+		return _cols[key]
+	var c := Color("#8a5a3a")
+	if parts.has(n):
+		var spr: Sprite2D = parts[n]["spr"]
+		var r: Rect2 = _palm_full[n] if _palm_full.has(n) else spr.region_rect
+		var img: Image = spr.texture.get_image() if spr.texture != null else null
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			var sz: Vector2 = parts[n]["size"]
+			var p := Vector2i(r.position + _pad(n) + sz * uv)
+			p = p.clamp(Vector2i.ZERO, Vector2i(img.get_width() - 1, img.get_height() - 1))
+			c = img.get_pixelv(p)
+			c.a = 1.0
+	_cols[key] = c
+	return c
+
+## An open hand with spread fingers at the end of a forearm, in the glove or
+## skin colour painted on that fist.
+func _open_palm(ci: CanvasItem, fa: String, spread := 0.3, toward := Vector2.ZERO, fixed := Vector2.ZERO) -> void:
+	if not parts.has(fa) or not _palm_full.has(fa):
+		return
+	var spr: Sprite2D = parts[fa]["spr"]
+	var sz: Vector2 = parts[fa]["size"]
+	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
+	var d0 := d
+	# the palm starts a little inside the cuff so no gap shows at the wrist
+	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * (PALM_AT - 0.04)))
+	if fixed != Vector2.ZERO:
+		d = fixed.normalized()          # the hand keeps one direction (laid on the body)
+	elif toward != Vector2.ZERO:
+		d = (d + toward).normalized()   # the wrist bends the hand that way
+	var nrm := Vector2(-d.y, d.x)
+	var hl := sz.y * (1.0 - PALM_AT) * 1.15
+	var hw := sz.x * 0.36
+	var col := _sample(fa, Vector2(0.45, 0.86))
+	var out := col.darkened(0.6)
+	var lite := col.lightened(0.18)
+	var pc := wrist + d * hl * 0.32
+	var palm := PackedVector2Array([wrist + nrm * hw * 0.8, wrist - nrm * hw * 0.8, pc - nrm * hw + d * hl * 0.25, pc + nrm * hw + d * hl * 0.25])
+	var tips := []
+	for k in 4:
+		var a := (float(k) - 1.5) * spread
+		var fd := d.rotated(a)
+		var base := pc + d * hl * 0.22 + nrm * (float(k) - 1.5) * hw * (0.55 if spread > 0.15 else 0.42)
+		tips.append([base, base + fd * hl * (0.62 if k in [1, 2] else 0.52)])
+	var tb := wrist + d * hl * 0.2 + nrm * hw * 0.9
+	tips.append([tb, tb + d.rotated(-1.1) * hl * 0.45])
+	var fw := hw * 0.42
+	# outline pass, then fill; a round wrist joint links cuff and palm
+	var wj := wrist + d0 * hl * 0.02
+	var wr := hw * 0.95
+	ci.draw_circle(wj, wr + 1.5, out)
+	var grow := PackedVector2Array()
+	for p in palm:
+		grow.append(pc + (p - pc) * 1.25)
+	ci.draw_colored_polygon(grow, out)
+	for f in tips:
+		ci.draw_line(f[0], f[1], out, fw + 3.0)
+		ci.draw_circle(f[1], fw * 0.5 + 1.5, out)
+	ci.draw_circle(wj, wr, col)
+	ci.draw_colored_polygon(palm, col)
+	for f in tips:
+		ci.draw_line(f[0], f[1], col, fw)
+		ci.draw_circle(f[1], fw * 0.5, col)
+		ci.draw_line(f[0].lerp(f[1], 0.3), f[1], lite, fw * 0.3)
+
+## A pointing hand over the cut forearm: folded fingers, thumb tucked,
+## index finger straight out along the forearm.
+func _point_hand(ci: CanvasItem, fa: String) -> void:
+	if not parts.has(fa) or not _palm_full.has(fa):
+		return
+	var spr: Sprite2D = parts[fa]["spr"]
+	var sz: Vector2 = parts[fa]["size"]
+	var d := Vector2(-sin(spr.rotation), cos(spr.rotation))
+	var nrm := Vector2(-d.y, d.x)
+	var wrist := _part_pt(fa, Vector2(sz.x * 0.45, sz.y * (PALM_AT - 0.04)))
+	var hl := sz.y * (1.0 - PALM_AT) * 1.15
+	var hw := sz.x * 0.36
+	var col := _sample(fa, Vector2(0.45, 0.86))
+	var out := col.darkened(0.6)
+	var lite := col.lightened(0.18)
+	var dark := col.darkened(0.25)
+	var wj := wrist + d * hl * 0.02
+	var wr := hw * 0.95
+	var pc := wrist + d * hl * 0.36
+	# the side of the hand the index sits on (the top of the fist)
+	var side := -1.0 if nrm.y > 0.0 else 1.0
+	var fist := PackedVector2Array([wrist + nrm * hw * 0.85, wrist - nrm * hw * 0.85,
+		pc - nrm * hw * 0.95 + d * hl * 0.2, pc + nrm * hw * 0.95 + d * hl * 0.2])
+	var ib := pc + d * hl * 0.12 + nrm * side * hw * 0.55
+	var it := ib + d * hl * 0.8
+	var fw := hw * 0.46
+	ci.draw_circle(wj, wr + 1.5, out)
+	var grow := PackedVector2Array()
+	for p in fist:
+		grow.append(pc + (p - pc) * 1.22)
+	ci.draw_colored_polygon(grow, out)
+	ci.draw_line(ib, it, out, fw + 3.0)
+	ci.draw_circle(it, fw * 0.5 + 1.5, out)
+	ci.draw_circle(wj, wr, col)
+	ci.draw_colored_polygon(fist, col)
+	# curled finger knuckles across the front of the fist
+	for k in 3:
+		var kp := pc + d * hl * 0.2 + nrm * (side * hw * 0.1 - side * hw * 0.42 * float(k))
+		ci.draw_circle(kp, fw * 0.48, dark)
+		ci.draw_circle(kp - d * fw * 0.12, fw * 0.36, col)
+	# thumb tucked over the curled fingers
+	var tb := wrist + d * hl * 0.15 + nrm * side * hw * 0.7
+	ci.draw_line(tb, tb + (d - nrm * side * 0.9).normalized() * hl * 0.42, dark, fw * 0.75)
+	ci.draw_line(ib, it, col, fw)
+	ci.draw_circle(it, fw * 0.5, col)
+	ci.draw_line(ib.lerp(it, 0.25), it, lite, fw * 0.3)
+
+func _head_pt(p: Vector2) -> Vector2:
+	return _part_pt("head", p)
+
+## Face expressions drawn over the painted face: "smug" (half-lidded eye,
+## one-sided smirk) or "proud" (closed smiling eye, wide smile).
+## True when the front arm passes over point p (so a face drawn there would
+## show on top of the arm).
+func _arm_over(p: Vector2) -> bool:
+	for n in ["uarm_f", "farm_f"]:
+		if not parts.has(n):
+			continue
+		var spr: Sprite2D = parts[n]["spr"]
+		var sz: Vector2 = parts[n]["size"]
+		var a := _part_pt(n, Vector2(sz.x * 0.5, sz.y * (0.55 if n == "uarm_f" else 0.0)))
+		var b := _part_pt(n, Vector2(sz.x * 0.5, sz.y))
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+		if q.distance_to(p) < sz.x * 0.4 * absf(spr.scale.x):
+			return true
+	return false
+
+func _face(ci: CanvasItem, mode: String) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	if _arm_over(_head_pt(eye)) or _arm_over(_head_pt(mo)):
+		return
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	if mode == "smug":
+		# the upper lid drops over half the eye
+		var lid := PackedVector2Array([_head_pt(eye + Vector2(-6, -5)), _head_pt(eye + Vector2(5, -5)), _head_pt(eye + Vector2(5, 0.5)), _head_pt(eye + Vector2(-6, -0.5))])
+		ci.draw_colored_polygon(lid, skin)
+		ci.draw_line(_head_pt(eye + Vector2(-6, -0.5)), _head_pt(eye + Vector2(5, 0.5)), ink, 2.2)
+		# brow raised a touch, smirk turned up at the corner
+		ci.draw_line(_head_pt(eye + Vector2(-5, -8)), _head_pt(eye + Vector2(4, -9.5)), ink, 1.8)
+		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, 0)), _head_pt(mo + Vector2(-1, 0.8)), _head_pt(mo + Vector2(2, -1.5))]), ink, 1.8)
+	else:
+		_cover_eye(ci, eye, skin)
+		ci.draw_polyline(PackedVector2Array([_head_pt(eye + Vector2(-5.5, 1)), _head_pt(eye + Vector2(0, -3)), _head_pt(eye + Vector2(4.5, 1))]), ink, 2.4)
+		ci.draw_polyline(PackedVector2Array([_head_pt(mo + Vector2(-5, -1)), _head_pt(mo + Vector2(-1, 1.5)), _head_pt(mo + Vector2(2.5, -1))]), ink, 2.0)
+		ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## Paint skin over the whole painted eye (lashes, iris and white) so a drawn
+## expression never shows the old eye beside it; the brow stays.
+func _cover_eye(ci: CanvasItem, eye: Vector2, skin: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 14:
+		var a := TAU * float(k) / 14.0
+		pts.append(_head_pt(eye + Vector2(cos(a) * 7.5, sin(a) * 5.5 + 0.5)))
+	ci.draw_colored_polygon(pts, skin)
+
+## Closed happy eye and an open laughing mouth over the painted face.
+func _laugh_face(ci: CanvasItem) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	# cover the open eye with skin, draw a ^ shaped closed eye
+	_cover_eye(ci, eye, skin)
+	var a := _head_pt(eye + Vector2(-5.5, 2))
+	var b := _head_pt(eye + Vector2(0, -3.5))
+	var c := _head_pt(eye + Vector2(4.5, 2))
+	ci.draw_polyline(PackedVector2Array([a, b, c]), ink, 2.6)
+	# open mouth: dark D with a tongue
+	var shake := sin(_emo_k * _emo_T * 34.0) * 0.6
+	var m := PackedVector2Array([_head_pt(mo + Vector2(-5, -2)), _head_pt(mo + Vector2(2, -3)), _head_pt(mo + Vector2(3, 1 + shake)),
+		_head_pt(mo + Vector2(0, 4 + shake)), _head_pt(mo + Vector2(-4, 3 + shake))])
+	var grow := PackedVector2Array()
+	var mc := _head_pt(mo)
+	for p in m:
+		grow.append(mc + (p - mc) * 1.3)
+	ci.draw_colored_polygon(grow, ink)
+	ci.draw_colored_polygon(m, Color("#7a1e22"))
+	ci.draw_circle(_head_pt(mo + Vector2(-1, 2 + shake)), 2.0, Color("#e2737a"))
+	ci.draw_line(_head_pt(mo + Vector2(-4, -2)), _head_pt(mo + Vector2(2, -2.5)), Color(1, 1, 1, 0.9), 1.4)
+	# laugh line on the cheek
+	ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## Singing (Minstrel Step): closed happy eye, raised brow and a round open
+## mouth that opens wide on each beat and narrows between them.
+func _sing_face(ci: CanvasItem) -> void:
+	if not FACES.has(rig_id) or not parts.has("head"):
+		return
+	var f: Array = FACES[rig_id]
+	var eye: Vector2 = f[0]
+	var mo: Vector2 = f[1]
+	var hs: Vector2 = parts["head"]["size"]
+	if _arm_over(_head_pt(eye)) or _arm_over(_head_pt(mo)):
+		return
+	var skin := _sample("head", (eye + Vector2(-5, 12)) / hs)
+	var ink := Color("#3a1a10")
+	_cover_eye(ci, eye, skin)
+	ci.draw_polyline(PackedVector2Array([_head_pt(eye + Vector2(-5.5, 1.5)), _head_pt(eye + Vector2(0, -3)), _head_pt(eye + Vector2(4.5, 1.5))]), ink, 2.4)
+	ci.draw_line(_head_pt(eye + Vector2(-5, -8.5)), _head_pt(eye + Vector2(4, -10)), ink, 1.8)
+	# the mouth opens on every beat (8 beats per loop)
+	var beat := fposmod(_emo_k * 8.0, 1.0)
+	var op := lerpf(0.45, 1.0, pow(1.0 - beat, 1.5))
+	var rx := 3.2 * lerpf(1.0, 0.8, op)
+	var ry := 4.6 * op
+	var c := mo + Vector2(-0.5, 1.5)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for k in 16:
+		var a := TAU * float(k) / 16.0
+		outer.append(_head_pt(c + Vector2(cos(a) * (rx + 1.2), sin(a) * (ry + 1.2))))
+		inner.append(_head_pt(c + Vector2(cos(a) * rx, sin(a) * ry)))
+	ci.draw_colored_polygon(outer, ink)
+	ci.draw_colored_polygon(inner, Color("#7a1e22"))
+	ci.draw_circle(_head_pt(c + Vector2(0, ry * 0.5)), rx * 0.6, Color("#e2737a"))
+	ci.draw_line(_head_pt(eye + Vector2(-3, 9)), _head_pt(eye + Vector2(-1, 13)), skin.darkened(0.3), 1.4)
+
+## A "HA!" popping up beside the head.
+func _ha(ci: CanvasItem, p: Vector2, q: float, H: float) -> void:
+	var fnt := ThemeDB.fallback_font
+	var fs := int(H * 0.08)
+	var sc := 0.6 + 0.5 * smoothstep(0.0, 0.25, q)
+	var col := Color(1.0, 0.92, 0.55, 1.0 - smoothstep(0.6, 1.0, q))
+	ci.draw_set_transform(p, -0.15, Vector2(sc, sc))
+	ci.draw_string_outline(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0.25, 0.1, 0.05, col.a))
+	ci.draw_string(fnt, Vector2.ZERO, "HA!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---------------- planting the weapon (every emote) ----------------
+const PLANT_T := 0.14   # seconds the weapon takes to drive into the ground
+
+func _plant_cols() -> Array:
+	return plant_pal if plant_pal.size() >= 3 else [Color("#fff6c8"), Color("#ffd24a"), Color("#f28a1e")]
+
+func _plant_pt() -> Vector2:
+	var st: Array = STUCK.get(kind, STUCK["sword"])
+	return Vector2(float(st[2]) * size, 0.0)
+
+## Impact when the weapon bites the ground: flash, a ring on the ground,
+## cracks, sparks flying out, then small embers rising from the spot.
+func _draw_plant(ci: CanvasItem, H: float) -> void:
+	var cols := _plant_cols()
+	var c0: Color = cols[0]
+	var c1: Color = cols[1]
+	var c2: Color = cols[2]
+	var g := _plant_pt()
+	var age := _emo_k * _emo_T - PLANT_T
+	if age < 0.0:
+		# streak above the falling weapon
+		var f := (_emo_k * _emo_T) / PLANT_T
+		ci.draw_line(g + Vector2(0, -H * (0.95 - 0.45 * f)), g + Vector2(0, -H * (0.55 - 0.45 * f)), Color(c0.r, c0.g, c0.b, 0.6), 5.0 * size)
+		return
+	if age < 0.12:
+		var f := 1.0 - age / 0.12
+		ci.draw_circle(g + Vector2(0, -H * 0.03), H * (0.06 + 0.1 * (1.0 - f)), Color(c0.r, c0.g, c0.b, 0.85 * f))
+	if age < 0.6:
+		var q := age / 0.6
+		_ring(ci, g, q, H * 0.45, Color(c1.r, c1.g, c1.b, 0.9), 0.22)
+		_ring(ci, g, minf(1.0, q * 1.6), H * 0.25, Color(c0.r, c0.g, c0.b, 0.9), 0.22)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for i in 22:
+			var a := -PI * 0.5 + rng.randf_range(-1.3, 1.3)
+			var sp := rng.randf_range(0.5, 1.1) * H * 1.6
+			var p := g + Vector2(cos(a), sin(a)) * sp * age + Vector2(0, H * 2.2 * age * age)
+			var col: Color = (c0 if i % 3 == 0 else c1).lerp(c2, q)
+			col.a = 1.0 - q
+			ci.draw_rect(Rect2(p - Vector2(3.5, 3.5) * size, Vector2(7, 7) * size), col)
+	# a column of light shoots up from the spot
+	if age < 0.35:
+		var f := 1.0 - age / 0.35
+		var w := H * 0.07 * f
+		ci.draw_rect(Rect2(g + Vector2(-w, -H * 0.9), Vector2(w * 2.0, H * 0.9)), Color(c1.r, c1.g, c1.b, 0.35 * f))
+		ci.draw_rect(Rect2(g + Vector2(-w * 0.4, -H * 0.9), Vector2(w * 0.8, H * 0.9)), Color(c0.r, c0.g, c0.b, 0.6 * f))
+	# cracks stay a while, then fade
+	var cf := 1.0 - smoothstep(1.2, 1.8, age)
+	if cf > 0.0:
+		var rng2 := RandomNumberGenerator.new()
+		rng2.seed = 31
+		var grow := smoothstep(0.0, 0.15, age)
+		for i in 5:
+			var dx := (float(i) - 2.0) * 0.5 + rng2.randf_range(-0.2, 0.2)
+			var p0 := g + Vector2(0, -2.0 * size)
+			var p1 := p0 + Vector2(dx * H * 0.12, rng2.randf_range(-1.0, 1.5) * size) * grow
+			var p2 := p1 + Vector2(dx * H * 0.07, rng2.randf_range(-1.0, 1.5) * size) * grow
+			ci.draw_polyline(PackedVector2Array([p0, p1, p2]), Color(c2.r * 0.4, c2.g * 0.3, c2.b * 0.3, 0.8 * cf), 2.5 * size)
+			ci.draw_polyline(PackedVector2Array([p0, p1]), Color(c1.r, c1.g, c1.b, 0.7 * cf * (1.0 - smoothstep(0.3, 1.0, age))), 1.5 * size)
+	_rock_pile(ci, g, H, age, c1)
+	# embers rising from the spot while the weapon stands
+	for i in 6:
+		var ph := fposmod(age * 0.7 + float(i) / 6.0, 1.0)
+		var x := g.x + sin(float(i) * 2.3 + age * 3.0) * H * 0.05
+		var p := Vector2(x, g.y - H * 0.04 - ph * H * 0.35)
+		var col: Color = c1 if i % 2 == 0 else c0
+		col.a = 0.8 * (1.0 - ph) * smoothstep(0.0, 0.3, age)
+		ci.draw_rect(Rect2(p - Vector2(1.5, 1.5) * size, Vector2(3, 3) * size), col)
+
+## A soft glow on the ground behind the stuck weapon, pulsing.
+func _draw_plant_glow(ci: CanvasItem, H: float) -> void:
+	var age := _emo_k * _emo_T - PLANT_T
+	if age < 0.0:
+		return
+	var cols := _plant_cols()
+	var c1: Color = cols[1]
+	var g := _plant_pt()
+	var pulse := 0.75 + 0.25 * sin(age * 6.0)
+	var a := smoothstep(0.0, 0.1, age) * pulse
+	for k in 4:
+		var r := H * (0.16 - 0.03 * k)
+		var pts := PackedVector2Array()
+		for j in 17:
+			var t := float(j) / 16.0 * TAU
+			pts.append(g + Vector2(cos(t) * r, sin(t) * r * 0.25))
+		ci.draw_colored_polygon(pts, Color(c1.r, c1.g, c1.b, 0.12 * a))
+
+## A heap of broken stones round the planted weapon, tinted with the effect
+## colour, glowing in the cracks; it pops up on impact.
+func _rock_pile(ci: CanvasItem, g: Vector2, H: float, age: float, tint: Color) -> void:
+	var pop := smoothstep(0.0, 0.08, age)
+	var bounce := 1.0 + 0.25 * sin(clampf(age / 0.18, 0.0, 1.0) * PI)
+	var base := Color("#7d7468").lerp(tint, 0.5)
+	var dark := base.darkened(0.45)
+	var lite := base.lightened(0.3)
+	var out := Color("#241a14")
+	# [x offset, size, height] of each stone, back row first
+	var stones := [[-0.075, 0.05, 0.035], [0.07, 0.048, 0.03], [-0.02, 0.06, 0.045], [0.035, 0.055, 0.04],
+		[-0.1, 0.035, 0.02], [0.105, 0.035, 0.02], [-0.045, 0.045, 0.025], [0.015, 0.05, 0.028]]
+	for i in stones.size():
+		var st: Array = stones[i]
+		var w: float = float(st[1]) * H * pop * 1.5
+		var h: float = float(st[2]) * H * pop * bounce * 1.6
+		var cx: float = g.x + float(st[0]) * H * 1.4
+		var pts := PackedVector2Array([Vector2(cx - w, g.y + 2.0 * size), Vector2(cx - w * 0.8, g.y - h * 0.7), Vector2(cx - w * 0.2, g.y - h),
+			Vector2(cx + w * 0.5, g.y - h * 0.85), Vector2(cx + w, g.y - h * 0.3), Vector2(cx + w * 0.9, g.y + 2.0 * size)])
+		var grow := PackedVector2Array()
+		var cc := Vector2(cx, g.y - h * 0.4)
+		for p in pts:
+			grow.append(cc + (p - cc) * 1.12)
+		ci.draw_colored_polygon(grow, out)
+		ci.draw_colored_polygon(pts, base if i % 2 == 0 else base.darkened(0.12))
+		# lit top-left face and a shaded lower right
+		ci.draw_colored_polygon(PackedVector2Array([pts[1], pts[2], pts[3], cc]), lite)
+		ci.draw_colored_polygon(PackedVector2Array([cc, pts[4], pts[5], Vector2(cx, g.y + 2.0 * size)]), dark)
+	# glowing seams between the stones
+	var gl := (0.55 + 0.35 * sin(age * 6.0)) * pop
+	for i in 3:
+		var x := g.x + (float(i) - 1.0) * H * 0.065
+		ci.draw_line(Vector2(x, g.y), Vector2(x + H * 0.012, g.y - H * 0.045), Color(tint.r, tint.g, tint.b, gl), 2.5 * size)
 
 # ---------------- Charging Thrust (spear move, tier II) ----------------
 ## Yahya's spear idea 1: crouch with the spear drawn back at the hip, then run

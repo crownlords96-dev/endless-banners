@@ -96,6 +96,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--win-frames" in args:
 		_win_frames()
+	elif "--pose-frames" in args:
+		_pose_frames()
 	elif "--fx-frames" in args:
 		_fx_frames()
 	elif "--store" in args:
@@ -2603,7 +2605,7 @@ func v_hero() -> void:
 	r.add_theme_constant_override("h_separation", 8)
 	r.add_theme_constant_override("v_separation", 8)
 	for it in [["Skills" + (" (%d)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"], ["Edit profile", v_profile, "alt"],
-			["Wardrobe", v_wardrobe, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
+			["Wardrobe", v_wardrobe, "alt"], ["Victory poses", v_poses, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
 		var b := btn(String(it[0]), it[1], String(it[2]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
@@ -4276,6 +4278,8 @@ func _claim_login() -> void:
 		t += ", +1 potion"
 	if r.has("gem"):
 		t += ", " + Data.gem_name(r["gem"])
+	if r.has("emote"):
+		t += ", victory pose " + String(r["emote"])
 	Sfx.play("loot")
 	toast("Day reward: " + t)
 	render_all()
@@ -4686,6 +4690,60 @@ func _hero_preview(look: Dictionary, size: float, cls := "") -> Control:
 	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.add_child(tr)
 	return pc
+
+## Victory poses: collectible emotes played after the class's own victory pose.
+## Level rewards and daily login streak rewards (scripts/emotes.gd).
+var pose_sel := ""
+func v_poses() -> void:
+	panel = "poses"
+	begin_win(false)
+	add(head("Victory Poses"))
+	add(lbl("After your class's victory pose, your hero plays the pose you pick here.", 14, DIM))
+	if pose_sel == "":
+		pose_sel = Emotes.equipped()
+	var st: Control = load("res://scripts/emote_stage.gd").new()
+	st.cls = String(Data.S["cls"])
+	st.id = pose_sel
+	st.custom_minimum_size = Vector2(260, 220)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.add_child(st)
+	add(pc)
+	var eq := Emotes.equipped()
+	var none := btn("Class pose only", func(): Emotes.equip(""); pose_sel = ""; Sfx.play("click"); v_poses(), "grn" if eq == "" else "alt")
+	none.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add(none)
+	for e in Emotes.LIST:
+		var id := String(e["id"])
+		var have := Emotes.has(id)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Frames.card())
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(lbl(String(e["n"]), 16, Color("#ffe7a8") if have else DIM, F_HEAD_B, false))
+		tv.add_child(lbl(String(e["d"]) if have else Emotes.how(e), 13, DIM))
+		h.add_child(tv)
+		var pb := btn("View", func(): pose_sel = id; st.show_pose(id), "alt")
+		pb.custom_minimum_size = Vector2(70, 40)
+		h.add_child(pb)
+		var b: Button
+		if have:
+			b = btn("Equipped" if eq == id else "Equip", func(): Emotes.equip(id); pose_sel = id; Sfx.play("click"); v_poses(), "grn" if eq == id else "red")
+		else:
+			b = btn("Locked", func(): pass, "alt", true)
+		b.custom_minimum_size = Vector2(104, 40)
+		h.add_child(b)
+		card.add_child(h)
+		if not have:
+			card.modulate = Color(1, 1, 1, 0.75)
+		add(card)
+	var cb := btn("Close", v_hero, "alt")
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add(cb)
 
 ## Change the hero's looks. Free options and anything unlocked by a style bundle.
 func v_wardrobe() -> void:
@@ -6374,6 +6432,9 @@ func _buy_event_gem() -> void:
 
 func _on_finished(won: bool) -> void:
 	var S = Data.S
+	# coins of Coin Shower lie on the ground until the reward page is up
+	if battle != null and battle.spr_p != null and battle.spr_p.rig != null:
+		battle.spr_p.rig.clear_coins()
 	var n: int = battle.n
 	var in_arena := int(battle.e.get("arena", 0)) > 0
 	var wr := Data.wear(won, n % 5 == 0 and not in_arena)
@@ -6401,6 +6462,7 @@ func _on_finished(won: bool) -> void:
 			S["xp"] = int(S["xp"]) - Data.xp_need(S["lvl"])
 			S["lvl"] = int(S["lvl"]) + 1
 			lv += 1
+		var poses := Emotes.sync_level()
 		S["stage"] = n + 1
 		S["best"] = maxi(int(S["best"]), n)
 		if int(S["lvl"]) > lv0:
@@ -6420,7 +6482,7 @@ func _on_finished(won: bool) -> void:
 		if boss and randf() < 0.35:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
-		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr}
+		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -6515,6 +6577,10 @@ func _v_victory(r: Dictionary) -> void:
 		var lu: Label = lbl("Level up! Now level %d" % int(Data.S["lvl"]), 16, Color("#f2b03a"))
 		lu.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add(lu)
+	for pn in r.get("poses", []):
+		var pl: Label = lbl("New victory pose: %s" % pn, 15, Color("#ffe9a8"))
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(pl)
 	# reward panel
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sb("#1d1b28ee", "#c99a3c", 3, 6))
@@ -7969,6 +8035,40 @@ func _move_frames() -> void:
 	get_tree().quit()
 
 ## Dev: each class's victory pose and camera, frames in user://win_frames.
+## Dev: the Victory Poses window, then a win with an equipped pose
+## (user://pose_frames).
+func _pose_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://pose_frames")
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	Data.S["lvl"] = 32
+	Emotes.sync_level()
+	Emotes.on_streak(7)
+	Emotes.equip("banner")
+	v_poses()
+	for n in 20:
+		await get_tree().create_timer(1.0 / 10.0).timeout
+	get_viewport().get_texture().get_image().save_png("user://pose_frames/window.png")
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 60.0
+	await get_tree().create_timer(0.3).timeout
+	battle.e["hp"] = 0
+	battle.e["dead"] = battle.t
+	battle._slowmo()
+	battle._check_end()
+	for n in 100:
+		await get_tree().create_timer(1.0 / 15.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://pose_frames/win_%03d.png" % n)
+	get_tree().quit()
+
 func _win_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	DirAccess.make_dir_recursive_absolute("user://win_frames")
