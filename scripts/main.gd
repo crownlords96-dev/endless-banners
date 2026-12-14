@@ -96,6 +96,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--win-frames" in args:
 		_win_frames()
+	elif "--fx-frames" in args:
+		_fx_frames()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -7955,6 +7957,35 @@ func _win_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
 		print("WIN ", cls)
 		await get_tree().create_timer(1.5).timeout
+	get_tree().quit()
+
+## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
+## fighters, frames in user://fx_frames/<id>_NN.png.
+func _fx_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://fx_frames")
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 600.0
+	battle.p["cd_until"] = battle.t + 600.0
+	await get_tree().create_timer(0.3).timeout
+	for id in battle.FX_SHEETS:
+		var pt: Vector2 = battle._tip(battle.p)
+		battle._anim(id, pt)
+		var n := int(battle.FX_SHEETS[id]["n"])
+		var fps := float(battle.FX_SHEETS[id]["fps"])
+		for i in n + 2:
+			await get_tree().create_timer(1.0 / fps).timeout
+			get_viewport().get_texture().get_image().save_png("user://fx_frames/%s_%02d.png" % [id, i])
+		print("FX ", id)
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:

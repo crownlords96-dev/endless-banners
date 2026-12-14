@@ -110,7 +110,9 @@ func _ready() -> void:
 	# painted ground bursts and waves play over the fighters (cracks stay under)
 	gfx_front = Node2D.new()
 	gfx_front.z_index = 4
-	gfx_front.draw.connect(func(): _draw_gfx(gfx_front, false))
+	gfx_front.draw.connect(func():
+		_draw_gfx(gfx_front, false)
+		_draw_anims(gfx_front))
 	add_child(gfx_front)
 	float_layer = CanvasLayer.new()
 	float_layer.layer = 5
@@ -407,6 +409,7 @@ func start(foe: Dictionary) -> void:
 	arrows.clear()
 	sparks.clear()
 	gfx.clear()
+	anims.clear()
 	for c in float_layer.get_children():
 		c.queue_free()
 	arena_ui = null
@@ -1176,6 +1179,31 @@ func _ground() -> Dictionary:
 const GFX_CELL := Vector2(76, 56)
 const GFX_CRACK_Y := 44.0
 var gfx: Array = []
+
+## Battle effects painted by Yahya in Gemini: one row of n frames of w x h art
+## pixels (tools/fx_sheet_from_gemini.py), drawn in front of the fighters at
+## k * _sc() screen px per art pixel.
+const FX_SHEETS := {
+	"clash": {"tex": preload("res://assets/art/fx/clash_sparks.png"), "n": 8, "w": 54.0, "h": 54.0, "fps": 20.0, "k": 0.5},
+}
+var anims: Array = []
+
+## Play sheet id at pos; flip/rot give each burst its own look.
+func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0) -> void:
+	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot})
+
+func _draw_anims(ci: CanvasItem) -> void:
+	for a in anims:
+		var sh: Dictionary = FX_SHEETS[a["id"]]
+		var f := int((t - float(a["t0"])) * float(sh["fps"]))
+		if f < 0 or f >= int(sh["n"]):
+			continue
+		var w := float(sh["w"])
+		var h := float(sh["h"])
+		var k := _sc() * float(sh["k"])
+		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(a["fl"]), k))
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h * 0.5, w, h), Rect2(f * w, 0.0, w, h))
+	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 static var _gfx_cache := {}
 
@@ -2170,15 +2198,11 @@ func _swinging(u: Dictionary) -> bool:
 		return true
 	return String(u.get("st", "")) == "wind"
 
-## A shower of bright sparks where two blades meet, with a ring of steel.
+## A burst of sparks where two blades meet, with a ring of steel.
 func _clash_at(pt: Vector2) -> void:
 	clash_t = t
-	var sc := _sc()
-	for i in 18:
-		var a := randf_range(-PI, 0.0) if i % 3 else randf_range(0.0, PI)
-		var sp := randf_range(1.2, 3.6) * sc / 3.0
-		sparks.append({"p": pt, "v": Vector2(cos(a), sin(a)) * sp, "l": randi_range(12, 26), "c": Color("#fff6c8") if i % 2 else Color("#ffc23a")})
-	_fx_at("burst", pt, {"c": "#fff2b0"})
+	# Yahya's Gemini spark sheet, flipped/turned so no two clashes look alike
+	_anim("clash", pt, -1.0 if randf() < 0.5 else 1.0, (randi() % 4) * PI * 0.5)
 	Sfx.play("block")
 	shake = maxf(shake, 2.0)
 
@@ -3036,6 +3060,7 @@ func _process(delta: float) -> void:
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
 	gfx = gfx.filter(func(x): return t - float(x["t0"]) < 6.0 / float(x["fps"]))
+	anims = anims.filter(func(x): return t - float(x["t0"]) < float(FX_SHEETS[x["id"]]["n"]) / float(FX_SHEETS[x["id"]]["fps"]))
 	gfx_front.queue_redraw()
 	_drip_tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
