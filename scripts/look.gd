@@ -455,9 +455,10 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		var sw: Dictionary = Data.sword()
 		if not sw.is_empty():
 			blade = Data.sword_icon(sw)
-	elif Data.S != null and Data.sig_id(cls) in RIG_BLADES:
+	elif Data.S != null and (Data.sig_id(cls) in RIG_BLADES or Data.sig(cls).get("hand", false)):
 		# signature swords drawn upright go into the rig's hand too
-		blade = "res://assets/art/armory/%s.png" % Data.sig_id(cls)
+		# ("hand" is set in the Rig Editor's Weapons list)
+		blade = Data.arm_icon(Data.sig(cls))
 	# Crown Treasury weapon finish for this class
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
 	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]
@@ -465,8 +466,12 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		return _cache[key]
 	# an Ascendant champion is a whole drawn hero with their own rig and weapon
 	var champ := Treasury.champ_for(look, cls)
-	if champ != "" and has_art("ldr_" + champ):
-		return unit_art("ldr_" + champ)
+	if champ != "":
+		var crig := Treasury.rig_of(champ)
+		if has_art(crig):
+			return unit_art(crig)
+		if Rig.has_rig(crig):
+			return rig_art(crig)
 	# the account's civilization commander (a Rig Editor character, role "hero")
 	if Data.S != null and String(Data.S.get("cmdr", "")) != "" and String(Data.S.get("cls", "")) == cls:
 		var cid := String(Data.S["cmdr"])

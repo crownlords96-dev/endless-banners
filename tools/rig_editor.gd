@@ -139,6 +139,22 @@ func _ready() -> void:
 		add_child(d)
 		d.popup_centered(Vector2i(900, 600)))
 	box.add_child(repl)
+	# Weapons list: add weapons, set their type and effects (tools/weapon_editor.gd)
+	var wpn := Button.new()
+	wpn.text = "Weapons list..."
+	wpn.pressed.connect(func():
+		var we: Window = load("res://tools/weapon_editor.gd").new()
+		we.host = self
+		add_child(we))
+	box.add_child(wpn)
+	# Shop page: store cards, prices, GIF cards, new characters, buttons (tools/shop_editor.gd)
+	var shp := Button.new()
+	shp.text = "Shop page..."
+	shp.pressed.connect(func():
+		var se: Window = load("res://tools/shop_editor.gd").new()
+		se.host = self
+		add_child(se))
+	box.add_child(shp)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -840,7 +856,8 @@ func _upload_work(proj: String) -> String:
 	if br == "main" or br == "" or br == "HEAD":
 		return "Not uploaded: on main. Ask Claude for a branch."
 	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
-		"tools/rig_src", "assets/art/rigs"], [], true)
+		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
+		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src"], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
 		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
 	out = []

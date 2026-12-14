@@ -277,29 +277,92 @@ const MASTERY_MAX := 10
 ## Classes whose signature weapon is chosen once and kept for good (no buying or switching).
 const ONE_PICK := ["shooters"]
 
+## Weapons as the game uses them: SWORDS and ARMORY above, with Yahya's changes
+## from the Rig Editor's Weapons list (scripts/weapon_edits.gd: "edit" changes
+## fields of a weapon by id, "add" adds new weapons with a "cls", "hide" keeps
+## weapons out of the Armory, hero creation and boss drops).
+var SW: Array = []
+var ARM: Dictionary = {}
+const WEAPON_EDITS := "res://scripts/weapon_edits.gd"
+
+func weapon_edits() -> Dictionary:
+	if not ResourceLoader.exists(WEAPON_EDITS):
+		return {}
+	var sc = load(WEAPON_EDITS)
+	if sc == null:
+		return {}
+	var m: Dictionary = sc.get_script_constant_map()
+	return m.get("W", {})
+
+## Build SW and ARM. ed: the edits to use (the Rig Editor passes its unsaved ones).
+func build_weapons(ed = null) -> void:
+	if ed == null:
+		ed = weapon_edits()
+	var edit: Dictionary = ed.get("edit", {})
+	var hide: Array = ed.get("hide", [])
+	var fix := func(w: Dictionary) -> Dictionary:
+		var o := w.duplicate(true)
+		var id := String(o["id"])
+		if edit.has(id):
+			for k in edit[id]:
+				if edit[id][k] == null:
+					o.erase(k)
+				else:
+					o[k] = edit[id][k]
+		if id in hide:
+			o["hide"] = true
+		return o
+	SW = []
+	for w in SWORDS:
+		SW.append(fix.call(w))
+	ARM = {}
+	for c in ARMORY:
+		ARM[c] = []
+		for w in ARMORY[c]:
+			ARM[c].append(fix.call(w))
+	for w in ed.get("add", []):
+		var c := String(w.get("cls", ""))
+		var o: Dictionary = fix.call(w)
+		o.erase("cls")
+		if c == "infantry":
+			SW.append(o)
+		elif ARM.has(c):
+			ARM[c].append(o)
+	# Yahya's Shop page: gold price, name and words of the Store gold swords
+	for o in SW:
+		if o.get("shop", false):
+			var spid := "gold_" + String(o["id"])
+			o["gold"] = int(ShopCfg.val(spid, "price", o.get("gold", 0)))
+			o["n"] = String(ShopCfg.val(spid, "n", o["n"]))
+			o["d"] = String(ShopCfg.val(spid, "d", o.get("d", "")))
+
 func one_pick(cls: String) -> bool:
 	return cls in ONE_PICK and not sig(cls).is_empty()
 
 ## The weapons a class can pick, buy in the Armory or get from a boss.
 ## Store-only gold swords are left out unless all is true.
 func arm_list(cls: String, all := false) -> Array:
+	if SW.is_empty():
+		build_weapons()
 	if cls != "infantry":
-		return ARMORY.get(cls, [])
+		if all:
+			return ARM.get(cls, [])
+		return ARM.get(cls, []).filter(func(w: Dictionary) -> bool: return not w.get("hide", false))
 	if all:
-		return SWORDS
-	return SWORDS.filter(func(w: Dictionary) -> bool: return not w.get("shop", false))
+		return SW
+	return SW.filter(func(w: Dictionary) -> bool: return not w.get("shop", false) and not w.get("hide", false))
 
 ## The Armory list: the normal weapons plus any Store sword the hero owns.
 func arm_shown(cls: String) -> Array:
 	var out := arm_list(cls).duplicate()
-	for w in shop_swords():
-		if cls == "infantry" and arm_owned(String(w["id"])):
+	for w in arm_list(cls, true):
+		if (w.get("shop", false) or w.get("hide", false)) and arm_owned(String(w["id"])) and not out.has(w):
 			out.append(w)
 	return out
 
 ## Crown Treasury swords sold for gold (Infantry only).
 func shop_swords() -> Array:
-	return SWORDS.filter(func(w: Dictionary) -> bool: return w.get("shop", false))
+	return arm_list("infantry", true).filter(func(w: Dictionary) -> bool: return w.get("shop", false) and not w.get("hide", false))
 
 ## Buy a Store gold sword: Infantry heroes only, carried at once.
 func shop_buy(id: String) -> bool:
@@ -334,7 +397,9 @@ func arm_find(id: String) -> Dictionary:
 	return {}
 
 func arm_icon(w: Dictionary) -> String:
-	if SWORDS.has(w):
+	if w.has("icon"):
+		return String(w["icon"])
+	if arm_cls(String(w["id"])) == "infantry":
 		return sword_icon(w)
 	return "res://assets/art/armory/%s.png" % w["id"]
 
@@ -458,13 +523,20 @@ func sword() -> Dictionary:
 	if S == null or String(S["cls"]) != "infantry":
 		return {}
 	var id := String(S.get("sword", ""))
-	for w in SWORDS:
+	for w in arm_list("infantry", true):
 		if w["id"] == id:
 			return w
 	return {}
 
 func sword_icon(w: Dictionary) -> String:
-	return "res://assets/art/swords/sword_%02d.png" % (SWORDS.find(w) + 1)
+	if w.has("icon"):
+		return String(w["icon"])
+	var i := 0
+	for x in SWORDS:
+		i += 1
+		if x["id"] == w["id"]:
+			return "res://assets/art/swords/sword_%02d.png" % i
+	return "res://assets/art/swords/sword_01.png"
 
 ## Signature weapon stats grow a little with the hero's level and with Armory mastery.
 func sword_stat(w: Dictionary, k: String, lvl := -1) -> float:
