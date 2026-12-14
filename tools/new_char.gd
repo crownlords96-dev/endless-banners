@@ -237,6 +237,7 @@ func _build_hurt() -> void:
 		prompt.text = "Build failed: " + "\n".join(out).strip_edges().right(300)
 		build_btn.disabled = false
 		return
+	FileAccess.open("user://start_hurt.txt", FileAccess.WRITE).store_string("1")
 	_restart(hurt_for)
 
 

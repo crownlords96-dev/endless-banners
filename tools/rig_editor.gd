@@ -218,6 +218,9 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
 		if RigData.RIGS.has(want):
 			start = want
+			if FileAccess.file_exists("user://start_hurt.txt"):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_hurt.txt"))
+				hurt_box.set_pressed_no_signal(true)
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
@@ -362,6 +365,17 @@ func _off(n: String) -> Vector2:
 
 func _nudge_set(v: Vector2) -> void:
 	if sel == "":
+		return
+	if hurt_box.button_pressed:  # the hurt look has its own places
+		var hd: Dictionary = tw.get(rid, {}).get("_hurt_at", {})
+		var h: Array = hd.get(sel, [0.0, 0.0])
+		var dv := v - _off(sel)
+		hd[sel] = [snappedf(h[0] + dv.x, 0.1), snappedf(h[1] + dv.y, 0.1)]
+		if not tw.has(rid):
+			tw[rid] = {}
+		tw[rid]["_hurt_at"] = hd
+		dirty = true
+		_info()
 		return
 	if only_anim.button_pressed:
 		var a := _aget(sel)
@@ -551,6 +565,7 @@ func _process(dt: float) -> void:
 		return
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n)
+		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
 		rig.parts[n]["hide"] = tw.get(rid, {}).get("_hide", {}).get(n, false)

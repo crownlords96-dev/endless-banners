@@ -135,6 +135,8 @@ var _base_tex: Texture2D
 ## Wounded look: assets/art/rigs/<id>_hurt.png (same layout as the atlas, built by
 ## the Rig Editor's "Hurt look...") swapped in on every piece.
 var hurt := false
+## where the hurt pieces sit, moved in the Rig Editor ("_hurt_at": {part: [dx, dy]})
+var _hurt_at := {}
 
 
 static func has_hurt(id: String) -> bool:
@@ -144,6 +146,7 @@ static func has_hurt(id: String) -> bool:
 func set_hurt(on: bool) -> void:
 	if on == hurt or _base_tex == null or not has_hurt(rig_name):
 		return
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
 	var ht := _mip(load("res://assets/art/rigs/%s_hurt.png" % rig_name))
 	var from := ht if hurt else _base_tex
 	var to := ht if on else _base_tex
@@ -593,6 +596,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			var atw := _anim_tw(n)
 			if atw.size() >= 2:
 				at0 += Vector2(atw[0], atw[1])
+			if hurt and _hurt_at.has(n):
+				at0 += Vector2(_hurt_at[n][0], _hurt_at[n][1])
 			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
