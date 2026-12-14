@@ -17,8 +17,14 @@ CELL = (76, 56)
 CRACK_Y = 44
 
 
+STRICT = False  # floors with no green in them: green-tinted dust edges are key too
+
+
 def is_green(blk):
-    return (blk[..., 1] > 140) & (blk[..., 0] < 140) & (blk[..., 2] < 140) & (blk[..., 1] > blk[..., 0] + 45)
+    g = (blk[..., 1] > 140) & (blk[..., 0] < 140) & (blk[..., 2] < 140) & (blk[..., 1] > blk[..., 0] + 45)
+    if STRICT:
+        g |= (blk[..., 1] > blk[..., 0] + 8) & (blk[..., 1] > blk[..., 2] + 30)
+    return g
 
 
 def bands(a):
@@ -52,7 +58,11 @@ def sample(a, x, y, w, h):
 
 def cut(mat):
     src = [f for f in ("tools/icon_src/ground_%s_src.png" % mat, "tools/icon_src/ground_%s_src.jpg" % mat) if os.path.exists(f)][0]
+    global PIX, STRICT
     a = np.array(Image.open(src).convert("RGB")).astype(int)
+    # sheets come at different sizes: keep the grass sheet's pixel per cell width
+    PIX = 5.9 * a.shape[1] / 2720.0
+    STRICT = mat != "grass"
     bs = bands(a)
     assert len(bs) == 3, bs
     W = a.shape[1] / 6.0
