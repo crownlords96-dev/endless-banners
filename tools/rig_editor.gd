@@ -95,6 +95,10 @@ func _ready() -> void:
 	hurt_box.text = "Show hurt look"
 	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
 	box.add_child(hurt_box)
+	var swap := Button.new()
+	swap.text = "Swap front/back (selected part)"
+	swap.pressed.connect(_swap_pair)
+	box.add_child(swap)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -683,3 +687,30 @@ func _save() -> void:
 	f.close()
 	dirty = false
 	_info()
+
+
+## the selected piece and its pair (farm_f <-> farm_b ...) trade pictures, then
+## the rig is rebuilt and the editor reopens on it
+func _swap_pair() -> void:
+	if _blocked() or sel == "" or not (sel.ends_with("_f") or sel.ends_with("_b")):
+		status_note("Click a front or back part first (like farm_f).")
+		return
+	var other := sel.left(-1) + ("b" if sel.ends_with("_f") else "f")
+	if not rig.parts.has(other):
+		return
+	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
+	if not FileAccess.file_exists(py):
+		py = "python"
+	var out := []
+	if OS.execute(py, [ProjectSettings.globalize_path("res://tools/swap_parts.py"), rid, sel, other], out, true) != 0:
+		status_note("Swap failed: " + "\n".join(out).right(200))
+		return
+	var proj := ProjectSettings.globalize_path("res://")
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true)
+	FileAccess.open("user://start_rig.txt", FileAccess.WRITE).store_string(rid)
+	OS.set_restart_on_exit(true, ["--path", proj, "res://tools/rig_editor.tscn"])
+	get_tree().quit()
+
+
+func status_note(t: String) -> void:
+	frame_lbl.text = t
