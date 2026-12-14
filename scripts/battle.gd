@@ -2808,6 +2808,9 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 		if style == "":
 			style = "crit" if big and txt.ends_with("!") else ("heal" if txt.begins_with("+") else "normal")
 		l = _digits(txt, style, 3.0 if style == "crit" else (2.7 if big else 2.5))
+	elif _letters_ok(txt):
+		# words use Yahya's drawn letters (assets/art/fx/letters.png), tinted
+		l = _letters(txt, col, 1.8 if big else 1.6)
 	else:
 		var lb := Label.new()
 		lb.text = txt
@@ -2853,8 +2856,11 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 		set_meta(sk, st)
 	float_layer.add_child(hold)
 	# keep the whole line on screen near the edges
-	var lw := l.get_minimum_size().x * 1.2
-	hold.position.x = clampf(hold.position.x, 4.0, maxf(4.0, get_viewport_rect().size.x - lw - 4.0))
+	var lw := l.get_minimum_size().x
+	if l.has_meta("digits"):
+		# drawn lines sit centred over the fighter instead of starting at it
+		hold.position.x += 30.0 - lw * 0.5
+	hold.position.x = clampf(hold.position.x, 4.0 + lw * 0.15, maxf(4.0, get_viewport_rect().size.x - lw * 1.15 - 4.0))
 	l.pivot_offset = l.get_minimum_size() * 0.5 if l.has_meta("digits") else Vector2(30, 14)
 	var tw := create_tween()
 	l.set_meta("tw", tw)
@@ -2933,6 +2939,59 @@ func _digits(txt: String, style: String, sc: float) -> Control:
 		# glyphs overlap by one outline pixel so they read as one number
 		x += (w - 1) * sc
 	box.custom_minimum_size = Vector2(x + sc, c * sc)
+	box.size = box.custom_minimum_size
+	return box
+
+static var _letter_tex: Texture2D
+
+func _letters_ok(txt: String) -> bool:
+	for ch in txt.to_upper():
+		if ch != " " and not LetterData.RECTS.has(ch) and not (ch >= "0" and ch <= "9"):
+			return false
+	return true
+
+## A line of drawn letters (white art tinted to col); digits inside words
+## come from the plain digit row so "Shock 18" reads as one line.
+func _letters(txt: String, col: Color, sc: float) -> Control:
+	if _letter_tex == null:
+		_letter_tex = load("res://assets/art/fx/letters.png")
+	if _digit_tex == null:
+		_digit_tex = load("res://assets/art/fx/digits.png")
+	var h := LetterData.H
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_meta("digits", true)
+	box.modulate = Color(col.r, col.g, col.b).lerp(Color.WHITE, 0.15)
+	var x := 0.0
+	for ch in txt.to_upper():
+		if ch == " ":
+			x += 4 * sc
+			continue
+		var at := AtlasTexture.new()
+		var w := 0
+		if ch >= "0" and ch <= "9":
+			var gi := DigitData.GLYPHS.find(ch)
+			var bd: Array = DigitData.BOUNDS["normal"][gi]
+			w = int(bd[1]) - int(bd[0])
+			at.atlas = _digit_tex
+			# digit ink starts 3 px down its 16 px cell; letters start at the top
+			at.region = Rect2(gi * DigitData.CELL + int(bd[0]), 3, w, h)
+		else:
+			var rc: Array = LetterData.RECTS[ch]
+			w = int(rc[1])
+			at.atlas = _letter_tex
+			at.region = Rect2(int(rc[0]), 0, w, h)
+		var tr := TextureRect.new()
+		tr.texture = at
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.position = Vector2(x, 0)
+		tr.size = Vector2(w, h) * sc
+		box.add_child(tr)
+		x += (w - 1) * sc
+	box.custom_minimum_size = Vector2(x + sc, h * sc)
 	box.size = box.custom_minimum_size
 	return box
 
