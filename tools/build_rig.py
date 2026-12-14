@@ -27,7 +27,8 @@ OUT = ROOT / "assets/art/rigs"
 # end is drawn at the top (turned so it points down from the grip).
 # hip: hip height as a fraction of the torso piece. size: height multiplier.
 SPECS = {
-    "hero_knight": dict(kind="sword", parts=dict(head=(54, 67), torso=(172, 90), cape=(282, 88), uarm_f=(388, 69), uarm_b=(467, 69), farm_f=(28, 246), farm_b=(90, 246), thigh_f=(157, 251), thigh_b=(229, 251), shin_f=(314, 256), shin_b=(389, 256), weapon=(470, 238))),
+    # Dec 14: Yahya's Gemini knight (the first hero designed with him); forearms/upper arms/thighs straightened from the sheet
+    "hero_knight": dict(kind="sword", flip=True, parts=dict(head=(33, 37), torso=(108, 83), cape=(193, 52), weapon=(260, 86), uarm_f=(30, 217), uarm_b=(81, 213), farm_f=(128, 214), farm_b=(173, 213), thigh_f=(29, 305), thigh_b=(81, 305), shin_f=(131, 313), shin_b=(184, 312))),
     "hero_infantry": dict(kind="sword", parts=dict(head=(56, 69), torso=(155, 85), cape=(246, 73), uarm_f=(326, 81), uarm_b=(378, 81), farm_f=(430, 83), farm_b=(477, 83), thigh_f=(36, 247), thigh_b=(103, 247), shin_f=(185, 252), shin_b=(259, 252), weapon=(339, 248), shield=(442, 251))),
     "hero_spears": dict(kind="spear", flip=True, parts=dict(head=(54, 88), torso=(166, 104), cape=(265, 95), uarm_f=(361, 94), uarm_b=(415, 94), farm_f=(34, 265), farm_b=(90, 265), thigh_f=(165, 265), thigh_b=(228, 265), shin_f=(315, 265), shin_b=(393, 265), weapon=(483, 171))),
     "hero_shooters": dict(kind="bow", parts=dict(head=(66, 83), torso=(181, 88), quiver=(269, 84), uarm_f=(333, 83), uarm_b=(396, 83), farm_f=(32, 257), farm_b=(97, 257), thigh_f=(169, 257), thigh_b=(234, 257), shin_f=(318, 254), shin_b=(395, 254), weapon=(481, 171))),

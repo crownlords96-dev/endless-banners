@@ -1,0 +1,140 @@
+"""Hurt versions of a rig atlas from a Gemini damage sheet (Yahya, Dec 14).
+
+The damage sheet (tools/rig_src/<id>_damage.png, keyed to alpha at half size by
+tools/rig_key.py) holds hurt copies of some parts at the same scale as the
+parts sheet. Each one is straightened like the healthy part, sized to that
+part's rect and pasted into a copy of the atlas, so Rig.set_wound can swap the
+whole atlas (same layout, the flow shader keeps working):
+
+    assets/art/rigs/<id>_w1.png   half health
+    assets/art/rigs/<id>_w2.png   quarter health
+    assets/art/rigs/<id>_w3.png   last eighth (the wounded leg)
+    assets/art/rigs/<id>_debris_<name>.png   pieces that break off and fall
+
+    python3 tools/build_wounds.py hero_knight
+"""
+import math
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# point on the damage sheet -> what it is. "torso" pieces are only the chest:
+# they are laid over the healthy torso's top (belt and tabard skirt stay).
+SPECS = {
+    "hero_knight": dict(
+        pieces={"head1": (123, 50), "head2": (200, 50), "torso1": (287, 58), "torso2": (379, 60),
+                "uarm_f": (85, 142), "uarm_b": (152, 141), "thigh_b": (306, 142), "shin_b": (430, 141),
+                "cape": (361, 233), "debris_shoulder": (108, 230), "debris_hair": (187, 232),
+                "debris_chest": (268, 232)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"}),
+}
+
+
+def rects(rid):
+    s = (ROOT / "scripts/rig_data.gd").read_text()
+    i = s.find('"%s": {' % rid)
+    j = s.find(']}', i)
+    out = {}
+    for m in re.finditer(r'\{"n": "(\w+)", "rect": \[([^\]]*)\]', s[i:j]):
+        out[m.group(1)] = [int(float(v)) for v in m.group(2).split(",")]
+    return out
+
+
+def straighten(p):
+    a = np.asarray(p)[..., 3] > 110
+    ys = np.nonzero(a.any(1))[0]
+    y0, y1 = ys[0], ys[-1]
+    h = y1 - y0
+    n = max(2, int(h * 0.18))
+    top = (np.nonzero(a[y0:y0 + n])[1].mean(), y0 + h * 0.09)
+    bot = (np.nonzero(a[y1 - n:y1 + 1])[1].mean(), y1 - h * 0.09)
+    ang = math.degrees(math.atan2(bot[0] - top[0], bot[1] - top[1]))
+    p = p.rotate(-ang, resample=Image.BICUBIC, expand=True)
+    return p.crop(p.getbbox())
+
+
+def torso_over(healthy, chest):
+    """The hurt chest laid over the healthy torso's top, matched by shape."""
+    H = np.asarray(healthy)[..., 3] > 110
+    C = np.asarray(chest)[..., 3] > 110
+    ch, cw = C.shape
+    best = None
+    for dy in range(-6, 8):
+        for dx in range(-12, H.shape[1] - cw + 12):
+            y0, x0 = max(0, dy), max(0, dx)
+            y1, x1 = min(H.shape[0], dy + ch), min(H.shape[1], dx + cw)
+            if y1 <= y0 or x1 <= x0:
+                continue
+            h = H[y0:y1, x0:x1]
+            c = C[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
+            iou = (h & c).sum() / max(1, (h[:int(ch * 0.7)] | c[:int(ch * 0.7)]).sum())
+            if best is None or iou > best[0]:
+                best = (iou, dx, dy)
+    _, dx, dy = best
+    out = np.asarray(healthy).copy()
+    cut = max(0, dy + int(ch * 0.82))
+    out[:cut, :, 3] = 0
+    im = Image.fromarray(out, "RGBA")
+    im.alpha_composite(chest, (max(0, dx), max(0, dy)), (max(0, -dx), max(0, -dy)))
+    return im
+
+
+def build(rid):
+    sp = SPECS[rid]
+    sheet = np.asarray(Image.open(ROOT / f"tools/rig_src/{rid}_damage.png").convert("RGBA")).copy()
+    # holes in torn cloth are key green the keyer kept (enclosed): clear them
+    rgb = sheet[..., :3].astype(int)
+    sheet[((rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2])) > 20) & (rgb[..., 1] > 60), 3] = 0
+    m_all = sheet[..., 3] > 110
+    lab, _ = ndimage.label(m_all)
+    boxes = ndimage.find_objects(lab)
+    pc = {}
+    for name, (x, y) in sp["pieces"].items():
+        li = int(lab[y, x])
+        if li == 0:
+            # the nearest piece to the point
+            ys, xs = np.nonzero(lab)
+            k = int(np.argmin((xs - x) ** 2 + (ys - y) ** 2))
+            li = int(lab[ys[k], xs[k]])
+        sl = boxes[li - 1]
+        m = ndimage.binary_dilation(lab[sl] == li, iterations=1)
+        px = sheet[sl].copy()
+        px[~m, 3] = 0
+        p = Image.fromarray(px, "RGBA")
+        if name in sp["straight"]:
+            p = straighten(p)
+        pc[name] = p
+    atlas = Image.open(ROOT / f"assets/art/rigs/{rid}.png").convert("RGBA")
+    R = rects(rid)
+    for st, use in sp["stages"].items():
+        a = atlas.copy()
+        for part, piece in use.items():
+            x, y, w, h = R[part]
+            p = pc[piece]
+            if part == "torso":
+                p = torso_over(atlas.crop((x, y, x + w, y + h)), p)
+            else:
+                p = p.resize((w, h), Image.LANCZOS)
+            a.paste(Image.new("RGBA", (w, h)), (x, y))
+            a.paste(p, (x, y))
+        a.save(ROOT / f"assets/art/rigs/{rid}_w{st}.png", optimize=True)
+        print("wrote", f"{rid}_w{st}")
+    for name, p in pc.items():
+        if name.startswith("debris_"):
+            p.save(ROOT / f"assets/art/rigs/{rid}_{name}.png", optimize=True)
+            print("wrote", f"{rid}_{name}", p.size)
+
+
+if __name__ == "__main__":
+    for rid in sys.argv[1:] or list(SPECS):
+        build(rid)
