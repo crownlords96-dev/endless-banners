@@ -1526,7 +1526,7 @@ func v_title() -> void:
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(cc)
-	var glass := _glass_card(Vector2(minf(400.0, vw() - 48.0), 0))
+	var glass := _glass_card(Vector2(minf(500.0 if land() else 400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
 	if Data.S != null:
@@ -1534,7 +1534,7 @@ func v_title() -> void:
 	else:
 		box.add_child(_big_btn("Create your hero", "Pick a class and take the road", v_create.bind(0)))
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 3 if land() else 2  # landscape: one row so the menu fits the short screen
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	var items := []
@@ -1549,7 +1549,7 @@ func v_title() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
 		g.add_child(b)
-	if items.size() % 2 == 1:
+	if items.size() % 2 == 1 and not land():
 		# an odd last button takes the whole row
 		var last := g.get_child(g.get_child_count() - 1) as Button
 		g.remove_child(last)
