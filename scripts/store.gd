@@ -47,7 +47,9 @@ func item(id: String) -> Dictionary:
 		return BUNDLES[id]
 	var mv := Moves.by_pid(id)
 	if not mv.is_empty():
-		return {"pid": id, "n": mv["n"], "price": MOVE_PRICES.get(id, "$2.99"), "kind": "mv", "tier": 3, "d": mv["d"]}
+		# Yahya's Shop page can rename a store move, change its words and price
+		return {"pid": id, "n": ShopCfg.val(id, "n", mv["n"]), "price": ShopCfg.price(id, MOVE_PRICES.get(id, "$2.99")),
+			"kind": "mv", "tier": 3, "d": ShopCfg.val(id, "d", mv["d"])}
 	return Treasury.item(id)
 
 func name_of(id: String) -> String:

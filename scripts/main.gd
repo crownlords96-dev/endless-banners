@@ -4886,6 +4886,14 @@ var tr_item := ""   # the item whose page is open; "" = the grid of tiles
 const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 const TR_GOLD := Color("#f2b03a")
 
+## The store's categories with Yahya's Shop page names, hidden ones left out.
+func _tr_tabs() -> Array:
+	var out := []
+	for tb in TR_TABS:
+		if not ShopCfg.tab_hidden(String(tb[0])):
+			out.append([tb[0], ShopCfg.tab_name(String(tb[0]), String(tb[1]))])
+	return out if not out.is_empty() else TR_TABS
+
 ## A flat style with its own colours (no glass mapping), a rounder corner and
 ## a thicker bottom edge for a pressable, raised look.
 func _tsb(bg: Color, border: Color, r := 14, bw := 2, bottom := -1, pad := 6) -> StyleBoxFlat:
@@ -4903,7 +4911,7 @@ func _tsb(bg: Color, border: Color, r := 14, bw := 2, bottom := -1, pad := 6) ->
 ## own = already owned (glass, mint text), off = can't (dim).
 func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	var b := Button.new()
-	b.text = text.to_upper()
+	b.text = ShopCfg.label(text).to_upper()
 	b.custom_minimum_size = Vector2(0, h)
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 14)
@@ -4981,7 +4989,10 @@ func _tr_shelf() -> void:
 				# Yahya (Dec 13): only leaders whose card he has painted are shown
 				if not ResourceLoader.exists("res://assets/art/store_cards/%s.png" % lid):
 					continue
-				ids.append(("pack_" if tr_tab == "chests" else "ldr_") + lid)
+				var lpid: String = ("pack_" if tr_tab == "chests" else "ldr_") + lid
+				if ShopCfg.hidden(lpid):
+					continue
+				ids.append(lpid)
 			if ids.is_empty():
 				continue
 			any = true
@@ -5008,6 +5019,14 @@ func _tr_shelf() -> void:
 		for m in Moves.SHOP:
 			if tr_cls == "" or tr_cls in m["cls"]:
 				ids.append(String(m["pid"]))
+	# Yahya's Shop page: cards he hid are not shown (a weapon or effect shared
+	# by two leaders is shown once)
+	var seen := {}
+	ids = ids.filter(func(pid) -> bool:
+		if ShopCfg.hidden(String(pid)) or seen.has(pid):
+			return false
+		seen[pid] = true
+		return true)
 	# Yahya (Dec 14): weapons he has painted a wide card for show as wide cards first
 	if tr_tab == "weapons":
 		var rest: Array = []
@@ -5054,7 +5073,7 @@ func _tr_tabs_and_chips(top_tabs := true) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 2)
 	seg.add_child(tabs)
-	for tb in TR_TABS:
+	for tb in _tr_tabs():
 		var on: bool = tr_tab == tb[0]
 		var b := Button.new()
 		b.text = String(tb[1]).to_upper()
@@ -5146,7 +5165,7 @@ func _tr_tile(pid: String) -> Control:
 	if not mv.is_empty():
 		tc = Treasury.tier_col(3)
 		tier_txt = "COMBAT MOVE"
-		nm = String(mv["n"])
+		nm = String(ShopCfg.val(pid, "n", mv["n"]))
 		art = _tr_move_art(mv, 104.0)
 		if Store.owns(pid):
 			tag = "Owned"
@@ -5269,7 +5288,7 @@ func _tr_rail() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	pc.add_child(v)
-	for tb in TR_TABS:
+	for tb in _tr_tabs():
 		var on: bool = tr_tab == tb[0]
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(66, 70)
@@ -5451,6 +5470,13 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
+## [frames, ms] of a card's GIF version: Yahya's Shop page ones first, then these.
+func _card_anim(key: String) -> Array:
+	var a := ShopCfg.card(key)
+	if a.is_empty():
+		a = CARD_ANIM.get(key, [])
+	return a if a.size() >= 2 and int(a[0]) > 0 else []
+
 const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100], "harun": [30, 100], "w_cenotaph": [30, 100], "w_prismbound": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
@@ -5486,10 +5512,10 @@ func _tr_art_offer(pid: String) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
 	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	pic.texture = load("res://assets/art/store_cards/%s.png" % key)
-	if tr_card_anim and CARD_ANIM.has(key) and ResourceLoader.exists("res://assets/art/store_cards/%s_anim.png" % key):
+	if tr_card_anim and not _card_anim(key).is_empty() and ResourceLoader.exists("res://assets/art/store_cards/%s_anim.png" % key):
 		pic.texture = _card_anim_tex(key)
 	card.add_child(pic)
-	if not (tr_card_anim and CARD_ANIM.has(key)):
+	if not (tr_card_anim and not _card_anim(key).is_empty()):
 		var shine: Control = GOLD_SHINE.new()
 		card.add_child(shine)
 	# the discount badge is painted into Yahya's card art, so none is added here
@@ -5572,7 +5598,7 @@ func _tr_pop(pid: String) -> void:
 	var iw := w - 40.0
 	if k == "pack" and ResourceLoader.exists(art_path):
 		var tr := TextureRect.new()
-		tr.texture = _card_anim_tex(key) if (tr_card_anim and CARD_ANIM.has(key)) else load(art_path)
+		tr.texture = _card_anim_tex(key) if (tr_card_anim and not _card_anim(key).is_empty() and ResourceLoader.exists("res://assets/art/store_cards/%s_anim.png" % key)) else load(art_path)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tr.custom_minimum_size = Vector2(iw, iw * 9.0 / 16.0)
@@ -5580,6 +5606,9 @@ func _tr_pop(pid: String) -> void:
 	var l: Dictionary = Treasury.LEADERS[key]
 	var cls := String(l["cls"])
 	var sub := "%s · %s" % [String(l["t"]), String(Data.CL[cls]["n"])]
+	# Yahya's Shop page: the civilization a leader comes from
+	if String(l.get("civ", "")) != "":
+		sub += " · " + ShopCfg.civ_name(String(l["civ"]))
 	v.add_child(lbl(sub, 12, Color("#ffe9b0")))
 	v.add_child(lbl("WHAT'S INSIDE" if k == "pack" else "THE LEADER", 12, Color("#d7dce6"), F_HEAD_B))
 	var parts: Array = Treasury.pack_parts(key) if k == "pack" else [pid]
@@ -5672,7 +5701,7 @@ func _tr_pop_close() -> void:
 ## (owned: the plain plate).
 func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> Button:
 	var b := Button.new()
-	b.text = text.to_upper()
+	b.text = ShopCfg.label(text).to_upper()
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 12 if small else 15)
 	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
@@ -5687,13 +5716,18 @@ func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> B
 	var pr := _plate("btn_plate_pressed", 24, 18)
 	pr.content_margin_left = side
 	pr.content_margin_right = side
+	# Yahya's Shop page: the plate's colour and its text colour
+	var skin := ShopCfg.skin()
+	n.modulate_color = skin[0]
+	h.modulate_color = Color(skin[0]) * Color(1.12, 1.08, 1.0)
+	pr.modulate_color = skin[0]
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("focus", n)
 	b.add_theme_stylebox_override("pressed", pr)
 	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(fc, Color("#3b1a05"))
-	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5))
+		b.add_theme_color_override(fc, skin[1])
+	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5) if skin[1].get_luminance() < 0.5 else Color(0, 0, 0, 0.45))
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
 	if lit:
@@ -5744,7 +5778,8 @@ func _tr_save_ribbon(save: int) -> Control:
 func _card_anim_tex(key: String) -> AnimatedTexture:
 	# frames are cut into their own textures (an AtlasTexture frame would show the whole sheet)
 	var sheet: Image = (load("res://assets/art/store_cards/%s_anim.png" % key) as Texture2D).get_image()
-	var n: int = int(CARD_ANIM[key][0])
+	var ca := _card_anim(key)
+	var n: int = mini(int(ca[0]), (sheet.get_width() / 400) * (sheet.get_height() / 225))
 	var texs: Array[ImageTexture] = []
 	for i in n:
 		var fr := sheet.get_region(Rect2i((i % 6) * 400, (i / 6) * 225, 400, 225))
@@ -5760,7 +5795,7 @@ func _card_anim_tex(key: String) -> AnimatedTexture:
 	at.frames = order.size()
 	for j in order.size():
 		at.set_frame_texture(j, texs[order[j]])
-		at.set_frame_duration(j, float(CARD_ANIM[key][1]) / 1000.0)
+		at.set_frame_duration(j, float(ca[1]) / 1000.0)
 	return at
 
 ## A dark rounded showcase for an item's picture; returns its centre box.
@@ -5777,7 +5812,7 @@ func _tr_well(tc: Color, h: float) -> CenterContainer:
 ## A champion's drawn picture without a frame (tiles and item pages have their own).
 func _champ_art(lid: String, size: float) -> TextureRect:
 	var tr := TextureRect.new()
-	tr.texture = Look.unit_art("ldr_" + lid)
+	tr.texture = Look.unit_art(Treasury.rig_of(lid))
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -5838,7 +5873,7 @@ func _tr_cls(c: String) -> void:
 ## An Ascendant champion's own drawn picture, framed like a hero preview.
 func _champ_preview(lid: String, size: float) -> Control:
 	var tr := TextureRect.new()
-	tr.texture = Look.unit_art("ldr_" + lid)
+	tr.texture = Look.unit_art(Treasury.rig_of(lid))
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -6000,11 +6035,11 @@ func _tr_move_card(pid: String) -> Control:
 		trow.add_child(img("res://assets/icons/%s.png" % c, 16))
 		trow.add_child(lbl(String(Data.CL[c]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
 	v.add_child(trow)
-	var nm := lbl(String(m["n"]), 17, tc.lightened(0.35), F_HEAD_B)
+	var nm := lbl(String(ShopCfg.val(pid, "n", m["n"])), 17, tc.lightened(0.35), F_HEAD_B)
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	nm.add_theme_constant_override("outline_size", 5)
 	v.add_child(nm)
-	v.add_child(lbl(String(m["d"]), 12, Color("#d7dce6")))
+	v.add_child(lbl(String(ShopCfg.val(pid, "d", m["d"])), 12, Color("#d7dce6")))
 	v.add_child(lbl("%d hits · %s · %.0f s cooldown · %d energy" % [int(m["hits"]), String(m["el"]).capitalize(), float(m["cd"]), int(m["cost"])], 12, Color("#ffe9b0")))
 	v.add_child(lbl("Starts at rank 1. Ranks 2 and 3 cost skill points.", 12, Color("#9aa3b5")))
 	var mine: bool = String(Data.S["cls"]) in m["cls"]
