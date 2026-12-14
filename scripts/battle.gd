@@ -2802,6 +2802,9 @@ func _unit_pos(side: String) -> Vector3:
 
 func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> void:
 	var pos := _upos(u)
+	if not _digit_txt(txt) and _letters_ok(txt):
+		_word_pops(u, txt, col, big)
+		return
 	var l: Control
 	if _digit_txt(txt):
 		# pure numbers use Yahya's drawn digit sprites (assets/art/fx/digits.png)
@@ -2900,6 +2903,56 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 		tw.tween_property(l, "position:x", l.position.x + side * randf_range(8, 22), 1.1)
 		tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(hold.queue_free)
+
+## Words (status lines, move names) pop out one word at a time from above
+## the fighter's head and fly back in a small arc, away from the foe (Yahya).
+func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+	var pos := _upos(u)
+	var back := -float(u.get("face", 1.0))
+	# one line at a time over each fighter: a new line clears the last one
+	var key := "fw_" + String(u["side"])
+	var olds: Array = get_meta(key, [])
+	for o in olds:
+		if is_instance_valid(o):
+			var oc: Control = o
+			if oc.has_meta("tw"):
+				(oc.get_meta("tw") as Tween).kill()
+			var ow := create_tween()
+			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
+			ow.tween_callback(oc.queue_free)
+	var group: Array = []
+	var head := Vector2((pos.x - scroll) * PS, (pos.y - 36 * pos.z) * PS - 16.0)
+	var vw := get_viewport_rect().size.x
+	var i := 0
+	for w in txt.split(" ", false):
+		var box := _letters(String(w), col, 1.55 if big else 1.35)
+		var bw := box.custom_minimum_size.x
+		# later words start a step higher so they never run into the one before
+		var y0 := head.y - 15.0 * i
+		var hold := Control.new()
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.add_child(box)
+		float_layer.add_child(hold)
+		hold.position = Vector2(clampf(head.x - bw * 0.5, 4.0, maxf(4.0, vw - bw - 4.0)), y0)
+		box.pivot_offset = box.custom_minimum_size * 0.5
+		box.scale = Vector2(0.3, 0.3)
+		hold.modulate.a = 0.0
+		var d := 0.35 * i
+		var x1 := clampf(hold.position.x + back * 70.0, 4.0, maxf(4.0, vw - bw - 4.0))
+		var tw := create_tween()
+		hold.set_meta("tw", tw)
+		tw.set_parallel(true)
+		tw.tween_property(hold, "modulate:a", 1.0, 0.1).set_delay(d)
+		tw.tween_property(box, "scale", Vector2.ONE, 0.16).set_delay(d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# the arc: drift back the whole time, rise then settle a little
+		tw.tween_property(hold, "position:x", x1, 1.0).set_delay(d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 30.0, 0.45).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hold, "position:y", y0 - 16.0, 0.5).set_delay(d + 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(hold, "modulate:a", 0.0, 0.3).set_delay(d + 0.8)
+		tw.chain().tween_callback(hold.queue_free)
+		group.append(hold)
+		i += 1
+	set_meta(key, group)
 
 func _digit_txt(txt: String) -> bool:
 	var body := txt.trim_prefix("+").trim_suffix("!")
