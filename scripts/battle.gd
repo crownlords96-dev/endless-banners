@@ -112,7 +112,9 @@ func _ready() -> void:
 	gfx_front.z_index = 4
 	gfx_front.draw.connect(func():
 		_draw_gfx(gfx_front, false)
-		_draw_anims(gfx_front))
+		_draw_anims(gfx_front)
+		wounds.draw_front(gfx_front))
+	wounds = Wounds.new(self)
 	add_child(gfx_front)
 	float_layer = CanvasLayer.new()
 	float_layer.layer = 5
@@ -424,6 +426,7 @@ func start(foe: Dictionary) -> void:
 	bones.clear()
 	drops.clear()
 	splats.clear()
+	wounds.reset()
 	var w0 = Data.S["eq"].get("weapon")
 	if w0 != null:
 		w0.erase("stain")   # a fresh duel starts with a wiped blade
@@ -1277,6 +1280,7 @@ func _draw_anims(ci: CanvasItem) -> void:
 		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
 	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
+var wounds: Wounds    # cuts, broken plates, cut-off limbs (scripts/wounds.gd)
 static var _gfx_cache := {}
 
 func _gfx_tex() -> Texture2D:
@@ -1450,7 +1454,7 @@ func do_turn(act: String) -> void:
 		return
 	busy = true
 	turn_no += 1
-	p["cool"][act] = t + float(CD[act]) * ((1.0 - float(p.get("hcd", 0.0)) / 100.0) if act == "heavy" else 1.0)
+	p["cool"][act] = t + float(CD[act]) * ((1.0 - float(p.get("hcd", 0.0)) / 100.0) if act == "heavy" else 1.0) * wounds.slow(p)
 	var main_cls: String = p["cls"]
 	var a := act
 	if act == "skill2":
@@ -2532,7 +2536,7 @@ func _foe_tick(delta: float) -> void:
 		# no room on this side: walk round to the other side of the hero
 		want_x = float(p["x"]) + dir * maxf(reach * 0.8, 14.0 * sc)
 	var v := Vector2(clampf(want_x, 10.0, AW - 10.0) - float(e["x"]), float(p["y"]) - float(e["y"]))
-	var spd := FOE_SPEED * (1.15 if e["boss"] else 1.0)
+	var spd := FOE_SPEED * (1.15 if e["boss"] else 1.0) * wounds.speed(e)
 	if v.length() > 2.0:
 		var step := v.normalized() * minf(v.length(), spd * delta)
 		e["x"] = float(e["x"]) + step.x
@@ -2648,7 +2652,7 @@ func _foe_strike() -> void:
 	if p["brace"] and p["hp"] > 0 and e["hp"] > 0 and dealt > 0 and _in_reach(p, e, _reach(p) + 6.0):
 		await _counter(p, e)
 	e["st"] = "recover"
-	e["cd_until"] = t + randf_range(0.7, 1.3) * (0.75 if e["boss"] else 1.0)
+	e["cd_until"] = t + randf_range(0.7, 1.3) * (0.75 if e["boss"] else 1.0) * wounds.slow(e)
 	e["intent"] = ai_pick(e)
 	changed.emit()
 
@@ -2719,7 +2723,12 @@ func _check_end() -> void:
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
 	# a win holds on the hero's victory pose and its camera before the page
-	await _wait(WIN_DELAY + Rig.WIN_T + 0.5 if win and _win_cls() != "" else 1.3)
+	var hold := 1.3
+	if win and _win_cls() != "":
+		hold = WIN_DELAY + Rig.WIN_T + 0.5
+		if Emotes.equipped() != "":
+			hold += float(Rig.EMOTE_T.get(Emotes.equipped(), 2.0))
+	await _wait(hold)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -2739,7 +2748,7 @@ func _hero_tick(delta: float) -> void:
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -2751,7 +2760,7 @@ func _hero_tick(delta: float) -> void:
 		p["y"] = np.y
 	# footsteps while walking
 	if p["moving"] and t >= step_t:
-		step_t = t + 0.34 / (1.0 + float(p.get("spd", 0.0)) / 100.0)
+		step_t = t + 0.34 / (1.0 + float(p.get("spd", 0.0)) / 100.0) / wounds.speed(p)
 		Sfx.play("step")
 	if not busy:
 		p["face"] = _dir_to(p, e)
@@ -3286,7 +3295,15 @@ func _process(delta: float) -> void:
 				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
 			elif u["side"] == "p" and Data.S != null and s.rig != null and s.rig.visible:
 				# each class's own victory (Rig.WIN): played once, then held
-				s.move_pose("win_" + String(Data.S["cls"]), maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T, t)
+				var wk := maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T
+				var em := Emotes.equipped()
+				if wk >= 1.0 and em != "" and _win_cls() != "":
+					if s.rig.plant_pal.is_empty():
+						s.rig.plant_pal = Emotes.plant_pal(String(p.get("el", "")))
+					# then the collectible victory pose, played once
+					s.move_pose("emote_" + em, minf(0.999, (wk - 1.0) * Rig.WIN_T / float(Rig.EMOTE_T.get(em, 2.0))), t)
+				else:
+					s.move_pose("win_" + String(Data.S["cls"]), wk, t)
 			else:
 				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
@@ -3300,6 +3317,7 @@ func _process(delta: float) -> void:
 				var room := maxf(0.0, absf(float(other["x"]) - float(u["x"])) - VIS_GAP * sc)
 				dx = signf(dx) * minf(absf(dx), room)
 		# body is 14 px wide, its left edge sits 7 px left of the unit's centre
+		dy += wounds.hop(u, t)
 		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = _hit_tint(t - float(u["flash"]), dead)
 		# the one nearer the bottom of the screen stands in front
@@ -3317,6 +3335,8 @@ func _process(delta: float) -> void:
 	anims = anims.filter(func(x): return t - float(x["t0"]) < float(FX_SHEETS[x["id"]]["n"]) / float(FX_SHEETS[x["id"]]["fps"]))
 	gfx_front.queue_redraw()
 	_drip_tick(minf(delta, 0.05))
+	if not p.is_empty():
+		wounds.tick(minf(delta, 0.05))
 	arrows = arrows.filter(func(x): return t - x["t0"] < x["d"] + ARROW_STICK)
 	queue_redraw()
 
@@ -3346,6 +3366,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	# blood is always behind the fighters and their effects (Yahya)
 	_draw_splats()
+	wounds.draw_ground(self)
 	_draw_puddles()
 	_paint_drops()
 	_draw_bones()
@@ -3421,15 +3442,40 @@ func _draw_field(w: float, h: float, gy: float) -> void:
 		draw_rect(Rect2(int(abs(sin(i * 12.9898) * 43758.5453)) % int(w), gy + 6 + int(abs(sin(i * 78.233) * 12345.678)) % maxi(1, int(h - gy - 6)), 2, 1), Color(0, 0, 0, 0.13))
 
 
+## The fighter's own shape cast on the ground (Yahya, Dec 14): the rig's picture,
+## black and see-through, laid back and to the right (light from the top left),
+## so the shadow moves with every pose. A small dark spot stays under the feet.
+const SHADOW_SKEW := Vector2(-0.85, 0.16)   # where the head's shadow goes, per px of height
+const SHADOW_A := 0.42
+
+func _draw_shadow(u: Dictionary, pos: Vector3) -> void:
+	var sc := pos.z
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	var vw: Sprite2D = s.view if s != null else null
+	if s != null and s.has_rig() and vw != null and vw.visible and s.visible:
+		var xf: Transform2D = get_global_transform().affine_inverse() * vw.get_global_transform()
+		var feet := Vector2(xf.origin.x, pos.y)
+		var m := Transform2D(Vector2(1.0, 0.0), SHADOW_SKEW, feet) * Transform2D(0.0, -feet)
+		var tex := vw.texture
+		# drawn twice, a pixel apart, for a softer edge
+		for o in [Vector2(-0.5, 0.0), Vector2(0.5, 0.0)]:
+			draw_set_transform_matrix(Transform2D(0.0, o) * m * xf)
+			draw_texture(tex, vw.offset, Color(0, 0, 0, SHADOW_A))
+		draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.3))
+		draw_circle(Vector2.ZERO, 5.5 * sc, Color(0, 0, 0, 0.2))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, 7.0 * sc, Color(0, 0, 0, 0.3))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_units() -> void:
 	# shadows and guard rings
 	for u in [p, e]:
 		var pos := _upos(u)
 		var sc := pos.z
 		var f := float(u["face"])
-		draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
-		draw_circle(Vector2.ZERO, 7.0 * sc, Color(0, 0, 0, 0.3))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_shadow(u, pos)
 		if u["side"] == "p" and u["hp"] > 0:
 			# a small gold ring under the hero so you always find yourself
 			draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))

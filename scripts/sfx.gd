@@ -92,12 +92,15 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"hit_sword", "hit_spear", "hit_heavy", "hit_arrow", "crit", "block", "bow", "fall", "drop",
 	# Dec 13: skill/element/body sounds (same pipeline)
 	"thunder", "fire", "ice", "water", "beam", "skill", "wind", "shield", "power", "potion",
-	"quake", "horn", "stun", "death", "roar", "grunt", "heartbeat", "step", "slide"]
+	"quake", "horn", "stun", "death", "roar", "grunt", "heartbeat", "step", "slide",
+	# victory poses: Coin Shower clinks, Minstrel Step song
+	"coin_clink", "coin_toss", "sing"]
 const BANK_VARS := 3
 const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
-	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0}
+	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
+	"coin_clink": -7.0, "coin_toss": -4.0}
 ## sounds that never get a pitch change (voices would sound chipmunky)
-const NO_JITTER := ["horn", "heartbeat"]
+const NO_JITTER := ["horn", "heartbeat", "sing"]
 const GAP := 0.07
 var last_at := {}
 var bank := {}
