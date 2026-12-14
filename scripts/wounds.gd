@@ -3,16 +3,14 @@ extends RefCounted
 ## Wounds that build up through a duel (Yahya, Dec 14):
 ##   half health    - cuts on the face and body, the shoulder plate breaks off
 ##                    and a lock of hair is cut away
-##   quarter health - more cuts and grime; the back arm is cut off (or, without
-##                    gore, a chest plate breaks off); a shield splits in two
-##   1/8 health     - the back leg is cut off (or, without gore, badly wounded):
-##                    the fighter hops, walks slower and strikes less often
+##   quarter health - more cuts and grime; a chest plate breaks off; a shield
+##                    splits in two
+##   1/8 health     - the back leg is badly wounded and drips blood: the
+##                    fighter hops, walks slower and strikes less often
+## No limbs are cut off: Yahya chose the soft version (Dec 14) to keep the
+## Google Play rating near 12+ (cut-off limbs would mean Mature 17+ / PEGI 18).
 ## Everything that falls stays on the ground, with a pool of blood under it,
 ## until the duel ends. The rig shows the hurt parts (Rig.set_wound / cut_off).
-
-## Cut-off arms and legs. Off = the soft version (no limbs come off), which
-## keeps the Google Play rating lower. Yahya decides (Dec 14).
-static var GORE := false
 
 const HALF := 0.5
 const QUARTER := 0.25
@@ -98,17 +96,9 @@ func tick(delta: float) -> void:
 				_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
 				_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
-			if GORE and rig.parts.has("farm_b"):
-				_break(u, rig, "farm_b", Rect2(0, 0, 1, 1), 1.0)
-				rig.cut_off("farm_b")
-				s["arm"] = true
-			else:
-				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
+			_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
 		if fr <= LAST and not bool(s["leg"]):
 			s["leg"] = true
-			if GORE and rig.parts.has("shin_b"):
-				_break(u, rig, "shin_b", Rect2(0, 0, 1, 1), 1.0)
-				rig.cut_off("shin_b")
 		_stump_drips(u, rig, s, delta)
 	_fall(delta)
 
@@ -189,7 +179,7 @@ func _fall(delta: float) -> void:
 	if drips.size() > 80:
 		drips = drips.slice(drips.size() - 80)
 
-## A raw stump (or, without gore, the wounded leg) drips blood.
+## The wounded leg drips blood (from the knee).
 func _stump_drips(u: Dictionary, rig, s: Dictionary, delta: float) -> void:
 	var from: Array = []
 	if bool(s["arm"]):

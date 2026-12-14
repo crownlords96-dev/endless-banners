@@ -7980,12 +7980,11 @@ func _win_frames() -> void:
 	get_tree().quit()
 
 ## Dev: wounds through a duel (scripts/wounds.gd): healthy, half, quarter,
-## last 1/8 (hopping), for the hero and the foe. `-- --wound-frames [cls] [gore]`,
+## last 1/8 (hopping), for the hero and the foe. `-- --wound-frames [cls]`,
 ## frames in user://wound_frames/.
 func _wound_frames(args: PackedStringArray) -> void:
 	await get_tree().create_timer(0.5).timeout
 	DirAccess.make_dir_recursive_absolute("user://wound_frames")
-	Wounds.GORE = "gore" in args
 	var cls := "knight"
 	for c in ["knight", "infantry", "spears", "shooters", "armored"]:
 		if c in args:
@@ -8004,7 +8003,7 @@ func _wound_frames(args: PackedStringArray) -> void:
 	b.p["x"] = b.e["x"] - 46.0 * b._sc() / 3.0
 	b.e["cd_until"] = b.t + 600.0
 	b.p["cd_until"] = b.t + 600.0
-	var tag := cls + ("_gore" if Wounds.GORE else "")
+	var tag := cls
 	var steps := [["0_full", 1.0], ["1_half", 0.45], ["2_quarter", 0.22], ["3_last", 0.1]]
 	for st in steps:
 		for u in [b.p, b.e]:
