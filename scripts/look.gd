@@ -425,9 +425,10 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		var sw: Dictionary = Data.sword()
 		if not sw.is_empty():
 			blade = Data.sword_icon(sw)
-	elif Data.S != null and Data.sig_id(cls) in RIG_BLADES:
+	elif Data.S != null and (Data.sig_id(cls) in RIG_BLADES or Data.sig(cls).get("hand", false)):
 		# signature swords drawn upright go into the rig's hand too
-		blade = "res://assets/art/armory/%s.png" % Data.sig_id(cls)
+		# ("hand" is set in the Rig Editor's Weapons list)
+		blade = Data.arm_icon(Data.sig(cls))
 	# Crown Treasury weapon finish for this class
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
 	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]
