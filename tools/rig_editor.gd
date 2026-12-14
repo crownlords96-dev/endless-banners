@@ -170,6 +170,10 @@ func _ready() -> void:
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
 	rbox.add_child(save_btn)
+	var up := Button.new()
+	up.text = "Save all + upload to GitHub"
+	up.pressed.connect(_upload)
+	rbox.add_child(up)
 	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
 	part_list.custom_minimum_size = Vector2(0, 420)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
@@ -762,3 +766,33 @@ func _draw_pivots() -> void:
 		piv.draw_circle(q, 4.5 if n == "weapon" else 3, c)
 		piv.draw_string_outline(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color.BLACK)
 		piv.draw_string(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+
+
+## Save, then commit every character file and push this branch (never main)
+func _upload() -> void:
+	if dirty:
+		_save()
+	var git := "C:/Program Files/Git/cmd/git.exe"
+	if not FileAccess.file_exists(git):
+		git = "git"
+	var proj := ProjectSettings.globalize_path("res://")
+	var out := []
+	OS.execute(git, ["-C", proj, "rev-parse", "--abbrev-ref", "HEAD"], out, true)
+	var br := "\n".join(out).strip_edges()
+	if br == "main" or br == "" or br == "HEAD":
+		status_note("Not uploaded: on main. Ask Claude for a branch.")
+		return
+	status_note("Uploading ...")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
+		"tools/rig_src", "assets/art/rigs"], [], true)
+	out = []
+	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
+		"commit", "-m", "Rig Editor: Yahya's edits"], out, true)
+	var msg := "\n".join(out)
+	if msg.contains("nothing to commit") and not msg.contains("changes not staged"):
+		pass
+	out = []
+	var code := OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true)
+	status_note(("Uploaded to " + br) if code == 0 else ("Upload failed: " + "\n".join(out).right(160)))
