@@ -4517,11 +4517,18 @@ func set_wound(stage: int) -> void:
 func cut_off(n: String) -> void:
 	if not parts.has(n) or lost.has(n):
 		return
-	lost[n] = true
-	for c in parts:
-		if c == n or String(parts[c]["parent"]) == n:
-			(parts[c]["spr"] as Sprite2D).visible = false
-			lost[c] = true
+	# the part and everything hanging from it (a thigh takes the shin and foot)
+	var gone := [n]
+	var grew := true
+	while grew:
+		grew = false
+		for c in parts:
+			if not gone.has(c) and gone.has(String(parts[c]["parent"])):
+				gone.append(c)
+				grew = true
+	for c in gone:
+		(parts[c]["spr"] as Sprite2D).visible = false
+		lost[c] = true
 	var par: String = STUMP_OF.get(n, String(parts[n]["parent"]))
 	if _caps == null:
 		_caps = Node2D.new()
