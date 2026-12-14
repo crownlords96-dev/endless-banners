@@ -136,6 +136,22 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 		elif lay[n] == "back":
 			move_child(s, maxi(first, 0))
 
+## where the hurt pieces sit, moved in the Rig Editor ("_hurt_at": {part: [dx, dy]});
+## used while the wounded atlas (<id>_w1.png, set_wound) is worn
+var _hurt_at := {}
+
+
+## a Gemini hurt atlas made in the Rig Editor ("Hurt look...")
+static func has_hurt(id: String) -> bool:
+	return ResourceLoader.exists("res://assets/art/rigs/%s_w1.png" % id)
+
+
+## Rig Editor preview of the hurt look (the battle uses set_wound)
+func set_hurt(on: bool) -> void:
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
+	set_wound(1 if on else 0)
+
+
 func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
@@ -155,6 +171,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
 	rig_name = id
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hurt_at", {})
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -188,6 +205,12 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var hides: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hide", {})
+		if hides.get(n, false):
+			parts[n]["hide"] = true
+		var zooms: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_scale", {})
+		if zooms.has(n):
+			parts[n]["zoom"] = float(zooms[n])
 		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
 		if grips.has(n):
 			parts[n]["grip"] = float(grips[n])
@@ -596,6 +619,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			var atw := _anim_tw(n)
 			if atw.size() >= 2:
 				at0 += Vector2(atw[0], atw[1])
+			if wound > 0 and _hurt_at.has(n):
+				at0 += Vector2(_hurt_at[n][0], _hurt_at[n][1])
 			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
@@ -1351,7 +1376,9 @@ func _place(dx: float, lift: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2.ONE
+		s.scale = Vector2.ONE * float(parts[n].get("zoom", 1.0))
+		if parts[n].get("hide", false):
+			s.visible = false
 	for n in _drop:
 		_place_drop(n, _drop[n])
 	if _stuck:
@@ -2750,7 +2777,7 @@ func _place_fb(bob: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2(1.0, float(_sy.get(n, 1.0)))
+		s.scale = Vector2(1.0, float(_sy.get(n, 1.0))) * float(parts[n].get("zoom", 1.0))
 	_flow_tick()
 
 

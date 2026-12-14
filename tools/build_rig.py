@@ -120,6 +120,16 @@ def build(rid, sp):
                 area = int((lab[b] == i + 1).sum())
                 if best is None or area > best[0]:
                     best = (area, i + 1)
+        if best is None:  # a click just beside a thin piece (a sword blade): take the nearest piece
+            near = None
+            for i, b in enumerate(boxes):
+                if b and int((lab[b] == i + 1).sum()) > 30:
+                    dx = max(b[1].start - pt[0], 0, pt[0] - b[1].stop + 1)
+                    dy = max(b[0].start - pt[1], 0, pt[1] - b[0].stop + 1)
+                    d = dx * dx + dy * dy
+                    if d <= 144 and (near is None or d < near[0]):
+                        near = (d, i + 1)
+            best = near
         assert best, f"{rid}/{name}: no piece at {pt}"
         li = best[1]
         sl = boxes[li - 1]
@@ -262,6 +272,14 @@ def build(rid, sp):
     atlas.save(OUT / f"{rid}.png", optimize=True)
     print("wrote", rid, atlas.size)
     return data
+
+
+# characters added from the Rig Editor ("New character"): tools/rig_specs_custom.json
+_custom = ROOT / "tools/rig_specs_custom.json"
+if _custom.exists():
+    for _id, _sp in json.loads(_custom.read_text()).items():
+        _sp["parts"] = {n: tuple(p) for n, p in _sp["parts"].items()}
+        SPECS[_id] = _sp
 
 
 if __name__ == "__main__":
