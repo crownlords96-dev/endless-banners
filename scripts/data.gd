@@ -1182,6 +1182,8 @@ func load_game() -> void:
 	S = d.get("save")
 	# the old 3x3 skill grid became the skill web: its points come back free
 	SkillWeb.migrate()
+	# victory poses for levels already reached
+	Emotes.sync_level()
 	# weapon wear: old saves start with no materials and fully repaired weapons
 	if S != null and typeof(S.get("mats")) != TYPE_DICTIONARY:
 		S["mats"] = {}
