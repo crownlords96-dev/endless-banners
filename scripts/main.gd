@@ -304,6 +304,10 @@ func vw() -> float:
 func vh() -> float:
 	return get_viewport().get_visible_rect().size.y
 
+## Landscape screen (Yahya, Dec 14: the game is played sideways now).
+func land() -> bool:
+	return vw() > vh()
+
 # ================= widgets =================
 func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) -> Label:
 	var l := Label.new()
@@ -1502,7 +1506,7 @@ func v_title() -> void:
 	col.add_child(top)
 	var logo := img("res://assets/art/logo.png", 0)
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(0, minf(175.0, (vw() - 40.0) * 0.44))
+	logo.custom_minimum_size = Vector2(0, minf(minf(175.0, (vw() - 40.0) * 0.44), vh() * 0.3))
 	col.add_child(logo)
 	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1975,7 +1979,7 @@ func v_create(step := -1) -> void:
 ## Yahya's crowned red ribbon (Gemini art, assets/art/ui/title_ribbon.png) under the window title.
 func _cr_title(text: String) -> void:
 	var st := Control.new()
-	st.custom_minimum_size = Vector2(0, 116)
+	st.custom_minimum_size = Vector2(0, 70 if land() else 116)
 	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rb := TextureRect.new()
 	rb.texture = tex("res://assets/art/ui/title_ribbon.png")
@@ -1985,7 +1989,7 @@ func _cr_title(text: String) -> void:
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st.add_child(rb)
 	rb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := lbl(text.to_upper(), 22, Color("#fff1c8"), F_HEAD_B, false)
+	var t := lbl(text.to_upper(), 17 if land() else 22, Color("#fff1c8"), F_HEAD_B, false)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_outline_color", Color("#4a1206"))
@@ -2020,7 +2024,7 @@ func _cr_steps_bar() -> void:
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := img("res://assets/icons/step_%s.png" % String(CR_STEPS[i]).to_lower(), 80 if i == cr_step else 40)
+		var ic := img("res://assets/icons/step_%s.png" % String(CR_STEPS[i]).to_lower(), (52 if land() else 80) if i == cr_step else (30 if land() else 40))
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if i > cr_step:
 			ic.modulate = Color(0.55, 0.55, 0.6, 0.85)
@@ -2234,13 +2238,28 @@ func _create_looks() -> void:
 	pc.add_theme_stylebox_override("panel", Frames.card())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pc.add_child(stage)
-	add(pc)
+	# landscape: hero preview on the left, the choices beside it
+	var opts: VBoxContainer = win_box
+	if land():
+		stage.custom_minimum_size = Vector2(230, 240)
+		tr.custom_minimum_size = Vector2(230, 220)
+		var side := HBoxContainer.new()
+		side.add_theme_constant_override("separation", 14)
+		pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		side.add_child(pc)
+		opts = VBoxContainer.new()
+		opts.add_theme_constant_override("separation", 8)
+		opts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.add_child(opts)
+		add(side)
+	else:
+		add(pc)
 	if pick_cls == "armored":
-		add(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
+		opts.add_child(lbl("The Armored fight in a closed helm: face and beard show in the wardrobe after you pick another class.", 13, DIM))
 	var groups := [["Face", "face", Look.FACE_ORDER, Look.FACES], ["Beard", "beard", Look.BEARDS.keys(), Look.BEARDS],
 		["Hair colour", "hairc", Look.HAIR_COLORS.keys(), Look.HAIR_COLORS], ["Outfit colour", "outfit", Look.OUTFITS.keys(), Look.OUTFITS]]
 	for gr in groups:
-		add(lbl(gr[0], 14, DIM))
+		opts.add_child(lbl(gr[0], 14, DIM))
 		var r := row()
 		var dict: Dictionary = gr[3]
 		for id in gr[2]:
@@ -2261,7 +2280,7 @@ func _create_looks() -> void:
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.custom_minimum_size = Vector2(104, 0)
 			r.add_child(b)
-		add(r)
+		opts.add_child(r)
 
 func _draft_look(kind: String, v: String) -> void:
 	draft_look[kind] = v
@@ -2855,7 +2874,7 @@ func v_armory() -> void:
 	body.add_theme_constant_override("separation", 10)
 	var ls := ScrollContainer.new()
 	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	ls.custom_minimum_size = Vector2(70, minf(470.0, vh() - 210.0))
+	ls.custom_minimum_size = Vector2(70, maxf(150.0, vh() - 150.0) if land() else minf(470.0, vh() - 210.0))
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 6)
 	ls.add_child(lv)
@@ -2951,7 +2970,7 @@ func _arm_fill_right(animate: bool) -> void:
 	cv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	arm_right.add_child(cv)
 	arm_stage = ARM_STAGE.new()
-	arm_stage.custom_minimum_size = Vector2(0, minf(300.0, vh() - 400.0))
+	arm_stage.custom_minimum_size = Vector2(0, maxf(140.0, vh() - 240.0) if land() else minf(300.0, vh() - 400.0))
 	arm_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arm_stage.opened.connect(v_arm_detail)
 	arm_right.add_child(arm_stage)
@@ -6470,7 +6489,7 @@ func _v_victory(r: Dictionary) -> void:
 	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var w := minf(vw() - 24.0, 400.0)
 	var hdr := Control.new()
-	hdr.custom_minimum_size = Vector2(0, w * 432.0 / 1056.0 + 26.0)
+	hdr.custom_minimum_size = Vector2(0, minf(w, vh() * 0.55 if land() else w) * 432.0 / 1056.0 + 26.0)
 	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rays: Control = load("res://scripts/victory_fx.gd").new()
 	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
