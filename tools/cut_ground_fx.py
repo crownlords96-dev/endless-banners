@@ -80,7 +80,7 @@ def cut(mat):
         px = np.array(sheet).astype(int)
         r, g, b = px[..., 0], px[..., 1], px[..., 2]
         olive = (px[..., 3] > 0) & (g > r - 18) & (g > b + 25) & (r < 215)
-        px[..., 1] = np.where(olive, np.minimum(g, (r * 0.86).astype(int)), g)
+        px[..., 1] = np.where(olive, np.minimum(g, np.maximum((r * 0.86).astype(int), b)), g)
         sheet = Image.fromarray(px.astype(np.uint8), "RGBA")
     sheet.save("assets/art/fx/ground_%s.png" % mat)
     print(mat, src, bs)
