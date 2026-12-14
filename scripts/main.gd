@@ -7969,6 +7969,7 @@ func _fx_frames() -> void:
 	draft_name = "Tester"
 	draft_look = {}
 	_start_game()
+	Data.S["tut"] = true
 	await get_tree().process_frame
 	close_win()
 	start_battle()
@@ -7986,6 +7987,14 @@ func _fx_frames() -> void:
 			await get_tree().create_timer(1.0 / fps).timeout
 			get_viewport().get_texture().get_image().save_png("user://fx_frames/%s_%02d.png" % [id, i])
 		print("FX ", id)
+	# real blows: hero hits the foe three times (slash, blood, splats)
+	for h in 3:
+		battle._impact(battle.e, {"d": 5, "crit": h == 2, "note": ""})
+		battle.e["hp"] = battle.e["max"]
+		for i in 8:
+			await get_tree().create_timer(1.0 / 18.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://fx_frames/hit%d_%02d.png" % [h, i])
+	print("FX hits")
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:

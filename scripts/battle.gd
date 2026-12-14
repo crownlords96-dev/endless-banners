@@ -423,6 +423,7 @@ func start(foe: Dictionary) -> void:
 	_bony = false
 	bones.clear()
 	drops.clear()
+	splats.clear()
 	var w0 = Data.S["eq"].get("weapon")
 	if w0 != null:
 		w0.erase("stain")   # a fresh duel starts with a wiped blade
@@ -820,11 +821,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var att: Dictionary = p if tg["side"] == "e" else e
 	var wfx := _wfx(att)
 	var spc := Treasury.fx_hit(wfx) if wfx != "" else Color("#ffe0c0")
-	for i in 16:
-		sparks.append({"p": Vector2(pos.x, pos.y - 20 * pos.z), "v": Vector2(randf_range(-2, 2), randf_range(-3, -0.5)), "l": 28, "c": Color("#f2b03a") if r["crit"] else spc})
 	var ael := String(att.get("el", ""))
 	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
-	_fx("slash", tg, {"c": scol, "dir": float(att["face"])})
+	# Yahya's Gemini art: a slash arc across the target, then blood (bones on bosses)
+	var face := float(att["face"])
+	var sk := pos.z * (1.2 if tg["boss"] else 1.0)
+	_anim("slash", Vector2(pos.x, pos.y - 20.0 * sk), face, randf_range(-0.35, 0.35), Color(scol))
+	_bleed(tg, pos, face, bool(r["crit"]))
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
@@ -1185,12 +1188,45 @@ var gfx: Array = []
 ## k * _sc() screen px per art pixel.
 const FX_SHEETS := {
 	"clash": {"tex": preload("res://assets/art/fx/clash_sparks.png"), "n": 8, "w": 54.0, "h": 54.0, "fps": 20.0, "k": 0.5},
+	# spurts to the right from (ax, ay); flipped for blows from the right
+	"blood": {"tex": preload("res://assets/art/fx/blood_spray.png"), "n": 8, "w": 100.0, "h": 100.0, "fps": 18.0, "k": 0.28, "ax": 12.0, "ay": 47.0},
+	"bones": {"tex": preload("res://assets/art/fx/bone_burst.png"), "n": 8, "w": 60.0, "h": 60.0, "fps": 16.0, "k": 0.35},
+	# white-silver arc, tinted by the attacker's element or weapon effect
+	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.35},
 }
+
+## Blood splats left on the ground (6 painted variants, 66x50, ground line on
+## row 25); they stay under the fighters until the duel ends.
+const SPLAT_TEX := preload("res://assets/art/fx/blood_splats.png")
+const SPLAT_MAX := 10
+var splats: Array = []   # {p, f, fl, t0}
 var anims: Array = []
 
 ## Play sheet id at pos; flip/rot give each burst its own look.
-func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0) -> void:
-	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot})
+func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0, col := Color.WHITE) -> void:
+	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col})
+
+## A blow that draws blood: a spray away from the attacker (dir) and, now and
+## then, a splat on the ground by the target's feet. Bosses spill bones instead.
+func _bleed(tg: Dictionary, pos: Vector3, dir: float, crit: bool) -> void:
+	var chest := Vector2(pos.x, pos.y - 20.0 * pos.z * (1.2 if tg["boss"] else 1.0))
+	if tg["side"] == "e" and bool(tg["boss"]):
+		_anim("bones", chest, -1.0 if randf() < 0.5 else 1.0)
+		return
+	_anim("blood", chest + Vector2(-dir * 2.0 * pos.z / 3.0, 0.0), dir, randf_range(-0.25, 0.25))
+	if crit or randf() < 0.5:
+		var g := Vector2(pos.x + dir * randf_range(4.0, 16.0) * pos.z / 3.0, pos.y + randf_range(-1.0, 2.0))
+		splats.append({"p": g, "f": randi() % 6, "fl": -1.0 if randf() < 0.5 else 1.0, "t0": t})
+		if splats.size() > SPLAT_MAX:
+			splats.pop_front()
+
+func _draw_splats() -> void:
+	var k := _sc() * 0.22
+	for sp in splats:
+		var a := clampf((t - float(sp["t0"])) / 0.25, 0.0, 1.0)
+		draw_set_transform(sp["p"], 0.0, Vector2(k * float(sp["fl"]), k))
+		draw_texture_rect_region(SPLAT_TEX, Rect2(-33.0, -25.0, 66.0, 50.0), Rect2(float(sp["f"]) * 66.0, 0.0, 66.0, 50.0), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
@@ -1202,7 +1238,9 @@ func _draw_anims(ci: CanvasItem) -> void:
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
 		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(a["fl"]), k))
-		ci.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h * 0.5, w, h), Rect2(f * w, 0.0, w, h))
+		var ax := float(sh.get("ax", w * 0.5))
+		var ay := float(sh.get("ay", h * 0.5))
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
 	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 static var _gfx_cache := {}
@@ -3086,6 +3124,7 @@ func _draw() -> void:
 			_draw_field(w, h, gy)
 	draw_set_transform(Vector2.ZERO)
 	# blood is always behind the fighters and their effects (Yahya)
+	_draw_splats()
 	_draw_puddles()
 	_paint_drops()
 	_draw_bones()
