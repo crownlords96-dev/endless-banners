@@ -87,8 +87,10 @@ func tick(delta: float) -> void:
 		if fr <= HALF and int(s["stage"]) < 1:
 			s["stage"] = 1
 			rig.set_wound(1)
-			_break(u, rig, "uarm_f", Rect2(0.0, 0.0, 1.0, 0.4), 0.0)      # shoulder plate
-			_break(u, rig, "head", Rect2(0.0, 0.0, 0.42, 0.3), 0.0, false)  # a lock of hair
+			if not _debris(u, rig, "uarm_f", "shoulder"):
+				_break(u, rig, "uarm_f", Rect2(0.0, 0.0, 1.0, 0.4), 0.0)      # shoulder plate
+			if not _debris(u, rig, "head", "hair"):
+				_break(u, rig, "head", Rect2(0.0, 0.0, 0.42, 0.3), 0.0, false)  # a lock of hair
 		if fr <= QUARTER and int(s["stage"]) < 2:
 			s["stage"] = 2
 			rig.set_wound(2)
@@ -96,9 +98,11 @@ func tick(delta: float) -> void:
 				_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
 				_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
-			_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
+			if not _debris(u, rig, "torso", "chest"):
+				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
 		if fr <= LAST and not bool(s["leg"]):
 			s["leg"] = true
+			rig.set_wound(3)
 		_stump_drips(u, rig, s, delta)
 	_fall(delta)
 
@@ -107,12 +111,28 @@ func _field_pt(u: Dictionary, rig, n: String) -> Vector2:
 	var sp = _puppet(u)
 	return b.to_local(sp.rig_point(rig.joint_global(n)))
 
+## A broken piece Yahya drew (assets/art/rigs/<rig>_debris_<name>.png) falls from
+## part n. False when this rig has no such picture.
+func _debris(u: Dictionary, rig, n: String, name: String) -> bool:
+	var path := "res://assets/art/rigs/%s_debris_%s.png" % [rig.rig_name, name]
+	if not rig.parts.has(n) or not ResourceLoader.exists(path):
+		return false
+	var tex: Texture2D = load(path)
+	var sz := Vector2(tex.get_width(), tex.get_height())
+	var info: Dictionary = rig.parts[n]
+	var spr: Sprite2D = info["spr"]
+	var full: Rect2 = rig.part_rect(n)
+	var pv: Vector2 = info["pivot"]
+	# from the middle of the part's upper half
+	var c := Vector2(full.size.x * 0.5, full.size.y * 0.3) - pv
+	_spawn(u, spr, tex, Rect2(Vector2.ZERO, sz), Rect2(c - sz * 0.5, sz), 0.0, true, false)
+	return true
+
 ## A piece of a part comes away (crop = part of its picture, 0..1) and falls.
 ## bleeds: how big a pool it leaves (0 = none, a plate or a lock of hair).
 func _break(u: Dictionary, rig, n: String, crop: Rect2, bleeds: float, pool := true) -> void:
 	if not rig.parts.has(n):
 		return
-	var sp = _puppet(u)
 	var info: Dictionary = rig.parts[n]
 	var spr: Sprite2D = info["spr"]
 	var full: Rect2 = rig.part_rect(n)
@@ -121,22 +141,28 @@ func _break(u: Dictionary, rig, n: String, crop: Rect2, bleeds: float, pool := t
 	var local := Rect2(c.position - pv, c.size)
 	if spr.flip_h:
 		local.position.x = pv.x - c.position.x - c.size.x
+	_spawn(u, spr, spr.texture, Rect2(full.position + c.position, c.size), local, bleeds, pool, spr.flip_h)
+
+## A piece starts falling: reg = its picture in tex, local = where it sits in
+## part spr's own space (so it starts exactly where it was drawn).
+func _spawn(u: Dictionary, spr: Sprite2D, tex: Texture2D, reg: Rect2, local: Rect2, bleeds: float, pool: bool, flip: bool) -> void:
+	var sp = _puppet(u)
 	var xf: Transform2D = b.get_global_transform().affine_inverse() * sp.view.get_global_transform() \
 		* Transform2D(0.0, sp.view.offset) * spr.get_global_transform()
 	var mid := local.get_center()
 	var pos := xf * mid
 	var basis := Transform2D(xf.x, xf.y, Vector2.ZERO)
 	# lying down: the piece's long side along the ground
-	var long := basis.y if c.size.y >= c.size.x else basis.x
+	var long := basis.y if reg.size.y >= reg.size.x else basis.x
 	var want := -long.angle()
 	if randf() < 0.5:
 		want += PI
 	var f := float(u["face"])
 	var foot := float(b._upos(u).y)
-	pieces.append({"tex": spr.texture, "reg": Rect2(full.position + c.position, c.size), "local": local, "mid": mid,
-		"flip": spr.flip_h, "basis": basis, "p": pos, "a": 0.0, "want": want,
+	pieces.append({"tex": tex, "reg": reg, "local": local, "mid": mid,
+		"flip": flip, "basis": basis, "p": pos, "a": 0.0, "want": want,
 		"vx": -f * randf_range(18.0, 40.0), "vy": -randf_range(40.0, 80.0), "vr": randf_range(-9.0, 9.0),
-		"gy": foot + randf_range(-2.0, 4.0), "thick": minf(c.size.x, c.size.y) * basis.get_scale().y * 0.45,
+		"gy": foot + randf_range(-2.0, 4.0), "thick": minf(reg.size.x, reg.size.y) * basis.get_scale().y * 0.45,
 		"land": -1.0, "bleeds": bleeds, "pool": pool, "mod": spr.modulate, "bounce": 0})
 	if bleeds > 0.0:
 		b._anim("blood", pos, -f)

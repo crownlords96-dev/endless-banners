@@ -139,6 +139,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_wound_mats.clear()
 	lost.clear()
 	_caps = null
+	_base_tex = null
 	wound = 0
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
@@ -3023,6 +3024,7 @@ var wound := 0              # 0 healthy, 1 half health, 2 quarter health
 var lost := {}              # part -> true: cut off (hidden, the stump shows)
 var _wound_mats := {}       # part -> overlay sprite
 var _caps: Node2D           # stump ends, drawn just over their parent part
+var _base_tex: Texture2D    # the healthy atlas while a hurt one is shown
 const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f"}
 const WOUND_PARTS := ["head", "torso", "cape", "uarm_f", "uarm_b", "thigh_f", "thigh_b"]
 static var _wound_shader: Shader
@@ -3071,12 +3073,21 @@ void fragment() {
 ## same layout as the rig atlas) the hurt pictures replace the parts instead.
 func set_wound(stage: int) -> void:
 	wound = stage
-	var alt_path := "res://assets/art/rigs/%s_w%d.png" % [rig_name, stage]
-	if stage > 0 and ResourceLoader.exists(alt_path):
-		var alt: Texture2D = _mip(load(alt_path))
+	# Yahya's Gemini damage art (tools/build_wounds.py): whole hurt atlases
+	var alt: Texture2D = null
+	for st in range(stage, 0, -1):
+		var alt_path := "res://assets/art/rigs/%s_w%d.png" % [rig_name, st]
+		if ResourceLoader.exists(alt_path):
+			alt = _mip(load(alt_path))
+			break
+	if alt != null or (stage == 0 and _base_tex != null):
+		if _base_tex == null and parts.has("torso"):
+			_base_tex = (parts["torso"]["spr"] as Sprite2D).texture
 		for n in parts:
-			(parts[n]["spr"] as Sprite2D).texture = alt
-		return
+			(parts[n]["spr"] as Sprite2D).texture = alt if alt != null else _base_tex
+		if alt != null:
+			return
+	stage = mini(stage, 2)
 	if _wound_shader == null:
 		_wound_shader = Shader.new()
 		_wound_shader.code = WOUND_SHADER
