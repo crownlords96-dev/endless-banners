@@ -537,6 +537,9 @@ func _use_picture(f: String) -> void:
 	if img == null:
 		note.text = "Could not open that picture."
 		return
+	var keyed := _green_key(img)
+	if keyed != null:
+		img = keyed
 	var big := maxi(img.get_width(), img.get_height())
 	if big > 256:
 		var k := 256.0 / big
@@ -551,7 +554,42 @@ func _use_picture(f: String) -> void:
 	_refresh_row()
 	# import in the background so the game finds it next run
 	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--import"])
-	note.text = "Picture set. Press Save weapons."
+	note.text = ("Green background removed. " if keyed != null else "") + "Picture set. Press Save weapons."
+
+## Gemini pictures come on a green screen: if the corners are green, make the
+## green see-through (soft edge), take the green tint off the edges and crop
+## to the weapon. Returns null when the picture has no green background.
+static func _green_key(src: Image) -> Image:
+	var img := src.duplicate() as Image
+	img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	var green := 0
+	for c in [Vector2i(0, 0), Vector2i(w - 1, 0), Vector2i(0, h - 1), Vector2i(w - 1, h - 1),
+			Vector2i(w / 2, 0), Vector2i(0, h / 2), Vector2i(w - 1, h / 2), Vector2i(w / 2, h - 1)]:
+		var p := img.get_pixelv(c)
+		if p.a > 0.5 and p.g - maxf(p.r, p.b) > 0.25:
+			green += 1
+	if green < 5:
+		return null
+	for y in h:
+		for x in w:
+			var p := img.get_pixel(x, y)
+			var gr := p.g - maxf(p.r, p.b)   # how much greener than the rest
+			if gr <= 0.02:
+				continue
+			if gr >= 0.22:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			# edge pixel: part see-through, green taken out
+			var a := p.a * clampf(1.0 - (gr - 0.06) / 0.16, 0.0, 1.0)
+			img.set_pixel(x, y, Color(p.r, maxf(p.r, p.b), p.b, a))
+	var r := img.get_used_rect()
+	if r.size.x < 2 or r.size.y < 2:
+		return null
+	r = r.grow(2).intersection(Rect2i(0, 0, w, h))
+	return img.get_region(r)
 
 func _try_hand() -> void:
 	if host == null or host.get("rig") == null:
