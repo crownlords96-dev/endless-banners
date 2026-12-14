@@ -98,6 +98,8 @@ func _ready() -> void:
 		_win_frames()
 	elif "--pose-frames" in args:
 		_pose_frames()
+	elif "--fx-frames" in args:
+		_fx_frames()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -138,6 +140,8 @@ func _ready() -> void:
 		_poses_lesson_shots()
 	elif "--gems-lesson-shots" in args:
 		_gems_lesson_shots()
+	elif "--rise-lesson-shots" in args:
+		_rise_lesson_shots()
 	elif "--moves-lesson-shots" in args:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
@@ -533,11 +537,17 @@ func _build_ui() -> void:
 	dm.add_child(dv)
 	dv.add_child(duel)
 	# one duel tip at a time, typed out, the next one replacing it (Yahya)
+	tick_box = Control.new()
+	tick_box.custom_minimum_size = Vector2(0, 32 + TIP_DOWN)
+	tick_box.clip_contents = true
+	tick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(tick_box)
 	tick_lbl = rt("", 12)
+	tick_lbl.fit_content = false
 	tick_lbl.add_theme_color_override("font_outline_color", Color("#0b0e14"))
 	tick_lbl.add_theme_constant_override("outline_size", 5)
 	tick_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dv.add_child(tick_lbl)
+	tick_box.add_child(tick_lbl)
 	root.add_child(dm)
 	# bottom bar
 	var bm := MarginContainer.new()
@@ -673,8 +683,9 @@ func _maybe_lessons() -> void:
 	_maybe_lesson("style_tutorial", "should_run_style")
 	_maybe_lesson("moves_tutorial", "should_run_moves")
 	_maybe_lesson("poses_tutorial", "should_run_poses")
+	_maybe_lesson("rise_tutorial", "should_run_rise")
 
-const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses", "tut_gems"]
+const LESSON_FLAGS := ["tut_smith", "tut_shop", "tut_skills", "tut_bag", "tut_armory", "tut_arena", "tut_map", "tut_daily", "tut_event", "tut_chat", "tut_style", "tut_moves", "tut_repair", "tut_poses", "tut_gems", "tut_second", "tut_rebirth"]
 
 ## How to play > Replay lessons: Sir Alden shows the village again, one lesson at a time.
 func _replay_lessons() -> void:
@@ -1260,13 +1271,18 @@ func render_duel() -> void:
 		tips.append("%s: %s · weak to %s" % [String(e["name"]), Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))])
 	_tick_set(tips)
 
-## The duel tip ticker: one line at a time, typed out letter by letter, held,
-## then the next tip replaces it. A new "next move" line jumps the queue.
+## The duel tip ticker: one line at a time. Each tip rises in from below as it
+## fades in, holds, then lifts away and fades out before the next one rises in.
+## A new "next move" line jumps the queue.
 var tick_lbl: RichTextLabel
+var tick_box: Control
 var _tips: Array = []
 var _tip_i := 0
 var _tip_t := 0.0
+const TIP_IN := 0.32
 const TIP_HOLD := 2.6
+const TIP_OUT := 0.26
+const TIP_DOWN := 16.0  # gap between the health frames and the tip line (Yahya)
 
 func _tick_set(tips: Array) -> void:
 	var first_changed := _tips.is_empty() or tips.is_empty() or String(tips[0]) != String(_tips[0])
@@ -1280,23 +1296,34 @@ func _tick_set(tips: Array) -> void:
 func _tick_show() -> void:
 	if tick_lbl == null:
 		return
-	tick_lbl.visible = view == "battle" and not _tips.is_empty()
-	if not tick_lbl.visible:
+	tick_box.visible = view == "battle" and not _tips.is_empty()
+	if not tick_box.visible:
 		return
 	var txt := "[center]%s[/center]" % String(_tips[_tip_i])
 	if tick_lbl.text != txt:
 		tick_lbl.text = txt
-	var n := maxf(1.0, float(tick_lbl.get_total_character_count()))
-	tick_lbl.visible_ratio = clampf(_tip_t * 45.0 / n, 0.0, 1.0)
+	tick_lbl.size = Vector2(tick_box.size.x, 32)
+	var y := 0.0
+	var a := 1.0
+	if _tip_t < TIP_IN:
+		var k := _tip_t / TIP_IN
+		var e := 1.0 - pow(1.0 - k, 3.0)          # ease out
+		y = lerpf(14.0, 0.0, e) + sin(k * PI) * -2.0  # a small overshoot
+		a = e
+	elif _tip_t > TIP_IN + TIP_HOLD:
+		var k2 := clampf((_tip_t - TIP_IN - TIP_HOLD) / TIP_OUT, 0.0, 1.0)
+		y = -12.0 * k2 * k2
+		a = 1.0 - k2
+	tick_lbl.position = Vector2(0, TIP_DOWN + y)
+	tick_lbl.modulate.a = a
 
 func _tick_step(delta: float) -> void:
 	if tick_lbl == null or _tips.is_empty():
-		if tick_lbl != null:
-			tick_lbl.visible = false
+		if tick_box != null:
+			tick_box.visible = false
 		return
 	_tip_t += delta
-	var n := float(tick_lbl.get_total_character_count())
-	if _tip_t > n / 45.0 + TIP_HOLD:
+	if _tip_t > TIP_IN + TIP_HOLD + TIP_OUT:
 		_tip_t = 0.0
 		_tip_i = (_tip_i + 1) % _tips.size()
 	_tick_show()
@@ -4930,6 +4957,9 @@ func _tr_shelf() -> void:
 				var l: Dictionary = Treasury.LEADERS[lid]
 				if int(l["tier"]) != tier or (tr_cls != "" and String(l["cls"]) != tr_cls):
 					continue
+				# Yahya (Dec 13): only leaders whose card he has painted are shown
+				if not ResourceLoader.exists("res://assets/art/store_cards/%s.png" % lid):
+					continue
 				ids.append(("pack_" if tr_tab == "chests" else "ldr_") + lid)
 			if ids.is_empty():
 				continue
@@ -4957,6 +4987,15 @@ func _tr_shelf() -> void:
 		for m in Moves.SHOP:
 			if tr_cls == "" or tr_cls in m["cls"]:
 				ids.append(String(m["pid"]))
+	# Yahya (Dec 14): weapons he has painted a wide card for show as wide cards first
+	if tr_tab == "weapons":
+		var rest: Array = []
+		for pid in ids:
+			if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % _tr_art_key(String(pid))):
+				add(_tr_art_offer(String(pid)))
+			else:
+				rest.append(pid)
+		ids = rest
 	var grid := GridContainer.new()
 	grid.columns = 3 if vw() >= 700.0 else 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -5391,20 +5430,26 @@ func _tr_offer(pid: String) -> Control:
 	return card
 
 ## Animated card art (Gemini GIF cut by tools/cut_store_cards.py): [frames, ms per frame].
-const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100]}
+const CARD_ANIM := {"ashkar": [30, 100], "nox": [30, 100], "sable": [30, 100], "morvane": [30, 100], "tharok": [30, 100], "aldric": [30, 100], "obsidian": [30, 100], "tariq": [30, 100], "ingrid": [30, 100], "rook": [30, 100], "bastion": [30, 100], "valka": [30, 100], "mei": [30, 100], "harun": [30, 100], "w_cenotaph": [30, 100]}
 var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 13)
 
 ## Offer card painted by Yahya (assets/art/store_cards/<leader>.png, 16:9, name
 ## drawn in): the game only adds the discount ribbon, the price button and a
 ## gold shine that sweeps across now and then.
+## Picture file of an offer card: leaders by id, weapons as "w_<id>".
+func _tr_art_key(pid: String) -> String:
+	if pid.begins_with("gold_") or pid.begins_with("wsk_"):
+		return "w_" + Treasury.key_of(pid)
+	return Treasury.key_of(pid)
+
 func _tr_art_offer(pid: String) -> Control:
-	var it := Treasury.item(pid)
-	var key := Treasury.key_of(pid)
-	var owned := Store.owns(pid)
+	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_")
+	var key := _tr_art_key(pid)
+	var owned := Data.arm_owned(pid.trim_prefix("gold_")) if pid.begins_with("gold_") else Store.owns(pid)
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(0, 150)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.tooltip_text = String(it["n"])
+	card.tooltip_text = String(Data.arm_find(pid.trim_prefix("gold_"))["n"]) if pid.begins_with("gold_") else String(Treasury.item(pid)["n"])
 	card.clip_contents = true
 	var flat := StyleBoxEmpty.new()
 	for stn in ["normal", "hover", "focus", "pressed"]:
@@ -5430,14 +5475,17 @@ func _tr_art_offer(pid: String) -> Control:
 	_ignore_mouse(card)
 	var worn := Treasury.worn_leader() == key
 	var pb: Button
-	if owned:
+	if weapon:
+		# weapons open their item page, which holds buy / carry / use
+		pb = _tr_price_btn("Owned" if owned else "Details", _tr_open.bind(pid), not owned, true)
+	elif owned:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
 	else:
 		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
 	_tr_corner(pb, 8.0, 6.0)
 	pb.custom_minimum_size.y = 30
 	card.add_child(pb)
-	card.pressed.connect(_tap_ok.bind(_tr_pop.bind(pid)))
+	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid) if weapon else _tr_pop.bind(pid)))
 	return card
 
 ## Yahya (Dec 13): offer cards show a "Details" button; it pops up this window
@@ -7704,6 +7752,45 @@ func _gems_lesson_shots() -> void:
 	print("GEMS step=", st.get("step") if is_instance_valid(st) else "done", " tut_gems=", Data.S.get("tut_gems", false), " sock=", it.get("sock"))
 	get_tree().quit()
 
+## The second class lesson (or, with "rebirth", the Rebirth lesson), played through
+## (user://shots/rsl_*.png). godot --path . -- --rise-lesson-shots [rebirth]
+func _rise_lesson_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	var reb := "rebirth" in OS.get_cmdline_user_args()
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["lvl"] = 30
+	if reb:
+		Data.S["cls2"] = "infantry"
+		Data.S["best"] = Data.REBIRTH_STAGE
+		Data.S["stage"] = Data.REBIRTH_STAGE
+	await get_tree().create_timer(2.0).timeout
+	var st := _lesson_node("rise_tutorial")
+	if st == null:
+		get_tree().quit(1)
+		return
+	await _shot("rsl_0", true)
+	v_hero()
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_1", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_2", true)
+	st.call("_on_tap", _tap_ev())
+	st.call("_on_tap", _tap_ev())
+	await get_tree().create_timer(1.4).timeout
+	await _shot("rsl_3", true)
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	print("RISE mode=", st.get("mode") if is_instance_valid(st) else "-", " step=", st.get("step") if is_instance_valid(st) else "done",
+		" tut_second=", Data.S.get("tut_second", false), " tut_rebirth=", Data.S.get("tut_rebirth", false), " cls2=", Data.S.get("cls2", ""), " stage=", Data.S["stage"])
+	get_tree().quit()
+
 func _tap_ev() -> InputEventMouseButton:
 	var ev := InputEventMouseButton.new()
 	ev.pressed = true
@@ -7988,6 +8075,48 @@ func _win_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
 		print("WIN ", cls)
 		await get_tree().create_timer(1.5).timeout
+	get_tree().quit()
+
+## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
+## fighters, frames in user://fx_frames/<id>_NN.png.
+func _fx_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://fx_frames")
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 600.0
+	battle.p["cd_until"] = battle.t + 600.0
+	await get_tree().create_timer(0.3).timeout
+	for id in battle.FX_SHEETS:
+		var pt: Vector2 = battle._tip(battle.p)
+		battle._anim(id, pt)
+		var n := int(battle.FX_SHEETS[id]["n"])
+		var fps := float(battle.FX_SHEETS[id]["fps"])
+		for i in n + 2:
+			await get_tree().create_timer(1.0 / fps).timeout
+			get_viewport().get_texture().get_image().save_png("user://fx_frames/%s_%02d.png" % [id, i])
+		print("FX ", id)
+	# real fighting (the smoke-test bot plays the hero) so the arcs can be
+	# checked against the swing: slash, blood, splats
+	battle.autopilot = true
+	battle.e["cd_until"] = battle.t
+	for i in 240:
+		battle.e["hp"] = battle.e["max"]
+		battle.p["hp"] = battle.p["max"]
+		await get_tree().create_timer(1.0 / 30.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://fx_frames/hit_%03d.png" % i)
+		if battle.anims.any(func(a): return a["id"] == "slash" and battle.t - float(a["t0"]) < 0.034):
+			print("SLASH_AT ", i)
+	print("FX hits")
 	get_tree().quit()
 
 func _autotest(shots: bool) -> void:

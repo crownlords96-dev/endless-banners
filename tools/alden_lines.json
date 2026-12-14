@@ -543,5 +543,55 @@
   "key": "stick",
   "text": "Drag the stick to walk. Step toward your foe!",
   "say": "Drag the stick to walk. Step toward your foe!"
+ },
+ {
+  "key": "68cc2498e8",
+  "text": "Level 30, champion! You can now learn a second class. Tap HERO.",
+  "say": "Level 30, champion! You can now learn a second class. Tap Hero."
+ },
+ {
+  "key": "5cb8457120",
+  "text": "Tap HERO to see your second class.",
+  "say": "Tap Hero to see your second class."
+ },
+ {
+  "key": "4001124c64",
+  "text": "Pick one of these. You gain part of its Health, Attack and Defense, and its skill on a new button.",
+  "say": "Pick one of these. You gain part of its Health, Attack and Defense, and its skill on a new button."
+ },
+ {
+  "key": "11584e1d9e",
+  "text": "The choice is forever, so choose with care. A class that covers your weakness is a wise pick.",
+  "say": "The choice is forever, so choose with care. A class that covers your weakness is a wise pick."
+ },
+ {
+  "key": "7f3c81c5c7",
+  "text": "Choose now or later, as you like. Tap CLOSE.",
+  "say": "Choose now or later, as you like. Tap Close."
+ },
+ {
+  "key": "a50b0fde69",
+  "text": "Stage 100 is behind you! A new path opens. Tap HERO.",
+  "say": "Stage 100 is behind you! A new path opens. Tap Hero."
+ },
+ {
+  "key": "e304fc2ccf",
+  "text": "Tap HERO to see Rebirth.",
+  "say": "Tap Hero to see Rebirth."
+ },
+ {
+  "key": "7936ceebb0",
+  "text": "Rebirth sends you back to stage 1 with crowns. Every crown makes all your future runs stronger.",
+  "say": "Rebirth sends you back to stage 1 with crowns. Every crown makes all your future runs stronger."
+ },
+ {
+  "key": "9487499f6c",
+  "text": "You keep your name, class, gems, crowns and looks. Gear, gold, skill points and stages start over.",
+  "say": "You keep your name, class, gems, crowns and looks. Gear, gold, skill points and stages start over."
+ },
+ {
+  "key": "6bab40f2e9",
+  "text": "Be reborn whenever you are ready. Tap CLOSE.",
+  "say": "Be reborn whenever you are ready. Tap Close."
  }
 ]
