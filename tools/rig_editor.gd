@@ -77,6 +77,12 @@ func _ready() -> void:
 		else:
 			_load(rig_pick.get_item_text(i)))
 	box.add_child(rig_pick)
+	var newc := Button.new()
+	newc.text = "New character..."
+	newc.pressed.connect(func():
+		if not _blocked():
+			ui.add_child(preload("res://tools/new_char.gd").new()))
+	box.add_child(newc)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -195,6 +201,11 @@ func _ready() -> void:
 	box.add_child(reset_all)
 	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview. Wheel: camera zoom, right-drag: move camera.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
+	if FileAccess.file_exists("user://start_rig.txt"):
+		var want := FileAccess.get_file_as_string("user://start_rig.txt").strip_edges()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
+		if RigData.RIGS.has(want):
+			start = want
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
@@ -579,6 +590,8 @@ func _pick(p: Vector2) -> String:
 	return best
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if get_tree().root.find_child("NewChar", true, false) != null:
+		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		cam_zoom = clampf(cam_zoom * (1.1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), 0.4, 4.0)
 		_fit()

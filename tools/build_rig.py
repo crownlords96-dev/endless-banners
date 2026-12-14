@@ -263,6 +263,14 @@ def build(rid, sp):
     return data
 
 
+# characters added from the Rig Editor ("New character"): tools/rig_specs_custom.json
+_custom = ROOT / "tools/rig_specs_custom.json"
+if _custom.exists():
+    for _id, _sp in json.loads(_custom.read_text()).items():
+        _sp["parts"] = {n: tuple(p) for n, p in _sp["parts"].items()}
+        SPECS[_id] = _sp
+
+
 if __name__ == "__main__":
     ids = sys.argv[1:] or list(SPECS)
     old = {}
