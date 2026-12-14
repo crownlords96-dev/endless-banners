@@ -100,6 +100,8 @@ func _ready() -> void:
 		_pose_frames()
 	elif "--fx-frames" in args:
 		_fx_frames()
+	elif "--wound-frames" in args:
+		_wound_frames(args)
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -8094,6 +8096,49 @@ func _win_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://win_frames/%s_%02d.png" % [cls, n])
 		print("WIN ", cls)
 		await get_tree().create_timer(1.5).timeout
+	get_tree().quit()
+
+## Dev: wounds through a duel (scripts/wounds.gd): healthy, half, quarter,
+## last 1/8 (hopping), for the hero and the foe. `-- --wound-frames [cls]`,
+## frames in user://wound_frames/.
+func _wound_frames(args: PackedStringArray) -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://wound_frames")
+	var cls := "knight"
+	for c in ["knight", "infantry", "spears", "shooters", "armored"]:
+		if c in args:
+			cls = c
+	Data.wipe()
+	pick_cls = cls
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	var b = battle
+	b.p["y"] = b.e["y"]
+	b.p["x"] = b.e["x"] - 46.0 * b._sc() / 3.0
+	b.e["cd_until"] = b.t + 600.0
+	b.p["cd_until"] = b.t + 600.0
+	var tag := cls
+	var steps := [["0_full", 1.0], ["1_half", 0.45], ["2_quarter", 0.22], ["3_last", 0.1]]
+	for st in steps:
+		for u in [b.p, b.e]:
+			u["hp"] = maxi(1, int(float(u["max"]) * float(st[1])))
+			u["flash"] = b.t
+		await get_tree().create_timer(1.6).timeout
+		get_viewport().get_texture().get_image().save_png("user://wound_frames/%s_%s.png" % [tag, st[0]])
+		print("WOUND ", st[0])
+	# walking on one leg: the hero walks away and back
+	for i in 40:
+		b.p["x"] = float(b.p["x"]) - 0.6 * b._sc() * (1.0 if i < 20 else -1.0)
+		b.p["moving"] = true
+		b.p["face"] = -1.0 if i < 20 else 1.0
+		await get_tree().create_timer(1.0 / 20.0).timeout
+		if i % 4 == 0:
+			get_viewport().get_texture().get_image().save_png("user://wound_frames/%s_4_hop_%02d.png" % [tag, i])
 	get_tree().quit()
 
 ## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
