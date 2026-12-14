@@ -24,7 +24,7 @@ const LIST := [
 	# Its own layer list, back to front: [file, camera follow, options];
 	# "crowd" layers are people only (cut in strips that fill the empty
 	# stands seat by seat as the duel goes on, and bob / jump when it cheers)
-	{"id": "colosseum", "arena": true, "mat": "sand", "floor": 0.80, "g": "#d6a65e", "d": "#8a6234", "wind": 0.3,
+	{"id": "colosseum", "arena": true, "mat": "sand", "floor": 0.855, "g": "#d6a65e", "d": "#8a6234", "wind": 0.3,
 		"layers": [["sky", 0.05], ["far", 0.15], ["ring", 0.3], ["stands", 0.45],
 			["crowd_far", 0.45, {"crowd": 0}], ["crowd_mid", 0.45, {"crowd": 1}], ["crowd_near", 0.45, {"crowd": 2}],
 			["gates", 0.75], ["near", 1.0]]},
@@ -81,12 +81,33 @@ const LIFE := {
 	# positions in near-layer pixels once Yahya's pictures are cut (240 high);
 	# banner / brazier / cheer anims get placed on their painted twins then
 	"colosseum": {"wx": ["dust", "confetti", "roses", "fireworks", "streamers", "embers"],
-		"birds": [Rect2(0, 0, 720, 40), "#f4eee0", 4],
-		"fx": [{"k": "rays", "n": 5, "l": 2},
-			{"k": "walkers", "rect": Rect2(0, 60, 720, 70), "l": 3},
-			{"k": "sparkle", "rect": Rect2(0, 60, 720, 90), "l": 6},
-			# the popcorn seller pushing his cart along a row of the stands
-			{"k": "vendor", "rect": Rect2(0, 150, 720, 0), "l": 6}]},
+		# Yahya's Gemini layers (Dec 14), each in its own layer's pixels
+		# (240 high; tools/build_colosseum.py): the layers are painted with
+		# nothing moving, every banner, flame and torch below is his sheet
+		"birds": [Rect2(0, 0, 720, 30), "#f4eee0", 4],
+		"fx": [{"k": "rays", "n": 4, "w": 271.0, "l": 2},
+			{"k": "walkers", "rect": Rect2(0, 92, 603, 60), "l": 3},
+			{"k": "sparkle", "rect": Rect2(0, 112, 350, 55), "l": 6},
+			# the popcorn seller pushing his cart along the front row
+			{"k": "vendor", "rect": Rect2(0, 166, 350, 0), "l": 6},
+			# fire in the empty bowls on the gate pillars
+			{"k": "anim", "name": "brazier", "rect": Rect2(38.2, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(111.5, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(296.7, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "anim", "name": "brazier", "rect": Rect2(355.5, 94, 16, 21), "fps": 9.0, "l": 7},
+			{"k": "glow", "p": Vector2(46, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(119.5, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(304.7, 104), "r": 12.0, "a": 0.5, "l": 7},
+			{"k": "glow", "p": Vector2(363.5, 104), "r": 12.0, "a": 0.5, "l": 7},
+			# banners on the arena wall, torches on its bare pillars
+			{"k": "anim", "name": "banner", "rect": Rect2(94, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "banner", "rect": Rect2(235, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "banner", "rect": Rect2(376, 165, 24, 24), "fps": 7.0, "l": 8},
+			{"k": "anim", "name": "torch", "rect": Rect2(207, 167, 10, 20), "fps": 9.0, "l": 8},
+			{"k": "anim", "name": "torch", "rect": Rect2(348, 167, 10, 20), "fps": 9.0, "l": 8},
+			{"k": "glow", "p": Vector2(214, 170), "r": 9.0, "a": 0.5, "l": 8},
+			{"k": "glow", "p": Vector2(355, 170), "r": 9.0, "a": 0.5, "l": 8},
+			{"k": "cheerers", "xs": [50, 165, 300], "y": 167, "l": 8}]},
 	"frost_pass": {"wx": ["snow"], "birds": [Rect2(40, 10, 200, 40), "#3a4660", 2],
 		"fx": [{"k": "falls", "rect": Rect2(148, 150, 28, 46), "l": 2}]},
 }
@@ -108,6 +129,7 @@ static var _roses: Array = []  # thrown roses: [x on screen, start t, side]
 static var _party := 0         # fireworks still to launch after a win
 static var outcome := 0        # 1 the hero won the duel, -1 the foe did (vendor reacts)
 static var _won_t := -1.0      # when the win party started (streamers)
+static var _vend_t := 0.0      # the popcorn seller's walk clock (stops when he reacts)
 
 ## A new arena duel: empty stands, people start walking in.
 static func arena_start() -> void:
@@ -141,6 +163,12 @@ static func celebrate() -> void:
 static func foe_wins() -> void:
 	outcome = -1
 	hype = 0.0
+
+static var _bid := ""          # backdrop being drawn (for its Gemini effect frames)
+
+## Gemini frames of effect nm for the backdrop being drawn ([] = draw it in code).
+static func _fr(nm: String) -> Array:
+	return _cache.get(_bid + "/anim/" + nm, [])
 
 static func _hash(i: int) -> float:
 	return fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
@@ -232,8 +260,9 @@ static func layers(b: Dictionary) -> Array:
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
-		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker",
-			"streamer", "vendor_walk", "vendor_happy", "vendor_sad"]
+		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker", "walkerL",
+			"streamer", "vendor_walk", "vendor_walkL", "vendor_happy", "vendor_sad",
+			"ray", "glint", "popcorn", "ember", "dust", "confetti"]
 		for fx in LIFE.get(id, {}).get("fx", []):
 			if fx["k"] == "anim" and not names.has(fx["name"]):
 				names.append(fx["name"])
@@ -256,6 +285,7 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 	var life: Dictionary = LIFE.get(b["id"], {})
 	if ls.is_empty():
 		ls = [[texture(b), 1.0, {}]]
+	_bid = b["id"]
 	var dt := clampf(t - _ct, 0.0, 0.1) if _ct >= 0.0 else 0.0
 	_ct = t
 	crowd = move_toward(crowd, crowd_goal, dt * 0.06)
@@ -394,22 +424,27 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 				var x := o.x + (k + 0.5) / n * float(fx.get("w", 720.0)) * s
 				var top := o.y + 20.0 * s
 				var bot := o.y + 200.0 * s
+				var rf := _fr("ray")
+				if rf.size() > 0:
+					ci.draw_texture_rect(rf[k % rf.size()], Rect2(x, top, 52.0 * s, bot - top), false, Color(1, 1, 1, clampf(a * 4.0, 0.0, 1.0)))
+					continue
 				ci.draw_colored_polygon(PackedVector2Array([Vector2(x, top), Vector2(x + 7.0 * s, top),
 					Vector2(x + 52.0 * s, bot), Vector2(x + 26.0 * s, bot)]), Color(1.0, 0.86, 0.55, a))
 		"walkers":
 			# people still arriving walk along the aisles to their seats
 			var rc: Rect2 = fx["rect"]
 			var n := int(ceilf(clampf((crowd_goal - crowd) * 30.0 + (1.0 - crowd) * 4.0, 0.0, 8.0)))
-			var fr: Array = _cache.get(b["id"] + "/anim/walker", [])
 			for i in n:
 				var dir := 1.0 if i % 2 == 0 else -1.0
+				# frames face right; walkerL = the same frames pre-flipped
+				var fr: Array = _cache.get(b["id"] + "/anim/" + ("walker" if dir > 0.0 else "walkerL"), [])
 				var lane := float(i % 3) / 3.0
 				var x := fposmod(_hash(i + tile * 17) * rc.size.x + t * (9.0 + (i % 3) * 3.0) * dir, rc.size.x)
 				var q := o + (rc.position + Vector2(x, rc.size.y * lane)) * s
 				if fr.size() > 0:
 					var ftex: Texture2D = fr[int(t * 8.0 + i) % fr.size()]
-					var sz := Vector2(ftex.get_size()) * s * 0.5
-					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(0, sz.y), Vector2(sz.x * dir, sz.y)), false)
+					var sz := Vector2(ftex.get_size()) * s
+					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(0, sz.y), sz), false)
 				else:
 					var tun: Color = [Color("#b5402e"), Color("#3a6aa8"), Color("#4f8a3c"), Color("#d9a63a")][i % 4]
 					var leg := int(t * 8.0 + i) % 2
@@ -425,17 +460,20 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 			if tile % 2 != 0:
 				return
 			var rc: Rect2 = fx["rect"]
-			var span := minf(rc.size.x, 300.0)
-			var u := fposmod(t * 7.0, span * 2.0)
+			var span := rc.size.x
+			# he stops where he is to react once the duel is decided
+			if outcome == 0:
+				_vend_t = t
+			var u := fposmod(_vend_t * 7.0, span * 2.0)
 			var dir := 1.0 if u < span else -1.0
-			var x := rc.position.x + 210.0 + (u if u < span else span * 2.0 - u)
+			var x := rc.position.x + (u if u < span else span * 2.0 - u)
 			var q := (o + Vector2(x, rc.position.y) * s).round()
 			var st := "walk" if outcome == 0 else ("happy" if outcome > 0 else "sad")
-			var fr: Array = _cache.get(b["id"] + "/anim/vendor_" + st, [])
+			var fr: Array = _cache.get(b["id"] + "/anim/vendor_" + st + ("L" if st == "walk" and dir < 0.0 else ""), [])
 			if fr.size() > 0:
 				var ftex: Texture2D = fr[int(t * 8.0) % fr.size()]
-				var sz := Vector2(ftex.get_size()) * s * 0.5
-				ci.draw_texture_rect(ftex, Rect2(q - Vector2(sz.x * 0.5 * dir, sz.y), Vector2(sz.x * dir, sz.y)), false)
+				var sz := Vector2(ftex.get_size()) * s
+				ci.draw_texture_rect(ftex, Rect2(q - Vector2(sz.x * 0.5, sz.y), sz), false)
 			else:
 				var hop := -2.0 if st == "happy" and int(t * 6.0) % 2 == 0 else 0.0
 				var cx := q.x + 6.0 * dir
@@ -449,11 +487,26 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 				ci.draw_rect(Rect2(q.x - 2, q.y - 13 + hop, 5, 1), Color("#c0392b"))
 				if st == "sad":
 					ci.draw_rect(Rect2(q.x - 1, q.y - 9, 3, 2), Color("#e0b088"))
-			if st == "happy":
+			if st == "happy" and fr.is_empty():
 				for i in 10:
 					var k := fposmod(t * 1.2 + i * 0.1, 1.0)
 					var pp := q + Vector2(6.0 * dir + sin(i * 2.3) * 14.0 * k, -12.0 - sin(k * PI) * 16.0)
-					ci.draw_rect(Rect2(pp.round(), Vector2(1, 1)), Color("#fff6c8"))
+					var pf := _fr("popcorn")
+					if pf.size() > 0:
+						ci.draw_texture_rect(pf[i % pf.size()], Rect2(pp.round() - Vector2(1, 1), Vector2(3, 3)), false)
+					else:
+						ci.draw_rect(Rect2(pp.round(), Vector2(1, 1)), Color("#fff6c8"))
+		"cheerers":
+			# the hero won: groups of fans climb onto the arena wall and cheer
+			if outcome <= 0:
+				return
+			var fr: Array = _cache.get(b["id"] + "/anim/cheer", [])
+			for i in fx["xs"].size():
+				var q := o + Vector2(float(fx["xs"][i]), float(fx["y"])) * s
+				if fr.size() > 0:
+					var ftex: Texture2D = fr[int(t * 7.0 + i * 2) % fr.size()]
+					var sz := Vector2(ftex.get_size()) * s
+					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(sz.x * 0.5, sz.y), sz), false)
 		"sparkle":
 			# glints of helmets and coins in the stands, more when it cheers
 			var rc: Rect2 = fx["rect"]
@@ -462,6 +515,11 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 				if a < 0.7 or _hash(i + 50) > crowd:
 					continue
 				var q := o + (rc.position + Vector2(_hash(i) * rc.size.x, _hash(i + 99) * rc.size.y)) * s
+				var gf := _fr("glint")
+				if gf.size() > 0:
+					var gk := int((a - 0.7) / 0.3 * gf.size() * 0.999)
+					ci.draw_texture_rect(gf[gk], Rect2(q.round() - Vector2(2, 2), Vector2(5, 5)), false)
+					continue
 				ci.draw_rect(Rect2(q.round(), Vector2(1, 1)), Color(1, 1, 0.85, a))
 				if a > 0.95:
 					ci.draw_rect(Rect2(q.round() + Vector2(-1, 0), Vector2(3, 1)), Color(1, 1, 0.85, 0.5))
@@ -568,6 +626,10 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 					var u := fposmod(i * 0.137 + t * (0.08 + (i % 4) * 0.02), 1.0)
 					var y := gy - u * gy * 0.9
 					var x := fposmod(i * 47.0 + sin(t * 1.4 + i) * 8.0 + u * 20.0, w)
+					var ef := _fr("ember")
+					if ef.size() > 0:
+						ci.draw_texture_rect(ef[int(t * 10.0 + i) % ef.size()], Rect2(x0 + floorf(x) - 1.0, floorf(y) - 1.0, 3, 3), false, Color(1, 1, 1, 1.0 - u))
+						continue
 					ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 1, 1), Color(1.0, 0.6 + 0.3 * (1.0 - u), 0.2, 0.9 * (1.0 - u)))
 			"pollen":
 				for i in 16:
@@ -588,6 +650,11 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 					var x := fposmod(i * 43.0 + t * (14.0 + (i % 4) * 6.0), w + 20.0) - 10.0
 					var y := gy - 2.0 - fposmod(i * 7.0, 14.0) + sin(t * 1.3 + i) * 1.5
 					var a := 0.18 + 0.12 * sin(t * 0.9 + i * 1.7)
+					var df := _fr("dust")
+					if df.size() > 0:
+						if i % 3 == 0:
+							ci.draw_texture_rect(df[int(t * 6.0 + i) % df.size()], Rect2(x0 + floorf(x) - 5.0, floorf(y) - 4.0, 10, 5), false, Color(1, 1, 1, a * 2.5))
+						continue
 					ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 3 if i % 3 == 0 else 2, 1), Color(0.95, 0.82, 0.58, a))
 			"confetti":
 				# a few bits always drift; a cheer fills the air with them
@@ -596,6 +663,10 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 					var sp := 18.0 + (i % 5) * 6.0
 					var y := fposmod(i * 31.0 + t * sp, gy + 10.0) - 5.0
 					var x := fposmod(i * 57.0 + sin(t * 2.0 + i) * 8.0, w)
+					var cf := _fr("confetti")
+					if cf.size() > 0:
+						ci.draw_texture_rect(cf[(i + int(t * 8.0)) % cf.size()], Rect2(x0 + floorf(x) - 1.0, floorf(y) - 1.0, 3, 3), false)
+						continue
 					var flip := sin(t * 9.0 + i) > 0.0
 					ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 2 if flip else 1, 1 if flip else 2), cols[i % cols.size()])
 			"roses":
@@ -627,6 +698,11 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 					var c: Color = bu[3]
 					var rad := 4.0 + 26.0 * (1.0 - exp(-k * 3.0))
 					var a := clampf(1.4 - k * 0.8, 0.0, 1.0)
+					var wf := _fr("firework")
+					if wf.size() > 0:
+						var wk := mini(wf.size() - 1, int(k / 1.5 * wf.size()))
+						ci.draw_texture_rect(wf[wk], Rect2(x0 + bu[0] - 24.0, bu[1] - 24.0, 48, 48), false)
+						continue
 					if k < 0.2:
 						ci.draw_texture_rect(_glow_tex(), Rect2(x0 + bu[0] - 14.0, bu[1] - 14.0, 28.0, 28.0), false, Color(c, 0.8))
 					for q in 18:

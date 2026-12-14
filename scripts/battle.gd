@@ -2723,7 +2723,12 @@ func _check_end() -> void:
 	log_lines.append("Victory!" if win else "%s falls." % p["name"])
 	changed.emit()
 	# a win holds on the hero's victory pose and its camera before the page
-	await _wait(WIN_DELAY + Rig.WIN_T + 0.5 if win and _win_cls() != "" else 1.3)
+	var hold := 1.3
+	if win and _win_cls() != "":
+		hold = WIN_DELAY + Rig.WIN_T + 0.5
+		if Emotes.equipped() != "":
+			hold += float(Rig.EMOTE_T.get(Emotes.equipped(), 2.0))
+	await _wait(hold)
 	finished.emit(win)
 
 # ---------------- moving the hero ----------------
@@ -3282,7 +3287,15 @@ func _process(delta: float) -> void:
 				s.move_pose("twirl_win", fposmod(maxf(0.0, t - float(other["dead"])) / Rig.TWIRL_WIN_T, 1.0), t)
 			elif u["side"] == "p" and Data.S != null and s.rig != null and s.rig.visible:
 				# each class's own victory (Rig.WIN): played once, then held
-				s.move_pose("win_" + String(Data.S["cls"]), maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T, t)
+				var wk := maxf(0.0, t - float(other["dead"]) - WIN_DELAY) / Rig.WIN_T
+				var em := Emotes.equipped()
+				if wk >= 1.0 and em != "" and _win_cls() != "":
+					if s.rig.plant_pal.is_empty():
+						s.rig.plant_pal = Emotes.plant_pal(String(p.get("el", "")))
+					# then the collectible victory pose, played once
+					s.move_pose("emote_" + em, minf(0.999, (wk - 1.0) * Rig.WIN_T / float(Rig.EMOTE_T.get(em, 2.0))), t)
+				else:
+					s.move_pose("win_" + String(Data.S["cls"]), wk, t)
 			else:
 				s.pose("cheer", 0.0, t)
 		elif u["moving"]:
