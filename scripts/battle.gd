@@ -825,8 +825,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var scol: String = Data.ELEM[ael]["c"] if ael != "" else ("#" + spc.to_html(false) if wfx != "" else "#ffffff")
 	# Yahya's Gemini art: a slash arc across the target, then blood (bones on bosses)
 	var face := float(att["face"])
-	var sk := pos.z * (1.2 if tg["boss"] else 1.0)
-	_anim("slash", Vector2(pos.x, pos.y - 20.0 * sk), face, randf_range(-0.35, 0.35), Color(scol))
+	_slash_fx(att, tg, pos, Color(scol))
 	_bleed(tg, pos, face, bool(r["crit"]))
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
@@ -1192,7 +1191,7 @@ const FX_SHEETS := {
 	"blood": {"tex": preload("res://assets/art/fx/blood_spray.png"), "n": 8, "w": 100.0, "h": 100.0, "fps": 18.0, "k": 0.28, "ax": 12.0, "ay": 47.0},
 	"bones": {"tex": preload("res://assets/art/fx/bone_burst.png"), "n": 8, "w": 60.0, "h": 60.0, "fps": 16.0, "k": 0.35},
 	# white-silver arc, tinted by the attacker's element or weapon effect
-	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.35},
+	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.26},
 }
 
 ## Blood splats left on the ground (6 painted variants, 66x50, ground line on
@@ -1205,6 +1204,35 @@ var anims: Array = []
 ## Play sheet id at pos; flip/rot give each burst its own look.
 func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0, col := Color.WHITE) -> void:
 	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col})
+
+## The slash arc follows the real blade: it cuts across the target's chest,
+## turned to the way the weapon tip travels just after the blow lands (the
+## damage comes mid-swing, so the next beat of the tip is the cut itself:
+## chop down, rising cut, jump smash, sideways thrust), bulging away from the
+## attacker. Sheet base pose: the blade sweeps DOWN through the arc.
+const SLASH_LOOK := 0.07
+func _slash_fx(att: Dictionary, tg: Dictionary, pos: Vector3, col: Color) -> void:
+	var rig = _rig_of(att)
+	if rig != null and String(rig.kind) == "bow":
+		return
+	var face := float(att["face"])
+	var sk := pos.z * (1.2 if tg["boss"] else 1.0)
+	var at := Vector2(pos.x + randf_range(-2.0, 2.0) * sk, pos.y - randf_range(17.0, 22.0) * sk)
+	var v := Vector2(0.0, 1.0)
+	if rig != null:
+		var a0 := _tip(att)
+		await _wait(SLASH_LOOK)
+		if not is_inside_tree() or _rig_of(att) == null:
+			return
+		var d := _tip(att) - a0
+		if d.length() > 2.0:
+			v = d.normalized()
+		# the target may have been knocked back meanwhile
+		var np := _upos(tg)
+		at += Vector2(np.x - pos.x, np.y - pos.y)
+	var rot := v.angle() - PI * 0.5
+	var fl := face if absf(cos(rot)) < 0.2 else signf(cos(rot)) * face
+	_anim("slash", at, fl, rot, col)
 
 ## A blow that draws blood: a spray away from the attacker (dir) and, now and
 ## then, a splat on the ground by the target's feet. Bosses spill bones instead.
@@ -3090,6 +3118,7 @@ func _process(delta: float) -> void:
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
+		# how the weapon tip moved this frame (the slash arc follows it)
 	if not over and not round_break:
 		_clash_tick()
 	for sp in sparks:

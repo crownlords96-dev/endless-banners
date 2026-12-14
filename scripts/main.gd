@@ -7987,13 +7987,17 @@ func _fx_frames() -> void:
 			await get_tree().create_timer(1.0 / fps).timeout
 			get_viewport().get_texture().get_image().save_png("user://fx_frames/%s_%02d.png" % [id, i])
 		print("FX ", id)
-	# real blows: hero hits the foe three times (slash, blood, splats)
-	for h in 3:
-		battle._impact(battle.e, {"d": 5, "crit": h == 2, "note": ""})
+	# real fighting (the smoke-test bot plays the hero) so the arcs can be
+	# checked against the swing: slash, blood, splats
+	battle.autopilot = true
+	battle.e["cd_until"] = battle.t
+	for i in 240:
 		battle.e["hp"] = battle.e["max"]
-		for i in 8:
-			await get_tree().create_timer(1.0 / 18.0).timeout
-			get_viewport().get_texture().get_image().save_png("user://fx_frames/hit%d_%02d.png" % [h, i])
+		battle.p["hp"] = battle.p["max"]
+		await get_tree().create_timer(1.0 / 30.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://fx_frames/hit_%03d.png" % i)
+		if battle.anims.any(func(a): return a["id"] == "slash" and battle.t - float(a["t0"]) < 0.034):
+			print("SLASH_AT ", i)
 	print("FX hits")
 	get_tree().quit()
 
