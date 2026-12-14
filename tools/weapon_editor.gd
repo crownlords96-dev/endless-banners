@@ -53,6 +53,7 @@ func _ready() -> void:
 	wrap_controls = false
 	close_requested.connect(_close)
 	ed = _read_edits()
+	_clean_pictures()
 	var bg := ColorRect.new()
 	bg.color = Color(0.13, 0.14, 0.17)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -555,6 +556,26 @@ func _use_picture(f: String) -> void:
 	# import in the background so the game finds it next run
 	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--import"])
 	note.text = ("Green background removed. " if keyed != null else "") + "Picture set. Press Save weapons."
+
+## Pictures added before the green screen was removed automatically: clean
+## them once (same file, so the weapon keeps its picture).
+func _clean_pictures() -> void:
+	var dir := ProjectSettings.globalize_path(PIC_DIR)
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	var n := 0
+	for f in DirAccess.get_files_at(dir):
+		if not f.to_lower().ends_with(".png"):
+			continue
+		var img := Image.load_from_file(dir + "/" + f)
+		if img == null:
+			continue
+		var k := _green_key(img)
+		if k != null and k.save_png(dir + "/" + f) == OK:
+			n += 1
+	if n > 0:
+		OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--import"])
+		note.text = "Green background removed from %d weapon picture(s)." % n
 
 ## Gemini pictures come on a green screen: if the corners are green, make the
 ## green see-through (soft edge), take the green tint off the edges and crop
