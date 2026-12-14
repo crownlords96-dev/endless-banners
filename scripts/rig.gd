@@ -131,6 +131,28 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 		elif lay[n] == "back":
 			move_child(s, maxi(first, 0))
 
+var _base_tex: Texture2D
+## Wounded look: assets/art/rigs/<id>_hurt.png (same layout as the atlas, built by
+## the Rig Editor's "Hurt look...") swapped in on every piece.
+var hurt := false
+
+
+static func has_hurt(id: String) -> bool:
+	return ResourceLoader.exists("res://assets/art/rigs/%s_hurt.png" % id)
+
+
+func set_hurt(on: bool) -> void:
+	if on == hurt or _base_tex == null or not has_hurt(rig_name):
+		return
+	var ht := _mip(load("res://assets/art/rigs/%s_hurt.png" % rig_name))
+	var from := ht if hurt else _base_tex
+	var to := ht if on else _base_tex
+	hurt = on
+	for s in find_children("*", "Sprite2D", true, false):
+		if s.texture == from:
+			s.texture = to
+
+
 func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
@@ -139,6 +161,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 	if tex == null:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
+	_base_tex = tex
+	hurt = false
 	rig_name = id
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))

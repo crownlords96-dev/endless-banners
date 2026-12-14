@@ -21,6 +21,7 @@ const PARTS := [
 ]
 const KINDS := ["sword", "spear", "hammer", "bow"]
 
+var hurt_for := ""  # set: add a hurt look to this character instead of a new one
 var path := ""
 var tex: Texture2D
 var pts := {}
@@ -63,6 +64,11 @@ func _ready() -> void:
 	tip_up.text = "Weapon tip points UP in the picture"
 	row1.add_child(tip_up)
 	_btn(row1, "Cancel", func(): queue_free())
+	if hurt_for != "":
+		for c in row1.get_children():
+			if c != row1.get_child(0) and not (c is Button and c.text == "Cancel"):
+				c.visible = false
+		build_btn.text = "Build hurt look"
 	var row2 := HBoxContainer.new()
 	col.add_child(row2)
 	prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -153,12 +159,12 @@ func _undo() -> void:
 
 func _refresh() -> void:
 	if tex == null:
-		prompt.text = "1. Press \"Choose picture...\" and pick the Gemini parts sheet."
+		prompt.text = "1. Press \"Choose picture...\" and pick the Gemini parts sheet." if hurt_for == "" else "Hurt look for %s: press \"Choose picture...\" and pick the wounded parts sheet." % hurt_for
 	elif step < PARTS.size():
-		prompt.text = "Click on %s   (%d / %d)" % [PARTS[step][1], step + 1, PARTS.size()]
+		prompt.text = ("Click on %s   (%d / %d)" if hurt_for == "" else "Click on the hurt %s, or Skip   (%d / %d)") % [PARTS[step][1].replace("  (Skip if none)", ""), step + 1, PARTS.size()]
 	else:
-		prompt.text = "All parts marked. Type a name, choose the weapon, then press Build character."
-	skip_btn.disabled = tex == null or step >= PARTS.size() or not PARTS[step][2]
+		prompt.text = "All parts marked. Type a name, choose the weapon, then press Build character." if hurt_for == "" else "Done. Press Build hurt look."
+	skip_btn.disabled = tex == null or step >= PARTS.size() or not (PARTS[step][2] or hurt_for != "")
 	build_btn.disabled = step < PARTS.size()
 	marks.queue_redraw()
 
@@ -181,6 +187,9 @@ func _python() -> String:
 
 
 func _build() -> void:
+	if hurt_for != "":
+		_build_hurt()
+		return
 	var id := name_edit.text.strip_edges().to_lower()
 	var ok := RegEx.create_from_string("^[a-z][a-z0-9_]{2,30}$").search(id) != null
 	if not ok:
@@ -204,6 +213,34 @@ func _build() -> void:
 		prompt.text = "Build failed: " + "\n".join(out).strip_edges().right(300)
 		build_btn.disabled = false
 		return
+	var proj := ProjectSettings.globalize_path("res://")
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true)
+	var f := FileAccess.open("user://start_rig.txt", FileAccess.WRITE)
+	f.store_string(id)
+	f.close()
+	OS.set_restart_on_exit(true, ["--path", proj, "res://tools/rig_editor.tscn"])
+	get_tree().quit()
+
+
+func _build_hurt() -> void:
+	if pts.is_empty():
+		prompt.text = "Mark at least one hurt part."
+		return
+	prompt.text = "Building the hurt look ..."
+	build_btn.disabled = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var out := []
+	var code := OS.execute(_python(), [ProjectSettings.globalize_path("res://tools/new_rig.py"), "--hurt", path, hurt_for,
+		JSON.stringify(pts)], out, true)
+	if code != 0:
+		prompt.text = "Build failed: " + "\n".join(out).strip_edges().right(300)
+		build_btn.disabled = false
+		return
+	_restart(hurt_for)
+
+
+func _restart(id: String) -> void:
 	var proj := ProjectSettings.globalize_path("res://")
 	OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true)
 	var f := FileAccess.open("user://start_rig.txt", FileAccess.WRITE)

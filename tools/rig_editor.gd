@@ -29,6 +29,7 @@ var tint := {}    # part -> modulate before highlighting
 var dirty := false
 
 var rig_pick := OptionButton.new()
+var hurt_box := CheckBox.new()
 var anim_pick := OptionButton.new()
 var part_list := ItemList.new()
 var info := Label.new()
@@ -83,6 +84,17 @@ func _ready() -> void:
 		if not _blocked():
 			ui.add_child(preload("res://tools/new_char.gd").new()))
 	box.add_child(newc)
+	var hurtc := Button.new()
+	hurtc.text = "Hurt look..."
+	hurtc.pressed.connect(func():
+		if not _blocked():
+			var nc = preload("res://tools/new_char.gd").new()
+			nc.hurt_for = rid
+			ui.add_child(nc))
+	box.add_child(hurtc)
+	hurt_box.text = "Show hurt look"
+	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
+	box.add_child(hurt_box)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -227,6 +239,11 @@ func _load(id: String) -> void:
 	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
+	hurt_box.disabled = not Rig.has_hurt(id)
+	if hurt_box.disabled:
+		hurt_box.set_pressed_no_signal(false)
+	elif hurt_box.button_pressed:
+		rig.set_hurt(true)
 	_fit()
 	base.clear()
 	tint.clear()

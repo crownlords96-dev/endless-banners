@@ -34,7 +34,78 @@ def cut_white(im):
     return Image.fromarray(np.dstack([x, a]).astype(np.uint8), "RGBA")
 
 
+def cut_sheet(src):
+    """The sheet cut to alpha at ~512 px wide, and the scale from sheet pixels."""
+    im = Image.open(src)
+    rgb = np.asarray(im.convert("RGB")).astype(int)
+    corners = [rgb[2, 2], rgb[2, -3], rgb[-3, 2], rgb[-3, -3]]
+    if sum(1 for c in corners if c[1] > c[0] + 40 and c[1] > c[2] + 40) >= 3:
+        import rig_key, tempfile
+        tmp = Path(tempfile.gettempdir()) / "rig_key_tmp.png"
+        rig_key.key(src, str(tmp))
+        cut = Image.open(tmp).copy()
+    else:
+        cut = cut_white(im)
+    k = cut.width / im.width
+    if cut.width > 600:
+        k2 = 512 / cut.width
+        cut = cut.resize((512, round(cut.height * k2)), Image.LANCZOS)
+        k *= k2
+    return cut, k
+
+
+def piece_at(a, pt):
+    """The pixels of the piece under (or just beside) pt, cropped to its box."""
+    m = a[..., 3] > 110
+    lab, _ = ndimage.label(m)
+    boxes = ndimage.find_objects(lab)
+    best = None
+    for i, b in enumerate(boxes):
+        if b and int((lab[b] == i + 1).sum()) > 30:
+            dx = max(b[1].start - pt[0], 0, pt[0] - b[1].stop + 1)
+            dy = max(b[0].start - pt[1], 0, pt[1] - b[0].stop + 1)
+            d = dx * dx + dy * dy
+            if d <= 144 and (best is None or d < best[0]):
+                best = (d, i + 1)
+    if best is None:
+        return None
+    b = boxes[best[1] - 1]
+    px = a[b].copy()
+    px[~ndimage.binary_dilation(lab[b] == best[1], iterations=1), 3] = 0
+    return Image.fromarray(px, "RGBA")
+
+
+def hurt(src, rid, pts):
+    """<id>_hurt.png: the rig's atlas with the hurt pieces laid over their parts."""
+    cut, k = cut_sheet(src)
+    a = np.asarray(cut.convert("RGBA")).copy()
+    t = (ROOT / "scripts/rig_data.gd").read_text()
+    data = json.loads(t[t.index("const RIGS := ") + 14:])[rid]
+    atlas = Image.open(ROOT / "assets/art/rigs" / f"{rid}.png").convert("RGBA")
+    rects = {p["n"]: p["rect"] for p in data["parts"]}
+    done = []
+    for n, p in pts.items():
+        if n not in rects:
+            continue
+        pc = piece_at(a, (round(p[0] * k), round(p[1] * k)))
+        if pc is None:
+            print("no piece for", n)
+            continue
+        x, y, w, h = rects[n]
+        if pc.width > w:  # never wider than the part it replaces
+            pc = pc.resize((w, max(1, round(pc.height * w / pc.width))), Image.LANCZOS)
+        if pc.height > h:
+            pc = pc.crop((0, 0, pc.width, h))
+        atlas.alpha_composite(pc, (x + (w - pc.width) // 2, y))
+        done.append(n)
+    atlas.save(ROOT / "assets/art/rigs" / f"{rid}_hurt.png", optimize=True)
+    print("hurt parts:", done)
+
+
 def main():
+    if sys.argv[1] == "--hurt":
+        hurt(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]))
+        return
     src, rid, kind, tip_up, pts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", json.loads(sys.argv[5])
     im = Image.open(src)
     rgb = np.asarray(im.convert("RGB")).astype(int)
