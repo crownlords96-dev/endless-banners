@@ -467,6 +467,13 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var champ := Treasury.champ_for(look, cls)
 	if champ != "" and has_art("ldr_" + champ):
 		return unit_art("ldr_" + champ)
+	# the account's civilization commander (a Rig Editor character, role "hero")
+	if Data.S != null and String(Data.S.get("cmdr", "")) != "" and String(Data.S.get("cls", "")) == cls:
+		var cid := String(Data.S["cmdr"])
+		if has_art(cid):
+			return unit_art(cid)
+		if Rig.has_rig(cid):
+			return rig_art(cid)
 	var face := String(look.get("face", "western"))
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):
