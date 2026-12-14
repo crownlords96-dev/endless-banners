@@ -20,6 +20,14 @@ const LIST := [
 	{"id": "bazaar_day", "mat": "stone", "floor": 0.80, "g": "#dec4b8", "d": "#897972", "wind": 0.3},
 	{"id": "frost_pass", "mat": "snow", "floor": 0.84, "g": "#a3b4d9", "d": "#656f86", "wind": 0.9},
 	{"id": "castle_town", "mat": "stone", "floor": 0.85, "g": "#b3a07f", "d": "#7d6d55", "wind": 0.35},
+	# the Arena's colosseum (Yahya, Dec 14: 10 Gemini layers + 20 effects).
+	# Its own layer list, back to front: [file, camera follow, options];
+	# "crowd" layers are people only (cut in strips that fill the empty
+	# stands seat by seat as the duel goes on, and bob / jump when it cheers)
+	{"id": "colosseum", "arena": true, "mat": "sand", "floor": 0.80, "g": "#d6a65e", "d": "#8a6234", "wind": 0.3,
+		"layers": [["sky", 0.05], ["far", 0.15], ["ring", 0.3], ["stands", 0.45],
+			["crowd_far", 0.45, {"crowd": 0}], ["crowd_mid", 0.45, {"crowd": 1}], ["crowd_near", 0.45, {"crowd": 2}],
+			["gates", 0.75], ["near", 1.0]]},
 ]
 
 # ---- life in the backdrops (Yahya, Dec 13: "alive" battle backgrounds) ----
@@ -70,6 +78,13 @@ const LIFE := {
 			{"k": "glow", "p": Vector2(25, 154), "r": 9.0, "a": 0.55, "l": 3},
 			{"k": "glow", "p": Vector2(104, 155), "r": 9.0, "a": 0.55, "l": 3},
 			{"k": "glow", "p": Vector2(535, 153), "r": 9.0, "a": 0.55, "l": 3}]},
+	# positions in near-layer pixels once Yahya's pictures are cut (240 high);
+	# banner / brazier / cheer anims get placed on their painted twins then
+	"colosseum": {"wx": ["dust", "confetti", "roses", "fireworks", "embers"],
+		"birds": [Rect2(0, 0, 720, 40), "#f4eee0", 4],
+		"fx": [{"k": "rays", "n": 5, "l": 2},
+			{"k": "walkers", "rect": Rect2(0, 60, 720, 70), "l": 3},
+			{"k": "sparkle", "rect": Rect2(0, 60, 720, 90), "l": 6}]},
 	"frost_pass": {"wx": ["snow"], "birds": [Rect2(40, 10, 200, 40), "#3a4660", 2],
 		"fx": [{"k": "falls", "rect": Rect2(148, 150, 28, 46), "l": 2}]},
 }
@@ -79,6 +94,44 @@ const LAYERS := [["sky", 0.08], ["far", 0.3], ["mid", 0.6], ["near", 1.0]]
 
 static var _cache := {}
 static var _last := -1
+
+# ---- the arena crowd (Yahya, Dec 14: the crowd walks in and sits down as
+# the duel starts; by round 2 the stands are half full) ----
+static var crowd := 1.0        # how full the stands are now, 0..1
+static var crowd_goal := 1.0   # where it is heading (battle sets it per round)
+static var hype := 0.0         # 0..1: the crowd jumps and throws things
+static var _ct := -1.0         # last draw time, to ease the values
+static var _bursts: Array = [] # fireworks: [x on screen, y, start t, colour]
+static var _roses: Array = []  # thrown roses: [x on screen, start t, side]
+static var _party := 0         # fireworks still to launch after a win
+
+## A new arena duel: empty stands, people start walking in.
+static func arena_start() -> void:
+	crowd = 0.0
+	crowd_goal = 0.15
+	hype = 0.0
+	_bursts.clear()
+	_roses.clear()
+	_party = 0
+
+static func set_crowd(goal: float) -> void:
+	crowd_goal = clampf(goal, 0.0, 1.0)
+
+## A big moment: the crowd jumps (k 0..1); a strong one throws roses.
+static func cheer(k: float) -> void:
+	hype = maxf(hype, clampf(k, 0.0, 1.0))
+	if k >= 0.6 and _roses.size() < 30:
+		for i in int(2 + k * 4):
+			_roses.append([randf(), -1.0, 1.0 if randf() < 0.5 else -1.0])
+
+## The duel is won: full stands, roses and fireworks.
+static func celebrate() -> void:
+	crowd_goal = 1.0
+	cheer(1.0)
+	_party = 9
+
+static func _hash(i: int) -> float:
+	return fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
 
 ## Story duels always fight in the endless castle town (Yahya, Dec 14:
 ## "only this one in battle, not in the arena"); the arena keeps picking a
@@ -94,6 +147,10 @@ static func pick(arena: bool = false) -> Dictionary:
 			continue
 		if not arena and id == BATTLE_ID:
 			return LIST[i]
+		if LIST[i].get("arena", false):
+			if arena:
+				return LIST[i]
+			continue
 		if arena and id != BATTLE_ID:
 			ok.append(i)
 	if ok.is_empty():
@@ -149,12 +206,12 @@ static func layers(b: Dictionary) -> Array:
 	var key := id + "/layers"
 	if not _cache.has(key):
 		var out: Array = []
-		for l in LAYERS:
+		for l in b.get("layers", LAYERS):
 			var p := "res://assets/art/backdrops/%s/%s.png" % [id, l[0]]
 			if not ResourceLoader.exists(p):
 				out.clear()
 				break
-			out.append([load(p), l[1]])
+			out.append([load(p), l[1], l[2] if l.size() > 2 else {}])
 		var clouds: Array = []
 		for i in 12:
 			var p := "res://assets/art/backdrops/%s/cloud_%d.png" % [id, i]
@@ -163,7 +220,11 @@ static func layers(b: Dictionary) -> Array:
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
-		for nm in ["banner", "bannerR", "torch", "bird", "smoke", "water"]:
+		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker"]
+		for fx in LIFE.get(id, {}).get("fx", []):
+			if fx["k"] == "anim" and not names.has(fx["name"]):
+				names.append(fx["name"])
+		for nm in names:
 			var fr: Array = []
 			for i in 16:
 				var p := "res://assets/art/backdrops/%s/%s_%d.png" % [id, nm, i]
@@ -181,7 +242,11 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 	var ls := layers(b)
 	var life: Dictionary = LIFE.get(b["id"], {})
 	if ls.is_empty():
-		ls = [[texture(b), 1.0]]
+		ls = [[texture(b), 1.0, {}]]
+	var dt := clampf(t - _ct, 0.0, 0.1) if _ct >= 0.0 else 0.0
+	_ct = t
+	crowd = move_toward(crowd, crowd_goal, dt * 0.06)
+	hype = maxf(0.0, hype - dt * 0.3)
 	for li in ls.size():
 		var f: float = ls[li][1]
 		var tex: Texture2D = ls[li][0]
@@ -200,7 +265,11 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 				ci.draw_set_transform(Vector2(x0 + i * per + off, 0.0))
 			else:
 				ci.draw_set_transform(Vector2(x0 + (i + 1) * per + off, 0.0), 0.0, Vector2(-1.0, 1.0))
-			_draw_tex(ci, b, tex, per, h, gy, li == ls.size() - 1)
+			var opts: Dictionary = ls[li][2]
+			if opts.has("crowd"):
+				_draw_crowd(ci, tex, per, ft, t, int(opts["crowd"]))
+			else:
+				_draw_tex(ci, b, tex, per, h, gy, li == ls.size() - 1)
 			for fx in life.get("fx", []):
 				if ls.size() == 1 or int(fx["l"]) == li:
 					_draw_fx(ci, b, fx, ft, t, i)
@@ -210,6 +279,31 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 			_draw_birds(ci, b, life, w, gy, t, scroll)
 	ci.draw_set_transform(Vector2.ZERO)
 	_draw_weather(ci, life, w, h, gy, t, scroll)
+
+## A crowd layer, cut in narrow strips of people: a strip shows once the
+## stands are full enough for it (each strip has its own turn, so seats fill
+## here and there, the way people arrive); a new strip steps down into its
+## seat; seated people shuffle, and jump when the crowd cheers.
+static func _draw_crowd(ci: CanvasItem, tex: Texture2D, w: float, ft: Array, t: float, row: int) -> void:
+	var s: float = ft[1]
+	var at: Vector2 = ft[0]
+	var tw := float(tex.get_width())
+	var th := float(tex.get_height())
+	var sx := w / tw if _is_pano(tex) else s
+	var SW := 6.0
+	for j in int(ceilf(tw / SW)):
+		var r := _hash(j * 7 + row * 131) * 0.95
+		var p := clampf((crowd - r) / 0.05, 0.0, 1.0)
+		if p <= 0.0:
+			continue
+		var ph := float(j) * 1.3 + row * 2.1
+		var amp := (0.6 if _hash(j * 3 + row) < 0.4 else 0.0) + hype * (2.5 + row)
+		var bob := -floorf(maxf(0.0, sin(t * (2.5 + hype * 6.0) + ph)) * amp + 0.5)
+		var y := at.y + roundf(bob * s - (1.0 - p) * 6.0 * s)
+		var src := Rect2(j * SW, 0.0, minf(SW, tw - j * SW), th)
+		var x := roundf(at.x + j * SW * sx)
+		var x2 := roundf(at.x + (j * SW + src.size.x) * sx)
+		ci.draw_texture_rect_region(tex, Rect2(x, y, x2 - x, th * s), src, Color(1, 1, 1, p))
 
 ## Where picture pixel (0,0) lands and how big one picture pixel is.
 static func _fit(b: Dictionary, tex: Texture2D, w: float, gy: float) -> Array:
@@ -279,6 +373,51 @@ static func _draw_fx(ci: CanvasItem, b: Dictionary, fx: Dictionary, ft: Array, t
 			var rc: Rect2 = fx["rect"]
 			var k := int(t * float(fx["fps"]) + rc.position.x * 0.13 + tile) % fr.size()
 			ci.draw_texture_rect(fr[k], Rect2((o + rc.position * s).round(), (rc.size * s).round()), false)
+		"rays":
+			# warm sun shafts slanting down through the sun-shade, slowly breathing
+			var n: int = fx["n"]
+			for k in n:
+				var a := 0.05 + 0.035 * sin(t * 0.7 + k * 1.9 + ph)
+				var x := o.x + (k + 0.5) / n * float(fx.get("w", 720.0)) * s
+				var top := o.y + 20.0 * s
+				var bot := o.y + 200.0 * s
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x, top), Vector2(x + 7.0 * s, top),
+					Vector2(x + 52.0 * s, bot), Vector2(x + 26.0 * s, bot)]), Color(1.0, 0.86, 0.55, a))
+		"walkers":
+			# people still arriving walk along the aisles to their seats
+			var rc: Rect2 = fx["rect"]
+			var n := int(ceilf(clampf((crowd_goal - crowd) * 30.0 + (1.0 - crowd) * 4.0, 0.0, 8.0)))
+			var fr: Array = _cache.get(b["id"] + "/anim/walker", [])
+			for i in n:
+				var dir := 1.0 if i % 2 == 0 else -1.0
+				var lane := float(i % 3) / 3.0
+				var x := fposmod(_hash(i + tile * 17) * rc.size.x + t * (9.0 + (i % 3) * 3.0) * dir, rc.size.x)
+				var q := o + (rc.position + Vector2(x, rc.size.y * lane)) * s
+				if fr.size() > 0:
+					var ftex: Texture2D = fr[int(t * 8.0 + i) % fr.size()]
+					var sz := Vector2(ftex.get_size()) * s * 0.5
+					ci.draw_texture_rect(ftex, Rect2(q.round() - Vector2(0, sz.y), Vector2(sz.x * dir, sz.y)), false)
+				else:
+					var tun: Color = [Color("#b5402e"), Color("#3a6aa8"), Color("#4f8a3c"), Color("#d9a63a")][i % 4]
+					var leg := int(t * 8.0 + i) % 2
+					var px := roundf(q.x)
+					var py := roundf(q.y)
+					ci.draw_rect(Rect2(px, py - 9, 3, 2), Color("#e0b088"))
+					ci.draw_rect(Rect2(px - 1, py - 7, 5, 4), tun)
+					ci.draw_rect(Rect2(px + leg, py - 3, 1, 3), Color("#4a3524"))
+					ci.draw_rect(Rect2(px + 3 - leg, py - 3, 1, 3), Color("#4a3524"))
+		"sparkle":
+			# glints of helmets and coins in the stands, more when it cheers
+			var rc: Rect2 = fx["rect"]
+			for i in int(6 + hype * 20):
+				var a := maxf(0.0, sin(t * (3.0 + (i % 4)) + i * 2.7 + ph))
+				if a < 0.7 or _hash(i + 50) > crowd:
+					continue
+				var q := o + (rc.position + Vector2(_hash(i) * rc.size.x, _hash(i + 99) * rc.size.y)) * s
+				ci.draw_rect(Rect2(q.round(), Vector2(1, 1)), Color(1, 1, 0.85, a))
+				if a > 0.95:
+					ci.draw_rect(Rect2(q.round() + Vector2(-1, 0), Vector2(3, 1)), Color(1, 1, 0.85, 0.5))
+					ci.draw_rect(Rect2(q.round() + Vector2(0, -1), Vector2(1, 3)), Color(1, 1, 0.85, 0.5))
 		"glow":
 			var i := float(fx["p"].x) * 0.37 + ph
 			var fl := 0.78 + 0.14 * sin(t * 7.0 + i) + 0.08 * sin(t * 13.0 + i * 2.0)
@@ -395,6 +534,60 @@ static func _draw_weather(ci: CanvasItem, life: Dictionary, w: float, h: float, 
 					if a > 0.05:
 						ci.draw_texture_rect(_glow_tex(), Rect2(x0 + floorf(x) - 3.0, floorf(y) - 3.0, 7.0, 7.0), false, Color(0.9, 1.0, 0.5, 0.45 * a))
 						ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 1, 1), Color(1.0, 1.0, 0.75, a))
+			"dust":
+				# sand blown low over the arena floor
+				for i in 20:
+					var x := fposmod(i * 43.0 + t * (14.0 + (i % 4) * 6.0), w + 20.0) - 10.0
+					var y := gy - 2.0 - fposmod(i * 7.0, 14.0) + sin(t * 1.3 + i) * 1.5
+					var a := 0.18 + 0.12 * sin(t * 0.9 + i * 1.7)
+					ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 3 if i % 3 == 0 else 2, 1), Color(0.95, 0.82, 0.58, a))
+			"confetti":
+				# a few bits always drift; a cheer fills the air with them
+				var cols := [Color("#e64a3a"), Color("#f2c440"), Color("#4aa3e6"), Color("#6ac45a"), Color("#f0f0f0")]
+				for i in int(6 + hype * 60):
+					var sp := 18.0 + (i % 5) * 6.0
+					var y := fposmod(i * 31.0 + t * sp, gy + 10.0) - 5.0
+					var x := fposmod(i * 57.0 + sin(t * 2.0 + i) * 8.0, w)
+					var flip := sin(t * 9.0 + i) > 0.0
+					ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 2 if flip else 1, 1 if flip else 2), cols[i % cols.size()])
+			"roses":
+				# thrown from the stands, they arc down and rest on the sand
+				var fr: Array = _cache.get("colosseum/anim/rose", [])
+				for rs in _roses:
+					if rs[1] < 0.0:
+						rs[1] = t
+					var k: float = t - float(rs[1])
+					var sx := float(rs[0]) * w
+					var fall := clampf(k / 1.4, 0.0, 1.0)
+					var x := sx + float(rs[2]) * 30.0 * fall
+					var y := lerpf(gy * 0.4, gy + 6.0 + fposmod(sx, 10.0), fall) - sin(fall * PI) * 20.0
+					var a := 1.0 if k < 4.0 else maxf(0.0, 1.0 - (k - 4.0))
+					if fr.size() > 0 and fall < 1.0:
+						var ftex: Texture2D = fr[int(t * 10.0) % fr.size()]
+						ci.draw_texture_rect(ftex, Rect2(x0 + floorf(x) - 3.0, floorf(y) - 3.0, 7.0, 7.0), false, Color(1, 1, 1, a))
+					else:
+						ci.draw_rect(Rect2(x0 + floorf(x), floorf(y), 2, 2), Color(0.86, 0.12, 0.2, a))
+						ci.draw_rect(Rect2(x0 + floorf(x) + (2 if fall >= 1.0 else 0), floorf(y) + (1 if fall >= 1.0 else 2), 2 if fall >= 1.0 else 1, 1), Color(0.25, 0.55, 0.2, a))
+				_roses = _roses.filter(func(rs): return rs[1] < 0.0 or t - float(rs[1]) < 5.0)
+			"fireworks":
+				if _party > 0 and (_bursts.is_empty() or t - float(_bursts[-1][2]) > 0.35):
+					_party -= 1
+					var pal := [Color("#ffd24a"), Color("#ff5a4a"), Color("#6ad0ff"), Color("#c47aff"), Color("#7aff8a")]
+					_bursts.append([randf_range(0.15, 0.85) * w, randf_range(0.08, 0.3) * gy, t, pal[randi() % pal.size()]])
+				for bu in _bursts:
+					var k: float = t - float(bu[2])
+					var c: Color = bu[3]
+					var rad := 4.0 + 26.0 * (1.0 - exp(-k * 3.0))
+					var a := clampf(1.4 - k * 0.8, 0.0, 1.0)
+					if k < 0.2:
+						ci.draw_texture_rect(_glow_tex(), Rect2(x0 + bu[0] - 14.0, bu[1] - 14.0, 28.0, 28.0), false, Color(c, 0.8))
+					for q in 18:
+						var ang := q * TAU / 18.0
+						var pp := Vector2(bu[0], bu[1]) + Vector2(cos(ang), sin(ang)) * rad + Vector2(0, k * k * 10.0)
+						ci.draw_rect(Rect2(x0 + floorf(pp.x), floorf(pp.y), 1, 1), Color(c, a))
+						if q % 3 == 0 and a > 0.4:
+							ci.draw_rect(Rect2(x0 + floorf(pp.x * 0.85 + bu[0] * 0.15), floorf(pp.y * 0.85 + bu[1] * 0.15), 1, 1), Color(1, 1, 0.9, a * 0.6))
+				_bursts = _bursts.filter(func(bu): return t - float(bu[2]) < 1.8)
 			"stars":
 				var r: Rect2 = life.get("stars", Rect2(0, 0, 320, 60))
 				for i in 22:

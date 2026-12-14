@@ -78,7 +78,12 @@ def split_clouds(im):
 
 
 os.makedirs(OUT, exist_ok=True)
-for layer in ["sky", "far", "mid", "near", "clouds"]:
+# every <id>_<layer>.png in the folder (the arena has 10: sky, far, ring,
+# stands, crowd_far, crowd_mid, crowd_near, gates, near + clouds); the
+# details sheet goes through backdrop_anims_from_gemini.py instead
+import glob
+names = sorted(os.path.basename(f)[len(ID) + 1:-4] for f in glob.glob(os.path.join(SRC, ID + "_*.png")))
+for layer in [n for n in names if n != "details"] or ["sky", "far", "mid", "near", "clouds"]:
     p = os.path.join(SRC, "%s_%s.png" % (ID, layer))
     if not os.path.exists(p):
         print("missing", p)
