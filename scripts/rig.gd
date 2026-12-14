@@ -187,6 +187,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var r: Array = p["rect"]
 		s.region_rect = Rect2(r[0], r[1], r[2], r[3])
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
+		# Rig Editor "Pivot": the joint moved inside the piece; "at" moves with it so
+		# the piece stays put and only turns around the new point
+		var pvd: Array = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_pivot", {}).get(String(p["n"]), [])
+		var pmove := Vector2(pvd[0], pvd[1]) if pvd.size() == 2 else Vector2.ZERO
+		pv += pmove
 		s.offset = -pv
 		var n := String(p["n"])
 		# Rig Editor "Flip": the piece mirrored around its joint
@@ -199,7 +204,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if DYN.has(n):
 			_flow_setup(s, Rect2(r[0], r[1], r[2], r[3]), pv, DYN[n], tex)
 		add_child(s)
-		var at := Vector2(p["at"][0], p["at"][1])
+		var at := Vector2(p["at"][0], p["at"][1]) + pmove
 		# hand-placed nudges from the Rig Editor (tools/rig_editor.tscn)
 		var tw: Array = RigTweaks.T.get(id, {}).get(n, [])
 		if tw.size() == 2:

@@ -103,6 +103,16 @@ func _ready() -> void:
 	hurt_box.text = "Show hurt look"
 	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
 	box.add_child(hurt_box)
+	var prow := HBoxContainer.new()
+	box.add_child(prow)
+	_lbl(prow, "Pivot:")
+	for pair in [["<", Vector2(-1, 0)], [">", Vector2(1, 0)], ["^", Vector2(0, -1)], ["v", Vector2(0, 1)], ["0", Vector2.ZERO]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var dv: Vector2 = pair[1]
+		b.pressed.connect(func(): _move_pivot(dv))
+		prow.add_child(b)
 	piv_box.text = "Show pivot points"
 	piv_box.toggled.connect(func(_on): piv.queue_redraw())
 	box.add_child(piv_box)
@@ -616,7 +626,7 @@ func _process(dt: float) -> void:
 	if rig == null:
 		return
 	for n in base:
-		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
 		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
@@ -865,3 +875,33 @@ func _set_game() -> void:
 	tw[rid]["_game"] = {"role": "enemy" if role_pick.selected == 1 else "off", "cls": Data.ORDER[cls_pick.selected]}
 	dirty = true
 	_info()
+
+
+## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
+func _pivot_d(n: String) -> Vector2:
+	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
+
+
+## move the selected part's pivot by d (Shift: 4 px); "0" puts it back
+func _move_pivot(d: Vector2) -> void:
+	if sel == "":
+		status_note("Click a part first.")
+		return
+	if Input.is_key_pressed(KEY_SHIFT):
+		d *= 4.0
+	if not tw.has(rid):
+		tw[rid] = {}
+	var pd: Dictionary = tw[rid].get("_pivot", {})
+	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
+	if v == Vector2.ZERO:
+		pd.erase(sel)
+	else:
+		pd[sel] = [v.x, v.y]
+	if pd.is_empty():
+		tw[rid].erase("_pivot")
+	else:
+		tw[rid]["_pivot"] = pd
+	piv_box.button_pressed = true
+	dirty = true
+	_load_keep(sel)
