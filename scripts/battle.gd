@@ -23,6 +23,7 @@ var wins_p := 0
 var wins_e := 0
 var intro_on := false    # the hero's Arena entrance clip is playing
 var fight_at := 0.0       # the fighters may act from this time (intro / round banners)
+var _entry_said := false  # the hero's character said its battle entry line (VoiceLines)
 var round_break := false  # between rounds: nobody acts
 var arena_ui: Control
 var autopilot := false    # a simple bot plays the hero (smoke test)
@@ -448,6 +449,7 @@ func start(foe: Dictionary) -> void:
 	wins_e = 0
 	round_break = false
 	fight_at = t
+	_entry_said = false
 	if arena_mode:
 		var hc := String(p["cls"])
 		if HeroIntro.has_intro(hc):
@@ -1721,6 +1723,7 @@ func _do_move(act: String) -> void:
 	combo_now = ""
 	log_lines.append("You use %s." % String(mv["n"]))
 	_float(p, String(mv["n"]), Moves.color(String(mv["id"])), true)
+	VoiceLines.move(String(mv["id"]))   # the character's line for this move, now and then
 	changed.emit()
 	await _move_attack(p, e, mv)
 	busy = false
@@ -3206,6 +3209,9 @@ func _process(delta: float) -> void:
 		var r := clampi(round_no, 1, 3) - 1
 		Backdrops.set_crowd(lerpf([0.15, 0.5, 0.85][r], [0.5, 0.85, 1.0][r], fr))
 	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
+		if not _entry_said:
+			_entry_said = true
+			VoiceLines.entry()   # Saladin & co. speak as the fight begins
 		_hero_tick(delta)
 		_foe_tick(delta)
 		_status_tick()
