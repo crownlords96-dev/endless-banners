@@ -30,6 +30,8 @@ var dirty := false
 
 var rig_pick := OptionButton.new()
 var hurt_box := CheckBox.new()
+var piv_box := CheckBox.new()
+var piv := Node2D.new()  # pivot dots drawn over the character
 var anim_pick := OptionButton.new()
 var part_list := ItemList.new()
 var info := Label.new()
@@ -95,6 +97,12 @@ func _ready() -> void:
 	hurt_box.text = "Show hurt look"
 	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
 	box.add_child(hurt_box)
+	piv_box.text = "Show pivot points"
+	piv_box.toggled.connect(func(_on): piv.queue_redraw())
+	box.add_child(piv_box)
+	piv.z_index = 100
+	piv.draw.connect(_draw_pivots)
+	add_child(piv)
 	var swap := Button.new()
 	swap.text = "Swap front/back (selected part)"
 	swap.pressed.connect(_swap_pair)
@@ -580,6 +588,8 @@ func _info() -> void:
 	info.text = s
 
 func _process(dt: float) -> void:
+	if piv_box.button_pressed:
+		piv.queue_redraw()
 	if rig == null:
 		return
 	for n in base:
@@ -735,3 +745,20 @@ func _run_tool(script: String, args: Array) -> void:
 
 func status_note(t: String) -> void:
 	frame_lbl.text = t
+
+
+## each part turns around its pivot (the joint): a dot there, gold for the weapon grip
+func _draw_pivots() -> void:
+	if not piv_box.button_pressed or rig == null:
+		return
+	var font := ThemeDB.fallback_font
+	for n in rig.parts:
+		var spr: Sprite2D = rig.parts[n]["spr"]
+		if not spr.visible:
+			continue
+		var q := spr.global_position
+		var c := Color(1, 0.85, 0.2) if n == "weapon" else (Color(1, 0.3, 0.3) if n == sel else Color(0.3, 0.9, 1))
+		piv.draw_circle(q, 6 if n == "weapon" else 4, Color.BLACK)
+		piv.draw_circle(q, 4.5 if n == "weapon" else 3, c)
+		piv.draw_string_outline(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color.BLACK)
+		piv.draw_string(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
