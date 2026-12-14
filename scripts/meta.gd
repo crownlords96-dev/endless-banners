@@ -118,6 +118,10 @@ func claim_login() -> Dictionary:
 	d["login_claimed"] = true
 	d["streak"] = int(d.get("streak", 0)) + 1
 	d["last_login"] = today()
+	# a victory pose on streak days 3, 7, 14 and 21
+	var em := Emotes.on_streak(int(d["streak"]))
+	if em != "":
+		r["emote"] = em
 	Data.save_game()
 	return r
 

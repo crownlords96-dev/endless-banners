@@ -255,6 +255,8 @@ const ARMORY := {
 	],
 }
 const ARM_KIND := {"knight": "Lances", "infantry": "Swords", "spears": "Spears", "shooters": "Bows", "armored": "Hammers"}
+## Classes whose Armory tiles are hidden while their weapons are redrawn.
+const ARM_HIDDEN := ["spears"]
 const MASTERY_MAX := 10
 ## Classes whose signature weapon is chosen once and kept for good (no buying or switching).
 const ONE_PICK := ["shooters"]
@@ -1217,6 +1219,8 @@ func load_game() -> void:
 	S = d.get("save")
 	# the old 3x3 skill grid became the skill web: its points come back free
 	SkillWeb.migrate()
+	# victory poses for levels already reached
+	Emotes.sync_level()
 	# weapon wear: old saves start with no materials and fully repaired weapons
 	if S != null and typeof(S.get("mats")) != TYPE_DICTIONARY:
 		S["mats"] = {}
