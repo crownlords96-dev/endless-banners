@@ -96,6 +96,9 @@ def hurt(src, rid, pts):
             pc = pc.resize((w, max(1, round(pc.height * w / pc.width))), Image.LANCZOS)
         if pc.height > h:
             pc = pc.crop((0, 0, pc.width, h))
+        # the hurt piece takes the part's place (no healthy pixels left beside it);
+        # rows it covers are cleared; a shorter piece keeps the healthy part below (a torso's skirt)
+        atlas.paste(Image.new("RGBA", (w, pc.height)), (x, y))
         atlas.alpha_composite(pc, (x + (w - pc.width) // 2, y))
         done.append(n)
     atlas.save(ROOT / "assets/art/rigs" / f"{rid}_w1.png", optimize=True)
