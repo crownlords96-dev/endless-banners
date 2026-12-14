@@ -472,6 +472,13 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 			return unit_art(crig)
 		if Rig.has_rig(crig):
 			return rig_art(crig)
+	# the account's civilization commander (a Rig Editor character, role "hero")
+	if Data.S != null and String(Data.S.get("cmdr", "")) != "" and String(Data.S.get("cls", "")) == cls:
+		var cid := String(Data.S["cmdr"])
+		if has_art(cid):
+			return unit_art(cid)
+		if Rig.has_rig(cid):
+			return rig_art(cid)
 	var face := String(look.get("face", "western"))
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):

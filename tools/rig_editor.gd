@@ -36,6 +36,7 @@ var up_thread: Thread
 var up_t := 0.0
 var role_pick := OptionButton.new()
 var cls_pick := OptionButton.new()
+var civ_pick := OptionButton.new()
 var piv_box := CheckBox.new()
 var piv := Node2D.new()  # pivot dots drawn over the character
 var anim_pick := OptionButton.new()
@@ -103,6 +104,16 @@ func _ready() -> void:
 	hurt_box.text = "Show hurt look"
 	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
 	box.add_child(hurt_box)
+	var prow := HBoxContainer.new()
+	box.add_child(prow)
+	_lbl(prow, "Pivot:")
+	for pair in [["<", Vector2(-1, 0)], [">", Vector2(1, 0)], ["^", Vector2(0, -1)], ["v", Vector2(0, 1)], ["0", Vector2.ZERO]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var dv: Vector2 = pair[1]
+		b.pressed.connect(func(): _move_pivot(dv))
+		prow.add_child(b)
 	piv_box.text = "Show pivot points"
 	piv_box.toggled.connect(func(_on): piv.queue_redraw())
 	box.add_child(piv_box)
@@ -203,7 +214,7 @@ func _ready() -> void:
 	_lbl(rbox, "In the game")
 	var grow := HBoxContainer.new()
 	rbox.add_child(grow)
-	for r in ["Not in game", "Enemy"]:
+	for r in ["Not in game", "Enemy", "Playable hero"]:
 		role_pick.add_item(r)
 	role_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	role_pick.item_selected.connect(func(_i): _set_game())
@@ -212,6 +223,15 @@ func _ready() -> void:
 		cls_pick.add_item(c)
 	cls_pick.item_selected.connect(func(_i): _set_game())
 	grow.add_child(cls_pick)
+	var crow := HBoxContainer.new()
+	rbox.add_child(crow)
+	_lbl(crow, "Civilization:")
+	civ_pick.add_item("None")
+	for c in civs():
+		civ_pick.add_item(String(c.get("n", c["id"])))
+	civ_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	civ_pick.item_selected.connect(func(_i): _set_game())
+	crow.add_child(civ_pick)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
 	var reset := Button.new()
@@ -282,6 +302,15 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
 		if RigData.RIGS.has(want):
 			start = want
+			if FileAccess.file_exists("user://start_civ.txt"):
+				var civ := FileAccess.get_file_as_string("user://start_civ.txt").strip_edges()
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_civ.txt"))
+				if not tw.has(want):
+					tw[want] = {}
+				var g: Dictionary = tw[want].get("_game", {"role": "off", "cls": "knight"})
+				g["civ"] = civ
+				tw[want]["_game"] = g
+				_save()
 			if FileAccess.file_exists("user://start_hurt.txt"):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_hurt.txt"))
 				hurt_box.set_pressed_no_signal(true)
@@ -632,7 +661,7 @@ func _process(dt: float) -> void:
 	if rig == null:
 		return
 	for n in base:
-		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
 		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
@@ -869,9 +898,10 @@ func _show_game() -> void:
 	var g: Dictionary = tw.get(rid, {}).get("_game", {})
 	var builtin_foe := rid.begins_with("foe_") and Data.ORDER.has(rid.substr(4))
 	var role := String(g.get("role", "enemy" if builtin_foe else "off"))
-	role_pick.select(1 if role == "enemy" else 0)
+	role_pick.select(["off", "enemy", "hero"].find(role) if role in ["off", "enemy", "hero"] else 0)
 	var cls := String(g.get("cls", rid.substr(4) if builtin_foe else "knight"))
 	cls_pick.select(maxi(Data.ORDER.find(cls), 0))
+	civ_pick.select(civs().map(func(c): return c["id"]).find(String(g.get("civ", ""))) + 1)
 	role_pick.disabled = _game_fixed()
 	cls_pick.disabled = _game_fixed() or builtin_foe
 
@@ -879,6 +909,49 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	tw[rid]["_game"] = {"role": "enemy" if role_pick.selected == 1 else "off", "cls": Data.ORDER[cls_pick.selected]}
+	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	if civ_pick.selected > 0:
+		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
 	dirty = true
 	_info()
+
+
+## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
+func _pivot_d(n: String) -> Vector2:
+	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
+
+
+## move the selected part's pivot by d (Shift: 4 px); "0" puts it back
+func _move_pivot(d: Vector2) -> void:
+	if sel == "":
+		status_note("Click a part first.")
+		return
+	if Input.is_key_pressed(KEY_SHIFT):
+		d *= 4.0
+	if not tw.has(rid):
+		tw[rid] = {}
+	var pd: Dictionary = tw[rid].get("_pivot", {})
+	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
+	if v == Vector2.ZERO:
+		pd.erase(sel)
+	else:
+		pd[sel] = [v.x, v.y]
+	if pd.is_empty():
+		tw[rid].erase("_pivot")
+	else:
+		tw[rid]["_pivot"] = pd
+	piv_box.button_pressed = true
+	dirty = true
+	_load_keep(sel)
+
+
+## civilizations: Data.CIVS (intro thread) once merged, this list until then
+const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
+	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
+	{"id": "byzantium", "n": "Byzantium"}]
+
+
+static func civs() -> Array:
+	var c = Data.get("CIVS")
+	return c if c is Array and not (c as Array).is_empty() else CIVS_FALLBACK

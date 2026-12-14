@@ -31,6 +31,7 @@ var marks := Control.new()
 var name_edit := LineEdit.new()
 var kind_pick := OptionButton.new()
 var tip_up := CheckBox.new()
+var civ_pick := OptionButton.new()
 var prompt := Label.new()
 var skip_btn := Button.new()
 var build_btn := Button.new()
@@ -64,6 +65,11 @@ func _ready() -> void:
 	row1.add_child(kind_pick)
 	tip_up.text = "Weapon tip points UP in the picture"
 	row1.add_child(tip_up)
+	_lbl(row1, "Civilization:")
+	civ_pick.add_item("None")
+	for c in civs():
+		civ_pick.add_item(String(c.get("n", c["id"])))
+	row1.add_child(civ_pick)
 	_btn(row1, "Cancel", func(): queue_free())
 	if hurt_for != "":
 		for c in row1.get_children():
@@ -219,6 +225,8 @@ func _build() -> void:
 	var f := FileAccess.open("user://start_rig.txt", FileAccess.WRITE)
 	f.store_string(id)
 	f.close()
+	if civ_pick.selected > 0:  # the editor reopens and stores it in the character's "In the game"
+		FileAccess.open("user://start_civ.txt", FileAccess.WRITE).store_string(civs()[civ_pick.selected - 1]["id"])
 	OS.set_restart_on_exit(true, ["--path", proj, "res://tools/rig_editor.tscn"])
 	get_tree().quit()
 
@@ -258,3 +266,14 @@ func _pts_file() -> String:
 	f.store_string(JSON.stringify(pts))
 	f.close()
 	return p
+
+
+## civilizations: Data.CIVS (intro thread) once merged, this list until then
+const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
+	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
+	{"id": "byzantium", "n": "Byzantium"}]
+
+
+static func civs() -> Array:
+	var c = Data.get("CIVS")
+	return c if c is Array and not (c as Array).is_empty() else CIVS_FALLBACK
