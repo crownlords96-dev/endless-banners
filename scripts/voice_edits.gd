@@ -9,14 +9,38 @@ const V := {
 		"cd": 10,
 		"db": 0,
 		"lines": {
-			"entry": {"f": "", "t": "I am Salah ad-Din. Victory is but an hour of patience."},
-			"storm_lance": {"f": "", "t": "Like lightning at Hattin!"},
-			"crescent_ride": {"f": "", "t": "Ride! The desert is ours!"},
-			"thunder_fan": {"f": "", "t": "Egypt and Syria strike as one!"},
-			"tidal_trample": {"f": "", "t": "No water for you, as at Hattin!"},
-			"skyfall_charge": {"f": "", "t": "The Horns of Hattin fall upon you!"},
-			"maelstrom_gallop": {"f": "", "t": "Surround them! None escape!"},
-			"azure_wrath": {"f": "", "t": "Mercy for the fallen. Steel for the proud."}
+			"entry": {
+				"f": "res://assets/voice/chars/foe_saladin/entry.mp3",
+				"t": "I am Salah ad-Din. Victory is but an hour of patience."
+			},
+			"storm_lance": {
+				"f": "res://assets/voice/chars/foe_saladin/storm_lance.mp3",
+				"t": "Like lightning at Hattin!"
+			},
+			"crescent_ride": {
+				"f": "res://assets/voice/chars/foe_saladin/crescent_ride.mp3",
+				"t": "Ride! The desert is ours!"
+			},
+			"thunder_fan": {
+				"f": "res://assets/voice/chars/foe_saladin/thunder_fan.mp3",
+				"t": "Egypt and Syria strike as one!"
+			},
+			"tidal_trample": {
+				"f": "res://assets/voice/chars/foe_saladin/tidal_trample.mp3",
+				"t": "No water for you, as at Hattin!"
+			},
+			"skyfall_charge": {
+				"f": "res://assets/voice/chars/foe_saladin/skyfall_charge.mp3",
+				"t": "The Horns of Hattin fall upon you!"
+			},
+			"maelstrom_gallop": {
+				"f": "res://assets/voice/chars/foe_saladin/maelstrom_gallop.mp3",
+				"t": "Surround them! None escape!"
+			},
+			"azure_wrath": {
+				"f": "res://assets/voice/chars/foe_saladin/azure_wrath.mp3",
+				"t": "Mercy for the fallen. Steel for the proud."
+			}
 		}
 	}
 }
