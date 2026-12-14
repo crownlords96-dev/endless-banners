@@ -1466,6 +1466,11 @@ const T := {
 		]
 	},
 	"foe_saladin": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "knight",
+			"role": "hero"
+		},
 		"_flip": {
 			"cape": true
 		},
