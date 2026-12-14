@@ -163,15 +163,17 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 		var f: float = ls[li][1]
 		var tex: Texture2D = ls[li][0]
 		var off := roundf(scroll * (1.0 - f))
-		# one copy is a screen wide, or a long panorama (wider than 3:2) as
-		# wide as its own pixels: Yahya wants the place to go on, not repeat
+		# one copy is a screen wide, or a long seamless panorama (wider than
+		# 3:2) as wide as its own pixels: Yahya wants the place to go on
 		var ft := _fit(b, tex, w, gy)
 		var pano := _is_pano(tex)
 		var per := roundf(tex.get_width() * float(ft[1])) if pano else w
 		var x0 := roundf(1.5 * w - per * 0.5) if pano else 0.0
 		var i0 := int(floor((scroll - off - x0) / per)) - 1
 		for i in range(i0, i0 + 3):
-			if i % 2 == 0:
+			# a panorama is drawn as a seamless loop (its last column meets its
+			# first); a one-screen picture is mirrored every other copy instead
+			if pano or i % 2 == 0:
 				ci.draw_set_transform(Vector2(x0 + i * per + off, 0.0))
 			else:
 				ci.draw_set_transform(Vector2(x0 + (i + 1) * per + off, 0.0), 0.0, Vector2(-1.0, 1.0))
