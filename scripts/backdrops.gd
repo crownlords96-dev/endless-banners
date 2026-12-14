@@ -60,8 +60,8 @@ const LIFE := {
 		"fx": [{"k": "fountain", "p": Vector2(215, 140), "l": 3}]},
 	# Yahya's seamless Gemini panorama (Dec 14): positions in near-layer pixels (560 x 240)
 	"castle_town": {"wx": ["pollen"], "birds": [Rect2(0, 10, 560, 40), "#4a4a5a", 3],
-		"fx": [{"k": "anim", "name": "banner", "rect": Rect2(149.8, 117, 26.6, 38.4), "fps": 7.0, "l": 3},
-			{"k": "anim", "name": "bannerR", "rect": Rect2(338, 119, 23.8, 34.2), "fps": 7.0, "l": 3},
+		"fx": [{"k": "anim", "name": "banner", "rect": Rect2(148, 115, 28, 42), "fps": 7.0, "l": 3},
+			{"k": "anim", "name": "bannerR", "rect": Rect2(335, 117, 28, 38), "fps": 7.0, "l": 3},
 			{"k": "anim", "name": "torch", "rect": Rect2(16.7, 145, 12, 21), "fps": 9.0, "l": 3},
 			{"k": "anim", "name": "torch", "rect": Rect2(95.7, 146, 12, 21), "fps": 9.0, "l": 3},
 			{"k": "anim", "name": "torch", "rect": Rect2(526.3, 144, 12, 21), "fps": 9.0, "l": 3},
