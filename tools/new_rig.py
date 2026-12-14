@@ -102,11 +102,16 @@ def hurt(src, rid, pts):
     print("hurt parts:", done)
 
 
+def _pts(arg):
+    """points as JSON text, or a path to a .json file holding them (Windows drops quotes in arguments)"""
+    return json.loads(arg) if arg.lstrip().startswith("{") else json.loads(Path(arg).read_text(encoding="utf8"))
+
+
 def main():
     if sys.argv[1] == "--hurt":
-        hurt(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]))
+        hurt(sys.argv[2], sys.argv[3], _pts(sys.argv[4]))
         return
-    src, rid, kind, tip_up, pts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", json.loads(sys.argv[5])
+    src, rid, kind, tip_up, pts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", _pts(sys.argv[5])
     im = Image.open(src)
     rgb = np.asarray(im.convert("RGB")).astype(int)
     corners = [rgb[2, 2], rgb[2, -3], rgb[-3, 2], rgb[-3, -3]]

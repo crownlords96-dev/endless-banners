@@ -40,7 +40,8 @@ var dlg := FileDialog.new()
 func _ready() -> void:
 	layer = 20
 	name = "NewChar"
-	var bg := Panel.new()
+	var bg := ColorRect.new()
+	bg.color = Color("#262a33")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var col := VBoxContainer.new()
@@ -208,7 +209,7 @@ func _build() -> void:
 	await get_tree().process_frame
 	var out := []
 	var code := OS.execute(_python(), [ProjectSettings.globalize_path("res://tools/new_rig.py"), path, id,
-		KINDS[kind_pick.selected], "1" if tip_up.button_pressed else "0", JSON.stringify(pts)], out, true)
+		KINDS[kind_pick.selected], "1" if tip_up.button_pressed else "0", _pts_file()], out, true)
 	if code != 0:
 		prompt.text = "Build failed: " + "\n".join(out).strip_edges().right(300)
 		build_btn.disabled = false
@@ -232,7 +233,7 @@ func _build_hurt() -> void:
 	await get_tree().process_frame
 	var out := []
 	var code := OS.execute(_python(), [ProjectSettings.globalize_path("res://tools/new_rig.py"), "--hurt", path, hurt_for,
-		JSON.stringify(pts)], out, true)
+		_pts_file()], out, true)
 	if code != 0:
 		prompt.text = "Build failed: " + "\n".join(out).strip_edges().right(300)
 		build_btn.disabled = false
@@ -249,3 +250,11 @@ func _restart(id: String) -> void:
 	f.close()
 	OS.set_restart_on_exit(true, ["--path", proj, "res://tools/rig_editor.tscn"])
 	get_tree().quit()
+
+
+func _pts_file() -> String:
+	var p := OS.get_user_data_dir().path_join("new_rig_points.json")
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	f.store_string(JSON.stringify(pts))
+	f.close()
+	return p
