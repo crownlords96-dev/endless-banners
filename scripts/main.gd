@@ -10174,6 +10174,15 @@ func _scroll_test(shots: bool) -> void:
 	close_win()
 
 ## Armory: signature weapons reach the hero's stats, buying, carrying, mastery and boss drops work.
+## A weapon for the smoke test: the i-th one shown in the Armory, or the last one
+## when the Rig Editor hid some, so hiding weapons never breaks the test.
+func _test_arm(cls: String, i: int) -> Dictionary:
+	var l := Data.arm_list(cls)
+	if l.size() < 2:
+		l = Data.arm_list(cls, true)
+	return l[mini(i, l.size() - 1)]
+
+
 func _sword_test(shots: bool) -> void:
 	var S = Data.S
 	var old_cls := String(S["cls"])
@@ -10213,7 +10222,7 @@ func _sword_test(shots: bool) -> void:
 		var g0 := int(S["gold"])
 		if not Data.arm_buy(String(first["id"])) or int(S["gold"]) != g0 or Data.sig_id() != String(first["id"]):
 			push_error("armory first pick failed for " + c)
-		var second: Dictionary = Data.arm_list(c)[3]
+		var second: Dictionary = _test_arm(c, 3)
 		if c in Data.ONE_PICK:
 			# chosen once: no buying, no switching, no boss drops; mastery still trains
 			Data.carry(String(second["id"]))
@@ -10253,7 +10262,7 @@ func _sword_test(shots: bool) -> void:
 		push_error("tapping the chosen weapon again should open its details")
 	_arm_tab("knight")
 	S["cls"] = "knight"
-	draft_sword = String(Data.arm_list("knight")[3]["id"])
+	draft_sword = String(_test_arm("knight", 3)["id"])
 	v_arm_detail()
 	await get_tree().create_timer(1.2).timeout
 	await _shot("39_armory_detail", shots)
