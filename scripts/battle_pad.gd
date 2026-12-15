@@ -5,8 +5,17 @@ extends Node2D
 ## In edit mode (Settings > Move buttons) every control can be dragged to a new spot; the
 ## layout and the left/right swap are saved in Data.ctrl and used in every battle.
 
-const R_BASE := 54.0   # joystick ring radius, screen pixels
-const R_KNOB := 22.0
+const R_BASE0 := 54.0   # joystick ring radius, screen pixels (at the 405 px tall base)
+const R_KNOB0 := 22.0
+
+## Landscape (960x540 UI base): the pad grows a little so thumbs still find it (Yahya, option B).
+func _k() -> float:
+	return clampf(get_viewport().get_visible_rect().size.y / 470.0, 1.0, 1.3)
+
+var R_BASE: float:
+	get: return R_BASE0 * _k()
+var R_KNOB: float:
+	get: return R_KNOB0 * _k()
 const DEAD := 0.15
 
 var battle: Node2D
@@ -48,7 +57,8 @@ func _on() -> bool:
 
 func stick_pos() -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	return _place("stick", Vector2(minf(92.0, vs.x * 0.23), vs.y - 104.0))
+	var k := _k()
+	return _place("stick", Vector2(minf(92.0 * k, vs.x * 0.23), vs.y - 104.0 * k))
 
 ## Default spot, moved by the player's saved layout and mirrored when sides are swapped.
 ## Saved spots are stored as [x / screen width, distance from the bottom] in the unswapped layout.
@@ -75,8 +85,9 @@ func _save_place(key: String, at: Vector2) -> void:
 ## Buttons: action, centre, radius. The big Strike sits under the right thumb, the rest on an arc.
 func buttons() -> Array:
 	var vs := get_viewport().get_visible_rect().size
-	var c := Vector2(vs.x - 78.0, vs.y - 104.0)
-	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0}]
+	var k := _k()
+	var c := Vector2(vs.x - 78.0 * k, vs.y - 104.0 * k)
+	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0 * k}]
 	var p: Dictionary = _pd()
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
@@ -84,7 +95,7 @@ func buttons() -> Array:
 	var angs := [192.0, 230.0, 268.0, 306.0]
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
-		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 106.0), "r": 29.0})
+		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 106.0 * k), "r": 29.0 * k})
 	# special moves from the move tree (scripts/moves.gd): an outer arc above the ring
 	var mvs: Array = p.get("moves", [])
 	var mangs := [204.0, 242.0]
@@ -93,11 +104,11 @@ func buttons() -> Array:
 			continue
 		var key := "m%d" % (i + 1)
 		var ma := deg_to_rad(float(mangs[i]))
-		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 184.0), "r": 27.0})
+		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 184.0 * k), "r": 27.0 * k})
 	# the slide: low and left of Strike, near the thumb
 	var sa := deg_to_rad(146.0)
-	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
-	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
+	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0 * k), "r": 24.0 * k})
+	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0 * k, vs.x * 0.23) + 74.0 * k, vs.y - 40.0 * k)), "r": 25.0 * k})
 	# Yahya: the menu button sits at the top centre, under the two health bars;
 	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
 	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
