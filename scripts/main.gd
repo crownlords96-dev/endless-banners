@@ -1737,6 +1737,7 @@ func toast(text: String, hold := 1.8) -> void:
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
+	_map_screen_off()
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -1796,6 +1797,7 @@ func close_win() -> void:
 		battle.process_mode = Node.PROCESS_MODE_INHERIT
 	if panel == "map":
 		_view_music()
+	_map_screen_off()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
@@ -5542,6 +5544,10 @@ class StatArrow extends Control:
 
 ## World map: the road through every region, with cleared, current and coming stages.
 func v_map() -> void:
+	# a layered Gemini map from the Rig Editor's World map page replaces the drawn road
+	if not MapCfg.active().is_empty():
+		_v_map_layered()
+		return
 	panel = "map"
 	begin_win(false)
 	var st := int(Data.S["stage"])
@@ -5563,6 +5569,34 @@ func v_map() -> void:
 	await get_tree().process_frame
 	if panel == "map" and is_instance_valid(mp):
 		scroll.scroll_vertical = int(mp.position.y + mp.stop_pos(st).y - vh() * 0.4)
+
+## The full-screen layered world map (scripts/map_screen.gd) over the window layer.
+var map_screen: Control = null
+func _v_map_layered() -> void:
+	panel = "map"
+	begin_win(false)
+	win.visible = false
+	Sfx.music("map")
+	var ms = load("res://scripts/map_screen.gd").new()
+	ms.setup(MapCfg.active(), int(Data.S["stage"]), String(Data.S["cls"]))
+	ms.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	ms.menu_items = [["Lobby", "", close_win], ["Hero", "", v_hero], ["Smith", "", _open_smith],
+		["Shop", "", _open_shop], ["Armory", "", v_armory], ["Skills", "", v_skills], ["Daily", "", v_quests]]
+	var gems := 0
+	for g in Data.S.get("gems", {}):
+		gems += int(Data.S["gems"][g])
+	ms.currencies = [["res://assets/icons/gold.png", _short(int(Data.S["gold"]))], ["res://assets/icons/gem_currency.png", str(gems)]]
+	ms.picked.connect(_map_pick)
+	ms.closed.connect(close_win)
+	ms.road.connect(start_battle)
+	overlay.add_child(ms)
+	map_screen = ms
+
+func _map_screen_off() -> void:
+	if is_instance_valid(map_screen):
+		map_screen.queue_free()
+	map_screen = null
+	win.visible = true
 
 func _map_pick(stage: int) -> void:
 	var cur := int(Data.S["stage"])
@@ -7143,6 +7177,7 @@ func start_battle() -> void:
 	if Data.S["loot"] != null:
 		toast("Choose your spoils first.")
 		return
+	_map_screen_off()
 	overlay.visible = false
 	panel = ""
 	battle.start(Data.S["foe"])
