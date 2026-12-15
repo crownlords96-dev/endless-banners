@@ -136,11 +136,32 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 		elif lay[n] == "back":
 			move_child(s, maxi(first, 0))
 
+## where the hurt pieces sit, moved in the Rig Editor ("_hurt_at": {part: [dx, dy]});
+## used while the wounded atlas (<id>_w1.png, set_wound) is worn
+var _hurt_at := {}
+
+
+## a Gemini hurt atlas made in the Rig Editor ("Hurt look...")
+static func has_hurt(id: String) -> bool:
+	return ResourceLoader.exists("res://assets/art/rigs/%s_w1.png" % id)
+
+
+## Rig Editor preview of the hurt look (the battle uses set_wound)
+func set_hurt(on: bool) -> void:
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
+	set_wound(1 if on else 0)
+
+
 func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
 	parts.clear()
 	order.clear()
+	_wound_mats.clear()
+	lost.clear()
+	_caps = null
+	_base_tex = null
+	wound = 0
 	rig_id = id
 	_clipped = false
 	_palm_full.clear()
@@ -150,6 +171,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
 	rig_name = id
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hurt_at", {})
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -165,6 +187,11 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var r: Array = p["rect"]
 		s.region_rect = Rect2(r[0], r[1], r[2], r[3])
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
+		# Rig Editor "Pivot": the joint moved inside the piece; "at" moves with it so
+		# the piece stays put and only turns around the new point
+		var pvd: Array = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_pivot", {}).get(String(p["n"]), [])
+		var pmove := Vector2(pvd[0], pvd[1]) if pvd.size() == 2 else Vector2.ZERO
+		pv += pmove
 		s.offset = -pv
 		var n := String(p["n"])
 		# Rig Editor "Flip": the piece mirrored around its joint
@@ -177,12 +204,18 @@ func build(id: String, tex: Texture2D = null) -> void:
 		if DYN.has(n):
 			_flow_setup(s, Rect2(r[0], r[1], r[2], r[3]), pv, DYN[n], tex)
 		add_child(s)
-		var at := Vector2(p["at"][0], p["at"][1])
+		var at := Vector2(p["at"][0], p["at"][1]) + pmove
 		# hand-placed nudges from the Rig Editor (tools/rig_editor.tscn)
 		var tw: Array = RigTweaks.T.get(id, {}).get(n, [])
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
+		var hides: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hide", {})
+		if hides.get(n, false):
+			parts[n]["hide"] = true
+		var zooms: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_scale", {})
+		if zooms.has(n):
+			parts[n]["zoom"] = float(zooms[n])
 		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
 		if grips.has(n):
 			parts[n]["grip"] = float(grips[n])
@@ -465,7 +498,7 @@ const BLADE_GRIP := {
 	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
 	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
 	"sword_13": [false, 62], "sword_14": [true, 168],
-	"sword_15": [false, 25], "sword_16": [false, 26], "sword_17": [false, 26],
+	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [false, 26],
 }
 
 ## Centre of the opaque pixels on a row, or the nearest row that has any
@@ -591,6 +624,8 @@ func _solve(root_pos: Vector2) -> Dictionary:
 			var atw := _anim_tw(n)
 			if atw.size() >= 2:
 				at0 += Vector2(atw[0], atw[1])
+			if wound > 0 and _hurt_at.has(n):
+				at0 += Vector2(_hurt_at[n][0], _hurt_at[n][1])
 			var rel: Vector2 = ((at0 - pinfo["pivot"]) * Vector2(1.0, float(_sy.get(par, 1.0)))).rotated(pw[1])
 			var aa: float = ang[n]
 			if _wt.has(n):
@@ -876,6 +911,10 @@ func pose(a: String, k: float, time: float) -> void:
 			var r3 := _slide(clampf(k, 0.0, 1.0), time)
 			dx = r3.x
 			lift = r3.y
+		"jump":
+			var rj := _jump(clampf(k, 0.0, 1.0), time)
+			lean = rj.x
+			lift = rj.y
 		_:
 			_arms_idle(0.0, 0.0)
 	_a("torso", ang.get("torso", 0.0) + lean)
@@ -884,6 +923,71 @@ func pose(a: String, k: float, time: float) -> void:
 var _lean := 0.0
 var _dx := 0.0
 var _lift := 0.0
+
+# ---------------- the jump (swords and bows, Moves.JUMP) ----------------
+## k 0..1 over the whole jump: crouch, spring up, tuck in the air, land in a
+## crouch and stand. battle moves the fighter along the ground meanwhile.
+## jump_atk is set by battle before each pose: -1 = no air attack, else the
+## attack's own progress 0..1 (a sword cuts down from over the head, a bow
+## draws and looses in mid-air).
+const JUMP_UP := Vector2(0.14, 0.86)   # take-off and touch-down k
+const JUMP_H := 70.0                    # rig px at the top of the arc
+var jump_atk := -1.0
+
+static func jump_lift(k: float) -> float:
+	if k <= JUMP_UP.x or k >= JUMP_UP.y:
+		return 0.0
+	var u := (k - JUMP_UP.x) / (JUMP_UP.y - JUMP_UP.x)
+	# a quick rise, a short hang at the top, a slightly faster fall
+	if u < 0.5:
+		return JUMP_H * (1.0 - pow(1.0 - u / 0.5, 2.0))
+	return JUMP_H * (1.0 - pow((u - 0.5) / 0.5, 2.2))
+
+## Returns (lean, lift).
+func _jump(k: float, time: float) -> Vector2:
+	var crouch := 0.0
+	if k < JUMP_UP.x:
+		crouch = sin(k / JUMP_UP.x * PI * 0.5)           # sink, then spring
+	elif k > JUMP_UP.y:
+		crouch = sin((1.0 - (k - JUMP_UP.y) / (1.0 - JUMP_UP.y)) * PI * 0.5)  # land, rise
+	var air := 0.0
+	if k > JUMP_UP.x and k < JUMP_UP.y:
+		air = sin((k - JUMP_UP.x) / (JUMP_UP.y - JUMP_UP.x) * PI)
+	var lean := 0.18 * crouch + 0.08 * air
+	_arms_idle(0.0, 0.0)
+	var atk := jump_atk
+	if atk >= 0.0 and atk <= 1.0:
+		if kind == "bow":
+			_bow_shot(atk)
+			lean = _lean * 0.6 + 0.05 * air
+		else:
+			# the jump smash's arms: blade over the head, then down and through
+			var wind := clampf(atk / 0.35, 0.0, 1.0)
+			var hit := clampf((atk - 0.35) / 0.25, 0.0, 1.0)
+			var back := clampf((atk - 0.8) / 0.2, 0.0, 1.0)
+			_a("uarm_f", lerpf(lerpf(-0.3, -3.1, wind), -0.5, hit))
+			_a("farm_f", lerpf(lerpf(-1.0, -0.2, wind), -0.05, hit))
+			_w("weapon", lerpf(lerpf(-2.1, -4.2, wind), -0.7, hit))
+			if back > 0.0:
+				_a("uarm_f", lerpf(ang["uarm_f"], -0.3, back))
+				_a("farm_f", lerpf(ang["farm_f"], -1.0, back))
+				_w("weapon", lerpf(float(_wt.get("weapon", -2.1)), -2.1, back))
+			_a("uarm_b", -0.75 if parts.has("shield") else -0.9)
+			lean += 0.4 * hit * (1.0 - back)
+	elif kind != "bow" and air > 0.0:
+		# the free jump: the blade lifts a little, ready to cut
+		_a("uarm_f", lerpf(-0.3, -1.2, air))
+		_a("farm_f", lerpf(-1.0, -0.7, air))
+		_w("weapon", lerpf(-2.1, -2.9, air))
+		_a("uarm_b", lerpf(0.0, -0.8, air))
+	# legs: crouched on the ground, tucked up in the air
+	_a("thigh_f", -0.12 - 1.0 * crouch - 0.9 * air - lean)
+	_a("shin_f", 0.12 + 1.3 * crouch + 1.3 * air)
+	_a("thigh_b", 0.14 + 0.45 * crouch - 0.1 * air - lean)
+	_a("shin_b", 0.05 + 1.1 * crouch + 1.2 * air)
+	_a("head", 0.06 * crouch - 0.05 * air)
+	_a("cape", 0.15 + 0.5 * air + 0.04 * sin(time * 9.0))
+	return Vector2(lean, jump_lift(k))
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -1346,7 +1450,9 @@ func _place(dx: float, lift: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2.ONE
+		s.scale = Vector2.ONE * float(parts[n].get("zoom", 1.0))
+		if parts[n].get("hide", false):
+			s.visible = false
 	for n in _drop:
 		_place_drop(n, _drop[n])
 	if _stuck:
@@ -1355,6 +1461,8 @@ func _place(dx: float, lift: float) -> void:
 			_shield_aside()
 	_shield_back(_stuck and _emo_id in ["minstrel", "taunt"])
 	_flow_tick()
+	if _caps != null:
+		_caps.queue_redraw()
 	if _clang_node != null:
 		_clang_node.queue_redraw()
 	if _back_node != null:
@@ -2743,7 +2851,7 @@ func _place_fb(bob: float) -> void:
 		var s: Sprite2D = parts[n]["spr"]
 		s.position = w[n][0]
 		s.rotation = w[n][1]
-		s.scale = Vector2(1.0, float(_sy.get(n, 1.0)))
+		s.scale = Vector2(1.0, float(_sy.get(n, 1.0))) * float(parts[n].get("zoom", 1.0))
 	_flow_tick()
 
 
@@ -4381,3 +4489,188 @@ func _draw_leap() -> void:
 					_layer.draw_line(p, np, Color(crack[0], a * (0.95 - 0.2 * f)), w * (2.4 - f), true)
 					_layer.draw_line(p, np, Color(crack[1], a * (0.7 - 0.2 * f) * (1.0 if c == 1 else 0.6)), w * (1.0 - 0.4 * f), true)
 					p = np
+
+
+# ---------------- wounds (scripts/wounds.gd) ----------------
+## Yahya, Dec 14: a fighter looks hurt at half and at a quarter of its health,
+## and can lose an arm or a leg. The battle decides when (Wounds); the rig only
+## shows it: cuts painted over the head, torso and cape, hidden cut-off parts
+## and a raw stump where they were.
+var wound := 0              # 0 healthy, 1 half health, 2 quarter health
+var lost := {}              # part -> true: cut off (hidden, the stump shows)
+var _wound_mats := {}       # part -> overlay sprite
+var _caps: Node2D           # stump ends, drawn just over their parent part
+var _base_tex: Texture2D    # the healthy atlas while a hurt one is shown
+const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f"}
+const WOUND_PARTS := ["head", "torso", "cape", "uarm_f", "uarm_b", "thigh_f", "thigh_b"]
+static var _wound_shader: Shader
+
+const WOUND_SHADER := """
+shader_type canvas_item;
+// cuts and grime painted only where the part has pixels (scripts/rig.gd set_wound)
+uniform vec4 reg;          // the part's rect in the atlas, as UV
+uniform float stage = 0.0; // 1 half health, 2 quarter health
+uniform float seed = 0.0;
+uniform float cuts = 2.0;
+uniform vec4 area = vec4(0.2, 0.2, 0.6, 0.6); // where cuts may start (x, y, w, h of the part)
+float h(float x) { return fract(sin(x) * 43758.5453); }
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	vec2 p = (UV - reg.xy) / reg.zw;
+	float m = 0.0;
+	float edge = 0.0;
+	for (int i = 0; i < 6; i++) {
+		float fi = float(i);
+		if (fi >= cuts) { break; }
+		vec2 c0 = area.xy + vec2(h(seed + fi * 12.9), h(seed + fi * 78.2)) * area.zw;
+		float an = -0.9 + h(seed + fi * 3.7) * 0.8;
+		vec2 d = vec2(cos(an), sin(an));
+		vec2 q = p - c0;
+		float al = dot(q, d);
+		float ac = dot(q, vec2(-d.y, d.x));
+		float ln = 0.07 + 0.08 * h(seed + fi * 5.1);
+		float w = 0.016 * (1.0 - smoothstep(0.0, ln, abs(al)));
+		if (abs(al) < ln && abs(ac) < w * 2.2 + 0.006) { edge = max(edge, 1.0); }
+		if (abs(al) < ln && abs(ac) < w) { m = max(m, 1.0 - abs(ac) / w); }
+	}
+	// grime and bruising: soft dark blotches that grow with the stage
+	float g = h(floor(p.x * 9.0) * 7.0 + floor(p.y * 9.0) * 13.0 + seed);
+	float dirt = step(1.0 - 0.16 * stage, g) * 0.35;
+	vec3 col = vec3(0.0);
+	float a = dirt;
+	if (edge > 0.0) { col = vec3(0.12, 0.02, 0.02); a = 0.85; }
+	if (m > 0.0) { col = mix(vec3(0.45, 0.04, 0.04), vec3(0.85, 0.12, 0.08), m); a = 1.0; }
+	COLOR = vec4(col, a * step(0.5, c.a));
+}
+"""
+
+## 0 healthy, 1 half health (a few cuts), 2 quarter health (many cuts, grime).
+## When Yahya's Gemini damage sheet is in (assets/art/rigs/<id>_w<stage>.png,
+## same layout as the rig atlas) the hurt pictures replace the parts instead.
+func set_wound(stage: int) -> void:
+	wound = stage
+	# Yahya's Gemini damage art (tools/build_wounds.py): whole hurt atlases
+	var alt: Texture2D = null
+	for st in range(stage, 0, -1):
+		var alt_path := "res://assets/art/rigs/%s_w%d.png" % [rig_name, st]
+		if ResourceLoader.exists(alt_path):
+			alt = _mip(load(alt_path))
+			break
+	if alt != null or (stage == 0 and _base_tex != null):
+		if _base_tex == null and parts.has("torso"):
+			_base_tex = (parts["torso"]["spr"] as Sprite2D).texture
+		for n in parts:
+			(parts[n]["spr"] as Sprite2D).texture = alt if alt != null else _base_tex
+		if alt != null:
+			return
+	stage = mini(stage, 2)
+	if _wound_shader == null:
+		_wound_shader = Shader.new()
+		_wound_shader.code = WOUND_SHADER
+	for n in WOUND_PARTS:
+		if not parts.has(n):
+			continue
+		var base: Sprite2D = parts[n]["spr"]
+		var ov: Sprite2D = null
+		if _wound_mats.has(n) and is_instance_valid(_wound_mats[n]):
+			ov = _wound_mats[n]
+		if stage <= 0:
+			if ov != null:
+				ov.visible = false
+			continue
+		if ov == null:
+			ov = Sprite2D.new()
+			ov.texture = base.texture
+			ov.texture_filter = base.texture_filter
+			ov.centered = false
+			ov.region_enabled = true
+			var pv: Vector2 = parts[n]["pivot"]
+			var sz: Vector2 = parts[n]["size"]
+			var r := base.region_rect
+			if base.material != null and DYN.has(n):
+				r = r.grow(-FLOW_PAD)  # the flow shader's padding is not picture
+			ov.region_rect = r
+			ov.offset = -pv
+			ov.flip_h = base.flip_h
+			if base.flip_h:
+				ov.offset.x = -(sz.x - pv.x)
+			var m := ShaderMaterial.new()
+			m.shader = _wound_shader
+			var ts := Vector2(base.texture.get_width(), base.texture.get_height())
+			m.set_shader_parameter("reg", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.size.x / ts.x, r.size.y / ts.y))
+			m.set_shader_parameter("seed", randf() * 100.0)
+			if n == "head":
+				# the cheek and brow (side view facing right), not the mouth or hair
+				m.set_shader_parameter("area", Vector4(0.5, 0.3, 0.25, 0.2))
+			ov.material = m
+			base.add_child(ov)
+			_wound_mats[n] = ov
+		ov.visible = true
+		var mat := ov.material as ShaderMaterial
+		mat.set_shader_parameter("stage", float(stage))
+		# the face gets fewer cuts than the chest
+		var cuts := (1.0 if n == "head" else 2.0) * float(stage)
+		if n.begins_with("thigh") or n.begins_with("uarm"):
+			cuts = float(stage) - 1.0
+		mat.set_shader_parameter("cuts", cuts)
+
+## Cut a limb off: the part (and what it holds) hides, a stump shows on its parent.
+func cut_off(n: String) -> void:
+	if not parts.has(n) or lost.has(n):
+		return
+	# the part and everything hanging from it (a thigh takes the shin and foot)
+	var gone := [n]
+	var grew := true
+	while grew:
+		grew = false
+		for c in parts:
+			if not gone.has(c) and gone.has(String(parts[c]["parent"])):
+				gone.append(c)
+				grew = true
+	for c in gone:
+		(parts[c]["spr"] as Sprite2D).visible = false
+		lost[c] = true
+	var par: String = STUMP_OF.get(n, String(parts[n]["parent"]))
+	if _caps == null:
+		_caps = Node2D.new()
+		add_child(_caps)
+		_caps.draw.connect(_draw_caps)
+	if parts.has(par):
+		move_child(_caps, (parts[par]["spr"] as Node).get_index() + 1)
+
+## Everything back as it was (a new duel).
+func heal_wounds() -> void:
+	set_wound(0)
+	for n in lost:
+		if parts.has(n):
+			(parts[n]["spr"] as Sprite2D).visible = true
+	lost.clear()
+	if _caps != null:
+		_caps.queue_free()
+		_caps = null
+
+## Where a hidden (cut) part's joint is, in the rig's canvas.
+func joint_global(n: String) -> Vector2:
+	if not parts.has(n):
+		return Vector2.ZERO
+	return (parts[n]["spr"] as Sprite2D).global_position
+
+func _draw_caps() -> void:
+	for n in STUMP_OF:
+		if not lost.has(n) or not parts.has(n):
+			continue
+		var s: Sprite2D = parts[n]["spr"]
+		var w: float = (parts[STUMP_OF[n]]["size"] as Vector2).x * 0.36
+		_caps.draw_set_transform(s.position, s.rotation, Vector2(1.0, 0.45))
+		_caps.draw_circle(Vector2.ZERO, w, Color(0.22, 0.02, 0.02))
+		_caps.draw_circle(Vector2(0, 1.0), w * 0.78, Color(0.62, 0.06, 0.05))
+		_caps.draw_circle(Vector2(-w * 0.15, -0.5), w * 0.35, Color(0.86, 0.16, 0.1))
+		_caps.draw_circle(Vector2(w * 0.1, 0.0), w * 0.2, Color(0.93, 0.88, 0.8))
+		_caps.draw_set_transform(Vector2.ZERO)
+
+## A part's own rect in the atlas (without the flow shader's padding).
+func part_rect(n: String) -> Rect2:
+	var s: Sprite2D = parts[n]["spr"]
+	if DYN.has(n):
+		return s.region_rect.grow(-FLOW_PAD)
+	return s.region_rect

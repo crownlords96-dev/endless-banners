@@ -50,6 +50,22 @@ const REG := [
 	{"n": "Red Canyon", "sky": ["#d8744c", "#f6d090"], "m": ["#b45a3a", "#86402c"], "gr": "#b0703e", "dt": "#7a4a2a"},
 	{"n": "Moonlit Ruins", "sky": ["#141a3a", "#4a4c80"], "m": ["#30345e", "#22264a"], "gr": "#3a4a5a", "dt": "#262f3e"},
 ]
+## Civilizations (Yahya, Dec 14): the account picks one at the start, then one of its
+## fixed commanders. Commanders are Rig Editor characters with RigTweaks "_game"
+## {"role": "hero", "cls": <class>, "civ": <civ id>}; the five classic heroes stand in
+## for every civilization until Yahya has drawn its own.
+const CIVS := [
+	{"id": "spain", "n": "Spain", "c": "#c8372d", "d": "Castles of the high plains and the iron squares of the tercios."},
+	{"id": "china", "n": "China", "c": "#d8402a", "d": "Dragon banners along the great wall and the jade rivers."},
+	{"id": "japan", "n": "Japan", "c": "#e86f8e", "d": "Cherry blossom castles and the blades of the samurai."},
+	{"id": "korea", "n": "Korea", "c": "#3a6fd0", "d": "Mountain palaces, white tigers and turtle-armoured ships."},
+	{"id": "arabia", "n": "Arabia", "c": "#2f9a5a", "d": "Desert riders, golden domes and the oasis cities of the sands."},
+	{"id": "ottomans", "n": "Ottomans", "c": "#e0303a", "d": "Tulip gardens, great domes and the janissaries of the sultans."},
+	{"id": "byzantium", "n": "Byzantium", "c": "#8a4ad0", "d": "The golden city of the double-headed eagle and its cataphracts."},
+]
+## account level at which the commander can be changed
+const CMDR_LVL := 10
+
 const ADJ := ["Bandit", "Rogue", "Hired", "Feral", "Grim", "Hollow", "Ember", "Exiled"]
 const BOSSN := ["Varn", "Osric", "Maelis", "Thorne", "Kaida", "Brann", "Yselde", "Morrow", "Halvar", "Sabine"]
 const BOSST := ["the Grim", "Ironjaw", "of the Red Vale", "the Unbowed", "Stormcaller", "the Pale"]
@@ -261,29 +277,92 @@ const MASTERY_MAX := 10
 ## Classes whose signature weapon is chosen once and kept for good (no buying or switching).
 const ONE_PICK := ["shooters"]
 
+## Weapons as the game uses them: SWORDS and ARMORY above, with Yahya's changes
+## from the Rig Editor's Weapons list (scripts/weapon_edits.gd: "edit" changes
+## fields of a weapon by id, "add" adds new weapons with a "cls", "hide" keeps
+## weapons out of the Armory, hero creation and boss drops).
+var SW: Array = []
+var ARM: Dictionary = {}
+const WEAPON_EDITS := "res://scripts/weapon_edits.gd"
+
+func weapon_edits() -> Dictionary:
+	if not ResourceLoader.exists(WEAPON_EDITS):
+		return {}
+	var sc = load(WEAPON_EDITS)
+	if sc == null:
+		return {}
+	var m: Dictionary = sc.get_script_constant_map()
+	return m.get("W", {})
+
+## Build SW and ARM. ed: the edits to use (the Rig Editor passes its unsaved ones).
+func build_weapons(ed = null) -> void:
+	if ed == null:
+		ed = weapon_edits()
+	var edit: Dictionary = ed.get("edit", {})
+	var hide: Array = ed.get("hide", [])
+	var fix := func(w: Dictionary) -> Dictionary:
+		var o := w.duplicate(true)
+		var id := String(o["id"])
+		if edit.has(id):
+			for k in edit[id]:
+				if edit[id][k] == null:
+					o.erase(k)
+				else:
+					o[k] = edit[id][k]
+		if id in hide:
+			o["hide"] = true
+		return o
+	SW = []
+	for w in SWORDS:
+		SW.append(fix.call(w))
+	ARM = {}
+	for c in ARMORY:
+		ARM[c] = []
+		for w in ARMORY[c]:
+			ARM[c].append(fix.call(w))
+	for w in ed.get("add", []):
+		var c := String(w.get("cls", ""))
+		var o: Dictionary = fix.call(w)
+		o.erase("cls")
+		if c == "infantry":
+			SW.append(o)
+		elif ARM.has(c):
+			ARM[c].append(o)
+	# Yahya's Shop page: gold price, name and words of the Store gold swords
+	for o in SW:
+		if o.get("shop", false):
+			var spid := "gold_" + String(o["id"])
+			o["gold"] = int(ShopCfg.val(spid, "price", o.get("gold", 0)))
+			o["n"] = String(ShopCfg.val(spid, "n", o["n"]))
+			o["d"] = String(ShopCfg.val(spid, "d", o.get("d", "")))
+
 func one_pick(cls: String) -> bool:
 	return cls in ONE_PICK and not sig(cls).is_empty()
 
 ## The weapons a class can pick, buy in the Armory or get from a boss.
 ## Store-only gold swords are left out unless all is true.
 func arm_list(cls: String, all := false) -> Array:
+	if SW.is_empty():
+		build_weapons()
 	if cls != "infantry":
-		return ARMORY.get(cls, [])
+		if all:
+			return ARM.get(cls, [])
+		return ARM.get(cls, []).filter(func(w: Dictionary) -> bool: return not w.get("hide", false))
 	if all:
-		return SWORDS
-	return SWORDS.filter(func(w: Dictionary) -> bool: return not w.get("shop", false))
+		return SW
+	return SW.filter(func(w: Dictionary) -> bool: return not w.get("shop", false) and not w.get("hide", false))
 
 ## The Armory list: the normal weapons plus any Store sword the hero owns.
 func arm_shown(cls: String) -> Array:
 	var out := arm_list(cls).duplicate()
-	for w in shop_swords():
-		if cls == "infantry" and arm_owned(String(w["id"])):
+	for w in arm_list(cls, true):
+		if (w.get("shop", false) or w.get("hide", false)) and arm_owned(String(w["id"])) and not out.has(w):
 			out.append(w)
 	return out
 
 ## Crown Treasury swords sold for gold (Infantry only).
 func shop_swords() -> Array:
-	return SWORDS.filter(func(w: Dictionary) -> bool: return w.get("shop", false))
+	return arm_list("infantry", true).filter(func(w: Dictionary) -> bool: return w.get("shop", false) and not w.get("hide", false))
 
 ## Buy a Store gold sword: Infantry heroes only, carried at once.
 func shop_buy(id: String) -> bool:
@@ -318,7 +397,9 @@ func arm_find(id: String) -> Dictionary:
 	return {}
 
 func arm_icon(w: Dictionary) -> String:
-	if SWORDS.has(w):
+	if w.has("icon"):
+		return String(w["icon"])
+	if arm_cls(String(w["id"])) == "infantry":
 		return sword_icon(w)
 	return "res://assets/art/armory/%s.png" % w["id"]
 
@@ -442,13 +523,20 @@ func sword() -> Dictionary:
 	if S == null or String(S["cls"]) != "infantry":
 		return {}
 	var id := String(S.get("sword", ""))
-	for w in SWORDS:
+	for w in arm_list("infantry", true):
 		if w["id"] == id:
 			return w
 	return {}
 
 func sword_icon(w: Dictionary) -> String:
-	return "res://assets/art/swords/sword_%02d.png" % (SWORDS.find(w) + 1)
+	if w.has("icon"):
+		return String(w["icon"])
+	var i := 0
+	for x in SWORDS:
+		i += 1
+		if x["id"] == w["id"]:
+			return "res://assets/art/swords/sword_%02d.png" % i
+	return "res://assets/art/swords/sword_01.png"
 
 ## Signature weapon stats grow a little with the hero's level and with Armory mastery.
 func sword_stat(w: Dictionary, k: String, lvl := -1) -> float:
@@ -508,6 +596,8 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+## True while the Rig Editor's page preview runs: the real save is never touched.
+var no_save := false
 var vib_on := true   # phone vibration on heavy blows (Settings)
 
 ## Short phone buzz for a heavy blow. Does nothing on desktop or when the
@@ -1107,6 +1197,34 @@ func matchup(a: String, b: String) -> Dictionary:
 		return {"k": "bad", "t": "%s beat %s: you deal 20%% less." % [CL[b]["n"], CL[a]["n"]]}
 	return {"k": "", "t": "Even matchup: no class bonus."}
 
+func civ(id: String) -> Dictionary:
+	for c in CIVS:
+		if c["id"] == id:
+			return c
+	return {}
+
+## Commanders of a civilization: [{"id": rig id or "", "cls", "n"}]; id "" = classic class hero
+## (named after its class).
+func commanders(civ_id: String) -> Array:
+	var out := []
+	for id in RigTweaks.T:
+		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
+			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
+	for k in ORDER:
+		out.append({"id": "", "cls": k, "n": String(CL[k]["n"])})
+	return out
+
+## "foe_saladin" -> "Saladin"
+func cmdr_name(id: String) -> String:
+	for pre in ["foe_", "hero_", "ldr_", "npc_"]:
+		if id.begins_with(pre):
+			id = id.substr(pre.length())
+	return id.replace("_", " ").capitalize()
+
+func cmdr_can_change() -> bool:
+	return S != null and int(S["lvl"]) >= CMDR_LVL
+
 func new_hero(name: String, cls: String) -> void:
 	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
 		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}, "mats": {}}
@@ -1194,7 +1312,7 @@ func sell(id: String) -> void:
 
 # ---------------- save ----------------
 func save_game() -> void:
-	if S == null:
+	if S == null or no_save:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:

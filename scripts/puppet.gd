@@ -164,7 +164,7 @@ func pose(a: String, k: float, time: float) -> void:
 			k = minf(1.0, k * 2.0)
 		elif a == "parry":
 			a = "idle"
-		elif a == "slide":
+		elif a == "slide" or a == "jump":
 			a = "walk"
 	anim = a
 	if art_on:

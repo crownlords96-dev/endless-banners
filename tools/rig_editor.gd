@@ -11,8 +11,9 @@ const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_inf
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
 	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
-const VIEW_SCALE := 1.15
-const RIG_AT := Vector2(410, 930)
+const WIN := Vector2(1180, 940)
+const VIEW_SCALE := 1.8
+const RIG_AT := Vector2(600, 900)
 
 var rig: Rig
 var rid := ""
@@ -28,20 +29,45 @@ var tint := {}    # part -> modulate before highlighting
 var dirty := false
 
 var rig_pick := OptionButton.new()
+var hurt_box := CheckBox.new()
+const UP_TEXT := "Save all + upload to GitHub"
+var up_btn := Button.new()
+var up_thread: Thread
+var up_t := 0.0
+var up_pr := ""  # the pull request link of the last upload
+var role_pick := OptionButton.new()
+var cls_pick := OptionButton.new()
+var civ_pick := OptionButton.new()
+var piv_box := CheckBox.new()
+var piv := Node2D.new()  # pivot dots drawn over the character
 var anim_pick := OptionButton.new()
 var part_list := ItemList.new()
 var info := Label.new()
 var play_btn := Button.new()
 var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
+var save_btn := Button.new()
+var rpanel: PanelContainer
+var ground := Line2D.new()
+var cam_zoom := 1.0
+var cam_pan := Vector2.ZERO
+var panning := false
 
 func _ready() -> void:
 	tw = RigTweaks.T.duplicate(true)
+	# a wide window: tools left, the character in the middle, layers and save right
+	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	get_window().size = Vector2i(WIN.x, WIN.y)
+	get_window().move_to_center()
 	var bg := ColorRect.new()
 	bg.color = Color("#3a3f4a")
 	bg.size = Vector2(4000, 4000)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	ground.width = 3.0
+	ground.default_color = Color(0.85, 0.75, 0.45, 0.8)
+	add_child(ground)
+	get_viewport().size_changed.connect(_fit)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
@@ -56,15 +82,128 @@ func _ready() -> void:
 	for id in ids:
 		if String(RigData.RIGS[id].get("view", "side")) == "side":
 			rig_pick.add_item(String(id))
-	rig_pick.item_selected.connect(func(i): _load(rig_pick.get_item_text(i)))
+	rig_pick.item_selected.connect(func(i):
+		if _blocked():
+			_pick_text(rig_pick, rid)
+		else:
+			_load(rig_pick.get_item_text(i)))
 	box.add_child(rig_pick)
+	var newc := Button.new()
+	newc.text = "New character..."
+	newc.pressed.connect(func():
+		if not _blocked():
+			ui.add_child(preload("res://tools/new_char.gd").new()))
+	box.add_child(newc)
+	var hurtc := Button.new()
+	hurtc.text = "Hurt look..."
+	hurtc.pressed.connect(func():
+		if not _blocked():
+			var nc = preload("res://tools/new_char.gd").new()
+			nc.hurt_for = rid
+			ui.add_child(nc))
+	box.add_child(hurtc)
+	hurt_box.text = "Show hurt look"
+	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
+	box.add_child(hurt_box)
+	var prow := HBoxContainer.new()
+	box.add_child(prow)
+	_lbl(prow, "Pivot:")
+	for pair in [["<", Vector2(-1, 0)], [">", Vector2(1, 0)], ["^", Vector2(0, -1)], ["v", Vector2(0, 1)], ["0", Vector2.ZERO]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var dv: Vector2 = pair[1]
+		b.pressed.connect(func(): _move_pivot(dv))
+		prow.add_child(b)
+	piv_box.text = "Show pivot points"
+	piv_box.toggled.connect(func(_on): piv.queue_redraw())
+	box.add_child(piv_box)
+	piv.z_index = 100
+	piv.draw.connect(_draw_pivots)
+	add_child(piv)
+	var swap := Button.new()
+	swap.text = "Swap front/back (selected part)"
+	swap.pressed.connect(_swap_pair)
+	box.add_child(swap)
+	var repl := Button.new()
+	repl.text = "Replace part picture..."
+	repl.pressed.connect(func():
+		if _blocked() or sel == "":
+			status_note("Click the part to replace first.")
+			return
+		var d := FileDialog.new()
+		d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		d.access = FileDialog.ACCESS_FILESYSTEM
+		d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
+		d.use_native_dialog = true
+		d.file_selected.connect(func(f): _run_tool("replace_part.py", [rid, sel, f]))
+		add_child(d)
+		d.popup_centered(Vector2i(900, 600)))
+	box.add_child(repl)
+	# pictures: the character's display picture, and new profile pictures for players
+	var disp := Button.new()
+	disp.text = "Display picture..."
+	disp.tooltip_text = "The picture shown for this character on its card (civilization and commander pick)."
+	disp.pressed.connect(func(): _pick_picture(func(f): _run_tool("add_picture.py", ["display", rid, f])))
+	box.add_child(disp)
+	var prof := Button.new()
+	prof.text = "Add profile picture..."
+	prof.tooltip_text = "A new picture players can choose for their profile."
+	prof.pressed.connect(func(): _pick_picture(func(f): _run_tool("add_picture.py", ["profile", f])))
+	box.add_child(prof)
+	# Weapons list: add weapons, set their type and effects (tools/weapon_editor.gd)
+	var wpn := Button.new()
+	wpn.text = "Weapons list..."
+	wpn.pressed.connect(func():
+		var we: Window = load("res://tools/weapon_editor.gd").new()
+		we.host = self
+		add_child(we))
+	box.add_child(wpn)
+	# Shop page: store cards, prices, GIF cards, new characters, buttons (tools/shop_editor.gd)
+	var shp := Button.new()
+	shp.text = "Shop page..."
+	shp.pressed.connect(func():
+		var se: Window = load("res://tools/shop_editor.gd").new()
+		se.host = self
+		add_child(se))
+	box.add_child(shp)
+	# Voice lines: MP3s a character says in battle, entry + per move (tools/voice_editor.gd)
+	var vo := Button.new()
+	vo.text = "Voice lines..."
+	vo.pressed.connect(func():
+		var ve: Window = load("res://tools/voice_editor.gd").new()
+		ve.host = self
+		add_child(ve))
+	box.add_child(vo)
+	# Pages: daily rewards window, level-up page, level bar (tools/page_editor.gd)
+	var pgs := Button.new()
+	pgs.text = "Pages (daily, level up, level bar)..."
+	pgs.pressed.connect(func():
+		var pe: Window = load("res://tools/page_editor.gd").new()
+		pe.host = self
+		add_child(pe))
+	box.add_child(pgs)
+	# Skill effects: picture strips (fire, sparks...) for each move (tools/skill_fx_editor.gd)
+	var sfx := Button.new()
+	sfx.text = "Skill effects..."
+	sfx.pressed.connect(func():
+		var fe: Window = load("res://tools/skill_fx_editor.gd").new()
+		fe.host = self
+		add_child(fe))
+	box.add_child(sfx)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
 	anim_pick.select(ANIMS.find(anim))
-	anim_pick.item_selected.connect(func(i): anim = ANIMS[i])
+	anim_pick.item_selected.connect(func(i):
+		if _blocked():
+			_pick_text(anim_pick, anim)
+		else:
+			anim = ANIMS[i]
+			frame = 0)
 	box.add_child(anim_pick)
-	only_anim.text = "Edit this frame only (this animation)"
+	only_anim.text = "Per frame (untick: change all frames)"
+	only_anim.button_pressed = true
 	only_anim.toggled.connect(func(_on): _info())
 	box.add_child(only_anim)
 	var frow := HBoxContainer.new()
@@ -82,26 +221,63 @@ func _ready() -> void:
 	frow.add_child(nxt)
 	play_btn.text = "Preview"
 	play_btn.pressed.connect(func():
+		if not playing and _blocked():
+			return
 		playing = not playing
 		if not playing:
 			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
 		play_btn.text = "Stop" if playing else "Preview"
 		_info())
 	frow.add_child(play_btn)
-	_lbl(box, "Parts, front layer first (click one, or drag it up / down to change its layer)")
-	part_list.custom_minimum_size = Vector2(0, 150)
+	rpanel = PanelContainer.new()
+	rpanel.position = Vector2(WIN.x - 238, 8)
+	ui.add_child(rpanel)
+	var rbox := VBoxContainer.new()
+	rbox.custom_minimum_size = Vector2(230, 0)
+	rpanel.add_child(rbox)
+	save_btn.text = "Save"
+	save_btn.custom_minimum_size = Vector2(0, 44)
+	save_btn.pressed.connect(_save)
+	rbox.add_child(save_btn)
+	up_btn.text = UP_TEXT
+	up_btn.pressed.connect(_upload)
+	rbox.add_child(up_btn)
+	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
+	part_list.custom_minimum_size = Vector2(0, 420)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
 	part_list.gui_input.connect(_list_input)
-	box.add_child(part_list)
+	rbox.add_child(part_list)
+	_lbl(rbox, "In the game")
+	var grow := HBoxContainer.new()
+	rbox.add_child(grow)
+	for r in ["Not in game", "Enemy", "Playable hero"]:
+		role_pick.add_item(r)
+	role_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	role_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(role_pick)
+	for c in Data.ORDER:
+		cls_pick.add_item(c)
+	cls_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(cls_pick)
+	var crow := HBoxContainer.new()
+	rbox.add_child(crow)
+	_lbl(crow, "Civilization:")
+	civ_pick.add_item("None")
+	for c in civs():
+		civ_pick.add_item(String(c.get("n", c["id"])))
+	civ_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	civ_pick.item_selected.connect(func(_i): _set_game())
+	crow.add_child(civ_pick)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
 	var reset := Button.new()
 	reset.text = "Reset this part"
 	reset.pressed.connect(func(): _aset(sel, null) if only_anim.button_pressed and sel != "" else _nudge_set(Vector2.ZERO))
 	box.add_child(reset)
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"]]:
+	var row := GridContainer.new()
+	row.columns = 2
+	rbox.add_child(row)
+	for pair in [["To front", "front"], ["To back", "back"], ["Normal", ""], ["Flip", "flip"], ["Hide / show", "hide"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -126,6 +302,28 @@ func _ready() -> void:
 		var d: float = pair[1]
 		b.pressed.connect(func(): _grip(d))
 		row3.add_child(b)
+	var row4 := HBoxContainer.new()
+	box.add_child(row4)
+	for pair in [["Part smaller", -0.05], ["Part bigger", 0.05]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func(): _zoom_part(d))
+		row4.add_child(b)
+	var row5 := HBoxContainer.new()
+	box.add_child(row5)
+	for pair in [["Camera back", -0.15], ["Camera in", 0.15], ["Camera reset", 0.0]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d: float = pair[1]
+		b.pressed.connect(func():
+			cam_zoom = 1.0 if d == 0.0 else clampf(cam_zoom + d, 0.4, 4.0)
+			if d == 0.0:
+				cam_pan = Vector2.ZERO
+			_fit())
+		row5.add_child(b)
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
@@ -133,12 +331,25 @@ func _ready() -> void:
 		dirty = true
 		_info())
 	box.add_child(reset_all)
-	var save := Button.new()
-	save.text = "Save"
-	save.pressed.connect(_save)
-	box.add_child(save)
-	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview.")
+	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview. Wheel: camera zoom, right-drag: move camera.")
 	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
+	if FileAccess.file_exists("user://start_rig.txt"):
+		var want := FileAccess.get_file_as_string("user://start_rig.txt").strip_edges()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
+		if RigData.RIGS.has(want):
+			start = want
+			if FileAccess.file_exists("user://start_civ.txt"):
+				var civ := FileAccess.get_file_as_string("user://start_civ.txt").strip_edges()
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_civ.txt"))
+				if not tw.has(want):
+					tw[want] = {}
+				var g: Dictionary = tw[want].get("_game", {"role": "off", "cls": "knight"})
+				g["civ"] = civ
+				tw[want]["_game"] = g
+				_save()
+			if FileAccess.file_exists("user://start_hurt.txt"):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_hurt.txt"))
+				hurt_box.set_pressed_no_signal(true)
 	for i in rig_pick.item_count:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
@@ -160,8 +371,13 @@ func _load(id: String) -> void:
 	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
-	rig.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
-	rig.position = RIG_AT - Vector2(0, rig.ground * VIEW_SCALE)
+	_show_game()
+	hurt_box.disabled = not Rig.has_hurt(id)
+	if hurt_box.disabled:
+		hurt_box.set_pressed_no_signal(false)
+	elif hurt_box.button_pressed:
+		rig.set_hurt(true)
+	_fit()
 	base.clear()
 	tint.clear()
 	part_list.clear()
@@ -173,7 +389,24 @@ func _load(id: String) -> void:
 	sel = ""
 	_info()
 
+## no moving to another frame, animation or character with unsaved changes
+func _blocked() -> bool:
+	if not dirty:
+		return false
+	info.text = "Press Save first (right panel) before moving on."
+	var tween := create_tween()
+	save_btn.modulate = Color(1.6, 1.3, 0.4)
+	tween.tween_property(save_btn, "modulate", Color.WHITE, 0.8)
+	return true
+
+func _pick_text(ob: OptionButton, txt: String) -> void:
+	for i in ob.item_count:
+		if ob.get_item_text(i) == txt:
+			ob.select(i)
+
 func _step(d: int) -> void:
+	if _blocked():
+		return
 	playing = false
 	play_btn.text = "Preview"
 	frame = posmod(frame + d, Rig.KEY_FRAMES)
@@ -221,12 +454,58 @@ func _aset(n: String, v) -> void:
 	dirty = true
 	_info()
 
+## size and place the character for the window it is in, feet on the ground line
+func _part_zoom(n: String) -> float:
+	return float(tw.get(rid, {}).get("_scale", {}).get(n, 1.0))
+
+func _zoom_part(d: float) -> void:
+	if sel == "":
+		return
+	if not tw.has(rid):
+		tw[rid] = {}
+	var z: Dictionary = tw[rid].get("_scale", {})
+	var v := clampf(_part_zoom(sel) + d, 0.3, 3.0)
+	if absf(v - 1.0) < 0.001:
+		z.erase(sel)
+	else:
+		z[sel] = snappedf(v, 0.01)
+	if z.is_empty():
+		tw[rid].erase("_scale")
+	else:
+		tw[rid]["_scale"] = z
+	dirty = true
+	_info()
+
+func _fit() -> void:
+	if rig == null:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var gy := vs.y * 0.88
+	var sc := vs.y * 0.7 / maxf(rig.height, 1.0) * cam_zoom
+	rig.scale = Vector2(sc, sc)
+	gy += cam_pan.y
+	rig.position = Vector2(vs.x * 0.47 + cam_pan.x, gy)
+	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
+	if rpanel != null:
+		rpanel.position = Vector2(vs.x - 238, 8)
+
 func _off(n: String) -> Vector2:
 	var a: Array = tw.get(rid, {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 func _nudge_set(v: Vector2) -> void:
 	if sel == "":
+		return
+	if hurt_box.button_pressed:  # the hurt look has its own places
+		var hd: Dictionary = tw.get(rid, {}).get("_hurt_at", {})
+		var h: Array = hd.get(sel, [0.0, 0.0])
+		var dv := v - _off(sel)
+		hd[sel] = [snappedf(h[0] + dv.x, 0.1), snappedf(h[1] + dv.y, 0.1)]
+		if not tw.has(rid):
+			tw[rid] = {}
+		tw[rid]["_hurt_at"] = hd
+		dirty = true
+		_info()
 		return
 	if only_anim.button_pressed:
 		var a := _aget(sel)
@@ -333,6 +612,19 @@ func _set_layer(where: String) -> void:
 		return
 	if not tw.has(rid):
 		tw[rid] = {}
+	if where == "hide":
+		var hd: Dictionary = tw[rid].get("_hide", {})
+		if hd.get(sel, false):
+			hd.erase(sel)
+		else:
+			hd[sel] = true
+		if hd.is_empty():
+			tw[rid].erase("_hide")
+		else:
+			tw[rid]["_hide"] = hd
+		dirty = true
+		_load_keep(sel)
+		return
 	if where == "flip":
 		var fl: Dictionary = tw[rid].get("_flip", {})
 		if fl.get(sel, false):
@@ -384,6 +676,10 @@ func _info() -> void:
 			var a := _aget(sel)
 			var keyed := _keys(sel).has(str(frame))
 			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
+		if tw.get(rid, {}).get("_hide", {}).get(sel, false):
+			s += "Hidden (Hide / show again to bring it back)\n"
+		if absf(_part_zoom(sel) - 1.0) > 0.001:
+			s += "Size x%.2f\n" % _part_zoom(sel)
 		if absf(_grip_of(sel)) > 0.01:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
@@ -391,14 +687,21 @@ func _info() -> void:
 		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
 			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
+	save_btn.text = "Save (frame %d not saved)" % (frame + 1) if dirty else "Saved"
 	info.text = s
 
 func _process(dt: float) -> void:
+	_upload_tick(dt)
+	if piv_box.button_pressed:
+		piv.queue_redraw()
 	if rig == null:
 		return
 	for n in base:
-		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
+		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
+		rig.parts[n]["zoom"] = _part_zoom(n)
+		rig.parts[n]["hide"] = tw.get(rid, {}).get("_hide", {}).get(n, false)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	var k := 0.0
 	var tt := 0.0
@@ -452,6 +755,19 @@ func _pick(p: Vector2) -> String:
 	return best
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if get_tree().root.find_child("NewChar", true, false) != null:
+		return
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		cam_zoom = clampf(cam_zoom * (1.1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), 0.4, 4.0)
+		_fit()
+		return
+	if ev is InputEventMouseButton and ev.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		panning = ev.pressed
+		return
+	if ev is InputEventMouseMotion and panning:
+		cam_pan += ev.relative
+		_fit()
+		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			var n := _pick(get_global_mouse_position())
@@ -461,7 +777,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		else:
 			dragging = false
 	elif ev is InputEventMouseMotion and dragging and sel != "":
-		var d: Vector2 = (ev.relative / VIEW_SCALE).rotated(-_parent_angle(sel))
+		var d: Vector2 = (ev.relative / rig.scale.x).rotated(-_parent_angle(sel))
 		_nudge_set(_off(sel) + d)
 	elif ev is InputEventKey and ev.pressed:
 		var step := 2.0 if ev.shift_pressed else 0.5
@@ -500,3 +816,205 @@ func _save() -> void:
 	f.close()
 	dirty = false
 	_info()
+
+
+## the selected piece and its pair (farm_f <-> farm_b ...) trade pictures, then
+## the rig is rebuilt and the editor reopens on it
+func _swap_pair() -> void:
+	if _blocked() or sel == "" or not (sel.ends_with("_f") or sel.ends_with("_b")):
+		status_note("Click a front or back part first (like farm_f).")
+		return
+	var other := sel.left(-1) + ("b" if sel.ends_with("_f") else "f")
+	if not rig.parts.has(other):
+		return
+	_run_tool("swap_parts.py", [rid, sel, other])
+
+
+## run a tools/*.py step on this rig, then reimport and reopen the editor on it
+func _run_tool(script: String, args: Array) -> void:
+	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
+	if not FileAccess.file_exists(py):
+		py = "python"
+	var out := []
+	status_note("Working ...")
+	if OS.execute(py, [ProjectSettings.globalize_path("res://tools/" + script)] + args, out, true) != 0:
+		status_note("Failed: " + "\n".join(out).right(200))
+		return
+	var proj := ProjectSettings.globalize_path("res://")
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true)
+	FileAccess.open("user://start_rig.txt", FileAccess.WRITE).store_string(rid)
+	OS.set_restart_on_exit(true, ["--path", proj, "res://tools/rig_editor.tscn"])
+	get_tree().quit()
+
+
+func status_note(t: String) -> void:
+	frame_lbl.text = t
+
+
+## each part turns around its pivot (the joint): a dot there, gold for the weapon grip
+func _draw_pivots() -> void:
+	if not piv_box.button_pressed or rig == null:
+		return
+	var font := ThemeDB.fallback_font
+	for n in rig.parts:
+		var spr: Sprite2D = rig.parts[n]["spr"]
+		if not spr.visible:
+			continue
+		var q := spr.global_position
+		var c := Color(1, 0.85, 0.2) if n == "weapon" else (Color(1, 0.3, 0.3) if n == sel else Color(0.3, 0.9, 1))
+		piv.draw_circle(q, 6 if n == "weapon" else 4, Color.BLACK)
+		piv.draw_circle(q, 4.5 if n == "weapon" else 3, c)
+		piv.draw_string_outline(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color.BLACK)
+		piv.draw_string(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+
+
+## Save, then commit every character file and push this branch (never main).
+## The button spins while git works (in a thread, so the editor stays live), turns
+## green "Ready" when done, then goes back; pressing again meanwhile does nothing.
+func _upload() -> void:
+	if up_thread != null:
+		return
+	if dirty:
+		_save()
+	up_btn.disabled = true
+	up_t = 0.0
+	up_thread = Thread.new()
+	up_thread.start(_upload_work.bind(ProjectSettings.globalize_path("res://")))
+
+
+func _upload_work(proj: String) -> String:
+	var git := "C:/Program Files/Git/cmd/git.exe"
+	if not FileAccess.file_exists(git):
+		git = "git"
+	var out := []
+	OS.execute(git, ["-C", proj, "rev-parse", "--abbrev-ref", "HEAD"], out, true)
+	var br := "\n".join(out).strip_edges()
+	if br == "" or br == "HEAD":
+		return "Not uploaded: git is not ready. Ask Claude."
+	if br == "main":  # never push main: put the work on its own branch for a PR
+		br = "rig/edits-" + Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
+		OS.execute(git, ["-C", proj, "switch", "-c", br], [], true)
+	# one path at a time: git add stops at the first path that does not exist yet
+	for path in ["scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
+			"scripts/profile_icons.gd", "assets/art/display", "assets/portraits/custom",
+			"scripts/skill_fx_edits.gd", "assets/art/fx/chars",
+			"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
+			"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
+			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages"]:
+		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
+			OS.execute(git, ["-C", proj, "add", path], [], true)
+	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
+		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
+	out = []
+	if OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true) != 0:
+		return "Upload failed: " + "\n".join(out).right(160)
+	up_pr = "https://github.com/crownlords96-dev/endless-banners/pull/new/" + br
+	return ""
+
+
+func _upload_tick(dt: float) -> void:
+	if up_thread == null:
+		return
+	up_t += dt
+	if up_thread.is_alive():
+		up_btn.text = "%s  Uploading ..." % ["|", "/", "-", "\\"][int(up_t * 8.0) % 4]
+		return
+	var err: String = up_thread.wait_to_finish()
+	up_thread = null
+	if err != "":
+		up_btn.text = UP_TEXT
+		up_btn.disabled = false
+		status_note(err)
+		return
+	if up_pr != "":
+		DisplayServer.clipboard_set(up_pr)
+		OS.shell_open(up_pr)
+		status_note("Uploaded. Press Create pull request, then Merge.")
+	up_btn.text = "✓  Ready"
+	up_btn.add_theme_color_override("font_disabled_color", Color(0.4, 1, 0.45))
+	up_btn.modulate = Color(0.7, 1.4, 0.7)
+	await get_tree().create_timer(2.0).timeout
+	up_btn.remove_theme_color_override("font_disabled_color")
+	up_btn.modulate = Color.WHITE
+	up_btn.text = UP_TEXT
+	up_btn.disabled = false
+## "In the game": an enemy of a class (fights in battles of that class) or not used.
+## Heroes, leaders and the smith are fixed in the game's code.
+func _game_fixed() -> bool:
+	return rid.begins_with("hero_") or rid.begins_with("ldr_") or rid.begins_with("npc_")
+
+
+func _show_game() -> void:
+	var g: Dictionary = tw.get(rid, {}).get("_game", {})
+	var builtin_foe := rid.begins_with("foe_") and Data.ORDER.has(rid.substr(4))
+	var role := String(g.get("role", "enemy" if builtin_foe else "off"))
+	role_pick.select(["off", "enemy", "hero"].find(role) if role in ["off", "enemy", "hero"] else 0)
+	var cls := String(g.get("cls", rid.substr(4) if builtin_foe else "knight"))
+	cls_pick.select(maxi(Data.ORDER.find(cls), 0))
+	civ_pick.select(civs().map(func(c): return c["id"]).find(String(g.get("civ", ""))) + 1)
+	role_pick.disabled = _game_fixed()
+	cls_pick.disabled = _game_fixed() or builtin_foe
+
+
+func _set_game() -> void:
+	if not tw.has(rid):
+		tw[rid] = {}
+	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	if civ_pick.selected > 0:
+		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+	dirty = true
+	_info()
+
+
+## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
+func _pivot_d(n: String) -> Vector2:
+	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
+
+
+## move the selected part's pivot by d (Shift: 4 px); "0" puts it back
+func _move_pivot(d: Vector2) -> void:
+	if sel == "":
+		status_note("Click a part first.")
+		return
+	if Input.is_key_pressed(KEY_SHIFT):
+		d *= 4.0
+	if not tw.has(rid):
+		tw[rid] = {}
+	var pd: Dictionary = tw[rid].get("_pivot", {})
+	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
+	if v == Vector2.ZERO:
+		pd.erase(sel)
+	else:
+		pd[sel] = [v.x, v.y]
+	if pd.is_empty():
+		tw[rid].erase("_pivot")
+	else:
+		tw[rid]["_pivot"] = pd
+	piv_box.button_pressed = true
+	dirty = true
+	_load_keep(sel)
+
+
+## civilizations: Data.CIVS (intro thread) once merged, this list until then
+const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
+	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
+	{"id": "byzantium", "n": "Byzantium"}]
+
+
+static func civs() -> Array:
+	var c = Data.get("CIVS")
+	return c if c is Array and not (c as Array).is_empty() else CIVS_FALLBACK
+
+
+func _pick_picture(done: Callable) -> void:
+	if _blocked():
+		return
+	var d := FileDialog.new()
+	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
+	d.use_native_dialog = true
+	d.file_selected.connect(done)
+	add_child(d)
+	d.popup_centered(Vector2i(900, 600))

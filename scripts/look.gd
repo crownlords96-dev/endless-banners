@@ -190,6 +190,36 @@ static func hero_texture() -> Texture2D:
 const ART := "res://assets/art/units/%s.png"
 
 ## Drawn high-resolution art of a unit ("hero_knight", "foe_spears"...), cached.
+## the enemy of a class for one battle: its own foe_<cls>, or a character Yahya
+## put in the game from the Rig Editor ("In the game: Enemy", RigTweaks "_game")
+static func foe_art(cls: String) -> Texture2D:
+	var own := "foe_" + cls
+	var pool := []
+	if String(RigTweaks.T.get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
+		pool.append(own)
+	for id in RigTweaks.T:
+		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+		if id != own and g.get("role", "") == "enemy" and g.get("cls", "") == cls and RigData.RIGS.has(id):
+			pool.append(id)
+	if pool.is_empty():
+		pool.append(own)
+	var id: String = pool.pick_random()
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
+## a stand-in picture for a rig-only character (no portrait art): the puppet
+## sees art_id and draws the rig
+static func rig_art(id: String) -> Texture2D:
+	if _cache.has(id):
+		return _cache[id]
+	var tex := ImageTexture.create_from_image(Image.create(256, 256, false, Image.FORMAT_RGBA8))
+	tex.set_meta("art_id", id)
+	_cache[id] = tex
+	return tex
+
+
 static func unit_art(id: String) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
@@ -233,6 +263,12 @@ const BEARD_FIT := {
 
 static func _beard_fit() -> Dictionary:
 	return BEARD_FIT
+
+## the display picture Yahya set in the Rig Editor (Display picture...), or null
+static func display_art(id: String) -> Texture2D:
+	var p := "res://assets/art/display/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
 
 static func has_art(id: String) -> bool:
 	return ResourceLoader.exists(ART % id)
@@ -425,9 +461,10 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		var sw: Dictionary = Data.sword()
 		if not sw.is_empty():
 			blade = Data.sword_icon(sw)
-	elif Data.S != null and Data.sig_id(cls) in RIG_BLADES:
+	elif Data.S != null and (Data.sig_id(cls) in RIG_BLADES or Data.sig(cls).get("hand", false)):
 		# signature swords drawn upright go into the rig's hand too
-		blade = "res://assets/art/armory/%s.png" % Data.sig_id(cls)
+		# ("hand" is set in the Rig Editor's Weapons list)
+		blade = Data.arm_icon(Data.sig(cls))
 	# Crown Treasury weapon finish for this class
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
 	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]
@@ -435,8 +472,19 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		return _cache[key]
 	# an Ascendant champion is a whole drawn hero with their own rig and weapon
 	var champ := Treasury.champ_for(look, cls)
-	if champ != "" and has_art("ldr_" + champ):
-		return unit_art("ldr_" + champ)
+	if champ != "":
+		var crig := Treasury.rig_of(champ)
+		if has_art(crig):
+			return unit_art(crig)
+		if Rig.has_rig(crig):
+			return rig_art(crig)
+	# the account's civilization commander (a Rig Editor character, role "hero")
+	if Data.S != null and String(Data.S.get("cmdr", "")) != "" and String(Data.S.get("cls", "")) == cls:
+		var cid := String(Data.S["cmdr"])
+		if has_art(cid):
+			return unit_art(cid)
+		if Rig.has_rig(cid):
+			return rig_art(cid)
 	var face := String(look.get("face", "western"))
 	var aid := "hero_" + cls
 	if face != "western" and has_art("hero_%s_%s" % [cls, face]):

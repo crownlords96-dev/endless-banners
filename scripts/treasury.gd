@@ -26,7 +26,7 @@ const PRICES := {"ldr": ["$2.99", "$2.99", "$3.99", "$4.99"], "wsk": ["$1.99", "
 # rig (assets/art/units/ldr_<id>.png, assets/art/rigs/ldr_<id>.png) holding
 # their signature weapon. Worn only by a hero of their class. sig = their
 # signature strike (Rig pose + battle effect), fx = the effect always on them.
-const LEADERS := {
+const BASE_LEADERS := {
 	"ashkar": {"n": "Ashkar the Twin Reaper", "s": "Ashkar", "cls": "infantry", "tier": 3, "t": "Bearer of the Spirit Flame",
 		"d": "He walked out of the burning shrine with two sickles and a fire that never went out. Every cut leaves a ghost-light behind.",
 		"champ": true, "sig": "twin", "look": {}, "w": "soulreaper", "fx": "spirit", "pack": "Twin Reaper War Chest"},
@@ -83,7 +83,50 @@ const LEADERS := {
 		"look": {"outfit": "obsidian", "cloak": "void", "acc": "void_crown", "hairc": "black", "hair": "short"},
 		"w": "voidrock", "fx": "void", "pack": "Void Gate War Chest"},
 }
-const LEADER_ORDER := ["ashkar", "nox", "sable", "morvane", "tharok", "aldric", "valka", "tariq", "mei", "harun", "ingrid", "saba", "rook", "bastion", "obsidian"]
+const BASE_ORDER := ["ashkar", "nox", "sable", "morvane", "tharok", "aldric", "valka", "tariq", "mei", "harun", "ingrid", "saba", "rook", "bastion", "obsidian"]
+
+## The store's leaders: the built-in ones with Yahya's Shop page changes on top
+## (name, title, tier, class, civilization ...) and the new characters he added.
+static var LEADERS: Dictionary = _leaders()
+static var LEADER_ORDER: Array = _order()
+
+static func _leaders() -> Dictionary:
+	var out: Dictionary = BASE_LEADERS.duplicate(true)
+	var add: Dictionary = ShopCfg.new_leaders()
+	for id in add:
+		var l: Dictionary = add[id].duplicate(true)
+		for k in ["n", "s", "cls", "t", "d", "w", "fx", "pack"]:
+			if not l.has(k):
+				l[k] = ""
+		l["tier"] = int(l.get("tier", 3))
+		if not l.has("look"):
+			l["look"] = {}
+		out[String(id)] = l
+	for id in out:
+		var it := ShopCfg.item("ldr_" + String(id))
+		for k in ["n", "s", "t", "d", "tier", "cls", "civ", "sig"]:
+			if it.has(k) and it[k] != null and str(it[k]) != "":
+				out[id][k] = int(it[k]) if k == "tier" else it[k]
+		var pk := ShopCfg.item("pack_" + String(id))
+		if String(pk.get("n", "")) != "":
+			out[id]["pack"] = pk["n"]
+	return out
+
+static func _order() -> Array:
+	var out: Array = BASE_ORDER.duplicate()
+	for id in ShopCfg.new_leaders():
+		if not String(id) in out:
+			out.append(String(id))
+	return out
+
+## Re-read the Shop page's changes (the Rig Editor calls this after editing).
+static func reload() -> void:
+	LEADERS = _leaders()
+	LEADER_ORDER = _order()
+
+## The cut-out rig of a champion: ldr_<id>, or the one a new character was made with.
+static func rig_of(id: String) -> String:
+	return String(LEADERS.get(id, {}).get("rig", "ldr_" + id))
 
 # Weapon finishes. m = metal (light, mid, dark), a = colour that replaces wraps,
 # gems and paint. Works on every weapon of the class's kind.
@@ -185,7 +228,15 @@ static func item(pid: String) -> Dictionary:
 		_: src = EFFECTS[id]
 	var tier := int(src["tier"])
 	var nm := String(src["pack"]) if k == "pack" else String(src["n"])
-	return {"pid": pid, "n": nm, "price": PRICES[k][tier], "tier": tier, "d": String(src["d"]), "kind": k}
+	var d := String(src["d"])
+	if k in ["wsk", "wfx"]:
+		# Yahya's Shop page: new name, words and tier for weapons and effects
+		tier = clampi(int(ShopCfg.val(pid, "tier", tier)), 0, TIERS.size() - 1)
+		nm = String(ShopCfg.val(pid, "n", nm))
+		d = String(ShopCfg.val(pid, "d", d))
+	elif k == "pack":
+		d = String(ShopCfg.val(pid, "d", d))
+	return {"pid": pid, "n": nm, "price": ShopCfg.price(pid, PRICES[k][tier]), "tier": tier, "d": d, "kind": k}
 
 ## Every product id in the Treasury, in shop order.
 static func all_ids() -> Array:

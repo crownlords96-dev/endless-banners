@@ -5,8 +5,17 @@ extends Node2D
 ## In edit mode (Settings > Move buttons) every control can be dragged to a new spot; the
 ## layout and the left/right swap are saved in Data.ctrl and used in every battle.
 
-const R_BASE := 54.0   # joystick ring radius, screen pixels
-const R_KNOB := 22.0
+const R_BASE0 := 54.0   # joystick ring radius, screen pixels (at the 405 px tall base)
+const R_KNOB0 := 22.0
+
+## Landscape (960x540 UI base): the pad grows a little so thumbs still find it (Yahya, option B).
+func _k() -> float:
+	return clampf(get_viewport().get_visible_rect().size.y / 470.0, 1.0, 1.3)
+
+var R_BASE: float:
+	get: return R_BASE0 * _k()
+var R_KNOB: float:
+	get: return R_KNOB0 * _k()
 const DEAD := 0.15
 
 var battle: Node2D
@@ -24,7 +33,7 @@ var only: Array = []         # tutorial: when set, only these controls (and the 
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
-const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide"}
+const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
 
 func _ready() -> void:
 	font = load("res://assets/fonts/pixelify.woff2")
@@ -48,7 +57,11 @@ func _on() -> bool:
 
 func stick_pos() -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	return _place("stick", Vector2(minf(92.0, vs.x * 0.23), vs.y - 104.0))
+	var k := _k()
+	if vs.x > vs.y:
+		# landscape: in from the corner, where the left thumb rests (Yahya)
+		return _place("stick", Vector2(minf(124.0 * k, vs.x * 0.2), vs.y - 116.0 * k))
+	return _place("stick", Vector2(minf(92.0 * k, vs.x * 0.23), vs.y - 104.0 * k))
 
 ## Default spot, moved by the player's saved layout and mirrored when sides are swapped.
 ## Saved spots are stored as [x / screen width, distance from the bottom] in the unswapped layout.
@@ -75,35 +88,52 @@ func _save_place(key: String, at: Vector2) -> void:
 ## Buttons: action, centre, radius. The big Strike sits under the right thumb, the rest on an arc.
 func buttons() -> Array:
 	var vs := get_viewport().get_visible_rect().size
-	var c := Vector2(vs.x - 78.0, vs.y - 104.0)
-	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0}]
+	var k := _k()
+	# landscape spreads the arc out so every button has a clear gap (Yahya):
+	# Strike a little further in, the ring and the outer arc wider
+	var wide := vs.x > vs.y
+	var c := Vector2(vs.x - (100.0 if wide else 78.0) * k, vs.y - (108.0 if wide else 104.0) * k)
+	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0 * k}]
 	var p: Dictionary = _pd()
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
-	var angs := [192.0, 230.0, 268.0, 306.0]
+	var angs := [185.0, 225.0, 265.0, 305.0] if wide else [192.0, 230.0, 268.0, 306.0]
+	var rr := 122.0 if wide else 106.0
 	for i in ring.size():
 		var ang := deg_to_rad(float(angs[i]))
-		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * 106.0), "r": 29.0})
+		list.append({"a": ring[i], "c": _place(ring[i], c + Vector2(cos(ang), sin(ang)) * rr * k), "r": 29.0 * k})
 	# special moves from the move tree (scripts/moves.gd): an outer arc above the ring
 	var mvs: Array = p.get("moves", [])
-	var mangs := [204.0, 242.0]
+	var mangs := [202.0, 236.0] if wide else [204.0, 242.0]
+	var mr := 190.0 if wide else 184.0
 	for i in mini(2, mvs.size()):
 		if String(mvs[i]) == "":
 			continue
 		var key := "m%d" % (i + 1)
 		var ma := deg_to_rad(float(mangs[i]))
-		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * 184.0), "r": 27.0})
+		list.append({"a": key, "c": _place(key, c + Vector2(cos(ma), sin(ma)) * mr * k), "r": 27.0 * k})
 	# the slide: low and left of Strike, near the thumb
-	var sa := deg_to_rad(146.0)
-	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * 102.0), "r": 24.0})
-	list.append({"a": "potion", "c": _place("potion", Vector2(minf(92.0, vs.x * 0.23) + 74.0, vs.y - 40.0)), "r": 25.0})
-	# Yahya: the menu button sits at the top centre, under the two health bars;
-	# it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
-	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 74.0), "r": 18.0})
+	var sa := deg_to_rad(150.0 if wide else 146.0)
+	list.append({"a": "slide", "c": _place("slide", c + Vector2(cos(sa), sin(sa)) * (112.0 if wide else 102.0) * k), "r": 24.0 * k})
+	# the jump (Moves.JUMP): swords and bows, once learned; left of Slide and Heavy
+	if _has_jump():
+		var ja := deg_to_rad(165.0 if wide else 168.0)
+		list.append({"a": "jump", "c": _place("jump", c + Vector2(cos(ja), sin(ja)) * (210.0 if wide else 172.0) * k), "r": 26.0 * k})
+	var st := stick_pos() if not bool(Data.ctrl.get("swap", false)) else Vector2(vs.x - stick_pos().x, stick_pos().y)
+	var pot := Vector2(st.x + 100.0 * k, vs.y - 38.0 * k) if wide else Vector2(minf(92.0 * k, vs.x * 0.23) + 74.0 * k, vs.y - 40.0 * k)
+	list.append({"a": "potion", "c": _place("potion", pot), "r": 25.0 * k})
+	# Yahya: the menu (pause) button sits at the top centre between the two
+	# health frames; it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
+	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 40.0 if wide else 74.0), "r": 20.0 if wide else 18.0})
 	if not only.is_empty() and not editing:
 		return list.filter(func(b): return String(b["a"]) in only or String(b["a"]) == "retreat")
 	return list
+
+func _has_jump() -> bool:
+	if editing or battle == null:
+		return Moves.jump_cls(String(_pd().get("cls", "")))
+	return Moves.has_jump()
 
 func _stick_on() -> bool:
 	return only.is_empty() or editing or "stick" in only
@@ -122,6 +152,8 @@ func _icon_for(a: String) -> Texture2D:
 		path = "res://assets/art/skills/sig_%s.png" % String(p.get("cls2", p["cls"]))
 	elif a == "retreat":
 		path = "res://assets/icons/pause.png"
+	elif a == "jump":
+		path = "res://assets/art/moves/jump.png"
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
@@ -143,6 +175,8 @@ func _label(a: String) -> String:
 	var p: Dictionary = _pd()
 	if a == "m1" or a == "m2":
 		return String(Moves.find(_move_id(a)).get("n", ""))
+	if a == "strike" and not editing and battle != null and bool(battle.call("airborne")):
+		return Moves.jump_attack_name(String(p["cls"]))
 	if a == "skill":
 		return Data.CL[String(p["cls"])]["sk"]
 	if a == "skill2":
@@ -391,6 +425,9 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		"slide":
 			edge = Color(0.26, 0.2, 0.08)
 			mid = Color(0.66, 0.54, 0.26)
+		"jump":
+			edge = Color(0.12, 0.16, 0.3)
+			mid = Color(0.36, 0.5, 0.82)
 		"potion":
 			edge = Color(0.1, 0.22, 0.08)
 			mid = Color(0.32, 0.55, 0.2)
