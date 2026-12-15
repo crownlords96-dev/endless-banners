@@ -185,12 +185,22 @@ func _find_button(from: Node, ok: Callable) -> Button:
 	if from == null or not is_instance_valid(from):
 		return null
 	for c in from.get_children():
-		if c is Button and (c as Button).is_visible_in_tree() and ok.call(c):
+		if c is Button and (c as Button).is_visible_in_tree() and _ok_named(c as Button, ok):
 			return c
 		var deep := _find_button(c, ok)
 		if deep != null:
 			return deep
 	return null
+
+## A button renamed in the Rig Editor's Buttons page still answers to its old name.
+func _ok_named(b: Button, ok: Callable) -> bool:
+	if not b.has_meta("ui_name"):
+		return ok.call(b)
+	var shown := b.text
+	b.text = String(b.get_meta("ui_name"))
+	var r: bool = ok.call(b)
+	b.text = shown
+	return r
 
 func _target_spot() -> Dictionary:
 	if target == "":
