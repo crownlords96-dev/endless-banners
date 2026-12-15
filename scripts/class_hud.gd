@@ -18,7 +18,7 @@ var en := 0
 var boss := false
 var font: Font
 
-const H := 78.0
+const H := 92.0   # frame art 0..70, the name plate under it
 
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
@@ -101,7 +101,13 @@ func _draw() -> void:
 		"infantry": _frame_square(pc, pal)
 		"armored": _frame_octagon(pc, pal)
 		_: _frame_round(pc, pal)
-	_text(bx - 4, 13, bw + 18, title, 12, Color("#fff1cf"))
+	# the name sits on its own dark plate under the bars, clear of the frame art
+	# and big enough to read in landscape (Yahya)
+	var nw := minf(bw, font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
+	_rect(bx - 2, 70, nw, 21, Color(0.08, 0.05, 0.03, 0.72))
+	_rect(bx - 2, 70, nw, 1, pal["a"])
+	_rect(bx - 2, 90, nw, 1, pal["a"])
+	_text(bx + 8, 86, nw - 16, title, 16, Color("#fff1cf"))
 
 # ---------- bars ----------
 func _bars(pal: Dictionary, bx: float, bw: float) -> void:
@@ -120,7 +126,7 @@ func _bars(pal: Dictionary, bx: float, bw: float) -> void:
 		_rect(bx, hy, roundf(bw * f), 5, Color("#e8604c"))
 		_rect(bx, hy + hh - 3, roundf(bw * f), 3, Color("#8e2418"))
 	_rect(bx, hy - 1, bw, 1, b)
-	_text(bx, hy + 13, bw, "%d / %d" % [hp, hp_max], 12, Color.WHITE, true)
+	_text(bx, hy + 13, bw, "%d / %d" % [hp, hp_max], 13, Color.WHITE, true)
 	# energy: five segments
 	var ey := hy + hh + 6.0
 	var eh := 9.0
