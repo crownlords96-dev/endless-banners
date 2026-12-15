@@ -122,7 +122,10 @@ func _index(id: String) -> int:
 ## The lines a character can say: entry, then every move of its skill tree.
 func _keys(id: String) -> Array:
 	var c: Dictionary = whos[_index(id)]
-	var out := [["entry", "Battle entry", "Said once when the fight begins."]]
+	# Yahya (Dec 15): a character can have several entry lines; one is picked at random
+	var out := [["entry", "Battle entry 1", "One entry line is picked at random when the fight begins."]]
+	for n in range(2, _entry_count() + 1):
+		out.append(["entry_%d" % n, "Battle entry %d" % n, "Another entry line (picked at random)."])
 	var moves: Array = []
 	if String(c["k"]) == "champion" and Moves.CHAMP_TREES.has(id):
 		moves = Moves.CHAMP_TREES[id]
@@ -170,7 +173,26 @@ func _build() -> void:
 	form.add_child(HSeparator.new())
 	for k in _keys(who):
 		_row(String(k[0]), String(k[1]), String(k[2]))
+		if String(k[0]) == ("entry" if _entry_count() == 1 else "entry_%d" % _entry_count()):
+			var add := Button.new()
+			add.text = "+ Add another entry line"
+			add.tooltip_text = "Each fight starts with one of the entry lines, picked at random."
+			add.pressed.connect(_add_entry)
+			form.add_child(add)
 	loading = false
+
+## How many entry lines the character has (entry, entry_2, entry_3...).
+func _entry_count() -> int:
+	var ls: Dictionary = _cfg()["lines"]
+	var n := 1
+	while ls.has("entry_%d" % (n + 1)):
+		n += 1
+	return n
+
+func _add_entry() -> void:
+	_line("entry_%d" % (_entry_count() + 1))
+	_changed()
+	_build()
 
 func _row(key: String, name: String, hint: String) -> void:
 	var l := _line(key)
