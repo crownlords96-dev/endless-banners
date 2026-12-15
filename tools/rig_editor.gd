@@ -172,6 +172,14 @@ func _ready() -> void:
 		fe.host = self
 		add_child(fe))
 	box.add_child(sfx)
+	# Backgrounds: battle / arena backdrops from Gemini layers, effects, points (tools/backdrop_editor.gd)
+	var bgs := Button.new()
+	bgs.text = "Backgrounds..."
+	bgs.pressed.connect(func():
+		var be: Window = load("res://tools/backdrop_editor.gd").new()
+		be.host = self
+		add_child(be))
+	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -878,7 +886,7 @@ func _upload_work(proj: String) -> String:
 	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json", "scripts/skill_fx_edits.gd", "assets/art/fx/chars",
 		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
-		"scripts/voice_edits.gd", "assets/voice/chars"], [], true)
+		"scripts/voice_edits.gd", "assets/voice/chars", "scripts/backdrop_edits.gd", "assets/art/backdrops"], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
 		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
 	out = []
