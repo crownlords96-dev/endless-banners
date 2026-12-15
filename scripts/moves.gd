@@ -38,6 +38,58 @@ const SHOP := [
 	{"id": "azure_wrath", "n": "Azure Wrath", "pid": "mv_azure_wrath", "cls": ["knight", "infantry"], "tier": -1, "shop": true, "kind": "combo", "fx": "azure", "el": "ice", "mult": 0.7, "hits": 6, "cost": 5, "cd": 12.0, "stun": 0.8, "d": "Store move. A blue crescent chop, a rising cut and a leaping smash, then the sword is thrown, spins in a ring of light on the foe and flies back."},
 ]
 
+## The jump (Yahya, Dec 14): sword fighters (knight, infantry) and archers
+## (shooters) only. Learned once in the Moves list with a skill point (ranks
+## 1-3, +20% air damage per rank), it puts its own Jump button on the battle
+## pad (not one of the two move buttons). Strike in the air = an air attack:
+## swords cut down on landing, bows loose an arrow from mid-air.
+## Rank stored like a move, Data.S["sk"]["m:jump"] (1 point per rank).
+const JUMP := {"id": "jump", "n": "Jump", "cls": ["knight", "infantry", "shooters"], "tier": -1, "kind": "jump", "fx": "gold", "el": "", "mult": 1.5, "hits": 1, "cost": 0, "cd": 1.4, "d": ""}
+const JUMP_LVL := 2
+const JUMP_MULT := {"sword": 1.5, "bow": 1.2}
+
+static func jump_cls(cls: String) -> bool:
+	return cls in JUMP["cls"]
+
+static func jump_bow(cls: String) -> bool:
+	return cls == "shooters"
+
+## The air attack's name, per weapon.
+static func jump_attack_name(cls: String) -> String:
+	return "Air Shot" if jump_bow(cls) else "Air Slash"
+
+## Has the hero learned the jump (and can their weapon use it)?
+static func has_jump() -> bool:
+	if Data.S == null:
+		return false
+	return jump_cls(String(Data.S["cls"])) and rank("jump") > 0
+
+static func can_learn_jump() -> bool:
+	if Data.S == null or not jump_cls(String(Data.S["cls"])):
+		return false
+	return int(Data.S["lvl"]) >= JUMP_LVL and Meta.points_free() > 0 and rank("jump") < MAX_RANK
+
+static func learn_jump() -> void:
+	if not can_learn_jump():
+		return
+	var sk: Dictionary = Data.S.get("sk", {})
+	sk["m:jump"] = int(sk.get("m:jump", 0)) + 1
+	Data.S["sk"] = sk
+	Data.save_game()
+
+## Damage multiplier of the air attack at the current rank.
+static func jump_mult(cls: String) -> float:
+	var base := float(JUMP_MULT["bow" if jump_bow(cls) else "sword"])
+	return base * (1.0 + RANK_BONUS * maxi(0, rank("jump") - 1))
+
+static func jump_desc(cls: String) -> String:
+	var r := maxi(1, rank("jump"))
+	var base := float(JUMP_MULT["bow" if jump_bow(cls) else "sword"])
+	var dmg := roundi(base * (1.0 + RANK_BONUS * (r - 1)) * 100.0)
+	if jump_bow(cls):
+		return "Leap into the air: blows along the ground pass under you. Press Strike in the air to loose an arrow down at the foe for %d%% damage. No energy." % dmg
+	return "Leap into the air: blows along the ground pass under you. Press Strike in the air to slash down at the foe for %d%% damage. No energy." % dmg
+
 const TREES := {
 	"knight": [
 		{"id": "storm_lance", "n": "Storm Lance", "tier": 0, "kind": "dash", "fx": "storm", "el": "lightning", "mult": 2.2, "hits": 1, "cost": 3, "cd": 6.0, "d": "Charge through the foe on a streak of lightning."},
@@ -243,6 +295,8 @@ static func find(id: String) -> Dictionary:
 	for m in SHOP:
 		if m["id"] == id:
 			return m
+	if id == JUMP["id"]:
+		return JUMP
 	return {}
 
 ## Give back points spent on moves that no longer exist (moves are reworked per weapon).

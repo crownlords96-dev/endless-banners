@@ -98,6 +98,8 @@ func _ready() -> void:
 		_autotest("--shots" in args)
 	elif "--moves" in args:
 		_move_frames()
+	elif "--jump-frames" in args:
+		_jump_frames()
 	elif "--win-frames" in args:
 		_win_frames()
 	elif "--pose-frames" in args:
@@ -4126,6 +4128,10 @@ func _move_tree() -> void:
 	Data.S["mv_seen"] = seen
 	for tier in 3:
 		add(_mv_tier_row(tier, eq))
+	# the jump: swords and bows only, its own pad button (Moves.JUMP)
+	if Moves.jump_cls(cls):
+		add(_dq_title("JUMP"))
+		add(_mv_jump_card())
 	# store moves (Moves.SHOP): bought in the Store, rank 1 comes with them
 	var shop: Array = Moves.shop_for(cls) if ch == "" else []
 	if not shop.is_empty():
@@ -4473,6 +4479,47 @@ func _mv_store_card(m: Dictionary, eq: Array) -> Control:
 	if on:
 		pc.add_child(_mv_ribbon())
 	return pc
+
+## The Jump card under the tiers: learned with skill points, always on the
+## pad once learned (it never takes one of the two move buttons).
+func _mv_jump_card() -> Control:
+	var cls := String(Data.S["cls"])
+	var r := Moves.rank("jump")
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _dq_card(MV_CARD, "#e0b04a" if r > 0 else MV_RIM, 10))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_mv_medal("jump", 64.0, r == 0 and int(Data.S["lvl"]) < Moves.JUMP_LVL))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 4)
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 6)
+	nr.add_child(lbl("Jump · %s" % Moves.jump_attack_name(cls), 15, Color.WHITE, F_BODY, false))
+	v.add_child(nr)
+	if r > 0:
+		v.add_child(_mv_pips(r))
+	v.add_child(lbl(Moves.jump_desc(cls), 11, Color("#e6d8b8"), F_BODY))
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.add_child(_mv_chip("No energy"))
+	chips.add_child(_mv_chip("%ss" % Data.fmt(float(Moves.JUMP["cd"]))))
+	chips.add_child(_mv_chip("Own button"))
+	v.add_child(chips)
+	if int(Data.S["lvl"]) < Moves.JUMP_LVL:
+		v.add_child(lbl("Reach level %d" % Moves.JUMP_LVL, 12, DIM, F_BODY))
+	elif r < Moves.MAX_RANK:
+		v.add_child(_mv_plate("Learn" if r == 0 else "Upgrade", func(): _learn_jump(), "upgrade", not Moves.can_learn_jump(), Color(MV_CARD)))
+	h.add_child(v)
+	pc.add_child(h)
+	return pc
+
+func _learn_jump() -> void:
+	Moves.learn_jump()
+	Sfx.play("anvil")
+	render_hud()
+	v_skills()
 
 func _learn_move(id: String) -> void:
 	Moves.learn(id)
@@ -7424,7 +7471,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if panel != "":
 		return
 	if view == "battle":
-		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2", KEY_8: "m1", KEY_9: "m2", KEY_0: "slide"}
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2", KEY_8: "m1", KEY_9: "m2", KEY_0: "slide", KEY_SPACE: "jump"}
 		if acts.has(k):
 			battle.do_turn(acts[k])
 		elif k == KEY_6 and not battle.busy:
@@ -8560,6 +8607,54 @@ func _move_frames() -> void:
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
 			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
+
+## Dev: the jump (Moves.JUMP) for each sword and bow class: the Moves card,
+## then a jump with Strike in the air, frames in user://jump_frames.
+func _jump_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://jump_frames")
+	for cls in Moves.JUMP["cls"]:
+		Data.wipe()
+		pick_cls = String(cls)
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		Data.S["tut"] = true
+		Data.S["lvl"] = 12
+		Moves.learn_jump()
+		v_skills()
+		await get_tree().create_timer(0.4).timeout
+		# scroll the Skills window down to the Jump card
+		for sv in find_children("*", "ScrollContainer", true, false):
+			var sc := sv as ScrollContainer
+			if sc.is_visible_in_tree():
+				for lb in sc.find_children("*", "Label", true, false):
+					if (lb as Label).text == "JUMP" or (lb as Label).text.begins_with("Jump ·"):
+						sc.scroll_vertical = int((lb as Control).global_position.y - sc.global_position.y) + sc.scroll_vertical - 40
+						break
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png("user://jump_frames/%s_card.png" % cls)
+		close_win()
+		start_battle()
+		battle.e["hp"] = 99999
+		battle.e["max"] = 99999
+		battle.p["y"] = battle.e["y"]
+		battle.p["x"] = battle.e["x"] - (70.0 if cls == "shooters" else 46.0) * battle._sc() / 3.0
+		battle.e["cd_until"] = battle.t + 60.0
+		await get_tree().create_timer(0.4).timeout
+		var hp0 := int(battle.e["hp"])
+		battle.do_turn("jump")
+		var n := 0
+		while (battle.busy or n < 4) and n < 40:
+			if n == 5:
+				print("JUMP ", cls, " airborne ", battle.airborne(), " can strike ", battle.can_act("strike"))
+				battle.do_turn("strike")
+			await get_tree().create_timer(0.04).timeout
+			get_viewport().get_texture().get_image().save_png("user://jump_frames/%s_%02d.png" % [cls, n])
+			n += 1
+		print("JUMP ", cls, " frames ", n, " damage ", hp0 - int(battle.e["hp"]))
 	get_tree().quit()
 
 ## Dev: each class's victory pose and camera, frames in user://win_frames.
