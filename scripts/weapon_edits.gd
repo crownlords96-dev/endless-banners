@@ -24,5 +24,14 @@ const W := {
 			"uq": "overpower"
 		}
 	],
-	"hide": []
+	"hide": [
+		"hussar",
+		"kontos",
+		"mamluk",
+		"rajput",
+		"tourney",
+		"jineta",
+		"novgorod",
+		"seljuk"
+	]
 }
