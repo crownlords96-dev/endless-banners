@@ -132,6 +132,8 @@ func _ready() -> void:
 		_armory_shots()
 	elif "--arena-shots" in args:
 		_arena_shots()
+	elif "--hud-shots" in args:
+		_hud_shots()
 	elif "--map-shots" in args:
 		_map_shots()
 	elif "--daily-shots" in args:
@@ -1510,8 +1512,12 @@ func render_duel() -> void:
 	var e: Dictionary = battle.e
 	var m := Data.matchup(p["cls"], e["cls"])
 	# each side gets the health frame of its class (scripts/class_hud.gd)
+	# landscape: each frame keeps a set width at its corner, with room for the
+	# pause button between them, instead of stretching over half the screen (Yahya)
+	var fw := clampf(vw() * 0.34, 300.0, 420.0) if land() else 0.0
 	var v1 := VBoxContainer.new()
-	v1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v1.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_EXPAND_FILL
+	v1.custom_minimum_size.x = fw
 	v1.add_theme_constant_override("separation", 0)
 	var h1 = CLASS_HUD.new()
 	h1.setup(String(p["cls"]), battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false)
@@ -1520,8 +1526,14 @@ func render_duel() -> void:
 	if String(p.get("el", "")) != "":
 		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
 	duel.add_child(v1)
+	if land():
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		duel.add_child(gap)
 	var v2 := VBoxContainer.new()
-	v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v2.size_flags_horizontal = Control.SIZE_SHRINK_END if land() else Control.SIZE_EXPAND_FILL
+	v2.custom_minimum_size.x = fw
 	v2.add_theme_constant_override("separation", 0)
 	var h2 = CLASS_HUD.new()
 	var boss: bool = e.get("boss", false)
@@ -1787,7 +1799,7 @@ func v_title() -> void:
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(cc)
-	var glass := _glass_card(Vector2(minf(400.0, vw() - 48.0), 0))
+	var glass := _glass_card(Vector2(minf(500.0 if land() else 400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
 	if Data.S != null:
@@ -1795,7 +1807,7 @@ func v_title() -> void:
 	else:
 		box.add_child(_big_btn("Create your hero", "Pick a class and take the road", v_create.bind(0)))
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 3 if land() else 2  # landscape: one row so the menu fits the short screen
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	var items := []
@@ -1810,7 +1822,7 @@ func v_title() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
 		g.add_child(b)
-	if items.size() % 2 == 1:
+	if items.size() % 2 == 1 and not land():
 		# an odd last button takes the whole row
 		var last := g.get_child(g.get_child_count() - 1) as Button
 		g.remove_child(last)
@@ -7964,6 +7976,45 @@ func _arena_shots() -> void:
 	await get_tree().create_timer(1.6).timeout
 	await _shot("arena_2", true)
 	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	get_tree().quit()
+
+## The landscape battle HUD: a road duel mid-fight and the Arena VS intro
+## (user://shots/hud_*.png). godot --path . -- --hud-shots
+func _hud_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["tut_arena"] = true
+	if not Data.S.has("sk"):
+		Data.S["sk"] = {}
+	Data.S["sk"]["m:jump"] = 1
+	await get_tree().create_timer(1.0).timeout
+	close_win()
+	start_battle()
+	await get_tree().create_timer(1.5).timeout
+	battle.p["hp"] = int(battle.p["max"] * 0.6)
+	battle._float(battle.e, "128", Color("#fff1cf"), false)
+	battle._float(battle.e, "254!", Color("#f2b03a"), true)
+	battle._float(battle.p, "Blocked", Color("#f2b03a"), false)
+	render_all()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("hud_1_battle", true)
+	battle.over = true
+	close_win()
+	Data.S["best"] = maxi(int(Data.S["best"]), 10)
+	start_arena(Meta.ARENA_SIZE)
+	await get_tree().create_timer(1.0).timeout
+	await _shot("hud_2_gate", true)
+	await get_tree().create_timer(2.4).timeout
+	await _shot("hud_3_vs", true)
+	await get_tree().create_timer(3.0).timeout
+	await _shot("hud_4_round", true)
+	await get_tree().create_timer(2.5).timeout
+	await _shot("hud_5_arena_fight", true)
 	get_tree().quit()
 
 ## The World Map lesson, played through (user://shots/map_*.png). godot --path . -- --map-shots

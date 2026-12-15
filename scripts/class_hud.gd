@@ -18,7 +18,7 @@ var en := 0
 var boss := false
 var font: Font
 
-const H := 78.0
+const H := 92.0   # frame art 0..70, the name plate under it
 
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
@@ -83,6 +83,8 @@ func _pal() -> Dictionary:
 	return {"a": Color("#c8963a"), "b": Color("#ffe08a"), "d": Color("#4a2a0c"), "x": Color("#d9b25a"), "y": Color("#fff2c4")}
 
 func _draw() -> void:
+	if _art_draw():
+		return
 	var pal := _pal()
 	var w := size.x
 	var pc := Vector2(38, 40)     # portrait centre (unmirrored)
@@ -101,7 +103,13 @@ func _draw() -> void:
 		"infantry": _frame_square(pc, pal)
 		"armored": _frame_octagon(pc, pal)
 		_: _frame_round(pc, pal)
-	_text(bx - 4, 13, bw + 18, title, 12, Color("#fff1cf"))
+	# the name sits on its own dark plate under the bars, clear of the frame art
+	# and big enough to read in landscape (Yahya)
+	var nw := minf(bw, font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
+	_rect(bx - 2, 70, nw, 21, Color(0.08, 0.05, 0.03, 0.72))
+	_rect(bx - 2, 70, nw, 1, pal["a"])
+	_rect(bx - 2, 90, nw, 1, pal["a"])
+	_text(bx + 8, 86, nw - 16, title, 16, Color("#fff1cf"))
 
 # ---------- bars ----------
 func _bars(pal: Dictionary, bx: float, bw: float) -> void:
@@ -120,7 +128,7 @@ func _bars(pal: Dictionary, bx: float, bw: float) -> void:
 		_rect(bx, hy, roundf(bw * f), 5, Color("#e8604c"))
 		_rect(bx, hy + hh - 3, roundf(bw * f), 3, Color("#8e2418"))
 	_rect(bx, hy - 1, bw, 1, b)
-	_text(bx, hy + 13, bw, "%d / %d" % [hp, hp_max], 12, Color.WHITE, true)
+	_text(bx, hy + 13, bw, "%d / %d" % [hp, hp_max], 13, Color.WHITE, true)
 	# energy: five segments
 	var ey := hy + hh + 6.0
 	var eh := 9.0
@@ -289,3 +297,118 @@ func _deco_armored(pal: Dictionary, w: float) -> void:
 	# lower plate
 	_poly([Vector2(60, 56), Vector2(w - 40, 56), Vector2(w - 48, 64), Vector2(60, 64)], pal["d"])
 	_poly([Vector2(60, 57), Vector2(w - 42, 57), Vector2(w - 49, 63), Vector2(60, 63)], pal["x"])
+
+# ---------- Yahya's Gemini frames (assets/art/hud, cut by tools/cut_hud_sheets.py) ----------
+const ART_DIR := "res://assets/art/hud/"
+static var _tex := {}
+
+static func _piece(set_name: String, piece: String) -> Texture2D:
+	var key := set_name + "_" + piece
+	if not _tex.has(key):
+		var path := ART_DIR + key + ".png"
+		_tex[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex[key]
+
+## Which frame set this fighter wears: bosses get the laurel set, others their class.
+func _set_name() -> String:
+	return "generic" if boss else cls
+
+## Draws a piece cut in three (caps keep their shape, the middle stretches).
+func _three(t: Texture2D, r: Rect2, cap_l: float, cap_r: float) -> void:
+	var ts := t.get_size()
+	var k := r.size.y / ts.y
+	var l := cap_l * k
+	var rr := cap_r * k
+	draw_texture_rect_region(t, Rect2(r.position, Vector2(l, r.size.y)), Rect2(0, 0, cap_l, ts.y))
+	draw_texture_rect_region(t, Rect2(r.position + Vector2(l, 0), Vector2(maxf(0.0, r.size.x - l - rr), r.size.y)), Rect2(cap_l, 0, ts.x - cap_l - cap_r, ts.y))
+	draw_texture_rect_region(t, Rect2(r.position + Vector2(r.size.x - rr, 0), Vector2(rr, r.size.y)), Rect2(ts.x - cap_r, 0, cap_r, ts.y))
+
+func _art_draw() -> bool:
+	var sn := _set_name()
+	if not HudArt.META.has(sn) or _piece(sn, "bar") == null:
+		return false
+	var md: Dictionary = HudArt.META[sn]
+	var w := size.x
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# everything below is laid out for the hero (left); the foe is mirrored whole
+	if flip:
+		draw_set_transform(Vector2(w, 0), 0.0, Vector2(-1, 1))
+	# portrait: the face first, the frame (with a see-through opening) over it
+	var pt := _piece(sn, "portrait")
+	var ph := 74.0
+	var pk := ph / pt.get_size().y
+	var pw := pt.get_size().x * pk
+	var hole: Array = md["portrait"]["hole"]
+	var hc := Vector2(float(hole[0]) + float(hole[2]) * 0.5, float(hole[1]) + float(hole[3]) * 0.5) * pk
+	var hr := minf(float(hole[2]), float(hole[3])) * 0.5 * pk
+	draw_circle(hc, hr + 2.0, Color("#1a1410"))
+	_face(hc, hr + 1.0)
+	draw_texture_rect(pt, Rect2(0, 0, pw, ph), false)
+	# health bar to the right of the portrait
+	var bx := pw * 0.82
+	var bt := _piece(sn, "bar")
+	var bh := 30.0
+	var bk := bh / bt.get_size().y
+	var br := Rect2(bx, 6, w - bx - 2, bh)
+	var inn: Array = md["bar"]["in"]
+	var cap_l := float(inn[0]) + 10.0
+	var cap_r := bt.get_size().x - float(inn[0]) - float(inn[2]) + 10.0
+	# the spear runs behind the bars
+	var sp := _piece(sn, "spear")
+	if sp != null:
+		var sh := 12.0
+		draw_texture_rect(sp, Rect2(bx + 4, br.end.y - 2, w - bx - 8, sh), false)
+	_three(bt, br, cap_l, cap_r)
+	var ir := Rect2(br.position.x + float(inn[0]) * bk, br.position.y + float(inn[1]) * bk,
+		br.size.x - (bt.get_size().x - float(inn[2])) * bk, float(inn[3]) * bk)
+	var f := clampf(float(hp) / float(hp_max), 0.0, 1.0)
+	var ft := _piece(sn, "fill")
+	if f > 0.0 and ft != null:
+		var fw := maxf(2.0, ir.size.x * f)
+		var fts := ft.get_size()
+		var fcap := minf(10.0, fts.x * 0.1)
+		var fr := Rect2(ir.position, Vector2(fw, ir.size.y))
+		if fw > fcap * 2.0 * ir.size.y / fts.y:
+			_three(ft, fr, fcap, fcap)
+		else:
+			draw_texture_rect(ft, fr, false)
+	# energy (streak) counter under the bar, a lit gem in each filled slot
+	var et := _piece(sn, "energy")
+	var eh := 22.0
+	var ek := eh / et.get_size().y
+	var ew := et.get_size().x * ek
+	var ep := Vector2(bx + 6, br.end.y + (12.0 if sp != null else 2.0))
+	draw_texture_rect(et, Rect2(ep, Vector2(ew, eh)), false)
+	var lit := _piece(sn, "lit")
+	var slots: Array = md["energy"]["slots"]
+	for i in mini(en, slots.size()):
+		var sr: Array = slots[i]
+		var r := Rect2(ep + Vector2(float(sr[0]), float(sr[1])) * ek, Vector2(float(sr[2]), float(sr[3])) * ek).grow(1.0)
+		draw_texture_rect(lit, r, false)
+	# the name plate under it all
+	var pl := _piece(sn, "plate")
+	var nfs := 15
+	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
+	var plh := 22.0
+	var plw := minf(w - bx, tw + 26.0)
+	var pp := Vector2(bx + 2, ep.y + eh + 3)
+	var pls := pl.get_size()
+	_three(pl, Rect2(pp, Vector2(plw, plh)), pls.y * 0.5, pls.y * 0.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# text is drawn unmirrored
+	_text(ir.position.x, ir.position.y + ir.size.y * 0.5 + 5.0, ir.size.x, "%d / %d" % [hp, hp_max], 13, Color.WHITE, true)
+	_text(pp.x + 13.0, pp.y + 16.0, plw - 26.0, title, nfs, Color("#fff1cf"), true)
+	return true
+
+## The face in a circle (the drawing may be mirrored by the caller's transform).
+func _face(c: Vector2, r: float) -> void:
+	if portrait == null:
+		return
+	var ts := portrait.get_size()
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 40:
+		var d := Vector2(cos(TAU * i / 40.0), sin(TAU * i / 40.0))
+		pts.append(c + d * r)
+		uvs.append((region.position + Vector2(d.x * 0.5 + 0.5, d.y * 0.5 + 0.5) * region.size) / ts)
+	draw_colored_polygon(pts, Color.WHITE, uvs, portrait)

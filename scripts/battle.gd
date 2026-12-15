@@ -21,6 +21,9 @@ var arena_mode := false
 var round_no := 1
 var wins_p := 0
 var wins_e := 0
+## Yahya (Dec 15): the portrait-made Arena pictures and the hero entrance
+## clips are off until he redraws them for landscape. true brings them back.
+const ARENA_ART := false
 var intro_on := false    # the hero's Arena entrance clip is playing
 var fight_at := 0.0       # the fighters may act from this time (intro / round banners)
 var _entry_said := false  # the hero's character said its battle entry line (VoiceLines)
@@ -455,7 +458,7 @@ func start(foe: Dictionary) -> void:
 	_entry_said = false
 	if arena_mode:
 		var hc := String(p["cls"])
-		if HeroIntro.has_intro(hc):
+		if ARENA_ART and HeroIntro.has_intro(hc):
 			# the hero's own entrance clip first, then the VS screen
 			fight_at = t + 9999.0
 			intro_on = true
@@ -985,12 +988,112 @@ func _arena_layer() -> Control:
 		arena_ui.draw.connect(_draw_arena_ui)
 	return arena_ui
 
+## Yahya's landscape Arena entrance (Gemini art): the gate opens on the
+## sand, the hero walks out of the light towards us, then the VS screen.
+const GATE_ART := "res://assets/art/ui/arena_gate.jpg"
+const GATE_T := 2.0
+func _gate_intro(lay: CanvasLayer, then: Callable) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var g := Control.new()
+	g.size = vs
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
+	lay.add_child(g)
+	var tex: Texture2D = load(GATE_ART)
+	var bg := TextureRect.new()
+	bg.texture = tex
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.size = vs
+	bg.pivot_offset = vs * 0.5
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.add_child(bg)
+	var hero := TextureRect.new()
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if hero_tex != null:
+		hero.texture = hero_tex
+		hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hero.stretch_mode = TextureRect.STRETCH_SCALE
+		var h1 := vs.y * 0.86
+		var w1 := h1 * float(hero_tex.get_width()) / float(hero_tex.get_height())
+		hero.size = Vector2(w1, h1)
+		hero.pivot_offset = Vector2(w1 * 0.5, h1)          # grow from the feet
+		hero.position = Vector2(vs.x * 0.5 - w1 * 0.5, vs.y * 0.68 - h1)  # feet in the gate
+		hero.scale = Vector2(0.28, 0.28)
+		hero.modulate = Color(0.25, 0.2, 0.15, 0.0)          # a dark shape in the light first
+	g.add_child(hero)
+	var done := false
+	var finish := func():
+		if done or not is_instance_valid(g):
+			return
+		done = true
+		var tf := create_tween()
+		tf.tween_property(g, "modulate:a", 0.0, 0.25)
+		tf.tween_callback(g.queue_free)
+		then.call()
+	g.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			finish.call())
+	Sfx.play("horn")
+	var tw := g.create_tween()
+	tw.set_parallel(true)
+	bg.scale = Vector2(1.08, 1.08)
+	tw.tween_property(bg, "scale", Vector2.ONE, GATE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero, "modulate:a", 1.0, 0.35)
+	tw.tween_property(hero, "modulate", Color.WHITE, GATE_T * 0.7).set_delay(0.2)
+	tw.tween_property(hero, "scale", Vector2.ONE, GATE_T * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(hero, "position:y", hero.position.y + vs.y * 0.3, GATE_T * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_interval(0.25)
+	tw.chain().tween_callback(finish)
+
+## What the VS screen shows for one fighter: picture, name, class, Power, Level.
+func _vs_info(u: Dictionary, hero: bool) -> Dictionary:
+	var pw: int
+	var lv: int
+	if hero and Data.S != null:
+		pw = Data.power()
+		lv = int(Data.S.get("lvl", 1))
+	else:
+		pw = int(u.get("max", u.get("hp", 0))) + int(u.get("atk", 0)) * 6 + int(u.get("def", 0)) * 4 + int(u.get("crit", 0)) * 5
+		lv = maxi(1, int(u.get("stage", 1)))
+	return {"name": String(u.get("name", "")), "cls": String(u.get("cls", "")),
+		"cls_name": String(Data.CL.get(String(u.get("cls", "")), {}).get("n", "")),
+		"tex": hero_tex if hero else foe_tex, "power": pw, "lvl": lv}
+
 func _arena_pips() -> void:
 	_arena_layer().queue_redraw()
 
 ## The VS intro: both names slide in from the sides, a big VS pops between.
 func _arena_intro() -> void:
-	if VsScreen.has_art():
+	var vsz := get_viewport().get_visible_rect().size
+	if vsz.x > vsz.y:
+		# landscape: the code-drawn VS screen with names, pictures, Power and
+		# Level meters (scripts/vs_land.gd), until Yahya's landscape art is in
+		fight_at = t + 9999.0
+		var ll := CanvasLayer.new()
+		ll.layer = 20
+		add_child(ll)
+		var vl2 := VsLand.new()
+		ll.add_child(vl2)
+		vl2.visible = false
+		var show_vs := func():
+			if is_instance_valid(vl2):
+				vl2.visible = true
+				vl2.setup(_vs_info(p, true), _vs_info(e, false), font)
+		if ResourceLoader.exists(GATE_ART):
+			_gate_intro(ll, show_vs)
+		else:
+			show_vs.call()
+		vl2.done.connect(func():
+			ll.queue_free()
+			if not active or not arena_mode:
+				return
+			fight_at = t + 1.3
+			_banner("ROUND 1", Color("#fff1cf"), 0.35)
+			await get_tree().create_timer(0.5).timeout
+			if active and arena_mode and round_no == 1:
+				_banner("FIGHT!", Color("#ffd24a"), 0.5))
+		return
+	if ARENA_ART and VsScreen.has_art():
 		# Yahya's drawn VS screen: halves slam in, fighters and names, then the rounds
 		var vl := CanvasLayer.new()
 		vl.layer = 20
@@ -1164,15 +1267,17 @@ func _draw_arena_ui() -> void:
 		return
 	var vs := get_viewport().get_visible_rect().size
 	var cx := vs.x * 0.5
-	var y := 104.0
+	# landscape: right under the pause coin, clear of the tip line (Yahya)
+	var y := 66.0 if vs.x > vs.y else 104.0
 	var left := ROUND_T if t < fight_at else maxf(0.0, ROUND_T - (t - fight_at))
 	var txt := "%d" % int(ceil(left))
 	var col := Color("#ff6a5a") if left <= 10.0 else Color("#fff1cf")
-	arena_ui.draw_string_outline(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, 6, Color("#0b0e14"))
-	arena_ui.draw_string(font, Vector2(cx - 40, y + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 20, col)
+	var tfs := 24 if vs.x > vs.y else 20
+	arena_ui.draw_string_outline(font, Vector2(cx - 40, y + 18), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, tfs, 6, Color("#0b0e14"))
+	arena_ui.draw_string(font, Vector2(cx - 40, y + 18), txt, HORIZONTAL_ALIGNMENT_CENTER, 80, tfs, col)
 	for i in ROUNDS_TO_WIN:
-		var lp := Vector2(cx - 26 - i * 12, y + 10)
-		var rp := Vector2(cx + 26 + i * 12, y + 10)
+		var lp := Vector2(cx - 30 - i * 12, y + 10)
+		var rp := Vector2(cx + 30 + i * 12, y + 10)
 		arena_ui.draw_circle(lp, 4.5, Color("#0b0e14"))
 		arena_ui.draw_circle(rp, 4.5, Color("#0b0e14"))
 		arena_ui.draw_circle(lp, 3.2, Color("#ffd24a") if wins_p > i else Color("#4a3a2a"))
@@ -3038,15 +3143,15 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 		# pure numbers use Yahya's drawn digit sprites (assets/art/fx/digits.png)
 		if style == "":
 			style = "crit" if big and txt.ends_with("!") else ("heal" if txt.begins_with("+") else "normal")
-		l = _digits(txt, style, 3.0 if style == "crit" else (2.7 if big else 2.5))
+		l = _digits(txt, style, (3.0 if style == "crit" else (2.7 if big else 2.5)) * _fk())
 	elif _letters_ok(txt):
 		# words use Yahya's drawn letters (assets/art/fx/letters.png), tinted
-		l = _letters(txt, col, 1.8 if big else 1.6)
+		l = _letters(txt, col, (1.8 if big else 1.6) * _fk())
 	else:
 		var lb := Label.new()
 		lb.text = txt
 		lb.add_theme_font_override("font", font)
-		lb.add_theme_font_size_override("font_size", (36 if big else 32) if _has_digit(txt) else (26 if big else 20))
+		lb.add_theme_font_size_override("font_size", int(((36 if big else 32) if _has_digit(txt) else (26 if big else 20)) * _fk()))
 		lb.add_theme_color_override("font_color", col)
 		lb.add_theme_color_override("font_outline_color", Color("#0b0e14"))
 		lb.add_theme_constant_override("outline_size", 7)
@@ -3058,7 +3163,7 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 	hold.add_child(l)
 	var words := not _has_digit(txt)
 	var side := -float(u.get("face", 1.0))
-	hold.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), (pos.y - 36 * pos.z) * PS)
+	hold.position = Vector2((pos.x - scroll) * PS - 30 + randf_range(-6, 6), maxf((pos.y - 36 * pos.z) * PS, _float_top()))
 	if words:
 		# one line of words at a time over each fighter (Yahya): a new one clears the last
 		var key := "fl_" + String(u["side"])
@@ -3149,14 +3254,14 @@ func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
 			ow.tween_callback(oc.queue_free)
 	var group: Array = []
-	var head := Vector2((pos.x - scroll) * PS, (pos.y - 36 * pos.z) * PS - 16.0)
+	var head := Vector2((pos.x - scroll) * PS, maxf((pos.y - 36 * pos.z) * PS - 16.0, _float_top() + 14.0))
 	var vw := get_viewport_rect().size.x
 	var i := 0
 	for w in txt.split(" ", false):
-		var box := _letters(String(w), col, 1.55 if big else 1.35)
+		var box := _letters(String(w), col, (1.55 if big else 1.35) * _fk())
 		var bw := box.custom_minimum_size.x
 		# later words start a step higher so they never run into the one before
-		var y0 := head.y - 15.0 * i
+		var y0 := head.y - 15.0 * _fk() * i
 		var hold := Control.new()
 		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hold.add_child(box)
@@ -3181,6 +3286,17 @@ func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 		group.append(hold)
 		i += 1
 	set_meta(key, group)
+
+## Floating words and numbers grow with the screen so they keep their size in
+## landscape (Yahya): 1.0 at the 405 px tall base, up to 1.35.
+func _fk() -> float:
+	return clampf(get_viewport_rect().size.y / 405.0, 1.0, 1.35)
+
+## The highest a floating line may start: under the health frames and the tip
+## line, so nothing pops up hidden behind the HUD.
+func _float_top() -> float:
+	var vs := get_viewport_rect().size
+	return 150.0 if vs.x > vs.y else 0.0
 
 func _digit_txt(txt: String) -> bool:
 	var body := txt.trim_prefix("+").trim_suffix("!")
