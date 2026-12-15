@@ -141,6 +141,17 @@ func play(name: String) -> void:
 	pl.volume_db = db
 	pl.play()
 
+## Play a loaded sound once (a button's own MP3 from the Rig Editor's Buttons page).
+func play_stream(st: AudioStream, db := 0.0) -> void:
+	if not Data.sound_on or st == null:
+		return
+	var pl: AudioStreamPlayer = players[idx]
+	idx = (idx + 1) % players.size()
+	pl.stream = st
+	pl.pitch_scale = 1.0
+	pl.volume_db = db
+	pl.play()
+
 # ---------------- music ----------------
 ## Looping background tracks in assets/music (made with Higgsfield / ElevenLabs Music,
 ## loop seams crossfaded): title, village, map, duel, boss. Short stingers victory/defeat
