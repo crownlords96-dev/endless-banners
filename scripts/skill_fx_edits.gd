@@ -122,5 +122,33 @@ const F := {
 				"y": 0.0
 			}
 		}
+	},
+	"foe_saladin": {
+		"storm_lance": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_saladin/storm_lance_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_saladin/storm_lance_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_saladin/storm_lance_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		}
 	}
 }
