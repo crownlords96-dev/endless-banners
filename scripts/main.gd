@@ -94,6 +94,11 @@ func _ready() -> void:
 	set_view("title")
 	v_title()
 	var args := OS.get_cmdline_user_args()
+	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
+	# (name, civilization, commander, weapon). Once a hero exists every launch
+	# opens straight on the lobby; test runs keep starting on the title.
+	if Data.S != null and not _dev_run(args):
+		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
 	elif "--moves" in args:
@@ -158,6 +163,13 @@ func _ready() -> void:
 		_moves_lesson_shots()
 	elif not "--no-intro" in args:
 		add_child(load("res://scripts/intro.gd").new())
+
+## True when the game was started by a test or screenshot flag (anything but --no-intro).
+func _dev_run(args: PackedStringArray) -> bool:
+	for a in args:
+		if a.begins_with("--") and a != "--no-intro":
+			return true
+	return false
 
 # ================= styles =================
 # Glass UI palette: older colours used across the screens map onto it here,
@@ -1256,13 +1268,13 @@ func render_hud() -> void:
 	if Data.S["inv"].size() >= Data.PACKMAX:
 		_badge(bag)
 	r1.add_child(bag)
-	var gear := ButtonFx.style(btn("", _go_menu, "alt"), "flip") as Button
+	var gear := ButtonFx.style(btn("", v_settings, "alt"), "flip") as Button
 	_bare(gear)  # Yahya's gear-and-scroll icon, no panel behind it
 	gear.icon = tex("res://assets/icons/menu.png")
 	gear.expand_icon = true
 	gear.custom_minimum_size = Vector2(44, 44)
 	gear.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	gear.tooltip_text = "Menu"
+	gear.tooltip_text = "Settings"
 	r1.add_child(gear)
 	top.add_child(r1)
 	# stage banner: Yahya's crowned parchment plaque, text written on the parchment
@@ -2081,6 +2093,13 @@ func v_settings() -> void:
 	r1.add_child(btn("Move buttons", v_ctrl_edit, "alt"))
 	r1.add_child(btn("Reset layout", _reset_ctrl, "alt"))
 	add(r1)
+	if Data.S != null and view == "hub" and not battle_paused:
+		# the title is gone for returning players: its extras live here now
+		add(head("Game", 16))
+		var rg := row()
+		rg.add_child(btn("How to play", v_help, "alt"))
+		rg.add_child(btn("New hero", _ask_new, "alt"))
+		add(rg)
 	var r2 := row()
 	r2.add_child(btn("Done", _settings_done))
 	add(r2)
@@ -2222,7 +2241,7 @@ func _ask_new() -> void:
 	add(lbl("This replaces %s and all progress." % Data.S["name"], 16, DIM))
 	var r := row()
 	r.add_child(btn("Yes, start over", _new_confirmed))
-	r.add_child(btn("Cancel", v_title, "alt"))
+	r.add_child(btn("Cancel", v_settings if view == "hub" else v_title, "alt"))
 	add(r)
 
 const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab."
@@ -2263,7 +2282,8 @@ func v_create(step := -1) -> void:
 		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
 		r.add_child(_cr_btn("Begin the journey", _start_game))
-	r.add_child(_cr_btn("Back", v_title if cr_step == 0 else v_create.bind(cr_step - 1)))
+	var back0: Callable = v_settings if view == "hub" else v_title  # "New hero" from the lobby goes back there
+	r.add_child(_cr_btn("Back", back0 if cr_step == 0 else v_create.bind(cr_step - 1)))
 	add(r)
 
 ## Yahya's crowned red ribbon (Gemini art, assets/art/ui/title_ribbon.png) under the window title.
@@ -7551,10 +7571,6 @@ func v_chat() -> void:
 
 func v_profile() -> void:
 	social.v_edit()
-
-func _go_menu() -> void:
-	set_view("title")
-	v_title()
 
 func _open_bag() -> void:
 	sel = ""
