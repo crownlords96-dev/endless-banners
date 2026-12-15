@@ -113,6 +113,8 @@ func _ready() -> void:
 		_fx_frames()
 	elif "--wound-frames" in args:
 		_wound_frames(args)
+	elif "--ui-try" in args:
+		_ui_try(args)
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -898,22 +900,8 @@ func clear(c: Node) -> void:
 var lobby_menu: Control = null
 var lobby_stage: Control = null
 
-const LOBBY_MENU := [
-	# [icon, label, callable name]  labels are what the lessons look for
-	["res://assets/icons/hero_tab.png", "Hero", "v_hero"],
-	["res://assets/icons/smith_tab.png", "Smith", "_open_smith"],
-	["res://assets/icons/shop_tab.png", "Shop", "_open_shop"],
-	["res://assets/icons/skill_tree.png", "Skills", "v_skills"],
-	["res://assets/icons/armory.png", "Armory", "v_armory"],
-	["res://assets/icons/daily.png", "Daily", "v_quests"],
-	["res://assets/icons/map.png", "Map", "v_map"],
-	["res://assets/icons/pvp_tab.png", "Road", "v_board"],
-	["res://assets/icons/arena.png", "Arena", "v_arena"],
-	["res://assets/icons/event.png", "Event", "v_quests"],
-	["res://assets/icons/store.png", "Store", "_open_treasury"],
-	["res://assets/icons/style.png", "Style", "v_wardrobe"],
-	["res://assets/icons/chat_side.png", "Chat", "v_chat"],
-]
+## the lobby menu list lives in UiCfg (the Rig Editor's Buttons page previews it)
+const LOBBY_MENU := UiCfg.LOBBY_MENU
 
 func render_lobby() -> void:
 	if lobby == null:
@@ -1122,13 +1110,14 @@ func _lobby_menu() -> Control:
 	m.anchor_right = 1.0
 	m.anchor_top = 1.0
 	m.anchor_bottom = 1.0
-	m.offset_left = -10 - 236
-	m.offset_right = -10
-	m.offset_bottom = -10
+	var pnl := UiCfg.panel("lobby")
+	m.offset_left = -10 - int(pnl.get("w", 236)) + int(pnl.get("dx", 0))
+	m.offset_right = -10 + int(pnl.get("dx", 0))
+	m.offset_bottom = -10 + int(pnl.get("dy", 0))
 	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	m.add_theme_constant_override("separation", 5)
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = clampi(int(pnl.get("cols", 2)), 1, 4)
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 4)
 	m.add_child(g)
@@ -1150,7 +1139,9 @@ func _lobby_menu() -> Control:
 					continue
 				badge = Meta.shards() >= Meta.SHARD_GEM
 			"Chat": badge = Social.dm_unread() > 0
-		g.add_child(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge))
+		if UiCfg.hidden("lobby", label):
+			continue
+		g.add_child(UiCfg.apply(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge), "lobby", label))
 	# the big gold Battle button (the reference's READY)
 	var f: Dictionary = Data.S["foe"]
 	var nx := lbl(("BOSS: " if f["boss"] else "Next: ") + String(f["name"]), 12, Color("#ffb08a") if f["boss"] else Color("#fbe9c4"), F_BODY, false)
@@ -1160,51 +1151,18 @@ func _lobby_menu() -> Control:
 	nx.clip_text = true
 	m.add_child(nx)
 	var start := Button.new()
-	start.text = "BATTLE"
-	start.add_theme_font_override("font", F_HEAD_B)
-	start.add_theme_font_size_override("font_size", 28)
-	start.add_theme_color_override("font_color", Color.WHITE)
-	start.add_theme_color_override("font_hover_color", Color.WHITE)
-	start.add_theme_color_override("font_outline_color", Color("#7a4a00"))
-	start.add_theme_constant_override("outline_size", 7)
-	var ys := _plate("btn_plate_lit", 24, 18)
-	for k in ["normal", "focus", "hover"]:
-		start.add_theme_stylebox_override(k, ys)
-	start.add_theme_stylebox_override("pressed", _plate("btn_plate_pressed", 24, 18))
-	start.custom_minimum_size = Vector2(0, 52)
+	UiCfg.battle_look(start, F_HEAD_B)
 	start.add_child(GOLD_SHINE.new())
 	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else "glow")
 	start.pressed.connect(_on_btn.bind(start_battle))
-	m.add_child(start)
+	# Battle can be restyled but never hidden: it is the way into the game
+	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
 	return m
 
 ## One gold menu button: icon on the left, its name beside it.
 func _lobby_btn(icon: String, text: String, cb: Callable, badge := false) -> Button:
 	var b := Button.new()
-	b.icon = tex(icon)
-	b.expand_icon = true
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.text = text
-	b.add_theme_constant_override("icon_max_width", 24)
-	b.add_theme_constant_override("h_separation", 6)
-	b.add_theme_font_override("font", F_HEAD_S)
-	b.add_theme_font_size_override("font_size", 16)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, Color.WHITE)
-	b.add_theme_color_override("font_outline_color", Color("#6a3c00"))
-	b.add_theme_constant_override("outline_size", 5)
-	var n := _plate("btn_plate_lit", 24, 18)
-	n.content_margin_left = 10
-	n.content_margin_top = 2
-	n.content_margin_bottom = 4
-	var p := _plate("btn_plate_pressed", 24, 18)
-	p.content_margin_left = 10
-	for k in ["normal", "focus", "hover"]:
-		b.add_theme_stylebox_override(k, n)
-	b.add_theme_stylebox_override("pressed", p)
-	b.custom_minimum_size = Vector2(115, 31)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiCfg.lobby_look(b, icon, text, F_HEAD_S)
 	ButtonFx.style(b, "wiggle", "bob" if badge else "")
 	b.pressed.connect(_on_btn.bind(cb))
 	if badge:
@@ -2133,11 +2091,11 @@ func v_settings() -> void:
 	begin_win(false)
 	add(head("Settings"))
 	var r0 := row()
-	r0.add_child(btn("Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt"))
-	r0.add_child(btn("Vibration: " + ("On" if Data.vib_on else "Off"), _settings_vib, "alt"))
+	_set_btn(r0, "sound", "Sound: " + ("On" if Data.sound_on else "Off"), _settings_sound, "alt")
+	_set_btn(r0, "vib", "Vibration: " + ("On" if Data.vib_on else "Off"), _settings_vib, "alt")
 	add(r0)
 	var rs := row()
-	rs.add_child(btn("Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt"))
+	_set_btn(rs, "stats", "Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt")
 	add(rs)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
@@ -2145,9 +2103,9 @@ func v_settings() -> void:
 	if not (Data.ctrl.get("pos", {}) as Dictionary).is_empty():
 		add(lbl("You have moved some buttons.", 14, DIM))
 	var r1 := row()
-	r1.add_child(btn("Swap left and right", _swap_ctrl))
-	r1.add_child(btn("Move buttons", v_ctrl_edit, "alt"))
-	r1.add_child(btn("Reset layout", _reset_ctrl, "alt"))
+	_set_btn(r1, "swap", "Swap left and right", _swap_ctrl)
+	_set_btn(r1, "move", "Move buttons", v_ctrl_edit, "alt")
+	_set_btn(r1, "reset", "Reset layout", _reset_ctrl, "alt")
 	add(r1)
 	if Data.S != null and view == "hub" and not battle_paused:
 		# the title is gone for returning players: its extras live here now
@@ -2157,8 +2115,14 @@ func v_settings() -> void:
 		rg.add_child(btn("New hero", _ask_new, "alt"))
 		add(rg)
 	var r2 := row()
-	r2.add_child(btn("Done", _settings_done))
+	r2.add_child(UiCfg.apply(btn(UiCfg.text("settings", "done", "Done"), _settings_done), "settings", "done", false))
 	add(r2)
+
+## One Settings button with Yahya's changes from the Rig Editor's Buttons page.
+func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red") -> void:
+	if UiCfg.hidden("settings", key):
+		return
+	r.add_child(UiCfg.apply(btn(UiCfg.text("settings", key, text), cb, kind), "settings", key, false))
 
 func _settings_sound() -> void:
 	toggle_sound()
@@ -7921,7 +7885,7 @@ func _tap_ok(cb: Callable) -> void:
 func _on_btn(cb: Callable) -> void:
 	if touch_scroll != null and touch_scroll.just_dragged():
 		return
-	Sfx.play("click")
+	UiCfg.click()  # the button's own sound from the Buttons page, else the click
 	cb.call()
 
 func _on_play_games_changed() -> void:
@@ -7952,7 +7916,7 @@ func _pick_class(k: String) -> void:
 
 func _on_cell(id: String, cb: Callable) -> void:
 	sel = id
-	Sfx.play("click")
+	UiCfg.click()  # the button's own sound from the Buttons page, else the click
 	cb.call()
 
 func _equip_from_bag(id: String) -> void:
@@ -8843,6 +8807,32 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
+## lobby (and the Settings window) with the new buttons. Without a hero it makes
+## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
+func _ui_try(args: PackedStringArray) -> void:
+	await get_tree().create_timer(0.3).timeout
+	if Data.S == null:
+		Data.wipe()
+		pick_cls = "knight"
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		Data.S["tut"] = true
+		for k in LESSON_FLAGS:
+			Data.S[k] = true
+		await get_tree().create_timer(0.5).timeout
+		close_win()
+	else:
+		_continue()
+	await get_tree().create_timer(0.6).timeout
+	if "settings" in args:
+		v_settings()
+		await get_tree().create_timer(0.6).timeout
+	if "shot" in args:
+		await _shot("ui_try_" + ("settings" if "settings" in args else "lobby"), true)
+		get_tree().quit()
 
 ## Every store button and tag, numbered with its size, for art swaps
 ## (user://store_shots/buttons.png). godot --path . -- --buttons
