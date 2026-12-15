@@ -175,6 +175,14 @@ func _ready() -> void:
 		ve.host = self
 		add_child(ve))
 	box.add_child(vo)
+	# Pages: daily rewards window, level-up page, level bar (tools/page_editor.gd)
+	var pgs := Button.new()
+	pgs.text = "Pages (daily, level up, level bar)..."
+	pgs.pressed.connect(func():
+		var pe: Window = load("res://tools/page_editor.gd").new()
+		pe.host = self
+		add_child(pe))
+	box.add_child(pgs)
 	# Skill effects: picture strips (fire, sparks...) for each move (tools/skill_fx_editor.gd)
 	var sfx := Button.new()
 	sfx.text = "Skill effects..."
@@ -900,7 +908,8 @@ func _upload_work(proj: String) -> String:
 			"scripts/skill_fx_edits.gd", "assets/art/fx/chars",
 			"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 			"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
-			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/backdrop_edits.gd", "assets/art/backdrops"]:
+			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
+			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
