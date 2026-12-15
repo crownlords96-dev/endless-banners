@@ -5,6 +5,7 @@ extends RefCounted
 ## when the move is used. Attached in the Rig Editor's "Voice lines..." page
 ## (tools/voice_editor.gd) and saved in scripts/voice_edits.gd:
 ##   V = {who: {"chance": 40, "cd": 10, "db": 0, "lines": {"entry": {"f": file, "t": words},
+##              "entry_2": {...}, "entry_3": {...},   (more entry lines: one is picked at random)
 ##              <move id>: {"f": file, "t": words}}}}
 ## who  = a commander's rig id ("foe_saladin") or a champion id ("ashkar")
 ## f    = res://assets/voice/chars/<who>/<key>.mp3 ("" = not recorded yet)
@@ -84,10 +85,23 @@ static func entry() -> bool:
 static func move(id: String) -> bool:
 	return say(who(), id, false)
 
+## One of the character's recorded entry lines (entry, entry_2, entry_3...), at random.
+static func _random_entry(w: String) -> Dictionary:
+	var pool: Array = []
+	var ls = cfg(w).get("lines", {})
+	if ls is Dictionary:
+		for k in ls:
+			var l = ls[k]
+			if (String(k) == "entry" or String(k).begins_with("entry_")) and l is Dictionary and String(l.get("f", "")) != "":
+				pool.append(l)
+	return pool.pick_random() if not pool.is_empty() else {}
+
 static func say(w: String, key: String, always: bool) -> bool:
 	if w == "":
 		return false
 	var l := line(w, key)
+	if key == "entry":
+		l = _random_entry(w)
 	if String(l.get("f", "")) == "":
 		return false
 	var c := cfg(w)
