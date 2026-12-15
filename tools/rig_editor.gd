@@ -140,6 +140,17 @@ func _ready() -> void:
 		add_child(d)
 		d.popup_centered(Vector2i(900, 600)))
 	box.add_child(repl)
+	# pictures: the character's display picture, and new profile pictures for players
+	var disp := Button.new()
+	disp.text = "Display picture..."
+	disp.tooltip_text = "The picture shown for this character on its card (civilization and commander pick)."
+	disp.pressed.connect(func(): _pick_picture(func(f): _run_tool("add_picture.py", ["display", rid, f])))
+	box.add_child(disp)
+	var prof := Button.new()
+	prof.text = "Add profile picture..."
+	prof.tooltip_text = "A new picture players can choose for their profile."
+	prof.pressed.connect(func(): _pick_picture(func(f): _run_tool("add_picture.py", ["profile", f])))
+	box.add_child(prof)
 	# Weapons list: add weapons, set their type and effects (tools/weapon_editor.gd)
 	var wpn := Button.new()
 	wpn.text = "Weapons list..."
@@ -867,7 +878,7 @@ func _upload_work(proj: String) -> String:
 	if br == "main":  # never push main: put the work on its own branch for a PR
 		br = "rig/edits-" + Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
 		OS.execute(git, ["-C", proj, "switch", "-c", br], [], true)
-	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
+	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json", "scripts/profile_icons.gd", "assets/art/display", "assets/portraits/custom",
 		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
 		"scripts/voice_edits.gd", "assets/voice/chars"], [], true)
@@ -973,3 +984,16 @@ const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "Chi
 static func civs() -> Array:
 	var c = Data.get("CIVS")
 	return c if c is Array and not (c as Array).is_empty() else CIVS_FALLBACK
+
+
+func _pick_picture(done: Callable) -> void:
+	if _blocked():
+		return
+	var d := FileDialog.new()
+	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
+	d.use_native_dialog = true
+	d.file_selected.connect(done)
+	add_child(d)
+	d.popup_centered(Vector2i(900, 600))
