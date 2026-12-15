@@ -2433,9 +2433,12 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if Look.has_art(art):
+	var shown := Look.display_art(art)
+	if shown == null and Look.has_art(art):
+		shown = Look.unit_art(art)
+	if shown != null:
 		var tr := TextureRect.new()
-		tr.texture = Look.unit_art(art)
+		tr.texture = shown
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

@@ -119,7 +119,7 @@ func v_edit() -> void:
 	m.add(be)
 	# icons
 	m.add(m.head("Avatar", 18))
-	m.add(_picker(Social.ICONS, "icon"))
+	m.add(_picker(Social.icons(), "icon"))
 	m.add(m.head("Frame", 18))
 	m.add(_picker(Social.FRAMES, "frame"))
 	var r: HFlowContainer = m.row()
