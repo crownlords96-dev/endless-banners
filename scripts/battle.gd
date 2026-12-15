@@ -988,6 +988,63 @@ func _arena_layer() -> Control:
 		arena_ui.draw.connect(_draw_arena_ui)
 	return arena_ui
 
+## Yahya's landscape Arena entrance (Gemini art): the gate opens on the
+## sand, the hero walks out of the light towards us, then the VS screen.
+const GATE_ART := "res://assets/art/ui/arena_gate.jpg"
+const GATE_T := 2.0
+func _gate_intro(lay: CanvasLayer, then: Callable) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var g := Control.new()
+	g.size = vs
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
+	lay.add_child(g)
+	var tex: Texture2D = load(GATE_ART)
+	var bg := TextureRect.new()
+	bg.texture = tex
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.size = vs
+	bg.pivot_offset = vs * 0.5
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.add_child(bg)
+	var hero := TextureRect.new()
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if hero_tex != null:
+		hero.texture = hero_tex
+		hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hero.stretch_mode = TextureRect.STRETCH_SCALE
+		var h1 := vs.y * 0.86
+		var w1 := h1 * float(hero_tex.get_width()) / float(hero_tex.get_height())
+		hero.size = Vector2(w1, h1)
+		hero.pivot_offset = Vector2(w1 * 0.5, h1)          # grow from the feet
+		hero.position = Vector2(vs.x * 0.5 - w1 * 0.5, vs.y * 0.68 - h1)  # feet in the gate
+		hero.scale = Vector2(0.28, 0.28)
+		hero.modulate = Color(0.25, 0.2, 0.15, 0.0)          # a dark shape in the light first
+	g.add_child(hero)
+	var done := false
+	var finish := func():
+		if done or not is_instance_valid(g):
+			return
+		done = true
+		var tf := create_tween()
+		tf.tween_property(g, "modulate:a", 0.0, 0.25)
+		tf.tween_callback(g.queue_free)
+		then.call()
+	g.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			finish.call())
+	Sfx.play("horn")
+	var tw := g.create_tween()
+	tw.set_parallel(true)
+	bg.scale = Vector2(1.08, 1.08)
+	tw.tween_property(bg, "scale", Vector2.ONE, GATE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero, "modulate:a", 1.0, 0.35)
+	tw.tween_property(hero, "modulate", Color.WHITE, GATE_T * 0.7).set_delay(0.2)
+	tw.tween_property(hero, "scale", Vector2.ONE, GATE_T * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(hero, "position:y", hero.position.y + vs.y * 0.3, GATE_T * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_interval(0.25)
+	tw.chain().tween_callback(finish)
+
 ## What the VS screen shows for one fighter: picture, name, class, Power, Level.
 func _vs_info(u: Dictionary, hero: bool) -> Dictionary:
 	var pw: int
@@ -1017,7 +1074,15 @@ func _arena_intro() -> void:
 		add_child(ll)
 		var vl2 := VsLand.new()
 		ll.add_child(vl2)
-		vl2.setup(_vs_info(p, true), _vs_info(e, false), font)
+		vl2.visible = false
+		var show_vs := func():
+			if is_instance_valid(vl2):
+				vl2.visible = true
+				vl2.setup(_vs_info(p, true), _vs_info(e, false), font)
+		if ResourceLoader.exists(GATE_ART):
+			_gate_intro(ll, show_vs)
+		else:
+			show_vs.call()
 		vl2.done.connect(func():
 			ll.queue_free()
 			if not active or not arena_mode:

@@ -10,6 +10,12 @@ extends Control
 
 signal done
 
+const BG := "res://assets/art/ui/vs_land_bg.jpg"   # Yahya's Gemini VS art, 1280x720
+## places on that art, in 1920x1080 picture pixels (the art was made at that size)
+const ART := Vector2(1920, 1080)
+const PLATE := [Rect2(492, 834, 330, 58), Rect2(1097, 834, 330, 58)]
+const BARS := [[Rect2(549, 941, 259, 22), Rect2(549, 995, 259, 22)], [Rect2(1154, 941, 259, 22), Rect2(1154, 995, 259, 22)]]
+const EMBLEM := Rect2(755, 330, 410, 420)
 const LEN := 3.0          # seconds on screen before the fade
 const BLUE := Color("#1d3a66")
 const BLUE_D := Color("#0d1a33")
@@ -34,6 +40,9 @@ func setup(f_p: Dictionary, f_e: Dictionary, fnt: Font) -> void:
 	size = vs
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(_on_input)
+	if ResourceLoader.exists(BG):
+		_setup_art(vs, f_p, f_e)
+		return
 	var bg := ColorRect.new()
 	bg.color = Color("#07090e")
 	bg.size = vs
@@ -112,6 +121,163 @@ func setup(f_p: Dictionary, f_e: Dictionary, fnt: Font) -> void:
 	tw.chain().tween_property(_vs, "scale", Vector2.ONE, 0.22)
 	tw.chain().tween_interval(LEN - 1.2)
 	tw.chain().tween_callback(_finish)
+
+## Yahya's art: the picture fills the height, a dimmed stretched copy fills the
+## sides; names on the plates, Power and Level filling the two gold meters.
+func _setup_art(vs: Vector2, f_p: Dictionary, f_e: Dictionary) -> void:
+	var tex: Texture2D = load(BG)
+	var k := vs.y / ART.y
+	var off := Vector2((vs.x - ART.x * k) * 0.5, 0)
+	var A := func(r: Rect2) -> Rect2:
+		return Rect2(off + r.position * k, r.size * k)
+	var back := _pic(tex, Rect2(Vector2.ZERO, vs))
+	back.modulate = Color(0.8, 0.8, 0.82)
+	var stage := Control.new()   # everything that zooms in together
+	stage.size = vs
+	stage.pivot_offset = vs * 0.5
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stage)
+	back.reparent(stage)
+	_pic(tex, A.call(Rect2(Vector2.ZERO, ART))).reparent(stage)
+	# the fighters stand at the outer sides, in front of the art, behind the plates
+	var figs: Array[Control] = []
+	for side in [0, 1]:
+		var f: Dictionary = f_p if side == 0 else f_e
+		var t: Texture2D = f.get("tex")
+		var r := TextureRect.new()
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if t != null:
+			r.texture = t
+			r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			r.stretch_mode = TextureRect.STRETCH_SCALE
+			var left_edge := off.x + 440.0 * k   # the hero's plate starts here
+			var asp := float(t.get_width()) / float(t.get_height())
+			# narrow (16:9) screens: a little smaller so the fighter stays whole
+			var ph := minf(vs.y * 0.9, (left_edge + 120.0) / asp)
+			var pw := ph * asp
+			r.size = Vector2(pw, ph)
+			r.flip_h = side == 1
+			var cx := maxf(pw * 0.5 - 6.0, minf(vs.x * 0.15, left_edge - pw * 0.38))
+			if side == 1:
+				cx = vs.x - cx
+			r.position = Vector2(cx - pw * 0.5, vs.y - ph)
+		add_child(r)
+		figs.append(r)
+	# names, classes and the two meters on each side
+	var pwm := maxf(1.0, maxf(float(f_p.get("power", 1)), float(f_e.get("power", 1))))
+	var lvm := maxf(1.0, maxf(float(f_p.get("lvl", 1)), float(f_e.get("lvl", 1))))
+	var layer := Control.new()
+	layer.size = vs
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.modulate.a = 0.0
+	var fills: Array = []
+	for side in [0, 1]:
+		var f: Dictionary = f_p if side == 0 else f_e
+		var pr: Rect2 = A.call(PLATE[side])
+		var nfs := int(clampf(pr.size.y * 0.62, 14.0, 30.0))
+		var nm := String(f.get("name", ""))
+		while nfs > 12 and font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > pr.size.x - 12.0:
+			nfs -= 1
+		var nl := _label(nm, nfs, Color("#fff1cf"), HORIZONTAL_ALIGNMENT_CENTER)
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nl.position = pr.position
+		nl.size = pr.size
+		layer.add_child(nl)
+		var cfs := int(clampf(pr.size.y * 0.5, 13.0, 22.0))
+		var cl := _label(String(f.get("cls_name", "")).to_upper(), cfs, Color("#cfe6ff") if side == 0 else Color("#ffd9c0"), HORIZONTAL_ALIGNMENT_CENTER)
+		cl.position = Vector2(pr.position.x, pr.position.y - pr.size.y * 1.15)
+		cl.size = Vector2(pr.size.x, pr.size.y * 0.7)
+		layer.add_child(cl)
+		var rows := [[float(f.get("power", 0)) / pwm, "POWER %d" % int(f.get("power", 0)), Color("#f2b03a"), Color("#ffe08a")],
+			[float(f.get("lvl", 1)) / lvm, "LEVEL %d" % int(f.get("lvl", 1)), Color("#4fb3ff"), Color("#bfe6ff")]]
+		for i in 2:
+			var br: Rect2 = A.call(BARS[side][i])
+			var row: Array = rows[i]
+			var full := br.size.x * clampf(float(row[0]), 0.06, 1.0)
+			var fill := ColorRect.new()
+			fill.color = row[2]
+			fill.size = Vector2(0.0, br.size.y)
+			fill.position = br.position if side == 0 else Vector2(br.end.x, br.position.y)
+			fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.add_child(fill)
+			var shine := ColorRect.new()
+			shine.color = row[3]
+			shine.size = Vector2(0.0, maxf(2.0, br.size.y * 0.25))
+			shine.position = fill.position
+			shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.add_child(shine)
+			fills.append([fill, shine, full, side == 1, br])
+			var vl := _label(String(row[1]), int(clampf(br.size.y * 1.15, 12.0, 18.0)), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+			vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			vl.position = br.position + Vector2(0, -4)
+			vl.size = br.size + Vector2(0, 8)
+			layer.add_child(vl)
+	add_child(layer)
+	# the emblem again, on top, so it can pop
+	var at := AtlasTexture.new()
+	at.atlas = tex
+	var tk := float(tex.get_width()) / ART.x
+	at.region = Rect2(EMBLEM.position * tk, EMBLEM.size * tk)
+	var em := _pic(at, A.call(EMBLEM))
+	em.pivot_offset = em.size * 0.5
+	_flash = ColorRect.new()
+	_flash.color = Color(1.0, 0.95, 0.75, 0.0)
+	_flash.size = vs
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flash)
+	# the timeline: art zooms in, flash, fighters slide in, emblem pops, meters fill, hold, fade
+	var tw := create_tween()
+	tw.set_parallel(true)
+	stage.scale = Vector2(1.15, 1.15)
+	stage.modulate.a = 0.0
+	em.modulate.a = 0.0
+	tw.tween_property(stage, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.tween_property(stage, "modulate:a", 1.0, 0.18)
+	tw.chain().tween_callback(func():
+		Sfx.play("crit")
+		_flash.color.a = 0.8
+		_shake(10.0))
+	tw.chain().set_parallel(true)
+	tw.tween_property(_flash, "color:a", 0.0, 0.35)
+	for i in figs.size():
+		var fg := figs[i]
+		var x0 := fg.position.x
+		fg.position.x += -vs.x * 0.3 if i == 0 else vs.x * 0.3
+		fg.modulate.a = 0.0
+		tw.tween_property(fg, "position:x", x0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(fg, "modulate:a", 1.0, 0.15)
+	em.scale = Vector2(1.8, 1.8)
+	tw.tween_property(em, "modulate:a", 1.0, 0.1)
+	tw.tween_property(em, "scale", Vector2.ONE, 0.3).set_delay(0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(layer, "modulate:a", 1.0, 0.25).set_delay(0.2)
+	for fl in fills:
+		var fill: ColorRect = fl[0]
+		var shine: ColorRect = fl[1]
+		var full: float = fl[2]
+		var right: bool = fl[3]
+		var br: Rect2 = fl[4]
+		tw.tween_method(func(q: float):
+			var wq := full * q
+			fill.size.x = wq
+			shine.size.x = wq
+			if right:
+				fill.position.x = br.end.x - wq
+				shine.position.x = fill.position.x, 0.0, 1.0, 0.6).set_delay(0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(em, "scale", Vector2(1.06, 1.06), 0.18)
+	tw.chain().tween_property(em, "scale", Vector2.ONE, 0.22)
+	tw.chain().tween_interval(LEN - 1.2)
+	tw.chain().tween_callback(_finish)
+
+func _pic(t: Texture2D, r: Rect2) -> TextureRect:
+	var p := TextureRect.new()
+	p.texture = t
+	p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	p.stretch_mode = TextureRect.STRETCH_SCALE
+	p.position = r.position
+	p.size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(p)
+	return p
 
 func _on_input(ev: InputEvent) -> void:
 	if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):

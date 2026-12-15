@@ -8007,11 +8007,11 @@ func _hud_shots() -> void:
 	close_win()
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
 	start_arena(Meta.ARENA_SIZE)
-	await get_tree().create_timer(0.45).timeout
-	await _shot("hud_2_vs_in", true)
-	await get_tree().create_timer(1.4).timeout
+	await get_tree().create_timer(1.0).timeout
+	await _shot("hud_2_gate", true)
+	await get_tree().create_timer(2.4).timeout
 	await _shot("hud_3_vs", true)
-	await get_tree().create_timer(1.9).timeout
+	await get_tree().create_timer(3.0).timeout
 	await _shot("hud_4_round", true)
 	await get_tree().create_timer(2.5).timeout
 	await _shot("hud_5_arena_fight", true)
