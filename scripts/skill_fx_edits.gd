@@ -1,0 +1,126 @@
+## Written by the Rig Editor's Skill effects page (tools/skill_fx_editor.gd). SkillFx
+## reads it: picture effects of each character's moves. Edit it there, not by hand.
+extends RefCounted
+
+const F := {
+	"foe_osman": {
+		"crescent_tide": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_osman/crescent_tide_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/crescent_tide_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"rising_fang": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_osman/rising_fang_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/rising_fang_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"riptide_spin": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/riptide_spin_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_osman/riptide_spin_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"static_edge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_osman/static_edge_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/static_edge_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"maelstrom_blade": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/maelstrom_blade_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_osman/maelstrom_blade_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"heaven_splitter": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/heaven_splitter_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_osman/heaven_splitter_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"azure_wrath": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_osman/azure_wrath_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		}
+	}
+}
