@@ -164,6 +164,14 @@ func _ready() -> void:
 		ve.host = self
 		add_child(ve))
 	box.add_child(vo)
+	# Skill effects: picture strips (fire, sparks...) for each move (tools/skill_fx_editor.gd)
+	var sfx := Button.new()
+	sfx.text = "Skill effects..."
+	sfx.pressed.connect(func():
+		var fe: Window = load("res://tools/skill_fx_editor.gd").new()
+		fe.host = self
+		add_child(fe))
+	box.add_child(sfx)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -867,7 +875,7 @@ func _upload_work(proj: String) -> String:
 	if br == "main":  # never push main: put the work on its own branch for a PR
 		br = "rig/edits-" + Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
 		OS.execute(git, ["-C", proj, "switch", "-c", br], [], true)
-	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
+	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json", "scripts/skill_fx_edits.gd", "assets/art/fx/chars",
 		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
 		"scripts/voice_edits.gd", "assets/voice/chars"], [], true)
