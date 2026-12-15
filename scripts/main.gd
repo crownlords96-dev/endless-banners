@@ -864,6 +864,12 @@ func render_lobby() -> void:
 			lobby_stage = null
 		return
 	# the leader keeps idling between refreshes: build the backdrop and stage once
+	# the chosen commander stands there (Yahya, Dec 15: Osman picked, Saladin showed)
+	var who := String(Data.S.get("cmdr", ""))
+	if who == "" or not Rig.has_rig(who):
+		who = "foe_saladin"
+	if lobby_stage != null and is_instance_valid(lobby_stage) and String(lobby_stage.get("rig_id")) != who:
+		lobby_stage = null
 	if lobby_stage == null or not is_instance_valid(lobby_stage):
 		clear(lobby)
 		var civ := String(Data.S.get("civ", "arabia"))
@@ -894,6 +900,7 @@ func render_lobby() -> void:
 			shade.draw_polygon(PackedVector2Array([Vector2(0, h - 60), Vector2(w, h - 60), Vector2(w, h), Vector2(0, h)]), PackedColorArray([cl, cl, tk, tk])))
 		lobby.add_child(shade)
 		var st := LOBBY_STAGE.new()
+		st.rig_id = who
 		st.anchor_left = 0.3
 		st.anchor_right = 0.66
 		st.anchor_top = 0.0
@@ -915,9 +922,13 @@ func render_lobby() -> void:
 		lvs.content_margin_left = 6
 		lvs.content_margin_right = 6
 		lvp.add_theme_stylebox_override("panel", lvs)
-		lvp.add_child(lbl("Arabia", 11, Color("#2a1608"), F_BODY, false))
+		var civ_n := civ.capitalize()
+		for c in Data.CIVS:
+			if String(c["id"]) == civ:
+				civ_n = String(c["n"])
+		lvp.add_child(lbl(civ_n, 11, Color("#2a1608"), F_BODY, false))
 		th.add_child(lvp)
-		th.add_child(lbl("Saladin", 14, Color("#fff1d0"), F_HEAD_S, false))
+		th.add_child(lbl(String(RigTweaks.T.get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
 		tag.add_child(th)
 		tag.anchor_left = 0.33
 		tag.anchor_right = 0.33
