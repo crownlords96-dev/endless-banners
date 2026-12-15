@@ -65,12 +65,20 @@ jobs:
             cp ~/.local/share/godot/app_userdata/Crown\ 96/shots/*.png ci/shots_${size}/ 2>/dev/null || true
           done
 
+      # The test APK must keep one signing key: Android refuses to install a build
+      # over an older one signed with another key.
+      - name: Keep the test APK signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Export Android debug APK
         continue-on-error: true
         run: |
           set -e
           mkdir -p build ~/.config/godot
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          [ -f debug.keystore ] || keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
           cat > ~/.config/godot/editor_settings-4.5.tres <<EOT
           [gd_resource type="EditorSettings" format=3]
           [resource]
