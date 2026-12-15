@@ -596,6 +596,8 @@ const REBIRTH_STAGE := 100  # stage that unlocks Rebirth
 
 var S = null  # the save, a Dictionary, or null when there is no hero yet
 var sound_on := true
+## True while the Rig Editor's page preview runs: the real save is never touched.
+var no_save := false
 var vib_on := true   # phone vibration on heavy blows (Settings)
 
 ## Short phone buzz for a heavy blow. Does nothing on desktop or when the
@@ -1273,7 +1275,7 @@ func sell(id: String) -> void:
 
 # ---------------- save ----------------
 func save_game() -> void:
-	if S == null:
+	if S == null or no_save:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
