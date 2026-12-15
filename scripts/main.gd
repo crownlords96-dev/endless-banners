@@ -8625,6 +8625,9 @@ func _move_frames() -> void:
 		_start_game()
 		await get_tree().process_frame
 		Data.S["lvl"] = 60
+		for a in OS.get_cmdline_user_args():   # "cmdr=foe_osman": play as that commander
+			if a.begins_with("cmdr="):
+				Data.S["cmdr"] = a.trim_prefix("cmdr=")
 		if not Data.S.has("owned"):
 			Data.S["owned"] = []
 		for sm in Moves.shop_for(cls):

@@ -1923,6 +1923,10 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 	a["el"] = String(mv.get("el", old_el))
 	cur_act = "move"
 	cam_actor = a
+	var fx_who := _fx_who(a)
+	var mid := String(mv["id"])
+	var feet := _upos(a)
+	_sheet("aura", fx_who, mid, Vector2(feet.x, feet.y), dir)
 	if kind == "charge" or kind == "twirl" or kind == "combo" or kind == "rush" or kind == "leap":
 		if kind == "charge":
 			await _charge_move(a, tg, mv, mult)
@@ -1996,7 +2000,10 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 		var tip := _tip(a)
 		var to := _rel_from(tip, tg)
 		var travel := 0.06
-		match kind:
+		_sheet("cast", fx_who, mid, tip, dir)
+		# Yahya's picture takes the place of the drawn swing (sky bolts and waves stay)
+		var drawn := kind if not (SkillFx.replaces(fx_who, mid) and kind in ["arc", "fan", "rise", "slam", "beam"]) else ""
+		match drawn:
 			"arc":
 				if _rig_of(a) != null:
 					_fx_at("crescent", tip + Vector2(-dir * 18.0 * sc, 0.0), {"pal": pal, "up": i % 2 == 1, "dir": dir, "faint": true})
@@ -2024,6 +2031,8 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			var r := _dmg(a, tg, mult, ig)
 			dealt += r["d"]
 			_impact(tg, r)
+			var tp := _upos(tg)
+			_sheet("hit", fx_who, mid, Vector2(tp.x, tp.y - 20.0 * tp.z), dir)
 			if r["d"] > 0 and mv.has("stun") and i == hits - 1:
 				_stun(tg, float(mv["stun"]))
 		else:
@@ -4078,3 +4087,15 @@ func _win_hit(b: String, z: float, hp: Vector3, f: float) -> void:
 			_fx_at("smoke", feet)
 			_fx_at("ring", feet, {"c": "#ffb347"})
 			_fx_at("burst", feet, {"c": "#ffb347"})
+
+
+## Picture effects (SkillFx): the player's character's strips for its moves.
+func _fx_who(a: Dictionary) -> String:
+	return VoiceLines.who() if String(a.get("side", "")) == "p" else ""
+
+func _sheet(slot: String, who: String, move: String, pos: Vector2, dir: float) -> void:
+	if who == "":
+		return
+	var d := SkillFx.slot(who, move, slot)
+	if not d.is_empty():
+		SkillFx.play(self, d, pos, _sc(), dir, 4)
