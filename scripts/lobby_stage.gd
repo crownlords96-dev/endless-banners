@@ -1,5 +1,5 @@
 extends Control
-## The lobby's leader (Yahya, Dec 15): Saladin's rig standing in his idle pose in the
+## The lobby's leader (Yahya, Dec 15): the chosen commander's rig (rig_id) standing in his idle pose in the
 ## middle of the lobby, a soft shadow under his feet and a warm glow behind him.
 
 var rig_id := "foe_saladin"

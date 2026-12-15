@@ -264,6 +264,12 @@ const BEARD_FIT := {
 static func _beard_fit() -> Dictionary:
 	return BEARD_FIT
 
+## the display picture Yahya set in the Rig Editor (Display picture...), or null
+static func display_art(id: String) -> Texture2D:
+	var p := "res://assets/art/display/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
+
 static func has_art(id: String) -> bool:
 	return ResourceLoader.exists(ART % id)
 

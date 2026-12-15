@@ -221,8 +221,13 @@ func req_text(req: Dictionary) -> String:
 		return "Clear stage %d" % int(req["best"])
 	return ""
 
+## the built-in pictures, then the ones Yahya added in the Rig Editor
+func icons() -> Array:
+	return ICONS + ProfileIcons.LIST
+
+
 func icon_def(id: String) -> Dictionary:
-	for d in ICONS:
+	for d in icons():
 		if d["id"] == id:
 			return d
 	return ICONS[0]
