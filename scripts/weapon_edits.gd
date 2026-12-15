@@ -22,6 +22,25 @@ const W := {
 			"icon": "res://assets/art/weapons_custom/new_sword.png",
 			"civ": "BYZANTIUM",
 			"uq": "overpower"
+		},
+		{
+			"id": "new_sword_2",
+			"cls": "infantry",
+			"n": "osman",
+			"civ": "ottomans",
+			"c": "#a06e29",
+			"st": {
+				"atk": 4,
+				"def": 2,
+				"guard": 1,
+				"gold": 1
+			},
+			"fx": "",
+			"fd": "",
+			"d": "Curved sabers (kilij / shamshir), composite recurve bows, lances, and round steel buckler shields (kalkan).",
+			"icon": "res://assets/art/weapons_custom/new_sword_2.png",
+			"uq": "bleed",
+			"mo": "flash"
 		}
 	],
 	"hide": [
