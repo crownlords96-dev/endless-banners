@@ -30,6 +30,16 @@ var dirty := false
 
 var rig_pick := OptionButton.new()
 var hurt_box := CheckBox.new()
+const UP_TEXT := "Save all + upload to GitHub"
+var up_btn := Button.new()
+var up_thread: Thread
+var up_t := 0.0
+var up_pr := ""  # the pull request link of the last upload
+var role_pick := OptionButton.new()
+var cls_pick := OptionButton.new()
+var civ_pick := OptionButton.new()
+var piv_box := CheckBox.new()
+var piv := Node2D.new()  # pivot dots drawn over the character
 var anim_pick := OptionButton.new()
 var part_list := ItemList.new()
 var info := Label.new()
@@ -95,6 +105,22 @@ func _ready() -> void:
 	hurt_box.text = "Show hurt look"
 	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
 	box.add_child(hurt_box)
+	var prow := HBoxContainer.new()
+	box.add_child(prow)
+	_lbl(prow, "Pivot:")
+	for pair in [["<", Vector2(-1, 0)], [">", Vector2(1, 0)], ["^", Vector2(0, -1)], ["v", Vector2(0, 1)], ["0", Vector2.ZERO]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var dv: Vector2 = pair[1]
+		b.pressed.connect(func(): _move_pivot(dv))
+		prow.add_child(b)
+	piv_box.text = "Show pivot points"
+	piv_box.toggled.connect(func(_on): piv.queue_redraw())
+	box.add_child(piv_box)
+	piv.z_index = 100
+	piv.draw.connect(_draw_pivots)
+	add_child(piv)
 	var swap := Button.new()
 	swap.text = "Swap front/back (selected part)"
 	swap.pressed.connect(_swap_pair)
@@ -114,6 +140,30 @@ func _ready() -> void:
 		add_child(d)
 		d.popup_centered(Vector2i(900, 600)))
 	box.add_child(repl)
+	# Weapons list: add weapons, set their type and effects (tools/weapon_editor.gd)
+	var wpn := Button.new()
+	wpn.text = "Weapons list..."
+	wpn.pressed.connect(func():
+		var we: Window = load("res://tools/weapon_editor.gd").new()
+		we.host = self
+		add_child(we))
+	box.add_child(wpn)
+	# Shop page: store cards, prices, GIF cards, new characters, buttons (tools/shop_editor.gd)
+	var shp := Button.new()
+	shp.text = "Shop page..."
+	shp.pressed.connect(func():
+		var se: Window = load("res://tools/shop_editor.gd").new()
+		se.host = self
+		add_child(se))
+	box.add_child(shp)
+	# Voice lines: MP3s a character says in battle, entry + per move (tools/voice_editor.gd)
+	var vo := Button.new()
+	vo.text = "Voice lines..."
+	vo.pressed.connect(func():
+		var ve: Window = load("res://tools/voice_editor.gd").new()
+		ve.host = self
+		add_child(ve))
+	box.add_child(vo)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -162,11 +212,35 @@ func _ready() -> void:
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
 	rbox.add_child(save_btn)
+	up_btn.text = UP_TEXT
+	up_btn.pressed.connect(_upload)
+	rbox.add_child(up_btn)
 	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
 	part_list.custom_minimum_size = Vector2(0, 420)
 	part_list.item_selected.connect(func(i): _select(part_list.get_item_text(i)))
 	part_list.gui_input.connect(_list_input)
 	rbox.add_child(part_list)
+	_lbl(rbox, "In the game")
+	var grow := HBoxContainer.new()
+	rbox.add_child(grow)
+	for r in ["Not in game", "Enemy", "Playable hero"]:
+		role_pick.add_item(r)
+	role_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	role_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(role_pick)
+	for c in Data.ORDER:
+		cls_pick.add_item(c)
+	cls_pick.item_selected.connect(func(_i): _set_game())
+	grow.add_child(cls_pick)
+	var crow := HBoxContainer.new()
+	rbox.add_child(crow)
+	_lbl(crow, "Civilization:")
+	civ_pick.add_item("None")
+	for c in civs():
+		civ_pick.add_item(String(c.get("n", c["id"])))
+	civ_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	civ_pick.item_selected.connect(func(_i): _set_game())
+	crow.add_child(civ_pick)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(info)
 	var reset := Button.new()
@@ -237,6 +311,15 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
 		if RigData.RIGS.has(want):
 			start = want
+			if FileAccess.file_exists("user://start_civ.txt"):
+				var civ := FileAccess.get_file_as_string("user://start_civ.txt").strip_edges()
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_civ.txt"))
+				if not tw.has(want):
+					tw[want] = {}
+				var g: Dictionary = tw[want].get("_game", {"role": "off", "cls": "knight"})
+				g["civ"] = civ
+				tw[want]["_game"] = g
+				_save()
 			if FileAccess.file_exists("user://start_hurt.txt"):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_hurt.txt"))
 				hurt_box.set_pressed_no_signal(true)
@@ -261,6 +344,7 @@ func _load(id: String) -> void:
 	Rig.editor_tw = tw
 	rig.build(id)
 	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
+	_show_game()
 	hurt_box.disabled = not Rig.has_hurt(id)
 	if hurt_box.disabled:
 		hurt_box.set_pressed_no_signal(false)
@@ -580,10 +664,13 @@ func _info() -> void:
 	info.text = s
 
 func _process(dt: float) -> void:
+	_upload_tick(dt)
+	if piv_box.button_pressed:
+		piv.queue_redraw()
 	if rig == null:
 		return
 	for n in base:
-		rig.parts[n]["at"] = base[n] + _off(n)
+		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
 		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
@@ -735,3 +822,154 @@ func _run_tool(script: String, args: Array) -> void:
 
 func status_note(t: String) -> void:
 	frame_lbl.text = t
+
+
+## each part turns around its pivot (the joint): a dot there, gold for the weapon grip
+func _draw_pivots() -> void:
+	if not piv_box.button_pressed or rig == null:
+		return
+	var font := ThemeDB.fallback_font
+	for n in rig.parts:
+		var spr: Sprite2D = rig.parts[n]["spr"]
+		if not spr.visible:
+			continue
+		var q := spr.global_position
+		var c := Color(1, 0.85, 0.2) if n == "weapon" else (Color(1, 0.3, 0.3) if n == sel else Color(0.3, 0.9, 1))
+		piv.draw_circle(q, 6 if n == "weapon" else 4, Color.BLACK)
+		piv.draw_circle(q, 4.5 if n == "weapon" else 3, c)
+		piv.draw_string_outline(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color.BLACK)
+		piv.draw_string(font, q + Vector2(7, -5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+
+
+## Save, then commit every character file and push this branch (never main).
+## The button spins while git works (in a thread, so the editor stays live), turns
+## green "Ready" when done, then goes back; pressing again meanwhile does nothing.
+func _upload() -> void:
+	if up_thread != null:
+		return
+	if dirty:
+		_save()
+	up_btn.disabled = true
+	up_t = 0.0
+	up_thread = Thread.new()
+	up_thread.start(_upload_work.bind(ProjectSettings.globalize_path("res://")))
+
+
+func _upload_work(proj: String) -> String:
+	var git := "C:/Program Files/Git/cmd/git.exe"
+	if not FileAccess.file_exists(git):
+		git = "git"
+	var out := []
+	OS.execute(git, ["-C", proj, "rev-parse", "--abbrev-ref", "HEAD"], out, true)
+	var br := "\n".join(out).strip_edges()
+	if br == "" or br == "HEAD":
+		return "Not uploaded: git is not ready. Ask Claude."
+	if br == "main":  # never push main: put the work on its own branch for a PR
+		br = "rig/edits-" + Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
+		OS.execute(git, ["-C", proj, "switch", "-c", br], [], true)
+	OS.execute(git, ["-C", proj, "add", "scripts/rig_tweaks.gd", "scripts/rig_data.gd", "tools/rig_specs_custom.json",
+		"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
+		"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
+		"scripts/voice_edits.gd", "assets/voice/chars"], [], true)
+	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
+		"commit", "-m", "Rig Editor: Yahya's edits"], [], true)
+	out = []
+	if OS.execute(git, ["-C", proj, "push", "-u", "origin", br], out, true) != 0:
+		return "Upload failed: " + "\n".join(out).right(160)
+	up_pr = "https://github.com/crownlords96-dev/endless-banners/pull/new/" + br
+	return ""
+
+
+func _upload_tick(dt: float) -> void:
+	if up_thread == null:
+		return
+	up_t += dt
+	if up_thread.is_alive():
+		up_btn.text = "%s  Uploading ..." % ["|", "/", "-", "\\"][int(up_t * 8.0) % 4]
+		return
+	var err: String = up_thread.wait_to_finish()
+	up_thread = null
+	if err != "":
+		up_btn.text = UP_TEXT
+		up_btn.disabled = false
+		status_note(err)
+		return
+	if up_pr != "":
+		DisplayServer.clipboard_set(up_pr)
+		OS.shell_open(up_pr)
+		status_note("Uploaded. Press Create pull request, then Merge.")
+	up_btn.text = "✓  Ready"
+	up_btn.add_theme_color_override("font_disabled_color", Color(0.4, 1, 0.45))
+	up_btn.modulate = Color(0.7, 1.4, 0.7)
+	await get_tree().create_timer(2.0).timeout
+	up_btn.remove_theme_color_override("font_disabled_color")
+	up_btn.modulate = Color.WHITE
+	up_btn.text = UP_TEXT
+	up_btn.disabled = false
+## "In the game": an enemy of a class (fights in battles of that class) or not used.
+## Heroes, leaders and the smith are fixed in the game's code.
+func _game_fixed() -> bool:
+	return rid.begins_with("hero_") or rid.begins_with("ldr_") or rid.begins_with("npc_")
+
+
+func _show_game() -> void:
+	var g: Dictionary = tw.get(rid, {}).get("_game", {})
+	var builtin_foe := rid.begins_with("foe_") and Data.ORDER.has(rid.substr(4))
+	var role := String(g.get("role", "enemy" if builtin_foe else "off"))
+	role_pick.select(["off", "enemy", "hero"].find(role) if role in ["off", "enemy", "hero"] else 0)
+	var cls := String(g.get("cls", rid.substr(4) if builtin_foe else "knight"))
+	cls_pick.select(maxi(Data.ORDER.find(cls), 0))
+	civ_pick.select(civs().map(func(c): return c["id"]).find(String(g.get("civ", ""))) + 1)
+	role_pick.disabled = _game_fixed()
+	cls_pick.disabled = _game_fixed() or builtin_foe
+
+
+func _set_game() -> void:
+	if not tw.has(rid):
+		tw[rid] = {}
+	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	if civ_pick.selected > 0:
+		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+	dirty = true
+	_info()
+
+
+## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
+func _pivot_d(n: String) -> Vector2:
+	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
+
+
+## move the selected part's pivot by d (Shift: 4 px); "0" puts it back
+func _move_pivot(d: Vector2) -> void:
+	if sel == "":
+		status_note("Click a part first.")
+		return
+	if Input.is_key_pressed(KEY_SHIFT):
+		d *= 4.0
+	if not tw.has(rid):
+		tw[rid] = {}
+	var pd: Dictionary = tw[rid].get("_pivot", {})
+	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
+	if v == Vector2.ZERO:
+		pd.erase(sel)
+	else:
+		pd[sel] = [v.x, v.y]
+	if pd.is_empty():
+		tw[rid].erase("_pivot")
+	else:
+		tw[rid]["_pivot"] = pd
+	piv_box.button_pressed = true
+	dirty = true
+	_load_keep(sel)
+
+
+## civilizations: Data.CIVS (intro thread) once merged, this list until then
+const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
+	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
+	{"id": "byzantium", "n": "Byzantium"}]
+
+
+static func civs() -> Array:
+	var c = Data.get("CIVS")
+	return c if c is Array and not (c as Array).is_empty() else CIVS_FALLBACK
