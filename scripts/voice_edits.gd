@@ -42,5 +42,36 @@ const V := {
 				"t": "Mercy for the fallen. Steel for the proud."
 			}
 		}
+	},
+	"foe_osman": {
+		"chance": 40,
+		"cd": 5,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "res://assets/voice/chars/foe_osman/entry.mp3",
+				"t": ""
+			},
+			"crescent_tide": {
+				"f": "res://assets/voice/chars/foe_osman/crescent_tide.mp3",
+				"t": ""
+			},
+			"rising_fang": {
+				"f": "res://assets/voice/chars/foe_osman/rising_fang.mp3",
+				"t": ""
+			},
+			"entry_2": {
+				"f": "res://assets/voice/chars/foe_osman/entry_2.mp3",
+				"t": ""
+			},
+			"entry_3": {
+				"f": "res://assets/voice/chars/foe_osman/entry_3.mp3",
+				"t": ""
+			},
+			"entry_4": {
+				"f": "res://assets/voice/chars/foe_osman/entry_4.mp3",
+				"t": ""
+			}
+		}
 	}
 }
