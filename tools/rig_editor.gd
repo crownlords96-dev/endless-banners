@@ -191,6 +191,14 @@ func _ready() -> void:
 		fe.host = self
 		add_child(fe))
 	box.add_child(sfx)
+	# World map: layered Gemini map, stops, roads, anchor points (tools/map_editor.gd)
+	var wm := Button.new()
+	wm.text = "World map..."
+	wm.pressed.connect(func():
+		var me: Window = load("res://tools/map_editor.gd").new()
+		me.host = self
+		add_child(me))
+	box.add_child(wm)
 	# Backgrounds: battle / arena backdrops from Gemini layers, effects, points (tools/backdrop_editor.gd)
 	var bgs := Button.new()
 	bgs.text = "Backgrounds..."
@@ -909,6 +917,7 @@ func _upload_work(proj: String) -> String:
 			"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 			"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
 			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
+			"scripts/map_edits.gd", "assets/art/map",
 			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
