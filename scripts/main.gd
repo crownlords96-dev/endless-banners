@@ -139,6 +139,8 @@ func _ready() -> void:
 		_armory_shots()
 	elif "--arena-shots" in args:
 		_arena_shots()
+	elif "--arena-win-shots" in args:
+		_arena_win_shots()
 	elif "--hud-shots" in args:
 		_hud_shots()
 	elif "--map-shots" in args:
@@ -1699,6 +1701,7 @@ func toast(text: String, hold := 1.8) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	_map_screen_off()
+	_arena_win_off()
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -1759,6 +1762,7 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_arena_win_off()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
@@ -7384,7 +7388,7 @@ func _on_finished(won: bool) -> void:
 		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr}
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats()}
 		Sfx.jingle("victory" if won else "defeat")
 		render_all()
 		v_result()
@@ -7444,6 +7448,9 @@ func _on_finished(won: bool) -> void:
 func v_result() -> void:
 	panel = "result"
 	var r := result
+	if r.get("arena", false) and r["win"]:
+		_v_arena_win(r)
+		return
 	if r.get("arena", false):
 		begin_win(false)
 		add(head("Arena victory" if r["win"] else "Arena defeat", 22, GOOD if r["win"] else BAD))
@@ -7483,6 +7490,26 @@ func v_result() -> void:
 		return
 	vic_spoils = false
 	_v_victory(r)
+
+## The Arena victory page (scripts/arena_win_page.gd): a full screen of its own with
+## the duel's numbers (damage, HP left, potions, uses of each skill) over the window layer.
+var arena_win_page: Control = null
+func _v_arena_win(r: Dictionary) -> void:
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/arena_win_page.gd").new()
+	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", ""))})
+	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	pg.back_arena.connect(func(): _arena_win_off(); _back_to_arena())
+	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
+	overlay.add_child(pg)
+	arena_win_page = pg
+
+func _arena_win_off() -> void:
+	if is_instance_valid(arena_win_page):
+		arena_win_page.queue_free()
+	arena_win_page = null
+	win.visible = true
 
 ## Victory screen in the style of Yahya's mock-up: crown and VICTORY ribbon over
 ## turning light rays and confetti, a framed reward row, then the buttons.
@@ -7827,6 +7854,7 @@ func _skip_loot() -> void:
 	to_village()
 
 func to_village() -> void:
+	_arena_win_off()
 	overlay.visible = false
 	panel = ""
 	hub.place_at_gate()
@@ -8306,6 +8334,24 @@ func _armory_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
+	get_tree().quit()
+
+## The Arena victory page with made-up numbers (user://shots/arena_win_*.png).
+## godot --path . -- --arena-win-shots
+func _arena_win_shots() -> void:
+	Data.no_save = true
+	await get_tree().process_frame
+	var ms := {"secs": 83.4,
+		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
+			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
+		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
+	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms})
+	await get_tree().create_timer(1.5).timeout
+	await _shot("arena_win_1", true)
+	_arena_win_off()
+	_v_arena_win({"arena": true, "win": true, "gold": 1250, "rank": {"tier": "Silver II", "points": 1240, "delta": 25}, "name": "Foe", "ms": ms})
+	await get_tree().create_timer(1.5).timeout
+	await _shot("arena_win_2", true)
 	get_tree().quit()
 
 ## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
@@ -9598,6 +9644,12 @@ func _autotest(shots: bool) -> void:
 	battle.ts_base = 1.0
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
+	if result.get("win", false):
+		var ams: Dictionary = result.get("ms", {})
+		if not is_instance_valid(arena_win_page) or ams.is_empty() or int(ams["p"]["dmg"]) <= 0 or int(ams["p"]["uses"].get("strike", 0)) <= 0:
+			push_error("arena victory page/stats missing: %s" % str(ams))
+		else:
+			print("ARENA STATS ", ams)
 	await _shot("17_arena_result", shots)
 	# melee heroes must be able to hurt a boss (he is kept further away: Yahya's
 	# Armored hero once could not touch Osric the Grim)

@@ -62,6 +62,9 @@ const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but n
 var hills: Array = []
 var font: Font
 var revived := false
+## Match numbers for the Arena victory page (scripts/arena_win_page.gd), per side
+## "p"/"e": dmg dealt, potions used, crits, uses {action: count}; t0 = start time.
+var stats := {}
 var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
@@ -403,6 +406,7 @@ func start(foe: Dictionary) -> void:
 	if p["trait"] == "sable":
 		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
+	stats = {"t0": t, "p": _stat0(), "e": _stat0()}
 	busy = false
 	over = false
 	autopilot = false
@@ -594,6 +598,50 @@ func ai_pick(u: Dictionary) -> String:
 		return "guard"
 	return "strike"
 
+func _stat0() -> Dictionary:
+	return {"dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {}}
+
+## Count damage that side u dealt (u = the attacker's unit).
+func _tally(u: Dictionary, d: int, crit := false) -> void:
+	if d <= 0 or stats.is_empty():
+		return
+	var s: Dictionary = stats[String(u["side"])]
+	s["dmg"] = int(s["dmg"]) + d
+	if crit:
+		s["crits"] = int(s["crits"]) + 1
+	s["hits"] = int(s["hits"]) + 1
+
+## Count one use of an action (strike, heavy, guard, skill, skill2, m1, m2, slide, jump, potion).
+func _use(u: Dictionary, a: String) -> void:
+	if stats.is_empty():
+		return
+	if not stats.has("t1"):
+		stats["t1"] = t   # the duel time counts from the first action, not the intro
+	var key := a
+	if a == "m1" or a == "m2":
+		key = "mv:" + String(move_of(a).get("id", a))
+	var us: Dictionary = stats[String(u["side"])]["uses"]
+	us[key] = int(us.get(key, 0)) + 1
+	if a == "potion":
+		stats[String(u["side"])]["potions"] = int(stats[String(u["side"])]["potions"]) + 1
+
+## The duel's numbers for the result page: both sides, HP left and time.
+func match_stats() -> Dictionary:
+	var out := stats.duplicate(true)
+	if out.is_empty():
+		out = {"t0": t, "p": _stat0(), "e": _stat0()}
+	out["secs"] = maxf(0.0, t - float(out.get("t1", out["t0"])))
+	if arena_mode:
+		out["rounds"] = [wins_p, wins_e]
+	for sd in ["p", "e"]:
+		var u: Dictionary = p if sd == "p" else e
+		if not u.is_empty():
+			out[sd]["hp"] = maxi(0, int(u["hp"]))
+			out[sd]["max"] = int(u["max"])
+			out[sd]["name"] = String(u["name"])
+			out[sd]["cls"] = String(u["cls"])
+	return out
+
 func act_name(u: Dictionary, a: String) -> String:
 	if a == "m1" or a == "m2":
 		return String(move_of(a).get("n", "Move"))
@@ -756,6 +804,7 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 				tg["hp"] += gh
 				_float(tg, "+%d" % gh, Color("#8fe08a"), false)
 	var di := 0 if blocked else maxi(1, int(round(d)))
+	_tally(a, mini(di, maxi(0, int(tg["hp"]))), crit)
 	tg["hp"] = maxi(0, tg["hp"] - di)
 	if tg["hp"] <= 0 and float(tg.get("save", 0.0)) > 0.0 and not bool(tg.get("saved", true)):
 		# Last Stand (skill web): once a duel, stay up and heal
@@ -803,17 +852,20 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 					_float(tg, "Slowed", Color(Data.ELEM["ice"]["c"]), false)
 			"lightning":
 				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
+				_tally(a, jolt)
 				tg["hp"] -= jolt
 				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
 				_fx("bolt", tg)
 				if String(a["cls"]) == "shooters" and tg["hp"] > 0:
 					# a lightning arrow jumps: the bolt strikes a second time
 					var j2 := mini(tg["hp"], maxi(1, int(round(di * 0.2))))
+					_tally(a, j2)
 					tg["hp"] -= j2
 					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
 					_fx("bolt", tg, {}, "feet")
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
+		_tally(tg, th)
 		a["hp"] -= th
 		_float(a, "Thorns %d" % th, Color("#c58cff"), false)
 	return {"d": di, "crit": crit, "note": note}
@@ -1563,6 +1615,7 @@ func _dir_to(a: Dictionary, b: Dictionary) -> float:
 func do_turn(act: String) -> void:
 	if not can_act(act):
 		return
+	_use(p, "strike" if act == "strike" and airborne() else act)
 	if act == "m1" or act == "m2":
 		await _do_move(act)
 		return
@@ -2691,6 +2744,7 @@ func _foe_begin(a: String) -> void:
 	e["act"] = a
 	e["st_t"] = t
 	e["face"] = _dir_to(e, p)
+	_use(e, a)
 	_stance(e, a)
 	log_lines.append("%s: %s." % [e["name"], act_name(e, a)])
 	if _offensive(e, a):
@@ -2819,10 +2873,12 @@ func _status_tick() -> void:
 			u["dot_t"] = t
 			if int(u["bleed"]) > 0:
 				u["bleed"] = int(u["bleed"]) - 1
+				_tally(e if u["side"] == "p" else p, mini(int(u["bleed_d"]), maxi(0, int(u["hp"]))))
 				u["hp"] = maxi(0, u["hp"] - u["bleed_d"])
 				_float(u, "Bleed %d" % u["bleed_d"], Color("#ff5a5a"), false)
 			if int(u["burn"]) > 0 and u["hp"] > 0:
 				u["burn"] = int(u["burn"]) - 1
+				_tally(e if u["side"] == "p" else p, mini(int(u["burn_d"]), maxi(0, int(u["hp"]))))
 				u["hp"] = maxi(0, u["hp"] - u["burn_d"])
 				_float(u, "Burn %d" % u["burn_d"], Color(Data.ELEM["fire"]["c"]), false)
 			if u["hp"] <= 0 and u["dead"] < 0.0:
