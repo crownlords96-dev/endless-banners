@@ -7388,7 +7388,7 @@ func _on_finished(won: bool) -> void:
 		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats()}
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats(), "arena_r": int(battle.e["arena"])}
 		Sfx.jingle("victory" if won else "defeat")
 		render_all()
 		v_result()
@@ -7448,7 +7448,7 @@ func _on_finished(won: bool) -> void:
 func v_result() -> void:
 	panel = "result"
 	var r := result
-	if r.get("arena", false) and r["win"]:
+	if r.get("arena", false) and r.has("ms"):
 		_v_arena_win(r)
 		return
 	if r.get("arena", false):
@@ -7498,8 +7498,13 @@ func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
-	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", ""))})
+	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", ""))}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if Data.S != null:
+		pg.hero_tex = Look.hero_texture()
+	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
+	pg.can_rematch = int(r.get("arena_r", 0)) > 0 and Meta.arena_left() > 0
+	pg.rematch.connect(func(): _arena_win_off(); start_arena(int(r.get("arena_r", 0))))
 	pg.back_arena.connect(func(): _arena_win_off(); _back_to_arena())
 	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
 	overlay.add_child(pg)
@@ -8339,6 +8344,12 @@ func _armory_shots() -> void:
 ## The Arena victory page with made-up numbers (user://shots/arena_win_*.png).
 ## godot --path . -- --arena-win-shots
 func _arena_win_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
 	Data.no_save = true
 	await get_tree().process_frame
 	var ms := {"secs": 83.4,
@@ -8346,10 +8357,10 @@ func _arena_win_shots() -> void:
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
 	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms})
-	await get_tree().create_timer(1.5).timeout
+	await get_tree().create_timer(3.5).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
-	_v_arena_win({"arena": true, "win": true, "gold": 1250, "rank": {"tier": "Silver II", "points": 1240, "delta": 25}, "name": "Foe", "ms": ms})
+	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
 	await get_tree().create_timer(1.5).timeout
 	await _shot("arena_win_2", true)
 	get_tree().quit()
