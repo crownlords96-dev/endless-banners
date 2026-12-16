@@ -271,7 +271,7 @@ func _pts_file() -> String:
 ## civilizations: Data.CIVS (intro thread) once merged, this list until then
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
-	{"id": "byzantium", "n": "Byzantium"}]
+	{"id": "byzantium", "n": "Byzantium"}, {"id": "sparta", "n": "Sparta"}]
 
 
 static func civs() -> Array:

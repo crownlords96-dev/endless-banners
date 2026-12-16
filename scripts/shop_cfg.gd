@@ -27,7 +27,8 @@ const SIGS := ["", "twin", "comet", "orb", "reap", "quake"]
 ## civilizations: Data.CIVS once the intro work is in, this list until then
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
-	{"id": "byzantium", "n": "Byzantium"}]
+	{"id": "byzantium", "n": "Byzantium"},
+	{"id": "sparta", "n": "Sparta"}]
 
 static var _e = null
 
