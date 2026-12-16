@@ -423,7 +423,9 @@ func start(foe: Dictionary) -> void:
 		c.queue_free()
 	arena_ui = null
 	hero_tex = Look.hero_texture()
-	foe_tex = Look.foe_art(String(e["cls"]))
+	# a story stage names its foe's character (StoryScene.apply_foe)
+	var frig := String(e.get("rig", ""))
+	foe_tex = Look.char_art(frig) if frig != "" and Rig.has_rig(frig) else Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()

@@ -209,6 +209,13 @@ static func foe_art(cls: String) -> Texture2D:
 	return rig_art(id)
 
 
+## A named character's picture: its drawn art if there is one, else its rig.
+static func char_art(id: String) -> Texture2D:
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
 ## a stand-in picture for a rig-only character (no portrait art): the puppet
 ## sees art_id and draws the rig
 static func rig_art(id: String) -> Texture2D:
