@@ -49,7 +49,7 @@ const W := {
 			"civ": "ARABIA",
 			"c": "#90989b",
 			"st": {
-				"atk": 7,
+				"atk": 8,
 				"def": -2,
 				"cd": 1,
 				"guard": 1,
