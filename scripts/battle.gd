@@ -616,6 +616,8 @@ func can_act(a: String) -> bool:
 	if a == "strike" and airborne():
 		# Strike in the air: one air attack per jump
 		return not over and p["hp"] > 0 and e["hp"] > 0 and float(p["jatk"]) < 0.0
+	if not p.is_empty() and drinking():
+		return false
 	if busy or over or p.is_empty() or p["hp"] <= 0 or e["hp"] <= 0:
 		return false
 	if float(p["cool"].get(a, 0.0)) > t:
@@ -650,6 +652,9 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["guard"] = true
 			u["guard_t"] = t + 1.0
 		"potion":
+			# the flask has to be opened and drunk first (_drink_tick)
+			u["drink"] = t
+		"drunk":
 			Meta.track("potion")
 			Data.S["potions"] = int(Data.S["potions"]) - 1
 			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4 * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
@@ -681,6 +686,34 @@ func _stance(u: Dictionary, a: String) -> void:
 				_fx("heal", u)
 				_fx("aura", u, {}, "chest")
 				Sfx.play("heal")
+
+## Drinking (Yahya, Dec 16): opening the flask and drinking takes DRINK_T
+## seconds. The health comes with the last gulp; a hit before that spoils it, and
+## the flask goes back unused, ready to be tried again.
+const DRINK_T := 1.25
+
+func drinking() -> bool:
+	return float(p.get("drink", -100.0)) >= 0.0
+
+func _drink_tick() -> void:
+	if not drinking():
+		return
+	var d0 := float(p["drink"])
+	if over or p["hp"] <= 0 or float(p["flash"]) > d0 or t - float(p["kd"]) < float(p["kd_d"]):
+		p["drink"] = -100.0
+		if p["hp"] > 0 and not over:
+			p["cool"]["potion"] = t
+			_float(p, "Spilled", Color("#ffb3a8"), false)
+		changed.emit()
+		return
+	var k := (t - d0) / DRINK_T
+	if k >= Rig.DRINK_END and not bool(p.get("drunk", false)):
+		p["drunk"] = true
+		_stance(p, "drunk")
+		changed.emit()
+	if k >= 1.0:
+		p["drink"] = -100.0
+		p["drunk"] = false
 
 func _offensive(u: Dictionary, a: String) -> bool:
 	return a == "strike" or a == "heavy" or (a == "skill" and u["cls"] != "infantry")
@@ -2881,7 +2914,7 @@ func _hero_tick(delta: float) -> void:
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * (0.4 if drinking() else 1.0)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -3142,7 +3175,43 @@ func _upos(u: Dictionary) -> Vector3:
 func _unit_pos(side: String) -> Vector3:
 	return _upos(p if side == "p" else e)
 
+## A damage number (Yahya, Dec 16): it pops out behind the back of whoever was
+## hit, flies backward in an arc and comes down to the feet, then fades there.
+func _dmg_arc(u: Dictionary, txt: String, big: bool, style: String) -> void:
+	var pos := _upos(u)
+	if style == "":
+		style = "crit" if big and txt.ends_with("!") else "normal"
+	var l := _digits(txt, style, (2.8 if style == "crit" else 2.3) * _fk())
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sz := l.get_minimum_size()
+	var back := -float(u.get("face", 1.0))
+	var sc: float = pos.z * PS
+	var vw := get_viewport_rect().size.x
+	var feet := Vector2((pos.x - scroll) * PS, pos.y * PS)
+	var a := feet + Vector2(back * 9.0 * sc, -24.0 * sc + randf_range(-2.0, 2.0) * sc)
+	var z := feet + Vector2(back * randf_range(22.0, 30.0) * sc, -sz.y * 0.5)
+	var lo := sz.x * 0.5 + 4.0
+	a.x = clampf(a.x, lo, maxf(lo, vw - lo))
+	z.x = clampf(z.x, lo, maxf(lo, vw - lo))
+	# the top of the arc, a little over the start
+	var m := Vector2(lerpf(a.x, z.x, 0.45), a.y - 14.0 * sc)
+	l.pivot_offset = sz * 0.5
+	float_layer.add_child(l)
+	l.position = a - sz * 0.5
+	l.scale = Vector2(0.4, 0.4)
+	var fly := func(k: float): l.position = a.lerp(m, k).lerp(m.lerp(z, k), k) - sz * 0.5
+	var tw := l.create_tween().set_parallel(true)
+	l.set_meta("tw", tw)
+	var top := Vector2(1.25, 1.25) if style == "crit" else Vector2.ONE
+	tw.tween_property(l, "scale", top, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(fly, 0.0, 1.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.9)
+	tw.chain().tween_callback(l.queue_free)
+
 func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> void:
+	if _digit_txt(txt) and not txt.begins_with("+"):
+		_dmg_arc(u, txt, big, style)
+		return
 	var pos := _upos(u)
 	if not _digit_txt(txt) and _letters_ok(txt):
 		_word_pops(u, txt, col, big)
@@ -3454,6 +3523,7 @@ func _process(delta: float) -> void:
 		if not _entry_said:
 			_entry_said = true
 			VoiceLines.entry()   # Saladin & co. speak as the fight begins
+		_drink_tick()
 		_hero_tick(delta)
 		_foe_tick(delta)
 		_status_tick()
@@ -3556,6 +3626,8 @@ func _process(delta: float) -> void:
 					s.move_pose("win_" + String(Data.S["cls"]), wk, t)
 			else:
 				s.pose("cheer", 0.0, t)
+		elif u["side"] == "p" and drinking() and s.has_rig():
+			s.move_pose("drink", (t - float(u["drink"])) / DRINK_T, t)
 		elif u["moving"]:
 			s.pose("walk", 0.0, t)
 		else:
@@ -3726,11 +3798,6 @@ func _draw_units() -> void:
 		var sc := pos.z
 		var f := float(u["face"])
 		_draw_shadow(u, pos)
-		if u["side"] == "p" and u["hp"] > 0:
-			# a small gold ring under the hero so you always find yourself
-			draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
-			draw_arc(Vector2.ZERO, 8.0 * sc, 0.0, TAU, 32, Color(1.0, 0.82, 0.3, 0.55), 2.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if u["guard"] or u["immune"]:
 			var gc := Color(0.95, 0.69, 0.23, 0.45) if u["immune"] else Color(0.56, 0.83, 1.0, 0.4)
 			var gx := pos.x + f * 9 * sc

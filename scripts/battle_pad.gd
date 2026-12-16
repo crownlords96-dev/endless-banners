@@ -13,9 +13,9 @@ func _k() -> float:
 	return clampf(get_viewport().get_visible_rect().size.y / 470.0, 1.0, 1.3)
 
 var R_BASE: float:
-	get: return R_BASE0 * _k()
+	get: return R_BASE0 * _k() * opt("size", "stick")
 var R_KNOB: float:
-	get: return R_KNOB0 * _k()
+	get: return R_KNOB0 * _k() * opt("size", "stick")
 const DEAD := 0.15
 
 var battle: Node2D
@@ -32,6 +32,26 @@ var drag_id := -2
 var only: Array = []         # tutorial: when set, only these controls (and the menu) are shown and work
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
+
+signal picked              # layout editor: another button was tapped
+var sel_key := ""           # the button whose size and opacity are being changed, "" = all
+
+## Saved size (1 = normal) or opacity of one control; "all" is the base for every one.
+func opt(kind: String, key: String) -> float:
+	var d: Dictionary = Data.ctrl.get(kind, {})
+	return float(d.get(key if key != "" else "all", d.get("all", 1.0)))
+
+func set_opt(kind: String, v: float) -> void:
+	var d: Dictionary = Data.ctrl.get(kind, {})
+	if sel_key == "":
+		d.clear()
+		d["all"] = v
+	else:
+		d[sel_key] = v
+	Data.ctrl[kind] = d
+
+func ctl_name(key: String) -> String:
+	return {"stick": "Joystick", "skill": "Skill", "skill2": "Skill 2", "m1": "Move 1", "m2": "Move 2"}.get(key, NAMES.get(key, key))
 
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
 
@@ -125,6 +145,10 @@ func buttons() -> Array:
 	list.append({"a": "potion", "c": _place("potion", pot), "r": 25.0 * k})
 	# Yahya: the menu (pause) button sits at the top centre between the two
 	# health frames; it pauses the duel (Resume, Settings, Retreat). Kept as action "retreat".
+	for b in list:
+		b["r"] = float(b["r"]) * opt("size", String(b["a"]))
+	if editing:
+		return list   # the pause coin stays where it is: here it only covered the title (Yahya)
 	list.append({"a": "retreat", "c": Vector2(vs.x * 0.5, 40.0 if wide else 74.0), "r": 20.0 if wide else 18.0})
 	if not only.is_empty() and not editing:
 		return list.filter(func(b): return String(b["a"]) in only or String(b["a"]) == "retreat")
@@ -258,8 +282,14 @@ func _edit_touch(id: int, pos: Vector2, down: bool) -> void:
 	if best != "":
 		drag_key = best
 		drag_id = id
+		sel_key = best
+		picked.emit()
 		Sfx.play("click")
 		get_viewport().set_input_as_handled()
+	elif pos.y > get_viewport().get_visible_rect().size.y * 0.42:
+		# a tap on empty ground: back to all of them at once
+		sel_key = ""
+		picked.emit()
 
 func _set_knob(pos: Vector2) -> void:
 	var d := pos - stick_pos()
@@ -299,7 +329,7 @@ func _draw() -> void:
 		return
 	var dim := 1.0 if _on() else 0.35
 	if _stick_on():
-		_draw_stick(dim)
+		_draw_stick(dim * opt("alpha", "stick"))
 	# energy gems under the Strike button
 	var p: Dictionary = _pd()
 	var en := int(p["en"])
@@ -307,8 +337,8 @@ func _draw() -> void:
 	if not bl.is_empty() and String(bl[0]["a"]) == "strike":
 		var sc0: Vector2 = bl[0]["c"]
 		for i in 5:
-			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
-			_gem(pc, 7.0, i < en, dim)
+			var pc := sc0 + Vector2(-36.0 + i * 18.0, float(bl[0]["r"]) + 28.0)
+			_gem(pc, 7.0, i < en, dim * opt("alpha", "strike"))
 	_draw_rest(bl, dim)
 
 func _draw_stick(dim: float) -> void:
@@ -334,12 +364,12 @@ func _draw_stick(dim: float) -> void:
 func _draw_rest(bl: Array, dim: float) -> void:
 	# buttons
 	for b in bl:
-		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim)
+		_draw_button(String(b["a"]), b["c"], float(b["r"]), dim * (1.0 if String(b["a"]) == "retreat" else opt("alpha", String(b["a"]))))
 	if editing:
 		# every control is movable: a dashed gold ring around each, a bright one on the grabbed one
 		var all: Array = [{"a": "stick", "c": stick_pos(), "r": R_BASE}] + bl
 		for b in all:
-			var on: bool = String(b["a"]) == drag_key
+			var on: bool = String(b["a"]) == drag_key or String(b["a"]) == sel_key
 			var rr := float(b["r"]) + 7.0
 			for i in 16:
 				var a0 := TAU * i / 16.0 + Time.get_ticks_msec() / 900.0
@@ -350,7 +380,7 @@ func _draw_rest(bl: Array, dim: float) -> void:
 		if act == "retreat" or act == "potion":
 			continue
 		var fs := 13 if act == "strike" else 11
-		_text(b["c"] + Vector2(-60.0, float(b["r"]) + fs + 2.0), _label(act), fs, Color("#fff1cf"), dim * (1.0 if _ready_to(act) else 0.6))
+		_text(b["c"] + Vector2(-60.0, float(b["r"]) + fs + 2.0), _label(act), fs, Color("#fff1cf"), dim * opt("alpha", act) * (1.0 if _ready_to(act) else 0.6))
 
 ## Gold and bronze double rim of a round medallion button.
 func _rim(c: Vector2, r: float, a: float) -> void:

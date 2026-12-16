@@ -3,6 +3,9 @@ extends Control
 ## middle of the lobby, a soft shadow under his feet and a warm glow behind him.
 
 var rig_id := "foe_saladin"
+## the hero's own colours and weapon finish (Look.hero_texture), null = the rig's picture
+var rig_tex: Texture2D = null
+var wpn_tex: Texture2D = null
 var face_right := true
 var rig: Rig
 var t := 0.0
@@ -26,7 +29,9 @@ func _feet() -> Vector2:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rig = Rig.new()
-	rig.build(rig_id)
+	rig.build(rig_id, rig_tex)
+	if wpn_tex != null:
+		rig.set_weapon(wpn_tex)
 	add_child(rig)
 
 func _process(delta: float) -> void:

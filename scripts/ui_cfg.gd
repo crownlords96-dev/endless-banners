@@ -34,7 +34,6 @@ const LOBBY_MENU := [
 	["res://assets/icons/armory.png", "Armory", "v_armory"],
 	["res://assets/icons/daily.png", "Daily", "v_quests"],
 	["res://assets/icons/map.png", "Map", "v_map"],
-	["res://assets/icons/pvp_tab.png", "Road", "v_board"],
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
 	["res://assets/icons/event.png", "Event", "v_quests"],
 	["res://assets/icons/store.png", "Store", "_open_treasury"],

@@ -6,11 +6,11 @@
 extends Node2D
 
 const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "drink"]
 ## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "drink"]
 const WIN := Vector2(1180, 940)
 const VIEW_SCALE := 1.8
 const RIG_AT := Vector2(600, 900)

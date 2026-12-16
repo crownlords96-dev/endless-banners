@@ -156,6 +156,8 @@ func build(id: String, tex: Texture2D = null) -> void:
 	for c in get_children():
 		c.queue_free()
 	parts.clear()
+	_flask = null
+	_flask_on = false
 	order.clear()
 	_wound_mats.clear()
 	lost.clear()
@@ -762,7 +764,8 @@ func _anim_tw(n: String) -> Array:
 	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
 	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
 	if keys.is_empty():
-		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+		var old: Array = src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+		return old if not old.is_empty() else _borrowed_tw(n, src)
 	# keyed frames, eased straight between them around the loop
 	var fs := []
 	for f in keys:
@@ -784,6 +787,29 @@ func _anim_tw(n: String) -> Array:
 	var va: Array = keys[str(a)]
 	var vb: Array = keys[str(b)]
 	return [lerpf(va[0], vb[0], u), lerpf(va[1], vb[1], u), lerpf(va[2], vb[2], u)]
+
+## Animations the Rig Editor edits (tools/rig_editor.gd ANIMS). The battle plays
+## more (stagger, knock, die, parry, slide, jump, emotes): those had none of the
+## character's placing, so a sword left the hand the moment its owner was hit.
+const EDITED := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters",
+	"win_armored", "charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+const HURT_ANIMS := ["stagger", "knock", "die"]
+
+## Where part n sits in an animation with no frames of its own: borrowed from the
+## hit pose (for hurt moves) or the idle. Only a held item whose pivot was moved
+## takes the turn too: its picture needs it to lie in the hand.
+func _borrowed_tw(n: String, src: Dictionary) -> Array:
+	var d: Dictionary = src.get(rig_name, {})
+	var pivoted: bool = n == "weapon" and d.get("_pivot", {}).has(n)
+	if cur_anim in EDITED and not pivoted:
+		return []
+	for a in (["hit", "idle"] if cur_anim in HURT_ANIMS else ["idle"]):
+		var ks: Dictionary = d.get("_key", {}).get(a, {}).get(n, {})
+		if ks.is_empty():
+			continue
+		var v: Array = ks.get("0", ks.values()[0])
+		return [v[0], v[1], v[2] if pivoted else 0.0]
+	return []
 
 func pose(a: String, k: float, time: float) -> void:
 	if not (a == "cheer" and cur_anim.begins_with("win_")):
@@ -1283,6 +1309,8 @@ func move_pose(m: String, k: float, time: float) -> void:
 			_a("head", -0.15 * s)
 			lift = 6.0 * s
 			_a("cape", 0.4 * s)
+		"drink":
+			lean = _drink(k)
 		"spin":
 			_attack(fmod(k * 1.4, 1.0))
 			lean = _lean
@@ -1292,6 +1320,91 @@ func move_pose(m: String, k: float, time: float) -> void:
 			return
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
+
+## Drinking a potion (Yahya, Dec 16): the free hand brings the flask up, the cork
+## pops, the head tips back for three gulps, then the flask goes down again.
+## The shield is slung away meanwhile. k = 0..1; the flask is _draw_flask.
+var _flask: Node2D
+var _flask_k := -1.0
+var _flask_on := false
+const DRINK_POP := 0.3      # the cork flies off
+const DRINK_GULP := 0.42    # the first swallow
+const DRINK_END := 0.84     # the flask comes down
+
+func _drink(k: float) -> float:
+	_flask_k = k
+	var up := smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(DRINK_END, 1.0, k))
+	var tip := smoothstep(DRINK_POP + 0.02, DRINK_GULP, k) * (1.0 - smoothstep(DRINK_END - 0.04, DRINK_END + 0.06, k))
+	var gulp := absf(sin((k - DRINK_GULP) / (DRINK_END - DRINK_GULP) * PI * 3.0)) * tip
+	_a("uarm_b", lerpf(0.1, -0.95, up) - 0.35 * tip)
+	_a("farm_b", lerpf(-0.3, -1.75, up) - 0.25 * tip - 0.05 * gulp)
+	_a("head", -0.34 * tip + 0.05 * gulp)
+	_a("cape", 0.06 + 0.1 * tip)
+	_a("thigh_f", -0.12)
+	_a("shin_f", 0.12)
+	_a("thigh_b", 0.14)
+	_a("shin_b", 0.05)
+	if _flask == null:
+		_flask = Node2D.new()
+		_flask.draw.connect(_draw_flask)
+		add_child(_flask)
+		_flask.z_index = 2
+	_flask.queue_redraw()
+	return -0.07 * tip
+
+## The flask rides in the free hand; it and the shield go back the moment another
+## pose is shown (called from _place, so an interrupted drink cleans up too).
+func _flask_tick() -> void:
+	if _flask == null:
+		return
+	var on := cur_anim == "drink"
+	if on != _flask_on:
+		_flask_on = on
+		_flask.visible = on
+		if parts.has("shield") and not lost.has("shield") and not parts["shield"].get("hide", false):
+			(parts["shield"]["spr"] as Sprite2D).visible = not on
+		if parts.has("farm_b"):
+			# the hand holding the flask comes in front of the chest
+			(parts["farm_b"]["spr"] as Sprite2D).z_index = 1 if on else 0
+	if on and parts.has("farm_b"):
+		var s: Sprite2D = parts["farm_b"]["spr"]
+		var sz: Vector2 = parts["farm_b"]["size"]
+		var pv: Vector2 = parts["farm_b"]["pivot"]
+		_flask.position = s.position + (Vector2(sz.x * 0.5, sz.y * 0.9) - pv).rotated(s.rotation)
+		# upright until the cork is out, then tipped toward the mouth
+		var tip := smoothstep(DRINK_POP + 0.02, DRINK_GULP, _flask_k) * (1.0 - smoothstep(DRINK_END - 0.04, DRINK_END + 0.06, _flask_k))
+		_flask.rotation = -1.9 * tip
+		_flask.scale = Vector2.ONE * height * size / 185.0
+
+## A round red potion, about a fifth of the body tall. It empties as he drinks.
+func _draw_flask() -> void:
+	var k := _flask_k
+	var dark := Color("#2a1410")
+	var glass := Color("#cfe6e4")
+	_flask.draw_rect(Rect2(-3.5, -17, 7, 10), dark)
+	_flask.draw_circle(Vector2(0, 0), 10.0, dark)
+	_flask.draw_circle(Vector2(0, 0), 8.4, Color("#5d7f86"))
+	var left := 1.0 - smoothstep(DRINK_GULP, DRINK_END - 0.06, k)
+	if left > 0.02:
+		_flask.draw_circle(Vector2(0, 0.8), 7.6 * sqrt(left), Color("#c3202c"))
+		_flask.draw_circle(Vector2(-1.5, -0.6), 4.6 * sqrt(left), Color("#ef4a4a"))
+	_flask.draw_rect(Rect2(-2.2, -16, 4.4, 9), Color("#86a8ac"))
+	_flask.draw_rect(Rect2(-4.5, -18, 9, 3), Color("#d9a441"))
+	_flask.draw_rect(Rect2(-5.5, -4.5, 2.4, 5), Color(glass, 0.9))
+	# the cork: in the neck, then popped off in a small arc
+	if k < DRINK_POP:
+		_flask.draw_rect(Rect2(-2.6, -22, 5.2, 5), Color("#9c6a3a"))
+	elif k < DRINK_POP + 0.3:
+		var u := (k - DRINK_POP) / 0.3
+		var c := Vector2(26.0 * u, -22.0 - 34.0 * u + 60.0 * u * u)
+		_flask.draw_set_transform(c, u * 9.0)
+		_flask.draw_rect(Rect2(-2.6, -2.5, 5.2, 5), Color("#9c6a3a", 1.0 - u * u))
+		_flask.draw_set_transform(Vector2.ZERO)
+		if u < 0.4:
+			for i in 4:
+				var a := -PI * (0.2 + 0.2 * i)
+				var d := Vector2(cos(a), sin(a))
+				_flask.draw_line(Vector2(0, -20) + d * (4.0 + 14.0 * u), Vector2(0, -20) + d * (8.0 + 18.0 * u), Color(1, 0.95, 0.75, 1.0 - u * 2.5), 1.6)
 
 ## One leg through the walk cycle, u = 0..1 starting at its heel contact.
 ## Returns (thigh, shin) angles. The foot on the ground always moves back.
@@ -1460,6 +1573,7 @@ func _place(dx: float, lift: float) -> void:
 		if _emo_id in ["banner", "drum", "dragon"]:
 			_shield_aside()
 	_shield_back(_stuck and _emo_id in ["minstrel", "taunt"])
+	_flask_tick()
 	_flow_tick()
 	if _caps != null:
 		_caps.queue_redraw()

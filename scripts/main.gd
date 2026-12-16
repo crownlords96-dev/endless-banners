@@ -916,10 +916,23 @@ func render_lobby() -> void:
 		return
 	# the leader keeps idling between refreshes: build the backdrop and stage once
 	# the chosen commander stands there (Yahya, Dec 15: Osman picked, Saladin showed)
+	# a champion from the store takes his place; with neither, the hero of the player's
+	# class stands there, never another civilization's leader (Dec 16)
 	var who := String(Data.S.get("cmdr", ""))
-	if who == "" or not Rig.has_rig(who):
-		who = "foe_saladin"
-	if lobby_stage != null and is_instance_valid(lobby_stage) and String(lobby_stage.get("rig_id")) != who:
+	var who_n := String(RigTweaks.T.get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who)))
+	var champ := Treasury.champion()
+	if champ != "" and Rig.has_rig(Treasury.rig_of(champ)):
+		who = Treasury.rig_of(champ)
+		who_n = String(Treasury.LEADERS[champ]["s"])
+	elif who == "" or not Rig.has_rig(who):
+		who = "hero_" + String(Data.S["cls"])
+		who_n = String(Data.S["name"])
+	var look_tex: Texture2D = Look.hero_texture()
+	var rig_tex: Texture2D = look_tex.get_meta("rig_tex") if look_tex != null and look_tex.has_meta("rig_tex") else null
+	var wpn_tex: Texture2D = look_tex.get_meta("rig_weapon") if look_tex != null and look_tex.has_meta("rig_weapon") else null
+	if lobby_stage != null and is_instance_valid(lobby_stage) and (String(lobby_stage.get("rig_id")) != who \
+			or String(lobby_stage.get_meta("civ", "")) != String(Data.S.get("civ", "arabia")) \
+			or lobby_stage.get("rig_tex") != rig_tex or lobby_stage.get("wpn_tex") != wpn_tex):
 		lobby_stage = null
 	if lobby_stage == null or not is_instance_valid(lobby_stage):
 		clear(lobby)
@@ -952,6 +965,9 @@ func render_lobby() -> void:
 		lobby.add_child(shade)
 		var st := LOBBY_STAGE.new()
 		st.rig_id = who
+		st.rig_tex = rig_tex
+		st.wpn_tex = wpn_tex
+		st.set_meta("civ", civ)
 		var pp := "res://assets/art/civs/platform_%s.png" % civ
 		if ResourceLoader.exists(pp):
 			st.platform = tex(pp)
@@ -982,7 +998,7 @@ func render_lobby() -> void:
 				civ_n = String(c["n"])
 		lvp.add_child(lbl(civ_n, 11, Color("#2a1608"), F_BODY, false))
 		th.add_child(lvp)
-		th.add_child(lbl(String(RigTweaks.T.get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
+		th.add_child(lbl(who_n, 14, Color("#fff1d0"), F_HEAD_S, false))
 		tag.add_child(th)
 		tag.anchor_left = 0.33
 		tag.anchor_right = 0.33
@@ -1556,9 +1572,6 @@ func render_duel() -> void:
 	var h1 = CLASS_HUD.new()
 	h1.setup(String(p["cls"]), battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false)
 	v1.add_child(h1)
-	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
-	if String(p.get("el", "")) != "":
-		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
 	duel.add_child(v1)
 	if land():
 		var gap := Control.new()
@@ -1575,14 +1588,8 @@ func render_duel() -> void:
 	h2.setup(String(e["cls"]), ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss)
 	v2.add_child(h2)
 	duel.add_child(v2)
-	# the tips under the frames: the foe's next move first, then the rest in turn
-	var tips: Array = []
-	if e["hp"] > 0 and not battle.over:
-		tips.append("%s next: [color=#f2b03a]%s[/color] · %s" % [String(e["name"]), battle.act_name(e, e["intent"]), battle.intent_tip()])
-	tips.append(t1.replace("\n", " · "))
-	if String(e.get("el", "")) != "":
-		tips.append("%s: %s · weak to %s" % [String(e["name"]), Data.el_bb(e["el"]), Data.el_bb(Data.weak_to(e["el"]))])
-	_tick_set(tips)
+	# no tip line over the fighters (Yahya, Dec 16)
+	_tick_set([])
 
 ## The duel tip ticker: one line at a time. Each tip rises in from below as it
 ## fades in, holds, then lifts away and fades out before the next one rises in.
@@ -2152,7 +2159,7 @@ func _swap_ctrl() -> void:
 		v_settings()
 
 func _reset_ctrl() -> void:
-	Data.ctrl = {"swap": false, "pos": {}}
+	Data.ctrl = {"swap": false, "pos": {}, "size": {}, "alpha": {}}
 	Data.save_game()
 	toast("Battle controls reset.")
 	if panel != "ctrl":
@@ -2195,17 +2202,63 @@ func v_ctrl_edit() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(head("Move buttons", 20))
-	v.add_child(lbl("Drag the joystick or any button to a new spot. Changes are saved at once.", 15, DIM))
+	v.add_child(lbl("Drag a button to move it. Tap one to change its size and opacity. Changes are saved at once.", 15, DIM))
 	var r := row()
 	r.add_child(btn("Swap left and right", _swap_ctrl, "alt"))
 	r.add_child(btn("Reset", _reset_ctrl, "alt"))
 	r.add_child(btn("Done", _ctrl_done))
 	v.add_child(r)
+	v.add_child(_ctrl_sliders())
 	m.add_child(v)
 	ctrl_layer.add_child(m)
 	ctrl_pad = load("res://scripts/battle_pad.gd").new()
 	ctrl_pad.set("editing", true)
 	ctrl_layer.add_child(ctrl_pad)
+	ctrl_pad.connect("picked", ctrl_row.get_meta("show"))
+
+## Size and opacity of the button picked on the Move buttons page (Yahya, Dec 16).
+func _ctrl_sliders() -> Control:
+	var rw := HBoxContainer.new()
+	rw.add_theme_constant_override("separation", 10)
+	rw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := lbl("All buttons", 15, GOLD, null, false)
+	nm.custom_minimum_size.x = 96
+	rw.add_child(nm)
+	var sl := {}
+	for q in [["size", "Size", 60.0, 160.0], ["alpha", "Opacity", 20.0, 100.0]]:
+		rw.add_child(lbl(String(q[1]), 14, DIM, null, false))
+		var s := HSlider.new()
+		s.min_value = q[2]
+		s.max_value = q[3]
+		s.step = 5.0
+		s.value = 100.0
+		s.custom_minimum_size = Vector2(130, 30)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rw.add_child(s)
+		var pct := lbl("100%", 14, Color.WHITE, null, false)
+		pct.custom_minimum_size.x = 44
+		rw.add_child(pct)
+		sl[q[0]] = [s, pct]
+		var kind := String(q[0])
+		s.value_changed.connect(func(v: float):
+			pct.text = "%d%%" % int(v)
+			if ctrl_pad != null:
+				ctrl_pad.call("set_opt", kind, v / 100.0))
+		s.drag_ended.connect(func(_c): Data.save_game())
+	var show := func():
+		if ctrl_pad == null:
+			return
+		var key := String(ctrl_pad.get("sel_key"))
+		nm.text = "All buttons" if key == "" else String(ctrl_pad.call("ctl_name", key))
+		for k in sl:
+			var v := float(ctrl_pad.call("opt", k, key)) * 100.0
+			(sl[k][0] as HSlider).set_value_no_signal(v)
+			(sl[k][1] as Label).text = "%d%%" % int(v)
+	rw.set_meta("show", show)
+	ctrl_row = rw
+	return rw
+
+var ctrl_row: Control = null
 
 func _ctrl_done() -> void:
 	if ctrl_layer != null:
@@ -2274,7 +2327,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Lobby.[/color] Every place is one tap away in the gold menu on the right. The [color=#f2b03a]Smith[/color] forges your gear stronger. The [color=#f2b03a]Shop[/color] buys loot and sells potions. The [color=#f2b03a]Road[/color] shows your next foe, and [color=#f2b03a]BATTLE[/color] starts the duel. Today's tasks are on the left.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe [color=#ff6a5a]winds up[/color]: step away, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Lobby.[/color] Every place is one tap away in the gold menu on the right. The [color=#f2b03a]Smith[/color] forges your gear stronger. The [color=#f2b03a]Shop[/color] buys loot and sells potions. The [color=#f2b03a]Map[/color] shows your story, and [color=#f2b03a]BATTLE[/color] starts the next duel. Today's tasks are on the left.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe [color=#ff6a5a]winds up[/color]: step away, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -7157,7 +7210,8 @@ func start_battle() -> void:
 
 func _update_fx() -> void:
 	var ev := Meta.event()
-	var on: bool = not ev.is_empty() and view in ["hub", "battle"]
+	# nothing falls over the lobby (Yahya, Dec 16); battles keep the event's weather
+	var on: bool = not ev.is_empty() and view == "battle"
 	fx.visible = on
 	fx_kind = String(ev.get("fx", "")) if on else ""
 	if on and fx_parts.is_empty():

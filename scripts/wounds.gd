@@ -95,8 +95,11 @@ func tick(delta: float) -> void:
 			s["stage"] = 2
 			rig.set_wound(2)
 			if rig.parts.has("shield"):
-				_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
-				_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
+				# the two halves as drawn on the character's damage sheet, if it has them
+				if not _debris(u, rig, "shield", "shield_a"):
+					_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
+				if not _debris(u, rig, "shield", "shield_b"):
+					_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
 			if not _debris(u, rig, "torso", "chest"):
 				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
@@ -163,9 +166,58 @@ func _spawn(u: Dictionary, spr: Sprite2D, tex: Texture2D, reg: Rect2, local: Rec
 		"flip": flip, "basis": basis, "p": pos, "a": 0.0, "want": want,
 		"vx": -f * randf_range(18.0, 40.0), "vy": -randf_range(40.0, 80.0), "vr": randf_range(-9.0, 9.0),
 		"gy": foot + randf_range(-2.0, 4.0), "thick": minf(reg.size.x, reg.size.y) * basis.get_scale().y * 0.45,
-		"land": -1.0, "bleeds": bleeds, "pool": pool, "mod": spr.modulate, "bounce": 0})
+		"land": -1.0, "bleeds": bleeds, "pool": pool, "mod": spr.modulate, "bounce": 0, "stones": _stones()})
 	if bleeds > 0.0:
 		b._anim("blood", pos, -f)
+
+## The little heap of broken stone a fallen piece lies on (Yahya, Dec 16), kept
+## until the duel ends: [x, y, size, shade] around the piece, back ones first.
+## With his own picture in assets/art/fx/rubble.png (one heap, see-through
+## background) that is drawn instead.
+const RUBBLE := "res://assets/art/fx/rubble.png"
+const STONE := [Color("#8d8a90"), Color("#6f6c74"), Color("#a5a2a6"), Color("#7d746a")]
+var _rubble: Texture2D
+
+func _stones() -> Array:
+	var out := []
+	for i in 13:
+		var a := TAU * i / 13.0 + randf_range(-0.2, 0.2)
+		var r := randf_range(0.55, 1.0)
+		out.append([cos(a) * r, sin(a) * r, randf_range(0.7, 1.35), randi() % STONE.size()])
+	out.sort_custom(func(x, y): return x[1] < y[1])
+	return out
+
+func _draw_stones(ci: CanvasItem, pc: Dictionary, front: bool) -> void:
+	var z := maxf(1.0, b._sc() / 3.0)
+	var pop := clampf((b.t - float(pc["land"])) / 0.16, 0.0, 1.0)
+	var at := Vector2((pc["p"] as Vector2).x, float(pc["gy"]))
+	var w := _half(pc) + 3.0 * z
+	if _rubble == null and ResourceLoader.exists(RUBBLE):
+		_rubble = load(RUBBLE)
+	if _rubble != null:
+		if not front:
+			var tw := w * 2.5 * pop
+			var th := tw * _rubble.get_height() / float(_rubble.get_width())
+			ci.draw_texture_rect(_rubble, Rect2(at.x - tw * 0.5, at.y - th * 0.62, tw, th), false)
+		return
+	for s in pc["stones"]:
+		if (float(s[1]) > 0.35) != front:
+			continue
+		var c := at + Vector2(float(s[0]) * w, float(s[1]) * w * 0.26 + z) * pop
+		var r := float(s[2]) * 2.0 * z * pop
+		var col: Color = STONE[int(s[3])]
+		var pts := PackedVector2Array([c + Vector2(-r, r * 0.5), c + Vector2(-r * 0.8, -r * 0.35), c + Vector2(-r * 0.1, -r * 0.8),
+			c + Vector2(r * 0.75, -r * 0.4), c + Vector2(r, r * 0.5)])
+		if r > 0.4:
+			ci.draw_colored_polygon(PackedVector2Array([pts[0] + Vector2(-0.5, 0.5) * z, pts[1] + Vector2(-0.5, -0.4) * z, pts[2] + Vector2(0, -0.5) * z,
+				pts[3] + Vector2(0.5, -0.4) * z, pts[4] + Vector2(0.5, 0.5) * z]), Color("#26222a"))
+			ci.draw_colored_polygon(pts, col)
+			ci.draw_line(pts[1], pts[2], col.lightened(0.3), 0.5 * z)
+
+## half the width of a lying piece on the ground
+func _half(pc: Dictionary) -> float:
+	var sz: Vector2 = (pc["local"] as Rect2).size
+	return maxf(sz.x, sz.y) * (pc["basis"] as Transform2D).get_scale().y * 0.5
 
 func _fall(delta: float) -> void:
 	var k: float = b._sc() / 3.0
@@ -247,6 +299,10 @@ func draw_ground(ci: CanvasItem) -> void:
 			# a soft shadow under the lying piece
 			ci.draw_set_transform(Vector2(p.x, float(pc["gy"])), 0.0, Vector2(1.0, 0.3))
 			ci.draw_circle(Vector2.ZERO, maxf(3.0, float(pc["thick"]) * 2.2), Color(0, 0, 0, 0.22))
+			ci.draw_set_transform(Vector2.ZERO)
+			_draw_stones(ci, pc, false)
+			# the piece rests on top of the heap
+			p.y -= 1.6 * maxf(1.0, b._sc() / 3.0)
 		var bas: Transform2D = pc["basis"]
 		var xf := Transform2D(float(pc["a"]), p) * bas * Transform2D(0.0, -(pc["mid"] as Vector2))
 		ci.draw_set_transform_matrix(xf)
@@ -254,6 +310,9 @@ func draw_ground(ci: CanvasItem) -> void:
 		if bool(pc["flip"]):
 			loc = Rect2(loc.position + Vector2(loc.size.x, 0.0), Vector2(-loc.size.x, loc.size.y))
 		ci.draw_texture_rect_region(pc["tex"], loc, pc["reg"], pc["mod"])
+		if float(pc["land"]) >= 0.0:
+			ci.draw_set_transform(Vector2.ZERO)
+			_draw_stones(ci, pc, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
 ## Falling drops (drawn over the fighters' feet).

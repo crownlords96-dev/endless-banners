@@ -503,7 +503,10 @@ func _prep_pic(src: String, dst: String, sz: String, white: int) -> String:
 	if maxi(im.get_width(), im.get_height()) > 1400:
 		var f := 1400.0 / maxi(im.get_width(), im.get_height())
 		im.resize(int(im.get_width() * f), int(im.get_height() * f), Image.INTERPOLATE_LANCZOS)
-	if white > 0:
+	if sz == "bg":
+		# a background fills the window: white margins around it would show as white bars
+		im = _trim_white(im)
+	elif white > 0:
 		_clear_white(im, white == 2)
 		var used := im.get_used_rect()
 		if used.size.x > 2 and used.size.y > 2:
@@ -516,6 +519,32 @@ func _prep_pic(src: String, dst: String, sz: String, white: int) -> String:
 	if im.save_png(ProjectSettings.globalize_path(dst)) != OK:
 		return "Could not save " + dst
 	return ""
+
+## The picture without the plain white margins around it.
+func _trim_white(im: Image) -> Image:
+	var probe: Image = im.duplicate()
+	_clear_white(probe, false)
+	var w := probe.get_width()
+	var h := probe.get_height()
+	var r := Rect2i(0, 0, w, h)
+	# a row or column belongs to the picture when a third of it is not white
+	var solid := func(x0: int, y0: int, dx: int, dy: int, n: int) -> bool:
+		var c := 0
+		for i in range(0, n, 4):
+			if probe.get_pixel(x0 + dx * i, y0 + dy * i).a > 0.5:
+				c += 4
+		return c * 3 > n
+	while r.size.y > 8 and not solid.call(0, r.position.y, 1, 0, w):
+		r.position.y += 1
+		r.size.y -= 1
+	while r.size.y > 8 and not solid.call(0, r.end.y - 1, 1, 0, w):
+		r.size.y -= 1
+	while r.size.x > 8 and not solid.call(r.position.x, 0, 0, 1, h):
+		r.position.x += 1
+		r.size.x -= 1
+	while r.size.x > 8 and not solid.call(r.end.x - 1, 0, 0, 1, h):
+		r.size.x -= 1
+	return im.get_region(r) if r.size.x > 8 and r.size.y > 8 else im
 
 ## White and near-white pixels become see-through: the ones joined to the picture's
 ## edge (all = false), or every one (all = true, for frames with a white inside).

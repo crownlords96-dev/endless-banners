@@ -609,7 +609,7 @@ func buzz(ms: int, amp := -1.0) -> void:
 	Input.vibrate_handheld(clampi(ms, 10, 400), amp)
 var stats_on := true  # anonymous usage stats (Settings > Usage stats)
 ## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
-var ctrl := {"swap": false, "pos": {}}
+var ctrl := {"swap": false, "pos": {}, "size": {}, "alpha": {}}
 
 func _ready() -> void:
 	randomize()
@@ -1297,7 +1297,9 @@ func load_game() -> void:
 	stats_on = bool(d.get("stats", true))
 	var c = d.get("ctrl")
 	if typeof(c) == TYPE_DICTIONARY:
-		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
+		ctrl = {"swap": bool(c.get("swap", false))}
+		for k in ["pos", "size", "alpha"]:
+			ctrl[k] = c.get(k) if typeof(c.get(k)) == TYPE_DICTIONARY else {}
 	S = d.get("save")
 	# the old 3x3 skill grid became the skill web: its points come back free
 	SkillWeb.migrate()
