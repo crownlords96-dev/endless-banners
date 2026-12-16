@@ -737,9 +737,38 @@ func _arms_idle(s: float, br: float) -> void:
 ## (a victory's inner "cheer" keeps its own win_* name)
 var cur_anim := ""
 
-## where in its loop the animation is, 0..1 (frame = phase * KEY_FRAMES)
+## where in its loop the animation is, 0..1 (frame = phase * frames_of(anim))
 var cur_phase := 0.0
-const KEY_FRAMES := 12
+## Rig Editor keys used to sit on 12 frames for every animation; keys saved
+## without a "_key_n" count are on that old grid
+const OLD_KEY_FRAMES := 12
+## the game draws 60 pictures a second: the Rig Editor shows one frame each
+const GAME_FPS := 60.0
+## seconds each one-shot move lasts in battle (scripts/battle.gd), so the
+## Rig Editor counts its frames and previews it at game speed. Looping
+## animations (walk, idle, cheer, victories) take one loop of _LOOP_RATE.
+const MOVE_SECS := {"attack": 0.34, "attack_spear": 1.0, "hit": 0.42, "parry": 0.86,
+	"charge": 1.6, "rush": 1.3, "leap": 1.5, "twirl": 1.5, "twirl_win": 2.4,
+	"thrust": 0.42, "cast": 0.4, "spin": 0.7, "whirl": 0.38, "flame": 0.38,
+	"rise": 0.38, "slam": 0.38, "jump": 0.9, "slide": 0.55}
+
+## How long animation a lasts in the game (one loop for looping ones).
+## spear: a spear rig's plain attack is the slow whirl and lunge (SPEAR_T).
+static func anim_secs(a: String, spear := false) -> float:
+	var r := _rate(a)
+	if r > 0.0:
+		return TAU / r
+	if a == "attack" and spear:
+		return float(MOVE_SECS["attack_spear"])
+	return float(MOVE_SECS.get(a, 0.4))
+
+## How many game frames animation a has: its time in battle x 60.
+static func frames_of(a: String, spear := false) -> int:
+	return maxi(4, roundi(anim_secs(a, spear) * GAME_FPS))
+
+## frames this rig's own animation a has
+func key_frames(a: String) -> int:
+	return frames_of(a, kind == "spear")
 const _LOOP_RATE := {"walk": 10.5, "idle": 2.4, "cheer": 2.4}
 
 static func _rate(a: String) -> float:
@@ -763,26 +792,31 @@ func _anim_tw(n: String) -> Array:
 	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
 	if keys.is_empty():
 		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
-	# keyed frames, eased straight between them around the loop
+	# keyed frames, eased straight between them around the loop. The keys sit
+	# on the frame grid they were saved on ("_key_n"; old saves: 12 frames).
+	var nk := float(src.get(rig_name, {}).get("_key_n", {}).get(cur_anim, OLD_KEY_FRAMES))
 	var fs := []
 	for f in keys:
-		fs.append(int(f))
+		fs.append(float(f))
 	fs.sort()
+	var at := {}
+	for f in keys:
+		at[float(f)] = f
 	if fs.size() == 1:
-		return keys[str(fs[0])]
-	var x := cur_phase * KEY_FRAMES
-	var a: int = fs[fs.size() - 1]
-	var b: int = fs[0]
+		return keys[at[fs[0]]]
+	var x := cur_phase * nk
+	var a: float = fs[fs.size() - 1]
+	var b: float = fs[0]
 	for f in fs:
-		if f <= x:
+		if f <= x + 0.0001:
 			a = f
 	for i in range(fs.size() - 1, -1, -1):
-		if fs[i] > x:
+		if fs[i] > x + 0.0001:
 			b = fs[i]
-	var span := fposmod(float(b - a), KEY_FRAMES)
-	var u := 0.0 if span < 0.001 else fposmod(x - a, KEY_FRAMES) / span
-	var va: Array = keys[str(a)]
-	var vb: Array = keys[str(b)]
+	var span := fposmod(b - a, nk)
+	var u := 0.0 if span < 0.001 else fposmod(x - a, nk) / span
+	var va: Array = keys[at[a]]
+	var vb: Array = keys[at[b]]
 	return [lerpf(va[0], vb[0], u), lerpf(va[1], vb[1], u), lerpf(va[2], vb[2], u)]
 
 func pose(a: String, k: float, time: float) -> void:
