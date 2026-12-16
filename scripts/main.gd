@@ -1704,6 +1704,7 @@ func toast(text: String, hold := 1.8) -> void:
 func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
+	_arena_bg(panel in ["arena", "competition"])
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -1764,6 +1765,7 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_arena_bg(false)
 	_arena_win_off()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
@@ -7293,7 +7295,10 @@ func v_arena() -> void:
 	add(_rank_card(Online.rank))
 	if Online.searching:
 		var secs := int(Time.get_ticks_msec() / 1000.0 - _search_t0)
-		add(lbl("Looking for an opponent of your rank... %ds" % secs, 16, GOLD))
+		add(_search_anim(96))
+		var sl := lbl("Looking for an opponent of your rank... %ds" % secs, 16, GOLD)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(sl)
 		add(btn("Cancel", _arena_cancel_search, "alt"))
 		get_tree().create_timer(1.0).timeout.connect(_arena_search_tick)
 		return
@@ -7310,6 +7315,58 @@ func v_arena() -> void:
 	r.add_child(btn("Competition", v_competition.bind(false), "alt"))
 	add(r)
 	add(btn("Close", _arena_close, "alt"))
+
+## Yahya's Gemini Arena art (tools/cut_arena_art.py -> assets/art/arena/).
+const ARENA_ART_DIR := "res://assets/art/arena/"
+const RANK_ART := ["bronze", "silver", "gold", "platinum", "diamond", "crown"]
+
+func _rank_emblem(rk: Dictionary, size: float) -> TextureRect:
+	var i := clampi(int(rk.get("tier_idx", 0)), 0, RANK_ART.size() - 1)
+	var path := ARENA_ART_DIR + "rank_%s.png" % RANK_ART[i]
+	if not ResourceLoader.exists(path):
+		return null
+	var r := img(path, size)
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return r
+
+## The turning compass-shield while a match is searched (8 frames).
+var _search_tex: AnimatedTexture
+func _search_anim(size: float) -> Control:
+	if _search_tex == null:
+		_search_tex = AnimatedTexture.new()
+		_search_tex.frames = 8
+		for k in 8:
+			_search_tex.set_frame_texture(k, tex(ARENA_ART_DIR + "search_%d.png" % k))
+			_search_tex.set_frame_duration(k, 0.11)
+	var r := TextureRect.new()
+	r.texture = _search_tex
+	r.custom_minimum_size = Vector2(size, size)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	r.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return r
+
+## The colosseum tunnel behind the Arena windows (until the lobby page shell).
+func _arena_bg(on: bool) -> void:
+	var old := overlay.get_node_or_null("ArenaBg")
+	if not on:
+		if old != null:
+			overlay.remove_child(old)
+			old.queue_free()
+		return
+	if old != null:
+		return
+	var r := TextureRect.new()
+	r.name = "ArenaBg"
+	r.texture = tex(ARENA_ART_DIR + "arena_bg.jpg")
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(r)
+	overlay.move_child(r, 0)
 
 func _arena_find() -> void:
 	_search_t0 = Time.get_ticks_msec() / 1000.0
@@ -7334,6 +7391,10 @@ func _rank_card(rk: Dictionary) -> Control:
 	pc.add_theme_stylebox_override("panel", Frames.card())
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
+	var em := _rank_emblem(rk, 84)
+	if em != null:
+		em.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(em)
 	var tl := lbl(Online.tier_name(rk), 22, Online.tier_color(rk), F_HEAD_B, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tl)
@@ -8607,7 +8668,11 @@ func _arena_duel_test() -> void:
 	if Online.status != "online":
 		get_tree().quit(1)
 		return
+	await get_tree().create_timer(0.5).timeout
+	await _shot("duel_%s_0a" % nm, true)
 	_arena_find()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("duel_%s_0b" % nm, true)
 	w = 0
 	while not Online.in_match and w < 300:
 		await get_tree().create_timer(0.1).timeout
