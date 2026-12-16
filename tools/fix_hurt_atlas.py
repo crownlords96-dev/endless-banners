@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+SEAM = 10  # rows above the hurt chest's lower edge where the healthy waist fills gaps
 
 
 def fix(rid):
@@ -32,12 +33,20 @@ def fix(rid):
         if n == "weapon":
             B.paste(A.crop((x, y, x + w, y + h)), (x, y))
             continue
-        if n == "torso":
-            continue
         same = [np.abs(a[y + r, x:x + w] - b[y + r, x:x + w]).max() < 3 for r in range(h)]
         k = h
         while k > 0 and same[k - 1]:
             k -= 1
+        if n == "torso":
+            # the hurt chest ends in a ragged edge over the healthy skirt: the
+            # healthy waist shows through the gap (else an empty band at the belt)
+            if 0 < k < h:
+                y0 = y + max(0, k - SEAM)
+                band = A.crop((x, y0, x + w, y + k))
+                band.alpha_composite(B.crop((x, y0, x + w, y + k)))
+                B.paste(band, (x, y0))
+                print(rid, "torso: filled the waist gap above row", k)
+            continue
         moved = (np.abs(a[y:y + k, x:x + w] - b[y:y + k, x:x + w]).max(axis=2) > 8).sum()
         if 0 < k < h and moved > 0.05 * w * k:  # a hurt piece on top, healthy leftovers below it
             B.paste(Image.new("RGBA", (w, h - k)), (x, y + k))
