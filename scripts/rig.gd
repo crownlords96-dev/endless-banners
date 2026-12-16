@@ -750,7 +750,7 @@ const GAME_FPS := 60.0
 const MOVE_SECS := {"attack": 0.34, "attack_spear": 1.0, "hit": 0.42, "parry": 0.86,
 	"charge": 1.6, "rush": 1.3, "leap": 1.5, "twirl": 1.5, "twirl_win": 2.4,
 	"thrust": 0.42, "cast": 0.4, "spin": 0.7, "whirl": 0.38, "flame": 0.38,
-	"rise": 0.38, "slam": 0.38, "jump": 0.9, "slide": 0.55}
+	"rise": 0.38, "slam": 0.38, "jump": 1.15, "slide": 0.55}
 
 ## How long animation a lasts in the game (one loop for looping ones).
 ## spear: a spear rig's plain attack is the slow whirl and lunge (SPEAR_T).
@@ -967,6 +967,19 @@ var _lift := 0.0
 const JUMP_UP := Vector2(0.14, 0.86)   # take-off and touch-down k
 const JUMP_H := 70.0                    # rig px at the top of the arc
 var jump_atk := -1.0
+## battle lifts the whole fighter for the jump itself (it goes far higher
+## than this rig's own canvas has room for), so the pose stays on the ground
+var jump_out := false
+
+## Aim (Yahya, Dec 17): the face turns on the neck to look at the foe. look =
+## world angle to the foe's head (+ = down, as the rig faces right), look_w
+## 0..1 how much of it is used (battle fades it in and out). Added on top of
+## the pose and turning at most LOOK_MAX from it, so the head piece (which
+## carries its own collar) always stays seated on the torso: no gap, no
+## overlap.
+var look := 0.0
+var look_w := 0.0
+const LOOK_MAX := 0.5
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1021,7 +1034,7 @@ func _jump(k: float, time: float) -> Vector2:
 	_a("shin_b", 0.05 + 1.1 * crouch + 1.2 * air)
 	_a("head", 0.06 * crouch - 0.05 * air)
 	_a("cape", 0.15 + 0.5 * air + 0.04 * sin(time * 9.0))
-	return Vector2(lean, jump_lift(k))
+	return Vector2(lean, 0.0 if jump_out else jump_lift(k))
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -1472,6 +1485,12 @@ func _stab(k: float) -> Vector2:
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.
 func _place(dx: float, lift: float) -> void:
+	if look_w > 0.0 and ang.has("head") and ang.has("torso") and view == "side":
+		# turn the head toward the foe: what it needs on top of the torso's
+		# own tilt, eased in, never past the collar's reach
+		var h0 := float(ang["head"])
+		var want := clampf(look - float(ang["torso"]), -LOOK_MAX, LOOK_MAX)
+		ang["head"] = h0 + clampf(want - h0, -LOOK_MAX, LOOK_MAX) * look_w * 0.9
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if _flat:
