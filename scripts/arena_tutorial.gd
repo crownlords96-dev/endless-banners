@@ -4,6 +4,10 @@ extends "res://scripts/skills_tutorial.gd"
 ## your rank and free challenges, then FIGHT a champion. Data.S["tut_arena"], skippable.
 
 static func should_run_arena(m: Node) -> bool:
+	# Dec 16: the Arena became online PvP only; this ladder lesson is off until
+	# a new online lesson is written and voiced (Sir Alden).
+	return false
+	@warning_ignore("unreachable_code")
 	var args := OS.get_cmdline_user_args()
 	if "--arena-shots" in args:
 		return true

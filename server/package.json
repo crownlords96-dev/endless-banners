@@ -1,0 +1,20 @@
+{
+  "name": "crown96-arena-server",
+  "version": "1.0.0",
+  "description": "Crown 96 online Arena: matchmaking, friend challenges, live duel relay, ranks and the 6-day competition",
+  "main": "arena_server.js",
+  "private": true,
+  "scripts": {
+    "start": "node arena_server.js",
+    "test": "node test_arena.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
