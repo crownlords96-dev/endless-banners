@@ -3,4 +3,10 @@
 ## Edit it there, not by hand.
 extends RefCounted
 
-const E := {}
+const E := {
+	"lobby": {
+		"Style": {
+			"hide": true
+		}
+	}
+}
