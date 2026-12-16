@@ -7260,6 +7260,7 @@ func _hook_online() -> void:
 	Online.match_found.connect(_start_online)
 	Online.failed.connect(_arena_failed)
 	Online.claimed.connect(_arena_claimed)
+	Online.rematch_asked.connect(func(nm: String): toast("%s wants a rematch! Tap Rematch on your result page." % nm, 3.0))
 
 func _arena_redraw(_x = null) -> void:
 	if overlay.visible and panel in ["arena", "competition"] and not Online.in_match:
@@ -7270,7 +7271,7 @@ func _arena_redraw(_x = null) -> void:
 
 func _arena_failed(code: String) -> void:
 	var msg := {"bad_code": "No open challenge with that code.", "update_game": "Update the game to play online.",
-		"signed_in_elsewhere": "Your account was opened on another phone.", "bad_token": "Sign-in failed. Restart the game."}
+		"signed_in_elsewhere": "Your account was opened on another phone.", "bad_token": "Sign-in failed. Restart the game.", "rematch_off": "Your opponent has left: no rematch."}
 	toast(String(msg.get(code, "Arena error: " + code)))
 	_arena_redraw()
 
@@ -7367,6 +7368,13 @@ func _arena_bg(on: bool) -> void:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(r)
 	overlay.move_child(r, 0)
+
+## Rematch the same player: both must press it (server "rematch"); the
+## match then starts by itself. Meanwhile the Arena page waits.
+func _arena_rematch(nm: String) -> void:
+	Online.request_rematch()
+	toast("Waiting for %s to accept the rematch..." % nm, 3.0)
+	_back_to_arena()
 
 func _arena_find() -> void:
 	_search_t0 = Time.get_ticks_msec() / 1000.0
@@ -7729,7 +7737,7 @@ func _on_finished(won: bool) -> void:
 func v_result() -> void:
 	panel = "result"
 	var r := result
-	if r.get("arena", false) and r["win"]:
+	if r.get("arena", false) and r.has("ms"):
 		_v_arena_win(r)
 		return
 	if r.get("arena", false):
@@ -7784,8 +7792,13 @@ func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
-	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})})
+	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if Data.S != null:
+		pg.hero_tex = Look.hero_texture()
+	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
+	pg.can_rematch = bool(r.get("online", false)) and Online.status == "online" and String(r.get("reason", "ko")) in ["ko", "time"]
+	pg.rematch.connect(func(): _arena_win_off(); _arena_rematch(String(r.get("name", ""))))
 	pg.back_arena.connect(func(): _arena_win_off(); _back_to_arena())
 	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
 	overlay.add_child(pg)
@@ -8625,6 +8638,12 @@ func _armory_shots() -> void:
 ## The Arena victory page with made-up numbers (user://shots/arena_win_*.png).
 ## godot --path . -- --arena-win-shots
 func _arena_win_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
 	Data.no_save = true
 	await get_tree().process_frame
 	var ms := {"secs": 83.4,
@@ -8632,10 +8651,10 @@ func _arena_win_shots() -> void:
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
 	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms})
-	await get_tree().create_timer(1.5).timeout
+	await get_tree().create_timer(3.5).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
-	_v_arena_win({"arena": true, "win": true, "gold": 1250, "rank": {"tier": "Silver II", "points": 1240, "delta": 25}, "name": "Foe", "ms": ms})
+	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
 	await get_tree().create_timer(1.5).timeout
 	await _shot("arena_win_2", true)
 	get_tree().quit()

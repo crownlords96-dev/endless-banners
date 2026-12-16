@@ -82,6 +82,16 @@ async function main() {
   b.send({ t: "claim" });
   assert.equal((await b.next("claim")).ok, false, "nothing to claim in the first competition");
 
+  // rematch: both ask, a new ranked match starts
+  a.send({ t: "rematch" });
+  assert.equal((await b.next("rematch_ask")).name, "Ali");
+  b.send({ t: "rematch" });
+  const ra = await a.next("match"); await b.next("match");
+  assert.equal(ra.ranked, true);
+  a.send({ t: "quit" });
+  await a.next("end"); await b.next("end");
+  console.log("rematch ok");
+
   // friend challenge: no rank change
   a.send({ t: "invite_create" });
   const inv = await a.next("invite");

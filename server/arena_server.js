@@ -287,6 +287,8 @@ function endMatch(m, winner, reason) {
     }
     dirty = true;
   }
+  // either player may ask for a rematch for 60 seconds
+  for (const c of [m.a, m.b]) c.rematch = { with: other(m, c), ranked: m.ranked, until: Date.now() + 60000, want: false };
   for (const c of [m.a, m.b]) {
     c.match = null;
     send(c, {
@@ -380,7 +382,19 @@ async function onMessage(c, raw) {
       else if (d.loser === "you" && m.a === c) decideRound(m, m.b, r);
       break;
     }
-    case "quit":
+    case "rematch": {
+      const r = c.rematch;
+      const o = r && r.with;
+      if (!r || Date.now() > r.until || !o || clients.get(o.uid) !== o || o.match || c.match)
+        return send(c, { t: "rematch_off" });
+      r.want = true;
+      if (o.rematch && o.rematch.with === c && o.rematch.want) {
+        c.rematch = o.rematch = null;
+        startMatch(o, c, r.ranked);
+      } else send(o, { t: "rematch_ask", name: c.name });
+      break;
+    }
+        case "quit":
       if (m) endMatch(m, other(m, c), "quit");
       break;
     case "rank":

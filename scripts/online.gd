@@ -26,6 +26,7 @@ signal leaderboard(d: Dictionary)
 signal invite_code(code: String)
 signal claimed(d: Dictionary)
 signal failed(code: String)
+signal rematch_asked(name: String)
 
 ## The free test server (Yahya: free until bugs and design are done, then a paid
 ## server). Set it once the server is up, e.g. "wss://1-2-3-4.sslip.io".
@@ -234,6 +235,10 @@ func _on(d: Dictionary) -> void:
 			leaderboard.emit(d)
 		"claim":
 			claimed.emit(d)
+		"rematch_ask":
+			rematch_asked.emit(String(d.get("name", "")))
+		"rematch_off":
+			failed.emit("rematch_off")
 		"error":
 			last_err = String(d.get("code", "error"))
 			failed.emit(last_err)
@@ -272,6 +277,10 @@ func claim_reward() -> void:
 ## The battle is built and the fighters stand ready.
 func ready_to_fight() -> void:
 	send({"t": "ready"})
+
+## Ask the last opponent for another duel (they must ask too).
+func request_rematch() -> void:
+	send({"t": "rematch"})
 
 func forfeit() -> void:
 	send({"t": "quit"})

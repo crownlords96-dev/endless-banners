@@ -12,6 +12,7 @@ extends Control
 
 signal back_arena
 signal to_lobby
+signal rematch
 
 const ART := "res://assets/art/arena_win/"
 const GOLD := Color("#f5c451")
@@ -21,6 +22,7 @@ const OUT := Color("#3a1d10")
 const FOE_C := Color("#ff9b8a")
 const YOU_C := Color("#9fe0ff")
 ## Stat rows: [icon file, label, key]. Icon files are cut from the Gemini icon sheet.
+const HERO_W := 160.0      # the hero's column on the left (design px)
 const ROWS := [["damage", "Damage dealt", "dmg"], ["taken", "Damage taken", "taken"], ["heart", "Health left", "hp"],
 	["potion", "Potions used", "potions"], ["crit", "Critical hits", "crits"], ["time", "Duel time", "secs"]]
 const ACT_NAMES := {"strike": "Strike", "heavy": "Heavy Blow", "guard": "Guard", "slide": "Slide", "jump": "Jump"}
@@ -28,7 +30,10 @@ const ACT_ICONS := {"strike": "res://assets/art/skills/might.png", "heavy": "res
 	"guard": "res://assets/art/skills/ironskin.png", "slide": "res://assets/art/skills/swift.png", "jump": "res://assets/art/moves/jump.png"}
 
 var ms: Dictionary = {}      # battle.match_stats(): {p:{dmg,potions,crits,uses,hp,max,name,cls}, e:{...}, secs}
-var reward: Dictionary = {}  # {gold, rank}
+var reward: Dictionary = {}  # {gold, rank (int or {tier, points, delta}), opp {name, cls, lvl}}
+var won := true              # false = the Arena DEFEAT page: same numbers, kneeling hero
+var can_rematch := true      # the Rematch button (off when no challenge is left)
+var hero_tex: Texture2D      # Look.hero_texture(): the hero's rig, recoloured, with his weapon
 var make_btn: Callable       # (text, cb, kind) -> Button: the game's own buttons
 var font: Font
 var font_b: Font
@@ -36,9 +41,10 @@ var k := 1.0                 # scale against the 720x405 design screen
 var _t := 0.0
 var _hp_fill := 0.0          # HP bars fill in once the page is up
 
-func setup(match_stats: Dictionary, rew: Dictionary) -> void:
+func setup(match_stats: Dictionary, rew: Dictionary, is_win := true) -> void:
 	ms = match_stats
 	reward = rew
+	won = is_win
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -173,18 +179,28 @@ func _build() -> void:
 		br.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		br.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(br)
-	# light rays + confetti behind the ribbon
-	var rays: Control = load("res://scripts/victory_fx.gd").new()
-	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rays.center_k = Vector2(0.5, 0.1)
-	add_child(rays)
-	var fx := _tex("fx")
+	# light rays + confetti behind the ribbon (a win only)
+	if won:
+		var rays: Control = load("res://scripts/victory_fx.gd").new()
+		rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rays.center_k = Vector2(0.5, 0.1)
+		add_child(rays)
+	var fx := _tex("fx" if won else "fx_lose")
 	if fx != null:
 		var fr := _FxStrip.new()
 		fr.sheet = fx
 		fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(fr)
 
+	# the hero, big, in his victory pose (kneeling after a defeat), from under
+	# the ribbon down to the bottom edge
+	var hs := _HeroStage.new()
+	hs.tex = hero_tex
+	hs.won = won
+	hs.cls = String(ms.get("p", {}).get("cls", "knight"))
+	hs.position = Vector2(4.0 * k, 34.0 * k)
+	hs.size = Vector2((HERO_W + 14.0) * k, size.y - 34.0 * k)
+	add_child(hs)
 	var mc := MarginContainer.new()
 	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
@@ -202,23 +218,24 @@ func _build() -> void:
 	var hdr := Control.new()
 	hdr.custom_minimum_size = Vector2(0, 62.0 * k)
 	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rib := _tex("ribbon")
-	if rib == null:
+	var rib := _tex("ribbon" if won else "ribbon_lose")
+	var own_rib := rib != null
+	if rib == null and won:
 		rib = _ptex("res://assets/art/victory/ribbon.png")
 	if rib != null:
 		var rr := _icon(rib, 0)
 		rr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hdr.add_child(rr)
-	if _tex("ribbon") != null or rib == null:
+	if own_rib or rib == null:
 		# Yahya's ribbon is empty: the word is the game's
-		var vt := _lbl("VICTORY", 34, Color("#fff3c4"), true, 8)
+		var vt := _lbl("VICTORY" if won else "DEFEAT", 34, Color("#fff3c4") if won or own_rib else Color("#ff8a72"), true, 8)
 		vt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		vt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		hdr.add_child(vt)
 	col.add_child(hdr)
 	var opp := String(foe.get("name", reward.get("opp", {}).get("name", reward.get("name", "your opponent"))))
-	var st := "ARENA DUEL  ·  You defeated %s" % opp
+	var st := ("ARENA DUEL  ·  You defeated %s" if won else "ARENA DUEL  ·  %s won the duel") % opp
 	var rds: Array = ms.get("rounds", [])
 	if rds.size() == 2:
 		st += "  ·  Rounds %d - %d" % [int(rds[0]), int(rds[1])]
@@ -232,11 +249,26 @@ func _build() -> void:
 	body.add_theme_constant_override("separation", int(round(10.0 * k)))
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(body)
+	# room on the left for the hero (drawn big over the whole left side, below)
+	var hole := Control.new()
+	hole.custom_minimum_size = Vector2(HERO_W * k, 0)
+	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(hole)
 	var sc := _card()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_stretch_ratio = 1.25
+	sc.size_flags_stretch_ratio = 1.4
 	body.add_child(sc)
-	sc.add_child(_stats_grid(me, foe))
+	var sv := VBoxContainer.new()
+	sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc.add_child(sv)
+	var sg := _stats_grid(me, foe)
+	sg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.add_child(sg)
+	# the rewards sit at the bottom of the stats card
+	var rw := HBoxContainer.new()
+	rw.add_theme_constant_override("separation", int(round(8.0 * k)))
+	rw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sv.add_child(rw)
 	var kc := _card()
 	kc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(kc)
@@ -248,20 +280,24 @@ func _build() -> void:
 	ft.alignment = BoxContainer.ALIGNMENT_CENTER
 	ft.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(ft)
-	ft.add_child(_reward_pill("gold", "+" + _num(int(reward.get("gold", 0))) + " gold"))
+	if int(reward.get("gold", 0)) > 0:
+		rw.add_child(_reward_pill("gold", "+" + _num(int(reward.get("gold", 0))) + " gold"))
 	var rk = reward.get("rank", 0)
 	if rk is Dictionary:
 		# online rank (tier, points, change this duel)
 		var d := int(rk.get("delta", 0))
-		ft.add_child(_reward_pill("rank", "%s  %s (%s%d)" % [String(rk.get("tier", "")), _num(int(rk.get("points", 0))), "+" if d >= 0 else "", d]))
+		rw.add_child(_reward_pill("rank", "%s  %s (%s%d)" % [String(rk.get("tier", "")), _num(int(rk.get("points", 0))), "+" if d >= 0 else "", d]))
 	elif int(rk) > 0:
-		ft.add_child(_reward_pill("rank", "Rank #%d" % int(rk)))
+		rw.add_child(_reward_pill("rank", "Rank #%d" % int(rk)))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ft.add_child(sp)
-	ft.add_child(_button("Back to the Arena", func(): back_arena.emit(), "gold"))
-	ft.add_child(_button("Return to lobby", func(): to_lobby.emit(), "alt"))
+	var rb := _button("Rematch", func(): rematch.emit(), "gold")
+	rb.disabled = not can_rematch
+	ft.add_child(rb)
+	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt"))
+	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt"))
 
 func _button(text: String, cb: Callable, kind: String) -> Button:
 	var b: Button
@@ -271,7 +307,7 @@ func _button(text: String, cb: Callable, kind: String) -> Button:
 		b = Button.new()
 		b.text = text
 		b.pressed.connect(cb)
-	b.custom_minimum_size = Vector2(150.0 * k, 40.0 * k)
+	b.custom_minimum_size = Vector2(112.0 * k, 40.0 * k)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
 
@@ -317,12 +353,12 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 	var yn := _lbl(String(me.get("name", "You")), 14, YOU_C, true, 4)
 	yn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	yn.clip_text = true
-	yn.custom_minimum_size.x = 104.0 * k
+	yn.custom_minimum_size.x = 92.0 * k
 	g.add_child(yn)
 	var fn := _lbl(String(foe.get("name", "Foe")), 14, FOE_C, true, 4)
 	fn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fn.clip_text = true
-	fn.custom_minimum_size.x = 104.0 * k
+	fn.custom_minimum_size.x = 92.0 * k
 	g.add_child(fn)
 	for rw in ROWS:
 		var key := String(rw[2])
@@ -358,7 +394,7 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 ## HP left: a small bar that fills in, the number over it.
 func _hp_cell(sd: Dictionary, mine: bool) -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(90.0, 20.0) * k
+	c.custom_minimum_size = Vector2(80.0, 20.0) * k
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_to_group("aw_hpbar")
 	var frac := float(sd.get("hp", 0)) / maxf(1.0, float(sd.get("max", 1)))
@@ -402,20 +438,20 @@ func _skills_box(me: Dictionary) -> Control:
 		v.add_child(nl)
 		return v
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 1
 	g.add_theme_constant_override("h_separation", int(round(8.0 * k)))
 	g.add_theme_constant_override("v_separation", int(round(4.0 * k)))
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(g)
-	for rw in rows.slice(0, 8):
+	for rw in rows.slice(0, 7):
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", int(round(5.0 * k)))
 		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tx := _ptex(String(rw["icon"]))
 		h.add_child(_icon(tx, 26) if tx != null else _stat_icon("crit"))
-		var nl := _lbl(String(rw["name"]), 12, CREAM)
+		var nl := _lbl(String(rw["name"]), 13, CREAM)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nl.clip_text = true
@@ -481,3 +517,47 @@ class _FxStrip extends Control:
 		while x < size.x:
 			draw_texture_rect_region(sheet, Rect2(x, 0, w, h), src, Color(1, 1, 1, 0.85))
 			x += w
+
+
+## The hero's own rig (recoloured, his weapon), big: the class victory pose played
+## once then held, or the knee drop of the stagger pose after a defeat.
+class _HeroStage extends Control:
+	var tex: Texture2D
+	var won := true
+	var cls := "knight"
+	var rig: Rig
+	var t := 0.0
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if tex == null or not tex.has_meta("art_id"):
+			return
+		var rid := String(tex.get_meta("art_id"))
+		if not Rig.has_rig(rid):
+			return
+		rig = Rig.new()
+		rig.build(rid, tex.get_meta("rig_tex") if tex.has_meta("rig_tex") else null)
+		if tex.has_meta("rig_weapon"):
+			rig.set_weapon(tex.get_meta("rig_weapon"))
+		add_child(rig)
+	func _process(d: float) -> void:
+		if rig == null or size.y <= 0.0:
+			return
+		t += d
+		var sc := size.y * 0.86 / rig.height
+		rig.scale = Vector2(sc, sc)
+		rig.position = Vector2(size.x * (0.5 if won else 0.62), size.y * 0.98)
+		if won:
+			rig.move_pose("win_" + cls, t / Rig.WIN_T, t)
+		else:
+			rig.pose("stagger", 0.7, t)   # down on one knee
+		queue_redraw()
+	func _draw() -> void:
+		# a warm glow behind him (cold after a defeat) and a soft shadow at his feet
+		var c := Vector2(size.x * 0.5, size.y * 0.55)
+		var gc := Color(1.0, 0.8, 0.4, 0.05) if won else Color(0.6, 0.6, 0.75, 0.035)
+		for i in 8:
+			draw_circle(c, size.y * 0.45 * (1.0 - i / 8.0), gc)
+		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.98), 0.0, Vector2(1.0, 0.2))
+		for i in 5:
+			draw_circle(Vector2.ZERO, size.x * 0.34 * (1.0 - i / 5.0), Color(0.08, 0.04, 0.01, 0.14))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
