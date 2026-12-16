@@ -6,6 +6,22 @@ var rig_id := "foe_saladin"
 var face_right := true
 var rig: Rig
 var t := 0.0
+## the civilization's podium under the commander (assets/art/civs/platform_<civ>.png), null = none
+var platform: Texture2D = null
+## where the podium's flat top is, as a part of the picture's height from its top edge
+const PLAT_TOP := 0.3
+
+## podium rect (bottom of the stage, centred) and the feet point on its top
+func _plat_rect() -> Rect2:
+	var w := size.y * 0.62
+	var h := w * platform.get_height() / float(platform.get_width())
+	return Rect2(size.x * 0.5 - w * 0.5, size.y - h, w, h)
+
+func _feet() -> Vector2:
+	if platform == null:
+		return Vector2(size.x * 0.5, size.y * 0.97)
+	var r := _plat_rect()
+	return Vector2(size.x * 0.5, r.position.y + r.size.y * PLAT_TOP)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -17,9 +33,11 @@ func _process(delta: float) -> void:
 	if rig == null or size.y <= 0.0:
 		return
 	t += delta
-	var sc := size.y * 0.86 / rig.height
+	var ft := _feet()
+	# the head stays where it was; standing on a podium makes him a little smaller
+	var sc := (ft.y - size.y * 0.11) / rig.height
 	rig.scale = Vector2(sc if face_right else -sc, sc)
-	rig.position = Vector2(size.x * 0.5, size.y * 0.97)
+	rig.position = ft
 	rig.pose("idle", 0.0, t)
 	queue_redraw()
 
@@ -29,9 +47,11 @@ func _draw() -> void:
 	for i in 8:
 		var k := 1.0 - i / 8.0
 		draw_circle(c, size.y * 0.42 * k, Color(1.0, 0.78, 0.4, 0.035))
+	if platform != null:
+		draw_texture_rect(platform, _plat_rect(), false)
 	# ground shadow, breathing a little with the idle
-	var w := size.y * 0.34 * (1.0 + 0.02 * sin(t * 2.0))
-	var f := Vector2(size.x * 0.5, size.y * 0.965)
+	var f := _feet() - Vector2(0, size.y * 0.005)
+	var w := size.y * (0.34 if platform == null else 0.2) * (1.0 + 0.02 * sin(t * 2.0))
 	for i in 5:
 		var k2 := 1.0 - i / 5.0
 		draw_set_transform(f, 0.0, Vector2(1.0, 0.22))
