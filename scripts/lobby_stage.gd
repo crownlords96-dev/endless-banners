@@ -9,11 +9,11 @@ var t := 0.0
 ## the civilization's podium under the commander (assets/art/civs/platform_<civ>.png), null = none
 var platform: Texture2D = null
 ## where the podium's flat top is, as a part of the picture's height from its top edge
-const PLAT_TOP := 0.3
+const PLAT_TOP := 0.2
 
 ## podium rect (bottom of the stage, centred) and the feet point on its top
 func _plat_rect() -> Rect2:
-	var w := size.y * 0.62
+	var w := minf(size.y * 0.72, size.x * 0.98)
 	var h := w * platform.get_height() / float(platform.get_width())
 	return Rect2(size.x * 0.5 - w * 0.5, size.y - h, w, h)
 
