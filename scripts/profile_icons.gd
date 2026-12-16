@@ -1,4 +1,17 @@
 ## Profile pictures Yahya added from the Rig Editor (Add profile picture...).
 ## Written by tools/add_picture.py; Social shows them after its own ICONS.
 class_name ProfileIcons
-const LIST := []
+const LIST := [
+	{
+		"id": "c_gorgo_pr",
+		"n": "Gorgo Pr",
+		"p": "res://assets/portraits/custom/c_gorgo_pr.png",
+		"req": {}
+	},
+	{
+		"id": "c_pr",
+		"n": "Pr",
+		"p": "res://assets/portraits/custom/c_pr.png",
+		"req": {}
+	}
+]
