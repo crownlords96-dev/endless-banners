@@ -207,6 +207,14 @@ func _ready() -> void:
 		me.host = self
 		add_child(me))
 	box.add_child(wm)
+	# Backgrounds: battle / arena backdrops from Gemini layers, effects, points (tools/backdrop_editor.gd)
+	var bgs := Button.new()
+	bgs.text = "Backgrounds..."
+	bgs.pressed.connect(func():
+		var be: Window = load("res://tools/backdrop_editor.gd").new()
+		be.host = self
+		add_child(be))
+	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -918,7 +926,8 @@ func _upload_work(proj: String) -> String:
 			"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
 			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
 			"scripts/ui_edits.gd", "assets/art/ui_custom", "assets/sfx/ui_custom",
-			"scripts/map_edits.gd", "assets/art/map"]:
+			"scripts/map_edits.gd", "assets/art/map",
+			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",

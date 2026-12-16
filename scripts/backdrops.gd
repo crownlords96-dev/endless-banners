@@ -118,6 +118,102 @@ const LAYERS := [["sky", 0.08], ["far", 0.3], ["mid", 0.6], ["near", 1.0]]
 static var _cache := {}
 static var _last := -1
 
+# ---- backgrounds made or changed in the Rig Editor's Backgrounds page
+# (tools/backdrop_editor.gd, Yahya Dec 15). scripts/backdrop_edits.gd holds
+# const B {id: {name, use, floor, g, d, mat, wind, layers, life}}: a new id adds
+# a background, a known id replaces that one's settings. "use": "battle" =
+# story duels fight there, "arena" = arena duels, "both", "off" = draft only,
+# "" = keep the game's own choice. Layer options (3rd item of a layer) may add
+# "x"/"y" (shift in picture pixels), "drift" (pixels a second it slides by
+# itself: clouds, fog), "bob" (pixels it floats up and down) and "alpha".
+const EDITS_PATH := "res://scripts/backdrop_edits.gd"
+static var _ed = null
+static var prefer_files := false   # the editor: read pictures straight from disk (not yet imported)
+
+static func edits() -> Dictionary:
+	if _ed == null:
+		_ed = {}
+		if ResourceLoader.exists(EDITS_PATH):
+			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			if sc != null:
+				var m: Dictionary = sc.get_script_constant_map()
+				if m.get("B") is Dictionary:
+					_ed = (m["B"] as Dictionary).duplicate(true)
+	return _ed
+
+## The editor's unsaved settings (preview) or the saved ones after Save.
+static func use_edits(e: Dictionary) -> void:
+	_ed = e
+
+## Every background: the game's own LIST with the editor's changes and additions.
+static func all() -> Array:
+	var ed := edits()
+	var out: Array = []
+	for b in LIST:
+		var id: String = b["id"]
+		out.append(entry(id) if ed.has(id) else b)
+	for id in ed:
+		if not _in_list(String(id)):
+			out.append(entry(String(id)))
+	return out
+
+static func _in_list(id: String) -> bool:
+	for b in LIST:
+		if b["id"] == id:
+			return true
+	return false
+
+## One background as the game draws it (LIST entry + editor changes).
+static func entry(id: String) -> Dictionary:
+	var b := {"floor": 0.85, "g": "#8a7a66", "d": "#4d4438", "mat": "stone", "wind": 0.3}
+	for l in LIST:
+		if l["id"] == id:
+			b = (l as Dictionary).duplicate(true)
+	var e: Dictionary = edits().get(id, {})
+	for k in e:
+		if k != "life":
+			b[k] = e[k]
+	b["id"] = id
+	return b
+
+## The life (weather, birds, effects) of background id.
+static func life_of(id: String) -> Dictionary:
+	var e: Dictionary = edits().get(id, {})
+	if e.has("life"):
+		return e["life"]
+	return LIFE.get(id, {})
+
+## Forget the pictures of background id (the editor changed them).
+static func forget(id: String) -> void:
+	for k in _cache.keys():
+		if String(k) == id or String(k).begins_with(id + "/"):
+			_cache.erase(k)
+
+static func _exists(p: String) -> bool:
+	return ResourceLoader.exists(p) or FileAccess.file_exists(p)
+
+## A picture: the imported one, or read from the file (just added in the editor).
+static func _load_any(p: String) -> Texture2D:
+	if not prefer_files and ResourceLoader.exists(p):
+		return load(p)
+	if FileAccess.file_exists(p):
+		var im := Image.load_from_file(ProjectSettings.globalize_path(p))
+		if im != null and not im.is_empty():
+			return ImageTexture.create_from_image(im)
+	if ResourceLoader.exists(p):
+		return load(p)
+	return null
+
+## Whether background b has its pictures (one picture or all its layers).
+static func has_art(b: Dictionary) -> bool:
+	var id: String = b["id"]
+	if b.has("layers") and not (b["layers"] as Array).is_empty():
+		for l in b["layers"]:
+			if not _exists("res://assets/art/backdrops/%s/%s.png" % [id, l[0]]):
+				return _exists(DIR % id)
+		return true
+	return _exists(DIR % id)
+
 # ---- the arena crowd (Yahya, Dec 14: the crowd walks in and sits down as
 # the duel starts; by round 2 the stands are half full) ----
 static var crowd := 1.0        # how full the stands are now, 0..1
@@ -164,7 +260,8 @@ static func foe_wins() -> void:
 	outcome = -1
 	hype = 0.0
 
-static var _bid := ""          # backdrop being drawn (for its Gemini effect frames)
+static var _bid := ""
+static var _alpha := 1.0       # see-through of the layer being drawn (editor option)          # backdrop being drawn (for its Gemini effect frames)
 
 ## Gemini frames of effect nm for the backdrop being drawn ([] = draw it in code).
 static func _fr(nm: String) -> Array:
@@ -180,16 +277,24 @@ static func _hash(i: int) -> float:
 const BATTLE_ID := "castle_town"
 
 static func pick(arena: bool = false) -> Dictionary:
+	var lst := all()
+	# a background Yahya set in the Rig Editor for this kind of duel wins
+	var want := "arena" if arena else "battle"
+	for i in range(lst.size() - 1, -1, -1):
+		var u := String(lst[i].get("use", ""))
+		if (u == want or u == "both") and has_art(lst[i]):
+			return lst[i]
 	var ok: Array = []
-	for i in LIST.size():
-		var id: String = LIST[i]["id"]
-		if not ResourceLoader.exists(DIR % id):
-			continue
+	for i in lst.size():
+		var id: String = lst[i]["id"]
+		var u := String(lst[i].get("use", ""))
+		if u != "" or not _in_list(id) or not has_art(lst[i]):
+			continue   # editor drafts and backgrounds set for the other kind
 		if not arena and id == BATTLE_ID:
-			return LIST[i]
-		if LIST[i].get("arena", false):
+			return lst[i]
+		if lst[i].get("arena", false):
 			if arena:
-				return LIST[i]
+				return lst[i]
 			continue
 		if arena and id != BATTLE_ID:
 			ok.append(i)
@@ -199,13 +304,23 @@ static func pick(arena: bool = false) -> Dictionary:
 		ok.erase(_last)
 	var k: int = ok[randi() % ok.size()]
 	_last = k
-	return LIST[k]
+	return lst[k]
 
 static func texture(b: Dictionary) -> Texture2D:
 	var id: String = b["id"]
 	if not _cache.has(id):
-		_cache[id] = load(DIR % id)
+		_cache[id] = _load_any(DIR % id)
 	return _cache[id]
+
+## The picture that sets the scale of clouds and birds: the single picture,
+## or the first layer when there is none (a background made in the editor).
+static func _ref_tex(b: Dictionary) -> Texture2D:
+	var tex := texture(b)
+	if tex == null:
+		var ls := layers(b)
+		if not ls.is_empty():
+			tex = ls[0][0]
+	return tex
 
 ## Draw backdrop b on ci, filling w x h game pixels, its floor line at gy.
 static func draw(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: float, _t: float = 0.0) -> void:
@@ -248,31 +363,32 @@ static func layers(b: Dictionary) -> Array:
 		var out: Array = []
 		for l in b.get("layers", LAYERS):
 			var p := "res://assets/art/backdrops/%s/%s.png" % [id, l[0]]
-			if not ResourceLoader.exists(p):
+			var lt := _load_any(p)
+			if lt == null:
 				out.clear()
 				break
-			out.append([load(p), l[1], l[2] if l.size() > 2 else {}])
+			out.append([lt, l[1], l[2] if l.size() > 2 else {}])
 		var clouds: Array = []
 		for i in 12:
 			var p := "res://assets/art/backdrops/%s/cloud_%d.png" % [id, i]
-			if ResourceLoader.exists(p):
-				clouds.append(load(p))
+			if _exists(p):
+				clouds.append(_load_any(p))
 		_cache[key] = out
 		_cache[id + "/clouds"] = clouds
 		# animated details cut from Gemini's details sheet: <name>_<n>.png
 		var names := ["banner", "bannerR", "torch", "bird", "smoke", "water", "brazier", "cheer", "rose", "firework", "walker", "walkerL",
 			"streamer", "vendor_walk", "vendor_walkL", "vendor_happy", "vendor_sad",
 			"ray", "glint", "popcorn", "ember", "dust", "confetti"]
-		for fx in LIFE.get(id, {}).get("fx", []):
+		for fx in life_of(id).get("fx", []):
 			if fx["k"] == "anim" and not names.has(fx["name"]):
 				names.append(fx["name"])
 		for nm in names:
 			var fr: Array = []
 			for i in 16:
 				var p := "res://assets/art/backdrops/%s/%s_%d.png" % [id, nm, i]
-				if not ResourceLoader.exists(p):
+				if not _exists(p):
 					break
-				fr.append(load(p))
+				fr.append(_load_any(p))
 			_cache[id + "/anim/" + nm] = fr
 	return _cache[key]
 
@@ -282,8 +398,10 @@ static func layers(b: Dictionary) -> Array:
 ## single picture it is one layer that moves with the ground.
 static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: float, t: float, scroll: float) -> void:
 	var ls := layers(b)
-	var life: Dictionary = LIFE.get(b["id"], {})
+	var life: Dictionary = life_of(b["id"])
 	if ls.is_empty():
+		if texture(b) == null:
+			return
 		ls = [[texture(b), 1.0, {}]]
 	_bid = b["id"]
 	var dt := clampf(t - _ct, 0.0, 0.1) if _ct >= 0.0 else 0.0
@@ -293,10 +411,14 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 	for li in ls.size():
 		var f: float = ls[li][1]
 		var tex: Texture2D = ls[li][0]
-		var off := roundf(scroll * (1.0 - f))
+		var opts: Dictionary = ls[li][2]
+		var ft := _fit(b, tex, w, gy)
+		# editor options: slide by itself, shift, float up and down, see-through
+		var off := roundf(scroll * (1.0 - f) + t * float(opts.get("drift", 0.0)) + float(opts.get("x", 0.0)) * float(ft[1]))
+		var ty := roundf((float(opts.get("y", 0.0)) + sin(t * 0.8 + li * 1.3) * float(opts.get("bob", 0.0))) * float(ft[1]))
+		_alpha = float(opts.get("alpha", 1.0))
 		# one copy is a screen wide, or a long seamless panorama (wider than
 		# 3:2) as wide as its own pixels: Yahya wants the place to go on
-		var ft := _fit(b, tex, w, gy)
 		var pano := _is_pano(tex)
 		var per := roundf(tex.get_width() * float(ft[1])) if pano else w
 		var x0 := roundf(1.5 * w - per * 0.5) if pano else 0.0
@@ -305,10 +427,9 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 			# a panorama is drawn as a seamless loop (its last column meets its
 			# first); a one-screen picture is mirrored every other copy instead
 			if pano or i % 2 == 0:
-				ci.draw_set_transform(Vector2(x0 + i * per + off, 0.0))
+				ci.draw_set_transform(Vector2(x0 + i * per + off, ty))
 			else:
-				ci.draw_set_transform(Vector2(x0 + (i + 1) * per + off, 0.0), 0.0, Vector2(-1.0, 1.0))
-			var opts: Dictionary = ls[li][2]
+				ci.draw_set_transform(Vector2(x0 + (i + 1) * per + off, ty), 0.0, Vector2(-1.0, 1.0))
 			if opts.has("crowd"):
 				_draw_crowd(ci, tex, per, ft, t, int(opts["crowd"]))
 			else:
@@ -321,6 +442,7 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 			_draw_clouds(ci, b, w, gy, t, scroll)
 			_draw_birds(ci, b, life, w, gy, t, scroll)
 	ci.draw_set_transform(Vector2.ZERO)
+	_alpha = 1.0
 	_draw_weather(ci, life, w, h, gy, t, scroll)
 
 ## A crowd layer, cut in narrow strips of people: a strip shows once the
@@ -370,7 +492,7 @@ static func _draw_tex(ci: CanvasItem, b: Dictionary, tex: Texture2D, w: float, h
 	# a panorama copy is exactly one loop wide (w = its rounded width), so
 	# neighbouring copies meet without a hairline gap
 	var dw := w if _is_pano(tex) else tex.get_width() * s
-	ci.draw_texture_rect(tex, Rect2(at, Vector2(dw, dh)), false)
+	ci.draw_texture_rect(tex, Rect2(at, Vector2(dw, dh)), false, Color(1, 1, 1, _alpha))
 	if not ground:
 		return
 	var bottom := at.y + dh
@@ -563,7 +685,7 @@ static func _draw_clouds(ci: CanvasItem, b: Dictionary, w: float, gy: float, t: 
 	var cl: Array = _cache.get(b["id"] + "/clouds", [])
 	if cl.is_empty():
 		return
-	var s: float = _fit(b, texture(b), w, gy)[1]
+	var s: float = _fit(b, _ref_tex(b), w, gy)[1]
 	var span := w + 160.0
 	for i in cl.size():
 		var tex: Texture2D = cl[i]
@@ -576,7 +698,7 @@ static func _draw_birds(ci: CanvasItem, b: Dictionary, life: Dictionary, w: floa
 	if not life.has("birds"):
 		return
 	var bd: Array = life["birds"]
-	var ft := _fit(b, texture(b), w, gy)
+	var ft := _fit(b, _ref_tex(b), w, gy)
 	var s: float = ft[1]
 	var area: Rect2 = bd[0]
 	var col := Color(bd[1])
