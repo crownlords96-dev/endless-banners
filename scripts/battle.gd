@@ -690,7 +690,7 @@ func _stance(u: Dictionary, a: String) -> void:
 ## Drinking (Yahya, Dec 16): opening the flask and drinking takes DRINK_T
 ## seconds. The health comes with the last gulp; a hit before that spoils it, and
 ## the flask goes back unused, ready to be tried again.
-const DRINK_T := 1.25
+const DRINK_T: float = Rig.MOVE_SECS["drink"]
 
 func drinking() -> bool:
 	return float(p.get("drink", -100.0)) >= 0.0
