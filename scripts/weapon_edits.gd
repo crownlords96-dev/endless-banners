@@ -41,6 +41,28 @@ const W := {
 			"icon": "res://assets/art/weapons_custom/new_sword_2.png",
 			"uq": "bleed",
 			"mo": "flash"
+		},
+		{
+			"id": "new_sword_3",
+			"cls": "infantry",
+			"n": "ZAID IBN TARIQ",
+			"civ": "ARABIA",
+			"c": "#90989b",
+			"st": {
+				"atk": 7,
+				"def": -2,
+				"cd": 1,
+				"guard": 1,
+				"leech": 10,
+				"start": 1
+			},
+			"fx": "",
+			"fd": "",
+			"d": "",
+			"icon": "res://assets/art/weapons_custom/new_sword_3.png",
+			"el": "ice",
+			"uq": "bleed",
+			"mo": "drop"
 		}
 	],
 	"hide": [

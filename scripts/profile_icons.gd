@@ -13,5 +13,11 @@ const LIST := [
 		"n": "Pr",
 		"p": "res://assets/portraits/custom/c_pr.png",
 		"req": {}
+	},
+	{
+		"id": "c_zaid_ibn_tariq_rb",
+		"n": "Zaid Ibn Tariq",
+		"p": "res://assets/portraits/custom/c_zaid_ibn_tariq_rb.png",
+		"req": {}
 	}
 ]
