@@ -228,7 +228,7 @@ func _build() -> void:
 		hdr.add_child(rr)
 	if own_rib or rib == null:
 		# Yahya's ribbon is empty: the word is the game's
-		var vt := _lbl("VICTORY" if won else "DEFEAT", 34, Color("#fff3c4") if won else Color("#ff8a72"), true, 8)
+		var vt := _lbl("VICTORY" if won else "DEFEAT", 34, Color("#fff3c4") if won or own_rib else Color("#ff8a72"), true, 8)
 		vt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		vt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
