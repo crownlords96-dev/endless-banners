@@ -72,13 +72,14 @@ func _pic(p: String, sz: Vector2) -> TextureRect:
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.custom_minimum_size = sz
-	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# drawn 32 px placeholders stay crisp; Yahya's Gemini art is scaled smoothly
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if r.texture != null and r.texture.get_width() <= 200 and p.contains("/icons/") else CanvasItem.TEXTURE_FILTER_LINEAR
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
 func _build() -> void:
 	# backdrop: Yahya's tavern room, else a warm dark cellar
-	var bgt := _tex(Tavern.ART + "bg.png")
+	var bgt := _tex(Tavern.ART + "bg.jpg")
 	if bgt != null:
 		var bg := TextureRect.new()
 		bg.texture = bgt
@@ -136,13 +137,13 @@ func _card(c: Dictionary) -> Control:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(_lbl(String(c["n"]), 22, Color(c["c"])))
 	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(CARD_W, 170)
+	stage.custom_minimum_size = Vector2(CARD_W, 200)
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := _tex(Tavern.ART + "stand.png")
 	if st != null:
-		var sp := _pic(Tavern.ART + "stand.png", Vector2(CARD_W, 60))
-		sp.position = Vector2(0, 118)
-		sp.size = Vector2(CARD_W, 60)
+		var sp := _pic(Tavern.ART + "stand.png", Vector2(CARD_W - 20, 120))
+		sp.position = Vector2(10, 96)
+		sp.size = Vector2(CARD_W - 20, 120)
 		stage.add_child(sp)
 	else:
 		var ell := Panel.new()
@@ -156,10 +157,10 @@ func _card(c: Dictionary) -> Control:
 		ell.size = Vector2(CARD_W - 40, 26)
 		ell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.add_child(ell)
-	var pic := _pic(Tavern.chest_tex(id), Vector2(160, 150))
-	pic.position = Vector2((CARD_W - 160) / 2.0, 2)
-	pic.size = Vector2(160, 150)
-	pic.pivot_offset = Vector2(80, 140)
+	var pic := _pic(Tavern.chest_tex(id), Vector2(150, 140))
+	pic.position = Vector2((CARD_W - 150) / 2.0, 2)
+	pic.size = Vector2(150, 140)
+	pic.pivot_offset = Vector2(75, 130)
 	stage.add_child(pic)
 	v.add_child(stage)
 	var status := _lbl("", 16, DIM, false)
