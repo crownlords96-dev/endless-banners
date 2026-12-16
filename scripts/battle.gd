@@ -87,6 +87,9 @@ const SPEED := 62.0       # hero walk speed, game pixels per second
 const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
+## the Guard button: held up to GUARD_HOLD_MAX s, a tap still shows GUARD_MIN s
+const GUARD_HOLD_MAX := 3.0
+const GUARD_MIN := 0.3
 const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2, "jump": 1.4}
 const JUMP_T := 0.9       # the whole jump, crouch to stand (Rig.JUMP_UP = take-off, touch-down)
 const JUMP_DIST := 40.0   # game pixels at scale 1 travelled through the air
@@ -649,6 +652,13 @@ func _stance(u: Dictionary, a: String) -> void:
 		"guard":
 			u["guard"] = true
 			u["guard_t"] = t + 1.0
+			u["gbtn"] = false
+			if u["side"] == "p":
+				# Yahya: the guard stays up while the button is held, and the
+				# hero goes back to normal as soon as the finger lifts
+				u["guard_t"] = t + GUARD_HOLD_MAX
+				u["gbtn"] = true
+				u["gstart"] = t
 		"potion":
 			Meta.track("potion")
 			Data.S["potions"] = int(Data.S["potions"]) - 1
@@ -664,6 +674,7 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["en"] = int(u["en"]) - 4
 			if u["cls"] == "spears":
 				u["guard"] = true
+				u["gbtn"] = false
 				u["brace"] = true
 				u["guard_t"] = t + 1.8
 				u["brace_t"] = t + 1.8
@@ -2047,6 +2058,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			_fx("heal", a)
 	if mv.has("brace") and a["hp"] > 0:
 		a["guard"] = true
+		a["gbtn"] = false
 		a["brace"] = true
 		a["guard_t"] = t + float(mv["brace"])
 		a["brace_t"] = t + float(mv["brace"])
@@ -2793,6 +2805,9 @@ func _foe_strike() -> void:
 func _status_tick() -> void:
 	for u in [p, e]:
 		if u["guard"] and t >= float(u["guard_t"]):
+			u["guard"] = false
+		elif u["guard"] and bool(u.get("gbtn", false)) and t >= float(u.get("gstart", 0.0)) + GUARD_MIN \
+				and not (pad != null and bool(pad.call("is_held", "guard"))):
 			u["guard"] = false
 		if u["immune"] and t >= float(u["immune_t"]):
 			u["immune"] = false

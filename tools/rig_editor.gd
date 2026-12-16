@@ -6,7 +6,9 @@
 extends Node2D
 
 const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "parry"]
+## names shown in the Animation list (the saved key stays the same)
+const ANIM_LABEL := {"parry": "guard (parry / shield)"}
 ## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
@@ -226,14 +228,16 @@ func _ready() -> void:
 	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
-		anim_pick.add_item(a)
+		anim_pick.add_item(String(ANIM_LABEL.get(a, a)))
 	anim_pick.select(ANIMS.find(anim))
 	anim_pick.item_selected.connect(func(i):
 		if _blocked():
-			_pick_text(anim_pick, anim)
+			_pick_text(anim_pick, String(ANIM_LABEL.get(anim, anim)))
 		else:
 			anim = ANIMS[i]
-			frame = 0)
+			frame = 0
+			if anim == "parry":
+				_guard_start())
 	box.add_child(anim_pick)
 	only_anim.text = "Per frame (untick: change all frames)"
 	only_anim.button_pressed = true
@@ -322,6 +326,21 @@ func _ready() -> void:
 		var where: String = pair[1]
 		b.pressed.connect(func(): _set_layer(where))
 		row.add_child(b)
+	# Guard: set how each character holds the shield / sword / spear while
+	# guarding, frame by frame, so it stays in the hand
+	guard_box.visible = false
+	rbox.add_child(guard_box)
+	_lbl(guard_box, "Guard grip (battle holds frame %d). Move / turn the shield or weapon on each frame." % (GUARD_HOLD + 1))
+	var grow2 := GridContainer.new()
+	grow2.columns = 2
+	guard_box.add_child(grow2)
+	for pair in [["Hold frame", "hold"], ["All frames", "all"], ["Reset guard", "reset"]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var what: String = pair[1]
+		b.pressed.connect(func(): _guard_do(what))
+		grow2.add_child(b)
 	var row2 := HBoxContainer.new()
 	box.add_child(row2)
 	for pair in [["Turn -5", -5.0], ["Turn -1", -1.0], ["Turn +1", 1.0], ["Turn +5", 5.0]]:
@@ -392,6 +411,51 @@ func _ready() -> void:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
 	_load(start)
+
+## the frame the battle guard rests on (Rig.pose("parry", 0.5))
+var GUARD_HOLD: int = int(0.5 * Rig.KEY_FRAMES)
+var guard_box := VBoxContainer.new()
+
+## Guard picked: go to the frame the battle holds and pick the shield
+## (or the weapon, for a character without one)
+func _guard_start() -> void:
+	frame = GUARD_HOLD
+	only_anim.button_pressed = true
+	if rig != null:
+		var n := "shield" if rig.parts.has("shield") else "weapon"
+		if rig.parts.has(n):
+			_select(n)
+	_info()
+
+func _guard_do(what: String) -> void:
+	if anim != "parry":
+		return
+	match what:
+		"hold":
+			if not _blocked():
+				playing = false
+				play_btn.text = "Preview"
+				frame = GUARD_HOLD
+		"all":
+			# one key only: the rig gives that same grip on every frame
+			if sel == "":
+				_info()
+				info.text = "Click the shield (or weapon) first.\n" + info.text
+				return
+			var v := _aget(sel)
+			var one: Dictionary = tw.get(rid, {}).get("_key", {}).get(anim, {})
+			one.erase(sel)
+			_aset(sel, v)
+			_info()
+			info.text = "%s: this grip is now used on the whole guard.\n" % sel + info.text
+			return
+		"reset":
+			if tw.get(rid, {}).get("_key", {}).has(anim):
+				tw[rid]["_key"].erase(anim)
+				if tw[rid]["_key"].is_empty():
+					tw[rid].erase("_key")
+				dirty = true
+	_info()
 
 func _lbl(box: Control, s: String) -> void:
 	var l := Label.new()
@@ -747,6 +811,7 @@ func _select(n: String) -> void:
 	_info()
 
 func _info() -> void:
+	guard_box.visible = anim == "parry"
 	var s := "Character: %s\n" % rid
 	if sel != "":
 		var o := _off(sel)
