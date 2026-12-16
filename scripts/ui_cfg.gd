@@ -33,6 +33,7 @@ const LOBBY_MENU := [
 	["res://assets/icons/skill_tree.png", "Skills", "v_skills"],
 	["res://assets/icons/armory.png", "Armory", "v_armory"],
 	["res://assets/icons/daily.png", "Daily", "v_quests"],
+	["res://assets/art/tavern/chest_gold.png", "Tavern", "v_tavern"],
 	["res://assets/icons/map.png", "Map", "v_map"],
 	["res://assets/icons/pvp_tab.png", "Road", "v_board"],
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
