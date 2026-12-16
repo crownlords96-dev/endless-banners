@@ -83,6 +83,12 @@ func tick(delta: float) -> void:
 		var hp := float(u["hp"])
 		var fr := hp / maxf(1.0, float(u["max"]))
 		if hp <= 0.0:
+			# an archer's bow snaps in two as they fall (when the damage sheet has it)
+			if not bool(s.get("bow", false)) and String(rig.kind) == "bow":
+				s["bow"] = true
+				if _debris(u, rig, "weapon", "bow_a", 0.28):
+					_debris(u, rig, "weapon", "bow_b", 0.72)
+					rig.snap_bow()
 			continue
 		if fr <= HALF and int(s["stage"]) < 1:
 			s["stage"] = 1
@@ -113,7 +119,7 @@ func _field_pt(u: Dictionary, rig, n: String) -> Vector2:
 
 ## A broken piece Yahya drew (assets/art/rigs/<rig>_debris_<name>.png) falls from
 ## part n. False when this rig has no such picture.
-func _debris(u: Dictionary, rig, n: String, name: String) -> bool:
+func _debris(u: Dictionary, rig, n: String, name: String, at_y := 0.3) -> bool:
 	var path := "res://assets/art/rigs/%s_debris_%s.png" % [rig.rig_name, name]
 	if not rig.parts.has(n) or not ResourceLoader.exists(path):
 		return false
@@ -124,7 +130,7 @@ func _debris(u: Dictionary, rig, n: String, name: String) -> bool:
 	var full: Rect2 = rig.part_rect(n)
 	var pv: Vector2 = info["pivot"]
 	# from the middle of the part's upper half
-	var c := Vector2(full.size.x * 0.5, full.size.y * 0.3) - pv
+	var c := Vector2(full.size.x * 0.5, full.size.y * at_y) - pv
 	_spawn(u, spr, tex, Rect2(Vector2.ZERO, sz), Rect2(c - sz * 0.5, sz), 0.0, true, false)
 	return true
 

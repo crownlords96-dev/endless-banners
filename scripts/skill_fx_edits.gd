@@ -178,5 +178,63 @@ const F := {
 				"y": 6.0
 			}
 		}
+	},
+	"foe_antarah_ibn_shaddad": {
+		"shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 4.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"piercing_arrow": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"eagle_shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		}
 	}
 }

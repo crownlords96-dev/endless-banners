@@ -37,6 +37,19 @@ SPECS = {
                 3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape",
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm_f", "uarm_b", "thigh_b"}),
+    # Antarah ibn Shaddad (Yahya's Gemini damage sheet, Dec 17), keyed and brought to the
+    # parts sheet's 512 px scale. debris_bow_a/b: the bow snapping in two when he falls;
+    # debris_leg: the whole cut leg (for the leg cut at 1/8 health).
+    "foe_antarah_ibn_shaddad": dict(
+        pieces={"head1": (76, 58), "head2": (172, 58), "torso1": (270, 68), "torso2": (392, 69),
+                "uarm_f": (75, 149), "uarm_b": (176, 149), "thigh_b": (281, 176), "shin_b": (407, 176),
+                "debris_leg": (78, 250), "debris_shoulder": (59, 342), "debris_chest": (127, 340),
+                "debris_hair": (195, 341), "debris_bow_a": (324, 331), "debris_bow_b": (387, 341)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"}),
 }
 
 

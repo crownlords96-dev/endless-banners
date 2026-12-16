@@ -562,5 +562,59 @@
     193
    ]
   }
+ },
+ "foe_antarah_ibn_shaddad": {
+  "kind": "bow",
+  "flip": false,
+  "parts": {
+   "head": [
+    76,
+    58
+   ],
+   "torso": [
+    219,
+    88
+   ],
+   "uarm_f": [
+    62,
+    197
+   ],
+   "uarm_b": [
+    134,
+    197
+   ],
+   "farm_f": [
+    207,
+    210
+   ],
+   "farm_b": [
+    277,
+    210
+   ],
+   "thigh_f": [
+    30,
+    423
+   ],
+   "thigh_b": [
+    79,
+    423
+   ],
+   "shin_f": [
+    209,
+    329
+   ],
+   "shin_b": [
+    287,
+    324
+   ],
+   "weapon": [
+    360,
+    222
+   ]
+  },
+  "caps": false,
+  "despill": true,
+  "armhole_fill": true,
+  "string": "#6e5a44"
  }
 }

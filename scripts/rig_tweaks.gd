@@ -1069,6 +1069,13 @@ const T := {
 			"cape"
 		]
 	},
+	"foe_antarah_ibn_shaddad": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "shooters",
+			"role": "hero"
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,
