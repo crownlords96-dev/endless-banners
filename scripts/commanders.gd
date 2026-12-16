@@ -18,10 +18,33 @@ const SKILLS := 7
 const EQUIP := 5
 const MAX_RANK := 5
 
-## Shards to reach each star: index 0 = unlock (1 star), 5 = the 6th star.
-const STAR_SHARDS := [10, 20, 40, 80, 120, 160]
+## Shards ("statues", Yahya) to reach each star: index 0 = unlock (1 star), 5 = the 6th star.
+## Yahya, Dec 17: 10 / 40 / 90 / 160 / 200 / 260.
+const STAR_SHARDS := [10, 40, 90, 160, 200, 260]
 ## Skills open at each star count (index = stars). 6 stars opens the last two.
 const STAR_SKILLS := [0, 1, 2, 3, 4, 5, 7]
+## Of the 5 equipped skills, 2 are ACTIVE (battle buttons) and 3 PASSIVE (Yahya, Dec 17).
+## Skill 0 = the commander's own special skill (active, always equipped).
+const ACTIVE := [0, 1, 4]
+const EQ_ACTIVE := 2
+const EQ_PASSIVE := 3
+## Gold commander heads per rank up (rank 1->2, 2->3, 3->4, 4->5). All 7 skills
+## to max = 6 x 100 + 60 = 660 heads (Yahya, Dec 17).
+const RANK_COST := [10, 20, 30, 40]
+const RANK_COST_SPECIAL := [10, 10, 15, 25]
+## Gear blueprints: 5 of every piece when a commander reaches level 50; 30 of a
+## piece open its Refine and Awakening (Yahya, Dec 17). Blueprints come only from
+## the Legendary chest, events and the map.
+const BP_LVL := 50
+const BP_LVL_GIFT := 5
+const BP_OPEN := 30
+const GEAR_MAX := 20
+const AWAKE_MAX := 4
+## Awakening n (1..4) needs 10 stones of tier RES_TIERS[n] and gold.
+const AWAKE_GOLD := [20000, 40000, 60000, 80000]
+const AWAKE_STONES := 10
+const CUSTOM_GOLD := 50000
+const CUSTOM_BP := 10
 
 const BOOKS := {"s": {"n": "Small XP Book", "xp": 500}, "m": {"n": "XP Book", "xp": 2500}, "l": {"n": "Great XP Book", "xp": 10000}}
 const RES_TIERS := ["normal", "bronze", "silver", "gold", "mythic"]
@@ -130,6 +153,11 @@ static func add_xp(id: String, xp: int) -> int:
 		c["lvl"] = int(c["lvl"]) + 1
 	if int(c["lvl"]) >= MAX_LVL:
 		c["xp"] = 0
+	if int(c["lvl"]) >= BP_LVL and not bool(c.get("bp50", false)):
+		c["bp50"] = true
+		for g in GEAR:
+			if String(g["part"]) != "":
+				add_bp(String(g["id"]), BP_LVL_GIFT)
 	return int(c["lvl"]) - start
 
 # ---------------- shards and stars ----------------
@@ -176,7 +204,9 @@ static func rank(id: String, i: int) -> int:
 ## Gold commander heads for the next rank: 1, 2, 4, 8.
 static func rank_cost(id: String, i: int) -> int:
 	var r := rank(id, i)
-	return 0 if r <= 0 or r >= MAX_RANK else int(pow(2, r - 1))
+	if r <= 0 or r >= MAX_RANK:
+		return 0
+	return int((RANK_COST_SPECIAL if i == 0 else RANK_COST)[r - 1])
 
 static func heads() -> int:
 	return int(_s().get("cm_heads", 0))
@@ -206,14 +236,37 @@ static func toggle_equip(id: String, i: int) -> bool:
 		return true
 	if not skill_open(id, i) or eq.size() >= EQUIP:
 		return false
+	var act := ACTIVE.has(i)
+	if _count(eq, act) >= (EQ_ACTIVE if act else EQ_PASSIVE):
+		return false
 	eq.append(i)
 	return true
+
+static func is_active(i: int) -> bool:
+	return ACTIVE.has(i)
+
+static func _count(eq: Array, active: bool) -> int:
+	var n := 0
+	for j in eq:
+		if ACTIVE.has(int(j)) == active:
+			n += 1
+	return n
+
+## The 2 active skills for the battle buttons, special first.
+static func actives(id: String) -> Array:
+	var out := []
+	for j in equipped(id):
+		if ACTIVE.has(int(j)):
+			out.append(int(j))
+	out.sort()
+	return out
 
 static func _auto_equip(c: Dictionary) -> void:
 	var eq: Array = c["eq"]
 	var open := int(STAR_SKILLS[clampi(int(c["st"]), 0, MAX_STARS)])
 	for i in open:
-		if eq.size() < EQUIP and not eq.has(i):
+		var act := ACTIVE.has(i)
+		if eq.size() < EQUIP and not eq.has(i) and _count(eq, act) < (EQ_ACTIVE if act else EQ_PASSIVE):
 			eq.append(i)
 
 # ---------------- resources ----------------
@@ -251,13 +304,111 @@ static func bp(slot: String) -> int:
 static func add_bp(slot: String, n: int) -> void:
 	_bps()[slot] = bp(slot) + n
 
+# ---------------- gear ----------------
+## Gear is stats only for now (Yahya, Dec 17: the look stays; changing it is a future plan).
+## Each piece: {"lvl" 0-20 upgrade, "ref" {stat: value} refine bonus, "awk" 0-4, "cus" stat chosen by customization}.
+const GEAR_STAT := {"helmet": "hp", "chest": "def", "sword": "atk", "gloves": "crit", "knee": "def", "boots": "hp", "relic": "skill", "book": "atk"}
+const GEAR_BASE := {"hp": 40.0, "def": 4.0, "atk": 5.0, "crit": 1.0, "skill": 2.0}
+const REFINE_STATS := ["hp", "atk", "def", "crit", "leech", "guard"]
+const REFINE_VAL := {"hp": 60.0, "atk": 8.0, "def": 6.0, "crit": 2.0, "leech": 1.0, "guard": 2.0}
+
+static func gear(id: String, slot: String) -> Dictionary:
+	var gs: Dictionary = get_c(id)["gear"]
+	if not gs.has(slot):
+		gs[slot] = {"lvl": 0, "ref": {}, "awk": 0, "cus": ""}
+	return gs[slot]
+
+static func upgrade_cost(id: String, slot: String) -> int:
+	var l := int(gear(id, slot)["lvl"])
+	return 0 if l >= GEAR_MAX else 500 * (l + 1) * (l + 1)
+
+static func upgrade(id: String, slot: String) -> bool:
+	var cost := upgrade_cost(id, slot)
+	if cost <= 0 or int(Data.S["gold"]) < cost:
+		return false
+	Data.S["gold"] = int(Data.S["gold"]) - cost
+	gear(id, slot)["lvl"] = int(gear(id, slot)["lvl"]) + 1
+	return true
+
+## Refine and Awakening open once 30 blueprints of that piece are collected.
+static func gear_open(slot: String) -> bool:
+	return bp(slot) >= BP_OPEN or not GEAR_STAT.has(slot) or slot in ["relic", "book"]
+
+const REFINE_GOLD := 5000
+
+## Refine: roll a new random bonus stat (replaces the old one, or the customized stat's value).
+static func refine(id: String, slot: String) -> bool:
+	if not gear_open(slot) or int(Data.S["gold"]) < REFINE_GOLD:
+		return false
+	Data.S["gold"] = int(Data.S["gold"]) - REFINE_GOLD
+	var g := gear(id, slot)
+	var k: String = String(g["cus"]) if String(g["cus"]) != "" else String(REFINE_STATS[randi() % REFINE_STATS.size()])
+	g["ref"] = {k: snappedf(float(REFINE_VAL[k]) * randf_range(0.4, 1.0), 0.1)}
+	return true
+
+## Customization: choose the refine stat yourself (50k gold + 10 blueprints of the piece).
+static func customize(id: String, slot: String, stat: String) -> bool:
+	if not REFINE_STATS.has(stat) or bp(slot) < CUSTOM_BP or int(Data.S["gold"]) < CUSTOM_GOLD:
+		return false
+	Data.S["gold"] = int(Data.S["gold"]) - CUSTOM_GOLD
+	_bps()[slot] = bp(slot) - CUSTOM_BP
+	var g := gear(id, slot)
+	g["cus"] = stat
+	g["ref"] = {stat: float(REFINE_VAL[stat]) * 0.7}
+	return true
+
+## Next awakening's stone tier ("bronze".."mythic"), or "" at max.
+static func awake_tier(id: String, slot: String) -> String:
+	var a := int(gear(id, slot)["awk"])
+	return "" if a >= AWAKE_MAX else String(RES_TIERS[a + 1])
+
+static func can_awaken(id: String, slot: String) -> bool:
+	var t := awake_tier(id, slot)
+	if t == "" or not gear_open(slot):
+		return false
+	var a := int(gear(id, slot)["awk"])
+	return int(res().get(t, 0)) >= AWAKE_STONES and int(Data.S["gold"]) >= int(AWAKE_GOLD[a])
+
+static func awaken(id: String, slot: String) -> bool:
+	if not can_awaken(id, slot):
+		return false
+	var g := gear(id, slot)
+	var a := int(g["awk"])
+	res()[awake_tier(id, slot)] = int(res()[awake_tier(id, slot)]) - AWAKE_STONES
+	Data.S["gold"] = int(Data.S["gold"]) - int(AWAKE_GOLD[a])
+	g["awk"] = a + 1
+	return true
+
+## Flat stats of one piece: base x (1 + 15% per upgrade) x (1 + 25% per awakening) + refine.
+static func gear_stats(id: String, slot: String) -> Dictionary:
+	var g := gear(id, slot)
+	var k: String = GEAR_STAT.get(slot, "hp")
+	var v := float(GEAR_BASE[k]) * (1.0 + 0.15 * int(g["lvl"])) * (1.0 + 0.25 * int(g["awk"]))
+	var out := {k: v}
+	for r in g["ref"]:
+		out[r] = float(out.get(r, 0.0)) + float(g["ref"][r])
+	return out
+
 # ---------------- stats ----------------
 ## Bonus percents from level and stars, added on top of the hero's stats.
 ## Level: +1% hp/atk/def per level after 1. Stars: +5% each after the first.
 static func bonus(id: String) -> Dictionary:
 	var c := get_c(id)
 	var p := float(int(c["lvl"]) - 1) * 1.0 + float(maxi(0, int(c["st"]) - 1)) * 5.0
-	return {"hp%": p, "atk%": p, "def%": p}
+	return {"hpp": p, "atkp": p, "defp": p}
+
+## Everything the player's commander adds to Data.stats(): percents (hpp/atkp/defp)
+## from level and stars, plus flat stats from its gear.
+static func stat_bonus() -> Dictionary:
+	if Data.S == null:
+		return {}
+	var id := main_id()
+	var out := bonus(id)
+	for g in GEAR:
+		var gs := gear_stats(id, String(g["id"]))
+		for k in gs:
+			out[k] = float(out.get(k, 0.0)) + float(gs[k])
+	return out
 
 ## Commander power shown on the page.
 static func power(id: String) -> int:
@@ -275,12 +426,12 @@ static func self_test() -> Array:
 	add_shards(id, 10)
 	if not star_up(id) or not owned(id) or open_skills(id) != 1:
 		errs.append("first star should unlock with 10 shards and open 1 skill")
-	add_shards(id, 20 + 40)
+	add_shards(id, 40 + 90)
 	star_up(id)
 	star_up(id)
 	if open_skills(id) != 3 or equipped(id).size() != 3:
 		errs.append("3 stars should open and equip 3 skills, got %d/%d" % [open_skills(id), equipped(id).size()])
-	add_shards(id, 80 + 120 + 160)
+	add_shards(id, 160 + 200 + 260)
 	for i in 3:
 		star_up(id)
 	if open_skills(id) != 7 or equipped(id).size() != EQUIP:
@@ -295,8 +446,18 @@ static func self_test() -> Array:
 	merge_res("normal", 99)
 	if int(res()["normal"]) != 1 or int(res()["bronze"]) < 4:
 		errs.append("4 normal -> 1 bronze merge wrong")
-	add_heads(1)
+	if _count(equipped(id), true) != EQ_ACTIVE or _count(equipped(id), false) != EQ_PASSIVE:
+		errs.append("equipped should be 2 active + 3 passive")
+	var total := 0
+	for i in SKILLS:
+		for r in MAX_RANK - 1:
+			total += int((RANK_COST_SPECIAL if i == 0 else RANK_COST)[r])
+	if total != 660:
+		errs.append("all skills to max should cost 660 heads, got %d" % total)
+	add_heads(10)
 	if not rank_up(id, 0) or rank(id, 0) != 2:
-		errs.append("rank up with a head failed")
+		errs.append("rank up with heads failed")
+	if bp("helmet") < BP_LVL_GIFT:
+		errs.append("level 50 should give 5 blueprints per piece")
 	all().erase(id)
 	return errs
