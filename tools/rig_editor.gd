@@ -249,7 +249,7 @@ func _ready() -> void:
 			return
 		playing = not playing
 		if not playing:
-			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
+			frame = int(rig.cur_phase * _nf()) % _nf()
 		play_btn.text = "Stop" if playing else "Preview"
 		_info())
 	frow.add_child(play_btn)
@@ -433,8 +433,37 @@ func _step(d: int) -> void:
 		return
 	playing = false
 	play_btn.text = "Preview"
-	frame = posmod(frame + d, Rig.KEY_FRAMES)
+	frame = posmod(frame + d, _nf())
 	_info()
+
+## How many frames this animation has: its time in battle x 60 game frames a
+## second (Rig.frames_of), worked out for the character on screen
+func _nf() -> int:
+	return rig.key_frames(anim) if rig != null else Rig.frames_of(anim)
+
+## Keys saved on another frame count (the old fixed 12, or before a move's
+## timing changed) move to the same moments on this animation's own frames.
+## Keys that fall between two frames keep their exact moment, so the game
+## looks the same.
+func _regrid() -> void:
+	var all: Dictionary = tw.get(rid, {}).get("_key", {})
+	if not all.has(anim):
+		return
+	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var old := int(kn.get(anim, Rig.OLD_KEY_FRAMES))
+	var nf := _nf()
+	if old == nf:
+		return
+	var one: Dictionary = all[anim]
+	for n in one:
+		var moved := {}
+		for f in one[n]:
+			var x := float(f) * nf / old
+			var key := str(roundi(x)) if absf(x - roundf(x)) < 0.02 else str(snappedf(x, 0.01))
+			moved[key] = one[n][f]
+		one[n] = moved
+	kn[anim] = nf
+	tw[rid]["_key_n"] = kn
 
 func _keys(n: String) -> Dictionary:
 	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
@@ -442,13 +471,14 @@ func _keys(n: String) -> Dictionary:
 ## [dx, dy, turn] of the selected part on this frame: its own key, or what
 ## the frames around it give
 func _aget(n: String) -> Array:
+	_regrid()
 	var k := _keys(n)
 	if k.has(str(frame)):
 		return (k[str(frame)] as Array).duplicate()
 	if rig == null:
 		return [0.0, 0.0, 0.0]
 	rig.cur_anim = anim
-	rig.cur_phase = float(frame) / Rig.KEY_FRAMES
+	rig.cur_phase = float(frame) / _nf()
 	var v: Array = rig._anim_tw(n)
 	return v.duplicate() if v.size() == 3 else [0.0, 0.0, 0.0]
 
@@ -456,6 +486,7 @@ func _aget(n: String) -> Array:
 func _aset(n: String, v) -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
+	_regrid()
 	var all: Dictionary = tw[rid].get("_key", {})
 	var one: Dictionary = all.get(anim, {})
 	var k: Dictionary = one.get(n, {})
@@ -467,14 +498,21 @@ func _aset(n: String, v) -> void:
 		one.erase(n)
 	else:
 		one[n] = k
+	var kn: Dictionary = tw[rid].get("_key_n", {})
 	if one.is_empty():
 		all.erase(anim)
+		kn.erase(anim)
 	else:
 		all[anim] = one
+		kn[anim] = _nf()
 	if all.is_empty():
 		tw[rid].erase("_key")
 	else:
 		tw[rid]["_key"] = all
+	if kn.is_empty():
+		tw[rid].erase("_key_n")
+	else:
+		tw[rid]["_key_n"] = kn
 	dirty = true
 	_info()
 
@@ -731,18 +769,23 @@ func _process(dt: float) -> void:
 	var tt := 0.0
 	if playing:
 		t += dt
-		k = fmod(t * 0.5, 1.0) if anim in MOVES else fmod(t, 1.0)
+		# the same speed as in battle: victories run over Rig.WIN_T, every
+		# other move over its own battle time (Rig.anim_secs)
+		var secs := Rig.WIN_T if anim.begins_with("win_") else Rig.anim_secs(anim, rig.kind == "spear")
+		k = fmod(t / secs, 1.0)
 		tt = t
 	else:
-		var kt := Rig.time_for(anim, float(frame) / Rig.KEY_FRAMES)
+		frame = mini(frame, _nf() - 1)
+		var kt := Rig.time_for(anim, float(frame) / _nf())
 		k = kt[0]
 		tt = kt[1]
 	if anim in MOVES:
 		rig.move_pose(anim, k, tt)
 	else:
 		rig.pose(anim, k, tt)
-	var shown := int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES if playing else frame
-	frame_lbl.text = "Frame %d / %d" % [shown + 1, Rig.KEY_FRAMES]
+	var nf := _nf()
+	var shown := int(rig.cur_phase * nf) % nf if playing else frame
+	frame_lbl.text = "Frame %d / %d  (%.2f s)" % [shown + 1, nf, Rig.anim_secs(anim, rig.kind == "spear")]
 	if sel != "" and rig.parts.has(sel):
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
