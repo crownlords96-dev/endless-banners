@@ -107,6 +107,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--jump-frames" in args:
 		_jump_frames()
+	elif "--cam-frames" in args:
+		_cam_frames()
 	elif "--win-frames" in args:
 		_win_frames()
 	elif "--pose-frames" in args:
@@ -141,6 +143,8 @@ func _ready() -> void:
 		_armory_shots()
 	elif "--arena-shots" in args:
 		_arena_shots()
+	elif "--arena-win-shots" in args:
+		_arena_win_shots()
 	elif "--hud-shots" in args:
 		_hud_shots()
 	elif "--map-shots" in args:
@@ -1668,13 +1672,20 @@ func toast(text: String, hold := 1.8) -> void:
 	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tl := lbl(text, 13, Color("#4a2410"), null, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > vw() - 100.0:
+	# Yahya (Dec 17): in the landscape lobby the scroll has its own spot, the empty
+	# sky strip at the top between the profile card and the currencies, so it never
+	# covers the commander's face or the menu
+	var lobby_top := land() and view == "hub" and not overlay.visible
+	var max_w := minf(vw() - 100.0, 250.0) if lobby_top else vw() - 100.0
+	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > max_w:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tl.custom_minimum_size.x = vw() - 100.0
+		tl.custom_minimum_size.x = max_w
 	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	# with a window open, sit in the strip above it so no title is covered
 	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
+	if lobby_top:
+		y = 2.0
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
@@ -1684,6 +1695,9 @@ func toast(text: String, hold := 1.8) -> void:
 	root.add_child(pc)
 	await get_tree().process_frame
 	pc.position.x = (vw() - pc.size.x) / 2.0
+	if lobby_top:
+		# centred in the gap between the profile card and the currency pills
+		pc.position.x = clampf(vw() * 0.435 - pc.size.x / 2.0, 150.0, vw() - 250.0 - pc.size.x)
 	if overlay.visible:
 		# keep it above the window's top edge
 		var top := win.get_global_rect().position.y
@@ -1702,6 +1716,7 @@ func toast(text: String, hold := 1.8) -> void:
 # ================= windows =================
 func begin_win(wide := false) -> void:
 	_map_screen_off()
+	_arena_win_off()
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -1762,6 +1777,7 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_arena_win_off()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
@@ -2823,7 +2839,10 @@ func _start_game() -> void:
 	close_win()
 	_ban_until = 0
 	set_view("hub")
-	toast("Welcome! Pick a menu on the right, or tap BATTLE.", 4.0)
+	# once, after the lobby has come in, and only if the lobby is still what is seen
+	get_tree().create_timer(1.2).timeout.connect(func():
+		if view == "hub" and not overlay.visible:
+			toast("Welcome! Pick a menu on the right, or tap BATTLE.", 3.0))
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -7421,11 +7440,13 @@ func _on_finished(won: bool) -> void:
 		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr}
+		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats(), "arena_r": int(battle.e["arena"])}
 		if won:
 			result["keys"] = Tavern.keys_from_arena()
 			Data.save_game()
-		Sfx.jingle("victory" if won else "defeat")
+		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
+		var aj := "arena_win" if won else "arena_lose"
+		Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
 		render_all()
 		v_result()
 		return
@@ -7485,6 +7506,9 @@ func _on_finished(won: bool) -> void:
 func v_result() -> void:
 	panel = "result"
 	var r := result
+	if r.get("arena", false) and r.has("ms"):
+		_v_arena_win(r)
+		return
 	if r.get("arena", false):
 		begin_win(false)
 		add(head("Arena victory" if r["win"] else "Arena defeat", 22, GOOD if r["win"] else BAD))
@@ -7525,6 +7549,38 @@ func v_result() -> void:
 		return
 	vic_spoils = false
 	_v_victory(r)
+
+## The Arena victory page (scripts/arena_win_page.gd): a full screen of its own with
+## the duel's numbers (damage, HP left, potions, uses of each skill) over the window layer.
+var arena_win_page: Control = null
+func _v_arena_win(r: Dictionary) -> void:
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/arena_win_page.gd").new()
+	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", ""))}, bool(r.get("win", true)))
+	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if Data.S != null:
+		pg.hero_tex = Look.hero_texture()
+	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
+	pg.can_rematch = int(r.get("arena_r", 0)) > 0 and Meta.arena_left() > 0
+	pg.rematch.connect(func(): _arena_win_off(); start_arena(int(r.get("arena_r", 0))))
+	pg.back_arena.connect(func(): _arena_win_off(); _back_to_arena())
+	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
+	overlay.add_child(pg)
+	arena_win_page = pg
+	# Tavern keys won in this duel (the full page has no reward list of its own)
+	var ks: Dictionary = r.get("keys", {})
+	if not ks.is_empty():
+		var parts := []
+		for k in ks:
+			parts.append("+%d %s key" % [int(ks[k]), String(Tavern.chest(k)["n"]).split(" ")[0]])
+		toast("Tavern: " + ", ".join(parts))
+
+func _arena_win_off() -> void:
+	if is_instance_valid(arena_win_page):
+		arena_win_page.queue_free()
+	arena_win_page = null
+	win.visible = true
 
 ## Victory screen in the style of Yahya's mock-up: crown and VICTORY ribbon over
 ## turning light rays and confetti, a framed reward row, then the buttons.
@@ -7870,6 +7926,7 @@ func _skip_loot() -> void:
 	to_village()
 
 func to_village() -> void:
+	_arena_win_off()
 	overlay.visible = false
 	panel = ""
 	hub.place_at_gate()
@@ -8349,6 +8406,31 @@ func _armory_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
+	get_tree().quit()
+
+## The Arena victory page with made-up numbers (user://shots/arena_win_*.png).
+## godot --path . -- --arena-win-shots
+func _arena_win_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.no_save = true
+	await get_tree().create_timer(1.8).timeout
+	await _shot("arena_win_0_lobby_toast", true)
+	var ms := {"secs": 83.4,
+		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
+			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
+		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
+	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms, "arena_r": 7})
+	await get_tree().create_timer(3.5).timeout
+	await _shot("arena_win_1", true)
+	_arena_win_off()
+	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
+	await get_tree().create_timer(1.5).timeout
+	await _shot("arena_win_2", true)
 	get_tree().quit()
 
 ## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
@@ -9178,6 +9260,52 @@ func _jump_frames() -> void:
 		print("JUMP ", cls, " frames ", n, " damage ", hp0 - int(battle.e["hp"]))
 	get_tree().quit()
 
+## Dev: the duel's opening shot, then a high jump with the camera rising, a
+## skill used up in the air and the head aiming at the foe, for each class
+## that can jump. Frames in user://cam_frames. godot --path . -- --cam-frames
+func _cam_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://cam_frames")
+	var only := ""
+	var ai := OS.get_cmdline_user_args().find("--cam-frames")
+	if ai >= 0 and ai + 1 < OS.get_cmdline_user_args().size():
+		only = OS.get_cmdline_user_args()[ai + 1]
+	for cls in Moves.JUMP["cls"]:
+		if only != "" and String(cls) != only:
+			continue
+		Data.wipe()
+		pick_cls = String(cls)
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		Data.S["tut"] = true
+		Data.S["lvl"] = 12
+		Moves.learn_jump()
+		close_win()
+		start_battle()
+		battle.e["hp"] = 99999
+		battle.e["max"] = 99999
+		var n := 0
+		# the opening shot: camera far back, moving in
+		for i in 12:
+			get_viewport().get_texture().get_image().save_png("user://cam_frames/%s_open_%02d.png" % [cls, i])
+			await get_tree().create_timer(0.18).timeout
+		battle.p["y"] = battle.e["y"]
+		battle.p["x"] = battle.e["x"] - 60.0 * battle._sc() / 3.0
+		battle.e["cd_until"] = battle.t + 60.0
+		battle.p["en"] = 5
+		await get_tree().create_timer(0.3).timeout
+		battle.do_turn("jump")
+		while n < 40:
+			if n == 6:
+				print("CAM ", cls, " airborne ", battle.airborne(), " skill ", battle.can_act("skill"))
+				battle.do_turn("skill")
+			await get_tree().create_timer(0.05).timeout
+			get_viewport().get_texture().get_image().save_png("user://cam_frames/%s_jump_%02d.png" % [cls, n])
+			n += 1
+	get_tree().quit()
+
 ## Dev: each class's victory pose and camera, frames in user://win_frames.
 ## Dev: the Victory Poses window, then a win with an equipped pose
 ## (user://pose_frames).
@@ -9680,6 +9808,12 @@ func _autotest(shots: bool) -> void:
 	battle.ts_base = 1.0
 	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
 		push_error("arena result not recorded")
+	if result.get("win", false):
+		var ams: Dictionary = result.get("ms", {})
+		if not is_instance_valid(arena_win_page) or ams.is_empty() or int(ams["p"]["dmg"]) <= 0 or int(ams["p"]["uses"].get("strike", 0)) <= 0:
+			push_error("arena victory page/stats missing: %s" % str(ams))
+		else:
+			print("ARENA STATS ", ams)
 	await _shot("17_arena_result", shots)
 	# melee heroes must be able to hurt a boss (he is kept further away: Yahya's
 	# Armored hero once could not touch Osric the Grim)
@@ -10151,6 +10285,8 @@ func _autotest(shots: bool) -> void:
 			push_error("analytics event missing: " + evn)
 	if Store.price("mv_azure_wrath") != "$2.99" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
 		push_error("store move: Azure Wrath has no Store listing")
+	for e in Cmdrs.self_test():
+		push_error("commanders: " + String(e))
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 
