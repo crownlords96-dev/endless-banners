@@ -2523,8 +2523,9 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	stage.custom_minimum_size = size
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card_pic := Look.card_art(art)
 	var glow := TextureRect.new()
-	glow.texture = _civ_room(draft_civ)
+	glow.texture = card_pic if card_pic != null else _civ_room(draft_civ)
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -2532,9 +2533,11 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	stage.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shown := Look.display_art(art)
-	if shown == null and Look.has_art(art):
+	if card_pic == null and shown == null and Look.has_art(art):
 		shown = Look.unit_art(art)
-	if shown != null:
+	if card_pic != null:
+		pass
+	elif shown != null:
 		var tr := TextureRect.new()
 		tr.texture = shown
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
