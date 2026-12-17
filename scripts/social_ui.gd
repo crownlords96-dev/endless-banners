@@ -47,6 +47,23 @@ func avatar(icon: String, frame: String, size: float) -> PanelContainer:
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.add_child(t)
+	var fp := Social.frame_pic(frame)
+	if fp != null:
+		# the picture frame lies over the portrait, which fills the frame's hole
+		pc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		pc.remove_child(t)
+		var mg := MarginContainer.new()
+		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for k in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+			mg.add_theme_constant_override(k, int(size * Social.FRAME_HOLE))
+		mg.add_child(t)
+		pc.add_child(mg)
+		var over := TextureRect.new()
+		over.texture = fp
+		over.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		over.stretch_mode = TextureRect.STRETCH_SCALE
+		over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(over)
 	return pc
 
 func _flat_btn(child: Control, cb: Callable) -> Button:

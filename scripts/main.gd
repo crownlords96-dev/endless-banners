@@ -1001,6 +1001,10 @@ func render_lobby() -> void:
 	right.set_meta("lobby_panel", true)
 	lobby.add_child(right)
 	lobby_menu = right
+	var chat := _lobby_chat()
+	if chat != null:
+		chat.set_meta("lobby_panel", true)
+		lobby.add_child(chat)
 
 ## A brown panel with a gold rim (the game's window colours).
 func _lobby_box(bg: Color, bw := 2, r := 10) -> StyleBoxFlat:
@@ -1141,7 +1145,8 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Meta.shards() >= Meta.SHARD_GEM
-			"Chat": badge = Social.dm_unread() > 0
+			"Chat":
+				continue  # its own round button in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
 			continue
 		g.add_child(UiCfg.apply(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge), "lobby", label))
@@ -1160,6 +1165,30 @@ func _lobby_menu() -> Control:
 	start.pressed.connect(_on_btn.bind(start_battle))
 	# Battle can be restyled but never hidden: it is the way into the game
 	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
+	return m
+
+## Chat lives in the bottom-left corner of the lobby, out of the menu (Yahya, Dec 17).
+func _lobby_chat() -> Control:
+	if UiCfg.hidden("lobby", "Chat"):
+		return null
+	var icon := "res://assets/icons/chat_side.png"
+	for it in LOBBY_MENU:
+		if String(it[1]) == "Chat":
+			icon = String(it[0])
+	var b := Button.new()
+	UiCfg.chat_look(b, icon, F_HEAD_S)
+	var badge := Social.dm_unread() > 0
+	ButtonFx.style(b, "wiggle", "bob" if badge else "")
+	b.pressed.connect(_on_btn.bind(v_chat))
+	if badge:
+		_badge(b)
+	var m := MarginContainer.new()
+	m.anchor_top = 1.0
+	m.anchor_bottom = 1.0
+	m.offset_left = 10
+	m.offset_bottom = -10
+	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	m.add_child(UiCfg.apply(b, "lobby", "Chat"))
 	return m
 
 ## One gold menu button: icon on the left, its name beside it.
@@ -1218,6 +1247,20 @@ func render_hud() -> void:
 	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
 	av.custom_minimum_size = Vector2(72, 72)
+	var fpic := Social.frame_pic(String(prof["frame"]))
+	if fpic != null:
+		# Yahya's picture frame over the portrait (Dec 17)
+		var fe := StyleBoxEmpty.new()
+		fe.set_content_margin_all(72 * Social.FRAME_HOLE)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			av.add_theme_stylebox_override(st, fe)
+		var fo := TextureRect.new()
+		fo.texture = fpic
+		fo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fo.stretch_mode = TextureRect.STRETCH_SCALE
+		fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		av.add_child(fo)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
@@ -1239,7 +1282,25 @@ func render_hud() -> void:
 	var lvl_l := lbl("Lv %d" % int(S["lvl"]), 13, Color("#9cc4ff"), F_BODY, false)
 	lvl_l.add_theme_color_override("font_outline_color", Color("#2a1608"))
 	lvl_l.add_theme_constant_override("outline_size", 3)
-	lr.add_child(lvl_l)
+	var lvw: Control = lvl_l
+	var lvt := UiCfg.art("level")
+	if lvt != null:
+		# Yahya's level badge (Dec 17): the number is written in its middle
+		var lb := TextureRect.new()
+		lb.texture = lvt
+		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lb.custom_minimum_size = Vector2(28, 28)
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lvl_l.text = str(int(S["lvl"]))
+		lvl_l.add_theme_color_override("font_color", Color.WHITE)
+		lvl_l.add_theme_font_size_override("font_size", 11)
+		lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lvl_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lvl_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lb.add_child(lvl_l)
+		lvw = lb
+	lr.add_child(lvw)
 	var xb := _xp_bar(float(S["xp"]), float(Data.xp_need(S["lvl"])))
 	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1377,6 +1438,19 @@ func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
 
 ## A small red "!" dot in the top-right corner of a control.
 func _badge(c: Control, text := "!") -> void:
+	# Yahya's Gemini alert badge (Dec 17) replaces the plain red "!" dot
+	var at := UiCfg.art("alert") if text == "!" else null
+	if at != null:
+		var ti := TextureRect.new()
+		ti.texture = at
+		ti.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ti.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		ti.size = Vector2(24, 24)
+		ti.position = Vector2(-16, -8)
+		c.add_child(ti)
+		return
 	var d := PanelContainer.new()
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = Color("#e0243c")

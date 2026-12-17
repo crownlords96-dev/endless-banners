@@ -123,6 +123,43 @@ static func plate(name: String, mx: int, my: int) -> StyleBoxTexture:
 	st.content_margin_bottom = 6
 	return st
 
+## Yahya's own Gemini button pictures (Dec 17): frame and icon are one picture,
+## the game writes the name on its empty name plate. A missing picture keeps the
+## gold plate look. Files: assets/art/buttons/<name>.png (tools/button_from_gemini.py).
+const ART_DIR := "res://assets/art/buttons/"
+## Menu label -> picture name, where they differ.
+const ART_NAME := {"Shop": "merchant"}
+## Where the name plate starts on the wide menu pictures (share of the width).
+const ART_TEXT_X := 0.34
+
+static func art(label: String) -> Texture2D:
+	return tex(ART_DIR + String(ART_NAME.get(label, label.to_lower())) + ".png")
+
+## A whole-picture skin: normal, and darker + 2 px lower while pressed.
+static func art_skin(b: Button, t: Texture2D, ml: float, mt := 0.0, mr := 6.0, mb := 0.0) -> void:
+	var n := StyleBoxTexture.new()
+	n.texture = t
+	n.content_margin_left = ml
+	n.content_margin_top = mt
+	n.content_margin_right = mr
+	n.content_margin_bottom = mb
+	var p := n.duplicate() as StyleBoxTexture
+	p.modulate_color = Color(0.82, 0.78, 0.74)
+	p.expand_margin_top = -2
+	p.expand_margin_bottom = 2
+	for k in ["normal", "focus", "hover"]:
+		b.add_theme_stylebox_override(k, n)
+	b.add_theme_stylebox_override("pressed", p)
+	b.add_theme_stylebox_override("hover_pressed", p)
+
+## The icon stays on the button (the lessons find buttons by name + icon) but the
+## picture already shows it, so it is drawn invisible and 1 px wide.
+static func hide_icon(b: Button) -> void:
+	b.add_theme_constant_override("icon_max_width", 1)
+	b.add_theme_constant_override("h_separation", 0)
+	for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color", "icon_disabled_color"]:
+		b.add_theme_color_override(k, Color(1, 1, 1, 0))
+
 ## The gold lobby menu button's own look (icon left, white words on the lit plate).
 static func lobby_look(b: Button, icon: String, label: String, font: Font) -> void:
 	b.icon = tex(icon)
@@ -150,6 +187,13 @@ static func lobby_look(b: Button, icon: String, label: String, font: Font) -> vo
 	b.add_theme_stylebox_override("pressed", p)
 	b.custom_minimum_size = Vector2(115, 31)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var t := art(label)
+	if t != null:
+		var h := clampf(115.0 * t.get_height() / maxf(1.0, t.get_width()), 26.0, 48.0)
+		b.custom_minimum_size = Vector2(115, h)
+		art_skin(b, t, 115.0 * ART_TEXT_X)
+		hide_icon(b)
+		b.add_theme_font_size_override("font_size", 14)
 
 ## The big BATTLE button's own look.
 static func battle_look(b: Button, font: Font) -> void:
@@ -166,6 +210,23 @@ static func battle_look(b: Button, font: Font) -> void:
 		b.add_theme_stylebox_override(k, ys)
 	b.add_theme_stylebox_override("pressed", plate("btn_plate_pressed", 24, 18))
 	b.custom_minimum_size = Vector2(0, 52)
+	var t := art("Battle")
+	if t != null:
+		art_skin(b, t, 10, 0, 10, 0)
+		b.custom_minimum_size = Vector2(0, clampf(236.0 * t.get_height() / maxf(1.0, t.get_width()), 52.0, 76.0))
+
+## The round Chat button in the lobby's bottom-left corner (Yahya, Dec 17).
+## With his picture: the word sits on the ribbon at the bottom. Without: a gold plate.
+static func chat_look(b: Button, icon: String, font: Font) -> void:
+	lobby_look(b, icon, "Chat", font)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var t := art("Chat")
+	if t != null:
+		art_skin(b, t, 4, 44, 4, 2)
+		hide_icon(b)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_font_size_override("font_size", 12)
+		b.custom_minimum_size = Vector2(64, 64)
 
 ## Put Yahya's changes on a button the game just built. Returns what to add to
 ## the menu: the button itself, or a holder that moves it (dx, dy).
