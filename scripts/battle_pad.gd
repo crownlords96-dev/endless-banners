@@ -33,6 +33,7 @@ var only: Array = []         # tutorial: when set, only these controls (and the 
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
+const AIMS := ["aim_head", "aim_chest", "aim_legs"]
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
 
 func _ready() -> void:
@@ -95,6 +96,15 @@ func buttons() -> Array:
 	var c := Vector2(vs.x - (100.0 if wide else 78.0) * k, vs.y - (108.0 if wide else 104.0) * k)
 	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0 * k}]
 	var p: Dictionary = _pd()
+	# archers' aim (Yahya, Dec 17, option C): three small buttons beside Strike,
+	# head / chest / legs; a tap aims there and shoots, Strike keeps that aim
+	if String(p.get("cls", "")) == "shooters":
+		var sc0: Vector2 = list[0]["c"]
+		var side := -1.0 if bool(Data.ctrl.get("swap", false)) else 1.0
+		for i in AIMS.size():
+			var key: String = AIMS[i]
+			var at := sc0 + Vector2(side * 66.0 * k, (float(i) - 1.0) * 38.0 * k)
+			list.append({"a": key, "c": _place(key, at), "r": 16.0 * k})
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
@@ -190,6 +200,8 @@ func _ready_to(a: String) -> bool:
 		return true
 	if a == "retreat":
 		return not bool(battle.get("busy"))
+	if a in AIMS:
+		return bool(battle.call("can_act", "strike"))
 	return bool(battle.call("can_act", a))
 
 # ---------------- input ----------------
@@ -284,6 +296,14 @@ func press(a: String) -> void:
 		if _ready_to(a):
 			battle.emit_signal("retreat_pressed")
 		return
+	if a in AIMS:
+		# pick the spot, then loose at it
+		battle.call("set_aim", a.trim_prefix("aim_"))
+		if _ready_to(a):
+			battle.call("do_turn", "strike")
+		else:
+			Sfx.play("click")
+		return
 	if _ready_to(a):
 		battle.call("do_turn", a)
 	else:
@@ -347,7 +367,7 @@ func _draw_rest(bl: Array, dim: float) -> void:
 	# names last, so a neighbour's frame never covers them
 	for b in bl:
 		var act := String(b["a"])
-		if act == "retreat" or act == "potion":
+		if act == "retreat" or act == "potion" or act in AIMS:
 			continue
 		var fs := 13 if act == "strike" else 11
 		_text(b["c"] + Vector2(-60.0, float(b["r"]) + fs + 2.0), _label(act), fs, Color("#fff1cf"), dim * (1.0 if _ready_to(act) else 0.6))
@@ -392,6 +412,9 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		if not editing:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
+	if act in AIMS:
+		_draw_aim(act, c, r, alpha)
+		return
 	var big := act == "strike"
 	if act == "retreat":
 		# Yahya's gold pause coin is the whole button, no medallion around it
@@ -473,3 +496,25 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		var pn := 3 if editing or Data.S == null else int(Data.S["potions"])
 		_text(c + Vector2(r * 0.05, r * 0.95), str(pn), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
 		return
+
+## An aim button: a small leather disc with a figure, its zone lit; the chosen
+## aim wears a gold ring.
+func _draw_aim(act: String, c: Vector2, r: float, alpha: float) -> void:
+	var zone := act.trim_prefix("aim_")
+	var chosen := editing or battle == null or String(battle.call("aim_of")) == zone
+	if editing:
+		chosen = zone == "chest"
+	draw_circle(c + Vector2(0, 3), r + 1.5, Color(0, 0, 0, 0.35 * alpha))
+	if chosen:
+		draw_circle(c, r + 4.0, Color(1.0, 0.8, 0.25, 0.45 * alpha))
+	_rim(c, r, alpha)
+	_fill(c, r - 4.0, Color(0.22, 0.12, 0.06, alpha), Color(0.4, 0.24, 0.12, alpha))
+	var u := r / 16.0
+	var off := Color(0.95, 0.88, 0.72, 0.35 * alpha)
+	var on := Color(1.0, 0.42, 0.2, alpha) if chosen else Color(1.0, 0.85, 0.55, alpha)
+	# head, body, legs of a tiny figure
+	draw_circle(c + Vector2(0, -7.5) * u, 3.2 * u, on if zone == "head" else off)
+	draw_rect(Rect2(c + Vector2(-3.6, -3.6) * u, Vector2(7.2, 7.0) * u), on if zone == "chest" else off)
+	var lc := on if zone == "legs" else off
+	draw_line(c + Vector2(-2.0, 3.6) * u, c + Vector2(-2.6, 10.0) * u, lc, 2.4 * u)
+	draw_line(c + Vector2(2.0, 3.6) * u, c + Vector2(2.6, 10.0) * u, lc, 2.4 * u)

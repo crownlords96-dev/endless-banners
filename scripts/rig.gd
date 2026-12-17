@@ -980,6 +980,9 @@ var jump_out := false
 var look := 0.0
 var look_w := 0.0
 const LOOK_MAX := 0.5
+## Headshot (archer aim, Dec 17): the head snaps back by this angle (- = chin
+## up), set by battle and easing back to 0.
+var head_kick := 0.0
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1491,6 +1494,10 @@ func _place(dx: float, lift: float) -> void:
 		var h0 := float(ang["head"])
 		var want := clampf(look - float(ang["torso"]), -LOOK_MAX, LOOK_MAX)
 		ang["head"] = h0 + clampf(want - h0, -LOOK_MAX, LOOK_MAX) * look_w * 0.9
+	if head_kick != 0.0 and ang.has("head"):
+		ang["head"] = float(ang["head"]) + head_kick
+		if ang.has("torso"):
+			ang["torso"] = float(ang["torso"]) + head_kick * 0.25
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if _flat:

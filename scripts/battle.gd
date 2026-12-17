@@ -1124,6 +1124,10 @@ func _aim_head(u: Dictionary, other: Dictionary, s: Puppet, delta: float) -> voi
 	u["look_w"] = move_toward(float(u.get("look_w", 0.0)), 1.0 if on else 0.0, minf(delta, 0.05) * 5.0)
 	rg.set("look", float(u["look"]))
 	rg.set("look_w", float(u["look_w"]))
+	# a headshot snaps the head back, then it eases forward again
+	var hs := t - float(u.get("hs_t", -100.0))
+	rg.set("head_kick", -HEAD_KICK * pow(1.0 - hs / 0.55, 2.0) if hs >= 0.0 and hs < 0.55 else 0.0)
+	_sync_stuck(u, s)
 
 ## The opening shot: 1 - OPEN_PULL at its start, easing in to 1 (normal).
 func open_zoom() -> float:
@@ -1819,6 +1823,11 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		var step := clampf(gap - reach * 0.85, 0.0, 8.0 * sc)
 		if step > 0.0:
 			_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
+	# archers aim (Yahya, Dec 17): head, chest or legs, picked with the aim buttons
+	var zone := "chest"
+	var aimed: bool = c == "shooters" and (act == "strike" or act == "heavy")
+	if aimed:
+		zone = String(a.get("aim", "chest"))
 	for i in hits:
 		if tg["hp"] <= 0:
 			break
@@ -1833,7 +1842,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			ig = ig or chg >= 0.6
 			pa = _upos(a)
 			pt = _upos(tg)
-			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
+			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": _zone_pt(tg, zone), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
 			arrows.append(_own_shot(a, car))
 			Sfx.play("bow")
 			if chg >= 0.6:
@@ -1848,7 +1857,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			await _wait(0.34 * 0.6)
 			pa = _upos(a)
 			pt = _upos(tg)
-			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
+			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": _zone_pt(tg, zone) if act == "strike" else Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
 			if _wfx(a) != "":
 				ar["fx"] = _wfx(a)
 			if _sig(a) == "orb":
@@ -1919,8 +1928,12 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				mi *= (0.45 * float(cs["boost"])) if c == "knight" else float(cs["v"]) / 100.0
 				if i == hits - extra:
 					_float(tg, "Group Strike" if c == "knight" else "Echo", Color("#ffd24a"), true)
+			if aimed:
+				mi *= float(ZONE_MULT.get(zone, 1.0))
 			var r := _dmg(a, tg, mi, ig)
 			dealt += r["d"]
+			if aimed and r["d"] > 0:
+				_zone_hit(a, tg, zone)
 			if r["d"] > 0:
 				var hp3 := _upos(tg)
 				_own_fx(a, "strike", "hit", Vector2(hp3.x, hp3.y - 16.0 * hp3.z), dir)
@@ -2802,7 +2815,7 @@ func _foe_tick(delta: float) -> void:
 		# no room on this side: walk round to the other side of the hero
 		want_x = float(p["x"]) + dir * maxf(reach * 0.8, 14.0 * sc)
 	var v := Vector2(clampf(want_x, 10.0, AW - 10.0) - float(e["x"]), float(p["y"]) - float(e["y"]))
-	var spd := FOE_SPEED * (1.15 if e["boss"] else 1.0) * wounds.speed(e)
+	var spd := FOE_SPEED * (1.15 if e["boss"] else 1.0) * wounds.speed(e) * _leg_slow(e)
 	if v.length() > 2.0:
 		var step := v.normalized() * minf(v.length(), spd * delta)
 		e["x"] = float(e["x"]) + step.x
@@ -2870,7 +2883,11 @@ func _foe_strike() -> void:
 			await _wait(0.34 * 0.25)
 			var pe := _upos(e)
 			var zc := _zone_centre(z)
-			arrows.append(_own_shot(e, {"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18}))
+			# foe archers aim too: now and then at your head or your legs
+			var rr := randf()
+			e["aim"] = "head" if rr < FOE_HEAD else ("legs" if rr < FOE_HEAD + FOE_LEGS else "chest")
+			var eb := _zone_pt(p, String(e["aim"])) if hit else Vector2(zc.x, zc.y)
+			arrows.append(_own_shot(e, {"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": eb, "t0": t, "d": 0.18}))
 			Sfx.play("bow")
 			await _wait(0.18)
 			hit = _in_zone(p, z)
@@ -2902,10 +2919,13 @@ func _foe_strike() -> void:
 		if hit and t < float(p["inv_until"]):
 			hit = false     # slid under the blow
 		if hit:
-			var r := _dmg(e, p, mult, ig)
+			var ez := String(e.get("aim", "chest")) if c == "shooters" and a == "strike" else ""
+			var r := _dmg(e, p, mult * (float(ZONE_MULT.get(ez, 1.0)) if ez != "" else 1.0), ig)
 			dealt += r["d"]
 			if r["d"] > 0 and a == "strike":
 				_gain(e, 1)
+			if ez != "" and r["d"] > 0:
+				_zone_hit(e, p, ez)
 			_impact(p, r)
 		else:
 			dodged = true
@@ -3014,7 +3034,7 @@ func _hero_tick(delta: float) -> void:
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -3193,6 +3213,179 @@ func _charge_draw(a: Dictionary, tg: Dictionary) -> float:
 		await get_tree().process_frame
 	a["lunge"] = t - 0.34 * 0.6  # loose
 	return chg
+
+# ---------------- archer aim (Yahya, Dec 17) ----------------
+## Shooters pick head, chest or legs with the three aim buttons (battle_pad
+## "aim_head" / "aim_chest" / "aim_legs"); Strike and the charged shot fly
+## there. Head: more damage, the head snaps back and he staggers (HEADSHOT).
+## Legs: less damage but he walks slower for a while. Foe archers aim too.
+## Every arrow that lands stays stuck in the body (at most STUCK_MAX) and
+## falls with him, until the duel ends.
+const ZONE_MULT := {"head": 1.6, "chest": 1.0, "legs": 0.8}
+const ZONES := ["head", "chest", "legs"]
+const LEG_SLOW := 0.6      # walk speed while a leg is hit
+const LEG_SLOW_T := 3.0
+const HEAD_KICK := 0.75    # radians the head snaps back on a headshot
+const FOE_HEAD := 0.15     # how often a foe archer goes for the head / the legs
+const FOE_LEGS := 0.2
+const STUCK_MAX := 10
+const ZONE_PART := {"head": ["head", Vector2(0.5, 0.42)], "chest": ["torso", Vector2(0.5, 0.3)], "legs": ["thigh_f", Vector2(0.5, 0.55)]}
+
+func set_aim(z: String) -> void:
+	if z in ZONES and not p.is_empty():
+		p["aim"] = z
+
+func aim_of() -> String:
+	return String(p.get("aim", "chest")) if not p.is_empty() else "chest"
+
+func _leg_slow(u: Dictionary) -> float:
+	return LEG_SLOW if t < float(u.get("leg_t", -100.0)) else 1.0
+
+func _puppet_of(u: Dictionary) -> Puppet:
+	return spr_p if String(u["side"]) == "p" else spr_e
+
+## The part of u's rig a zone hits, and the point in it ([name, local pt]), or [].
+func _zone_part(u: Dictionary, zone: String) -> Array:
+	var s := _puppet_of(u)
+	if s == null or not s.has_rig() or s.view == null:
+		return []
+	var rig = s.rig
+	if rig == null or not rig.visible or String(rig.view) != "side":
+		return []
+	var zp: Array = ZONE_PART.get(zone, ZONE_PART["chest"])
+	var n := String(zp[0])
+	if zone == "legs" and randf() < 0.5 and rig.parts.has("shin_f"):
+		n = "shin_f"
+	if not rig.parts.has(n):
+		return []
+	var full: Rect2 = rig.part_rect(n)
+	var fr: Vector2 = zp[1] + Vector2(randf_range(-0.18, 0.18), randf_range(-0.12, 0.12))
+	return [n, Vector2(full.size.x * fr.x, full.size.y * fr.y) - (rig.parts[n]["pivot"] as Vector2)]
+
+## Field transform of a rig part's local space.
+func _part_xf(u: Dictionary, n: String) -> Transform2D:
+	var s := _puppet_of(u)
+	var spr: Sprite2D = s.rig.parts[n]["spr"]
+	return get_global_transform().affine_inverse() * s.view.get_global_transform() \
+		* Transform2D(0.0, s.view.offset) * spr.get_global_transform()
+
+## Where an arrow aimed at a zone of tg lands on the field.
+func _zone_pt(tg: Dictionary, zone: String) -> Vector2:
+	var pt := _upos(tg)
+	var zp := _zone_part(tg, zone)
+	if zp.is_empty():
+		var up := {"head": 26.0, "chest": 14.0, "legs": 5.0}
+		return Vector2(pt.x, pt.y - float(up.get(zone, 14.0)) * pt.z)
+	tg["aim_pt"] = zp
+	return _part_xf(tg, String(zp[0])) * (zp[1] as Vector2)
+
+func _zone_hit(a: Dictionary, tg: Dictionary, zone: String) -> void:
+	match zone:
+		"head":
+			tg["hs_t"] = t
+			tg["hh"] = t
+			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0
+			_float(tg, "HEADSHOT!", Color("#ff5a3a"), true)
+			shake = maxf(shake, 5.0)
+			cam_kick = maxf(cam_kick, 0.06)
+			Sfx.play("crit")
+		"legs":
+			tg["leg_t"] = t + LEG_SLOW_T
+			_float(tg, "Leg hit: slowed", Color("#e8c07a"), false)
+	_stick(a, tg, zone)
+
+## An arrow stays in tg where it hit: a sprite on that rig part, so it moves,
+## falls and lies with him. Kept in tg["arrows_in"] so a rebuilt rig gets them back.
+func _stick(a: Dictionary, tg: Dictionary, zone: String) -> void:
+	var zp: Array = tg.get("aim_pt", [])
+	tg.erase("aim_pt")
+	if zp.is_empty():
+		zp = _zone_part(tg, zone)
+	if zp.is_empty():
+		return
+	var lst: Array = tg.get("arrows_in", [])
+	if lst.size() >= STUCK_MAX:
+		var old: Dictionary = lst.pop_front()
+		if is_instance_valid(old.get("node")):
+			(old["node"] as Node).queue_free()
+	var n := String(zp[0])
+	var xf := _part_xf(tg, n)
+	# flight direction on the field (from the archer), a little ragged
+	var pa := _upos(a)
+	var pt := _upos(tg)
+	var v := Vector2(pt.x - pa.x, (pt.y - pa.y) * 0.3).normalized().rotated(randf_range(-0.35, 0.35))
+	var lv := xf.basis_xform_inv(v)
+	var tex := _stuck_tex(a)
+	if tex == null:
+		return
+	var rig = _puppet_of(tg).rig
+	var rel: Transform2D = (rig as Node2D).get_global_transform().affine_inverse() * (rig.parts[n]["spr"] as Sprite2D).get_global_transform()
+	var m := rel.basis_xform(lv.normalized()).length()
+	var vis := float(tex.get_width()) * 0.68
+	var sc := 0.2 * float(rig.height) / maxf(1.0, vis * maxf(m, 0.01))
+	var e := {"n": n, "p": zp[1], "rot": lv.angle(), "s": sc, "tex": tex, "node": null}
+	lst.append(e)
+	tg["arrows_in"] = lst
+	_place_stuck(tg, e)
+
+func _place_stuck(u: Dictionary, e: Dictionary) -> void:
+	var s := _puppet_of(u)
+	if s == null or not s.has_rig() or not s.rig.parts.has(String(e["n"])):
+		return
+	var tex: Texture2D = e["tex"]
+	var w := float(tex.get_width())
+	var h := float(tex.get_height())
+	var sp := Sprite2D.new()
+	sp.texture = tex
+	sp.centered = false
+	# the head is in the body: only the back two thirds show, tip at the point
+	sp.region_enabled = true
+	sp.region_rect = Rect2(0.0, 0.0, w * 0.68, h)
+	sp.offset = Vector2(-w * 0.68, -h * 0.5)
+	sp.position = e["p"]
+	sp.rotation = float(e["rot"])
+	sp.scale = Vector2.ONE * float(e["s"])
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.set_meta("stuck_arrow", true)
+	(s.rig.parts[String(e["n"])]["spr"] as Sprite2D).add_child(sp)
+	e["node"] = sp
+
+## Keeps u's stuck arrows on its rig: puts back any a rebuilt rig lost and
+## clears ones left from an earlier duel.
+func _sync_stuck(u: Dictionary, s: Puppet) -> void:
+	if s == null or not s.has_rig():
+		return
+	var lst: Array = u.get("arrows_in", [])
+	var keep := {}
+	for e in lst:
+		if not is_instance_valid(e.get("node")):
+			_place_stuck(u, e)
+		if is_instance_valid(e.get("node")):
+			keep[(e["node"] as Node).get_instance_id()] = true
+	if lst.size() == int(u.get("stuck_seen", -1)):
+		return
+	u["stuck_seen"] = lst.size()
+	for n in s.rig.parts:
+		var spr = s.rig.parts[n].get("spr")
+		if spr == null or not is_instance_valid(spr):
+			continue
+		for c in (spr as Node).get_children():
+			if c.has_meta("stuck_arrow") and not keep.has(c.get_instance_id()):
+				c.queue_free()
+
+var _stuck_texs := {}
+## The tail of the archer's own arrow (assets/art/fx/chars/<id>/arrow.png), else the shared one.
+func _stuck_tex(a: Dictionary) -> Texture2D:
+	var rid := ""
+	var s := _puppet_of(a)
+	if s != null and s.get("rig") != null:
+		rid = String(s.rig.rig_id)
+	var path := "%s/%s/arrow.png" % [SkillFx.DIR, rid]
+	if rid == "" or not ResourceLoader.exists(path):
+		path = "res://assets/art/fx/arrow_stuck.png"
+	if not _stuck_texs.has(path):
+		_stuck_texs[path] = load(path) if ResourceLoader.exists(path) else null
+	return _stuck_texs[path]
 
 ## Shooters' stuck arrows: each Strike arrow stays in the foe; the third bursts.
 func _stuck_arrow(a: Dictionary, tg: Dictionary) -> void:
