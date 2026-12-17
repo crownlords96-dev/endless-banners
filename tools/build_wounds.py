@@ -69,7 +69,7 @@ SPECS = {
     # (debris_mask_a/b, head2 = bare bloodied face) and the buckler splits (debris_shield_a/b);
     # the katana snaps when he falls (debris_blade_a/b).
     "foe_kazenori": dict(
-        pieces={"head1": (125, 60), "head2": (215, 60), "torso1": (290, 60), "torso2": (370, 60),
+        pieces={"head1": (60, 348), "head2": (175, 348), "torso1": (290, 60), "torso2": (370, 60),
                 "uarm_f": (125, 120), "uarm_b": (212, 120), "thigh_b": (300, 130), "shin_b": (375, 130),
                 "debris_leg": (135, 190), "debris_shoulder": (90, 250), "debris_chest": (135, 252),
                 "debris_hair": (190, 255), "debris_shield_a": (292, 255), "debris_shield_b": (318, 255),
@@ -81,9 +81,8 @@ SPECS = {
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm_f", "uarm_b", "thigh_b"},
         # the damage sheet drew the buckler and the (short) broken katana smaller than the rig's
-        match={"head2": "head1"},
-        # Yahya's redrawn head (with the armour collar, Dec 17): the hurt heads go over it
-        collar={"w": 85, "cut": 0.64, "neck": 0.84},
+        # head1/head2: Yahya's redrawn hurt heads with the armour collar (Dec 17), laid in a
+        # row under the damage sheet at the rig head's size
         scale={"debris_shield_a": 1.63, "debris_shield_b": 1.63,
                "debris_blade_a": 2.6, "debris_blade_b": 2.6}),
 }
