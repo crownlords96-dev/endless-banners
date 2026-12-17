@@ -113,6 +113,8 @@ static func ready_count() -> int:
 	return n
 
 static func item_name(item: String) -> String:
+	if item == "gold":
+		return "Gold"
 	if BOOKS.has(item):
 		return String(BOOKS[item][1])
 	if item == "head":
@@ -126,6 +128,8 @@ static func item_name(item: String) -> String:
 	return item
 
 static func item_color(item: String) -> Color:
+	if item == "gold":
+		return Color("#f2b03a")
 	if BOOKS.has(item):
 		return Color(BOOKS[item][3])
 	if item == "head" or item.begins_with("shard:"):
@@ -142,6 +146,9 @@ static func cmdrs() -> Node:
 
 ## Hands one reward to the commander system (or the fallback store).
 static func grant(item: String, n: int) -> void:
+	if item == "gold":
+		Data.S["gold"] = int(Data.S["gold"]) + n
+		return
 	if Data.MATS.has(item):
 		Data.add_mat(item, n)
 		return
@@ -208,8 +215,13 @@ static func open(id: String, with_key := false) -> Dictionary:
 	return got
 
 ## What one chest gives (no state change).
+## Gold on top of every chest (Yahya: gold comes from battles and ALL chests).
+const GOLD := {"wood": [40, 80], "silver": [80, 150], "gold": [200, 350], "legend": [800, 1200]}
+
 static func roll(id: String) -> Dictionary:
 	var g := {}
+	if GOLD.has(id):
+		g["gold"] = randi_range(int(GOLD[id][0]), int(GOLD[id][1]))
 	match id:
 		"wood":
 			g["stone"] = randi_range(2, 4)
@@ -280,6 +292,8 @@ static func fmt_time(s: int) -> String:
 const ART := "res://assets/art/tavern/"
 
 static func icon(item: String) -> String:
+	if item == "gold":
+		return "res://assets/icons/gold.png"
 	if Data.MATS.has(item):
 		return "res://assets/icons/mat_%s.png" % item
 	if BOOKS.has(item):
