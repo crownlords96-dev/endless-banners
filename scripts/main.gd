@@ -7404,7 +7404,9 @@ func _on_finished(won: bool) -> void:
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
 		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats(), "arena_r": int(battle.e["arena"])}
-		Sfx.jingle("victory" if won else "defeat")
+		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
+		var aj := "arena_win" if won else "arena_lose"
+		Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
 		render_all()
 		v_result()
 		return
