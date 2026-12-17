@@ -1707,7 +1707,21 @@ func _draw_string() -> void:
 	if _sk >= LOOSE and _sk < LOOSE + 0.14:
 		_loose_flash(mid, grip, ln, (_sk - LOOSE) / 0.14)
 
+var _own_arrow: Texture2D = null   # the character's own arrow picture (pointing right), if drawn
+var _own_arrow_for := "-"
+
 func _arrow(tail: Vector2, tip: Vector2, ln: float) -> void:
+	if _own_arrow_for != rig_id:
+		_own_arrow_for = rig_id
+		var ap := "res://assets/art/fx/chars/%s/arrow.png" % rig_id
+		_own_arrow = load(ap) if ResourceLoader.exists(ap) else null
+	if _own_arrow != null:
+		var L := tail.distance_to(tip) * 1.08
+		var H := L * float(_own_arrow.get_height()) / float(_own_arrow.get_width())
+		_layer.draw_set_transform((tail + tip) * 0.5, (tip - tail).angle())
+		_layer.draw_texture_rect(_own_arrow, Rect2(-L * 0.5, -H * 0.5, L, H), false)
+		_layer.draw_set_transform(Vector2.ZERO)
+		return
 	var d := (tip - tail).normalized()
 	var aw := maxf(1.5, ln / 105.0)
 	_layer.draw_line(tail, tip, Color("#8a5a2b"), aw, true)
@@ -4594,7 +4608,11 @@ func set_wound(stage: int) -> void:
 		if _base_tex == null and parts.has("torso"):
 			_base_tex = (parts["torso"]["spr"] as Sprite2D).texture
 		for n in parts:
-			(parts[n]["spr"] as Sprite2D).texture = alt if alt != null else _base_tex
+			var ps := parts[n]["spr"] as Sprite2D
+			# a bow already lifted off the atlas (_prep_bow) keeps its own picture
+			if not ps.region_enabled:
+				continue
+			ps.texture = alt if alt != null else _base_tex
 		if alt != null:
 			return
 	stage = mini(stage, 2)
@@ -4675,6 +4693,12 @@ func cut_off(n: String) -> void:
 ## Everything back as it was (a new duel).
 func heal_wounds() -> void:
 	set_wound(0)
+	if bow_snapped:
+		bow_snapped = false
+		if parts.has("weapon"):
+			(parts["weapon"]["spr"] as Sprite2D).visible = true
+		if _layer != null:
+			_layer.visible = true
 	for n in lost:
 		if parts.has(n):
 			(parts[n]["spr"] as Sprite2D).visible = true
@@ -4682,6 +4706,18 @@ func heal_wounds() -> void:
 	if _caps != null:
 		_caps.queue_free()
 		_caps = null
+
+## The bow snaps as its archer falls (Wounds drops the two halves Yahya drew):
+## the bow and its string are hidden until heal_wounds.
+var bow_snapped := false
+
+func snap_bow() -> void:
+	if kind != "bow" or not parts.has("weapon") or bow_snapped:
+		return
+	bow_snapped = true
+	(parts["weapon"]["spr"] as Sprite2D).visible = false
+	if _layer != null:
+		_layer.visible = false
 
 ## Where a hidden (cut) part's joint is, in the rig's canvas.
 func joint_global(n: String) -> Vector2:

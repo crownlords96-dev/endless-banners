@@ -1004,6 +1004,10 @@ func stats() -> Dictionary:
 		sk["hpp"] = float(sk.get("hpp", 0.0)) + cr * 3.0
 		sk["defp"] = float(sk.get("defp", 0.0)) + cr * 2.0
 		sk["gold"] = float(sk.get("gold", 0.0)) + cr * 5.0
+	# the player's commander: level/stars percents + gear (scripts/commanders.gd)
+	var cb: Dictionary = Cmdrs.stat_bonus()
+	for k in cb:
+		sk[k] = float(sk.get(k, 0.0)) + float(cb[k])
 	for t in sk:
 		if t in ["atkp", "hpp", "defp"]:
 			continue
