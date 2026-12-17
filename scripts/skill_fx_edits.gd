@@ -3,6 +3,132 @@
 extends RefCounted
 
 const F := {
+	"foe_cassian_scipio": {
+		"crescent_tide": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"rising_fang": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"riptide_spin": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"static_edge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"maelstrom_blade": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"heaven_splitter": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		}
+	},
 	"foe_osman": {
 		"crescent_tide": {
 			"cast": {

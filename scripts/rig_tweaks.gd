@@ -4762,6 +4762,13 @@ const T := {
 			]
 		}
 	},
+	"foe_cassian_scipio": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"role": "hero"
+		}
+	},
 	"foe_crown_knight": {
 		"_key": {
 			"cheer": {

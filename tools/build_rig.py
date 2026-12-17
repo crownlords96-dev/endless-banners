@@ -88,8 +88,13 @@ def mid_x(m, y0, y1):
     return float(xs.mean())
 
 
+NO_CAPS = False  # set per rig by build(): spec "caps": False keeps skin-coloured cloth (sleeves) as drawn
+
+
 def paint_caps(px, m, y0, y1):
     """Paint skin pixels in rows y0..y1 with the piece's own dark tone."""
+    if NO_CAPS:
+        return
     sk = is_skin(px) & m
     band = np.zeros_like(m)
     band[max(0, int(y0)):int(y1)] = True
@@ -103,6 +108,8 @@ def paint_caps(px, m, y0, y1):
 
 
 def build(rid, sp):
+    global NO_CAPS
+    NO_CAPS = sp.get("caps", True) is False
     sheet = np.asarray(Image.open(SRC / f"{rid}.png").convert("RGBA")).copy()
     # stray key-green specks
     g = sheet[..., 1].astype(int)
