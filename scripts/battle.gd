@@ -1745,6 +1745,8 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				a["lunge"] = t - SPEAR_T * 0.46
 			Sfx.play("swing_spear")
 			await _wait(SPEAR_T * 0.12)
+			if a["hp"] > 0:
+				_own_fx(a, "strike", "cast", _tip(a), dir)
 		else:
 			a["ld"] = 5.0 * sc
 			a["ldur"] = 0.34
@@ -1791,6 +1793,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 					_float(tg, "Group Strike" if c == "knight" else "Echo", Color("#ffd24a"), true)
 			var r := _dmg(a, tg, mi, ig)
 			dealt += r["d"]
+			if r["d"] > 0:
+				var hp3 := _upos(tg)
+				_own_fx(a, "strike", "hit", Vector2(hp3.x, hp3.y - 16.0 * hp3.z), dir)
 			if not cs.is_empty() and act == "heavy" and r["d"] > 0 and i == 0:
 				if c == "spears":
 					tg["pain"] = float(cs["v"])
@@ -3719,6 +3724,8 @@ func _draw_shadow(u: Dictionary, pos: Vector3) -> void:
 	draw_circle(Vector2.ZERO, 7.0 * sc, Color(0, 0, 0, 0.3))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+const HERO_RING := false   # the gold ring under the hero in battle
+
 func _draw_units() -> void:
 	# shadows and guard rings
 	for u in [p, e]:
@@ -3726,8 +3733,8 @@ func _draw_units() -> void:
 		var sc := pos.z
 		var f := float(u["face"])
 		_draw_shadow(u, pos)
-		if u["side"] == "p" and u["hp"] > 0:
-			# a small gold ring under the hero so you always find yourself
+		if HERO_RING and u["side"] == "p" and u["hp"] > 0:
+			# a small gold ring under the hero so you always find yourself (off: Yahya, Dec 17)
 			draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
 			draw_arc(Vector2.ZERO, 8.0 * sc, 0.0, TAU, 32, Color(1.0, 0.82, 0.3, 0.55), 2.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -3906,6 +3913,17 @@ func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
 			if is_inside_tree():
 				SkillFx.play(self, h, ar["b"], _sc(), dir if dir != 0.0 else 1.0, 4))
 	return ar
+
+## A character's own effect for every plain blow (Pelias, Dec 17): the "strike" slot
+## of skill_fx_edits.gd ("cast" at the weapon tip as the blow lands, "hit" on the foe).
+## Keyed by the rig, so it works for the hero and for a foe.
+func _own_fx(u: Dictionary, move: String, slot: String, pos: Vector2, dir: float) -> void:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return
+	var d := SkillFx.slot(String(sp.rig.rig_id), move, slot)
+	if not d.is_empty():
+		SkillFx.play(self, d, pos, _sc(), dir if dir != 0.0 else 1.0, 4)
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:

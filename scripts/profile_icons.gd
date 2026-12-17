@@ -45,6 +45,18 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_pelias",
+		"n": "Pelias",
+		"p": "res://assets/portraits/custom/c_pelias.png",
+		"req": {}
+	},
+	{
+		"id": "c_pelias_helm",
+		"n": "Pelias Helm",
+		"p": "res://assets/portraits/custom/c_pelias_helm.png",
+		"req": {}
+	},
+	{
 		"id": "c_tarkhan_attila",
 		"n": "Attila",
 		"p": "res://assets/portraits/custom/c_tarkhan_attila.png",

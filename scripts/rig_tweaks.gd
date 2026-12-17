@@ -1083,6 +1083,13 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_pelias": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
 	"foe_tarkhan_attila": {
 		"_game": {
 			"n": "Tarkhan Attila",
