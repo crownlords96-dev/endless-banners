@@ -2286,7 +2286,55 @@ func v_settings() -> void:
 func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red") -> void:
 	if UiCfg.hidden("settings", key):
 		return
-	r.add_child(UiCfg.apply(btn(UiCfg.text("settings", key, text), cb, kind), "settings", key, false))
+	var b := btn(UiCfg.text("settings", key, text), cb, kind)
+	_set_icon(b, key)
+	r.add_child(UiCfg.apply(b, "settings", key, false))
+
+## On/Off switches show what they are with an icon beside the word (Yahya, Dec 17):
+## in colour while On, grey while Off. Pictures: assets/art/buttons/set_<key>.png.
+const SET_ICON_FALLBACK := {"sound": "res://assets/icons/round_sound_on.png"}
+var _grey_cache := {}
+
+func _set_icon(b: Button, key: String) -> void:
+	if not key in UiCfg.SWITCHES:
+		return
+	var t: Texture2D = UiCfg.art("set_" + key)
+	if t == null and SET_ICON_FALLBACK.has(key):
+		t = tex(SET_ICON_FALLBACK[key])
+	if t == null:
+		return
+	var on: bool = {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on}[key]
+	b.icon = _small_tex(t if on else _grey_tex(t), 26)
+	b.expand_icon = false
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("icon_max_width", 26)
+	b.add_theme_constant_override("h_separation", 6)
+
+## A picture shrunk smoothly to `px` tall (the button keeps room for it).
+func _small_tex(t: Texture2D, px: int) -> Texture2D:
+	var k := [t, px]
+	if not _grey_cache.has(k):
+		var im := t.get_image()
+		im.decompress()
+		if im.get_height() > px:
+			im.resize(maxi(1, im.get_width() * px / im.get_height()), px, Image.INTERPOLATE_LANCZOS)
+		_grey_cache[k] = ImageTexture.create_from_image(im)
+	return _grey_cache[k]
+
+## A grey copy of a picture (kept, so it is made once).
+func _grey_tex(t: Texture2D) -> Texture2D:
+	if not _grey_cache.has(t):
+		var im := t.get_image()
+		im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				var v := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+				v = 0.25 + v * 0.55
+				im.set_pixel(x, y, Color(v, v, v, c.a))
+		_grey_cache[t] = ImageTexture.create_from_image(im)
+	return _grey_cache[t]
 
 func _settings_sound() -> void:
 	toggle_sound()
