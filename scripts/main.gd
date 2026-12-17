@@ -1361,14 +1361,20 @@ func render_hud() -> void:
 		lb.texture = lvt
 		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lb.custom_minimum_size = Vector2(28, 28)
+		lb.custom_minimum_size = Vector2(32, 32)
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lvl_l.text = str(int(S["lvl"]))
 		lvl_l.add_theme_color_override("font_color", Color.WHITE)
-		lvl_l.add_theme_font_size_override("font_size", 11)
+		# smaller words for 10+ and 100+ so they stay inside the blue circle
+		lvl_l.add_theme_font_size_override("font_size", [12, 12, 10, 8][mini(lvl_l.text.length(), 3)])
+		lvl_l.set_meta("hs", true)
+		lvl_l.add_theme_color_override("font_outline_color", Color("#0d1a3a"))
+		lvl_l.add_theme_constant_override("outline_size", 3)
 		lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lvl_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lvl_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lvl_l.offset_top = -1  # the circle sits a little above the middle (laurel below)
+		lvl_l.offset_bottom = -1
 		lb.add_child(lvl_l)
 		lvw = lb
 	lr.add_child(lvw)
@@ -9046,6 +9052,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	else:
 		_continue()
 	await get_tree().create_timer(0.6).timeout
+	for a in args:
+		if String(a).begins_with("lvl="):
+			Data.S["lvl"] = int(String(a).substr(4))
+			render_all()
 	if "off" in args:
 		# test the switches turned off (-- --ui-try settings off shot)
 		Data.sound_on = false
