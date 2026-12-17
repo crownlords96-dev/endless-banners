@@ -924,15 +924,10 @@ func render_lobby() -> void:
 	if lobby_stage == null or not is_instance_valid(lobby_stage):
 		clear(lobby)
 		var civ := String(Data.S.get("civ", "arabia"))
-		var bp := "res://assets/art/civs/city_%s.jpg" % civ
-		if not ResourceLoader.exists(bp):
-			bp = "res://assets/art/civs/city_arabia.jpg"
-		var bg := TextureRect.new()
-		bg.texture = tex(bp)
-		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		# the civ's living layered scene (scripts/lobby_bg.gd); old city card until its art is in
+		var bg := LobbyBg.new()
+		bg.civ = civ
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lobby.add_child(bg)
 		# darker edges so the panels read, light in the middle on the leader
 		var shade := Control.new()
