@@ -6341,8 +6341,9 @@ func _tr_tile(pid: String) -> Control:
 	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
 
-const TR_RAIL := {"gems": "res://assets/icons/gem_currency.png", "chests": "res://assets/icons/store.png", "leaders": "res://assets/icons/style.png",
-	"weapons": "res://assets/icons/sword_3.png", "moves": "res://assets/icons/skills.png", "effects": "res://assets/icons/ui_fire.png"}
+const TR_RAIL := {"gems": "res://assets/icons/gem_currency.png", "chests": "res://assets/art/store/rail_chests.png",
+	"leaders": "res://assets/art/store/rail_leaders.png", "weapons": "res://assets/art/store/rail_weapons.png",
+	"moves": "res://assets/art/store/rail_moves.png", "effects": "res://assets/art/store/rail_effects.png"}
 
 ## The category rail on the left of the store (icon over name, the open one lit).
 func _tr_rail() -> Control:

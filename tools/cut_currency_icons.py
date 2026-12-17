@@ -4,6 +4,7 @@ tools/icon_src/currency_gold_src.png -> assets/icons/gold.png          (coin, 64
 tools/icon_src/currency_gem_src.png  -> assets/icons/gem_currency.png  (ruby, 64 px)
 tools/icon_src/gem_packs_src.png     -> assets/art/store/gems_1..6.png (96 px)
 tools/icon_src/gold_packs_src.png    -> assets/art/store/gold_1..4.png (96 px)
+tools/icon_src/store_rail_src.png    -> assets/art/store/rail_<tab>.png (store side menu, 64 px)
 Run: python3 tools/cut_currency_icons.py
 """
 from PIL import Image
@@ -63,6 +64,10 @@ def main():
         pre = "gems" if name.startswith("gem") else "gold"
         for i, p in enumerate(parts):
             fit(p, 96).save(os.path.join(ROOT, "assets/art/store/%s_%d.png" % (pre, i + 1)))
+    rail = split(key(Image.open(os.path.join(SRC, "store_rail_src.png"))), 5)
+    assert len(rail) == 5, len(rail)
+    for tab, p in zip(["chests", "leaders", "weapons", "moves", "effects"], rail):
+        fit(p, 64).save(os.path.join(ROOT, "assets/art/store/rail_%s.png" % tab))
     print("ok")
 
 
