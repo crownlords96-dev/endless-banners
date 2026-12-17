@@ -1347,22 +1347,23 @@ func render_hud() -> void:
 	var gems := 0
 	for g in S.get("gems", {}):
 		gems += int(S["gems"][g])
-	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop, "top_gold"), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag, "top_gems"), "stars", "sparkle"))
 	r1.add_child(_res_pill("res://assets/icons/potions.png", "x%d" % int(S["potions"]), Color("#ffb3a8"), _open_shop))
-	var bag := _res_pill("res://assets/icons/bag_side.png", "Bag", Color("#fbe9c4"), _open_bag)
-	bag.add_theme_constant_override("icon_max_width", 24)
+	var bag := _res_pill("res://assets/icons/bag_side.png", "Bag", Color("#fbe9c4"), _open_bag, "top_bag")
+	if UiCfg.art("top_bag") == null:
+		bag.add_theme_constant_override("icon_max_width", 24)
 	ButtonFx.style(bag, "wiggle")
 	if Data.S["inv"].size() >= Data.PACKMAX:
 		_badge(bag)
 	r1.add_child(bag)
 	var gear := ButtonFx.style(btn("", v_settings, "alt"), "flip") as Button
 	_bare(gear)  # Yahya's gear-and-scroll icon, no panel behind it
-	gear.icon = tex("res://assets/icons/menu.png")
+	gear.icon = UiCfg.art("top_settings") if UiCfg.art("top_settings") != null else tex("res://assets/icons/menu.png")
 	gear.expand_icon = true
 	gear.custom_minimum_size = Vector2(44, 44)
 	gear.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -1438,7 +1439,11 @@ func _pill_icon(icon: String, text: String, col: Color) -> Control:
 	pc.add_child(h)
 	return pc
 
-func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
+## Top-bar pills wearing Yahya's Gemini picture (icon + empty plate): [left, right] of the plate.
+const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
+const TOP_H := 36.0
+
+func _res_pill(icon: String, text: String, col: Color, cb: Callable, art := "") -> Button:
 	var b := Button.new()
 	b.icon = tex(icon)
 	b.expand_icon = false
@@ -1452,6 +1457,17 @@ func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
 	for k in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(k, st)
 	b.custom_minimum_size = Vector2(0, 40)
+	var at: Texture2D = UiCfg.art(art) if art != "" else null
+	if at != null:
+		var w := TOP_H * at.get_width() / at.get_height()
+		var pl: Array = TOP_ART.get(art, [0.3, 0.06])
+		UiCfg.art_skin(b, at, w * float(pl[0]), 0, w * float(pl[1]), 2)
+		UiCfg.hide_icon(b)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2(w, TOP_H)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_outline_color", Color("#1e0f05"))
+		b.add_theme_constant_override("outline_size", 4)
 	b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(_on_btn.bind(cb))
 	return b

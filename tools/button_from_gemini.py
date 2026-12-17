@@ -10,14 +10,35 @@ background) into a clean game PNG.
   picture is squared.
 """
 import sys
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
-def key(im: Image.Image) -> Image.Image:
+def key(im: Image.Image, hole: bool = False) -> Image.Image:
     im = im.convert("RGBA")
     px = im.load()
     w, h = im.size
+    # only magenta that touches the background (or the frame hole) is keyed, so purple
+    # gems and pink shines inside the picture keep their colour
+    mask = Image.new("L", (w, h), 0)
+    mp = mask.load()
     for y in range(h):
         for x in range(w):
+            r, g, b, a = px[x, y]
+            # strict: only near-pure magenta can be background
+            if r > 190 and b > 190 and g < 90:
+                mp[x, y] = 255
+    seeds = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    if hole:
+        seeds.append((w // 2, h // 2))
+    for sd in seeds:
+        if mp[sd] == 255:
+            ImageDraw.floodfill(mask, sd, 128, thresh=0)
+    # the background and a 2 px band around it (the soft pink fringe on the outline)
+    mask = mask.point(lambda v: 128 if v == 128 else 0).filter(ImageFilter.MaxFilter(5))
+    mp = mask.load()
+    for y in range(h):
+        for x in range(w):
+            if mp[x, y] != 128:
+                continue
             r, g, b, a = px[x, y]
             # how magenta the pixel is: red and blue high, green low
             m = min(r, b) - g
@@ -35,7 +56,7 @@ def main() -> None:
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     hole = "--hole" in sys.argv
     src, out, hgt = a[0], a[1], int(a[2])
-    im = key(Image.open(src))
+    im = key(Image.open(src), hole)
     bb = im.getbbox()
     if bb:
         im = im.crop(bb)
