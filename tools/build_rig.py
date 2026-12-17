@@ -88,8 +88,13 @@ def mid_x(m, y0, y1):
     return float(xs.mean())
 
 
+NO_CAPS = False  # set per rig by build(): spec "caps": False keeps skin-coloured cloth (sleeves) as drawn
+
+
 def paint_caps(px, m, y0, y1):
     """Paint skin pixels in rows y0..y1 with the piece's own dark tone."""
+    if NO_CAPS:
+        return
     sk = is_skin(px) & m
     band = np.zeros_like(m)
     band[max(0, int(y0)):int(y1)] = True
@@ -103,11 +108,18 @@ def paint_caps(px, m, y0, y1):
 
 
 def build(rid, sp):
+    global NO_CAPS
+    NO_CAPS = sp.get("caps", True) is False
     sheet = np.asarray(Image.open(SRC / f"{rid}.png").convert("RGBA")).copy()
     # stray key-green specks
     g = sheet[..., 1].astype(int)
     hard = (g > 190) & (sheet[..., 0] < 110) & (sheet[..., 2] < 110)
     sheet[hard, 3] = 0
+    if sp.get("despill"):
+        # key green left inside a piece (arrow fletching, between fingers): grey it out
+        rb = np.maximum(sheet[..., 0], sheet[..., 2]).astype(int)
+        spill = (g - rb > 18) & (sheet[..., 3] > 0)
+        sheet[spill, 1] = rb[spill]
     m_all = sheet[..., 3] > 110
     lab, _ = ndimage.label(m_all)
     boxes = ndimage.find_objects(lab)
@@ -206,6 +218,24 @@ def build(rid, sp):
                 rest = m & ~sk
                 base = np.median(px[rest][:, :3], axis=0)
                 px[band, :3] = np.clip(base * 0.45, 0, 255)
+            if sp.get("armhole_fill"):
+                # a black arm hole drawn at the back shoulder (the arm left out on the sheet)
+                # shows behind the near arm: fill it with the mail drawn just under it
+                lum = px[..., :3].astype(int).sum(axis=2) / 3
+                hole = m & (lum < 52) & (yy < h * 0.36) & (xx < w * 0.5)
+                lab_h, nh = ndimage.label(hole)
+                if nh:
+                    big = np.argmax(ndimage.sum(hole, lab_h, range(1, nh + 1))) + 1
+                    hole = ndimage.binary_dilation(lab_h == big, iterations=1) & m
+                    ys = np.nonzero(hole.any(1))[0]
+                    off = int(ys[-1] - ys[0]) + 3
+                    src = px.copy()
+                    for y, x in zip(*np.nonzero(hole)):
+                        for o in (off, off + 6, off - 6, off + 12):
+                            sy = y + o
+                            if 0 <= sy < h and m[sy, x] and not hole[sy, x] and lum[sy, x] >= 52:
+                                px[y, x, :3] = src[sy, x, :3]
+                                break
         elif name in ("cape", "quiver", "pack"):
             J[name] = ((mid_x(m, 0, h * 0.1), h * 0.05), {})
             if name == "pack":
@@ -232,6 +262,22 @@ def build(rid, sp):
             else:
                 gx = mid_x(m, gy - 2, gy + 3)
             J[name] = ((gx, gy), {})
+            if kind == "bow" and name == "weapon" and sp.get("string"):
+                # the painted string (pale after keying) in the colour asked for: the game
+                # lifts it off the bow and redraws it in this colour
+                sc = np.array([int(sp["string"][i:i + 2], 16) for i in (1, 3, 5)])
+                for y in range(h):
+                    xs = np.nonzero(m[y, :max(0, int(gx) - 8)])[0]
+                    if len(xs) == 0:
+                        continue
+                    run = [xs[0]]
+                    for x in xs[1:]:
+                        if x != run[-1] + 1:
+                            break
+                        run.append(x)
+                    if len(run) <= 5 and m[y, run[-1] + 3:].any():
+                        px[y, run[0]:run[-1] + 1, :3] = sc
+                        px[y, run[0]:run[-1] + 1, 3] = 255
     parent = {"head": ("torso", "neck"), "cape": ("torso", "back"), "quiver": ("torso", "back"), "pack": ("torso", "back"),
               "uarm_f": ("torso", "shoulder_f"), "uarm_b": ("torso", "shoulder_b"),
               "farm_f": ("uarm_f", "end"), "farm_b": ("uarm_b", "end"),

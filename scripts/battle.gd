@@ -1706,7 +1706,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			pa = _upos(a)
 			pt = _upos(tg)
 			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
-			arrows.append(car)
+			arrows.append(_own_shot(a, car))
 			Sfx.play("bow")
 			if chg >= 0.6:
 				_fx_at("beam", car["a"], {"pal": "jade", "dir": dir, "to": (car["b"] - car["a"]) / sc})
@@ -1729,7 +1729,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				ar["a"] = Vector2(tp.x, tp.y)
 				ar["orb"] = true
 				ar["d"] = 0.26
-			arrows.append(ar)
+			arrows.append(_own_shot(a, ar))
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -2737,7 +2737,7 @@ func _foe_strike() -> void:
 			await _wait(0.34 * 0.25)
 			var pe := _upos(e)
 			var zc := _zone_centre(z)
-			arrows.append({"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18})
+			arrows.append(_own_shot(e, {"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18}))
 			Sfx.play("bow")
 			await _wait(0.18)
 			hit = _in_zone(p, z)
@@ -2930,7 +2930,7 @@ func _slide_shot() -> void:
 	await _wait(0.34 * 0.6)
 	var pa := _upos(p)
 	var pt := _upos(e)
-	arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+	arrows.append(_own_shot(p, {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2}))
 	Sfx.play("bow")
 	await _wait(0.2)
 	if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 6.0:
@@ -3021,7 +3021,7 @@ func _air_hit() -> void:
 		p["face"] = dir
 		var from := _tip(p)
 		var pt := _upos(e)
-		arrows.append({"a": from, "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+		arrows.append(_own_shot(p, {"a": from, "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2}))
 		Sfx.play("bow")
 		await _wait(0.2)
 		if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 8.0:
@@ -3809,7 +3809,7 @@ func _draw_arrow(ar: Dictionary) -> void:
 	# Yahya's arrow drawn in 8 directions: pick the nearest, so the pixels stay crisp
 	var ang := tg.angle()
 	var idx := posmod(int(roundf(ang / (PI / 4.0))), 8)
-	var tx := _arrow_tex(idx)
+	var tx := _arrow_tex(idx, String(ar.get("own", "")))
 	if tx != null:
 		var c := q - tg * ARROW_LEN * 0.5
 		var rest := 0.0
@@ -3829,13 +3829,46 @@ func _draw_arrow(ar: Dictionary) -> void:
 const ARROW_LEN := 11.0   # tip to nock, in field pixels
 const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
 var _arrow_texs: Array = []
+var _own_arrow_texs := {}   # rig id -> its own 8 arrows (assets/art/fx/chars/<id>/arrow_<k>.png)
 
-func _arrow_tex(i: int) -> Texture2D:
+func _arrow_tex(i: int, own := "") -> Texture2D:
+	if own != "":
+		if not _own_arrow_texs.has(own):
+			var l := []
+			for k in 8:
+				var op := "%s/%s/arrow_%d.png" % [SkillFx.DIR, own, k]
+				l.append(load(op) if ResourceLoader.exists(op) else null)
+			_own_arrow_texs[own] = l
+		if _own_arrow_texs[own][i] != null:
+			return _own_arrow_texs[own][i]
 	if _arrow_texs.is_empty():
 		for k in 8:
 			var path := "res://assets/art/fx/arrow_%d.png" % k
 			_arrow_texs.append(load(path) if ResourceLoader.exists(path) else null)
 	return _arrow_texs[i]
+
+## A character with arrows of their own (Antarah, Dec 17): the arrow flies with
+## their picture, and their "shot" effects (skill_fx_edits.gd) burst at the bow
+## as it leaves and where it lands. Works for the hero and for a foe.
+func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return ar
+	var rid := String(sp.rig.rig_id)
+	if rid == "":
+		return ar
+	if ResourceLoader.exists("%s/%s/arrow_0.png" % [SkillFx.DIR, rid]):
+		ar["own"] = rid
+	var dir := signf(float((ar["b"] as Vector2).x - (ar["a"] as Vector2).x))
+	var c := SkillFx.slot(rid, "shot", "cast")
+	if not c.is_empty():
+		SkillFx.play(self, c, ar["a"], _sc(), dir if dir != 0.0 else 1.0, 4)
+	var h := SkillFx.slot(rid, "shot", "hit")
+	if not h.is_empty():
+		get_tree().create_timer(float(ar.get("d", 0.2))).timeout.connect(func():
+			if is_inside_tree():
+				SkillFx.play(self, h, ar["b"], _sc(), dir if dir != 0.0 else 1.0, 4))
+	return ar
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
