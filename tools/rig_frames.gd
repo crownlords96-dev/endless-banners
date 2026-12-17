@@ -35,7 +35,8 @@ func _run() -> void:
 		r.build(id)
 		if wound > 0:
 			r.set_wound(wound)
-		r.scale = Vector2.ONE * SCALE
+		# rigs cut from bigger sheets are drawn smaller, as the game sizes them by height
+		r.scale = Vector2.ONE * SCALE * minf(1.0, 280.0 / maxf(r.height, 1.0))
 		r.position = Vector2((i % COLS) * CELL.x + CELL.x * 0.5, (i / COLS) * CELL.y + CELL.y - 18)
 		rigs.append(r)
 	await process_frame
