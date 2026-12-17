@@ -33,6 +33,18 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_yi_seong_gye",
+		"n": "Yi Seong-gye",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye.png",
+		"req": {}
+	},
+	{
+		"id": "c_yi_seong_gye_helm",
+		"n": "Yi Helm",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye_helm.png",
+		"req": {}
+	},
+	{
 		"id": "c_philip_ii",
 		"n": "Philip II",
 		"p": "res://assets/portraits/custom/c_philip_ii.png",
