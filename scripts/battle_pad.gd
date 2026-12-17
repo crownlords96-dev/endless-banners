@@ -156,6 +156,11 @@ func _icon_for(a: String) -> Texture2D:
 	# Yahya: the action buttons wear his painted skill icons (assets/art/skills)
 	if SKILL_ICON.has(a):
 		path = "res://assets/art/skills/%s.png" % SKILL_ICON[a]
+	if a == "strike" and String(p.get("cls", "")) == "shooters":
+		# Yahya: archers shoot, so their Strike wears a bow, not the sword
+		path = "res://assets/art/skills/strike_shooters.png"
+		if not ResourceLoader.exists(path):
+			path = "res://assets/icons/bow_2.png"
 	if a == "skill":
 		path = "res://assets/art/skills/sig_%s.png" % String(p["cls"])
 	elif a == "skill2":
