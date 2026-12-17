@@ -241,10 +241,10 @@ const F := {
 		"shot": {
 			"cast": {
 				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
-				"n": 8,
-				"fps": 18,
-				"size": 30.0,
-				"x": 4.0,
+				"n": 5,
+				"fps": 20,
+				"size": 18.0,
+				"x": 8.0,
 				"y": 0.0
 			},
 			"hit": {
@@ -264,10 +264,10 @@ const F := {
 		"piercing_arrow": {
 			"cast": {
 				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
-				"n": 8,
-				"fps": 18,
-				"size": 52.0,
-				"x": 6.0,
+				"n": 5,
+				"fps": 20,
+				"size": 30.0,
+				"x": 8.0,
 				"y": 0.0
 			},
 			"hit": {
@@ -291,10 +291,10 @@ const F := {
 		"eagle_shot": {
 			"cast": {
 				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
-				"n": 8,
-				"fps": 18,
-				"size": 60.0,
-				"x": 6.0,
+				"n": 5,
+				"fps": 20,
+				"size": 34.0,
+				"x": 8.0,
 				"y": 0.0
 			},
 			"hit": {
