@@ -667,6 +667,66 @@
    ]
   }
  },
+ "foe_pelias": {
+  "kind": "spear",
+  "flip": false,
+  "parts": {
+   "head": [
+    59,
+    61
+   ],
+   "torso": [
+    154,
+    51
+   ],
+   "shield": [
+    256,
+    49
+   ],
+   "weapon": [
+    20,
+    389
+   ],
+   "uarm_f": [
+    56,
+    143
+   ],
+   "uarm_b": [
+    151,
+    143
+   ],
+   "farm_f": [
+    253,
+    151
+   ],
+   "farm_b": [
+    356,
+    151
+   ],
+   "thigh_f": [
+    51,
+    241
+   ],
+   "thigh_b": [
+    152,
+    241
+   ],
+   "shin_f": [
+    363,
+    235
+   ],
+   "shin_b": [
+    363,
+    235
+   ]
+  },
+  "caps": false,
+  "despill": true,
+  "neck_at": [
+   60,
+   82
+  ]
+ },
  "foe_master_wenwu": {
   "kind": "sword",
   "flip": true,
