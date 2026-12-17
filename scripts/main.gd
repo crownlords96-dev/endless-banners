@@ -1669,13 +1669,20 @@ func toast(text: String, hold := 1.8) -> void:
 	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tl := lbl(text, 13, Color("#4a2410"), null, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > vw() - 100.0:
+	# Yahya (Dec 17): in the landscape lobby the scroll has its own spot, the empty
+	# sky strip at the top between the profile card and the currencies, so it never
+	# covers the commander's face or the menu
+	var lobby_top := land() and view == "hub" and not overlay.visible
+	var max_w := minf(vw() - 100.0, 250.0) if lobby_top else vw() - 100.0
+	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > max_w:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tl.custom_minimum_size.x = vw() - 100.0
+		tl.custom_minimum_size.x = max_w
 	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	# with a window open, sit in the strip above it so no title is covered
 	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
+	if lobby_top:
+		y = 2.0
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
@@ -1685,6 +1692,9 @@ func toast(text: String, hold := 1.8) -> void:
 	root.add_child(pc)
 	await get_tree().process_frame
 	pc.position.x = (vw() - pc.size.x) / 2.0
+	if lobby_top:
+		# centred in the gap between the profile card and the currency pills
+		pc.position.x = clampf(vw() * 0.435 - pc.size.x / 2.0, 150.0, vw() - 250.0 - pc.size.x)
 	if overlay.visible:
 		# keep it above the window's top edge
 		var top := win.get_global_rect().position.y
@@ -2826,7 +2836,10 @@ func _start_game() -> void:
 	close_win()
 	_ban_until = 0
 	set_view("hub")
-	toast("Welcome! Pick a menu on the right, or tap BATTLE.", 4.0)
+	# once, after the lobby has come in, and only if the lobby is still what is seen
+	get_tree().create_timer(1.2).timeout.connect(func():
+		if view == "hub" and not overlay.visible:
+			toast("Welcome! Pick a menu on the right, or tap BATTLE.", 3.0))
 
 # ---------- item tooltip ----------
 func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
@@ -8353,7 +8366,8 @@ func _arena_win_shots() -> void:
 	draft_look = {}
 	_start_game()
 	Data.no_save = true
-	await get_tree().process_frame
+	await get_tree().create_timer(1.8).timeout
+	await _shot("arena_win_0_lobby_toast", true)
 	var ms := {"secs": 83.4,
 		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
