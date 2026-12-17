@@ -1076,6 +1076,13 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_yi_seong_gye": {
+		"_game": {
+			"civ": "korea",
+			"cls": "shooters",
+			"role": "hero"
+		}
+	},
 	"foe_arslan": {
 		"_game": {
 			"civ": "ottomans",

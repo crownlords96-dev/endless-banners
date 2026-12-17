@@ -617,6 +617,56 @@
   "armhole_fill": true,
   "string": "#6e5a44"
  },
+ "foe_yi_seong_gye": {
+  "kind": "bow",
+  "flip": false,
+  "parts": {
+   "head": [
+    73,
+    102
+   ],
+   "torso": [
+    236,
+    177
+   ],
+   "uarm_f": [
+    68,
+    372
+   ],
+   "uarm_b": [
+    157,
+    372
+   ],
+   "farm_f": [
+    251,
+    416
+   ],
+   "farm_b": [
+    328,
+    416
+   ],
+   "thigh_f": [
+    77,
+    567
+   ],
+   "thigh_b": [
+    177,
+    567
+   ],
+   "shin_f": [
+    285,
+    591
+   ],
+   "shin_b": [
+    386,
+    591
+   ],
+   "weapon": [
+    433,
+    376
+   ]
+  }
+ },
  "foe_arslan": {
   "kind": "sword",
   "flip": true,

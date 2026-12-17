@@ -237,6 +237,80 @@ const F := {
 			"rep": false
 		}
 	},
+	"foe_yi_seong_gye": {
+		"shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 4.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"piercing_arrow": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
+				"n": 8,
+				"fps": 14,
+				"size": 26.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		},
+		"eagle_shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
+				"n": 8,
+				"fps": 14,
+				"size": 26.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		}
+	},
 	"foe_arslan": {
 		"storm_lance": {
 			"cast": {
