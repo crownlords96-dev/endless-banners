@@ -136,7 +136,7 @@ const ART_TEXT_R := 0.18
 ## Each picture's own name plate: [left, right] share of the width that is frame,
 ## then optionally [top, bottom] share of the height around the plate.
 const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08], "Shop": [0.28, 0.04, 0.3],
-	"Skills": [0.33, 0.07, 0.15], "Armory": [0.41, 0.145], "Daily": [0.37, 0.09], "Map": [0.31, 0.04, 0.06],
+	"Skills": [0.33, 0.07, 0.15], "Armory": [0.42, 0.11], "Daily": [0.37, 0.09], "Map": [0.31, 0.04, 0.06],
 	"Arena": [0.36, 0.1], "Event": [0.41, 0.14, 0.0, 0.09], "Store": [0.31, 0.06, 0.15],
 	"Tavern": [0.24, 0.085, 0.23], "Style": [0.6, 0.04]}
 
