@@ -25,5 +25,29 @@ const LIST := [
 		"n": "Cassian Scipio",
 		"p": "res://assets/portraits/custom/c_cassian_scipio.png",
 		"req": {}
+	},
+	{
+		"id": "c_antarah_ibn_shaddad",
+		"n": "Antarah",
+		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad.png",
+		"req": {}
+	},
+	{
+		"id": "c_antarah_ibn_shaddad_helm",
+		"n": "Antarah Helm",
+		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_yi_seong_gye",
+		"n": "Yi Seong-gye",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye.png",
+		"req": {}
+	},
+	{
+		"id": "c_yi_seong_gye_helm",
+		"n": "Yi Helm",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye_helm.png",
+		"req": {}
 	}
 ]

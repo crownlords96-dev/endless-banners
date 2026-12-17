@@ -37,6 +37,33 @@ SPECS = {
                 3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape",
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm_f", "uarm_b", "thigh_b"}),
+    # Antarah ibn Shaddad (Yahya's Gemini damage sheet, Dec 17), keyed and brought to the
+    # parts sheet's 512 px scale. debris_bow_a/b: the bow snapping in two when he falls;
+    # debris_leg: the whole cut leg (for the leg cut at 1/8 health).
+    "foe_antarah_ibn_shaddad": dict(
+        pieces={"head1": (76, 58), "head2": (172, 58), "torso1": (270, 68), "torso2": (392, 69),
+                "uarm_f": (75, 149), "uarm_b": (176, 149), "thigh_b": (281, 176), "shin_b": (407, 176),
+                "debris_leg": (78, 250), "debris_shoulder": (59, 342), "debris_chest": (127, 340),
+                "debris_hair": (195, 341), "debris_bow_a": (324, 331), "debris_bow_b": (387, 341)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"}),
+    # Yi Seong-gye (Yahya's Gemini damage sheet, Dec 17), same keying and scale as Antarah.
+    # keep_out: healthy torso pixels outside the hurt chest stay (his quiver and sword hang
+    # beside the chest). debris_helmet is cut for later (helmet knocked off).
+    "foe_yi_seong_gye": dict(
+        pieces={"head1": (73, 92), "head2": (193, 92), "torso1": (317, 113), "torso2": (440, 113),
+                "uarm_f": (75, 280), "uarm_b": (193, 280), "thigh_b": (311, 290), "shin_b": (440, 307),
+                "debris_leg": (85, 454), "debris_shoulder": (55, 601), "debris_chest": (137, 601),
+                "debris_hair": (215, 597), "debris_bow_a": (375, 560), "debris_bow_b": (372, 642),
+                "debris_helmet": (454, 597)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"}, keep_out=True),
 }
 
 
@@ -63,7 +90,7 @@ def straighten(p):
     return p.crop(p.getbbox())
 
 
-def torso_over(healthy, chest):
+def torso_over(healthy, chest, keep_out=False):
     """The hurt chest laid over the healthy torso's top, matched by shape."""
     H = np.asarray(healthy)[..., 3] > 110
     C = np.asarray(chest)[..., 3] > 110
@@ -86,6 +113,17 @@ def torso_over(healthy, chest):
     out[:cut, :, 3] = 0
     im = Image.fromarray(out, "RGBA")
     im.alpha_composite(chest, (max(0, dx), max(0, dy)), (max(0, -dx), max(0, -dy)))
+    if keep_out:
+        # what hangs beside the chest (quiver, sword) stays from the healthy torso
+        hm = np.asarray(healthy).copy()
+        cm = np.zeros(H.shape, bool)
+        cy0, cx0 = max(0, dy), max(0, dx)
+        cs = C[max(0, -dy):, max(0, -dx):][:H.shape[0] - cy0, :H.shape[1] - cx0]
+        cm[cy0:cy0 + cs.shape[0], cx0:cx0 + cs.shape[1]] = cs
+        cm = ndimage.binary_dilation(cm, iterations=1)
+        hm[cm, 3] = 0
+        hm[cut:, 3] = 0
+        im.alpha_composite(Image.fromarray(hm, "RGBA"))
     return im
 
 
@@ -122,7 +160,7 @@ def build(rid):
             x, y, w, h = R[part]
             p = pc[piece]
             if part == "torso":
-                p = torso_over(atlas.crop((x, y, x + w, y + h)), p)
+                p = torso_over(atlas.crop((x, y, x + w, y + h)), p, sp.get("keep_out", False))
             else:
                 p = p.resize((w, h), Image.LANCZOS)
             a.paste(Image.new("RGBA", (w, h)), (x, y))

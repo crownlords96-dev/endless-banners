@@ -217,7 +217,9 @@ def main():
     parts = {n: [round(p[0] * k), round(p[1] * k)] for n, p in pts.items()}
     sp_path = ROOT / "tools/rig_specs_custom.json"
     specs = json.loads(sp_path.read_text()) if sp_path.exists() else {}
-    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts}
+    # options set by hand (caps, despill, grip...) survive a rebuild from the editor
+    keep = {k: v for k, v in specs.get(rid, {}).items() if k not in ("kind", "flip", "parts")}
+    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts, **keep}
     sp_path.write_text(json.dumps(specs, indent=1))
     r = subprocess.run([sys.executable, str(ROOT / "tools/build_rig.py"), rid], capture_output=True, text=True)
     print(r.stdout, r.stderr)
