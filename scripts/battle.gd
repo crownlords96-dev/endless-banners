@@ -886,7 +886,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if tg["hp"] > 0:
 		if heavy or frac > 0.06:
 			_hitstop(clampf(0.03 + frac * 0.35 + (0.03 if r["crit"] else 0.0), 0.03, 0.12))
-		if (tg["mv"] as Dictionary).is_empty() and not tg["boss"]:
+		if skill_hit and (tg["mv"] as Dictionary).is_empty() and t - float(tg.get("kb_t", -9.0)) > 0.25:
+			_skill_shove(tg, dir, frac)
+		elif (tg["mv"] as Dictionary).is_empty() and not tg["boss"]:
 			var push := 3.0 + frac * 40.0 + (9.0 if heavy else 0.0)
 			_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.26 if heavy else 0.14)
 			if heavy:
@@ -904,6 +906,42 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Yahya: a skill that lands shoves the foe back a little, his feet skidding
+## through the floor and pushing its soil up (grass, sand, dirt, stone, snow).
+## Multi-hit moves shove on the first blow only (kb_t), bosses half as far.
+const SHOVE_SKILL := 14.0
+func _skill_shove(tg: Dictionary, dir: float, frac: float) -> void:
+	tg["kb_t"] = t
+	var push := (SHOVE_SKILL + frac * 30.0) * (0.5 if tg["boss"] else 1.0)
+	_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.32)
+	_skid(tg, dir)
+
+## The skid under sliding feet: Yahya's Gemini strip for this floor
+## (assets/art/fx/skid_<floor>.png, 8 frames left to right, soil thrown the
+## way the body slides, feet at the bottom middle) when it exists, plus
+## clods of the floor's own colours.
+const SKID_SIZE := 22.0
+func _skid(tg: Dictionary, dir: float) -> void:
+	var f3 := _upos(tg)
+	var feet := Vector2(f3.x, f3.y)
+	var path := "res://assets/art/fx/skid_%s.png" % _mat()
+	if SkillFx.tex(path) != null:
+		var d := {"p": path, "n": 8, "fps": 16, "size": SKID_SIZE, "x": 0.0, "y": SKID_SIZE * 0.5, "blend": "mix"}
+		var spr := SkillFx.play(self, d, feet, _sc(), dir, 3)
+		if spr != null:
+			# the soil stays under the sliding feet
+			var off := spr.position - feet
+			spr.create_tween().tween_method(func(_v: float):
+				if is_instance_valid(spr):
+					var q := _upos(tg)
+					spr.position = Vector2(q.x, q.y) + off, 0.0, 1.0, 0.34)
+	var gd := _ground()
+	var bits: Array = gd["bits"]
+	for i in 10:
+		sparks.append({"p": Vector2(feet.x + randf_range(-3, 3), feet.y - 1.0), "v": Vector2(dir * randf_range(0.6, 2.0), randf_range(-1.2, -0.3)), "l": randi_range(14, 26), "c": Color(gd["dust"][i % 2])})
+	for i in 4:
+		sparks.append({"p": Vector2(feet.x + randf_range(-2, 2), feet.y - 1.0), "v": Vector2(dir * randf_range(0.8, 2.2), randf_range(-2.2, -1.0)), "l": randi_range(18, 28), "c": Color(bits[i % bits.size()]), "s": 2})
 
 ## Which blow of a sword chain the unit's rig plays next (0 chop, 1 rising
 ## slash, 2 jump smash, 3 charged thrust). Returns it, or -1 without a sword rig.
@@ -1340,6 +1378,9 @@ const SLASH_LOOK := 0.07
 func _slash_fx(att: Dictionary, tg: Dictionary, pos: Vector3, col: Color) -> void:
 	var rig = _rig_of(att)
 	if rig != null and String(rig.kind) == "bow":
+		return
+	# a character with its own strike hit (skill_fx_edits) shows only that: two arcs at once tire the eye
+	if rig != null and String(rig.rig_id) != "" and not SkillFx.slot(String(rig.rig_id), "strike", "hit").is_empty():
 		return
 	var face := float(att["face"])
 	var sk := pos.z * (1.2 if tg["boss"] else 1.0)

@@ -317,7 +317,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 44.0,
+				"size": 20.0,
 				"x": 6.0,
 				"y": 0.0
 			},
@@ -325,7 +325,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 30.0,
+				"size": 14.0,
 				"x": 0.0,
 				"y": 0.0
 			}
@@ -335,7 +335,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 62.0,
+				"size": 28.0,
 				"x": 8.0,
 				"y": 0.0
 			},
@@ -343,7 +343,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 42.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 0.0
 			}
@@ -353,7 +353,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 60.0,
+				"size": 42.0,
 				"x": 10.0,
 				"y": 0.0
 			},
@@ -361,7 +361,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 52.0,
+				"size": 36.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -369,7 +369,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 16,
-				"size": 44.0,
+				"size": 31.0,
 				"x": 0.0,
 				"y": 6.0
 			},
@@ -380,7 +380,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 64.0,
+				"size": 45.0,
 				"x": 10.0,
 				"y": 0.0
 			},
@@ -388,7 +388,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 50.0,
+				"size": 35.0,
 				"x": 0.0,
 				"y": 0.0
 			}
@@ -398,7 +398,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 56.0,
+				"size": 39.0,
 				"x": 10.0,
 				"y": 0.0
 			},
@@ -406,7 +406,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 44.0,
+				"size": 31.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -417,7 +417,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
+				"size": 42.0,
 				"x": 0.0,
 				"y": -12.0
 			},
@@ -425,7 +425,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 16,
-				"size": 44.0,
+				"size": 31.0,
 				"x": 0.0,
 				"y": 6.0
 			}
@@ -435,7 +435,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
 				"n": 8,
 				"fps": 18,
-				"size": 66.0,
+				"size": 46.0,
 				"x": 10.0,
 				"y": 0.0
 			},
@@ -443,7 +443,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
 				"n": 8,
 				"fps": 18,
-				"size": 60.0,
+				"size": 42.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -451,7 +451,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 16,
-				"size": 48.0,
+				"size": 34.0,
 				"x": 0.0,
 				"y": 6.0
 			},
@@ -462,7 +462,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 16,
-				"size": 64.0,
+				"size": 45.0,
 				"x": 0.0,
 				"y": -12.0
 			},
@@ -470,7 +470,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
 				"n": 8,
 				"fps": 14,
-				"size": 56.0,
+				"size": 39.0,
 				"x": 0.0,
 				"y": 6.0
 			}
