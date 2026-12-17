@@ -269,7 +269,7 @@ func _form_page() -> void:
 	_pic(P, "frame", "Page frame (border picture; the corners keep their size, the middle stretches)", "frame", "frame", 1, pg + "//frame")
 	var g := _grid()
 	_spin(g, "Frame corner size (px)", P, "frame_m", 24, 4, 200, 1)
-	_pic(P, "bg", "Background picture (inside the frame)", "bg", "bg", 0, pg + "//bg")
+	_pic(P, "bg", "Background picture (inside the frame)", "bg", "bg", 1, pg + "//bg")
 	g = _grid()
 	_spin(g, "Background see-through (1 = solid)", P, "bg_a", 1.0, 0.0, 1.0, 0.05)
 	_spin(g, "Page width (0 = game's own)", P, "width", 0, 0, 1100, 10)
