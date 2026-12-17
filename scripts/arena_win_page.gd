@@ -54,6 +54,22 @@ func _ready() -> void:
 	font_b = load("res://assets/fonts/jersey15.ttf")
 	resized.connect(_build)
 	_build.call_deferred()
+	_sounds()
+
+## Higgsfield sounds (Dec 17): the stats card slams in, then a chime when the rank went up.
+## The fanfare / defeat sting itself is the jingle main plays when the duel ends.
+func _sounds() -> void:
+	await get_tree().create_timer(0.35).timeout
+	if not is_inside_tree():
+		return
+	Sfx.play("stat_reveal")
+	var rk = reward.get("rank", 0)
+	var up: bool = int(rk.get("delta", 0)) > 0 if rk is Dictionary else (won and int(rk) > 0)
+	if not up:
+		return
+	await get_tree().create_timer(0.9).timeout
+	if is_inside_tree():
+		Sfx.play("rank_up")
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -328,6 +344,7 @@ func _button(text: String, cb: Callable, kind: String, plate := "", icon := "") 
 	if pt != null:
 		var b := Button.new()
 		b.text = text.to_upper()
+		b.pressed.connect(func(): Sfx.play("plate_click"))
 		b.pressed.connect(cb)
 		var pp := _tex("btn_%s_p" % plate)
 		b.add_theme_stylebox_override("normal", _plate_sb(pt))
