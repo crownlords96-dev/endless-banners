@@ -1355,18 +1355,23 @@ func render_hud() -> void:
 	lvl_l.add_theme_constant_override("outline_size", 3)
 	var lvw: Control = lvl_l
 	var lvt := UiCfg.art("level")
+	# own badges with a wider middle for levels 10-99 and 100+ (when Yahya's pictures exist)
+	var lv_n := int(S["lvl"])
+	var lv_wide: Texture2D = UiCfg.art("level_100") if lv_n >= 100 else (UiCfg.art("level_10") if lv_n >= 10 else null)
+	if lv_wide != null:
+		lvt = lv_wide
 	if lvt != null:
 		# Yahya's level badge (Dec 17): the number is written in its middle
 		var lb := TextureRect.new()
 		lb.texture = lvt
 		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lb.custom_minimum_size = Vector2(32, 32)
+		lb.custom_minimum_size = Vector2(32.0 * lvt.get_width() / lvt.get_height(), 32)
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lvl_l.text = str(int(S["lvl"]))
 		lvl_l.add_theme_color_override("font_color", Color.WHITE)
 		# smaller words for 10+ and 100+ so they stay inside the blue circle
-		lvl_l.add_theme_font_size_override("font_size", [12, 12, 10, 8][mini(lvl_l.text.length(), 3)])
+		lvl_l.add_theme_font_size_override("font_size", 12 if lv_wide != null else [12, 12, 10, 8][mini(lvl_l.text.length(), 3)])
 		lvl_l.set_meta("hs", true)
 		lvl_l.add_theme_color_override("font_outline_color", Color("#0d1a3a"))
 		lvl_l.add_theme_constant_override("outline_size", 3)
