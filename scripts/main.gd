@@ -105,6 +105,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--jump-frames" in args:
 		_jump_frames()
+	elif "--cam-frames" in args:
+		_cam_frames()
 	elif "--win-frames" in args:
 		_win_frames()
 	elif "--pose-frames" in args:
@@ -8650,7 +8652,7 @@ func _arena_win_shots() -> void:
 		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
-	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms})
+	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms, "arena_r": 7})
 	await get_tree().create_timer(3.5).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
@@ -9505,6 +9507,52 @@ func _jump_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://jump_frames/%s_%02d.png" % [cls, n])
 			n += 1
 		print("JUMP ", cls, " frames ", n, " damage ", hp0 - int(battle.e["hp"]))
+	get_tree().quit()
+
+## Dev: the duel's opening shot, then a high jump with the camera rising, a
+## skill used up in the air and the head aiming at the foe, for each class
+## that can jump. Frames in user://cam_frames. godot --path . -- --cam-frames
+func _cam_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://cam_frames")
+	var only := ""
+	var ai := OS.get_cmdline_user_args().find("--cam-frames")
+	if ai >= 0 and ai + 1 < OS.get_cmdline_user_args().size():
+		only = OS.get_cmdline_user_args()[ai + 1]
+	for cls in Moves.JUMP["cls"]:
+		if only != "" and String(cls) != only:
+			continue
+		Data.wipe()
+		pick_cls = String(cls)
+		draft_name = "Tester"
+		draft_look = {}
+		_start_game()
+		await get_tree().process_frame
+		Data.S["tut"] = true
+		Data.S["lvl"] = 12
+		Moves.learn_jump()
+		close_win()
+		start_battle()
+		battle.e["hp"] = 99999
+		battle.e["max"] = 99999
+		var n := 0
+		# the opening shot: camera far back, moving in
+		for i in 12:
+			get_viewport().get_texture().get_image().save_png("user://cam_frames/%s_open_%02d.png" % [cls, i])
+			await get_tree().create_timer(0.18).timeout
+		battle.p["y"] = battle.e["y"]
+		battle.p["x"] = battle.e["x"] - 60.0 * battle._sc() / 3.0
+		battle.e["cd_until"] = battle.t + 60.0
+		battle.p["en"] = 5
+		await get_tree().create_timer(0.3).timeout
+		battle.do_turn("jump")
+		while n < 40:
+			if n == 6:
+				print("CAM ", cls, " airborne ", battle.airborne(), " skill ", battle.can_act("skill"))
+				battle.do_turn("skill")
+			await get_tree().create_timer(0.05).timeout
+			get_viewport().get_texture().get_image().save_png("user://cam_frames/%s_jump_%02d.png" % [cls, n])
+			n += 1
 	get_tree().quit()
 
 ## Dev: each class's victory pose and camera, frames in user://win_frames.
@@ -10485,6 +10533,8 @@ func _autotest(shots: bool) -> void:
 			push_error("analytics event missing: " + evn)
 	if Store.price("mv_azure_wrath") != "$2.99" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
 		push_error("store move: Azure Wrath has no Store listing")
+	for e in Cmdrs.self_test():
+		push_error("commanders: " + String(e))
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
 

@@ -22,7 +22,7 @@ const OUT := Color("#3a1d10")
 const FOE_C := Color("#ff9b8a")
 const YOU_C := Color("#9fe0ff")
 ## Stat rows: [icon file, label, key]. Icon files are cut from the Gemini icon sheet.
-const HERO_W := 160.0      # the hero's column on the left (design px)
+const HERO_W := 140.0      # the hero's column on the left (design px)
 const ROWS := [["damage", "Damage dealt", "dmg"], ["taken", "Damage taken", "taken"], ["heart", "Health left", "hp"],
 	["potion", "Potions used", "potions"], ["crit", "Critical hits", "crits"], ["time", "Duel time", "secs"]]
 const ACT_NAMES := {"strike": "Strike", "heavy": "Heavy Blow", "guard": "Guard", "slide": "Slide", "jump": "Jump"}
@@ -108,9 +108,10 @@ func _card() -> PanelContainer:
 		sb.texture_margin_right = m
 		sb.texture_margin_top = m
 		sb.texture_margin_bottom = m
-		sb.content_margin_left = 20.0 * k
-		sb.content_margin_right = 20.0 * k
-		sb.content_margin_top = 16.0 * k
+		# clear of the gold corner pieces (Yahya: names ran into the frame)
+		sb.content_margin_left = 26.0 * k
+		sb.content_margin_right = 30.0 * k
+		sb.content_margin_top = 18.0 * k
 		sb.content_margin_bottom = 14.0 * k
 		pc.add_theme_stylebox_override("panel", sb)
 	else:
@@ -300,13 +301,55 @@ func _build() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ft.add_child(sp)
-	var rb := _button("Rematch", func(): rematch.emit(), "gold")
+	var rb := _button("Rematch", func(): rematch.emit(), "gold", "red", "rematch")
 	rb.disabled = not can_rematch
 	ft.add_child(rb)
-	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt"))
-	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt"))
+	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt", "gold", "arena"))
+	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt", "bronze", "lobby"))
 
-func _button(text: String, cb: Callable, kind: String) -> Button:
+## Yahya's Gemini buttons (Dec 17): plate btn_<plate>.png / btn_<plate>_p.png (pressed)
+## as 9-slices, icon bicon_<icon>.png on the left, the word written by the game.
+const PLATE_INK := {"red": Color("#fff1cf"), "gold": Color("#3a1d10"), "bronze": Color("#f3e3c0")}
+func _plate_sb(tx: Texture2D, grey := false) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tx
+	sb.texture_margin_left = 26
+	sb.texture_margin_right = 26
+	sb.texture_margin_top = 24
+	sb.texture_margin_bottom = 24
+	sb.content_margin_left = 10.0 * k
+	sb.content_margin_right = 12.0 * k
+	if grey:
+		sb.modulate_color = Color(0.45, 0.42, 0.42)
+	return sb
+
+func _button(text: String, cb: Callable, kind: String, plate := "", icon := "") -> Button:
+	var pt := _tex("btn_" + plate) if plate != "" else null
+	if pt != null:
+		var b := Button.new()
+		b.text = text.to_upper()
+		b.pressed.connect(cb)
+		var pp := _tex("btn_%s_p" % plate)
+		b.add_theme_stylebox_override("normal", _plate_sb(pt))
+		b.add_theme_stylebox_override("hover", _plate_sb(pt))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("pressed", _plate_sb(pp if pp != null else pt))
+		b.add_theme_stylebox_override("disabled", _plate_sb(pt, true))
+		b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", int(round(17.0 * k)))
+		var ink: Color = PLATE_INK.get(plate, Color.WHITE)
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(st, ink)
+		b.add_theme_color_override("font_disabled_color", Color(0.75, 0.72, 0.7))
+		var ic := _tex("bicon_" + icon) if icon != "" else null
+		if ic != null:
+			b.icon = ic
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", int(round(28.0 * k)))
+			b.add_theme_constant_override("h_separation", int(round(5.0 * k)))
+		b.custom_minimum_size = Vector2(118.0 * k, 38.0 * k)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return b
 	var b: Button
 	if make_btn.is_valid():
 		b = make_btn.call(text, cb, kind)
@@ -357,17 +400,21 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 	v.add_child(g)
 	# column heads: the two fighters
 	g.add_child(_lbl("Duel stats", 15, GOLD, true, 4))
-	var yn := _lbl(String(me.get("name", "You")), 14, YOU_C, true, 4)
+	var yn := _lbl(String(me.get("name", "You")), 13, YOU_C, true, 4)
 	yn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	yn.clip_text = true
-	yn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	yn.custom_minimum_size.x = 86.0 * k
+	# a long name goes on two lines rather than being cut
+	yn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	yn.max_lines_visible = 2
+	yn.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	yn.custom_minimum_size.x = 80.0 * k
 	g.add_child(yn)
-	var fn := _lbl(String(foe.get("name", "Foe")), 14, FOE_C, true, 4)
+	var fn := _lbl(String(foe.get("name", "Foe")), 13, FOE_C, true, 4)
 	fn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	fn.clip_text = true
-	fn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	fn.custom_minimum_size.x = 86.0 * k
+	# a long name goes on two lines rather than being cut
+	fn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fn.max_lines_visible = 2
+	fn.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	fn.custom_minimum_size.x = 80.0 * k
 	g.add_child(fn)
 	for rw in ROWS:
 		var key := String(rw[2])
@@ -403,7 +450,7 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 ## HP left: a small bar that fills in, the number over it.
 func _hp_cell(sd: Dictionary, mine: bool) -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(80.0, 20.0) * k
+	c.custom_minimum_size = Vector2(68.0, 20.0) * k
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_to_group("aw_hpbar")
 	var frac := float(sd.get("hp", 0)) / maxf(1.0, float(sd.get("max", 1)))
@@ -429,7 +476,9 @@ func _skills_box(me: Dictionary) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", int(round(5.0 * k)))
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_lbl("Skills used", 15, GOLD, true, 4))
+	var kt := _lbl("Skills used", 15, GOLD, true, 4)
+	kt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(kt)
 	var uses: Dictionary = me.get("uses", {})
 	var rows: Array = []
 	for key in uses:
@@ -465,7 +514,7 @@ func _skills_box(me: Dictionary) -> Control:
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nl.clip_text = true
 		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nl.custom_minimum_size.x = 60.0 * k
+		nl.custom_minimum_size.x = 50.0 * k
 		h.add_child(nl)
 		var cl := _lbl("x%d" % int(rw["n"]), 15, GOLD if not rw["basic"] else Color.WHITE, true, 4)
 		cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
