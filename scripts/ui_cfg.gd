@@ -134,8 +134,11 @@ const ART_TEXT_X := 0.34
 ## ... and how much of the right end is frame (ribbons, caps).
 const ART_TEXT_R := 0.18
 ## Each picture's own name plate: [left, right] share of the width that is frame,
-## and optionally [.., top] share of the height above the plate (awnings).
-const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08], "Shop": [0.28, 0.04, 0.3]}
+## then optionally [top, bottom] share of the height around the plate.
+const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08], "Shop": [0.28, 0.04, 0.3],
+	"Skills": [0.33, 0.07, 0.15], "Armory": [0.41, 0.145], "Daily": [0.37, 0.09], "Map": [0.31, 0.04, 0.06],
+	"Arena": [0.36, 0.1], "Event": [0.41, 0.14, 0.0, 0.09], "Store": [0.31, 0.06, 0.15],
+	"Tavern": [0.24, 0.085, 0.23], "Style": [0.6, 0.04]}
 
 static func art(label: String) -> Texture2D:
 	return tex(ART_DIR + String(ART_NAME.get(label, label.to_lower())) + ".png")
@@ -194,11 +197,13 @@ static func lobby_look(b: Button, icon: String, label: String, font: Font) -> vo
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var t := art(label)
 	if t != null:
-		var h := clampf(115.0 * t.get_height() / maxf(1.0, t.get_width()), 26.0, 48.0)
+		var h := clampf(115.0 * t.get_height() / maxf(1.0, t.get_width()), 20.0, 48.0)
 		b.custom_minimum_size = Vector2(115, h)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # a taller neighbour must not stretch it
 		var pl: Array = ART_PLATE.get(label, [ART_TEXT_X, ART_TEXT_R])
 		var mt := h * float(pl[2]) if pl.size() > 2 else 0.0
-		art_skin(b, t, 115.0 * float(pl[0]), mt, 115.0 * float(pl[1]))
+		var mb := h * float(pl[3]) if pl.size() > 3 else 0.0
+		art_skin(b, t, 115.0 * float(pl[0]), mt, 115.0 * float(pl[1]), mb)
 		hide_icon(b)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size", 14)
