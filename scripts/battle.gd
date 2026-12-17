@@ -924,7 +924,7 @@ func _skill_shove(tg: Dictionary, dir: float, frac: float) -> void:
 ## (assets/art/fx/skid_<floor>.png, 8 frames left to right, soil thrown the
 ## way the body slides, feet at the bottom middle) when it exists, plus
 ## clods of the floor's own colours.
-const SKID_SIZE := 22.0
+const SKID_SIZE := 26.0
 func _skid(tg: Dictionary, dir: float) -> void:
 	var f3 := _upos(tg)
 	var feet := Vector2(f3.x, f3.y)
