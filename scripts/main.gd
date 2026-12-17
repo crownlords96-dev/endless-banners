@@ -2543,18 +2543,36 @@ func _cr_cmdr() -> void:
 		card.add_theme_stylebox_override("hover", sb("#3a2a14", "#ffd24a", 2, 4))
 		card.add_theme_stylebox_override("pressed", sb("#4a3418", "#ffd24a", 3, 4))
 		card.pressed.connect(_tap_ok.bind(_pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
+		# picture and name stay inside the card's border (Yahya, Dec 17: long names and
+		# display pictures ran over the frame)
+		card.clip_contents = true
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 2)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
 		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var fig := _cmdr_figure(m, Vector2(card.custom_minimum_size.x - 8, card.custom_minimum_size.y - 24), false)
+		var pad := 4.0
+		cv.offset_left = pad
+		cv.offset_top = pad
+		cv.offset_right = -pad
+		cv.offset_bottom = -pad
+		var inner_w := card.custom_minimum_size.x - pad * 2.0
+		var fig := _cmdr_figure(m, Vector2(inner_w, card.custom_minimum_size.y - 24 - pad), false)
 		fig.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cv.add_child(fig)
-		var t := lbl(String(m["n"]).to_upper(), 9, GOLD if on else Color("#f3e6c4"), F_HEAD_B, false)
+		var nm_txt := String(m["n"]).to_upper()
+		# the small heading font at its usual size (what _scale_head gives a size-9 heading),
+		# smaller only when the name would not fit the card
+		var fs := 20
+		while fs > 10 and F_HEAD_S != null and F_HEAD_S.get_string_size(nm_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner_w - 2.0:
+			fs -= 1
+		var t := lbl(nm_txt, fs, GOLD if on else Color("#f3e6c4"), F_HEAD_S, false)
+		t.set_meta("hs", true)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		t.clip_text = true
-		t.custom_minimum_size.x = card.custom_minimum_size.x - 6
+		t.custom_minimum_size.x = inner_w
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(t)
 		grid.add_child(card)
