@@ -301,13 +301,55 @@ func _build() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ft.add_child(sp)
-	var rb := _button("Rematch", func(): rematch.emit(), "gold")
+	var rb := _button("Rematch", func(): rematch.emit(), "gold", "red", "rematch")
 	rb.disabled = not can_rematch
 	ft.add_child(rb)
-	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt"))
-	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt"))
+	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt", "gold", "arena"))
+	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt", "bronze", "lobby"))
 
-func _button(text: String, cb: Callable, kind: String) -> Button:
+## Yahya's Gemini buttons (Dec 17): plate btn_<plate>.png / btn_<plate>_p.png (pressed)
+## as 9-slices, icon bicon_<icon>.png on the left, the word written by the game.
+const PLATE_INK := {"red": Color("#fff1cf"), "gold": Color("#3a1d10"), "bronze": Color("#f3e3c0")}
+func _plate_sb(tx: Texture2D, grey := false) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tx
+	sb.texture_margin_left = 26
+	sb.texture_margin_right = 26
+	sb.texture_margin_top = 24
+	sb.texture_margin_bottom = 24
+	sb.content_margin_left = 10.0 * k
+	sb.content_margin_right = 12.0 * k
+	if grey:
+		sb.modulate_color = Color(0.45, 0.42, 0.42)
+	return sb
+
+func _button(text: String, cb: Callable, kind: String, plate := "", icon := "") -> Button:
+	var pt := _tex("btn_" + plate) if plate != "" else null
+	if pt != null:
+		var b := Button.new()
+		b.text = text.to_upper()
+		b.pressed.connect(cb)
+		var pp := _tex("btn_%s_p" % plate)
+		b.add_theme_stylebox_override("normal", _plate_sb(pt))
+		b.add_theme_stylebox_override("hover", _plate_sb(pt))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("pressed", _plate_sb(pp if pp != null else pt))
+		b.add_theme_stylebox_override("disabled", _plate_sb(pt, true))
+		b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", int(round(17.0 * k)))
+		var ink: Color = PLATE_INK.get(plate, Color.WHITE)
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(st, ink)
+		b.add_theme_color_override("font_disabled_color", Color(0.75, 0.72, 0.7))
+		var ic := _tex("bicon_" + icon) if icon != "" else null
+		if ic != null:
+			b.icon = ic
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", int(round(28.0 * k)))
+			b.add_theme_constant_override("h_separation", int(round(5.0 * k)))
+		b.custom_minimum_size = Vector2(118.0 * k, 38.0 * k)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return b
 	var b: Button
 	if make_btn.is_valid():
 		b = make_btn.call(text, cb, kind)
