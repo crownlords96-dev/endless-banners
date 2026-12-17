@@ -2275,11 +2275,17 @@ func v_settings() -> void:
 		# the title is gone for returning players: its extras live here now
 		add(head("Game", 16))
 		var rg := row()
-		rg.add_child(btn("How to play", v_help, "alt"))
-		rg.add_child(btn("New hero", _ask_new, "alt"))
+		var hp := btn("How to play", v_help, "alt")
+		_set_icon(hp, "help")
+		rg.add_child(hp)
+		var nh := btn("New hero", _ask_new, "alt")
+		_set_icon(nh, "newhero")
+		rg.add_child(nh)
 		add(rg)
 	var r2 := row()
-	r2.add_child(UiCfg.apply(btn(UiCfg.text("settings", "done", "Done"), _settings_done), "settings", "done", false))
+	var dn := btn(UiCfg.text("settings", "done", "Done"), _settings_done)
+	_set_icon(dn, "done")
+	r2.add_child(UiCfg.apply(dn, "settings", "done", false))
 	add(r2)
 
 ## One Settings button with Yahya's changes from the Rig Editor's Buttons page.
@@ -2290,20 +2296,18 @@ func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red"
 	_set_icon(b, key)
 	r.add_child(UiCfg.apply(b, "settings", key, false))
 
-## On/Off switches show what they are with an icon beside the word (Yahya, Dec 17):
-## in colour while On, grey while Off. Pictures: assets/art/buttons/set_<key>.png.
+## Settings buttons show what they are with an icon beside the word (Yahya, Dec 17);
+## On/Off switches are in colour while On, grey while Off. Pictures: assets/art/buttons/set_<key>.png.
 const SET_ICON_FALLBACK := {"sound": "res://assets/icons/round_sound_on.png"}
 var _grey_cache := {}
 
 func _set_icon(b: Button, key: String) -> void:
-	if not key in UiCfg.SWITCHES:
-		return
 	var t: Texture2D = UiCfg.art("set_" + key)
 	if t == null and SET_ICON_FALLBACK.has(key):
 		t = tex(SET_ICON_FALLBACK[key])
 	if t == null:
 		return
-	var on: bool = {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on}[key]
+	var on: bool = {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on}.get(key, true)
 	b.icon = _small_tex(t if on else _grey_tex(t), 28, 40)
 	b.expand_icon = false
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
