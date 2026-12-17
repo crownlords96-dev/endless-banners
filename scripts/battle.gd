@@ -95,7 +95,7 @@ const JUMP_DIST := 40.0   # game pixels at scale 1 travelled through the air
 ## Yahya (Dec 17): the jump clears the rooftops. Height at the top of the arc
 ## in game pixels at scale 1; the fighter is lifted here (not inside the rig's
 ## own little canvas, which would cut the jump off) and the camera rises too.
-const JUMP_WORLD := 48.0
+const JUMP_WORLD := 38.0   # Yahya (Dec 17): a little lower than the first 48
 const JUMP_CAM := 0.95    # how much of the jump's height the camera rises with
 ## Skills can be used in the air, one per jump: the fighter hangs up there
 ## while it plays (at most AIR_HANG seconds), then drops.
@@ -1400,12 +1400,11 @@ const FX_SHEETS := {
 	# white-silver arc, tinted by the attacker's element or weapon effect
 	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.26},
 	# the jump (Yahya's Gemini sheets, Dec 17): take-off dust and wind lines
-	# and the landing shockwave sit on the ground line (ay); the air-skill
-	# flash is centred on the body; the rising streaks wrap the body (kx
-	# widens them so the body fits in their empty middle)
+	# and the landing shockwave sit on the ground line (ay); the rising
+	# streaks wrap the body (kx widens them so the body fits in their empty
+	# middle). Yahya dropped the crosshair-like air-skill flash.
 	"jump_up": {"tex": preload("res://assets/art/fx/jump_takeoff.png"), "n": 8, "w": 64.0, "h": 80.0, "fps": 16.0, "k": 0.5, "ay": 75.0},
 	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
-	"jump_flash": {"tex": preload("res://assets/art/fx/jump_flash.png"), "n": 6, "w": 64.0, "h": 64.0, "fps": 16.0, "k": 0.55},
 	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
@@ -1679,8 +1678,6 @@ func do_turn(act: String) -> void:
 		# hang in the air while the skill plays (_process holds the jump)
 		p["jsk"] = true
 		p["air_sk"] = t
-		# a flash of power around the body as the skill starts up there
-		_anim("jump_flash", Vector2(float(p["x"]), float(p["y"]) - float(p.get("lift", 0.0)) - 26.0 * _sc()), 1.0, 0.0, Color(1.0, 0.93, 0.7))
 	await _do_act(act)
 	if air:
 		p["air_sk"] = -1.0
