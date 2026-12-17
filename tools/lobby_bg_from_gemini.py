@@ -75,6 +75,24 @@ def key(im):
     return Image.fromarray(out, "RGBA")
 
 
+def key_soft(im, k=0.8):
+    """for soft painted things on magenta (clouds, glows): every edge pixel is a
+    mix of its own colour and magenta. With green ~= k * red in the painted
+    colour (warm clouds), alpha = (g / k + 255 - r) / 255, and the colour is
+    un-mixed from the magenta, so no pink halo and no green tint."""
+    a = np.asarray(im.convert("RGB")).astype(float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    al = np.clip((g / k + 255.0 - r) / 255.0, 0.0, 1.0)
+    al[al < 0.08] = 0.0
+    safe = np.maximum(al, 1e-3)
+    out = np.zeros((*a.shape[:2], 4), np.uint8)
+    out[..., 0] = np.clip((r - (1 - al) * 255) / safe, 0, 255)
+    out[..., 1] = np.clip(g / safe, 0, 255)
+    out[..., 2] = np.clip((b - (1 - al) * 255) / safe, 0, 255)
+    out[..., 3] = (al * 255).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
 def components(alpha, min_px):
     """bounding boxes of the separate drawn things (4-neighbour flood fill)"""
     H_, W_ = alpha.shape
@@ -211,8 +229,8 @@ def main():
                 os.remove(os.path.join(out, f))
         im = to_169(Image.open(p("clouds")).convert("RGB"))
         sc = W / im.size[0]
-        k = key(im)
-        al = np.asarray(k)[..., 3] > 40
+        k = key_soft(im)
+        al = np.asarray(key(im))[..., 3] > 40
         boxes = components(al, int(im.size[0] * im.size[1] * 0.0004))
         where = []
         for i, b in enumerate(boxes):

@@ -10,16 +10,31 @@ var t := 0.0
 var platform: Texture2D = null
 ## where the podium's flat top is, as a part of the picture's height from its top edge
 const PLAT_TOP := 0.2
+## the living lobby background (scripts/lobby_bg.gd): tells where its terrace floor is
+var bg: Control = null
+
+## the background's stand line in this stage's coordinates, -1 = none
+func _stand(podium: bool) -> float:
+	if bg == null or not is_instance_valid(bg) or not bg.has_method("stand_y"):
+		return -1.0
+	var y: float = bg.stand_y(podium)
+	if y < 0.0:
+		return -1.0
+	return y + bg.global_position.y - global_position.y
 
 ## podium rect (bottom of the stage, centred) and the feet point on its top
 func _plat_rect() -> Rect2:
 	var w := minf(size.y * 0.72, size.x * 0.98)
 	var h := w * platform.get_height() / float(platform.get_width())
-	return Rect2(size.x * 0.5 - w * 0.5, size.y - h, w, h)
+	var bot := _stand(true)
+	if bot < 0.0:
+		bot = size.y
+	return Rect2(size.x * 0.5 - w * 0.5, bot - h, w, h)
 
 func _feet() -> Vector2:
 	if platform == null:
-		return Vector2(size.x * 0.5, size.y * 0.97)
+		var fy := _stand(false)
+		return Vector2(size.x * 0.5, fy if fy >= 0.0 else size.y * 0.97)
 	var r := _plat_rect()
 	return Vector2(size.x * 0.5, r.position.y + r.size.y * PLAT_TOP)
 

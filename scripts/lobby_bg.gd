@@ -30,6 +30,16 @@ var rng := RandomNumberGenerator.new()
 ## tests/dev shots can stop time so pictures are the same each run
 var frozen := false
 
+## where the commander stands (feet, or the podium's base) in this control's
+## coordinates, -1 when the civ has no layered scene (old card: stage decides)
+func stand_y(podium: bool) -> float:
+	if flat != null or size.y <= 0.0:
+		return -1.0
+	var s := maxf(size.x / PW, size.y / PH) * OVER
+	var o := size * 0.5 - Vector2(PW, PH) * 0.5 * s
+	var py := float(cfg["podium_y"] if podium else cfg["feet_y"])
+	return o.y + (py + _sway(DEPTH["near"]).y) * s
+
 static func has_art(c: String) -> bool:
 	return LobbyBgData.D.has(c) and not (LobbyBgData.D[c]["layers"] as Array).is_empty()
 
@@ -62,7 +72,10 @@ func _ready() -> void:
 	for i in cl.size():
 		var p := dir + "cloud_%d.png" % i
 		if ResourceLoader.exists(p):
-			clouds.append({"tex": load(p), "x": float(cl[i][0]), "y": float(cl[i][1]),
+			# Gemini spreads the clouds over the whole sheet: squeeze them into the open sky band
+			var band: Array = cfg["cloud_band"]
+			var cy := lerpf(float(band[0]), float(band[1]), clampf(float(cl[i][1]) / (PH * 0.75), 0.0, 1.0))
+			clouds.append({"tex": load(p), "x": float(cl[i][0]), "y": cy,
 				"v": wind * rng.randf_range(2.5, 6.0)})
 	if anims.has("mover") and not (cfg["mover"] as Dictionary).is_empty():
 		mover = {"x": rng.randf_range(100.0, PW - 100.0), "dir": 1.0}
@@ -136,7 +149,7 @@ func _spawn_part(anywhere: bool) -> void:
 		p = Vector2(PW + 20.0 if wind < 0.0 else -20.0, rng.randf_range(0.0, PH * 0.6))
 	parts.append({"p": p, "v": Vector2(wind * rng.randf_range(12.0, 30.0), rng.randf_range(10.0, 22.0)),
 		"r": rng.randf() * TAU, "rv": rng.randf_range(-1.5, 1.5), "tex": arr[rng.randi() % arr.size()],
-		"s": rng.randf_range(0.5, 0.9), "life": rng.randf_range(14.0, 24.0)})
+		"s": rng.randf_range(0.22, 0.4), "life": rng.randf_range(14.0, 24.0)})
 
 # ---------- drawing ----------
 
@@ -171,12 +184,12 @@ func _draw() -> void:
 	_s = maxf(size.x / PW, size.y / PH) * OVER
 	_o = size * 0.5 - Vector2(PW, PH) * 0.5 * _s
 	if layers.has("sky"):
-		_put(layers["sky"], Vector2.ZERO, 1.0, DEPTH["sky"])
+		_put(layers["sky"], Vector2(0, float(cfg["sky_y"])), 1.0, DEPTH["sky"])
 	else:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#e8b070"))
 	_sun()
 	for c in clouds:
-		_put(c["tex"], Vector2(c["x"], c["y"]), 1.0, DEPTH["clouds"])
+		_put(c["tex"], Vector2(c["x"], c["y"]), float(cfg["cloud_s"]), DEPTH["clouds"])
 	_layer("far")
 	for b in birds:
 		var tex := _frame("bird", 9.0, float(b["ph"]))

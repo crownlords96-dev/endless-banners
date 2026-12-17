@@ -1,6 +1,11 @@
 class_name LobbyBgCfg
 ## Where the living things of each civilization's lobby background go
 ## (scripts/lobby_bg.gd). Positions are in the 960x540 lobby picture.
+##   sky_y:     moves the sky picture up (negative) so its sun sits above the far hills
+##   cloud_band:[top, bottom] the clouds are spread between (the open sky)
+##   cloud_s:   cloud size (1 = as drawn on the sheet)
+##   feet_y:    terrace line the commander's feet stand on when the civ has no podium
+##   podium_y:  terrace line the podium's base sits on
 ##   sun:       [x, y, radius]   a soft warm glow that breathes (behind the far layer)
 ##   wind:      -1 = to the left, 1 = to the right (clouds, particles, flags facing)
 ##   fx:        [{a: anim name, x, y (frame's bottom centre), s: scale, fps,
@@ -13,12 +18,19 @@ class_name LobbyBgCfg
 ## A civ without its folder in assets/art/lobby/ keeps its old city card picture.
 
 const DEFAULT := {
-	"sun": [480, 190, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
+	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
 	"water": [], "mover": {},
 }
 
 const C := {
-	"ottomans": {"water": [250, 330, 460, 70], "mover": {"y": 345, "s": 0.6, "speed": 9.0, "fps": 2.0, "layer": "mid"}},
+	"ottomans": {"sky_y": -62, "sun": [215, 112, 120], "wind": 1, "cloud_band": [4, 100],
+		"fx": [
+			{"a": "flag", "x": 151, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 806, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 262, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 693, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [700, 255, 220, 110], "mover": {"y": 268, "s": 0.32, "speed": 5.0, "fps": 0.0, "layer": "far"}},
 	"byzantium": {"water": [220, 340, 520, 60], "mover": {"y": 352, "s": 0.6, "speed": 11.0, "fps": 2.0, "layer": "mid"}},
 	"arabia": {"particles": 14, "mover": {"y": 380, "s": 0.5, "speed": 7.0, "fps": 6.0, "layer": "mid"}},
 	"spain": {"mover": {"y": 140, "s": 0.6, "speed": 14.0, "fps": 7.0, "layer": "far"}},

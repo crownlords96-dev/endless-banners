@@ -947,6 +947,7 @@ func render_lobby() -> void:
 		lobby.add_child(shade)
 		var st := LOBBY_STAGE.new()
 		st.rig_id = who
+		st.bg = bg
 		var pp := "res://assets/art/civs/platform_%s.png" % civ
 		if ResourceLoader.exists(pp):
 			st.platform = tex(pp)
