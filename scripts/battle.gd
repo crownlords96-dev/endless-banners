@@ -100,7 +100,7 @@ const JUMP_CAM := 0.95    # how much of the jump's height the camera rises with
 ## Skills can be used in the air, one per jump: the fighter hangs up there
 ## while it plays (at most AIR_HANG seconds), then drops.
 const AIR_SKILLS := ["heavy", "skill", "skill2", "m1", "m2"]
-const AIR_HANG := 0.9
+const AIR_HANG := 0.35   # Yahya (Dec 17): the hero hung too long at 0.9
 ## The opening shot (Yahya, Dec 17): the two fighters face each other, the
 ## camera starts further back and moves in to its place before the fight.
 const OPEN_T := 1.8
