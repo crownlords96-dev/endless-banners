@@ -330,7 +330,7 @@ func _ready() -> void:
 	# guarding, frame by frame, so it stays in the hand
 	guard_box.visible = false
 	rbox.add_child(guard_box)
-	_lbl(guard_box, "Guard grip (battle holds frame %d). Move / turn the shield or weapon on each frame." % (GUARD_HOLD + 1))
+	_lbl(guard_box, "Guard grip (battle holds frame %d). Move / turn the shield or weapon on each frame." % (guard_hold() + 1))
 	var grow2 := GridContainer.new()
 	grow2.columns = 2
 	guard_box.add_child(grow2)
@@ -413,13 +413,14 @@ func _ready() -> void:
 	_load(start)
 
 ## the frame the battle guard rests on (Rig.pose("parry", 0.5))
-var GUARD_HOLD: int = int(0.5 * Rig.KEY_FRAMES)
+static func guard_hold() -> int:
+	return int(0.5 * Rig.frames_of("parry"))
 var guard_box := VBoxContainer.new()
 
 ## Guard picked: go to the frame the battle holds and pick the shield
 ## (or the weapon, for a character without one)
 func _guard_start() -> void:
-	frame = GUARD_HOLD
+	frame = guard_hold()
 	only_anim.button_pressed = true
 	if rig != null:
 		var n := "shield" if rig.parts.has("shield") else "weapon"
@@ -435,7 +436,7 @@ func _guard_do(what: String) -> void:
 			if not _blocked():
 				playing = false
 				play_btn.text = "Preview"
-				frame = GUARD_HOLD
+				frame = guard_hold()
 		"all":
 			# one key only: the rig gives that same grip on every frame
 			if sel == "":
@@ -454,6 +455,10 @@ func _guard_do(what: String) -> void:
 				tw[rid]["_key"].erase(anim)
 				if tw[rid]["_key"].is_empty():
 					tw[rid].erase("_key")
+				if tw[rid].has("_key_n"):
+					tw[rid]["_key_n"].erase(anim)
+					if tw[rid]["_key_n"].is_empty():
+						tw[rid].erase("_key_n")
 				dirty = true
 	_info()
 
