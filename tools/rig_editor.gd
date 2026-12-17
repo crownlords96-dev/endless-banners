@@ -1029,7 +1029,10 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
+	var nm := String(tw[rid].get("_game", {}).get("n", ""))
 	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	if nm != "":
+		tw[rid]["_game"]["n"] = nm  # keep a hand-set display name
 	if civ_pick.selected > 0:
 		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
 	dirty = true

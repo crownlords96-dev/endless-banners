@@ -616,5 +616,61 @@
   "despill": true,
   "armhole_fill": true,
   "string": "#6e5a44"
+ },
+ "foe_philip_ii": {
+  "kind": "spear",
+  "flip": false,
+  "parts": {
+   "head": [
+    59,
+    64
+   ],
+   "torso": [
+    154,
+    72
+   ],
+   "cape": [
+    251,
+    77
+   ],
+   "uarm_f": [
+    54,
+    200
+   ],
+   "uarm_b": [
+    151,
+    200
+   ],
+   "farm_f": [
+    256,
+    205
+   ],
+   "farm_b": [
+    358,
+    205
+   ],
+   "thigh_f": [
+    54,
+    302
+   ],
+   "thigh_b": [
+    154,
+    302
+   ],
+   "shin_f": [
+    256,
+    320
+   ],
+   "shin_b": [
+    358,
+    320
+   ],
+   "weapon": [
+    25,
+    524
+   ]
+  },
+  "caps": false,
+  "despill": true
  }
 }

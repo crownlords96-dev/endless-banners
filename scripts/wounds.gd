@@ -83,11 +83,12 @@ func tick(delta: float) -> void:
 		var hp := float(u["hp"])
 		var fr := hp / maxf(1.0, float(u["max"]))
 		if hp <= 0.0:
-			# an archer's bow snaps in two as they fall (when the damage sheet has it)
-			if not bool(s.get("bow", false)) and String(rig.kind) == "bow":
+			# an archer's bow (or a spear) snaps in two as they fall (when the damage sheet has it)
+			if not bool(s.get("bow", false)) and String(rig.kind) in ["bow", "spear"]:
 				s["bow"] = true
-				if _debris(u, rig, "weapon", "bow_a", 0.28):
-					_debris(u, rig, "weapon", "bow_b", 0.72)
+				var wn := "bow" if String(rig.kind) == "bow" else "spear"
+				if _debris(u, rig, "weapon", wn + "_a", 0.28):
+					_debris(u, rig, "weapon", wn + "_b", 0.72)
 					rig.snap_bow()
 			continue
 		if fr <= HALF and int(s["stage"]) < 1:

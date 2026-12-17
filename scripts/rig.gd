@@ -4707,12 +4707,12 @@ func heal_wounds() -> void:
 		_caps.queue_free()
 		_caps = null
 
-## The bow snaps as its archer falls (Wounds drops the two halves Yahya drew):
-## the bow and its string are hidden until heal_wounds.
+## The bow (or spear) snaps as its owner falls (Wounds drops the two halves Yahya drew):
+## the weapon and its string / spear trail layer are hidden until heal_wounds.
 var bow_snapped := false
 
 func snap_bow() -> void:
-	if kind != "bow" or not parts.has("weapon") or bow_snapped:
+	if (kind != "bow" and kind != "spear") or not parts.has("weapon") or bow_snapped:
 		return
 	bow_snapped = true
 	(parts["weapon"]["spr"] as Sprite2D).visible = false
