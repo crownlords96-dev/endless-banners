@@ -81,6 +81,25 @@ const W := {
 			"el": "fire",
 			"uq": "bleed",
 			"mo": "flash"
+		},
+		{
+			"id": "kazenori_katana",
+			"cls": "knight",
+			"n": "Gale Saber of Kazenori",
+			"civ": "JAPAN",
+			"c": "#bfe3f2",
+			"st": {
+				"atk": 7,
+				"crit": 6,
+				"cd": 12
+			},
+			"fx": "Exile's Gale",
+			"fd": "Hits can chill the foe (Ice), critical hits make the foe bleed, +6% critical chance and +12% critical damage.",
+			"d": "The long, deeply curved cavalry saber of Kazenori, the Exile Blade, raised by mountain spirits and hunted by his own brother. It cuts with the howl of a mountain gale.",
+			"icon": "res://assets/art/weapons_custom/kazenori_katana.png",
+			"el": "ice",
+			"uq": "bleed",
+			"mo": "flash"
 		}
 	],
 	"hide": [

@@ -236,5 +236,170 @@ const F := {
 			},
 			"rep": false
 		}
+	},
+	"foe_kazenori": {
+		"strike": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 44.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"heavy": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 62.0,
+				"x": 8.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 42.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"storm_lance": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 16,
+				"size": 44.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"crescent_ride": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 64.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 50.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"thunder_fan": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 44.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"tidal_trample": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 0.0,
+				"y": -12.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 16,
+				"size": 44.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"skyfall_charge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_slash.png",
+				"n": 8,
+				"fps": 18,
+				"size": 66.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 60.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 16,
+				"size": 48.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"maelstrom_gallop": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 16,
+				"size": 64.0,
+				"x": 0.0,
+				"y": -12.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_kazenori/gale_twister.png",
+				"n": 8,
+				"fps": 14,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		}
 	}
 }

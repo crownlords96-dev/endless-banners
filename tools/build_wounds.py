@@ -50,6 +50,26 @@ SPECS = {
                 3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm_f", "uarm_b", "thigh_b"}),
+    # Kazenori, the Exile Blade (Yahya's Gemini damage sheet, Dec 17), keyed and brought to
+    # the parts sheet's 512 px scale. At a quarter health his oni mask splits and falls
+    # (debris_mask_a/b, head2 = bare bloodied face) and the buckler splits (debris_shield_a/b);
+    # the katana snaps when he falls (debris_blade_a/b).
+    "foe_kazenori": dict(
+        pieces={"head1": (125, 60), "head2": (215, 60), "torso1": (290, 60), "torso2": (370, 60),
+                "uarm_f": (125, 120), "uarm_b": (212, 120), "thigh_b": (300, 130), "shin_b": (375, 130),
+                "debris_leg": (135, 190), "debris_shoulder": (90, 250), "debris_chest": (135, 252),
+                "debris_hair": (190, 255), "debris_shield_a": (292, 255), "debris_shield_b": (318, 255),
+                "debris_blade_a": (355, 262), "debris_blade_b": (385, 235),
+                "debris_mask_a": (418, 250), "debris_mask_b": (437, 248)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"},
+        # the damage sheet drew the buckler and the (short) broken katana smaller than the rig's
+        match={"head2": "head1"},
+        scale={"debris_shield_a": 1.63, "debris_shield_b": 1.63,
+               "debris_blade_a": 2.6, "debris_blade_b": 2.6}),
 }
 
 
@@ -136,6 +156,15 @@ def build(rid):
             p = pc[piece]
             if part == "torso":
                 p = torso_over(atlas.crop((x, y, x + w, y + h)), p)
+            elif piece in sp.get("match", {}):
+                # drawn without some of the part (a head with a shorter plume): scaled like
+                # its sibling piece and set at the bottom right (the face and neck)
+                ref = pc[sp["match"][piece]]
+                f = w / ref.width
+                q = p.resize((max(1, round(p.width * f)), max(1, round(p.height * f))), Image.LANCZOS)
+                p = Image.new("RGBA", (w, h))
+                p.alpha_composite(q.crop((max(0, q.width - w), max(0, q.height - h), q.width, q.height)),
+                                  (max(0, w - q.width), max(0, h - q.height)))
             else:
                 p = p.resize((w, h), Image.LANCZOS)
             a.paste(Image.new("RGBA", (w, h)), (x, y))
@@ -144,6 +173,9 @@ def build(rid):
         print("wrote", f"{rid}_w{st}")
     for name, p in pc.items():
         if name.startswith("debris_"):
+            f = sp.get("scale", {}).get(name, 1.0)
+            if f != 1.0:
+                p = p.resize((round(p.width * f), round(p.height * f)), Image.LANCZOS)
             p.save(ROOT / f"assets/art/rigs/{rid}_{name}.png", optimize=True)
             print("wrote", f"{rid}_{name}", p.size)
 

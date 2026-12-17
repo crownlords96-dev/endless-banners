@@ -616,5 +616,59 @@
   "despill": true,
   "armhole_fill": true,
   "string": "#6e5a44"
+ },
+ "foe_kazenori": {
+  "kind": "sword",
+  "flip": true,
+  "parts": {
+   "head": [
+    165,
+    55
+   ],
+   "torso": [
+    250,
+    80
+   ],
+   "shield": [
+    325,
+    60
+   ],
+   "weapon": [
+    416,
+    215
+   ],
+   "uarm_f": [
+    115,
+    140
+   ],
+   "uarm_b": [
+    170,
+    140
+   ],
+   "farm_f": [
+    322,
+    140
+   ],
+   "farm_b": [
+    370,
+    140
+   ],
+   "thigh_f": [
+    36,
+    328
+   ],
+   "thigh_b": [
+    95,
+    328
+   ],
+   "shin_f": [
+    285,
+    230
+   ],
+   "shin_b": [
+    350,
+    230
+   ]
+  }
  }
 }

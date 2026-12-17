@@ -1780,6 +1780,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
 				else:
 					_fx_at("crescent", _tip(a) + Vector2(-dir * 10.0 * sc, 0.0), {"pal": "fx:" + wfx, "up": act == "heavy", "dir": dir, "faint": true})
+			# a character's own swing effect (Kazenori's gale slash) at the blade
+			if a["hp"] > 0:
+				_own_swing(a, act, "cast", _tip(a), dir)
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
@@ -1803,6 +1806,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			if r["d"] > 0 and act == "strike":
 				_gain(a, 1)
 			_impact(tg, r, combo_now if (a["side"] == "p" and combo_now != "" and i == 0) else "")
+			if r["d"] > 0 and c != "shooters":
+				var pth := _upos(tg)
+				_own_swing(a, act, "hit", Vector2(pth.x, pth.y - 14 * pth.z), dir)
 			if c == "shooters" and a["side"] == "p" and act == "strike" and r["d"] > 0:
 				await _stuck_arrow(a, tg)
 			if act == "strike" and r["d"] > 0:
@@ -2764,6 +2770,8 @@ func _foe_strike() -> void:
 			Sfx.play(_swing(e))
 			await _wait(0.15)
 			hit = _in_zone(p, z)
+			if e["hp"] > 0:
+				_own_swing(e, a, "cast", _tip(e), float(e["face"]))
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
 		if hit and t < float(p["inv_until"]):
@@ -2774,6 +2782,9 @@ func _foe_strike() -> void:
 			if r["d"] > 0 and a == "strike":
 				_gain(e, 1)
 			_impact(p, r)
+			if r["d"] > 0:
+				var pph := _upos(p)
+				_own_swing(e, a, "hit", Vector2(pph.x, pph.y - 14 * pph.z), float(e["face"]))
 		else:
 			dodged = true
 		await _wait(0.1)
@@ -3869,6 +3880,22 @@ func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
 			if is_inside_tree():
 				SkillFx.play(self, h, ar["b"], _sc(), dir if dir != 0.0 else 1.0, 4))
 	return ar
+
+## A character's own plain-swing effects (skill_fx_edits.gd, move "strike", or
+## "heavy" for heavy blows, falling back to "strike"): "cast" at the blade as the
+## blow lands, "hit" on the foe. Kazenori's gale slashes (Dec 17). Hero or foe.
+func _own_swing(u: Dictionary, act: String, slot: String, pos: Vector2, dir: float) -> void:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return
+	var rid := String(sp.rig.rig_id)
+	if rid == "":
+		return
+	var d := SkillFx.slot(rid, "heavy", slot) if act == "heavy" else {}
+	if d.is_empty() and act in ["strike", "heavy"]:
+		d = SkillFx.slot(rid, "strike", slot)
+	if not d.is_empty():
+		SkillFx.play(self, d, pos, _sc(), dir if dir != 0.0 else 1.0, 4)
 
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:

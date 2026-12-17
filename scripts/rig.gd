@@ -4712,7 +4712,13 @@ func heal_wounds() -> void:
 var bow_snapped := false
 
 func snap_bow() -> void:
-	if kind != "bow" or not parts.has("weapon") or bow_snapped:
+	if kind != "bow":
+		return
+	snap_weapon()
+
+## Any weapon broken in two (a sword snapping as its owner falls): hidden until heal_wounds.
+func snap_weapon() -> void:
+	if not parts.has("weapon") or bow_snapped:
 		return
 	bow_snapped = true
 	(parts["weapon"]["spr"] as Sprite2D).visible = false

@@ -89,6 +89,12 @@ func tick(delta: float) -> void:
 				if _debris(u, rig, "weapon", "bow_a", 0.28):
 					_debris(u, rig, "weapon", "bow_b", 0.72)
 					rig.snap_bow()
+			# a sword snaps in two as its owner falls (when the damage sheet has it)
+			if not bool(s.get("blade", false)) and String(rig.kind) == "sword":
+				s["blade"] = true
+				if _debris(u, rig, "weapon", "blade_a", 0.75):
+					_debris(u, rig, "weapon", "blade_b", 0.3)
+					rig.snap_weapon()
 			continue
 		if fr <= HALF and int(s["stage"]) < 1:
 			s["stage"] = 1
@@ -101,9 +107,16 @@ func tick(delta: float) -> void:
 			s["stage"] = 2
 			rig.set_wound(2)
 			if rig.parts.has("shield"):
-				_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
-				_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
+				# the two halves Yahya drew, else the shield's own picture cut in two
+				if _debris(u, rig, "shield", "shield_a", 0.5, 0.3):
+					_debris(u, rig, "shield", "shield_b", 0.5, 0.7)
+				else:
+					_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
+					_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
+			# a face mask splits and falls (the quarter-health head is bare)
+			if _debris(u, rig, "head", "mask_a", 0.55, 0.68):
+				_debris(u, rig, "head", "mask_b", 0.55, 0.82)
 			if not _debris(u, rig, "torso", "chest"):
 				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
 		if fr <= LAST and not bool(s["leg"]):
@@ -119,7 +132,7 @@ func _field_pt(u: Dictionary, rig, n: String) -> Vector2:
 
 ## A broken piece Yahya drew (assets/art/rigs/<rig>_debris_<name>.png) falls from
 ## part n. False when this rig has no such picture.
-func _debris(u: Dictionary, rig, n: String, name: String, at_y := 0.3) -> bool:
+func _debris(u: Dictionary, rig, n: String, name: String, at_y := 0.3, at_x := 0.5) -> bool:
 	var path := "res://assets/art/rigs/%s_debris_%s.png" % [rig.rig_name, name]
 	if not rig.parts.has(n) or not ResourceLoader.exists(path):
 		return false
@@ -130,7 +143,7 @@ func _debris(u: Dictionary, rig, n: String, name: String, at_y := 0.3) -> bool:
 	var full: Rect2 = rig.part_rect(n)
 	var pv: Vector2 = info["pivot"]
 	# from the middle of the part's upper half
-	var c := Vector2(full.size.x * 0.5, full.size.y * at_y) - pv
+	var c := Vector2(full.size.x * at_x, full.size.y * at_y) - pv
 	_spawn(u, spr, tex, Rect2(Vector2.ZERO, sz), Rect2(c - sz * 0.5, sz), 0.0, true, false)
 	return true
 
