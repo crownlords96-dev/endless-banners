@@ -137,6 +137,7 @@ func _ready() -> void:
 	gfx_front.draw.connect(func():
 		_draw_gfx(gfx_front, false)
 		_draw_anims(gfx_front)
+		_draw_jump_streaks(gfx_front)
 		wounds.draw_front(gfx_front))
 	wounds = Wounds.new(self)
 	add_child(gfx_front)
@@ -1398,6 +1399,14 @@ const FX_SHEETS := {
 	"bones": {"tex": preload("res://assets/art/fx/bone_burst.png"), "n": 8, "w": 60.0, "h": 60.0, "fps": 16.0, "k": 0.35},
 	# white-silver arc, tinted by the attacker's element or weapon effect
 	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.26},
+	# the jump (Yahya's Gemini sheets, Dec 17): take-off dust and wind lines
+	# and the landing shockwave sit on the ground line (ay); the air-skill
+	# flash is centred on the body; the rising streaks wrap the body (kx
+	# widens them so the body fits in their empty middle)
+	"jump_up": {"tex": preload("res://assets/art/fx/jump_takeoff.png"), "n": 8, "w": 64.0, "h": 80.0, "fps": 16.0, "k": 0.5, "ay": 75.0},
+	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
+	"jump_flash": {"tex": preload("res://assets/art/fx/jump_flash.png"), "n": 6, "w": 64.0, "h": 64.0, "fps": 16.0, "k": 0.55},
+	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
 ## Blood splats left on the ground (6 painted variants, 66x50, ground line on
@@ -1462,6 +1471,28 @@ func _draw_splats() -> void:
 		draw_texture_rect_region(SPLAT_TEX, Rect2(-33.0, -25.0, 66.0, 50.0), Rect2(float(sp["f"]) * 66.0, 0.0, 66.0, 50.0), Color(1, 1, 1, a))
 	draw_set_transform(Vector2.ZERO)
 
+## Wind streaks rushing past the hero while he flies up in a jump (looping
+## Gemini sheet), fading out at the top of the arc.
+func _draw_jump_streaks(ci: CanvasItem) -> void:
+	if p.is_empty():
+		return
+	var jk := (t - float(p.get("jump_t", -100.0))) / JUMP_T
+	if jk <= Rig.JUMP_UP.x or jk >= Rig.JUMP_UP.y:
+		return
+	var u := (jk - Rig.JUMP_UP.x) / (Rig.JUMP_UP.y - Rig.JUMP_UP.x)
+	var a := clampf((0.5 - u) / 0.2, 0.0, 1.0)   # full on the way up, gone at the top
+	if a <= 0.0:
+		return
+	var sh: Dictionary = FX_SHEETS["jump_streaks"]
+	var w := float(sh["w"])
+	var h := float(sh["h"])
+	var k := _sc() * float(sh["k"])
+	var f := int(t * float(sh["fps"])) % int(sh["n"])
+	var c := Vector2(float(p["x"]), float(p["y"]) - float(p.get("lift", 0.0)) - 26.0 * _sc())
+	ci.draw_set_transform(c, 0.0, Vector2(k * float(sh["kx"]), k))
+	ci.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h * 0.5, w, h), Rect2(f * w, 0.0, w, h), Color(1, 1, 1, 0.85 * a))
+	ci.draw_set_transform(Vector2.ZERO)
+
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
 		var sh: Dictionary = FX_SHEETS[a["id"]]
@@ -1471,7 +1502,7 @@ func _draw_anims(ci: CanvasItem) -> void:
 		var w := float(sh["w"])
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
-		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(a["fl"]), k))
+		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(sh.get("kx", 1.0)) * float(a["fl"]), k))
 		var ax := float(sh.get("ax", w * 0.5))
 		var ay := float(sh.get("ay", h * 0.5))
 		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
@@ -1648,6 +1679,8 @@ func do_turn(act: String) -> void:
 		# hang in the air while the skill plays (_process holds the jump)
 		p["jsk"] = true
 		p["air_sk"] = t
+		# a flash of power around the body as the skill starts up there
+		_anim("jump_flash", Vector2(float(p["x"]), float(p["y"]) - float(p.get("lift", 0.0)) - 26.0 * _sc()), 1.0, 0.0, Color(1.0, 0.93, 0.7))
 	await _do_act(act)
 	if air:
 		p["air_sk"] = -1.0
@@ -3056,6 +3089,7 @@ func _jump() -> void:
 		return
 	_dust(p, 1.0, 5)
 	_dust(p, -1.0, 5)
+	_anim("jump_up", Vector2(float(p["x"]), float(p["y"])), go)
 	# through the air; over the foe is allowed, landing inside him is not
 	var ex := float(e["x"])
 	var tx := float(p["x"]) + go * JUMP_DIST * sc
@@ -3076,6 +3110,7 @@ func _jump() -> void:
 			_air_hit()
 		if not landed and jk >= Rig.JUMP_UP.y:
 			landed = true
+			_anim("jump_land", Vector2(float(p["x"]), float(p["y"])), 1.0 if randf() < 0.5 else -1.0)
 			Sfx.play("drop")
 			_dust(p, 1.0, 5)
 			_dust(p, -1.0, 5)
