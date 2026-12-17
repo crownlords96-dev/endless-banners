@@ -400,7 +400,12 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	# plate, secondary ones (alt) the plain plate until hovered
 	var lit := kind != "alt"
 	b.add_theme_stylebox_override("normal", _plate("btn_plate_lit" if lit else "btn_plate", 24, 18))
-	if kind == "gold":
+	var wa := _win_art(kind, text)
+	if wa != "":
+		_win_skin(b, wa)
+		if kind == "gold":
+			b.custom_minimum_size = Vector2(112, 50)
+	elif kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
 	elif kind == "wood":
@@ -426,9 +431,55 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	b.pressed.connect(_on_btn.bind(cb))
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
-	if kind != "alt" and not disabled:
+	if kind != "alt" and not disabled and wa == "":
 		ButtonFx.style(b, "", "glow")
 	return b
+
+## Window buttons wearing Yahya's Gemini plates (assets/art/buttons): [picture, end-cap width].
+const WIN_ART := {"main": ["win_main", 29], "second": ["win_second", 20], "buy": ["win_buy", 27]}
+const WIN_BUY := ["BUY", "CLAIM", "COLLECT"]
+
+func _win_art(kind: String, text: String) -> String:
+	if kind == "wood":
+		return ""
+	var w := "second" if kind == "alt" else "main"
+	if kind != "alt" and String(text.to_upper().get_slice(" ", 0)) in WIN_BUY:
+		w = "buy"
+	return w if UiCfg.art(WIN_ART[w][0]) != null else ""
+
+## The plate's ends keep their shape, the plain middle stretches with the word.
+func _win_skin(b: Button, w: String) -> void:
+	var st := StyleBoxTexture.new()
+	st.texture = UiCfg.art(WIN_ART[w][0])
+	var cap: int = WIN_ART[w][1]
+	st.texture_margin_left = cap
+	st.texture_margin_right = cap
+	st.texture_margin_top = 10
+	st.texture_margin_bottom = 10
+	st.content_margin_left = cap + 8
+	st.content_margin_right = cap + 8
+	st.content_margin_top = 4
+	st.content_margin_bottom = 6
+	var hv := st.duplicate() as StyleBoxTexture
+	hv.modulate_color = Color(1.12, 1.08, 1.0)
+	var pr := st.duplicate() as StyleBoxTexture
+	pr.modulate_color = Color(0.82, 0.78, 0.74)
+	var off := st.duplicate() as StyleBoxTexture
+	off.modulate_color = Color(0.5, 0.48, 0.46, 0.9)
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	b.add_theme_stylebox_override("disabled", off)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, cap * 2 + 56)
+	# light words with a dark outline read on every plate
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, Color("#fff4d6"))
+	b.add_theme_color_override("font_disabled_color", Color("#b8ab98"))
+	b.add_theme_color_override("font_outline_color", Color("#2a1406"))
+	b.add_theme_constant_override("outline_size", 5)
 
 ## A 9-slice button plate from assets/art/ui/<name>.png (corners kept, middle stretches).
 func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
