@@ -63,6 +63,42 @@ const W := {
 			"el": "ice",
 			"uq": "bleed",
 			"mo": "drop"
+		},
+		{
+			"id": "antarah_bow",
+			"cls": "shooters",
+			"n": "Bow of Antarah",
+			"civ": "ARABIA",
+			"c": "#d4a24a",
+			"st": {
+				"atk": 7,
+				"crit": 8
+			},
+			"fx": "Lion of Abs",
+			"fd": "Hits can set the foe ablaze (Fire), critical hits make the foe bleed, and +8% critical chance.",
+			"d": "The gold-capped desert bow of Antarah ibn Shaddad, the black knight of the tribe of Abs, who won his freedom with his arrows.",
+			"icon": "res://assets/art/weapons_custom/antarah_bow.png",
+			"el": "fire",
+			"uq": "bleed",
+			"mo": "flash"
+		},
+		{
+			"id": "yi_seong_gye_bow",
+			"cls": "shooters",
+			"n": "Horn Bow of Taejo",
+			"civ": "KOREA",
+			"c": "#b8322a",
+			"st": {
+				"atk": 7,
+				"crit": 7
+			},
+			"fx": "Undefeated General",
+			"fd": "Hits can set the foe ablaze (Fire), critical hits make the foe bleed, and +7% critical chance.",
+			"d": "The red horn bow of Yi Seong-gye, the frontier general who never lost a battle and founded Joseon as King Taejo.",
+			"icon": "res://assets/art/weapons_custom/yi_seong_gye_bow.png",
+			"el": "fire",
+			"uq": "bleed",
+			"mo": "flash"
 		}
 	],
 	"hide": [
