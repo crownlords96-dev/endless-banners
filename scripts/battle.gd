@@ -1471,7 +1471,8 @@ func _draw_splats() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 ## Wind streaks rushing past the hero while he flies up in a jump (looping
-## Gemini sheet), fading out at the top of the arc.
+## Gemini sheet), fading out at the top of the arc, then flipped on the way
+## down so the air rushes up past him as he falls.
 func _draw_jump_streaks(ci: CanvasItem) -> void:
 	if p.is_empty():
 		return
@@ -1479,7 +1480,12 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 	if jk <= Rig.JUMP_UP.x or jk >= Rig.JUMP_UP.y:
 		return
 	var u := (jk - Rig.JUMP_UP.x) / (Rig.JUMP_UP.y - Rig.JUMP_UP.x)
-	var a := clampf((0.5 - u) / 0.2, 0.0, 1.0)   # full on the way up, gone at the top
+	# full on the way up, gone at the top; on the way down (Yahya) the same
+	# streaks come back upside down, so the air rushes UP past the falling body
+	var a := clampf((0.5 - u) / 0.2, 0.0, 1.0)
+	var down := u > 0.5
+	if down:
+		a = clampf((u - 0.56) / 0.12, 0.0, 1.0) * clampf((1.0 - u) / 0.08, 0.0, 1.0)
 	if a <= 0.0:
 		return
 	var sh: Dictionary = FX_SHEETS["jump_streaks"]
@@ -1488,7 +1494,7 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 	var k := _sc() * float(sh["k"])
 	var f := int(t * float(sh["fps"])) % int(sh["n"])
 	var c := Vector2(float(p["x"]), float(p["y"]) - float(p.get("lift", 0.0)) - 26.0 * _sc())
-	ci.draw_set_transform(c, 0.0, Vector2(k * float(sh["kx"]), k))
+	ci.draw_set_transform(c, 0.0, Vector2(k * float(sh["kx"]), -k if down else k))
 	ci.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h * 0.5, w, h), Rect2(f * w, 0.0, w, h), Color(1, 1, 1, 0.85 * a))
 	ci.draw_set_transform(Vector2.ZERO)
 
