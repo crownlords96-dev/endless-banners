@@ -211,7 +211,7 @@ def build(rid, sp):
             sk = is_skin(px) & m
             yy, xx = np.mgrid[0:h, 0:w]
             near = (xx - sx) ** 2 + (yy - h * 0.28) ** 2 < (w * 0.2) ** 2
-            if (sk & near).sum() > 8:
+            if (sk & near).sum() > 8 and not NO_CAPS:
                 q = np.zeros_like(m)
                 q[near] = True
                 band = sk & q
