@@ -40,9 +40,27 @@ def main() -> None:
     if bb:
         im = im.crop(bb)
     if hole:
-        s = max(im.size)
+        # centre the square on the frame's hole, so crowns or flames sticking out
+        # of one side don't push the hole off centre
+        cx, cy = im.width // 2, im.height // 2
+        px = im.load()
+        l = cx
+        while l > 0 and px[l - 1, cy][3] < 128:
+            l -= 1
+        r = cx
+        while r < im.width - 1 and px[r + 1, cy][3] < 128:
+            r += 1
+        t = cy
+        while t > 0 and px[cx, t - 1][3] < 128:
+            t -= 1
+        b = cy
+        while b < im.height - 1 and px[cx, b + 1][3] < 128:
+            b += 1
+        hx, hy = (l + r) / 2.0, (t + b) / 2.0
+        half = max(hx, im.width - hx, hy, im.height - hy)
+        s = int(round(half * 2))
         sq = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        sq.paste(im, ((s - im.width) // 2, (s - im.height) // 2))
+        sq.paste(im, (int(round(half - hx)), int(round(half - hy))))
         im = sq
     w = max(1, round(im.width * hgt / im.height))
     im = im.resize((w, hgt), Image.LANCZOS)
