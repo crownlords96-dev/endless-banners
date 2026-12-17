@@ -74,6 +74,30 @@ ORDER_VIEW = {
 GRIP = {"sword": None, "spear": 0.42, "hammer": 0.4, "bow": 0.5, "potion": 0.45}
 
 
+
+def fill_armhole(px, m, dark=52):
+    """A dark arm hole (lum < dark) drawn at the back shoulder of a torso (the arm left out on the
+    sheet) shows behind the near arm: fill it with the mail drawn just under it.
+    px: HxWx4 uint8 array changed in place, m: its opaque mask."""
+    h, w = m.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    lum = px[..., :3].astype(int).sum(axis=2) / 3
+    hole = m & (lum < dark) & (yy < h * 0.36) & (xx < w * 0.5)
+    lab_h, nh = ndimage.label(hole)
+    if not nh:
+        return
+    big = np.argmax(ndimage.sum(hole, lab_h, range(1, nh + 1))) + 1
+    hole = ndimage.binary_dilation(lab_h == big, iterations=1) & m
+    ys = np.nonzero(hole.any(1))[0]
+    off = int(ys[-1] - ys[0]) + 3
+    src = px.copy()
+    for y, x in zip(*np.nonzero(hole)):
+        for o in (off, off + 6, off - 6, off + 12):
+            sy = y + o
+            if 0 <= sy < h and m[sy, x] and not hole[sy, x] and lum[sy, x] >= dark:
+                px[y, x, :3] = src[sy, x, :3]
+                break
+
 def is_skin(p):
     r, g, b = p[..., 0].astype(int), p[..., 1].astype(int), p[..., 2].astype(int)
     return (r > 170) & (g > 120) & (g < 225) & (b > 90) & (b < 200) & (r - b > 35) & (r - g > 12) & (r - g < 75)
@@ -219,23 +243,7 @@ def build(rid, sp):
                 base = np.median(px[rest][:, :3], axis=0)
                 px[band, :3] = np.clip(base * 0.45, 0, 255)
             if sp.get("armhole_fill"):
-                # a black arm hole drawn at the back shoulder (the arm left out on the sheet)
-                # shows behind the near arm: fill it with the mail drawn just under it
-                lum = px[..., :3].astype(int).sum(axis=2) / 3
-                hole = m & (lum < 52) & (yy < h * 0.36) & (xx < w * 0.5)
-                lab_h, nh = ndimage.label(hole)
-                if nh:
-                    big = np.argmax(ndimage.sum(hole, lab_h, range(1, nh + 1))) + 1
-                    hole = ndimage.binary_dilation(lab_h == big, iterations=1) & m
-                    ys = np.nonzero(hole.any(1))[0]
-                    off = int(ys[-1] - ys[0]) + 3
-                    src = px.copy()
-                    for y, x in zip(*np.nonzero(hole)):
-                        for o in (off, off + 6, off - 6, off + 12):
-                            sy = y + o
-                            if 0 <= sy < h and m[sy, x] and not hole[sy, x] and lum[sy, x] >= 52:
-                                px[y, x, :3] = src[sy, x, :3]
-                                break
+                fill_armhole(px, m)
         elif name in ("cape", "quiver", "pack"):
             J[name] = ((mid_x(m, 0, h * 0.1), h * 0.05), {})
             if name == "pack":

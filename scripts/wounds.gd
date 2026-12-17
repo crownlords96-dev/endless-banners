@@ -101,8 +101,12 @@ func tick(delta: float) -> void:
 			s["stage"] = 2
 			rig.set_wound(2)
 			if rig.parts.has("shield"):
-				_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
-				_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
+				# the two halves Yahya drew (debris_shield_a/b), else the picture cut in two
+				if _debris(u, rig, "shield", "shield_a", 0.5):
+					_debris(u, rig, "shield", "shield_b", 0.5)
+				else:
+					_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
+					_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
 			if not _debris(u, rig, "torso", "chest"):
 				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate

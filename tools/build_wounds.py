@@ -23,6 +23,8 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from build_rig import fill_armhole  # noqa: E402
 
 # point on the damage sheet -> what it is. "torso" pieces are only the chest:
 # they are laid over the healthy torso's top (belt and tabard skirt stay).
@@ -50,6 +52,20 @@ SPECS = {
                 3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm_f", "uarm_b", "thigh_b"}),
+    # Arslan, The Crimson Mane (Yahya's Gemini damage sheet, Dec 17), keyed at the parts
+    # sheet's 512 px scale. The hurt thigh is drawn with its knee pad: "trim" keeps its top
+    # 72% so the leg keeps one knee (on the shin). debris_shield_a/b: the kalkan splits.
+    "foe_arslan": dict(
+        pieces={"head1": (75, 70), "head2": (195, 70), "torso1": (315, 75), "torso2": (435, 75),
+                "uarm1": (75, 175), "uarm2": (195, 175), "thigh_b": (315, 175), "shin_b": (435, 175),
+                "cape": (297, 330), "debris_leg": (75, 295), "debris_shoulder": (140, 338),
+                "debris_chest": (190, 338), "debris_hair": (245, 338),
+                "debris_shield_a": (350, 332), "debris_shield_b": (382, 332)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm1"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm2", "cape": "cape"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm2", "cape": "cape",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm1", "uarm2", "thigh_b"}, trim={"thigh_b": 0.72}, armhole_fill=True),
 }
 
 
@@ -124,6 +140,10 @@ def build(rid):
         px = sheet[sl].copy()
         px[~m, 3] = 0
         p = Image.fromarray(px, "RGBA")
+        if name in sp.get("trim", {}):
+            # keep the top of the piece (a hurt thigh drawn with the knee pad under it)
+            bb = p.getbbox()
+            p = p.crop((bb[0], bb[1], bb[2], bb[1] + round((bb[3] - bb[1]) * sp["trim"][name])))
         if name in sp["straight"]:
             p = straighten(p)
         pc[name] = p
@@ -136,6 +156,10 @@ def build(rid):
             p = pc[piece]
             if part == "torso":
                 p = torso_over(atlas.crop((x, y, x + w, y + h)), p)
+                if sp.get("armhole_fill"):
+                    px = np.asarray(p).copy()
+                    fill_armhole(px, px[..., 3] > 110, 72)  # the hurt chest's hole is dark red
+                    p = Image.fromarray(px, "RGBA")
             else:
                 p = p.resize((w, h), Image.LANCZOS)
             a.paste(Image.new("RGBA", (w, h)), (x, y))
