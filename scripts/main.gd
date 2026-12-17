@@ -2508,6 +2508,14 @@ func _pick_civ(id: String) -> void:
 	v_create(1)
 
 ## A commander standing on a lit stage: their portrait art, or their rig drawn live.
+## Hall behind commanders and heroes on the account pages: the civ's own
+## assets/art/civs/room_<civ>.png (Yahya's Gemini art), else the shared castle room.
+func _civ_room(civ: String) -> Texture2D:
+	var p := "res://assets/art/civs/room_%s.png" % civ
+	if ResourceLoader.exists(p):
+		return tex(p)
+	return tex("res://assets/art/ui/create_room.png")
+
 func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	var id := String(m["id"])
 	var art := id if id != "" else "hero_" + String(m["cls"])
@@ -2516,7 +2524,7 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var glow := TextureRect.new()
-	glow.texture = tex("res://assets/art/ui/create_room.png")
+	glow.texture = _civ_room(draft_civ)
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -2842,9 +2850,9 @@ func _create_looks() -> void:
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
-	# Castle armory room behind the hero (Yahya's Gemini art, assets/art/ui/create_room.png).
+	# The civ's own hall behind the hero (Yahya's Gemini art, see _civ_room).
 	var bg := TextureRect.new()
-	bg.texture = tex("res://assets/art/ui/create_room.png")
+	bg.texture = _civ_room(draft_civ)
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
