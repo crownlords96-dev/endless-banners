@@ -45,7 +45,7 @@ const QUESTS := [
 	{"id": "crit", "t": "Land %d critical hits", "n": [5, 10]},
 	{"id": "combo", "t": "Land %d combos", "n": [2, 4]},
 	{"id": "sell", "t": "Sell %d items", "n": [3, 6]},
-	{"id": "socket", "t": "Socket %d gem", "n": [1, 1]},
+	{"id": "socket", "t": "Socket %d rune", "n": [1, 1]},
 	{"id": "potion", "t": "Drink %d potions", "n": [2, 3]},
 	{"id": "arena", "t": "Win %d Arena duels", "n": [1, 2]},
 ]
@@ -296,17 +296,17 @@ func claim_week_reward() -> Dictionary:
 	return r
 
 # ---------------- seasonal events ----------------
-## Events follow the calendar. While one runs, every duel win gives Crown
-## Shards (bosses give 3), which buy event rewards in the Daily panel.
+## Events follow the calendar. While one runs, every duel win gives a gem
+## (bosses give 3); gems buy the event rewards in the Event panel.
 const EVENTS := [
 	{"id": "winter", "n": "Winter Crown", "months": [12, 1], "c": "#a8d8ff", "fx": "snow",
-		"d": "Snow falls on the road. Win duels to collect Crown Shards."},
+		"d": "Snow falls on the road. Win duels to collect gems."},
 	{"id": "spring", "n": "Spring Tourney", "months": [4], "c": "#ffb3d1", "fx": "petals",
-		"d": "Petals drift over the tourney grounds. Win duels to collect Crown Shards."},
+		"d": "Petals drift over the tourney grounds. Win duels to collect gems."},
 	{"id": "summer", "n": "Sunfire Festival", "months": [7], "c": "#ffd36a", "fx": "embers",
-		"d": "The festival fires burn all month. Win duels to collect Crown Shards."},
+		"d": "The festival fires burn all month. Win duels to collect gems."},
 	{"id": "harvest", "n": "Harvest Moon", "months": [10], "c": "#ff9a4a", "fx": "leaves",
-		"d": "Leaves fall under the harvest moon. Win duels to collect Crown Shards."},
+		"d": "Leaves fall under the harvest moon. Win duels to collect gems."},
 ]
 
 func event() -> Dictionary:
@@ -316,19 +316,14 @@ func event() -> Dictionary:
 			return e
 	return {}
 
-func shards() -> int:
-	return int(Data.S.get("shards", 0))
-
-func add_shards(n: int) -> void:
-	Data.S["shards"] = shards() + n
-
-const SHARD_ITEM := 30
-const SHARD_GEM := 12
+# Event rewards cost gems (Crown Shards were folded into gems, Dec 17).
+const EVENT_ITEM := 30
+const EVENT_RUNE := 12
 
 func buy_event_item(slot: String) -> Dictionary:
-	if shards() < SHARD_ITEM:
+	if Store.gems() < EVENT_ITEM:
 		return {}
-	add_shards(-SHARD_ITEM)
+	Store.add_gems(-EVENT_ITEM)
 	var it := Data.mk_item(slot, maxi(1, int(Data.S["best"])), 3, Data.S["cls"])
 	it["name"] = String(event().get("n", "Event")) + " " + String(it["type"])
 	if Data.S["inv"].size() >= Data.PACKMAX:
@@ -339,9 +334,9 @@ func buy_event_item(slot: String) -> Dictionary:
 	return it
 
 func buy_event_gem() -> String:
-	if shards() < SHARD_GEM:
+	if Store.gems() < EVENT_RUNE:
 		return ""
-	add_shards(-SHARD_GEM)
+	Store.add_gems(-EVENT_RUNE)
 	var g := "%s:1" % Data.pick(Data.GEM_ORDER)
 	Data.add_gem(g)
 	Data.save_game()
