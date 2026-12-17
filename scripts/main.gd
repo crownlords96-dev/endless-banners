@@ -2304,20 +2304,23 @@ func _set_icon(b: Button, key: String) -> void:
 	if t == null:
 		return
 	var on: bool = {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on}[key]
-	b.icon = _small_tex(t if on else _grey_tex(t), 26)
+	b.icon = _small_tex(t if on else _grey_tex(t), 28, 40)
 	b.expand_icon = false
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_constant_override("icon_max_width", 26)
+	b.add_theme_constant_override("icon_max_width", 40)
 	b.add_theme_constant_override("h_separation", 6)
 
-## A picture shrunk smoothly to `px` tall (the button keeps room for it).
-func _small_tex(t: Texture2D, px: int) -> Texture2D:
-	var k := [t, px]
+## A picture shrunk smoothly to fit `wmax` x `px` (the button keeps room for it).
+func _small_tex(t: Texture2D, px: int, wmax := 0) -> Texture2D:
+	var k := [t, px, wmax]
 	if not _grey_cache.has(k):
 		var im := t.get_image()
 		im.decompress()
-		if im.get_height() > px:
-			im.resize(maxi(1, im.get_width() * px / im.get_height()), px, Image.INTERPOLATE_LANCZOS)
+		var sc := float(px) / im.get_height()
+		if wmax > 0:
+			sc = minf(sc, float(wmax) / im.get_width())
+		if sc < 1.0:
+			im.resize(maxi(1, roundi(im.get_width() * sc)), maxi(1, roundi(im.get_height() * sc)), Image.INTERPOLATE_LANCZOS)
 		_grey_cache[k] = ImageTexture.create_from_image(im)
 	return _grey_cache[k]
 
