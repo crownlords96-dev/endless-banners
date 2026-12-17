@@ -131,6 +131,8 @@ const ART_DIR := "res://assets/art/buttons/"
 const ART_NAME := {"Shop": "merchant"}
 ## Where the name plate starts on the wide menu pictures (share of the width).
 const ART_TEXT_X := 0.34
+## ... and how much of the right end is frame (ribbons, caps).
+const ART_TEXT_R := 0.18
 
 static func art(label: String) -> Texture2D:
 	return tex(ART_DIR + String(ART_NAME.get(label, label.to_lower())) + ".png")
@@ -191,8 +193,9 @@ static func lobby_look(b: Button, icon: String, label: String, font: Font) -> vo
 	if t != null:
 		var h := clampf(115.0 * t.get_height() / maxf(1.0, t.get_width()), 26.0, 48.0)
 		b.custom_minimum_size = Vector2(115, h)
-		art_skin(b, t, 115.0 * ART_TEXT_X)
+		art_skin(b, t, 115.0 * ART_TEXT_X, 0, 115.0 * ART_TEXT_R)
 		hide_icon(b)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size", 14)
 
 ## The big BATTLE button's own look.
