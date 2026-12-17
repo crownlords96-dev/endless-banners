@@ -485,11 +485,23 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 ## The level (XP) bar on the profile card. Yahya's Gemini pictures from the Rig
 ## Editor's Pages window (PageCfg "xpbar"): track (empty bar), fill (full bar,
 ## revealed from the left, not squeezed) and frame on top; else the game's own bar.
+## Yahya's Gemini level bar (Dec 17): used while the Pages editor sets no other.
+const XP_ART := {"frame": "res://assets/art/buttons/xp_frame.png", "fill": "res://assets/art/buttons/xp_fill.png",
+	"w": 72, "h": 12, "pad": 3, "padx": 8, "capx": 16}
+
 func _xp_bar(v: float, mx: float) -> Control:
 	var e := PageCfg.page("xpbar")
+	if e.is_empty() and PageCfg.tex(String(XP_ART["frame"])) != null:
+		e = XP_ART
 	var m := int(e.get("m", 6))
 	var fill_t := PageCfg.tex(String(e.get("fill", "")))
 	var fr := PageCfg.plate(String(e.get("frame", "")), m)
+	if fr != null and e.has("capx"):
+		# long thin frame: only its end caps keep their size
+		fr.texture_margin_left = float(e["capx"])
+		fr.texture_margin_right = float(e["capx"])
+		fr.texture_margin_top = 0
+		fr.texture_margin_bottom = 0
 	var tr := PageCfg.plate(String(e.get("track", "")), m)
 	if fill_t == null and fr == null and tr == null and not e.has("h"):
 		var xb := bar(v, mx, "", "xp")
@@ -507,9 +519,14 @@ func _xp_bar(v: float, mx: float) -> Control:
 		var r := Rect2(Vector2.ZERO, c.size)
 		if tr != null:
 			c.draw_style_box(tr, r)
-		else:
+		elif fr == null or not e.has("capx"):
 			c.draw_rect(r, Color("#1e1206"))
-		var inner := r.grow(-pad)
+		else:
+			# the frame's middle is see-through: dark behind the empty part only
+			var px0 := float(e.get("padx", pad))
+			c.draw_rect(Rect2(r.position + Vector2(px0 - 2, 2), r.size - Vector2(px0 * 2 - 4, 4)), Color("#1e1206"))
+		var padx := float(e.get("padx", pad))
+		var inner := Rect2(r.position + Vector2(padx, pad), r.size - Vector2(padx * 2.0, pad * 2.0))
 		if k > 0.0 and inner.size.x > 0.0:
 			var fw := inner.size.x * k
 			if fill_t != null:
@@ -1160,8 +1177,11 @@ func _lobby_menu() -> Control:
 	m.add_child(nx)
 	var start := Button.new()
 	UiCfg.battle_look(start, F_HEAD_B)
-	start.add_child(GOLD_SHINE.new())
-	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else "glow")
+	# Yahya's own BATTLE picture has its shape: no square shine or glow outline on it
+	var own := UiCfg.art("Battle") != null
+	if not own:
+		start.add_child(GOLD_SHINE.new())
+	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else ("" if own else "glow"))
 	start.pressed.connect(_on_btn.bind(start_battle))
 	# Battle can be restyled but never hidden: it is the way into the game
 	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
@@ -1251,7 +1271,7 @@ func render_hud() -> void:
 	if fpic != null:
 		# Yahya's picture frame over the portrait (Dec 17)
 		var fe := StyleBoxEmpty.new()
-		fe.set_content_margin_all(72 * Social.FRAME_HOLE)
+		fe.set_content_margin_all(72 * Social.frame_hole(String(prof["frame"])))
 		for st in ["normal", "hover", "pressed", "focus"]:
 			av.add_theme_stylebox_override(st, fe)
 		var fo := TextureRect.new()

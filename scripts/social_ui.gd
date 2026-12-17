@@ -55,7 +55,7 @@ func avatar(icon: String, frame: String, size: float) -> PanelContainer:
 		var mg := MarginContainer.new()
 		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for k in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-			mg.add_theme_constant_override(k, int(size * Social.FRAME_HOLE))
+			mg.add_theme_constant_override(k, int(size * Social.frame_hole(frame)))
 		mg.add_child(t)
 		pc.add_child(mg)
 		var over := TextureRect.new()

@@ -225,8 +225,10 @@ static func battle_look(b: Button, font: Font) -> void:
 	b.custom_minimum_size = Vector2(0, 52)
 	var t := art("Battle")
 	if t != null:
-		art_skin(b, t, 10, 0, 10, 0)
-		b.custom_minimum_size = Vector2(0, clampf(236.0 * t.get_height() / maxf(1.0, t.get_width()), 52.0, 76.0))
+		# the word sits on the red plate, between the crossed swords, under the lion
+		var bh := clampf(236.0 * t.get_height() / maxf(1.0, t.get_width()), 52.0, 80.0)
+		art_skin(b, t, 236.0 * 0.16, bh * 0.12, 236.0 * 0.16, 0)
+		b.custom_minimum_size = Vector2(0, bh)
 
 ## The round Chat button in the lobby's bottom-left corner (Yahya, Dec 17).
 ## With his picture: the word sits on the ribbon at the bottom. Without: a gold plate.

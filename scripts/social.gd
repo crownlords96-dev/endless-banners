@@ -248,6 +248,30 @@ const FRAME_HOLE := 0.12
 func frame_pic(id: String) -> Texture2D:
 	return UiCfg.tex(FRAME_ART % frame_def(id)["id"])
 
+var _holes := {}
+## How thick the picture frame's band is (share of its width), measured on the
+## picture's middle row; FRAME_HOLE when it can't be read.
+func frame_hole(id: String) -> float:
+	if _holes.has(id):
+		return _holes[id]
+	var k := FRAME_HOLE
+	var t := frame_pic(id)
+	if t != null:
+		var im := t.get_image()
+		if im != null and not im.is_empty():
+			if im.is_compressed():
+				im.decompress()
+			var y := im.get_height() / 2
+			var x := 0
+			while x < im.get_width() and im.get_pixel(x, y).a < 0.5:
+				x += 1
+			while x < im.get_width() and im.get_pixel(x, y).a >= 0.5:
+				x += 1
+			if x < im.get_width() / 2:
+				k = float(x) / im.get_width()
+	_holes[id] = k
+	return k
+
 func icon_unlocked(id: String) -> bool:
 	return _req_ok(icon_def(id)["req"])
 
