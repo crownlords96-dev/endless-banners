@@ -1029,7 +1029,12 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	# keep set-by-hand keys (display name "n", title "t", story "d")
+	var g: Dictionary = (tw[rid].get("_game", {}) as Dictionary).duplicate()
+	g["role"] = ["off", "enemy", "hero"][role_pick.selected]
+	g["cls"] = Data.ORDER[cls_pick.selected]
+	g.erase("civ")
+	tw[rid]["_game"] = g
 	if civ_pick.selected > 0:
 		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
 	dirty = true

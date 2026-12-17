@@ -3794,11 +3794,15 @@ func _draw_arrow(ar: Dictionary) -> void:
 	else:
 		# the smear: the path just flown, fading back to the bow
 		var k0 := maxf(0.0, k - 0.45)
+		if ar.has("trail"):
+			_ember_trail(ar, k)
 		for i in 6:
 			var u0 := lerpf(k0, k, float(i) / 6.0)
 			var u1 := lerpf(k0, k, float(i + 1) / 6.0)
 			var a0 := _arrow_at(ar, u0)
 			var a1 := _arrow_at(ar, u1)
+			if ar.has("trail"):
+				break
 			if ar.has("fx"):
 				# the worn weapon effect tints the smear
 				var fp := Treasury.fx_pal(String(ar["fx"]))
@@ -3825,6 +3829,36 @@ func _draw_arrow(ar: Dictionary) -> void:
 	var sd := Vector2(-tg.y, tg.x)
 	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
 	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
+
+## A character's own arrow trail (skill_fx_edits "shot" -> "trail", Tarkhan Attila):
+## a long streak of fire from the bow, hot at the arrow, with ash flakes drifting
+## up behind it. {"c": outer flame, "c2": hot core, "ash": flake colour}
+func _ember_trail(ar: Dictionary, k: float) -> void:
+	var tr: Dictionary = ar["trail"]
+	var co := Color(String(tr.get("c", "#ff4a14")))
+	var c2 := Color(String(tr.get("c2", "#ffd27a")))
+	var ash := Color(String(tr.get("ash", "#4a4040")))
+	var sc := _sc()
+	var k0 := maxf(0.0, k - 0.6)
+	var n := 9
+	for i in n:
+		var f0 := float(i) / n
+		var f1 := float(i + 1) / n
+		var a0 := _arrow_at(ar, lerpf(k0, k, f0))
+		var a1 := _arrow_at(ar, lerpf(k0, k, f1))
+		var w := 1.0 + 3.0 * f1
+		draw_line(a0, a1, Color(co, 0.08 + 0.32 * f1), w * 1.6 * sc)
+		draw_line(a0, a1, Color(c2, 0.05 + 0.55 * f1 * f1), maxf(1.0, w * 0.5 * sc))
+	# ash and embers: fixed per arrow (seeded by its start), rising as they fall behind
+	var seed := int(absf((ar["a"] as Vector2).x * 13.0 + (ar["a"] as Vector2).y * 7.0))
+	for j in 8:
+		var u := lerpf(k0, k, fmod(float(j) * 0.37 + float(seed % 97) * 0.01, 1.0))
+		var p := _arrow_at(ar, u)
+		var back := k - u
+		var off := Vector2(sin(float(seed + j * 31)) * 3.0, -back * 26.0) * sc
+		var a := clampf(1.0 - back * 1.6, 0.0, 1.0)
+		var col := c2 if j % 3 == 0 else (co if j % 3 == 1 else ash)
+		draw_circle(p + off, (0.9 if j % 3 == 2 else 0.7) * sc, Color(col, a * 0.9))
 
 const ARROW_LEN := 11.0   # tip to nock, in field pixels
 const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
@@ -3859,6 +3893,9 @@ func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
 		return ar
 	if ResourceLoader.exists("%s/%s/arrow_0.png" % [SkillFx.DIR, rid]):
 		ar["own"] = rid
+	var tr = SkillFx.move_cfg(rid, "shot").get("trail")
+	if tr is Dictionary:
+		ar["trail"] = tr
 	var dir := signf(float((ar["b"] as Vector2).x - (ar["a"] as Vector2).x))
 	var c := SkillFx.slot(rid, "shot", "cast")
 	if not c.is_empty():

@@ -31,5 +31,17 @@ const LIST := [
 		"n": "Antarah Helm",
 		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad_helm.png",
 		"req": {}
+	},
+	{
+		"id": "c_tarkhan_attila",
+		"n": "Attila",
+		"p": "res://assets/portraits/custom/c_tarkhan_attila.png",
+		"req": {}
+	},
+	{
+		"id": "c_tarkhan_attila_mask",
+		"n": "Attila War Mask",
+		"p": "res://assets/portraits/custom/c_tarkhan_attila_mask.png",
+		"req": {}
 	}
 ]

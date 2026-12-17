@@ -336,6 +336,8 @@ func _save() -> void:
 				continue
 			if not bool(m.get("rep", true)):
 				o["rep"] = false
+			if m.get("trail") is Dictionary:
+				o["trail"] = m["trail"]   # a set-by-hand arrow trail (Attila) survives a save
 			c[mid] = o
 		if not c.is_empty():
 			out[id] = c

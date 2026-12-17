@@ -236,5 +236,103 @@ const F := {
 			},
 			"rep": false
 		}
+	},
+	"foe_tarkhan_attila": {
+		"shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 4.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"trail": {
+				"c": "#ff4a14",
+				"c2": "#ffd27a",
+				"ash": "#4a4040"
+			}
+		},
+		"piercing_arrow": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 22.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		},
+		"eagle_shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 60.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 64.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 26.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		},
+		"fire_rain": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 48.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_tarkhan_attila/aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 24.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		}
 	}
 }
