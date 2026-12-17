@@ -32,6 +32,14 @@ def key(im: Image.Image, hole: bool = False) -> Image.Image:
     for sd in seeds:
         if mp[sd] == 255:
             ImageDraw.floodfill(mask, sd, 128, thresh=0)
+    # near-pure magenta is never part of the art: pockets enclosed by the picture
+    # (between a star's legs, inside a wreath) are background too
+    for y in range(h):
+        for x in range(w):
+            if mp[x, y] == 255:
+                r, g, b, a = px[x, y]
+                if r > 225 and b > 225 and g < 50:
+                    mp[x, y] = 128
     # the background and a 2 px band around it (the soft pink fringe on the outline)
     mask = mask.point(lambda v: 128 if v == 128 else 0).filter(ImageFilter.MaxFilter(5))
     mp = mask.load()
