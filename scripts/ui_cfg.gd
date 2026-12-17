@@ -133,8 +133,9 @@ const ART_NAME := {"Shop": "merchant"}
 const ART_TEXT_X := 0.34
 ## ... and how much of the right end is frame (ribbons, caps).
 const ART_TEXT_R := 0.18
-## Each picture's own name plate: [left, right] share of the width that is frame.
-const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08]}
+## Each picture's own name plate: [left, right] share of the width that is frame,
+## and optionally [.., top] share of the height above the plate (awnings).
+const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08], "Shop": [0.28, 0.04, 0.3]}
 
 static func art(label: String) -> Texture2D:
 	return tex(ART_DIR + String(ART_NAME.get(label, label.to_lower())) + ".png")
@@ -196,7 +197,8 @@ static func lobby_look(b: Button, icon: String, label: String, font: Font) -> vo
 		var h := clampf(115.0 * t.get_height() / maxf(1.0, t.get_width()), 26.0, 48.0)
 		b.custom_minimum_size = Vector2(115, h)
 		var pl: Array = ART_PLATE.get(label, [ART_TEXT_X, ART_TEXT_R])
-		art_skin(b, t, 115.0 * float(pl[0]), 0, 115.0 * float(pl[1]))
+		var mt := h * float(pl[2]) if pl.size() > 2 else 0.0
+		art_skin(b, t, 115.0 * float(pl[0]), mt, 115.0 * float(pl[1]))
 		hide_icon(b)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size", 14)
