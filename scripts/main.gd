@@ -9042,6 +9042,11 @@ func _ui_try(args: PackedStringArray) -> void:
 	else:
 		_continue()
 	await get_tree().create_timer(0.6).timeout
+	if "off" in args:
+		# test the switches turned off (-- --ui-try settings off shot)
+		Data.sound_on = false
+		Data.vib_on = false
+		Data.stats_on = false
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
