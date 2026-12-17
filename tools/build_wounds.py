@@ -82,6 +82,8 @@ SPECS = {
         straight={"uarm_f", "uarm_b", "thigh_b"},
         # the damage sheet drew the buckler and the (short) broken katana smaller than the rig's
         match={"head2": "head1"},
+        # Yahya's redrawn head (with the armour collar, Dec 17): the hurt heads go over it
+        collar={"w": 85, "cut": 0.64, "neck": 0.84},
         scale={"debris_shield_a": 1.63, "debris_shield_b": 1.63,
                "debris_blade_a": 2.6, "debris_blade_b": 2.6}),
 }
@@ -181,6 +183,33 @@ def build(rid):
             p = pc[piece]
             if part == "torso":
                 p = torso_over(atlas.crop((x, y, x + w, y + h)), p, sp.get("keep_out", False))
+            elif part == "head" and "collar" in sp:
+                # the healthy head carries an armour collar the hurt heads lack: the hurt
+                # head (scaled like the first one to "w" wide) goes over the top, set at the
+                # right, and the healthy collar below row "cut" (0-1) stays
+                cw, cut = sp["collar"]["w"], int(h * sp["collar"]["cut"])
+                ref = pc[sp.get("match", {}).get(piece, piece)]
+                f = cw / ref.width
+                q = p.resize((max(1, round(p.width * f)), max(1, round(p.height * f))), Image.LANCZOS)
+                base = np.asarray(atlas.crop((x, y, x + w, y + h))).copy()
+                top = Image.new("RGBA", (w, h))
+                # its neck reaches down to "neck" (0-1) and tucks under the collar
+                oy = int(h * sp["collar"].get("neck", 0.8)) - q.height
+                top.alpha_composite(q.crop((max(0, q.width - w), max(0, -oy), q.width, min(q.height, h - oy))),
+                                    (max(0, w - q.width), max(0, oy)))
+                t = np.asarray(top)
+                keep = base[cut:].copy()
+                base[:cut] = 0
+                hurt = Image.fromarray(base, "RGBA")
+                tt = t.copy()
+                hurt.alpha_composite(Image.fromarray(tt, "RGBA"))
+                hb = np.asarray(hurt).copy()
+                # the collar stays on top of the hurt neck
+                kk = keep[..., 3] > 110
+                # but not the healthy chin (a mask's jaw) at the face side, just under the cut
+                kk[:max(0, int(h * 0.72) - cut), int(w * 0.62):] = False
+                hb[cut:][kk] = keep[kk]
+                p = Image.fromarray(hb, "RGBA")
             elif piece in sp.get("match", {}):
                 # drawn without some of the part (a head with a shorter plume): scaled like
                 # its sibling piece and set at the bottom right (the face and neck)
