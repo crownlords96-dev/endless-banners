@@ -32,19 +32,41 @@ const CHAPTERS := [
 	{"civ": "japan", "n": "The Last Island"},
 ]
 
-## Scene backgrounds: assets/art/story/<id>.png (Yahya's Gemini art). Until a picture
-## is in, the scene uses the fallback battle backdrop and a coloured sky.
-const BG_DIR := "res://assets/art/story/%s.png"
+## Scene places: Gemini layers in assets/art/story/<id>/ (tools/story_bg_from_gemini.py),
+## or one picture assets/art/story/<id>.png; a coloured sky until any art is in.
+## life (story_bg.gd), in the 960x540 layer picture:
+##   particles: how many, p_area [x,y,w,h] where they drift, p_vel [vx,vy] px/s, p_scale, p_alpha
+##   sparkles: how many twinkles in s_area on layer s_layer
+##   birds: true/false, bird_y; mover: {y, speed, dir 1/-1, fall, layer, s, wait}
+## fx: fixed flags/fires once the art is in: [kind "flag"|"torch", x, y (bottom centre), scale, layer, flip]
 const BGS := {
-	"oasis": {"n": "Desert oasis", "sky": ["#f0a860", "#ffe2a8"], "ground": "#d9b070"},
-	"dunes": {"n": "Sea of dunes", "sky": ["#e8915a", "#ffd9a0"], "ground": "#e0a866"},
-	"fortress": {"n": "Fortress of Saladin", "sky": ["#6fa8dc", "#f6e2b4"], "ground": "#b89060"},
-	"fortress_night": {"n": "Fortress at night", "sky": ["#141a3a", "#4a3c60"], "ground": "#4a3a34"},
-	"souq": {"n": "Market of Zahra", "sky": ["#7ab4e0", "#f8e6c0"], "ground": "#c09868"},
-	"canyon": {"n": "The Rose Canyon", "sky": ["#d8744c", "#f6d090"], "ground": "#b0603e"},
-	"salt_flats": {"n": "Salt Flats at night", "sky": ["#0e1430", "#3a4a78"], "ground": "#9aa8c0"},
-	"port": {"n": "Harbor of Mirsa", "sky": ["#5a8ec8", "#f0c890"], "ground": "#8a6a48"},
-	"iram": {"n": "Iram, City of Pillars", "sky": ["#141a3a", "#5a4a80"], "ground": "#6a5a6a"},
+	"oasis": {"n": "Desert oasis", "sky": ["#f0a860", "#ffe2a8"], "ground": "#d9b070", "fx": [],
+		"life": {"particles": 18, "p_area": [0, 330, 960, 200], "p_vel": [45, -4], "sparkles": 8, "s_area": [330, 380, 300, 50], "s_layer": "mid",
+			"birds": true, "bird_y": 90, "mover": {"y": 300, "speed": 9, "dir": 1, "layer": "far", "s": 0.5, "wait": 4}}},
+	"dunes": {"n": "Sea of dunes", "sky": ["#e8915a", "#ffd9a0"], "ground": "#e0a866", "fx": [],
+		"life": {"particles": 40, "p_area": [0, 250, 960, 290], "p_vel": [110, -6], "sparkles": 6, "s_area": [0, 330, 960, 80], "s_layer": "far",
+			"birds": true, "bird_y": 70, "mover": {"y": 420, "speed": 40, "dir": 1, "layer": "mid", "s": 0.8, "wait": 5}}},
+	"fortress": {"n": "Fortress of Saladin", "sky": ["#6fa8dc", "#f6e2b4"], "ground": "#b89060", "fx": [],
+		"life": {"particles": 12, "p_area": [0, 150, 960, 330], "p_vel": [12, -5], "p_alpha": 0.6, "sparkles": 6, "s_area": [100, 150, 760, 150], "s_layer": "mid",
+			"birds": true, "bird_y": 80, "mover": {"y": 70, "speed": 25, "dir": -1, "layer": "sky", "s": 0.7, "wait": 8}}},
+	"fortress_night": {"n": "Fortress at night", "sky": ["#141a3a", "#4a3c60"], "ground": "#4a3a34", "fx": [],
+		"life": {"particles": 16, "p_area": [0, 120, 960, 400], "p_vel": [8, -30], "sparkles": 24, "s_area": [0, 10, 960, 170], "s_layer": "sky",
+			"birds": true, "bird_y": 100, "mover": {"y": 40, "speed": 260, "dir": -1, "fall": 60, "layer": "sky", "s": 0.6, "wait": 9}}},
+	"souq": {"n": "Market of Zahra", "sky": ["#7ab4e0", "#f8e6c0"], "ground": "#c09868", "fx": [],
+		"life": {"particles": 14, "p_area": [0, 260, 960, 270], "p_vel": [18, -8], "p_alpha": 0.7, "sparkles": 8, "s_area": [60, 160, 840, 200], "s_layer": "mid",
+			"birds": true, "bird_y": 70, "mover": {"y": 60, "speed": 14, "dir": 1, "layer": "sky", "s": 0.6, "wait": 10}}},
+	"canyon": {"n": "The Rose Canyon", "sky": ["#d8744c", "#f6d090"], "ground": "#b0603e", "fx": [],
+		"life": {"particles": 22, "p_area": [0, 0, 960, 520], "p_vel": [6, 55], "sparkles": 6, "s_area": [380, 170, 200, 120], "s_layer": "far",
+			"birds": true, "bird_y": 60, "mover": {"y": 110, "speed": 35, "dir": 1, "layer": "mid", "s": 0.9, "wait": 7}}},
+	"salt_flats": {"n": "Salt Flats at night", "sky": ["#0e1430", "#3a4a78"], "ground": "#9aa8c0", "fx": [],
+		"life": {"particles": 20, "p_area": [0, 360, 960, 170], "p_vel": [30, -3], "p_alpha": 0.7, "sparkles": 34, "s_area": [0, 10, 960, 230], "s_layer": "sky",
+			"birds": false, "mover": {"y": 30, "speed": 300, "dir": 1, "fall": 70, "layer": "sky", "s": 0.6, "wait": 6}}},
+	"port": {"n": "Harbor of Mirsa", "sky": ["#5a8ec8", "#f0c890"], "ground": "#8a6a48", "fx": [],
+		"life": {"particles": 14, "p_area": [0, 300, 960, 230], "p_vel": [25, -12], "p_alpha": 0.6, "sparkles": 16, "s_area": [0, 330, 960, 90], "s_layer": "far",
+			"birds": true, "bird_y": 110, "mover": {"y": 360, "speed": 10, "dir": -1, "layer": "far", "s": 0.7, "wait": 6}}},
+	"iram": {"n": "Iram, City of Pillars", "sky": ["#141a3a", "#5a4a80"], "ground": "#6a5a6a", "fx": [],
+		"life": {"particles": 26, "p_area": [0, 100, 960, 430], "p_vel": [4, -22], "sparkles": 26, "s_area": [0, 10, 960, 320], "s_layer": "far",
+			"birds": true, "bird_y": 90, "mover": {"y": 160, "speed": 18, "dir": 1, "layer": "mid", "s": 0.7, "wait": 6}}},
 }
 
 const CAST := {

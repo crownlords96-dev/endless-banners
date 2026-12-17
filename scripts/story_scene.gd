@@ -11,7 +11,7 @@ extends CanvasLayer
 signal done
 
 const CPS := 42.0             # typewriter letters per second
-const FLOOR := 0.80           # the characters' feet, share of the screen height
+const FLOOR := 0.74           # the characters' feet, share of the screen height (= 70% of a layer picture)
 const UNIT_H := 0.36          # a character's height, share of the screen height
 const BARS := 0.07            # cinematic black bars, share of the screen height
 const SEEN_KEY := "story_seen"
@@ -29,8 +29,7 @@ var ending := false
 var title_t := 0.0             # the chapter card holds the first line back
 
 var root: Control
-var bg: TextureRect
-var sky: Control
+var bg: StoryBg
 var actors := {}               # cast id -> Puppet
 var homes := {}                # cast id -> {x, side, back}
 var fade: ColorRect
@@ -134,26 +133,10 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.gui_input.connect(_on_tap)
 	add_child(root)
-	var vs := _vs()
 	var bid := String(sc.get("bg", ""))
-	var info: Dictionary = StoryData.BGS.get(bid, {})
-	# fallback sky + ground until Yahya's Gemini background is in
-	sky = Control.new()
-	sky.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sky.draw.connect(_draw_sky.bind(info))
-	root.add_child(sky)
-	bg = TextureRect.new()
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var path := StoryData.BG_DIR % bid
-	if bid != "" and ResourceLoader.exists(path):
-		bg.texture = load(path)
-	bg.size = vs * 1.12
-	bg.position = -vs * 0.06
-	bg.pivot_offset = bg.size * 0.5
+	# the place, alive: Gemini layers + effects (scripts/story_bg.gd)
+	bg = StoryBg.new()
+	bg.setup(bid)
 	root.add_child(bg)
 	# characters: the back row first so the front row stands over it
 	var left: Array = sc.get("left", [])
@@ -196,17 +179,6 @@ func _bar() -> ColorRect:
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(b)
 	return b
-
-func _draw_sky(info: Dictionary) -> void:
-	var vs := _vs()
-	var cols: Array = info.get("sky", ["#6fa8dc", "#f6e2b4"])
-	var a := Color(String(cols[0]))
-	var b := Color(String(cols[1]))
-	var n := 24
-	for i in n:
-		sky.draw_rect(Rect2(0, vs.y * FLOOR * i / n, vs.x, vs.y * FLOOR / n + 1.0), a.lerp(b, float(i) / (n - 1)))
-	sky.draw_rect(Rect2(0, vs.y * FLOOR, vs.x, vs.y * (1.0 - FLOOR)), Color(String(info.get("ground", "#a08060"))))
-	sky.draw_rect(Rect2(0, vs.y * FLOOR, vs.x, 3), Color(0, 0, 0, 0.18))
 
 func _texture_of(who: String) -> Texture2D:
 	if who == "hero":
@@ -268,8 +240,8 @@ func _layout() -> void:
 			x = vs.x * (0.30 - 0.11 * back)
 		else:
 			x = vs.x * (0.70 + 0.11 * back)
-		# feet (row 30 of the puppet) on the floor line, a back-row actor a little higher
-		var top := vs.y * (FLOOR - 0.015 * back) - 30.0 * s
+		# feet (about row 23.5 of the puppet) on the floor line, a back-row actor a little higher
+		var top := vs.y * (FLOOR - 0.015 * back) - 23.5 * s
 		(actors[who] as Puppet).place(x - 11.0 * s, top, s, h["side"] == "r")
 	var w := minf(vs.x - 40.0, 760.0)
 	box.size = Vector2(w, 0)
@@ -444,8 +416,8 @@ func _process(delta: float) -> void:
 	t += delta
 	# slow camera drift over the background
 	var z := 1.0 + 0.05 * clampf(t / 20.0, 0.0, 1.0)
-	bg.scale = Vector2(z, z)
-	bg.position.x = -_vs().x * 0.06 + sin(t * 0.12) * 14.0
+	bg.zoom = z
+	bg.cam = sin(t * 0.12) * 18.0
 	for who in actors:
 		var p: Puppet = actors[who]
 		if part == "win" and homes[who]["side"] == "r":
