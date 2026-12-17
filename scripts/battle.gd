@@ -876,7 +876,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			# a multi-hit move keeps him down instead of restarting the fall
 			tg["hh"] = t
 			# a crushing blow drops the foe to one knee for a beat
-			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (skill_hit or bool(r["crit"]) or frac > 0.2)
+			# Yahya: only a skill brings the body down; plain blows (even crits) just stagger
+			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and skill_hit
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
 	# phone buzz on heavy blows only; a blow on the hero is felt harder
@@ -910,11 +911,13 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 ## Yahya: a skill that lands shoves the foe back a little, his feet skidding
 ## through the floor and pushing its soil up (grass, sand, dirt, stone, snow).
 ## Multi-hit moves shove on the first blow only (kb_t), bosses half as far.
-const SHOVE_SKILL := 14.0
+const SHOVE_SKILL := 24.0
+const SHOVE_T := 0.9      # the crouched skid pose (rig "shoved")
 func _skill_shove(tg: Dictionary, dir: float, frac: float) -> void:
 	tg["kb_t"] = t
+	tg["sk"] = t
 	var push := (SHOVE_SKILL + frac * 30.0) * (0.5 if tg["boss"] else 1.0)
-	_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.32)
+	_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.42)
 	_skid(tg, dir)
 
 ## The skid under sliding feet: Yahya's Gemini strip for this floor
@@ -935,7 +938,7 @@ func _skid(tg: Dictionary, dir: float) -> void:
 			spr.create_tween().tween_method(func(_v: float):
 				if is_instance_valid(spr):
 					var q := _upos(tg)
-					spr.position = Vector2(q.x, q.y) + off, 0.0, 1.0, 0.34)
+					spr.position = Vector2(q.x, q.y) + off, 0.0, 1.0, 0.44)
 	var gd := _ground()
 	var bits: Array = gd["bits"]
 	for i in 10:
@@ -999,6 +1002,7 @@ func _next_round(won: bool) -> void:
 		u["guard"] = false
 		u["hh"] = -100.0
 		u["hk"] = false
+		u["sk"] = -100.0
 	p["x"] = roundf(scroll + VW * 0.26)
 	e["x"] = roundf(scroll + VW * 0.74)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -3587,7 +3591,9 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
-		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5):
+		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
+			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
+		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5) and t - float(u.get("sk", -100.0)) > STAG_T:
 			s.pose("stagger", hh / STAG_T, t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
