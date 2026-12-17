@@ -6165,12 +6165,26 @@ func _tr_chips() -> void:
 				t.icon = tex("res://assets/icons/%s.png" % c)
 				t.expand_icon = true
 				t.tooltip_text = String(Data.CL[c]["n"])
-			var st2 := _tsb(Color(TR_GOLD, 0.9) if on else Color(1, 1, 1, 0.08), Color("#ffe6a0") if on else Color(1, 1, 1, 0.22), 18, 2, -1, 5)
+			# Yahya (Dec 17): solid chips, no see-through. His Gemini round frames
+			# (assets/art/store/chip_on.png / chip_off.png) are used when they exist.
+			var st2: StyleBox = _tr_chip_style(on)
 			for stn in ["normal", "hover", "pressed", "focus"]:
 				t.add_theme_stylebox_override(stn, st2)
 			t.pressed.connect(_tap_ok.bind(_tr_cls.bind(String(c))))
 			fl.add_child(t)
 		add(fl)
+
+func _tr_chip_style(on: bool) -> StyleBox:
+	var art := "res://assets/art/store/chip_%s.png" % ("on" if on else "off")
+	if ResourceLoader.exists(art):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = tex(art)
+		sbt.set_texture_margin_all(20)
+		sbt.set_content_margin_all(7)
+		return sbt
+	if on:
+		return _tsb(Color("#f5b53d"), Color("#ffe6a0"), 18, 2, 4, 5)
+	return _tsb(Color("#3d2412"), Color("#c9973c"), 18, 2, 4, 5)
 
 ## Title, gold balance, close; one short line on what the store sells.
 func _tr_header() -> void:
