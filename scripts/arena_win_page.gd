@@ -22,7 +22,7 @@ const OUT := Color("#3a1d10")
 const FOE_C := Color("#ff9b8a")
 const YOU_C := Color("#9fe0ff")
 ## Stat rows: [icon file, label, key]. Icon files are cut from the Gemini icon sheet.
-const HERO_W := 160.0      # the hero's column on the left (design px)
+const HERO_W := 140.0      # the hero's column on the left (design px)
 const ROWS := [["damage", "Damage dealt", "dmg"], ["taken", "Damage taken", "taken"], ["heart", "Health left", "hp"],
 	["potion", "Potions used", "potions"], ["crit", "Critical hits", "crits"], ["time", "Duel time", "secs"]]
 const ACT_NAMES := {"strike": "Strike", "heavy": "Heavy Blow", "guard": "Guard", "slide": "Slide", "jump": "Jump"}
@@ -108,9 +108,10 @@ func _card() -> PanelContainer:
 		sb.texture_margin_right = m
 		sb.texture_margin_top = m
 		sb.texture_margin_bottom = m
-		sb.content_margin_left = 20.0 * k
-		sb.content_margin_right = 20.0 * k
-		sb.content_margin_top = 16.0 * k
+		# clear of the gold corner pieces (Yahya: names ran into the frame)
+		sb.content_margin_left = 26.0 * k
+		sb.content_margin_right = 30.0 * k
+		sb.content_margin_top = 18.0 * k
 		sb.content_margin_bottom = 14.0 * k
 		pc.add_theme_stylebox_override("panel", sb)
 	else:
@@ -357,17 +358,21 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 	v.add_child(g)
 	# column heads: the two fighters
 	g.add_child(_lbl("Duel stats", 15, GOLD, true, 4))
-	var yn := _lbl(String(me.get("name", "You")), 14, YOU_C, true, 4)
+	var yn := _lbl(String(me.get("name", "You")), 13, YOU_C, true, 4)
 	yn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	yn.clip_text = true
-	yn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	yn.custom_minimum_size.x = 86.0 * k
+	# a long name goes on two lines rather than being cut
+	yn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	yn.max_lines_visible = 2
+	yn.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	yn.custom_minimum_size.x = 80.0 * k
 	g.add_child(yn)
-	var fn := _lbl(String(foe.get("name", "Foe")), 14, FOE_C, true, 4)
+	var fn := _lbl(String(foe.get("name", "Foe")), 13, FOE_C, true, 4)
 	fn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	fn.clip_text = true
-	fn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	fn.custom_minimum_size.x = 86.0 * k
+	# a long name goes on two lines rather than being cut
+	fn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fn.max_lines_visible = 2
+	fn.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	fn.custom_minimum_size.x = 80.0 * k
 	g.add_child(fn)
 	for rw in ROWS:
 		var key := String(rw[2])
@@ -403,7 +408,7 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 ## HP left: a small bar that fills in, the number over it.
 func _hp_cell(sd: Dictionary, mine: bool) -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(80.0, 20.0) * k
+	c.custom_minimum_size = Vector2(68.0, 20.0) * k
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_to_group("aw_hpbar")
 	var frac := float(sd.get("hp", 0)) / maxf(1.0, float(sd.get("max", 1)))
@@ -429,7 +434,9 @@ func _skills_box(me: Dictionary) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", int(round(5.0 * k)))
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_lbl("Skills used", 15, GOLD, true, 4))
+	var kt := _lbl("Skills used", 15, GOLD, true, 4)
+	kt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(kt)
 	var uses: Dictionary = me.get("uses", {})
 	var rows: Array = []
 	for key in uses:
@@ -465,7 +472,7 @@ func _skills_box(me: Dictionary) -> Control:
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nl.clip_text = true
 		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nl.custom_minimum_size.x = 60.0 * k
+		nl.custom_minimum_size.x = 50.0 * k
 		h.add_child(nl)
 		var cl := _lbl("x%d" % int(rw["n"]), 15, GOLD if not rw["basic"] else Color.WHITE, true, 4)
 		cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
