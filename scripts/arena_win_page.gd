@@ -108,7 +108,10 @@ func _card() -> PanelContainer:
 		sb.texture_margin_right = m
 		sb.texture_margin_top = m
 		sb.texture_margin_bottom = m
-		sb.set_content_margin_all(14.0 * k)
+		sb.content_margin_left = 20.0 * k
+		sb.content_margin_right = 20.0 * k
+		sb.content_margin_top = 16.0 * k
+		sb.content_margin_bottom = 14.0 * k
 		pc.add_theme_stylebox_override("panel", sb)
 	else:
 		var sf := StyleBoxFlat.new()
@@ -178,6 +181,8 @@ func _build() -> void:
 		br.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		br.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not won:
+			br.modulate = Color(0.5, 0.45, 0.5)   # the same arena, dimmed after a defeat
 		add_child(br)
 	# light rays + confetti behind the ribbon (a win only)
 	if won:
@@ -232,6 +237,8 @@ func _build() -> void:
 		vt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		vt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if own_rib:
+			vt.offset_top = (12.0 if won else 8.0) * k   # under the crown, on the cloth
 		hdr.add_child(vt)
 	col.add_child(hdr)
 	var opp := String(foe.get("name", reward.get("opp", {}).get("name", reward.get("name", "your opponent"))))
@@ -353,12 +360,14 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 	var yn := _lbl(String(me.get("name", "You")), 14, YOU_C, true, 4)
 	yn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	yn.clip_text = true
-	yn.custom_minimum_size.x = 92.0 * k
+	yn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	yn.custom_minimum_size.x = 86.0 * k
 	g.add_child(yn)
 	var fn := _lbl(String(foe.get("name", "Foe")), 14, FOE_C, true, 4)
 	fn.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fn.clip_text = true
-	fn.custom_minimum_size.x = 92.0 * k
+	fn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	fn.custom_minimum_size.x = 86.0 * k
 	g.add_child(fn)
 	for rw in ROWS:
 		var key := String(rw[2])
@@ -455,6 +464,7 @@ func _skills_box(me: Dictionary) -> Control:
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nl.custom_minimum_size.x = 60.0 * k
 		h.add_child(nl)
 		var cl := _lbl("x%d" % int(rw["n"]), 15, GOLD if not rw["basic"] else Color.WHITE, true, 4)
@@ -511,11 +521,11 @@ class _FxStrip extends Control:
 		var f := int(t * 10.0) % 8
 		var src := Rect2(fw * f, 0, fw, sheet.get_height())
 		# tiled across the top half: falling gold over the ribbon and the cards
-		var h := size.y * 0.6
+		var h := size.y * 0.42
 		var w := h * fw / float(sheet.get_height())
 		var x := 0.0
 		while x < size.x:
-			draw_texture_rect_region(sheet, Rect2(x, 0, w, h), src, Color(1, 1, 1, 0.85))
+			draw_texture_rect_region(sheet, Rect2(x, 0, w, h), src, Color(1, 1, 1, 0.7))
 			x += w
 
 
