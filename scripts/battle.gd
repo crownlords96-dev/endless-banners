@@ -3719,6 +3719,8 @@ func _draw_shadow(u: Dictionary, pos: Vector3) -> void:
 	draw_circle(Vector2.ZERO, 7.0 * sc, Color(0, 0, 0, 0.3))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+const HERO_RING := false   # the gold ring under the hero in battle
+
 func _draw_units() -> void:
 	# shadows and guard rings
 	for u in [p, e]:
@@ -3726,8 +3728,8 @@ func _draw_units() -> void:
 		var sc := pos.z
 		var f := float(u["face"])
 		_draw_shadow(u, pos)
-		if u["side"] == "p" and u["hp"] > 0:
-			# a small gold ring under the hero so you always find yourself
+		if HERO_RING and u["side"] == "p" and u["hp"] > 0:
+			# a small gold ring under the hero so you always find yourself (off: Yahya, Dec 17)
 			draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
 			draw_arc(Vector2.ZERO, 8.0 * sc, 0.0, TAU, 32, Color(1.0, 0.82, 0.3, 0.55), 2.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
