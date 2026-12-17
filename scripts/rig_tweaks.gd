@@ -1076,6 +1076,13 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_pelias": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,

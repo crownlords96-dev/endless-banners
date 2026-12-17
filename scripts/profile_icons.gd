@@ -31,5 +31,17 @@ const LIST := [
 		"n": "Antarah Helm",
 		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad_helm.png",
 		"req": {}
+	},
+	{
+		"id": "c_pelias",
+		"n": "Pelias",
+		"p": "res://assets/portraits/custom/c_pelias.png",
+		"req": {}
+	},
+	{
+		"id": "c_pelias_helm",
+		"n": "Pelias Helm",
+		"p": "res://assets/portraits/custom/c_pelias_helm.png",
+		"req": {}
 	}
 ]
