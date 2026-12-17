@@ -83,6 +83,24 @@ const W := {
 			"mo": "flash"
 		},
 		{
+			"id": "yi_seong_gye_bow",
+			"cls": "shooters",
+			"n": "Horn Bow of Taejo",
+			"civ": "KOREA",
+			"c": "#b8322a",
+			"st": {
+				"atk": 7,
+				"crit": 7
+			},
+			"fx": "Undefeated General",
+			"fd": "Hits can set the foe ablaze (Fire), critical hits make the foe bleed, and +7% critical chance.",
+			"d": "The red horn bow of Yi Seong-gye, the frontier general who never lost a battle and founded Joseon as King Taejo.",
+			"icon": "res://assets/art/weapons_custom/yi_seong_gye_bow.png",
+			"el": "fire",
+			"uq": "bleed",
+			"mo": "flash"
+		},
+		{
 			"id": "attila_bow",
 			"cls": "shooters",
 			"n": "Ashen Sky Bow",
