@@ -46,7 +46,7 @@ const PAGE_NAMES := {"daily": "Daily rewards", "levelup": "Level-up page", "xpba
 ## Where an extra button can lead: [name, main.gd function].
 const GO := [["Close the page", "close_win"], ["Battle", "_pg_battle"], ["Hero", "v_hero"], ["Smith", "_open_smith"],
 	["Shop", "_open_shop"], ["Skills", "v_skills"], ["Armory", "v_armory"], ["Daily rewards", "v_quests"],
-	["Map", "v_map"], ["Road", "v_board"], ["Arena", "v_arena"], ["Store", "_open_treasury"],
+	["Map", "v_map"], ["Arena", "v_arena"], ["Store", "_open_treasury"],
 	["Style", "v_wardrobe"], ["Chat", "v_chat"], ["Settings", "v_settings"]]
 
 ## Press effects (ButtonFx.TAP) and looping effects (ButtonFx.IDLE) a button can wear.
