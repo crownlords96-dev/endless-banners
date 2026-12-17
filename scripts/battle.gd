@@ -3581,6 +3581,9 @@ func _process(delta: float) -> void:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
 			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
+		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
+			# a skill shove wins over his own wind-up or blow
+			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
 		elif k >= 0.0 and k < 1.0:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
@@ -3591,8 +3594,6 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
-		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
-			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
 		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5) and t - float(u.get("sk", -100.0)) > STAG_T:
 			s.pose("stagger", hh / STAG_T, t)
 		elif ft >= 0.0 and ft < HIT_T:
