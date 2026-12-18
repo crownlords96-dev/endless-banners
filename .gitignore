@@ -7,3 +7,4 @@ export_credentials.cfg
 firestore-debug.log
 firebase-debug.log
 ui-debug.log
+build_info.json

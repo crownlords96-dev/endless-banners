@@ -1090,6 +1090,14 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_philip_ii": {
+		"_game": {
+			"civ": "sparta",
+			"n": "Philip II",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,

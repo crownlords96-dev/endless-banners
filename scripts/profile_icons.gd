@@ -73,5 +73,17 @@ const LIST := [
 		"n": "Master Wenwu",
 		"p": "res://assets/portraits/custom/c_master_wenwu_pr.png",
 		"req": {}
+	},
+	{
+		"id": "c_philip_ii",
+		"n": "Philip II",
+		"p": "res://assets/portraits/custom/c_philip_ii.png",
+		"req": {}
+	},
+	{
+		"id": "c_philip_ii_helm",
+		"n": "Philip II Helm",
+		"p": "res://assets/portraits/custom/c_philip_ii_helm.png",
+		"req": {}
 	}
 ]

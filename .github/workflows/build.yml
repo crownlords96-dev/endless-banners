@@ -123,6 +123,13 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p build/web
+          # which commit this web build is, for the iPad editor's "Send to Claude"
+          echo "{\"sha\": \"$GITHUB_SHA\", \"time\": $(git log -1 --format=%ct)}" > build_info.json
+          # the Rig Editor (tools/) goes into the web build too: un-ignore tools/
+          # but keep its big source-picture folders out
+          rm -f tools/.gdignore
+          for d in tools/*/; do touch "$d.gdignore"; done
+          godot --headless --path . --import > ci/web_import.log 2>&1 || true
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee ci/web.log
           ls -la build/web
 
@@ -265,3 +272,28 @@ jobs:
         with:
           name: endless-banners-ios-xcode
           path: build/ios
+
+  # The web build on GitHub Pages: the game and the Rig Editor in a browser, so
+  # Yahya can play and edit on his iPad (Dec 18 2026).
+  web-pages:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: endless-banners-web
+          path: web
+      - name: Check the web build is there
+        run: ls -la web && test -f web/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4

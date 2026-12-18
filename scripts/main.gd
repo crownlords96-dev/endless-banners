@@ -1158,7 +1158,7 @@ func render_lobby() -> void:
 				civ_n = String(c["n"])
 		lvp.add_child(lbl(civ_n, 11, Color("#2a1608"), F_BODY, false))
 		th.add_child(lvp)
-		th.add_child(lbl(String(RigTweaks.T.get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
+		th.add_child(lbl(String(EditIO.tweaks().get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
 		tag.add_child(th)
 		tag.anchor_left = 0.33
 		tag.anchor_right = 0.33
@@ -3102,7 +3102,7 @@ func _cr_cmdr() -> void:
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(nm)
 	# a drawn commander's title (RigTweaks "_game" "t"), e.g. "The Unseen Tide"
-	var ttl := String(RigTweaks.T.get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+	var ttl := String(EditIO.tweaks().get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
 	if ttl != "":
 		var tl := lbl(ttl, 11, DIM, F_BODY, false)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
