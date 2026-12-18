@@ -1420,21 +1420,38 @@ func render_hud() -> void:
 		lb.texture = lvt
 		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var lbh := 42.0 if lv_n >= 100 and lv_wide != null else 32.0  # the max-level emblem is shown bigger
+		var lv_key := "level_100" if lv_n >= 100 and lv_wide != null else ("level_10" if lv_wide != null else "level")
+		var lbh := 52.0 if lv_key == "level_100" else 32.0  # the max-level emblem is shown bigger
 		lb.custom_minimum_size = Vector2(lbh * lvt.get_width() / lvt.get_height(), lbh)
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lvl_l.text = str(int(S["lvl"]))
+		lvl_l.text = str(lv_n)
 		lvl_l.add_theme_color_override("font_color", Color.WHITE)
-		# smaller words for 10+ and 100+ so they stay inside the blue circle
-		lvl_l.add_theme_font_size_override("font_size", 12 if lv_wide != null else [12, 12, 10, 8][mini(lvl_l.text.length(), 3)])
 		lvl_l.set_meta("hs", true)
 		lvl_l.add_theme_color_override("font_outline_color", Color("#0d1a3a"))
-		lvl_l.add_theme_constant_override("outline_size", 3)
+		lvl_l.add_theme_constant_override("outline_size", 2)
 		lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lvl_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lvl_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		lvl_l.offset_top = -1  # the circle sits a little above the middle (laurel below)
-		lvl_l.offset_bottom = -1
+		# the number sits exactly on each badge's blue plate (measured from the pictures)
+		var pr: Array = LV_PLATE[lv_key]
+		lvl_l.anchor_left = pr[0]
+		lvl_l.anchor_top = pr[1]
+		lvl_l.anchor_right = pr[2]
+		lvl_l.anchor_bottom = pr[3]
+		lvl_l.offset_left = 0
+		lvl_l.offset_top = 0
+		lvl_l.offset_right = 0
+		lvl_l.offset_bottom = 0
+		lvl_l.clip_text = false
+		var pw: float = lb.custom_minimum_size.x * (pr[2] - pr[0])
+		var ph: float = lbh * (pr[3] - pr[1])
+		var lf: Font = lvl_l.get_theme_font("font")
+		var fs := 14
+		while fs > 6:
+			var ss := lf.get_string_size(lvl_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			if ss.x <= pw * 0.9 and fs <= ph * 1.05:
+				break
+			fs -= 1
+		lvl_l.add_theme_font_size_override("font_size", fs)
 		lb.add_child(lvl_l)
 		lvw = lb
 	lr.add_child(lvw)
@@ -1554,6 +1571,8 @@ func _pill_icon(icon: String, text: String, col: Color) -> Control:
 	return pc
 
 ## Top-bar pills wearing Yahya's Gemini picture (icon + empty plate): [left, right] of the plate.
+# blue plate of each level badge as [left, top, right, bottom] fractions of the picture
+const LV_PLATE := {"level": [0.33, 0.34, 0.65, 0.64], "level_10": [0.28, 0.33, 0.72, 0.61], "level_100": [0.35, 0.5, 0.64, 0.65]}
 const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
 const TOP_H := 36.0
 
