@@ -389,6 +389,160 @@ static func gear_stats(id: String, slot: String) -> Dictionary:
 		out[r] = float(out.get(r, 0.0)) + float(g["ref"][r])
 	return out
 
+# ---------------- talent tree ----------------
+## Yahya, Dec 18 (talent-tree refs): every commander has a talent tree with 3
+## branches. Talent points: 1 per commander level (99 at level 100). Each talent
+## has 1, 3 or 5 levels, 1 point a level; a deeper row needs more points spent in
+## its branch. Reset needs a Skill Reset Book (the first reset of each commander is
+## free). 3 save pages per commander; switching pages is free.
+## S["cm"][id]["tal"] = {"pg": 0-2, "pages": [{talent id: level}, {}, {}], "free_reset": bool}
+## S["cm_reset"] = Skill Reset Books.
+const TAL_PAGES := 3
+const TAL_ROW_NEED := 4      # points spent in the branch to open each next row
+const TAL_BRANCHES := [
+	{"id": "atk", "n": "Attack", "c": "#e0603a"},
+	{"id": "def", "n": "Defense", "c": "#4f8fd6"},
+	{"id": "skl", "n": "Skill", "c": "#b36ad8"},
+]
+## k = stat key in Data.stats (atkp/hpp/defp = %, crit, cd = crit damage %, leech,
+## guard = block %, skill = skill damage %, start = energy at the start); v = per level.
+const TALENTS := [
+	{"id": "a_edge", "b": "atk", "r": 0, "n": "Sharp Edge", "max": 3, "k": "atkp", "v": 1.0},
+	{"id": "a_eye", "b": "atk", "r": 0, "n": "Keen Eye", "max": 3, "k": "crit", "v": 1.0},
+	{"id": "a_hand", "b": "atk", "r": 1, "n": "Heavy Hand", "max": 5, "k": "atkp", "v": 1.0},
+	{"id": "a_blood", "b": "atk", "r": 1, "n": "Bloodthirst", "max": 3, "k": "leech", "v": 1.0},
+	{"id": "a_fury", "b": "atk", "r": 2, "n": "Battle Fury", "max": 1, "k": "start", "v": 1.0},
+	{"id": "a_pierce", "b": "atk", "r": 2, "n": "Piercing Blows", "max": 3, "k": "cd", "v": 5.0},
+	{"id": "a_precise", "b": "atk", "r": 3, "n": "Deadly Precision", "max": 3, "k": "crit", "v": 2.0},
+	{"id": "a_relent", "b": "atk", "r": 3, "n": "Relentless", "max": 5, "k": "atkp", "v": 1.5},
+	{"id": "a_exec", "b": "atk", "r": 4, "n": "Executioner", "max": 3, "k": "cd", "v": 10.0},
+	{"id": "a_wolf", "b": "atk", "r": 4, "n": "Wolf's Hunger", "max": 3, "k": "leech", "v": 1.5},
+	{"id": "a_wrath", "b": "atk", "r": 5, "n": "Warlord's Wrath", "max": 1, "k": "atkp", "v": 6.0},
+	{"id": "a_crimson", "b": "atk", "r": 5, "n": "Crimson Storm", "max": 1, "k": "crit", "v": 5.0},
+	{"id": "d_skin", "b": "def", "r": 0, "n": "Thick Skin", "max": 3, "k": "hpp", "v": 1.0},
+	{"id": "d_plate", "b": "def", "r": 0, "n": "Iron Plate", "max": 3, "k": "defp", "v": 1.0},
+	{"id": "d_heart", "b": "def", "r": 1, "n": "Lion Heart", "max": 5, "k": "hpp", "v": 1.0},
+	{"id": "d_wall", "b": "def", "r": 1, "n": "Shield Wall", "max": 3, "k": "guard", "v": 2.0},
+	{"id": "d_stance", "b": "def", "r": 2, "n": "Steady Stance", "max": 1, "k": "guard", "v": 6.0},
+	{"id": "d_forged", "b": "def", "r": 2, "n": "Battle Forged", "max": 3, "k": "defp", "v": 2.0},
+	{"id": "d_eye", "b": "def", "r": 3, "n": "An Eye for an Eye", "max": 3, "k": "leech", "v": 1.0},
+	{"id": "d_endure", "b": "def", "r": 3, "n": "Endurance", "max": 5, "k": "hpp", "v": 1.5},
+	{"id": "d_bitter", "b": "def", "r": 4, "n": "To the Bitter End", "max": 3, "k": "defp", "v": 3.0},
+	{"id": "d_bastion", "b": "def", "r": 4, "n": "Bastion", "max": 3, "k": "guard", "v": 3.0},
+	{"id": "d_fortress", "b": "def", "r": 5, "n": "Living Fortress", "max": 1, "k": "hpp", "v": 6.0},
+	{"id": "d_unbroken", "b": "def", "r": 5, "n": "Unbroken", "max": 1, "k": "defp", "v": 6.0},
+	{"id": "s_focus", "b": "skl", "r": 0, "n": "Focus", "max": 3, "k": "skill", "v": 2.0},
+	{"id": "s_spirit", "b": "skl", "r": 0, "n": "War Spirit", "max": 3, "k": "atkp", "v": 0.5},
+	{"id": "s_rage", "b": "skl", "r": 1, "n": "Rising Rage", "max": 1, "k": "start", "v": 1.0},
+	{"id": "s_mastery", "b": "skl", "r": 1, "n": "Weapon Mastery", "max": 5, "k": "skill", "v": 2.0},
+	{"id": "s_thunder", "b": "skl", "r": 2, "n": "Thunderous Smite", "max": 3, "k": "cd", "v": 5.0},
+	{"id": "s_calm", "b": "skl", "r": 2, "n": "Calm Mind", "max": 3, "k": "hpp", "v": 1.0},
+	{"id": "s_ambition", "b": "skl", "r": 3, "n": "Ambitious", "max": 3, "k": "skill", "v": 3.0},
+	{"id": "s_flow", "b": "skl", "r": 3, "n": "Battle Flow", "max": 5, "k": "crit", "v": 1.0},
+	{"id": "s_legend", "b": "skl", "r": 4, "n": "Living Legend", "max": 3, "k": "skill", "v": 4.0},
+	{"id": "s_ward", "b": "skl", "r": 4, "n": "Ancestors' Ward", "max": 3, "k": "guard", "v": 2.0},
+	{"id": "s_crown", "b": "skl", "r": 5, "n": "Crown's Chosen", "max": 1, "k": "skill", "v": 12.0},
+	{"id": "s_second", "b": "skl", "r": 5, "n": "Second Wind", "max": 1, "k": "start", "v": 1.0},
+]
+const TAL_TEXT := {"atkp": "%s%% more Attack", "hpp": "%s%% more Health", "defp": "%s%% more Defense",
+	"crit": "+%s%% critical hit chance", "cd": "+%s%% critical hit damage", "leech": "Heal %s%% of the damage you deal",
+	"guard": "Guard blocks %s%% more damage", "skill": "Skills deal %s%% more damage", "start": "Start each duel with +%s energy"}
+
+static func talent(tid: String) -> Dictionary:
+	for t in TALENTS:
+		if String(t["id"]) == tid:
+			return t
+	return {}
+
+static func _tal(id: String) -> Dictionary:
+	var c := get_c(id)
+	if not (c.get("tal") is Dictionary):
+		c["tal"] = {"pg": 0, "pages": [{}, {}, {}], "free_reset": true}
+	return c["tal"]
+
+static func tal_page(id: String) -> int:
+	return int(_tal(id)["pg"])
+
+static func set_tal_page(id: String, pg: int) -> void:
+	_tal(id)["pg"] = clampi(pg, 0, TAL_PAGES - 1)
+
+static func tal_levels(id: String) -> Dictionary:
+	var t := _tal(id)
+	return t["pages"][int(t["pg"])]
+
+static func tal_lvl(id: String, tid: String) -> int:
+	return int(tal_levels(id).get(tid, 0))
+
+static func tal_points(id: String) -> int:
+	return int(get_c(id)["lvl"]) - 1
+
+static func tal_spent(id: String, branch := "") -> int:
+	var n := 0
+	var lv := tal_levels(id)
+	for tid in lv:
+		if branch == "" or String(talent(String(tid)).get("b", "")) == branch:
+			n += int(lv[tid])
+	return n
+
+static func tal_free(id: String) -> int:
+	return tal_points(id) - tal_spent(id)
+
+## Points that must be spent in the branch before this talent's row opens.
+static func tal_need(tid: String) -> int:
+	return int(talent(tid).get("r", 0)) * TAL_ROW_NEED
+
+static func tal_open(id: String, tid: String) -> bool:
+	var t := talent(tid)
+	return not t.is_empty() and tal_spent(id, String(t["b"])) >= tal_need(tid)
+
+static func tal_up(id: String, tid: String) -> bool:
+	var t := talent(tid)
+	if t.is_empty() or tal_free(id) <= 0 or not tal_open(id, tid) or tal_lvl(id, tid) >= int(t["max"]):
+		return false
+	tal_levels(id)[tid] = tal_lvl(id, tid) + 1
+	return true
+
+static func reset_books() -> int:
+	return int(_s().get("cm_reset", 0))
+
+static func add_reset_book(n: int) -> void:
+	_s()["cm_reset"] = reset_books() + n
+
+static func tal_reset_free(id: String) -> bool:
+	return bool(_tal(id).get("free_reset", true))
+
+## Clear the talents of the open page. Costs a Skill Reset Book (first one free).
+static func tal_reset(id: String) -> bool:
+	if tal_spent(id) == 0:
+		return false
+	if tal_reset_free(id):
+		_tal(id)["free_reset"] = false
+	elif reset_books() > 0:
+		_s()["cm_reset"] = reset_books() - 1
+	else:
+		return false
+	_tal(id)["pages"][tal_page(id)] = {}
+	return true
+
+## Text of a talent at a level ("" at level 0).
+static func tal_text(tid: String, lvl: int) -> String:
+	var t := talent(tid)
+	if t.is_empty() or lvl <= 0:
+		return ""
+	var v := float(t["v"]) * lvl
+	var vs := str(int(v)) if is_equal_approx(v, round(v)) else str(snappedf(v, 0.1))
+	return String(TAL_TEXT.get(String(t["k"]), "+%s")) % vs
+
+static func tal_stats(id: String) -> Dictionary:
+	var out := {}
+	var lv := tal_levels(id)
+	for tid in lv:
+		var t := talent(String(tid))
+		if not t.is_empty():
+			var k := String(t["k"])
+			out[k] = float(out.get(k, 0.0)) + float(t["v"]) * int(lv[tid])
+	return out
+
 # ---------------- stats ----------------
 ## Bonus percents from level and stars, added on top of the hero's stats.
 ## Level: +1% hp/atk/def per level after 1. Stars: +5% each after the first.
@@ -408,6 +562,9 @@ static func stat_bonus() -> Dictionary:
 		var gs := gear_stats(id, String(g["id"]))
 		for k in gs:
 			out[k] = float(out.get(k, 0.0)) + float(gs[k])
+	var ts := tal_stats(id)
+	for k in ts:
+		out[k] = float(out.get(k, 0.0)) + float(ts[k])
 	return out
 
 ## Commander power shown on the page.
@@ -459,5 +616,31 @@ static func self_test() -> Array:
 		errs.append("rank up with heads failed")
 	if bp("helmet") < BP_LVL_GIFT:
 		errs.append("level 50 should give 5 blueprints per piece")
+	# talents: level 100 = 99 points, rows gated, reset free once then needs a book, 3 pages
+	if tal_points(id) != 99:
+		errs.append("talent points at level 100 should be 99")
+	if tal_up(id, "a_wrath"):
+		errs.append("a row-5 talent must stay locked with 0 points in its branch")
+	for i in 3:
+		tal_up(id, "a_edge")
+	if tal_lvl(id, "a_edge") != 3 or tal_up(id, "a_edge"):
+		errs.append("Sharp Edge should cap at 3")
+	tal_up(id, "a_eye")
+	if not tal_open(id, "a_hand"):
+		errs.append("4 points in Attack should open row 1")
+	set_tal_page(id, 1)
+	if tal_spent(id) != 0:
+		errs.append("page 2 should start empty")
+	set_tal_page(id, 0)
+	var rb := reset_books()
+	if not tal_reset(id) or tal_spent(id) != 0 or reset_books() != rb:
+		errs.append("first talent reset should be free")
+	tal_up(id, "a_edge")
+	_s()["cm_reset"] = 0
+	if tal_reset(id):
+		errs.append("second reset needs a Skill Reset Book")
+	add_reset_book(1)
+	if not tal_reset(id) or reset_books() != 0:
+		errs.append("reset with a book failed")
 	all().erase(id)
 	return errs

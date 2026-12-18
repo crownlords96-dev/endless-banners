@@ -115,6 +115,12 @@ func _ready() -> void:
 		if not _blocked():
 			ui.add_child(preload("res://tools/new_char.gd").new()))
 	box.add_child(newc)
+	var fxb := Button.new()
+	fxb.text = "Effects editor..."
+	fxb.pressed.connect(func():
+		if not _blocked():
+			get_tree().change_scene_to_file("res://tools/fx_editor.tscn"))
+	box.add_child(fxb)
 	var hurtc := Button.new()
 	hurtc.text = "Hurt look..."
 	hurtc.pressed.connect(func():

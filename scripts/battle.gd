@@ -471,7 +471,14 @@ func start(foe: Dictionary) -> void:
 	hero_tex = Look.hero_texture()
 	# online: the other player's own hero (look, gear, commander, weapon)
 	var oh = foe.get("opp", {}).get("hero", {}) if bool(foe.get("online", false)) else {}
-	foe_tex = Look.opp_texture(String(e["cls"]), oh) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else Look.foe_art(String(e["cls"]))
+	# a story stage names its foe's character (StoryScene.apply_foe)
+	var frig := String(e.get("rig", ""))
+	if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty():
+		foe_tex = Look.opp_texture(String(e["cls"]), oh)
+	elif frig != "" and Rig.has_rig(frig):
+		foe_tex = Look.char_art(frig)
+	else:
+		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()
@@ -953,6 +960,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		var ba: Dictionary = p if tg["side"] == "e" else e
 		if _clashes(ba, tg) and t - clash_t > 0.12:
 			_clash_at(_tip(tg))
+		_fx_on("block", ba, tg)
 		return
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
@@ -976,6 +984,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	var face := float(att["face"])
 	_slash_fx(att, tg, pos, Color(scol))
 	_bleed(tg, pos, face, bool(r["crit"]))
+	_fx_on("hit", att, tg)
+	if r["crit"]:
+		_fx_on("crit", att, tg)
 	if r["crit"]:
 		_fx("burst", tg, {"c": "#ffd24a"})
 	if cur_act == "heavy" or (cur_act == "skill" and att["cls"] == "armored"):
@@ -990,6 +1001,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	# freeze, the shove back, the camera punch and the reaction
 	var frac := clampf(float(r["d"]) / maxf(1.0, float(tg["max"])), 0.0, 1.0)
 	var heavy: bool = bool(r["crit"]) or frac > 0.12 or (att == p and (cur_act == "heavy" or combo_now != ""))
+	if heavy:
+		_fx_on("heavy", att, tg)
 	shake = maxf(shake, (5.0 if r["crit"] else 2.5) + frac * 10.0)
 	if r["crit"] or frac > 0.12:
 		Backdrops.cheer(0.7 if r["crit"] else 0.4)
@@ -1032,6 +1045,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_snd_at("drop", 0.25)
 		_snd_at("fall", 0.7 if _wkind(tg) == "sword" else 0.4)
 		_fx("smoke", tg)
+		_fx_on("kill", att, tg)
 		_slowmo()
 	changed.emit()
 	_check_end()
@@ -1566,8 +1580,38 @@ var splats: Array = []   # {p, f, fl, t0}
 var anims: Array = []
 
 ## Play sheet id at pos; flip/rot give each burst its own look.
+## Sheets come through FxBook, so the Effects Editor (tools/fx_editor.tscn) can
+## change them, switch one off, or add new ones.
 func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0, col := Color.WHITE) -> void:
-	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col})
+	var sh := _sheet(id)
+	if sh.is_empty() or sh.get("off", false):
+		return
+	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col * Color(sh["c"])})
+
+func _sheet(id: String) -> Dictionary:
+	return FxBook.sheet(id, FX_SHEETS)
+
+## Play the Effects Editor's new effects set to battle moment ev (FxBook.EVENTS)
+## on tg, struck by att.
+func _fx_on(ev: String, att: Dictionary, tg: Dictionary) -> void:
+	var ids := FxBook.on_event(ev)
+	if ids.is_empty():
+		return
+	var pos := _upos(tg)
+	var sk := pos.z * (1.2 if tg.get("boss", false) else 1.0)
+	var face := float(att.get("face", 1.0))
+	for id in ids:
+		if not FxBook.allows(id, String(att.get("side", "")), _wkind(att)):
+			continue
+		var e: Dictionary = FxBookData.B[id]
+		var at := Vector2(pos.x, pos.y - 20.0 * sk)
+		match String(e.get("at", "chest")):
+			"feet": at = Vector2(pos.x, pos.y)
+			"head": at = Vector2(pos.x, pos.y - 31.0 * sk)
+			"weapon": at = _tip(att)
+		var fl := face * (-1.0 if e.get("flip", false) and randf() < 0.5 else 1.0)
+		var rot := (randi() % 4) * PI * 0.5 if e.get("spin", false) else 0.0
+		_anim(id, at, fl, rot)
 
 ## The slash arc follows the real blade: it cuts across the target's chest,
 ## turned to the way the weapon tip travels just after the blow lands (the
@@ -1653,7 +1697,7 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
-		var sh: Dictionary = FX_SHEETS[a["id"]]
+		var sh := _sheet(a["id"])
 		var f := int((t - float(a["t0"])) * float(sh["fps"]))
 		if f < 0 or f >= int(sh["n"]):
 			continue
@@ -2730,6 +2774,9 @@ func _clash_at(pt: Vector2) -> void:
 	clash_t = t
 	# Yahya's Gemini spark sheet, flipped/turned so no two clashes look alike
 	_anim("clash", pt, -1.0 if randf() < 0.5 else 1.0, (randi() % 4) * PI * 0.5)
+	for id in FxBook.on_event("clash"):
+		if FxBook.allows(id, "p", _wkind(p)):
+			_anim(id, pt, -1.0 if randf() < 0.5 else 1.0, (randi() % 4) * PI * 0.5 if FxBookData.B[id].get("spin", false) else 0.0)
 	Sfx.play("block")
 	shake = maxf(shake, 2.0)
 
@@ -3448,7 +3495,7 @@ func aim_of() -> String:
 ## raises or lowers it, a dashed line shows where the arrow lands on the foe
 ## (head, chest or legs); letting go looses it there. A short tap is a plain
 ## chest shot (battle_pad decides which).
-const AIM_ZONE_V := 0.4    # past this up = head, past it down = legs
+const AIM_ZONE_V := 0.34   # past this up = head, past it down = legs (thirds, as on the gauge art)
 const AIM_TILT_MAX := 0.7
 var aim_on := false
 var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
@@ -4269,7 +4316,7 @@ func _process(delta: float) -> void:
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
 	gfx = gfx.filter(func(x): return t - float(x["t0"]) < 6.0 / float(x["fps"]))
-	anims = anims.filter(func(x): return t - float(x["t0"]) < float(FX_SHEETS[x["id"]]["n"]) / float(FX_SHEETS[x["id"]]["fps"]))
+	anims = anims.filter(func(x): return t - float(x["t0"]) < float(_sheet(x["id"])["n"]) / float(_sheet(x["id"])["fps"]))
 	gfx_front.queue_redraw()
 	_drip_tick(minf(delta, 0.05))
 	if not p.is_empty():
