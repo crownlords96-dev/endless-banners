@@ -6427,11 +6427,11 @@ func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 	if tier >= 0 and ResourceLoader.exists(art):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = tex(art)
-		sbt.texture_margin_left = 48
-		sbt.texture_margin_right = 48
-		sbt.content_margin_top = 6
-		sbt.content_margin_bottom = 8
-		pc.custom_minimum_size = Vector2(0, 40)
+		sbt.texture_margin_left = 56
+		sbt.texture_margin_right = 56
+		sbt.content_margin_top = 8
+		sbt.content_margin_bottom = 10
+		pc.custom_minimum_size = Vector2(0, 46)
 		st = sbt
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
