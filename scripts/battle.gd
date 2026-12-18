@@ -2077,6 +2077,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				ar["orb"] = true
 				ar["d"] = 0.26
 			arrows.append(_own_shot(a, ar))
+			a["rc_t"] = t   # the recoil step back (rig aim_step)
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -3387,10 +3388,11 @@ func _hero_tick(delta: float) -> void:
 		else:
 			v = spear.fetch_vec()
 	p["moving"] = false
+	p["mv_dx"] = v.x
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p) * (AIM_WALK if _aiming() else 1.0)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * (1.0 if spear.fetching else 0.75) * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -3585,6 +3587,7 @@ const LEG_SLOW_T := 3.0
 const HEAD_KICK := 0.75    # radians the head snaps back on a headshot
 const FOE_HEAD := 0.15     # how often a foe archer goes for the head / the legs
 const FOE_LEGS := 0.2
+const ZONE_WORD_LIFT := -104.0 # HEADSHOT / leg words pop at mid-body, clear of the damage numbers and crits over the head
 const STUCK_MAX := 10
 const ZONE_PART := {"head": ["head", Vector2(0.5, 0.42)], "chest": ["torso", Vector2(0.5, 0.3)], "legs": ["thigh_f", Vector2(0.5, 0.55)]}
 
@@ -3601,6 +3604,9 @@ func aim_of() -> String:
 ## (head, chest or legs); letting go looses it there. A short tap is a plain
 ## chest shot (battle_pad decides which).
 const AIM_ZONE_V := 0.34   # past this up = head, past it down = legs (thirds, as on the gauge art)
+const AIM_WALK := 0.45       # walk speed while holding the aim (Yahya: slow steps)
+const AIM_STEP_RATE := 1.1   # leg cycles a second while walking with the bow drawn
+const RECOIL_T := 0.36       # the step back after each loose
 const AIM_TILT_MAX := 0.7
 var aim_on := false
 var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
@@ -3669,6 +3675,15 @@ func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
 			want = float(u.get("tilt_w", 0.0))   # stay on target through the loose
 	var k := 1.0 - exp(-minf(delta, 0.05) * 14.0)
 	rg.set("bow_tilt", lerpf(float(rg.get("bow_tilt")), want, k))
+	# legs (Yahya): a slow walk while holding the aim, a recoil step after each loose
+	var aw := -1.0
+	if u["side"] == "p" and _aiming() and bool(u["moving"]):
+		var back := float(u.get("mv_dx", 0.0)) * float(u["face"]) < -0.1
+		u["aw_ph"] = float(u.get("aw_ph", 0.0)) + delta * AIM_STEP_RATE * (-1.0 if back else 1.0)
+		aw = fposmod(float(u["aw_ph"]), 1.0)
+	rg.set("aim_walk", aw)
+	var rc := (t - float(u.get("rc_t", -100.0))) / RECOIL_T
+	rg.set("aim_step", rc if rc >= 0.0 and rc < 1.0 else -1.0)
 
 ## The aim line, from the bow to where the arrow will land: Yahya's Gemini
 ## trail (assets/art/fx/aim_line.png, one tile repeated and crawling toward
@@ -3761,13 +3776,14 @@ func _zone_hit(a: Dictionary, tg: Dictionary, zone: String) -> void:
 			tg["hs_t"] = t
 			tg["hh"] = t
 			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0
-			_float(tg, "HEADSHOT!", Color("#ff5a3a"), true)
+			# raised over the damage number so the two never print on top of each other
+			_word_pops(tg, "HEADSHOT!", Color("#ff5a3a"), true, ZONE_WORD_LIFT * _fk())
 			shake = maxf(shake, 5.0)
 			cam_kick = maxf(cam_kick, 0.06)
 			Sfx.play("crit")
 		"legs":
 			tg["leg_t"] = t + LEG_SLOW_T
-			_float(tg, "Leg hit: slowed", Color("#e8c07a"), false)
+			_word_pops(tg, "SLOWED!", Color("#e8c07a"), true, ZONE_WORD_LIFT * _fk())   # one word: a multi-word pop overlapped itself
 	_stick(a, tg, zone)
 
 ## An arrow stays in tg where it hit: a sprite on that rig part, so it moves,
@@ -4057,11 +4073,12 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 
 ## Words (status lines, move names) pop out one word at a time from above
 ## the fighter's head and fly back in a small arc, away from the foe (Yahya).
-func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+func _word_pops(u: Dictionary, txt: String, col: Color, big: bool, lift := 0.0) -> void:
 	var pos := _upos(u)
 	var back := -float(u.get("face", 1.0))
 	# one line at a time over each fighter: a new line clears the last one
-	var key := "fw_" + String(u["side"])
+	# lifted words (HEADSHOT, leg hit) keep their own line, so a "Burst!" from the same hit can't wipe them
+	var key := "fw_" + String(u["side"]) + ("_z" if lift != 0.0 else "")
 	var olds: Array = get_meta(key, [])
 	for o in olds:
 		if is_instance_valid(o):
@@ -4072,7 +4089,7 @@ func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
 			ow.tween_callback(oc.queue_free)
 	var group: Array = []
-	var head := Vector2((pos.x - scroll) * PS, maxf((pos.y - 36 * pos.z) * PS - 16.0, _float_top() + 14.0))
+	var head := Vector2((pos.x - scroll) * PS, maxf((pos.y - 36 * pos.z) * PS - 16.0 - lift, _float_top() + 14.0))
 	var vw := get_viewport_rect().size.x
 	var i := 0
 	for w in txt.split(" ", false):
@@ -4300,6 +4317,10 @@ func _process(delta: float) -> void:
 		var f := float(u["face"])
 		var dx := 0.0
 		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
+		if u["side"] == "p" and _aiming() and not busy:
+			# the held draw: pinned here, or a slow frame (big delta) carried k
+			# past the loose (0.6) and the string showed let go while he walked
+			k = 0.5
 		if k >= 0.0 and k < 1.0:
 			# draw back first (anticipation), drive in, then settle past the
 			# start for a beat (follow-through)
