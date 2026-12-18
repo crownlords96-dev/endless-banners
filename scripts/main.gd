@@ -1953,6 +1953,7 @@ func toast(text: String, hold := 1.8) -> void:
 func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
+	_cmdr_off()
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -2014,6 +2015,7 @@ func close_win() -> void:
 		_view_music()
 	_map_screen_off()
 	_arena_win_off()
+	_cmdr_off()
 	overlay.visible = false
 	if panel in SOCIAL_PANELS:
 		social.closed()
@@ -5874,6 +5876,31 @@ func _v_map_layered() -> void:
 	ms.road.connect(start_battle)
 	overlay.add_child(ms)
 	map_screen = ms
+
+## The Commander page (scripts/commander_screen.gd): commanders of the player's
+## civilization, level + XP books, stars, 8 gear slots, 7 skills. Opened by the
+## lobby "Skills" button (the old skill web stays on the Hero page).
+var cmdr_screen: Control = null
+
+func v_commanders() -> void:
+	if Data.S == null:
+		return
+	panel = "commanders"
+	begin_win(false)
+	win.visible = false
+	var cs = load("res://scripts/commander_screen.gd").new()
+	cs.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	cs.closed.connect(func():
+		close_win()
+		render_lobby())
+	overlay.add_child(cs)
+	cmdr_screen = cs
+
+func _cmdr_off() -> void:
+	if is_instance_valid(cmdr_screen):
+		cmdr_screen.queue_free()
+		cmdr_screen = null
+		win.visible = true
 
 func _map_screen_off() -> void:
 	if is_instance_valid(map_screen):
@@ -10814,10 +10841,48 @@ func _autotest(shots: bool) -> void:
 			push_error("analytics event missing: " + evn)
 	if Store.cost("mv_azure_wrath") != 300 or Store.price("mv_azure_wrath") != "❖ 300" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
 		push_error("store move: Azure Wrath has no Store listing")
+	await _cmdr_page_test(shots)
 	for e in Cmdrs.self_test():
 		push_error("commanders: " + String(e))
 	print("SMOKE OK wins=%d losses=%d stage=%d level=%d" % [wins, losses, int(Data.S["stage"]), int(Data.S["lvl"])])
 	get_tree().quit(0)
+
+## Commander page: open it with some books, statues, heads and blueprints, then the
+## skill, books and gear panels (screenshots 31-34).
+func _cmdr_page_test(shots: bool) -> void:
+	var me := Cmdrs.main_id()
+	Cmdrs.ensure_main()
+	Cmdrs.add_book("m", 6)
+	Cmdrs.add_book("l", 2)
+	Cmdrs.add_heads(40)
+	Cmdrs.add_shards(me, 130)
+	Cmdrs.star_up(me)
+	Cmdrs.star_up(me)
+	Cmdrs.add_bp("sword", 30)
+	Cmdrs.add_res("bronze", 12)
+	Data.S["gold"] = int(Data.S["gold"]) + 60000
+	v_commanders()
+	await get_tree().create_timer(0.6).timeout
+	if not is_instance_valid(cmdr_screen):
+		push_error("commander page did not open")
+		return
+	await _shot("31_commanders", shots)
+	cmdr_screen._use_books(me, "l", 2)
+	cmdr_screen._skill_panel(me, 1)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("32_cmdr_skill", shots)
+	cmdr_screen._books_panel(me)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("33_cmdr_books", shots)
+	cmdr_screen._gear_panel(me, "sword")
+	await get_tree().create_timer(0.3).timeout
+	await _shot("34_cmdr_gear", shots)
+	if int(Cmdrs.get_c(me)["lvl"]) < 2:
+		push_error("commander page: XP books did not level up")
+	cmdr_screen.closed.emit()
+	await get_tree().process_frame
+	if is_instance_valid(cmdr_screen) and not cmdr_screen.is_queued_for_deletion():
+		push_error("commander page did not close")
 
 ## Ascendant champions: each one worn by a hero of their class, striking with their signature.
 func _champ_test(shots: bool) -> void:
