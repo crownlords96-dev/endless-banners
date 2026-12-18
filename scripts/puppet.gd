@@ -159,7 +159,7 @@ func pose(a: String, k: float, time: float) -> void:
 		if a == "knock":
 			a = "hit"
 			k = minf(1.0, k * 3.0)
-		elif a == "stagger":
+		elif a == "stagger" or a == "shoved":
 			a = "hit"
 			k = minf(1.0, k * 2.0)
 		elif a == "parry":

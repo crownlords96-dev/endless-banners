@@ -456,7 +456,12 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	# plate, secondary ones (alt) the plain plate until hovered
 	var lit := kind != "alt"
 	b.add_theme_stylebox_override("normal", _plate("btn_plate_lit" if lit else "btn_plate", 24, 18))
-	if kind == "gold":
+	var wa := _win_art(kind, text)
+	if wa != "":
+		_win_skin(b, wa)
+		if kind == "gold":
+			b.custom_minimum_size = Vector2(112, 50)
+	elif kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
 	elif kind == "wood":
@@ -483,9 +488,55 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
 	_money_btn(b)
-	if kind != "alt" and not disabled:
+	if kind != "alt" and not disabled and wa == "":
 		ButtonFx.style(b, "", "glow")
 	return b
+
+## Window buttons wearing Yahya's Gemini plates (assets/art/buttons): [picture, end-cap width].
+const WIN_ART := {"main": ["win_main", 29], "second": ["win_second", 20], "buy": ["win_buy", 27]}
+const WIN_BUY := ["BUY", "CLAIM", "COLLECT"]
+
+func _win_art(kind: String, text: String) -> String:
+	if kind == "wood":
+		return ""
+	var w := "second" if kind == "alt" else "main"
+	if kind != "alt" and String(text.to_upper().get_slice(" ", 0)) in WIN_BUY:
+		w = "buy"
+	return w if UiCfg.art(WIN_ART[w][0]) != null else ""
+
+## The plate's ends keep their shape, the plain middle stretches with the word.
+func _win_skin(b: Button, w: String) -> void:
+	var st := StyleBoxTexture.new()
+	st.texture = UiCfg.art(WIN_ART[w][0])
+	var cap: int = WIN_ART[w][1]
+	st.texture_margin_left = cap
+	st.texture_margin_right = cap
+	st.texture_margin_top = 10
+	st.texture_margin_bottom = 10
+	st.content_margin_left = cap + 8
+	st.content_margin_right = cap + 8
+	st.content_margin_top = 4
+	st.content_margin_bottom = 6
+	var hv := st.duplicate() as StyleBoxTexture
+	hv.modulate_color = Color(1.12, 1.08, 1.0)
+	var pr := st.duplicate() as StyleBoxTexture
+	pr.modulate_color = Color(0.82, 0.78, 0.74)
+	var off := st.duplicate() as StyleBoxTexture
+	off.modulate_color = Color(0.5, 0.48, 0.46, 0.9)
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	b.add_theme_stylebox_override("disabled", off)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, cap * 2 + 56)
+	# light words with a dark outline read on every plate
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, Color("#fff4d6"))
+	b.add_theme_color_override("font_disabled_color", Color("#b8ab98"))
+	b.add_theme_color_override("font_outline_color", Color("#2a1406"))
+	b.add_theme_constant_override("outline_size", 5)
 
 ## A 9-slice button plate from assets/art/ui/<name>.png (corners kept, middle stretches).
 func _plate(name: String, mx: int, my: int) -> StyleBoxTexture:
@@ -542,11 +593,23 @@ func bar(v: float, mx: float, text: String, kind := "") -> Control:
 ## The level (XP) bar on the profile card. Yahya's Gemini pictures from the Rig
 ## Editor's Pages window (PageCfg "xpbar"): track (empty bar), fill (full bar,
 ## revealed from the left, not squeezed) and frame on top; else the game's own bar.
+## Yahya's Gemini level bar (Dec 17): used while the Pages editor sets no other.
+const XP_ART := {"frame": "res://assets/art/buttons/xp_frame.png", "fill": "res://assets/art/buttons/xp_fill.png",
+	"w": 72, "h": 12, "pad": 3, "padx": 8, "capx": 16}
+
 func _xp_bar(v: float, mx: float) -> Control:
 	var e := PageCfg.page("xpbar")
+	if e.is_empty() and PageCfg.tex(String(XP_ART["frame"])) != null:
+		e = XP_ART
 	var m := int(e.get("m", 6))
 	var fill_t := PageCfg.tex(String(e.get("fill", "")))
 	var fr := PageCfg.plate(String(e.get("frame", "")), m)
+	if fr != null and e.has("capx"):
+		# long thin frame: only its end caps keep their size
+		fr.texture_margin_left = float(e["capx"])
+		fr.texture_margin_right = float(e["capx"])
+		fr.texture_margin_top = 0
+		fr.texture_margin_bottom = 0
 	var tr := PageCfg.plate(String(e.get("track", "")), m)
 	if fill_t == null and fr == null and tr == null and not e.has("h"):
 		var xb := bar(v, mx, "", "xp")
@@ -564,9 +627,14 @@ func _xp_bar(v: float, mx: float) -> Control:
 		var r := Rect2(Vector2.ZERO, c.size)
 		if tr != null:
 			c.draw_style_box(tr, r)
-		else:
+		elif fr == null or not e.has("capx"):
 			c.draw_rect(r, Color("#1e1206"))
-		var inner := r.grow(-pad)
+		else:
+			# the frame's middle is see-through: dark behind the empty part only
+			var px0 := float(e.get("padx", pad))
+			c.draw_rect(Rect2(r.position + Vector2(px0 - 2, 2), r.size - Vector2(px0 * 2 - 4, 4)), Color("#1e1206"))
+		var padx := float(e.get("padx", pad))
+		var inner := Rect2(r.position + Vector2(padx, pad), r.size - Vector2(padx * 2.0, pad * 2.0))
 		if k > 0.0 and inner.size.x > 0.0:
 			var fw := inner.size.x * k
 			if fill_t != null:
@@ -679,7 +747,7 @@ func _build_ui() -> void:
 	dv.add_child(duel)
 	# one duel tip at a time, typed out, the next one replacing it (Yahya)
 	tick_box = Control.new()
-	tick_box.custom_minimum_size = Vector2(0, 32 + TIP_DOWN)
+	tick_box.custom_minimum_size = Vector2(0, 36 + TIP_DOWN)
 	tick_box.clip_contents = true
 	tick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(tick_box)
@@ -1055,6 +1123,10 @@ func render_lobby() -> void:
 	right.set_meta("lobby_panel", true)
 	lobby.add_child(right)
 	lobby_menu = right
+	var chat := _lobby_chat()
+	if chat != null:
+		chat.set_meta("lobby_panel", true)
+		lobby.add_child(chat)
 
 ## A brown panel with a gold rim (the game's window colours).
 func _lobby_box(bg: Color, bw := 2, r := 10) -> StyleBoxFlat:
@@ -1195,7 +1267,8 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Store.gems() >= Meta.EVENT_RUNE
-			"Chat": badge = Social.dm_unread() > 0
+			"Chat":
+				continue  # its own round button in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
 			continue
 		g.add_child(UiCfg.apply(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge), "lobby", label))
@@ -1209,11 +1282,38 @@ func _lobby_menu() -> Control:
 	m.add_child(nx)
 	var start := Button.new()
 	UiCfg.battle_look(start, F_HEAD_B)
-	start.add_child(GOLD_SHINE.new())
-	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else "glow")
+	# Yahya's own BATTLE picture has its shape: no square shine or glow outline on it
+	var own := UiCfg.art("Battle") != null
+	if not own:
+		start.add_child(GOLD_SHINE.new())
+	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else ("" if own else "glow"))
 	start.pressed.connect(_on_btn.bind(start_battle))
 	# Battle can be restyled but never hidden: it is the way into the game
 	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
+	return m
+
+## Chat lives in the bottom-left corner of the lobby, out of the menu (Yahya, Dec 17).
+func _lobby_chat() -> Control:
+	if UiCfg.hidden("lobby", "Chat"):
+		return null
+	var icon := "res://assets/icons/chat_side.png"
+	for it in LOBBY_MENU:
+		if String(it[1]) == "Chat":
+			icon = String(it[0])
+	var b := Button.new()
+	UiCfg.chat_look(b, icon, F_HEAD_S)
+	var badge := Social.dm_unread() > 0
+	ButtonFx.style(b, "wiggle", "bob" if badge else "")
+	b.pressed.connect(_on_btn.bind(v_chat))
+	if badge:
+		_badge(b)
+	var m := MarginContainer.new()
+	m.anchor_top = 1.0
+	m.anchor_bottom = 1.0
+	m.offset_left = 10
+	m.offset_bottom = -10
+	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	m.add_child(UiCfg.apply(b, "lobby", "Chat"))
 	return m
 
 ## One gold menu button: icon on the left, its name beside it.
@@ -1272,6 +1372,20 @@ func render_hud() -> void:
 	av.icon = tex(Social.icon_path(String(prof["icon"])))
 	av.expand_icon = true
 	av.custom_minimum_size = Vector2(72, 72)
+	var fpic := Social.frame_pic(String(prof["frame"]))
+	if fpic != null:
+		# Yahya's picture frame over the portrait (Dec 17)
+		var fe := StyleBoxEmpty.new()
+		fe.set_content_margin_all(72 * Social.frame_hole(String(prof["frame"])))
+		for st in ["normal", "hover", "pressed", "focus"]:
+			av.add_theme_stylebox_override(st, fe)
+		var fo := TextureRect.new()
+		fo.texture = fpic
+		fo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fo.stretch_mode = TextureRect.STRETCH_SCALE
+		fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		av.add_child(fo)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
 	if Meta.points_free() > 0:
@@ -1293,7 +1407,54 @@ func render_hud() -> void:
 	var lvl_l := lbl("Lv %d" % int(S["lvl"]), 13, Color("#9cc4ff"), F_BODY, false)
 	lvl_l.add_theme_color_override("font_outline_color", Color("#2a1608"))
 	lvl_l.add_theme_constant_override("outline_size", 3)
-	lr.add_child(lvl_l)
+	var lvw: Control = lvl_l
+	var lvt := UiCfg.art("level")
+	# own badges with a wider middle for levels 10-99 and 100+ (when Yahya's pictures exist)
+	var lv_n := int(S["lvl"])
+	var lv_wide: Texture2D = UiCfg.art("level_100") if lv_n >= 100 else (UiCfg.art("level_10") if lv_n >= 10 else null)
+	if lv_wide != null:
+		lvt = lv_wide
+	if lvt != null:
+		# Yahya's level badge (Dec 17): the number is written in its middle
+		var lb := TextureRect.new()
+		lb.texture = lvt
+		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var lv_key := "level_100" if lv_n >= 100 and lv_wide != null else ("level_10" if lv_wide != null else "level")
+		var lbh := 52.0 if lv_key == "level_100" else 32.0  # the max-level emblem is shown bigger
+		lb.custom_minimum_size = Vector2(lbh * lvt.get_width() / lvt.get_height(), lbh)
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lvl_l.text = str(lv_n)
+		lvl_l.add_theme_color_override("font_color", Color.WHITE)
+		lvl_l.set_meta("hs", true)
+		lvl_l.add_theme_color_override("font_outline_color", Color("#0d1a3a"))
+		lvl_l.add_theme_constant_override("outline_size", 2)
+		lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lvl_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# the number sits exactly on each badge's blue plate (measured from the pictures)
+		var pr: Array = LV_PLATE[lv_key]
+		lvl_l.anchor_left = pr[0]
+		lvl_l.anchor_top = pr[1]
+		lvl_l.anchor_right = pr[2]
+		lvl_l.anchor_bottom = pr[3]
+		lvl_l.offset_left = 0
+		lvl_l.offset_top = 0
+		lvl_l.offset_right = 0
+		lvl_l.offset_bottom = 0
+		lvl_l.clip_text = false
+		var pw: float = lb.custom_minimum_size.x * (pr[2] - pr[0])
+		var ph: float = lbh * (pr[3] - pr[1])
+		var lf: Font = lvl_l.get_theme_font("font")
+		var fs := 14
+		while fs > 6:
+			var ss := lf.get_string_size(lvl_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			if ss.x <= pw * 0.9 and fs <= ph * 1.05:
+				break
+			fs -= 1
+		lvl_l.add_theme_font_size_override("font_size", fs)
+		lb.add_child(lvl_l)
+		lvw = lb
+	lr.add_child(lvw)
 	var xb := _xp_bar(float(S["xp"]), float(Data.xp_need(S["lvl"])))
 	xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1317,22 +1478,23 @@ func render_hud() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r1.add_child(sp)
-	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
+	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop, "top_gold"), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill(Store.GEM_ICON, _short(Store.gems()), Color("#ffb3c4"), _open_gems), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill(Store.GEM_ICON, _short(Store.gems()), Color("#ffb3c4"), _open_gems, "top_gems"), "stars", "sparkle"))
 	r1.add_child(_res_pill("res://assets/icons/potions.png", "x%d" % int(S["potions"]), Color("#ffb3a8"), _open_shop))
-	var bag := _res_pill("res://assets/icons/bag_side.png", "Bag", Color("#fbe9c4"), _open_bag)
-	bag.add_theme_constant_override("icon_max_width", 24)
+	var bag := _res_pill("res://assets/icons/bag_side.png", "Bag", Color("#fbe9c4"), _open_bag, "top_bag")
+	if UiCfg.art("top_bag") == null:
+		bag.add_theme_constant_override("icon_max_width", 24)
 	ButtonFx.style(bag, "wiggle")
 	if Data.S["inv"].size() >= Data.PACKMAX:
 		_badge(bag)
 	r1.add_child(bag)
 	var gear := ButtonFx.style(btn("", v_settings, "alt"), "flip") as Button
 	_bare(gear)  # Yahya's gear-and-scroll icon, no panel behind it
-	gear.icon = tex("res://assets/icons/menu.png")
+	gear.icon = UiCfg.art("top_settings") if UiCfg.art("top_settings") != null else tex("res://assets/icons/menu.png")
 	gear.expand_icon = true
 	gear.custom_minimum_size = Vector2(44, 44)
 	gear.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -1408,7 +1570,13 @@ func _pill_icon(icon: String, text: String, col: Color) -> Control:
 	pc.add_child(h)
 	return pc
 
-func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
+## Top-bar pills wearing Yahya's Gemini picture (icon + empty plate): [left, right] of the plate.
+# blue plate of each level badge as [left, top, right, bottom] fractions of the picture
+const LV_PLATE := {"level": [0.33, 0.34, 0.65, 0.64], "level_10": [0.28, 0.33, 0.72, 0.61], "level_100": [0.35, 0.5, 0.64, 0.65]}
+const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
+const TOP_H := 36.0
+
+func _res_pill(icon: String, text: String, col: Color, cb: Callable, art := "") -> Button:
 	var b := Button.new()
 	b.icon = tex(icon)
 	b.expand_icon = false
@@ -1422,12 +1590,36 @@ func _res_pill(icon: String, text: String, col: Color, cb: Callable) -> Button:
 	for k in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(k, st)
 	b.custom_minimum_size = Vector2(0, 40)
+	var at: Texture2D = UiCfg.art(art) if art != "" else null
+	if at != null:
+		var w := TOP_H * at.get_width() / at.get_height()
+		var pl: Array = TOP_ART.get(art, [0.3, 0.06])
+		UiCfg.art_skin(b, at, w * float(pl[0]), 0, w * float(pl[1]), 2)
+		UiCfg.hide_icon(b)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2(w, TOP_H)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_outline_color", Color("#1e0f05"))
+		b.add_theme_constant_override("outline_size", 4)
 	b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(_on_btn.bind(cb))
 	return b
 
 ## A small red "!" dot in the top-right corner of a control.
 func _badge(c: Control, text := "!") -> void:
+	# Yahya's Gemini alert badge (Dec 17) replaces the plain red "!" dot
+	var at := UiCfg.art("alert") if text == "!" else null
+	if at != null:
+		var ti := TextureRect.new()
+		ti.texture = at
+		ti.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ti.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		ti.size = Vector2(24, 24)
+		ti.position = Vector2(-16, -8)
+		c.add_child(ti)
+		return
 	var d := PanelContainer.new()
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = Color("#e0243c")
@@ -1600,6 +1792,12 @@ func render_duel() -> void:
 	# landscape: each frame keeps a set width at its corner, with room for the
 	# pause button between them, instead of stretching over half the screen (Yahya)
 	var fw := clampf(vw() * 0.34, 300.0, 420.0) if land() else 0.0
+	# Yahya: in landscape the tip line sits under the left health frame, not
+	# across the middle of the field
+	if tick_box != null:
+		tick_box.custom_minimum_size.x = fw
+		tip_fw = fw
+		tick_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_FILL
 	var v1 := VBoxContainer.new()
 	v1.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_EXPAND_FILL
 	v1.custom_minimum_size.x = fw
@@ -1640,6 +1838,7 @@ func render_duel() -> void:
 ## A new "next move" line jumps the queue.
 var tick_lbl: RichTextLabel
 var tick_box: Control
+var tip_fw := 300.0   # width of the health frames (render_duel)
 var _tips: Array = []
 var _tip_i := 0
 var _tip_t := 0.0
@@ -1647,6 +1846,8 @@ const TIP_IN := 0.32
 const TIP_HOLD := 2.6
 const TIP_OUT := 0.26
 const TIP_DOWN := 16.0  # gap between the health frames and the tip line (Yahya)
+const TIP_X := 0.10     # landscape: the tip starts under the left edge of the portrait (Yahya)...
+const TIP_W := 0.66     # ...and is as wide as the bar
 
 func _tick_set(tips: Array) -> void:
 	var first_changed := _tips.is_empty() or tips.is_empty() or String(tips[0]) != String(_tips[0])
@@ -1663,10 +1864,12 @@ func _tick_show() -> void:
 	tick_box.visible = view == "battle" and not _tips.is_empty()
 	if not tick_box.visible:
 		return
-	var txt := "[center]%s[/center]" % String(_tips[_tip_i])
+	var txt := String(_tips[_tip_i]) if land() else "[center]%s[/center]" % String(_tips[_tip_i])
 	if tick_lbl.text != txt:
 		tick_lbl.text = txt
-	tick_lbl.size = Vector2(tick_box.size.x, 32)
+	# landscape: small, as wide as the health bar and lined up under it (Yahya)
+	tick_lbl.add_theme_font_size_override("normal_font_size", 8 if land() else 12)
+	tick_lbl.size = Vector2(tip_fw * TIP_W, 34) if land() else Vector2(tick_box.size.x, 32)
 	var y := 0.0
 	var a := 1.0
 	if _tip_t < TIP_IN:
@@ -1678,7 +1881,7 @@ func _tick_show() -> void:
 		var k2 := clampf((_tip_t - TIP_IN - TIP_HOLD) / TIP_OUT, 0.0, 1.0)
 		y = -12.0 * k2 * k2
 		a = 1.0 - k2
-	tick_lbl.position = Vector2(0, TIP_DOWN + y)
+	tick_lbl.position = Vector2(tip_fw * TIP_X if land() else 0.0, TIP_DOWN + y)
 	tick_lbl.modulate.a = a
 
 func _tick_step(delta: float) -> void:
@@ -2177,18 +2380,73 @@ func v_settings() -> void:
 		# the title is gone for returning players: its extras live here now
 		add(head("Game", 16))
 		var rg := row()
-		rg.add_child(btn("How to play", v_help, "alt"))
-		rg.add_child(btn("New hero", _ask_new, "alt"))
+		var hp := btn("How to play", v_help, "alt")
+		_set_icon(hp, "help")
+		rg.add_child(hp)
+		var nh := btn("New hero", _ask_new, "alt")
+		_set_icon(nh, "newhero")
+		rg.add_child(nh)
 		add(rg)
 	var r2 := row()
-	r2.add_child(UiCfg.apply(btn(UiCfg.text("settings", "done", "Done"), _settings_done), "settings", "done", false))
+	var dn := btn(UiCfg.text("settings", "done", "Done"), _settings_done)
+	_set_icon(dn, "done")
+	r2.add_child(UiCfg.apply(dn, "settings", "done", false))
 	add(r2)
 
 ## One Settings button with Yahya's changes from the Rig Editor's Buttons page.
 func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red") -> void:
 	if UiCfg.hidden("settings", key):
 		return
-	r.add_child(UiCfg.apply(btn(UiCfg.text("settings", key, text), cb, kind), "settings", key, false))
+	var b := btn(UiCfg.text("settings", key, text), cb, kind)
+	_set_icon(b, key)
+	r.add_child(UiCfg.apply(b, "settings", key, false))
+
+## Settings buttons show what they are with an icon beside the word (Yahya, Dec 17);
+## On/Off switches are in colour while On, grey while Off. Pictures: assets/art/buttons/set_<key>.png.
+const SET_ICON_FALLBACK := {"sound": "res://assets/icons/round_sound_on.png"}
+var _grey_cache := {}
+
+func _set_icon(b: Button, key: String) -> void:
+	var t: Texture2D = UiCfg.art("set_" + key)
+	if t == null and SET_ICON_FALLBACK.has(key):
+		t = tex(SET_ICON_FALLBACK[key])
+	if t == null:
+		return
+	var on: bool = {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on}.get(key, true)
+	b.icon = _small_tex(t if on else _grey_tex(t), 28, 40)
+	b.expand_icon = false
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("icon_max_width", 40)
+	b.add_theme_constant_override("h_separation", 6)
+
+## A picture shrunk smoothly to fit `wmax` x `px` (the button keeps room for it).
+func _small_tex(t: Texture2D, px: int, wmax := 0) -> Texture2D:
+	var k := [t, px, wmax]
+	if not _grey_cache.has(k):
+		var im := t.get_image()
+		im.decompress()
+		var sc := float(px) / im.get_height()
+		if wmax > 0:
+			sc = minf(sc, float(wmax) / im.get_width())
+		if sc < 1.0:
+			im.resize(maxi(1, roundi(im.get_width() * sc)), maxi(1, roundi(im.get_height() * sc)), Image.INTERPOLATE_LANCZOS)
+		_grey_cache[k] = ImageTexture.create_from_image(im)
+	return _grey_cache[k]
+
+## A grey copy of a picture (kept, so it is made once).
+func _grey_tex(t: Texture2D) -> Texture2D:
+	if not _grey_cache.has(t):
+		var im := t.get_image()
+		im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				var v := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+				v = 0.25 + v * 0.55
+				im.set_pixel(x, y, Color(v, v, v, c.a))
+		_grey_cache[t] = ImageTexture.create_from_image(im)
+	return _grey_cache[t]
 
 func _settings_sound() -> void:
 	toggle_sound()
@@ -2337,7 +2595,7 @@ func v_help() -> void:
 	panel = "help"
 	begin_win(false)
 	add(head("How to play"))
-	add(box("[color=#ffffff]Lobby.[/color] Every place is one tap away in the gold menu on the right. The [color=#f2b03a]Smith[/color] forges your gear stronger. The [color=#f2b03a]Shop[/color] buys loot and sells potions. The [color=#f2b03a]Road[/color] shows your next foe, and [color=#f2b03a]BATTLE[/color] starts the duel. Today's tasks are on the left.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe [color=#ff6a5a]winds up[/color]: step away, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
+	add(box("[color=#ffffff]Lobby.[/color] Every place is one tap away in the gold menu on the right. The [color=#f2b03a]Smith[/color] forges your gear stronger. The [color=#f2b03a]Shop[/color] buys loot and sells potions. The [color=#f2b03a]Map[/color] shows your next foe, and [color=#f2b03a]BATTLE[/color] starts the duel. Today's tasks are on the left.\n\n[color=#ffffff]Battles.[/color] Battles are live. Move with the joystick (or WASD and the arrow keys) and fight with the round buttons, one thumb each. In Settings you can swap them left and right, or drag every button to the spot you like. Before every attack the foe [color=#ff6a5a]winds up[/color]: step away, or Guard. Strike gives +1 energy when it lands. Heavy Blow costs 2 for 190%. Guard takes 40% damage for a moment and a blocked hit gives +2 energy. Your skill costs 4. A Potion heals 40%. Each button has a short cooldown. Keys 1 to 5 and 7 work too, 6 retreats.\n\n[color=#ffffff]Class circle.[/color] Spears beat Knights, Knights beat Shooters, Shooters beat Infantry, Infantry beat Armored, Armored beat Spears. The winner deals 30% more damage.\n\n[color=#ffffff]Loot.[/color] Every win offers three items. Weapons show DPS: average damage times attack speed, which adds to your Attack. Rarer items carry more bonus stats. Every 5th stage is a boss."))
 	var r := row()
 	add(box(HELP_MORE))
 	r.add_child(btn("Got it", _help_done.bind(back_to)))
@@ -5999,7 +6257,7 @@ func _tr_shelf() -> void:
 			if ids.is_empty():
 				continue
 			any = true
-			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + (" Champions" if tier == 3 else " Leaders"), Treasury.tier_col(tier)))
+			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + " Heroes", Treasury.tier_col(tier), tier))
 			for pid in ids:
 				add(_tr_offer(String(pid)))
 		if not any:
@@ -6443,9 +6701,21 @@ func _tr_rail() -> Control:
 	return pc
 
 ## A gold-edged title bar between groups of offers.
-func _tr_section(text: String, tc: Color) -> Control:
+func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 	var pc := PanelContainer.new()
-	var st := _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	var st: StyleBox = _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	# Yahya's Gemini ribbon for this tier (assets/art/store/section_<tier>.png), when it exists
+	var art := "res://assets/art/store/section_%d.png" % tier
+	if tier >= 0 and ResourceLoader.exists(art):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = tex(art)
+		sbt.texture_margin_left = 56
+		sbt.texture_margin_right = 56
+		# the band is the lower 3/4 of the picture (the tails rise above it): centre the words on the band
+		sbt.content_margin_top = 14
+		sbt.content_margin_bottom = 2
+		pc.custom_minimum_size = Vector2(0, 48)
+		st = sbt
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -9109,6 +9379,15 @@ func _ui_try(args: PackedStringArray) -> void:
 	else:
 		_continue()
 	await get_tree().create_timer(0.6).timeout
+	for a in args:
+		if String(a).begins_with("lvl="):
+			Data.S["lvl"] = int(String(a).substr(4))
+			render_all()
+	if "off" in args:
+		# test the switches turned off (-- --ui-try settings off shot)
+		Data.sound_on = false
+		Data.vib_on = false
+		Data.stats_on = false
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
