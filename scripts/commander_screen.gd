@@ -270,38 +270,83 @@ func _portrait(id: String, sz: Vector2) -> Control:
 			clip.add_child(pr)
 	return clip
 
+## Hexagon points (pointy top) inside a w x h box.
+static func _hex(w: float, h: float, inset := 0.0) -> PackedVector2Array:
+	var c := Vector2(w, h) * 0.5
+	var rx := w * 0.5 - inset
+	var ry := h * 0.5 - inset
+	var pts := PackedVector2Array()
+	for i in 6:
+		var a := -PI / 2.0 + TAU * i / 6.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
+
+## Yahya, Dec 18: the list cards are HEXAGONS (portrait clipped to the hexagon,
+## level + stars on a plate under its bottom point). Frame art card_<0-4>.png
+## (0 common .. 3 legendary, 4 selected) is drawn over the portrait when present.
+const CARD_W := 78.0
+const CARD_H := 88.0
+
 func _card(id: String) -> Control:
 	var owned := Cmdrs.owned(id)
 	var c := Cmdrs.get_c(id)
-	var rar := clampi(int(c["st"]), 0, 4)
-	var frame := PanelContainer.new()
-	var ft := _tex(ART + "card_%d.png" % (4 if id == sel else rar))
-	if ft != null:
-		var sb := StyleBoxTexture.new()
-		sb.texture = ft
-		sb.set_content_margin_all(8)
-		frame.add_theme_stylebox_override("panel", sb)
-	else:
-		var cols := [Color("#7d7a74"), Color("#4f8fd6"), Color("#a463d8"), Color("#e0a83a"), Color("#ffd54a")]
-		frame.add_theme_stylebox_override("panel", _box(Color(0.14, 0.1, 0.07, 0.95), cols[4] if id == sel else cols[rar], 6, 3 if id == sel else 2))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(v)
-	var p := _portrait(id, Vector2(72, 70))
+	var rar := clampi(int(c["st"]) - 1, 0, 3)
+	var on_sel := id == sel
+	var ft := _tex(ART + "card_%d.png" % (4 if on_sel else rar))
+	var cols := [Color("#8a867e"), Color("#4f8fd6"), Color("#a463d8"), Color("#e0a83a"), Color("#ffd54a")]
+	var edge: Color = cols[4] if on_sel else cols[rar]
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", -6)
+	var hexbox := Control.new()
+	hexbox.custom_minimum_size = Vector2(CARD_W, CARD_H)
+	hexbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(hexbox)
+	# the portrait, clipped to the inner hexagon
+	var mask := Control.new()
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.draw.connect(func(): mask.draw_colored_polygon(_hex(CARD_W, CARD_H, 4.0), Color("#2a1d12")))
+	hexbox.add_child(mask)
+	var p := _portrait(id, Vector2(CARD_W, CARD_H))
 	if not owned:
 		p.modulate = LOCKED
-	v.add_child(p)
-	var low := _lbl(("Lv %d" % int(c["lvl"])) if owned else "%d/%d" % [Cmdrs.shards(id), Cmdrs.STAR_SHARDS[0]], 13, INK if owned else DIM)
+	mask.add_child(p)
+	# the frame: Yahya's art, else a drawn hexagon border
+	var fr := Control.new()
+	fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fr.draw.connect(func():
+		if ft != null:
+			fr.draw_texture_rect(ft, Rect2(Vector2.ZERO, Vector2(CARD_W, CARD_H)), false)
+			return
+		var pts := _hex(CARD_W, CARD_H, 2.0)
+		pts.append(pts[0])
+		if on_sel:
+			fr.draw_polyline(pts, Color(1, 0.85, 0.3, 0.35), 7.0, true)
+		fr.draw_polyline(pts, edge.darkened(0.45), 4.5, true)
+		fr.draw_polyline(pts, edge, 2.5, true))
+	hexbox.add_child(fr)
+	# plate under the bottom point: level (or statues) + stars
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", _box(Color(0.1, 0.07, 0.05, 0.92), edge.darkened(0.2), 5, 1))
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", -2)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var low := _lbl(("Lv %d" % int(c["lvl"])) if owned else "%d/%d" % [Cmdrs.shards(id), Cmdrs.STAR_SHARDS[0]], 12, INK if owned else DIM)
 	low.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(low)
-	v.add_child(_stars(int(c["st"]), 10))
-	_tap(frame, func():
+	pv.add_child(low)
+	pv.add_child(_stars(int(c["st"]), 9))
+	plate.add_child(pv)
+	card.add_child(plate)
+	_tap(card, func():
 		sel = id
 		_close_side()
 		_close_talents()
 		refresh())
-	return frame
+	return card
 
 func _stars(n: int, sz: int) -> HBoxContainer:
 	var h := HBoxContainer.new()
