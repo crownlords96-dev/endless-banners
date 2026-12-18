@@ -1871,7 +1871,8 @@ func render_duel() -> void:
 	v1.custom_minimum_size.x = fw
 	v1.add_theme_constant_override("separation", 0)
 	var h1 = CLASS_HUD.new()
-	h1.setup(String(p["cls"]), battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false)
+	var f1 := _hud_face(battle.hero_tex)
+	h1.setup(String(p["cls"]), f1 if f1 != null else battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false, false, f1 != null)
 	v1.add_child(h1)
 	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
 	if String(p.get("el", "")) != "":
@@ -1889,7 +1890,8 @@ func render_duel() -> void:
 	var h2 = CLASS_HUD.new()
 	var boss: bool = e.get("boss", false)
 	var ptex: Texture2D = tex("res://assets/art/boss_%s.png" % e["cls"]) if boss else battle.foe_tex
-	h2.setup(String(e["cls"]), ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss)
+	var f2: Texture2D = null if boss else _hud_face(ptex)
+	h2.setup(String(e["cls"]), f2 if f2 != null else ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss or f2 != null)
 	v2.add_child(h2)
 	duel.add_child(v2)
 	# the tips under the frames: the foe's next move first, then the rest in turn
@@ -3170,6 +3172,41 @@ func _pick_civ(id: String) -> void:
 		draft_cmdr = ""
 	draft_civ = id
 	v_create(1)
+
+var _face_cache := {}
+
+## Health-frame portrait for a Rig Editor character: its drawn units are only a blank
+## stand-in texture (the rig is drawn live), so the frame showed an empty black circle.
+## Uses the head of its display picture instead, green backdrop keyed out. null = keep tex.
+func _hud_face(t: Texture2D) -> Texture2D:
+	if t == null or not t.has_meta("art_id"):
+		return null
+	var id := String(t.get_meta("art_id"))
+	if Look.has_art(id) or not Rig.has_rig(id):
+		return null
+	if _face_cache.has(id):
+		return _face_cache[id]
+	var d := Look.display_art(id)
+	var out: Texture2D = null
+	if d != null:
+		var im := d.get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		var w := im.get_width()
+		var h := im.get_height()
+		var side := int(minf(w, h) * 0.7)
+		var cut := im.get_region(Rect2i((w - side) / 2, int(h * 0.02), side, side))
+		cut.resize(160, 160, Image.INTERPOLATE_LANCZOS)
+		for y in 160:
+			for x in 160:
+				var c := cut.get_pixel(x, y)
+				var g := c.g - maxf(c.r, c.b)
+				if g > 0.12:
+					cut.set_pixel(x, y, Color(c.r, minf(c.g, maxf(c.r, c.b)), c.b, clampf(1.0 - (g - 0.12) * 6.0, 0.0, 1.0) * c.a))
+		out = ImageTexture.create_from_image(cut)
+	_face_cache[id] = out
+	return out
 
 ## A commander standing on a lit stage: their portrait art, or their rig drawn live.
 ## Hall behind commanders and heroes on the account pages: the civ's own
