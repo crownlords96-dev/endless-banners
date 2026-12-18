@@ -24,7 +24,7 @@ static func edits() -> Dictionary:
 	if _f == null:
 		_f = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				var m: Dictionary = sc.get_script_constant_map()
 				if m.get("F") is Dictionary:
@@ -52,6 +52,8 @@ static func replaces(who: String, move: String) -> bool:
 
 ## The strip as a texture: the imported one, or straight from the file (just added).
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if _tex.has(path):
 		return _tex[path]
 	var t: Texture2D = null

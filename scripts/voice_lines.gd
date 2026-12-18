@@ -27,7 +27,7 @@ static func edits() -> Dictionary:
 	if _v == null:
 		_v = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				var m: Dictionary = sc.get_script_constant_map()
 				if m.get("V") is Dictionary:
@@ -62,6 +62,8 @@ static func line(w: String, key: String) -> Dictionary:
 static func stream(path: String) -> AudioStream:
 	if path == "":
 		return null
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.sound(path)
 	if ResourceLoader.exists(path):
 		var r = load(path)
 		if r is AudioStream:

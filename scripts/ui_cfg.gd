@@ -33,6 +33,7 @@ const LOBBY_MENU := [
 	["res://assets/icons/skill_tree.png", "Skills", "v_skills"],
 	["res://assets/icons/armory.png", "Armory", "v_armory"],
 	["res://assets/icons/daily.png", "Daily", "v_quests"],
+	["res://assets/art/tavern/chest_gold.png", "Tavern", "v_tavern"],
 	["res://assets/icons/map.png", "Map", "v_map"],
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
 	["res://assets/icons/event.png", "Event", "v_quests"],
@@ -65,7 +66,7 @@ static func edits() -> Dictionary:
 	if _e == null:
 		_e = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = load(EDITS_PATH)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				_e = (sc.get_script_constant_map().get("E", {}) as Dictionary).duplicate(true)
 	return _e
@@ -97,6 +98,8 @@ static func text(page: String, key: String, def: String) -> String:
 
 ## A picture from the game or one the Rig Editor just copied in (not imported yet).
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if ResourceLoader.exists(path):

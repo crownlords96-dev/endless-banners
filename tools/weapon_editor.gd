@@ -463,6 +463,9 @@ func _tex(id: String, w: Dictionary) -> Texture2D:
 
 ## Loads imported pictures, and new ones straight from disk before Godot imports them.
 func _load_tex(p: String) -> Texture2D:
+	var o := EditIO.tex(p)
+	if o != null:
+		return o
 	if ResourceLoader.exists(p):
 		return load(p)
 	var g := ProjectSettings.globalize_path(p)
@@ -522,7 +525,7 @@ func _reset() -> void:
 func _pick_picture() -> void:
 	if cur == "":
 		return
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
@@ -547,7 +550,7 @@ func _use_picture(f: String) -> void:
 		img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PIC_DIR))
 	var p := "%s/%s.png" % [PIC_DIR, cur]
-	if img.save_png(ProjectSettings.globalize_path(p)) != OK:
+	if img.save_png(EditIO.fs_w(p)) != OK:
 		note.text = "Could not save the picture."
 		return
 	_put("icon", p)
@@ -629,7 +632,7 @@ func _save() -> void:
 	var txt := "## Written by the Rig Editor's Weapons list (tools/weapon_editor.gd). Data.build_weapons\n"
 	txt += "## applies it on top of Data.SWORDS and Data.ARMORY. Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst W := " + JSON.stringify(ed, "\t", false) + "\n"
-	var f := FileAccess.open(EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + EDITS_PATH
 		return
