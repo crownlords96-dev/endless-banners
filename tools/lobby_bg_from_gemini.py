@@ -168,6 +168,7 @@ def cut_fx(path, out, dust=False):
     al = np.asarray(k)[..., 3] > 40
     bands = runs(al.sum(axis=1) > 2, int(im.size[1] * 0.03))
     found = {}
+    grid = []
     for name, (y0, y1) in zip(ROWS, bands):
         cols = al[y0:y1].sum(axis=0) > 1
         frames = runs(cols, int(im.size[0] * 0.006))
@@ -195,6 +196,13 @@ def cut_fx(path, out, dust=False):
                 c.save(os.path.join(out, "particle_%d.png" % i))
             found[name] = len(frames)
             continue
+        if name != "particle" and 1 <= len(frames) < 4 and grid:
+            # wide glows (water ripples) touch each other: cut the row on the
+            # sheet's columns (the centres of a row that split cleanly)
+            sp = (grid[-1] - grid[0]) / (len(grid) - 1)
+            frames = [(int(c - sp * 0.48), int(c + sp * 0.48)) for c in grid]
+        if len(frames) == 6 and not grid and name != "particle":
+            grid = [(a + b) / 2 for a, b in frames]
         # animation frames share one box (widest x tallest), bottom-aligned
         # and centred on the frame's lower part so a pole/bracket stays put
         fw = max(e - s for s, e in frames)
@@ -210,6 +218,15 @@ def cut_fx(path, out, dust=False):
             cx = s + ((xs[0] + xs[-1]) / 2 if len(xs) else (e - s) / 2)
             box = (int(cx - fw / 2) - 2, top, int(cx + fw / 2) + 2, bot)
             c = (ks if name == "sparkle" else k).crop(box)
+            if name == "sparkle":
+                # left-over magenta tint in the soft glow -> neutral
+                a = np.asarray(c).astype(np.float32)
+                r, g, b = a[..., 0], a[..., 1], a[..., 2]
+                pink = np.minimum(r, b) - g
+                fix = pink > 0
+                a[..., 0] = np.where(fix, r - pink * 0.8, r)
+                a[..., 2] = np.where(fix, b - pink * 0.8, b)
+                c = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
             c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
             c.save(os.path.join(out, "%s_%d.png" % (name, i)))
         found[name] = len(frames)
