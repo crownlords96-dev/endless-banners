@@ -11419,6 +11419,15 @@ func _cmdr_page_test(shots: bool) -> void:
 	cmdr_screen._gear_panel(me, "sword")
 	await get_tree().create_timer(0.3).timeout
 	await _shot("34_cmdr_gear", shots)
+	for tid in ["a_edge", "a_edge", "a_edge", "a_eye", "a_hand"]:
+		Cmdrs.tal_up(me, tid)
+	cmdr_screen.tal_sel = "a_hand"
+	cmdr_screen.refresh()
+	cmdr_screen._talents(me)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("35_cmdr_talents", shots)
+	if Cmdrs.tal_spent(me) != 5:
+		push_error("commander talents: 5 points should be spent, got %d" % Cmdrs.tal_spent(me))
 	if int(Cmdrs.get_c(me)["lvl"]) < 2:
 		push_error("commander page: XP books did not level up")
 	cmdr_screen.closed.emit()

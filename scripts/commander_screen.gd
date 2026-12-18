@@ -299,6 +299,7 @@ func _card(id: String) -> Control:
 	_tap(frame, func():
 		sel = id
 		_close_side()
+		_close_talents()
 		refresh())
 	return frame
 
@@ -409,8 +410,16 @@ func _fill_right() -> void:
 	for g in Cmdrs.GEAR:
 		gg.add_child(_slot(id, g))
 	right.add_child(gg)
-	# skills: 7 circles, the special one first
-	right.add_child(_lbl("Skills  (%d active + %d passive)" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE], 17, GOLD))
+	# skills: 7 circles, the special one first; the talent tree button beside the title
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 8)
+	var stl := _lbl("Skills  (%d active + %d passive)" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE], 17, GOLD)
+	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(stl)
+	var tb := _btn("Talents" + (" (%d)" % Cmdrs.tal_free(id) if Cmdrs.tal_free(id) > 0 else ""), func(): _talents(id), "grn" if Cmdrs.tal_free(id) > 0 else "alt")
+	tb.custom_minimum_size = Vector2(96, 30)
+	sh.add_child(tb)
+	right.add_child(sh)
 	var sk := HFlowContainer.new()
 	sk.add_theme_constant_override("h_separation", 5)
 	sk.add_theme_constant_override("v_separation", 5)
@@ -540,6 +549,175 @@ func _skill(id: String, i: int) -> Control:
 		cell.add_child(rk)
 	_tap(cell, func(): _skill_panel(id, i))
 	return cell
+
+# ---------------- talent tree ----------------
+var tal_view: PanelContainer = null
+var tal_sel := ""
+
+func _close_talents() -> void:
+	if tal_view != null and is_instance_valid(tal_view):
+		tal_view.queue_free()
+	tal_view = null
+
+## Yahya's talent-tree refs (Dec 18): 3 branches side by side, rows unlock by points
+## spent in the branch; points + Reset (Skill Reset Book) + 3 save pages on top;
+## the chosen talent's card on the right (level, effect, next level, cost, Upgrade).
+func _talents(id: String) -> void:
+	_close_side()
+	_close_talents()
+	tal_view = PanelContainer.new()
+	tal_view.add_theme_stylebox_override("panel", _box(Color(0.06, 0.05, 0.08, 0.97), GOLD, 10, 3))
+	tal_view.anchor_right = 0.6
+	tal_view.anchor_bottom = 1.0
+	tal_view.offset_left = 10
+	tal_view.offset_top = 56
+	tal_view.offset_right = -4
+	tal_view.offset_bottom = -10
+	tal_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(tal_view)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	tal_view.add_child(v)
+	# top: points, reset, pages, close
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	top.add_child(_lbl("Talent Points: %d" % Cmdrs.tal_free(id), 17, GOLD))
+	var rs_t := "Reset (free)" if Cmdrs.tal_reset_free(id) else "Reset (book x%d)" % Cmdrs.reset_books()
+	var rs := _btn(rs_t, func():
+		if Cmdrs.tal_reset(id):
+			Data.save_game()
+			refresh()
+			_talents(id)
+			_say("Talents reset")
+		else:
+			_say("Nothing to reset" if Cmdrs.tal_spent(id) == 0 else "Need a Skill Reset Book"), "alt")
+	rs.custom_minimum_size = Vector2(0, 30)
+	top.add_child(rs)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(gap)
+	for pg in Cmdrs.TAL_PAGES:
+		var pb := _btn("%d" % (pg + 1), func():
+			Cmdrs.set_tal_page(id, pg)
+			Data.save_game()
+			refresh()
+			_talents(id), "gold" if Cmdrs.tal_page(id) == pg else "alt")
+		pb.custom_minimum_size = Vector2(34, 30)
+		pb.tooltip_text = "Save page %d" % (pg + 1)
+		top.add_child(pb)
+	var x := _btn("X", _close_talents, "alt")
+	x.custom_minimum_size = Vector2(34, 30)
+	top.add_child(x)
+	v.add_child(top)
+	# body: 3 branches + the talent card
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 6)
+	v.add_child(body)
+	for br in Cmdrs.TAL_BRANCHES:
+		body.add_child(_branch(id, br))
+	var card := VBoxContainer.new()
+	card.custom_minimum_size = Vector2(170, 0)
+	card.add_theme_constant_override("separation", 4)
+	body.add_child(card)
+	if tal_sel == "" or Cmdrs.talent(tal_sel).is_empty():
+		tal_sel = String(Cmdrs.TALENTS[0]["id"])
+	_tal_card(card, id, tal_sel)
+
+func _branch(id: String, br: Dictionary) -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	var bc := Color(String(br["c"]))
+	var head := _lbl("%s  %d" % [String(br["n"]), Cmdrs.tal_spent(id, String(br["id"]))], 15, bc.lightened(0.3))
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
+	for r in 6:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+		for t in Cmdrs.TALENTS:
+			if String(t["b"]) == String(br["id"]) and int(t["r"]) == r:
+				row.add_child(_node(id, t, bc))
+		col.add_child(row)
+	return col
+
+func _node(id: String, t: Dictionary, bc: Color) -> Control:
+	var tid := String(t["id"])
+	var open := Cmdrs.tal_open(id, tid)
+	var lv := Cmdrs.tal_lvl(id, tid)
+	var mx := int(t["max"])
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(44, 50)
+	var art := _tex(ART + "talent_%s.png" % tid)
+	cell.draw.connect(func():
+		var c := Vector2(22, 20)
+		# hexagon, filled when the talent has levels
+		var pts := PackedVector2Array()
+		for i in 6:
+			var a := PI / 6.0 + TAU * i / 6.0
+			pts.append(c + Vector2(cos(a), sin(a)) * 19.0)
+		var fill := bc.darkened(0.55) if lv > 0 else Color("#1c1a22")
+		if not open:
+			fill = Color("#141317")
+		cell.draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		var edge := bc if open else Color("#4a4850")
+		if lv >= mx:
+			edge = Color("#ffd54a")
+		cell.draw_polyline(pts, edge, 3.0 if tid == tal_sel else 1.8, true)
+		if art != null:
+			cell.draw_texture_rect(art, Rect2(c - Vector2(13, 13), Vector2(26, 26)), false, Color(1, 1, 1, 1.0 if open else 0.35)))
+	var t2 := _lbl("%d/%d" % [lv, mx], 11, INK if open else Color("#6e6a72"))
+	t2.position = Vector2(8, 36)
+	t2.custom_minimum_size = Vector2(28, 0)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.add_child(t2)
+	if art == null:
+		var ini := _lbl(String(t["n"]).substr(0, 1), 15, INK if open else Color("#6e6a72"))
+		ini.position = Vector2(17, 9)
+		cell.add_child(ini)
+	cell.tooltip_text = String(t["n"])
+	_tap(cell, func():
+		tal_sel = tid
+		_talents(id))
+	return cell
+
+func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
+	var t := Cmdrs.talent(tid)
+	var lv := Cmdrs.tal_lvl(id, tid)
+	var mx := int(t["max"])
+	var h := HBoxContainer.new()
+	var nm := _lbl(String(t["n"]), 17, GOLD)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD
+	h.add_child(nm)
+	h.add_child(_lbl("%d/%d" % [lv, mx], 16, INK))
+	v.add_child(h)
+	_text(v, "Buff", INK, 14)
+	_text(v, Cmdrs.tal_text(tid, maxi(lv, 1)), DIM, 13)
+	if lv > 0 and lv < mx:
+		_text(v, "Next Level:", INK, 14)
+		_text(v, Cmdrs.tal_text(tid, lv + 1), DIM, 13)
+	if lv >= mx:
+		_text(v, "Max level", GOLD, 13)
+		return
+	var need := Cmdrs.tal_need(tid)
+	if not Cmdrs.tal_open(id, tid):
+		var bn := ""
+		for b in Cmdrs.TAL_BRANCHES:
+			if String(b["id"]) == String(t["b"]):
+				bn = String(b["n"])
+		_text(v, "Spend %d points in %s to open (%d now)." % [need, bn, Cmdrs.tal_spent(id, String(t["b"]))], Color("#e07a5a"), 12)
+	_text(v, "Talent Cost: 1   Talent Points: %d" % Cmdrs.tal_free(id), INK if Cmdrs.tal_free(id) > 0 else Color("#e07a5a"), 12)
+	var up := _btn("Upgrade", func():
+		if Cmdrs.tal_up(id, tid):
+			Data.save_game()
+			refresh()
+			_talents(id)
+		else:
+			_say("No talent points left" if Cmdrs.tal_free(id) <= 0 else "Locked"), "gold" if Cmdrs.tal_open(id, tid) and Cmdrs.tal_free(id) > 0 else "alt")
+	v.add_child(up)
 
 # ---------------- side panels ----------------
 func _close_side() -> void:
