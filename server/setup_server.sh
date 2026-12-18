@@ -4,6 +4,10 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/crownlords96-dev/endless-banners/main/server/setup_server.sh | bash
 #
+# Before the Arena is merged into main, take it from its branch:
+#   curl -fsSL https://raw.githubusercontent.com/crownlords96-dev/endless-banners/feat/arena-online/server/setup_server.sh | BRANCH=feat/arena-online bash
+# Run it again any time to update the server to the newest code (data is kept).
+#
 # It installs Node.js and Caddy, copies the server to /opt/crown96-arena,
 # runs it as a service on port 8096 and puts HTTPS (wss://) in front of it
 # with a free certificate for <your-ip>.sslip.io. At the end it prints the
@@ -12,6 +16,7 @@ set -euo pipefail
 
 REPO=https://github.com/crownlords96-dev/endless-banners
 DIR=/opt/crown96-arena
+BRANCH=${BRANCH:-main}
 
 echo "== packages"
 sudo apt-get update -y
@@ -29,14 +34,15 @@ fi
 
 echo "== server files"
 TMP=$(mktemp -d)
-git clone --depth 1 "$REPO" "$TMP/repo"
+git clone --depth 1 -b "$BRANCH" "$REPO" "$TMP/repo"
 sudo mkdir -p "$DIR"
-sudo cp "$TMP/repo/server/arena_server.js" "$TMP/repo/server/package.json" "$DIR/"
+sudo cp "$TMP/repo/server/arena_server.js" "$TMP/repo/server/firebase_token.js" "$TMP/repo/server/package.json" "$TMP/repo/server/package-lock.json" "$DIR/"
 rm -rf "$TMP"
 sudo useradd --system --home "$DIR" --shell /usr/sbin/nologin crown96 2>/dev/null || true
 sudo mkdir -p "$DIR/data"
 sudo chown -R crown96:crown96 "$DIR"
 (cd "$DIR" && sudo -u crown96 npm install --omit=optional --no-audit --no-fund)
+sudo systemctl restart crown96-arena 2>/dev/null || true
 
 echo "== service"
 sudo tee /etc/systemd/system/crown96-arena.service >/dev/null <<EOF
