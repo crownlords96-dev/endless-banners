@@ -679,7 +679,7 @@ func _build_ui() -> void:
 	dv.add_child(duel)
 	# one duel tip at a time, typed out, the next one replacing it (Yahya)
 	tick_box = Control.new()
-	tick_box.custom_minimum_size = Vector2(0, 32 + TIP_DOWN)
+	tick_box.custom_minimum_size = Vector2(0, 36 + TIP_DOWN)
 	tick_box.clip_contents = true
 	tick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(tick_box)
@@ -1600,6 +1600,12 @@ func render_duel() -> void:
 	# landscape: each frame keeps a set width at its corner, with room for the
 	# pause button between them, instead of stretching over half the screen (Yahya)
 	var fw := clampf(vw() * 0.34, 300.0, 420.0) if land() else 0.0
+	# Yahya: in landscape the tip line sits under the left health frame, not
+	# across the middle of the field
+	if tick_box != null:
+		tick_box.custom_minimum_size.x = fw
+		tip_fw = fw
+		tick_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_FILL
 	var v1 := VBoxContainer.new()
 	v1.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_EXPAND_FILL
 	v1.custom_minimum_size.x = fw
@@ -1640,6 +1646,7 @@ func render_duel() -> void:
 ## A new "next move" line jumps the queue.
 var tick_lbl: RichTextLabel
 var tick_box: Control
+var tip_fw := 300.0   # width of the health frames (render_duel)
 var _tips: Array = []
 var _tip_i := 0
 var _tip_t := 0.0
@@ -1647,6 +1654,8 @@ const TIP_IN := 0.32
 const TIP_HOLD := 2.6
 const TIP_OUT := 0.26
 const TIP_DOWN := 16.0  # gap between the health frames and the tip line (Yahya)
+const TIP_X := 0.10     # landscape: the tip starts under the left edge of the portrait (Yahya)...
+const TIP_W := 0.66     # ...and is as wide as the bar
 
 func _tick_set(tips: Array) -> void:
 	var first_changed := _tips.is_empty() or tips.is_empty() or String(tips[0]) != String(_tips[0])
@@ -1663,10 +1672,12 @@ func _tick_show() -> void:
 	tick_box.visible = view == "battle" and not _tips.is_empty()
 	if not tick_box.visible:
 		return
-	var txt := "[center]%s[/center]" % String(_tips[_tip_i])
+	var txt := String(_tips[_tip_i]) if land() else "[center]%s[/center]" % String(_tips[_tip_i])
 	if tick_lbl.text != txt:
 		tick_lbl.text = txt
-	tick_lbl.size = Vector2(tick_box.size.x, 32)
+	# landscape: small, as wide as the health bar and lined up under it (Yahya)
+	tick_lbl.add_theme_font_size_override("normal_font_size", 8 if land() else 12)
+	tick_lbl.size = Vector2(tip_fw * TIP_W, 34) if land() else Vector2(tick_box.size.x, 32)
 	var y := 0.0
 	var a := 1.0
 	if _tip_t < TIP_IN:
@@ -1678,7 +1689,7 @@ func _tick_show() -> void:
 		var k2 := clampf((_tip_t - TIP_IN - TIP_HOLD) / TIP_OUT, 0.0, 1.0)
 		y = -12.0 * k2 * k2
 		a = 1.0 - k2
-	tick_lbl.position = Vector2(0, TIP_DOWN + y)
+	tick_lbl.position = Vector2(tip_fw * TIP_X if land() else 0.0, TIP_DOWN + y)
 	tick_lbl.modulate.a = a
 
 func _tick_step(delta: float) -> void:
