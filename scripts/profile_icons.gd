@@ -21,6 +21,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cassian_scipio",
+		"n": "Cassian Scipio",
+		"p": "res://assets/portraits/custom/c_cassian_scipio.png",
+		"req": {}
+	},
+	{
 		"id": "c_antarah_ibn_shaddad",
 		"n": "Antarah",
 		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad.png",
