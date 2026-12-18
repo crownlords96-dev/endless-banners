@@ -493,12 +493,12 @@ func gleam_weapon(delay := 0.4) -> void:
 ## Armory sword icons, measured by hand: [hilt drawn at the bottom, row of
 ## the middle of the handle in the icon as drawn].
 const BLADE_GRIP := {
-	"sword_01": [false, 30], "sword_02": [true, 168], "sword_03": [false, 30],
-	"sword_04": [true, 166], "sword_05": [false, 30], "sword_06": [false, 30],
-	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
-	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
+	"sword_01": [true, 157], "sword_02": [true, 150], "sword_03": [true, 143],
+	"sword_04": [true, 157], "sword_05": [true, 158], "sword_06": [true, 155],
+	"sword_07": [true, 156], "sword_08": [true, 157], "sword_09": [true, 160],
+	"sword_10": [true, 156], "sword_11": [true, 165], "sword_12": [true, 160],
 	"sword_13": [false, 62], "sword_14": [true, 168],
-	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [false, 26],
+	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [true, 153],
 }
 
 ## Centre of the opaque pixels on a row, or the nearest row that has any
