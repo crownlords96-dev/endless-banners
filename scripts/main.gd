@@ -105,6 +105,8 @@ func _ready() -> void:
 		_move_frames()
 	elif "--jump-frames" in args:
 		_jump_frames()
+	elif "--throw-frames" in args:
+		_throw_frames()
 	elif "--cam-frames" in args:
 		_cam_frames()
 	elif "--win-frames" in args:
@@ -8074,7 +8076,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if panel != "":
 		return
 	if view == "battle":
-		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2", KEY_8: "m1", KEY_9: "m2", KEY_0: "slide", KEY_SPACE: "jump"}
+		var acts := {KEY_1: "strike", KEY_2: "heavy", KEY_3: "guard", KEY_4: "skill", KEY_5: "potion", KEY_7: "skill2", KEY_8: "m1", KEY_9: "m2", KEY_0: "slide", KEY_SPACE: "jump", KEY_T: "throw"}
 		if acts.has(k):
 			battle.do_turn(acts[k])
 		elif k == KEY_6 and not battle.busy:
@@ -9348,6 +9350,151 @@ func _jump_frames() -> void:
 			get_viewport().get_texture().get_image().save_png("user://jump_frames/%s_%02d.png" % [cls, n])
 			n += 1
 		print("JUMP ", cls, " frames ", n, " damage ", hp0 - int(battle.e["hp"]))
+	get_tree().quit()
+
+## Dev: the spear throw (scripts/spear_throw.gd) as a spearman: a full-power
+## hit that sticks in the foe and is pulled out, a long miss fetched round the
+## foe and picked up, the spear flying back by itself, a shield bash, and a foe
+## spearman's throw. Frames in user://throw_frames. godot --path . -- --throw-frames
+func _throw_frames() -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://throw_frames")
+	Data.wipe()
+	pick_cls = "spears"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	Data.S["tut"] = true
+	Data.S["lvl"] = 12
+	close_win()
+	start_battle()
+	var b = battle
+	b.e["hp"] = 99999
+	b.e["max"] = 99999
+	var sc: float = b._sc()
+	await get_tree().create_timer(2.6).timeout
+	b.e["cd_until"] = b.t + 999.0
+	b.p["y"] = b.e["y"]
+	b.p["x"] = b.e["x"] - 60.0 * sc
+	await get_tree().create_timer(0.3).timeout
+	var n := [0]
+	var shot := func(tag: String) -> void:
+		get_viewport().get_texture().get_image().save_png("user://throw_frames/%02d_%s.png" % [n[0], tag])
+		n[0] += 1
+	# 1: hold for power, aimed at the foe, let go: it sticks in him
+	var hp0 := int(b.e["hp"])
+	b.pad.held[900] = "throw"
+	b.do_turn("throw")
+	await get_tree().create_timer(0.5).timeout
+	b.spear.aim_base = b.spear.solve(b.p, b.e, 0.8)
+	await get_tree().create_timer(0.3).timeout
+	b.spear.aim_base = b.spear.solve(b.p, b.e, b.spear.aim_pow)
+	await get_tree().process_frame
+	shot.call("aim")
+	b.pad.held.erase(900)
+	for i in 14:
+		await get_tree().create_timer(0.06).timeout
+		shot.call("fly")
+	print("THROW hit=", hp0 - int(b.e["hp"]), " state=", b.spear.s["p"].get("st", "hand"), " mode=", b.spear.mode(), " heavy_ok=", b.can_act("heavy"))
+	shot.call("stuck")
+	# shield bash while unarmed
+	b.do_turn("strike")
+	await get_tree().create_timer(0.2).timeout
+	shot.call("bash")
+	await get_tree().create_timer(0.5).timeout
+	# fetch: walk to the foe and pull it out
+	b.do_turn("throw")
+	var w := 0
+	while b.spear.mode() == "fetch" and w < 80:
+		await get_tree().create_timer(0.05).timeout
+		w += 1
+		if w % 8 == 0:
+			shot.call("fetch_body")
+	print("FETCH body mode=", b.spear.mode(), " after ", w)
+	shot.call("pick_glow")
+	b.do_turn("throw")
+	for i in 6:
+		await get_tree().create_timer(0.08).timeout
+		shot.call("pull")
+	print("PULL armed=", b.spear.armed(b.p))
+	await get_tree().create_timer(0.6).timeout
+	# 2: a long throw over the foe, fetched round him
+	b.p["x"] = b.e["x"] - 40.0 * sc
+	b.p["y"] = b.e["y"]
+	await get_tree().create_timer(0.2).timeout
+	b.pad.held[900] = "throw"
+	b.do_turn("throw")
+	b.spear.aim_base = 45.0
+	await get_tree().create_timer(1.05).timeout
+	b.pad.held.erase(900)
+	for i in 20:
+		await get_tree().create_timer(0.06).timeout
+		if i % 2 == 0:
+			shot.call("long")
+	print("LONG state=", b.spear.s["p"].get("st", "hand"), " mode=", b.spear.mode())
+	await get_tree().create_timer(0.3).timeout
+	b.do_turn("throw")
+	w = 0
+	var touched := false
+	while b.spear.mode() == "fetch" and w < 160:
+		await get_tree().create_timer(0.05).timeout
+		w += 1
+		if absf(float(b.p["x"]) - float(b.e["x"])) < 13.0 * sc and absf(float(b.p["y"]) - float(b.e["y"])) < 11.0:
+			touched = true
+		if w % 6 == 0:
+			shot.call("around")
+	print("AROUND mode=", b.spear.mode(), " steps=", w, " bumped=", touched)
+	b.do_turn("throw")
+	for i in 5:
+		await get_tree().create_timer(0.12).timeout
+		shot.call("pickup")
+	print("PICKUP armed=", b.spear.armed(b.p))
+	# 3: thrown and left: it comes back by itself
+	await get_tree().create_timer(0.8).timeout
+	b.pad.held[900] = "throw"
+	b.do_turn("throw")
+	b.spear.aim_base = 30.0
+	await get_tree().create_timer(0.3).timeout
+	b.pad.held.erase(900)
+	print("RETURN thrown armed=", b.spear.armed(b.p))
+	await get_tree().create_timer(SpearThrow.RETURN_T - 0.4).timeout
+	for i in 18:
+		await get_tree().create_timer(0.1).timeout
+		shot.call("return")
+	print("RETURN armed=", b.spear.armed(b.p))
+	# 4: a foe spearman throws at the hero (a new duel until the foe is one)
+	for tries in 12:
+		if String(b.e["cls"]) == "spears":
+			break
+		start_battle()
+		b = battle
+		await get_tree().create_timer(2.8).timeout
+	print("FOE class ", b.e["cls"], " ", b.e["name"])
+	b.e["cls"] = "spears"
+	b.e["hp"] = 99999
+	b.e["max"] = 99999
+	b.e["st"] = "idle"
+	b.e["x"] = b.AW * 0.5
+	b.p["x"] = b.e["x"] - 70.0 * sc
+	b.p["y"] = b.e["y"]
+	b.p["hp"] = 99999
+	b.p["max"] = 99999
+	var php := int(b.p["hp"])
+	await get_tree().process_frame
+	print("FOE setup px=", b.p["x"], " ex=", b.e["x"], " AW=", b.AW, " busy=", b.busy, " mv=", b.p["mv"])
+	b.spear._foe_throw()
+	for i in 22:
+		await get_tree().create_timer(0.06).timeout
+		if i % 2 == 0:
+			shot.call("foe_throw")
+	print("FOE throw hit=", php - int(b.p["hp"]), " foe state=", b.spear.s["e"].get("st", "hand"), " px=", b.p["x"], " ex=", b.e["x"])
+	b.e["cd_until"] = 0.0
+	for i in 40:
+		await get_tree().create_timer(0.1).timeout
+		if i % 5 == 0:
+			shot.call("foe_fetch")
+	print("FOE armed=", b.spear.armed(b.e))
 	get_tree().quit()
 
 ## Dev: the duel's opening shot, then a high jump with the camera rising, a

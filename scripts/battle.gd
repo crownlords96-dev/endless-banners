@@ -71,6 +71,7 @@ var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
 var vfx: Node2D           # pixel effects layer (scripts/vfx.gd)
+var spear: SpearThrow     # spearmen's thrown spears (Yahya, Dec 17)
 var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
 var cam_kick := 0.0       # extra camera zoom (0.06 = 6 % closer), decays every frame
@@ -134,6 +135,11 @@ func _ready() -> void:
 	vfx = load("res://scripts/vfx.gd").new()
 	vfx.z_index = 3
 	add_child(vfx)
+	# thrown spears (scripts/spear_throw.gd), drawn over the fighters
+	spear = SpearThrow.new()
+	spear.b = self
+	spear.z_index = 3
+	add_child(spear)
 	# painted ground bursts and waves play over the fighters (cracks stay under)
 	gfx_front = Node2D.new()
 	gfx_front.z_index = 4
@@ -440,6 +446,7 @@ func start(foe: Dictionary) -> void:
 	Engine.time_scale = ts_base
 	beams = []
 	arrows.clear()
+	spear.reset()
 	sparks.clear()
 	gfx.clear()
 	anims.clear()
@@ -685,6 +692,12 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if a == "throw":
+		return spear.can_act()
+	if spear.locked(a):
+		return false   # the spear is out of the hand (Yahya): spear moves wait
+	if a == "strike" and airborne() and not spear.armed(p):
+		return false
 	if a == "strike" and airborne():
 		# Strike in the air: one air attack per jump
 		return not over and p["hp"] > 0 and e["hp"] > 0 and float(p["jatk"]) < 0.0 and float(p.get("air_sk", -1.0)) < 0.0
@@ -1037,6 +1050,7 @@ func _next_round(won: bool) -> void:
 	round_break = true
 	e["zones"] = []
 	e["st"] = "recover"
+	spear.reset()   # thrown spears are back in hand for the next round
 	await _wait(0.5)
 	_banner("ROUND WON" if won else "ROUND LOST", Color("#ffd24a") if won else Color("#ff6a5a"), 1.2)
 	_arena_pips()
@@ -1744,6 +1758,14 @@ func do_turn(act: String) -> void:
 			busy = true   # still coming down: _jump lets go on landing
 
 func _do_act(act: String) -> void:
+	if act == "throw":
+		await spear.hero_press()
+		return
+	if act != "throw" and act != "potion" and act != "guard":
+		spear.fetching = false   # any other move stops the walk to the spear
+	if act == "strike" and not spear.armed(p):
+		await spear.bash(p, e)   # no spear: a shield bash
+		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
 		return
@@ -2622,6 +2644,9 @@ func _clash_tick() -> void:
 func _separate() -> void:
 	if p.is_empty() or e.is_empty():
 		return
+	if spear.let_by():
+		side_sign = 0.0   # walking past the other to a thrown spear: let him by
+		return
 	var dx := float(e["x"]) - float(p["x"])
 	if absf(float(p["y"]) - float(e["y"])) >= DEPTH_HIT:
 		if absf(dx) > 0.5:
@@ -2836,6 +2861,8 @@ func _foe_tick(delta: float) -> void:
 		# down on one knee: no walking or new attacks until he is up
 		e["moving"] = false
 		return
+	if spear.foe_tick(delta):
+		return   # a foe spearman aiming, throwing, or after his thrown spear
 	if st == "wind":
 		if t - float(e["st_t"]) >= float(e["wind"]):
 			e["st"] = "strike"
@@ -3066,15 +3093,21 @@ func _hero_tick(delta: float) -> void:
 			var kx := int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 			var ky := int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 			v = Vector2(kx, ky).limit_length(1.0)
+	if spear.fetching:
+		# walking to the thrown spear by himself; the stick takes over at once
+		if v.length() > 0.05 and not autopilot:
+			spear.fetching = false
+		else:
+			v = spear.fetch_vec()
 	p["moving"] = false
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
 		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p)
-		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
+		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * (1.0 if spear.fetching else 0.75) * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
-		if absf(np.x - float(e["x"])) < 13.0 * sc and absf(np.y - float(e["y"])) < DEPTH_HIT and e["hp"] > 0:
+		if absf(np.x - float(e["x"])) < 13.0 * sc and absf(np.y - float(e["y"])) < DEPTH_HIT and e["hp"] > 0 and not (spear.fetching and spear.passing):
 			np.x = float(p["x"])
 		np = _clamp_pos(np)
 		p["moving"] = np.distance_to(Vector2(float(p["x"]), float(p["y"]))) > 0.05
@@ -3086,6 +3119,8 @@ func _hero_tick(delta: float) -> void:
 		Sfx.play("step")
 	if not busy:
 		p["face"] = _dir_to(p, e)
+		if spear.fetching and p["moving"] and absf(v.x) > 0.1:
+			p["face"] = signf(v.x)   # face the way he walks to the spear
 
 ## The slide: a fast low dash along the ground (the way the stick points,
 ## else away from the foe) that passes under blows for most of its length.
@@ -3672,6 +3707,7 @@ func _process(delta: float) -> void:
 		e["moving"] = false
 	_move_tick()
 	_separate()
+	spear.tick(delta)
 	for pair in [[p, spr_p], [e, spr_e]]:
 		var u: Dictionary = pair[0]
 		var s: Puppet = pair[1]
@@ -4119,6 +4155,7 @@ func _own_fx(u: Dictionary, move: String, slot: String, pos: Vector2, dir: float
 func revive() -> void:
 	revived = true
 	over = false
+	spear.reset()
 	p["hp"] = int(round(p["max"] * 0.5))
 	p["dead"] = -1.0
 	p["en"] = maxi(int(p["en"]), 2)
