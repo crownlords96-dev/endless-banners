@@ -54,7 +54,7 @@ func _go(s: int) -> void:
 		3:
 			_say("Sell the loot you don't need from your pack. Equipped gear always stays with you.", true, "sell")
 		4:
-			_say("Well traded! Tap LEAVE, and good luck on the road.", false, "leave")
+			_say("Well traded! Tap the X to close, and good luck on the road.", false, "leave")
 		5:
 			Data.S["tut_shop"] = true
 			Data.save_game()
@@ -108,5 +108,5 @@ func _find(key: String) -> Control:
 				return cellb
 			return _find_button(wb, func(b: Button): return b.text.begins_with("SELL"))
 		"leave":
-			return _find_button(wb, func(b: Button): return b.text == "LEAVE")
+			return main.get("win_x")
 	return null
