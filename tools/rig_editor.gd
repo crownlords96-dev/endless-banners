@@ -48,6 +48,10 @@ var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
 var save_btn := Button.new()
 var rpanel: PanelContainer
+## the side panels scroll (Yahya, Dec 17: the left list ran off the bottom of the window)
+var lpanel: PanelContainer
+var lscroll := ScrollContainer.new()
+var rscroll := ScrollContainer.new()
 var ground := Line2D.new()
 var cam_zoom := 1.0
 var cam_pan := Vector2.ZERO
@@ -71,11 +75,16 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
+	lpanel = panel
 	panel.position = Vector2(8, 8)
 	ui.add_child(panel)
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lscroll.custom_minimum_size = Vector2(216, WIN.y - 16)
+	panel.add_child(lscroll)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(200, 0)
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.add_child(box)
 	_lbl(box, "Character")
 	var ids: Array = RigData.RIGS.keys()
 	ids.sort()
@@ -191,6 +200,30 @@ func _ready() -> void:
 		fe.host = self
 		add_child(fe))
 	box.add_child(sfx)
+	# Buttons page: main page (lobby) + Settings buttons (tools/ui_editor.gd)
+	var uib := Button.new()
+	uib.text = "Buttons page..."
+	uib.pressed.connect(func():
+		var ue: Window = load("res://tools/ui_editor.gd").new()
+		ue.host = self
+		add_child(ue))
+	box.add_child(uib)
+	# World map: layered Gemini map, stops, roads, anchor points (tools/map_editor.gd)
+	var wm := Button.new()
+	wm.text = "World map..."
+	wm.pressed.connect(func():
+		var me: Window = load("res://tools/map_editor.gd").new()
+		me.host = self
+		add_child(me))
+	box.add_child(wm)
+	# Backgrounds: battle / arena backdrops from Gemini layers, effects, points (tools/backdrop_editor.gd)
+	var bgs := Button.new()
+	bgs.text = "Backgrounds..."
+	bgs.pressed.connect(func():
+		var be: Window = load("res://tools/backdrop_editor.gd").new()
+		be.host = self
+		add_child(be))
+	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
 		anim_pick.add_item(a)
@@ -225,16 +258,20 @@ func _ready() -> void:
 			return
 		playing = not playing
 		if not playing:
-			frame = int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES
+			frame = int(rig.cur_phase * _nf()) % _nf()
 		play_btn.text = "Stop" if playing else "Preview"
 		_info())
 	frow.add_child(play_btn)
 	rpanel = PanelContainer.new()
 	rpanel.position = Vector2(WIN.x - 238, 8)
 	ui.add_child(rpanel)
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rscroll.custom_minimum_size = Vector2(230, WIN.y - 16)
+	rpanel.add_child(rscroll)
 	var rbox := VBoxContainer.new()
-	rbox.custom_minimum_size = Vector2(230, 0)
-	rpanel.add_child(rbox)
+	rbox.custom_minimum_size = Vector2(218, 0)
+	rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rscroll.add_child(rbox)
 	save_btn.text = "Save"
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
@@ -262,6 +299,7 @@ func _ready() -> void:
 	var crow := HBoxContainer.new()
 	rbox.add_child(crow)
 	_lbl(crow, "Civilization:")
+	(crow.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF  # a wrapping label in a row shrinks to nothing
 	civ_pick.add_item("None")
 	for c in civs():
 		civ_pick.add_item(String(c.get("n", c["id"])))
@@ -409,8 +447,37 @@ func _step(d: int) -> void:
 		return
 	playing = false
 	play_btn.text = "Preview"
-	frame = posmod(frame + d, Rig.KEY_FRAMES)
+	frame = posmod(frame + d, _nf())
 	_info()
+
+## How many frames this animation has: its time in battle x 60 game frames a
+## second (Rig.frames_of), worked out for the character on screen
+func _nf() -> int:
+	return rig.key_frames(anim) if rig != null else Rig.frames_of(anim)
+
+## Keys saved on another frame count (the old fixed 12, or before a move's
+## timing changed) move to the same moments on this animation's own frames.
+## Keys that fall between two frames keep their exact moment, so the game
+## looks the same.
+func _regrid() -> void:
+	var all: Dictionary = tw.get(rid, {}).get("_key", {})
+	if not all.has(anim):
+		return
+	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var old := int(kn.get(anim, Rig.OLD_KEY_FRAMES))
+	var nf := _nf()
+	if old == nf:
+		return
+	var one: Dictionary = all[anim]
+	for n in one:
+		var moved := {}
+		for f in one[n]:
+			var x := float(f) * nf / old
+			var key := str(roundi(x)) if absf(x - roundf(x)) < 0.02 else str(snappedf(x, 0.01))
+			moved[key] = one[n][f]
+		one[n] = moved
+	kn[anim] = nf
+	tw[rid]["_key_n"] = kn
 
 func _keys(n: String) -> Dictionary:
 	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
@@ -418,13 +485,14 @@ func _keys(n: String) -> Dictionary:
 ## [dx, dy, turn] of the selected part on this frame: its own key, or what
 ## the frames around it give
 func _aget(n: String) -> Array:
+	_regrid()
 	var k := _keys(n)
 	if k.has(str(frame)):
 		return (k[str(frame)] as Array).duplicate()
 	if rig == null:
 		return [0.0, 0.0, 0.0]
 	rig.cur_anim = anim
-	rig.cur_phase = float(frame) / Rig.KEY_FRAMES
+	rig.cur_phase = float(frame) / _nf()
 	var v: Array = rig._anim_tw(n)
 	return v.duplicate() if v.size() == 3 else [0.0, 0.0, 0.0]
 
@@ -432,6 +500,7 @@ func _aget(n: String) -> Array:
 func _aset(n: String, v) -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
+	_regrid()
 	var all: Dictionary = tw[rid].get("_key", {})
 	var one: Dictionary = all.get(anim, {})
 	var k: Dictionary = one.get(n, {})
@@ -443,14 +512,21 @@ func _aset(n: String, v) -> void:
 		one.erase(n)
 	else:
 		one[n] = k
+	var kn: Dictionary = tw[rid].get("_key_n", {})
 	if one.is_empty():
 		all.erase(anim)
+		kn.erase(anim)
 	else:
 		all[anim] = one
+		kn[anim] = _nf()
 	if all.is_empty():
 		tw[rid].erase("_key")
 	else:
 		tw[rid]["_key"] = all
+	if kn.is_empty():
+		tw[rid].erase("_key_n")
+	else:
+		tw[rid]["_key_n"] = kn
 	dirty = true
 	_info()
 
@@ -477,17 +553,23 @@ func _zoom_part(d: float) -> void:
 	_info()
 
 func _fit() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	# side panels as tall as the window, scrolling when their contents are longer
+	lscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	rscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	if lpanel != null:
+		lpanel.reset_size()
+	if rpanel != null:
+		rpanel.reset_size()
+		rpanel.position = Vector2(vs.x - rpanel.size.x - 4, 8)
 	if rig == null:
 		return
-	var vs := get_viewport().get_visible_rect().size
 	var gy := vs.y * 0.88
 	var sc := vs.y * 0.7 / maxf(rig.height, 1.0) * cam_zoom
 	rig.scale = Vector2(sc, sc)
 	gy += cam_pan.y
 	rig.position = Vector2(vs.x * 0.47 + cam_pan.x, gy)
 	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
-	if rpanel != null:
-		rpanel.position = Vector2(vs.x - 238, 8)
 
 func _off(n: String) -> Vector2:
 	var a: Array = tw.get(rid, {}).get(n, [])
@@ -707,18 +789,23 @@ func _process(dt: float) -> void:
 	var tt := 0.0
 	if playing:
 		t += dt
-		k = fmod(t * 0.5, 1.0) if anim in MOVES else fmod(t, 1.0)
+		# the same speed as in battle: victories run over Rig.WIN_T, every
+		# other move over its own battle time (Rig.anim_secs)
+		var secs := Rig.WIN_T if anim.begins_with("win_") else Rig.anim_secs(anim, rig.kind == "spear")
+		k = fmod(t / secs, 1.0)
 		tt = t
 	else:
-		var kt := Rig.time_for(anim, float(frame) / Rig.KEY_FRAMES)
+		frame = mini(frame, _nf() - 1)
+		var kt := Rig.time_for(anim, float(frame) / _nf())
 		k = kt[0]
 		tt = kt[1]
 	if anim in MOVES:
 		rig.move_pose(anim, k, tt)
 	else:
 		rig.pose(anim, k, tt)
-	var shown := int(rig.cur_phase * Rig.KEY_FRAMES) % Rig.KEY_FRAMES if playing else frame
-	frame_lbl.text = "Frame %d / %d" % [shown + 1, Rig.KEY_FRAMES]
+	var nf := _nf()
+	var shown := int(rig.cur_phase * nf) % nf if playing else frame
+	frame_lbl.text = "Frame %d / %d  (%.2f s)" % [shown + 1, nf, Rig.anim_secs(anim, rig.kind == "spear")]
 	if sel != "" and rig.parts.has(sel):
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
@@ -900,7 +987,10 @@ func _upload_work(proj: String) -> String:
 			"scripts/skill_fx_edits.gd", "assets/art/fx/chars",
 			"tools/rig_src", "assets/art/rigs", "scripts/weapon_edits.gd", "assets/art/weapons_custom",
 			"scripts/shop_edits.gd", "assets/art/store_cards", "assets/art/units", "tools/icon_src",
-			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages"]:
+			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
+			"scripts/ui_edits.gd", "assets/art/ui_custom", "assets/sfx/ui_custom",
+			"scripts/map_edits.gd", "assets/art/map",
+			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",
@@ -959,9 +1049,14 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	# other fields (name "n", title "t", story "story") are kept
+	var g: Dictionary = tw[rid].get("_game", {}).duplicate()
+	g["role"] = ["off", "enemy", "hero"][role_pick.selected]
+	g["cls"] = Data.ORDER[cls_pick.selected]
+	g.erase("civ")
 	if civ_pick.selected > 0:
-		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+		g["civ"] = civs()[civ_pick.selected - 1]["id"]
+	tw[rid]["_game"] = g
 	dirty = true
 	_info()
 
@@ -999,7 +1094,7 @@ func _move_pivot(d: Vector2) -> void:
 ## civilizations: Data.CIVS (intro thread) once merged, this list until then
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
-	{"id": "byzantium", "n": "Byzantium"}]
+	{"id": "byzantium", "n": "Byzantium"}, {"id": "sparta", "n": "Sparta"}]
 
 
 static func civs() -> Array:

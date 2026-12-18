@@ -75,19 +75,99 @@ def piece_at(a, pt):
     return Image.fromarray(px, "RGBA")
 
 
+def piece_in_box(a, r):
+    """The opaque pixels inside box r (cut-sheet pixels), cropped to what they cover."""
+    x0, y0, x1, y1 = [int(round(v)) for v in r]
+    x0, y0 = max(x0, 0), max(y0, 0)
+    px = a[y0:y1, x0:x1].copy()
+    m = px[..., 3] > 110
+    if m.sum() < 10:
+        return None
+    ys, xs = np.nonzero(m)
+    return Image.fromarray(px[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA")
+
+
+def apply_boxes(src, cut, k, pts, boxes):
+    """Pieces cut by a dragged box, laid in a row under the sheet; returns the new sheet and points.
+
+    A box on another picture (a redrawn leg sheet) takes the height of the same part clicked on
+    the main sheet; failing that, the median size ratio of that picture's other parts, else 1."""
+    if not boxes:
+        return cut, pts
+    a = np.asarray(cut.convert("RGBA"))
+    sheets = {}
+    got = {}
+    ratio = {}
+    for n, b in boxes.items():
+        pth = b["pic"]
+        if Path(pth).resolve() == Path(src).resolve():
+            ca, ck = a, k
+        else:
+            if pth not in sheets:
+                c2, k2 = cut_sheet(pth)
+                sheets[pth] = (np.asarray(c2.convert("RGBA")), k2)
+            ca, ck = sheets[pth]
+        pc = piece_in_box(ca, [v * ck for v in b["r"]])
+        if pc is None:
+            print("no piece in the box for", n)
+            continue
+        s = None
+        if ca is not a and n in pts:
+            old = piece_at(a, (round(pts[n][0] * k), round(pts[n][1] * k)))
+            if old is not None:
+                s = old.height / pc.height
+                ratio.setdefault(pth, []).append(s)
+        got[n] = (pc, pth if ca is not a else None, s)
+    pieces = {}
+    for n, (pc, pth, s) in got.items():
+        if pth is not None and s is None:
+            s = float(np.median(ratio[pth])) if ratio.get(pth) else 1.0
+        if s and abs(s - 1.0) > 0.01:
+            pc = pc.resize((max(1, round(pc.width * s)), max(1, round(pc.height * s))), Image.LANCZOS)
+        pieces[n] = pc
+    if not pieces:
+        return cut, pts
+    gap = 12
+    row_h = max(p.height for p in pieces.values())
+    row_w = sum(p.width + gap for p in pieces.values()) + gap
+    out = Image.new("RGBA", (max(cut.width, row_w), cut.height + row_h + 2 * gap))
+    out.alpha_composite(cut.convert("RGBA"), (0, 0))
+    x = gap
+    new_pts = {n: [round(p[0] * k), round(p[1] * k)] for n, p in pts.items()}
+    for n, pc in pieces.items():
+        y = cut.height + gap
+        out.alpha_composite(pc, (x, y))
+        # the point lands on an opaque pixel of the piece, nearest its middle
+        m = np.asarray(pc)[..., 3] > 110
+        ys, xs = np.nonzero(m)
+        cx, cy = pc.width / 2, pc.height / 2
+        i = int(np.argmin((xs - cx) ** 2 + (ys - cy) ** 2))
+        new_pts[n] = [x + int(xs[i]), y + int(ys[i])]
+        x += pc.width + gap
+    # back to sheet pixels for the caller (it scales by k again)
+    return out, {n: [p[0] / k, p[1] / k] for n, p in new_pts.items()}
+
+
 def hurt(src, rid, pts):
     """<id>_hurt.png: the rig's atlas with the hurt pieces laid over their parts."""
+    boxes = pts.pop("_boxes", {})
     cut, k = cut_sheet(src)
     a = np.asarray(cut.convert("RGBA")).copy()
+    boxed = {}
+    for n, b in boxes.items():
+        if Path(b["pic"]).resolve() == Path(src).resolve():
+            pc = piece_in_box(a, [v * k for v in b["r"]])
+            if pc is not None:
+                boxed[n] = pc
     t = (ROOT / "scripts/rig_data.gd").read_text()
     data = json.loads(t[t.index("const RIGS := ") + 14:])[rid]
     atlas = Image.open(ROOT / "assets/art/rigs" / f"{rid}.png").convert("RGBA")
     rects = {p["n"]: p["rect"] for p in data["parts"]}
     done = []
-    for n, p in pts.items():
+    for n in list(pts) + [b for b in boxed if b not in pts]:
         if n not in rects:
             continue
-        pc = piece_at(a, (round(p[0] * k), round(p[1] * k)))
+        pc = boxed[n] if n in boxed else piece_at(a, (round(pts[n][0] * k), round(pts[n][1] * k)))
         if pc is None:
             print("no piece for", n)
             continue
@@ -131,11 +211,15 @@ def main():
         k2 = 512 / cut.width
         cut = cut.resize((512, round(cut.height * k2)), Image.LANCZOS)
         k *= k2
+    boxes = pts.pop("_boxes", {})
+    cut, pts = apply_boxes(src, cut, k, pts, boxes)
     cut.save(out, optimize=True)
     parts = {n: [round(p[0] * k), round(p[1] * k)] for n, p in pts.items()}
     sp_path = ROOT / "tools/rig_specs_custom.json"
     specs = json.loads(sp_path.read_text()) if sp_path.exists() else {}
-    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts}
+    # options set by hand (caps, despill, grip...) survive a rebuild from the editor
+    keep = {k: v for k, v in specs.get(rid, {}).items() if k not in ("kind", "flip", "parts")}
+    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts, **keep}
     sp_path.write_text(json.dumps(specs, indent=1))
     r = subprocess.run([sys.executable, str(ROOT / "tools/build_rig.py"), rid], capture_output=True, text=True)
     print(r.stdout, r.stderr)

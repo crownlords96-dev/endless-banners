@@ -3,4 +3,23 @@
 ## Edit it there, not by hand.
 extends RefCounted
 
-const E := {}
+const E := {
+	"daily": {
+		"frame": "res://assets/art/pages/daily/frame.png",
+		"bg": "res://assets/art/pages/daily/bg.png",
+		"parts": {
+			"header": {
+				"pic": "res://assets/art/pages/daily/header_pic.png"
+			},
+			"close": {
+				"pic": "res://assets/art/pages/daily/close_pic.png"
+			},
+			"login_title": {
+				"pic": "res://assets/art/pages/daily/login_title_pic.png"
+			},
+			"quests_title": {
+				"pic": "res://assets/art/pages/daily/quests_title_pic.png"
+			}
+		}
+	}
+}

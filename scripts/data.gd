@@ -62,6 +62,7 @@ const CIVS := [
 	{"id": "arabia", "n": "Arabia", "c": "#2f9a5a", "d": "Desert riders, golden domes and the oasis cities of the sands."},
 	{"id": "ottomans", "n": "Ottomans", "c": "#e0303a", "d": "Tulip gardens, great domes and the janissaries of the sultans."},
 	{"id": "byzantium", "n": "Byzantium", "c": "#8a4ad0", "d": "The golden city of the double-headed eagle and its cataphracts."},
+	{"id": "sparta", "n": "Sparta", "c": "#b8262a", "d": "Lacedaemon of the bronze shields, the red cloaks and the hoplite phalanx."},
 ]
 ## account level at which the commander can be changed
 const CMDR_LVL := 10
@@ -559,7 +560,7 @@ const UQ := {
 	"second": {"n": "Second Wind", "d": "Once per duel, survive a killing blow with 1 health."},
 	"thorns": {"n": "Thorns", "d": "Attackers take 20% of the damage they deal to you."},
 }
-# Gems go into item sockets at the Blacksmith. Three of a kind combine into the next tier.
+# Runes (internally "gems") go into item sockets at the Blacksmith. Three of a kind combine into the next tier.
 const GEMS := {
 	"ruby": {"n": "Ruby", "c": "#ff5a5a", "k": "str", "v": [6.0, 16.0, 36.0]},
 	"sapphire": {"n": "Sapphire", "c": "#5fb4ff", "k": "cc", "v": [1.5, 3.0, 5.0]},
@@ -786,7 +787,7 @@ func gem_tier(g: String) -> int:
 	return int(g.get_slice(":", 1))
 
 func gem_name(g: String) -> String:
-	return GEM_TIER[gem_tier(g)] + " " + String(GEMS[gem_type(g)]["n"])
+	return GEM_TIER[gem_tier(g)] + " " + String(GEMS[gem_type(g)]["n"]) + " Rune"
 
 func gem_stat(g: String) -> Array:
 	var d: Dictionary = GEMS[gem_type(g)]
@@ -1040,6 +1041,10 @@ func stats() -> Dictionary:
 		sk["hpp"] = float(sk.get("hpp", 0.0)) + cr * 3.0
 		sk["defp"] = float(sk.get("defp", 0.0)) + cr * 2.0
 		sk["gold"] = float(sk.get("gold", 0.0)) + cr * 5.0
+	# the player's commander: level/stars percents + gear (scripts/commanders.gd)
+	var cb: Dictionary = Cmdrs.stat_bonus()
+	for k in cb:
+		sk[k] = float(sk.get(k, 0.0)) + float(cb[k])
 	for t in sk:
 		if t in ["atkp", "hpp", "defp"]:
 			continue
@@ -1339,6 +1344,10 @@ func load_game() -> void:
 	SkillWeb.migrate()
 	# victory poses for levels already reached
 	Emotes.sync_level()
+	# two currencies (Dec 17): old Crown Shards become gems, one for one (Store.gems())
+	if S != null and S.has("shards"):
+		S["gem_bal"] = int(S.get("gem_bal", 0)) + int(S["shards"])
+		S.erase("shards")
 	# weapon wear: old saves start with no materials and fully repaired weapons
 	if S != null and typeof(S.get("mats")) != TYPE_DICTIONARY:
 		S["mats"] = {}

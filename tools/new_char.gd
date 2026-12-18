@@ -26,6 +26,20 @@ var path := ""
 var tex: Texture2D
 var pts := {}
 var step := 0
+## pieces cut by a dragged box (Yahya, Dec 16): part -> {"pic": picture path, "r": [x0, y0, x1, y1]} in that
+## picture's pixels. A box may be drawn on another picture (a redrawn leg sheet): the piece then takes the
+## size of the same part clicked on the main sheet.
+var boxes := {}
+var skipped := {}
+var done_order: Array = []  # parts in the order they were marked, for Undo
+var pics: Array = []  # [path]: 0 = the main sheet, then the other pictures
+var pic_texs: Array = []
+var cur := 0  # picture on screen
+var drag_from := Vector2(-1, -1)
+var drag_to := Vector2(-1, -1)
+var pic_pick := OptionButton.new()
+var part_pick := OptionButton.new()
+var adding := false  # the file dialog adds another picture
 var pic := TextureRect.new()
 var marks := Control.new()
 var name_edit := LineEdit.new()
@@ -82,9 +96,29 @@ func _ready() -> void:
 	prompt.add_theme_font_size_override("font_size", 20)
 	row2.add_child(prompt)
 	skip_btn.text = "Skip"
-	skip_btn.pressed.connect(func(): _next())
+	skip_btn.pressed.connect(_skip)
 	row2.add_child(skip_btn)
 	_btn(row2, "Undo", _undo)
+	var row3 := HBoxContainer.new()
+	col.add_child(row3)
+	_lbl(row3, "Picture:")
+	pic_pick.item_selected.connect(func(i): _show(i))
+	row3.add_child(pic_pick)
+	_btn(row3, "+ Other picture...", func():
+		if tex == null:
+			return
+		adding = true
+		dlg.popup_centered(Vector2i(900, 600)))
+	_lbl(row3, "   Redo a part:")
+	part_pick.add_item("-")
+	for pp in PARTS:
+		part_pick.add_item(String(pp[0]))
+	part_pick.item_selected.connect(func(i):
+		if i > 0 and tex != null:
+			step = i - 1
+			_refresh())
+	row3.add_child(part_pick)
+	_lbl(row3, "   Click = pick the piece, drag a box = cut exactly that box")
 	build_btn.text = "Build character"
 	build_btn.pressed.connect(_build)
 	row2.add_child(build_btn)
@@ -125,16 +159,40 @@ func _open(p: String) -> void:
 	if img == null:
 		prompt.text = "Could not open that picture."
 		return
+	if adding and not pics.is_empty():
+		adding = false
+		pics.append(p)
+		pic_texs.append(ImageTexture.create_from_image(img))
+		pic_pick.add_item("%d. %s" % [pics.size(), p.get_file()])
+		_show(pics.size() - 1)
+		return
+	adding = false
 	path = p
 	tex = ImageTexture.create_from_image(img)
+	pics = [p]
+	pic_texs = [tex]
+	pic_pick.clear()
+	pic_pick.add_item("1. %s (main)" % p.get_file())
+	cur = 0
 	pic.texture = tex
 	pts.clear()
+	boxes.clear()
+	skipped.clear()
+	done_order.clear()
 	step = 0
 	_refresh()
 
 
+func _show(i: int) -> void:
+	cur = clampi(i, 0, pics.size() - 1)
+	pic_pick.select(cur)
+	pic.texture = pic_texs[cur]
+	drag_from = Vector2(-1, -1)
+	_refresh()
+
+
 func _fit() -> Array:
-	var ts := tex.get_size()
+	var ts: Vector2 = pic_texs[cur].get_size() if cur < pic_texs.size() else tex.get_size()
 	var s: float = minf(pic.size.x / ts.x, pic.size.y / ts.y)
 	return [s, (pic.size - ts * s) * 0.5]
 
@@ -142,26 +200,79 @@ func _fit() -> Array:
 func _click(ev: InputEvent) -> void:
 	if tex == null or step >= PARTS.size():
 		return
-	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		var f := _fit()
-		var p: Vector2 = (ev.position - f[1]) / f[0]
-		if p.x < 0 or p.y < 0 or p.x >= tex.get_width() or p.y >= tex.get_height():
+	var f := _fit()
+	var t: Texture2D = pic_texs[cur]
+	if ev is InputEventMouseMotion and drag_from.x >= 0:
+		drag_to = (ev.position - f[1]) / f[0]
+		marks.queue_redraw()
+		return
+	if not (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var p: Vector2 = ((ev.position - f[1]) / f[0]).clamp(Vector2.ZERO, t.get_size() - Vector2.ONE)
+	if ev.pressed:
+		drag_from = p
+		drag_to = p
+		return
+	if drag_from.x < 0:
+		return
+	var a := drag_from
+	drag_from = Vector2(-1, -1)
+	var n := String(PARTS[step][0])
+	if a.distance_to(p) * f[0] < 8:  # a click
+		if cur != 0:
+			prompt.text = "On another picture, drag a box around the piece."
+			marks.queue_redraw()
 			return
-		pts[PARTS[step][0]] = [int(p.x), int(p.y)]
-		_next()
+		pts[n] = [int(p.x), int(p.y)]
+		boxes.erase(n)
+	else:
+		var r := Rect2(a, Vector2.ZERO).expand(p)
+		boxes[n] = {"pic": pics[cur], "r": [int(r.position.x), int(r.position.y), int(r.end.x), int(r.end.y)]}
+		if cur == 0:
+			pts.erase(n)
+	_mark(n)
 
 
+func _mark(n: String) -> void:
+	skipped.erase(n)
+	done_order.erase(n)
+	done_order.append(n)
+	part_pick.select(0)
+	_next()
+
+
+func _skip() -> void:
+	var n := String(PARTS[step][0])
+	pts.erase(n)
+	boxes.erase(n)
+	skipped[n] = true
+	done_order.erase(n)
+	done_order.append(n)
+	_next()
+
+
+## the first part not yet marked or skipped, or the end
 func _next() -> void:
-	step = mini(step + 1, PARTS.size())
+	step = PARTS.size()
+	for i in PARTS.size():
+		var n := String(PARTS[i][0])
+		if not (pts.has(n) or boxes.has(n) or skipped.has(n)):
+			step = i
+			break
 	_refresh()
 
 
 func _undo() -> void:
-	if step == 0:
+	if done_order.is_empty():
 		return
-	step -= 1
-	pts.erase(PARTS[step][0])
-	_refresh()
+	var n: String = done_order.pop_back()
+	# a part redone from another picture keeps its main-sheet click (the size), so Undo drops the box first
+	if boxes.has(n):
+		boxes.erase(n)
+	else:
+		pts.erase(n)
+		skipped.erase(n)
+	_next()
 
 
 func _refresh() -> void:
@@ -181,11 +292,23 @@ func _draw_marks() -> void:
 		return
 	var f := _fit()
 	var font := ThemeDB.fallback_font
-	for n in pts:
-		var q: Vector2 = Vector2(pts[n][0], pts[n][1]) * f[0] + f[1]
-		marks.draw_circle(q, 7, Color(1, 0.2, 0.2))
-		marks.draw_string_outline(font, q + Vector2(10, 5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
-		marks.draw_string(font, q + Vector2(10, 5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	if cur == 0:
+		for n in pts:
+			var q: Vector2 = Vector2(pts[n][0], pts[n][1]) * f[0] + f[1]
+			var dim := boxes.has(n)  # replaced by a box on another picture: only its size is used
+			marks.draw_circle(q, 7, Color(1, 0.2, 0.2, 0.4 if dim else 1.0))
+			marks.draw_string_outline(font, q + Vector2(10, 5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
+			marks.draw_string(font, q + Vector2(10, 5), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	for n in boxes:
+		if boxes[n]["pic"] != pics[cur]:
+			continue
+		var b: Array = boxes[n]["r"]
+		var rr := Rect2(Vector2(b[0], b[1]) * f[0] + f[1], Vector2(b[2] - b[0], b[3] - b[1]) * f[0])
+		marks.draw_rect(rr, Color(0.2, 0.9, 1.0), false, 2.0)
+		marks.draw_string_outline(font, rr.position + Vector2(4, 16), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
+		marks.draw_string(font, rr.position + Vector2(4, 16), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	if drag_from.x >= 0:
+		marks.draw_rect(Rect2(drag_from * f[0] + f[1], Vector2.ZERO).expand(drag_to * f[0] + f[1]), Color(1, 0.9, 0.2), false, 2.0)
 
 
 func _python() -> String:
@@ -232,7 +355,7 @@ func _build() -> void:
 
 
 func _build_hurt() -> void:
-	if pts.is_empty():
+	if pts.is_empty() and boxes.is_empty():
 		prompt.text = "Mark at least one hurt part."
 		return
 	prompt.text = "Building the hurt look ..."
@@ -263,7 +386,10 @@ func _restart(id: String) -> void:
 func _pts_file() -> String:
 	var p := OS.get_user_data_dir().path_join("new_rig_points.json")
 	var f := FileAccess.open(p, FileAccess.WRITE)
-	f.store_string(JSON.stringify(pts))
+	var all := pts.duplicate()
+	if not boxes.is_empty():
+		all["_boxes"] = boxes
+	f.store_string(JSON.stringify(all))
 	f.close()
 	return p
 
@@ -271,7 +397,7 @@ func _pts_file() -> String:
 ## civilizations: Data.CIVS (intro thread) once merged, this list until then
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
-	{"id": "byzantium", "n": "Byzantium"}]
+	{"id": "byzantium", "n": "Byzantium"}, {"id": "sparta", "n": "Sparta"}]
 
 
 static func civs() -> Array:

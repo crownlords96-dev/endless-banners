@@ -71,6 +71,9 @@ func _check(panel: String) -> void:
 				_go(4)
 
 func _map() -> Control:
+	var ms = main.get("map_screen")   # the layered Gemini map, when there is one
+	if ms is Control and is_instance_valid(ms):
+		return ms
 	return _find_ctrl(main.get("win_box"), func(c: Control): return c.has_method("stop_pos"))
 
 ## The road stops are drawn, not controls: point at the stop itself.
@@ -95,5 +98,8 @@ func _find(key: String) -> Control:
 		"stop", "boss":
 			return _map()
 		"road":
+			var ms = main.get("map_screen")
+			if ms is Control and is_instance_valid(ms):
+				return _find_button(ms, func(b: Button): return b.text == "TAKE THE ROAD")
 			return _find_button(wb, func(b: Button): return b.text == "TAKE THE ROAD")
 	return null

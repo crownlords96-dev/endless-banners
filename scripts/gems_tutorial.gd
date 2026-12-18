@@ -50,7 +50,7 @@ func _go(s: int) -> void:
 	match s:
 		0:
 			if not started:
-				_say("You found a gem! Gems give your gear extra power. Tap SMITH.", false, "smith")
+				_say("You found a rune! Runes give your gear extra power. Tap SMITH.", false, "smith")
 			else:
 				_say("Tap SMITH to come back to the forge.", false, "smith")
 			started = true
@@ -72,19 +72,19 @@ func _go(s: int) -> void:
 		3:
 			gems0 = _gem_total()
 			if _find("gem") == null:
-				_say("Each socket takes one gem, for a little gold. Win more gold, then come back and set it.", true, "sockets")
+				_say("Each socket takes one rune, for a little gold. Win more gold, then come back and set it.", true, "sockets")
 				return
-			_say("Tap a gem to set it into the socket. A gem set over another destroys the old one.", false, "gem")
+			_say("Tap a rune to set it into the socket. A rune set over another destroys the old one.", false, "gem")
 		4:
 			if _find("combine") == null:
 				_go(5)
 				return
-			_say("Three gems of a kind can be cut into one stronger gem down here.", true, "combine")
+			_say("Three runes of a kind can be cut into one stronger rune down here.", true, "combine")
 		5:
 			Data.S["tut_gems"] = true
 			Data.save_game()
 			skip_btn.visible = false
-			_say("Bosses drop the best gems, champion! Tap the X to close.", false, "leave")
+			_say("Bosses drop the best runes, champion! Tap the X to close.", false, "leave")
 		6:
 			_end()
 

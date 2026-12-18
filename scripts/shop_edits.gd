@@ -3,4 +3,25 @@
 ## Edit it there, not by hand.
 extends RefCounted
 
-const E := {"hide": [], "items": {}, "cards": {}, "leaders": {}, "theme": {}, "tabs": {}}
+const E := {
+	"hide": [
+		"ldr_aldric",
+		"ldr_valka",
+		"ldr_tariq"
+	],
+	"items": {
+
+	},
+	"cards": {
+
+	},
+	"leaders": {
+
+	},
+	"theme": {
+
+	},
+	"tabs": {
+
+	}
+}

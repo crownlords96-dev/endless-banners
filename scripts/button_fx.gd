@@ -144,6 +144,8 @@ func _down(b: BaseButton) -> void:
 	if not enabled or b.disabled:
 		return
 	var fx := String(b.get_meta("fx", default_tap))
+	if fx == "none":
+		return
 	if fx == "sink":
 		_tw(b).tween_property(b, "scale", Vector2(1.0, 0.92), 0.06)
 	elif fx == "dip":
