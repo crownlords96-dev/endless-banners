@@ -33,7 +33,14 @@ var only: Array = []         # tutorial: when set, only these controls (and the 
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
-const AIMS := ["aim_head", "aim_chest", "aim_legs"]
+# archers' hold-to-aim (Yahya, Dec 18): hold Strike, slide up/down, let go
+const AIM_HOLD_MS := 220     # held this long (or slid) = aiming, not a tap
+const AIM_SLIDE := 10.0      # px of slide that starts aiming at once
+const AIM_RANGE := 70.0      # px (x k) from the start to full head / full legs
+var aim_id := -2             # touch holding Strike for an aim, -2 = none
+var aim_y0 := 0.0
+var aim_t0 := 0
+var aiming := false
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
 
 func _ready() -> void:
@@ -96,15 +103,6 @@ func buttons() -> Array:
 	var c := Vector2(vs.x - (100.0 if wide else 78.0) * k, vs.y - (108.0 if wide else 104.0) * k)
 	var list := [{"a": "strike", "c": _place("strike", c), "r": 44.0 * k}]
 	var p: Dictionary = _pd()
-	# archers' aim (Yahya, Dec 17, option C): three small buttons beside Strike,
-	# head / chest / legs; a tap aims there and shoots, Strike keeps that aim
-	if String(p.get("cls", "")) == "shooters":
-		var sc0: Vector2 = list[0]["c"]
-		var side := -1.0 if bool(Data.ctrl.get("swap", false)) else 1.0
-		for i in AIMS.size():
-			var key: String = AIMS[i]
-			var at := sc0 + Vector2(side * 66.0 * k, (float(i) - 1.0) * 38.0 * k)
-			list.append({"a": key, "c": _place(key, at), "r": 16.0 * k})
 	var ring := ["heavy", "guard", "skill"]
 	if String(p.get("cls2", "")) != "":
 		ring.append("skill2")
@@ -205,8 +203,6 @@ func _ready_to(a: String) -> bool:
 		return true
 	if a == "retreat":
 		return not bool(battle.get("busy"))
-	if a in AIMS:
-		return bool(battle.call("can_act", "strike"))
 	return bool(battle.call("can_act", a))
 
 # ---------------- input ----------------
@@ -214,6 +210,8 @@ func _input(ev: InputEvent) -> void:
 	if not visible or not _on():
 		if stick_id != -2:
 			_release()
+		if aim_id != -2:
+			_aim_end(false)
 		return
 	if ev is InputEventScreenTouch:
 		_touch(ev.index, ev.position, ev.pressed)
@@ -230,6 +228,10 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 		return
 	if not down:
 		held.erase(id)
+		if id == aim_id:
+			_aim_end(true)
+			get_viewport().set_input_as_handled()
+			return
 		if id == stick_id:
 			_release()
 			get_viewport().set_input_as_handled()
@@ -242,6 +244,15 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 	for b in buttons():
 		if pos.distance_to(b["c"]) <= float(b["r"]) + 8.0:
 			held[id] = String(b["a"])
+			if String(b["a"]) == "strike" and _can_aim():
+				# wait: a tap shoots at the chest, a hold or a slide aims
+				aim_id = id
+				aim_y0 = pos.y
+				aim_t0 = Time.get_ticks_msec()
+				aiming = false
+				pressed_t["strike"] = aim_t0
+				get_viewport().set_input_as_handled()
+				return
 			press(String(b["a"]))
 			get_viewport().set_input_as_handled()
 			return
@@ -255,6 +266,37 @@ func _drag(id: int, pos: Vector2) -> void:
 	if id == stick_id:
 		_set_knob(pos)
 		get_viewport().set_input_as_handled()
+	elif id == aim_id:
+		var dy := aim_y0 - pos.y
+		if not aiming and absf(dy) >= AIM_SLIDE:
+			_aim_start()
+		if aiming:
+			battle.call("aim_move", dy / (AIM_RANGE * _k()))
+		get_viewport().set_input_as_handled()
+
+## Hold-to-aim only for archers on the ground (in the air Strike is the air shot).
+func _can_aim() -> bool:
+	return not editing and battle != null and String(_pd().get("cls", "")) == "shooters" \
+		and not bool(battle.call("airborne"))
+
+func _aim_start() -> void:
+	aiming = true
+	battle.call("aim_hold", true)
+	Sfx.play("bow")
+
+## The finger left Strike: loose the aimed arrow, or a plain tap shot.
+func _aim_end(shoot: bool) -> void:
+	var was := aiming
+	aim_id = -2
+	aiming = false
+	if not shoot:
+		battle.call("aim_hold", false)
+		return
+	if was:
+		battle.call("aim_release")
+	else:
+		battle.call("set_aim", "chest")
+		press("strike")
 
 ## Editor: grab the control under the finger, move it while dragging, keep it on release.
 func _edit_touch(id: int, pos: Vector2, down: bool) -> void:
@@ -301,14 +343,6 @@ func press(a: String) -> void:
 		if _ready_to(a):
 			battle.emit_signal("retreat_pressed")
 		return
-	if a in AIMS:
-		# pick the spot, then loose at it
-		battle.call("set_aim", a.trim_prefix("aim_"))
-		if _ready_to(a):
-			battle.call("do_turn", "strike")
-		else:
-			Sfx.play("click")
-		return
 	if _ready_to(a):
 		battle.call("do_turn", a)
 	else:
@@ -316,6 +350,8 @@ func press(a: String) -> void:
 
 # ---------------- drawing ----------------
 func _process(_d: float) -> void:
+	if aim_id != -2 and not aiming and Time.get_ticks_msec() - aim_t0 >= AIM_HOLD_MS:
+		_aim_start()
 	if visible:
 		queue_redraw()
 
@@ -335,6 +371,7 @@ func _draw() -> void:
 			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
 			_gem(pc, 7.0, i < en, dim)
 	_draw_rest(bl, dim)
+	_draw_aim_gauge(bl, dim)
 
 func _draw_stick(dim: float) -> void:
 	var c := stick_pos()
@@ -372,7 +409,7 @@ func _draw_rest(bl: Array, dim: float) -> void:
 	# names last, so a neighbour's frame never covers them
 	for b in bl:
 		var act := String(b["a"])
-		if act == "retreat" or act == "potion" or act in AIMS:
+		if act == "retreat" or act == "potion":
 			continue
 		var fs := 13 if act == "strike" else 11
 		_text(b["c"] + Vector2(-60.0, float(b["r"]) + fs + 2.0), _label(act), fs, Color("#fff1cf"), dim * (1.0 if _ready_to(act) else 0.6))
@@ -417,9 +454,6 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		if not editing:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
-	if act in AIMS:
-		_draw_aim(act, c, r, alpha)
-		return
 	var big := act == "strike"
 	if act == "retreat":
 		# Yahya's gold pause coin is the whole button, no medallion around it
@@ -504,22 +538,30 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 
 ## An aim button: a small leather disc with a figure, its zone lit; the chosen
 ## aim wears a gold ring.
-func _draw_aim(act: String, c: Vector2, r: float, alpha: float) -> void:
-	var zone := act.trim_prefix("aim_")
-	var chosen := editing or battle == null or String(battle.call("aim_of")) == zone
-	if editing:
-		chosen = zone == "chest"
-	draw_circle(c + Vector2(0, 3), r + 1.5, Color(0, 0, 0, 0.35 * alpha))
-	if chosen:
-		draw_circle(c, r + 4.0, Color(1.0, 0.8, 0.25, 0.45 * alpha))
-	_rim(c, r, alpha)
-	_fill(c, r - 4.0, Color(0.22, 0.12, 0.06, alpha), Color(0.4, 0.24, 0.12, alpha))
-	var u := r / 16.0
-	var off := Color(0.95, 0.88, 0.72, 0.35 * alpha)
-	var on := Color(1.0, 0.42, 0.2, alpha) if chosen else Color(1.0, 0.85, 0.55, alpha)
-	# head, body, legs of a tiny figure
-	draw_circle(c + Vector2(0, -7.5) * u, 3.2 * u, on if zone == "head" else off)
-	draw_rect(Rect2(c + Vector2(-3.6, -3.6) * u, Vector2(7.2, 7.0) * u), on if zone == "chest" else off)
-	var lc := on if zone == "legs" else off
-	draw_line(c + Vector2(-2.0, 3.6) * u, c + Vector2(-2.6, 10.0) * u, lc, 2.4 * u)
-	draw_line(c + Vector2(2.0, 3.6) * u, c + Vector2(2.6, 10.0) * u, lc, 2.4 * u)
+## While aiming: a small gauge beside Strike, head at the top, legs at the
+## bottom, the knob where the line points (same colours as the aim line).
+func _draw_aim_gauge(bl: Array, dim: float) -> void:
+	if not aiming or bl.is_empty() or String(bl[0]["a"]) != "strike":
+		return
+	var k := _k()
+	var sc0: Vector2 = bl[0]["c"]
+	var side := -1.0 if bool(Data.ctrl.get("swap", false)) else 1.0
+	var gx := sc0.x + side * 60.0 * k
+	var h := 44.0 * k
+	var w := 7.0 * k
+	var zc := [Color("#ff5a3a"), Color("#ffd27a"), Color("#e8c07a")]
+	draw_rect(Rect2(gx - w * 0.5 - 2.0, sc0.y - h - 2.0, w + 4.0, h * 2.0 + 4.0), Color(0, 0, 0, 0.5 * dim))
+	var cut := 0.4  # battle.AIM_ZONE_V
+	var ys := [-1.0, -cut, cut, 1.0]
+	for i in 3:
+		var y0: float = sc0.y + float(ys[i]) * h
+		var y1: float = sc0.y + float(ys[i + 1]) * h
+		var cc: Color = zc[i]
+		cc.a = 0.55 * dim
+		draw_rect(Rect2(gx - w * 0.5, y0, w, y1 - y0), cc)
+	var v := float(battle.get("aim_v"))
+	var ky := sc0.y - v * h
+	var zi := 0 if v > cut else (2 if v < -cut else 1)
+	draw_circle(Vector2(gx, ky), w * 0.95 + 2.0, Color(0, 0, 0, 0.6 * dim))
+	draw_circle(Vector2(gx, ky), w * 0.95, zc[zi])
+	draw_circle(Vector2(gx, ky), w * 0.4, Color(1, 1, 1, 0.9 * dim))

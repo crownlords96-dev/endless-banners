@@ -983,6 +983,9 @@ const LOOK_MAX := 0.5
 ## Headshot (archer aim, Dec 17): the head snaps back by this angle (- = chin
 ## up), set by battle and easing back to 0.
 var head_kick := 0.0
+## Hold-to-aim (Dec 18): both bow arms turn by this angle (+ = down, as the
+## rig faces right) so the drawn bow points where the archer aims.
+var bow_tilt := 0.0
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1498,6 +1501,10 @@ func _place(dx: float, lift: float) -> void:
 		ang["head"] = float(ang["head"]) + head_kick
 		if ang.has("torso"):
 			ang["torso"] = float(ang["torso"]) + head_kick * 0.25
+	if bow_tilt != 0.0 and kind == "bow":
+		for n in ["uarm_f", "uarm_b"]:
+			if ang.has(n):
+				ang[n] = float(ang[n]) + bow_tilt
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if _flat:

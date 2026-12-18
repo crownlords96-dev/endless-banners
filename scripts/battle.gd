@@ -138,6 +138,7 @@ func _ready() -> void:
 		_draw_gfx(gfx_front, false)
 		_draw_anims(gfx_front)
 		_draw_jump_streaks(gfx_front)
+		_draw_aim_line(gfx_front)
 		wounds.draw_front(gfx_front))
 	wounds = Wounds.new(self)
 	add_child(gfx_front)
@@ -1127,6 +1128,7 @@ func _aim_head(u: Dictionary, other: Dictionary, s: Puppet, delta: float) -> voi
 	# a headshot snaps the head back, then it eases forward again
 	var hs := t - float(u.get("hs_t", -100.0))
 	rg.set("head_kick", -HEAD_KICK * pow(1.0 - hs / 0.55, 2.0) if hs >= 0.0 and hs < 0.55 else 0.0)
+	_aim_pose(u, other, rg, delta)
 	_sync_stuck(u, s)
 
 ## The opening shot: 1 - OPEN_PULL at its start, easing in to 1 (normal).
@@ -1823,7 +1825,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		var step := clampf(gap - reach * 0.85, 0.0, 8.0 * sc)
 		if step > 0.0:
 			_move_to(a, Vector2(float(a["x"]) + dir * step, float(a["y"])), 0.1)
-	# archers aim (Yahya, Dec 17): head, chest or legs, picked with the aim buttons
+	# archers aim (Yahya, Dec 17/18): head, chest or legs, picked by holding Strike
 	var zone := "chest"
 	var aimed: bool = c == "shooters" and (act == "strike" or act == "heavy")
 	if aimed:
@@ -1853,8 +1855,15 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 		elif c == "shooters":
 			# draw and loose (Rig bow shot: the string leaves the hand at k 0.6)
 			a["ld"] = 0.0
-			a["lunge"] = t
-			await _wait(0.34 * 0.6)
+			a["ldur"] = 0.34
+			if bool(a.get("drawn", false)):
+				# hold-to-aim already holds the drawn bow: loose at once
+				a.erase("drawn")
+				a["lunge"] = t - 0.34 * 0.6
+				a["aim_keep"] = t + 0.3
+			else:
+				a["lunge"] = t
+				await _wait(0.34 * 0.6)
 			pa = _upos(a)
 			pt = _upos(tg)
 			var ar := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": _zone_pt(tg, zone) if act == "strike" else Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22}
@@ -3215,9 +3224,8 @@ func _charge_draw(a: Dictionary, tg: Dictionary) -> float:
 	return chg
 
 # ---------------- archer aim (Yahya, Dec 17) ----------------
-## Shooters pick head, chest or legs with the three aim buttons (battle_pad
-## "aim_head" / "aim_chest" / "aim_legs"); Strike and the charged shot fly
-## there. Head: more damage, the head snaps back and he staggers (HEADSHOT).
+## Shooters pick head, chest or legs by holding Strike and sliding up or
+## down (hold-to-aim below); Strike and the charged shot fly there. Head: more damage, the head snaps back and he staggers (HEADSHOT).
 ## Legs: less damage but he walks slower for a while. Foe archers aim too.
 ## Every arrow that lands stays stuck in the body (at most STUCK_MAX) and
 ## falls with him, until the duel ends.
@@ -3238,6 +3246,117 @@ func set_aim(z: String) -> void:
 func aim_of() -> String:
 	return String(p.get("aim", "chest")) if not p.is_empty() else "chest"
 
+# ---- hold-to-aim (Yahya, Dec 18) ----
+## Hold Strike, slide the finger up or down: the archer keeps the bow drawn and
+## raises or lowers it, a dashed line shows where the arrow lands on the foe
+## (head, chest or legs); letting go looses it there. A short tap is a plain
+## chest shot (battle_pad decides which).
+const AIM_ZONE_V := 0.4    # past this up = head, past it down = legs
+const AIM_TILT_MAX := 0.7
+var aim_on := false
+var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
+
+func aim_hold(on: bool) -> void:
+	if p.is_empty() or String(p["cls"]) != "shooters":
+		return
+	if on and not aim_on:
+		aim_on = true
+		aim_v = 0.0
+	elif not on:
+		aim_on = false
+
+func aim_move(v: float) -> void:
+	aim_v = clampf(v, -1.0, 1.0)
+
+func aim_zone() -> String:
+	return "head" if aim_v > AIM_ZONE_V else ("legs" if aim_v < -AIM_ZONE_V else "chest")
+
+## Let go: loose at the zone the line points to (or just lower the bow).
+func aim_release() -> void:
+	if not aim_on:
+		return
+	aim_on = false
+	set_aim(aim_zone())
+	if can_act("strike") and not airborne():
+		p["drawn"] = true
+		do_turn("strike")
+	else:
+		Sfx.play("click")
+
+func _aiming() -> bool:
+	return aim_on and not p.is_empty() and int(p["hp"]) > 0 and not e.is_empty() and int(e["hp"]) > 0 and not over
+
+## Where the aim line ends on tg: legs (v -1), chest (0), head (+1), in between.
+func _aim_target(tg: Dictionary, v: float) -> Vector2:
+	var pts := {}
+	for z in ZONES:
+		var pt := _upos(tg)
+		var zp := _zone_part(tg, z, false)
+		if zp.is_empty():
+			var up := {"head": 26.0, "chest": 14.0, "legs": 5.0}
+			pts[z] = Vector2(pt.x, pt.y - float(up[z]) * pt.z)
+		else:
+			pts[z] = _part_xf(tg, String(zp[0])) * (zp[1] as Vector2)
+	if v >= 0.0:
+		return (pts["chest"] as Vector2).lerp(pts["head"], v)
+	return (pts["chest"] as Vector2).lerp(pts["legs"], -v)
+
+## While aiming: hold the full draw and turn the bow arms toward the aim point.
+func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
+	if not ("bow_tilt" in rg):
+		return
+	var want := 0.0
+	if u["side"] == "p":
+		if _aiming():
+			if not busy:
+				u["ld"] = 0.0
+				u["ldur"] = 0.34
+				u["lunge"] = t - 0.34 * 0.5   # the full draw, held
+			var from := _tip(u)
+			var to := _aim_target(other, aim_v)
+			want = clampf(atan2(to.y - from.y, maxf(absf(to.x - from.x), 8.0)), -AIM_TILT_MAX, AIM_TILT_MAX)
+			u["tilt_w"] = want
+		elif t < float(u.get("aim_keep", -100.0)):
+			want = float(u.get("tilt_w", 0.0))   # stay on target through the loose
+	var k := 1.0 - exp(-minf(delta, 0.05) * 14.0)
+	rg.set("bow_tilt", lerpf(float(rg.get("bow_tilt")), want, k))
+
+## The dashed aim line, from the bow to where the arrow will land.
+func _draw_aim_line(cv: CanvasItem) -> void:
+	if not _aiming():
+		return
+	var from := _tip(p)
+	var to := _aim_target(e, aim_v)
+	var z := aim_zone()
+	var col: Color = {"head": Color("#ff5a3a"), "chest": Color("#ffd27a"), "legs": Color("#e8c07a")}[z]
+	var sc := _upos(p).z
+	var d := to - from
+	var n := d.length()
+	if n < 2.0:
+		return
+	var u := d / n
+	var dash := 6.0 * sc
+	var gap := 4.0 * sc
+	var off := fmod(t * 30.0 * sc, dash + gap)   # the dashes crawl toward the foe
+	var a0 := off - (dash + gap)
+	while a0 < n:
+		var s0 := maxf(a0, 0.0)
+		var s1 := minf(a0 + dash, n)
+		if s1 > s0:
+			cv.draw_line(from + u * s0, from + u * s1, Color(0, 0, 0, 0.45), 3.0 * sc)
+			cv.draw_line(from + u * s0, from + u * s1, col, 1.5 * sc)
+		a0 += dash + gap
+	var pulse := 0.5 + 0.5 * sin(t * 10.0)
+	cv.draw_arc(to, (4.0 + pulse) * sc, 0.0, TAU, 20, col, 1.5 * sc)
+	cv.draw_circle(to, 1.5 * sc, col)
+	if font != null:
+		var word: String = {"head": "HEAD", "chest": "CHEST", "legs": "LEGS"}[z]
+		var fs := int(round(4.5 * sc * _fk()))
+		var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := to + Vector2(-w * 0.5, -8.0 * sc)
+		cv.draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
+		cv.draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
 func _leg_slow(u: Dictionary) -> float:
 	return LEG_SLOW if t < float(u.get("leg_t", -100.0)) else 1.0
 
@@ -3245,7 +3364,7 @@ func _puppet_of(u: Dictionary) -> Puppet:
 	return spr_p if String(u["side"]) == "p" else spr_e
 
 ## The part of u's rig a zone hits, and the point in it ([name, local pt]), or [].
-func _zone_part(u: Dictionary, zone: String) -> Array:
+func _zone_part(u: Dictionary, zone: String, jit := true) -> Array:
 	var s := _puppet_of(u)
 	if s == null or not s.has_rig() or s.view == null:
 		return []
@@ -3254,12 +3373,12 @@ func _zone_part(u: Dictionary, zone: String) -> Array:
 		return []
 	var zp: Array = ZONE_PART.get(zone, ZONE_PART["chest"])
 	var n := String(zp[0])
-	if zone == "legs" and randf() < 0.5 and rig.parts.has("shin_f"):
+	if jit and zone == "legs" and randf() < 0.5 and rig.parts.has("shin_f"):
 		n = "shin_f"
 	if not rig.parts.has(n):
 		return []
 	var full: Rect2 = rig.part_rect(n)
-	var fr: Vector2 = zp[1] + Vector2(randf_range(-0.18, 0.18), randf_range(-0.12, 0.12))
+	var fr: Vector2 = zp[1] + (Vector2(randf_range(-0.18, 0.18), randf_range(-0.12, 0.12)) if jit else Vector2.ZERO)
 	return [n, Vector2(full.size.x * fr.x, full.size.y * fr.y) - (rig.parts[n]["pivot"] as Vector2)]
 
 ## Field transform of a rig part's local space.
