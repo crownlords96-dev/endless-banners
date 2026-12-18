@@ -45,7 +45,15 @@ const C := {
 	"china": {"water": [300, 360, 380, 40], "mover": {"y": 372, "s": 0.5, "speed": 6.0, "fps": 3.0, "layer": "mid"}},
 	"japan": {"particles": 18, "wind": 1},
 	"korea": {"water": [330, 365, 300, 35], "mover": {"y": 370, "s": 0.5, "speed": 6.0, "fps": 2.0, "layer": "mid"}},
-	"sparta": {},
+	"sparta": {"sky_y": -24, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
+		"fx": [
+			{"a": "flag", "x": 263, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 757, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 140, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 820, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+			{"a": "mover", "x": 893, "y": 392, "s": 0.8, "fps": 6.0, "layer": "near"},
+		],
+		"water": [], "mover": {}},
 }
 
 static func of(civ: String) -> Dictionary:
