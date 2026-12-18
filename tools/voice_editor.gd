@@ -259,7 +259,7 @@ func _attach(key: String, src: String) -> void:
 		if e != ext and FileAccess.file_exists(old):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(old))
 	var dest := "%s/%s.%s" % [dir, key, ext]
-	var f := FileAccess.open(dest, FileAccess.WRITE)
+	var f := EditIO.open_write(dest)
 	if f == null:
 		note.text = "Could not write " + dest
 		return
@@ -371,7 +371,7 @@ func _spin(g: GridContainer, t: String, v: float, lo: float, hi: float, step: fl
 	g.add_child(s)
 
 func _file(cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Voice recordings"])

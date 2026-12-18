@@ -97,6 +97,8 @@ static func text(page: String, key: String, def: String) -> String:
 
 ## A picture from the game or one the Rig Editor just copied in (not imported yet).
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if ResourceLoader.exists(path):

@@ -533,7 +533,7 @@ func _layer_row(v: VBoxContainer, li: int, l: Array) -> void:
 	th.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	th.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if FileAccess.file_exists(p):
-		var im := Image.load_from_file(ProjectSettings.globalize_path(p))
+		var im := EditIO.image(p)
 		if im != null and not im.is_empty():
 			th.texture = ImageTexture.create_from_image(im)
 	h.add_child(th)
@@ -956,7 +956,7 @@ func _frames_of(nm: String) -> int:
 func _strip_size(nm: String) -> Vector2:
 	var p := "%s/%s/%s_0.png" % [BASE, cur, nm]
 	if FileAccess.file_exists(p):
-		var im := Image.load_from_file(ProjectSettings.globalize_path(p))
+		var im := EditIO.image(p)
 		if im != null and not im.is_empty():
 			var s := 24.0 / maxf(1.0, float(im.get_height()))
 			return (Vector2(im.get_size()) * s).round()
@@ -1347,7 +1347,7 @@ func _read(src: String) -> Image:
 
 func _write(im: Image, dest: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dest.get_base_dir()))
-	if im.save_png(ProjectSettings.globalize_path(dest)) != OK:
+	if im.save_png(EditIO.fs_w(dest)) != OK:
 		note.text = "Could not write " + dest
 		return false
 	return true
@@ -1452,7 +1452,7 @@ func _num(row: Control, t: String, v: float, lo: float, hi: float, step: float, 
 
 
 func _file(cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])

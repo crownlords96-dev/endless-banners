@@ -73,7 +73,9 @@ func _process(_dt: float) -> void:
 		_scene = now
 		var ed := in_editor()
 		open_btn.visible = not ed
-		bar.visible = ed
+		# the editor has its own Back to game / Send to Claude buttons in its side
+		# panels; a bar over the middle would cover the pages' own top rows
+		bar.visible = false
 		if ed:
 			# the browser canvas has the screen's real pixels: draw the editor at the
 			# screen's scale so it is not tiny on the iPad

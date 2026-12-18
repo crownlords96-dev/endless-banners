@@ -88,6 +88,12 @@ func _ready() -> void:
 	box.custom_minimum_size = Vector2(200, 0)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lscroll.add_child(box)
+	if EditIO.web():  # the iPad: back to the game (it reads what was saved here)
+		var back := Button.new()
+		back.text = "< Back to game"
+		back.custom_minimum_size.y = 40
+		back.pressed.connect(func(): WebTools.back_to_game())
+		box.add_child(back)
 	_lbl(box, "Character")
 	var ids: Array = RigData.RIGS.keys()
 	ids.sort()
@@ -143,7 +149,7 @@ func _ready() -> void:
 		if _blocked() or sel == "":
 			status_note("Click the part to replace first.")
 			return
-		var d := FileDialog.new()
+		var d = EditIO.file_dialog()
 		d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		d.access = FileDialog.ACCESS_FILESYSTEM
 		d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
@@ -1082,6 +1088,11 @@ func _swap_pair() -> void:
 
 ## run a tools/*.py step on this rig, then reimport and reopen the editor on it
 func _run_tool(script: String, args: Array) -> void:
+	if EditIO.web():
+		# no Python in the browser: the step and its picture go to Claude
+		EditIO.queue_tool(script, args)
+		status_note("Saved for Claude to finish (%s). Press Send to Claude." % script.get_basename())
+		return
 	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
 	if not FileAccess.file_exists(py):
 		py = "python"
@@ -1274,7 +1285,7 @@ static func civs() -> Array:
 func _pick_picture(done: Callable) -> void:
 	if _blocked():
 		return
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])

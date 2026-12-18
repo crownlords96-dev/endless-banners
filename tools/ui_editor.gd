@@ -547,7 +547,7 @@ func _file_btn(r: Control, label: String, filters: Array, k: String, suffix: Str
 
 ## Copy a picked file into the game and point the field at it.
 func _upload(filters: Array, k: String, suffix: String) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(filters)
@@ -557,7 +557,7 @@ func _upload(filters: Array, k: String, suffix: String) -> void:
 		var dir := SND_DIR if k == "snd" else PIC_DIR
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 		var dst := "%s/%s_%s%s.%s" % [dir, page, key.to_lower().validate_filename().replace(" ", "_"), suffix, ext]
-		var err := DirAccess.copy_absolute(path, ProjectSettings.globalize_path(dst))
+		var err := DirAccess.copy_absolute(path, EditIO.fs_w(dst))
 		if err != OK:
 			note.text = "Could not copy the file (%d)." % err
 			return
@@ -739,6 +739,9 @@ func _try_press() -> void:
 
 func _try_game() -> void:
 	_save()
+	if EditIO.web():  # the browser: back to the game (it reads the saved buttons)
+		WebTools.back_to_game()
+		return
 	var args := ["--path", ProjectSettings.globalize_path("res://"), "--", "--ui-try"]
 	if page == "settings":
 		args.append("settings")

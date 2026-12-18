@@ -92,6 +92,8 @@ static func text(p: String, key: String, def: String) -> String:
 ## A picture by res:// path: imported when Godot has seen it, read straight from
 ## the file otherwise (a picture just added in the Rig Editor). null when missing.
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if _tex.has(path):
@@ -110,6 +112,8 @@ static func tex(path: String) -> Texture2D:
 static func stream(path: String) -> AudioStream:
 	if path == "":
 		return null
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.sound(path)
 	if ResourceLoader.exists(path):
 		return load(path)
 	if not FileAccess.file_exists(path):

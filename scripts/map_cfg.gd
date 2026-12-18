@@ -105,6 +105,8 @@ static func point_of_stage(m: Dictionary, local: int) -> Dictionary:
 
 ## A picture: the imported one, or straight from the file (just added in the editor).
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if _tex.has(path):

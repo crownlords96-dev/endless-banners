@@ -190,10 +190,12 @@ static func forget(id: String) -> void:
 			_cache.erase(k)
 
 static func _exists(p: String) -> bool:
-	return ResourceLoader.exists(p) or FileAccess.file_exists(p)
+	return EditIO.has_override(p) or ResourceLoader.exists(p) or FileAccess.file_exists(p)
 
 ## A picture: the imported one, or read from the file (just added in the editor).
 static func _load_any(p: String) -> Texture2D:
+	if EditIO.has_override(p):  # saved in the iPad editor (web build)
+		return EditIO.tex(p)
 	if not prefer_files and ResourceLoader.exists(p):
 		return load(p)
 	if FileAccess.file_exists(p):

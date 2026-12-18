@@ -62,6 +62,8 @@ static func line(w: String, key: String) -> Dictionary:
 static func stream(path: String) -> AudioStream:
 	if path == "":
 		return null
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.sound(path)
 	if ResourceLoader.exists(path):
 		var r = load(path)
 		if r is AudioStream:
