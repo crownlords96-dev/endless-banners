@@ -45,6 +45,15 @@ var card: VBoxContainer
 var stage_lbl: Label
 var speaker := ""
 var _old_modal: Control = null
+var amb: AudioStreamPlayer      # the place's own ambience loop (wind, water...)
+var _blip_n := 0                # characters typed since the last text blip
+var _blip_at := 0.0
+
+## Higgsfield sounds of the story scenes, all optional (res://assets/sfx/story/):
+## amb_<place>.ogg loops under the scene; <name>_1..3.ogg are takes of one event sound.
+const SND_DIR := "res://assets/sfx/story/"
+const SND_DB := {"blip": -14.0, "page": -8.0, "card": -4.0, "win": -2.0}
+const AMB_DB := -10.0
 
 static func make(m: Node, st: int, which := "lines") -> Node:
 	var s = load("res://scripts/story_scene.gd").new()
@@ -123,6 +132,8 @@ func _ready() -> void:
 		return
 	mark(stage, part)
 	Data.save_game()
+	if part == "win":
+		_snd("win")
 
 func _vs() -> Vector2:
 	return root.get_viewport_rect().size
@@ -138,6 +149,7 @@ func _build() -> void:
 	bg = StoryBg.new()
 	bg.setup(bid)
 	root.add_child(bg)
+	_ambience(bid)
 	# characters: the back row first so the front row stands over it
 	var left: Array = sc.get("left", [])
 	var right: Array = sc.get("right", [])
@@ -304,7 +316,35 @@ func _dialog() -> void:
 	box.visible = false
 	ribbon.visible = false
 
+# ---------------- sounds ----------------
+func _ambience(place: String) -> void:
+	var path := SND_DIR + "amb_%s.ogg" % place
+	if not Data.sound_on or not ResourceLoader.exists(path):
+		return
+	var st = load(path)
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	amb = AudioStreamPlayer.new()
+	amb.stream = st
+	amb.volume_db = -40.0
+	add_child(amb)
+	amb.play()
+	create_tween().tween_property(amb, "volume_db", AMB_DB, 1.2)
+
+## One take of a story event sound; false when there is none.
+func _snd(name: String) -> bool:
+	var arr: Array = []
+	for v in 3:
+		var path := SND_DIR + "%s_%d.ogg" % [name, v + 1]
+		if ResourceLoader.exists(path):
+			arr.append(path)
+	if arr.is_empty():
+		return false
+	Sfx.play_stream(load(String(arr.pick_random())), float(SND_DB.get(name, 0.0)))
+	return true
+
 func _chapter_card(ch: int) -> void:
+	_snd("card")
 	var c: Dictionary = StoryData.CHAPTERS[ch]
 	card = VBoxContainer.new()
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -393,7 +433,9 @@ func _next() -> void:
 		tw.tween_property(p2, "position:y", y0, 0.16)
 	_voice()
 	_layout()
-	Sfx.play("click")
+	_blip_n = 0
+	if not _snd("page"):
+		Sfx.play("click")
 
 func _voice() -> void:
 	if Sfx.voice_player != null:
@@ -441,7 +483,14 @@ func _process(delta: float) -> void:
 	if box.visible and text_lbl.visible_ratio < 1.0:
 		typing += delta
 		var n := maxi(1, text_lbl.get_total_character_count())
+		var before := int(text_lbl.visible_ratio * n)
 		text_lbl.visible_ratio = minf(1.0, typing * CPS / n)
+		# a soft blip every few letters while the line types out
+		_blip_n += maxi(0, int(text_lbl.visible_ratio * n) - before)
+		if _blip_n >= 3 and t - _blip_at > 0.07:
+			_blip_n = 0
+			_blip_at = t
+			_snd("blip")
 	hint_lbl.modulate.a = 0.5 + 0.5 * sin(t * 4.0) if text_lbl.visible_ratio >= 1.0 else 0.0
 
 func _finish() -> void:
@@ -452,6 +501,8 @@ func _finish() -> void:
 		ButtonFx.modal = _old_modal
 	if Sfx.voice_player != null:
 		Sfx.voice_player.stop()
+	if amb != null:
+		create_tween().tween_property(amb, "volume_db", -40.0, 0.35)
 	if fade == null:
 		done.emit()
 		queue_free()
