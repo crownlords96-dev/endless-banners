@@ -41,7 +41,9 @@ var rig_wpn: Texture2D
 ## where the body is PIX_H pixels tall, then shown at the usual size with
 ## hard pixels and a dark outline, so the units read as pixel art next to
 ## the painted backgrounds (about 2 unit pixels per background pixel).
-static var pixel := true
+## Free pixel (Yahya, Dec 18): off, so rigs draw straight at full resolution
+## with smooth motion. Set true to bring the old pixel look back.
+static var pixel := false
 const PIX_H := 165.0
 const VP := Vector2i(512, 320)
 const FEET := Vector2(256.0, 250.0)

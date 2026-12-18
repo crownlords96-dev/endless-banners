@@ -11,7 +11,7 @@ const PRI := Color("#c7aefc")
 var F_BODY: Font
 var F_HEAD: Font
 var F_HEAD_B: Font
-var F_HEAD_S: Font  # Jersey 10: the small sizes of F_HEAD_B (same family, crisp at 20)
+var F_HEAD_S: Font  # Alegreya Sans Bold: small button text, where Cinzel gets too thin
 
 var hub: Node2D
 # Yahya: the stage banner shows only when the game starts, then rolls up after 4 s
@@ -79,12 +79,12 @@ var social: RefCounted  # social_ui.gd: chat and profile screens
 const SOCIAL_PANELS := ["chat", "dm", "player", "profile", "cloud"]
 
 func _ready() -> void:
-	F_BODY = load("res://assets/fonts/pixelify.woff2")
-	F_HEAD = load("res://assets/fonts/silkscreen.woff2")
-	F_HEAD_B = _pixel_font("res://assets/fonts/jersey15.ttf")
-	F_HEAD_S = _pixel_font("res://assets/fonts/jersey10.ttf")
-	# Jersey 15 (buttons and titles) is drawn smaller than Silkscreen at the
-	# same size: every control that uses it gets its size scaled once
+	F_BODY = load("res://assets/fonts/alegreya_sans_medium.ttf")
+	F_HEAD = load("res://assets/fonts/cinzel_bold.tres")
+	F_HEAD_B = load("res://assets/fonts/cinzel_bold.tres")
+	F_HEAD_S = load("res://assets/fonts/alegreya_sans_bold.ttf")
+	# free pixel (Yahya, Dec 18): Cinzel for titles and buttons, Alegreya Sans
+	# for the rest; every control that uses F_HEAD_B gets its size fitted once
 	get_tree().node_added.connect(_scale_head_font)
 	hub = load("res://scripts/hub.gd").new()
 	add_child(hub)
@@ -282,18 +282,9 @@ func _blur_material() -> ShaderMaterial:
 	m.shader = sh
 	return m
 
-## Jersey 15 at Silkscreen's sizes reads small: scale the font size of every
-## Label / Button that ends up using F_HEAD_B, once per control.
-const HEAD_K := 1.45
-
-## Pixel fonts stay crisp only at whole multiples of their pixel grid:
-## Jersey 15 at 30 / 45 / 60 for titles, Jersey 10 at 20 for everything smaller.
-func _pixel_font(path: String) -> FontFile:
-	var f := (load(path) as FontFile).duplicate() as FontFile
-	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	f.hinting = TextServer.HINTING_NONE
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	return f
+## Cinzel (titles, buttons) set at the old pixel font's sizes reads a little
+## small: scale the font size of every Label / Button using F_HEAD_B, once.
+const HEAD_K := 1.1
 
 func _scale_head_font(n: Node) -> void:
 	if not (n is Label or n is Button):
@@ -313,11 +304,12 @@ func _scale_head_now(n: Variant) -> void:
 		return
 	c.set_meta("hs", true)
 	var want := c.get_theme_font_size("font_size") * HEAD_K
-	if want < 24.0:
+	if want < 20.0:
+		# small text in Alegreya Sans Bold: Cinzel's thin strokes fade out there
 		c.add_theme_font_override("font", F_HEAD_S)
-		c.add_theme_font_size_override("font_size", 20)
+		c.add_theme_font_size_override("font_size", roundi(want * 1.1))
 	else:
-		c.add_theme_font_size_override("font_size", 30 if want < 38.0 else (45 if want < 52.0 else 60))
+		c.add_theme_font_size_override("font_size", roundi(want))
 
 func _theme() -> Theme:
 	var th := Theme.new()
@@ -424,7 +416,7 @@ func money(kind: String, text: String, size := 16, col := Color("#ffd979"), font
 	h.add_theme_constant_override("separation", 4)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := img(Store.GEM_ICON if kind == "gems" else Store.GOLD_ICON, size * 1.25)
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(t)
 	var l := lbl(text, size, col, font, false)
@@ -437,7 +429,7 @@ func head_icon(text: String, icon: String, size := 22) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	var t := img(icon, 40)
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(t)
 	var l := head(text, size)
@@ -502,7 +494,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("pressed", _repair_plate("_pressed", pl))
 		b.add_theme_stylebox_override("disabled", _repair_plate("_off", pl))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(k, Color("#f6dfa8"))
 		b.add_theme_color_override("font_disabled_color", Color("#c9c9c9"))
@@ -522,7 +514,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		b.add_theme_stylebox_override("hover", wh)
 		b.add_theme_stylebox_override("pressed", wp)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(k, Color("#fbe9c4"))
 		b.add_theme_color_override("font_outline_color", Color("#3a1f0c"))
@@ -581,7 +573,7 @@ func _win_skin(b: Button, w: String) -> void:
 	b.add_theme_stylebox_override("hover_pressed", pr)
 	b.add_theme_stylebox_override("disabled", off)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, cap * 2 + 56)
 	# light words with a dark outline read on every plate
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
@@ -887,7 +879,7 @@ func _build_ui() -> void:
 	win_x = Button.new()
 	win_x.custom_minimum_size = Vector2(40, 40)
 	win_x.size = Vector2(40, 40)
-	win_x.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	win_x.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	win_x.visible = false
 	_x_style(win_x)
 	win_x.pressed.connect(_on_btn.bind(close_win))
@@ -1606,7 +1598,7 @@ func render_hud() -> void:
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bt := TextureRect.new()
 	bt.texture = tex("res://assets/art/ui/stage_banner.png")
-	bt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bt.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bt.stretch_mode = TextureRect.STRETCH_SCALE
 	bt.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2019,7 +2011,7 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	st.content_margin_top = 23
 	st.content_margin_bottom = 23
 	pc.add_theme_stylebox_override("panel", st)
-	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var tl := lbl(text, 13, Color("#4a2410"), null, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var maxw := _toast_max_w()
@@ -2476,7 +2468,7 @@ func v_title() -> void:
 	items.append(["Settings", v_settings])
 	for it in items:
 		var b := btn(String(it[0]), it[1], "gold")
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		b.custom_minimum_size.x = 0
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
@@ -2650,7 +2642,7 @@ func _glass_card(min_size: Vector2) -> Control:
 func _big_btn(title: String, sub: String, cb: Callable) -> Button:
 	var b := btn("", cb, "gold")
 	b.custom_minimum_size = Vector2(0, 64)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2676,7 +2668,7 @@ func _round_icon(kind: String, cb: Callable) -> TextureButton:
 	b.focus_mode = Control.FOCUS_NONE
 	b.ignore_texture_size = true
 	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.texture_normal = tex("res://assets/icons/round_%s.png" % kind)
 	b.texture_pressed = tex("res://assets/icons/round_%s_p.png" % kind)
 	b.draw.connect(_draw_dot.bind(b))
@@ -3076,7 +3068,7 @@ func _cr_title(text: String) -> void:
 ## Yahya: creation buttons use his gold plate (same as the title menu) with its shine.
 func _cr_btn(text: String, cb: Callable) -> Button:
 	var b := btn(text, cb, "gold")
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.custom_minimum_size = Vector2(maxf(124.0, 30.0 + 11.0 * text.length()), 46)
 	return b
 
@@ -3574,8 +3566,14 @@ func _pick_card(sz: Vector2, pic: Texture2D, fig: Control, name: String, civ: St
 	card.add_child(v)
 	var word := name.to_upper()
 	var fs := 20
-	while fs > 10 and F_HEAD_S != null and F_HEAD_S.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > pr.size.x:
+	while fs > 11 and F_HEAD_S != null and F_HEAD_S.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > pr.size.x:
 		fs -= 1
+	# a long name (Antarah Ibn Shaddad) in capitals is too wide for the smooth
+	# font: write it as it is spelled, which is narrower, a little smaller
+	if F_HEAD_S != null and F_HEAD_S.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > pr.size.x:
+		word = name
+		while fs > 8 and F_HEAD_S.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > pr.size.x:
+			fs -= 1
 	var t := lbl(word, fs, GOLD if on else Color("#f3e6c4"), F_HEAD_S, false)
 	t.set_meta("hs", true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3859,7 +3857,7 @@ func _cr_class() -> void:
 		var b := Button.new()
 		# Yahya's Gemini class medallions (same as the store chips, tools/cut_class_icons.py)
 		b.icon = tex("res://assets/icons/%s.png" % k)
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		b.text = Data.CL[k]["n"].to_upper()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 84)
@@ -3898,7 +3896,7 @@ func _stat_chip(icon: String, bb: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	var ic := img("res://assets/icons/stat_%s.png" % icon, 24)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ic)
 	var t := rt(bb, 15)
@@ -3955,7 +3953,7 @@ func _weapon_carousel(cb: Callable) -> void:
 	stage.add_theme_stylebox_override("panel", sb("#%s" % col.darkened(0.8).to_html(false), "#f2b03a", 2, 10))
 	stage.custom_minimum_size = Vector2(150, 176) if land() else Vector2(180, 210)
 	var ic := img(Data.arm_icon(w), 0)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if land():
 		ic.custom_minimum_size = Vector2(140, 166) if not square else Vector2(140, 140)
 	else:
@@ -4007,7 +4005,7 @@ func _weapon_carousel(cb: Callable) -> void:
 		t.custom_minimum_size = Vector2.ZERO
 		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		t.offset_left = 3; t.offset_right = -3; t.offset_top = 3; t.offset_bottom = -3
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if not on:
 			t.modulate = Color(0.75, 0.75, 0.8)
 		b.add_child(t)
@@ -4367,7 +4365,7 @@ func v_bag() -> void:
 			e.custom_minimum_size = Vector2(58, 58)
 			e.add_theme_stylebox_override("panel", sb("#141821", "#3a3f4e", 2, 8))
 			var ic := img("res://assets/icons/%s.png" % slot_icon[k], 36)
-			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			ic.modulate = Color(1, 1, 1, 0.22)
 			e.add_child(ic)
 			col.add_child(e)
@@ -4536,7 +4534,7 @@ func _sword_picker(lvl: int, cb: Callable, cls := "", title := "") -> void:
 		ic.custom_minimum_size = Vector2.ZERO
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ic.offset_left = 4; ic.offset_right = -4; ic.offset_top = 5; ic.offset_bottom = -5
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if not owned:
 			ic.modulate = Color(0.3, 0.3, 0.36)
 		elif not on:
@@ -4604,7 +4602,7 @@ func _sword_card(w: Dictionary, lvl: int, compact := false) -> Control:
 	if not compact:
 		var ic := img(Data.arm_icon(w), 150)
 		ic.custom_minimum_size = Vector2(52, 150)
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		hb.add_child(ic)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4764,7 +4762,7 @@ func v_armory() -> void:
 		ic.custom_minimum_size = Vector2.ZERO
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ic.offset_left = 6; ic.offset_right = -6; ic.offset_top = 5; ic.offset_bottom = -5
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		var owned: bool = Data.arm_owned(id)
 		if not owned:
 			ic.modulate = Color(0.35, 0.36, 0.4, 0.8)
@@ -5194,7 +5192,7 @@ func _smith_frame_cell(c: Button, it: Dictionary) -> void:
 		st.modulate_color = Color(1.0, 0.72, 0.6)   # Ancient Legendary: a redder gold
 	for stn in ["normal", "hover", "pressed", "focus"]:
 		c.add_theme_stylebox_override(stn, st)
-	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if sel == str(it["id"]):
 		var ring := Panel.new()
 		ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -5304,7 +5302,7 @@ func _smith_stage(f: Dictionary) -> Control:
 		fr.texture = at
 		fr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		fr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		fr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		fr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		st.add_child(fr)
 		st.resized.connect(func():
@@ -5335,7 +5333,7 @@ func _smith_stage(f: Dictionary) -> Control:
 		ir.texture = tex(Data.icon_path(it))
 		ir.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ir.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ir.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ir.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		ir.size = Vector2(130, 130)
 		ir.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		st.add_child(ir)
@@ -5430,7 +5428,7 @@ func _seg_tabs(tabs_def: Array, cur: String, cb: Callable, art := "") -> Control
 			tx.set_content_margin_all(4)
 			st = tx
 			b.custom_minimum_size = Vector2(0, 44)
-			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 				b.add_theme_color_override(fc, Color("#3b1d05") if on else Color("#f3e3c0"))
 		for stn in ["normal", "hover", "pressed", "focus"]:
@@ -5439,7 +5437,7 @@ func _seg_tabs(tabs_def: Array, cur: String, cb: Callable, art := "") -> Control
 			b.icon = tex(String(tb[2]))
 			b.expand_icon = false
 			b.add_theme_constant_override("icon_max_width", 26)
-			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if String(tb[0]) == "repair" and _smith_alert():
 			_badge(b)
 		b.pressed.connect(_tap_ok.bind(cb.bind(String(tb[0]))))
@@ -5537,7 +5535,7 @@ func _whet_btn(id: String) -> Control:
 	cst.content_margin_top = 0
 	cst.content_margin_bottom = 2
 	cnt.add_theme_stylebox_override("panel", cst)
-	cnt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cnt.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	cnt.custom_minimum_size = Vector2(56, 44)
 	var cl := lbl("%d/%d" % [n, Data.whets()], 15, Color("#f6dfa8"))
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -5556,7 +5554,7 @@ func _qty_btn(kind: String, cb: Callable, disabled: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(44, 44)
 	b.disabled = disabled
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	for pair in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
 		var st := _plate("btn_qty_%s%s" % [kind, pair[1]], 12, 12)
 		if pair[0] == "hover":
@@ -5978,7 +5976,7 @@ func _mv_banner(tier: int, open: bool) -> Control:
 		c.draw_string(f, Vector2(0, 70), "LV %d" % need, HORIZONTAL_ALIGNMENT_CENTER, w, 10, ink)
 		if not open:
 			c.draw_texture_rect(LOCK_BADGE, Rect2(Vector2(w * 0.5 - 11, 76), Vector2(22, 22)), false))
-	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	return c
 
 ## One tier: the pennant, then its two move cards side by side.
@@ -6068,7 +6066,7 @@ func _mv_plate(text: String, cb: Callable, kind: String, disabled := false, behi
 			t.modulate_color = Color(1.08, 1.06, 1.02)
 		b.add_theme_stylebox_override(String(st[0]), t)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	# the label is "cut through" the plate (Yahya, Dec 13): it takes the card's
 	# colour behind the button, with a lit lower lip like a hole in metal
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
@@ -6540,7 +6538,7 @@ func _pg_extras(p: String, after: String) -> void:
 func _pg_extra_btn(e: Dictionary) -> Control:
 	var go := String(e.get("go", "close_win"))
 	var b := btn(String(e.get("text", "Button")), func(): _pg_go(go), "gold")
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.custom_minimum_size = Vector2(float(e.get("w", 190)), float(e.get("h", 52)))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pg_btn(b, e)
@@ -6595,7 +6593,7 @@ func _keys_line(r: Dictionary) -> void:
 	h.add_theme_constant_override("separation", 10)
 	for k in ks:
 		var ic := img(Tavern.key_tex(k), 30)
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		h.add_child(ic)
 		var c := Tavern.chest(k)
 		h.add_child(rt("[color=%s]+%d %s key[/color]" % [c["c"], int(ks[k]), String(c["n"]).split(" ")[0]], 15))
@@ -6675,7 +6673,7 @@ func v_quests() -> void:
 	_pg_add(PD, "days", _pg_place(days, PageCfg.part(PD, "days")))
 	if Meta.login_ready():
 		var cb := btn("Claim day %d" % cur, _claim_login, "gold")
-		cb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		cb.custom_minimum_size = Vector2(190, 52)
 		cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ButtonFx.style(cb, "coins", "beat")
@@ -6890,7 +6888,7 @@ func _ad_gold_row() -> Control:
 	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
 	h.add_child(v)
 	var wb := btn("Watch", _ad_gold, "watch", left <= 0 or not Ads.ready_to_show())
-	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	wb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	wb.custom_minimum_size = Vector2(136, 48)
 	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var we := PageCfg.part(PD, "watch")
@@ -7195,7 +7193,7 @@ func v_board() -> void:
 ## A small pixel icon from assets/icons/ui_<n>.png.
 func _ico(n: String, size: float) -> TextureRect:
 	var t := img("res://assets/icons/ui_%s.png" % n, size)
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return t
 
@@ -7205,7 +7203,7 @@ func _el_icon(el: String) -> String:
 func _btn_icon(b: Button, n: String, size: int) -> void:
 	b.icon = tex("res://assets/icons/ui_%s.png" % n)
 	b.add_theme_constant_override("icon_max_width", size)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 ## One side of the stats comparison: icon, value and an up/down arrow against the other side.
 func _vs_col(title: String, col: Color, mine: Array, other: Array) -> Control:
@@ -7783,7 +7781,7 @@ func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String,
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var has_art := ResourceLoader.exists(art)
 	var pic := img(art if has_art else icon, 60.0 if has_art else 30.0 + i * 6.0)
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	cc.add_child(pic)
 	v.add_child(cc)
 	var am := lbl(amount.to_upper(), 15, Color("#fff2c8"), F_HEAD_B, false)
@@ -7923,7 +7921,7 @@ func _tr_header() -> void:
 	# Yahya (Dec 18): an icon beside the title (his own emblem when assets/art/store/title_icon.png exists)
 	var ti_path := "res://assets/art/store/title_icon.png"
 	var ti := img(ti_path if ResourceLoader.exists(ti_path) else "res://assets/art/store/rail_chests.png", 34)
-	ti.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ti.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ti)
 	var tl := head("Crown Treasury", 18)
@@ -7992,7 +7990,7 @@ func _tr_tile(pid: String) -> Control:
 		nm = String(w["n"])
 		cls = "infantry"
 		var ic := img(Data.arm_icon(w), 118)
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		art = ic
 		if Data.arm_owned(id):
 			tag = "✓ Carried" if Data.sig_id("infantry") == id else "Owned"
@@ -8120,7 +8118,7 @@ func _tr_rail() -> Control:
 		bv.add_theme_constant_override("separation", 1)
 		var cc := CenterContainer.new()
 		var ic := img(String(TR_RAIL.get(tb[0], "res://assets/icons/store.png")), 38)
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if not on:
 			ic.modulate = Color(1, 1, 1, 0.75)
 		cc.add_child(ic)
@@ -8735,7 +8733,7 @@ func _tr_weapon_img(wid: String, size: float) -> TextureRect:
 	var cls := String(Treasury.WSKINS[wid]["cls"])
 	var ic := img(Treasury.weapon_icon(cls), size)
 	ic.texture = Treasury.skin_texture(ic.texture, wid)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	return ic
 
 func _tr_swatch(fid: String, wtex: Texture2D, sz: Vector2) -> Control:
@@ -8836,10 +8834,10 @@ func _tr_move_art(m: Dictionary, size: float) -> Control:
 	t.custom_minimum_size = Vector2(size, size)
 	if ResourceLoader.exists(ip):
 		t.texture = load(ip)
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if t.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_NEAREST
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if t.texture.get_width() > 32 else CanvasItem.TEXTURE_FILTER_LINEAR
 	else:
 		t.texture = tex("res://assets/icons/ui_atk.png")
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		t.modulate = Moves.color(String(m["id"])).lightened(0.2)
 	return t
 
@@ -8902,7 +8900,7 @@ func _tr_gold_card(id: String) -> Control:
 	var show := _tr_well(gc, 236.0)
 	v.add_child(show.get_parent())
 	var ic := img(Data.arm_icon(w), 224)
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	show.add_child(ic)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -10050,7 +10048,7 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 		h.add_theme_constant_override("separation", 4)
 		var ic := img("res://assets/icons/mat_%s.png" % k, 30)
 		# drawn 32 px icons stay crisp; bigger art (Yahya's Gemini icons) is scaled smoothly
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if ic.texture != null and ic.texture.get_width() <= 32 else CanvasItem.TEXTURE_FILTER_LINEAR
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ic.texture != null and ic.texture.get_width() <= 32 else CanvasItem.TEXTURE_FILTER_LINEAR
 		ic.tooltip_text = String(Data.MATS[k]["n"])
 		h.add_child(ic)
 		var t := ""
@@ -10122,7 +10120,7 @@ func _vic_item_slot(it: Dictionary, sz: float, more: int) -> Control:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_theme_stylebox_override("panel", sb(Color(col.darkened(0.72), 0.95).to_html(), col.to_html(false), 3, 8))
 	var i := img(Data.icon_path(it), sz * 0.7)
-	i.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	i.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	i.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	card.add_child(i)
@@ -10161,7 +10159,7 @@ func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 		var ah := HBoxContainer.new()
 		ah.add_theme_constant_override("separation", 8)
 		var ai := img(Data.arm_icon(aw), 56)
-		ai.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ai.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		ah.add_child(ai)
 		var at := rt("The boss dropped a signature weapon: [color=%s]%s[/color] (%s). See it in the Armory." % [aw["c"], aw["n"], aw["civ"]], 15)
 		at.size_flags_horizontal = Control.SIZE_EXPAND_FILL

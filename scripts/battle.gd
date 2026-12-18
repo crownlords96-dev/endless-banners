@@ -174,7 +174,7 @@ func _ready() -> void:
 	pad = load("res://scripts/battle_pad.gd").new()
 	pad.set("battle", self)
 	pl.add_child(pad)
-	font = load("res://assets/fonts/pixelify.woff2")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
 
 ## The hero's weapon shows its wear (dull, rusty, cracked when broken), and
 ## gleams once in the first duel after a repair.
@@ -3837,7 +3837,7 @@ func _place_stuck(u: Dictionary, e: Dictionary) -> void:
 	sp.position = e["p"]
 	sp.rotation = float(e["rot"])
 	sp.scale = Vector2.ONE * float(e["s"])
-	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sp.set_meta("stuck_arrow", true)
 	(s.rig.parts[String(e["n"])]["spr"] as Sprite2D).add_child(sp)
 	e["node"] = sp
@@ -4161,7 +4161,7 @@ func _digits(txt: String, style: String, sc: float) -> Control:
 		at.region = Rect2(gi * c + int(bd[0]), row * c, w, c)
 		var tr := TextureRect.new()
 		tr.texture = at
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.position = Vector2(x, 0)
 		tr.size = Vector2(w, c) * sc
@@ -4215,7 +4215,7 @@ func _letters(txt: String, col: Color, sc: float) -> Control:
 			at.region = Rect2(int(rc[0]), 0, w, h)
 		var tr := TextureRect.new()
 		tr.texture = at
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_SCALE

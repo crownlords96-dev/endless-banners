@@ -37,8 +37,8 @@ func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	font = load("res://assets/fonts/pixelify.woff2") if ResourceLoader.exists("res://assets/fonts/pixelify.woff2") else null
-	font_b = load("res://assets/fonts/jersey15.ttf") if ResourceLoader.exists("res://assets/fonts/jersey15.ttf") else null
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf") if ResourceLoader.exists("res://assets/fonts/alegreya_sans_medium.ttf") else null
+	font_b = load("res://assets/fonts/cinzel_bold.tres") if ResourceLoader.exists("res://assets/fonts/cinzel_bold.tres") else null
 	_build()
 	resized.connect(_layout)
 	_layout.call_deferred()
@@ -77,7 +77,7 @@ func _pic(p: String, sz: Vector2) -> TextureRect:
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.custom_minimum_size = sz
 	# drawn 32 px placeholders stay crisp; Yahya's Gemini art is scaled smoothly
-	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if r.texture != null and r.texture.get_width() <= 200 and p.contains("/icons/") else CanvasItem.TEXTURE_FILTER_LINEAR
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if r.texture != null and r.texture.get_width() <= 200 and p.contains("/icons/") else CanvasItem.TEXTURE_FILTER_LINEAR
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 

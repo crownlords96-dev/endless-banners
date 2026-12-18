@@ -333,7 +333,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_back_node = Node2D.new()
 	add_child(_back_node)
 	move_child(_back_node, 0)
-	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_back_node.draw.connect(_draw_back)
 	# additive light layers (emote lighting): one behind everything, one on top
 	var add_mat := CanvasItemMaterial.new()
@@ -346,7 +346,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_glow_front = Node2D.new()
 	_glow_front.material = add_mat
 	_clang_node = Node2D.new()
-	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_clang_node)
 	_clang_node.draw.connect(_draw_clang)
 	add_child(_glow_front)
