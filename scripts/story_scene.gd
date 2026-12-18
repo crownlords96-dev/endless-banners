@@ -218,6 +218,12 @@ func _add_actor(who: String, side: String, i: int) -> void:
 	actors[who] = p
 	homes[who] = {"side": side, "i": i}
 
+## The feet line for this scene's place (BGS[place].floor, else FLOOR).
+func _floor() -> float:
+	var sc := StoryData.scene(stage)
+	var place := String(sc.get("bg", ""))
+	return float(StoryData.BGS.get(place, {}).get("floor", FLOOR))
+
 ## Places everything for the current screen size.
 func _layout() -> void:
 	var vs := _vs()
@@ -241,17 +247,18 @@ func _layout() -> void:
 		else:
 			x = vs.x * (0.70 + 0.11 * back)
 		# feet (about row 23.5 of the puppet) on the floor line, a back-row actor a little higher
-		var top := vs.y * (FLOOR - 0.015 * back) - 23.5 * s
+		var top := vs.y * (_floor() - 0.015 * back) - 23.5 * s
 		(actors[who] as Puppet).place(x - 11.0 * s, top, s, h["side"] == "r")
 	var w := minf(vs.x - 40.0, 760.0)
 	box.size = Vector2(w, 0)
 	box.reset_size()
 	box.size.x = w
-	box.position = Vector2((vs.x - w) * 0.5, vs.y - bh - box.size.y + 10.0)
+	# the box sits over the sky so the characters stand free on the ground in front
+	box.position = Vector2((vs.x - w) * 0.5, bh + 8.0)
 	ribbon.reset_size()
 	var right := String(homes.get(speaker, {}).get("side", "l")) == "r"
 	var rx := box.position.x + w - ribbon.size.x - 26.0 if right else box.position.x + 26.0
-	ribbon.position = Vector2(rx, box.position.y - ribbon.size.y * 0.6)
+	ribbon.position = Vector2(rx, box.position.y + box.size.y - ribbon.size.y * 0.4)
 
 func _dialog() -> void:
 	box = PanelContainer.new()

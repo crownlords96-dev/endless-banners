@@ -44,7 +44,7 @@ const BGS := {
 	"oasis": {"n": "Desert oasis", "sky": ["#f0a860", "#ffe2a8"], "ground": "#d9b070",
 		# Yahya's Gemini art (Dec 18): ripples on the pond, dust puffs on the sand, sand + palm leaves drifting
 		"fx": [["ripple", 440, 352, 0.4, "mid", false, 0.35], ["ripple", 600, 340, 0.32, "mid", false, 0.3], ["ripple", 515, 364, 0.3, "mid", false, 0.3]],
-		"life": {"particles": 10, "p_area": [0, 250, 960, 260], "p_vel": [38, -3], "p_scale": 0.33, "sparkles": 4, "s_area": [120, 395, 720, 100], "s_layer": "near",
+		"floor": 0.86, "life": {"particles": 10, "p_area": [0, 250, 960, 260], "p_vel": [38, -3], "p_scale": 0.33, "sparkles": 4, "s_area": [120, 395, 720, 100], "s_layer": "near",
 			"s_scale": 0.7, "birds": false, "cloud_y": [10, 140], "cloud_s": 0.7}},
 	"dunes": {"n": "Sea of dunes", "sky": ["#e8915a", "#ffd9a0"], "ground": "#e0a866", "fx": [],
 		"life": {"particles": 40, "p_area": [0, 250, 960, 290], "p_vel": [110, -6], "sparkles": 6, "s_area": [0, 330, 960, 80], "s_layer": "far",
