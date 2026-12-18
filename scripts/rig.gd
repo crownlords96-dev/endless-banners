@@ -4655,7 +4655,8 @@ var lost := {}              # part -> true: cut off (hidden, the stump shows)
 var _wound_mats := {}       # part -> overlay sprite
 var _caps: Node2D           # stump ends, drawn just over their parent part
 var _base_tex: Texture2D    # the healthy atlas while a hurt one is shown
-const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f"}
+const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f",
+	"thigh_b": "torso", "thigh_f": "torso"}
 const WOUND_PARTS := ["head", "torso", "cape", "uarm_f", "uarm_b", "thigh_f", "thigh_b"]
 static var _wound_shader: Shader
 
@@ -4788,13 +4789,12 @@ func cut_off(n: String) -> void:
 	for c in gone:
 		(parts[c]["spr"] as Sprite2D).visible = false
 		lost[c] = true
-	var par: String = STUMP_OF.get(n, String(parts[n]["parent"]))
 	if _caps == null:
 		_caps = Node2D.new()
 		add_child(_caps)
 		_caps.draw.connect(_draw_caps)
-	if parts.has(par):
-		move_child(_caps, (parts[par]["spr"] as Node).get_index() + 1)
+	# the stump sits in the cut part's own layer (a hip stump stays behind the tabard)
+	move_child(_caps, (parts[n]["spr"] as Node).get_index())
 
 ## Everything back as it was (a new duel).
 func heal_wounds() -> void:
@@ -4842,7 +4842,9 @@ func _draw_caps() -> void:
 		if not lost.has(n) or not parts.has(n):
 			continue
 		var s: Sprite2D = parts[n]["spr"]
-		var w: float = (parts[STUMP_OF[n]]["size"] as Vector2).x * 0.36
+		if lost.has(String(parts[n]["parent"])):
+			continue  # a stump only where the cut was, not on parts that went with it
+		var w: float = (parts[n]["size"] as Vector2).x * 0.42
 		_caps.draw_set_transform(s.position, s.rotation, Vector2(1.0, 0.45))
 		_caps.draw_circle(Vector2.ZERO, w, Color(0.22, 0.02, 0.02))
 		_caps.draw_circle(Vector2(0, 1.0), w * 0.78, Color(0.62, 0.06, 0.05))
