@@ -28,9 +28,13 @@ var _drag := false
 var _drag_end := -100000
 var _tick := 0.0
 var popup: Control = null
+## true inside the shared full-page shell (PageShell): it already draws the backdrop,
+## back button and title, so this page only adds the chests and the key counts.
+var embedded := false
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not embedded:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	font = load("res://assets/fonts/pixelify.woff2") if ResourceLoader.exists("res://assets/fonts/pixelify.woff2") else null
@@ -80,7 +84,9 @@ func _pic(p: String, sz: Vector2) -> TextureRect:
 func _build() -> void:
 	# backdrop: Yahya's tavern room, else a warm dark cellar
 	var bgt := _tex(Tavern.ART + "bg.jpg")
-	if bgt != null:
+	if embedded:
+		pass
+	elif bgt != null:
 		var bg := TextureRect.new()
 		bg.texture = bgt
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -99,7 +105,10 @@ func _build() -> void:
 	add_child(row)
 	for c in Tavern.CHESTS:
 		row.add_child(_card(c))
-	# top bar: back, title, keys
+	# top bar: back, title, keys (the page shell has its own back and title)
+	_build_keys()
+	if embedded:
+		return
 	var back := _btn("Back", func(): if not _dragged(): closed.emit(), "alt")
 	back.position = Vector2(12, 10)
 	back.custom_minimum_size = Vector2(110, 42)
@@ -112,22 +121,6 @@ func _build() -> void:
 	title.offset_right = 150
 	title.offset_top = 10
 	add_child(title)
-	var keys := HBoxContainer.new()
-	keys.name = "Keys"
-	keys.add_theme_constant_override("separation", 10)
-	keys.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	keys.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	keys.offset_top = 14
-	keys.offset_right = -14
-	for c in Tavern.CHESTS:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 2)
-		h.add_child(_pic(Tavern.key_tex(c["id"]), Vector2(28, 28)))
-		var l := _lbl(str(Tavern.keys(c["id"])), 18)
-		key_lbls[c["id"]] = l
-		h.add_child(l)
-		keys.add_child(h)
-	add_child(keys)
 
 func _card(c: Dictionary) -> Control:
 	var id := String(c["id"])
@@ -203,6 +196,24 @@ func _refresh_card(id: String) -> void:
 	var pic: TextureRect = cd["pic"]
 	pic.set_meta("ready", wait == 0 or k > 0)
 
+func _build_keys() -> void:
+	var keys := HBoxContainer.new()
+	keys.name = "Keys"
+	keys.add_theme_constant_override("separation", 10)
+	keys.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	keys.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	keys.offset_top = 4 if embedded else 14
+	keys.offset_right = -14
+	for c in Tavern.CHESTS:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 2)
+		h.add_child(_pic(Tavern.key_tex(c["id"]), Vector2(28, 28)))
+		var l := _lbl(str(Tavern.keys(c["id"])), 18)
+		key_lbls[c["id"]] = l
+		h.add_child(l)
+		keys.add_child(h)
+	add_child(keys)
+
 func refresh() -> void:
 	for id in cards:
 		_refresh_card(id)
@@ -210,7 +221,7 @@ func refresh() -> void:
 func _layout() -> void:
 	var n := Tavern.CHESTS.size()
 	var total := n * CARD_W + (n - 1) * GAP
-	var top := 70.0
+	var top := 40.0 if embedded else 70.0
 	row.size = Vector2(total, size.y - top)
 	var i := 0
 	for v in row.get_children():

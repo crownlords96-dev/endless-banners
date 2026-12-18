@@ -5396,14 +5396,17 @@ var tavern_screen: Control = null
 func v_tavern() -> void:
 	if Data.S == null:
 		return
-	panel = "tavern"
-	begin_win(false)
-	win.visible = false
+	# inside the shared full-page shell (PageShell): backdrop, back, title, gold/gems
+	var box := PageShell.open(self, "tavern", "Tavern", Tavern.ART + "bg.jpg")
 	var ts = load("res://scripts/tavern_screen.gd").new()
+	ts.embedded = true
 	ts.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	ts.closed.connect(close_win)
 	ts.opened.connect(func(_id, _got): render_lobby())
-	overlay.add_child(ts)
+	ts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.custom_minimum_size = Vector2(0, vh() - PageShell.BAR_H - 24.0)
+	box.add_child(ts)
 	tavern_screen = ts
 
 func v_quests() -> void:
