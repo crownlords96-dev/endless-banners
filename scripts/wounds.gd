@@ -5,10 +5,11 @@ extends RefCounted
 ##                    and a lock of hair is cut away
 ##   quarter health - more cuts and grime; a chest plate breaks off; a shield
 ##                    splits in two
-##   1/8 health     - the back leg is badly wounded and drips blood: the
-##                    fighter hops, walks slower and strikes less often
-## No limbs are cut off: Yahya chose the soft version (Dec 14) to keep the
-## Google Play rating near 12+ (cut-off limbs would mean Mature 17+ / PEGI 18).
+##   1/8 health     - the back leg is cut off at the hip and falls (thigh, shin
+##                    and foot together); the hip drips blood; the fighter hops,
+##                    walks slower and strikes less often
+## Yahya first chose no cut limbs (Play rating ~12+), then asked for the whole
+## leg to come off (Dec 14): the game's content rating is Mature 17+ / PEGI 18.
 ## Everything that falls stays on the ground, with a pool of blood under it,
 ## until the duel ends. The rig shows the hurt parts (Rig.set_wound / cut_off).
 
@@ -95,6 +96,12 @@ func tick(delta: float) -> void:
 				if _debris(u, rig, "weapon", "spear_a", 0.3):
 					_debris(u, rig, "weapon", "spear_b", 0.7)
 					rig.cut_off("weapon")
+			# a sword snaps in two as its owner falls (when the damage sheet has it)
+			if not bool(s.get("blade", false)) and String(rig.kind) == "sword":
+				s["blade"] = true
+				if _debris(u, rig, "weapon", "blade_a", 0.75):
+					_debris(u, rig, "weapon", "blade_b", 0.3)
+					rig.snap_weapon()
 			continue
 		if fr <= HALF and int(s["stage"]) < 1:
 			s["stage"] = 1
@@ -114,13 +121,35 @@ func tick(delta: float) -> void:
 					_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
 					_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
+			# a face mask splits and falls (the quarter-health head is bare)
+			if _debris(u, rig, "head", "mask_a", 0.55, 0.68):
+				_debris(u, rig, "head", "mask_b", 0.55, 0.82)
 			if not _debris(u, rig, "torso", "chest"):
 				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
 		if fr <= LAST and not bool(s["leg"]):
 			s["leg"] = true
 			rig.set_wound(3)
+			_cut_leg(u, rig)
 		_stump_drips(u, rig, s, delta)
+	_snap_blades()
 	_fall(delta)
+
+## A sword drawn broken on the damage sheet (debris blade_a = tip, blade_b = hilt)
+## snaps as its fighter falls; cut_off hides it until heal_wounds.
+func _snap_blades() -> void:
+	for u in [b.p, b.e]:
+		if u.is_empty() or float(u["hp"]) > 0.0:
+			continue
+		var rig = _rig(u)
+		if rig == null or bool(u.get("boss", false)) or not rig.parts.has("weapon"):
+			continue
+		var s := state(u)
+		if bool(s.get("blade", false)):
+			continue
+		s["blade"] = true
+		if _debris(u, rig, "weapon", "blade_a", 0.7):
+			_debris(u, rig, "weapon", "blade_b", 0.2)
+			rig.cut_off("weapon")
 
 ## Where a part (or its hidden joint) is on the field.
 func _field_pt(u: Dictionary, rig, n: String) -> Vector2:
@@ -143,6 +172,31 @@ func _debris(u: Dictionary, rig, n: String, name: String, at_y := 0.3, at_x := 0
 	var c := Vector2(full.size.x * at_x, full.size.y * at_y) - pv
 	_spawn(u, spr, tex, Rect2(Vector2.ZERO, sz), Rect2(c - sz * 0.5, sz), 0.0, true, false)
 	return true
+
+## The back leg is cut off at the hip (Yahya, Dec 14: the whole leg, thigh with
+## shin and foot, falls together and lies in a pool of blood until the duel ends).
+func _cut_leg(u: Dictionary, rig) -> void:
+	if not rig.parts.has("thigh_b") or not rig.parts.has("shin_b"):
+		return
+	var th: Sprite2D = rig.parts["thigh_b"]["spr"]
+	var subs: Array = []
+	for n in ["thigh_b", "shin_b"]:
+		var spr: Sprite2D = rig.parts[n]["spr"]
+		var full: Rect2 = rig.part_rect(n)
+		var pv: Vector2 = rig.parts[n]["pivot"]
+		var local := Rect2(-pv, full.size)
+		if spr.flip_h:
+			local.position.x = pv.x - full.size.x
+		subs.append({"tex": spr.texture, "reg": full, "local": local, "flip": spr.flip_h,
+			"rel": th.get_global_transform().affine_inverse() * spr.get_global_transform(), "mod": spr.modulate})
+	var knee: Vector2 = (subs[1]["rel"] as Transform2D).origin
+	var w: float = (rig.parts["thigh_b"]["size"] as Vector2).x
+	_spawn(u, th, th.texture, Rect2(0, 0, w, knee.length() * 2.0), Rect2(knee - Vector2(w * 0.5, knee.y), Vector2(w, knee.y * 2.0)), 1.4, true, false)
+	var pc: Dictionary = pieces[-1]
+	pc["subs"] = subs
+	pc["thick"] = w * (pc["basis"] as Transform2D).get_scale().y * 0.42
+	rig.cut_off("thigh_b")
+	Sfx.play("step")
 
 ## A piece of a part comes away (crop = part of its picture, 0..1) and falls.
 ## bleeds: how big a pool it leaves (0 = none, a plate or a lock of hair).
@@ -227,7 +281,7 @@ func _stump_drips(u: Dictionary, rig, s: Dictionary, delta: float) -> void:
 	if bool(s["arm"]):
 		from.append("farm_b")
 	if bool(s["leg"]):
-		from.append("shin_b")
+		from.append("thigh_b" if rig.lost.has("thigh_b") else "shin_b")
 	if from.is_empty():
 		return
 	var sd := String(u["side"])
@@ -265,6 +319,14 @@ func draw_ground(ci: CanvasItem) -> void:
 			ci.draw_circle(Vector2.ZERO, maxf(3.0, float(pc["thick"]) * 2.2), Color(0, 0, 0, 0.22))
 		var bas: Transform2D = pc["basis"]
 		var xf := Transform2D(float(pc["a"]), p) * bas * Transform2D(0.0, -(pc["mid"] as Vector2))
+		if pc.has("subs"):
+			for sb in pc["subs"]:
+				ci.draw_set_transform_matrix(xf * (sb["rel"] as Transform2D))
+				var sl: Rect2 = sb["local"]
+				if bool(sb["flip"]):
+					sl = Rect2(sl.position + Vector2(sl.size.x, 0.0), Vector2(-sl.size.x, sl.size.y))
+				ci.draw_texture_rect_region(sb["tex"], sl, sb["reg"], sb["mod"])
+			continue
 		ci.draw_set_transform_matrix(xf)
 		var loc: Rect2 = pc["local"]
 		if bool(pc["flip"]):

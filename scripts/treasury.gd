@@ -15,11 +15,13 @@ const TIERS := [
 	{"n": "Epic", "c": "#b07ae8"},
 	{"n": "Legendary", "c": "#f2b03a"},
 	{"n": "Mythic", "c": "#ff6a4a"},
-	{"n": "Ascendant", "c": "#3fe0ff"},
+	{"n": "Royal", "c": "#3fe0ff"},  # was "Ascendant" (Yahya, Dec 18)
 ]
 const KINDS := {"ldr": "Leader", "wsk": "Weapon", "wfx": "Effect", "pack": "War Chest"}
-const PRICES := {"ldr": ["$2.99", "$2.99", "$3.99", "$4.99"], "wsk": ["$1.99", "$1.99", "$2.49", "$2.49"],
-	"wfx": ["$1.49", "$1.49", "$1.99", "$2.49"], "pack": ["$4.99", "$4.99", "$5.99", "$7.99"]}
+# Prices in GEMS (Dec 17; they were $2.99 etc., $1 = 100 gems). Old "$" prices from the
+# Shop page still work: Store.to_gems() turns them into gems.
+const PRICES := {"ldr": ["300", "300", "400", "500"], "wsk": ["200", "200", "250", "250"],
+	"wfx": ["150", "150", "200", "250"], "pack": ["500", "500", "600", "800"]}
 
 # Leaders: look = Look keys put on the hero; w = weapon finish, fx = effect in their War Chest.
 # Ascendant champions (champ): a whole drawn hero of their own with a cut-out
@@ -253,11 +255,11 @@ static func pack_parts(id: String) -> Array:
 	var l: Dictionary = LEADERS[id]
 	return ["ldr_" + id, "wsk_" + String(l["w"]), "wfx_" + String(l["fx"])]
 
-## Bought apart, what the War Chest's parts would cost.
+## Bought apart, what the War Chest's parts would cost (in gems).
 static func pack_full_price(id: String) -> float:
 	var sum := 0.0
 	for p in pack_parts(id):
-		sum += String(item(p)["price"]).trim_prefix("$").to_float()
+		sum += Store.to_gems(String(item(p)["price"]))
 	return sum
 
 static func owns(pid: String) -> bool:
