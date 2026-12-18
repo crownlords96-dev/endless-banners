@@ -8904,6 +8904,7 @@ func _arena_duel_test() -> void:
 
 ## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
 func _arena_shots() -> void:
+	# needs a local Arena server (CROWN96_ARENA_URL, see server/README.md)
 	await get_tree().create_timer(0.5).timeout
 	Data.wipe()
 	pick_cls = "knight"
@@ -8918,17 +8919,23 @@ func _arena_shots() -> void:
 		if c.has_method("_find_ctrl") and c.get_script().resource_path.ends_with("arena_tutorial.gd"):
 			st = c
 	if st == null:
+		print("ARENA no lesson")
 		get_tree().quit(1)
 		return
 	await _shot("arena_0", true)
 	v_arena()
+	var w := 0
+	while int(st.get("step")) != 1 and w < 100:
+		await get_tree().create_timer(0.1).timeout
+		w += 1
 	await get_tree().create_timer(2.4).timeout
 	await _shot("arena_1", true)
-	st.call("_on_tap", _tap_ev())
-	st.call("_on_tap", _tap_ev())
-	await get_tree().create_timer(1.6).timeout
-	await _shot("arena_2", true)
-	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	for k in [2, 3, 4]:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+		await get_tree().create_timer(2.4).timeout
+		await _shot("arena_%d" % k, true)
+	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " seen=", Data.S.get("tut_arena_online", false))
 	get_tree().quit()
 
 ## The landscape battle HUD: a road duel mid-fight and the Arena VS intro
