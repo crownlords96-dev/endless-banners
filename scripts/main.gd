@@ -130,6 +130,8 @@ func _ready() -> void:
 		_pose_frames()
 	elif "--fx-frames" in args:
 		_fx_frames()
+	elif "--drink-frames" in args:
+		_drink_frames(args)
 	elif "--wound-frames" in args:
 		_wound_frames(args)
 	elif "--ui-try" in args:
@@ -11557,6 +11559,47 @@ func _wound_frames(args: PackedStringArray) -> void:
 
 ## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
 ## fighters, frames in user://fx_frames/<id>_NN.png.
+## Dev: the potion drink (battle._drink, Rig "drink") for the hero, then a
+## drink knocked away by a blow, then the foe drinking. `-- --drink-frames
+## [cls]`, frames in user://drink_frames/.
+func _drink_frames(args: PackedStringArray) -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://drink_frames")
+	var cls := "infantry"
+	for c in ["knight", "infantry", "spears", "shooters", "armored"]:
+		if c in args:
+			cls = c
+	Data.wipe()
+	pick_cls = cls
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["potions"] = 3
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 46.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 600.0
+	await get_tree().create_timer(0.3).timeout
+	for run in ["drink", "spill", "foe"]:
+		battle.p["hp"] = int(battle.p["max"] * 0.4)
+		battle.p["cool"]["potion"] = 0.0
+		battle.e["hp"] = int(battle.e["max"] * 0.3)
+		if run == "foe":
+			battle._drink(battle.e)
+		else:
+			battle.do_turn("potion")
+		for n in 24:
+			await get_tree().create_timer(1.0 / 15.0).timeout
+			if run == "spill" and n == 4:
+				battle._impact(battle.p, {"d": 3, "crit": false})
+			get_viewport().get_texture().get_image().save_png("user://drink_frames/%s_%s_%02d.png" % [cls, run, n])
+		print("DRINK ", run, " hp ", battle.p["hp"], "/", battle.p["max"], " potions ", Data.S["potions"], " foe ", battle.e["hp"])
+		await get_tree().create_timer(1.2).timeout
+	get_tree().quit()
+
 func _fx_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	DirAccess.make_dir_recursive_absolute("user://fx_frames")
