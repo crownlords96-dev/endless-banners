@@ -1076,6 +1076,13 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_cassian_scipio": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"role": "hero"
+		}
+	},
 	"foe_yi_seong_gye": {
 		"_game": {
 			"civ": "korea",

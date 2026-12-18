@@ -277,6 +277,13 @@ static func display_art(id: String) -> Texture2D:
 	return load(p) if ResourceLoader.exists(p) else null
 
 
+## One-piece card picture (character + hall drawn together in Gemini),
+## assets/art/display/<id>_card.png: replaces the hall and the figure on commander cards.
+static func card_art(id: String) -> Texture2D:
+	var p := "res://assets/art/display/%s_card.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
+
 static func has_art(id: String) -> bool:
 	return ResourceLoader.exists(ART % id)
 
