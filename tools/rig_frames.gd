@@ -4,8 +4,8 @@ extends SceneTree
 ## user://rig_frames/<id>/ and an overview <id>_all.png.
 ##   xvfb-run godot --path . --rendering-driver opengl3 -s tools/rig_frames.gd -- <rig id> [wound 0-3]
 
-const ANIMS := ["idle", "walk", "attack", "hit", "parry", "stagger", "knock", "die", "jump", "slide", "cheer"]
-const MOVES := ["thrust", "rise", "slam", "cast", "spin", "win_shooters", "throw", "pickup", "bash", "pull"]
+const ANIMS := ["idle", "walk", "attack", "hit", "parry", "stagger", "shoved", "knock", "die", "jump", "slide", "cheer"]
+const MOVES := ["thrust", "rise", "slam", "cast", "spin", "win_knight", "win_shooters", "throw", "pickup", "bash", "pull"]
 const CELL := Vector2i(190, 250)
 const COLS := 8
 const SCALE := 0.75

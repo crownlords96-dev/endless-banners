@@ -95,6 +95,12 @@ func tick(delta: float) -> void:
 				if _debris(u, rig, "weapon", "spear_a", 0.3):
 					_debris(u, rig, "weapon", "spear_b", 0.7)
 					rig.cut_off("weapon")
+			# a sword snaps in two as its owner falls (when the damage sheet has it)
+			if not bool(s.get("blade", false)) and String(rig.kind) == "sword":
+				s["blade"] = true
+				if _debris(u, rig, "weapon", "blade_a", 0.75):
+					_debris(u, rig, "weapon", "blade_b", 0.3)
+					rig.snap_weapon()
 			continue
 		if fr <= HALF and int(s["stage"]) < 1:
 			s["stage"] = 1
@@ -116,6 +122,9 @@ func tick(delta: float) -> void:
 					_break(u, rig, "shield", Rect2(0.0, 0.0, 1.0, 0.52), 0.0)
 					_break(u, rig, "shield", Rect2(0.0, 0.48, 1.0, 0.52), 0.0)
 				rig.cut_off("shield")
+			# a face mask splits and falls (the quarter-health head is bare)
+			if _debris(u, rig, "head", "mask_a", 0.55, 0.68):
+				_debris(u, rig, "head", "mask_b", 0.55, 0.82)
 			if not _debris(u, rig, "torso", "chest"):
 				_break(u, rig, "torso", Rect2(0.3, 0.3, 0.45, 0.22), 0.0)  # chest plate
 		if fr <= LAST and not bool(s["leg"]):
