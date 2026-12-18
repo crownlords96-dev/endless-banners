@@ -8881,12 +8881,12 @@ func v_competition(prev := false) -> void:
 	if int(me.get("place", 0)) > 50:
 		add(lbl("You: #%d with %d points" % [int(me["place"]), int(me["pts"])], 15, GOLD))
 	# rewards by place (Yahya's prize table, Online.REWARDS)
-	add(_icon_line("chest", lbl("Rewards", 15, GOLD)))
+	add(_icon_line("prize_trophy", lbl("Rewards", 15, GOLD), 26))
 	for k in ["first", "second", "third", "top10", "top50", "top100", "joined"]:
 		var rw: Dictionary = Online.REWARDS[k]
 		var rl := lbl("%s: %s" % [String(rw["n"]), Online.reward_text(rw)], 13, DIM)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add(rl)
+		add(_icon_line("prize_medal" if k in ["first", "second", "third"] else "prize_chest", rl, 18))
 	var r2 := row()
 	if prev:
 		if String(me.get("bracket", "")) != "" and not bool(me.get("claimed", false)):
@@ -8911,7 +8911,7 @@ func _art_btn(text: String, cb: Callable, kind: String, icon: String) -> Button:
 func _icon_line(icon: String, l: Control, size := 22) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
-	var path := ARENA_ART_DIR + "icon_%s.png" % icon
+	var path := ARENA_ART_DIR + ("%s.png" % icon if icon.begins_with("prize_") else "icon_%s.png" % icon)
 	if ResourceLoader.exists(path):
 		var ic := img(path, size)
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -10873,7 +10873,8 @@ func _toast_shots() -> void:
 ## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
 ## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
 ## Dev check of the Competition prizes and rank-tier rewards:
-## `-- --arena-prizes` prints what one 1st-place prize and every tier reward give.
+## `-- --arena-prizes [shot]` prints what one 1st-place prize and every tier reward
+## give (shot: lobby pictures wearing the prize frames, user://shots/arena_frame_*).
 func _arena_prize_test() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Data.wipe()
@@ -10889,6 +10890,12 @@ func _arena_prize_test() -> void:
 	_arena_claimed({"ok": true, "bracket": "first", "place": 1})
 	print("PRIZE first: gold +%d gems +%d legend keys +%d frame %s" % [int(Data.S["gold"]) - g0, Store.gems() - gem0, Tavern.keys("legend") - k0, Online.frame_now()])
 	ok = ok and int(Data.S["gold"]) - g0 == 15000 and Store.gems() - gem0 == 300 and Tavern.keys("legend") - k0 == 1 and Online.frame_now() == "gold"
+	print("PROFILE frame worn: %s (hole %.3f)" % [String(Social.me()["frame"]), Social.frame_hole("arena_gold")])
+	ok = ok and String(Social.me()["frame"]) == "arena_gold"
+	# the 6 days run out: back to the frame worn before
+	Data.S["arena_frame"]["until"] = 0
+	print("PROFILE after 6 days: %s" % String(Social.me()["frame"]))
+	ok = ok and String(Social.me()["frame"]) == "wood"
 	for k in Online.REWARDS:
 		print("PRIZE %s: %s" % [k, Online.reward_text(Online.REWARDS[k])])
 	gem0 = Store.gems()
@@ -10898,6 +10905,16 @@ func _arena_prize_test() -> void:
 	print("TIERS gems +%d paid %d frames %s" % [Store.gems() - gem0, int(Data.S.get("arena_tier_paid", 0)), str(Data.S.get("arena_frames", []))])
 	ok = ok and Store.gems() - gem0 == 1050 and int(Data.S["arena_tier_paid"]) == 5
 	print("ARENA PRIZES OK" if ok else "ARENA PRIZES FAILED")
+	if "shot" in OS.get_cmdline_user_args():
+		# lobby profile card wearing the Crown frame, then the gold one
+		close_win()
+		render_all()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("arena_frame_crown", true)
+		Online.grant_reward({"frame": "gold"})
+		render_all()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("arena_frame_gold", true)
 	get_tree().quit(0 if ok else 1)
 
 func _tavern_test(shots: bool) -> void:

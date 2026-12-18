@@ -433,14 +433,30 @@ func grant_reward(rw: Dictionary) -> void:
 		Tavern.add_key(k, int(ks[k]))
 	var fr := String(rw.get("frame", ""))
 	if fr != "":
+		var prof: Dictionary = Data.S.get("profile", {})
+		var worn := String(prof.get("frame", "wood"))
+		var prev := worn if not worn.begins_with("arena_") else String(Data.S.get("arena_frame", {}).get("prev", "wood"))
 		if bool(rw.get("frame_perm", false)):
 			var perm: Array = Data.S.get("arena_frames", [])
 			if not perm.has(fr):
 				perm.append(fr)
 			Data.S["arena_frames"] = perm
+			var tf: Dictionary = Data.S.get("arena_frame", {})
+			tf["prev"] = prev
+			Data.S["arena_frame"] = tf
 		else:
-			Data.S["arena_frame"] = {"id": fr, "until": int(Time.get_unix_time_from_system()) + FRAME_DAYS * 86400}
+			Data.S["arena_frame"] = {"id": fr, "until": int(Time.get_unix_time_from_system()) + FRAME_DAYS * 86400, "prev": prev}
+		# put the new prize frame on right away (Social frame "arena_<id>")
+		prof["frame"] = "arena_" + fr
+		Data.S["profile"] = prof
 	Data.save_game()
+
+## True while the player may wear this Arena frame ("gold", "silver", "bronze", "crown").
+static func frame_owned(id: String) -> bool:
+	var f: Dictionary = Data.S.get("arena_frame", {})
+	if String(f.get("id", "")) == id and int(f.get("until", 0)) > int(Time.get_unix_time_from_system()):
+		return true
+	return (Data.S.get("arena_frames", []) as Array).has(id)
 
 ## The profile frame the player wears now ("" = none): a Competition podium
 ## frame while it lasts, otherwise the permanent Crown frame if earned.
