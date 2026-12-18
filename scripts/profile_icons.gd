@@ -57,6 +57,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_master_wenwu_pr",
+		"n": "Master Wenwu",
+		"p": "res://assets/portraits/custom/c_master_wenwu_pr.png",
+		"req": {}
+	},
+	{
 		"id": "c_tarkhan_attila",
 		"n": "Attila",
 		"p": "res://assets/portraits/custom/c_tarkhan_attila.png",

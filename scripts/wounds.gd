@@ -122,7 +122,25 @@ func tick(delta: float) -> void:
 			s["leg"] = true
 			rig.set_wound(3)
 		_stump_drips(u, rig, s, delta)
+	_snap_blades()
 	_fall(delta)
+
+## A sword drawn broken on the damage sheet (debris blade_a = tip, blade_b = hilt)
+## snaps as its fighter falls; cut_off hides it until heal_wounds.
+func _snap_blades() -> void:
+	for u in [b.p, b.e]:
+		if u.is_empty() or float(u["hp"]) > 0.0:
+			continue
+		var rig = _rig(u)
+		if rig == null or bool(u.get("boss", false)) or not rig.parts.has("weapon"):
+			continue
+		var s := state(u)
+		if bool(s.get("blade", false)):
+			continue
+		s["blade"] = true
+		if _debris(u, rig, "weapon", "blade_a", 0.7):
+			_debris(u, rig, "weapon", "blade_b", 0.2)
+			rig.cut_off("weapon")
 
 ## Where a part (or its hidden joint) is on the field.
 func _field_pt(u: Dictionary, rig, n: String) -> Vector2:

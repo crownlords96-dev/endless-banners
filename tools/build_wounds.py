@@ -160,8 +160,19 @@ def torso_over(healthy, chest, keep_out=False):
     return im
 
 
+def spec(rid):
+    """SPECS above, or tools/wound_specs_custom.json (one entry per character, same keys)."""
+    if rid in SPECS:
+        return SPECS[rid]
+    import json
+    sp = json.loads((ROOT / "tools/wound_specs_custom.json").read_text())[rid]
+    return dict(pieces={n: tuple(p) for n, p in sp["pieces"].items()},
+                stages={int(k): v for k, v in sp["stages"].items()}, straight=set(sp.get("straight", [])),
+                scale=sp.get("scale", {}))
+
+
 def build(rid):
-    sp = SPECS[rid]
+    sp = spec(rid)
     sheet = np.asarray(Image.open(ROOT / f"tools/rig_src/{rid}_damage.png").convert("RGBA")).copy()
     # holes in torn cloth are key green the keyer kept (enclosed): clear them
     rgb = sheet[..., :3].astype(int)
@@ -192,6 +203,9 @@ def build(rid):
         p = Image.fromarray(px, "RGBA")
         if name in sp["straight"]:
             p = straighten(p)
+        k = sp.get("scale", {}).get(name, 1.0)  # a piece drawn smaller than its part
+        if k != 1.0:
+            p = p.resize((round(p.width * k), round(p.height * k)), Image.LANCZOS)
         pc[name] = p
     atlas = Image.open(ROOT / f"assets/art/rigs/{rid}.png").convert("RGBA")
     R = rects(rid)

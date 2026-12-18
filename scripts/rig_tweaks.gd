@@ -11976,5 +11976,15 @@ const T := {
 				}
 			}
 		}
+	},
+	"foe_master_wenwu": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Master Wenwu",
+			"role": "hero",
+			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
+			"t": "The Unseen Tide"
+		}
 	}
 }

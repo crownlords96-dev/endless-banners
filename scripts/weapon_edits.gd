@@ -119,6 +119,23 @@ const W := {
 			"mo": "flash"
 		},
 		{
+			"id": "wenwu_tide",
+			"cls": "infantry",
+			"n": "Unseen Tide",
+			"civ": "CHINA",
+			"c": "#c8a24a",
+			"st": {
+				"atk": 6,
+				"def": 3,
+				"guard": 10
+			},
+			"fx": "Foresight",
+			"fd": "The first hit you take in every battle is fully blocked, and Guard blocks 10% more.",
+			"d": "Master Wenwu's wide, double-edged bronze ritual broadsword. He ended a ten-year war without drawing it.",
+			"icon": "res://assets/art/weapons_custom/wenwu_tide_sword.png",
+			"uq": "ward"
+		},
+		{
 			"id": "attila_bow",
 			"cls": "shooters",
 			"n": "Ashen Sky Bow",
