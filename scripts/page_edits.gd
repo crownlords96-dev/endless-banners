@@ -13,8 +13,8 @@ const E := {
 		"bg": "res://assets/art/pages/daily/bg.png",
 		"parts": {
 			"header": {
-				"pic": "res://assets/art/pages/daily/header_pic.png",
-				"y": 18
+				"pic": "res://assets/art/pages/daily/header_ribbon.png",
+				"y": 24
 			},
 			"close": {
 				"pic": "res://assets/art/pages/daily/close_pic.png"
