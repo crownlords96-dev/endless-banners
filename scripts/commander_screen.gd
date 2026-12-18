@@ -241,6 +241,13 @@ func _portrait(id: String, sz: Vector2) -> Control:
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var art := rig_of(id)
+	# rig commanders: their own head piece (transparent); classic heroes: the display picture
+	var hd0 := _gear_icon(id, "helmet") if not id.begins_with("cls:") else null
+	if hd0 != null:
+		var ph := _pic(hd0, sz)
+		ph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		clip.add_child(ph)
+		return clip
 	var t: Texture2D = Look.display_art(art)
 	if t == null and Look.has_art(art):
 		t = Look.unit_art(art)
