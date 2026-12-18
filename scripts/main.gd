@@ -163,6 +163,8 @@ func _ready() -> void:
 		_arena_win_shots()
 	elif "--arena-page-shots" in args:
 		_arena_page_shots()
+	elif "--arena-prizes" in args:
+		_arena_prize_test()
 	elif "--hud-shots" in args:
 		_hud_shots()
 	elif "--map-shots" in args:
@@ -8462,6 +8464,10 @@ func _hook_online() -> void:
 	Online.match_found.connect(_start_online)
 	Online.failed.connect(_arena_failed)
 	Online.claimed.connect(_arena_claimed)
+	Online.tier_rewarded.connect(func(t: String):
+		Sfx.play("loot")
+		toast(t, 4.0)
+		render_all())
 	Online.rematch_asked.connect(func(nm: String): toast("%s wants a rematch! Tap Rematch on your result page." % nm, 3.0))
 
 func _arena_redraw(_x = null) -> void:
@@ -8714,12 +8720,13 @@ func v_competition(prev := false) -> void:
 			add(_comp_row(rr))
 	if int(me.get("place", 0)) > 50:
 		add(lbl("You: #%d with %d points" % [int(me["place"]), int(me["pts"])], 15, GOLD))
-	# rewards by place (Yahya sets the real prizes later)
-	var parts := []
+	# rewards by place (Yahya's prize table, Online.REWARDS)
+	add(_icon_line("chest", lbl("Rewards", 15, GOLD)))
 	for k in ["first", "second", "third", "top10", "top50", "top100", "joined"]:
 		var rw: Dictionary = Online.REWARDS[k]
-		parts.append("%s %d gold" % [String(rw["n"]), int(rw["gold"])])
-	add(_icon_line("chest", lbl("Rewards: " + ", ".join(parts) + ".", 13, DIM)))
+		var rl := lbl("%s: %s" % [String(rw["n"]), Online.reward_text(rw)], 13, DIM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add(rl)
 	var r2 := row()
 	if prev:
 		if String(me.get("bracket", "")) != "" and not bool(me.get("claimed", false)):
@@ -8837,10 +8844,9 @@ func _arena_claimed(d: Dictionary) -> void:
 		toast("Nothing to claim.")
 		return
 	var rw: Dictionary = Online.REWARDS.get(String(d.get("bracket", "joined")), Online.REWARDS["joined"])
-	Data.S["gold"] = int(Data.S["gold"]) + int(rw["gold"])
-	Data.save_game()
+	Online.grant_reward(rw)
 	Sfx.play("loot")
-	toast("Competition reward (%s): +%d gold" % [String(rw["n"]), int(rw["gold"])])
+	toast("Competition reward (%s): %s" % [String(rw["n"]), Online.reward_text(rw)], 4.0)
 	Online.lb = {}
 	render_all()
 	v_competition(true)
@@ -10655,6 +10661,34 @@ func _toast_shots() -> void:
 
 ## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
 ## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
+## Dev check of the Competition prizes and rank-tier rewards:
+## `-- --arena-prizes` prints what one 1st-place prize and every tier reward give.
+func _arena_prize_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(0.3).timeout
+	var ok := true
+	var g0 := int(Data.S["gold"])
+	var gem0 := Store.gems()
+	var k0 := Tavern.keys("legend")
+	_arena_claimed({"ok": true, "bracket": "first", "place": 1})
+	print("PRIZE first: gold +%d gems +%d legend keys +%d frame %s" % [int(Data.S["gold"]) - g0, Store.gems() - gem0, Tavern.keys("legend") - k0, Online.frame_now()])
+	ok = ok and int(Data.S["gold"]) - g0 == 15000 and Store.gems() - gem0 == 300 and Tavern.keys("legend") - k0 == 1 and Online.frame_now() == "gold"
+	for k in Online.REWARDS:
+		print("PRIZE %s: %s" % [k, Online.reward_text(Online.REWARDS[k])])
+	gem0 = Store.gems()
+	Online.rank = {"tier_idx": 5}
+	Online._check_tiers()
+	Online._check_tiers()   # second call must give nothing
+	print("TIERS gems +%d paid %d frames %s" % [Store.gems() - gem0, int(Data.S.get("arena_tier_paid", 0)), str(Data.S.get("arena_frames", []))])
+	ok = ok and Store.gems() - gem0 == 1050 and int(Data.S["arena_tier_paid"]) == 5
+	print("ARENA PRIZES OK" if ok else "ARENA PRIZES FAILED")
+	get_tree().quit(0 if ok else 1)
+
 func _tavern_test(shots: bool) -> void:
 	await get_tree().create_timer(0.3).timeout
 	Data.wipe()
