@@ -130,6 +130,8 @@ func _ready() -> void:
 		_pose_frames()
 	elif "--fx-frames" in args:
 		_fx_frames()
+	elif "--drink-frames" in args:
+		_drink_frames(args)
 	elif "--wound-frames" in args:
 		_wound_frames(args)
 	elif "--ui-try" in args:
@@ -1175,6 +1177,9 @@ func render_lobby() -> void:
 		if c.has_meta("lobby_panel"):
 			lobby.remove_child(c)
 			c.queue_free()
+	# Mail: letters shipped with this version, then (every few minutes) the server's
+	Mail.deliver_news()
+	Mail.fetch(false, _on_mail_fetched)
 	var left := _lobby_tasks()
 	left.set_meta("lobby_panel", true)
 	lobby.add_child(left)
@@ -1327,8 +1332,8 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Store.gems() >= Meta.EVENT_RUNE
-			"Chat":
-				continue  # its own round button in the bottom-left corner (_lobby_chat)
+			"Chat", "Mail":
+				continue  # their own round buttons in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
 			continue
 		g.add_child(UiCfg.apply(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge), "lobby", label))
@@ -1354,7 +1359,7 @@ func _lobby_menu() -> Control:
 
 ## Chat lives in the bottom-left corner of the lobby, out of the menu (Yahya, Dec 17).
 func _lobby_chat() -> Control:
-	if UiCfg.hidden("lobby", "Chat"):
+	if UiCfg.hidden("lobby", "Chat") and UiCfg.hidden("lobby", "Mail"):
 		return null
 	var icon := "res://assets/icons/chat_side.png"
 	for it in LOBBY_MENU:
@@ -1373,8 +1378,28 @@ func _lobby_chat() -> Control:
 	m.offset_left = 10
 	m.offset_bottom = -10
 	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	m.add_child(UiCfg.apply(b, "lobby", "Chat"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	m.add_child(row)
+	if not UiCfg.hidden("lobby", "Chat"):
+		row.add_child(UiCfg.apply(b, "lobby", "Chat"))
+	# Mail sits beside Chat (Yahya, Dec 18): reports, update letters, rewards
+	if not UiCfg.hidden("lobby", "Mail"):
+		var mb := Button.new()
+		UiCfg.round_look(mb, _menu_icon("Mail"), "Mail", F_HEAD_S)
+		var mn := Mail.unread()
+		ButtonFx.style(mb, "wiggle", "bob" if mn > 0 else "")
+		mb.pressed.connect(_on_btn.bind(v_mail))
+		if mn > 0:
+			_badge(mb, str(mini(mn, 99)))
+		row.add_child(UiCfg.apply(mb, "lobby", "Mail"))
 	return m
+
+func _menu_icon(label: String) -> String:
+	for it in LOBBY_MENU:
+		if String(it[1]) == label:
+			return String(it[0])
+	return "res://assets/icons/event.png"
 
 ## One gold menu button: icon on the left, its name beside it.
 func _lobby_btn(icon: String, text: String, cb: Callable, badge := false) -> Button:
@@ -9336,12 +9361,12 @@ func v_competition(prev := false) -> void:
 	if int(me.get("place", 0)) > 50:
 		add(lbl("You: #%d with %d points" % [int(me["place"]), int(me["pts"])], 15, GOLD))
 	# rewards by place (Yahya's prize table, Online.REWARDS)
-	add(_icon_line("chest", lbl("Rewards", 15, GOLD)))
+	add(_icon_line("prize_trophy", lbl("Rewards", 15, GOLD), 26))
 	for k in ["first", "second", "third", "top10", "top50", "top100", "joined"]:
 		var rw: Dictionary = Online.REWARDS[k]
 		var rl := lbl("%s: %s" % [String(rw["n"]), Online.reward_text(rw)], 13, DIM)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add(rl)
+		add(_icon_line("prize_medal" if k in ["first", "second", "third"] else "prize_chest", rl, 18))
 	var r2 := row()
 	if prev:
 		if String(me.get("bracket", "")) != "" and not bool(me.get("claimed", false)):
@@ -9366,7 +9391,7 @@ func _art_btn(text: String, cb: Callable, kind: String, icon: String) -> Button:
 func _icon_line(icon: String, l: Control, size := 22) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
-	var path := ARENA_ART_DIR + "icon_%s.png" % icon
+	var path := ARENA_ART_DIR + ("%s.png" % icon if icon.begins_with("prize_") else "icon_%s.png" % icon)
 	if ResourceLoader.exists(path):
 		var ic := img(path, size)
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -9634,6 +9659,7 @@ func _on_finished(won: bool) -> void:
 			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
 		if won:
 			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
+		Mail.arena_report(result)  # a battle report in Mail (Yahya, Dec 18)
 		Data.save_game()
 		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
 		var aj := "arena_win" if won else "arena_lose"
@@ -10218,6 +10244,16 @@ func _on_play_games_changed() -> void:
 
 func v_chat() -> void:
 	social.v_chat()
+
+func _on_mail_fetched(_n: int) -> void:
+	if panel == "mail" and page_on:
+		v_mail()
+	elif view == "hub":
+		render_lobby()
+
+## The Mail page: Arena reports, update letters, rewards (scripts/mail_page.gd).
+func v_mail() -> void:
+	MailPage.build(self)
 
 func v_profile() -> void:
 	social.v_edit()
@@ -11328,7 +11364,8 @@ func _toast_shots() -> void:
 ## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
 ## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
 ## Dev check of the Competition prizes and rank-tier rewards:
-## `-- --arena-prizes` prints what one 1st-place prize and every tier reward give.
+## `-- --arena-prizes [shot]` prints what one 1st-place prize and every tier reward
+## give (shot: lobby pictures wearing the prize frames, user://shots/arena_frame_*).
 func _arena_prize_test() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Data.wipe()
@@ -11344,6 +11381,12 @@ func _arena_prize_test() -> void:
 	_arena_claimed({"ok": true, "bracket": "first", "place": 1})
 	print("PRIZE first: gold +%d gems +%d legend keys +%d frame %s" % [int(Data.S["gold"]) - g0, Store.gems() - gem0, Tavern.keys("legend") - k0, Online.frame_now()])
 	ok = ok and int(Data.S["gold"]) - g0 == 15000 and Store.gems() - gem0 == 300 and Tavern.keys("legend") - k0 == 1 and Online.frame_now() == "gold"
+	print("PROFILE frame worn: %s (hole %.3f)" % [String(Social.me()["frame"]), Social.frame_hole("arena_gold")])
+	ok = ok and String(Social.me()["frame"]) == "arena_gold"
+	# the 6 days run out: back to the frame worn before
+	Data.S["arena_frame"]["until"] = 0
+	print("PROFILE after 6 days: %s" % String(Social.me()["frame"]))
+	ok = ok and String(Social.me()["frame"]) == "wood"
 	for k in Online.REWARDS:
 		print("PRIZE %s: %s" % [k, Online.reward_text(Online.REWARDS[k])])
 	gem0 = Store.gems()
@@ -11353,6 +11396,16 @@ func _arena_prize_test() -> void:
 	print("TIERS gems +%d paid %d frames %s" % [Store.gems() - gem0, int(Data.S.get("arena_tier_paid", 0)), str(Data.S.get("arena_frames", []))])
 	ok = ok and Store.gems() - gem0 == 1050 and int(Data.S["arena_tier_paid"]) == 5
 	print("ARENA PRIZES OK" if ok else "ARENA PRIZES FAILED")
+	if "shot" in OS.get_cmdline_user_args():
+		# lobby profile card wearing the Crown frame, then the gold one
+		close_win()
+		render_all()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("arena_frame_crown", true)
+		Online.grant_reward({"frame": "gold"})
+		render_all()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("arena_frame_gold", true)
 	get_tree().quit(0 if ok else 1)
 
 func _tavern_test(shots: bool) -> void:
@@ -11423,6 +11476,25 @@ func _ui_try(args: PackedStringArray) -> void:
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
+	if "mail_demo" in args:
+		var ms := {"secs": 74, "rounds": [2, 1], "p": {"dmg": 1840, "potions": 1, "crits": 3, "hp": 212, "max": 900}, "e": {"dmg": 688, "hp": 0, "max": 860}}
+		Mail.arena_report({"win": true, "gold": 340, "opp": {"name": "Saladin the Brave", "cls": "knight", "lvl": 12}, "ms": ms,
+			"rank": {"tier": "Silver II", "points": 1233, "delta": 18}, "reason": "ko"})
+		Mail.arena_report({"win": false, "gold": 0, "opp": {"name": "Osman", "cls": "spears", "lvl": 14}, "ms": ms,
+			"rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "reason": "time"})
+		Mail.deliver({"id": "demo_gift", "cat": "reward", "title": "Thanks for playing!", "body": "A gift from the Crown 96 Team.",
+			"rw": {"gems": 100, "gold": 2000, "keys": {"silver": 1}}})
+		Mail.deliver_news()
+		if "tab=reward" in args:
+			MailPage.tab = "reward"
+		elif "tab=report" in args:
+			MailPage.tab = "report"
+		if "mail_claim" in args:
+			var g0 := int(Data.S["gold"])
+			print("MAIL claim_all: ", Mail.claim_all("reward"), " gold ", g0, " -> ", Data.S["gold"], " gems ", Store.gems(), " unread ", Mail.unread("reward"))
+		close_win()
+		render_all()
 	# a full lobby page: -- --ui-try page=v_hero shot
 	var pg := ""
 	for a in args:
@@ -11995,6 +12067,47 @@ func _wound_frames(args: PackedStringArray) -> void:
 
 ## Dev: every Gemini battle effect (battle.FX_SHEETS) played between two
 ## fighters, frames in user://fx_frames/<id>_NN.png.
+## Dev: the potion drink (battle._drink, Rig "drink") for the hero, then a
+## drink knocked away by a blow, then the foe drinking. `-- --drink-frames
+## [cls]`, frames in user://drink_frames/.
+func _drink_frames(args: PackedStringArray) -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://drink_frames")
+	var cls := "infantry"
+	for c in ["knight", "infantry", "spears", "shooters", "armored"]:
+		if c in args:
+			cls = c
+	Data.wipe()
+	pick_cls = cls
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	Data.S["potions"] = 3
+	await get_tree().process_frame
+	close_win()
+	start_battle()
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 46.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 600.0
+	await get_tree().create_timer(0.3).timeout
+	for run in ["drink", "spill", "foe"]:
+		battle.p["hp"] = int(battle.p["max"] * 0.4)
+		battle.p["cool"]["potion"] = 0.0
+		battle.e["hp"] = int(battle.e["max"] * 0.3)
+		if run == "foe":
+			battle._drink(battle.e)
+		else:
+			battle.do_turn("potion")
+		for n in 24:
+			await get_tree().create_timer(1.0 / 15.0).timeout
+			if run == "spill" and n == 4:
+				battle._impact(battle.p, {"d": 3, "crit": false})
+			get_viewport().get_texture().get_image().save_png("user://drink_frames/%s_%s_%02d.png" % [cls, run, n])
+		print("DRINK ", run, " hp ", battle.p["hp"], "/", battle.p["max"], " potions ", Data.S["potions"], " foe ", battle.e["hp"])
+		await get_tree().create_timer(1.2).timeout
+	get_tree().quit()
+
 func _fx_frames() -> void:
 	await get_tree().create_timer(0.5).timeout
 	DirAccess.make_dir_recursive_absolute("user://fx_frames")

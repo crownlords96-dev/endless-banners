@@ -40,6 +40,7 @@ const LOBBY_MENU := [
 	["res://assets/icons/store.png", "Store", "_open_treasury"],
 	["res://assets/icons/style.png", "Style", "v_wardrobe"],
 	["res://assets/icons/chat_side.png", "Chat", "v_chat"],
+	["res://assets/icons/event.png", "Mail", "v_mail"],
 ]
 
 ## Settings window buttons: [key, what it says in the game].
@@ -235,15 +236,23 @@ static func battle_look(b: Button, font: Font) -> void:
 ## The round Chat button in the lobby's bottom-left corner (Yahya, Dec 17).
 ## With his picture: the word sits on the ribbon at the bottom. Without: a gold plate.
 static func chat_look(b: Button, icon: String, font: Font) -> void:
-	lobby_look(b, icon, "Chat", font)
+	round_look(b, icon, "Chat", font)
+
+## A round corner button (Chat, Mail): Yahya's picture with the name on its ribbon.
+static func round_look(b: Button, icon: String, label: String, font: Font) -> void:
+	lobby_look(b, icon, label, font)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var t := art("Chat")
+	var t := art(label)
 	if t != null:
 		art_skin(b, t, 4, 44, 4, 2)
 		hide_icon(b)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size", 12)
 		b.custom_minimum_size = Vector2(64, 64)
+	else:
+		b.custom_minimum_size = Vector2(92, 36)  # small gold plate until the round picture comes
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		b.add_theme_font_size_override("font_size", 14)
 
 ## Put Yahya's changes on a button the game just built. Returns what to add to
 ## the menu: the button itself, or a holder that moves it (dx, dy).

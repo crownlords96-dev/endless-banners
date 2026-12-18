@@ -445,6 +445,9 @@ func start(foe: Dictionary) -> void:
 	if p["trait"] == "sable":
 		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
+	# foes carry potions too (Yahya, Dec 18): one, two for a boss
+	e["potions"] = 2 if e["boss"] else 1
+	e["pot_t"] = 0.0
 	stats = {"t0": t, "p": _stat0(), "e": _stat0()}
 	busy = false
 	over = false
@@ -583,6 +586,7 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["moving"] = false
 	o["mv"] = {}
 	o["mp"] = {}           # special move pose {"n", "t0", "d"} (scripts/moves.gd)
+	o["dk"] = {}           # drinking a potion {"t0", "d", "hk", "healed", "net"} (_drink)
 	o["trail"] = {}        # weapon tip trail during a move
 	o["moves"] = []
 	o["st"] = "move"       # foe only: move | wind | strike | recover
@@ -778,15 +782,6 @@ func _stance(u: Dictionary, a: String) -> void:
 				u["guard_t"] = t + GUARD_HOLD_MAX
 				u["gbtn"] = true
 				u["gstart"] = t
-		"potion":
-			Meta.track("potion")
-			Data.S["potions"] = int(Data.S["potions"]) - 1
-			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4 * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
-			u["hp"] += h
-			_float(u, "+%d" % h, Color("#8fe08a"), true)
-			_fx("heal", u)
-			Sfx.play("potion")
-			_snd_at("heal", 0.45)
 		"skill":
 			if u["side"] == "p":
 				Meta.track("skill")
@@ -962,6 +957,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			_clash_at(_tip(tg))
 		_fx_on("block", ba, tg)
 		return
+	_spill(tg)
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
@@ -1901,6 +1897,9 @@ func _do_act(act: String) -> void:
 		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
+		return
+	if act == "potion":
+		await _drink(p)
 		return
 	if act == "slide":
 		await _slide()
@@ -2960,6 +2959,102 @@ func _move_pose(s: Puppet, n: String, k: float, sc: float) -> Vector2:
 		"cast": return Vector2(0.0, -sin(k * PI) * 3.0 * sc)
 	return Vector2.ZERO
 
+# ---------------- the potion ----------------
+## Yahya (Dec 18): Potion plays the drink (Rig "drink": raise and sip with the
+## free hand, a shield is planted first). The fighter stands still while
+## drinking and heals ONCE at the gulp (Rig.drink_heal_k). A blow before that
+## knocks the flask out of the hand and the potion is kept (_spill).
+## net: the other player's drink in an online duel, only shown here (their
+## own phone heals them and sends the HP).
+const DRINK_T := 0.8   # fighters drawn without a rig
+const POTION_HEAL := 0.4
+func _drink(u: Dictionary, net_show := false) -> void:
+	if u.is_empty() or u["hp"] <= 0 or not (u["dk"] as Dictionary).is_empty():
+		return
+	var hero: bool = u["side"] == "p"
+	var s: Puppet = spr_p if hero else spr_e
+	var rg = s.get("rig")
+	var has: bool = rg != null and bool(rg.visible) and s.has_method("move_pose")
+	var dur: float = float(rg.call("drink_secs")) if has else DRINK_T
+	var hk: float = float(rg.call("drink_heal_k")) if has else 0.6
+	var dk := {"t0": t, "d": dur, "hk": hk, "healed": false, "net": net_show}
+	u["dk"] = dk
+	u["moving"] = false
+	u["mv"] = {}
+	if hero:
+		busy = true
+		turn_no += 1
+		p["cool"]["potion"] = t + float(CD["potion"])
+		p["seq"] = []
+		log_lines.append("You drink a potion.")
+		changed.emit()
+	else:
+		e["st"] = "drink"
+		e["zones"] = []
+		log_lines.append("%s drinks a potion." % e["name"])
+	Sfx.play("potion")
+	# up to the gulp, unless a blow knocks the flask away first
+	while u["dk"] == dk and t < float(dk["t0"]) + dur * hk and u["hp"] > 0 and not over:
+		await get_tree().process_frame
+	if u["dk"] == dk and u["hp"] > 0 and not over:
+		dk["healed"] = true
+		if not net_show:
+			_heal_potion(u)
+		else:
+			_fx("heal", u)
+			Sfx.play("heal")
+		while u["dk"] == dk and t < float(dk["t0"]) + dur and u["hp"] > 0 and not over:
+			await get_tree().process_frame
+	if u["dk"] == dk:
+		u["dk"] = {}
+	if hero:
+		busy = false
+		changed.emit()
+	elif String(e["st"]) == "drink":
+		e["st"] = "recover"
+		e["cd_until"] = t + 0.4
+		e["intent"] = ai_pick(e)
+
+func _heal_potion(u: Dictionary) -> void:
+	if u["side"] == "p":
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1)
+	else:
+		u["potions"] = maxi(0, int(u.get("potions", 0)) - 1)
+	var h := mini(u["max"] - u["hp"], int(round(u["max"] * POTION_HEAL * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
+	u["hp"] += h
+	_float(u, "+%d" % h, Color("#8fe08a"), true)
+	_fx("heal", u)
+	Sfx.play("heal")
+	changed.emit()
+
+## A blow lands on a drinker: before the gulp the flask flies out of the hand
+## and the potion is not used (Yahya); the drink stops either way.
+func _spill(u: Dictionary) -> void:
+	var dk: Dictionary = u.get("dk", {})
+	if dk.is_empty():
+		return
+	u["dk"] = {}
+	if bool(dk["healed"]):
+		return
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	var rg = s.get("rig")
+	if rg != null and rg.has_method("knock_flask"):
+		rg.call("knock_flask")
+	Sfx.play("drop")
+	_float(u, "Dropped!", Color("#8fe08a"), false)
+	if u["side"] == "p":
+		# the potion comes back: a short wait, not the whole cooldown
+		p["cool"]["potion"] = t + 1.0
+		log_lines.append("The blow knocks your potion away!")
+	else:
+		log_lines.append("%s drops the potion!" % u["name"])
+
+## Should the foe drink now? Low on health, a potion left, not too often.
+func _foe_wants_potion() -> bool:
+	return int(e.get("potions", 0)) > 0 and e["hp"] > 0 and e["hp"] < e["max"] * 0.35 \
+		and t >= float(e.get("pot_t", 0.0))
+
 ## A braced fighter hits back at once.
 func _counter(u: Dictionary, tg: Dictionary) -> void:
 	log_lines.append("%s counters from a braced stance!" % u["name"])
@@ -3013,6 +3108,9 @@ func _zone_centre(z: Dictionary) -> Vector2:
 	return z["c"]
 
 func _foe_tick(delta: float) -> void:
+	if not (e["dk"] as Dictionary).is_empty():
+		e["moving"] = false   # standing still while drinking
+		return
 	var st := String(e["st"])
 	if e.get("hk", false) and t - float(e.get("hh", -100.0)) < STAG_T and st != "wind" and st != "strike":
 		# down on one knee: no walking or new attacks until he is up
@@ -3050,6 +3148,13 @@ func _foe_tick(delta: float) -> void:
 	e["face"] = _dir_to(e, p)
 	if t < float(e["cd_until"]):
 		return
+	if _foe_wants_potion():
+		# not every chance: sometimes he fights on, and asks again a bit later
+		e["pot_t"] = t + 2.5
+		if randf() < 0.65:
+			_use(e, "potion")
+			_drink(e)
+			return
 	var intent := String(e["intent"])
 	var close := absf(float(p["x"]) - float(e["x"])) <= reach + 4.0 and absf(float(p["y"]) - float(e["y"])) <= DEPTH_HIT
 	if c == "shooters" or c == "knight" and intent == "skill":
@@ -4237,6 +4342,13 @@ func _process(delta: float) -> void:
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:
 			s.pose("die", dead, t)
+		elif not (u["dk"] as Dictionary).is_empty():
+			# drinking a potion (_drink)
+			var dkk := clampf((t - float(u["dk"]["t0"])) / float(u["dk"]["d"]), 0.0, 1.0)
+			if s.has_rig() and s.has_method("move_pose"):
+				s.move_pose("drink", dkk, t)
+			else:
+				s.pose("idle", 0.0, t)
 		elif mk >= 0.0:
 			var mo := _move_pose(s, String(mp["n"]), mk, sc)
 			dx += mo.x
@@ -5067,8 +5179,7 @@ func _net_foe_act(a: String) -> void:
 		"guard":
 			_foe_begin("guard")
 		"potion":
-			Sfx.play("potion")
-			_fx("heal", e)
+			_drink(e, true)
 		_:
 			pass
 
