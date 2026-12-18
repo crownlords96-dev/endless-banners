@@ -7,6 +7,7 @@ const E := {
 	"daily": {
 		"frame": "res://assets/art/pages/daily/frame.png",
 		"frame_m": 100,
+		"frame_tile": true,
 		"frame_top": "res://assets/art/pages/daily/frame_crown.png",
 		"frame_top_y": 10,
 		"bg": "res://assets/art/pages/daily/bg.png",

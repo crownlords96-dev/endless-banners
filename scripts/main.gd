@@ -4686,7 +4686,7 @@ func _dq_icon(path: String, size: float) -> TextureRect:
 ## Frame, background picture, width and opening sound of a page window.
 func _pg_page(p: String) -> void:
 	var e := PageCfg.page(p)
-	var fr := PageCfg.plate(String(e.get("frame", "")), int(e.get("frame_m", 24)))
+	var fr := PageCfg.plate(String(e.get("frame", "")), int(e.get("frame_m", 24)), bool(e.get("frame_tile", false)))
 	if fr != null:
 		win.add_theme_stylebox_override("panel", fr)
 	# an ornament on the frame's top edge (Yahya's crown): drawn at its own size and
