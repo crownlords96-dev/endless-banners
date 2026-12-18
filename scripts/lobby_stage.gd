@@ -9,7 +9,8 @@ var t := 0.0
 ## the civilization's podium under the commander (assets/art/civs/platform_<civ>.png), null = none
 var platform: Texture2D = null
 ## where the podium's flat top is, as a part of the picture's height from its top edge
-const PLAT_TOP := 0.2
+## (each civ's podium is drawn differently: LobbyBgCfg "plat_top")
+var plat_top := 0.2
 ## the living lobby background (scripts/lobby_bg.gd): tells where its terrace floor is
 var bg: Control = null
 
@@ -36,7 +37,7 @@ func _feet() -> Vector2:
 		var fy := _stand(false)
 		return Vector2(size.x * 0.5, fy if fy >= 0.0 else size.y * 0.97)
 	var r := _plat_rect()
-	return Vector2(size.x * 0.5, r.position.y + r.size.y * PLAT_TOP)
+	return Vector2(size.x * 0.5, r.position.y + r.size.y * plat_top)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -22,6 +22,7 @@ func _initialize() -> void:
 	var pp := "res://assets/art/civs/platform_%s.png" % civ
 	if ResourceLoader.exists(pp):
 		st.platform = load(pp)
+		st.plat_top = float(LobbyBgCfg.of(civ).get("plat_top", 0.2))
 	st.position = Vector2(960 * 0.3, 58)
 	st.size = Vector2(960 * 0.36, 540 - 64)
 	root_c.add_child(st)

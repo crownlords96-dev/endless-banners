@@ -6,6 +6,7 @@ class_name LobbyBgCfg
 ##   cloud_s:   cloud size (1 = as drawn on the sheet)
 ##   feet_y:    terrace line the commander's feet stand on when the civ has no podium
 ##   podium_y:  terrace line the podium's base sits on
+##   plat_top:  where the feet go on the podium picture, from its top (0..1)
 ##   sun:       [x, y, radius]   a soft warm glow that breathes (behind the far layer)
 ##   wind:      -1 = to the left, 1 = to the right (clouds, particles, flags facing)
 ##   fx:        [{a: anim name, x, y (frame's bottom centre), s: scale, fps,
@@ -23,7 +24,7 @@ const DEFAULT := {
 }
 
 const C := {
-	"ottomans": {"sky_y": -62, "sun": [215, 112, 120], "wind": 1, "cloud_band": [4, 100],
+	"ottomans": {"sky_y": -62, "plat_top": 0.3, "sun": [215, 112, 120], "wind": 1, "cloud_band": [4, 100],
 		"fx": [
 			{"a": "flag", "x": 151, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},
 			{"a": "flag", "x": 806, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},

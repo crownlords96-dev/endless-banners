@@ -951,6 +951,7 @@ func render_lobby() -> void:
 		var pp := "res://assets/art/civs/platform_%s.png" % civ
 		if ResourceLoader.exists(pp):
 			st.platform = tex(pp)
+			st.plat_top = float(LobbyBgCfg.of(civ).get("plat_top", 0.2))
 		st.anchor_left = 0.3
 		st.anchor_right = 0.66
 		st.anchor_top = 0.0
