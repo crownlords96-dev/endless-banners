@@ -848,7 +848,7 @@ func _node(id: String, t: Dictionary, bc: Color) -> Control:
 			edge = Color("#ffd54a")
 		cell.draw_polyline(pts, edge, 3.0 if tid == tal_sel else 1.8, true)
 		if art != null:
-			cell.draw_texture_rect(art, Rect2(c - Vector2(13, 13), Vector2(26, 26)), false, Color(1, 1, 1, 1.0 if open else 0.35)))
+			cell.draw_texture_rect(art, Rect2(c - Vector2(15, 15), Vector2(30, 30)), false, Color.WHITE if open else Color(0.42, 0.42, 0.48, 0.8)))
 	var t2 := _lbl("%d/%d" % [lv, mx], 11, INK if open else Color("#6e6a72"))
 	t2.position = Vector2(8, 36)
 	t2.custom_minimum_size = Vector2(28, 0)
