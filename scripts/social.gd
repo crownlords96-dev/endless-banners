@@ -52,6 +52,12 @@ const FRAMES := [
 	{"id": "sapphire", "n": "Sapphire", "c": "#4f8dff", "c2": "#1c3f8a", "glow": 10, "req": {"lvl": 50}},
 	{"id": "dragon", "n": "Dragonfire", "c": "#ff6a2a", "c2": "#3a1a10", "glow": 12, "req": {"best": 75}},
 	{"id": "crown", "n": "Crown 96", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"best": 96}},
+	# Arena prizes (Dec 18): podium frames last 6 days, the Crown rank frame forever.
+	# hole = band share measured by tools/cut_arena_prizes.py (crown/wings stick out)
+	{"id": "arena_bronze", "n": "Arena Bronze", "c": "#d08a46", "c2": "#7a4a1e", "glow": 4, "req": {"arena": "bronze"}, "hole": 0.202},
+	{"id": "arena_silver", "n": "Arena Silver", "c": "#e4e9f2", "c2": "#8a94a8", "glow": 6, "req": {"arena": "silver"}, "hole": 0.213},
+	{"id": "arena_gold", "n": "Arena Champion", "c": "#f2b03a", "c2": "#a86a00", "glow": 10, "req": {"arena": "gold"}, "hole": 0.215},
+	{"id": "arena_crown", "n": "Arena Crown", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"arena": "crown"}, "hole": 0.287},
 ]
 
 const REPORT_REASONS := ["Offensive", "Spam", "Cheating", "Other"]
@@ -214,6 +220,8 @@ func _req_ok(req: Dictionary) -> bool:
 		return false
 	if req.has("best") and int(Data.S["best"]) < int(req["best"]):
 		return false
+	if req.has("arena") and not Online.frame_owned(String(req["arena"])):
+		return false
 	return true
 
 func req_text(req: Dictionary) -> String:
@@ -221,6 +229,8 @@ func req_text(req: Dictionary) -> String:
 		return "Reach level %d" % int(req["lvl"])
 	if req.has("best"):
 		return "Clear stage %d" % int(req["best"])
+	if req.has("arena"):
+		return "Reach the Crown rank" if String(req["arena"]) == "crown" else "Arena Competition prize"
 	return ""
 
 ## the built-in pictures, then the ones Yahya added in the Rig Editor
@@ -254,6 +264,8 @@ var _holes := {}
 func frame_hole(id: String) -> float:
 	if _holes.has(id):
 		return _holes[id]
+	if frame_def(id).has("hole"):
+		return float(frame_def(id)["hole"])
 	var k := FRAME_HOLE
 	var t := frame_pic(id)
 	if t != null:
@@ -291,7 +303,10 @@ func me() -> Dictionary:
 	if not icon_unlocked(icon):
 		icon = String(Data.S["cls"])
 	if not frame_unlocked(frame):
-		frame = "wood"
+		# an Arena podium frame ran out: back to the frame worn before it
+		frame = String(Data.S.get("arena_frame", {}).get("prev", "wood"))
+		if not frame_unlocked(frame):
+			frame = "wood"
 	return {"id": my_id(), "name": String(Data.S["name"]), "cls": String(Data.S["cls"]), "lvl": int(Data.S["lvl"]),
 		"best": int(Data.S["best"]), "icon": icon, "frame": frame, "bio": String(p.get("bio", ""))}
 
