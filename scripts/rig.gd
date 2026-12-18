@@ -750,7 +750,8 @@ const GAME_FPS := 60.0
 const MOVE_SECS := {"attack": 0.34, "attack_spear": 1.0, "hit": 0.42, "parry": 0.86,
 	"charge": 1.6, "rush": 1.3, "leap": 1.5, "twirl": 1.5, "twirl_win": 2.4,
 	"thrust": 0.42, "cast": 0.4, "spin": 0.7, "whirl": 0.38, "flame": 0.38,
-	"rise": 0.38, "slam": 0.38, "jump": 0.9, "slide": 0.55}
+	"rise": 0.38, "slam": 0.38, "jump": 1.15, "slide": 0.55,
+	"throw": 0.6, "pickup": 0.7, "bash": 0.42, "pull": 0.5}
 
 ## How long animation a lasts in the game (one loop for looping ones).
 ## spear: a spear rig's plain attack is the slow whirl and lunge (SPEAR_T).
@@ -967,6 +968,19 @@ var _lift := 0.0
 const JUMP_UP := Vector2(0.14, 0.86)   # take-off and touch-down k
 const JUMP_H := 70.0                    # rig px at the top of the arc
 var jump_atk := -1.0
+## battle lifts the whole fighter for the jump itself (it goes far higher
+## than this rig's own canvas has room for), so the pose stays on the ground
+var jump_out := false
+
+## Aim (Yahya, Dec 17): the face turns on the neck to look at the foe. look =
+## world angle to the foe's head (+ = down, as the rig faces right), look_w
+## 0..1 how much of it is used (battle fades it in and out). Added on top of
+## the pose and turning at most LOOK_MAX from it, so the head piece (which
+## carries its own collar) always stays seated on the torso: no gap, no
+## overlap.
+var look := 0.0
+var look_w := 0.0
+const LOOK_MAX := 0.5
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1021,7 +1035,7 @@ func _jump(k: float, time: float) -> Vector2:
 	_a("shin_b", 0.05 + 1.1 * crouch + 1.2 * air)
 	_a("head", 0.06 * crouch - 0.05 * air)
 	_a("cape", 0.15 + 0.5 * air + 0.04 * sin(time * 9.0))
-	return Vector2(lean, jump_lift(k))
+	return Vector2(lean, 0.0 if jump_out else jump_lift(k))
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -1250,6 +1264,27 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
+		"throw":
+			# the spear throw (Yahya, Dec 17): cocked back over the shoulder,
+			# whipped over and let go at k 0.5 (battle.gd hides the spear then)
+			var rw := _keyed(THROW, k, -1)
+			lean = rw.x
+			dx = rw.y
+		"pickup":
+			# down on one knee, the hand closes on the shaft, up again with it
+			var rp := _keyed(PICKUP, k, -1)
+			lean = rp.x
+			dx = rp.y
+		"pull":
+			# the spear is stuck in the foe: grab it and wrench it out
+			var ru := _keyed(PULL, k, -1)
+			lean = ru.x
+			dx = ru.y
+		"bash":
+			# no spear in hand: a shove with the shield (or the fist)
+			var rb := _keyed(BASH, k, -1)
+			lean = rb.x
+			dx = rb.y
 		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
 			var re := _emote(m.substr(6), k, time)
 			dx = re.x
@@ -1472,6 +1507,12 @@ func _stab(k: float) -> Vector2:
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.
 func _place(dx: float, lift: float) -> void:
+	if look_w > 0.0 and ang.has("head") and ang.has("torso") and view == "side":
+		# turn the head toward the foe: what it needs on top of the torso's
+		# own tilt, eased in, never past the collar's reach
+		var h0 := float(ang["head"])
+		var want := clampf(look - float(ang["torso"]), -LOOK_MAX, LOOK_MAX)
+		ang["head"] = h0 + clampf(want - h0, -LOOK_MAX, LOOK_MAX) * look_w * 0.9
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if _flat:
@@ -2104,6 +2145,43 @@ func _thrust_fx(tip: Vector2, ln: float, q: float, col := Color(0.92, 0.96, 1.0)
 		var r := ln * 0.06 * g
 		_layer.draw_line(tip - d * r, tip + d * r, Color(1, 1, 1, g), w * 1.5, true)
 		_layer.draw_line(tip - side * r * 0.6, tip + side * r * 0.6, Color(1, 1, 1, g), w * 1.5, true)
+
+# ---------------- Spear throw, pick-up, shield bash ----------------
+## Same columns as WHIRL: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx,
+## thigh_f, shin_f, thigh_b, shin_b, cape]. The spear leaves the hand at
+## THROW_LET (battle.gd), and is back in it from PICKUP_GRAB.
+const THROW_LET := 0.5
+const PICKUP_GRAB := 0.45
+const THROW := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.34, -3.7, 0.55, -2.0, -1.45, -0.35, -0.16, -4.0, -0.45, 0.35, 0.5, 0.25, 0.3],
+	[0.42, -3.75, 0.6, -2.05, -1.5, -0.3, -0.18, -4.0, -0.45, 0.35, 0.5, 0.25, 0.3],
+	[0.5, -2.3, -0.25, -1.8, -0.6, -0.7, 0.24, 7.0, -0.65, 0.7, 0.5, 0.15, 0.6],
+	[0.68, -1.35, -0.15, -1.45, 0.25, -0.8, 0.3, 9.0, -0.7, 0.8, 0.55, 0.15, 0.7],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const PICKUP := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.3, -0.85, -0.3, -0.25, -0.55, -0.9, 0.3, 3.0, -1.5, 1.6, -0.35, 1.55, 0.35],
+	[0.45, -0.9, -0.25, -0.2, -0.55, -0.9, 0.32, 3.0, -1.5, 1.6, -0.35, 1.55, 0.35],
+	[0.65, -0.5, -0.9, -1.0, -0.7, -0.9, 0.2, 1.5, -0.8, 0.95, 0.25, 0.8, 0.3],
+	[0.85, -1.0, -1.5, -2.5, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.2],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const PULL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.35, -1.45, -0.15, -1.5, -0.75, -0.9, 0.22, 5.0, -0.6, 0.6, 0.45, 0.15, 0.3],
+	[0.45, -1.4, -0.2, -1.5, -0.75, -0.9, 0.2, 5.0, -0.6, 0.6, 0.45, 0.15, 0.3],
+	[0.62, -0.2, -1.3, -1.0, -0.9, -0.8, -0.2, -4.0, -0.2, 0.25, 0.4, 0.35, 0.5],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const BASH := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.3, 0.2, -1.4, -1.42, -0.2, -1.5, -0.1, -3.0, -0.3, 0.3, 0.3, 0.2, 0.2],
+	[0.48, 0.1, -1.4, -1.42, -1.5, -0.2, 0.3, 10.0, -0.75, 0.75, 0.55, 0.1, 0.6],
+	[0.65, 0.1, -1.4, -1.42, -1.45, -0.25, 0.28, 9.0, -0.75, 0.75, 0.55, 0.1, 0.5],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
 
 # ---------------- Sunbolt Sweep (spear move, tier 1) ----------------
 ## From Yahya's spear skill reference: the spear is raised up and back while

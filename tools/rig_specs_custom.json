@@ -727,6 +727,60 @@
    82
   ]
  },
+ "foe_master_wenwu": {
+  "kind": "sword",
+  "flip": true,
+  "parts": {
+   "head": [
+    93,
+    93
+   ],
+   "torso": [
+    245,
+    155
+   ],
+   "shield": [
+    400,
+    140
+   ],
+   "uarm_f": [
+    71,
+    345
+   ],
+   "uarm_b": [
+    177,
+    341
+   ],
+   "farm_f": [
+    273,
+    378
+   ],
+   "farm_b": [
+    360,
+    378
+   ],
+   "weapon": [
+    456,
+    372
+   ],
+   "thigh_f": [
+    71,
+    546
+   ],
+   "thigh_b": [
+    189,
+    546
+   ],
+   "shin_f": [
+    304,
+    577
+   ],
+   "shin_b": [
+    403,
+    577
+   ]
+  }
+ },
  "foe_cassian_scipio": {
   "kind": "sword",
   "flip": true,

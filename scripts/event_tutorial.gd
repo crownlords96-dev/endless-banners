@@ -1,6 +1,6 @@
 extends "res://scripts/skills_tutorial.gd"
 ## Event lesson (Yahya, Dec 13): the first time a seasonal event is on (after the Daily lesson,
-## no other lesson on), Sir Alden shows it once: Crown Shards from duels, the event rewards,
+## no other lesson on), Sir Alden shows it once: gems from duels, the event rewards,
 ## then close. Data.S["tut_event"], skippable.
 
 static func should_run_event(m: Node) -> bool:
@@ -34,9 +34,9 @@ func _go(s: int) -> void:
 				_say("Tap EVENT to come back to the festival.", false, "tab")
 			started = true
 		1:
-			_say("Events come every month. Win duels on the road to collect Crown Shards.", true, "card")
+			_say("Events come every month. Win duels on the road to collect gems.", true, "card")
 		2:
-			_say("Trade your shards here for Legendary gear or a Flawless gem, before the event ends!", true, "rewards")
+			_say("Spend your gems here on Legendary gear or a Flawless rune, before the event ends!", true, "rewards")
 		3:
 			_say("Tap the gold coin to close. Good hunting!", false, "close")
 		4:
