@@ -3416,7 +3416,8 @@ func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
 ## trail (assets/art/fx/aim_line.png, one tile repeated and crawling toward
 ## the foe) and his pulsing target mark (aim_mark.png, 6 frames) on the body.
 const AIM_SEG := 30.0      # game px one line tile covers (x scale)
-const AIM_MARK := 16.0     # game px the target mark covers (x scale)
+const AIM_MARK := 10.0     # game px the target mark covers (x scale)
+const AIM_MARK_A := 0.7    # the mark is a little see-through (Yahya)
 var _aim_line_tex: Texture2D
 var _aim_mark_tex: Texture2D
 
@@ -3453,7 +3454,7 @@ func _draw_aim_line(cv: CanvasItem) -> void:
 		var fh := float(_aim_mark_tex.get_height())
 		var fr := int(t * 10.0) % 6
 		var ms := AIM_MARK * sc
-		cv.draw_texture_rect_region(_aim_mark_tex, Rect2(to - Vector2(ms, ms) * 0.5, Vector2(ms, ms)), Rect2(fr * fh, 0, fh, fh))
+		cv.draw_texture_rect_region(_aim_mark_tex, Rect2(to - Vector2(ms, ms) * 0.5, Vector2(ms, ms)), Rect2(fr * fh, 0, fh, fh), Color(1, 1, 1, AIM_MARK_A))
 
 func _leg_slow(u: Dictionary) -> float:
 	return LEG_SLOW if t < float(u.get("leg_t", -100.0)) else 1.0
