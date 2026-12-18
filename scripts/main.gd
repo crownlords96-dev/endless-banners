@@ -6228,7 +6228,7 @@ func _tr_shelf() -> void:
 			if ids.is_empty():
 				continue
 			any = true
-			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + (" Champions" if tier == 3 else " Leaders"), Treasury.tier_col(tier)))
+			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + " Heroes", Treasury.tier_col(tier), tier))
 			for pid in ids:
 				add(_tr_offer(String(pid)))
 		if not any:
@@ -6672,9 +6672,21 @@ func _tr_rail() -> Control:
 	return pc
 
 ## A gold-edged title bar between groups of offers.
-func _tr_section(text: String, tc: Color) -> Control:
+func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 	var pc := PanelContainer.new()
-	var st := _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	var st: StyleBox = _tsb(Color("#5a2e0e").lerp(tc, 0.18), Color("#ffd979"), 10, 2, 4, 4)
+	# Yahya's Gemini ribbon for this tier (assets/art/store/section_<tier>.png), when it exists
+	var art := "res://assets/art/store/section_%d.png" % tier
+	if tier >= 0 and ResourceLoader.exists(art):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = tex(art)
+		sbt.texture_margin_left = 56
+		sbt.texture_margin_right = 56
+		# the band is the lower 3/4 of the picture (the tails rise above it): centre the words on the band
+		sbt.content_margin_top = 14
+		sbt.content_margin_bottom = 2
+		pc.custom_minimum_size = Vector2(0, 48)
+		st = sbt
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

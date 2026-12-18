@@ -15,7 +15,7 @@ const TIERS := [
 	{"n": "Epic", "c": "#b07ae8"},
 	{"n": "Legendary", "c": "#f2b03a"},
 	{"n": "Mythic", "c": "#ff6a4a"},
-	{"n": "Ascendant", "c": "#3fe0ff"},
+	{"n": "Royal", "c": "#3fe0ff"},  # was "Ascendant" (Yahya, Dec 18)
 ]
 const KINDS := {"ldr": "Leader", "wsk": "Weapon", "wfx": "Effect", "pack": "War Chest"}
 # Prices in GEMS (Dec 17; they were $2.99 etc., $1 = 100 gems). Old "$" prices from the
