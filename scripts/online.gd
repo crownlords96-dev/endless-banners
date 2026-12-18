@@ -31,7 +31,7 @@ signal tier_rewarded(text: String)   # first time reaching a rank tier
 
 ## The free test server (Yahya: free until bugs and design are done, then a paid
 ## server). Set it once the server is up, e.g. "wss://1-2-3-4.sslip.io".
-const ARENA_URL := ""
+const ARENA_URL := "wss://crown96-arena.onrender.com"
 const PROTOCOL := 1
 const SEND_HZ := 15.0
 

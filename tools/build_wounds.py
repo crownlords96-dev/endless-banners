@@ -135,6 +135,20 @@ SPECS = {
                 3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm2", "cape": "cape",
                     "thigh_b": "thigh_b", "shin_b": "shin_b"}},
         straight={"uarm1", "uarm2", "thigh_b"}, trim={"thigh_b": 0.72}, armhole_fill=True),
+    # Tarkhan Attila (Yahya's Gemini damage sheet, Dec 17). At half health his gold
+    # war mask breaks off (debris_mask, a box around both halves) and head1 is his
+    # bare scarred face; the back arm keeps its red sleeve.
+    "foe_tarkhan_attila": dict(
+        pieces={"head1": (75, 54), "head2": (157, 13, 228, 94), "torso1": (314, 57), "torso2": (431, 61),
+                "uarm_f1": (75, 137), "uarm_f2": (198, 137), "thigh_b": (311, 140), "shin_b": (437, 142),
+                "debris_leg": (81, 228), "debris_shoulder": (153, 262), "debris_chest": (208, 257),
+                "debris_hair": (264, 265), "debris_bow_a": (329, 247), "debris_bow_b": (381, 251),
+                "debris_mask": (415, 233, 467, 276)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f1"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f2"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f2",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f1", "uarm_f2", "thigh_b"}),
 }
 
 
@@ -219,7 +233,15 @@ def build(rid):
     lab, _ = ndimage.label(m_all)
     boxes = ndimage.find_objects(lab)
     pc = {}
-    for name, (x, y) in sp["pieces"].items():
+    for name, pt in sp["pieces"].items():
+        if len(pt) == 4:
+            # a box: every piece inside it (a mask broken in two halves)
+            x0, y0, x1, y1 = pt
+            px = sheet[y0:y1, x0:x1].copy()
+            p = Image.fromarray(px, "RGBA")
+            pc[name] = p.crop(p.getbbox())
+            continue
+        x, y = pt
         li = int(lab[y, x])
         if li == 0:
             # the nearest piece to the point

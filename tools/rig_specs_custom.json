@@ -1014,5 +1014,58 @@
    ]
   },
   "caps": false
+ },
+ "foe_tarkhan_attila": {
+  "kind": "bow",
+  "flip": false,
+  "parts": {
+   "head": [
+    75,
+    54
+   ],
+   "torso": [
+    197,
+    151
+   ],
+   "uarm_f": [
+    49,
+    144
+   ],
+   "uarm_b": [
+    108,
+    143
+   ],
+   "farm_f": [
+    287,
+    146
+   ],
+   "farm_b": [
+    349,
+    147
+   ],
+   "thigh_f": [
+    50,
+    236
+   ],
+   "thigh_b": [
+    107,
+    235
+   ],
+   "shin_f": [
+    293,
+    237
+   ],
+   "shin_b": [
+    360,
+    236
+   ],
+   "weapon": [
+    433,
+    148
+   ]
+  },
+  "caps": false,
+  "despill": true,
+  "string": "#4a3a2c"
  }
 }

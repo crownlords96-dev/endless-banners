@@ -108,6 +108,8 @@ func tick(delta: float) -> void:
 			rig.set_wound(1)
 			if not _debris(u, rig, "uarm_f", "shoulder"):
 				_break(u, rig, "uarm_f", Rect2(0.0, 0.0, 1.0, 0.4), 0.0)      # shoulder plate
+			# a war mask Yahya drew breaks off the face (Tarkhan Attila)
+			_debris(u, rig, "head", "mask", 0.45)
 			if not _debris(u, rig, "head", "hair"):
 				_break(u, rig, "head", Rect2(0.0, 0.0, 0.42, 0.3), 0.0, false)  # a lock of hair
 		if fr <= QUARTER and int(s["stage"]) < 2:
