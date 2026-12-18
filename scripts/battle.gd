@@ -3480,7 +3480,7 @@ const LEG_SLOW_T := 3.0
 const HEAD_KICK := 0.75    # radians the head snaps back on a headshot
 const FOE_HEAD := 0.15     # how often a foe archer goes for the head / the legs
 const FOE_LEGS := 0.2
-const ZONE_WORD_LIFT := -64.0  # HEADSHOT / leg words pop at chest height, under the damage numbers stacked over the head
+const ZONE_WORD_LIFT := -104.0 # HEADSHOT / leg words pop at mid-body, clear of the damage numbers and crits over the head
 const STUCK_MAX := 10
 const ZONE_PART := {"head": ["head", Vector2(0.5, 0.42)], "chest": ["torso", Vector2(0.5, 0.3)], "legs": ["thigh_f", Vector2(0.5, 0.55)]}
 
