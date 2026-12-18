@@ -83,6 +83,27 @@ SPECS = {
         fit={"debris_shield_a": ("shield", 1.0), "debris_shield_b": ("shield", 1.0),
              "debris_spear_a": ("weapon", 0.5), "debris_spear_b": ("weapon", 0.45),
              "debris_leg": ("shin_b", 1.75)}),
+    # Kazenori, the Exile Blade (Yahya's Gemini damage sheet, Dec 17), keyed and brought to
+    # the parts sheet's 512 px scale. At a quarter health his oni mask splits and falls
+    # (debris_mask_a/b, head2 = bare bloodied face) and the buckler splits (debris_shield_a/b);
+    # the katana snaps when he falls (debris_blade_a/b).
+    "foe_kazenori": dict(
+        pieces={"head1": (60, 348), "head2": (175, 348), "torso1": (290, 60), "torso2": (370, 60),
+                "uarm_f": (125, 120), "uarm_b": (212, 120), "thigh_b": (300, 130), "shin_b": (375, 130),
+                "debris_leg": (135, 190), "debris_shoulder": (90, 250), "debris_chest": (135, 252),
+                "debris_hair": (190, 255), "debris_shield_a": (292, 255), "debris_shield_b": (318, 255),
+                "debris_blade_a": (355, 262), "debris_blade_b": (385, 235),
+                "debris_mask_a": (418, 250), "debris_mask_b": (437, 248)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"},
+        # the damage sheet drew the buckler and the (short) broken katana smaller than the rig's
+        # head1/head2: Yahya's redrawn hurt heads with the armour collar (Dec 17), laid in a
+        # row under the damage sheet at the rig head's size
+        scale={"debris_shield_a": 1.63, "debris_shield_b": 1.63,
+               "debris_blade_a": 2.6, "debris_blade_b": 2.6}),
 }
 
 
@@ -194,6 +215,42 @@ def build(rid):
             p = pc[piece]
             if part == "torso" and not sp.get("torso_full"):
                 p = torso_over(atlas.crop((x, y, x + w, y + h)), p, sp.get("keep_out", False))
+            elif part == "head" and "collar" in sp:
+                # the healthy head carries an armour collar the hurt heads lack: the hurt
+                # head (scaled like the first one to "w" wide) goes over the top, set at the
+                # right, and the healthy collar below row "cut" (0-1) stays
+                cw, cut = sp["collar"]["w"], int(h * sp["collar"]["cut"])
+                ref = pc[sp.get("match", {}).get(piece, piece)]
+                f = cw / ref.width
+                q = p.resize((max(1, round(p.width * f)), max(1, round(p.height * f))), Image.LANCZOS)
+                base = np.asarray(atlas.crop((x, y, x + w, y + h))).copy()
+                top = Image.new("RGBA", (w, h))
+                # its neck reaches down to "neck" (0-1) and tucks under the collar
+                oy = int(h * sp["collar"].get("neck", 0.8)) - q.height
+                top.alpha_composite(q.crop((max(0, q.width - w), max(0, -oy), q.width, min(q.height, h - oy))),
+                                    (max(0, w - q.width), max(0, oy)))
+                t = np.asarray(top)
+                keep = base[cut:].copy()
+                base[:cut] = 0
+                hurt = Image.fromarray(base, "RGBA")
+                tt = t.copy()
+                hurt.alpha_composite(Image.fromarray(tt, "RGBA"))
+                hb = np.asarray(hurt).copy()
+                # the collar stays on top of the hurt neck
+                kk = keep[..., 3] > 110
+                # but not the healthy chin (a mask's jaw) at the face side, just under the cut
+                kk[:max(0, int(h * 0.72) - cut), int(w * 0.62):] = False
+                hb[cut:][kk] = keep[kk]
+                p = Image.fromarray(hb, "RGBA")
+            elif piece in sp.get("match", {}):
+                # drawn without some of the part (a head with a shorter plume): scaled like
+                # its sibling piece and set at the bottom right (the face and neck)
+                ref = pc[sp["match"][piece]]
+                f = w / ref.width
+                q = p.resize((max(1, round(p.width * f)), max(1, round(p.height * f))), Image.LANCZOS)
+                p = Image.new("RGBA", (w, h))
+                p.alpha_composite(q.crop((max(0, q.width - w), max(0, q.height - h), q.width, q.height)),
+                                  (max(0, w - q.width), max(0, h - q.height)))
             else:
                 p = p.resize((w, h), Image.LANCZOS)
             a.paste(Image.new("RGBA", (w, h)), (x, y))
@@ -206,6 +263,9 @@ def build(rid):
             k = R[part][3] * share / p.height
             p = p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS)
         if name.startswith("debris_"):
+            f = sp.get("scale", {}).get(name, 1.0)
+            if f != 1.0:
+                p = p.resize((round(p.width * f), round(p.height * f)), Image.LANCZOS)
             p.save(ROOT / f"assets/art/rigs/{rid}_{name}.png", optimize=True)
             print("wrote", f"{rid}_{name}", p.size)
 

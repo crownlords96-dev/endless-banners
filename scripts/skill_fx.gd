@@ -65,22 +65,26 @@ static func tex(path: String) -> Texture2D:
 	return t
 
 ## Plays one slot's strip at pos (parent's space). sc = game px to screen; dir = facing.
-static func play(parent: Node, d: Dictionary, pos: Vector2, sc: float, dir: float, z := 4) -> void:
+static func play(parent: Node, d: Dictionary, pos: Vector2, sc: float, dir: float, z := 4) -> Sprite2D:
 	var t := tex(String(d.get("p", "")))
 	if t == null:
-		return
+		return null
 	var n := maxi(1, int(d.get("n", 8)))
 	var s := Sprite2D.new()
 	s.texture = t
 	s.hframes = n
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	s.material = mat
+	# black-floor strips glow (add); painted strips on clear ground ("blend": "mix") draw as they are
+	if String(d.get("blend", "add")) == "add":
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		s.material = mat
 	s.z_index = z
 	s.flip_h = dir < 0.0
 	s.scale = Vector2.ONE * (float(d.get("size", 50.0)) * sc / float(t.get_height()))
 	s.position = pos + Vector2(dir * float(d.get("x", 0.0)), -float(d.get("y", 0.0))) * sc
 	parent.add_child(s)
 	var tw := s.create_tween()
-	tw.tween_method(func(v: float): s.frame = mini(n - 1, int(v)), 0.0, float(n), float(n) / maxf(1.0, float(d.get("fps", 16.0))))
+	var dur := float(n) / maxf(1.0, float(d.get("fps", 16.0)))
+	tw.tween_method(func(v: float): s.frame = mini(n - 1, int(v)), 0.0, float(n), dur)
 	tw.tween_callback(s.queue_free)
+	return s

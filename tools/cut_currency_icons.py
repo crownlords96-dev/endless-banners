@@ -6,6 +6,7 @@ tools/icon_src/gem_packs_src.png     -> assets/art/store/gems_1..6.png (96 px)
 tools/icon_src/gold_packs_src.png    -> assets/art/store/gold_1..4.png (96 px)
 tools/icon_src/store_rail_src.png    -> assets/art/store/rail_<tab>.png (store side menu, 64 px)
 tools/icon_src/store_chips_src.png   -> assets/art/store/chip_off.png / chip_on.png (class chips, 48 px)
+tools/icon_src/store_ribbons_src.png -> assets/art/store/section_<tier>.png (group title ribbons, 48 px tall)
 Run: python3 tools/cut_currency_icons.py
 """
 from PIL import Image
@@ -73,6 +74,19 @@ def main():
     assert len(chips) == 2, len(chips)
     for nm, p in zip(["off", "on"], chips):
         fit(p, 48).save(os.path.join(ROOT, "assets/art/store/chip_%s.png" % nm))
+    # tier ribbons, stacked top to bottom: Royal (3), Mythic (2), Legendary (1), Epic (0)
+    rib = key(Image.open(os.path.join(SRC, "store_ribbons_src.png")))
+    rows = split(rib.transpose(Image.Transpose.TRANSPOSE), 4)
+    assert len(rows) == 4, len(rows)
+    for tier, r in zip([3, 2, 1, 0], rows):
+        r = r.transpose(Image.Transpose.TRANSPOSE)
+        r = r.crop(r.getchannel("A").getbbox())
+        h = 48
+        w = round(r.width * h / r.height)
+        r = r.resize((w, h), Image.LANCZOS)
+        a = np.array(r)
+        a[..., 3] = np.where(a[..., 3] > 110, 255, 0)
+        Image.fromarray(a).save(os.path.join(ROOT, "assets/art/store/section_%d.png" % tier))
     print("ok")
 
 
