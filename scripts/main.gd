@@ -6429,9 +6429,10 @@ func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 		sbt.texture = tex(art)
 		sbt.texture_margin_left = 56
 		sbt.texture_margin_right = 56
-		sbt.content_margin_top = 8
-		sbt.content_margin_bottom = 10
-		pc.custom_minimum_size = Vector2(0, 46)
+		# the band is the lower 3/4 of the picture (the tails rise above it): centre the words on the band
+		sbt.content_margin_top = 14
+		sbt.content_margin_bottom = 2
+		pc.custom_minimum_size = Vector2(0, 48)
 		st = sbt
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
