@@ -82,7 +82,7 @@ static func build(main: Node) -> void:
 	var fb: Font = main.get("F_BODY")
 	var vw: float = main.call("vw")
 	var vh: float = main.call("vh")
-	var body_h := maxf(180.0, vh - PageShell.BAR_H - 4.0 - 6.0 - 42.0 - 52.0 - 16.0)
+	var body_h := maxf(180.0, vh - PageShell.BAR_H - 4.0 - 6.0 - 52.0 - 52.0 - 16.0)
 
 	# ---- tabs
 	var tabs := HBoxContainer.new()
@@ -102,7 +102,7 @@ static func build(main: Node) -> void:
 	box.add_child(row)
 	var lw := clampf((vw - 16.0) * 0.38, 220.0, 380.0)
 	var lp := PanelContainer.new()
-	lp.add_theme_stylebox_override("panel", _panel("list_panel", _flat(Color("#2a1a0ce0"), Color("#c9973c"), 2, 10, 6)))
+	lp.add_theme_stylebox_override("panel", _panel("list_panel", _flat(Color("#2a1a0ce0"), Color("#c9973c"), 2, 10, 12), 28))
 	lp.custom_minimum_size = Vector2(lw, body_h)
 	row.add_child(lp)
 	var ls := ScrollContainer.new()
@@ -146,7 +146,7 @@ static func _tab_btn(main: Node, c: String, fh: Font) -> Button:
 	var b := Button.new()
 	b.text = String(Mail.TAB_NAMES[c]).to_upper()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size.y = 40
+	b.custom_minimum_size.y = 48 if _pic("tab_on") != null else 40
 	b.add_theme_font_override("font", fh)
 	b.add_theme_font_size_override("font_size", 17)
 	var on := c == tab
@@ -155,7 +155,10 @@ static func _tab_btn(main: Node, c: String, fh: Font) -> Button:
 		b.add_theme_color_override(k, col)
 	b.add_theme_color_override("font_outline_color", Color("#1e0f05"))
 	b.add_theme_constant_override("outline_size", 5)
-	var st := _panel("tab_on" if on else "tab_off", _flat(Color("#2d6fb8") if on else Color("#5a3a1ee0"), Color("#ffe9a8") if on else Color("#c9973c"), 2, 8, 4), 16)
+	var st := _panel("tab_on" if on else "tab_off", _flat(Color("#2d6fb8") if on else Color("#5a3a1ee0"), Color("#ffe9a8") if on else Color("#c9973c"), 2, 8, 4), 22)
+	if st is StyleBoxTexture:
+		st.content_margin_top = 4
+		st.content_margin_bottom = 14  # the word sits above the tab's pointed bottom
 	for k in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(k, st)
 	b.pressed.connect(Callable(main, "_on_btn").bind(func():

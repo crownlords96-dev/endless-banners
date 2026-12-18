@@ -52,3 +52,8 @@ for nm, p in zip(["icon_report_win", "icon_report_loss", "icon_update", "icon_re
     fit_h(p, 96).save(f"assets/art/mail/{nm}.png")
 fit_h(cut(f"{d}/M8_slot.jpg"), 64).save("assets/art/mail/reward_slot.png")
 print(len(rows), "rows", len(icons), "icons")
+if os.path.exists(f"{d}/M4_list.jpg"):
+    fit_h(cut(f"{d}/M4_list.jpg"), 360).save("assets/art/mail/list_panel.png")
+if os.path.exists(f"{d}/M6_tabs.jpg"):
+    for nm, p in zip(["tab_off", "tab_on"], parts(key(Image.open(f"{d}/M6_tabs.jpg")))):
+        fit_h(p, 48).save(f"assets/art/mail/{nm}.png")
