@@ -1603,7 +1603,7 @@ const TIP_IN := 0.32
 const TIP_HOLD := 2.6
 const TIP_OUT := 0.26
 const TIP_DOWN := 16.0  # gap between the health frames and the tip line (Yahya)
-const TIP_X := 0.36     # landscape: the tip starts under the left end of the health bar...
+const TIP_X := 0.10     # landscape: the tip starts under the left edge of the portrait (Yahya)...
 const TIP_W := 0.66     # ...and is as wide as the bar
 
 func _tick_set(tips: Array) -> void:
