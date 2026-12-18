@@ -101,6 +101,41 @@ const W := {
 			"mo": "flash"
 		},
 		{
+			"id": "pelias_spear",
+			"cls": "spears",
+			"n": "Spear of Phthia",
+			"civ": "SPARTA",
+			"c": "#f0b43c",
+			"st": {
+				"atk": 7,
+				"crit": 6
+			},
+			"fx": "Solar Gold",
+			"fd": "Hits can set the foe ablaze (Fire), every 3rd hit you land deals 45% more damage, and +6% critical chance.",
+			"d": "A long ash spear with a fluted leaf blade of golden bronze, carried by Pelias of Phthia at the head of his oath-bound spearmen.",
+			"icon": "res://assets/art/weapons_custom/pelias_spear.png",
+			"el": "fire",
+			"uq": "overpower",
+			"mo": "flash"
+		},
+		{
+			"id": "wenwu_tide",
+			"cls": "infantry",
+			"n": "Unseen Tide",
+			"civ": "CHINA",
+			"c": "#c8a24a",
+			"st": {
+				"atk": 6,
+				"def": 3,
+				"guard": 10
+			},
+			"fx": "Foresight",
+			"fd": "The first hit you take in every battle is fully blocked, and Guard blocks 10% more.",
+			"d": "Master Wenwu's wide, double-edged bronze ritual broadsword. He ended a ten-year war without drawing it.",
+			"icon": "res://assets/art/weapons_custom/wenwu_tide_sword.png",
+			"uq": "ward"
+		},
+		{
 			"id": "philip_sarissa",
 			"cls": "spears",
 			"n": "Sarissa of Philip",
