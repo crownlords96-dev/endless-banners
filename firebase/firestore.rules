@@ -77,6 +77,13 @@ service cloud.firestore {
         && request.resource.data.reason in ['Offensive', 'Spam', 'Cheating', 'Other'];
     }
 
+    // Mail letters (news, update notes, gifts) written by the team in the Firebase
+    // console; every signed-in player reads them, nobody writes from the game.
+    match /mail/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     // Moderators add documents here from the console: banned/{uid}
     match /banned/{uid} {
       allow read, write: if false;
