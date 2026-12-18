@@ -1943,6 +1943,8 @@ func toast(text: String, hold := 1.8) -> void:
 	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
 	if lobby_top:
 		y = 2.0
+	if page_on:
+		y = PageShell.BAR_H + 6.0  # a full page: just under its top bar
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
@@ -1955,7 +1957,7 @@ func toast(text: String, hold := 1.8) -> void:
 	if lobby_top:
 		# centred in the gap between the profile card and the currency pills
 		pc.position.x = clampf(vw() * 0.435 - pc.size.x / 2.0, 150.0, vw() - 250.0 - pc.size.x)
-	if overlay.visible:
+	if overlay.visible and not page_on:
 		# keep it above the window's top edge
 		var top := win.get_global_rect().position.y
 		if top > 0.0 and y + pc.size.y > top - 4.0:
@@ -2021,6 +2023,10 @@ func _page_shell_apply() -> void:
 		_page_shell_off()
 		return
 	page_on = true
+	# the lobby's scroll messages stay behind: they would peek out over the top bar
+	for t in root.get_children():
+		if t.has_meta("toast"):
+			t.visible = false
 	overlay.material = null
 	overlay.color = Color("#140b05")
 	var top := PageShell.BAR_H + 4
@@ -8086,18 +8092,7 @@ func v_result() -> void:
 			v_levelup(mile, int(r["lv"]))
 			return
 	if not r["win"]:
-		begin_win(false)
-		add(head("Defeated", 22, BAD))
-		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
-		_wear_line(r)
-		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
-		var rr := row()
-		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
-			rr.add_child(_rfx(btn("Watch an ad to revive", _ad_revive, "grn"), "ad"))
-		rr.add_child(_rfx(btn("Try again", start_battle), "main"))
-		rr.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
-		add(rr)
-
+		_v_defeat(r)
 		return
 	if vic_spoils and Data.S["loot"] != null:
 		_v_spoils()
@@ -8129,6 +8124,23 @@ func _arena_win_off() -> void:
 		arena_win_page.queue_free()
 	arena_win_page = null
 	win.visible = true
+
+## The DEFEATED page (scripts/defeat_page.gd, Yahya's Gemini art, Dec 16): a full
+## screen over the window layer, like the Arena result page. Road/map losses only.
+func _v_defeat(r: Dictionary) -> void:
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/defeat_page.gd").new()
+	pg.foe_name = String(battle.e.get("name", "The foe"))
+	pg.note = _wear_text(r)
+	pg.tip = Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the lobby.", "Save 4 energy for your skill and use it when the foe guards."])
+	pg.can_revive = not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
+	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	pg.revive.connect(func(): _arena_win_off(); _ad_revive())
+	pg.retry.connect(func(): _arena_win_off(); start_battle())
+	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
+	overlay.add_child(pg)
+	arena_win_page = pg
 
 ## Victory screen in the style of Yahya's mock-up: crown and VICTORY ribbon over
 ## turning light rays and confetti, a framed reward row, then the buttons.
@@ -8291,16 +8303,23 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 
 ## One line under a duel result: how worn the weapon is now, and a warning when it broke.
 func _wear_line(r: Dictionary) -> void:
+	var t := _wear_text(r)
+	if t != "":
+		add(rt("[center]" + t + "[/center]", 15))
+
+## The weapon-health line after a duel (BBCode), "" when the weapon is fine.
+func _wear_text(r: Dictionary) -> String:
 	var w: Dictionary = r.get("wear", {})
 	if w.is_empty():
-		return
+		return ""
 	var a := int(w["after"])
 	if a <= 0 and int(w["before"]) > 0:
-		add(rt("[center][color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it.[/center]", 15))
+		return "[color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it."
 	elif a <= 0:
-		add(rt("[center][color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith.[/center]", 15))
+		return "[color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith."
 	elif a <= 25:
-		add(rt("[center][color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon.[/center]" % [a, Data.DUR_MAX], 15))
+		return "[color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon." % [a, Data.DUR_MAX]
+	return ""
 
 ## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
 func _skip_btn(g: int) -> Button:
