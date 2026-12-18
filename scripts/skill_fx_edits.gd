@@ -531,15 +531,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -547,7 +547,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			},
@@ -558,15 +558,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -574,7 +574,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			}
@@ -584,15 +584,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -600,7 +600,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			}
@@ -610,15 +610,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -626,7 +626,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			},
@@ -637,15 +637,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -653,7 +653,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			},
@@ -664,15 +664,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
 				"n": 8,
 				"fps": 16,
-				"size": 60.0,
-				"x": 10.0,
+				"size": 36.0,
+				"x": 6.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
 				"n": 8,
 				"fps": 16,
-				"size": 52.0,
+				"size": 32.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -680,7 +680,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
 				"n": 8,
 				"fps": 16,
-				"size": 30.0,
+				"size": 20.0,
 				"x": 0.0,
 				"y": 6.0
 			},
