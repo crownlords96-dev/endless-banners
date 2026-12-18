@@ -4,5 +4,6 @@ class_name LobbyBgData
 ## layers: which of sky/far/mid/near exist; clouds: [x, y] of each cloud_<n>
 ## in the 960x540 picture; anims: frame count of each <name>_<n>.png set.
 const D := {
-	"ottomans": {"layers": ["sky", "far", "mid", "near"], "clouds": [[412, 62], [44, 84], [638, 209], [250, 293], [515, 361], [86, 372]], "anims": {"bird": 6, "flag": 6, "mover": 2, "particle": 6, "sparkle": 4, "torch": 6}}
+	"arabia": {"layers": ["sky", "far", "mid", "near"], "clouds": [[28, 35], [414, 119], [95, 240], [736, 267], [424, 303], [183, 417]], "anims": {"bird": 6, "flag": 6, "mover": 6, "particle": 6, "sparkle": 5, "torch": 6}},
+	"ottomans": {"layers": ["sky", "far", "mid", "near"], "clouds": [[412, 62], [44, 84], [638, 209], [250, 293], [515, 361], [86, 372]], "anims": {"bird": 6, "flag": 6, "mover": 2, "particle": 6, "sparkle": 5, "torch": 6}}
 }

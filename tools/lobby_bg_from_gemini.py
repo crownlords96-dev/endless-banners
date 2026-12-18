@@ -25,6 +25,8 @@ W, H = 960, 540
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 BASE = os.path.join(ROOT, "assets", "art", "lobby")
+# civs whose floating particles are soft dust (sand, gold dust), not solid petals/leaves
+DUST = {"arabia", "byzantium"}
 ROWS = ["flag", "torch", "bird", "particle", "sparkle", "mover"]
 
 
@@ -53,35 +55,46 @@ def grow(mask, n):
 
 
 def key(im):
-    """magenta -> transparent; the pink fringe next to it is softened and
-    pulled back to the neighbouring colour. Purple/pink inside the drawing
-    (Byzantine porphyry, cherry petals) is kept: only pixels touching the
-    background are treated as fringe."""
-    a = np.asarray(im.convert("RGB")).astype(int)
+    """magenta -> transparent. Pixels near the background (thin palm fronds,
+    JPEG edges) are a mix of their colour and magenta: the magenta share comes
+    from how far red AND blue rise above green, and is un-mixed out of the
+    colour (no pink halo). Purple/pink inside the drawing (porphyry, cherry
+    petals) is kept: only pixels close to the background are treated."""
+    a = np.asarray(im.convert("RGB")).astype(float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     bg = (r > 165) & (b > 165) & (g < 120) & (np.abs(r - b) < 80) & ((r + b) / 2 - g > 90)
-    near_bg = grow(bg, 2) & ~bg
-    pinkish = ((r + b) / 2 - g) > 60
-    edge = near_bg & pinkish
+    near_bg = grow(bg, 3) & ~bg
+    m = np.clip(np.minimum(r - g, b - g) / 170.0, 0.0, 1.0)
+    al = 1.0 - m
     out = np.zeros((*a.shape[:2], 4), np.uint8)
-    out[..., :3] = a
+    out[..., :3] = a.astype(np.uint8)
     out[..., 3] = 255
     out[bg, 3] = 0
-    out[edge, 3] = 120
-    # pull the fringe's magenta tint back: red and blue down to green's level + a bit
-    lim = np.minimum(np.minimum(r, b), g + 40)
-    out[edge, 0] = np.minimum(r, lim + 30)[edge]
-    out[edge, 2] = np.minimum(b, lim + 30)[edge]
+    # magenta-tinted pixels: next to the background, or anywhere with a clear
+    # magenta hue (dark magenta between fronds where Gemini mixed it in)
+    hue = (np.abs(r - b) < 80) & (r - g > 30) & (b - g > 22)
+    e = ((near_bg & (m > 0.05)) | hue) & ~bg
+    sa = np.maximum(al, 0.15)
+    out[e, 0] = np.clip((r - 255 * m) / sa, 0, 255)[e]
+    out[e, 1] = np.clip(g / sa, 0, 255)[e]
+    out[e, 2] = np.clip((b - 255 * m) / sa, 0, 255)[e]
+    out[e, 3] = np.where(al < 0.15, 0, al * 255)[e].astype(np.uint8)
     return Image.fromarray(out, "RGBA")
 
 
-def key_soft(im, k=0.8):
+def key_soft(im, k=None):
     """for soft painted things on magenta (clouds, glows): every edge pixel is a
     mix of its own colour and magenta. With green ~= k * red in the painted
     colour (warm clouds), alpha = (g / k + 255 - r) / 255, and the colour is
     un-mixed from the magenta, so no pink halo and no green tint."""
     a = np.asarray(im.convert("RGB")).astype(float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    if k is None:
+        # the painted colour's green/red ratio, from pixels well inside the drawing
+        bg = (r > 165) & (b > 165) & (g < 120) & ((r + b) / 2 - g > 90)
+        core = ~grow(bg, 6) & (r > 60)
+        k = float(np.median(g[core] / r[core])) if core.sum() > 50 else 0.8
+        k = min(max(k, 0.45), 1.0)
     al = np.clip((g / k + 255.0 - r) / 255.0, 0.0, 1.0)
     al[al < 0.08] = 0.0
     safe = np.maximum(al, 1e-3)
@@ -136,10 +149,22 @@ def runs(flags, min_len):
     return out
 
 
-def cut_fx(path, out):
+def merge_close(frames, gap):
+    """pieces of one dusty frame closer than gap belong together"""
+    out = []
+    for f in frames:
+        if out and f[0] - out[-1][1] < gap:
+            out[-1] = (out[-1][0], f[1])
+        else:
+            out.append(f)
+    return out
+
+
+def cut_fx(path, out, dust=False):
     im = to_169(Image.open(path).convert("RGB"))
     sc = W / im.size[0]
     k = key(im)
+    ks = None
     al = np.asarray(k)[..., 3] > 40
     bands = runs(al.sum(axis=1) > 2, int(im.size[1] * 0.03))
     found = {}
@@ -148,12 +173,24 @@ def cut_fx(path, out):
         frames = runs(cols, int(im.size[0] * 0.006))
         if not frames:
             continue
+        if name in ("particle", "sparkle"):
+            # glowing/dusty things: soft key so no pink halo, colour ratio from this row only
+            ks = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            ks.paste(key_soft(im.crop((0, y0, im.size[0], y1))), (0, y0))
+            sa = np.asarray(ks)[..., 3]
+            sal = sa > 60
+            if name == "particle" and not dust:
+                # solid petals/leaves keep the hard key (true colours); only dust goes soft
+                ks = k
+                sal = al
+            frames = runs(sal[y0:y1].sum(axis=0) > 1, int(im.size[0] * 0.006))
+            frames = merge_close(frames, int(im.size[0] * 0.03))
         if name == "particle":
             # every particle is its own picture, cropped tight
             for i, (s, e) in enumerate(frames):
-                sub = al[y0:y1, s:e]
+                sub = sal[y0:y1, s:e]
                 ys = np.where(sub.any(axis=1))[0]
-                c = k.crop((s, y0 + ys[0], e, y0 + ys[-1] + 1))
+                c = ks.crop((s, y0 + ys[0], e, y0 + ys[-1] + 1))
                 c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
                 c.save(os.path.join(out, "particle_%d.png" % i))
             found[name] = len(frames)
@@ -161,17 +198,18 @@ def cut_fx(path, out):
         # animation frames share one box (widest x tallest), bottom-aligned
         # and centred on the frame's lower part so a pole/bracket stays put
         fw = max(e - s for s, e in frames)
-        ys = np.where(al[y0:y1].any(axis=1))[0]
+        m = sal if name == "sparkle" else al
+        ys = np.where(m[y0:y1].any(axis=1))[0]
         top, bot = y0 + ys[0], y0 + ys[-1] + 1
         for i, (s, e) in enumerate(frames):
-            sub = al[top:bot, s:e]
+            sub = m[top:bot, s:e]
             low = sub[int(sub.shape[0] * 0.75):]
             xs = np.where(low.any(axis=0))[0]
             if len(xs) == 0 or name in ("bird", "sparkle", "mover"):
                 xs = np.where(sub.any(axis=0))[0]
-            cx = s + (xs[0] + xs[-1]) / 2
+            cx = s + ((xs[0] + xs[-1]) / 2 if len(xs) else (e - s) / 2)
             box = (int(cx - fw / 2) - 2, top, int(cx + fw / 2) + 2, bot)
-            c = k.crop(box)
+            c = (ks if name == "sparkle" else k).crop(box)
             c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
             c.save(os.path.join(out, "%s_%d.png" % (name, i)))
         found[name] = len(frames)
@@ -243,7 +281,7 @@ def main():
         for f in os.listdir(out):
             if f.rsplit("_", 1)[0] in ROWS:
                 os.remove(os.path.join(out, f))
-        print("fx rows:", cut_fx(p("fx"), out))
+        print("fx rows:", cut_fx(p("fx"), out, civ in DUST))
     scan_all()
     print("done:", sorted(os.listdir(out)))
 
