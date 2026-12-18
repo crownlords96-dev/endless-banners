@@ -1991,6 +1991,7 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.z_index = 10  # above the page frame crown (z 1)
 	pc.set_meta("toast", true)
 	for c in root.get_children():
 		if c.has_meta("toast"):
