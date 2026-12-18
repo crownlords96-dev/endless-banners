@@ -6,10 +6,10 @@ extends RefCounted
 const E := {
 	"daily": {
 		"frame": "res://assets/art/pages/daily/frame.png",
-		"frame_m": 100,
+		"frame_m": 64,
 		"frame_tile": true,
 		"frame_top": "res://assets/art/pages/daily/frame_crown.png",
-		"frame_top_y": 10,
+		"frame_top_y": 8,
 		"bg": "res://assets/art/pages/daily/bg.png",
 		"parts": {
 			"header": {
