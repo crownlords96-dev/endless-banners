@@ -24,7 +24,7 @@ const PAGES := {
 }
 
 ## Sub-pages whose back button returns to their parent page, not to the lobby.
-const BACK := {"arm_detail": "v_armory", "dm": "v_chat"}
+const BACK := {"arm_detail": "v_armory", "dm": "v_chat", "competition": "v_arena", "arena": "_arena_close"}
 
 ## Height of the top bar in screen pixels.
 const BAR_H := 46
