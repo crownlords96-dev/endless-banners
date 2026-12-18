@@ -625,7 +625,7 @@ func _build_ui() -> void:
 	dv.add_child(duel)
 	# one duel tip at a time, typed out, the next one replacing it (Yahya)
 	tick_box = Control.new()
-	tick_box.custom_minimum_size = Vector2(0, 32 + TIP_DOWN)
+	tick_box.custom_minimum_size = Vector2(0, 36 + TIP_DOWN)
 	tick_box.clip_contents = true
 	tick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(tick_box)
@@ -1549,6 +1549,11 @@ func render_duel() -> void:
 	# landscape: each frame keeps a set width at its corner, with room for the
 	# pause button between them, instead of stretching over half the screen (Yahya)
 	var fw := clampf(vw() * 0.34, 300.0, 420.0) if land() else 0.0
+	# Yahya: in landscape the tip line sits under the left health frame, not
+	# across the middle of the field
+	if tick_box != null:
+		tick_box.custom_minimum_size.x = fw
+		tick_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_FILL
 	var v1 := VBoxContainer.new()
 	v1.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land() else Control.SIZE_EXPAND_FILL
 	v1.custom_minimum_size.x = fw
@@ -1612,10 +1617,10 @@ func _tick_show() -> void:
 	tick_box.visible = view == "battle" and not _tips.is_empty()
 	if not tick_box.visible:
 		return
-	var txt := "[center]%s[/center]" % String(_tips[_tip_i])
+	var txt := String(_tips[_tip_i]) if land() else "[center]%s[/center]" % String(_tips[_tip_i])
 	if tick_lbl.text != txt:
 		tick_lbl.text = txt
-	tick_lbl.size = Vector2(tick_box.size.x, 32)
+	tick_lbl.size = Vector2(tick_box.size.x - 8.0, 34) if land() else Vector2(tick_box.size.x, 32)
 	var y := 0.0
 	var a := 1.0
 	if _tip_t < TIP_IN:
@@ -1627,7 +1632,7 @@ func _tick_show() -> void:
 		var k2 := clampf((_tip_t - TIP_IN - TIP_HOLD) / TIP_OUT, 0.0, 1.0)
 		y = -12.0 * k2 * k2
 		a = 1.0 - k2
-	tick_lbl.position = Vector2(0, TIP_DOWN + y)
+	tick_lbl.position = Vector2(8.0 if land() else 0.0, TIP_DOWN + y)
 	tick_lbl.modulate.a = a
 
 func _tick_step(delta: float) -> void:
