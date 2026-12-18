@@ -6271,7 +6271,8 @@ func _tr_shelf() -> void:
 		seen[pid] = true
 		return true)
 	# Yahya (Dec 14): weapons he has painted a wide card for show as wide cards first
-	if tr_tab == "weapons":
+	# Dec 18: effects too, as "fx_<id>"
+	if tr_tab in ["weapons", "effects"]:
 		var rest: Array = []
 		for pid in ids:
 			if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % _tr_art_key(String(pid))):
@@ -6866,10 +6867,12 @@ var tr_card_anim := true    # Yahya chose the GIF version of the card art (Dec 1
 func _tr_art_key(pid: String) -> String:
 	if pid.begins_with("gold_") or pid.begins_with("wsk_"):
 		return "w_" + Treasury.key_of(pid)
+	if pid.begins_with("wfx_"):
+		return "fx_" + Treasury.key_of(pid)
 	return Treasury.key_of(pid)
 
 func _tr_art_offer(pid: String) -> Control:
-	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_")
+	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_") or pid.begins_with("wfx_")
 	var key := _tr_art_key(pid)
 	var owned := Data.arm_owned(pid.trim_prefix("gold_")) if pid.begins_with("gold_") else Store.owns(pid)
 	var card := Button.new()
