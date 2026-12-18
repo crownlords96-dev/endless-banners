@@ -93,6 +93,9 @@ const SPEED := 62.0       # hero walk speed, game pixels per second
 const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
+## the Guard button: held up to GUARD_HOLD_MAX s, a tap still shows GUARD_MIN s
+const GUARD_HOLD_MAX := 3.0
+const GUARD_MIN := 0.3
 const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2, "jump": 1.4}
 const JUMP_T := 1.15      # the whole jump, crouch to stand (Rig.JUMP_UP = take-off, touch-down)
 const JUMP_DIST := 40.0   # game pixels at scale 1 travelled through the air
@@ -746,6 +749,13 @@ func _stance(u: Dictionary, a: String) -> void:
 		"guard":
 			u["guard"] = true
 			u["guard_t"] = t + 1.0
+			u["gbtn"] = false
+			if u["side"] == "p":
+				# Yahya: the guard stays up while the button is held, and the
+				# hero goes back to normal as soon as the finger lifts
+				u["guard_t"] = t + GUARD_HOLD_MAX
+				u["gbtn"] = true
+				u["gstart"] = t
 		"potion":
 			Meta.track("potion")
 			Data.S["potions"] = int(Data.S["potions"]) - 1
@@ -761,6 +771,7 @@ func _stance(u: Dictionary, a: String) -> void:
 			u["en"] = int(u["en"]) - 4
 			if u["cls"] == "spears":
 				u["guard"] = true
+				u["gbtn"] = false
 				u["brace"] = true
 				u["guard_t"] = t + 1.8
 				u["brace_t"] = t + 1.8
@@ -977,7 +988,8 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			# a multi-hit move keeps him down instead of restarting the fall
 			tg["hh"] = t
 			# a crushing blow drops the foe to one knee for a beat
-			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and (skill_hit or bool(r["crit"]) or frac > 0.2)
+			# Yahya: only a skill brings the body down; plain blows (even crits) just stagger
+			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0 and skill_hit
 		cam_kick = maxf(cam_kick, 0.05 + (0.03 if r["crit"] else 0.0))
 		cam_focus = Vector2(pos.x, pos.y - 12.0 * pos.z)
 	# phone buzz on heavy blows only; a blow on the hero is felt harder
@@ -987,7 +999,9 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	if tg["hp"] > 0:
 		if heavy or frac > 0.06:
 			_hitstop(clampf(0.03 + frac * 0.35 + (0.03 if r["crit"] else 0.0), 0.03, 0.12))
-		if (tg["mv"] as Dictionary).is_empty() and not tg["boss"]:
+		if skill_hit and (tg["mv"] as Dictionary).is_empty() and t - float(tg.get("kb_t", -9.0)) > 0.25:
+			_skill_shove(tg, dir, frac)
+		elif (tg["mv"] as Dictionary).is_empty() and not tg["boss"]:
 			var push := 3.0 + frac * 40.0 + (9.0 if heavy else 0.0)
 			_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.26 if heavy else 0.14)
 			if heavy:
@@ -1005,6 +1019,44 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 		_slowmo()
 	changed.emit()
 	_check_end()
+
+## Yahya: a skill that lands shoves the foe back a little, his feet skidding
+## through the floor and pushing its soil up (grass, sand, dirt, stone, snow).
+## Multi-hit moves shove on the first blow only (kb_t), bosses half as far.
+const SHOVE_SKILL := 24.0
+const SHOVE_T := 0.9      # the crouched skid pose (rig "shoved")
+func _skill_shove(tg: Dictionary, dir: float, frac: float) -> void:
+	tg["kb_t"] = t
+	tg["sk"] = t
+	var push := (SHOVE_SKILL + frac * 30.0) * (0.5 if tg["boss"] else 1.0)
+	_move_to(tg, Vector2(float(tg["x"]) + dir * push, float(tg["y"])), 0.42)
+	_skid(tg, dir)
+
+## The skid under sliding feet: Yahya's Gemini strip for this floor
+## (assets/art/fx/skid_<floor>.png, 8 frames left to right, soil thrown the
+## way the body slides, feet at the bottom middle) when it exists, plus
+## clods of the floor's own colours.
+const SKID_SIZE := 26.0
+func _skid(tg: Dictionary, dir: float) -> void:
+	var f3 := _upos(tg)
+	var feet := Vector2(f3.x, f3.y)
+	var path := "res://assets/art/fx/skid_%s.png" % _mat()
+	if SkillFx.tex(path) != null:
+		var d := {"p": path, "n": 8, "fps": 16, "size": SKID_SIZE, "x": 0.0, "y": SKID_SIZE * 0.5, "blend": "mix"}
+		var spr := SkillFx.play(self, d, feet, _sc(), dir, 3)
+		if spr != null:
+			# the soil stays under the sliding feet
+			var off := spr.position - feet
+			spr.create_tween().tween_method(func(_v: float):
+				if is_instance_valid(spr):
+					var q := _upos(tg)
+					spr.position = Vector2(q.x, q.y) + off, 0.0, 1.0, 0.44)
+	var gd := _ground()
+	var bits: Array = gd["bits"]
+	for i in 10:
+		sparks.append({"p": Vector2(feet.x + randf_range(-3, 3), feet.y - 1.0), "v": Vector2(dir * randf_range(0.6, 2.0), randf_range(-1.2, -0.3)), "l": randi_range(14, 26), "c": Color(gd["dust"][i % 2])})
+	for i in 4:
+		sparks.append({"p": Vector2(feet.x + randf_range(-2, 2), feet.y - 1.0), "v": Vector2(dir * randf_range(0.8, 2.2), randf_range(-2.2, -1.0)), "l": randi_range(18, 28), "c": Color(bits[i % bits.size()]), "s": 2})
 
 ## Which blow of a sword chain the unit's rig plays next (0 chop, 1 rising
 ## slash, 2 jump smash, 3 charged thrust). Returns it, or -1 without a sword rig.
@@ -1067,6 +1119,7 @@ func _next_round(won: bool) -> void:
 		u["guard"] = false
 		u["hh"] = -100.0
 		u["hk"] = false
+		u["sk"] = -100.0
 	p["x"] = roundf(scroll + VW * 0.26)
 	e["x"] = roundf(scroll + VW * 0.74)
 	p["y"] = GY + roundf(BAND * 0.45)
@@ -1494,6 +1547,9 @@ const SLASH_LOOK := 0.07
 func _slash_fx(att: Dictionary, tg: Dictionary, pos: Vector3, col: Color) -> void:
 	var rig = _rig_of(att)
 	if rig != null and String(rig.kind) == "bow":
+		return
+	# a character with its own strike hit (skill_fx_edits) shows only that: two arcs at once tire the eye
+	if rig != null and String(rig.rig_id) != "" and not SkillFx.slot(String(rig.rig_id), "strike", "hit").is_empty():
 		return
 	var face := float(att["face"])
 	var sk := pos.z * (1.2 if tg["boss"] else 1.0)
@@ -1985,6 +2041,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 					_fx_at("thrust", _tip(a), {"pal": "fx:" + wfx, "dir": dir})
 				else:
 					_fx_at("crescent", _tip(a) + Vector2(-dir * 10.0 * sc, 0.0), {"pal": "fx:" + wfx, "up": act == "heavy", "dir": dir, "faint": true})
+			# a character's own swing effect (Kazenori's gale slash) at the blade
+			if a["hp"] > 0:
+				_own_swing(a, act, "cast", _tip(a), dir)
 		if tg["hp"] <= 0 or a["hp"] <= 0:
 			break
 		if sure or _in_reach(a, tg, reach):
@@ -1998,7 +2057,8 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			dealt += r["d"]
 			if r["d"] > 0:
 				var hp3 := _upos(tg)
-				_own_fx(a, "strike", "hit", Vector2(hp3.x, hp3.y - 16.0 * hp3.z), dir)
+				# a character's own hit effect: Pelias' spear, Kazenori's gale ("heavy" slot first on a heavy)
+				_own_swing(a, act, "hit", Vector2(hp3.x, hp3.y - 16.0 * hp3.z), dir)
 			if not cs.is_empty() and act == "heavy" and r["d"] > 0 and i == 0:
 				if c == "spears":
 					tg["pain"] = float(cs["v"])
@@ -2255,6 +2315,7 @@ func _move_attack(a: Dictionary, tg: Dictionary, mv: Dictionary) -> void:
 			_fx("heal", a)
 	if mv.has("brace") and a["hp"] > 0:
 		a["guard"] = true
+		a["gbtn"] = false
 		a["brace"] = true
 		a["guard_t"] = t + float(mv["brace"])
 		a["brace_t"] = t + float(mv["brace"])
@@ -2978,6 +3039,8 @@ func _foe_strike() -> void:
 			Sfx.play(_swing(e))
 			await _wait(0.15)
 			hit = _in_zone(p, z)
+			if e["hp"] > 0:
+				_own_swing(e, a, "cast", _tip(e), float(e["face"]))
 		if p["hp"] <= 0 or e["hp"] <= 0 or over:
 			break
 		if hit and t < float(p["inv_until"]):
@@ -2988,6 +3051,9 @@ func _foe_strike() -> void:
 			if r["d"] > 0 and a == "strike":
 				_gain(e, 1)
 			_impact(p, r)
+			if r["d"] > 0:
+				var pph := _upos(p)
+				_own_swing(e, a, "hit", Vector2(pph.x, pph.y - 14 * pph.z), float(e["face"]))
 		else:
 			dodged = true
 		await _wait(0.1)
@@ -3007,6 +3073,9 @@ func _foe_strike() -> void:
 func _status_tick() -> void:
 	for u in [p, e]:
 		if u["guard"] and t >= float(u["guard_t"]):
+			u["guard"] = false
+		elif u["guard"] and bool(u.get("gbtn", false)) and t >= float(u.get("gstart", 0.0)) + GUARD_MIN \
+				and not (pad != null and bool(pad.call("is_held", "guard"))):
 			u["guard"] = false
 		if u["immune"] and t >= float(u["immune_t"]):
 			u["immune"] = false
@@ -3778,6 +3847,9 @@ func _process(delta: float) -> void:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
 			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
+		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
+			# a skill shove wins over his own wind-up or blow
+			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
 		elif k >= 0.0 and k < 1.0:
 			s.pose("attack", k, t)
 		elif String(u["st"]) == "wind" and u["side"] == "e":
@@ -3788,7 +3860,7 @@ func _process(delta: float) -> void:
 		elif u["guard"]:
 			# the parry: a blow taken on the guard flashes and skids back
 			s.pose("parry", 0.15 + 0.35 * ft / 0.3 if ft >= 0.0 and ft < 0.3 else 0.5, t)
-		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5):
+		elif hh >= 0.0 and hh < (STAG_T if u.get("hk", false) else STAG_T * 0.5) and t - float(u.get("sk", -100.0)) > STAG_T:
 			s.pose("stagger", hh / STAG_T, t)
 		elif ft >= 0.0 and ft < HIT_T:
 			s.pose("hit", ft / HIT_T, t)
@@ -4148,6 +4220,19 @@ func _own_fx(u: Dictionary, move: String, slot: String, pos: Vector2, dir: float
 	if sp == null or sp.get("rig") == null:
 		return
 	var d := SkillFx.slot(String(sp.rig.rig_id), move, slot)
+## A character's own plain-swing effects (skill_fx_edits.gd, move "strike", or
+## "heavy" for heavy blows, falling back to "strike"): "cast" at the blade as the
+## blow lands, "hit" on the foe. Kazenori's gale slashes (Dec 17). Hero or foe.
+func _own_swing(u: Dictionary, act: String, slot: String, pos: Vector2, dir: float) -> void:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return
+	var rid := String(sp.rig.rig_id)
+	if rid == "":
+		return
+	var d := SkillFx.slot(rid, "heavy", slot) if act == "heavy" else {}
+	if d.is_empty() and act in ["strike", "heavy"]:
+		d = SkillFx.slot(rid, "strike", slot)
 	if not d.is_empty():
 		SkillFx.play(self, d, pos, _sc(), dir if dir != 0.0 else 1.0, 4)
 
