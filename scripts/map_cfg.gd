@@ -30,7 +30,7 @@ static func edits() -> Dictionary:
 	if _m == null:
 		_m = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				var c: Dictionary = sc.get_script_constant_map()
 				if c.get("M") is Dictionary:
@@ -105,6 +105,8 @@ static func point_of_stage(m: Dictionary, local: int) -> Dictionary:
 
 ## A picture: the imported one, or straight from the file (just added in the editor).
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if _tex.has(path):

@@ -289,7 +289,7 @@ const WEAPON_EDITS := "res://scripts/weapon_edits.gd"
 func weapon_edits() -> Dictionary:
 	if not ResourceLoader.exists(WEAPON_EDITS):
 		return {}
-	var sc = load(WEAPON_EDITS)
+	var sc = EditIO.load_script(WEAPON_EDITS)
 	if sc == null:
 		return {}
 	var m: Dictionary = sc.get_script_constant_map()
@@ -1212,8 +1212,8 @@ func civ(id: String) -> Dictionary:
 ## (named after its class).
 func commanders(civ_id: String) -> Array:
 	var out := []
-	for id in RigTweaks.T:
-		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g: Dictionary = EditIO.tweaks()[id].get("_game", {})
 		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
 			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
 	for k in ORDER:
