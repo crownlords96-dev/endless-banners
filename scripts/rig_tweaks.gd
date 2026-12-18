@@ -1113,6 +1113,122 @@ const T := {
 					]
 				}
 			},
+			"cast": {
+				"head": {
+					"0": [
+						17.0,
+						11.6,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						17.6,
+						3.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						36.6,
+						-11.9,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.4,
+						-17.5,
+						0.0
+					]
+				}
+			},
+			"cheer": {
+				"farm_b": {
+					"0": [
+						0.3,
+						0.2,
+						0.0
+					]
+				},
+				"head": {
+					"0": [
+						14.3,
+						11.2,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						3.9,
+						16.0,
+						15.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						23.8,
+						18.3,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						24.2,
+						-19.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-7.5,
+						-6.1,
+						25.0
+					]
+				},
+				"weapon": {
+					"0": [
+						0.0,
+						0.0,
+						-60.0
+					]
+				}
+			},
+			"drink": {
+				"farm_b": {
+					"21": [
+						7.1,
+						0.9,
+						-5.0
+					]
+				},
+				"head": {
+					"0": [
+						15.4,
+						11.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						33.2,
+						-17.0,
+						0.0
+					],
+					"21": [
+						23.1,
+						-16.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.5,
+						-19.3,
+						0.0
+					]
+				}
+			},
 			"idle": {
 				"head": {
 					"0": [
@@ -1157,6 +1273,149 @@ const T := {
 					]
 				}
 			},
+			"parry": {
+				"head": {
+					"26": [
+						15.9,
+						18.0,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"26": [
+						35.5,
+						-10.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"26": [
+						-17.9,
+						-11.8,
+						0.0
+					]
+				}
+			},
+			"rise": {
+				"head": {
+					"0": [
+						12.9,
+						15.3,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						16.1,
+						2.3,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						38.5,
+						-13.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.2,
+						-17.1,
+						0.0
+					]
+				}
+			},
+			"slam": {
+				"head": {
+					"0": [
+						13.5,
+						11.1,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						20.0,
+						1.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						30.5,
+						-13.5,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.9,
+						-16.3,
+						0.0
+					]
+				}
+			},
+			"spin": {
+				"head": {
+					"0": [
+						16.5,
+						16.6,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						32.4,
+						-14.5,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-16.0,
+						-14.4,
+						0.0
+					]
+				}
+			},
+			"thrust": {
+				"head": {
+					"0": [
+						19.1,
+						13.5,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						-3.4,
+						11.2,
+						5.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						18.7,
+						5.9,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						35.6,
+						-18.1,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-10.6,
+						-14.4,
+						0.0
+					]
+				}
+			},
 			"walk": {
 				"head": {
 					"0": [
@@ -1174,15 +1433,15 @@ const T := {
 				},
 				"thigh_b": {
 					"0": [
-						14.8,
-						2.7,
+						10.9,
+						8.9,
 						0.0
 					]
 				},
 				"thigh_f": {
 					"0": [
-						1.6,
-						12.0,
+						3.4,
+						12.4,
 						0.0
 					]
 				},
@@ -1255,7 +1514,15 @@ const T := {
 		},
 		"_key_n": {
 			"attack": 20,
+			"cast": 24,
+			"cheer": 157,
+			"drink": 48,
 			"idle": 157,
+			"parry": 52,
+			"rise": 23,
+			"slam": 23,
+			"spin": 42,
+			"thrust": 25,
 			"walk": 36,
 			"win_shooters": 157
 		},
@@ -1272,16 +1539,6 @@ const T := {
 			"farm_b",
 			"uarm_b"
 		]
-	},
-	"foe_tarkhan_attila": {
-		"_game": {
-			"n": "Tarkhan Attila",
-			"t": "Ashen Sky-Khan",
-			"d": "After unearthing a sky-forged war relic from the bloodied steppe earth, he united the fractured nomad clans under one banner to shatter the borders of complacent empires.",
-			"civ": "ottomans",
-			"cls": "shooters",
-			"role": "hero"
-		}
 	},
 	"foe_armored": {
 		"_flip": {
@@ -11468,6 +11725,16 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_tarkhan_attila": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "shooters",
+			"d": "After unearthing a sky-forged war relic from the bloodied steppe earth, he united the fractured nomad clans under one banner to shatter the borders of complacent empires.",
+			"n": "Tarkhan Attila",
+			"role": "hero",
+			"t": "Ashen Sky-Khan"
 		}
 	},
 	"foe_yi_seong_gye": {
