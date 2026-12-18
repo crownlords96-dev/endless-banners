@@ -161,8 +161,14 @@ func ids() -> Array:
 	return out
 
 # ---------------- layout ----------------
+## bg.jpg: the podium's top centre (fraction of the picture), zoom and vertical shift
+const BG_PODIUM := Vector2(0.5, 0.735)
+const BG_ZOOM := 1.13
+const BG_OY := -40.0
+const STAGE_CX := 0.435
 func _build() -> void:
 	var bgt := _tex(ART + "bg.jpg")
+	var hall := bgt != null
 	if bgt == null:
 		bgt = _tex("res://assets/art/civs/city_%s.jpg" % String(Data.S.get("civ", "arabia")))
 	var bg := TextureRect.new()
@@ -171,6 +177,18 @@ func _build() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if hall:
+		# Yahya's hall has its own round podium: zoom the picture a little and slide it
+		# so the podium sits under the commander (the stage is left of the screen centre)
+		bg.stretch_mode = TextureRect.STRETCH_SCALE
+		var scr := Vector2(960, 540)
+		var bs := scr * BG_ZOOM
+		var pod := BG_PODIUM * bs
+		var ox := clampf(scr.x * STAGE_CX - pod.x, scr.x - bs.x, 0.0)
+		bg.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		bg.position = Vector2(ox, BG_OY)
+		bg.size = bs
+		bg.custom_minimum_size = bs
 	add_child(bg)
 	if not ResourceLoader.exists(ART + "bg.jpg"):
 		var dim := ColorRect.new()
@@ -180,8 +198,8 @@ func _build() -> void:
 		add_child(dim)
 	# centre: the commander on the podium
 	stage = Control.new()
-	stage.anchor_left = 0.27
-	stage.anchor_right = 0.6
+	stage.anchor_left = STAGE_CX - 0.165
+	stage.anchor_right = STAGE_CX + 0.165
 	stage.anchor_bottom = 1.0
 	stage.offset_top = 50
 	stage.offset_bottom = -8
@@ -417,7 +435,11 @@ func _fill_stage() -> void:
 		var st := LOBBY_STAGE.new()
 		st.rig_id = art
 		var pp := "res://assets/art/civs/platform_%s.png" % String(Data.S.get("civ", "arabia"))
-		if ResourceLoader.exists(pp):
+		if ResourceLoader.exists(ART + "bg.jpg"):
+			# stand on the hall's podium: its top centre on screen, in stage coordinates
+			var feet := BG_OY + BG_PODIUM.y * 540.0 * BG_ZOOM
+			st.feet_y = (feet - stage.position.y) / maxf(stage.size.y, 1.0) if stage.size.y > 0.0 else (feet - 50.0) / 482.0
+		elif ResourceLoader.exists(pp):
 			st.platform = load(pp)
 		st.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if not Cmdrs.owned(sel):

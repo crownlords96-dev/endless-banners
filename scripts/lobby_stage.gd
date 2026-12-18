@@ -17,7 +17,12 @@ func _plat_rect() -> Rect2:
 	var h := w * platform.get_height() / float(platform.get_width())
 	return Rect2(size.x * 0.5 - w * 0.5, size.y - h, w, h)
 
+## where the feet go, as a fraction of the height, when there is no podium picture (-1 = near the bottom)
+var feet_y := -1.0
+
 func _feet() -> Vector2:
+	if platform == null and feet_y > 0.0:
+		return Vector2(size.x * 0.5, size.y * feet_y)
 	if platform == null:
 		return Vector2(size.x * 0.5, size.y * 0.97)
 	var r := _plat_rect()
