@@ -20,7 +20,7 @@ const PAGES := {
 	"smith": "Smith", "shop": "Merchant", "skills": "Skills",
 	"armory": "Armory", "arm_detail": "Armory", "quests": "Daily", "arena": "Arena",
 	"bag": "Bag", "wardrobe": "Style", "style_shop": "Style Shop",
-	"chat": "Chat", "dm": "Chat", "player": "Player",
+	"chat": "Chat", "dm": "Chat", "player": "Player", "mail": "Mail",
 }
 
 ## Sub-pages whose back button returns to their parent page, not to the lobby.

@@ -1175,6 +1175,9 @@ func render_lobby() -> void:
 		if c.has_meta("lobby_panel"):
 			lobby.remove_child(c)
 			c.queue_free()
+	# Mail: letters shipped with this version, then (every few minutes) the server's
+	Mail.deliver_news()
+	Mail.fetch(false, _on_mail_fetched)
 	var left := _lobby_tasks()
 	left.set_meta("lobby_panel", true)
 	lobby.add_child(left)
@@ -1327,8 +1330,8 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Store.gems() >= Meta.EVENT_RUNE
-			"Chat":
-				continue  # its own round button in the bottom-left corner (_lobby_chat)
+			"Chat", "Mail":
+				continue  # their own round buttons in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
 			continue
 		g.add_child(UiCfg.apply(_lobby_btn(String(it[0]), label, Callable(self, String(it[2])), badge), "lobby", label))
@@ -1354,7 +1357,7 @@ func _lobby_menu() -> Control:
 
 ## Chat lives in the bottom-left corner of the lobby, out of the menu (Yahya, Dec 17).
 func _lobby_chat() -> Control:
-	if UiCfg.hidden("lobby", "Chat"):
+	if UiCfg.hidden("lobby", "Chat") and UiCfg.hidden("lobby", "Mail"):
 		return null
 	var icon := "res://assets/icons/chat_side.png"
 	for it in LOBBY_MENU:
@@ -1373,8 +1376,28 @@ func _lobby_chat() -> Control:
 	m.offset_left = 10
 	m.offset_bottom = -10
 	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	m.add_child(UiCfg.apply(b, "lobby", "Chat"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	m.add_child(row)
+	if not UiCfg.hidden("lobby", "Chat"):
+		row.add_child(UiCfg.apply(b, "lobby", "Chat"))
+	# Mail sits beside Chat (Yahya, Dec 18): reports, update letters, rewards
+	if not UiCfg.hidden("lobby", "Mail"):
+		var mb := Button.new()
+		UiCfg.round_look(mb, _menu_icon("Mail"), "Mail", F_HEAD_S)
+		var mn := Mail.unread()
+		ButtonFx.style(mb, "wiggle", "bob" if mn > 0 else "")
+		mb.pressed.connect(_on_btn.bind(v_mail))
+		if mn > 0:
+			_badge(mb, str(mini(mn, 99)))
+		row.add_child(UiCfg.apply(mb, "lobby", "Mail"))
 	return m
+
+func _menu_icon(label: String) -> String:
+	for it in LOBBY_MENU:
+		if String(it[1]) == label:
+			return String(it[0])
+	return "res://assets/icons/event.png"
 
 ## One gold menu button: icon on the left, its name beside it.
 func _lobby_btn(icon: String, text: String, cb: Callable, badge := false) -> Button:
@@ -9179,6 +9202,7 @@ func _on_finished(won: bool) -> void:
 			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
 		if won:
 			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
+		Mail.arena_report(result)  # a battle report in Mail (Yahya, Dec 18)
 		Data.save_game()
 		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
 		var aj := "arena_win" if won else "arena_lose"
@@ -9763,6 +9787,16 @@ func _on_play_games_changed() -> void:
 
 func v_chat() -> void:
 	social.v_chat()
+
+func _on_mail_fetched(_n: int) -> void:
+	if panel == "mail" and page_on:
+		v_mail()
+	elif view == "hub":
+		render_lobby()
+
+## The Mail page: Arena reports, update letters, rewards (scripts/mail_page.gd).
+func v_mail() -> void:
+	MailPage.build(self)
 
 func v_profile() -> void:
 	social.v_edit()
@@ -10968,6 +11002,25 @@ func _ui_try(args: PackedStringArray) -> void:
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
+	if "mail_demo" in args:
+		var ms := {"secs": 74, "rounds": [2, 1], "p": {"dmg": 1840, "potions": 1, "crits": 3, "hp": 212, "max": 900}, "e": {"dmg": 688, "hp": 0, "max": 860}}
+		Mail.arena_report({"win": true, "gold": 340, "opp": {"name": "Saladin the Brave", "cls": "knight", "lvl": 12}, "ms": ms,
+			"rank": {"tier": "Silver II", "points": 1233, "delta": 18}, "reason": "ko"})
+		Mail.arena_report({"win": false, "gold": 0, "opp": {"name": "Osman", "cls": "spears", "lvl": 14}, "ms": ms,
+			"rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "reason": "time"})
+		Mail.deliver({"id": "demo_gift", "cat": "reward", "title": "Thanks for playing!", "body": "A gift from the Crown 96 Team.",
+			"rw": {"gems": 100, "gold": 2000, "keys": {"silver": 1}}})
+		Mail.deliver_news()
+		if "tab=reward" in args:
+			MailPage.tab = "reward"
+		elif "tab=report" in args:
+			MailPage.tab = "report"
+		if "mail_claim" in args:
+			var g0 := int(Data.S["gold"])
+			print("MAIL claim_all: ", Mail.claim_all("reward"), " gold ", g0, " -> ", Data.S["gold"], " gems ", Store.gems(), " unread ", Mail.unread("reward"))
+		close_win()
+		render_all()
 	# a full lobby page: -- --ui-try page=v_hero shot
 	var pg := ""
 	for a in args:
