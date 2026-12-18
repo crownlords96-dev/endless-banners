@@ -2,6 +2,9 @@
 
 python3 tools/cut_arena_art.py <emblems.jpg> <searching.jpg> <arena_bg.jpg>
 -> assets/art/arena/rank_<tier>.png, search_<n>.png, arena_bg.jpg
+
+python3 tools/cut_arena_art.py --page <icons> <competition_bg> <top3> <row_plate> <torch>
+-> icon_<name>.png, competition_bg.jpg, top_<metal>.png, row_plate.png, flame_<n>.png
 """
 import sys
 import numpy as np
@@ -23,7 +26,7 @@ def key(path):
     return np.dstack([rgb, a * 255]).astype(np.uint8)
 
 
-def blobs(rgba, n):
+def blobs(rgba, n, gap=12):
     """The n biggest columns of art, left to right."""
     cols = rgba[..., 3].max(axis=0) > 128
     runs, x = [], 0
@@ -37,7 +40,7 @@ def blobs(rgba, n):
     # join runs split by tiny gaps, then keep the n widest
     merged = []
     for r in runs:
-        if merged and r[0] - merged[-1][1] < 12:
+        if merged and r[0] - merged[-1][1] < gap:
             merged[-1] = (merged[-1][0], r[1])
         else:
             merged.append(r)
@@ -59,10 +62,40 @@ def fit(img, size):
     return c
 
 
-emb, srch, bg = sys.argv[1:4]
-for name, im in zip(TIERS, blobs(key(emb), 6)):
-    fit(im, 192).save(OUT + "rank_%s.png" % name)
-for i, im in enumerate(blobs(key(srch), 8)):
-    fit(im, 160).save(OUT + "search_%d.png" % i)
-Image.open(bg).convert("RGB").resize((1280, 720), Image.LANCZOS).save(OUT + "arena_bg.jpg", quality=90)
-print("ok")
+if __name__ == "__main__" and sys.argv[1] != "--page":
+  emb, srch, bg = sys.argv[1:4]
+  for name, im in zip(TIERS, blobs(key(emb), 6)):
+      fit(im, 192).save(OUT + "rank_%s.png" % name)
+  for i, im in enumerate(blobs(key(srch), 8)):
+      fit(im, 160).save(OUT + "search_%d.png" % i)
+  Image.open(bg).convert("RGB").resize((1280, 720), Image.LANCZOS).save(OUT + "arena_bg.jpg", quality=90)
+  print("ok")
+
+
+def cut_page_art(icons, comp_bg, top3, plate, torch):
+    """Second batch: python3 tools/cut_arena_art.py --page <icons> <comp_bg> <top3> <plate> <torch>"""
+    for name, im in zip(["find", "friend", "trophy", "chest", "hourglass", "online"], blobs(key(icons), 6, gap=40)):
+        fit(im, 128).save(OUT + "icon_%s.png" % name)
+    Image.open(comp_bg).convert("RGB").resize((1280, 720), Image.LANCZOS).save(OUT + "competition_bg.jpg", quality=90)
+    for name, im in zip(["gold", "silver", "bronze"], blobs(key(top3), 3)):
+        fit(im, 192).save(OUT + "top_%s.png" % name)
+    p = blobs(key(plate), 1)[0]
+    p.resize((360, round(p.height * 360 / p.width)), Image.LANCZOS).save(OUT + "row_plate.png")
+    # torch: same box for every frame so the iron holder stays still
+    t = key(torch)
+    rows = np.where(t[..., 3].max(axis=1) > 128)[0]
+    t = t[rows[0]:rows[-1] + 1]
+    runs = blobs(t, 8)
+    cols = t[..., 3].max(axis=0) > 128
+    xs = np.where(cols)[0]
+    w = t.shape[1] / 8.0
+    for i in range(8):
+        part = Image.fromarray(t[:, int(i * w):int((i + 1) * w)])
+        fr = fit(part, 128)
+        # only the flame: it sits on the iron holders painted in competition_bg
+        fr.crop((36, 0, 84, 55)).save(OUT + "flame_%d.png" % i)
+
+
+if __name__ == "__main__" and sys.argv[1] == "--page":
+    cut_page_art(*sys.argv[2:7])
+    print("ok")
