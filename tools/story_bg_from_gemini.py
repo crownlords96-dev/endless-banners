@@ -1,0 +1,235 @@
+"""Cut Yahya's Gemini story scene pictures (layers drawn on flat magenta #FF00FF)
+into the layers scripts/story_scene.gd stacks behind the characters. Same method
+as tools/lobby_bg_from_gemini.py (the lobby backgrounds).
+
+    python3 tools/story_bg_from_gemini.py <folder> <place>   (place = oasis, dunes, ...)
+    python3 tools/story_bg_from_gemini.py --scan           (only rebuild the data file)
+
+Reads from the folder (any of them may be missing):
+  <place>_sky.png     opaque sky            -> sky.jpg
+  <place>_far.png     far hills / sea       -> far.png
+  <place>_mid.png     the city              -> mid.png
+  <place>_near.png    foreground terrace    -> near.png
+  <place>_clouds.png  separate clouds       -> cloud_<n>.png (+ where each one was)
+  <place>_fx.png      6 rows of frames      -> flag_<n>, torch_<n>, bird_<n>,
+                                             particle_<n>, sparkle_<n>, mover_<n>
+Every picture is brought to 16:9 and W x H (960 x 540) game picture pixels, so
+the layers line up; the fx sheet is scaled the same way as the layers.
+Output: assets/art/story/<place>/ and scripts/story_bg_data.gd (rebuilt from
+every place folder, so the game knows what each place has).
+"""
+import os, sys, json
+import numpy as np
+from PIL import Image
+
+W, H = 960, 540
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+BASE = os.path.join(ROOT, "assets", "art", "story")
+ROWS = ["flag", "torch", "bird", "particle", "sparkle", "mover"]
+
+
+def to_169(im):
+    # centre-crop to 16:9 (Gemini sometimes gives 1344x768 or a square)
+    w, h = im.size
+    if w / h > 16 / 9:
+        nw = int(h * 16 / 9)
+        im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    elif w / h < 16 / 9 - 0.01:
+        nh = int(w * 9 / 16)
+        im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    return im
+
+
+def grow(mask, n):
+    m = mask.copy()
+    for _ in range(n):
+        g = m.copy()
+        g[1:] |= m[:-1]
+        g[:-1] |= m[1:]
+        g[:, 1:] |= m[:, :-1]
+        g[:, :-1] |= m[:, 1:]
+        m = g
+    return m
+
+
+def key(im):
+    """magenta -> transparent; the pink fringe next to it is softened and
+    pulled back to the neighbouring colour. Purple/pink inside the drawing
+    (Byzantine porphyry, cherry petals) is kept: only pixels touching the
+    background are treated as fringe."""
+    a = np.asarray(im.convert("RGB")).astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    bg = (r > 165) & (b > 165) & (g < 120) & (np.abs(r - b) < 80) & ((r + b) / 2 - g > 90)
+    near_bg = grow(bg, 2) & ~bg
+    pinkish = ((r + b) / 2 - g) > 60
+    edge = near_bg & pinkish
+    out = np.zeros((*a.shape[:2], 4), np.uint8)
+    out[..., :3] = a
+    out[..., 3] = 255
+    out[bg, 3] = 0
+    out[edge, 3] = 120
+    # pull the fringe's magenta tint back: red and blue down to green's level + a bit
+    lim = np.minimum(np.minimum(r, b), g + 40)
+    out[edge, 0] = np.minimum(r, lim + 30)[edge]
+    out[edge, 2] = np.minimum(b, lim + 30)[edge]
+    return Image.fromarray(out, "RGBA")
+
+
+def components(alpha, min_px):
+    """bounding boxes of the separate drawn things (4-neighbour flood fill)"""
+    H_, W_ = alpha.shape
+    seen = np.zeros_like(alpha)
+    boxes = []
+    for y in range(H_):
+        row = alpha[y]
+        if not row.any():
+            continue
+        for x in np.where(row & ~seen[y])[0]:
+            if seen[y, x]:
+                continue
+            stack = [(y, x)]
+            seen[y, x] = True
+            y0 = y1 = y
+            x0 = x1 = x
+            count = 0
+            while stack:
+                cy, cx = stack.pop()
+                count += 1
+                y0, y1, x0, x1 = min(y0, cy), max(y1, cy), min(x0, cx), max(x1, cx)
+                for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
+                    if 0 <= ny < H_ and 0 <= nx < W_ and alpha[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+            if count >= min_px:
+                boxes.append((x0, y0, x1 + 1, y1 + 1))
+    return boxes
+
+
+def runs(flags, min_len):
+    out, i, n = [], 0, len(flags)
+    while i < n:
+        if flags[i]:
+            s = i
+            while i < n and flags[i]:
+                i += 1
+            if i - s >= min_len:
+                out.append((s, i))
+        i += 1
+    return out
+
+
+def cut_fx(path, out):
+    im = to_169(Image.open(path).convert("RGB"))
+    sc = W / im.size[0]
+    k = key(im)
+    al = np.asarray(k)[..., 3] > 40
+    bands = runs(al.sum(axis=1) > 2, int(im.size[1] * 0.03))
+    found = {}
+    for name, (y0, y1) in zip(ROWS, bands):
+        cols = al[y0:y1].sum(axis=0) > 1
+        frames = runs(cols, int(im.size[0] * 0.006))
+        if not frames:
+            continue
+        if name == "particle":
+            # every particle is its own picture, cropped tight
+            for i, (s, e) in enumerate(frames):
+                sub = al[y0:y1, s:e]
+                ys = np.where(sub.any(axis=1))[0]
+                c = k.crop((s, y0 + ys[0], e, y0 + ys[-1] + 1))
+                c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
+                c.save(os.path.join(out, "particle_%d.png" % i))
+            found[name] = len(frames)
+            continue
+        # animation frames share one box (widest x tallest), bottom-aligned
+        # and centred on the frame's lower part so a pole/bracket stays put
+        fw = max(e - s for s, e in frames)
+        ys = np.where(al[y0:y1].any(axis=1))[0]
+        top, bot = y0 + ys[0], y0 + ys[-1] + 1
+        for i, (s, e) in enumerate(frames):
+            sub = al[top:bot, s:e]
+            low = sub[int(sub.shape[0] * 0.75):]
+            xs = np.where(low.any(axis=0))[0]
+            if len(xs) == 0 or name in ("bird", "sparkle", "mover"):
+                xs = np.where(sub.any(axis=0))[0]
+            cx = s + (xs[0] + xs[-1]) / 2
+            box = (int(cx - fw / 2) - 2, top, int(cx + fw / 2) + 2, bot)
+            c = k.crop(box)
+            c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
+            c.save(os.path.join(out, "%s_%d.png" % (name, i)))
+        found[name] = len(frames)
+    return found
+
+
+def scan_all():
+    """rebuild scripts/story_bg_data.gd from every place folder"""
+    data = {}
+    for place in sorted(os.listdir(BASE)):
+        d = os.path.join(BASE, place)
+        if not os.path.isdir(d):
+            continue
+        info = {"layers": [n for n in ("sky", "far", "mid", "near")
+                           if os.path.exists(os.path.join(d, n + (".jpg" if n == "sky" else ".png")))]}
+        meta = os.path.join(d, "clouds.json")
+        info["clouds"] = json.load(open(meta)) if os.path.exists(meta) else []
+        anims = {}
+        for f in os.listdir(d):
+            if f.endswith(".png") and "_" in f and not f.startswith("cloud_"):
+                nm = f[:-4].rsplit("_", 1)[0]
+                anims[nm] = anims.get(nm, 0) + 1
+        info["anims"] = dict(sorted(anims.items()))
+        data[place] = info
+    lines = [
+        "class_name StoryBgData",
+        "## What tools/story_bg_from_gemini.py cut for each story place",
+        "## (assets/art/story/<place>/). Generated: do not edit by hand.",
+        "## layers: which of sky/far/mid/near exist; clouds: [x, y] of each cloud_<n>",
+        "## in the 960x540 picture; anims: frame count of each <name>_<n>.png set.",
+        "const D := {\n" + ",\n".join('\t"%s": %s' % (k, json.dumps(v)) for k, v in data.items()) + ("\n}" if data else "}"),
+        "",
+    ]
+    open(os.path.join(ROOT, "scripts", "story_bg_data.gd"), "w").write("\n".join(lines))
+
+
+def main():
+    if sys.argv[1] == "--scan":
+        os.makedirs(BASE, exist_ok=True)
+        scan_all()
+        return
+    src, place = sys.argv[1], sys.argv[2]
+    out = os.path.join(BASE, place)
+    os.makedirs(out, exist_ok=True)
+    p = lambda n: os.path.join(src, "%s_%s.png" % (place, n))
+    if os.path.exists(p("sky")):
+        to_169(Image.open(p("sky")).convert("RGB")).resize((W, H), Image.LANCZOS).save(os.path.join(out, "sky.jpg"), quality=88)
+    for n in ("far", "mid", "near"):
+        if os.path.exists(p(n)):
+            k = key(to_169(Image.open(p(n)).convert("RGB")))
+            k.resize((W, H), Image.LANCZOS).save(os.path.join(out, n + ".png"), optimize=True)
+    if os.path.exists(p("clouds")):
+        for f in os.listdir(out):
+            if f.startswith("cloud_"):
+                os.remove(os.path.join(out, f))
+        im = to_169(Image.open(p("clouds")).convert("RGB"))
+        sc = W / im.size[0]
+        k = key(im)
+        al = np.asarray(k)[..., 3] > 40
+        boxes = components(al, int(im.size[0] * im.size[1] * 0.0004))
+        where = []
+        for i, b in enumerate(boxes):
+            c = k.crop(b)
+            c = c.resize((max(1, round(c.size[0] * sc)), max(1, round(c.size[1] * sc))), Image.LANCZOS)
+            c.save(os.path.join(out, "cloud_%d.png" % i))
+            where.append([round(b[0] * sc), round(b[1] * sc)])
+        json.dump(where, open(os.path.join(out, "clouds.json"), "w"))
+    if os.path.exists(p("fx")):
+        for f in os.listdir(out):
+            if f.rsplit("_", 1)[0] in ROWS:
+                os.remove(os.path.join(out, f))
+        print("fx rows:", cut_fx(p("fx"), out))
+    scan_all()
+    print("done:", sorted(os.listdir(out)))
+
+
+if __name__ == "__main__":
+    main()

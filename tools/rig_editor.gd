@@ -63,11 +63,12 @@ var cam_pan := Vector2.ZERO
 var panning := false
 
 func _ready() -> void:
-	tw = RigTweaks.T.duplicate(true)
+	tw = EditIO.tweaks().duplicate(true)
 	# a wide window: tools left, the character in the middle, layers and save right
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-	get_window().size = Vector2i(WIN.x, WIN.y)
-	get_window().move_to_center()
+	if not EditIO.web():  # in the browser the page sets the size
+		get_window().size = Vector2i(WIN.x, WIN.y)
+		get_window().move_to_center()
 	var bg := ColorRect.new()
 	bg.color = Color("#3a3f4a")
 	bg.size = Vector2(4000, 4000)
@@ -90,6 +91,12 @@ func _ready() -> void:
 	box.custom_minimum_size = Vector2(200, 0)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lscroll.add_child(box)
+	if EditIO.web():  # the iPad: back to the game (it reads what was saved here)
+		var back := Button.new()
+		back.text = "< Back to game"
+		back.custom_minimum_size.y = 40
+		back.pressed.connect(func(): WebTools.back_to_game())
+		box.add_child(back)
 	_lbl(box, "Character")
 	var ids: Array = RigData.RIGS.keys()
 	ids.sort()
@@ -108,6 +115,12 @@ func _ready() -> void:
 		if not _blocked():
 			ui.add_child(preload("res://tools/new_char.gd").new()))
 	box.add_child(newc)
+	var fxb := Button.new()
+	fxb.text = "Effects editor..."
+	fxb.pressed.connect(func():
+		if not _blocked():
+			get_tree().change_scene_to_file("res://tools/fx_editor.tscn"))
+	box.add_child(fxb)
 	var hurtc := Button.new()
 	hurtc.text = "Hurt look..."
 	hurtc.pressed.connect(func():
@@ -150,7 +163,7 @@ func _ready() -> void:
 		if _blocked() or sel == "":
 			status_note("Click the part to replace first.")
 			return
-		var d := FileDialog.new()
+		var d = EditIO.file_dialog()
 		d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		d.access = FileDialog.ACCESS_FILESYSTEM
 		d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
@@ -288,7 +301,7 @@ func _ready() -> void:
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
 	rbox.add_child(save_btn)
-	up_btn.text = UP_TEXT
+	up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 	up_btn.pressed.connect(_upload)
 	rbox.add_child(up_btn)
 	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
@@ -419,6 +432,94 @@ func _ready() -> void:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
 	_load(start)
+	if EditIO.web() or DisplayServer.is_touchscreen_available():
+		_touch_pad(ui)
+
+
+# ---------------------------------------------------------------- touch (iPad)
+## Yahya edits on an iPad with fingers and the pencil (Dec 18): a pad of nudge
+## and turn buttons under the character, two fingers pinch to zoom and drag to pan.
+var touches := {}       # finger index -> position
+var pinch_d := 0.0
+var pinch_mid := Vector2.ZERO
+var fine := true
+var tpad: PanelContainer
+
+func _touch_pad(ui: CanvasLayer) -> void:
+	tpad = PanelContainer.new()
+	ui.add_child(tpad)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	tpad.add_child(g)
+	var cells := [["turn -5", func(): _turn(-5.0)], ["^", func(): _tnudge(Vector2(0, -1))], ["turn +5", func(): _turn(5.0)],
+		["< frame", func(): _step(-1)], ["frame >", func(): _step(1)],
+		["<", func(): _tnudge(Vector2(-1, 0))], ["small", Callable()], [">", func(): _tnudge(Vector2(1, 0))],
+		["turn -1", func(): _turn(-1.0)], ["turn +1", func(): _turn(1.0)],
+		["zoom -", func(): _tzoom(1.0 / 1.2)], ["v", func(): _tnudge(Vector2(0, 1))], ["zoom +", func(): _tzoom(1.2)],
+		["Play", func(): play_btn.pressed.emit()], ["Save", _save]]
+	for c in cells:
+		var b := Button.new()
+		b.text = c[0]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(64, 44)
+		b.add_theme_font_size_override("font_size", 17)
+		if c[0] == "small":
+			# step size of the arrows: small 0.5 px, big 2 px
+			b.pressed.connect(func():
+				fine = not fine
+				b.text = "small" if fine else "BIG")
+		else:
+			b.pressed.connect(c[1])
+		g.add_child(b)
+	_place_pad.call_deferred()
+	get_viewport().size_changed.connect(_place_pad)
+
+func _place_pad() -> void:
+	if tpad == null:
+		return
+	tpad.reset_size()
+	var vs := get_viewport().get_visible_rect().size
+	tpad.position = Vector2(vs.x * 0.47 - tpad.size.x * 0.5, vs.y - tpad.size.y - 6)
+
+func _tnudge(d: Vector2) -> void:
+	if sel == "":
+		status_note("Tap a body part first.")
+		return
+	_nudge_set(_off(sel) + (d * (0.5 if fine else 2.0)).rotated(-_parent_angle(sel)))
+
+func _tzoom(k: float) -> void:
+	cam_zoom = clampf(cam_zoom * k, 0.4, 4.0)
+	_fit()
+
+## two fingers: pinch to zoom, move together to pan (one finger stays a mouse)
+func _touch_input(ev: InputEvent) -> bool:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+		if touches.size() == 2:
+			dragging = false
+			var p: Array = touches.values()
+			pinch_d = (p[0] as Vector2).distance_to(p[1])
+			pinch_mid = ((p[0] as Vector2) + (p[1] as Vector2)) * 0.5
+		return touches.size() >= 2
+	if ev is InputEventScreenDrag and touches.has(ev.index):
+		touches[ev.index] = ev.position
+		if touches.size() == 2:
+			var p: Array = touches.values()
+			var d := (p[0] as Vector2).distance_to(p[1])
+			var mid := ((p[0] as Vector2) + (p[1] as Vector2)) * 0.5
+			if pinch_d > 10.0:
+				cam_zoom = clampf(cam_zoom * d / pinch_d, 0.4, 4.0)
+			cam_pan += mid - pinch_mid
+			pinch_d = d
+			pinch_mid = mid
+			_fit()
+			return true
+	return touches.size() >= 2
 
 ## the frame the battle guard rests on (Rig.pose("parry", 0.5))
 static func guard_hold() -> int:
@@ -927,6 +1028,10 @@ func _pick(p: Vector2) -> String:
 func _unhandled_input(ev: InputEvent) -> void:
 	if get_tree().root.find_child("NewChar", true, false) != null:
 		return
+	if (ev is InputEventScreenTouch or ev is InputEventScreenDrag) and _touch_input(ev):
+		return
+	if touches.size() >= 2 and ev is InputEventMouse:
+		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		cam_zoom = clampf(cam_zoom * (1.1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), 0.4, 4.0)
 		_fit()
@@ -975,7 +1080,7 @@ func _save() -> void:
 	for id in tw:
 		if not (tw[id] as Dictionary).is_empty():
 			clean[id] = tw[id]
-	var f := FileAccess.open("res://scripts/rig_tweaks.gd", FileAccess.WRITE)
+	var f := EditIO.open_write("res://scripts/rig_tweaks.gd")
 	if f == null:
 		info.text = "Could not write scripts/rig_tweaks.gd"
 		return
@@ -1002,6 +1107,11 @@ func _swap_pair() -> void:
 
 ## run a tools/*.py step on this rig, then reimport and reopen the editor on it
 func _run_tool(script: String, args: Array) -> void:
+	if EditIO.web():
+		# no Python in the browser: the step and its picture go to Claude
+		EditIO.queue_tool(script, args)
+		status_note("Saved for Claude to finish (%s). Press Send to Claude." % script.get_basename())
+		return
 	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
 	if not FileAccess.file_exists(py):
 		py = "python"
@@ -1042,6 +1152,12 @@ func _draw_pivots() -> void:
 ## The button spins while git works (in a thread, so the editor stays live), turns
 ## green "Ready" when done, then goes back; pressing again meanwhile does nothing.
 func _upload() -> void:
+	if EditIO.web():
+		# the web build (iPad): no git here, the edits go up through GitHub's API
+		if dirty:
+			_save()
+		WebTools.open_send()
+		return
 	if up_thread != null:
 		return
 	if dirty:
@@ -1095,7 +1211,7 @@ func _upload_tick(dt: float) -> void:
 	var err: String = up_thread.wait_to_finish()
 	up_thread = null
 	if err != "":
-		up_btn.text = UP_TEXT
+		up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 		up_btn.disabled = false
 		status_note(err)
 		return
@@ -1109,7 +1225,7 @@ func _upload_tick(dt: float) -> void:
 	await get_tree().create_timer(2.0).timeout
 	up_btn.remove_theme_color_override("font_disabled_color")
 	up_btn.modulate = Color.WHITE
-	up_btn.text = UP_TEXT
+	up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 	up_btn.disabled = false
 ## "In the game": an enemy of a class (fights in battles of that class) or not used.
 ## Heroes, leaders and the smith are fixed in the game's code.
@@ -1188,7 +1304,7 @@ static func civs() -> Array:
 func _pick_picture(done: Callable) -> void:
 	if _blocked():
 		return
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])

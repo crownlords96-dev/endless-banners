@@ -62,7 +62,7 @@ static func edits() -> Dictionary:
 	if _e == null:
 		_e = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = load(EDITS_PATH)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				_e = (sc.get_script_constant_map().get("E", {}) as Dictionary).duplicate(true)
 	return _e
@@ -92,6 +92,8 @@ static func text(p: String, key: String, def: String) -> String:
 ## A picture by res:// path: imported when Godot has seen it, read straight from
 ## the file otherwise (a picture just added in the Rig Editor). null when missing.
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if _tex.has(path):
@@ -110,6 +112,8 @@ static func tex(path: String) -> Texture2D:
 static func stream(path: String) -> AudioStream:
 	if path == "":
 		return null
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.sound(path)
 	if ResourceLoader.exists(path):
 		return load(path)
 	if not FileAccess.file_exists(path):
@@ -140,12 +144,16 @@ static func play(path: String) -> void:
 	pl.play()
 
 ## A 9-slice picture: the corners keep their size, the middle stretches.
-static func plate(path: String, m: int) -> StyleBoxTexture:
+static func plate(path: String, m: int, tile := false) -> StyleBoxTexture:
 	var t := tex(path)
 	if t == null:
 		return null
 	var st := StyleBoxTexture.new()
 	st.texture = t
+	if tile:
+		# the edges repeat (whole pieces) instead of stretching, so studs keep their shape
+		st.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		st.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	var mm := clampi(m, 0, int(minf(t.get_width(), t.get_height()) / 2.0) - 1)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		st.set_texture_margin(side, mm)

@@ -63,6 +63,7 @@ const SEASON_EPOCH = Date.parse(process.env.SEASON_EPOCH || "2026-12-16T20:00:00
 const WIN_PTS = 10;      // + 3 per tier the beaten player is above you
 const LOSS_PTS = 2;      // taking part still counts a little
 const SAME_FOE_CAP = 3;  // ranked wins over the same player that score, per competition
+const MIN_GAMES = 5;     // "joined" reward needs this many duels in the competition
 const BRACKETS = [       // reward brackets the game shows (rewards are set in the game)
   ["first", 1], ["second", 2], ["third", 3], ["top10", 10], ["top50", 50], ["top100", 100],
 ];
@@ -73,10 +74,9 @@ function seasonId(now = Date.now()) {
 function seasonEnds(id) {
   return SEASON_EPOCH + (id + 1) * SEASON_MS;
 }
-function bracketOf(place, played) {
-  if (!place) return played ? "joined" : "";
-  for (const [name, upto] of BRACKETS) if (place <= upto) return name;
-  return "joined";
+function bracketOf(place, games) {
+  if (place) for (const [name, upto] of BRACKETS) if (place <= upto) return name;
+  return games >= MIN_GAMES ? "joined" : "";
 }
 
 // ---------------- storage ----------------
@@ -412,7 +412,7 @@ async function onMessage(c, raw) {
       const mine = (db.seasons[sid] || {})[c.uid];
       send(c, {
         t: "lb", which: d.which === "prev" ? "prev" : "cur", id: sid, ends_at: seasonEnds(sid), rows,
-        me: { place, pts: mine ? mine.pts : 0, bracket: bracketOf(place, !!mine),
+        me: { place, pts: mine ? mine.pts : 0, bracket: bracketOf(place, mine ? mine.w + mine.l : 0),
               claimed: !!db.claimed[`${sid}:${c.uid}`] },
       });
       break;
@@ -422,11 +422,12 @@ async function onMessage(c, raw) {
       const sid = seasonId() - 1;
       const key = `${sid}:${c.uid}`;
       const mine = (db.seasons[sid] || {})[c.uid];
-      if (!mine || db.claimed[key]) return send(c, { t: "claim", ok: false });
       const place = placeIn(sid, c.uid);
+      const bracket = mine ? bracketOf(place, mine.w + mine.l) : "";
+      if (!bracket || db.claimed[key]) return send(c, { t: "claim", ok: false });
       db.claimed[key] = Date.now();
       dirty = true;
-      send(c, { t: "claim", ok: true, id: sid, place, bracket: bracketOf(place, true) });
+      send(c, { t: "claim", ok: true, id: sid, place, bracket });
       break;
     }
   }

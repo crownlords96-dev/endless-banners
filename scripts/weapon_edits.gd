@@ -153,6 +153,43 @@ const W := {
 			"d": "Master Wenwu's wide, double-edged bronze ritual broadsword. He ended a ten-year war without drawing it.",
 			"icon": "res://assets/art/weapons_custom/wenwu_tide_sword.png",
 			"uq": "ward"
+		},
+		{
+			"id": "philip_sarissa",
+			"cls": "spears",
+			"n": "Sarissa of Philip",
+			"civ": "MACEDON",
+			"c": "#d8a84a",
+			"st": {
+				"atk": 6,
+				"def": 5,
+				"crit": 4
+			},
+			"fx": "Macedonian Phalanx",
+			"fd": "Hits can shock the foe (Lightning), attackers take 20% of the damage they deal to you, and +4% critical chance.",
+			"d": "The great two-handed pike of Philip II of Macedon, gold-banded and wrapped in royal purple. His phalanx held it in rows no army could break.",
+			"icon": "res://assets/art/weapons_custom/philip_sarissa.png",
+			"el": "lightning",
+			"uq": "thorns",
+			"mo": "flash"
+		},
+		{
+			"id": "arslan_kilij",
+			"cls": "knight",
+			"n": "Sunmane Kilij",
+			"civ": "OTTOMANS",
+			"c": "#f2c14e",
+			"st": {
+				"atk": 7,
+				"def": 4
+			},
+			"fx": "Lion Banner",
+			"fd": "Hits can set the foe ablaze (Fire), once per duel you survive a killing blow with 1 health, and +4 defence.",
+			"d": "The gilded kilij of Arslan, The Crimson Mane, its edge wreathed in solar-gold fire. He raised the Lion Banner with it and held the mountain passes.",
+			"icon": "res://assets/art/weapons_custom/arslan_kilij.png",
+			"el": "fire",
+			"uq": "second",
+			"mo": "flash"
 		}
 	],
 	"hide": [

@@ -27,6 +27,7 @@ signal invite_code(code: String)
 signal claimed(d: Dictionary)
 signal failed(code: String)
 signal rematch_asked(name: String)
+signal tier_rewarded(text: String)   # first time reaching a rank tier
 
 ## The free test server (Yahya: free until bugs and design are done, then a paid
 ## server). Set it once the server is up, e.g. "wss://1-2-3-4.sslip.io".
@@ -34,17 +35,36 @@ const ARENA_URL := ""
 const PROTOCOL := 1
 const SEND_HZ := 15.0
 
-## Reward brackets of the Competition (server: BRACKETS). Yahya fills in the
-## prizes later (gems once the gem currency exists); until then gold only.
+## Reward brackets of the Competition (server: BRACKETS). Yahya's prize table,
+## Dec 18 2026 ("Design Arena competition rewards"). items = Tavern reward ids
+## (xp_s/m/l books, reset_book), keys = Tavern chest keys, frame = profile frame
+## worn for the next 6 days. "joined" needs at least MIN_GAMES duels (server).
 const REWARDS := {
-	"first": {"gold": 5000, "gems": 0, "n": "1st place"},
-	"second": {"gold": 3500, "gems": 0, "n": "2nd place"},
-	"third": {"gold": 2500, "gems": 0, "n": "3rd place"},
-	"top10": {"gold": 1500, "gems": 0, "n": "Top 10"},
-	"top50": {"gold": 800, "gems": 0, "n": "Top 50"},
-	"top100": {"gold": 500, "gems": 0, "n": "Top 100"},
-	"joined": {"gold": 200, "gems": 0, "n": "Took part"},
+	"first": {"n": "1st place", "gems": 300, "gold": 15000, "items": {"xp_l": 3, "reset_book": 2},
+		"keys": {"legend": 1, "gold": 2}, "frame": "gold"},
+	"second": {"n": "2nd place", "gems": 200, "gold": 10000, "items": {"xp_l": 2, "reset_book": 1},
+		"keys": {"legend": 1, "gold": 1}, "frame": "silver"},
+	"third": {"n": "3rd place", "gems": 150, "gold": 8000, "items": {"xp_l": 1, "xp_m": 2, "reset_book": 1},
+		"keys": {"legend": 1}, "frame": "bronze"},
+	"top10": {"n": "Top 10", "gems": 100, "gold": 5000, "items": {"xp_m": 3, "reset_book": 1}, "keys": {"gold": 2}},
+	"top50": {"n": "Top 50", "gems": 50, "gold": 3000, "items": {"xp_m": 2}, "keys": {"gold": 1}},
+	"top100": {"n": "Top 100", "gems": 25, "gold": 1500, "items": {"xp_s": 3}, "keys": {"silver": 2}},
+	"joined": {"n": "Took part (5+ duels)", "gems": 0, "gold": 500, "items": {"xp_s": 1}, "keys": {"silver": 1}},
 }
+const MIN_GAMES := 5
+const FRAME_DAYS := 6
+const FRAME_NAMES := {"gold": "Gold Champion Frame", "silver": "Silver Frame", "bronze": "Bronze Frame",
+	"crown": "Crown Frame"}
+## One-time rewards the first time an account reaches a rank tier (also given
+## afterwards to players who were already there). Index = server tier_idx.
+const TIER_REWARDS := [
+	{},
+	{"n": "Silver", "gems": 50, "gold": 2000},
+	{"n": "Gold", "gems": 100, "gold": 5000},
+	{"n": "Platinum", "gems": 150, "keys": {"legend": 1}},
+	{"n": "Diamond", "gems": 250, "keys": {"legend": 2}},
+	{"n": "Crown", "gems": 500, "frame": "crown", "frame_perm": true},
+]
 const TIER_COL := {"Bronze": "#c98a4b", "Silver": "#cfd6de", "Gold": "#f2c14e",
 	"Platinum": "#9fe3d6", "Diamond": "#7cc4ff", "Crown": "#ff9a3c"}
 
@@ -212,6 +232,7 @@ func _on(d: Dictionary) -> void:
 			rank = d.get("rank", {})
 			_set_status("online")
 			welcomed.emit(rank)
+			_check_tiers()
 		"pong":
 			ping_ms = Time.get_ticks_msec() - int(d.get("c", 0))
 		"queued":
@@ -239,9 +260,11 @@ func _on(d: Dictionary) -> void:
 			if d.has("rank"):
 				rank = d["rank"]
 			_end_local(d)
+			_check_tiers()
 		"rank":
 			rank = d["rank"]
 			welcomed.emit(rank)
+			_check_tiers()
 		"lb":
 			lb = d
 			leaderboard.emit(d)
@@ -376,3 +399,71 @@ func _loop(d: Dictionary) -> void:
 				_on.call_deferred({"t": "end", "win": won, "reason": "ko", "ranked": true, "rank": rk})
 		"quit":
 			_on.call_deferred({"t": "end", "win": false, "reason": "quit", "ranked": true, "rank": rank})
+
+
+# ---------------- prizes ----------------
+
+## Short text of one reward: "300 gems, 15000 gold, 3 Large XP Book, ...".
+static func reward_text(rw: Dictionary) -> String:
+	var parts := []
+	if int(rw.get("gems", 0)) > 0:
+		parts.append("%d gems" % int(rw["gems"]))
+	if int(rw.get("gold", 0)) > 0:
+		parts.append("%d gold" % int(rw["gold"]))
+	var items: Dictionary = rw.get("items", {})
+	for it in items:
+		parts.append("%d %s" % [int(items[it]), Tavern.item_name(it)])
+	var ks: Dictionary = rw.get("keys", {})
+	for k in ks:
+		parts.append("%d %s Key" % [int(ks[k]), {"wood": "Wooden", "silver": "Silver", "gold": "Gold", "legend": "Legendary"}.get(k, k)])
+	if String(rw.get("frame", "")) != "":
+		parts.append(String(FRAME_NAMES.get(rw["frame"], "Frame")) + ("" if bool(rw.get("frame_perm", false)) else " (%d days)" % FRAME_DAYS))
+	return ", ".join(parts)
+
+## Gives one reward to the player (gold, gems, books, reset books, keys, frame).
+func grant_reward(rw: Dictionary) -> void:
+	Data.S["gold"] = int(Data.S["gold"]) + int(rw.get("gold", 0))
+	if int(rw.get("gems", 0)) > 0:
+		Store.add_gems(int(rw["gems"]))
+	var items: Dictionary = rw.get("items", {})
+	for it in items:
+		Tavern.grant(it, int(items[it]))
+	var ks: Dictionary = rw.get("keys", {})
+	for k in ks:
+		Tavern.add_key(k, int(ks[k]))
+	var fr := String(rw.get("frame", ""))
+	if fr != "":
+		if bool(rw.get("frame_perm", false)):
+			var perm: Array = Data.S.get("arena_frames", [])
+			if not perm.has(fr):
+				perm.append(fr)
+			Data.S["arena_frames"] = perm
+		else:
+			Data.S["arena_frame"] = {"id": fr, "until": int(Time.get_unix_time_from_system()) + FRAME_DAYS * 86400}
+	Data.save_game()
+
+## The profile frame the player wears now ("" = none): a Competition podium
+## frame while it lasts, otherwise the permanent Crown frame if earned.
+static func frame_now() -> String:
+	var f: Dictionary = Data.S.get("arena_frame", {})
+	if not f.is_empty() and int(f.get("until", 0)) > int(Time.get_unix_time_from_system()):
+		return String(f["id"])
+	var perm: Array = Data.S.get("arena_frames", [])
+	return String(perm[0]) if not perm.is_empty() else ""
+
+## Grants every tier reward up to the player's tier that was not given yet.
+func _check_tiers() -> void:
+	if rank.is_empty() or not rank.has("tier_idx"):
+		return
+	var top := mini(int(rank["tier_idx"]), TIER_REWARDS.size() - 1)
+	var done := int(Data.S.get("arena_tier_paid", 0))
+	if top <= done:
+		return
+	var lines := []
+	for i in range(done + 1, top + 1):
+		var rw: Dictionary = TIER_REWARDS[i]
+		grant_reward(rw)
+		lines.append("%s rank reached: %s" % [String(rw["n"]), reward_text(rw)])
+	Data.S["arena_tier_paid"] = top
+	Data.save_game()
+	tier_rewarded.emit("\n".join(lines))

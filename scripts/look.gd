@@ -195,15 +195,22 @@ const ART := "res://assets/art/units/%s.png"
 static func foe_art(cls: String) -> Texture2D:
 	var own := "foe_" + cls
 	var pool := []
-	if String(RigTweaks.T.get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
+	if String(EditIO.tweaks().get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
 		pool.append(own)
-	for id in RigTweaks.T:
-		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g: Dictionary = EditIO.tweaks()[id].get("_game", {})
 		if id != own and g.get("role", "") == "enemy" and g.get("cls", "") == cls and RigData.RIGS.has(id):
 			pool.append(id)
 	if pool.is_empty():
 		pool.append(own)
 	var id: String = pool.pick_random()
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
+## A named character's picture: its drawn art if there is one, else its rig.
+static func char_art(id: String) -> Texture2D:
 	if ResourceLoader.exists(ART % id):
 		return unit_art(id)
 	return rig_art(id)
