@@ -172,13 +172,15 @@ def hurt(src, rid, pts):
             print("no piece for", n)
             continue
         x, y, w, h = rects[n]
-        if pc.width > w:  # never wider than the part it replaces
-            pc = pc.resize((w, max(1, round(pc.height * w / pc.width))), Image.LANCZOS)
-        if pc.height > h:
-            pc = pc.crop((0, 0, pc.width, h))
-        # the hurt piece takes the part's place (no healthy pixels left beside it);
-        # rows it covers are cleared; a shorter piece keeps the healthy part below (a torso's skirt)
-        atlas.paste(Image.new("RGBA", (w, pc.height)), (x, y))
+        # never bigger than the part it replaces: shrunk to fit whole (never cut off,
+        # a torn cape keeps its tail)
+        f = min(1.0, w / pc.width, h / pc.height)
+        if f < 1.0:
+            pc = pc.resize((max(1, round(pc.width * f)), max(1, round(pc.height * f))), Image.LANCZOS)
+        # the hurt piece takes the part's whole place: no healthy pixels left
+        # under it (they showed as a second sword hilt, a cape cut in two, a
+        # loose arm plate). Only a shorter torso keeps the healthy skirt below.
+        atlas.paste(Image.new("RGBA", (w, pc.height if n == "torso" else h)), (x, y))
         atlas.alpha_composite(pc, (x + (w - pc.width) // 2, y))
         done.append(n)
     atlas.save(ROOT / "assets/art/rigs" / f"{rid}_w1.png", optimize=True)

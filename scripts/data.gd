@@ -959,6 +959,43 @@ func repair(it: Dictionary) -> bool:
 func sell_val(it: Dictionary) -> int:
 	return int(round((5.0 + float(it["lvl"]) * 3.0) * (1.0 + float(it["rar"])) * (1.0 + float(it["plus"]) * 0.3)))
 
+# ---------- whetstones ----------
+## A whetstone restores some durability to a weapon anywhere, no Smith needed.
+## Bought from the Merchant; bosses sometimes drop one.
+const WHET_DUR := 25
+const WHET_MAX := 5
+
+func whets() -> int:
+	return int(S.get("whet", 0))
+
+func whet_cost() -> int:
+	return 30 + int(S["stage"]) * 2
+
+func buy_whet() -> bool:
+	var c := whet_cost()
+	if int(S["gold"]) < c or whets() >= WHET_MAX:
+		return false
+	S["gold"] = int(S["gold"]) - c
+	S["whet"] = whets() + 1
+	return true
+
+func can_whet(it) -> bool:
+	return it != null and whets() > 0 and dur(it) < DUR_MAX
+
+## Whetstones needed to bring a weapon back to full (each +WHET_DUR).
+func whet_need(it) -> int:
+	if it == null:
+		return 0
+	return ceili(float(DUR_MAX - dur(it)) / float(WHET_DUR))
+
+## Sharpen a weapon: +25 durability (a broken one works again once above 0).
+func use_whet(it) -> bool:
+	if not can_whet(it):
+		return false
+	it["dur"] = mini(DUR_MAX, dur(it) + WHET_DUR)
+	S["whet"] = whets() - 1
+	return true
+
 func pot_cost() -> int:
 	return 15 + int(S["stage"]) * 3
 

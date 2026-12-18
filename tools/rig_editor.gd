@@ -19,6 +19,9 @@ const RIG_AT := Vector2(600, 900)
 
 var rig: Rig
 var rid := ""
+## whose Rig Editor settings are edited: rid, or the hurt character "<rid>_hurt"
+## while "Edit hurt look" is ticked (its own poses, places, pivots and layers)
+var tid := ""
 var anim := "walk"
 var playing := false
 var frame := 0
@@ -120,8 +123,13 @@ func _ready() -> void:
 			nc.hurt_for = rid
 			ui.add_child(nc))
 	box.add_child(hurtc)
-	hurt_box.text = "Show hurt look"
-	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
+	hurt_box.text = "Edit hurt look (own poses)"
+	hurt_box.tooltip_text = "The hurt character is separate: its walk, attack, idle, jump and part places are edited here without moving the healthy one."
+	hurt_box.toggled.connect(func(on):
+		if _blocked():
+			hurt_box.set_pressed_no_signal(not on)
+			return
+		_load_keep(sel))
 	box.add_child(hurt_box)
 	var prow := HBoxContainer.new()
 	box.add_child(prow)
@@ -391,7 +399,7 @@ func _ready() -> void:
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
-		tw.erase(rid)
+		tw.erase(tid)
 		dirty = true
 		_info())
 	box.add_child(reset_all)
@@ -539,21 +547,21 @@ func _guard_do(what: String) -> void:
 				info.text = "Click the shield (or weapon) first.\n" + info.text
 				return
 			var v := _aget(sel)
-			var one: Dictionary = tw.get(rid, {}).get("_key", {}).get(anim, {})
+			var one: Dictionary = tw.get(tid, {}).get("_key", {}).get(anim, {})
 			one.erase(sel)
 			_aset(sel, v)
 			_info()
 			info.text = "%s: this grip is now used on the whole guard.\n" % sel + info.text
 			return
 		"reset":
-			if tw.get(rid, {}).get("_key", {}).has(anim):
-				tw[rid]["_key"].erase(anim)
-				if tw[rid]["_key"].is_empty():
-					tw[rid].erase("_key")
-				if tw[rid].has("_key_n"):
-					tw[rid]["_key_n"].erase(anim)
-					if tw[rid]["_key_n"].is_empty():
-						tw[rid].erase("_key_n")
+			if tw.get(tid, {}).get("_key", {}).has(anim):
+				tw[tid]["_key"].erase(anim)
+				if tw[tid]["_key"].is_empty():
+					tw[tid].erase("_key")
+				if tw[tid].has("_key_n"):
+					tw[tid]["_key_n"].erase(anim)
+					if tw[tid]["_key_n"].is_empty():
+						tw[tid].erase("_key_n")
 				dirty = true
 	_info()
 
@@ -567,18 +575,21 @@ func _load(id: String) -> void:
 	if rig != null:
 		rig.queue_free()
 	rid = id
+	hurt_box.disabled = not Rig.has_hurt(id)
+	if hurt_box.disabled:
+		hurt_box.set_pressed_no_signal(false)
+	tid = Rig.hurt_id(id) if hurt_box.button_pressed else id
+	if tid != id and not tw.has(tid):
+		_make_hurt(id)
 	rig = Rig.new()
 	add_child(rig)
 	Rig.no_layers = true
 	Rig.editor_tw = tw
 	rig.build(id)
-	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
-	_show_game()
-	hurt_box.disabled = not Rig.has_hurt(id)
-	if hurt_box.disabled:
-		hurt_box.set_pressed_no_signal(false)
-	elif hurt_box.button_pressed:
+	if tid != id:
 		rig.set_hurt(true)
+	rig.apply_layers(tw.get(tid, {}).get("_layer", {}), true)
+	_show_game()
 	_fit()
 	base.clear()
 	tint.clear()
@@ -590,6 +601,19 @@ func _load(id: String) -> void:
 	_fill_list()
 	sel = ""
 	_info()
+
+## The hurt character starts as a copy of the healthy one (poses, places,
+## pivots, layers; the old hurt-only places are added in), then is edited apart.
+func _make_hurt(id: String) -> void:
+	var h: Dictionary = (tw.get(id, {}) as Dictionary).duplicate(true)
+	h.erase("_game")
+	var old: Dictionary = h.get("_hurt_at", {})
+	h.erase("_hurt_at")
+	for n in old:
+		var a: Array = h.get(n, [0.0, 0.0])
+		h[n] = [snappedf(float(a[0]) + float(old[n][0]), 0.1), snappedf(float(a[1]) + float(old[n][1]), 0.1)]
+	tw[Rig.hurt_id(id)] = h
+	dirty = true
 
 ## no moving to another frame, animation or character with unsaved changes
 func _blocked() -> bool:
@@ -624,10 +648,10 @@ func _nf() -> int:
 ## Keys that fall between two frames keep their exact moment, so the game
 ## looks the same.
 func _regrid() -> void:
-	var all: Dictionary = tw.get(rid, {}).get("_key", {})
+	var all: Dictionary = tw.get(tid, {}).get("_key", {})
 	if not all.has(anim):
 		return
-	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var kn: Dictionary = tw[tid].get("_key_n", {})
 	var old := int(kn.get(anim, Rig.OLD_KEY_FRAMES))
 	var nf := _nf()
 	if old == nf:
@@ -641,10 +665,10 @@ func _regrid() -> void:
 			moved[key] = one[n][f]
 		one[n] = moved
 	kn[anim] = nf
-	tw[rid]["_key_n"] = kn
+	tw[tid]["_key_n"] = kn
 
 func _keys(n: String) -> Dictionary:
-	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
+	return tw.get(tid, {}).get("_key", {}).get(anim, {}).get(n, {})
 
 ## [dx, dy, turn] of the selected part on this frame: its own key, or what
 ## the frames around it give
@@ -662,10 +686,10 @@ func _aget(n: String) -> Array:
 
 ## v = null removes this frame's key
 func _aset(n: String, v) -> void:
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	_regrid()
-	var all: Dictionary = tw[rid].get("_key", {})
+	var all: Dictionary = tw[tid].get("_key", {})
 	var one: Dictionary = all.get(anim, {})
 	var k: Dictionary = one.get(n, {})
 	if v == null:
@@ -676,7 +700,7 @@ func _aset(n: String, v) -> void:
 		one.erase(n)
 	else:
 		one[n] = k
-	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var kn: Dictionary = tw[tid].get("_key_n", {})
 	if one.is_empty():
 		all.erase(anim)
 		kn.erase(anim)
@@ -684,35 +708,35 @@ func _aset(n: String, v) -> void:
 		all[anim] = one
 		kn[anim] = _nf()
 	if all.is_empty():
-		tw[rid].erase("_key")
+		tw[tid].erase("_key")
 	else:
-		tw[rid]["_key"] = all
+		tw[tid]["_key"] = all
 	if kn.is_empty():
-		tw[rid].erase("_key_n")
+		tw[tid].erase("_key_n")
 	else:
-		tw[rid]["_key_n"] = kn
+		tw[tid]["_key_n"] = kn
 	dirty = true
 	_info()
 
 ## size and place the character for the window it is in, feet on the ground line
 func _part_zoom(n: String) -> float:
-	return float(tw.get(rid, {}).get("_scale", {}).get(n, 1.0))
+	return float(tw.get(tid, {}).get("_scale", {}).get(n, 1.0))
 
 func _zoom_part(d: float) -> void:
 	if sel == "":
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var z: Dictionary = tw[rid].get("_scale", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var z: Dictionary = tw[tid].get("_scale", {})
 	var v := clampf(_part_zoom(sel) + d, 0.3, 3.0)
 	if absf(v - 1.0) < 0.001:
 		z.erase(sel)
 	else:
 		z[sel] = snappedf(v, 0.01)
 	if z.is_empty():
-		tw[rid].erase("_scale")
+		tw[tid].erase("_scale")
 	else:
-		tw[rid]["_scale"] = z
+		tw[tid]["_scale"] = z
 	dirty = true
 	_info()
 
@@ -736,41 +760,30 @@ func _fit() -> void:
 	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
 
 func _off(n: String) -> Vector2:
-	var a: Array = tw.get(rid, {}).get(n, [])
+	var a: Array = tw.get(tid, {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 func _nudge_set(v: Vector2) -> void:
 	if sel == "":
-		return
-	if hurt_box.button_pressed:  # the hurt look has its own places
-		var hd: Dictionary = tw.get(rid, {}).get("_hurt_at", {})
-		var h: Array = hd.get(sel, [0.0, 0.0])
-		var dv := v - _off(sel)
-		hd[sel] = [snappedf(h[0] + dv.x, 0.1), snappedf(h[1] + dv.y, 0.1)]
-		if not tw.has(rid):
-			tw[rid] = {}
-		tw[rid]["_hurt_at"] = hd
-		dirty = true
-		_info()
 		return
 	if only_anim.button_pressed:
 		var a := _aget(sel)
 		var d := v - _off(sel)   # callers pass the global value plus a step
 		_aset(sel, [a[0] + d.x, a[1] + d.y, a[2]])
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	if v.length() < 0.01:
-		tw[rid].erase(sel)
+		tw[tid].erase(sel)
 	else:
-		tw[rid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
+		tw[tid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
 	dirty = true
 	_info()
 
 ## tilt the selected part on its joint: for a weapon, - raises the tip and
 ## drops the butt, + lowers the tip (degrees, kept in the save)
 func _rot(n: String) -> float:
-	return float(tw.get(rid, {}).get("_rot", {}).get(n, 0.0))
+	return float(tw.get(tid, {}).get("_rot", {}).get(n, 0.0))
 
 func _turn(deg: float) -> void:
 	if sel == "":
@@ -779,41 +792,41 @@ func _turn(deg: float) -> void:
 		var a := _aget(sel)
 		_aset(sel, [a[0], a[1], a[2] + deg])
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var r: Dictionary = tw[rid].get("_rot", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var r: Dictionary = tw[tid].get("_rot", {})
 	var v := _rot(sel) + deg
 	if absf(v) < 0.01:
 		r.erase(sel)
 	else:
 		r[sel] = v
 	if r.is_empty():
-		tw[rid].erase("_rot")
+		tw[tid].erase("_rot")
 	else:
-		tw[rid]["_rot"] = r
+		tw[tid]["_rot"] = r
 	dirty = true
 	_info()
 
 ## open / close the fingers of the selected forearm (farm_f / farm_b)
 func _grip_of(n: String) -> float:
-	return float(tw.get(rid, {}).get("_grip", {}).get(n, 0.0))
+	return float(tw.get(tid, {}).get("_grip", {}).get(n, 0.0))
 
 func _grip(d: float) -> void:
 	if not sel.begins_with("farm"):
 		info.text = "Pick a forearm (farm_f or farm_b) to open or close its hand"
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var g: Dictionary = tw[rid].get("_grip", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var g: Dictionary = tw[tid].get("_grip", {})
 	var v := clampf(_grip_of(sel) + d, -40.0, 40.0)
 	if absf(v) < 0.01:
 		g.erase(sel)
 	else:
 		g[sel] = v
 	if g.is_empty():
-		tw[rid].erase("_grip")
+		tw[tid].erase("_grip")
 	else:
-		tw[rid]["_grip"] = g
+		tw[tid]["_grip"] = g
 	dirty = true
 	_info()
 
@@ -843,10 +856,10 @@ func _list_input(ev: InputEvent) -> void:
 			var moved: String = names[_drag_row]
 			names.remove_at(_drag_row)
 			names.insert(row, moved)
-			if not tw.has(rid):
-				tw[rid] = {}
-			tw[rid]["_order"] = names
-			tw[rid].erase("_layer")
+			if not tw.has(tid):
+				tw[tid] = {}
+			tw[tid]["_order"] = names
+			tw[tid].erase("_layer")
 			dirty = true
 			_load_keep(moved)
 			_drag_row = -1
@@ -856,43 +869,43 @@ func _list_input(ev: InputEvent) -> void:
 func _set_layer(where: String) -> void:
 	if sel == "":
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	if where == "hide":
-		var hd: Dictionary = tw[rid].get("_hide", {})
+		var hd: Dictionary = tw[tid].get("_hide", {})
 		if hd.get(sel, false):
 			hd.erase(sel)
 		else:
 			hd[sel] = true
 		if hd.is_empty():
-			tw[rid].erase("_hide")
+			tw[tid].erase("_hide")
 		else:
-			tw[rid]["_hide"] = hd
+			tw[tid]["_hide"] = hd
 		dirty = true
 		_load_keep(sel)
 		return
 	if where == "flip":
-		var fl: Dictionary = tw[rid].get("_flip", {})
+		var fl: Dictionary = tw[tid].get("_flip", {})
 		if fl.get(sel, false):
 			fl.erase(sel)
 		else:
 			fl[sel] = true
 		if fl.is_empty():
-			tw[rid].erase("_flip")
+			tw[tid].erase("_flip")
 		else:
-			tw[rid]["_flip"] = fl
+			tw[tid]["_flip"] = fl
 		dirty = true
 		_load_keep(sel)
 		return
-	var lay: Dictionary = tw[rid].get("_layer", {})
+	var lay: Dictionary = tw[tid].get("_layer", {})
 	if where == "":
 		lay.erase(sel)
 	else:
 		lay[sel] = where
 	if lay.is_empty():
-		tw[rid].erase("_layer")
+		tw[tid].erase("_layer")
 	else:
-		tw[rid]["_layer"] = lay
+		tw[tid]["_layer"] = lay
 	dirty = true
 	_load_keep(sel)
 
@@ -912,18 +925,18 @@ func _select(n: String) -> void:
 
 func _info() -> void:
 	guard_box.visible = anim == "parry"
-	var s := "Character: %s\n" % rid
+	var s := "Character: %s%s\n" % [rid, "  (HURT look, edited apart)" if tid != rid else ""]
 	if sel != "":
 		var o := _off(sel)
 		s += "Part: %s  moved (%.1f, %.1f)\n" % [sel, o.x, o.y]
-		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
+		var ly := String(tw.get(tid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
 		if only_anim.button_pressed:
 			var a := _aget(sel)
 			var keyed := _keys(sel).has(str(frame))
 			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
-		if tw.get(rid, {}).get("_hide", {}).get(sel, false):
+		if tw.get(tid, {}).get("_hide", {}).get(sel, false):
 			s += "Hidden (Hide / show again to bring it back)\n"
 		if absf(_part_zoom(sel) - 1.0) > 0.001:
 			s += "Size x%.2f\n" % _part_zoom(sel)
@@ -931,7 +944,7 @@ func _info() -> void:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
 			s += "Turned %.0f deg\n" % _rot(sel)
-		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
+		if tw.get(tid, {}).get("_flip", {}).get(sel, false):
 			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
 	save_btn.text = "Save (frame %d not saved)" % (frame + 1) if dirty else "Saved"
@@ -945,10 +958,10 @@ func _process(dt: float) -> void:
 		return
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
-		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
+		rig._hurt_at = tw.get(tid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
-		rig.parts[n]["hide"] = tw.get(rid, {}).get("_hide", {}).get(n, false)
+		rig.parts[n]["hide"] = tw.get(tid, {}).get("_hide", {}).get(n, false)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	var k := 0.0
 	var tt := 0.0
@@ -1243,7 +1256,7 @@ func _set_game() -> void:
 
 ## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
 func _pivot_d(n: String) -> Vector2:
-	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	var a: Array = tw.get(tid, {}).get("_pivot", {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 
@@ -1254,18 +1267,18 @@ func _move_pivot(d: Vector2) -> void:
 		return
 	if Input.is_key_pressed(KEY_SHIFT):
 		d *= 4.0
-	if not tw.has(rid):
-		tw[rid] = {}
-	var pd: Dictionary = tw[rid].get("_pivot", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var pd: Dictionary = tw[tid].get("_pivot", {})
 	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
 	if v == Vector2.ZERO:
 		pd.erase(sel)
 	else:
 		pd[sel] = [v.x, v.y]
 	if pd.is_empty():
-		tw[rid].erase("_pivot")
+		tw[tid].erase("_pivot")
 	else:
-		tw[rid]["_pivot"] = pd
+		tw[tid]["_pivot"] = pd
 	piv_box.button_pressed = true
 	dirty = true
 	_load_keep(sel)
