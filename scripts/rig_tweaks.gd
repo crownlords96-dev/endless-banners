@@ -1273,6 +1273,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_tarkhan_attila": {
+		"_game": {
+			"n": "Tarkhan Attila",
+			"t": "Ashen Sky-Khan",
+			"d": "After unearthing a sky-forged war relic from the bloodied steppe earth, he united the fractured nomad clans under one banner to shatter the borders of complacent empires.",
+			"civ": "ottomans",
+			"cls": "shooters",
+			"role": "hero"
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,
