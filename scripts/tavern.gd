@@ -16,7 +16,8 @@ const CHESTS := [
 
 ## Reward ids besides repair materials (those go to Data.S["mats"]):
 ## "xp_s"/"xp_m"/"xp_l" XP books, "head" gold commander head,
-## "shard:<commander id>" star shards, "bp:<slot>" gear blueprint.
+## "shard:<commander id>" star shards, "bp:<slot>" gear blueprint,
+## "reset_book" Skill Reset Book (resets a commander's talent tree; Gold chest, ~1 in 5).
 ## Storage belongs to the commander system (autoload "Cmdrs"); until it exists
 ## they are kept in Data.S["tav"]["items"].
 const BOOKS := {"xp_s": ["s", "Small XP Book", 500, "#7fb2ff"], "xp_m": ["m", "XP Book", 2500, "#c58bff"], "xp_l": ["l", "Large XP Book", 10000, "#f2c14e"]}
@@ -119,6 +120,8 @@ static func item_name(item: String) -> String:
 		return String(BOOKS[item][1])
 	if item == "head":
 		return "Gold Head"
+	if item == "reset_book":
+		return "Skill Reset Book"
 	if item.begins_with("shard:"):
 		return "Star Shards"
 	if item.begins_with("bp:"):
@@ -134,6 +137,8 @@ static func item_color(item: String) -> Color:
 		return Color(BOOKS[item][3])
 	if item == "head" or item.begins_with("shard:"):
 		return Color("#f2c14e")
+	if item == "reset_book":
+		return Color("#e0574a")
 	if item.begins_with("bp:"):
 		return Color("#9fc7ff")
 	if Data.MATS.has(item):
@@ -159,6 +164,9 @@ static func grant(item: String, n: int) -> void:
 			return
 		if item == "head" and c.has_method("add_heads"):
 			c.call("add_heads", n)
+			return
+		if item == "reset_book" and c.has_method("add_reset_book"):
+			c.call("add_reset_book", n)
 			return
 		if item.begins_with("shard:") and c.has_method("add_shards"):
 			c.call("add_shards", item.substr(6), n)
@@ -243,6 +251,8 @@ static func roll(id: String) -> Dictionary:
 				g["xp_l"] = 1
 			if randf() < 0.35:
 				g["head"] = 1
+			if randf() < 0.2:
+				g["reset_book"] = 1
 		"legend":
 			var bp: String = "bp:" + String(BP_SLOTS[randi() % BP_SLOTS.size()])
 			g[bp] = 1
@@ -300,6 +310,9 @@ static func icon(item: String) -> String:
 		return ART + "item_%s.png" % item
 	if item == "head":
 		return ART + "item_head.png"
+	if item == "reset_book":
+		var rp := ART + "item_reset_book.png"
+		return rp if ResourceLoader.exists(rp) else ART + "item_xp_l.png"
 	if item.begins_with("shard:"):
 		return ART + "item_shard.png"
 	if item.begins_with("bp:"):

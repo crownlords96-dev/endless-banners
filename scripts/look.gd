@@ -209,6 +209,13 @@ static func foe_art(cls: String) -> Texture2D:
 	return rig_art(id)
 
 
+## A named character's picture: its drawn art if there is one, else its rig.
+static func char_art(id: String) -> Texture2D:
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
 ## a stand-in picture for a rig-only character (no portrait art): the puppet
 ## sees art_id and draws the rig
 static func rig_art(id: String) -> Texture2D:
@@ -267,6 +274,13 @@ static func _beard_fit() -> Dictionary:
 ## the display picture Yahya set in the Rig Editor (Display picture...), or null
 static func display_art(id: String) -> Texture2D:
 	var p := "res://assets/art/display/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
+
+## One-piece card picture (character + hall drawn together in Gemini),
+## assets/art/display/<id>_card.png: replaces the hall and the figure on commander cards.
+static func card_art(id: String) -> Texture2D:
+	var p := "res://assets/art/display/%s_card.png" % id
 	return load(p) if ResourceLoader.exists(p) else null
 
 

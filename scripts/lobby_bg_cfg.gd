@@ -1,0 +1,56 @@
+class_name LobbyBgCfg
+## Where the living things of each civilization's lobby background go
+## (scripts/lobby_bg.gd). Positions are in the 960x540 lobby picture.
+##   sky_y:     moves the sky picture up (negative) so its sun sits above the far hills
+##   cloud_band:[top, bottom] the clouds are spread between (the open sky)
+##   cloud_s:   cloud size (1 = as drawn on the sheet)
+##   feet_y:    terrace line the commander's feet stand on when the civ has no podium
+##   podium_y:  terrace line the podium's base sits on
+##   plat_top:  where the feet go on the podium picture, from its top (0..1)
+##   sun:       [x, y, radius]   a soft warm glow that breathes (behind the far layer)
+##   wind:      -1 = to the left, 1 = to the right (clouds, particles, flags facing)
+##   fx:        [{a: anim name, x, y (frame's bottom centre), s: scale, fps,
+##               layer: "far"/"mid"/"near" (drawn just after that layer), flip}]
+##   birds:     how many birds cross the sky at a time (bird_<n> frames)
+##   particles: how many particles float in front of the scene (particle_<n>)
+##   water:     [x, y, w, h] where sparkles twinkle (sparkle_<n>), [] = none
+##   mover:     {y, s, speed (picture px/s), fps, layer} something crossing slowly
+##              (a ship, a boat, a camel...), [] = none
+## A civ without its folder in assets/art/lobby/ keeps its old city card picture.
+
+const DEFAULT := {
+	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
+	"water": [], "mover": {},
+}
+
+const C := {
+	"ottomans": {"sky_y": -62, "plat_top": 0.3, "sun": [215, 112, 120], "wind": 1, "cloud_band": [4, 100],
+		"fx": [
+			{"a": "flag", "x": 151, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 806, "y": 350, "s": 0.9, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 262, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 693, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [700, 255, 220, 110], "mover": {"y": 268, "s": 0.32, "speed": 5.0, "fps": 0.0, "layer": "far"}},
+	"byzantium": {"water": [220, 340, 520, 60], "mover": {"y": 352, "s": 0.6, "speed": 11.0, "fps": 2.0, "layer": "mid"}},
+	"arabia": {"sky_y": -146, "sun": [607, 185, 110], "wind": 1, "cloud_band": [4, 100], "particles": 12,
+		"fx": [
+			{"a": "flag", "x": 168, "y": 327, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 792, "y": 327, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 112, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 848, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [624, 250, 290, 70], "mover": {}},
+	"spain": {"mover": {"y": 140, "s": 0.6, "speed": 14.0, "fps": 7.0, "layer": "far"}},
+	"china": {"water": [300, 360, 380, 40], "mover": {"y": 372, "s": 0.5, "speed": 6.0, "fps": 3.0, "layer": "mid"}},
+	"japan": {"particles": 18, "wind": 1},
+	"korea": {"water": [330, 365, 300, 35], "mover": {"y": 370, "s": 0.5, "speed": 6.0, "fps": 2.0, "layer": "mid"}},
+	"sparta": {},
+}
+
+static func of(civ: String) -> Dictionary:
+	var d: Dictionary = DEFAULT.duplicate(true)
+	var c: Dictionary = C.get(civ, {})
+	for k in c:
+		d[k] = c[k]
+	return d

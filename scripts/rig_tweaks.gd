@@ -1076,6 +1076,13 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_cassian_scipio": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"role": "hero"
+		}
+	},
 	"foe_yi_seong_gye": {
 		"_game": {
 			"civ": "korea",
@@ -1096,6 +1103,16 @@ const T := {
 			"n": "Philip II",
 			"cls": "spears",
 			"role": "hero"
+		}
+	},
+	"foe_arslan": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "knight",
+			"n": "Arslan",
+			"role": "hero",
+			"t": "The Crimson Mane",
+			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire."
 		}
 	},
 	"foe_tarkhan_attila": {

@@ -3,6 +3,132 @@
 extends RefCounted
 
 const F := {
+	"foe_cassian_scipio": {
+		"crescent_tide": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"rising_fang": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"riptide_spin": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"static_edge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"maelstrom_blade": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"heaven_splitter": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_cassian_scipio/golden_rings.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		}
+	},
 	"foe_osman": {
 		"crescent_tide": {
 			"cast": {
@@ -782,6 +908,168 @@ const F := {
 				"size": 22.0,
 				"x": 0.0,
 				"y": 8.0
+			},
+			"rep": false
+		}
+	},
+	"foe_arslan": {
+		"storm_lance": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"crescent_ride": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"thunder_fan": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"tidal_trample": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"skyfall_charge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"maelstrom_gallop": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
 			},
 			"rep": false
 		}

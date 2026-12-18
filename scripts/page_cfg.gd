@@ -144,12 +144,16 @@ static func play(path: String) -> void:
 	pl.play()
 
 ## A 9-slice picture: the corners keep their size, the middle stretches.
-static func plate(path: String, m: int) -> StyleBoxTexture:
+static func plate(path: String, m: int, tile := false) -> StyleBoxTexture:
 	var t := tex(path)
 	if t == null:
 		return null
 	var st := StyleBoxTexture.new()
 	st.texture = t
+	if tile:
+		# the edges repeat (whole pieces) instead of stretching, so studs keep their shape
+		st.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		st.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	var mm := clampi(m, 0, int(minf(t.get_width(), t.get_height()) / 2.0) - 1)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		st.set_texture_margin(side, mm)

@@ -21,6 +21,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cassian_scipio",
+		"n": "Cassian Scipio",
+		"p": "res://assets/portraits/custom/c_cassian_scipio.png",
+		"req": {}
+	},
+	{
 		"id": "c_antarah_ibn_shaddad",
 		"n": "Antarah",
 		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad.png",
@@ -84,6 +90,18 @@ const LIST := [
 		"id": "c_philip_ii_helm",
 		"n": "Philip II Helm",
 		"p": "res://assets/portraits/custom/c_philip_ii_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_arslan",
+		"n": "Arslan",
+		"p": "res://assets/portraits/custom/c_arslan.png",
+		"req": {}
+	},
+	{
+		"id": "c_arslan_helm",
+		"n": "Arslan Helm",
+		"p": "res://assets/portraits/custom/c_arslan_helm.png",
 		"req": {}
 	},
 	{
