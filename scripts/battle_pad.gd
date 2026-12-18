@@ -46,7 +46,7 @@ var aiming := false
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump", "throw": "Throw"}
 
 func _ready() -> void:
-	font = load("res://assets/fonts/pixelify.woff2")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
 
 ## The hero's battle data, or a stand-in while editing the layout.
 func _pd() -> Dictionary:

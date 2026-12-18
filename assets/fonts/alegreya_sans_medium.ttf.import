@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ddc5vnfhkerw0"
-path="res://.godot/imported/jersey15.ttf-59482af292847477008a07a91b00c2d5.fontdata"
+uid="uid://bijmobv0t11bs"
+path="res://.godot/imported/alegreya_sans_medium.ttf-93e78bd568bc7cd05b4081e537048d1b.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/jersey15.ttf"
-dest_files=["res://.godot/imported/jersey15.ttf-59482af292847477008a07a91b00c2d5.fontdata"]
+source_file="res://assets/fonts/alegreya_sans_medium.ttf"
+dest_files=["res://.godot/imported/alegreya_sans_medium.ttf-93e78bd568bc7cd05b4081e537048d1b.fontdata"]
 
 [params]
 

@@ -21,7 +21,7 @@ func setup(stage: int, hero_cls: String, w: float) -> void:
 	cls = hero_cls
 	lap = int((stage - 1) / float(PER * Data.REG.size()))
 	custom_minimum_size = Vector2(w, RH * Data.REG.size() + 40)
-	font = load("res://assets/fonts/pixelify.woff2")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func first_stage() -> int:

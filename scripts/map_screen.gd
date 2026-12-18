@@ -48,8 +48,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	font = load("res://assets/fonts/pixelify.woff2")
-	font_b = load("res://assets/fonts/jersey15.ttf")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
+	font_b = load("res://assets/fonts/cinzel_bold.tres")
 	_build_ui()
 	resized.connect(_on_resized)
 	_on_resized()
@@ -190,7 +190,7 @@ func _build_ui() -> void:
 		ic.custom_minimum_size = Vector2(18, 18)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		r.add_child(ic)
 		var l := Label.new()
 		l.text = "x" + String(c[1])

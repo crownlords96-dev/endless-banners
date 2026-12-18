@@ -23,7 +23,7 @@ const H := 92.0   # frame art 0..70, the name plate under it
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	font = load("res://assets/fonts/pixelify.woff2")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
 
 func setup(c: String, tex: Texture2D, name_text: String, hp_now: int, hp_full: int, energy: int, mirror: bool, is_boss := false, full_pic := false) -> void:
 	cls = c

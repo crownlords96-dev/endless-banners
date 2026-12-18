@@ -37,7 +37,7 @@ var t := 0.0
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	font = load("res://assets/fonts/jersey15.ttf") if ResourceLoader.exists("res://assets/fonts/jersey15.ttf") else get_theme_default_font()
+	font = load("res://assets/fonts/cinzel_bold.tres") if ResourceLoader.exists("res://assets/fonts/cinzel_bold.tres") else get_theme_default_font()
 	for tl in Cmdrs.TALENTS:
 		var p := ART + "talent_%s.png" % String(tl["id"])
 		if ResourceLoader.exists(p):

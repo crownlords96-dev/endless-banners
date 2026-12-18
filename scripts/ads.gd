@@ -52,7 +52,7 @@ func _test_ad(cb: Callable) -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.add_theme_font_size_override("font_size", 22)
-	l.add_theme_font_override("font", load("res://assets/fonts/pixelify.woff2"))
+	l.add_theme_font_override("font", load("res://assets/fonts/alegreya_sans_medium.ttf"))
 	bg.add_child(l)
 	for s in range(3, 0, -1):
 		l.text = "Test ad\n(a real ad plays here after release)\n\n%d" % s
