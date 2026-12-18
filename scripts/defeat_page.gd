@@ -80,7 +80,7 @@ func _build() -> void:
 	add_child(shade)
 	# falling ash and embers over everything
 	var fx := _Ash.new()
-	fx.sheet = _tex(ART + "fx_ash.png")
+	fx.bits = _tex(ART + "ash_bits.png")
 	fx.k = k
 	fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fx)
@@ -252,37 +252,43 @@ class _Shade extends Control:
 		draw_polygon(PackedVector2Array([Vector2(w * 0.5 - cw, 0), Vector2(w * 0.5, 0), Vector2(w * 0.5, h), Vector2(w * 0.5 - cw, h)]), PackedColorArray([cl, mid, mid, cl]))
 		draw_polygon(PackedVector2Array([Vector2(w * 0.5, 0), Vector2(w * 0.5 + cw, 0), Vector2(w * 0.5 + cw, h), Vector2(w * 0.5, h)]), PackedColorArray([mid, cl, cl, mid]))
 
-## Yahya's ash-and-ember sheet (one row of 8 frames), tiled over the whole page.
-## Two layers at different sizes and speeds so it does not look like a grid.
+## Ash and embers cut from Yahya's Gemini sheet (ash_bits.png: one 24 px cell per
+## piece). Yahya (Dec 18): fewer pieces, and each one falls the whole page, from
+## above the top edge to below the bottom, then starts again at the top.
 class _Ash extends Control:
-	var sheet: Texture2D
+	const COUNT := 22
+	const CELL := 24.0
+	var bits: Texture2D
 	var k := 1.0
-	var t := 0.0
+	var p: Array = []   # [x, y, speed, sway phase, sway size, cell, size, spin, angle]
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _spawn(top: bool) -> Array:
+		var n := maxi(1, int(bits.get_width() / CELL)) if bits != null else 1
+		var y := -30.0 * k if top else randf() * size.y
+		return [randf() * size.x, y, randf_range(26.0, 46.0) * k, randf() * TAU, randf_range(6.0, 16.0) * k,
+			randi() % n, randf_range(1.2, 1.9) * k, randf_range(-1.2, 1.2), randf() * TAU]
 	func _process(d: float) -> void:
-		t += d
+		if size.y < 2.0:
+			return
+		if p.is_empty():
+			for i in COUNT:
+				p.append(_spawn(false))
+		for q in p:
+			q[1] += q[2] * d
+			q[3] += d * 1.3
+			q[8] += q[7] * d
+			if q[1] > size.y + 30.0 * k:
+				var nq := _spawn(true)
+				for j in nq.size():
+					q[j] = nq[j]
 		queue_redraw()
 	func _draw() -> void:
-		if sheet == null:
+		if bits == null:
 			return
-		var fw := sheet.get_width() / 8.0
-		var fh := float(sheet.get_height())
-		# [step between tiles, drawn size, fps, alpha, phase]: small sparse ash, not a grid
-		for layer in [[300.0, 120.0, 7.0, 0.6, 0.0], [230.0, 80.0, 5.0, 0.4, 0.37]]:
-			var step: float = float(layer[0]) * k
-			var ds: float = float(layer[1]) * k
-			var ph: float = float(layer[4])
-			var f := int(t * float(layer[2]) + ph * 8.0) % 8
-			var src := Rect2(fw * f, 0, fw, fh)
-			# the whole tile grid drifts down slowly as well
-			var off := fmod(t * 9.0 * k * (1.0 + ph), step)
-			var y := -step + off
-			var row := 0
-			while y < size.y:
-				var x := -step * ph - step * 0.5 * (row % 2)
-				while x < size.x:
-					draw_texture_rect_region(sheet, Rect2(x, y, ds, ds * fh / fw), src, Color(1, 1, 1, float(layer[3])))
-					x += step
-				y += step * 0.6
-				row += 1
+		for q in p:
+			var x: float = q[0] + sin(q[3]) * q[4]
+			var s: float = CELL * q[6]
+			draw_set_transform(Vector2(x, q[1]), q[8], Vector2.ONE)
+			draw_texture_rect_region(bits, Rect2(-s * 0.5, -s * 0.5, s, s), Rect2(CELL * q[5], 0, CELL, CELL), Color(1, 1, 1, 0.85))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
