@@ -5564,6 +5564,16 @@ const T := {
 			}
 		}
 	},
+	"foe_kazenori": {
+		"_game": {
+			"civ": "japan",
+			"cls": "knight",
+			"n": "Kazenori",
+			"role": "hero",
+			"story": "Raised by mountain spirits after his house fell, a prodigy cavalry general wins an impossible civil war, only to be hunted as a traitor by his own jealous brother.",
+			"t": "the Exile Blade"
+		}
+	},
 	"foe_knight": {
 		"_key": {
 			"attack": {
@@ -11965,6 +11975,16 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_master_wenwu": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Master Wenwu",
+			"role": "hero",
+			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
+			"t": "The Unseen Tide"
 		}
 	}
 }

@@ -39,7 +39,7 @@ func _go(s: int) -> void:
 				return
 			_say("Log in every day for a reward, and it grows with your streak. Tap CLAIM to take today's!", false, "claim")
 		2:
-			_say("Three new quests come every day. Finish all three for a bonus gem!", true, "quests")
+			_say("Three new quests come every day. Finish all three for a bonus rune!", true, "quests")
 		3:
 			_say("Tap the gold coin to close. See you tomorrow!", false, "close")
 		4:

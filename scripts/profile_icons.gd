@@ -55,5 +55,23 @@ const LIST := [
 		"n": "Pelias Helm",
 		"p": "res://assets/portraits/custom/c_pelias_helm.png",
 		"req": {}
+	},
+	{
+		"id": "c_kazenori",
+		"n": "Kazenori",
+		"p": "res://assets/portraits/custom/c_kazenori.png",
+		"req": {}
+	},
+	{
+		"id": "c_kazenori_helm",
+		"n": "Kazenori Mask",
+		"p": "res://assets/portraits/custom/c_kazenori_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_master_wenwu_pr",
+		"n": "Master Wenwu",
+		"p": "res://assets/portraits/custom/c_master_wenwu_pr.png",
+		"req": {}
 	}
 ]
