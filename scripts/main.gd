@@ -169,6 +169,8 @@ func _ready() -> void:
 		_hud_shots()
 	elif "--map-shots" in args:
 		_map_shots()
+	elif "--story-shots" in args:
+		_story_shots(args)
 	elif "--daily-shots" in args:
 		_daily_shots()
 	elif "--event-shots" in args:
@@ -8378,9 +8380,21 @@ func open_npc(id: String) -> void:
 		"dummy": v_dummy()
 
 # ---------- battle flow ----------
+var _story_on := false
 func start_battle() -> void:
 	if Data.S["loot"] != null:
 		toast("Choose your spoils first.")
+		return
+	# map stories (scripts/story_data.gd): the stage's scene plays once before its duel
+	var st_n := int(Data.S["stage"])
+	StoryScene.apply_foe(Data.S["foe"])
+	if StoryScene.wants(st_n) and not _story_on:
+		_story_on = true
+		var scn := StoryScene.make(self, st_n)
+		add_child(scn)
+		await scn.done
+		_story_on = false
+		start_battle()
 		return
 	_map_screen_off()
 	overlay.visible = false
@@ -9059,6 +9073,7 @@ func _on_finished(won: bool) -> void:
 			loot.append(Data.mk_item(k, n, Data.roll_rar(boss), S["cls"]))
 		S["loot"] = loot
 		S["foe"] = Data.mk_foe(n + 1)
+		StoryScene.apply_foe(S["foe"])
 		var gem := ""
 		if boss or randf() < 0.25:
 			gem = Data.roll_gem(n)
@@ -9084,6 +9099,11 @@ func _on_finished(won: bool) -> void:
 		Data.save_game()
 		battle.show_beams(loot)
 		await get_tree().create_timer(1.6).timeout
+		# a story stage's ending (boss stages) plays before the rewards
+		if StoryScene.wants(n, "win"):
+			var ws := StoryScene.make(self, n, "win")
+			add_child(ws)
+			await ws.done
 	else:
 		result = {"win": false, "n": n, "wear": wr}
 		Sfx.jingle("defeat")
@@ -10238,6 +10258,51 @@ func _map_shots() -> void:
 	close_win()
 	await get_tree().create_timer(0.5).timeout
 	print("MAP step=", st.get("step") if is_instance_valid(st) else "done", " tut_map=", Data.S.get("tut_map", false))
+	get_tree().quit()
+
+## Map story scenes (scripts/story_scene.gd), shots user://shots/story_<stage>_<n>.png.
+## godot --path . -- --story-shots [1,5,30] [win]
+func _story_shots(args: PackedStringArray) -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	await get_tree().create_timer(1.5).timeout
+	for c in get_children():
+		if c.has_method("_go"):
+			c.queue_free()   # no lessons over the scenes
+	var stages := [1, 5, 22, 30]
+	var i := args.find("--story-shots")
+	if i >= 0 and i + 1 < args.size() and args[i + 1].is_valid_int() or (i + 1 < args.size() and "," in args[i + 1]):
+		stages = []
+		for x in args[i + 1].split(","):
+			stages.append(int(x))
+	var parts := ["lines", "win"] if "win" in args else ["lines"]
+	for st in stages:
+		for pt in parts:
+			if not StoryData.has(st, pt):
+				continue
+			Data.S["stage"] = st
+			Data.S["foe"] = Data.mk_foe(st)
+			StoryScene.apply_foe(Data.S["foe"])
+			var scn := StoryScene.make(self, st, pt)
+			add_child(scn)
+			await get_tree().create_timer(3.4 if (st - 1) % 30 == 0 and pt == "lines" else 1.0).timeout
+			var k := 0
+			while is_instance_valid(scn) and not scn.ending:
+				await get_tree().create_timer(2.6).timeout
+				await _shot("story_%d%s_%d" % [st, "w" if pt == "win" else "", k], true)
+				k += 1
+				scn.call("_on_tap", _tap_ev())
+				await get_tree().process_frame
+				if is_instance_valid(scn) and scn.text_lbl.visible_ratio < 1.0:
+					scn.call("_on_tap", _tap_ev())
+				if k > 12:
+					break
+			await get_tree().create_timer(0.6).timeout
+	print("STORY seen=", Data.S.get("story_seen", []))
 	get_tree().quit()
 
 ## The Daily lesson, played through (user://shots/daily_*.png). godot --path . -- --daily-shots

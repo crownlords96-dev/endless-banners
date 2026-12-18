@@ -471,7 +471,14 @@ func start(foe: Dictionary) -> void:
 	hero_tex = Look.hero_texture()
 	# online: the other player's own hero (look, gear, commander, weapon)
 	var oh = foe.get("opp", {}).get("hero", {}) if bool(foe.get("online", false)) else {}
-	foe_tex = Look.opp_texture(String(e["cls"]), oh) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else Look.foe_art(String(e["cls"]))
+	# a story stage names its foe's character (StoryScene.apply_foe)
+	var frig := String(e.get("rig", ""))
+	if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty():
+		foe_tex = Look.opp_texture(String(e["cls"]), oh)
+	elif frig != "" and Rig.has_rig(frig):
+		foe_tex = Look.char_art(frig)
+	else:
+		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()
