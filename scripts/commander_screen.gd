@@ -128,6 +128,7 @@ func _tap(c: Control, cb: Callable) -> void:
 			cb.call())
 
 func _say(t: String) -> void:
+	move_child(toast, -1)
 	toast.text = t
 	toast.modulate.a = 1.0
 	var tw := create_tween()
@@ -732,37 +733,111 @@ func _skill(id: String, i: int) -> Control:
 	return cell
 
 # ---------------- talent tree ----------------
-var tal_view: PanelContainer = null
+var tal_view: Control = null
+var tal_map: Control = null
 var tal_sel := ""
+const TALENT_MAP := preload("res://scripts/talent_map.gd")
 
 func _close_talents() -> void:
 	if tal_view != null and is_instance_valid(tal_view):
 		tal_view.queue_free()
 	tal_view = null
+	tal_map = null
 
-## Yahya's talent-tree refs (Dec 18): 3 branches side by side, rows unlock by points
-## spent in the branch; points + Reset (Skill Reset Book) + 3 save pages on top;
-## the chosen talent's card on the right (level, effect, next level, cost, Upgrade).
+## Yahya, Dec 18 (his constellation ref): the talent tree is its OWN full page, not a popup.
+## Left: the tree (pinch / wheel to zoom, drag to move). Right: points, Reset (Skill Reset
+## Book, first reset free), the 3 save pages, the commander, and the chosen talent's card.
 func _talents(id: String) -> void:
 	_close_side()
+	var keep_zoom := 1.0
+	var keep_pan := Vector2.ZERO
+	if tal_map != null and is_instance_valid(tal_map):
+		keep_zoom = tal_map.zoom
+		keep_pan = tal_map.pan
 	_close_talents()
-	tal_view = PanelContainer.new()
-	tal_view.add_theme_stylebox_override("panel", _box(Color(0.06, 0.05, 0.08, 0.97), GOLD, 10, 3))
-	tal_view.anchor_right = 0.6
-	tal_view.anchor_bottom = 1.0
-	tal_view.offset_left = 10
-	tal_view.offset_top = 56
-	tal_view.offset_right = -4
-	tal_view.offset_bottom = -10
+	tal_view = Control.new()
+	tal_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tal_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(tal_view)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	tal_view.add_child(v)
-	# top: points, reset, pages, close
+	# backdrop: Yahya's picture if there is one, else a night sky
+	var bgt := _tex(ART + "talent_bg.jpg")
+	if bgt != null:
+		var bg := TextureRect.new()
+		bg.texture = bgt
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tal_view.add_child(bg)
+	else:
+		var sky := Control.new()
+		sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sky.draw.connect(func():
+			var r := Rect2(Vector2.ZERO, sky.size)
+			sky.draw_rect(r, Color("#0b1424"))
+			for i in 10:
+				sky.draw_circle(sky.size * Vector2(0.33, 0.5), sky.size.y * (0.75 - i * 0.07), Color(0.18, 0.36, 0.6, 0.05))
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 96
+			for i in 220:
+				var p := Vector2(rng.randf() * sky.size.x, rng.randf() * sky.size.y)
+				var b := rng.randf()
+				sky.draw_circle(p, 0.6 + b * 1.1, Color(0.8, 0.88, 1.0, 0.25 + b * 0.6)))
+		tal_view.add_child(sky)
+	# the tree
+	var map := TALENT_MAP.new()
+	map.cmdr = id
+	if tal_sel == "" or Cmdrs.talent(tal_sel).is_empty():
+		tal_sel = String(Cmdrs.TALENTS[0]["id"])
+	map.sel = tal_sel
+	map.zoom = keep_zoom
+	map.pan = keep_pan
+	map.anchor_right = 0.64
+	map.anchor_bottom = 1.0
+	map.offset_top = 44
+	map.picked.connect(func(tid: String):
+		tal_sel = tid
+		_talents(id))
+	tal_view.add_child(map)
+	tal_map = map
+	var hint := _lbl("Pinch or scroll to zoom, drag to move", 12, Color(0.75, 0.82, 0.95, 0.7), false)
+	hint.anchor_top = 1.0
+	hint.anchor_bottom = 1.0
+	hint.offset_left = 14
+	hint.offset_top = -24
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tal_view.add_child(hint)
+	# right side: the commander, standing behind the card
+	var art := rig_of(id)
+	if Rig.has_rig(art):
+		var st := LOBBY_STAGE.new()
+		st.rig_id = art
+		st.anchor_left = 0.66
+		st.anchor_right = 1.0
+		st.anchor_bottom = 1.0
+		st.offset_top = 70
+		st.feet_y = 0.97
+		st.modulate = Color(1, 1, 1, 0.9)
+		tal_view.add_child(st)
+	# top bar: back + title on the left, points + reset + pages on the right
+	var back := _btn("Back", _close_talents, "alt")
+	back.position = Vector2(10, 8)
+	back.custom_minimum_size = Vector2(80, 30)
+	tal_view.add_child(back)
+	var title := _lbl("Talents", 22, GOLD)
+	title.position = Vector2(100, 8)
+	tal_view.add_child(title)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 6)
-	top.add_child(_lbl("Talent Points: %d" % Cmdrs.tal_free(id), 17, GOLD))
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.anchor_left = 0.5
+	top.anchor_right = 1.0
+	top.offset_top = 8
+	top.offset_right = -10
+	var pts := _lbl("Talent Points: %d" % Cmdrs.tal_free(id), 17, GOLD)
+	pts.add_theme_stylebox_override("normal", _box(Color(0.05, 0.07, 0.12, 0.85), Color(0.5, 0.6, 0.8, 0.5), 6, 1))
+	top.add_child(pts)
 	var rs_t := "Reset (free)" if Cmdrs.tal_reset_free(id) else "Reset (book x%d)" % Cmdrs.reset_books()
 	var rs := _btn(rs_t, func():
 		if Cmdrs.tal_reset(id):
@@ -774,9 +849,6 @@ func _talents(id: String) -> void:
 			_say("Nothing to reset" if Cmdrs.tal_spent(id) == 0 else "Need a Skill Reset Book"), "alt")
 	rs.custom_minimum_size = Vector2(0, 30)
 	top.add_child(rs)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(gap)
 	for pg in Cmdrs.TAL_PAGES:
 		var pb := _btn("%d" % (pg + 1), func():
 			Cmdrs.set_tal_page(id, pg)
@@ -786,83 +858,23 @@ func _talents(id: String) -> void:
 		pb.custom_minimum_size = Vector2(34, 30)
 		pb.tooltip_text = "Save page %d" % (pg + 1)
 		top.add_child(pb)
-	var x := _btn("X", _close_talents, "alt")
-	x.custom_minimum_size = Vector2(34, 30)
-	top.add_child(x)
-	v.add_child(top)
-	# body: 3 branches + the talent card
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 6)
-	v.add_child(body)
-	for br in Cmdrs.TAL_BRANCHES:
-		body.add_child(_branch(id, br))
+	tal_view.add_child(top)
+	# the chosen talent's card, bottom right over the commander
+	var cp := PanelContainer.new()
+	cp.add_theme_stylebox_override("panel", _box(Color(0.05, 0.06, 0.1, 0.9), GOLD, 10, 2))
+	cp.anchor_left = 0.64
+	cp.anchor_right = 1.0
+	cp.anchor_top = 1.0
+	cp.anchor_bottom = 1.0
+	cp.offset_left = 8
+	cp.offset_right = -10
+	cp.offset_top = -236
+	cp.offset_bottom = -10
+	tal_view.add_child(cp)
 	var card := VBoxContainer.new()
-	card.custom_minimum_size = Vector2(170, 0)
 	card.add_theme_constant_override("separation", 4)
-	body.add_child(card)
-	if tal_sel == "" or Cmdrs.talent(tal_sel).is_empty():
-		tal_sel = String(Cmdrs.TALENTS[0]["id"])
+	cp.add_child(card)
 	_tal_card(card, id, tal_sel)
-
-func _branch(id: String, br: Dictionary) -> Control:
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 4)
-	var bc := Color(String(br["c"]))
-	var head := _lbl("%s  %d" % [String(br["n"]), Cmdrs.tal_spent(id, String(br["id"]))], 15, bc.lightened(0.3))
-	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(head)
-	for r in 6:
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 8)
-		for t in Cmdrs.TALENTS:
-			if String(t["b"]) == String(br["id"]) and int(t["r"]) == r:
-				row.add_child(_node(id, t, bc))
-		col.add_child(row)
-	return col
-
-func _node(id: String, t: Dictionary, bc: Color) -> Control:
-	var tid := String(t["id"])
-	var open := Cmdrs.tal_open(id, tid)
-	var lv := Cmdrs.tal_lvl(id, tid)
-	var mx := int(t["max"])
-	var cell := Control.new()
-	cell.custom_minimum_size = Vector2(44, 50)
-	var art := _tex(ART + "talent_%s.png" % tid)
-	cell.draw.connect(func():
-		var c := Vector2(22, 20)
-		# hexagon, filled when the talent has levels
-		var pts := PackedVector2Array()
-		for i in 6:
-			var a := PI / 6.0 + TAU * i / 6.0
-			pts.append(c + Vector2(cos(a), sin(a)) * 19.0)
-		var fill := bc.darkened(0.55) if lv > 0 else Color("#1c1a22")
-		if not open:
-			fill = Color("#141317")
-		cell.draw_colored_polygon(pts, fill)
-		pts.append(pts[0])
-		var edge := bc if open else Color("#4a4850")
-		if lv >= mx:
-			edge = Color("#ffd54a")
-		cell.draw_polyline(pts, edge, 3.0 if tid == tal_sel else 1.8, true)
-		if art != null:
-			cell.draw_texture_rect(art, Rect2(c - Vector2(15, 15), Vector2(30, 30)), false, Color.WHITE if open else Color(0.42, 0.42, 0.48, 0.8)))
-	var t2 := _lbl("%d/%d" % [lv, mx], 11, INK if open else Color("#6e6a72"))
-	t2.position = Vector2(8, 36)
-	t2.custom_minimum_size = Vector2(28, 0)
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cell.add_child(t2)
-	if art == null:
-		var ini := _lbl(String(t["n"]).substr(0, 1), 15, INK if open else Color("#6e6a72"))
-		ini.position = Vector2(17, 9)
-		cell.add_child(ini)
-	cell.tooltip_text = String(t["n"])
-	_tap(cell, func():
-		tal_sel = tid
-		_talents(id))
-	return cell
 
 func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
 	var t := Cmdrs.talent(tid)
