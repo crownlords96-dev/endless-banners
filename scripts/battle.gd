@@ -3412,35 +3412,48 @@ func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
 	var k := 1.0 - exp(-minf(delta, 0.05) * 14.0)
 	rg.set("bow_tilt", lerpf(float(rg.get("bow_tilt")), want, k))
 
-## The dashed aim line, from the bow to where the arrow will land.
+## The aim line, from the bow to where the arrow will land: Yahya's Gemini
+## trail (assets/art/fx/aim_line.png, one tile repeated and crawling toward
+## the foe) and his pulsing target mark (aim_mark.png, 6 frames) on the body.
+const AIM_SEG := 30.0      # game px one line tile covers (x scale)
+const AIM_MARK := 16.0     # game px the target mark covers (x scale)
+var _aim_line_tex: Texture2D
+var _aim_mark_tex: Texture2D
+
 func _draw_aim_line(cv: CanvasItem) -> void:
 	if not _aiming():
 		return
+	if _aim_line_tex == null:
+		_aim_line_tex = load("res://assets/art/fx/aim_line.png")
+		_aim_mark_tex = load("res://assets/art/fx/aim_mark.png")
 	var from := _tip(p)
 	var to := _aim_target(e, aim_v)
-	var z := aim_zone()
-	var col: Color = {"head": Color("#ff5a3a"), "chest": Color("#ffd27a"), "legs": Color("#e8c07a")}[z]
 	var sc := _upos(p).z
 	var d := to - from
 	var n := d.length()
-	if n < 2.0:
+	if n < 2.0 or _aim_line_tex == null:
 		return
-	var u := d / n
-	var dash := 3.0 * sc
-	var gap := 3.0 * sc
-	var off := fmod(t * 30.0 * sc, dash + gap)   # the dashes crawl toward the foe
-	var a0 := off - (dash + gap)
-	while a0 < n:
-		var s0 := maxf(a0, 0.0)
-		var s1 := minf(a0 + dash, n)
-		if s1 > s0:
-			cv.draw_line(from + u * s0, from + u * s1, Color(0, 0, 0, 0.3), 1.2 * sc)
-			cv.draw_line(from + u * s0, from + u * s1, Color(col, 0.85), 0.6 * sc)
-		a0 += dash + gap
-	# small and thin (Yahya, Dec 18); no zone word
-	var pulse := 0.5 + 0.5 * sin(t * 10.0)
-	cv.draw_arc(to, (2.2 + 0.5 * pulse) * sc, 0.0, TAU, 16, col, 0.6 * sc)
-	cv.draw_circle(to, 0.6 * sc, col)
+	var tw := float(_aim_line_tex.get_width())
+	var th := float(_aim_line_tex.get_height())
+	var seg := AIM_SEG * sc
+	var h := seg * th / tw
+	var stop := maxf(n - AIM_MARK * sc * 0.35, 0.0)   # the line ends at the mark's edge
+	cv.draw_set_transform(from, d.angle())
+	var x := fmod(t * 22.0 * sc, seg) - seg   # the tiles crawl toward the foe
+	while x < stop:
+		var x0 := maxf(x, 0.0)
+		var x1 := minf(x + seg, stop)
+		if x1 > x0:
+			var u0 := (x0 - x) / seg * tw
+			var u1 := (x1 - x) / seg * tw
+			cv.draw_texture_rect_region(_aim_line_tex, Rect2(x0, -h * 0.5, x1 - x0, h), Rect2(u0, 0, u1 - u0, th))
+		x += seg
+	cv.draw_set_transform(Vector2.ZERO)
+	if _aim_mark_tex != null:
+		var fh := float(_aim_mark_tex.get_height())
+		var fr := int(t * 10.0) % 6
+		var ms := AIM_MARK * sc
+		cv.draw_texture_rect_region(_aim_mark_tex, Rect2(to - Vector2(ms, ms) * 0.5, Vector2(ms, ms)), Rect2(fr * fh, 0, fh, fh))
 
 func _leg_slow(u: Dictionary) -> float:
 	return LEG_SLOW if t < float(u.get("leg_t", -100.0)) else 1.0
