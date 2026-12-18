@@ -110,6 +110,8 @@ func _ready() -> void:
 		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
+	elif "--toast-shots" in args:
+		_toast_shots()
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--moves" in args:
@@ -1957,7 +1959,15 @@ func _duel_note(bb: String, right := false) -> RichTextLabel:
 	r.add_theme_constant_override("outline_size", 5)
 	return r
 
-func toast(text: String, hold := 1.8) -> void:
+## Yahya (Dec 17): every banner stays 4-5 s so it can be read, and sits where
+## nothing is behind it: lobby = the free strip at the top between the profile
+## card and the currencies; window open = above (or under) the window; full
+## pages (map, Tavern) = the free floor strip at the bottom.
+const TOAST_MIN := 3.0
+const TOAST_LOBBY_SIDE := 230.0   # profile card on the left, currencies on the right
+
+func toast(text: String, hold := TOAST_MIN) -> void:
+	hold = maxf(hold, TOAST_MIN)
 	# Yahya's parchment scroll (art 200x34, stored at 2x): rods stay, paper stretches
 	var pc := PanelContainer.new()
 	var st := StyleBoxTexture.new()
@@ -1974,23 +1984,12 @@ func toast(text: String, hold := 1.8) -> void:
 	pc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tl := lbl(text, 13, Color("#4a2410"), null, false)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Yahya (Dec 17): in the landscape lobby the scroll has its own spot, the empty
-	# sky strip at the top between the profile card and the currencies, so it never
-	# covers the commander's face or the menu
-	var lobby_top := land() and view == "hub" and not overlay.visible
-	var max_w := minf(vw() - 100.0, 250.0) if lobby_top else vw() - 100.0
-	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > max_w:
+	var maxw := _toast_max_w()
+	if F_BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > maxw:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tl.custom_minimum_size.x = max_w
+		tl.custom_minimum_size.x = maxw
 	pc.add_child(tl)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	# with a window open, sit in the strip above it so no title is covered
-	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
-	if lobby_top:
-		y = 2.0
-	if page_on:
-		y = PageShell.BAR_H + 6.0  # a full page: just under its top bar
-	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.z_index = 10  # above the page frame crown (z 1)
 	pc.set_meta("toast", true)
@@ -1998,25 +1997,101 @@ func toast(text: String, hold := 1.8) -> void:
 		if c.has_meta("toast"):
 			c.visible = false
 	root.add_child(pc)
+	pc.modulate.a = 0.0
 	await get_tree().process_frame
-	pc.position.x = (vw() - pc.size.x) / 2.0
-	if lobby_top:
-		# centred in the gap between the profile card and the currency pills
-		pc.position.x = clampf(vw() * 0.435 - pc.size.x / 2.0, 150.0, vw() - 250.0 - pc.size.x)
-	if overlay.visible and not page_on:
-		# keep it above the window's top edge
-		var top := win.get_global_rect().position.y
-		if top > 0.0 and y + pc.size.y > top - 4.0:
-			pc.position.y = maxf(4.0, top - 4.0 - pc.size.y)
+	if not is_instance_valid(pc):
+		return
+	_place_toast(pc)
 	var tw := create_tween()
 	pc.position.y -= 12.0
-	pc.modulate.a = 0.0
 	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
 	# Yahya: leaves by rolling up like a page
 	get_tree().create_timer(hold).timeout.connect(func():
 		if is_instance_valid(pc):
 			roll_up(pc, 0.35))
+
+func _full_page_open() -> bool:
+	return overlay.visible and not win.visible
+
+## The free strip a banner may use: Rect2 (x range + top y), by screen.
+## Lobby: between the profile card and the currencies. Map: between the region
+## plate and Take the road. Other full pages (Tavern): the floor at the bottom.
+func _toast_strip() -> Rect2:
+	if _full_page_open():
+		if is_instance_valid(map_screen):
+			return Rect2(385.0, 6.0, maxf(260.0, vw() - 385.0 - 205.0), 0.0)
+		return Rect2(20.0, -1.0, vw() - 40.0, 0.0)   # y -1 = sit on the bottom edge
+	if view == "hub" and not overlay.visible:
+		return Rect2(205.0, 6.0, maxf(260.0, vw() - 205.0 - 330.0), 0.0)
+	return Rect2(50.0, 0.0, vw() - 100.0, 0.0)
+
+## Text width that keeps the scroll inside its free strip.
+func _toast_max_w() -> float:
+	if page_on:
+		return maxf(200.0, vw() - 560.0) - 68.0
+	if overlay.visible and not _full_page_open():
+		var gut := (vw() - win.get_global_rect().size.x) / 2.0
+		if _win_fills_height() and gut >= 170.0:
+			return gut - 80.0
+	return _toast_strip().size.x - 68.0
+
+func _win_fills_height() -> bool:
+	var r := win.get_global_rect()
+	return r.position.y < 60.0 and vh() - r.end.y < 60.0
+
+## Wraps a banner's text only as much as its room (w, whole scroll) needs.
+func _fit_toast(pc: Control, w: float) -> void:
+	if pc.get_child_count() == 0 or not (pc.get_child(0) is Label):
+		return
+	var tl := pc.get_child(0) as Label
+	var need := F_BODY.get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	if need + 68.0 <= w:
+		tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		tl.custom_minimum_size.x = 0.0
+	else:
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.custom_minimum_size.x = maxf(80.0, w - 68.0)
+	pc.reset_size()
+
+## Puts a banner where nothing sits behind it (called again when a page opens).
+func _place_toast(pc: Control) -> void:
+	var h := pc.size.y
+	if page_on:
+		# a full page (PageShell): the empty middle of its top bar, between the
+		# back button + title and the gold/gem pills, so no page content is covered
+		_fit_toast(pc, maxf(200.0, vw() - 560.0))
+		pc.position.x = (vw() - pc.size.x) / 2.0
+		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
+		return
+	if overlay.visible and not _full_page_open():
+		var r := win.get_global_rect()
+		_fit_toast(pc, vw() - 100.0)
+		h = pc.size.y
+		pc.position.x = (vw() - pc.size.x) / 2.0
+		if r.position.y - 4.0 >= h + 4.0:
+			pc.position.y = r.position.y - 4.0 - h
+		elif vh() - r.end.y - 4.0 >= h + 4.0:
+			pc.position.y = r.end.y + 4.0
+		else:
+			# a window as tall as the screen: the dark side margin beside it
+			_fit_toast(pc, vw() - r.end.x - 8.0)
+			h = pc.size.y
+			pc.position.x = r.end.x + maxf(4.0, (vw() - r.end.x - pc.size.x) / 2.0)
+			pc.position.y = (vh() - h) / 2.0
+		return
+	var st := _toast_strip()
+	_fit_toast(pc, st.size.x)
+	h = pc.size.y
+	pc.position.x = st.position.x + maxf(0.0, (st.size.x - pc.size.x) / 2.0)
+	pc.position.y = vh() - h - 4.0 if st.position.y < 0.0 else st.position.y
+
+## A page opened or closed under a banner that is still up: move it.
+func _replace_toasts() -> void:
+	await get_tree().process_frame
+	for c in root.get_children():
+		if c.has_meta("toast") and c.visible and is_instance_valid(c):
+			_place_toast(c)
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
@@ -2044,6 +2119,7 @@ func begin_win(wide := false) -> void:
 	# a rebuilt window of the same height as the old one is not re-laid out by
 	# its parent, and can keep a position from while it was empty: sort again
 	_relayout_win.call_deferred()
+	_replace_toasts.call_deferred()
 	if panel != fx_panel:
 		fx_panel = panel
 		_win_entrance.call_deferred(panel)
@@ -2247,6 +2323,7 @@ func _x_style(b: Button) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func close_win() -> void:
+	_replace_toasts.call_deferred()
 	_tr_pop_close()
 	if battle_paused:
 		# closed some other way (back key): the duel goes on
@@ -5576,7 +5653,7 @@ func _page_preview(args: Array) -> void:
 			render_all()
 		_:
 			v_quests()
-	toast("Preview: nothing is saved", 4.0)
+	toast("Preview: nothing is saved", 3.0)
 	if "--shot" in args:   # for checks: a picture of the page, then quit
 		await get_tree().create_timer(1.5).timeout
 		DirAccess.make_dir_recursive_absolute("user://shots")
@@ -6303,6 +6380,7 @@ func _v_map_layered() -> void:
 	ms.road.connect(start_battle)
 	overlay.add_child(ms)
 	map_screen = ms
+	_replace_toasts()
 
 func _map_screen_off() -> void:
 	if is_instance_valid(map_screen):
@@ -10301,6 +10379,31 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## Where banners land: lobby, an open window, the full-screen map. -- --toast-shots
+func _toast_shots() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	await get_tree().create_timer(0.5).timeout
+	toast("Welcome! Pick a menu on the right, or tap BATTLE.")
+	await get_tree().create_timer(0.6).timeout
+	await _shot("toast_1_lobby", true)
+	v_quests()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("toast_2_window", true)
+	v_map()
+	await get_tree().create_timer(0.8).timeout
+	await _shot("toast_3_map", true)
+	get_tree().quit()
 
 ## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
 ## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
