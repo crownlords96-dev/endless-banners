@@ -84,7 +84,7 @@ func _go(s: int) -> void:
 			Data.S["tut_gems"] = true
 			Data.save_game()
 			skip_btn.visible = false
-			_say("Bosses drop the best runes, champion! Tap LEAVE.", false, "leave")
+			_say("Bosses drop the best runes, champion! Tap the X to close.", false, "leave")
 		6:
 			_end()
 
@@ -139,7 +139,7 @@ func _find(key: String) -> Control:
 		"combine":
 			return _find_button(wb, func(b: Button): return b.text.begins_with("COMBINE 3"))
 		"leave":
-			return _find_button(wb, func(b: Button): return b.text == "LEAVE")
+			return main.get("win_x")
 	return null
 
 ## A socket button: its text starts with the name of a gem the hero owns.
