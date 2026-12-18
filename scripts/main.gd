@@ -2111,7 +2111,6 @@ func begin_win(wide := false) -> void:
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
-	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	clear(win_box)
 	win_x_on = false
 	for nm in ["PageBg", "PageFrameTop"]:
@@ -2127,6 +2126,7 @@ func begin_win(wide := false) -> void:
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
 	win.custom_minimum_size.y = 0
 	_page_shell_apply()
+	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	overlay.visible = true
 	scroll.scroll_vertical = 0
 	render_all()
@@ -9061,10 +9061,8 @@ func _arena_failed(code: String) -> void:
 
 func v_arena() -> void:
 	_hook_online()
-	panel = "arena"
 	Online.connect_arena()
-	begin_win(false)
-	add(head("Arena"))
+	_arena_page("arena", "Arena")
 	add(lbl("Duel real players online. Win ranked matches to climb from Bronze to Crown. Fighting the computer is on the World map.", 14, DIM))
 	if not Online.configured():
 		add(lbl("The online Arena opens soon.", 16, GOLD))
@@ -9139,13 +9137,32 @@ func _search_anim(size: float) -> Control:
 const COMP_TORCHES := [[0.117, 0.347, 0.030], [0.310, 0.404, 0.022], [0.432, 0.441, 0.018],
 	[0.515, 0.466, 0.016], [0.945, 0.391, 0.026], [0.921, 0.445, 0.018]]
 var _flame_tex: AnimatedTexture
+
+## Opens an Arena page: a full page of the lobby page shell (PageShell, its top
+## bar carries the title) with Yahya's picture as backdrop, or a window with a
+## heading when the shell does not apply (not in the lobby).
+func _arena_page(id: String, title: String) -> void:
+	var bg := ARENA_ART_DIR + ("competition_bg.jpg" if id == "competition" else "arena_bg.jpg")
+	PageShell.open(self, id, title, bg)
+	if not page_on:
+		add(head(title))
+
 func _arena_bg(which: String) -> void:
 	var old := overlay.get_node_or_null("ArenaBg")
-	if old != null and (which == "" or String(old.get_meta("which", "")) != which):
+	var want := which if not page_on else ""
+	if old != null and (want == "" or String(old.get_meta("which", "")) != want):
 		overlay.remove_child(old)
 		old.queue_free()
 		old = null
-	if which == "" or old != null:
+	if page_on:
+		# the page shell shows the picture: only the torch flames go on it
+		if which == "competition" and page_layer != null and page_layer.get_child_count() > 0:
+			var pic := page_layer.get_child(0) as TextureRect
+			if pic != null and not pic.has_meta("flames"):
+				pic.set_meta("flames", true)
+				_add_flames(pic)
+		return
+	if want == "" or old != null:
 		return
 	var r := TextureRect.new()
 	r.name = "ArenaBg"
@@ -9159,22 +9176,25 @@ func _arena_bg(which: String) -> void:
 	overlay.add_child(r)
 	overlay.move_child(r, 0)
 	if which == "competition":
-		if _flame_tex == null:
-			_flame_tex = AnimatedTexture.new()
-			_flame_tex.frames = 8
-			for k in 8:
-				_flame_tex.set_frame_texture(k, tex(ARENA_ART_DIR + "flame_%d.png" % k))
-				_flame_tex.set_frame_duration(k, 0.09)
-		for t in COMP_TORCHES:
-			var f := TextureRect.new()
-			f.texture = _flame_tex
-			f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			f.stretch_mode = TextureRect.STRETCH_SCALE
-			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			f.set_meta("spot", t)
-			r.add_child(f)
-		r.resized.connect(_place_flames.bind(r))
-		_place_flames.call_deferred(r)
+		_add_flames(r)
+
+func _add_flames(r: TextureRect) -> void:
+	if _flame_tex == null:
+		_flame_tex = AnimatedTexture.new()
+		_flame_tex.frames = 8
+		for k in 8:
+			_flame_tex.set_frame_texture(k, tex(ARENA_ART_DIR + "flame_%d.png" % k))
+			_flame_tex.set_frame_duration(k, 0.09)
+	for t in COMP_TORCHES:
+		var f := TextureRect.new()
+		f.texture = _flame_tex
+		f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		f.stretch_mode = TextureRect.STRETCH_SCALE
+		f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		f.set_meta("spot", t)
+		r.add_child(f)
+	r.resized.connect(_place_flames.bind(r))
+	_place_flames.call_deferred(r)
 
 ## Keeps the flames on their holders whatever the screen shape (the picture is
 ## scaled to cover the screen, so part of it is cut off at the sides or top).
@@ -9242,9 +9262,7 @@ func _rank_card(rk: Dictionary) -> Control:
 	return pc
 
 func v_arena_friend() -> void:
-	panel = "arena"
-	begin_win(false)
-	add(head("Challenge a friend"))
+	_arena_page("arena", "Challenge a friend")
 	add(lbl("Make a code and send it to your friend, or enter your friend's code. Friend duels don't change your Rank.", 14, DIM))
 	add(_art_btn("Make a code", _arena_make_code, "red", "friend"))
 	var h := HBoxContainer.new()
@@ -9271,9 +9289,7 @@ func _arena_join_code() -> void:
 ## the time left, rewards by place and the reward of the last Competition.
 func v_competition(prev := false) -> void:
 	_hook_online()
-	panel = "competition"
-	begin_win(true)
-	add(head("Last Competition" if prev else "Competition"))
+	_arena_page("competition", "Last Competition" if prev else "Competition")
 	var d: Dictionary = Online.lb
 	var want := "prev" if prev else "cur"
 	if d.is_empty() or String(d.get("which", "")) != want:

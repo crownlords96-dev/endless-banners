@@ -1583,12 +1583,12 @@ var anims: Array = []
 ## Sheets come through FxBook, so the Effects Editor (tools/fx_editor.tscn) can
 ## change them, switch one off, or add new ones.
 func _anim(id: String, pos: Vector2, flip := 1.0, rot := 0.0, col := Color.WHITE) -> void:
-	var sh := _sheet(id)
+	var sh := _fx_sheet(id)
 	if sh.is_empty() or sh.get("off", false):
 		return
 	anims.append({"id": id, "p": pos, "t0": t, "fl": flip, "rot": rot, "c": col * Color(sh["c"])})
 
-func _sheet(id: String) -> Dictionary:
+func _fx_sheet(id: String) -> Dictionary:
 	return FxBook.sheet(id, FX_SHEETS)
 
 ## Play the Effects Editor's new effects set to battle moment ev (FxBook.EVENTS)
@@ -1697,7 +1697,7 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
-		var sh := _sheet(a["id"])
+		var sh := _fx_sheet(a["id"])
 		var f := int((t - float(a["t0"])) * float(sh["fps"]))
 		if f < 0 or f >= int(sh["n"]):
 			continue
@@ -4316,7 +4316,7 @@ func _process(delta: float) -> void:
 		sp["l"] -= 1
 	sparks = sparks.filter(func(x): return x["l"] > 0)
 	gfx = gfx.filter(func(x): return t - float(x["t0"]) < 6.0 / float(x["fps"]))
-	anims = anims.filter(func(x): return t - float(x["t0"]) < float(_sheet(x["id"])["n"]) / float(_sheet(x["id"])["fps"]))
+	anims = anims.filter(func(x): return t - float(x["t0"]) < float(_fx_sheet(x["id"])["n"]) / float(_fx_sheet(x["id"])["fps"]))
 	gfx_front.queue_redraw()
 	_drip_tick(minf(delta, 0.05))
 	if not p.is_empty():
