@@ -243,15 +243,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
 				"n": 8,
 				"fps": 18,
-				"size": 30.0,
-				"x": 4.0,
+				"size": 14.0,
+				"x": 2.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
 				"n": 8,
 				"fps": 18,
-				"size": 34.0,
+				"size": 16.0,
 				"x": 0.0,
 				"y": 0.0
 			}
@@ -261,15 +261,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
 				"n": 8,
 				"fps": 18,
-				"size": 52.0,
-				"x": 6.0,
+				"size": 24.0,
+				"x": 3.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
 				"n": 8,
 				"fps": 18,
-				"size": 56.0,
+				"size": 26.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -277,9 +277,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
 				"n": 8,
 				"fps": 14,
-				"size": 26.0,
+				"size": 18.0,
 				"x": 0.0,
-				"y": 4.0
+				"y": 2.0
 			},
 			"rep": false
 		},
@@ -288,15 +288,15 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
 				"n": 8,
 				"fps": 18,
-				"size": 52.0,
-				"x": 6.0,
+				"size": 24.0,
+				"x": 3.0,
 				"y": 0.0
 			},
 			"hit": {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
 				"n": 8,
 				"fps": 18,
-				"size": 56.0,
+				"size": 26.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -304,9 +304,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
 				"n": 8,
 				"fps": 14,
-				"size": 26.0,
+				"size": 18.0,
 				"x": 0.0,
-				"y": 4.0
+				"y": 2.0
 			},
 			"rep": false
 		}
