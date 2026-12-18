@@ -90,10 +90,13 @@ func _layer(n: String, tex: Texture2D) -> void:
 
 func _cloud_layer() -> void:
 	var where: Array = data.get("clouds", [])
+	# Gemini spreads the clouds over the whole sheet: bring them up into the sky band
+	var band: Array = info.get("life", {}).get("cloud_y", [10, 200])
 	for i in where.size():
 		var p := dir + "cloud_%d.png" % i
 		if ResourceLoader.exists(p):
-			clouds.append({"tex": load(p), "x": float(where[i][0]), "y": float(where[i][1]), "v": 4.0 + 3.0 * randf()})
+			var y := float(band[0]) + float(where[i][1]) / PIC.y * (float(band[1]) - float(band[0]))
+			clouds.append({"tex": load(p), "x": float(where[i][0]), "y": y, "v": 4.0 + 3.0 * randf()})
 	if not clouds.is_empty():
 		var c := Control.new()
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -222,13 +225,14 @@ func _draw_fx() -> void:
 			var on := fposmod(t * 0.6 + ph, 3.0) < 1.0
 			if on:
 				var tx := _frame("sparkle", ph)
-				_blit(tx, _at(p, lay), _lscale(lay) * 0.6)
+				_blit(tx, _at(p, lay), _lscale(lay) * float(cfg.get("s_scale", 0.6)))
 	# fixed flags / fires: [kind, x, y, scale, layer, flip]
 	for f in info.get("fx", []):
 		var tx2 := _frame(String(f[0]), float(f[1]) * 0.013)
 		if tx2 != null:
 			var lay2 := String(f[4]) if f.size() > 4 else "near"
-			_blit(tx2, _at(Vector2(f[1], f[2]), lay2), _lscale(lay2) * float(f[3]), f.size() > 5 and bool(f[5]))
+			var al := float(f[6]) if f.size() > 6 else 1.0
+			_blit(tx2, _at(Vector2(f[1], f[2]), lay2), _lscale(lay2) * float(f[3]), f.size() > 5 and bool(f[5]), Color(1, 1, 1, al))
 	# mover
 	if not mover.is_empty() and frames.has("mover"):
 		var m: Dictionary = cfg["mover"]
@@ -248,9 +252,10 @@ func _draw_fx() -> void:
 func _draw_clouds(c: Control) -> void:
 	var r: Control = layers["clouds"]
 	var k := r.size.x / PIC.x if r.size.x > 0 else size.x * OVER / PIC.x
+	var cs := float(info.get("life", {}).get("cloud_s", 1.0))
 	for cl in clouds:
 		var tex: Texture2D = cl["tex"]
-		c.draw_texture_rect(tex, Rect2(Vector2(float(cl["x"]) - 150.0, float(cl["y"])) * k, tex.get_size() * k), false)
+		c.draw_texture_rect(tex, Rect2(Vector2(float(cl["x"]) - 150.0, float(cl["y"])) * k, tex.get_size() * k * cs), false)
 
 ## No art yet: the place's colours as a sky gradient and a ground strip.
 func _draw_plain() -> void:

@@ -38,11 +38,14 @@ const CHAPTERS := [
 ##   particles: how many, p_area [x,y,w,h] where they drift, p_vel [vx,vy] px/s, p_scale, p_alpha
 ##   sparkles: how many twinkles in s_area on layer s_layer
 ##   birds: true/false, bird_y; mover: {y, speed, dir 1/-1, fall, layer, s, wait}
-## fx: fixed flags/fires once the art is in: [kind "flag"|"torch", x, y (bottom centre), scale, layer, flip]
+## fx: fixed animations once the art is in: [anim name, x, y (bottom centre), scale, layer, flip, alpha]
+##   cloud_y [top, bottom] band the clouds are spread over, cloud_s their scale
 const BGS := {
-	"oasis": {"n": "Desert oasis", "sky": ["#f0a860", "#ffe2a8"], "ground": "#d9b070", "fx": [],
-		"life": {"particles": 18, "p_area": [0, 330, 960, 200], "p_vel": [45, -4], "sparkles": 8, "s_area": [330, 380, 300, 50], "s_layer": "mid",
-			"birds": true, "bird_y": 90, "mover": {"y": 300, "speed": 9, "dir": 1, "layer": "far", "s": 0.5, "wait": 4}}},
+	"oasis": {"n": "Desert oasis", "sky": ["#f0a860", "#ffe2a8"], "ground": "#d9b070",
+		# Yahya's Gemini art (Dec 18): ripples on the pond, dust puffs on the sand, sand + palm leaves drifting
+		"fx": [["ripple", 440, 352, 0.4, "mid", false, 0.35], ["ripple", 600, 340, 0.32, "mid", false, 0.3], ["ripple", 515, 364, 0.3, "mid", false, 0.3]],
+		"life": {"particles": 10, "p_area": [0, 250, 960, 260], "p_vel": [38, -3], "p_scale": 0.33, "sparkles": 4, "s_area": [120, 395, 720, 100], "s_layer": "near",
+			"s_scale": 0.7, "birds": false, "cloud_y": [10, 140], "cloud_s": 0.7}},
 	"dunes": {"n": "Sea of dunes", "sky": ["#e8915a", "#ffd9a0"], "ground": "#e0a866", "fx": [],
 		"life": {"particles": 40, "p_area": [0, 250, 960, 290], "p_vel": [110, -6], "sparkles": 6, "s_area": [0, 330, 960, 80], "s_layer": "far",
 			"birds": true, "bird_y": 70, "mover": {"y": 420, "speed": 40, "dir": 1, "layer": "mid", "s": 0.8, "wait": 5}}},
