@@ -1222,6 +1222,9 @@ func commanders(civ_id: String) -> Array:
 
 ## "foe_saladin" -> "Saladin"
 func cmdr_name(id: String) -> String:
+	var nm := String(RigTweaks.T.get(id, {}).get("_game", {}).get("n", ""))
+	if nm != "":
+		return nm  # a name set by hand, e.g. "Philip II"
 	for pre in ["foe_", "hero_", "ldr_", "npc_"]:
 		if id.begins_with(pre):
 			id = id.substr(pre.length())
