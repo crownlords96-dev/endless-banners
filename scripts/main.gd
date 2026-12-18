@@ -67,6 +67,7 @@ var draft_sword := "dawn"
 var draft_civ := "arabia"
 var draft_cmdr := ""
 var cr_step := 0  # hero creation page
+var cr_note := ""  # landscape creation pages: a page's small note, shown beside the buttons
 var result := {}
 var sb_cache := {}
 var title_bg: TitleScene
@@ -2956,6 +2957,7 @@ func v_create(step := -1) -> void:
 		cr_step = step
 	cr_step = clampi(cr_step, 0, CR_STEPS.size() - 1)
 	panel = "create"
+	cr_note = ""
 	begin_win(true)
 	_cr_title("Raise your banner")
 	_cr_steps_bar()
@@ -2965,28 +2967,66 @@ func v_create(step := -1) -> void:
 		2: _cr_cmdr()
 		3: _cr_weapon()
 	var r := row()
+	if land():
+		# Yahya, Dec 17: every page fits the screen; the buttons sit on one footer row
+		r = HFlowContainer.new()
+		r.add_theme_constant_override("h_separation", 8)
+		r.alignment = FlowContainer.ALIGNMENT_BEGIN
 	if cr_step < CR_STEPS.size() - 1:
 		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
 		r.add_child(_cr_btn("Begin the journey", _start_game))
 	var back0: Callable = v_settings if view == "hub" else v_title  # "New hero" from the lobby goes back there
 	r.add_child(_cr_btn("Back", back0 if cr_step == 0 else v_create.bind(cr_step - 1)))
+	if land() and cr_note != "":
+		var nt := lbl(cr_note, 13, DIM, null, false)
+		nt.custom_minimum_size = Vector2(0, 46)
+		nt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		r.add_child(nt)
 	add(r)
 
+## Inner width of the creation window (its frame has 22 px margins).
+func _cr_inner_w() -> float:
+	return win.custom_minimum_size.x - 44.0
+
 ## Yahya's crowned red ribbon (Gemini art, assets/art/ui/title_ribbon.png) under the window title.
+## Yahya, Dec 17: the ribbon is sized to the page (it was small on a wide page) and the
+## words always sit on its red band (they ran past it).
 func _cr_title(text: String) -> void:
+	var rtex := tex("res://assets/art/ui/title_ribbon.png")
+	var aspect := 600.0 / 217.0
+	if rtex != null:
+		aspect = float(rtex.get_width()) / float(rtex.get_height())
+	var inner := _cr_inner_w()
+	var w := clampf(inner * (0.34 if land() else 0.9), 260.0, 440.0)
+	var h := w / aspect
 	var st := Control.new()
-	st.custom_minimum_size = Vector2(0, 70 if land() else 116)
+	st.custom_minimum_size = Vector2(0, h)
 	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rb := TextureRect.new()
-	rb.texture = tex("res://assets/art/ui/title_ribbon.png")
+	rb.texture = rtex
 	rb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	rb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st.add_child(rb)
 	rb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := lbl(text.to_upper(), 17 if land() else 22, Color("#fff1c8"), F_HEAD_B, false)
+	# the red band of the art: about 66% of its width, 34% of its height, centred at 52%
+	var band := Vector2(w * 0.66, h * 0.34)
+	var word := text.to_upper()
+	var font: Font = F_HEAD_S
+	var fs := 20
+	for opt in [[F_HEAD_B, 60], [F_HEAD_B, 45], [F_HEAD_B, 30], [F_HEAD_S, 20]]:
+		var f: Font = opt[0]
+		if f == null:
+			continue
+		var sz: Vector2 = f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, int(opt[1]))
+		if sz.x <= band.x and sz.y * 0.75 <= band.y:
+			font = f
+			fs = int(opt[1])
+			break
+	var t := lbl(word, fs, Color("#fff1c8"), font, false)
+	t.set_meta("hs", true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_outline_color", Color("#4a1206"))
@@ -2994,7 +3034,7 @@ func _cr_title(text: String) -> void:
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st.add_child(t)
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.offset_top = 4
+	t.offset_top = h * 0.04
 	add(st)
 
 ## Yahya: creation buttons use his gold plate (same as the title menu) with its shine.
@@ -3021,13 +3061,13 @@ func _cr_steps_bar() -> void:
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := img("res://assets/icons/step_%s.png" % String(CR_ICONS[CR_STEPS[i]]), (52 if land() else 80) if i == cr_step else (30 if land() else 40))
+		var ic := img("res://assets/icons/step_%s.png" % String(CR_ICONS[CR_STEPS[i]]), (42 if land() else 80) if i == cr_step else (26 if land() else 40))
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if i > cr_step:
 			ic.modulate = Color(0.55, 0.55, 0.6, 0.85)
 		col.add_child(ic)
 		var tc := GOLD if i == cr_step else (Color("#8fe08a") if i < cr_step else Color("#7d8396"))
-		var t := lbl(("\u2713 " if i < cr_step else "") + String(CR_STEPS[i]).to_upper(), 13, tc, null, false)
+		var t := lbl(("\u2713 " if i < cr_step else "") + String(CR_STEPS[i]).to_upper(), 12 if land() else 13, tc, null, false)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(t)
 		col.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -3051,7 +3091,11 @@ func _cr_name() -> void:
 	nr.add_child(le)
 	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
-	add(lbl("This name is shown above you in every battle. Leave it empty and the banners will pick one.", 13, DIM))
+	var nn := "This name is shown above you in every battle. Leave it empty and the banners will pick one."
+	if land():
+		cr_note = nn
+	else:
+		add(lbl(nn, 13, DIM))
 
 ## Civilization page (Yahya's Gemini mockup): commander on the left, the civilization's
 ## card on the right (crest, name, city picture), the seven crests in a row below.
@@ -3061,8 +3105,8 @@ func _cr_civ() -> void:
 	# the crests on a ledge: the chosen one bigger and lit
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4 if land() else 2)
-	var big := 50.0 if land() else 46.0
+	row.add_theme_constant_override("separation", 10 if land() else 2)
+	var big := 44.0 if land() else 46.0
 	for cv in Data.CIVS:
 		var on: bool = cv["id"] == draft_civ
 		var col := VBoxContainer.new()
@@ -3084,7 +3128,7 @@ func _cr_civ() -> void:
 	add(row)
 	var side := HBoxContainer.new()
 	side.add_theme_constant_override("separation", 12)
-	var fig := _cmdr_figure(own[0] if not own.is_empty() else Data.commanders(draft_civ)[0], Vector2(140, 172) if land() else Vector2(130, 170))
+	var fig := _cmdr_figure(own[0] if not own.is_empty() else Data.commanders(draft_civ)[0], Vector2(100, 112) if land() else Vector2(130, 170))
 	side.add_child(fig)
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", Frames.card())
@@ -3108,13 +3152,16 @@ func _cr_civ() -> void:
 		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		ci.custom_minimum_size = Vector2(0, 84 if land() else 120)
+		ci.custom_minimum_size = Vector2(0, 52 if land() else 120)
 		ci.clip_contents = true
 		var fr := PanelContainer.new()
 		fr.add_theme_stylebox_override("panel", sb("#00000000", "#c99a3a", 2, 2))
 		fr.add_child(ci)
 		v.add_child(fr)
-	v.add_child(lbl(String(c["d"]), 13, Color("#f3e6c4")))
+	if land():
+		cr_note = String(c["d"])
+	else:
+		v.add_child(lbl(String(c["d"]), 13, Color("#f3e6c4")))
 	side.add_child(pc)
 	add(side)
 
@@ -3125,6 +3172,14 @@ func _pick_civ(id: String) -> void:
 	v_create(1)
 
 ## A commander standing on a lit stage: their portrait art, or their rig drawn live.
+## Hall behind commanders and heroes on the account pages: the civ's own
+## assets/art/civs/room_<civ>.png (Yahya's Gemini art), else the shared castle room.
+func _civ_room(civ: String) -> Texture2D:
+	var p := "res://assets/art/civs/room_%s.png" % civ
+	if ResourceLoader.exists(p):
+		return tex(p)
+	return tex("res://assets/art/ui/create_room.png")
+
 func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	var id := String(m["id"])
 	var art := id if id != "" else "hero_" + String(m["cls"])
@@ -3132,8 +3187,9 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	stage.custom_minimum_size = size
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card_pic := Look.card_art(art)
 	var glow := TextureRect.new()
-	glow.texture = tex("res://assets/art/ui/create_room.png")
+	glow.texture = card_pic if card_pic != null else _civ_room(draft_civ)
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -3141,9 +3197,11 @@ func _cmdr_figure(m: Dictionary, size: Vector2, framed := true) -> Control:
 	stage.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shown := Look.display_art(art)
-	if shown == null and Look.has_art(art):
+	if card_pic == null and shown == null and Look.has_art(art):
 		shown = Look.unit_art(art)
-	if shown != null:
+	if card_pic != null:
+		pass
+	elif shown != null:
 		var tr := TextureRect.new()
 		tr.texture = shown
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -3188,7 +3246,13 @@ func _cr_cmdr() -> void:
 	side.add_theme_constant_override("separation", 12)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 4)
-	left.add_child(_cmdr_figure(cur, Vector2(140, 168) if land() else Vector2(130, 160)))
+	var fig_sz := Vector2(130, 160)
+	if land():
+		var av := _cr_inner_w() - 152.0
+		var pr := mini(list.size(), maxi(4, int(floor((av + 6.0) / 102.0))))
+		var ch := roundf(clampf((av - 6.0 * (pr - 1)) / pr, 88.0, 124.0) * 1.3) * ceilf(float(list.size()) / pr) + 6.0 * (ceilf(float(list.size()) / pr) - 1.0)
+		fig_sz = Vector2(116, maxf(96.0, ch - 50.0))
+	left.add_child(_cmdr_figure(cur, fig_sz))
 	var nm := lbl(String(cur["n"]).to_upper(), 16, GOLD, F_HEAD_B, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(nm)
@@ -3205,32 +3269,62 @@ func _cr_cmdr() -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var card_sz := Vector2(88, 116) if land() else Vector2(80, 112)
+	if land():
+		# Yahya, Dec 17: the cards fill the page's width, on as few rows as fit
+		var avail := _cr_inner_w() - 140.0 - 12.0
+		var per_row := mini(list.size(), maxi(4, int(floor((avail + 6.0) / (96.0 + 6.0)))))
+		grid.columns = per_row
+		var cw := clampf((avail - 6.0 * (per_row - 1)) / per_row, 88.0, 124.0)
+		card_sz = Vector2(cw, roundf(cw * 1.3))
 	for m in list:
 		var on: bool = m == cur
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(88, 116) if land() else Vector2(80, 112)
+		card.custom_minimum_size = card_sz
 		card.add_theme_stylebox_override("normal", sb("#3a2a14" if on else "#22180c", "#ffd24a" if on else "#8a6a2a", 3 if on else 2, 4))
 		card.add_theme_stylebox_override("hover", sb("#3a2a14", "#ffd24a", 2, 4))
 		card.add_theme_stylebox_override("pressed", sb("#4a3418", "#ffd24a", 3, 4))
 		card.pressed.connect(_tap_ok.bind(_pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
+		# picture and name stay inside the card's border (Yahya, Dec 17: long names and
+		# display pictures ran over the frame)
+		card.clip_contents = true
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 2)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
 		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var fig := _cmdr_figure(m, Vector2(card.custom_minimum_size.x - 8, card.custom_minimum_size.y - 24), false)
+		var pad := 4.0
+		cv.offset_left = pad
+		cv.offset_top = pad
+		cv.offset_right = -pad
+		cv.offset_bottom = -pad
+		var inner_w := card.custom_minimum_size.x - pad * 2.0
+		var fig := _cmdr_figure(m, Vector2(inner_w, card.custom_minimum_size.y - 24 - pad), false)
 		fig.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cv.add_child(fig)
-		var t := lbl(String(m["n"]).to_upper(), 9, GOLD if on else Color("#f3e6c4"), F_HEAD_B, false)
+		var nm_txt := String(m["n"]).to_upper()
+		# the small heading font at its usual size (what _scale_head gives a size-9 heading),
+		# smaller only when the name would not fit the card
+		var fs := 20
+		while fs > 10 and F_HEAD_S != null and F_HEAD_S.get_string_size(nm_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner_w - 2.0:
+			fs -= 1
+		var t := lbl(nm_txt, fs, GOLD if on else Color("#f3e6c4"), F_HEAD_S, false)
+		t.set_meta("hs", true)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		t.clip_text = true
-		t.custom_minimum_size.x = card.custom_minimum_size.x - 6
+		t.custom_minimum_size.x = inner_w
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(t)
 		grid.add_child(card)
 	side.add_child(grid)
 	add(side)
-	add(lbl("Your commander stays with you until account level %d." % Data.CMDR_LVL, 13, DIM))
+	var cn := "Your commander stays with you until account level %d." % Data.CMDR_LVL
+	if land():
+		cr_note = cn
+	else:
+		add(lbl(cn, 13, DIM))
 
 func _pick_cmdr(id: String, cls: String) -> void:
 	draft_cmdr = id
@@ -3299,7 +3393,11 @@ func _stat_chip(icon: String, bb: String) -> HBoxContainer:
 func _cr_weapon() -> void:
 	if Data.arm_cls(draft_sword) != pick_cls:
 		draft_sword = String(Data.arm_list(pick_cls)[0]["id"])
-	add(lbl("Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else ""), 16, GOLD))
+	var head := "Your " + String(Data.ARM_KIND[pick_cls]).to_lower().trim_suffix("s") + (" (chosen once, kept for good)" if pick_cls in Data.ONE_PICK else "")
+	if land():
+		cr_note = head
+	else:
+		add(lbl(head, 16, GOLD))
 	_weapon_carousel(_pick_sword_create)
 
 ## Yahya: weapon pick as a carousel: one big weapon in the middle, gold arrows and
@@ -3316,6 +3414,17 @@ func _weapon_carousel(cb: Callable) -> void:
 	var prev_id := String(list[(cur - 1 + list.size()) % list.size()]["id"])
 	var next_id := String(list[(cur + 1) % list.size()]["id"])
 	var square: bool = pick_cls == "shooters"
+	# Yahya, Dec 17: in landscape the weapon sits on the left and its card + icon strip on
+	# the right, so the page fits the screen
+	var lcol := VBoxContainer.new()
+	var rcol := VBoxContainer.new()
+	var put := func(c: Control, right := false) -> void:
+		if not land():
+			add(c)
+		elif right:
+			rcol.add_child(c)
+		else:
+			lcol.add_child(c)
 	# stage
 	var row_c := HBoxContainer.new()
 	row_c.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3327,10 +3436,13 @@ func _weapon_carousel(cb: Callable) -> void:
 	var stage := PanelContainer.new()
 	var col := Color(String(w["c"]))
 	stage.add_theme_stylebox_override("panel", sb("#%s" % col.darkened(0.8).to_html(false), "#f2b03a", 2, 10))
-	stage.custom_minimum_size = Vector2(180, 210)
+	stage.custom_minimum_size = Vector2(150, 176) if land() else Vector2(180, 210)
 	var ic := img(Data.arm_icon(w), 0)
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ic.custom_minimum_size = Vector2(170, 200) if not square else Vector2(170, 170)
+	if land():
+		ic.custom_minimum_size = Vector2(140, 166) if not square else Vector2(140, 140)
+	else:
+		ic.custom_minimum_size = Vector2(170, 200) if not square else Vector2(170, 170)
 	stage.add_child(ic)
 	var drag := {"x": 0.0, "on": false}
 	stage.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3351,14 +3463,14 @@ func _weapon_carousel(cb: Callable) -> void:
 	rb.custom_minimum_size = Vector2(52, 52)
 	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row_c.add_child(rb)
-	add(row_c)
+	put.call(row_c)
 	var nm := lbl(String(w["n"]), 18, Color("#fff1c8"), F_HEAD_B, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add(nm)
+	put.call(nm, land())
 	var cnt := lbl("%d / %d" % [cur + 1, list.size()], 13, DIM, null, false)
 	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add(cnt)
-	add(_sword_card(w, 1))
+	put.call(cnt)
+	put.call(_sword_card(w, 1, land()), true)
 	# strip of small icons
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3384,7 +3496,17 @@ func _weapon_carousel(cb: Callable) -> void:
 		b.add_child(t)
 		b.pressed.connect(_tap_ok.bind(cb.bind(String(it["id"]))))
 		strip.add_child(b)
-	add(sc)
+	put.call(sc, true)
+	if land():
+		var two := HBoxContainer.new()
+		two.add_theme_constant_override("separation", 16)
+		lcol.add_theme_constant_override("separation", 4)
+		rcol.add_theme_constant_override("separation", 8)
+		rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rcol.alignment = BoxContainer.ALIGNMENT_CENTER
+		two.add_child(lcol)
+		two.add_child(rcol)
+		add(two)
 	# keep the chosen icon in view
 	var target := maxf(0.0, cur * ((54.0 if square else 32.0) + 5.0) - 120.0)
 	(func() -> void: sc.scroll_horizontal = int(target)).call_deferred()
@@ -3401,9 +3523,9 @@ func _create_looks() -> void:
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.custom_minimum_size = Vector2(300, 280)
-	# Castle armory room behind the hero (Yahya's Gemini art, assets/art/ui/create_room.png).
+	# The civ's own hall behind the hero (Yahya's Gemini art, see _civ_room).
 	var bg := TextureRect.new()
-	bg.texture = tex("res://assets/art/ui/create_room.png")
+	bg.texture = _civ_room(draft_civ)
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
