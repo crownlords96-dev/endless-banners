@@ -3168,6 +3168,7 @@ func _cr_civ() -> void:
 func _pick_civ(id: String) -> void:
 	if id != draft_civ:
 		draft_cmdr = ""
+		cmdr_picked = false
 	draft_civ = id
 	v_create(1)
 
@@ -3237,10 +3238,13 @@ func _cr_cmdr() -> void:
 	for m in list:
 		if m["id"] == draft_cmdr and m["cls"] == pick_cls:
 			cur = m
-	if cur.is_empty():
+	# until the player taps one, the civilization's own commander is the choice, not
+	# the plain Knight class further down the list (Yahya, Dec 18: Korea showed no Yi)
+	if cur.is_empty() or not cmdr_picked:
 		cur = list[0]
 		draft_cmdr = cur["id"]
 		pick_cls = cur["cls"]
+		cmdr_picked = true
 	add(lbl("%s · Select commander" % String(Data.civ(draft_civ)["n"]).to_upper(), 15, GOLD, F_HEAD_B))
 	var side := HBoxContainer.new()
 	side.add_theme_constant_override("separation", 12)
@@ -3326,7 +3330,10 @@ func _cr_cmdr() -> void:
 	else:
 		add(lbl(cn, 13, DIM))
 
+var cmdr_picked := false   # a commander was chosen (by tap or by default) for draft_civ
+
 func _pick_cmdr(id: String, cls: String) -> void:
+	cmdr_picked = true
 	draft_cmdr = id
 	pick_cls = cls
 	v_create(2)

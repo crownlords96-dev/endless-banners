@@ -505,7 +505,12 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
 	if not who.is_empty() and not look.has("wsk"):
 		wsk = String(who.get("wsk", "")) if Treasury.WSKINS.has(String(who.get("wsk", ""))) else ""
-	var key := "art|%s|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk, String(who.get("cmdr", "-")) if not who.is_empty() else ""]
+	# the player's own commander is part of the key too: a hero made earlier in the
+	# same session (another commander, or none) kept showing in battle (Yahya, Dec 18)
+	var own := ""
+	if who.is_empty() and Data.S != null and String(Data.S.get("cls", "")) == cls:
+		own = "me:%s:%s" % [String(Data.S.get("cmdr", "")), String(look.get("leader", ""))]
+	var key := "art|%s|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk, String(who.get("cmdr", "-")) if not who.is_empty() else own]
 	if _cache.has(key):
 		return _cache[key]
 	# an Ascendant champion is a whole drawn hero with their own rig and weapon
