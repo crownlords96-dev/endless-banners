@@ -35,6 +35,14 @@ var aim_dy := 0.0            # how far the finger holding Throw has been dragged
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
+# archers' hold-to-aim (Yahya, Dec 18): hold Strike, slide up/down, let go
+const AIM_HOLD_MS := 220     # held this long (or slid) = aiming, not a tap
+const AIM_SLIDE := 10.0      # px of slide that starts aiming at once
+const AIM_RANGE := 70.0      # px (x k) from the start to full head / full legs
+var aim_id := -2             # touch holding Strike for an aim, -2 = none
+var aim_y0 := 0.0
+var aim_t0 := 0
+var aiming := false
 const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump", "throw": "Throw"}
 
 func _ready() -> void:
@@ -153,6 +161,11 @@ func _icon_for(a: String) -> Texture2D:
 	# Yahya: the action buttons wear his painted skill icons (assets/art/skills)
 	if SKILL_ICON.has(a):
 		path = "res://assets/art/skills/%s.png" % SKILL_ICON[a]
+	if a == "strike" and String(p.get("cls", "")) == "shooters":
+		# Yahya: archers shoot, so their Strike wears a bow, not the sword
+		path = "res://assets/art/skills/strike_shooters.png"
+		if not ResourceLoader.exists(path):
+			path = "res://assets/icons/bow_2.png"
 	if a == "skill":
 		path = "res://assets/art/skills/sig_%s.png" % String(p["cls"])
 	elif a == "skill2":
@@ -216,6 +229,8 @@ func _input(ev: InputEvent) -> void:
 	if not visible or not _on():
 		if stick_id != -2:
 			_release()
+		if aim_id != -2:
+			_aim_end(false)
 		return
 	if ev is InputEventScreenTouch:
 		_touch(ev.index, ev.position, ev.pressed)
@@ -232,6 +247,10 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 		return
 	if not down:
 		held.erase(id)
+		if id == aim_id:
+			_aim_end(true)
+			get_viewport().set_input_as_handled()
+			return
 		if id == stick_id:
 			_release()
 			get_viewport().set_input_as_handled()
@@ -247,6 +266,15 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 			if String(b["a"]) == "throw":
 				aim_from[id] = pos
 				aim_dy = 0.0
+			if String(b["a"]) == "strike" and _can_aim():
+				# wait: a tap shoots at the chest, a hold or a slide aims
+				aim_id = id
+				aim_y0 = pos.y
+				aim_t0 = Time.get_ticks_msec()
+				aiming = false
+				pressed_t["strike"] = aim_t0
+				get_viewport().set_input_as_handled()
+				return
 			press(String(b["a"]))
 			get_viewport().set_input_as_handled()
 			return
@@ -260,10 +288,41 @@ func _drag(id: int, pos: Vector2) -> void:
 	if id == stick_id:
 		_set_knob(pos)
 		get_viewport().set_input_as_handled()
+	elif id == aim_id:
+		var dy := aim_y0 - pos.y
+		if not aiming and absf(dy) >= AIM_SLIDE:
+			_aim_start()
+		if aiming:
+			battle.call("aim_move", dy / (AIM_RANGE * _k()))
+		get_viewport().set_input_as_handled()
 	elif String(held.get(id, "")) == "throw" and aim_from.has(id):
 		# drag up or down on Throw to aim higher or lower
 		aim_dy = pos.y - (aim_from[id] as Vector2).y
 		get_viewport().set_input_as_handled()
+
+## Hold-to-aim only for archers on the ground (in the air Strike is the air shot).
+func _can_aim() -> bool:
+	return not editing and battle != null and String(_pd().get("cls", "")) == "shooters" \
+		and not bool(battle.call("airborne"))
+
+func _aim_start() -> void:
+	aiming = true
+	battle.call("aim_hold", true)
+	Sfx.play("bow")
+
+## The finger left Strike: loose the aimed arrow, or a plain tap shot.
+func _aim_end(shoot: bool) -> void:
+	var was := aiming
+	aim_id = -2
+	aiming = false
+	if not shoot:
+		battle.call("aim_hold", false)
+		return
+	if was:
+		battle.call("aim_release")
+	else:
+		battle.call("set_aim", "chest")
+		press("strike")
 
 ## Editor: grab the control under the finger, move it while dragging, keep it on release.
 func _edit_touch(id: int, pos: Vector2, down: bool) -> void:
@@ -317,6 +376,8 @@ func press(a: String) -> void:
 
 # ---------------- drawing ----------------
 func _process(_d: float) -> void:
+	if aim_id != -2 and not aiming and Time.get_ticks_msec() - aim_t0 >= AIM_HOLD_MS:
+		_aim_start()
 	if visible:
 		queue_redraw()
 
@@ -336,6 +397,7 @@ func _draw() -> void:
 			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
 			_gem(pc, 7.0, i < en, dim)
 	_draw_rest(bl, dim)
+	_draw_aim_gauge(bl, dim)
 
 func _draw_stick(dim: float) -> void:
 	var c := stick_pos()
@@ -529,6 +591,34 @@ func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, comb
 		var pn := 3 if editing or Data.S == null else int(Data.S["potions"])
 		_text(c + Vector2(r * 0.05, r * 0.95), str(pn), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
 		return
+
+## While aiming: a small gauge beside Strike, head at the top, legs at the
+## bottom, the knob where the line points (same colours as the aim line).
+func _draw_aim_gauge(bl: Array, dim: float) -> void:
+	if not aiming or bl.is_empty() or String(bl[0]["a"]) != "strike":
+		return
+	var k := _k()
+	var sc0: Vector2 = bl[0]["c"]
+	var side := -1.0 if bool(Data.ctrl.get("swap", false)) else 1.0
+	var gx := sc0.x + side * 60.0 * k
+	var h := 44.0 * k
+	var w := 7.0 * k
+	var zc := [Color("#ff5a3a"), Color("#ffd27a"), Color("#e8c07a")]
+	draw_rect(Rect2(gx - w * 0.5 - 2.0, sc0.y - h - 2.0, w + 4.0, h * 2.0 + 4.0), Color(0, 0, 0, 0.5 * dim))
+	var cut := 0.4  # battle.AIM_ZONE_V
+	var ys := [-1.0, -cut, cut, 1.0]
+	for i in 3:
+		var y0: float = sc0.y + float(ys[i]) * h
+		var y1: float = sc0.y + float(ys[i + 1]) * h
+		var cc: Color = zc[i]
+		cc.a = 0.55 * dim
+		draw_rect(Rect2(gx - w * 0.5, y0, w, y1 - y0), cc)
+	var v := float(battle.get("aim_v"))
+	var ky := sc0.y - v * h
+	var zi := 0 if v > cut else (2 if v < -cut else 1)
+	draw_circle(Vector2(gx, ky), w * 0.95 + 2.0, Color(0, 0, 0, 0.6 * dim))
+	draw_circle(Vector2(gx, ky), w * 0.95, zc[zi])
+	draw_circle(Vector2(gx, ky), w * 0.4, Color(1, 1, 1, 0.9 * dim))
 
 const LOCK := preload("res://assets/art/ui/lock_closed.png")
 var _big := {}

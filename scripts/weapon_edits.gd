@@ -155,6 +155,25 @@ const W := {
 			"uq": "ward"
 		},
 		{
+			"id": "philip_sarissa",
+			"cls": "spears",
+			"n": "Sarissa of Philip",
+			"civ": "MACEDON",
+			"c": "#d8a84a",
+			"st": {
+				"atk": 6,
+				"def": 5,
+				"crit": 4
+			},
+			"fx": "Macedonian Phalanx",
+			"fd": "Hits can shock the foe (Lightning), attackers take 20% of the damage they deal to you, and +4% critical chance.",
+			"d": "The great two-handed pike of Philip II of Macedon, gold-banded and wrapped in royal purple. His phalanx held it in rows no army could break.",
+			"icon": "res://assets/art/weapons_custom/philip_sarissa.png",
+			"el": "lightning",
+			"uq": "thorns",
+			"mo": "flash"
+		},
+		{
 			"id": "attila_bow",
 			"cls": "shooters",
 			"n": "Ashen Sky Bow",

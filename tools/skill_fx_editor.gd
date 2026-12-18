@@ -102,8 +102,8 @@ func _process(dt: float) -> void:
 func _fill_list() -> void:
 	whos.clear()
 	var cmd := []
-	for id in RigTweaks.T:
-		var g = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g = EditIO.tweaks()[id].get("_game", {})
 		if g is Dictionary and String(g.get("role", "")) == "hero" and String(g.get("cls", "")) != "":
 			cmd.append({"id": String(id), "n": String(g.get("n", Data.cmdr_name(String(id)))), "cls": String(g["cls"]), "k": "commander"})
 	cmd.sort_custom(func(a, b): return String(a["n"]) < String(b["n"]))
@@ -258,7 +258,7 @@ func _attach(mid: String, sl: String, src: String) -> void:
 	var dir := "%s/%s" % [SkillFx.DIR, who]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var dest := "%s/%s_%s.png" % [dir, mid, sl]
-	if im.save_png(ProjectSettings.globalize_path(dest)) != OK:
+	if im.save_png(EditIO.fs_w(dest)) != OK:
 		note.text = "Could not write " + dest
 		return
 	SkillFx.use(ed)   # forget cached textures
@@ -344,7 +344,7 @@ func _save() -> void:
 	var txt := "## Written by the Rig Editor's Skill effects page (tools/skill_fx_editor.gd). SkillFx\n"
 	txt += "## reads it: picture effects of each character's moves. Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst F := " + JSON.stringify(out, "\t", false) + "\n"
-	var f := FileAccess.open(SkillFx.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(SkillFx.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + SkillFx.EDITS_PATH
 		return
@@ -392,7 +392,7 @@ func _num(row: Control, t: String, v: float, lo: float, hi: float, step: float, 
 	row.add_child(s)
 
 func _file(cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Effect strips"])
