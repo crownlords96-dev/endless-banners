@@ -109,13 +109,13 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	if no_layers and not force:
 		return
 	if lay.is_empty() and not force:
-		lay = RigTweaks.T.get(rig_name, {}).get("_layer", {})
+		lay = RigTweaks.T.get(tw_id, {}).get("_layer", {})
 	var first := -1
 	for n in parts:
 		var i: int = (parts[n]["spr"] as Node).get_index()
 		first = i if first < 0 else mini(first, i)
 	# a full order from the Rig Editor list, front first
-	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_order", [])
+	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(tw_id, {}).get("_order", [])
 	if not ord.is_empty():
 		var slots := []
 		var names := []
@@ -146,10 +146,72 @@ static func has_hurt(id: String) -> bool:
 	return ResourceLoader.exists("res://assets/art/rigs/%s_w1.png" % id)
 
 
+## The hurt character: its own Rig Editor settings (poses for walk, attack,
+## idle, jump..., part places, pivots, layers) kept under "<id>_hurt" in
+## RigTweaks, so fixing the hurt look never moves the healthy one. Worn with
+## the hurt atlas (<id>_w1.png) from the first wound on.
+static func hurt_id(id: String) -> String:
+	return id + "_hurt"
+
+static func has_hurt_rig(id: String) -> bool:
+	return (editor_tw if no_layers else RigTweaks.T).has(hurt_id(id))
+
 ## Rig Editor preview of the hurt look (the battle uses set_wound)
 func set_hurt(on: bool) -> void:
-	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
+	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(tw_id, {}).get("_hurt_at", {})
 	set_wound(1 if on else 0)
+
+## the Rig Editor settings that pose this rig: its own, or the hurt character's
+var tw_id := ""
+
+## Switch to another set of Rig Editor settings on a built rig (healthy <-> hurt):
+## pivots, flips, part places, hides, sizes, grips, turns and layers.
+func retweak(tid: String) -> void:
+	if tid == tw_id or not RigData.RIGS.has(rig_name):
+		return
+	tw_id = tid
+	var src: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(tid, {})
+	_hurt_at = src.get("_hurt_at", {})
+	for p in RigData.RIGS[rig_name]["parts"]:
+		var n := String(p["n"])
+		if not parts.has(n):
+			continue
+		var s: Sprite2D = parts[n]["spr"]
+		var r: Array = p["rect"]
+		var pv := Vector2(p["pivot"][0], p["pivot"][1])
+		var pvd: Array = src.get("_pivot", {}).get(n, [])
+		var pmove := Vector2(pvd[0], pvd[1]) if pvd.size() == 2 else Vector2.ZERO
+		pv += pmove
+		s.flip_h = bool(src.get("_flip", {}).get(n, false))
+		s.offset = -pv
+		if s.flip_h:
+			s.offset.x = -(float(r[2]) - pv.x)
+		if DYN.has(n) and s.material != null:
+			s.offset = -pv - Vector2(FLOW_PAD, FLOW_PAD)
+		var at := Vector2(p["at"][0], p["at"][1]) + pmove
+		var tw: Array = src.get(n, [])
+		if tw.size() == 2:
+			at += Vector2(tw[0], tw[1])
+		var info: Dictionary = parts[n]
+		info["pivot"] = pv
+		info["at"] = at
+		for pair in [["_hide", "hide"], ["_scale", "zoom"], ["_grip", "grip"], ["_rot", "rot"]]:
+			info.erase(pair[1])
+		if src.get("_hide", {}).get(n, false):
+			info["hide"] = true
+		if src.get("_scale", {}).has(n):
+			info["zoom"] = float(src["_scale"][n])
+		if src.get("_grip", {}).has(n):
+			info["grip"] = float(src["_grip"][n])
+		if src.get("_rot", {}).has(n):
+			info["rot"] = deg_to_rad(float(src["_rot"][n]))
+		if n == "cape" and parts.has("cape_top"):
+			parts["cape_top"]["pivot"] = pv
+			parts["cape_top"]["at"] = at
+			(parts["cape_top"]["spr"] as Sprite2D).offset = s.offset
+			(parts["cape_top"]["spr"] as Sprite2D).flip_h = s.flip_h
+	_sp.clear()
+	apply_layers()
 
 
 func build(id: String, tex: Texture2D = null) -> void:
@@ -171,6 +233,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
 	rig_name = id
+	tw_id = id
 	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hurt_at", {})
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
@@ -493,12 +556,12 @@ func gleam_weapon(delay := 0.4) -> void:
 ## Armory sword icons, measured by hand: [hilt drawn at the bottom, row of
 ## the middle of the handle in the icon as drawn].
 const BLADE_GRIP := {
-	"sword_01": [false, 30], "sword_02": [true, 168], "sword_03": [false, 30],
-	"sword_04": [true, 166], "sword_05": [false, 30], "sword_06": [false, 30],
-	"sword_07": [false, 32], "sword_08": [true, 170], "sword_09": [true, 112],
-	"sword_10": [false, 55], "sword_11": [true, 120], "sword_12": [true, 168],
+	"sword_01": [true, 157], "sword_02": [true, 150], "sword_03": [true, 143],
+	"sword_04": [true, 157], "sword_05": [true, 158], "sword_06": [true, 155],
+	"sword_07": [true, 156], "sword_08": [true, 157], "sword_09": [true, 160],
+	"sword_10": [true, 156], "sword_11": [true, 165], "sword_12": [true, 160],
 	"sword_13": [false, 62], "sword_14": [true, 168],
-	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [false, 26],
+	"sword_15": [false, 25], "sword_16": [false, 20], "sword_17": [true, 153],
 }
 
 ## Centre of the opaque pixels on a row, or the nearest row that has any
@@ -750,7 +813,8 @@ const GAME_FPS := 60.0
 const MOVE_SECS := {"attack": 0.34, "attack_spear": 1.0, "hit": 0.42, "parry": 0.86,
 	"charge": 1.6, "rush": 1.3, "leap": 1.5, "twirl": 1.5, "twirl_win": 2.4,
 	"thrust": 0.42, "cast": 0.4, "spin": 0.7, "whirl": 0.38, "flame": 0.38,
-	"rise": 0.38, "slam": 0.38, "jump": 0.9, "slide": 0.55}
+	"rise": 0.38, "slam": 0.38, "jump": 1.15, "slide": 0.55,
+	"throw": 0.6, "pickup": 0.7, "bash": 0.42, "pull": 0.5}
 
 ## How long animation a lasts in the game (one loop for looping ones).
 ## spear: a spear rig's plain attack is the slow whirl and lunge (SPEAR_T).
@@ -789,12 +853,12 @@ func _anim_tw(n: String) -> Array:
 	if cur_anim == "":
 		return []
 	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
-	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
+	var keys: Dictionary = src.get(tw_id, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
 	if keys.is_empty():
-		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
+		return src.get(tw_id, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])
 	# keyed frames, eased straight between them around the loop. The keys sit
 	# on the frame grid they were saved on ("_key_n"; old saves: 12 frames).
-	var nk := float(src.get(rig_name, {}).get("_key_n", {}).get(cur_anim, OLD_KEY_FRAMES))
+	var nk := float(src.get(tw_id, {}).get("_key_n", {}).get(cur_anim, OLD_KEY_FRAMES))
 	var fs := []
 	for f in keys:
 		fs.append(float(f))
@@ -899,6 +963,12 @@ func pose(a: String, k: float, time: float) -> void:
 			var r4 := _stagger(clampf(k, 0.0, 1.0))
 			dx = r4.x
 			lift = r4.y
+		"shoved":
+			# Yahya: a skill drives him back, knees bent and chest down, the
+			# feet skidding through the floor, then he stands back up
+			var r5 := _shoved(clampf(k, 0.0, 1.0))
+			dx = r5.x
+			lift = r5.y
 		"hit":
 			# one strong impact frame, then a slow recover; the head and the
 			# arms lag a beat behind the body, the knees give a little
@@ -967,6 +1037,19 @@ var _lift := 0.0
 const JUMP_UP := Vector2(0.14, 0.86)   # take-off and touch-down k
 const JUMP_H := 70.0                    # rig px at the top of the arc
 var jump_atk := -1.0
+## battle lifts the whole fighter for the jump itself (it goes far higher
+## than this rig's own canvas has room for), so the pose stays on the ground
+var jump_out := false
+
+## Aim (Yahya, Dec 17): the face turns on the neck to look at the foe. look =
+## world angle to the foe's head (+ = down, as the rig faces right), look_w
+## 0..1 how much of it is used (battle fades it in and out). Added on top of
+## the pose and turning at most LOOK_MAX from it, so the head piece (which
+## carries its own collar) always stays seated on the torso: no gap, no
+## overlap.
+var look := 0.0
+var look_w := 0.0
+const LOOK_MAX := 0.5
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1021,7 +1104,7 @@ func _jump(k: float, time: float) -> Vector2:
 	_a("shin_b", 0.05 + 1.1 * crouch + 1.2 * air)
 	_a("head", 0.06 * crouch - 0.05 * air)
 	_a("cape", 0.15 + 0.5 * air + 0.04 * sin(time * 9.0))
-	return Vector2(lean, jump_lift(k))
+	return Vector2(lean, 0.0 if jump_out else jump_lift(k))
 
 ## Take-hit timing (Yahya's death / take-hit sheet): the impact is ONE frame
 ## and the strongest, overshooting past the pose; then the body recovers
@@ -1250,6 +1333,27 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rt := _twirl(k, TWIRL, 1)
 			lean = rt.x
 			dx = rt.y
+		"throw":
+			# the spear throw (Yahya, Dec 17): cocked back over the shoulder,
+			# whipped over and let go at k 0.5 (battle.gd hides the spear then)
+			var rw := _keyed(THROW, k, -1)
+			lean = rw.x
+			dx = rw.y
+		"pickup":
+			# down on one knee, the hand closes on the shaft, up again with it
+			var rp := _keyed(PICKUP, k, -1)
+			lean = rp.x
+			dx = rp.y
+		"pull":
+			# the spear is stuck in the foe: grab it and wrench it out
+			var ru := _keyed(PULL, k, -1)
+			lean = ru.x
+			dx = ru.y
+		"bash":
+			# no spear in hand: a shove with the shield (or the fist)
+			var rb := _keyed(BASH, k, -1)
+			lean = rb.x
+			dx = rb.y
 		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
 			var re := _emote(m.substr(6), k, time)
 			dx = re.x
@@ -1472,6 +1576,12 @@ func _stab(k: float) -> Vector2:
 
 ## Put the root so the lower sole touches the ground (y = 0), then lay out.
 func _place(dx: float, lift: float) -> void:
+	if look_w > 0.0 and ang.has("head") and ang.has("torso") and view == "side":
+		# turn the head toward the foe: what it needs on top of the torso's
+		# own tilt, eased in, never past the collar's reach
+		var h0 := float(ang["head"])
+		var want := clampf(look - float(ang["torso"]), -LOOK_MAX, LOOK_MAX)
+		ang["head"] = h0 + clampf(want - h0, -LOOK_MAX, LOOK_MAX) * look_w * 0.9
 	var w := _solve(Vector2.ZERO)
 	var low := maxf(_sole(w, "shin_f"), _sole(w, "shin_b"))
 	if _flat:
@@ -1707,7 +1817,21 @@ func _draw_string() -> void:
 	if _sk >= LOOSE and _sk < LOOSE + 0.14:
 		_loose_flash(mid, grip, ln, (_sk - LOOSE) / 0.14)
 
+var _own_arrow: Texture2D = null   # the character's own arrow picture (pointing right), if drawn
+var _own_arrow_for := "-"
+
 func _arrow(tail: Vector2, tip: Vector2, ln: float) -> void:
+	if _own_arrow_for != rig_id:
+		_own_arrow_for = rig_id
+		var ap := "res://assets/art/fx/chars/%s/arrow.png" % rig_id
+		_own_arrow = load(ap) if ResourceLoader.exists(ap) else null
+	if _own_arrow != null:
+		var L := tail.distance_to(tip) * 1.08
+		var H := L * float(_own_arrow.get_height()) / float(_own_arrow.get_width())
+		_layer.draw_set_transform((tail + tip) * 0.5, (tip - tail).angle())
+		_layer.draw_texture_rect(_own_arrow, Rect2(-L * 0.5, -H * 0.5, L, H), false)
+		_layer.draw_set_transform(Vector2.ZERO)
+		return
 	var d := (tip - tail).normalized()
 	var aw := maxf(1.5, ln / 105.0)
 	_layer.draw_line(tail, tip, Color("#8a5a2b"), aw, true)
@@ -2091,6 +2215,43 @@ func _thrust_fx(tip: Vector2, ln: float, q: float, col := Color(0.92, 0.96, 1.0)
 		_layer.draw_line(tip - d * r, tip + d * r, Color(1, 1, 1, g), w * 1.5, true)
 		_layer.draw_line(tip - side * r * 0.6, tip + side * r * 0.6, Color(1, 1, 1, g), w * 1.5, true)
 
+# ---------------- Spear throw, pick-up, shield bash ----------------
+## Same columns as WHIRL: [k, uarm_f, farm_f, spear, uarm_b, farm_b, lean, dx,
+## thigh_f, shin_f, thigh_b, shin_b, cape]. The spear leaves the hand at
+## THROW_LET (battle.gd), and is back in it from PICKUP_GRAB.
+const THROW_LET := 0.5
+const PICKUP_GRAB := 0.45
+const THROW := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.34, -3.7, 0.55, -2.0, -1.45, -0.35, -0.16, -4.0, -0.45, 0.35, 0.5, 0.25, 0.3],
+	[0.42, -3.75, 0.6, -2.05, -1.5, -0.3, -0.18, -4.0, -0.45, 0.35, 0.5, 0.25, 0.3],
+	[0.5, -2.3, -0.25, -1.8, -0.6, -0.7, 0.24, 7.0, -0.65, 0.7, 0.5, 0.15, 0.6],
+	[0.68, -1.35, -0.15, -1.45, 0.25, -0.8, 0.3, 9.0, -0.7, 0.8, 0.55, 0.15, 0.7],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const PICKUP := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.3, -0.85, -0.3, -0.25, -0.55, -0.9, 0.3, 3.0, -1.5, 1.6, -0.35, 1.55, 0.35],
+	[0.45, -0.9, -0.25, -0.2, -0.55, -0.9, 0.32, 3.0, -1.5, 1.6, -0.35, 1.55, 0.35],
+	[0.65, -0.5, -0.9, -1.0, -0.7, -0.9, 0.2, 1.5, -0.8, 0.95, 0.25, 0.8, 0.3],
+	[0.85, -1.0, -1.5, -2.5, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.2],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const PULL := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.35, -1.45, -0.15, -1.5, -0.75, -0.9, 0.22, 5.0, -0.6, 0.6, 0.45, 0.15, 0.3],
+	[0.45, -1.4, -0.2, -1.5, -0.75, -0.9, 0.2, 5.0, -0.6, 0.6, 0.45, 0.15, 0.3],
+	[0.62, -0.2, -1.3, -1.0, -0.9, -0.8, -0.2, -4.0, -0.2, 0.25, 0.4, 0.35, 0.5],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+const BASH := [
+	[0.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+	[0.3, 0.2, -1.4, -1.42, -0.2, -1.5, -0.1, -3.0, -0.3, 0.3, 0.3, 0.2, 0.2],
+	[0.48, 0.1, -1.4, -1.42, -1.5, -0.2, 0.3, 10.0, -0.75, 0.75, 0.55, 0.1, 0.6],
+	[0.65, 0.1, -1.4, -1.42, -1.45, -0.25, 0.28, 9.0, -0.75, 0.75, 0.55, 0.1, 0.5],
+	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
+]
+
 # ---------------- Sunbolt Sweep (spear move, tier 1) ----------------
 ## From Yahya's spear skill reference: the spear is raised up and back while
 ## golden lightning crackles round its head and butt, then it sweeps over the
@@ -2344,6 +2505,28 @@ const STAGGER := [
 	[1.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
 ]
 const STAGGER_W := [[0.0, -2.1], [0.05, -3.5], [0.18, -3.3], [0.32, -2.6], [0.5, -2.1], [0.62, -1.15], [0.75, -1.15], [0.88, -1.6], [1.0, -2.1]]
+
+## Shoved back by a skill: impact, a deep crouch with the knees bent and the
+## chest bowed while the feet skid, held, then up into the guard.
+## Columns as STAGGER (torso, head, arms, legs, dx, lift).
+const SHOVED := [
+	[0.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+	[0.12, 0.25, 0.35, -0.1, -0.8, -0.5, -0.8, -0.4, 0.0, -0.3, 0.78, -4.0, 0.0],
+	[0.25, 0.45, 0.22, 0.1, -0.7, -0.7, -0.9, -0.72, 0.0, -0.6, 1.43, -6.0, 0.0],
+	[0.62, 0.42, 0.2, 0.05, -0.7, -0.65, -0.9, -0.7, 0.0, -0.58, 1.4, -5.0, 0.0],
+	[0.85, 0.15, 0.08, -0.2, -0.9, -0.2, -0.6, -0.3, 0.0, -0.2, 0.58, -2.0, 0.0],
+	[1.0, -0.03, 0.02, -0.33, -1.0, 0.15, -0.4, -0.15, 0.12, 0.11, 0.05, 0.0, 0.0],
+]
+const SHOVED_W := [[0.0, -2.1], [0.12, -1.7], [0.25, -1.5], [0.62, -1.55], [0.85, -1.9], [1.0, -2.1]]
+
+func _shoved(k: float) -> Vector2:
+	_flat = true
+	_arms_idle(0.0, 0.0)
+	var r := _body_row(_key_at(SHOVED, k), 1.0)
+	if kind != "bow":
+		_wrist = PI
+		_w("weapon", _key_at(SHOVED_W, k)[0])
+	return r
 
 func _stagger(k: float) -> Vector2:
 	_flat = true
@@ -4535,7 +4718,8 @@ var lost := {}              # part -> true: cut off (hidden, the stump shows)
 var _wound_mats := {}       # part -> overlay sprite
 var _caps: Node2D           # stump ends, drawn just over their parent part
 var _base_tex: Texture2D    # the healthy atlas while a hurt one is shown
-const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f"}
+const STUMP_OF := {"farm_b": "uarm_b", "farm_f": "uarm_f", "shin_b": "thigh_b", "shin_f": "thigh_f",
+	"thigh_b": "torso", "thigh_f": "torso"}
 const WOUND_PARTS := ["head", "torso", "cape", "uarm_f", "uarm_b", "thigh_f", "thigh_b"]
 static var _wound_shader: Shader
 
@@ -4583,6 +4767,10 @@ void fragment() {
 ## same layout as the rig atlas) the hurt pictures replace the parts instead.
 func set_wound(stage: int) -> void:
 	wound = stage
+	# the hurt character's own poses and part places (Rig Editor), when made
+	var want := hurt_id(rig_name) if stage > 0 and has_hurt_rig(rig_name) and has_hurt(rig_name) else rig_name
+	if want != tw_id:
+		retweak(want)
 	# Yahya's Gemini damage art (tools/build_wounds.py): whole hurt atlases
 	var alt: Texture2D = null
 	for st in range(stage, 0, -1):
@@ -4594,7 +4782,11 @@ func set_wound(stage: int) -> void:
 		if _base_tex == null and parts.has("torso"):
 			_base_tex = (parts["torso"]["spr"] as Sprite2D).texture
 		for n in parts:
-			(parts[n]["spr"] as Sprite2D).texture = alt if alt != null else _base_tex
+			var ps := parts[n]["spr"] as Sprite2D
+			# a bow already lifted off the atlas (_prep_bow) keeps its own picture
+			if not ps.region_enabled:
+				continue
+			ps.texture = alt if alt != null else _base_tex
 		if alt != null:
 			return
 	stage = mini(stage, 2)
@@ -4664,17 +4856,22 @@ func cut_off(n: String) -> void:
 	for c in gone:
 		(parts[c]["spr"] as Sprite2D).visible = false
 		lost[c] = true
-	var par: String = STUMP_OF.get(n, String(parts[n]["parent"]))
 	if _caps == null:
 		_caps = Node2D.new()
 		add_child(_caps)
 		_caps.draw.connect(_draw_caps)
-	if parts.has(par):
-		move_child(_caps, (parts[par]["spr"] as Node).get_index() + 1)
+	# the stump sits in the cut part's own layer (a hip stump stays behind the tabard)
+	move_child(_caps, (parts[n]["spr"] as Node).get_index())
 
 ## Everything back as it was (a new duel).
 func heal_wounds() -> void:
 	set_wound(0)
+	if bow_snapped:
+		bow_snapped = false
+		if parts.has("weapon"):
+			(parts["weapon"]["spr"] as Sprite2D).visible = true
+		if _layer != null:
+			_layer.visible = true
 	for n in lost:
 		if parts.has(n):
 			(parts[n]["spr"] as Sprite2D).visible = true
@@ -4682,6 +4879,24 @@ func heal_wounds() -> void:
 	if _caps != null:
 		_caps.queue_free()
 		_caps = null
+
+## The bow snaps as its archer falls (Wounds drops the two halves Yahya drew):
+## the bow and its string are hidden until heal_wounds.
+var bow_snapped := false
+
+func snap_bow() -> void:
+	if kind != "bow":
+		return
+	snap_weapon()
+
+## Any weapon broken in two (a sword snapping as its owner falls): hidden until heal_wounds.
+func snap_weapon() -> void:
+	if not parts.has("weapon") or bow_snapped:
+		return
+	bow_snapped = true
+	(parts["weapon"]["spr"] as Sprite2D).visible = false
+	if _layer != null:
+		_layer.visible = false
 
 ## Where a hidden (cut) part's joint is, in the rig's canvas.
 func joint_global(n: String) -> Vector2:
@@ -4694,7 +4909,9 @@ func _draw_caps() -> void:
 		if not lost.has(n) or not parts.has(n):
 			continue
 		var s: Sprite2D = parts[n]["spr"]
-		var w: float = (parts[STUMP_OF[n]]["size"] as Vector2).x * 0.36
+		if lost.has(String(parts[n]["parent"])):
+			continue  # a stump only where the cut was, not on parts that went with it
+		var w: float = (parts[n]["size"] as Vector2).x * 0.42
 		_caps.draw_set_transform(s.position, s.rotation, Vector2(1.0, 0.45))
 		_caps.draw_circle(Vector2.ZERO, w, Color(0.22, 0.02, 0.02))
 		_caps.draw_circle(Vector2(0, 1.0), w * 0.78, Color(0.62, 0.06, 0.05))

@@ -83,7 +83,7 @@ func _go(s: int) -> void:
 					return
 				_say("Rebirth sends you back to stage 1 with crowns. Every crown makes all your future runs stronger.", true, "rebirth")
 			2:
-				_say("You keep your name, class, gems, crowns and looks. Gear, gold, skill points and stages start over.", true, "rebirth")
+				_say("You keep your name, class, gems, runes, crowns and looks. Gear, gold, skill points and stages start over.", true, "rebirth")
 			3:
 				Data.S["tut_rebirth"] = true
 				Data.save_game()

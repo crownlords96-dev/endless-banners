@@ -49,6 +49,8 @@ const FRAMES := [
 	{"id": "emerald", "n": "Emerald", "c": "#4ce06a", "c2": "#1d7a35", "glow": 6, "req": {"lvl": 20}},
 	{"id": "gold", "n": "Gold", "c": "#f2b03a", "c2": "#a86a00", "glow": 8, "req": {"best": 50}},
 	{"id": "amethyst", "n": "Amethyst", "c": "#c58cff", "c2": "#6a3aa8", "glow": 10, "req": {"lvl": 35}},
+	{"id": "sapphire", "n": "Sapphire", "c": "#4f8dff", "c2": "#1c3f8a", "glow": 10, "req": {"lvl": 50}},
+	{"id": "dragon", "n": "Dragonfire", "c": "#ff6a2a", "c2": "#3a1a10", "glow": 12, "req": {"best": 75}},
 	{"id": "crown", "n": "Crown 96", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"best": 96}},
 ]
 
@@ -72,7 +74,7 @@ const BOTS := [
 const BOT_LINES := [
 	"Anyone beat the stage 20 boss yet?", "Spears are so good against knights", "Just forged a +7 sword!",
 	"Tip: guard when the enemy shows a heavy attack", "Which class is best for the arena?", "gg everyone",
-	"The Hawk Lord hits hard, bring potions", "Looking for tips on gems", "Rubies on the weapon, emeralds on armor",
+	"The Hawk Lord hits hard, bring potions", "Looking for tips on runes", "Rubies on the weapon, emeralds on armor",
 	"Finally got an Ancient Legendary drop!", "Daily quests are worth it for the gold",
 ]
 const BOT_REPLIES := ["Hey! Good luck on your run.", "Nice to meet you!", "Sure, ask away.", "Haha same here.", "See you in the arena!"]
@@ -237,6 +239,38 @@ func frame_def(id: String) -> Dictionary:
 		if d["id"] == id:
 			return d
 	return FRAMES[0]
+
+## Yahya's Gemini picture of a frame (Dec 17), or "" while it has none (then the
+## frame is drawn in its colours). The middle 76% of the picture is the portrait.
+const FRAME_ART := "res://assets/art/frames/frame_%s.png"
+const FRAME_HOLE := 0.12
+
+func frame_pic(id: String) -> Texture2D:
+	return UiCfg.tex(FRAME_ART % frame_def(id)["id"])
+
+var _holes := {}
+## How thick the picture frame's band is (share of its width), measured on the
+## picture's middle row; FRAME_HOLE when it can't be read.
+func frame_hole(id: String) -> float:
+	if _holes.has(id):
+		return _holes[id]
+	var k := FRAME_HOLE
+	var t := frame_pic(id)
+	if t != null:
+		var im := t.get_image()
+		if im != null and not im.is_empty():
+			if im.is_compressed():
+				im.decompress()
+			var y := im.get_height() / 2
+			var x := 0
+			while x < im.get_width() and im.get_pixel(x, y).a < 0.5:
+				x += 1
+			while x < im.get_width() and im.get_pixel(x, y).a >= 0.5:
+				x += 1
+			if x < im.get_width() / 2:
+				k = float(x) / im.get_width()
+	_holes[id] = k
+	return k
 
 func icon_unlocked(id: String) -> bool:
 	return _req_ok(icon_def(id)["req"])
@@ -535,7 +569,7 @@ func _seed_mock() -> void:
 	if msgs.has("global") and not (msgs["global"] as Array).is_empty():
 		return
 	var now := Time.get_unix_time_from_system()
-	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming gems?", "gg, just cleared a boss"]
+	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming runes?", "gg, just cleared a boss"]
 	for i in lines.size():
 		var b: Dictionary = BOTS[i % BOTS.size()]
 		var m := {"id": "m%d" % int(st["next_id"]), "ch": "global", "from": b["id"], "name": b["name"], "cls": b["cls"], "icon": b["icon"],

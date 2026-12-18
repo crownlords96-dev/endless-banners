@@ -560,7 +560,7 @@ const UQ := {
 	"second": {"n": "Second Wind", "d": "Once per duel, survive a killing blow with 1 health."},
 	"thorns": {"n": "Thorns", "d": "Attackers take 20% of the damage they deal to you."},
 }
-# Gems go into item sockets at the Blacksmith. Three of a kind combine into the next tier.
+# Runes (internally "gems") go into item sockets at the Blacksmith. Three of a kind combine into the next tier.
 const GEMS := {
 	"ruby": {"n": "Ruby", "c": "#ff5a5a", "k": "str", "v": [6.0, 16.0, 36.0]},
 	"sapphire": {"n": "Sapphire", "c": "#5fb4ff", "k": "cc", "v": [1.5, 3.0, 5.0]},
@@ -787,7 +787,7 @@ func gem_tier(g: String) -> int:
 	return int(g.get_slice(":", 1))
 
 func gem_name(g: String) -> String:
-	return GEM_TIER[gem_tier(g)] + " " + String(GEMS[gem_type(g)]["n"])
+	return GEM_TIER[gem_tier(g)] + " " + String(GEMS[gem_type(g)]["n"]) + " Rune"
 
 func gem_stat(g: String) -> Array:
 	var d: Dictionary = GEMS[gem_type(g)]
@@ -958,6 +958,43 @@ func repair(it: Dictionary) -> bool:
 
 func sell_val(it: Dictionary) -> int:
 	return int(round((5.0 + float(it["lvl"]) * 3.0) * (1.0 + float(it["rar"])) * (1.0 + float(it["plus"]) * 0.3)))
+
+# ---------- whetstones ----------
+## A whetstone restores some durability to a weapon anywhere, no Smith needed.
+## Bought from the Merchant; bosses sometimes drop one.
+const WHET_DUR := 25
+const WHET_MAX := 5
+
+func whets() -> int:
+	return int(S.get("whet", 0))
+
+func whet_cost() -> int:
+	return 30 + int(S["stage"]) * 2
+
+func buy_whet() -> bool:
+	var c := whet_cost()
+	if int(S["gold"]) < c or whets() >= WHET_MAX:
+		return false
+	S["gold"] = int(S["gold"]) - c
+	S["whet"] = whets() + 1
+	return true
+
+func can_whet(it) -> bool:
+	return it != null and whets() > 0 and dur(it) < DUR_MAX
+
+## Whetstones needed to bring a weapon back to full (each +WHET_DUR).
+func whet_need(it) -> int:
+	if it == null:
+		return 0
+	return ceili(float(DUR_MAX - dur(it)) / float(WHET_DUR))
+
+## Sharpen a weapon: +25 durability (a broken one works again once above 0).
+func use_whet(it) -> bool:
+	if not can_whet(it):
+		return false
+	it["dur"] = mini(DUR_MAX, dur(it) + WHET_DUR)
+	S["whet"] = whets() - 1
+	return true
 
 func pot_cost() -> int:
 	return 15 + int(S["stage"]) * 3
@@ -1307,6 +1344,10 @@ func load_game() -> void:
 	SkillWeb.migrate()
 	# victory poses for levels already reached
 	Emotes.sync_level()
+	# two currencies (Dec 17): old Crown Shards become gems, one for one (Store.gems())
+	if S != null and S.has("shards"):
+		S["gem_bal"] = int(S.get("gem_bal", 0)) + int(S["shards"])
+		S.erase("shards")
 	# weapon wear: old saves start with no materials and fully repaired weapons
 	if S != null and typeof(S.get("mats")) != TYPE_DICTIONARY:
 		S["mats"] = {}

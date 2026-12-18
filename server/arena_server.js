@@ -1,0 +1,524 @@
+// Crown 96 online Arena server.
+//
+// One small Node.js program does everything the online Arena needs:
+//   * matchmaking (ranked queue, opponents close in rank and power)
+//   * friend challenges with a 4-digit code (never change rank)
+//   * relays the live duel between the two phones (WebSocket)
+//   * decides rounds and the winner, keeps every account's Rank
+//   * the Competition: a points table that restarts every 6 days
+//
+// Storage is a JSON file (data/db.json) so the free test server needs no
+// database. When the game moves to a paid server this file is the part to
+// swap for a real database; the protocol stays the same.
+//
+// Run:  npm install && node arena_server.js
+// Env:  PORT (8096), DATA_DIR (./data), SEASON_EPOCH (ISO date, first
+//       competition start), VERIFY_TOKENS=1 (+ FIREBASE_PROJECT_ID, default
+//       crown96-88dc3) to check Firebase sign-in tokens (firebase_token.js).
+
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+
+const PORT = parseInt(process.env.PORT || "8096", 10);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const DB_FILE = path.join(DATA_DIR, "db.json");
+const PROTOCOL = 1;
+
+// ---------------- ranks ----------------
+// Rank points start at 1000. Each tier (but Crown) has divisions III, II, I.
+const START_POINTS = 1000;
+const TIERS = [
+  ["Bronze", 0],
+  ["Silver", 1100],
+  ["Gold", 1250],
+  ["Platinum", 1450],
+  ["Diamond", 1700],
+  ["Crown", 2000],
+];
+const K = 32; // how fast points move (Elo)
+
+function tierOf(points) {
+  let i = 0;
+  for (let k = 0; k < TIERS.length; k++) if (points >= TIERS[k][1]) i = k;
+  const [name, lo] = TIERS[i];
+  if (i === TIERS.length - 1) return { tier: name, idx: i, div: 0, label: name };
+  const hi = TIERS[i + 1][1];
+  const step = (hi - lo) / 3;
+  const div = 3 - Math.min(2, Math.floor((points - lo) / step)); // 3 = III (lowest)
+  return { tier: name, idx: i, div, label: `${name} ${["", "I", "II", "III"][div]}` };
+}
+
+function eloDelta(me, opp, won) {
+  const exp = 1 / (1 + Math.pow(10, (opp - me) / 400));
+  return Math.round(K * ((won ? 1 : 0) - exp));
+}
+
+// ---------------- the competition (every 6 days) ----------------
+const SEASON_MS = 6 * 24 * 3600 * 1000;
+const SEASON_EPOCH = Date.parse(process.env.SEASON_EPOCH || "2026-12-16T20:00:00Z");
+const WIN_PTS = 10;      // + 3 per tier the beaten player is above you
+const LOSS_PTS = 2;      // taking part still counts a little
+const SAME_FOE_CAP = 3;  // ranked wins over the same player that score, per competition
+const BRACKETS = [       // reward brackets the game shows (rewards are set in the game)
+  ["first", 1], ["second", 2], ["third", 3], ["top10", 10], ["top50", 50], ["top100", 100],
+];
+
+function seasonId(now = Date.now()) {
+  return Math.floor((now - SEASON_EPOCH) / SEASON_MS);
+}
+function seasonEnds(id) {
+  return SEASON_EPOCH + (id + 1) * SEASON_MS;
+}
+function bracketOf(place, played) {
+  if (!place) return played ? "joined" : "";
+  for (const [name, upto] of BRACKETS) if (place <= upto) return name;
+  return "joined";
+}
+
+// ---------------- storage ----------------
+let db = { players: {}, seasons: {}, claimed: {} };
+let dirty = false;
+function loadDb() {
+  try {
+    db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    db.players = db.players || {};
+    db.seasons = db.seasons || {};
+    db.claimed = db.claimed || {};
+  } catch (e) {
+    if (e.code !== "ENOENT") console.error("db load failed, starting empty:", e.message);
+  }
+}
+function saveDb() {
+  if (!dirty) return;
+  dirty = false;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = DB_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DB_FILE);
+}
+function player(uid) {
+  let p = db.players[uid];
+  if (!p) {
+    p = db.players[uid] = { rating: START_POINTS, w: 0, l: 0, name: "Hero", cls: "knight", lvl: 1 };
+    dirty = true;
+  }
+  return p;
+}
+function seasonTable(id) {
+  if (!db.seasons[id]) {
+    db.seasons[id] = {};
+    // keep only the last 3 competitions
+    for (const k of Object.keys(db.seasons)) if (+k < id - 2) delete db.seasons[k];
+    dirty = true;
+  }
+  return db.seasons[id];
+}
+function sortedTable(id) {
+  const t = db.seasons[id] || {};
+  return Object.entries(t)
+    .map(([uid, r]) => ({ uid, ...r }))
+    .sort((a, b) => b.pts - a.pts || b.w - a.w || (a.at || 0) - (b.at || 0));
+}
+function placeIn(id, uid) {
+  const rows = sortedTable(id);
+  const i = rows.findIndex((r) => r.uid === uid);
+  return i < 0 ? 0 : i + 1;
+}
+
+function rankInfo(uid, extra = {}) {
+  const p = player(uid);
+  const t = tierOf(p.rating);
+  const sid = seasonId();
+  const row = (db.seasons[sid] || {})[uid];
+  return {
+    points: p.rating, tier: t.label, tier_idx: t.idx, div: t.div, w: p.w, l: p.l,
+    season: { id: sid, ends_at: seasonEnds(sid), pts: row ? row.pts : 0, place: placeIn(sid, uid) },
+    ...extra,
+  };
+}
+
+// ---------------- sign-in check ----------------
+// VERIFY_TOKENS=1: every phone must send its Firebase sign-in token (the game's
+// anonymous Firebase account, scripts/social.gd) and the server takes the
+// player id from the checked token, so nobody can play as someone else.
+// The token is an RS256 JWT signed by Google; checked here with Node's crypto
+// against Google's public certificates (no extra package needed).
+const { checkFirebaseToken, FB_PROJECT } = require("./firebase_token");
+const verifyToken = process.env.VERIFY_TOKENS === "1" ? (tok) => checkFirebaseToken(tok) : null;
+if (verifyToken) console.log(`Firebase sign-in tokens are checked (project ${FB_PROJECT})`);
+
+// ---------------- live state ----------------
+const clients = new Map();   // uid -> client
+const queue = [];            // clients waiting for a ranked match
+const invites = new Map();   // code -> client
+const matches = new Map();   // id -> match
+
+function send(c, obj) {
+  if (c && c.ws.readyState === 1) c.ws.send(JSON.stringify(obj));
+}
+function clean(s, n) {
+  return String(s || "").replace(/[\u0000-\u001f]/g, "").slice(0, n);
+}
+function num(v, lo, hi, d) {
+  const x = Number(v);
+  return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d;
+}
+
+// What the other phone needs to build this hero as its opponent.
+// a small plain object from the client (look / gear), or {} if odd or too big
+function small(o) {
+  if (typeof o !== "object" || !o || Array.isArray(o)) return {};
+  try { return JSON.stringify(o).length <= 1500 ? o : {}; } catch (e) { return {}; }
+}
+
+function heroCard(c) {
+  const h = c.hero || {};
+  return {
+    uid: c.uid, name: c.name, cls: c.cls, lvl: c.lvl, power: c.power,
+    rank: rankInfo(c.uid),
+    hero: {
+      hp: num(h.hp, 1, 1e7, 100), atk: num(h.atk, 1, 1e6, 10), def: num(h.def, 0, 1e6, 0),
+      crit: num(h.crit, 0, 100, 5), cd: num(h.cd, 0, 1000, 50), el: clean(h.el, 12),
+      look: small(h.look), gear: small(h.gear), cmdr: clean(h.cmdr, 32),
+      sig: clean(h.sig, 48), wsk: clean(h.wsk, 32),
+    },
+  };
+}
+
+function leaveQueue(c) {
+  const i = queue.indexOf(c);
+  if (i >= 0) queue.splice(i, 1);
+  c.queued_at = 0;
+}
+function dropInvite(c) {
+  if (c.invite) invites.delete(c.invite);
+  c.invite = "";
+}
+
+// ---------------- matchmaking ----------------
+// Every second: pair the longest-waiting players whose rank points (and
+// power) are close. The window widens the longer someone waits.
+function matchmake() {
+  const now = Date.now();
+  queue.sort((a, b) => a.queued_at - b.queued_at);
+  for (let i = 0; i < queue.length; i++) {
+    const a = queue[i];
+    const waitA = (now - a.queued_at) / 1000;
+    let best = -1, bestScore = Infinity;
+    for (let j = i + 1; j < queue.length; j++) {
+      const b = queue[j];
+      if (b.uid === a.uid || a.last_opp === b.uid && waitA < 20) continue;
+      const wait = Math.max(waitA, (now - b.queued_at) / 1000);
+      const ra = player(a.uid).rating, rb = player(b.uid).rating;
+      const window = Math.min(1000, 100 + wait * 25);
+      const pr = Math.max(a.power, b.power) / Math.max(1, Math.min(a.power, b.power));
+      const powerOk = pr <= 1.25 + wait * 0.05;
+      const diff = Math.abs(ra - rb);
+      if (diff <= window && powerOk && diff < bestScore) {
+        best = j;
+        bestScore = diff;
+      }
+    }
+    if (best >= 0) {
+      const b = queue[best];
+      queue.splice(best, 1);
+      queue.splice(i, 1);
+      i--;
+      startMatch(a, b, true);
+    }
+  }
+}
+
+function startMatch(a, b, ranked) {
+  leaveQueue(a); leaveQueue(b); dropInvite(a); dropInvite(b);
+  const id = crypto.randomBytes(6).toString("hex");
+  const m = {
+    id, ranked, a, b, ready: new Set(), wins: { [a.uid]: 0, [b.uid]: 0 },
+    rounds: {}, started: 0, created: Date.now(), over: false,
+  };
+  matches.set(id, m);
+  a.match = m; b.match = m;
+  a.last_opp = b.uid; b.last_opp = a.uid;
+  const seed = crypto.randomInt(1, 2 ** 31 - 1);
+  // "a" is the host: it decides a round that runs out of time
+  send(a, { t: "match", id, ranked, host: true, seed, opp: heroCard(b) });
+  send(b, { t: "match", id, ranked, host: false, seed, opp: heroCard(a) });
+  console.log(`match ${id} ${ranked ? "ranked" : "friend"}: ${a.name} vs ${b.name}`);
+}
+
+function other(m, c) {
+  return m.a === c ? m.b : m.a;
+}
+
+function endMatch(m, winner, reason) {
+  if (m.over) return;
+  m.over = true;
+  matches.delete(m.id);
+  const res = {};
+  for (const c of [m.a, m.b]) res[c.uid] = { delta: 0, season_delta: 0 };
+  if (m.ranked && winner) {
+    const loser = other(m, winner);
+    const pw = player(winner.uid), pl = player(loser.uid);
+    const dw = Math.max(1, eloDelta(pw.rating, pl.rating, true));
+    const dl = Math.min(-1, eloDelta(pl.rating, pw.rating, false));
+    const tw = tierOf(pw.rating).idx, tl = tierOf(pl.rating).idx;
+    pw.rating += dw; pw.w++;
+    pl.rating = Math.max(0, pl.rating + dl); pl.l++;
+    res[winner.uid].delta = dw;
+    res[loser.uid].delta = dl;
+    // competition points
+    const sid = seasonId();
+    const table = seasonTable(sid);
+    const now = Date.now();
+    for (const [c, p, won] of [[winner, pw, true], [loser, pl, false]]) {
+      const row = table[c.uid] || (table[c.uid] = { pts: 0, w: 0, l: 0, vs: {} });
+      row.name = p.name; row.cls = p.cls; row.lvl = p.lvl; row.at = now;
+      let add = LOSS_PTS;
+      if (won) {
+        const n = (row.vs[loser.uid] || 0) + 1;
+        row.vs[loser.uid] = n;
+        add = n <= SAME_FOE_CAP ? WIN_PTS + 3 * Math.max(0, tl - tw) : 0;
+        row.w++;
+      } else row.l++;
+      row.pts += add;
+      res[c.uid].season_delta = add;
+    }
+    dirty = true;
+  }
+  // either player may ask for a rematch for 60 seconds
+  for (const c of [m.a, m.b]) c.rematch = { with: other(m, c), ranked: m.ranked, until: Date.now() + 60000, want: false };
+  for (const c of [m.a, m.b]) {
+    c.match = null;
+    send(c, {
+      t: "end", id: m.id, ranked: m.ranked, reason,
+      win: winner ? winner === c : null,
+      rank: rankInfo(c.uid, res[c.uid]),
+    });
+  }
+  console.log(`match ${m.id} over (${reason}): ${winner ? winner.name : "draw"}`);
+}
+
+// A round is over: the first report for a round number counts.
+function decideRound(m, loser, r) {
+  if (m.over || m.rounds[r]) return;
+  const winner = other(m, loser);
+  m.rounds[r] = winner.uid;
+  m.wins[winner.uid]++;
+  for (const c of [m.a, m.b]) send(c, { t: "round", r, loser: c === loser ? "me" : "you" });
+  if (m.wins[winner.uid] >= 2) setTimeout(() => endMatch(m, winner, "ko"), 400);
+}
+
+// ---------------- messages ----------------
+const RELAY = new Set(["st", "act", "fx", "emote"]);
+
+async function onMessage(c, raw) {
+  let d;
+  try {
+    d = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (!d || typeof d.t !== "string") return;
+  // flood guard: 60 messages a second is far more than the game sends
+  const now = Date.now();
+  if (now - c.win_at > 1000) { c.win_at = now; c.win_n = 0; }
+  if (++c.win_n > 60) return;
+
+  if (d.t === "ping") return send(c, { t: "pong", c: d.c });
+  if (d.t === "hello") return hello(c, d);
+  if (!c.uid) return send(c, { t: "error", code: "hello_first" });
+
+  const m = c.match;
+  if (m && RELAY.has(d.t)) {
+    send(other(m, c), d);
+    return;
+  }
+  switch (d.t) {
+    case "queue":
+      if (c.match) return;
+      dropInvite(c);
+      if (!queue.includes(c)) { c.queued_at = now; queue.push(c); }
+      send(c, { t: "queued", players: clients.size });
+      break;
+    case "unqueue":
+      leaveQueue(c);
+      send(c, { t: "unqueued" });
+      break;
+    case "invite_create": {
+      if (c.match) return;
+      leaveQueue(c);
+      dropInvite(c);
+      let code;
+      do code = String(crypto.randomInt(1000, 10000)); while (invites.has(code));
+      invites.set(code, c);
+      c.invite = code;
+      send(c, { t: "invite", code });
+      break;
+    }
+    case "invite_join": {
+      const host = invites.get(clean(d.code, 4));
+      if (!host || host === c || host.match) return send(c, { t: "error", code: "bad_code" });
+      startMatch(host, c, false);
+      break;
+    }
+    case "invite_cancel":
+      dropInvite(c);
+      break;
+    case "ready":
+      if (!m || m.started) return;
+      m.ready.add(c.uid);
+      if (m.ready.size === 2) {
+        m.started = Date.now();
+        for (const x of [m.a, m.b]) send(x, { t: "go" });
+      }
+      break;
+    case "ko": {
+      // d.loser: "me" = my hero fell; "you" = (host only) the clock gave the round to me
+      if (!m || !m.started) return;
+      const r = Math.floor(num(d.r, 1, 9, 1));
+      if (d.loser === "me") decideRound(m, c, r);
+      else if (d.loser === "you" && m.a === c) decideRound(m, m.b, r);
+      break;
+    }
+    case "rematch": {
+      const r = c.rematch;
+      const o = r && r.with;
+      if (!r || Date.now() > r.until || !o || clients.get(o.uid) !== o || o.match || c.match)
+        return send(c, { t: "rematch_off" });
+      r.want = true;
+      if (o.rematch && o.rematch.with === c && o.rematch.want) {
+        c.rematch = o.rematch = null;
+        startMatch(o, c, r.ranked);
+      } else send(o, { t: "rematch_ask", name: c.name });
+      break;
+    }
+        case "quit":
+      if (m) endMatch(m, other(m, c), "quit");
+      break;
+    case "rank":
+      send(c, { t: "rank", rank: rankInfo(c.uid) });
+      break;
+    case "lb": {
+      const sid = seasonId() - (d.which === "prev" ? 1 : 0);
+      const rows = sortedTable(sid).slice(0, 100).map((r, i) => ({
+        place: i + 1, name: r.name, cls: r.cls, lvl: r.lvl, pts: r.pts, w: r.w, l: r.l,
+        tier: tierOf(player(r.uid).rating).label, me: r.uid === c.uid,
+      }));
+      const place = placeIn(sid, c.uid);
+      const mine = (db.seasons[sid] || {})[c.uid];
+      send(c, {
+        t: "lb", which: d.which === "prev" ? "prev" : "cur", id: sid, ends_at: seasonEnds(sid), rows,
+        me: { place, pts: mine ? mine.pts : 0, bracket: bracketOf(place, !!mine),
+              claimed: !!db.claimed[`${sid}:${c.uid}`] },
+      });
+      break;
+    }
+    case "claim": {
+      // the reward of the competition that just ended (rewards live in the game)
+      const sid = seasonId() - 1;
+      const key = `${sid}:${c.uid}`;
+      const mine = (db.seasons[sid] || {})[c.uid];
+      if (!mine || db.claimed[key]) return send(c, { t: "claim", ok: false });
+      const place = placeIn(sid, c.uid);
+      db.claimed[key] = Date.now();
+      dirty = true;
+      send(c, { t: "claim", ok: true, id: sid, place, bracket: bracketOf(place, true) });
+      break;
+    }
+  }
+}
+
+async function hello(c, d) {
+  if (c.uid) return;
+  if (d.v !== PROTOCOL) return send(c, { t: "error", code: "update_game" });
+  let uid = clean(d.uid, 64);
+  if (verifyToken) {
+    try {
+      uid = await verifyToken(String(d.token || ""));
+    } catch {
+      return send(c, { t: "error", code: "bad_token" });
+    }
+  }
+  if (uid.length < 6) return send(c, { t: "error", code: "bad_uid" });
+  const old = clients.get(uid);
+  if (old && old !== c) {
+    send(old, { t: "error", code: "signed_in_elsewhere" });
+    old.ws.close();
+  }
+  c.uid = uid;
+  c.name = clean(d.name, 16) || "Hero";
+  c.cls = clean(d.cls, 12) || "knight";
+  c.lvl = Math.floor(num(d.lvl, 1, 9999, 1));
+  c.power = Math.floor(num(d.power, 1, 1e9, 1));
+  c.hero = typeof d.hero === "object" && d.hero ? d.hero : {};
+  clients.set(uid, c);
+  const p = player(uid);
+  p.name = c.name; p.cls = c.cls; p.lvl = c.lvl; p.seen = Date.now();
+  dirty = true;
+  send(c, { t: "welcome", rank: rankInfo(uid), online: clients.size, brackets: BRACKETS.map((b) => b[0]) });
+}
+
+function onClose(c) {
+  leaveQueue(c);
+  dropInvite(c);
+  if (c.match) endMatch(c.match, other(c.match, c), "left");
+  if (c.uid && clients.get(c.uid) === c) clients.delete(c.uid);
+}
+
+// ---------------- start ----------------
+loadDb();
+const server = http.createServer((req, res) => {
+  if (req.url === "/health") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({
+      ok: true, players: clients.size, queue: queue.length, matches: matches.size,
+      season: seasonId(), season_ends: new Date(seasonEnds(seasonId())).toISOString(),
+    }));
+    return;
+  }
+  res.writeHead(404);
+  res.end();
+});
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+wss.on("connection", (ws) => {
+  const c = { ws, uid: "", match: null, queued_at: 0, invite: "", win_at: 0, win_n: 0, alive: true };
+  ws.on("pong", () => (c.alive = true));
+  ws.on("message", (raw) => onMessage(c, raw.toString()).catch((e) => console.error(e)));
+  ws.on("close", () => onClose(c));
+  ws.on("error", () => {});
+  c.hb = setInterval(() => {
+    if (!c.alive) return ws.terminate();
+    c.alive = false;
+    ws.ping();
+  }, 10000);
+  ws.on("close", () => clearInterval(c.hb));
+});
+
+setInterval(matchmake, 1000);
+setInterval(saveDb, 10000);
+// a match that never gets going, or runs far too long, is closed
+setInterval(() => {
+  const now = Date.now();
+  for (const m of [...matches.values()]) {
+    if (!m.started && now - m.created > 30000) {
+      const missing = [m.a, m.b].find((x) => !m.ready.has(x.uid));
+      endMatch(m, missing ? other(m, missing) : null, "no_show");
+    } else if (m.started && now - m.started > 7 * 60 * 1000) {
+      const wa = m.wins[m.a.uid], wb = m.wins[m.b.uid];
+      endMatch(m, wa === wb ? null : wa > wb ? m.a : m.b, "time");
+    }
+  }
+}, 2000);
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    dirty = true;
+    saveDb();
+    process.exit(0);
+  });
+}
+server.listen(PORT, () => console.log(`Crown 96 Arena server on port ${PORT}, competition #${seasonId()}`));
+
