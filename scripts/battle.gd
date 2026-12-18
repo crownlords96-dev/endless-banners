@@ -49,6 +49,8 @@ var scroll := 0.0        # world x of the screen's left edge
 var cam_actor: Dictionary = {}  # who is doing a skill or move right now: the camera follows them
 var VH := 300.0
 var GY := 186.0           # ground line in game pixels
+const VIEW_H := 180.0     # game pixels the screen is tall (more = the camera further back)
+const GROUND_K := 0.68    # the ground line, as a share of the screen height
 var BAND := 40.0          # walkable depth below the ground line
 var t := 0.0
 var arrows: Array = []
@@ -62,10 +64,14 @@ const VIS_GAP := 21.0    # drawn bodies (shield or arm in front) may touch but n
 var hills: Array = []
 var font: Font
 var revived := false
+## Match numbers for the Arena victory page (scripts/arena_win_page.gd), per side
+## "p"/"e": dmg dealt, potions used, crits, uses {action: count}; t0 = start time.
+var stats := {}
 var beams: Array = []  # loot shown as rarity-coloured light beams after a win
 var beam_t := 0.0
 var icon_cache := {}
 var vfx: Node2D           # pixel effects layer (scripts/vfx.gd)
+var spear: SpearThrow     # spearmen's thrown spears (Yahya, Dec 17)
 var cur_act := ""        # move being resolved, for effects
 var shake := 0.0          # screen shake strength in world pixels, decays every frame
 var cam_kick := 0.0       # extra camera zoom (0.06 = 6 % closer), decays every frame
@@ -88,8 +94,23 @@ const FOE_SPEED := 34.0
 const HERO_DMG := 0.5     # the hero hits far more often than a turn, so each hit is lighter
 const DEPTH_HIT := 11.0   # how far apart in depth two fighters can be and still hit
 const CD := {"strike": 0.45, "heavy": 1.3, "guard": 1.4, "skill": 3.0, "skill2": 4.0, "potion": 6.0, "slide": 1.2, "jump": 1.4}
-const JUMP_T := 0.9       # the whole jump, crouch to stand (Rig.JUMP_UP = take-off, touch-down)
+const JUMP_T := 1.15      # the whole jump, crouch to stand (Rig.JUMP_UP = take-off, touch-down)
 const JUMP_DIST := 40.0   # game pixels at scale 1 travelled through the air
+## Yahya (Dec 17): the jump clears the rooftops. Height at the top of the arc
+## in game pixels at scale 1; the fighter is lifted here (not inside the rig's
+## own little canvas, which would cut the jump off) and the camera rises too.
+const JUMP_WORLD := 38.0   # Yahya (Dec 17): a little lower than the first 48
+const JUMP_CAM := 0.95    # how much of the jump's height the camera rises with
+## Skills can be used in the air, one per jump: the fighter hangs up there
+## while it plays (at most AIR_HANG seconds), then drops.
+const AIR_SKILLS := ["heavy", "skill", "skill2", "m1", "m2"]
+const AIR_HANG := 0.35   # Yahya (Dec 17): the hero hung too long at 0.9
+## The opening shot (Yahya, Dec 17): the two fighters face each other, the
+## camera starts further back and moves in to its place before the fight.
+const OPEN_T := 1.8
+const OPEN_PULL := 0.24   # how much further back it starts (0.24 = 24 % more ground in view)
+var open_t := -100.0
+var cam_rise := 0.0       # world pixels the camera has risen with the hero's jump
 const AIR_ATK_T := 0.34   # an air attack's own animation (sword cut, or bow draw and loose)
 const SLIDE_T := 0.55     # the slide pose; the body travels for most of it
 const SLIDE_DIST := 64.0  # game pixels at scale 1
@@ -114,12 +135,18 @@ func _ready() -> void:
 	vfx = load("res://scripts/vfx.gd").new()
 	vfx.z_index = 3
 	add_child(vfx)
+	# thrown spears (scripts/spear_throw.gd), drawn over the fighters
+	spear = SpearThrow.new()
+	spear.b = self
+	spear.z_index = 3
+	add_child(spear)
 	# painted ground bursts and waves play over the fighters (cracks stay under)
 	gfx_front = Node2D.new()
 	gfx_front.z_index = 4
 	gfx_front.draw.connect(func():
 		_draw_gfx(gfx_front, false)
 		_draw_anims(gfx_front)
+		_draw_jump_streaks(gfx_front)
 		wounds.draw_front(gfx_front))
 	wounds = Wounds.new(self)
 	add_child(gfx_front)
@@ -403,6 +430,7 @@ func start(foe: Dictionary) -> void:
 	if p["trait"] == "sable":
 		p["leech"] = float(p["leech"]) + 8.0
 	e["intent"] = ai_pick(e)
+	stats = {"t0": t, "p": _stat0(), "e": _stat0()}
 	busy = false
 	over = false
 	autopilot = false
@@ -412,10 +440,13 @@ func start(foe: Dictionary) -> void:
 	shake = 0.0
 	cam_kick = 0.0
 	cam_actor = {}
+	cam_rise = 0.0
+	open_t = -100.0
 	win_beat = 0
 	Engine.time_scale = ts_base
 	beams = []
 	arrows.clear()
+	spear.reset()
 	sparks.clear()
 	gfx.clear()
 	anims.clear()
@@ -476,6 +507,8 @@ func start(foe: Dictionary) -> void:
 		else:
 			fight_at = t + 2.6
 			_arena_intro()
+	else:
+		_open_cam()
 	# each duel ground has its own wind, blowing one way or the other
 	Rig.wind = float(backdrop.get("wind", 0.2)) * (1.0 if randf() < 0.5 else -1.0)
 	queue_redraw()
@@ -540,11 +573,13 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 ## Screen size to game pixels, the ground line and how deep the walkable strip is.
 func _layout() -> void:
 	var vis := get_viewport().get_visible_rect().size
-	PS = clampf(round(minf(vis.x / 190.0, vis.y / 150.0)), 2.0, 5.0)
+	# Yahya (Dec 17): the camera stands a little further back, so the
+	# fighters are smaller next to the houses (180 game px tall, was 150)
+	PS = clampf(round(minf(vis.x / 190.0, vis.y / VIEW_H)), 2.0, 5.0)
 	VW = vis.x / PS
 	AW = VW * 3.0
 	VH = vis.y / PS
-	GY = roundf(VH * 0.62)
+	GY = roundf(VH * GROUND_K)
 	# the joystick and the buttons cover the bottom ~190 screen pixels
 	BAND = clampf(VH - GY - 190.0 / PS - 2.0, 14.0, 60.0)
 
@@ -594,6 +629,50 @@ func ai_pick(u: Dictionary) -> String:
 		return "guard"
 	return "strike"
 
+func _stat0() -> Dictionary:
+	return {"dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {}}
+
+## Count damage that side u dealt (u = the attacker's unit).
+func _tally(u: Dictionary, d: int, crit := false) -> void:
+	if d <= 0 or stats.is_empty():
+		return
+	var s: Dictionary = stats[String(u["side"])]
+	s["dmg"] = int(s["dmg"]) + d
+	if crit:
+		s["crits"] = int(s["crits"]) + 1
+	s["hits"] = int(s["hits"]) + 1
+
+## Count one use of an action (strike, heavy, guard, skill, skill2, m1, m2, slide, jump, potion).
+func _use(u: Dictionary, a: String) -> void:
+	if stats.is_empty():
+		return
+	if not stats.has("t1"):
+		stats["t1"] = t   # the duel time counts from the first action, not the intro
+	var key := a
+	if a == "m1" or a == "m2":
+		key = "mv:" + String(move_of(a).get("id", a))
+	var us: Dictionary = stats[String(u["side"])]["uses"]
+	us[key] = int(us.get(key, 0)) + 1
+	if a == "potion":
+		stats[String(u["side"])]["potions"] = int(stats[String(u["side"])]["potions"]) + 1
+
+## The duel's numbers for the result page: both sides, HP left and time.
+func match_stats() -> Dictionary:
+	var out := stats.duplicate(true)
+	if out.is_empty():
+		out = {"t0": t, "p": _stat0(), "e": _stat0()}
+	out["secs"] = maxf(0.0, t - float(out.get("t1", out["t0"])))
+	if arena_mode:
+		out["rounds"] = [wins_p, wins_e]
+	for sd in ["p", "e"]:
+		var u: Dictionary = p if sd == "p" else e
+		if not u.is_empty():
+			out[sd]["hp"] = maxi(0, int(u["hp"]))
+			out[sd]["max"] = int(u["max"])
+			out[sd]["name"] = String(u["name"])
+			out[sd]["cls"] = String(u["cls"])
+	return out
+
 func act_name(u: Dictionary, a: String) -> String:
 	if a == "m1" or a == "m2":
 		return String(move_of(a).get("n", "Move"))
@@ -613,9 +692,27 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if a == "throw":
+		return spear.can_act()
+	if spear.locked(a):
+		return false   # the spear is out of the hand (Yahya): spear moves wait
+	if a == "strike" and airborne() and not spear.armed(p):
+		return false
 	if a == "strike" and airborne():
 		# Strike in the air: one air attack per jump
-		return not over and p["hp"] > 0 and e["hp"] > 0 and float(p["jatk"]) < 0.0
+		return not over and p["hp"] > 0 and e["hp"] > 0 and float(p["jatk"]) < 0.0 and float(p.get("air_sk", -1.0)) < 0.0
+	if a in AIR_SKILLS and airborne():
+		# a skill in the air (Yahya): one per jump, not with an air strike
+		if over or p["hp"] <= 0 or e["hp"] <= 0 or bool(p.get("jsk", false)) or float(p["jatk"]) >= 0.0:
+			return false
+		if float(p["cool"].get(a, 0.0)) > t:
+			return false
+		if a == "skill2" and String(p.get("cls2", "")) == "":
+			return false
+		if a == "m1" or a == "m2":
+			var amv := move_of(a)
+			return not amv.is_empty() and int(p["en"]) >= int(amv["cost"])
+		return not COST.has(a) or int(p["en"]) >= int(COST[a])
 	if busy or over or p.is_empty() or p["hp"] <= 0 or e["hp"] <= 0:
 		return false
 	if float(p["cool"].get(a, 0.0)) > t:
@@ -756,6 +853,7 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 				tg["hp"] += gh
 				_float(tg, "+%d" % gh, Color("#8fe08a"), false)
 	var di := 0 if blocked else maxi(1, int(round(d)))
+	_tally(a, mini(di, maxi(0, int(tg["hp"]))), crit)
 	tg["hp"] = maxi(0, tg["hp"] - di)
 	if tg["hp"] <= 0 and float(tg.get("save", 0.0)) > 0.0 and not bool(tg.get("saved", true)):
 		# Last Stand (skill web): once a duel, stay up and heal
@@ -803,17 +901,20 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 					_float(tg, "Slowed", Color(Data.ELEM["ice"]["c"]), false)
 			"lightning":
 				var jolt := mini(tg["hp"], maxi(1, int(round(di * 0.3))))
+				_tally(a, jolt)
 				tg["hp"] -= jolt
 				_float(tg, "Shock %d" % jolt, Color(Data.ELEM["lightning"]["c"]), false)
 				_fx("bolt", tg)
 				if String(a["cls"]) == "shooters" and tg["hp"] > 0:
 					# a lightning arrow jumps: the bolt strikes a second time
 					var j2 := mini(tg["hp"], maxi(1, int(round(di * 0.2))))
+					_tally(a, j2)
 					tg["hp"] -= j2
 					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
 					_fx("bolt", tg, {}, "feet")
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
+		_tally(tg, th)
 		a["hp"] -= th
 		_float(a, "Thorns %d" % th, Color("#c58cff"), false)
 	return {"d": di, "crit": crit, "note": note}
@@ -923,6 +1024,10 @@ func _scroll_tick(delta: float, acting: bool) -> void:
 	var mid := (float(p["x"]) + float(e["x"])) * 0.5
 	if acting:
 		mid = lerpf(mid, float(cam_actor["x"]), 0.5)
+	elif float(p.get("lift", 0.0)) > 1.0:
+		# up in a jump: the camera goes with the hero
+		mid = lerpf(mid, float(p["x"]), 0.5)
+		acting = true
 	var want := clampf(mid - VW * 0.5, 0.0, AW - VW)
 	var k := 1.0 - exp(-delta * (5.0 if acting else 3.0))
 	scroll = lerpf(scroll, want, k)
@@ -945,6 +1050,7 @@ func _next_round(won: bool) -> void:
 	round_break = true
 	e["zones"] = []
 	e["st"] = "recover"
+	spear.reset()   # thrown spears are back in hand for the next round
 	await _wait(0.5)
 	_banner("ROUND WON" if won else "ROUND LOST", Color("#ffd24a") if won else Color("#ff6a5a"), 1.2)
 	_arena_pips()
@@ -1062,6 +1168,46 @@ func _vs_info(u: Dictionary, hero: bool) -> Dictionary:
 func _arena_pips() -> void:
 	_arena_layer().queue_redraw()
 
+## Yahya (Dec 17): the face always looks at the foe, the neck turning to aim
+## (up at a foe in the air, down from a jump); no aim while the fighter has
+## turned his back, is down, or the duel is over. The rig adds it on top of
+## the pose within a small range, so the head never leaves the collar.
+func _aim_head(u: Dictionary, other: Dictionary, s: Puppet, delta: float) -> void:
+	var rg = s.get("rig")
+	if rg == null:
+		return
+	var to := float(other["x"]) - float(u["x"])
+	var facing := absf(to) < 2.0 or signf(to) == signf(float(u["face"]))
+	var down := t - float(u.get("kd", -100.0)) < float(u.get("kd_d", 0.0))
+	var on: bool = facing and not down and int(u["hp"]) > 0 and int(other["hp"]) > 0 and not over
+	var sc := _sc()
+	# head heights: the ground spot minus the jump, eyes ~30 game px up at scale 1
+	var my := float(u["y"]) - float(u.get("lift", 0.0)) - 30.0 * sc
+	var oy := float(other["y"]) - float(other.get("lift", 0.0)) - 30.0 * sc
+	var want := atan2(oy - my, maxf(absf(to), 8.0 * sc))
+	var k := 1.0 - exp(-minf(delta, 0.05) * 9.0)
+	u["look"] = lerpf(float(u.get("look", 0.0)), want, k)
+	u["look_w"] = move_toward(float(u.get("look_w", 0.0)), 1.0 if on else 0.0, minf(delta, 0.05) * 5.0)
+	rg.set("look", float(u["look"]))
+	rg.set("look_w", float(u["look_w"]))
+
+## The opening shot: 1 - OPEN_PULL at its start, easing in to 1 (normal).
+func open_zoom() -> float:
+	var u := (t - open_t) / OPEN_T
+	if u >= 1.0 or u < 0.0:
+		return 1.0
+	var e2 := 1.0 - pow(1.0 - u, 3.0)   # quick at first, settling softly
+	return 1.0 - OPEN_PULL * (1.0 - e2)
+
+## Start the opening shot; the fighters wait until the camera has settled.
+func _open_cam() -> void:
+	open_t = t
+	cam_rise = 0.0
+	if not p.is_empty():
+		p["face"] = 1.0
+		e["face"] = -1.0
+	fight_at = maxf(fight_at, t + OPEN_T * 0.8)
+
 ## The VS intro: both names slide in from the sides, a big VS pops between.
 func _arena_intro() -> void:
 	var vsz := get_viewport().get_visible_rect().size
@@ -1088,6 +1234,7 @@ func _arena_intro() -> void:
 			if not active or not arena_mode:
 				return
 			fight_at = t + 1.3
+			_open_cam()
 			_banner("ROUND 1", Color("#fff1cf"), 0.35)
 			await get_tree().create_timer(0.5).timeout
 			if active and arena_mode and round_no == 1:
@@ -1318,6 +1465,13 @@ const FX_SHEETS := {
 	"bones": {"tex": preload("res://assets/art/fx/bone_burst.png"), "n": 8, "w": 60.0, "h": 60.0, "fps": 16.0, "k": 0.35},
 	# white-silver arc, tinted by the attacker's element or weapon effect
 	"slash": {"tex": preload("res://assets/art/fx/slash_arc.png"), "n": 6, "w": 104.0, "h": 78.0, "fps": 20.0, "k": 0.26},
+	# the jump (Yahya's Gemini sheets, Dec 17): take-off dust and wind lines
+	# and the landing shockwave sit on the ground line (ay); the rising
+	# streaks wrap the body (kx widens them so the body fits in their empty
+	# middle). Yahya dropped the crosshair-like air-skill flash.
+	"jump_up": {"tex": preload("res://assets/art/fx/jump_takeoff.png"), "n": 8, "w": 64.0, "h": 80.0, "fps": 16.0, "k": 0.5, "ay": 75.0},
+	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
+	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
 ## Blood splats left on the ground (6 painted variants, 66x50, ground line on
@@ -1382,6 +1536,34 @@ func _draw_splats() -> void:
 		draw_texture_rect_region(SPLAT_TEX, Rect2(-33.0, -25.0, 66.0, 50.0), Rect2(float(sp["f"]) * 66.0, 0.0, 66.0, 50.0), Color(1, 1, 1, a))
 	draw_set_transform(Vector2.ZERO)
 
+## Wind streaks rushing past the hero while he flies up in a jump (looping
+## Gemini sheet), fading out at the top of the arc, then flipped on the way
+## down so the air rushes up past him as he falls.
+func _draw_jump_streaks(ci: CanvasItem) -> void:
+	if p.is_empty():
+		return
+	var jk := (t - float(p.get("jump_t", -100.0))) / JUMP_T
+	if jk <= Rig.JUMP_UP.x or jk >= Rig.JUMP_UP.y:
+		return
+	var u := (jk - Rig.JUMP_UP.x) / (Rig.JUMP_UP.y - Rig.JUMP_UP.x)
+	# full on the way up, gone at the top; on the way down (Yahya) the same
+	# streaks come back upside down, so the air rushes UP past the falling body
+	var a := clampf((0.5 - u) / 0.2, 0.0, 1.0)
+	var down := u > 0.5
+	if down:
+		a = clampf((u - 0.56) / 0.12, 0.0, 1.0) * clampf((1.0 - u) / 0.08, 0.0, 1.0)
+	if a <= 0.0:
+		return
+	var sh: Dictionary = FX_SHEETS["jump_streaks"]
+	var w := float(sh["w"])
+	var h := float(sh["h"])
+	var k := _sc() * float(sh["k"])
+	var f := int(t * float(sh["fps"])) % int(sh["n"])
+	var c := Vector2(float(p["x"]), float(p["y"]) - float(p.get("lift", 0.0)) - 26.0 * _sc())
+	ci.draw_set_transform(c, 0.0, Vector2(k * float(sh["kx"]), -k if down else k))
+	ci.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h * 0.5, w, h), Rect2(f * w, 0.0, w, h), Color(1, 1, 1, 0.85 * a))
+	ci.draw_set_transform(Vector2.ZERO)
+
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
 		var sh: Dictionary = FX_SHEETS[a["id"]]
@@ -1391,7 +1573,7 @@ func _draw_anims(ci: CanvasItem) -> void:
 		var w := float(sh["w"])
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
-		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(a["fl"]), k))
+		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(sh.get("kx", 1.0)) * float(a["fl"]), k))
 		var ax := float(sh.get("ax", w * 0.5))
 		var ay := float(sh.get("ay", h * 0.5))
 		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
@@ -1563,6 +1745,27 @@ func _dir_to(a: Dictionary, b: Dictionary) -> float:
 func do_turn(act: String) -> void:
 	if not can_act(act):
 		return
+	_use(p, "strike" if act == "strike" and airborne() else act)
+	var air := act in AIR_SKILLS and airborne()
+	if air:
+		# hang in the air while the skill plays (_process holds the jump)
+		p["jsk"] = true
+		p["air_sk"] = t
+	await _do_act(act)
+	if air:
+		p["air_sk"] = -1.0
+		if t - float(p["jump_t"]) < JUMP_T:
+			busy = true   # still coming down: _jump lets go on landing
+
+func _do_act(act: String) -> void:
+	if act == "throw":
+		await spear.hero_press()
+		return
+	if act != "throw" and act != "potion" and act != "guard":
+		spear.fetching = false   # any other move stops the walk to the spear
+	if act == "strike" and not spear.armed(p):
+		await spear.bash(p, e)   # no spear: a shield bash
+		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
 		return
@@ -1706,7 +1909,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 			pa = _upos(a)
 			pt = _upos(tg)
 			var car := {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.22 - 0.08 * chg, "glow": chg}
-			arrows.append(car)
+			arrows.append(_own_shot(a, car))
 			Sfx.play("bow")
 			if chg >= 0.6:
 				_fx_at("beam", car["a"], {"pal": "jade", "dir": dir, "to": (car["b"] - car["a"]) / sc})
@@ -1729,7 +1932,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				ar["a"] = Vector2(tp.x, tp.y)
 				ar["orb"] = true
 				ar["d"] = 0.26
-			arrows.append(ar)
+			arrows.append(_own_shot(a, ar))
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -1745,6 +1948,8 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				a["lunge"] = t - SPEAR_T * 0.46
 			Sfx.play("swing_spear")
 			await _wait(SPEAR_T * 0.12)
+			if a["hp"] > 0:
+				_own_fx(a, "strike", "cast", _tip(a), dir)
 		else:
 			a["ld"] = 5.0 * sc
 			a["ldur"] = 0.34
@@ -1791,6 +1996,9 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 					_float(tg, "Group Strike" if c == "knight" else "Echo", Color("#ffd24a"), true)
 			var r := _dmg(a, tg, mi, ig)
 			dealt += r["d"]
+			if r["d"] > 0:
+				var hp3 := _upos(tg)
+				_own_fx(a, "strike", "hit", Vector2(hp3.x, hp3.y - 16.0 * hp3.z), dir)
 			if not cs.is_empty() and act == "heavy" and r["d"] > 0 and i == 0:
 				if c == "spears":
 					tg["pain"] = float(cs["v"])
@@ -2436,6 +2644,9 @@ func _clash_tick() -> void:
 func _separate() -> void:
 	if p.is_empty() or e.is_empty():
 		return
+	if spear.let_by():
+		side_sign = 0.0   # walking past the other to a thrown spear: let him by
+		return
 	var dx := float(e["x"]) - float(p["x"])
 	if absf(float(p["y"]) - float(e["y"])) >= DEPTH_HIT:
 		if absf(dx) > 0.5:
@@ -2650,6 +2861,8 @@ func _foe_tick(delta: float) -> void:
 		# down on one knee: no walking or new attacks until he is up
 		e["moving"] = false
 		return
+	if spear.foe_tick(delta):
+		return   # a foe spearman aiming, throwing, or after his thrown spear
 	if st == "wind":
 		if t - float(e["st_t"]) >= float(e["wind"]):
 			e["st"] = "strike"
@@ -2691,6 +2904,7 @@ func _foe_begin(a: String) -> void:
 	e["act"] = a
 	e["st_t"] = t
 	e["face"] = _dir_to(e, p)
+	_use(e, a)
 	_stance(e, a)
 	log_lines.append("%s: %s." % [e["name"], act_name(e, a)])
 	if _offensive(e, a):
@@ -2737,7 +2951,7 @@ func _foe_strike() -> void:
 			await _wait(0.34 * 0.25)
 			var pe := _upos(e)
 			var zc := _zone_centre(z)
-			arrows.append({"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18})
+			arrows.append(_own_shot(e, {"a": Vector2(pe.x + float(e["face"]) * 8 * pe.z, pe.y - 16 * pe.z), "b": Vector2(zc.x, zc.y - (14.0 * sc if hit else 0.0)), "t0": t, "d": 0.18}))
 			Sfx.play("bow")
 			await _wait(0.18)
 			hit = _in_zone(p, z)
@@ -2819,10 +3033,12 @@ func _status_tick() -> void:
 			u["dot_t"] = t
 			if int(u["bleed"]) > 0:
 				u["bleed"] = int(u["bleed"]) - 1
+				_tally(e if u["side"] == "p" else p, mini(int(u["bleed_d"]), maxi(0, int(u["hp"]))))
 				u["hp"] = maxi(0, u["hp"] - u["bleed_d"])
 				_float(u, "Bleed %d" % u["bleed_d"], Color("#ff5a5a"), false)
 			if int(u["burn"]) > 0 and u["hp"] > 0:
 				u["burn"] = int(u["burn"]) - 1
+				_tally(e if u["side"] == "p" else p, mini(int(u["burn_d"]), maxi(0, int(u["hp"]))))
 				u["hp"] = maxi(0, u["hp"] - u["burn_d"])
 				_float(u, "Burn %d" % u["burn_d"], Color(Data.ELEM["fire"]["c"]), false)
 			if u["hp"] <= 0 and u["dead"] < 0.0:
@@ -2877,15 +3093,21 @@ func _hero_tick(delta: float) -> void:
 			var kx := int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 			var ky := int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 			v = Vector2(kx, ky).limit_length(1.0)
+	if spear.fetching:
+		# walking to the thrown spear by himself; the stick takes over at once
+		if v.length() > 0.05 and not autopilot:
+			spear.fetching = false
+		else:
+			v = spear.fetch_vec()
 	p["moving"] = false
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
 		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p)
-		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * 0.75 * delta)
+		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * (1.0 if spear.fetching else 0.75) * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
-		if absf(np.x - float(e["x"])) < 13.0 * sc and absf(np.y - float(e["y"])) < DEPTH_HIT and e["hp"] > 0:
+		if absf(np.x - float(e["x"])) < 13.0 * sc and absf(np.y - float(e["y"])) < DEPTH_HIT and e["hp"] > 0 and not (spear.fetching and spear.passing):
 			np.x = float(p["x"])
 		np = _clamp_pos(np)
 		p["moving"] = np.distance_to(Vector2(float(p["x"]), float(p["y"]))) > 0.05
@@ -2897,6 +3119,8 @@ func _hero_tick(delta: float) -> void:
 		Sfx.play("step")
 	if not busy:
 		p["face"] = _dir_to(p, e)
+		if spear.fetching and p["moving"] and absf(v.x) > 0.1:
+			p["face"] = signf(v.x)   # face the way he walks to the spear
 
 ## The slide: a fast low dash along the ground (the way the stick points,
 ## else away from the foe) that passes under blows for most of its length.
@@ -2930,7 +3154,7 @@ func _slide_shot() -> void:
 	await _wait(0.34 * 0.6)
 	var pa := _upos(p)
 	var pt := _upos(e)
-	arrows.append({"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+	arrows.append(_own_shot(p, {"a": Vector2(pa.x + dir * 8 * pa.z, pa.y - 16 * pa.z), "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2}))
 	Sfx.play("bow")
 	await _wait(0.2)
 	if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 6.0:
@@ -2954,6 +3178,8 @@ func _jump() -> void:
 	p["face"] = go
 	p["jump_t"] = t
 	p["jatk"] = -100.0
+	p["jsk"] = false
+	p["air_sk"] = -1.0
 	p["inv_until"] = t + JUMP_T * Rig.JUMP_UP.y
 	Sfx.play("dodge")
 	await _wait(JUMP_T * Rig.JUMP_UP.x)
@@ -2962,6 +3188,7 @@ func _jump() -> void:
 		return
 	_dust(p, 1.0, 5)
 	_dust(p, -1.0, 5)
+	_anim("jump_up", Vector2(float(p["x"]), float(p["y"])), go)
 	# through the air; over the foe is allowed, landing inside him is not
 	var ex := float(e["x"])
 	var tx := float(p["x"]) + go * JUMP_DIST * sc
@@ -2982,11 +3209,15 @@ func _jump() -> void:
 			_air_hit()
 		if not landed and jk >= Rig.JUMP_UP.y:
 			landed = true
+			_anim("jump_land", Vector2(float(p["x"]), float(p["y"])), 1.0 if randf() < 0.5 else -1.0)
 			Sfx.play("drop")
 			_dust(p, 1.0, 5)
 			_dust(p, -1.0, 5)
 			shake = maxf(shake, 2.0)
-		if jk >= 1.0 and (ja < 0.0 or hit_done):
+		if float(p.get("air_sk", -1.0)) >= 0.0:
+			# a skill is playing up there: stay safe until it is done
+			p["inv_until"] = maxf(float(p["inv_until"]), t + 0.1)
+		elif jk >= 1.0 and (ja < 0.0 or hit_done):
 			break
 		if over or p["hp"] <= 0:
 			break
@@ -3021,7 +3252,7 @@ func _air_hit() -> void:
 		p["face"] = dir
 		var from := _tip(p)
 		var pt := _upos(e)
-		arrows.append({"a": from, "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2})
+		arrows.append(_own_shot(p, {"a": from, "b": Vector2(pt.x, pt.y - 14 * pt.z), "t0": t, "d": 0.2}))
 		Sfx.play("bow")
 		await _wait(0.2)
 		if e["hp"] > 0 and p["hp"] > 0 and absf(float(e["y"]) - float(p["y"])) <= DEPTH_HIT + 8.0:
@@ -3412,6 +3643,9 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	_layout()
+	if not p.is_empty() and float(p.get("air_sk", -1.0)) >= 0.0 and t - float(p["air_sk"]) < AIR_HANG:
+		# a skill used in the air: the jump holds where it is while it plays
+		p["jump_t"] = float(p["jump_t"]) + delta
 	# low life: a heavy heartbeat
 	if not over and not p.is_empty() and p["hp"] > 0 and float(p["hp"]) < float(p["max"]) * 0.25 and t >= beat_t:
 		beat_t = t + 1.1
@@ -3429,10 +3663,21 @@ func _process(delta: float) -> void:
 		cam_focus = cam_focus.lerp(want, 0.15) if cam_kick > 0.03 else want
 		cam_kick = maxf(cam_kick, 0.12)
 	_scroll_tick(delta, acting)
-	cam.zoom = Vector2(PS, PS) * (1.0 + cam_kick)
-	# zoom about cam_focus with the top-left anchor at the scroll position
+	var oz := open_zoom()
+	var z := (1.0 + cam_kick) * oz
+	var focus := cam_focus
+	if oz < 1.0 and not p.is_empty():
+		# the opening shot stands back from the middle of the two fighters,
+		# its top edge held so the sky never runs out
+		focus = Vector2((float(p["x"]) + float(e["x"])) * 0.5, 0.0)
+	cam.zoom = Vector2(PS, PS) * z
+	# zoom about the focus with the top-left anchor at the scroll position
 	var base := Vector2(scroll, 0.0)
-	cam.position = base + (cam_focus - base) * (1.0 - 1.0 / (1.0 + cam_kick))
+	cam.position = base + (focus - base) * (1.0 - 1.0 / z)
+	# the camera rises with the hero's jump (Yahya) and comes down with him
+	var rise := float(p.get("lift", 0.0)) * JUMP_CAM if not p.is_empty() else 0.0
+	cam_rise = lerpf(cam_rise, rise, 1.0 - exp(-minf(delta, 0.05) * 20.0))
+	cam.position.y -= roundf(cam_rise)
 	shake = maxf(0.0, shake - delta * 30.0)
 	var sk := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.3 else Vector2.ZERO
 	if p.is_empty():
@@ -3462,6 +3707,7 @@ func _process(delta: float) -> void:
 		e["moving"] = false
 	_move_tick()
 	_separate()
+	spear.tick(delta)
 	for pair in [[p, spr_p], [e, spr_e]]:
 		var u: Dictionary = pair[0]
 		var s: Puppet = pair[1]
@@ -3501,6 +3747,14 @@ func _process(delta: float) -> void:
 				mk = -1.0
 		if u["side"] == "p":
 			_weapon_tick()
+		# the jump lifts the whole fighter (high over the roofs, Yahya)
+		var jt := t - float(u.get("jump_t", -100.0))
+		var jl := 0.0
+		if jt >= 0.0 and jt < JUMP_T and u["hp"] > 0:
+			jl = Rig.jump_lift(jt / JUMP_T) / Rig.JUMP_H * JUMP_WORLD * sc
+		u["lift"] = jl
+		dy -= jl
+		_aim_head(u, other, s, delta)
 		# puppet animation: what is this unit doing right now?
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:
@@ -3518,9 +3772,8 @@ func _process(delta: float) -> void:
 			var rg = s.get("rig")
 			if rg != null:
 				rg.set("jump_atk", (t - ja) / AIR_ATK_T if ja >= 0.0 and t - ja < AIR_ATK_T else -1.0)
+				rg.set("jump_out", true)   # battle lifts the fighter itself (jl above)
 			s.pose("jump", jk, t)
-			if not s.has_rig():
-				dy -= Rig.jump_lift(jk) / Rig.JUMP_H * 14.0 * sc
 		elif t - float(u["slide_t"]) < SLIDE_T:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
@@ -3596,10 +3849,25 @@ func _draw() -> void:
 	var w := ceilf(VW) + 1
 	var h := ceilf(VH) + 1
 	var gy := GY
+	# what the camera sees right now: more than one screen while it stands
+	# back (opening shot) or rises with a jump
+	var vz := maxf(0.01, cam.zoom.y / PS)
+	var vtop := minf(0.0, floorf(cam.position.y) - 4.0) if cam.position.y < -0.5 else 0.0
+	var vbot := maxf(h, ceilf(cam.position.y + VH / vz) + 4.0)
+	Backdrops.view_top = vtop
+	if vtop < 0.0:
+		# above the picture: its sky colour, a little deeper higher up
+		# (painted backdrops draw their own sky on up, Backdrops._sky_above)
+		var sky: Color = Backdrops.sky_top(backdrop) if not backdrop.is_empty() and not e.get("boss", false) else Color("#1b1620")
+		var x0 := floorf(cam.position.x) - 8.0
+		var ww := VW / vz + 16.0
+		draw_polygon(PackedVector2Array([Vector2(x0, vtop), Vector2(x0 + ww, vtop), Vector2(x0 + ww, 1.0), Vector2(x0, 1.0)]),
+			PackedColorArray([sky.darkened(0.18), sky.darkened(0.18), sky, sky]))
 	# a painted backdrop lives in world space: layers at their own depth,
 	# flickering lights, weather and birds (Backdrops.draw_world)
 	if not e.get("boss", false) and not backdrop.is_empty():
-		Backdrops.draw_world(self, backdrop, w, h, gy, t, scroll)
+		Backdrops.draw_world(self, backdrop, w, vbot, gy, t, scroll)
+		Backdrops.view_top = 0.0
 	else:
 		# the backdrop repeats across the wide arena, every other copy mirrored so
 		# the seams match
@@ -3719,6 +3987,8 @@ func _draw_shadow(u: Dictionary, pos: Vector3) -> void:
 	draw_circle(Vector2.ZERO, 7.0 * sc, Color(0, 0, 0, 0.3))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+const HERO_RING := false   # the gold ring under the hero in battle
+
 func _draw_units() -> void:
 	# shadows and guard rings
 	for u in [p, e]:
@@ -3726,8 +3996,8 @@ func _draw_units() -> void:
 		var sc := pos.z
 		var f := float(u["face"])
 		_draw_shadow(u, pos)
-		if u["side"] == "p" and u["hp"] > 0:
-			# a small gold ring under the hero so you always find yourself
+		if HERO_RING and u["side"] == "p" and u["hp"] > 0:
+			# a small gold ring under the hero so you always find yourself (off: Yahya, Dec 17)
 			draw_set_transform(Vector2(pos.x, pos.y), 0.0, Vector2(1.0, 0.35))
 			draw_arc(Vector2.ZERO, 8.0 * sc, 0.0, TAU, 32, Color(1.0, 0.82, 0.3, 0.55), 2.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -3809,7 +4079,7 @@ func _draw_arrow(ar: Dictionary) -> void:
 	# Yahya's arrow drawn in 8 directions: pick the nearest, so the pixels stay crisp
 	var ang := tg.angle()
 	var idx := posmod(int(roundf(ang / (PI / 4.0))), 8)
-	var tx := _arrow_tex(idx)
+	var tx := _arrow_tex(idx, String(ar.get("own", "")))
 	if tx != null:
 		var c := q - tg * ARROW_LEN * 0.5
 		var rest := 0.0
@@ -3829,18 +4099,63 @@ func _draw_arrow(ar: Dictionary) -> void:
 const ARROW_LEN := 11.0   # tip to nock, in field pixels
 const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
 var _arrow_texs: Array = []
+var _own_arrow_texs := {}   # rig id -> its own 8 arrows (assets/art/fx/chars/<id>/arrow_<k>.png)
 
-func _arrow_tex(i: int) -> Texture2D:
+func _arrow_tex(i: int, own := "") -> Texture2D:
+	if own != "":
+		if not _own_arrow_texs.has(own):
+			var l := []
+			for k in 8:
+				var op := "%s/%s/arrow_%d.png" % [SkillFx.DIR, own, k]
+				l.append(load(op) if ResourceLoader.exists(op) else null)
+			_own_arrow_texs[own] = l
+		if _own_arrow_texs[own][i] != null:
+			return _own_arrow_texs[own][i]
 	if _arrow_texs.is_empty():
 		for k in 8:
 			var path := "res://assets/art/fx/arrow_%d.png" % k
 			_arrow_texs.append(load(path) if ResourceLoader.exists(path) else null)
 	return _arrow_texs[i]
 
+## A character with arrows of their own (Antarah, Dec 17): the arrow flies with
+## their picture, and their "shot" effects (skill_fx_edits.gd) burst at the bow
+## as it leaves and where it lands. Works for the hero and for a foe.
+func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return ar
+	var rid := String(sp.rig.rig_id)
+	if rid == "":
+		return ar
+	if ResourceLoader.exists("%s/%s/arrow_0.png" % [SkillFx.DIR, rid]):
+		ar["own"] = rid
+	var dir := signf(float((ar["b"] as Vector2).x - (ar["a"] as Vector2).x))
+	var c := SkillFx.slot(rid, "shot", "cast")
+	if not c.is_empty():
+		SkillFx.play(self, c, ar["a"], _sc(), dir if dir != 0.0 else 1.0, 4)
+	var h := SkillFx.slot(rid, "shot", "hit")
+	if not h.is_empty():
+		get_tree().create_timer(float(ar.get("d", 0.2))).timeout.connect(func():
+			if is_inside_tree():
+				SkillFx.play(self, h, ar["b"], _sc(), dir if dir != 0.0 else 1.0, 4))
+	return ar
+
+## A character's own effect for every plain blow (Pelias, Dec 17): the "strike" slot
+## of skill_fx_edits.gd ("cast" at the weapon tip as the blow lands, "hit" on the foe).
+## Keyed by the rig, so it works for the hero and for a foe.
+func _own_fx(u: Dictionary, move: String, slot: String, pos: Vector2, dir: float) -> void:
+	var sp: Puppet = spr_p if String(u.get("side", "")) == "p" else spr_e
+	if sp == null or sp.get("rig") == null:
+		return
+	var d := SkillFx.slot(String(sp.rig.rig_id), move, slot)
+	if not d.is_empty():
+		SkillFx.play(self, d, pos, _sc(), dir if dir != 0.0 else 1.0, 4)
+
 ## Rewarded-ad revive after a defeat: back on your feet with half health.
 func revive() -> void:
 	revived = true
 	over = false
+	spear.reset()
 	p["hp"] = int(round(p["max"] * 0.5))
 	p["dead"] = -1.0
 	p["en"] = maxi(int(p["en"]), 2)

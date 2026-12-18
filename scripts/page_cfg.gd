@@ -26,7 +26,7 @@ const PARTS := {
 		["wait", "\"Come back tomorrow\" line", "text"],
 		["quests_title", "\"Daily Quests\" title", "title"],
 		["quest_rows", "Quest rows", "row"],
-		["bonus", "Bonus gem line", "text"],
+		["bonus", "Bonus rune line", "text"],
 		["gold_title", "\"Free Gold\" title", "title"],
 		["ad_row", "Watch-ad gold row", "row"],
 		["watch", "Watch button", "btn"],

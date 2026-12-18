@@ -1069,6 +1069,27 @@ const T := {
 			"cape"
 		]
 	},
+	"foe_antarah_ibn_shaddad": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "shooters",
+			"role": "hero"
+		}
+	},
+	"foe_yi_seong_gye": {
+		"_game": {
+			"civ": "korea",
+			"cls": "shooters",
+			"role": "hero"
+		}
+	},
+	"foe_pelias": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,
@@ -11944,6 +11965,16 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_master_wenwu": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Master Wenwu",
+			"role": "hero",
+			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
+			"t": "The Unseen Tide"
 		}
 	}
 }

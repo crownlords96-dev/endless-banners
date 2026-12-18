@@ -30,10 +30,12 @@ var editing := false         # layout editor: drag controls instead of using the
 var drag_key := ""           # control being moved in the editor
 var drag_id := -2
 var only: Array = []         # tutorial: when set, only these controls (and the menu) are shown and work
+var aim_from := {}           # touch index -> where the finger came down on Throw
+var aim_dy := 0.0            # how far the finger holding Throw has been dragged (up < 0)
 
 const DEMO := {"cls": "knight", "cls2": "spears", "en": 5, "moves": ["storm_lance", "thunder_fan"]}
 
-const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump"}
+const NAMES := {"strike": "Strike", "heavy": "Heavy", "guard": "Guard", "potion": "Potion", "retreat": "Retreat", "slide": "Slide", "jump": "Jump", "throw": "Throw"}
 
 func _ready() -> void:
 	font = load("res://assets/fonts/pixelify.woff2")
@@ -120,6 +122,11 @@ func buttons() -> Array:
 	if _has_jump():
 		var ja := deg_to_rad(165.0 if wide else 168.0)
 		list.append({"a": "jump", "c": _place("jump", c + Vector2(cos(ja), sin(ja)) * (210.0 if wide else 172.0) * k), "r": 26.0 * k})
+	# the spear throw (spearmen only): above the ring, between the moves and Skill.
+	# The same button turns into Fetch / Pick Up while the spear is out.
+	if String(p.get("cls", "")) == "spears" or (editing and Data.S != null and String(Data.S.get("cls", "")) == "spears"):
+		var ta := deg_to_rad(283.0 if wide else 287.0)
+		list.append({"a": "throw", "c": _place("throw", c + Vector2(cos(ta), sin(ta)) * (206.0 if wide else 196.0) * k), "r": 27.0 * k})
 	var st := stick_pos() if not bool(Data.ctrl.get("swap", false)) else Vector2(vs.x - stick_pos().x, stick_pos().y)
 	var pot := Vector2(st.x + 100.0 * k, vs.y - 38.0 * k) if wide else Vector2(minf(92.0 * k, vs.x * 0.23) + 74.0 * k, vs.y - 40.0 * k)
 	list.append({"a": "potion", "c": _place("potion", pot), "r": 25.0 * k})
@@ -154,6 +161,9 @@ func _icon_for(a: String) -> Texture2D:
 		path = "res://assets/icons/pause.png"
 	elif a == "jump":
 		path = "res://assets/art/moves/jump.png"
+	elif a == "throw":
+		# Yahya's Gemini button pictures per state (drawn whole in _draw_button)
+		path = "res://assets/art/buttons/pad_%s.png" % _throw_art()
 	elif a == "m1" or a == "m2":
 		path = "res://assets/art/moves/%s.png" % _move_id(a)
 	if not icons.has(path):
@@ -183,7 +193,16 @@ func _label(a: String) -> String:
 		return Data.CL[String(p.get("cls2", p["cls"]))]["sk"]
 	if a == "potion":
 		return "x%d" % int(Data.S["potions"])
+	if a == "throw" and not editing and battle != null:
+		return String(battle.get("spear").call("label"))
 	return NAMES.get(a, a)
+
+## Which picture the Throw button wears: throw, fetch or pickup.
+func _throw_art() -> String:
+	if editing or battle == null or battle.get("spear") == null:
+		return "throw"
+	var m := String(battle.get("spear").call("mode"))
+	return "pickup" if m == "pick" else ("fetch" if m == "fetch" else "throw")
 
 func _ready_to(a: String) -> bool:
 	if editing:
@@ -225,6 +244,9 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 	for b in buttons():
 		if pos.distance_to(b["c"]) <= float(b["r"]) + 8.0:
 			held[id] = String(b["a"])
+			if String(b["a"]) == "throw":
+				aim_from[id] = pos
+				aim_dy = 0.0
 			press(String(b["a"]))
 			get_viewport().set_input_as_handled()
 			return
@@ -237,6 +259,10 @@ func _drag(id: int, pos: Vector2) -> void:
 		return
 	if id == stick_id:
 		_set_knob(pos)
+		get_viewport().set_input_as_handled()
+	elif String(held.get(id, "")) == "throw" and aim_from.has(id):
+		# drag up or down on Throw to aim higher or lower
+		aim_dy = pos.y - (aim_from[id] as Vector2).y
 		get_viewport().set_input_as_handled()
 
 ## Editor: grab the control under the finger, move it while dragging, keep it on release.
@@ -275,7 +301,7 @@ func _release() -> void:
 func is_held(a: String) -> bool:
 	if a in held.values():
 		return true
-	var keys := {"heavy": KEY_2}
+	var keys := {"heavy": KEY_2, "throw": KEY_T}
 	return keys.has(a) and Input.is_physical_key_pressed(keys[a])
 
 func press(a: String) -> void:
@@ -393,6 +419,9 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 			combo = not (battle.call("combo_for", "skill" if act == "skill2" else act) as Dictionary).is_empty()
 	var alpha := dim * (1.0 if ok else 0.6)
 	var big := act == "strike"
+	if act == "throw":
+		_draw_throw(c, r, dim, ok)
+		return
 	if act == "retreat":
 		# Yahya's gold pause coin is the whole button, no medallion around it
 		var ptex := _icon_for(act)
@@ -414,7 +443,7 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		draw_texture_rect(art, Rect2(c - Vector2(aw, ah) * 0.5, Vector2(aw, ah)), false, tint)
 	else:
 		_draw_face(act, c, r, ok, alpha, big)
-	_draw_after(act, c, r, ok, alpha, combo)
+	_draw_after(act, c, r, ok, alpha, combo, dim)
 
 ## Yahya's Gemini button pictures for the pad (assets/art/buttons/pad_<action>.png).
 var _arts := {}
@@ -468,7 +497,7 @@ func _draw_face(act: String, c: Vector2, r: float, ok: bool, alpha: float, big: 
 	draw_circle(Vector2.ZERO, r * 0.38, Color(1, 1, 1, 0.13 * alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, combo: bool) -> void:
+func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, combo: bool, dim: float) -> void:
 	# cooldown sweep
 	if act != "retreat" and not editing:
 		var cf := float(battle.call("cool_frac", act))
@@ -488,6 +517,11 @@ func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, comb
 		_gem(c + Vector2((i - (cost - 1) * 0.5) * 9.0, -r + 1.0), 4.0, en > i, alpha)
 	if combo:
 		_text(c + Vector2(r * 0.35, -r * 0.45), "★", 18, Color("#ffd24a"), alpha, -1, HORIZONTAL_ALIGNMENT_LEFT)
+	if not editing and battle != null and battle.get("spear") != null and bool(battle.get("spear").call("locked", act)):
+		# the spear is out of the hand: spear moves are locked until it is back
+		var ls := r * 1.05
+		draw_circle(c, r - 5.0, Color(0.05, 0.03, 0.02, 0.45 * dim))
+		draw_texture_rect(LOCK, Rect2(c - Vector2(ls, ls) * 0.5, Vector2(ls, ls)), false, Color(1, 1, 1, dim))
 	if act == "retreat":
 		return
 	if act == "potion":
@@ -495,3 +529,97 @@ func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, comb
 		var pn := 3 if editing or Data.S == null else int(Data.S["potions"])
 		_text(c + Vector2(r * 0.05, r * 0.95), str(pn), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
 		return
+
+const LOCK := preload("res://assets/art/ui/lock_closed.png")
+var _big := {}
+
+## A picture at its own size (Yahya's Gemini button art is drawn whole, not shrunk to an icon).
+func _art(path: String) -> Texture2D:
+	if not _big.has(path):
+		_big[path] = load(path) if ResourceLoader.exists(path) else null
+	return _big[path]
+
+## The spear button (scripts/spear_throw.gd): Throw, then Fetch / Pick Up while
+## the spear is out. Pick Up glows behind to catch the eye (Yahya); while Throw
+## is held a ring round it fills with the power.
+func _draw_throw(c: Vector2, r: float, dim: float, ok: bool) -> void:
+	var sp = null if editing or battle == null else battle.get("spear")
+	var m := "throw" if sp == null else String(sp.call("mode"))
+	var alpha := dim * (1.0 if ok else 0.6)
+	var tm := Time.get_ticks_msec() / 1000.0
+	if m == "pick":
+		var pulse := 0.5 + 0.5 * sin(tm * 7.0)
+		var glow := _art("res://assets/art/fx/spear_throw/pickup_glow.png")
+		if glow != null:
+			var gs := r * (3.9 + 0.3 * pulse)
+			draw_set_transform(c, tm * 0.8)
+			draw_texture_rect(glow, Rect2(-gs * 0.5, -gs * 0.5, gs, gs), false, Color(1, 1, 1, 0.75 + 0.25 * pulse))
+			draw_set_transform(Vector2.ZERO)
+		else:
+			# light rays turning behind the button
+			for i in 12:
+				var a := tm * 0.9 + TAU * i / 12.0
+				var d := Vector2(cos(a), sin(a))
+				var sd := d.orthogonal() * r * 0.16
+				draw_colored_polygon(PackedVector2Array([c + d * r * 0.8 + sd, c + d * r * (1.55 + 0.2 * pulse), c + d * r * 0.8 - sd]), Color(1.0, 0.84, 0.3, 0.35 * dim))
+			draw_circle(c, r + 5.0 + 3.0 * pulse, Color(1.0, 0.86, 0.35, (0.22 + 0.2 * pulse) * dim))
+	var art := _art("res://assets/art/buttons/pad_%s.png" % _throw_art())
+	if art != null:
+		# the Pick Up picture has spikes around its ring, so it is drawn bigger to keep the same ring size
+		var s2 := r * (2.75 if m == "pick" else 2.3)
+		draw_texture_rect(art, Rect2(c - Vector2(s2, s2) * 0.5, Vector2(s2, s2)), false, Color(1, 1, 1, alpha))
+	else:
+		draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
+		_rim(c, r, alpha)
+		var edge := Color(0.3, 0.14, 0.04) if m != "pick" else Color(0.42, 0.26, 0.04)
+		var mid := Color(0.78, 0.5, 0.16) if m != "pick" else Color(0.98, 0.78, 0.3)
+		if m == "fetch":
+			edge = Color(0.1, 0.2, 0.26)
+			mid = Color(0.3, 0.6, 0.7)
+		if not ok:
+			edge = edge.lerp(Color(0.12, 0.1, 0.09), 0.6)
+			mid = mid.lerp(Color(0.25, 0.22, 0.2), 0.6)
+		_fill(c, r - 6.0, Color(edge, alpha), Color(mid, alpha))
+		_spear_icon(c, r, m, alpha)
+		draw_set_transform(c + Vector2(-r * 0.3, -r * 0.42), -0.5, Vector2(1.0, 0.45))
+		draw_circle(Vector2.ZERO, r * 0.38, Color(1, 1, 1, 0.13 * alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if sp != null and bool(sp.get("aiming")):
+		var pw := float(sp.get("aim_pow"))
+		draw_arc(c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * pw, 40, Color(0, 0, 0, 0.45 * dim), 7.0)
+		draw_arc(c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * pw, 40, Color(1.0, 0.85 - 0.45 * pw, 0.3, dim), 4.0)
+		# the aim, as a small arrow over the button (drag up / down)
+		var an := deg_to_rad(float(sp.get("aim_ang")))
+		var f := float(battle.get("p").get("face", 1.0))
+		var dv := Vector2(cos(an) * f, -sin(an))
+		draw_line(c, c + dv * (r + 16.0), Color(1, 0.95, 0.7, 0.85 * dim), 2.0)
+	if sp != null and bool(sp.get("fetching")):
+		draw_arc(c, r + 4.0, tm * 4.0, tm * 4.0 + PI * 1.2, 24, Color(0.6, 0.95, 1.0, 0.8 * dim), 3.0)
+
+## Drawn stand-in icons until Yahya's button pictures are in.
+func _spear_icon(c: Vector2, r: float, m: String, a: float) -> void:
+	var gold := Color(1.0, 0.92, 0.7, a)
+	var dk := Color(0.2, 0.1, 0.03, a)
+	var d := Vector2(1, -1).normalized()
+	var p0 := c - d * r * 0.55
+	var p1 := c + d * r * 0.55
+	if m == "pick":
+		d = Vector2(0, -1)
+		p0 = c + Vector2(r * 0.15, r * 0.55)
+		p1 = c + Vector2(r * 0.15, -r * 0.55)
+	draw_line(p0 + Vector2(1, 1), p1 + Vector2(1, 1), dk, 4.0)
+	draw_line(p0, p1, gold, 3.0)
+	var sd := d.orthogonal()
+	draw_colored_polygon(PackedVector2Array([p1 + d * 6.0, p1 - d * 3.0 + sd * 5.0, p1 - d * 3.0 - sd * 5.0]), gold)
+	if m == "throw":
+		for i in 3:
+			var o := -d * (6.0 + i * 5.0) + d.orthogonal() * 8.0
+			draw_line(c + o, c + o - d * 6.0, Color(1, 1, 1, 0.5 * a), 1.5)
+	elif m == "fetch":
+		# an arrow under it: go to it
+		var y := c.y + r * 0.42
+		draw_line(Vector2(c.x - r * 0.45, y), Vector2(c.x + r * 0.35, y), gold, 2.5)
+		draw_colored_polygon(PackedVector2Array([Vector2(c.x + r * 0.5, y), Vector2(c.x + r * 0.3, y - 5.0), Vector2(c.x + r * 0.3, y + 5.0)]), gold)
+	elif m == "pick":
+		# a hand-shaped cup closing on the shaft
+		draw_arc(c + Vector2(-r * 0.05, r * 0.05), r * 0.3, PI * 0.5, PI * 1.5, 12, gold, 3.0)
