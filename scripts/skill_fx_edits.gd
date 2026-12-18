@@ -178,5 +178,351 @@ const F := {
 				"y": 6.0
 			}
 		}
+	},
+	"foe_antarah_ibn_shaddad": {
+		"shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 4.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"piercing_arrow": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"eagle_shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_antarah_ibn_shaddad/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		}
+	},
+	"foe_yi_seong_gye": {
+		"shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 30.0,
+				"x": 4.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"piercing_arrow": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
+				"n": 8,
+				"fps": 14,
+				"size": 26.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		},
+		"eagle_shot": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_cast.png",
+				"n": 8,
+				"fps": 18,
+				"size": 52.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/shot_hit.png",
+				"n": 8,
+				"fps": 18,
+				"size": 56.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_yi_seong_gye/aura_ring.png",
+				"n": 8,
+				"fps": 14,
+				"size": 26.0,
+				"x": 0.0,
+				"y": 4.0
+			},
+			"rep": false
+		}
+	},
+	"foe_pelias": {
+		"strike": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_trail.png",
+				"n": 8,
+				"fps": 22,
+				"size": 30.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 20,
+				"size": 34.0,
+				"x": 0.0,
+				"y": 0.0
+			}
+		},
+		"sunbolt_sweep": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_trail.png",
+				"n": 8,
+				"fps": 18,
+				"size": 44.0,
+				"x": 12.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"cyclone_twirl": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_ring.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 13.0
+			},
+			"rep": false
+		},
+		"thunder_pike": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_trail.png",
+				"n": 8,
+				"fps": 18,
+				"size": 44.0,
+				"x": 12.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"charging_thrust": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_trail.png",
+				"n": 8,
+				"fps": 18,
+				"size": 44.0,
+				"x": 12.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"rep": false
+		},
+		"heavens_spear": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_ring.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 13.0
+			},
+			"rep": false
+		},
+		"sky_plunge": {
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_burst.png",
+				"n": 8,
+				"fps": 18,
+				"size": 54.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_pelias/solar_ring.png",
+				"n": 8,
+				"fps": 16,
+				"size": 40.0,
+				"x": 0.0,
+				"y": 13.0
+			},
+			"rep": false
+		}
+	},
+	"foe_master_wenwu": {
+		"crescent_tide": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		},
+		"rising_fang": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		},
+		"heaven_splitter": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		}
 	}
 }

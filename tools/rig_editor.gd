@@ -6,7 +6,9 @@
 extends Node2D
 
 const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "parry"]
+## names shown in the Animation list (the saved key stays the same)
+const ANIM_LABEL := {"parry": "guard (parry / shield)"}
 ## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
@@ -51,6 +53,10 @@ var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
 var save_btn := Button.new()
 var rpanel: PanelContainer
+## the side panels scroll (Yahya, Dec 17: the left list ran off the bottom of the window)
+var lpanel: PanelContainer
+var lscroll := ScrollContainer.new()
+var rscroll := ScrollContainer.new()
 var ground := Line2D.new()
 var cam_zoom := 1.0
 var cam_pan := Vector2.ZERO
@@ -74,11 +80,16 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
+	lpanel = panel
 	panel.position = Vector2(8, 8)
 	ui.add_child(panel)
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lscroll.custom_minimum_size = Vector2(216, WIN.y - 16)
+	panel.add_child(lscroll)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(200, 0)
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.add_child(box)
 	_lbl(box, "Character")
 	var ids: Array = RigData.RIGS.keys()
 	ids.sort()
@@ -225,14 +236,16 @@ func _ready() -> void:
 	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
-		anim_pick.add_item(a)
+		anim_pick.add_item(String(ANIM_LABEL.get(a, a)))
 	anim_pick.select(ANIMS.find(anim))
 	anim_pick.item_selected.connect(func(i):
 		if _blocked():
-			_pick_text(anim_pick, anim)
+			_pick_text(anim_pick, String(ANIM_LABEL.get(anim, anim)))
 		else:
 			anim = ANIMS[i]
-			frame = 0)
+			frame = 0
+			if anim == "parry":
+				_guard_start())
 	box.add_child(anim_pick)
 	only_anim.text = "Per frame (untick: change all frames)"
 	only_anim.button_pressed = true
@@ -264,9 +277,13 @@ func _ready() -> void:
 	rpanel = PanelContainer.new()
 	rpanel.position = Vector2(WIN.x - 238, 8)
 	ui.add_child(rpanel)
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rscroll.custom_minimum_size = Vector2(230, WIN.y - 16)
+	rpanel.add_child(rscroll)
 	var rbox := VBoxContainer.new()
-	rbox.custom_minimum_size = Vector2(230, 0)
-	rpanel.add_child(rbox)
+	rbox.custom_minimum_size = Vector2(218, 0)
+	rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rscroll.add_child(rbox)
 	save_btn.text = "Save"
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
@@ -294,6 +311,7 @@ func _ready() -> void:
 	var crow := HBoxContainer.new()
 	rbox.add_child(crow)
 	_lbl(crow, "Civilization:")
+	(crow.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF  # a wrapping label in a row shrinks to nothing
 	civ_pick.add_item("None")
 	for c in civs():
 		civ_pick.add_item(String(c.get("n", c["id"])))
@@ -316,6 +334,21 @@ func _ready() -> void:
 		var where: String = pair[1]
 		b.pressed.connect(func(): _set_layer(where))
 		row.add_child(b)
+	# Guard: set how each character holds the shield / sword / spear while
+	# guarding, frame by frame, so it stays in the hand
+	guard_box.visible = false
+	rbox.add_child(guard_box)
+	_lbl(guard_box, "Guard grip (battle holds frame %d). Move / turn the shield or weapon on each frame." % (guard_hold() + 1))
+	var grow2 := GridContainer.new()
+	grow2.columns = 2
+	guard_box.add_child(grow2)
+	for pair in [["Hold frame", "hold"], ["All frames", "all"], ["Reset guard", "reset"]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var what: String = pair[1]
+		b.pressed.connect(func(): _guard_do(what))
+		grow2.add_child(b)
 	var row2 := HBoxContainer.new()
 	box.add_child(row2)
 	for pair in [["Turn -5", -5.0], ["Turn -1", -1.0], ["Turn +1", 1.0], ["Turn +5", 5.0]]:
@@ -386,6 +419,56 @@ func _ready() -> void:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
 	_load(start)
+
+## the frame the battle guard rests on (Rig.pose("parry", 0.5))
+static func guard_hold() -> int:
+	return int(0.5 * Rig.frames_of("parry"))
+var guard_box := VBoxContainer.new()
+
+## Guard picked: go to the frame the battle holds and pick the shield
+## (or the weapon, for a character without one)
+func _guard_start() -> void:
+	frame = guard_hold()
+	only_anim.button_pressed = true
+	if rig != null:
+		var n := "shield" if rig.parts.has("shield") else "weapon"
+		if rig.parts.has(n):
+			_select(n)
+	_info()
+
+func _guard_do(what: String) -> void:
+	if anim != "parry":
+		return
+	match what:
+		"hold":
+			if not _blocked():
+				playing = false
+				play_btn.text = "Preview"
+				frame = guard_hold()
+		"all":
+			# one key only: the rig gives that same grip on every frame
+			if sel == "":
+				_info()
+				info.text = "Click the shield (or weapon) first.\n" + info.text
+				return
+			var v := _aget(sel)
+			var one: Dictionary = tw.get(tid, {}).get("_key", {}).get(anim, {})
+			one.erase(sel)
+			_aset(sel, v)
+			_info()
+			info.text = "%s: this grip is now used on the whole guard.\n" % sel + info.text
+			return
+		"reset":
+			if tw.get(tid, {}).get("_key", {}).has(anim):
+				tw[tid]["_key"].erase(anim)
+				if tw[tid]["_key"].is_empty():
+					tw[tid].erase("_key")
+				if tw[tid].has("_key_n"):
+					tw[tid]["_key_n"].erase(anim)
+					if tw[tid]["_key_n"].is_empty():
+						tw[tid].erase("_key_n")
+				dirty = true
+	_info()
 
 func _lbl(box: Control, s: String) -> void:
 	var l := Label.new()
@@ -563,17 +646,23 @@ func _zoom_part(d: float) -> void:
 	_info()
 
 func _fit() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	# side panels as tall as the window, scrolling when their contents are longer
+	lscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	rscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	if lpanel != null:
+		lpanel.reset_size()
+	if rpanel != null:
+		rpanel.reset_size()
+		rpanel.position = Vector2(vs.x - rpanel.size.x - 4, 8)
 	if rig == null:
 		return
-	var vs := get_viewport().get_visible_rect().size
 	var gy := vs.y * 0.88
 	var sc := vs.y * 0.7 / maxf(rig.height, 1.0) * cam_zoom
 	rig.scale = Vector2(sc, sc)
 	gy += cam_pan.y
 	rig.position = Vector2(vs.x * 0.47 + cam_pan.x, gy)
 	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
-	if rpanel != null:
-		rpanel.position = Vector2(vs.x - 238, 8)
 
 func _off(n: String) -> Vector2:
 	var a: Array = tw.get(tid, {}).get(n, [])
@@ -740,6 +829,7 @@ func _select(n: String) -> void:
 	_info()
 
 func _info() -> void:
+	guard_box.visible = anim == "parry"
 	var s := "Character: %s%s\n" % [rid, "  (HURT look, edited apart)" if tid != rid else ""]
 	if sel != "":
 		var o := _off(sel)
@@ -1042,9 +1132,14 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	# other fields (name "n", title "t", story "story") are kept
+	var g: Dictionary = tw[rid].get("_game", {}).duplicate()
+	g["role"] = ["off", "enemy", "hero"][role_pick.selected]
+	g["cls"] = Data.ORDER[cls_pick.selected]
+	g.erase("civ")
 	if civ_pick.selected > 0:
-		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+		g["civ"] = civs()[civ_pick.selected - 1]["id"]
+	tw[rid]["_game"] = g
 	dirty = true
 	_info()
 
