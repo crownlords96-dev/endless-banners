@@ -107,6 +107,8 @@ func _ready() -> void:
 		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
+	elif "--tavern" in args:
+		_tavern_test("shot" in args)
 	elif "--moves" in args:
 		_move_frames()
 	elif "--jump-frames" in args:
@@ -1269,6 +1271,7 @@ func _lobby_menu() -> Control:
 			"Skills": badge = Meta.points_free() > 0
 			"Armory": badge = Data.sig_id() == ""
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
+			"Tavern": badge = Tavern.ready_count() > 0
 			"Arena":
 				if not Meta.arena_open():
 					continue
@@ -5378,6 +5381,40 @@ func _page_preview(args: Array) -> void:
 
 const PD := "daily"
 
+## Tavern keys found in this fight, on the result page.
+func _keys_line(r: Dictionary) -> void:
+	var ks: Dictionary = r.get("keys", {})
+	if ks.is_empty():
+		return
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	for k in ks:
+		var ic := img(Tavern.key_tex(k), 30)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		h.add_child(ic)
+		var c := Tavern.chest(k)
+		h.add_child(rt("[color=%s]+%d %s key[/color]" % [c["c"], int(ks[k]), String(c["n"]).split(" ")[0]], 15))
+	add(h)
+
+## The Tavern: four timed free chests + keys (scripts/tavern_screen.gd) over the window layer.
+var tavern_screen: Control = null
+func v_tavern() -> void:
+	if Data.S == null:
+		return
+	# inside the shared full-page shell (PageShell): backdrop, back, title, gold/gems
+	var box := PageShell.open(self, "tavern", "Tavern", Tavern.ART + "bg.jpg")
+	var ts = load("res://scripts/tavern_screen.gd").new()
+	ts.embedded = true
+	ts.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	ts.closed.connect(close_win)
+	ts.opened.connect(func(_id, _got): render_lobby())
+	ts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.custom_minimum_size = Vector2(0, vh() - PageShell.BAR_H - 24.0)
+	box.add_child(ts)
+	tavern_screen = ts
+
 func v_quests() -> void:
 	if Data.S == null:
 		return
@@ -6031,6 +6068,9 @@ func _map_screen_off() -> void:
 	if is_instance_valid(map_screen):
 		map_screen.queue_free()
 	map_screen = null
+	if is_instance_valid(tavern_screen):
+		tavern_screen.queue_free()
+	tavern_screen = null
 	win.visible = true
 
 func _map_pick(stage: int) -> void:
@@ -8007,6 +8047,9 @@ func _on_finished(won: bool) -> void:
 	if int(battle.e.get("arena", 0)) > 0:
 		var ar := Meta.arena_result(won, int(battle.e["arena"]))
 		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats(), "arena_r": int(battle.e["arena"])}
+		if won:
+			result["keys"] = Tavern.keys_from_arena()
+			Data.save_game()
 		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
 		var aj := "arena_win" if won else "arena_lose"
 		Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
@@ -8047,6 +8090,7 @@ func _on_finished(won: bool) -> void:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
+		result["keys"] = Tavern.keys_from_map(boss)
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -8079,6 +8123,7 @@ func v_result() -> void:
 		else:
 			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
 		_wear_line(r)
+		_keys_line(r)
 		var ar := row()
 		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
 		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
@@ -8118,6 +8163,13 @@ func _v_arena_win(r: Dictionary) -> void:
 	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
 	overlay.add_child(pg)
 	arena_win_page = pg
+	# Tavern keys won in this duel (the full page has no reward list of its own)
+	var ks: Dictionary = r.get("keys", {})
+	if not ks.is_empty():
+		var parts := []
+		for k in ks:
+			parts.append("+%d %s key" % [int(ks[k]), String(Tavern.chest(k)["n"]).split(" ")[0]])
+		toast("Tavern: " + ", ".join(parts))
 
 func _arena_win_off() -> void:
 	if is_instance_valid(arena_win_page):
@@ -8376,6 +8428,7 @@ func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 	if not mats.is_empty():
 		add(_mat_row(mats, true))
 	_wear_line(r)
+	_keys_line(r)
 	if int(r.get("event_gems", 0)) > 0:
 		add(rt("[color=%s]+%d ❖ gems[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["event_gems"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
@@ -9501,6 +9554,45 @@ func _shot(name: String, shots: bool) -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
+
+## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
+## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
+func _tavern_test(shots: bool) -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	for k in ["wood", "silver", "gold", "legend"]:
+		Tavern.add_key(k, 2)
+	render_lobby()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("tavern_0_lobby", shots)
+	v_tavern()
+	await get_tree().create_timer(0.8).timeout
+	await _shot("tavern_1_page", shots)
+	var ok := true
+	for c in Tavern.CHESTS:
+		var id := String(c["id"])
+		var got := Tavern.open(id)
+		print("TAVERN free ", id, " ", got)
+		ok = ok and not got.is_empty()
+		ok = ok and Tavern.open(id).is_empty() == (id != "wood" or true)
+	tavern_screen.refresh()
+	tavern_screen._open("gold", true)
+	await get_tree().create_timer(1.6).timeout
+	await _shot("tavern_2_rewards", shots)
+	print("TAVERN keys gold ", Tavern.keys("gold"), " free_in wood ", Tavern.free_in("wood"), " legend ", Tavern.fmt_time(Tavern.free_in("legend")))
+	ok = ok and Tavern.keys("gold") == 1 and Tavern.free_in("wood") > 0 and Tavern.free_in("legend") > 5 * 86400
+	print("TAVERN map keys ", Tavern.keys_from_map(true), " arena ", Tavern.keys_from_arena())
+	print("TAVERN ", "OK" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
 
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
