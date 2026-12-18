@@ -9199,14 +9199,16 @@ func _throw_frames() -> void:
 		shot.call("pickup")
 	print("PICKUP armed=", b.spear.armed(b.p))
 	# 3: thrown and left: it comes back by itself
+	await get_tree().create_timer(0.8).timeout
 	b.pad.held[900] = "throw"
 	b.do_turn("throw")
 	b.spear.aim_base = 30.0
 	await get_tree().create_timer(0.3).timeout
 	b.pad.held.erase(900)
-	await get_tree().create_timer(SpearThrow.RETURN_T + 0.9).timeout
-	for i in 8:
-		await get_tree().create_timer(0.06).timeout
+	print("RETURN thrown armed=", b.spear.armed(b.p))
+	await get_tree().create_timer(SpearThrow.RETURN_T - 0.4).timeout
+	for i in 18:
+		await get_tree().create_timer(0.1).timeout
 		shot.call("return")
 	print("RETURN armed=", b.spear.armed(b.p))
 	# 4: a foe spearman throws at the hero (a new duel until the foe is one)

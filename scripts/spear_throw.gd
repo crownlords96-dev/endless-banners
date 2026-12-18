@@ -627,8 +627,10 @@ func _strip(name: String, pos: Vector2, dir: float) -> void:
 	if not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
 		_burst(pos, name)
 		return
-	var size := {"impact_ground": 40.0, "impact_body": 40.0, "pickup": 44.0, "return_start": 40.0, "catch": 36.0}
-	SkillFx.play(b, {"p": path, "n": 8, "fps": 18, "size": float(size.get(name, 40.0)), "x": 0.0, "y": 0.0}, pos, b._sc(), dir if dir != 0.0 else 1.0, 4)
+	# the dust of the ground hit sits low in its frame: lift it so it bursts out of the ground
+	var lift := {"impact_ground": 13.0, "pickup": 6.0}
+	var size := {"impact_ground": 40.0, "impact_body": 34.0, "pickup": 44.0, "return_start": 40.0, "catch": 36.0}
+	SkillFx.play(b, {"p": path, "n": 8, "fps": 18, "size": float(size.get(name, 40.0)), "x": 0.0, "y": float(lift.get(name, 0.0))}, pos, b._sc(), dir if dir != 0.0 else 1.0, 4)
 
 ## Until Yahya's pictures are in: a burst of sparks in the spear's colours.
 func _burst(pos: Vector2, name: String) -> void:

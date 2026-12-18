@@ -529,7 +529,7 @@ func _draw_throw(c: Vector2, r: float, dim: float, ok: bool) -> void:
 		var pulse := 0.5 + 0.5 * sin(tm * 7.0)
 		var glow := _art("res://assets/art/fx/spear_throw/pickup_glow.png")
 		if glow != null:
-			var gs := r * (3.0 + 0.25 * pulse)
+			var gs := r * (3.9 + 0.3 * pulse)
 			draw_set_transform(c, tm * 0.8)
 			draw_texture_rect(glow, Rect2(-gs * 0.5, -gs * 0.5, gs, gs), false, Color(1, 1, 1, 0.75 + 0.25 * pulse))
 			draw_set_transform(Vector2.ZERO)
@@ -543,7 +543,8 @@ func _draw_throw(c: Vector2, r: float, dim: float, ok: bool) -> void:
 			draw_circle(c, r + 5.0 + 3.0 * pulse, Color(1.0, 0.86, 0.35, (0.22 + 0.2 * pulse) * dim))
 	var art := _art("res://assets/art/buttons/pad_%s.png" % _throw_art())
 	if art != null:
-		var s2 := r * 2.3
+		# the Pick Up picture has spikes around its ring, so it is drawn bigger to keep the same ring size
+		var s2 := r * (2.75 if m == "pick" else 2.3)
 		draw_texture_rect(art, Rect2(c - Vector2(s2, s2) * 0.5, Vector2(s2, s2)), false, Color(1, 1, 1, alpha))
 	else:
 		draw_circle(c + Vector2(0, 4), r + 2.0, Color(0, 0, 0, 0.35 * alpha))
