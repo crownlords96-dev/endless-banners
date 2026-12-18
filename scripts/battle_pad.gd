@@ -164,7 +164,11 @@ func _icon_for(a: String) -> Texture2D:
 	if a == "strike" and String(p.get("cls", "")) == "shooters":
 		# Yahya: archers shoot, so their Strike wears a bow, not the sword
 		path = "res://assets/art/skills/strike_shooters.png"
-		if not ResourceLoader.exists(path):
+		# while the bow is held drawn to aim, Strike wears the aiming picture
+		var aim_pic := "res://assets/art/skills/strike_shooters_aim.png"
+		if aiming and ResourceLoader.exists(aim_pic):
+			path = aim_pic
+		elif not ResourceLoader.exists(path):
 			path = "res://assets/icons/bow_2.png"
 	if a == "skill":
 		path = "res://assets/art/skills/sig_%s.png" % String(p["cls"])
