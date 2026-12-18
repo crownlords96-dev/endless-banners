@@ -8637,7 +8637,7 @@ func v_arena() -> void:
 		add(btn("Close", _arena_close, "alt"))
 		return
 	if Online.status != "online":
-		var msg := "Connecting to the Arena..."
+		var msg := "Connecting to the Arena...\nThe first visit can take up to a minute while the server wakes up."
 		if Online.status == "error":
 			msg = "Can't reach the Arena server. Trying again..."
 		add(_icon_line("online", lbl(msg, 15, INK)))
