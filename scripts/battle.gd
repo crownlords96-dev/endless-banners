@@ -2078,6 +2078,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				ar["orb"] = true
 				ar["d"] = 0.26
 			arrows.append(_own_shot(a, ar))
+			a["rc_t"] = t   # the recoil step back (rig aim_step)
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -3282,10 +3283,11 @@ func _hero_tick(delta: float) -> void:
 		else:
 			v = spear.fetch_vec()
 	p["moving"] = false
+	p["mv_dx"] = v.x
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p) * (AIM_WALK if _aiming() else 1.0)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * (1.0 if spear.fetching else 0.75) * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -3496,6 +3498,9 @@ func aim_of() -> String:
 ## (head, chest or legs); letting go looses it there. A short tap is a plain
 ## chest shot (battle_pad decides which).
 const AIM_ZONE_V := 0.34   # past this up = head, past it down = legs (thirds, as on the gauge art)
+const AIM_WALK := 0.45       # walk speed while holding the aim (Yahya: slow steps)
+const AIM_STEP_RATE := 1.1   # leg cycles a second while walking with the bow drawn
+const RECOIL_T := 0.36       # the step back after each loose
 const AIM_TILT_MAX := 0.7
 var aim_on := false
 var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
@@ -3564,6 +3569,15 @@ func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
 			want = float(u.get("tilt_w", 0.0))   # stay on target through the loose
 	var k := 1.0 - exp(-minf(delta, 0.05) * 14.0)
 	rg.set("bow_tilt", lerpf(float(rg.get("bow_tilt")), want, k))
+	# legs (Yahya): a slow walk while holding the aim, a recoil step after each loose
+	var aw := -1.0
+	if u["side"] == "p" and _aiming() and bool(u["moving"]):
+		var back := float(u.get("mv_dx", 0.0)) * float(u["face"]) < -0.1
+		u["aw_ph"] = float(u.get("aw_ph", 0.0)) + delta * AIM_STEP_RATE * (-1.0 if back else 1.0)
+		aw = fposmod(float(u["aw_ph"]), 1.0)
+	rg.set("aim_walk", aw)
+	var rc := (t - float(u.get("rc_t", -100.0))) / RECOIL_T
+	rg.set("aim_step", rc if rc >= 0.0 and rc < 1.0 else -1.0)
 
 ## The aim line, from the bow to where the arrow will land: Yahya's Gemini
 ## trail (assets/art/fx/aim_line.png, one tile repeated and crawling toward
@@ -4195,6 +4209,10 @@ func _process(delta: float) -> void:
 		var f := float(u["face"])
 		var dx := 0.0
 		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
+		if u["side"] == "p" and _aiming() and not busy:
+			# the held draw: pinned here, or a slow frame (big delta) carried k
+			# past the loose (0.6) and the string showed let go while he walked
+			k = 0.5
 		if k >= 0.0 and k < 1.0:
 			# draw back first (anticipation), drive in, then settle past the
 			# start for a beat (follow-through)

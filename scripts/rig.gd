@@ -1021,8 +1021,39 @@ func pose(a: String, k: float, time: float) -> void:
 			lift = rj.y
 		_:
 			_arms_idle(0.0, 0.0)
+	if kind == "bow" and a in ["attack", "idle", "walk"]:
+		var lg := _archer_legs(a)
+		dx += lg.x
+		lift += lg.y
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
+
+## Legs of an archer holding the draw: a shorter walk cycle while he walks
+## (aim_walk), then the recoil step back after the loose (aim_step).
+## Returns the body (dx, lift) it adds.
+func _archer_legs(a: String) -> Vector2:
+	var dx := 0.0
+	var lift := 0.0
+	if a == "attack" and aim_walk >= 0.0:
+		var u := fposmod(aim_walk, 1.0)
+		var lf := _leg(u)
+		var lb := _leg(fposmod(u + 0.5, 1.0))
+		_a("thigh_f", lf.x * 0.8)
+		_a("shin_f", lf.y * 0.8)
+		_a("thigh_b", lb.x * 0.8)
+		_a("shin_b", lb.y * 0.8)
+		lift += 0.6 * cos(u * TAU * 2.0)
+	if aim_step >= 0.0 and aim_step < 1.0:
+		# back foot slides back, front knee gives, then he settles
+		var s := sin(aim_step * PI)
+		dx -= 5.0 * s
+		lift -= 1.2 * s
+		_a("thigh_f", ang.get("thigh_f", 0.0) - 0.22 * s)
+		_a("shin_f", ang.get("shin_f", 0.0) + 0.3 * s)
+		_a("thigh_b", ang.get("thigh_b", 0.0) + 0.32 * s)
+		_a("shin_b", ang.get("shin_b", 0.0) + 0.22 * s)
+		_a("torso", ang.get("torso", 0.0) + 0.05 * s)
+	return Vector2(dx, lift)
 
 var _lean := 0.0
 var _dx := 0.0
@@ -1056,6 +1087,11 @@ var head_kick := 0.0
 ## Hold-to-aim (Dec 18): both bow arms turn by this angle (+ = down, as the
 ## rig faces right) so the drawn bow points where the archer aims.
 var bow_tilt := 0.0
+## Archer legs (Yahya, Dec 18): walking while the bow is held drawn, the legs
+## step through the walk cycle at this phase (cycles, - = off; it runs backward
+## when he backs away), and after each loose a small recoil step back (0..1, - = off).
+var aim_walk := -1.0
+var aim_step := -1.0
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
