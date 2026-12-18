@@ -1992,6 +1992,7 @@ func toast(text: String, hold := 1.8) -> void:
 		y = PageShell.BAR_H + 6.0  # a full page: just under its top bar
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.z_index = 10  # above the page frame crown (z 1)
 	pc.set_meta("toast", true)
 	for c in root.get_children():
 		if c.has_meta("toast"):
@@ -2024,10 +2025,11 @@ func begin_win(wide := false) -> void:
 	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	clear(win_box)
 	win_x_on = false
-	var old_bg := win.get_node_or_null("PageBg")
-	if old_bg != null:
-		win.remove_child(old_bg)
-		old_bg.queue_free()
+	for nm in ["PageBg", "PageFrameTop"]:
+		var old_bg := win.get_node_or_null(nm)
+		if old_bg != null:
+			win.remove_child(old_bg)
+			old_bg.queue_free()
 	Analytics.screen(panel)
 	var on_title := panel in ["title", "help", "create", "confirm", "settings", "hero", "profile", "quests"] and view == "title"
 	title_bg.visible = view == "title"
@@ -5339,9 +5341,31 @@ func _dq_icon(path: String, size: float) -> TextureRect:
 ## Frame, background picture, width and opening sound of a page window.
 func _pg_page(p: String) -> void:
 	var e := PageCfg.page(p)
-	var fr := PageCfg.plate(String(e.get("frame", "")), int(e.get("frame_m", 24)))
+	var fr := PageCfg.plate(String(e.get("frame", "")), int(e.get("frame_m", 24)), bool(e.get("frame_tile", false)))
 	if fr != null:
 		win.add_theme_stylebox_override("panel", fr)
+	# an ornament on the frame's top edge (Yahya's crown): drawn at its own size and
+	# never stretched, centred on the window; frame_top_y = how far it rises above
+	var ft := PageCfg.tex(String(e.get("frame_top", "")))
+	if ft != null:
+		var hold := Control.new()
+		hold.name = "PageFrameTop"
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cr := TextureRect.new()
+		cr.texture = ft
+		cr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cr.anchor_left = 0.5
+		cr.anchor_right = 0.5
+		var cm := fr.get_content_margin(SIDE_TOP) if fr != null else 0.0
+		var tw := float(ft.get_width())
+		cr.offset_left = -tw / 2.0
+		cr.offset_right = tw / 2.0
+		cr.offset_top = -cm - float(e.get("frame_top_y", 0))
+		cr.offset_bottom = cr.offset_top + ft.get_height()
+		hold.add_child(cr)
+		hold.z_index = 1
+		win.add_child(hold)
 	var bt := PageCfg.tex(String(e.get("bg", "")))
 	if bt != null:
 		var bg := TextureRect.new()
