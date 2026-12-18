@@ -173,6 +173,12 @@ function num(v, lo, hi, d) {
 }
 
 // What the other phone needs to build this hero as its opponent.
+// a small plain object from the client (look / gear), or {} if odd or too big
+function small(o) {
+  if (typeof o !== "object" || !o || Array.isArray(o)) return {};
+  try { return JSON.stringify(o).length <= 1500 ? o : {}; } catch (e) { return {}; }
+}
+
 function heroCard(c) {
   const h = c.hero || {};
   return {
@@ -181,8 +187,8 @@ function heroCard(c) {
     hero: {
       hp: num(h.hp, 1, 1e7, 100), atk: num(h.atk, 1, 1e6, 10), def: num(h.def, 0, 1e6, 0),
       crit: num(h.crit, 0, 100, 5), cd: num(h.cd, 0, 1000, 50), el: clean(h.el, 12),
-      look: typeof h.look === "object" && h.look ? h.look : {},
-      gear: typeof h.gear === "object" && h.gear ? h.gear : {}, cmdr: clean(h.cmdr, 32),
+      look: small(h.look), gear: small(h.gear), cmdr: clean(h.cmdr, 32),
+      sig: clean(h.sig, 48), wsk: clean(h.wsk, 32),
     },
   };
 }

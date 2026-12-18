@@ -8856,13 +8856,17 @@ func _arena_duel_test() -> void:
 	for f in LESSON_FLAGS + ["tut"]:
 		Data.S[f] = true
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
+	for a in args:   # "cmdr=foe_osman": this copy plays as that commander
+		if a.begins_with("cmdr="):
+			Data.S["cmdr"] = a.trim_prefix("cmdr=")
+	Look.clear_cache()
 	close_win()
 	v_arena()
 	var w := 0
 	while Online.status != "online" and w < 200:
 		await get_tree().create_timer(0.1).timeout
 		w += 1
-	print("ARENA_DUEL %s status=%s rank=%s" % [nm, Online.status, Online.tier_name()])
+	print("ARENA_DUEL %s status=%s rank=%s err=%s url=%s" % [nm, Online.status, Online.tier_name(), Online.last_err, Online._url])
 	if Online.status != "online":
 		get_tree().quit(1)
 		return

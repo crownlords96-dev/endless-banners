@@ -458,7 +458,9 @@ func start(foe: Dictionary) -> void:
 		c.queue_free()
 	arena_ui = null
 	hero_tex = Look.hero_texture()
-	foe_tex = Look.foe_art(String(e["cls"]))
+	# online: the other player's own hero (look, gear, commander, weapon)
+	var oh = foe.get("opp", {}).get("hero", {}) if bool(foe.get("online", false)) else {}
+	foe_tex = Look.opp_texture(String(e["cls"]), oh) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()

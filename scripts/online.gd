@@ -179,7 +179,8 @@ func _hello() -> void:
 	send({"t": "hello", "v": PROTOCOL, "uid": _uid(), "token": String(Social.st.get("token", "")),
 		"name": String(S["name"]), "cls": String(S["cls"]), "lvl": int(S["lvl"]), "power": Data.power(),
 		"hero": {"hp": int(s["hp"]), "atk": int(s["atk"]), "def": int(s["def"]), "crit": int(s["crit"]),
-			"cd": int(s["cd"]), "el": Data.weapon_el(), "look": S.get("look", {}), "gear": _gear(), "cmdr": String(S.get("cmdr", ""))}})
+			"cd": int(s["cd"]), "el": Data.weapon_el(), "look": S.get("look", {}), "gear": _gear(), "cmdr": String(S.get("cmdr", "")),
+			"sig": Data.sig_id(String(S["cls"])), "wsk": Treasury.skin_of(String(S["cls"]))}})
 
 ## Rarity of each worn slot (-1 = empty), so the other phone can draw my hero.
 func _gear() -> Dictionary:
