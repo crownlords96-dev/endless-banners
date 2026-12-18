@@ -596,6 +596,10 @@ func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, comb
 		_text(c + Vector2(r * 0.05, r * 0.95), str(pn), 16, Color("#fff4d6"), alpha, 40, HORIZONTAL_ALIGNMENT_LEFT)
 		return
 
+const GAUGE_TRACK := Vector2(0.06, 0.95)   # inner track top / bottom, share of the gauge picture
+var _gauge_tex: Texture2D
+var _knob_tex: Texture2D
+
 ## While aiming: a small gauge beside Strike, head at the top, legs at the
 ## bottom, the knob where the line points (same colours as the aim line).
 func _draw_aim_gauge(bl: Array, dim: float) -> void:
@@ -605,11 +609,27 @@ func _draw_aim_gauge(bl: Array, dim: float) -> void:
 	var sc0: Vector2 = bl[0]["c"]
 	var side := -1.0 if bool(Data.ctrl.get("swap", false)) else 1.0
 	var gx := sc0.x + side * 60.0 * k
+	if _gauge_tex == null:
+		_gauge_tex = _art("res://assets/art/hud/aim_gauge.png")
+		_knob_tex = _art("res://assets/art/hud/aim_knob.png")
+	if _gauge_tex != null and _knob_tex != null:
+		# Yahya's Gemini gauge: head (red) at the top, chest (gold), legs at the bottom
+		var gh := 104.0 * k
+		var gw := gh * float(_gauge_tex.get_width()) / float(_gauge_tex.get_height())
+		var top := sc0.y - gh * 0.5
+		draw_texture_rect(_gauge_tex, Rect2(gx - gw * 0.5, top, gw, gh), false, Color(1, 1, 1, dim))
+		var t0 := top + GAUGE_TRACK.x * gh
+		var t1 := top + GAUGE_TRACK.y * gh
+		var gv := float(battle.get("aim_v"))
+		var ky0 := lerpf(t1, t0, (gv + 1.0) * 0.5)
+		var ks := 19.0 * k
+		draw_texture_rect(_knob_tex, Rect2(gx - ks * 0.5, ky0 - ks * 0.5, ks, ks), false, Color(1, 1, 1, dim))
+		return
 	var h := 44.0 * k
 	var w := 7.0 * k
 	var zc := [Color("#ff5a3a"), Color("#ffd27a"), Color("#e8c07a")]
 	draw_rect(Rect2(gx - w * 0.5 - 2.0, sc0.y - h - 2.0, w + 4.0, h * 2.0 + 4.0), Color(0, 0, 0, 0.5 * dim))
-	var cut := 0.4  # battle.AIM_ZONE_V
+	var cut := 0.34  # battle.AIM_ZONE_V
 	var ys := [-1.0, -cut, cut, 1.0]
 	for i in 3:
 		var y0: float = sc0.y + float(ys[i]) * h

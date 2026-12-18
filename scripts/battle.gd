@@ -3448,7 +3448,7 @@ func aim_of() -> String:
 ## raises or lowers it, a dashed line shows where the arrow lands on the foe
 ## (head, chest or legs); letting go looses it there. A short tap is a plain
 ## chest shot (battle_pad decides which).
-const AIM_ZONE_V := 0.4    # past this up = head, past it down = legs
+const AIM_ZONE_V := 0.34   # past this up = head, past it down = legs (thirds, as on the gauge art)
 const AIM_TILT_MAX := 0.7
 var aim_on := false
 var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
