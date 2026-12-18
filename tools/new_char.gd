@@ -49,7 +49,7 @@ var civ_pick := OptionButton.new()
 var prompt := Label.new()
 var skip_btn := Button.new()
 var build_btn := Button.new()
-var dlg := FileDialog.new()
+var dlg = EditIO.file_dialog()
 
 
 func _ready() -> void:
@@ -332,6 +332,12 @@ func _build() -> void:
 	if RigData.RIGS.has(id) and not mine.has(id):
 		prompt.text = "\"%s\" is already a game character. Choose another name." % id
 		return
+	if EditIO.web():
+		# no Python in the browser: the picture and the marks go to Claude to build
+		EditIO.queue_tool("new_rig.py", [path, id, KINDS[kind_pick.selected], "1" if tip_up.button_pressed else "0", _pts_file()]
+			+ (["civ=" + String(civs()[civ_pick.selected - 1]["id"])] if civ_pick.selected > 0 else []))
+		prompt.text = "Saved for Claude to build \"%s\". Close this window and press Send to Claude." % id
+		return
 	prompt.text = "Building %s ... (a few seconds)" % id
 	build_btn.disabled = true
 	await get_tree().process_frame
@@ -357,6 +363,10 @@ func _build() -> void:
 func _build_hurt() -> void:
 	if pts.is_empty() and boxes.is_empty():
 		prompt.text = "Mark at least one hurt part."
+		return
+	if EditIO.web():
+		EditIO.queue_tool("new_rig.py", ["--hurt", path, hurt_for, _pts_file()])
+		prompt.text = "Saved for Claude to build the hurt look. Close this window and press Send to Claude."
 		return
 	prompt.text = "Building the hurt look ..."
 	build_btn.disabled = true

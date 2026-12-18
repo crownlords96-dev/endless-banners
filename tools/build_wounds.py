@@ -106,6 +106,21 @@ SPECS = {
         # row under the damage sheet at the rig head's size
         scale={"debris_shield_a": 1.63, "debris_shield_b": 1.63,
                "debris_blade_a": 2.6, "debris_blade_b": 2.6}),
+    # Philip II of Macedon (Yahya's Gemini damage sheet, Dec 17), keyed and brought to the
+    # parts sheet's 512 px scale; the whole-arm pieces were cut at the elbow and the
+    # bandaged thigh above its knee pad. Heads have no shoulders, so they go "over" the
+    # healthy head like the chest over the torso. debris_spear_a/b: the spear snaps as he falls.
+    "foe_philip_ii": dict(
+        pieces={"head1": (63, 55), "head2": (190, 55), "torso1": (318, 62), "torso2": (446, 62),
+                "uarm_f": (60, 150), "uarm_b": (182, 150), "thigh_b": (318, 150), "shin_b": (450, 170),
+                "cape": (260, 340), "debris_leg": (65, 262), "debris_shoulder": (47, 340),
+                "debris_chest": (115, 340), "debris_hair": (182, 345),
+                "debris_spear_a": (340, 335), "debris_spear_b": (397, 342)},
+        stages={1: {"head": "head1", "torso": "torso1", "uarm_f": "uarm_f", "uarm_b": "uarm_b"},
+                2: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape"},
+                3: {"head": "head2", "torso": "torso2", "uarm_f": "uarm_f", "uarm_b": "uarm_b", "cape": "cape",
+                    "thigh_b": "thigh_b", "shin_b": "shin_b"}},
+        straight={"uarm_f", "uarm_b", "thigh_b"}, over={"torso", "head"}),
     # Arslan, The Crimson Mane (Yahya's Gemini damage sheet, Dec 17), keyed at the parts
     # sheet's 512 px scale. The hurt thigh is drawn with its knee pad: "trim" keeps its top
     # 72% so the leg keeps one knee (on the shin). debris_shield_a/b: the kalkan splits.
@@ -233,7 +248,7 @@ def build(rid):
         for part, piece in use.items():
             x, y, w, h = R[part]
             p = pc[piece]
-            if part == "torso" and not sp.get("torso_full"):
+            if part in sp.get("over", {"torso"}) and not (part == "torso" and sp.get("torso_full")):
                 p = torso_over(atlas.crop((x, y, x + w, y + h)), p, sp.get("keep_out", False))
                 if sp.get("armhole_fill"):
                     px = np.asarray(p).copy()
