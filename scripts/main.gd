@@ -1366,7 +1366,8 @@ func render_hud() -> void:
 		lb.texture = lvt
 		lb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lb.custom_minimum_size = Vector2(32.0 * lvt.get_width() / lvt.get_height(), 32)
+		var lbh := 42.0 if lv_n >= 100 and lv_wide != null else 32.0  # the max-level emblem is shown bigger
+		lb.custom_minimum_size = Vector2(lbh * lvt.get_width() / lvt.get_height(), lbh)
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lvl_l.text = str(int(S["lvl"]))
 		lvl_l.add_theme_color_override("font_color", Color.WHITE)
