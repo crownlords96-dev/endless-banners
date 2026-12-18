@@ -2109,6 +2109,8 @@ func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
 	_cmdr_off()
+	if panel != "create":
+		_cr_pick_bg_off()
 	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	clear(win_box)
 	win_x_on = false
@@ -2388,6 +2390,7 @@ func v_title() -> void:
 	panel = "title"
 	fx_panel = "title"
 	overlay.visible = false
+	_cr_pick_bg_off()
 	clear(title_ui)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2959,6 +2962,12 @@ func v_create(step := -1) -> void:
 	panel = "create"
 	cr_note = ""
 	begin_win(true)
+	# Yahya, Dec 18: civilization and commander are picked on full-screen pages of tall
+	# arched cards over the civ's own background (his Genshin-style reference)
+	if land() and cr_step in [1, 2]:
+		_cr_pick_page()
+		return
+	_cr_pick_bg_off()
 	_cr_title("Raise your banner")
 	_cr_steps_bar()
 	match cr_step:
@@ -3164,6 +3173,429 @@ func _cr_civ() -> void:
 		v.add_child(lbl(String(c["d"]), 13, Color("#f3e6c4")))
 	side.add_child(pc)
 	add(side)
+
+# ---------------- pick pages: tall arched cards (Yahya, Dec 18) ----------------
+# Art (Yahya's Gemini, prompts in crown96-create-pages/PICK_PAGES_PROMPTS.md), each optional:
+#   assets/art/civs/pickbg_<civ>.png|jpg  page background (else the civ's city card)
+#   assets/art/civs/card_<civ>.png        tall civ card picture (else the city card)
+#   assets/art/display/<id>_card.png      tall commander card picture (else the figure)
+#   assets/art/ui/pick_card_frame(_on).png, pick_title.png, pick_next.png, pick_back.png,
+#   star_on.png / star_off.png            frame, title plaque, buttons, stars
+const PICK_DIR := "res://assets/art/ui/"
+## the card's picture window and name plate, as fractions of the card (set from the frame art)
+const PICK_WIN := Rect2(0.045, 0.03, 0.91, 0.70)
+const PICK_PLATE := Rect2(0.06, 0.745, 0.88, 0.235)
+
+const ARCH_SHADER := """
+shader_type canvas_item;
+uniform vec2 rect_size = vec2(100.0, 200.0);
+uniform vec2 uv_off = vec2(0.0);
+uniform vec2 uv_sc = vec2(1.0);
+uniform float dim = 1.0;
+void fragment() {
+	vec2 p = UV * rect_size;
+	float r = rect_size.x * 0.5;
+	float a = 1.0;
+	if (p.y < r) {
+		a = clamp(0.5 - (length(p - vec2(r, r)) - r), 0.0, 1.0);
+	}
+	vec4 c = texture(TEXTURE, uv_off + UV * uv_sc);
+	COLOR = vec4(c.rgb * dim, c.a * a);
+}
+"""
+var _arch_sh: Shader
+
+func _pick_art(name: String) -> Texture2D:
+	var p := PICK_DIR + name + ".png"
+	return tex(p) if ResourceLoader.exists(p) else null
+
+func _cr_pick_bg_path(civ: String) -> String:
+	for p in ["res://assets/art/civs/pickbg_%s.png" % civ, "res://assets/art/civs/pickbg_%s.jpg" % civ, "res://assets/art/civs/city_%s.jpg" % civ]:
+		if ResourceLoader.exists(p):
+			return p
+	return "res://assets/art/civs/city_arabia.jpg"
+
+func _cr_pick_bg_off() -> void:
+	for nm in ["CrBg", "CrBbc"]:
+		var n := overlay.get_node_or_null(nm)
+		if n != null:
+			overlay.remove_child(n)
+			n.queue_free()
+
+## The civ's background filling the screen; a new civ fades in over the old one.
+func _cr_pick_bg(civ: String) -> void:
+	var old := overlay.get_node_or_null("CrBg")
+	if old != null and String(old.get_meta("civ", "")) == civ:
+		return
+	var bg := TextureRect.new()
+	bg.name = "CrBg"
+	bg.set_meta("civ", civ)
+	bg.texture = tex(_cr_pick_bg_path(civ))
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.03, 0.02, 0.28)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if old != null:
+		old.name = "CrBgOld"
+		var ot := create_tween()
+		ot.tween_interval(0.4)
+		ot.tween_callback(old.queue_free)
+	overlay.add_child(bg)
+	overlay.move_child(bg, 1 if old != null else 0)
+	if old != null:
+		bg.modulate.a = 0.0
+		create_tween().tween_property(bg, "modulate:a", 1.0, 0.35)
+	# the glass band blurs this background, not the scene under the overlay
+	if overlay.get_node_or_null("CrBbc") == null:
+		var bb := BackBufferCopy.new()
+		bb.name = "CrBbc"
+		bb.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+		overlay.add_child(bb)
+	overlay.move_child(overlay.get_node("CrBbc"), bg.get_index() + 1)
+
+func _cr_pick_page() -> void:
+	var is_civ := cr_step == 1
+	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	win.custom_minimum_size.x = vw() - 24.0
+	_cr_pick_bg(draft_civ)
+	# the cards
+	var cards: Array = []
+	var note := ""
+	if is_civ:
+		for cv in Data.CIVS:
+			cards.append({"civ": cv})
+		note = String(Data.civ(draft_civ)["d"])
+	else:
+		var list: Array = Data.commanders(draft_civ).filter(func(m): return m["id"] != "")
+		if list.is_empty():  # a civ without drawn commanders yet keeps the classic heroes
+			list = Data.commanders(draft_civ)
+		var cur: Dictionary = {}
+		for m in list:
+			if m["id"] == draft_cmdr and m["cls"] == pick_cls:
+				cur = m
+		if cur.is_empty():
+			cur = list[0]
+			draft_cmdr = cur["id"]
+			pick_cls = cur["cls"]
+		for m in list:
+			cards.append({"cmdr": m, "on": m == cur})
+		var ttl := String(EditIO.tweaks().get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+		note = String(cur["n"]) + ("  ·  " + ttl if ttl != "" else "") + "  ·  Your commander stays with you until account level %d." % Data.CMDR_LVL
+	_cr_pick_title("Choose your civilization" if is_civ else "Choose your commander")
+	var n := cards.size()
+	var gap := 12.0
+	var avail := vw() - 24.0 - 36.0 - 40.0  # window margins, glass margins, breathing room
+	var ch := clampf(vh() - 250.0, 200.0, 330.0)
+	var cw := maxf(84.0, minf(ch / 2.4, (avail - gap * (n - 1)) / n))
+	var csz := Vector2(roundf(cw), roundf(cw * 2.4))
+	var band := _glass_card(Vector2(0, csz.y + 36.0))
+	band.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var box: VBoxContainer = band.get_meta("box")
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(minf(avail, n * csz.x + gap * (n - 1) + 8.0), csz.y + 8.0)
+	box.add_child(sc)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", int(gap))
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sc.add_child(hb)
+	for c in cards:
+		if c.has("civ"):
+			var cv: Dictionary = c["civ"]
+			var id := String(cv["id"])
+			var own := Data.commanders(id).filter(func(m): return m["id"] != "").size()
+			var pic: Texture2D = tex("res://assets/art/civs/card_%s.png" % id) if ResourceLoader.exists("res://assets/art/civs/card_%s.png" % id) else tex(_cr_pick_bg_path(id))
+			hb.add_child(_pick_card(csz, pic, null, String(cv["n"]), id, "", ("%d commander%s" % [own, "" if own == 1 else "s"]) if own > 0 else "Soon", -1, id == draft_civ, _pick_civ.bind(id)))
+		else:
+			var m: Dictionary = c["cmdr"]
+			var art := String(m["id"]) if m["id"] != "" else "hero_" + String(m["cls"])
+			var pic := Look.card_art(art)
+			var fig: Control = null if pic != null else _cmdr_figure(m, Vector2(csz.x * PICK_WIN.size.x, csz.y * PICK_WIN.size.y), false)
+			# a new account's commander starts at 1 of 6 stars (Commanders star_up)
+			hb.add_child(_pick_card(csz, pic, fig, String(m["n"]), draft_civ, String(m["cls"]), "", 1, bool(c["on"]), _pick_cmdr.bind(String(m["id"]), String(m["cls"]))))
+	add(band)
+	var nl := lbl(note, 13, Color("#f3e6c4"), null, false)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nl.add_theme_color_override("font_outline_color", Color("#1a0d05"))
+	nl.add_theme_constant_override("outline_size", 4)
+	nl.clip_text = true
+	nl.custom_minimum_size.x = vw() - 80.0
+	nl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add(nl)
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 16)
+	r.add_child(_cr_pick_btn("Back", v_create.bind(cr_step - 1), false))
+	r.add_child(_cr_pick_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1), true))
+	add(r)
+
+## One line title over the background (on Yahya's plaque once it exists).
+func _cr_pick_title(text: String) -> void:
+	var word := text.to_upper()
+	var plaque := _pick_art("pick_title")
+	var st := Control.new()
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fs := 30
+	var tw := F_HEAD_B.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if F_HEAD_B != null else 300.0
+	var h := 52.0
+	if plaque != null:
+		var w := tw / 0.62
+		h = w * plaque.get_height() / plaque.get_width()
+		h = clampf(h, 48.0, 76.0)
+		var pr := TextureRect.new()
+		pr.texture = plaque
+		pr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.add_child(pr)
+		pr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	st.custom_minimum_size = Vector2(0, h)
+	var t := lbl(("✦  %s  ✦" % word) if plaque == null and F_HEAD_B != null and F_HEAD_B.has_char(0x2726) else word, fs, Color("#ffe6a6"), F_HEAD_B, false)
+	t.set_meta("hs", true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_outline_color", Color("#3a1606"))
+	t.add_theme_constant_override("outline_size", 8)
+	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	t.add_theme_constant_override("shadow_offset_y", 3)
+	st.add_child(t)
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add(st)
+
+## Next / Back on Yahya's plates once they exist, else the gold theme plate.
+func _cr_pick_btn(text: String, cb: Callable, next: bool) -> Button:
+	var art := _pick_art("pick_next" if next else "pick_back")
+	if art == null:
+		return _cr_btn(text, cb)
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	var h := 50.0
+	var cap := h * 0.5 * art.get_width() / art.get_height() * 0.18
+	for k in ["normal", "hover", "pressed", "focus"]:
+		var st := StyleBoxTexture.new()
+		st.texture = art
+		st.texture_margin_left = art.get_width() * 0.18
+		st.texture_margin_right = art.get_width() * 0.18
+		st.texture_margin_top = art.get_height() * 0.3
+		st.texture_margin_bottom = art.get_height() * 0.3
+		st.content_margin_left = cap + 10.0
+		st.content_margin_right = cap + 10.0
+		if k == "pressed":
+			st.modulate_color = Color(0.85, 0.85, 0.85)
+		elif k == "hover":
+			st.modulate_color = Color(1.08, 1.08, 1.08)
+		b.add_theme_stylebox_override(k, st)
+	b.add_theme_font_override("font", F_HEAD_S)
+	b.add_theme_font_size_override("font_size", 20)
+	b.set_meta("hs", true)
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, Color("#3a1606") if next else Color("#f3e6c4"))
+	b.custom_minimum_size = Vector2(maxf(150.0, 40.0 + 11.0 * text.length()), h)
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+## One tall card: arched picture, name, crest and class (or a line), stars, lit when chosen.
+func _pick_card(sz: Vector2, pic: Texture2D, fig: Control, name: String, civ: String, cls: String, line: String, stars: int, on: bool, cb: Callable) -> Button:
+	var card := Button.new()
+	card.custom_minimum_size = sz
+	card.focus_mode = Control.FOCUS_NONE
+	card.flat = true
+	for k in ["normal", "hover", "pressed", "focus"]:
+		card.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	card.pressed.connect(_tap_ok.bind(cb))
+	card.pivot_offset = sz * 0.5
+	if on:
+		card.scale = Vector2(1.06, 1.06)
+		card.z_index = 1
+	var frame_art := _pick_art("pick_card_frame_on" if on else "pick_card_frame")
+	var r := int(sz.x * 0.5)
+	if frame_art == null:
+		# the card's dark body with its arch (the name plate shows through below the picture)
+		var body := Panel.new()
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = Color("#2a1a0c")
+		bs.corner_radius_top_left = r
+		bs.corner_radius_top_right = r
+		bs.corner_radius_bottom_left = 8
+		bs.corner_radius_bottom_right = 8
+		bs.anti_aliasing = true
+		if on:
+			bs.shadow_color = Color(1.0, 0.8, 0.3, 0.55)
+			bs.shadow_size = 14
+		else:
+			bs.shadow_color = Color(0, 0, 0, 0.45)
+			bs.shadow_size = 6
+			bs.shadow_offset = Vector2(0, 3)
+		body.add_theme_stylebox_override("panel", bs)
+		card.add_child(body)
+		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var wr := Rect2(sz * PICK_WIN.position, sz * PICK_WIN.size)
+	if pic != null:
+		if _arch_sh == null:
+			_arch_sh = Shader.new()
+			_arch_sh.code = ARCH_SHADER
+		var tr := TextureRect.new()
+		tr.texture = pic
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := ShaderMaterial.new()
+		mat.shader = _arch_sh
+		# cover the window, the picture's top kept (heads stay in)
+		var ta := float(pic.get_width()) / pic.get_height()
+		var ra := wr.size.x / wr.size.y
+		var usc := Vector2(1, 1)
+		var uoff := Vector2.ZERO
+		if ta > ra:
+			usc.x = ra / ta
+			uoff.x = (1.0 - usc.x) * 0.5
+		else:
+			usc.y = ta / ra
+			uoff.y = (1.0 - usc.y) * 0.3
+		mat.set_shader_parameter("rect_size", wr.size)
+		mat.set_shader_parameter("uv_sc", usc)
+		mat.set_shader_parameter("uv_off", uoff)
+		mat.set_shader_parameter("dim", 1.0 if on else 0.82)
+		tr.material = mat
+		tr.position = wr.position
+		tr.size = wr.size
+		card.add_child(tr)
+	elif fig != null:
+		var holder := Control.new()
+		holder.clip_contents = true
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.position = wr.position
+		holder.size = wr.size
+		holder.add_child(fig)
+		if not on:
+			holder.modulate = Color(0.82, 0.82, 0.82)
+		card.add_child(holder)
+	# the frame over the picture
+	if frame_art != null:
+		var fr := TextureRect.new()
+		fr.texture = frame_art
+		fr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		fr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fr.stretch_mode = TextureRect.STRETCH_SCALE
+		fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(fr)
+		fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	else:
+		var rim := Panel.new()
+		rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rs := StyleBoxFlat.new()
+		rs.bg_color = Color(0, 0, 0, 0)
+		rs.border_color = Color("#ffd86a") if on else Color("#b8862e")
+		rs.set_border_width_all(3 if on else 2)
+		rs.corner_radius_top_left = r
+		rs.corner_radius_top_right = r
+		rs.corner_radius_bottom_left = 8
+		rs.corner_radius_bottom_right = 8
+		rs.anti_aliasing = true
+		rim.add_theme_stylebox_override("panel", rs)
+		card.add_child(rim)
+		rim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var gl := ColorRect.new()  # a thin gold line on top of the name plate
+		gl.color = rs.border_color
+		gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gl.position = Vector2(sz.x * 0.08, sz.y * (PICK_WIN.end.y + 0.004))
+		gl.size = Vector2(sz.x * 0.84, 2)
+		card.add_child(gl)
+	# the name plate
+	var pr := Rect2(sz * PICK_PLATE.position, sz * PICK_PLATE.size)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	v.position = pr.position
+	v.size = pr.size
+	card.add_child(v)
+	var word := name.to_upper()
+	var fs := 20
+	while fs > 10 and F_HEAD_S != null and F_HEAD_S.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > pr.size.x:
+		fs -= 1
+	var t := lbl(word, fs, GOLD if on else Color("#f3e6c4"), F_HEAD_S, false)
+	t.set_meta("hs", true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.clip_text = true
+	t.custom_minimum_size.x = pr.size.x
+	v.add_child(t)
+	var ic := HBoxContainer.new()
+	ic.alignment = BoxContainer.ALIGNMENT_CENTER
+	ic.add_theme_constant_override("separation", 3)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var isz := clampf(sz.x * 0.15, 13.0, 20.0)
+	ic.add_child(img("res://assets/art/civs/crest_%s.png" % civ, isz))
+	var sub := line
+	if cls != "":
+		ic.add_child(img("res://assets/icons/%s.png" % cls, isz))
+		sub = String(Data.CL[cls]["n"])
+	var sfs := 13 if sz.x >= 110.0 else 10
+	var sl := lbl(sub, sfs, Color("#d8c9a4"), null, false)
+	sl.clip_text = true
+	var sf: Font = F_BODY if F_BODY != null else ThemeDB.fallback_font
+	sl.custom_minimum_size.x = minf(sf.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x + 2.0, pr.size.x - (isz + 3.0) * ic.get_child_count() - 2.0)
+	if cls != "":
+		ic.add_child(sl)
+		v.add_child(ic)
+	else:  # a civ card: its crest, then its line under it
+		v.add_child(ic)
+		sl.custom_minimum_size.x = pr.size.x
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(sl)
+	if stars >= 0:
+		v.add_child(_pick_stars(stars, clampf(sz.x * 0.085, 8.0, 12.0)))
+	return card
+
+## Six commander stars (Commanders: 1-6), the earned ones lit.
+func _pick_stars(lit: int, s: float) -> Control:
+	var on_t := _pick_art("star_on")
+	var off_t := _pick_art("star_off")
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 1)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 6:
+		var lit_i := i < lit
+		var t: Texture2D = on_t if lit_i else off_t
+		if t != null:
+			var tr := TextureRect.new()
+			tr.texture = t
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(s, s)
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hb.add_child(tr)
+			continue
+		var c := Control.new()
+		c.custom_minimum_size = Vector2(s, s)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var col := Color("#ffd24a") if lit_i else Color("#5a4630")
+		c.draw.connect(func():
+			var pts := PackedVector2Array()
+			for k in 10:
+				var a := -PI * 0.5 + k * PI / 5.0
+				var rr := s * (0.5 if k % 2 == 0 else 0.22)
+				pts.append(Vector2(s * 0.5, s * 0.5) + Vector2(cos(a), sin(a)) * rr)
+			c.draw_colored_polygon(pts, col)
+			var ol := pts.duplicate()
+			ol.append(pts[0])
+			c.draw_polyline(ol, Color("#2a1406"), 1.0))
+		hb.add_child(c)
+	return hb
 
 func _pick_civ(id: String) -> void:
 	if id != draft_civ:
