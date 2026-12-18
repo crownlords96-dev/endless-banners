@@ -562,5 +562,282 @@
     193
    ]
   }
+ },
+ "foe_antarah_ibn_shaddad": {
+  "kind": "bow",
+  "flip": false,
+  "parts": {
+   "head": [
+    76,
+    58
+   ],
+   "torso": [
+    219,
+    88
+   ],
+   "uarm_f": [
+    62,
+    197
+   ],
+   "uarm_b": [
+    134,
+    197
+   ],
+   "farm_f": [
+    207,
+    210
+   ],
+   "farm_b": [
+    277,
+    210
+   ],
+   "thigh_f": [
+    30,
+    423
+   ],
+   "thigh_b": [
+    79,
+    423
+   ],
+   "shin_f": [
+    209,
+    329
+   ],
+   "shin_b": [
+    287,
+    324
+   ],
+   "weapon": [
+    360,
+    222
+   ]
+  },
+  "caps": false,
+  "despill": true,
+  "armhole_fill": true,
+  "string": "#6e5a44"
+ },
+ "foe_yi_seong_gye": {
+  "kind": "bow",
+  "flip": false,
+  "parts": {
+   "head": [
+    73,
+    102
+   ],
+   "torso": [
+    236,
+    177
+   ],
+   "uarm_f": [
+    68,
+    372
+   ],
+   "uarm_b": [
+    157,
+    372
+   ],
+   "farm_f": [
+    251,
+    416
+   ],
+   "farm_b": [
+    328,
+    416
+   ],
+   "thigh_f": [
+    77,
+    567
+   ],
+   "thigh_b": [
+    177,
+    567
+   ],
+   "shin_f": [
+    285,
+    591
+   ],
+   "shin_b": [
+    386,
+    591
+   ],
+   "weapon": [
+    433,
+    376
+   ]
+  }
+ },
+ "foe_pelias": {
+  "kind": "spear",
+  "flip": false,
+  "parts": {
+   "head": [
+    59,
+    61
+   ],
+   "torso": [
+    154,
+    51
+   ],
+   "shield": [
+    256,
+    49
+   ],
+   "weapon": [
+    20,
+    389
+   ],
+   "uarm_f": [
+    56,
+    143
+   ],
+   "uarm_b": [
+    151,
+    143
+   ],
+   "farm_f": [
+    253,
+    151
+   ],
+   "farm_b": [
+    356,
+    151
+   ],
+   "thigh_f": [
+    51,
+    241
+   ],
+   "thigh_b": [
+    152,
+    241
+   ],
+   "shin_f": [
+    363,
+    235
+   ],
+   "shin_b": [
+    363,
+    235
+   ]
+  },
+  "caps": false,
+  "despill": true,
+  "neck_at": [
+   60,
+   82
+  ]
+ },
+ "foe_master_wenwu": {
+  "kind": "sword",
+  "flip": true,
+  "parts": {
+   "head": [
+    93,
+    93
+   ],
+   "torso": [
+    245,
+    155
+   ],
+   "shield": [
+    400,
+    140
+   ],
+   "uarm_f": [
+    71,
+    345
+   ],
+   "uarm_b": [
+    177,
+    341
+   ],
+   "farm_f": [
+    273,
+    378
+   ],
+   "farm_b": [
+    360,
+    378
+   ],
+   "weapon": [
+    456,
+    372
+   ],
+   "thigh_f": [
+    71,
+    546
+   ],
+   "thigh_b": [
+    189,
+    546
+   ],
+   "shin_f": [
+    304,
+    577
+   ],
+   "shin_b": [
+    403,
+    577
+   ]
+  }
+ },
+ "foe_kazenori": {
+  "kind": "sword",
+  "flip": true,
+  "parts": {
+   "head": [
+    62,
+    420
+   ],
+   "torso": [
+    250,
+    80
+   ],
+   "shield": [
+    325,
+    60
+   ],
+   "weapon": [
+    416,
+    215
+   ],
+   "uarm_f": [
+    115,
+    140
+   ],
+   "uarm_b": [
+    170,
+    140
+   ],
+   "farm_f": [
+    322,
+    140
+   ],
+   "farm_b": [
+    370,
+    140
+   ],
+   "thigh_f": [
+    36,
+    328
+   ],
+   "thigh_b": [
+    95,
+    328
+   ],
+   "shin_f": [
+    285,
+    230
+   ],
+   "shin_b": [
+    350,
+    230
+   ]
+  },
+  "neck_at": [
+   73,
+   456
+  ],
+  "head_over": true
  }
 }

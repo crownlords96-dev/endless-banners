@@ -1,0 +1,97 @@
+{
+ "foe_master_wenwu": {
+  "_note": "Master Wenwu (Sun Tzu), Yahya's Gemini damage sheet Dec 17, keyed to the parts sheet's 512 px scale. shield_a/b: the tower shield split at 1/4 health; blade_a/b: the bronze sword snapping when he falls; leg: the whole cut leg.",
+  "pieces": {
+   "head1": [
+    90,
+    100
+   ],
+   "head2": [
+    190,
+    100
+   ],
+   "torso1": [
+    300,
+    140
+   ],
+   "torso2": [
+    420,
+    140
+   ],
+   "uarm_f": [
+    80,
+    290
+   ],
+   "uarm_b": [
+    185,
+    290
+   ],
+   "shin_b": [
+    420,
+    310
+   ],
+   "debris_leg": [
+    85,
+    440
+   ],
+   "debris_shoulder": [
+    50,
+    600
+   ],
+   "debris_chest": [
+    130,
+    590
+   ],
+   "debris_hair": [
+    210,
+    600
+   ],
+   "debris_shield_a": [
+    360,
+    580
+   ],
+   "debris_shield_b": [
+    405,
+    580
+   ],
+   "debris_blade_a": [
+    470,
+    520
+   ],
+   "debris_blade_b": [
+    462,
+    620
+   ]
+  },
+  "stages": {
+   "1": {
+    "head": "head1",
+    "torso": "torso1",
+    "uarm_f": "uarm_f"
+   },
+   "2": {
+    "head": "head2",
+    "torso": "torso2",
+    "uarm_f": "uarm_f",
+    "uarm_b": "uarm_b"
+   },
+   "3": {
+    "head": "head2",
+    "torso": "torso2",
+    "uarm_f": "uarm_f",
+    "uarm_b": "uarm_b",
+    "shin_b": "shin_b"
+   }
+  },
+  "straight": [
+   "uarm_f",
+   "uarm_b"
+  ],
+  "scale": {
+   "debris_shield_a": 1.28,
+   "debris_shield_b": 1.28,
+   "debris_blade_a": 1.45,
+   "debris_blade_b": 1.45
+  }
+ }
+}
