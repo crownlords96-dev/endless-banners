@@ -6155,7 +6155,7 @@ func _tr_chips() -> void:
 		for c in opts:
 			var on: bool = c == tr_cls
 			var t := Button.new()
-			t.custom_minimum_size = Vector2(54 if c == "" else 42, 42)
+			t.custom_minimum_size = Vector2(58 if c == "" else 46, 46)
 			if c == "":
 				t.text = "ALL"
 				t.add_theme_font_override("font", F_HEAD_B)
@@ -6180,7 +6180,7 @@ func _tr_chip_style(on: bool) -> StyleBox:
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = tex(art)
 		sbt.set_texture_margin_all(16)
-		sbt.set_content_margin_all(9)
+		sbt.set_content_margin_all(6)
 		return sbt
 	if on:
 		return _tsb(Color("#f5b53d"), Color("#ffe6a0"), 18, 2, 4, 5)
