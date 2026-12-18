@@ -531,9 +531,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			}
 		},
 		"cyclone_twirl": {
@@ -541,9 +541,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			}
 		},
 		"charging_thrust": {
@@ -551,9 +551,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			}
 		},
 		"sky_plunge": {
@@ -561,9 +561,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			}
 		},
 		"thunder_pike": {
@@ -571,7 +571,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/thrust_cast.png",
 				"n": 8,
 				"fps": 18,
-				"size": 44.0,
+				"size": 26.0,
 				"x": 8.0,
 				"y": 0.0
 			},
@@ -579,7 +579,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/burst_hit.png",
 				"n": 8,
 				"fps": 18,
-				"size": 46.0,
+				"size": 28.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -587,9 +587,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			},
 			"rep": false
 		},
@@ -598,7 +598,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/thrust_cast.png",
 				"n": 8,
 				"fps": 18,
-				"size": 44.0,
+				"size": 26.0,
 				"x": 8.0,
 				"y": 0.0
 			},
@@ -606,7 +606,7 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/burst_hit.png",
 				"n": 8,
 				"fps": 18,
-				"size": 46.0,
+				"size": 28.0,
 				"x": 0.0,
 				"y": 0.0
 			},
@@ -614,9 +614,9 @@ const F := {
 				"p": "res://assets/art/fx/chars/foe_philip_ii/ground_aura.png",
 				"n": 8,
 				"fps": 14,
-				"size": 38.0,
+				"size": 22.0,
 				"x": 0.0,
-				"y": 13.0
+				"y": 8.0
 			},
 			"rep": false
 		}
