@@ -4710,6 +4710,11 @@ func _smith_slot_btn(sk: String) -> Button:
 		b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
 	var tile := SMITH_ART + ("slot_tile_on.png" if on else "slot_tile_off.png")
 	if ResourceLoader.exists(tile):
+		# dark inside behind the hollow diamond frame picture
+		b.draw.connect(func():
+			var c := b.size * 0.5
+			var rr := minf(b.size.x, b.size.y) * 0.36
+			b.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -rr), c + Vector2(rr, 0), c + Vector2(0, rr), c + Vector2(-rr, 0)]), Color("#3a2410") if on else Color("#1a110a")))
 		var tr := TextureRect.new()
 		tr.texture = tex(tile)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
