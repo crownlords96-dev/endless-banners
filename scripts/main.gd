@@ -355,6 +355,56 @@ func lbl(text: String, size := 16, col := INK, font: Font = null, wrap := true) 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+# ---- two currencies: "◆" in a text means gold, "❖" means gems. Buttons and rich text
+# swap the mark for the coin / gem picture (Store.GOLD_ICON / Store.GEM_ICON).
+const GOLD_MARK := "◆"
+const GEM_MARK := "❖"
+
+## The currency picture a text names with its mark ("" if none).
+func _money_icon(t: String) -> String:
+	if t.contains(GEM_MARK):
+		return Store.GEM_ICON
+	if t.contains(GOLD_MARK):
+		return Store.GOLD_ICON
+	return ""
+
+func _money_strip(t: String) -> String:
+	for m in [GOLD_MARK, GEM_MARK]:
+		t = t.replace(m + " ", "").replace(m, "")
+	return t
+
+## A button whose text has a currency mark shows the picture instead.
+func _money_btn(b: Button, px := 20) -> Button:
+	var ic := _money_icon(b.text)
+	if ic != "":
+		b.text = _money_strip(b.text)
+		b.icon = tex(ic)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", px)
+	return b
+
+## Rich text: the marks become inline pictures as tall as the text.
+func _money_bb(bb: String, size: int) -> String:
+	if not (bb.contains(GOLD_MARK) or bb.contains(GEM_MARK)):
+		return bb
+	var px := int(size * 1.15)
+	bb = bb.replace(GOLD_MARK, "[img=%dx%d]%s[/img]" % [px, px, Store.GOLD_ICON])
+	return bb.replace(GEM_MARK, "[img=%dx%d]%s[/img]" % [px, px, Store.GEM_ICON])
+
+## A one-line amount with its currency picture: icon + label.
+func money(kind: String, text: String, size := 16, col := Color("#ffd979"), font: Font = null) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := img(Store.GEM_ICON if kind == "gems" else Store.GOLD_ICON, size * 1.25)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	var l := lbl(text, size, col, font, false)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return h
+
 ## Window heading with a pixel icon on its left.
 func head_icon(text: String, icon: String, size := 22) -> Control:
 	var h := HBoxContainer.new()
@@ -385,7 +435,7 @@ func rt(bb: String, size := 15, font: Font = null) -> RichTextLabel:
 	r.bbcode_enabled = true
 	r.fit_content = true
 	r.scroll_active = false
-	r.text = bb
+	r.text = _money_bb(bb, size)
 	r.add_theme_font_size_override("normal_font_size", size)
 	if font != null:
 		r.add_theme_font_override("normal_font", font)
@@ -430,6 +480,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	b.pressed.connect(_on_btn.bind(cb))
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
+	_money_btn(b)
 	if kind != "alt" and not disabled:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -1141,7 +1192,7 @@ func _lobby_menu() -> Control:
 			"Event":
 				if Meta.event().is_empty():
 					continue
-				badge = Meta.shards() >= Meta.SHARD_GEM
+				badge = Store.gems() >= Meta.EVENT_RUNE
 			"Chat": badge = Social.dm_unread() > 0
 		if UiCfg.hidden("lobby", label):
 			continue
@@ -1264,15 +1315,12 @@ func render_hud() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r1.add_child(sp)
-	var gems := 0
-	for g in S.get("gems", {}):
-		gems += int(S["gems"][g])
 	var gp := ButtonFx.style(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop), "coins") as Button
 	r1.add_child(gp)
 	if last_gold >= 0 and int(S["gold"]) > last_gold:
 		ButtonFx.roll_button.call_deferred(gp, last_gold, int(S["gold"]), _short)
 	last_gold = int(S["gold"])
-	r1.add_child(ButtonFx.style(_res_pill("res://assets/icons/gem_currency.png", str(gems), Color("#d8b4ff"), _open_bag), "stars", "sparkle"))
+	r1.add_child(ButtonFx.style(_res_pill(Store.GEM_ICON, _short(Store.gems()), Color("#ffb3c4"), _open_gems), "stars", "sparkle"))
 	r1.add_child(_res_pill("res://assets/icons/potions.png", "x%d" % int(S["potions"]), Color("#ffb3a8"), _open_shop))
 	var bag := _res_pill("res://assets/icons/bag_side.png", "Bag", Color("#fbe9c4"), _open_bag)
 	bag.add_theme_constant_override("icon_max_width", 24)
@@ -2922,7 +2970,7 @@ func tip_card(it: Dictionary, cmp = null) -> PanelContainer:
 			if String(g) == "":
 				sk += "[color=#a9a293]◯ Empty Socket[/color]\n"
 			else:
-				sk += "[color=%s]◆ %s: %s[/color]\n" % [Data.GEMS[Data.gem_type(g)]["c"], Data.gem_name(g), Data.gem_line(g)]
+				sk += "[color=%s]• %s: %s[/color]\n" % [Data.GEMS[Data.gem_type(g)]["c"], Data.gem_name(g), Data.gem_line(g)]
 		v.add_child(rt(sk.strip_edges(), 15, F_BODY))
 	# requirements and value
 	var req := Data.req_lvl(it)
@@ -2963,7 +3011,7 @@ func _pct(it: Dictionary, cmp, k: String) -> String:
 func _list(a: Array, col: String) -> String:
 	var s := ""
 	for x in a:
-		s += "[color=#6b7385]◆[/color] [color=%s]%s[/color]\n" % [col, String(x).to_upper()]
+		s += "[color=#6b7385]•[/color] [color=%s]%s[/color]\n" % [col, String(x).to_upper()]
 	return s + "\n"
 
 func _diff(it: Dictionary, cmp, k: String) -> String:
@@ -3040,8 +3088,8 @@ func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	h.add_child(v)
 	return h
 
-func _gold_line() -> Label:
-	return lbl("◆ %d gold" % int(Data.S["gold"]), 16, GOLD, null, false)
+func _gold_line() -> Control:
+	return money("gold", "%s gold" % _commas(int(Data.S["gold"])), 16, GOLD)
 
 func v_bag() -> void:
 	panel = "bag"
@@ -3696,7 +3744,7 @@ func _hero_progression() -> void:
 	else:
 		add(box("Second class: [color=#f2b03a]%s[/color] · skill [color=#f2b03a]%s[/color] (5 energy, key 7)" % [Data.CL[c2]["n"], Data.CL[c2]["sk"]]))
 	if Data.can_rebirth():
-		add(box("[color=#ffd24a]♛ Rebirth[/color]: start again from stage 1 and level 1 and gain [color=#ffd24a]%d crowns[/color] that make every future run stronger. You keep your name, class, gems, crowns and looks; gear, gold, skill points and stages reset." % Data.rebirth_crowns()))
+		add(box("[color=#ffd24a]♛ Rebirth[/color]: start again from stage 1 and level 1 and gain [color=#ffd24a]%d crowns[/color] that make every future run stronger. You keep your name, class, gems, runes, crowns and looks; gear, gold, skill points and stages reset." % Data.rebirth_crowns()))
 		add(btn("Rebirth for %d crowns" % Data.rebirth_crowns(), _confirm_rebirth, "grn"))
 	else:
 		add(lbl("Rebirth unlocks after stage %d (best so far: %d)." % [Data.REBIRTH_STAGE, int(S["best"])], 14, DIM))
@@ -3786,7 +3834,7 @@ func v_smith() -> void:
 				gr.add_child(gb)
 			right.add_child(gr)
 	else:
-		right.add_child(box("Pick an item to forge or to socket a gem."))
+		right.add_child(box("Pick an item to forge or to socket a rune."))
 	add(_split(left, right))
 	var cr := row()
 	for g in _owned_gems():
@@ -3797,7 +3845,7 @@ func v_smith() -> void:
 			cb.icon = tex(Data.gem_icon(gg2))
 			cr.add_child(cb)
 	if cr.get_child_count() > 0:
-		add(lbl("Gem cutting: three gems of a kind become one of the next tier.", 14, DIM))
+		add(lbl("Rune cutting: three runes of a kind become one of the next tier.", 14, DIM))
 		add(cr)
 	var r := row()
 	r.add_child(_gold_line())
@@ -3949,7 +3997,7 @@ func _smith_smelt(f: Dictionary) -> void:
 	if not f.is_empty() and not f["eq"]:
 		it_sel = f["it"]
 	if it_sel == null:
-		right.add_child(box("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and gems set in it go back to your pouch."))
+		right.add_child(box("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and runes set in it go back to your pouch."))
 	else:
 		var it: Dictionary = it_sel
 		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
@@ -4033,9 +4081,9 @@ func _gem_pouch() -> Control:
 	var v := VBoxContainer.new()
 	var gems := _owned_gems()
 	if gems.is_empty():
-		v.add_child(lbl("Gems: none yet (bosses drop them)", 14, DIM))
+		v.add_child(lbl("Runes: none yet (bosses drop them)", 14, DIM))
 		return v
-	v.add_child(lbl("Gems", 14, DIM))
+	v.add_child(lbl("Runes", 14, DIM))
 	var r := row()
 	for g in gems:
 		var h := HBoxContainer.new()
@@ -5006,7 +5054,7 @@ func v_quests() -> void:
 	var bonus := HBoxContainer.new()
 	bonus.alignment = BoxContainer.ALIGNMENT_CENTER
 	bonus.add_theme_constant_override("separation", 6)
-	var bl := lbl("Finish all three for a bonus gem", 14, DQ_GOLD, null, false)
+	var bl := lbl("Finish all three for a bonus rune", 14, DQ_GOLD, null, false)
 	bonus.add_child(bl)
 	bonus.add_child(_dq_icon("res://assets/icons/gem_ruby.png", 18))
 	var be := PageCfg.part(PD, "bonus")
@@ -5374,7 +5422,7 @@ func v_board() -> void:
 	plate.add_child(nl)
 	pv.add_child(plate)
 	card.add_child(pv)
-	var story := "%s rules %s. Bosses hit harder, and always drop a gem and rare spoils. Break through to open the road!" % [String(f["name"]), Data.region(f["stage"])["n"]] if boss \
+	var story := "%s rules %s. Bosses hit harder, and always drop a rune and rare spoils. Break through to open the road!" % [String(f["name"]), Data.region(f["stage"])["n"]] if boss \
 		else "A %s blocks the road through %s. Beat them to move on." % [String(Data.CL[f["cls"]]["n"]).to_lower(), Data.region(f["stage"])["n"]]
 	var sbox := box(story)
 	sbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5565,10 +5613,7 @@ func _v_map_layered() -> void:
 	ms.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	ms.menu_items = [["Lobby", "", close_win], ["Hero", "", v_hero], ["Smith", "", _open_smith],
 		["Shop", "", _open_shop], ["Armory", "", v_armory], ["Skills", "", v_skills], ["Daily", "", v_quests]]
-	var gems := 0
-	for g in Data.S.get("gems", {}):
-		gems += int(Data.S["gems"][g])
-	ms.currencies = [["res://assets/icons/gold.png", _short(int(Data.S["gold"]))], ["res://assets/icons/gem_currency.png", str(gems)]]
+	ms.currencies = [[Store.GOLD_ICON, _short(int(Data.S["gold"]))], [Store.GEM_ICON, _short(Store.gems())]]
 	ms.picked.connect(_map_pick)
 	ms.closed.connect(close_win)
 	ms.road.connect(start_battle)
@@ -5764,6 +5809,9 @@ func v_style_shop() -> void:
 	add(r)
 
 func _buy_bundle(id: String) -> void:
+	if Store.gems() < Store.cost(id):
+		_need_gems(Store.cost(id))
+		return
 	Store.buy(id, func(ok: bool):
 		if ok:
 			Sfx.play("loot")
@@ -5801,7 +5849,7 @@ func _open_treasury() -> void:
 
 var tr_item := ""   # the item whose page is open; "" = the grid of tiles
 
-const TR_TABS := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
+const TR_TABS := [["gems", "Gems"], ["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 const TR_GOLD := Color("#f2b03a")
 
 ## The store's categories with Yahya's Shop page names, hidden ones left out.
@@ -5852,6 +5900,7 @@ func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	b.add_theme_constant_override("outline_size", 3)
 	b.disabled = kind == "off"
 	b.pressed.connect(_on_btn.bind(cb))
+	_money_btn(b, 22)
 	if kind in ["cash", "gold"]:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -5865,6 +5914,13 @@ func _tr_tag(text: String, kind: String) -> PanelContainer:
 	pc.add_theme_stylebox_override("panel", _tsb(cc[0], cc[1], 15, 2, 4, 4))
 	pc.custom_minimum_size = Vector2(0, 32)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := _money_icon(text)
+	if ic != "":
+		var cc2 := CenterContainer.new()
+		cc2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cc2.add_child(money("gems" if ic == Store.GEM_ICON else "gold", _money_strip(text).to_upper(), 12, cc[2], F_HEAD_B))
+		pc.add_child(cc2)
+		return pc
 	var l := lbl(text.to_upper(), 12, cc[2], F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pc.add_child(l)
@@ -5895,6 +5951,9 @@ func v_treasury() -> void:
 ## The shelf of the open category: wide offer cards for chests and leaders,
 ## a grid of tiles for the rest.
 func _tr_shelf() -> void:
+	if tr_tab == "gems":
+		_tr_gems_shelf()
+		return
 	_tr_tabs_and_chips(false)
 	if tr_tab in ["chests", "leaders"]:
 		var any := false
@@ -5964,6 +6023,96 @@ func _tr_shelf() -> void:
 	if ids.is_empty() and tr_tab == "moves":
 		add(lbl("No store moves for this class yet. More are coming.", 13, DIM))
 
+## The Gems tab: gem packs for real money, then gold packs for gems.
+func _tr_gems_shelf() -> void:
+	add(_tr_section("Gem Packs", Color("#e0405a")))
+	add(rt("[center][color=#d7dce6]Gems buy everything in the store. You also win some in events.[/color][/center]", 12))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for i in Store.GEM_PACKS.size():
+		var gp: Dictionary = Store.GEM_PACKS[i]
+		grid.add_child(_tr_pack_tile("res://assets/art/store/gems_%d.png" % (i + 1), Store.GEM_ICON, i,
+			String(gp["n"]), "%s gems" % _commas(int(gp["gems"])), int(gp.get("bonus", 0)), bool(gp.get("best", false)),
+			_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40)))
+	add(grid)
+	add(_tr_section("Gold", TR_GOLD))
+	var g2 := GridContainer.new()
+	g2.columns = 4 if vw() >= 700.0 else 2
+	g2.add_theme_constant_override("h_separation", 6)
+	g2.add_theme_constant_override("v_separation", 6)
+	for i in Store.GOLD_PACKS.size():
+		var gp: Dictionary = Store.GOLD_PACKS[i]
+		var c := int(gp["cost"])
+		g2.add_child(_tr_pack_tile("res://assets/art/store/gold_%d.png" % (i + 1), Store.GOLD_ICON, i,
+			String(gp["n"]), "%s gold" % _commas(int(gp["gold"])), 0, false,
+			_tr_btn("%s %d" % [GEM_MARK, c], _tr_buy_gold.bind(String(gp["id"])), "gold" if Store.gems() >= c else "off", 40)))
+	add(g2)
+	if Store.test_mode():
+		add(rt("[center][color=#ffd24a]Test mode: gem packs are free until Google Play billing is connected.[/color][/center]", 11))
+
+## One pack: picture (Gemini art when it exists, else the currency icon, bigger
+## for bigger packs), name, amount, a bonus ribbon and the buy button.
+func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String, bonus: int, best: bool, b: Button) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _tsb(Color(0.16, 0.08, 0.05, 0.85), Color("#ffd979") if best else Color(TR_GOLD, 0.45), 12, 2, 4, 6))
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	pc.add_child(v)
+	var top := lbl("BEST VALUE" if best else ("+%d%% BONUS" % bonus if bonus > 0 else " "), 10, Color("#ffd24a") if best else Color("#8ff0c0"), F_HEAD_B, false)
+	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(top)
+	var cc := CenterContainer.new()
+	cc.custom_minimum_size = Vector2(0, 64)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var has_art := ResourceLoader.exists(art)
+	var pic := img(art if has_art else icon, 60.0 if has_art else 30.0 + i * 6.0)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cc.add_child(pic)
+	v.add_child(cc)
+	var am := lbl(amount.to_upper(), 15, Color("#fff2c8"), F_HEAD_B, false)
+	am.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	am.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	am.add_theme_constant_override("outline_size", 3)
+	v.add_child(am)
+	var nl := lbl(n, 11, Color("#d8c8a8"), F_BODY, false)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(nl)
+	v.add_child(b)
+	return pc
+
+func _tr_buy_gems(pid: String) -> void:
+	Store.buy_gems(pid, func(ok: bool):
+		if ok:
+			Sfx.play("coin")
+			toast("+%s gems!" % _commas(int(Store.gem_pack(pid)["gems"])))
+		else:
+			toast("The purchase did not go through.")
+		if panel == "treasury":
+			v_treasury())
+
+func _tr_buy_gold(id: String) -> void:
+	if Store.buy_gold(id):
+		Sfx.play("coin")
+		toast("Gold added to your purse!")
+	else:
+		toast("Not enough gems.")
+	v_treasury()
+
+## Not enough gems for something: say so and open the Gems tab.
+func _need_gems(c: int) -> void:
+	toast("You need %s gems. Get more here." % _commas(c - Store.gems()) if c > Store.gems() else "Not enough gems.")
+	_open_gems()
+
+func _open_gems() -> void:
+	sel = ""
+	tr_cls = ""
+	tr_item = ""
+	tr_tab = "gems"
+	v_treasury()
+
 ## Small links under the store: restore, outfit bundles, wardrobe.
 func _tr_links() -> void:
 	var r := HFlowContainer.new()
@@ -6022,7 +6171,7 @@ func _tr_chips() -> void:
 		for c in opts:
 			var on: bool = c == tr_cls
 			var t := Button.new()
-			t.custom_minimum_size = Vector2(46 if c == "" else 36, 36)
+			t.custom_minimum_size = Vector2(58 if c == "" else 46, 46)
 			if c == "":
 				t.text = "ALL"
 				t.add_theme_font_override("font", F_HEAD_B)
@@ -6032,12 +6181,26 @@ func _tr_chips() -> void:
 				t.icon = tex("res://assets/icons/%s.png" % c)
 				t.expand_icon = true
 				t.tooltip_text = String(Data.CL[c]["n"])
-			var st2 := _tsb(Color(TR_GOLD, 0.9) if on else Color(1, 1, 1, 0.08), Color("#ffe6a0") if on else Color(1, 1, 1, 0.22), 18, 2, -1, 5)
+			# Yahya (Dec 17): solid chips, no see-through. His Gemini round frames
+			# (assets/art/store/chip_on.png / chip_off.png) are used when they exist.
+			var st2: StyleBox = _tr_chip_style(on)
 			for stn in ["normal", "hover", "pressed", "focus"]:
 				t.add_theme_stylebox_override(stn, st2)
 			t.pressed.connect(_tap_ok.bind(_tr_cls.bind(String(c))))
 			fl.add_child(t)
 		add(fl)
+
+func _tr_chip_style(on: bool) -> StyleBox:
+	var art := "res://assets/art/store/chip_%s.png" % ("on" if on else "off")
+	if ResourceLoader.exists(art):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = tex(art)
+		sbt.set_texture_margin_all(16)
+		sbt.set_content_margin_all(6)
+		return sbt
+	if on:
+		return _tsb(Color("#f5b53d"), Color("#ffe6a0"), 18, 2, 4, 5)
+	return _tsb(Color("#3d2412"), Color("#c9973c"), 18, 2, 4, 5)
 
 ## Title, gold balance, close; one short line on what the store sells.
 func _tr_header() -> void:
@@ -6050,9 +6213,22 @@ func _tr_header() -> void:
 	var gp := PanelContainer.new()
 	gp.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.3), Color(TR_GOLD, 0.8), 16, 2, -1, 6))
 	gp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var gl := lbl("◆ " + _commas(int(Data.S["gold"])), 14, Color("#ffd979"), F_HEAD_B, false)
-	gp.add_child(gl)
+	gp.add_child(money("gold", _commas(int(Data.S["gold"])), 14, Color("#ffd979"), F_HEAD_B))
 	hb.add_child(gp)
+	# gems: tap to buy more (the Gems tab)
+	var gb := Button.new()
+	gb.text = "%s  +" % _commas(Store.gems())
+	gb.icon = tex(Store.GEM_ICON)
+	gb.add_theme_constant_override("icon_max_width", 18)
+	gb.add_theme_font_override("font", F_HEAD_B)
+	gb.add_theme_font_size_override("font_size", 14)
+	gb.add_theme_color_override("font_color", Color("#ffb3c4"))
+	gb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for stn in ["normal", "hover", "pressed", "focus"]:
+		gb.add_theme_stylebox_override(stn, _tsb(Color(0, 0, 0, 0.3 if stn != "hover" else 0.45), Color("#e0405a", 0.8), 16, 2, -1, 6))
+	gb.tooltip_text = "Gems: buy store items with them. Tap to get more."
+	gb.pressed.connect(_on_btn.bind(_tr_tab.bind("gems")))
+	hb.add_child(gb)
 	var x := Button.new()
 	x.text = "✕"
 	x.custom_minimum_size = Vector2(36, 36)
@@ -6121,7 +6297,7 @@ func _tr_tile(pid: String) -> Control:
 				art = _champ_art(key, 116.0) if Treasury.is_champ(key) else _hero_preview(_tr_look(key), 110.0, cls)
 				if k == "pack":
 					var full := Treasury.pack_full_price(key)
-					var now := String(Store.price(pid)).trim_prefix("$").to_float()
+					var now := float(Store.cost(pid))
 					badge = "-%d%%" % int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			"wsk":
 				cls = String(Treasury.WSKINS[key]["cls"])
@@ -6195,8 +6371,9 @@ func _tr_tile(pid: String) -> Control:
 	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
 
-const TR_RAIL := {"chests": "res://assets/icons/store.png", "leaders": "res://assets/icons/style.png",
-	"weapons": "res://assets/icons/sword_3.png", "moves": "res://assets/icons/skills.png", "effects": "res://assets/icons/ui_fire.png"}
+const TR_RAIL := {"gems": "res://assets/icons/gem_currency.png", "chests": "res://assets/art/store/rail_chests.png",
+	"leaders": "res://assets/art/store/rail_leaders.png", "weapons": "res://assets/art/store/rail_weapons.png",
+	"moves": "res://assets/art/store/rail_moves.png", "effects": "res://assets/art/store/rail_effects.png"}
 
 ## The category rail on the left of the store (icon over name, the open one lit).
 func _tr_rail() -> Control:
@@ -6347,7 +6524,7 @@ func _tr_offer(pid: String) -> Control:
 	# discount ribbon, top right
 	if pack and not owned:
 		var full := Treasury.pack_full_price(key)
-		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var now := float(Store.cost(pid))
 		var save := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 		if save > 0:
 			var rb := _tr_save_ribbon(save)
@@ -6538,10 +6715,10 @@ func _tr_pop(pid: String) -> void:
 		v.add_child(lbl("Looks only: no extra power.", 11, Color("#9aa3b5")))
 	if k == "pack" and not owned:
 		var full := Treasury.pack_full_price(key)
-		var now := String(Store.price(pid)).trim_prefix("$").to_float()
+		var now := float(Store.cost(pid))
 		var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 		if off > 0:
-			v.add_child(rt("[center][color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color][/center]" % [full, off], 13))
+			v.add_child(rt("[center][color=#9aa3b5]Apart [s]❖ %d[/s][/color]   [color=#5fe3b0]Save %d%%[/color][/center]" % [int(full), off], 13))
 	var act: Button
 	if owned:
 		act = _tr_use_btn(pid)
@@ -6648,6 +6825,7 @@ func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> B
 	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5) if skin[1].get_luminance() < 0.5 else Color(0, 0, 0, 0.45))
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
+	_money_btn(b, 16 if small else 20)
 	if lit:
 		b.add_child(GOLD_SHINE.new())
 	return b
@@ -6909,9 +7087,9 @@ func _tr_card(pid: String) -> Control:
 	else:
 		if k == "pack":
 			var full := Treasury.pack_full_price(key)
-			var now := String(Store.price(pid)).trim_prefix("$").to_float()
+			var now := float(Store.cost(pid))
 			var off := int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
-			info.add_child(rt("[color=#9aa3b5]Apart [s]$%.2f[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [full, off], 13))
+			info.add_child(rt("[color=#9aa3b5]Apart [s]❖ %d[/s][/color]   [color=#5fe3b0]Save %d%%[/color]" % [int(full), off], 13))
 		v.add_child(_tr_btn("Buy · %s" % Store.price(pid), _tr_buy.bind(pid), "cash"))
 	return pc
 
@@ -7047,7 +7225,7 @@ func _tr_gold_buy(id: String) -> void:
 		toast("Only Infantry heroes can carry this sword.")
 		return
 	if int(Data.S["gold"]) < int(w["gold"]):
-		toast("Not enough gold: you need ◆ %s." % _commas(int(w["gold"])))
+		toast("Not enough gold: you need %s gold." % _commas(int(w["gold"])))
 		Sfx.play("click")
 		return
 	if Data.shop_buy(id):
@@ -7089,6 +7267,9 @@ func _tr_use_btn(pid: String) -> Button:
 
 func _tr_buy(pid: String) -> void:
 	sel = pid
+	if Store.gems() < Store.cost(pid):
+		_need_gems(Store.cost(pid))
+		return
 	Store.buy(pid, func(ok: bool):
 		if ok:
 			Sfx.play("loot")
@@ -7319,8 +7500,8 @@ func _event_box() -> Control:
 	pill.add_theme_stylebox_override("panel", _dq_card("#2a1a08", "#6b4d22", 3))
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", 5)
-	ph.add_child(_dq_icon(DQ_ART + "shard.png", 16))
-	ph.add_child(lbl("%d" % Meta.shards(), 16, DQ_CREAM, F_HEAD_B, false))
+	ph.add_child(_dq_icon(Store.GEM_ICON, 16))
+	ph.add_child(lbl("%d" % Store.gems(), 16, DQ_CREAM, F_HEAD_B, false))
 	pill.add_child(ph)
 	tv.add_child(pill)
 	h.add_child(tv)
@@ -7331,16 +7512,16 @@ func _event_box() -> Control:
 	for slot in Data.SLOT_ORDER:
 		var ss: String = slot
 		var sample := Data.mk_item(ss, 1, 3, Data.S["cls"])
-		r.add_child(_dq_shop_slot(Data.icon_path(sample), Data.RAR[3]["c"], Meta.SHARD_ITEM, func(): _buy_event_item(ss), "Legendary " + String(Data.SLOTS[ss])))
-	r.add_child(_dq_shop_slot(DQ_ART + "r_gem.png", "#5fb4ff", Meta.SHARD_GEM, _buy_event_gem, "Flawless gem"))
+		r.add_child(_dq_shop_slot(Data.icon_path(sample), Data.RAR[3]["c"], Meta.EVENT_ITEM, func(): _buy_event_item(ss), "Legendary " + String(Data.SLOTS[ss])))
+	r.add_child(_dq_shop_slot(DQ_ART + "r_gem.png", "#5fb4ff", Meta.EVENT_RUNE, _buy_event_gem, "Flawless rune"))
 	b.add_child(r)
 	pc.add_child(b)
 	v.add_child(pc)
 	return v
 
-## An event reward slot: rarity-framed icon with a shard cost tag under it.
+## An event reward slot: rarity-framed icon with a gem cost tag under it.
 func _dq_shop_slot(icon: String, rc: String, cost: int, cb: Callable, tip: String) -> Control:
-	var can := Meta.shards() >= cost
+	var can := Store.gems() >= cost
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	var b := Button.new()
@@ -7364,7 +7545,7 @@ func _dq_shop_slot(icon: String, rc: String, cost: int, cb: Callable, tip: Strin
 	var th := HBoxContainer.new()
 	th.alignment = BoxContainer.ALIGNMENT_CENTER
 	th.add_theme_constant_override("separation", 2)
-	th.add_child(_dq_icon(DQ_ART + "shard.png", 12))
+	th.add_child(_dq_icon(Store.GEM_ICON, 12))
 	th.add_child(lbl("%d" % cost, 12, Color("#3a2306"), F_HEAD_B, false))
 	tag.add_child(th)
 	col.add_child(tag)
@@ -7446,8 +7627,8 @@ func _on_finished(won: bool) -> void:
 			Meta.track("boss")
 		if not Meta.event().is_empty():
 			var sh := 3 if boss else 1
-			Meta.add_shards(sh)
-			result["shards"] = sh
+			Store.add_gems(sh)
+			result["event_gems"] = sh
 		Sfx.jingle("victory")
 		Data.save_game()
 		battle.show_beams(loot)
@@ -7757,8 +7938,8 @@ func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 	if not mats.is_empty():
 		add(_mat_row(mats, true))
 	_wear_line(r)
-	if int(r.get("shards", 0)) > 0:
-		add(rt("[color=%s]+%d Crown Shards[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["shards"]), Meta.event().get("n", "Event")], 15))
+	if int(r.get("event_gems", 0)) > 0:
+		add(rt("[color=%s]+%d ❖ gems[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["event_gems"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
 		var gh := HBoxContainer.new()
 		gh.add_theme_constant_override("separation", 8)
@@ -8925,11 +9106,11 @@ func _button_sheet() -> void:
 	add(head("Store buttons", 18))
 	var noop := func(): pass
 	var items: Array = [
-		["1", "Buy with real money", _tr_btn("Buy · $7.99", noop, "cash"), "pill, 50 px tall"],
+		["1", "Buy with gems", _tr_btn("Buy · ❖ 800", noop, "cash"), "pill, 50 px tall"],
 		["2", "Buy with gold", _tr_btn("Buy · ◆ 12,000", noop, "gold"), "pill, 50 px tall"],
 		["3", "Owned: use / wear / take off", _tr_btn("Owned · Wear", noop, "own"), "pill, 50 px tall"],
 		["4", "Can't: worn, locked, no gold", _tr_btn("Infantry heroes only", noop, "off"), "pill, 50 px tall"],
-		["5", "Tile price: real money", _tr_tag("$2.99", "cash"), "tag, 32 px tall"],
+		["5", "Tile price: gems", _tr_tag("❖ 300", "cash"), "tag, 32 px tall"],
 		["6", "Tile price: gold", _tr_tag("◆ 9,000", "gold"), "tag, 32 px tall"],
 		["7", "Tile: owned / in use", _tr_tag("✓ In use", "own"), "tag, 32 px tall"],
 		["8", "Tile: locked / not enough gold", _tr_tag("Infantry only", "off"), "tag, 32 px tall"],
@@ -9012,9 +9193,10 @@ func _store_shots() -> void:
 	_start_game()
 	await get_tree().process_frame
 	Data.S["gold"] = 15000
+	Store.add_gems(420)
 	DirAccess.make_dir_recursive_absolute("user://store_shots")
 	_open_treasury()
-	for tb in ["chests", "leaders", "weapons", "moves", "effects"]:
+	for tb in ["gems", "chests", "leaders", "weapons", "moves", "effects"]:
 		tr_tab = tb
 		v_treasury()
 		await get_tree().create_timer(0.9).timeout
@@ -9766,6 +9948,23 @@ func _autotest(shots: bool) -> void:
 	await _shot("26_style_shop", shots)
 	var bought := [false]
 	Store.buy("royal", func(ok): bought[0] = ok)
+	if bought[0] or Store.owns("royal"):
+		push_error("bought with no gems")
+	# gems: a pack in test mode, then the bundle for gems
+	var gpk := [false]
+	var gem0 := Store.gems()  # event wins may already have given a few
+	Store.buy_gems("gems_3", func(ok): gpk[0] = ok)
+	await get_tree().create_timer(0.8).timeout
+	if not gpk[0] or Store.gems() != gem0 + 1200:
+		push_error("gem pack failed: %d" % Store.gems())
+	Store.buy("royal", func(ok): bought[0] = ok)
+	if Store.gems() != gem0 + 1200 - Store.cost("royal"):
+		push_error("bundle did not cost gems")
+	var gold0 := int(Data.S["gold"])
+	if not Store.buy_gold("goldp_1") or int(Data.S["gold"]) != gold0 + 5000:
+		push_error("gold pack failed")
+	_open_gems()
+	await _shot("27b_store_gems", shots)
 	await get_tree().create_timer(0.8).timeout
 	if not bought[0] or not Store.owns("royal"):
 		push_error("test purchase failed")
@@ -9791,6 +9990,7 @@ func _autotest(shots: bool) -> void:
 	tr_cls = String(Data.S["cls"])
 	v_treasury()
 	var got := [false]
+	Store.add_gems(Store.cost("pack_" + my_l))
 	Store.buy("pack_" + my_l, func(ok): got[0] = ok)
 	await get_tree().create_timer(0.8).timeout
 	if not got[0] or not Store.owns("ldr_" + my_l) or not Store.owns("wfx_" + String(Treasury.LEADERS[my_l]["fx"])):
@@ -10191,7 +10391,7 @@ func _autotest(shots: bool) -> void:
 	for evn in ["battle_start", "battle_end", "screen_open"]:
 		if not Analytics.has(evn):
 			push_error("analytics event missing: " + evn)
-	if Store.price("mv_azure_wrath") != "$2.99" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
+	if Store.cost("mv_azure_wrath") != 300 or Store.price("mv_azure_wrath") != "❖ 300" or Store.name_of("mv_azure_wrath") != "Azure Wrath":
 		push_error("store move: Azure Wrath has no Store listing")
 	for e in Cmdrs.self_test():
 		push_error("commanders: " + String(e))
