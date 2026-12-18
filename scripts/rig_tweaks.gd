@@ -1074,46 +1074,204 @@ const T := {
 			"civ": "arabia",
 			"cls": "shooters",
 			"role": "hero"
-		}
-	},
-	"foe_cassian_scipio": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "infantry",
-			"role": "hero"
-		}
-	},
-	"foe_yi_seong_gye": {
-		"_game": {
-			"civ": "korea",
-			"cls": "shooters",
-			"role": "hero"
-		}
-	},
-	"foe_pelias": {
-		"_game": {
-			"civ": "sparta",
-			"cls": "spears",
-			"role": "hero"
-		}
-	},
-	"foe_philip_ii": {
-		"_game": {
-			"civ": "sparta",
-			"n": "Philip II",
-			"cls": "spears",
-			"role": "hero"
-		}
-	},
-	"foe_arslan": {
-		"_game": {
-			"civ": "ottomans",
-			"cls": "knight",
-			"n": "Arslan",
-			"role": "hero",
-			"t": "The Crimson Mane",
-			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire."
-		}
+		},
+		"_key": {
+			"attack": {
+				"head": {
+					"0": [
+						11.2,
+						13.2,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						0.8,
+						2.0,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						16.0,
+						4.0,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						31.6,
+						-13.2,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-18.8,
+						-17.6,
+						0.0
+					]
+				}
+			},
+			"idle": {
+				"head": {
+					"0": [
+						13.6,
+						13.7,
+						0.0
+					]
+				},
+				"shin_f": {
+					"0": [
+						2.0,
+						0.4,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						1.2,
+						13.2,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						9.0,
+						11.9,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						38.0,
+						-13.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-15.9,
+						-14.7,
+						0.0
+					]
+				}
+			},
+			"walk": {
+				"head": {
+					"0": [
+						15.6,
+						14.4,
+						0.0
+					]
+				},
+				"shin_b": {
+					"0": [
+						0.5,
+						1.7,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						14.8,
+						2.7,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						1.6,
+						12.0,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						37.2,
+						-13.3,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-17.4,
+						-17.7,
+						0.0
+					]
+				}
+			},
+			"win_shooters": {
+				"farm_f": {
+					"0": [
+						-1.7,
+						-5.0,
+						0.0
+					]
+				},
+				"head": {
+					"0": [
+						18.8,
+						13.6,
+						0.0
+					]
+				},
+				"shin_b": {
+					"0": [
+						0.1,
+						0.4,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						-1.6,
+						8.8,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						4.0,
+						8.8,
+						-15.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						34.4,
+						-14.0,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-18.0,
+						-16.8,
+						0.0
+					]
+				}
+			}
+		},
+		"_key_n": {
+			"attack": 20,
+			"idle": 157,
+			"walk": 36,
+			"win_shooters": 157
+		},
+		"_order": [
+			"farm_f",
+			"weapon",
+			"uarm_f",
+			"head",
+			"torso",
+			"shin_f",
+			"thigh_f",
+			"shin_b",
+			"thigh_b",
+			"farm_b",
+			"uarm_b"
+		]
 	},
 	"foe_armored": {
 		"_flip": {
@@ -1549,6 +1707,16 @@ const T := {
 			19.4,
 			-4.3
 		]
+	},
+	"foe_arslan": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "knight",
+			"n": "Arslan",
+			"role": "hero",
+			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire.",
+			"t": "The Crimson Mane"
+		}
 	},
 	"foe_barber": {
 		"_game": {
@@ -6779,6 +6947,13 @@ const T := {
 			]
 		}
 	},
+	"foe_cassian_scipio": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"role": "hero"
+		}
+	},
 	"foe_crown_knight": {
 		"_key": {
 			"cheer": {
@@ -8041,6 +8216,16 @@ const T := {
 			"cape"
 		]
 	},
+	"foe_master_wenwu": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Master Wenwu",
+			"role": "hero",
+			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
+			"t": "The Unseen Tide"
+		}
+	},
 	"foe_osman": {
 		"_game": {
 			"civ": "ottomans",
@@ -8987,6 +9172,21 @@ const T := {
 				0.0,
 				155.0
 			]
+		}
+	},
+	"foe_pelias": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
+	"foe_philip_ii": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"n": "Philip II",
+			"role": "hero"
 		}
 	},
 	"foe_redknight": {
@@ -11258,6 +11458,13 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_yi_seong_gye": {
+		"_game": {
+			"civ": "korea",
+			"cls": "shooters",
+			"role": "hero"
 		}
 	},
 	"foe_zaid_ibn_tariq": {
@@ -16134,16 +16341,6 @@ const T := {
 					]
 				}
 			}
-		}
-	},
-	"foe_master_wenwu": {
-		"_game": {
-			"civ": "china",
-			"cls": "infantry",
-			"n": "Master Wenwu",
-			"role": "hero",
-			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
-			"t": "The Unseen Tide"
 		}
 	}
 }
