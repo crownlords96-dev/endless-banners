@@ -58,6 +58,7 @@ var fx_panel := ""
 var sel := ""
 var whet_qty := 0  # stones to use at once on the Repair tab / bag (0 = auto: what the weapon needs)
 var smith_tab := "forge"   # Blacksmith window tab: forge | repair
+var smith_slot := ""       # Smith page: the slot filter beside the item list ("" = all)
 var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
 var draft_name := ""
@@ -4382,54 +4383,53 @@ func v_smith() -> void:
 	panel = "smith"
 	if sel != "" and Data.find_item(sel).is_empty():
 		sel = ""
-	var f := Data.find_item(sel) if sel != "" else {}
 	begin_win(true)
-	if smith_tab == "smelt":
-		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Spare blades and old armor? Into the furnace with them. You'll get the iron and silver back for your repairs.\""))
-	elif smith_tab == "repair":
-		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Every duel dulls the edge. Bring me stone, wood, iron or silver and a little gold, and your weapon will be whole again.\""))
-	else:
-		add(_npc_head("res://assets/portraits/smith_tall.png", "Blacksmith Doran", "\"Bring me steel and gold, and I'll make it sing. Every hammer stroke adds 12% to an item's stats.\""))
-	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab))
 	if smith_tab == "repair":
-		_smith_repair(f)
+		_smith_repair(Data.find_item(sel) if sel != "" else {})
 		return
 	if smith_tab == "smelt":
-		_smith_smelt(f)
+		_smith_smelt(Data.find_item(sel) if sel != "" else {})
 		return
-	var left := VBoxContainer.new()
-	left.add_child(lbl("Your gear", 14, DIM))
-	var pr := HFlowContainer.new()
-	for it in Data.all_items():
-		pr.add_child(cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else ""))
-	left.add_child(pr)
-	var right := VBoxContainer.new()
-	if not f.is_empty():
+	var items: Array = Data.all_items()
+	if sel == "" and not items.is_empty():
+		var w = Data.S["eq"].get("weapon")
+		sel = str((w if w != null else items[0])["id"])
+	var f := Data.find_item(sel) if sel != "" else {}
+	var cols := _smith_layout(items, "Your gear", "You have no gear to forge.", f)
+	var center: VBoxContainer = cols[0]
+	var right: VBoxContainer = cols[1]
+	if f.is_empty():
+		center.add_child(_smith_hint("Pick an item to forge or to socket a rune."))
+	else:
 		var it: Dictionary = f["it"]
-		right.add_child(tip_card(it))
 		var c := Data.forge_cost(it)
 		var maxed := int(it["plus"]) >= 10
 		var id := str(it["id"])
-		right.add_child(btn("Fully forged" if maxed else "Forge +%d · %d gold" % [int(it["plus"]) + 1, c], func(): _forge(id), "red", maxed or int(Data.S["gold"]) < c))
+		center.add_child(_smith_need("Forge level %d/10" % int(it["plus"]), {}, 0 if maxed else c))
+		var fb := btn("Fully forged" if maxed else "Forge +%d" % (int(it["plus"]) + 1), func(): _forge(id), "red", maxed or int(Data.S["gold"]) < c)
+		_smith_big(fb)
+		center.add_child(fb)
+		center.add_child(_smith_note("Every hammer stroke adds 12% to the item's stats."))
+		right.add_child(tip_card(it))
 		if it["slot"] == "weapon":
 			var ic := Data.imbue_cost()
-			var ir := row()
+			right.add_child(lbl("Imbue an element (+35%% against foes weak to it) · %d gold" % ic, 13, DIM))
+			var ir := HFlowContainer.new()
 			for el in Data.ELEM_ORDER:
 				if el == String(it.get("el", "")):
 					continue
 				var ee: String = el
-				var ib := btn("Imbue %s · %d" % [Data.ELEM[el]["n"], ic], func(): _imbue(id, ee), "alt", int(Data.S["gold"]) < ic)
+				var ib := btn("Imbue %s" % Data.ELEM[el]["n"], func(): _imbue(id, ee), "alt", int(Data.S["gold"]) < ic)
 				ib.add_theme_color_override("font_color", Color(Data.ELEM[el]["c"]))
 				ir.add_child(ib)
-			right.add_child(lbl("Imbue an element: +35% against foes weak to it.", 14, DIM))
 			right.add_child(ir)
 		var socks: Array = it.get("sock", [])
 		for i in socks.size():
 			var gems := _owned_gems()
 			if gems.is_empty():
 				break
-			right.add_child(lbl("Socket %d: %s" % [i + 1, "empty" if String(socks[i]) == "" else Data.gem_name(socks[i]) + " (replacing destroys it)"], 14, DIM))
-			var gr := row()
+			right.add_child(lbl("Socket %d: %s" % [i + 1, "empty" if String(socks[i]) == "" else Data.gem_name(socks[i]) + " (replacing destroys it)"], 13, DIM))
+			var gr := HFlowContainer.new()
 			var sc := Data.socket_cost(it)
 			for g in gems:
 				var gg: String = g
@@ -4438,10 +4438,7 @@ func v_smith() -> void:
 				gb.icon = tex(Data.gem_icon(gg))
 				gr.add_child(gb)
 			right.add_child(gr)
-	else:
-		right.add_child(box("Pick an item to forge or to socket a rune."))
-	add(_split(left, right))
-	var cr := row()
+	var cr := HFlowContainer.new()
 	for g in _owned_gems():
 		if Data.gem_count(g) >= 3 and Data.gem_tier(g) < 2:
 			var gg2: String = g
@@ -4450,15 +4447,207 @@ func v_smith() -> void:
 			cb.icon = tex(Data.gem_icon(gg2))
 			cr.add_child(cb)
 	if cr.get_child_count() > 0:
-		add(lbl("Rune cutting: three runes of a kind become one of the next tier.", 14, DIM))
-		add(cr)
-	var r := row()
-	r.add_child(_gold_line())
-	add(r)
-	_top_x()
+		right.add_child(lbl("Rune cutting: three runes of a kind become one of the next tier.", 13, DIM))
+		right.add_child(cr)
+
+# ---------- the Smith page layout (Yahya, Dec 18: like his forge references) ----------
+## Tabs across the top; the item list on the left with a column of slot filters;
+## the chosen item big in front of the glowing forge in the middle, with what it
+## needs and one big button under it; the item's details on the right.
+## Returns [center box, right box] for the tab to fill. Art from Yahya's Gemini
+## sheets in assets/art/smith/ when it exists (prompts: SMITH_PAGE_PROMPTS.md).
+const SMITH_ART := "res://assets/art/smith/"
+func _smith_layout(items: Array, list_title: String, empty_msg: String, f: Dictionary, cell_extra := Callable()) -> Array:
+	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab))
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	add(body)
+	# --- left: slot filters + the item grid ---
+	var lp := PanelContainer.new()
+	lp.add_theme_stylebox_override("panel", _smith_panel())
+	lp.custom_minimum_size.x = 250
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	lp.add_child(lv)
+	var lt := lbl(list_title, 15, Color("#ffe7a8"), F_BODY, false)
+	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(lt)
+	var lh := HBoxContainer.new()
+	lh.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lh.add_theme_constant_override("separation", 6)
+	lv.add_child(lh)
+	var fc := VBoxContainer.new()
+	fc.add_theme_constant_override("separation", 4)
+	for sk in ["", "weapon", "helm", "armor", "charm"]:
+		fc.add_child(_smith_slot_btn(sk))
+	lh.add_child(fc)
+	var ls := ScrollContainer.new()
+	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ls.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 4)
+	ls.add_child(g)
+	lh.add_child(ls)
+	var shown := 0
+	for it in items:
+		if smith_slot != "" and String(it["slot"]) != smith_slot:
+			continue
+		var c := cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else "")
+		if cell_extra.is_valid():
+			cell_extra.call(c, it)
+		g.add_child(c)
+		shown += 1
+	if shown == 0:
+		var el := lbl(empty_msg if smith_slot == "" else "None of this kind.", 13, DIM)
+		el.custom_minimum_size.x = 150
+		lh.add_child(el)
+	body.add_child(lp)
+	# --- centre: the item in front of the forge, then needs and the button ---
+	var center := VBoxContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_theme_constant_override("separation", 6)
+	center.add_child(_smith_stage(f))
+	body.add_child(center)
+	# --- right: details ---
+	var rp := PanelContainer.new()
+	rp.add_theme_stylebox_override("panel", _smith_panel())
+	rp.custom_minimum_size.x = 280
+	var rs := ScrollContainer.new()
+	rs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rp.add_child(rs)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	rs.add_child(right)
+	body.add_child(rp)
+	return [center, right]
+
+func _smith_panel() -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#1a0f08d0")
+	st.border_color = Color("#8a5a2a")
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.set_content_margin_all(8)
+	return st
+
+## A slot filter button: Yahya's icon (assets/art/smith/slot_<kind>.png) or its name.
+func _smith_slot_btn(sk: String) -> Button:
+	var b := Button.new()
+	var on := smith_slot == sk
+	var key := sk if sk != "" else "all"
+	var it := SMITH_ART + "slot_%s.png" % key
+	if ResourceLoader.exists(it):
+		b.icon = tex(it)
+		b.expand_icon = true
+	else:
+		b.text = "All" if sk == "" else ("Acc." if sk == "charm" else String(Data.SLOTS.get(sk, sk)))
+		b.add_theme_font_size_override("font_size", 11)
+	b.tooltip_text = "All items" if sk == "" else String(Data.SLOTS.get(sk, sk))
+	b.custom_minimum_size = Vector2(46, 40)
+	var st := sb("#f2b03a" if on else "#2a1a0e", "#ffe6a0" if on else "#6b4a28", 2, 4)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(k, st)
+	b.add_theme_color_override("font_color", Color("#3b2405") if on else Color("#e6d6b8"))
+	b.pressed.connect(_tap_ok.bind(func():
+		smith_slot = sk
+		v_smith()))
+	return b
+
+## The chosen item big, floating in a glow in front of the forge.
+func _smith_stage(f: Dictionary) -> Control:
+	var st := Control.new()
+	st.custom_minimum_size = Vector2(0, 190)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var halo := SMITH_ART + "halo.png"
+	if ResourceLoader.exists(halo):
+		var hr := TextureRect.new()
+		hr.texture = tex(halo)
+		hr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.add_child(hr)
+	else:
+		# a soft forge glow drawn in code until the art arrives
+		st.draw.connect(func():
+			var c := st.size * 0.5
+			for i in 10:
+				var r := 95.0 * (1.0 - i * 0.08)
+				st.draw_circle(c, r, Color(1.0, 0.55 + i * 0.03, 0.15, 0.05 + i * 0.012))
+			st.draw_arc(c, 88.0, 0, TAU, 64, Color("#f2b03a"), 2.0))
+	if not f.is_empty():
+		var it: Dictionary = f["it"]
+		var ir := TextureRect.new()
+		ir.texture = tex(Data.icon_path(it))
+		ir.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ir.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ir.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ir.size = Vector2(130, 130)
+		ir.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.add_child(ir)
+		# centred on the glow, floating up and down a little
+		var place := func(t: float) -> void:
+			ir.position = st.size * 0.5 - ir.size * 0.5 + Vector2(0, sin(t) * 5.0)
+		st.resized.connect(func(): place.call(0.0))
+		var tw := ir.create_tween().set_loops()
+		tw.tween_method(place, 0.0, TAU, 2.4)
+	return st
+
+## "Materials needed" strip: a title, the materials and the gold under the stage.
+func _smith_need(title: String, mats: Dictionary, gold: int, plus := false) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var t := lbl(title, 14, Color("#f3e3c0"), F_BODY, false)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	if not mats.is_empty():
+		h.add_child(_mat_row({}, false, mats) if not plus else _mat_row(mats, true))
+	if gold > 0:
+		var gh := HBoxContainer.new()
+		gh.add_theme_constant_override("separation", 4)
+		gh.add_child(img("res://assets/icons/gold.png", 22))
+		gh.add_child(lbl(str(gold), 15, GOLD if int(Data.S["gold"]) >= gold else BAD, F_BODY, false))
+		h.add_child(gh)
+	v.add_child(h)
+	var pc := PanelContainer.new()
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color("#140a05b8")
+	ps.set_corner_radius_all(8)
+	ps.set_content_margin_all(6)
+	pc.add_theme_stylebox_override("panel", ps)
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.custom_minimum_size.x = 240
+	pc.add_child(v)
+	return pc
+
+func _smith_big(b: Button) -> void:
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.custom_minimum_size = Vector2(220, 46)
+
+func _smith_note(t: String) -> Label:
+	var l := lbl(t, 12, DIM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func _smith_hint(t: String) -> Control:
+	var l := lbl(t, 14, Color("#f3e3c0"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 func _smith_set_tab(t: String) -> void:
 	smith_tab = t
+	smith_slot = ""
 	if t == "smelt":
 		sel = ""
 	if t == "repair" and (sel == "" or Data.find_item(sel).is_empty() or Data.find_item(sel)["it"]["slot"] != "weapon"):
@@ -4509,66 +4698,56 @@ func _smith_repair(f: Dictionary) -> void:
 		if w != null:
 			sel = str(w["id"])
 			f = Data.find_item(sel)
-	var left := VBoxContainer.new()
-	left.add_child(lbl("Your weapons", 14, DIM))
-	var pr := HFlowContainer.new()
-	for it in weapons:
-		var du := Data.dur(it)
-		var c := cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else "")
-		# a thin durability strip along the bottom of the cell
-		var bg := ColorRect.new()
-		bg.color = Color(0, 0, 0, 0.6)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg.anchor_left = 0.0
-		bg.anchor_right = 1.0
-		bg.anchor_top = 1.0
-		bg.anchor_bottom = 1.0
-		bg.offset_left = 6
-		bg.offset_right = -6
-		bg.offset_top = -9
-		bg.offset_bottom = -5
-		c.add_child(bg)
-		var fg := ColorRect.new()
-		fg.color = Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
-		fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fg.anchor_bottom = 1.0
-		fg.anchor_right = maxf(0.08, float(du) / Data.DUR_MAX)
-		bg.add_child(fg)
-		pr.add_child(c)
-	left.add_child(pr)
-	left.add_child(lbl("Materials", 14, DIM))
-	left.add_child(_mat_row(Data.S.get("mats", {})))
-	left.add_child(lbl("Duels and bosses drop materials. Bosses always give iron and silver.", 13, DIM))
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
+	var cols := _smith_layout(weapons, "Your weapons", "You carry no weapon to repair.", f, _dur_strip)
+	var center: VBoxContainer = cols[0]
+	var right: VBoxContainer = cols[1]
 	if f.is_empty():
-		right.add_child(box("You carry no weapon to repair."))
+		center.add_child(_smith_hint("You carry no weapon to repair."))
 	else:
 		var it: Dictionary = f["it"]
 		var du := Data.dur(it)
-		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
-		right.add_child(_dur_bar(du))
 		var id := str(it["id"])
+		var dbar := _dur_bar(du)
+		dbar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		dbar.custom_minimum_size.x = 260
+		center.add_child(dbar)
 		if du >= Data.DUR_MAX:
-			right.add_child(lbl("This weapon is in perfect shape.", 15, GOOD))
-			right.add_child(btn("Fully repaired", func(): pass, "repair", true))
+			center.add_child(_smith_hint("This weapon is in perfect shape."))
+			var fb := btn("Fully repaired", func(): pass, "repair", true)
+			_smith_big(fb)
+			center.add_child(fb)
 		else:
 			var c := Data.repair_cost(it)
-			right.add_child(lbl("Repair to %d/%d needs:" % [Data.DUR_MAX, Data.DUR_MAX], 14, DIM))
-			right.add_child(_mat_row({}, false, c["mats"]))
-			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "repair", not Data.can_repair(it))
-			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			b.custom_minimum_size.x = 220
-			right.add_child(b)
-			if int(Data.S["gold"]) < int(c["gold"]):
-				right.add_child(lbl("Not enough gold.", 13, BAD))
-			right.add_child(_whet_btn(id))
+			center.add_child(_smith_need("Repair to %d/%d needs" % [Data.DUR_MAX, Data.DUR_MAX], c["mats"], int(c["gold"])))
+			var b := btn("Repair", func(): _repair(id), "repair", not Data.can_repair(it))
+			_smith_big(b)
+			center.add_child(b)
+			center.add_child(_whet_btn(id))
 		right.add_child(tip_card(it))
-	add(_split(left, right))
-	var r := row()
-	r.add_child(_gold_line())
-	add(r)
-	_top_x()
+	right.add_child(lbl("Your materials", 13, DIM))
+	right.add_child(_mat_row(Data.S.get("mats", {})))
+	right.add_child(lbl("Duels and bosses drop materials. Bosses always give iron and silver.", 12, DIM))
+
+## A thin durability strip along the bottom of an item cell (Repair list).
+func _dur_strip(c: Control, it: Dictionary) -> void:
+	var du := Data.dur(it)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.6)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.anchor_right = 1.0
+	bg.anchor_top = 1.0
+	bg.anchor_bottom = 1.0
+	bg.offset_left = 6
+	bg.offset_right = -6
+	bg.offset_top = -9
+	bg.offset_bottom = -5
+	c.add_child(bg)
+	var fg := ColorRect.new()
+	fg.color = Color("#7ed957") if du > 25 else (Color("#f2b03a") if du > 0 else Color("#ff5a4a"))
+	fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fg.anchor_bottom = 1.0
+	fg.anchor_right = maxf(0.08, float(du) / Data.DUR_MAX)
+	bg.add_child(fg)
 
 ## "Use Whetstone" button for a weapon, or a hint where to get one.
 func _whet_btn(id: String) -> Control:
@@ -4636,54 +4815,37 @@ func _whet_set(n: int) -> void:
 ## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
 func _smith_smelt(f: Dictionary) -> void:
 	var inv: Array = Data.S["inv"]
-	var left := VBoxContainer.new()
-	left.add_child(lbl("Spare gear in your bag", 14, DIM))
-	var pr := HFlowContainer.new()
-	for it in inv:
-		pr.add_child(cell(it, v_smith))
-	left.add_child(pr)
-	if inv.is_empty():
-		left.add_child(lbl("Your bag is empty. Worn gear can't be smelted.", 14, DIM))
-	left.add_child(lbl("Materials", 14, DIM))
-	left.add_child(_mat_row(Data.S.get("mats", {})))
-	var commons := []
-	for it in inv:
-		if int(it["rar"]) == 0:
-			commons.append(str(it["id"]))
-	if commons.size() >= 2:
-		var all_y := {}
-		for it in inv:
-			if int(it["rar"]) == 0:
-				var y := Data.smelt_yield(it)
-				for k in y:
-					all_y[k] = int(all_y.get(k, 0)) + int(y[k])
-		left.add_child(lbl("All %d Common items give:" % commons.size(), 14, DIM))
-		left.add_child(_mat_row(all_y, true))
-		left.add_child(btn("Smelt all %d Common" % commons.size(), func(): _smelt_many(commons), "alt"))
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
 	var it_sel = null
 	if not f.is_empty() and not f["eq"]:
 		it_sel = f["it"]
+	var cols := _smith_layout(inv, "Spare gear in your bag", "Your bag is empty. Worn gear can't be smelted.", {"it": it_sel} if it_sel != null else {})
+	var center: VBoxContainer = cols[0]
+	var right: VBoxContainer = cols[1]
 	if it_sel == null:
-		right.add_child(box("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and runes set in it go back to your pouch."))
+		center.add_child(_smith_hint("Pick a spare item to melt it down. Weapons give wood from the haft, rarer gear gives iron and silver, and runes set in it go back to your pouch."))
 	else:
 		var it: Dictionary = it_sel
-		right.add_child(lbl(String(it["name"]) + (" +%d" % int(it["plus"]) if int(it["plus"]) > 0 else ""), 17, Data.rcol(it["rar"]), F_BODY))
-		right.add_child(lbl("Smelting gives:", 14, DIM))
-		right.add_child(_mat_row(Data.smelt_yield(it), true))
+		center.add_child(_smith_need("Smelting gives", Data.smelt_yield(it), 0, true))
 		var id := str(it["id"])
 		var b := btn("Smelt", func(): _smelt_many([id]), "gold")
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.custom_minimum_size.x = 200
-		right.add_child(b)
-		right.add_child(lbl("Or sell it to the Merchant for %d gold." % Data.sell_val(it), 13, DIM))
+		_smith_big(b)
+		center.add_child(b)
+		center.add_child(_smith_note("Or sell it to the Merchant for %d gold." % Data.sell_val(it)))
 		right.add_child(tip_card(it))
-	add(_split(left, right))
-	var r := row()
-	r.add_child(_gold_line())
-	add(r)
-	_top_x()
+	var commons := []
+	var all_y := {}
+	for it in inv:
+		if int(it["rar"]) == 0:
+			commons.append(str(it["id"]))
+			var y := Data.smelt_yield(it)
+			for k in y:
+				all_y[k] = int(all_y.get(k, 0)) + int(y[k])
+	if commons.size() >= 2:
+		right.add_child(lbl("All %d Common items give:" % commons.size(), 13, DIM))
+		right.add_child(_mat_row(all_y, true))
+		right.add_child(btn("Smelt all %d Common" % commons.size(), func(): _smelt_many(commons), "alt"))
+	right.add_child(lbl("Your materials", 13, DIM))
+	right.add_child(_mat_row(Data.S.get("mats", {})))
 
 func _smelt_many(ids: Array) -> void:
 	var tot := {}
@@ -10480,6 +10642,8 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("page="):
 			pg = String(a).substr(5)
+		if String(a).begins_with("tab="):
+			smith_tab = String(a).substr(4)
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
