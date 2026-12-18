@@ -6461,6 +6461,12 @@ func _tr_chip_style(on: bool) -> StyleBox:
 func _tr_header() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
+	# Yahya (Dec 18): an icon beside the title (his own emblem when assets/art/store/title_icon.png exists)
+	var ti_path := "res://assets/art/store/title_icon.png"
+	var ti := img(ti_path if ResourceLoader.exists(ti_path) else "res://assets/art/store/rail_chests.png", 34)
+	ti.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(ti)
 	var tl := head("Crown Treasury", 18)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
