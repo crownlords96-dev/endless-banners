@@ -1,0 +1,378 @@
+extends Node
+## Online Arena (autoload "Online"): talks to the Crown 96 Arena server
+## (server/arena_server.js) over a WebSocket.
+##
+## The Arena is players only (Yahya, Dec 16): ranked matchmaking, friend
+## challenges with a 4-digit code, a Rank for every account and the
+## Competition that restarts every 6 days.
+##
+## Live duel model: each phone runs its own duel. The other player's hero is
+## our "foe" and moves from the network. Each phone is the judge of its OWN
+## hero's life: it sends its life and position ~15 times a second, and when its
+## hero falls it reports "ko". The server decides each round (first report
+## wins) and the match, then moves both ranks.
+##
+## ARENA_URL empty = the Arena shows "not connected yet". For local testing:
+## CROWN96_ARENA_URL=ws://127.0.0.1:8096 (see server/README.md).
+
+signal status_changed(status: String)
+signal welcomed(rank: Dictionary)
+signal queued
+signal match_found(m: Dictionary)
+signal match_go
+signal net(d: Dictionary)          # live duel messages: st / act / round / emote
+signal match_end(d: Dictionary)
+signal leaderboard(d: Dictionary)
+signal invite_code(code: String)
+signal claimed(d: Dictionary)
+signal failed(code: String)
+signal rematch_asked(name: String)
+
+## The free test server (Yahya: free until bugs and design are done, then a paid
+## server). Set it once the server is up, e.g. "wss://1-2-3-4.sslip.io".
+const ARENA_URL := ""
+const PROTOCOL := 1
+const SEND_HZ := 15.0
+
+## Reward brackets of the Competition (server: BRACKETS). Yahya fills in the
+## prizes later (gems once the gem currency exists); until then gold only.
+const REWARDS := {
+	"first": {"gold": 5000, "gems": 0, "n": "1st place"},
+	"second": {"gold": 3500, "gems": 0, "n": "2nd place"},
+	"third": {"gold": 2500, "gems": 0, "n": "3rd place"},
+	"top10": {"gold": 1500, "gems": 0, "n": "Top 10"},
+	"top50": {"gold": 800, "gems": 0, "n": "Top 50"},
+	"top100": {"gold": 500, "gems": 0, "n": "Top 100"},
+	"joined": {"gold": 200, "gems": 0, "n": "Took part"},
+}
+const TIER_COL := {"Bronze": "#c98a4b", "Silver": "#cfd6de", "Gold": "#f2c14e",
+	"Platinum": "#9fe3d6", "Diamond": "#7cc4ff", "Crown": "#ff9a3c"}
+
+var status := "off"        # off | connecting | online | error
+var last_err := ""
+var rank := {}             # from the server: points, tier, tier_idx, w, l, season {...}
+var cur_match := {}            # current match: id, ranked, host, seed, opp {...}
+var in_match := false
+var going := false         # the duel has started (both phones ready)
+var last_end := {}         # the last "end" message
+var lb := {}               # last leaderboard
+var invite := ""           # my open challenge code
+var searching := false
+var ping_ms := -1
+var loopback := false      # test runs only: answer like the server, no network
+var _lb_wins := [0, 0]     # loopback rounds won: [me, other]
+
+var _ws: WebSocketPeer
+var _url := ""
+var _was_open := false
+var _retry_at := 0.0
+var _retries := 0
+var _want := false         # stay connected
+var _ping_at := 0.0
+var _send_at := 0.0
+
+func _ready() -> void:
+	_url = OS.get_environment("CROWN96_ARENA_URL")
+	if _url == "":
+		_url = ARENA_URL
+	var args := OS.get_cmdline_user_args()
+	if ("--smoke" in args or "--shots" in args) and OS.get_environment("CROWN96_ARENA_URL") == "":
+		_url = ""
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func configured() -> bool:
+	return _url != ""
+
+## Open the connection (the Arena page calls this). Safe to call again.
+func connect_arena() -> void:
+	_want = true
+	if not configured():
+		_set_status("off")
+		return
+	if _ws != null and _ws.get_ready_state() in [WebSocketPeer.STATE_OPEN, WebSocketPeer.STATE_CONNECTING]:
+		return
+	_open()
+
+## Close when leaving the Arena (never during a match).
+func disconnect_arena() -> void:
+	if in_match:
+		return
+	_want = false
+	searching = false
+	if _ws != null:
+		_ws.close()
+	_ws = null
+	_set_status("off" if not configured() else "idle")
+
+func _open() -> void:
+	_ws = WebSocketPeer.new()
+	_ws.inbound_buffer_size = 256 * 1024
+	_ws.outbound_buffer_size = 256 * 1024
+	var tls: TLSOptions = null
+	var ca := OS.get_environment("CROWN96_CA")
+	if _url.begins_with("wss") and ca != "":
+		var cert := X509Certificate.new()
+		if cert.load(ca) == OK:
+			tls = TLSOptions.client(cert)
+	_open_t = Time.get_ticks_msec() / 1000.0
+	var err := _ws.connect_to_url(_url, tls)
+	_was_open = false
+	if err != OK:
+		_fail("connect_" + str(err))
+		return
+	_set_status("connecting")
+
+var _open_t := 0.0
+
+## This phone's Firebase sign-in token (scripts/social.gd keeps it fresh).
+func _token() -> String:
+	return String(Social.st.get("token", ""))
+
+func _set_status(s: String) -> void:
+	if s == status:
+		return
+	status = s
+	status_changed.emit(s)
+
+func _fail(code: String) -> void:
+	last_err = code
+	_set_status("error")
+	_retries += 1
+	_retry_at = Time.get_ticks_msec() / 1000.0 + minf(30.0, 2.0 * _retries)
+
+func _process(_delta: float) -> void:
+	if _ws == null:
+		if _want and configured() and status == "error" and Time.get_ticks_msec() / 1000.0 >= _retry_at:
+			_open()
+		return
+	_ws.poll()
+	match _ws.get_ready_state():
+		WebSocketPeer.STATE_OPEN:
+			if not _was_open:
+				# the server checks the Firebase sign-in: wait (a few seconds at
+				# most) until the chat's anonymous account has its token
+				if _token() == "" and Social.online_mode() and _open_t > 0.0 and Time.get_ticks_msec() / 1000.0 - _open_t < 8.0:
+					return
+				_was_open = true
+				_retries = 0
+				_hello()
+			while _ws.get_available_packet_count() > 0:
+				var raw := _ws.get_packet().get_string_from_utf8()
+				var d = JSON.parse_string(raw)
+				if typeof(d) == TYPE_DICTIONARY:
+					_on(d)
+			var now := Time.get_ticks_msec() / 1000.0
+			if now >= _ping_at:
+				_ping_at = now + 5.0
+				send({"t": "ping", "c": Time.get_ticks_msec()})
+		WebSocketPeer.STATE_CLOSED:
+			var lost_match := in_match
+			_ws = null
+			searching = false
+			if lost_match:
+				# the server ends the match as a loss when a phone drops
+				_end_local({"t": "end", "win": false, "reason": "lost_connection", "rank": rank})
+			if _want:
+				_fail("closed")
+			else:
+				_set_status("idle")
+
+func send(d: Dictionary) -> void:
+	if loopback:
+		_loop(d)
+		return
+	if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_ws.send_text(JSON.stringify(d))
+
+func _hello() -> void:
+	var S = Data.S
+	var s := Data.stats()
+	send({"t": "hello", "v": PROTOCOL, "uid": _uid(), "token": _token(),
+		"name": String(S["name"]), "cls": String(S["cls"]), "lvl": int(S["lvl"]), "power": Data.power(),
+		"hero": {"hp": int(s["hp"]), "atk": int(s["atk"]), "def": int(s["def"]), "crit": int(s["crit"]),
+			"cd": int(s["cd"]), "el": Data.weapon_el(), "look": S.get("look", {}), "gear": _gear(), "cmdr": String(S.get("cmdr", "")),
+			"sig": Data.sig_id(String(S["cls"])), "wsk": Treasury.skin_of(String(S["cls"]))}})
+
+## Rarity of each worn slot (-1 = empty), so the other phone can draw my hero.
+func _gear() -> Dictionary:
+	var g := {}
+	var eq: Dictionary = Data.S["eq"]
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		g[sl] = -1 if eq.get(sl) == null else int(eq[sl]["rar"])
+	return g
+
+func _uid() -> String:
+	var id := Social.my_id()
+	var forced := OS.get_environment("CROWN96_ARENA_UID")   # two test copies on one PC
+	return forced if forced != "" else id
+
+func _on(d: Dictionary) -> void:
+	match String(d.get("t", "")):
+		"welcome":
+			rank = d.get("rank", {})
+			_set_status("online")
+			welcomed.emit(rank)
+		"pong":
+			ping_ms = Time.get_ticks_msec() - int(d.get("c", 0))
+		"queued":
+			searching = true
+			queued.emit()
+		"unqueued":
+			searching = false
+		"invite":
+			invite = String(d["code"])
+			invite_code.emit(invite)
+		"match":
+			searching = false
+			invite = ""
+			cur_match = d
+			in_match = true
+			going = false
+			last_end = {}
+			match_found.emit(d)
+		"go":
+			going = true
+			match_go.emit()
+		"st", "act", "round", "emote", "fx":
+			net.emit(d)
+		"end":
+			if d.has("rank"):
+				rank = d["rank"]
+			_end_local(d)
+		"rank":
+			rank = d["rank"]
+			welcomed.emit(rank)
+		"lb":
+			lb = d
+			leaderboard.emit(d)
+		"claim":
+			claimed.emit(d)
+		"rematch_ask":
+			rematch_asked.emit(String(d.get("name", "")))
+		"rematch_off":
+			failed.emit("rematch_off")
+		"error":
+			last_err = String(d.get("code", "error"))
+			if last_err == "bad_token" and Social.online_mode():
+				# an old sign-in: get a fresh token, then the socket reopens by itself
+				Social._refresh()
+				if _ws != null:
+					_ws.close()
+			failed.emit(last_err)
+
+func _end_local(d: Dictionary) -> void:
+	last_end = d
+	in_match = false
+	going = false
+	match_end.emit(d)
+
+# ---------------- calls the pages use ----------------
+func find_match() -> void:
+	send({"t": "queue"})
+	searching = true
+
+func cancel_search() -> void:
+	send({"t": "unqueue"})
+	searching = false
+
+func create_invite() -> void:
+	send({"t": "invite_create"})
+
+func join_invite(code: String) -> void:
+	send({"t": "invite_join", "code": code.strip_edges()})
+
+func cancel_invite() -> void:
+	send({"t": "invite_cancel"})
+	invite = ""
+
+func ask_leaderboard(prev := false) -> void:
+	send({"t": "lb", "which": "prev" if prev else "cur"})
+
+func claim_reward() -> void:
+	send({"t": "claim"})
+
+## The battle is built and the fighters stand ready.
+func ready_to_fight() -> void:
+	send({"t": "ready"})
+
+## Ask the last opponent for another duel (they must ask too).
+func request_rematch() -> void:
+	send({"t": "rematch"})
+
+func forfeit() -> void:
+	send({"t": "quit"})
+
+# ---------------- the live duel (battle.gd calls these) ----------------
+## My hero's state, sent ~15 times a second. x/y are 0..1 of the arena so
+## phones with other screen sizes agree.
+func send_state(st: Dictionary) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _send_at:
+		return
+	_send_at = now + 1.0 / SEND_HZ
+	st["t"] = "st"
+	send(st)
+
+func send_act(a: String, extra := {}) -> void:
+	var d := {"t": "act", "a": a}
+	d.merge(extra)
+	send(d)
+
+## My hero fell in round r ("me"), or (host only) the clock gave it to me ("you").
+func send_ko(loser: String, r: int) -> void:
+	send({"t": "ko", "loser": loser, "r": r})
+
+# ---------------- rank helpers for the pages ----------------
+func tier_name(rk: Dictionary = {}) -> String:
+	if rk.is_empty():
+		rk = rank
+	return String(rk.get("tier", "Unranked"))
+
+func tier_color(rk: Dictionary = {}) -> Color:
+	var nm := tier_name(rk).split(" ")[0]
+	return Color(String(TIER_COL.get(nm, "#d8c7a0")))
+
+## Seconds until this Competition ends (and a new one starts).
+func season_left() -> int:
+	var s: Dictionary = rank.get("season", {})
+	var ends := float(s.get("ends_at", 0.0)) / 1000.0
+	return maxi(0, int(ends - Time.get_unix_time_from_system()))
+
+static func fmt_left(sec: int) -> String:
+	var d := int(sec / 86400.0)
+	var h := int((sec % 86400) / 3600.0)
+	var m := int((sec % 3600) / 60.0)
+	if d > 0:
+		return "%dd %dh" % [d, h]
+	if h > 0:
+		return "%dh %dm" % [h, m]
+	return "%dm" % m
+
+# ---------------- test runs (--shots): no network ----------------
+## A pretend match for automated test runs: the other hero just stands, and
+## the rounds and the end come back as the server would send them.
+func start_loopback() -> void:
+	loopback = true
+	_lb_wins = [0, 0]
+	rank = {"points": 1000, "tier": "Bronze I", "tier_idx": 0, "w": 0, "l": 0, "season": {"id": 0, "pts": 0, "place": 0, "ends_at": (Time.get_unix_time_from_system() + 86400.0 * 3.0) * 1000.0}}
+	_set_status("online")
+
+func _loop(d: Dictionary) -> void:
+	match String(d.get("t", "")):
+		"ready":
+			_on.call_deferred({"t": "go"})
+		"ko":
+			# "me" = my hero fell, "you" = the clock gave it to me, "opp" = the stand-in fell
+			var i_lost := String(d["loser"]) == "me"
+			_lb_wins[1 if i_lost else 0] += 1
+			_on.call_deferred({"t": "round", "r": int(d["r"]), "loser": "me" if i_lost else "you"})
+			if _lb_wins.max() >= 2:
+				var won: bool = _lb_wins[0] >= 2
+				var dl := 16 if won else -16
+				var rk := rank.duplicate(true)
+				rk["points"] = int(rk["points"]) + dl
+				rk["delta"] = dl
+				rk["season_delta"] = 10 if won else 2
+				_on.call_deferred({"t": "end", "win": won, "reason": "ko", "ranked": true, "rank": rk})
+		"quit":
+			_on.call_deferred({"t": "end", "win": false, "reason": "quit", "ranked": true, "rank": rank})

@@ -31,6 +31,17 @@ var round_break := false  # between rounds: nobody acts
 var arena_ui: Control
 var autopilot := false    # a simple bot plays the hero (smoke test)
 var host: Node = null     # main.gd, to know when a window covers the battle
+# Online Arena (scripts/online.gd): the foe is another player's hero, moved by
+# the network. Each phone judges only its own hero's life; the server decides
+# rounds ("round" messages) so both phones always agree.
+var net := false          # this duel is online
+var net_host := false     # this phone decides a round that runs out of time
+var net_go := false       # both phones are ready: fight
+var net_to := {}          # the other hero's last state (x/y 0..1, mirrored)
+var net_acts: Array = []  # the other hero's actions waiting to be played
+var net_decided := false  # the server has decided the current round
+var net_ko_sent := -1     # the round my "ko" was sent for
+var net_time_sent := -1   # (host) the round my timeout report was sent for
 var n := 1
 var turn_no := 1          # counts the hero's actions
 var log_lines: Array = []
@@ -457,7 +468,9 @@ func start(foe: Dictionary) -> void:
 		c.queue_free()
 	arena_ui = null
 	hero_tex = Look.hero_texture()
-	foe_tex = Look.foe_art(String(e["cls"]))
+	# online: the other player's own hero (look, gear, commander, weapon)
+	var oh = foe.get("opp", {}).get("hero", {}) if bool(foe.get("online", false)) else {}
+	foe_tex = Look.opp_texture(String(e["cls"]), oh) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
 	_weapon_look()
@@ -481,6 +494,7 @@ func start(foe: Dictionary) -> void:
 	e["cd_until"] = t + 1.1
 	_build_hills()
 	arena_mode = int(e.get("arena", 0)) > 0
+	_net_start(foe)
 	backdrop = Backdrops.pick(arena_mode)
 	if backdrop.get("arena", false):
 		Backdrops.arena_start()
@@ -1008,6 +1022,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 				_dust(tg, -dir, 7)
 		elif (tg["mv"] as Dictionary).is_empty():
 			_move_to(tg, Vector2(float(tg["x"]) + dir * (2.0 + frac * 12.0), float(tg["y"])), 0.14)
+	_net_hold(tg)
 	if tg["hp"] <= 0 and tg["dead"] < 0.0:
 		tg["dead"] = t
 		Sfx.play("roar" if tg["boss"] else "death")
@@ -1089,6 +1104,14 @@ func _scroll_tick(delta: float, acting: bool) -> void:
 func _round_timeout() -> void:
 	var fp := float(p["hp"]) / maxf(1.0, float(p["max"]))
 	var fe := float(e["hp"]) / maxf(1.0, float(e["max"]))
+	if net:
+		if net_time_sent == round_no:
+			return
+		net_time_sent = round_no
+		_banner("TIME!", Color("#ffd24a"), 0.9)
+		if net_host:
+			Online.send_ko("me" if fp < fe else "you", round_no)
+		return
 	if fp >= fe:
 		e["hp"] = 0
 	else:
@@ -1108,6 +1131,8 @@ func _next_round(won: bool) -> void:
 	_arena_pips()
 	await _wait(1.6)
 	round_no += 1
+	net_decided = false
+	net_acts.clear()
 	for u in [p, e]:
 		u["hp"] = int(u["max"])
 		u["dead"] = -1.0
@@ -1802,6 +1827,8 @@ func do_turn(act: String) -> void:
 	if not can_act(act):
 		return
 	_use(p, "strike" if act == "strike" and airborne() else act)
+	if net:
+		Online.send_act(act)
 	var air := act in AIR_SKILLS and airborne()
 	if air:
 		# hang in the air while the skill plays (_process holds the jump)
@@ -3110,6 +3137,7 @@ func _status_tick() -> void:
 				_tally(e if u["side"] == "p" else p, mini(int(u["burn_d"]), maxi(0, int(u["hp"]))))
 				u["hp"] = maxi(0, u["hp"] - u["burn_d"])
 				_float(u, "Burn %d" % u["burn_d"], Color(Data.ELEM["fire"]["c"]), false)
+			_net_hold(u)
 			if u["hp"] <= 0 and u["dead"] < 0.0:
 				u["dead"] = t
 				_slowmo()
@@ -3118,6 +3146,15 @@ func _status_tick() -> void:
 
 func _check_end() -> void:
 	if over or round_break or p.is_empty() or (e["hp"] > 0 and p["hp"] > 0):
+		return
+	if net and not net_decided:
+		# my hero fell: report it and wait for the server's word on the round
+		if p["hp"] <= 0 and net_ko_sent != round_no:
+			net_ko_sent = round_no
+			Online.send_ko("me", round_no)
+		elif Online.loopback and e["hp"] <= 0 and net_ko_sent != round_no:
+			net_ko_sent = round_no
+			Online.send_ko("opp", round_no)   # test runs: the stand-in fell
 		return
 	if arena_mode:
 		if e["hp"] <= 0:
@@ -3764,12 +3801,17 @@ func _process(delta: float) -> void:
 		var fr := clampf((t - fight_at) / ROUND_T, 0.0, 1.0)
 		var r := clampi(round_no, 1, 3) - 1
 		Backdrops.set_crowd(lerpf([0.15, 0.5, 0.85][r], [0.5, 0.85, 1.0][r], fr))
-	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0:
+	if net and not over:
+		_net_send()
+	if not over and not round_break and t >= fight_at and p["hp"] > 0 and e["hp"] > 0 and (net_go or not net):
 		if not _entry_said:
 			_entry_said = true
 			VoiceLines.entry()   # Saladin & co. speak as the fight begins
 		_hero_tick(delta)
-		_foe_tick(delta)
+		if net:
+			_net_foe_tick(delta)
+		else:
+			_foe_tick(delta)
 		_status_tick()
 	else:
 		p["moving"] = false
@@ -4499,3 +4541,151 @@ func _sheet(slot: String, who: String, move: String, pos: Vector2, dir: float) -
 	var d := SkillFx.slot(who, move, slot)
 	if not d.is_empty():
 		SkillFx.play(self, d, pos, _sc(), dir, 4)
+
+# ---------------- online Arena (scripts/online.gd) ----------------
+func _net_start(foe: Dictionary) -> void:
+	net = bool(foe.get("online", false))
+	net_host = bool(foe.get("net_host", false))
+	net_go = false
+	net_to = {}
+	net_acts.clear()
+	net_decided = false
+	net_ko_sent = -1
+	net_time_sent = -1
+	if not net:
+		return
+	e["leech"] = 0
+	e["cd"] = int(foe.get("cd", 60))
+	if not Online.net.is_connected(_on_net):
+		Online.net.connect(_on_net)
+		Online.match_go.connect(_on_net_go)
+		Online.match_end.connect(_on_net_end)
+	# the server may already have said go if the other phone was quicker
+	net_go = Online.going
+	Online.ready_to_fight()
+
+func _on_net_go() -> void:
+	if net:
+		net_go = true
+
+## The guess of the online foe's life never fells it: only the server does.
+func _net_hold(u: Dictionary) -> void:
+	if net and not net_decided and u == e and int(u["hp"]) <= 0 and not Online.loopback:
+		u["hp"] = 1
+
+## My hero's state for the other phone (x/y as 0..1 of the arena).
+func _net_send() -> void:
+	if p.is_empty() or not net_go:
+		return
+	Online.send_state({"x": snappedf(float(p["x"]) / maxf(1.0, AW), 0.0001),
+		"y": snappedf((float(p["y"]) - GY) / maxf(1.0, BAND), 0.001), "f": float(p["face"]),
+		"mv": bool(p["moving"]), "hp": int(p["hp"]), "en": int(p["en"]), "g": bool(p["guard"]), "r": round_no})
+
+func _on_net(d: Dictionary) -> void:
+	if not net or p.is_empty():
+		return
+	match String(d.get("t", "")):
+		"st":
+			if int(d.get("r", round_no)) != round_no:
+				return
+			# the other phone sees itself on the left: mirror it to our right
+			net_to = {"x": 1.0 - float(d.get("x", 0.5)), "y": float(d.get("y", 0.45)), "f": -float(d.get("f", 1.0)), "mv": bool(d.get("mv", false))}
+			if not net_decided and not over and not round_break:
+				e["hp"] = clampi(int(d.get("hp", e["hp"])), 1, int(e["max"]))
+				e["en"] = int(d.get("en", e["en"]))
+				changed.emit()
+		"act":
+			net_acts.append(String(d.get("a", "")))
+		"round":
+			_net_round(int(d.get("r", 0)), String(d.get("loser", "")))
+
+## The server decided a round: "me" = my hero lost it, "you" = the other did.
+func _net_round(r: int, loser: String) -> void:
+	if r != round_no or net_decided or over:
+		return
+	net_decided = true
+	var lose: Dictionary = p if loser == "me" else e
+	var keep: Dictionary = e if loser == "me" else p
+	# both fell at once on the two phones: the server's word stands
+	if int(keep["hp"]) <= 0:
+		keep["hp"] = 1
+		keep["dead"] = -1.0
+	if int(lose["hp"]) > 0 or float(lose["dead"]) < 0.0:
+		lose["hp"] = 0
+		lose["dead"] = t
+		Sfx.play("death")
+		_snd_at("fall", 0.4)
+		_fx("smoke", lose)
+		_slowmo()
+	changed.emit()
+	_check_end()
+
+## The other hero follows its phone; its blows are played here as foe attacks
+## (a short wind-up) and land only if they reach my hero on MY screen.
+func _net_foe_tick(delta: float) -> void:
+	var st := String(e["st"])
+	if st == "wind":
+		if t - float(e["st_t"]) >= float(e["wind"]):
+			e["st"] = "strike"
+			_foe_strike()
+		return
+	if st == "strike":
+		return
+	if not net_to.is_empty() and (e["mv"] as Dictionary).is_empty():
+		var tx := clampf(float(net_to["x"]) * AW, 10.0, AW - 10.0)
+		var ty := GY + clampf(float(net_to["y"]), 0.0, 1.0) * BAND
+		var v := Vector2(tx - float(e["x"]), ty - float(e["y"]))
+		if v.length() > VW * 0.6:
+			e["x"] = tx
+			e["y"] = ty
+		else:
+			var k := 1.0 - exp(-delta * 12.0)
+			e["x"] = float(e["x"]) + v.x * k
+			e["y"] = float(e["y"]) + v.y * k
+		e["moving"] = bool(net_to["mv"]) or v.length() > 2.0
+		e["face"] = float(net_to["f"]) if absf(float(net_to["f"])) > 0.5 else _dir_to(e, p)
+	if not net_acts.is_empty():
+		_net_foe_act(String(net_acts.pop_front()))
+
+const NET_WIND := 0.14   # the other hero's blows: a short wind-up on this phone
+func _net_foe_act(a: String) -> void:
+	match a:
+		"strike", "heavy", "skill", "skill2", "m1", "m2":
+			var fa := a
+			if a == "skill2":
+				fa = "skill"
+			elif a == "m1" or a == "m2":
+				fa = "heavy"
+			e["face"] = _dir_to(e, p)
+			_foe_begin(fa)
+			if String(e["st"]) == "wind":
+				e["wind"] = NET_WIND
+		"guard":
+			_foe_begin("guard")
+		"potion":
+			Sfx.play("potion")
+			_fx("heal", e)
+		_:
+			pass
+
+## The server closed the match (the other player left or gave up, or the
+## connection dropped). A normal two-round finish already ended the duel.
+func _on_net_end(d: Dictionary) -> void:
+	if not net or over or p.is_empty():
+		return
+	var reason := String(d.get("reason", ""))
+	if reason == "ko":
+		return
+	var win := bool(d.get("win", false))
+	over = true
+	e["zones"] = []
+	e["st"] = "recover"
+	var txt := {"left": "OPPONENT LEFT", "quit": "OPPONENT GAVE UP", "lost_connection": "CONNECTION LOST", "no_show": "OPPONENT DID NOT COME"}
+	_banner(String(txt.get(reason, "MATCH OVER")) if win else String(txt.get(reason, "MATCH OVER")), Color("#ffd24a") if win else Color("#ff6a5a"), 1.4)
+	if win:
+		e["hp"] = 0
+		if float(e["dead"]) < 0.0:
+			e["dead"] = t
+	changed.emit()
+	await _wait(1.8)
+	finished.emit(win)
