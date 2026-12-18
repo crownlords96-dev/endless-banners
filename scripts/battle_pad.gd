@@ -301,7 +301,7 @@ func _release() -> void:
 func is_held(a: String) -> bool:
 	if a in held.values():
 		return true
-	var keys := {"heavy": KEY_2, "throw": KEY_T}
+	var keys := {"heavy": KEY_2, "guard": KEY_3, "throw": KEY_T}
 	return keys.has(a) and Input.is_physical_key_pressed(keys[a])
 
 func press(a: String) -> void:
@@ -434,6 +434,26 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 		# a combo is ready: a pulsing golden glow around the frame
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
 		draw_circle(c, r + 6.0 + pulse * 2.0, Color(1.0, 0.82, 0.25, 0.28 + 0.2 * pulse))
+	var art := _pad_art(act)
+	if art != null:
+		# Yahya's Gemini picture is the whole button (rim + icon); grey while not ready
+		var ah := r * 2.2
+		var aw := ah * art.get_width() / art.get_height()
+		var tint := Color(1, 1, 1, alpha) if ok else Color(0.55, 0.52, 0.5, alpha)
+		draw_texture_rect(art, Rect2(c - Vector2(aw, ah) * 0.5, Vector2(aw, ah)), false, tint)
+	else:
+		_draw_face(act, c, r, ok, alpha, big)
+	_draw_after(act, c, r, ok, alpha, combo, dim)
+
+## Yahya's Gemini button pictures for the pad (assets/art/buttons/pad_<action>.png).
+var _arts := {}
+func _pad_art(act: String) -> Texture2D:
+	if not _arts.has(act):
+		var path := "res://assets/art/buttons/pad_%s.png" % act
+		_arts[act] = load(path) if ResourceLoader.exists(path) else null
+	return _arts[act]
+
+func _draw_face(act: String, c: Vector2, r: float, ok: bool, alpha: float, big: bool) -> void:
 	_rim(c, r, alpha)
 	# skills are glowing orbs, the rest dark leather like the item slots
 	var edge := Color(0.24, 0.14, 0.06)
@@ -476,6 +496,8 @@ func _draw_button(act: String, c: Vector2, r: float, dim: float) -> void:
 	draw_set_transform(c + Vector2(-r * 0.3, -r * 0.42), -0.5, Vector2(1.0, 0.45))
 	draw_circle(Vector2.ZERO, r * 0.38, Color(1, 1, 1, 0.13 * alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_after(act: String, c: Vector2, r: float, ok: bool, alpha: float, combo: bool, dim: float) -> void:
 	# cooldown sweep
 	if act != "retreat" and not editing:
 		var cf := float(battle.call("cool_frac", act))
