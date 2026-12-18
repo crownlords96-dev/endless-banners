@@ -13,7 +13,7 @@ const CARD_DIR := "res://assets/art/store_cards"
 const UNIT_DIR := "res://assets/art/units"
 const CATS := [["leaders", "Leaders & War Chests"], ["weapons", "Weapon finishes"], ["gold", "Gold swords"],
 	["effects", "Effects"], ["moves", "Moves"], ["theme", "Buttons & theme"], ["tabs", "Store tabs"]]
-const TIER_N := ["Epic", "Legendary", "Mythic", "Ascendant"]
+const TIER_N := ["Epic", "Legendary", "Mythic", "Royal"]
 const CLASSES := ["knight", "infantry", "spears", "shooters", "armored"]
 const TABS_FALLBACK := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 
