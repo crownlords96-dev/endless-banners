@@ -195,15 +195,22 @@ const ART := "res://assets/art/units/%s.png"
 static func foe_art(cls: String) -> Texture2D:
 	var own := "foe_" + cls
 	var pool := []
-	if String(RigTweaks.T.get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
+	if String(EditIO.tweaks().get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
 		pool.append(own)
-	for id in RigTweaks.T:
-		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g: Dictionary = EditIO.tweaks()[id].get("_game", {})
 		if id != own and g.get("role", "") == "enemy" and g.get("cls", "") == cls and RigData.RIGS.has(id):
 			pool.append(id)
 	if pool.is_empty():
 		pool.append(own)
 	var id: String = pool.pick_random()
+	if ResourceLoader.exists(ART % id):
+		return unit_art(id)
+	return rig_art(id)
+
+
+## A named character's picture: its drawn art if there is one, else its rig.
+static func char_art(id: String) -> Texture2D:
 	if ResourceLoader.exists(ART % id):
 		return unit_art(id)
 	return rig_art(id)
@@ -267,6 +274,13 @@ static func _beard_fit() -> Dictionary:
 ## the display picture Yahya set in the Rig Editor (Display picture...), or null
 static func display_art(id: String) -> Texture2D:
 	var p := "res://assets/art/display/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
+
+## One-piece card picture (character + hall drawn together in Gemini),
+## assets/art/display/<id>_card.png: replaces the hall and the figure on commander cards.
+static func card_art(id: String) -> Texture2D:
+	var p := "res://assets/art/display/%s_card.png" % id
 	return load(p) if ResourceLoader.exists(p) else null
 
 
@@ -454,10 +468,32 @@ const ART_PANTS := [0.70, 0.93, 0.15, 0.45]
 const RIG_BLADES := ["sunforged_longsword"]
 
 ## gear by rarity and put crowns on the head.
+## The other player's hero in an online duel, from the Arena server's hero card
+## (look, gear, cmdr, sig, wsk): drawn like this phone draws its own hero, but
+## with the other player's commander, signature weapon and weapon finish.
+static var who: Dictionary = {}
+static func opp_texture(cls: String, hero: Dictionary) -> Texture2D:
+	var look = hero.get("look", {})
+	if typeof(look) != TYPE_DICTIONARY or (look as Dictionary).is_empty():
+		look = default_look()
+	var gear := {}
+	var g0 = hero.get("gear", {})
+	for sl in ["weapon", "armor", "helm", "charm"]:
+		gear[sl] = int(g0.get(sl, -1)) if typeof(g0) == TYPE_DICTIONARY else -1
+	who = {"cls": cls, "cmdr": String(hero.get("cmdr", "")), "sig": String(hero.get("sig", "")), "wsk": String(hero.get("wsk", ""))}
+	var t := build(cls, look, gear)
+	who = {}
+	return t
+
 static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Texture2D:
 	# the infantry's chosen civilisation sword goes into the rig's hand
 	var blade := ""
-	if Data.S != null and cls == "infantry":
+	if not who.is_empty():
+		var sid := String(who.get("sig", ""))
+		var sw: Dictionary = Data.arm_find(sid) if sid != "" and Data.arm_cls(sid) == cls else {}
+		if not sw.is_empty() and (cls == "infantry" or sid in RIG_BLADES or sw.get("hand", false)):
+			blade = Data.arm_icon(sw)
+	elif Data.S != null and cls == "infantry":
 		var sw: Dictionary = Data.sword()
 		if not sw.is_empty():
 			blade = Data.sword_icon(sw)
@@ -467,11 +503,22 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		blade = Data.arm_icon(Data.sig(cls))
 	# Crown Treasury weapon finish for this class
 	var wsk := String(look["wsk"]) if look.has("wsk") else Treasury.skin_of(cls)
-	var key := "art|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk]
+	if not who.is_empty() and not look.has("wsk"):
+		wsk = String(who.get("wsk", "")) if Treasury.WSKINS.has(String(who.get("wsk", ""))) else ""
+	# the player's own commander is part of the key too: a hero made earlier in the
+	# same session (another commander, or none) kept showing in battle (Yahya, Dec 18)
+	var own := ""
+	if who.is_empty() and Data.S != null and String(Data.S.get("cls", "")) == cls:
+		own = "me:%s:%s" % [String(Data.S.get("cmdr", "")), String(look.get("leader", ""))]
+	var key := "art|%s|%s|%s|%s|%s|%s" % [cls, str(look), str(gear), blade, wsk, String(who.get("cmdr", "-")) if not who.is_empty() else own]
 	if _cache.has(key):
 		return _cache[key]
 	# an Ascendant champion is a whole drawn hero with their own rig and weapon
 	var champ := Treasury.champ_for(look, cls)
+	if not who.is_empty():
+		# the other player's phone already checked they own this champion
+		var lid := String(look.get("leader", ""))
+		champ = lid if Treasury.is_champ(lid) and String(Treasury.LEADERS[lid]["cls"]) == cls else ""
 	if champ != "":
 		var crig := Treasury.rig_of(champ)
 		if has_art(crig):
@@ -479,8 +526,12 @@ static func _build_art(cls: String, look: Dictionary, gear: Dictionary) -> Textu
 		if Rig.has_rig(crig):
 			return rig_art(crig)
 	# the account's civilization commander (a Rig Editor character, role "hero")
-	if Data.S != null and String(Data.S.get("cmdr", "")) != "" and String(Data.S.get("cls", "")) == cls:
-		var cid := String(Data.S["cmdr"])
+	var cid := ""
+	if not who.is_empty():
+		cid = String(who.get("cmdr", ""))
+	elif Data.S != null and String(Data.S.get("cls", "")) == cls:
+		cid = String(Data.S.get("cmdr", ""))
+	if cid != "":
 		if has_art(cid):
 			return unit_art(cid)
 		if Rig.has_rig(cid):

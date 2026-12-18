@@ -134,7 +134,7 @@ static func edits() -> Dictionary:
 	if _ed == null:
 		_ed = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				var m: Dictionary = sc.get_script_constant_map()
 				if m.get("B") is Dictionary:
@@ -190,10 +190,12 @@ static func forget(id: String) -> void:
 			_cache.erase(k)
 
 static func _exists(p: String) -> bool:
-	return ResourceLoader.exists(p) or FileAccess.file_exists(p)
+	return EditIO.has_override(p) or ResourceLoader.exists(p) or FileAccess.file_exists(p)
 
 ## A picture: the imported one, or read from the file (just added in the editor).
 static func _load_any(p: String) -> Texture2D:
+	if EditIO.has_override(p):  # saved in the iPad editor (web build)
+		return EditIO.tex(p)
 	if not prefer_files and ResourceLoader.exists(p):
 		return load(p)
 	if FileAccess.file_exists(p):
@@ -433,6 +435,8 @@ static func draw_world(ci: CanvasItem, b: Dictionary, w: float, h: float, gy: fl
 			if opts.has("crowd"):
 				_draw_crowd(ci, tex, per, ft, t, int(opts["crowd"]))
 			else:
+				if view_top < ty + float(ft[0].y) and _top_solid(tex):
+					_sky_above(ci, tex, ft, per, view_top - ty)
 				_draw_tex(ci, b, tex, per, h, gy, li == ls.size() - 1)
 			for fx in life.get("fx", []):
 				if ls.size() == 1 or int(fx["l"]) == li:
@@ -496,6 +500,8 @@ static func _draw_tex(ci: CanvasItem, b: Dictionary, tex: Texture2D, w: float, h
 	if not ground:
 		return
 	var bottom := at.y + dh
+	if bottom < h and ground_fill(ci, b, tex, at, s, dw, h):
+		return
 	if bottom < h:
 		var g := Color(b["g"])
 		var d := Color(b["d"])
@@ -508,6 +514,107 @@ static func _draw_tex(ci: CanvasItem, b: Dictionary, tex: Texture2D, w: float, h
 			var py := bottom + 2 + int(absf(sin(i * 78.233) * 12345.678)) % maxi(1, int(h - bottom - 2))
 			ci.draw_rect(Rect2(px, py, 2, 1), Color(0, 0, 0, 0.12))
 	ci.draw_rect(Rect2(0, bottom - 1, w, 1), Color(0, 0, 0, 0.18))
+
+## Yahya (Dec 17): no empty sand band under the picture. The street the
+## fighters stand on goes on down to the bottom of the screen: the lower rows
+## of the ground layer, laid again below it (mirrored, so the seam matches,
+## and a little taller each time, as ground nearer the camera looks).
+## False when the picture has no ground rows to repeat.
+static func ground_fill(ci: CanvasItem, b: Dictionary, tex: Texture2D, at: Vector2, s: float, dw: float, h: float) -> bool:
+	var th := float(tex.get_height())
+	var fl := float(b["floor"]) * th
+	var rows := roundf((th - fl) * 0.7)
+	if rows < 4.0:
+		return false
+	# the picture's very last row is often a dark edge: leave it out
+	var src := Rect2(0.0, th - 1.0 - rows, float(tex.get_width()), rows)
+	var y := at.y + th * s
+	var k := 1.0
+	var flip := true
+	var guard := 0
+	while y < h and guard < 12:
+		var sh := roundf(rows * s * k)
+		var sw := dw
+		var x := at.x
+		if flip:
+			# mirrored: one picture row at a time, bottom row first
+			for r in int(rows):
+				var y0 := roundf(y + sh * r / rows)
+				var y1 := roundf(y + sh * (r + 1) / rows)
+				ci.draw_texture_rect_region(tex, Rect2(x, y0, sw, y1 - y0),
+					Rect2(0.0, th - 2.0 - r, src.size.x, 1.0), Color(1, 1, 1, _alpha))
+		else:
+			ci.draw_texture_rect_region(tex, Rect2(x, y, sw, sh), src, Color(1, 1, 1, _alpha))
+		y += sh
+		k *= 1.15
+		flip = not flip
+		guard += 1
+	return true
+
+## The colour at the very top of backdrop b's sky (the farthest layer), to
+## fill the sky above the picture when the camera rises with a jump or stands
+## back for the opening shot (Yahya, Dec 17).
+static func sky_top(b: Dictionary) -> Color:
+	var key := String(b.get("id", "")) + "/skytop"
+	if _cache.has(key):
+		return _cache[key]
+	var c := Color("#8fc3e6")
+	var ls := layers(b)
+	var tex: Texture2D = ls[0][0] if not ls.is_empty() else texture(b)
+	if tex != null:
+		var img := tex.get_image()
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			var sum := Vector4.ZERO
+			for y in mini(3, img.get_height()):
+				for x in range(0, img.get_width(), maxi(1, img.get_width() / 64)):
+					var px := img.get_pixel(x, y)
+					if px.a > 0.5:
+						sum += Vector4(px.r, px.g, px.b, 1.0)
+			if sum.w > 0.0:
+				c = Color(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w)
+	_cache[key] = c
+	return c
+
+## How high the camera sees right now (world y, 0 = top of the screen at
+## rest). battle sets it each frame: above 0 while the camera rises with a
+## jump or stands back for the opening shot.
+static var view_top := 0.0
+
+## True when the top rows of a layer picture are painted all across (a sky,
+## not cut-out roofs on see-through), so it can be drawn on upward.
+static func _top_solid(tex: Texture2D) -> bool:
+	var key := "solid/" + str(tex.get_rid())
+	if _cache.has(key):
+		return _cache[key]
+	var ok := false
+	var img := tex.get_image()
+	if img != null:
+		if img.is_compressed():
+			img.decompress()
+		var n := 0
+		var hit := 0
+		for x in range(0, img.get_width(), maxi(1, img.get_width() / 48)):
+			n += 1
+			if img.get_pixel(x, mini(1, img.get_height() - 1)).a > 0.9:
+				hit += 1
+		ok = n > 0 and hit >= n * 0.9
+	_cache[key] = ok
+	return ok
+
+## The sky above the picture: its top rows drawn on up to the camera's top
+## edge, growing a little deeper in colour the higher it goes.
+static func _sky_above(ci: CanvasItem, tex: Texture2D, ft: Array, per: float, top: float) -> void:
+	var at: Vector2 = ft[0]
+	var src := Rect2(0.0, 1.0, float(tex.get_width()), 2.0)
+	var span := at.y - top
+	var bands := 8
+	for i in bands:
+		var y0 := roundf(at.y - span * (i + 1) / bands)
+		var y1 := roundf(at.y - span * i / bands) + 1.0
+		var d := 1.0 - 0.2 * (i + 0.5) / bands
+		ci.draw_texture_rect_region(tex, Rect2(at.x, y0, per, y1 - y0), src, Color(d, d, minf(1.0, d + 0.04), _alpha))
 
 static func _glow_tex() -> Texture2D:
 	if not _cache.has("_glow"):

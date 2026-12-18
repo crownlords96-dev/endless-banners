@@ -148,43 +148,6 @@ def apply_boxes(src, cut, k, pts, boxes):
     return out, {n: [p[0] / k, p[1] / k] for n, p in new_pts.items()}
 
 
-def fit_hurt(n, pc, healthy):
-    """A hurt piece made to take the whole place of its healthy part.
-
-    Damage sheets draw the pieces smaller or shorter. Limbs and the head are stretched
-    to the part's box, so every joint stays where the healthy one is. A torn cape,
-    a broken shield and a broken blade are meant to be smaller: they keep their shape."""
-    w, h = healthy.size
-    out = Image.new("RGBA", (w, h))
-    if n not in ("weapon", "shield", "cape"):
-        out.alpha_composite(pc.resize((w, h), Image.LANCZOS))
-        return out
-    s = min(w / pc.width, h / pc.height)
-    if s < 1 or n == "weapon":
-        pc = pc.resize((max(1, round(pc.width * s)), max(1, round(pc.height * s))), Image.LANCZOS)
-    y = 0
-    if n == "shield":
-        y = (h - pc.height) // 2
-    elif n == "weapon":
-        # lay it where it matches the healthy weapon best, either way up, so the hilt
-        # stays in the hand whichever way the sheet drew it
-        ref = np.asarray(healthy.convert("RGBA")).astype(int)
-        best = None
-        for turn in (0, 180):
-            q = Image.new("RGBA", (w, pc.height))
-            q.alpha_composite(pc.rotate(turn), ((w - pc.width) // 2, 0))
-            qa = np.asarray(q).astype(int)
-            for oy in range(0, h - pc.height + 1):
-                d = np.abs(ref[oy:oy + pc.height] * (ref[oy:oy + pc.height, :, 3:] > 110)
-                           - qa * (qa[..., 3:] > 110)).sum()
-                if best is None or d < best[0]:
-                    best = (d, turn, oy)
-        pc = pc.rotate(best[1])
-        y = best[2]
-    out.alpha_composite(pc, ((w - pc.width) // 2, y))
-    return out
-
-
 def hurt(src, rid, pts):
     """<id>_hurt.png: the rig's atlas with the hurt pieces laid over their parts."""
     boxes = pts.pop("_boxes", {})
@@ -209,19 +172,15 @@ def hurt(src, rid, pts):
             print("no piece for", n)
             continue
         x, y, w, h = rects[n]
-        if n != "torso":
-            # nothing healthy may stay under it: a leftover boot or knee looked like a
-            # second one, and the limbs came apart (Yahya, Dec 16)
-            atlas.paste(fit_hurt(n, pc, atlas.crop((x, y, x + w, y + h))), (x, y))
-            done.append(n)
-            continue
-        if pc.width > w:  # never wider than the part it replaces
-            pc = pc.resize((w, max(1, round(pc.height * w / pc.width))), Image.LANCZOS)
-        if pc.height > h:
-            pc = pc.crop((0, 0, pc.width, h))
-        # the hurt piece takes the part's place (no healthy pixels left beside it);
-        # rows it covers are cleared; a shorter piece keeps the healthy part below (a torso's skirt)
-        atlas.paste(Image.new("RGBA", (w, pc.height)), (x, y))
+        # never bigger than the part it replaces: shrunk to fit whole (never cut off,
+        # a torn cape keeps its tail)
+        f = min(1.0, w / pc.width, h / pc.height)
+        if f < 1.0:
+            pc = pc.resize((max(1, round(pc.width * f)), max(1, round(pc.height * f))), Image.LANCZOS)
+        # the hurt piece takes the part's whole place: no healthy pixels left
+        # under it (they showed as a second sword hilt, a cape cut in two, a
+        # loose arm plate). Only a shorter torso keeps the healthy skirt below.
+        atlas.paste(Image.new("RGBA", (w, pc.height if n == "torso" else h)), (x, y))
         atlas.alpha_composite(pc, (x + (w - pc.width) // 2, y))
         done.append(n)
     atlas.save(ROOT / "assets/art/rigs" / f"{rid}_w1.png", optimize=True)
@@ -260,7 +219,9 @@ def main():
     parts = {n: [round(p[0] * k), round(p[1] * k)] for n, p in pts.items()}
     sp_path = ROOT / "tools/rig_specs_custom.json"
     specs = json.loads(sp_path.read_text()) if sp_path.exists() else {}
-    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts}
+    # options set by hand (caps, despill, grip...) survive a rebuild from the editor
+    keep = {k: v for k, v in specs.get(rid, {}).items() if k not in ("kind", "flip", "parts")}
+    specs[rid] = {"kind": kind, "flip": tip_up, "parts": parts, **keep}
     sp_path.write_text(json.dumps(specs, indent=1))
     r = subprocess.run([sys.executable, str(ROOT / "tools/build_rig.py"), rid], capture_output=True, text=True)
     print(r.stdout, r.stderr)

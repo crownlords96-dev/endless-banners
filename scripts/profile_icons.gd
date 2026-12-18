@@ -19,5 +19,89 @@ const LIST := [
 		"n": "Zaid Ibn Tariq",
 		"p": "res://assets/portraits/custom/c_zaid_ibn_tariq_rb.png",
 		"req": {}
+	},
+	{
+		"id": "c_cassian_scipio",
+		"n": "Cassian Scipio",
+		"p": "res://assets/portraits/custom/c_cassian_scipio.png",
+		"req": {}
+	},
+	{
+		"id": "c_antarah_ibn_shaddad",
+		"n": "Antarah",
+		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad.png",
+		"req": {}
+	},
+	{
+		"id": "c_antarah_ibn_shaddad_helm",
+		"n": "Antarah Helm",
+		"p": "res://assets/portraits/custom/c_antarah_ibn_shaddad_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_yi_seong_gye",
+		"n": "Yi Seong-gye",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye.png",
+		"req": {}
+	},
+	{
+		"id": "c_yi_seong_gye_helm",
+		"n": "Yi Helm",
+		"p": "res://assets/portraits/custom/c_yi_seong_gye_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_pelias",
+		"n": "Pelias",
+		"p": "res://assets/portraits/custom/c_pelias.png",
+		"req": {}
+	},
+	{
+		"id": "c_pelias_helm",
+		"n": "Pelias Helm",
+		"p": "res://assets/portraits/custom/c_pelias_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_kazenori",
+		"n": "Kazenori",
+		"p": "res://assets/portraits/custom/c_kazenori.png",
+		"req": {}
+	},
+	{
+		"id": "c_kazenori_helm",
+		"n": "Kazenori Mask",
+		"p": "res://assets/portraits/custom/c_kazenori_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_master_wenwu_pr",
+		"n": "Master Wenwu",
+		"p": "res://assets/portraits/custom/c_master_wenwu_pr.png",
+		"req": {}
+	},
+	{
+		"id": "c_philip_ii",
+		"n": "Philip II",
+		"p": "res://assets/portraits/custom/c_philip_ii.png",
+		"req": {}
+	},
+	{
+		"id": "c_philip_ii_helm",
+		"n": "Philip II Helm",
+		"p": "res://assets/portraits/custom/c_philip_ii_helm.png",
+		"req": {}
+	},
+	{
+		"id": "c_arslan",
+		"n": "Arslan",
+		"p": "res://assets/portraits/custom/c_arslan.png",
+		"req": {}
+	},
+	{
+		"id": "c_arslan_helm",
+		"n": "Arslan Helm",
+		"p": "res://assets/portraits/custom/c_arslan_helm.png",
+		"req": {}
 	}
 ]

@@ -488,7 +488,7 @@ func _pic(d: Dictionary, k: String, label: String, slot: String, sz: String, whi
 func _thumb(res: String) -> Texture2D:
 	if res == "":
 		return null
-	var im := Image.load_from_file(ProjectSettings.globalize_path(res))
+	var im := EditIO.image(res)
 	if im == null or im.is_empty():
 		return null
 	return ImageTexture.create_from_image(im)
@@ -516,7 +516,7 @@ func _prep_pic(src: String, dst: String, sz: String, white: int) -> String:
 	if f2 < 1.0:
 		im.resize(maxi(1, int(im.get_width() * f2)), maxi(1, int(im.get_height() * f2)), Image.INTERPOLATE_LANCZOS)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dst.get_base_dir()))
-	if im.save_png(ProjectSettings.globalize_path(dst)) != OK:
+	if im.save_png(EditIO.fs_w(dst)) != OK:
 		return "Could not save " + dst
 	return ""
 
@@ -606,7 +606,7 @@ func _sound(d: Dictionary, k: String, label: String, slot: String) -> void:
 				var op := ProjectSettings.globalize_path(SND + pg + "/" + slot + "." + old)
 				if old != ext and FileAccess.file_exists(op):
 					DirAccess.remove_absolute(op)
-			if DirAccess.copy_absolute(f, ProjectSettings.globalize_path(dst)) != OK:
+			if DirAccess.copy_absolute(f, EditIO.fs_w(dst)) != OK:
 				note.text = "Could not copy the sound."
 				return
 			_put(d, k, dst)
@@ -626,7 +626,7 @@ func _save() -> void:
 	txt += "## and the Daily rewards window, the level-up page and the level bar apply it.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst E := " + JSON.stringify(_clean(ed), "\t", false) + "\n"
-	var f := FileAccess.open(PageCfg.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(PageCfg.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + PageCfg.EDITS_PATH
 		return
@@ -646,11 +646,16 @@ func _preview() -> void:
 	_launch(pg)
 
 func _launch(p: String) -> void:
+	if EditIO.web():  # the browser: back to the game (it reads the saved pages)
+		WebTools.back_to_game()
+		return
 	var proj := ProjectSettings.globalize_path("res://")
 	var pid := OS.create_process(OS.get_executable_path(), ["--path", proj, "--", "--page-preview", p])
 	note.text = "Opening the game on the %s (nothing is saved there). Close it when done." % String(PageCfg.PAGE_NAMES[p]) if pid > 0 else "Could not open the game."
 
 func _import() -> void:
+	if EditIO.web():  # the browser reads new files straight away, nothing to import
+		return
 	if imp != null:
 		imp_again = true
 		return
@@ -788,7 +793,7 @@ func _color(d: Dictionary, k: String, t: String) -> void:
 			_reselect())
 
 func _file(filters: Array, cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(filters)

@@ -21,10 +21,13 @@ Meta="*res://scripts/meta.gd"
 Ads="*res://scripts/ads.gd"
 Analytics="*res://scripts/analytics.gd"
 Social="*res://scripts/social.gd"
+Online="*res://scripts/online.gd"
 Store="*res://scripts/store.gd"
+Cmdrs="*res://scripts/commanders.gd"
 ButtonFx="*res://scripts/button_fx.gd"
 GodotPlayGameServices="*res://addons/GodotPlayGameServices/scripts/autoloads/godot_play_game_services.gd"
 PlayGames="*res://scripts/play_games.gd"
+WebTools="*res://scripts/web_tools.gd"
 
 [editor_plugins]
 

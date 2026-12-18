@@ -6,7 +6,9 @@
 extends Node2D
 
 const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "drink"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "parry", "drink"]
+## names shown in the Animation list (the saved key stays the same)
+const ANIM_LABEL := {"parry": "guard (parry / shield)"}
 ## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
@@ -17,6 +19,9 @@ const RIG_AT := Vector2(600, 900)
 
 var rig: Rig
 var rid := ""
+## whose Rig Editor settings are edited: rid, or the hurt character "<rid>_hurt"
+## while "Edit hurt look" is ticked (its own poses, places, pivots and layers)
+var tid := ""
 var anim := "walk"
 var playing := false
 var frame := 0
@@ -48,17 +53,22 @@ var only_anim := CheckBox.new()
 var frame_lbl := Label.new()
 var save_btn := Button.new()
 var rpanel: PanelContainer
+## the side panels scroll (Yahya, Dec 17: the left list ran off the bottom of the window)
+var lpanel: PanelContainer
+var lscroll := ScrollContainer.new()
+var rscroll := ScrollContainer.new()
 var ground := Line2D.new()
 var cam_zoom := 1.0
 var cam_pan := Vector2.ZERO
 var panning := false
 
 func _ready() -> void:
-	tw = RigTweaks.T.duplicate(true)
+	tw = EditIO.tweaks().duplicate(true)
 	# a wide window: tools left, the character in the middle, layers and save right
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-	get_window().size = Vector2i(WIN.x, WIN.y)
-	get_window().move_to_center()
+	if not EditIO.web():  # in the browser the page sets the size
+		get_window().size = Vector2i(WIN.x, WIN.y)
+		get_window().move_to_center()
 	var bg := ColorRect.new()
 	bg.color = Color("#3a3f4a")
 	bg.size = Vector2(4000, 4000)
@@ -71,11 +81,22 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
+	lpanel = panel
 	panel.position = Vector2(8, 8)
 	ui.add_child(panel)
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lscroll.custom_minimum_size = Vector2(216, WIN.y - 16)
+	panel.add_child(lscroll)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(200, 0)
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.add_child(box)
+	if EditIO.web():  # the iPad: back to the game (it reads what was saved here)
+		var back := Button.new()
+		back.text = "< Back to game"
+		back.custom_minimum_size.y = 40
+		back.pressed.connect(func(): WebTools.back_to_game())
+		box.add_child(back)
 	_lbl(box, "Character")
 	var ids: Array = RigData.RIGS.keys()
 	ids.sort()
@@ -94,6 +115,12 @@ func _ready() -> void:
 		if not _blocked():
 			ui.add_child(preload("res://tools/new_char.gd").new()))
 	box.add_child(newc)
+	var fxb := Button.new()
+	fxb.text = "Effects editor..."
+	fxb.pressed.connect(func():
+		if not _blocked():
+			get_tree().change_scene_to_file("res://tools/fx_editor.tscn"))
+	box.add_child(fxb)
 	var hurtc := Button.new()
 	hurtc.text = "Hurt look..."
 	hurtc.pressed.connect(func():
@@ -102,8 +129,13 @@ func _ready() -> void:
 			nc.hurt_for = rid
 			ui.add_child(nc))
 	box.add_child(hurtc)
-	hurt_box.text = "Show hurt look"
-	hurt_box.toggled.connect(func(on): rig.set_hurt(on))
+	hurt_box.text = "Edit hurt look (own poses)"
+	hurt_box.tooltip_text = "The hurt character is separate: its walk, attack, idle, jump and part places are edited here without moving the healthy one."
+	hurt_box.toggled.connect(func(on):
+		if _blocked():
+			hurt_box.set_pressed_no_signal(not on)
+			return
+		_load_keep(sel))
 	box.add_child(hurt_box)
 	var prow := HBoxContainer.new()
 	box.add_child(prow)
@@ -131,7 +163,7 @@ func _ready() -> void:
 		if _blocked() or sel == "":
 			status_note("Click the part to replace first.")
 			return
-		var d := FileDialog.new()
+		var d = EditIO.file_dialog()
 		d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		d.access = FileDialog.ACCESS_FILESYSTEM
 		d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])
@@ -217,14 +249,16 @@ func _ready() -> void:
 	box.add_child(bgs)
 	_lbl(box, "Animation")
 	for a in ANIMS:
-		anim_pick.add_item(a)
+		anim_pick.add_item(String(ANIM_LABEL.get(a, a)))
 	anim_pick.select(ANIMS.find(anim))
 	anim_pick.item_selected.connect(func(i):
 		if _blocked():
-			_pick_text(anim_pick, anim)
+			_pick_text(anim_pick, String(ANIM_LABEL.get(anim, anim)))
 		else:
 			anim = ANIMS[i]
-			frame = 0)
+			frame = 0
+			if anim == "parry":
+				_guard_start())
 	box.add_child(anim_pick)
 	only_anim.text = "Per frame (untick: change all frames)"
 	only_anim.button_pressed = true
@@ -256,14 +290,18 @@ func _ready() -> void:
 	rpanel = PanelContainer.new()
 	rpanel.position = Vector2(WIN.x - 238, 8)
 	ui.add_child(rpanel)
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rscroll.custom_minimum_size = Vector2(230, WIN.y - 16)
+	rpanel.add_child(rscroll)
 	var rbox := VBoxContainer.new()
-	rbox.custom_minimum_size = Vector2(230, 0)
-	rpanel.add_child(rbox)
+	rbox.custom_minimum_size = Vector2(218, 0)
+	rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rscroll.add_child(rbox)
 	save_btn.text = "Save"
 	save_btn.custom_minimum_size = Vector2(0, 44)
 	save_btn.pressed.connect(_save)
 	rbox.add_child(save_btn)
-	up_btn.text = UP_TEXT
+	up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 	up_btn.pressed.connect(_upload)
 	rbox.add_child(up_btn)
 	_lbl(rbox, "Layers, front first (click a part, or drag it up / down)")
@@ -286,6 +324,7 @@ func _ready() -> void:
 	var crow := HBoxContainer.new()
 	rbox.add_child(crow)
 	_lbl(crow, "Civilization:")
+	(crow.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF  # a wrapping label in a row shrinks to nothing
 	civ_pick.add_item("None")
 	for c in civs():
 		civ_pick.add_item(String(c.get("n", c["id"])))
@@ -308,6 +347,21 @@ func _ready() -> void:
 		var where: String = pair[1]
 		b.pressed.connect(func(): _set_layer(where))
 		row.add_child(b)
+	# Guard: set how each character holds the shield / sword / spear while
+	# guarding, frame by frame, so it stays in the hand
+	guard_box.visible = false
+	rbox.add_child(guard_box)
+	_lbl(guard_box, "Guard grip (battle holds frame %d). Move / turn the shield or weapon on each frame." % (guard_hold() + 1))
+	var grow2 := GridContainer.new()
+	grow2.columns = 2
+	guard_box.add_child(grow2)
+	for pair in [["Hold frame", "hold"], ["All frames", "all"], ["Reset guard", "reset"]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var what: String = pair[1]
+		b.pressed.connect(func(): _guard_do(what))
+		grow2.add_child(b)
 	var row2 := HBoxContainer.new()
 	box.add_child(row2)
 	for pair in [["Turn -5", -5.0], ["Turn -1", -1.0], ["Turn +1", 1.0], ["Turn +5", 5.0]]:
@@ -351,7 +405,7 @@ func _ready() -> void:
 	var reset_all := Button.new()
 	reset_all.text = "Reset whole character"
 	reset_all.pressed.connect(func():
-		tw.erase(rid)
+		tw.erase(tid)
 		dirty = true
 		_info())
 	box.add_child(reset_all)
@@ -378,6 +432,144 @@ func _ready() -> void:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
 	_load(start)
+	if EditIO.web() or DisplayServer.is_touchscreen_available():
+		_touch_pad(ui)
+
+
+# ---------------------------------------------------------------- touch (iPad)
+## Yahya edits on an iPad with fingers and the pencil (Dec 18): a pad of nudge
+## and turn buttons under the character, two fingers pinch to zoom and drag to pan.
+var touches := {}       # finger index -> position
+var pinch_d := 0.0
+var pinch_mid := Vector2.ZERO
+var fine := true
+var tpad: PanelContainer
+
+func _touch_pad(ui: CanvasLayer) -> void:
+	tpad = PanelContainer.new()
+	ui.add_child(tpad)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	tpad.add_child(g)
+	var cells := [["turn -5", func(): _turn(-5.0)], ["^", func(): _tnudge(Vector2(0, -1))], ["turn +5", func(): _turn(5.0)],
+		["< frame", func(): _step(-1)], ["frame >", func(): _step(1)],
+		["<", func(): _tnudge(Vector2(-1, 0))], ["small", Callable()], [">", func(): _tnudge(Vector2(1, 0))],
+		["turn -1", func(): _turn(-1.0)], ["turn +1", func(): _turn(1.0)],
+		["zoom -", func(): _tzoom(1.0 / 1.2)], ["v", func(): _tnudge(Vector2(0, 1))], ["zoom +", func(): _tzoom(1.2)],
+		["Play", func(): play_btn.pressed.emit()], ["Save", _save]]
+	for c in cells:
+		var b := Button.new()
+		b.text = c[0]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(64, 44)
+		b.add_theme_font_size_override("font_size", 17)
+		if c[0] == "small":
+			# step size of the arrows: small 0.5 px, big 2 px
+			b.pressed.connect(func():
+				fine = not fine
+				b.text = "small" if fine else "BIG")
+		else:
+			b.pressed.connect(c[1])
+		g.add_child(b)
+	_place_pad.call_deferred()
+	get_viewport().size_changed.connect(_place_pad)
+
+func _place_pad() -> void:
+	if tpad == null:
+		return
+	tpad.reset_size()
+	var vs := get_viewport().get_visible_rect().size
+	tpad.position = Vector2(vs.x * 0.47 - tpad.size.x * 0.5, vs.y - tpad.size.y - 6)
+
+func _tnudge(d: Vector2) -> void:
+	if sel == "":
+		status_note("Tap a body part first.")
+		return
+	_nudge_set(_off(sel) + (d * (0.5 if fine else 2.0)).rotated(-_parent_angle(sel)))
+
+func _tzoom(k: float) -> void:
+	cam_zoom = clampf(cam_zoom * k, 0.4, 4.0)
+	_fit()
+
+## two fingers: pinch to zoom, move together to pan (one finger stays a mouse)
+func _touch_input(ev: InputEvent) -> bool:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+		if touches.size() == 2:
+			dragging = false
+			var p: Array = touches.values()
+			pinch_d = (p[0] as Vector2).distance_to(p[1])
+			pinch_mid = ((p[0] as Vector2) + (p[1] as Vector2)) * 0.5
+		return touches.size() >= 2
+	if ev is InputEventScreenDrag and touches.has(ev.index):
+		touches[ev.index] = ev.position
+		if touches.size() == 2:
+			var p: Array = touches.values()
+			var d := (p[0] as Vector2).distance_to(p[1])
+			var mid := ((p[0] as Vector2) + (p[1] as Vector2)) * 0.5
+			if pinch_d > 10.0:
+				cam_zoom = clampf(cam_zoom * d / pinch_d, 0.4, 4.0)
+			cam_pan += mid - pinch_mid
+			pinch_d = d
+			pinch_mid = mid
+			_fit()
+			return true
+	return touches.size() >= 2
+
+## the frame the battle guard rests on (Rig.pose("parry", 0.5))
+static func guard_hold() -> int:
+	return int(0.5 * Rig.frames_of("parry"))
+var guard_box := VBoxContainer.new()
+
+## Guard picked: go to the frame the battle holds and pick the shield
+## (or the weapon, for a character without one)
+func _guard_start() -> void:
+	frame = guard_hold()
+	only_anim.button_pressed = true
+	if rig != null:
+		var n := "shield" if rig.parts.has("shield") else "weapon"
+		if rig.parts.has(n):
+			_select(n)
+	_info()
+
+func _guard_do(what: String) -> void:
+	if anim != "parry":
+		return
+	match what:
+		"hold":
+			if not _blocked():
+				playing = false
+				play_btn.text = "Preview"
+				frame = guard_hold()
+		"all":
+			# one key only: the rig gives that same grip on every frame
+			if sel == "":
+				_info()
+				info.text = "Click the shield (or weapon) first.\n" + info.text
+				return
+			var v := _aget(sel)
+			var one: Dictionary = tw.get(tid, {}).get("_key", {}).get(anim, {})
+			one.erase(sel)
+			_aset(sel, v)
+			_info()
+			info.text = "%s: this grip is now used on the whole guard.\n" % sel + info.text
+			return
+		"reset":
+			if tw.get(tid, {}).get("_key", {}).has(anim):
+				tw[tid]["_key"].erase(anim)
+				if tw[tid]["_key"].is_empty():
+					tw[tid].erase("_key")
+				if tw[tid].has("_key_n"):
+					tw[tid]["_key_n"].erase(anim)
+					if tw[tid]["_key_n"].is_empty():
+						tw[tid].erase("_key_n")
+				dirty = true
+	_info()
 
 func _lbl(box: Control, s: String) -> void:
 	var l := Label.new()
@@ -389,18 +581,21 @@ func _load(id: String) -> void:
 	if rig != null:
 		rig.queue_free()
 	rid = id
+	hurt_box.disabled = not Rig.has_hurt(id)
+	if hurt_box.disabled:
+		hurt_box.set_pressed_no_signal(false)
+	tid = Rig.hurt_id(id) if hurt_box.button_pressed else id
+	if tid != id and not tw.has(tid):
+		_make_hurt(id)
 	rig = Rig.new()
 	add_child(rig)
 	Rig.no_layers = true
 	Rig.editor_tw = tw
 	rig.build(id)
-	rig.apply_layers(tw.get(id, {}).get("_layer", {}), true)
-	_show_game()
-	hurt_box.disabled = not Rig.has_hurt(id)
-	if hurt_box.disabled:
-		hurt_box.set_pressed_no_signal(false)
-	elif hurt_box.button_pressed:
+	if tid != id:
 		rig.set_hurt(true)
+	rig.apply_layers(tw.get(tid, {}).get("_layer", {}), true)
+	_show_game()
 	_fit()
 	base.clear()
 	tint.clear()
@@ -412,6 +607,19 @@ func _load(id: String) -> void:
 	_fill_list()
 	sel = ""
 	_info()
+
+## The hurt character starts as a copy of the healthy one (poses, places,
+## pivots, layers; the old hurt-only places are added in), then is edited apart.
+func _make_hurt(id: String) -> void:
+	var h: Dictionary = (tw.get(id, {}) as Dictionary).duplicate(true)
+	h.erase("_game")
+	var old: Dictionary = h.get("_hurt_at", {})
+	h.erase("_hurt_at")
+	for n in old:
+		var a: Array = h.get(n, [0.0, 0.0])
+		h[n] = [snappedf(float(a[0]) + float(old[n][0]), 0.1), snappedf(float(a[1]) + float(old[n][1]), 0.1)]
+	tw[Rig.hurt_id(id)] = h
+	dirty = true
 
 ## no moving to another frame, animation or character with unsaved changes
 func _blocked() -> bool:
@@ -446,10 +654,10 @@ func _nf() -> int:
 ## Keys that fall between two frames keep their exact moment, so the game
 ## looks the same.
 func _regrid() -> void:
-	var all: Dictionary = tw.get(rid, {}).get("_key", {})
+	var all: Dictionary = tw.get(tid, {}).get("_key", {})
 	if not all.has(anim):
 		return
-	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var kn: Dictionary = tw[tid].get("_key_n", {})
 	var old := int(kn.get(anim, Rig.OLD_KEY_FRAMES))
 	var nf := _nf()
 	if old == nf:
@@ -463,10 +671,10 @@ func _regrid() -> void:
 			moved[key] = one[n][f]
 		one[n] = moved
 	kn[anim] = nf
-	tw[rid]["_key_n"] = kn
+	tw[tid]["_key_n"] = kn
 
 func _keys(n: String) -> Dictionary:
-	return tw.get(rid, {}).get("_key", {}).get(anim, {}).get(n, {})
+	return tw.get(tid, {}).get("_key", {}).get(anim, {}).get(n, {})
 
 ## [dx, dy, turn] of the selected part on this frame: its own key, or what
 ## the frames around it give
@@ -484,10 +692,10 @@ func _aget(n: String) -> Array:
 
 ## v = null removes this frame's key
 func _aset(n: String, v) -> void:
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	_regrid()
-	var all: Dictionary = tw[rid].get("_key", {})
+	var all: Dictionary = tw[tid].get("_key", {})
 	var one: Dictionary = all.get(anim, {})
 	var k: Dictionary = one.get(n, {})
 	if v == null:
@@ -498,7 +706,7 @@ func _aset(n: String, v) -> void:
 		one.erase(n)
 	else:
 		one[n] = k
-	var kn: Dictionary = tw[rid].get("_key_n", {})
+	var kn: Dictionary = tw[tid].get("_key_n", {})
 	if one.is_empty():
 		all.erase(anim)
 		kn.erase(anim)
@@ -506,87 +714,82 @@ func _aset(n: String, v) -> void:
 		all[anim] = one
 		kn[anim] = _nf()
 	if all.is_empty():
-		tw[rid].erase("_key")
+		tw[tid].erase("_key")
 	else:
-		tw[rid]["_key"] = all
+		tw[tid]["_key"] = all
 	if kn.is_empty():
-		tw[rid].erase("_key_n")
+		tw[tid].erase("_key_n")
 	else:
-		tw[rid]["_key_n"] = kn
+		tw[tid]["_key_n"] = kn
 	dirty = true
 	_info()
 
 ## size and place the character for the window it is in, feet on the ground line
 func _part_zoom(n: String) -> float:
-	return float(tw.get(rid, {}).get("_scale", {}).get(n, 1.0))
+	return float(tw.get(tid, {}).get("_scale", {}).get(n, 1.0))
 
 func _zoom_part(d: float) -> void:
 	if sel == "":
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var z: Dictionary = tw[rid].get("_scale", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var z: Dictionary = tw[tid].get("_scale", {})
 	var v := clampf(_part_zoom(sel) + d, 0.3, 3.0)
 	if absf(v - 1.0) < 0.001:
 		z.erase(sel)
 	else:
 		z[sel] = snappedf(v, 0.01)
 	if z.is_empty():
-		tw[rid].erase("_scale")
+		tw[tid].erase("_scale")
 	else:
-		tw[rid]["_scale"] = z
+		tw[tid]["_scale"] = z
 	dirty = true
 	_info()
 
 func _fit() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	# side panels as tall as the window, scrolling when their contents are longer
+	lscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	rscroll.custom_minimum_size.y = maxf(vs.y - 30, 200)
+	if lpanel != null:
+		lpanel.reset_size()
+	if rpanel != null:
+		rpanel.reset_size()
+		rpanel.position = Vector2(vs.x - rpanel.size.x - 4, 8)
 	if rig == null:
 		return
-	var vs := get_viewport().get_visible_rect().size
 	var gy := vs.y * 0.88
 	var sc := vs.y * 0.7 / maxf(rig.height, 1.0) * cam_zoom
 	rig.scale = Vector2(sc, sc)
 	gy += cam_pan.y
 	rig.position = Vector2(vs.x * 0.47 + cam_pan.x, gy)
 	ground.points = PackedVector2Array([Vector2(230, gy), Vector2(vs.x - 250, gy)])
-	if rpanel != null:
-		rpanel.position = Vector2(vs.x - 238, 8)
 
 func _off(n: String) -> Vector2:
-	var a: Array = tw.get(rid, {}).get(n, [])
+	var a: Array = tw.get(tid, {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 func _nudge_set(v: Vector2) -> void:
 	if sel == "":
-		return
-	if hurt_box.button_pressed:  # the hurt look has its own places
-		var hd: Dictionary = tw.get(rid, {}).get("_hurt_at", {})
-		var h: Array = hd.get(sel, [0.0, 0.0])
-		var dv := v - _off(sel)
-		hd[sel] = [snappedf(h[0] + dv.x, 0.1), snappedf(h[1] + dv.y, 0.1)]
-		if not tw.has(rid):
-			tw[rid] = {}
-		tw[rid]["_hurt_at"] = hd
-		dirty = true
-		_info()
 		return
 	if only_anim.button_pressed:
 		var a := _aget(sel)
 		var d := v - _off(sel)   # callers pass the global value plus a step
 		_aset(sel, [a[0] + d.x, a[1] + d.y, a[2]])
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	if v.length() < 0.01:
-		tw[rid].erase(sel)
+		tw[tid].erase(sel)
 	else:
-		tw[rid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
+		tw[tid][sel] = [snappedf(v.x, 0.1), snappedf(v.y, 0.1)]
 	dirty = true
 	_info()
 
 ## tilt the selected part on its joint: for a weapon, - raises the tip and
 ## drops the butt, + lowers the tip (degrees, kept in the save)
 func _rot(n: String) -> float:
-	return float(tw.get(rid, {}).get("_rot", {}).get(n, 0.0))
+	return float(tw.get(tid, {}).get("_rot", {}).get(n, 0.0))
 
 func _turn(deg: float) -> void:
 	if sel == "":
@@ -595,41 +798,41 @@ func _turn(deg: float) -> void:
 		var a := _aget(sel)
 		_aset(sel, [a[0], a[1], a[2] + deg])
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var r: Dictionary = tw[rid].get("_rot", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var r: Dictionary = tw[tid].get("_rot", {})
 	var v := _rot(sel) + deg
 	if absf(v) < 0.01:
 		r.erase(sel)
 	else:
 		r[sel] = v
 	if r.is_empty():
-		tw[rid].erase("_rot")
+		tw[tid].erase("_rot")
 	else:
-		tw[rid]["_rot"] = r
+		tw[tid]["_rot"] = r
 	dirty = true
 	_info()
 
 ## open / close the fingers of the selected forearm (farm_f / farm_b)
 func _grip_of(n: String) -> float:
-	return float(tw.get(rid, {}).get("_grip", {}).get(n, 0.0))
+	return float(tw.get(tid, {}).get("_grip", {}).get(n, 0.0))
 
 func _grip(d: float) -> void:
 	if not sel.begins_with("farm"):
 		info.text = "Pick a forearm (farm_f or farm_b) to open or close its hand"
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
-	var g: Dictionary = tw[rid].get("_grip", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var g: Dictionary = tw[tid].get("_grip", {})
 	var v := clampf(_grip_of(sel) + d, -40.0, 40.0)
 	if absf(v) < 0.01:
 		g.erase(sel)
 	else:
 		g[sel] = v
 	if g.is_empty():
-		tw[rid].erase("_grip")
+		tw[tid].erase("_grip")
 	else:
-		tw[rid]["_grip"] = g
+		tw[tid]["_grip"] = g
 	dirty = true
 	_info()
 
@@ -659,10 +862,10 @@ func _list_input(ev: InputEvent) -> void:
 			var moved: String = names[_drag_row]
 			names.remove_at(_drag_row)
 			names.insert(row, moved)
-			if not tw.has(rid):
-				tw[rid] = {}
-			tw[rid]["_order"] = names
-			tw[rid].erase("_layer")
+			if not tw.has(tid):
+				tw[tid] = {}
+			tw[tid]["_order"] = names
+			tw[tid].erase("_layer")
 			dirty = true
 			_load_keep(moved)
 			_drag_row = -1
@@ -672,43 +875,43 @@ func _list_input(ev: InputEvent) -> void:
 func _set_layer(where: String) -> void:
 	if sel == "":
 		return
-	if not tw.has(rid):
-		tw[rid] = {}
+	if not tw.has(tid):
+		tw[tid] = {}
 	if where == "hide":
-		var hd: Dictionary = tw[rid].get("_hide", {})
+		var hd: Dictionary = tw[tid].get("_hide", {})
 		if hd.get(sel, false):
 			hd.erase(sel)
 		else:
 			hd[sel] = true
 		if hd.is_empty():
-			tw[rid].erase("_hide")
+			tw[tid].erase("_hide")
 		else:
-			tw[rid]["_hide"] = hd
+			tw[tid]["_hide"] = hd
 		dirty = true
 		_load_keep(sel)
 		return
 	if where == "flip":
-		var fl: Dictionary = tw[rid].get("_flip", {})
+		var fl: Dictionary = tw[tid].get("_flip", {})
 		if fl.get(sel, false):
 			fl.erase(sel)
 		else:
 			fl[sel] = true
 		if fl.is_empty():
-			tw[rid].erase("_flip")
+			tw[tid].erase("_flip")
 		else:
-			tw[rid]["_flip"] = fl
+			tw[tid]["_flip"] = fl
 		dirty = true
 		_load_keep(sel)
 		return
-	var lay: Dictionary = tw[rid].get("_layer", {})
+	var lay: Dictionary = tw[tid].get("_layer", {})
 	if where == "":
 		lay.erase(sel)
 	else:
 		lay[sel] = where
 	if lay.is_empty():
-		tw[rid].erase("_layer")
+		tw[tid].erase("_layer")
 	else:
-		tw[rid]["_layer"] = lay
+		tw[tid]["_layer"] = lay
 	dirty = true
 	_load_keep(sel)
 
@@ -727,18 +930,19 @@ func _select(n: String) -> void:
 	_info()
 
 func _info() -> void:
-	var s := "Character: %s\n" % rid
+	guard_box.visible = anim == "parry"
+	var s := "Character: %s%s\n" % [rid, "  (HURT look, edited apart)" if tid != rid else ""]
 	if sel != "":
 		var o := _off(sel)
 		s += "Part: %s  moved (%.1f, %.1f)\n" % [sel, o.x, o.y]
-		var ly := String(tw.get(rid, {}).get("_layer", {}).get(sel, ""))
+		var ly := String(tw.get(tid, {}).get("_layer", {}).get(sel, ""))
 		if ly != "":
 			s += "Layer: %s\n" % ly
 		if only_anim.button_pressed:
 			var a := _aget(sel)
 			var keyed := _keys(sel).has(str(frame))
 			s += "Frame %d %s: moved (%.1f, %.1f) turned %.0f\n" % [frame + 1, "(key)" if keyed else "(between keys)", a[0], a[1], a[2]]
-		if tw.get(rid, {}).get("_hide", {}).get(sel, false):
+		if tw.get(tid, {}).get("_hide", {}).get(sel, false):
 			s += "Hidden (Hide / show again to bring it back)\n"
 		if absf(_part_zoom(sel) - 1.0) > 0.001:
 			s += "Size x%.2f\n" % _part_zoom(sel)
@@ -746,7 +950,7 @@ func _info() -> void:
 			s += "Hand %s %.0f\n" % ["open" if _grip_of(sel) > 0 else "closed", absf(_grip_of(sel))]
 		if absf(_rot(sel)) > 0.01:
 			s += "Turned %.0f deg\n" % _rot(sel)
-		if tw.get(rid, {}).get("_flip", {}).get(sel, false):
+		if tw.get(tid, {}).get("_flip", {}).get(sel, false):
 			s += "Flipped\n"
 	s += "Not saved yet" if dirty else "Saved"
 	save_btn.text = "Save (frame %d not saved)" % (frame + 1) if dirty else "Saved"
@@ -760,10 +964,10 @@ func _process(dt: float) -> void:
 		return
 	for n in base:
 		rig.parts[n]["at"] = base[n] + _off(n) + _pivot_d(n)
-		rig._hurt_at = tw.get(rid, {}).get("_hurt_at", {})
+		rig._hurt_at = tw.get(tid, {}).get("_hurt_at", {})
 		rig.parts[n]["grip"] = _grip_of(n)
 		rig.parts[n]["zoom"] = _part_zoom(n)
-		rig.parts[n]["hide"] = tw.get(rid, {}).get("_hide", {}).get(n, false)
+		rig.parts[n]["hide"] = tw.get(tid, {}).get("_hide", {}).get(n, false)
 		rig.parts[n]["rot"] = deg_to_rad(_rot(n))
 	var k := 0.0
 	var tt := 0.0
@@ -824,6 +1028,10 @@ func _pick(p: Vector2) -> String:
 func _unhandled_input(ev: InputEvent) -> void:
 	if get_tree().root.find_child("NewChar", true, false) != null:
 		return
+	if (ev is InputEventScreenTouch or ev is InputEventScreenDrag) and _touch_input(ev):
+		return
+	if touches.size() >= 2 and ev is InputEventMouse:
+		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		cam_zoom = clampf(cam_zoom * (1.1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), 0.4, 4.0)
 		_fit()
@@ -872,7 +1080,7 @@ func _save() -> void:
 	for id in tw:
 		if not (tw[id] as Dictionary).is_empty():
 			clean[id] = tw[id]
-	var f := FileAccess.open("res://scripts/rig_tweaks.gd", FileAccess.WRITE)
+	var f := EditIO.open_write("res://scripts/rig_tweaks.gd")
 	if f == null:
 		info.text = "Could not write scripts/rig_tweaks.gd"
 		return
@@ -899,6 +1107,11 @@ func _swap_pair() -> void:
 
 ## run a tools/*.py step on this rig, then reimport and reopen the editor on it
 func _run_tool(script: String, args: Array) -> void:
+	if EditIO.web():
+		# no Python in the browser: the step and its picture go to Claude
+		EditIO.queue_tool(script, args)
+		status_note("Saved for Claude to finish (%s). Press Send to Claude." % script.get_basename())
+		return
 	var py := OS.get_environment("LOCALAPPDATA").path_join("Programs/Python/Python312/python.exe")
 	if not FileAccess.file_exists(py):
 		py = "python"
@@ -939,6 +1152,12 @@ func _draw_pivots() -> void:
 ## The button spins while git works (in a thread, so the editor stays live), turns
 ## green "Ready" when done, then goes back; pressing again meanwhile does nothing.
 func _upload() -> void:
+	if EditIO.web():
+		# the web build (iPad): no git here, the edits go up through GitHub's API
+		if dirty:
+			_save()
+		WebTools.open_send()
+		return
 	if up_thread != null:
 		return
 	if dirty:
@@ -992,7 +1211,7 @@ func _upload_tick(dt: float) -> void:
 	var err: String = up_thread.wait_to_finish()
 	up_thread = null
 	if err != "":
-		up_btn.text = UP_TEXT
+		up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 		up_btn.disabled = false
 		status_note(err)
 		return
@@ -1006,7 +1225,7 @@ func _upload_tick(dt: float) -> void:
 	await get_tree().create_timer(2.0).timeout
 	up_btn.remove_theme_color_override("font_disabled_color")
 	up_btn.modulate = Color.WHITE
-	up_btn.text = UP_TEXT
+	up_btn.text = "Send to Claude..." if EditIO.web() else UP_TEXT
 	up_btn.disabled = false
 ## "In the game": an enemy of a class (fights in battles of that class) or not used.
 ## Heroes, leaders and the smith are fixed in the game's code.
@@ -1029,16 +1248,21 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
+	# other fields (name "n", title "t", story "story") are kept
+	var g: Dictionary = tw[rid].get("_game", {}).duplicate()
+	g["role"] = ["off", "enemy", "hero"][role_pick.selected]
+	g["cls"] = Data.ORDER[cls_pick.selected]
+	g.erase("civ")
 	if civ_pick.selected > 0:
-		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+		g["civ"] = civs()[civ_pick.selected - 1]["id"]
+	tw[rid]["_game"] = g
 	dirty = true
 	_info()
 
 
 ## where a part's pivot (its joint) was moved inside the piece, in atlas pixels
 func _pivot_d(n: String) -> Vector2:
-	var a: Array = tw.get(rid, {}).get("_pivot", {}).get(n, [])
+	var a: Array = tw.get(tid, {}).get("_pivot", {}).get(n, [])
 	return Vector2(a[0], a[1]) if a.size() == 2 else Vector2.ZERO
 
 
@@ -1049,18 +1273,18 @@ func _move_pivot(d: Vector2) -> void:
 		return
 	if Input.is_key_pressed(KEY_SHIFT):
 		d *= 4.0
-	if not tw.has(rid):
-		tw[rid] = {}
-	var pd: Dictionary = tw[rid].get("_pivot", {})
+	if not tw.has(tid):
+		tw[tid] = {}
+	var pd: Dictionary = tw[tid].get("_pivot", {})
 	var v := Vector2.ZERO if d == Vector2.ZERO else _pivot_d(sel) + d
 	if v == Vector2.ZERO:
 		pd.erase(sel)
 	else:
 		pd[sel] = [v.x, v.y]
 	if pd.is_empty():
-		tw[rid].erase("_pivot")
+		tw[tid].erase("_pivot")
 	else:
-		tw[rid]["_pivot"] = pd
+		tw[tid]["_pivot"] = pd
 	piv_box.button_pressed = true
 	dirty = true
 	_load_keep(sel)
@@ -1080,7 +1304,7 @@ static func civs() -> Array:
 func _pick_picture(done: Callable) -> void:
 	if _blocked():
 		return
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])

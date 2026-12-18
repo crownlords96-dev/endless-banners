@@ -90,8 +90,8 @@ func _ready() -> void:
 func _fill_list() -> void:
 	whos.clear()
 	var cmd := []
-	for id in RigTweaks.T:
-		var g = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g = EditIO.tweaks()[id].get("_game", {})
 		if g is Dictionary and String(g.get("role", "")) == "hero" and String(g.get("cls", "")) != "":
 			cmd.append({"id": String(id), "n": String(g.get("n", Data.cmdr_name(String(id)))), "cls": String(g["cls"]), "k": "commander"})
 	cmd.sort_custom(func(a, b): return String(a["n"]) < String(b["n"]))
@@ -99,6 +99,18 @@ func _fill_list() -> void:
 	for id in Treasury.LEADER_ORDER:
 		var l: Dictionary = Treasury.LEADERS.get(id, {})
 		whos.append({"id": String(id), "n": String(l.get("n", String(id).capitalize())), "cls": String(l.get("cls", "")), "k": "champion"})
+	# map story characters (scripts/story_data.gd): enemies with a rig, then voice-only ones
+	var have := {}
+	for c in whos:
+		have[String(c["id"])] = true
+	for id in StoryData.CAST:
+		var r := String(StoryData.CAST[id].get("rig", ""))
+		if r != "" and r != "hero" and not have.has(r) and not StoryData.lines_of(r).is_empty():
+			whos.append({"id": r, "n": String(StoryData.CAST[id]["n"]), "cls": "story", "k": "story"})
+			have[r] = true
+	for c in StoryData.voice_only():
+		if not StoryData.lines_of(String(c["id"])).is_empty():
+			whos.append({"id": String(c["id"]), "n": String(c["n"]), "cls": "voice only", "k": "story"})
 	_relist()
 
 func _relist() -> void:
@@ -122,6 +134,11 @@ func _index(id: String) -> int:
 ## The lines a character can say: entry, then every move of its skill tree.
 func _keys(id: String) -> Array:
 	var c: Dictionary = whos[_index(id)]
+	var story := []
+	for l in StoryData.lines_of(id):
+		story.append([String(l[0]), "Story stage %d%s" % [int(l[1]), " (after win)" if "_w" in String(l[0]) else ""], String(l[2])])
+	if String(c["k"]) == "story":
+		return story
 	# Yahya (Dec 15): a character can have several entry lines; one is picked at random
 	var out := [["entry", "Battle entry 1", "One entry line is picked at random when the fight begins."]]
 	for n in range(2, _entry_count() + 1):
@@ -134,7 +151,7 @@ func _keys(id: String) -> Array:
 	for m in moves:
 		var tier := "Store move" if bool(m.get("shop", false)) else "Tier %s" % ["I", "II", "III"][clampi(int(m["tier"]), 0, 2)]
 		out.append([String(m["id"]), String(m["n"]), "%s · %s" % [tier, String(m.get("d", ""))]])
-	return out
+	return out + story
 
 # ---------------- form ----------------
 func _cfg() -> Dictionary:
@@ -207,6 +224,8 @@ func _row(key: String, name: String, hint: String) -> void:
 	top.add_child(nm)
 	var words := LineEdit.new()
 	words.text = String(l.get("t", ""))
+	if words.text == "" and key.begins_with("story_"):
+		words.text = hint   # the story's own words (scripts/story_data.gd)
 	words.placeholder_text = "The words (for you; the recording is what plays)"
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.text_changed.connect(func(s):
@@ -259,7 +278,7 @@ func _attach(key: String, src: String) -> void:
 		if e != ext and FileAccess.file_exists(old):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(old))
 	var dest := "%s/%s.%s" % [dir, key, ext]
-	var f := FileAccess.open(dest, FileAccess.WRITE)
+	var f := EditIO.open_write(dest)
 	if f == null:
 		note.text = "Could not write " + dest
 		return
@@ -320,7 +339,7 @@ func _save() -> void:
 	txt += "## reads it: each character's battle entry line and move lines (MP3 files).\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst V := " + JSON.stringify(out, "\t", false) + "\n"
-	var f := FileAccess.open(VoiceLines.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(VoiceLines.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + VoiceLines.EDITS_PATH
 		return
@@ -371,7 +390,7 @@ func _spin(g: GridContainer, t: String, v: float, lo: float, hi: float, step: fl
 	g.add_child(s)
 
 func _file(cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Voice recordings"])
