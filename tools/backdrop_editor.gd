@@ -1398,7 +1398,7 @@ func _save() -> void:
 	txt += "## Backdrops reads it: battle / arena backgrounds made or changed there.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst B := " + var_to_str(ed) + "\n"
-	var f := FileAccess.open(Backdrops.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(Backdrops.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + Backdrops.EDITS_PATH
 		return

@@ -62,7 +62,7 @@ static func edits() -> Dictionary:
 	if _e == null:
 		_e = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = load(EDITS_PATH)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				_e = (sc.get_script_constant_map().get("E", {}) as Dictionary).duplicate(true)
 	return _e

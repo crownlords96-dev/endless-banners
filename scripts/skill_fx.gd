@@ -24,7 +24,7 @@ static func edits() -> Dictionary:
 	if _f == null:
 		_f = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = ResourceLoader.load(EDITS_PATH, "", ResourceLoader.CACHE_MODE_REPLACE)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				var m: Dictionary = sc.get_script_constant_map()
 				if m.get("F") is Dictionary:

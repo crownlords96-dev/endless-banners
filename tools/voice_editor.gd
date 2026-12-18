@@ -90,8 +90,8 @@ func _ready() -> void:
 func _fill_list() -> void:
 	whos.clear()
 	var cmd := []
-	for id in RigTweaks.T:
-		var g = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g = EditIO.tweaks()[id].get("_game", {})
 		if g is Dictionary and String(g.get("role", "")) == "hero" and String(g.get("cls", "")) != "":
 			cmd.append({"id": String(id), "n": String(g.get("n", Data.cmdr_name(String(id)))), "cls": String(g["cls"]), "k": "commander"})
 	cmd.sort_custom(func(a, b): return String(a["n"]) < String(b["n"]))
@@ -320,7 +320,7 @@ func _save() -> void:
 	txt += "## reads it: each character's battle entry line and move lines (MP3 files).\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst V := " + JSON.stringify(out, "\t", false) + "\n"
-	var f := FileAccess.open(VoiceLines.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(VoiceLines.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + VoiceLines.EDITS_PATH
 		return

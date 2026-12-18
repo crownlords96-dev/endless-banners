@@ -597,7 +597,7 @@ func _save() -> void:
 	txt += "## and the Daily rewards window, the level-up page and the level bar apply it.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst E := " + JSON.stringify(_clean(ed), "\t", false) + "\n"
-	var f := FileAccess.open(PageCfg.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(PageCfg.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + PageCfg.EDITS_PATH
 		return

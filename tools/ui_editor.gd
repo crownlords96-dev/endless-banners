@@ -751,7 +751,7 @@ func _save() -> void:
 	txt += "## it: Yahya's changes to the main page (lobby) and Settings buttons.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst E := " + JSON.stringify(_clean(ed), "\t", false) + "\n"
-	var f := FileAccess.open(UiCfg.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(UiCfg.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + UiCfg.EDITS_PATH
 		return

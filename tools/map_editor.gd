@@ -858,7 +858,7 @@ func _save() -> void:
 	txt += "## the layered world maps (Gemini pictures), their stops, roads and anchor points.\n"
 	txt += "## Edit it there, not by hand. Empty = the game keeps its old drawn road map.\n"
 	txt += "extends RefCounted\n\nconst M := " + JSON.stringify(ed, "\t", false) + "\n"
-	var f := FileAccess.open(MapCfg.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(MapCfg.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + MapCfg.EDITS_PATH
 		return

@@ -109,13 +109,13 @@ func apply_layers(lay: Dictionary = {}, force := false) -> void:
 	if no_layers and not force:
 		return
 	if lay.is_empty() and not force:
-		lay = RigTweaks.T.get(rig_name, {}).get("_layer", {})
+		lay = EditIO.tweaks().get(rig_name, {}).get("_layer", {})
 	var first := -1
 	for n in parts:
 		var i: int = (parts[n]["spr"] as Node).get_index()
 		first = i if first < 0 else mini(first, i)
 	# a full order from the Rig Editor list, front first
-	var ord: Array = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_order", [])
+	var ord: Array = (editor_tw if no_layers else EditIO.tweaks()).get(rig_name, {}).get("_order", [])
 	if not ord.is_empty():
 		var slots := []
 		var names := []
@@ -148,7 +148,7 @@ static func has_hurt(id: String) -> bool:
 
 ## Rig Editor preview of the hurt look (the battle uses set_wound)
 func set_hurt(on: bool) -> void:
-	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(rig_name, {}).get("_hurt_at", {})
+	_hurt_at = (editor_tw if no_layers else EditIO.tweaks()).get(rig_name, {}).get("_hurt_at", {})
 	set_wound(1 if on else 0)
 
 
@@ -171,7 +171,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 		tex = load("res://assets/art/rigs/%s.png" % id)
 	tex = _mip(tex)
 	rig_name = id
-	_hurt_at = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hurt_at", {})
+	_hurt_at = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_hurt_at", {})
 	var d: Dictionary = RigData.RIGS[id]
 	kind = String(d.get("kind", "sword"))
 	sig = String(d.get("sig", ""))
@@ -189,13 +189,13 @@ func build(id: String, tex: Texture2D = null) -> void:
 		var pv := Vector2(p["pivot"][0], p["pivot"][1])
 		# Rig Editor "Pivot": the joint moved inside the piece; "at" moves with it so
 		# the piece stays put and only turns around the new point
-		var pvd: Array = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_pivot", {}).get(String(p["n"]), [])
+		var pvd: Array = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_pivot", {}).get(String(p["n"]), [])
 		var pmove := Vector2(pvd[0], pvd[1]) if pvd.size() == 2 else Vector2.ZERO
 		pv += pmove
 		s.offset = -pv
 		var n := String(p["n"])
 		# Rig Editor "Flip": the piece mirrored around its joint
-		var flips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_flip", {})
+		var flips: Dictionary = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_flip", {})
 		if flips.get(n, false):
 			s.flip_h = true
 			s.offset.x = -(float(r[2]) - pv.x)
@@ -206,20 +206,20 @@ func build(id: String, tex: Texture2D = null) -> void:
 		add_child(s)
 		var at := Vector2(p["at"][0], p["at"][1]) + pmove
 		# hand-placed nudges from the Rig Editor (tools/rig_editor.tscn)
-		var tw: Array = RigTweaks.T.get(id, {}).get(n, [])
+		var tw: Array = EditIO.tweaks().get(id, {}).get(n, [])
 		if tw.size() == 2:
 			at += Vector2(tw[0], tw[1])
 		parts[n] = {"spr": s, "pivot": pv, "parent": String(p["parent"]), "at": at, "size": Vector2(r[2], r[3])}
-		var hides: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_hide", {})
+		var hides: Dictionary = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_hide", {})
 		if hides.get(n, false):
 			parts[n]["hide"] = true
-		var zooms: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_scale", {})
+		var zooms: Dictionary = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_scale", {})
 		if zooms.has(n):
 			parts[n]["zoom"] = float(zooms[n])
-		var grips: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_grip", {})
+		var grips: Dictionary = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_grip", {})
 		if grips.has(n):
 			parts[n]["grip"] = float(grips[n])
-		var rots: Dictionary = (editor_tw if no_layers else RigTweaks.T).get(id, {}).get("_rot", {})
+		var rots: Dictionary = (editor_tw if no_layers else EditIO.tweaks()).get(id, {}).get("_rot", {})
 		if rots.has(n):
 			parts[n]["rot"] = deg_to_rad(float(rots[n]))
 	_split_cape(id)
@@ -789,7 +789,7 @@ static func time_for(a: String, phase: float) -> Array:
 func _anim_tw(n: String) -> Array:
 	if cur_anim == "":
 		return []
-	var src: Dictionary = editor_tw if no_layers else RigTweaks.T
+	var src: Dictionary = editor_tw if no_layers else EditIO.tweaks()
 	var keys: Dictionary = src.get(rig_name, {}).get("_key", {}).get(cur_anim, {}).get(n, {})
 	if keys.is_empty():
 		return src.get(rig_name, {}).get("_anim", {}).get(cur_anim, {}).get(n, [])

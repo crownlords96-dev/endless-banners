@@ -778,7 +778,7 @@ func _new_char_form() -> void:
 	var pick_rig := func(i: int):
 		var r := String(rigs[i]) if i >= 0 and i < rigs.size() else ""
 		idl.text = r.trim_prefix("ldr_").trim_prefix("foe_").trim_prefix("npc_")
-		var gm: Dictionary = RigTweaks.T.get(r, {}).get("_game", {})
+		var gm: Dictionary = EditIO.tweaks().get(r, {}).get("_game", {})
 		if gm.has("cls"):
 			cp.select(maxi(0, CLASSES.find(String(gm["cls"]))))
 		if gm.has("civ"):
@@ -877,7 +877,7 @@ func _save() -> void:
 	txt += "## and the store applies it on top of its own cards, prices and buttons.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst E := " + JSON.stringify(_clean(ed), "\t", false) + "\n"
-	var f := FileAccess.open(EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + EDITS_PATH
 		return

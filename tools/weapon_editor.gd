@@ -629,7 +629,7 @@ func _save() -> void:
 	var txt := "## Written by the Rig Editor's Weapons list (tools/weapon_editor.gd). Data.build_weapons\n"
 	txt += "## applies it on top of Data.SWORDS and Data.ARMORY. Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst W := " + JSON.stringify(ed, "\t", false) + "\n"
-	var f := FileAccess.open(EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + EDITS_PATH
 		return

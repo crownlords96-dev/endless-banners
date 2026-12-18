@@ -102,8 +102,8 @@ func _process(dt: float) -> void:
 func _fill_list() -> void:
 	whos.clear()
 	var cmd := []
-	for id in RigTweaks.T:
-		var g = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g = EditIO.tweaks()[id].get("_game", {})
 		if g is Dictionary and String(g.get("role", "")) == "hero" and String(g.get("cls", "")) != "":
 			cmd.append({"id": String(id), "n": String(g.get("n", Data.cmdr_name(String(id)))), "cls": String(g["cls"]), "k": "commander"})
 	cmd.sort_custom(func(a, b): return String(a["n"]) < String(b["n"]))
@@ -342,7 +342,7 @@ func _save() -> void:
 	var txt := "## Written by the Rig Editor's Skill effects page (tools/skill_fx_editor.gd). SkillFx\n"
 	txt += "## reads it: picture effects of each character's moves. Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst F := " + JSON.stringify(out, "\t", false) + "\n"
-	var f := FileAccess.open(SkillFx.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(SkillFx.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + SkillFx.EDITS_PATH
 		return
