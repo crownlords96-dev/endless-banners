@@ -26,7 +26,7 @@ const PARTS := {
 		["wait", "\"Come back tomorrow\" line", "text"],
 		["quests_title", "\"Daily Quests\" title", "title"],
 		["quest_rows", "Quest rows", "row"],
-		["bonus", "Bonus gem line", "text"],
+		["bonus", "Bonus rune line", "text"],
 		["gold_title", "\"Free Gold\" title", "title"],
 		["ad_row", "Watch-ad gold row", "row"],
 		["watch", "Watch button", "btn"],
@@ -46,7 +46,7 @@ const PAGE_NAMES := {"daily": "Daily rewards", "levelup": "Level-up page", "xpba
 ## Where an extra button can lead: [name, main.gd function].
 const GO := [["Close the page", "close_win"], ["Battle", "_pg_battle"], ["Hero", "v_hero"], ["Smith", "_open_smith"],
 	["Shop", "_open_shop"], ["Skills", "v_skills"], ["Armory", "v_armory"], ["Daily rewards", "v_quests"],
-	["Map", "v_map"], ["Road", "v_board"], ["Arena", "v_arena"], ["Store", "_open_treasury"],
+	["Map", "v_map"], ["Arena", "v_arena"], ["Store", "_open_treasury"],
 	["Style", "v_wardrobe"], ["Chat", "v_chat"], ["Settings", "v_settings"]]
 
 ## Press effects (ButtonFx.TAP) and looping effects (ButtonFx.IDLE) a button can wear.
@@ -62,7 +62,7 @@ static func edits() -> Dictionary:
 	if _e == null:
 		_e = {}
 		if ResourceLoader.exists(EDITS_PATH):
-			var sc = load(EDITS_PATH)
+			var sc = EditIO.load_script(EDITS_PATH)
 			if sc != null:
 				_e = (sc.get_script_constant_map().get("E", {}) as Dictionary).duplicate(true)
 	return _e
@@ -92,6 +92,8 @@ static func text(p: String, key: String, def: String) -> String:
 ## A picture by res:// path: imported when Godot has seen it, read straight from
 ## the file otherwise (a picture just added in the Rig Editor). null when missing.
 static func tex(path: String) -> Texture2D:
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.tex(path)
 	if path == "":
 		return null
 	if _tex.has(path):
@@ -110,6 +112,8 @@ static func tex(path: String) -> Texture2D:
 static func stream(path: String) -> AudioStream:
 	if path == "":
 		return null
+	if EditIO.has_override(path):  # saved in the iPad editor (web build)
+		return EditIO.sound(path)
 	if ResourceLoader.exists(path):
 		return load(path)
 	if not FileAccess.file_exists(path):

@@ -593,5 +593,30 @@
   "key": "6bab40f2e9",
   "text": "Be reborn whenever you are ready. Tap CLOSE.",
   "say": "Be reborn whenever you are ready. Tap Close."
+ },
+ {
+  "key": "ac6fb811c8",
+  "text": "Tap ARENA to come back to the Arena.",
+  "say": "Tap Arena to come back to the Arena."
+ },
+ {
+  "key": "e492b69362",
+  "text": "This is your Rank. Win ranked duels to climb from Bronze all the way to Crown.",
+  "say": "This is your Rank. Win ranked duels to climb from Bronze all the way to Crown."
+ },
+ {
+  "key": "05b1a92df9",
+  "text": "Every six days a new Competition begins. Each win scores points, and the best players win rewards.",
+  "say": "Every six days a new Competition begins. Each win scores points, and the best players win rewards."
+ },
+ {
+  "key": "370ab550a7",
+  "text": "Want to fight a friend? Tap CHALLENGE A FRIEND and share your code with them.",
+  "say": "Want to fight a friend? Tap Challenge a Friend and share your code with them."
+ },
+ {
+  "key": "8cdd709071",
+  "text": "Ready? Tap FIND A MATCH to meet a player of your rank. Good luck, champion!",
+  "say": "Ready? Tap Find a Match to meet a player of your rank. Good luck, champion!"
  }
 ]

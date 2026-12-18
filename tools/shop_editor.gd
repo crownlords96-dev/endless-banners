@@ -13,7 +13,7 @@ const CARD_DIR := "res://assets/art/store_cards"
 const UNIT_DIR := "res://assets/art/units"
 const CATS := [["leaders", "Leaders & War Chests"], ["weapons", "Weapon finishes"], ["gold", "Gold swords"],
 	["effects", "Effects"], ["moves", "Moves"], ["theme", "Buttons & theme"], ["tabs", "Store tabs"]]
-const TIER_N := ["Epic", "Legendary", "Mythic", "Ascendant"]
+const TIER_N := ["Epic", "Legendary", "Mythic", "Royal"]
 const CLASSES := ["knight", "infantry", "spears", "shooters", "armored"]
 const TABS_FALLBACK := [["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 
@@ -102,7 +102,10 @@ func _ready() -> void:
 			host._upload())
 	_btn(brow, "Open the game", func():
 		_save()
-		OS.create_process(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://")]))
+		if EditIO.web():
+			WebTools.back_to_game()
+		else:
+			OS.create_process(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://")]))
 	_btn(brow, "Close", _close)
 
 	_apply()
@@ -189,13 +192,12 @@ func _card_path(key: String, anim := false) -> String:
 	return "%s/%s%s.png" % [CARD_DIR, key, "_anim" if anim else ""]
 
 func _has_file(res: String) -> bool:
-	return FileAccess.file_exists(ProjectSettings.globalize_path(res))
+	return EditIO.exists(res)
 
 func _load_tex(res: String) -> Texture2D:
-	var p := ProjectSettings.globalize_path(res)
-	if not FileAccess.file_exists(p):
+	if not EditIO.exists(res):
 		return null
-	var im := Image.load_from_file(p)
+	var im := EditIO.image(res)
 	return ImageTexture.create_from_image(im) if im != null else null
 
 func _anim_of(key: String) -> Array:
@@ -293,9 +295,8 @@ func _thumb(key: String) -> Texture2D:
 	if thumbs.has(key):
 		return thumbs[key]
 	var t: Texture2D = null
-	var p := ProjectSettings.globalize_path(_card_path(key))
-	if FileAccess.file_exists(p):
-		var im := Image.load_from_file(p)
+	if EditIO.exists(_card_path(key)):
+		var im := EditIO.image(_card_path(key))
 		if im != null:
 			im.resize(128, 72, Image.INTERPOLATE_BILINEAR)
 			t = ImageTexture.create_from_image(im)
@@ -378,8 +379,8 @@ func _form_leader() -> void:
 			_iset("ldr_" + id, "civ", v))
 	var lp: String = Treasury.PRICES["ldr"][int(l["tier"])]
 	var pp: String = Treasury.PRICES["pack"][int(l["tier"])]
-	_line(g, "Leader price", String(_iget("ldr_" + id, "price")), lp + "  (tier price)", func(t): _iset("ldr_" + id, "price", _money(t)))
-	_line(g, "War Chest price", String(_iget("pack_" + id, "price")), pp + "  (tier price)", func(t): _iset("pack_" + id, "price", _money(t)))
+	_line(g, "Leader price", String(_iget("ldr_" + id, "price")), lp + " gems  (tier price)", func(t): _iset("ldr_" + id, "price", _money(t)))
+	_line(g, "War Chest price", String(_iget("pack_" + id, "price")), pp + " gems  (tier price)", func(t): _iset("pack_" + id, "price", _money(t)))
 	if mine:
 		_line(g, "War Chest name", String(l["pack"]), "", func(t): _lset(id, "pack", t))
 	else:
@@ -413,7 +414,7 @@ func _form_leader() -> void:
 		_btn(pr, "Upload portrait picture...", func(): _file(["*.png ; PNG picture"], func(f):
 			var im := Image.load_from_file(f)
 			if im != null:
-				im.save_png(ProjectSettings.globalize_path("%s/%s.png" % [UNIT_DIR, String(l["rig"])]))
+				im.save_png(EditIO.fs_w("%s/%s.png" % [UNIT_DIR, String(l["rig"])]))
 				ed["leaders"][id]["own_pic"] = true
 				_changed()
 				_build_form()))
@@ -439,7 +440,7 @@ func _form_item(kind: String) -> void:
 	var g := _grid()
 	_line(g, "Name", String(_iget(pid, "n")), String(src["n"]), func(t): _iset(pid, "n", t))
 	_pick(g, "Tier", TIER_N, int(it["tier"]), func(i): _iset(pid, "tier", null if i == int(src["tier"]) else i))
-	_line(g, "Price", String(_iget(pid, "price")), String(Treasury.PRICES[kind][int(it["tier"])]) + "  (tier price)", func(t): _iset(pid, "price", _money(t)))
+	_line(g, "Price", String(_iget(pid, "price")), String(Treasury.PRICES[kind][int(it["tier"])]) + " gems  (tier price)", func(t): _iset(pid, "price", _money(t)))
 	_label(form, "Words")
 	_text(form, String(_iget(pid, "d")), String(src["d"]), func(t): _iset(pid, "d", t))
 
@@ -501,7 +502,7 @@ func _form_move() -> void:
 	_check(form, "Show in the store", _shown(pid), func(on): _show(pid, on))
 	var g := _grid()
 	_line(g, "Name", String(_iget(pid, "n")), String(m["n"]), func(t): _iset(pid, "n", t))
-	_line(g, "Price", String(_iget(pid, "price")), String(load("res://scripts/store.gd").get_script_constant_map().get("MOVE_PRICES", {}).get(pid, "$2.99")), func(t): _iset(pid, "price", _money(t)))
+	_line(g, "Price", String(_iget(pid, "price")), String(load("res://scripts/store.gd").get_script_constant_map().get("MOVE_PRICES", {}).get(pid, "300")) + " gems", func(t): _iset(pid, "price", _money(t)))
 	_label(form, "Words")
 	_text(form, String(_iget(pid, "d")), String(m["d"]), func(t): _iset(pid, "d", t))
 	_label(form, "The move itself (hits, power, animation) is changed in the Rig Editor's moves.")
@@ -676,7 +677,7 @@ func _card_box(key: String, hint: String) -> void:
 			_build_form())
 
 func _anim_tex(key: String, anim: Array) -> Texture2D:
-	var sheet := Image.load_from_file(ProjectSettings.globalize_path(_card_path(key, true)))
+	var sheet := EditIO.image(_card_path(key, true))
 	if sheet == null:
 		return null
 	var n := mini(int(anim[0]), (sheet.get_width() / 400) * (sheet.get_height() / 225))
@@ -699,6 +700,11 @@ func _anim_tex(key: String, anim: Array) -> Texture2D:
 func _make_card(src: String, key: String) -> void:
 	if work != null:
 		note.text = "Still making the last card, wait a moment."
+		return
+	if EditIO.web():
+		# no Python in the browser: the picture goes to Claude, who makes the card
+		EditIO.queue_tool("shop_card.py", [src, key])
+		note.text = "Picture saved for Claude to make the card. Press Save, then Send to Claude."
 		return
 	note.text = "Making the card from %s ..." % src.get_file()
 	var py := _python()
@@ -727,6 +733,8 @@ func _make_card(src: String, key: String) -> void:
 
 ## Let Godot import the new pictures so the game can load them.
 func _import() -> void:
+	if EditIO.web():  # the browser reads new files straight away, nothing to import
+		return
 	var proj := ProjectSettings.globalize_path("res://")
 	var t := Thread.new()
 	t.start(func(): OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], [], true))
@@ -778,7 +786,7 @@ func _new_char_form() -> void:
 	var pick_rig := func(i: int):
 		var r := String(rigs[i]) if i >= 0 and i < rigs.size() else ""
 		idl.text = r.trim_prefix("ldr_").trim_prefix("foe_").trim_prefix("npc_")
-		var gm: Dictionary = RigTweaks.T.get(r, {}).get("_game", {})
+		var gm: Dictionary = EditIO.tweaks().get(r, {}).get("_game", {})
 		if gm.has("cls"):
 			cp.select(maxi(0, CLASSES.find(String(gm["cls"]))))
 		if gm.has("civ"):
@@ -851,7 +859,7 @@ func _portrait(id: String) -> void:
 	var im := vp.get_texture().get_image()
 	vp.queue_free()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(UNIT_DIR))
-	im.save_png(ProjectSettings.globalize_path("%s/%s.png" % [UNIT_DIR, rid]))
+	im.save_png(EditIO.fs_w("%s/%s.png" % [UNIT_DIR, rid]))
 	note.text = "Portrait made from the rig."
 	if cur == id:
 		_build_form()
@@ -877,7 +885,7 @@ func _save() -> void:
 	txt += "## and the store applies it on top of its own cards, prices and buttons.\n"
 	txt += "## Edit it there, not by hand.\n"
 	txt += "extends RefCounted\n\nconst E := " + JSON.stringify(_clean(ed), "\t", false) + "\n"
-	var f := FileAccess.open(EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + EDITS_PATH
 		return
@@ -915,13 +923,14 @@ func _close() -> void:
 	queue_free()
 
 # ---------------- small UI helpers ----------------
+## A price typed on the page: gems ("300"). A "$2.99" price still works (= 300 gems).
 func _money(t: String) -> String:
-	var s := t.strip_edges()
+	var s := t.strip_edges().replace(",", "")
 	if s == "":
 		return ""
-	if not s.begins_with("$"):
-		s = "$" + s
-	return s
+	if s.begins_with("$"):
+		return str(Store.to_gems(s))
+	return str(maxi(0, s.to_int()))
 
 func _head(box: Control, t: String) -> void:
 	var l := Label.new()
@@ -996,7 +1005,7 @@ func _text(box: Control, val: String, ph: String, cb: Callable) -> TextEdit:
 	return te
 
 func _file(filters: Array, cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(filters)
