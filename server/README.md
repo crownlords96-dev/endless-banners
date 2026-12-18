@@ -1,0 +1,79 @@
+# Crown 96 Arena server
+
+The online Arena (players only): ranked matchmaking, friend challenges with a
+4-digit code, the live duel relay, every account's Rank and the Competition
+that restarts every 6 days. One Node.js program, `arena_server.js`; data in
+`data/db.json`. The game side is `scripts/online.gd` (autoload `Online`).
+
+## How a duel works
+
+- Each phone runs its own duel. The other player's hero is the "foe" and moves
+  from the network (about 15 updates a second: position, life, energy, guard).
+- Each phone judges only its **own** hero's life. Blows from the other hero
+  land if they reach your hero on your screen.
+- When a hero falls, its phone sends `ko`. The server decides the round (the
+  first report counts) and tells both phones, so they always agree. A round
+  that runs out of time is decided by the host phone (the first one matched).
+- Best of 3 rounds. Leaving or giving up = a loss.
+
+## Ranks
+
+Rank points start at 1000 and move like chess (Elo, K=32). Tiers: Bronze
+(0), Silver (1100), Gold (1250), Platinum (1450), Diamond (1700), Crown
+(2000); each tier but Crown has divisions III, II, I. Friend duels never move
+rank.
+
+## Competition (every 6 days)
+
+Ranked win = 10 points (+3 for each tier the beaten player is above you),
+ranked loss = 2. Only 3 wins over the same player count per competition. The
+first one starts 2026-12-17 00:00 (UTC+4) (`SEASON_EPOCH`). Reward brackets:
+1st, 2nd, 3rd, top 10, top 50, top 100, took part. The prizes are set in the
+game (`Online.REWARDS`); the player claims last competition's reward from the
+Competition page.
+
+## Test on one PC
+
+```
+cd server && npm install && npm test          # the server's own test
+node arena_server.js                          # then, in two other terminals:
+CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=test-ali-0001 XDG_DATA_HOME=/tmp/a \
+  godot --path .. -- --arena-duel Ali knight
+CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=test-badr-0001 XDG_DATA_HOME=/tmp/b \
+  godot --path .. -- --arena-duel Badr spears
+```
+
+Both copies make a hero, find each other, the bot fights, and each prints
+`ARENA_DUEL ... done win=... rank=...`. (`XDG_DATA_HOME` keeps the two saves
+apart on Linux.)
+
+## Free test server (Oracle Cloud Always Free)
+
+1. Sign up at oracle.com/cloud/free (a card is asked for to check identity; Always
+   Free things are not charged). Pick a home region near the players, e.g.
+   Jeddah or Dubai. The home region can't be changed later.
+2. Create an instance: Ubuntu 24.04, shape VM.Standard.A1.Flex (Always Free),
+   1 OCPU + 6 GB is plenty. Save the SSH key it gives you.
+3. In the instance's subnet, Security List: add Ingress rules for TCP 80 and
+   443 from 0.0.0.0/0.
+4. SSH in and run: `curl -fsSL https://raw.githubusercontent.com/crownlords96-dev/endless-banners/main/server/setup_server.sh | bash`
+5. It prints `wss://<ip>.sslip.io`. Put that in `scripts/online.gd`
+   (`ARENA_URL`) and build the game.
+
+Check it any time: `https://<ip>.sslip.io/health` shows players online,
+queue, matches and the competition number.
+
+Sign-in check: `setup_server.sh` turns on `VERIFY_TOKENS=1`
+(`FIREBASE_PROJECT_ID=crown96-88dc3`). Each phone sends the token of its
+anonymous Firebase account (the same one the chat uses) and the server takes
+the player id from the checked token, so nobody can play as another account.
+The check needs no extra package (`firebase_token.js`, Google's public keys).
+To switch it off for a test: `sudo systemctl edit crown96-arena`, set
+`Environment=VERIFY_TOKENS=0`, then `sudo systemctl restart crown96-arena`.
+Local tests on one PC run without it (the copies have no Firebase account).
+
+## Later: the paid server
+
+Same program, bigger machine. Swap the JSON file for a database (Postgres or
+Firestore) when there are many players: only `loadDb/saveDb/player/seasonTable`
+touch storage.

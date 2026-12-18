@@ -151,8 +151,12 @@ func _ready() -> void:
 		_armory_shots()
 	elif "--arena-shots" in args:
 		_arena_shots()
+	elif "--arena-duel" in args:
+		_arena_duel_test()
 	elif "--arena-win-shots" in args:
 		_arena_win_shots()
+	elif "--arena-page-shots" in args:
+		_arena_page_shots()
 	elif "--hud-shots" in args:
 		_hud_shots()
 	elif "--map-shots" in args:
@@ -1275,7 +1279,7 @@ func _lobby_menu() -> Control:
 			"Arena":
 				if not Meta.arena_open():
 					continue
-				badge = Meta.arena_left() > 0
+				badge = false
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -1839,7 +1843,7 @@ func render_duel() -> void:
 	duel.add_child(v2)
 	# the tips under the frames: the foe's next move first, then the rest in turn
 	var tips: Array = []
-	if e["hp"] > 0 and not battle.over:
+	if e["hp"] > 0 and not battle.over and not battle.net:   # a real player's next move is unknown
 		tips.append("%s next: [color=#f2b03a]%s[/color] · %s" % [String(e["name"]), battle.act_name(e, e["intent"]), battle.intent_tip()])
 	tips.append(t1.replace("\n", " · "))
 	if String(e.get("el", "")) != "":
@@ -1979,6 +1983,7 @@ func toast(text: String, hold := 1.8) -> void:
 func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
+	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	clear(win_box)
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
@@ -2167,6 +2172,7 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_arena_bg("")
 	_arena_win_off()
 	overlay.visible = false
 	_page_shell_off()
@@ -2684,7 +2690,12 @@ func _ctrl_done() -> void:
 ## Settings or Retreat.
 var battle_paused := false
 func _retreat() -> void:
-	if battle.busy or battle.over:
+	if battle.over:
+		return
+	if battle.net:
+		v_pause_online()
+		return
+	if battle.busy:
 		return
 	battle_paused = true
 	battle.process_mode = Node.PROCESS_MODE_DISABLED
@@ -2700,6 +2711,22 @@ func v_pause() -> void:
 		b.custom_minimum_size = Vector2(minf(260.0, vw() - 90.0), 50.0)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		add(b)
+
+## An online duel can't be paused: the other player is still fighting.
+func v_pause_online() -> void:
+	panel = "pause"
+	begin_win(false)
+	add(head("Online duel"))
+	add(lbl("The duel goes on while this is open. Giving up counts as a loss.", 14, DIM))
+	for it in [["Back to the duel", close_win, "red"], ["Give up", _give_up_online, "alt"]]:
+		var b := btn(String(it[0]), it[1], String(it[2]))
+		b.custom_minimum_size = Vector2(minf(260.0, vw() - 90.0), 50.0)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		add(b)
+
+func _give_up_online() -> void:
+	close_win()
+	Online.forfeit()
 
 func _resume_battle() -> void:
 	battle_paused = false
@@ -7870,72 +7897,452 @@ func _draw_fx() -> void:
 		var sz := 2.0 + floorf(q.z * 3.0)
 		fx.draw_rect(Rect2(floorf(q.x * w), floorf(q.y * h), sz, sz if fx_kind != "leaves" else sz * 0.6), col)
 
-# ---------- arena ----------
+# ---------- arena (online, players only) ----------
+## Yahya (Dec 16): the Arena is player against player only, online. Ranked
+## matches move the account's Rank; a friend challenge (4-digit code) never
+## does. The Competition is a points table that restarts every 6 days with
+## rewards by place. The computer ladder is gone; the World map is the only
+## place to fight the computer. Server: server/arena_server.js, client:
+## scripts/online.gd. The full-page look comes with the lobby page shell.
+var _arena_hooked := false
+var _arena_code_edit: LineEdit
+var _search_t0 := 0.0
+
+func _hook_online() -> void:
+	if _arena_hooked:
+		return
+	_arena_hooked = true
+	Online.status_changed.connect(_arena_redraw)
+	Online.welcomed.connect(_arena_redraw)
+	Online.queued.connect(_arena_redraw)
+	Online.invite_code.connect(_arena_redraw)
+	Online.leaderboard.connect(_arena_redraw)
+	Online.match_found.connect(_start_online)
+	Online.failed.connect(_arena_failed)
+	Online.claimed.connect(_arena_claimed)
+	Online.rematch_asked.connect(func(nm: String): toast("%s wants a rematch! Tap Rematch on your result page." % nm, 3.0))
+
+func _arena_redraw(_x = null) -> void:
+	if overlay.visible and panel in ["arena", "competition"] and not Online.in_match:
+		if panel == "arena":
+			v_arena()
+		else:
+			v_competition(String(Online.lb.get("which", "cur")) == "prev")
+
+func _arena_failed(code: String) -> void:
+	var msg := {"bad_code": "No open challenge with that code.", "update_game": "Update the game to play online.",
+		"signed_in_elsewhere": "Your account was opened on another phone.", "bad_token": "Checking your sign-in... trying again.", "rematch_off": "Your opponent has left: no rematch."}
+	toast(String(msg.get(code, "Arena error: " + code)))
+	_arena_redraw()
+
 func v_arena() -> void:
+	_hook_online()
 	panel = "arena"
-	var a := Meta.arena()
+	Online.connect_arena()
 	begin_win(false)
 	add(head("Arena"))
-	add(lbl("A weekly ladder of %d computer champions. Beat a champion up to three places above you to take their rank. It resets every Monday and your best rank earns a reward. Duels against real players online are planned for a later update." % Meta.ARENA_SIZE, 14, DIM))
-	var wr := Meta.week_reward(int(a.get("prev_best", 0)))
-	if not bool(a.get("claimed_prev", true)) and not wr.is_empty():
-		add(btn("Claim last week's reward (best rank %d)" % int(a["prev_best"]), _claim_week, "grn"))
-	var me := int(a["rank"])
-	add(rt("Your rank: [color=#f2b03a]%s[/color] · Best this week: %s · Free challenges today: [color=#ffffff]%d/%d[/color]" % ["Unranked" if me > Meta.ARENA_SIZE else "#%d" % me, "none" if int(a["best"]) > Meta.ARENA_SIZE else "#%d" % int(a["best"]), maxi(0, Meta.arena_left()), Meta.ARENA_FREE], 15))
-	var show := [1, 2, 3]
-	for r in range(maxi(4, me - 4), mini(Meta.ARENA_SIZE, me + 1) + 1):
-		if not r in show:
-			show.append(r)
-	for r in show:
-		var f := Meta.champion(r)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		h.add_child(lbl("#%d" % r, 15, GOLD if r <= 3 else INK, F_HEAD_B, false))
-		h.add_child(img("res://assets/icons/%s.png" % f["cls"], 22))
-		var nl := lbl("%s · %s · HP %d · ATK %d" % [f["name"], Data.CL[f["cls"]]["n"], int(f["hp"]), int(f["atk"])], 14, INK, F_BODY)
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(nl)
-		var rr: int = r
-		if r < me and r >= me - 3:
-			h.add_child(btn("Fight", func(): start_arena(rr), "red", Meta.arena_left() <= 0))
-		add(h)
-	if Meta.arena_left() <= 0:
-		var ah := HBoxContainer.new()
-		var al := lbl("Out of challenges for today. Optional: watch an ad for one more.", 14, DIM)
-		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ah.add_child(al)
-		ah.add_child(btn("Watch ad", _ad_arena, "alt", not Ads.ready_to_show()))
-		add(ah)
-	add(btn("Close", close_win, "alt"))
-
-func start_arena(r: int) -> void:
-	if Meta.arena_left() <= 0:
+	add(lbl("Duel real players online. Win ranked matches to climb from Bronze to Crown. Fighting the computer is on the World map.", 14, DIM))
+	if not Online.configured():
+		add(lbl("The online Arena opens soon.", 16, GOLD))
+		add(btn("Close", _arena_close, "alt"))
 		return
+	if Online.status != "online":
+		var msg := "Connecting to the Arena..."
+		if Online.status == "error":
+			msg = "Can't reach the Arena server. Trying again..."
+		add(_icon_line("online", lbl(msg, 15, INK)))
+		add(btn("Close", _arena_close, "alt"))
+		return
+	add(_rank_card(Online.rank))
+	if Online.searching:
+		var secs := int(Time.get_ticks_msec() / 1000.0 - _search_t0)
+		add(_search_anim(96))
+		var sl := lbl("Looking for an opponent of your rank... %ds" % secs, 16, GOLD)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(sl)
+		add(btn("Cancel", _arena_cancel_search, "alt"))
+		get_tree().create_timer(1.0).timeout.connect(_arena_search_tick)
+		return
+	if Online.invite != "":
+		add(rt("Your challenge code: [color=#f2b03a][b]%s[/b][/color]\nTell your friend to tap Challenge a friend and enter it. Friend duels don't change your Rank." % Online.invite, 16))
+		add(btn("Cancel challenge", _arena_cancel_invite, "alt"))
+		return
+	var fm: Button = _art_btn("Find a match", _arena_find, "red", "find")
+	fm.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
+	fm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add(fm)
+	var r := row()
+	r.add_child(_art_btn("Challenge a friend", v_arena_friend, "alt", "friend"))
+	r.add_child(_art_btn("Competition", v_competition.bind(false), "alt", "trophy"))
+	add(r)
+	add(btn("Close", _arena_close, "alt"))
+
+## Yahya's Gemini Arena art (tools/cut_arena_art.py -> assets/art/arena/).
+const ARENA_ART_DIR := "res://assets/art/arena/"
+const RANK_ART := ["bronze", "silver", "gold", "platinum", "diamond", "crown"]
+
+func _rank_emblem(rk: Dictionary, size: float) -> TextureRect:
+	var i := clampi(int(rk.get("tier_idx", 0)), 0, RANK_ART.size() - 1)
+	var path := ARENA_ART_DIR + "rank_%s.png" % RANK_ART[i]
+	if not ResourceLoader.exists(path):
+		return null
+	var r := img(path, size)
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	return r
+
+## The turning compass-shield while a match is searched (8 frames).
+var _search_tex: AnimatedTexture
+func _search_anim(size: float) -> Control:
+	if _search_tex == null:
+		_search_tex = AnimatedTexture.new()
+		_search_tex.frames = 8
+		for k in 8:
+			_search_tex.set_frame_texture(k, tex(ARENA_ART_DIR + "search_%d.png" % k))
+			_search_tex.set_frame_duration(k, 0.11)
+	var r := TextureRect.new()
+	r.texture = _search_tex
+	r.custom_minimum_size = Vector2(size, size)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	r.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return r
+
+## The page picture behind the Arena windows (until the lobby page shell):
+## "arena" = colosseum gate, "competition" = hall of champions with burning
+## torches on its painted holders, "" = none.
+## Torch flame spots on competition_bg.jpg: x, y of the cup top (0..1), size.
+const COMP_TORCHES := [[0.117, 0.347, 0.030], [0.310, 0.404, 0.022], [0.432, 0.441, 0.018],
+	[0.515, 0.466, 0.016], [0.945, 0.391, 0.026], [0.921, 0.445, 0.018]]
+var _flame_tex: AnimatedTexture
+func _arena_bg(which: String) -> void:
+	var old := overlay.get_node_or_null("ArenaBg")
+	if old != null and (which == "" or String(old.get_meta("which", "")) != which):
+		overlay.remove_child(old)
+		old.queue_free()
+		old = null
+	if which == "" or old != null:
+		return
+	var r := TextureRect.new()
+	r.name = "ArenaBg"
+	r.set_meta("which", which)
+	r.texture = tex(ARENA_ART_DIR + ("competition_bg.jpg" if which == "competition" else "arena_bg.jpg"))
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(r)
+	overlay.move_child(r, 0)
+	if which == "competition":
+		if _flame_tex == null:
+			_flame_tex = AnimatedTexture.new()
+			_flame_tex.frames = 8
+			for k in 8:
+				_flame_tex.set_frame_texture(k, tex(ARENA_ART_DIR + "flame_%d.png" % k))
+				_flame_tex.set_frame_duration(k, 0.09)
+		for t in COMP_TORCHES:
+			var f := TextureRect.new()
+			f.texture = _flame_tex
+			f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			f.stretch_mode = TextureRect.STRETCH_SCALE
+			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			f.set_meta("spot", t)
+			r.add_child(f)
+		r.resized.connect(_place_flames.bind(r))
+		_place_flames.call_deferred(r)
+
+## Keeps the flames on their holders whatever the screen shape (the picture is
+## scaled to cover the screen, so part of it is cut off at the sides or top).
+func _place_flames(r: TextureRect) -> void:
+	if not is_instance_valid(r) or r.texture == null:
+		return
+	var ts := r.texture.get_size()
+	var k := maxf(r.size.x / ts.x, r.size.y / ts.y)
+	var off := (r.size - ts * k) * 0.5
+	for f in r.get_children():
+		var t: Array = f.get_meta("spot")
+		var w := float(t[2]) * ts.x * k * 1.15
+		var h := w * 55.0 / 48.0
+		var cup := off + Vector2(float(t[0]) * ts.x, float(t[1]) * ts.y) * k
+		f.size = Vector2(w, h)
+		f.position = cup - Vector2(w * 0.5, h * 0.92)
+
+## Rematch the same player: both must press it (server "rematch"); the
+## match then starts by itself. Meanwhile the Arena page waits.
+func _arena_rematch(nm: String) -> void:
+	Online.request_rematch()
+	toast("Waiting for %s to accept the rematch..." % nm, 3.0)
+	_back_to_arena()
+
+func _arena_find() -> void:
+	_search_t0 = Time.get_ticks_msec() / 1000.0
+	Online.find_match()
+	v_arena()
+
+func _arena_search_tick() -> void:
+	if overlay.visible and panel == "arena" and Online.searching:
+		v_arena()
+
+func _arena_cancel_search() -> void:
+	Online.cancel_search()
+	v_arena()
+
+func _arena_cancel_invite() -> void:
+	Online.cancel_invite()
+	v_arena()
+
+## The account's Rank: tier, points, wins and the Competition line.
+func _rank_card(rk: Dictionary) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Frames.card())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var em := _rank_emblem(rk, 84)
+	if em != null:
+		em.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(em)
+	var tl := lbl(Online.tier_name(rk), 22, Online.tier_color(rk), F_HEAD_B, false)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var pl := lbl("%d rank points · %d wins · %d losses" % [int(rk.get("points", 0)), int(rk.get("w", 0)), int(rk.get("l", 0))], 14, INK, null, false)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(pl)
+	var s: Dictionary = rk.get("season", {})
+	var place := int(s.get("place", 0))
+	var cl := lbl("Competition: %d points%s · ends in %s" % [int(s.get("pts", 0)), (" · #%d" % place) if place > 0 else "", Online.fmt_left(Online.season_left())], 13, DIM, null, false)
+	var ch := _icon_line("hourglass", cl, 18)
+	ch.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(ch)
+	pc.add_child(v)
+	return pc
+
+func v_arena_friend() -> void:
+	panel = "arena"
+	begin_win(false)
+	add(head("Challenge a friend"))
+	add(lbl("Make a code and send it to your friend, or enter your friend's code. Friend duels don't change your Rank.", 14, DIM))
+	add(_art_btn("Make a code", _arena_make_code, "red", "friend"))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	_arena_code_edit = LineEdit.new()
+	_arena_code_edit.placeholder_text = "Friend's code"
+	_arena_code_edit.max_length = 4
+	_arena_code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	_arena_code_edit.custom_minimum_size = Vector2(140, 40)
+	h.add_child(_arena_code_edit)
+	h.add_child(btn("Join", _arena_join_code))
+	add(h)
+	add(btn("Back", v_arena, "alt"))
+
+func _arena_make_code() -> void:
+	Online.create_invite()
+	v_arena()
+
+func _arena_join_code() -> void:
+	if _arena_code_edit != null and _arena_code_edit.text.strip_edges().length() == 4:
+		Online.join_invite(_arena_code_edit.text)
+
+## The Competition: points table of the current 6 days (or the last ones),
+## the time left, rewards by place and the reward of the last Competition.
+func v_competition(prev := false) -> void:
+	_hook_online()
+	panel = "competition"
+	begin_win(true)
+	add(head("Last Competition" if prev else "Competition"))
+	var d: Dictionary = Online.lb
+	var want := "prev" if prev else "cur"
+	if d.is_empty() or String(d.get("which", "")) != want:
+		add(lbl("Loading the table...", 15, INK))
+		Online.ask_leaderboard(prev)
+		add(btn("Back", v_arena, "alt"))
+		return
+	if not prev:
+		var left := maxi(0, int(float(d.get("ends_at", 0)) / 1000.0 - Time.get_unix_time_from_system()))
+		add(_icon_line("hourglass", lbl("Every ranked win scores 10 points (more against higher ranks), a loss 2. The table restarts every 6 days: ends in %s." % Online.fmt_left(left), 14, DIM)))
+	var me: Dictionary = d.get("me", {})
+	var rows: Array = d.get("rows", [])
+	if rows.is_empty():
+		add(lbl("No ranked matches yet. Be the first!", 15, INK))
+	var top := rows.filter(func(x): return int(x["place"]) <= 3)
+	if not top.is_empty():
+		add(_comp_podium(top))
+	for rr in rows.slice(0, 50):
+		if int(rr["place"]) > 3:
+			add(_comp_row(rr))
+	if int(me.get("place", 0)) > 50:
+		add(lbl("You: #%d with %d points" % [int(me["place"]), int(me["pts"])], 15, GOLD))
+	# rewards by place (Yahya sets the real prizes later)
+	var parts := []
+	for k in ["first", "second", "third", "top10", "top50", "top100", "joined"]:
+		var rw: Dictionary = Online.REWARDS[k]
+		parts.append("%s %d gold" % [String(rw["n"]), int(rw["gold"])])
+	add(_icon_line("chest", lbl("Rewards: " + ", ".join(parts) + ".", 13, DIM)))
+	var r2 := row()
+	if prev:
+		if String(me.get("bracket", "")) != "" and not bool(me.get("claimed", false)):
+			r2.add_child(_art_btn("Claim reward (#%d)" % int(me.get("place", 0)), Online.claim_reward, "grn", "chest"))
+		r2.add_child(btn("This Competition", v_competition.bind(false), "alt"))
+	else:
+		r2.add_child(btn("Last Competition", v_competition.bind(true), "alt"))
+	r2.add_child(btn("Back", v_arena, "alt"))
+	add(r2)
+
+## A plate button with one of Yahya's Arena icons (assets/art/arena/icon_*.png).
+func _art_btn(text: String, cb: Callable, kind: String, icon: String) -> Button:
+	var b := btn(text, cb, kind)
+	var path := ARENA_ART_DIR + "icon_%s.png" % icon
+	if ResourceLoader.exists(path):
+		b.icon = tex(path)
+		b.add_theme_constant_override("icon_max_width", 26)
+		b.add_theme_constant_override("h_separation", 6)
+	return b
+
+## An Arena icon in front of a line of text.
+func _icon_line(icon: String, l: Control, size := 22) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var path := ARENA_ART_DIR + "icon_%s.png" % icon
+	if ResourceLoader.exists(path):
+		var ic := img(path, size)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	if l is Label:
+		(l as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return h
+
+## The first three of the Competition: gold in the middle, silver left,
+## bronze right, each class picture inside its laurel frame.
+func _comp_podium(top: Array) -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 18)
+	for want in [2, 1, 3]:
+		for rr in top:
+			if int(rr["place"]) != want:
+				continue
+			var v := VBoxContainer.new()
+			v.add_theme_constant_override("separation", 0)
+			var sz := 78.0 if want == 1 else 62.0
+			var fr := Control.new()
+			fr.custom_minimum_size = Vector2(sz, sz)
+			fr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var fi := img(ARENA_ART_DIR + "top_%s.png" % ["gold", "silver", "bronze"][want - 1], sz)
+			fi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			fi.size = Vector2(sz, sz)
+			fr.add_child(fi)
+			var ic := "res://assets/icons/%s.png" % String(rr.get("cls", "knight"))
+			if ResourceLoader.exists(ic):
+				var ci := img(ic, sz * 0.42)
+				ci.position = Vector2(sz * 0.29, sz * 0.31)
+				ci.size = Vector2(sz * 0.42, sz * 0.42)
+				fr.add_child(ci)
+			v.add_child(fr)
+			var col: Color = [GOLD, Color("#cfd6de"), Color("#c98a4b")][want - 1]
+			var nl := lbl(String(rr["name"]), 14, GOLD if bool(rr.get("me", false)) else INK, F_HEAD_B, false)
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(nl)
+			var pl := lbl("#%d · %d pts" % [want, int(rr["pts"])], 13, col, F_BODY, false)
+			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(pl)
+			h.add_child(v)
+	return h
+
+## One Competition place on Yahya's wooden plate; the place number sits in
+## the round socket at its left end.
+var _row_plate_sb: StyleBoxTexture
+func _comp_row(rr: Dictionary) -> Control:
+	if _row_plate_sb == null:
+		_row_plate_sb = StyleBoxTexture.new()
+		_row_plate_sb.texture = tex(ARENA_ART_DIR + "row_plate.png")
+		_row_plate_sb.texture_margin_left = 52
+		_row_plate_sb.texture_margin_right = 12
+		_row_plate_sb.texture_margin_top = 10
+		_row_plate_sb.texture_margin_bottom = 10
+		_row_plate_sb.content_margin_left = 4
+		_row_plate_sb.content_margin_right = 14
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _row_plate_sb)
+	pc.custom_minimum_size = Vector2(0, 33)
+	if bool(rr.get("me", false)):
+		pc.self_modulate = Color(1.2, 1.12, 0.95)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var pn := lbl("%d" % int(rr["place"]), 14 if int(rr["place"]) < 100 else 11, GOLD, F_HEAD_B, false)
+	pn.custom_minimum_size = Vector2(36, 0)
+	pn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(pn)
+	var ic := "res://assets/icons/%s.png" % String(rr.get("cls", "knight"))
+	if ResourceLoader.exists(ic):
+		var ci := img(ic, 20)
+		ci.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ci)
+	var nl := lbl("%s · %s" % [String(rr["name"]), String(rr.get("tier", ""))], 14, GOLD if bool(rr.get("me", false)) else INK, F_BODY, false)
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(nl)
+	var pl := lbl("%d pts" % int(rr["pts"]), 14, INK, F_HEAD_B, false)
+	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(pl)
+	pc.add_child(h)
+	return pc
+
+func _arena_claimed(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("Nothing to claim.")
+		return
+	var rw: Dictionary = Online.REWARDS.get(String(d.get("bracket", "joined")), Online.REWARDS["joined"])
+	Data.S["gold"] = int(Data.S["gold"]) + int(rw["gold"])
+	Data.save_game()
+	Sfx.play("loot")
+	toast("Competition reward (%s): +%d gold" % [String(rw["n"]), int(rw["gold"])])
+	Online.lb = {}
+	render_all()
+	v_competition(true)
+
+func _arena_close() -> void:
+	if Online.searching:
+		Online.cancel_search()
+	if Online.invite != "":
+		Online.cancel_invite()
+	close_win()
+
+## A match was found: build the other player's hero as the foe and fight.
+func _start_online(m: Dictionary) -> void:
+	var opp: Dictionary = m.get("opp", {})
+	var h: Dictionary = opp.get("hero", {})
+	var foe := {"name": String(opp.get("name", "Rival")), "cls": String(opp.get("cls", "knight")),
+		"hp": int(h.get("hp", 100)), "atk": int(h.get("atk", 10)), "def": int(h.get("def", 0)),
+		"crit": int(h.get("crit", 5)), "cd": int(h.get("cd", 50)), "el": String(h.get("el", "")),
+		"boss": false, "stage": int(opp.get("lvl", 1)), "arena": 1, "online": true,
+		"net_host": bool(m.get("host", false)), "opp": opp}
+	if not Data.CL.has(foe["cls"]):
+		foe["cls"] = "knight"
+	if battle_paused:
+		_resume_battle()
 	overlay.visible = false
 	panel = ""
-	battle.start(Meta.champion(r))
+	battle.start(foe)
 	set_view("battle")
+
+## The gold an online duel gives (gold comes from battle wins, Yahya).
+func _arena_gold(won: bool) -> int:
+	return (40 + int(Data.S["lvl"]) * 3) if won else 10
 
 func _back_to_arena() -> void:
 	set_view("hub")
 	v_arena()
 
-func _claim_week() -> void:
-	var r := Meta.claim_week_reward()
-	if r.is_empty():
-		return
-	Sfx.play("loot")
-	toast("Weekly Arena reward: +%d gold%s" % [int(r["gold"]), (", " + Data.gem_name(r["gem"])) if r.has("gem") else ""])
-	render_all()
-	v_arena()
-
-func _ad_arena() -> void:
-	Ads.show_rewarded(func(ok: bool):
-		if ok:
-			var a := Meta.arena()
-			a["used"] = int(a["used"]) - 1
-			Data.save_game()
-		v_arena())
+## Test runs only (--shots and friends): an online duel against a standing
+## stand-in, with no server (Online.loopback answers like the server would).
+func _arena_test_match() -> void:
+	Online.start_loopback()
+	_start_online({"t": "match", "id": "test", "ranked": true, "host": true, "seed": 1,
+		"opp": {"uid": "test-rival", "name": "Rival", "cls": "spears", "lvl": int(Data.S["lvl"]), "power": Data.power(),
+			"hero": {"hp": int(Data.stats()["hp"]), "atk": int(Data.stats()["atk"]), "def": int(Data.stats()["def"]), "crit": 5, "cd": 50}}})
 
 # ---------- seasonal event ----------
 func _event_box() -> Control:
@@ -8045,11 +8452,26 @@ func _on_finished(won: bool) -> void:
 	if won and n % 5 == 0:
 		Analytics.event("boss_win", {"stage": n, "cls": S["cls"]})
 	if int(battle.e.get("arena", 0)) > 0:
-		var ar := Meta.arena_result(won, int(battle.e["arena"]))
-		result = {"arena": true, "win": won, "gold": ar["gold"], "rank": ar["rank"], "name": battle.e["name"], "wear": wr, "ms": battle.match_stats(), "arena_r": int(battle.e["arena"])}
+		# online: wait (a few seconds at most) for the server's rank update
+		var waited := 0.0
+		while Online.last_end.is_empty() and waited < 6.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+		var end: Dictionary = Online.last_end
+		var rk: Dictionary = end.get("rank", Online.rank)
+		var g := _arena_gold(won)
+		S["gold"] = int(S["gold"]) + g
 		if won:
-			result["keys"] = Tavern.keys_from_arena()
-			Data.save_game()
+			Meta.track("arena")
+		var opp: Dictionary = battle.e.get("opp", {})
+		result = {"arena": true, "online": true, "win": won, "gold": g, "ranked": bool(end.get("ranked", true)),
+			"rank": {"tier": Online.tier_name(rk), "points": int(rk.get("points", 0)), "delta": int(rk.get("delta", 0)),
+				"season_pts": int((rk.get("season", {}) as Dictionary).get("pts", 0)), "season_delta": int(rk.get("season_delta", 0))},
+			"name": battle.e["name"], "opp": {"name": String(opp.get("name", battle.e["name"])), "cls": String(opp.get("cls", battle.e["cls"])), "lvl": int(opp.get("lvl", 1))},
+			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
+		if won:
+			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
+		Data.save_game()
 		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
 		var aj := "arena_win" if won else "arena_lose"
 		Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
@@ -8118,10 +8540,15 @@ func v_result() -> void:
 	if r.get("arena", false):
 		begin_win(false)
 		add(head("Arena victory" if r["win"] else "Arena defeat", 22, GOOD if r["win"] else BAD))
+		var rk = r.get("rank", {})
+		var rline := ""
+		if typeof(rk) == TYPE_DICTIONARY and bool(r.get("ranked", true)):
+			var dl := int(rk.get("delta", 0))
+			rline = " · [color=#f2b03a]%s[/color] %d (%s%d) · Competition +%d" % [String(rk.get("tier", "")), int(rk.get("points", 0)), "+" if dl >= 0 else "", dl, int(rk.get("season_delta", 0))]
 		if r["win"]:
-			add(rt("You beat %s. [color=#f2b03a]+%d gold[/color] · Your rank: [color=#f2b03a]#%d[/color]" % [r["name"], int(r["gold"]), int(r["rank"])], 16))
+			add(rt("You beat %s. [color=#f2b03a]+%d gold[/color]%s" % [r["name"], int(r["gold"]), rline], 16))
 		else:
-			add(lbl("%s keeps their rank. Train, forge and try again." % r["name"], 15, DIM))
+			add(rt("%s won this time. [color=#f2b03a]+%d gold[/color]%s" % [r["name"], int(r["gold"]), rline], 16))
 		_wear_line(r)
 		_keys_line(r)
 		var ar := row()
@@ -8152,13 +8579,13 @@ func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
-	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", ""))}, bool(r.get("win", true)))
+	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
 	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
-	pg.can_rematch = int(r.get("arena_r", 0)) > 0 and Meta.arena_left() > 0
-	pg.rematch.connect(func(): _arena_win_off(); start_arena(int(r.get("arena_r", 0))))
+	pg.can_rematch = bool(r.get("online", false)) and Online.status == "online" and String(r.get("reason", "ko")) in ["ko", "time"]
+	pg.rematch.connect(func(): _arena_win_off(); _arena_rematch(String(r.get("name", ""))))
 	pg.back_arena.connect(func(): _arena_win_off(); _back_to_arena())
 	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
 	overlay.add_child(pg)
@@ -9052,8 +9479,100 @@ func _arena_win_shots() -> void:
 	await _shot("arena_win_2", true)
 	get_tree().quit()
 
+## The Arena and Competition pages against a local Arena server
+## (CROWN96_ARENA_URL); shots arena_page_0..2 in user://shots.
+func _arena_page_shots() -> void:
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.no_save = true
+	await get_tree().create_timer(1.5).timeout
+	v_arena()
+	await get_tree().create_timer(2.5).timeout
+	v_arena()
+	await get_tree().create_timer(0.5).timeout
+	await _shot("arena_page_0", true)
+	v_competition(false)
+	await get_tree().create_timer(2.0).timeout
+	v_competition(false)
+	await get_tree().create_timer(0.8).timeout
+	await _shot("arena_page_1", true)
+	if scroll != null:
+		scroll.scroll_vertical = 400
+	await get_tree().create_timer(0.5).timeout
+	await _shot("arena_page_2", true)
+	get_tree().quit()
+
+## Two copies of the game play a ranked online duel against a local Arena
+## server (server/README.md, "Test on one PC"): each copy makes a hero, finds a
+## match and lets the bot fight. Prints ARENA_DUEL lines; --shots-dir style
+## pictures go to user://shots/duel_*.png when a screen is available.
+## CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=<id> godot --path . -- --arena-duel <name> <class>
+func _arena_duel_test() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--arena-duel")
+	var nm := args[i + 1] if args.size() > i + 1 else "Tester"
+	await get_tree().create_timer(0.5).timeout
+	Data.wipe()
+	pick_cls = args[i + 2] if args.size() > i + 2 else "knight"
+	draft_name = nm
+	draft_look = {}
+	_start_game()
+	for f in LESSON_FLAGS + ["tut"]:
+		Data.S[f] = true
+	Data.S["best"] = maxi(int(Data.S["best"]), 10)
+	for a in args:   # "cmdr=foe_osman": this copy plays as that commander
+		if a.begins_with("cmdr="):
+			Data.S["cmdr"] = a.trim_prefix("cmdr=")
+	Look.clear_cache()
+	close_win()
+	v_arena()
+	var w := 0
+	while Online.status != "online" and w < 200:
+		await get_tree().create_timer(0.1).timeout
+		w += 1
+	print("ARENA_DUEL %s status=%s rank=%s err=%s url=%s" % [nm, Online.status, Online.tier_name(), Online.last_err, Online._url])
+	if Online.status != "online":
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(0.5).timeout
+	await _shot("duel_%s_0a" % nm, true)
+	_arena_find()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("duel_%s_0b" % nm, true)
+	w = 0
+	while not Online.in_match and w < 300:
+		await get_tree().create_timer(0.1).timeout
+		w += 1
+	print("ARENA_DUEL %s matched=%s vs %s host=%s" % [nm, Online.in_match, String((Online.cur_match.get("opp", {}) as Dictionary).get("name", "")), Online.cur_match.get("host", false)])
+	if not Online.in_match:
+		get_tree().quit(1)
+		return
+	Engine.time_scale = 2.0
+	battle.ts_base = 2.0
+	await get_tree().create_timer(4.0).timeout
+	print("ARENA_DUEL %s go=%s e.x=%.1f" % [nm, battle.net_go, float(battle.e.get("x", 0))])
+	await _shot("duel_%s_1" % nm, true)
+	battle.autopilot = true
+	var shot2 := false
+	w = 0
+	while panel != "result" and w < 20000:
+		await get_tree().process_frame
+		if not shot2 and battle.round_no >= 2:
+			shot2 = true
+			await _shot("duel_%s_2" % nm, true)
+		w += 1
+	print("ARENA_DUEL %s done win=%s rounds=%d-%d rank=%s reason=%s e.x=%.1f" % [nm, result.get("win"), battle.wins_p, battle.wins_e, str(result.get("rank")), String(result.get("reason", "")), float(battle.e.get("x", 0))])
+	await get_tree().create_timer(1.0).timeout
+	await _shot("duel_%s_3" % nm, true)
+	get_tree().quit()
+
 ## The Arena lesson, played through (user://shots/arena_*.png). godot --path . -- --arena-shots
 func _arena_shots() -> void:
+	# needs a local Arena server (CROWN96_ARENA_URL, see server/README.md)
 	await get_tree().create_timer(0.5).timeout
 	Data.wipe()
 	pick_cls = "knight"
@@ -9068,17 +9587,23 @@ func _arena_shots() -> void:
 		if c.has_method("_find_ctrl") and c.get_script().resource_path.ends_with("arena_tutorial.gd"):
 			st = c
 	if st == null:
+		print("ARENA no lesson")
 		get_tree().quit(1)
 		return
 	await _shot("arena_0", true)
 	v_arena()
+	var w := 0
+	while int(st.get("step")) != 1 and w < 100:
+		await get_tree().create_timer(0.1).timeout
+		w += 1
 	await get_tree().create_timer(2.4).timeout
 	await _shot("arena_1", true)
-	st.call("_on_tap", _tap_ev())
-	st.call("_on_tap", _tap_ev())
-	await get_tree().create_timer(1.6).timeout
-	await _shot("arena_2", true)
-	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " tut_arena=", Data.S.get("tut_arena", false), " fight=", st.call("_find", "fight") != null)
+	for k in [2, 3, 4]:
+		st.call("_on_tap", _tap_ev())
+		st.call("_on_tap", _tap_ev())
+		await get_tree().create_timer(2.4).timeout
+		await _shot("arena_%d" % k, true)
+	print("ARENA step=", st.get("step") if is_instance_valid(st) else "done", " seen=", Data.S.get("tut_arena_online", false))
 	get_tree().quit()
 
 ## The landscape battle HUD: a road duel mid-fight and the Arena VS intro
@@ -9109,7 +9634,7 @@ func _hud_shots() -> void:
 	battle.over = true
 	close_win()
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
-	start_arena(Meta.ARENA_SIZE)
+	_arena_test_match()
 	await get_tree().create_timer(1.0).timeout
 	await _shot("hud_2_gate", true)
 	await get_tree().create_timer(2.4).timeout
@@ -10560,8 +11085,7 @@ func _autotest(shots: bool) -> void:
 	Data.S["best"] = maxi(int(Data.S["best"]), 10)
 	v_arena()
 	await _shot("16_arena", shots)
-	var before_used := int(Meta.arena()["used"])
-	start_arena(Meta.ARENA_SIZE)
+	_arena_test_match()
 	# the hero's entrance clip, then the VS intro, the round banner and clock
 	if battle.intro_on:
 		await get_tree().create_timer(2.6).timeout
@@ -10588,7 +11112,7 @@ func _autotest(shots: bool) -> void:
 		await get_tree().process_frame
 	Engine.time_scale = 1.0
 	battle.ts_base = 1.0
-	if not result.get("arena", false) or int(Meta.arena()["used"]) != before_used + 1:
+	if not result.get("online", false) or typeof(result.get("rank")) != TYPE_DICTIONARY:
 		push_error("arena result not recorded")
 	if result.get("win", false):
 		var ams: Dictionary = result.get("ms", {})
