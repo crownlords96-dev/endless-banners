@@ -114,12 +114,19 @@ func _open() -> void:
 		var cert := X509Certificate.new()
 		if cert.load(ca) == OK:
 			tls = TLSOptions.client(cert)
+	_open_t = Time.get_ticks_msec() / 1000.0
 	var err := _ws.connect_to_url(_url, tls)
 	_was_open = false
 	if err != OK:
 		_fail("connect_" + str(err))
 		return
 	_set_status("connecting")
+
+var _open_t := 0.0
+
+## This phone's Firebase sign-in token (scripts/social.gd keeps it fresh).
+func _token() -> String:
+	return String(Social.st.get("token", ""))
 
 func _set_status(s: String) -> void:
 	if s == status:
@@ -142,6 +149,10 @@ func _process(_delta: float) -> void:
 	match _ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
 			if not _was_open:
+				# the server checks the Firebase sign-in: wait (a few seconds at
+				# most) until the chat's anonymous account has its token
+				if _token() == "" and Social.online_mode() and _open_t > 0.0 and Time.get_ticks_msec() / 1000.0 - _open_t < 8.0:
+					return
 				_was_open = true
 				_retries = 0
 				_hello()
@@ -176,7 +187,7 @@ func send(d: Dictionary) -> void:
 func _hello() -> void:
 	var S = Data.S
 	var s := Data.stats()
-	send({"t": "hello", "v": PROTOCOL, "uid": _uid(), "token": String(Social.st.get("token", "")),
+	send({"t": "hello", "v": PROTOCOL, "uid": _uid(), "token": _token(),
 		"name": String(S["name"]), "cls": String(S["cls"]), "lvl": int(S["lvl"]), "power": Data.power(),
 		"hero": {"hp": int(s["hp"]), "atk": int(s["atk"]), "def": int(s["def"]), "crit": int(s["crit"]),
 			"cd": int(s["cd"]), "el": Data.weapon_el(), "look": S.get("look", {}), "gear": _gear(), "cmdr": String(S.get("cmdr", "")),
@@ -242,6 +253,11 @@ func _on(d: Dictionary) -> void:
 			failed.emit("rematch_off")
 		"error":
 			last_err = String(d.get("code", "error"))
+			if last_err == "bad_token" and Social.online_mode():
+				# an old sign-in: get a fresh token, then the socket reopens by itself
+				Social._refresh()
+				if _ws != null:
+					_ws.close()
 			failed.emit(last_err)
 
 func _end_local(d: Dictionary) -> void:

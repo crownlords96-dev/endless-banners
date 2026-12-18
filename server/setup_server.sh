@@ -49,6 +49,9 @@ User=crown96
 WorkingDirectory=$DIR
 Environment=PORT=8096
 Environment=DATA_DIR=$DIR/data
+# players must be signed in to Firebase (the game does it by itself); 0 = off
+Environment=VERIFY_TOKENS=1
+Environment=FIREBASE_PROJECT_ID=crown96-88dc3
 ExecStart=/usr/bin/node $DIR/arena_server.js
 Restart=always
 RestartSec=3

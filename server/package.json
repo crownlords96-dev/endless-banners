@@ -6,15 +6,12 @@
   "private": true,
   "scripts": {
     "start": "node arena_server.js",
-    "test": "node test_arena.js"
+    "test": "node test_arena.js && node test_token.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
     "ws": "^8.18.0"
-  },
-  "optionalDependencies": {
-    "firebase-admin": "^13.0.0"
   }
 }

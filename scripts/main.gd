@@ -7288,7 +7288,7 @@ func _arena_redraw(_x = null) -> void:
 
 func _arena_failed(code: String) -> void:
 	var msg := {"bad_code": "No open challenge with that code.", "update_game": "Update the game to play online.",
-		"signed_in_elsewhere": "Your account was opened on another phone.", "bad_token": "Sign-in failed. Restart the game.", "rematch_off": "Your opponent has left: no rematch."}
+		"signed_in_elsewhere": "Your account was opened on another phone.", "bad_token": "Checking your sign-in... trying again.", "rematch_off": "Your opponent has left: no rematch."}
 	toast(String(msg.get(code, "Arena error: " + code)))
 	_arena_redraw()
 

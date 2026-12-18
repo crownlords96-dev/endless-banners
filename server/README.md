@@ -63,10 +63,14 @@ apart on Linux.)
 Check it any time: `https://<ip>.sslip.io/health` shows players online,
 queue, matches and the competition number.
 
-Optional: `VERIFY_TOKENS=1 FIREBASE_PROJECT_ID=crown96-88dc3` (and
-`npm install firebase-admin`) makes the server check each player's Firebase
-sign-in, so nobody can pretend to be another account. Turn it on before the
-public launch.
+Sign-in check: `setup_server.sh` turns on `VERIFY_TOKENS=1`
+(`FIREBASE_PROJECT_ID=crown96-88dc3`). Each phone sends the token of its
+anonymous Firebase account (the same one the chat uses) and the server takes
+the player id from the checked token, so nobody can play as another account.
+The check needs no extra package (`firebase_token.js`, Google's public keys).
+To switch it off for a test: `sudo systemctl edit crown96-arena`, set
+`Environment=VERIFY_TOKENS=0`, then `sudo systemctl restart crown96-arena`.
+Local tests on one PC run without it (the copies have no Firebase account).
 
 ## Later: the paid server
 

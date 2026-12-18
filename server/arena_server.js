@@ -13,8 +13,8 @@
 //
 // Run:  npm install && node arena_server.js
 // Env:  PORT (8096), DATA_DIR (./data), SEASON_EPOCH (ISO date, first
-//       competition start), VERIFY_TOKENS=1 + FIREBASE_PROJECT_ID to check
-//       Firebase sign-in tokens (needs the optional firebase-admin package).
+//       competition start), VERIFY_TOKENS=1 (+ FIREBASE_PROJECT_ID, default
+//       crown96-88dc3) to check Firebase sign-in tokens (firebase_token.js).
 
 "use strict";
 const http = require("http");
@@ -142,18 +142,14 @@ function rankInfo(uid, extra = {}) {
 }
 
 // ---------------- sign-in check ----------------
-let verifyToken = null;
-if (process.env.VERIFY_TOKENS === "1") {
-  try {
-    const admin = require("firebase-admin");
-    admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
-    verifyToken = async (tok) => (await admin.auth().verifyIdToken(tok)).uid;
-    console.log("Firebase sign-in tokens are checked");
-  } catch (e) {
-    console.error("VERIFY_TOKENS=1 but firebase-admin could not start:", e.message);
-    process.exit(1);
-  }
-}
+// VERIFY_TOKENS=1: every phone must send its Firebase sign-in token (the game's
+// anonymous Firebase account, scripts/social.gd) and the server takes the
+// player id from the checked token, so nobody can play as someone else.
+// The token is an RS256 JWT signed by Google; checked here with Node's crypto
+// against Google's public certificates (no extra package needed).
+const { checkFirebaseToken, FB_PROJECT } = require("./firebase_token");
+const verifyToken = process.env.VERIFY_TOKENS === "1" ? (tok) => checkFirebaseToken(tok) : null;
+if (verifyToken) console.log(`Firebase sign-in tokens are checked (project ${FB_PROJECT})`);
 
 // ---------------- live state ----------------
 const clients = new Map();   // uid -> client
