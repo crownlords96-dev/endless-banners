@@ -1452,6 +1452,12 @@ func render_hud() -> void:
 				break
 			fs -= 1
 		lvl_l.add_theme_font_size_override("font_size", fs)
+		# the pixel font draws its digits low in the line box: lift them to the plate centre
+		var nd: Array = LV_NUDGE[lv_key]
+		lvl_l.offset_left = nd[0]
+		lvl_l.offset_right = nd[0]
+		lvl_l.offset_top = nd[1]
+		lvl_l.offset_bottom = nd[1]
 		lb.add_child(lvl_l)
 		lvw = lb
 	lr.add_child(lvw)
@@ -1573,6 +1579,8 @@ func _pill_icon(icon: String, text: String, col: Color) -> Control:
 ## Top-bar pills wearing Yahya's Gemini picture (icon + empty plate): [left, right] of the plate.
 # blue plate of each level badge as [left, top, right, bottom] fractions of the picture
 const LV_PLATE := {"level": [0.36, 0.37, 0.62, 0.61], "level_10": [0.28, 0.33, 0.72, 0.61], "level_100": [0.35, 0.5, 0.64, 0.65]}
+# small [x, y] shift (measured in shots) so the pixel-font digits sit in the plate centre
+const LV_NUDGE := {"level": [1.6, -1.4], "level_10": [0.6, -0.85], "level_100": [0.0, -0.85]}
 const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
 const TOP_H := 36.0
 
