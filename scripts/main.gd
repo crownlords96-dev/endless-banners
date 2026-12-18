@@ -4612,7 +4612,7 @@ func _smith_layout(items: Array, list_title: String, empty_msg: String, f: Dicti
 	lh.add_theme_constant_override("separation", 6)
 	lv.add_child(lh)
 	var fc := VBoxContainer.new()
-	fc.add_theme_constant_override("separation", 4)
+	fc.add_theme_constant_override("separation", 0)
 	for sk in ["", "weapon", "helm", "armor", "charm"]:
 		fc.add_child(_smith_slot_btn(sk))
 	lh.add_child(fc)
@@ -4695,23 +4695,70 @@ func _smith_panel() -> StyleBoxFlat:
 	return st
 
 ## A slot filter button: Yahya's icon (assets/art/smith/slot_<kind>.png) or its name.
+## Slot filter as a diamond tile (like Yahya's ref): dark when off, glowing gold when chosen.
+## Icon = assets/art/smith/slot_<all|weapon|helm|armor|charm>.png (Gemini), else a game icon for now.
+const SMITH_SLOT_FALLBACK := {"all": "res://assets/icons/ui_anvil.png", "weapon": "res://assets/icons/sword_3.png",
+	"helm": "res://assets/icons/helm_3.png", "armor": "res://assets/icons/body_armor_3.png"}
 func _smith_slot_btn(sk: String) -> Button:
 	var b := Button.new()
 	var on := smith_slot == sk
 	var key := sk if sk != "" else "all"
-	var it := SMITH_ART + "slot_%s.png" % key
-	if ResourceLoader.exists(it):
-		b.icon = tex(it)
-		b.expand_icon = true
-	else:
-		b.text = "All" if sk == "" else ("Acc." if sk == "charm" else String(Data.SLOTS.get(sk, sk)))
-		b.add_theme_font_size_override("font_size", 11)
 	b.tooltip_text = "All items" if sk == "" else String(Data.SLOTS.get(sk, sk))
-	b.custom_minimum_size = Vector2(46, 40)
-	var st := sb("#f2b03a" if on else "#2a1a0e", "#ffe6a0" if on else "#6b4a28", 2, 4)
+	b.custom_minimum_size = Vector2(54, 54)
+	b.focus_mode = Control.FOCUS_NONE
 	for k in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(k, st)
-	b.add_theme_color_override("font_color", Color("#3b2405") if on else Color("#e6d6b8"))
+		b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	var tile := SMITH_ART + ("slot_tile_on.png" if on else "slot_tile_off.png")
+	if ResourceLoader.exists(tile):
+		var tr := TextureRect.new()
+		tr.texture = tex(tile)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tr)
+	else:
+		b.draw.connect(func():
+			var c := b.size * 0.5
+			var r := minf(b.size.x, b.size.y) * 0.5 - 3.0
+			var dia := func(rr: float) -> PackedVector2Array:
+				return PackedVector2Array([c + Vector2(0, -rr), c + Vector2(rr, 0), c + Vector2(0, rr), c + Vector2(-rr, 0)])
+			if on:
+				b.draw_colored_polygon(dia.call(r + 3.0), Color(1.0, 0.75, 0.25, 0.35))
+				b.draw_colored_polygon(dia.call(r), Color("#c98a1e"))
+				b.draw_colored_polygon(dia.call(r - 4.0), Color("#f2b03a"))
+				var o: PackedVector2Array = dia.call(r)
+				o.append(o[0])
+				b.draw_polyline(o, Color("#ffe6a0"), 2.0)
+			else:
+				b.draw_colored_polygon(dia.call(r), Color("#1c120a"))
+				b.draw_colored_polygon(dia.call(r - 3.0), Color("#2c1d10"))
+				var o2: PackedVector2Array = dia.call(r)
+				o2.append(o2[0])
+				b.draw_polyline(o2, Color("#5a3d20"), 1.5))
+	var ip := SMITH_ART + "slot_%s.png" % key
+	if not ResourceLoader.exists(ip):
+		ip = String(SMITH_SLOT_FALLBACK.get(key, ""))
+	if ip != "" and ResourceLoader.exists(ip):
+		var ic := TextureRect.new()
+		ic.texture = tex(ip)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 14; ic.offset_top = 14; ic.offset_right = -14; ic.offset_bottom = -14
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.modulate = Color.WHITE if on else Color(0.78, 0.66, 0.48)
+		b.add_child(ic)
+	else:
+		# accessory: a small gold amulet drawn in code until the icon arrives
+		b.draw.connect(func():
+			var c := b.size * 0.5
+			var gc := Color("#3b2405") if on else Color("#d9a441")
+			b.draw_arc(c + Vector2(0, -6), 8.0, PI * 0.1, PI * 0.9, 16, gc, 2.0)
+			b.draw_circle(c + Vector2(0, 5), 7.0, gc)
+			b.draw_circle(c + Vector2(0, 5), 4.0, Color("#d0342c")))
 	b.pressed.connect(_tap_ok.bind(func():
 		smith_slot = sk
 		v_smith()))
