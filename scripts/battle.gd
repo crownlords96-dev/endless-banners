@@ -3426,27 +3426,21 @@ func _draw_aim_line(cv: CanvasItem) -> void:
 	if n < 2.0:
 		return
 	var u := d / n
-	var dash := 6.0 * sc
-	var gap := 4.0 * sc
+	var dash := 3.0 * sc
+	var gap := 3.0 * sc
 	var off := fmod(t * 30.0 * sc, dash + gap)   # the dashes crawl toward the foe
 	var a0 := off - (dash + gap)
 	while a0 < n:
 		var s0 := maxf(a0, 0.0)
 		var s1 := minf(a0 + dash, n)
 		if s1 > s0:
-			cv.draw_line(from + u * s0, from + u * s1, Color(0, 0, 0, 0.45), 3.0 * sc)
-			cv.draw_line(from + u * s0, from + u * s1, col, 1.5 * sc)
+			cv.draw_line(from + u * s0, from + u * s1, Color(0, 0, 0, 0.3), 1.2 * sc)
+			cv.draw_line(from + u * s0, from + u * s1, Color(col, 0.85), 0.6 * sc)
 		a0 += dash + gap
+	# small and thin (Yahya, Dec 18); no zone word
 	var pulse := 0.5 + 0.5 * sin(t * 10.0)
-	cv.draw_arc(to, (4.0 + pulse) * sc, 0.0, TAU, 20, col, 1.5 * sc)
-	cv.draw_circle(to, 1.5 * sc, col)
-	if font != null:
-		var word: String = {"head": "HEAD", "chest": "CHEST", "legs": "LEGS"}[z]
-		var fs := int(round(4.5 * sc * _fk()))
-		var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var at := to + Vector2(-w * 0.5, -8.0 * sc)
-		cv.draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
-		cv.draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	cv.draw_arc(to, (2.2 + 0.5 * pulse) * sc, 0.0, TAU, 16, col, 0.6 * sc)
+	cv.draw_circle(to, 0.6 * sc, col)
 
 func _leg_slow(u: Dictionary) -> float:
 	return LEG_SLOW if t < float(u.get("leg_t", -100.0)) else 1.0
