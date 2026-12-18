@@ -4459,7 +4459,7 @@ func v_smith() -> void:
 const SMITH_ART := "res://assets/art/smith/"
 func _smith_layout(items: Array, list_title: String, empty_msg: String, f: Dictionary, cell_extra := Callable()) -> Array:
 	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab))
+	add(_seg_tabs([["forge", "Forge", "res://assets/icons/ui_anvil.png"], ["repair", "Repair", "res://assets/icons/icon_repair.png"], ["smelt", "Smelt", "res://assets/icons/icon_smelt.png"]], smith_tab, _smith_set_tab, SMITH_ART + "tab_"))
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)
@@ -4498,6 +4498,7 @@ func _smith_layout(items: Array, list_title: String, empty_msg: String, f: Dicti
 		if smith_slot != "" and String(it["slot"]) != smith_slot:
 			continue
 		var c := cell(it, v_smith, "ON" if Data.find_item(str(it["id"]))["eq"] else "")
+		_smith_frame_cell(c, it)
 		if cell_extra.is_valid():
 			cell_extra.call(c, it)
 		g.add_child(c)
@@ -4528,6 +4529,28 @@ func _smith_layout(items: Array, list_title: String, empty_msg: String, f: Dicti
 	rs.add_child(right)
 	body.add_child(rp)
 	return [center, right]
+
+## Yahya's rarity frame picture behind a Smith grid cell (common, rare, epic, legendary).
+const SMITH_RAR_FRAME := ["common", "rare", "epic", "legendary", "legendary"]
+func _smith_frame_cell(c: Button, it: Dictionary) -> void:
+	var rar := clampi(int(it["rar"]), 0, SMITH_RAR_FRAME.size() - 1)
+	var fp := SMITH_ART + "frame_%s.png" % SMITH_RAR_FRAME[rar]
+	if not ResourceLoader.exists(fp):
+		return
+	var st := StyleBoxTexture.new()
+	st.texture = tex(fp)
+	st.set_content_margin_all(9)
+	if rar == 4:
+		st.modulate_color = Color(1.0, 0.72, 0.6)   # Ancient Legendary: a redder gold
+	for stn in ["normal", "hover", "pressed", "focus"]:
+		c.add_theme_stylebox_override(stn, st)
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if sel == str(it["id"]):
+		var ring := Panel.new()
+		ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.add_theme_stylebox_override("panel", sb("#00000000", "#fff4c8", 2, 8))
+		c.add_child(ring)
 
 func _smith_panel() -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
@@ -4567,6 +4590,27 @@ func _smith_stage(f: Dictionary) -> Control:
 	st.custom_minimum_size = Vector2(0, 190)
 	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var halo := SMITH_ART + "halo.png"
+	var furn := SMITH_ART + "furnace_sheet.png"
+	if ResourceLoader.exists(furn):
+		# the furnace mouth burning inside the halo ring (8 frames, looping)
+		var sheet: Texture2D = tex(furn)
+		var at := AtlasTexture.new()
+		at.atlas = sheet
+		var fw := sheet.get_width() / 8.0
+		at.region = Rect2(0, 0, fw, sheet.get_height())
+		var fr := TextureRect.new()
+		fr.texture = at
+		fr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		fr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.add_child(fr)
+		st.resized.connect(func():
+			var d := minf(st.size.x, st.size.y) * 0.64
+			fr.size = Vector2(d, d)
+			fr.position = st.size * 0.5 - fr.size * 0.5)
+		var ftw := fr.create_tween().set_loops()
+		ftw.tween_method(func(t: float): at.region = Rect2(floorf(t) * fw, 0, fw, sheet.get_height()), 0.0, 7.999, 0.8)
 	if ResourceLoader.exists(halo):
 		var hr := TextureRect.new()
 		hr.texture = tex(halo)
@@ -4655,11 +4699,13 @@ func _smith_set_tab(t: String) -> void:
 	v_smith()
 
 ## Gold segmented tab bar (same look as the Crown Treasury tabs); cb gets the tab id.
-func _seg_tabs(tabs_def: Array, cur: String, cb: Callable) -> Control:
+func _seg_tabs(tabs_def: Array, cur: String, cb: Callable, art := "") -> Control:
+	# art = picture prefix (e.g. SMITH_ART + "tab_") with <art>on.png / <art>off.png plates
+	var use_art := art != "" and ResourceLoader.exists(art + "on.png") and ResourceLoader.exists(art + "off.png")
 	var seg := PanelContainer.new()
-	seg.add_theme_stylebox_override("panel", _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
+	seg.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if use_art else _tsb(Color(0, 0, 0, 0.22), Color(1, 1, 1, 0.16), 22, 1, -1, 3))
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 2)
+	tabs.add_theme_constant_override("separation", 6 if use_art else 2)
 	seg.add_child(tabs)
 	for tb in tabs_def:
 		var on: bool = cur == String(tb[0])
@@ -4671,7 +4717,20 @@ func _seg_tabs(tabs_def: Array, cur: String, cb: Callable) -> Control:
 		b.add_theme_font_size_override("font_size", 13)
 		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(fc, Color("#3b2405") if on else Color("#e6eaf2"))
-		var st := _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		var st: StyleBox = _tsb(TR_GOLD, Color("#ffe6a0"), 19, 1, 3, 4) if on else _tsb(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), 19, 0, 0, 4)
+		if use_art:
+			var tx := StyleBoxTexture.new()
+			tx.texture = tex(art + ("on.png" if on else "off.png"))
+			tx.texture_margin_left = 30
+			tx.texture_margin_right = 30
+			tx.texture_margin_top = 14
+			tx.texture_margin_bottom = 14
+			tx.set_content_margin_all(4)
+			st = tx
+			b.custom_minimum_size = Vector2(0, 44)
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+				b.add_theme_color_override(fc, Color("#3b1d05") if on else Color("#f3e3c0"))
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(stn, st)
 		if tb.size() > 2:
