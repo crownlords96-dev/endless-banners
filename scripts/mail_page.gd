@@ -121,7 +121,7 @@ static func build(main: Node) -> void:
 		lv.add_child(_row(main, m, lw - 24.0, fh, fb))
 
 	var dp := PanelContainer.new()
-	dp.add_theme_stylebox_override("panel", _panel("letter_panel", _flat(PAPER, Color("#8a5a2b"), 3, 10, 14), 32))
+	dp.add_theme_stylebox_override("panel", _panel("letter_panel", _flat(PAPER, Color("#8a5a2b"), 3, 10, 26), 32))
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dp.custom_minimum_size.y = body_h
 	row.add_child(dp)
@@ -274,7 +274,7 @@ static func _reward_cells(rw: Dictionary) -> Array:
 
 static func _cell(main: Node, icon: String, text: String, fb: Font) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _panel("reward_slot", _flat(Color("#d9c393"), Color("#8a5a2b"), 2, 8, 6), 14))
+	p.add_theme_stylebox_override("panel", _panel("reward_slot", _flat(Color("#d9c393"), Color("#8a5a2b"), 2, 8, 10), 14))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	p.add_child(h)
