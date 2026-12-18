@@ -40,6 +40,8 @@ const GOLD_SHINE := preload("res://scripts/gold_shine.gd")
 var ctrl_layer: CanvasLayer = null   # battle controls editor (Settings > Move buttons)
 var ctrl_pad: Node2D = null
 var win: PanelContainer
+var win_x: Button        # top-right X that closes the window (Yahya: replaces "Leave")
+var win_x_on := false    # set per window by _top_x(); begin_win clears it
 var win_box: VBoxContainer
 var scroll: ScrollContainer
 
@@ -48,6 +50,7 @@ var panel := ""
 var last_gold := -1
 var fx_panel := ""
 var sel := ""
+var whet_qty := 0  # stones to use at once on the Repair tab / bag (0 = auto: what the weapon needs)
 var smith_tab := "forge"   # Blacksmith window tab: forge | repair
 var sel_web := "sig"   # picked node of the skill web
 var pick_cls := "knight"
@@ -468,6 +471,25 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	elif kind == "gold":
 		b.custom_minimum_size = Vector2(112, 50)
 		b.add_child(GOLD_SHINE.new())
+	elif kind in ["repair", "whet", "buy", "watch"]:
+		# Yahya's Gemini slate plates (tools/plate_from_gemini.py): the icon (hammer+wrench
+		# or whetstone) and rim stay fixed, the slate middle stretches
+		var pl := {"repair": "btn_repair", "whet": "btn_whet", "buy": "btn_buy", "watch": "btn_watch"}[kind] as String
+		b.custom_minimum_size = Vector2(0, 50)
+		var rn := _repair_plate("", pl)
+		var rh := rn.duplicate() as StyleBoxTexture
+		rh.modulate_color = Color(1.12, 1.08, 1.04)
+		b.add_theme_stylebox_override("normal", rn)
+		b.add_theme_stylebox_override("hover", rh)
+		b.add_theme_stylebox_override("pressed", _repair_plate("_pressed", pl))
+		b.add_theme_stylebox_override("disabled", _repair_plate("_off", pl))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color("#f6dfa8"))
+		b.add_theme_color_override("font_disabled_color", Color("#c9c9c9"))
+		b.add_theme_color_override("font_outline_color", Color("#14181e"))
+		b.add_theme_constant_override("outline_size", 5)
 	elif kind == "wood":
 		# Yahya's gold-rimmed wooden plank (art 160x42, stored at 2x): rim and rivets stay, wood stretches
 		b.custom_minimum_size = Vector2(0, 54)
@@ -496,12 +518,20 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 		ButtonFx.style(b, "", "glow")
 	return b
 
+func _repair_plate(suf: String, pl := "btn_repair") -> StyleBoxTexture:
+	var st := _plate(pl + suf, 12, 12)
+	st.texture_margin_left = 44
+	st.content_margin_left = 46
+	st.content_margin_right = 14
+	return st
+
 ## Window buttons wearing Yahya's Gemini plates (assets/art/buttons): [picture, end-cap width].
 const WIN_ART := {"main": ["win_main", 29], "second": ["win_second", 20], "buy": ["win_buy", 27]}
 const WIN_BUY := ["BUY", "CLAIM", "COLLECT"]
 
 func _win_art(kind: String, text: String) -> String:
-	if kind == "wood":
+	# wood and the Smith/Merchant slate plates (repair, whet, buy, watch) keep their own art
+	if kind in ["wood", "repair", "whet", "buy", "watch"]:
 		return ""
 	var w := "second" if kind == "alt" else "main"
 	if kind != "alt" and String(text.to_upper().get_slice(" ", 0)) in WIN_BUY:
@@ -834,6 +864,14 @@ func _build_ui() -> void:
 	win_box = VBoxContainer.new()
 	win_box.add_theme_constant_override("separation", 10)
 	win.add_child(win_box)
+	win_x = Button.new()
+	win_x.custom_minimum_size = Vector2(40, 40)
+	win_x.size = Vector2(40, 40)
+	win_x.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	win_x.visible = false
+	_x_style(win_x)
+	win_x.pressed.connect(_on_btn.bind(close_win))
+	overlay.add_child(win_x)
 
 func _on_resize() -> void:
 	bottom.custom_minimum_size.x = minf(560.0, vw() - 16.0)
@@ -1970,6 +2008,7 @@ func begin_win(wide := false) -> void:
 	_arena_win_off()
 	_arena_bg(panel if panel in ["arena", "competition"] else "")
 	clear(win_box)
+	win_x_on = false
 	var old_bg := win.get_node_or_null("PageBg")
 	if old_bg != null:
 		win.remove_child(old_bg)
@@ -2019,6 +2058,48 @@ func _win_entrance(p: String) -> void:
 	await get_tree().process_frame
 	if panel == p:
 		ButtonFx.enter_all(win_box, "rise" if p == "result" else "popin", 0.04)
+
+## Keep the top-right X off a title: the title row ends before the X's corner
+## (both sides when the title is centred across the window).
+func _x_room(c: Control, both: bool) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var room := 44.0
+	if both:
+		var l := Control.new()
+		l.custom_minimum_size.x = room
+		h.add_child(l)
+	h.add_child(c)
+	var r := Control.new()
+	r.custom_minimum_size.x = room
+	h.add_child(r)
+	return h
+
+## Show the top-right X on this window instead of a "Leave" button.
+func _top_x() -> void:
+	win_x_on = true
+
+## X button look: Yahya's Gemini plate when it exists (assets/art/ui/btn_x{,_pressed}.png),
+## else the gold plate with the red X icon.
+func _x_style(b: Button) -> void:
+	if ResourceLoader.exists("res://assets/art/ui/btn_x.png"):
+		for pair in [["normal", ""], ["hover", ""], ["pressed", "_pressed"]]:
+			var st := StyleBoxTexture.new()
+			st.texture = load("res://assets/art/ui/btn_x%s.png" % pair[1])
+			if pair[0] == "hover":
+				st.modulate_color = Color(1.12, 1.08, 1.04)
+			b.add_theme_stylebox_override(pair[0], st)
+	else:
+		var st := _plate("btn_plate_lit", 12, 12)
+		st.content_margin_left = 4
+		st.content_margin_right = 4
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", st)
+		b.add_theme_stylebox_override("pressed", _plate("btn_plate_pressed", 12, 12))
+		_btn_icon(b, "close", 22)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func close_win() -> void:
 	_tr_pop_close()
@@ -2615,7 +2696,7 @@ func _ask_new() -> void:
 	r.add_child(btn("Cancel", v_settings if view == "hub" else v_title, "alt"))
 	add(r)
 
-const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab."
+const HELP_MORE := "[color=#ffffff]Gear sets.[/color] Items marked with a set name give a bonus when you wear 2 or 4 pieces of the same set.\n\n[color=#ffffff]Second class.[/color] At level 30 pick a second class in the Hero window to gain its skill.\n\n[color=#ffffff]Rebirth.[/color] After stage 100 you can be reborn: back to stage 1 with permanent crowns that boost every stat.\n\n[color=#ffffff]Combos.[/color] Some move orders, a few seconds apart at most, unleash a special blow, and the button glows gold when one is ready: Guard then Heavy (Riposte), Guard then Skill (Focus), Heavy then Strike (Follow-up), Strike, Strike, Heavy (Whirlwind).\n\n[color=#ffffff]Elements.[/color] Fire beats Ice, Ice beats Lightning, Lightning beats Fire. Foes show their element and weakness before the fight; a weapon of the right element deals 35% more. The Blacksmith can imbue weapons.\n\n[color=#ffffff]Weapon wear.[/color] Your weapon loses a little durability in every duel (more when you lose or fight a boss). At 0 it breaks and deals half damage until the Blacksmith repairs it with gold and materials: stone, wood, iron and silver, which drop from duels and bosses. Rarer weapons need rarer materials. Spare gear can be smelted into materials in the Smelt tab. A whetstone from the Merchant (bosses drop some too) sharpens a weapon anywhere for +25 durability: use it from the bag or the Repair tab."
 
 func v_help() -> void:
 	var back_to := panel
@@ -3376,7 +3457,11 @@ func _npc_head(img_path: String, title: String, quote: String) -> Control:
 	h.add_child(fr)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(head(title))
+	var ht := head(title, 20)
+	ht.autowrap_mode = TextServer.AUTOWRAP_OFF   # one line; shrinks to fit beside the X
+	ht.add_theme_font_size_override("font_size", 17 if title.length() <= 13 else 14)
+	ht.clip_text = true   # never pushes the window wider than the screen
+	v.add_child(_x_room(ht, false))
 	v.add_child(lbl(quote, 15, DIM))
 	h.add_child(v)
 	return h
@@ -3427,10 +3512,14 @@ func v_bag() -> void:
 	left.add_child(_gem_pouch())
 	left.add_child(lbl("Materials (the Blacksmith repairs weapons with them)", 14, DIM))
 	left.add_child(_mat_row(S.get("mats", {})))
+	if Data.whets() > 0:
+		left.add_child(lbl("Whetstones ×%d: pick a weapon to sharpen it (+%d durability)" % [Data.whets(), Data.WHET_DUR], 14, DIM))
 	left.add_child(lbl("Forge at the Smith · sell at the Shop", 13, DIM))
 	var right := VBoxContainer.new()
 	if not f.is_empty():
 		right.add_child(tip_card(f["it"], null if f["eq"] else S["eq"].get(f["it"]["slot"])))
+		if f["it"]["slot"] == "weapon" and Data.whets() > 0:
+			right.add_child(_whet_btn(str(f["it"]["id"])))
 		if not f["eq"]:
 			var id := str(f["it"]["id"])
 			var can := Data.can_equip(f["it"])
@@ -4142,8 +4231,8 @@ func v_smith() -> void:
 		add(cr)
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 func _smith_set_tab(t: String) -> void:
 	smith_tab = t
@@ -4239,23 +4328,87 @@ func _smith_repair(f: Dictionary) -> void:
 		var id := str(it["id"])
 		if du >= Data.DUR_MAX:
 			right.add_child(lbl("This weapon is in perfect shape.", 15, GOOD))
-			right.add_child(btn("Fully repaired", func(): pass, "alt", true))
+			right.add_child(btn("Fully repaired", func(): pass, "repair", true))
 		else:
 			var c := Data.repair_cost(it)
 			right.add_child(lbl("Repair to %d/%d needs:" % [Data.DUR_MAX, Data.DUR_MAX], 14, DIM))
 			right.add_child(_mat_row({}, false, c["mats"]))
-			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "gold", not Data.can_repair(it))
+			var b := btn("Repair · %d gold" % int(c["gold"]), func(): _repair(id), "repair", not Data.can_repair(it))
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			b.custom_minimum_size.x = 220
 			right.add_child(b)
 			if int(Data.S["gold"]) < int(c["gold"]):
 				right.add_child(lbl("Not enough gold.", 13, BAD))
+			right.add_child(_whet_btn(id))
 		right.add_child(tip_card(it))
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
+
+## "Use Whetstone" button for a weapon, or a hint where to get one.
+func _whet_btn(id: String) -> Control:
+	var f := Data.find_item(id)
+	if f.is_empty() or Data.dur(f["it"]) >= Data.DUR_MAX:
+		return Control.new()
+	if Data.whets() <= 0:
+		return lbl("No whetstones: the Merchant sells them (+%d durability each)." % Data.WHET_DUR, 13, DIM)
+	var mx := mini(Data.whets(), Data.whet_need(f["it"]))
+	var n := clampi(whet_qty if whet_qty > 0 else mx, 1, mx)
+	var box := HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	var b := btn("Whetstone x%d · +%d" % [n, mini(n * Data.WHET_DUR, Data.DUR_MAX - Data.dur(f["it"]))], func(): _use_whet(id, n), "whet")
+	b.custom_minimum_size.x = 180
+	box.add_child(b)
+	# quantity picker: how many stones to use in one tap (capped by stones owned and what the blade needs)
+	var q := HBoxContainer.new()
+	q.add_theme_constant_override("separation", 2)
+	var minus := _qty_btn("minus", func(): _whet_set(n - 1), n <= 1)
+	var plus := _qty_btn("plus", func(): _whet_set(n + 1), n >= mx)
+	var cnt := PanelContainer.new()
+	var cst := _plate("btn_qty_count", 10, 10)
+	cst.content_margin_left = 8
+	cst.content_margin_right = 8
+	cst.content_margin_top = 0
+	cst.content_margin_bottom = 2
+	cnt.add_theme_stylebox_override("panel", cst)
+	cnt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cnt.custom_minimum_size = Vector2(56, 44)
+	var cl := lbl("%d/%d" % [n, Data.whets()], 15, Color("#f6dfa8"))
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cl.add_theme_color_override("font_outline_color", Color("#14181e"))
+	cl.add_theme_constant_override("outline_size", 4)
+	cnt.add_child(cl)
+	q.add_child(minus)
+	q.add_child(cnt)
+	q.add_child(plus)
+	box.add_child(q)
+	return box
+
+## Square quantity button from Yahya's Gemini sheet (btn_qty_<kind>{,_pressed,_off}.png).
+func _qty_btn(kind: String, cb: Callable, disabled: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	b.disabled = disabled
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for pair in [["normal", ""], ["hover", ""], ["pressed", "_pressed"], ["disabled", "_off"]]:
+		var st := _plate("btn_qty_%s%s" % [kind, pair[1]], 12, 12)
+		if pair[0] == "hover":
+			st.modulate_color = Color(1.12, 1.08, 1.04)
+		b.add_theme_stylebox_override(pair[0], st)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+func _whet_set(n: int) -> void:
+	whet_qty = maxi(1, n)
+	if panel == "smith":
+		v_smith()
+	elif panel == "bag":
+		v_bag()
 
 ## Smelt tab: spare bag items, what each gives, one-tap smelting (and all commons at once).
 func _smith_smelt(f: Dictionary) -> void:
@@ -4306,8 +4459,8 @@ func _smith_smelt(f: Dictionary) -> void:
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
 
 func _smelt_many(ids: Array) -> void:
 	var tot := {}
@@ -5533,11 +5686,10 @@ func _ad_gold_row() -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(lbl("Watch a short ad for %d gold" % Meta.ad_gold_amount(), 15, DQ_CREAM))
-	v.add_child(lbl("Optional · %d left today" % maxi(0, left), 12, DQ_DIM, null, false))
 	h.add_child(v)
-	var wb := btn("Watch", _ad_gold, "gold", left <= 0 or not Ads.ready_to_show())
+	var wb := btn("Watch", _ad_gold, "watch", left <= 0 or not Ads.ready_to_show())
 	wb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	wb.custom_minimum_size = Vector2(96, 44)
+	wb.custom_minimum_size = Vector2(136, 48)
 	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var we := PageCfg.part(PD, "watch")
 	_pg_btn(wb, we)
@@ -5619,8 +5771,21 @@ func v_shop() -> void:
 	var pl := lbl("Health Potion: heals 40%% in a duel. You carry %d/%d." % [int(S["potions"]), Data.POTMAX], 15)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pot.add_child(pl)
-	pot.add_child(btn("Buy · %d gold" % pc, _buy_potion, "grn", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX))
+	var pb := btn("Buy · %d gold" % pc, _buy_potion, "buy", int(S["gold"]) < pc or int(S["potions"]) >= Data.POTMAX)
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # keep the plate (and its coins) unstretched
+	pot.add_child(pb)
 	add(pot)
+	var wh := HBoxContainer.new()
+	wh.add_theme_constant_override("separation", 10)
+	wh.add_child(img("res://assets/icons/whetstone.png", 32))
+	var wc := Data.whet_cost()
+	var wl := lbl("Whetstone: sharpens a weapon, +%d durability anywhere. You carry %d/%d." % [Data.WHET_DUR, Data.whets(), Data.WHET_MAX], 15)
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wh.add_child(wl)
+	var wb := btn("Buy · %d gold" % wc, _buy_whet, "buy", int(S["gold"]) < wc or Data.whets() >= Data.WHET_MAX)
+	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wh.add_child(wb)
+	add(wh)
 	add(_ad_gold_row())
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Sell from your pack", 14, DIM))
@@ -5647,8 +5812,32 @@ func v_shop() -> void:
 	add(_split(left, right))
 	var r := row()
 	r.add_child(_gold_line())
-	r.add_child(btn("Leave", close_win, "alt"))
 	add(r)
+	_top_x()
+
+func _buy_whet() -> void:
+	if not Data.buy_whet():
+		return
+	Data.save_game()
+	Sfx.play("coin")
+	v_shop()
+
+## Sharpen a weapon with a whetstone, then refresh whichever window is open.
+func _use_whet(id: String, n := 1) -> void:
+	var f := Data.find_item(id)
+	var used := 0
+	while used < n and not f.is_empty() and Data.use_whet(f["it"]):
+		used += 1
+	whet_qty = 0
+	if used == 0:
+		return
+	Data.save_game()
+	Sfx.play("forge")
+	toast("Sharpened: %s is at %d/%d." % [f["it"]["name"], Data.dur(f["it"]), Data.DUR_MAX])
+	if panel == "smith":
+		v_smith()
+	elif panel == "bag":
+		v_bag()
 
 func _buy_potion() -> void:
 	var c := Data.pot_cost()
@@ -7627,12 +7816,12 @@ func _tr_fx(id: String) -> void:
 func v_dummy() -> void:
 	panel = "dummy"
 	begin_win(false)
-	add(head("Training Dummy"))
+	add(_x_room(head("Training Dummy"), true))
 	add(lbl("A straw soldier covered in old cuts. A carved note reads:", 15, DIM))
 	add(box("Watch the foe's [color=#f2b03a]Next[/color] move. Guard against Heavy Blows and skills, hit hard when they guard or strike, and save 4 energy for your own skill. Bosses wait at every 5th stage, and a new land begins every 10."))
 	var r := row()
-	r.add_child(btn("Leave", close_win, "alt"))
 	r.add_child(btn("How to play", v_help, "alt"))
+	_top_x()
 	add(r)
 
 func open_npc(id: String) -> void:
@@ -7693,6 +7882,9 @@ func _fade_sides(delta: float) -> void:
 func _process(delta: float) -> void:
 	_fade_sides(delta)
 	_tick_step(delta)
+	win_x.visible = win_x_on and overlay.visible
+	if win_x.visible:
+		win_x.global_position = win.global_position + Vector2(win.size.x - win_x.size.x - 10.0, 12.0)
 	if fx == null or not fx.visible:
 		return
 	var up := fx_kind == "embers"
@@ -8329,6 +8521,10 @@ func _on_finished(won: bool) -> void:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
+		# bosses sometimes leave a whetstone
+		if boss and randf() < 0.4 and Data.whets() < Data.WHET_MAX:
+			Data.S["whet"] = Data.whets() + 1
+			result["whet"] = 1
 		Meta.track("win")
 		if boss:
 			Meta.track("boss")
@@ -8584,6 +8780,8 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 
 ## One line under a duel result: how worn the weapon is now, and a warning when it broke.
 func _wear_line(r: Dictionary) -> void:
+	if int(r.get("whet", 0)) > 0:
+		add(rt("[center][color=#cfd8e3]+1 Whetstone[/color] (sharpens a weapon, +%d durability).[/center]" % Data.WHET_DUR, 15))
 	var w: Dictionary = r.get("wear", {})
 	if w.is_empty():
 		return
@@ -10744,6 +10942,32 @@ func _autotest(shots: bool) -> void:
 	Data.S["sword"] = wk_sword
 	Data.S["foe"] = wk_foe
 	Data.S["cls"] = wk_cls
+	# whetstone: buy from the Merchant, sharpen in the Repair tab
+	var whw: Dictionary = Data.S["eq"]["weapon"]
+	whw["dur"] = 40
+	Data.S["whet"] = 0
+	Data.S["gold"] = int(Data.S["gold"]) + 500
+	close_win()
+	v_shop()
+	_buy_whet()
+	_buy_whet()
+	if Data.whets() != 2:
+		push_error("two whetstones should have been bought")
+	await get_tree().create_timer(0.6).timeout
+	close_win()
+	v_shop()   # the daily popup can open over it first
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12k_shop_whetstone", shots)
+	close_win()
+	smith_tab = "repair"
+	sel = str(whw["id"])
+	v_smith()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("12l_smith_whetstone", shots)
+	_use_whet(str(whw["id"]))
+	if Data.dur(whw) != 65 or Data.whets() != 1:
+		push_error("a whetstone should add 25 durability and be used up")
+	close_win()
 	smith_tab = "repair"
 	ww["dur"] = 18
 	var rw := {"win": true, "n": 15, "gold": 210, "xp": 160, "lv": 0, "gem": "", "mats": {"stone": 3, "wood": 2, "iron": 2, "silver": 1}, "wear": {"before": 23, "after": 18}}
