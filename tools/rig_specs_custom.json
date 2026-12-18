@@ -895,5 +895,65 @@
   },
   "caps": false,
   "despill": true
+ },
+ "foe_arslan": {
+  "kind": "sword",
+  "flip": true,
+  "parts": {
+   "head": [
+    74,
+    69
+   ],
+   "torso": [
+    195,
+    84
+   ],
+   "cape": [
+    315,
+    97
+   ],
+   "shield": [
+    439,
+    90
+   ],
+   "uarm_f": [
+    77,
+    218
+   ],
+   "uarm_b": [
+    166,
+    220
+   ],
+   "farm_f": [
+    264,
+    225
+   ],
+   "farm_b": [
+    351,
+    225
+   ],
+   "thigh_f": [
+    34,
+    425
+   ],
+   "thigh_b": [
+    90,
+    424
+   ],
+   "shin_f": [
+    266,
+    333
+   ],
+   "shin_b": [
+    358,
+    333
+   ],
+   "weapon": [
+    443,
+    269
+   ]
+  },
+  "despill": true,
+  "armhole_fill": true
  }
 }

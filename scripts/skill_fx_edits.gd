@@ -785,5 +785,167 @@ const F := {
 			},
 			"rep": false
 		}
+	},
+	"foe_arslan": {
+		"storm_lance": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"crescent_ride": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"thunder_fan": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			}
+		},
+		"tidal_trample": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"skyfall_charge": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		},
+		"maelstrom_gallop": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_cast.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 6.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_hit.png",
+				"n": 8,
+				"fps": 16,
+				"size": 32.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_arslan/solar_aura.png",
+				"n": 8,
+				"fps": 16,
+				"size": 20.0,
+				"x": 0.0,
+				"y": 6.0
+			},
+			"rep": false
+		}
 	}
 }

@@ -1098,6 +1098,16 @@ const T := {
 			"role": "hero"
 		}
 	},
+	"foe_arslan": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "knight",
+			"n": "Arslan",
+			"role": "hero",
+			"t": "The Crimson Mane",
+			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire."
+		}
+	},
 	"foe_armored": {
 		"_flip": {
 			"farm_b": true,

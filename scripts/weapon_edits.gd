@@ -172,6 +172,24 @@ const W := {
 			"el": "lightning",
 			"uq": "thorns",
 			"mo": "flash"
+		},
+		{
+			"id": "arslan_kilij",
+			"cls": "knight",
+			"n": "Sunmane Kilij",
+			"civ": "OTTOMANS",
+			"c": "#f2c14e",
+			"st": {
+				"atk": 7,
+				"def": 4
+			},
+			"fx": "Lion Banner",
+			"fd": "Hits can set the foe ablaze (Fire), once per duel you survive a killing blow with 1 health, and +4 defence.",
+			"d": "The gilded kilij of Arslan, The Crimson Mane, its edge wreathed in solar-gold fire. He raised the Lion Banner with it and held the mountain passes.",
+			"icon": "res://assets/art/weapons_custom/arslan_kilij.png",
+			"el": "fire",
+			"uq": "second",
+			"mo": "flash"
 		}
 	],
 	"hide": [
