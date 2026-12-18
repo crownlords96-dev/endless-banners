@@ -301,7 +301,7 @@ func _release() -> void:
 func is_held(a: String) -> bool:
 	if a in held.values():
 		return true
-	var keys := {"heavy": KEY_2, "throw": KEY_T}
+	var keys := {"heavy": KEY_2, "guard": KEY_3, "throw": KEY_T}
 	return keys.has(a) and Input.is_physical_key_pressed(keys[a])
 
 func press(a: String) -> void:
