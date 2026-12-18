@@ -507,7 +507,7 @@ func _key_out(im: Image, key: int) -> void:
 func _save_pic(im: Image, name: String) -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_dir()))
 	var dest := "%s/%s.png" % [_dir(), name]
-	if im.save_png(ProjectSettings.globalize_path(dest)) != OK:
+	if im.save_png(EditIO.fs_w(dest)) != OK:
 		note.text = "Could not write " + dest
 		return ""
 	MapCfg.forget(dest)
@@ -858,7 +858,7 @@ func _save() -> void:
 	txt += "## the layered world maps (Gemini pictures), their stops, roads and anchor points.\n"
 	txt += "## Edit it there, not by hand. Empty = the game keeps its old drawn road map.\n"
 	txt += "extends RefCounted\n\nconst M := " + JSON.stringify(ed, "\t", false) + "\n"
-	var f := FileAccess.open(MapCfg.EDITS_PATH, FileAccess.WRITE)
+	var f := EditIO.open_write(MapCfg.EDITS_PATH)
 	if f == null:
 		note.text = "Could not write " + MapCfg.EDITS_PATH
 		return
@@ -911,7 +911,7 @@ func _num(row: Control, t: String, v: float, lo: float, hi: float, step: float, 
 	row.add_child(s)
 
 func _file(cb: Callable) -> void:
-	var d := FileDialog.new()
+	var d = EditIO.file_dialog()
 	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"])

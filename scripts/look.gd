@@ -195,10 +195,10 @@ const ART := "res://assets/art/units/%s.png"
 static func foe_art(cls: String) -> Texture2D:
 	var own := "foe_" + cls
 	var pool := []
-	if String(RigTweaks.T.get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
+	if String(EditIO.tweaks().get(own, {}).get("_game", {}).get("role", "enemy")) != "off":
 		pool.append(own)
-	for id in RigTweaks.T:
-		var g: Dictionary = RigTweaks.T[id].get("_game", {})
+	for id in EditIO.tweaks():
+		var g: Dictionary = EditIO.tweaks()[id].get("_game", {})
 		if id != own and g.get("role", "") == "enemy" and g.get("cls", "") == cls and RigData.RIGS.has(id):
 			pool.append(id)
 	if pool.is_empty():

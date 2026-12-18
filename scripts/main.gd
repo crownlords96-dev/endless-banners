@@ -44,6 +44,12 @@ var win_x: Button        # top-right X that closes the window (Yahya: replaces "
 var win_x_on := false    # set per window by _top_x(); begin_win clears it
 var win_box: VBoxContainer
 var scroll: ScrollContainer
+# full-screen lobby pages (PageShell, Yahya Dec 16): backdrop, top bar, window margins
+var win_margin: MarginContainer
+var page_layer: Control = null
+var page_bar: Control = null
+var page_on := false
+var overlay_mat: Material = null
 
 var view := "title"
 var panel := ""
@@ -104,6 +110,8 @@ func _ready() -> void:
 		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
+	elif "--tavern" in args:
+		_tavern_test("shot" in args)
 	elif "--moves" in args:
 		_move_frames()
 	elif "--jump-frames" in args:
@@ -833,6 +841,7 @@ func _build_ui() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.gui_input.connect(_on_overlay_input)
 	overlay.material = _blur_material()
+	overlay_mat = overlay.material
 	ButtonFx.modal = overlay
 	root.add_child(overlay)
 	var om := MarginContainer.new()
@@ -841,6 +850,7 @@ func _build_ui() -> void:
 		om.add_theme_constant_override("margin_" + s, 12)
 	om.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(om)
+	win_margin = om
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	om.add_child(scroll)
@@ -879,6 +889,8 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
+	if page_on:
+		return  # a full page closes with its back button, not a tap beside it
 	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop", "treasury"] + SOCIAL_PANELS:
 		close_win()
 
@@ -1146,7 +1158,7 @@ func render_lobby() -> void:
 				civ_n = String(c["n"])
 		lvp.add_child(lbl(civ_n, 11, Color("#2a1608"), F_BODY, false))
 		th.add_child(lvp)
-		th.add_child(lbl(String(RigTweaks.T.get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
+		th.add_child(lbl(String(EditIO.tweaks().get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
 		tag.add_child(th)
 		tag.anchor_left = 0.33
 		tag.anchor_right = 0.33
@@ -1301,6 +1313,7 @@ func _lobby_menu() -> Control:
 			"Skills": badge = Meta.points_free() > 0
 			"Armory": badge = Data.sig_id() == ""
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
+			"Tavern": badge = Tavern.ready_count() > 0
 			"Arena":
 				if not Meta.arena_open():
 					continue
@@ -1975,6 +1988,8 @@ func toast(text: String, hold := 1.8) -> void:
 	var y := 10.0 if overlay.visible else (180.0 if view == "hub" else 86.0)  # hub: under the stage banner
 	if lobby_top:
 		y = 2.0
+	if page_on:
+		y = PageShell.BAR_H + 6.0  # a full page: just under its top bar
 	pc.position.y = y
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_meta("toast", true)
@@ -1987,7 +2002,7 @@ func toast(text: String, hold := 1.8) -> void:
 	if lobby_top:
 		# centred in the gap between the profile card and the currency pills
 		pc.position.x = clampf(vw() * 0.435 - pc.size.x / 2.0, 150.0, vw() - 250.0 - pc.size.x)
-	if overlay.visible:
+	if overlay.visible and not page_on:
 		# keep it above the window's top edge
 		var top := win.get_global_rect().position.y
 		if top > 0.0 and y + pc.size.y > top - 4.0:
@@ -2019,6 +2034,8 @@ func begin_win(wide := false) -> void:
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
+	win.custom_minimum_size.y = 0
+	_page_shell_apply()
 	overlay.visible = true
 	scroll.scroll_vertical = 0
 	render_all()
@@ -2044,6 +2061,132 @@ func _brown_win() -> StyleBoxFlat:
 		_brown_sb.shadow_size = 10
 		_brown_sb.shadow_offset = Vector2(0, 4)
 	return _brown_sb
+
+# ---------- full-screen lobby pages (PageShell, Yahya Dec 16) ----------
+## Lobby windows listed in PageShell.PAGES fill the whole screen: their own
+## backdrop, a top bar (back, page name, gold and gems) and the window under it.
+func _page_shell_apply() -> void:
+	if not (view == "hub" and Data.S != null and PageShell.is_page(panel)):
+		_page_shell_off()
+		return
+	page_on = true
+	# the lobby's scroll messages stay behind: they would peek out over the top bar
+	for t in root.get_children():
+		if t.has_meta("toast"):
+			t.visible = false
+	overlay.material = null
+	overlay.color = Color("#140b05")
+	var top := PageShell.BAR_H + 4
+	win_margin.add_theme_constant_override("margin_top", top)
+	win_margin.add_theme_constant_override("margin_left", 8)
+	win_margin.add_theme_constant_override("margin_right", 8)
+	win_margin.add_theme_constant_override("margin_bottom", 6)
+	win.custom_minimum_size = Vector2(vw() - 16.0, vh() - top - 6.0)
+	# the backdrop (rebuilt only when the page or its picture changes)
+	var bgp := PageShell.bg_of(panel)
+	var key := bgp if bgp != "" else "city:" + String(Data.S.get("civ", "arabia"))
+	if page_layer == null or String(page_layer.get_meta("key", "")) != key:
+		if page_layer != null:
+			page_layer.queue_free()
+		page_layer = _page_backdrop(bgp)
+		page_layer.set_meta("key", key)
+		overlay.add_child(page_layer)
+		overlay.move_child(page_layer, 0)
+	# the top bar is rebuilt each time (gold and gems change)
+	if page_bar != null:
+		page_bar.queue_free()
+	page_bar = _page_top_bar()
+	overlay.add_child(page_bar)
+
+func _page_shell_off() -> void:
+	if not page_on:
+		return
+	page_on = false
+	overlay.material = overlay_mat
+	for s in ["left", "right", "top", "bottom"]:
+		win_margin.add_theme_constant_override("margin_" + s, 12)
+	win.custom_minimum_size.y = 0
+	if page_layer != null:
+		page_layer.queue_free()
+		page_layer = null
+	if page_bar != null:
+		page_bar.queue_free()
+		page_bar = null
+
+## The page's picture filling the screen; without one, the lobby city darkened.
+func _page_backdrop(path: String) -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var own := path != ""
+	if not own:
+		path = "res://assets/art/civs/city_%s.jpg" % String(Data.S.get("civ", "arabia"))
+		if not ResourceLoader.exists(path):
+			path = "res://assets/art/civs/city_arabia.jpg"
+	var bg := TextureRect.new()
+	bg.texture = tex(path)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.08, 0.045, 0.02, 0.25 if own else 0.62)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(shade)
+	return c
+
+## Back button on the left, the page name, gold and gems on the right.
+func _page_top_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.name = "PageBar"
+	bar.anchor_right = 1.0
+	bar.offset_bottom = PageShell.BAR_H
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color("#2a1608e0")
+	bs.border_color = Color("#c9973c")
+	bs.border_width_bottom = 2
+	bs.content_margin_left = 6
+	bs.content_margin_right = 8
+	bs.content_margin_top = 3
+	bs.content_margin_bottom = 3
+	bs.shadow_color = Color(0.05, 0.02, 0.0, 0.5)
+	bs.shadow_size = 6
+	bar.add_theme_stylebox_override("panel", bs)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	bar.add_child(h)
+	var back := Button.new()
+	back.name = "PageBack"
+	back.icon = tex("res://assets/icons/ui_back.png")
+	back.expand_icon = true
+	back.custom_minimum_size = Vector2(40, 38)
+	back.tooltip_text = "Back"
+	var bst := sb("#3d2412", "#c9973c", 2, 8)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		back.add_theme_stylebox_override(k, bst)
+	ButtonFx.style(back, "squash")
+	back.pressed.connect(_on_btn.bind(_page_back))
+	h.add_child(back)
+	var t := lbl(PageShell.title_of(panel), 24, Color("#ffe7a8"), F_HEAD_B, false)
+	t.add_theme_color_override("font_outline_color", Color("#1e0f05"))
+	t.add_theme_constant_override("outline_size", 5)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(t)
+	var S = Data.S
+	h.add_child(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop))
+	h.add_child(_res_pill(Store.GEM_ICON, _short(Store.gems()), Color("#ffb3c4"), _open_gems))
+	return bar
+
+func _page_back() -> void:
+	var f := PageShell.back_of(panel)
+	if f != "" and has_method(f):
+		call(f)
+	else:
+		close_win()
 
 func _relayout_win() -> void:
 	var vc := win.get_parent() as Control
@@ -2113,6 +2256,7 @@ func close_win() -> void:
 	_arena_bg("")
 	_arena_win_off()
 	overlay.visible = false
+	_page_shell_off()
 	if panel in SOCIAL_PANELS:
 		social.closed()
 	if view == "title":
@@ -2958,7 +3102,7 @@ func _cr_cmdr() -> void:
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(nm)
 	# a drawn commander's title (RigTweaks "_game" "t"), e.g. "The Unseen Tide"
-	var ttl := String(RigTweaks.T.get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+	var ttl := String(EditIO.tweaks().get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
 	if ttl != "":
 		var tl := lbl(ttl, 11, DIM, F_BODY, false)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -5435,6 +5579,40 @@ func _page_preview(args: Array) -> void:
 
 const PD := "daily"
 
+## Tavern keys found in this fight, on the result page.
+func _keys_line(r: Dictionary) -> void:
+	var ks: Dictionary = r.get("keys", {})
+	if ks.is_empty():
+		return
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	for k in ks:
+		var ic := img(Tavern.key_tex(k), 30)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		h.add_child(ic)
+		var c := Tavern.chest(k)
+		h.add_child(rt("[color=%s]+%d %s key[/color]" % [c["c"], int(ks[k]), String(c["n"]).split(" ")[0]], 15))
+	add(h)
+
+## The Tavern: four timed free chests + keys (scripts/tavern_screen.gd) over the window layer.
+var tavern_screen: Control = null
+func v_tavern() -> void:
+	if Data.S == null:
+		return
+	# inside the shared full-page shell (PageShell): backdrop, back, title, gold/gems
+	var box := PageShell.open(self, "tavern", "Tavern", Tavern.ART + "bg.jpg")
+	var ts = load("res://scripts/tavern_screen.gd").new()
+	ts.embedded = true
+	ts.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	ts.closed.connect(close_win)
+	ts.opened.connect(func(_id, _got): render_lobby())
+	ts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.custom_minimum_size = Vector2(0, vh() - PageShell.BAR_H - 24.0)
+	box.add_child(ts)
+	tavern_screen = ts
+
 func v_quests() -> void:
 	if Data.S == null:
 		return
@@ -6124,6 +6302,9 @@ func _map_screen_off() -> void:
 	if is_instance_valid(map_screen):
 		map_screen.queue_free()
 	map_screen = null
+	if is_instance_valid(tavern_screen):
+		tavern_screen.queue_free()
+	tavern_screen = null
 	win.visible = true
 
 func _map_pick(stage: int) -> void:
@@ -8498,6 +8679,8 @@ func _on_finished(won: bool) -> void:
 				"season_pts": int((rk.get("season", {}) as Dictionary).get("pts", 0)), "season_delta": int(rk.get("season_delta", 0))},
 			"name": battle.e["name"], "opp": {"name": String(opp.get("name", battle.e["name"])), "cls": String(opp.get("cls", battle.e["cls"])), "lvl": int(opp.get("lvl", 1))},
 			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
+		if won:
+			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
 		Data.save_game()
 		# Higgsfield arena stingers (crowd cheer / groan), the old ones if missing
 		var aj := "arena_win" if won else "arena_lose"
@@ -8539,6 +8722,7 @@ func _on_finished(won: bool) -> void:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
+		result["keys"] = Tavern.keys_from_map(boss)
 		# bosses sometimes leave a whetstone
 		if boss and randf() < 0.4 and Data.whets() < Data.WHET_MAX:
 			Data.S["whet"] = Data.whets() + 1
@@ -8580,6 +8764,7 @@ func v_result() -> void:
 		else:
 			add(rt("%s won this time. [color=#f2b03a]+%d gold[/color]%s" % [r["name"], int(r["gold"]), rline], 16))
 		_wear_line(r)
+		_keys_line(r)
 		var ar := row()
 		ar.add_child(_rfx(btn("Back to the Arena", _back_to_arena), "main"))
 		ar.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
@@ -8593,18 +8778,7 @@ func v_result() -> void:
 			v_levelup(mile, int(r["lv"]))
 			return
 	if not r["win"]:
-		begin_win(false)
-		add(head("Defeated", 22, BAD))
-		add(lbl("%s holds the road. You keep all gear and experience." % battle.e.get("name", "The foe"), 15, DIM))
-		_wear_line(r)
-		add(box("[color=#ffffff]Tip.[/color] " + Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the village.", "Save 4 energy for your skill and use it when the foe guards."])))
-		var rr := row()
-		if not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show():
-			rr.add_child(_rfx(btn("Watch an ad to revive", _ad_revive, "grn"), "ad"))
-		rr.add_child(_rfx(btn("Try again", start_battle), "main"))
-		rr.add_child(_rfx(btn("Return to village", to_village, "alt"), "alt"))
-		add(rr)
-
+		_v_defeat(r)
 		return
 	if vic_spoils and Data.S["loot"] != null:
 		_v_spoils()
@@ -8630,12 +8804,36 @@ func _v_arena_win(r: Dictionary) -> void:
 	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
 	overlay.add_child(pg)
 	arena_win_page = pg
+	# Tavern keys won in this duel (the full page has no reward list of its own)
+	var ks: Dictionary = r.get("keys", {})
+	if not ks.is_empty():
+		var parts := []
+		for k in ks:
+			parts.append("+%d %s key" % [int(ks[k]), String(Tavern.chest(k)["n"]).split(" ")[0]])
+		toast("Tavern: " + ", ".join(parts))
 
 func _arena_win_off() -> void:
 	if is_instance_valid(arena_win_page):
 		arena_win_page.queue_free()
 	arena_win_page = null
 	win.visible = true
+
+## The DEFEATED page (scripts/defeat_page.gd, Yahya's Gemini art, Dec 16): a full
+## screen over the window layer, like the Arena result page. Road/map losses only.
+func _v_defeat(r: Dictionary) -> void:
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/defeat_page.gd").new()
+	pg.foe_name = String(battle.e.get("name", "The foe"))
+	pg.note = _wear_text(r)
+	pg.tip = Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the lobby.", "Save 4 energy for your skill and use it when the foe guards."])
+	pg.can_revive = not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
+	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	pg.revive.connect(func(): _arena_win_off(); _ad_revive())
+	pg.retry.connect(func(): _arena_win_off(); start_battle())
+	pg.to_lobby.connect(func(): _arena_win_off(); to_village())
+	overlay.add_child(pg)
+	arena_win_page = pg
 
 ## Victory screen in the style of Yahya's mock-up: crown and VICTORY ribbon over
 ## turning light rays and confetti, a framed reward row, then the buttons.
@@ -8800,16 +8998,23 @@ func _mat_row(mats: Dictionary, plus := false, need := {}) -> Control:
 func _wear_line(r: Dictionary) -> void:
 	if int(r.get("whet", 0)) > 0:
 		add(rt("[center][color=#cfd8e3]+1 Whetstone[/color] (sharpens a weapon, +%d durability).[/center]" % Data.WHET_DUR, 15))
+	var t := _wear_text(r)
+	if t != "":
+		add(rt("[center]" + t + "[/center]", 15))
+
+## The weapon-health line after a duel (BBCode), "" when the weapon is fine.
+func _wear_text(r: Dictionary) -> String:
 	var w: Dictionary = r.get("wear", {})
 	if w.is_empty():
-		return
+		return ""
 	var a := int(w["after"])
 	if a <= 0 and int(w["before"]) > 0:
-		add(rt("[center][color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it.[/center]", 15))
+		return "[color=#ff7a66]Your weapon broke![/color] It deals half damage until the Blacksmith repairs it."
 	elif a <= 0:
-		add(rt("[center][color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith.[/center]", 15))
+		return "[color=#ff7a66]Your weapon is broken[/color] (half damage). Repair it at the Blacksmith."
 	elif a <= 25:
-		add(rt("[center][color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon.[/center]" % [a, Data.DUR_MAX], 15))
+		return "[color=#f2b03a]Weapon durability %d/%d.[/color] Visit the Blacksmith soon." % [a, Data.DUR_MAX]
+	return ""
 
 ## "Skip and take N [coin]": the gold coin icon stands in for the word gold.
 func _skip_btn(g: int) -> Button:
@@ -8866,6 +9071,7 @@ func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 	if not mats.is_empty():
 		add(_mat_row(mats, true))
 	_wear_line(r)
+	_keys_line(r)
 	if int(r.get("event_gems", 0)) > 0:
 		add(rt("[color=%s]+%d ❖ gems[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["event_gems"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
@@ -10090,6 +10296,45 @@ func _shot(name: String, shots: bool) -> void:
 	im.save_png("user://shots/%s.png" % name)
 	print("SHOT ", ProjectSettings.globalize_path("user://shots/%s.png" % name))
 
+## Tavern check: a test hero with keys, the lobby, the Tavern page, one free open
+## and one key open, then a narrow screen slide. godot --path . -- --tavern [shot]
+func _tavern_test(shots: bool) -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	for k in ["wood", "silver", "gold", "legend"]:
+		Tavern.add_key(k, 2)
+	render_lobby()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("tavern_0_lobby", shots)
+	v_tavern()
+	await get_tree().create_timer(0.8).timeout
+	await _shot("tavern_1_page", shots)
+	var ok := true
+	for c in Tavern.CHESTS:
+		var id := String(c["id"])
+		var got := Tavern.open(id)
+		print("TAVERN free ", id, " ", got)
+		ok = ok and not got.is_empty()
+		ok = ok and Tavern.open(id).is_empty() == (id != "wood" or true)
+	tavern_screen.refresh()
+	tavern_screen._open("gold", true)
+	await get_tree().create_timer(1.6).timeout
+	await _shot("tavern_2_rewards", shots)
+	print("TAVERN keys gold ", Tavern.keys("gold"), " free_in wood ", Tavern.free_in("wood"), " legend ", Tavern.fmt_time(Tavern.free_in("legend")))
+	ok = ok and Tavern.keys("gold") == 1 and Tavern.free_in("wood") > 0 and Tavern.free_in("legend") > 5 * 86400
+	print("TAVERN map keys ", Tavern.keys_from_map(true), " arena ", Tavern.keys_from_arena())
+	print("TAVERN ", "OK" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
+
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
 ## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
@@ -10121,8 +10366,16 @@ func _ui_try(args: PackedStringArray) -> void:
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+	# a full lobby page: -- --ui-try page=v_hero shot
+	var pg := ""
+	for a in args:
+		if String(a).begins_with("page="):
+			pg = String(a).substr(5)
+	if pg != "" and has_method(pg):
+		call(pg)
+		await get_tree().create_timer(0.8).timeout
 	if "shot" in args:
-		await _shot("ui_try_" + ("settings" if "settings" in args else "lobby"), true)
+		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
 		get_tree().quit()
 
 ## Every store button and tag, numbered with its size, for art swaps
