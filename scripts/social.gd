@@ -72,7 +72,7 @@ const BOTS := [
 const BOT_LINES := [
 	"Anyone beat the stage 20 boss yet?", "Spears are so good against knights", "Just forged a +7 sword!",
 	"Tip: guard when the enemy shows a heavy attack", "Which class is best for the arena?", "gg everyone",
-	"The Hawk Lord hits hard, bring potions", "Looking for tips on gems", "Rubies on the weapon, emeralds on armor",
+	"The Hawk Lord hits hard, bring potions", "Looking for tips on runes", "Rubies on the weapon, emeralds on armor",
 	"Finally got an Ancient Legendary drop!", "Daily quests are worth it for the gold",
 ]
 const BOT_REPLIES := ["Hey! Good luck on your run.", "Nice to meet you!", "Sure, ask away.", "Haha same here.", "See you in the arena!"]
@@ -535,7 +535,7 @@ func _seed_mock() -> void:
 	if msgs.has("global") and not (msgs["global"] as Array).is_empty():
 		return
 	var now := Time.get_unix_time_from_system()
-	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming gems?", "gg, just cleared a boss"]
+	var lines := ["Welcome to Crown 96 world chat!", "Remember: spears beat knights", "Anyone farming runes?", "gg, just cleared a boss"]
 	for i in lines.size():
 		var b: Dictionary = BOTS[i % BOTS.size()]
 		var m := {"id": "m%d" % int(st["next_id"]), "ch": "global", "from": b["id"], "name": b["name"], "cls": b["cls"], "icon": b["icon"],

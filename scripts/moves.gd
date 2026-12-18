@@ -42,9 +42,10 @@ const SHOP := [
 ## (shooters) only. Learned once in the Moves list with a skill point (ranks
 ## 1-3, +20% air damage per rank), it puts its own Jump button on the battle
 ## pad (not one of the two move buttons). Strike in the air = an air attack:
-## swords cut down on landing, bows loose an arrow from mid-air.
+## swords cut down on landing, spears thrust down (Yahya, Dec 17: every
+## class but Armored jumps), bows loose an arrow from mid-air.
 ## Rank stored like a move, Data.S["sk"]["m:jump"] (1 point per rank).
-const JUMP := {"id": "jump", "n": "Jump", "cls": ["knight", "infantry", "shooters"], "tier": -1, "kind": "jump", "fx": "gold", "el": "", "mult": 1.5, "hits": 1, "cost": 0, "cd": 1.4, "d": ""}
+const JUMP := {"id": "jump", "n": "Jump", "cls": ["knight", "infantry", "spears", "shooters"], "tier": -1, "kind": "jump", "fx": "gold", "el": "", "mult": 1.5, "hits": 1, "cost": 0, "cd": 1.4, "d": ""}
 const JUMP_LVL := 2
 const JUMP_MULT := {"sword": 1.5, "bow": 1.2}
 
@@ -56,6 +57,8 @@ static func jump_bow(cls: String) -> bool:
 
 ## The air attack's name, per weapon.
 static func jump_attack_name(cls: String) -> String:
+	if cls == "spears":
+		return "Air Thrust"
 	return "Air Shot" if jump_bow(cls) else "Air Slash"
 
 ## Has the hero learned the jump (and can their weapon use it)?
@@ -88,6 +91,8 @@ static func jump_desc(cls: String) -> String:
 	var dmg := roundi(base * (1.0 + RANK_BONUS * (r - 1)) * 100.0)
 	if jump_bow(cls):
 		return "Leap into the air: blows along the ground pass under you. Press Strike in the air to loose an arrow down at the foe for %d%% damage. No energy." % dmg
+	if cls == "spears":
+		return "Leap into the air: blows along the ground pass under you. Press Strike in the air to drive the spear down at the foe for %d%% damage. No energy." % dmg
 	return "Leap into the air: blows along the ground pass under you. Press Strike in the air to slash down at the foe for %d%% damage. No energy." % dmg
 
 const TREES := {

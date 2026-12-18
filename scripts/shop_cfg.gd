@@ -3,7 +3,7 @@ class_name ShopCfg
 ## and saved in scripts/shop_edits.gd. Everything falls back to the game's own
 ## values, so an empty file changes nothing.
 ##   hide    store ids not shown in the store (ldr_, pack_, wsk_, wfx_, gold_, mv_)
-##   items   {store id: {n, t, d, price, tier, cls, civ}}: price "$2.99" (gold swords: gold coins)
+##   items   {store id: {n, t, d, price, tier, cls, civ}}: price in gems "300" (old "$2.99" = 300 gems; gold swords: gold coins)
 ##   cards   {card key: [frames, ms]}: animated cards made from a GIF (key = leader id, w_<weapon>)
 ##   leaders {id: leader}: new characters for the store, same fields as Treasury.LEADERS + rig
 ##   theme   {skin, text, labels {Details: ..}}: the store's buttons

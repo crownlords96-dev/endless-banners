@@ -94,13 +94,15 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"thunder", "fire", "ice", "water", "beam", "skill", "wind", "shield", "power", "potion",
 	"quake", "horn", "stun", "death", "roar", "grunt", "heartbeat", "step", "slide",
 	# victory poses: Coin Shower clinks, Minstrel Step song
-	"coin_clink", "coin_toss", "sing"]
+	"coin_clink", "coin_toss", "sing",
+	# Dec 17: Arena result page (stats slam in, rank up chime, Gemini plate button click)
+	"stat_reveal", "rank_up", "plate_click"]
 const BANK_VARS := 3
 const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
-	"coin_clink": -7.0, "coin_toss": -4.0}
+	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0}
 ## sounds that never get a pitch change (voices would sound chipmunky)
-const NO_JITTER := ["horn", "heartbeat", "sing"]
+const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up"]
 const GAP := 0.07
 var last_at := {}
 var bank := {}
