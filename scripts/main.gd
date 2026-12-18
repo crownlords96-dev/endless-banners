@@ -3183,8 +3183,8 @@ func _cr_civ() -> void:
 #   star_on.png / star_off.png            frame, title plaque, buttons, stars
 const PICK_DIR := "res://assets/art/ui/"
 ## the card's picture window and name plate, as fractions of the card (set from the frame art)
-const PICK_WIN := Rect2(0.045, 0.03, 0.91, 0.70)
-const PICK_PLATE := Rect2(0.06, 0.745, 0.88, 0.235)
+const PICK_WIN := Rect2(0.075, 0.04, 0.85, 0.672)
+const PICK_PLATE := Rect2(0.1, 0.725, 0.8, 0.235)
 
 const ARCH_SHADER := """
 shader_type canvas_item;
@@ -3292,8 +3292,10 @@ func _cr_pick_page() -> void:
 	var gap := 12.0
 	var avail := vw() - 24.0 - 36.0 - 40.0  # window margins, glass margins, breathing room
 	var ch := clampf(vh() - 250.0, 200.0, 330.0)
-	var cw := maxf(84.0, minf(ch / 2.4, (avail - gap * (n - 1)) / n))
-	var csz := Vector2(roundf(cw), roundf(cw * 2.4))
+	var fa := _pick_art("pick_card_frame")
+	var ratio := float(fa.get_height()) / fa.get_width() if fa != null else 2.4
+	var cw := maxf(84.0, minf(ch / ratio, (avail - gap * (n - 1)) / n))
+	var csz := Vector2(roundf(cw), roundf(cw * ratio))
 	var band := _glass_card(Vector2(0, csz.y + 36.0))
 	band.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var box: VBoxContainer = band.get_meta("box")
@@ -3379,28 +3381,31 @@ func _cr_pick_btn(text: String, cb: Callable, next: bool) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	var h := 50.0
-	var cap := h * 0.5 * art.get_width() / art.get_height() * 0.18
 	for k in ["normal", "hover", "pressed", "focus"]:
-		var st := StyleBoxTexture.new()
-		st.texture = art
-		st.texture_margin_left = art.get_width() * 0.18
-		st.texture_margin_right = art.get_width() * 0.18
-		st.texture_margin_top = art.get_height() * 0.3
-		st.texture_margin_bottom = art.get_height() * 0.3
-		st.content_margin_left = cap + 10.0
-		st.content_margin_right = cap + 10.0
-		if k == "pressed":
-			st.modulate_color = Color(0.85, 0.85, 0.85)
-		elif k == "hover":
-			st.modulate_color = Color(1.08, 1.08, 1.08)
-		b.add_theme_stylebox_override(k, st)
+		b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	# the plate drawn whole at its own shape (its jewelled ends must not stretch)
+	var h := 48.0
+	b.custom_minimum_size = Vector2(roundf(h * art.get_width() / art.get_height()), h)
+	var tr := TextureRect.new()
+	tr.texture = art
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.show_behind_parent = true
+	b.add_child(tr)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.button_down.connect(func(): tr.modulate = Color(0.82, 0.82, 0.82))
+	b.button_up.connect(func(): tr.modulate = Color.WHITE)
+	var fs := 20
+	var room := b.custom_minimum_size.x * 0.66
+	while fs > 12 and F_HEAD_S != null and F_HEAD_S.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
 	b.add_theme_font_override("font", F_HEAD_S)
-	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_font_size_override("font_size", fs)
 	b.set_meta("hs", true)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(k, Color("#3a1606") if next else Color("#f3e6c4"))
-	b.custom_minimum_size = Vector2(maxf(150.0, 40.0 + 11.0 * text.length()), h)
 	b.pressed.connect(_on_btn.bind(cb))
 	return b
 
@@ -3418,7 +3423,25 @@ func _pick_card(sz: Vector2, pic: Texture2D, fig: Control, name: String, civ: St
 		card.scale = Vector2(1.06, 1.06)
 		card.z_index = 1
 	var frame_art := _pick_art("pick_card_frame_on" if on else "pick_card_frame")
+	if frame_art == null and on:
+		frame_art = _pick_art("pick_card_frame")
 	var r := int(sz.x * 0.5)
+	if frame_art != null and on:
+		# a gold glow behind the chosen card (until a lit frame picture exists)
+		var gl0 := Panel.new()
+		gl0.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var gs := StyleBoxFlat.new()
+		gs.bg_color = Color(1.0, 0.85, 0.4, 0.12)
+		gs.corner_radius_top_left = r
+		gs.corner_radius_top_right = r
+		gs.corner_radius_bottom_left = 8
+		gs.corner_radius_bottom_right = 8
+		gs.shadow_color = Color(1.0, 0.8, 0.3, 0.7)
+		gs.shadow_size = 16
+		gs.anti_aliasing = true
+		gl0.add_theme_stylebox_override("panel", gs)
+		card.add_child(gl0)
+		gl0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if frame_art == null:
 		# the card's dark body with its arch (the name plate shows through below the picture)
 		var body := Panel.new()
