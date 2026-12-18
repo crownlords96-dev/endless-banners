@@ -1428,7 +1428,7 @@ func render_hud() -> void:
 		lvl_l.add_theme_color_override("font_color", Color.WHITE)
 		lvl_l.set_meta("hs", true)
 		lvl_l.add_theme_color_override("font_outline_color", Color("#0d1a3a"))
-		lvl_l.add_theme_constant_override("outline_size", 2)
+		lvl_l.add_theme_constant_override("outline_size", 1 if lv_key == "level" else 2)
 		lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lvl_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		# the number sits exactly on each badge's blue plate (measured from the pictures)
@@ -1572,7 +1572,7 @@ func _pill_icon(icon: String, text: String, col: Color) -> Control:
 
 ## Top-bar pills wearing Yahya's Gemini picture (icon + empty plate): [left, right] of the plate.
 # blue plate of each level badge as [left, top, right, bottom] fractions of the picture
-const LV_PLATE := {"level": [0.33, 0.34, 0.65, 0.64], "level_10": [0.28, 0.33, 0.72, 0.61], "level_100": [0.35, 0.5, 0.64, 0.65]}
+const LV_PLATE := {"level": [0.36, 0.37, 0.62, 0.61], "level_10": [0.28, 0.33, 0.72, 0.61], "level_100": [0.35, 0.5, 0.64, 0.65]}
 const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
 const TOP_H := 36.0
 
