@@ -7,7 +7,8 @@ extends Control
 ## its panel beside the list. Logic: scripts/commanders.gd (Cmdrs).
 ## Art (Yahya's Gemini, prompts crown96-commanders/COMMANDER_PAGE_GEMINI_PROMPTS.md):
 ## assets/art/commanders/ bg.jpg, card_<0-4>.png, slot_<slot>.png, skill_active.png,
-## skill_passive.png, skill_special.png, skill_lock.png, xp_frame.png, xp_fill.png,
+## skill_passive.png, skill_special.png, skill_lock.png, skill_badge.png, xp_frame.png, xp_fill.png,
+## btn_plus.png, btn_up.png, btn_up_off.png, btn_skills(_pressed).png, btn_gear.png,
 ## btn_plus.png, btn_up.png, icon_<cmdr>_<slot>.png, skill_<cmdr>_<0-6>.png.
 ## Missing art falls back to drawn frames; gear icons are cut from the commander's rig.
 
@@ -59,6 +60,22 @@ func _ready() -> void:
 	refresh()
 
 # ---------------- helpers ----------------
+## Picture button from ART (null when the picture is missing, so the caller falls back to a text button).
+func _tbtn(normal: String, pressed: String, cb: Callable, h: float) -> TextureButton:
+	var t := _tex(ART + normal)
+	if t == null:
+		return null
+	var b := TextureButton.new()
+	b.texture_normal = t
+	var pt := _tex(ART + pressed) if pressed != "" else null
+	b.texture_pressed = pt if pt else t
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	b.custom_minimum_size = Vector2(h * t.get_width() / float(t.get_height()), h)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(cb)
+	return b
+
 func _tex(p: String) -> Texture2D:
 	return load(p) if ResourceLoader.exists(p) else null
 
@@ -418,9 +435,15 @@ func _fill_right() -> void:
 	sr.add_child(_stars(int(c["st"]), 18))
 	var cost := Cmdrs.star_cost(id)
 	if cost > 0:
-		var up := _btn("Unlock" if not owned else "Star up", func(): _star_up(id), "gold" if Cmdrs.can_star(id) else "alt")
-		up.custom_minimum_size = Vector2(96, 32)
-		sr.add_child(up)
+		var can := Cmdrs.can_star(id)
+		var upi: TextureButton = _tbtn("btn_up.png" if can else "btn_up_off.png", "", func(): _star_up(id), 30) if owned else null
+		if upi:
+			upi.tooltip_text = "Star up"
+			sr.add_child(upi)
+		else:
+			var up := _btn("Unlock" if not owned else "Star up", func(): _star_up(id), "gold" if can else "alt")
+			up.custom_minimum_size = Vector2(96, 32)
+			sr.add_child(up)
 	right.add_child(sr)
 	if cost > 0:
 		right.add_child(_lbl("Statues %d / %d" % [Cmdrs.shards(id), cost], 13, INK if Cmdrs.can_star(id) else DIM, false))
@@ -435,9 +458,13 @@ func _fill_right() -> void:
 	var br := HBoxContainer.new()
 	br.add_theme_constant_override("separation", 6)
 	br.add_child(_xp_bar(id))
-	var plus := _btn("+", func(): _books_panel(id), "grn")
-	plus.custom_minimum_size = Vector2(36, 28)
+	var plus: BaseButton = _tbtn("btn_plus.png", "", func(): _books_panel(id), 30)
+	if plus == null:
+		plus = _btn("+", func(): _books_panel(id), "grn")
+		plus.custom_minimum_size = Vector2(36, 28)
 	plus.disabled = int(c["lvl"]) >= Cmdrs.MAX_LVL
+	if plus.disabled:
+		plus.modulate = Color(0.5, 0.5, 0.5)
 	br.add_child(plus)
 	right.add_child(br)
 	if id == Cmdrs.main_id():
@@ -447,7 +474,13 @@ func _fill_right() -> void:
 		lead.custom_minimum_size = Vector2(90, 30)
 		right.add_child(lead)
 	# gear: 2 rows of 4
-	right.add_child(_lbl("Equipment", 17, GOLD))
+	var eh := HBoxContainer.new()
+	eh.add_theme_constant_override("separation", 6)
+	var gi := _tex(ART + "btn_gear.png")
+	if gi:
+		eh.add_child(_pic(gi, Vector2(26, 26)))
+	eh.add_child(_lbl("Equipment", 17, GOLD))
+	right.add_child(eh)
 	var gg := GridContainer.new()
 	gg.columns = 4
 	gg.add_theme_constant_override("h_separation", 6)
@@ -461,9 +494,20 @@ func _fill_right() -> void:
 	var stl := _lbl("Skills  (%d active + %d passive)" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE], 17, GOLD)
 	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(stl)
-	var tb := _btn("Talents" + (" (%d)" % Cmdrs.tal_free(id) if Cmdrs.tal_free(id) > 0 else ""), func(): _talents(id), "grn" if Cmdrs.tal_free(id) > 0 else "alt")
-	tb.custom_minimum_size = Vector2(96, 30)
-	sh.add_child(tb)
+	var free := Cmdrs.tal_free(id)
+	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
+	if tm:
+		sh.add_child(_lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false))
+		if free > 0:
+			var nb := _lbl(str(free), 12, Color.WHITE)
+			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
+			nb.position = Vector2(26, -4)
+			tm.add_child(nb)
+		sh.add_child(tm)
+	else:
+		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
+		tb.custom_minimum_size = Vector2(96, 30)
+		sh.add_child(tb)
 	right.add_child(sh)
 	var sk := HFlowContainer.new()
 	sk.add_theme_constant_override("h_separation", 5)
@@ -472,10 +516,16 @@ func _fill_right() -> void:
 		sk.add_child(_skill(id, i))
 	right.add_child(sk)
 
+## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
+## Hole: x from 3.3% of the width in from the left, 4.2% in from the right; y 38%..75% of the height.
+const XP_LCAP := 0.16
+const XP_RCAP := 0.07
+const XP_HOLE := Rect2(0.033, 0.38, 0.042, 0.37)
+
 func _xp_bar(id: String) -> Control:
 	var c := Cmdrs.get_c(id)
 	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(0, 26)
+	bar.custom_minimum_size = Vector2(0, 34 if _tex(ART + "xp_frame.png") else 26)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var need := Cmdrs.xp_need(int(c["lvl"]))
@@ -484,21 +534,35 @@ func _xp_bar(id: String) -> Control:
 	var fi := _tex(ART + "xp_fill.png")
 	bar.draw.connect(func():
 		var r := Rect2(Vector2.ZERO, bar.size)
+		var inner := r.grow(-4)
 		if fr != null:
-			bar.draw_texture_rect(fr, r, false)
+			# 3-slice: the crowned left cap and the right cap keep their shape, the middle stretches
+			var tw := float(fr.get_width())
+			var th := float(fr.get_height())
+			var s := r.size.y / th
+			var lc := XP_LCAP * tw
+			var rc := XP_RCAP * tw
+			bar.draw_texture_rect_region(fr, Rect2(0, 0, lc * s, r.size.y), Rect2(0, 0, lc, th))
+			bar.draw_texture_rect_region(fr, Rect2(lc * s, 0, r.size.x - (lc + rc) * s, r.size.y), Rect2(lc, 0, tw - lc - rc, th))
+			bar.draw_texture_rect_region(fr, Rect2(r.size.x - rc * s, 0, rc * s, r.size.y), Rect2(tw - rc, 0, rc, th))
+			inner = Rect2(XP_HOLE.position.x * tw * s, XP_HOLE.position.y * r.size.y,
+				r.size.x - (XP_HOLE.position.x + XP_HOLE.size.x) * tw * s, XP_HOLE.size.y * r.size.y)
 		else:
 			bar.draw_rect(r, Color("#1a1210"))
 			bar.draw_rect(r, Color("#c98a1e"), false, 2.0)
-		var inner := r.grow(-4)
 		inner.size.x *= k
 		if fi != null:
-			bar.draw_texture_rect(fi, inner, false)
+			bar.draw_texture_rect_region(fi, inner, Rect2(0, 0, fi.get_width() * k, fi.get_height()))
 		else:
 			bar.draw_rect(inner, Color("#f2a21e")))
 	var t := _lbl("MAX" if int(c["lvl"]) >= Cmdrs.MAX_LVL else "%s / %s" % [_num(int(c["xp"])), _num(need)], 13, INK)
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if fr != null:
+		t.offset_top = 6
+		t.add_theme_constant_override("outline_size", 4)
+		t.add_theme_color_override("font_outline_color", Color.BLACK)
 	bar.add_child(t)
 	return bar
 
@@ -528,7 +592,7 @@ func _slot(id: String, g: Dictionary) -> Control:
 	var gd := Cmdrs.gear(id, slot)
 	var cell := PanelContainer.new()
 	var st := _tex(ART + "slot_%s.png" % slot)
-	if st != null and not GEAR_CUT.has(slot):
+	if st != null:
 		cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
 		cell.add_theme_stylebox_override("panel", _box(Color("#1d2a3d"), Color("#c9a24a"), 4, 2))
@@ -538,11 +602,20 @@ func _slot(id: String, g: Dictionary) -> Control:
 	var o := Control.new()
 	o.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(o)
-	if ic != null:
-		var pr := _pic(ic, Vector2(48, 48))
+	if st != null:
+		var bgp := _pic(st, Vector2(56, 56))
+		bgp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		o.add_child(bgp)
+	if ic != null and ic != st:
+		var pr := _pic(ic, Vector2(40, 40))
 		pr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var pad := 9 if st != null else 4
+		pr.offset_left = pad
+		pr.offset_top = pad
+		pr.offset_right = -pad
+		pr.offset_bottom = -pad
 		o.add_child(pr)
-	else:
+	elif ic == null:
 		var t := _lbl(String(g["n"]).split(" ")[0], 11, DIM, false)
 		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -570,10 +643,13 @@ func _skill(id: String, i: int) -> Control:
 	cell.draw.connect(func():
 		var c := Vector2(sz * 0.5, sz * 0.5)
 		var r := sz * 0.5 - 2.0
+		if frame != null and open:
+			cell.draw_circle(c, r * 0.8, Color("#1b1712"))
 		if art != null and open:
 			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), false)
 		if frame != null:
-			cell.draw_texture_rect(frame, Rect2(Vector2.ZERO, Vector2(sz, sz)), false)
+			var fs := Vector2(frame.get_size()) * (sz / maxf(frame.get_width(), frame.get_height()))
+			cell.draw_texture_rect(frame, Rect2(c - fs * 0.5, fs), false)
 		else:
 			cell.draw_circle(c, r, Color("#22180f") if open else Color("#2b2b2e"))
 			var ring := (Color("#f2b03a") if act else Color("#7fb6e8")) if open else Color("#6d6d72")
@@ -589,8 +665,20 @@ func _skill(id: String, i: int) -> Control:
 		t.position = Vector2(sz * 0.5 - 6, sz * 0.5 - 13)
 		cell.add_child(t)
 	if open:
+		var badge := _tex(ART + "skill_badge.png")
 		var rk := _lbl("%d" % Cmdrs.rank(id, i), 12, INK)
-		rk.position = Vector2(sz * 0.5 - 4, sz - 2)
+		if badge != null:
+			var bp := _pic(badge, Vector2(18, 18))
+			bp.position = Vector2(sz * 0.5 - 9, sz - 6)
+			bp.size = Vector2(18, 18)
+			cell.add_child(bp)
+			rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			rk.position = bp.position
+			rk.size = bp.size
+			rk.custom_minimum_size = bp.size
+		else:
+			rk.position = Vector2(sz * 0.5 - 4, sz - 2)
 		cell.add_child(rk)
 	_tap(cell, func(): _skill_panel(id, i))
 	return cell
