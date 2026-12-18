@@ -42,6 +42,12 @@ var ctrl_pad: Node2D = null
 var win: PanelContainer
 var win_box: VBoxContainer
 var scroll: ScrollContainer
+# full-screen lobby pages (PageShell, Yahya Dec 16): backdrop, top bar, window margins
+var win_margin: MarginContainer
+var page_layer: Control = null
+var page_bar: Control = null
+var page_on := false
+var overlay_mat: Material = null
 
 var view := "title"
 var panel := ""
@@ -799,6 +805,7 @@ func _build_ui() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.gui_input.connect(_on_overlay_input)
 	overlay.material = _blur_material()
+	overlay_mat = overlay.material
 	ButtonFx.modal = overlay
 	root.add_child(overlay)
 	var om := MarginContainer.new()
@@ -807,6 +814,7 @@ func _build_ui() -> void:
 		om.add_theme_constant_override("margin_" + s, 12)
 	om.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(om)
+	win_margin = om
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	om.add_child(scroll)
@@ -837,6 +845,8 @@ func _on_resize() -> void:
 		_refresh_panel()
 
 func _on_overlay_input(ev: InputEvent) -> void:
+	if page_on:
+		return  # a full page closes with its back button, not a tap beside it
 	if ev is InputEventMouseButton and ev.pressed and view == "hub" and panel in ["bag", "hero", "smith", "shop", "board", "dummy", "help", "skills", "quests", "arena", "map", "wardrobe", "style_shop", "treasury"] + SOCIAL_PANELS:
 		close_win()
 
@@ -1975,6 +1985,8 @@ func begin_win(wide := false) -> void:
 	overlay.color = Color(0.2, 0.21, 0.24, 0.32 if on_title else 0.5)
 	win.add_theme_stylebox_override("panel", _brown_win() if panel == "create" else Frames.window())
 	win.custom_minimum_size.x = minf(980.0 if wide else 640.0, vw() - 24.0)
+	win.custom_minimum_size.y = 0
+	_page_shell_apply()
 	overlay.visible = true
 	scroll.scroll_vertical = 0
 	render_all()
@@ -2001,6 +2013,128 @@ func _brown_win() -> StyleBoxFlat:
 		_brown_sb.shadow_offset = Vector2(0, 4)
 	return _brown_sb
 
+# ---------- full-screen lobby pages (PageShell, Yahya Dec 16) ----------
+## Lobby windows listed in PageShell.PAGES fill the whole screen: their own
+## backdrop, a top bar (back, page name, gold and gems) and the window under it.
+func _page_shell_apply() -> void:
+	if not (view == "hub" and Data.S != null and PageShell.is_page(panel)):
+		_page_shell_off()
+		return
+	page_on = true
+	overlay.material = null
+	overlay.color = Color("#140b05")
+	var top := PageShell.BAR_H + 4
+	win_margin.add_theme_constant_override("margin_top", top)
+	win_margin.add_theme_constant_override("margin_left", 8)
+	win_margin.add_theme_constant_override("margin_right", 8)
+	win_margin.add_theme_constant_override("margin_bottom", 6)
+	win.custom_minimum_size = Vector2(vw() - 16.0, vh() - top - 6.0)
+	# the backdrop (rebuilt only when the page or its picture changes)
+	var bgp := PageShell.bg_of(panel)
+	var key := bgp if bgp != "" else "city:" + String(Data.S.get("civ", "arabia"))
+	if page_layer == null or String(page_layer.get_meta("key", "")) != key:
+		if page_layer != null:
+			page_layer.queue_free()
+		page_layer = _page_backdrop(bgp)
+		page_layer.set_meta("key", key)
+		overlay.add_child(page_layer)
+		overlay.move_child(page_layer, 0)
+	# the top bar is rebuilt each time (gold and gems change)
+	if page_bar != null:
+		page_bar.queue_free()
+	page_bar = _page_top_bar()
+	overlay.add_child(page_bar)
+
+func _page_shell_off() -> void:
+	if not page_on:
+		return
+	page_on = false
+	overlay.material = overlay_mat
+	for s in ["left", "right", "top", "bottom"]:
+		win_margin.add_theme_constant_override("margin_" + s, 12)
+	win.custom_minimum_size.y = 0
+	if page_layer != null:
+		page_layer.queue_free()
+		page_layer = null
+	if page_bar != null:
+		page_bar.queue_free()
+		page_bar = null
+
+## The page's picture filling the screen; without one, the lobby city darkened.
+func _page_backdrop(path: String) -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var own := path != ""
+	if not own:
+		path = "res://assets/art/civs/city_%s.jpg" % String(Data.S.get("civ", "arabia"))
+		if not ResourceLoader.exists(path):
+			path = "res://assets/art/civs/city_arabia.jpg"
+	var bg := TextureRect.new()
+	bg.texture = tex(path)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.08, 0.045, 0.02, 0.25 if own else 0.62)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(shade)
+	return c
+
+## Back button on the left, the page name, gold and gems on the right.
+func _page_top_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.name = "PageBar"
+	bar.anchor_right = 1.0
+	bar.offset_bottom = PageShell.BAR_H
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color("#2a1608e0")
+	bs.border_color = Color("#c9973c")
+	bs.border_width_bottom = 2
+	bs.content_margin_left = 6
+	bs.content_margin_right = 8
+	bs.content_margin_top = 3
+	bs.content_margin_bottom = 3
+	bs.shadow_color = Color(0.05, 0.02, 0.0, 0.5)
+	bs.shadow_size = 6
+	bar.add_theme_stylebox_override("panel", bs)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	bar.add_child(h)
+	var back := Button.new()
+	back.name = "PageBack"
+	back.icon = tex("res://assets/icons/ui_back.png")
+	back.expand_icon = true
+	back.custom_minimum_size = Vector2(40, 38)
+	back.tooltip_text = "Back"
+	var bst := sb("#3d2412", "#c9973c", 2, 8)
+	for k in ["normal", "hover", "pressed", "focus"]:
+		back.add_theme_stylebox_override(k, bst)
+	ButtonFx.style(back, "squash")
+	back.pressed.connect(_on_btn.bind(_page_back))
+	h.add_child(back)
+	var t := lbl(PageShell.title_of(panel), 24, Color("#ffe7a8"), F_HEAD_B, false)
+	t.add_theme_color_override("font_outline_color", Color("#1e0f05"))
+	t.add_theme_constant_override("outline_size", 5)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(t)
+	var S = Data.S
+	h.add_child(_res_pill("res://assets/icons/gold.png", _short(int(S["gold"])), GOLD, _open_shop))
+	h.add_child(_res_pill(Store.GEM_ICON, _short(Store.gems()), Color("#ffb3c4"), _open_gems))
+	return bar
+
+func _page_back() -> void:
+	var f := PageShell.back_of(panel)
+	if f != "" and has_method(f):
+		call(f)
+	else:
+		close_win()
+
 func _relayout_win() -> void:
 	var vc := win.get_parent() as Control
 	var c := vc.get_parent() as Control
@@ -2026,6 +2160,7 @@ func close_win() -> void:
 	_map_screen_off()
 	_arena_win_off()
 	overlay.visible = false
+	_page_shell_off()
 	if panel in SOCIAL_PANELS:
 		social.closed()
 	if view == "title":
@@ -9379,8 +9514,16 @@ func _ui_try(args: PackedStringArray) -> void:
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+	# a full lobby page: -- --ui-try page=v_hero shot
+	var pg := ""
+	for a in args:
+		if String(a).begins_with("page="):
+			pg = String(a).substr(5)
+	if pg != "" and has_method(pg):
+		call(pg)
+		await get_tree().create_timer(0.8).timeout
 	if "shot" in args:
-		await _shot("ui_try_" + ("settings" if "settings" in args else "lobby"), true)
+		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
 		get_tree().quit()
 
 ## Every store button and tag, numbered with its size, for art swaps
