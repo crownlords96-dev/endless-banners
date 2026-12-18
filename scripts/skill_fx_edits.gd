@@ -445,6 +445,86 @@ const F := {
 			"rep": false
 		}
 	},
+	"foe_master_wenwu": {
+		"crescent_tide": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		},
+		"rising_fang": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		},
+		"heaven_splitter": {
+			"cast": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_slash.png",
+				"n": 8,
+				"fps": 16,
+				"size": 60.0,
+				"x": 10.0,
+				"y": 0.0
+			},
+			"hit": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_burst.png",
+				"n": 8,
+				"fps": 16,
+				"size": 52.0,
+				"x": 0.0,
+				"y": 0.0
+			},
+			"aura": {
+				"p": "res://assets/art/fx/chars/foe_master_wenwu/ink_mist.png",
+				"n": 8,
+				"fps": 16,
+				"size": 36.0,
+				"x": 0.0,
+				"y": 12.0
+			}
+		}
+	},
 	"foe_kazenori": {
 		"strike": {
 			"cast": {

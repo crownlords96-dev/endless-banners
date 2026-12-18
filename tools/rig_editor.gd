@@ -1049,14 +1049,14 @@ func _show_game() -> void:
 func _set_game() -> void:
 	if not tw.has(rid):
 		tw[rid] = {}
-	# keep what isn't on this form (a commander's name, title and story)
-	var old: Dictionary = tw[rid].get("_game", {})
-	tw[rid]["_game"] = {"role": ["off", "enemy", "hero"][role_pick.selected], "cls": Data.ORDER[cls_pick.selected]}
-	for k in old:
-		if not k in ["role", "cls", "civ"]:
-			tw[rid]["_game"][k] = old[k]
+	# other fields (name "n", title "t", story "story") are kept
+	var g: Dictionary = tw[rid].get("_game", {}).duplicate()
+	g["role"] = ["off", "enemy", "hero"][role_pick.selected]
+	g["cls"] = Data.ORDER[cls_pick.selected]
+	g.erase("civ")
 	if civ_pick.selected > 0:
-		tw[rid]["_game"]["civ"] = civs()[civ_pick.selected - 1]["id"]
+		g["civ"] = civs()[civ_pick.selected - 1]["id"]
+	tw[rid]["_game"] = g
 	dirty = true
 	_info()
 

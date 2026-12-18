@@ -2602,6 +2602,12 @@ func _cr_cmdr() -> void:
 	var nm := lbl(String(cur["n"]).to_upper(), 16, GOLD, F_HEAD_B, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(nm)
+	# a drawn commander's title (RigTweaks "_game" "t"), e.g. "The Unseen Tide"
+	var ttl := String(RigTweaks.T.get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+	if ttl != "":
+		var tl := lbl(ttl, 11, DIM, F_BODY, false)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		left.add_child(tl)
 	left.add_child(_stat_chip("skill", "Class: [color=#f2b03a]%s[/color]" % Data.CL[cur["cls"]]["n"]))
 	side.add_child(left)
 	var grid := GridContainer.new()
