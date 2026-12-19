@@ -42,7 +42,7 @@ const V := {
 				"t": "Mercy for the fallen. Steel for the proud."
 			},
 			"ult": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_saladin/ult.mp3",
 				"t": "By the sword of Hattin!"
 			}
 		}
