@@ -27,8 +27,13 @@ extends RefCounted
 ## Every weapon has its own moves: the blue water and lightning moves are for the
 ## sword (Knight, Infantry). Spear, bow and hammer moves come from their own sheets.
 
+## Yahya, Dec 19: the six tree moves sit in the commander's skill slots 2-7
+## (Cmdrs.move_at). A slot opens with the commander's stars and the move is then
+## rank 1; ranks 2-5 cost gold commander heads (Cmdrs.rank_up). Their ranks are the
+## leading commander's. Store moves keep their own rank (bought = 1, heads after).
+## The Jump is a fixed battle button, free from player level JUMP_LVL.
 const TIER_LVL := [3, 12, 25]
-const MAX_RANK := 3
+const MAX_RANK := 5
 const RANK_BONUS := 0.2   # +20% power per rank after the first
 
 # Store moves: bought in the Store (product id "pid", kept in Data.S["owned"]),
@@ -68,17 +73,10 @@ static func has_jump() -> bool:
 	return jump_cls(String(Data.S["cls"])) and rank("jump") > 0
 
 static func can_learn_jump() -> bool:
-	if Data.S == null or not jump_cls(String(Data.S["cls"])):
-		return false
-	return int(Data.S["lvl"]) >= JUMP_LVL and Meta.points_free() > 0 and rank("jump") < MAX_RANK
+	return false  # the Jump comes free at JUMP_LVL (Yahya, Dec 19)
 
 static func learn_jump() -> void:
-	if not can_learn_jump():
-		return
-	var sk: Dictionary = Data.S.get("sk", {})
-	sk["m:jump"] = int(sk.get("m:jump", 0)) + 1
-	Data.S["sk"] = sk
-	Data.save_game()
+	pass
 
 ## Damage multiplier of the air attack at the current rank.
 static func jump_mult(cls: String) -> float:
@@ -196,6 +194,29 @@ const TRAITS := {
 
 static func tree(cls: String) -> Array:
 	return TREES.get(cls, [])
+
+## The moves of the commander skill slots 2-7, in tier order: the leading
+## commander uses the active tree (a worn champion's), others their weapon's.
+static func slot_moves(leading: bool, cls: String) -> Array:
+	var src: Array = (CHAMP_TREES[champ()] if leading and champ() != "" else tree(cls))
+	var out: Array = src.filter(func(m): return not m.get("shop", false))
+	out.sort_custom(func(a, b): return int(a["tier"]) < int(b["tier"]))
+	return out.slice(0, 6)
+
+## Commander skill slot (1-6) of an active tree move, 0 when not a slot move.
+static func slot_of(id: String) -> int:
+	var ms := slot_moves(true, String(Data.S["cls"]) if Data.S != null else "knight")
+	for i in ms.size():
+		if String(ms[i]["id"]) == id:
+			return i + 1
+	return 0
+
+## Heads for the next rank of a store move (same price list as the commander skills).
+static func shop_rank_cost(id: String) -> int:
+	var r := rank(id)
+	if r <= 0 or r >= MAX_RANK:
+		return 0
+	return int(Cmdrs.RANK_COST[r - 1])
 
 ## The champion whose tree is active ("" = the class tree).
 static func champ() -> String:
@@ -316,35 +337,43 @@ static func prune() -> void:
 static func rank(id: String) -> int:
 	if Data.S == null:
 		return 0
+	if id == JUMP["id"]:
+		return clampi(int(Data.S.get("sk", {}).get("m:jump", 0)), 1 if int(Data.S["lvl"]) >= JUMP_LVL else 0, MAX_RANK)
+	var sl := slot_of(id)
+	if sl > 0:
+		return Cmdrs.rank(Cmdrs.main_id(), sl)
 	var r := int(Data.S.get("sk", {}).get("m:" + id, 0))
 	if owns(id):
 		r += 1  # a bought store move starts at rank 1
 	return mini(r, MAX_RANK)
 
+## A tier is open when one of its moves' commander slots is open.
 static func tier_open(tier: int) -> bool:
-	if int(Data.S["lvl"]) < int(TIER_LVL[tier]):
-		return false
-	if tier == 0:
-		return true
 	for m in active_tree():
-		if int(m["tier"]) == tier - 1 and rank(m["id"]) > 0:
+		if int(m["tier"]) == tier and rank(m["id"]) > 0:
 			return true
 	return false
 
 static func can_learn(id: String) -> bool:
 	var m := find(id)
-	if m.is_empty() or not in_active(id) or Meta.points_free() <= 0 or rank(id) >= MAX_RANK:
+	if m.is_empty() or not in_active(id) or rank(id) <= 0 or rank(id) >= MAX_RANK:
 		return false
-	if m.get("shop", false):
-		return owns(id)
-	return tier_open(int(m["tier"]))
+	var sl := slot_of(id)
+	var cost := Cmdrs.rank_cost(Cmdrs.main_id(), sl) if sl > 0 else shop_rank_cost(id)
+	return cost > 0 and Cmdrs.heads() >= cost
 
+## Upgrade a move one rank with gold heads (it must be open first).
 static func learn(id: String) -> void:
 	if not can_learn(id):
 		return
-	var sk: Dictionary = Data.S.get("sk", {})
-	sk["m:" + id] = int(sk.get("m:" + id, 0)) + 1
-	Data.S["sk"] = sk
+	var sl := slot_of(id)
+	if sl > 0:
+		Cmdrs.rank_up(Cmdrs.main_id(), sl)
+	else:
+		var sk: Dictionary = Data.S.get("sk", {})
+		Data.S["cm_heads"] = Cmdrs.heads() - shop_rank_cost(id)
+		sk["m:" + id] = int(sk.get("m:" + id, 0)) + 1
+		Data.S["sk"] = sk
 	# the first moves learned go straight into empty buttons
 	var eq := equipped()
 	if not eq.has(id):
@@ -354,6 +383,22 @@ static func learn(id: String) -> void:
 				break
 		_store(eq)
 	Data.save_game()
+
+## Put open moves into empty battle buttons (after a star opens a commander slot).
+static func fill_buttons() -> void:
+	if Data.S == null:
+		return
+	var eq := equipped()
+	if not eq.has(""):
+		return
+	for m in slot_moves(true, String(Data.S["cls"])):
+		var id := String(m["id"])
+		if rank(id) > 0 and not eq.has(id):
+			var e := eq.find("")
+			if e < 0:
+				break
+			eq[e] = id
+	_store(eq)
 
 ## Save the two move buttons where the active tree keeps them.
 static func _store(eq: Array) -> void:

@@ -467,6 +467,9 @@ func hexs(c: Color) -> String:
 	return "#" + c.to_html(false)
 
 func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button:
+	if kind == "upgrade":
+		# Yahya's gold Upgrade plate (Moves list art) for every upgrade button
+		return _mv_plate(text, cb, "upgrade", disabled, Color("#1a120a"))
 	var b := Button.new()
 	b.text = text.to_upper()
 	b.custom_minimum_size = Vector2(0, 46)
@@ -1312,7 +1315,7 @@ func _lobby_menu() -> Control:
 		var label := String(it[1])
 		var badge := false
 		match label:
-			"Hero": badge = Meta.points_free() > 0
+			"Hero": badge = false
 			"Smith": badge = _smith_alert()
 			"Skills": badge = Meta.points_free() > 0
 			"Armory": badge = Data.sig_id() == ""
@@ -1467,8 +1470,6 @@ func render_hud() -> void:
 		av.add_child(fo)
 	av.pressed.connect(_on_btn.bind(v_hero))
 	ButtonFx.style(av, "flash")
-	if Meta.points_free() > 0:
-		_badge(av)
 	ch.add_child(av)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 3)
@@ -4436,12 +4437,12 @@ func v_hero() -> void:
 	_hero_commander()
 	_hero_progression()
 	_hero_sword()
-	var fp := Meta.points_free()
 	var r := GridContainer.new()
 	r.columns = 2
 	r.add_theme_constant_override("h_separation", 8)
 	r.add_theme_constant_override("v_separation", 8)
-	for it in [["Skills" + (" (%d)" % fp if fp > 0 else ""), v_skills, "grn" if fp > 0 else "alt"], ["Edit profile", v_profile, "alt"],
+	# Yahya, Dec 19: no Skills button here any more (skills live on the commander page)
+	for it in [["Edit profile", v_profile, "alt"],
 			["Wardrobe", v_wardrobe, "alt"], ["Victory poses", v_poses, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
 		var b := btn(String(it[0]), it[1], String(it[2]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5716,7 +5717,13 @@ func _combine(g: String) -> void:
 	v_smith()
 
 # ---------- skills ----------
+## Yahya, Dec 19: the old skills page (skill web + moves list) is merged into the
+## commander page: moves are its skill circles, the web is in its talent tree.
 func v_skills() -> void:
+	v_commanders()
+
+## The old skills page, kept for reference only (no button opens it any more).
+func _v_skills_old() -> void:
 	panel = "skills"
 	begin_win(true)
 	add(_skills_banner())
@@ -11840,8 +11847,7 @@ func _move_frames() -> void:
 			Treasury.wear_leader(champ_id)
 			Look.clear_cache()
 			render_all()
-		for m in Moves.active_tree():
-			Moves.learn(String(m["id"]))
+		_test_open_moves()
 		close_win()
 		for m in Moves.active_tree():
 			if only_mv != "" and String(m["id"]) != only_mv:
@@ -12624,51 +12630,46 @@ func _autotest(shots: bool) -> void:
 	# skills, daily quests, login reward
 	var hp0: int = Data.stats()["hp"]
 	var sk0: Dictionary = Data.S.get("sk", {})
-	sk0["0_1"] = 1   # an old grid rank comes back as a free point
+	sk0["0_1"] = 1   # an old grid rank is dropped
 	Data.S["sk"] = sk0
 	SkillWeb.migrate()
-	# rows cost 1, 2, 3, 4 points a rank: might 1 + ironskin 2 + vigor 3 + 3 + sig 1 = 10
-	Data.S["lvl"] = Meta.points_spent() + 11
-	for id in ["might", "ironskin", "vigor", "vigor", "sig"]:
+	# the old skill web lives in the commander talent tree now (Yahya, Dec 19):
+	# one commander-level point a rank, rows open by points spent in the branch
+	var me := Cmdrs.main_id()
+	var mcd := Cmdrs.get_c(me)
+	var keep_cl := int(mcd["lvl"])
+	mcd["lvl"] = Cmdrs.tal_spent(me) + 6
+	var atk0: int = Data.stats()["atk"]
+	for id in ["might", "might", "mend", "sig", "sig"]:
 		SkillWeb.learn(id)
-	if SkillWeb.cost("fury") != 4 or SkillWeb.cost("sig2") != 3 or SkillWeb.cost("swift") != 2:
-		push_error("skill web row costs wrong")
-	if SkillWeb.rank("vigor") != 2 or SkillWeb.can_learn("might") or Data.stats()["hp"] <= hp0 or Meta.points_free() != 0:
-		push_error("skill tree bonuses not applied")
-	Data.S["lvl"] = int(Data.S["lvl"]) + 1   # one more point: a row 1 rank fits, a row 2 rank does not
-	if not SkillWeb.can_learn("might") or SkillWeb.can_learn("ironskin"):
-		push_error("skill tree bonuses not applied")
-	var pv := SkillWeb.preview("vigor")
-	if pv.size() != 3 or int(pv[2]) <= int(pv[1]) or SkillWeb.rank("vigor") != 2:
-		push_error("skill preview wrong: %s" % str(pv))
-	# capstones: row 5 (5 points), locked until the row 4 node of their branch has a rank
-	for cid in ["warlord", "ascendant", "phoenix"]:
-		if SkillWeb.cost(cid) != 5 or SkillWeb.is_open(cid):
-			push_error("capstone %s cost/lock wrong" % cid)
-	var skc: Dictionary = Data.S["sk"]
+	if SkillWeb.rank("might") != 2 or SkillWeb.rank("sig") != 2 or Meta.points_free() != 0 or SkillWeb.can_learn("mend"):
+		push_error("merged skill web talents wrong: might %d sig %d free %d" % [SkillWeb.rank("might"), SkillWeb.rank("sig"), Meta.points_free()])
+	if Data.stats()["atk"] <= atk0:
+		push_error("Might talent does not add Attack")
+	if SkillWeb.is_open("warlord") or SkillWeb.is_open("phoenix"):
+		push_error("web capstones must wait for their branch rows")
+	var tlv: Dictionary = Cmdrs.tal_levels(me)
 	var b0: Dictionary = SkillWeb.bonuses()
 	var v0 := float(SkillWeb.strike()["v"])
-	skc["w:warlord"] = 1
-	skc["w:ascendant"] = 1
+	tlv["w_warlord"] = 1
+	tlv["w_ascendant"] = 1
 	var b1: Dictionary = SkillWeb.bonuses()
 	if float(b1.get("defp", 0.0)) - float(b0.get("defp", 0.0)) != 8.0 or float(b1.get("hpp", 0.0)) - float(b0.get("hpp", 0.0)) != 8.0:
 		push_error("Warlord bonuses wrong: %s" % str(b1))
 	if SkillWeb.cls() != "knight" and float(SkillWeb.strike()["v"]) <= v0:
 		push_error("Ascendant does not boost the class strike")
-	skc.erase("w:warlord")
-	skc.erase("w:ascendant")
+	tlv.erase("w_warlord")
+	tlv.erase("w_ascendant")
 	v_skills()
 	await _shot("14_skills", shots)
-	# the first skill reset is free, the next costs gold
-	var rs_sk: Dictionary = Data.S["sk"].duplicate()
-	var rs_gold := int(Data.S["gold"])
-	if not Meta.free_reset() or Meta.reset_cost() != 0:
-		push_error("first skill reset should be free")
-	Meta.reset_skills()
-	if int(Data.S["gold"]) != rs_gold or Meta.free_reset() or Meta.reset_cost() <= 0 or Meta.points_spent() != 0:
-		push_error("free skill reset wrong")
-	Data.S["sk"] = rs_sk
-	Data.S.erase("reset_used")
+	# the first talent reset is free (then a Skill Reset Book)
+	var fr0: bool = Meta.free_reset()
+	if fr0:
+		Meta.reset_skills()
+		if Meta.free_reset() or Meta.points_spent() != 0:
+			push_error("free talent reset wrong")
+		Cmdrs._tal(me)["free_reset"] = true
+	mcd["lvl"] = keep_cl
 	# a store move: owning it gives rank 1 free of skill points, a reset keeps it
 	var sm_sp := Meta.points_spent()
 	var sm_sword := String(Data.S["cls"]) in ["knight", "infantry"]
@@ -12857,8 +12858,13 @@ func _autotest(shots: bool) -> void:
 		push_error("spear heroes must have only their own moves: %s" % str(spear_ids))
 	var keep_cls := String(Data.S["cls"])
 	Data.S["cls"] = "infantry"
-	for mid in ["crescent_tide", "rising_fang", "riptide_spin", "heaven_splitter", "heaven_splitter"]:
-		Moves.learn(mid)
+	Moves._store(["", ""])
+	var inf_c := Cmdrs.get_c(Cmdrs.main_id())
+	inf_c["st"] = 1
+	if Moves.rank("crescent_tide") != 0 or Moves.can_learn("crescent_tide"):
+		push_error("moves must stay locked until the commander's stars open their slots")
+	_test_open_moves()
+	Moves.learn("heaven_splitter")
 	if Moves.rank("heaven_splitter") != 2 or Moves.equipped() != ["crescent_tide", "rising_fang"]:
 		push_error("move tree learn/auto-equip failed: %s" % str(Moves.equipped()))
 	if Moves.can_learn("storm_lance"):
@@ -12929,7 +12935,7 @@ func _autotest(shots: bool) -> void:
 	battle.vfx.fx.clear()
 	# spear move: Sunbolt Sweep (charge, sweep, drive) on a Spears hero
 	Data.S["cls"] = "spears"
-	Moves.learn("sunbolt_sweep")
+	_test_open_moves()
 	if Moves.rank("sunbolt_sweep") != 1 or not Moves.equipped().has("sunbolt_sweep"):
 		push_error("Sunbolt Sweep not learned/equipped: %s" % str(Moves.equipped()))
 	Data.S["loot"] = null   # spoils from the last test duel would block the new one
@@ -12950,7 +12956,6 @@ func _autotest(shots: bool) -> void:
 	if int(battle.e["hp"]) >= hp_sp:
 		push_error("Sunbolt Sweep did no damage")
 	# Cyclone Twirl: the spear spun in both hands, then the victory twirl
-	Moves.learn("cyclone_twirl")
 	if Moves.rank("cyclone_twirl") != 1 or not Moves.equipped().has("cyclone_twirl"):
 		push_error("Cyclone Twirl not learned/equipped: %s" % str(Moves.equipped()))
 	Data.S["loot"] = null   # spoils from the last test duel would block the new one
@@ -13250,6 +13255,27 @@ func _cmdr_page_test(shots: bool) -> void:
 	cmdr_screen._gear_panel(me, "sword")
 	await get_tree().create_timer(0.3).timeout
 	await _shot("34_cmdr_gear", shots)
+	# passives: level 10 opens the first, heads rank it up, the battle reads it
+	var lv0 := int(Cmdrs.get_c(me)["lvl"])
+	Cmdrs.get_c(me)["lvl"] = maxi(lv0, 30)
+	Cmdrs.add_heads(30)
+	var pk := Passives.kind(me, 0)
+	if not Passives.is_open(me, 0) or Passives.is_open(me, 2) or not Passives.rank_up(me, 0) or Passives.rank(me, 0) != 2:
+		push_error("commander passives: level 30 should open 2 passives and rank the first to 2")
+	if not is_equal_approx(float(Passives.battle().get(pk, 0.0)), Passives.value(pk, 2)):
+		push_error("commander passives: battle should get %s = %s" % [pk, Passives.value(pk, 2)])
+	# the Rig Editor's passive page cuts Yahya's 3-icon Gemini sheet (green background)
+	var src := ProjectSettings.globalize_path("res://tools/icon_src/passives/foe_osman.jpg")
+	if FileAccess.file_exists(src) and Passives.cut_sheet(Image.load_from_file(src)).size() != 3:
+		push_error("commander passives: the 3-icon sheet should cut into 3 icons")
+	cmdr_screen.refresh()
+	cmdr_screen._pas_panel(me, 0)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("36_cmdr_passive", shots)
+	Cmdrs.get_c(me)["sk"].erase("p0")
+	Cmdrs.get_c(me)["lvl"] = lv0
+	cmdr_screen.refresh()
+	var sp0 := Cmdrs.tal_spent(me)
 	for tid in ["a_edge", "a_edge", "a_edge", "a_eye", "a_hand"]:
 		Cmdrs.tal_up(me, tid)
 	cmdr_screen.tal_sel = "a_hand"
@@ -13257,8 +13283,8 @@ func _cmdr_page_test(shots: bool) -> void:
 	cmdr_screen._talents(me)
 	await get_tree().create_timer(0.3).timeout
 	await _shot("35_cmdr_talents", shots)
-	if Cmdrs.tal_spent(me) != 5:
-		push_error("commander talents: 5 points should be spent, got %d" % Cmdrs.tal_spent(me))
+	if Cmdrs.tal_spent(me) != sp0 + 5:
+		push_error("commander talents: 5 more points should be spent, got %d" % (Cmdrs.tal_spent(me) - sp0))
 	if int(Cmdrs.get_c(me)["lvl"]) < 2:
 		push_error("commander page: XP books did not level up")
 	cmdr_screen.closed.emit()
@@ -13294,7 +13320,8 @@ func _champ_test(shots: bool) -> void:
 		var first := String(tree0[0]["id"])
 		if Moves.champ() != lid or not Moves.CHAMP_TREES[lid].has(tree0[0]):
 			push_error("champion %s tree is not active" % lid)
-		Moves.learn(first)
+		Moves._store(["", ""])
+		_test_open_moves()
 		if Moves.rank(first) != 1 or Moves.equipped()[0] != first:
 			push_error("champion %s move not learned/equipped: %s" % [lid, str(Moves.equipped())])
 		if lid == "ashkar":
@@ -13548,19 +13575,19 @@ func _lv_milestone(from: int, to: int) -> int:
 		best = int(to / 25) * 25
 	return best
 
+## Tests: open every skill slot of the leading commander (6 stars) so its moves
+## can be used, with heads for upgrades; empty battle buttons get the first moves.
+func _test_open_moves() -> void:
+	Cmdrs.get_c(Cmdrs.main_id())["st"] = Cmdrs.MAX_STARS
+	Cmdrs.add_heads(500)
+	Moves.fill_buttons()
+
 ## What opens at level lv, as [icon path, title, line].
 func _lv_unlocks(lv: int) -> Array:
 	var out := []
-	for t in 3:
-		if int(Moves.TIER_LVL[t]) == lv and Moves.champ() == "" and not Moves.tree(String(Data.S["cls"])).is_empty():
-			var names := []
-			var icon := ""
-			for m in Moves.active_tree():
-				if int(m["tier"]) == t:
-					names.append(String(m["n"]))
-					if icon == "":
-						icon = "res://assets/art/moves/%s.png" % String(m["id"])
-			out.append([icon, "Tier %s moves" % ROMAN[t], " and ".join(names) + " can be learned now."])
+	# moves open with the commander's stars now (Yahya, Dec 19); the Jump comes with a level
+	if lv == Moves.JUMP_LVL and Moves.jump_cls(String(Data.S["cls"])):
+		out.append(["res://assets/art/moves/jump.png", "Jump", "The Jump button is yours: leap over blows and strike from the air."])
 	if lv == Data.SECOND_LVL:
 		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
 	return out
@@ -13643,8 +13670,8 @@ func v_levelup(lv: int, gained: int) -> void:
 	if String(wle.get("col", "")) != "":
 		wl.add_theme_color_override("font_color", Color(String(wle["col"])))
 	_pg_add(PL, "welcome", _pg_place(wl, wle))
-	# rewards: talent points, then whatever opens at this level
-	var rows := [["res://assets/art/skills/root.png", "+%d talent point%s" % [gained, "" if gained == 1 else "s"], "Spend them on the skill web: power, strikes or healing."]]
+	# whatever opens at this level (talent points come from commander levels now, Yahya Dec 19)
+	var rows := []
 	rows.append_array(_lv_unlocks(lv))
 	var rwe := PageCfg.part(PL, "rows")
 	for rw in rows:

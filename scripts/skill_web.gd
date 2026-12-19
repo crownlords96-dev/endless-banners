@@ -3,9 +3,10 @@ class_name SkillWeb
 ##   red    Power: attack, speed, defence, health and skill damage
 ##   yellow the class strike: an extra effect on the attack buttons, one per class
 ##   green  Healing
-## A node opens once a node it hangs from has a rank. Ranks are kept in
-## S.sk as "w:<id>". Each rank costs its row in points: row 1 (the roots) costs
-## 1 point, row 2 costs 2, and so on (Meta.points_free()).
+## Yahya, Dec 19: the web is merged into the commander talent tree. Its nodes are
+## talents "w_<id>" of the leading commander (Cmdrs.TALENTS: Power -> Attack,
+## Class strike -> Skill, Healing -> Defense), one commander-level point per rank.
+## This file keeps the effects (bonuses(), strike()) that Data.stats() and battle read.
 
 const COL := {"red": Color(1.0, 0.27, 0.27), "yellow": Color(1.0, 0.82, 0.25), "green": Color(0.35, 0.9, 0.45)}
 const BRANCH_NAME := {"red": "Power", "yellow": "Class strike", "green": "Healing"}
@@ -65,19 +66,12 @@ static func node(id: String) -> Dictionary:
 static func rank(id: String) -> int:
 	if Data.S == null:
 		return 0
-	return int(Data.S.get("sk", {}).get("w:" + id, 0))
+	return Cmdrs.tal_lvl(Cmdrs.main_id(), "w_" + id)
 
 static func is_open(id: String) -> bool:
-	var nd := node(id)
-	if nd.is_empty():
+	if node(id).is_empty():
 		return false
-	var fr: Array = nd["from"]
-	if fr.is_empty():
-		return true
-	for f in fr:
-		if rank(String(f)) > 0:
-			return true
-	return false
+	return Cmdrs.tal_open(Cmdrs.main_id(), "w_" + id)
 
 ## Row of a node: 1 for the roots, then one more than its nearest parent.
 static func row_of(id: String) -> int:
@@ -95,29 +89,26 @@ static func row_of(id: String) -> int:
 	return best + 1
 
 ## Points one rank of this node costs (its row).
-static func cost(id: String) -> int:
-	return row_of(id)
+static func cost(_id: String) -> int:
+	return 1
 
 ## Points spent on the web: every rank costs its row.
 static func spent() -> int:
 	var n := 0
 	for nd in all():
-		var id := String(nd["id"])
-		n += rank(id) * cost(id)
+		n += rank(String(nd["id"]))
 	return n
 
 static func can_learn(id: String) -> bool:
 	var nd := node(id)
-	if nd.is_empty() or Meta.points_free() < cost(id):
+	if nd.is_empty() or Meta.points_free() < 1:
 		return false
 	return rank(id) < int(nd["max"]) and is_open(id)
 
 static func learn(id: String) -> void:
 	if not can_learn(id):
 		return
-	var sk: Dictionary = Data.S.get("sk", {})
-	sk["w:" + id] = rank(id) + 1
-	Data.S["sk"] = sk
+	Cmdrs.tal_up(Cmdrs.main_id(), "w_" + id)
 	Data.save_game()
 
 static func cls() -> String:
@@ -204,13 +195,13 @@ static func preview(id: String) -> Array:
 	var unit := String(pv[1])
 	if unit in ["atk", "def", "hp"]:
 		var before: float = float(Data.stats()[unit])
-		var sk: Dictionary = Data.S.get("sk", {})
-		sk["w:" + id] = r + 1
+		var lv: Dictionary = Cmdrs.tal_levels(Cmdrs.main_id())
+		lv["w_" + id] = r + 1
 		var after: float = float(Data.stats()[unit])
 		if r > 0:
-			sk["w:" + id] = r
+			lv["w_" + id] = r
 		else:
-			sk.erase("w:" + id)
+			lv.erase("w_" + id)
 		return [pv[0], str(int(roundf(before))), str(int(roundf(after)))]
 	var total := float(bonuses().get(nd["k"], 0.0))
 	var step := float(nd["v"])
@@ -230,7 +221,8 @@ static func strike() -> Dictionary:
 	var c := cls()
 	return {"cls": c, "r": r, "v": sig_amount(c, r, rank("sig2")), "boost": sig_boost(rank("sig2"))}
 
-## Old 3x3 skill ranks ("b_i" keys) go back as free points.
+## Old 3x3 skill ranks ("b_i" keys) are dropped; then the old moves and web move
+## into the commander page (Cmdrs.merge_old_skills, once per save).
 static func migrate() -> void:
 	if Data.S == null:
 		return
@@ -240,8 +232,5 @@ static func migrate() -> void:
 		if ks.length() == 3 and ks[1] == "_":
 			sk.erase(k)
 	Data.S["sk"] = sk
-	# ranks bought before rows had costs: if they no longer fit, refund the web
-	if Meta.points_free() < 0:
-		for k in sk.keys():
-			if String(k).begins_with("w:"):
-				sk.erase(k)
+	Cmdrs.ensure_main()
+	Cmdrs.merge_old_skills()

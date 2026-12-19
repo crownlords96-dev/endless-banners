@@ -15,7 +15,7 @@ static func should_run_moves(m: Node) -> bool:
 		return false
 	if Moves.champ() == "" and Moves.tree(String(Data.S["cls"])).is_empty():
 		return false
-	return Moves.tier_open(0) and Meta.points_free() > 0
+	return false  # Yahya, Dec 19: the old skills page is merged into the commander page
 
 func _dev_flag() -> String:
 	return "--moves-lesson-shots"

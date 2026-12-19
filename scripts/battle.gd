@@ -444,6 +444,13 @@ func start(foe: Dictionary) -> void:
 	p["trait"] = Moves.champ()
 	if p["trait"] == "sable":
 		p["leech"] = float(p["leech"]) + 8.0
+	# the leading commander's 3 passives (scripts/passives.gd): {kind: value}
+	p["pas"] = Passives.battle()
+	p["pas_hit"] = false
+	p["pas_taken"] = false
+	p["pas_rt"] = 0.0
+	p["leech"] = float(p["leech"]) + float(p["pas"].get("leech", 0.0))
+	p["heal"] = float(p.get("heal", 0.0)) + float(p["pas"].get("potion", 0.0))
 	e["intent"] = ai_pick(e)
 	# foes carry potions too (Yahya, Dec 18): one, two for a boss
 	e["potions"] = 2 if e["boss"] else 1
@@ -514,7 +521,7 @@ func start(foe: Dictionary) -> void:
 	scroll = roundf(AW * 0.5 - VW * 0.5)
 	e["y"] = p["y"]
 	e["face"] = -1.0
-	e["cd_until"] = t + 1.1
+	e["cd_until"] = t + 1.1 + float(p.get("pas", {}).get("foe_slow", 0.0))
 	_build_hills()
 	arena_mode = int(e.get("arena", 0)) > 0
 	_net_start(foe)
@@ -886,7 +893,36 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 	# Pain Strike (spears' class strike): the foe takes more for 2 seconds
 	if t < float(tg.get("pain_t", -1.0)):
 		d *= 1.0 + float(tg["pain"]) / 100.0
+	# commander passives (scripts/passives.gd)
+	var ap: Dictionary = a.get("pas", {})
+	var tp: Dictionary = tg.get("pas", {})
+	if not ap.is_empty():
+		if ap.has("low_hp_dmg") and a["hp"] < a["max"] * 0.5:
+			d *= 1.0 + float(ap["low_hp_dmg"]) / 100.0
+		if ap.has("first_hit") and not bool(a.get("pas_hit", true)):
+			a["pas_hit"] = true
+			d *= 1.0 + float(ap["first_hit"]) / 100.0
+		if ap.has("execute") and tg["hp"] < tg["max"] * 0.3:
+			d *= 1.0 + float(ap["execute"]) / 100.0
+		if ap.has("every3") and a["hits"] % 3 == 0:
+			d *= 1.0 + float(ap["every3"]) / 100.0
+		if ap.has("vs_guard") and tg["guard"] and not ignore_guard:
+			d *= 1.0 + float(ap["vs_guard"]) / 100.0
+		if ap.has("crit") and not crit and randf() * 100.0 < float(ap["crit"]):
+			crit = true
+			d *= 1.0 + a["cd"] / 100.0
+	if not tp.is_empty():
+		if tp.has("first_taken") and not bool(tg.get("pas_taken", true)):
+			tg["pas_taken"] = true
+			d *= 1.0 - float(tp["first_taken"]) / 100.0
+		if tp.has("low_hp_dr") and tg["hp"] < tg["max"] * 0.5:
+			d *= 1.0 - float(tp["low_hp_dr"]) / 100.0
+		if tp.has("dr"):
+			d *= 1.0 - float(tp["dr"]) / 100.0
 	var blocked: bool = tg["immune"]
+	if tp.has("dodge") and not blocked and randf() * 100.0 < float(tp["dodge"]):
+		blocked = true
+		note = "Dodge"
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
 		blocked = true
@@ -961,6 +997,15 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 					tg["hp"] -= j2
 					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
 					_fx("bolt", tg, {}, "feet")
+	if di > 0 and not ap.is_empty() and tg["hp"] > 0:
+		if ap.has("drain") and int(tg["en"]) > 0 and randf() * 100.0 < float(ap["drain"]):
+			tg["en"] = int(tg["en"]) - 1
+		if ap.has("en_hit") and randf() * 100.0 < float(ap["en_hit"]):
+			_gain(a, 1)
+	if di > 0 and tp.has("thorns") and a["hp"] > 1:
+		var pth := mini(a["hp"] - 1, maxi(1, int(round(di * float(tp["thorns"]) / 100.0))))
+		_tally(tg, pth)
+		a["hp"] -= pth
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		_tally(tg, th)
@@ -3342,6 +3387,14 @@ func _status_tick() -> void:
 			if rh > 0:
 				u["hp"] += rh
 				_float(u, "+%d" % rh, Color("#8fe08a"), false)
+				changed.emit()
+		var preg := float(u.get("pas", {}).get("regen", 0.0))
+		if preg > 0.0 and t - float(u.get("pas_rt", 0.0)) >= 5.0:
+			u["pas_rt"] = t
+			var ph := mini(u["max"] - u["hp"], int(round(u["max"] * preg / 100.0)))
+			if ph > 0:
+				u["hp"] += ph
+				_float(u, "+%d" % ph, Color("#8fe08a"), false)
 				changed.emit()
 		if t - float(u["en_t"]) >= 4.0:
 			u["en_t"] = t
