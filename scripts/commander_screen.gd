@@ -556,27 +556,7 @@ func _fill_right() -> void:
 	for g in Cmdrs.GEAR:
 		gg.add_child(_slot(id, g))
 	right.add_child(gg)
-	# skills: 7 circles, the special one first; the talent tree button beside the title
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 8)
-	var stl := _lbl("Skills", 17, GOLD)
-	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(stl)
-	var free := Cmdrs.tal_free(id)
-	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
-	if tm:
-		sh.add_child(_lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false))
-		if free > 0:
-			var nb := _lbl(str(free), 12, Color.WHITE)
-			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
-			nb.position = Vector2(26, -4)
-			tm.add_child(nb)
-		sh.add_child(tm)
-	else:
-		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
-		tb.custom_minimum_size = Vector2(96, 30)
-		sh.add_child(tb)
-	right.add_child(sh)
+	# skills: 7 circles, the special one first (no title row: the page is short)
 	var sk := HFlowContainer.new()
 	sk.add_theme_constant_override("h_separation", 5)
 	sk.add_theme_constant_override("v_separation", 5)
@@ -588,7 +568,8 @@ func _fill_right() -> void:
 			if Moves.owns(String(m["id"])):
 				sk.add_child(_shop_move(id, m))
 	right.add_child(sk)
-	# the 3 passives (scripts/passives.gd): attack, defense, tactic; open by commander level
+	# the 3 passives (scripts/passives.gd): attack, defense, tactic; open by commander level.
+	# The talent tree button sits at the end of this row.
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", 6)
 	var pl := _lbl("Passives", 15, Color("#9ccaf2"), false)
@@ -596,6 +577,27 @@ func _fill_right() -> void:
 	ph.add_child(pl)
 	for i in Passives.SLOTS:
 		ph.add_child(_passive(id, i))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(gap)
+	var free := Cmdrs.tal_free(id)
+	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
+	if tm:
+		var tl := _lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false)
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tl)
+		if free > 0:
+			var nb := _lbl(str(free), 12, Color.WHITE)
+			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
+			nb.position = Vector2(26, -4)
+			tm.add_child(nb)
+		tm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tm)
+	else:
+		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
+		tb.custom_minimum_size = Vector2(96, 30)
+		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tb)
 	right.add_child(ph)
 
 ## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
