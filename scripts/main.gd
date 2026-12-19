@@ -10244,17 +10244,28 @@ func _v_spoils() -> void:
 	for it in Data.S["loot"]:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(tip_card(it, Data.S["eq"].get(it["slot"])))
-		var br := row()
+		# every card as tall as the tallest, so the three button rows line up (Yahya, Dec 19)
+		var card := tip_card(it, Data.S["eq"].get(it["slot"]))
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		col.add_child(card)
+		# Equip and Keep side by side, the same size, centred under their card
+		var br := HBoxContainer.new()
+		br.alignment = BoxContainer.ALIGNMENT_CENTER
+		br.add_theme_constant_override("separation", 10)
 		var id := str(it["id"])
 		var can := Data.can_equip(it)
 		var eb := btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can)
 		if int(it["rar"]) >= 3:
 			ButtonFx.style(eb, "stars", "rainbow")
 		elif can:
-			_rfx(eb, "main")
-		br.add_child(eb)
-		br.add_child(_rfx(btn("Keep", func(): _take_loot(id, false), "alt", full), "alt"))
+			eb.set_meta("fx", RESULT_FX["main"][0])
+		var kb := btn("Keep", func(): _take_loot(id, false), "alt", full)
+		# press effects only: the slide-in entrances moved the buttons out of their row
+		kb.set_meta("fx", RESULT_FX["alt"][0])
+		for bb in [eb, kb]:
+			bb.custom_minimum_size = Vector2(maxf(132.0, bb.custom_minimum_size.x), maxf(48.0, bb.custom_minimum_size.y))
+			bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			br.add_child(bb)
 		col.add_child(br)
 		grid.add_child(col)
 	add(grid)
