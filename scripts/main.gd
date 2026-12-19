@@ -1893,8 +1893,6 @@ func render_duel() -> void:
 	var f1 := _hud_face(battle.hero_tex)
 	h1.setup(String(p["cls"]), f1 if f1 != null else battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false, false, f1 != null)
 	v1.add_child(h1)
-	if String(p.get("ult", "")) != "":
-		v1.add_child(RageBar.make(float(p.get("rage", 0.0)) / Ultimate.RAGE_MAX, false, fw))
 	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
 	if String(p.get("el", "")) != "":
 		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
@@ -1914,8 +1912,6 @@ func render_duel() -> void:
 	var f2: Texture2D = null if boss else _hud_face(ptex)
 	h2.setup(String(e["cls"]), f2 if f2 != null else ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss or f2 != null)
 	v2.add_child(h2)
-	if String(e.get("ult", "")) != "":
-		v2.add_child(RageBar.make(float(e.get("rage", 0.0)) / Ultimate.RAGE_MAX, true, fw))
 	duel.add_child(v2)
 	# the tips under the frames: the foe's next move first, then the rest in turn
 	var tips: Array = []
@@ -11846,7 +11842,7 @@ func _ult_frames(args: Array) -> void:
 	battle.e["cd_until"] = battle.t + 60.0
 	battle.fight_at = battle.t
 	await get_tree().create_timer(2.5).timeout
-	battle.p["rage"] = Ultimate.RAGE_MAX
+	battle.p["en"] = battle._en_max(battle.p)
 	var n := 0
 	var seen := false
 	while n < 90:

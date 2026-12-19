@@ -1,8 +1,8 @@
 class_name Ultimate
 extends Node2D
 ## A commander's ULTIMATE (Yahya, Dec 19; original take on a "summon behind the
-## hero" skill): the commander's own special skill fires by itself when his rage
-## bar is full. A giant spirit object rises from behind his back, strikes the
+## hero" skill): the commander's own special skill fires by itself when his
+## Strike gems reach the 2 red ones (see EN_RED). A giant spirit object rises from behind his back, strikes the
 ## foe, a burst hits, then a shield wraps him. The art is Yahya's Gemini
 ## pictures (tools/cut_ult_art.py -> assets/art/fx/ult/<who>/), moved here in code.
 ##   World map: the duel PAUSES, the camera closes in, the field dims, cinematic
@@ -20,10 +20,12 @@ extends Node2D
 const ULTS := {
 	"foe_saladin": {"n": "Sword of Hattin", "dir": "res://assets/art/fx/ult/saladin/", "len": 1.4, "voice": "ult"},
 }
-const RAGE_MAX := 100.0
-const RAGE_HIT := 7.0      # rage for landing a blow
-const RAGE_HURT := 9.0     # rage for taking one
-const RAGE_BLOCK := 3.0    # a blocked blow (either side)
+## Energy ("Strike" gems): a commander with an ultimate gets EN_RED red gems after
+## the 5 gold ones. All 7 lit = rage: the ultimate fires by itself and spends
+## EN_COST gems (2 red + 2 gold); after each use the gems fill EN_SLOW as fast.
+const EN_RED := 2
+const EN_COST := 4
+const EN_SLOW := 0.9
 const ULT_MULT := 2.4      # damage of the strike (x skill bonus, x special skill rank)
 const T_PAUSE := 3.0
 const SPEED_FLOW := 1.6    # the Arena plays the same beats this much faster

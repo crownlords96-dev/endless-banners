@@ -484,13 +484,14 @@ func start(foe: Dictionary) -> void:
 		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
-	# commander ultimates (scripts/ultimate.gd): who fires one, and the rage bar
+	# commander ultimates (scripts/ultimate.gd): who fires one (2 red energy gems)
 	var pw := VoiceLines.who()
 	var ew := String(oh.get("cmdr", "")) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else frig
 	p["ult"] = pw if Ultimate.has_ult(pw) else ""
 	e["ult"] = ew if Ultimate.has_ult(ew) else ""
-	p["rage"] = 0.0
-	e["rage"] = 0.0
+	for w in [p, e]:
+		w["en_k"] = 1.0
+		w["en_f"] = 0.0
 	ult_freeze = false
 	if ult_node != null and is_instance_valid(ult_node):
 		ult_node.queue_free()
@@ -841,7 +842,16 @@ func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 * _sc() and dy <= DEPTH_HIT
 
 func _gain(u: Dictionary, k: int) -> void:
-	u["en"] = clampi(int(u["en"]) + k, 0, 5)
+	if k > 0 and String(u.get("ult", "")) != "":
+		# each ultimate used fills the gems 10% slower (Yahya): carry the fraction
+		var f := float(u.get("en_f", 0.0)) + float(k) * float(u.get("en_k", 1.0))
+		k = int(floor(f))
+		u["en_f"] = f - k
+	u["en"] = clampi(int(u["en"]) + k, 0, _en_max(u))
+
+## 5 energy gems; a commander with an ultimate has 2 red ones on top.
+func _en_max(u: Dictionary) -> int:
+	return 5 + (Ultimate.EN_RED if String(u.get("ult", "")) != "" else 0)
 
 func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dictionary:
 	var d: float = a["atk"] * (1.3 if a["buff"] > 0 else 1.0) * mult * (HERO_DMG if a["side"] == "p" else 1.0) * 60.0 / (60.0 + tg["def"] * 1.5) * randf_range(0.9, 1.1)
@@ -960,7 +970,6 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 
 func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	tg["flash"] = t
-	_rage(tg, r)
 	if r["d"] == 0:
 		_float(tg, "Blocked", Color("#f2b03a"), false)
 		Sfx.play("block")
@@ -3316,7 +3325,7 @@ func _status_tick() -> void:
 				changed.emit()
 		if t - float(u["en_t"]) >= 4.0:
 			u["en_t"] = t
-			if int(u["en"]) < 5:
+			if int(u["en"]) < _en_max(u):
 				_gain(u, 1)
 				changed.emit()
 		if (int(u["bleed"]) > 0 or int(u["burn"]) > 0) and t - float(u["dot_t"]) >= 1.0:
@@ -5247,31 +5256,19 @@ func _on_net_end(d: Dictionary) -> void:
 var ult_node: Node = null
 var ult_freeze := false     # world map: the duel waits while the ultimate plays
 
-## Rage from a blow: the one who lands it and the one who takes it both fill up.
-func _rage(tg: Dictionary, r: Dictionary) -> void:
-	var att: Dictionary = p if tg["side"] == "e" else e
-	if int(r.get("d", 0)) == 0:
-		_rage_add(att, Ultimate.RAGE_BLOCK)
-		_rage_add(tg, Ultimate.RAGE_BLOCK)
-	else:
-		_rage_add(att, Ultimate.RAGE_HIT)
-		_rage_add(tg, Ultimate.RAGE_HURT)
+## The 2 red gems filled fire the ultimate by itself (Yahya) once the fighter is free.
+func _ult_ready(u: Dictionary) -> bool:
+	return String(u.get("ult", "")) != "" and int(u["en"]) >= _en_max(u)
 
-func _rage_add(u: Dictionary, v: float) -> void:
-	if String(u.get("ult", "")) == "" or ult_node != null:
-		return
-	u["rage"] = minf(Ultimate.RAGE_MAX, float(u.get("rage", 0.0)) + v)
-
-## A full rage bar fires the ultimate by itself (Yahya) once the fighter is free.
 func _ult_check() -> void:
 	if ult_node != null or over or round_break:
 		return
-	if float(p.get("rage", 0.0)) >= Ultimate.RAGE_MAX and not busy and p["hp"] > 0 and not airborne() \
+	if _ult_ready(p) and not busy and p["hp"] > 0 and not airborne() \
 			and (p["dk"] as Dictionary).is_empty():
 		_ult_cast(p)
 		if net:
 			Online.send_act("ult")
-	elif not net and float(e.get("rage", 0.0)) >= Ultimate.RAGE_MAX and e["hp"] > 0 \
+	elif not net and _ult_ready(e) and e["hp"] > 0 \
 			and String(e["st"]) not in ["wind", "strike"] and (e["dk"] as Dictionary).is_empty():
 		_ult_cast(e)
 
@@ -5279,7 +5276,9 @@ func _ult_cast(u: Dictionary) -> void:
 	if String(u.get("ult", "")) == "" or ult_node != null or over:
 		return
 	var tg: Dictionary = e if u["side"] == "p" else p
-	u["rage"] = 0.0
+	# costs 4 gems (the 2 red + 2 gold); the gems fill 10% slower after each use
+	u["en"] = maxi(0, int(u["en"]) - Ultimate.EN_COST)
+	u["en_k"] = float(u.get("en_k", 1.0)) * Ultimate.EN_SLOW
 	u["face"] = _dir_to(u, tg)
 	_use(u, "ult")
 	var un := Ultimate.new()
