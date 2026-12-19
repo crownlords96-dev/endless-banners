@@ -237,9 +237,9 @@ func _draw_back() -> void:
 	if swing > 0.0 and swing < 1.0:
 		for g in 3:
 			var ga := face * (-0.25 - 0.4 + 2.25 * maxf(0.0, swing - 0.12 * (g + 1)))
-			back.draw_set_transform(hilt, ga)
+			back.draw_set_transform(hilt, ga, Vector2(-face, 1.0))
 			back.draw_texture_rect(tex_summon, Rect2(-tw * 0.5, -L, tw, L), false, Color(1, 0.85, 0.5, a * 0.28 / (g + 1)))
-	back.draw_set_transform(hilt, ang)
+	back.draw_set_transform(hilt, ang, Vector2(-face, 1.0))   # the blade's edge leads the cut (Yahya: the art was the wrong way round)
 	back.draw_texture_rect(tex_summon, Rect2(-tw * 0.5, -L, tw, L), false, Color(1, 1, 1, a))
 	back.draw_set_transform(Vector2.ZERO, 0.0)
 
