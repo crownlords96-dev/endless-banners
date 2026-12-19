@@ -19,7 +19,7 @@ class_name LobbyBgCfg
 ## A civ without its folder in assets/art/lobby/ keeps its old city card picture.
 
 const DEFAULT := {
-	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
+	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "plat_top": 0.3, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
 	"water": [], "mover": {},
 }
 
@@ -32,7 +32,14 @@ const C := {
 			{"a": "torch", "x": 693, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
 		],
 		"water": [700, 255, 220, 110], "mover": {"y": 268, "s": 0.32, "speed": 5.0, "fps": 0.0, "layer": "far"}},
-	"byzantium": {"water": [220, 340, 520, 60], "mover": {"y": 352, "s": 0.6, "speed": 11.0, "fps": 2.0, "layer": "mid"}},
+	"byzantium": {"sky_y": -180, "sun": [282, 151, 110], "wind": 1, "cloud_band": [4, 100], "particles": 14,
+		"fx": [
+			{"a": "flag", "x": 290, "y": 370, "s": 1.0, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 700, "y": 370, "s": 1.0, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 98, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 862, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [600, 218, 330, 35], "mover": {"y": 246, "s": 0.3, "speed": 5.0, "fps": 1.5, "layer": "far"}},
 	"arabia": {"sky_y": -146, "sun": [607, 185, 110], "wind": 1, "cloud_band": [4, 100], "particles": 12,
 		"fx": [
 			{"a": "flag", "x": 168, "y": 327, "s": 0.85, "fps": 7.0, "layer": "near"},
@@ -41,11 +48,48 @@ const C := {
 			{"a": "torch", "x": 848, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
 		],
 		"water": [624, 250, 290, 70], "mover": {}},
-	"spain": {"mover": {"y": 140, "s": 0.6, "speed": 14.0, "fps": 7.0, "layer": "far"}},
-	"china": {"water": [300, 360, 380, 40], "mover": {"y": 372, "s": 0.5, "speed": 6.0, "fps": 3.0, "layer": "mid"}},
-	"japan": {"particles": 18, "wind": 1},
-	"korea": {"water": [330, 365, 300, 35], "mover": {"y": 370, "s": 0.5, "speed": 6.0, "fps": 2.0, "layer": "mid"}},
-	"sparta": {},
+	"spain": {"sky_y": -190, "sun": [480, 163, 120], "wind": 1, "cloud_band": [4, 100], "birds": 1, "particles": 10,
+		"fx": [
+			{"a": "flag", "x": 326, "y": 337, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 693, "y": 337, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 129, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 828, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [], "mover": {"y": 110, "s": 0.4, "speed": 14.0, "fps": 7.0, "layer": "far"}},
+	"china": {"sky_y": -55, "sun": [480, 185, 120], "wind": 1, "cloud_band": [4, 100], "particles": 12,
+		"fx": [
+			{"a": "flag", "x": 289, "y": 345, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 726, "y": 345, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 98, "y": 345, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 893, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+			{"a": "mover", "x": 812, "y": 342, "s": 0.5, "fps": 4.0, "layer": "near"},
+			{"a": "mover", "x": 918, "y": 318, "s": 0.5, "fps": 4.0, "layer": "near"},
+		],
+		"water": [330, 300, 420, 40], "mover": {}},
+	"japan": {"sky_y": -80, "sun": [621, 191, 110], "wind": 1, "cloud_band": [4, 100], "particles": 18,
+		"fx": [
+			{"a": "flag", "x": 314, "y": 388, "s": 0.85, "fps": 6.0, "layer": "near"},
+			{"a": "flag", "x": 652, "y": 388, "s": 0.85, "fps": 6.0, "layer": "near"},
+			{"a": "mover", "x": 164, "y": 203, "s": 0.5, "fps": 4.0, "layer": "near"},
+			{"a": "mover", "x": 793, "y": 225, "s": 0.5, "fps": 4.0, "layer": "near"},
+		],
+		"water": [400, 330, 200, 50], "mover": {}},
+	"korea": {"sun": [364, 179, 110], "wind": 1, "cloud_band": [4, 100], "particles": 12,
+		"fx": [
+			{"a": "flag", "x": 330, "y": 362, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 758, "y": 362, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "mover", "x": 182, "y": 482, "s": 0.75, "fps": 6.0, "layer": "near"},
+		],
+		"water": [600, 385, 320, 25], "mover": {}},
+	"sparta": {"sky_y": -24, "plat_top": 0.2, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
+		"fx": [
+			{"a": "flag", "x": 263, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 757, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 140, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 820, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+			{"a": "mover", "x": 893, "y": 392, "s": 0.8, "fps": 6.0, "layer": "near"},
+		],
+		"water": [], "mover": {}},
 }
 
 static func of(civ: String) -> Dictionary:
