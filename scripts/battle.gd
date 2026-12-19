@@ -1567,8 +1567,8 @@ const FX_SHEETS := {
 	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
 	# the potion (Yahya's Gemini sheets, Dec 19): a green ring on the ground
 	# rises into a pillar of light round the drinker, bubbles float up
-	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 12.0, "k": 0.44, "ay": 146.0},
-	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 10.0, "k": 0.36, "ay": 150.0},
+	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 9.0, "k": 0.44, "ay": 146.0, "fade": 3.0},
+	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 9.0, "k": 0.36, "ay": 150.0, "fade": 4.0},
 	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
@@ -1698,16 +1698,21 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
 		var sh := _fx_sheet(a["id"])
-		var f := int((t - float(a["t0"])) * float(sh["fps"]))
+		var ff := (t - float(a["t0"])) * float(sh["fps"])
+		var f := int(ff)
 		if f < 0 or f >= int(sh["n"]):
 			continue
+		var col: Color = a["c"]
+		if sh.has("fade"):
+			# fades out little by little from frame "fade" to the end (Yahya)
+			col.a *= 1.0 - smoothstep(float(sh["fade"]), float(sh["n"]), ff)
 		var w := float(sh["w"])
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
 		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(sh.get("kx", 1.0)) * float(a["fl"]), k))
 		var ax := float(sh.get("ax", w * 0.5))
 		var ay := float(sh.get("ay", h * 0.5))
-		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), col)
 	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 var wounds: Wounds    # cuts, broken plates, cut-off limbs (scripts/wounds.gd)
