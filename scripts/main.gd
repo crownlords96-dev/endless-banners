@@ -11901,13 +11901,16 @@ func _ult_frames(args: Array) -> void:
 	battle.p["en"] = battle._en_max(battle.p)
 	var n := 0
 	var seen := false
-	while n < 90:
+	var tail := -1   # the cut is over: 3.8 s more for the golden edge afterwards
+	while n < 200:
 		await get_tree().create_timer(0.05).timeout
 		if battle.ult_node != null:
 			seen = true
-		get_viewport().get_texture().get_image().save_png("user://ult_frames/%s%s_%02d.png" % [who, "_arena" if arena else "", n])
+		get_viewport().get_texture().get_image().save_png("user://ult_frames/%s%s_%03d.png" % [who, "_arena" if arena else "", n])
 		n += 1
-		if seen and battle.ult_node == null and n > 10:
+		if seen and battle.ult_node == null and n > 10 and tail < 0:
+			tail = n + 76
+		if tail >= 0 and n >= tail:
 			break
 	print("ULT ", who, " arena=", arena, " fired=", seen, " frames ", n)
 	get_tree().quit()

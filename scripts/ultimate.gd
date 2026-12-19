@@ -165,6 +165,7 @@ func _process(delta: float) -> void:
 			b.cam.position = cam0_pos
 			b.cam.offset = Vector2.ZERO
 		_knock_end()
+		u["glow_t"] = float(b.t)   # the golden edge stays on him a while (battle draws it)
 		b._ult_end(self)
 		queue_free()
 
