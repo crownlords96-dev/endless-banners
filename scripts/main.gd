@@ -116,6 +116,8 @@ func _ready() -> void:
 		_toast_shots()
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
+	elif "--ult-frames" in args:
+		_ult_frames(args)
 	elif "--moves" in args:
 		_move_frames()
 	elif "--jump-frames" in args:
@@ -1891,6 +1893,8 @@ func render_duel() -> void:
 	var f1 := _hud_face(battle.hero_tex)
 	h1.setup(String(p["cls"]), f1 if f1 != null else battle.hero_tex, String(p["name"]), int(p["hp"]), int(p["max"]), int(p["en"]), false, false, f1 != null)
 	v1.add_child(h1)
+	if String(p.get("ult", "")) != "":
+		v1.add_child(RageBar.make(float(p.get("rage", 0.0)) / Ultimate.RAGE_MAX, false, fw))
 	var t1 := "%s%s · [color=%s]%s[/color]" % [Data.CL[p["cls"]]["n"], " · Rallied" if p["buff"] > 0 else "", "#8fe08a" if m["k"] == "good" else ("#ff7a6a" if m["k"] == "bad" else "#b8b0d0"), m["t"]]
 	if String(p.get("el", "")) != "":
 		t1 += "\nWeapon: %s%s" % [Data.el_bb(p["el"]), "  [color=#8fe08a]Weak spot![/color]" if Data.elem_mult(p["el"], e.get("el", "")) > 1.0 else ""]
@@ -1910,6 +1914,8 @@ func render_duel() -> void:
 	var f2: Texture2D = null if boss else _hud_face(ptex)
 	h2.setup(String(e["cls"]), f2 if f2 != null else ptex, String(e["name"]), int(e["hp"]), int(e["max"]), int(e["en"]), true, boss, boss or f2 != null)
 	v2.add_child(h2)
+	if String(e.get("ult", "")) != "":
+		v2.add_child(RageBar.make(float(e.get("rage", 0.0)) / Ultimate.RAGE_MAX, true, fw))
 	duel.add_child(v2)
 	# the tips under the frames: the foe's next move first, then the rest in turn
 	var tips: Array = []
@@ -11806,6 +11812,52 @@ func _move_frames() -> void:
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
 			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
+
+## Dev: a commander's ultimate (scripts/ultimate.gd), frames in user://ult_frames.
+## godot --path . -- --ult-frames [cmdr=foe_saladin] [arena]   (arena = no pause, Arena look)
+func _ult_frames(args: Array) -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://ult_frames")
+	var who := "foe_saladin"
+	for a in args:
+		if String(a).begins_with("cmdr="):
+			who = String(a).trim_prefix("cmdr=")
+	var arena := "arena" in args
+	Data.wipe()
+	pick_cls = String(RigTweaks.T.get(who, {}).get("_game", {}).get("cls", "knight"))
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	for f in LESSON_FLAGS + ["tut"]:
+		Data.S[f] = true
+	Data.S["cmdr"] = who
+	Look.clear_cache()
+	close_win()
+	start_battle()
+	await get_tree().create_timer(0.3).timeout
+	if arena:
+		battle.arena_mode = true
+	battle.e["hp"] = 99999
+	battle.e["max"] = 99999
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 60.0
+	battle.fight_at = battle.t
+	await get_tree().create_timer(2.5).timeout
+	battle.p["rage"] = Ultimate.RAGE_MAX
+	var n := 0
+	var seen := false
+	while n < 90:
+		await get_tree().create_timer(0.05).timeout
+		if battle.ult_node != null:
+			seen = true
+		get_viewport().get_texture().get_image().save_png("user://ult_frames/%s%s_%02d.png" % [who, "_arena" if arena else "", n])
+		n += 1
+		if seen and battle.ult_node == null and n > 10:
+			break
+	print("ULT ", who, " arena=", arena, " fired=", seen, " frames ", n)
 	get_tree().quit()
 
 ## Dev: the jump (Moves.JUMP) for each sword and bow class: the Moves card,

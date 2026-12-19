@@ -484,6 +484,17 @@ func start(foe: Dictionary) -> void:
 		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	# commander ultimates (scripts/ultimate.gd): who fires one, and the rage bar
+	var pw := VoiceLines.who()
+	var ew := String(oh.get("cmdr", "")) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else frig
+	p["ult"] = pw if Ultimate.has_ult(pw) else ""
+	e["ult"] = ew if Ultimate.has_ult(ew) else ""
+	p["rage"] = 0.0
+	e["rage"] = 0.0
+	ult_freeze = false
+	if ult_node != null and is_instance_valid(ult_node):
+		ult_node.queue_free()
+	ult_node = null
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
@@ -949,6 +960,7 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 
 func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 	tg["flash"] = t
+	_rage(tg, r)
 	if r["d"] == 0:
 		_float(tg, "Blocked", Color("#f2b03a"), false)
 		Sfx.play("block")
@@ -1870,7 +1882,7 @@ func _dir_to(a: Dictionary, b: Dictionary) -> float:
 
 ## Press of an action button. Runs the whole move (animation and damage) before it returns.
 func do_turn(act: String) -> void:
-	if not can_act(act):
+	if ult_freeze or not can_act(act):
 		return
 	_use(p, "strike" if act == "strike" and airborne() else act)
 	if net:
@@ -4236,6 +4248,8 @@ func _has_digit(txt: String) -> bool:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if ult_freeze:
+		return   # the world-map ultimate cut: the duel stands still, Ultimate runs the camera
 	t += delta
 	_layout()
 	if not p.is_empty() and float(p.get("air_sk", -1.0)) >= 0.0 and t - float(p["air_sk"]) < AIR_HANG:
@@ -4302,6 +4316,7 @@ func _process(delta: float) -> void:
 		else:
 			_foe_tick(delta)
 		_status_tick()
+		_ult_check()
 	else:
 		p["moving"] = false
 		e["moving"] = false
@@ -5201,6 +5216,8 @@ func _net_foe_act(a: String) -> void:
 			_foe_begin("guard")
 		"potion":
 			_drink(e, true)
+		"ult":
+			_ult_cast(e)
 		_:
 			pass
 
@@ -5225,3 +5242,76 @@ func _on_net_end(d: Dictionary) -> void:
 	changed.emit()
 	await _wait(1.8)
 	finished.emit(win)
+
+# ---------------- commander ultimates (scripts/ultimate.gd) ----------------
+var ult_node: Node = null
+var ult_freeze := false     # world map: the duel waits while the ultimate plays
+
+## Rage from a blow: the one who lands it and the one who takes it both fill up.
+func _rage(tg: Dictionary, r: Dictionary) -> void:
+	var att: Dictionary = p if tg["side"] == "e" else e
+	if int(r.get("d", 0)) == 0:
+		_rage_add(att, Ultimate.RAGE_BLOCK)
+		_rage_add(tg, Ultimate.RAGE_BLOCK)
+	else:
+		_rage_add(att, Ultimate.RAGE_HIT)
+		_rage_add(tg, Ultimate.RAGE_HURT)
+
+func _rage_add(u: Dictionary, v: float) -> void:
+	if String(u.get("ult", "")) == "" or ult_node != null:
+		return
+	u["rage"] = minf(Ultimate.RAGE_MAX, float(u.get("rage", 0.0)) + v)
+
+## A full rage bar fires the ultimate by itself (Yahya) once the fighter is free.
+func _ult_check() -> void:
+	if ult_node != null or over or round_break:
+		return
+	if float(p.get("rage", 0.0)) >= Ultimate.RAGE_MAX and not busy and p["hp"] > 0 and not airborne() \
+			and (p["dk"] as Dictionary).is_empty():
+		_ult_cast(p)
+		if net:
+			Online.send_act("ult")
+	elif not net and float(e.get("rage", 0.0)) >= Ultimate.RAGE_MAX and e["hp"] > 0 \
+			and String(e["st"]) not in ["wind", "strike"] and (e["dk"] as Dictionary).is_empty():
+		_ult_cast(e)
+
+func _ult_cast(u: Dictionary) -> void:
+	if String(u.get("ult", "")) == "" or ult_node != null or over:
+		return
+	var tg: Dictionary = e if u["side"] == "p" else p
+	u["rage"] = 0.0
+	u["face"] = _dir_to(u, tg)
+	_use(u, "ult")
+	var un := Ultimate.new()
+	add_child(un)
+	# world map (vs bot) pauses for the cut; the online Arena keeps running (Yahya)
+	var freeze := not arena_mode and not net
+	un.setup(self, u, tg, freeze)
+	ult_node = un
+	ult_freeze = freeze
+	changed.emit()
+
+## The summoned blow lands (the ultimate's own timing, frozen duel or not).
+func _ult_hit(u: Dictionary, tg: Dictionary) -> void:
+	if over or tg["hp"] <= 0:
+		return
+	var who := String(u.get("ult", ""))
+	var rank := Cmdrs.rank(who, 0) if u["side"] == "p" else 1
+	var mult := Ultimate.ULT_MULT * (1.0 + float(u["skill"]) / 100.0) * (1.0 + 0.1 * float(maxi(0, rank - 1)))
+	var r := _dmg(u, tg, mult, true)
+	var t0 := t
+	_impact(tg, r)   # the banner (map) / the art itself names the skill
+	tg["hh"] = t0
+	tg["hk"] = true
+	shake = maxf(shake, 8.0)
+	Data.buzz(120, 1.0)
+	if net:
+		_net_hold(tg)
+	changed.emit()
+	_check_end()
+
+func _ult_end(un: Node) -> void:
+	if un == ult_node:
+		ult_node = null
+		ult_freeze = false
+		changed.emit()
