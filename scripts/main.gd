@@ -7713,6 +7713,10 @@ func _tr_shelf() -> void:
 			any = true
 			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + " Heroes", Treasury.tier_col(tier), tier))
 			var cg := _tr_card_grid()
+			# Yahya (Dec 19): leaders two to a row, the rest three
+			if tr_tab == "leaders":
+				cg.columns = 2
+			tr_cols = cg.columns
 			for pid in ids:
 				cg.add_child(_tr_offer(String(pid)))
 			add(cg)
@@ -8348,8 +8352,11 @@ func _tr_art_key(pid: String) -> String:
 		return "fx_" + Treasury.key_of(pid)
 	return Treasury.key_of(pid)
 
-## Yahya (Dec 19): the wide painted cards sit three to a row
+## Yahya (Dec 19): the wide painted cards sit three to a row (leaders two)
+var tr_cols := 3
+
 func _tr_card_grid() -> GridContainer:
+	tr_cols = 3
 	var g := GridContainer.new()
 	g.columns = 3
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -8398,14 +8405,15 @@ func _tr_art_offer(pid: String) -> Control:
 	else:
 		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
 	# three cards to a row: a smaller button that still fits the empty corner
-	pb.add_theme_font_size_override("font_size", 9)
+	var two := tr_cols <= 2
+	pb.add_theme_font_size_override("font_size", 11 if two else 9)
 	for stn in ["normal", "hover", "focus", "pressed"]:
 		var sb := pb.get_theme_stylebox(stn)
 		if sb is StyleBoxTexture:
-			sb.content_margin_left = 14
-			sb.content_margin_right = 14
-	_tr_corner(pb, 4.0, 4.0)
-	pb.custom_minimum_size.y = 22
+			sb.content_margin_left = 20 if two else 14
+			sb.content_margin_right = 20 if two else 14
+	_tr_corner(pb, 10.0 if two else 6.0, 8.0 if two else 5.0)
+	pb.custom_minimum_size.y = 28 if two else 22
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid) if weapon else _tr_pop.bind(pid)))
 	return card
