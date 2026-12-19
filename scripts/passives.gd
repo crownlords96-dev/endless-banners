@@ -57,10 +57,43 @@ const PAS := {
 	"cls:armored": [["Last Fury", "low_hp_dmg"], ["Spiked Plate", "thorns"], ["Iron Rations", "potion"]],
 }
 
-static func list(id: String) -> Array:
+## Yahya's own edits from the Rig Editor's "Commander passives" page
+## (tools/passive_editor.gd -> scripts/passive_edits.gd): per commander id, per slot
+## "0".."2": {"n": name, "k": kind}. Icons he adds go to EDIT_DIR/pas_<id>_<i>.png.
+const EDITS_PATH := "res://scripts/passive_edits.gd"
+const EDIT_DIR := "res://assets/art/passives"
+static var _e = null
+
+static func edits() -> Dictionary:
+	if _e == null:
+		_e = {}
+		if ResourceLoader.exists(EDITS_PATH) or EditIO.has_override(EDITS_PATH):
+			var sc = EditIO.load_script(EDITS_PATH)
+			if sc != null:
+				_e = (sc.get_script_constant_map().get("E", {}) as Dictionary).duplicate(true)
+	return _e
+
+static func use(e: Dictionary) -> void:
+	_e = e
+
+## The game's own 3 passives of a commander (before Yahya's edits).
+static func base(id: String) -> Array:
 	if PAS.has(id):
 		return PAS[id]
 	return PAS.get("cls:" + Cmdrs.cmdr_cls(id), PAS["cls:knight"])
+
+static func list(id: String) -> Array:
+	var b := base(id)
+	var ed: Dictionary = edits().get(id, {})
+	if ed.is_empty():
+		return b
+	var out := []
+	for i in SLOTS:
+		var e: Dictionary = ed.get(str(i), {})
+		var n := String(e.get("n", ""))
+		var k := String(e.get("k", ""))
+		out.append([n if n != "" else String(b[i][0]), k if KINDS.has(k) else String(b[i][1])])
+	return out
 
 static func pname(id: String, i: int) -> String:
 	return String(list(id)[i][0])
@@ -104,11 +137,90 @@ static func desc(id: String, i: int, r := -1) -> String:
 		r = maxi(1, rank(id, i))
 	return String(KINDS[k]["d"]) % fmt(value(k, r))
 
+static func desc_kind(k: String, r: int) -> String:
+	return String(KINDS[k]["d"]) % fmt(value(k, r)) if KINDS.has(k) else ""
+
+static func icon_file(id: String, i: int) -> String:
+	return "%s/pas_%s_%d.png" % [EDIT_DIR, id.replace(":", "_"), i]
+
 static func icon(id: String, i: int) -> String:
+	var mine := icon_file(id, i)   # added in the Rig Editor
+	if EditIO.exists(mine):
+		return mine
 	var own := "res://assets/art/commanders/pas_%s_%d.png" % [id.replace(":", "_"), i]
 	if ResourceLoader.exists(own):
 		return own
 	return "res://assets/art/commanders/talent_%s.png" % String(KINDS[kind(id, i)]["ic"])
+
+## The icon as a texture: also a picture just added in the editor (not imported yet,
+## or saved in the iPad's browser).
+static func tex(id: String, i: int) -> Texture2D:
+	return PageCfg.tex(icon(id, i))
+
+## Cut a Gemini sheet of 3 icons on green (3 columns x 1 row) into 3 round icons.
+## Returns [] when 3 squares can't be found.
+static func cut_sheet(im: Image) -> Array:
+	if im == null or im.is_empty():
+		return []
+	im.convert(Image.FORMAT_RGB8)
+	var w := im.get_width()
+	var h := im.get_height()
+	var green := func(c: Color) -> bool: return c.g > 0.7 and c.r < 0.47 and c.b < 0.47
+	var runs := []
+	var st := -1
+	for x in w:
+		var n := 0
+		for y in range(0, h, 2):
+			if not green.call(im.get_pixel(x, y)):
+				n += 1
+		var on := n > h / 2 * 0.3
+		if on and st < 0:
+			st = x
+		elif not on and st >= 0:
+			if x - st > w / 12:
+				runs.append([st, x])
+			st = -1
+	if st >= 0 and w - st > w / 12:
+		runs.append([st, w])
+	if runs.size() != SLOTS:
+		return []
+	var out := []
+	for r in runs:
+		var x0: int = r[0]
+		var x1: int = r[1]
+		var y0 := -1
+		var y1 := -1
+		for y in h:
+			var n := 0
+			for x in range(x0, x1, 2):
+				if not green.call(im.get_pixel(x, y)):
+					n += 1
+			if n > (x1 - x0) / 2 * 0.5:
+				if y0 < 0:
+					y0 = y
+				y1 = y + 1
+		if y0 < 0:
+			return []
+		var m := 6
+		var c := im.get_region(Rect2i(x0 + m, y0 + m, x1 - x0 - 2 * m, y1 - y0 - 2 * m))
+		out.append(round_icon(c))
+	return out
+
+## A square picture as a 128 px round icon (soft edge).
+static func round_icon(src: Image) -> Image:
+	var c := src.duplicate() as Image
+	c.convert(Image.FORMAT_RGBA8)
+	var s := mini(c.get_width(), c.get_height())
+	c = c.get_region(Rect2i((c.get_width() - s) / 2, (c.get_height() - s) / 2, s, s))
+	c.resize(128, 128, Image.INTERPOLATE_LANCZOS)
+	for y in 128:
+		for x in 128:
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(64, 64))
+			var a := clampf(64.0 - d, 0.0, 1.0)
+			var px := c.get_pixel(x, y)
+			px.a *= a
+			c.set_pixel(x, y, px)
+	return c
 
 ## The leading commander's passives for the battle: {kind: value}.
 static func battle() -> Dictionary:

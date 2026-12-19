@@ -13160,6 +13160,10 @@ func _cmdr_page_test(shots: bool) -> void:
 		push_error("commander passives: level 30 should open 2 passives and rank the first to 2")
 	if not is_equal_approx(float(Passives.battle().get(pk, 0.0)), Passives.value(pk, 2)):
 		push_error("commander passives: battle should get %s = %s" % [pk, Passives.value(pk, 2)])
+	# the Rig Editor's passive page cuts Yahya's 3-icon Gemini sheet (green background)
+	var src := ProjectSettings.globalize_path("res://tools/icon_src/passives/foe_osman.jpg")
+	if FileAccess.file_exists(src) and Passives.cut_sheet(Image.load_from_file(src)).size() != 3:
+		push_error("commander passives: the 3-icon sheet should cut into 3 icons")
 	cmdr_screen.refresh()
 	cmdr_screen._pas_panel(me, 0)
 	await get_tree().create_timer(0.3).timeout

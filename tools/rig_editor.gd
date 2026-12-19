@@ -207,6 +207,14 @@ func _ready() -> void:
 		ve.host = self
 		add_child(ve))
 	box.add_child(vo)
+	# Commander passives: 3 per commander, name / what it does / icon (tools/passive_editor.gd)
+	var pas := Button.new()
+	pas.text = "Commander passives..."
+	pas.pressed.connect(func():
+		var pe: Window = load("res://tools/passive_editor.gd").new()
+		pe.host = self
+		add_child(pe))
+	box.add_child(pas)
 	# Pages: daily rewards window, level-up page, level bar (tools/page_editor.gd)
 	var pgs := Button.new()
 	pgs.text = "Pages (daily, level up, level bar)..."
@@ -1189,7 +1197,8 @@ func _upload_work(proj: String) -> String:
 			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
 			"scripts/ui_edits.gd", "assets/art/ui_custom", "assets/sfx/ui_custom",
 			"scripts/map_edits.gd", "assets/art/map",
-			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
+			"scripts/backdrop_edits.gd", "assets/art/backdrops",
+			"scripts/passive_edits.gd", "assets/art/passives"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",

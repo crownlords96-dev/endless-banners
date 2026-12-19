@@ -1050,7 +1050,7 @@ func _passive(id: String, i: int) -> Control:
 	cell.custom_minimum_size = Vector2(sz, sz + 10)
 	var open := Passives.is_open(id, i)
 	cell.tooltip_text = Passives.pname(id, i)
-	var art := _tex(Passives.icon(id, i))
+	var art := Passives.tex(id, i)
 	var frame := _tex(ART + ("skill_passive.png" if open else "skill_lock.png"))
 	var bc := Color(Passives.BRANCH_C[i])
 	cell.draw.connect(func():
