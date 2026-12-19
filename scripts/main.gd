@@ -3374,9 +3374,16 @@ func _cr_pick_title(text: String) -> void:
 	var tw := F_HEAD_B.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if F_HEAD_B != null else 300.0
 	var h := 52.0
 	if plaque != null:
-		var w := tw / 0.62
-		h = w * plaque.get_height() / plaque.get_width()
-		h = clampf(h, 48.0, 76.0)
+		# Yahya (Dec 19): the word must sit inside the red ribbon, not run over its
+		# rolled ends. The ribbon grows with the word up to a cap; past that the
+		# font shrinks until the word (and its outline) fits the flat red middle.
+		var asp := float(plaque.get_width()) / plaque.get_height()
+		var w := clampf((tw + 16.0) / 0.62, 300.0, 560.0)
+		h = w / asp
+		fs = mini(fs, int(h * 0.34))
+		if F_HEAD_B != null:
+			while fs > 12 and F_HEAD_B.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0 > w * 0.62:
+				fs -= 1
 		var pr := TextureRect.new()
 		pr.texture = plaque
 		pr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -9979,7 +9986,8 @@ func _v_victory(r: Dictionary) -> void:
 	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var w := minf(vw() - 24.0, 400.0)
 	var hdr := Control.new()
-	hdr.custom_minimum_size = Vector2(0, minf(w, vh() * 0.55 if land() else w) * 432.0 / 1056.0 + 26.0)
+	# Yahya (Dec 19): in landscape the whole page fits one screen, no scrolling
+	hdr.custom_minimum_size = Vector2(0, minf(w, vh() * 0.44 if land() else w) * 432.0 / 1056.0 + (14.0 if land() else 26.0))
 	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rays: Control = load("res://scripts/victory_fx.gd").new()
 	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -10021,7 +10029,7 @@ func _v_victory(r: Dictionary) -> void:
 	# the weapons and gear won come out of the chest too, one slot each
 	var loot: Array = Data.S["loot"] if Data.S["loot"] != null else []
 	var shown := mini(loot.size(), 3)
-	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 110.0)
+	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 64.0 if land() else 110.0)
 	slots.add_theme_constant_override("separation", 10 if shown == 0 else 6)
 	slots.add_child(_vic_slot("coins", "+%d" % int(r["gold"]), Color("#ffd23f"), sz))
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
@@ -10030,7 +10038,7 @@ func _v_victory(r: Dictionary) -> void:
 		slots.add_child(_vic_item_slot(loot[i], sz, more))
 	# the rewards come out of a chest (played once per result; rebuilds skip it)
 	var rc: Control = load("res://scripts/reward_chest.gd").new()
-	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
+	rc.custom_minimum_size = Vector2(0, 78.0 if land() else clampf(w * 0.3, 90.0, 124.0))
 	for i in slots.get_child_count():
 		var sv := slots.get_child(i)
 		var sl := sv.get_child(1) as Label
@@ -10054,35 +10062,60 @@ func _v_victory(r: Dictionary) -> void:
 	pm.add_theme_constant_override("margin_left", 10)
 	pm.add_theme_constant_override("margin_right", 10)
 	pm.add_child(pc)
-	add(pm)
-	# buttons
+	# buttons: in landscape they stand beside the rewards (Yahya, Dec 19: the
+	# player must not scroll down to reach them); upright they go underneath
 	var bv := VBoxContainer.new()
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.add_theme_constant_override("separation", 12)
-	var bw := minf(w - 60.0, 300.0)
+	bv.add_theme_constant_override("separation", 10 if land() else 12)
+	var bw := 200.0 if land() else minf(w - 60.0, 300.0)
+	var bh := 48.0 if land() else 54.0
 	if Data.S["loot"] == null:
 		var vb := _rfx(btn("To the village", to_village), "main")
-		vb.custom_minimum_size = Vector2(bw, 54)
+		vb.custom_minimum_size = Vector2(bw, bh)
 		bv.add_child(vb)
 		var nb := _rfx(btn("Next stage", start_battle, "grn"), "main")
 		nb.icon = tex("res://assets/icons/sword_0.png")
-		nb.add_theme_constant_override("icon_max_width", 26)
-		nb.custom_minimum_size = Vector2(bw * 0.8, 48)
+		nb.add_theme_constant_override("icon_max_width", 22 if land() else 26)
+		nb.custom_minimum_size = Vector2(bw * (1.0 if land() else 0.8), bh - 6.0)
 		bv.add_child(nb)
 	else:
 		var ob := _rfx(btn("Open the chest", func(): vic_spoils = true; v_result(), "grn"), "ad")
-		ob.custom_minimum_size = Vector2(bw, 54)
+		ob.custom_minimum_size = Vector2(bw, bh)
 		bv.add_child(ob)
 		var g := 0
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
 		var sk := _skip_btn(g)
-		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
+		sk.custom_minimum_size = Vector2(bw * (1.0 if land() else 0.9), bh - 10.0)
 		bv.add_child(sk)
 	for b in bv.get_children():
 		(b as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else (18 if (b as Button).text.length() <= 16 else 16))
-	add(bv)
+		var big := (b as Control).custom_minimum_size.y >= bh
+		_fit_btn_text(b as Button, (b as Control).custom_minimum_size.x, 20 if big else 17)
+	if land():
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
+		pm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(pm)
+		row.add_child(bv)
+		add(row)
+	else:
+		add(pm)
+		add(bv)
+
+## Yahya (Dec 19): a button's word sits inside its plate, clear of the jewelled
+## ends; a long word gets a smaller font instead of running over the frame.
+func _fit_btn_text(b: Button, width: float, max_fs: int) -> void:
+	var f: Font = b.get_theme_font("font")
+	var inner := width * 0.66
+	if b.icon != null:
+		inner -= float(b.get_theme_constant("icon_max_width") + 6)
+	var fs := max_fs
+	while f != null and fs > 10 and f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner:
+		fs -= 1
+	b.add_theme_font_size_override("font_size", fs)
+	b.set_meta("hs", true)   # the size is final: _scale_head_font must not grow it past the plate
 
 func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	var v := VBoxContainer.new()
@@ -10522,8 +10555,9 @@ func _result_frames() -> void:
 			Data.S["loot"] = null
 			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 0}
 		else:
-			Data.S["loot"] = [Data.mk_item("weapon", 1, 3, Data.S["cls"]), Data.mk_item("helm", 1, 1, Data.S["cls"])]
-			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1}
+			# the fullest page: three items, materials and a rune (Yahya's Dec 19 shot)
+			Data.S["loot"] = [Data.mk_item("weapon", 1, 3, Data.S["cls"]), Data.mk_item("helm", 1, 1, Data.S["cls"]), Data.mk_item("armor", 1, 2, Data.S["cls"])]
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1, "mats": {"stone": 1}, "gem": "topaz:0"}
 		close_win()
 		v_result()
 		for i in 48:
