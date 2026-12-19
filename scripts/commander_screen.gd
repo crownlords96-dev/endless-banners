@@ -588,6 +588,15 @@ func _fill_right() -> void:
 			if Moves.owns(String(m["id"])):
 				sk.add_child(_shop_move(id, m))
 	right.add_child(sk)
+	# the 3 passives (scripts/passives.gd): attack, defense, tactic; open by commander level
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 6)
+	var pl := _lbl("Passives", 15, Color("#9ccaf2"), false)
+	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ph.add_child(pl)
+	for i in Passives.SLOTS:
+		ph.add_child(_passive(id, i))
+	right.add_child(ph)
 
 ## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
 ## Hole: x from 3.3% of the width in from the left, 4.2% in from the right; y 38%..75% of the height.
@@ -970,6 +979,7 @@ func _side(title: String) -> VBoxContainer:
 	top.add_child(t)
 	var x := _btn("X", _close_side, "red")  # Yahya, Dec 19: close / cancel is red
 	x.custom_minimum_size = Vector2(64, 34)
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(x)
 	v.add_child(top)
 	return v
@@ -1030,6 +1040,68 @@ func _shop_panel(id: String, m: Dictionary) -> void:
 			refresh()
 			_shop_panel(id, m), "grn" if here else "alt"))
 	v.add_child(bh)
+
+## One passive circle: its icon, the passive frame, a lock with the level it opens at.
+func _passive(id: String, i: int) -> Control:
+	var sz := 40.0
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(sz, sz + 10)
+	var open := Passives.is_open(id, i)
+	cell.tooltip_text = Passives.pname(id, i)
+	var art := _tex(Passives.icon(id, i))
+	var frame := _tex(ART + ("skill_passive.png" if open else "skill_lock.png"))
+	var bc := Color(Passives.BRANCH_C[i])
+	cell.draw.connect(func():
+		var c := Vector2(sz * 0.5, sz * 0.5)
+		var r := sz * 0.5 - 2.0
+		cell.draw_circle(c, r * 0.8, Color("#1b1712"))
+		if art != null:
+			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), false,
+				Color.WHITE if open else Color(0.4, 0.4, 0.42))
+		if frame != null:
+			var fs := Vector2(frame.get_size()) * (sz / maxf(frame.get_width(), frame.get_height()))
+			cell.draw_texture_rect(frame, Rect2(c - fs * 0.5, fs), false)
+		else:
+			cell.draw_arc(c, r, 0, TAU, 40, bc if open else Color("#6d6d72"), 2.0, true))
+	var rk := _lbl(("%d" % Passives.rank(id, i)) if open else ("Lv%d" % int(Passives.PAS_LVL[i])), 12 if open else 10, INK)
+	rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var badge := _tex(ART + "skill_badge.png")
+	if open and badge != null:
+		var bp := _pic(badge, Vector2(18, 18))
+		bp.position = Vector2(sz * 0.5 - 9, sz - 6)
+		bp.size = Vector2(18, 18)
+		cell.add_child(bp)
+	rk.custom_minimum_size = Vector2(34, 30)
+	rk.size = Vector2(34, 30)
+	rk.position = Vector2(sz * 0.5, sz + 3) - Vector2(17, 15)
+	cell.add_child(rk)
+	_tap(cell, func(): _pas_panel(id, i))
+	return cell
+
+func _pas_panel(id: String, i: int) -> void:
+	var v := _side(Passives.pname(id, i))
+	_text(v, "Passive · %s · works by itself" % Passives.BRANCH[i], Color(Passives.BRANCH_C[i]))
+	if not Passives.is_open(id, i):
+		_text(v, Passives.desc(id, i, 1), DIM)
+		_text(v, "Locked. Opens at commander level %d." % int(Passives.PAS_LVL[i]), Color("#e07a5a"))
+		return
+	var r := Passives.rank(id, i)
+	_text(v, "Level %d / %d" % [r, Cmdrs.MAX_RANK])
+	_text(v, Passives.desc(id, i), INK)
+	if r < Cmdrs.MAX_RANK:
+		_text(v, "Next level: " + Passives.desc(id, i, r + 1), DIM, 12)
+		var cost := Passives.cost(id, i)
+		v.add_child(_btn("Upgrade (%d heads)" % cost, func():
+			if Passives.rank_up(id, i):
+				Data.save_game()
+				refresh()
+				_pas_panel(id, i)
+			else:
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade"))
+	if id != Cmdrs.main_id():
+		_text(v, "Lead with this commander to use it in battle.", DIM, 12)
+	_text(v, "Gold heads: %d" % Cmdrs.heads(), DIM, 12)
 
 func _skill_name(id: String, i: int) -> String:
 	var mv := Cmdrs.move_at(id, i)

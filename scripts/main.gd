@@ -13151,6 +13151,22 @@ func _cmdr_page_test(shots: bool) -> void:
 	cmdr_screen._gear_panel(me, "sword")
 	await get_tree().create_timer(0.3).timeout
 	await _shot("34_cmdr_gear", shots)
+	# passives: level 10 opens the first, heads rank it up, the battle reads it
+	var lv0 := int(Cmdrs.get_c(me)["lvl"])
+	Cmdrs.get_c(me)["lvl"] = maxi(lv0, 30)
+	Cmdrs.add_heads(30)
+	var pk := Passives.kind(me, 0)
+	if not Passives.is_open(me, 0) or Passives.is_open(me, 2) or not Passives.rank_up(me, 0) or Passives.rank(me, 0) != 2:
+		push_error("commander passives: level 30 should open 2 passives and rank the first to 2")
+	if not is_equal_approx(float(Passives.battle().get(pk, 0.0)), Passives.value(pk, 2)):
+		push_error("commander passives: battle should get %s = %s" % [pk, Passives.value(pk, 2)])
+	cmdr_screen.refresh()
+	cmdr_screen._pas_panel(me, 0)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("36_cmdr_passive", shots)
+	Cmdrs.get_c(me)["sk"].erase("p0")
+	Cmdrs.get_c(me)["lvl"] = lv0
+	cmdr_screen.refresh()
 	var sp0 := Cmdrs.tal_spent(me)
 	for tid in ["a_edge", "a_edge", "a_edge", "a_eye", "a_hand"]:
 		Cmdrs.tal_up(me, tid)
