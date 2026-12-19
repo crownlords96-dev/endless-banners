@@ -135,6 +135,7 @@ func _process(delta: float) -> void:
 	if not shook and k >= B_SHIELD[0]:
 		shook = true
 		_snd("ult_shield", "shield")
+	_mimic()
 	if pause:
 		_cam()
 		bars.queue_redraw()
@@ -306,3 +307,24 @@ func _ui_alpha(a: float) -> void:
 	var m = get_tree().current_scene
 	if m != null and "tick_box" in m and m.tick_box != null and is_instance_valid(m.tick_box):
 		m.tick_box.modulate.a = a
+
+## Dec 19 (Yahya): the commander's own body follows the golden sword: he lifts his
+## blade while it rises behind him, holds it back on the wind, and cuts down with the
+## swing, then eases back. Drawn over battle's own pose (this node runs after it,
+## and in the paused cut battle does not pose at all).
+func _mimic() -> void:
+	if int(u.get("hp", 0)) <= 0:
+		return
+	var s = b.spr_p if String(u.get("side", "p")) == "p" else b.spr_e
+	if s == null or not s.has_method("pose"):
+		return
+	if k < B_RISE[0] or k > B_FADE[1]:
+		return
+	var a := 0.0
+	if k < B_WIND[1]:
+		a = 0.34 * _ease(_seg(B_RISE[0], B_WIND[1]))       # up with the rising sword
+	elif k < B_SWING[1] + 0.05:
+		a = 0.34 + 0.56 * _ease(_seg(B_SWING[0], B_SWING[1] + 0.05))   # the cut
+	else:
+		a = 0.9 + 0.1 * _seg(B_SWING[1] + 0.05, B_FADE[1])  # the follow-through settles
+	s.pose("attack", a, float(b.t))
