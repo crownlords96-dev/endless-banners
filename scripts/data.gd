@@ -1236,6 +1236,7 @@ func cmdr_can_change() -> bool:
 func new_hero(name: String, cls: String) -> void:
 	S = {"v": 2, "name": name, "cls": cls, "lvl": 1, "xp": 0, "gold": 40, "stage": 1, "best": 0, "wins": 0, "potions": 2,
 		"eq": {"weapon": mk_item("weapon", 1, 0, cls), "armor": null, "helm": null, "charm": null}, "inv": [], "loot": null, "gems": {}, "mats": {}}
+	S["born"] = Time.get_unix_time_from_system()  # Mail: server letters marked old_only skip newer heroes
 	S["foe"] = mk_foe(1)
 	save_game()
 	Analytics.event("hero_created", {"cls": cls})

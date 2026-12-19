@@ -24,8 +24,11 @@ const STAR_SHARDS := [10, 40, 90, 160, 200, 260]
 ## Skills open at each star count (index = stars). 6 stars opens the last two.
 const STAR_SKILLS := [0, 1, 2, 3, 4, 5, 7]
 ## Of the 5 equipped skills, 2 are ACTIVE (battle buttons) and 3 PASSIVE (Yahya, Dec 17).
-## Skill 0 = the commander's own special skill (active, always equipped).
-const ACTIVE := [0, 1, 4]
+## Skill 0 = the commander's own special skill (always on).
+## Yahya, Dec 19: skills 1-6 are the weapon's six old moves (Moves tree, tier order);
+## the 2 actives are the moves on the two battle buttons (Moves.equipped()). The 3
+## passive slots wait for the commanders' own new skills. Jump stays a fixed button.
+const ACTIVE := [1, 2, 3, 4, 5, 6]
 const EQ_ACTIVE := 2
 const EQ_PASSIVE := 3
 ## Gold commander heads per rank up (rank 1->2, 2->3, 3->4, 4->5). All 7 skills
@@ -185,6 +188,8 @@ static func star_up(id: String) -> bool:
 	c["sh"] = int(c["sh"]) - star_cost(id)
 	c["st"] = int(c["st"]) + 1
 	_auto_equip(c)
+	if id == main_id():
+		Moves.fill_buttons()
 	return true
 
 # ---------------- skills ----------------
@@ -193,7 +198,24 @@ static func open_skills(id: String) -> int:
 	return int(STAR_SKILLS[clampi(int(get_c(id)["st"]), 0, MAX_STARS)])
 
 static func skill_open(id: String, i: int) -> bool:
-	return i >= 0 and i < open_skills(id)
+	if i < 0 or i >= SKILLS:
+		return false
+	return i < open_skills(id) or (get_c(id).get("keep", []) as Array).has(i)
+
+## The move in skill slot i (1-6) of a commander: its weapon's tree, or the worn
+## champion's for the leading commander. {} for slot 0 or a weapon without moves.
+static func move_at(id: String, i: int) -> Dictionary:
+	if i < 1:
+		return {}
+	var lead := id == main_id()
+	var ms: Array = Moves.slot_moves(lead, String(_s().get("cls", "knight")) if lead else cmdr_cls(id))
+	return ms[i - 1] if i - 1 < ms.size() else {}
+
+static func cmdr_cls(id: String) -> String:
+	if id.begins_with("cls:"):
+		return id.substr(4)
+	var g: Dictionary = RigTweaks.T.get(id, {}).get("_game", {}) if RigTweaks.T.has(id) else {}
+	return String(g.get("cls", _s().get("cls", "knight")))
 
 static func rank(id: String, i: int) -> int:
 	var c := get_c(id)
@@ -222,8 +244,17 @@ static func rank_up(id: String, i: int) -> bool:
 	get_c(id)["sk"][str(i)] = rank(id, i) + 1
 	return true
 
+## Equipped skill slots: the special (0), then the slots of the moves on the two
+## battle buttons (leading commander only). Passive slots: none yet.
 static func equipped(id: String) -> Array:
-	return get_c(id)["eq"]
+	var out := [0] if skill_open(id, 0) else []
+	if id != main_id() or Data.S == null:
+		return out
+	for mid in Moves.equipped():
+		for i in range(1, SKILLS):
+			if String(move_at(id, i).get("id", "")) == String(mid) and mid != "":
+				out.append(i)
+	return out
 
 ## Toggle a skill in the 5 equipped slots. The special skill (0) can't be removed.
 static func toggle_equip(id: String, i: int) -> bool:
@@ -261,13 +292,38 @@ static func actives(id: String) -> Array:
 	out.sort()
 	return out
 
-static func _auto_equip(c: Dictionary) -> void:
-	var eq: Array = c["eq"]
-	var open := int(STAR_SKILLS[clampi(int(c["st"]), 0, MAX_STARS)])
-	for i in open:
-		var act := ACTIVE.has(i)
-		if eq.size() < EQUIP and not eq.has(i) and _count(eq, act) < (EQ_ACTIVE if act else EQ_PASSIVE):
-			eq.append(i)
+static func _auto_equip(_c: Dictionary) -> void:
+	pass  # actives live on the battle buttons (Moves.equipped), passives come later
+
+## Yahya, Dec 19 (old skills merged into the commander page), once per save:
+## ranks of the old moves (Data.S.sk "m:<id>") move to the leading commander's skill
+## slots and those slots stay open; the old skill web's points are given back
+## (the web now lives in the talent tree, paid with commander level points).
+static func merge_old_skills() -> void:
+	var s := _s()
+	if s.is_empty() or bool(s.get("cm_merged", false)):
+		return
+	s["cm_merged"] = true
+	var sk: Dictionary = s.get("sk", {}) if s.get("sk") is Dictionary else {}
+	var id := main_id()
+	var c := get_c(id)
+	var keep: Array = c.get("keep", [])
+	var ms: Array = Moves.slot_moves(false, String(s.get("cls", "knight")))
+	for i in ms.size():
+		var k := "m:" + String(ms[i]["id"])
+		var r := mini(int(sk.get(k, 0)), MAX_RANK)
+		if r > 0:
+			c["sk"][str(i + 1)] = maxi(r, int(c["sk"].get(str(i + 1), 1)))
+			if not keep.has(i + 1):
+				keep.append(i + 1)
+			sk.erase(k)
+	c["keep"] = keep
+	s["sk"] = sk
+	Moves.fill_buttons()
+	for k in sk.keys():
+		if String(k).begins_with("w:"):
+			sk.erase(k)
+	s["sk"] = sk
 
 # ---------------- resources ----------------
 static func res() -> Dictionary:
@@ -443,6 +499,26 @@ const TALENTS := [
 	{"id": "s_ward", "b": "skl", "r": 4, "n": "Ancestors' Ward", "max": 3, "k": "guard", "v": 2.0},
 	{"id": "s_crown", "b": "skl", "r": 5, "n": "Crown's Chosen", "max": 1, "k": "skill", "v": 12.0},
 	{"id": "s_second", "b": "skl", "r": 5, "n": "Second Wind", "max": 1, "k": "start", "v": 1.0},
+	# Yahya, Dec 19: the old skill web merged in ("w_<web id>"; effects read by SkillWeb).
+	# Power -> Attack, Class strike -> Skill, Healing -> Defense.
+	{"id": "w_might", "b": "atk", "r": 0, "n": "Might", "max": 5, "web": true},
+	{"id": "w_swift", "b": "atk", "r": 1, "n": "Swiftness", "max": 3, "web": true},
+	{"id": "w_ironskin", "b": "atk", "r": 2, "n": "Iron Skin", "max": 5, "web": true},
+	{"id": "w_focus", "b": "atk", "r": 3, "n": "Skill Power", "max": 5, "web": true},
+	{"id": "w_vigor", "b": "atk", "r": 4, "n": "Vigor", "max": 5, "web": true},
+	{"id": "w_fury", "b": "atk", "r": 5, "n": "Fury", "max": 3, "web": true},
+	{"id": "w_warlord", "b": "atk", "r": 5, "n": "Warlord", "max": 1, "web": true},
+	{"id": "w_mend", "b": "def", "r": 0, "n": "Mending", "max": 3, "web": true},
+	{"id": "w_leech", "b": "def", "r": 1, "n": "Life Drain", "max": 3, "web": true},
+	{"id": "w_regen", "b": "def", "r": 2, "n": "Second Breath", "max": 3, "web": true},
+	{"id": "w_shieldheal", "b": "def", "r": 3, "n": "Guarded Recovery", "max": 3, "web": true},
+	{"id": "w_lastrites", "b": "def", "r": 4, "n": "Last Stand", "max": 1, "web": true},
+	{"id": "w_phoenix", "b": "def", "r": 5, "n": "Phoenix Heart", "max": 1, "web": true},
+	{"id": "w_sig", "b": "skl", "r": 0, "n": "Class Strike", "max": 3, "web": true},
+	{"id": "w_drill", "b": "skl", "r": 1, "n": "Heavy Drill", "max": 3, "web": true},
+	{"id": "w_rhythm", "b": "skl", "r": 2, "n": "Battle Rhythm", "max": 1, "web": true},
+	{"id": "w_sig2", "b": "skl", "r": 3, "n": "Strike Mastery", "max": 2, "web": true},
+	{"id": "w_ascendant", "b": "skl", "r": 5, "n": "Ascendant Strike", "max": 1, "web": true},
 ]
 const TAL_TEXT := {"atkp": "%s%% more Attack", "hpp": "%s%% more Health", "defp": "%s%% more Defense",
 	"crit": "+%s%% critical hit chance", "cd": "+%s%% critical hit damage", "leech": "Heal %s%% of the damage you deal",
@@ -524,11 +600,26 @@ static func tal_reset(id: String) -> bool:
 	_tal(id)["pages"][tal_page(id)] = {}
 	return true
 
+## A talent's name (the merged web talents use the web's own, per class).
+static func tal_name(tid: String) -> String:
+	if tid.begins_with("w_"):
+		return SkillWeb.title(tid.substr(2))
+	return String(talent(tid).get("n", tid))
+
+## Icon of a talent: Yahya's talent_<id>.png, the old web art for merged ones.
+static func tal_icon(tid: String) -> String:
+	var p := "res://assets/art/commanders/talent_%s.png" % tid
+	if not ResourceLoader.exists(p) and tid.begins_with("w_"):
+		p = SkillWeb.icon_path(tid.substr(2))
+	return p
+
 ## Text of a talent at a level ("" at level 0).
 static func tal_text(tid: String, lvl: int) -> String:
 	var t := talent(tid)
 	if t.is_empty() or lvl <= 0:
 		return ""
+	if tid.begins_with("w_"):
+		return SkillWeb.desc(tid.substr(2), lvl)
 	var v := float(t["v"]) * lvl
 	var vs := str(int(v)) if is_equal_approx(v, round(v)) else str(snappedf(v, 0.1))
 	return String(TAL_TEXT.get(String(t["k"]), "+%s")) % vs
@@ -538,7 +629,7 @@ static func tal_stats(id: String) -> Dictionary:
 	var lv := tal_levels(id)
 	for tid in lv:
 		var t := talent(String(tid))
-		if not t.is_empty():
+		if not t.is_empty() and not t.has("web"):  # web talents: SkillWeb.bonuses()
 			var k := String(t["k"])
 			out[k] = float(out.get(k, 0.0)) + float(t["v"]) * int(lv[tid])
 	return out
@@ -586,15 +677,15 @@ static func self_test() -> Array:
 	add_shards(id, 40 + 90)
 	star_up(id)
 	star_up(id)
-	if open_skills(id) != 3 or equipped(id).size() != 3:
-		errs.append("3 stars should open and equip 3 skills, got %d/%d" % [open_skills(id), equipped(id).size()])
+	if open_skills(id) != 3 or not skill_open(id, 2) or skill_open(id, 3):
+		errs.append("3 stars should open 3 skills, got %d" % open_skills(id))
 	add_shards(id, 160 + 200 + 260)
 	for i in 3:
 		star_up(id)
-	if open_skills(id) != 7 or equipped(id).size() != EQUIP:
-		errs.append("6 stars should open 7 skills with 5 equipped")
-	if toggle_equip(id, 0):
-		errs.append("special skill must stay equipped")
+	if open_skills(id) != 7:
+		errs.append("6 stars should open 7 skills")
+	if equipped(id) != [0]:
+		errs.append("a commander who doesn't lead has only the special equipped")
 	add_book("l", 2000)
 	use_books(id, "l", 2000)
 	if int(get_c(id)["lvl"]) != MAX_LVL:
@@ -603,8 +694,6 @@ static func self_test() -> Array:
 	merge_res("normal", 99)
 	if int(res()["normal"]) != 1 or int(res()["bronze"]) < 4:
 		errs.append("4 normal -> 1 bronze merge wrong")
-	if _count(equipped(id), true) != EQ_ACTIVE or _count(equipped(id), false) != EQ_PASSIVE:
-		errs.append("equipped should be 2 active + 3 passive")
 	var total := 0
 	for i in SKILLS:
 		for r in MAX_RANK - 1:

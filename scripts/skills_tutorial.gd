@@ -15,7 +15,7 @@ static func should_run_skills(m: Node) -> bool:
 		return false
 	if bool(Data.S.get("tut_skills", false)) or not bool(Data.S.get("tut_shop", false)):
 		return false
-	return Meta.points_free() > 0
+	return false  # Yahya, Dec 19: the old skills page is merged into the commander page
 
 func _dev_flag() -> String:
 	return "--skills-shots"

@@ -9,22 +9,34 @@ layers). Frames in a row are found by the green gaps between them; every frame
 is cut to the same box (widest frame), centred on its own top part so a flag's
 rod or a torch's bracket stays still while the rest moves.
 Output: assets/art/backdrops/<id>/<name>_<n>.png
+
+Free pixel (Dec 18): --hd K also saves each frame K times bigger (soft edges)
+to assets/art/backdrops/<id>/hd/<name>_<n>.png; the game shows that one at
+the small frame's size (scripts/hd_tex.gd). Default K = 3. --hd-only writes
+only the hd frames (to add them to frames that are already cut).
 """
 import os, sys
 import numpy as np
 from PIL import Image
 
-sheet, ID = sys.argv[1], sys.argv[2]
+args = sys.argv[1:]
+HD, HD_ONLY = 3.0, "--hd-only" in args
+args = [x for x in args if x != "--hd-only"]
+if "--hd" in args:
+    i = args.index("--hd")
+    HD = float(args[i + 1])
+    del args[i:i + 2]
+sheet, ID = args[0], args[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "art", "backdrops", ID)
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(os.path.join(OUT, "hd"), exist_ok=True)
 im = Image.open(sheet).convert("RGB")
 a = np.asarray(im).astype(int)
 r, g, b = a[..., 0], a[..., 1], a[..., 2]
 fg = ~((g > 150) & (g - np.maximum(r, b) > 80))
 H, W = fg.shape
 
-for spec in sys.argv[3:]:
+for spec in args[2:]:
     parts = spec.split(":")
     name, y0, y1 = parts[0], int(float(parts[1]) * H), int(float(parts[2]) * H)
     scale = float(parts[3]) if len(parts) > 3 else 320.0 / W
@@ -60,7 +72,11 @@ for spec in sys.argv[3:]:
         rgba[soft, 1] = np.maximum(cr, cb)[soft]
         fr = Image.fromarray(rgba, "RGBA")
         size = (max(1, round(fr.width * scale)), max(1, round(fr.height * scale)))
+        if HD > 0:
+            big = fr.resize((round(size[0] * HD), round(size[1] * HD)), Image.LANCZOS)
+            big.save(os.path.join(OUT, "hd", "%s_%d.png" % (name, i)))
         fr = fr.resize(size, Image.BOX)
         fr.putalpha(fr.getchannel("A").point(lambda v: 255 if v > 120 else 0))
-        fr.save(os.path.join(OUT, "%s_%d.png" % (name, i)))
+        if not HD_ONLY:
+            fr.save(os.path.join(OUT, "%s_%d.png" % (name, i)))
     print(name, len(frames), "frames", fr.size)

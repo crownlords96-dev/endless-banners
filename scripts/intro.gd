@@ -80,13 +80,13 @@ func _ready() -> void:
 	frame_rect.texture = atlas
 	frame_rect.size = Vector2(FW, FH)
 	frame_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	frame_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	frame_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(frame_rect)
 	_build_logo()
 	hint = Label.new()
 	hint.text = "Tap to skip"
-	hint.add_theme_font_override("font", load("res://assets/fonts/pixelify.woff2"))
+	hint.add_theme_font_override("font", load("res://assets/fonts/alegreya_sans_medium.ttf"))
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))

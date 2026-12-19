@@ -308,7 +308,7 @@ func _half(vs: Vector2, right: bool, f: Dictionary, pw_k: float, lv_k: float) ->
 	if tex != null:
 		var r := TextureRect.new()
 		r.texture = tex
-		r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		var ph := vs.y * 0.92
 		var pwid := ph * float(tex.get_width()) / float(tex.get_height())
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

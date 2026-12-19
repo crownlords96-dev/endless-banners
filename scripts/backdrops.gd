@@ -193,7 +193,27 @@ static func _exists(p: String) -> bool:
 	return EditIO.has_override(p) or ResourceLoader.exists(p) or FileAccess.file_exists(p)
 
 ## A picture: the imported one, or read from the file (just added in the editor).
+## Free pixel (Yahya, Dec 18): when <folder>/hd/<file> exists (the same
+## picture cut 3x bigger from Gemini's original), the screen shows that one
+## while the game still measures the small one (scripts/hd_tex.gd).
 static func _load_any(p: String) -> Texture2D:
+	var t := _load_small(p)
+	if t == null or EditIO.has_override(p):
+		return t
+	var hp := p.get_base_dir() + "/hd/" + p.get_file()
+	if ResourceLoader.exists(hp) or FileAccess.file_exists(hp):
+		var big := _load_small(hp)
+		if big != null:
+			return HD_TEX.make(t, big)
+	return t
+
+const HD_TEX := preload("res://scripts/hd_tex.gd")
+
+## The small picture's pixels (an HD picture reads its small twin).
+static func _img(tex: Texture2D) -> Image:
+	return (tex.get_meta("lo") as Texture2D).get_image() if tex.has_meta("lo") else tex.get_image()
+
+static func _load_small(p: String) -> Texture2D:
 	if EditIO.has_override(p):  # saved in the iPad editor (web build)
 		return EditIO.tex(p)
 	if not prefer_files and ResourceLoader.exists(p):
@@ -562,7 +582,7 @@ static func sky_top(b: Dictionary) -> Color:
 	var ls := layers(b)
 	var tex: Texture2D = ls[0][0] if not ls.is_empty() else texture(b)
 	if tex != null:
-		var img := tex.get_image()
+		var img := _img(tex)
 		if img != null:
 			if img.is_compressed():
 				img.decompress()
@@ -585,11 +605,11 @@ static var view_top := 0.0
 ## True when the top rows of a layer picture are painted all across (a sky,
 ## not cut-out roofs on see-through), so it can be drawn on upward.
 static func _top_solid(tex: Texture2D) -> bool:
-	var key := "solid/" + str(tex.get_rid())
+	var key := "solid/" + str(tex.get_instance_id())
 	if _cache.has(key):
 		return _cache[key]
 	var ok := false
-	var img := tex.get_image()
+	var img := _img(tex)
 	if img != null:
 		if img.is_compressed():
 			img.decompress()

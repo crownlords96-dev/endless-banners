@@ -174,7 +174,7 @@ func _ready() -> void:
 	pad = load("res://scripts/battle_pad.gd").new()
 	pad.set("battle", self)
 	pl.add_child(pad)
-	font = load("res://assets/fonts/pixelify.woff2")
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf")
 
 ## The hero's weapon shows its wear (dull, rusty, cracked when broken), and
 ## gleams once in the first duel after a repair.
@@ -444,7 +444,17 @@ func start(foe: Dictionary) -> void:
 	p["trait"] = Moves.champ()
 	if p["trait"] == "sable":
 		p["leech"] = float(p["leech"]) + 8.0
+	# the leading commander's 3 passives (scripts/passives.gd): {kind: value}
+	p["pas"] = Passives.battle()
+	p["pas_hit"] = false
+	p["pas_taken"] = false
+	p["pas_rt"] = 0.0
+	p["leech"] = float(p["leech"]) + float(p["pas"].get("leech", 0.0))
+	p["heal"] = float(p.get("heal", 0.0)) + float(p["pas"].get("potion", 0.0))
 	e["intent"] = ai_pick(e)
+	# foes carry potions too (Yahya, Dec 18): one, two for a boss
+	e["potions"] = 2 if e["boss"] else 1
+	e["pot_t"] = 0.0
 	stats = {"t0": t, "p": _stat0(), "e": _stat0()}
 	busy = false
 	over = false
@@ -481,6 +491,19 @@ func start(foe: Dictionary) -> void:
 		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	# commander ultimates (scripts/ultimate.gd): who fires one (2 red energy gems)
+	var pw := VoiceLines.who()
+	var ew := String(oh.get("cmdr", "")) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else frig
+	p["ult"] = pw if Ultimate.has_ult(pw) else ""
+	e["ult"] = ew if Ultimate.has_ult(ew) else ""
+	for w in [p, e]:
+		w["en_k"] = 1.0
+		w["en_f"] = 0.0
+	ult_freeze = false
+	if ult_node != null and is_instance_valid(ult_node):
+		ult_node.queue_free()
+	ult_node = null
+	pad.modulate.a = 1.0   # a cut that was cut short leaves the buttons see-through
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
@@ -499,7 +522,7 @@ func start(foe: Dictionary) -> void:
 	scroll = roundf(AW * 0.5 - VW * 0.5)
 	e["y"] = p["y"]
 	e["face"] = -1.0
-	e["cd_until"] = t + 1.1
+	e["cd_until"] = t + 1.1 + float(p.get("pas", {}).get("foe_slow", 0.0))
 	_build_hills()
 	arena_mode = int(e.get("arena", 0)) > 0
 	_net_start(foe)
@@ -583,6 +606,7 @@ func _mk_unit(o: Dictionary, side: String) -> Dictionary:
 	o["moving"] = false
 	o["mv"] = {}
 	o["mp"] = {}           # special move pose {"n", "t0", "d"} (scripts/moves.gd)
+	o["dk"] = {}           # drinking a potion {"t0", "d", "hk", "healed", "net"} (_drink)
 	o["trail"] = {}        # weapon tip trail during a move
 	o["moves"] = []
 	o["st"] = "move"       # foe only: move | wind | strike | recover
@@ -717,6 +741,8 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if t < float(p.get("down_until", -1.0)):
+		return false   # thrown on his back by a foe's ultimate
 	if a == "throw":
 		return spear.can_act()
 	if spear.locked(a):
@@ -778,15 +804,6 @@ func _stance(u: Dictionary, a: String) -> void:
 				u["guard_t"] = t + GUARD_HOLD_MAX
 				u["gbtn"] = true
 				u["gstart"] = t
-		"potion":
-			Meta.track("potion")
-			Data.S["potions"] = int(Data.S["potions"]) - 1
-			var h := mini(u["max"] - u["hp"], int(round(u["max"] * 0.4 * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
-			u["hp"] += h
-			_float(u, "+%d" % h, Color("#8fe08a"), true)
-			_fx("heal", u)
-			Sfx.play("potion")
-			_snd_at("heal", 0.45)
 		"skill":
 			if u["side"] == "p":
 				Meta.track("skill")
@@ -835,7 +852,16 @@ func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 * _sc() and dy <= DEPTH_HIT
 
 func _gain(u: Dictionary, k: int) -> void:
-	u["en"] = clampi(int(u["en"]) + k, 0, 5)
+	if k > 0 and String(u.get("ult", "")) != "":
+		# each ultimate used fills the gems 10% slower (Yahya): carry the fraction
+		var f := float(u.get("en_f", 0.0)) + float(k) * float(u.get("en_k", 1.0))
+		k = int(floor(f))
+		u["en_f"] = f - k
+	u["en"] = clampi(int(u["en"]) + k, 0, _en_max(u))
+
+## 5 energy gems; a commander with an ultimate has 2 red ones on top.
+func _en_max(u: Dictionary) -> int:
+	return 5 + (Ultimate.EN_RED if String(u.get("ult", "")) != "" else 0)
 
 func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dictionary:
 	var d: float = a["atk"] * (1.3 if a["buff"] > 0 else 1.0) * mult * (HERO_DMG if a["side"] == "p" else 1.0) * 60.0 / (60.0 + tg["def"] * 1.5) * randf_range(0.9, 1.1)
@@ -870,7 +896,36 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 	# Pain Strike (spears' class strike): the foe takes more for 2 seconds
 	if t < float(tg.get("pain_t", -1.0)):
 		d *= 1.0 + float(tg["pain"]) / 100.0
+	# commander passives (scripts/passives.gd)
+	var ap: Dictionary = a.get("pas", {})
+	var tp: Dictionary = tg.get("pas", {})
+	if not ap.is_empty():
+		if ap.has("low_hp_dmg") and a["hp"] < a["max"] * 0.5:
+			d *= 1.0 + float(ap["low_hp_dmg"]) / 100.0
+		if ap.has("first_hit") and not bool(a.get("pas_hit", true)):
+			a["pas_hit"] = true
+			d *= 1.0 + float(ap["first_hit"]) / 100.0
+		if ap.has("execute") and tg["hp"] < tg["max"] * 0.3:
+			d *= 1.0 + float(ap["execute"]) / 100.0
+		if ap.has("every3") and a["hits"] % 3 == 0:
+			d *= 1.0 + float(ap["every3"]) / 100.0
+		if ap.has("vs_guard") and tg["guard"] and not ignore_guard:
+			d *= 1.0 + float(ap["vs_guard"]) / 100.0
+		if ap.has("crit") and not crit and randf() * 100.0 < float(ap["crit"]):
+			crit = true
+			d *= 1.0 + a["cd"] / 100.0
+	if not tp.is_empty():
+		if tp.has("first_taken") and not bool(tg.get("pas_taken", true)):
+			tg["pas_taken"] = true
+			d *= 1.0 - float(tp["first_taken"]) / 100.0
+		if tp.has("low_hp_dr") and tg["hp"] < tg["max"] * 0.5:
+			d *= 1.0 - float(tp["low_hp_dr"]) / 100.0
+		if tp.has("dr"):
+			d *= 1.0 - float(tp["dr"]) / 100.0
 	var blocked: bool = tg["immune"]
+	if tp.has("dodge") and not blocked and randf() * 100.0 < float(tp["dodge"]):
+		blocked = true
+		note = "Dodge"
 	if tu.has("ward") and not tg["warded"]:
 		tg["warded"] = true
 		blocked = true
@@ -945,6 +1000,15 @@ func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dic
 					tg["hp"] -= j2
 					_float(tg, "Chain %d" % j2, Color(Data.ELEM["lightning"]["c"]), false)
 					_fx("bolt", tg, {}, "feet")
+	if di > 0 and not ap.is_empty() and tg["hp"] > 0:
+		if ap.has("drain") and int(tg["en"]) > 0 and randf() * 100.0 < float(ap["drain"]):
+			tg["en"] = int(tg["en"]) - 1
+		if ap.has("en_hit") and randf() * 100.0 < float(ap["en_hit"]):
+			_gain(a, 1)
+	if di > 0 and tp.has("thorns") and a["hp"] > 1:
+		var pth := mini(a["hp"] - 1, maxi(1, int(round(di * float(tp["thorns"]) / 100.0))))
+		_tally(tg, pth)
+		a["hp"] -= pth
 	if di > 0 and tu.has("thorns") and a["hp"] > 1:
 		var th := mini(a["hp"] - 1, maxi(1, int(round(di * 0.2))))
 		_tally(tg, th)
@@ -962,6 +1026,7 @@ func _impact(tg: Dictionary, r: Dictionary, label := "") -> void:
 			_clash_at(_tip(tg))
 		_fx_on("block", ba, tg)
 		return
+	_spill(tg)
 	if label == "" and String(r.get("note", "")) != "":
 		label = String(r["note"])
 	var txt := (label + " " if label != "" else "") + str(r["d"]) + ("!" if r["crit"] else "")
@@ -1569,6 +1634,10 @@ const FX_SHEETS := {
 	# middle). Yahya dropped the crosshair-like air-skill flash.
 	"jump_up": {"tex": preload("res://assets/art/fx/jump_takeoff.png"), "n": 8, "w": 64.0, "h": 80.0, "fps": 16.0, "k": 0.5, "ay": 75.0},
 	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
+	# the potion (Yahya's Gemini sheets, Dec 19): a green ring on the ground
+	# rises into a pillar of light round the drinker, bubbles float up
+	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.44, "ay": 146.0, "fade": 2.5},
+	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.36, "ay": 150.0, "fade": 3.5},
 	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
@@ -1698,16 +1767,21 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
 		var sh := _fx_sheet(a["id"])
-		var f := int((t - float(a["t0"])) * float(sh["fps"]))
+		var ff := (t - float(a["t0"])) * float(sh["fps"])
+		var f := int(ff)
 		if f < 0 or f >= int(sh["n"]):
 			continue
+		var col: Color = a["c"]
+		if sh.has("fade"):
+			# fades out little by little from frame "fade" to the end (Yahya)
+			col.a *= 1.0 - smoothstep(float(sh["fade"]), float(sh["n"]), ff)
 		var w := float(sh["w"])
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
 		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(sh.get("kx", 1.0)) * float(a["fl"]), k))
 		var ax := float(sh.get("ax", w * 0.5))
 		var ay := float(sh.get("ay", h * 0.5))
-		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), col)
 	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 var wounds: Wounds    # cuts, broken plates, cut-off limbs (scripts/wounds.gd)
@@ -1874,7 +1948,7 @@ func _dir_to(a: Dictionary, b: Dictionary) -> float:
 
 ## Press of an action button. Runs the whole move (animation and damage) before it returns.
 func do_turn(act: String) -> void:
-	if not can_act(act):
+	if ult_freeze or not can_act(act):
 		return
 	_use(p, "strike" if act == "strike" and airborne() else act)
 	if net:
@@ -1901,6 +1975,9 @@ func _do_act(act: String) -> void:
 		return
 	if act == "m1" or act == "m2":
 		await _do_move(act)
+		return
+	if act == "potion":
+		await _drink(p)
 		return
 	if act == "slide":
 		await _slide()
@@ -2078,6 +2155,7 @@ func _attack(a: Dictionary, tg: Dictionary, act: String) -> void:
 				ar["orb"] = true
 				ar["d"] = 0.26
 			arrows.append(_own_shot(a, ar))
+			a["rc_t"] = t   # the recoil step back (rig aim_step)
 			Sfx.play("bow")
 			await _wait(0.22)
 		elif c == "spears":
@@ -2266,6 +2344,7 @@ func _stun(u: Dictionary, s: float) -> void:
 	# knocked flat by the skill, up again when the daze ends
 	u["kd"] = t
 	u["kd_d"] = maxf(1.1, s + 0.5)
+	u["kd_ult"] = false
 	_snd_at("drop", 0.12)
 	_snd_at("fall", 0.3 * float(u["kd_d"]))
 	Sfx.play("stun")
@@ -2960,6 +3039,113 @@ func _move_pose(s: Puppet, n: String, k: float, sc: float) -> Vector2:
 		"cast": return Vector2(0.0, -sin(k * PI) * 3.0 * sc)
 	return Vector2.ZERO
 
+# ---------------- the potion ----------------
+## Yahya (Dec 18): Potion plays the drink (Rig "drink": raise and sip with the
+## free hand, a shield is planted first). The fighter stands still while
+## drinking and heals ONCE at the gulp (Rig.drink_heal_k). A blow before that
+## knocks the flask out of the hand and the potion is kept (_spill).
+## net: the other player's drink in an online duel, only shown here (their
+## own phone heals them and sends the HP).
+const DRINK_T := 0.8   # fighters drawn without a rig
+const POTION_HEAL := 0.4
+func _drink(u: Dictionary, net_show := false) -> void:
+	if u.is_empty() or u["hp"] <= 0 or not (u["dk"] as Dictionary).is_empty():
+		return
+	var hero: bool = u["side"] == "p"
+	var s: Puppet = spr_p if hero else spr_e
+	var rg = s.get("rig")
+	var has: bool = rg != null and bool(rg.visible) and s.has_method("move_pose")
+	var dur: float = float(rg.call("drink_secs")) if has else DRINK_T
+	var hk: float = float(rg.call("drink_heal_k")) if has else 0.6
+	var dk := {"t0": t, "d": dur, "hk": hk, "healed": false, "net": net_show}
+	u["dk"] = dk
+	u["moving"] = false
+	u["mv"] = {}
+	if hero:
+		busy = true
+		turn_no += 1
+		p["cool"]["potion"] = t + float(CD["potion"])
+		p["seq"] = []
+		log_lines.append("You drink a potion.")
+		changed.emit()
+	else:
+		e["st"] = "drink"
+		e["zones"] = []
+		log_lines.append("%s drinks a potion." % e["name"])
+	Sfx.play("potion")
+	# up to the gulp, unless a blow knocks the flask away first
+	while u["dk"] == dk and t < float(dk["t0"]) + dur * hk and u["hp"] > 0 and not over:
+		await get_tree().process_frame
+	if u["dk"] == dk and u["hp"] > 0 and not over:
+		dk["healed"] = true
+		if not net_show:
+			_heal_potion(u)
+		else:
+			_potion_fx(u)
+			Sfx.play("potion_heal")
+		while u["dk"] == dk and t < float(dk["t0"]) + dur and u["hp"] > 0 and not over:
+			await get_tree().process_frame
+	if u["dk"] == dk:
+		u["dk"] = {}
+	if hero:
+		busy = false
+		changed.emit()
+	elif String(e["st"]) == "drink":
+		e["st"] = "recover"
+		e["cd_until"] = t + 0.4
+		e["intent"] = ai_pick(e)
+
+func _heal_potion(u: Dictionary) -> void:
+	if u["side"] == "p":
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1)
+	else:
+		u["potions"] = maxi(0, int(u.get("potions", 0)) - 1)
+	var h := mini(u["max"] - u["hp"], int(round(u["max"] * POTION_HEAL * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
+	u["hp"] += h
+	_float(u, "+%d" % h, Color("#8fe08a"), true)
+	_potion_fx(u)
+	Sfx.play("potion_heal")
+	changed.emit()
+
+## The green glow and bubbles round a fighter who drank (Gemini sheets).
+func _potion_fx(u: Dictionary) -> void:
+	var fx := _fx_sheet("heal_glow")
+	if fx.is_empty() or fx.get("off", false):
+		_fx("heal", u)
+		return
+	var sk := _upos(u).z * (1.2 if u.get("boss", false) else 1.0) / maxf(0.01, _sc())
+	var feet := Vector2(float(u["x"]), float(u["y"]))
+	_anim("heal_glow", feet, float(u["face"]))
+	_anim("heal_bubbles", feet + Vector2(float(u["face"]) * 3.0, -8.0) * _sc() * sk, float(u["face"]))
+
+## A blow lands on a drinker: before the gulp the flask flies out of the hand
+## and the potion is not used (Yahya); the drink stops either way.
+func _spill(u: Dictionary) -> void:
+	var dk: Dictionary = u.get("dk", {})
+	if dk.is_empty():
+		return
+	u["dk"] = {}
+	if bool(dk["healed"]):
+		return
+	var s: Puppet = spr_p if u["side"] == "p" else spr_e
+	var rg = s.get("rig")
+	if rg != null and rg.has_method("knock_flask"):
+		rg.call("knock_flask")
+	Sfx.play("drop")
+	_float(u, "Dropped!", Color("#8fe08a"), false)
+	if u["side"] == "p":
+		# the potion comes back: a short wait, not the whole cooldown
+		p["cool"]["potion"] = t + 1.0
+		log_lines.append("The blow knocks your potion away!")
+	else:
+		log_lines.append("%s drops the potion!" % u["name"])
+
+## Should the foe drink now? Low on health, a potion left, not too often.
+func _foe_wants_potion() -> bool:
+	return int(e.get("potions", 0)) > 0 and e["hp"] > 0 and e["hp"] < e["max"] * 0.35 \
+		and t >= float(e.get("pot_t", 0.0))
+
 ## A braced fighter hits back at once.
 func _counter(u: Dictionary, tg: Dictionary) -> void:
 	log_lines.append("%s counters from a braced stance!" % u["name"])
@@ -3013,6 +3199,9 @@ func _zone_centre(z: Dictionary) -> Vector2:
 	return z["c"]
 
 func _foe_tick(delta: float) -> void:
+	if not (e["dk"] as Dictionary).is_empty():
+		e["moving"] = false   # standing still while drinking
+		return
 	var st := String(e["st"])
 	if e.get("hk", false) and t - float(e.get("hh", -100.0)) < STAG_T and st != "wind" and st != "strike":
 		# down on one knee: no walking or new attacks until he is up
@@ -3050,6 +3239,13 @@ func _foe_tick(delta: float) -> void:
 	e["face"] = _dir_to(e, p)
 	if t < float(e["cd_until"]):
 		return
+	if _foe_wants_potion():
+		# not every chance: sometimes he fights on, and asks again a bit later
+		e["pot_t"] = t + 2.5
+		if randf() < 0.65:
+			_use(e, "potion")
+			_drink(e)
+			return
 	var intent := String(e["intent"])
 	var close := absf(float(p["x"]) - float(e["x"])) <= reach + 4.0 and absf(float(p["y"]) - float(e["y"])) <= DEPTH_HIT
 	if c == "shooters" or c == "knight" and intent == "skill":
@@ -3196,9 +3392,17 @@ func _status_tick() -> void:
 				u["hp"] += rh
 				_float(u, "+%d" % rh, Color("#8fe08a"), false)
 				changed.emit()
+		var preg := float(u.get("pas", {}).get("regen", 0.0))
+		if preg > 0.0 and t - float(u.get("pas_rt", 0.0)) >= 5.0:
+			u["pas_rt"] = t
+			var ph := mini(u["max"] - u["hp"], int(round(u["max"] * preg / 100.0)))
+			if ph > 0:
+				u["hp"] += ph
+				_float(u, "+%d" % ph, Color("#8fe08a"), false)
+				changed.emit()
 		if t - float(u["en_t"]) >= 4.0:
 			u["en_t"] = t
-			if int(u["en"]) < 5:
+			if int(u["en"]) < _en_max(u):
 				_gain(u, 1)
 				changed.emit()
 		if (int(u["bleed"]) > 0 or int(u["burn"]) > 0) and t - float(u["dot_t"]) >= 1.0:
@@ -3282,10 +3486,11 @@ func _hero_tick(delta: float) -> void:
 		else:
 			v = spear.fetch_vec()
 	p["moving"] = false
+	p["mv_dx"] = v.x
 	if absf(v.x) > 0.2:
 		p["last_dx"] = signf(v.x)
 	if not busy and (p["mv"] as Dictionary).is_empty() and v.length() > 0.05:
-		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p)
+		var spd := SPEED * (1.0 + float(p.get("spd", 0.0)) / 100.0) * wounds.speed(p) * _leg_slow(p) * (AIM_WALK if _aiming() else 1.0)
 		var np := Vector2(float(p["x"]) + v.x * spd * delta, float(p["y"]) + v.y * spd * (1.0 if spear.fetching else 0.75) * delta)
 		# fighters can't walk through each other
 		var sc := _sc()
@@ -3480,6 +3685,7 @@ const LEG_SLOW_T := 3.0
 const HEAD_KICK := 0.75    # radians the head snaps back on a headshot
 const FOE_HEAD := 0.15     # how often a foe archer goes for the head / the legs
 const FOE_LEGS := 0.2
+const ZONE_WORD_LIFT := -104.0 # HEADSHOT / leg words pop at mid-body, clear of the damage numbers and crits over the head
 const STUCK_MAX := 10
 const ZONE_PART := {"head": ["head", Vector2(0.5, 0.42)], "chest": ["torso", Vector2(0.5, 0.3)], "legs": ["thigh_f", Vector2(0.5, 0.55)]}
 
@@ -3496,6 +3702,9 @@ func aim_of() -> String:
 ## (head, chest or legs); letting go looses it there. A short tap is a plain
 ## chest shot (battle_pad decides which).
 const AIM_ZONE_V := 0.34   # past this up = head, past it down = legs (thirds, as on the gauge art)
+const AIM_WALK := 0.45       # walk speed while holding the aim (Yahya: slow steps)
+const AIM_STEP_RATE := 1.1   # leg cycles a second while walking with the bow drawn
+const RECOIL_T := 0.36       # the step back after each loose
 const AIM_TILT_MAX := 0.7
 var aim_on := false
 var aim_v := 0.0           # -1 legs .. 0 chest .. +1 head
@@ -3564,6 +3773,15 @@ func _aim_pose(u: Dictionary, other: Dictionary, rg, delta: float) -> void:
 			want = float(u.get("tilt_w", 0.0))   # stay on target through the loose
 	var k := 1.0 - exp(-minf(delta, 0.05) * 14.0)
 	rg.set("bow_tilt", lerpf(float(rg.get("bow_tilt")), want, k))
+	# legs (Yahya): a slow walk while holding the aim, a recoil step after each loose
+	var aw := -1.0
+	if u["side"] == "p" and _aiming() and bool(u["moving"]):
+		var back := float(u.get("mv_dx", 0.0)) * float(u["face"]) < -0.1
+		u["aw_ph"] = float(u.get("aw_ph", 0.0)) + delta * AIM_STEP_RATE * (-1.0 if back else 1.0)
+		aw = fposmod(float(u["aw_ph"]), 1.0)
+	rg.set("aim_walk", aw)
+	var rc := (t - float(u.get("rc_t", -100.0))) / RECOIL_T
+	rg.set("aim_step", rc if rc >= 0.0 and rc < 1.0 else -1.0)
 
 ## The aim line, from the bow to where the arrow will land: Yahya's Gemini
 ## trail (assets/art/fx/aim_line.png, one tile repeated and crawling toward
@@ -3656,13 +3874,14 @@ func _zone_hit(a: Dictionary, tg: Dictionary, zone: String) -> void:
 			tg["hs_t"] = t
 			tg["hh"] = t
 			tg["hk"] = tg["side"] == "e" and tg["hp"] > 0
-			_float(tg, "HEADSHOT!", Color("#ff5a3a"), true)
+			# raised over the damage number so the two never print on top of each other
+			_word_pops(tg, "HEADSHOT!", Color("#ff5a3a"), true, ZONE_WORD_LIFT * _fk())
 			shake = maxf(shake, 5.0)
 			cam_kick = maxf(cam_kick, 0.06)
 			Sfx.play("crit")
 		"legs":
 			tg["leg_t"] = t + LEG_SLOW_T
-			_float(tg, "Leg hit: slowed", Color("#e8c07a"), false)
+			_word_pops(tg, "SLOWED!", Color("#e8c07a"), true, ZONE_WORD_LIFT * _fk())   # one word: a multi-word pop overlapped itself
 	_stick(a, tg, zone)
 
 ## An arrow stays in tg where it hit: a sprite on that rig part, so it moves,
@@ -3716,7 +3935,7 @@ func _place_stuck(u: Dictionary, e: Dictionary) -> void:
 	sp.position = e["p"]
 	sp.rotation = float(e["rot"])
 	sp.scale = Vector2.ONE * float(e["s"])
-	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sp.set_meta("stuck_arrow", true)
 	(s.rig.parts[String(e["n"])]["spr"] as Sprite2D).add_child(sp)
 	e["node"] = sp
@@ -3952,11 +4171,12 @@ func _float(u: Dictionary, txt: String, col: Color, big: bool, style := "") -> v
 
 ## Words (status lines, move names) pop out one word at a time from above
 ## the fighter's head and fly back in a small arc, away from the foe (Yahya).
-func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
+func _word_pops(u: Dictionary, txt: String, col: Color, big: bool, lift := 0.0) -> void:
 	var pos := _upos(u)
 	var back := -float(u.get("face", 1.0))
 	# one line at a time over each fighter: a new line clears the last one
-	var key := "fw_" + String(u["side"])
+	# lifted words (HEADSHOT, leg hit) keep their own line, so a "Burst!" from the same hit can't wipe them
+	var key := "fw_" + String(u["side"]) + ("_z" if lift != 0.0 else "")
 	var olds: Array = get_meta(key, [])
 	for o in olds:
 		if is_instance_valid(o):
@@ -3967,7 +4187,7 @@ func _word_pops(u: Dictionary, txt: String, col: Color, big: bool) -> void:
 			ow.tween_property(oc, "modulate:a", 0.0, 0.12)
 			ow.tween_callback(oc.queue_free)
 	var group: Array = []
-	var head := Vector2((pos.x - scroll) * PS, maxf((pos.y - 36 * pos.z) * PS - 16.0, _float_top() + 14.0))
+	var head := Vector2((pos.x - scroll) * PS, maxf((pos.y - 36 * pos.z) * PS - 16.0 - lift, _float_top() + 14.0))
 	var vw := get_viewport_rect().size.x
 	var i := 0
 	for w in txt.split(" ", false):
@@ -4039,7 +4259,7 @@ func _digits(txt: String, style: String, sc: float) -> Control:
 		at.region = Rect2(gi * c + int(bd[0]), row * c, w, c)
 		var tr := TextureRect.new()
 		tr.texture = at
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.position = Vector2(x, 0)
 		tr.size = Vector2(w, c) * sc
@@ -4093,7 +4313,7 @@ func _letters(txt: String, col: Color, sc: float) -> Control:
 			at.region = Rect2(int(rc[0]), 0, w, h)
 		var tr := TextureRect.new()
 		tr.texture = at
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_SCALE
@@ -4114,6 +4334,8 @@ func _has_digit(txt: String) -> bool:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if ult_freeze:
+		return   # the world-map ultimate cut: the duel stands still, Ultimate runs the camera
 	t += delta
 	_layout()
 	if not p.is_empty() and float(p.get("air_sk", -1.0)) >= 0.0 and t - float(p["air_sk"]) < AIR_HANG:
@@ -4180,6 +4402,7 @@ func _process(delta: float) -> void:
 		else:
 			_foe_tick(delta)
 		_status_tick()
+		_ult_check()
 	else:
 		p["moving"] = false
 		e["moving"] = false
@@ -4195,6 +4418,10 @@ func _process(delta: float) -> void:
 		var f := float(u["face"])
 		var dx := 0.0
 		var k: float = (t - u["lunge"]) / float(u.get("ldur", 0.34))
+		if u["side"] == "p" and _aiming() and not busy:
+			# the held draw: pinned here, or a slow frame (big delta) carried k
+			# past the loose (0.6) and the string showed let go while he walked
+			k = 0.5
 		if k >= 0.0 and k < 1.0:
 			# draw back first (anticipation), drive in, then settle past the
 			# start for a beat (follow-through)
@@ -4237,6 +4464,13 @@ func _process(delta: float) -> void:
 		var ft: float = t - u["flash"]
 		if u["hp"] <= 0:
 			s.pose("die", dead, t)
+		elif not (u["dk"] as Dictionary).is_empty():
+			# drinking a potion (_drink)
+			var dkk := clampf((t - float(u["dk"]["t0"])) / float(u["dk"]["d"]), 0.0, 1.0)
+			if s.has_rig() and s.has_method("move_pose"):
+				s.move_pose("drink", dkk, t)
+			else:
+				s.pose("idle", 0.0, t)
 		elif mk >= 0.0:
 			var mo := _move_pose(s, String(mp["n"]), mk, sc)
 			dx += mo.x
@@ -4255,7 +4489,10 @@ func _process(delta: float) -> void:
 		elif t - float(u["slide_t"]) < SLIDE_T:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
-			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
+			# an ultimate's throw: battle moved him, so the rig stays on his spot and lies longer
+			var ku := bool(u.get("kd_ult", false))
+			_knock_still(s, ku)
+			s.pose("knock", Ultimate.kn_k(t - float(u["kd"])) if ku else (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
 			# a skill shove wins over his own wind-up or blow
 			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
@@ -4304,6 +4541,12 @@ func _process(delta: float) -> void:
 		dy += wounds.hop(u, t)
 		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = _hit_tint(t - float(u["flash"]), dead)
+		# after his ultimate a commander glows gold round the edges for 3 s (Yahya), pulsing, then fades
+		var gt := t - float(u.get("glow_t", -100.0))
+		if gt >= 0.0 and gt < GLOW_T + 0.6:
+			s.set_glow((0.75 + 0.25 * sin(gt * 9.0)) * (1.0 - clampf((gt - GLOW_T) / 0.6, 0.0, 1.0)))
+		elif u.has("glow_t"):
+			s.set_glow(0.0)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
@@ -4545,11 +4788,15 @@ func _draw_arrow(ar: Dictionary) -> void:
 	else:
 		# the smear: the path just flown, fading back to the bow
 		var k0 := maxf(0.0, k - 0.45)
+		if ar.has("trail"):
+			_ember_trail(ar, k)
 		for i in 6:
 			var u0 := lerpf(k0, k, float(i) / 6.0)
 			var u1 := lerpf(k0, k, float(i + 1) / 6.0)
 			var a0 := _arrow_at(ar, u0)
 			var a1 := _arrow_at(ar, u1)
+			if ar.has("trail"):
+				break
 			if ar.has("fx"):
 				# the worn weapon effect tints the smear
 				var fp := Treasury.fx_pal(String(ar["fx"]))
@@ -4576,6 +4823,36 @@ func _draw_arrow(ar: Dictionary) -> void:
 	var sd := Vector2(-tg.y, tg.x)
 	draw_line(tail, tail - tg * 2.0 + sd * 1.5, Color("#e8e2d0", al), 1.0)
 	draw_line(tail, tail - tg * 2.0 - sd * 1.5, Color("#e8e2d0", al), 1.0)
+
+## A character's own arrow trail (skill_fx_edits "shot" -> "trail", Tarkhan Attila):
+## a long streak of fire from the bow, hot at the arrow, with ash flakes drifting
+## up behind it. {"c": outer flame, "c2": hot core, "ash": flake colour}
+func _ember_trail(ar: Dictionary, k: float) -> void:
+	var tr: Dictionary = ar["trail"]
+	var co := Color(String(tr.get("c", "#ff4a14")))
+	var c2 := Color(String(tr.get("c2", "#ffd27a")))
+	var ash := Color(String(tr.get("ash", "#4a4040")))
+	var sc := _sc()
+	var k0 := maxf(0.0, k - 0.6)
+	var n := 9
+	for i in n:
+		var f0 := float(i) / n
+		var f1 := float(i + 1) / n
+		var a0 := _arrow_at(ar, lerpf(k0, k, f0))
+		var a1 := _arrow_at(ar, lerpf(k0, k, f1))
+		var w := 1.0 + 3.0 * f1
+		draw_line(a0, a1, Color(co, 0.08 + 0.32 * f1), w * 1.6 * sc)
+		draw_line(a0, a1, Color(c2, 0.05 + 0.55 * f1 * f1), maxf(1.0, w * 0.5 * sc))
+	# ash and embers: fixed per arrow (seeded by its start), rising as they fall behind
+	var seed := int(absf((ar["a"] as Vector2).x * 13.0 + (ar["a"] as Vector2).y * 7.0))
+	for j in 8:
+		var u := lerpf(k0, k, fmod(float(j) * 0.37 + float(seed % 97) * 0.01, 1.0))
+		var p := _arrow_at(ar, u)
+		var back := k - u
+		var off := Vector2(sin(float(seed + j * 31)) * 3.0, -back * 26.0) * sc
+		var a := clampf(1.0 - back * 1.6, 0.0, 1.0)
+		var col := c2 if j % 3 == 0 else (co if j % 3 == 1 else ash)
+		draw_circle(p + off, (0.9 if j % 3 == 2 else 0.7) * sc, Color(col, a * 0.9))
 
 const ARROW_LEN := 11.0   # tip to nock, in field pixels
 const ARROW_BOX := 13.2   # the 42 px sprite cell (arrow ~35 px of it) drawn this big
@@ -4610,6 +4887,9 @@ func _own_shot(u: Dictionary, ar: Dictionary) -> Dictionary:
 		return ar
 	if ResourceLoader.exists("%s/%s/arrow_0.png" % [SkillFx.DIR, rid]):
 		ar["own"] = rid
+	var tr = SkillFx.move_cfg(rid, "shot").get("trail")
+	if tr is Dictionary:
+		ar["trail"] = tr
 	var dir := signf(float((ar["b"] as Vector2).x - (ar["a"] as Vector2).x))
 	var c := SkillFx.slot(rid, "shot", "cast")
 	if not c.is_empty():
@@ -5030,8 +5310,9 @@ func _net_foe_act(a: String) -> void:
 		"guard":
 			_foe_begin("guard")
 		"potion":
-			Sfx.play("potion")
-			_fx("heal", e)
+			_drink(e, true)
+		"ult":
+			_ult_cast(e)
 		_:
 			pass
 
@@ -5056,3 +5337,84 @@ func _on_net_end(d: Dictionary) -> void:
 	changed.emit()
 	await _wait(1.8)
 	finished.emit(win)
+
+# ---------------- commander ultimates (scripts/ultimate.gd) ----------------
+var ult_node: Node = null
+var ult_freeze := false     # world map: the duel waits while the ultimate plays
+
+## The 2 red gems filled fire the ultimate by itself (Yahya) once the fighter is free.
+func _ult_ready(u: Dictionary) -> bool:
+	return String(u.get("ult", "")) != "" and int(u["en"]) >= _en_max(u)
+
+func _ult_check() -> void:
+	if ult_node != null or over or round_break:
+		return
+	if _ult_ready(p) and not busy and p["hp"] > 0 and not airborne() \
+			and (p["dk"] as Dictionary).is_empty():
+		_ult_cast(p)
+		if net:
+			Online.send_act("ult")
+	elif not net and _ult_ready(e) and e["hp"] > 0 \
+			and String(e["st"]) not in ["wind", "strike"] and (e["dk"] as Dictionary).is_empty():
+		_ult_cast(e)
+
+func _ult_cast(u: Dictionary) -> void:
+	if String(u.get("ult", "")) == "" or ult_node != null or over:
+		return
+	var tg: Dictionary = e if u["side"] == "p" else p
+	# costs 4 gems (the 2 red + 2 gold); the gems fill 10% slower after each use
+	u["en"] = maxi(0, int(u["en"]) - Ultimate.EN_COST)
+	u["en_k"] = float(u.get("en_k", 1.0)) * Ultimate.EN_SLOW
+	u["face"] = _dir_to(u, tg)
+	_use(u, "ult")
+	var un := Ultimate.new()
+	add_child(un)
+	# world map (vs bot) pauses for the cut; the online Arena keeps running (Yahya)
+	var freeze := not arena_mode and not net
+	un.setup(self, u, tg, freeze)
+	ult_node = un
+	ult_freeze = freeze
+	changed.emit()
+
+## The summoned blow lands (the ultimate's own timing, frozen duel or not).
+func _ult_hit(u: Dictionary, tg: Dictionary) -> void:
+	if over or tg["hp"] <= 0:
+		return
+	var who := String(u.get("ult", ""))
+	var rank := Cmdrs.rank(who, 0) if u["side"] == "p" else 1
+	var mult := Ultimate.ULT_MULT * (1.0 + float(u["skill"]) / 100.0) * (1.0 + 0.1 * float(maxi(0, rank - 1)))
+	var r := _dmg(u, tg, mult, true)
+	var t0 := t
+	_impact(tg, r)   # the banner (map) / the art itself names the skill
+	tg["hh"] = t0
+	tg["hk"] = true
+	shake = maxf(shake, 8.0)
+	Data.buzz(120, 1.0)
+	if net:
+		_net_hold(tg)
+	changed.emit()
+	_check_end()
+
+## The ultimate threw tg on his back: he can't act until he is up again (s seconds).
+func _ult_down(tg: Dictionary, s: float) -> void:
+	if tg["side"] == "e":
+		tg["zones"] = []
+		tg["st"] = "recover"
+		tg["moving"] = false
+		tg["cd_until"] = maxf(float(tg["cd_until"]), t + s + 0.3)
+	else:
+		tg["down_until"] = t + s
+
+## The rig's knockdown without its own slide back (Rig.knock_still).
+func _knock_still(s, on: bool) -> void:
+	var rg = s.get("rig")
+	if rg != null:
+		rg.set("knock_still", on)
+
+const GLOW_T := 3.0   # the golden edge after an ultimate, seconds
+
+func _ult_end(un: Node) -> void:
+	if un == ult_node:
+		ult_node = null
+		ult_freeze = false
+		changed.emit()

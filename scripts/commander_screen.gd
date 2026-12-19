@@ -23,7 +23,8 @@ const DARK := Color("#120e18")
 const LOCKED := Color(0.35, 0.33, 0.32)
 const LOBBY_STAGE := preload("res://scripts/lobby_stage.gd")
 
-## Placeholder skill names until each commander's 7 skills come from Yahya.
+## Slot 0: the commander's special (placeholder until Yahya's skills). Slots 1-6 are the
+## weapon's old moves (Yahya, Dec 19); these names are only used where a weapon has none.
 const SKILL_NAMES := ["Commander's Might", "War Cry", "Iron Will", "Battle Hardened", "Swift Strike", "Last Stand", "Veteran's Edge"]
 const SKILL_INFO := [
 	"This commander's own special move. Active: a button in battle.",
@@ -52,8 +53,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	font = load("res://assets/fonts/pixelify.woff2") if ResourceLoader.exists("res://assets/fonts/pixelify.woff2") else null
-	font_b = load("res://assets/fonts/jersey15.ttf") if ResourceLoader.exists("res://assets/fonts/jersey15.ttf") else null
+	font = load("res://assets/fonts/alegreya_sans_medium.ttf") if ResourceLoader.exists("res://assets/fonts/alegreya_sans_medium.ttf") else null
+	font_b = load("res://assets/fonts/cinzel_bold.tres") if ResourceLoader.exists("res://assets/fonts/cinzel_bold.tres") else null
 	Cmdrs.ensure_main()
 	sel = Cmdrs.main_id()
 	_build()
@@ -271,12 +272,30 @@ func _fill_list() -> void:
 	for id in ids():
 		list_box.add_child(_card(id))
 
-func _portrait(id: String, sz: Vector2) -> Control:
+func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	var clip := Control.new()
 	clip.custom_minimum_size = sz
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var art := rig_of(id)
+	# Yahya, Dec 19: the profile portrait (new-character prompt #7, added with the Rig Editor's
+	# "Add profile picture") fills the hexagon when there is one
+	var pp := ""
+	for suf in ["", "_pr", "_rb"]:  # Rig Editor names: c_<name>.png (some carry _pr / _rb)
+		var cand := "res://assets/portraits/custom/c_%s%s.png" % [art.trim_prefix("foe_"), suf]
+		if ResourceLoader.exists(cand):
+			pp = cand
+			break
+	if profile and pp != "":
+		var pr0 := TextureRect.new()
+		pr0.texture = load(pp)
+		pr0.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr0.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pr0.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		pr0.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		clip.add_child(pr0)
+		return clip
 	# rig commanders: their own head piece (transparent); classic heroes: the display picture
 	var hd0 := _gear_icon(id, "helmet") if not id.begins_with("cls:") else null
 	if hd0 != null:
@@ -349,7 +368,7 @@ func _card(id: String) -> Control:
 	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mask.draw.connect(func(): mask.draw_colored_polygon(_hex(CARD_W, ch, 7.0 if ft != null else 4.0), Color("#2a1d12")))
 	hexbox.add_child(mask)
-	var p := _portrait(id, Vector2(CARD_W, ch))
+	var p := _portrait(id, Vector2(CARD_W, ch), true)
 	if not owned:
 		p.modulate = LOCKED
 	mask.add_child(p)
@@ -537,33 +556,49 @@ func _fill_right() -> void:
 	for g in Cmdrs.GEAR:
 		gg.add_child(_slot(id, g))
 	right.add_child(gg)
-	# skills: 7 circles, the special one first; the talent tree button beside the title
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 8)
-	var stl := _lbl("Skills  (%d active + %d passive)" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE], 17, GOLD)
-	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(stl)
-	var free := Cmdrs.tal_free(id)
-	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
-	if tm:
-		sh.add_child(_lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false))
-		if free > 0:
-			var nb := _lbl(str(free), 12, Color.WHITE)
-			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
-			nb.position = Vector2(26, -4)
-			tm.add_child(nb)
-		sh.add_child(tm)
-	else:
-		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
-		tb.custom_minimum_size = Vector2(96, 30)
-		sh.add_child(tb)
-	right.add_child(sh)
+	# skills: 7 circles, the special one first (no title row: the page is short)
 	var sk := HFlowContainer.new()
 	sk.add_theme_constant_override("h_separation", 5)
 	sk.add_theme_constant_override("v_separation", 5)
 	for i in Cmdrs.SKILLS:
 		sk.add_child(_skill(id, i))
+	# store moves the player bought: extra circles, also for the battle buttons
+	if id == Cmdrs.main_id():
+		for m in Moves.shop_for(String(Data.S["cls"])):
+			if Moves.owns(String(m["id"])):
+				sk.add_child(_shop_move(id, m))
 	right.add_child(sk)
+	# the 3 passives (scripts/passives.gd): attack, defense, tactic; open by commander level.
+	# The talent tree button sits at the end of this row.
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 6)
+	var pl := _lbl("Passives", 15, Color("#9ccaf2"), false)
+	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ph.add_child(pl)
+	for i in Passives.SLOTS:
+		ph.add_child(_passive(id, i))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(gap)
+	var free := Cmdrs.tal_free(id)
+	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
+	if tm:
+		var tl := _lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false)
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tl)
+		if free > 0:
+			var nb := _lbl(str(free), 12, Color.WHITE)
+			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
+			nb.position = Vector2(26, -4)
+			tm.add_child(nb)
+		tm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tm)
+	else:
+		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
+		tb.custom_minimum_size = Vector2(96, 30)
+		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(tb)
+	right.add_child(ph)
 
 ## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
 ## Hole: x from 3.3% of the width in from the left, 4.2% in from the right; y 38%..75% of the height.
@@ -688,6 +723,11 @@ func _skill(id: String, i: int) -> Control:
 	var cell := Control.new()
 	cell.custom_minimum_size = Vector2(sz, sz + 14)
 	var art := _tex(ART + "skill_%s_%d.png" % [id, i])
+	var mv := Cmdrs.move_at(id, i)
+	if art == null and not mv.is_empty():
+		art = _tex("res://assets/art/moves/%s.png" % String(mv["id"]))
+	if not mv.is_empty():
+		cell.tooltip_text = String(mv["n"])
 	var frame := _tex(ART + ("skill_lock.png" if not open else ("skill_special.png" if i == 0 else ("skill_active.png" if act else "skill_passive.png"))))
 	cell.draw.connect(func():
 		var c := Vector2(sz * 0.5, sz * 0.5)
@@ -721,13 +761,14 @@ func _skill(id: String, i: int) -> Control:
 			bp.position = Vector2(sz * 0.5 - 9, sz - 6)
 			bp.size = Vector2(18, 18)
 			cell.add_child(bp)
-			rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			rk.position = bp.position
-			rk.size = bp.size
-			rk.custom_minimum_size = bp.size
-		else:
-			rk.position = Vector2(sz * 0.5 - 4, sz - 2)
+		# Yahya, Dec 19: the number sits in the MIDDLE of the badge. The label (with its
+		# outline) is taller than the 18 px badge, so centre a wider box on the badge centre.
+		rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var bc := Vector2(sz * 0.5, sz + 3)
+		rk.custom_minimum_size = Vector2(30, 30)
+		rk.size = Vector2(30, 30)
+		rk.position = bc - Vector2(15, 15)
 		cell.add_child(rk)
 	_tap(cell, func(): _skill_panel(id, i))
 	return cell
@@ -749,7 +790,7 @@ func _close_talents() -> void:
 ## Book, first reset free), the 3 save pages, the commander, and the chosen talent's card.
 func _talents(id: String) -> void:
 	_close_side()
-	var keep_zoom := 1.0
+	var keep_zoom := 1.3
 	var keep_pan := Vector2.ZERO
 	if tal_map != null and is_instance_valid(tal_map):
 		keep_zoom = tal_map.zoom
@@ -881,7 +922,7 @@ func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
 	var lv := Cmdrs.tal_lvl(id, tid)
 	var mx := int(t["max"])
 	var h := HBoxContainer.new()
-	var nm := _lbl(String(t["n"]), 17, GOLD)
+	var nm := _lbl(Cmdrs.tal_name(tid), 17, GOLD)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD
 	h.add_child(nm)
@@ -909,7 +950,7 @@ func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
 			refresh()
 			_talents(id)
 		else:
-			_say("No talent points left" if Cmdrs.tal_free(id) <= 0 else "Locked"), "gold" if Cmdrs.tal_open(id, tid) and Cmdrs.tal_free(id) > 0 else "alt")
+			_say("No talent points left" if Cmdrs.tal_free(id) <= 0 else "Locked"), "upgrade" if Cmdrs.tal_open(id, tid) and Cmdrs.tal_free(id) > 0 else "alt")
 	v.add_child(up)
 
 # ---------------- side panels ----------------
@@ -938,8 +979,9 @@ func _side(title: String) -> VBoxContainer:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD
 	top.add_child(t)
-	var x := _btn("X", _close_side, "alt")
-	x.custom_minimum_size = Vector2(36, 32)
+	var x := _btn("X", _close_side, "red")  # Yahya, Dec 19: close / cancel is red
+	x.custom_minimum_size = Vector2(64, 34)
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(x)
 	v.add_child(top)
 	return v
@@ -950,21 +992,144 @@ func _text(v: VBoxContainer, t: String, col := INK, size := 14) -> void:
 	l.custom_minimum_size.x = 200
 	v.add_child(l)
 
+func _shop_move(id: String, m: Dictionary) -> Control:
+	var mid := String(m["id"])
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(44, 58)
+	cell.tooltip_text = String(m["n"])
+	var art := _tex("res://assets/art/moves/%s.png" % mid)
+	var frame := _tex(ART + "skill_active.png")
+	var on: bool = Moves.equipped().has(mid)
+	cell.draw.connect(func():
+		var c := Vector2(22, 22)
+		cell.draw_circle(c, 16, Color("#1b1712"))
+		if art != null:
+			cell.draw_texture_rect(art, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false)
+		if frame != null:
+			cell.draw_texture_rect(frame, Rect2(Vector2(1, 0), Vector2(42, 44)), false)
+		else:
+			cell.draw_arc(c, 20, 0, TAU, 40, Color("#f2b03a"), 1.5, true)
+		if on:
+			cell.draw_arc(c, 21.5, 0, TAU, 40, Color(1, 0.92, 0.5, 0.9), 2.0, true))
+	var rk := _lbl("%d" % Moves.rank(mid), 12, INK)
+	rk.position = Vector2(18, 40)
+	cell.add_child(rk)
+	_tap(cell, func(): _shop_panel(id, m))
+	return cell
+
+func _shop_panel(id: String, m: Dictionary) -> void:
+	var mid := String(m["id"])
+	var v := _side(String(m["n"]))
+	_text(v, "Store move · Active · battle button", GOLD)
+	_text(v, Moves.desc(mid), DIM, 12)
+	_text(v, "Level %d / %d" % [Moves.rank(mid), Moves.MAX_RANK])
+	var cost := Moves.shop_rank_cost(mid)
+	if cost > 0:
+		v.add_child(_btn("Upgrade (%d heads)" % cost, func():
+			if Moves.can_learn(mid):
+				Moves.learn(mid)
+				refresh()
+				_shop_panel(id, m)
+			else:
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade"))
+	var eq := Moves.equipped()
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 6)
+	for b in 2:
+		var here: bool = eq[b] == mid
+		bh.add_child(_btn(("On button %d" % (b + 1)) if here else ("Button %d" % (b + 1)), func():
+			Moves.equip(mid, b)
+			refresh()
+			_shop_panel(id, m), "grn" if here else "alt"))
+	v.add_child(bh)
+
+## One passive circle: its icon, the passive frame, a lock with the level it opens at.
+func _passive(id: String, i: int) -> Control:
+	var sz := 40.0
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(sz, sz + 10)
+	var open := Passives.is_open(id, i)
+	cell.tooltip_text = Passives.pname(id, i)
+	var art := Passives.tex(id, i)
+	var frame := _tex(ART + ("skill_passive.png" if open else "skill_lock.png"))
+	var bc := Color(Passives.BRANCH_C[i])
+	cell.draw.connect(func():
+		var c := Vector2(sz * 0.5, sz * 0.5)
+		var r := sz * 0.5 - 2.0
+		cell.draw_circle(c, r * 0.8, Color("#1b1712"))
+		if art != null:
+			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), false,
+				Color.WHITE if open else Color(0.4, 0.4, 0.42))
+		if frame != null:
+			var fs := Vector2(frame.get_size()) * (sz / maxf(frame.get_width(), frame.get_height()))
+			cell.draw_texture_rect(frame, Rect2(c - fs * 0.5, fs), false)
+		else:
+			cell.draw_arc(c, r, 0, TAU, 40, bc if open else Color("#6d6d72"), 2.0, true))
+	var rk := _lbl(("%d" % Passives.rank(id, i)) if open else ("Lv%d" % int(Passives.PAS_LVL[i])), 12 if open else 10, INK)
+	rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var badge := _tex(ART + "skill_badge.png")
+	if open and badge != null:
+		var bp := _pic(badge, Vector2(18, 18))
+		bp.position = Vector2(sz * 0.5 - 9, sz - 6)
+		bp.size = Vector2(18, 18)
+		cell.add_child(bp)
+	rk.custom_minimum_size = Vector2(34, 30)
+	rk.size = Vector2(34, 30)
+	rk.position = Vector2(sz * 0.5, sz + 3) - Vector2(17, 15)
+	cell.add_child(rk)
+	_tap(cell, func(): _pas_panel(id, i))
+	return cell
+
+func _pas_panel(id: String, i: int) -> void:
+	var v := _side(Passives.pname(id, i))
+	_text(v, "Passive · %s · works by itself" % Passives.BRANCH[i], Color(Passives.BRANCH_C[i]))
+	if not Passives.is_open(id, i):
+		_text(v, Passives.desc(id, i, 1), DIM)
+		_text(v, "Locked. Opens at commander level %d." % int(Passives.PAS_LVL[i]), Color("#e07a5a"))
+		return
+	var r := Passives.rank(id, i)
+	_text(v, "Level %d / %d" % [r, Cmdrs.MAX_RANK])
+	_text(v, Passives.desc(id, i), INK)
+	if r < Cmdrs.MAX_RANK:
+		_text(v, "Next level: " + Passives.desc(id, i, r + 1), DIM, 12)
+		var cost := Passives.cost(id, i)
+		v.add_child(_btn("Upgrade (%d heads)" % cost, func():
+			if Passives.rank_up(id, i):
+				Data.save_game()
+				refresh()
+				_pas_panel(id, i)
+			else:
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade"))
+	if id != Cmdrs.main_id():
+		_text(v, "Lead with this commander to use it in battle.", DIM, 12)
+	_text(v, "Gold heads: %d" % Cmdrs.heads(), DIM, 12)
+
+func _skill_name(id: String, i: int) -> String:
+	var mv := Cmdrs.move_at(id, i)
+	return String(mv["n"]) if not mv.is_empty() else String(SKILL_NAMES[i])
+
 func _skill_panel(id: String, i: int) -> void:
-	var v := _side(SKILL_NAMES[i])
+	var v := _side(_skill_name(id, i))
+	var mv := Cmdrs.move_at(id, i)
 	var act := Cmdrs.is_active(i)
-	_text(v, ("Special · Active" if i == 0 else ("Active" if act else "Passive")), GOLD if act else Color("#9ccaf2"))
-	_text(v, SKILL_INFO[i], DIM)
+	_text(v, ("Special" if i == 0 else ("Active · battle button" if act else "Passive")), GOLD if act else Color("#9ccaf2"))
+	if mv.is_empty():
+		_text(v, SKILL_INFO[i], DIM)
+	else:
+		_text(v, String(mv["d"]), DIM)
 	if not Cmdrs.skill_open(id, i):
 		var need := 0
-		for s in Cmdrs.MAX_STARS + 1:
-			if int(Cmdrs.STAR_SKILLS[s]) > i:
-				need = s
+		for st in Cmdrs.MAX_STARS + 1:
+			if int(Cmdrs.STAR_SKILLS[st]) > i:
+				need = st
 				break
-		_text(v, "Opens at %d stars." % need, DIM)
+		_text(v, "Locked. Opens at %d stars." % need, Color("#e07a5a"))
 		return
 	var r := Cmdrs.rank(id, i)
 	_text(v, "Level %d / %d" % [r, Cmdrs.MAX_RANK])
+	if not mv.is_empty() and id == Cmdrs.main_id():
+		_text(v, Moves.desc(String(mv["id"])), INK, 12)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var cost := Cmdrs.rank_cost(id, i)
@@ -975,19 +1140,30 @@ func _skill_panel(id: String, i: int) -> void:
 				refresh()
 				_skill_panel(id, i)
 			else:
-				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "gold")
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade")
 		h.add_child(up)
-	if i != 0:
-		var on: bool = Cmdrs.equipped(id).has(i)
-		var eq := _btn("Remove" if on else "Equip", func():
-			if Cmdrs.toggle_equip(id, i):
-				Data.save_game()
-				refresh()
-				_skill_panel(id, i)
-			else:
-				_say("Only %d active and %d passive skills" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE]), "alt" if on else "grn")
-		h.add_child(eq)
 	v.add_child(h)
+	# the two battle buttons (only the commander leading the army fights)
+	if not mv.is_empty():
+		if id != Cmdrs.main_id():
+			_text(v, "Lead with this commander to use it in battle.", DIM, 12)
+		else:
+			var mid := String(mv["id"])
+			var eq := Moves.equipped()
+			var bh := HBoxContainer.new()
+			bh.add_theme_constant_override("separation", 6)
+			for b in 2:
+				var here: bool = eq[b] == mid
+				var bb := _btn(("On button %d" % (b + 1)) if here else ("Button %d" % (b + 1)), func():
+					Moves.equip(mid, b)
+					refresh()
+					_skill_panel(id, i), "grn" if here else "alt")
+				bh.add_child(bb)
+			v.add_child(bh)
+			var names := []
+			for e in eq:
+				names.append(String(Moves.find(String(e)).get("n", "empty")) if e != "" else "empty")
+			_text(v, "Battle buttons: %s / %s" % names, DIM, 12)
 	_text(v, "Gold heads: %d" % Cmdrs.heads(), DIM, 12)
 
 func _books_panel(id: String) -> void:
@@ -1037,7 +1213,7 @@ func _gear_panel(id: String, slot: String) -> void:
 	# upgrade
 	var uc := Cmdrs.upgrade_cost(id, slot)
 	if uc > 0:
-		v.add_child(_btn("Upgrade (%s gold)" % _num(uc), func(): _gear_do(id, slot, Cmdrs.upgrade(id, slot), "Not enough gold"), "gold"))
+		v.add_child(_btn("Upgrade (%s gold)" % _num(uc), func(): _gear_do(id, slot, Cmdrs.upgrade(id, slot), "Not enough gold"), "upgrade"))
 	else:
 		_text(v, "Max upgrade", GOLD)
 	# refine / awaken / customize need 30 blueprints of this piece

@@ -333,7 +333,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_back_node = Node2D.new()
 	add_child(_back_node)
 	move_child(_back_node, 0)
-	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_back_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_back_node.draw.connect(_draw_back)
 	# additive light layers (emote lighting): one behind everything, one on top
 	var add_mat := CanvasItemMaterial.new()
@@ -346,7 +346,7 @@ func build(id: String, tex: Texture2D = null) -> void:
 	_glow_front = Node2D.new()
 	_glow_front.material = add_mat
 	_clang_node = Node2D.new()
-	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_clang_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_clang_node)
 	_clang_node.draw.connect(_draw_clang)
 	add_child(_glow_front)
@@ -814,7 +814,8 @@ const MOVE_SECS := {"attack": 0.34, "attack_spear": 1.0, "hit": 0.42, "parry": 0
 	"charge": 1.6, "rush": 1.3, "leap": 1.5, "twirl": 1.5, "twirl_win": 2.4,
 	"thrust": 0.42, "cast": 0.4, "spin": 0.7, "whirl": 0.38, "flame": 0.38,
 	"rise": 0.38, "slam": 0.38, "jump": 1.15, "slide": 0.55,
-	"throw": 0.6, "pickup": 0.7, "bash": 0.42, "pull": 0.5}
+	"throw": 0.6, "pickup": 0.7, "bash": 0.42, "pull": 0.5,
+	"drink": 0.8, "drink_shield": 1.3}
 
 ## How long animation a lasts in the game (one loop for looping ones).
 ## spear: a spear rig's plain attack is the slow whirl and lunge (SPEAR_T).
@@ -832,7 +833,21 @@ static func frames_of(a: String, spear := false) -> int:
 
 ## frames this rig's own animation a has
 func key_frames(a: String) -> int:
-	return frames_of(a, kind == "spear")
+	return maxi(4, roundi(secs_of(a) * GAME_FPS))
+
+## How long animation a lasts for this rig: the potion drink takes longer
+## when a shield has to be planted first and picked up after.
+func secs_of(a: String) -> float:
+	if a == "drink":
+		return drink_secs()
+	return anim_secs(a, kind == "spear")
+
+func drink_secs() -> float:
+	return float(MOVE_SECS["drink_shield" if parts.has("shield") else "drink"])
+
+## Where in the drink (0..1 of drink_secs) the potion goes down and heals.
+func drink_heal_k() -> float:
+	return DRINK_A + (1.0 - DRINK_A - DRINK_B) * DRINK_SIP if parts.has("shield") else DRINK_SIP
 const _LOOP_RATE := {"walk": 10.5, "idle": 2.4, "cheer": 2.4}
 
 static func _rate(a: String) -> float:
@@ -918,6 +933,7 @@ func pose(a: String, k: float, time: float) -> void:
 	_coin_on = false
 	_emo_id = ""
 	_stuck = false
+	_drink_on = false
 	var lean := 0.0
 	var lift := 0.0
 	var dx := 0.0
@@ -1007,7 +1023,7 @@ func pose(a: String, k: float, time: float) -> void:
 		"knock":
 			_fall_roll(a, k)
 			var r2 := _knock(clampf(k, 0.0, 1.0))
-			dx = r2.x
+			dx = 0.0 if knock_still else r2.x
 			lift = r2.y
 		"parry":
 			dx = _parry(clampf(k, 0.0, 1.0))
@@ -1021,8 +1037,39 @@ func pose(a: String, k: float, time: float) -> void:
 			lift = rj.y
 		_:
 			_arms_idle(0.0, 0.0)
+	if kind == "bow" and a in ["attack", "idle", "walk"]:
+		var lg := _archer_legs(a)
+		dx += lg.x
+		lift += lg.y
 	_a("torso", ang.get("torso", 0.0) + lean)
 	_place(dx, lift)
+
+## Legs of an archer holding the draw: a shorter walk cycle while he walks
+## (aim_walk), then the recoil step back after the loose (aim_step).
+## Returns the body (dx, lift) it adds.
+func _archer_legs(a: String) -> Vector2:
+	var dx := 0.0
+	var lift := 0.0
+	if a == "attack" and aim_walk >= 0.0:
+		var u := fposmod(aim_walk, 1.0)
+		var lf := _leg(u)
+		var lb := _leg(fposmod(u + 0.5, 1.0))
+		_a("thigh_f", lf.x * 0.8)
+		_a("shin_f", lf.y * 0.8)
+		_a("thigh_b", lb.x * 0.8)
+		_a("shin_b", lb.y * 0.8)
+		lift += 0.6 * cos(u * TAU * 2.0)
+	if aim_step >= 0.0 and aim_step < 1.0:
+		# back foot slides back, front knee gives, then he settles
+		var s := sin(aim_step * PI)
+		dx -= 5.0 * s
+		lift -= 1.2 * s
+		_a("thigh_f", ang.get("thigh_f", 0.0) - 0.22 * s)
+		_a("shin_f", ang.get("shin_f", 0.0) + 0.3 * s)
+		_a("thigh_b", ang.get("thigh_b", 0.0) + 0.32 * s)
+		_a("shin_b", ang.get("shin_b", 0.0) + 0.22 * s)
+		_a("torso", ang.get("torso", 0.0) + 0.05 * s)
+	return Vector2(dx, lift)
 
 var _lean := 0.0
 var _dx := 0.0
@@ -1040,6 +1087,8 @@ var jump_atk := -1.0
 ## battle lifts the whole fighter for the jump itself (it goes far higher
 ## than this rig's own canvas has room for), so the pose stays on the ground
 var jump_out := false
+## the knockdown stays on his spot (battle moves the fighter itself, e.g. an ultimate's throw)
+var knock_still := false
 
 ## Aim (Yahya, Dec 17): the face turns on the neck to look at the foe. look =
 ## world angle to the foe's head (+ = down, as the rig faces right), look_w
@@ -1056,6 +1105,11 @@ var head_kick := 0.0
 ## Hold-to-aim (Dec 18): both bow arms turn by this angle (+ = down, as the
 ## rig faces right) so the drawn bow points where the archer aims.
 var bow_tilt := 0.0
+## Archer legs (Yahya, Dec 18): walking while the bow is held drawn, the legs
+## step through the walk cycle at this phase (cycles, - = off; it runs backward
+## when he backs away), and after each loose a small recoil step back (0..1, - = off).
+var aim_walk := -1.0
+var aim_step := -1.0
 
 static func jump_lift(k: float) -> float:
 	if k <= JUMP_UP.x or k >= JUMP_UP.y:
@@ -1303,6 +1357,7 @@ func move_pose(m: String, k: float, time: float) -> void:
 	_coin_on = false
 	_emo_id = ""
 	_stuck = false
+	_drink_on = false
 	_arms_idle(0.0, 0.0)
 	var s := sin(k * PI)
 	var lean := 0.0
@@ -1360,6 +1415,10 @@ func move_pose(m: String, k: float, time: float) -> void:
 			var rb := _keyed(BASH, k, -1)
 			lean = rb.x
 			dx = rb.y
+		"drink":
+			# the potion (Yahya, Dec 18): raised and sipped with the free
+			# (back) hand; a shield is planted in front first
+			lean = _drink(clampf(k, 0.0, 1.0))
 		"emote_shrug", "emote_flex", "emote_coins", "emote_dust", "emote_herald", "emote_minstrel", "emote_taunt", "emote_banner", "emote_drum", "emote_dragon":
 			var re := _emote(m.substr(6), k, time)
 			dx = re.x
@@ -1618,6 +1677,7 @@ func _place(dx: float, lift: float) -> void:
 		if _emo_id in ["banner", "drum", "dragon"]:
 			_shield_aside()
 	_shield_back(_stuck and _emo_id in ["minstrel", "taunt"])
+	_place_drink()
 	_flow_tick()
 	if _caps != null:
 		_caps.queue_redraw()
@@ -2265,6 +2325,195 @@ const BASH := [
 	[0.65, 0.1, -1.4, -1.42, -1.45, -0.25, 0.28, 9.0, -0.75, 0.75, 0.55, 0.1, 0.5],
 	[1.0, -0.15, -1.25, -1.42, -0.75, -0.9, 0.0, 0.0, -0.12, 0.12, 0.14, 0.05, 0.1],
 ]
+
+# ---------------- the potion drink ----------------
+## Yahya (Dec 18): a quick raise and a sip with the free back hand (the left
+## one: shooters, armored, and anyone without a shield). A shield holder first
+## plants the shield in front of him, drinks, then takes it up again. The
+## battle heals once, at drink_heal_k(); a hit before that knocks the flask
+## out of the hand (knock_flask) and the potion is not spent.
+const DRINK_A := 0.22    # shield: 0..A sets it down (of drink_shield's time)
+const DRINK_B := 0.2     # shield: the last B picks it up again
+const DRINK_SIP := 0.6   # of the drink itself: the gulp that heals
+const FLASK_H := 0.15    # flask height, share of the body height
+const FLASK_TIP := -2.0  # flask turned this far for the gulp (neck to the lips)
+const MOUTH := Vector2(0.74, 0.52)  # the mouth on the head picture (share of w, h)
+const FLASK_TEX := preload("res://assets/art/fx/potion_flask.png")
+var _drink_on := false
+var _drink_d := 0.0      # 0..1 through the drink itself (without the shield)
+var _drink_sh := 0.0     # 0..1 how far the shield is set down
+var _flask: Sprite2D
+var _fly := {}           # the knocked-away flask: {t0, p, v, r}
+
+## Poses the drink; the torso's lean is set here (returns 0).
+func _drink(k: float) -> float:
+	var sh := parts.has("shield")
+	var d := clampf((k - DRINK_A) / (1.0 - DRINK_A - DRINK_B), 0.0, 1.0) if sh else k
+	_drink_on = true
+	_drink_d = d
+	_drink_sh = (smoothstep(0.04, DRINK_A * 0.8, k) * (1.0 - smoothstep(1.0 - DRINK_B * 0.8, 0.97, k))) if sh else 0.0
+	var raise := _drink_raise(d)
+	var sip := _drink_sip(d)
+	var lean := -0.05 * raise - 0.1 * sip
+	var dip := 0.0
+	if sh:
+		# bending to set the shield down / take it up again
+		dip = maxf(_bump(k, 0.0, DRINK_A), _bump(k, 1.0 - DRINK_B, 1.0))
+		lean += 0.28 * dip
+	_a("torso", float(ang.get("torso", 0.0)) + lean)
+	# head thrown back for the gulp
+	_a("head", 0.04 * raise - 0.45 * sip)
+	# legs: world angles, the thighs take off the body's lean
+	_a("thigh_f", -0.12 - 0.4 * dip - lean)
+	_a("shin_f", 0.12 + 0.6 * dip)
+	_a("thigh_b", 0.14 - 0.1 * dip - lean)
+	_a("shin_b", 0.05 + 0.45 * dip)
+	if ang.has("cape"):
+		_a("cape", 0.06 + 0.1 * dip)
+	# the back arm: the hand reaches low for the shield, then the flask is
+	# brought up in front of the chin and tipped to the lips (two-bone reach
+	# to the mouth, so every body shape finds its own mouth)
+	var ub := float(ang.get("uarm_b", 0.0))
+	var fb := float(ang.get("farm_b", 0.0))
+	if sh:
+		ub = lerpf(ub, -0.8, dip)
+		fb = lerpf(fb, -0.3, dip)
+	var ik := _drink_arm(sip)
+	if ik.is_empty():
+		ik = [-1.3 - 0.4 * sip, -2.4]
+	_a("uarm_b", ub + wrapf(float(ik[0]) - ub, -PI, PI) * raise)
+	_a("farm_b", lerpf(fb, float(ik[1]), raise))
+	return 0.0
+
+static func _drink_raise(d: float) -> float:
+	return smoothstep(0.0, 0.32, d) * (1.0 - smoothstep(0.8, 1.0, d))
+
+static func _drink_sip(d: float) -> float:
+	return smoothstep(0.32, 0.46, d) * (1.0 - smoothstep(0.7, 0.84, d))
+
+## The flask's tilt: upright as it comes up, tipped to the lips to drink.
+static func _flask_rot(sip: float) -> float:
+	return lerpf(-0.25, FLASK_TIP, sip)
+
+## The mouth, from the head piece (MOUTH = share of its picture).
+func _mouth(w: Dictionary) -> Vector2:
+	var info: Dictionary = parts["head"]
+	var sz: Vector2 = info["size"]
+	return w["head"][0] + (Vector2(sz.x * MOUTH.x, sz.y * MOUTH.y) - info["pivot"]).rotated(w["head"][1])
+
+## [uarm_b, farm_b] angles that put the back hand where the flask meets the
+## mouth (sip 1) or just in front of the chin (sip 0); [] when it can't.
+func _drink_arm(sip: float) -> Array:
+	for n in ["head", "torso", "uarm_b", "farm_b"]:
+		if not parts.has(n):
+			return []
+	var w := _solve(Vector2.ZERO)
+	var H := height * size
+	var mouth := _mouth(w)
+	var fh := FLASK_H * H
+	var up := Vector2(0.0, -1.0).rotated(_flask_rot(sip))
+	var at_lips := mouth - up * fh * 0.42
+	var by_chin := mouth + Vector2(0.1, 0.1) * H
+	var T := by_chin.lerp(at_lips, sip)
+	var ui: Dictionary = parts["uarm_b"]
+	var fi: Dictionary = parts["farm_b"]
+	var bone1: Vector2 = Vector2(fi["at"]) - Vector2(ui["pivot"])
+	var L1 := bone1.length()
+	var L2 := (float(fi["size"].y) - float(fi["pivot"].y)) * 0.9
+	var S: Vector2 = w["uarm_b"][0]
+	var v := T - S
+	var dd := clampf(v.length(), absf(L1 - L2) + 0.01, L1 + L2 - 0.01)
+	var base := v.angle()
+	var c1 := clampf((L1 * L1 + dd * dd - L2 * L2) / (2.0 * L1 * dd), -1.0, 1.0)
+	# elbow down: the upper arm points below the line to the hand
+	var a1 := base + acos(c1)
+	var elbow := S + Vector2.from_angle(a1) * L1
+	var a2 := (T - elbow).angle()
+	# a sprite at rotation r points along (-sin r, cos r): r = angle - PI/2;
+	# the upper arm's own picture may lean, so take off its rest offset
+	var off1 := Vector2.DOWN.angle_to(bone1)
+	var r1 := a1 - PI * 0.5 - off1
+	var r2 := a2 - PI * 0.5
+	var tor: float = w["torso"][1]
+	return [wrapf(r1 - tor, -PI, PI), wrapf(r2 - r1, -PI, PI)]
+
+## 0 -> 1 -> 0 across a..b.
+static func _bump(k: float, a: float, b: float) -> float:
+	if k <= a or k >= b:
+		return 0.0
+	return sin((k - a) / (b - a) * PI)
+
+## The shield stands on its rim in front of the feet while the potion is drunk.
+func _shield_plant() -> void:
+	if not parts.has("shield") or _drink_sh <= 0.0:
+		return
+	var info: Dictionary = parts["shield"]
+	var s: Sprite2D = info["spr"]
+	var sz: Vector2 = info["size"]
+	var pv: Vector2 = info["pivot"]
+	var rot := -0.08
+	var c := (sz * 0.5 - pv).rotated(rot)
+	var at := Vector2(64.0 * size - c.x, -(c.y + sz.y * 0.5 * cos(rot)))
+	s.position = s.position.lerp(at, _drink_sh)
+	s.rotation = lerp_angle(s.rotation, rot, _drink_sh)
+
+## The flask in the back hand, or flying away after a hit.
+func _place_drink() -> void:
+	if _drink_on and parts.has("shield"):
+		_shield_plant()
+	var show := _drink_on and parts.has("farm_b") and _drink_d > 0.03 and _drink_d < 0.95
+	if _flask == null:
+		if not show and _fly.is_empty():
+			return
+		_flask = Sprite2D.new()
+		_flask.texture = FLASK_TEX
+		add_child(_flask)
+	var sc := FLASK_H * height * size / float(FLASK_TEX.get_height())
+	_flask.scale = Vector2(sc, sc)
+	if not _fly.is_empty():
+		_flask.visible = true
+		var age := (Time.get_ticks_msec() - int(_fly["t0"])) / 1000.0
+		var g := 1400.0 * size
+		var v: Vector2 = _fly["v"]
+		var p0: Vector2 = _fly["p"]
+		var p := p0 + v * age + Vector2(0.0, 0.5 * g * age * age)
+		var rest := -FLASK_TEX.get_width() * sc * 0.5
+		if p.y > rest:
+			# on the ground: it rolls a little and lies on its side
+			var t_land := age
+			var a2 := v.y * v.y + 2.0 * g * (rest - p0.y)
+			if a2 >= 0.0:
+				t_land = (-v.y + sqrt(a2)) / g
+			p = Vector2(p0.x + v.x * (t_land + minf(age - t_land, 0.25) * 0.3), rest)
+			_flask.rotation = PI * 0.5 * signf(v.x) * -1.0
+		else:
+			_flask.rotation = float(_fly["r"]) + age * 14.0 * -signf(v.x)
+		_flask.position = p
+		_flask.modulate.a = 1.0 - clampf((age - 1.1) / 0.5, 0.0, 1.0)
+		if age > 1.6:
+			_fly.clear()
+		move_child(_flask, get_child_count() - 1)
+		return
+	_flask.visible = show
+	if not show:
+		return
+	var s: Sprite2D = parts["farm_b"]["spr"]
+	var sip := _drink_sip(_drink_d)
+	var raise := _drink_raise(_drink_d)
+	# held by its belly: upright while it rises, then tipped to the lips.
+	# Drawn over the face so the lips meet it (the hand stays behind the head)
+	_flask.rotation = lerp_angle(s.rotation * 0.3, _flask_rot(sip), raise)
+	_flask.position = _hand_of("farm_b")
+	_flask.modulate.a = 1.0
+	move_child(_flask, get_child_count() - 1 if raise > 0.5 else s.get_index() + 1)
+
+## A blow lands while drinking: the flask leaves the hand, spins away and
+## falls (the potion is not drunk). Returns true when one was in the hand.
+func knock_flask() -> bool:
+	if _flask == null or not _flask.visible or not _fly.is_empty():
+		return false
+	_fly = {"t0": Time.get_ticks_msec(), "p": _flask.position, "v": Vector2(-170.0, -380.0) * size, "r": _flask.rotation}
+	return true
 
 # ---------------- Sunbolt Sweep (spear move, tier 1) ----------------
 ## From Yahya's spear skill reference: the spear is raised up and back while

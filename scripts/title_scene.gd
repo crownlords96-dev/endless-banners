@@ -49,7 +49,7 @@ var _glow: Texture2D
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_base = load("res://assets/art/title_bg.jpg")
 	for l in LAYERS:
 		var p: String = DIR + l[0] + ".png"

@@ -190,6 +190,24 @@ const W := {
 			"el": "fire",
 			"uq": "second",
 			"mo": "flash"
+		},
+		{
+			"id": "attila_bow",
+			"cls": "shooters",
+			"n": "Ashen Sky Bow",
+			"civ": "OTTOMANS",
+			"c": "#e0602a",
+			"st": {
+				"atk": 7,
+				"crit": 6
+			},
+			"fx": "Sky-Forged Embers",
+			"fd": "Hits can set the foe ablaze (Fire), every 3rd hit deals 45% more damage, and +6% critical chance.",
+			"d": "The horn-and-sinew war bow of Tarkhan Attila, the Ashen Sky-Khan. Its arrows catch fire in the steppe wind and leave trails of ash.",
+			"icon": "res://assets/art/weapons_custom/attila_bow.png",
+			"el": "fire",
+			"uq": "overpower",
+			"mo": "flash"
 		}
 	],
 	"hide": [

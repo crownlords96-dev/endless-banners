@@ -1074,46 +1074,471 @@ const T := {
 			"civ": "arabia",
 			"cls": "shooters",
 			"role": "hero"
-		}
-	},
-	"foe_cassian_scipio": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "infantry",
-			"role": "hero"
-		}
-	},
-	"foe_yi_seong_gye": {
-		"_game": {
-			"civ": "korea",
-			"cls": "shooters",
-			"role": "hero"
-		}
-	},
-	"foe_pelias": {
-		"_game": {
-			"civ": "sparta",
-			"cls": "spears",
-			"role": "hero"
-		}
-	},
-	"foe_philip_ii": {
-		"_game": {
-			"civ": "sparta",
-			"n": "Philip II",
-			"cls": "spears",
-			"role": "hero"
-		}
-	},
-	"foe_arslan": {
-		"_game": {
-			"civ": "ottomans",
-			"cls": "knight",
-			"n": "Arslan",
-			"role": "hero",
-			"t": "The Crimson Mane",
-			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire."
-		}
+		},
+		"_key": {
+			"attack": {
+				"head": {
+					"0": [
+						11.2,
+						13.2,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						0.8,
+						2.0,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						16.0,
+						4.0,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						31.6,
+						-13.2,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-18.8,
+						-17.6,
+						0.0
+					]
+				}
+			},
+			"cast": {
+				"head": {
+					"0": [
+						17.0,
+						11.6,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						17.6,
+						3.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						36.6,
+						-11.9,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.4,
+						-17.5,
+						0.0
+					]
+				}
+			},
+			"cheer": {
+				"farm_b": {
+					"0": [
+						0.3,
+						0.2,
+						0.0
+					]
+				},
+				"head": {
+					"0": [
+						14.3,
+						11.2,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						3.9,
+						16.0,
+						15.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						23.8,
+						18.3,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						24.2,
+						-19.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-7.5,
+						-6.1,
+						25.0
+					]
+				},
+				"weapon": {
+					"0": [
+						0.0,
+						0.0,
+						-60.0
+					]
+				}
+			},
+			"drink": {
+				"farm_b": {
+					"21": [
+						7.1,
+						0.9,
+						-5.0
+					]
+				},
+				"head": {
+					"0": [
+						15.4,
+						11.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						33.2,
+						-17.0,
+						0.0
+					],
+					"21": [
+						23.1,
+						-16.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.5,
+						-19.3,
+						0.0
+					]
+				}
+			},
+			"idle": {
+				"head": {
+					"0": [
+						13.6,
+						13.7,
+						0.0
+					]
+				},
+				"shin_f": {
+					"0": [
+						2.0,
+						0.4,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						1.2,
+						13.2,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						9.0,
+						11.9,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						38.0,
+						-13.6,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-15.9,
+						-14.7,
+						0.0
+					]
+				}
+			},
+			"parry": {
+				"head": {
+					"26": [
+						15.9,
+						18.0,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"26": [
+						35.5,
+						-10.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"26": [
+						-17.9,
+						-11.8,
+						0.0
+					]
+				}
+			},
+			"rise": {
+				"head": {
+					"0": [
+						12.9,
+						15.3,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						16.1,
+						2.3,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						38.5,
+						-13.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.2,
+						-17.1,
+						0.0
+					]
+				}
+			},
+			"slam": {
+				"head": {
+					"0": [
+						13.5,
+						11.1,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						20.0,
+						1.5,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						30.5,
+						-13.5,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-14.9,
+						-16.3,
+						0.0
+					]
+				}
+			},
+			"spin": {
+				"head": {
+					"0": [
+						16.5,
+						16.6,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						32.4,
+						-14.5,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-16.0,
+						-14.4,
+						0.0
+					]
+				}
+			},
+			"thrust": {
+				"head": {
+					"0": [
+						19.1,
+						13.5,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						-3.4,
+						11.2,
+						5.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						18.7,
+						5.9,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						35.6,
+						-18.1,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-10.6,
+						-14.4,
+						0.0
+					]
+				}
+			},
+			"walk": {
+				"head": {
+					"0": [
+						15.6,
+						14.4,
+						0.0
+					]
+				},
+				"shin_b": {
+					"0": [
+						0.5,
+						1.7,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						10.9,
+						8.9,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						3.4,
+						12.4,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						37.2,
+						-13.3,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-17.4,
+						-17.7,
+						0.0
+					]
+				}
+			},
+			"win_shooters": {
+				"farm_f": {
+					"0": [
+						-1.7,
+						-5.0,
+						0.0
+					]
+				},
+				"head": {
+					"0": [
+						18.8,
+						13.6,
+						0.0
+					]
+				},
+				"shin_b": {
+					"0": [
+						0.1,
+						0.4,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						-1.6,
+						8.8,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						4.0,
+						8.8,
+						-15.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						34.4,
+						-14.0,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-18.0,
+						-16.8,
+						0.0
+					]
+				}
+			}
+		},
+		"_key_n": {
+			"attack": 20,
+			"cast": 24,
+			"cheer": 157,
+			"drink": 48,
+			"idle": 157,
+			"parry": 52,
+			"rise": 23,
+			"slam": 23,
+			"spin": 42,
+			"thrust": 25,
+			"walk": 36,
+			"win_shooters": 157
+		},
+		"_order": [
+			"farm_f",
+			"weapon",
+			"uarm_f",
+			"head",
+			"torso",
+			"shin_f",
+			"thigh_f",
+			"shin_b",
+			"thigh_b",
+			"farm_b",
+			"uarm_b"
+		]
 	},
 	"foe_armored": {
 		"_flip": {
@@ -1550,6 +1975,16 @@ const T := {
 			-4.3
 		]
 	},
+	"foe_arslan": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "knight",
+			"n": "Arslan",
+			"role": "hero",
+			"story": "Once an exiled border-march commander, Arslan united the fractured steppe clans under the Lion Banner to hold the mountain passes against an encroaching empire.",
+			"t": "The Crimson Mane"
+		}
+	},
 	"foe_barber": {
 		"_game": {
 			"cls": "infantry",
@@ -1603,8 +2038,8 @@ const T := {
 				},
 				"head": {
 					"0": [
-						22.2,
-						24.6,
+						27.6,
+						29.4,
 						0.0
 					]
 				},
@@ -1628,7 +2063,7 @@ const T := {
 						9.6,
 						0.0
 					],
-					"5": [
+					"8.33": [
 						1.2,
 						9.6,
 						0.0
@@ -1660,6 +2095,43 @@ const T := {
 						0.0,
 						0.0,
 						-15.0
+					]
+				}
+			},
+			"cast": {
+				"head": {
+					"0": [
+						24.2,
+						37.6,
+						0.0
+					]
+				},
+				"thigh_b": {
+					"0": [
+						21.9,
+						-4.1,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						-21.8,
+						0.7,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						63.7,
+						-14.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-24.5,
+						-5.9,
+						0.0
 					]
 				}
 			},
@@ -1717,6 +2189,36 @@ const T := {
 					"0": [
 						-9.0,
 						10.8,
+						0.0
+					]
+				}
+			},
+			"drink": {
+				"head": {
+					"0": [
+						17.8,
+						38.3,
+						0.0
+					]
+				},
+				"thigh_f": {
+					"0": [
+						0.5,
+						12.7,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						38.5,
+						-15.5,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-18.4,
+						-12.6,
 						0.0
 					]
 				}
@@ -1853,6 +2355,22 @@ const T := {
 					]
 				}
 			},
+			"parry": {
+				"head": {
+					"26": [
+						18.1,
+						31.7,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"26": [
+						-19.3,
+						-13.2,
+						0.0
+					]
+				}
+			},
 			"rise": {
 				"farm_b": {
 					"0": [
@@ -1965,6 +2483,29 @@ const T := {
 					"0": [
 						-19.2,
 						-9.0,
+						0.0
+					]
+				}
+			},
+			"spin": {
+				"head": {
+					"0": [
+						21.2,
+						32.6,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						30.6,
+						-9.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-21.9,
+						-17.2,
 						0.0
 					]
 				}
@@ -2118,6 +2659,29 @@ const T := {
 					]
 				}
 			},
+			"win_infantry": {
+				"head": {
+					"0": [
+						24.0,
+						34.4,
+						0.0
+					]
+				},
+				"uarm_b": {
+					"0": [
+						67.7,
+						-18.4,
+						0.0
+					]
+				},
+				"uarm_f": {
+					"0": [
+						-25.5,
+						-11.3,
+						0.0
+					]
+				}
+			},
 			"win_knight": {
 				"farm_f": {
 					"0": [
@@ -2163,6 +2727,15 @@ const T := {
 				}
 			}
 		},
+		"_key_n": {
+			"attack": 20,
+			"cast": 24,
+			"drink": 78,
+			"idle": 157,
+			"parry": 52,
+			"spin": 42,
+			"win_infantry": 157
+		},
 		"_order": [
 			"farm_f",
 			"weapon",
@@ -2177,7 +2750,11 @@ const T := {
 			"farm_b",
 			"uarm_b",
 			"cape"
-		]
+		],
+		"_scale": {
+			"head": 1.15,
+			"weapon": 0.8
+		}
 	},
 	"foe_barber_hurt": {
 		"_key": {
@@ -6779,6 +7356,13 @@ const T := {
 			]
 		}
 	},
+	"foe_cassian_scipio": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"role": "hero"
+		}
+	},
 	"foe_crown_knight": {
 		"_key": {
 			"cheer": {
@@ -8041,6 +8625,16 @@ const T := {
 			"cape"
 		]
 	},
+	"foe_master_wenwu": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Master Wenwu",
+			"role": "hero",
+			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
+			"t": "The Unseen Tide"
+		}
+	},
 	"foe_osman": {
 		"_game": {
 			"civ": "ottomans",
@@ -8987,6 +9581,21 @@ const T := {
 				0.0,
 				155.0
 			]
+		}
+	},
+	"foe_pelias": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"role": "hero"
+		}
+	},
+	"foe_philip_ii": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "spears",
+			"n": "Philip II",
+			"role": "hero"
 		}
 	},
 	"foe_redknight": {
@@ -11258,6 +11867,23 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_tarkhan_attila": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "shooters",
+			"d": "After unearthing a sky-forged war relic from the bloodied steppe earth, he united the fractured nomad clans under one banner to shatter the borders of complacent empires.",
+			"n": "Tarkhan Attila",
+			"role": "hero",
+			"t": "Ashen Sky-Khan"
+		}
+	},
+	"foe_yi_seong_gye": {
+		"_game": {
+			"civ": "korea",
+			"cls": "shooters",
+			"role": "hero"
 		}
 	},
 	"foe_zaid_ibn_tariq": {
@@ -16134,16 +16760,6 @@ const T := {
 					]
 				}
 			}
-		}
-	},
-	"foe_master_wenwu": {
-		"_game": {
-			"civ": "china",
-			"cls": "infantry",
-			"n": "Master Wenwu",
-			"role": "hero",
-			"story": "A former royal tactician who vanished after ending a decade-long border war without drawing his blade, he now enters the tournament to prove that foresight conquers brute strength.",
-			"t": "The Unseen Tide"
 		}
 	}
 }

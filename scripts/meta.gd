@@ -3,32 +3,27 @@ extends Node
 ## reward and the packed save text. Autoloaded as "Meta". All state lives in Data.S.
 
 # ---------------- skill points ----------------
-# One point per level, spent in the skill web (scripts/skill_web.gd) and on
-# special moves (scripts/moves.gd). Effects are added in Data.stats().
+# Yahya, Dec 19: the skill web is merged into the commander talent tree, so the
+# points are the leading commander's talent points (one per commander level).
+# Moves are ranked with gold heads on the commander page (scripts/moves.gd).
 func points_total() -> int:
-	return int(Data.S["lvl"]) - 1
+	return Cmdrs.tal_points(Cmdrs.main_id())
 
 func points_spent() -> int:
-	var n := 0
-	for k in Data.S.get("sk", {}):
-		if not String(k).begins_with("w:"):
-			n += int(Data.S["sk"][k])
-	return n + SkillWeb.spent()
+	return Cmdrs.tal_spent(Cmdrs.main_id())
 
 func points_free() -> int:
-	return points_total() - points_spent()
+	return Cmdrs.tal_free(Cmdrs.main_id())
 
-## The first reset is free (try another build at no cost), later ones cost gold.
+## The first reset is free, later ones take a Skill Reset Book (Cmdrs.tal_reset).
 func free_reset() -> bool:
-	return not bool(Data.S.get("reset_used", false))
+	return Cmdrs.tal_reset_free(Cmdrs.main_id())
 
 func reset_cost() -> int:
-	return 0 if free_reset() else 25 * int(Data.S["lvl"])
+	return 0
 
 func reset_skills() -> void:
-	Data.S["gold"] = int(Data.S["gold"]) - reset_cost()
-	Data.S["reset_used"] = true
-	Data.S["sk"] = {}
+	Cmdrs.tal_reset(Cmdrs.main_id())
 	Data.save_game()
 
 ## Skill effects as flat or percent bonuses, applied by Data.stats(). The

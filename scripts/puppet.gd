@@ -41,7 +41,9 @@ var rig_wpn: Texture2D
 ## where the body is PIX_H pixels tall, then shown at the usual size with
 ## hard pixels and a dark outline, so the units read as pixel art next to
 ## the painted backgrounds (about 2 unit pixels per background pixel).
-static var pixel := true
+## Free pixel (Yahya, Dec 18): off, so rigs draw straight at full resolution
+## with smooth motion. Set true to bring the old pixel look back.
+static var pixel := false
 const PIX_H := 165.0
 const VP := Vector2i(512, 320)
 const FEET := Vector2(256.0, 250.0)
@@ -384,3 +386,65 @@ void fragment() {
 	COLOR = o * tint;
 }
 """
+
+# ---------------- golden outline (a commander's ultimate, Yahya Dec 19) ----------------
+## a = 0..1 strength of a golden glowing edge round the whole body (rig only).
+## The rig is drawn through a CanvasGroup once a glow is asked for, so the edge
+## follows the body's outline, not each limb.
+var _glow_cg: CanvasGroup
+var _glow_mat: ShaderMaterial
+static var _glow_shader: Shader
+const GLOW_SHADER := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+uniform vec4 line_color : source_color = vec4(1.0, 0.86, 0.4, 1.0);
+uniform float strength = 0.0;
+uniform float width = 2.0;
+void fragment() {
+	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);
+	if (c.a > 0.0001) { c.rgb /= c.a; }
+	if (strength <= 0.001) {
+		COLOR = c;
+	} else {
+		// a bright gold line hugging the body, then a soft halo fading outwards
+		vec2 d = SCREEN_PIXEL_SIZE * width;
+		float line = 0.0;
+		float halo = 0.0;
+		for (int i = 0; i < 16; i++) {
+			float an = float(i) * 0.3927;
+			vec2 off = vec2(cos(an), sin(an));
+			line = max(line, textureLod(screen_texture, SCREEN_UV + off * d, 0.0).a);
+			halo = max(halo, textureLod(screen_texture, SCREEN_UV + off * d * 2.5, 0.0).a * 0.55);
+			halo = max(halo, textureLod(screen_texture, SCREEN_UV + off * d * 4.5, 0.0).a * 0.25);
+		}
+		float edge = max(line, halo);
+		edge = clamp(edge - c.a, 0.0, 1.0) * strength;
+		// the body itself catches a little of the light near its rim
+		vec3 body = c.rgb + line_color.rgb * 0.18 * strength * (1.0 - c.a * 0.4);
+		vec3 rgb = mix(body, line_color.rgb * 1.15, edge / max(c.a + edge, 0.0001));
+		COLOR = vec4(rgb, clamp(c.a + edge, 0.0, 1.0));
+	}
+}
+"""
+
+func set_glow(a: float) -> void:
+	if rig == null or view != null:
+		return
+	if _glow_cg == null:
+		if a <= 0.0:
+			return
+		if _glow_shader == null:
+			_glow_shader = Shader.new()
+			_glow_shader.code = GLOW_SHADER
+		_glow_mat = ShaderMaterial.new()
+		_glow_mat.shader = _glow_shader
+		_glow_cg = CanvasGroup.new()
+		_glow_cg.fit_margin = 16.0
+		_glow_cg.clear_margin = 16.0
+		_glow_cg.material = _glow_mat
+		add_child(_glow_cg)
+		move_child(_glow_cg, rig.get_index())
+		rig.reparent(_glow_cg, false)
+	_glow_mat.set_shader_parameter("strength", clampf(a, 0.0, 1.0))
+

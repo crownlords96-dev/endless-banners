@@ -367,7 +367,7 @@ func v_chat(t := "") -> void:
 	m.begin_win(false)
 	var ic := TextureRect.new()
 	ic.texture = m.tex("res://assets/icons/chat_title.png")
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.custom_minimum_size = Vector2(36, 40)

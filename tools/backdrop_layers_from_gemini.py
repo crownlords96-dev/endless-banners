@@ -13,6 +13,11 @@ PNG per cloud. Output: assets/art/backdrops/<id>/.
 The key is strict (tol, default 110 = how much greener than red and blue a
 pixel must be) so bright grass and leaves survive; green spill on edges is
 pulled back.
+
+Free pixel (Dec 18): every layer and cloud is also saved K = 3 times bigger
+(smooth resize, soft edges) to assets/art/backdrops/<id>/hd/. The game shows
+the hd picture at the small picture's size (scripts/hd_tex.gd), so floor
+lines and fx coordinates stay in 240-high picture pixels.
 """
 import os, sys
 import numpy as np
@@ -24,6 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.join(HERE, "..", "assets", "art", "backdrops")
 OUT = os.path.join(BASE, ID)
 SIZE = Image.open(os.path.join(BASE, ID + ".png")).size
+K = 3
+HD = os.path.join(OUT, "hd")
+
+
+def big(im, size):
+    return im.resize((size[0] * K, size[1] * K), Image.LANCZOS)
 
 
 def key(im):
@@ -48,7 +59,7 @@ def shrink(im, size):
     return im.resize(size, Image.BOX)
 
 
-def split_clouds(im):
+def split_clouds(im, hd=None):
     a = np.asarray(im)[..., 3] > 0
     H, W = a.shape
     seen = np.zeros_like(a)
@@ -73,11 +84,17 @@ def split_clouds(im):
             if count < 30:
                 continue
             im.crop((x0, y0, x1 + 1, y1 + 1)).save(os.path.join(OUT, "cloud_%d.png" % n))
+            if hd is not None:
+                c = hd.crop((x0 * K, y0 * K, (x1 + 1) * K, (y1 + 1) * K))
+                # only this cloud: clear what belongs to its neighbours
+                m = Image.fromarray(((seen[y0:y1 + 1, x0:x1 + 1]) * 255).astype(np.uint8)).resize(c.size, Image.NEAREST)
+                c.putalpha(Image.fromarray(np.minimum(np.asarray(c.getchannel("A")), np.asarray(m))))
+                c.save(os.path.join(HD, "cloud_%d.png" % n))
             n += 1
     return n
 
 
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(HD, exist_ok=True)
 # every <id>_<layer>.png in the folder (the arena has 10: sky, far, ring,
 # stands, crowd_far, crowd_mid, crowd_near, gates, near + clouds); the
 # details sheet goes through backdrop_anims_from_gemini.py instead
@@ -93,13 +110,17 @@ for layer in [n for n in names if n != "details"] or ["sky", "far", "mid", "near
     size = (round(SIZE[1] * im.width / im.height), SIZE[1]) if im.width > im.height * 1.5 else SIZE
     if layer == "sky":
         shrink(im.convert("RGB"), size).save(os.path.join(OUT, "sky.png"))
+        big(im.convert("RGB"), size).save(os.path.join(HD, "sky.png"))
     elif layer == "clouds":
-        k = key(im)
-        k = shrink(k, (SIZE[0], round(im.height * SIZE[0] / im.width)))
+        k0 = key(im)
+        csz = (SIZE[0], round(im.height * SIZE[0] / im.width))
+        k = shrink(k0, csz)
         k.putalpha(k.getchannel("A").point(lambda v: 255 if v > 140 else 0))
-        print("clouds:", split_clouds(k))
+        print("clouds:", split_clouds(k, big(k0, csz)))
     else:
-        k = shrink(key(im), size)
+        k0 = key(im)
+        big(k0, size).save(os.path.join(HD, layer + ".png"))
+        k = shrink(k0, size)
         k.putalpha(k.getchannel("A").point(lambda v: 255 if v > 140 else 0))
         k.save(os.path.join(OUT, layer + ".png"))
     print("ok", layer)

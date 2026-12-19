@@ -11,6 +11,7 @@ const E := {
 		"frame_top": "res://assets/art/pages/daily/frame_crown.png",
 		"frame_top_y": 8,
 		"bg": "res://assets/art/pages/daily/bg.png",
+		"bg_tile": "res://assets/art/pages/daily/bg_tile.png",
 		"parts": {
 			"header": {
 				"pic": "res://assets/art/pages/daily/header_ribbon.png",
@@ -20,10 +21,12 @@ const E := {
 				"pic": "res://assets/art/pages/daily/close_pic.png"
 			},
 			"login_title": {
-				"pic": "res://assets/art/pages/daily/login_title_pic.png"
+				"pic": "res://assets/art/pages/daily/login_title_pic.png",
+				"h": 28
 			},
 			"quests_title": {
-				"pic": "res://assets/art/pages/daily/quests_title_pic.png"
+				"pic": "res://assets/art/pages/daily/quests_title_pic.png",
+				"h": 28
 			},
 			"days": {
 				"pic": "res://assets/art/pages/daily/tile_locked.png",

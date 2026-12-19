@@ -6,13 +6,13 @@
 extends Node2D
 
 const ANIMS := ["idle", "walk", "attack", "hit", "cheer", "win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "parry"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "parry", "drink"]
 ## names shown in the Animation list (the saved key stays the same)
-const ANIM_LABEL := {"parry": "guard (parry / shield)"}
+const ANIM_LABEL := {"parry": "guard (parry / shield)", "drink": "drink (potion)"}
 ## skill moves and victories are drawn by Rig.move_pose (spear-only ones fall
 ## back to a general move on other weapons)
 const MOVES := ["win_knight", "win_infantry", "win_spears", "win_shooters", "win_armored",
-	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin"]
+	"charge", "leap", "rush", "whirl", "twirl", "twirl_win", "thrust", "flame", "rise", "slam", "cast", "spin", "drink"]
 const WIN := Vector2(1180, 940)
 const VIEW_SCALE := 1.8
 const RIG_AT := Vector2(600, 900)
@@ -207,6 +207,14 @@ func _ready() -> void:
 		ve.host = self
 		add_child(ve))
 	box.add_child(vo)
+	# Commander passives: 3 per commander, name / what it does / icon (tools/passive_editor.gd)
+	var pas := Button.new()
+	pas.text = "Commander passives..."
+	pas.pressed.connect(func():
+		var pe: Window = load("res://tools/passive_editor.gd").new()
+		pe.host = self
+		add_child(pe))
+	box.add_child(pas)
 	# Pages: daily rewards window, level-up page, level bar (tools/page_editor.gd)
 	var pgs := Button.new()
 	pgs.text = "Pages (daily, level up, level bar)..."
@@ -975,7 +983,7 @@ func _process(dt: float) -> void:
 		t += dt
 		# the same speed as in battle: victories run over Rig.WIN_T, every
 		# other move over its own battle time (Rig.anim_secs)
-		var secs := Rig.WIN_T if anim.begins_with("win_") else Rig.anim_secs(anim, rig.kind == "spear")
+		var secs := Rig.WIN_T if anim.begins_with("win_") else rig.secs_of(anim)
 		k = fmod(t / secs, 1.0)
 		tt = t
 	else:
@@ -989,7 +997,7 @@ func _process(dt: float) -> void:
 		rig.pose(anim, k, tt)
 	var nf := _nf()
 	var shown := int(rig.cur_phase * nf) % nf if playing else frame
-	frame_lbl.text = "Frame %d / %d  (%.2f s)" % [shown + 1, nf, Rig.anim_secs(anim, rig.kind == "spear")]
+	frame_lbl.text = "Frame %d / %d  (%.2f s)" % [shown + 1, nf, rig.secs_of(anim)]
 	if sel != "" and rig.parts.has(sel):
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 120.0)
 		(rig.parts[sel]["spr"] as Sprite2D).modulate = Color(1.0, pulse, pulse * 0.6)
@@ -1189,7 +1197,8 @@ func _upload_work(proj: String) -> String:
 			"scripts/voice_edits.gd", "assets/voice/chars", "scripts/page_edits.gd", "assets/art/pages", "assets/sfx/pages",
 			"scripts/ui_edits.gd", "assets/art/ui_custom", "assets/sfx/ui_custom",
 			"scripts/map_edits.gd", "assets/art/map",
-			"scripts/backdrop_edits.gd", "assets/art/backdrops"]:
+			"scripts/backdrop_edits.gd", "assets/art/backdrops",
+			"scripts/passive_edits.gd", "assets/art/passives"]:
 		if FileAccess.file_exists("res://" + path) or DirAccess.dir_exists_absolute(proj.path_join(path)):
 			OS.execute(git, ["-C", proj, "add", path], [], true)
 	OS.execute(git, ["-C", proj, "-c", "user.name=Yahya", "-c", "user.email=dwtgraphics-sys@users.noreply.github.com",

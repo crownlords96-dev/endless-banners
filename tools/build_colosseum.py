@@ -9,6 +9,9 @@ those picture pixels, so they stack: city, ring, stands, crowds, gates,
 then the wall and sand in front). The sky is the clean banded sky.
 Output: assets/art/backdrops/colosseum/<layer>.png + colosseum.png (a
 flat composite used as the backdrop's base picture and fallback).
+Free pixel (Dec 18): every layer is also saved K = 3 times bigger with soft
+edges to assets/art/backdrops/colosseum/hd/ (shown at the small size by
+scripts/hd_tex.gd).
 """
 import os, sys
 import numpy as np
@@ -18,6 +21,7 @@ SRC = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "art", "backdrops", "colosseum")
 H = 240
+K = 3
 # layer: (crop band top, bottom as fractions of the Gemini picture, None =
 # its painted band), (top y, height) in the 240-high picture
 SPEC = {
@@ -57,7 +61,7 @@ def seam(im, n=6):
     return Image.fromarray(a.round().astype(np.uint8), im.mode)
 
 
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(os.path.join(OUT, "hd"), exist_ok=True)
 comp = None
 for name, (band, (y0, h)) in SPEC.items():
     a = np.asarray(Image.open(os.path.join(SRC, "colosseum_%s.png" % name)).convert("RGB")).astype(int)
@@ -70,6 +74,10 @@ for name, (band, (y0, h)) in SPEC.items():
         t, btm = int(band[0] * hh), int(band[1] * hh)
     cut = Image.fromarray(rgba[t:btm], "RGBA")
     w = round(cut.width * h / cut.height)
+    big = seam(cut.resize((w * K, h * K), Image.LANCZOS), 6 * K)
+    hd = Image.new("RGBA", (w * K, H * K), (0, 0, 0, 0))
+    hd.paste(big, (0, y0 * K))
+    hd.save(os.path.join(OUT, "hd", name + ".png"))
     cut = cut.resize((w, h), Image.BOX)
     al = np.asarray(cut)[..., 3]
     cut.putalpha(Image.fromarray(np.where(al > 140, 255, 0).astype(np.uint8)))
@@ -92,6 +100,7 @@ for i, c in enumerate(cols):
     sa[i * 5:] = c
 sky = Image.fromarray(sa)
 sky.save(os.path.join(OUT, "sky.png"))
+sky.resize((720 * K, H * K), Image.NEAREST).save(os.path.join(OUT, "hd", "sky.png"))
 
 # composite (one screen) for the base picture
 base = sky.crop((0, 0, 320, H)).convert("RGBA")

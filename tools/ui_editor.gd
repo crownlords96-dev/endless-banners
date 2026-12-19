@@ -42,9 +42,9 @@ func _ready() -> void:
 	wrap_controls = false
 	close_requested.connect(_close)
 	ed = UiCfg.edits().duplicate(true)
-	f_head = _pixel("res://assets/fonts/jersey15.ttf")
-	f_btn = _pixel("res://assets/fonts/jersey10.ttf")
-	f_body = load("res://assets/fonts/pixelify.woff2")
+	f_head = _pixel("res://assets/fonts/cinzel_bold.tres")
+	f_btn = _pixel("res://assets/fonts/alegreya_sans_bold.ttf")
+	f_body = load("res://assets/fonts/alegreya_sans_medium.ttf")
 	var bg := ColorRect.new()
 	bg.color = Color(0.12, 0.13, 0.15)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -128,12 +128,8 @@ func _ready() -> void:
 	_preview()
 	_form()
 
-func _pixel(path: String) -> FontFile:
-	var f := (load(path) as FontFile).duplicate() as FontFile
-	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	f.hinting = TextServer.HINTING_NONE
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	return f
+func _pixel(path: String) -> Font:
+	return load(path)
 
 # ---------------------------------------------------------------- data
 func _keys_of(p: String) -> Array:
