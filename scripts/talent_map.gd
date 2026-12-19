@@ -8,11 +8,11 @@ signal picked(tid: String)
 
 const ART := "res://assets/art/commanders/"
 ## branch -> direction (degrees, 0 = right, -90 = up) and the icon on its part of the hub
-const DIRS := {"atk": -90.0, "def": 150.0, "skl": 30.0}
+const DIRS := {"atk": -90.0, "def": 162.0, "skl": 18.0}
 const HUB_ICON := {"atk": "a_relent", "def": "d_wall", "skl": "s_mastery"}
 const HUB_R := 46.0
-const ROW0 := 92.0
-const ROW_STEP := 50.0
+const ROW0 := 96.0
+const ROW_STEP := 62.0
 const SPREAD := 30.0
 const NODE_R := 19.0
 const ZOOM_MIN := 0.75
@@ -39,7 +39,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres") if ResourceLoader.exists("res://assets/fonts/cinzel_bold.tres") else get_theme_default_font()
 	for tl in Cmdrs.TALENTS:
-		var p := ART + "talent_%s.png" % String(tl["id"])
+		var p := Cmdrs.tal_icon(String(tl["id"]))
 		if ResourceLoader.exists(p):
 			tex[String(tl["id"])] = load(p)
 	_layout()
@@ -60,13 +60,17 @@ func _layout() -> void:
 		for r in 6:
 			var dist := ROW0 + r * ROW_STEP
 			joints["%s:%d" % [b, r]] = d * (dist - ROW_STEP * 0.5)
-			var i := 0
+			var ids: Array = []
 			for tl in Cmdrs.TALENTS:
 				if String(tl["b"]) == b and int(tl["r"]) == r:
-					# rows widen a little further out, like a constellation
-					var w := SPREAD + r * 3.0
-					nodes[String(tl["id"])] = d * (dist + (6.0 if i == 1 else 0.0)) + p * (w if i == 0 else -w)
-					i += 1
+					ids.append(String(tl["id"]))
+			# a row fans out across the branch, a little wider further out (constellation look)
+			var n := ids.size()
+			var gap := SPREAD * 2.0 + r * 4.0 if n <= 2 else 44.0 + r * 2.0
+			for i in n:
+				var off := (float(i) - (n - 1) * 0.5) * gap
+				var bend := 8.0 * absf(float(i) - (n - 1) * 0.5) / maxf(1.0, (n - 1) * 0.5) if n > 2 else (6.0 if i == 1 else 0.0)
+				nodes[ids[i]] = d * (dist + bend) + p * -off
 			row += 1
 	# fit the whole tree in the box
 	var lo := Vector2(-HUB_R, -HUB_R)

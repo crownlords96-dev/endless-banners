@@ -14,8 +14,6 @@ static func should_run_bag(m: Node) -> bool:
 		return false
 	if bool(Data.S.get("tut_bag", false)) or not bool(Data.S.get("tut_shop", false)):
 		return false
-	if not bool(Data.S.get("tut_skills", false)) and Meta.points_free() > 0:
-		return false   # the Skills lesson goes first
 	return _wearable() >= 0
 
 ## Index in the pack of the first item the hero can wear, or -1.

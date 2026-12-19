@@ -23,7 +23,8 @@ const DARK := Color("#120e18")
 const LOCKED := Color(0.35, 0.33, 0.32)
 const LOBBY_STAGE := preload("res://scripts/lobby_stage.gd")
 
-## Placeholder skill names until each commander's 7 skills come from Yahya.
+## Slot 0: the commander's special (placeholder until Yahya's skills). Slots 1-6 are the
+## weapon's old moves (Yahya, Dec 19); these names are only used where a weapon has none.
 const SKILL_NAMES := ["Commander's Might", "War Cry", "Iron Will", "Battle Hardened", "Swift Strike", "Last Stand", "Veteran's Edge"]
 const SKILL_INFO := [
 	"This commander's own special move. Active: a button in battle.",
@@ -540,7 +541,7 @@ func _fill_right() -> void:
 	# skills: 7 circles, the special one first; the talent tree button beside the title
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 8)
-	var stl := _lbl("Skills  (%d active + %d passive)" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE], 17, GOLD)
+	var stl := _lbl("Skills", 17, GOLD)
 	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(stl)
 	var free := Cmdrs.tal_free(id)
@@ -563,6 +564,11 @@ func _fill_right() -> void:
 	sk.add_theme_constant_override("v_separation", 5)
 	for i in Cmdrs.SKILLS:
 		sk.add_child(_skill(id, i))
+	# store moves the player bought: extra circles, also for the battle buttons
+	if id == Cmdrs.main_id():
+		for m in Moves.shop_for(String(Data.S["cls"])):
+			if Moves.owns(String(m["id"])):
+				sk.add_child(_shop_move(id, m))
 	right.add_child(sk)
 
 ## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
@@ -688,6 +694,11 @@ func _skill(id: String, i: int) -> Control:
 	var cell := Control.new()
 	cell.custom_minimum_size = Vector2(sz, sz + 14)
 	var art := _tex(ART + "skill_%s_%d.png" % [id, i])
+	var mv := Cmdrs.move_at(id, i)
+	if art == null and not mv.is_empty():
+		art = _tex("res://assets/art/moves/%s.png" % String(mv["id"]))
+	if not mv.is_empty():
+		cell.tooltip_text = String(mv["n"])
 	var frame := _tex(ART + ("skill_lock.png" if not open else ("skill_special.png" if i == 0 else ("skill_active.png" if act else "skill_passive.png"))))
 	cell.draw.connect(func():
 		var c := Vector2(sz * 0.5, sz * 0.5)
@@ -749,7 +760,7 @@ func _close_talents() -> void:
 ## Book, first reset free), the 3 save pages, the commander, and the chosen talent's card.
 func _talents(id: String) -> void:
 	_close_side()
-	var keep_zoom := 1.0
+	var keep_zoom := 1.3
 	var keep_pan := Vector2.ZERO
 	if tal_map != null and is_instance_valid(tal_map):
 		keep_zoom = tal_map.zoom
@@ -881,7 +892,7 @@ func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
 	var lv := Cmdrs.tal_lvl(id, tid)
 	var mx := int(t["max"])
 	var h := HBoxContainer.new()
-	var nm := _lbl(String(t["n"]), 17, GOLD)
+	var nm := _lbl(Cmdrs.tal_name(tid), 17, GOLD)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD
 	h.add_child(nm)
@@ -950,21 +961,82 @@ func _text(v: VBoxContainer, t: String, col := INK, size := 14) -> void:
 	l.custom_minimum_size.x = 200
 	v.add_child(l)
 
+func _shop_move(id: String, m: Dictionary) -> Control:
+	var mid := String(m["id"])
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(44, 58)
+	cell.tooltip_text = String(m["n"])
+	var art := _tex("res://assets/art/moves/%s.png" % mid)
+	var frame := _tex(ART + "skill_active.png")
+	var on: bool = Moves.equipped().has(mid)
+	cell.draw.connect(func():
+		var c := Vector2(22, 22)
+		cell.draw_circle(c, 16, Color("#1b1712"))
+		if art != null:
+			cell.draw_texture_rect(art, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false)
+		if frame != null:
+			cell.draw_texture_rect(frame, Rect2(Vector2(1, 0), Vector2(42, 44)), false)
+		else:
+			cell.draw_arc(c, 20, 0, TAU, 40, Color("#f2b03a"), 1.5, true)
+		if on:
+			cell.draw_arc(c, 21.5, 0, TAU, 40, Color(1, 0.92, 0.5, 0.9), 2.0, true))
+	var rk := _lbl("%d" % Moves.rank(mid), 12, INK)
+	rk.position = Vector2(18, 40)
+	cell.add_child(rk)
+	_tap(cell, func(): _shop_panel(id, m))
+	return cell
+
+func _shop_panel(id: String, m: Dictionary) -> void:
+	var mid := String(m["id"])
+	var v := _side(String(m["n"]))
+	_text(v, "Store move · Active · battle button", GOLD)
+	_text(v, Moves.desc(mid), DIM, 12)
+	_text(v, "Level %d / %d" % [Moves.rank(mid), Moves.MAX_RANK])
+	var cost := Moves.shop_rank_cost(mid)
+	if cost > 0:
+		v.add_child(_btn("Upgrade (%d heads)" % cost, func():
+			if Moves.can_learn(mid):
+				Moves.learn(mid)
+				refresh()
+				_shop_panel(id, m)
+			else:
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "gold"))
+	var eq := Moves.equipped()
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 6)
+	for b in 2:
+		var here: bool = eq[b] == mid
+		bh.add_child(_btn(("On button %d" % (b + 1)) if here else ("Button %d" % (b + 1)), func():
+			Moves.equip(mid, b)
+			refresh()
+			_shop_panel(id, m), "grn" if here else "alt"))
+	v.add_child(bh)
+
+func _skill_name(id: String, i: int) -> String:
+	var mv := Cmdrs.move_at(id, i)
+	return String(mv["n"]) if not mv.is_empty() else String(SKILL_NAMES[i])
+
 func _skill_panel(id: String, i: int) -> void:
-	var v := _side(SKILL_NAMES[i])
+	var v := _side(_skill_name(id, i))
+	var mv := Cmdrs.move_at(id, i)
 	var act := Cmdrs.is_active(i)
-	_text(v, ("Special · Active" if i == 0 else ("Active" if act else "Passive")), GOLD if act else Color("#9ccaf2"))
-	_text(v, SKILL_INFO[i], DIM)
+	_text(v, ("Special" if i == 0 else ("Active · battle button" if act else "Passive")), GOLD if act else Color("#9ccaf2"))
+	if mv.is_empty():
+		_text(v, SKILL_INFO[i], DIM)
+	else:
+		_text(v, String(mv["d"]), DIM)
 	if not Cmdrs.skill_open(id, i):
 		var need := 0
-		for s in Cmdrs.MAX_STARS + 1:
-			if int(Cmdrs.STAR_SKILLS[s]) > i:
-				need = s
+		for st in Cmdrs.MAX_STARS + 1:
+			if int(Cmdrs.STAR_SKILLS[st]) > i:
+				need = st
 				break
-		_text(v, "Opens at %d stars." % need, DIM)
+		_text(v, "Locked. Opens at %d stars." % need, Color("#e07a5a"))
 		return
 	var r := Cmdrs.rank(id, i)
 	_text(v, "Level %d / %d" % [r, Cmdrs.MAX_RANK])
+	if not mv.is_empty() and id == Cmdrs.main_id():
+		_text(v, Moves.desc(String(mv["id"])), INK, 12)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var cost := Cmdrs.rank_cost(id, i)
@@ -977,17 +1049,28 @@ func _skill_panel(id: String, i: int) -> void:
 			else:
 				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "gold")
 		h.add_child(up)
-	if i != 0:
-		var on: bool = Cmdrs.equipped(id).has(i)
-		var eq := _btn("Remove" if on else "Equip", func():
-			if Cmdrs.toggle_equip(id, i):
-				Data.save_game()
-				refresh()
-				_skill_panel(id, i)
-			else:
-				_say("Only %d active and %d passive skills" % [Cmdrs.EQ_ACTIVE, Cmdrs.EQ_PASSIVE]), "alt" if on else "grn")
-		h.add_child(eq)
 	v.add_child(h)
+	# the two battle buttons (only the commander leading the army fights)
+	if not mv.is_empty():
+		if id != Cmdrs.main_id():
+			_text(v, "Lead with this commander to use it in battle.", DIM, 12)
+		else:
+			var mid := String(mv["id"])
+			var eq := Moves.equipped()
+			var bh := HBoxContainer.new()
+			bh.add_theme_constant_override("separation", 6)
+			for b in 2:
+				var here: bool = eq[b] == mid
+				var bb := _btn(("On button %d" % (b + 1)) if here else ("Button %d" % (b + 1)), func():
+					Moves.equip(mid, b)
+					refresh()
+					_skill_panel(id, i), "grn" if here else "alt")
+				bh.add_child(bb)
+			v.add_child(bh)
+			var names := []
+			for e in eq:
+				names.append(String(Moves.find(String(e)).get("n", "empty")) if e != "" else "empty")
+			_text(v, "Battle buttons: %s / %s" % names, DIM, 12)
 	_text(v, "Gold heads: %d" % Cmdrs.heads(), DIM, 12)
 
 func _books_panel(id: String) -> void:
