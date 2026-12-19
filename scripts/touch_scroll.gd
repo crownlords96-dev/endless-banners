@@ -47,7 +47,12 @@ func _list_at(p: Vector2) -> ScrollContainer:
 
 func _max(sc: ScrollContainer) -> float:
 	var bar := sc.get_v_scroll_bar()
-	return maxf(0.0, bar.max_value - bar.page)
+	var m := maxf(0.0, bar.max_value - bar.page)
+	# the bar can keep the last page's height for a while: trust the content's size
+	if sc.get_child_count() > 0 and sc.get_child(0) is Control:
+		var c := sc.get_child(0) as Control
+		m = minf(m, maxf(0.0, c.get_combined_minimum_size().y - sc.size.y))
+	return m
 
 func _input(ev: InputEvent) -> void:
 	if _ignore:

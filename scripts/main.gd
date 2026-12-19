@@ -116,6 +116,8 @@ func _ready() -> void:
 		_toast_shots()
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
+	elif "--ult-frames" in args:
+		_ult_frames(args)
 	elif "--moves" in args:
 		_move_frames()
 	elif "--jump-frames" in args:
@@ -2125,6 +2127,7 @@ func _replace_toasts() -> void:
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
+	add_to = null
 	_map_screen_off()
 	_arena_win_off()
 	_cmdr_off()
@@ -2402,8 +2405,10 @@ func _refresh_panel() -> void:
 		"style_shop": v_style_shop()
 		"treasury": v_treasury()
 
+var add_to: Control = null  # a page column taking add() instead of win_box (Daily page)
+
 func add(c: Control) -> void:
-	win_box.add_child(c)
+	(add_to if is_instance_valid(add_to) else win_box).add_child(c)
 
 func v_title() -> void:
 	panel = "title"
@@ -6364,13 +6369,15 @@ func _pg_page(p: String) -> void:
 		hold.add_child(cr)
 		hold.z_index = 1
 		win.add_child(hold)
-	var bt := PageCfg.tex(String(e.get("bg", "")))
+	# Yahya (Dec 19): a tall page zoomed the one bg picture; a tile repeats at its own size
+	var tt := PageCfg.tex(String(e.get("bg_tile", "")))
+	var bt := PageCfg.tex(String(e.get("bg", ""))) if tt == null else tt
 	if bt != null:
 		var bg := TextureRect.new()
 		bg.name = "PageBg"
 		bg.texture = bt
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.stretch_mode = TextureRect.STRETCH_TILE if tt != null else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		bg.modulate.a = clampf(float(e.get("bg_a", 1.0)), 0.0, 1.0)
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6641,6 +6648,11 @@ func v_quests() -> void:
 	hd.offset_top = -6 + float(he.get("y", 0))
 	hd.offset_bottom = -6 + 110 * hk + float(he.get("y", 0))
 	hd.visible = not bool(he.get("hide", false))
+	if land():
+		# one screen, no scrolling: the frame crown + top bar title name the page,
+		# so the ribbon steps aside and the row only holds the close button
+		hd.visible = false
+		top.custom_minimum_size.y = 52
 	top.add_child(hd)
 	var cl := TextureButton.new()
 	cl.texture_normal = tex(DQ_ART + "close.png")
@@ -6657,6 +6669,20 @@ func v_quests() -> void:
 	_pg_nudge(cl, PageCfg.part(PD, "close"))
 	top.add_child(cl)
 	_pg_add(PD, "header", top)
+	# Yahya (Dec 19): the whole page fits one screen, no scrolling: in landscape
+	# the login days sit in a left column and the quests + free gold in a right one
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14)
+	var col_l := VBoxContainer.new()
+	var col_r := VBoxContainer.new()
+	for c in [col_l, col_r]:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 4)
+		cols.add_child(c)
+	if land():
+		win_box.add_theme_constant_override("separation", 4)
+		add(cols)
+		add_to = col_l
 	var ev := _event_box()
 	if ev.get_child_count() > 0:
 		_pg_add(PD, "event", _pg_place(ev, PageCfg.part(PD, "event")))
@@ -6692,6 +6718,8 @@ func v_quests() -> void:
 			wl.add_theme_color_override("font_color", Color(String(we["col"])))
 		_pg_add(PD, "wait", _pg_place(wl, we))
 	# quests
+	if land():
+		add_to = col_r
 	_pg_add(PD, "quests_title", _pg_title(PD, "quests_title", "Daily Quests"))
 	var qs: Array = Meta.daily().get("q", [])
 	for i in qs.size():
@@ -6712,6 +6740,7 @@ func v_quests() -> void:
 	# opt-in ad gold
 	_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
 	_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
+	add_to = null
 	_pg_extras(PD, "end")
 
 ## One login day tile: claimed (dim, green tick), today (glowing gold), or locked.
@@ -7685,8 +7714,14 @@ func _tr_shelf() -> void:
 				continue
 			any = true
 			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + " Heroes", Treasury.tier_col(tier), tier))
+			var cg := _tr_card_grid()
+			# Yahya (Dec 19): leaders two to a row, the rest three
+			if tr_tab == "leaders":
+				cg.columns = 2
+			tr_cols = cg.columns
 			for pid in ids:
-				add(_tr_offer(String(pid)))
+				cg.add_child(_tr_offer(String(pid)))
+			add(cg)
 		if not any:
 			add(lbl("Nothing for this class here yet.", 13, DIM))
 		return
@@ -7719,11 +7754,14 @@ func _tr_shelf() -> void:
 	# Dec 18: effects too, as "fx_<id>"
 	if tr_tab in ["weapons", "effects"]:
 		var rest: Array = []
+		var cg := _tr_card_grid()
 		for pid in ids:
 			if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % _tr_art_key(String(pid))):
-				add(_tr_art_offer(String(pid)))
+				cg.add_child(_tr_art_offer(String(pid)))
 			else:
 				rest.append(pid)
+		if cg.get_child_count() > 0:
+			add(cg)
 		ids = rest
 	var grid := GridContainer.new()
 	grid.columns = 3 if vw() >= 700.0 else 2
@@ -8316,12 +8354,24 @@ func _tr_art_key(pid: String) -> String:
 		return "fx_" + Treasury.key_of(pid)
 	return Treasury.key_of(pid)
 
+## Yahya (Dec 19): the wide painted cards sit three to a row (leaders two)
+var tr_cols := 3
+
+func _tr_card_grid() -> GridContainer:
+	tr_cols = 3
+	var g := GridContainer.new()
+	g.columns = 3
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	return g
+
 func _tr_art_offer(pid: String) -> Control:
 	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_") or pid.begins_with("wfx_")
 	var key := _tr_art_key(pid)
 	var owned := Data.arm_owned(pid.trim_prefix("gold_")) if pid.begins_with("gold_") else Store.owns(pid)
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(0, 150)
+	card.custom_minimum_size = Vector2(0, 100)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.tooltip_text = String(Data.arm_find(pid.trim_prefix("gold_"))["n"]) if pid.begins_with("gold_") else String(Treasury.item(pid)["n"])
 	card.clip_contents = true
@@ -8356,8 +8406,16 @@ func _tr_art_offer(pid: String) -> Control:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
 	else:
 		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
-	_tr_corner(pb, 8.0, 6.0)
-	pb.custom_minimum_size.y = 30
+	# three cards to a row: a smaller button that still fits the empty corner
+	var two := tr_cols <= 2
+	pb.add_theme_font_size_override("font_size", 11 if two else 9)
+	for stn in ["normal", "hover", "focus", "pressed"]:
+		var sb := pb.get_theme_stylebox(stn)
+		if sb is StyleBoxTexture:
+			sb.content_margin_left = 20 if two else 14
+			sb.content_margin_right = 20 if two else 14
+	_tr_corner(pb, 10.0 if two else 6.0, 8.0 if two else 5.0)
+	pb.custom_minimum_size.y = 28 if two else 22
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid) if weapon else _tr_pop.bind(pid)))
 	return card
@@ -11806,6 +11864,52 @@ func _move_frames() -> void:
 				im.save_png("user://move_frames/%s_%s_%02d.png" % [run, String(m["id"]), n])
 				n += 1
 			print("MOVE ", run, " ", m["id"], " frames ", n, " ms ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
+
+## Dev: a commander's ultimate (scripts/ultimate.gd), frames in user://ult_frames.
+## godot --path . -- --ult-frames [cmdr=foe_saladin] [arena]   (arena = no pause, Arena look)
+func _ult_frames(args: Array) -> void:
+	await get_tree().create_timer(0.5).timeout
+	DirAccess.make_dir_recursive_absolute("user://ult_frames")
+	var who := "foe_saladin"
+	for a in args:
+		if String(a).begins_with("cmdr="):
+			who = String(a).trim_prefix("cmdr=")
+	var arena := "arena" in args
+	Data.wipe()
+	pick_cls = String(RigTweaks.T.get(who, {}).get("_game", {}).get("cls", "knight"))
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	for f in LESSON_FLAGS + ["tut"]:
+		Data.S[f] = true
+	Data.S["cmdr"] = who
+	Look.clear_cache()
+	close_win()
+	start_battle()
+	await get_tree().create_timer(0.3).timeout
+	if arena:
+		battle.arena_mode = true
+	battle.e["hp"] = 99999
+	battle.e["max"] = 99999
+	battle.p["y"] = battle.e["y"]
+	battle.p["x"] = battle.e["x"] - 40.0 * battle._sc() / 3.0
+	battle.e["cd_until"] = battle.t + 60.0
+	battle.fight_at = battle.t
+	await get_tree().create_timer(2.5).timeout
+	battle.p["en"] = battle._en_max(battle.p)
+	var n := 0
+	var seen := false
+	while n < 90:
+		await get_tree().create_timer(0.05).timeout
+		if battle.ult_node != null:
+			seen = true
+		get_viewport().get_texture().get_image().save_png("user://ult_frames/%s%s_%02d.png" % [who, "_arena" if arena else "", n])
+		n += 1
+		if seen and battle.ult_node == null and n > 10:
+			break
+	print("ULT ", who, " arena=", arena, " fired=", seen, " frames ", n)
 	get_tree().quit()
 
 ## Dev: the jump (Moves.JUMP) for each sword and bow class: the Moves card,

@@ -397,9 +397,12 @@ func _draw() -> void:
 	var bl: Array = buttons()
 	if not bl.is_empty() and String(bl[0]["a"]) == "strike":
 		var sc0: Vector2 = bl[0]["c"]
-		for i in 5:
-			var pc := sc0 + Vector2(-36.0 + i * 18.0, 72.0)
-			_gem(pc, 7.0, i < en, dim)
+		# a commander with an ultimate gets 2 red gems after the 5: filling them
+		# fires the ultimate (Yahya, Dec 19; scripts/ultimate.gd)
+		var ng := 5 + (Ultimate.EN_RED if String(p.get("ult", "")) != "" else 0)
+		for i in ng:
+			var pc := sc0 + Vector2(-18.0 * (ng - 1) * 0.5 + i * 18.0, 72.0)
+			_gem(pc, 7.0, i < en, dim, i >= 5)
 	_draw_rest(bl, dim)
 	_draw_aim_gauge(bl, dim)
 
@@ -460,15 +463,18 @@ func _fill(c: Vector2, r: float, edge: Color, mid: Color) -> void:
 		var q := float(i) / float(steps - 1)
 		draw_circle(c, r * (1.0 - q * 0.6), edge.lerp(mid, q))
 
-func _gem(c: Vector2, r: float, lit: bool, a: float) -> void:
+func _gem(c: Vector2, r: float, lit: bool, a: float, red := false) -> void:
 	var d := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, 0), c + Vector2(0, r), c + Vector2(-r * 0.8, 0)])
 	var o := PackedVector2Array([c + Vector2(0, -r - 2), c + Vector2(r * 0.8 + 2, 0), c + Vector2(0, r + 2), c + Vector2(-r * 0.8 - 2, 0)])
 	draw_colored_polygon(o, Color(0.17, 0.09, 0.03, a))
-	draw_colored_polygon(d, Color(0.69, 0.47, 0.18, a) if lit else Color(0.25, 0.16, 0.08, 0.85 * a))
+	if red:
+		draw_colored_polygon(d, Color(0.72, 0.12, 0.08, a) if lit else Color(0.3, 0.07, 0.05, 0.85 * a))
+	else:
+		draw_colored_polygon(d, Color(0.69, 0.47, 0.18, a) if lit else Color(0.25, 0.16, 0.08, 0.85 * a))
 	if lit:
 		var inner := PackedVector2Array([c + Vector2(0, -r + 3), c + Vector2(r * 0.8 - 3, 0), c + Vector2(0, r - 3), c + Vector2(-r * 0.8 + 3, 0)])
-		draw_colored_polygon(inner, Color(1.0, 0.8, 0.25, a))
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r + 3), c + Vector2(r * 0.8 - 3, 0), c]), Color(1.0, 0.95, 0.7, 0.8 * a))
+		draw_colored_polygon(inner, Color(1.0, 0.25, 0.15, a) if red else Color(1.0, 0.8, 0.25, a))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r + 3), c + Vector2(r * 0.8 - 3, 0), c]), Color(1.0, 0.7, 0.6, 0.8 * a) if red else Color(1.0, 0.95, 0.7, 0.8 * a))
 
 func _text(pos: Vector2, txt: String, fs: int, col: Color, a: float, w: float = 120.0, al := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	draw_string_outline(font, pos, txt, al, w, fs, 5, Color(0.17, 0.09, 0.03, a))
