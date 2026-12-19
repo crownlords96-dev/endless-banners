@@ -1023,7 +1023,7 @@ func pose(a: String, k: float, time: float) -> void:
 		"knock":
 			_fall_roll(a, k)
 			var r2 := _knock(clampf(k, 0.0, 1.0))
-			dx = r2.x
+			dx = 0.0 if knock_still else r2.x
 			lift = r2.y
 		"parry":
 			dx = _parry(clampf(k, 0.0, 1.0))
@@ -1087,6 +1087,8 @@ var jump_atk := -1.0
 ## battle lifts the whole fighter for the jump itself (it goes far higher
 ## than this rig's own canvas has room for), so the pose stays on the ground
 var jump_out := false
+## the knockdown stays on his spot (battle moves the fighter itself, e.g. an ultimate's throw)
+var knock_still := false
 
 ## Aim (Yahya, Dec 17): the face turns on the neck to look at the foe. look =
 ## world angle to the foe's head (+ = down, as the rig faces right), look_w

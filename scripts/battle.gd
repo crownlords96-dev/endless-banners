@@ -503,6 +503,7 @@ func start(foe: Dictionary) -> void:
 	if ult_node != null and is_instance_valid(ult_node):
 		ult_node.queue_free()
 	ult_node = null
+	pad.modulate.a = 1.0   # a cut that was cut short leaves the buttons see-through
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
@@ -740,6 +741,8 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if t < float(p.get("down_until", -1.0)):
+		return false   # thrown on his back by a foe's ultimate
 	if a == "throw":
 		return spear.can_act()
 	if spear.locked(a):
@@ -2341,6 +2344,7 @@ func _stun(u: Dictionary, s: float) -> void:
 	# knocked flat by the skill, up again when the daze ends
 	u["kd"] = t
 	u["kd_d"] = maxf(1.1, s + 0.5)
+	u["kd_ult"] = false
 	_snd_at("drop", 0.12)
 	_snd_at("fall", 0.3 * float(u["kd_d"]))
 	Sfx.play("stun")
@@ -4485,7 +4489,10 @@ func _process(delta: float) -> void:
 		elif t - float(u["slide_t"]) < SLIDE_T:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
-			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
+			# an ultimate's throw: battle moved him, so the rig stays on his spot and lies longer
+			var ku := bool(u.get("kd_ult", false))
+			_knock_still(s, ku)
+			s.pose("knock", Ultimate.kn_k(t - float(u["kd"])) if ku else (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
 			# a skill shove wins over his own wind-up or blow
 			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
@@ -4534,6 +4541,12 @@ func _process(delta: float) -> void:
 		dy += wounds.hop(u, t)
 		s.place(round(pos.x + dx * f - 7 * sc + sh), round(pos.y - 23 * sc + (0.0 if s.has_rig() else dead * 6 * sc) + dy), sc, fl)
 		s.modulate = _hit_tint(t - float(u["flash"]), dead)
+		# after his ultimate a commander glows gold round the edges for 3 s (Yahya), pulsing, then fades
+		var gt := t - float(u.get("glow_t", -100.0))
+		if gt >= 0.0 and gt < GLOW_T + 0.6:
+			s.set_glow((0.75 + 0.25 * sin(gt * 9.0)) * (1.0 - clampf((gt - GLOW_T) / 0.6, 0.0, 1.0)))
+		elif u.has("glow_t"):
+			s.set_glow(0.0)
 		# the one nearer the bottom of the screen stands in front
 		s.z_index = 3 if pos.y > float(other["y"]) or (pos.y == float(other["y"]) and u["side"] == "p") else 2
 		_track_tip(u)
@@ -5381,6 +5394,24 @@ func _ult_hit(u: Dictionary, tg: Dictionary) -> void:
 		_net_hold(tg)
 	changed.emit()
 	_check_end()
+
+## The ultimate threw tg on his back: he can't act until he is up again (s seconds).
+func _ult_down(tg: Dictionary, s: float) -> void:
+	if tg["side"] == "e":
+		tg["zones"] = []
+		tg["st"] = "recover"
+		tg["moving"] = false
+		tg["cd_until"] = maxf(float(tg["cd_until"]), t + s + 0.3)
+	else:
+		tg["down_until"] = t + s
+
+## The rig's knockdown without its own slide back (Rig.knock_still).
+func _knock_still(s, on: bool) -> void:
+	var rg = s.get("rig")
+	if rg != null:
+		rg.set("knock_still", on)
+
+const GLOW_T := 3.0   # the golden edge after an ultimate, seconds
 
 func _ult_end(un: Node) -> void:
 	if un == ult_node:
