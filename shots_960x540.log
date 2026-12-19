@@ -1,0 +1,172 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.4-1ubuntu1~26.04.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 22.1.2, 256 bits)
+libpulse.so.0: cannot open shared object file: No such file or directory
+libpulse.so.0: cannot open shared object file: No such file or directory
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio_server.cpp:244)
+
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/01_title.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/01b_title_hero.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/01d_title_gift.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/01c_title_new.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/02_create.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/02a_create_class.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/02b_create_look_arab.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/02c_create_look_somali.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/34_sword_pick.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/34b_lance_pick.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/34c_bow_pick.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/03_village.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/03b_lobby.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/04_smith.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/05_bag.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/05a_road.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/06_battle.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/07_victory.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/05b_road_boss.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/09_boss_dungeon.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/11_boss_spoils.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/08_bag_after.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/10_loot_beams.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12_smith_gems.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12b_smith_repair.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12c_smith_repaired.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12e_smith_smelt.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12f_weapon_broken.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12g_weapon_worn.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12h_weapon_gleam.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12i_weapon_blood.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12j_weapon_bones.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12k_shop_whetstone.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12l_smith_whetstone.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/12d_victory_materials.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/13_item_cards.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/14_skills.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/15_daily.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/16_arena.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/16b_arena_vs.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/16c_arena_round.png
+ARENA STATS { "t0": 738.897537422511, "p": { "dmg": 538, "potions": 0, "crits": 4, "hits": 20, "uses": { "heavy": 11, "strike": 9 }, "hp": 269, "max": 269, "name": "Tester", "cls": "spears", "taken": 0 }, "e": { "dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {  }, "hp": 0, "max": 269, "name": "Rival", "cls": "spears", "taken": 538 }, "t1": 748.380855644732, "secs": 39.661161062626, "rounds": [2, 0] }
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/17_arena_result.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/24_world_map.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/25_wardrobe.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/26_style_shop.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/27b_store_gems.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/27_wardrobe_royal.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40a_treasury_chests.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40b_treasury_leaders.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40b_treasury_weapons.png
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40b_treasury_effects.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40c_gold_sword_locked.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40d_gold_sword_buy.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40e_gold_sword_owned.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40f_gold_sword_stage.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40c_treasury_owned.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40d_wardrobe_leader.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/20b_gear_set.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/21_second_class_pick.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/22_second_skill.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/34_move_tree.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/35_move_buttons.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/36_move_heaven_splitter.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/41_strike_weapon_fx_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/41_strike_weapon_fx_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/41_strike_weapon_fx_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/41_strike_weapon_fx_3.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/37_move_fx_crescent_water.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/37_move_fx_crescent_storm.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/37_move_fx_wave_water.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/37_move_fx_wave_storm.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/38_move_sunbolt_sweep.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/39_move_cyclone_twirl.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/33_class_frames.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/28_fx_slash.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/28_fx_flame.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/28_fx_whirl.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/28_fx_meteor.png
+ERROR: battle joystick did not move the hero
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:13057)
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/29_settings.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/30_ctrl_edit.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/31_ctrl_swapped.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/32_battle_swapped.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/23_rebirth.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/18_village_hud.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/19_hero_profile.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/20_edit_profile.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/21_chat_rules.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/22_chat_world.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/23_chat_private.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/24_player_card.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/25_chat_inbox.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/26_play_games_linked.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/27_cloud_found.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/19_puppet_poses.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/20_button_fx.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/35_hero_no_sword.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/36_hero_sword.png
+ERROR: armory boss drop failed
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _sword_test (res://scripts/main.gd:13497)
+       [1] _shot (res://scripts/main.gd:11489)
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/37_armory_armored.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/38a_armory_motion.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/38_armory_bows.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/39_armory_detail.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/39b_armory_detail_end.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/43_champ_tree_ashkar.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_ashkar_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_ashkar_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_ashkar_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/44_champ_move_ashkar.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_nox_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_nox_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_nox_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/44_champ_move_nox.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_sable_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_sable_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_sable_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/44_champ_move_sable.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_morvane_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_morvane_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_morvane_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/44_champ_move_morvane.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_tharok_0.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_tharok_1.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/42_champ_tharok_2.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/44_champ_move_tharok.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/40_touch_scroll.png
+SCROLL OK 263
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/31_commanders.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/32_cmdr_skill.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/33_cmdr_books.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/34_cmdr_gear.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/36_cmdr_passive.png
+SHOT /home/runner/.local/share/godot/app_userdata/Crown 96/shots/35_cmdr_talents.png
+SMOKE OK wins=6 losses=0 stage=8 level=12
+WARNING: 9 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2678)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)

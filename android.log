@@ -1,0 +1,924 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1m_update_scan_actions[22m | Started Scanning actions... (260 steps)[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | 01b_title_hero.png[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | 01c_title_new.png[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | 01d_title_gift.png[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | 01_title.png[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | 02a_create_class.png[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | 02b_create_look_arab.png[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | 02c_create_look_somali.png[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | 02_create.png[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | 03b_lobby.png[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | 03_village.png[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | 04_smith.png[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | 05a_road.png[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | 05b_road_boss.png[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | 05_bag.png[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | 06_battle.png[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | 07_victory.png[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | 08_bag_after.png[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | 09_boss_dungeon.png[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | 10_loot_beams.png[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | 11_boss_spoils.png[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | 12b_smith_repair.png[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | 12c_smith_repaired.png[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | 12d_victory_materials.png[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | 12e_smith_smelt.png[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | 12f_weapon_broken.png[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | 12g_weapon_worn.png[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | 12h_weapon_gleam.png[39m[0m
+[  10% ] [90m[1m_update_scan_actions[22m | 12i_weapon_blood.png[39m[0m
+[  10% ] [90m[1m_update_scan_actions[22m | 12j_weapon_bones.png[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | 12k_shop_whetstone.png[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | 12l_smith_whetstone.png[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | 12_smith_gems.png[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | 13_item_cards.png[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | 14_skills.png[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | 15_daily.png[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | 16b_arena_vs.png[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | 16c_arena_round.png[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | 16_arena.png[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | 17_arena_result.png[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | 18_village_hud.png[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | 19_hero_profile.png[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | 19_puppet_poses.png[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | 20b_gear_set.png[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | 20_button_fx.png[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | 20_edit_profile.png[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | 21_chat_rules.png[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | 21_second_class_pick.png[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | 22_chat_world.png[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | 22_second_skill.png[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | 23_chat_private.png[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | 23_rebirth.png[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | 24_player_card.png[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | 24_world_map.png[39m[0m
+[  20% ] [90m[1m_update_scan_actions[22m | 25_chat_inbox.png[39m[0m
+[  20% ] [90m[1m_update_scan_actions[22m | 25_wardrobe.png[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | 26_play_games_linked.png[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | 26_style_shop.png[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | 27b_store_gems.png[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | 27_cloud_found.png[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | 27_wardrobe_royal.png[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | 28_fx_flame.png[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | 28_fx_meteor.png[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | 28_fx_slash.png[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | 28_fx_whirl.png[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | 29_settings.png[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | 30_ctrl_edit.png[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | 31_commanders.png[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | 31_ctrl_swapped.png[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | 32_battle_swapped.png[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | 32_cmdr_skill.png[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | 33_class_frames.png[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | 33_cmdr_books.png[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | 34b_lance_pick.png[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | 34c_bow_pick.png[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | 34_cmdr_gear.png[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | 34_move_tree.png[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | 34_sword_pick.png[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | 35_cmdr_talents.png[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | 35_hero_no_sword.png[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | 35_move_buttons.png[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | 36_cmdr_passive.png[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | 36_hero_sword.png[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | 36_move_heaven_splitter.png[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | 37_armory_armored.png[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | 37_move_fx_crescent_storm.png[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | 37_move_fx_crescent_water.png[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | 37_move_fx_wave_storm.png[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | 37_move_fx_wave_water.png[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | 38a_armory_motion.png[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | 38_armory_bows.png[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | 38_move_sunbolt_sweep.png[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | 39b_armory_detail_end.png[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | 39_armory_detail.png[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | 39_move_cyclone_twirl.png[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | 40a_treasury_chests.png[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | 40b_treasury_effects.png[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | 40b_treasury_leaders.png[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | 40b_treasury_weapons.png[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | 40c_gold_sword_locked.png[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | 40c_treasury_owned.png[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | 40d_gold_sword_buy.png[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | 40d_wardrobe_leader.png[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | 40e_gold_sword_owned.png[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | 40f_gold_sword_stage.png[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | 40_touch_scroll.png[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_0.png[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_1.png[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_2.png[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_3.png[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_0.png[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_1.png[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_2.png[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_0.png[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_1.png[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_2.png[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_0.png[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_1.png[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_2.png[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_0.png[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_1.png[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_2.png[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_0.png[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_1.png[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_2.png[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | 43_champ_tree_ashkar.png[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | 44_champ_move_ashkar.png[39m[0m
+[  48% ] [90m[1m_update_scan_actions[22m | 44_champ_move_morvane.png[39m[0m
+[  48% ] [90m[1m_update_scan_actions[22m | 44_champ_move_nox.png[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | 44_champ_move_sable.png[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | 44_champ_move_tharok.png[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | 01b_title_hero.png[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | 01c_title_new.png[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | 01d_title_gift.png[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | 01_title.png[39m[0m
+[  51% ] [90m[1m_update_scan_actions[22m | 02a_create_class.png[39m[0m
+[  51% ] [90m[1m_update_scan_actions[22m | 02b_create_look_arab.png[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | 02c_create_look_somali.png[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | 02_create.png[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | 03b_lobby.png[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | 03_village.png[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | 04_smith.png[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | 05a_road.png[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | 05b_road_boss.png[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | 05_bag.png[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | 06_battle.png[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | 07_victory.png[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | 08_bag_after.png[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | 09_boss_dungeon.png[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | 10_loot_beams.png[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | 11_boss_spoils.png[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | 12b_smith_repair.png[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | 12c_smith_repaired.png[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | 12d_victory_materials.png[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | 12e_smith_smelt.png[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | 12f_weapon_broken.png[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | 12g_weapon_worn.png[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | 12h_weapon_gleam.png[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | 12i_weapon_blood.png[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | 12j_weapon_bones.png[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | 12k_shop_whetstone.png[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | 12l_smith_whetstone.png[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | 12_smith_gems.png[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | 13_item_cards.png[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | 14_skills.png[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | 15_daily.png[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | 16b_arena_vs.png[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | 16c_arena_round.png[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | 16_arena.png[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | 17_arena_result.png[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | 18_village_hud.png[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | 19_hero_profile.png[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | 19_puppet_poses.png[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | 20b_gear_set.png[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | 20_button_fx.png[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | 20_edit_profile.png[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | 21_chat_rules.png[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | 21_second_class_pick.png[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | 22_chat_world.png[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | 22_second_skill.png[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | 23_chat_private.png[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | 23_rebirth.png[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | 24_player_card.png[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | 24_world_map.png[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | 25_chat_inbox.png[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | 25_wardrobe.png[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | 26_play_games_linked.png[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | 26_style_shop.png[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | 27b_store_gems.png[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | 27_cloud_found.png[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | 27_wardrobe_royal.png[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | 28_fx_flame.png[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | 28_fx_meteor.png[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | 28_fx_slash.png[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | 28_fx_whirl.png[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | 29_settings.png[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | 30_ctrl_edit.png[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | 31_commanders.png[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | 31_ctrl_swapped.png[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | 32_battle_swapped.png[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | 32_cmdr_skill.png[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | 33_class_frames.png[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | 33_cmdr_books.png[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | 34b_lance_pick.png[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | 34c_bow_pick.png[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | 34_cmdr_gear.png[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | 34_move_tree.png[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | 34_sword_pick.png[39m[0m
+[  79% ] [90m[1m_update_scan_actions[22m | 35_cmdr_talents.png[39m[0m
+[  79% ] [90m[1m_update_scan_actions[22m | 35_hero_no_sword.png[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | 35_move_buttons.png[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | 36_cmdr_passive.png[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | 36_hero_sword.png[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | 36_move_heaven_splitter.png[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | 37_armory_armored.png[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | 37_move_fx_crescent_storm.png[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | 37_move_fx_crescent_water.png[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | 37_move_fx_wave_storm.png[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | 37_move_fx_wave_water.png[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | 38a_armory_motion.png[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | 38_armory_bows.png[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | 38_move_sunbolt_sweep.png[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | 39b_armory_detail_end.png[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | 39_armory_detail.png[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | 39_move_cyclone_twirl.png[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | 40a_treasury_chests.png[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | 40b_treasury_effects.png[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | 40b_treasury_leaders.png[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | 40b_treasury_weapons.png[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | 40c_gold_sword_locked.png[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | 40c_treasury_owned.png[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | 40d_gold_sword_buy.png[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | 40d_wardrobe_leader.png[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | 40e_gold_sword_owned.png[39m[0m
+[  89% ] [90m[1m_update_scan_actions[22m | 40f_gold_sword_stage.png[39m[0m
+[  89% ] [90m[1m_update_scan_actions[22m | 40_touch_scroll.png[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_0.png[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_1.png[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_2.png[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | 41_strike_weapon_fx_3.png[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_0.png[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_1.png[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | 42_champ_ashkar_2.png[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_0.png[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_1.png[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | 42_champ_morvane_2.png[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_0.png[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_1.png[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | 42_champ_nox_2.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_0.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_1.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | 42_champ_sable_2.png[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_0.png[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_1.png[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | 42_champ_tharok_2.png[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | 43_champ_tree_ashkar.png[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | 44_champ_move_ashkar.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | 44_champ_move_morvane.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | 44_champ_move_nox.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | 44_champ_move_sable.png[39m[0m
+[  99% ] [90m[1m_update_scan_actions[22m | 44_champ_move_tharok.png[39m[0m
+[92m[ DONE ][39m [1m_update_scan_actions[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (260 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  10% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  10% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  20% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  20% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  48% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  48% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  51% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  51% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  79% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  79% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  89% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  89% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  99% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing pre-reimport operations...[39m[0m
+[   0% ] [90m[1mreimport[22m | 14_skills.png[39m[0m
+[   0% ] [90m[1mreimport[22m | 15_daily.png[39m[0m
+[   0% ] [90m[1mreimport[22m | 16b_arena_vs.png[39m[0m
+[   1% ] [90m[1mreimport[22m | 16c_arena_round.png[39m[0m
+[   1% ] [90m[1mreimport[22m | 16_arena.png[39m[0m
+[   1% ] [90m[1mreimport[22m | 17_arena_result.png[39m[0m
+[   2% ] [90m[1mreimport[22m | 18_village_hud.png[39m[0m
+[   2% ] [90m[1mreimport[22m | 19_hero_profile.png[39m[0m
+[   3% ] [90m[1mreimport[22m | 19_puppet_poses.png[39m[0m
+[   3% ] [90m[1mreimport[22m | 20b_gear_set.png[39m[0m
+[   3% ] [90m[1mreimport[22m | 20_button_fx.png[39m[0m
+[   4% ] [90m[1mreimport[22m | 20_edit_profile.png[39m[0m
+[   4% ] [90m[1mreimport[22m | 21_chat_rules.png[39m[0m
+[   4% ] [90m[1mreimport[22m | 21_second_class_pick.png[39m[0m
+[   5% ] [90m[1mreimport[22m | 22_chat_world.png[39m[0m
+[   5% ] [90m[1mreimport[22m | 22_second_skill.png[39m[0m
+[   6% ] [90m[1mreimport[22m | 23_chat_private.png[39m[0m
+[   6% ] [90m[1mreimport[22m | 23_rebirth.png[39m[0m
+[   6% ] [90m[1mreimport[22m | 24_player_card.png[39m[0m
+[   7% ] [90m[1mreimport[22m | 24_world_map.png[39m[0m
+[   7% ] [90m[1mreimport[22m | 25_chat_inbox.png[39m[0m
+[   8% ] [90m[1mreimport[22m | 25_wardrobe.png[39m[0m
+[   8% ] [90m[1mreimport[22m | 26_play_games_linked.png[39m[0m
+[   8% ] [90m[1mreimport[22m | 26_style_shop.png[39m[0m
+[   9% ] [90m[1mreimport[22m | 27b_store_gems.png[39m[0m
+[   9% ] [90m[1mreimport[22m | 27_cloud_found.png[39m[0m
+[   9% ] [90m[1mreimport[22m | 27_wardrobe_royal.png[39m[0m
+[  10% ] [90m[1mreimport[22m | 28_fx_flame.png[39m[0m
+[  10% ] [90m[1mreimport[22m | 28_fx_meteor.png[39m[0m
+[  11% ] [90m[1mreimport[22m | 28_fx_slash.png[39m[0m
+[  11% ] [90m[1mreimport[22m | 28_fx_whirl.png[39m[0m
+[  11% ] [90m[1mreimport[22m | 29_settings.png[39m[0m
+[  12% ] [90m[1mreimport[22m | 01b_title_hero.png[39m[0m
+[  12% ] [90m[1mreimport[22m | 01c_title_new.png[39m[0m
+[  13% ] [90m[1mreimport[22m | 01d_title_gift.png[39m[0m
+[  13% ] [90m[1mreimport[22m | 01_title.png[39m[0m
+[  13% ] [90m[1mreimport[22m | 02a_create_class.png[39m[0m
+[  14% ] [90m[1mreimport[22m | 02b_create_look_arab.png[39m[0m
+[  14% ] [90m[1mreimport[22m | 02c_create_look_somali.png[39m[0m
+[  14% ] [90m[1mreimport[22m | 02_create.png[39m[0m
+[  15% ] [90m[1mreimport[22m | 03b_lobby.png[39m[0m
+[  15% ] [90m[1mreimport[22m | 03_village.png[39m[0m
+[  16% ] [90m[1mreimport[22m | 04_smith.png[39m[0m
+[  16% ] [90m[1mreimport[22m | 05a_road.png[39m[0m
+[  16% ] [90m[1mreimport[22m | 05b_road_boss.png[39m[0m
+[  17% ] [90m[1mreimport[22m | 05_bag.png[39m[0m
+[  17% ] [90m[1mreimport[22m | 06_battle.png[39m[0m
+[  18% ] [90m[1mreimport[22m | 07_victory.png[39m[0m
+[  18% ] [90m[1mreimport[22m | 13_item_cards.png[39m[0m
+[  18% ] [90m[1mreimport[22m | 12_smith_gems.png[39m[0m
+[  19% ] [90m[1mreimport[22m | 12l_smith_whetstone.png[39m[0m
+[  19% ] [90m[1mreimport[22m | 12k_shop_whetstone.png[39m[0m
+[  19% ] [90m[1mreimport[22m | 12j_weapon_bones.png[39m[0m
+[  20% ] [90m[1mreimport[22m | 12i_weapon_blood.png[39m[0m
+[  20% ] [90m[1mreimport[22m | 12h_weapon_gleam.png[39m[0m
+[  21% ] [90m[1mreimport[22m | 12g_weapon_worn.png[39m[0m
+[  21% ] [90m[1mreimport[22m | 12f_weapon_broken.png[39m[0m
+[  21% ] [90m[1mreimport[22m | 12e_smith_smelt.png[39m[0m
+[  22% ] [90m[1mreimport[22m | 12d_victory_materials.png[39m[0m
+[  22% ] [90m[1mreimport[22m | 12c_smith_repaired.png[39m[0m
+[  22% ] [90m[1mreimport[22m | 12b_smith_repair.png[39m[0m
+[  23% ] [90m[1mreimport[22m | 11_boss_spoils.png[39m[0m
+[  23% ] [90m[1mreimport[22m | 10_loot_beams.png[39m[0m
+[  24% ] [90m[1mreimport[22m | 09_boss_dungeon.png[39m[0m
+[  24% ] [90m[1mreimport[22m | 08_bag_after.png[39m[0m
+[  24% ] [90m[1mreimport[22m | 40c_gold_sword_locked.png[39m[0m
+[  25% ] [90m[1mreimport[22m | 40c_treasury_owned.png[39m[0m
+[  25% ] [90m[1mreimport[22m | 40d_gold_sword_buy.png[39m[0m
+[  26% ] [90m[1mreimport[22m | 40d_wardrobe_leader.png[39m[0m
+[  26% ] [90m[1mreimport[22m | 40e_gold_sword_owned.png[39m[0m
+[  26% ] [90m[1mreimport[22m | 40f_gold_sword_stage.png[39m[0m
+[  27% ] [90m[1mreimport[22m | 40_touch_scroll.png[39m[0m
+[  27% ] [90m[1mreimport[22m | 41_strike_weapon_fx_0.png[39m[0m
+[  27% ] [90m[1mreimport[22m | 41_strike_weapon_fx_1.png[39m[0m
+[  28% ] [90m[1mreimport[22m | 41_strike_weapon_fx_2.png[39m[0m
+[  28% ] [90m[1mreimport[22m | 41_strike_weapon_fx_3.png[39m[0m
+[  29% ] [90m[1mreimport[22m | 42_champ_ashkar_0.png[39m[0m
+[  29% ] [90m[1mreimport[22m | 42_champ_ashkar_1.png[39m[0m
+[  29% ] [90m[1mreimport[22m | 42_champ_ashkar_2.png[39m[0m
+[  30% ] [90m[1mreimport[22m | 42_champ_morvane_0.png[39m[0m
+[  30% ] [90m[1mreimport[22m | 42_champ_morvane_1.png[39m[0m
+[  31% ] [90m[1mreimport[22m | 42_champ_morvane_2.png[39m[0m
+[  31% ] [90m[1mreimport[22m | 42_champ_nox_0.png[39m[0m
+[  31% ] [90m[1mreimport[22m | 42_champ_nox_1.png[39m[0m
+[  32% ] [90m[1mreimport[22m | 42_champ_nox_2.png[39m[0m
+[  32% ] [90m[1mreimport[22m | 42_champ_sable_0.png[39m[0m
+[  32% ] [90m[1mreimport[22m | 42_champ_sable_1.png[39m[0m
+[  33% ] [90m[1mreimport[22m | 42_champ_sable_2.png[39m[0m
+[  33% ] [90m[1mreimport[22m | 42_champ_tharok_0.png[39m[0m
+[  34% ] [90m[1mreimport[22m | 42_champ_tharok_1.png[39m[0m
+[  34% ] [90m[1mreimport[22m | 42_champ_tharok_2.png[39m[0m
+[  34% ] [90m[1mreimport[22m | 43_champ_tree_ashkar.png[39m[0m
+[  35% ] [90m[1mreimport[22m | 44_champ_move_ashkar.png[39m[0m
+[  35% ] [90m[1mreimport[22m | 44_champ_move_morvane.png[39m[0m
+[  36% ] [90m[1mreimport[22m | 44_champ_move_nox.png[39m[0m
+[  36% ] [90m[1mreimport[22m | 44_champ_move_sable.png[39m[0m
+[  36% ] [90m[1mreimport[22m | 44_champ_move_tharok.png[39m[0m
+[  37% ] [90m[1mreimport[22m | 30_ctrl_edit.png[39m[0m
+[  37% ] [90m[1mreimport[22m | 31_commanders.png[39m[0m
+[  37% ] [90m[1mreimport[22m | 31_ctrl_swapped.png[39m[0m
+[  38% ] [90m[1mreimport[22m | 32_battle_swapped.png[39m[0m
+[  38% ] [90m[1mreimport[22m | 32_cmdr_skill.png[39m[0m
+[  39% ] [90m[1mreimport[22m | 33_class_frames.png[39m[0m
+[  39% ] [90m[1mreimport[22m | 33_cmdr_books.png[39m[0m
+[  39% ] [90m[1mreimport[22m | 34b_lance_pick.png[39m[0m
+[  40% ] [90m[1mreimport[22m | 34c_bow_pick.png[39m[0m
+[  40% ] [90m[1mreimport[22m | 34_cmdr_gear.png[39m[0m
+[  40% ] [90m[1mreimport[22m | 34_move_tree.png[39m[0m
+[  41% ] [90m[1mreimport[22m | 34_sword_pick.png[39m[0m
+[  41% ] [90m[1mreimport[22m | 35_cmdr_talents.png[39m[0m
+[  42% ] [90m[1mreimport[22m | 35_hero_no_sword.png[39m[0m
+[  42% ] [90m[1mreimport[22m | 35_move_buttons.png[39m[0m
+[  42% ] [90m[1mreimport[22m | 36_cmdr_passive.png[39m[0m
+[  43% ] [90m[1mreimport[22m | 40b_treasury_weapons.png[39m[0m
+[  43% ] [90m[1mreimport[22m | 40b_treasury_leaders.png[39m[0m
+[  44% ] [90m[1mreimport[22m | 40b_treasury_effects.png[39m[0m
+[  44% ] [90m[1mreimport[22m | 40a_treasury_chests.png[39m[0m
+[  44% ] [90m[1mreimport[22m | 39_move_cyclone_twirl.png[39m[0m
+[  45% ] [90m[1mreimport[22m | 39_armory_detail.png[39m[0m
+[  45% ] [90m[1mreimport[22m | 39b_armory_detail_end.png[39m[0m
+[  45% ] [90m[1mreimport[22m | 38_move_sunbolt_sweep.png[39m[0m
+[  46% ] [90m[1mreimport[22m | 38_armory_bows.png[39m[0m
+[  46% ] [90m[1mreimport[22m | 38a_armory_motion.png[39m[0m
+[  47% ] [90m[1mreimport[22m | 37_move_fx_wave_water.png[39m[0m
+[  47% ] [90m[1mreimport[22m | 37_move_fx_wave_storm.png[39m[0m
+[  47% ] [90m[1mreimport[22m | 37_move_fx_crescent_water.png[39m[0m
+[  48% ] [90m[1mreimport[22m | 37_move_fx_crescent_storm.png[39m[0m
+[  48% ] [90m[1mreimport[22m | 37_armory_armored.png[39m[0m
+[  49% ] [90m[1mreimport[22m | 36_move_heaven_splitter.png[39m[0m
+[  49% ] [90m[1mreimport[22m | 36_hero_sword.png[39m[0m
+[  49% ] [90m[1mreimport[22m | 14_skills.png[39m[0m
+[  50% ] [90m[1mreimport[22m | 15_daily.png[39m[0m
+[  50% ] [90m[1mreimport[22m | 16b_arena_vs.png[39m[0m
+[  50% ] [90m[1mreimport[22m | 16c_arena_round.png[39m[0m
+[  51% ] [90m[1mreimport[22m | 16_arena.png[39m[0m
+[  51% ] [90m[1mreimport[22m | 17_arena_result.png[39m[0m
+[  52% ] [90m[1mreimport[22m | 18_village_hud.png[39m[0m
+[  52% ] [90m[1mreimport[22m | 19_hero_profile.png[39m[0m
+[  52% ] [90m[1mreimport[22m | 19_puppet_poses.png[39m[0m
+[  53% ] [90m[1mreimport[22m | 20b_gear_set.png[39m[0m
+[  53% ] [90m[1mreimport[22m | 20_button_fx.png[39m[0m
+[  54% ] [90m[1mreimport[22m | 20_edit_profile.png[39m[0m
+[  54% ] [90m[1mreimport[22m | 21_chat_rules.png[39m[0m
+[  54% ] [90m[1mreimport[22m | 21_second_class_pick.png[39m[0m
+[  55% ] [90m[1mreimport[22m | 22_chat_world.png[39m[0m
+[  55% ] [90m[1mreimport[22m | 22_second_skill.png[39m[0m
+[  55% ] [90m[1mreimport[22m | 23_chat_private.png[39m[0m
+[  56% ] [90m[1mreimport[22m | 23_rebirth.png[39m[0m
+[  56% ] [90m[1mreimport[22m | 24_player_card.png[39m[0m
+[  57% ] [90m[1mreimport[22m | 24_world_map.png[39m[0m
+[  57% ] [90m[1mreimport[22m | 25_chat_inbox.png[39m[0m
+[  57% ] [90m[1mreimport[22m | 25_wardrobe.png[39m[0m
+[  58% ] [90m[1mreimport[22m | 26_play_games_linked.png[39m[0m
+[  58% ] [90m[1mreimport[22m | 26_style_shop.png[39m[0m
+[  59% ] [90m[1mreimport[22m | 27b_store_gems.png[39m[0m
+[  59% ] [90m[1mreimport[22m | 27_cloud_found.png[39m[0m
+[  59% ] [90m[1mreimport[22m | 27_wardrobe_royal.png[39m[0m
+[  60% ] [90m[1mreimport[22m | 28_fx_flame.png[39m[0m
+[  60% ] [90m[1mreimport[22m | 28_fx_meteor.png[39m[0m
+[  60% ] [90m[1mreimport[22m | 28_fx_slash.png[39m[0m
+[  61% ] [90m[1mreimport[22m | 28_fx_whirl.png[39m[0m
+[  61% ] [90m[1mreimport[22m | 29_settings.png[39m[0m
+[  62% ] [90m[1mreimport[22m | 01b_title_hero.png[39m[0m
+[  62% ] [90m[1mreimport[22m | 01c_title_new.png[39m[0m
+[  62% ] [90m[1mreimport[22m | 01d_title_gift.png[39m[0m
+[  63% ] [90m[1mreimport[22m | 01_title.png[39m[0m
+[  63% ] [90m[1mreimport[22m | 02a_create_class.png[39m[0m
+[  63% ] [90m[1mreimport[22m | 02b_create_look_arab.png[39m[0m
+[  64% ] [90m[1mreimport[22m | 02c_create_look_somali.png[39m[0m
+[  64% ] [90m[1mreimport[22m | 02_create.png[39m[0m
+[  65% ] [90m[1mreimport[22m | 03b_lobby.png[39m[0m
+[  65% ] [90m[1mreimport[22m | 03_village.png[39m[0m
+[  65% ] [90m[1mreimport[22m | 04_smith.png[39m[0m
+[  66% ] [90m[1mreimport[22m | 05a_road.png[39m[0m
+[  66% ] [90m[1mreimport[22m | 05b_road_boss.png[39m[0m
+[  67% ] [90m[1mreimport[22m | 05_bag.png[39m[0m
+[  67% ] [90m[1mreimport[22m | 06_battle.png[39m[0m
+[  67% ] [90m[1mreimport[22m | 07_victory.png[39m[0m
+[  68% ] [90m[1mreimport[22m | 13_item_cards.png[39m[0m
+[  68% ] [90m[1mreimport[22m | 12_smith_gems.png[39m[0m
+[  68% ] [90m[1mreimport[22m | 12l_smith_whetstone.png[39m[0m
+[  69% ] [90m[1mreimport[22m | 12k_shop_whetstone.png[39m[0m
+[  69% ] [90m[1mreimport[22m | 12j_weapon_bones.png[39m[0m
+[  70% ] [90m[1mreimport[22m | 12i_weapon_blood.png[39m[0m
+[  70% ] [90m[1mreimport[22m | 12h_weapon_gleam.png[39m[0m
+[  70% ] [90m[1mreimport[22m | 12g_weapon_worn.png[39m[0m
+[  71% ] [90m[1mreimport[22m | 12f_weapon_broken.png[39m[0m
+[  71% ] [90m[1mreimport[22m | 12e_smith_smelt.png[39m[0m
+[  72% ] [90m[1mreimport[22m | 12d_victory_materials.png[39m[0m
+[  72% ] [90m[1mreimport[22m | 12c_smith_repaired.png[39m[0m
+[  72% ] [90m[1mreimport[22m | 12b_smith_repair.png[39m[0m
+[  73% ] [90m[1mreimport[22m | 11_boss_spoils.png[39m[0m
+[  73% ] [90m[1mreimport[22m | 10_loot_beams.png[39m[0m
+[  73% ] [90m[1mreimport[22m | 09_boss_dungeon.png[39m[0m
+[  74% ] [90m[1mreimport[22m | 08_bag_after.png[39m[0m
+[  74% ] [90m[1mreimport[22m | 40c_gold_sword_locked.png[39m[0m
+[  75% ] [90m[1mreimport[22m | 40c_treasury_owned.png[39m[0m
+[  75% ] [90m[1mreimport[22m | 40d_gold_sword_buy.png[39m[0m
+[  75% ] [90m[1mreimport[22m | 40d_wardrobe_leader.png[39m[0m
+[  76% ] [90m[1mreimport[22m | 40e_gold_sword_owned.png[39m[0m
+[  76% ] [90m[1mreimport[22m | 40f_gold_sword_stage.png[39m[0m
+[  77% ] [90m[1mreimport[22m | 40_touch_scroll.png[39m[0m
+[  77% ] [90m[1mreimport[22m | 41_strike_weapon_fx_0.png[39m[0m
+[  77% ] [90m[1mreimport[22m | 41_strike_weapon_fx_1.png[39m[0m
+[  78% ] [90m[1mreimport[22m | 41_strike_weapon_fx_2.png[39m[0m
+[  78% ] [90m[1mreimport[22m | 41_strike_weapon_fx_3.png[39m[0m
+[  78% ] [90m[1mreimport[22m | 42_champ_ashkar_0.png[39m[0m
+[  79% ] [90m[1mreimport[22m | 42_champ_ashkar_1.png[39m[0m
+[  79% ] [90m[1mreimport[22m | 42_champ_ashkar_2.png[39m[0m
+[  80% ] [90m[1mreimport[22m | 42_champ_morvane_0.png[39m[0m
+[  80% ] [90m[1mreimport[22m | 42_champ_morvane_1.png[39m[0m
+[  80% ] [90m[1mreimport[22m | 42_champ_morvane_2.png[39m[0m
+[  81% ] [90m[1mreimport[22m | 42_champ_nox_0.png[39m[0m
+[  81% ] [90m[1mreimport[22m | 42_champ_nox_1.png[39m[0m
+[  81% ] [90m[1mreimport[22m | 42_champ_nox_2.png[39m[0m
+[  82% ] [90m[1mreimport[22m | 42_champ_sable_0.png[39m[0m
+[  82% ] [90m[1mreimport[22m | 42_champ_sable_1.png[39m[0m
+[  83% ] [90m[1mreimport[22m | 42_champ_sable_2.png[39m[0m
+[  83% ] [90m[1mreimport[22m | 42_champ_tharok_0.png[39m[0m
+[  83% ] [90m[1mreimport[22m | 42_champ_tharok_1.png[39m[0m
+[  84% ] [90m[1mreimport[22m | 42_champ_tharok_2.png[39m[0m
+[  84% ] [90m[1mreimport[22m | 43_champ_tree_ashkar.png[39m[0m
+[  85% ] [90m[1mreimport[22m | 44_champ_move_ashkar.png[39m[0m
+[  85% ] [90m[1mreimport[22m | 44_champ_move_morvane.png[39m[0m
+[  85% ] [90m[1mreimport[22m | 44_champ_move_nox.png[39m[0m
+[  86% ] [90m[1mreimport[22m | 44_champ_move_sable.png[39m[0m
+[  86% ] [90m[1mreimport[22m | 44_champ_move_tharok.png[39m[0m
+[  86% ] [90m[1mreimport[22m | 30_ctrl_edit.png[39m[0m
+[  87% ] [90m[1mreimport[22m | 31_commanders.png[39m[0m
+[  87% ] [90m[1mreimport[22m | 31_ctrl_swapped.png[39m[0m
+[  88% ] [90m[1mreimport[22m | 32_battle_swapped.png[39m[0m
+[  88% ] [90m[1mreimport[22m | 32_cmdr_skill.png[39m[0m
+[  88% ] [90m[1mreimport[22m | 33_class_frames.png[39m[0m
+[  89% ] [90m[1mreimport[22m | 33_cmdr_books.png[39m[0m
+[  89% ] [90m[1mreimport[22m | 34b_lance_pick.png[39m[0m
+[  90% ] [90m[1mreimport[22m | 34c_bow_pick.png[39m[0m
+[  90% ] [90m[1mreimport[22m | 34_cmdr_gear.png[39m[0m
+[  90% ] [90m[1mreimport[22m | 34_move_tree.png[39m[0m
+[  91% ] [90m[1mreimport[22m | 34_sword_pick.png[39m[0m
+[  91% ] [90m[1mreimport[22m | 35_cmdr_talents.png[39m[0m
+[  91% ] [90m[1mreimport[22m | 35_hero_no_sword.png[39m[0m
+[  92% ] [90m[1mreimport[22m | 35_move_buttons.png[39m[0m
+[  92% ] [90m[1mreimport[22m | 36_cmdr_passive.png[39m[0m
+[  93% ] [90m[1mreimport[22m | 40b_treasury_weapons.png[39m[0m
+[  93% ] [90m[1mreimport[22m | 40b_treasury_leaders.png[39m[0m
+[  93% ] [90m[1mreimport[22m | 40b_treasury_effects.png[39m[0m
+[  94% ] [90m[1mreimport[22m | 40a_treasury_chests.png[39m[0m
+[  94% ] [90m[1mreimport[22m | 39_move_cyclone_twirl.png[39m[0m
+[  95% ] [90m[1mreimport[22m | 39_armory_detail.png[39m[0m
+[  95% ] [90m[1mreimport[22m | 39b_armory_detail_end.png[39m[0m
+[  95% ] [90m[1mreimport[22m | 38_move_sunbolt_sweep.png[39m[0m
+[  96% ] [90m[1mreimport[22m | 38_armory_bows.png[39m[0m
+[  96% ] [90m[1mreimport[22m | 38a_armory_motion.png[39m[0m
+[  96% ] [90m[1mreimport[22m | 37_move_fx_wave_water.png[39m[0m
+[  97% ] [90m[1mreimport[22m | 37_move_fx_wave_storm.png[39m[0m
+[  97% ] [90m[1mreimport[22m | 37_move_fx_crescent_water.png[39m[0m
+[  98% ] [90m[1mreimport[22m | 37_move_fx_crescent_storm.png[39m[0m
+[  98% ] [90m[1mreimport[22m | 37_armory_armored.png[39m[0m
+[  98% ] [90m[1mreimport[22m | 36_move_heaven_splitter.png[39m[0m
+[  99% ] [90m[1mreimport[22m | 36_hero_sword.png[39m[0m
+[  99% ] [90m[1mreimport[22m | Finalizing Asset Import...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (260 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing post-reimport operations...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mexport[22m | Started Exporting for Android (105 steps)[39m[0m
+0 param: --xr_mode_regular
+1 param: --xr-mode
+2 param: off
+3 param: --fullscreen
+4 param: --background_color
+5 param: #000000
+[   0% ] [90m[1mexport[22m | Creating APK...[39m[0m
+ADDING: classes.dex
+ADDING: classes10.dex
+ADDING: classes11.dex
+ADDING: classes12.dex
+ADDING: classes13.dex
+ADDING: classes14.dex
+ADDING: classes2.dex
+ADDING: classes3.dex
+ADDING: classes4.dex
+ADDING: classes5.dex
+ADDING: classes6.dex
+ADDING: classes7.dex
+ADDING: classes8.dex
+ADDING: classes9.dex
+ADDING: lib/arm64-v8a/libc++_shared.so
+ADDING: lib/arm64-v8a/libgodot_android.so
+ADDING: lib/armeabi-v7a/libc++_shared.so
+ADDING: lib/armeabi-v7a/libgodot_android.so
+Adding application metadata org.godotengine.rendering.method
+Adding application metadata org.godotengine.editor.version
+Adding permission android.permission.ACCESS_NETWORK_STATE
+Adding permission android.permission.INTERNET
+Adding permission android.permission.VIBRATE
+ADDING: AndroidManifest.xml
+ADDING: res/anim-v21/fragment_fast_out_extra_slow_in.xml
+ADDING: res/animator/fragment_close_enter.xml
+ADDING: res/animator/fragment_close_exit.xml
+ADDING: res/animator/fragment_fade_enter.xml
+ADDING: res/animator/fragment_fade_exit.xml
+ADDING: res/animator/fragment_open_enter.xml
+ADDING: res/animator/fragment_open_exit.xml
+ADDING: res/drawable-hdpi-v4/notification_bg_low_normal.9.png
+ADDING: res/drawable-hdpi-v4/notification_bg_low_pressed.9.png
+ADDING: res/drawable-hdpi-v4/notification_bg_normal.9.png
+ADDING: res/drawable-hdpi-v4/notification_bg_normal_pressed.9.png
+ADDING: res/drawable-hdpi-v4/notify_panel_notification_icon_bg.png
+ADDING: res/drawable-mdpi-v4/notification_bg_low_normal.9.png
+ADDING: res/drawable-mdpi-v4/notification_bg_low_pressed.9.png
+ADDING: res/drawable-mdpi-v4/notification_bg_normal.9.png
+ADDING: res/drawable-mdpi-v4/notification_bg_normal_pressed.9.png
+ADDING: res/drawable-mdpi-v4/notify_panel_notification_icon_bg.png
+ADDING: res/drawable-v21/notification_action_background.xml
+ADDING: res/drawable-v23/compat_splash_screen.xml
+ADDING: res/drawable-v23/compat_splash_screen_no_icon_background.xml
+ADDING: res/drawable-xhdpi-v4/notification_bg_low_normal.9.png
+ADDING: res/drawable-xhdpi-v4/notification_bg_low_pressed.9.png
+ADDING: res/drawable-xhdpi-v4/notification_bg_normal.9.png
+ADDING: res/drawable-xhdpi-v4/notification_bg_normal_pressed.9.png
+ADDING: res/drawable-xhdpi-v4/notify_panel_notification_icon_bg.png
+ADDING: res/drawable/icon_background.xml
+ADDING: res/drawable/notification_bg.xml
+ADDING: res/drawable/notification_bg_low.xml
+ADDING: res/drawable/notification_icon_background.xml
+ADDING: res/drawable/notification_tile_bg.xml
+ADDING: res/layout-v21/notification_action.xml
+ADDING: res/layout-v21/notification_action_tombstone.xml
+ADDING: res/layout-v21/notification_template_custom_big.xml
+ADDING: res/layout-v21/notification_template_icon_group.xml
+ADDING: res/layout/custom_dialog.xml
+ADDING: res/layout/downloading_expansion.xml
+ADDING: res/layout/godot_app_layout.xml
+ADDING: res/layout/notification_template_part_chronometer.xml
+ADDING: res/layout/notification_template_part_time.xml
+ADDING: res/layout/remote_godot_fragment_layout.xml
+ADDING: res/layout/snackbar.xml
+ADDING: res/layout/splash_screen_view.xml
+ADDING: res/layout/status_bar_ongoing_event_progress_bar.xml
+ADDING: res/mipmap-anydpi-v26/icon.xml
+ADDING: res/mipmap-hdpi-v4/icon.png
+ADDING: res/mipmap-hdpi-v4/icon_background.png
+ADDING: res/mipmap-hdpi-v4/icon_foreground.png
+ADDING: res/mipmap-hdpi-v4/icon_monochrome.png
+ADDING: res/mipmap-mdpi-v4/icon.png
+ADDING: res/mipmap-mdpi-v4/icon_background.png
+ADDING: res/mipmap-mdpi-v4/icon_foreground.png
+ADDING: res/mipmap-mdpi-v4/icon_monochrome.png
+ADDING: res/mipmap-xhdpi-v4/icon.png
+ADDING: res/mipmap-xhdpi-v4/icon_background.png
+ADDING: res/mipmap-xhdpi-v4/icon_foreground.png
+ADDING: res/mipmap-xhdpi-v4/icon_monochrome.png
+ADDING: res/mipmap-xxhdpi-v4/icon.png
+ADDING: res/mipmap-xxhdpi-v4/icon_background.png
+ADDING: res/mipmap-xxhdpi-v4/icon_foreground.png
+ADDING: res/mipmap-xxhdpi-v4/icon_monochrome.png
+ADDING: res/mipmap-xxxhdpi-v4/icon.png
+ADDING: res/mipmap-xxxhdpi-v4/icon_background.png
+ADDING: res/mipmap-xxxhdpi-v4/icon_foreground.png
+ADDING: res/mipmap-xxxhdpi-v4/icon_monochrome.png
+ADDING: res/mipmap/icon.png
+ADDING: res/mipmap/icon_background.png
+ADDING: res/mipmap/icon_foreground.png
+ADDING: res/mipmap/icon_monochrome.png
+ADDING: res/xml/godot_provider_paths.xml
+ADDING: resources.arsc
+ADDING: DebugProbesKt.bin
+ADDING: kotlin/annotation/annotation.kotlin_builtins
+ADDING: kotlin/collections/collections.kotlin_builtins
+ADDING: kotlin/concurrent/atomics/atomics.kotlin_builtins
+ADDING: kotlin/coroutines/coroutines.kotlin_builtins
+ADDING: kotlin/internal/internal.kotlin_builtins
+ADDING: kotlin/kotlin.kotlin_builtins
+ADDING: kotlin/ranges/ranges.kotlin_builtins
+ADDING: kotlin/reflect/reflect.kotlin_builtins
+[   0% ] [90m[1mexport[22m | Adding files...[39m[0m
+[  97% ] [90m[1mexport[22m | Aligning APK...[39m[0m
+[  98% ] [90m[1mexport[22m | Signing debug APK...[39m[0m
+Signing binary using: 
+/usr/local/lib/android/sdk/build-tools/35.0.0/apksigner sign --verbose --ks <REDACTED> --ks-pass pass:<REDACTED> --ks-key-alias <REDACTED> /home/runner/work/endless-banners/endless-banners/build/endless-banners-debug.apk
+Signed
+
+[  99% ] [90m[1mexport[22m | Verifying APK...[39m[0m
+[92m[ DONE ][39m [1mexport[22m
+[0m
