@@ -237,11 +237,17 @@ func _draw_back() -> void:
 	if swing > 0.0 and swing < 1.0:
 		for g in 3:
 			var ga := face * (-0.25 - 0.4 + 2.25 * maxf(0.0, swing - 0.12 * (g + 1)))
-			back.draw_set_transform(hilt, ga, Vector2(-face, 1.0))
+			back.draw_set_transform_matrix(_sword_xf(hilt, ga, face))
 			back.draw_texture_rect(tex_summon, Rect2(-tw * 0.5, -L, tw, L), false, Color(1, 0.85, 0.5, a * 0.28 / (g + 1)))
-	back.draw_set_transform(hilt, ang, Vector2(-face, 1.0))   # the blade's edge leads the cut (Yahya: the art was the wrong way round)
+	back.draw_set_transform_matrix(_sword_xf(hilt, ang, face))
 	back.draw_texture_rect(tex_summon, Rect2(-tw * 0.5, -L, tw, L), false, Color(1, 1, 1, a))
 	back.draw_set_transform(Vector2.ZERO, 0.0)
+
+## Where the summoned sword is drawn: turned by ang about the hilt, its picture
+## mirrored first (in its own frame) so the blade's edge leads the cut (Yahya: the
+## art was the wrong way round). Mirroring after the turn would swing it backwards.
+func _sword_xf(hilt: Vector2, ang: float, face: float) -> Transform2D:
+	return Transform2D(ang, hilt) * Transform2D(0.0, Vector2(-face, 1.0), 0.0, Vector2.ZERO)
 
 func _draw_front() -> void:
 	# the burst on the foe's chest
