@@ -40,6 +40,10 @@ const V := {
 			"azure_wrath": {
 				"f": "res://assets/voice/chars/foe_saladin/azure_wrath.mp3",
 				"t": "Mercy for the fallen. Steel for the proud."
+			},
+			"ult": {
+				"f": "",
+				"t": "By the sword of Hattin!"
 			}
 		}
 	},

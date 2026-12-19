@@ -484,6 +484,18 @@ func start(foe: Dictionary) -> void:
 		foe_tex = Look.foe_art(String(e["cls"]))
 	spr_p.set_texture(hero_tex)
 	spr_e.set_texture(foe_tex)
+	# commander ultimates (scripts/ultimate.gd): who fires one (2 red energy gems)
+	var pw := VoiceLines.who()
+	var ew := String(oh.get("cmdr", "")) if typeof(oh) == TYPE_DICTIONARY and not oh.is_empty() else frig
+	p["ult"] = pw if Ultimate.has_ult(pw) else ""
+	e["ult"] = ew if Ultimate.has_ult(ew) else ""
+	for w in [p, e]:
+		w["en_k"] = 1.0
+		w["en_f"] = 0.0
+	ult_freeze = false
+	if ult_node != null and is_instance_valid(ult_node):
+		ult_node.queue_free()
+	ult_node = null
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
@@ -830,7 +842,16 @@ func _in_reach(a: Dictionary, tg: Dictionary, reach: float) -> bool:
 	return absf(float(tg["x"]) - float(a["x"])) <= reach + 2.0 * _sc() and dy <= DEPTH_HIT
 
 func _gain(u: Dictionary, k: int) -> void:
-	u["en"] = clampi(int(u["en"]) + k, 0, 5)
+	if k > 0 and String(u.get("ult", "")) != "":
+		# each ultimate used fills the gems 10% slower (Yahya): carry the fraction
+		var f := float(u.get("en_f", 0.0)) + float(k) * float(u.get("en_k", 1.0))
+		k = int(floor(f))
+		u["en_f"] = f - k
+	u["en"] = clampi(int(u["en"]) + k, 0, _en_max(u))
+
+## 5 energy gems; a commander with an ultimate has 2 red ones on top.
+func _en_max(u: Dictionary) -> int:
+	return 5 + (Ultimate.EN_RED if String(u.get("ult", "")) != "" else 0)
 
 func _dmg(a: Dictionary, tg: Dictionary, mult: float, ignore_guard: bool) -> Dictionary:
 	var d: float = a["atk"] * (1.3 if a["buff"] > 0 else 1.0) * mult * (HERO_DMG if a["side"] == "p" else 1.0) * 60.0 / (60.0 + tg["def"] * 1.5) * randf_range(0.9, 1.1)
@@ -1870,7 +1891,7 @@ func _dir_to(a: Dictionary, b: Dictionary) -> float:
 
 ## Press of an action button. Runs the whole move (animation and damage) before it returns.
 func do_turn(act: String) -> void:
-	if not can_act(act):
+	if ult_freeze or not can_act(act):
 		return
 	_use(p, "strike" if act == "strike" and airborne() else act)
 	if net:
@@ -3304,7 +3325,7 @@ func _status_tick() -> void:
 				changed.emit()
 		if t - float(u["en_t"]) >= 4.0:
 			u["en_t"] = t
-			if int(u["en"]) < 5:
+			if int(u["en"]) < _en_max(u):
 				_gain(u, 1)
 				changed.emit()
 		if (int(u["bleed"]) > 0 or int(u["burn"]) > 0) and t - float(u["dot_t"]) >= 1.0:
@@ -4236,6 +4257,8 @@ func _has_digit(txt: String) -> bool:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if ult_freeze:
+		return   # the world-map ultimate cut: the duel stands still, Ultimate runs the camera
 	t += delta
 	_layout()
 	if not p.is_empty() and float(p.get("air_sk", -1.0)) >= 0.0 and t - float(p["air_sk"]) < AIR_HANG:
@@ -4302,6 +4325,7 @@ func _process(delta: float) -> void:
 		else:
 			_foe_tick(delta)
 		_status_tick()
+		_ult_check()
 	else:
 		p["moving"] = false
 		e["moving"] = false
@@ -5201,6 +5225,8 @@ func _net_foe_act(a: String) -> void:
 			_foe_begin("guard")
 		"potion":
 			_drink(e, true)
+		"ult":
+			_ult_cast(e)
 		_:
 			pass
 
@@ -5225,3 +5251,66 @@ func _on_net_end(d: Dictionary) -> void:
 	changed.emit()
 	await _wait(1.8)
 	finished.emit(win)
+
+# ---------------- commander ultimates (scripts/ultimate.gd) ----------------
+var ult_node: Node = null
+var ult_freeze := false     # world map: the duel waits while the ultimate plays
+
+## The 2 red gems filled fire the ultimate by itself (Yahya) once the fighter is free.
+func _ult_ready(u: Dictionary) -> bool:
+	return String(u.get("ult", "")) != "" and int(u["en"]) >= _en_max(u)
+
+func _ult_check() -> void:
+	if ult_node != null or over or round_break:
+		return
+	if _ult_ready(p) and not busy and p["hp"] > 0 and not airborne() \
+			and (p["dk"] as Dictionary).is_empty():
+		_ult_cast(p)
+		if net:
+			Online.send_act("ult")
+	elif not net and _ult_ready(e) and e["hp"] > 0 \
+			and String(e["st"]) not in ["wind", "strike"] and (e["dk"] as Dictionary).is_empty():
+		_ult_cast(e)
+
+func _ult_cast(u: Dictionary) -> void:
+	if String(u.get("ult", "")) == "" or ult_node != null or over:
+		return
+	var tg: Dictionary = e if u["side"] == "p" else p
+	# costs 4 gems (the 2 red + 2 gold); the gems fill 10% slower after each use
+	u["en"] = maxi(0, int(u["en"]) - Ultimate.EN_COST)
+	u["en_k"] = float(u.get("en_k", 1.0)) * Ultimate.EN_SLOW
+	u["face"] = _dir_to(u, tg)
+	_use(u, "ult")
+	var un := Ultimate.new()
+	add_child(un)
+	# world map (vs bot) pauses for the cut; the online Arena keeps running (Yahya)
+	var freeze := not arena_mode and not net
+	un.setup(self, u, tg, freeze)
+	ult_node = un
+	ult_freeze = freeze
+	changed.emit()
+
+## The summoned blow lands (the ultimate's own timing, frozen duel or not).
+func _ult_hit(u: Dictionary, tg: Dictionary) -> void:
+	if over or tg["hp"] <= 0:
+		return
+	var who := String(u.get("ult", ""))
+	var rank := Cmdrs.rank(who, 0) if u["side"] == "p" else 1
+	var mult := Ultimate.ULT_MULT * (1.0 + float(u["skill"]) / 100.0) * (1.0 + 0.1 * float(maxi(0, rank - 1)))
+	var r := _dmg(u, tg, mult, true)
+	var t0 := t
+	_impact(tg, r)   # the banner (map) / the art itself names the skill
+	tg["hh"] = t0
+	tg["hk"] = true
+	shake = maxf(shake, 8.0)
+	Data.buzz(120, 1.0)
+	if net:
+		_net_hold(tg)
+	changed.emit()
+	_check_end()
+
+func _ult_end(un: Node) -> void:
+	if un == ult_node:
+		ult_node = null
+		ult_freeze = false
+		changed.emit()
