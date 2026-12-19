@@ -465,6 +465,9 @@ func hexs(c: Color) -> String:
 	return "#" + c.to_html(false)
 
 func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button:
+	if kind == "upgrade":
+		# Yahya's gold Upgrade plate (Moves list art) for every upgrade button
+		return _mv_plate(text, cb, "upgrade", disabled, Color("#1a120a"))
 	var b := Button.new()
 	b.text = text.to_upper()
 	b.custom_minimum_size = Vector2(0, 46)

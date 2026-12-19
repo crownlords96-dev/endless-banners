@@ -272,12 +272,25 @@ func _fill_list() -> void:
 	for id in ids():
 		list_box.add_child(_card(id))
 
-func _portrait(id: String, sz: Vector2) -> Control:
+func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	var clip := Control.new()
 	clip.custom_minimum_size = sz
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var art := rig_of(id)
+	# Yahya, Dec 19: the profile portrait (new-character prompt #7, added with the Rig Editor's
+	# "Add profile picture") fills the hexagon when there is one
+	var pp := "res://assets/portraits/custom/c_%s.png" % art.trim_prefix("foe_")
+	if profile and ResourceLoader.exists(pp):
+		var pr0 := TextureRect.new()
+		pr0.texture = load(pp)
+		pr0.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr0.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pr0.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		pr0.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		clip.add_child(pr0)
+		return clip
 	# rig commanders: their own head piece (transparent); classic heroes: the display picture
 	var hd0 := _gear_icon(id, "helmet") if not id.begins_with("cls:") else null
 	if hd0 != null:
@@ -350,7 +363,7 @@ func _card(id: String) -> Control:
 	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mask.draw.connect(func(): mask.draw_colored_polygon(_hex(CARD_W, ch, 7.0 if ft != null else 4.0), Color("#2a1d12")))
 	hexbox.add_child(mask)
-	var p := _portrait(id, Vector2(CARD_W, ch))
+	var p := _portrait(id, Vector2(CARD_W, ch), true)
 	if not owned:
 		p.modulate = LOCKED
 	mask.add_child(p)
@@ -732,13 +745,14 @@ func _skill(id: String, i: int) -> Control:
 			bp.position = Vector2(sz * 0.5 - 9, sz - 6)
 			bp.size = Vector2(18, 18)
 			cell.add_child(bp)
-			rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			rk.position = bp.position
-			rk.size = bp.size
-			rk.custom_minimum_size = bp.size
-		else:
-			rk.position = Vector2(sz * 0.5 - 4, sz - 2)
+		# Yahya, Dec 19: the number sits in the MIDDLE of the badge. The label (with its
+		# outline) is taller than the 18 px badge, so centre a wider box on the badge centre.
+		rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var bc := Vector2(sz * 0.5, sz + 3)
+		rk.custom_minimum_size = Vector2(30, 30)
+		rk.size = Vector2(30, 30)
+		rk.position = bc - Vector2(15, 15)
 		cell.add_child(rk)
 	_tap(cell, func(): _skill_panel(id, i))
 	return cell
@@ -920,7 +934,7 @@ func _tal_card(v: VBoxContainer, id: String, tid: String) -> void:
 			refresh()
 			_talents(id)
 		else:
-			_say("No talent points left" if Cmdrs.tal_free(id) <= 0 else "Locked"), "gold" if Cmdrs.tal_open(id, tid) and Cmdrs.tal_free(id) > 0 else "alt")
+			_say("No talent points left" if Cmdrs.tal_free(id) <= 0 else "Locked"), "upgrade" if Cmdrs.tal_open(id, tid) and Cmdrs.tal_free(id) > 0 else "alt")
 	v.add_child(up)
 
 # ---------------- side panels ----------------
@@ -949,8 +963,8 @@ func _side(title: String) -> VBoxContainer:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD
 	top.add_child(t)
-	var x := _btn("X", _close_side, "alt")
-	x.custom_minimum_size = Vector2(36, 32)
+	var x := _btn("X", _close_side, "red")  # Yahya, Dec 19: close / cancel is red
+	x.custom_minimum_size = Vector2(64, 34)
 	top.add_child(x)
 	v.add_child(top)
 	return v
@@ -1000,7 +1014,7 @@ func _shop_panel(id: String, m: Dictionary) -> void:
 				refresh()
 				_shop_panel(id, m)
 			else:
-				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "gold"))
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade"))
 	var eq := Moves.equipped()
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 6)
@@ -1047,7 +1061,7 @@ func _skill_panel(id: String, i: int) -> void:
 				refresh()
 				_skill_panel(id, i)
 			else:
-				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "gold")
+				_say("Need %d gold heads (you have %d)" % [cost, Cmdrs.heads()]), "upgrade")
 		h.add_child(up)
 	v.add_child(h)
 	# the two battle buttons (only the commander leading the army fights)
@@ -1120,7 +1134,7 @@ func _gear_panel(id: String, slot: String) -> void:
 	# upgrade
 	var uc := Cmdrs.upgrade_cost(id, slot)
 	if uc > 0:
-		v.add_child(_btn("Upgrade (%s gold)" % _num(uc), func(): _gear_do(id, slot, Cmdrs.upgrade(id, slot), "Not enough gold"), "gold"))
+		v.add_child(_btn("Upgrade (%s gold)" % _num(uc), func(): _gear_do(id, slot, Cmdrs.upgrade(id, slot), "Not enough gold"), "upgrade"))
 	else:
 		_text(v, "Max upgrade", GOLD)
 	# refine / awaken / customize need 30 blueprints of this piece
