@@ -1586,6 +1586,10 @@ const FX_SHEETS := {
 	# middle). Yahya dropped the crosshair-like air-skill flash.
 	"jump_up": {"tex": preload("res://assets/art/fx/jump_takeoff.png"), "n": 8, "w": 64.0, "h": 80.0, "fps": 16.0, "k": 0.5, "ay": 75.0},
 	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
+	# the potion (Yahya's Gemini sheets, Dec 19): a green ring on the ground
+	# rises into a pillar of light round the drinker, bubbles float up
+	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.44, "ay": 146.0, "fade": 2.5},
+	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.36, "ay": 150.0, "fade": 3.5},
 	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
@@ -1715,16 +1719,21 @@ func _draw_jump_streaks(ci: CanvasItem) -> void:
 func _draw_anims(ci: CanvasItem) -> void:
 	for a in anims:
 		var sh := _fx_sheet(a["id"])
-		var f := int((t - float(a["t0"])) * float(sh["fps"]))
+		var ff := (t - float(a["t0"])) * float(sh["fps"])
+		var f := int(ff)
 		if f < 0 or f >= int(sh["n"]):
 			continue
+		var col: Color = a["c"]
+		if sh.has("fade"):
+			# fades out little by little from frame "fade" to the end (Yahya)
+			col.a *= 1.0 - smoothstep(float(sh["fade"]), float(sh["n"]), ff)
 		var w := float(sh["w"])
 		var h := float(sh["h"])
 		var k := _sc() * float(sh["k"])
 		ci.draw_set_transform(a["p"], float(a["rot"]), Vector2(k * float(sh.get("kx", 1.0)) * float(a["fl"]), k))
 		var ax := float(sh.get("ax", w * 0.5))
 		var ay := float(sh.get("ay", h * 0.5))
-		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), a["c"])
+		ci.draw_texture_rect_region(sh["tex"], Rect2(-ax, -ay, w, h), Rect2(f * w, 0.0, w, h), col)
 	ci.draw_set_transform(Vector2.ZERO)
 var gfx_front: Node2D
 var wounds: Wounds    # cuts, broken plates, cut-off limbs (scripts/wounds.gd)
@@ -3023,8 +3032,8 @@ func _drink(u: Dictionary, net_show := false) -> void:
 		if not net_show:
 			_heal_potion(u)
 		else:
-			_fx("heal", u)
-			Sfx.play("heal")
+			_potion_fx(u)
+			Sfx.play("potion_heal")
 		while u["dk"] == dk and t < float(dk["t0"]) + dur and u["hp"] > 0 and not over:
 			await get_tree().process_frame
 	if u["dk"] == dk:
@@ -3046,9 +3055,20 @@ func _heal_potion(u: Dictionary) -> void:
 	var h := mini(u["max"] - u["hp"], int(round(u["max"] * POTION_HEAL * (1.0 + float(u.get("heal", 0.0)) / 100.0))))
 	u["hp"] += h
 	_float(u, "+%d" % h, Color("#8fe08a"), true)
-	_fx("heal", u)
-	Sfx.play("heal")
+	_potion_fx(u)
+	Sfx.play("potion_heal")
 	changed.emit()
+
+## The green glow and bubbles round a fighter who drank (Gemini sheets).
+func _potion_fx(u: Dictionary) -> void:
+	var fx := _fx_sheet("heal_glow")
+	if fx.is_empty() or fx.get("off", false):
+		_fx("heal", u)
+		return
+	var sk := _upos(u).z * (1.2 if u.get("boss", false) else 1.0) / maxf(0.01, _sc())
+	var feet := Vector2(float(u["x"]), float(u["y"]))
+	_anim("heal_glow", feet, float(u["face"]))
+	_anim("heal_bubbles", feet + Vector2(float(u["face"]) * 3.0, -8.0) * _sc() * sk, float(u["face"]))
 
 ## A blow lands on a drinker: before the gulp the flask flies out of the hand
 ## and the potion is not used (Yahya); the drink stops either way.

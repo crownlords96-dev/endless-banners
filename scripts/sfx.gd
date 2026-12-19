@@ -97,6 +97,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"coin_clink", "coin_toss", "sing",
 	# Dec 17: Arena result page (stats slam in, rank up chime, Gemini plate button click)
 	"stat_reveal", "rank_up", "plate_click",
+	# Dec 19: potion drink (cork pop + gulps) and the heal shimmer, vidIQ sound library
+	"potion_heal",
 	# Dec 19: commander ultimates (scripts/ultimate.gd): summon rise, the big blow, the shield
 	"ult_rise", "ult_boom", "ult_shield"]
 const BANK_VARS := 3
