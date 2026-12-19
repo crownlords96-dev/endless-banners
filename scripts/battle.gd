@@ -1567,8 +1567,8 @@ const FX_SHEETS := {
 	"jump_land": {"tex": preload("res://assets/art/fx/jump_land.png"), "n": 8, "w": 64.0, "h": 30.0, "fps": 15.0, "k": 0.66, "ay": 25.0},
 	# the potion (Yahya's Gemini sheets, Dec 19): a green ring on the ground
 	# rises into a pillar of light round the drinker, bubbles float up
-	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 9.0, "k": 0.44, "ay": 146.0, "fade": 3.0},
-	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 9.0, "k": 0.36, "ay": 150.0, "fade": 4.0},
+	"heal_glow": {"tex": preload("res://assets/art/fx/heal_glow.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.44, "ay": 146.0, "fade": 2.5},
+	"heal_bubbles": {"tex": preload("res://assets/art/fx/heal_bubbles.png"), "n": 8, "w": 80.0, "h": 160.0, "fps": 7.0, "k": 0.36, "ay": 150.0, "fade": 3.5},
 	"jump_streaks": {"tex": preload("res://assets/art/fx/jump_streaks.png"), "n": 6, "w": 64.0, "h": 164.0, "fps": 18.0, "k": 0.28, "kx": 2.0},
 }
 
