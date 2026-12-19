@@ -3012,7 +3012,7 @@ func _drink(u: Dictionary, net_show := false) -> void:
 			_heal_potion(u)
 		else:
 			_potion_fx(u)
-			Sfx.play("heal")
+			Sfx.play("potion_heal")
 		while u["dk"] == dk and t < float(dk["t0"]) + dur and u["hp"] > 0 and not over:
 			await get_tree().process_frame
 	if u["dk"] == dk:
@@ -3035,7 +3035,7 @@ func _heal_potion(u: Dictionary) -> void:
 	u["hp"] += h
 	_float(u, "+%d" % h, Color("#8fe08a"), true)
 	_potion_fx(u)
-	Sfx.play("heal")
+	Sfx.play("potion_heal")
 	changed.emit()
 
 ## The green glow and bubbles round a fighter who drank (Gemini sheets).
