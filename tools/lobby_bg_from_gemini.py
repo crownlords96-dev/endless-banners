@@ -27,6 +27,9 @@ ROOT = os.path.join(HERE, "..")
 BASE = os.path.join(ROOT, "assets", "art", "lobby")
 # civs whose floating particles are soft dust (sand, gold dust), not solid petals/leaves
 DUST = {"arabia", "byzantium"}
+# civs with purple drawn in (porphyry flags): magenta hue is only un-mixed next to the background
+PURPLE = {"byzantium"}
+CIV = ""
 ROWS = ["flag", "torch", "bird", "particle", "sparkle", "mover"]
 
 
@@ -73,12 +76,19 @@ def key(im):
     # magenta-tinted pixels: next to the background, or anywhere with a clear
     # magenta hue (dark magenta between fronds where Gemini mixed it in)
     hue = (np.abs(r - b) < 80) & (r - g > 30) & (b - g > 22)
+    if CIV in PURPLE:
+        hue &= grow(bg, 6)
     e = ((near_bg & (m > 0.05)) | hue) & ~bg
     sa = np.maximum(al, 0.15)
     out[e, 0] = np.clip((r - 255 * m) / sa, 0, 255)[e]
     out[e, 1] = np.clip(g / sa, 0, 255)[e]
     out[e, 2] = np.clip((b - 255 * m) / sa, 0, 255)[e]
     out[e, 3] = np.where(al < 0.15, 0, al * 255)[e].astype(np.uint8)
+    if CIV in PURPLE:
+        # purple drawing edges must not un-mix into green: keep their colour, soft edge
+        o = out[..., :3].astype(int)
+        green = e & (o[..., 1] > o[..., 0]) & (o[..., 1] > o[..., 2])
+        out[green, :3] = (a * 0.85).astype(np.uint8)[green]
     return Image.fromarray(out, "RGBA")
 
 
@@ -166,7 +176,10 @@ def cut_fx(path, out, dust=False):
     k = key(im)
     ks = None
     al = np.asarray(k)[..., 3] > 40
-    bands = runs(al.sum(axis=1) > 2, int(im.size[1] * 0.03))
+    # rows: drawn pixels, plus faint ones (thin glowing dust) that are clearly not magenta
+    c = np.asarray(im).astype(int)
+    dist = np.abs(c[..., 0] - 255) + c[..., 1] + np.abs(c[..., 2] - 255)
+    bands = runs((al | (dist > 90)).sum(axis=1) > 2, int(im.size[1] * 0.015))
     found = {}
     grid = []
     for name, (y0, y1) in zip(ROWS, bands):
@@ -196,7 +209,7 @@ def cut_fx(path, out, dust=False):
                 c.save(os.path.join(out, "particle_%d.png" % i))
             found[name] = len(frames)
             continue
-        if name != "particle" and 1 <= len(frames) < 4 and grid:
+        if name == "sparkle" and 1 <= len(frames) < 4 and grid:
             # wide glows (water ripples) touch each other: cut the row on the
             # sheet's columns (the centres of a row that split cleanly)
             sp = (grid[-1] - grid[0]) / (len(grid) - 1)
@@ -269,6 +282,8 @@ def main():
         scan_all()
         return
     src, civ = sys.argv[1], sys.argv[2]
+    global CIV
+    CIV = civ
     out = os.path.join(BASE, civ)
     os.makedirs(out, exist_ok=True)
     p = lambda n: os.path.join(src, "%s_%s.png" % (civ, n))

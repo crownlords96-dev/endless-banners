@@ -32,7 +32,14 @@ const C := {
 			{"a": "torch", "x": 693, "y": 352, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
 		],
 		"water": [700, 255, 220, 110], "mover": {"y": 268, "s": 0.32, "speed": 5.0, "fps": 0.0, "layer": "far"}},
-	"byzantium": {"water": [220, 340, 520, 60], "mover": {"y": 352, "s": 0.6, "speed": 11.0, "fps": 2.0, "layer": "mid"}},
+	"byzantium": {"sky_y": -180, "sun": [282, 151, 110], "wind": 1, "cloud_band": [4, 100], "particles": 14,
+		"fx": [
+			{"a": "flag", "x": 290, "y": 370, "s": 1.0, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 700, "y": 370, "s": 1.0, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 98, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 862, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [600, 218, 330, 35], "mover": {"y": 246, "s": 0.3, "speed": 5.0, "fps": 1.5, "layer": "far"}},
 	"arabia": {"sky_y": -146, "sun": [607, 185, 110], "wind": 1, "cloud_band": [4, 100], "particles": 12,
 		"fx": [
 			{"a": "flag", "x": 168, "y": 327, "s": 0.85, "fps": 7.0, "layer": "near"},
