@@ -19,7 +19,7 @@ class_name LobbyBgCfg
 ## A civ without its folder in assets/art/lobby/ keeps its old city card picture.
 
 const DEFAULT := {
-	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
+	"sky_y": 0, "cloud_band": [6, 120], "cloud_s": 0.6, "feet_y": 430, "podium_y": 452, "plat_top": 0.3, "sun": [480, 120, 150], "wind": -1, "fx": [], "birds": 2, "particles": 10,
 	"water": [], "mover": {},
 }
 
@@ -81,7 +81,7 @@ const C := {
 			{"a": "mover", "x": 182, "y": 482, "s": 0.75, "fps": 6.0, "layer": "near"},
 		],
 		"water": [600, 385, 320, 25], "mover": {}},
-	"sparta": {"sky_y": -24, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
+	"sparta": {"sky_y": -24, "plat_top": 0.2, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
 		"fx": [
 			{"a": "flag", "x": 263, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
 			{"a": "flag", "x": 757, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},
