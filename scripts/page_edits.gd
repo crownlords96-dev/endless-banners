@@ -21,10 +21,12 @@ const E := {
 				"pic": "res://assets/art/pages/daily/close_pic.png"
 			},
 			"login_title": {
-				"pic": "res://assets/art/pages/daily/login_title_pic.png"
+				"pic": "res://assets/art/pages/daily/login_title_pic.png",
+				"h": 28
 			},
 			"quests_title": {
-				"pic": "res://assets/art/pages/daily/quests_title_pic.png"
+				"pic": "res://assets/art/pages/daily/quests_title_pic.png",
+				"h": 28
 			},
 			"days": {
 				"pic": "res://assets/art/pages/daily/tile_locked.png",
