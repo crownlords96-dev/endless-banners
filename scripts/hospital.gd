@@ -10,6 +10,10 @@ extends RefCounted
 ##
 ## Save data: Data.S["hosp"] = {"hp": {commander id: percent}, "day": "YYYY-MM-DD", "ads": n}
 
+## Hidden for now (Yahya, Dec 19: "keep it for a later update, hide it now").
+## false = no lobby button, no injuries, the Arena is never blocked. Set true to switch it on.
+const ENABLED := false
+
 const WIN_HURT := 5
 const LOSS_HURT := 10
 ## The Arena opens while the bar is above this (0 = any health left).
@@ -49,10 +53,12 @@ static func set_hp(id: String, v: int) -> void:
 
 ## Can this commander go into the Arena?
 static func can_fight(id: String = "") -> bool:
-	return hp(id) > MIN_TO_FIGHT
+	return not ENABLED or hp(id) > MIN_TO_FIGHT
 
 ## An Arena duel is over: hurt the commander that fought. Returns the percent lost.
 static func hurt(won: bool, id: String = "") -> int:
+	if not ENABLED:
+		return 0
 	if id == "":
 		id = Cmdrs.main_id()
 	var before := hp(id)
@@ -91,7 +97,7 @@ static func heal_ad(id: String) -> void:
 
 ## Should the lobby's Hospital button show its alert dot?
 static func alert() -> bool:
-	return hp() <= ALERT_AT
+	return ENABLED and hp() <= ALERT_AT
 
 ## Colour of a health bar: green, yellow, then red.
 static func color_of(v: int) -> Color:

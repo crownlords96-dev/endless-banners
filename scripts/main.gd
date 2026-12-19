@@ -1327,7 +1327,7 @@ func _lobby_menu() -> Control:
 				badge = false
 			"Hospital":
 				# Arena injuries (Yahya, Dec 19): only useful once the Arena is open
-				if not Meta.arena_open():
+				if not Hospital.ENABLED or not Meta.arena_open():
 					continue
 				badge = Hospital.alert()
 			"Event":
@@ -9281,7 +9281,8 @@ func v_arena() -> void:
 		add(btn("Close", _arena_close, "alt"))
 		return
 	add(_rank_card(Online.rank))
-	add(_arena_health_line())
+	if Hospital.ENABLED:
+		add(_arena_health_line())
 	if Online.searching:
 		var secs := int(Time.get_ticks_msec() / 1000.0 - _search_t0)
 		add(_search_anim(96))
@@ -9855,8 +9856,9 @@ func _on_finished(won: bool) -> void:
 			"name": battle.e["name"], "opp": {"name": String(opp.get("name", battle.e["name"])), "cls": String(opp.get("cls", battle.e["cls"])), "lvl": int(opp.get("lvl", 1))},
 			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
 		# Arena injuries: a win costs 5% health, a loss 10% (Yahya, Dec 19)
-		result["hurt"] = Hospital.hurt(won)
-		result["health"] = Hospital.hp()
+		if Hospital.ENABLED:
+			result["hurt"] = Hospital.hurt(won)
+			result["health"] = Hospital.hp()
 		if won:
 			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
 		Mail.arena_report(result)  # a battle report in Mail (Yahya, Dec 18)
