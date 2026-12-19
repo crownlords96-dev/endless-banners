@@ -48,7 +48,14 @@ const C := {
 			{"a": "torch", "x": 848, "y": 262, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
 		],
 		"water": [624, 250, 290, 70], "mover": {}},
-	"spain": {"mover": {"y": 140, "s": 0.6, "speed": 14.0, "fps": 7.0, "layer": "far"}},
+	"spain": {"sky_y": -190, "sun": [480, 163, 120], "wind": 1, "cloud_band": [4, 100], "birds": 1, "particles": 10,
+		"fx": [
+			{"a": "flag", "x": 326, "y": 337, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 693, "y": 337, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "torch", "x": 129, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near"},
+			{"a": "torch", "x": 828, "y": 250, "s": 0.55, "fps": 9.0, "layer": "near", "flip": true},
+		],
+		"water": [], "mover": {"y": 110, "s": 0.4, "speed": 14.0, "fps": 7.0, "layer": "far"}},
 	"china": {"sky_y": -55, "sun": [480, 185, 120], "wind": 1, "cloud_band": [4, 100], "particles": 12,
 		"fx": [
 			{"a": "flag", "x": 289, "y": 345, "s": 0.85, "fps": 7.0, "layer": "near"},

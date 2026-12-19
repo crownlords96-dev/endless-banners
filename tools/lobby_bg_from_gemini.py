@@ -28,7 +28,7 @@ BASE = os.path.join(ROOT, "assets", "art", "lobby")
 # civs whose floating particles are soft dust (sand, gold dust), not solid petals/leaves
 DUST = {"arabia", "byzantium"}
 # civs with purple drawn in (porphyry flags): magenta hue is only un-mixed next to the background
-PURPLE = {"byzantium"}
+PURPLE = {"byzantium", "japan"}
 CIV = ""
 ROWS = ["flag", "torch", "bird", "particle", "sparkle", "mover"]
 
