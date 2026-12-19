@@ -6364,13 +6364,15 @@ func _pg_page(p: String) -> void:
 		hold.add_child(cr)
 		hold.z_index = 1
 		win.add_child(hold)
-	var bt := PageCfg.tex(String(e.get("bg", "")))
+	# Yahya (Dec 19): a tall page zoomed the one bg picture; a tile repeats at its own size
+	var tt := PageCfg.tex(String(e.get("bg_tile", "")))
+	var bt := PageCfg.tex(String(e.get("bg", ""))) if tt == null else tt
 	if bt != null:
 		var bg := TextureRect.new()
 		bg.name = "PageBg"
 		bg.texture = bt
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.stretch_mode = TextureRect.STRETCH_TILE if tt != null else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		bg.modulate.a = clampf(float(e.get("bg_a", 1.0)), 0.0, 1.0)
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE

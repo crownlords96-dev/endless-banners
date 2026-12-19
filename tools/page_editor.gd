@@ -471,12 +471,16 @@ func _pic(d: Dictionary, k: String, label: String, slot: String, sz: String, whi
 				note.text = err
 				return
 			_put(d, k, dst)
+			if k == "bg":
+				_put(d, "bg_tile", null)  # a new bg picture replaces the repeating tile
 			_import()
 			note.text = "Picture saved in " + dst + ". Preview in game to see it."
 			_reselect()))
 	if d.has(k):
 		_btn(r, "Remove (game's own)", func():
 			_put(d, k, null)
+			if k == "bg":
+				_put(d, "bg_tile", null)
 			_reselect())
 	if prompt_key != "":
 		var pk := prompt_key

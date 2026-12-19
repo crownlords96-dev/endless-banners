@@ -11,6 +11,7 @@ const E := {
 		"frame_top": "res://assets/art/pages/daily/frame_crown.png",
 		"frame_top_y": 8,
 		"bg": "res://assets/art/pages/daily/bg.png",
+		"bg_tile": "res://assets/art/pages/daily/bg_tile.png",
 		"parts": {
 			"header": {
 				"pic": "res://assets/art/pages/daily/header_ribbon.png",
