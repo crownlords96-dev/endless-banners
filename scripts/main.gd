@@ -1325,6 +1325,11 @@ func _lobby_menu() -> Control:
 				if not Meta.arena_open():
 					continue
 				badge = false
+			"Hospital":
+				# Arena injuries (Yahya, Dec 19): only useful once the Arena is open
+				if not Meta.arena_open():
+					continue
+				badge = Hospital.alert()
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -9276,6 +9281,7 @@ func v_arena() -> void:
 		add(btn("Close", _arena_close, "alt"))
 		return
 	add(_rank_card(Online.rank))
+	add(_arena_health_line())
 	if Online.searching:
 		var secs := int(Time.get_ticks_msec() / 1000.0 - _search_t0)
 		add(_search_anim(96))
@@ -9288,6 +9294,16 @@ func v_arena() -> void:
 	if Online.invite != "":
 		add(rt("Your challenge code: [color=#f2b03a][b]%s[/b][/color]\nTell your friend to tap Challenge a friend and enter it. Friend duels don't change your Rank." % Online.invite, 16))
 		add(btn("Cancel challenge", _arena_cancel_invite, "alt"))
+		return
+	if not Hospital.can_fight():
+		# an empty health bar keeps the commander out of the Arena (Yahya, Dec 19)
+		var hl := lbl("Your commander is too hurt to fight. Heal in the Hospital to duel again.", 15, BAD)
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add(hl)
+		var hb := btn("Go to the Hospital", v_hospital, "grn")
+		hb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		add(hb)
+		add(btn("Close", _arena_close, "alt"))
 		return
 	var fm: Button = _art_btn("Find a match", _arena_find, "red", "find")
 	fm.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
@@ -9414,12 +9430,37 @@ func _place_flames(r: TextureRect) -> void:
 
 ## Rematch the same player: both must press it (server "rematch"); the
 ## match then starts by itself. Meanwhile the Arena page waits.
+## The commander's Arena health (scripts/hospital.gd) with a way to the Hospital.
+func _arena_health_line() -> Control:
+	var v := Hospital.hp()
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(lbl("Commander health:", 14, INK, null, false))
+	var bar := HospitalPage._bar(v, Vector2(150, 22), F_HEAD_B, 13)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(bar)
+	if v < 100 and Hospital.can_fight():
+		h.add_child(btn("Hospital", v_hospital, "alt"))
+	return h
+
+## Arena doors check the commander's health first (Yahya, Dec 19).
+func _arena_hurt_block() -> bool:
+	if Hospital.can_fight():
+		return false
+	toast("Your commander is too hurt for the Arena. Heal in the Hospital first.", 3.0)
+	return true
+
 func _arena_rematch(nm: String) -> void:
+	if _arena_hurt_block():
+		return
 	Online.request_rematch()
 	toast("Waiting for %s to accept the rematch..." % nm, 3.0)
 	_back_to_arena()
 
 func _arena_find() -> void:
+	if _arena_hurt_block():
+		return
 	_search_t0 = Time.get_ticks_msec() / 1000.0
 	Online.find_match()
 	v_arena()
@@ -9478,10 +9519,14 @@ func v_arena_friend() -> void:
 	add(btn("Back", v_arena, "alt"))
 
 func _arena_make_code() -> void:
+	if _arena_hurt_block():
+		return
 	Online.create_invite()
 	v_arena()
 
 func _arena_join_code() -> void:
+	if _arena_hurt_block():
+		return
 	if _arena_code_edit != null and _arena_code_edit.text.strip_edges().length() == 4:
 		Online.join_invite(_arena_code_edit.text)
 
@@ -9809,6 +9854,9 @@ func _on_finished(won: bool) -> void:
 				"season_pts": int((rk.get("season", {}) as Dictionary).get("pts", 0)), "season_delta": int(rk.get("season_delta", 0))},
 			"name": battle.e["name"], "opp": {"name": String(opp.get("name", battle.e["name"])), "cls": String(opp.get("cls", battle.e["cls"])), "lvl": int(opp.get("lvl", 1))},
 			"reason": String(end.get("reason", "")), "wear": wr, "ms": battle.match_stats()}
+		# Arena injuries: a win costs 5% health, a loss 10% (Yahya, Dec 19)
+		result["hurt"] = Hospital.hurt(won)
+		result["health"] = Hospital.hp()
 		if won:
 			result["keys"] = Tavern.keys_from_arena()  # Tavern chest keys (PR 228)
 		Mail.arena_report(result)  # a battle report in Mail (Yahya, Dec 18)
@@ -10402,6 +10450,10 @@ func _on_mail_fetched(_n: int) -> void:
 		v_mail()
 	elif view == "hub":
 		render_lobby()
+
+## The Hospital page: heal Arena injuries with gold or a free ad (scripts/hospital_page.gd).
+func v_hospital() -> void:
+	HospitalPage.build(self)
 
 ## The Mail page: Arena reports, update letters, rewards (scripts/mail_page.gd).
 func v_mail() -> void:
@@ -11645,6 +11697,29 @@ func _ui_try(args: PackedStringArray) -> void:
 		if "mail_claim" in args:
 			var g0 := int(Data.S["gold"])
 			print("MAIL claim_all: ", Mail.claim_all("reward"), " gold ", g0, " -> ", Data.S["gold"], " gems ", Store.gems(), " unread ", Mail.unread("reward"))
+		close_win()
+		render_all()
+	# hurt commanders for the Hospital page: -- --ui-try hosp_demo page=v_hospital shot
+	if "hosp_demo" in args:
+		var hid := Cmdrs.main_id()
+		Hospital.set_hp(hid, 35)
+		for oid in Cmdrs.ids().slice(0, 3):
+			if oid != hid:
+				Cmdrs.get_c(oid)["st"] = 1
+				Hospital.set_hp(oid, [0, 70, 100][randi() % 3])
+		Data.S["gold"] = 5000
+		Data.S["best"] = maxi(int(Data.S["best"]), Meta.ARENA_UNLOCK)
+		if "empty" in args:
+			Hospital.set_hp(hid, 0)
+		if "hosp_test" in args:
+			Hospital.set_hp(hid, 100)
+			print("HOSP win -> ", Hospital.hurt(true), " hp ", Hospital.hp(), "; loss -> ", Hospital.hurt(false), " hp ", Hospital.hp())
+			print("HOSP cost ", Hospital.heal_cost(hid), " heal ", Hospital.heal_gold(hid), " hp ", Hospital.hp(), " gold ", Data.S["gold"])
+			Hospital.set_hp(hid, 5)
+			Hospital.hurt(false)
+			print("HOSP at 5% after loss ", Hospital.hp(), " can_fight ", Hospital.can_fight(), " ads_left ", Hospital.ads_left())
+			Hospital.heal_ad(hid)
+			print("HOSP after ad ", Hospital.hp(), " ads_left ", Hospital.ads_left())
 		close_win()
 		render_all()
 	# a full lobby page: -- --ui-try page=v_hero shot
