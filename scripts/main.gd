@@ -7687,8 +7687,10 @@ func _tr_shelf() -> void:
 				continue
 			any = true
 			add(_tr_section(String(Treasury.TIERS[tier]["n"]) + " Heroes", Treasury.tier_col(tier), tier))
+			var cg := _tr_card_grid()
 			for pid in ids:
-				add(_tr_offer(String(pid)))
+				cg.add_child(_tr_offer(String(pid)))
+			add(cg)
 		if not any:
 			add(lbl("Nothing for this class here yet.", 13, DIM))
 		return
@@ -7721,11 +7723,14 @@ func _tr_shelf() -> void:
 	# Dec 18: effects too, as "fx_<id>"
 	if tr_tab in ["weapons", "effects"]:
 		var rest: Array = []
+		var cg := _tr_card_grid()
 		for pid in ids:
 			if ResourceLoader.exists("res://assets/art/store_cards/%s.png" % _tr_art_key(String(pid))):
-				add(_tr_art_offer(String(pid)))
+				cg.add_child(_tr_art_offer(String(pid)))
 			else:
 				rest.append(pid)
+		if cg.get_child_count() > 0:
+			add(cg)
 		ids = rest
 	var grid := GridContainer.new()
 	grid.columns = 3 if vw() >= 700.0 else 2
@@ -8318,12 +8323,21 @@ func _tr_art_key(pid: String) -> String:
 		return "fx_" + Treasury.key_of(pid)
 	return Treasury.key_of(pid)
 
+## Yahya (Dec 19): the wide painted cards sit three to a row
+func _tr_card_grid() -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	return g
+
 func _tr_art_offer(pid: String) -> Control:
 	var weapon := pid.begins_with("gold_") or pid.begins_with("wsk_") or pid.begins_with("wfx_")
 	var key := _tr_art_key(pid)
 	var owned := Data.arm_owned(pid.trim_prefix("gold_")) if pid.begins_with("gold_") else Store.owns(pid)
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(0, 150)
+	card.custom_minimum_size = Vector2(0, 100)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.tooltip_text = String(Data.arm_find(pid.trim_prefix("gold_"))["n"]) if pid.begins_with("gold_") else String(Treasury.item(pid)["n"])
 	card.clip_contents = true
@@ -8358,8 +8372,15 @@ func _tr_art_offer(pid: String) -> Control:
 		pb = _tr_price_btn("✓ In use" if worn else "Wear", _tr_wear.bind(pid), not worn, true)
 	else:
 		pb = _tr_price_btn("Details", _tr_pop.bind(pid), true, true)
-	_tr_corner(pb, 8.0, 6.0)
-	pb.custom_minimum_size.y = 30
+	# three cards to a row: a smaller button that still fits the empty corner
+	pb.add_theme_font_size_override("font_size", 9)
+	for stn in ["normal", "hover", "focus", "pressed"]:
+		var sb := pb.get_theme_stylebox(stn)
+		if sb is StyleBoxTexture:
+			sb.content_margin_left = 14
+			sb.content_margin_right = 14
+	_tr_corner(pb, 4.0, 4.0)
+	pb.custom_minimum_size.y = 22
 	card.add_child(pb)
 	card.pressed.connect(_tap_ok.bind(_tr_open.bind(pid) if weapon else _tr_pop.bind(pid)))
 	return card
