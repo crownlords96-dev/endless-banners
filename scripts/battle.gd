@@ -2290,6 +2290,7 @@ func _stun(u: Dictionary, s: float) -> void:
 	# knocked flat by the skill, up again when the daze ends
 	u["kd"] = t
 	u["kd_d"] = maxf(1.1, s + 0.5)
+	u["kd_ult"] = false
 	_snd_at("drop", 0.12)
 	_snd_at("fall", 0.3 * float(u["kd_d"]))
 	Sfx.play("stun")
@@ -4415,7 +4416,10 @@ func _process(delta: float) -> void:
 		elif t - float(u["slide_t"]) < SLIDE_T:
 			s.pose("slide", (t - float(u["slide_t"])) / SLIDE_T, t)
 		elif t - float(u["kd"]) < float(u["kd_d"]):
-			s.pose("knock", (t - float(u["kd"])) / float(u["kd_d"]), t)
+			# an ultimate's throw: battle moved him, so the rig stays on his spot and lies longer
+			var ku := bool(u.get("kd_ult", false))
+			_knock_still(s, ku)
+			s.pose("knock", Ultimate.kn_k(t - float(u["kd"])) if ku else (t - float(u["kd"])) / float(u["kd_d"]), t)
 		elif t - float(u.get("sk", -100.0)) < SHOVE_T:
 			# a skill shove wins over his own wind-up or blow
 			s.pose("shoved", (t - float(u["sk"])) / SHOVE_T, t)
@@ -5327,6 +5331,12 @@ func _ult_down(tg: Dictionary, s: float) -> void:
 		tg["cd_until"] = maxf(float(tg["cd_until"]), t + s + 0.3)
 	else:
 		tg["down_until"] = t + s
+
+## The rig's knockdown without its own slide back (Rig.knock_still).
+func _knock_still(s, on: bool) -> void:
+	var rg = s.get("rig")
+	if rg != null:
+		rg.set("knock_still", on)
 
 const GLOW_T := 3.0   # the golden edge after an ultimate, seconds
 

@@ -96,7 +96,8 @@ func setup(battle, caster: Dictionary, target: Dictionary, freeze: bool) -> void
 	if pause:
 		b.spr_p.z_index = 3
 		b.spr_e.z_index = 3
-		cam0_zoom = b.cam.zoom
+		b.cam_kick = 0.0
+		cam0_zoom = Vector2(b.PS, b.PS) * float(b.open_zoom())   # the duel's own zoom without a skill kick
 		cam0_pos = b.cam.position
 		lay = CanvasLayer.new()
 		lay.layer = 11
@@ -148,6 +149,7 @@ func _process(delta: float) -> void:
 	if pause:
 		_tick_dust()
 		_cam()
+		b.queue_redraw()   # the painted backdrop's depth layers follow the camera too
 		bars.queue_redraw()
 		_banner_tick()
 		if HIDE_UI:
@@ -161,8 +163,7 @@ func _process(delta: float) -> void:
 				_ui_alpha(1.0)
 			b.spr_p.z_index = 2
 			b.spr_e.z_index = 2
-			b.cam.zoom = cam0_zoom
-			b.cam.position = cam0_pos
+			_cam_back()
 			b.cam.offset = Vector2.ZERO
 		_knock_end()
 		u["glow_t"] = float(b.t)   # the golden edge stays on him a while (battle draws it)
@@ -178,18 +179,28 @@ func _h(w: Dictionary) -> float:
 	var p3: Vector3 = b._upos(w)
 	return Puppet.ART_H * p3.z * (1.2 if bool(w.get("boss", false)) else 1.0)
 
+## The camera exactly as the duel will set it on its next frame (no jump when the cut ends).
+func _cam_back() -> void:
+	var oz := float(b.open_zoom())
+	var focus: Vector2 = b.cam_focus
+	if oz < 1.0 and not b.p.is_empty():
+		focus = Vector2((float(b.p["x"]) + float(b.e["x"])) * 0.5, 0.0)
+	var base := Vector2(b.scroll, 0.0)
+	b.cam.zoom = Vector2(b.PS, b.PS) * oz
+	b.cam.position = base + (focus - base) * (1.0 - 1.0 / oz)
+	b.cam.position.y -= roundf(float(b.cam_rise))
+
 ## Camera in the paused cut: closes in between the two fighters, a kick on the hit.
 func _cam() -> void:
 	var zin := _ease(_seg(0.0, 0.35)) * (1.0 - _ease(_seg(2.55, 2.95)))
 	var f1 := _feet(u)
 	var f2 := _feet(tg)
-	if kn_on:
-		# the rig's knockdown carries the body further back than his feet spot
-		f2.x += kn_dir * _h(tg) * 1.1 * clampf(kn_t / KN_FLY, 0.0, 1.0)
 	# the thrown foe stays in the shot: the close-up eases off as he flies away
 	var far := clampf((absf(f2.x - f1.x) - _h(u) * 1.5) / (_h(u) * 1.6), 0.0, 1.0)
 	var z := 1.0 + 0.22 * zin * (1.0 - far)
 	var focus := Vector2((f1.x + f2.x) * 0.5, f1.y - _h(u) * 1.35)
+	# the duel's own pan keeps up with the thrown foe, so nothing jumps when the cut ends
+	b._scroll_tick(minf(get_process_delta_time(), 0.05), false)
 	var base := Vector2(b.scroll, 0.0)
 	b.cam.zoom = cam0_zoom * z
 	b.cam.position = base + (focus - base) * (1.0 - 1.0 / z)
@@ -353,9 +364,9 @@ func _mimic() -> void:
 	s.pose("attack", a, float(b.t))
 
 # ---------------- the foe flies and lands on his back (Yahya Dec 19) ----------------
-const KN_D := 2.4           # the rig's "knock" (fly, flat on the back, get up), seconds
+const KN_D := 3.4           # thrown, lying, getting up (Ultimate.kn_k maps it onto the rig's knockdown)
 const KN_FLY := 0.8         # he is in the air this long, then lands (the rig's key 0.34)
-const KN_PUSH := 1.15       # pushed back this many body heights
+const KN_PUSH := 1.9       # thrown back this many body heights (about 2 m, Yahya)
 const KN_ARC := 0.35       # thrown this many body heights up
 
 func _tg_spr():
@@ -366,6 +377,7 @@ func _knock_start() -> void:
 		return
 	kn_on = true
 	kn_t = 0.0
+	tg["mv"] = {}   # the blow's own small slide back would pull him to where he stood
 	kn_x0 = float(tg["x"])
 	kn_dir = signf(float(tg["x"]) - float(u["x"]))
 	if kn_dir == 0.0:
@@ -374,6 +386,7 @@ func _knock_start() -> void:
 	kn_base = s.position
 	tg["kd"] = float(b.t)
 	tg["kd_d"] = KN_D
+	tg["kd_ult"] = true
 	b.call("_ult_down", tg, KN_D)
 	b._dust(tg, kn_dir, 14)
 
@@ -393,7 +406,8 @@ func _knock_tick() -> void:
 	tg["x"] = room
 	if pause:
 		# the duel stands still: this cut poses and places him itself
-		s.pose("knock", minf(kn_t / KN_D, 1.0), float(b.t))
+		b.call("_knock_still", s, true)
+		s.pose("knock", kn_k(kn_t), float(b.t))
 		s.position = kn_base + Vector2(room - kn_x0, -arc).round()
 	else:
 		s.position.y -= round(arc)
@@ -402,7 +416,8 @@ func _knock_tick() -> void:
 		b._dust(tg, kn_dir, 22)
 		b._dust(tg, -kn_dir, 10)
 		b._skid(tg, kn_dir)
-		b.shake = maxf(float(b.shake), 5.0)
+		if not pause:
+			b.shake = maxf(float(b.shake), 5.0)
 		Sfx.play("fall")
 
 ## The battle's dust specks move only in its own _process, which the paused cut stops.
@@ -424,7 +439,23 @@ func _tick_dust() -> void:
 	b.gfx_front.queue_redraw()
 
 func _knock_end() -> void:
+	if pause:
+		# the duel's clock stood still through the cut: the blow's flash, rattle and
+		# screen shake were already played here, they must not fire again afterwards
+		b.shake = 0.0
+		b.cam_kick = 0.0
+		tg["flash"] = float(b.t) - 10.0
+		tg["hh"] = float(b.t) - 10.0
 	if kn_on and pause:
 		# the duel's clock stood still: the knockdown carries on from where the cut left it
 		tg["kd"] = float(b.t) - kn_t
 		b.call("_ult_down", tg, KN_D - kn_t)
+
+## The rig's knockdown (0..1) at r seconds after the blow: the flight to the
+## ground as the rig times it, a longer lie on his back, then a full get-up.
+static func kn_k(r: float) -> float:
+	if r < KN_FLY:
+		return 0.34 * r / KN_FLY
+	if r < KN_D - 0.9:
+		return 0.34 + 0.4 * (r - KN_FLY) / (KN_D - 0.9 - KN_FLY)
+	return minf(1.0, 0.74 + 0.26 * (r - (KN_D - 0.9)) / 0.9)
