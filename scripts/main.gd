@@ -2125,6 +2125,7 @@ func _replace_toasts() -> void:
 
 # ================= windows =================
 func begin_win(wide := false) -> void:
+	add_to = null
 	_map_screen_off()
 	_arena_win_off()
 	_cmdr_off()
@@ -2402,8 +2403,10 @@ func _refresh_panel() -> void:
 		"style_shop": v_style_shop()
 		"treasury": v_treasury()
 
+var add_to: Control = null  # a page column taking add() instead of win_box (Daily page)
+
 func add(c: Control) -> void:
-	win_box.add_child(c)
+	(add_to if is_instance_valid(add_to) else win_box).add_child(c)
 
 func v_title() -> void:
 	panel = "title"
@@ -6364,13 +6367,15 @@ func _pg_page(p: String) -> void:
 		hold.add_child(cr)
 		hold.z_index = 1
 		win.add_child(hold)
-	var bt := PageCfg.tex(String(e.get("bg", "")))
+	# Yahya (Dec 19): a tall page zoomed the one bg picture; a tile repeats at its own size
+	var tt := PageCfg.tex(String(e.get("bg_tile", "")))
+	var bt := PageCfg.tex(String(e.get("bg", ""))) if tt == null else tt
 	if bt != null:
 		var bg := TextureRect.new()
 		bg.name = "PageBg"
 		bg.texture = bt
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.stretch_mode = TextureRect.STRETCH_TILE if tt != null else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		bg.modulate.a = clampf(float(e.get("bg_a", 1.0)), 0.0, 1.0)
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6641,6 +6646,11 @@ func v_quests() -> void:
 	hd.offset_top = -6 + float(he.get("y", 0))
 	hd.offset_bottom = -6 + 110 * hk + float(he.get("y", 0))
 	hd.visible = not bool(he.get("hide", false))
+	if land():
+		# one screen, no scrolling: the frame crown + top bar title name the page,
+		# so the ribbon steps aside and the row only holds the close button
+		hd.visible = false
+		top.custom_minimum_size.y = 52
 	top.add_child(hd)
 	var cl := TextureButton.new()
 	cl.texture_normal = tex(DQ_ART + "close.png")
@@ -6657,6 +6667,20 @@ func v_quests() -> void:
 	_pg_nudge(cl, PageCfg.part(PD, "close"))
 	top.add_child(cl)
 	_pg_add(PD, "header", top)
+	# Yahya (Dec 19): the whole page fits one screen, no scrolling: in landscape
+	# the login days sit in a left column and the quests + free gold in a right one
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14)
+	var col_l := VBoxContainer.new()
+	var col_r := VBoxContainer.new()
+	for c in [col_l, col_r]:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 4)
+		cols.add_child(c)
+	if land():
+		win_box.add_theme_constant_override("separation", 4)
+		add(cols)
+		add_to = col_l
 	var ev := _event_box()
 	if ev.get_child_count() > 0:
 		_pg_add(PD, "event", _pg_place(ev, PageCfg.part(PD, "event")))
@@ -6692,6 +6716,8 @@ func v_quests() -> void:
 			wl.add_theme_color_override("font_color", Color(String(we["col"])))
 		_pg_add(PD, "wait", _pg_place(wl, we))
 	# quests
+	if land():
+		add_to = col_r
 	_pg_add(PD, "quests_title", _pg_title(PD, "quests_title", "Daily Quests"))
 	var qs: Array = Meta.daily().get("q", [])
 	for i in qs.size():
@@ -6712,6 +6738,7 @@ func v_quests() -> void:
 	# opt-in ad gold
 	_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
 	_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
+	add_to = null
 	_pg_extras(PD, "end")
 
 ## One login day tile: claimed (dim, green tick), today (glowing gold), or locked.
