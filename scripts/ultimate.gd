@@ -180,9 +180,14 @@ func _h(w: Dictionary) -> float:
 ## Camera in the paused cut: closes in between the two fighters, a kick on the hit.
 func _cam() -> void:
 	var zin := _ease(_seg(0.0, 0.35)) * (1.0 - _ease(_seg(2.55, 2.95)))
-	var z := 1.0 + 0.22 * zin
 	var f1 := _feet(u)
 	var f2 := _feet(tg)
+	if kn_on:
+		# the rig's knockdown carries the body further back than his feet spot
+		f2.x += kn_dir * _h(tg) * 1.1 * clampf(kn_t / KN_FLY, 0.0, 1.0)
+	# the thrown foe stays in the shot: the close-up eases off as he flies away
+	var far := clampf((absf(f2.x - f1.x) - _h(u) * 1.5) / (_h(u) * 1.6), 0.0, 1.0)
+	var z := 1.0 + 0.22 * zin * (1.0 - far)
 	var focus := Vector2((f1.x + f2.x) * 0.5, f1.y - _h(u) * 1.35)
 	var base := Vector2(b.scroll, 0.0)
 	b.cam.zoom = cam0_zoom * z
@@ -343,8 +348,8 @@ func _mimic() -> void:
 # ---------------- the foe flies and lands on his back (Yahya Dec 19) ----------------
 const KN_D := 2.4           # the rig's "knock" (fly, flat on the back, get up), seconds
 const KN_FLY := 0.8         # he is in the air this long, then lands (the rig's key 0.34)
-const KN_PUSH := 0.35       # pushed back this many body heights
-const KN_ARC := 0.2        # thrown this many body heights up
+const KN_PUSH := 1.15       # pushed back this many body heights
+const KN_ARC := 0.35       # thrown this many body heights up
 
 func _tg_spr():
 	return b.spr_p if String(tg.get("side", "e")) == "p" else b.spr_e
