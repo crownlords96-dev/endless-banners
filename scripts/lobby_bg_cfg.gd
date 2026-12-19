@@ -74,7 +74,13 @@ const C := {
 			{"a": "mover", "x": 793, "y": 225, "s": 0.5, "fps": 4.0, "layer": "near"},
 		],
 		"water": [400, 330, 200, 50], "mover": {}},
-	"korea": {"water": [330, 365, 300, 35], "mover": {"y": 370, "s": 0.5, "speed": 6.0, "fps": 2.0, "layer": "mid"}},
+	"korea": {"sun": [364, 179, 110], "wind": 1, "cloud_band": [4, 100], "particles": 12,
+		"fx": [
+			{"a": "flag", "x": 330, "y": 362, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "flag", "x": 758, "y": 362, "s": 0.85, "fps": 7.0, "layer": "near"},
+			{"a": "mover", "x": 182, "y": 482, "s": 0.75, "fps": 6.0, "layer": "near"},
+		],
+		"water": [600, 385, 320, 25], "mover": {}},
 	"sparta": {"sky_y": -24, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
 		"fx": [
 			{"a": "flag", "x": 263, "y": 326, "s": 0.85, "fps": 7.0, "layer": "near"},

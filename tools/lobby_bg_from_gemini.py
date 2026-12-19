@@ -222,13 +222,18 @@ def cut_fx(path, out, dust=False):
         m = sal if name == "sparkle" else al
         ys = np.where(m[y0:y1].any(axis=1))[0]
         top, bot = y0 + ys[0], y0 + ys[-1] + 1
-        for i, (s, e) in enumerate(frames):
+        cxs = []
+        for s, e in frames:
             sub = m[top:bot, s:e]
             low = sub[int(sub.shape[0] * 0.75):]
             xs = np.where(low.any(axis=0))[0]
             if len(xs) == 0 or name in ("bird", "sparkle", "mover"):
                 xs = np.where(sub.any(axis=0))[0]
-            cx = s + ((xs[0] + xs[-1]) / 2 if len(xs) else (e - s) / 2)
+            cxs.append(s + ((xs[0] + xs[-1]) / 2 if len(xs) else (e - s) / 2))
+        # box wide enough that a flame leaning past the bracket isn't cut
+        fw = max(fw, max(2 * max(cx - s, e - cx) for cx, (s, e) in zip(cxs, frames)))
+        for i, (s, e) in enumerate(frames):
+            cx = cxs[i]
             box = (int(cx - fw / 2) - 2, top, int(cx + fw / 2) + 2, bot)
             c = (ks if name == "sparkle" else k).crop(box)
             if name == "sparkle":
