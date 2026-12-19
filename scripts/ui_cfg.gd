@@ -36,6 +36,7 @@ const LOBBY_MENU := [
 	["res://assets/art/tavern/chest_gold.png", "Tavern", "v_tavern"],
 	["res://assets/icons/map.png", "Map", "v_map"],
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
+	["res://assets/icons/arena.png", "Hospital", "v_hospital"],
 	["res://assets/icons/event.png", "Event", "v_quests"],
 	["res://assets/icons/store.png", "Store", "_open_treasury"],
 	["res://assets/icons/style.png", "Style", "v_wardrobe"],
