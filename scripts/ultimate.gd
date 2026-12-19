@@ -99,11 +99,15 @@ func setup(battle, caster: Dictionary, target: Dictionary, freeze: bool) -> void
 		bars.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bars.draw.connect(_draw_bars)
 		lay.add_child(bars)
-		_make_banner()
+		if not HIDE_UI:
+			_make_banner()
 	_snd("ult_rise", "power")
 	VoiceLines.say(who, String(ULTS[who].get("voice", "ult")), true)
 
 ## Beat times (seconds at pause speed); the Arena divides them by SPEED_FLOW.
+## Dec 19 (Yahya's try): in the paused cut the skill-name banner is left out and
+## the touch buttons + the tip ticker fade away, so only the fighters and the art show.
+const HIDE_UI := true
 const B_AURA := 0.05
 const B_RISE := [0.25, 0.8]
 const B_WIND := [0.8, 1.0]
@@ -135,11 +139,15 @@ func _process(delta: float) -> void:
 		_cam()
 		bars.queue_redraw()
 		_banner_tick()
+		if HIDE_UI:
+			_ui_alpha(1.0 - _ease(_seg(0.0, 0.2)) + _ease(_seg(T_PAUSE - 0.2, T_PAUSE)))
 	dim.queue_redraw()
 	back.queue_redraw()
 	front.queue_redraw()
 	if k >= T_PAUSE:
 		if pause:
+			if HIDE_UI:
+				_ui_alpha(1.0)
 			b.spr_p.z_index = 2
 			b.spr_e.z_index = 2
 			b.cam.zoom = cam0_zoom
@@ -289,3 +297,12 @@ func _banner_tick() -> void:
 ## A sound of the ultimate, or a stand-in until the Higgsfield take is in assets/sfx.
 func _snd(name: String, alt: String) -> void:
 	Sfx.play(name if Sfx.bank.has(name) else alt)
+
+## The battle's touch buttons and the duel tip ticker, see-through by a (paused cut only).
+func _ui_alpha(a: float) -> void:
+	a = clampf(a, 0.0, 1.0)
+	if b.pad != null:
+		b.pad.modulate.a = a
+	var m = get_tree().current_scene
+	if m != null and "tick_box" in m and m.tick_box != null and is_instance_valid(m.tick_box):
+		m.tick_box.modulate.a = a

@@ -496,6 +496,7 @@ func start(foe: Dictionary) -> void:
 	if ult_node != null and is_instance_valid(ult_node):
 		ult_node.queue_free()
 	ult_node = null
+	pad.modulate.a = 1.0   # a cut that was cut short leaves the buttons see-through
 	_weapon_look()
 	_live_stain = ""
 	_bloody = false
