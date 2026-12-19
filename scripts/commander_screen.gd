@@ -280,8 +280,13 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	var art := rig_of(id)
 	# Yahya, Dec 19: the profile portrait (new-character prompt #7, added with the Rig Editor's
 	# "Add profile picture") fills the hexagon when there is one
-	var pp := "res://assets/portraits/custom/c_%s.png" % art.trim_prefix("foe_")
-	if profile and ResourceLoader.exists(pp):
+	var pp := ""
+	for suf in ["", "_pr", "_rb"]:  # Rig Editor names: c_<name>.png (some carry _pr / _rb)
+		var cand := "res://assets/portraits/custom/c_%s%s.png" % [art.trim_prefix("foe_"), suf]
+		if ResourceLoader.exists(cand):
+			pp = cand
+			break
+	if profile and pp != "":
 		var pr0 := TextureRect.new()
 		pr0.texture = load(pp)
 		pr0.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
