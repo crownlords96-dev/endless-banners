@@ -57,6 +57,13 @@ var bars: Control
 var banner: Control
 var cam0_zoom := Vector2.ONE
 var cam0_pos := Vector2.ZERO
+# the foe thrown on his back by the blow (Yahya Dec 19)
+var kn_on := false
+var kn_t := 0.0             # real seconds since the hit
+var kn_x0 := 0.0
+var kn_dir := 1.0
+var kn_base := Vector2.ZERO
+var kn_landed := false
 
 func setup(battle, caster: Dictionary, target: Dictionary, freeze: bool) -> void:
 	b = battle
@@ -132,11 +139,14 @@ func _process(delta: float) -> void:
 		hit_done = true
 		b._ult_hit(u, tg)
 		_snd("ult_boom", "quake")
+		_knock_start()
 	if not shook and k >= B_SHIELD[0]:
 		shook = true
 		_snd("ult_shield", "shield")
 	_mimic()
+	_knock_tick()
 	if pause:
+		_tick_dust()
 		_cam()
 		bars.queue_redraw()
 		_banner_tick()
@@ -154,6 +164,7 @@ func _process(delta: float) -> void:
 			b.cam.zoom = cam0_zoom
 			b.cam.position = cam0_pos
 			b.cam.offset = Vector2.ZERO
+		_knock_end()
 		b._ult_end(self)
 		queue_free()
 
@@ -328,3 +339,80 @@ func _mimic() -> void:
 	else:
 		a = 0.9 + 0.1 * _seg(B_SWING[1] + 0.05, B_FADE[1])  # the follow-through settles
 	s.pose("attack", a, float(b.t))
+
+# ---------------- the foe flies and lands on his back (Yahya Dec 19) ----------------
+const KN_D := 2.4           # the rig's "knock" (fly, flat on the back, get up), seconds
+const KN_FLY := 0.8         # he is in the air this long, then lands (the rig's key 0.34)
+const KN_PUSH := 0.35       # pushed back this many body heights
+const KN_ARC := 0.2        # thrown this many body heights up
+
+func _tg_spr():
+	return b.spr_p if String(tg.get("side", "e")) == "p" else b.spr_e
+
+func _knock_start() -> void:
+	if int(tg.get("hp", 0)) <= 0:
+		return
+	kn_on = true
+	kn_t = 0.0
+	kn_x0 = float(tg["x"])
+	kn_dir = signf(float(tg["x"]) - float(u["x"]))
+	if kn_dir == 0.0:
+		kn_dir = float(u.get("face", 1.0))
+	var s = _tg_spr()
+	kn_base = s.position
+	tg["kd"] = float(b.t)
+	tg["kd_d"] = KN_D
+	b.call("_ult_down", tg, KN_D)
+	b._dust(tg, kn_dir, 14)
+
+func _knock_tick() -> void:
+	if not kn_on:
+		return
+	var s = _tg_spr()
+	if s == null:
+		return
+	var dt := minf(get_process_delta_time(), 0.05)
+	kn_t += dt
+	var fl := clampf(kn_t / KN_FLY, 0.0, 1.0)
+	var h := _h(tg)
+	var push := kn_dir * KN_PUSH * h * (1.0 - pow(1.0 - fl, 2.0))
+	var arc := sin(PI * fl) * KN_ARC * h
+	var room := clampf(kn_x0 + push, 10.0, float(b.AW) - 10.0)
+	tg["x"] = room
+	if pause:
+		# the duel stands still: this cut poses and places him itself
+		s.pose("knock", minf(kn_t / KN_D, 1.0), float(b.t))
+		s.position = kn_base + Vector2(room - kn_x0, -arc).round()
+	else:
+		s.position.y -= round(arc)
+	if not kn_landed and fl >= 1.0:
+		kn_landed = true
+		b._dust(tg, kn_dir, 22)
+		b._dust(tg, -kn_dir, 10)
+		b._skid(tg, kn_dir)
+		b.shake = maxf(float(b.shake), 5.0)
+		Sfx.play("fall")
+
+## The battle's dust specks move only in its own _process, which the paused cut stops.
+func _tick_dust() -> void:
+	for sp in b.sparks:
+		sp["p"] = sp["p"] + sp["v"]
+		sp["v"] = sp["v"] + Vector2(0, 0.15)
+		sp["l"] -= 1
+	b.sparks = b.sparks.filter(func(x): return x["l"] > 0)
+	# the hit's blood and sparks sheets play on too (they count on the duel's clock)
+	var dt := minf(get_process_delta_time(), 0.05)
+	for x in b.anims:
+		x["t0"] = float(x["t0"]) - dt
+	for x in b.gfx:
+		x["t0"] = float(x["t0"]) - dt
+	var bt := float(b.t)
+	b.gfx = b.gfx.filter(func(x): return bt - float(x["t0"]) < 6.0 / float(x["fps"]))
+	b.anims = b.anims.filter(func(x): return bt - float(x["t0"]) < float(b._fx_sheet(x["id"])["n"]) / float(b._fx_sheet(x["id"])["fps"]))
+	b.gfx_front.queue_redraw()
+
+func _knock_end() -> void:
+	if kn_on and pause:
+		# the duel's clock stood still: the knockdown carries on from where the cut left it
+		tg["kd"] = float(b.t) - kn_t
+		b.call("_ult_down", tg, KN_D - kn_t)

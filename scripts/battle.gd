@@ -734,6 +734,8 @@ func intent_tip() -> String:
 		"armored": "A shield bash all around them. Back off!"}[e["cls"]]
 
 func can_act(a: String) -> bool:
+	if t < float(p.get("down_until", -1.0)):
+		return false   # thrown on his back by a foe's ultimate
 	if a == "throw":
 		return spear.can_act()
 	if spear.locked(a):
@@ -5309,6 +5311,16 @@ func _ult_hit(u: Dictionary, tg: Dictionary) -> void:
 		_net_hold(tg)
 	changed.emit()
 	_check_end()
+
+## The ultimate threw tg on his back: he can't act until he is up again (s seconds).
+func _ult_down(tg: Dictionary, s: float) -> void:
+	if tg["side"] == "e":
+		tg["zones"] = []
+		tg["st"] = "recover"
+		tg["moving"] = false
+		tg["cd_until"] = maxf(float(tg["cd_until"]), t + s + 0.3)
+	else:
+		tg["down_until"] = t + s
 
 func _ult_end(un: Node) -> void:
 	if un == ult_node:
