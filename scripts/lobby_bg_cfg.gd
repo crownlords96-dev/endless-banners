@@ -66,7 +66,14 @@ const C := {
 			{"a": "mover", "x": 918, "y": 318, "s": 0.5, "fps": 4.0, "layer": "near"},
 		],
 		"water": [330, 300, 420, 40], "mover": {}},
-	"japan": {"particles": 18, "wind": 1},
+	"japan": {"sky_y": -80, "sun": [621, 191, 110], "wind": 1, "cloud_band": [4, 100], "particles": 18,
+		"fx": [
+			{"a": "flag", "x": 314, "y": 388, "s": 0.85, "fps": 6.0, "layer": "near"},
+			{"a": "flag", "x": 652, "y": 388, "s": 0.85, "fps": 6.0, "layer": "near"},
+			{"a": "mover", "x": 164, "y": 203, "s": 0.5, "fps": 4.0, "layer": "near"},
+			{"a": "mover", "x": 793, "y": 225, "s": 0.5, "fps": 4.0, "layer": "near"},
+		],
+		"water": [400, 330, 200, 50], "mover": {}},
 	"korea": {"water": [330, 365, 300, 35], "mover": {"y": 370, "s": 0.5, "speed": 6.0, "fps": 2.0, "layer": "mid"}},
 	"sparta": {"sky_y": -24, "sun": [377, 163, 120], "wind": 1, "cloud_band": [4, 100], "particles": 9,
 		"fx": [
