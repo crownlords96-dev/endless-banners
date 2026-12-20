@@ -14,7 +14,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres")
 	# Yahya's Gemini art (Dec 20); anything not drawn yet falls back to plain shapes
-	for nm in ["attack", "heavy", "guard", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate"]:
+	for nm in ["attack", "heavy", "guard", "skill", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate"]:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
@@ -31,6 +31,7 @@ const EXIT := 1
 const HEAVY := 2
 const GUARD := 3
 const AGAIN := 4
+const SKILL := 5
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -48,6 +49,8 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 150 * s, size.y - 170 * s, 110 * s, 110 * s)
 		HEAVY:
 			return Rect2(size.x - 286 * s, size.y - 104 * s, 84 * s, 84 * s)
+		SKILL:
+			return Rect2(size.x - 128 * s, size.y - 296 * s, 84 * s, 84 * s)
 		GUARD:
 			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
 		AGAIN:
@@ -76,6 +79,10 @@ func _process(dt: float) -> void:
 			_aim_end(false)
 		else:
 			host.aim_turn(aim_vec, dt)
+
+## the character has a skill move (the Studio's "skill1" slot)
+func _has_skill() -> bool:
+	return host.hero.anim != null and host.hero.anim.has_animation("skill1")
 
 func _aim_end(loose: bool) -> void:
 	aim_id = -99
@@ -106,6 +113,9 @@ func _down(id: int, p: Vector2) -> void:
 			else:
 				host.act("strike" if b == ATTACK else "heavy")
 			return
+	if _has_skill() and _round(SKILL, p):
+		host.act("skill1")
+		return
 	if _round(GUARD, p):
 		guard_id = id
 		host.set_guard(true)
@@ -180,6 +190,8 @@ func _draw() -> void:
 		draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
 	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
+	if _has_skill():
+		btns.append([SKILL, "SKILL", 13, false])
 	if aim_id != -99:
 		btns.sort_custom(func(x, y): return x[0] != aim_btn and y[0] == aim_btn)   # the held one on top
 	for it in btns:
@@ -198,8 +210,16 @@ func _draw() -> void:
 			if art.has(an):
 				draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1, 1, 1, 0.3))
 			continue
+		# the skill waits for energy: dark until there is enough, then it lights up
+		var ready: bool = it[0] != SKILL or host.hero.energy >= Fighter3D.SKILL_COST
 		if art.has(an):
-			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE)
+			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
+			continue
+		if it[0] == SKILL:
+			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
+			draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0, true)
+			draw_arc(b.get_center(), b.size.x * 0.5 - 5.0 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 4.0 * s, true)
+			_label(it[1], b, it[2])
 			continue
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
@@ -280,6 +300,15 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 	var plate := Rect2(px, at.y + h * 0.80, pw, ph)
 	if art.has("name_plate"):
 		draw_texture_rect(art["name_plate"], plate, false)
+	# energy for the skill: a slim bar under the name
+	var eb := Rect2(plate.position.x + pw * 0.08, plate.end.y + 3.0 * s, pw * 0.84, 7.0 * s)
+	var ek: float = clampf(f.energy / Fighter3D.MAX_ENERGY, 0.0, 1.0)
+	draw_rect(eb, Color(0.08, 0.05, 0.03, 0.8))
+	var full: bool = f.energy >= Fighter3D.SKILL_COST
+	draw_rect(Rect2(eb.position + (Vector2(eb.size.x * (1.0 - ek), 0) if right else Vector2.ZERO), Vector2(eb.size.x * ek, eb.size.y)), Color("#8fd8ff") if full else Color("#3f8fd0"))
+	var mark := eb.position.x + eb.size.x * ((1.0 - Fighter3D.SKILL_COST / Fighter3D.MAX_ENERGY) if right else Fighter3D.SKILL_COST / Fighter3D.MAX_ENERGY)
+	draw_line(Vector2(mark, eb.position.y), Vector2(mark, eb.end.y), Color("#fff3d0"), 1.5 * s)
+	draw_rect(eb, Color("#e8c877"), false, 1.5 * s)
 	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _bar(at: Vector2, w: float, f, right: bool) -> void:

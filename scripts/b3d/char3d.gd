@@ -25,7 +25,8 @@ const BUILTIN := {
 	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
 	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1"},
-		"anims": {"strike": {"hit": 0.45}, "heavy": {"hit": 0.5}},
+		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]}}},
 }
 
@@ -248,6 +249,15 @@ static func build(id: String) -> Node3D:
 					if skel.find_bone(bone) >= 0:
 						hit_tracks += 1
 					a.track_set_path(t, NodePath(skel_path + ":" + bone))
+		# walks and attacks stay on the spot (the game moves the fighter): a clip that
+		# travels would slide away and jump back when it ends
+		if slot in LOOPS or slot in ATTACKS:
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
+					var p0: Vector3 = a.track_get_key_value(t, 0)
+					for k in a.track_get_key_count(t):
+						var v: Vector3 = a.track_get_key_value(t, k)
+						a.track_set_key_value(t, k, Vector3(p0.x, v.y, p0.z))
 		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
 		lib.add_animation(slot, a)
 	ap.add_animation_library("", lib)
@@ -431,9 +441,11 @@ static func events_in(holder: Node3D, slot: String, p0: float, p1: float) -> Arr
 	if p1 < p0:   # a looping animation went round
 		return events_in(holder, slot, p0, 1.0001) + events_in(holder, slot, -0.0001, p1)
 	if slot in ATTACKS:
-		var h := float(a.get("hit", 0.5))
-		if h > p0 and h <= p1:
-			out.append({"kind": "hit", "t": h})
+		# a combo lands more than once: "hits" [0.2, 0.36 ...] instead of one "hit"
+		for hv in a.get("hits", [a.get("hit", 0.5)]):
+			var h := float(hv)
+			if h > p0 and h <= p1:
+				out.append({"kind": "hit", "t": h})
 	for e in a.get("events", []):
 		var t := float(e.get("t", 0.0))
 		if t > p0 and t <= p1:
