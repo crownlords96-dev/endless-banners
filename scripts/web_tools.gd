@@ -6,11 +6,13 @@ extends CanvasLayer
 
 const REPO := "crownlords96-dev/endless-banners"
 const EDITOR := "res://tools/rig_editor.tscn"
+const TOOLS_3D := "res://tools/tools_3d.tscn"   # 3D battle test + 3D Studio, apart from the 2D game
 const TOKEN := "user://gh_token.txt"
 const API := "https://api.github.com/repos/" + REPO
 
 var bar: HBoxContainer
 var open_btn: Button
+var open_3d_btn: Button
 var send_btn: Button
 var panel: PanelContainer
 var status: Label
@@ -36,12 +38,17 @@ func _ready() -> void:
 	_cleanup.call_deferred()
 	if String(JavaScriptBridge.eval("location.hash", true)) == "#editor":
 		open_editor.call_deferred()
+	elif String(JavaScriptBridge.eval("location.hash", true)) == "#3d":
+		open_3d.call_deferred()
 
 
 func _build() -> void:
 	open_btn = _button("Editor", open_editor)
 	open_btn.modulate.a = 0.75
 	add_child(open_btn)
+	open_3d_btn = _button("3D", open_3d)
+	open_3d_btn.modulate.a = 0.75
+	add_child(open_3d_btn)
 	bar = HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
 	add_child(bar)
@@ -72,7 +79,8 @@ func _process(_dt: float) -> void:
 	if now != _scene:
 		_scene = now
 		var ed := in_editor()
-		open_btn.visible = not ed
+		open_btn.visible = not ed and now != TOOLS_3D
+		open_3d_btn.visible = open_btn.visible
 		# the editor has its own Back to game / Send to Claude buttons in its side
 		# panels; a bar over the middle would cover the pages' own top rows
 		bar.visible = false
@@ -81,10 +89,17 @@ func _process(_dt: float) -> void:
 			# screen's scale so it is not tiny on the iPad
 			get_tree().root.content_scale_factor = maxf(1.0, DisplayServer.screen_get_scale())
 	var vs := get_viewport().get_visible_rect().size
-	open_btn.position = Vector2(vs.x * 0.5 - open_btn.size.x * 0.5, 2)
+	var both := open_btn.size.x + 8.0 + open_3d_btn.size.x
+	open_btn.position = Vector2(vs.x * 0.5 - both * 0.5, 2)
+	open_3d_btn.position = Vector2(open_btn.position.x + open_btn.size.x + 8.0, 2)
 	bar.position = Vector2(vs.x * 0.5 - bar.size.x * 0.5, 4)
 	var n := EditIO.unsent().size()
 	send_btn.text = "Send to Claude" + (" (%d)" % n if n > 0 else "")
+
+
+func open_3d() -> void:
+	JavaScriptBridge.eval("history.replaceState(null, '', '#3d')", true)
+	get_tree().change_scene_to_file(TOOLS_3D)
 
 
 func open_editor() -> void:

@@ -22,6 +22,11 @@ const SLOT_HINT := {
 const BUILTIN := {
 	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/attila.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
+	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
+	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1"},
+		"anims": {"strike": {"hit": 0.45}, "heavy": {"hit": 0.5}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -329,7 +334,7 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 		var bi := bone(skel, ATTACH[slot])
 		if bi < 0:
 			continue
-		var item := scene_from(DIR + id + "/" + f)
+		var item := scene_from(f if f.begins_with("res://") else DIR + id + "/" + f)
 		if item == null:
 			continue
 		var ba := BoneAttachment3D.new()

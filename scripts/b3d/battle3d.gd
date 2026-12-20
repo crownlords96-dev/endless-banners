@@ -519,12 +519,19 @@ func demo_shots(save: bool) -> void:
 				zones_hit["flight"] = true
 				_snap("arrow", save)
 		else:
+			if t < 0.05:
+				await get_tree().create_timer(0.5).timeout
+				await _snap("start", save)
 			var to: Vector3 = foe.holder.position - hero.holder.position
 			yaw_t = atan2(-to.x, -to.z)
 			stick_vec = Vector2(0, -1) if to.length() > 2.0 else Vector2.ZERO
 			if to.length() <= 2.3:
 				hero.face_to(foe.holder.position, 0.2)
 				act("heavy" if randf() < 0.3 else "strike")
+				if not shot_a:
+					shot_a = true
+					await get_tree().create_timer(0.25).timeout
+					await _snap("fight", save)
 		await get_tree().create_timer(0.1).timeout
 		t += 0.1
 	stick_vec = Vector2.ZERO
