@@ -64,7 +64,16 @@ func _build() -> void:
 	col.add_child(_button("START 3D TEST", func(): open_battle3d(_id(w_hero), _id(w_foe))))
 	col.add_child(_button("3D STUDIO", func(): open_studio3d()))
 	if EditIO.web():
-		col.add_child(_button("< Back to game", func(): WebTools.back_to_game()))
+		col.add_child(_button("SEND TO CLAUDE", func(): WebTools.open_send()))
+		if alone():
+			# the stand-alone 3D Tools page (tools/make_studio3d.sh): the game is one folder up
+			col.add_child(_button("< Open the game", func(): JavaScriptBridge.eval("location.href = '../'", true)))
+		else:
+			col.add_child(_button("< Back to game", func(): WebTools.back_to_game()))
+
+## True in the small stand-alone build that holds only the 3D Tools.
+static func alone() -> bool:
+	return String(ProjectSettings.get_setting("application/run/main_scene", "")).ends_with("tools_3d.tscn")
 
 func _pick(col: Control, label: String) -> OptionButton:
 	var row := HBoxContainer.new()
