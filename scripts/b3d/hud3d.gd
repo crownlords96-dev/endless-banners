@@ -35,6 +35,10 @@ var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
 var aim_vec := Vector2.ZERO
+var aim_at := Vector2.ZERO   # where the finger went down: the stick's middle
+
+func _reach() -> float:
+	return 64.0 * size.y / 540.0
 var pops: Array = []   # floating damage numbers: {"t", "txt", "foe", "col"}
 
 func _btn(i: int) -> Rect2:
@@ -43,9 +47,9 @@ func _btn(i: int) -> Rect2:
 		ATTACK:
 			return Rect2(size.x - 150 * s, size.y - 170 * s, 110 * s, 110 * s)
 		HEAVY:
-			return Rect2(size.x - 250 * s, size.y - 118 * s, 84 * s, 84 * s)
+			return Rect2(size.x - 286 * s, size.y - 104 * s, 84 * s, 84 * s)
 		GUARD:
-			return Rect2(size.x - 232 * s, size.y - 226 * s, 84 * s, 84 * s)
+			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
 		AGAIN:
 			if art.has("again"):
 				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
@@ -97,6 +101,7 @@ func _down(id: int, p: Vector2) -> void:
 					aim_id = id
 					aim_btn = b
 					aim_vec = Vector2.ZERO
+					aim_at = p
 					host.aiming = true
 			else:
 				host.act("strike" if b == ATTACK else "heavy")
@@ -113,8 +118,8 @@ func _down(id: int, p: Vector2) -> void:
 
 func _move(id: int, p: Vector2, rel: Vector2) -> void:
 	if id == aim_id:
-		var bc := _btn(aim_btn).get_center()
-		aim_vec = ((p - bc) / (_btn(ATTACK).size.x * 0.75)).limit_length(1.0)
+		aim_vec = ((p - aim_at) / _reach()).limit_length(1.0)
+		queue_redraw()
 		return
 	if id == host.stick_id:
 		var d := (p - _stick_pos()) / _r()
@@ -182,11 +187,17 @@ func _draw() -> void:
 		var an: String = String(it[1]).to_lower()
 		if aim_id != -99 and it[0] == aim_btn:
 			# held: a ring shows the stick's reach and the button rides under the finger
-			var reach := _btn(ATTACK).size.x * 0.75
-			draw_circle(b.get_center(), reach + b.size.x * 0.3, Color(0.1, 0.05, 0.02, 0.35))
-			draw_arc(b.get_center(), reach + b.size.x * 0.3, 0, TAU, 64, Color("#e8c877cc"), 2.5 * s, true)
-			b.position += aim_vec * reach
+			# the stick sits where the finger went down, the button rides under the finger
+			var reach := _reach()
+			draw_circle(aim_at, reach + b.size.x * 0.5, Color(0.1, 0.05, 0.02, 0.4))
+			draw_arc(aim_at, reach + b.size.x * 0.5, 0, TAU, 64, Color("#e8c877cc"), 2.5 * s, true)
+			b.position = aim_at + aim_vec * reach - b.size * 0.5
 			it[3] = true
+		elif aim_id != -99:
+			# the other buttons step back while he aims, so nothing sits under the stick
+			if art.has(an):
+				draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1, 1, 1, 0.3))
+			continue
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE)
 			continue

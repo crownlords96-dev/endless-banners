@@ -465,6 +465,20 @@ func _demo_aim(zone: String) -> bool:
 				return true
 	return false
 
+## Real touch events through the engine, the way a finger sends them.
+func _touch(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = 7
+	e.position = at
+	e.pressed = down
+	Input.parse_input_event(e)
+
+func _drag(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = 7
+	e.position = at
+	Input.parse_input_event(e)
+
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.6).timeout
@@ -482,22 +496,25 @@ func demo_shots(save: bool) -> void:
 					# the way a player does it: hold the button, steer with it, let go
 					var bt: int = hud.HEAVY if n % 4 == 0 else hud.ATTACK
 					var bc: Vector2 = hud._btn(bt).get_center()
-					hud._down(7, bc)
+					bc += Vector2(14, -10)   # a finger never lands on the exact middle
+					_touch(bc, true)
+					await get_tree().process_frame
 					if not shot_a and n >= 2:
 						shot_a = true
 						var y0 := yaw_t
-						hud._move(7, bc + Vector2(-40, -25) * hud.size.y / 540.0, Vector2.ZERO)
+						_drag(bc + Vector2(-40, -25) * hud.size.y / 540.0)
 						await get_tree().create_timer(0.5).timeout
 						print("B3D AIM stick turned yaw by ", yaw_t - y0, " aim_k=", aim_k, " fov=", cam.fov)
 						await _snap("aim_stick", save)
-						hud._move(7, bc, Vector2.ZERO)
+						_drag(bc)
 						_demo_aim(want)
 						await get_tree().create_timer(0.3).timeout
 						await _snap("aim", save)
 					else:
 						await get_tree().create_timer(0.35).timeout
 						_demo_aim(want)
-					hud._up(7)
+					_touch(bc, false)
+					await get_tree().process_frame
 			if arrows.size() > 0 and not zones_hit.has("flight"):
 				zones_hit["flight"] = true
 				_snap("arrow", save)
