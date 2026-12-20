@@ -6,12 +6,18 @@ var host
 var stick_c := Vector2.ZERO
 var knob := Vector2.ZERO
 var font: Font
+var art := {}           # name -> Texture2D
 var touched := false   # a real finger was seen: ignore every mouse event from then on
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres")
+	# Yahya's Gemini art (Dec 20); anything not drawn yet falls back to plain shapes
+	for nm in ["attack", "heavy", "guard", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate"]:
+		var path := "res://assets/art/b3d/%s.png" % nm
+		if ResourceLoader.exists(path):
+			art[nm] = load(path)
 	resized.connect(queue_redraw)
 
 func _r() -> float:
@@ -41,7 +47,7 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x * 0.5 - 170 * s, size.y * 0.62, 150 * s, 50 * s)
 	if host.over != "" and host.over_t > 1.6:
 		return Rect2(size.x * 0.5 + 20 * s, size.y * 0.62, 150 * s, 50 * s)
-	return Rect2(size.x - 118 * s, 16 * s, 100 * s, 40 * s)   # EXIT
+	return Rect2(size.x - 58 * s, 8 * s, 48 * s, 48 * s) if art.has("exit") else Rect2(size.x - 118 * s, 16 * s, 100 * s, 40 * s)   # EXIT
 
 func _round(i: int, p: Vector2) -> bool:
 	var r := _btn(i)
@@ -124,13 +130,20 @@ func _draw() -> void:
 		return
 	var c := _stick_pos()
 	var r := _r()
-	draw_circle(c, r, Color(0.16, 0.09, 0.03, 0.45))
-	draw_arc(c, r, 0, TAU, 48, Color("#e8c877"), 3.0, true)
+	if art.has("stick_base"):
+		draw_texture_rect(art["stick_base"], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, 0.9))
+	else:
+		draw_circle(c, r, Color(0.16, 0.09, 0.03, 0.45))
+		draw_arc(c, r, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 	draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
 	draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
 	for it in [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
 		var b: Rect2 = _btn(it[0])
+		var an: String = String(it[1]).to_lower()
+		if art.has(an):
+			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE)
+			continue
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 		_label(it[1], b, it[2])
@@ -138,13 +151,21 @@ func _draw() -> void:
 	if host.hero.style == "bow" and host.over == "":
 		var cc := size * 0.5
 		var cr := 9.0 * s
-		draw_arc(cc, cr, 0, TAU, 24, Color(0, 0, 0, 0.55), 4.0 * s, true)
-		draw_arc(cc, cr, 0, TAU, 24, Color("#fff3d0"), 2.0 * s, true)
-		draw_circle(cc, 2.0 * s, Color("#fff3d0"))
+		if art.has("crosshair"):
+			draw_texture_rect(art["crosshair"], Rect2(cc - Vector2.ONE * 24.0 * s, Vector2.ONE * 48.0 * s), false)
+		else:
+			draw_arc(cc, cr, 0, TAU, 24, Color(0, 0, 0, 0.55), 4.0 * s, true)
+			draw_arc(cc, cr, 0, TAU, 24, Color("#fff3d0"), 2.0 * s, true)
+			draw_circle(cc, 2.0 * s, Color("#fff3d0"))
 	# health: the commander on the left, the opponent on the right
 	var bw := size.x * 0.3
-	_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
-	_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
+	if art.has("hp_frame"):
+		bw = size.x * 0.33
+		_bar_art(Vector2(10 * s, 6 * s), bw, host.hero, false)
+		_bar_art(Vector2(size.x - bw - 66 * s, 6 * s), bw, host.foe, true)
+	else:
+		_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
+		_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
 	for p in pops:
 		var k: float = p["t"] / 0.9
 		var at := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * (0.42 - 0.12 * k))
@@ -166,9 +187,40 @@ func _draw() -> void:
 			_label(it[1], rb, 18)
 	else:
 		var x := _btn(EXIT)
-		draw_rect(x, Color(0.16, 0.09, 0.03, 0.6))
-		draw_rect(x, Color("#e8c877"), false, 2.0)
-		_label("EXIT", x, 16)
+		if art.has("exit"):
+			draw_texture_rect(art["exit"], x, false)
+		else:
+			draw_rect(x, Color(0.16, 0.09, 0.03, 0.6))
+			draw_rect(x, Color("#e8c877"), false, 2.0)
+			_label("EXIT", x, 16)
+
+## Health in Yahya's frame: the fill sits in the frame's slot (measured on the picture),
+## the name on its plate under it. The opponent's is the same picture mirrored.
+const HP_SLOT := Rect2(119.0 / 861.0, 41.0 / 120.0, 686.0 / 861.0, 44.0 / 120.0)
+
+func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
+	var s := size.y / 540.0
+	var frame: Texture2D = art["hp_frame"]
+	var h := w * frame.get_height() / float(frame.get_width())
+	var k: float = clampf(f.hp / Fighter3D.MAX_HP, 0.0, 1.0)
+	var fill: Texture2D = art.get("hp_fill" if k > 0.5 else ("hp_fill_mid" if k > 0.25 else "hp_fill_low"), art.get("hp_fill"))
+	# drawn as if it were the left one; the right one is flipped around its middle
+	draw_set_transform(Vector2(at.x + w, at.y) if right else at, 0.0, Vector2(-1, 1) if right else Vector2.ONE)
+	draw_texture_rect(frame, Rect2(0, 0, w, h), false)
+	var slot := Rect2(HP_SLOT.position.x * w, HP_SLOT.position.y * h, HP_SLOT.size.x * w, HP_SLOT.size.y * h)
+	if fill != null and k > 0.0:
+		draw_texture_rect_region(fill, Rect2(slot.position, Vector2(slot.size.x * k, slot.size.y)), Rect2(0, 0, fill.get_width() * k, fill.get_height()))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var nm: String = f.name().to_upper()
+	var fs := int(12 * s)
+	var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var pw := maxf(w * 0.42, tw + 44 * s)
+	var ph := pw * 80.0 / 581.0
+	var px := at.x + w * 0.16 if not right else at.x + w * 0.84 - pw
+	var plate := Rect2(px, at.y + h * 0.80, pw, ph)
+	if art.has("name_plate"):
+		draw_texture_rect(art["name_plate"], plate, false)
+	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _bar(at: Vector2, w: float, f, right: bool) -> void:
 	var s := size.y / 540.0
