@@ -32,6 +32,9 @@ const HEAVY := 2
 const GUARD := 3
 const AGAIN := 4
 var guard_id := -99
+var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
+var aim_btn := ATTACK
+var aim_vec := Vector2.ZERO
 var pops: Array = []   # floating damage numbers: {"t", "txt", "foe", "col"}
 
 func _btn(i: int) -> Rect2:
@@ -64,6 +67,18 @@ func _process(dt: float) -> void:
 	for p in pops:
 		p["t"] += dt
 	pops = pops.filter(func(p): return p["t"] < 0.9)
+	if aim_id != -99:
+		if host.over != "" or not host.hero.alive():
+			_aim_end(false)
+		else:
+			host.aim_turn(aim_vec, dt)
+
+func _aim_end(loose: bool) -> void:
+	aim_id = -99
+	aim_vec = Vector2.ZERO
+	host.aiming = false
+	if loose:
+		host.act("strike" if aim_btn == ATTACK else "heavy")
 
 func _down(id: int, p: Vector2) -> void:
 	if _btn(EXIT).has_point(p):
@@ -73,12 +88,19 @@ func _down(id: int, p: Vector2) -> void:
 		if host.over_t > 1.6 and _btn(AGAIN).has_point(p):
 			host.restart()
 		return
-	if _round(ATTACK, p):
-		host.act("strike")
-		return
-	if _round(HEAVY, p):
-		host.act("heavy")
-		return
+	for b in [ATTACK, HEAVY]:
+		if _round(b, p):
+			if host.hero.style == "bow":
+				# an archer holds the button: it becomes his aim stick, the camera comes
+				# closer, and letting go looses the arrow
+				if aim_id == -99 and host.hero.can_act():
+					aim_id = id
+					aim_btn = b
+					aim_vec = Vector2.ZERO
+					host.aiming = true
+			else:
+				host.act("strike" if b == ATTACK else "heavy")
+			return
 	if _round(GUARD, p):
 		guard_id = id
 		host.set_guard(true)
@@ -90,6 +112,10 @@ func _down(id: int, p: Vector2) -> void:
 		host.look_id = id
 
 func _move(id: int, p: Vector2, rel: Vector2) -> void:
+	if id == aim_id:
+		var bc := _btn(aim_btn).get_center()
+		aim_vec = ((p - bc) / (_btn(ATTACK).size.x * 0.75)).limit_length(1.0)
+		return
 	if id == host.stick_id:
 		var d := (p - _stick_pos()) / _r()
 		knob = d.limit_length(1.0)
@@ -99,6 +125,9 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 		host.turn_cam(rel * 540.0 / size.y)
 
 func _up(id: int) -> void:
+	if id == aim_id:
+		_aim_end(true)
+		return
 	if id == guard_id:
 		guard_id = -99
 		host.set_guard(false)
@@ -145,9 +174,19 @@ func _draw() -> void:
 		draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
 		draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
-	for it in [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
+	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
+	if aim_id != -99:
+		btns.sort_custom(func(x, y): return x[0] != aim_btn and y[0] == aim_btn)   # the held one on top
+	for it in btns:
 		var b: Rect2 = _btn(it[0])
 		var an: String = String(it[1]).to_lower()
+		if aim_id != -99 and it[0] == aim_btn:
+			# held: a ring shows the stick's reach and the button rides under the finger
+			var reach := _btn(ATTACK).size.x * 0.75
+			draw_circle(b.get_center(), reach + b.size.x * 0.3, Color(0.1, 0.05, 0.02, 0.35))
+			draw_arc(b.get_center(), reach + b.size.x * 0.3, 0, TAU, 64, Color("#e8c877cc"), 2.5 * s, true)
+			b.position += aim_vec * reach
+			it[3] = true
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE)
 			continue
