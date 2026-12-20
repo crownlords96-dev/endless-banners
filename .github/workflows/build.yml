@@ -132,6 +132,14 @@ jobs:
           godot --headless --path . --import > ci/web_import.log 2>&1 || true
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee ci/web.log
           ls -la build/web
+          # the 3D Tools alone as their own small page (<site>/studio3d/), so the
+          # 3D Studio opens fast on the iPad without loading the whole game
+          bash tools/make_studio3d.sh "$RUNNER_TEMP/studio3d_src"
+          mkdir -p build/web/studio3d
+          godot --headless --path "$RUNNER_TEMP/studio3d_src" --import > ci/studio3d_import.log 2>&1 || true
+          godot --headless --path "$RUNNER_TEMP/studio3d_src" --export-release "Web" "$PWD/build/web/studio3d/index.html" 2>&1 | tee ci/studio3d.log
+          ls -la build/web/studio3d
+          test -f build/web/studio3d/index.html
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
