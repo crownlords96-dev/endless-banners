@@ -534,6 +534,11 @@ func demo_shots(save: bool) -> void:
 			stick_vec = Vector2(0, -1) if to.length() > 2.0 else Vector2.ZERO
 			# against an archer he walks in behind his guard half of the time
 			set_guard(foe.style == "bow" and to.length() > 2.3 and int(t / 1.2) % 2 == 0)
+			if hero.guard and not seen_zones.has("guard_shot") and t > 1.2:
+				seen_zones["guard_shot"] = 1
+				yaw_t += 2.4   # look at him from the front side
+				await get_tree().create_timer(0.7).timeout
+				await _snap("guard", save)
 			if to.length() <= 2.3:
 				hero.face_to(foe.holder.position, 0.2)
 				if hero.energy >= Fighter3D.SKILL_COST and hero.can_act():

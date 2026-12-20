@@ -24,9 +24,11 @@ const BUILTIN := {
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
 	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
 	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
-		"map": {"idle": "idle", "walk": "walk", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1"},
+		"map": {"idle": "idle", "walk": "walk", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "hit2"},
 		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
-		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35}},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			# Mixamo's "Block" lifts the shield and lowers it again: the guard stops at the top
+			"guard": {"hold": 0.45, "speed": 1.7}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]}}},
 }
 
@@ -451,6 +453,11 @@ static func events_in(holder: Node3D, slot: String, p0: float, p1: float) -> Arr
 		if t > p0 and t <= p1:
 			out.append(e)
 	return out
+
+## Where a clip stops and waits (0..1), or -1: a guard made of a one-shot block move.
+static func hold_of(holder: Node3D, slot: String) -> float:
+	var d: Dictionary = holder.get_meta("def", {})
+	return float(d.get("anims", {}).get(slot, {}).get("hold", -1.0))
 
 static func speed_of(holder: Node3D, slot: String) -> float:
 	var d: Dictionary = holder.get_meta("def", {})

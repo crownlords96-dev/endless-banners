@@ -122,7 +122,11 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true) -> void:
 	holder.position += dir * speed * k * dt
 	if turn:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
-	play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
+	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
+	if guard and anim != null and anim.has_animation("guard"):
+		play("guard")
+	else:
+		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
@@ -131,6 +135,12 @@ func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 
 func tick(dt: float) -> void:
 	_events()
+	# a clip with a "hold" point (the guard) stops there until another move starts
+	var hs := slot(cur)
+	if hs != "" and anim.current_animation == hs and anim.is_playing():
+		var hold := Char3D.hold_of(holder, hs)
+		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
+			anim.pause()
 	steady = maxf(0.0, steady - dt)
 	if busy > 0.0:
 		busy -= dt
