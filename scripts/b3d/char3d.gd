@@ -24,6 +24,26 @@ const BUILTIN := {
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
 }
 
+## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
+## char.json also keeps:
+##   "attach": {"weapon": {"file": "attach_weapon.glb", "size": 1.0, "pos": [x,y,z], "rot": [x,y,z]}, "shield": {...}}
+##   "zones":  {"head": {"r": 0.17, "up": 0.08, "fwd": 0.0}, "chest": {...}, "legs": {...}}
+##   anims[slot]["events"]: [{"t": 0.4, "kind": "sound", "name": "swing"}]
+const ATTACH := {"weapon": "RightHand", "shield": "LeftForeArm"}
+const ATTACH_HINT := {"weapon": "held in the right hand", "shield": "strapped to the left forearm"}
+const ZONES := ["head", "chest", "legs"]
+const ZONE_BONES := {
+	"head": ["Head"],
+	"chest": ["Spine2", "Spine"],
+	"legs": ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot"]}
+const ZONE_DEF := {
+	"head": {"r": 0.17, "up": 0.09, "fwd": 0.0},
+	"chest": {"r": 0.27, "up": 0.0, "fwd": 0.0},
+	"legs": {"r": 0.16, "up": 0.0, "fwd": 0.0}}
+const ZONE_COL := {"head": Color(1, 0.25, 0.2, 0.38), "chest": Color(1, 0.8, 0.15, 0.3), "legs": Color(0.25, 0.6, 1, 0.33)}
+const ATTACKS := ["strike", "heavy", "skill1", "skill2", "skill3"]
+const EVENT_KINDS := ["sound", "step"]
+
 static func _text(path: String) -> String:
 	if EditIO.has_override(path):
 		return FileAccess.get_file_as_string(EditIO.override_path(path))
@@ -225,7 +245,146 @@ static func build(id: String) -> Node3D:
 		var k := float(d.get("height", 2.2)) / box.size.y
 		model.scale *= k
 		model.position = model.position * k - Vector3(0, box.position.y * k, 0)
+	if skel != null:
+		holder.set_meta("skel", skel)
+		_attach_all(holder, d, id, skel)
 	return holder
+
+## The transform from a node up to (not including) the holder.
+static func _chain(n: Node, holder: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while n != null and n != holder:
+		if n is Node3D:
+			xf = n.transform * xf
+		n = n.get_parent()
+	return xf
+
+## The first bone whose name ends with this (Mixamo names: mixamorig_RightHand ...).
+static func bone(skel: Skeleton3D, suffix: String) -> int:
+	for i in skel.get_bone_count():
+		if skel.get_bone_name(i).ends_with(suffix):
+			return i
+	return -1
+
+## Weapon in the right hand, shield on the left forearm: each its own model file, sized
+## in metres and nudged into the grip by "pos" (metres) and "rot" (degrees).
+static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleton3D) -> void:
+	var ks := _chain(skel, holder).basis.get_scale().y
+	if ks < 0.000001:
+		return
+	for slot in ATTACH:
+		var at: Dictionary = d.get("attach", {}).get(slot, {})
+		var f := String(at.get("file", ""))
+		if f == "":
+			continue
+		var bi := bone(skel, ATTACH[slot])
+		if bi < 0:
+			continue
+		var item := scene_from(DIR + id + "/" + f)
+		if item == null:
+			continue
+		var ba := BoneAttachment3D.new()
+		ba.name = "Attach_" + slot
+		skel.add_child(ba)
+		ba.bone_name = skel.get_bone_name(bi)
+		var pivot := Node3D.new()
+		ba.add_child(pivot)
+		pivot.add_child(item)
+		var box := AABB()
+		var first := true
+		for mi in item.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null:
+				continue
+			var b: AABB = _chain(mi, pivot) * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		var longest := maxf(box.size.x, maxf(box.size.y, box.size.z)) if not first else 1.0
+		var sc := float(at.get("size", 1.0)) / maxf(0.000001, longest)
+		# the model's own middle sits on the bone, then "pos" moves it into the grip
+		item.position -= box.get_center()
+		pivot.scale = Vector3.ONE * (sc / ks)
+		pivot.position = _v3(at.get("pos", [0, 0, 0])) / ks
+		pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
+		pivot.set_meta("ks", ks)
+		pivot.set_meta("longest", longest)
+		holder.set_meta("attach_" + slot, pivot)
+
+## Size / place / turn of a held thing, without building the character again.
+static func place_attach(holder: Node3D, slot: String, at: Dictionary) -> void:
+	if not holder.has_meta("attach_" + slot):
+		return
+	var pivot: Node3D = holder.get_meta("attach_" + slot)
+	var ks: float = pivot.get_meta("ks")
+	pivot.scale = Vector3.ONE * (float(at.get("size", 1.0)) / maxf(0.000001, pivot.get_meta("longest")) / ks)
+	pivot.position = _v3(at.get("pos", [0, 0, 0])) / ks
+	pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
+
+static func _v3(a) -> Vector3:
+	if a is Array and a.size() >= 3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return Vector3.ZERO
+
+## A hit zone's numbers: the saved ones, or the defaults for this character's height.
+static func zone_def(d: Dictionary, z: String) -> Dictionary:
+	var k := float(d.get("height", 2.2)) / 1.8
+	var base: Dictionary = ZONE_DEF[z]
+	var out := {"r": base["r"] * k, "up": base["up"] * k, "fwd": base["fwd"] * k}
+	var saved: Dictionary = d.get("zones", {}).get(z, {})
+	for key in saved:
+		out[key] = float(saved[key])
+	return out
+
+## Where the hit zones are right now (the character must be in the scene): balls that
+## follow the bones. [{"zone", "pos", "r"}]
+static func zones(holder: Node3D) -> Array:
+	var out := []
+	if not holder.has_meta("skel") or not holder.is_inside_tree():
+		return out
+	var skel: Skeleton3D = holder.get_meta("skel")
+	var d: Dictionary = holder.get_meta("def", {})
+	var gb := holder.global_basis
+	for z in ZONES:
+		var zd := zone_def(d, z)
+		var off: Vector3 = gb.y.normalized() * zd["up"] + gb.z.normalized() * zd["fwd"]
+		var seen := false
+		for nm in ZONE_BONES[z]:
+			var bi := bone(skel, nm)
+			if bi < 0:
+				continue
+			# the chest is one ball: the first spine bone found
+			if z == "chest" and seen:
+				break
+			seen = true
+			out.append({"zone": z, "pos": skel.global_transform * skel.get_bone_global_pose(bi).origin + off, "r": zd["r"]})
+	return out
+
+## Which zone a straight shot or blade path from a to b touches first ("" = a miss).
+static func zone_hit(holder: Node3D, a: Vector3, b: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for z in zones(holder):
+		var hit := Geometry3D.segment_intersects_sphere(a, b, z["pos"], z["r"])
+		if hit.size() > 0 and a.distance_to(hit[0]) < best_d:
+			best_d = a.distance_to(hit[0])
+			best = z["zone"]
+	return best
+
+## What happens between two moments (0..1) of a slot's animation: the saved events, and
+## {"kind": "hit"} when an attack reaches its hit moment.
+static func events_in(holder: Node3D, slot: String, p0: float, p1: float) -> Array:
+	var out := []
+	var a: Dictionary = holder.get_meta("def", {}).get("anims", {}).get(slot, {})
+	if p1 < p0:   # a looping animation went round
+		return events_in(holder, slot, p0, 1.0001) + events_in(holder, slot, -0.0001, p1)
+	if slot in ATTACKS:
+		var h := float(a.get("hit", 0.5))
+		if h > p0 and h <= p1:
+			out.append({"kind": "hit", "t": h})
+	for e in a.get("events", []):
+		var t := float(e.get("t", 0.0))
+		if t > p0 and t <= p1:
+			out.append(e)
+	return out
 
 static func speed_of(holder: Node3D, slot: String) -> float:
 	var d: Dictionary = holder.get_meta("def", {})

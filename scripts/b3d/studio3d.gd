@@ -5,7 +5,9 @@ extends CanvasLayer
 ##   2. Model file: the rigged model (Mixamo FBX "With Skin", or GLB)
 ##   3. For each slot (idle, walk, strike ...): pick the animation file, press Play
 ##   4. Speed / hit moment of the selected slot, height of the character
-##   5. Save, then "Test in arena"
+##   5. Weapon and shield: their own model files, sized and placed in the hand
+##   6. Hit zones (head / chest / legs) and events (sounds, footsteps) on a frame
+##   7. Save, "Test in arena", "Send to Claude"
 ## Files are stored by Char3D through EditIO (res:// on a computer, the browser copy on
 ## the iPad, which "Send to Claude" uploads).
 
@@ -32,6 +34,18 @@ var l_sel: Label
 var l_model: Label
 var busy_ui := false
 var dragging := false
+var w_frame: HSlider
+var ev_kind: OptionButton
+var ev_name: OptionButton
+var ev_list: VBoxContainer
+var at_sel := "weapon"
+var l_attach: Label
+var at_pick: OptionButton
+var w_at := {}             # "size", "pos0..2", "rot0..2" -> SpinBox
+var zone_sel := "head"
+var w_zone := {}           # "r", "up", "fwd" -> SpinBox
+var zones_on := false
+var balls: Array = []      # the see-through balls that show the hit zones
 
 func _ready() -> void:
 	layer = 121
@@ -134,11 +148,90 @@ func _ready() -> void:
 	w_hit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	w_hit.value_changed.connect(func(v): _set_slot("hit", v); _show_hit(v))
 	r5.add_child(w_hit)
-	col.add_child(_note("5. Finish"))
+	var r5b := HBoxContainer.new()
+	col.add_child(r5b)
+	var fl2 := _lab("Frame", 110)
+	fl2.tooltip_text = "Drag to stop the animation on any frame"
+	r5b.add_child(fl2)
+	w_frame = HSlider.new()
+	w_frame.min_value = 0.0
+	w_frame.max_value = 1.0
+	w_frame.step = 0.01
+	w_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_frame.value_changed.connect(_show_hit)
+	r5b.add_child(w_frame)
+	var r5c := HBoxContainer.new()
+	col.add_child(r5c)
+	ev_kind = OptionButton.new()
+	for k in Char3D.EVENT_KINDS:
+		ev_kind.add_item(k)
+	r5c.add_child(ev_kind)
+	ev_name = OptionButton.new()
+	ev_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var names := []
+	for n in Sfx.streams:
+		names.append(String(n))
+	for n in Sfx.bank:
+		if not String(n) in names:
+			names.append(String(n))
+	names.sort()
+	for n in names:
+		ev_name.add_item(n)
+	r5c.add_child(ev_name)
+	r5c.add_child(_btn("Add at this frame", _add_event))
+	ev_list = VBoxContainer.new()
+	col.add_child(ev_list)
+	col.add_child(_note("5. Weapon and shield (own model file each)"))
+	var r7 := HBoxContainer.new()
+	col.add_child(r7)
+	at_pick = OptionButton.new()
+	var ap := at_pick
+	for k in Char3D.ATTACH:
+		ap.add_item(k)
+	ap.item_selected.connect(func(i): at_sel = Char3D.ATTACH.keys()[i]; _show_attach())
+	r7.add_child(ap)
+	l_attach = Label.new()
+	l_attach.clip_text = true
+	l_attach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_attach.modulate = Color(1, 1, 1, 0.7)
+	r7.add_child(l_attach)
+	r7.add_child(_btn("File...", func(): _pick_file("@" + at_sel)))
+	r7.add_child(_btn("X", func(): _clear_attach()))
+	var r8 := HBoxContainer.new()
+	col.add_child(r8)
+	r8.add_child(_lab("Size (m)", 70))
+	w_at["size"] = _spin(r8, 0.1, 4.0, 0.05, 1.0, _attach_changed)
+	for grp in [["pos", "Move (m)", -1.0, 1.0, 0.01], ["rot", "Turn (deg)", -180.0, 180.0, 5.0]]:
+		var rr := HBoxContainer.new()
+		col.add_child(rr)
+		rr.add_child(_lab(grp[1], 70))
+		for i in 3:
+			w_at["%s%d" % [grp[0], i]] = _spin(rr, grp[2], grp[3], grp[4], 0.0, _attach_changed)
+	col.add_child(_note("6. Hit zones (balls that follow the body)"))
+	var r9 := HBoxContainer.new()
+	col.add_child(r9)
+	var cb := CheckBox.new()
+	cb.text = "Show"
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.toggled.connect(func(on): zones_on = on)
+	r9.add_child(cb)
+	var zp := OptionButton.new()
+	for z in Char3D.ZONES:
+		zp.add_item(z)
+	zp.item_selected.connect(func(i): zone_sel = Char3D.ZONES[i]; _show_zone())
+	r9.add_child(zp)
+	r9.add_child(_btn("Default", _zone_default))
+	var r10 := HBoxContainer.new()
+	col.add_child(r10)
+	for zk in [["r", "Size", 0.03, 1.0], ["up", "Up", -0.6, 0.6], ["fwd", "Front", -0.6, 0.6]]:
+		r10.add_child(_lab(zk[1], 34))
+		w_zone[zk[0]] = _spin(r10, zk[2], zk[3], 0.01, 0.2, _zone_changed)
+	col.add_child(_note("7. Finish"))
 	var r6 := HBoxContainer.new()
 	col.add_child(r6)
 	r6.add_child(_btn("Save", save))
 	r6.add_child(_btn("Test in arena", _test))
+	r6.add_child(_btn("Send to Claude", _send))
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.modulate = Color("#ffe9a8")
@@ -174,6 +267,17 @@ func _lab(t: String, w: float) -> Label:
 	l.custom_minimum_size.x = w
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	return l
+
+func _spin(into: Control, lo: float, hi: float, step: float, v: float, cb: Callable) -> SpinBox:
+	var sb := SpinBox.new()
+	sb.min_value = lo
+	sb.max_value = hi
+	sb.step = step
+	sb.value = v
+	sb.custom_minimum_size.x = 84
+	sb.value_changed.connect(func(_x): if not busy_ui: cb.call())
+	into.add_child(sb)
+	return sb
 
 func _note(t: String) -> Label:
 	var l := Label.new()
@@ -242,6 +346,10 @@ func open_char(id: String) -> void:
 	d = Char3D.def(id)
 	if not d.has("anims"):
 		d["anims"] = {}
+	if not d.has("attach"):
+		d["attach"] = {}
+	if not d.has("zones"):
+		d["zones"] = {}
 	busy_ui = true
 	w_height.value = float(d.get("height", 2.2))
 	busy_ui = false
@@ -292,7 +400,7 @@ func _pick_file(slot: String) -> void:
 	fd.access = 2      # the whole device
 	fd.filters = PackedStringArray(FILTERS)
 	fd.use_native_dialog = true
-	fd.title = "Model file" if slot == "" else "Animation for " + slot
+	fd.title = "Model file" if slot == "" else ("Model of the " + slot.substr(1) if slot.begins_with("@") else "Animation for " + slot)
 	add_child(fd)
 	fd.file_selected.connect(func(p): take_file(slot, p))
 	fd.popup_centered(Vector2i(760, 460))
@@ -309,7 +417,7 @@ func take_file(slot: String, path: String) -> void:
 	if bytes.is_empty():
 		say("Could not read that file.")
 		return
-	var nm := ("model." if slot == "" else "anim_%s." % slot) + ext
+	var nm := ("model." if slot == "" else ("attach_%s." % slot.substr(1) if slot.begins_with("@") else "anim_%s." % slot)) + ext
 	var dst := Char3D.DIR + String(d["id"]) + "/" + nm
 	Char3D.ensure_dir(String(d["id"]))
 	if not EditIO.save_bytes(dst, bytes):
@@ -330,6 +438,21 @@ func take_file(slot: String, path: String) -> void:
 			return
 		d["model"] = nm
 		say("Model set (%d KB). Now add the animations." % (bytes.size() / 1024))
+	elif slot.begins_with("@"):
+		if not has_mesh:
+			say("This file has no model in it.")
+			return
+		if String(d.get("model", "")) == "":
+			say("Pick the character's model file first.")
+			return
+		var cur_at: Dictionary = d["attach"].get(slot.substr(1), {})
+		cur_at["file"] = nm
+		if not cur_at.has("size"): cur_at["size"] = 1.0 if slot == "@weapon" else 0.8
+		if not cur_at.has("pos"): cur_at["pos"] = [0.0, 0.0, 0.0]
+		if not cur_at.has("rot"): cur_at["rot"] = [0.0, 0.0, 0.0]
+		d["attach"][slot.substr(1)] = cur_at
+		at_sel = slot.substr(1)
+		say("The %s is %s. Use Size / Move / Turn to fit it." % [at_sel, Char3D.ATTACH_HINT[at_sel]])
 	else:
 		if not has_anim:
 			say("This file has no animation in it.")
@@ -358,8 +481,12 @@ func _rebuild() -> void:
 		holder.queue_free()
 	holder = Char3D.build(String(d["id"])) if d.has("builtin") else _build_live()
 	holder.rotation.y = spin
+	# the open definition is the live one: zone and event changes show at once
+	holder.set_meta("def", d)
 	world.add_child(holder)
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
+	_show_attach()
+	_show_zone()
 	l_model.text = String(d.get("builtin", d.get("model", "-"))).get_file() if (d.has("builtin") or String(d.get("model", "")) != "") else "- none yet -"
 	for slot in rows:
 		var has := anim != null and anim.has_animation(slot)
@@ -385,6 +512,7 @@ func select(slot: String) -> void:
 	busy_ui = false
 	var has := anim != null and anim.has_animation(slot)
 	l_sel.text = "%s  -  %s%s" % [slot, Char3D.SLOT_HINT[slot], "" if has else "   (no file yet)"]
+	_show_events()
 	if has:
 		anim.speed_scale = float(a.get("speed", 1.0))
 		anim.play(slot, 0.15)
@@ -405,7 +533,129 @@ func _show_hit(v: float) -> void:
 	anim.seek(anim.get_animation(sel).length * v, true)
 	anim.pause()
 
+# ---------------- events ----------------
+func _add_event() -> void:
+	if _locked():
+		return
+	if not d["anims"].has(sel):
+		say("Add the animation file of \"%s\" first." % sel)
+		return
+	var evs: Array = d["anims"][sel].get("events", [])
+	evs.append({"t": snappedf(w_frame.value, 0.01), "kind": Char3D.EVENT_KINDS[ev_kind.selected], "name": ev_name.get_item_text(ev_name.selected)})
+	evs.sort_custom(func(a, b): return float(a["t"]) < float(b["t"]))
+	d["anims"][sel]["events"] = evs
+	_show_events()
+	say("Event added on frame %d%% of \"%s\"." % [int(w_frame.value * 100.0), sel])
+
+func _show_events() -> void:
+	for c in ev_list.get_children():
+		c.queue_free()
+	var evs: Array = d.get("anims", {}).get(sel, {}).get("events", [])
+	for i in evs.size():
+		var e: Dictionary = evs[i]
+		var row := HBoxContainer.new()
+		ev_list.add_child(row)
+		var l := Label.new()
+		l.text = "%3d%%   %s   %s" % [int(float(e["t"]) * 100.0), e["kind"], e["name"]]
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		row.add_child(_btn("Hear", func(): Sfx.play(String(e["name"]))))
+		row.add_child(_btn("X", func():
+			if _locked():
+				return
+			evs.remove_at(i)
+			_show_events()))
+
+# ---------------- weapon and shield ----------------
+func _show_attach() -> void:
+	var at: Dictionary = d.get("attach", {}).get(at_sel, {})
+	var f := String(at.get("file", ""))
+	at_pick.select(Char3D.ATTACH.keys().find(at_sel))
+	l_attach.text = f if f != "" else "- none (%s) -" % Char3D.ATTACH_HINT[at_sel]
+	busy_ui = true
+	w_at["size"].value = float(at.get("size", 1.0))
+	var pos: Array = at.get("pos", [0, 0, 0])
+	var rot: Array = at.get("rot", [0, 0, 0])
+	for i in 3:
+		w_at["pos%d" % i].value = float(pos[i])
+		w_at["rot%d" % i].value = float(rot[i])
+	busy_ui = false
+
+func _attach_changed() -> void:
+	if d.has("builtin") or not d["attach"].has(at_sel):
+		return
+	var at: Dictionary = d["attach"][at_sel]
+	at["size"] = w_at["size"].value
+	at["pos"] = [w_at["pos0"].value, w_at["pos1"].value, w_at["pos2"].value]
+	at["rot"] = [w_at["rot0"].value, w_at["rot1"].value, w_at["rot2"].value]
+	if holder != null:
+		Char3D.place_attach(holder, at_sel, at)
+
+func _clear_attach() -> void:
+	if _locked() or not d["attach"].has(at_sel):
+		return
+	d["attach"].erase(at_sel)
+	Char3D.save_def(d)
+	_rebuild()
+
+# ---------------- hit zones ----------------
+func _show_zone() -> void:
+	var zd := Char3D.zone_def(d, zone_sel)
+	busy_ui = true
+	for k in w_zone:
+		w_zone[k].value = float(zd[k])
+	busy_ui = false
+
+func _zone_changed() -> void:
+	if d.has("builtin"):
+		return
+	d["zones"][zone_sel] = {"r": w_zone["r"].value, "up": w_zone["up"].value, "fwd": w_zone["fwd"].value}
+
+func _zone_default() -> void:
+	if _locked():
+		return
+	d["zones"].erase(zone_sel)
+	_show_zone()
+
+func _draw_zones() -> void:
+	var zs := Char3D.zones(holder) if zones_on and holder != null else []
+	while balls.size() < zs.size():
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 20
+		sm.rings = 10
+		mi.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.no_depth_test = true
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(mi)
+		balls.append(mi)
+	for i in balls.size():
+		var b: MeshInstance3D = balls[i]
+		b.visible = i < zs.size()
+		if b.visible:
+			b.global_position = zs[i]["pos"]
+			b.scale = Vector3.ONE * float(zs[i]["r"])
+			var c: Color = Char3D.ZONE_COL[zs[i]["zone"]]
+			if zs[i]["zone"] == zone_sel:
+				c.a += 0.22
+			b.material_override.albedo_color = c
+
+func _send() -> void:
+	if not d.has("builtin"):
+		Char3D.save_def(d)
+	if EditIO.web():
+		WebTools.open_send()
+	else:
+		say("Saved in the game folder on this computer. \"Send to Claude\" works in the browser version (iPad); on the computer tell Claude and the files are picked up from here.")
+
 func _process(_dt: float) -> void:
+	_draw_zones()
 	# a one-shot animation plays again after a short rest, so it can be watched
 	if anim != null and not anim.is_playing() and anim.has_animation(sel) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		if anim.get_animation(sel).loop_mode == Animation.LOOP_NONE and anim.current_animation_position >= anim.get_animation(sel).length - 0.01:
@@ -447,6 +697,25 @@ func demo(dir: String, shot: bool) -> void:
 	w_hit.value = 0.7
 	await get_tree().create_timer(0.3).timeout
 	await _snap("studio_hit_moment", shot)
+	if FileAccess.file_exists(dir + "/sword.glb"):
+		take_file("@weapon", dir + "/sword.glb")
+		w_at["rot0"].value = 90.0
+		w_at["pos1"].value = 0.08
+		take_file("@shield", dir + "/shield.glb")
+		select("idle")
+		zones_on = true
+		w_frame.value = 0.3
+		ev_kind.select(0)
+		_add_event()
+		spin = 0.9
+		holder.rotation.y = spin
+		await get_tree().create_timer(0.4).timeout
+		await _snap("studio_attach_zones", shot)
+		for sc in find_children("*", "ScrollContainer", true, false):
+			sc.scroll_vertical = 100000
+		await get_tree().create_timer(0.2).timeout
+		await _snap("studio_form_bottom", shot)
+		print("ZONES ", Char3D.zones(holder).size(), " attach=", holder.has_meta("attach_weapon"), holder.has_meta("attach_shield"))
 	save()
 	print("STUDIO OK slots=", anim.get_animation_list() if anim != null else [], " def=", JSON.stringify(d))
 	_test()
