@@ -113,6 +113,12 @@ func _ready() -> void:
 	_b3d_button()
 	if "--battle3d" in args:
 		open_battle3d().demo_shots.call_deferred("shot" in args)
+	elif "--studio3d" in args:
+		var sdir := ""
+		for a in args:
+			if a.begins_with("dir="):
+				sdir = a.substr(4)
+		open_studio3d().demo.call_deferred(sdir, "shot" in args)
 	elif "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
 	elif "--toast-shots" in args:
@@ -205,33 +211,63 @@ func _ready() -> void:
 		add_child(load("res://scripts/intro.gd").new())
 
 ## True when the game was started by a test or screenshot flag (anything but --no-intro).
-# ---- 3D battle test (phase 0 of the 3D remake, Yahya Dec 20) ----
+# ---- 3D remake (Yahya Dec 20): test arena + 3D Studio, opened from two small buttons ----
 var b3d: Node = null
-var b3d_btn: Button = null
+var studio3d: Node = null
+var b3d_btn: Control = null
 
-## Small "3D TEST" button over the title and the lobby; it opens scripts/b3d/battle3d.gd.
+## "3D TEST" and "3D STUDIO" over the title and the lobby.
 func _b3d_button() -> void:
 	var cl := CanvasLayer.new()
 	cl.layer = 60
 	add_child(cl)
-	b3d_btn = Button.new()
-	b3d_btn.text = "3D TEST"
-	b3d_btn.focus_mode = Control.FOCUS_NONE
-	b3d_btn.add_theme_font_size_override("font_size", 13)
-	b3d_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	b3d_btn.position.y = 4
-	b3d_btn.pressed.connect(open_battle3d)
-	cl.add_child(b3d_btn)
-	b3d_btn.visible = view in ["title", "hub"]
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.position.y = 4
+	cl.add_child(row)
+	for pair in [["3D TEST", func(): open_battle3d()], ["3D STUDIO", func(): open_studio3d()]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(pair[1])
+		row.add_child(b)
+	b3d_btn = row
+	_b3d_show()
 
-func open_battle3d() -> Node:
+func _b3d_show() -> void:
+	if b3d_btn != null:
+		var open := (b3d != null and is_instance_valid(b3d)) or (studio3d != null and is_instance_valid(studio3d))
+		b3d_btn.visible = view in ["title", "hub"] and not open
+
+func open_battle3d(id := "attila") -> Node:
 	if b3d != null and is_instance_valid(b3d):
 		return b3d
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = id
 	add_child(b3d)
-	b3d_btn.visible = false
-	b3d.closed.connect(func(): b3d_btn.visible = view in ["title", "hub"])
+	b3d.closed.connect(func():
+		b3d = null
+		if studio3d != null and is_instance_valid(studio3d):
+			studio3d.visible = true
+		_b3d_show())
+	_b3d_show()
 	return b3d
+
+func open_studio3d() -> Node:
+	if studio3d != null and is_instance_valid(studio3d):
+		return studio3d
+	studio3d = load("res://scripts/b3d/studio3d.gd").new()
+	add_child(studio3d)
+	studio3d.test_requested.connect(func(id):
+		studio3d.visible = false
+		open_battle3d(id))
+	studio3d.closed.connect(func():
+		studio3d = null
+		_b3d_show())
+	_b3d_show()
+	return studio3d
 
 func _dev_run(args: PackedStringArray) -> bool:
 	for a in args:
@@ -940,8 +976,7 @@ func set_view(v: String) -> void:
 			c.visible = false
 	# Yahya (Dec 15): no more walking in the village, the lobby screen takes its place;
 	# the village map only stays as the moving picture behind the title
-	if b3d_btn != null:
-		b3d_btn.visible = v in ["title", "hub"] and (b3d == null or not is_instance_valid(b3d))
+	_b3d_show()
 	hub.active = false
 	hub.demo = v == "title"
 	hub.visible = v == "title"
