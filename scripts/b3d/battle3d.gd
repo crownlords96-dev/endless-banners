@@ -29,6 +29,13 @@ var piv := Vector3.ZERO
 var stick_id := -99
 var stick_vec := Vector2.ZERO
 var look_id := -99
+var aiming := false        # an archer holds SHOOT: the camera comes closer, the button is his aim stick
+var aim_k := 0.0           # 0 normal view .. 1 fully zoomed in
+const FOV := 58.0
+const AIM_FOV := 40.0      # narrower lens while aiming
+const AIM_SIDE := 1.05     # camera to the right of the shoulder while aiming (CAM_OFF.x normally)
+const AIM_BACK := 2.1      # camera distance behind the shoulder while aiming (CAM_OFF.z normally)
+const AIM_TURN := Vector2(1.9, 1.3)   # rad/s at full stick: sideways, up/down
 var hud: Control
 var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
@@ -384,7 +391,10 @@ func _process(dt: float) -> void:
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, SPEED)
 	# an archer aims with the camera: while he draws he faces where it looks
-	if hero.style == "bow" and hero.state == "attack":
+	if over != "" or not hero.alive():
+		aiming = false
+	aim_k = move_toward(aim_k, 1.0 if aiming else 0.0, dt * 5.0)
+	if hero.style == "bow" and (hero.state == "attack" or aiming):
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
 	_ai(dt)
@@ -409,16 +419,29 @@ func _place_cam(k: float) -> void:
 	piv = piv.lerp(hero.holder.position, k)
 	var pivot := piv + Vector3(0, 1.75, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
-	var want := pivot + b * CAM_OFF
+	var ak := smoothstep(0.0, 1.0, aim_k)
+	cam.fov = lerpf(FOV, AIM_FOV, ak)
+	var side := lerpf(CAM_OFF.x, AIM_SIDE, ak)   # further over the shoulder, so he does not hide the target
+	var want := pivot + b * Vector3(side, CAM_OFF.y, lerpf(CAM_OFF.z, AIM_BACK, ak))
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
-	cam.look_at(pivot + b * Vector3(CAM_OFF.x, 0, -6.0), Vector3.UP)
+	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
 
 func turn_cam(rel: Vector2) -> void:
 	yaw_t -= rel.x * 0.0052
 	pitch_t = clampf(pitch_t + rel.y * 0.004, -0.15, 0.7)
+
+## The aim stick (SHOOT held by an archer): v is the stick, -1..1 each way. Small pushes
+## turn slowly so a head can be picked, a full push sweeps.
+func aim_turn(v: Vector2, dt: float) -> void:
+	var k := v.length()
+	if k < 0.12:
+		return
+	var w := v.normalized() * pow((k - 0.12) / 0.88, 1.6)
+	yaw_t -= w.x * AIM_TURN.x * dt
+	pitch_t = clampf(pitch_t + w.y * AIM_TURN.y * dt, -0.15, 0.7)
 
 func close() -> void:
 	closed.emit()
@@ -442,6 +465,20 @@ func _demo_aim(zone: String) -> bool:
 				return true
 	return false
 
+## Real touch events through the engine, the way a finger sends them.
+func _touch(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = 7
+	e.position = at
+	e.pressed = down
+	Input.parse_input_event(e)
+
+func _drag(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = 7
+	e.position = at
+	Input.parse_input_event(e)
+
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.6).timeout
@@ -456,10 +493,28 @@ func demo_shots(save: bool) -> void:
 				var want: String = ["head", "chest", "legs"][n % 3]
 				if _demo_aim(want):
 					n += 1
-					act("heavy" if n % 4 == 0 else "strike")
+					# the way a player does it: hold the button, steer with it, let go
+					var bt: int = hud.HEAVY if n % 4 == 0 else hud.ATTACK
+					var bc: Vector2 = hud._btn(bt).get_center()
+					bc += Vector2(14, -10)   # a finger never lands on the exact middle
+					_touch(bc, true)
+					await get_tree().process_frame
 					if not shot_a and n >= 2:
 						shot_a = true
-						_snap("aim", save)
+						var y0 := yaw_t
+						_drag(bc + Vector2(-40, -25) * hud.size.y / 540.0)
+						await get_tree().create_timer(0.5).timeout
+						print("B3D AIM stick turned yaw by ", yaw_t - y0, " aim_k=", aim_k, " fov=", cam.fov)
+						await _snap("aim_stick", save)
+						_drag(bc)
+						_demo_aim(want)
+						await get_tree().create_timer(0.3).timeout
+						await _snap("aim", save)
+					else:
+						await get_tree().create_timer(0.35).timeout
+						_demo_aim(want)
+					_touch(bc, false)
+					await get_tree().process_frame
 			if arrows.size() > 0 and not zones_hit.has("flight"):
 				zones_hit["flight"] = true
 				_snap("arrow", save)
