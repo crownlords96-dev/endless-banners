@@ -258,10 +258,19 @@ static func build(id: String) -> Node3D:
 		if slot in LOOPS or slot in ATTACKS:
 			for t in a.get_track_count():
 				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
+					# "up" in the hips' own space is wherever the hips rest above the root:
+					# some files stand along Y, others (merged in Blender) along Z
+					var up := 1
+					if skel != null:
+						var hb := skel.find_bone(a.track_get_path(t).get_concatenated_subnames())
+						if hb >= 0 and skel.get_bone_rest(hb).origin.length() > 0.001:
+							up = skel.get_bone_rest(hb).origin.abs().max_axis_index()
 					var p0: Vector3 = a.track_get_key_value(t, 0)
 					for k in a.track_get_key_count(t):
 						var v: Vector3 = a.track_get_key_value(t, k)
-						a.track_set_key_value(t, k, Vector3(p0.x, v.y, p0.z))
+						var keep := p0
+						keep[up] = v[up]
+						a.track_set_key_value(t, k, keep)
 		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
 		lib.add_animation(slot, a)
 	ap.add_animation_library("", lib)

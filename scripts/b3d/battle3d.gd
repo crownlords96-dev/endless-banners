@@ -22,6 +22,7 @@ const R_STICK := 62.0
 var vp: SubViewport
 var world: Node3D
 var swings := 0
+var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
 var hero: Fighter3D
@@ -48,11 +49,11 @@ const LOCK_RATE := 3.2     # how fast it swings to the opponent
 var look_idle := 9.0
 ## A skill pressed near the opponent goes for him by itself: he turns to him and closes in.
 const SKILL_NEAR := 5.0    # metres: closer than this the skill hunts the opponent
-const SKILL_STOP := 1.7    # he stops closing in at this distance
+const SKILL_STOP := 2.4    # he stops closing in at this distance
 const BLOW_NEAR := 3.6     # the same for a plain or heavy blow, from closer
-const BLOW_STOP := 1.9
+const BLOW_STOP := 2.4
 var skill_hunt := false
-var hunt_stop := 1.7
+var hunt_stop := 2.4
 var hud: Control
 var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
@@ -204,28 +205,33 @@ func restart() -> void:
 	run_lock = false
 	hud.queue_redraw()
 
-## The blade cuts the air: the slash arc in front of the attacker, hit or miss.
+## The blade cuts the air: the slash arc lies in the plane of the sweep, in
+## front of the attacker, hit or miss.
 func _on_swing(who: Fighter3D, move: String) -> void:
 	var big := move != "strike"
 	swings += 1
-	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + who.forward() * (1.25 if big else 1.1), who == foe)
+	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + who.forward() * (1.0 if big else 0.9), who.forward(), "blade", deg_to_rad(-58.0 if big else 32.0))
 
 ## Where a blow shows on the victim: on his body, on the side the blow came from.
 func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> Vector3:
 	var h := float(victim.holder.get_meta("def", {}).get("height", 2.2))
 	var up: float = {"head": 0.9, "legs": 0.28}.get(zone, 0.62)
+	return victim.holder.global_position + Vector3(0, h * up, 0) + _blow_dir(from, victim) * out
+
+func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 	var to := from.holder.global_position - victim.holder.global_position
 	to.y = 0
-	return victim.holder.global_position + Vector3(0, h * up, 0) + to.normalized() * out
+	return to.normalized() if to.length() > 0.01 else Vector3.BACK
 
 func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
 	if blocked:
-		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.75))
+		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
+		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), _blow_dir(from, victim), "plane")
 		if from.style != "bow":
-			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.95), false, 0.8)
+			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), _blow_dir(from, victim), "burst", 0.0, 0.8)
 	else:
-		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.45), false, 1.25 if dmg >= 20.0 else 1.0)
+		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), _blow_dir(from, victim), "burst", 0.0, 1.25 if dmg >= 20.0 else 1.0)
 	if blocked:
 		blocks += 1
 	if victim == hero and not blocked:
@@ -429,9 +435,14 @@ func _keep_apart() -> void:
 	away.y = 0
 	# bodies are solid: never inside each other, whatever move is playing. The one who
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
-	if away.length() < Fighter3D.BODY and hero.alive() and foe.alive():
+	var blow := hero.state == "attack" or foe.state == "attack"
+	var need := Fighter3D.BODY_BLOW if blow and hero.style != "bow" and foe.style != "bow" else Fighter3D.BODY
+	if away.length() < need and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
-		var push := Fighter3D.BODY - away.length()
+		var push := need - away.length()
+		# the extra room for a blow opens quickly but not in one jump
+		if away.length() >= Fighter3D.BODY:
+			push *= 0.3
 		var hk := 0.5
 		if hero.state == "attack" and foe.state != "attack":
 			hk = 0.15
@@ -511,6 +522,9 @@ func _place_cam(k: float) -> void:
 	want = Vector3(flat.x, want.y, flat.y)
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
+	if dev_cam != Vector3.ZERO:
+		cam.position = dev_cam
+		cam.look_at((hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
 
 func _lock_cam(dt: float) -> void:
 	look_idle = 0.0 if look_id != -99 else look_idle + dt
@@ -694,11 +708,13 @@ func demo_hits(_save: bool) -> void:
 
 ## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
 ## video run it with --write-movie.
-func demo_fx(save: bool) -> void:
+func demo_fx(save: bool, view := "") -> void:
 	await get_tree().create_timer(0.8).timeout
+	dev_cam = {"side": Vector3(5.2, 1.7, -0.95), "top": Vector3(0.6, 6.5, -0.9), "front": Vector3(-2.6, 1.9, -6.0)}.get(view, Vector3.ZERO)
 	foe.holder.position = Vector3(0, 0, -2)
 	hero.holder.position = Vector3(0, 0, 0.1)
 	var before := Fx3D.count
+	var gap_min := 9.0
 	ai_off = true
 	for step in [["strike", false], ["heavy", false], ["strike", true], ["heavy", true], ["skill1", false]]:
 		while not hero.can_act() or not foe.can_act():
@@ -716,12 +732,13 @@ func demo_fx(save: bool) -> void:
 		while hero.state == "attack":
 			ai_cd = 999.0
 			await get_tree().process_frame
+			gap_min = minf(gap_min, hero.holder.position.distance_to(foe.holder.position))
 			if not snapped and Fx3D.count > c0 + 1:
 				snapped = true
 				await get_tree().create_timer(0.09).timeout
-				await _snap("fx_%s%s" % [step[0], "_blocked" if step[1] else ""], save)
+				await _snap("fx_%s%s%s" % [step[0], "_blocked" if step[1] else "", "_" + view if view != "" else ""], save)
 		await get_tree().create_timer(0.5).timeout
-	print("B3D FX played=", Fx3D.count - before, " swings=", swings, " hits=", hits, " blocks=", blocks)
+	print("B3D FX played=", Fx3D.count - before, " swings=", swings, " hits=", hits, " blocks=", blocks, " nearest=", snappedf(gap_min, 0.01))
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)

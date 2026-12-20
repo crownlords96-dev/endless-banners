@@ -24,7 +24,7 @@ func _ready() -> void:
 		if "hittest" in args:
 			bt.demo_hits.call_deferred("shot" in args)
 		elif "fxtest" in args:
-			bt.demo_fx.call_deferred("shot" in args)
+			bt.demo_fx.call_deferred("shot" in args, opt.get("view", ""))
 		elif "runtest" in args:
 			bt.demo_run.call_deferred("shot" in args)
 		elif "locktest" in args:
