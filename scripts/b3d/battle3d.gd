@@ -13,6 +13,9 @@ signal closed
 const ARENA_R := 19.0      # wall radius in metres
 const WALK_R := 13.5       # how far from the centre the commander may walk
 const SPEED := 3.4         # walk speed, m/s
+const RUN_SPEED := 6.4     # stick pulled past its ring, forward
+var run := false           # the finger holds the stick past its ring, forward
+var run_lock := false      # running stays on after the finger lets go (the lock above the stick)
 const CAM_OFF := Vector3(0.6, 0.3, 3.2)   # right, up, back from the shoulder pivot
 const R_STICK := 62.0
 
@@ -190,6 +193,8 @@ func restart() -> void:
 	yaw = wrapf(yaw, -PI, PI)
 	look_idle = 9.0
 	skill_hunt = false
+	run = false
+	run_lock = false
 	hud.queue_redraw()
 
 func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
@@ -412,11 +417,20 @@ func _process(dt: float) -> void:
 	# behind the shield he stands his ground: the stick does not move him
 	if hero.guard:
 		mv = Vector2.ZERO
+	var running := false
+	if run_lock and stick_id == -99 and kb.length() <= 0.1 and not hero.guard:
+		mv = Vector2(0, -1)   # locked: he keeps running where the camera looks
+		running = true
+	elif (run or Input.is_key_pressed(KEY_SHIFT)) and mv.y < -0.5:
+		running = true
+	if over != "" or not hero.alive():
+		run_lock = false
+		running = false
 	_lock_cam(dt)
 	_skill_hunt(dt)
 	if hero.alive():
 		# stick up = away from the camera
-		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, SPEED)
+		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
 	# an archer aims with the camera: while he draws he faces where it looks
 	if over != "" or not hero.alive():
 		aiming = false
@@ -574,6 +588,41 @@ func demo_lock(save: bool) -> void:
 			await _snap("skill_hunt", save)
 		await get_tree().create_timer(1.6).timeout
 		print("B3D SKILL far=", far, " hunt_moved=", snappedf(hero.holder.position.distance_to(q0), 0.01), " foe_lost=", snappedf(h0 - foe.hp, 0.1))
+	get_tree().quit()
+
+## dev: -- --battle3d hero=saladin runtest [shot] : stick pulled past its ring = run, slid
+## onto the lock = the run stays on, the stick touched again = walking.
+func demo_run(save: bool) -> void:
+	await get_tree().create_timer(0.8).timeout
+	foe.holder.position = Vector3(11, 0, -11)   # out of the way
+	ai_cd = 99.0
+	var sp: Vector2 = hud._stick_pos()
+	var r: float = hud._r()
+	_touch(sp, true)
+	_drag(sp + Vector2(0, -r * 0.9))
+	var p0 := hero.holder.position
+	await get_tree().create_timer(1.0).timeout
+	print("B3D RUN walk m/s=", snappedf(hero.holder.position.distance_to(p0), 0.01), " run=", run, " clip=", hero.cur)
+	_drag(sp + Vector2(0, -r * 1.7))
+	p0 = hero.holder.position
+	await get_tree().create_timer(0.5).timeout
+	await _snap("run", save)
+	await get_tree().create_timer(0.5).timeout
+	print("B3D RUN run m/s~", snappedf(hero.holder.position.distance_to(p0), 0.01), " run=", run, " clip=", hero.cur)
+	_drag(hud._lock_pos())
+	await get_tree().process_frame
+	_touch(hud._lock_pos(), false)
+	hero.holder.position = Vector3(0, 0, 6)
+	p0 = hero.holder.position
+	await get_tree().create_timer(0.6).timeout
+	await _snap("run_lock", save)
+	print("B3D RUN locked=", run_lock, " moved=", snappedf(hero.holder.position.distance_to(p0), 0.01), " clip=", hero.cur)
+	_touch(sp, true)
+	await get_tree().process_frame
+	_touch(sp, false)
+	p0 = hero.holder.position
+	await get_tree().create_timer(0.5).timeout
+	print("B3D RUN after touch locked=", run_lock, " moved=", snappedf(hero.holder.position.distance_to(p0), 0.01))
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
