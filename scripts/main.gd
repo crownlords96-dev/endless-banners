@@ -138,6 +138,8 @@ func _ready() -> void:
 		_wound_frames(args)
 	elif "--ui-try" in args:
 		_ui_try(args)
+	elif "--b3d-entry" in args:
+		_b3d_entry_test()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -9142,7 +9144,50 @@ func open_npc(id: String) -> void:
 
 # ---------- battle flow ----------
 var _story_on := false
+## Battles are 3D now (Yahya, Dec 20): Battle opens the 3D arena. The 2D duel below is
+## kept only as the design reference and for the dev test flags (which all pass
+## command-line arguments); players never reach it while B3D_BATTLE is on.
+const B3D_BATTLE := true
+var b3d: Node = null
+
+func _b3d_on() -> bool:
+	var args := OS.get_cmdline_user_args()
+	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args)
+
+## The player's commander if he has a 3D model yet, otherwise Saladin; the opponent is
+## the other 3D character.
+func _b3d_pair() -> Array:
+	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
+	var ids: Array = c3.ids()
+	var mine := String(Data.S.get("cmdr", ""))
+	var hero := "saladin"
+	for id in ids:
+		if mine != "" and mine.contains(String(id)):
+			hero = String(id)
+	var foe := "attila" if hero != "attila" else "saladin"
+	return [hero, foe]
+
+func open_battle3d() -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	add_child(b3d)
+	Sfx.music("duel")
+	b3d.closed.connect(func():
+		b3d = null
+		set_view(view))
+	return b3d
+
 func start_battle() -> void:
+	if _b3d_on():
+		_map_screen_off()
+		overlay.visible = false
+		panel = ""
+		open_battle3d()
+		return
 	if Data.S["loot"] != null:
 		toast("Choose your spoils first.")
 		return
@@ -11645,6 +11690,33 @@ func _tavern_test(shots: bool) -> void:
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
 ## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
+## Dev: -- --b3d-entry : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
+func _b3d_entry_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	await get_tree().create_timer(0.6).timeout
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	start_battle()
+	await get_tree().create_timer(2.5).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
+	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view)
+	b3d.close()
+	await get_tree().create_timer(1.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_back.png")
+	print("B3D ENTRY closed=", b3d == null, " view=", view)
+	get_tree().quit()
+
 func _ui_try(args: PackedStringArray) -> void:
 	await get_tree().create_timer(0.3).timeout
 	if Data.S == null:
