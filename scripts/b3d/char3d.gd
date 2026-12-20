@@ -117,6 +117,24 @@ static func scene_from(path: String) -> Node3D:
 		n = doc.generate_scene(st)
 	return n as Node3D
 
+static func _skel(n: Node) -> Skeleton3D:
+	for c in n.find_children("*", "Skeleton3D", true, false):
+		return c
+	return null
+
+static func _has_skin(n: Node) -> bool:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		if c.skin != null:
+			return true
+	return false
+
+## "mixamorig3_LeftArm" / "mixamorig:LeftArm" -> "leftarm"
+static func _plain(bone: String) -> String:
+	var b := bone.to_lower()
+	if b.begins_with("mixamorig"):
+		b = b.substr(9).lstrip("0123456789").lstrip("_:")
+	return b
+
 static func _player(n: Node) -> AnimationPlayer:
 	for c in n.find_children("*", "AnimationPlayer", true, false):
 		return c
@@ -177,12 +195,27 @@ static func build(id: String) -> Node3D:
 				src_anims[slot] = a
 	if model == null:
 		return holder
+	# The model must be the RIGGED one. If the picked file has no bones (the file sent to
+	# Mixamo instead of the one that came back), take the body from an animation file
+	# that was downloaded "With Skin".
+	if _skel(model) == null and not d.has("builtin"):
+		for slot in SLOTS:
+			var f2 := String(d.get("anims", {}).get(slot, {}).get("file", ""))
+			if f2 == "" or f2 == d["model"]:
+				continue
+			var cand := scene_from(DIR + id + "/" + f2)
+			if cand != null and _skel(cand) != null and _has_skin(cand):
+				model.free()
+				model = cand
+				holder.set_meta("model_from", f2)
+				break
+			if cand != null:
+				cand.free()
 	holder.add_child(model)
 	# one clean player with slot names
-	var skel: Skeleton3D = null
-	for s in model.find_children("*", "Skeleton3D", true, false):
-		skel = s
-		break
+	var skel := _skel(model)
+	if skel == null and not src_anims.is_empty():
+		holder.set_meta("problem", "no_bones")
 	var old := _player(model)
 	if old != null:
 		model.remove_child(old) if old.get_parent() == model else old.get_parent().remove_child(old)
@@ -192,17 +225,30 @@ static func build(id: String) -> Node3D:
 	model.add_child(ap)
 	var lib := AnimationLibrary.new()
 	var skel_path := String(model.get_path_to(skel)) if skel != null else ""
+	# Mixamo sometimes numbers its bone prefix (mixamorig1_Hips in one file, mixamorig_Hips
+	# in another): match bones by their plain name
+	var by_plain := {}
+	if skel != null:
+		for i in skel.get_bone_count():
+			by_plain[_plain(skel.get_bone_name(i))] = skel.get_bone_name(i)
+	var hit_tracks := 0
 	for slot in src_anims:
 		var a: Animation = src_anims[slot].duplicate(true)
 		if skel_path != "":
 			for t in a.get_track_count():
 				var bone := a.track_get_path(t).get_concatenated_subnames()
 				if bone != "":
+					if skel.find_bone(bone) < 0 and by_plain.has(_plain(bone)):
+						bone = by_plain[_plain(bone)]
+					if skel.find_bone(bone) >= 0:
+						hit_tracks += 1
 					a.track_set_path(t, NodePath(skel_path + ":" + bone))
 		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
 		lib.add_animation(slot, a)
 	ap.add_animation_library("", lib)
 	holder.set_meta("anim", ap)
+	if skel != null and not src_anims.is_empty() and hit_tracks == 0:
+		holder.set_meta("problem", "other_bones")
 	# materials: image-to-3D models come a little metallic, which greys the colours
 	var box := AABB()
 	var first := true
