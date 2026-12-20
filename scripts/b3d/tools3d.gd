@@ -1,0 +1,132 @@
+extends Node
+## 3D Tools: the 3D battle test and the 3D Studio, kept apart from the 2D game the way the
+## Rig Editor is (Yahya, Dec 20). On the computer open tools/tools_3d.tscn in Godot and
+## press F6; in the browser the "3D" button at the top of the game opens it.
+## Dev: godot --path . res://tools/tools_3d.tscn -- --battle3d [hero=<id>] [foe=<id>] [shot]
+##      godot --path . res://tools/tools_3d.tscn -- --studio3d dir=<folder> [shot]   |   -- --menu-shot
+
+var b3d: Node = null
+var studio3d: Node = null
+var menu: Control
+var w_hero: OptionButton
+var w_foe: OptionButton
+var list: Array = []
+
+func _ready() -> void:
+	_build()
+	var args := OS.get_cmdline_user_args()
+	var opt := {}
+	for a in args:
+		if "=" in a:
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if "--battle3d" in args:
+		open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila")).demo_shots.call_deferred("shot" in args)
+	elif "--studio3d" in args:
+		open_studio3d().demo.call_deferred(opt.get("dir", ""), "shot" in args)
+	elif "--menu-shot" in args:
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("user://shots")
+		get_viewport().get_texture().get_image().save_png("user://shots/tools3d_menu.png")
+		get_tree().quit()
+
+func _build() -> void:
+	var cl := CanvasLayer.new()
+	add_child(cl)
+	menu = ColorRect.new()
+	menu.color = Color("#20140c")
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(menu)
+	var mid := CenterContainer.new()
+	mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(mid)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	col.custom_minimum_size = Vector2(300, 0)
+	mid.add_child(col)
+	var font: Font = load("res://assets/fonts/cinzel_bold.tres")
+	var t := Label.new()
+	t.text = "3D TOOLS"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 26)
+	t.modulate = Color("#ffd76a")
+	col.add_child(t)
+	w_hero = _pick(col, "You play")
+	w_foe = _pick(col, "Opponent")
+	_fill()
+	col.add_child(_button("START 3D TEST", func(): open_battle3d(_id(w_hero), _id(w_foe))))
+	col.add_child(_button("3D STUDIO", func(): open_studio3d()))
+	if EditIO.web():
+		col.add_child(_button("< Back to game", func(): WebTools.back_to_game()))
+
+func _pick(col: Control, label: String) -> OptionButton:
+	var row := HBoxContainer.new()
+	col.add_child(row)
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size = Vector2(110, 0)
+	row.add_child(l)
+	var ob := OptionButton.new()
+	ob.focus_mode = Control.FOCUS_NONE
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(ob)
+	return ob
+
+func _button(t: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 40)
+	b.add_theme_font_size_override("font_size", 16)
+	b.pressed.connect(cb)
+	return b
+
+## the characters of the lists: the built-in ones and everything made in the Studio
+func _fill() -> void:
+	var keep := [_id(w_hero) if list.size() > 0 else "saladin", _id(w_foe) if list.size() > 0 else "attila"]
+	list = Char3D.ids()
+	for pair in [[w_hero, keep[0]], [w_foe, keep[1]]]:
+		var ob: OptionButton = pair[0]
+		ob.clear()
+		for id in list:
+			ob.add_item(String(Char3D.def(id).get("name", id)))
+		ob.select(maxi(0, list.find(pair[1])))
+
+func _id(ob: OptionButton) -> String:
+	return String(list[ob.selected]) if ob.selected >= 0 and ob.selected < list.size() else "attila"
+
+func _show() -> void:
+	var open := (b3d != null and is_instance_valid(b3d)) or (studio3d != null and is_instance_valid(studio3d))
+	menu.visible = not open
+	if not open:
+		_fill()
+
+func open_battle3d(id := "saladin", foe := "attila") -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = id
+	b3d.foe_id = foe
+	add_child(b3d)
+	b3d.closed.connect(func():
+		b3d = null
+		if studio3d != null and is_instance_valid(studio3d):
+			studio3d.visible = true
+		_show())
+	_show()
+	return b3d
+
+func open_studio3d() -> Node:
+	if studio3d != null and is_instance_valid(studio3d):
+		return studio3d
+	studio3d = load("res://scripts/b3d/studio3d.gd").new()
+	add_child(studio3d)
+	studio3d.test_requested.connect(func(id):
+		studio3d.visible = false
+		open_battle3d(id, "attila" if id != "attila" else "saladin"))
+	studio3d.closed.connect(func():
+		studio3d = null
+		_show())
+	_show()
+	return studio3d

@@ -442,6 +442,7 @@ func take_file(slot: String, path: String) -> void:
 		return
 	var has_mesh := not probe.find_children("*", "MeshInstance3D", true, false).is_empty()
 	var has_anim := Char3D._clip(probe) != null
+	var has_bones := Char3D._skel(probe) != null
 	probe.free()
 	Char3D._clips.erase(dst)
 	if slot == "":
@@ -449,7 +450,7 @@ func take_file(slot: String, path: String) -> void:
 			say("This file has no model in it. In Mixamo download with Skin = \"With Skin\".")
 			return
 		d["model"] = nm
-		say("Model set (%d KB). Now add the animations." % (bytes.size() / 1024))
+		say("Model set (%d KB). Now add the animations." % (bytes.size() / 1024) if has_bones else "Model set, but it has no bones, so animations cannot move it. Pick a file downloaded from Mixamo with Skin = \"With Skin\".")
 	elif slot.begins_with("@"):
 		if not has_mesh:
 			say("This file has no model in it.")
@@ -497,6 +498,14 @@ func _rebuild() -> void:
 	holder.set_meta("def", d)
 	world.add_child(holder)
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
+	match String(holder.get_meta("problem", "")):
+		"no_bones":
+			say("The animations cannot move this model: it has no bones. As Model file pick a file downloaded from Mixamo with Skin = \"With Skin\" (not the file that was uploaded to Mixamo).")
+		"other_bones":
+			say("These animation files belong to another skeleton. Download them in Mixamo for this same character.")
+		_:
+			if holder.has_meta("model_from"):
+				say("The model file has no bones, so the body is taken from %s (downloaded With Skin)." % holder.get_meta("model_from"))
 	_show_attach()
 	_show_zone()
 	l_model.text = String(d.get("builtin", d.get("model", "-"))).get_file() if (d.has("builtin") or String(d.get("model", "")) != "") else "- none yet -"
@@ -699,7 +708,8 @@ func close() -> void:
 ## draw.fbx, react.fbx, death.fbx), saves pictures, then tries it in the arena.
 func demo(dir: String, shot: bool) -> void:
 	new_char("Studio Test")
-	take_file("", dir + "/walk.fbx")
+	# model_plain.fbx = a body without bones (the file sent to Mixamo): the Studio must cope
+	take_file("", dir + ("/model_plain.fbx" if FileAccess.file_exists(dir + "/model_plain.fbx") else "/walk.fbx"))
 	for pair in [["idle", "idle"], ["walk", "walk"], ["strike", "draw"], ["hit", "react"], ["death", "death"]]:
 		take_file(pair[0], dir + "/" + pair[1] + ".fbx")
 	select("walk")
@@ -729,6 +739,7 @@ func demo(dir: String, shot: bool) -> void:
 		await _snap("studio_form_bottom", shot)
 		print("ZONES ", Char3D.zones(holder).size(), " attach=", holder.has_meta("attach_weapon"), holder.has_meta("attach_shield"))
 	save()
+	print("STUDIO model_from=", holder.get_meta("model_from", "-"), " problem=", holder.get_meta("problem", "-"), " status=", status.text)
 	print("STUDIO OK slots=", anim.get_animation_list() if anim != null else [], " def=", JSON.stringify(d))
 	_test()
 	await get_tree().create_timer(0.5).timeout
