@@ -14,7 +14,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres")
 	# Yahya's Gemini art (Dec 20); anything not drawn yet falls back to plain shapes
-	for nm in ["attack", "heavy", "guard", "skill", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate"]:
+	for nm in ["attack", "heavy", "guard", "skill", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate", "energy_frame", "energy_fill"]:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
@@ -214,6 +214,9 @@ func _draw() -> void:
 		var ready: bool = it[0] != SKILL or host.hero.energy >= Fighter3D.SKILL_COST
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
+			if not ready:
+				# how close the skill is: a blue rim that grows around the button
+				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
 			continue
 		if it[0] == SKILL:
 			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
@@ -278,6 +281,9 @@ func _draw() -> void:
 ## the name on its plate under it. The opponent's is the same picture mirrored.
 const HP_SLOT := Rect2(119.0 / 861.0, 41.0 / 120.0, 686.0 / 861.0, 44.0 / 120.0)
 
+## The energy frame's slot, measured on the picture (640x60).
+const EN_SLOT := Rect2(36.0 / 640.0, 15.0 / 60.0, 568.0 / 640.0, 30.0 / 60.0)
+
 func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 	var s := size.y / 540.0
 	var frame: Texture2D = art["hp_frame"]
@@ -301,14 +307,32 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 	if art.has("name_plate"):
 		draw_texture_rect(art["name_plate"], plate, false)
 	# energy for the skill: a slim bar under the name
-	var eb := Rect2(plate.position.x + pw * 0.08, plate.end.y + 3.0 * s, pw * 0.84, 7.0 * s)
 	var ek: float = clampf(f.energy / Fighter3D.MAX_ENERGY, 0.0, 1.0)
-	draw_rect(eb, Color(0.08, 0.05, 0.03, 0.8))
 	var full: bool = f.energy >= Fighter3D.SKILL_COST
-	draw_rect(Rect2(eb.position + (Vector2(eb.size.x * (1.0 - ek), 0) if right else Vector2.ZERO), Vector2(eb.size.x * ek, eb.size.y)), Color("#8fd8ff") if full else Color("#3f8fd0"))
-	var mark := eb.position.x + eb.size.x * ((1.0 - Fighter3D.SKILL_COST / Fighter3D.MAX_ENERGY) if right else Fighter3D.SKILL_COST / Fighter3D.MAX_ENERGY)
-	draw_line(Vector2(mark, eb.position.y), Vector2(mark, eb.end.y), Color("#fff3d0"), 1.5 * s)
-	draw_rect(eb, Color("#e8c877"), false, 1.5 * s)
+	var cost_k: float = Fighter3D.SKILL_COST / Fighter3D.MAX_ENERGY
+	if art.has("energy_frame") and art.has("energy_fill"):
+		var ef: Texture2D = art["energy_frame"]
+		var ew := pw * 1.2
+		var eh := ew * ef.get_height() / float(ef.get_width())
+		var ex := plate.get_center().x - ew * 0.5
+		var ey := plate.end.y - eh * 0.12
+		draw_set_transform(Vector2(ex + ew, ey) if right else Vector2(ex, ey), 0.0, Vector2(-1, 1) if right else Vector2.ONE)
+		var es := Rect2(EN_SLOT.position.x * ew, EN_SLOT.position.y * eh, EN_SLOT.size.x * ew, EN_SLOT.size.y * eh)
+		draw_rect(es, Color(0.05, 0.06, 0.1, 0.8))
+		var efl: Texture2D = art["energy_fill"]
+		if ek > 0.0:
+			draw_texture_rect_region(efl, Rect2(es.position, Vector2(es.size.x * ek, es.size.y)), Rect2(0, 0, efl.get_width() * ek, efl.get_height()), Color(1.3, 1.3, 1.3) if full else Color(0.78, 0.82, 0.95))
+		var mx := es.position.x + es.size.x * cost_k
+		draw_line(Vector2(mx, es.position.y), Vector2(mx, es.end.y), Color("#fff3d0"), 1.5 * s)
+		draw_texture_rect(ef, Rect2(0, 0, ew, eh), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		var eb := Rect2(plate.position.x + pw * 0.08, plate.end.y + 3.0 * s, pw * 0.84, 7.0 * s)
+		draw_rect(eb, Color(0.08, 0.05, 0.03, 0.8))
+		draw_rect(Rect2(eb.position + (Vector2(eb.size.x * (1.0 - ek), 0) if right else Vector2.ZERO), Vector2(eb.size.x * ek, eb.size.y)), Color("#8fd8ff") if full else Color("#3f8fd0"))
+		var mark := eb.position.x + eb.size.x * ((1.0 - cost_k) if right else cost_k)
+		draw_line(Vector2(mark, eb.position.y), Vector2(mark, eb.end.y), Color("#fff3d0"), 1.5 * s)
+		draw_rect(eb, Color("#e8c877"), false, 1.5 * s)
 	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _bar(at: Vector2, w: float, f, right: bool) -> void:
