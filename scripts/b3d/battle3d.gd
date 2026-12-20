@@ -486,6 +486,21 @@ func _drag(at: Vector2) -> void:
 	e.position = at
 	Input.parse_input_event(e)
 
+## dev: the commander seen from the front, standing and guarding (to fit held things)
+func demo_front(save: bool) -> void:
+	set_process(false)
+	for pair in [["front_idle", false, 2.6], ["front_guard", true, 2.6], ["side_guard", true, 1.2], ["back_idle", false, 0.0]]:
+		hero.guard = pair[1]
+		hero.walk(Vector3.ZERO, 0.016, 0.0)
+		yaw = pair[2]
+		pitch = 0.1
+		for i in 40:
+			hero.tick(0.016)
+			_place_cam(1.0)
+			await get_tree().process_frame
+		await _snap(pair[0], save)
+	get_tree().quit()
+
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.6).timeout
