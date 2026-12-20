@@ -6,6 +6,7 @@ var host
 var stick_c := Vector2.ZERO
 var knob := Vector2.ZERO
 var font: Font
+var touched := false   # a real finger was seen: ignore every mouse event from then on
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -57,6 +58,11 @@ func _up(id: int) -> void:
 		host.look_id = -99
 
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		touched = true
+	elif touched and e is InputEventMouse:
+		accept_event()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed: _down(e.index, e.position)
 		else: _up(e.index)

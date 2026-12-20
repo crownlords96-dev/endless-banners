@@ -24,7 +24,10 @@ var hero_anim: AnimationPlayer
 var foe: Node3D
 var yaw := 0.0             # camera yaw; 0 looks toward -z
 var pitch := 0.12
+var yaw_t := 0.0           # where the finger asked the camera to be; yaw eases to it
+var pitch_t := 0.12
 var cur := ""
+var piv := Vector3.ZERO
 var busy := 0.0            # seconds left of a one-shot animation
 var stick_id := -99
 var stick_vec := Vector2.ZERO
@@ -57,6 +60,7 @@ func _ready() -> void:
 	cam.far = 200.0
 	world.add_child(cam)
 	cam.make_current()
+	piv = hero.position
 	_place_cam(1.0)
 	hud = load("res://scripts/b3d/hud3d.gd").new()
 	hud.host = self
@@ -68,17 +72,18 @@ func _build_arena() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#9fd4f5")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#fff1dc")
-	env.ambient_light_energy = 0.5
-	env.fog_enabled = true
-	env.fog_light_color = Color("#f3d7a6")
-	env.fog_density = 0.004
+	env.ambient_light_color = Color("#ffe2b8")
+	env.ambient_light_energy = 0.42
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.22
+	env.adjustment_contrast = 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_energy = 0.95
+	sun.light_energy = 1.15
 	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
@@ -97,7 +102,7 @@ func _build_arena() -> void:
 	fm.uv1_triplanar = true
 	fm.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	fm.roughness = 1.0
-	fm.albedo_color = Color(0.9, 0.84, 0.74)
+	fm.albedo_color = Color(0.8, 0.66, 0.5)
 	floor_m.material_override = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
@@ -147,6 +152,16 @@ func _spawn(path: String, at: Vector3, face: float) -> Node3D:
 	holder.position = at
 	holder.rotation.y = face
 	world.add_child(holder)
+	# Tripo materials come a little metallic, which greys the colours out
+	for mi in holder.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m: Material = mi.mesh.surface_get_material(i)
+			if m is BaseMaterial3D:
+				var mm: BaseMaterial3D = m.duplicate()
+				mm.metallic = 0.0
+				mm.roughness = 0.9
+				mm.metallic_specular = 0.2
+				mi.set_surface_override_material(i, mm)
 	var ap := _anim_of(holder)
 	if ap != null:
 		for nm in ap.get_animation_list():
@@ -183,6 +198,10 @@ func act(nm: String) -> void:
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	# finger moves arrive in uneven bursts: ease to them so the turn is even
+	var ek := 1.0 - exp(-dt * 22.0)
+	yaw = lerp(yaw, yaw_t, ek)
+	pitch = lerp(pitch, pitch_t, ek)
 	var mv := stick_vec
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if kb.length() > 0.1:
@@ -207,21 +226,24 @@ func _process(dt: float) -> void:
 		_play("walk", clampf(mv.length(), 0.45, 1.0) * 1.15)
 	elif busy <= 0.0:
 		_play("idle")
-	_place_cam(minf(1.0, dt * 12.0))
+	_place_cam(1.0 - exp(-dt * 18.0))
 
 func _place_cam(k: float) -> void:
-	var pivot := hero.position + Vector3(0, 1.75, 0)
+	# The camera is rigid to a smoothed pivot: it stands and looks from the same
+	# point, so walking while turning the camera cannot make the picture shake.
+	piv = piv.lerp(hero.position, k)
+	var pivot := piv + Vector3(0, 1.75, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
 	var want := pivot + b * CAM_OFF
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
-	cam.position = cam.position.lerp(want, k)
+	cam.position = want
 	cam.look_at(pivot + b * Vector3(CAM_OFF.x, 0, -6.0), Vector3.UP)
 
 func turn_cam(rel: Vector2) -> void:
-	yaw -= rel.x * 0.0052
-	pitch = clampf(pitch + rel.y * 0.004, -0.15, 0.7)
+	yaw_t -= rel.x * 0.0052
+	pitch_t = clampf(pitch_t + rel.y * 0.004, -0.15, 0.7)
 
 func close() -> void:
 	closed.emit()
@@ -239,7 +261,7 @@ func demo_shots(save: bool) -> void:
 	]
 	for st in steps:
 		stick_vec = st[1]
-		yaw += st[2]
+		yaw_t += st[2]
 		await get_tree().create_timer(st[3]).timeout
 		_snap(st[0], save)
 	stick_vec = Vector2.ZERO
