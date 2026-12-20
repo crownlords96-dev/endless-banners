@@ -10,6 +10,9 @@ const DMG := {"strike": 10.0, "heavy": 22.0}
 const REACH := 2.7          # metres from attacker to victim
 const CONE := 0.35          # how much "in front" (dot of facing and direction)
 const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
+## an arrow hurts by where it lands; a heavy shot is this much stronger
+const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
+const HEAVY_SHOT := 1.7
 const FALLBACK := {"heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle"}
 
 var id := ""
@@ -25,7 +28,9 @@ var guard := false
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
 var ev_slot := ""
 var ev_p := 0.0
-var on_blow := Callable()  # (attacker, victim, damage, blocked)
+var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
+var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
+var style := "melee"
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	id = char_id
@@ -34,6 +39,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	holder.rotation.y = face
 	into.add_child(holder)
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
+	style = String(holder.get_meta("def", {}).get("style", "melee"))
 	play("idle")
 
 func name() -> String:
@@ -91,7 +97,7 @@ func attack(nm: String) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("swing")
+	Sfx.play("bow" if style == "bow" else "swing")
 	return true
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
@@ -139,7 +145,11 @@ func _events() -> void:
 				Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
 			"hit":
 				if state == "attack":
-					_land()
+					if style == "bow":
+						if on_shoot.is_valid():
+							on_shoot.call(self, move_now == "heavy")
+					else:
+						_land()
 	ev_p = p
 
 ## The blow lands now: it hurts the other fighter if he is close and in front.
@@ -152,7 +162,7 @@ func _land() -> void:
 		return
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
-func take(dmg: float, from: Fighter3D) -> void:
+func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if not alive():
 		return
 	var to := from.holder.position - holder.position
@@ -162,7 +172,7 @@ func take(dmg: float, from: Fighter3D) -> void:
 		dmg *= GUARD_KEEP
 	hp = maxf(0.0, hp - dmg)
 	if on_blow.is_valid():
-		on_blow.call(from, self, dmg, blocked)
+		on_blow.call(from, self, dmg, blocked, zone)
 	if hp <= 0.0:
 		state = "dead"
 		guard = false
@@ -184,3 +194,12 @@ func take(dmg: float, from: Fighter3D) -> void:
 	busy = minf(0.55, anim.get_animation(s).length) if s != "" else 0.3
 	cur = ""
 	play("hit", 1.0, 0.06)
+
+## Where an arrow leaves him: chest height, a little in front.
+func muzzle() -> Vector3:
+	var h := float(holder.get_meta("def", {}).get("height", 2.2))
+	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
+
+func chest() -> Vector3:
+	var h := float(holder.get_meta("def", {}).get("height", 2.2))
+	return holder.global_position + Vector3(0, h * 0.62, 0)

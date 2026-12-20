@@ -157,10 +157,15 @@ func _start_fight() -> void:
 	foe.foe = hero
 	hero.on_blow = _on_blow
 	foe.on_blow = _on_blow
+	hero.on_shoot = _shoot
+	foe.on_shoot = _shoot
 
 func restart() -> void:
 	hero.reset(HERO_AT, PI)
 	foe.reset(FOE_AT, 0.0)
+	for a in arrows:
+		a["node"].queue_free()
+	arrows.clear()
 	over = ""
 	over_t = 0.0
 	ai_cd = 1.2
@@ -168,13 +173,15 @@ func restart() -> void:
 	yaw_t = 0.0
 	hud.queue_redraw()
 
-func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool) -> void:
+func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
 	if victim == hero and not blocked:
 		shake = 0.18
 		if OS.has_feature("mobile"):
 			Input.vibrate_handheld(40)
-	hud.blow(victim == foe, dmg, blocked)
+	hud.blow(victim == foe, dmg, blocked, zone)
+	if zone != "":
+		seen_zones[("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else "")] = int(seen_zones.get(("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else ""), 0)) + 1
 	if victim == foe:
 		ai_cd = minf(ai_cd, 0.35)   # he answers a blow quickly
 
@@ -199,9 +206,14 @@ func _ai(dt: float) -> void:
 	var dist := to.length()
 	ai_guard = maxf(0.0, ai_guard - dt)
 	foe.guard = ai_guard > 0.0
+	if foe.state == "attack" and foe.style == "bow":
+		foe.face_to(hero.holder.position, dt, 14.0)
 	if not foe.can_act():
 		return
 	foe.face_to(hero.holder.position, dt)
+	if foe.style == "bow":
+		_ai_bow(dt, to, dist)
+		return
 	# he sees the blow coming: one time in three he raises his guard
 	if hero.state == "attack" and hero.ev_p < 0.15 and dist < Fighter3D.REACH + 0.4 and ai_guard <= 0.0 and randf() < 0.33 * dt * 20.0:
 		ai_guard = 0.8
@@ -224,6 +236,126 @@ func _ai(dt: float) -> void:
 	# between blows he circles
 	var side := to.normalized().cross(Vector3.UP) * ai_side
 	foe.walk(side * 0.5, dt, FOE_SPEED, false)
+
+## The archer opponent: keeps his distance, steps sideways, shoots.
+func _ai_bow(dt: float, to: Vector3, dist: float) -> void:
+	var n := to.normalized()
+	var side := n.cross(Vector3.UP) * ai_side
+	ai_cd -= dt
+	if ai_cd <= 0.0:
+		ai_cd = randf_range(1.3, 2.4)
+		if randf() < 0.85:
+			foe.attack("heavy" if randf() < 0.2 else "strike")
+		else:
+			ai_side = -ai_side
+		return
+	if dist < 6.0:
+		foe.walk(-n * 0.8 + side * 0.4, dt, FOE_SPEED, false)
+	elif dist > 12.0:
+		foe.walk(n, dt, FOE_SPEED, false)
+	else:
+		foe.walk(side * 0.6, dt, FOE_SPEED, false)
+
+# ---------------- arrows ----------------
+const ARROW_SPEED := 34.0
+const ARROW_DROP := 3.0
+var arrows: Array = []     # {"node", "pos", "vel", "from", "heavy", "life"}
+
+## Where the player aims: the first thing under the crosshair (a hit zone of the
+## opponent), or a point far along the camera's look.
+func aim_point() -> Vector3:
+	var a := cam.global_position
+	var b := a - cam.global_basis.z * 60.0
+	var best := b
+	var best_d := INF
+	if foe.alive():
+		for z in Char3D.zones(foe.holder):
+			var hit := Geometry3D.segment_intersects_sphere(a, b, z["pos"], z["r"])
+			if hit.size() > 0 and a.distance_to(hit[0]) < best_d:
+				best_d = a.distance_to(hit[0])
+				best = hit[0]
+	return best
+
+func _shoot(who: Fighter3D, heavy: bool) -> void:
+	var from := who.muzzle()
+	var target: Vector3
+	if who == hero:
+		target = aim_point()
+	else:
+		# the opponent aims at the chest and is never perfect
+		target = hero.chest() + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * 0.55
+	var dir := (target - from).normalized()
+	# lift the shot a little so the drop on the way does not make it fall short
+	var t := from.distance_to(target) / ARROW_SPEED
+	var vel := dir * ARROW_SPEED + Vector3(0, 0.5 * ARROW_DROP * t, 0)
+	var node := _arrow_mesh(heavy)
+	world.add_child(node)
+	node.global_position = from
+	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0})
+	Sfx.play("bow")
+
+func _arrow_mesh(heavy: bool) -> Node3D:
+	var n := Node3D.new()
+	var shaft := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.014
+	cm.bottom_radius = 0.014
+	cm.height = 0.85
+	cm.radial_segments = 6
+	shaft.mesh = cm
+	shaft.rotation.x = PI * 0.5
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#ffb347") if heavy else Color("#6b4a2a")
+	if heavy:
+		m.emission_enabled = true
+		m.emission = Color("#ff8a2a")
+	shaft.material_override = m
+	n.add_child(shaft)
+	var tip := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.0
+	tm.bottom_radius = 0.035
+	tm.height = 0.12
+	tm.radial_segments = 6
+	tip.mesh = tm
+	tip.rotation.x = -PI * 0.5
+	tip.position.z = -0.48
+	var m2 := StandardMaterial3D.new()
+	m2.albedo_color = Color("#d8d8de")
+	tip.material_override = m2
+	n.add_child(tip)
+	return n
+
+func _arrows(dt: float) -> void:
+	var keep := []
+	for a in arrows:
+		var node: Node3D = a["node"]
+		if a["life"] <= 0.0:
+			node.queue_free()
+			continue
+		a["life"] -= dt
+		if a.has("stuck"):
+			keep.append(a)
+			continue
+		var p0: Vector3 = a["pos"]
+		a["vel"].y -= ARROW_DROP * dt
+		var p1: Vector3 = p0 + a["vel"] * dt
+		var victim: Fighter3D = foe if a["from"] == hero else hero
+		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() else ""
+		if zone != "":
+			victim.take(float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
+			node.queue_free()
+			continue
+		a["pos"] = p1
+		node.global_position = p1
+		if a["vel"].length() > 0.1:
+			node.look_at(p1 + a["vel"], Vector3.UP)
+		# into the sand or the wall: it stays there for a moment
+		if p1.y <= 0.02 or Vector2(p1.x, p1.z).length() > ARENA_R - 0.3:
+			a["stuck"] = true
+			a["life"] = minf(a["life"], 1.5)
+		keep.append(a)
+	arrows = keep
 
 func _keep_apart() -> void:
 	for f in [hero, foe]:
@@ -251,7 +383,12 @@ func _process(dt: float) -> void:
 	if hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, SPEED)
+	# an archer aims with the camera: while he draws he faces where it looks
+	if hero.style == "bow" and hero.state == "attack":
+		var cf := -cam.global_basis.z
+		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
 	_ai(dt)
+	_arrows(dt)
 	hero.tick(dt)
 	foe.tick(dt)
 	_keep_apart()
@@ -288,42 +425,61 @@ func close() -> void:
 	queue_free()
 
 # ---------------- dev: godot -- --battle3d [shot] ----------------
+## Turns the camera until the crosshair is on a zone of the opponent (what a player
+## does with his finger).
+func _demo_aim(zone: String) -> bool:
+	var to: Vector3 = foe.holder.position - hero.holder.position
+	var base := atan2(-to.x, -to.z)
+	for yi in 61:
+		for pi in 41:
+			yaw = base + (yi - 30) * 0.008
+			pitch = -0.15 + pi * 0.012
+			_place_cam(1.0)
+			var a := cam.global_position
+			if Char3D.zone_hit(foe.holder, a, a - cam.global_basis.z * 60.0) == zone:
+				yaw_t = yaw
+				pitch_t = pitch
+				return true
+	return false
+
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
-	stick_vec = Vector2(0, -1)
-	await get_tree().create_timer(1.2).timeout
-	_snap("walk_fwd", save)
-	# walk up to the opponent and trade blows until someone falls
+	await get_tree().create_timer(0.6).timeout
 	var t := 0.0
-	var shot_fight := false
-	var shot_guard := false
-	var guard_t := 0.0
-	while over == "" and t < 90.0:
-		var to: Vector3 = foe.holder.position - hero.holder.position
-		yaw_t = atan2(-to.x, -to.z)
-		stick_vec = Vector2(0, -1) if to.length() > 2.0 else Vector2.ZERO
-		if to.length() <= 2.3:
-			hero.face_to(foe.holder.position, 0.2)
-			if hits >= 5 and guard_t < 2.5:
-				guard_t += 0.1
-				set_guard(true)
-				if not shot_guard and guard_t > 1.5:
-					shot_guard = true
-					_snap("guard", save)
-			else:
-				set_guard(false)
+	var n := 0
+	var zones_hit := {}
+	var shot_a := false
+	while over == "" and t < 110.0:
+		if hero.style == "bow":
+			stick_vec = Vector2(0.6 if int(t / 1.5) % 2 == 0 else -0.6, 0) if not hero.can_act() or t < 1.0 else Vector2.ZERO
+			if hero.can_act() and t >= 1.0:
+				var want: String = ["head", "chest", "legs"][n % 3]
+				if _demo_aim(want):
+					n += 1
+					act("heavy" if n % 4 == 0 else "strike")
+					if not shot_a and n >= 2:
+						shot_a = true
+						_snap("aim", save)
+			if arrows.size() > 0 and not zones_hit.has("flight"):
+				zones_hit["flight"] = true
+				_snap("arrow", save)
+		else:
+			var to: Vector3 = foe.holder.position - hero.holder.position
+			yaw_t = atan2(-to.x, -to.z)
+			stick_vec = Vector2(0, -1) if to.length() > 2.0 else Vector2.ZERO
+			if to.length() <= 2.3:
+				hero.face_to(foe.holder.position, 0.2)
 				act("heavy" if randf() < 0.3 else "strike")
-			if not shot_fight and hits >= 2:
-				shot_fight = true
-				_snap("fight", save)
 		await get_tree().create_timer(0.1).timeout
 		t += 0.1
 	stick_vec = Vector2.ZERO
 	await get_tree().create_timer(2.2).timeout
 	_snap("result", save)
 	await get_tree().create_timer(0.3).timeout
-	print("B3D OK over=", over, " hits=", hits, " hp=", hero.hp, "/", foe.hp, " t=", t, " zone=", Char3D.zone_hit(foe.holder, foe.holder.position + Vector3(0, 1.3, 3), foe.holder.position + Vector3(0, 1.3, -3)))
+	print("B3D OK over=", over, " hits=", hits, " shots=", n, " zones=", seen_zones, " hp=", hero.hp, "/", foe.hp, " t=", t)
 	get_tree().quit()
+
+var seen_zones := {}
 
 func _snap(nm: String, save: bool) -> void:
 	if not save:

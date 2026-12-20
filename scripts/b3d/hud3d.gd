@@ -47,8 +47,8 @@ func _round(i: int, p: Vector2) -> bool:
 	var r := _btn(i)
 	return p.distance_to(r.get_center()) < r.size.x * 0.56
 
-func blow(on_foe: bool, dmg: float, blocked: bool) -> void:
-	pops.append({"t": 0.0, "txt": ("BLOCK  " if blocked else "") + str(int(round(dmg))), "foe": on_foe, "col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
+func blow(on_foe: bool, dmg: float, blocked: bool, zone := "") -> void:
+	pops.append({"t": 0.0, "txt": ("BLOCK  " if blocked else ("HEADSHOT  " if zone == "head" else "")) + str(int(round(dmg))), "foe": on_foe, "col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
 
 func _process(dt: float) -> void:
 	for p in pops:
@@ -129,11 +129,18 @@ func _draw() -> void:
 	draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
 	draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
-	for it in [[ATTACK, "ATTACK", 17, false], [HEAVY, "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
+	for it in [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
 		var b: Rect2 = _btn(it[0])
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 		_label(it[1], b, it[2])
+	# an archer aims with the middle of the screen
+	if host.hero.style == "bow" and host.over == "":
+		var cc := size * 0.5
+		var cr := 9.0 * s
+		draw_arc(cc, cr, 0, TAU, 24, Color(0, 0, 0, 0.55), 4.0 * s, true)
+		draw_arc(cc, cr, 0, TAU, 24, Color("#fff3d0"), 2.0 * s, true)
+		draw_circle(cc, 2.0 * s, Color("#fff3d0"))
 	# health: the commander on the left, the opponent on the right
 	var bw := size.x * 0.3
 	_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)

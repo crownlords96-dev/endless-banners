@@ -20,7 +20,7 @@ const SLOT_HINT := {
 }
 ## the first test character, kept as one imported GLB
 const BUILTIN := {
-	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "builtin": "res://assets/3d/chars/attila.glb",
+	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/attila.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
 }
 
@@ -43,6 +43,9 @@ const ZONE_DEF := {
 const ZONE_COL := {"head": Color(1, 0.25, 0.2, 0.38), "chest": Color(1, 0.8, 0.15, 0.3), "legs": Color(0.25, 0.6, 1, 0.33)}
 const ATTACKS := ["strike", "heavy", "skill1", "skill2", "skill3"]
 const EVENT_KINDS := ["sound", "step"]
+## How he fights: "melee" blows land on whoever is close and in front; "bow" attacks
+## let an arrow fly to where the player aims. char.json "style".
+const STYLES := ["melee", "bow"]
 
 static func _text(path: String) -> String:
 	if EditIO.has_override(path):

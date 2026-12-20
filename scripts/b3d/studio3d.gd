@@ -41,6 +41,7 @@ var ev_list: VBoxContainer
 var at_sel := "weapon"
 var l_attach: Label
 var at_pick: OptionButton
+var w_style: OptionButton
 var w_at := {}             # "size", "pos0..2", "rot0..2" -> SpinBox
 var zone_sel := "head"
 var w_zone := {}           # "r", "up", "fwd" -> SpinBox
@@ -105,6 +106,16 @@ func _ready() -> void:
 	w_height.value = 2.2
 	w_height.value_changed.connect(func(v): if not busy_ui: d["height"] = v; _rebuild())
 	r3.add_child(w_height)
+	var r3b := HBoxContainer.new()
+	col.add_child(r3b)
+	var sl := _lab("Fights with", 110)
+	sl.tooltip_text = "melee: blows land on whoever is close and in front.  bow: attacks shoot an arrow where the player aims"
+	r3b.add_child(sl)
+	w_style = OptionButton.new()
+	for st in Char3D.STYLES:
+		w_style.add_item(st)
+	w_style.item_selected.connect(func(i): if not busy_ui and not _locked(): d["style"] = Char3D.STYLES[i])
+	r3b.add_child(w_style)
 	col.add_child(_note("3. Animations: one file per slot, then Play"))
 	for slot in Char3D.SLOTS:
 		var row := HBoxContainer.new()
@@ -352,6 +363,7 @@ func open_char(id: String) -> void:
 		d["zones"] = {}
 	busy_ui = true
 	w_height.value = float(d.get("height", 2.2))
+	w_style.select(maxi(0, Char3D.STYLES.find(String(d.get("style", "melee")))))
 	busy_ui = false
 	_rebuild()
 	select(sel)
