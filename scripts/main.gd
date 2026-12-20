@@ -110,7 +110,10 @@ func _ready() -> void:
 	# opens straight on the lobby; test runs keep starting on the title.
 	if Data.S != null and not _dev_run(args):
 		_continue()
-	if "--smoke" in args or "--shots" in args:
+	_b3d_button()
+	if "--battle3d" in args:
+		open_battle3d().demo_shots.call_deferred("shot" in args)
+	elif "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
 	elif "--toast-shots" in args:
 		_toast_shots()
@@ -202,6 +205,34 @@ func _ready() -> void:
 		add_child(load("res://scripts/intro.gd").new())
 
 ## True when the game was started by a test or screenshot flag (anything but --no-intro).
+# ---- 3D battle test (phase 0 of the 3D remake, Yahya Dec 20) ----
+var b3d: Node = null
+var b3d_btn: Button = null
+
+## Small "3D TEST" button over the title and the lobby; it opens scripts/b3d/battle3d.gd.
+func _b3d_button() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 60
+	add_child(cl)
+	b3d_btn = Button.new()
+	b3d_btn.text = "3D TEST"
+	b3d_btn.focus_mode = Control.FOCUS_NONE
+	b3d_btn.add_theme_font_size_override("font_size", 13)
+	b3d_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	b3d_btn.position.y = 4
+	b3d_btn.pressed.connect(open_battle3d)
+	cl.add_child(b3d_btn)
+	b3d_btn.visible = view in ["title", "hub"]
+
+func open_battle3d() -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	add_child(b3d)
+	b3d_btn.visible = false
+	b3d.closed.connect(func(): b3d_btn.visible = view in ["title", "hub"])
+	return b3d
+
 func _dev_run(args: PackedStringArray) -> bool:
 	for a in args:
 		if a.begins_with("--") and a != "--no-intro":
@@ -909,6 +940,8 @@ func set_view(v: String) -> void:
 			c.visible = false
 	# Yahya (Dec 15): no more walking in the village, the lobby screen takes its place;
 	# the village map only stays as the moving picture behind the title
+	if b3d_btn != null:
+		b3d_btn.visible = v in ["title", "hub"] and (b3d == null or not is_instance_valid(b3d))
 	hub.active = false
 	hub.demo = v == "title"
 	hub.visible = v == "title"
