@@ -1,17 +1,23 @@
 extends Control
 ## Touch controls of the 3D battle test: a fixed stick on the left, camera drag on the
-## rest of the screen, SHOOT (test) and EXIT. Multi-touch; the mouse works on a PC.
+## rest of the screen, ATTACK / HEAVY / GUARD (hold), health bars, the result and EXIT. Multi-touch; the mouse works on a PC.
 
 var host
 var stick_c := Vector2.ZERO
 var knob := Vector2.ZERO
 var font: Font
+var art := {}           # name -> Texture2D
 var touched := false   # a real finger was seen: ignore every mouse event from then on
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres")
+	# Yahya's Gemini art (Dec 20); anything not drawn yet falls back to plain shapes
+	for nm in ["attack", "heavy", "guard", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate"]:
+		var path := "res://assets/art/b3d/%s.png" % nm
+		if ResourceLoader.exists(path):
+			art[nm] = load(path)
 	resized.connect(queue_redraw)
 
 func _r() -> float:
@@ -20,18 +26,62 @@ func _r() -> float:
 func _stick_pos() -> Vector2:
 	return Vector2(size.y * 0.27, size.y * 0.72)
 
+const ATTACK := 0
+const EXIT := 1
+const HEAVY := 2
+const GUARD := 3
+const AGAIN := 4
+var guard_id := -99
+var pops: Array = []   # floating damage numbers: {"t", "txt", "foe", "col"}
+
 func _btn(i: int) -> Rect2:
 	var s := size.y / 540.0
-	if i == 0:   # SHOOT
-		return Rect2(size.x - 150 * s, size.y - 170 * s, 110 * s, 110 * s)
-	return Rect2(size.x - 118 * s, 16 * s, 100 * s, 40 * s)   # EXIT
+	match i:
+		ATTACK:
+			return Rect2(size.x - 150 * s, size.y - 170 * s, 110 * s, 110 * s)
+		HEAVY:
+			return Rect2(size.x - 250 * s, size.y - 118 * s, 84 * s, 84 * s)
+		GUARD:
+			return Rect2(size.x - 232 * s, size.y - 226 * s, 84 * s, 84 * s)
+		AGAIN:
+			if art.has("again"):
+				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
+			return Rect2(size.x * 0.5 - 170 * s, size.y * 0.62, 150 * s, 50 * s)
+	if host.over != "" and host.over_t > 1.6:
+		if art.has("again") and art.has("exit"):
+			return Rect2(size.x * 0.5 + 14 * s, size.y * 0.56, 96 * s, 96 * s)
+		return Rect2(size.x * 0.5 + 20 * s, size.y * 0.62, 150 * s, 50 * s)
+	return Rect2(size.x - 58 * s, 8 * s, 48 * s, 48 * s) if art.has("exit") else Rect2(size.x - 118 * s, 16 * s, 100 * s, 40 * s)   # EXIT
+
+func _round(i: int, p: Vector2) -> bool:
+	var r := _btn(i)
+	return p.distance_to(r.get_center()) < r.size.x * 0.56
+
+func blow(on_foe: bool, dmg: float, blocked: bool, zone := "") -> void:
+	pops.append({"t": 0.0, "txt": ("BLOCK  " if blocked else ("HEADSHOT  " if zone == "head" else "")) + str(int(round(dmg))), "foe": on_foe, "col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
+
+func _process(dt: float) -> void:
+	for p in pops:
+		p["t"] += dt
+	pops = pops.filter(func(p): return p["t"] < 0.9)
 
 func _down(id: int, p: Vector2) -> void:
-	if _btn(1).has_point(p):
+	if _btn(EXIT).has_point(p):
 		host.close()
 		return
-	if _btn(0).has_point(p):
+	if host.over != "":
+		if host.over_t > 1.6 and _btn(AGAIN).has_point(p):
+			host.restart()
+		return
+	if _round(ATTACK, p):
 		host.act("strike")
+		return
+	if _round(HEAVY, p):
+		host.act("heavy")
+		return
+	if _round(GUARD, p):
+		guard_id = id
+		host.set_guard(true)
 		return
 	if host.stick_id == -99 and p.distance_to(_stick_pos()) < _r() * 1.7:
 		host.stick_id = id
@@ -49,6 +99,10 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 		host.turn_cam(rel * 540.0 / size.y)
 
 func _up(id: int) -> void:
+	if id == guard_id:
+		guard_id = -99
+		host.set_guard(false)
+		return
 	if id == host.stick_id:
 		host.stick_id = -99
 		host.stick_vec = Vector2.ZERO
@@ -80,21 +134,117 @@ func _draw() -> void:
 		return
 	var c := _stick_pos()
 	var r := _r()
-	draw_circle(c, r, Color(0.16, 0.09, 0.03, 0.45))
-	draw_arc(c, r, 0, TAU, 48, Color("#e8c877"), 3.0, true)
-	draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
-	draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
-	var b := _btn(0)
-	draw_circle(b.get_center(), b.size.x * 0.5, Color(0.16, 0.09, 0.03, 0.55))
-	draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
-	_label("SHOOT", b, 18)
-	var x := _btn(1)
-	draw_rect(x, Color(0.16, 0.09, 0.03, 0.6))
-	draw_rect(x, Color("#e8c877"), false, 2.0)
-	_label("EXIT", x, 16)
+	if art.has("stick_base"):
+		draw_texture_rect(art["stick_base"], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, 0.9))
+	else:
+		draw_circle(c, r, Color(0.16, 0.09, 0.03, 0.45))
+		draw_arc(c, r, 0, TAU, 48, Color("#e8c877"), 3.0, true)
+	if art.has("stick_knob"):
+		draw_texture_rect(art["stick_knob"], Rect2(c + knob * r - Vector2.ONE * r * 0.52, Vector2.ONE * r * 1.04), false)
+	else:
+		draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
+		draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
-	draw_string(font, Vector2(18 * s, 34 * s), "3D TEST  -  phase 0", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * s), Color("#fff3d0"))
-	draw_string(font, Vector2(18 * s, 54 * s), "Left stick: walk    Drag: turn camera", HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * s), Color("#fff3d0cc"))
+	for it in [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
+		var b: Rect2 = _btn(it[0])
+		var an: String = String(it[1]).to_lower()
+		if art.has(an):
+			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE)
+			continue
+		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
+		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
+		_label(it[1], b, it[2])
+	# an archer aims with the middle of the screen
+	if host.hero.style == "bow" and host.over == "":
+		var cc := size * 0.5
+		var cr := 9.0 * s
+		if art.has("crosshair"):
+			draw_texture_rect(art["crosshair"], Rect2(cc - Vector2.ONE * 24.0 * s, Vector2.ONE * 48.0 * s), false)
+		else:
+			draw_arc(cc, cr, 0, TAU, 24, Color(0, 0, 0, 0.55), 4.0 * s, true)
+			draw_arc(cc, cr, 0, TAU, 24, Color("#fff3d0"), 2.0 * s, true)
+			draw_circle(cc, 2.0 * s, Color("#fff3d0"))
+	# health: the commander on the left, the opponent on the right
+	var bw := size.x * 0.3
+	if art.has("hp_frame"):
+		bw = size.x * 0.33
+		_bar_art(Vector2(10 * s, 6 * s), bw, host.hero, false)
+		_bar_art(Vector2(size.x - bw - 66 * s, 6 * s), bw, host.foe, true)
+	else:
+		_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
+		_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
+	for p in pops:
+		var k: float = p["t"] / 0.9
+		var at := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * (0.42 - 0.12 * k))
+		var pc: Color = p["col"]
+		pc.a = 1.0 - k * k
+		draw_string_outline(font, at, p["txt"], HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * s), int(6 * s), Color(0, 0, 0, pc.a * 0.8))
+		draw_string(font, at, p["txt"], HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * s), pc)
+	if host.over != "" and host.over_t > 1.6:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+		var t := "VICTORY" if host.over == "win" else "DEFEATED"
+		var fs := int(54 * s)
+		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string_outline(font, Vector2(size.x * 0.5 - w * 0.5, size.y * 0.46), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(8 * s), Color("#2a1606"))
+		draw_string(font, Vector2(size.x * 0.5 - w * 0.5, size.y * 0.46), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffd76a") if host.over == "win" else Color("#ff6a5a"))
+		for it in [[AGAIN, "AGAIN"], [EXIT, "EXIT"]]:
+			var rb: Rect2 = _btn(it[0])
+			if art.has("again") and art.has("exit"):
+				draw_texture_rect(art[String(it[1]).to_lower()], rb, false)
+				continue
+			draw_rect(rb, Color(0.16, 0.09, 0.03, 0.9))
+			draw_rect(rb, Color("#e8c877"), false, 2.0)
+			_label(it[1], rb, 18)
+	else:
+		var x := _btn(EXIT)
+		if art.has("exit"):
+			draw_texture_rect(art["exit"], x, false)
+		else:
+			draw_rect(x, Color(0.16, 0.09, 0.03, 0.6))
+			draw_rect(x, Color("#e8c877"), false, 2.0)
+			_label("EXIT", x, 16)
+
+## Health in Yahya's frame: the fill sits in the frame's slot (measured on the picture),
+## the name on its plate under it. The opponent's is the same picture mirrored.
+const HP_SLOT := Rect2(119.0 / 861.0, 41.0 / 120.0, 686.0 / 861.0, 44.0 / 120.0)
+
+func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
+	var s := size.y / 540.0
+	var frame: Texture2D = art["hp_frame"]
+	var h := w * frame.get_height() / float(frame.get_width())
+	var k: float = clampf(f.hp / Fighter3D.MAX_HP, 0.0, 1.0)
+	var fill: Texture2D = art.get("hp_fill" if k > 0.5 else ("hp_fill_mid" if k > 0.25 else "hp_fill_low"), art.get("hp_fill"))
+	# drawn as if it were the left one; the right one is flipped around its middle
+	draw_set_transform(Vector2(at.x + w, at.y) if right else at, 0.0, Vector2(-1, 1) if right else Vector2.ONE)
+	draw_texture_rect(frame, Rect2(0, 0, w, h), false)
+	var slot := Rect2(HP_SLOT.position.x * w, HP_SLOT.position.y * h, HP_SLOT.size.x * w, HP_SLOT.size.y * h)
+	if fill != null and k > 0.0:
+		draw_texture_rect_region(fill, Rect2(slot.position, Vector2(slot.size.x * k, slot.size.y)), Rect2(0, 0, fill.get_width() * k, fill.get_height()))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var nm: String = f.name().to_upper()
+	var fs := int(12 * s)
+	var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var pw := maxf(w * 0.42, tw + 44 * s)
+	var ph := pw * 80.0 / 581.0
+	var px := at.x + w * 0.16 if not right else at.x + w * 0.84 - pw
+	var plate := Rect2(px, at.y + h * 0.80, pw, ph)
+	if art.has("name_plate"):
+		draw_texture_rect(art["name_plate"], plate, false)
+	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
+
+func _bar(at: Vector2, w: float, f, right: bool) -> void:
+	var s := size.y / 540.0
+	var h := 16.0 * s
+	var k: float = clampf(f.hp / Fighter3D.MAX_HP, 0.0, 1.0)
+	draw_rect(Rect2(at, Vector2(w, h)), Color(0.1, 0.05, 0.02, 0.75))
+	var fill := Rect2(at + (Vector2(w * (1.0 - k), 0) if right else Vector2.ZERO), Vector2(w * k, h))
+	draw_rect(fill, Color("#58c84a") if k > 0.5 else (Color("#e8b53a") if k > 0.25 else Color("#d8432f")))
+	draw_rect(Rect2(at, Vector2(w, h)), Color("#e8c877"), false, 2.0)
+	var nm: String = f.name().to_upper()
+	var fs := int(13 * s)
+	var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(font, at + Vector2(w - tw if right else 0.0, h + 16 * s), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(4 * s), Color(0, 0, 0, 0.7))
+	draw_string(font, at + Vector2(w - tw if right else 0.0, h + 16 * s), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _label(t: String, r: Rect2, px: int) -> void:
 	var fs := int(px * size.y / 540.0)

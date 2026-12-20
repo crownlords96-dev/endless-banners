@@ -1,0 +1,205 @@
+class_name Fighter3D
+extends RefCounted
+## One fighter of the 3D battle (phase 2): the player's commander and his opponent are
+## both this. It owns the character built by Char3D, its health, and the rules of a
+## blow: an attack lands at its "hit moment" (3D Studio) on whoever stands close and in
+## front; a guard that faces the blow takes most of it away.
+
+const MAX_HP := 160.0
+const DMG := {"strike": 10.0, "heavy": 22.0}
+const REACH := 2.7          # metres from attacker to victim
+const CONE := 0.35          # how much "in front" (dot of facing and direction)
+const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
+## an arrow hurts by where it lands; a heavy shot is this much stronger
+const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
+const HEAVY_SHOT := 1.7
+const FALLBACK := {"heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle"}
+
+var id := ""
+var holder: Node3D
+var anim: AnimationPlayer
+var foe: Fighter3D
+var hp := MAX_HP
+var cur := ""
+var busy := 0.0            # seconds left of a one-shot move
+var state := "free"        # free / attack / hurt / dead
+var move_now := ""         # the attack being played ("strike" / "heavy")
+var guard := false
+var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
+var ev_slot := ""
+var ev_p := 0.0
+var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
+var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
+var style := "melee"
+
+func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
+	id = char_id
+	holder = Char3D.build(char_id)
+	holder.position = at
+	holder.rotation.y = face
+	into.add_child(holder)
+	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
+	style = String(holder.get_meta("def", {}).get("style", "melee"))
+	play("idle")
+
+func name() -> String:
+	return String(holder.get_meta("def", {}).get("name", id))
+
+## The animation a move really uses: its own, or a stand-in until the Studio has one.
+func slot(nm: String) -> String:
+	if anim == null:
+		return ""
+	if anim.has_animation(nm):
+		return nm
+	var fb := String(FALLBACK.get(nm, ""))
+	return fb if fb != "" and anim.has_animation(fb) else ""
+
+func play(nm: String, speed := 1.0, blend := 0.18) -> void:
+	var s := slot(nm)
+	if s == "":
+		return
+	if cur == nm:
+		anim.speed_scale = speed * Char3D.speed_of(holder, s)
+		return
+	cur = nm
+	anim.speed_scale = speed * Char3D.speed_of(holder, s)
+	anim.play(s, blend)
+
+func alive() -> bool:
+	return state != "dead"
+
+func can_act() -> bool:
+	return state == "free" and busy <= 0.0
+
+func forward() -> Vector3:
+	return holder.global_basis.z.normalized()
+
+func reset(at: Vector3, face: float) -> void:
+	hp = MAX_HP
+	state = "free"
+	busy = 0.0
+	guard = false
+	steady = 0.0
+	cur = ""
+	holder.position = at
+	holder.rotation.y = face
+	play("idle", 1.0, 0.0)
+
+## Start an attack ("strike" or "heavy"). False if he cannot right now.
+func attack(nm: String) -> bool:
+	var s := slot(nm)
+	if not can_act() or s == "":
+		return false
+	guard = false
+	state = "attack"
+	move_now = nm
+	busy = anim.get_animation(s).length / maxf(0.1, Char3D.speed_of(holder, s))
+	cur = ""
+	ev_slot = ""
+	play(nm)
+	Sfx.play("bow" if style == "bow" else "swing")
+	return true
+
+## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
+func walk(dir: Vector3, dt: float, speed: float, turn := true) -> void:
+	if not can_act():
+		return
+	if dir.length() < 0.05:
+		play("guard" if guard else "idle")
+		return
+	var k := 0.45 if guard else 1.0
+	holder.position += dir * speed * k * dt
+	if turn:
+		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+	play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
+
+func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
+	var d := p - holder.position
+	if d.length() > 0.05:
+		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(d.x, d.z), minf(1.0, dt * rate))
+
+func tick(dt: float) -> void:
+	_events()
+	steady = maxf(0.0, steady - dt)
+	if busy > 0.0:
+		busy -= dt
+		if busy <= 0.0 and state != "dead":
+			state = "free"
+			cur = ""
+			play("idle")
+
+func _events() -> void:
+	var s := slot(cur)
+	if anim == null or s == "" or anim.current_animation != s:
+		ev_slot = ""
+		return
+	var p := anim.current_animation_position / maxf(0.01, anim.get_animation(s).length)
+	if ev_slot != cur:
+		ev_slot = cur
+		ev_p = -0.0001
+	for e in Char3D.events_in(holder, s, ev_p, p):
+		match String(e.get("kind", "")):
+			"sound":
+				Sfx.play(String(e.get("name", "")))
+			"step":
+				Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
+			"hit":
+				if state == "attack":
+					if style == "bow":
+						if on_shoot.is_valid():
+							on_shoot.call(self, move_now == "heavy")
+					else:
+						_land()
+	ev_p = p
+
+## The blow lands now: it hurts the other fighter if he is close and in front.
+func _land() -> void:
+	if foe == null or not foe.alive():
+		return
+	var to := foe.holder.position - holder.position
+	to.y = 0
+	if to.length() > REACH or to.normalized().dot(forward()) < CONE:
+		return
+	foe.take(float(DMG.get(move_now, 10.0)), self)
+
+func take(dmg: float, from: Fighter3D, zone := "") -> void:
+	if not alive():
+		return
+	var to := from.holder.position - holder.position
+	to.y = 0
+	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
+	if blocked:
+		dmg *= GUARD_KEEP
+	hp = maxf(0.0, hp - dmg)
+	if on_blow.is_valid():
+		on_blow.call(from, self, dmg, blocked, zone)
+	if hp <= 0.0:
+		state = "dead"
+		guard = false
+		busy = 0.0
+		cur = ""
+		play("death", 1.0, 0.1)
+		Sfx.play("death")
+		return
+	if blocked:
+		Sfx.play("block")
+		return
+	Sfx.play("hit")
+	# no stun-lock: right after a stagger he keeps his feet and can answer
+	if steady > 0.0:
+		return
+	steady = 1.6
+	var s := slot("hit")
+	state = "hurt"
+	busy = minf(0.55, anim.get_animation(s).length) if s != "" else 0.3
+	cur = ""
+	play("hit", 1.0, 0.06)
+
+## Where an arrow leaves him: chest height, a little in front.
+func muzzle() -> Vector3:
+	var h := float(holder.get_meta("def", {}).get("height", 2.2))
+	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
+
+func chest() -> Vector3:
+	var h := float(holder.get_meta("def", {}).get("height", 2.2))
+	return holder.global_position + Vector3(0, h * 0.62, 0)
