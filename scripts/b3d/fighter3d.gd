@@ -38,6 +38,7 @@ var ev_slot := ""
 var ev_p := 0.0
 var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
 var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
+var on_swing := Callable() # (attacker, move): the blade cuts the air now, hit or miss
 var style := "melee"
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
@@ -175,6 +176,8 @@ func _events() -> void:
 						if on_shoot.is_valid():
 							on_shoot.call(self, move_now == "heavy")
 					else:
+						if on_swing.is_valid():
+							on_swing.call(self, move_now)
 						_land()
 	ev_p = p
 

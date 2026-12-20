@@ -21,6 +21,8 @@ const R_STICK := 62.0
 
 var vp: SubViewport
 var world: Node3D
+var swings := 0
+var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
 var hero: Fighter3D
 var foe: Fighter3D
@@ -181,6 +183,8 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	hero.on_swing = _on_swing
+	foe.on_swing = _on_swing
 
 func restart() -> void:
 	hero.reset(HERO_AT, PI)
@@ -200,8 +204,28 @@ func restart() -> void:
 	run_lock = false
 	hud.queue_redraw()
 
-func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
+## The blade cuts the air: the slash arc in front of the attacker, hit or miss.
+func _on_swing(who: Fighter3D, move: String) -> void:
+	var big := move != "strike"
+	swings += 1
+	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + who.forward() * (1.25 if big else 1.1), who == foe)
+
+## Where a blow shows on the victim: on his body, on the side the blow came from.
+func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> Vector3:
+	var h := float(victim.holder.get_meta("def", {}).get("height", 2.2))
+	var up: float = {"head": 0.9, "legs": 0.28}.get(zone, 0.62)
+	var to := from.holder.global_position - victim.holder.global_position
+	to.y = 0
+	return victim.holder.global_position + Vector3(0, h * up, 0) + to.normalized() * out
+
+func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	if blocked:
+		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.75))
+		if from.style != "bow":
+			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.95), false, 0.8)
+	else:
+		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.45), false, 1.25 if dmg >= 20.0 else 1.0)
 	if blocked:
 		blocks += 1
 	if victim == hero and not blocked:
@@ -453,7 +477,10 @@ func _process(dt: float) -> void:
 	if hero.style == "bow" and (hero.state == "attack" or aiming):
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
-	_ai(dt)
+	if ai_off:
+		foe.walk(Vector3.ZERO, dt, 0.0)
+	else:
+		_ai(dt)
 	_arrows(dt)
 	hero.tick(dt)
 	foe.tick(dt)
@@ -663,6 +690,38 @@ func demo_hits(_save: bool) -> void:
 					await get_tree().process_frame
 					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
+	get_tree().quit()
+
+## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
+## video run it with --write-movie.
+func demo_fx(save: bool) -> void:
+	await get_tree().create_timer(0.8).timeout
+	foe.holder.position = Vector3(0, 0, -2)
+	hero.holder.position = Vector3(0, 0, 0.1)
+	var before := Fx3D.count
+	ai_off = true
+	for step in [["strike", false], ["heavy", false], ["strike", true], ["heavy", true], ["skill1", false]]:
+		while not hero.can_act() or not foe.can_act():
+			ai_cd = 999.0
+			await get_tree().process_frame
+		foe.hp = Fighter3D.MAX_HP
+		foe.steady = 0.0
+		hero.energy = Fighter3D.MAX_ENERGY
+		ai_cd = 999.0
+		foe.guard = step[1]
+		await get_tree().create_timer(0.35).timeout
+		var c0 := Fx3D.count
+		act(step[0])
+		var snapped := false
+		while hero.state == "attack":
+			ai_cd = 999.0
+			await get_tree().process_frame
+			if not snapped and Fx3D.count > c0 + 1:
+				snapped = true
+				await get_tree().create_timer(0.09).timeout
+				await _snap("fx_%s%s" % [step[0], "_blocked" if step[1] else ""], save)
+		await get_tree().create_timer(0.5).timeout
+	print("B3D FX played=", Fx3D.count - before, " swings=", swings, " hits=", hits, " blocks=", blocks)
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
