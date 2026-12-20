@@ -47,7 +47,10 @@ var look_idle := 9.0
 ## A skill pressed near the opponent goes for him by itself: he turns to him and closes in.
 const SKILL_NEAR := 5.0    # metres: closer than this the skill hunts the opponent
 const SKILL_STOP := 1.7    # he stops closing in at this distance
+const BLOW_NEAR := 3.6     # the same for a plain or heavy blow, from closer
+const BLOW_STOP := 1.9
 var skill_hunt := false
+var hunt_stop := 1.7
 var hud: Control
 var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
@@ -215,9 +218,12 @@ func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 func act(nm: String) -> void:
 	if over != "":
 		return
-	var near: bool = hero.holder.position.distance_to(foe.holder.position) <= SKILL_NEAR
+	var dist: float = hero.holder.position.distance_to(foe.holder.position)
 	if hero.attack(nm):
-		skill_hunt = nm.begins_with("skill") and hero.style != "bow" and near and foe.alive()
+		# near the opponent every sword blow goes for him: he turns to him and steps in
+		var skill := nm.begins_with("skill")
+		skill_hunt = hero.style != "bow" and foe.alive() and dist <= (SKILL_NEAR if skill else BLOW_NEAR)
+		hunt_stop = SKILL_STOP if skill else BLOW_STOP
 
 func set_guard(on: bool) -> void:
 	hero.guard = on and hero.alive()
@@ -397,12 +403,21 @@ func _keep_apart() -> void:
 		f.holder.position = Vector3(flat.x, 0, flat.y)
 	var away: Vector3 = hero.holder.position - foe.holder.position
 	away.y = 0
-	if away.length() < 1.0:
+	# bodies are solid: never inside each other, whatever move is playing. The one who
+	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
+	if away.length() < Fighter3D.BODY and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
-		var push := (1.0 - away.length()) * 0.5
-		if hero.alive() and foe.alive():
-			hero.holder.position += n * push
-			foe.holder.position -= n * push
+		var push := Fighter3D.BODY - away.length()
+		var hk := 0.5
+		if hero.state == "attack" and foe.state != "attack":
+			hk = 0.15
+		elif foe.state == "attack" and hero.state != "attack":
+			hk = 0.85
+		hero.holder.position += n * push * hk
+		foe.holder.position -= n * push * (1.0 - hk)
+		for f in [hero, foe]:
+			var flat2 := Vector2(f.holder.position.x, f.holder.position.z).limit_length(WALK_R)
+			f.holder.position = Vector3(flat2.x, 0, flat2.y)
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
@@ -486,14 +501,14 @@ func _lock_cam(dt: float) -> void:
 func _skill_hunt(dt: float) -> void:
 	if not skill_hunt:
 		return
-	if hero.state != "attack" or not hero.move_now.begins_with("skill") or not foe.alive():
+	if hero.state != "attack" or not foe.alive():
 		skill_hunt = false
 		return
 	var to := foe.holder.position - hero.holder.position
 	to.y = 0.0
 	hero.face_to(foe.holder.position, dt, 14.0)
-	if to.length() > SKILL_STOP:
-		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - SKILL_STOP)
+	if to.length() > hunt_stop:
+		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - hunt_stop)
 
 func turn_cam(rel: Vector2) -> void:
 	look_idle = 0.0
@@ -623,6 +638,31 @@ func demo_run(save: bool) -> void:
 	p0 = hero.holder.position
 	await get_tree().create_timer(0.5).timeout
 	print("B3D RUN after touch locked=", run_lock, " moved=", snappedf(hero.holder.position.distance_to(p0), 0.01))
+	get_tree().quit()
+
+## dev: -- --battle3d hero=saladin hittest : every blow from several distances and facings.
+func demo_hits(_save: bool) -> void:
+	await get_tree().create_timer(0.6).timeout
+	ai_cd = 999.0
+	for mv in ["strike", "heavy", "skill1"]:
+		for d in [0.4, 2.2, 3.2]:
+			for face in [0.0, PI]:
+				while not hero.can_act() or not foe.can_act():
+					await get_tree().process_frame
+				foe.hp = Fighter3D.MAX_HP
+				foe.steady = 0.0
+				hero.energy = Fighter3D.MAX_ENERGY
+				foe.holder.position = Vector3(0, 0, -2)
+				hero.holder.position = Vector3(0, 0, -2 + d)
+				hero.holder.rotation.y = PI + face   # PI = facing him
+				ai_cd = 999.0
+				act(mv)
+				var near := 9.0
+				await get_tree().process_frame
+				while hero.state == "attack":
+					await get_tree().process_frame
+					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
+				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)

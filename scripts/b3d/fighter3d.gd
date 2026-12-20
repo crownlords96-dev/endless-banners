@@ -13,6 +13,8 @@ const GAIN_HIT := 14.0      # energy for a blow or arrow that lands
 const GAIN_BLOCK := 9.0     # for a blow or arrow caught on the guard
 const GAIN_HURT := 6.0      # for being hurt
 const REACH := 2.7          # metres from attacker to victim
+const CLOSE := 1.7          # this near, a blow lands whatever way he faces
+const BODY := 1.5           # two fighters never stand closer than this (no bodies inside each other)
 const CONE := 0.35          # how much "in front" (dot of facing and direction)
 const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
@@ -182,7 +184,8 @@ func _land() -> void:
 		return
 	var to := foe.holder.position - holder.position
 	to.y = 0
-	if to.length() > REACH or to.normalized().dot(forward()) < CONE:
+	# chest to chest the blow cannot miss; further out he has to be in front
+	if to.length() > REACH or (to.length() > CLOSE and to.normalized().dot(forward()) < CONE):
 		return
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
