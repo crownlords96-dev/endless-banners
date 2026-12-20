@@ -21,7 +21,9 @@ func _ready() -> void:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if "--battle3d" in args:
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"))
-		if "runtest" in args:
+		if "hittest" in args:
+			bt.demo_hits.call_deferred("shot" in args)
+		elif "runtest" in args:
 			bt.demo_run.call_deferred("shot" in args)
 		elif "locktest" in args:
 			bt.demo_lock.call_deferred("shot" in args)
