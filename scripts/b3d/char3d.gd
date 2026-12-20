@@ -10,8 +10,8 @@ extends RefCounted
 
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
-const SLOTS := ["idle", "walk", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3"]
-const LOOPS := ["idle", "walk", "guard"]
+const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3"]
+const LOOPS := ["idle", "walk", "run", "guard"]
 const SLOT_HINT := {
 	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
@@ -24,7 +24,7 @@ const BUILTIN := {
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
 	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
 	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
-		"map": {"idle": "idle", "walk": "walk", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "hit"},
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "hit"},
 		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			# Mixamo's "Impact" starts in the block stance (shield up, knees bent): the guard

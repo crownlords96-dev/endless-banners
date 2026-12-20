@@ -14,7 +14,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = load("res://assets/fonts/cinzel_bold.tres")
 	# Yahya's Gemini art (Dec 20); anything not drawn yet falls back to plain shapes
-	for nm in ["attack", "heavy", "guard", "skill", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate", "energy_frame", "energy_fill"]:
+	for nm in ["attack", "heavy", "guard", "skill", "shoot", "power", "exit", "again", "stick_base", "stick_knob", "crosshair", "hp_frame", "hp_fill", "hp_fill_mid", "hp_fill_low", "name_plate", "energy_frame", "energy_fill", "run_lock", "run_lock_on"]:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
@@ -120,11 +120,24 @@ func _down(id: int, p: Vector2) -> void:
 		guard_id = id
 		host.set_guard(true)
 		return
+	# a tap on the lit lock lets go of the run
+	if host.run_lock and p.distance_to(_lock_pos()) < _r() * 0.62:
+		host.run_lock = false
+		queue_redraw()
+		return
 	if host.stick_id == -99 and p.distance_to(_stick_pos()) < _r() * 1.7:
 		host.stick_id = id
+		host.run_lock = false   # taking the stick again ends a locked run
 		_move(id, p, Vector2.ZERO)
 	elif host.look_id == -99:
 		host.look_id = id
+
+## Running: pull the stick this far past its centre (1 = the ring), forward. The lock
+## sits further up; sliding the finger onto it keeps the run on after letting go.
+const RUN_PULL := 1.45
+
+func _lock_pos() -> Vector2:
+	return _stick_pos() + Vector2(0, -_r() * 2.75)
 
 func _move(id: int, p: Vector2, rel: Vector2) -> void:
 	if id == aim_id:
@@ -135,6 +148,12 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 		var d := (p - _stick_pos()) / _r()
 		knob = d.limit_length(1.0)
 		host.stick_vec = Vector2.ZERO if d.length() < 0.16 else knob
+		# pulled past the ring, forward: he runs; on up to the lock: the run stays on
+		host.run = d.y < -RUN_PULL and absf(d.x) < -d.y * 0.8
+		if host.run and p.distance_to(_lock_pos()) < _r() * 0.62:
+			host.run_lock = true
+		if host.run:
+			knob = Vector2(d.x, d.y).limit_length(1.35)
 		queue_redraw()
 	elif id == host.look_id:
 		host.turn_cam(rel * 540.0 / size.y)
@@ -150,10 +169,36 @@ func _up(id: int) -> void:
 	if id == host.stick_id:
 		host.stick_id = -99
 		host.stick_vec = Vector2.ZERO
-		knob = Vector2.ZERO
+		host.run = false
+		knob = Vector2(0, -1.35) if host.run_lock else Vector2.ZERO
 		queue_redraw()
 	elif id == host.look_id:
 		host.look_id = -99
+
+## The run: an arrow above the stick while he runs, and the lock above it.
+func _draw_run(c: Vector2, r: float, s: float) -> void:
+	var on: bool = host.run or host.run_lock
+	if host.stick_id == -99 and not host.run_lock:
+		return
+	var gold := Color("#ffd76a")
+	# two chevrons pointing forward between the ring and the lock
+	for i in 2:
+		var y := c.y - r * (1.5 + i * 0.3)
+		var col := Color(gold, 0.95 if on else 0.3)
+		draw_polyline(PackedVector2Array([Vector2(c.x - r * 0.26, y), Vector2(c.x, y - r * 0.2), Vector2(c.x + r * 0.26, y)]), col, 3.5 * s, true)
+	var lp := _lock_pos()
+	var lr := r * 0.46
+	var nm := "run_lock_on" if host.run_lock else "run_lock"
+	if art.has(nm):
+		draw_texture_rect(art[nm], Rect2(lp - Vector2.ONE * lr * 1.15, Vector2.ONE * lr * 2.3), false, Color(1, 1, 1, 1.0 if on else 0.55))
+		return
+	draw_circle(lp, lr, Color(0.5, 0.36, 0.1, 0.9) if host.run_lock else Color(0.16, 0.09, 0.03, 0.6 if on else 0.35))
+	draw_arc(lp, lr, 0, TAU, 32, Color(gold, 1.0 if on else 0.45), 2.5 * s, true)
+	# a small padlock
+	var lc := Color("#fff3d0") if host.run_lock else Color(gold, 0.9 if on else 0.5)
+	var bw := lr * 0.8
+	draw_rect(Rect2(lp.x - bw * 0.5, lp.y - lr * 0.08, bw, lr * 0.62), lc)
+	draw_arc(lp + Vector2(0, -lr * 0.08), bw * 0.32, PI, TAU, 16, lc, 3.0 * s, true)
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
@@ -189,6 +234,9 @@ func _draw() -> void:
 		draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
 		draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
+	if not host.run_lock and host.stick_id == -99:
+		knob = Vector2.ZERO
+	_draw_run(c, r, s)
 	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
 	if _has_skill():
 		btns.append([SKILL, "SKILL", 13, false])

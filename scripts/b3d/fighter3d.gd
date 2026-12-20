@@ -18,7 +18,7 @@ const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
-const FALLBACK := {"heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle"}
+const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle"}
 
 var id := ""
 var holder: Node3D
@@ -112,7 +112,7 @@ func attack(nm: String) -> bool:
 	return true
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
-func walk(dir: Vector3, dt: float, speed: float, turn := true) -> void:
+func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
 	if not can_act():
 		return
 	if dir.length() < 0.05:
@@ -125,6 +125,9 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true) -> void:
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
 	if guard and anim != null and anim.has_animation("guard"):
 		play("guard")
+	elif run and not guard:
+		# his own run if the Studio has one, otherwise the walk played faster
+		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
 		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
 
