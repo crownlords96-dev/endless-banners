@@ -44,8 +44,12 @@ func _btn(i: int) -> Rect2:
 		GUARD:
 			return Rect2(size.x - 232 * s, size.y - 226 * s, 84 * s, 84 * s)
 		AGAIN:
+			if art.has("again"):
+				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
 			return Rect2(size.x * 0.5 - 170 * s, size.y * 0.62, 150 * s, 50 * s)
 	if host.over != "" and host.over_t > 1.6:
+		if art.has("again") and art.has("exit"):
+			return Rect2(size.x * 0.5 + 14 * s, size.y * 0.56, 96 * s, 96 * s)
 		return Rect2(size.x * 0.5 + 20 * s, size.y * 0.62, 150 * s, 50 * s)
 	return Rect2(size.x - 58 * s, 8 * s, 48 * s, 48 * s) if art.has("exit") else Rect2(size.x - 118 * s, 16 * s, 100 * s, 40 * s)   # EXIT
 
@@ -135,8 +139,11 @@ func _draw() -> void:
 	else:
 		draw_circle(c, r, Color(0.16, 0.09, 0.03, 0.45))
 		draw_arc(c, r, 0, TAU, 48, Color("#e8c877"), 3.0, true)
-	draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
-	draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
+	if art.has("stick_knob"):
+		draw_texture_rect(art["stick_knob"], Rect2(c + knob * r - Vector2.ONE * r * 0.52, Vector2.ONE * r * 1.04), false)
+	else:
+		draw_circle(c + knob * r, r * 0.42, Color("#e8c877cc"))
+		draw_arc(c + knob * r, r * 0.42, 0, TAU, 32, Color("#5a3a12"), 2.0, true)
 	var s := size.y / 540.0
 	for it in [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]:
 		var b: Rect2 = _btn(it[0])
@@ -182,6 +189,9 @@ func _draw() -> void:
 		draw_string(font, Vector2(size.x * 0.5 - w * 0.5, size.y * 0.46), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#ffd76a") if host.over == "win" else Color("#ff6a5a"))
 		for it in [[AGAIN, "AGAIN"], [EXIT, "EXIT"]]:
 			var rb: Rect2 = _btn(it[0])
+			if art.has("again") and art.has("exit"):
+				draw_texture_rect(art[String(it[1]).to_lower()], rb, false)
+				continue
 			draw_rect(rb, Color(0.16, 0.09, 0.03, 0.9))
 			draw_rect(rb, Color("#e8c877"), false, 2.0)
 			_label(it[1], rb, 18)
