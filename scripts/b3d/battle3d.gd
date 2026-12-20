@@ -36,6 +36,15 @@ const AIM_FOV := 40.0      # narrower lens while aiming
 const AIM_SIDE := 1.05     # camera to the right of the shoulder while aiming (CAM_OFF.x normally)
 const AIM_BACK := 2.1      # camera distance behind the shoulder while aiming (CAM_OFF.z normally)
 const AIM_TURN := Vector2(1.9, 1.3)   # rad/s at full stick: sideways, up/down
+## Sword, shield and spear fighters (not archers): when the finger leaves the camera alone
+## the camera turns by itself to keep the opponent in view (Yahya, Dec 20).
+const LOCK_WAIT := 0.8     # seconds without a camera drag before it takes over
+const LOCK_RATE := 3.2     # how fast it swings to the opponent
+var look_idle := 9.0
+## A skill pressed near the opponent goes for him by itself: he turns to him and closes in.
+const SKILL_NEAR := 5.0    # metres: closer than this the skill hunts the opponent
+const SKILL_STOP := 1.7    # he stops closing in at this distance
+var skill_hunt := false
 var hud: Control
 var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
@@ -178,6 +187,9 @@ func restart() -> void:
 	ai_cd = 1.2
 	ai_guard = 0.0
 	yaw_t = 0.0
+	yaw = wrapf(yaw, -PI, PI)
+	look_idle = 9.0
+	skill_hunt = false
 	hud.queue_redraw()
 
 func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
@@ -196,8 +208,11 @@ func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 
 ## The player's buttons.
 func act(nm: String) -> void:
-	if over == "":
-		hero.attack(nm)
+	if over != "":
+		return
+	var near: bool = hero.holder.position.distance_to(foe.holder.position) <= SKILL_NEAR
+	if hero.attack(nm):
+		skill_hunt = nm.begins_with("skill") and hero.style != "bow" and near and foe.alive()
 
 func set_guard(on: bool) -> void:
 	hero.guard = on and hero.alive()
@@ -394,6 +409,11 @@ func _process(dt: float) -> void:
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if kb.length() > 0.1:
 		mv = kb
+	# behind the shield he stands his ground: the stick does not move him
+	if hero.guard:
+		mv = Vector2.ZERO
+	_lock_cam(dt)
+	_skill_hunt(dt)
 	if hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, SPEED)
@@ -436,7 +456,33 @@ func _place_cam(k: float) -> void:
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
 
+func _lock_cam(dt: float) -> void:
+	look_idle = 0.0 if look_id != -99 else look_idle + dt
+	if hero.style == "bow" or over != "" or look_idle < LOCK_WAIT or not hero.alive() or not foe.alive():
+		return
+	var d := foe.holder.position - hero.holder.position
+	if Vector2(d.x, d.z).length() < 0.8:
+		return
+	# the camera looks along (-sin yaw, -cos yaw); ease in so it does not jerk when it starts
+	var k := (1.0 - exp(-dt * LOCK_RATE)) * clampf((look_idle - LOCK_WAIT) / 0.5, 0.0, 1.0)
+	yaw_t = lerp_angle(yaw_t, atan2(-d.x, -d.z), k)
+	yaw = yaw_t + wrapf(yaw - yaw_t, -PI, PI)
+	pitch_t = lerpf(pitch_t, 0.12, k * 0.5)
+
+func _skill_hunt(dt: float) -> void:
+	if not skill_hunt:
+		return
+	if hero.state != "attack" or not hero.move_now.begins_with("skill") or not foe.alive():
+		skill_hunt = false
+		return
+	var to := foe.holder.position - hero.holder.position
+	to.y = 0.0
+	hero.face_to(foe.holder.position, dt, 14.0)
+	if to.length() > SKILL_STOP:
+		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - SKILL_STOP)
+
 func turn_cam(rel: Vector2) -> void:
+	look_idle = 0.0
 	yaw_t -= rel.x * 0.0052
 	pitch_t = clampf(pitch_t + rel.y * 0.004, -0.15, 0.7)
 
@@ -485,6 +531,50 @@ func _drag(at: Vector2) -> void:
 	e.index = 7
 	e.position = at
 	Input.parse_input_event(e)
+
+## dev: -- --battle3d hero=saladin locktest [shot] : the camera finds the opponent by itself,
+## the guard stops the stick, a skill pressed nearby goes for the opponent.
+func demo_lock(save: bool) -> void:
+	await get_tree().create_timer(0.6).timeout
+	yaw_t = 2.2   # looking away from him
+	yaw = 2.2
+	look_idle = 0.0
+	await get_tree().create_timer(0.5).timeout
+	var cf0 := -cam.global_basis.z
+	var d0 := (foe.holder.position - hero.holder.position).normalized()
+	await get_tree().create_timer(2.6).timeout
+	var cf := -cam.global_basis.z
+	var d := (foe.holder.position - hero.holder.position).normalized()
+	print("B3D LOCK before=", snappedf(Vector2(cf0.x, cf0.z).normalized().dot(Vector2(d0.x, d0.z).normalized()), 0.01), " after=", snappedf(Vector2(cf.x, cf.z).normalized().dot(Vector2(d.x, d.z).normalized()), 0.01))
+	await _snap("lock", save)
+	set_guard(true)
+	stick_vec = Vector2(1, 0)
+	var p0 := hero.holder.position
+	await get_tree().create_timer(0.8).timeout
+	print("B3D GUARD moved=", snappedf(hero.holder.position.distance_to(p0), 0.01))
+	set_guard(false)
+	await get_tree().create_timer(0.6).timeout
+	print("B3D WALK moved=", snappedf(hero.holder.position.distance_to(p0), 0.01))
+	stick_vec = Vector2.ZERO
+	for far in [false, true]:
+		foe.hp = Fighter3D.MAX_HP
+		hero.hp = Fighter3D.MAX_HP
+		hero.energy = Fighter3D.MAX_ENERGY
+		var fp := foe.holder.position
+		hero.holder.position = fp + Vector3(8.0 if far else 3.6, 0, 0)
+		hero.holder.rotation.y = 0.0   # not facing him
+		while not hero.can_act():
+			await get_tree().process_frame
+		hero.holder.position = foe.holder.position + Vector3(8.0 if far else 3.6, 0, 0)
+		var h0 := foe.hp
+		var q0 := hero.holder.position
+		act("skill1")
+		await get_tree().create_timer(0.9).timeout
+		if not far:
+			await _snap("skill_hunt", save)
+		await get_tree().create_timer(1.6).timeout
+		print("B3D SKILL far=", far, " hunt_moved=", snappedf(hero.holder.position.distance_to(q0), 0.01), " foe_lost=", snappedf(h0 - foe.hp, 0.1))
+	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
 func demo_front(save: bool) -> void:
