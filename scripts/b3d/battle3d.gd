@@ -12,7 +12,6 @@ signal closed
 const ARENA_R := 19.0      # wall radius in metres
 const WALK_R := 13.5       # how far from the centre the commander may walk
 const SPEED := 3.4         # walk speed, m/s
-const CHAR_SCALE := 1.22
 const CAM_OFF := Vector3(0.6, 0.3, 3.2)   # right, up, back from the shoulder pivot
 const R_STICK := 62.0
 
@@ -33,6 +32,7 @@ var stick_id := -99
 var stick_vec := Vector2.ZERO
 var look_id := -99
 var hud: Control
+var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 
 func _ready() -> void:
 	layer = 120
@@ -49,9 +49,9 @@ func _ready() -> void:
 	world = Node3D.new()
 	vp.add_child(world)
 	_build_arena()
-	hero = _spawn("res://assets/3d/chars/attila.glb", Vector3(0, 0, 5.0), PI)
+	hero = _spawn(char_id, Vector3(0, 0, 5.0), PI)
 	hero_anim = _anim_of(hero)
-	foe = _spawn("res://assets/3d/chars/attila.glb", Vector3(0, 0, -4.0), 0.0)
+	foe = _spawn("attila", Vector3(0, 0, -4.0), 0.0)
 	_play_on(_anim_of(foe), "idle")
 	_play("idle")
 	cam = Camera3D.new()
@@ -143,36 +143,15 @@ func _mirror_u(t: float) -> float:
 	return x if x <= 1.0 else 2.0 - x
 
 # ---------------- characters ----------------
-func _spawn(path: String, at: Vector3, face: float) -> Node3D:
-	var ps: PackedScene = load(path)
-	var n: Node3D = ps.instantiate()
-	var holder := Node3D.new()
-	holder.add_child(n)
-	n.scale = Vector3.ONE * CHAR_SCALE
+func _spawn(id: String, at: Vector3, face: float) -> Node3D:
+	var holder := Char3D.build(id)
 	holder.position = at
 	holder.rotation.y = face
 	world.add_child(holder)
-	# Tripo materials come a little metallic, which greys the colours out
-	for mi in holder.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var m: Material = mi.mesh.surface_get_material(i)
-			if m is BaseMaterial3D:
-				var mm: BaseMaterial3D = m.duplicate()
-				mm.metallic = 0.0
-				mm.roughness = 0.9
-				mm.metallic_specular = 0.2
-				mi.set_surface_override_material(i, mm)
-	var ap := _anim_of(holder)
-	if ap != null:
-		for nm in ap.get_animation_list():
-			var a := ap.get_animation(nm)
-			a.loop_mode = Animation.LOOP_LINEAR if nm in ["idle", "walk"] else Animation.LOOP_NONE
 	return holder
 
 func _anim_of(n: Node) -> AnimationPlayer:
-	for c in n.find_children("*", "AnimationPlayer", true, false):
-		return c
-	return null
+	return n.get_meta("anim") if n.has_meta("anim") else null
 
 func _play_on(ap: AnimationPlayer, nm: String, speed := 1.0) -> void:
 	if ap != null and ap.has_animation(nm):
@@ -181,18 +160,18 @@ func _play_on(ap: AnimationPlayer, nm: String, speed := 1.0) -> void:
 func _play(nm: String, speed := 1.0) -> void:
 	if cur == nm:
 		if hero_anim != null:
-			hero_anim.speed_scale = speed
+			hero_anim.speed_scale = speed * Char3D.speed_of(hero, nm)
 		return
 	cur = nm
 	if hero_anim != null and hero_anim.has_animation(nm):
-		hero_anim.speed_scale = speed
+		hero_anim.speed_scale = speed * Char3D.speed_of(hero, nm)
 		hero_anim.play(nm, 0.18)
 
 ## One-shot move (the SHOOT test button): the commander stops and plays it once.
 func act(nm: String) -> void:
 	if busy > 0.0 or hero_anim == null or not hero_anim.has_animation(nm):
 		return
-	busy = hero_anim.get_animation(nm).length
+	busy = hero_anim.get_animation(nm).length / maxf(0.1, Char3D.speed_of(hero, nm))
 	cur = ""
 	_play(nm)
 
@@ -265,7 +244,7 @@ func demo_shots(save: bool) -> void:
 		await get_tree().create_timer(st[3]).timeout
 		_snap(st[0], save)
 	stick_vec = Vector2.ZERO
-	act("draw")
+	act("strike")
 	await get_tree().create_timer(0.6).timeout
 	_snap("shoot", save)
 	print("B3D OK pos=", hero.position, " anims=", hero_anim.get_animation_list() if hero_anim != null else [])

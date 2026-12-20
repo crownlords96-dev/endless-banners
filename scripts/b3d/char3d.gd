@@ -1,0 +1,232 @@
+class_name Char3D
+extends RefCounted
+## 3D characters of the 3D remake. A character is a folder res://assets/3d/studio/<id>/:
+##   char.json    {"id","name","height","model":"model.fbx","anims":{slot:{"file","speed","hit"}}}
+##   model.<ext>  the rigged model (a Mixamo FBX "with skin", or a GLB)
+##   anim_<slot>.<ext>  one file per animation slot
+## The 3D Studio (scripts/b3d/studio3d.gd) writes these through EditIO, so it also works
+## in the browser. Files are read raw at run time (FBXDocument / GLTFDocument), or as the
+## imported scene when the game is exported.
+
+const DIR := "res://assets/3d/studio/"
+const INDEX := "res://assets/3d/studio/index.json"
+const SLOTS := ["idle", "walk", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3"]
+const LOOPS := ["idle", "walk", "guard"]
+const SLOT_HINT := {
+	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
+	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
+	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
+	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
+}
+## the first test character, kept as one imported GLB
+const BUILTIN := {
+	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "builtin": "res://assets/3d/chars/attila.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
+}
+
+static func _text(path: String) -> String:
+	if EditIO.has_override(path):
+		return FileAccess.get_file_as_string(EditIO.override_path(path))
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+
+## EditIO writes straight into res:// on a computer: the folder must be there first
+static func ensure_dir(id: String) -> void:
+	if not EditIO.web():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + id))
+
+static func ids() -> Array:
+	var out: Array = BUILTIN.keys()
+	var txt := _text(INDEX)
+	var j = JSON.parse_string(txt) if txt != "" else null
+	if j is Array:
+		for id in j:
+			if not id in out:
+				out.append(String(id))
+	return out
+
+static func def(id: String) -> Dictionary:
+	if BUILTIN.has(id):
+		return BUILTIN[id].duplicate(true)
+	var txt := _text(DIR + id + "/char.json")
+	var j = JSON.parse_string(txt) if txt != "" else null
+	if j is Dictionary:
+		return j
+	return {"id": id, "name": id.capitalize(), "height": 2.2, "model": "", "anims": {}}
+
+static func save_def(d: Dictionary) -> bool:
+	var id := String(d["id"])
+	if BUILTIN.has(id):
+		return false
+	var all := ids()
+	var mine := []
+	for i in all:
+		if not BUILTIN.has(i):
+			mine.append(i)
+	if not id in mine:
+		mine.append(id)
+	ensure_dir(id)
+	EditIO.save_text(INDEX, JSON.stringify(mine))
+	return EditIO.save_text(DIR + id + "/char.json", JSON.stringify(d, "\t"))
+
+## A model or animation file as a scene. path = res:// file of a character, or a picked file.
+static func scene_from(path: String) -> Node3D:
+	var bytes := PackedByteArray()
+	if EditIO.has_override(path):
+		bytes = FileAccess.get_file_as_bytes(EditIO.override_path(path))
+	elif path.begins_with("res://") and ResourceLoader.exists(path):
+		var ps = load(path)
+		return ps.instantiate() if ps is PackedScene else null
+	elif FileAccess.file_exists(path):
+		bytes = FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var n: Node = null
+	# by class name: a build without the FBX module must still load this script
+	var fbx := path.get_extension().to_lower() == "fbx"
+	var doc_c := "FBXDocument" if fbx else "GLTFDocument"
+	var st_c := "FBXState" if fbx else "GLTFState"
+	if not ClassDB.class_exists(doc_c) or not ClassDB.can_instantiate(doc_c):
+		push_warning("Char3D: this build cannot read ." + path.get_extension())
+		return null
+	var doc = ClassDB.instantiate(doc_c)
+	var st = ClassDB.instantiate(st_c)
+	if doc.append_from_buffer(bytes, "", st) == OK:
+		n = doc.generate_scene(st)
+	return n as Node3D
+
+static func _player(n: Node) -> AnimationPlayer:
+	for c in n.find_children("*", "AnimationPlayer", true, false):
+		return c
+	return null
+
+## the longest animation in a file (Mixamo files hold one; some add a short T-pose)
+static func _clip(n: Node) -> Animation:
+	var ap := _player(n)
+	var best: Animation = null
+	if ap != null:
+		for nm in ap.get_animation_list():
+			var a := ap.get_animation(nm)
+			if best == null or a.length > best.length:
+				best = a
+	return best
+
+## The animation of a file, kept in memory until the file changes (opening a file
+## again and again made the Studio slow).
+static var _clips := {}
+static func clip_of(path: String) -> Animation:
+	var real := EditIO.override_path(path) if EditIO.has_override(path) else path
+	var stamp := "%s|%d" % [real, FileAccess.get_modified_time(real) if FileAccess.file_exists(real) else 0]
+	if _clips.has(path) and _clips[path][0] == stamp:
+		return _clips[path][1]
+	var src := scene_from(path)
+	if src == null:
+		return null
+	var a := _clip(src)
+	if a != null:
+		a = a.duplicate(true)
+	src.free()
+	_clips[path] = [stamp, a]
+	return a
+
+## Builds the character: a holder Node3D, feet on the ground, scaled to its height, with
+## one AnimationPlayer whose animations are named by slot. Meta: "anim", "def".
+static func build(id: String) -> Node3D:
+	var d := def(id)
+	var holder := Node3D.new()
+	holder.set_meta("def", d)
+	var model: Node3D = null
+	var src_anims := {}   # slot -> Animation
+	if d.has("builtin"):
+		model = scene_from(d["builtin"])
+		if model != null:
+			var ap0 := _player(model)
+			for slot in d["map"]:
+				if ap0 != null and ap0.has_animation(d["map"][slot]):
+					src_anims[slot] = ap0.get_animation(d["map"][slot])
+	elif String(d.get("model", "")) != "":
+		model = scene_from(DIR + id + "/" + d["model"])
+		for slot in d.get("anims", {}):
+			var f := String(d["anims"][slot].get("file", ""))
+			if f == "":
+				continue
+			var a := _clip(model) if f == d["model"] else clip_of(DIR + id + "/" + f)
+			if a != null:
+				src_anims[slot] = a
+	if model == null:
+		return holder
+	holder.add_child(model)
+	# one clean player with slot names
+	var skel: Skeleton3D = null
+	for s in model.find_children("*", "Skeleton3D", true, false):
+		skel = s
+		break
+	var old := _player(model)
+	if old != null:
+		model.remove_child(old) if old.get_parent() == model else old.get_parent().remove_child(old)
+		old.queue_free()
+	var ap := AnimationPlayer.new()
+	ap.name = "Anim"
+	model.add_child(ap)
+	var lib := AnimationLibrary.new()
+	var skel_path := String(model.get_path_to(skel)) if skel != null else ""
+	for slot in src_anims:
+		var a: Animation = src_anims[slot].duplicate(true)
+		if skel_path != "":
+			for t in a.get_track_count():
+				var bone := a.track_get_path(t).get_concatenated_subnames()
+				if bone != "":
+					a.track_set_path(t, NodePath(skel_path + ":" + bone))
+		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
+		lib.add_animation(slot, a)
+	ap.add_animation_library("", lib)
+	holder.set_meta("anim", ap)
+	# materials: image-to-3D models come a little metallic, which greys the colours
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m: Material = mi.mesh.surface_get_material(i)
+			if m is BaseMaterial3D:
+				var mm: BaseMaterial3D = m.duplicate()
+				mm.metallic = 0.0
+				mm.roughness = 0.9
+				mm.metallic_specular = 0.2
+				mi.set_surface_override_material(i, mm)
+		var xf := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != null and n != holder:
+			if n is Node3D:
+				xf = n.transform * xf
+			n = n.get_parent()
+		var b: AABB = xf * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	# a skinned mesh's own box is in bind space (often lying down, in cm): measure the
+	# skeleton instead, toes to top of the head
+	if skel != null and skel.get_bone_count() > 5:
+		var sx := Transform3D.IDENTITY
+		var sn: Node = skel
+		while sn != null and sn != holder:
+			if sn is Node3D:
+				sx = sn.transform * sx
+			sn = sn.get_parent()
+		var lo := INF
+		var hi := -INF
+		for i in skel.get_bone_count():
+			var y: float = (sx * skel.get_bone_global_rest(i).origin).y
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+		if hi - lo > 0.001:
+			box = AABB(Vector3(0, lo, 0), Vector3(0, hi - lo, 0))
+			first = false
+	if not first and box.size.y > 0.001:
+		var k := float(d.get("height", 2.2)) / box.size.y
+		model.scale *= k
+		model.position = model.position * k - Vector3(0, box.position.y * k, 0)
+	return holder
+
+static func speed_of(holder: Node3D, slot: String) -> float:
+	var d: Dictionary = holder.get_meta("def", {})
+	return float(d.get("anims", {}).get(slot, {}).get("speed", 1.0))

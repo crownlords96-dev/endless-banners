@@ -31,7 +31,7 @@ func _down(id: int, p: Vector2) -> void:
 		host.close()
 		return
 	if _btn(0).has_point(p):
-		host.act("draw")
+		host.act("strike")
 		return
 	if host.stick_id == -99 and p.distance_to(_stick_pos()) < _r() * 1.7:
 		host.stick_id = id
