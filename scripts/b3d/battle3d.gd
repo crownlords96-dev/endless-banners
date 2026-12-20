@@ -175,8 +175,45 @@ func act(nm: String) -> void:
 	cur = ""
 	_play(nm)
 
+# ---------------- events of the animations (3D Studio) ----------------
+var ev_slot := ""
+var ev_p := 0.0
+
+func _events() -> void:
+	if hero_anim == null or cur == "" or not hero_anim.has_animation(cur) or hero_anim.current_animation != cur:
+		ev_slot = ""
+		return
+	var p := hero_anim.current_animation_position / maxf(0.01, hero_anim.get_animation(cur).length)
+	if ev_slot != cur:
+		ev_slot = cur
+		ev_p = -0.0001
+	for e in Char3D.events_in(hero, cur, ev_p, p):
+		_fire(e)
+	ev_p = p
+
+func _fire(e: Dictionary) -> void:
+	match String(e.get("kind", "")):
+		"sound":
+			Sfx.play(String(e.get("name", "")))
+		"step":
+			Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
+		"hit":
+			# the blow lands now: the other fighter flinches if he is close and in front
+			var to := foe.position - hero.position
+			to.y = 0
+			if to.length() < 2.8 and to.normalized().dot(hero.global_basis.z.normalized()) > 0.4:
+				var fa := _anim_of(foe)
+				if fa != null and fa.has_animation("hit"):
+					fa.play("hit", 0.08)
+					fa.queue("idle")
+				Sfx.play("hit")
+				hits += 1
+
+var hits := 0
+
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	_events()
 	# finger moves arrive in uneven bursts: ease to them so the turn is even
 	var ek := 1.0 - exp(-dt * 22.0)
 	yaw = lerp(yaw, yaw_t, ek)
@@ -244,10 +281,13 @@ func demo_shots(save: bool) -> void:
 		await get_tree().create_timer(st[3]).timeout
 		_snap(st[0], save)
 	stick_vec = Vector2.ZERO
+	# stand in front of the other fighter and strike: he must flinch at the hit moment
+	hero.position = foe.position + Vector3(0, 0, 1.8)
+	hero.rotation.y = PI
 	act("strike")
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(busy + 0.3).timeout
 	_snap("shoot", save)
-	print("B3D OK pos=", hero.position, " anims=", hero_anim.get_animation_list() if hero_anim != null else [])
+	print("B3D OK hits=", hits, " zone=", Char3D.zone_hit(foe, foe.position + Vector3(0, 1.3, 3), foe.position + Vector3(0, 1.3, -3)), " pos=", hero.position, " anims=", hero_anim.get_animation_list() if hero_anim != null else [])
 	get_tree().quit()
 
 func _snap(nm: String, save: bool) -> void:
