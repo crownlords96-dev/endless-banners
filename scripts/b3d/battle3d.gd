@@ -182,6 +182,8 @@ func restart() -> void:
 
 func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	if blocked:
+		blocks += 1
 	if victim == hero and not blocked:
 		shake = 0.18
 		if OS.has_feature("mobile"):
@@ -224,6 +226,9 @@ func _ai(dt: float) -> void:
 	# he sees the blow coming: one time in three he raises his guard
 	if hero.state == "attack" and hero.ev_p < 0.15 and dist < Fighter3D.REACH + 0.4 and ai_guard <= 0.0 and randf() < 0.33 * dt * 20.0:
 		ai_guard = 0.8
+	# an archer draws on him: sometimes he lifts his guard against the arrow
+	if hero.style == "bow" and (aiming or (hero.state == "attack" and hero.ev_p < 0.2)) and ai_guard <= 0.0 and randf() < 0.3 * dt * 4.0:
+		ai_guard = 1.1
 	if dist > 2.0:
 		foe.walk(to.normalized(), dt, FOE_SPEED, false)
 		return
@@ -231,7 +236,9 @@ func _ai(dt: float) -> void:
 	if ai_cd <= 0.0:
 		ai_cd = randf_range(0.9, 1.9)
 		var r := randf()
-		if r < 0.6:
+		if foe.energy >= Fighter3D.SKILL_COST and r < 0.7 and foe.attack("skill1"):
+			pass
+		elif r < 0.6:
 			foe.attack("strike")
 		elif r < 0.8:
 			foe.attack("heavy")
@@ -479,6 +486,21 @@ func _drag(at: Vector2) -> void:
 	e.position = at
 	Input.parse_input_event(e)
 
+## dev: the commander seen from the front, standing and guarding (to fit held things)
+func demo_front(save: bool) -> void:
+	set_process(false)
+	for pair in [["front_idle", false, 2.6], ["front_guard", true, 2.6], ["side_guard", true, 1.2], ["back_idle", false, 0.0]]:
+		hero.guard = pair[1]
+		hero.walk(Vector3.ZERO, 0.016, 0.0)
+		yaw = pair[2]
+		pitch = 0.1
+		for i in 40:
+			hero.tick(0.016)
+			_place_cam(1.0)
+			await get_tree().process_frame
+		await _snap(pair[0], save)
+	get_tree().quit()
+
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.6).timeout
@@ -525,8 +547,21 @@ func demo_shots(save: bool) -> void:
 			var to: Vector3 = foe.holder.position - hero.holder.position
 			yaw_t = atan2(-to.x, -to.z)
 			stick_vec = Vector2(0, -1) if to.length() > 2.0 else Vector2.ZERO
+			# against an archer he walks in behind his guard half of the time
+			set_guard(foe.style == "bow" and to.length() > 2.3 and int(t / 1.2) % 2 == 0)
+			if hero.guard and not seen_zones.has("guard_shot") and t > 1.2:
+				seen_zones["guard_shot"] = 1
+				yaw_t += 2.4   # look at him from the front side
+				await get_tree().create_timer(0.7).timeout
+				await _snap("guard", save)
 			if to.length() <= 2.3:
 				hero.face_to(foe.holder.position, 0.2)
+				if hero.energy >= Fighter3D.SKILL_COST and hero.can_act():
+					act("skill1")
+					skills += 1
+					if skills == 1:
+						await get_tree().create_timer(0.45).timeout
+						await _snap("skill", save)
 				act("heavy" if randf() < 0.3 else "strike")
 				if not shot_a:
 					shot_a = true
@@ -538,10 +573,13 @@ func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(2.2).timeout
 	_snap("result", save)
 	await get_tree().create_timer(0.3).timeout
+	print("B3D skills=", skills, " blocks=", blocks, " energy=", hero.energy, "/", foe.energy)
 	print("B3D OK over=", over, " hits=", hits, " shots=", n, " zones=", seen_zones, " hp=", hero.hp, "/", foe.hp, " t=", t)
 	get_tree().quit()
 
 var seen_zones := {}
+var skills := 0
+var blocks := 0
 
 func _snap(nm: String, save: bool) -> void:
 	if not save:

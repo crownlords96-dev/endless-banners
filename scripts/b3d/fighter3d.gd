@@ -6,7 +6,12 @@ extends RefCounted
 ## front; a guard that faces the blow takes most of it away.
 
 const MAX_HP := 160.0
-const DMG := {"strike": 10.0, "heavy": 22.0}
+const DMG := {"strike": 10.0, "heavy": 22.0, "skill1": 15.0}   # the skill lands several times
+const MAX_ENERGY := 100.0
+const SKILL_COST := 60.0
+const GAIN_HIT := 14.0      # energy for a blow or arrow that lands
+const GAIN_BLOCK := 9.0     # for a blow or arrow caught on the guard
+const GAIN_HURT := 6.0      # for being hurt
 const REACH := 2.7          # metres from attacker to victim
 const CONE := 0.35          # how much "in front" (dot of facing and direction)
 const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
@@ -20,6 +25,7 @@ var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
 var hp := MAX_HP
+var energy := 0.0
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
@@ -76,6 +82,7 @@ func forward() -> Vector3:
 
 func reset(at: Vector3, face: float) -> void:
 	hp = MAX_HP
+	energy = 0.0
 	state = "free"
 	busy = 0.0
 	guard = false
@@ -90,6 +97,10 @@ func attack(nm: String) -> bool:
 	var s := slot(nm)
 	if not can_act() or s == "":
 		return false
+	if nm.begins_with("skill"):
+		if energy < SKILL_COST:
+			return false
+		energy -= SKILL_COST
 	guard = false
 	state = "attack"
 	move_now = nm
@@ -111,7 +122,11 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true) -> void:
 	holder.position += dir * speed * k * dt
 	if turn:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
-	play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
+	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
+	if guard and anim != null and anim.has_animation("guard"):
+		play("guard")
+	else:
+		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
@@ -120,6 +135,12 @@ func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 
 func tick(dt: float) -> void:
 	_events()
+	# a clip with a "hold" point (the guard) stops there until another move starts
+	var hs := slot(cur)
+	if hs != "" and anim.current_animation == hs and anim.is_playing():
+		var hold := Char3D.hold_of(holder, hs)
+		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
+			anim.pause()
 	steady = maxf(0.0, steady - dt)
 	if busy > 0.0:
 		busy -= dt
@@ -171,6 +192,9 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if blocked:
 		dmg *= GUARD_KEEP
 	hp = maxf(0.0, hp - dmg)
+	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
+	if not blocked:
+		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
 	if on_blow.is_valid():
 		on_blow.call(from, self, dmg, blocked, zone)
 	if hp <= 0.0:

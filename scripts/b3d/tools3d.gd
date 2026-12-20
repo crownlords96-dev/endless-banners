@@ -20,7 +20,11 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if "--battle3d" in args:
-		open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila")).demo_shots.call_deferred("shot" in args)
+		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"))
+		if "front" in args:
+			bt.demo_front.call_deferred("shot" in args)
+		else:
+			bt.demo_shots.call_deferred("shot" in args)
 	elif "--studio3d" in args:
 		open_studio3d().demo.call_deferred(opt.get("dir", ""), "shot" in args)
 	elif "--menu-shot" in args:
