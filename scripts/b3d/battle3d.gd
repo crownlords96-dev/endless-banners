@@ -23,6 +23,7 @@ var vp: SubViewport
 var world: Node3D
 var swings := 0
 var fx_was := {}
+var fx_fall := {}   # dying fighters whose body has not reached the sand yet
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
@@ -190,6 +191,7 @@ func _start_fight() -> void:
 
 func restart() -> void:
 	fx_was = {}
+	fx_fall = {}
 	hero.reset(HERO_AT, PI)
 	foe.reset(FOE_AT, 0.0)
 	for a in arrows:
@@ -229,15 +231,31 @@ func _fx_tick(dt: float) -> void:
 		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
 			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
 		if was["alive"] and not f.alive():
-			# he hits the sand a moment after the death move starts
-			var at: Vector3 = f.holder.global_position
-			get_tree().create_timer(0.85).timeout.connect(func() -> void: Fx3D.play(world, "death_dust", at + Vector3(0, 0.02, 0), f.forward()))
+			fx_fall[key] = 0.0
+		# the dust rises where the body lands and when it lands: the death move carries
+		# him away from his feet, so the chest is watched until it is down on the sand
+		if fx_fall.has(key):
+			fx_fall[key] = float(fx_fall[key]) + dt
+			var body := _body_at(f)
+			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
+				fx_fall.erase(key)
+				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
 		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position}
+
+## Where his chest is now (bones), or a point above his feet without a skeleton.
+func _body_at(f: Fighter3D) -> Vector3:
+	var sk: Skeleton3D = f.holder.get_meta("skel", null)
+	if sk != null:
+		for i in sk.get_bone_count():
+			var bn := sk.get_bone_name(i)
+			if bn.ends_with("Spine2") or bn.ends_with("Spine1"):
+				return sk.global_transform * sk.get_bone_global_pose(i).origin
+	return f.holder.global_position + Vector3(0, 1.0, 0)
 
 ## Where a blow shows on the victim: on his body, on the side the blow came from.
 func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> Vector3:
