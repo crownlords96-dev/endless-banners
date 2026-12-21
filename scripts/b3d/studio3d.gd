@@ -74,7 +74,7 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	col.add_child(top)
 	var title := Label.new()
-	title.text = "3D STUDIO"
+	title.text = "CHARACTER STUDIO"
 	title.add_theme_font_size_override("font_size", 20)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
@@ -118,6 +118,8 @@ func _ready() -> void:
 	r3b.add_child(w_style)
 	col.add_child(_note("3. Animations: one file per slot, then Play"))
 	for slot in Char3D.SLOTS:
+		if slot == Char3D.PAGE_SLOTS[0]:
+			col.add_child(_note("Stands on the game's pages (no file = the battle idle)"))
 		var row := HBoxContainer.new()
 		col.add_child(row)
 		var nm := _lab(slot, 70)
@@ -367,10 +369,11 @@ func open_char(id: String) -> void:
 	busy_ui = false
 	_rebuild()
 	select(sel)
-	say("Built-in character: look only, it cannot be changed." if d.has("builtin") else "")
+	say("Built-in character: only his page stands (idle_lobby, idle_skills, idle_tree) can be changed." if d.has("builtin") else "")
 
-func _locked() -> bool:
-	if d.has("builtin"):
+## A built-in character cannot be changed, except for his page stands (slot given).
+func _locked(slot := "") -> bool:
+	if d.has("builtin") and not slot in Char3D.PAGE_SLOTS:
 		say("This one is built in. Press New... to add your own character.")
 		return true
 	return false
@@ -405,7 +408,7 @@ func new_char(nm: String) -> void:
 	say("Created \"%s\". Now pick its model file." % nm)
 
 func _pick_file(slot: String) -> void:
-	if _locked():
+	if _locked(slot):
 		return
 	var fd = EditIO.file_dialog()
 	fd.file_mode = 0   # open one file
@@ -419,7 +422,7 @@ func _pick_file(slot: String) -> void:
 
 ## A picked file becomes the character's model (slot "") or the animation of a slot.
 func take_file(slot: String, path: String) -> void:
-	if _locked():
+	if _locked(slot):
 		return
 	var ext := path.get_extension().to_lower()
 	if not ext in ["fbx", "glb"]:
@@ -482,7 +485,7 @@ func take_file(slot: String, path: String) -> void:
 	select(sel)
 
 func _clear(slot: String) -> void:
-	if _locked() or not d["anims"].has(slot):
+	if _locked(slot) or not d["anims"].has(slot):
 		return
 	d["anims"].erase(slot)
 	Char3D.save_def(d)
@@ -513,7 +516,7 @@ func _rebuild() -> void:
 		var has := anim != null and anim.has_animation(slot)
 		var f := ""
 		if d.has("builtin"):
-			f = String(d["map"].get(slot, ""))
+			f = String(d["map"].get(slot, d["anims"].get(slot, {}).get("file", "")))
 		else:
 			f = String(d["anims"].get(slot, {}).get("file", ""))
 		rows[slot]["file"].text = (f if f != "" else "-") + ("" if has or f == "" else "  (not loaded)")

@@ -418,7 +418,7 @@ func _ready() -> void:
 		_info())
 	box.add_child(reset_all)
 	_lbl(box, "Drag a part with the mouse. Arrows: 0.5 px, Shift: 2 px. Q / E: turn. < > or , . : frame. Space: preview. Wheel: camera zoom, right-drag: move camera.")
-	var start := "ldr_nox" if RigData.RIGS.has("ldr_nox") else String(ids[0])
+	var start := "ldr_nox" if CHAR2D and RigData.RIGS.has("ldr_nox") else ("foe_saladin" if RigData.RIGS.has("foe_saladin") else String(ids[0]))
 	if FileAccess.file_exists("user://start_rig.txt"):
 		var want := FileAccess.get_file_as_string("user://start_rig.txt").strip_edges()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://start_rig.txt"))
@@ -440,8 +440,37 @@ func _ready() -> void:
 		if rig_pick.get_item_text(i) == start:
 			rig_pick.select(i)
 	_load(start)
-	if EditIO.web() or DisplayServer.is_touchscreen_available():
+	if not CHAR2D:
+		_hide_2d(box, rbox)
+	elif EditIO.web() or DisplayServer.is_touchscreen_available():
 		_touch_pad(ui)
+
+## Yahya, Dec 21: the characters are 3D now (Character Studio), so everything that
+## posed the 2D cut-out character is hidden. What stays: the character's game
+## data (role, class, civilization, pictures) and the other pages.
+const CHAR2D := false
+const KEEP_2D := ["< Back to game", "Effects editor...", "Display picture...", "Add profile picture...",
+	"Weapons list...", "Shop page...", "Voice lines...", "Commander passives...",
+	"Pages (daily, level up, level bar)...", "Skill effects...", "Buttons page...", "World map...", "Backgrounds..."]
+
+func _hide_2d(box: Control, rbox: Control) -> void:
+	for c in box.get_children():
+		var keep: bool = c == rig_pick or c == info
+		if c is Button and String(c.text) in KEEP_2D:
+			keep = true
+		if c is Label and String(c.text) == "Character":
+			keep = true
+		c.visible = keep
+	for c in rbox.get_children():
+		if c == part_list or c is GridContainer or c == guard_box:
+			c.visible = false
+		elif c is Label and String(c.text).begins_with("Layers"):
+			c.visible = false
+	ground.visible = false
+	var note := Label.new()
+	note.text = "Characters are 3D now: add models and animations in the Character Studio (3D TOOLS page)."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(note)
 
 
 # ---------------------------------------------------------------- touch (iPad)
@@ -589,6 +618,15 @@ func _load(id: String) -> void:
 	if rig != null:
 		rig.queue_free()
 	rid = id
+	if not CHAR2D:
+		# the 2D characters are gone: only the character's game data is edited here
+		rig = null
+		tid = id
+		_show_game()
+		_fit()
+		sel = ""
+		_info()
+		return
 	hurt_box.disabled = not Rig.has_hurt(id)
 	if hurt_box.disabled:
 		hurt_box.set_pressed_no_signal(false)
@@ -1034,7 +1072,7 @@ func _pick(p: Vector2) -> String:
 	return best
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if get_tree().root.find_child("NewChar", true, false) != null:
+	if get_tree().root.find_child("NewChar", true, false) != null or not CHAR2D:
 		return
 	if (ev is InputEventScreenTouch or ev is InputEventScreenDrag) and _touch_input(ev):
 		return

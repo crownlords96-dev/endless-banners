@@ -4,8 +4,15 @@ extends Control
 
 var rig_id := "foe_saladin"
 var face_right := true
-var rig: Rig
 var t := 0.0
+## which page he stands on: "lobby", "skills" or "tree" (the 3D Studio keeps a stand for each)
+var page := "lobby"
+## the commander as a 3D model (Yahya, Dec 21), when the 3D Studio has him; else nobody stands there
+var id3d := ""
+var box3d: SubViewportContainer
+var vp3d: SubViewport
+var cam3d: Camera3D
+var holder3d: Node3D
 ## the civilization's podium under the commander (assets/art/civs/platform_<civ>.png), null = none
 var platform: Texture2D = null
 ## where the podium's flat top is, as a part of the picture's height from its top edge
@@ -46,20 +53,71 @@ func _feet() -> Vector2:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rig = Rig.new()
-	rig.build(rig_id)
-	add_child(rig)
+	id3d = Char3D.for_commander(rig_id)
+	if id3d != "" and _build_3d():
+		return
+	# no 3D model yet: the stage stays empty (the 2D characters are gone, Yahya Dec 21)
+	id3d = ""
+
+## His model in a see-through 3D window that fills the stage. The camera has no
+## perspective, so his feet and head land exactly where the page wants them.
+func _build_3d() -> bool:
+	holder3d = Char3D.build(id3d)
+	var stand := Char3D.page_idle(holder3d, page)
+	if stand == "":
+		holder3d.free()
+		holder3d = null
+		return false
+	box3d = SubViewportContainer.new()
+	box3d.stretch = true
+	box3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(box3d)
+	vp3d = SubViewport.new()
+	vp3d.own_world_3d = true
+	vp3d.transparent_bg = true
+	vp3d.msaa_3d = Viewport.MSAA_4X
+	box3d.add_child(vp3d)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#ffe2b8")
+	env.ambient_light_energy = 0.5
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.22
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp3d.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, 28, 0)
+	sun.light_energy = 1.15
+	sun.light_color = Color("#fff3df")
+	vp3d.add_child(sun)
+	cam3d = Camera3D.new()
+	cam3d.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam3d.near = 0.1
+	cam3d.far = 40.0
+	vp3d.add_child(cam3d)
+	vp3d.add_child(holder3d)
+	# a little turned, so the body has depth
+	holder3d.rotation.y = 0.42 if face_right else -0.42
+	var ap: AnimationPlayer = holder3d.get_meta("anim")
+	ap.speed_scale = Char3D.speed_of(holder3d, stand)
+	ap.play(stand)
+	return true
 
 func _process(delta: float) -> void:
-	if rig == null or size.y <= 0.0:
+	if size.y <= 0.0:
 		return
 	t += delta
 	var ft := _feet()
-	# the head stays where it was; standing on a podium makes him a little smaller
-	var sc := (ft.y - size.y * 0.11) / rig.height
-	rig.scale = Vector2(sc if face_right else -sc, sc)
-	rig.position = ft
-	rig.pose("idle", 0.0, t)
+	if id3d != "":
+		var h := float(holder3d.get_meta("def", {}).get("height", 2.2))
+		var ppm := maxf(1.0, (ft.y - size.y * 0.11) / h)    # screen pixels per metre
+		cam3d.size = size.y / ppm
+		cam3d.position = Vector3((size.x * 0.5 - ft.x) / ppm, (ft.y - size.y * 0.5) / ppm, 12.0)
+		queue_redraw()
+		return
 	queue_redraw()
 
 func _draw() -> void:

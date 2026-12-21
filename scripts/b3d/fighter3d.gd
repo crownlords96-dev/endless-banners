@@ -12,9 +12,10 @@ const SKILL_COST := 60.0
 const GAIN_HIT := 14.0      # energy for a blow or arrow that lands
 const GAIN_BLOCK := 9.0     # for a blow or arrow caught on the guard
 const GAIN_HURT := 6.0      # for being hurt
-const REACH := 2.7          # metres from attacker to victim
-const CLOSE := 1.7          # this near, a blow lands whatever way he faces
-const BODY := 1.5           # two fighters never stand closer than this (no bodies inside each other)
+const REACH := 3.0          # metres from attacker to victim
+const CLOSE := 2.5          # this near, a blow lands whatever way he faces
+const BODY := 1.9           # two fighters never stand closer than this (no bodies inside each other)
+const BODY_BLOW := 2.4      # ...and this far while one of them swings: a blow leans the body well forward
 const CONE := 0.35          # how much "in front" (dot of facing and direction)
 const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
@@ -38,6 +39,7 @@ var ev_slot := ""
 var ev_p := 0.0
 var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
 var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
+var on_swing := Callable() # (attacker, move): the blade cuts the air now, hit or miss
 var style := "melee"
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
@@ -175,6 +177,8 @@ func _events() -> void:
 						if on_shoot.is_valid():
 							on_shoot.call(self, move_now == "heavy")
 					else:
+						if on_swing.is_valid():
+							on_swing.call(self, move_now)
 						_land()
 	ev_p = p
 

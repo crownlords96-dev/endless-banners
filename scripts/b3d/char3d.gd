@@ -10,13 +10,19 @@ extends RefCounted
 
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
-const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3"]
-const LOOPS := ["idle", "walk", "run", "guard"]
+const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
+	"idle_lobby", "idle_skills", "idle_tree"]
+## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
+## character. A page without a file uses the battle "idle".
+const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree"]
 const SLOT_HINT := {
 	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
 	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
 	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
+	"idle_lobby": "standing on the main page (lobby)", "idle_skills": "standing on the Skills page",
+	"idle_tree": "standing beside the skill tree",
 }
 ## the first test character, kept as one imported GLB
 const BUILTIN := {
@@ -78,10 +84,18 @@ static func ids() -> Array:
 	return out
 
 static func def(id: String) -> Dictionary:
-	if BUILTIN.has(id):
-		return BUILTIN[id].duplicate(true)
 	var txt := _text(DIR + id + "/char.json")
 	var j = JSON.parse_string(txt) if txt != "" else null
+	if BUILTIN.has(id):
+		# a built-in character is fixed, except for his page stands
+		var b: Dictionary = BUILTIN[id].duplicate(true)
+		if not b.has("anims"):
+			b["anims"] = {}
+		if j is Dictionary and j.get("anims") is Dictionary:
+			for slot in PAGE_SLOTS:
+				if j["anims"].has(slot):
+					b["anims"][slot] = j["anims"][slot]
+		return b
 	if j is Dictionary:
 		return j
 	return {"id": id, "name": id.capitalize(), "height": 2.2, "model": "", "anims": {}}
@@ -89,7 +103,12 @@ static func def(id: String) -> Dictionary:
 static func save_def(d: Dictionary) -> bool:
 	var id := String(d["id"])
 	if BUILTIN.has(id):
-		return false
+		var keep := {}
+		for slot in PAGE_SLOTS:
+			if d.get("anims", {}).has(slot):
+				keep[slot] = d["anims"][slot]
+		ensure_dir(id)
+		return EditIO.save_text(DIR + id + "/char.json", JSON.stringify({"id": id, "anims": keep}, "\t"))
 	var all := ids()
 	var mine := []
 	for i in all:
@@ -194,6 +213,12 @@ static func build(id: String) -> Node3D:
 			for slot in d["map"]:
 				if ap0 != null and ap0.has_animation(d["map"][slot]):
 					src_anims[slot] = ap0.get_animation(d["map"][slot])
+			for slot in PAGE_SLOTS:
+				var pf := String(d.get("anims", {}).get(slot, {}).get("file", ""))
+				if pf != "":
+					var pa := clip_of(DIR + id + "/" + pf)
+					if pa != null:
+						src_anims[slot] = pa
 	elif String(d.get("model", "")) != "":
 		model = scene_from(DIR + id + "/" + d["model"])
 		for slot in d.get("anims", {}):
@@ -258,10 +283,19 @@ static func build(id: String) -> Node3D:
 		if slot in LOOPS or slot in ATTACKS:
 			for t in a.get_track_count():
 				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
+					# "up" in the hips' own space is wherever the hips rest above the root:
+					# some files stand along Y, others (merged in Blender) along Z
+					var up := 1
+					if skel != null:
+						var hb := skel.find_bone(a.track_get_path(t).get_concatenated_subnames())
+						if hb >= 0 and skel.get_bone_rest(hb).origin.length() > 0.001:
+							up = skel.get_bone_rest(hb).origin.abs().max_axis_index()
 					var p0: Vector3 = a.track_get_key_value(t, 0)
 					for k in a.track_get_key_count(t):
 						var v: Vector3 = a.track_get_key_value(t, k)
-						a.track_set_key_value(t, k, Vector3(p0.x, v.y, p0.z))
+						var keep := p0
+						keep[up] = v[up]
+						a.track_set_key_value(t, k, keep)
 		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
 		lib.add_animation(slot, a)
 	ap.add_animation_library("", lib)
@@ -464,3 +498,21 @@ static func hold_of(holder: Node3D, slot: String) -> float:
 static func speed_of(holder: Node3D, slot: String) -> float:
 	var d: Dictionary = holder.get_meta("def", {})
 	return float(d.get("anims", {}).get(slot, {}).get("speed", 1.0))
+
+## The stand of a game page ("lobby", "skills", "tree"): his own file for that page,
+## or the battle idle when the Studio has none yet. "" = he cannot stand at all.
+static func page_idle(holder: Node3D, page: String) -> String:
+	var ap: AnimationPlayer = holder.get_meta("anim") if holder.has_meta("anim") else null
+	if ap == null:
+		return ""
+	for nm in ["idle_" + page, "idle"]:
+		if ap.has_animation(nm):
+			return nm
+	return ""
+
+## The 3D character that stands for a game commander (its 2D rig id or commander id), or "".
+static func for_commander(who: String) -> String:
+	for id in ids():
+		if who.to_lower().contains(id):
+			return id
+	return ""

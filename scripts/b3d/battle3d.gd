@@ -21,6 +21,11 @@ const R_STICK := 62.0
 
 var vp: SubViewport
 var world: Node3D
+var swings := 0
+var fx_was := {}
+var fx_fall := {}   # dying fighters whose body has not reached the sand yet
+var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
+var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
 var hero: Fighter3D
 var foe: Fighter3D
@@ -46,11 +51,11 @@ const LOCK_RATE := 3.2     # how fast it swings to the opponent
 var look_idle := 9.0
 ## A skill pressed near the opponent goes for him by itself: he turns to him and closes in.
 const SKILL_NEAR := 5.0    # metres: closer than this the skill hunts the opponent
-const SKILL_STOP := 1.7    # he stops closing in at this distance
+const SKILL_STOP := 2.4    # he stops closing in at this distance
 const BLOW_NEAR := 3.6     # the same for a plain or heavy blow, from closer
-const BLOW_STOP := 1.9
+const BLOW_STOP := 2.4
 var skill_hunt := false
-var hunt_stop := 1.7
+var hunt_stop := 2.4
 var hud: Control
 var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
@@ -120,38 +125,169 @@ func _build_arena() -> void:
 	fm.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	fm.roughness = 1.0
 	fm.albedo_color = Color(0.8, 0.66, 0.5)
+	if ResourceLoader.exists(SAND_ART):
+		# Yahya's low-poly sand (Dec 21): one tile every 9 m, its own colours
+		fm.albedo_texture = load(SAND_ART)
+		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
+		fm.albedo_color = Color(0.5, 0.45, 0.4)
 	floor_m.material_override = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
-	# Gemini panorama as a ring wall: the picture runs once and mirrors back, so the
-	# ring closes with no seam and the camera can look all the way round
-	var tex: Texture2D = load("res://assets/3d/arena/wall_desert.jpg")
-	var h := PI * ARENA_R * float(tex.get_height()) / float(tex.get_width())
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 96
+	_build_wall_ring()
+
+## Yahya's 3D wall piece (assets/3d/arena/arena_wall.glb, Dec 21) set side by side
+## all round the sand, with his gates, stands, towers, torches, palms and sky.
+const WALL_GLB := "res://assets/3d/arena/arena_wall.glb"
+const WALL_H := 5.0        # metres tall
+const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or -x)
+const GATE_GLB := "res://assets/3d/arena/arena_gate.glb"
+const STANDS_GLB := "res://assets/3d/arena/arena_stands.glb"
+const STANDS_W := 13.0     # metres wide, one block of seats
+const TORCH_GLB := "res://assets/3d/arena/arena_torch.glb"
+const TOWER_GLB := "res://assets/3d/arena/arena_tower.glb"
+const PALM_GLB := "res://assets/3d/arena/arena_palm.glb"
+const SAND_ART := "res://assets/3d/arena/arena_sand.jpg"
+const SKY_ART := "res://assets/3d/arena/arena_sky.jpg"
+const SKY_BASE := -3.0                # where the sky picture's bottom edge sits
+const SKY_TOP := Color("#4a82b8")     # the picture's top colour, carried on above it
+const STANDS_FACE := 1.0   # which side of the seats looks into the arena (+z or -z)
+
+func _build_wall_ring() -> void:
+	if not ResourceLoader.exists(WALL_GLB):
+		return
+	var ps: PackedScene = load(WALL_GLB)
+	if ps == null:
+		return
+	var probe: Node3D = ps.instantiate()
+	var box := _bounds(probe)
+	probe.free()
+	if box.size.y <= 0.0:
+		return
+	var k := WALL_H / box.size.y
+	var length := box.size.z * k
+	var r := ARENA_R + box.size.x * k * 0.5
+	var n := int(ceil(TAU * r / (length * 0.985)))
+	n += (4 - n % 4) % 4      # a gate on each of the four sides
+	var slot := TAU * r / n
+	var gate: PackedScene = load(GATE_GLB) if ResourceLoader.exists(GATE_GLB) else null
+	var gbox := AABB()
+	if gate != null:
+		var gp: Node3D = gate.instantiate()
+		gbox = _bounds(gp)
+		gp.free()
 	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var u0 := _mirror_u(float(i) / n)
-		var u1 := _mirror_u(float(i + 1) / n)
-		var p0 := Vector3(sin(a0) * ARENA_R, 0, -cos(a0) * ARENA_R)
-		var p1 := Vector3(sin(a1) * ARENA_R, 0, -cos(a1) * ARENA_R)
-		var up := Vector3(0, h, 0)
-		for v in [[p0, Vector2(u0, 1)], [p0 + up, Vector2(u0, 0)], [p1 + up, Vector2(u1, 0)],
-				[p0, Vector2(u0, 1)], [p1 + up, Vector2(u1, 0)], [p1, Vector2(u1, 1)]]:
-			st.set_uv(v[1])
-			st.add_vertex(v[0])
-	var wall := MeshInstance3D.new()
-	wall.mesh = st.commit()
-	var wm := StandardMaterial3D.new()
-	wm.albedo_texture = tex
-	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wm.disable_fog = true
-	wall.material_override = wm
-	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(wall)
+		var a := TAU * i / n
+		var at := Vector3(sin(a) * r, 0, -cos(a) * r)
+		var inw := -at.normalized() * WALL_FACE
+		var is_gate := gate != null and gbox.size.z > 0.0 and i % (n / 4) == 0
+		var piece: Node3D = gate.instantiate() if is_gate else ps.instantiate()
+		var b := gbox if is_gate else box
+		# every piece fills its slot along the ring; a gate keeps its own proportions
+		var kz := slot / b.size.z * 1.01
+		piece.scale = Vector3(kz, kz, kz) if is_gate else Vector3(k, k, kz)
+		piece.rotation.y = atan2(-inw.z, inw.x)
+		piece.position = at - Vector3(0, b.position.y * piece.scale.y, 0)
+		world.add_child(piece)
+	var top := WALL_H
+	# the seats with the crowd: a second ring behind the wall, starting at its top
+	if ResourceLoader.exists(STANDS_GLB):
+		var ss: PackedScene = load(STANDS_GLB)
+		var sp: Node3D = ss.instantiate()
+		var sb := _bounds(sp)
+		sp.free()
+		if sb.size.x > 0.0:
+			var ks := STANDS_W / sb.size.x
+			var depth := sb.size.z * ks
+			var rs := r + box.size.x * k * 0.5 + depth * 0.5 - 0.4
+			var inner := rs - depth * 0.5
+			var m := int(ceil(TAU * inner / (STANDS_W * 0.99)))
+			m += (4 - m % 4) % 4      # a whole block stands over each gate
+			for i in m:
+				var a := TAU * i / m
+				var at := Vector3(sin(a) * rs, 0, -cos(a) * rs)
+				var piece: Node3D = ss.instantiate()
+				piece.scale = Vector3(TAU * inner / m / sb.size.x * 1.02, ks, ks)
+				# its long side lies along the ring, its front (STANDS_FACE on z) looks in
+				piece.rotation.y = atan2(at.x, at.z) + (PI if STANDS_FACE > 0.0 else 0.0)
+				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
+				world.add_child(piece)
+			top = WALL_H * 0.82 + sb.size.y * ks
+	# torches stand inside along the wall, towers rise between the gates, palms
+	# show over the stands from outside
+	var n8 := 8
+	for i in n8:
+		var a := TAU * (i + 0.5) / n8
+		_prop(TORCH_GLB, a, ARENA_R - 0.55, 1.9, 0.0)
+	for i in 4:
+		var a := TAU * (i + 0.5) / 4
+		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
+	for i in 12:
+		var a := TAU * (i + 0.37) / 12
+		_prop(PALM_GLB, a, 40.0 + 3.0 * (i % 3), top + 7.0 + 2.0 * (i % 2), 0.0)
+	if ResourceLoader.exists(SKY_ART):
+		# Yahya's sky all round: it runs once and mirrors back, so the ring closes
+		var tex: Texture2D = load(SKY_ART)
+		var sr := 70.0
+		var sh := PI * sr * float(tex.get_height()) / float(tex.get_width())
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var seg := 64
+		for i in seg:
+			var a0 := TAU * i / seg
+			var a1 := TAU * (i + 1) / seg
+			var u0 := _mirror_u(float(i) / seg)
+			var u1 := _mirror_u(float(i + 1) / seg)
+			var p0 := Vector3(sin(a0) * sr, SKY_BASE, -cos(a0) * sr)
+			var p1 := Vector3(sin(a1) * sr, SKY_BASE, -cos(a1) * sr)
+			var up := Vector3(0, sh, 0)
+			for v in [[p0, Vector2(u0, 1)], [p0 + up, Vector2(u0, 0)], [p1 + up, Vector2(u1, 0)],
+					[p0, Vector2(u0, 1)], [p1 + up, Vector2(u1, 0)], [p1, Vector2(u1, 1)]]:
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+		var sky := MeshInstance3D.new()
+		sky.mesh = st.commit()
+		var sm := StandardMaterial3D.new()
+		sm.albedo_texture = tex
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.disable_fog = true
+		sky.material_override = sm
+		sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(sky)
+		for c in world.get_children():
+			if c is WorldEnvironment:
+				c.environment.background_color = SKY_TOP
+
+## One piece of the arena's furniture standing on the sand: at angle a round the
+## centre, rad metres out, tall metres high, turned to look at the centre.
+func _prop(path: String, a: float, rad: float, tall: float, y: float) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return
+	var piece: Node3D = ps.instantiate()
+	var b := _bounds(piece)
+	if b.size.y <= 0.0:
+		piece.free()
+		return
+	var k := tall / b.size.y
+	piece.scale = Vector3(k, k, k)
+	var at := Vector3(sin(a) * rad, 0, -cos(a) * rad)
+	var inw := -at.normalized()
+	piece.rotation.y = atan2(-inw.z, inw.x)
+	piece.position = at + Vector3(0, y - b.position.y * k, 0)
+	world.add_child(piece)
+
+func _bounds(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for c in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		var mi: MeshInstance3D = c
+		var b: AABB = mi.transform * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
 
 ## 0..1 round the ring -> picture u: 0..1 on the first half, back 1..0 on the second.
 ## The picture's middle (the big gate) faces the hero at the start.
@@ -181,8 +317,12 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	hero.on_swing = _on_swing
+	foe.on_swing = _on_swing
 
 func restart() -> void:
+	fx_was = {}
+	fx_fall = {}
 	hero.reset(HERO_AT, PI)
 	foe.reset(FOE_AT, 0.0)
 	for a in arrows:
@@ -200,15 +340,93 @@ func restart() -> void:
 	run_lock = false
 	hud.queue_redraw()
 
-func _on_blow(_from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
+## The blade cuts the air: the slash arc lies in the plane of the sweep, in
+## front of the attacker, hit or miss.
+func _on_swing(who: Fighter3D, move: String) -> void:
+	swings += 1
+	var fwd := who.forward()
+	if move.begins_with("skill"):
+		# his class move: the water crescents of the infantry fly out ahead of him
+		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
+		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
+		return
+	var big := move != "strike"
+	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
+
+## Things that go with the fight but not with one blow: dust under running
+## feet, the sign that a skill is ready, the dust of a fall.
+func _fx_tick(dt: float) -> void:
+	for f in [hero, foe]:
+		var key := "hero" if f == hero else "foe"
+		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
+		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
+			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+		if was["alive"] and not f.alive():
+			fx_fall[key] = 0.0
+		# the dust rises where the body lands and when it lands: the death move carries
+		# him away from his feet, so the chest is watched until it is down on the sand
+		if fx_fall.has(key):
+			fx_fall[key] = float(fx_fall[key]) + dt
+			var body := _body_at(f)
+			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
+				fx_fall.erase(key)
+				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
+		var st := float(was["step"]) + dt
+		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
+			st = 0.0
+			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position}
+
+## Where his chest is now (bones), or a point above his feet without a skeleton.
+func _body_at(f: Fighter3D) -> Vector3:
+	var sk: Skeleton3D = f.holder.get_meta("skel", null)
+	if sk != null:
+		for i in sk.get_bone_count():
+			var bn := sk.get_bone_name(i)
+			if bn.ends_with("Spine2") or bn.ends_with("Spine1"):
+				return sk.global_transform * sk.get_bone_global_pose(i).origin
+	return f.holder.global_position + Vector3(0, 1.0, 0)
+
+## Where a blow shows on the victim: on his body, on the side the blow came from.
+func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> Vector3:
+	var h := float(victim.holder.get_meta("def", {}).get("height", 2.2))
+	var up: float = {"head": 0.9, "legs": 0.28}.get(zone, 0.62)
+	return victim.holder.global_position + Vector3(0, h * up, 0) + _blow_dir(from, victim) * out
+
+func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
+	var to := from.holder.global_position - victim.holder.global_position
+	to.y = 0
+	return to.normalized() if to.length() > 0.01 else Vector3.BACK
+
+func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	var dir := _blow_dir(from, victim)
+	var feet := victim.holder.global_position
+	if blocked:
+		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
+		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
+		if from.style != "bow":
+			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
+	else:
+		var big := dmg >= 20.0
+		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
+		# blood flies on, away from the blow, and leaves a stain on the sand
+		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
+		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
+		if big and from.style != "bow":
+			# a heavy blow shakes the ground under him and leaves him seeing stars
+			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
+			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
 		blocks += 1
 	if victim == hero and not blocked:
 		shake = 0.18
 		if OS.has_feature("mobile"):
 			Input.vibrate_handheld(40)
-	hud.blow(victim == foe, dmg, blocked, zone)
+	# the number comes out from behind his back, at shoulder height
+	hud.blow(victim == foe, dmg, blocked, zone, victim.holder.global_position + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0) - victim.forward() * 0.45)
 	if zone != "":
 		seen_zones[("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else "")] = int(seen_zones.get(("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else ""), 0)) + 1
 	if victim == foe:
@@ -405,9 +623,14 @@ func _keep_apart() -> void:
 	away.y = 0
 	# bodies are solid: never inside each other, whatever move is playing. The one who
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
-	if away.length() < Fighter3D.BODY and hero.alive() and foe.alive():
+	var blow := hero.state == "attack" or foe.state == "attack"
+	var need := Fighter3D.BODY_BLOW if blow and hero.style != "bow" and foe.style != "bow" else Fighter3D.BODY
+	if away.length() < need and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
-		var push := Fighter3D.BODY - away.length()
+		var push := need - away.length()
+		# the extra room for a blow opens quickly but not in one jump
+		if away.length() >= Fighter3D.BODY:
+			push *= 0.3
 		var hk := 0.5
 		if hero.state == "attack" and foe.state != "attack":
 			hk = 0.15
@@ -453,11 +676,15 @@ func _process(dt: float) -> void:
 	if hero.style == "bow" and (hero.state == "attack" or aiming):
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
-	_ai(dt)
+	if ai_off:
+		foe.walk(Vector3.ZERO, dt, 0.0)
+	else:
+		_ai(dt)
 	_arrows(dt)
 	hero.tick(dt)
 	foe.tick(dt)
 	_keep_apart()
+	_fx_tick(dt)
 	if over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
@@ -484,6 +711,9 @@ func _place_cam(k: float) -> void:
 	want = Vector3(flat.x, want.y, flat.y)
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
+	if dev_cam != Vector3.ZERO:
+		cam.position = dev_cam
+		cam.look_at((hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
 
 func _lock_cam(dt: float) -> void:
 	look_idle = 0.0 if look_id != -99 else look_idle + dt
@@ -663,6 +893,81 @@ func demo_hits(_save: bool) -> void:
 					await get_tree().process_frame
 					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
+	get_tree().quit()
+
+## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
+## video run it with --write-movie.
+func demo_fx(save: bool, view := "") -> void:
+	await get_tree().create_timer(0.8).timeout
+	dev_cam = {"side": Vector3(5.2, 1.7, -0.95), "top": Vector3(0.6, 6.5, -0.9), "front": Vector3(-2.6, 1.9, -6.0)}.get(view, Vector3.ZERO)
+	foe.holder.position = Vector3(0, 0, -2)
+	hero.holder.position = Vector3(0, 0, 0.1)
+	var before := Fx3D.count
+	var gap_min := 9.0
+	ai_off = true
+	for step in [["strike", false], ["heavy", false], ["strike", true], ["heavy", true], ["skill1", false], ["kill", false]]:
+		while not hero.can_act() or not foe.can_act():
+			ai_cd = 999.0
+			await get_tree().process_frame
+		foe.hp = Fighter3D.MAX_HP
+		foe.steady = 0.0
+		if String(step[0]).begins_with("skill"):
+			hero.energy = 0.0
+			await get_tree().create_timer(0.3).timeout
+		hero.energy = Fighter3D.MAX_ENERGY
+		ai_cd = 999.0
+		foe.guard = step[1]
+		if step[0] == "kill":
+			foe.hp = 5.0
+			step[0] = "strike"
+		await get_tree().create_timer(0.35).timeout
+		var c0 := Fx3D.count
+		act(step[0])
+		var snapped := false
+		while hero.state == "attack":
+			ai_cd = 999.0
+			await get_tree().process_frame
+			gap_min = minf(gap_min, hero.holder.position.distance_to(foe.holder.position))
+			if not snapped and Fx3D.count > c0 + 1:
+				snapped = true
+				await get_tree().create_timer(0.09).timeout
+				await _snap("fx_%s%s%s" % [step[0], "_blocked" if step[1] else "", "_" + view if view != "" else ""], save)
+		await get_tree().create_timer(0.5).timeout
+	await get_tree().create_timer(1.6).timeout
+	print("B3D FX played=", Fx3D.count - before, " swings=", swings, " hits=", hits, " blocks=", blocks, " nearest=", snappedf(gap_min, 0.01))
+	get_tree().quit()
+
+## dev: every effect sheet in the game side by side in the arena, played over
+## and over while the camera walks round them (to judge them from all sides).
+func demo_fx_show(_save: bool) -> void:
+	set_process(false)
+	hud.visible = false
+	hero.holder.visible = false
+	foe.holder.visible = false
+	var names: Array = Fx3D.SHEETS.keys().filter(func(k: String) -> bool: return Fx3D.has(k))
+	var cols := 9
+	var t := 0.0
+	var next := 0.0
+	Fx3D.slow = 2.6
+	while t < 16.0:
+		if t >= next:
+			next += 2.0
+			for i in names.size():
+				var at: Vector3 = Vector3((i % cols - (cols - 1) * 0.5) * 2.7, 0.05, (int(i / float(cols)) - 1.5) * 3.6)
+				var d: Dictionary = Fx3D.SHEETS[names[i]]
+				if not d.get("base", false) and String(d["shape"]) != "floor":
+					at.y = 1.3
+				if float(d["t"]) <= 0.0:
+					Fx3D.play(world, names[i], at, Vector3.FORWARD, "", 0.0, 1.0, int(t / 2.0) % Fx3D.N, 1.9)
+				else:
+					Fx3D.play(world, names[i], at, Vector3.FORWARD, "", deg_to_rad(25.0))
+		var ang := t * 0.32 - 0.6
+		cam.fov = 62.0
+		cam.position = Vector3(sin(ang) * 14.5, 9.0, cos(ang) * 14.5)
+		cam.look_at(Vector3(0, 0.8, 0), Vector3.UP)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	print("B3D FXSHOW sheets=", names.size())
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
