@@ -51,6 +51,30 @@ const SHEETS := {
 	"kni_tidal_trample": {"t": 0.6, "size": 2.8, "shape": "beam"},
 	"kni_skyfall": {"t": 0.55, "size": 3.0, "shape": "beam"},
 	"kni_maelstrom_gallop": {"t": 0.6, "size": 3.4, "shape": "stand", "base": true},
+	# spear moves
+	"spe_charging_thrust": {"t": 0.45, "size": 1.6, "shape": "burst"},
+	"spe_cyclone_twirl": {"t": 0.55, "size": 2.8, "shape": "beam"},
+	"spe_heavens_spear": {"t": 0.6, "size": 3.2, "shape": "beam"},
+	"spe_sky_plunge": {"t": 0.6, "size": 2.6, "shape": "burst"},
+	"spe_sunbolt_sweep": {"t": 0.65, "size": 2.8, "shape": "stand", "base": true},
+	"spe_thunder_pike": {"t": 0.5, "size": 2.6, "shape": "beam"},
+	# armoured moves
+	"arm_ground_slam": {"t": 0.7, "size": 2.8, "shape": "stand", "base": true},
+	"arm_iron_spin": {"t": 0.6, "size": 3.0, "shape": "floor"},
+	"arm_quake_wave": {"t": 0.75, "size": 3.0, "shape": "beam", "base": true},
+	"arm_titans_roar": {"t": 0.6, "size": 2.4, "shape": "beam"},
+	"arm_meteor_hammer": {"t": 0.7, "size": 3.0, "shape": "beam"},
+	"arm_shield_bash": {"t": 0.45, "size": 2.0, "shape": "beam"},
+	# shooter moves (so far)
+	"sho_storm_arrow": {"t": 0.7, "size": 3.0, "shape": "stand", "base": true},
+	"sho_eagle_shot": {"t": 0.6, "size": 2.4, "shape": "beam"},
+	"sho_fire_rain": {"t": 0.8, "size": 3.0, "shape": "stand", "base": true},
+	# more elements
+	"fire_loop": {"t": 0.6, "size": 2.0, "shape": "beam"},
+	"frost_burst": {"t": 0.7, "size": 2.4, "shape": "stand", "base": true},
+	# Saladin's ultimate
+	"saladin_ult_summon": {"t": 1.2, "size": 4.0, "shape": "stand", "base": true},
+	"saladin_ult_shield": {"t": 0.9, "size": 3.0, "shape": "stand", "base": true},
 }
 
 static var _tex := {}
