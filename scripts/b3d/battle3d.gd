@@ -129,7 +129,7 @@ func _build_arena() -> void:
 		# Yahya's low-poly sand (Dec 21): one tile every 9 m, its own colours
 		fm.albedo_texture = load(SAND_ART)
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
-		fm.albedo_color = Color(0.93, 0.88, 0.8)
+		fm.albedo_color = Color(0.5, 0.45, 0.4)
 	floor_m.material_override = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
@@ -217,7 +217,7 @@ func _build_wall_ring() -> void:
 	var n8 := 8
 	for i in n8:
 		var a := TAU * (i + 0.5) / n8
-		_prop(TORCH_GLB, a, ARENA_R - 0.9, 2.6, 0.0)
+		_prop(TORCH_GLB, a, ARENA_R - 0.55, 1.9, 0.0)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4
 		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
