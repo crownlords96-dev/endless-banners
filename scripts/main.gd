@@ -138,6 +138,8 @@ func _ready() -> void:
 		_wound_frames(args)
 	elif "--ui-try" in args:
 		_ui_try(args)
+	elif "--c3d-shots" in args:
+		_c3d_shots()
 	elif "--b3d-entry" in args:
 		_b3d_entry_test()
 	elif "--store" in args:
@@ -1102,7 +1104,7 @@ func render_lobby() -> void:
 	# the leader keeps idling between refreshes: build the backdrop and stage once
 	# the chosen commander stands there (Yahya, Dec 15: Osman picked, Saladin showed)
 	var who := String(Data.S.get("cmdr", ""))
-	if who == "" or not Rig.has_rig(who):
+	if who == "" or Char3D.for_commander(who) == "":
 		who = "foe_saladin"
 	if lobby_stage != null and is_instance_valid(lobby_stage) and String(lobby_stage.get("rig_id")) != who:
 		lobby_stage = null
@@ -3857,6 +3859,10 @@ func _cr_cmdr() -> void:
 		add(lbl(cn, 13, DIM))
 
 func _pick_cmdr(id: String, cls: String) -> void:
+	# Yahya, Dec 21: only commanders that have a 3D model can be chosen for now
+	if _b3d_on() and Char3D.for_commander(id if id != "" else "hero_" + cls) == "":
+		toast("This commander is being rebuilt in 3D.")
+		return
 	draft_cmdr = id
 	pick_cls = cls
 	v_create(2)
@@ -9312,6 +9318,11 @@ func _arena_failed(code: String) -> void:
 	_arena_redraw()
 
 func v_arena() -> void:
+	# the online Arena still fights with the old 2D characters, which are gone
+	# (Yahya, Dec 21): closed for players until it is rebuilt in 3D
+	if _b3d_on():
+		toast("The Arena is being rebuilt in 3D.")
+		return
 	_hook_online()
 	Online.connect_arena()
 	_arena_page("arena", "Arena")
@@ -11715,6 +11726,44 @@ func _b3d_entry_test() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_back.png")
 	print("B3D ENTRY closed=", b3d == null, " view=", view)
+	get_tree().quit()
+
+## Dev: -- --c3d-shots [cmdr=foe_saladin] : the 3D commander on the lobby, the Skills
+## page and beside the skill tree (user://shots/c3d_<cmdr>_*.png).
+func _c3d_shots() -> void:
+	var who := "foe_saladin"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("cmdr="):
+			who = a.get_slice("=", 1)
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	Data.S["cmdr"] = who
+	if RigTweaks.T.has(who) and RigTweaks.T[who].has("_game"):
+		Data.S["civ"] = String(RigTweaks.T[who]["_game"].get("civ", Data.S.get("civ", "arabia")))
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	render_lobby()
+	await get_tree().create_timer(1.2).timeout
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_lobby.png" % who)
+	print("C3D lobby 3d=", lobby_stage != null and String(lobby_stage.id3d))
+	v_commanders()
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_skills.png" % who)
+	if is_instance_valid(cmdr_screen):
+		cmdr_screen._talents(cmdr_screen.sel)
+		await get_tree().create_timer(1.2).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_tree.png" % who)
 	get_tree().quit()
 
 func _ui_try(args: PackedStringArray) -> void:

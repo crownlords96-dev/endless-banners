@@ -276,7 +276,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		shake = 0.18
 		if OS.has_feature("mobile"):
 			Input.vibrate_handheld(40)
-	hud.blow(victim == foe, dmg, blocked, zone)
+	# the number comes out from behind his back, at shoulder height
+	hud.blow(victim == foe, dmg, blocked, zone, victim.holder.global_position + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0) - victim.forward() * 0.45)
 	if zone != "":
 		seen_zones[("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else "")] = int(seen_zones.get(("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else ""), 0)) + 1
 	if victim == foe:

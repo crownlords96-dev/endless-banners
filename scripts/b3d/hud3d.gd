@@ -67,13 +67,18 @@ func _round(i: int, p: Vector2) -> bool:
 	var r := _btn(i)
 	return p.distance_to(r.get_center()) < r.size.x * 0.56
 
-func blow(on_foe: bool, dmg: float, blocked: bool, zone := "") -> void:
-	pops.append({"t": 0.0, "txt": ("BLOCK  " if blocked else ("HEADSHOT  " if zone == "head" else "")) + str(int(round(dmg))), "foe": on_foe, "col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
+## A blow's number (Yahya, Dec 21): it comes out from behind the victim's back, rises
+## a little, then tips over to the right or the left as it falls.
+const POP_LIFE := 1.15
+func blow(on_foe: bool, dmg: float, blocked: bool, zone := "", at := Vector3.INF) -> void:
+	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ""),
+		"foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": dmg >= 20.0 and not blocked,
+		"col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
 
 func _process(dt: float) -> void:
 	for p in pops:
 		p["t"] += dt
-	pops = pops.filter(func(p): return p["t"] < 0.9)
+	pops = pops.filter(func(p): return p["t"] < POP_LIFE)
 	if aim_id != -99:
 		if host.over != "" or not host.hero.alive():
 			_aim_end(false)
@@ -295,12 +300,34 @@ func _draw() -> void:
 		_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
 		_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
 	for p in pops:
-		var k: float = p["t"] / 0.9
-		var at := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * (0.42 - 0.12 * k))
+		var pt: float = p["t"]
+		var base := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * 0.42)
+		var w3: Vector3 = p["at"]
+		if w3 != Vector3.INF and host.cam != null:
+			if host.cam.is_position_behind(w3):
+				continue
+			base = host.cam.unproject_position(w3) * (size / Vector2(host.cam.get_viewport().get_visible_rect().size))
+		var side: float = p["side"]
+		# thrown up, then gravity: up for the first third of its life, down after
+		var up := (-250.0 * pt + 340.0 * pt * pt) * s
+		var at := base + Vector2(side * 70.0 * pt * s, up)
+		var fall := maxf(0.0, pt - 0.37)
+		var rot := side * fall * fall * 1.7
+		var grow := minf(1.0, pt / 0.1)
+		var sc := (0.5 + 0.5 * grow) * (1.25 if p["big"] else 1.0)
 		var pc: Color = p["col"]
-		pc.a = 1.0 - k * k
-		draw_string_outline(font, at, p["txt"], HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * s), int(6 * s), Color(0, 0, 0, pc.a * 0.8))
-		draw_string(font, at, p["txt"], HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * s), pc)
+		pc.a = clampf((POP_LIFE - pt) / 0.3, 0.0, 1.0)
+		var fs := int(30 * s)
+		var nw := font.get_string_size(p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_set_transform(at, rot, Vector2(sc, sc))
+		draw_string_outline(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+		draw_string(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, pc)
+		if p["word"] != "":
+			var ws := int(15 * s)
+			var ww := font.get_string_size(p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
+			draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+			draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if host.over != "" and host.over_t > 1.6:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"

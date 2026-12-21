@@ -70,7 +70,7 @@ func _build() -> void:
 	w_foe = _pick(col, "Opponent")
 	_fill()
 	col.add_child(_button("START 3D TEST", func(): open_battle3d(_id(w_hero), _id(w_foe))))
-	col.add_child(_button("3D STUDIO", func(): open_studio3d()))
+	col.add_child(_button("CHARACTER STUDIO", func(): open_studio3d()))
 	if EditIO.web():
 		col.add_child(_button("SEND TO CLAUDE", func(): WebTools.open_send()))
 		if alone():

@@ -297,7 +297,7 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 		clip.add_child(pr0)
 		return clip
 	# rig commanders: their own head piece (transparent); classic heroes: the display picture
-	var hd0 := _gear_icon(id, "helmet") if not id.begins_with("cls:") else null
+	var hd0 := _gear_icon(id, "helmet") if not id.begins_with("cls:") and Rig.has_rig(art) else null
 	if hd0 != null:
 		var ph := _pic(hd0, sz)
 		ph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -306,6 +306,8 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	var t: Texture2D = Look.display_art(art)
 	if t == null and Look.has_art(art):
 		t = Look.unit_art(art)
+	if t == null:
+		t = Look.card_art(art)
 	if t != null:
 		# head and chest: the top of the full body picture, scaled up
 		var r := TextureRect.new()
@@ -451,9 +453,10 @@ func _fill_stage() -> void:
 	for c in stage.get_children():
 		c.queue_free()
 	var art := rig_of(sel)
-	if Rig.has_rig(art):
+	if Char3D.for_commander(art) != "":
 		var st := LOBBY_STAGE.new()
 		st.rig_id = art
+		st.page = "skills"
 		var pp := "res://assets/art/civs/platform_%s.png" % String(Data.S.get("civ", "arabia"))
 		if ResourceLoader.exists(ART + "bg.jpg"):
 			# stand on the hall's podium: its top centre on screen, in stage coordinates
@@ -466,9 +469,27 @@ func _fill_stage() -> void:
 			st.modulate = LOCKED
 		stage.add_child(st)
 	else:
-		var p := _portrait(sel, Vector2(200, 300))
-		p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		stage.add_child(p)
+		# no 3D model yet (the 2D characters are gone, Yahya Dec 21): his card picture
+		var ct: Texture2D = Look.card_art(art)
+		if ct != null:
+			var tr := TextureRect.new()
+			tr.texture = ct
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tr.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			tr.offset_left = -110
+			tr.offset_right = 110
+			tr.offset_top = -170
+			tr.offset_bottom = 130
+			stage.add_child(tr)
+		var soon := _lbl("3D model coming", 14, INK)
+		soon.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		soon.offset_left = -150
+		soon.offset_right = 150
+		soon.offset_top = -52
+		soon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stage.add_child(soon)
 	var pw := _lbl("Commander Power  %s" % _num(Cmdrs.power(sel)), 18, INK)
 	pw.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	pw.offset_left = -150
@@ -851,9 +872,10 @@ func _talents(id: String) -> void:
 	tal_view.add_child(hint)
 	# right side: the commander, standing behind the card
 	var art := rig_of(id)
-	if Rig.has_rig(art):
+	if Char3D.for_commander(art) != "":
 		var st := LOBBY_STAGE.new()
 		st.rig_id = art
+		st.page = "tree"
 		st.anchor_left = 0.66
 		st.anchor_right = 1.0
 		st.anchor_bottom = 1.0

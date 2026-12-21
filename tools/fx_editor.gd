@@ -94,7 +94,7 @@ func _ready() -> void:
 	var lb := VBoxContainer.new()
 	lp.add_child(lb)
 	var back := Button.new()
-	back.text = "< Back to Rig Editor"
+	back.text = "< Back to Editor"
 	back.pressed.connect(_back)
 	lb.add_child(back)
 	_lbl(lb, "Battle effects")
