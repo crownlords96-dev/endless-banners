@@ -168,6 +168,7 @@ const BG_PODIUM := Vector2(0.5, 0.735)
 const BG_ZOOM := 1.13
 const BG_OY := -40.0
 const STAGE_CX := 0.435
+var pod_x := -1.0   # the podium's centre on screen, -1 = no hall picture
 func _build() -> void:
 	var bgt := _tex(ART + "bg.jpg")
 	var hall := bgt != null
@@ -189,6 +190,7 @@ func _build() -> void:
 		var ox := clampf(scr.x * STAGE_CX - pod.x, scr.x - bs.x, 0.0)
 		bg.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		bg.position = Vector2(ox, BG_OY)
+		pod_x = ox + pod.x
 		bg.size = bs
 		bg.custom_minimum_size = bs
 	add_child(bg)
@@ -202,6 +204,13 @@ func _build() -> void:
 	stage = Control.new()
 	stage.anchor_left = STAGE_CX - 0.165
 	stage.anchor_right = STAGE_CX + 0.165
+	if pod_x >= 0.0:
+		# centred on the hall's podium wherever the picture put it (a wide screen
+		# moved the stage off it: Yahya, Dec 21)
+		stage.anchor_left = 0.0
+		stage.anchor_right = 0.0
+		stage.offset_left = pod_x - 158.0
+		stage.offset_right = pod_x + 158.0
 	stage.anchor_bottom = 1.0
 	stage.offset_top = 50
 	stage.offset_bottom = -8
