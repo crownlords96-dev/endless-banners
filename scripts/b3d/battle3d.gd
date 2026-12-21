@@ -125,51 +125,34 @@ func _build_arena() -> void:
 	fm.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	fm.roughness = 1.0
 	fm.albedo_color = Color(0.8, 0.66, 0.5)
+	if ResourceLoader.exists(SAND_ART):
+		# Yahya's low-poly sand (Dec 21): one tile every 9 m, its own colours
+		fm.albedo_texture = load(SAND_ART)
+		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
+		fm.albedo_color = Color(0.93, 0.88, 0.8)
 	floor_m.material_override = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
-	# Gemini panorama as a ring wall: the picture runs once and mirrors back, so the
-	# ring closes with no seam and the camera can look all the way round
-	var tex: Texture2D = load("res://assets/3d/arena/wall_desert.jpg")
-	var h := PI * ARENA_R * float(tex.get_height()) / float(tex.get_width())
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 96
-	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var u0 := _mirror_u(float(i) / n)
-		var u1 := _mirror_u(float(i + 1) / n)
-		var p0 := Vector3(sin(a0) * ARENA_R, 0, -cos(a0) * ARENA_R)
-		var p1 := Vector3(sin(a1) * ARENA_R, 0, -cos(a1) * ARENA_R)
-		var up := Vector3(0, h, 0)
-		for v in [[p0, Vector2(u0, 1)], [p0 + up, Vector2(u0, 0)], [p1 + up, Vector2(u1, 0)],
-				[p0, Vector2(u0, 1)], [p1 + up, Vector2(u1, 0)], [p1, Vector2(u1, 1)]]:
-			st.set_uv(v[1])
-			st.add_vertex(v[0])
-	var wall := MeshInstance3D.new()
-	wall.mesh = st.commit()
-	var wm := StandardMaterial3D.new()
-	wm.albedo_texture = tex
-	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wm.disable_fog = true
-	wall.material_override = wm
-	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(wall)
-	_build_wall_ring(wall, h)
+	_build_wall_ring()
 
 ## Yahya's 3D wall piece (assets/3d/arena/arena_wall.glb, Dec 21) set side by side
-## all round the sand; the painted panorama moves back and up behind it as the far view.
+## all round the sand, with his gates, stands, towers, torches, palms and sky.
 const WALL_GLB := "res://assets/3d/arena/arena_wall.glb"
 const WALL_H := 5.0        # metres tall
 const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or -x)
 const GATE_GLB := "res://assets/3d/arena/arena_gate.glb"
 const STANDS_GLB := "res://assets/3d/arena/arena_stands.glb"
 const STANDS_W := 13.0     # metres wide, one block of seats
+const TORCH_GLB := "res://assets/3d/arena/arena_torch.glb"
+const TOWER_GLB := "res://assets/3d/arena/arena_tower.glb"
+const PALM_GLB := "res://assets/3d/arena/arena_palm.glb"
+const SAND_ART := "res://assets/3d/arena/arena_sand.jpg"
+const SKY_ART := "res://assets/3d/arena/arena_sky.jpg"
+const SKY_BASE := -3.0                # where the sky picture's bottom edge sits
+const SKY_TOP := Color("#4a82b8")     # the picture's top colour, carried on above it
 const STANDS_FACE := 1.0   # which side of the seats looks into the arena (+z or -z)
 
-func _build_wall_ring(far: MeshInstance3D, _far_h: float) -> void:
+func _build_wall_ring() -> void:
 	if not ResourceLoader.exists(WALL_GLB):
 		return
 	var ps: PackedScene = load(WALL_GLB)
@@ -229,9 +212,72 @@ func _build_wall_ring(far: MeshInstance3D, _far_h: float) -> void:
 				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
 				world.add_child(piece)
 			top = WALL_H * 0.82 + sb.size.y * ks
-	# the far view: wider and lifted, seen over the top
-	far.scale = Vector3(2.4, 2.4, 2.4) if top > WALL_H else Vector3(1.6, 1.6, 1.6)
-	far.position.y = top * 0.55
+	# torches stand inside along the wall, towers rise between the gates, palms
+	# show over the stands from outside
+	var n8 := 8
+	for i in n8:
+		var a := TAU * (i + 0.5) / n8
+		_prop(TORCH_GLB, a, ARENA_R - 0.9, 2.6, 0.0)
+	for i in 4:
+		var a := TAU * (i + 0.5) / 4
+		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
+	for i in 12:
+		var a := TAU * (i + 0.37) / 12
+		_prop(PALM_GLB, a, 40.0 + 3.0 * (i % 3), top + 7.0 + 2.0 * (i % 2), 0.0)
+	if ResourceLoader.exists(SKY_ART):
+		# Yahya's sky all round: it runs once and mirrors back, so the ring closes
+		var tex: Texture2D = load(SKY_ART)
+		var sr := 70.0
+		var sh := PI * sr * float(tex.get_height()) / float(tex.get_width())
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var seg := 64
+		for i in seg:
+			var a0 := TAU * i / seg
+			var a1 := TAU * (i + 1) / seg
+			var u0 := _mirror_u(float(i) / seg)
+			var u1 := _mirror_u(float(i + 1) / seg)
+			var p0 := Vector3(sin(a0) * sr, SKY_BASE, -cos(a0) * sr)
+			var p1 := Vector3(sin(a1) * sr, SKY_BASE, -cos(a1) * sr)
+			var up := Vector3(0, sh, 0)
+			for v in [[p0, Vector2(u0, 1)], [p0 + up, Vector2(u0, 0)], [p1 + up, Vector2(u1, 0)],
+					[p0, Vector2(u0, 1)], [p1 + up, Vector2(u1, 0)], [p1, Vector2(u1, 1)]]:
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+		var sky := MeshInstance3D.new()
+		sky.mesh = st.commit()
+		var sm := StandardMaterial3D.new()
+		sm.albedo_texture = tex
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.disable_fog = true
+		sky.material_override = sm
+		sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(sky)
+		for c in world.get_children():
+			if c is WorldEnvironment:
+				c.environment.background_color = SKY_TOP
+
+## One piece of the arena's furniture standing on the sand: at angle a round the
+## centre, rad metres out, tall metres high, turned to look at the centre.
+func _prop(path: String, a: float, rad: float, tall: float, y: float) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return
+	var piece: Node3D = ps.instantiate()
+	var b := _bounds(piece)
+	if b.size.y <= 0.0:
+		piece.free()
+		return
+	var k := tall / b.size.y
+	piece.scale = Vector3(k, k, k)
+	var at := Vector3(sin(a) * rad, 0, -cos(a) * rad)
+	var inw := -at.normalized()
+	piece.rotation.y = atan2(-inw.z, inw.x)
+	piece.position = at + Vector3(0, y - b.position.y * k, 0)
+	world.add_child(piece)
 
 func _bounds(n: Node) -> AABB:
 	var out := AABB()

@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://padqs8tav8y1"
-path="res://.godot/imported/wall_desert.jpg-31bdd157ebd1561de82245395f53240c.ctex"
+uid="uid://deuty1uft4h6j"
+path="res://.godot/imported/arena_palm_Color_c9313c70-f68d-46d0-ab56-3d075cd37a31.jpg-42f8c99148e16b29946bc55b35bf6327.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "fa70d2ccf883e6b2cfd14134707a87ae"
 }
 
 [deps]
 
-source_file="res://assets/3d/arena/wall_desert.jpg"
-dest_files=["res://.godot/imported/wall_desert.jpg-31bdd157ebd1561de82245395f53240c.ctex"]
+source_file="res://assets/3d/arena/arena_palm_Color_c9313c70-f68d-46d0-ab56-3d075cd37a31.jpg"
+dest_files=["res://.godot/imported/arena_palm_Color_c9313c70-f68d-46d0-ab56-3d075cd37a31.jpg-42f8c99148e16b29946bc55b35bf6327.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
