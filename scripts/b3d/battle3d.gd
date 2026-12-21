@@ -22,6 +22,7 @@ const R_STICK := 62.0
 var vp: SubViewport
 var world: Node3D
 var swings := 0
+var fx_was := {}
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
@@ -188,6 +189,7 @@ func _start_fight() -> void:
 	foe.on_swing = _on_swing
 
 func restart() -> void:
+	fx_was = {}
 	hero.reset(HERO_AT, PI)
 	foe.reset(FOE_AT, 0.0)
 	for a in arrows:
@@ -208,9 +210,34 @@ func restart() -> void:
 ## The blade cuts the air: the slash arc lies in the plane of the sweep, in
 ## front of the attacker, hit or miss.
 func _on_swing(who: Fighter3D, move: String) -> void:
-	var big := move != "strike"
 	swings += 1
-	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + who.forward() * (1.0 if big else 0.9), who.forward(), "blade", deg_to_rad(-58.0 if big else 32.0))
+	var fwd := who.forward()
+	if move.begins_with("skill"):
+		# his class move: the water crescents of the infantry fly out ahead of him
+		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
+		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
+		return
+	var big := move != "strike"
+	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
+
+## Things that go with the fight but not with one blow: dust under running
+## feet, the sign that a skill is ready, the dust of a fall.
+func _fx_tick(dt: float) -> void:
+	for f in [hero, foe]:
+		var key := "hero" if f == hero else "foe"
+		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
+		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
+			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+		if was["alive"] and not f.alive():
+			# he hits the sand a moment after the death move starts
+			var at: Vector3 = f.holder.global_position
+			get_tree().create_timer(0.85).timeout.connect(func() -> void: Fx3D.play(world, "death_dust", at + Vector3(0, 0.02, 0), f.forward()))
+		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
+		var st := float(was["step"]) + dt
+		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
+			st = 0.0
+			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position}
 
 ## Where a blow shows on the victim: on his body, on the side the blow came from.
 func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> Vector3:
@@ -225,13 +252,24 @@ func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 
 func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	var dir := _blow_dir(from, victim)
+	var feet := victim.holder.global_position
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
-		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), _blow_dir(from, victim), "plane")
+		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
 		if from.style != "bow":
-			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), _blow_dir(from, victim), "burst", 0.0, 0.8)
+			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
 	else:
-		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), _blow_dir(from, victim), "burst", 0.0, 1.25 if dmg >= 20.0 else 1.0)
+		var big := dmg >= 20.0
+		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
+		# blood flies on, away from the blow, and leaves a stain on the sand
+		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
+		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
+		if big and from.style != "bow":
+			# a heavy blow shakes the ground under him and leaves him seeing stars
+			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
+			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
 		blocks += 1
 	if victim == hero and not blocked:
@@ -496,6 +534,7 @@ func _process(dt: float) -> void:
 	hero.tick(dt)
 	foe.tick(dt)
 	_keep_apart()
+	_fx_tick(dt)
 	if over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
@@ -716,15 +755,21 @@ func demo_fx(save: bool, view := "") -> void:
 	var before := Fx3D.count
 	var gap_min := 9.0
 	ai_off = true
-	for step in [["strike", false], ["heavy", false], ["strike", true], ["heavy", true], ["skill1", false]]:
+	for step in [["strike", false], ["heavy", false], ["strike", true], ["heavy", true], ["skill1", false], ["kill", false]]:
 		while not hero.can_act() or not foe.can_act():
 			ai_cd = 999.0
 			await get_tree().process_frame
 		foe.hp = Fighter3D.MAX_HP
 		foe.steady = 0.0
+		if String(step[0]).begins_with("skill"):
+			hero.energy = 0.0
+			await get_tree().create_timer(0.3).timeout
 		hero.energy = Fighter3D.MAX_ENERGY
 		ai_cd = 999.0
 		foe.guard = step[1]
+		if step[0] == "kill":
+			foe.hp = 5.0
+			step[0] = "strike"
 		await get_tree().create_timer(0.35).timeout
 		var c0 := Fx3D.count
 		act(step[0])
@@ -738,7 +783,41 @@ func demo_fx(save: bool, view := "") -> void:
 				await get_tree().create_timer(0.09).timeout
 				await _snap("fx_%s%s%s" % [step[0], "_blocked" if step[1] else "", "_" + view if view != "" else ""], save)
 		await get_tree().create_timer(0.5).timeout
+	await get_tree().create_timer(1.6).timeout
 	print("B3D FX played=", Fx3D.count - before, " swings=", swings, " hits=", hits, " blocks=", blocks, " nearest=", snappedf(gap_min, 0.01))
+	get_tree().quit()
+
+## dev: every effect sheet in the game side by side in the arena, played over
+## and over while the camera walks round them (to judge them from all sides).
+func demo_fx_show(_save: bool) -> void:
+	set_process(false)
+	hud.visible = false
+	hero.holder.visible = false
+	foe.holder.visible = false
+	var names: Array = Fx3D.SHEETS.keys().filter(func(k: String) -> bool: return Fx3D.has(k))
+	var cols := 9
+	var t := 0.0
+	var next := 0.0
+	Fx3D.slow = 2.6
+	while t < 16.0:
+		if t >= next:
+			next += 2.0
+			for i in names.size():
+				var at: Vector3 = Vector3((i % cols - (cols - 1) * 0.5) * 2.7, 0.05, (int(i / float(cols)) - 1.5) * 3.6)
+				var d: Dictionary = Fx3D.SHEETS[names[i]]
+				if not d.get("base", false) and String(d["shape"]) != "floor":
+					at.y = 1.3
+				if float(d["t"]) <= 0.0:
+					Fx3D.play(world, names[i], at, Vector3.FORWARD, "", 0.0, 1.0, int(t / 2.0) % Fx3D.N, 1.9)
+				else:
+					Fx3D.play(world, names[i], at, Vector3.FORWARD, "", deg_to_rad(25.0))
+		var ang := t * 0.32 - 0.6
+		cam.fov = 62.0
+		cam.position = Vector3(sin(ang) * 14.5, 9.0, cos(ang) * 14.5)
+		cam.look_at(Vector3(0, 0.8, 0), Vector3.UP)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	print("B3D FXSHOW sheets=", names.size())
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)

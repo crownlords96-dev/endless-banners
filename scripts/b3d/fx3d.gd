@@ -5,16 +5,56 @@ extends RefCounted
 ## as real objects inside the arena (never stuck to the camera).
 
 const DIR := "res://assets/art/b3d/fx/"
-## name -> frames, seconds, size in metres
+## name -> t seconds, size metres, shape (see play), and optionally:
+##   "lead": "right" = the drawn blade leads with its right edge (mirrored for "blade")
+##   "base": true = the picture stands on its bottom edge (dust, pillars)
+const N := 8
 const SHEETS := {
-	"slash": {"n": 8, "t": 0.30, "size": 1.8},
-	"heavy_slash": {"n": 8, "t": 0.42, "size": 2.3},
-	"hit": {"n": 8, "t": 0.34, "size": 1.3},
-	"block": {"n": 8, "t": 0.38, "size": 1.5},
-	"clash": {"n": 8, "t": 0.36, "size": 1.1},
+	# blows
+	"slash": {"t": 0.30, "size": 1.8, "shape": "blade"},
+	"heavy_slash": {"t": 0.42, "size": 2.3, "shape": "blade"},
+	"hit": {"t": 0.34, "size": 1.3, "shape": "burst"},
+	"block": {"t": 0.38, "size": 1.5, "shape": "plane"},
+	"clash": {"t": 0.36, "size": 1.1, "shape": "burst"},
+	"blood": {"t": 0.45, "size": 1.5, "shape": "stand"},
+	"blood_ground": {"t": 0.0, "size": 1.1, "shape": "floor"},   # 8 different stains, not a film
+	"stun": {"t": 0.9, "size": 1.0, "shape": "floor"},
+	# ground and body
+	"step_dust": {"t": 0.40, "size": 0.9, "shape": "stand", "base": true},
+	"land_dust": {"t": 0.45, "size": 1.8, "shape": "stand", "base": true},
+	"skid": {"t": 0.45, "size": 1.8, "shape": "stand", "base": true},
+	"death_dust": {"t": 0.7, "size": 2.6, "shape": "stand", "base": true},
+	"smoke_puff": {"t": 0.6, "size": 1.6, "shape": "stand"},
+	"ground_crack": {"t": 0.5, "size": 2.6, "shape": "floor"},
+	"shock_ring": {"t": 0.42, "size": 3.0, "shape": "floor"},
+	"stone_spikes": {"t": 0.7, "size": 2.4, "shape": "stand", "base": true},
+	"skill_ready": {"t": 0.6, "size": 2.2, "shape": "stand", "base": true},
+	"heal": {"t": 0.7, "size": 2.2, "shape": "stand", "base": true},
+	# elements
+	"fire_burst": {"t": 0.6, "size": 2.2, "shape": "burst"},
+	"lightning": {"t": 0.45, "size": 3.2, "shape": "stand", "base": true},
+	"light_pillar": {"t": 0.55, "size": 3.4, "shape": "stand", "base": true},
+	"gold_bolt": {"t": 0.5, "size": 3.0, "shape": "beam"},
+	"water_crescent": {"t": 0.5, "size": 2.4, "shape": "blade", "lead": "right"},
+	"whirlpool": {"t": 0.8, "size": 2.8, "shape": "floor"},
+	# infantry moves
+	"inf_crescent_tide": {"t": 0.55, "size": 2.4, "shape": "blade", "lead": "right"},
+	"inf_rising_fang": {"t": 0.5, "size": 2.6, "shape": "beam"},
+	"inf_heaven_splitter": {"t": 0.7, "size": 3.2, "shape": "beam", "base": true},
+	"inf_riptide_spin": {"t": 0.6, "size": 3.2, "shape": "floor"},
+	"inf_static_edge": {"t": 0.45, "size": 3.0, "shape": "beam"},
+	"inf_maelstrom": {"t": 0.6, "size": 3.4, "shape": "stand", "base": true},
+	# knight moves
+	"kni_crescent_ride": {"t": 0.55, "size": 2.6, "shape": "blade", "lead": "right"},
+	"kni_storm_lance": {"t": 0.5, "size": 2.6, "shape": "beam"},
+	"kni_thunder_fan": {"t": 0.7, "size": 3.2, "shape": "floor"},
+	"kni_tidal_trample": {"t": 0.6, "size": 2.8, "shape": "beam"},
+	"kni_skyfall": {"t": 0.55, "size": 3.0, "shape": "beam"},
+	"kni_maelstrom_gallop": {"t": 0.6, "size": 3.4, "shape": "stand", "base": true},
 }
 
 static var _tex := {}
+static var slow := 1.0     # dev: play every film this many times slower
 static var count := 0      # effects played so far (dev checks)
 
 static func has(nm: String) -> bool:
@@ -29,57 +69,81 @@ static func _load(nm: String) -> Texture2D:
 ## Play effect `nm` once at `at` (world place), standing IN the arena: it is a
 ## real object there, seen from every side and hidden by whatever is in front
 ## of it. `face` is the direction the effect looks along (the blow's direction).
-## shape "plane": one flat picture whose face looks along `face`, rolled by `roll`.
-## shape "blade": the picture lies in the plane of a sword sweep that goes out
-##   along `face` (its left edge leads), tilted `roll` radians from level.
-## shape "burst": three pictures crossed at right angles, so it has body from
-##   any side (sparks, hit stars).
+## shape "" = the sheet's own:
+##   "plane": one flat picture whose face looks along `face`.
+##   "blade": the picture lies in the plane of a sword sweep that goes out along
+##            `face`, tilted `roll` radians from level.
+##   "beam":  upright pictures along `face` (the drawing's right = forward): bolts, waves.
+##   "burst": three pictures crossed at right angles (sparks, hit stars).
+##   "stand": two upright pictures crossed (dust, pillars, smoke).
+##   "floor": flat on the ground.
+## `frame` >= 0 shows that one picture for `hold` seconds instead of the film.
 ## Returns the node, or null if its picture is not in the game yet.
-static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD, shape := "burst", roll := 0.0, scale := 1.0) -> Node3D:
+static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD, shape := "", roll := 0.0, scale := 1.0, frame := -1, hold := 0.0) -> Node3D:
 	var tex := _load(nm)
 	if tex == null or into == null:
 		return null
 	var d: Dictionary = SHEETS[nm]
-	var n := int(d["n"])
+	var n := N
+	if shape == "":
+		shape = String(d.get("shape", "burst"))
+	var size := float(d["size"]) * scale
 	var f := face
 	f.y = 0.0
 	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
 	var right := f.cross(Vector3.UP).normalized()
 	var root := Node3D.new()
 	into.add_child(root)
-	root.global_position = at
+	root.global_position = at + (Vector3(0, size * 0.5, 0) if d.get("base", false) else Vector3.ZERO)
+	var mirror := false
 	var bases: Array = []
+	# a picture seen from the attacker's right side shows `face` going to its right
+	var side := Basis(f, Vector3.UP, f.cross(Vector3.UP).normalized())
+	var front := Basis(right, Vector3.UP, right.cross(Vector3.UP).normalized())
 	match shape:
 		"blade":
 			# picture x = back along the sweep (so its left edge leads), y = across it
 			var across := (right * cos(roll) + Vector3.UP * sin(roll)).normalized()
 			bases.append(Basis(-f, across, (-f).cross(across).normalized()))
+			mirror = String(d.get("lead", "left")) == "right"
 		"plane":
-			var b := Basis(right, Vector3.UP, right.cross(Vector3.UP).normalized())
-			bases.append(b.rotated(b.z, roll))
+			bases.append(front.rotated(front.z, roll))
+		"beam":
+			bases.append(side)
+			bases.append(side.rotated(f, PI * 0.5))
+		"stand":
+			bases.append(front)
+			bases.append(side)
+		"floor":
+			bases.append(Basis(right, -f, right.cross(-f).normalized()))
 		_:
-			var b0 := Basis(right, Vector3.UP, right.cross(Vector3.UP).normalized())
-			bases.append(b0)
-			bases.append(b0.rotated(Vector3.UP, PI * 0.5))
-			bases.append(b0.rotated(right, PI * 0.5))
+			bases.append(front)
+			bases.append(side)
+			bases.append(front.rotated(right, PI * 0.5))
 	var sprites: Array[Sprite3D] = []
 	for b in bases:
 		var s := Sprite3D.new()
 		s.texture = tex
 		s.hframes = n
-		s.frame = 0
+		s.frame = maxi(0, frame)
+		s.flip_h = mirror
 		s.shaded = false
 		s.double_sided = true
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD   # solid faceted shapes: sorted by depth like any object
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		s.pixel_size = float(d["size"]) * scale / float(tex.get_height())
+		s.pixel_size = size / float(tex.get_height())
 		root.add_child(s)
 		s.basis = b
 		sprites.append(s)
 	var tw := root.create_tween()
-	tw.tween_method(func(v: float) -> void:
-		for s in sprites:
-			s.frame = mini(n - 1, int(v)), 0.0, float(n), float(d["t"]))
+	if frame >= 0:
+		tw.tween_interval(maxf(0.1, hold))
+		tw.tween_property(root, "scale", Vector3.ONE * 0.01, 0.4)
+	else:
+		tw.tween_method(func(v: float) -> void:
+			for s in sprites:
+				s.frame = mini(n - 1, int(v)), 0.0, float(n), float(d["t"]) * slow)
 	tw.tween_callback(root.queue_free)
 	count += 1
 	return root
