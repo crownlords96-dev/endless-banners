@@ -164,6 +164,10 @@ func _build_arena() -> void:
 const WALL_GLB := "res://assets/3d/arena/arena_wall.glb"
 const WALL_H := 5.0        # metres tall
 const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or -x)
+const GATE_GLB := "res://assets/3d/arena/arena_gate.glb"
+const STANDS_GLB := "res://assets/3d/arena/arena_stands.glb"
+const STANDS_W := 13.0     # metres wide, one block of seats
+const STANDS_FACE := 1.0   # which side of the seats looks into the arena (+z or -z)
 
 func _build_wall_ring(far: MeshInstance3D, _far_h: float) -> void:
 	if not ResourceLoader.exists(WALL_GLB):
@@ -180,18 +184,54 @@ func _build_wall_ring(far: MeshInstance3D, _far_h: float) -> void:
 	var length := box.size.z * k
 	var r := ARENA_R + box.size.x * k * 0.5
 	var n := int(ceil(TAU * r / (length * 0.985)))
+	n += (4 - n % 4) % 4      # a gate on each of the four sides
+	var slot := TAU * r / n
+	var gate: PackedScene = load(GATE_GLB) if ResourceLoader.exists(GATE_GLB) else null
+	var gbox := AABB()
+	if gate != null:
+		var gp: Node3D = gate.instantiate()
+		gbox = _bounds(gp)
+		gp.free()
 	for i in n:
 		var a := TAU * i / n
 		var at := Vector3(sin(a) * r, 0, -cos(a) * r)
 		var inw := -at.normalized() * WALL_FACE
-		var piece: Node3D = ps.instantiate()
-		piece.scale = Vector3(k, k, k * (TAU * r / n) / length * 1.01)
+		var is_gate := gate != null and gbox.size.z > 0.0 and i % (n / 4) == 0
+		var piece: Node3D = gate.instantiate() if is_gate else ps.instantiate()
+		var b := gbox if is_gate else box
+		# every piece fills its slot along the ring; a gate keeps its own proportions
+		var kz := slot / b.size.z * 1.01
+		piece.scale = Vector3(kz, kz, kz) if is_gate else Vector3(k, k, kz)
 		piece.rotation.y = atan2(-inw.z, inw.x)
-		piece.position = at - Vector3(0, box.position.y * k, 0)
+		piece.position = at - Vector3(0, b.position.y * piece.scale.y, 0)
 		world.add_child(piece)
-	# the far view: wider and lifted, seen over the wall's top
-	far.scale = Vector3(1.6, 1.6, 1.6)
-	far.position.y = WALL_H * 0.55
+	var top := WALL_H
+	# the seats with the crowd: a second ring behind the wall, starting at its top
+	if ResourceLoader.exists(STANDS_GLB):
+		var ss: PackedScene = load(STANDS_GLB)
+		var sp: Node3D = ss.instantiate()
+		var sb := _bounds(sp)
+		sp.free()
+		if sb.size.x > 0.0:
+			var ks := STANDS_W / sb.size.x
+			var depth := sb.size.z * ks
+			var rs := r + box.size.x * k * 0.5 + depth * 0.5 - 0.4
+			var inner := rs - depth * 0.5
+			var m := int(ceil(TAU * inner / (STANDS_W * 0.99)))
+			m += (4 - m % 4) % 4      # a whole block stands over each gate
+			for i in m:
+				var a := TAU * i / m
+				var at := Vector3(sin(a) * rs, 0, -cos(a) * rs)
+				var piece: Node3D = ss.instantiate()
+				piece.scale = Vector3(TAU * inner / m / sb.size.x * 1.02, ks, ks)
+				# its long side lies along the ring, its front (STANDS_FACE on z) looks in
+				piece.rotation.y = atan2(at.x, at.z) + (PI if STANDS_FACE > 0.0 else 0.0)
+				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
+				world.add_child(piece)
+			top = WALL_H * 0.82 + sb.size.y * ks
+	# the far view: wider and lifted, seen over the top
+	far.scale = Vector3(2.4, 2.4, 2.4) if top > WALL_H else Vector3(1.6, 1.6, 1.6)
+	far.position.y = top * 0.55
 
 func _bounds(n: Node) -> AABB:
 	var out := AABB()
