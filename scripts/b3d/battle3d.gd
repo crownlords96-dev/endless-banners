@@ -157,6 +157,51 @@ func _build_arena() -> void:
 	wall.material_override = wm
 	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(wall)
+	_build_wall_ring(wall, h)
+
+## Yahya's 3D wall piece (assets/3d/arena/arena_wall.glb, Dec 21) set side by side
+## all round the sand; the painted panorama moves back and up behind it as the far view.
+const WALL_GLB := "res://assets/3d/arena/arena_wall.glb"
+const WALL_H := 5.0        # metres tall
+const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or -x)
+
+func _build_wall_ring(far: MeshInstance3D, _far_h: float) -> void:
+	if not ResourceLoader.exists(WALL_GLB):
+		return
+	var ps: PackedScene = load(WALL_GLB)
+	if ps == null:
+		return
+	var probe: Node3D = ps.instantiate()
+	var box := _bounds(probe)
+	probe.free()
+	if box.size.y <= 0.0:
+		return
+	var k := WALL_H / box.size.y
+	var length := box.size.z * k
+	var r := ARENA_R + box.size.x * k * 0.5
+	var n := int(ceil(TAU * r / (length * 0.985)))
+	for i in n:
+		var a := TAU * i / n
+		var at := Vector3(sin(a) * r, 0, -cos(a) * r)
+		var inw := -at.normalized() * WALL_FACE
+		var piece: Node3D = ps.instantiate()
+		piece.scale = Vector3(k, k, k * (TAU * r / n) / length * 1.01)
+		piece.rotation.y = atan2(-inw.z, inw.x)
+		piece.position = at - Vector3(0, box.position.y * k, 0)
+		world.add_child(piece)
+	# the far view: wider and lifted, seen over the wall's top
+	far.scale = Vector3(1.6, 1.6, 1.6)
+	far.position.y = WALL_H * 0.55
+
+func _bounds(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for c in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		var mi: MeshInstance3D = c
+		var b: AABB = mi.transform * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
 
 ## 0..1 round the ring -> picture u: 0..1 on the first half, back 1..0 on the second.
 ## The picture's middle (the big gate) faces the hero at the start.
