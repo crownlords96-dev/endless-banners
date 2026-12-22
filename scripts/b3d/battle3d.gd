@@ -527,7 +527,16 @@ func _fx_tick(dt: float) -> void:
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
-		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position}
+		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
+		var up: bool = f.airborne()
+		if up and not was.get("air", false):
+			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
+			Sfx.play("wind")
+		elif not up and was.get("air", false) and f.alive():
+			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
+			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
+			Sfx.play("step")
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
 func _body_at(f: Fighter3D) -> Vector3:
@@ -801,6 +810,7 @@ func _arrows(dt: float) -> void:
 		if zone != "":
 			var ad := float(a.get("dmg", 0.0))
 			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
+			Fx3D.play(world, "sho_arrow_hit", p1, a["vel"])
 			node.queue_free()
 			continue
 		a["pos"] = p1

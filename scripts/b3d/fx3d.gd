@@ -68,6 +68,8 @@ const SHEETS := {
 	# shooter moves (so far)
 	"sho_storm_arrow": {"t": 0.7, "size": 3.0, "shape": "stand", "base": true},
 	"sho_eagle_shot": {"t": 0.6, "size": 2.4, "shape": "beam"},
+	"sho_arrow_hit": {"t": 0.4, "size": 1.1, "shape": "burst"},
+	"sho_fan_volley": {"t": 0.45, "size": 3.0, "shape": "beam"},
 	"sho_fire_rain": {"t": 0.8, "size": 3.0, "shape": "stand", "base": true},
 	# more elements
 	"fire_loop": {"t": 0.6, "size": 2.0, "shape": "beam"},
