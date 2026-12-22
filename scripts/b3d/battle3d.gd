@@ -124,6 +124,9 @@ func _ticks(dt: float) -> void:
 			"spot": hit = victim.holder.global_position.distance_to(k["at"]) <= float(k["r"])
 		if not hit:
 			continue
+		if victim.airborne():
+			_on_dodge(victim)
+			continue
 		victim.take(float(k["dmg"]), who)
 		if float(k["stun"]) > 0.0 and victim.alive():
 			victim.stun(float(k["stun"]))
@@ -459,6 +462,8 @@ func _start_fight() -> void:
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
+	hero.on_dodge = _on_dodge
+	foe.on_dodge = _on_dodge
 	foe.on_skill = _on_skill
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
@@ -598,6 +603,20 @@ func act(nm: String) -> void:
 		hunt_stop = SKILL_STOP if skill else BLOW_STOP
 		if far and hero.style != "bow" and foe.alive():
 			hero.holder.rotation.y = atan2(foe.holder.position.x - hero.holder.position.x, foe.holder.position.z - hero.holder.position.z)
+
+## JUMP: a leap the way the stick points (straight up without it).
+func jump() -> void:
+	if over != "":
+		return
+	var mv := stick_vec
+	hero.jump(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO)
+
+func can_jump() -> bool:
+	return hero.anim != null and hero.anim.has_animation("jump")
+
+func _on_dodge(who: Fighter3D) -> void:
+	if hud != null:
+		hud.miss(who == foe, who.holder.global_position + Vector3(0, float(who.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0))
 
 func set_guard(on: bool) -> void:
 	hero.guard = on and hero.alive()
@@ -1273,6 +1292,66 @@ func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.3).timeout
 	print("B3D skills=", skills, " blocks=", blocks, " energy=", hero.energy, "/", foe.energy)
 	print("B3D OK over=", over, " hits=", hits, " shots=", n, " zones=", seen_zones, " hp=", hero.hp, "/", foe.hp, " t=", t)
+	get_tree().quit()
+
+## dev: -- --battle3d hero=saladin foe=saladin newtest [shot] : the skill-ready ring,
+## the drawn damage numbers and words, and a jump over a blow (MISS).
+func demo_new(save: bool) -> void:
+	await get_tree().create_timer(0.8).timeout
+	ai_off = true
+	foe.holder.position = Vector3(0, 0, -2.2)
+	hero.holder.position = Vector3(0, 0, 0.1)
+	hero.energy = 0.0
+	await get_tree().create_timer(0.4).timeout
+	hero.energy = Fighter3D.MAX_ENERGY
+	await get_tree().create_timer(0.3).timeout
+	await _snap("new_ready", save)
+	await get_tree().create_timer(0.9).timeout
+	for step in [["strike", false], ["heavy", false], ["strike", true]]:
+		while not hero.can_act() or not foe.can_act():
+			await get_tree().process_frame
+		foe.steady = 0.0
+		foe.guard = step[1]
+		var hp0 := foe.hp
+		act(step[0])
+		while foe.hp == hp0 and hero.state == "attack":
+			await get_tree().process_frame
+		await get_tree().create_timer(0.3).timeout
+		await _snap("new_pop_%s%s" % [step[0], "_blocked" if step[1] else ""], save)
+		await get_tree().create_timer(0.8).timeout
+	foe.guard = false
+	while not hero.can_act() or not foe.can_act():
+		await get_tree().process_frame
+	var hp1 := hero.hp
+	var at0 := hero.holder.position
+	foe.attack("strike")
+	# jump so that the blow comes in the middle of the leap
+	var fa := foe.anim.get_animation(foe.anim.current_animation)
+	while foe.anim.current_animation_position < fa.length * 0.4 - 0.45:
+		await get_tree().process_frame
+	print("B3D NEW foe move=", foe.anim.current_animation, " len=", fa.length, " at=", foe.anim.current_animation_position)
+	jump()
+	var was_air := false
+	var high := 0.0
+	var skel := Char3D._skel(hero.holder)
+	while hero.state == "jump":
+		await get_tree().process_frame
+		if hero.airborne() and not was_air and hero.busy < hero.jump_all * 0.42:
+			was_air = true
+			await _snap("new_jump", save)
+		if skel != null:
+			high = maxf(high, (skel.global_transform * skel.get_bone_global_pose(Char3D.bone(skel, "Hips")).origin).y)
+	while not hero.can_act():
+		await get_tree().process_frame
+	stick_vec = Vector2(1, 0)
+	jump()
+	stick_vec = Vector2.ZERO
+	await get_tree().create_timer(0.55).timeout
+	await _snap("new_leap", save)
+	while hero.state == "jump":
+		await get_tree().process_frame
+	print("B3D NEW can_jump=", can_jump(), " air=", was_air, " hips_top=", snappedf(high, 0.01), " moved=", snappedf(hero.holder.position.distance_to(at0), 0.01), " hurt=", hp1 - hero.hp, " gap=", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
+	await get_tree().create_timer(1.2).timeout
 	get_tree().quit()
 
 var seen_zones := {}

@@ -28,7 +28,7 @@ const SHEETS := {
 	"ground_crack": {"t": 0.5, "size": 2.6, "shape": "floor"},
 	"shock_ring": {"t": 0.42, "size": 3.0, "shape": "floor"},
 	"stone_spikes": {"t": 0.7, "size": 2.4, "shape": "stand", "base": true},
-	"skill_ready": {"t": 0.6, "size": 2.2, "shape": "stand", "base": true},
+	"skill_ready": {"t": 0.75, "size": 1.5, "shape": "ring", "ring": 1.05, "base": true},
 	"heal": {"t": 0.7, "size": 2.2, "shape": "stand", "base": true},
 	# elements
 	"fire_burst": {"t": 0.6, "size": 2.2, "shape": "burst"},
@@ -103,6 +103,8 @@ static func _load(nm: String) -> Texture2D:
 ##   "floor": flat on the ground.
 ## `frame` >= 0 shows that one picture for `hold` seconds instead of the film.
 ## Returns the node, or null if its picture is not in the game yet.
+const RING_N := 6
+
 static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD, shape := "", roll := 0.0, scale := 1.0, frame := -1, hold := 0.0) -> Node3D:
 	var tex := _load(nm)
 	if tex == null or into == null:
@@ -138,6 +140,11 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 		"stand":
 			bases.append(front)
 			bases.append(side)
+		"ring":
+			# panels standing in a circle round the spot, so the effect rises round
+			# a fighter standing there instead of through him
+			for i in RING_N:
+				bases.append(front.rotated(Vector3.UP, TAU * float(i) / RING_N))
 		"floor":
 			bases.append(Basis(right, -f, right.cross(-f).normalized()))
 		_:
@@ -159,6 +166,8 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 		s.pixel_size = size / float(tex.get_height())
 		root.add_child(s)
 		s.basis = b
+		if shape == "ring":
+			s.position = b.z * float(d.get("ring", 1.0)) * scale
 		sprites.append(s)
 	var tw := root.create_tween()
 	if frame >= 0:
@@ -167,7 +176,9 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 	else:
 		tw.tween_method(func(v: float) -> void:
 			for s in sprites:
-				s.frame = mini(n - 1, int(v)), 0.0, float(n), float(d["t"]) * slow)
+				s.frame = mini(n - 1, int(v))
+				if shape == "ring":   # it widens as it rises
+					s.position = s.basis.z * float(d.get("ring", 1.0)) * scale * (0.8 + 0.45 * v / float(n)), 0.0, float(n), float(d["t"]) * slow)
 	tw.tween_callback(root.queue_free)
 	count += 1
 	return root

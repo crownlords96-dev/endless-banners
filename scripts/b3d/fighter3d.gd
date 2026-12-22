@@ -17,6 +17,8 @@ const CLOSE := 2.5          # this near, a blow lands whatever way he faces
 const BODY := 1.9           # two fighters never stand closer than this (no bodies inside each other)
 const BODY_BLOW := 2.4      # ...and this far while one of them swings: a blow leans the body well forward
 const CONE := 0.35          # how much "in front" (dot of facing and direction)
+const JUMP_FAR := 3.0        # metres a jump carries him the way the stick points
+const JUMP_AIR := [0.22, 0.8] # the part of the jump move with both feet off the sand
 const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
@@ -49,6 +51,9 @@ var on_skill := Callable() # (attacker, spec): an equipped move goes off now (ba
 var spec := {}             # the equipped move being played, {} for a plain blow
 var spec_done := false
 var style := "melee"
+var jump_dir := Vector3.ZERO   # the leap he is in: where it carries him
+var jump_all := 0.0            # ...and how long its move is
+var on_dodge := Callable()     # (who): a blow passed under his jump
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	id = char_id
@@ -139,6 +144,30 @@ func attack(nm: String, sp := {}) -> bool:
 	Sfx.play("bow" if style == "bow" else "swing")
 	return true
 
+## Jump (only with a jump move of his own): blows on the ground pass under him
+## while his feet are off the sand. dir = flat direction to leap in, or zero.
+func jump(dir: Vector3) -> bool:
+	if not can_act() or cheer or anim == null or not anim.has_animation("jump"):
+		return false
+	guard = false
+	state = "jump"
+	jump_all = anim.get_animation("jump").length / maxf(0.1, Char3D.speed_of(holder, "jump"))
+	busy = jump_all
+	jump_dir = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
+	if jump_dir != Vector3.ZERO:
+		holder.rotation.y = atan2(jump_dir.x, jump_dir.z)
+	cur = ""
+	ev_slot = ""
+	play("jump", 1.0, 0.08)
+	Sfx.play("swing")
+	return true
+
+func airborne() -> bool:
+	if state != "jump" or jump_all <= 0.0:
+		return false
+	var p := 1.0 - busy / jump_all
+	return p >= JUMP_AIR[0] and p <= JUMP_AIR[1]
+
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
 func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
 	if not can_act() or cheer:
@@ -173,6 +202,8 @@ func tick(dt: float) -> void:
 		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
 			anim.pause()
 	steady = maxf(0.0, steady - dt)
+	if airborne():
+		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
 	if busy > 0.0:
 		busy -= dt
 		if busy <= 0.0 and state != "dead":
@@ -220,6 +251,10 @@ func _land() -> void:
 	to.y = 0
 	# chest to chest the blow cannot miss; further out he has to be in front
 	if to.length() > REACH or (to.length() > CLOSE and to.normalized().dot(forward()) < CONE):
+		return
+	if foe.airborne():
+		if foe.on_dodge.is_valid():
+			foe.on_dodge.call(foe)
 		return
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 

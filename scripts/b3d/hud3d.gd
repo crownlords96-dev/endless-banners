@@ -18,6 +18,13 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	# damage numbers and their words (Yahya's Gemini art, Dec 22)
+	for nm in ["digits", "block", "critical", "headshot", "heavy", "miss"]:
+		var pp := "res://assets/art/b3d/pop_%s.png" % nm
+		if ResourceLoader.exists(pp):
+			art["pop_" + nm] = load(pp)
+	if ResourceLoader.exists("res://assets/art/moves/jump.png"):
+		art["jump"] = load("res://assets/art/moves/jump.png")
 	if ResourceLoader.exists("res://assets/art/buttons/pad_potion.png"):
 		art["potion"] = load("res://assets/art/buttons/pad_potion.png")
 	resized.connect(queue_redraw)
@@ -36,6 +43,7 @@ const AGAIN := 4
 const SKILL := 5
 const POTION := 6
 const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
+const JUMP := 8      # only for a character with a jump move
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -59,6 +67,8 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
 		MOVE2:
 			return Rect2(size.x - 226 * s, size.y - 388 * s, 84 * s, 84 * s)
+		JUMP:
+			return Rect2(size.x - 372 * s, size.y - 204 * s, 76 * s, 76 * s)
 		POTION:
 			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
 		AGAIN:
@@ -79,9 +89,13 @@ func _round(i: int, p: Vector2) -> bool:
 ## a little, then tips over to the right or the left as it falls.
 const POP_LIFE := 1.15
 func blow(on_foe: bool, dmg: float, blocked: bool, zone := "", at := Vector3.INF) -> void:
-	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ""),
+	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("HEAVY" if dmg >= 20.0 else "")),
 		"foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": dmg >= 20.0 and not blocked,
 		"col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
+
+## A blow that passed under a jump.
+func miss(on_foe: bool, at := Vector3.INF) -> void:
+	pops.append({"t": 0.0, "num": "", "word": "MISS", "foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": false, "col": Color("#d0d6e0")})
 
 func _process(dt: float) -> void:
 	for p in pops:
@@ -138,6 +152,9 @@ func _down(id: int, p: Vector2) -> void:
 		return
 	if host.linked and _round(POTION, p):
 		host.drink()
+		return
+	if host.can_jump() and _round(JUMP, p):
+		host.jump()
 		return
 	if _round(GUARD, p):
 		guard_id = id
@@ -314,6 +331,17 @@ func _draw() -> void:
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 		_label(it[1], b, it[2])
+	if host.can_jump() and host.over == "":
+		var jb := _btn(JUMP)
+		var jc := jb.get_center()
+		var jr := jb.size.x * 0.5
+		var ja := 0.3 if aim_id != -99 else 1.0
+		draw_circle(jc, jr, Color(0.08, 0.06, 0.1, 0.85 * ja))
+		if art.has("jump"):
+			draw_texture_rect(art["jump"], Rect2(jc - Vector2.ONE * jr * 0.86, Vector2.ONE * jr * 1.72), false, Color(1, 1, 1, ja))
+		else:
+			_label("JUMP", jb, 12)
+		draw_arc(jc, jr, 0, TAU, 48, Color(0.91, 0.78, 0.47, ja), 3.0 * s, true)
 	# the potion (map battles): the flask, how many are left, and its wait
 	if host.linked and host.over == "":
 		var pb := _btn(POTION)
@@ -372,15 +400,39 @@ func _draw() -> void:
 		var pc: Color = p["col"]
 		pc.a = clampf((POP_LIFE - pt) / 0.3, 0.0, 1.0)
 		var fs := int(30 * s)
-		var nw := font.get_string_size(p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_set_transform(at, rot, Vector2(sc, sc))
-		draw_string_outline(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
-		draw_string(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, pc)
-		if p["word"] != "":
-			var ws := int(15 * s)
-			var ww := font.get_string_size(p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
-			draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
-			draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
+		var num: String = p["num"]
+		var word: String = p["word"]
+		if art.has("pop_digits"):
+			# drawn digits: white on the opponent, tinted when the blow is on the player
+			var dt: Texture2D = art["pop_digits"]
+			var cw := dt.get_width() / 10.0
+			var gh := 46.0 * s
+			var adv := gh * (cw / dt.get_height()) * 0.74
+			var tint := Color(1, 1, 1, pc.a) if p["foe"] else Color(1.0, 0.62, 0.55, pc.a)
+			if word == "BLOCK":
+				tint = Color(0.75, 0.88, 1.0, pc.a)
+			var x0 := -adv * num.length() * 0.5
+			for ci in num.length():
+				var dg := num.unicode_at(ci) - 48
+				if dg < 0 or dg > 9:
+					continue
+				var gw := gh * cw / dt.get_height()
+				draw_texture_rect_region(dt, Rect2(x0 + adv * ci + (adv - gw) * 0.5, -gh, gw, gh), Rect2(cw * dg, 0, cw, dt.get_height()), tint)
+			var wa: Texture2D = art.get("pop_" + word.to_lower())
+			if word != "" and wa != null:
+				var wh := 25.0 * s
+				var wwd := wh * wa.get_width() / wa.get_height()
+				draw_texture_rect(wa, Rect2(-wwd * 0.5, (-gh - wh * 1.05) if num != "" else -wh, wwd, wh), false, Color(1, 1, 1, pc.a))
+		else:
+			var nw := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string_outline(font, Vector2(-nw * 0.5, 0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+			draw_string(font, Vector2(-nw * 0.5, 0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, pc)
+			if word != "":
+				var ws := int(15 * s)
+				var ww := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
+				draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+				draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
