@@ -384,7 +384,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
 		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
 		return
-	var big := move != "strike"
+	var big := not move.begins_with("strike")
 	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
 
 ## Things that go with the fight but not with one blow: dust under running
@@ -740,6 +740,7 @@ func _process(dt: float) -> void:
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
 		hero.guard = false
+		(hero if over == "win" else foe).win()
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt

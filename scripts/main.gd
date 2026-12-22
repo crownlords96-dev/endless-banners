@@ -11847,6 +11847,15 @@ func _c3d_shots() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_lobby.png" % who)
 	print("C3D lobby 3d=", lobby_stage != null and String(lobby_stage.id3d))
+	# "turns": his standing moves take turns on the page (a short turn for the test)
+	if "turns" in OS.get_cmdline_user_args() and lobby_stage != null:
+		lobby_stage.turn_every = 2.0
+		print("C3D stands=", lobby_stage.stands)
+		for i in lobby_stage.stands.size():
+			await get_tree().create_timer(2.6).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_turn%d.png" % [who, i])
+			print("C3D turn ", i, " now=", lobby_stage.stands[lobby_stage.stand_i])
 	v_commanders()
 	await get_tree().create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw
