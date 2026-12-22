@@ -21,7 +21,7 @@ const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
-const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle"}
+const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy"}
 
 var id := ""
 var holder: Node3D
@@ -45,6 +45,9 @@ var ev_p := 0.0
 var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
 var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
 var on_swing := Callable() # (attacker, move): the blade cuts the air now, hit or miss
+var on_skill := Callable() # (attacker, spec): an equipped move goes off now (battle3d._on_skill)
+var spec := {}             # the equipped move being played, {} for a plain blow
+var spec_done := false
 var style := "melee"
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
@@ -66,10 +69,14 @@ func name() -> String:
 func slot(nm: String) -> String:
 	if anim == null:
 		return ""
-	if anim.has_animation(nm):
-		return nm
-	var fb := String(FALLBACK.get(nm, ""))
-	return fb if fb != "" and anim.has_animation(fb) else ""
+	# a stand-in may itself need one (a skill without its own move: heavy, then strike)
+	for i in 3:
+		if anim.has_animation(nm):
+			return nm
+		nm = String(FALLBACK.get(nm, ""))
+		if nm == "":
+			break
+	return ""
 
 func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	var s := slot(nm)
@@ -105,14 +112,17 @@ func reset(at: Vector3, face: float) -> void:
 	play("idle", 1.0, 0.0)
 
 ## Start an attack ("strike" or "heavy"). False if he cannot right now.
-func attack(nm: String) -> bool:
+func attack(nm: String, sp := {}) -> bool:
 	var s := slot(nm)
 	if not can_act() or s == "":
 		return false
 	if nm.begins_with("skill"):
-		if energy < SKILL_COST:
+		var cost := float(sp.get("cost", SKILL_COST))
+		if energy < cost:
 			return false
-		energy -= SKILL_COST
+		energy -= cost
+	spec = sp
+	spec_done = false
 	# a second normal attack takes turns with the first
 	if nm == "strike":
 		alt = not alt
@@ -186,7 +196,13 @@ func _events() -> void:
 			"step":
 				Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
 			"hit":
-				if state == "attack":
+				if state == "attack" and not spec.is_empty():
+					# an equipped move: the battle plays its effect and deals its hits
+					if not spec_done:
+						spec_done = true
+						if on_skill.is_valid():
+							on_skill.call(self, spec)
+				elif state == "attack":
 					if style == "bow":
 						if on_shoot.is_valid():
 							on_shoot.call(self, move_now == "heavy")
@@ -262,3 +278,13 @@ func win() -> void:
 	guard = false
 	cur = ""
 	play("victory")
+
+## Held in place for a moment (a move that stuns).
+func stun(sec: float) -> void:
+	if not alive() or sec <= 0.0:
+		return
+	guard = false
+	state = "hurt"
+	busy = sec
+	cur = ""
+	play("hit", 1.0, 0.06)

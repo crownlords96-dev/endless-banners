@@ -9195,6 +9195,7 @@ func open_battle3d(stage := 0) -> Node:
 		b3d.foe_pow = clampf((float(fo["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.35, 4.0)
 		b3d.foe_label = String(fo.get("name", ""))
 		b3d.potions = int(Data.S["potions"])
+		b3d.moves = _b3d_moves()
 		b3d.potion_used.connect(func():
 			Meta.track("potion")
 			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
@@ -9208,6 +9209,35 @@ func open_battle3d(stage := 0) -> Node:
 		if panel != "result":
 			set_view(view))
 	return b3d
+
+## The two moves on the player's battle buttons (Moves.equipped) as the 3D battle
+## wants them: strength with its rank, energy in the 3D scale, its picture, and the
+## 3D effect sheet drawn for it (Fx3D), or the nearest one by element until it exists.
+const B3D_FX_PRE := {"infantry": "inf", "knight": "kni", "spears": "spe", "shooters": "sho", "armored": "arm"}
+const B3D_FX_NAME := {"maelstrom_blade": "inf_maelstrom", "skyfall_charge": "kni_skyfall"}
+const B3D_FX_EL := {"lightning": "lightning", "ice": "frost_burst", "fire": "fire_burst", "": "gold_bolt"}
+
+func _b3d_moves() -> Array:
+	var fx3: GDScript = load("res://scripts/b3d/fx3d.gd")
+	var out: Array = []
+	for id in Moves.equipped():
+		var m: Dictionary = Moves.find(String(id))
+		if m.is_empty():
+			continue
+		var fx := String(B3D_FX_NAME.get(id, ""))
+		if fx == "":
+			for cls in B3D_FX_PRE:
+				for tm in Moves.tree(cls):
+					if tm["id"] == id:
+						fx = "%s_%s" % [B3D_FX_PRE[cls], id]
+		if fx == "" or not fx3.has(fx):
+			fx = String(B3D_FX_EL.get(String(m.get("el", "")), "gold_bolt"))
+		var ip := "res://assets/art/moves/%s.png" % id
+		out.append({"id": id, "n": String(m["n"]), "fx": fx, "kind": String(m.get("kind", "arc")),
+			"mult": Moves.power(String(id)), "hits": int(m.get("hits", 1)), "cost": clampf(float(m.get("cost", 4)) * 15.0, 30.0, 90.0),
+			"stun": float(m.get("stun", 0.0)), "heal": float(m.get("heal", 0.0)),
+			"icon": load(ip) if ResourceLoader.exists(ip) else null})
+	return out
 
 ## A 3D map duel ended: the same pay-out as the 2D duel (gold, XP, level, spoils, the
 ## next stage), then the game's own victory / defeat page over the lobby.
@@ -11785,11 +11815,43 @@ func _b3d_entry_test() -> void:
 	close_win()
 	await get_tree().create_timer(0.6).timeout
 	DirAccess.make_dir_recursive_absolute("user://shots")
+	# two moves on the battle buttons, as a player with a starred commander has
+	Data.S["cls"] = "infantry"
+	_test_open_moves()
+	Moves._store(["crescent_tide", "heaven_splitter"] if "moves2" in OS.get_cmdline_user_args() else ["rising_fang", "riptide_spin"])
 	start_battle()
 	await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
 	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
+	print("B3D ENTRY moves=", b3d.moves.map(func(m): return "%s fx=%s cost=%d x%d*%.2f" % [m["id"], m["fx"], int(m["cost"]), int(m["hits"]), float(m["mult"])]))
+	# an equipped move: enough energy, next to the foe, and its hits land
+	if b3d.moves.size() > 0:
+		b3d.ai_off = true
+		for a in b3d.arrows:
+			a["node"].queue_free()
+		b3d.arrows.clear()
+		await get_tree().create_timer(1.0).timeout
+		b3d.hero.energy = 100.0
+		var fh: float = b3d.foe.hp
+		b3d.foe.holder.position = b3d.hero.holder.position + b3d.hero.forward() * 2.6
+		b3d.act("m0")
+		await get_tree().create_timer(0.9).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_move.png")
+		await get_tree().create_timer(3.0).timeout
+		print("B3D ENTRY move0 foe lost=", snappedf(fh - b3d.foe.hp, 0.1), " energy=", b3d.hero.energy)
+		if b3d.moves.size() > 1:
+			b3d.hero.energy = 100.0
+			fh = b3d.foe.hp
+			b3d.foe.holder.position = b3d.hero.holder.position + b3d.hero.forward() * 2.6
+			b3d.act("m1")
+			await get_tree().create_timer(1.0).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_move2.png")
+			await get_tree().create_timer(3.0).timeout
+			print("B3D ENTRY move1 foe lost=", snappedf(fh - b3d.foe.hp, 0.1), " energy=", b3d.hero.energy)
+
 	# the potion: hurt the hero, drink, one flask less in the save
 	b3d.ai_off = true
 	b3d.hero.hp = 60.0

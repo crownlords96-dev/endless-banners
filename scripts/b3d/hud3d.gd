@@ -35,6 +35,7 @@ const GUARD := 3
 const AGAIN := 4
 const SKILL := 5
 const POTION := 6
+const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -56,6 +57,8 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 128 * s, size.y - 296 * s, 84 * s, 84 * s)
 		GUARD:
 			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
+		MOVE2:
+			return Rect2(size.x - 226 * s, size.y - 388 * s, 84 * s, 84 * s)
 		POTION:
 			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
 		AGAIN:
@@ -125,7 +128,12 @@ func _down(id: int, p: Vector2) -> void:
 			else:
 				host.act("strike" if b == ATTACK else "heavy")
 			return
-	if _has_skill() and _round(SKILL, p):
+	for mi in 2:
+		if not host.move(mi).is_empty() and _round(SKILL if mi == 0 else MOVE2, p):
+			host.act("m%d" % mi)
+			return
+	# no move equipped yet (a commander's first star): the character's own plain skill
+	if host.moves.is_empty() and _has_skill() and _round(SKILL, p):
 		host.act("skill1")
 		return
 	if host.linked and _round(POTION, p):
@@ -253,7 +261,10 @@ func _draw() -> void:
 		knob = Vector2.ZERO
 	_draw_run(c, r, s)
 	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
-	if _has_skill():
+	for mi in 2:
+		if not host.move(mi).is_empty():
+			btns.append([SKILL if mi == 0 else MOVE2, "SKILL", 13, false])
+	if host.moves.is_empty() and _has_skill():
 		btns.append([SKILL, "SKILL", 13, false])
 	if aim_id != -99:
 		btns.sort_custom(func(x, y): return x[0] != aim_btn and y[0] == aim_btn)   # the held one on top
@@ -274,17 +285,30 @@ func _draw() -> void:
 				draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1, 1, 1, 0.3))
 			continue
 		# the skill waits for energy: dark until there is enough, then it lights up
-		var ready: bool = it[0] != SKILL or host.hero.energy >= Fighter3D.SKILL_COST
+		var is_move: bool = it[0] == SKILL or it[0] == MOVE2
+		var mv: Dictionary = host.move(0 if it[0] == SKILL else 1) if is_move else {}
+		var cost: float = float(mv.get("cost", Fighter3D.SKILL_COST))
+		var ready: bool = not is_move or host.hero.energy >= cost
+		if is_move and mv.get("icon") is Texture2D:
+			# the move's own picture in a round frame; a blue rim grows until it can be used
+			var mc := b.get_center()
+			var mr := b.size.x * 0.5
+			draw_circle(mc, mr, Color(0.08, 0.06, 0.1, 0.85))
+			draw_texture_rect(mv["icon"], Rect2(mc - Vector2.ONE * mr * 0.86, Vector2.ONE * mr * 1.72), false, Color.WHITE if ready else Color(0.4, 0.4, 0.46, 0.85))
+			draw_arc(mc, mr, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0 * s, true)
+			if not ready:
+				draw_arc(mc, mr, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			continue
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
 			if not ready:
 				# how close the skill is: a blue rim that grows around the button
-				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
 			continue
-		if it[0] == SKILL:
+		if is_move:
 			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
 			draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0, true)
-			draw_arc(b.get_center(), b.size.x * 0.5 - 5.0 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 4.0 * s, true)
+			draw_arc(b.get_center(), b.size.x * 0.5 - 5.0 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 4.0 * s, true)
 			_label(it[1], b, it[2])
 			continue
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))

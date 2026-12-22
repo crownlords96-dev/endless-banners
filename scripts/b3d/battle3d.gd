@@ -24,6 +24,112 @@ var fin_sent := false
 const POT_WAIT := 6.0
 const POT_HEAL := 0.4      # share of full health, as in the 2D duel
 
+## The player's two equipped moves (Yahya, Dec 22: the effects go with the real skills).
+## Each: {"id", "n" name, "fx" Fx3D sheet, "kind", "mult" one hit against a normal blow,
+## "hits", "cost" energy, "stun" s, "heal" share of health, "icon" Texture2D}.
+## The game fills it (main.open_battle3d); the free test uses the class defaults below.
+var moves: Array = []
+const TEST_MOVES := {
+	"melee": [{"id": "crescent_tide", "n": "Crescent Tide", "fx": "inf_crescent_tide", "kind": "arc", "mult": 1.15, "hits": 2, "cost": 45.0},
+		{"id": "heaven_splitter", "n": "Heaven Splitter", "fx": "inf_heaven_splitter", "kind": "sky", "mult": 3.7, "hits": 1, "cost": 75.0, "stun": 0.8}],
+	"bow": [{"id": "fire_rain", "n": "Fire Rain", "fx": "sho_fire_rain", "kind": "sky", "mult": 1.0, "hits": 3, "cost": 60.0},
+		{"id": "eagle_shot", "n": "Eagle Shot", "fx": "sho_eagle_shot", "kind": "beam", "mult": 3.4, "hits": 1, "cost": 75.0}]}
+const KIND_SELF := ["spin", "twirl", "slam"]            # all round the fighter
+const KIND_FAR := ["sky", "leap"]                       # comes down on the opponent
+const KIND_LONG := ["beam", "dash", "rush", "wave", "charge"]   # a long reach ahead
+var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
+
+func move(i: int) -> Dictionary:
+	return moves[i] if i >= 0 and i < moves.size() else {}
+
+## An equipped move goes off (the hit moment of its animation): its effect in the
+## arena, then its hits one after another on whoever is still in the way.
+func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
+	var victim: Fighter3D = foe if who == hero else hero
+	var fwd := who.forward()
+	var kind := String(sp.get("kind", "arc"))
+	var fx := String(sp.get("fx", ""))
+	var dmg := float(Fighter3D.DMG["strike"]) * float(sp.get("mult", 1.0))
+	var n := maxi(1, int(sp.get("hits", 1)))
+	var bow := who.style == "bow"
+	Sfx.play("skill")
+	if float(sp.get("heal", 0.0)) > 0.0:
+		who.hp = minf(who.max_hp, who.hp + who.max_hp * float(sp["heal"]))
+		Fx3D.play(world, "heal", who.holder.global_position, fwd)
+	if bow and kind in ["beam", "fan"]:
+		# arrows that carry the move: one great arrow, or a fan of them
+		var target := aim_point() if who == hero else victim.chest()
+		var count := n if kind == "fan" else 1
+		for i in count:
+			var off := (float(i) - float(count - 1) * 0.5) * 0.09
+			_loose(who, target, true, dmg, off)
+		if fx != "":
+			Fx3D.play(world, fx, who.muzzle() + fwd * 1.2, fwd)
+		return
+	var mode := "front"
+	var at := who.holder.global_position
+	var r := Fighter3D.REACH + (2.0 if kind in KIND_LONG else 0.6)
+	var wait := 0.0
+	if kind in KIND_SELF:
+		mode = "round"
+		r = 3.6
+	elif kind in KIND_FAR or bow:
+		# it falls where the opponent stands now: he can still step out of it
+		mode = "spot"
+		at = victim.holder.global_position if who != hero or not bow else _ground_under(aim_point())
+		r = 2.4
+		wait = 0.35
+	if fx != "":
+		match mode:
+			"front": Fx3D.play(world, fx, who.chest() + fwd * 1.3, fwd)
+			"round": Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd)
+			"spot": _later(wait * 0.5, func(): Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd))
+	for i in n:
+		ticks.append({"t": wait + 0.12 * i, "who": who, "dmg": dmg, "mode": mode, "at": at, "r": r,
+			"stun": float(sp.get("stun", 0.0)) if i == n - 1 else 0.0})
+
+## Where an aimed move comes down: under the opponent when the crosshair is on him,
+## otherwise where the line of sight meets the sand.
+func _ground_under(p: Vector3) -> Vector3:
+	if foe.alive() and p.distance_to(foe.chest()) < 1.6:
+		return foe.holder.global_position
+	var a := cam.global_position
+	var d := p - a
+	var g := p
+	if d.y < -0.001:
+		g = a + d * (a.y / -d.y)
+	var flat := Vector2(g.x, g.z).limit_length(WALK_R + 3.0)
+	return Vector3(flat.x, 0.0, flat.y)
+
+func _later(sec: float, cb: Callable) -> void:
+	get_tree().create_timer(maxf(0.01, sec)).timeout.connect(cb)
+
+func _ticks(dt: float) -> void:
+	var keep: Array = []
+	for k in ticks:
+		k["t"] -= dt
+		if k["t"] > 0.0:
+			keep.append(k)
+			continue
+		var who: Fighter3D = k["who"]
+		var victim: Fighter3D = foe if who == hero else hero
+		if not victim.alive() or over != "":
+			continue
+		var to := victim.holder.global_position - who.holder.global_position
+		to.y = 0
+		var hit := false
+		match String(k["mode"]):
+			"front": hit = to.length() <= float(k["r"]) and (to.length() <= Fighter3D.CLOSE or to.normalized().dot(who.forward()) > Fighter3D.CONE)
+			"round": hit = to.length() <= float(k["r"])
+			"spot": hit = victim.holder.global_position.distance_to(k["at"]) <= float(k["r"])
+		if not hit:
+			continue
+		victim.take(float(k["dmg"]), who)
+		if float(k["stun"]) > 0.0 and victim.alive():
+			victim.stun(float(k["stun"]))
+			Fx3D.play(world, "stun", victim.holder.global_position + Vector3(0, 0.04, 0), victim.forward())
+	ticks = keep
+
 func drink() -> void:
 	if potions <= 0 or pot_cd > 0.0 or over != "" or not hero.alive() or hero.hp >= hero.max_hp:
 		return
@@ -51,6 +157,7 @@ var world: Node3D
 var swings := 0
 var fx_was := {}
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
+var demo_mv := 0
 var dev_look := Vector3.INF
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
@@ -351,6 +458,10 @@ func _start_fight() -> void:
 	foe.on_shoot = _shoot
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
+	hero.on_skill = _on_skill
+	foe.on_skill = _on_skill
+	if moves.is_empty() and not linked:
+		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
 
 func restart() -> void:
 	fx_was = {}
@@ -362,6 +473,7 @@ func restart() -> void:
 	arrows.clear()
 	over = ""
 	over_t = 0.0
+	ticks.clear()
 	fin_sent = false
 	pot_cd = 0.0
 	ai_cd = 1.2
@@ -471,11 +583,21 @@ func act(nm: String) -> void:
 	if over != "":
 		return
 	var dist: float = hero.holder.position.distance_to(foe.holder.position)
-	if hero.attack(nm):
+	# "m0" / "m1": the equipped moves, played with the character's skill animation
+	var sp := {}
+	if nm.begins_with("m"):
+		sp = move(int(nm.substr(1)))
+		if sp.is_empty():
+			return
+		nm = "skill1"
+	if hero.attack(nm, sp):
 		# near the opponent every sword blow goes for him: he turns to him and steps in
 		var skill := nm.begins_with("skill")
-		skill_hunt = hero.style != "bow" and foe.alive() and dist <= (SKILL_NEAR if skill else BLOW_NEAR)
+		var far: bool = String(sp.get("kind", "")) in KIND_FAR
+		skill_hunt = hero.style != "bow" and not far and foe.alive() and dist <= (SKILL_NEAR if skill else BLOW_NEAR)
 		hunt_stop = SKILL_STOP if skill else BLOW_STOP
+		if far and hero.style != "bow" and foe.alive():
+			hero.holder.rotation.y = atan2(foe.holder.position.x - hero.holder.position.x, foe.holder.position.z - hero.holder.position.z)
 
 func set_guard(on: bool) -> void:
 	hero.guard = on and hero.alive()
@@ -576,14 +698,20 @@ func _shoot(who: Fighter3D, heavy: bool) -> void:
 	else:
 		# the opponent aims at the chest and is never perfect
 		target = hero.chest() + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * 0.55
-	var dir := (target - from).normalized()
+	_loose(who, target, heavy)
+
+## One arrow on its way. dmg > 0: a move's arrow, it hurts that much wherever it lands;
+## side turns it a little (radians), for a fan of arrows.
+func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.0) -> void:
+	var from := who.muzzle()
+	var dir := (target - from).normalized().rotated(Vector3.UP, side)
 	# lift the shot a little so the drop on the way does not make it fall short
 	var t := from.distance_to(target) / ARROW_SPEED
 	var vel := dir * ARROW_SPEED + Vector3(0, 0.5 * ARROW_DROP * t, 0)
 	var node := _arrow_mesh(heavy)
 	world.add_child(node)
 	node.global_position = from
-	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0})
+	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0, "dmg": dmg})
 	Sfx.play("bow")
 
 const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
@@ -652,7 +780,8 @@ func _arrows(dt: float) -> void:
 		var victim: Fighter3D = foe if a["from"] == hero else hero
 		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() else ""
 		if zone != "":
-			victim.take(float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
+			var ad := float(a.get("dmg", 0.0))
+			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
 			node.queue_free()
 			continue
 		a["pos"] = p1
@@ -717,6 +846,7 @@ func _process(dt: float) -> void:
 		running = false
 	_lock_cam(dt)
 	_skill_hunt(dt)
+	_ticks(dt)
 	if hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
@@ -883,7 +1013,7 @@ func demo_lock(save: bool) -> void:
 		hero.holder.position = foe.holder.position + Vector3(8.0 if far else 3.6, 0, 0)
 		var h0 := foe.hp
 		var q0 := hero.holder.position
-		act("skill1")
+		act("m0")
 		await get_tree().create_timer(0.9).timeout
 		if not far:
 			await _snap("skill_hunt", save)
@@ -1044,6 +1174,8 @@ func demo_front(save: bool) -> void:
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.
 func demo_shots(save: bool) -> void:
 	await get_tree().create_timer(0.6).timeout
+	if hero.style == "bow":
+		hero.energy = 100.0   # the demo shows his moves early
 	var t := 0.0
 	var n := 0
 	var zones_hit := {}
@@ -1053,6 +1185,21 @@ func demo_shots(save: bool) -> void:
 			stick_vec = Vector2(0.6 if int(t / 1.5) % 2 == 0 else -0.6, 0) if not hero.can_act() or t < 1.0 else Vector2.ZERO
 			if hero.can_act() and t >= 1.0:
 				var want: String = ["head", "chest", "legs"][n % 3]
+				# his equipped moves, as soon as there is energy for one
+				var mi := demo_mv % 2
+				if not move(mi).is_empty() and hero.energy >= float(move(mi)["cost"]) and _demo_aim("chest"):
+					act("m%d" % mi)
+					demo_mv += 1
+					# the effect comes at the move's hit moment; catch it a little after
+					var seen := ticks.size()
+					for w in 90:
+						await get_tree().process_frame
+						if ticks.size() != seen or arrows.size() > 0 and hero.spec_done:
+							break
+					await get_tree().create_timer(0.3).timeout
+					await _snap("bow_move%d" % mi, save)
+					hero.energy = 100.0 if demo_mv < 2 else hero.energy   # show the second one too
+					continue
 				if _demo_aim(want):
 					n += 1
 					# the way a player does it: hold the button, steer with it, let go
@@ -1108,7 +1255,7 @@ func demo_shots(save: bool) -> void:
 			if to.length() <= 2.3:
 				hero.face_to(foe.holder.position, 0.2)
 				if hero.energy >= Fighter3D.SKILL_COST and hero.can_act():
-					act("skill1")
+					act("m1" if randf() < 0.5 else "m0")
 					skills += 1
 					if skills == 1:
 						await get_tree().create_timer(0.45).timeout
