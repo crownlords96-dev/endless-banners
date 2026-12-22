@@ -1,9 +1,12 @@
 # Binds a new body model to an already rigged character's skeleton and moves (no Mixamo).
-# python3 -I tools/b3d_rig_from.py RIGGED.glb BODY.glb OUT.glb [yaw=-90] [height_k=1]
+# python3 -I tools/b3d_rig_from.py RIGGED.glb BODY.glb OUT.glb [yaw=-90] [height_k=1] [head_z=0]
+#   height_k  the new body's height against the rigged one's (a tall crest: more than 1)
+#   head_z    metres: everything above it is the head and helmet, one rigid piece
 import bpy, sys, math, mathutils
 src, body, out = sys.argv[1:4]
 yaw = float(sys.argv[4]) if len(sys.argv) > 4 else -90.0
 kh = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0
+head_z = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
@@ -79,6 +82,36 @@ bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=0.5, repeat=4
 bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
 bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 bpy.ops.object.mode_set(mode='OBJECT')
+def weights(v):
+    return {e.group: e.weight for e in v.groups if e.weight > 0.0005}
+def put(idx, w):
+    for g in ob.vertex_groups:
+        if g.index in w: g.add(idx, w[g.index], 'REPLACE')
+        else: g.remove(idx)
+# the head and helmet are one rigid piece: a face must not bend with the shoulders
+if head_z > 0.0:
+    hg = [g for g in ob.vertex_groups if g.name.split(":")[-1] == "Head"][0].index
+    cx = sum(v.co.x for v in ob.data.vertices if v.co.z > head_z) / max(1, sum(1 for v in ob.data.vertices if v.co.z > head_z))
+    for v in ob.data.vertices:
+        t = min(1.0, max(0.0, (v.co.z - (head_z - 0.05)) / 0.05))
+        if t <= 0.0 or (t < 1.0 and abs(v.co.x - cx) > 0.13):
+            continue
+        w = {g: x * (1.0 - t) for g, x in weights(v).items()}
+        w[hg] = w.get(hg, 0.0) + t
+        put([v.index], w)
+# a Tripo shell repeats its vertices along the texture seams: the copies of one point
+# must move as one, or the seams open
+same = {}
+for v in ob.data.vertices:
+    same.setdefault((round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4)), []).append(v.index)
+for idx in same.values():
+    if len(idx) < 2: continue
+    acc = {}
+    for i in idx:
+        for g, x in weights(ob.data.vertices[i]).items(): acc[g] = acc.get(g, 0.0) + x
+    tot = sum(acc.values()) or 1.0
+    put(idx, {g: x / tot for g, x in acc.items()})
+print("SEAMS welded groups", sum(1 for i in same.values() if len(i) > 1))
 empty = sum(1 for v in ob.data.vertices if len(v.groups) == 0)
 print("BOUND groups", len(ob.vertex_groups), "verts without weights", empty, "of", len(ob.data.vertices))
 if empty:
