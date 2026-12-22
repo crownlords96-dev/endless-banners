@@ -53,6 +53,14 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+	# Master Wenwu (Dec 22): first of the infantry, bound to the same skeleton the same way;
+	# until Yahya sends his own Mixamo clips he plays Saladin's sword moves, without a shield
+	"master_wenwu": {"id": "master_wenwu", "name": "Master Wenwu", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/master_wenwu.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/master_wenwu_sword.glb", "size": 1.15, "pos": [0, 0.1, -0.4], "rot": [-90, 0, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
