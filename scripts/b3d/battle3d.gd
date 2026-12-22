@@ -30,14 +30,143 @@ const POT_HEAL := 0.4      # share of full health, as in the 2D duel
 ## The game fills it (main.open_battle3d); the free test uses the class defaults below.
 var moves: Array = []
 const TEST_MOVES := {
-	"melee": [{"id": "crescent_tide", "n": "Crescent Tide", "fx": "inf_crescent_tide", "kind": "arc", "mult": 1.15, "hits": 2, "cost": 45.0},
-		{"id": "heaven_splitter", "n": "Heaven Splitter", "fx": "inf_heaven_splitter", "kind": "sky", "mult": 3.7, "hits": 1, "cost": 75.0, "stun": 0.8}],
-	"bow": [{"id": "fire_rain", "n": "Fire Rain", "fx": "sho_fire_rain", "kind": "sky", "mult": 1.0, "hits": 3, "cost": 60.0},
+	"melee": [{"id": "crescent_tide", "n": "Crescent Tide", "fx": "inf_crescent_tide", "kind": "arc", "el": "ice", "mult": 1.15, "hits": 2, "cost": 45.0},
+		{"id": "heaven_splitter", "n": "Heaven Splitter", "fx": "inf_heaven_splitter", "kind": "sky", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 75.0, "stun": 0.8}],
+	"bow": [{"id": "fire_rain", "n": "Fire Rain", "fx": "sho_fire_rain", "kind": "sky", "el": "fire", "mult": 1.0, "hits": 3, "cost": 60.0},
 		{"id": "eagle_shot", "n": "Eagle Shot", "fx": "sho_eagle_shot", "kind": "beam", "mult": 3.4, "hits": 1, "cost": 75.0}]}
 const KIND_SELF := ["spin", "twirl", "slam"]            # all round the fighter
 const KIND_FAR := ["sky", "leap"]                       # comes down on the opponent
 const KIND_LONG := ["beam", "dash", "rush", "wave", "charge"]   # a long reach ahead
+var voice_who := ""
+var voice_said := false    # dev: the entry line was found and played
+var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
+
+## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
+## rage is full). By 3D character id: "n" its name (no banner in battle: Yahya), "summon" / "shield" Fx3D
+## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
+## "model" a real 3D summon (GLB facing +x, wings across z; it replaces the flat "summon" sheet) with
+## "span" its wing span in metres, "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
+const ULTS := {
+	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon",
+		"model": "res://assets/3d/fx/saladin_ult_eagle.glb", "span": 4.6, "shield": "saladin_ult_shield", "voice": "ult",
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+}
+var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
+var cast_k := 0.0
+var ult_count := 0     # ultimates cast so far (dev checks)
+
+static func has_ult(id: String) -> bool:
+	return ULTS.has(id) and Fx3D.has(String(ULTS[id]["summon"]))
+
+func _ult_check() -> void:
+	if over != "" or ult_t > 0.6:
+		return
+	for f: Fighter3D in [hero, foe]:
+		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive():
+			_ult_cast(f)
+			return
+
+func _ult_cast(f: Fighter3D) -> void:
+	var u: Dictionary = ULTS[f.id]
+	var victim: Fighter3D = f.foe
+	f.rage = 0.0
+	ult_count += 1
+	ult_t = float(u["t"]) + 0.5
+	var to := victim.holder.global_position - f.holder.global_position
+	to.y = 0
+	if to.length() > 0.1:
+		f.holder.rotation.y = atan2(to.x, to.z)
+	f.cast(float(u["t"]))
+	var at := f.holder.global_position
+	Sfx.play("ult_rise")
+	if f == hero:
+		VoiceLines.say(voice_who, String(u["voice"]), true)
+	if ResourceLoader.exists(String(u.get("model", ""))):
+		_ult_model(f, u, to)
+	else:
+		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
+		if bird != null and to.length() > 1.0:
+			# the summoned spirit swoops at the opponent and lands on him with the blow
+			var fly := bird.create_tween()
+			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
+			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
+	_later(float(u["hit"]), func(): _ult_hit(f, u))
+	_later(float(u["t"]) - 0.35, func():
+		if f.alive() and Fx3D.has(String(u["shield"])):
+			Sfx.play("ult_shield")
+			Fx3D.play(world, String(u["shield"]), f.holder.global_position + Vector3(0, 0.03, 0), f.forward()))
+
+## A summoned 3D creature: it rises behind and above its caster, wings spread, facing the
+## opponent, hangs there glowing, then dives onto him with the blow and fades away.
+func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
+	var pivot := Node3D.new()
+	world.add_child(pivot)
+	var g: Node3D = load(String(u["model"])).instantiate()
+	g.rotation.y = -PI * 0.5
+	g.scale = Vector3.ONE * float(u.get("span", 4.0))
+	pivot.add_child(g)
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i)
+			if mat is StandardMaterial3D:
+				var glow: StandardMaterial3D = mat.duplicate()
+				glow.albedo_color = Color(1.0, 0.74, 0.34)   # the back of the model is pale: keep it gold from behind
+				glow.emission_enabled = true
+				glow.emission = Color("#ff9a1a")
+				glow.emission_energy_multiplier = 0.3
+				m.set_surface_override_material(i, glow)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#ffcf6a")
+	light.light_energy = 0.9
+	light.omni_range = 7.0
+	pivot.add_child(light)
+	var fwd := f.forward()
+	var home := f.holder.global_position
+	var hang := home - fwd * 1.3 + Vector3(0, 3.9, 0)
+	pivot.global_position = home - fwd * 1.6 + Vector3(0, 0.6, 0)
+	pivot.rotation.y = f.holder.rotation.y
+	pivot.scale = Vector3.ONE * 0.05
+	var hit := float(u["hit"])
+	var dive := 0.38
+	var rise := minf(0.5, hit - dive - 0.1)
+	var target: Vector3 = home + to + Vector3(0, 1.3, 0) if to.length() > 1.0 else home + fwd * 2.2 + Vector3(0, 1.3, 0)
+	var tw := pivot.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pivot, "scale", Vector3.ONE, rise).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pivot, "global_position", hang, rise).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(pivot, "global_position", hang + Vector3(0, 0.25, 0), maxf(0.05, hit - dive - rise))
+	tw.chain().tween_property(pivot, "global_position", target, dive).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(g, "rotation:z", -0.6, dive)
+	tw.chain().tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.22)
+	tw.chain().tween_callback(pivot.queue_free)
+
+## The summoned blow comes down on the opponent wherever he stands; a jump at the
+## right moment lets it pass.
+func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
+	var victim: Fighter3D = f.foe
+	if over != "" or not f.alive() or not victim.alive():
+		return
+	var at := victim.holder.global_position
+	Sfx.play("ult_boom")
+	Sfx.play("thunder")
+	Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
+	Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
+	Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
+	shake = maxf(shake, 0.45)
+	if victim.airborne():
+		_on_dodge(victim)
+		return
+	if victim.state == "cast":
+		return
+	victim.guard = false   # no shield stops it
+	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
+	if victim.alive():
+		victim.stun(float(u["stun"]))
+		Fx3D.play(world, "stun", at + Vector3(0, 0.04, 0), victim.forward())
 
 func move(i: int) -> Dictionary:
 	return moves[i] if i >= 0 and i < moves.size() else {}
@@ -53,6 +182,11 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 	var n := maxi(1, int(sp.get("hits", 1)))
 	var bow := who.style == "bow"
 	Sfx.play("skill")
+	# what the move is made of, then how it moves
+	var snd := String({"lightning": "thunder", "ice": "water", "fire": "fire"}.get(String(sp.get("el", "")), ""))
+	if snd == "":
+		snd = String({"spin": "wind", "twirl": "whirl_spear", "slam": "quake", "leap": "quake", "wave": "quake", "beam": "beam", "sky": "power"}.get(kind, "power"))
+	Sfx.play(snd)
 	if float(sp.get("heal", 0.0)) > 0.0:
 		who.hp = minf(who.max_hp, who.hp + who.max_hp * float(sp["heal"]))
 		Fx3D.play(world, "heal", who.holder.global_position, fwd)
@@ -130,6 +264,7 @@ func _ticks(dt: float) -> void:
 		victim.take(float(k["dmg"]), who)
 		if float(k["stun"]) > 0.0 and victim.alive():
 			victim.stun(float(k["stun"]))
+			Sfx.play("stun")
 			Fx3D.play(world, "stun", victim.holder.global_position + Vector3(0, 0.04, 0), victim.forward())
 	ticks = keep
 
@@ -467,6 +602,20 @@ func _start_fight() -> void:
 	foe.on_skill = _on_skill
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
+	# the fight opens with the horn, then the commander's own entry line (his recordings)
+	voice_who = _voice_who()
+	_later(0.4, func(): Sfx.play("horn"))
+	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
+
+## Whose recorded lines the player's fighter says: the account's commander in a map
+## duel, otherwise the character with this model's name.
+func _voice_who() -> String:
+	if linked:
+		return VoiceLines.who()
+	for w in VoiceLines.edits():
+		if String(w).contains(hero.id):
+			return String(w)
+	return ""
 
 func restart() -> void:
 	fx_was = {}
@@ -512,6 +661,8 @@ func _fx_tick(dt: float) -> void:
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
 		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
 			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+			if f == hero:
+				Sfx.play("power")
 		if was["alive"] and not f.alive():
 			fx_fall[key] = 0.0
 		# the dust rises where the body lands and when it lands: the death move carries
@@ -522,12 +673,22 @@ func _fx_tick(dt: float) -> void:
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+				Sfx.play("fall")
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
-		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position}
+			Sfx.play("step")
+		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
+		var up: bool = f.airborne()
+		if up and not was.get("air", false):
+			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
+		elif not up and was.get("air", false) and f.alive():
+			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
+			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
+			Sfx.play("drop")
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
 func _body_at(f: Fighter3D) -> Vector3:
@@ -555,6 +716,13 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
+		if from.style != "bow" and randf() < 0.5:
+			Sfx.play("shield")
+	elif victim.hp > 0.0:
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else ("hit_heavy" if dmg >= 20.0 else "hit_sword")))
+		if randf() < 0.35:
+			Sfx.play("grunt")
+	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
 		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
 		if from.style != "bow":
@@ -569,6 +737,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a heavy blow shakes the ground under him and leaves him seeing stars
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
 		blocks += 1
@@ -596,6 +765,8 @@ func act(nm: String) -> void:
 			return
 		nm = "skill1"
 	if hero.attack(nm, sp):
+		if not sp.is_empty():
+			VoiceLines.say(voice_who, String(sp.get("id", "")), false)
 		# near the opponent every sword blow goes for him: he turns to him and steps in
 		var skill := nm.begins_with("skill")
 		var far: bool = String(sp.get("kind", "")) in KIND_FAR
@@ -615,6 +786,7 @@ func can_jump() -> bool:
 	return hero.anim != null and hero.anim.has_animation("jump")
 
 func _on_dodge(who: Fighter3D) -> void:
+	Sfx.play("dodge")
 	if hud != null:
 		hud.miss(who == foe, who.holder.global_position + Vector3(0, float(who.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0))
 
@@ -801,6 +973,7 @@ func _arrows(dt: float) -> void:
 		if zone != "":
 			var ad := float(a.get("dmg", 0.0))
 			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
+			Fx3D.play(world, "sho_arrow_hit", p1, a["vel"])
 			node.queue_free()
 			continue
 		a["pos"] = p1
@@ -866,6 +1039,8 @@ func _process(dt: float) -> void:
 	_lock_cam(dt)
 	_skill_hunt(dt)
 	_ticks(dt)
+	_ult_check()
+	ult_t = maxf(0.0, ult_t - dt)
 	if hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
@@ -885,11 +1060,18 @@ func _process(dt: float) -> void:
 	foe.tick(dt)
 	_keep_apart()
 	_fx_tick(dt)
+	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
+		heart -= dt
+		if heart <= 0.0:
+			heart = 0.95
+			Sfx.play("heartbeat")
 	if over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
 		hero.guard = false
 		(hero if over == "win" else foe).win()
+		if over == "win":
+			_later(0.5, func(): Sfx.play("roar"))
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
@@ -910,7 +1092,10 @@ func _place_cam(k: float) -> void:
 	var ak := smoothstep(0.0, 1.0, aim_k)
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
 	var side := lerpf(CAM_OFF.x, AIM_SIDE, ak)   # further over the shoulder, so he does not hide the target
-	var want := pivot + b * Vector3(side, CAM_OFF.y, lerpf(CAM_OFF.z, AIM_BACK, ak))
+	# his ultimate rises: the camera steps back to take the whole of it in
+	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else 0.0, get_process_delta_time() * 2.6)
+	var ck := smoothstep(0.0, 1.0, cast_k)
+	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
@@ -1296,6 +1481,31 @@ func demo_shots(save: bool) -> void:
 
 ## dev: -- --battle3d hero=saladin foe=saladin newtest [shot] : the skill-ready ring,
 ## the drawn damage numbers and words, and a jump over a blow (MISS).
+## Dev: `-- --battle3d hero=saladin ulttest [view=side] [shot]`: the rage fills, the
+## ultimate fires by itself, lands on the opponent, the shield closes.
+func demo_ult(save: bool, view := "") -> void:
+	await get_tree().create_timer(0.8).timeout
+	ai_off = true
+	foe.holder.position = Vector3(0, 0, -4.5)
+	hero.holder.position = Vector3(0, 0, 0.1)
+	if view == "side":
+		dev_cam = Vector3(9.5, 3.0, -2.2)
+	hero.rage = Fighter3D.MAX_RAGE * 0.6
+	await get_tree().create_timer(0.6).timeout
+	await _snap("ult_bar", save)
+	var hp0 := foe.hp
+	hero.rage = Fighter3D.MAX_RAGE
+	for i in 4:
+		await get_tree().create_timer(0.45).timeout
+		await _snap("ult_%d" % i, save)
+	await get_tree().create_timer(0.5).timeout
+	await _snap("ult_after", save)
+	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
+	await get_tree().create_timer(1.5).timeout
+	print("B3D ULT end hero_state=%s" % hero.state)
+	if save:
+		get_tree().quit()
+
 func demo_new(save: bool) -> void:
 	await get_tree().create_timer(0.8).timeout
 	ai_off = true
@@ -1350,6 +1560,7 @@ func demo_new(save: bool) -> void:
 	await _snap("new_leap", save)
 	while hero.state == "jump":
 		await get_tree().process_frame
+	print("B3D NEW voice=", voice_who, " entry_said=", voice_said)
 	print("B3D NEW can_jump=", can_jump(), " air=", was_air, " hips_top=", snappedf(high, 0.01), " moved=", snappedf(hero.holder.position.distance_to(at0), 0.01), " hurt=", hp1 - hero.hp, " gap=", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
 	await get_tree().create_timer(1.2).timeout
 	get_tree().quit()

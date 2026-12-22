@@ -514,6 +514,14 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 		var mark := eb.position.x + eb.size.x * ((1.0 - cost_k) if right else cost_k)
 		draw_line(Vector2(mark, eb.position.y), Vector2(mark, eb.end.y), Color("#fff3d0"), 1.5 * s)
 		draw_rect(eb, Color("#e8c877"), false, 1.5 * s)
+	# rage for the ultimate: a thin gold line under it all, only for a commander who has one
+	if host.has_ult(f.id):
+		var rk: float = clampf(f.rage / Fighter3D.MAX_RAGE, 0.0, 1.0)
+		var rb := Rect2(plate.position.x + pw * 0.06, plate.end.y + 17.0 * s, pw * 0.88, 5.0 * s)
+		draw_rect(rb, Color(0.08, 0.05, 0.03, 0.85))
+		var glow := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.012) if rk > 0.8 else 0.0
+		draw_rect(Rect2(rb.position + (Vector2(rb.size.x * (1.0 - rk), 0) if right else Vector2.ZERO), Vector2(rb.size.x * rk, rb.size.y)), Color("#ffb52e").lerp(Color("#fff3b0"), glow))
+		draw_rect(rb, Color("#e8c877"), false, 1.2 * s)
 	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _bar(at: Vector2, w: float, f, right: bool) -> void:

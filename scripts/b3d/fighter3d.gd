@@ -12,6 +12,10 @@ const SKILL_COST := 60.0
 const GAIN_HIT := 14.0      # energy for a blow or arrow that lands
 const GAIN_BLOCK := 9.0     # for a blow or arrow caught on the guard
 const GAIN_HURT := 6.0      # for being hurt
+const MAX_RAGE := 100.0     # the ultimate fires by itself when this is full (battle3d._ult_check)
+const RAGE_HIT := 11.0      # rage for a blow that lands, a blow caught on the guard, a blow that hurts
+const RAGE_BLOCK := 5.0
+const RAGE_HURT := 9.0
 const REACH := 3.0          # metres from attacker to victim
 const CLOSE := 2.5          # this near, a blow lands whatever way he faces
 const BODY := 1.9           # two fighters never stand closer than this (no bodies inside each other)
@@ -34,6 +38,7 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
+var rage := 0.0            # fills in the fight; full = his ultimate
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
@@ -106,6 +111,7 @@ func forward() -> Vector3:
 func reset(at: Vector3, face: float) -> void:
 	hp = max_hp
 	energy = 0.0
+	rage = 0.0
 	state = "free"
 	busy = 0.0
 	guard = false
@@ -141,7 +147,7 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else "swing")
+	Sfx.play("bow" if style == "bow" else ("swing_sword" if nm.begins_with("strike") else "swing_heavy"))
 	return true
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
@@ -159,7 +165,7 @@ func jump(dir: Vector3) -> bool:
 	cur = ""
 	ev_slot = ""
 	play("jump", 1.0, 0.08)
-	Sfx.play("swing")
+	Sfx.play("dodge")
 	return true
 
 func airborne() -> bool:
@@ -261,8 +267,8 @@ func _land() -> void:
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if from != null:
 		dmg *= from.power
-	if not alive():
-		return
+	if not alive() or state == "cast":
+		return   # nothing touches him while his ultimate rises
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
@@ -270,8 +276,10 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		dmg *= GUARD_KEEP
 	hp = maxf(0.0, hp - dmg)
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
+	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
 	if not blocked:
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
+		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
 	if on_blow.is_valid():
 		on_blow.call(from, self, dmg, blocked, zone)
 	if hp <= 0.0:
@@ -285,7 +293,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if blocked:
 		Sfx.play("block")
 		return
-	Sfx.play("hit")
+	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
 	if steady > 0.0:
 		return
@@ -313,6 +321,17 @@ func win() -> void:
 	guard = false
 	cur = ""
 	play("victory")
+
+## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
+func cast(sec: float) -> void:
+	if not alive():
+		return
+	guard = false
+	state = "cast"
+	busy = sec
+	spec = {}
+	cur = ""
+	play("victory", 1.0, 0.1)
 
 ## Held in place for a moment (a move that stuns).
 func stun(sec: float) -> void:

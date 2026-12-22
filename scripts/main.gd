@@ -9233,7 +9233,7 @@ func _b3d_moves() -> Array:
 		if fx == "" or not fx3.has(fx):
 			fx = String(B3D_FX_EL.get(String(m.get("el", "")), "gold_bolt"))
 		var ip := "res://assets/art/moves/%s.png" % id
-		out.append({"id": id, "n": String(m["n"]), "fx": fx, "kind": String(m.get("kind", "arc")),
+		out.append({"id": id, "n": String(m["n"]), "fx": fx, "kind": String(m.get("kind", "arc")), "el": String(m.get("el", "")),
 			"mult": Moves.power(String(id)), "hits": int(m.get("hits", 1)), "cost": clampf(float(m.get("cost", 4)) * 15.0, 30.0, 90.0),
 			"stun": float(m.get("stun", 0.0)), "heal": float(m.get("heal", 0.0)),
 			"icon": load(ip) if ResourceLoader.exists(ip) else null})
