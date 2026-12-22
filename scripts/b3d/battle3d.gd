@@ -9,6 +9,33 @@ extends CanvasLayer
 ## is untouched; EXIT frees it.
 
 signal closed
+signal finished(won: bool)   # a map battle is over: the game pays out and shows its result page
+signal potion_used
+
+## A battle of the game itself (map stage), not the free test: no AGAIN / EXIT at the
+## end, the stage's strength on the foe, and the player's potions on a button.
+var linked := false
+var foe_hp_k := 1.0
+var foe_pow := 1.0
+var foe_label := ""
+var potions := 0
+var pot_cd := 0.0
+var fin_sent := false
+const POT_WAIT := 6.0
+const POT_HEAL := 0.4      # share of full health, as in the 2D duel
+
+func drink() -> void:
+	if potions <= 0 or pot_cd > 0.0 or over != "" or not hero.alive() or hero.hp >= hero.max_hp:
+		return
+	potions -= 1
+	pot_cd = POT_WAIT
+	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL)
+	hero.hp += h
+	Sfx.play("potion_heal")
+	Fx3D.play(world, "heal", hero.holder.global_position, hero.forward())
+	hud.pops.append({"t": 0.0, "num": "+%d" % int(round(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
+	potion_used.emit()
+	hud.queue_redraw()
 
 const ARENA_R := 19.0      # wall radius in metres
 const WALK_R := 13.5       # how far from the centre the commander may walk
@@ -311,6 +338,10 @@ var hits := 0
 func _start_fight() -> void:
 	hero = Fighter3D.new(char_id, world, HERO_AT, PI)
 	foe = Fighter3D.new(foe_id, world, FOE_AT, 0.0)
+	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
+	foe.hp = foe.max_hp
+	foe.power = foe_pow
+	foe.label = foe_label
 	hero.foe = foe
 	foe.foe = hero
 	hero.on_blow = _on_blow
@@ -330,6 +361,8 @@ func restart() -> void:
 	arrows.clear()
 	over = ""
 	over_t = 0.0
+	fin_sent = false
+	pot_cd = 0.0
 	ai_cd = 1.2
 	ai_guard = 0.0
 	yaw_t = 0.0
@@ -692,6 +725,10 @@ func _process(dt: float) -> void:
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
+		if linked and not fin_sent and over_t > 2.6:
+			fin_sent = true
+			finished.emit(over == "win")
+	pot_cd = maxf(0.0, pot_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()

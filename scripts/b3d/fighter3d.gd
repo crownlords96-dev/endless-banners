@@ -28,6 +28,9 @@ var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
 var hp := MAX_HP
+var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
+var power := 1.0         # ...and his blows harder
+var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
@@ -53,6 +56,8 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	play("idle")
 
 func name() -> String:
+	if label != "":
+		return label
 	return String(holder.get_meta("def", {}).get("name", id))
 
 ## The animation a move really uses: its own, or a stand-in until the Studio has one.
@@ -85,7 +90,7 @@ func forward() -> Vector3:
 	return holder.global_basis.z.normalized()
 
 func reset(at: Vector3, face: float) -> void:
-	hp = MAX_HP
+	hp = max_hp
 	energy = 0.0
 	state = "free"
 	busy = 0.0
@@ -194,6 +199,8 @@ func _land() -> void:
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
+	if from != null:
+		dmg *= from.power
 	if not alive():
 		return
 	var to := from.holder.position - holder.position
