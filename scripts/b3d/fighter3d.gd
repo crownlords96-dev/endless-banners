@@ -28,12 +28,17 @@ var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
 var hp := MAX_HP
+var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
+var power := 1.0         # ...and his blows harder
+var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
 var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
+var alt := true            # the next "strike" is the first one
+var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
 var ev_slot := ""
 var ev_p := 0.0
@@ -53,6 +58,8 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	play("idle")
 
 func name() -> String:
+	if label != "":
+		return label
 	return String(holder.get_meta("def", {}).get("name", id))
 
 ## The animation a move really uses: its own, or a stand-in until the Studio has one.
@@ -85,12 +92,13 @@ func forward() -> Vector3:
 	return holder.global_basis.z.normalized()
 
 func reset(at: Vector3, face: float) -> void:
-	hp = MAX_HP
+	hp = max_hp
 	energy = 0.0
 	state = "free"
 	busy = 0.0
 	guard = false
 	steady = 0.0
+	cheer = false
 	cur = ""
 	holder.position = at
 	holder.rotation.y = face
@@ -105,6 +113,12 @@ func attack(nm: String) -> bool:
 		if energy < SKILL_COST:
 			return false
 		energy -= SKILL_COST
+	# a second normal attack takes turns with the first
+	if nm == "strike":
+		alt = not alt
+		if alt and anim.has_animation("strike2"):
+			nm = "strike2"
+			s = "strike2"
 	guard = false
 	state = "attack"
 	move_now = nm
@@ -117,7 +131,7 @@ func attack(nm: String) -> bool:
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
 func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
-	if not can_act():
+	if not can_act() or cheer:
 		return
 	if dir.length() < 0.05:
 		play("guard" if guard else "idle")
@@ -194,6 +208,8 @@ func _land() -> void:
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
+	if from != null:
+		dmg *= from.power
 	if not alive():
 		return
 	var to := from.holder.position - holder.position
@@ -237,3 +253,12 @@ func muzzle() -> Vector3:
 func chest() -> Vector3:
 	var h := float(holder.get_meta("def", {}).get("height", 2.2))
 	return holder.global_position + Vector3(0, h * 0.62, 0)
+
+## The duel is won: his win pose, once, and he stays in it.
+func win() -> void:
+	if anim == null or not anim.has_animation("victory") or state == "dead":
+		return
+	cheer = true
+	guard = false
+	cur = ""
+	play("victory")

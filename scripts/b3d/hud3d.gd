@@ -18,6 +18,8 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	if ResourceLoader.exists("res://assets/art/buttons/pad_potion.png"):
+		art["potion"] = load("res://assets/art/buttons/pad_potion.png")
 	resized.connect(queue_redraw)
 
 func _r() -> float:
@@ -32,6 +34,7 @@ const HEAVY := 2
 const GUARD := 3
 const AGAIN := 4
 const SKILL := 5
+const POTION := 6
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -53,11 +56,13 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 128 * s, size.y - 296 * s, 84 * s, 84 * s)
 		GUARD:
 			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
+		POTION:
+			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
 		AGAIN:
 			if art.has("again"):
 				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
 			return Rect2(size.x * 0.5 - 170 * s, size.y * 0.62, 150 * s, 50 * s)
-	if host.over != "" and host.over_t > 1.6:
+	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		if art.has("again") and art.has("exit"):
 			return Rect2(size.x * 0.5 + 14 * s, size.y * 0.56, 96 * s, 96 * s)
 		return Rect2(size.x * 0.5 + 20 * s, size.y * 0.62, 150 * s, 50 * s)
@@ -97,6 +102,8 @@ func _aim_end(loose: bool) -> void:
 		host.act("strike" if aim_btn == ATTACK else "heavy")
 
 func _down(id: int, p: Vector2) -> void:
+	if host.linked and host.over != "":
+		return   # the game's own result page comes next
 	if _btn(EXIT).has_point(p):
 		host.close()
 		return
@@ -120,6 +127,9 @@ func _down(id: int, p: Vector2) -> void:
 			return
 	if _has_skill() and _round(SKILL, p):
 		host.act("skill1")
+		return
+	if host.linked and _round(POTION, p):
+		host.drink()
 		return
 	if _round(GUARD, p):
 		guard_id = id
@@ -280,6 +290,26 @@ func _draw() -> void:
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 		_label(it[1], b, it[2])
+	# the potion (map battles): the flask, how many are left, and its wait
+	if host.linked and host.over == "":
+		var pb := _btn(POTION)
+		var can: bool = host.potions > 0 and host.pot_cd <= 0.0 and host.hero.hp < host.hero.max_hp
+		var dim := Color.WHITE if can else Color(0.5, 0.5, 0.55, 0.8)
+		if aim_id != -99:
+			dim.a = 0.3
+		if art.has("potion"):
+			draw_texture_rect(art["potion"], pb, false, dim)
+		else:
+			draw_circle(pb.get_center(), pb.size.x * 0.5, Color(0.1, 0.3, 0.14, 0.75 * dim.a))
+			draw_arc(pb.get_center(), pb.size.x * 0.5, 0, TAU, 40, Color("#e8c877"), 3.0, true)
+		if host.pot_cd > 0.0:
+			draw_arc(pb.get_center(), pb.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - host.pot_cd / host.POT_WAIT), 40, Color("#8fe08a"), 3.5 * s, true)
+		var pn := "x%d" % host.potions
+		var pfs := int(15 * s)
+		var pw := font.get_string_size(pn, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
+		var pat := Vector2(pb.end.x - pw * 0.7, pb.end.y - 2 * s)
+		draw_string_outline(font, pat, pn, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, pat, pn, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, Color("#d8ffd0") if host.potions > 0 else Color("#ff8a7a"))
 	# an archer aims with the middle of the screen
 	if host.hero.style == "bow" and host.over == "":
 		var cc := size * 0.5
@@ -328,7 +358,7 @@ func _draw() -> void:
 			draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
 			draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if host.over != "" and host.over_t > 1.6:
+	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"
 		var fs := int(54 * s)
@@ -363,7 +393,7 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 	var s := size.y / 540.0
 	var frame: Texture2D = art["hp_frame"]
 	var h := w * frame.get_height() / float(frame.get_width())
-	var k: float = clampf(f.hp / Fighter3D.MAX_HP, 0.0, 1.0)
+	var k: float = clampf(f.hp / f.max_hp, 0.0, 1.0)
 	var fill: Texture2D = art.get("hp_fill" if k > 0.5 else ("hp_fill_mid" if k > 0.25 else "hp_fill_low"), art.get("hp_fill"))
 	# drawn as if it were the left one; the right one is flipped around its middle
 	draw_set_transform(Vector2(at.x + w, at.y) if right else at, 0.0, Vector2(-1, 1) if right else Vector2.ONE)
@@ -413,7 +443,7 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 func _bar(at: Vector2, w: float, f, right: bool) -> void:
 	var s := size.y / 540.0
 	var h := 16.0 * s
-	var k: float = clampf(f.hp / Fighter3D.MAX_HP, 0.0, 1.0)
+	var k: float = clampf(f.hp / f.max_hp, 0.0, 1.0)
 	draw_rect(Rect2(at, Vector2(w, h)), Color(0.1, 0.05, 0.02, 0.75))
 	var fill := Rect2(at + (Vector2(w * (1.0 - k), 0) if right else Vector2.ZERO), Vector2(w * k, h))
 	draw_rect(fill, Color("#58c84a") if k > 0.5 else (Color("#e8b53a") if k > 0.25 else Color("#d8432f")))

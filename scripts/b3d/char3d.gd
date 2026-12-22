@@ -11,11 +11,15 @@ extends RefCounted
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
 const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
-	"idle_lobby", "idle_skills", "idle_tree"]
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2"]
 ## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
 ## character. A page without a file uses the battle "idle".
 const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
-const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3"]
+## Every standing move a character has (Yahya, Dec 22): on the game's pages they take
+## turns, a new one every PAGE_TURN seconds.
+const IDLES := ["idle", "idle2", "idle3", "idle_lobby", "idle_skills", "idle_tree"]
+const PAGE_TURN := 60.0
 const SLOT_HINT := {
 	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
@@ -23,6 +27,8 @@ const SLOT_HINT := {
 	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
 	"idle_lobby": "standing on the main page (lobby)", "idle_skills": "standing on the Skills page",
 	"idle_tree": "standing beside the skill tree",
+	"idle2": "another standing move (takes turns on the pages)", "idle3": "another standing move (takes turns on the pages)",
+	"strike2": "second normal attack (alternates with the first)",
 }
 ## the first test character, kept as one imported GLB
 const BUILTIN := {
@@ -30,12 +36,12 @@ const BUILTIN := {
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
 	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
 	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
-		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "hit"},
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			# Dec 22: Block Idle = the real guard, a second idle, a second strike, the win pose
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory"},
 		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
-			# Mixamo's "Impact" starts in the block stance (shield up, knees bent): the guard
-			# is that first pose, held
-			"guard": {"hold": 0.02}},
+			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
 			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}}},
 }
@@ -57,7 +63,7 @@ const ZONE_DEF := {
 	"chest": {"r": 0.27, "up": 0.0, "fwd": 0.0},
 	"legs": {"r": 0.16, "up": 0.0, "fwd": 0.0}}
 const ZONE_COL := {"head": Color(1, 0.25, 0.2, 0.38), "chest": Color(1, 0.8, 0.15, 0.3), "legs": Color(0.25, 0.6, 1, 0.33)}
-const ATTACKS := ["strike", "heavy", "skill1", "skill2", "skill3"]
+const ATTACKS := ["strike", "strike2", "heavy", "skill1", "skill2", "skill3"]
 const EVENT_KINDS := ["sound", "step"]
 ## How he fights: "melee" blows land on whoever is close and in front; "bow" attacks
 ## let an arrow fly to where the player aims. char.json "style".
@@ -509,6 +515,17 @@ static func page_idle(holder: Node3D, page: String) -> String:
 		if ap.has_animation(nm):
 			return nm
 	return ""
+
+## All his standing moves for a page, the page's own first: they take turns there.
+static func page_idles(holder: Node3D, page: String) -> Array:
+	var ap: AnimationPlayer = holder.get_meta("anim") if holder.has_meta("anim") else null
+	var out: Array = []
+	if ap == null:
+		return out
+	for nm in ["idle_" + page] + IDLES:
+		if ap.has_animation(nm) and not out.has(nm):
+			out.append(nm)
+	return out
 
 ## The 3D character that stands for a game commander (its 2D rig id or commander id), or "".
 static func for_commander(who: String) -> String:

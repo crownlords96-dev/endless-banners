@@ -104,7 +104,28 @@ func _build_3d() -> bool:
 	var ap: AnimationPlayer = holder3d.get_meta("anim")
 	ap.speed_scale = Char3D.speed_of(holder3d, stand)
 	ap.play(stand)
+	stands = Char3D.page_idles(holder3d, page)
+	stand_i = maxi(0, stands.find(stand))
+	stand_t = 0.0
 	return true
+
+## His standing moves take turns (Yahya, Dec 22): the next one every Char3D.PAGE_TURN seconds.
+var stands: Array = []
+var stand_i := 0
+var stand_t := 0.0
+var turn_every := Char3D.PAGE_TURN
+
+func _turn_stand(delta: float) -> void:
+	if stands.size() < 2 or holder3d == null:
+		return
+	stand_t += delta
+	if stand_t < turn_every:
+		return
+	stand_t = 0.0
+	stand_i = (stand_i + 1) % stands.size()
+	var ap: AnimationPlayer = holder3d.get_meta("anim")
+	ap.speed_scale = Char3D.speed_of(holder3d, stands[stand_i])
+	ap.play(stands[stand_i], 0.6)
 
 func _process(delta: float) -> void:
 	if size.y <= 0.0:
@@ -112,6 +133,7 @@ func _process(delta: float) -> void:
 	t += delta
 	var ft := _feet()
 	if id3d != "":
+		_turn_stand(delta)
 		var h := float(holder3d.get_meta("def", {}).get("height", 2.2))
 		var ppm := maxf(1.0, (ft.y - size.y * 0.11) / h)    # screen pixels per metre
 		cam3d.size = size.y / ppm

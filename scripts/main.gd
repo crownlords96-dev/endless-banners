@@ -9173,26 +9173,85 @@ func _b3d_pair() -> Array:
 	var foe := "attila" if hero != "attila" else "saladin"
 	return [hero, foe]
 
-func open_battle3d() -> Node:
+## stage > 0: the map stage's duel. The foe carries the stage's strength measured
+## against the player's own numbers (level and gear), exactly the 2D proportions, the
+## potions are the player's, and the end pays out through _b3d_finished.
+func open_battle3d(stage := 0) -> Node:
 	if b3d != null and is_instance_valid(b3d):
 		return b3d
 	var pair := _b3d_pair()
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = pair[0]
 	b3d.foe_id = pair[1]
+	if stage > 0:
+		var fo: Dictionary = Data.S["foe"]
+		var st := Data.stats()
+		b3d.linked = true
+		# each side as a multiple of its own class at level 1, so a class's base
+		# numbers (a knight's big health, an archer's big blows) do not skew the 3D duel
+		var fc: Dictionary = Data.CL[String(fo["cls"])]
+		var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+		b3d.foe_hp_k = clampf((float(fo["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.35, 5.0)
+		b3d.foe_pow = clampf((float(fo["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.35, 4.0)
+		b3d.foe_label = String(fo.get("name", ""))
+		b3d.potions = int(Data.S["potions"])
+		b3d.potion_used.connect(func():
+			Meta.track("potion")
+			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+		b3d.finished.connect(_b3d_finished.bind(stage))
 	add_child(b3d)
 	Sfx.music("duel")
 	b3d.closed.connect(func():
 		b3d = null
-		set_view(view))
+		# after a map duel the result page comes first: the lobby's own pop-ups
+		# (daily page, lessons) wait until the player leaves that page
+		if panel != "result":
+			set_view(view))
 	return b3d
 
+## A 3D map duel ended: the same pay-out as the 2D duel (gold, XP, level, spoils, the
+## next stage), then the game's own victory / defeat page over the lobby.
+func _b3d_finished(won: bool, n: int) -> void:
+	var boss := n % 5 == 0
+	var wr := Data.wear(won, boss)
+	var lv0 := int(Data.S["lvl"])
+	Analytics.battle_end(n, won, false)
+	if won and boss:
+		Analytics.event("boss_win", {"stage": n, "cls": Data.S["cls"]})
+	var fname := String((Data.S["foe"] as Dictionary).get("name", "The foe"))
+	_map_result(won, n, wr, lv0)
+	result["b3d"] = true
+	result["foe_name"] = fname
+	panel = "result"
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	if won and StoryScene.wants(n, "win"):
+		var ws := StoryScene.make(self, n, "win")
+		add_child(ws)
+		await ws.done
+	Data.save_game()
+	render_all()
+	v_result()
+
 func start_battle() -> void:
+	if Data.S["loot"] != null and _b3d_on():
+		toast("Choose your spoils first.")
+		return
 	if _b3d_on():
+		var sn := int(Data.S["stage"])
+		StoryScene.apply_foe(Data.S["foe"])
+		if StoryScene.wants(sn) and not _story_on:
+			_story_on = true
+			var sc3 := StoryScene.make(self, sn)
+			add_child(sc3)
+			await sc3.done
+			_story_on = false
 		_map_screen_off()
 		overlay.visible = false
 		panel = ""
-		open_battle3d()
+		_arena_win_off()
+		open_battle3d(sn)
+		Analytics.battle_start(sn, false)
 		return
 	if Data.S["loot"] != null:
 		toast("Choose your spoils first.")
@@ -9882,7 +9941,28 @@ func _on_finished(won: bool) -> void:
 		render_all()
 		v_result()
 		return
+	var loot := _map_result(won, n, wr, lv0)
 	if won:
+		battle.show_beams(loot)
+		await get_tree().create_timer(1.6).timeout
+		# a story stage's ending (boss stages) plays before the rewards
+		if StoryScene.wants(n, "win"):
+			var ws := StoryScene.make(self, n, "win")
+			add_child(ws)
+			await ws.done
+	Data.save_game()
+	render_all()
+	v_result()
+
+## The pay-out of a map duel, 2D or 3D: fills `result`, moves the stage on, and returns
+## the spoils to choose from (empty after a defeat).
+func _map_result(won: bool, n: int, wr, lv0: int) -> Array:
+	var S = Data.S
+	if not won:
+		result = {"win": false, "n": n, "wear": wr}
+		Sfx.jingle("defeat")
+		return []
+	if true:
 		var s := Data.stats()
 		var boss := n % 5 == 0
 		var gold := int(round((15 + n * 6) * (2.0 if boss else 1.0) * (1.0 + s["gold"] / 100.0)))
@@ -9931,19 +10011,8 @@ func _on_finished(won: bool) -> void:
 			result["event_gems"] = sh
 		Sfx.jingle("victory")
 		Data.save_game()
-		battle.show_beams(loot)
-		await get_tree().create_timer(1.6).timeout
-		# a story stage's ending (boss stages) plays before the rewards
-		if StoryScene.wants(n, "win"):
-			var ws := StoryScene.make(self, n, "win")
-			add_child(ws)
-			await ws.done
-	else:
-		result = {"win": false, "n": n, "wear": wr}
-		Sfx.jingle("defeat")
-	Data.save_game()
-	render_all()
-	v_result()
+		return loot
+	return []
 
 func v_result() -> void:
 	panel = "result"
@@ -10024,10 +10093,10 @@ func _v_defeat(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/defeat_page.gd").new()
-	pg.foe_name = String(battle.e.get("name", "The foe"))
+	pg.foe_name = String(r.get("foe_name", battle.e.get("name", "The foe")))
 	pg.note = _wear_text(r)
 	pg.tip = Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the lobby.", "Save 4 energy for your skill and use it when the foe guards."])
-	pg.can_revive = not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
+	pg.can_revive = not r.get("b3d", false) and not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	pg.revive.connect(func(): _arena_win_off(); _ad_revive())
 	pg.retry.connect(func(): _arena_win_off(); start_battle())
@@ -11720,12 +11789,35 @@ func _b3d_entry_test() -> void:
 	await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
-	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view)
-	b3d.close()
-	await get_tree().create_timer(1.0).timeout
+	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
+	# the potion: hurt the hero, drink, one flask less in the save
+	b3d.ai_off = true
+	b3d.hero.hp = 60.0
+	b3d.drink()
+	await get_tree().create_timer(0.4).timeout
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_back.png")
-	print("B3D ENTRY closed=", b3d == null, " view=", view)
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_potion.png")
+	print("B3D ENTRY potion hp=", b3d.hero.hp, " left=", b3d.potions, " save=", Data.S["potions"])
+	# a win: the stage moves on, gold and XP arrive, the victory page opens over the lobby
+	var g0 := int(Data.S["gold"])
+	var s0 := int(Data.S["stage"])
+	b3d.foe.take(9999.0, b3d.hero)
+	await get_tree().create_timer(5.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_victory.png")
+	print("B3D ENTRY won closed=", b3d == null, " panel=", panel, " stage=", s0, "->", Data.S["stage"], " gold+=", int(Data.S["gold"]) - g0, " result=", result.get("win"), " loot=", Data.S["loot"] != null)
+	# a defeat on the next stage: the defeat page, the stage stays
+	Data.S["loot"] = null
+	_arena_win_off()
+	start_battle()
+	await get_tree().create_timer(2.0).timeout
+	var s1 := int(Data.S["stage"])
+	b3d.ai_off = true
+	b3d.hero.take(9999.0, b3d.foe)
+	await get_tree().create_timer(5.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_defeat.png")
+	print("B3D ENTRY lost closed=", b3d == null, " panel=", panel, " stage=", s1, "->", Data.S["stage"], " result=", result.get("win"))
 	get_tree().quit()
 
 ## Dev: -- --c3d-shots [cmdr=foe_saladin] : the 3D commander on the lobby, the Skills
@@ -11755,6 +11847,15 @@ func _c3d_shots() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_lobby.png" % who)
 	print("C3D lobby 3d=", lobby_stage != null and String(lobby_stage.id3d))
+	# "turns": his standing moves take turns on the page (a short turn for the test)
+	if "turns" in OS.get_cmdline_user_args() and lobby_stage != null:
+		lobby_stage.turn_every = 2.0
+		print("C3D stands=", lobby_stage.stands)
+		for i in lobby_stage.stands.size():
+			await get_tree().create_timer(2.6).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_turn%d.png" % [who, i])
+			print("C3D turn ", i, " now=", lobby_stage.stands[lobby_stage.stand_i])
 	v_commanders()
 	await get_tree().create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw

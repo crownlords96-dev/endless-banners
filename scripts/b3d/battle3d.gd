@@ -9,6 +9,33 @@ extends CanvasLayer
 ## is untouched; EXIT frees it.
 
 signal closed
+signal finished(won: bool)   # a map battle is over: the game pays out and shows its result page
+signal potion_used
+
+## A battle of the game itself (map stage), not the free test: no AGAIN / EXIT at the
+## end, the stage's strength on the foe, and the player's potions on a button.
+var linked := false
+var foe_hp_k := 1.0
+var foe_pow := 1.0
+var foe_label := ""
+var potions := 0
+var pot_cd := 0.0
+var fin_sent := false
+const POT_WAIT := 6.0
+const POT_HEAL := 0.4      # share of full health, as in the 2D duel
+
+func drink() -> void:
+	if potions <= 0 or pot_cd > 0.0 or over != "" or not hero.alive() or hero.hp >= hero.max_hp:
+		return
+	potions -= 1
+	pot_cd = POT_WAIT
+	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL)
+	hero.hp += h
+	Sfx.play("potion_heal")
+	Fx3D.play(world, "heal", hero.holder.global_position, hero.forward())
+	hud.pops.append({"t": 0.0, "num": "+%d" % int(round(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
+	potion_used.emit()
+	hud.queue_redraw()
 
 const ARENA_R := 19.0      # wall radius in metres
 const WALK_R := 13.5       # how far from the centre the commander may walk
@@ -24,6 +51,7 @@ var world: Node3D
 var swings := 0
 var fx_was := {}
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
+var dev_look := Vector3.INF
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
@@ -311,6 +339,10 @@ var hits := 0
 func _start_fight() -> void:
 	hero = Fighter3D.new(char_id, world, HERO_AT, PI)
 	foe = Fighter3D.new(foe_id, world, FOE_AT, 0.0)
+	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
+	foe.hp = foe.max_hp
+	foe.power = foe_pow
+	foe.label = foe_label
 	hero.foe = foe
 	foe.foe = hero
 	hero.on_blow = _on_blow
@@ -330,6 +362,8 @@ func restart() -> void:
 	arrows.clear()
 	over = ""
 	over_t = 0.0
+	fin_sent = false
+	pot_cd = 0.0
 	ai_cd = 1.2
 	ai_guard = 0.0
 	yaw_t = 0.0
@@ -350,7 +384,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
 		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
 		return
-	var big := move != "strike"
+	var big := not move.begins_with("strike")
 	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
 
 ## Things that go with the fight but not with one blow: dust under running
@@ -552,8 +586,25 @@ func _shoot(who: Fighter3D, heavy: bool) -> void:
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0})
 	Sfx.play("bow")
 
+const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
+const ARROW_LEN := 0.95
+
 func _arrow_mesh(heavy: bool) -> Node3D:
 	var n := Node3D.new()
+	if ResourceLoader.exists(ARROW_GLB):
+		var g: Node3D = load(ARROW_GLB).instantiate()
+		g.scale = Vector3.ONE * ARROW_LEN * (1.15 if heavy else 1.0)
+		n.add_child(g)
+		for mi in g.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if heavy:
+			# a power shot glows as it flies
+			var gl := OmniLight3D.new()
+			gl.light_color = Color("#ff9a3a")
+			gl.light_energy = 1.6
+			gl.omni_range = 2.2
+			n.add_child(gl)
+		return n
 	var shaft := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.014
@@ -689,9 +740,14 @@ func _process(dt: float) -> void:
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
 		hero.guard = false
+		(hero if over == "win" else foe).win()
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
+		if linked and not fin_sent and over_t > 2.6:
+			fin_sent = true
+			finished.emit(over == "win")
+	pot_cd = maxf(0.0, pot_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
@@ -713,7 +769,7 @@ func _place_cam(k: float) -> void:
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
 	if dev_cam != Vector3.ZERO:
 		cam.position = dev_cam
-		cam.look_at((hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
+		cam.look_at(dev_look if dev_look != Vector3.INF else (hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
 
 func _lock_cam(dt: float) -> void:
 	look_idle = 0.0 if look_id != -99 else look_idle + dt
@@ -1024,6 +1080,17 @@ func demo_shots(save: bool) -> void:
 			if arrows.size() > 0 and not zones_hit.has("flight"):
 				zones_hit["flight"] = true
 				_snap("arrow", save)
+				# and the arrow itself from close by, almost frozen in the air
+				Engine.time_scale = 0.01
+				var ap: Vector3 = arrows[0]["pos"]
+				dev_cam = ap + Vector3(1.1, 0.25, 0.5)
+				dev_look = ap
+				await get_tree().process_frame
+				await get_tree().process_frame
+				await _snap("arrow_close", save)
+				dev_cam = Vector3.ZERO
+				dev_look = Vector3.INF
+				Engine.time_scale = 1.0
 		else:
 			if t < 0.05:
 				await get_tree().create_timer(0.5).timeout
