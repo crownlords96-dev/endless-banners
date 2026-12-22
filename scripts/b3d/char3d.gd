@@ -44,6 +44,15 @@ const BUILTIN := {
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
 			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}}},
+	# Philip II (Dec 22): Yahya's Tripo model bound to Saladin's Mixamo skeleton with
+	# Blender (Mixamo's rigger does not work by touch on his iPad), so he shares
+	# Saladin's moves; the spear is held in the right hand, point forward
+	"philip_ii": {"id": "philip_ii", "name": "Philip II", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/philip_ii.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 2.3, "pos": [0, 0.1, -0.35], "rot": [-90, 0, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.

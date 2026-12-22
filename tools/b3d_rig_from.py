@@ -1,0 +1,79 @@
+# Binds a new body model to an already rigged character's skeleton and moves (no Mixamo).
+# python3 -I tools/b3d_rig_from.py RIGGED.glb BODY.glb OUT.glb [yaw=-90] [height_k=1]
+import bpy, sys, math, mathutils
+src, body, out = sys.argv[1:4]
+yaw = float(sys.argv[4]) if len(sys.argv) > 4 else -90.0
+kh = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
+old = [o for o in bpy.data.objects if o.type == 'MESH']
+skinned = [o for o in old if any(m.type == 'ARMATURE' for m in o.modifiers)]
+print('MESHES', [(o.name, len(o.data.vertices)) for o in old], [o.name for o in skinned])
+def bounds(obs):
+    vs = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]
+    return mathutils.Vector([min(v[i] for v in vs) for i in range(3)]), mathutils.Vector([max(v[i] for v in vs) for i in range(3)])
+mn0, mx0 = bounds(skinned)
+print("OLD", mn0, mx0, "arm scale", arm.scale[:], arm.rotation_euler[:])
+# bone landmarks in world space (rest)
+def head(n):
+    for b in arm.data.bones:
+        if b.name.split(":")[-1].replace("mixamorig", "").lstrip("_") == n or b.name.endswith(n):
+            return arm.matrix_world @ b.head_local
+    return None
+for n in ["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "LeftShoulder", "LeftArm", "LeftForeArm"]:
+    print("BONE", n, head(n))
+acts = list(bpy.data.actions)
+print("ACTIONS", [(a.name, tuple(a.frame_range)) for a in acts])
+for o in old:
+    bpy.data.objects.remove(o, do_unlink=True)
+before = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=body)
+new = [o for o in bpy.data.objects if o not in before]
+meshes = [o for o in new if o.type == 'MESH']
+for o in bpy.data.objects: o.select_set(o in meshes)
+bpy.context.view_layer.objects.active = meshes[0]
+if len(meshes) > 1: bpy.ops.object.join()
+ob = bpy.context.view_layer.objects.active
+bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+R = mathutils.Matrix.Rotation(math.radians(yaw), 4, 'Z')
+ob.data.transform(R @ ob.matrix_world); ob.matrix_world = mathutils.Matrix()
+mn, mx = bounds([ob])
+s = (mx0.z - mn0.z) / (mx.z - mn.z) * kh
+for v in ob.data.vertices:
+    p = v.co
+    v.co = mathutils.Vector(((p.x - (mn.x + mx.x) / 2) * s + (mn0.x + mx0.x) / 2, (p.y - (mn.y + mx.y) / 2) * s + (mn0.y + mx0.y) / 2, (p.z - mn.z) * s + mn0.z))
+ob.data.update()
+mn, mx = bounds([ob]); print("NEW", mn, mx, "scale", s)
+for o in new:
+    if o != ob: bpy.data.objects.remove(o, do_unlink=True)
+ob.name = "Body"
+# rest pose, no animation, while binding
+if arm.animation_data:
+    arm.animation_data.action = None
+    for t in list(arm.animation_data.nla_tracks): arm.animation_data.nla_tracks.remove(t)
+for pb in arm.pose.bones:
+    pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0); pb.rotation_euler = (0, 0, 0); pb.scale = (1, 1, 1)
+bpy.context.view_layer.update()
+for o in bpy.data.objects: o.select_set(False)
+ob.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
+bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+empty = sum(1 for v in ob.data.vertices if len(v.groups) == 0)
+print("BOUND groups", len(ob.vertex_groups), "verts without weights", empty, "of", len(ob.data.vertices))
+if empty:
+    from mathutils import kdtree
+    good = [v for v in ob.data.vertices if len(v.groups) > 0]
+    kd = kdtree.KDTree(len(good))
+    for i, v in enumerate(good): kd.insert(v.co, i)
+    kd.balance()
+    for v in ob.data.vertices:
+        if len(v.groups) == 0:
+            g = good[kd.find(v.co)[1]]
+            for e in g.groups:
+                ob.vertex_groups[e.group].add([v.index], e.weight, 'REPLACE')
+if not arm.animation_data: arm.animation_data_create()
+for a in acts:
+    t = arm.animation_data.nla_tracks.new(); t.name = a.name
+    st = t.strips.new(a.name, int(a.frame_range[0]), a); st.name = a.name
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_yup=True, export_image_format='JPEG')
+print("DONE")
