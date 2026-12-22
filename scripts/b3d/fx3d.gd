@@ -75,8 +75,8 @@ const SHEETS := {
 	"fire_loop": {"t": 0.6, "size": 2.0, "shape": "beam"},
 	"frost_burst": {"t": 0.7, "size": 2.4, "shape": "stand", "base": true},
 	# Saladin's ultimate
-	"saladin_ult_summon": {"t": 1.2, "size": 4.0, "shape": "stand", "base": true},
-	"saladin_ult_shield": {"t": 0.9, "size": 3.0, "shape": "stand", "base": true},
+	"saladin_ult_summon": {"t": 1.7, "size": 6.1, "shape": "stand", "base": true},
+	"saladin_ult_shield": {"t": 1.1, "size": 3.4, "shape": "stand", "base": true},
 }
 
 static var _tex := {}

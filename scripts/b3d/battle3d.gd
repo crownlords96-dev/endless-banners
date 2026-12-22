@@ -42,6 +42,80 @@ var voice_said := false    # dev: the entry line was found and played
 var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
+## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
+## rage is full). By 3D character id: "n" name on the banner, "summon" / "shield" Fx3D
+## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
+## "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
+const ULTS := {
+	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon", "shield": "saladin_ult_shield", "voice": "ult",
+		"mult": 5.5, "stun": 1.4, "t": 1.9, "hit": 1.15},
+}
+var ult_name := ""     # the banner: whose ultimate is going off
+var ult_t := 0.0       # ...and for how long it still shows
+var ult_by_foe := false
+var cast_k := 0.0
+var ult_count := 0     # ultimates cast so far (dev checks)
+
+static func has_ult(id: String) -> bool:
+	return ULTS.has(id) and Fx3D.has(String(ULTS[id]["summon"]))
+
+func _ult_check() -> void:
+	if over != "" or ult_t > 0.6:
+		return
+	for f: Fighter3D in [hero, foe]:
+		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive():
+			_ult_cast(f)
+			return
+
+func _ult_cast(f: Fighter3D) -> void:
+	var u: Dictionary = ULTS[f.id]
+	var victim: Fighter3D = f.foe
+	f.rage = 0.0
+	ult_count += 1
+	ult_name = String(u["n"])
+	ult_t = float(u["t"]) + 0.5
+	ult_by_foe = f == foe
+	var to := victim.holder.global_position - f.holder.global_position
+	to.y = 0
+	if to.length() > 0.1:
+		f.holder.rotation.y = atan2(to.x, to.z)
+	f.cast(float(u["t"]))
+	var at := f.holder.global_position
+	Sfx.play("ult_rise")
+	if f == hero:
+		VoiceLines.say(voice_who, String(u["voice"]), true)
+	Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
+	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
+	_later(float(u["hit"]), func(): _ult_hit(f, u))
+	_later(float(u["t"]) - 0.35, func():
+		if f.alive() and Fx3D.has(String(u["shield"])):
+			Sfx.play("ult_shield")
+			Fx3D.play(world, String(u["shield"]), f.holder.global_position + Vector3(0, 0.03, 0), f.forward()))
+
+## The summoned blow comes down on the opponent wherever he stands; a jump at the
+## right moment lets it pass.
+func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
+	var victim: Fighter3D = f.foe
+	if over != "" or not f.alive() or not victim.alive():
+		return
+	var at := victim.holder.global_position
+	Sfx.play("ult_boom")
+	Sfx.play("thunder")
+	Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
+	Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
+	Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
+	shake = maxf(shake, 0.45)
+	if victim.airborne():
+		_on_dodge(victim)
+		return
+	if victim.state == "cast":
+		return
+	victim.guard = false   # no shield stops it
+	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
+	if victim.alive():
+		victim.stun(float(u["stun"]))
+		Fx3D.play(world, "stun", at + Vector3(0, 0.04, 0), victim.forward())
+
 func move(i: int) -> Dictionary:
 	return moves[i] if i >= 0 and i < moves.size() else {}
 
@@ -913,6 +987,8 @@ func _process(dt: float) -> void:
 	_lock_cam(dt)
 	_skill_hunt(dt)
 	_ticks(dt)
+	_ult_check()
+	ult_t = maxf(0.0, ult_t - dt)
 	if hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
@@ -964,7 +1040,10 @@ func _place_cam(k: float) -> void:
 	var ak := smoothstep(0.0, 1.0, aim_k)
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
 	var side := lerpf(CAM_OFF.x, AIM_SIDE, ak)   # further over the shoulder, so he does not hide the target
-	var want := pivot + b * Vector3(side, CAM_OFF.y, lerpf(CAM_OFF.z, AIM_BACK, ak))
+	# his ultimate rises: the camera steps back to take the whole of it in
+	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else 0.0, get_process_delta_time() * 2.6)
+	var ck := smoothstep(0.0, 1.0, cast_k)
+	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
@@ -1350,6 +1429,31 @@ func demo_shots(save: bool) -> void:
 
 ## dev: -- --battle3d hero=saladin foe=saladin newtest [shot] : the skill-ready ring,
 ## the drawn damage numbers and words, and a jump over a blow (MISS).
+## Dev: `-- --battle3d hero=saladin ulttest [view=side] [shot]`: the rage fills, the
+## ultimate fires by itself, lands on the opponent, the shield closes.
+func demo_ult(save: bool, view := "") -> void:
+	await get_tree().create_timer(0.8).timeout
+	ai_off = true
+	foe.holder.position = Vector3(0, 0, -4.5)
+	hero.holder.position = Vector3(0, 0, 0.1)
+	if view == "side":
+		dev_cam = Vector3(9.5, 3.0, -2.2)
+	hero.rage = Fighter3D.MAX_RAGE * 0.6
+	await get_tree().create_timer(0.6).timeout
+	await _snap("ult_bar", save)
+	var hp0 := foe.hp
+	hero.rage = Fighter3D.MAX_RAGE
+	for i in 4:
+		await get_tree().create_timer(0.45).timeout
+		await _snap("ult_%d" % i, save)
+	await get_tree().create_timer(0.5).timeout
+	await _snap("ult_after", save)
+	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
+	await get_tree().create_timer(1.5).timeout
+	print("B3D ULT end hero_state=%s" % hero.state)
+	if save:
+		get_tree().quit()
+
 func demo_new(save: bool) -> void:
 	await get_tree().create_timer(0.8).timeout
 	ai_off = true

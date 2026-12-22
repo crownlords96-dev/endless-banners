@@ -381,6 +381,7 @@ func _draw() -> void:
 	else:
 		_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
 		_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
+	_ult_banner()
 	for p in pops:
 		var pt: float = p["t"]
 		var base := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * 0.42)
@@ -465,6 +466,23 @@ const HP_SLOT := Rect2(119.0 / 861.0, 41.0 / 120.0, 686.0 / 861.0, 44.0 / 120.0)
 ## The energy frame's slot, measured on the picture (640x60).
 const EN_SLOT := Rect2(36.0 / 640.0, 15.0 / 60.0, 568.0 / 640.0, 30.0 / 60.0)
 
+## The name of an ultimate going off: a gold line of text across the top of the field.
+func _ult_banner() -> void:
+	if host.ult_t <= 0.0 or host.ult_name == "":
+		return
+	var s := size.y / 540.0
+	var a := clampf(host.ult_t / 0.4, 0.0, 1.0)
+	var txt: String = host.ult_name.to_upper()
+	var fs := int(30 * s)
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var mid := Vector2(size.x * 0.5, size.y * 0.27)
+	var band := Rect2(mid.x - tw * 0.5 - 60 * s, mid.y - fs * 0.85, tw + 120 * s, fs * 1.3)
+	draw_rect(band, Color(0.05, 0.03, 0.0, 0.55 * a))
+	draw_line(band.position, band.position + Vector2(band.size.x, 0), Color(Color("#e8c877"), a), 2.0 * s)
+	draw_line(band.position + Vector2(0, band.size.y), band.end, Color(Color("#e8c877"), a), 2.0 * s)
+	draw_string(font, Vector2(mid.x - tw * 0.5 + 2 * s, mid.y + 2 * s), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.7 * a))
+	draw_string(font, Vector2(mid.x - tw * 0.5, mid.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Color("#ff8a70") if host.ult_by_foe else Color("#ffe08a"), a))
+
 func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 	var s := size.y / 540.0
 	var frame: Texture2D = art["hp_frame"]
@@ -514,6 +532,14 @@ func _bar_art(at: Vector2, w: float, f, right: bool) -> void:
 		var mark := eb.position.x + eb.size.x * ((1.0 - cost_k) if right else cost_k)
 		draw_line(Vector2(mark, eb.position.y), Vector2(mark, eb.end.y), Color("#fff3d0"), 1.5 * s)
 		draw_rect(eb, Color("#e8c877"), false, 1.5 * s)
+	# rage for the ultimate: a thin gold line under it all, only for a commander who has one
+	if host.has_ult(f.id):
+		var rk: float = clampf(f.rage / Fighter3D.MAX_RAGE, 0.0, 1.0)
+		var rb := Rect2(plate.position.x + pw * 0.06, plate.end.y + 17.0 * s, pw * 0.88, 5.0 * s)
+		draw_rect(rb, Color(0.08, 0.05, 0.03, 0.85))
+		var glow := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.012) if rk > 0.8 else 0.0
+		draw_rect(Rect2(rb.position + (Vector2(rb.size.x * (1.0 - rk), 0) if right else Vector2.ZERO), Vector2(rb.size.x * rk, rb.size.y)), Color("#ffb52e").lerp(Color("#fff3b0"), glow))
+		draw_rect(rb, Color("#e8c877"), false, 1.2 * s)
 	draw_string(font, Vector2(plate.get_center().x - tw * 0.5, plate.get_center().y + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
 func _bar(at: Vector2, w: float, f, right: bool) -> void:
