@@ -25,8 +25,9 @@ for n in ["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "LeftShoulder", "
     print("BONE", n, head(n))
 acts = list(bpy.data.actions)
 print("ACTIONS", [(a.name, tuple(a.frame_range)) for a in acts])
+src_mesh = skinned[0]
 for o in old:
-    bpy.data.objects.remove(o, do_unlink=True)
+    if o != src_mesh: bpy.data.objects.remove(o, do_unlink=True)
 before = set(bpy.data.objects)
 bpy.ops.import_scene.gltf(filepath=body)
 new = [o for o in bpy.data.objects if o not in before]
@@ -55,9 +56,29 @@ if arm.animation_data:
 for pb in arm.pose.bones:
     pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0); pb.rotation_euler = (0, 0, 0); pb.scale = (1, 1, 1)
 bpy.context.view_layer.update()
+# the weights come from the rigged character's own skin (the nearest point of its
+# surface): both bodies stand in the same pose at the same size. Blender's automatic
+# weights tear a Tripo shell made of many loose pieces.
 for o in bpy.data.objects: o.select_set(False)
-ob.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
-bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+ob.select_set(True); bpy.context.view_layer.objects.active = ob
+dt = ob.modifiers.new('dt', 'DATA_TRANSFER')
+dt.object = src_mesh
+dt.use_vert_data = True
+dt.data_types_verts = {'VGROUP_WEIGHTS'}
+dt.vert_mapping = 'POLYINTERP_NEAREST'
+dt.layers_vgroup_select_src = 'ALL'
+dt.layers_vgroup_select_dst = 'NAME'
+bpy.ops.object.datalayout_transfer(modifier='dt')
+bpy.ops.object.modifier_apply(modifier='dt')
+bpy.data.objects.remove(src_mesh, do_unlink=True)
+arm.select_set(True); bpy.context.view_layer.objects.active = arm
+bpy.ops.object.parent_set(type='ARMATURE')
+arm.select_set(False); bpy.context.view_layer.objects.active = ob
+bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=0.5, repeat=4)
+bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+bpy.ops.object.mode_set(mode='OBJECT')
 empty = sum(1 for v in ob.data.vertices if len(v.groups) == 0)
 print("BOUND groups", len(ob.vertex_groups), "verts without weights", empty, "of", len(ob.data.vertices))
 if empty:
