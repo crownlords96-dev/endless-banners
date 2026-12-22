@@ -45,9 +45,11 @@ var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at
 ## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
 ## rage is full). By 3D character id: "n" its name (no banner in battle: Yahya), "summon" / "shield" Fx3D
 ## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
-## "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
+## "model" a real 3D summon (GLB facing +x, wings across z; it replaces the flat "summon" sheet) with
+## "span" its wing span in metres, "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
 const ULTS := {
-	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon", "shield": "saladin_ult_shield", "voice": "ult",
+	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon",
+		"model": "res://assets/3d/fx/saladin_ult_eagle.glb", "span": 4.6, "shield": "saladin_ult_shield", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
@@ -80,18 +82,67 @@ func _ult_cast(f: Fighter3D) -> void:
 	Sfx.play("ult_rise")
 	if f == hero:
 		VoiceLines.say(voice_who, String(u["voice"]), true)
-	var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
-	if bird != null and to.length() > 1.0:
-		# the summoned spirit swoops at the opponent and lands on him with the blow
-		var fly := bird.create_tween()
-		fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
-		fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if ResourceLoader.exists(String(u.get("model", ""))):
+		_ult_model(f, u, to)
+	else:
+		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
+		if bird != null and to.length() > 1.0:
+			# the summoned spirit swoops at the opponent and lands on him with the blow
+			var fly := bird.create_tween()
+			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
+			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
 		if f.alive() and Fx3D.has(String(u["shield"])):
 			Sfx.play("ult_shield")
 			Fx3D.play(world, String(u["shield"]), f.holder.global_position + Vector3(0, 0.03, 0), f.forward()))
+
+## A summoned 3D creature: it rises behind and above its caster, wings spread, facing the
+## opponent, hangs there glowing, then dives onto him with the blow and fades away.
+func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
+	var pivot := Node3D.new()
+	world.add_child(pivot)
+	var g: Node3D = load(String(u["model"])).instantiate()
+	g.rotation.y = -PI * 0.5
+	g.scale = Vector3.ONE * float(u.get("span", 4.0))
+	pivot.add_child(g)
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i)
+			if mat is StandardMaterial3D:
+				var glow: StandardMaterial3D = mat.duplicate()
+				glow.albedo_color = Color(1.0, 0.74, 0.34)   # the back of the model is pale: keep it gold from behind
+				glow.emission_enabled = true
+				glow.emission = Color("#ff9a1a")
+				glow.emission_energy_multiplier = 0.3
+				m.set_surface_override_material(i, glow)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#ffcf6a")
+	light.light_energy = 0.9
+	light.omni_range = 7.0
+	pivot.add_child(light)
+	var fwd := f.forward()
+	var home := f.holder.global_position
+	var hang := home - fwd * 1.3 + Vector3(0, 3.9, 0)
+	pivot.global_position = home - fwd * 1.6 + Vector3(0, 0.6, 0)
+	pivot.rotation.y = f.holder.rotation.y
+	pivot.scale = Vector3.ONE * 0.05
+	var hit := float(u["hit"])
+	var dive := 0.38
+	var rise := minf(0.5, hit - dive - 0.1)
+	var target: Vector3 = home + to + Vector3(0, 1.3, 0) if to.length() > 1.0 else home + fwd * 2.2 + Vector3(0, 1.3, 0)
+	var tw := pivot.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pivot, "scale", Vector3.ONE, rise).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pivot, "global_position", hang, rise).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(pivot, "global_position", hang + Vector3(0, 0.25, 0), maxf(0.05, hit - dive - rise))
+	tw.chain().tween_property(pivot, "global_position", target, dive).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(g, "rotation:z", -0.6, dive)
+	tw.chain().tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.22)
+	tw.chain().tween_callback(pivot.queue_free)
 
 ## The summoned blow comes down on the opponent wherever he stands; a jump at the
 ## right moment lets it pass.
