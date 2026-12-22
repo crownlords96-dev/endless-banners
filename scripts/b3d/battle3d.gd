@@ -1373,6 +1373,17 @@ func demo_front(save: bool) -> void:
 			_place_cam(1.0)
 			await get_tree().process_frame
 		await _snap(pair[0], save)
+	if hero.style == "bow" and hero.anim != null:
+		# the bow in his hand at full draw, to fit the grip
+		hero.play("strike", 1.0, 0.0)
+		hero.anim.seek(hero.anim.current_animation_length * 0.55, true)
+		hero.anim.pause()
+		for pair in [["front_draw", 2.6], ["side_draw", 1.2], ["back_draw", 0.0]]:
+			yaw = pair[1]
+			_place_cam(1.0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await _snap(pair[0], save)
 	get_tree().quit()
 
 ## Plays a fight by itself and saves pictures to user://shots/b3d_*.png.

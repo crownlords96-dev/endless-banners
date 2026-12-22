@@ -54,9 +54,10 @@ const BUILTIN := {
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
-	# sharing his bow moves; his own bow model has not arrived yet (empty hands)
+	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
-		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftHand", "size": 1.25, "pos": [0, 0.1, -0.3], "rot": [-90, 0, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -398,7 +399,7 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 		var f := String(at.get("file", ""))
 		if f == "":
 			continue
-		var bi := bone(skel, ATTACH[slot])
+		var bi := bone(skel, String(at.get("bone", ATTACH[slot])))   # a bow sits in the LEFT hand
 		if bi < 0:
 			continue
 		var item := scene_from(f if f.begins_with("res://") else DIR + id + "/" + f)
