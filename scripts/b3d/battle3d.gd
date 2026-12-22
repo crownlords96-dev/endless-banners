@@ -51,6 +51,7 @@ var world: Node3D
 var swings := 0
 var fx_was := {}
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
+var dev_look := Vector3.INF
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
@@ -585,8 +586,25 @@ func _shoot(who: Fighter3D, heavy: bool) -> void:
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0})
 	Sfx.play("bow")
 
+const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
+const ARROW_LEN := 0.95
+
 func _arrow_mesh(heavy: bool) -> Node3D:
 	var n := Node3D.new()
+	if ResourceLoader.exists(ARROW_GLB):
+		var g: Node3D = load(ARROW_GLB).instantiate()
+		g.scale = Vector3.ONE * ARROW_LEN * (1.15 if heavy else 1.0)
+		n.add_child(g)
+		for mi in g.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if heavy:
+			# a power shot glows as it flies
+			var gl := OmniLight3D.new()
+			gl.light_color = Color("#ff9a3a")
+			gl.light_energy = 1.6
+			gl.omni_range = 2.2
+			n.add_child(gl)
+		return n
 	var shaft := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.014
@@ -750,7 +768,7 @@ func _place_cam(k: float) -> void:
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
 	if dev_cam != Vector3.ZERO:
 		cam.position = dev_cam
-		cam.look_at((hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
+		cam.look_at(dev_look if dev_look != Vector3.INF else (hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
 
 func _lock_cam(dt: float) -> void:
 	look_idle = 0.0 if look_id != -99 else look_idle + dt
@@ -1061,6 +1079,17 @@ func demo_shots(save: bool) -> void:
 			if arrows.size() > 0 and not zones_hit.has("flight"):
 				zones_hit["flight"] = true
 				_snap("arrow", save)
+				# and the arrow itself from close by, almost frozen in the air
+				Engine.time_scale = 0.01
+				var ap: Vector3 = arrows[0]["pos"]
+				dev_cam = ap + Vector3(1.1, 0.25, 0.5)
+				dev_look = ap
+				await get_tree().process_frame
+				await get_tree().process_frame
+				await _snap("arrow_close", save)
+				dev_cam = Vector3.ZERO
+				dev_look = Vector3.INF
+				Engine.time_scale = 1.0
 		else:
 			if t < 0.05:
 				await get_tree().create_timer(0.5).timeout
