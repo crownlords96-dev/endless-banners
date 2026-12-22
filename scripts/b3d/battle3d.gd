@@ -43,16 +43,14 @@ var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
 ## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
-## rage is full). By 3D character id: "n" name on the banner, "summon" / "shield" Fx3D
+## rage is full). By 3D character id: "n" its name (no banner in battle: Yahya), "summon" / "shield" Fx3D
 ## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
 ## "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
 const ULTS := {
 	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon", "shield": "saladin_ult_shield", "voice": "ult",
-		"mult": 5.5, "stun": 1.4, "t": 1.9, "hit": 1.15},
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 }
-var ult_name := ""     # the banner: whose ultimate is going off
-var ult_t := 0.0       # ...and for how long it still shows
-var ult_by_foe := false
+var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
 var ult_count := 0     # ultimates cast so far (dev checks)
 
@@ -72,9 +70,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
-	ult_name = String(u["n"])
 	ult_t = float(u["t"]) + 0.5
-	ult_by_foe = f == foe
 	var to := victim.holder.global_position - f.holder.global_position
 	to.y = 0
 	if to.length() > 0.1:
@@ -84,7 +80,12 @@ func _ult_cast(f: Fighter3D) -> void:
 	Sfx.play("ult_rise")
 	if f == hero:
 		VoiceLines.say(voice_who, String(u["voice"]), true)
-	Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
+	var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
+	if bird != null and to.length() > 1.0:
+		# the summoned spirit swoops at the opponent and lands on him with the blow
+		var fly := bird.create_tween()
+		fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
+		fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():

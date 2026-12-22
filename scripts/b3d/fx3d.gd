@@ -75,7 +75,7 @@ const SHEETS := {
 	"fire_loop": {"t": 0.6, "size": 2.0, "shape": "beam"},
 	"frost_burst": {"t": 0.7, "size": 2.4, "shape": "stand", "base": true},
 	# Saladin's ultimate
-	"saladin_ult_summon": {"t": 1.7, "size": 6.1, "shape": "stand", "base": true},
+	"saladin_ult_summon": {"t": 1.7, "size": 6.1, "shape": "wall", "base": true, "alpha": 0.62},
 	"saladin_ult_shield": {"t": 1.1, "size": 3.4, "shape": "stand", "base": true},
 }
 
@@ -142,6 +142,9 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 		"stand":
 			bases.append(front)
 			bases.append(side)
+		"wall":
+			# one picture standing across the line of the fight
+			bases.append(front)
 		"ring":
 			# panels standing in a circle round the spot, so the effect rises round
 			# a fighter standing there instead of through him
@@ -164,6 +167,10 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 		s.double_sided = true
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD   # solid faceted shapes: sorted by depth like any object
+		if float(d.get("alpha", 1.0)) < 1.0:
+			# a see-through effect: what stands inside it stays clear to see
+			s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+			s.modulate.a = float(d["alpha"])
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		s.pixel_size = size / float(tex.get_height())
 		root.add_child(s)
