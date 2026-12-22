@@ -23,6 +23,8 @@ func _ready() -> void:
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"))
 		if "hittest" in args:
 			bt.demo_hits.call_deferred("shot" in args)
+		elif "newtest" in args:
+			bt.demo_new.call_deferred("shot" in args)
 		elif "fxshow" in args:
 			bt.demo_fx_show.call_deferred("shot" in args)
 		elif "fxtest" in args:

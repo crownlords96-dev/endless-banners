@@ -18,6 +18,13 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	# damage numbers and their words (Yahya's Gemini art, Dec 22)
+	for nm in ["digits", "block", "critical", "headshot", "heavy", "miss"]:
+		var pp := "res://assets/art/b3d/pop_%s.png" % nm
+		if ResourceLoader.exists(pp):
+			art["pop_" + nm] = load(pp)
+	if ResourceLoader.exists("res://assets/art/moves/jump.png"):
+		art["jump"] = load("res://assets/art/moves/jump.png")
 	if ResourceLoader.exists("res://assets/art/buttons/pad_potion.png"):
 		art["potion"] = load("res://assets/art/buttons/pad_potion.png")
 	resized.connect(queue_redraw)
@@ -35,6 +42,8 @@ const GUARD := 3
 const AGAIN := 4
 const SKILL := 5
 const POTION := 6
+const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
+const JUMP := 8      # only for a character with a jump move
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -56,6 +65,10 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 128 * s, size.y - 296 * s, 84 * s, 84 * s)
 		GUARD:
 			return Rect2(size.x - 262 * s, size.y - 252 * s, 84 * s, 84 * s)
+		MOVE2:
+			return Rect2(size.x - 226 * s, size.y - 388 * s, 84 * s, 84 * s)
+		JUMP:
+			return Rect2(size.x - 372 * s, size.y - 204 * s, 76 * s, 76 * s)
 		POTION:
 			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
 		AGAIN:
@@ -76,9 +89,13 @@ func _round(i: int, p: Vector2) -> bool:
 ## a little, then tips over to the right or the left as it falls.
 const POP_LIFE := 1.15
 func blow(on_foe: bool, dmg: float, blocked: bool, zone := "", at := Vector3.INF) -> void:
-	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ""),
+	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("HEAVY" if dmg >= 20.0 else "")),
 		"foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": dmg >= 20.0 and not blocked,
 		"col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
+
+## A blow that passed under a jump.
+func miss(on_foe: bool, at := Vector3.INF) -> void:
+	pops.append({"t": 0.0, "num": "", "word": "MISS", "foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": false, "col": Color("#d0d6e0")})
 
 func _process(dt: float) -> void:
 	for p in pops:
@@ -125,11 +142,19 @@ func _down(id: int, p: Vector2) -> void:
 			else:
 				host.act("strike" if b == ATTACK else "heavy")
 			return
-	if _has_skill() and _round(SKILL, p):
+	for mi in 2:
+		if not host.move(mi).is_empty() and _round(SKILL if mi == 0 else MOVE2, p):
+			host.act("m%d" % mi)
+			return
+	# no move equipped yet (a commander's first star): the character's own plain skill
+	if host.moves.is_empty() and _has_skill() and _round(SKILL, p):
 		host.act("skill1")
 		return
 	if host.linked and _round(POTION, p):
 		host.drink()
+		return
+	if host.can_jump() and _round(JUMP, p):
+		host.jump()
 		return
 	if _round(GUARD, p):
 		guard_id = id
@@ -253,7 +278,10 @@ func _draw() -> void:
 		knob = Vector2.ZERO
 	_draw_run(c, r, s)
 	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
-	if _has_skill():
+	for mi in 2:
+		if not host.move(mi).is_empty():
+			btns.append([SKILL if mi == 0 else MOVE2, "SKILL", 13, false])
+	if host.moves.is_empty() and _has_skill():
 		btns.append([SKILL, "SKILL", 13, false])
 	if aim_id != -99:
 		btns.sort_custom(func(x, y): return x[0] != aim_btn and y[0] == aim_btn)   # the held one on top
@@ -274,22 +302,46 @@ func _draw() -> void:
 				draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, Color(1, 1, 1, 0.3))
 			continue
 		# the skill waits for energy: dark until there is enough, then it lights up
-		var ready: bool = it[0] != SKILL or host.hero.energy >= Fighter3D.SKILL_COST
+		var is_move: bool = it[0] == SKILL or it[0] == MOVE2
+		var mv: Dictionary = host.move(0 if it[0] == SKILL else 1) if is_move else {}
+		var cost: float = float(mv.get("cost", Fighter3D.SKILL_COST))
+		var ready: bool = not is_move or host.hero.energy >= cost
+		if is_move and mv.get("icon") is Texture2D:
+			# the move's own picture in a round frame; a blue rim grows until it can be used
+			var mc := b.get_center()
+			var mr := b.size.x * 0.5
+			draw_circle(mc, mr, Color(0.08, 0.06, 0.1, 0.85))
+			draw_texture_rect(mv["icon"], Rect2(mc - Vector2.ONE * mr * 0.86, Vector2.ONE * mr * 1.72), false, Color.WHITE if ready else Color(0.4, 0.4, 0.46, 0.85))
+			draw_arc(mc, mr, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0 * s, true)
+			if not ready:
+				draw_arc(mc, mr, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			continue
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
 			if not ready:
 				# how close the skill is: a blue rim that grows around the button
-				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
 			continue
-		if it[0] == SKILL:
+		if is_move:
 			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
 			draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0, true)
-			draw_arc(b.get_center(), b.size.x * 0.5 - 5.0 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / Fighter3D.SKILL_COST, 0.0, 1.0), 48, Color("#6fc3ff"), 4.0 * s, true)
+			draw_arc(b.get_center(), b.size.x * 0.5 - 5.0 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 4.0 * s, true)
 			_label(it[1], b, it[2])
 			continue
 		draw_circle(b.get_center(), b.size.x * 0.5, Color(0.5, 0.36, 0.1, 0.75) if it[3] else Color(0.16, 0.09, 0.03, 0.55))
 		draw_arc(b.get_center(), b.size.x * 0.5, 0, TAU, 48, Color("#e8c877"), 3.0, true)
 		_label(it[1], b, it[2])
+	if host.can_jump() and host.over == "":
+		var jb := _btn(JUMP)
+		var jc := jb.get_center()
+		var jr := jb.size.x * 0.5
+		var ja := 0.3 if aim_id != -99 else 1.0
+		draw_circle(jc, jr, Color(0.08, 0.06, 0.1, 0.85 * ja))
+		if art.has("jump"):
+			draw_texture_rect(art["jump"], Rect2(jc - Vector2.ONE * jr * 0.86, Vector2.ONE * jr * 1.72), false, Color(1, 1, 1, ja))
+		else:
+			_label("JUMP", jb, 12)
+		draw_arc(jc, jr, 0, TAU, 48, Color(0.91, 0.78, 0.47, ja), 3.0 * s, true)
 	# the potion (map battles): the flask, how many are left, and its wait
 	if host.linked and host.over == "":
 		var pb := _btn(POTION)
@@ -348,15 +400,39 @@ func _draw() -> void:
 		var pc: Color = p["col"]
 		pc.a = clampf((POP_LIFE - pt) / 0.3, 0.0, 1.0)
 		var fs := int(30 * s)
-		var nw := font.get_string_size(p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_set_transform(at, rot, Vector2(sc, sc))
-		draw_string_outline(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
-		draw_string(font, Vector2(-nw * 0.5, 0), p["num"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, pc)
-		if p["word"] != "":
-			var ws := int(15 * s)
-			var ww := font.get_string_size(p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
-			draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
-			draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), p["word"], HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
+		var num: String = p["num"]
+		var word: String = p["word"]
+		if art.has("pop_digits"):
+			# drawn digits: white on the opponent, tinted when the blow is on the player
+			var dt: Texture2D = art["pop_digits"]
+			var cw := dt.get_width() / 10.0
+			var gh := 46.0 * s
+			var adv := gh * (cw / dt.get_height()) * 0.74
+			var tint := Color(1, 1, 1, pc.a) if p["foe"] else Color(1.0, 0.62, 0.55, pc.a)
+			if word == "BLOCK":
+				tint = Color(0.75, 0.88, 1.0, pc.a)
+			var x0 := -adv * num.length() * 0.5
+			for ci in num.length():
+				var dg := num.unicode_at(ci) - 48
+				if dg < 0 or dg > 9:
+					continue
+				var gw := gh * cw / dt.get_height()
+				draw_texture_rect_region(dt, Rect2(x0 + adv * ci + (adv - gw) * 0.5, -gh, gw, gh), Rect2(cw * dg, 0, cw, dt.get_height()), tint)
+			var wa: Texture2D = art.get("pop_" + word.to_lower())
+			if word != "" and wa != null:
+				var wh := 25.0 * s
+				var wwd := wh * wa.get_width() / wa.get_height()
+				draw_texture_rect(wa, Rect2(-wwd * 0.5, (-gh - wh * 1.05) if num != "" else -wh, wwd, wh), false, Color(1, 1, 1, pc.a))
+		else:
+			var nw := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string_outline(font, Vector2(-nw * 0.5, 0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+			draw_string(font, Vector2(-nw * 0.5, 0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, pc)
+			if word != "":
+				var ws := int(15 * s)
+				var ww := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
+				draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
+				draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))

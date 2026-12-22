@@ -38,7 +38,7 @@ const BUILTIN := {
 	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			# Dec 22: Block Idle = the real guard, a second idle, a second strike, the win pose
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory"},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
 		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
