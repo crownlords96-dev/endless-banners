@@ -141,7 +141,7 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else "swing")
+	Sfx.play("bow" if style == "bow" else ("swing_sword" if nm.begins_with("strike") else "swing_heavy"))
 	return true
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
@@ -159,7 +159,7 @@ func jump(dir: Vector3) -> bool:
 	cur = ""
 	ev_slot = ""
 	play("jump", 1.0, 0.08)
-	Sfx.play("swing")
+	Sfx.play("dodge")
 	return true
 
 func airborne() -> bool:
@@ -285,7 +285,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if blocked:
 		Sfx.play("block")
 		return
-	Sfx.play("hit")
+	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
 	if steady > 0.0:
 		return

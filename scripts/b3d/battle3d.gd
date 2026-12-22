@@ -30,13 +30,16 @@ const POT_HEAL := 0.4      # share of full health, as in the 2D duel
 ## The game fills it (main.open_battle3d); the free test uses the class defaults below.
 var moves: Array = []
 const TEST_MOVES := {
-	"melee": [{"id": "crescent_tide", "n": "Crescent Tide", "fx": "inf_crescent_tide", "kind": "arc", "mult": 1.15, "hits": 2, "cost": 45.0},
-		{"id": "heaven_splitter", "n": "Heaven Splitter", "fx": "inf_heaven_splitter", "kind": "sky", "mult": 3.7, "hits": 1, "cost": 75.0, "stun": 0.8}],
-	"bow": [{"id": "fire_rain", "n": "Fire Rain", "fx": "sho_fire_rain", "kind": "sky", "mult": 1.0, "hits": 3, "cost": 60.0},
+	"melee": [{"id": "crescent_tide", "n": "Crescent Tide", "fx": "inf_crescent_tide", "kind": "arc", "el": "ice", "mult": 1.15, "hits": 2, "cost": 45.0},
+		{"id": "heaven_splitter", "n": "Heaven Splitter", "fx": "inf_heaven_splitter", "kind": "sky", "el": "lightning", "mult": 3.7, "hits": 1, "cost": 75.0, "stun": 0.8}],
+	"bow": [{"id": "fire_rain", "n": "Fire Rain", "fx": "sho_fire_rain", "kind": "sky", "el": "fire", "mult": 1.0, "hits": 3, "cost": 60.0},
 		{"id": "eagle_shot", "n": "Eagle Shot", "fx": "sho_eagle_shot", "kind": "beam", "mult": 3.4, "hits": 1, "cost": 75.0}]}
 const KIND_SELF := ["spin", "twirl", "slam"]            # all round the fighter
 const KIND_FAR := ["sky", "leap"]                       # comes down on the opponent
 const KIND_LONG := ["beam", "dash", "rush", "wave", "charge"]   # a long reach ahead
+var voice_who := ""
+var voice_said := false    # dev: the entry line was found and played
+var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
 func move(i: int) -> Dictionary:
@@ -53,6 +56,11 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 	var n := maxi(1, int(sp.get("hits", 1)))
 	var bow := who.style == "bow"
 	Sfx.play("skill")
+	# what the move is made of, then how it moves
+	var snd := String({"lightning": "thunder", "ice": "water", "fire": "fire"}.get(String(sp.get("el", "")), ""))
+	if snd == "":
+		snd = String({"spin": "wind", "twirl": "whirl_spear", "slam": "quake", "leap": "quake", "wave": "quake", "beam": "beam", "sky": "power"}.get(kind, "power"))
+	Sfx.play(snd)
 	if float(sp.get("heal", 0.0)) > 0.0:
 		who.hp = minf(who.max_hp, who.hp + who.max_hp * float(sp["heal"]))
 		Fx3D.play(world, "heal", who.holder.global_position, fwd)
@@ -130,6 +138,7 @@ func _ticks(dt: float) -> void:
 		victim.take(float(k["dmg"]), who)
 		if float(k["stun"]) > 0.0 and victim.alive():
 			victim.stun(float(k["stun"]))
+			Sfx.play("stun")
 			Fx3D.play(world, "stun", victim.holder.global_position + Vector3(0, 0.04, 0), victim.forward())
 	ticks = keep
 
@@ -467,6 +476,20 @@ func _start_fight() -> void:
 	foe.on_skill = _on_skill
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
+	# the fight opens with the horn, then the commander's own entry line (his recordings)
+	voice_who = _voice_who()
+	_later(0.4, func(): Sfx.play("horn"))
+	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
+
+## Whose recorded lines the player's fighter says: the account's commander in a map
+## duel, otherwise the character with this model's name.
+func _voice_who() -> String:
+	if linked:
+		return VoiceLines.who()
+	for w in VoiceLines.edits():
+		if String(w).contains(hero.id):
+			return String(w)
+	return ""
 
 func restart() -> void:
 	fx_was = {}
@@ -512,6 +535,8 @@ func _fx_tick(dt: float) -> void:
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
 		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
 			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+			if f == hero:
+				Sfx.play("power")
 		if was["alive"] and not f.alive():
 			fx_fall[key] = 0.0
 		# the dust rises where the body lands and when it lands: the death move carries
@@ -522,20 +547,21 @@ func _fx_tick(dt: float) -> void:
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+				Sfx.play("fall")
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
+			Sfx.play("step")
 		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
 		var up: bool = f.airborne()
 		if up and not was.get("air", false):
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
-			Sfx.play("wind")
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
 			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
-			Sfx.play("step")
+			Sfx.play("drop")
 		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
@@ -564,6 +590,13 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
+		if from.style != "bow" and randf() < 0.5:
+			Sfx.play("shield")
+	elif victim.hp > 0.0:
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else ("hit_heavy" if dmg >= 20.0 else "hit_sword")))
+		if randf() < 0.35:
+			Sfx.play("grunt")
+	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
 		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
 		if from.style != "bow":
@@ -578,6 +611,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a heavy blow shakes the ground under him and leaves him seeing stars
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
 		blocks += 1
@@ -605,6 +639,8 @@ func act(nm: String) -> void:
 			return
 		nm = "skill1"
 	if hero.attack(nm, sp):
+		if not sp.is_empty():
+			VoiceLines.say(voice_who, String(sp.get("id", "")), false)
 		# near the opponent every sword blow goes for him: he turns to him and steps in
 		var skill := nm.begins_with("skill")
 		var far: bool = String(sp.get("kind", "")) in KIND_FAR
@@ -624,6 +660,7 @@ func can_jump() -> bool:
 	return hero.anim != null and hero.anim.has_animation("jump")
 
 func _on_dodge(who: Fighter3D) -> void:
+	Sfx.play("dodge")
 	if hud != null:
 		hud.miss(who == foe, who.holder.global_position + Vector3(0, float(who.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0))
 
@@ -895,11 +932,18 @@ func _process(dt: float) -> void:
 	foe.tick(dt)
 	_keep_apart()
 	_fx_tick(dt)
+	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
+		heart -= dt
+		if heart <= 0.0:
+			heart = 0.95
+			Sfx.play("heartbeat")
 	if over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
 		hero.guard = false
 		(hero if over == "win" else foe).win()
+		if over == "win":
+			_later(0.5, func(): Sfx.play("roar"))
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
@@ -1360,6 +1404,7 @@ func demo_new(save: bool) -> void:
 	await _snap("new_leap", save)
 	while hero.state == "jump":
 		await get_tree().process_frame
+	print("B3D NEW voice=", voice_who, " entry_said=", voice_said)
 	print("B3D NEW can_jump=", can_jump(), " air=", was_air, " hips_top=", snappedf(high, 0.01), " moved=", snappedf(hero.holder.position.distance_to(at0), 0.01), " hurt=", hp1 - hero.hp, " gap=", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
 	await get_tree().create_timer(1.2).timeout
 	get_tree().quit()
