@@ -434,6 +434,19 @@ func _draw() -> void:
 				draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
 				draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if host.banner_t > 0.0 and host.banner != "":
+		# online: the round's words across the middle
+		var n_bfs := int(54 * s)
+		var n_bw := font.get_string_size(host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs).x
+		var n_ba := clampf(host.banner_t * 3.0, 0.0, 1.0)
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, int(8 * s), Color(0.16, 0.09, 0.02, n_ba))
+		draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
+	if host.net:
+		var n_rt := "%d  -  %d" % [host.net_wins[0], host.net_wins[1]]
+		var n_rfs := int(26 * s)
+		var n_rw := font.get_string_size(n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs).x
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, Color("#fff3d0"))
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"

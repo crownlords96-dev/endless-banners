@@ -99,6 +99,20 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	anim.speed_scale = speed * Char3D.speed_of(holder, s)
 	anim.play(s, blend)
 
+var hold := false   # online opponent: his life comes from his own phone
+
+## He falls now, whatever his life says (online: the server gave the round away).
+func fall() -> void:
+	if not alive():
+		return
+	hp = 0.0
+	state = "dead"
+	guard = false
+	busy = 0.0
+	cur = ""
+	play("death", 1.0, 0.1)
+	Sfx.play("death")
+
 func alive() -> bool:
 	return state != "dead"
 
@@ -274,7 +288,8 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
 	if blocked:
 		dmg *= GUARD_KEEP
-	hp = maxf(0.0, hp - dmg)
+	# online: the other phone owns this fighter's life; here a blow never fells him
+	hp = maxf(1.0 if hold else 0.0, hp - dmg)
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
 	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
 	if not blocked:
