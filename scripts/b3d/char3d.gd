@@ -61,6 +61,13 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/master_wenwu_sword.glb", "size": 1.15, "pos": [0, 0.1, -0.4], "rot": [-90, 0, 0]}}},
+	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
+	# sharing his bow moves; his own bow in the left hand
+	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0],
+			"string": {"a": [0.0033, 0.3438, -0.0966], "b": [0.0048, -0.3511, -0.0896], "hand": "RightHand", "grab": [-0.113, 0.123, -0.252], "from": 0.44, "pull": [0.02, 0.28, -0.02]}}},
+		"anims": {"strike": {"hit": 0.58}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -402,7 +409,7 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 		var f := String(at.get("file", ""))
 		if f == "":
 			continue
-		var bi := bone(skel, ATTACH[slot])
+		var bi := bone(skel, String(at.get("bone", ATTACH[slot])))   # a bow sits in the LEFT hand
 		if bi < 0:
 			continue
 		var item := scene_from(f if f.begins_with("res://") else DIR + id + "/" + f)
@@ -428,10 +435,16 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 		# the model's own middle sits on the bone, then "pos" moves it into the grip
 		item.position -= box.get_center()
 		pivot.scale = Vector3.ONE * (sc / ks)
-		pivot.position = _v3(at.get("pos", [0, 0, 0])) / ks
+		# "raw": pos is already in the bone's own units (measured on the model by the rig tool)
+		pivot.position = _v3(at.get("pos", [0, 0, 0])) / (1.0 if at.get("raw", false) else ks)
 		pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
 		pivot.set_meta("ks", ks)
 		pivot.set_meta("longest", longest)
+		# a bow's string is drawn by the game, so the other hand can pull it
+		if at.has("string"):
+			var bs := BowString3D.new()
+			item.add_child(bs)
+			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
 		holder.set_meta("attach_" + slot, pivot)
 
 ## Size / place / turn of a held thing, without building the character again.
