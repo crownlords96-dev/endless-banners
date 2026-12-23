@@ -57,7 +57,7 @@ const BUILTIN := {
 	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftHand", "size": 1.25, "pos": [0.07, 0.1, -0.3], "rot": [-90, 0, 0]}}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -425,7 +425,8 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 		# the model's own middle sits on the bone, then "pos" moves it into the grip
 		item.position -= box.get_center()
 		pivot.scale = Vector3.ONE * (sc / ks)
-		pivot.position = _v3(at.get("pos", [0, 0, 0])) / ks
+		# "raw": pos is already in the bone's own units (measured on the model by the rig tool)
+		pivot.position = _v3(at.get("pos", [0, 0, 0])) / (1.0 if at.get("raw", false) else ks)
 		pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
 		pivot.set_meta("ks", ks)
 		pivot.set_meta("longest", longest)
