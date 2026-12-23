@@ -1913,3 +1913,14 @@ func _net_auto(dt: float) -> Vector3:
 		_auto_t = randf_range(0.7, 1.3)
 		act("skill1" if hero.energy >= Fighter3D.SKILL_COST else ("heavy" if randf() < 0.3 else "strike"))
 	return Vector3.ZERO
+
+## Dev: `-- --battle3d saytest`: a picture of each of the duel's words (b3d_say_<name>.png).
+func demo_say() -> void:
+	ai_off = true
+	for w in hud.SAY_ART.keys():
+		banner = w
+		banner_t = 5.0
+		for i in 8:
+			await get_tree().process_frame
+		await _snap("say_" + String(hud.SAY_ART[w]), true)
+	get_tree().quit()
