@@ -57,7 +57,7 @@ const BUILTIN := {
 	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftHand", "size": 1.25, "pos": [0, 0.1, -0.3], "rot": [-90, 0, 0]}}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftHand", "size": 1.25, "pos": [0.07, 0.1, -0.3], "rot": [-90, 0, 0]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.

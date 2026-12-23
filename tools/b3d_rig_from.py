@@ -1,12 +1,15 @@
 # Binds a new body model to an already rigged character's skeleton and moves (no Mixamo).
-# python3 -I tools/b3d_rig_from.py RIGGED.glb BODY.glb OUT.glb [yaw=-90] [height_k=1] [head_z=0]
+# python3 -I tools/b3d_rig_from.py RIGGED.glb BODY.glb OUT.glb [yaw=-90] [height_k=1] [head_z=0] [fist=Left|Right|Left,Right] [fist_deg=62]
 #   height_k  the new body's height against the rigged one's (a tall crest: more than 1)
 #   head_z    metres: everything above it is the head and helmet, one rigid piece
+#   fist      hands to shape closed in the body itself (an archer's bow hand), fist_deg per joint
 import bpy, sys, math, mathutils
 src, body, out = sys.argv[1:4]
 yaw = float(sys.argv[4]) if len(sys.argv) > 4 else -90.0
 kh = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0
 head_z = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
+fists = [x for x in (sys.argv[7] if len(sys.argv) > 7 else "").split(",") if x]   # Left, Right or both
+fist_deg = float(sys.argv[8]) if len(sys.argv) > 8 else 62.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
@@ -88,6 +91,37 @@ def put(idx, w):
     for g in ob.vertex_groups:
         if g.index in w: g.add(idx, w[g.index], 'REPLACE')
         else: g.remove(idx)
+# A closed hand, shaped into the body itself: for a hand that always holds something
+# (an archer's bow hand) when the borrowed skeleton cannot bend its fingers. The part of
+# the hand past the knuckles is rolled toward the palm in three joints; it stays on the
+# Hand bone, so nothing can tear.
+for side in fists:
+    hand = [g for g in ob.vertex_groups if g.name.split(":")[-1] == side + "Hand"]
+    hb = [b for b in arm.data.bones if b.name.split(":")[-1] == side + "Hand"]
+    fb = [b for b in arm.data.bones if b.name.split(":")[-1] == side + "ForeArm"]
+    if not hand or not hb or not fb:
+        continue
+    mw = ob.matrix_world
+    inv = mw.inverted()
+    wrist = arm.matrix_world @ hb[0].head_local
+    axis = (wrist - arm.matrix_world @ fb[0].head_local).normalized()
+    block = [v for v in ob.data.vertices if any(e.group == hand[0].index and e.weight > 0.5 for e in v.groups)]
+    far = max(((mw @ v.co) - wrist).dot(axis) for v in block)
+    side_x = -1.0 if wrist.x > 0 else 1.0            # the palm of an A-pose hand looks at the body
+    palm = mathutils.Vector((side_x, 0.0, 0.0))
+    palm = (palm - axis * palm.dot(axis)).normalized()
+    hinge = axis.cross(palm).normalized()
+    mid = sum(((mw @ v.co) for v in block), mathutils.Vector()) / len(block)
+    for cut, deg in ((0.5, fist_deg), (0.68, fist_deg), (0.84, fist_deg * 0.7)):
+        at = wrist + axis * (far * cut)
+        at = at + palm * (mid - at).dot(palm)        # the joint line runs through the middle of the hand
+        rot = mathutils.Matrix.Rotation(math.radians(deg), 4, hinge)
+        for v in block:
+            w = mw @ v.co
+            if (w - wrist).dot(axis) > far * cut and (w - at).dot(axis) > 0:
+                v.co = inv @ (at + rot @ (w - at))
+    print("FIST", side, "verts", len(block), "length", round(far, 3))
+
 # the head and helmet are one rigid piece: a face must not bend with the shoulders
 if head_z > 0.0:
     hg = [g for g in ob.vertex_groups if g.name.split(":")[-1] == "Head"][0].index
