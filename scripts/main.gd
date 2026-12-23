@@ -10196,6 +10196,9 @@ func _v_arena_win(r: Dictionary) -> void:
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
+		pg.cmdr3d = String(Data.S.get("cmdr", ""))
+		if pg.cmdr3d == "" or load("res://scripts/b3d/char3d.gd").for_commander(pg.cmdr3d) == "":
+			pg.cmdr3d = "foe_" + String(_b3d_pair()[0])
 	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
 	pg.can_rematch = bool(r.get("online", false)) and Online.status == "online" and String(r.get("reason", "ko")) in ["ko", "time"]
 	pg.rematch.connect(func(): _arena_win_off(); _arena_rematch(String(r.get("name", ""))))
