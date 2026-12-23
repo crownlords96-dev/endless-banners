@@ -606,6 +606,8 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	SwordTrail3D.setup(hero)
+	SwordTrail3D.setup(foe)
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -663,6 +665,9 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 		# his class move: the water crescents of the infantry fly out ahead of him
 		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
 		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
+		return
+	# a blade with a live trail of its own needs no painted arc in front of him
+	if who.holder.has_meta("trails"):
 		return
 	var big := not move.begins_with("strike")
 	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
@@ -1093,6 +1098,8 @@ func _process(dt: float) -> void:
 	_arrows(dt)
 	hero.tick(dt)
 	foe.tick(dt)
+	SwordTrail3D.tick(hero)
+	SwordTrail3D.tick(foe)
 	_keep_apart()
 	_fx_tick(dt)
 	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
