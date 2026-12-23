@@ -1381,8 +1381,8 @@ func demo_front(save: bool) -> void:
 		for pair in [["front_draw", 2.6], ["side_draw", 1.2], ["back_draw", 0.0]]:
 			yaw = pair[1]
 			_place_cam(1.0)
-			await get_tree().process_frame
-			await get_tree().process_frame
+			for i in 20:   # the string needs a moment to reach the hand
+				await get_tree().process_frame
 			await _snap(pair[0], save)
 	get_tree().quit()
 
