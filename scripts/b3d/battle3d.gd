@@ -1048,7 +1048,7 @@ func _process(dt: float) -> void:
 	if over != "" or not hero.alive():
 		aiming = false
 	aim_k = move_toward(aim_k, 1.0 if aiming else 0.0, dt * 5.0)
-	if hero.style == "bow" and (hero.state == "attack" or aiming):
+	if hero.style == "bow" and (hero.state == "attack" or aiming) and dev_cam == Vector3.ZERO:
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
 	if ai_off:
@@ -1358,6 +1358,28 @@ func demo_fx_show(_save: bool) -> void:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	print("B3D FXSHOW sheets=", names.size())
+	get_tree().quit()
+
+## Dev: `-- --battle3d hero=yi_seong_gye bowshow`: an archer shoots again and again while
+## the camera goes once round him (record with --write-movie).
+func demo_bow_show() -> void:
+	await get_tree().create_timer(0.6).timeout
+	ai_off = true
+	hero.holder.position = Vector3(0, 0, 2.0)
+	foe.holder.position = Vector3(0, 0, -9.0)
+	hero.holder.rotation.y = PI   # facing the opponent (models look along +z)
+	dev_look = hero.holder.position + Vector3(0, 1.45, 0)
+	var t := 0.0
+	var next := 0.4
+	while t < 15.0:
+		var ang := t / 15.0 * TAU + 2.5
+		dev_cam = hero.holder.position + Vector3(sin(ang) * 2.9, 1.8, cos(ang) * 2.9)
+		if t >= next and hero.state == "free":
+			next = t + 0.5
+			hero.attack("strike")
+		foe.hp = foe.max_hp
+		await get_tree().process_frame
+		t += get_process_delta_time()
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
