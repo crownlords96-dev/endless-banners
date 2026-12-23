@@ -35,6 +35,8 @@ func _ready() -> void:
 			bt.demo_run.call_deferred("shot" in args)
 		elif "locktest" in args:
 			bt.demo_lock.call_deferred("shot" in args)
+		elif "saytest" in args:
+			bt.demo_say.call_deferred()
 		elif "bowshow" in args:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:

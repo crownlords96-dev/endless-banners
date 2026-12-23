@@ -23,6 +23,11 @@ func _ready() -> void:
 		var pp := "res://assets/art/b3d/pop_%s.png" % nm
 		if ResourceLoader.exists(pp):
 			art["pop_" + nm] = load(pp)
+	# the round's words (Gemini art, when it arrives): assets/art/b3d/say_<name>.png
+	for nm in SAY_ART.values():
+		var sp := "res://assets/art/b3d/say_%s.png" % nm
+		if ResourceLoader.exists(sp):
+			art["say_" + nm] = load(sp)
 	if ResourceLoader.exists("res://assets/art/moves/jump.png"):
 		art["jump"] = load("res://assets/art/moves/jump.png")
 	if ResourceLoader.exists("res://assets/art/buttons/pad_potion.png"):
@@ -258,6 +263,10 @@ func _gui_input(e: InputEvent) -> void:
 		_move(-1, e.position, e.relative)
 	accept_event()
 
+## the words the duel shows across the screen -> their picture's name
+const SAY_ART := {"ROUND 1": "round1", "ROUND 2": "round2", "ROUND 3": "round3", "ROUND WON": "round_won",
+	"ROUND LOST": "round_lost", "VICTORY": "victory", "DEFEATED": "defeated", "WAITING FOR OPPONENT": "waiting"}
+
 func _draw() -> void:
 	if size.y < 50.0:
 		return
@@ -434,6 +443,26 @@ func _draw() -> void:
 				draw_string_outline(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, int(5 * s), Color(0.1, 0.04, 0.0, pc.a * 0.85))
 				draw_string(font, Vector2(-ww * 0.5, -fs * 0.95), word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, pc)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if host.banner_t > 0.0 and host.banner != "":
+		# online: the round's words across the middle
+		var n_bfs := int(54 * s)
+		var n_bw := font.get_string_size(host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs).x
+		var n_ba := clampf(host.banner_t * 3.0, 0.0, 1.0)
+		var n_key := "say_" + String(SAY_ART.get(host.banner, ""))
+		if art.has(n_key):
+			var n_tx: Texture2D = art[n_key]
+			var n_h := 120.0 * s
+			var n_w := n_h * n_tx.get_width() / float(n_tx.get_height())
+			draw_texture_rect(n_tx, Rect2(size.x * 0.5 - n_w * 0.5, size.y * 0.36 - n_h * 0.5, n_w, n_h), false, Color(1, 1, 1, n_ba))
+		else:
+			draw_string_outline(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, int(8 * s), Color(0.16, 0.09, 0.02, n_ba))
+			draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
+	if host.net:
+		var n_rt := "%d  -  %d" % [host.net_wins[0], host.net_wins[1]]
+		var n_rfs := int(26 * s)
+		var n_rw := font.get_string_size(n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs).x
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, Color("#fff3d0"))
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"

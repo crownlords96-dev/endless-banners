@@ -9158,7 +9158,7 @@ var b3d: Node = null
 
 func _b3d_on() -> bool:
 	var args := OS.get_cmdline_user_args()
-	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args)
+	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args or "--arena3d" in args)
 
 ## The player's commander if he has a 3D model yet, otherwise Saladin; the opponent is
 ## the other 3D character.
@@ -9407,11 +9407,6 @@ func _arena_failed(code: String) -> void:
 	_arena_redraw()
 
 func v_arena() -> void:
-	# the online Arena still fights with the old 2D characters, which are gone
-	# (Yahya, Dec 21): closed for players until it is rebuilt in 3D
-	if _b3d_on():
-		toast("The Arena is being rebuilt in 3D.")
-		return
 	_hook_online()
 	Online.connect_arena()
 	_arena_page("arena", "Arena")
@@ -9817,8 +9812,113 @@ func _start_online(m: Dictionary) -> void:
 		_resume_battle()
 	overlay.visible = false
 	panel = ""
+	if _b3d_on():
+		_start_online3d(m, foe)
+		return
 	battle.start(foe)
 	set_view("battle")
+
+## The online duel in the 3D arena (Dec 23). Each phone plays its own commander's 3D
+## model; the other player's commander comes with the match (a commander with no 3D
+## model yet is played by Attila for shooters, Saladin for the rest). Strengths are the
+## two heroes' real numbers measured against each other, as in the map duel.
+func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
+	var opp: Dictionary = foe["opp"]
+	var oh: Dictionary = opp.get("hero", {})
+	var theirs := String(c3.for_commander(String(oh.get("cmdr", ""))))
+	if theirs == "":
+		theirs = "attila" if String(foe["cls"]) == "shooters" else "saladin"
+	var st := Data.stats()
+	var fc: Dictionary = Data.CL[String(foe["cls"])]
+	var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = _b3d_pair()[0]
+	b3d.foe_id = theirs
+	b3d.linked = true
+	b3d.net = true
+	b3d.net_host = bool(m.get("host", false))
+	b3d.net_cls = [String(Data.S["cls"]), String(foe["cls"])]
+	b3d.foe_hp_k = clampf((float(foe["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.5, 2.0)
+	b3d.foe_pow = clampf((float(foe["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.5, 2.0)
+	b3d.foe_label = String(foe["name"])
+	b3d.hero_label = String(Data.S.get("name", ""))
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(_b3d_online_finished.bind(foe))
+	add_child(b3d)
+	Sfx.music("duel")
+	b3d.closed.connect(func():
+		b3d = null
+		# leaving in the middle of the duel gives it to the other player
+		if Online.in_match:
+			Online.forfeit()
+		if panel != "result":
+			set_view(view))
+
+## The 3D online duel is over: the same pay-out, rank, mail and result page as before.
+func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
+	var S = Data.S
+	var wr := Data.wear(won, false)
+	Analytics.battle_end(0, won, true)
+	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
+	var waited := 0.0
+	while Online.last_end.is_empty() and waited < 6.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	var end: Dictionary = Online.last_end
+	var rk: Dictionary = end.get("rank", Online.rank)
+	var g := _arena_gold(won)
+	S["gold"] = int(S["gold"]) + g
+	if won:
+		Meta.track("arena")
+	var opp: Dictionary = foe.get("opp", {})
+	result = {"arena": true, "online": true, "win": won, "gold": g, "ranked": bool(end.get("ranked", true)),
+		"rank": {"tier": Online.tier_name(rk), "points": int(rk.get("points", 0)), "delta": int(rk.get("delta", 0)),
+			"season_pts": int((rk.get("season", {}) as Dictionary).get("pts", 0)), "season_delta": int(rk.get("season_delta", 0))},
+		"name": foe["name"], "opp": {"name": String(opp.get("name", foe["name"])), "cls": String(opp.get("cls", foe["cls"])), "lvl": int(opp.get("lvl", 1))},
+		"reason": String(end.get("reason", "")), "wear": wr, "ms": ms}
+	if won:
+		result["keys"] = Tavern.keys_from_arena()
+	Mail.arena_report(result)
+	Data.save_game()
+	var aj := "arena_win" if won else "arena_lose"
+	Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
+	panel = "result"
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	render_all()
+	v_result()
+
+## dev: the 3D half of the two-copy Arena test (add --arena3d to the --arena-duel line).
+func _arena_duel_test3d(nm: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	print("ARENA3D %s go=%s host=%s hero=%s foe=%s" % [nm, b3d.net_go, b3d.net_host, b3d.char_id, b3d.foe_id])
+	await _shot("duel3d_%s_1" % nm, true)
+	b3d.net_auto = true
+	var shot2 := false
+	var shot3 := false
+	var w := 0
+	while panel != "result" and w < 40000:
+		await get_tree().process_frame
+		if b3d != null and is_instance_valid(b3d):
+			if not shot2 and b3d.hits >= 3:
+				shot2 = true
+				await _shot("duel3d_%s_2" % nm, true)
+			if not shot3 and b3d.net_round >= 2 and not b3d.net_decided:
+				shot3 = true
+				print("ARENA3D %s round2 wins=%s hp=%.0f foe=%.0f" % [nm, str(b3d.net_wins), b3d.hero.hp, b3d.foe.hp])
+				await _shot("duel3d_%s_3" % nm, true)
+		w += 1
+	print("ARENA3D %s done win=%s reason=%s rounds=%s gold=%s" % [nm, result.get("win"), str(result.get("reason")), str((result.get("ms", {}) as Dictionary).get("rounds")), str(result.get("gold"))])
+	await get_tree().create_timer(1.0).timeout
+	await _shot("duel3d_%s_4" % nm, true)
+	get_tree().quit()
 
 ## The gold an online duel gives (gold comes from battle wins, Yahya).
 func _arena_gold(won: bool) -> int:
@@ -10096,6 +10196,9 @@ func _v_arena_win(r: Dictionary) -> void:
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
+		pg.cmdr3d = String(Data.S.get("cmdr", ""))
+		if pg.cmdr3d == "" or load("res://scripts/b3d/char3d.gd").for_commander(pg.cmdr3d) == "":
+			pg.cmdr3d = "foe_" + String(_b3d_pair()[0])
 	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
 	pg.can_rematch = bool(r.get("online", false)) and Online.status == "online" and String(r.get("reason", "ko")) in ["ko", "time"]
 	pg.rematch.connect(func(): _arena_win_off(); _arena_rematch(String(r.get("name", ""))))
@@ -11113,6 +11216,9 @@ func _arena_duel_test() -> void:
 	print("ARENA_DUEL %s matched=%s vs %s host=%s" % [nm, Online.in_match, String((Online.cur_match.get("opp", {}) as Dictionary).get("name", "")), Online.cur_match.get("host", false)])
 	if not Online.in_match:
 		get_tree().quit(1)
+		return
+	if _b3d_on():
+		await _arena_duel_test3d(nm)
 		return
 	Engine.time_scale = 2.0
 	battle.ts_base = 2.0

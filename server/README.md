@@ -43,6 +43,10 @@ CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=test-b
   godot --path .. -- --arena-duel Badr spears
 ```
 
+Add `--arena3d cmdr=foe_saladin` to both lines to fight the duel in the 3D arena
+(prints `ARENA3D ... done`; pictures `duel3d_<name>_1..4.png`). Two 3D copies on one
+slow machine can hit the server's 7 minute match limit ("time").
+
 Both copies make a hero, find each other, the bot fights, and each prints
 `ARENA_DUEL ... done win=... rank=...`. (`XDG_DATA_HOME` keeps the two saves
 apart on Linux.)

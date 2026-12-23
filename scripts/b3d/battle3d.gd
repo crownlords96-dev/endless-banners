@@ -18,6 +18,7 @@ var linked := false
 var foe_hp_k := 1.0
 var foe_pow := 1.0
 var foe_label := ""
+var hero_label := ""   # online: the player's own name over his bar
 var potions := 0
 var pot_cd := 0.0
 var fin_sent := false
@@ -63,8 +64,12 @@ func _ult_check() -> void:
 	if over != "" or ult_t > 0.6:
 		return
 	for f: Fighter3D in [hero, foe]:
+		if net and (f == foe or net_decided or not net_go):
+			continue   # online: the other phone says when its ultimate fires
 		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive():
 			_ult_cast(f)
+			if net:
+				Online.send_act("ult")
 			return
 
 func _ult_cast(f: Fighter3D) -> void:
@@ -269,7 +274,7 @@ func _ticks(dt: float) -> void:
 	ticks = keep
 
 func drink() -> void:
-	if potions <= 0 or pot_cd > 0.0 or over != "" or not hero.alive() or hero.hp >= hero.max_hp:
+	if potions <= 0 or pot_cd > 0.0 or over != "" or not hero.alive() or hero.hp >= hero.max_hp or _net_wait():
 		return
 	potions -= 1
 	pot_cd = POT_WAIT
@@ -279,6 +284,9 @@ func drink() -> void:
 	Fx3D.play(world, "heal", hero.holder.global_position, hero.forward())
 	hud.pops.append({"t": 0.0, "num": "+%d" % int(round(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
 	potion_used.emit()
+	stats["p"]["potions"] = int(stats["p"]["potions"]) + 1
+	if net:
+		Online.send_act("potion")
 	hud.queue_redraw()
 
 const ARENA_R := 19.0      # wall radius in metres
@@ -584,10 +592,14 @@ var hits := 0
 func _start_fight() -> void:
 	hero = Fighter3D.new(char_id, world, HERO_AT, PI)
 	foe = Fighter3D.new(foe_id, world, FOE_AT, 0.0)
+	if net:
+		_net_place()
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
 	foe.hp = foe.max_hp
 	foe.power = foe_pow
 	foe.label = foe_label
+	if hero_label != "":
+		hero.label = hero_label
 	hero.foe = foe
 	foe.foe = hero
 	hero.on_blow = _on_blow
@@ -606,6 +618,8 @@ func _start_fight() -> void:
 	voice_who = _voice_who()
 	_later(0.4, func(): Sfx.play("horn"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
+	if net:
+		_net_begin()
 
 ## Whose recorded lines the player's fighter says: the account's commander in a map
 ## duel, otherwise the character with this model's name.
@@ -713,6 +727,11 @@ func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 
 func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	var sd: Dictionary = stats["p" if from == hero else "e"]
+	sd["dmg"] = int(sd["dmg"]) + int(round(dmg))
+	sd["hits"] = int(sd["hits"]) + 1
+	if zone == "head":
+		sd["crits"] = int(sd["crits"]) + 1
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
@@ -754,8 +773,9 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 
 ## The player's buttons.
 func act(nm: String) -> void:
-	if over != "":
+	if over != "" or _net_wait():
 		return
+	var asked := nm
 	var dist: float = hero.holder.position.distance_to(foe.holder.position)
 	# "m0" / "m1": the equipped moves, played with the character's skill animation
 	var sp := {}
@@ -765,6 +785,9 @@ func act(nm: String) -> void:
 			return
 		nm = "skill1"
 	if hero.attack(nm, sp):
+		_used("p", nm, sp)
+		if net:
+			Online.send_act(asked if sp.is_empty() else "move", {"sp": sp} if not sp.is_empty() else {})
 		if not sp.is_empty():
 			VoiceLines.say(voice_who, String(sp.get("id", "")), false)
 		# near the opponent every sword blow goes for him: he turns to him and steps in
@@ -777,10 +800,12 @@ func act(nm: String) -> void:
 
 ## JUMP: a leap the way the stick points (straight up without it).
 func jump() -> void:
-	if over != "":
+	if over != "" or _net_wait():
 		return
 	var mv := stick_vec
-	hero.jump(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO)
+	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
+	if hero.jump(jd) and net:
+		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 
 func can_jump() -> bool:
 	return hero.anim != null and hero.anim.has_animation("jump")
@@ -882,6 +907,8 @@ func aim_point() -> Vector3:
 	return best
 
 func _shoot(who: Fighter3D, heavy: bool) -> void:
+	if net and who == foe:
+		return   # online: his arrows come from his own phone, aimed there
 	var from := who.muzzle()
 	var target: Vector3
 	if who == hero:
@@ -894,6 +921,10 @@ func _shoot(who: Fighter3D, heavy: bool) -> void:
 ## One arrow on its way. dmg > 0: a move's arrow, it hurts that much wherever it lands;
 ## side turns it a little (radians), for a fan of arrows.
 func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.0) -> void:
+	if net and who == foe and not net_arrow:
+		return
+	if net and who == hero:
+		Online.send_act("arrow", {"to": [snappedf(target.x, 0.01), snappedf(target.y, 0.01), snappedf(target.z, 0.01)], "h": heavy, "dmg": dmg, "side": side})
 	var from := who.muzzle()
 	var dir := (target - from).normalized().rotated(Vector3.UP, side)
 	# lift the shot a little so the drop on the way does not make it fall short
@@ -1025,7 +1056,7 @@ func _process(dt: float) -> void:
 	if kb.length() > 0.1:
 		mv = kb
 	# behind the shield he stands his ground: the stick does not move him
-	if hero.guard:
+	if hero.guard or _net_wait():
 		mv = Vector2.ZERO
 	var running := false
 	if run_lock and stick_id == -99 and kb.length() <= 0.1 and not hero.guard:
@@ -1041,7 +1072,9 @@ func _process(dt: float) -> void:
 	_ticks(dt)
 	_ult_check()
 	ult_t = maxf(0.0, ult_t - dt)
-	if hero.alive():
+	if hero.alive() and net_auto:
+		hero.walk(_net_auto(dt), dt, SPEED, true, false)
+	elif hero.alive():
 		# stick up = away from the camera
 		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
 	# an archer aims with the camera: while he draws he faces where it looks
@@ -1051,7 +1084,9 @@ func _process(dt: float) -> void:
 	if hero.style == "bow" and (hero.state == "attack" or aiming) and dev_cam == Vector3.ZERO:
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
-	if ai_off:
+	if net:
+		_net_foe(dt)
+	elif ai_off:
 		foe.walk(Vector3.ZERO, dt, 0.0)
 	else:
 		_ai(dt)
@@ -1065,7 +1100,9 @@ func _process(dt: float) -> void:
 		if heart <= 0.0:
 			heart = 0.95
 			Sfx.play("heartbeat")
-	if over == "" and (not hero.alive() or not foe.alive()):
+	if net:
+		_net_tick(dt)
+	elif over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
 		hero.guard = false
@@ -1608,3 +1645,282 @@ func _snap(nm: String, save: bool) -> void:
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_%s.png" % nm)
+
+# ---------------- online Arena (Dec 23) ----------------
+## A duel between two phones through the arena server (scripts/online.gd). Each phone plays
+## its own commander; the other one is a puppet that follows the "st" messages (place,
+## facing, life) and replays the "act" messages (blows, moves, arrows, jumps). A fighter's
+## life is decided on HIS phone: what the puppet's blows do to my commander here is what
+## counts. The server only relays, and counts rounds: best of three, as in the 2D Arena.
+## Both phones share one arena: the host stands at HERO_AT, the guest at FOE_AT.
+var net := false
+var net_host := false
+var net_go := false
+var net_to := {}
+var net_acts: Array = []
+var net_round := 1
+var net_wins := [0, 0]      # rounds won: me, the other
+var net_decided := false    # this round is over, the next has not begun
+var net_ko_sent := 0
+var net_next := -1.0        # seconds until the next round begins
+var net_arrow := false
+var banner := ""
+var banner_t := 0.0
+var stats := {"p": {"dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {}}, "e": {"dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {}}}
+var fight_t := 0.0
+
+## One more use of a move, for the result page ("p" = me, "e" = the other).
+func _used(side: String, nm: String, sp: Dictionary) -> void:
+	var key: String = String(sp.get("n", "Move")) if not sp.is_empty() else String({"strike": "Strike", "strike2": "Strike", "heavy": "Heavy", "skill1": "Skill"}.get(nm, nm))
+	var uses: Dictionary = stats[side]["uses"]
+	uses[key] = int(uses.get(key, 0)) + 1
+
+func _net_spot(mine: bool) -> Array:
+	return [HERO_AT, PI] if mine == net_host else [FOE_AT, 0.0]
+
+func _net_place() -> void:
+	var a := _net_spot(true)
+	var b := _net_spot(false)
+	hero.reset(a[0], a[1])
+	foe.reset(b[0], b[1])
+	# the camera looks from behind my commander at the other one
+	yaw = 0.0 if net_host else PI
+	yaw_t = yaw
+	piv = hero.holder.position
+
+func _net_begin() -> void:
+	foe.hold = true
+	if not Online.net.is_connected(_on_net):
+		Online.net.connect(_on_net)
+		Online.match_go.connect(_on_net_go)
+		Online.match_end.connect(_on_net_end)
+	net_go = Online.going
+	if not net_go:
+		say("WAITING FOR OPPONENT", 60.0)
+	else:
+		say("ROUND 1", 1.6)
+	Online.ready_to_fight()
+
+func _on_net_go() -> void:
+	if net and not net_go:
+		net_go = true
+		say("ROUND 1", 1.6)
+
+## Words across the middle of the screen for a moment.
+func say(txt: String, sec := 1.6) -> void:
+	banner = txt
+	banner_t = sec
+
+## Online: nobody moves before the server says go, nor between two rounds.
+func _net_wait() -> bool:
+	return net and (not net_go or net_decided)
+
+func _net_tick(dt: float) -> void:
+	banner_t = maxf(0.0, banner_t - dt)
+	if over != "":
+		return
+	if net_go and not net_decided:
+		fight_t += dt
+	if net_go:
+		var hp := hero.holder.position
+		Online.send_state({"x": snappedf(hp.x, 0.01), "z": snappedf(hp.z, 0.01), "ry": snappedf(hero.holder.rotation.y, 0.01),
+			"mv": 0 if not hero.can_act() or hero_speed < 0.3 else (2 if hero_speed > SPEED * 1.3 else 1),
+			"hp": snappedf(hero.hp / maxf(1.0, hero.max_hp), 0.001), "en": int(hero.energy), "g": hero.guard, "r": net_round})
+	# my commander fell: tell the server, which gives the round to the other
+	if not hero.alive() and not net_decided and net_ko_sent != net_round:
+		net_ko_sent = net_round
+		Online.send_ko("me", net_round)
+	if net_next > 0.0:
+		net_next -= dt
+		if net_next <= 0.0:
+			_net_next_round()
+
+var hero_speed := 0.0
+var _hero_was := Vector3.ZERO
+
+func _on_net(d: Dictionary) -> void:
+	if not net or hero == null:
+		return
+	match String(d.get("t", "")):
+		"st":
+			if int(d.get("r", net_round)) != net_round:
+				return
+			net_to = d
+			if not net_decided and over == "":
+				foe.hp = clampf(float(d.get("hp", 1.0)), 0.0, 1.0) * foe.max_hp
+				foe.hp = maxf(1.0, foe.hp)
+				foe.energy = float(d.get("en", foe.energy))
+		"act":
+			net_acts.append(d)
+		"round":
+			_net_round(int(d.get("r", 0)), String(d.get("loser", "")))
+
+## The server decided a round: "me" = my commander lost it, "you" = the other did.
+func _net_round(r: int, loser: String) -> void:
+	if r != net_round or net_decided or over != "":
+		return
+	net_decided = true
+	var mine := loser != "me"
+	net_wins[0 if mine else 1] += 1
+	var lose: Fighter3D = foe if mine else hero
+	var keep: Fighter3D = hero if mine else foe
+	# both fell at once on the two phones: the server's word stands
+	if not keep.alive():
+		keep.reset(keep.holder.position, keep.holder.rotation.y)
+		keep.hp = 1.0
+	lose.hold = false
+	lose.fall()
+	hero.guard = false
+	keep.win()
+	skill_hunt = false
+	ticks.clear()
+	Sfx.play("win" if mine else "lose")
+	say("ROUND WON" if mine else "ROUND LOST", 2.4)
+	if net_wins[0] < 2 and net_wins[1] < 2:
+		net_next = 3.2
+
+func _net_next_round() -> void:
+	net_round += 1
+	net_decided = false
+	net_to = {}
+	net_acts.clear()
+	for a in arrows:
+		a["node"].queue_free()
+	arrows.clear()
+	fx_was = {}
+	fx_fall = {}
+	ticks.clear()
+	_net_place()
+	foe.hold = true
+	say("ROUND %d" % net_round, 1.6)
+
+## The other commander follows his phone, and his moves are played here as they arrive.
+func _net_foe(dt: float) -> void:
+	hero_speed = lerpf(hero_speed, hero.holder.position.distance_to(_hero_was) / maxf(0.001, dt), minf(1.0, dt * 10.0))
+	_hero_was = hero.holder.position
+	if not foe.alive() or net_decided:
+		return
+	if not net_to.is_empty():
+		foe.guard = bool(net_to.get("g", false)) and foe.can_act()
+		if foe.can_act() and not foe.cheer:
+			var to := Vector3(float(net_to.get("x", 0.0)), 0, float(net_to.get("z", 0.0)))
+			var v := to - foe.holder.position
+			foe.holder.position = to if v.length() > 6.0 else foe.holder.position + v * (1.0 - exp(-dt * 12.0))
+			foe.holder.rotation.y = lerp_angle(foe.holder.rotation.y, float(net_to.get("ry", 0.0)), minf(1.0, dt * 12.0))
+			var mv := int(net_to.get("mv", 0))
+			if mv == 0 and v.length() < 0.25:
+				foe.play("guard" if foe.guard else "idle")
+			elif foe.guard and foe.anim != null and foe.anim.has_animation("guard"):
+				foe.play("guard")
+			elif mv == 2:
+				foe.play("run", 1.0 if foe.anim != null and foe.anim.has_animation("run") else 1.7)
+			else:
+				foe.play("walk", 1.15)
+	while not net_acts.is_empty():
+		_net_act(net_acts.pop_front())
+
+func _net_act(d: Dictionary) -> void:
+	var a := String(d.get("a", ""))
+	match a:
+		"strike", "heavy", "skill1", "move":
+			# his phone already paid for the move and found him free to make it
+			if foe.state in ["attack", "hurt"]:
+				foe.state = "free"
+				foe.busy = 0.0
+			foe.energy = Fighter3D.MAX_ENERGY
+			var sp: Dictionary = d.get("sp", {}) if typeof(d.get("sp")) == TYPE_DICTIONARY else {}
+			if not net_to.is_empty():
+				foe.holder.rotation.y = float(net_to.get("ry", foe.holder.rotation.y))
+			if foe.attack("skill1" if a == "move" else a, sp):
+				_used("e", a, sp)
+		"arrow":
+			var to: Array = d.get("to", [])
+			if to.size() == 3:
+				net_arrow = true
+				_loose(foe, Vector3(float(to[0]), float(to[1]), float(to[2])), bool(d.get("h", false)), float(d.get("dmg", 0.0)), float(d.get("side", 0.0)))
+				net_arrow = false
+		"jump":
+			var jd: Array = d.get("d", [0, 0])
+			foe.state = "free"
+			foe.busy = 0.0
+			foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"potion":
+			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
+			Sfx.play("potion_heal")
+			Fx3D.play(world, "heal", foe.holder.global_position, foe.forward())
+		"ult":
+			if has_ult(foe.id) and foe.alive():
+				foe.state = "free"
+				foe.busy = 0.0
+				_ult_cast(foe)
+
+## The server closed the match: two rounds won, or the other player left or gave up.
+func _on_net_end(d: Dictionary) -> void:
+	if not net or over != "" or hero == null:
+		return
+	var win := bool(d.get("win", false))
+	var reason := String(d.get("reason", ""))
+	over = "win" if win else "lose"
+	over_t = 0.0
+	net_next = -1.0
+	hero.guard = false
+	if reason != "ko":
+		var txt := {"left": "OPPONENT LEFT", "quit": "OPPONENT GAVE UP", "lost_connection": "CONNECTION LOST", "no_show": "OPPONENT DID NOT COME", "time": "TIME IS UP"}
+		say(String(txt.get(reason, "MATCH OVER")), 2.6)
+		if win and foe.alive():
+			foe.hold = false
+			foe.fall()
+			hero.win()
+	else:
+		say("VICTORY" if win else "DEFEATED", 2.6)
+
+## What the result page shows about the duel (the shape of the 2D duel's match_stats).
+func match_stats() -> Dictionary:
+	var out := stats.duplicate(true)
+	out["secs"] = fight_t
+	out["rounds"] = [net_wins[0], net_wins[1]]
+	for sd in ["p", "e"]:
+		var f: Fighter3D = hero if sd == "p" else foe
+		out[sd]["hp"] = maxi(0, int(round(f.hp)))
+		out[sd]["max"] = int(round(f.max_hp))
+		out[sd]["name"] = f.name()
+		out[sd]["cls"] = net_cls[0 if sd == "p" else 1]
+	return out
+
+var net_cls := ["knight", "knight"]   # the two players' classes, for the result page
+
+## dev (the two-copy Arena test): the commander walks up to the other and fights by himself.
+var net_auto := false
+var _auto_t := 0.0
+
+func _net_auto(dt: float) -> Vector3:
+	if _net_wait() or over != "" or not foe.alive():
+		return Vector3.ZERO
+	var d := foe.holder.position - hero.holder.position
+	d.y = 0.0
+	_auto_t -= dt
+	if hero.style == "bow":
+		if _auto_t <= 0.0 and hero.can_act():
+			_auto_t = 1.6
+			var want := atan2(-d.x, -d.z)
+			yaw = want
+			yaw_t = want
+			act("strike")
+		return Vector3.ZERO
+	if d.length() > 2.3:
+		return d.normalized()
+	if _auto_t <= 0.0 and hero.can_act():
+		_auto_t = randf_range(0.7, 1.3)
+		act("skill1" if hero.energy >= Fighter3D.SKILL_COST else ("heavy" if randf() < 0.3 else "strike"))
+	return Vector3.ZERO
+
+## Dev: `-- --battle3d saytest`: a picture of each of the duel's words (b3d_say_<name>.png).
+func demo_say() -> void:
+	ai_off = true
+	for w in hud.SAY_ART.keys():
+		banner = w
+		banner_t = 5.0
+		for i in 8:
+			await get_tree().process_frame
+		await _snap("say_" + String(hud.SAY_ART[w]), true)
+	get_tree().quit()
