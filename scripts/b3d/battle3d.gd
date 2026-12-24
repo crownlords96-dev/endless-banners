@@ -1996,6 +1996,16 @@ const NET_AHEAD := 0.3          # how long he keeps going his way with no news (
 const NET_WEAK := 1.5           # no news for this long: the screen says so
 const EMOTES := ["GOOD LUCK", "WELL PLAYED", "NICE HIT", "OOPS"]
 const EMOTE_T := 2.4
+## A commander's own animated stickers (Yahya's Gemini GIFs, Dec 24), by 3D
+## character id: assets/art/b3d/emoji/<id>/<name>.png, EMOJI_N frames in EMOJI_COLS
+## columns. A commander without a set says the four plain faces.
+const EMOJI := {
+	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
+}
+const EMOJI_N := 30
+const EMOJI_COLS := 6
+const EMOJI_FPS := 10.0
+const EMOJI_T := 3.0
 const EMOTE_WAIT := 3.0
 var net_clock := NET_ROUND_T
 var net_time_sent := 0
@@ -2003,16 +2013,30 @@ var net_vel := Vector3.ZERO
 var net_age := 0.0
 var emote_say := ["", ""]       # the words over my head, over his
 var emote_t := [0.0, 0.0]
+var emote_set := ["", ""]       # whose sticker set is showing ("" = the plain faces)
+var emote_id := [-1, -1]
+
+## What the SAY list offers: my commander's stickers, else the four plain lines.
+func emote_n() -> int:
+	return EMOJI[char_id].size() if EMOJI.has(char_id) else EMOTES.size()
 var emote_cd := 0.0
 
 ## Online: say one of the short lines; the other phone shows it over my commander.
 func emote(i: int) -> void:
-	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= EMOTES.size():
+	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= emote_n():
 		return
 	emote_cd = EMOTE_WAIT
-	emote_say[0] = EMOTES[i]
-	emote_t[0] = EMOTE_T
-	Online.send({"t": "emote", "id": i})
+	if EMOJI.has(char_id):
+		emote_set[0] = char_id
+		emote_id[0] = i
+		emote_say[0] = String(EMOJI[char_id][i]).to_upper()
+		emote_t[0] = EMOJI_T
+		Online.send({"t": "emote", "id": i, "set": char_id})
+	else:
+		emote_set[0] = ""
+		emote_say[0] = EMOTES[i]
+		emote_t[0] = EMOTE_T
+		Online.send({"t": "emote", "id": i})
 	Sfx.play("drop")
 
 var hero_speed := 0.0
@@ -2046,7 +2070,15 @@ func _on_net(d: Dictionary) -> void:
 			net_acts.append(d)
 		"emote":
 			var ei := int(d.get("id", -1))
-			if ei >= 0 and ei < EMOTES.size():
+			# the set's name comes from the other phone: only one this game knows
+			var es := String(d.get("set", ""))
+			if EMOJI.has(es) and ei >= 0 and ei < EMOJI[es].size():
+				emote_set[1] = es
+				emote_id[1] = ei
+				emote_say[1] = String(EMOJI[es][ei]).to_upper()
+				emote_t[1] = EMOJI_T
+			elif es == "" and ei >= 0 and ei < EMOTES.size():
+				emote_set[1] = ""
 				emote_say[1] = EMOTES[ei]
 				emote_t[1] = EMOTE_T
 		"round":

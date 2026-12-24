@@ -66,10 +66,26 @@ func _emote_btn() -> Rect2:
 
 func _emote_chip(i: int) -> Rect2:
 	var s := size.y / 540.0
-	var faces: bool = art.has("emotes")
-	var w := (62.0 if faces else 132.0) * s
-	var n: int = host.EMOTES.size()
+	var mine: bool = host.EMOJI.has(host.char_id)
+	var faces: bool = mine or art.has("emotes")
+	var w := (58.0 if mine else (62.0 if faces else 132.0)) * s
+	var n: int = host.emote_n()
 	return Rect2(size.x * 0.5 - (w + 8 * s) * n * 0.5 + (w + 8 * s) * i + 4 * s, 162 * s, w, w if faces else 34 * s)
+
+var emoji_tx := {}
+
+## One frame of a commander's animated sticker (time t since it began).
+func _sticker(who: String, i: int, t: float, r: Rect2, a := 1.0) -> void:
+	var k := "%s/%s" % [who, host.EMOJI[who][i]]
+	if not emoji_tx.has(k):
+		var ep := "res://assets/art/b3d/emoji/%s.png" % k
+		emoji_tx[k] = load(ep) if ResourceLoader.exists(ep) else null
+	var tx: Texture2D = emoji_tx[k]
+	if tx == null:
+		return
+	var f: int = int(t * host.EMOJI_FPS) % host.EMOJI_N
+	var cw: float = float(tx.get_width()) / host.EMOJI_COLS
+	draw_texture_rect_region(tx, r, Rect2(cw * (f % host.EMOJI_COLS), cw * (f / host.EMOJI_COLS), cw, cw), Color(1, 1, 1, a))
 
 ## One of the four faces out of the row picture.
 func _face(i: int, r: Rect2, a := 1.0) -> void:
@@ -164,7 +180,7 @@ func _down(id: int, p: Vector2) -> void:
 	if host.net and host.net_go:
 		if emote_open:
 			emote_open = false
-			for i in host.EMOTES.size():
+			for i in host.emote_n():
 				if _emote_chip(i).has_point(p):
 					host.emote(i)
 					return
@@ -527,8 +543,10 @@ func _draw() -> void:
 			else:
 				_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 * n_dim), 14)
 			if emote_open:
-				for n_i in host.EMOTES.size():
-					if art.has("emotes"):
+				for n_i in host.emote_n():
+					if host.EMOJI.has(host.char_id):
+						_sticker(host.char_id, n_i, Time.get_ticks_msec() / 1000.0 + n_i * 0.37, _emote_chip(n_i))
+					elif art.has("emotes"):
 						_face(n_i, _emote_chip(n_i))
 					else:
 						_plate(_emote_chip(n_i), host.EMOTES[n_i], Color(0.12, 0.07, 0.03, 0.82), 14)
@@ -545,7 +563,13 @@ func _draw() -> void:
 			var n_fs := int(15 * s)
 			var n_ww := font.get_string_size(host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, n_fs).x
 			var n_ei: int = host.EMOTES.find(host.emote_say[n_k])
-			if art.has("bubble") and art.has("emotes") and n_ei >= 0:
+			if host.emote_set[n_k] != "":
+				# the commander's own sticker: it is its own bubble, popping in over the head
+				var n_life: float = host.EMOJI_T - host.emote_t[n_k]
+				var n_sw := 96.0 * s * (1.0 + 0.25 * maxf(0.0, 1.0 - n_life / 0.18))
+				var n_sy := maxf((160 + 100 * (1 - n_k)) * s if absf(n_p.x - size.x * 0.5) < 190 * s else 0.0, n_p.y - (112 + 84 * n_k) * s)
+				_sticker(host.emote_set[n_k], host.emote_id[n_k], n_life, Rect2(n_p.x - n_sw * 0.5, n_sy + (96.0 * s - n_sw) * 0.5, n_sw, n_sw), n_a)
+			elif art.has("bubble") and art.has("emotes") and n_ei >= 0:
 				# Yahya's bubble with the face beside the words; its tail points at the head
 				var n_bh := 56.0 * s
 				var n_fw := 40.0 * s
