@@ -9912,7 +9912,10 @@ func _arena_duel_test3d(nm: String) -> void:
 	b3d.emote(0 if b3d.net_host else 1)
 	await get_tree().create_timer(1.2).timeout
 	print("ARENA3D %s said=%s heard=%s clock=%.0f" % [nm, b3d.emote_say[0], b3d.emote_say[1], b3d.net_clock])
+	b3d.hud.emote_open = true
+	await get_tree().process_frame
 	await _shot("duel3d_%s_say" % nm, true)
+	b3d.hud.emote_open = false
 	var shot2 := false
 	var shot3 := false
 	var w := 0
