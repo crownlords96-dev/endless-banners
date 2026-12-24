@@ -77,6 +77,15 @@ const SHEETS := {
 	# Saladin's ultimate
 	"saladin_ult_summon": {"t": 1.7, "size": 6.1, "shape": "wall", "base": true, "alpha": 0.62},
 	"saladin_ult_shield": {"t": 1.1, "size": 3.4, "shape": "stand", "base": true},
+	# ready films from the Brackeys VFX Bundle (CC0): grids of 6 x 5 pictures in
+	# assets/art/b3d/bits/. They play for the equipped moves (battle3d._move_fx).
+	"flip_explosion": {"t": 0.8, "size": 3.4, "shape": "stand", "base": true, "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_fire_ring": {"t": 0.9, "size": 5.0, "shape": "floor", "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_electric_ring": {"t": 0.8, "size": 5.0, "shape": "floor", "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_vortex": {"t": 0.9, "size": 5.0, "shape": "floor", "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_big_hit": {"t": 0.55, "size": 2.8, "shape": "burst", "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_lightstreaks": {"t": 0.8, "size": 3.6, "shape": "stand", "base": true, "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
+	"flip_star_explosion": {"t": 0.7, "size": 3.0, "shape": "stand", "base": true, "grid": [6, 5], "dir": "res://assets/art/b3d/bits/"},
 }
 
 ## Yahya (Dec 24): the Gemini pictures for the sword and for the fighter himself
@@ -93,7 +102,7 @@ static func has(nm: String) -> bool:
 
 static func _load(nm: String) -> Texture2D:
 	if not _tex.has(nm):
-		var p := DIR + nm + ".png"
+		var p := String(SHEETS.get(nm, {}).get("dir", DIR)) + nm + ".png"
 		_tex[nm] = load(p) if SHEETS.has(nm) and ResourceLoader.exists(p) else null
 	return _tex[nm]
 
@@ -120,6 +129,8 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 		return null
 	var d: Dictionary = SHEETS[nm]
 	var n := N
+	var grid: Array = d.get("grid", [N, 1])
+	n = int(grid[0]) * int(grid[1])
 	if shape == "":
 		shape = String(d.get("shape", "burst"))
 	var size := float(d["size"]) * scale
@@ -167,7 +178,8 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 	for b in bases:
 		var s := Sprite3D.new()
 		s.texture = tex
-		s.hframes = n
+		s.hframes = int(grid[0])
+		s.vframes = int(grid[1])
 		s.frame = maxi(0, frame)
 		s.flip_h = mirror
 		s.shaded = false
@@ -179,7 +191,10 @@ static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD,
 			s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 			s.modulate.a = float(d["alpha"])
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		s.pixel_size = size / float(tex.get_height())
+		s.pixel_size = size / (float(tex.get_height()) / float(grid[1]))
+		if d.has("grid"):
+			# soft glowing films: no hard cut-out edge
+			s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 		root.add_child(s)
 		s.basis = b
 		if shape == "ring":

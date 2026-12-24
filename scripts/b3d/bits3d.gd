@@ -66,7 +66,7 @@ static func _once(p: CPUParticles3D) -> void:
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.emitting = true
-	p.get_tree().create_timer(p.lifetime + 0.4).timeout.connect(p.queue_free)
+	p.create_tween().tween_callback(p.queue_free).set_delay(p.lifetime + 0.4)
 
 ## Sparks thrown off a blow at `at`, flying on along `dir`.
 static func sparks(into: Node3D, at: Vector3, dir: Vector3, col: Color, n := 12, speed := 5.0) -> void:
@@ -193,8 +193,12 @@ static func victory(into: Node3D, at: Vector3, col: Color) -> void:
 	p.scale_amount_min = 0.4
 	p.scale_amount_max = 1.1
 	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.4), col)
-	p.get_tree().create_timer(3.2).timeout.connect(func(): p.emitting = false)
-	p.get_tree().create_timer(5.2).timeout.connect(p.queue_free)
+	# a tween dies with its node, so nothing fires after the arena is closed
+	var tw := p.create_tween()
+	tw.tween_interval(3.2)
+	tw.tween_callback(func(): p.emitting = false)
+	tw.tween_interval(2.0)
+	tw.tween_callback(p.queue_free)
 
 ## Grey smoke drifting up off the one who lost.
 static func defeat(into: Node3D, at: Vector3) -> void:
@@ -215,8 +219,12 @@ static func defeat(into: Node3D, at: Vector3) -> void:
 	gc.add_point(Vector2(1, 1.4))
 	p.scale_amount_curve = gc
 	p.color_ramp = _fade(Color(0.35, 0.33, 0.36, 0.4), Color(0.25, 0.24, 0.27))
-	p.get_tree().create_timer(3.0).timeout.connect(func(): p.emitting = false)
-	p.get_tree().create_timer(5.6).timeout.connect(p.queue_free)
+	# a tween dies with its node, so nothing fires after the arena is closed
+	var tw := p.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_callback(func(): p.emitting = false)
+	tw.tween_interval(2.6)
+	tw.tween_callback(p.queue_free)
 
 ## A column of small lights rising round a fighter: `col` gold-blue when his
 ## skill is charged, green when he heals. A ring opens on the sand under him.
@@ -243,7 +251,7 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	p.one_shot = true
 	p.explosiveness = 0.35
 	p.emitting = true
-	p.get_tree().create_timer(p.lifetime + 0.4).timeout.connect(p.queue_free)
+	p.create_tween().tween_callback(p.queue_free).set_delay(p.lifetime + 0.4)
 	# small stars climb with the lights
 	var st := _make(into, at + Vector3(0, 0.2, 0), "star_06", true, 0.22, 0.22, true)
 	st.amount = n
@@ -264,7 +272,7 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	st.one_shot = true
 	st.explosiveness = 0.35
 	st.emitting = true
-	st.get_tree().create_timer(st.lifetime + 0.4).timeout.connect(st.queue_free)
+	st.create_tween().tween_callback(st.queue_free).set_delay(st.lifetime + 0.4)
 	# the ring lies flat on the sand and widens as it fades
 	var ring := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -282,3 +290,334 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	tw.tween_property(ring, "scale", Vector3.ONE * 3.0, 0.7)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.7)
 	tw.chain().tween_callback(ring.queue_free)
+
+## A thin line of light left in the air behind a flying arrow (a child of it).
+static func arrow_trail(arrow: Node3D, heavy: bool) -> void:
+	if arrow == null:
+		return
+	var p := CPUParticles3D.new()
+	p.mesh = _bit_mesh(0.07, 0.07, true)
+	p.material_override = _bit_mat("circle_05", true)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.local_coords = false
+	p.amount = 28 if heavy else 18
+	p.lifetime = 0.35
+	p.spread = 180.0
+	p.initial_velocity_min = 0.0
+	p.initial_velocity_max = 0.15
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.8 if heavy else 0.5
+	p.scale_amount_max = 1.5 if heavy else 0.9
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 1.0))
+	sc.add_point(Vector2(1, 0.1))
+	p.scale_amount_curve = sc
+	var col := Color(1.0, 0.6, 0.2) if heavy else Color(1.0, 0.93, 0.75)
+	p.color_ramp = _fade(col, col)
+	arrow.add_child(p)
+	p.position = Vector3(0, 0, 0.4)
+
+## A footprint pressed into the sand: it lies flat, turned the way he walks, and fades.
+static func footprint(into: Node3D, at: Vector3, fwd: Vector3) -> void:
+	if into == null:
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(0.2, 0.38)
+	q.orientation = PlaneMesh.FACE_Y
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m: StandardMaterial3D = _bit_mat("circle_05", false).duplicate()
+	m.albedo_color = Color(0.3, 0.2, 0.12, 0.5)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.global_position = Vector3(at.x, 0.025, at.z)
+	mi.rotation.y = atan2(fwd.x, fwd.z)
+	var tw := mi.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(m, "albedo_color:a", 0.0, 3.0)
+	tw.tween_callback(mi.queue_free)
+
+## A ring of force bursting off a guard: it stands facing the blow and widens.
+static func wave(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+	if into == null:
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m: StandardMaterial3D = _bit_mat("circle_02", true).duplicate()
+	m.albedo_color = col
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.global_position = at
+	var d := Vector3(dir.x, 0, dir.z)
+	if d.length() > 0.01:
+		mi.look_at(at + d, Vector3.UP)
+	mi.scale = Vector3.ONE * 0.5 * big
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * 2.6 * big, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.32)
+	tw.chain().tween_callback(mi.queue_free)
+
+## Feathers knocked loose where the eagle strikes: they burst out, then drift
+## down turning (a stand-in feather picture until Yahya draws his own).
+static func feathers(into: Node3D, at: Vector3, col: Color, n := 22) -> void:
+	if into == null:
+		return
+	var p := _make(into, at, "feather", false, 0.16, 0.34)
+	p.amount = n
+	p.lifetime = 2.4
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 4.0
+	p.damping_min = 2.0
+	p.damping_max = 3.5
+	p.gravity = Vector3(0.3, -1.6, 0)
+	p.angular_velocity_min = -220.0
+	p.angular_velocity_max = 220.0
+	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ROTATE_Y, true)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.4
+	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.25), col)
+	_once(p)
+
+# ---- equipped moves: solid shapes built in the arena (no picture cards) ----
+
+const EL_COL := {"lightning": Color(0.45, 0.78, 1.0), "fire": Color(1.0, 0.5, 0.12),
+	"ice": Color(0.62, 0.92, 1.0), "": Color(1.0, 0.82, 0.35)}
+const SHELL := "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never;\nuniform vec4 col : source_color = vec4(1.0);\nvoid fragment() {\n\tfloat f = pow(1.0 - abs(dot(NORMAL, VIEW)), 1.6);\n\tALBEDO = col.rgb;\n\tALPHA = col.a * (0.18 + f);\n}\n"
+static var _shell: Shader
+
+static func el_color(el: String) -> Color:
+	return EL_COL.get(el, EL_COL[""])
+
+static func _glow(col: Color, add := true) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = col
+	m.disable_fog = true
+	return m
+
+static func _show(into: Node3D, at: Vector3, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.global_position = at
+	return mi
+
+## A quick light that lights the sand and the fighters, then dies.
+static func flash(into: Node3D, at: Vector3, col: Color, power := 5.0, t := 0.35) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = power
+	l.omni_range = 9.0
+	into.add_child(l)
+	l.global_position = at
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, t)
+	tw.tween_callback(l.queue_free)
+
+## A solid ring lying on the sand that runs outward.
+static func ring(into: Node3D, at: Vector3, col: Color, to := 3.0, t := 0.45) -> void:
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.86
+	tm.outer_radius = 1.0
+	tm.rings = 28
+	tm.ring_segments = 6
+	var m := _glow(col.lerp(Color.WHITE, 0.25), false)
+	var mi := _show(into, at + Vector3(0, 0.08, 0), tm, m)
+	mi.scale = Vector3(0.25, 0.6, 0.25)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(to, 0.25, to), t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, t).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(mi.queue_free)
+
+## A round shell of light that swells and thins out (seen the same from any side).
+static func shell(into: Node3D, at: Vector3, col: Color, to := 2.2, t := 0.4) -> void:
+	if _shell == null:
+		_shell = Shader.new()
+		_shell.code = SHELL
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 14
+	sm.rings = 7
+	var m := ShaderMaterial.new()
+	m.shader = _shell
+	m.set_shader_parameter("col", col)
+	var mi := _show(into, at, sm, m)
+	mi.scale = Vector3.ONE * 0.2
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * to, t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(a: float): m.set_shader_parameter("col", Color(col.r, col.g, col.b, a)), 1.0, 0.0, t)
+	tw.chain().tween_callback(mi.queue_free)
+
+## One jagged bolt as a solid three-sided bar from `a` down to `b`.
+static func _bolt_mesh(a: Vector3, b: Vector3, kinks: int, wide: float, jag: float) -> ArrayMesh:
+	var pts: Array[Vector3] = [a]
+	for i in range(1, kinks):
+		var k := float(i) / float(kinks)
+		pts.append(a.lerp(b, k) + Vector3(randf_range(-jag, jag), 0, randf_range(-jag, jag)))
+	pts.append(b)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size() - 1:
+		var w0 := wide * (1.0 - 0.6 * float(i) / float(pts.size()))
+		var w1 := wide * (1.0 - 0.6 * float(i + 1) / float(pts.size()))
+		for s in 3:
+			var a0 := TAU * float(s) / 3.0
+			var a1 := TAU * float(s + 1) / 3.0
+			var p0 := pts[i] + Vector3(cos(a0), 0, sin(a0)) * w0
+			var p1 := pts[i] + Vector3(cos(a1), 0, sin(a1)) * w0
+			var q0 := pts[i + 1] + Vector3(cos(a0), 0, sin(a0)) * w1
+			var q1 := pts[i + 1] + Vector3(cos(a1), 0, sin(a1)) * w1
+			for v in [p0, q0, q1, p0, q1, p1]:
+				st.add_vertex(v)
+	return st.commit()
+
+## Lightning out of the sky onto one spot: a white-hot bar inside a coloured
+## one, two side forks, flickering twice before it burns out.
+static func bolt(into: Node3D, at: Vector3, col: Color, tall := 11.0) -> void:
+	if into == null:
+		return
+	var root := Node3D.new()
+	into.add_child(root)
+	root.global_position = at
+	var core := _glow(Color(1, 1, 1, 1))
+	var skin := _glow(Color(col.r * 0.55, col.g * 0.8, col.b, 0.8), false)
+	var parts: Array[MeshInstance3D] = []
+	for i in 4:
+		var mi := MeshInstance3D.new()
+		mi.material_override = core if i == 0 else skin
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		parts.append(mi)
+	var top := Vector3(randf_range(-1.6, 1.6), tall, randf_range(-1.6, 1.6))
+	var draw := func():
+		var mid := top.lerp(Vector3.ZERO, randf_range(0.35, 0.6))
+		parts[0].mesh = _bolt_mesh(top, Vector3.ZERO, 9, 0.07, 0.42)
+		parts[1].mesh = _bolt_mesh(top, Vector3.ZERO, 9, 0.24, 0.42)
+		for k in 2:
+			var end := mid + Vector3(randf_range(-2.4, 2.4), -randf_range(1.8, 3.4), randf_range(-2.4, 2.4))
+			parts[2 + k].mesh = _bolt_mesh(mid, end, 5, 0.11, 0.3)
+	draw.call()
+	var tw := root.create_tween()
+	tw.tween_interval(0.07)
+	tw.tween_callback(draw)
+	tw.tween_interval(0.07)
+	tw.tween_callback(draw)
+	tw.tween_interval(0.06)
+	tw.tween_property(skin, "albedo_color:a", 0.0, 0.16)
+	tw.parallel().tween_property(core, "albedo_color:a", 0.0, 0.16)
+	tw.tween_callback(root.queue_free)
+	flash(into, at + Vector3(0, 1.2, 0), col.lerp(Color.WHITE, 0.4), 7.0, 0.4)
+	ring(into, at, col, 3.2)
+	shell(into, at + Vector3(0, 0.3, 0), col, 1.7, 0.3)
+	sparks(into, at + Vector3(0, 0.3, 0), Vector3.UP, col.lerp(Color.WHITE, 0.5), 20, 7.0)
+	dirt(into, at, 12, 1.3)
+
+## Fire bursting up out of one spot: flames and smoke that stand in the arena.
+static func blaze(into: Node3D, at: Vector3, col: Color, big := 1.0) -> void:
+	if into == null:
+		return
+	var f := _make(into, at + Vector3(0, 0.2, 0), "fire_01", false, 1.3 * big, 1.3 * big, true)
+	f.amount = 30
+	f.lifetime = 0.7
+	f.direction = Vector3.UP
+	f.spread = 38.0
+	f.initial_velocity_min = 1.6 * big
+	f.initial_velocity_max = 4.6 * big
+	f.gravity = Vector3(0, 1.5, 0)
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	f.emission_sphere_radius = 0.5 * big
+	f.scale_amount_min = 0.6
+	f.scale_amount_max = 1.5
+	f.color_ramp = _fade(Color(1.0, 0.62, 0.1), Color(0.85, 0.12, 0.02))
+	_once(f)
+	var s := _make(into, at + Vector3(0, 0.6, 0), "smoke_04", false, 1.3 * big, 1.3 * big, true)
+	s.amount = 6
+	s.lifetime = 1.3
+	s.direction = Vector3.UP
+	s.spread = 30.0
+	s.initial_velocity_min = 1.2
+	s.initial_velocity_max = 2.6
+	s.gravity = Vector3(0, 0.8, 0)
+	s.color_ramp = _fade(Color(0.25, 0.2, 0.18, 0.55), Color(0.2, 0.2, 0.2))
+	_once(s)
+	flash(into, at + Vector3(0, 1.0, 0), col, 6.0, 0.5)
+	ring(into, at, col, 3.0 * big)
+	shell(into, at + Vector3(0, 0.5, 0), col, 2.0 * big, 0.35)
+	sparks(into, at + Vector3(0, 0.4, 0), Vector3.UP, Color(1.0, 0.8, 0.4), 16, 6.0)
+	dirt(into, at, 8, 1.0)
+
+## Ice breaking up out of the sand: a ring of solid crystals round one spot.
+static func spikes(into: Node3D, at: Vector3, col: Color, n := 8, big := 1.0) -> void:
+	if into == null:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(col.r, col.g, col.b, 0.86)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = col * 0.45
+	m.roughness = 0.25
+	for i in n + 1:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.bottom_radius = randf_range(0.16, 0.28) * big
+		c.height = (randf_range(1.0, 1.7) if i < n else 2.3) * big
+		c.radial_segments = 5
+		c.rings = 1
+		var a := TAU * float(i) / float(n)
+		var out := Vector3(cos(a), 0, sin(a)) * (0.95 * big if i < n else 0.0)
+		var mi := _show(into, at + out + Vector3(0, -c.height * 0.5, 0), c, m)
+		if i < n:
+			mi.rotation = Vector3(sin(a) * 0.45, randf() * TAU, -cos(a) * 0.45)
+		var up := mi.position + Vector3(0, c.height * 0.92, 0)
+		var down := mi.position
+		var tw := mi.create_tween()
+		tw.tween_interval(0.02 * i)
+		tw.tween_property(mi, "position", up, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw.tween_interval(0.55)
+		tw.tween_property(mi, "position", down, 0.3).set_ease(Tween.EASE_IN)
+		tw.tween_callback(mi.queue_free)
+	flash(into, at + Vector3(0, 1.0, 0), col, 4.0, 0.5)
+	ring(into, at, col, 2.8 * big)
+	sparks(into, at + Vector3(0, 0.5, 0), Vector3.UP, Color(0.9, 0.98, 1.0), 16, 5.0)
+
+## A plain burst of force (no element): shell, ring and sparks.
+static func burst(into: Node3D, at: Vector3, col: Color, big := 1.0, ground := true) -> void:
+	if into == null:
+		return
+	flash(into, at + Vector3(0, 0.6, 0), col, 5.0, 0.35)
+	shell(into, at, col, 1.6 * big, 0.3)
+	shell(into, at, col.lerp(Color.WHITE, 0.6), 0.9 * big, 0.22)
+	sparks(into, at, Vector3.UP, col.lerp(Color.WHITE, 0.4), 18, 6.5)
+	if ground:
+		ring(into, Vector3(at.x, 0, at.z), col, 2.8 * big)
+		dirt(into, Vector3(at.x, 0, at.z), 8, 1.0)
+
+## The effect of an equipped move, picked by what it is made of. `mode`:
+## "spot" lands on a place on the sand, "front" bursts ahead of the fighter.
+static func move_fx(into: Node3D, at: Vector3, el: String, mode: String) -> void:
+	var col := el_color(el)
+	if mode == "spot":
+		match el:
+			"lightning": bolt(into, at, col)
+			"fire": blaze(into, at, col, 1.15)
+			"ice": spikes(into, at, col, 8, 1.35)
+			_: burst(into, at + Vector3(0, 0.7, 0), col, 1.3)
+	else:
+		match el:
+			"lightning":
+				bolt(into, Vector3(at.x, 0, at.z), col, 7.0)
+			"fire": blaze(into, Vector3(at.x, 0, at.z), col, 0.8)
+			"ice": spikes(into, Vector3(at.x, 0, at.z), col, 5, 0.7)
+			_: burst(into, at, col, 1.0)

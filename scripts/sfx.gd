@@ -100,9 +100,11 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# Dec 19: potion drink (cork pop + gulps) and the heal shimmer, vidIQ sound library
 	"potion_heal",
 	# Dec 19: commander ultimates (scripts/ultimate.gd): summon rise, the big blow, the shield
-	"ult_rise", "ult_boom", "ult_shield"]
+	"ult_rise", "ult_boom", "ult_shield",
+	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
+	"crowd"]
 const BANK_VARS := 3
-const BANK_DB := {"fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0}
 ## sounds that never get a pitch change (voices would sound chipmunky)

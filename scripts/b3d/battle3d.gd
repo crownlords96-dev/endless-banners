@@ -55,6 +55,7 @@ const ULTS := {
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
+var win_k := 0.0   # the winner celebrates: the camera centres on him
 var ult_count := 0     # ultimates cast so far (dev checks)
 
 static func has_ult(id: String) -> bool:
@@ -162,6 +163,10 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
 	Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
 	shake = maxf(shake, 0.45)
+	crowd_cheer = 1.0
+	Sfx.play("crowd")
+	if ResourceLoader.exists(String(u.get("model", ""))):
+		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if victim.airborne():
 		_on_dodge(victim)
 		return
@@ -218,11 +223,17 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 		at = victim.holder.global_position if who != hero or not bow else _ground_under(aim_point())
 		r = 2.4
 		wait = 0.35
-	if fx != "":
-		match mode:
-			"front": Fx3D.play(world, fx, who.chest() + fwd * 1.3, fwd)
-			"round": Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd)
-			"spot": _later(wait * 0.5, func(): Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd))
+	# solid shapes built in the arena for the blow itself (never a picture card);
+	# only a move all round the fighter keeps its film, lying flat on the sand
+	var el := String(sp.get("el", ""))
+	match mode:
+		"front": Bits3D.move_fx(world, who.chest() + fwd * 1.5, el, "front")
+		"round":
+			fx = _move_fx(sp, mode, fx)
+			if fx != "":
+				Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd)
+			Bits3D.ring(world, at, Bits3D.el_color(el), 3.8, 0.55)
+		"spot": _later(wait * 0.5, func(): Bits3D.move_fx(world, at, el, "spot"))
 	for i in n:
 		ticks.append({"t": wait + 0.12 * i, "who": who, "dmg": dmg, "mode": mode, "at": at, "r": r,
 			"stun": float(sp.get("stun", 0.0)) if i == n - 1 else 0.0})
@@ -239,6 +250,16 @@ func _ground_under(p: Vector3) -> Vector3:
 		g = a + d * (a.y / -d.y)
 	var flat := Vector2(g.x, g.z).limit_length(WALK_R + 3.0)
 	return Vector3(flat.x, 0.0, flat.y)
+
+## The film an equipped move plays: a ready one from the Brackeys bundle, picked
+## by where the move lands and by its element (Yahya, Dec 24: these take the
+## place of the Gemini sheets). The old sheet plays only if the film is missing.
+func _move_fx(sp: Dictionary, mode: String, old: String) -> String:
+	var el := String(sp.get("el", ""))
+	var nm := ""
+	if mode == "round":
+		nm = {"fire": "flip_fire_ring", "lightning": "flip_electric_ring"}.get(el, "flip_vortex")
+	return nm if Fx3D.has(nm) else old
 
 func _later(sec: float, cb: Callable) -> void:
 	get_tree().create_timer(maxf(0.01, sec)).timeout.connect(cb)
@@ -301,6 +322,13 @@ const R_STICK := 62.0
 var vp: SubViewport
 var world: Node3D
 var swings := 0
+var crowd_mat: ShaderMaterial   # the people on the seats; its "cheer" makes them jump
+var crowd_cheer := 0.0
+var push := {}            # a fighter thrown back by a blow: Fighter3D -> {"v": metres a second, "t": seconds left}
+var flash := 0.0          # the screen whitens for a moment (the last blow); the hud draws it
+var slow_t := 0.0         # real seconds of slow motion left
+var feet_side := {}
+var sky_ring: MeshInstance3D
 var fx_was := {}
 var bits_over := false
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
@@ -382,6 +410,10 @@ func _build_arena() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.22
 	env.adjustment_contrast = 1.12
+	# warm desert haze: far walls and seats soften into the evening light
+	env.fog_enabled = true
+	env.fog_light_color = Color("#f2b98a")
+	env.fog_density = 0.007
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -467,7 +499,9 @@ func _build_wall_ring() -> void:
 		var b := gbox if is_gate else box
 		# every piece fills its slot along the ring; a gate keeps its own proportions
 		var kz := slot / b.size.z * 1.01
-		piece.scale = Vector3(kz, kz, kz) if is_gate else Vector3(k, k, kz)
+		# the gate's wall stands as tall as the wall beside it (Yahya, Dec 24)
+		var kg := WALL_H / b.size.y
+		piece.scale = Vector3(kg, kg, kz) if is_gate else Vector3(k, k, kz)
 		piece.rotation.y = atan2(-inw.z, inw.x)
 		piece.position = at - Vector3(0, b.position.y * piece.scale.y, 0)
 		world.add_child(piece)
@@ -485,6 +519,7 @@ func _build_wall_ring() -> void:
 			var inner := rs - depth * 0.5
 			var m := int(ceil(TAU * inner / (STANDS_W * 0.99)))
 			m += (4 - m % 4) % 4      # a whole block stands over each gate
+			var stand_xf: Array = []
 			for i in m:
 				var a := TAU * i / m
 				var at := Vector3(sin(a) * rs, 0, -cos(a) * rs)
@@ -494,7 +529,19 @@ func _build_wall_ring() -> void:
 				piece.rotation.y = atan2(at.x, at.z) + (PI if STANDS_FACE > 0.0 else 0.0)
 				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
 				world.add_child(piece)
+				stand_xf.append(piece.transform)
 			top = WALL_H * 0.82 + sb.size.y * ks
+			# the crowd: every spectator sits on a real step of a seats block (read
+			# off the model), so nobody hangs in the air between blocks or over a gate
+			var probe2: Node3D = ss.instantiate()
+			var kx := TAU * inner / m / sb.size.x * 1.02
+			var local: Array = Crowd3D.seats(probe2, 0.95 / kx, [0.25, 0.15, 0.05, -0.05, -0.15, -0.25].map(func(z): return sb.get_center().z + z * sb.size.z / 0.82 * STANDS_FACE), sb.position.y + sb.size.y * 0.7)
+			probe2.free()
+			var places: Array = []
+			for xf in stand_xf:
+				for q in local:
+					places.append(xf * q)
+			crowd_mat = Crowd3D.build(world, places)
 	# torches stand inside along the wall, towers rise between the gates, palms
 	# show over the stands from outside
 	var n8 := 8
@@ -510,6 +557,8 @@ func _build_wall_ring() -> void:
 	for i in 12:
 		var a := TAU * (i + 0.37) / 12
 		_prop(PALM_GLB, a, 40.0 + 3.0 * (i % 3), top + 7.0 + 2.0 * (i % 2), 0.0)
+		if world.get_child_count() > 0 and ResourceLoader.exists(PALM_GLB):
+			_sway(world.get_child(world.get_child_count() - 1), float(i))
 	if ResourceLoader.exists(SKY_ART):
 		# Yahya's sky all round: it runs once and mirrors back, so the ring closes
 		var tex: Texture2D = load(SKY_ART)
@@ -540,9 +589,52 @@ func _build_wall_ring() -> void:
 		sky.material_override = sm
 		sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(sky)
+		sky_ring = sky
 		for c in world.get_children():
 			if c is WorldEnvironment:
 				c.environment.background_color = SKY_TOP
+
+## A palm moves in the wind: its top leans to and fro, its foot stays put. The
+## model keeps its own picture; only where its points stand changes.
+const SWAY := "
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform float phase = 0.0;
+uniform float base_y = 0.0;
+uniform float tall = 1.0;
+void vertex() {
+	float k = clamp((VERTEX.y - base_y) / tall, 0.0, 1.0);
+	k = k * k;
+	VERTEX.x += sin(TIME * 0.9 + phase) * 0.035 * tall * k;
+	VERTEX.z += cos(TIME * 0.7 + phase * 1.7) * 0.025 * tall * k;
+}
+void fragment() {
+	vec4 c = texture(tex, UV);
+	ALBEDO = c.rgb;
+	ROUGHNESS = 1.0;
+}
+"
+static var _sway_sh: Shader
+
+func _sway(piece: Node, phase: float) -> void:
+	if piece == null:
+		return
+	if _sway_sh == null:
+		_sway_sh = Shader.new()
+		_sway_sh.code = SWAY
+	for mi in piece.find_children("*", "MeshInstance3D", true, false):
+		var bb: AABB = mi.mesh.get_aabb()
+		for si in mi.mesh.get_surface_count():
+			var old: Material = mi.get_active_material(si)
+			if not (old is BaseMaterial3D) or (old as BaseMaterial3D).albedo_texture == null:
+				continue
+			var m := ShaderMaterial.new()
+			m.shader = _sway_sh
+			m.set_shader_parameter("tex", (old as BaseMaterial3D).albedo_texture)
+			m.set_shader_parameter("phase", phase)
+			m.set_shader_parameter("base_y", bb.position.y)
+			m.set_shader_parameter("tall", maxf(0.01, bb.size.y))
+			mi.set_surface_override_material(si, m)
 
 ## One piece of the arena's furniture standing on the sand: at angle a round the
 ## centre, rad metres out, tall metres high, turned to look at the centre.
@@ -677,7 +769,38 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
+## The blow that ends it: the screen flashes and time drags for a moment.
+func _last_blow() -> void:
+	flash = 1.0
+	if net:
+		return   # two phones must keep the same clock
+	slow_t = 0.55
+	Engine.time_scale = 0.28
+
 func _fx_tick(dt: float) -> void:
+	var real := dt / maxf(Engine.time_scale, 0.01)
+	flash = maxf(0.0, flash - real * 2.2)
+	if slow_t > 0.0:
+		slow_t -= real
+		if slow_t <= 0.0:
+			Engine.time_scale = 1.0
+	for f in push.keys():
+		var pd: Dictionary = push[f]
+		pd["t"] = float(pd["t"]) - dt
+		var np: Vector3 = f.holder.position + pd["v"] * dt
+		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
+		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
+		if randf() < dt * 30.0:
+			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
+		if float(pd["t"]) <= 0.0:
+			push.erase(f)
+	# the clouds drift round, and the crowd settles after each cheer (it stays
+	# on its feet once the duel is over)
+	if sky_ring != null:
+		sky_ring.rotation.y += dt * 0.006
+	crowd_cheer = maxf(1.0 if over != "" else 0.0, crowd_cheer - dt * 0.55)
+	if crowd_mat != null:
+		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
 		bits_over = false
 	for f in [hero, foe]:
@@ -705,6 +828,10 @@ func _fx_tick(dt: float) -> void:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
 			Sfx.play("step")
+			# each step leaves its print, left then right
+			feet_side[key] = -float(feet_side.get(key, 1.0))
+			var fw: Vector3 = f.forward()
+			Bits3D.footprint(world, f.holder.global_position + fw.cross(Vector3.UP) * 0.17 * float(feet_side[key]), fw)
 		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
 		var up: bool = f.airborne()
 		if up and not was.get("air", false):
@@ -724,6 +851,8 @@ func _fx_tick(dt: float) -> void:
 				Bits3D.defeat(world, Vector3(b.x, 0.0, b.z))
 		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
 	if over != "":
+		if not bits_over:
+			Sfx.play("crowd")
 		bits_over = true
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
@@ -770,6 +899,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
 		# steel on steel: sparks spring back off the guard
 		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
+		if from.style != "bow":
+			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
@@ -782,6 +913,13 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
+			crowd_cheer = 1.0
+			Sfx.play("crowd")
+		# a heavy blow or a skill throws him back, his heels ploughing the sand
+		if (big or not from.spec.is_empty()) and from.style != "bow" and (not net or victim == hero):
+			push[victim] = {"v": -dir * 6.5, "t": 0.26}
+		if victim.hp <= 0.0:
+			_last_blow()
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
@@ -959,6 +1097,7 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	var node := _arrow_mesh(heavy)
 	world.add_child(node)
 	node.global_position = from
+	Bits3D.arrow_trail(node, heavy)
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0, "dmg": dmg})
 	Sfx.play("bow")
 
@@ -1040,6 +1179,11 @@ func _arrows(dt: float) -> void:
 		# into the sand or the wall: it stays there for a moment
 		if p1.y <= 0.02 or Vector2(p1.x, p1.z).length() > ARENA_R - 0.3:
 			a["stuck"] = true
+			for c in node.get_children():
+				if c is CPUParticles3D:
+					c.emitting = false
+			if p1.y <= 0.02:
+				Bits3D.dirt(world, Vector3(p1.x, 0.0, p1.z), 5, 0.5)
 			a["life"] = minf(a["life"], 1.5)
 		keep.append(a)
 	arrows = keep
@@ -1140,13 +1284,29 @@ func _process(dt: float) -> void:
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
-		if linked and not fin_sent and over_t > 2.6:
+		if over == "win" and hero.cheer:
+			# the camera comes round to his face while he celebrates
+			var hf := hero.forward()
+			yaw_t = lerp_angle(yaw_t, atan2(hf.x, hf.z), 1.0 - exp(-dt * 2.2))
+			yaw = yaw_t + wrapf(yaw - yaw_t, -PI, PI)
+		if linked and not fin_sent and over_t > _end_wait():
 			fin_sent = true
 			finished.emit(over == "win")
 	pot_cd = maxf(0.0, pot_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
+
+## How long the arena stays after the end: the winner's whole win move plays
+## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
+func _end_wait() -> float:
+	if over != "win" or not hero.cheer or hero.anim == null:
+		return 2.6
+	var s := hero.slot("victory")
+	if s == "" or not hero.anim.has_animation(s):
+		return 2.6
+	var sp := maxf(0.2, Char3D.speed_of(hero.holder, s))
+	return clampf(hero.anim.get_animation(s).length / sp + 0.5, 2.6, 8.0)
 
 func _place_cam(k: float) -> void:
 	# The camera is rigid to a smoothed pivot: it stands and looks from the same
@@ -1158,7 +1318,10 @@ func _place_cam(k: float) -> void:
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
 	var side := lerpf(CAM_OFF.x, AIM_SIDE, ak)   # further over the shoulder, so he does not hide the target
 	# his ultimate rises: the camera steps back to take the whole of it in
-	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else 0.0, get_process_delta_time() * 2.6)
+	var cheering: bool = over == "win" and hero.cheer
+	win_k = move_toward(win_k, 1.0 if cheering else 0.0, get_process_delta_time() * 1.2)
+	side = lerpf(side, 0.0, smoothstep(0.0, 1.0, win_k))
+	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else (0.42 if cheering else 0.0), get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
 	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
@@ -1211,6 +1374,7 @@ func aim_turn(v: Vector2, dt: float) -> void:
 	pitch_t = clampf(pitch_t + w.y * AIM_TURN.y * dt, -0.15, 0.7)
 
 func close() -> void:
+	Engine.time_scale = 1.0
 	closed.emit()
 	queue_free()
 
@@ -1961,4 +2125,37 @@ func demo_rise() -> void:
 	Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	await get_tree().create_timer(0.6).timeout
 	await _snap("rise", true)
+	get_tree().quit()
+
+## Dev: each element's move effect landing on the opponent, shot from two sides.
+func demo_movefx() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	foe.holder.position = Vector3(0, 0, -3.5)
+	hero.holder.position = Vector3(0, 0, 1.0)
+	for view in [["", Vector3.ZERO], ["_side", Vector3(7.5, 2.6, -3.0)]]:
+		dev_cam = view[1]
+		dev_look = Vector3(0, 2.2, -3.5) if view[0] != "" else Vector3.ZERO
+		for el in ["lightning", "fire", "ice", ""]:
+			await get_tree().create_timer(0.9).timeout
+			Bits3D.move_fx(world, foe.holder.global_position, el, "spot")
+			await get_tree().create_timer(0.28 if el == "fire" else 0.1).timeout
+			await _snap("movefx_%s%s" % [el if el != "" else "plain", view[0]], true)
+			if el == "ice":
+				await get_tree().create_timer(0.25).timeout
+				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: the seats seen from high over the sand, to check where the crowd sits.
+func demo_crowd() -> void:
+	ai_off = true
+	await get_tree().create_timer(0.8).timeout
+	var i := 0
+	for v in [[Vector3(0, 9.0, 6.0), Vector3(0, 6.0, -24.0)], [Vector3(-6.0, 12.0, 0.0), Vector3(22.0, 5.0, 18.0)], [Vector3(0, 30.0, 0.1), Vector3(0, 0, 0)]]:
+		dev_cam = v[0]
+		dev_look = v[1]
+		crowd_cheer = 1.0 if i == 1 else 0.0
+		await get_tree().create_timer(0.3).timeout
+		await _snap("crowd_%d" % i, true)
+		i += 1
 	get_tree().quit()
