@@ -55,6 +55,7 @@ const ULTS := {
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
+var win_k := 0.0   # the winner celebrates: the camera centres on him
 var ult_count := 0     # ultimates cast so far (dev checks)
 
 static func has_ult(id: String) -> bool:
@@ -1140,13 +1141,29 @@ func _process(dt: float) -> void:
 		Sfx.play("win" if over == "win" else "lose")
 	if over != "":
 		over_t += dt
-		if linked and not fin_sent and over_t > 2.6:
+		if over == "win" and hero.cheer:
+			# the camera comes round to his face while he celebrates
+			var hf := hero.forward()
+			yaw_t = lerp_angle(yaw_t, atan2(hf.x, hf.z), 1.0 - exp(-dt * 2.2))
+			yaw = yaw_t + wrapf(yaw - yaw_t, -PI, PI)
+		if linked and not fin_sent and over_t > _end_wait():
 			fin_sent = true
 			finished.emit(over == "win")
 	pot_cd = maxf(0.0, pot_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
+
+## How long the arena stays after the end: the winner's whole win move plays
+## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
+func _end_wait() -> float:
+	if over != "win" or not hero.cheer or hero.anim == null:
+		return 2.6
+	var s := hero.slot("victory")
+	if s == "" or not hero.anim.has_animation(s):
+		return 2.6
+	var sp := maxf(0.2, Char3D.speed_of(hero.holder, s))
+	return clampf(hero.anim.get_animation(s).length / sp + 0.5, 2.6, 8.0)
 
 func _place_cam(k: float) -> void:
 	# The camera is rigid to a smoothed pivot: it stands and looks from the same
@@ -1158,7 +1175,10 @@ func _place_cam(k: float) -> void:
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
 	var side := lerpf(CAM_OFF.x, AIM_SIDE, ak)   # further over the shoulder, so he does not hide the target
 	# his ultimate rises: the camera steps back to take the whole of it in
-	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else 0.0, get_process_delta_time() * 2.6)
+	var cheering: bool = over == "win" and hero.cheer
+	win_k = move_toward(win_k, 1.0 if cheering else 0.0, get_process_delta_time() * 1.2)
+	side = lerpf(side, 0.0, smoothstep(0.0, 1.0, win_k))
+	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else (0.42 if cheering else 0.0), get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
 	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
