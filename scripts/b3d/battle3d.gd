@@ -1911,8 +1911,20 @@ func _net_tick(dt: float) -> void:
 	banner_t = maxf(0.0, banner_t - dt)
 	if over != "":
 		return
+	emote_cd = maxf(0.0, emote_cd - dt)
+	for i in 2:
+		emote_t[i] = maxf(0.0, emote_t[i] - dt)
 	if net_go and not net_decided:
 		fight_t += dt
+		net_clock = maxf(0.0, net_clock - dt)
+		# the clock ran out: the host's phone gives the round to whoever has more life left
+		if net_clock <= 0.0 and net_time_sent != net_round:
+			net_time_sent = net_round
+			say("TIME IS UP", 2.0)
+			if net_host:
+				var mine := hero.hp / maxf(1.0, hero.max_hp)
+				var his := foe.hp / maxf(1.0, foe.max_hp)
+				Online.send_ko("me" if mine < his else "you", net_round)
 	if net_go:
 		var hp := hero.holder.position
 		Online.send_state({"x": snappedf(hp.x, 0.01), "z": snappedf(hp.z, 0.01), "ry": snappedf(hero.holder.rotation.y, 0.01),
@@ -1927,6 +1939,32 @@ func _net_tick(dt: float) -> void:
 		if net_next <= 0.0:
 			_net_next_round()
 
+## Stage 2 (Dec 24): the round's clock, the other commander's glide between two
+## of his messages, and a few words the players can say to each other.
+const NET_ROUND_T := 60.0
+const NET_AHEAD := 0.3          # how long he keeps going his way with no news (s)
+const NET_WEAK := 1.5           # no news for this long: the screen says so
+const EMOTES := ["GOOD LUCK", "WELL PLAYED", "NICE HIT", "OOPS"]
+const EMOTE_T := 2.4
+const EMOTE_WAIT := 3.0
+var net_clock := NET_ROUND_T
+var net_time_sent := 0
+var net_vel := Vector3.ZERO
+var net_age := 0.0
+var emote_say := ["", ""]       # the words over my head, over his
+var emote_t := [0.0, 0.0]
+var emote_cd := 0.0
+
+## Online: say one of the short lines; the other phone shows it over my commander.
+func emote(i: int) -> void:
+	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= EMOTES.size():
+		return
+	emote_cd = EMOTE_WAIT
+	emote_say[0] = EMOTES[i]
+	emote_t[0] = EMOTE_T
+	Online.send({"t": "emote", "id": i})
+	Sfx.play("drop")
+
 var hero_speed := 0.0
 var _hero_was := Vector3.ZERO
 
@@ -1937,6 +1975,15 @@ func _on_net(d: Dictionary) -> void:
 		"st":
 			if int(d.get("r", net_round)) != net_round:
 				return
+			# where he is heading, from his last two places: he keeps gliding that
+			# way until the next message comes, so a slow line does not make him jerk
+			var np := Vector3(float(d.get("x", 0.0)), 0, float(d.get("z", 0.0)))
+			if not net_to.is_empty() and net_age > 0.001 and net_age < 0.5:
+				var op := Vector3(float(net_to.get("x", 0.0)), 0, float(net_to.get("z", 0.0)))
+				net_vel = ((np - op) / net_age).limit_length(SPEED * 1.8)
+			else:
+				net_vel = Vector3.ZERO
+			net_age = 0.0
 			net_to = d
 			if not net_decided and over == "":
 				foe.hp = clampf(float(d.get("hp", 1.0)), 0.0, 1.0) * foe.max_hp
@@ -1944,6 +1991,11 @@ func _on_net(d: Dictionary) -> void:
 				foe.energy = float(d.get("en", foe.energy))
 		"act":
 			net_acts.append(d)
+		"emote":
+			var ei := int(d.get("id", -1))
+			if ei >= 0 and ei < EMOTES.size():
+				emote_say[1] = EMOTES[ei]
+				emote_t[1] = EMOTE_T
 		"round":
 			_net_round(int(d.get("r", 0)), String(d.get("loser", "")))
 
@@ -1974,6 +2026,9 @@ func _net_round(r: int, loser: String) -> void:
 func _net_next_round() -> void:
 	net_round += 1
 	net_decided = false
+	net_clock = NET_ROUND_T
+	net_vel = Vector3.ZERO
+	net_age = 0.0
 	net_to = {}
 	net_acts.clear()
 	for a in arrows:
@@ -1993,9 +2048,14 @@ func _net_foe(dt: float) -> void:
 	if not foe.alive() or net_decided:
 		return
 	if not net_to.is_empty():
+		net_age += dt
 		foe.guard = bool(net_to.get("g", false)) and foe.can_act()
 		if foe.can_act() and not foe.cheer:
 			var to := Vector3(float(net_to.get("x", 0.0)), 0, float(net_to.get("z", 0.0)))
+			if int(net_to.get("mv", 0)) != 0:
+				to += net_vel * minf(net_age, NET_AHEAD)
+				if to.length() > WALK_R:
+					to = to.normalized() * WALK_R
 			var v := to - foe.holder.position
 			foe.holder.position = to if v.length() > 6.0 else foe.holder.position + v * (1.0 - exp(-dt * 12.0))
 			foe.holder.rotation.y = lerp_angle(foe.holder.rotation.y, float(net_to.get("ry", 0.0)), minf(1.0, dt * 12.0))
