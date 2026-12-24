@@ -223,12 +223,17 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 		at = victim.holder.global_position if who != hero or not bow else _ground_under(aim_point())
 		r = 2.4
 		wait = 0.35
-	fx = _move_fx(sp, mode, fx)
-	if fx != "":
-		match mode:
-			"front": Fx3D.play(world, fx, who.chest() + fwd * 1.3, fwd)
-			"round": Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd)
-			"spot": _later(wait * 0.5, func(): Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd))
+	# solid shapes built in the arena for the blow itself (never a picture card);
+	# only a move all round the fighter keeps its film, lying flat on the sand
+	var el := String(sp.get("el", ""))
+	match mode:
+		"front": Bits3D.move_fx(world, who.chest() + fwd * 1.5, el, "front")
+		"round":
+			fx = _move_fx(sp, mode, fx)
+			if fx != "":
+				Fx3D.play(world, fx, at + Vector3(0, 0.05, 0), fwd)
+			Bits3D.ring(world, at, Bits3D.el_color(el), 3.8, 0.55)
+		"spot": _later(wait * 0.5, func(): Bits3D.move_fx(world, at, el, "spot"))
 	for i in n:
 		ticks.append({"t": wait + 0.12 * i, "who": who, "dmg": dmg, "mode": mode, "at": at, "r": r,
 			"stun": float(sp.get("stun", 0.0)) if i == n - 1 else 0.0})
@@ -252,10 +257,8 @@ func _ground_under(p: Vector3) -> Vector3:
 func _move_fx(sp: Dictionary, mode: String, old: String) -> String:
 	var el := String(sp.get("el", ""))
 	var nm := ""
-	match mode:
-		"round": nm = {"fire": "flip_fire_ring", "lightning": "flip_electric_ring"}.get(el, "flip_vortex")
-		"spot": nm = {"fire": "flip_explosion", "lightning": "flip_lightstreaks"}.get(el, "flip_star_explosion")
-		_: nm = "flip_explosion" if el == "fire" else "flip_big_hit"
+	if mode == "round":
+		nm = {"fire": "flip_fire_ring", "lightning": "flip_electric_ring"}.get(el, "flip_vortex")
 	return nm if Fx3D.has(nm) else old
 
 func _later(sec: float, cb: Callable) -> void:
@@ -2122,6 +2125,25 @@ func demo_rise() -> void:
 	Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	await get_tree().create_timer(0.6).timeout
 	await _snap("rise", true)
+	get_tree().quit()
+
+## Dev: each element's move effect landing on the opponent, shot from two sides.
+func demo_movefx() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	foe.holder.position = Vector3(0, 0, -3.5)
+	hero.holder.position = Vector3(0, 0, 1.0)
+	for view in [["", Vector3.ZERO], ["_side", Vector3(7.5, 2.6, -3.0)]]:
+		dev_cam = view[1]
+		dev_look = Vector3(0, 2.2, -3.5) if view[0] != "" else Vector3.ZERO
+		for el in ["lightning", "fire", "ice", ""]:
+			await get_tree().create_timer(0.9).timeout
+			Bits3D.move_fx(world, foe.holder.global_position, el, "spot")
+			await get_tree().create_timer(0.28 if el == "fire" else 0.1).timeout
+			await _snap("movefx_%s%s" % [el if el != "" else "plain", view[0]], true)
+			if el == "ice":
+				await get_tree().create_timer(0.25).timeout
+				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
 ## Dev: the seats seen from high over the sand, to check where the crowd sits.
