@@ -79,6 +79,11 @@ const SHEETS := {
 	"saladin_ult_shield": {"t": 1.1, "size": 3.4, "shape": "stand", "base": true},
 }
 
+## Yahya (Dec 24): the Gemini pictures for the sword and for the fighter himself
+## are out of the battle; live trails and flying bits took their place. Their
+## art stays in the game files, so a name taken off this list plays again.
+const OFF := ["slash", "heavy_slash", "hit", "block", "clash", "skill_ready", "step_dust", "land_dust", "death_dust", "stun", "heal"]
+
 static var _tex := {}
 static var slow := 1.0     # dev: play every film this many times slower
 static var count := 0      # effects played so far (dev checks)
@@ -108,6 +113,8 @@ static func _load(nm: String) -> Texture2D:
 const RING_N := 6
 
 static func play(into: Node3D, nm: String, at: Vector3, face := Vector3.FORWARD, shape := "", roll := 0.0, scale := 1.0, frame := -1, hold := 0.0) -> Node3D:
+	if nm in OFF:
+		return null
 	var tex := _load(nm)
 	if tex == null or into == null:
 		return null

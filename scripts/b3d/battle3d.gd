@@ -667,9 +667,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 	swings += 1
 	var fwd := who.forward()
 	if move.begins_with("skill"):
-		# his class move: the water crescents of the infantry fly out ahead of him
-		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
-		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
+		# the plain class move draws no picture of its own any more
 		return
 	# a blade with a live trail of its own needs no painted arc in front of him
 	if who.holder.has_meta("trails"):
