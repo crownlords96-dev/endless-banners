@@ -302,6 +302,9 @@ const R_STICK := 62.0
 var vp: SubViewport
 var world: Node3D
 var swings := 0
+var crowd_mat: ShaderMaterial   # the people on the seats; its "cheer" makes them jump
+var crowd_cheer := 0.0
+var sky_ring: MeshInstance3D
 var fx_was := {}
 var bits_over := false
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
@@ -383,6 +386,10 @@ func _build_arena() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.22
 	env.adjustment_contrast = 1.12
+	# warm desert haze: far walls and seats soften into the evening light
+	env.fog_enabled = true
+	env.fog_light_color = Color("#f2b98a")
+	env.fog_density = 0.007
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -496,6 +503,14 @@ func _build_wall_ring() -> void:
 				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
 				world.add_child(piece)
 			top = WALL_H * 0.82 + sb.size.y * ks
+			# the crowd sits on the six steps of the seats (measured off the model:
+			# the front step 0.25 of its depth forward and 0.20 below its middle, each
+			# next one 0.10 back and 0.04 up)
+			var rows: Array = []
+			var mid_y := WALL_H * 0.82 - sb.position.y * ks
+			for i in 6:
+				rows.append({"r": rs - (0.25 - 0.1 * i) * ks, "y": mid_y + (-0.20 + 0.04 * i) * ks})
+			crowd_mat = Crowd3D.build(world, rows)
 	# torches stand inside along the wall, towers rise between the gates, palms
 	# show over the stands from outside
 	var n8 := 8
@@ -541,6 +556,7 @@ func _build_wall_ring() -> void:
 		sky.material_override = sm
 		sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(sky)
+		sky_ring = sky
 		for c in world.get_children():
 			if c is WorldEnvironment:
 				c.environment.background_color = SKY_TOP
@@ -679,6 +695,13 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 func _fx_tick(dt: float) -> void:
+	# the clouds drift round, and the crowd settles after each cheer (it stays
+	# on its feet once the duel is over)
+	if sky_ring != null:
+		sky_ring.rotation.y += dt * 0.006
+	crowd_cheer = maxf(1.0 if over != "" else 0.0, crowd_cheer - dt * 0.55)
+	if crowd_mat != null:
+		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
 		bits_over = false
 	for f in [hero, foe]:
@@ -783,6 +806,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
+			crowd_cheer = 1.0
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
