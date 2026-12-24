@@ -96,7 +96,7 @@ func _ult_cast(f: Fighter3D) -> void:
 			var fly := bird.create_tween()
 			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
 			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
+	Bits3D.rise(world, at, Color(1.0, 0.8, 0.3), 34, 1.3)
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
 		if f.alive() and Fx3D.has(String(u["shield"])):
@@ -194,7 +194,7 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 	Sfx.play(snd)
 	if float(sp.get("heal", 0.0)) > 0.0:
 		who.hp = minf(who.max_hp, who.hp + who.max_hp * float(sp["heal"]))
-		Fx3D.play(world, "heal", who.holder.global_position, fwd)
+		Bits3D.rise(world, who.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	if bow and kind in ["beam", "fan"]:
 		# arrows that carry the move: one great arrow, or a fan of them
 		var target := aim_point() if who == hero else victim.chest()
@@ -281,7 +281,7 @@ func drink() -> void:
 	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL)
 	hero.hp += h
 	Sfx.play("potion_heal")
-	Fx3D.play(world, "heal", hero.holder.global_position, hero.forward())
+	Bits3D.rise(world, hero.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	hud.pops.append({"t": 0.0, "num": "+%d" % int(round(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
 	potion_used.emit()
 	stats["p"]["potions"] = int(stats["p"]["potions"]) + 1
@@ -302,6 +302,7 @@ var vp: SubViewport
 var world: Node3D
 var swings := 0
 var fx_was := {}
+var bits_over := false
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
 var demo_mv := 0
 var dev_look := Vector3.INF
@@ -424,6 +425,7 @@ const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or
 const GATE_GLB := "res://assets/3d/arena/arena_gate.glb"
 const STANDS_GLB := "res://assets/3d/arena/arena_stands.glb"
 const STANDS_W := 13.0     # metres wide, one block of seats
+const TORCH_FIRE_Y := 1.82
 const TORCH_GLB := "res://assets/3d/arena/arena_torch.glb"
 const TOWER_GLB := "res://assets/3d/arena/arena_tower.glb"
 const PALM_GLB := "res://assets/3d/arena/arena_palm.glb"
@@ -499,6 +501,9 @@ func _build_wall_ring() -> void:
 	for i in n8:
 		var a := TAU * (i + 0.5) / n8
 		_prop(TORCH_GLB, a, ARENA_R - 0.55, 1.9, 0.0)
+		if ResourceLoader.exists(TORCH_GLB):
+			Bits3D.torch(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)))
+	Bits3D.air(world, WALK_R)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4
 		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
@@ -606,6 +611,8 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	SwordTrail3D.setup(hero)
+	SwordTrail3D.setup(foe)
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -660,9 +667,10 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 	swings += 1
 	var fwd := who.forward()
 	if move.begins_with("skill"):
-		# his class move: the water crescents of the infantry fly out ahead of him
-		var cls_fx := "inf_crescent_tide" if Fx3D.has("inf_crescent_tide") else "heavy_slash"
-		Fx3D.play(world, cls_fx, who.chest() + fwd * 1.3, fwd, "blade", deg_to_rad(20.0 if swings % 2 == 0 else -20.0))
+		# the plain class move draws no picture of its own any more
+		return
+	# a blade with a live trail of its own needs no painted arc in front of him
+	if who.holder.has_meta("trails"):
 		return
 	var big := not move.begins_with("strike")
 	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
@@ -670,11 +678,13 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 func _fx_tick(dt: float) -> void:
+	if over == "":
+		bits_over = false
 	for f in [hero, foe]:
 		var key := "hero" if f == hero else "foe"
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
 		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
-			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+			Bits3D.rise(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
 			if f == hero:
 				Sfx.play("power")
 		if was["alive"] and not f.alive():
@@ -687,6 +697,7 @@ func _fx_tick(dt: float) -> void:
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
@@ -700,9 +711,20 @@ func _fx_tick(dt: float) -> void:
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
+			Bits3D.dirt(world, f.holder.global_position, 8, 0.7)
 			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
 			Sfx.play("drop")
+		if over != "" and not bits_over:
+			# the end: stars rise round the winner, smoke drifts off the loser
+			var won: bool = (over == "win") == (f == hero)
+			if won:
+				Bits3D.victory(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(1.0, 0.82, 0.35)))
+			else:
+				var b := _body_at(f)
+				Bits3D.defeat(world, Vector3(b.x, 0.0, b.z))
 		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
+	if over != "":
+		bits_over = true
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
 func _body_at(f: Fighter3D) -> Vector3:
@@ -746,9 +768,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
 		if from.style != "bow":
 			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
+		# steel on steel: sparks spring back off the guard
+		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
+		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -756,6 +781,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a heavy blow shakes the ground under him and leaves him seeing stars
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Bits3D.dirt(world, feet, 12, 1.1)
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
@@ -1093,6 +1119,8 @@ func _process(dt: float) -> void:
 	_arrows(dt)
 	hero.tick(dt)
 	foe.tick(dt)
+	SwordTrail3D.tick(hero)
+	SwordTrail3D.tick(foe)
 	_keep_apart()
 	_fx_tick(dt)
 	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
@@ -1847,7 +1875,7 @@ func _net_act(d: Dictionary) -> void:
 		"potion":
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
-			Fx3D.play(world, "heal", foe.holder.global_position, foe.forward())
+			Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 		"ult":
 			if has_ult(foe.id) and foe.alive():
 				foe.state = "free"
@@ -1923,4 +1951,14 @@ func demo_say() -> void:
 		for i in 8:
 			await get_tree().process_frame
 		await _snap("say_" + String(hud.SAY_ART[w]), true)
+	get_tree().quit()
+
+## Dev: the rising lights of a charged skill (hero) and of a heal (foe), shot once.
+func demo_rise() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	Bits3D.rise(world, hero.holder.global_position, hero.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
+	Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+	await get_tree().create_timer(0.6).timeout
+	await _snap("rise", true)
 	get_tree().quit()

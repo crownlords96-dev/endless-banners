@@ -2742,6 +2742,8 @@ func v_settings() -> void:
 		_set_icon(nh, "newhero")
 		rg.add_child(nh)
 		add(rg)
+	# the sword trail pack's licence (CC BY 4.0) asks for this line
+	add(lbl("Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)", 11, DIM))
 	var r2 := row()
 	var dn := btn(UiCfg.text("settings", "done", "Done"), _settings_done)
 	_set_icon(dn, "done")
