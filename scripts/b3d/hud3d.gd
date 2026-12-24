@@ -270,6 +270,7 @@ const SAY_ART := {"ROUND 1": "round1", "ROUND 2": "round2", "ROUND 3": "round3",
 func _draw() -> void:
 	if size.y < 50.0:
 		return
+	_draw_screen_fx()
 	var c := _stick_pos()
 	var r := _r()
 	if art.has("stick_base"):
@@ -571,3 +572,23 @@ func _label(t: String, r: Rect2, px: int) -> void:
 	var fs := int(px * size.y / 540.0)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(r.get_center().x - w * 0.5, r.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
+
+## Things laid over the whole picture: the red edges of a fighter close to
+## death (they beat like his heart) and the white flash of the last blow.
+func _draw_screen_fx() -> void:
+	var h = host.hero
+	if h != null and h.alive() and host.over == "" and h.hp < h.max_hp * 0.25:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU / 0.95)
+		var a := 0.28 + 0.22 * beat
+		var red := Color(0.75, 0.02, 0.02, a)
+		var none := Color(0.75, 0.02, 0.02, 0.0)
+		var w := size.x
+		var hh := size.y
+		var d := hh * 0.24
+		# four bands, each fading from its edge of the screen inward
+		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, d), Vector2(0, d)]), PackedColorArray([red, red, none, none]))
+		draw_polygon(PackedVector2Array([Vector2(0, hh), Vector2(w, hh), Vector2(w, hh - d), Vector2(0, hh - d)]), PackedColorArray([red, red, none, none]))
+		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(0, hh), Vector2(d, hh), Vector2(d, 0)]), PackedColorArray([red, red, none, none]))
+		draw_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w, hh), Vector2(w - d, hh), Vector2(w - d, 0)]), PackedColorArray([red, red, none, none]))
+	if host.flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.7 * host.flash * host.flash))

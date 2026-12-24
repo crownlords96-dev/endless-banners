@@ -66,7 +66,7 @@ static func _once(p: CPUParticles3D) -> void:
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.emitting = true
-	p.get_tree().create_timer(p.lifetime + 0.4).timeout.connect(p.queue_free)
+	p.create_tween().tween_callback(p.queue_free).set_delay(p.lifetime + 0.4)
 
 ## Sparks thrown off a blow at `at`, flying on along `dir`.
 static func sparks(into: Node3D, at: Vector3, dir: Vector3, col: Color, n := 12, speed := 5.0) -> void:
@@ -193,8 +193,12 @@ static func victory(into: Node3D, at: Vector3, col: Color) -> void:
 	p.scale_amount_min = 0.4
 	p.scale_amount_max = 1.1
 	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.4), col)
-	p.get_tree().create_timer(3.2).timeout.connect(func(): p.emitting = false)
-	p.get_tree().create_timer(5.2).timeout.connect(p.queue_free)
+	# a tween dies with its node, so nothing fires after the arena is closed
+	var tw := p.create_tween()
+	tw.tween_interval(3.2)
+	tw.tween_callback(func(): p.emitting = false)
+	tw.tween_interval(2.0)
+	tw.tween_callback(p.queue_free)
 
 ## Grey smoke drifting up off the one who lost.
 static func defeat(into: Node3D, at: Vector3) -> void:
@@ -215,8 +219,12 @@ static func defeat(into: Node3D, at: Vector3) -> void:
 	gc.add_point(Vector2(1, 1.4))
 	p.scale_amount_curve = gc
 	p.color_ramp = _fade(Color(0.35, 0.33, 0.36, 0.4), Color(0.25, 0.24, 0.27))
-	p.get_tree().create_timer(3.0).timeout.connect(func(): p.emitting = false)
-	p.get_tree().create_timer(5.6).timeout.connect(p.queue_free)
+	# a tween dies with its node, so nothing fires after the arena is closed
+	var tw := p.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_callback(func(): p.emitting = false)
+	tw.tween_interval(2.6)
+	tw.tween_callback(p.queue_free)
 
 ## A column of small lights rising round a fighter: `col` gold-blue when his
 ## skill is charged, green when he heals. A ring opens on the sand under him.
@@ -243,7 +251,7 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	p.one_shot = true
 	p.explosiveness = 0.35
 	p.emitting = true
-	p.get_tree().create_timer(p.lifetime + 0.4).timeout.connect(p.queue_free)
+	p.create_tween().tween_callback(p.queue_free).set_delay(p.lifetime + 0.4)
 	# small stars climb with the lights
 	var st := _make(into, at + Vector3(0, 0.2, 0), "star_06", true, 0.22, 0.22, true)
 	st.amount = n
@@ -264,7 +272,7 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	st.one_shot = true
 	st.explosiveness = 0.35
 	st.emitting = true
-	st.get_tree().create_timer(st.lifetime + 0.4).timeout.connect(st.queue_free)
+	st.create_tween().tween_callback(st.queue_free).set_delay(st.lifetime + 0.4)
 	# the ring lies flat on the sand and widens as it fades
 	var ring := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -282,3 +290,96 @@ static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) ->
 	tw.tween_property(ring, "scale", Vector3.ONE * 3.0, 0.7)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.7)
 	tw.chain().tween_callback(ring.queue_free)
+
+## A thin line of light left in the air behind a flying arrow (a child of it).
+static func arrow_trail(arrow: Node3D, heavy: bool) -> void:
+	if arrow == null:
+		return
+	var p := CPUParticles3D.new()
+	p.mesh = _bit_mesh(0.07, 0.07, true)
+	p.material_override = _bit_mat("circle_05", true)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.local_coords = false
+	p.amount = 28 if heavy else 18
+	p.lifetime = 0.35
+	p.spread = 180.0
+	p.initial_velocity_min = 0.0
+	p.initial_velocity_max = 0.15
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.8 if heavy else 0.5
+	p.scale_amount_max = 1.5 if heavy else 0.9
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 1.0))
+	sc.add_point(Vector2(1, 0.1))
+	p.scale_amount_curve = sc
+	var col := Color(1.0, 0.6, 0.2) if heavy else Color(1.0, 0.93, 0.75)
+	p.color_ramp = _fade(col, col)
+	arrow.add_child(p)
+	p.position = Vector3(0, 0, 0.4)
+
+## A footprint pressed into the sand: it lies flat, turned the way he walks, and fades.
+static func footprint(into: Node3D, at: Vector3, fwd: Vector3) -> void:
+	if into == null:
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(0.2, 0.38)
+	q.orientation = PlaneMesh.FACE_Y
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m: StandardMaterial3D = _bit_mat("circle_05", false).duplicate()
+	m.albedo_color = Color(0.3, 0.2, 0.12, 0.5)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.global_position = Vector3(at.x, 0.025, at.z)
+	mi.rotation.y = atan2(fwd.x, fwd.z)
+	var tw := mi.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(m, "albedo_color:a", 0.0, 3.0)
+	tw.tween_callback(mi.queue_free)
+
+## A ring of force bursting off a guard: it stands facing the blow and widens.
+static func wave(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+	if into == null:
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m: StandardMaterial3D = _bit_mat("circle_02", true).duplicate()
+	m.albedo_color = col
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.global_position = at
+	var d := Vector3(dir.x, 0, dir.z)
+	if d.length() > 0.01:
+		mi.look_at(at + d, Vector3.UP)
+	mi.scale = Vector3.ONE * 0.5 * big
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * 2.6 * big, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.32)
+	tw.chain().tween_callback(mi.queue_free)
+
+## Feathers knocked loose where the eagle strikes: they burst out, then drift
+## down turning (a stand-in feather picture until Yahya draws his own).
+static func feathers(into: Node3D, at: Vector3, col: Color, n := 22) -> void:
+	if into == null:
+		return
+	var p := _make(into, at, "feather", false, 0.16, 0.34)
+	p.amount = n
+	p.lifetime = 2.4
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 4.0
+	p.damping_min = 2.0
+	p.damping_max = 3.5
+	p.gravity = Vector3(0.3, -1.6, 0)
+	p.angular_velocity_min = -220.0
+	p.angular_velocity_max = 220.0
+	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ROTATE_Y, true)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.4
+	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.25), col)
+	_once(p)
