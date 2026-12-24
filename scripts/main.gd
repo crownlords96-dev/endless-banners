@@ -9903,6 +9903,14 @@ func _arena_duel_test3d(nm: String) -> void:
 	print("ARENA3D %s go=%s host=%s hero=%s foe=%s" % [nm, b3d.net_go, b3d.net_host, b3d.char_id, b3d.foe_id])
 	await _shot("duel3d_%s_1" % nm, true)
 	b3d.net_auto = true
+	if "clocktest" in OS.get_cmdline_user_args():
+		# dev: nobody fights and the clock is short, so the round ends on time
+		b3d.net_auto = false
+		b3d.net_clock = 6.0
+	b3d.emote(0 if b3d.net_host else 1)
+	await get_tree().create_timer(1.2).timeout
+	print("ARENA3D %s said=%s heard=%s clock=%.0f" % [nm, b3d.emote_say[0], b3d.emote_say[1], b3d.net_clock])
+	await _shot("duel3d_%s_say" % nm, true)
 	var shot2 := false
 	var shot3 := false
 	var w := 0
@@ -9914,7 +9922,9 @@ func _arena_duel_test3d(nm: String) -> void:
 				await _shot("duel3d_%s_2" % nm, true)
 			if not shot3 and b3d.net_round >= 2 and not b3d.net_decided:
 				shot3 = true
-				print("ARENA3D %s round2 wins=%s hp=%.0f foe=%.0f" % [nm, str(b3d.net_wins), b3d.hero.hp, b3d.foe.hp])
+				if "clocktest" in OS.get_cmdline_user_args():
+					b3d.net_clock = 6.0
+				print("ARENA3D %s round2 wins=%s hp=%.0f foe=%.0f clock=%.0f timed=%d" % [nm, str(b3d.net_wins), b3d.hero.hp, b3d.foe.hp, b3d.net_clock, b3d.net_time_sent])
 				await _shot("duel3d_%s_3" % nm, true)
 		w += 1
 	print("ARENA3D %s done win=%s reason=%s rounds=%s gold=%s" % [nm, result.get("win"), str(result.get("reason")), str((result.get("ms", {}) as Dictionary).get("rounds")), str(result.get("gold"))])

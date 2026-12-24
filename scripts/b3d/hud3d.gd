@@ -49,6 +49,18 @@ const SKILL := 5
 const POTION := 6
 const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
+var emote_open := false   # online: the row of short lines is showing
+
+## Online: the small "say" button under the score, and its four lines when open.
+func _emote_btn() -> Rect2:
+	var s := size.y / 540.0
+	return Rect2(size.x * 0.5 - 30 * s, 84 * s, 60 * s, 26 * s)
+
+func _emote_chip(i: int) -> Rect2:
+	var s := size.y / 540.0
+	var w := 132.0 * s
+	var n: int = host.EMOTES.size()
+	return Rect2(size.x * 0.5 - (w + 8 * s) * n * 0.5 + (w + 8 * s) * i + 4 * s, 116 * s, w, 34 * s)
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -133,6 +145,16 @@ func _down(id: int, p: Vector2) -> void:
 		if host.over_t > 1.6 and _btn(AGAIN).has_point(p):
 			host.restart()
 		return
+	if host.net and host.net_go:
+		if emote_open:
+			emote_open = false
+			for i in host.EMOTES.size():
+				if _emote_chip(i).has_point(p):
+					host.emote(i)
+					return
+		if _emote_btn().grow(8.0).has_point(p):
+			emote_open = true
+			return
 	for b in [ATTACK, HEAVY]:
 		if _round(b, p):
 			if host.hero.style == "bow":
@@ -464,6 +486,33 @@ func _draw() -> void:
 		var n_rw := font.get_string_size(n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs).x
 		draw_string_outline(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
 		draw_string(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, Color("#fff3d0"))
+		# the round's clock: red and beating in its last ten seconds
+		var n_left := int(ceil(host.net_clock))
+		var n_ct := "%d" % n_left
+		var n_low: bool = n_left <= 10 and host.net_go
+		var n_cfs := int((24 + (4.0 * absf(sin(Time.get_ticks_msec() / 160.0)) if n_low else 0.0)) * s)
+		var n_cw := font.get_string_size(n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs).x
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_cw * 0.5, 74 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - n_cw * 0.5, 74 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, Color("#ff5a4a") if n_low else Color("#ffd76a"))
+		if host.net_go and not host.net_decided and host.net_age > host.NET_WEAK:
+			_plate(Rect2(size.x * 0.5 - 110 * s, 152 * s, 220 * s, 28 * s), "WEAK CONNECTION", Color(0.45, 0.08, 0.05, 0.85), 14)
+		if host.net_go and host.over == "":
+			_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 if host.emote_cd <= 0.0 else 0.25), 14)
+			if emote_open:
+				for n_i in host.EMOTES.size():
+					_plate(_emote_chip(n_i), host.EMOTES[n_i], Color(0.12, 0.07, 0.03, 0.82), 14)
+		# the words a player said, over his commander's head
+		for n_k in 2:
+			if host.emote_t[n_k] <= 0.0 or host.cam == null:
+				continue
+			var n_f: Fighter3D = host.hero if n_k == 0 else host.foe
+			var n_at: Vector3 = n_f.chest() + Vector3(0, 1.25, 0)
+			if host.cam.is_position_behind(n_at):
+				continue
+			var n_p: Vector2 = host.cam.unproject_position(n_at) * (size / Vector2(host.cam.get_viewport().get_visible_rect().size))
+			var n_a := clampf(host.emote_t[n_k] / 0.3, 0.0, 1.0)
+			var n_tw := font.get_string_size(host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * s)).x + 24 * s
+			_plate(Rect2(n_p.x - n_tw * 0.5, n_p.y - (34 + 36 * n_k) * s, n_tw, 30 * s), host.emote_say[n_k], Color(1.0, 0.96, 0.85, 0.94 * n_a), 16, Color(0.2, 0.1, 0.03, n_a))
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"
@@ -592,3 +641,14 @@ func _draw_screen_fx() -> void:
 		draw_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w, hh), Vector2(w - d, hh), Vector2(w - d, 0)]), PackedColorArray([red, red, none, none]))
 	if host.flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.7 * host.flash * host.flash))
+
+## A rounded plate with a word in its middle (online clock notes, the short lines).
+func _plate(r: Rect2, txt: String, bg: Color, px: int, ink := Color("#fff3d0")) -> void:
+	var s := size.y / 540.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(int(r.size.y * 0.5))
+	draw_style_box(sb, r)
+	var fs := int(px * s)
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
