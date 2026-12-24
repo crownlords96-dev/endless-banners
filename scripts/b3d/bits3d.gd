@@ -217,3 +217,68 @@ static func defeat(into: Node3D, at: Vector3) -> void:
 	p.color_ramp = _fade(Color(0.35, 0.33, 0.36, 0.4), Color(0.25, 0.24, 0.27))
 	p.get_tree().create_timer(3.0).timeout.connect(func(): p.emitting = false)
 	p.get_tree().create_timer(5.6).timeout.connect(p.queue_free)
+
+## A column of small lights rising round a fighter: `col` gold-blue when his
+## skill is charged, green when he heals. A ring opens on the sand under him.
+static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) -> void:
+	if into == null:
+		return
+	var p := _make(into, at + Vector3(0, 0.1, 0), "trace_01", true, 0.22, 0.9)
+	p.amount = n * 2
+	p.lifetime = 1.1
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.85
+	p.emission_ring_inner_radius = 0.7
+	p.emission_ring_height = 0.1
+	p.direction = Vector3.UP
+	p.spread = 4.0
+	p.initial_velocity_min = 1.6 * tall
+	p.initial_velocity_max = 3.0 * tall
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.45), col)
+	p.one_shot = true
+	p.explosiveness = 0.35
+	p.emitting = true
+	p.get_tree().create_timer(p.lifetime + 0.4).timeout.connect(p.queue_free)
+	# small stars climb with the lights
+	var st := _make(into, at + Vector3(0, 0.2, 0), "star_06", true, 0.22, 0.22, true)
+	st.amount = n
+	st.lifetime = 1.1
+	st.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	st.emission_ring_axis = Vector3.UP
+	st.emission_ring_radius = 0.95
+	st.emission_ring_inner_radius = 0.6
+	st.emission_ring_height = 0.3
+	st.direction = Vector3.UP
+	st.spread = 10.0
+	st.initial_velocity_min = 1.0 * tall
+	st.initial_velocity_max = 2.2 * tall
+	st.gravity = Vector3.ZERO
+	st.scale_amount_min = 0.5
+	st.scale_amount_max = 1.2
+	st.color_ramp = _fade(col.lerp(Color.WHITE, 0.3), col)
+	st.one_shot = true
+	st.explosiveness = 0.35
+	st.emitting = true
+	st.get_tree().create_timer(st.lifetime + 0.4).timeout.connect(st.queue_free)
+	# the ring lies flat on the sand and widens as it fades
+	var ring := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	q.orientation = PlaneMesh.FACE_Y
+	ring.mesh = q
+	var m: StandardMaterial3D = _bit_mat("circle_02", true).duplicate()
+	m.albedo_color = col
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(ring)
+	ring.global_position = at + Vector3(0, 0.06, 0)
+	ring.scale = Vector3.ONE * 1.2
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 3.0, 0.7)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.7)
+	tw.chain().tween_callback(ring.queue_free)

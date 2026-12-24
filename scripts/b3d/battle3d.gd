@@ -96,7 +96,7 @@ func _ult_cast(f: Fighter3D) -> void:
 			var fly := bird.create_tween()
 			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
 			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Fx3D.play(world, "skill_ready", at + Vector3(0, 0.05, 0), f.forward())
+	Bits3D.rise(world, at, Color(1.0, 0.8, 0.3), 34, 1.3)
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
 		if f.alive() and Fx3D.has(String(u["shield"])):
@@ -194,7 +194,7 @@ func _on_skill(who: Fighter3D, sp: Dictionary) -> void:
 	Sfx.play(snd)
 	if float(sp.get("heal", 0.0)) > 0.0:
 		who.hp = minf(who.max_hp, who.hp + who.max_hp * float(sp["heal"]))
-		Fx3D.play(world, "heal", who.holder.global_position, fwd)
+		Bits3D.rise(world, who.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	if bow and kind in ["beam", "fan"]:
 		# arrows that carry the move: one great arrow, or a fan of them
 		var target := aim_point() if who == hero else victim.chest()
@@ -281,7 +281,7 @@ func drink() -> void:
 	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL)
 	hero.hp += h
 	Sfx.play("potion_heal")
-	Fx3D.play(world, "heal", hero.holder.global_position, hero.forward())
+	Bits3D.rise(world, hero.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	hud.pops.append({"t": 0.0, "num": "+%d" % int(round(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
 	potion_used.emit()
 	stats["p"]["potions"] = int(stats["p"]["potions"]) + 1
@@ -684,7 +684,7 @@ func _fx_tick(dt: float) -> void:
 		var key := "hero" if f == hero else "foe"
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
 		if f.energy >= Fighter3D.SKILL_COST and float(was["en"]) < Fighter3D.SKILL_COST and f.alive():
-			Fx3D.play(world, "skill_ready", f.holder.global_position, f.forward())
+			Bits3D.rise(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
 			if f == hero:
 				Sfx.play("power")
 		if was["alive"] and not f.alive():
@@ -1875,7 +1875,7 @@ func _net_act(d: Dictionary) -> void:
 		"potion":
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
-			Fx3D.play(world, "heal", foe.holder.global_position, foe.forward())
+			Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 		"ult":
 			if has_ult(foe.id) and foe.alive():
 				foe.state = "free"
@@ -1951,4 +1951,14 @@ func demo_say() -> void:
 		for i in 8:
 			await get_tree().process_frame
 		await _snap("say_" + String(hud.SAY_ART[w]), true)
+	get_tree().quit()
+
+## Dev: the rising lights of a charged skill (hero) and of a heal (foe), shot once.
+func demo_rise() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	Bits3D.rise(world, hero.holder.global_position, hero.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
+	Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+	await get_tree().create_timer(0.6).timeout
+	await _snap("rise", true)
 	get_tree().quit()
