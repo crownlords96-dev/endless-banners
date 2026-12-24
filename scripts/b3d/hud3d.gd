@@ -69,6 +69,7 @@ var aim_at := Vector2.ZERO   # where the finger went down: the stick's middle
 
 func _reach() -> float:
 	return 64.0 * size.y / 540.0
+var crit := false      # the blow being shown was a critical one (a passive)
 var pops: Array = []   # floating damage numbers: {"t", "txt", "foe", "col"}
 
 func _btn(i: int) -> Rect2:
@@ -106,7 +107,7 @@ func _round(i: int, p: Vector2) -> bool:
 ## a little, then tips over to the right or the left as it falls.
 const POP_LIFE := 1.15
 func blow(on_foe: bool, dmg: float, blocked: bool, zone := "", at := Vector3.INF) -> void:
-	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("HEAVY" if dmg >= 20.0 else "")),
+	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("CRITICAL" if crit else ("HEAVY" if dmg >= 20.0 else ""))),
 		"foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": dmg >= 20.0 and not blocked,
 		"col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
 
@@ -347,12 +348,15 @@ func _draw() -> void:
 			draw_arc(mc, mr, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0 * s, true)
 			if not ready:
 				draw_arc(mc, mr, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			_draw_cd(mc, mr, 0 if it[0] == SKILL else 1)
 			continue
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
 			if not ready:
 				# how close the skill is: a blue rim that grows around the button
 				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			if is_move and not host.moves.is_empty():
+				_draw_cd(b.get_center(), b.size.x * 0.5, 0 if it[0] == SKILL else 1)
 			continue
 		if is_move:
 			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
@@ -652,3 +656,22 @@ func _plate(r: Rect2, txt: String, bg: Color, px: int, ink := Color("#fff3d0")) 
 	var fs := int(px * s)
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+## A move just used waits: a dark shade drains off its button with the seconds left.
+func _draw_cd(mc: Vector2, mr: float, m_i: int) -> void:
+	var s := size.y / 540.0
+	var m_cd: float = host.move_cd[m_i]
+	if m_cd <= 0.0:
+		return
+	var m_k := clampf(m_cd / maxf(0.1, host.move_cd_full[m_i]), 0.0, 1.0)
+	var m_pts := PackedVector2Array([mc])
+	for m_j in 25:
+		var m_a := -PI * 0.5 + TAU * m_k * float(m_j) / 24.0
+		m_pts.append(mc + Vector2(cos(m_a), sin(m_a)) * mr)
+	if m_k > 0.02:
+		draw_colored_polygon(m_pts, Color(0.02, 0.02, 0.05, 0.72))
+	var m_t := "%d" % int(ceil(m_cd))
+	var m_fs := int(24 * s)
+	var m_w := font.get_string_size(m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs).x
+	draw_string_outline(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, int(5 * s), Color(0, 0, 0, 0.9))
+	draw_string(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, Color("#fff3d0"))

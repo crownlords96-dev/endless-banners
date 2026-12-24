@@ -9198,6 +9198,7 @@ func open_battle3d(stage := 0) -> Node:
 		b3d.foe_label = String(fo.get("name", ""))
 		b3d.potions = int(Data.S["potions"])
 		b3d.moves = _b3d_moves()
+		b3d.hero_pas = Passives.battle()
 		b3d.potion_used.connect(func():
 			Meta.track("potion")
 			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
@@ -9237,7 +9238,7 @@ func _b3d_moves() -> Array:
 		var ip := "res://assets/art/moves/%s.png" % id
 		out.append({"id": id, "n": String(m["n"]), "fx": fx, "kind": String(m.get("kind", "arc")), "el": String(m.get("el", "")),
 			"mult": Moves.power(String(id)), "hits": int(m.get("hits", 1)), "cost": clampf(float(m.get("cost", 4)) * 15.0, 30.0, 90.0),
-			"stun": float(m.get("stun", 0.0)), "heal": float(m.get("heal", 0.0)),
+			"stun": float(m.get("stun", 0.0)), "heal": float(m.get("heal", 0.0)), "cd": float(m.get("cd", 5.0)),
 			"icon": load(ip) if ResourceLoader.exists(ip) else null})
 	return out
 
@@ -9847,6 +9848,7 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 	b3d.foe_pow = clampf((float(foe["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.5, 2.0)
 	b3d.foe_label = String(foe["name"])
 	b3d.hero_label = String(Data.S.get("name", ""))
+	b3d.hero_pas = Passives.battle()
 	b3d.potions = int(Data.S["potions"])
 	b3d.moves = _b3d_moves()
 	b3d.potion_used.connect(func():
