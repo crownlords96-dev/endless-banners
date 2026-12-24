@@ -58,23 +58,62 @@ static func figure() -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-## Fills rows of seats. Each row: {"r": radius, "y": seat height}. `gap` metres
-## between neighbours, `full` the share of seats taken. Returns the material
-## (set its "cheer" 0..1) or null.
-static func build(into: Node3D, rows: Array, gap := 0.95, full := 0.78) -> ShaderMaterial:
-	if into == null or rows.is_empty():
+## Where people can sit on one block of seats, read off the model itself: every
+## spot lies on a real step (a level face of the mesh, below the roof). Points
+## are in the block's own space. `gap_x`, `rows_z`: spacing along and across it.
+static func seats(block: Node3D, gap_x: float, rows_z: Array, roof_y: float) -> Array:
+	var tris: Array = []
+	for mi in block.find_children("*", "MeshInstance3D", true, false) + ([block] if block is MeshInstance3D else []):
+		var xf := Transform3D.IDENTITY
+		var p: Node = mi
+		while p != null and p != block:
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		for si in mi.mesh.get_surface_count():
+			var arr: Array = mi.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var cnt := idx.size() if idx.size() > 0 else vs.size()
+			for t in range(0, cnt - 2, 3):
+				var a := xf * vs[idx[t] if idx.size() > 0 else t]
+				var b := xf * vs[idx[t + 1] if idx.size() > 0 else t + 1]
+				var c := xf * vs[idx[t + 2] if idx.size() > 0 else t + 2]
+				var n := (b - a).cross(c - a)
+				if n.length() > 0.0 and absf(n.normalized().y) > 0.9 and maxf(a.y, maxf(b.y, c.y)) < roof_y:
+					tris.append([a, b, c])
+	var box := AABB()
+	var first := true
+	for t in tris:
+		for v in t:
+			box = AABB(v, Vector3.ZERO) if first else box.expand(v)
+			first = false
+	var out: Array = []
+	if tris.is_empty():
+		return out
+	var x := box.position.x + gap_x * 0.5
+	while x < box.end.x - gap_x * 0.25:
+		for z in rows_z:
+			var best := -INF
+			for t in tris:
+				if Geometry2D.point_is_inside_triangle(Vector2(x, z), Vector2(t[0].x, t[0].z), Vector2(t[1].x, t[1].z), Vector2(t[2].x, t[2].z)):
+					best = maxf(best, (t[0].y + t[1].y + t[2].y) / 3.0)
+			if best > -INF:
+				out.append(Vector3(x, best, float(z)))
+		x += gap_x
+	return out
+
+## Seats people on the given world spots (each looks at the arena's middle);
+## `full` is the share of seats taken. Returns the material (set its "cheer"
+## 0..1) or null.
+static func build(into: Node3D, places: Array, full := 0.8) -> ShaderMaterial:
+	if into == null or places.is_empty():
 		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 96
 	var spots: Array = []
-	for row in rows:
-		var r := float(row["r"])
-		var n := int(TAU * r / gap)
-		for i in n:
-			if rng.randf() > full:
-				continue
-			var a := TAU * (i + rng.randf_range(-0.2, 0.2)) / n
-			spots.append([a, r, float(row["y"])])
+	for at in places:
+		if rng.randf() <= full:
+			spots.append(at)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -82,8 +121,7 @@ static func build(into: Node3D, rows: Array, gap := 0.95, full := 0.78) -> Shade
 	mm.mesh = figure()
 	mm.instance_count = spots.size()
 	for i in spots.size():
-		var a: float = spots[i][0]
-		var at := Vector3(sin(a) * spots[i][1], spots[i][2], -cos(a) * spots[i][1])
+		var at: Vector3 = spots[i]
 		var k := rng.randf_range(0.9, 1.12)
 		# he faces the middle of the arena
 		var b := Basis(Vector3.UP, atan2(-at.x, -at.z)).scaled(Vector3(k, k, k))

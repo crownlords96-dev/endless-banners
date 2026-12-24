@@ -493,6 +493,7 @@ func _build_wall_ring() -> void:
 			var inner := rs - depth * 0.5
 			var m := int(ceil(TAU * inner / (STANDS_W * 0.99)))
 			m += (4 - m % 4) % 4      # a whole block stands over each gate
+			var stand_xf: Array = []
 			for i in m:
 				var a := TAU * i / m
 				var at := Vector3(sin(a) * rs, 0, -cos(a) * rs)
@@ -502,15 +503,19 @@ func _build_wall_ring() -> void:
 				piece.rotation.y = atan2(at.x, at.z) + (PI if STANDS_FACE > 0.0 else 0.0)
 				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
 				world.add_child(piece)
+				stand_xf.append(piece.transform)
 			top = WALL_H * 0.82 + sb.size.y * ks
-			# the crowd sits on the six steps of the seats (measured off the model:
-			# the front step 0.25 of its depth forward and 0.20 below its middle, each
-			# next one 0.10 back and 0.04 up)
-			var rows: Array = []
-			var mid_y := WALL_H * 0.82 - sb.position.y * ks
-			for i in 6:
-				rows.append({"r": rs - (0.25 - 0.1 * i) * ks, "y": mid_y + (-0.20 + 0.04 * i) * ks})
-			crowd_mat = Crowd3D.build(world, rows)
+			# the crowd: every spectator sits on a real step of a seats block (read
+			# off the model), so nobody hangs in the air between blocks or over a gate
+			var probe2: Node3D = ss.instantiate()
+			var kx := TAU * inner / m / sb.size.x * 1.02
+			var local: Array = Crowd3D.seats(probe2, 0.95 / kx, [0.25, 0.15, 0.05, -0.05, -0.15, -0.25].map(func(z): return sb.get_center().z + z * sb.size.z / 0.82 * STANDS_FACE), sb.position.y + sb.size.y * 0.7)
+			probe2.free()
+			var places: Array = []
+			for xf in stand_xf:
+				for q in local:
+					places.append(xf * q)
+			crowd_mat = Crowd3D.build(world, places)
 	# torches stand inside along the wall, towers rise between the gates, palms
 	# show over the stands from outside
 	var n8 := 8
@@ -2005,4 +2010,18 @@ func demo_rise() -> void:
 	Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
 	await get_tree().create_timer(0.6).timeout
 	await _snap("rise", true)
+	get_tree().quit()
+
+## Dev: the seats seen from high over the sand, to check where the crowd sits.
+func demo_crowd() -> void:
+	ai_off = true
+	await get_tree().create_timer(0.8).timeout
+	var i := 0
+	for v in [[Vector3(0, 9.0, 6.0), Vector3(0, 6.0, -24.0)], [Vector3(-6.0, 12.0, 0.0), Vector3(22.0, 5.0, 18.0)], [Vector3(0, 30.0, 0.1), Vector3(0, 0, 0)]]:
+		dev_cam = v[0]
+		dev_look = v[1]
+		crowd_cheer = 1.0 if i == 1 else 0.0
+		await get_tree().create_timer(0.3).timeout
+		await _snap("crowd_%d" % i, true)
+		i += 1
 	get_tree().quit()
