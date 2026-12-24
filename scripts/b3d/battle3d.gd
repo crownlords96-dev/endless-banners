@@ -302,6 +302,7 @@ var vp: SubViewport
 var world: Node3D
 var swings := 0
 var fx_was := {}
+var bits_over := false
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
 var demo_mv := 0
 var dev_look := Vector3.INF
@@ -424,6 +425,7 @@ const WALL_FACE := 1.0     # which side of the piece looks into the arena (+x or
 const GATE_GLB := "res://assets/3d/arena/arena_gate.glb"
 const STANDS_GLB := "res://assets/3d/arena/arena_stands.glb"
 const STANDS_W := 13.0     # metres wide, one block of seats
+const TORCH_FIRE_Y := 1.82
 const TORCH_GLB := "res://assets/3d/arena/arena_torch.glb"
 const TOWER_GLB := "res://assets/3d/arena/arena_tower.glb"
 const PALM_GLB := "res://assets/3d/arena/arena_palm.glb"
@@ -499,6 +501,9 @@ func _build_wall_ring() -> void:
 	for i in n8:
 		var a := TAU * (i + 0.5) / n8
 		_prop(TORCH_GLB, a, ARENA_R - 0.55, 1.9, 0.0)
+		if ResourceLoader.exists(TORCH_GLB):
+			Bits3D.torch(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)))
+	Bits3D.air(world, WALK_R)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4
 		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
@@ -675,6 +680,8 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 func _fx_tick(dt: float) -> void:
+	if over == "":
+		bits_over = false
 	for f in [hero, foe]:
 		var key := "hero" if f == hero else "foe"
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
@@ -692,6 +699,7 @@ func _fx_tick(dt: float) -> void:
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
@@ -705,9 +713,20 @@ func _fx_tick(dt: float) -> void:
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
+			Bits3D.dirt(world, f.holder.global_position, 8, 0.7)
 			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
 			Sfx.play("drop")
+		if over != "" and not bits_over:
+			# the end: stars rise round the winner, smoke drifts off the loser
+			var won: bool = (over == "win") == (f == hero)
+			if won:
+				Bits3D.victory(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(1.0, 0.82, 0.35)))
+			else:
+				var b := _body_at(f)
+				Bits3D.defeat(world, Vector3(b.x, 0.0, b.z))
 		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
+	if over != "":
+		bits_over = true
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
 func _body_at(f: Fighter3D) -> Vector3:
@@ -751,9 +770,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
 		if from.style != "bow":
 			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
+		# steel on steel: sparks spring back off the guard
+		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
+		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -761,6 +783,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a heavy blow shakes the ground under him and leaves him seeing stars
 			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
 			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			Bits3D.dirt(world, feet, 12, 1.1)
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
