@@ -101,14 +101,20 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"potion_heal",
 	# Dec 19: commander ultimates (scripts/ultimate.gd): summon rise, the big blow, the shield
 	"ult_rise", "ult_boom", "ult_shield",
+	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
+	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
+	"event_horn", "war_drums", "gong", "prize",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd"]
 const BANK_VARS := 3
 const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
-	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0}
+	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
+	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
+	"war_drums": -4.0, "gong": -3.0, "prize": -3.0}
 ## sounds that never get a pitch change (voices would sound chipmunky)
-const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up"]
+const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up", "boss_roar", "boss_rage", "event_horn",
+	"war_drums", "gong", "prize"]
 const GAP := 0.07
 var last_at := {}
 var bank := {}
