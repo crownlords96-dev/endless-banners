@@ -1327,6 +1327,10 @@ func _lobby_menu() -> Control:
 			"Armory": badge = Data.sig_id() == ""
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
+			"Weekend":
+				if not Meta.arena_open():
+					continue
+				badge = _weekend_badge()
 			"Arena":
 				if not Meta.arena_open():
 					continue
@@ -9522,7 +9526,9 @@ func v_arena() -> void:
 	var r := row()
 	r.add_child(_art_btn("Challenge a friend", v_arena_friend, "alt", "friend"))
 	r.add_child(_art_btn("Competition", v_competition.bind(false), "alt", "trophy"))
-	r.add_child(_art_btn("Weekend Event", v_events, "alt", "trophy"))
+	r.add_child(_art_btn("Weekend Event", func():
+		_events_from = "arena"
+		v_events(), "alt", "event"))
 	add(r)
 	add(btn("Close", _arena_close, "alt"))
 
@@ -9541,7 +9547,7 @@ func v_events() -> void:
 		add(_icon_line("online", lbl("Reading the event...", 15, INK)))
 		if Online.status == "online":
 			Online.event_ask()
-		add(btn("Back", v_arena, "alt"))
+		add(btn("Back", _events_back, "alt"))
 		return
 	var now := Time.get_unix_time_from_system()
 	var kind := String(ev.get("kind", "boss"))
@@ -9556,7 +9562,7 @@ func v_events() -> void:
 		add(lbl("Next event: %s" % String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
 		add(_icon_line("hourglass", lbl("Opens on Friday, in %s. It stays open Friday and Saturday." % Online.fmt_left(wait), 14, DIM)))
 		add(lbl(_event_about(kind), 14, INK))
-		add(btn("Back", v_arena, "alt"))
+		add(btn("Back", _events_back, "alt"))
 		return
 	var left := maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now))
 	add(lbl(String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
@@ -9609,7 +9615,7 @@ func v_events() -> void:
 		var rl := lbl("%s: %s" % [String(rw2["n"]), _event_reward_text(rw2)], 13, DIM)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add(rl)
-	add(btn("Back", v_arena, "alt"))
+	add(btn("Back", _events_back, "alt"))
 
 ## Civilization War: the eight sides' scores, the player's own side, the battle button.
 func _events_civ(ev: Dictionary) -> void:
@@ -9665,13 +9671,36 @@ func _events_civ(ev: Dictionary) -> void:
 		var rl := lbl("%s: %s" % [String(rw["n"]), _event_reward_text(rw)], 13, DIM)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add(rl)
-	add(btn("Back", v_arena, "alt"))
+	add(btn("Back", _events_back, "alt"))
 
 func _civ_def(id: String) -> Dictionary:
 	for c in Data.CIVS:
 		if String(c["id"]) == id:
 			return c
 	return {}
+
+var _events_from := "arena"
+
+## The lobby's Weekend button: straight to the event page, and Back returns to the lobby.
+func v_weekend() -> void:
+	_events_from = "lobby"
+	v_events()
+
+## The red dot on the lobby button: a prize waits, or the event is on with fights left today.
+func _weekend_badge() -> bool:
+	var ev: Dictionary = Online.event
+	if ev.is_empty():
+		return false
+	if ev.get("prize") is Dictionary:
+		return true
+	var me: Dictionary = ev.get("me", {}) if ev.get("me") is Dictionary else {}
+	return bool(ev.get("active", false)) and int(me.get("tries", 0)) > 0
+
+func _events_back() -> void:
+	if _events_from == "lobby":
+		_arena_close()
+	else:
+		v_arena()
 
 func _civ_fight() -> void:
 	if b3d != null and is_instance_valid(b3d):
@@ -12516,6 +12545,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+			render_all()
+		# stages cleared, to open the Arena and Weekend buttons: -- --ui-try best=40 shot
+		if String(a).begins_with("best="):
+			Data.S["best"] = int(String(a).substr(5))
 			render_all()
 	if "off" in args:
 		# test the switches turned off (-- --ui-try settings off shot)
