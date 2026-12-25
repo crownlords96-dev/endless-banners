@@ -1378,9 +1378,7 @@ func _lobby_menu() -> Control:
 					continue
 				badge = _weekend_badge()
 			"Arena":
-				if not Meta.arena_open():
-					continue
-				badge = false
+				continue  # moved onto the battle-mode page behind BATTLE (Yahya, Dec 25)
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -1405,7 +1403,7 @@ func _lobby_menu() -> Control:
 	if not own:
 		start.add_child(GOLD_SHINE.new())
 	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else ("" if own else "glow"))
-	start.pressed.connect(_on_btn.bind(start_battle))
+	start.pressed.connect(_on_btn.bind(v_modes))  # always the battle-mode page first (Yahya, Dec 25)
 	# Battle can be restyled but never hidden: it is the way into the game
 	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
 	return m
@@ -2187,6 +2185,7 @@ func begin_win(wide := false) -> void:
 	add_to = null
 	_map_screen_off()
 	_arena_win_off()
+	_modes_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2425,6 +2424,7 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_modes_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -9763,10 +9763,91 @@ func _weekend_badge() -> bool:
 	return bool(ev.get("active", false)) and int(me.get("tries", 0)) > 0
 
 func _events_back() -> void:
-	if _events_from == "lobby":
+	if _events_from == "modes":
+		v_modes()
+	elif _events_from == "lobby":
+		_arena_from_modes = false
 		_arena_close()
 	else:
 		v_arena()
+
+## The SELECT BATTLE MODE page (scripts/battle_modes.gd): BATTLE in the lobby always
+## opens it. Map Battle = the next stage's duel, Arena, and the two weekend events;
+## an event that is not running is chained and counts down to its next battle.
+var modes_page: Control = null
+var _arena_from_modes := false
+
+func v_modes() -> void:
+	_hook_online()
+	if Online.configured():
+		Online.connect_arena()
+		if Online.status == "online":
+			Online.event_ask()
+	panel = "modes"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/battle_modes.gd").new()
+	pg.state_cb = _modes_state
+	pg.pick.connect(_modes_pick)
+	overlay.add_child(pg)
+	modes_page = pg
+
+func _modes_off() -> void:
+	if is_instance_valid(modes_page):
+		modes_page.queue_free()
+		win.visible = true
+	modes_page = null
+
+## What the page shows now. A kind that is not running: its next start is this
+## event's start when it is the coming one, else one week after it (they alternate).
+func _modes_state() -> Dictionary:
+	var out := {"gold": _short(int(Data.S["gold"])), "gems": _short(Store.gems()), "arena": Meta.arena_open(),
+		"arena_note": "Clear stage %d\nto open" % (Meta.ARENA_UNLOCK - 1)}
+	var ev: Dictionary = Online.event
+	var now := Time.get_unix_time_from_system()
+	for kind in ["boss", "civ"]:
+		var e := {"open": false, "wait": "NEXT BATTLE SOON"}
+		if not ev.is_empty():
+			var mine: bool = String(ev.get("kind", "")) == kind
+			var live := bool(ev.get("active", false)) and float(ev.get("ends_at", 0)) / 1000.0 > now
+			if mine and live:
+				e["open"] = true
+			else:
+				var at := float(ev.get("starts_at", 0)) / 1000.0 + (0.0 if mine else 7.0 * 86400.0)
+				if at > now:
+					e["wait"] = "NEXT BATTLE IN " + Online.fmt_left(int(at - now))
+		out[kind] = e
+	return out
+
+func _modes_pick(id: String) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
+	UiCfg.click()
+	match id:
+		"back":
+			close_win()
+		"settings":
+			v_settings()
+		"gold", "gems":
+			_open_shop()
+		"map":
+			close_win()
+			start_battle()
+		"arena":
+			if not Meta.arena_open():
+				toast("The Arena opens after stage %d." % (Meta.ARENA_UNLOCK - 1))
+				return
+			_arena_from_modes = true
+			v_arena()
+		"boss", "civ":
+			if not Meta.arena_open():
+				toast("Weekend events open after stage %d." % (Meta.ARENA_UNLOCK - 1))
+				return
+			if not bool(_modes_state()[id]["open"]):
+				toast(String(_modes_state()[id]["wait"]).capitalize() + ".")
+				return
+			_events_from = "modes"
+			v_events()
 
 func _civ_fight() -> void:
 	if b3d != null and is_instance_valid(b3d):
@@ -10274,6 +10355,9 @@ func _arena_close() -> void:
 	if Online.invite != "":
 		Online.cancel_invite()
 	close_win()
+	if _arena_from_modes:
+		_arena_from_modes = false
+		v_modes()
 
 ## A match was found: build the other player's hero as the foe and fight.
 func _start_online(m: Dictionary) -> void:
@@ -12622,8 +12706,11 @@ func _ui_try(args: PackedStringArray) -> void:
 			render_all()
 		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
 		if String(a) == "weekend_demo":
-			Online.event = {"kind": "boss", "active": true, "ends_at": (Time.get_unix_time_from_system() + 90000.0) * 1000.0, "me": {"tries": 3, "of": 3}}
+			Online.event = {"kind": "boss", "active": true, "starts_at": (Time.get_unix_time_from_system() - 82800.0) * 1000.0, "ends_at": (Time.get_unix_time_from_system() + 90000.0) * 1000.0, "me": {"tries": 3, "of": 3}}
 			render_all()
+		# no event running, for the chained cards: -- --ui-try best=5 event_off_demo page=v_modes shot
+		if String(a) == "event_off_demo":
+			Online.event = {"kind": "boss", "active": false, "starts_at": (Time.get_unix_time_from_system() + 51900.0) * 1000.0}
 		# stages cleared, to open the Arena and Weekend buttons: -- --ui-try best=40 shot
 		if String(a).begins_with("best="):
 			Data.S["best"] = int(String(a).substr(5))
@@ -12665,6 +12752,11 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# tap a card of the battle-mode page: -- --ui-try best=5 page=v_modes pick=arena shot
+	for a in args:
+		if String(a).begins_with("pick=") and is_instance_valid(modes_page):
+			_modes_pick(String(a).substr(5))
+			await get_tree().create_timer(1.5).timeout
 	if "shot" in args:
 		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
 		get_tree().quit()
