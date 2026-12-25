@@ -1443,6 +1443,8 @@ func _boss_slam_tick(dt: float) -> void:
 		var d := hero.holder.position - slam_at
 		d.y = 0
 		slam_hit = d.length() <= SLAM_R and not hero.airborne()
+		if OS.is_debug_build() and "bosstest" in OS.get_cmdline_user_args():
+			print("B3D slam lands dist=%.2f hit=%s" % [d.length(), str(slam_hit)])
 		if slam_hit:
 			hero.take(SLAM_DMG, foe)
 
@@ -2524,7 +2526,7 @@ func demo_boss() -> void:
 	boss_clock = BOSS_RAGE_T
 	await get_tree().create_timer(0.32).timeout
 	await _snap("boss_rage", true)
-	print("B3D SLAM rage=%s caught=%s lost=%.1f dodged=%s" % [str(boss_rage), str(caught), lost, str(not slam_hit)])
+	print("B3D SLAM rage=%s caught=%s lost=%.1f (each landing prints its own line)" % [str(boss_rage), str(caught), lost])
 	boss_clock = 0.4
 	await get_tree().create_timer(1.2).timeout
 	await _snap("boss_time", true)
