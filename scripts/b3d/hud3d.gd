@@ -18,6 +18,12 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	# the online Arena's own pieces (Gemini art, Dec 24): SAY button, speech bubble,
+	# the four faces in one row, the round clock's frame
+	for nm in ["say_btn", "bubble", "emotes", "clock"]:
+		var ap := "res://assets/art/b3d/%s.png" % nm
+		if ResourceLoader.exists(ap):
+			art[nm] = load(ap)
 	# damage numbers and their words (Yahya's Gemini art, Dec 22)
 	for nm in ["digits", "block", "critical", "headshot", "heavy", "miss"]:
 		var pp := "res://assets/art/b3d/pop_%s.png" % nm
@@ -51,16 +57,58 @@ const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
 var emote_open := false   # online: the row of short lines is showing
 
-## Online: the small "say" button under the score, and its four lines when open.
+var say_id := -99         # the finger holding the sticker button
+var say_pick := -1        # the sticker that finger is over
+
+## Online: the sticker button, on the left under the player's own bars. Held, it
+## opens a half circle of his four stickers below it; the finger slides onto one
+## and lets go. The half circle sits in the clear patch between the bars above,
+## the run lock on its left and the fighters: it covers no bar and no button.
 func _emote_btn() -> Rect2:
 	var s := size.y / 540.0
-	return Rect2(size.x * 0.5 - 30 * s, 84 * s, 60 * s, 26 * s)
+	return Rect2(238 * s, 106 * s, 46 * s, 46 * s)
+
+const SAY_R := 98.0       # the half circle's radius (at 540 high)
+const SAY_AT := 64.0      # how far from the button the stickers sit
 
 func _emote_chip(i: int) -> Rect2:
 	var s := size.y / 540.0
-	var w := 132.0 * s
-	var n: int = host.EMOTES.size()
-	return Rect2(size.x * 0.5 - (w + 8 * s) * n * 0.5 + (w + 8 * s) * i + 4 * s, 116 * s, w, 34 * s)
+	var n: int = host.emote_n()
+	var w := 50.0 * s
+	# spread evenly over the lower half: 0 = right, 90 = straight down, 180 = left
+	var ang := deg_to_rad(180.0 - (float(i) + 0.5) * 180.0 / maxf(1.0, n))
+	var c := _emote_btn().get_center() + Vector2(cos(ang), sin(ang)) * SAY_AT * s
+	return Rect2(c - Vector2.ONE * w * 0.5, Vector2.ONE * w)
+
+## The top of a fighter's head (his head bone, plus the helmet), where his sticker stands.
+func _head_top(f: Fighter3D) -> Vector3:
+	var sk: Skeleton3D = f.holder.get_meta("skel", null)
+	if sk != null:
+		for i in sk.get_bone_count():
+			if sk.get_bone_name(i).ends_with("Head"):
+				return sk.global_transform * sk.get_bone_global_pose(i).origin + Vector3(0, 0.34, 0)
+	return f.chest() + Vector3(0, 0.75, 0)
+
+var emoji_tx := {}
+
+## One frame of a commander's animated sticker (time t since it began).
+func _sticker(who: String, i: int, t: float, r: Rect2, a := 1.0) -> void:
+	var k := "%s/%s" % [who, host.EMOJI[who][i]]
+	if not emoji_tx.has(k):
+		var ep := "res://assets/art/b3d/emoji/%s.png" % k
+		emoji_tx[k] = load(ep) if ResourceLoader.exists(ep) else null
+	var tx: Texture2D = emoji_tx[k]
+	if tx == null:
+		return
+	var f: int = int(t * host.EMOJI_FPS) % host.EMOJI_N
+	var cw: float = float(tx.get_width()) / host.EMOJI_COLS
+	draw_texture_rect_region(tx, r, Rect2(cw * (f % host.EMOJI_COLS), cw * (f / host.EMOJI_COLS), cw, cw), Color(1, 1, 1, a))
+
+## One of the four faces out of the row picture.
+func _face(i: int, r: Rect2, a := 1.0) -> void:
+	var tx: Texture2D = art["emotes"]
+	var cw := tx.get_width() / 4.0
+	draw_texture_rect_region(tx, r, Rect2(cw * i, 0, cw, tx.get_height()), Color(1, 1, 1, a))
 var guard_id := -99
 var aim_id := -99      # the finger holding SHOOT / POWER as an aim stick (archers only)
 var aim_btn := ATTACK
@@ -69,6 +117,7 @@ var aim_at := Vector2.ZERO   # where the finger went down: the stick's middle
 
 func _reach() -> float:
 	return 64.0 * size.y / 540.0
+var crit := false      # the blow being shown was a critical one (a passive)
 var pops: Array = []   # floating damage numbers: {"t", "txt", "foe", "col"}
 
 func _btn(i: int) -> Rect2:
@@ -106,7 +155,7 @@ func _round(i: int, p: Vector2) -> bool:
 ## a little, then tips over to the right or the left as it falls.
 const POP_LIFE := 1.15
 func blow(on_foe: bool, dmg: float, blocked: bool, zone := "", at := Vector3.INF) -> void:
-	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("HEAVY" if dmg >= 20.0 else "")),
+	pops.append({"t": 0.0, "num": str(int(round(dmg))), "word": "BLOCK" if blocked else ("HEADSHOT" if zone == "head" else ("CRITICAL" if crit else ("HEAVY" if dmg >= 20.0 else ""))),
 		"foe": on_foe, "at": at, "side": 1.0 if randf() < 0.5 else -1.0, "big": dmg >= 20.0 and not blocked,
 		"col": Color("#9fd4ff") if blocked else (Color("#ffe27a") if on_foe else Color("#ff6a5a"))})
 
@@ -146,14 +195,11 @@ func _down(id: int, p: Vector2) -> void:
 			host.restart()
 		return
 	if host.net and host.net_go:
-		if emote_open:
-			emote_open = false
-			for i in host.EMOTES.size():
-				if _emote_chip(i).has_point(p):
-					host.emote(i)
-					return
-		if _emote_btn().grow(8.0).has_point(p):
+		if say_id == -99 and host.emote_cd <= 0.0 and _emote_btn().grow(10.0).has_point(p):
+			say_id = id
+			say_pick = -1
 			emote_open = true
+			queue_redraw()
 			return
 	for b in [ATTACK, HEAVY]:
 		if _round(b, p):
@@ -207,6 +253,13 @@ func _lock_pos() -> Vector2:
 	return _stick_pos() + Vector2(0, -_r() * 2.75)
 
 func _move(id: int, p: Vector2, rel: Vector2) -> void:
+	if id == say_id:
+		say_pick = -1
+		for i in host.emote_n():
+			if _emote_chip(i).get_center().distance_to(p) < 32.0 * size.y / 540.0:
+				say_pick = i
+		queue_redraw()
+		return
 	if id == aim_id:
 		aim_vec = ((p - aim_at) / _reach()).limit_length(1.0)
 		queue_redraw()
@@ -226,6 +279,15 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 		host.turn_cam(rel * 540.0 / size.y)
 
 func _up(id: int) -> void:
+	if id == say_id:
+		# letting go on a sticker sends it; letting go anywhere else just closes
+		if say_pick >= 0:
+			host.emote(say_pick)
+		say_id = -99
+		say_pick = -1
+		emote_open = false
+		queue_redraw()
+		return
 	if id == aim_id:
 		_aim_end(true)
 		return
@@ -347,12 +409,15 @@ func _draw() -> void:
 			draw_arc(mc, mr, 0, TAU, 48, Color("#e8c877") if ready else Color("#7a6a4a"), 3.0 * s, true)
 			if not ready:
 				draw_arc(mc, mr, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			_draw_cd(mc, mr, 0 if it[0] == SKILL else 1)
 			continue
 		if art.has(an):
 			draw_texture_rect(art[an], b.grow(b.size.x * 0.06), false, (Color(1.25, 1.25, 1.1) if it[3] else Color.WHITE) if ready else Color(0.45, 0.45, 0.5, 0.8))
 			if not ready:
 				# how close the skill is: a blue rim that grows around the button
 				draw_arc(b.get_center(), b.size.x * 0.5, -PI * 0.5, -PI * 0.5 + TAU * clampf(host.hero.energy / cost, 0.0, 1.0), 48, Color("#6fc3ff"), 3.5 * s, true)
+			if is_move and not host.moves.is_empty():
+				_draw_cd(b.get_center(), b.size.x * 0.5, 0 if it[0] == SKILL else 1)
 			continue
 		if is_move:
 			draw_circle(b.get_center(), b.size.x * 0.5, Color(0.12, 0.2, 0.45, 0.8) if ready else Color(0.1, 0.1, 0.14, 0.6))
@@ -482,37 +547,99 @@ func _draw() -> void:
 			draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
 	if host.net:
 		var n_rt := "%d  -  %d" % [host.net_wins[0], host.net_wins[1]]
-		var n_rfs := int(26 * s)
+		var n_rfs := int(24 * s)
 		var n_rw := font.get_string_size(n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs).x
-		draw_string_outline(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
-		draw_string(font, Vector2(size.x * 0.5 - n_rw * 0.5, 44 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, Color("#fff3d0"))
-		# the round's clock: red and beating in its last ten seconds
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_rw * 0.5, 34 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - n_rw * 0.5, 34 * s), n_rt, HORIZONTAL_ALIGNMENT_LEFT, -1, n_rfs, Color("#fff3d0"))
+		# the round's clock in its frame: red and beating in its last ten seconds
 		var n_left := int(ceil(host.net_clock))
 		var n_ct := "%d" % n_left
 		var n_low: bool = n_left <= 10 and host.net_go
-		var n_cfs := int((24 + (4.0 * absf(sin(Time.get_ticks_msec() / 160.0)) if n_low else 0.0)) * s)
+		if art.has("clock"):
+			var n_ch := 66.0 * s
+			var n_ctx: Texture2D = art["clock"]
+			var n_cww := n_ch * n_ctx.get_width() / float(n_ctx.get_height())
+			draw_texture_rect(n_ctx, Rect2(size.x * 0.5 - n_cww * 0.5, 42 * s, n_cww, n_ch), false)
+		var n_cfs := int((22 + (4.0 * absf(sin(Time.get_ticks_msec() / 160.0)) if n_low else 0.0)) * s)
 		var n_cw := font.get_string_size(n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs).x
-		draw_string_outline(font, Vector2(size.x * 0.5 - n_cw * 0.5, 74 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
-		draw_string(font, Vector2(size.x * 0.5 - n_cw * 0.5, 74 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, Color("#ff5a4a") if n_low else Color("#ffd76a"))
+		draw_string_outline(font, Vector2(size.x * 0.5 - n_cw * 0.5, 83 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - n_cw * 0.5, 83 * s), n_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, n_cfs, Color("#ff5a4a") if n_low else Color("#ffd76a"))
 		if host.net_go and not host.net_decided and host.net_age > host.NET_WEAK:
-			_plate(Rect2(size.x * 0.5 - 110 * s, 152 * s, 220 * s, 28 * s), "WEAK CONNECTION", Color(0.45, 0.08, 0.05, 0.85), 14)
+			_plate(Rect2(size.x * 0.5 - 110 * s, 232 * s, 220 * s, 28 * s), "WEAK CONNECTION", Color(0.45, 0.08, 0.05, 0.85), 14)
 		if host.net_go and host.over == "":
-			_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 if host.emote_cd <= 0.0 else 0.25), 14)
+			var n_dim := 1.0 if host.emote_cd <= 0.0 else 0.4
+			if art.has("say_btn"):
+				draw_texture_rect(art["say_btn"], _emote_btn(), false, Color(1, 1, 1, n_dim))
+			else:
+				_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 * n_dim), 14)
 			if emote_open:
-				for n_i in host.EMOTES.size():
-					_plate(_emote_chip(n_i), host.EMOTES[n_i], Color(0.12, 0.07, 0.03, 0.82), 14)
+				# the half circle the stickers sit on, hanging under the button
+				var n_c := _emote_btn().get_center()
+				var n_pts := PackedVector2Array()
+				for n_j in 33:
+					var n_an := PI * n_j / 32.0
+					n_pts.append(n_c + Vector2(cos(n_an), sin(n_an)) * SAY_R * s)
+				draw_colored_polygon(n_pts, Color(0.1, 0.06, 0.03, 0.72))
+				n_pts.append(n_pts[0])
+				draw_polyline(n_pts, Color("#ffd76a", 0.9), 2.5 * s, true)
+				var n_keys: Array = host.emote_keys()
+				for n_i in host.emote_n():
+					var n_cr := _emote_chip(n_i)
+					if n_i == say_pick:
+						n_cr = n_cr.grow(7.0 * s)
+						draw_circle(n_cr.get_center(), n_cr.size.x * 0.54, Color("#ffd76a", 0.55))
+					if not n_keys.is_empty():
+						var n_kp: PackedStringArray = String(n_keys[n_i]).split("/")
+						_sticker(n_kp[0], (host.EMOJI[n_kp[0]] as Array).find(n_kp[1]), Time.get_ticks_msec() / 1000.0 + n_i * 0.37, n_cr)
+					elif art.has("emotes"):
+						_face(n_i, n_cr)
+					else:
+						_plate(n_cr, host.EMOTES[n_i].substr(0, 4), Color(0.12, 0.07, 0.03, 0.82), 11)
+				# the button again on top of the half circle's flat edge
+				if art.has("say_btn"):
+					draw_texture_rect(art["say_btn"], _emote_btn(), false)
 		# the words a player said, over his commander's head
 		for n_k in 2:
 			if host.emote_t[n_k] <= 0.0 or host.cam == null:
 				continue
 			var n_f: Fighter3D = host.hero if n_k == 0 else host.foe
-			var n_at: Vector3 = n_f.chest() + Vector3(0, 1.25, 0)
+			var n_at: Vector3 = n_f.chest() + Vector3(0, 0.9, 0)
 			if host.cam.is_position_behind(n_at):
 				continue
 			var n_p: Vector2 = host.cam.unproject_position(n_at) * (size / Vector2(host.cam.get_viewport().get_visible_rect().size))
 			var n_a := clampf(host.emote_t[n_k] / 0.3, 0.0, 1.0)
-			var n_tw := font.get_string_size(host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * s)).x + 24 * s
-			_plate(Rect2(n_p.x - n_tw * 0.5, n_p.y - (34 + 36 * n_k) * s, n_tw, 30 * s), host.emote_say[n_k], Color(1.0, 0.96, 0.85, 0.94 * n_a), 16, Color(0.2, 0.1, 0.03, n_a))
+			var n_fs := int(15 * s)
+			var n_ww := font.get_string_size(host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, n_fs).x
+			var n_ei: int = host.EMOTES.find(host.emote_say[n_k])
+			if host.emote_set[n_k] != "":
+				# the sticker stands right on top of its own player's head, mine and his
+				# alike; further away it is a little smaller, as he is
+				var n_top: Vector3 = _head_top(n_f)
+				if host.cam.is_position_behind(n_top):
+					continue
+				var n_hp: Vector2 = host.cam.unproject_position(n_top) * (size / Vector2(host.cam.get_viewport().get_visible_rect().size))
+				var n_far: float = host.cam.global_position.distance_to(n_top)
+				var n_life: float = host.EMOJI_T - host.emote_t[n_k]
+				var n_base := lerpf(96.0, 62.0, clampf((n_far - 4.0) / 10.0, 0.0, 1.0)) * s
+				var n_sw := n_base * (1.0 + 0.25 * maxf(0.0, 1.0 - n_life / 0.18))
+				_sticker(host.emote_set[n_k], host.emote_id[n_k], n_life, Rect2(n_hp.x - n_sw * 0.5, maxf(2.0 * s, n_hp.y - n_base) - (n_sw - n_base) * 0.5, n_sw, n_sw), n_a)
+			elif art.has("bubble") and art.has("emotes") and n_ei >= 0:
+				# Yahya's bubble with the face beside the words; its tail points at the head
+				var n_bh := 56.0 * s
+				var n_fw := 40.0 * s
+				var n_bw := n_ww + n_fw + 52 * s
+				var n_r := Rect2(n_p.x - n_bw * 0.5, maxf((160 + 60 * (1 - n_k)) * s if absf(n_p.x - size.x * 0.5) < 190 * s else 0.0, n_p.y - (62 + 60 * n_k) * s), n_bw, n_bh)
+				var n_sb := StyleBoxTexture.new()
+				n_sb.texture = art["bubble"]
+				n_sb.texture_margin_left = 70
+				n_sb.texture_margin_right = 70
+				n_sb.modulate_color = Color(1, 1, 1, n_a)
+				draw_style_box(n_sb, n_r)
+				_face(n_ei, Rect2(n_r.position.x + 20 * s, n_r.position.y + n_bh * 0.43 - n_fw * 0.5, n_fw, n_fw), n_a)
+				draw_string(font, Vector2(n_r.position.x + 20 * s + n_fw + 8 * s, n_r.position.y + n_bh * 0.43 + n_fs * 0.36), host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, n_fs, Color(0.25, 0.13, 0.04, n_a))
+			else:
+				var n_tw := n_ww + 24 * s
+				_plate(Rect2(n_p.x - n_tw * 0.5, n_p.y - (34 + 36 * n_k) * s, n_tw, 30 * s), host.emote_say[n_k], Color(1.0, 0.96, 0.85, 0.94 * n_a), 16, Color(0.2, 0.1, 0.03, n_a))
 	if host.over != "" and host.over_t > 1.6 and not host.linked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var t := "VICTORY" if host.over == "win" else "DEFEATED"
@@ -652,3 +779,22 @@ func _plate(r: Rect2, txt: String, bg: Color, px: int, ink := Color("#fff3d0")) 
 	var fs := int(px * s)
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+## A move just used waits: a dark shade drains off its button with the seconds left.
+func _draw_cd(mc: Vector2, mr: float, m_i: int) -> void:
+	var s := size.y / 540.0
+	var m_cd: float = host.move_cd[m_i]
+	if m_cd <= 0.0:
+		return
+	var m_k := clampf(m_cd / maxf(0.1, host.move_cd_full[m_i]), 0.0, 1.0)
+	var m_pts := PackedVector2Array([mc])
+	for m_j in 25:
+		var m_a := -PI * 0.5 + TAU * m_k * float(m_j) / 24.0
+		m_pts.append(mc + Vector2(cos(m_a), sin(m_a)) * mr)
+	if m_k > 0.02:
+		draw_colored_polygon(m_pts, Color(0.02, 0.02, 0.05, 0.72))
+	var m_t := "%d" % int(ceil(m_cd))
+	var m_fs := int(24 * s)
+	var m_w := font.get_string_size(m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs).x
+	draw_string_outline(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, int(5 * s), Color(0, 0, 0, 0.9))
+	draw_string(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, Color("#fff3d0"))

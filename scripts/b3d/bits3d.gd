@@ -362,11 +362,11 @@ static func wave(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	tw.chain().tween_callback(mi.queue_free)
 
 ## Feathers knocked loose where the eagle strikes: they burst out, then drift
-## down turning (a stand-in feather picture until Yahya draws his own).
+## down turning (Yahya's golden feather, Dec 24; `col` only tints it lightly).
 static func feathers(into: Node3D, at: Vector3, col: Color, n := 22) -> void:
 	if into == null:
 		return
-	var p := _make(into, at, "feather", false, 0.16, 0.34)
+	var p := _make(into, at, "feather", false, 0.2, 0.4)
 	p.amount = n
 	p.lifetime = 2.4
 	p.direction = Vector3.UP
@@ -381,7 +381,7 @@ static func feathers(into: Node3D, at: Vector3, col: Color, n := 22) -> void:
 	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ROTATE_Y, true)
 	p.scale_amount_min = 0.7
 	p.scale_amount_max = 1.4
-	p.color_ramp = _fade(col.lerp(Color.WHITE, 0.25), col)
+	p.color_ramp = _fade(Color.WHITE, col.lerp(Color.WHITE, 0.6))
 	_once(p)
 
 # ---- equipped moves: solid shapes built in the arena (no picture cards) ----

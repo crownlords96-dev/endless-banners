@@ -299,7 +299,7 @@ func drink() -> void:
 		return
 	potions -= 1
 	pot_cd = POT_WAIT
-	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL)
+	var h := minf(hero.max_hp - hero.hp, hero.max_hp * POT_HEAL * (1.0 + float(hero.pas.get("potion", 0.0)) / 100.0))
 	hero.hp += h
 	Sfx.play("potion_heal")
 	Bits3D.rise(world, hero.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
@@ -694,6 +694,9 @@ func _start_fight() -> void:
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
 	foe.hp = foe.max_hp
 	foe.power = foe_pow
+	hero.pas = clean_pas(hero_pas)
+	# Lion's Roar and the like: the opponent's first attack comes later
+	ai_cd += float(hero.pas.get("foe_slow", 0.0))
 	foe.label = foe_label
 	if hero_label != "":
 		hero.label = hero_label
@@ -929,15 +932,52 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if OS.has_feature("mobile"):
 			Input.vibrate_handheld(40)
 	# the number comes out from behind his back, at shoulder height
+	hud.crit = from.last_crit
 	hud.blow(victim == foe, dmg, blocked, zone, victim.holder.global_position + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0) - victim.forward() * 0.45)
 	if zone != "":
 		seen_zones[("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else "")] = int(seen_zones.get(("foe_" if victim == foe else "hero_") + zone + ("_blocked" if blocked else ""), 0)) + 1
 	if victim == foe:
 		ai_cd = minf(ai_cd, 0.35)   # he answers a blow quickly
 
+## The commander's passives (main sets them from Passives.battle()), and the wait
+## of each equipped move after it is used (the move's own "cd", seconds).
+var hero_pas := {}
+var move_cd := [0.0, 0.0]
+var move_cd_full := [1.0, 1.0]
+var regen_t := 0.0
+var pas_tell := 0.0
+const MOVE_CD := 5.0
+
+## Only passives the game knows, never stronger than their top rank (the other
+## phone sends its own: nothing it sends may go past the rules).
+static func clean_pas(p) -> Dictionary:
+	var out := {}
+	if not (p is Dictionary):
+		return out
+	for k in p:
+		if Passives.KINDS.has(String(k)) and (p[k] is float or p[k] is int):
+			var top: Array = Passives.KINDS[String(k)]["v"]
+			out[String(k)] = clampf(float(p[k]), 0.0, float(top[top.size() - 1]))
+	return out
+
+func _pas_tick(dt: float) -> void:
+	for i in 2:
+		move_cd[i] = maxf(0.0, move_cd[i] - dt)
+	if over != "" or _net_wait() or not hero.pas.has("regen"):
+		return
+	regen_t += dt
+	if regen_t >= 5.0:
+		regen_t = 0.0
+		if hero.alive() and hero.hp < hero.max_hp:
+			var h := hero.max_hp * float(hero.pas["regen"]) / 100.0
+			hero.hp = minf(hero.max_hp, hero.hp + h)
+			hud.pops.append({"t": 0.0, "num": "+%d" % int(ceil(h)), "word": "", "foe": false, "at": hero.chest(), "side": 1.0, "big": false, "col": Color("#8fe08a")})
+
 ## The player's buttons.
 func act(nm: String) -> void:
 	if over != "" or _net_wait():
+		return
+	if nm.begins_with("m") and nm.substr(1).is_valid_int() and move_cd[clampi(int(nm.substr(1)), 0, 1)] > 0.0:
 		return
 	var asked := nm
 	var dist: float = hero.holder.position.distance_to(foe.holder.position)
@@ -950,6 +990,10 @@ func act(nm: String) -> void:
 		nm = "skill1"
 	if hero.attack(nm, sp):
 		_used("p", nm, sp)
+		if not sp.is_empty():
+			var mi := clampi(int(asked.substr(1)), 0, 1)
+			move_cd_full[mi] = maxf(0.5, float(sp.get("cd", MOVE_CD)))
+			move_cd[mi] = move_cd_full[mi]
 		if net:
 			Online.send_act(asked if sp.is_empty() else "move", {"sp": sp} if not sp.is_empty() else {})
 		if not sp.is_empty():
@@ -1272,6 +1316,7 @@ func _process(dt: float) -> void:
 		if heart <= 0.0:
 			heart = 0.95
 			Sfx.play("heartbeat")
+	_pas_tick(dt)
 	if net:
 		_net_tick(dt)
 	elif over == "" and (not hero.alive() or not foe.alive()):
@@ -1912,6 +1957,11 @@ func _net_tick(dt: float) -> void:
 	if over != "":
 		return
 	emote_cd = maxf(0.0, emote_cd - dt)
+	# my passives, told to the other phone now and again (a lost message costs nothing)
+	pas_tell -= dt
+	if net_go and pas_tell <= 0.0 and not hero.pas.is_empty():
+		pas_tell = 4.0
+		Online.send_act("pas", {"p": hero.pas})
 	for i in 2:
 		emote_t[i] = maxf(0.0, emote_t[i] - dt)
 	if net_go and not net_decided:
@@ -1946,6 +1996,17 @@ const NET_AHEAD := 0.3          # how long he keeps going his way with no news (
 const NET_WEAK := 1.5           # no news for this long: the screen says so
 const EMOTES := ["GOOD LUCK", "WELL PLAYED", "NICE HIT", "OOPS"]
 const EMOTE_T := 2.4
+## A commander's own animated stickers (Yahya's Gemini GIFs, Dec 24), by 3D
+## character id: assets/art/b3d/emoji/<id>/<name>.png, EMOJI_N frames in EMOJI_COLS
+## columns. A commander without a set says the four plain faces.
+const EMOJI := {
+	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
+}
+const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
+const EMOJI_N := 30
+const EMOJI_COLS := 6
+const EMOJI_FPS := 10.0
+const EMOJI_T := 3.0
 const EMOTE_WAIT := 3.0
 var net_clock := NET_ROUND_T
 var net_time_sent := 0
@@ -1953,16 +2014,61 @@ var net_vel := Vector3.ZERO
 var net_age := 0.0
 var emote_say := ["", ""]       # the words over my head, over his
 var emote_t := [0.0, 0.0]
+var emote_set := ["", ""]       # whose sticker set is showing ("" = the plain faces)
+var emote_id := [-1, -1]
+
+var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
+
+## Every sticker the game has, as "set/name".
+static func sticker_keys() -> Array:
+	var out := []
+	for k in EMOJI:
+		for nm in EMOJI[k]:
+			out.append("%s/%s" % [k, nm])
+	return out
+
+## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
+static func clean_stickers(want) -> Array:
+	var all := sticker_keys()
+	var out := []
+	if want is Array:
+		for k in want:
+			if all.has(k) and not out.has(k) and out.size() < EMOJI_SHOW:
+				out.append(k)
+	for k in all:
+		if out.size() >= EMOJI_SHOW:
+			break
+		if not out.has(k):
+			out.append(k)
+	return out
+
+## What the sticker button offers: the player's four, else the four plain lines.
+func emote_keys() -> Array:
+	if stickers.is_empty() and not sticker_keys().is_empty():
+		stickers = clean_stickers([])
+	return stickers
+
+func emote_n() -> int:
+	return emote_keys().size() if not emote_keys().is_empty() else EMOTES.size()
 var emote_cd := 0.0
 
 ## Online: say one of the short lines; the other phone shows it over my commander.
 func emote(i: int) -> void:
-	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= EMOTES.size():
+	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= emote_n():
 		return
 	emote_cd = EMOTE_WAIT
-	emote_say[0] = EMOTES[i]
-	emote_t[0] = EMOTE_T
-	Online.send({"t": "emote", "id": i})
+	if not emote_keys().is_empty():
+		var kp: PackedStringArray = String(emote_keys()[i]).split("/")
+		emote_set[0] = kp[0]
+		emote_id[0] = (EMOJI[kp[0]] as Array).find(kp[1])
+		emote_say[0] = kp[1].to_upper()
+		emote_t[0] = EMOJI_T
+		Online.send({"t": "emote", "id": emote_id[0], "set": kp[0]})
+	else:
+		emote_set[0] = ""
+		emote_say[0] = EMOTES[i]
+		emote_t[0] = EMOTE_T
+		Online.send({"t": "emote", "id": i})
 	Sfx.play("drop")
 
 var hero_speed := 0.0
@@ -1990,10 +2096,21 @@ func _on_net(d: Dictionary) -> void:
 				foe.hp = maxf(1.0, foe.hp)
 				foe.energy = float(d.get("en", foe.energy))
 		"act":
+			if String(d.get("a", "")) == "pas":
+				foe.pas = clean_pas(d.get("p", {}))
+				return
 			net_acts.append(d)
 		"emote":
 			var ei := int(d.get("id", -1))
-			if ei >= 0 and ei < EMOTES.size():
+			# the set's name comes from the other phone: only one this game knows
+			var es := String(d.get("set", ""))
+			if EMOJI.has(es) and ei >= 0 and ei < EMOJI[es].size():
+				emote_set[1] = es
+				emote_id[1] = ei
+				emote_say[1] = String(EMOJI[es][ei]).to_upper()
+				emote_t[1] = EMOJI_T
+			elif es == "" and ei >= 0 and ei < EMOTES.size():
+				emote_set[1] = ""
 				emote_say[1] = EMOTES[ei]
 				emote_t[1] = EMOTE_T
 		"round":
@@ -2026,6 +2143,10 @@ func _net_round(r: int, loser: String) -> void:
 func _net_next_round() -> void:
 	net_round += 1
 	net_decided = false
+	for f in [hero, foe]:
+		f.hits_n = 0
+		f.taken_n = 0
+	move_cd = [0.0, 0.0]
 	net_clock = NET_ROUND_T
 	net_vel = Vector3.ZERO
 	net_age = 0.0
@@ -2204,6 +2325,41 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: the passives by numbers (blows straight into take()), and a move's wait.
+func demo_pas() -> void:
+	ai_off = true
+	await get_tree().create_timer(0.8).timeout
+	foe.holder.position = Vector3(0, 0, -2)
+	var out := []
+	hero.pas = clean_pas({"first_hit": 100, "every3": 50, "leech": 8, "bogus": 5, "dr": 99})
+	out.append("clean=%s" % str(hero.pas))
+	hero.hp = 100.0
+	for i in 3:
+		var h0 := foe.hp
+		foe.steady = 9.0
+		foe.take(10.0, hero)
+		out.append("blow%d=%.1f" % [i + 1, h0 - foe.hp])
+	out.append("leech_hp=%.1f" % hero.hp)
+	foe.pas = {"thorns": 10.0}
+	foe.take(10.0, hero)
+	out.append("thorns_hp=%.1f" % hero.hp)
+	foe.pas = {}
+	hero.pas = {"first_taken": 60.0, "dr": 8.0}
+	hero.hp = 160.0
+	hero.steady = 9.0
+	hero.take(10.0, foe)
+	hero.take(10.0, foe)
+	out.append("taken=%.2f" % (160.0 - hero.hp))
+	hero.pas = {"crit": 100.0}
+	hero.energy = 100.0
+	await get_tree().create_timer(0.3).timeout
+	act("m1")
+	out.append("cd=%.1f blocked_again=%s" % [move_cd[1], str(move_cd[1] > 0.0)])
+	await get_tree().create_timer(0.9).timeout
+	await _snap("pas_cd", true)
+	print("B3D PAS ", " ".join(out))
 	get_tree().quit()
 
 ## Dev: the seats seen from high over the sand, to check where the crowd sits.

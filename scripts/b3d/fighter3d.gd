@@ -49,6 +49,14 @@ var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
 var ev_slot := ""
 var ev_p := 0.0
+## The commander's passives (scripts/passives.gd), {kind: value}: they work by
+## themselves in every blow given and taken. 1 energy gem of the 2D duel = EN_GEM here.
+const EN_GEM := 14.0
+const CRIT_K := 1.5
+var pas := {}
+var hits_n := 0            # blows landed this round (every third one, the first one)
+var taken_n := 0           # blows taken this round
+var last_crit := false     # the last blow he gave was a critical one (for the word over it)
 var on_blow := Callable()  # (attacker, victim, damage, blocked, zone)
 var on_shoot := Callable() # (shooter, heavy): the arrow leaves the bow now
 var on_swing := Callable() # (attacker, move): the blade cuts the air now, hit or miss
@@ -286,8 +294,18 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
+	# his passive may let the blow slip past altogether
+	if not blocked and pas.has("dodge") and randf() * 100.0 < float(pas["dodge"]):
+		if on_dodge.is_valid():
+			on_dodge.call(self)
+		return
+	from.last_crit = false
+	dmg *= from._pas_give(self, blocked)
 	if blocked:
 		dmg *= GUARD_KEEP
+	dmg *= _pas_take()
+	from.hits_n += 1
+	taken_n += 1
 	# online: the other phone owns this fighter's life; here a blow never fells him
 	hp = maxf(1.0 if hold else 0.0, hp - dmg)
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
@@ -295,6 +313,15 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if not blocked:
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
 		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
+		var fp: Dictionary = from.pas
+		if fp.has("leech") and from.alive():
+			from.hp = minf(from.max_hp, from.hp + dmg * float(fp["leech"]) / 100.0)
+		if fp.has("drain") and randf() * 100.0 < float(fp["drain"]):
+			energy = maxf(0.0, energy - EN_GEM)
+		if fp.has("en_hit") and randf() * 100.0 < float(fp["en_hit"]):
+			from.energy = minf(MAX_ENERGY, from.energy + EN_GEM)
+		if pas.has("thorns") and from.alive():
+			from.hp = maxf(1.0, from.hp - dmg * float(pas["thorns"]) / 100.0)
 	if on_blow.is_valid():
 		on_blow.call(from, self, dmg, blocked, zone)
 	if hp <= 0.0:
@@ -318,6 +345,39 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	busy = minf(0.55, anim.get_animation(s).length) if s != "" else 0.3
 	cur = ""
 	play("hit", 1.0, 0.06)
+
+## How much harder his blow lands through his attack passives.
+func _pas_give(victim: Fighter3D, blocked: bool) -> float:
+	if pas.is_empty():
+		return 1.0
+	var k := 1.0
+	if pas.has("low_hp_dmg") and hp < max_hp * 0.5:
+		k += float(pas["low_hp_dmg"]) / 100.0
+	if pas.has("first_hit") and hits_n == 0:
+		k += float(pas["first_hit"]) / 100.0
+	if pas.has("execute") and victim.hp < victim.max_hp * 0.3:
+		k += float(pas["execute"]) / 100.0
+	if pas.has("every3") and hits_n % 3 == 2:
+		k += float(pas["every3"]) / 100.0
+	if pas.has("vs_guard") and blocked:
+		k += float(pas["vs_guard"]) / 100.0
+	if pas.has("crit") and not blocked and randf() * 100.0 < float(pas["crit"]):
+		k *= CRIT_K
+		last_crit = true
+	return k
+
+## How much of a blow gets through his defense passives.
+func _pas_take() -> float:
+	if pas.is_empty():
+		return 1.0
+	var k := 1.0
+	if pas.has("first_taken") and taken_n == 0:
+		k *= 1.0 - float(pas["first_taken"]) / 100.0
+	if pas.has("low_hp_dr") and hp < max_hp * 0.5:
+		k *= 1.0 - float(pas["low_hp_dr"]) / 100.0
+	if pas.has("dr"):
+		k *= 1.0 - float(pas["dr"]) / 100.0
+	return k
 
 ## Where an arrow leaves him: chest height, a little in front.
 func muzzle() -> Vector3:
