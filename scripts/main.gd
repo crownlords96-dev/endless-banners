@@ -1194,6 +1194,52 @@ func render_lobby() -> void:
 	if chat != null:
 		chat.set_meta("lobby_panel", true)
 		lobby.add_child(chat)
+	var wk := _lobby_weekend()
+	if wk != null:
+		wk.set_meta("lobby_panel", true)
+		lobby.add_child(wk)
+
+## The Friday and Saturday banner at the top of the lobby: the running event's name,
+## the time left and a GO button. Only while the event is on and the server told us so.
+func _lobby_weekend() -> Control:
+	var ev: Dictionary = Online.event
+	if ev.is_empty() or not bool(ev.get("active", false)) or not Meta.arena_open():
+		return null
+	var left := float(ev.get("ends_at", 0)) / 1000.0 - Time.get_unix_time_from_system()
+	if left <= 0.0:
+		return null
+	var p := PanelContainer.new()
+	var sb := _lobby_box(Color("#3a0f0ce8"), 2, 10)
+	sb.border_color = Color("#f2c14e")
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var ip := ARENA_ART_DIR + "icon_event.png"
+	if ResourceLoader.exists(ip):
+		var ic := img(ip, 34)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.add_child(lbl("%s IS LIVE" % String(EVENT_NAMES.get(String(ev.get("kind", "boss")), "Weekend Event")).to_upper(), 14, Color("#ffe9a8"), F_HEAD_S, false))
+	v.add_child(lbl("Ends in %s" % Online.fmt_left(int(left)), 11, Color("#f0d9b0"), F_BODY, false))
+	h.add_child(v)
+	var go := btn("GO", v_weekend, "")
+	go.custom_minimum_size = Vector2(56, 30)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(go)
+	p.add_child(h)
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.0
+	p.anchor_bottom = 0.0
+	p.offset_top = 58
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	return p
 
 ## A brown panel with a gold rim (the game's window colours).
 func _lobby_box(bg: Color, bw := 2, r := 10) -> StyleBoxFlat:
@@ -9608,7 +9654,27 @@ func v_events() -> void:
 	if top.is_empty():
 		add(lbl("Nobody has fought yet. Strike first!", 14, DIM))
 	for rr in top:
-		add(lbl("#%d   %s   %d" % [int(rr["place"]), String(rr["name"]), int(rr["dmg"])], 14, GOLD if bool(rr.get("me", false)) else INK))
+		# place, the fighter's civilization crest, name, damage
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var rc := GOLD if bool(rr.get("me", false)) else INK
+		var pl := lbl("#%d" % int(rr["place"]), 14, rc, null, false)
+		pl.custom_minimum_size.x = 34
+		row.add_child(pl)
+		var crest := "res://assets/art/civs/crest_%s.png" % String(rr.get("civ", ""))
+		if ResourceLoader.exists(crest):
+			var ci := img(crest, 22)
+			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			row.add_child(ci)
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 22
+			row.add_child(gap)
+		var nm := lbl(String(rr["name"]), 14, rc, null, false)
+		nm.custom_minimum_size.x = 170
+		row.add_child(nm)
+		row.add_child(lbl(str(int(rr["dmg"])), 14, rc, null, false))
+		add(row)
 	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
 	for k in ["top", "kill", "tried"]:
 		var rw2: Dictionary = Online.EVENT_REWARDS[k]
@@ -9844,6 +9910,14 @@ func _event_claimed(d: Dictionary) -> void:
 		Online.grant_reward(rw)
 		Sfx.play("loot")
 		toast("Prize: %s" % _event_reward_text(rw), 4.0)
+	# a top-three finish is kept on the profile for good: "boss_1", "civ_2"...
+	var place := int(d.get("place", 0))
+	if place >= 1 and place <= 3:
+		var md: Dictionary = Data.S.get("medals", {})
+		var mk := "%s_%d" % ["civ" if String(d.get("kind", "boss")) == "civ" else "boss", place]
+		md[mk] = int(md.get(mk, 0)) + 1
+		Data.S["medals"] = md
+		Data.save_game()
 	Online.event_ask()
 	render_all()
 
@@ -12545,6 +12619,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+			render_all()
+		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
+		if String(a) == "weekend_demo":
+			Online.event = {"kind": "boss", "active": true, "ends_at": (Time.get_unix_time_from_system() + 90000.0) * 1000.0, "me": {"tries": 3, "of": 3}}
 			render_all()
 		# stages cleared, to open the Arena and Weekend buttons: -- --ui-try best=40 shot
 		if String(a).begins_with("best="):

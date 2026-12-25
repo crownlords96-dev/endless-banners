@@ -162,7 +162,7 @@ function eventPrize(week, uid) {
 }
 function bossRows(e) {
   return Object.entries(e.by).filter(([, r]) => r.dmg > 0)
-    .map(([uid, r]) => ({ uid, name: r.name, dmg: r.dmg, at: r.at }))
+    .map(([uid, r]) => ({ uid, name: r.name, civ: r.civ || "", dmg: r.dmg, at: r.at }))
     .sort((a, b) => b.dmg - a.dmg || a.at - b.at);
 }
 function bossTriesLeft(e, uid, now = Date.now()) {
@@ -185,7 +185,7 @@ function eventInfo(uid, now = Date.now()) {
     const rows = bossRows(e);
     const place = rows.findIndex((r) => r.uid === uid) + 1;
     out.boss = { hp: e.hp, max: e.max, dead: e.hp <= 0, players: rows.length };
-    out.top = rows.slice(0, BOSS_TOP).map((r, i) => ({ place: i + 1, name: r.name, dmg: r.dmg, me: r.uid === uid }));
+    out.top = rows.slice(0, BOSS_TOP).map((r, i) => ({ place: i + 1, name: r.name, civ: r.civ, dmg: r.dmg, me: r.uid === uid }));
     out.me = { dmg: place ? rows[place - 1].dmg : 0, place, tries: bossTriesLeft(e, uid, now), of: BOSS_TRIES };
   }
   if (out.kind === "civ" && active) {
@@ -568,6 +568,8 @@ async function onMessage(c, raw) {
       if (r.day !== eventDay(now)) { r.day = eventDay(now); r.tries = 0; }
       r.tries += 1;
       r.name = c.name;
+      // the fighter's civilization, shown as a crest beside the name in the table
+      if (CIV_IDS.includes(d.civ)) r.civ = d.civ;
       c.boss_at = now;
       c.boss_week = week;
       dirty = true;
