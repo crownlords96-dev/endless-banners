@@ -1,0 +1,71 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+ERROR: a bloody blade should drip
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:13489)
+ERROR: a bone-crushing blade should shed bone shards
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:13487)
+ARENA STATS { "t0": 149.246911111118, "p": { "dmg": 586, "potions": 0, "crits": 8, "hits": 38, "uses": { "skill": 2, "strike": 21, "heavy": 14 }, "hp": 293, "max": 293, "name": "Tester", "cls": "spears", "taken": 0 }, "e": { "dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {  }, "hp": 0, "max": 293, "name": "Rival", "cls": "spears", "taken": 586 }, "t1": 153.184787111123, "secs": 39.4037440000072, "rounds": [2, 0] }
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: battle joystick did not move the hero
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:13964)
+ERROR: guard button did not fire while the joystick was held
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:13966)
+ERROR: dragging a button in the editor did not move it
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:14007)
+ERROR: swap did not mirror the buttons
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:14013)
+ERROR: armory boss drop failed
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _sword_test (res://scripts/main.gd:14404)
+       [1] _shot (res://scripts/main.gd:12199)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: touch scroll did not move the window (0)
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _scroll_test (res://scripts/main.gd:14329)
+SCROLL OK 0
+SMOKE OK wins=6 losses=0 stage=8 level=12
+WARNING: 58 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2678)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
