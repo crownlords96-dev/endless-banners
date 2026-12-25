@@ -80,6 +80,15 @@ func _emote_chip(i: int) -> Rect2:
 	var c := _emote_btn().get_center() + Vector2(cos(ang), sin(ang)) * SAY_AT * s
 	return Rect2(c - Vector2.ONE * w * 0.5, Vector2.ONE * w)
 
+## The top of a fighter's head (his head bone, plus the helmet), where his sticker stands.
+func _head_top(f: Fighter3D) -> Vector3:
+	var sk: Skeleton3D = f.holder.get_meta("skel", null)
+	if sk != null:
+		for i in sk.get_bone_count():
+			if sk.get_bone_name(i).ends_with("Head"):
+				return sk.global_transform * sk.get_bone_global_pose(i).origin + Vector3(0, 0.34, 0)
+	return f.chest() + Vector3(0, 0.75, 0)
+
 var emoji_tx := {}
 
 ## One frame of a commander's animated sticker (time t since it began).
@@ -603,11 +612,17 @@ func _draw() -> void:
 			var n_ww := font.get_string_size(host.emote_say[n_k], HORIZONTAL_ALIGNMENT_LEFT, -1, n_fs).x
 			var n_ei: int = host.EMOTES.find(host.emote_say[n_k])
 			if host.emote_set[n_k] != "":
-				# the commander's own sticker: it is its own bubble, popping in over the head
+				# the sticker stands right on top of its own player's head, mine and his
+				# alike; further away it is a little smaller, as he is
+				var n_top: Vector3 = _head_top(n_f)
+				if host.cam.is_position_behind(n_top):
+					continue
+				var n_hp: Vector2 = host.cam.unproject_position(n_top) * (size / Vector2(host.cam.get_viewport().get_visible_rect().size))
+				var n_far: float = host.cam.global_position.distance_to(n_top)
 				var n_life: float = host.EMOJI_T - host.emote_t[n_k]
-				var n_sw := 96.0 * s * (1.0 + 0.25 * maxf(0.0, 1.0 - n_life / 0.18))
-				var n_sy := maxf((160 + 100 * (1 - n_k)) * s if absf(n_p.x - size.x * 0.5) < 190 * s else 0.0, n_p.y - (112 + 84 * n_k) * s)
-				_sticker(host.emote_set[n_k], host.emote_id[n_k], n_life, Rect2(n_p.x - n_sw * 0.5, n_sy + (96.0 * s - n_sw) * 0.5, n_sw, n_sw), n_a)
+				var n_base := lerpf(96.0, 62.0, clampf((n_far - 4.0) / 10.0, 0.0, 1.0)) * s
+				var n_sw := n_base * (1.0 + 0.25 * maxf(0.0, 1.0 - n_life / 0.18))
+				_sticker(host.emote_set[n_k], host.emote_id[n_k], n_life, Rect2(n_hp.x - n_sw * 0.5, maxf(2.0 * s, n_hp.y - n_base) - (n_sw - n_base) * 0.5, n_sw, n_sw), n_a)
 			elif art.has("bubble") and art.has("emotes") and n_ei >= 0:
 				# Yahya's bubble with the face beside the words; its tail points at the head
 				var n_bh := 56.0 * s
