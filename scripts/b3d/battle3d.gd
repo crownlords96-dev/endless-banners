@@ -844,10 +844,14 @@ func _fx_tick(dt: float) -> void:
 				Sfx.play("fall")
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
+		# the giant's walk is heard: one heavy step every half second while he moves
+		if boss and f == foe and sp > SPEED * 0.4 and sp <= SPEED * 1.4 and f.can_act() and st > 0.55:
+			st = 0.0
+			Sfx.play("boss_step")
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
-			Sfx.play("step")
+			Sfx.play("boss_step" if boss and f == foe else "step")
 			# each step leaves its print, left then right
 			feet_side[key] = -float(feet_side.get(key, 1.0))
 			var fw: Vector3 = f.forward()
@@ -910,7 +914,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
 		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else ("hit_heavy" if dmg >= 20.0 else "hit_sword")))
-		if randf() < 0.35:
+		if boss and victim == foe:
+			if dmg >= 14.0 or randf() < 0.25:
+				Sfx.play("boss_hurt")
+		elif randf() < 0.35:
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
@@ -1343,7 +1350,7 @@ func _process(dt: float) -> void:
 			over = "time"
 			over_t = 0.0
 			hero.guard = false
-			Sfx.play("horn")
+			Sfx.play("gong")
 			say("TIME!", 2.0)
 	if net:
 		_net_tick(dt)
@@ -1423,7 +1430,7 @@ func _boss_slam_tick(dt: float) -> void:
 			slam_mark.material_override = mt
 			slam_mark.position = slam_at
 			world.add_child(slam_mark)
-			Sfx.play("power")
+			Sfx.play("boss_warn")
 			foe.attack("heavy")
 		return
 	slam_t += dt
@@ -1438,7 +1445,8 @@ func _boss_slam_tick(dt: float) -> void:
 			slam_mark = null
 		Bits3D.rocks(world, slam_at, SLAM_R * 0.8)
 		Bits3D.flash(world, slam_at + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.3), 5.0, 0.3)
-		Sfx.play("quake")
+		Sfx.play("boss_slam")
+		_later(0.12, func(): Sfx.play("boss_rocks"))
 		shake = 0.35
 		var d := hero.holder.position - slam_at
 		d.y = 0
@@ -1453,7 +1461,7 @@ var boss_roared := false
 var boss_rage := false
 
 func _boss_roar() -> void:
-	Sfx.play("roar")
+	Sfx.play("boss_rage" if boss_rage else "boss_roar")
 	shake = maxf(shake, 0.3)
 	Bits3D.roar(world, foe.holder.position + Vector3(0, 1.3 * boss_size, 0), Color(1.0, 0.55, 0.25) if boss_rage else Color(1.0, 0.9, 0.7))
 

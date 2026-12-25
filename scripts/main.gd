@@ -9532,7 +9532,14 @@ func v_arena() -> void:
 const EVENT_NAMES := {"boss": "World Boss", "civ": "Civilization War"}
 const BOSS_NAME := "Jarl of the North"
 
+var _event_horn_at := -100.0
+
 func v_events() -> void:
+	# the war horn greets the player once when the page opens, not on every refresh
+	var hn := Time.get_ticks_msec() / 1000.0
+	if hn - _event_horn_at > 45.0:
+		Sfx.play("event_horn")
+	_event_horn_at = hn
 	_hook_online()
 	Online.connect_arena()
 	_arena_page("events", "Weekend Event")
@@ -9687,6 +9694,7 @@ func _civ_go(d: Dictionary) -> void:
 		return
 	if b3d != null and is_instance_valid(b3d):
 		return
+	Sfx.play("war_drums")
 	var pair := _b3d_pair()
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = pair[0]
@@ -9752,6 +9760,7 @@ func _boss_go(d: Dictionary) -> void:
 		return
 	if b3d != null and is_instance_valid(b3d):
 		return
+	Sfx.play("war_drums")
 	var pair := _b3d_pair()
 	var st := Data.stats()
 	var pc: Dictionary = Data.CL[String(Data.S["cls"])]
@@ -9813,6 +9822,7 @@ func _event_claimed(d: Dictionary) -> void:
 	var rw: Dictionary = Online.EVENT_REWARDS.get(String(d.get("bracket", "")), {})
 	if not rw.is_empty():
 		Online.grant_reward(rw)
+		Sfx.play("prize")
 		Sfx.play("loot")
 		toast("Prize: %s" % _event_reward_text(rw), 4.0)
 	Online.event_ask()
