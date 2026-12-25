@@ -1389,10 +1389,24 @@ func _boss_slam_tick(dt: float) -> void:
 			slam_mark = null
 		slam_t = -1.0
 		return
+	# he roars when the fight opens, and again when rage takes him for the last 20 seconds
+	if not boss_roared and boss_clock < BOSS_T - 1.6:
+		boss_roared = true
+		_boss_roar()
+	if not boss_rage and boss_clock <= BOSS_RAGE_T:
+		boss_rage = true
+		_boss_roar()
+		say("ENRAGED!", 1.6)
+		var rl := OmniLight3D.new()
+		rl.light_color = Color(1.0, 0.25, 0.12)
+		rl.light_energy = 3.0
+		rl.omni_range = 5.0
+		rl.position = Vector3(0, 1.2, 0)
+		foe.holder.add_child(rl)
 	if slam_t < 0.0:
 		slam_cd -= dt
 		if slam_cd <= 0.0 and foe.can_act():
-			slam_cd = SLAM_EVERY
+			slam_cd = SLAM_EVERY * (0.6 if boss_rage else 1.0)
 			slam_t = 0.0
 			slam_at = Vector3(hero.holder.position.x, 0.03, hero.holder.position.z)
 			slam_mark = MeshInstance3D.new()
@@ -1422,8 +1436,8 @@ func _boss_slam_tick(dt: float) -> void:
 		if slam_mark != null:
 			slam_mark.queue_free()
 			slam_mark = null
-		Bits3D.ring(world, slam_at + Vector3(0, 0.1, 0), Color(1.0, 0.45, 0.2), SLAM_R * 1.15, 0.5)
-		Bits3D.flash(world, slam_at + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.2), 6.0, 0.3)
+		Bits3D.rocks(world, slam_at, SLAM_R * 0.8)
+		Bits3D.flash(world, slam_at + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.3), 5.0, 0.3)
 		Sfx.play("quake")
 		shake = 0.35
 		var d := hero.holder.position - slam_at
@@ -1431,6 +1445,15 @@ func _boss_slam_tick(dt: float) -> void:
 		slam_hit = d.length() <= SLAM_R and not hero.airborne()
 		if slam_hit:
 			hero.take(SLAM_DMG, foe)
+
+const BOSS_RAGE_T := 20.0
+var boss_roared := false
+var boss_rage := false
+
+func _boss_roar() -> void:
+	Sfx.play("roar")
+	shake = maxf(shake, 0.3)
+	Bits3D.roar(world, foe.holder.position + Vector3(0, 1.3 * boss_size, 0), Color(1.0, 0.55, 0.25) if boss_rage else Color(1.0, 0.9, 0.7))
 
 var slam_hit := false   # dev: whether the last slam caught the player
 
@@ -2485,14 +2508,23 @@ func demo_boss() -> void:
 	slam_cd = 0.0
 	await get_tree().create_timer(1.0).timeout
 	await _snap("boss_slam", true)
-	await get_tree().create_timer(0.8).timeout
+	await get_tree().create_timer(0.62).timeout
+	await _snap("boss_rocks", true)
+	await get_tree().create_timer(0.3).timeout
 	var caught := slam_hit
 	var lost := h0 - hero.hp
 	slam_cd = 0.0
-	await get_tree().create_timer(0.3).timeout
+	# wait for the next circle to appear, then walk out of it
+	for i in 80:
+		if slam_t >= 0.0:
+			break
+		await get_tree().create_timer(0.1).timeout
 	hero.holder.position += Vector3(4.5, 0, 0)
-	await get_tree().create_timer(1.5).timeout
-	print("B3D SLAM caught=%s lost=%.1f dodged=%s" % [str(caught), lost, str(not slam_hit)])
+	await get_tree().create_timer(1.8).timeout
+	boss_clock = BOSS_RAGE_T
+	await get_tree().create_timer(0.32).timeout
+	await _snap("boss_rage", true)
+	print("B3D SLAM rage=%s caught=%s lost=%.1f dodged=%s" % [str(boss_rage), str(caught), lost, str(not slam_hit)])
 	boss_clock = 0.4
 	await get_tree().create_timer(1.2).timeout
 	await _snap("boss_time", true)
