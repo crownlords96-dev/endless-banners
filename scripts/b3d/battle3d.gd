@@ -1334,6 +1334,8 @@ func _process(dt: float) -> void:
 			heart = 0.95
 			Sfx.play("heartbeat")
 	_pas_tick(dt)
+	if boss:
+		_boss_slam_tick(dt)
 	if boss and over == "" and hero.alive() and foe.alive():
 		boss_clock = maxf(0.0, boss_clock - dt)
 		if boss_clock <= 0.0:
@@ -1367,6 +1369,70 @@ func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
+
+## World Boss's own attack: every few seconds a red circle grows on the sand where the
+## player stands, then the giant brings the ground down on it. Walking or jumping out
+## of the circle avoids it; a raised guard takes most of it.
+const SLAM_EVERY := 7.0
+const SLAM_WARN := 1.4
+const SLAM_R := 3.0
+const SLAM_DMG := 24.0
+var slam_cd := 4.5
+var slam_t := -1.0
+var slam_at := Vector3.ZERO
+var slam_mark: MeshInstance3D
+
+func _boss_slam_tick(dt: float) -> void:
+	if over != "" or not foe.alive() or not hero.alive():
+		if slam_mark != null:
+			slam_mark.queue_free()
+			slam_mark = null
+		slam_t = -1.0
+		return
+	if slam_t < 0.0:
+		slam_cd -= dt
+		if slam_cd <= 0.0 and foe.can_act():
+			slam_cd = SLAM_EVERY
+			slam_t = 0.0
+			slam_at = Vector3(hero.holder.position.x, 0.03, hero.holder.position.z)
+			slam_mark = MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = SLAM_R
+			cm.bottom_radius = SLAM_R
+			cm.height = 0.02
+			cm.radial_segments = 40
+			slam_mark.mesh = cm
+			var mt := StandardMaterial3D.new()
+			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mt.albedo_color = Color(0.95, 0.12, 0.08, 0.2)
+			slam_mark.material_override = mt
+			slam_mark.position = slam_at
+			world.add_child(slam_mark)
+			Sfx.play("power")
+			foe.attack("heavy")
+		return
+	slam_t += dt
+	var k := clampf(slam_t / SLAM_WARN, 0.0, 1.0)
+	if slam_mark != null:
+		slam_mark.scale = Vector3(0.15 + 0.85 * k, 1.0, 0.15 + 0.85 * k)
+		(slam_mark.material_override as StandardMaterial3D).albedo_color.a = 0.16 + 0.3 * k
+	if slam_t >= SLAM_WARN:
+		slam_t = -1.0
+		if slam_mark != null:
+			slam_mark.queue_free()
+			slam_mark = null
+		Bits3D.ring(world, slam_at + Vector3(0, 0.1, 0), Color(1.0, 0.45, 0.2), SLAM_R * 1.15, 0.5)
+		Bits3D.flash(world, slam_at + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.2), 6.0, 0.3)
+		Sfx.play("quake")
+		shake = 0.35
+		var d := hero.holder.position - slam_at
+		d.y = 0
+		slam_hit = d.length() <= SLAM_R and not hero.airborne()
+		if slam_hit:
+			hero.take(SLAM_DMG, foe)
+
+var slam_hit := false   # dev: whether the last slam caught the player
 
 ## World Boss: the damage this fight took off the shared bar.
 func boss_score() -> int:
@@ -2414,6 +2480,19 @@ func demo_boss() -> void:
 		await get_tree().create_timer(0.9).timeout
 	await _snap("boss_fight", true)
 	var mid := boss_score()
+	# the slam: once standing in the circle, once walked out of it
+	var h0 := hero.hp
+	slam_cd = 0.0
+	await get_tree().create_timer(1.0).timeout
+	await _snap("boss_slam", true)
+	await get_tree().create_timer(0.8).timeout
+	var caught := slam_hit
+	var lost := h0 - hero.hp
+	slam_cd = 0.0
+	await get_tree().create_timer(0.3).timeout
+	hero.holder.position += Vector3(4.5, 0, 0)
+	await get_tree().create_timer(1.5).timeout
+	print("B3D SLAM caught=%s lost=%.1f dodged=%s" % [str(caught), lost, str(not slam_hit)])
 	boss_clock = 0.4
 	await get_tree().create_timer(1.2).timeout
 	await _snap("boss_time", true)

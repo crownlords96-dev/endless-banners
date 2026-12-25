@@ -9862,6 +9862,9 @@ var _flame_tex: AnimatedTexture
 ## heading when the shell does not apply (not in the lobby).
 func _arena_page(id: String, title: String) -> void:
 	var bg := ARENA_ART_DIR + ("competition_bg.jpg" if id == "competition" else "arena_bg.jpg")
+	# the Weekend Event page takes its own picture once Yahya's art is in
+	if id == "events" and ResourceLoader.exists(ARENA_ART_DIR + "events_bg.jpg"):
+		bg = ARENA_ART_DIR + "events_bg.jpg"
 	PageShell.open(self, id, title, bg)
 	if not page_on:
 		add(head(title))
