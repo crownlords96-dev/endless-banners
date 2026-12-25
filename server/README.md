@@ -92,3 +92,6 @@ fight). Messages: `event` (schedule, bar, top table), `boss_start` (spends one o
 day), `boss_hit {dmg}` (once per started fight), `event_claim {id}`. Test: `node test_event.js`.
 Game dev test: start the server with `PORT=8097 VERIFY_TOKENS=0`, then run the game with
 `CROWN96_ARENA_URL=ws://127.0.0.1:8097 CROWN96_ARENA_UID=test-yahya-0001 -- --event-test`.
+Civilization War weeks: `civ_start {civ}` (5 battles a day, the first fixes the side; the
+reply names the rival side) and `civ_end {won}` (10 points for a win, 2 for a defeat).
+For a war week in a local test, set `EVENT_EPOCH` to eight days ago.

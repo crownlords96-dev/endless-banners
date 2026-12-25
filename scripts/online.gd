@@ -30,6 +30,8 @@ signal rematch_asked(name: String)
 signal event_info(d: Dictionary)      # weekend event: schedule, shared boss health, top table
 signal boss_go(d: Dictionary)         # the server opened (or refused) one boss fight
 signal boss_done(d: Dictionary)       # the damage of one boss fight was counted
+signal civ_go(d: Dictionary)          # Civilization War: one battle opened (or refused)
+signal civ_done(d: Dictionary)        # its result was scored for the player's side
 signal event_claimed(d: Dictionary)   # the weekend event prize
 signal tier_rewarded(text: String)   # first time reaching a rank tier
 
@@ -61,6 +63,9 @@ const EVENT_REWARDS := {
 	"top": {"n": "Top 10 damage", "gems": 50, "gold": 5000, "keys": {"gold": 2}, "stickers": ["saladin/shock"]},
 	"kill": {"n": "Boss defeated", "gold": 2000, "keys": {"silver": 1}},
 	"tried": {"n": "Took part", "gold": 300},
+	"civ_win": {"n": "Winning civilization", "gems": 50, "gold": 5000, "keys": {"gold": 2}, "stickers": ["saladin/dizzy"]},
+	"civ_top": {"n": "2nd or 3rd civilization", "gold": 2500, "keys": {"silver": 2}},
+	"civ_fought": {"n": "Fought for your civilization", "gold": 800, "keys": {"silver": 1}},
 }
 const MIN_GAMES := 5
 const FRAME_DAYS := 6
@@ -290,6 +295,12 @@ func _on(d: Dictionary) -> void:
 			if d.get("info") is Dictionary:
 				event = d["info"]
 			boss_done.emit(d)
+		"civ_go":
+			civ_go.emit(d)
+		"civ_done":
+			if d.get("info") is Dictionary:
+				event = d["info"]
+			civ_done.emit(d)
 		"event_claim":
 			event_claimed.emit(d)
 		"rematch_ask":
@@ -347,6 +358,12 @@ func boss_start() -> void:
 
 func boss_hit(dmg: int) -> void:
 	send({"t": "boss_hit", "dmg": maxi(0, dmg)})
+
+func civ_start(civ: String) -> void:
+	send({"t": "civ_start", "civ": civ})
+
+func civ_end(won: bool) -> void:
+	send({"t": "civ_end", "won": won})
 
 func event_claim(id: int) -> void:
 	send({"t": "event_claim", "id": id})

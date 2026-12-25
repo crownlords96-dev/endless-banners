@@ -108,6 +108,36 @@ async function main() {
   assert.equal((await d.ask({ t: "boss_start" }, "boss_go")).why, "closed");
   console.log("schedule ok");
   d.close(); srv.kill();
+  await new Promise((r) => setTimeout(r, 300));
+
+  // the week after: the civilizations' war, an hour old
+  srv = server(iso(Date.now() - 7 * 24 * 3600 * 1000 - 3600 * 1000));
+  await new Promise((r) => srv.stdout.once("data", r));
+  const e1 = phone("player-eeee", "Emad"), f1 = phone("player-ffff", "Faris");
+  await e1.hello(); await f1.hello();
+  ev = await e1.ask({ t: "event" }, "event");
+  assert.equal(ev.active, true); assert.equal(ev.kind, "civ"); assert.equal(ev.civs.length, 8); assert.equal(ev.me.tries, 5);
+  assert.equal((await e1.ask({ t: "civ_start", civ: "atlantis" }, "civ_go")).why, "bad_civ");
+  let cgo = await e1.ask({ t: "civ_start", civ: "arabia" }, "civ_go");
+  assert.equal(cgo.ok, true); assert.notEqual(cgo.foe, "arabia"); assert.equal(cgo.tries, 4);
+  let cdone = await e1.ask({ t: "civ_end", won: true }, "civ_done");
+  assert.equal(cdone.pts, 10); assert.equal(cdone.info.civs[0].id, "arabia"); assert.equal(cdone.info.me.pts, 10);
+  // one result per started battle
+  assert.equal((await e1.ask({ t: "civ_end", won: true }, "civ_done")).ok, false);
+  // the side is fixed by the first battle
+  cgo = await e1.ask({ t: "civ_start", civ: "sparta" }, "civ_go");
+  assert.equal(cgo.civ, "arabia");
+  assert.equal((await e1.ask({ t: "civ_end", won: false }, "civ_done")).pts, 2);
+  // the other player fights for Sparta and is sent against the leaders
+  cgo = await f1.ask({ t: "civ_start", civ: "sparta" }, "civ_go");
+  assert.equal(cgo.foe, "arabia");
+  cdone = await f1.ask({ t: "civ_end", won: true }, "civ_done");
+  assert.deepEqual(cdone.info.civs.slice(0, 2).map((x) => [x.id, x.pts]), [["arabia", 12], ["sparta", 10]]);
+  for (let i = 0; i < 3; i++) { await e1.ask({ t: "civ_start" }, "civ_go"); await e1.ask({ t: "civ_end", won: false }, "civ_done"); }
+  assert.equal((await e1.ask({ t: "civ_start" }, "civ_go")).why, "no_tries");
+  assert.equal((await e1.ask({ t: "event_claim", id: 1 }, "event_claim")).ok, false);
+  console.log("civ ok");
+  e1.close(); f1.close(); srv.kill();
 }
 
 main().then(() => { console.log("ALL EVENT TESTS PASSED"); process.exit(0); })

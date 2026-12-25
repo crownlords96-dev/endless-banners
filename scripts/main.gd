@@ -9462,6 +9462,8 @@ func _hook_online() -> void:
 	Online.boss_go.connect(_boss_go)
 	Online.boss_done.connect(_boss_done)
 	Online.event_claimed.connect(_event_claimed)
+	Online.civ_go.connect(_civ_go)
+	Online.civ_done.connect(_civ_done)
 	Online.tier_rewarded.connect(func(t: String):
 		Sfx.play("loot")
 		toast(t, 4.0)
@@ -9547,7 +9549,7 @@ func v_events() -> void:
 		var pz: Dictionary = ev["prize"]
 		var rw: Dictionary = Online.EVENT_REWARDS.get(String(pz.get("bracket", "")), {})
 		if not rw.is_empty():
-			add(_icon_line("prize_chest", lbl("Your prize from the last World Boss (%s): %s" % [String(rw["n"]), _event_reward_text(rw)], 14, GOLD), 24))
+			add(_icon_line("prize_chest", lbl("Your prize from the last event (%s): %s" % [String(rw["n"]), _event_reward_text(rw)], 14, GOLD), 24))
 			add(_art_btn("Claim prize", Online.event_claim.bind(int(pz.get("id", 0))), "grn", "chest"))
 	if not bool(ev.get("active", false)):
 		var wait := maxi(0, int(float(ev.get("starts_at", 0)) / 1000.0 - now))
@@ -9559,10 +9561,8 @@ func v_events() -> void:
 	var left := maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now))
 	add(lbl(String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
 	add(_icon_line("hourglass", lbl("Ends in %s." % Online.fmt_left(left), 14, DIM)))
-	if kind != "boss":
-		add(lbl(_event_about(kind), 14, INK))
-		add(lbl("This event opens in a coming update.", 15, GOLD))
-		add(btn("Back", v_arena, "alt"))
+	if kind == "civ":
+		_events_civ(ev)
 		return
 	var bs: Dictionary = ev.get("boss", {})
 	var me: Dictionary = ev.get("me", {})
@@ -9610,6 +9610,122 @@ func v_events() -> void:
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add(rl)
 	add(btn("Back", v_arena, "alt"))
+
+## Civilization War: the eight sides' scores, the player's own side, the battle button.
+func _events_civ(ev: Dictionary) -> void:
+	var me: Dictionary = ev.get("me", {})
+	var sc: Dictionary = ev.get("score", {})
+	var mine := String(me.get("civ", ""))
+	if mine == "":
+		mine = String(Data.S.get("civ", ""))
+	add(lbl(_event_about("civ") + " A win scores %d, a defeat %d. Five battles a day." % [int(sc.get("win", 10)), int(sc.get("loss", 2))], 14, INK))
+	var rows: Array = ev.get("civs", [])
+	var best := 1.0
+	for rr in rows:
+		best = maxf(best, float(rr["pts"]))
+	for rr in rows:
+		var cv := _civ_def(String(rr["id"]))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var nm := lbl("#%d  %s%s" % [int(rr["place"]), String(cv.get("n", rr["id"])), "  (you)" if String(rr["id"]) == mine else ""], 14, GOLD if String(rr["id"]) == mine else INK)
+		nm.custom_minimum_size = Vector2(170, 0)
+		h.add_child(nm)
+		var bar := ProgressBar.new()
+		bar.max_value = best
+		bar.value = float(rr["pts"])
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(minf(330.0, vw() - 330.0), 16)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(String(cv.get("c", "#c8a24a")))
+		fill.set_corner_radius_all(5)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.08, 0.04, 0.02, 0.8)
+		back.set_corner_radius_all(5)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", back)
+		h.add_child(bar)
+		var pl := lbl(str(int(rr["pts"])), 14, INK)
+		pl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		pl.custom_minimum_size = Vector2(64, 0)
+		h.add_child(pl)
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		add(h)
+	var tries := int(me.get("tries", 0))
+	var fb: Button = _art_btn("Fight for %s (%d of %d left today)" % [String(_civ_def(mine).get("n", "your side")), tries, int(me.get("of", 5))], _civ_fight, "red", "find")
+	fb.custom_minimum_size = Vector2(minf(360.0, vw() - 90.0), 54)
+	fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fb.disabled = tries <= 0 or mine == ""
+	add(fb)
+	if int(me.get("pts", 0)) > 0:
+		add(lbl("You have scored %d for your civilization." % int(me["pts"]), 14, INK))
+	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
+	for k in ["civ_win", "civ_top", "civ_fought"]:
+		var rw: Dictionary = Online.EVENT_REWARDS[k]
+		var rl := lbl("%s: %s" % [String(rw["n"]), _event_reward_text(rw)], 13, DIM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add(rl)
+	add(btn("Back", v_arena, "alt"))
+
+func _civ_def(id: String) -> Dictionary:
+	for c in Data.CIVS:
+		if String(c["id"]) == id:
+			return c
+	return {}
+
+func _civ_fight() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Online.civ_start(String(Data.S.get("civ", "")))
+
+## The server opened one battle: a champion of the rival civilization in the 3D arena,
+## a little stronger than the player.
+func _civ_go(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast(String({"closed": "The event is closed.", "no_tries": "No battles left today. Come back tomorrow.", "bad_civ": "Choose a civilization first."}.get(String(d.get("why", "")), "Can't start the battle.")))
+		Online.event_ask()
+		return
+	if b3d != null and is_instance_valid(b3d):
+		return
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	b3d.linked = true
+	b3d.foe_hp_k = 1.25
+	b3d.foe_pow = 1.15
+	b3d.foe_label = ("%s Champion" % String(_civ_def(String(d.get("foe", ""))).get("n", "Rival"))).to_upper()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	_boss_sent = false
+	b3d.finished.connect(func(won: bool):
+		_boss_sent = true
+		Online.civ_end(won)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		# leaving early is a defeat (the battle is already spent)
+		if not _boss_sent:
+			_boss_sent = true
+			Online.civ_end(false)
+		b3d = null
+		set_view("lobby")
+		v_events())
+	add_child(b3d)
+
+func _civ_done(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("The battle was not counted.")
+	else:
+		if bool(d.get("won", false)):
+			Sfx.play("loot")
+		toast("%s +%d for your civilization." % ["Victory!" if bool(d.get("won", false)) else "Defeat.", int(d.get("pts", 0))], 3.5)
+	_arena_redraw()
 
 func _event_about(kind: String) -> String:
 	if kind == "boss":
@@ -12334,6 +12450,29 @@ func _event_test() -> void:
 	v_events()
 	await get_tree().create_timer(0.6).timeout
 	await _shot("event_page_0", true)
+	if String(Online.event.get("kind", "")) == "civ":
+		Data.S["civ"] = "arabia"
+		_civ_fight()
+		await get_tree().create_timer(3.0).timeout
+		if b3d == null:
+			print("EVENT TEST no civ battle")
+			get_tree().quit()
+			return
+		var lab: String = b3d.foe_label
+		b3d.foe.hp = 1.0
+		b3d.hero.holder.position = Vector3(0, 0, 1.6)
+		b3d.foe.holder.position = Vector3(0, 0, -1.6)
+		b3d.ai_off = true
+		for i in 3:
+			b3d.act("strike")
+			await get_tree().create_timer(0.9).timeout
+		await get_tree().create_timer(9.0).timeout
+		v_events()
+		await get_tree().create_timer(0.6).timeout
+		await _shot("event_civ_page", true)
+		print("EVENT TEST civ foe=%s b3d_open=%s me=%s first=%s" % [lab, str(b3d != null), str(Online.event.get("me", {})), str((Online.event.get("civs", [{}]) as Array)[0])])
+		get_tree().quit()
+		return
 	_boss_fight()
 	await get_tree().create_timer(3.0).timeout
 	if b3d == null:
