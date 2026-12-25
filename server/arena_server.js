@@ -6,6 +6,7 @@
 //   * relays the live duel between the two phones (WebSocket)
 //   * decides rounds and the winner, keeps every account's Rank
 //   * the Competition: a points table that restarts every 6 days
+//   * the weekend events (Friday + Saturday): the World Boss's shared health
 //
 // Storage is a JSON file (data/db.json) so the free test server needs no
 // database. When the game moves to a paid server this file is the part to
@@ -79,8 +80,143 @@ function bracketOf(place, games) {
   return games >= MIN_GAMES ? "joined" : "";
 }
 
+// ---------------- weekend events ----------------
+// Every Friday and Saturday (Muscat time, UTC+4, the same two days for every
+// player) one event runs, and the kinds take turns week by week:
+//   boss  the World Boss: every player fights the same monster alone for a
+//         minute, up to BOSS_TRIES times a day, and all the damage comes off
+//         one shared health bar kept here
+//   civ   the War of Civilizations (its own stage; the schedule knows it)
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+const EVENT_MS = 2 * 24 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+// Friday 25 Dec 2026 00:00 in Muscat
+const EVENT_EPOCH = Date.parse(process.env.EVENT_EPOCH || "2026-12-24T20:00:00Z");
+const EVENT_KINDS = ["boss", "civ"];
+const BOSS_HP = parseInt(process.env.BOSS_HP || "20000", 10);
+const BOSS_TRIES = 3;
+const BOSS_FIGHT_MS = 60 * 1000;
+const BOSS_MAX_HIT = parseInt(process.env.BOSS_MAX_HIT || "6000", 10);   // the most one fight may take off
+const BOSS_TOP = 10;            // these many get the rare prize
+
+function eventWeek(now = Date.now()) {
+  return Math.floor((now - EVENT_EPOCH) / WEEK_MS);
+}
+function eventKind(week) {
+  return EVENT_KINDS[((week % EVENT_KINDS.length) + EVENT_KINDS.length) % EVENT_KINDS.length];
+}
+function eventStarts(week) {
+  return EVENT_EPOCH + week * WEEK_MS;
+}
+function eventActive(now = Date.now()) {
+  return now - eventStarts(eventWeek(now)) < EVENT_MS;
+}
+function eventDay(now = Date.now()) {
+  return Math.floor((now - EVENT_EPOCH) / DAY_MS);
+}
+function bossOf(week) {
+  let e = db.events[week];
+  if (!e) {
+    e = db.events[week] = { hp: BOSS_HP, max: BOSS_HP, dead_at: 0, by: {} };
+    for (const k of Object.keys(db.events)) if (Number(k) < week - 2) delete db.events[k];
+    dirty = true;
+  }
+  return e;
+}
+// Civilization War: every battle won against a rival civilization scores for the player's
+// own side; a player's side is fixed by his first battle of the week.
+const CIV_IDS = ["spain", "china", "japan", "korea", "arabia", "ottomans", "byzantium", "sparta"];
+const CIV_TRIES = 5, CIV_WIN = 10, CIV_LOSS = 2, CIV_FIGHT_MS = 8 * 60000;
+function civOf(week) {
+  let e = db.events[week];
+  if (!e) {
+    e = db.events[week] = { civs: {}, by: {} };
+    for (const k of Object.keys(db.events)) if (Number(k) < week - 2) delete db.events[k];
+    dirty = true;
+  }
+  if (!e.civs) e.civs = {};
+  return e;
+}
+function civRows(e) {
+  return CIV_IDS.map((id) => ({ id, pts: (e.civs || {})[id] || 0 }))
+    .sort((a, b) => b.pts - a.pts || CIV_IDS.indexOf(a.id) - CIV_IDS.indexOf(b.id))
+    .map((r, i) => ({ ...r, place: i + 1 }));
+}
+function civTriesLeft(e, uid, now = Date.now()) {
+  const r = e.by[uid];
+  return CIV_TRIES - (r && r.day === eventDay(now) ? r.tries : 0);
+}
+function civPrize(week, uid) {
+  const e = db.events[week];
+  const r = e && e.by[uid];
+  if (!r || !(r.pts > 0)) return { id: week, kind: "civ", bracket: "" };
+  const rows = civRows(e);
+  const mine = rows.find((x) => x.id === r.civ);
+  const place = mine ? mine.place : 0;
+  // the winning side's fighters get the big prize, the next two a smaller one
+  const bracket = place === 1 ? "civ_win" : place <= 3 ? "civ_top" : "civ_fought";
+  return { id: week, kind: "civ", bracket, place, civ: r.civ, pts: r.pts };
+}
+function eventPrize(week, uid) {
+  return eventKind(week) === "boss" ? bossPrize(week, uid) : civPrize(week, uid);
+}
+function bossRows(e) {
+  return Object.entries(e.by).filter(([, r]) => r.dmg > 0)
+    .map(([uid, r]) => ({ uid, name: r.name, dmg: r.dmg, at: r.at }))
+    .sort((a, b) => b.dmg - a.dmg || a.at - b.at);
+}
+function bossTriesLeft(e, uid, now = Date.now()) {
+  const r = e.by[uid];
+  return BOSS_TRIES - ((r && r.day === eventDay(now)) ? r.tries : 0);
+}
+// What the Events page shows: this week's event (or the next one while none
+// runs) and, for the boss, the shared bar, my damage and the top of the table.
+function eventInfo(uid, now = Date.now()) {
+  const week = eventWeek(now);
+  const active = eventActive(now);
+  const cur = active ? week : week + 1;
+  const out = {
+    t: "event", id: cur, kind: eventKind(cur), active, now,
+    starts_at: eventStarts(cur), ends_at: eventStarts(cur) + EVENT_MS,
+    next_kind: eventKind(cur + 1),
+  };
+  if (out.kind === "boss" && active) {
+    const e = bossOf(cur);
+    const rows = bossRows(e);
+    const place = rows.findIndex((r) => r.uid === uid) + 1;
+    out.boss = { hp: e.hp, max: e.max, dead: e.hp <= 0, players: rows.length };
+    out.top = rows.slice(0, BOSS_TOP).map((r, i) => ({ place: i + 1, name: r.name, dmg: r.dmg, me: r.uid === uid }));
+    out.me = { dmg: place ? rows[place - 1].dmg : 0, place, tries: bossTriesLeft(e, uid, now), of: BOSS_TRIES };
+  }
+  if (out.kind === "civ" && active) {
+    const e = civOf(cur);
+    const r = e.by[uid];
+    out.civs = civRows(e);
+    out.me = { civ: r ? r.civ : "", pts: r ? r.pts : 0, tries: civTriesLeft(e, uid, now), of: CIV_TRIES };
+    out.score = { win: CIV_WIN, loss: CIV_LOSS };
+  }
+  // the last events' prizes, until they are taken (a running event pays only a fallen boss)
+  for (const w of [week, week - 1, week - 2]) {
+    if (!db.events[w]) continue;
+    if (w === week && active && (eventKind(w) !== "boss" || db.events[w].hp > 0)) continue;
+    const prize = eventPrize(w, uid);
+    if (prize.bracket && !db.claimed[`ev${w}:${uid}`]) { out.prize = prize; break; }
+  }
+  return out;
+}
+function bossPrize(week, uid) {
+  const e = db.events[week];
+  if (!e) return { id: week, bracket: "" };
+  const rows = bossRows(e);
+  const place = rows.findIndex((r) => r.uid === uid) + 1;
+  const dead = e.hp <= 0;
+  // everyone who fought is paid when the boss fell; the top of the table gets the rare prize
+  const bracket = !place ? "" : dead && place <= BOSS_TOP ? "top" : dead ? "kill" : "tried";
+  return { id: week, bracket, place, dead, dmg: place ? rows[place - 1].dmg : 0 };
+}
+
 // ---------------- storage ----------------
-let db = { players: {}, seasons: {}, claimed: {} };
+let db = { players: {}, seasons: {}, claimed: {}, events: {} };
 let dirty = false;
 function loadDb() {
   try {
@@ -88,6 +224,7 @@ function loadDb() {
     db.players = db.players || {};
     db.seasons = db.seasons || {};
     db.claimed = db.claimed || {};
+    db.events = db.events || {};
   } catch (e) {
     if (e.code !== "ENOENT") console.error("db load failed, starting empty:", e.message);
   }
@@ -417,6 +554,86 @@ async function onMessage(c, raw) {
       });
       break;
     }
+    case "event":
+      send(c, eventInfo(c.uid));
+      break;
+    case "boss_start": {
+      // one of the day's tries is spent when the fight begins
+      const week = eventWeek(now);
+      if (!eventActive(now) || eventKind(week) !== "boss") return send(c, { t: "boss_go", ok: false, why: "closed" });
+      const e = bossOf(week);
+      if (e.hp <= 0) return send(c, { t: "boss_go", ok: false, why: "dead" });
+      if (bossTriesLeft(e, c.uid, now) <= 0) return send(c, { t: "boss_go", ok: false, why: "no_tries" });
+      const r = e.by[c.uid] || (e.by[c.uid] = { dmg: 0, name: c.name, at: now, day: -1, tries: 0 });
+      if (r.day !== eventDay(now)) { r.day = eventDay(now); r.tries = 0; }
+      r.tries += 1;
+      r.name = c.name;
+      c.boss_at = now;
+      c.boss_week = week;
+      dirty = true;
+      send(c, { t: "boss_go", ok: true, secs: BOSS_FIGHT_MS / 1000, hp: e.hp, max: e.max, tries: BOSS_TRIES - r.tries });
+      break;
+    }
+    case "boss_hit": {
+      // the fight's whole damage, once, soon after a fight this server started
+      const e = db.events[c.boss_week];
+      if (!c.boss_at || !e || now - c.boss_at > BOSS_FIGHT_MS + 45000) return send(c, { t: "boss_done", ok: false });
+      c.boss_at = 0;
+      const dmg = Math.floor(num(d.dmg, 0, BOSS_MAX_HIT, 0));
+      const took = Math.min(dmg, Math.max(0, e.hp));
+      const r = e.by[c.uid];
+      r.dmg += dmg;
+      r.at = now;
+      e.hp -= took;
+      if (e.hp <= 0 && !e.dead_at) e.dead_at = now;
+      dirty = true;
+      send(c, { t: "boss_done", ok: true, dmg, killed: e.hp <= 0, info: eventInfo(c.uid, now) });
+      break;
+    }
+    case "civ_start": {
+      // one of the day's battles is spent when it begins; the first one fixes the side
+      const week = eventWeek(now);
+      if (!eventActive(now) || eventKind(week) !== "civ") return send(c, { t: "civ_go", ok: false, why: "closed" });
+      const e = civOf(week);
+      if (civTriesLeft(e, c.uid, now) <= 0) return send(c, { t: "civ_go", ok: false, why: "no_tries" });
+      const want = String(d.civ || "");
+      const r = e.by[c.uid] || (e.by[c.uid] = { pts: 0, name: c.name, civ: CIV_IDS.includes(want) ? want : "", at: now, day: -1, tries: 0 });
+      if (!r.civ) { delete e.by[c.uid]; return send(c, { t: "civ_go", ok: false, why: "bad_civ" }); }
+      if (r.day !== eventDay(now)) { r.day = eventDay(now); r.tries = 0; }
+      r.tries += 1;
+      r.name = c.name;
+      // the rival: the strongest other side now, so the table's leaders are fought most
+      const rivals = civRows(e).filter((x) => x.id !== r.civ);
+      const lead = rivals.filter((x) => x.pts === rivals[0].pts);
+      c.civ_at = now;
+      c.civ_week = week;
+      dirty = true;
+      send(c, { t: "civ_go", ok: true, civ: r.civ, foe: lead[Math.floor(Math.random() * lead.length)].id, tries: CIV_TRIES - r.tries });
+      break;
+    }
+    case "civ_end": {
+      const e = db.events[c.civ_week];
+      const r = e && e.by && e.by[c.uid];
+      if (!c.civ_at || !r || now - c.civ_at > CIV_FIGHT_MS) return send(c, { t: "civ_done", ok: false });
+      c.civ_at = 0;
+      const pts = d.won === true ? CIV_WIN : CIV_LOSS;
+      r.pts += pts;
+      r.at = now;
+      e.civs[r.civ] = (e.civs[r.civ] || 0) + pts;
+      dirty = true;
+      send(c, { t: "civ_done", ok: true, won: d.won === true, pts, info: eventInfo(c.uid, now) });
+      break;
+    }
+    case "event_claim": {
+      const prize = eventPrize(Math.floor(num(d.id, -1e6, 1e6, -1)), c.uid);
+      const key = `ev${prize.id}:${c.uid}`;
+      const open = prize.id === eventWeek(now) && eventActive(now) && !prize.dead;
+      if (!prize.bracket || open || db.claimed[key]) return send(c, { t: "event_claim", ok: false });
+      db.claimed[key] = now;
+      dirty = true;
+      send(c, { t: "event_claim", ok: true, ...prize });
+      break;
+    }
     case "claim": {
       // the reward of the competition that just ended (rewards live in the game)
       const sid = seasonId() - 1;
@@ -478,6 +695,7 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({
       ok: true, players: clients.size, queue: queue.length, matches: matches.size,
       season: seasonId(), season_ends: new Date(seasonEnds(seasonId())).toISOString(),
+      event: eventKind(eventWeek()), event_on: eventActive(),
     }));
     return;
   }

@@ -592,6 +592,70 @@ static func spikes(into: Node3D, at: Vector3, col: Color, n := 8, big := 1.0) ->
 	ring(into, at, col, 2.8 * big)
 	sparks(into, at + Vector3(0, 0.5, 0), Vector3.UP, Color(0.9, 0.98, 1.0), 16, 5.0)
 
+## The World Boss's slam: solid sandstone teeth break out of the ground in a ring and
+## chunks of rock fly up and fall back (no glow, no pictures: plain faceted stone).
+static func rocks(into: Node3D, at: Vector3, rad := 2.4, n := 11) -> void:
+	if into == null:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.56, 0.42, 0.27)
+	m.roughness = 0.95
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.36, 0.26, 0.17)
+	dark.roughness = 0.95
+	for i in n:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.bottom_radius = randf_range(0.28, 0.5)
+		c.height = randf_range(1.1, 2.3)
+		c.radial_segments = 5
+		c.rings = 1
+		var a := TAU * float(i) / float(n) + randf_range(-0.12, 0.12)
+		var out := Vector3(cos(a), 0, sin(a)) * rad * randf_range(0.8, 1.05)
+		var mi := _show(into, at + out + Vector3(0, -c.height * 0.5, 0), c, m if i % 3 != 0 else dark)
+		# every tooth leans away from the middle
+		mi.rotation = Vector3(sin(a) * 0.5, randf() * TAU, -cos(a) * 0.5)
+		var up := mi.position + Vector3(0, c.height * 0.85, 0)
+		var down := mi.position
+		var tw := mi.create_tween()
+		tw.tween_interval(0.015 * i)
+		tw.tween_property(mi, "position", up, 0.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw.tween_interval(0.9)
+		tw.tween_property(mi, "position", down, 0.45).set_ease(Tween.EASE_IN)
+		tw.tween_callback(mi.queue_free)
+	for i in 14:
+		var b := BoxMesh.new()
+		var sz := randf_range(0.12, 0.34)
+		b.size = Vector3(sz, sz * randf_range(0.6, 1.0), sz * randf_range(0.7, 1.2))
+		var a2 := randf() * TAU
+		var from := at + Vector3(cos(a2), 0.1, sin(a2)) * randf_range(0.3, rad * 0.7)
+		var far := from + Vector3(cos(a2), 0, sin(a2)) * randf_range(1.0, 3.2)
+		var top := (from + far) * 0.5 + Vector3(0, randf_range(1.6, 3.4), 0)
+		var ch := _show(into, from, b, dark if i % 2 == 0 else m)
+		ch.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var t := randf_range(0.28, 0.42)
+		var tw2 := ch.create_tween()
+		tw2.tween_property(ch, "position", top, t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw2.parallel().tween_property(ch, "rotation", ch.rotation + Vector3(4, 3, 2), t * 2.0)
+		tw2.tween_property(ch, "position", Vector3(far.x, sz * 0.4, far.z), t).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw2.tween_interval(0.7)
+		tw2.tween_property(ch, "scale", Vector3.ONE * 0.01, 0.25)
+		tw2.tween_callback(ch.queue_free)
+	dirt(into, at, 26, 1.6)
+	ring(into, at, Color(0.95, 0.8, 0.55), rad * 1.5, 0.55)
+
+## The World Boss's roar: three shells of force leave his chest one after another and a
+## ring runs over the sand.
+static func roar(into: Node3D, at: Vector3, col: Color) -> void:
+	if into == null:
+		return
+	for i in 3:
+		into.get_tree().create_timer(0.14 * i).timeout.connect(func():
+			if is_instance_valid(into):
+				shell(into, at, col, 3.2 + 1.4 * i, 0.55))
+	ring(into, Vector3(at.x, 0.05, at.z), col, 6.0, 0.8)
+	dirt(into, Vector3(at.x, 0, at.z), 18, 1.2)
+
 ## A plain burst of force (no element): shell, ring and sparks.
 static func burst(into: Node3D, at: Vector3, col: Color, big := 1.0, ground := true) -> void:
 	if into == null:

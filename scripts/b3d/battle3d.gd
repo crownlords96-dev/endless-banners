@@ -18,6 +18,16 @@ var linked := false
 var foe_hp_k := 1.0
 var foe_pow := 1.0
 var foe_label := ""
+## Weekend event, World Boss: a 60 second fight against one giant whose health is
+## shared by every player (the arena server keeps it). The fight never "loses":
+## its result is the damage dealt, which main sends to the server.
+var boss := false
+var boss_hp0 := 0.0     # the shared health when this fight began
+var boss_max := 1.0     # the boss's whole health
+var boss_k := 1.0       # one point of arena damage = this many points on the shared bar
+var boss_size := 1.7    # how much bigger than a commander he stands
+var boss_clock := BOSS_T
+const BOSS_T := 60.0
 var hero_label := ""   # online: the player's own name over his bar
 var potions := 0
 var pot_cd := 0.0
@@ -693,6 +703,13 @@ func _start_fight() -> void:
 		_net_place()
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
 	foe.hp = foe.max_hp
+	if boss:
+		# his bar is the shared one: a blow here moves it by boss_k points there
+		boss_k = maxf(0.01, boss_k)
+		foe.max_hp = maxf(1.0, boss_max / boss_k)
+		foe.hp = clampf(boss_hp0 / boss_k, 1.0, foe.max_hp)
+		foe.holder.scale = Vector3.ONE * boss_size
+		boss_clock = BOSS_T
 	foe.power = foe_pow
 	hero.pas = clean_pas(hero_pas)
 	# Lion's Roar and the like: the opponent's first attack comes later
@@ -1317,6 +1334,17 @@ func _process(dt: float) -> void:
 			heart = 0.95
 			Sfx.play("heartbeat")
 	_pas_tick(dt)
+	if boss:
+		_boss_slam_tick(dt)
+	if boss and over == "" and hero.alive() and foe.alive():
+		boss_clock = maxf(0.0, boss_clock - dt)
+		if boss_clock <= 0.0:
+			# time is up: the damage counts, nobody falls
+			over = "time"
+			over_t = 0.0
+			hero.guard = false
+			Sfx.play("horn")
+			say("TIME!", 2.0)
 	if net:
 		_net_tick(dt)
 	elif over == "" and (not hero.alive() or not foe.alive()):
@@ -1341,6 +1369,101 @@ func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
+
+## World Boss's own attack: every few seconds a red circle grows on the sand where the
+## player stands, then the giant brings the ground down on it. Walking or jumping out
+## of the circle avoids it; a raised guard takes most of it.
+const SLAM_EVERY := 7.0
+const SLAM_WARN := 1.4
+const SLAM_R := 3.0
+const SLAM_DMG := 24.0
+var slam_cd := 4.5
+var slam_t := -1.0
+var slam_at := Vector3.ZERO
+var slam_mark: MeshInstance3D
+
+func _boss_slam_tick(dt: float) -> void:
+	if over != "" or not foe.alive() or not hero.alive():
+		if slam_mark != null:
+			slam_mark.queue_free()
+			slam_mark = null
+		slam_t = -1.0
+		return
+	# he roars when the fight opens, and again when rage takes him for the last 20 seconds
+	if not boss_roared and boss_clock < BOSS_T - 1.6:
+		boss_roared = true
+		_boss_roar()
+	if not boss_rage and boss_clock <= BOSS_RAGE_T:
+		boss_rage = true
+		_boss_roar()
+		say("ENRAGED!", 1.6)
+		var rl := OmniLight3D.new()
+		rl.light_color = Color(1.0, 0.25, 0.12)
+		rl.light_energy = 3.0
+		rl.omni_range = 5.0
+		rl.position = Vector3(0, 1.2, 0)
+		foe.holder.add_child(rl)
+	if slam_t < 0.0:
+		slam_cd -= dt
+		if slam_cd <= 0.0 and foe.can_act():
+			slam_cd = SLAM_EVERY * (0.6 if boss_rage else 1.0)
+			slam_t = 0.0
+			slam_at = Vector3(hero.holder.position.x, 0.03, hero.holder.position.z)
+			slam_mark = MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = SLAM_R
+			cm.bottom_radius = SLAM_R
+			cm.height = 0.02
+			cm.radial_segments = 40
+			slam_mark.mesh = cm
+			var mt := StandardMaterial3D.new()
+			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mt.albedo_color = Color(0.95, 0.12, 0.08, 0.2)
+			slam_mark.material_override = mt
+			slam_mark.position = slam_at
+			world.add_child(slam_mark)
+			Sfx.play("power")
+			foe.attack("heavy")
+		return
+	slam_t += dt
+	var k := clampf(slam_t / SLAM_WARN, 0.0, 1.0)
+	if slam_mark != null:
+		slam_mark.scale = Vector3(0.15 + 0.85 * k, 1.0, 0.15 + 0.85 * k)
+		(slam_mark.material_override as StandardMaterial3D).albedo_color.a = 0.16 + 0.3 * k
+	if slam_t >= SLAM_WARN:
+		slam_t = -1.0
+		if slam_mark != null:
+			slam_mark.queue_free()
+			slam_mark = null
+		Bits3D.rocks(world, slam_at, SLAM_R * 0.8)
+		Bits3D.flash(world, slam_at + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.3), 5.0, 0.3)
+		Sfx.play("quake")
+		shake = 0.35
+		var d := hero.holder.position - slam_at
+		d.y = 0
+		slam_hit = d.length() <= SLAM_R and not hero.airborne()
+		if OS.is_debug_build() and "bosstest" in OS.get_cmdline_user_args():
+			print("B3D slam lands dist=%.2f hit=%s" % [d.length(), str(slam_hit)])
+		if slam_hit:
+			hero.take(SLAM_DMG, foe)
+
+const BOSS_RAGE_T := 20.0
+var boss_roared := false
+var boss_rage := false
+
+func _boss_roar() -> void:
+	Sfx.play("roar")
+	shake = maxf(shake, 0.3)
+	Bits3D.roar(world, foe.holder.position + Vector3(0, 1.3 * boss_size, 0), Color(1.0, 0.55, 0.25) if boss_rage else Color(1.0, 0.9, 0.7))
+
+var slam_hit := false   # dev: whether the last slam caught the player
+
+## World Boss: the damage this fight took off the shared bar.
+func boss_score() -> int:
+	if not boss or foe == null:
+		return 0
+	return int(round(maxf(0.0, boss_hp0 - maxf(0.0, foe.hp) * boss_k)))
 
 ## How long the arena stays after the end: the winner's whole win move plays
 ## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
@@ -2020,16 +2143,24 @@ var emote_id := [-1, -1]
 var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
 
 ## Every sticker the game has, as "set/name".
-static func sticker_keys() -> Array:
+## `own` (the player's won stickers) leaves out event stickers he has not won;
+## without it every sticker is listed.
+static func sticker_keys(own = null) -> Array:
 	var out := []
 	for k in EMOJI:
 		for nm in EMOJI[k]:
-			out.append("%s/%s" % [k, nm])
+			var key := "%s/%s" % [k, nm]
+			if own is Array and EMOJI_EVENT.has(key) and not (own as Array).has(key):
+				continue
+			out.append(key)
 	return out
 
+## Stickers that only weekend events give (Yahya, Dec 25); the rest belong to everyone.
+const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
+
 ## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
-static func clean_stickers(want) -> Array:
-	var all := sticker_keys()
+static func clean_stickers(want, own = null) -> Array:
+	var all := sticker_keys(own)
 	var out := []
 	if want is Array:
 		for k in want:
@@ -2360,6 +2491,46 @@ func demo_pas() -> void:
 	await get_tree().create_timer(0.9).timeout
 	await _snap("pas_cd", true)
 	print("B3D PAS ", " ".join(out))
+	get_tree().quit()
+
+## Dev: a World Boss fight: the giant, the shared bar, the damage count and the clock's end.
+func demo_boss() -> void:
+	await get_tree().create_timer(1.2).timeout
+	await _snap("boss_start", true)
+	hero.holder.position = Vector3(0, 0, 1.6)
+	foe.holder.position = Vector3(0, 0, -1.6)
+	ai_off = true
+	for i in 4:
+		act("strike")
+		await get_tree().create_timer(0.9).timeout
+	await _snap("boss_fight", true)
+	var mid := boss_score()
+	# the slam: once standing in the circle, once walked out of it
+	var h0 := hero.hp
+	slam_cd = 0.0
+	await get_tree().create_timer(1.0).timeout
+	await _snap("boss_slam", true)
+	await get_tree().create_timer(0.62).timeout
+	await _snap("boss_rocks", true)
+	await get_tree().create_timer(0.3).timeout
+	var caught := slam_hit
+	var lost := h0 - hero.hp
+	slam_cd = 0.0
+	# wait for the next circle to appear, then walk out of it
+	for i in 80:
+		if slam_t >= 0.0:
+			break
+		await get_tree().create_timer(0.1).timeout
+	hero.holder.position += Vector3(4.5, 0, 0)
+	await get_tree().create_timer(1.8).timeout
+	boss_clock = BOSS_RAGE_T
+	await get_tree().create_timer(0.32).timeout
+	await _snap("boss_rage", true)
+	print("B3D SLAM rage=%s caught=%s lost=%.1f (each landing prints its own line)" % [str(boss_rage), str(caught), lost])
+	boss_clock = 0.4
+	await get_tree().create_timer(1.2).timeout
+	await _snap("boss_time", true)
+	print("B3D BOSS mid=%d score=%d over=%s bar=%.0f/%.0f" % [mid, boss_score(), over, foe.hp * boss_k, boss_max])
 	get_tree().quit()
 
 ## Dev: the seats seen from high over the sand, to check where the crowd sits.
