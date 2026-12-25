@@ -9913,9 +9913,17 @@ func _arena_duel_test3d(nm: String) -> void:
 	await get_tree().create_timer(1.2).timeout
 	print("ARENA3D %s said=%s heard=%s clock=%.0f" % [nm, b3d.emote_say[0], b3d.emote_say[1], b3d.net_clock])
 	b3d.hud.emote_open = true
+	b3d.hud.say_pick = 2
 	await get_tree().process_frame
 	await _shot("duel3d_%s_say" % nm, true)
 	b3d.hud.emote_open = false
+	b3d.hud.say_pick = -1
+	# the real gesture: hold the button, slide onto the fourth sticker, let go
+	await get_tree().create_timer(2.2).timeout
+	b3d.hud._down(9, b3d.hud._emote_btn().get_center())
+	b3d.hud._move(9, b3d.hud._emote_chip(3).get_center(), Vector2.ZERO)
+	b3d.hud._up(9)
+	print("ARENA3D %s slid=%s open=%s" % [nm, b3d.emote_say[0], b3d.hud.emote_open])
 	var shot2 := false
 	var shot3 := false
 	var w := 0

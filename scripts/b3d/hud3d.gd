@@ -57,20 +57,25 @@ const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
 var emote_open := false   # online: the row of short lines is showing
 
-## Online: the small "say" button under the score, and its four lines when open.
+var say_id := -99         # the finger holding the sticker button
+var say_pick := -1        # the sticker that finger is over
+
+## Online: the sticker button, top left under the player's own bars. Held, it
+## opens a half circle of stickers; the finger slides onto one and lets go.
 func _emote_btn() -> Rect2:
 	var s := size.y / 540.0
-	if art.has("say_btn"):
-		return Rect2(size.x * 0.5 - 22 * s, 112 * s, 44 * s, 44 * s)
-	return Rect2(size.x * 0.5 - 30 * s, 112 * s, 60 * s, 26 * s)
+	return Rect2(22 * s, 108 * s, 48 * s, 48 * s)
+
+const SAY_FROM := -30.0   # the half circle's first and last sticker (degrees, 0 = right, 90 = down)
+const SAY_TO := 90.0
 
 func _emote_chip(i: int) -> Rect2:
 	var s := size.y / 540.0
-	var mine: bool = host.EMOJI.has(host.char_id)
-	var faces: bool = mine or art.has("emotes")
-	var w := (58.0 if mine else (62.0 if faces else 132.0)) * s
 	var n: int = host.emote_n()
-	return Rect2(size.x * 0.5 - (w + 8 * s) * n * 0.5 + (w + 8 * s) * i + 4 * s, 162 * s, w, w if faces else 34 * s)
+	var w := 60.0 * s
+	var ang := deg_to_rad(lerpf(SAY_FROM, SAY_TO, float(i) / maxf(1.0, n - 1.0)))
+	var c := _emote_btn().get_center() + Vector2(cos(ang), sin(ang)) * 150.0 * s
+	return Rect2(c - Vector2.ONE * w * 0.5, Vector2.ONE * w)
 
 var emoji_tx := {}
 
@@ -178,14 +183,11 @@ func _down(id: int, p: Vector2) -> void:
 			host.restart()
 		return
 	if host.net and host.net_go:
-		if emote_open:
-			emote_open = false
-			for i in host.emote_n():
-				if _emote_chip(i).has_point(p):
-					host.emote(i)
-					return
-		if _emote_btn().grow(8.0).has_point(p):
+		if say_id == -99 and host.emote_cd <= 0.0 and _emote_btn().grow(10.0).has_point(p):
+			say_id = id
+			say_pick = -1
 			emote_open = true
+			queue_redraw()
 			return
 	for b in [ATTACK, HEAVY]:
 		if _round(b, p):
@@ -239,6 +241,13 @@ func _lock_pos() -> Vector2:
 	return _stick_pos() + Vector2(0, -_r() * 2.75)
 
 func _move(id: int, p: Vector2, rel: Vector2) -> void:
+	if id == say_id:
+		say_pick = -1
+		for i in host.emote_n():
+			if _emote_chip(i).get_center().distance_to(p) < 40.0 * size.y / 540.0:
+				say_pick = i
+		queue_redraw()
+		return
 	if id == aim_id:
 		aim_vec = ((p - aim_at) / _reach()).limit_length(1.0)
 		queue_redraw()
@@ -258,6 +267,15 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 		host.turn_cam(rel * 540.0 / size.y)
 
 func _up(id: int) -> void:
+	if id == say_id:
+		# letting go on a sticker sends it; letting go anywhere else just closes
+		if say_pick >= 0:
+			host.emote(say_pick)
+		say_id = -99
+		say_pick = -1
+		emote_open = false
+		queue_redraw()
+		return
 	if id == aim_id:
 		_aim_end(true)
 		return
@@ -543,13 +561,21 @@ func _draw() -> void:
 			else:
 				_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 * n_dim), 14)
 			if emote_open:
+				# the half circle the stickers sit on
+				var n_c := _emote_btn().get_center()
+				draw_arc(n_c, 150.0 * s, deg_to_rad(SAY_FROM - 14.0), deg_to_rad(SAY_TO + 14.0), 40, Color(0.1, 0.06, 0.03, 0.62), 74.0 * s, true)
+				draw_arc(n_c, 188.0 * s, deg_to_rad(SAY_FROM - 14.0), deg_to_rad(SAY_TO + 14.0), 40, Color("#ffd76a", 0.8), 2.0 * s, true)
 				for n_i in host.emote_n():
+					var n_cr := _emote_chip(n_i)
+					if n_i == say_pick:
+						n_cr = n_cr.grow(9.0 * s)
+						draw_circle(n_cr.get_center(), n_cr.size.x * 0.56, Color("#ffd76a", 0.55))
 					if host.EMOJI.has(host.char_id):
-						_sticker(host.char_id, n_i, Time.get_ticks_msec() / 1000.0 + n_i * 0.37, _emote_chip(n_i))
+						_sticker(host.char_id, n_i, Time.get_ticks_msec() / 1000.0 + n_i * 0.37, n_cr)
 					elif art.has("emotes"):
-						_face(n_i, _emote_chip(n_i))
+						_face(n_i, n_cr)
 					else:
-						_plate(_emote_chip(n_i), host.EMOTES[n_i], Color(0.12, 0.07, 0.03, 0.82), 14)
+						_plate(n_cr, host.EMOTES[n_i].substr(0, 4), Color(0.12, 0.07, 0.03, 0.82), 11)
 		# the words a player said, over his commander's head
 		for n_k in 2:
 			if host.emote_t[n_k] <= 0.0 or host.cam == null:

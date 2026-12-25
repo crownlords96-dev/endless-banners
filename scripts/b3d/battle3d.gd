@@ -2002,6 +2002,7 @@ const EMOTE_T := 2.4
 const EMOJI := {
 	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
 }
+const EMOJI_SHOW := 6      # the half circle holds the set's first six
 const EMOJI_N := 30
 const EMOJI_COLS := 6
 const EMOJI_FPS := 10.0
@@ -2018,7 +2019,7 @@ var emote_id := [-1, -1]
 
 ## What the SAY list offers: my commander's stickers, else the four plain lines.
 func emote_n() -> int:
-	return EMOJI[char_id].size() if EMOJI.has(char_id) else EMOTES.size()
+	return mini(EMOJI_SHOW, EMOJI[char_id].size()) if EMOJI.has(char_id) else EMOTES.size()
 var emote_cd := 0.0
 
 ## Online: say one of the short lines; the other phone shows it over my commander.
