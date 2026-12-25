@@ -27,6 +27,10 @@ signal invite_code(code: String)
 signal claimed(d: Dictionary)
 signal failed(code: String)
 signal rematch_asked(name: String)
+signal event_info(d: Dictionary)      # weekend event: schedule, shared boss health, top table
+signal boss_go(d: Dictionary)         # the server opened (or refused) one boss fight
+signal boss_done(d: Dictionary)       # the damage of one boss fight was counted
+signal event_claimed(d: Dictionary)   # the weekend event prize
 signal tier_rewarded(text: String)   # first time reaching a rank tier
 
 ## The free test server (Yahya: free until bugs and design are done, then a paid
@@ -50,6 +54,13 @@ const REWARDS := {
 	"top50": {"n": "Top 50", "gems": 50, "gold": 3000, "items": {"xp_m": 2}, "keys": {"gold": 1}},
 	"top100": {"n": "Top 100", "gems": 25, "gold": 1500, "items": {"xp_s": 3}, "keys": {"silver": 2}},
 	"joined": {"n": "Took part (5+ duels)", "gems": 0, "gold": 500, "items": {"xp_s": 1}, "keys": {"silver": 1}},
+}
+## Weekend event prizes by bracket (the server names the bracket; draft amounts).
+## "stickers" = Arena stickers only events give (battle3d sticker keys).
+const EVENT_REWARDS := {
+	"top": {"n": "Top 10 damage", "gems": 50, "gold": 5000, "keys": {"gold": 2}, "stickers": ["saladin/shock"]},
+	"kill": {"n": "Boss defeated", "gold": 2000, "keys": {"silver": 1}},
+	"tried": {"n": "Took part", "gold": 300},
 }
 const MIN_GAMES := 5
 const FRAME_DAYS := 6
@@ -270,6 +281,17 @@ func _on(d: Dictionary) -> void:
 			leaderboard.emit(d)
 		"claim":
 			claimed.emit(d)
+		"event":
+			event = d
+			event_info.emit(d)
+		"boss_go":
+			boss_go.emit(d)
+		"boss_done":
+			if d.get("info") is Dictionary:
+				event = d["info"]
+			boss_done.emit(d)
+		"event_claim":
+			event_claimed.emit(d)
 		"rematch_ask":
 			rematch_asked.emit(String(d.get("name", "")))
 		"rematch_off":
@@ -313,6 +335,21 @@ func ask_leaderboard(prev := false) -> void:
 
 func claim_reward() -> void:
 	send({"t": "claim"})
+
+## Weekend event (Friday + Saturday): the last schedule and boss state the server sent.
+var event: Dictionary = {}
+
+func event_ask() -> void:
+	send({"t": "event"})
+
+func boss_start() -> void:
+	send({"t": "boss_start"})
+
+func boss_hit(dmg: int) -> void:
+	send({"t": "boss_hit", "dmg": maxi(0, dmg)})
+
+func event_claim(id: int) -> void:
+	send({"t": "event_claim", "id": id})
 
 ## The battle is built and the fighters stand ready.
 func ready_to_fight() -> void:
@@ -431,6 +468,12 @@ func grant_reward(rw: Dictionary) -> void:
 	var ks: Dictionary = rw.get("keys", {})
 	for k in ks:
 		Tavern.add_key(k, int(ks[k]))
+	# Arena stickers that only events give
+	var own: Array = Data.S.get("stickers_own", [])
+	for st in rw.get("stickers", []):
+		if not own.has(st):
+			own.append(st)
+	Data.S["stickers_own"] = own
 	var fr := String(rw.get("frame", ""))
 	if fr != "":
 		var prof: Dictionary = Data.S.get("profile", {})
