@@ -2720,6 +2720,9 @@ func v_settings() -> void:
 	add(r0)
 	var rs := row()
 	_set_btn(rs, "stats", "Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt")
+	if Data.S != null:
+		# the four Arena stickers the player chose
+		rs.add_child(btn("Edit stickers", v_stickers, "alt"))
 	add(rs)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
@@ -2749,6 +2752,60 @@ func v_settings() -> void:
 	_set_icon(dn, "done")
 	r2.add_child(UiCfg.apply(dn, "settings", "done", false))
 	add(r2)
+
+## Settings > Edit stickers: the four the sticker button offers in the Arena.
+## Tap a place, then tap the sticker that goes there.
+var sticker_slot := 0
+const B3D_SCRIPT := preload("res://scripts/b3d/battle3d.gd")
+
+func _stickers() -> Array:
+	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []))
+
+func v_stickers() -> void:
+	panel = "stickers"
+	begin_win(false)
+	add(head("Edit stickers"))
+	add(lbl("Your four Arena stickers. Tap a place, then the sticker you want there.", 15, DIM))
+	var mine := _stickers()
+	var top := row()
+	top.alignment = FlowContainer.ALIGNMENT_CENTER
+	for i in mine.size():
+		var sv: StickerView = StickerView.new().setup(mine[i], 92.0)
+		sv.picked = i == sticker_slot
+		sv.mark = str(i + 1)
+		sv.tapped.connect(func():
+			sticker_slot = i
+			Sfx.play("drop")
+			v_stickers())
+		top.add_child(sv)
+	add(top)
+	add(head("Your collection", 16))
+	var all := row()
+	all.alignment = FlowContainer.ALIGNMENT_CENTER
+	for k in B3D_SCRIPT.sticker_keys():
+		var cv: StickerView = StickerView.new().setup(k, 72.0)
+		var at: int = mine.find(k)
+		if at >= 0:
+			cv.mark = str(at + 1)
+		cv.tapped.connect(_sticker_put.bind(k))
+		all.add_child(cv)
+	add(all)
+	var rd := row()
+	rd.add_child(btn("Done", v_settings))
+	add(rd)
+
+## Put a sticker in the chosen place; one already in use swaps places.
+func _sticker_put(k: String) -> void:
+	var mine := _stickers()
+	var at: int = mine.find(k)
+	if at >= 0:
+		mine[at] = mine[sticker_slot]
+	mine[sticker_slot] = k
+	Data.S["stickers"] = mine
+	Data.save_game()
+	Sfx.play("drop")
+	sticker_slot = (sticker_slot + 1) % mine.size()
+	v_stickers()
 
 ## One Settings button with Yahya's changes from the Rig Editor's Buttons page.
 func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red") -> void:
@@ -9849,6 +9906,7 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 	b3d.foe_label = String(foe["name"])
 	b3d.hero_label = String(Data.S.get("name", ""))
 	b3d.hero_pas = Passives.battle()
+	b3d.stickers = _stickers()
 	b3d.potions = int(Data.S["potions"])
 	b3d.moves = _b3d_moves()
 	b3d.potion_used.connect(func():
@@ -9913,7 +9971,7 @@ func _arena_duel_test3d(nm: String) -> void:
 	await get_tree().create_timer(1.2).timeout
 	print("ARENA3D %s said=%s heard=%s clock=%.0f" % [nm, b3d.emote_say[0], b3d.emote_say[1], b3d.net_clock])
 	b3d.hud.emote_open = true
-	b3d.hud.say_pick = 2
+	b3d.hud.say_pick = 1
 	await get_tree().process_frame
 	await _shot("duel3d_%s_say" % nm, true)
 	b3d.hud.emote_open = false

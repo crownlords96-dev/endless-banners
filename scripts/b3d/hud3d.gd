@@ -60,21 +60,24 @@ var emote_open := false   # online: the row of short lines is showing
 var say_id := -99         # the finger holding the sticker button
 var say_pick := -1        # the sticker that finger is over
 
-## Online: the sticker button, top left under the player's own bars. Held, it
-## opens a half circle of stickers; the finger slides onto one and lets go.
+## Online: the sticker button, on the left under the player's own bars. Held, it
+## opens a half circle of his four stickers below it; the finger slides onto one
+## and lets go. The half circle sits in the clear patch between the bars above,
+## the run lock on its left and the fighters: it covers no bar and no button.
 func _emote_btn() -> Rect2:
 	var s := size.y / 540.0
-	return Rect2(22 * s, 108 * s, 48 * s, 48 * s)
+	return Rect2(238 * s, 106 * s, 46 * s, 46 * s)
 
-const SAY_FROM := -30.0   # the half circle's first and last sticker (degrees, 0 = right, 90 = down)
-const SAY_TO := 90.0
+const SAY_R := 98.0       # the half circle's radius (at 540 high)
+const SAY_AT := 64.0      # how far from the button the stickers sit
 
 func _emote_chip(i: int) -> Rect2:
 	var s := size.y / 540.0
 	var n: int = host.emote_n()
-	var w := 60.0 * s
-	var ang := deg_to_rad(lerpf(SAY_FROM, SAY_TO, float(i) / maxf(1.0, n - 1.0)))
-	var c := _emote_btn().get_center() + Vector2(cos(ang), sin(ang)) * 150.0 * s
+	var w := 50.0 * s
+	# spread evenly over the lower half: 0 = right, 90 = straight down, 180 = left
+	var ang := deg_to_rad(180.0 - (float(i) + 0.5) * 180.0 / maxf(1.0, n))
+	var c := _emote_btn().get_center() + Vector2(cos(ang), sin(ang)) * SAY_AT * s
 	return Rect2(c - Vector2.ONE * w * 0.5, Vector2.ONE * w)
 
 var emoji_tx := {}
@@ -244,7 +247,7 @@ func _move(id: int, p: Vector2, rel: Vector2) -> void:
 	if id == say_id:
 		say_pick = -1
 		for i in host.emote_n():
-			if _emote_chip(i).get_center().distance_to(p) < 40.0 * size.y / 540.0:
+			if _emote_chip(i).get_center().distance_to(p) < 32.0 * size.y / 540.0:
 				say_pick = i
 		queue_redraw()
 		return
@@ -561,21 +564,31 @@ func _draw() -> void:
 			else:
 				_plate(_emote_btn(), "SAY", Color(0.12, 0.07, 0.03, 0.55 * n_dim), 14)
 			if emote_open:
-				# the half circle the stickers sit on
+				# the half circle the stickers sit on, hanging under the button
 				var n_c := _emote_btn().get_center()
-				draw_arc(n_c, 150.0 * s, deg_to_rad(SAY_FROM - 14.0), deg_to_rad(SAY_TO + 14.0), 40, Color(0.1, 0.06, 0.03, 0.62), 74.0 * s, true)
-				draw_arc(n_c, 188.0 * s, deg_to_rad(SAY_FROM - 14.0), deg_to_rad(SAY_TO + 14.0), 40, Color("#ffd76a", 0.8), 2.0 * s, true)
+				var n_pts := PackedVector2Array()
+				for n_j in 33:
+					var n_an := PI * n_j / 32.0
+					n_pts.append(n_c + Vector2(cos(n_an), sin(n_an)) * SAY_R * s)
+				draw_colored_polygon(n_pts, Color(0.1, 0.06, 0.03, 0.72))
+				n_pts.append(n_pts[0])
+				draw_polyline(n_pts, Color("#ffd76a", 0.9), 2.5 * s, true)
+				var n_keys: Array = host.emote_keys()
 				for n_i in host.emote_n():
 					var n_cr := _emote_chip(n_i)
 					if n_i == say_pick:
-						n_cr = n_cr.grow(9.0 * s)
-						draw_circle(n_cr.get_center(), n_cr.size.x * 0.56, Color("#ffd76a", 0.55))
-					if host.EMOJI.has(host.char_id):
-						_sticker(host.char_id, n_i, Time.get_ticks_msec() / 1000.0 + n_i * 0.37, n_cr)
+						n_cr = n_cr.grow(7.0 * s)
+						draw_circle(n_cr.get_center(), n_cr.size.x * 0.54, Color("#ffd76a", 0.55))
+					if not n_keys.is_empty():
+						var n_kp: PackedStringArray = String(n_keys[n_i]).split("/")
+						_sticker(n_kp[0], (host.EMOJI[n_kp[0]] as Array).find(n_kp[1]), Time.get_ticks_msec() / 1000.0 + n_i * 0.37, n_cr)
 					elif art.has("emotes"):
 						_face(n_i, n_cr)
 					else:
 						_plate(n_cr, host.EMOTES[n_i].substr(0, 4), Color(0.12, 0.07, 0.03, 0.82), 11)
+				# the button again on top of the half circle's flat edge
+				if art.has("say_btn"):
+					draw_texture_rect(art["say_btn"], _emote_btn(), false)
 		# the words a player said, over his commander's head
 		for n_k in 2:
 			if host.emote_t[n_k] <= 0.0 or host.cam == null:

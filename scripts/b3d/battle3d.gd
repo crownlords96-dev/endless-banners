@@ -2002,7 +2002,7 @@ const EMOTE_T := 2.4
 const EMOJI := {
 	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
 }
-const EMOJI_SHOW := 6      # the half circle holds the set's first six
+const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
 const EMOJI_COLS := 6
 const EMOJI_FPS := 10.0
@@ -2017,9 +2017,39 @@ var emote_t := [0.0, 0.0]
 var emote_set := ["", ""]       # whose sticker set is showing ("" = the plain faces)
 var emote_id := [-1, -1]
 
-## What the SAY list offers: my commander's stickers, else the four plain lines.
+var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
+
+## Every sticker the game has, as "set/name".
+static func sticker_keys() -> Array:
+	var out := []
+	for k in EMOJI:
+		for nm in EMOJI[k]:
+			out.append("%s/%s" % [k, nm])
+	return out
+
+## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
+static func clean_stickers(want) -> Array:
+	var all := sticker_keys()
+	var out := []
+	if want is Array:
+		for k in want:
+			if all.has(k) and not out.has(k) and out.size() < EMOJI_SHOW:
+				out.append(k)
+	for k in all:
+		if out.size() >= EMOJI_SHOW:
+			break
+		if not out.has(k):
+			out.append(k)
+	return out
+
+## What the sticker button offers: the player's four, else the four plain lines.
+func emote_keys() -> Array:
+	if stickers.is_empty() and not sticker_keys().is_empty():
+		stickers = clean_stickers([])
+	return stickers
+
 func emote_n() -> int:
-	return mini(EMOJI_SHOW, EMOJI[char_id].size()) if EMOJI.has(char_id) else EMOTES.size()
+	return emote_keys().size() if not emote_keys().is_empty() else EMOTES.size()
 var emote_cd := 0.0
 
 ## Online: say one of the short lines; the other phone shows it over my commander.
@@ -2027,12 +2057,13 @@ func emote(i: int) -> void:
 	if not net or not net_go or emote_cd > 0.0 or i < 0 or i >= emote_n():
 		return
 	emote_cd = EMOTE_WAIT
-	if EMOJI.has(char_id):
-		emote_set[0] = char_id
-		emote_id[0] = i
-		emote_say[0] = String(EMOJI[char_id][i]).to_upper()
+	if not emote_keys().is_empty():
+		var kp: PackedStringArray = String(emote_keys()[i]).split("/")
+		emote_set[0] = kp[0]
+		emote_id[0] = (EMOJI[kp[0]] as Array).find(kp[1])
+		emote_say[0] = kp[1].to_upper()
 		emote_t[0] = EMOJI_T
-		Online.send({"t": "emote", "id": i, "set": char_id})
+		Online.send({"t": "emote", "id": emote_id[0], "set": kp[0]})
 	else:
 		emote_set[0] = ""
 		emote_say[0] = EMOTES[i]
