@@ -545,6 +545,26 @@ func _draw() -> void:
 		else:
 			draw_string_outline(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, int(8 * s), Color(0.16, 0.09, 0.02, n_ba))
 			draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
+	if host.boss:
+		# World Boss: the damage dealt so far, and the fight's clock
+		var b_t := "DAMAGE  %d" % host.boss_score()
+		var b_fs := int(20 * s)
+		var b_w := font.get_string_size(b_t, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs).x
+		draw_string_outline(font, Vector2(size.x * 0.5 - b_w * 0.5, 30 * s), b_t, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - b_w * 0.5, 30 * s), b_t, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs, Color("#fff3d0"))
+		var b_left := int(ceil(host.boss_clock))
+		var b_ct := "%d" % b_left
+		var b_low: bool = b_left <= 10 and host.over == ""
+		var b_ch := 66.0 * s
+		if art.has("clock"):
+			var b_tx: Texture2D = art["clock"]
+			var b_cw := b_ch * b_tx.get_width() / float(b_tx.get_height())
+			draw_texture_rect(b_tx, Rect2(size.x * 0.5 - b_cw * 0.5, 38 * s, b_cw, b_ch), false)
+		var b_cfs := int((26 + (3.0 * absf(sin(Time.get_ticks_msec() * 0.008)) if b_low else 0.0)) * s)
+		var b_cww := font.get_string_size(b_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, b_cfs).x
+		var b_cp := Vector2(size.x * 0.5 - b_cww * 0.5, 38 * s + b_ch * 0.5 + b_cfs * 0.36)
+		draw_string_outline(font, b_cp, b_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, b_cfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, b_cp, b_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, b_cfs, Color("#ff5a4a") if b_low else Color("#ffd76a"))
 	if host.net:
 		var n_rt := "%d  -  %d" % [host.net_wins[0], host.net_wins[1]]
 		var n_rfs := int(24 * s)

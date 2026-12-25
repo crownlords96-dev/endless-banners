@@ -18,6 +18,16 @@ var linked := false
 var foe_hp_k := 1.0
 var foe_pow := 1.0
 var foe_label := ""
+## Weekend event, World Boss: a 60 second fight against one giant whose health is
+## shared by every player (the arena server keeps it). The fight never "loses":
+## its result is the damage dealt, which main sends to the server.
+var boss := false
+var boss_hp0 := 0.0     # the shared health when this fight began
+var boss_max := 1.0     # the boss's whole health
+var boss_k := 1.0       # one point of arena damage = this many points on the shared bar
+var boss_size := 1.7    # how much bigger than a commander he stands
+var boss_clock := BOSS_T
+const BOSS_T := 60.0
 var hero_label := ""   # online: the player's own name over his bar
 var potions := 0
 var pot_cd := 0.0
@@ -693,6 +703,13 @@ func _start_fight() -> void:
 		_net_place()
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
 	foe.hp = foe.max_hp
+	if boss:
+		# his bar is the shared one: a blow here moves it by boss_k points there
+		boss_k = maxf(0.01, boss_k)
+		foe.max_hp = maxf(1.0, boss_max / boss_k)
+		foe.hp = clampf(boss_hp0 / boss_k, 1.0, foe.max_hp)
+		foe.holder.scale = Vector3.ONE * boss_size
+		boss_clock = BOSS_T
 	foe.power = foe_pow
 	hero.pas = clean_pas(hero_pas)
 	# Lion's Roar and the like: the opponent's first attack comes later
@@ -1317,6 +1334,15 @@ func _process(dt: float) -> void:
 			heart = 0.95
 			Sfx.play("heartbeat")
 	_pas_tick(dt)
+	if boss and over == "" and hero.alive() and foe.alive():
+		boss_clock = maxf(0.0, boss_clock - dt)
+		if boss_clock <= 0.0:
+			# time is up: the damage counts, nobody falls
+			over = "time"
+			over_t = 0.0
+			hero.guard = false
+			Sfx.play("horn")
+			say("TIME!", 2.0)
 	if net:
 		_net_tick(dt)
 	elif over == "" and (not hero.alive() or not foe.alive()):
@@ -1341,6 +1367,12 @@ func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
+
+## World Boss: the damage this fight took off the shared bar.
+func boss_score() -> int:
+	if not boss or foe == null:
+		return 0
+	return int(round(maxf(0.0, boss_hp0 - maxf(0.0, foe.hp) * boss_k)))
 
 ## How long the arena stays after the end: the winner's whole win move plays
 ## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
@@ -2360,6 +2392,24 @@ func demo_pas() -> void:
 	await get_tree().create_timer(0.9).timeout
 	await _snap("pas_cd", true)
 	print("B3D PAS ", " ".join(out))
+	get_tree().quit()
+
+## Dev: a World Boss fight: the giant, the shared bar, the damage count and the clock's end.
+func demo_boss() -> void:
+	await get_tree().create_timer(1.2).timeout
+	await _snap("boss_start", true)
+	hero.holder.position = Vector3(0, 0, 1.6)
+	foe.holder.position = Vector3(0, 0, -1.6)
+	ai_off = true
+	for i in 4:
+		act("strike")
+		await get_tree().create_timer(0.9).timeout
+	await _snap("boss_fight", true)
+	var mid := boss_score()
+	boss_clock = 0.4
+	await get_tree().create_timer(1.2).timeout
+	await _snap("boss_time", true)
+	print("B3D BOSS mid=%d score=%d over=%s bar=%.0f/%.0f" % [mid, boss_score(), over, foe.hp * boss_k, boss_max])
 	get_tree().quit()
 
 ## Dev: the seats seen from high over the sand, to check where the crowd sits.

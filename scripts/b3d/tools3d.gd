@@ -20,8 +20,10 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if "--battle3d" in args:
-		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"))
-		if "hittest" in args:
+		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if "bosstest" in args:
+			bt.demo_boss.call_deferred()
+		elif "hittest" in args:
 			bt.demo_hits.call_deferred("shot" in args)
 		elif "ulttest" in args:
 			bt.demo_ult.call_deferred("shot" in args, opt.get("view", ""))
@@ -141,12 +143,19 @@ func _show() -> void:
 	if not open:
 		_fill()
 
-func open_battle3d(id := "saladin", foe := "attila") -> Node:
+func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	if b3d != null and is_instance_valid(b3d):
 		return b3d
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	if boss:
+		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000
+		b3d.boss = true
+		b3d.boss_max = 15000.0
+		b3d.boss_hp0 = 9000.0
+		b3d.boss_k = 4.0
+		b3d.foe_label = "JARL OF THE NORTH"
 	add_child(b3d)
 	b3d.closed.connect(func():
 		b3d = null
