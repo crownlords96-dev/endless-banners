@@ -140,6 +140,8 @@ func _ready() -> void:
 		_ui_try(args)
 	elif "--c3d-shots" in args:
 		_c3d_shots()
+	elif "--event-test" in args:
+		_event_test.call_deferred()
 	elif "--b3d-entry" in args:
 		_b3d_entry_test()
 	elif "--store" in args:
@@ -2759,7 +2761,7 @@ var sticker_slot := 0
 const B3D_SCRIPT := preload("res://scripts/b3d/battle3d.gd")
 
 func _stickers() -> Array:
-	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []))
+	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), Data.S.get("stickers_own", []))
 
 func v_stickers() -> void:
 	panel = "stickers"
@@ -2782,14 +2784,23 @@ func v_stickers() -> void:
 	add(head("Your collection", 16))
 	var all := row()
 	all.alignment = FlowContainer.ALIGNMENT_CENTER
+	var have: Array = B3D_SCRIPT.sticker_keys(Data.S.get("stickers_own", []))
+	var locked := 0
 	for k in B3D_SCRIPT.sticker_keys():
 		var cv: StickerView = StickerView.new().setup(k, 72.0)
 		var at: int = mine.find(k)
 		if at >= 0:
 			cv.mark = str(at + 1)
-		cv.tapped.connect(_sticker_put.bind(k))
+		if have.has(k):
+			cv.tapped.connect(_sticker_put.bind(k))
+		else:
+			# an event sticker not won yet: shown dark, cannot be placed
+			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
+			locked += 1
 		all.add_child(cv)
 	add(all)
+	if locked > 0:
+		add(lbl("Dark stickers are won in the weekend events.", 13, DIM))
 	var rd := row()
 	rd.add_child(btn("Done", v_settings))
 	add(rd)
@@ -9217,7 +9228,7 @@ var b3d: Node = null
 
 func _b3d_on() -> bool:
 	var args := OS.get_cmdline_user_args()
-	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args or "--arena3d" in args)
+	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args or "--arena3d" in args or "--event-test" in args)
 
 ## The player's commander if he has a 3D model yet, otherwise Saladin; the opponent is
 ## the other 3D character.
@@ -9447,6 +9458,10 @@ func _hook_online() -> void:
 	Online.match_found.connect(_start_online)
 	Online.failed.connect(_arena_failed)
 	Online.claimed.connect(_arena_claimed)
+	Online.event_info.connect(_arena_redraw)
+	Online.boss_go.connect(_boss_go)
+	Online.boss_done.connect(_boss_done)
+	Online.event_claimed.connect(_event_claimed)
 	Online.tier_rewarded.connect(func(t: String):
 		Sfx.play("loot")
 		toast(t, 4.0)
@@ -9454,8 +9469,10 @@ func _hook_online() -> void:
 	Online.rematch_asked.connect(func(nm: String): toast("%s wants a rematch! Tap Rematch on your result page." % nm, 3.0))
 
 func _arena_redraw(_x = null) -> void:
-	if overlay.visible and panel in ["arena", "competition"] and not Online.in_match:
-		if panel == "arena":
+	if overlay.visible and panel in ["arena", "competition", "events"] and not Online.in_match:
+		if panel == "events":
+			v_events()
+		elif panel == "arena":
 			v_arena()
 		else:
 			v_competition(String(Online.lb.get("which", "cur")) == "prev")
@@ -9503,8 +9520,187 @@ func v_arena() -> void:
 	var r := row()
 	r.add_child(_art_btn("Challenge a friend", v_arena_friend, "alt", "friend"))
 	r.add_child(_art_btn("Competition", v_competition.bind(false), "alt", "trophy"))
+	r.add_child(_art_btn("Weekend Event", v_events, "alt", "trophy"))
 	add(r)
 	add(btn("Close", _arena_close, "alt"))
+
+# ---------------- weekend events (Dec 25) ----------------
+## Friday + Saturday events, one kind a week in turn: World Boss, then Civilization
+## War. The arena server keeps the schedule and the boss's one shared health bar.
+const EVENT_NAMES := {"boss": "World Boss", "civ": "Civilization War"}
+const BOSS_NAME := "Jarl of the North"
+
+func v_events() -> void:
+	_hook_online()
+	Online.connect_arena()
+	_arena_page("events", "Weekend Event")
+	var ev: Dictionary = Online.event
+	if Online.status != "online" or ev.is_empty():
+		add(_icon_line("online", lbl("Reading the event...", 15, INK)))
+		if Online.status == "online":
+			Online.event_ask()
+		add(btn("Back", v_arena, "alt"))
+		return
+	var now := Time.get_unix_time_from_system()
+	var kind := String(ev.get("kind", "boss"))
+	if ev.get("prize") is Dictionary:
+		var pz: Dictionary = ev["prize"]
+		var rw: Dictionary = Online.EVENT_REWARDS.get(String(pz.get("bracket", "")), {})
+		if not rw.is_empty():
+			add(_icon_line("prize_chest", lbl("Your prize from the last World Boss (%s): %s" % [String(rw["n"]), _event_reward_text(rw)], 14, GOLD), 24))
+			add(_art_btn("Claim prize", Online.event_claim.bind(int(pz.get("id", 0))), "grn", "chest"))
+	if not bool(ev.get("active", false)):
+		var wait := maxi(0, int(float(ev.get("starts_at", 0)) / 1000.0 - now))
+		add(lbl("Next event: %s" % String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
+		add(_icon_line("hourglass", lbl("Opens on Friday, in %s. It stays open Friday and Saturday." % Online.fmt_left(wait), 14, DIM)))
+		add(lbl(_event_about(kind), 14, INK))
+		add(btn("Back", v_arena, "alt"))
+		return
+	var left := maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now))
+	add(lbl(String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
+	add(_icon_line("hourglass", lbl("Ends in %s." % Online.fmt_left(left), 14, DIM)))
+	if kind != "boss":
+		add(lbl(_event_about(kind), 14, INK))
+		add(lbl("This event opens in a coming update.", 15, GOLD))
+		add(btn("Back", v_arena, "alt"))
+		return
+	var bs: Dictionary = ev.get("boss", {})
+	var me: Dictionary = ev.get("me", {})
+	var hp := float(bs.get("hp", 0))
+	var mx := maxf(1.0, float(bs.get("max", 1)))
+	add(lbl(_event_about(kind), 14, INK))
+	add(lbl("%s   %d / %d" % [BOSS_NAME.to_upper(), int(hp), int(mx)], 15, GOLD))
+	var bar := ProgressBar.new()
+	bar.max_value = mx
+	bar.value = hp
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(minf(520.0, vw() - 90.0), 22)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#c8372d")
+	fill.set_corner_radius_all(6)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.08, 0.04, 0.02, 0.85)
+	back.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", back)
+	add(bar)
+	var dead := bool(bs.get("dead", false))
+	var tries := int(me.get("tries", 0))
+	if dead:
+		add(lbl("The boss has fallen! Prizes are ready for everyone who fought.", 15, GOLD))
+	else:
+		var fb: Button = _art_btn("Fight (%d of %d left today)" % [tries, int(me.get("of", 3))], _boss_fight, "red", "find")
+		fb.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
+		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		fb.disabled = tries <= 0
+		add(fb)
+	if int(me.get("dmg", 0)) > 0:
+		add(lbl("Your damage: %d   (place #%d of %d fighters)" % [int(me["dmg"]), int(me.get("place", 0)), int(bs.get("players", 0))], 14, INK))
+	add(_icon_line("prize_trophy", lbl("Top damage", 15, GOLD), 26))
+	var top: Array = ev.get("top", [])
+	if top.is_empty():
+		add(lbl("Nobody has fought yet. Strike first!", 14, DIM))
+	for rr in top:
+		add(lbl("#%d   %s   %d" % [int(rr["place"]), String(rr["name"]), int(rr["dmg"])], 14, GOLD if bool(rr.get("me", false)) else INK))
+	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
+	for k in ["top", "kill", "tried"]:
+		var rw2: Dictionary = Online.EVENT_REWARDS[k]
+		var rl := lbl("%s: %s" % [String(rw2["n"]), _event_reward_text(rw2)], 13, DIM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add(rl)
+	add(btn("Back", v_arena, "alt"))
+
+func _event_about(kind: String) -> String:
+	if kind == "boss":
+		return "One giant, one health bar shared by every player. Each fight lasts 60 seconds and all your damage counts. Three fights a day."
+	return "Every civilization fights for its banner: each win scores for your side."
+
+func _event_reward_text(rw: Dictionary) -> String:
+	var t := Online.reward_text(rw)
+	var n := (rw.get("stickers", []) as Array).size()
+	if n > 0:
+		t += ("" if t == "" else ", ") + ("a rare Arena sticker" if n == 1 else "%d rare Arena stickers" % n)
+	return t
+
+func _boss_fight() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Online.boss_start()
+
+## The server opened one fight (or said why not): the 3D arena with the giant.
+func _boss_go(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast(String({"closed": "The event is closed.", "dead": "The boss has already fallen.", "no_tries": "No fights left today. Come back tomorrow."}.get(String(d.get("why", "")), "Can't start the fight.")))
+		Online.event_ask()
+		return
+	if b3d != null and is_instance_valid(b3d):
+		return
+	var pair := _b3d_pair()
+	var st := Data.stats()
+	var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = BOSS_MODEL if Char3D.BUILTIN.has(BOSS_MODEL) else pair[1]
+	b3d.linked = true
+	b3d.boss = true
+	b3d.boss_max = float(d.get("max", 1))
+	b3d.boss_hp0 = float(d.get("hp", 1))
+	# a stronger account takes more off the shared bar with the same blow
+	b3d.boss_k = BOSS_DMG_K * clampf(float(st["atk"]) / maxf(1.0, float(pc["atk"])), 1.0, 6.0)
+	b3d.foe_pow = 1.6
+	b3d.foe_label = BOSS_NAME.to_upper()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	_boss_sent = false
+	b3d.finished.connect(_boss_finished)
+	b3d.closed.connect(func():
+		# leaving early still counts the damage dealt so far (the try is already spent)
+		if not _boss_sent and b3d != null and is_instance_valid(b3d):
+			_boss_sent = true
+			Online.boss_hit(b3d.boss_score())
+		b3d = null
+		set_view("lobby")
+		v_events())
+	add_child(b3d)
+
+var _boss_sent := false
+const BOSS_MODEL := "boss_viking"
+const BOSS_DMG_K := 4.0
+
+func _boss_finished(_won: bool) -> void:
+	if b3d == null or not is_instance_valid(b3d):
+		return
+	_boss_sent = true
+	Online.boss_hit(b3d.boss_score())
+	Data.save_game()
+	b3d.close()
+
+func _boss_done(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("The fight was not counted.")
+	elif bool(d.get("killed", false)):
+		Sfx.play("loot")
+		toast("You struck the final blow! %d damage." % int(d.get("dmg", 0)), 4.0)
+	else:
+		toast("%d damage dealt to the boss." % int(d.get("dmg", 0)), 3.0)
+	_arena_redraw()
+
+func _event_claimed(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("No prize to claim.")
+		return
+	var rw: Dictionary = Online.EVENT_REWARDS.get(String(d.get("bracket", "")), {})
+	if not rw.is_empty():
+		Online.grant_reward(rw)
+		Sfx.play("loot")
+		toast("Prize: %s" % _event_reward_text(rw), 4.0)
+	Online.event_ask()
+	render_all()
 
 ## Yahya's Gemini Arena art (tools/cut_arena_art.py -> assets/art/arena/).
 const ARENA_ART_DIR := "res://assets/art/arena/"
@@ -12116,6 +12312,47 @@ func _c3d_shots() -> void:
 		await get_tree().create_timer(1.2).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_tree.png" % who)
+	get_tree().quit()
+
+## Dev: the Weekend Event page against a local arena server, one boss fight, the page
+## again (godot -- --event-test, with CROWN96_ARENA_URL and CROWN96_ARENA_UID set).
+func _event_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.no_save = true
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.8).timeout
+	close_win()
+	v_events()
+	await get_tree().create_timer(4.0).timeout
+	v_events()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("event_page_0", true)
+	_boss_fight()
+	await get_tree().create_timer(3.0).timeout
+	if b3d == null:
+		print("EVENT TEST no fight")
+		get_tree().quit()
+		return
+	b3d.hero.holder.position = Vector3(0, 0, 1.6)
+	b3d.foe.holder.position = Vector3(0, 0, -1.6)
+	b3d.ai_off = true
+	for i in 5:
+		b3d.act("strike")
+		await get_tree().create_timer(0.9).timeout
+	await _shot("event_fight", true)
+	var sc: int = b3d.boss_score()
+	b3d.boss_clock = 0.3
+	await get_tree().create_timer(5.0).timeout
+	await _shot("event_page_1", true)
+	var ev: Dictionary = Online.event
+	print("EVENT TEST score=%d b3d_open=%s panel=%s me=%s boss=%s" % [sc, str(b3d != null), panel, str(ev.get("me", {})), str(ev.get("boss", {}))])
 	get_tree().quit()
 
 func _ui_try(args: PackedStringArray) -> void:

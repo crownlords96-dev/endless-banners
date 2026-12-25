@@ -2052,16 +2052,24 @@ var emote_id := [-1, -1]
 var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
 
 ## Every sticker the game has, as "set/name".
-static func sticker_keys() -> Array:
+## `own` (the player's won stickers) leaves out event stickers he has not won;
+## without it every sticker is listed.
+static func sticker_keys(own = null) -> Array:
 	var out := []
 	for k in EMOJI:
 		for nm in EMOJI[k]:
-			out.append("%s/%s" % [k, nm])
+			var key := "%s/%s" % [k, nm]
+			if own is Array and EMOJI_EVENT.has(key) and not (own as Array).has(key):
+				continue
+			out.append(key)
 	return out
 
+## Stickers that only weekend events give (Yahya, Dec 25); the rest belong to everyone.
+const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
+
 ## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
-static func clean_stickers(want) -> Array:
-	var all := sticker_keys()
+static func clean_stickers(want, own = null) -> Array:
+	var all := sticker_keys(own)
 	var out := []
 	if want is Array:
 		for k in want:

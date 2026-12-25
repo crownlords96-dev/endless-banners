@@ -93,7 +93,7 @@ const DAY_MS = 24 * 3600 * 1000;
 // Friday 25 Dec 2026 00:00 in Muscat
 const EVENT_EPOCH = Date.parse(process.env.EVENT_EPOCH || "2026-12-24T20:00:00Z");
 const EVENT_KINDS = ["boss", "civ"];
-const BOSS_HP = parseInt(process.env.BOSS_HP || "60000", 10);
+const BOSS_HP = parseInt(process.env.BOSS_HP || "20000", 10);
 const BOSS_TRIES = 3;
 const BOSS_FIGHT_MS = 60 * 1000;
 const BOSS_MAX_HIT = parseInt(process.env.BOSS_MAX_HIT || "6000", 10);   // the most one fight may take off
