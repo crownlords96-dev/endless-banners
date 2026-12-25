@@ -317,6 +317,9 @@ func _build() -> void:
 	col.add_child(ft)
 	if int(reward.get("gold", 0)) > 0:
 		rw.add_child(_reward_pill("gold", "+" + _num(int(reward.get("gold", 0))) + " gold"))
+	if reward.has("health"):
+		# Arena injuries (scripts/hospital.gd): the commander's health after this duel
+		rw.add_child(_reward_pill("health", "Health %d%% (-%d%%)" % [int(reward["health"]), int(reward.get("hurt", 0))]))
 	var rk = reward.get("rank", 0)
 	if rk is Dictionary:
 		# online rank (tier, points, change this duel)
@@ -409,6 +412,8 @@ func _reward_pill(icon: String, text: String) -> Control:
 	var it := _tex("icon_" + icon)
 	if it == null and icon == "gold":
 		it = _ptex("res://assets/icons/gold.png")
+	if it == null and icon == "health":
+		it = _ptex("res://assets/art/hospital/heart.png")
 	if it == null and icon == "rank":
 		it = _ptex("res://assets/icons/arena.png")
 	h.add_child(_icon(it, 22) if it != null else _stat_icon(icon))
