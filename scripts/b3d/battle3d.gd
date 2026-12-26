@@ -77,10 +77,14 @@ func _ult_check() -> void:
 	for f: Fighter3D in [hero, foe]:
 		if net and (f == foe or net_decided or not net_go):
 			continue   # online: the other phone says when its ultimate fires
+		if tnet and not _t_own(f):
+			continue
 		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive():
 			_ult_cast(f)
 			if net:
 				Online.send_act("ult")
+			elif tnet:
+				Online.team_act(int(t_slot.get(f, t_me)), "ult")
 			return
 
 func _ult_cast(f: Fighter3D) -> void:
@@ -318,6 +322,8 @@ func drink() -> void:
 	stats["p"]["potions"] = int(stats["p"]["potions"]) + 1
 	if net:
 		Online.send_act("potion")
+	elif tnet:
+		Online.team_act(t_me, "potion")
 	hud.queue_redraw()
 
 const ARENA_R := 19.0      # wall radius in metres
@@ -733,6 +739,8 @@ func _start_fight() -> void:
 	foe.on_skill = _on_skill
 	if team_n > 1 and not net and not boss:
 		_team_start()
+		if tnet:
+			_tnet_begin()
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
@@ -1038,8 +1046,12 @@ func jump() -> void:
 		return
 	var mv := stick_vec
 	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
-	if hero.jump(jd) and net:
+	if not hero.jump(jd):
+		return
+	if net:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+	elif tnet:
+		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 
 func can_jump() -> bool:
 	return hero.anim != null and hero.anim.has_animation("jump")
@@ -1328,7 +1340,9 @@ func _process(dt: float) -> void:
 		_team_aim()
 	if net:
 		_net_foe(dt)
-	elif ai_off:
+	elif tnet and not _t_own(foe):
+		_tnet_puppet(foe, dt)
+	elif ai_off or (tnet and not t_go):
 		foe.walk(Vector3.ZERO, dt, 0.0)
 	else:
 		_ai(dt)
@@ -1360,6 +1374,8 @@ func _process(dt: float) -> void:
 			say("TIME!", 2.0)
 	if net:
 		_net_tick(dt)
+	elif tnet:
+		_tnet_tick(dt)
 	elif team_on():
 		_team_end(dt)
 	elif over == "" and (not hero.alive() or not foe.alive()):
@@ -2088,7 +2104,7 @@ func say(txt: String, sec := 1.6) -> void:
 
 ## Online: nobody moves before the server says go, nor between two rounds.
 func _net_wait() -> bool:
-	return net and (not net_go or net_decided)
+	return (net and (not net_go or net_decided)) or (tnet and not t_go)
 
 func _net_tick(dt: float) -> void:
 	banner_t = maxf(0.0, banner_t - dt)
@@ -2700,7 +2716,12 @@ func _team_tick(dt: float) -> void:
 	for f in mates + rivals:
 		if f == foe:
 			continue   # the duel's own brain moves him
-		if over == "" and f.alive():
+		if tnet and not _t_own(f):
+			_tnet_puppet(f, dt)   # another phone plays him
+			f.tick(dt)
+			SwordTrail3D.tick(f)
+			continue
+		if over == "" and f.alive() and not _net_wait():
 			if f.foe == null or not f.foe.alive() or f.foe in team_side(f):
 				f.foe = _team_near(f, team_other(f))
 			elif randf() < dt * 0.5:
@@ -2864,3 +2885,279 @@ func demo_team() -> void:
 	await _snap("team_end", true)
 	print("B3D TEAM n=%d over=%s mine=%d/%d rivals=%d/%d clock=%.0f ids=%s vs %s" % [team_n, over, team_left([hero] + mates), team_n, team_left(rivals), team_n, team_clock, str([char_id] + team_ids), str(rival_ids)])
 	get_tree().quit()
+
+
+# ================= team rooms: real players (Dec 26) =================
+## A team battle played in a server room. Every phone builds all the fighters, by their
+## place in the room. A phone OWNS its player's commander, and the host phone also owns
+## the computer fighters: it moves them, counts their life and says when they fall. All
+## other fighters are puppets here: they glide to where their own phone says they are,
+## repeat the attacks it reports, and take their life from it. A puppet's blow that
+## lands on a fighter this phone owns counts here, as in the online duel. The server
+## ends the battle (a side all down, or the clock) and its word is the result.
+var tnet := false
+var t_room := {}             # the server's "team_match": slots, you, host, seed, time
+var t_go := false
+var t_me := 0                # my place in the room
+var t_by: Array = []         # place -> Fighter3D
+var t_slot := {}             # Fighter3D -> place
+var t_to := {}               # place -> the last state from its phone
+var t_age := {}              # place -> seconds since that state
+var t_vel := {}              # place -> where he was heading
+var t_acts := {}             # place -> acts waiting to be played
+var t_atk := {}              # Fighter3D -> attacks already told
+var t_was := {}              # Fighter3D -> where he stood last frame
+var t_down := {}             # place -> his fall was told / heard
+var t_time_at := 0.0
+var t_go_ms := 0
+
+func _t_host() -> bool:
+	return int(t_room.get("host", -1)) == t_me
+
+func _t_bot(place: int) -> bool:
+	var sl: Array = t_room.get("slots", [])
+	return place >= 0 and place < sl.size() and bool(sl[place].get("bot", false))
+
+## Does this phone play him?
+func _t_own(f: Fighter3D) -> bool:
+	if not tnet or f == hero:
+		return true
+	return _t_host() and _t_bot(int(t_slot.get(f, -1)))
+
+## Where a place stands when the battle opens: side 0 at the player's gate of the duel,
+## side 1 at the other, so every phone sees the same arena.
+func _t_spot(place: int) -> Array:
+	var side := 0 if place < team_n else 1
+	var i := place % team_n
+	var off := (float(i) - float(team_n - 1) * 0.5) * 3.4
+	return [(HERO_AT if side == 0 else FOE_AT) + Vector3(off, 0, 0), PI if side == 0 else 0.0]
+
+func _tnet_begin() -> void:
+	t_me = int(t_room.get("you", 0))
+	var my_side := 0 if t_me < team_n else 1
+	t_by.resize(team_n * 2)
+	var mi := 0
+	var ri := 0
+	for place in team_n * 2:
+		var f: Fighter3D
+		if place == t_me:
+			f = hero
+		elif (0 if place < team_n else 1) == my_side:
+			f = mates[mi]
+			mi += 1
+		else:
+			f = rivals[ri]
+			ri += 1
+		t_by[place] = f
+		t_slot[f] = place
+		var sp := _t_spot(place)
+		f.set_meta("at", sp[0])
+		f.set_meta("face", sp[1])
+		f.reset(sp[0], sp[1])
+		# free play: everyone has the same life and strength
+		f.max_hp = Fighter3D.MAX_HP
+		f.hp = f.max_hp
+		f.power = 1.0
+		var card = t_room["slots"][place].get("card")
+		if card is Dictionary and f != hero:
+			f.label = String(card.get("name", ""))
+		if not bot.has(f):
+			bot[f] = {"cd": randf_range(0.8, 1.8), "guard": 0.0, "side": 1.0 if randf() < 0.5 else -1.0}
+		t_atk[f] = f.atk_n
+		t_was[f] = f.holder.position
+	_t_holds()
+	yaw = 0.0 if my_side == 0 else PI
+	yaw_t = yaw
+	piv = hero.holder.position
+	team_clock = float(t_room.get("time", TEAM_T))
+	if not Online.team_net.is_connected(_on_tnet):
+		Online.team_net.connect(_on_tnet)
+		Online.team_go.connect(_on_tnet_go)
+		Online.team_end.connect(_on_tnet_end)
+	t_go = Online.team_going
+	say("FIGHT!" if t_go else "WAITING FOR PLAYERS", 1.6 if t_go else 60.0)
+	Online.team_ready()
+
+## A puppet cannot die here before its own phone says so.
+func _t_holds() -> void:
+	for f in t_by:
+		(f as Fighter3D).hold = not _t_own(f) and not t_down.has(int(t_slot[f]))
+
+func _on_tnet_go() -> void:
+	if tnet and not t_go:
+		t_go = true
+		say("FIGHT!", 1.6)
+
+func _on_tnet(d: Dictionary) -> void:
+	if not tnet or hero == null or t_by.is_empty():
+		return
+	var place := int(d.get("s", -1))
+	if place < 0 or place >= t_by.size():
+		return
+	var f: Fighter3D = t_by[place]
+	match String(d.get("t", "")):
+		"tst":
+			if _t_own(f) or t_down.has(place):
+				return
+			var np := Vector3(float(d.get("x", 0.0)), 0, float(d.get("z", 0.0)))
+			var age := float(t_age.get(place, 9.0))
+			if t_to.has(place) and age > 0.001 and age < 0.5:
+				var old: Dictionary = t_to[place]
+				t_vel[place] = ((np - Vector3(float(old.get("x", 0.0)), 0, float(old.get("z", 0.0)))) / age).limit_length(SPEED * 1.8)
+			else:
+				t_vel[place] = Vector3.ZERO
+			t_age[place] = 0.0
+			t_to[place] = d
+			if over == "":
+				f.hp = maxf(1.0, clampf(float(d.get("hp", 1.0)), 0.0, 1.0) * f.max_hp)
+				f.energy = float(d.get("en", f.energy))
+		"tact":
+			if not _t_own(f):
+				if not t_acts.has(place):
+					t_acts[place] = []
+				t_acts[place].append(d)
+		"team_down":
+			t_down[place] = true
+			if f.alive():
+				f.hold = false
+				f.hp = 0.0
+				f.fall()
+		"team_left":
+			# his player went: a computer takes him over, on the host's phone
+			var sl: Array = t_room.get("slots", [])
+			if place < sl.size():
+				sl[place]["bot"] = true
+			t_room["host"] = int(d.get("host", t_room.get("host", 0)))
+			t_to.erase(place)
+			t_acts.erase(place)
+			_t_holds()
+			for o in t_by:
+				t_atk[o] = (o as Fighter3D).atk_n
+
+## One puppet: glide to where its phone says it is, then play what it reported.
+func _tnet_puppet(f: Fighter3D, dt: float) -> void:
+	var place := int(t_slot.get(f, -1))
+	if not f.alive():
+		return
+	if t_to.has(place):
+		var to_d: Dictionary = t_to[place]
+		t_age[place] = float(t_age.get(place, 0.0)) + dt
+		f.guard = bool(to_d.get("g", false)) and f.can_act()
+		if f.can_act() and not f.cheer:
+			var to := Vector3(float(to_d.get("x", 0.0)), 0, float(to_d.get("z", 0.0)))
+			var mv := int(to_d.get("mv", 0))
+			if mv != 0:
+				to += (t_vel.get(place, Vector3.ZERO) as Vector3) * minf(float(t_age[place]), NET_AHEAD)
+				if to.length() > WALK_R:
+					to = to.normalized() * WALK_R
+			var v := to - f.holder.position
+			f.holder.position = to if v.length() > 6.0 else f.holder.position + v * (1.0 - exp(-dt * 12.0))
+			f.holder.rotation.y = lerp_angle(f.holder.rotation.y, float(to_d.get("ry", 0.0)), minf(1.0, dt * 12.0))
+			if mv == 0 and v.length() < 0.25:
+				f.play("guard" if f.guard else "idle")
+			elif f.guard and f.anim != null and f.anim.has_animation("guard"):
+				f.play("guard")
+			elif mv == 2:
+				f.play("run", 1.0 if f.anim != null and f.anim.has_animation("run") else 1.7)
+			else:
+				f.play("walk", 1.15)
+	var acts: Array = t_acts.get(place, [])
+	while not acts.is_empty():
+		_tnet_act(f, acts.pop_front())
+
+func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
+	var a := String(d.get("a", ""))
+	match a:
+		"strike", "heavy", "skill1":
+			var to := int(d.get("to", -1))
+			if to >= 0 and to < t_by.size() and t_by[to] != f:
+				f.foe = t_by[to]
+			if f.state in ["attack", "hurt"]:
+				f.state = "free"
+				f.busy = 0.0
+			f.energy = Fighter3D.MAX_ENERGY   # his phone already paid for the move
+			var sp: Dictionary = d.get("sp", {}) if typeof(d.get("sp")) == TYPE_DICTIONARY else {}
+			var place := int(t_slot.get(f, -1))
+			if t_to.has(place):
+				f.holder.rotation.y = float(t_to[place].get("ry", f.holder.rotation.y))
+			f.attack(a, sp)
+		"jump":
+			var jd: Array = d.get("d", [0, 0])
+			f.state = "free"
+			f.busy = 0.0
+			f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"potion":
+			Sfx.play("potion_heal")
+			Bits3D.rise(world, f.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+		"ult":
+			if has_ult(f.id) and f.alive():
+				f.state = "free"
+				f.busy = 0.0
+				_ult_cast(f)
+
+## Every frame of a team room: tell the others about the fighters this phone plays.
+func _tnet_tick(dt: float) -> void:
+	banner_t = maxf(0.0, banner_t - dt)
+	if over != "" or not t_go:
+		return
+	fight_t += dt
+	# the wall clock, not the frames: a slow phone must not run a longer round
+	if t_go_ms == 0:
+		t_go_ms = Time.get_ticks_msec()
+	team_clock = maxf(0.0, float(t_room.get("time", TEAM_T)) - float(Time.get_ticks_msec() - t_go_ms) / 1000.0)
+	for place in t_by.size():
+		var f: Fighter3D = t_by[place]
+		var at: Vector3 = f.holder.position
+		var speed: float = at.distance_to(t_was.get(f, at)) / maxf(0.001, dt)
+		t_was[f] = at
+		if not _t_own(f):
+			t_atk[f] = f.atk_n
+			continue
+		if f.alive():
+			Online.team_state(place, {"x": snappedf(at.x, 0.01), "z": snappedf(at.z, 0.01), "ry": snappedf(f.holder.rotation.y, 0.01),
+				"mv": 0 if not f.can_act() or speed < 0.3 else (2 if speed > SPEED * 1.3 else 1),
+				"hp": snappedf(f.hp / maxf(1.0, f.max_hp), 0.001), "en": int(f.energy), "g": f.guard})
+			if f.atk_n != int(t_atk.get(f, 0)):
+				t_atk[f] = f.atk_n
+				var ex := {"to": int(t_slot.get(f.foe, -1))}
+				if not f.spec.is_empty():
+					ex["sp"] = f.spec
+				Online.team_act(place, f.atk_name, ex)
+		elif not t_down.has(place):
+			t_down[place] = true
+			Online.team_fell(place)
+	# the clock: the host tells the server, with the life left on each side
+	if team_clock <= 0.0 and _t_host():
+		t_time_at -= dt
+		if t_time_at <= 0.0:
+			t_time_at = 2.0
+			var hp := [0.0, 0.0]
+			for place in t_by.size():
+				var f2: Fighter3D = t_by[place]
+				hp[0 if place < team_n else 1] += maxf(0.0, f2.hp) / f2.max_hp if f2.alive() else 0.0
+			Online.team_time([snappedf(hp[0], 0.001), snappedf(hp[1], 0.001)])
+
+## The server closed the room.
+func _on_tnet_end(d: Dictionary) -> void:
+	if not tnet or over != "" or hero == null:
+		return
+	var won: bool = d.get("win") == true
+	var reason := String(d.get("reason", ""))
+	if reason == "time":
+		say("TIME!" if d.get("win") != null else "TIME! A DRAW", 2.0)
+		Sfx.play("gong")
+	over = "win" if won else "lose"
+	over_t = 0.0
+	hero.guard = false
+	var win_side: int = int(d.get("side", -1)) if d.get("side") != null else -1
+	for place in t_by.size():
+		var f: Fighter3D = t_by[place]
+		f.hold = false
+		if f.alive() and (0 if place < team_n else 1) == win_side:
+			f.guard = false
+			f.win()
+	if won:
+		_later(0.5, func(): Sfx.play("roar"))
+	Sfx.play("win" if won else "lose")
+	if reason == "lost_connection":
+		say("CONNECTION LOST", 2.0)

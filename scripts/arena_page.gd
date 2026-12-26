@@ -26,7 +26,7 @@ const WOOD := {"friend": ["CHALLENGE A FRIEND", 378.0], "comp": ["COMPETITION", 
 
 ## Asked every half second: {"gold", "gems", "tier" (name), "tier_idx", "line" (points,
 ## wins, losses), "comp" (the strip's words), "sub1" (words under 1 VS 1), "btn1" (the
-## big button's word), "searching" (bool: the emblem turns), "on" (bool: the big button works), "team_note"}.
+## big button's word), "sub2" / "btn2" / "sub4" / "btn4" (the team cards while looking for players), "searching" (bool: the emblem turns), "on" (bool: the big button works), "team_note"}.
 var state_cb: Callable
 var _stage: Control
 var _bg: _Film
@@ -284,9 +284,10 @@ func refresh() -> void:
 	var on := bool(s.get("on", true))
 	(_btns["fight1"] as Button).modulate = Color.WHITE if on else Color(0.62, 0.62, 0.62)
 	var note := String(s.get("team_note", ""))
-	if note != "":
-		(_subs["fight2"] as Label).text = note
-		(_subs["fight4"] as Label).text = note
+	for n in ["2", "4"]:
+		var id: String = "fight" + n
+		(_subs[id] as Label).text = String(s.get("sub" + n, note if note != "" else String(CARDS[id]["s"])))
+		(_btn_lbl[id] as Label).text = String(s.get("btn" + n, "FIGHT"))
 
 ## Where a lesson points: "rank", "comp", "friend", "find".
 func spot(key: String) -> Control:
