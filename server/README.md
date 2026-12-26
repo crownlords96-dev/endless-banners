@@ -95,3 +95,25 @@ Game dev test: start the server with `PORT=8097 VERIFY_TOKENS=0`, then run the g
 Civilization War weeks: `civ_start {civ}` (5 battles a day, the first fixes the side; the
 reply names the rival side) and `civ_end {won}` (10 points for a win, 2 for a defeat).
 For a war week in a local test, set `EVENT_EPOCH` to eight days ago.
+
+## Team battles (2 v 2, 4 v 4)
+
+Free play, no Rank. `team_find {n}` (n = 2 or 4) queues a player; a room starts as soon as
+2n players wait, or after `TEAM_WAIT_MS` (default 20 s) with whoever is there, and computer
+fighters take the empty places. `team_match` tells every phone the room: `slots` (place,
+side, `bot`, the player's hero card), `you`, `host`, `seed`, `time`. Players are spread over
+both sides by power and, where possible, no commander stands twice on a side (`dup` marks a
+place the game should give another commander). The HOST phone plays the computer fighters
+and may speak for them (`s` = their place). `team_ready` from every player gives `team_go`.
+`tst` / `tact` / `tfx` / `temote` go to everyone else in the room, stamped with the
+sender's place. `team_down` (your own fall, or the host for a computer) is told to all; a
+side with nobody standing loses (`team_end {side, win, reason}`). `team_time {hp:[a,b]}`
+from the host ends the round after `TEAM_MS` (3 minutes): more fighters standing, then more
+health, else a draw. A player who leaves (`team_quit` or a lost connection) is replaced by
+a computer and, if it was the host, another phone becomes host (`team_left {s, host}`).
+Test: `node test_team.js`.
+Game dev test with two copies (computers fill the other two places): start the server with
+`PORT=8097 VERIFY_TOKENS=0 TEAM_WAIT_MS=4000 TEAM_MS=45000`, then twice, with another name
+and `CROWN96_ARENA_UID`: `CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8097
+CROWN96_ARENA_UID=test-<name>-0001 godot --path . -- --arena-duel <name> knight team=2`
+(prints `TEAMNET ...`).

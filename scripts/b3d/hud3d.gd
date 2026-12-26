@@ -565,6 +565,27 @@ func _draw() -> void:
 		var b_cp := Vector2(size.x * 0.5 - b_cww * 0.5, 38 * s + b_ch * 0.5 + b_cfs * 0.36)
 		draw_string_outline(font, b_cp, b_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, b_cfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
 		draw_string(font, b_cp, b_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, b_cfs, Color("#ff5a4a") if b_low else Color("#ffd76a"))
+	if host.team_on():
+		# team battle: who still stands on each side (blue = mine, red = theirs), and the clock
+		var t_mine: Array = [host.hero] + host.mates
+		var t_r := 7.0 * s
+		for t_side in 2:
+			var t_list: Array = t_mine if t_side == 0 else host.rivals
+			for t_i in t_list.size():
+				var t_f = t_list[t_i]
+				var t_x := size.x * 0.5 + (-1.0 if t_side == 0 else 1.0) * (46.0 * s + t_i * 20.0 * s)
+				var t_c := Color("#4aa3ff") if t_side == 0 else Color("#ff5a4a")
+				draw_circle(Vector2(t_x, 30 * s), t_r + 2.0 * s, Color(0.1, 0.05, 0.02, 0.9))
+				if t_f.alive():
+					draw_circle(Vector2(t_x, 30 * s), t_r, t_c)
+					draw_circle(Vector2(t_x, 30 * s), t_r * clampf(1.0 - t_f.hp / t_f.max_hp, 0.0, 1.0), Color(0.1, 0.05, 0.02, 0.75))
+		var t_left := int(ceil(host.team_clock))
+		var t_ct := "%d:%02d" % [int(t_left / 60.0), t_left % 60]
+		var t_fs := int(20 * s)
+		var t_w := font.get_string_size(t_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs).x
+		var t_low: bool = t_left <= 15 and host.over == ""
+		draw_string_outline(font, Vector2(size.x * 0.5 - t_w * 0.5, 37 * s), t_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
+		draw_string(font, Vector2(size.x * 0.5 - t_w * 0.5, 37 * s), t_ct, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, Color("#ff5a4a") if t_low else Color("#ffd76a"))
 	if host.net:
 		var n_rt := "%d  -  %d" % [host.net_wins[0], host.net_wins[1]]
 		var n_rfs := int(24 * s)
