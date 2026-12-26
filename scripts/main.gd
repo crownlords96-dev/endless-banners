@@ -4549,17 +4549,49 @@ func v_hero() -> void:
 	sc.add_theme_stylebox_override("panel", Frames.card())
 	sc.add_child(_stats_grid(4, 14))
 	add(sc)
-	for line in [[["Stats", v_hero_stats], ["Commander", v_cmdr], ["Stickers", v_stickers], ["Mail", v_mail], ["Chat", v_chat]],
-			[["Edit profile", v_profile], ["Wardrobe", v_wardrobe], ["Victory poses", v_poses], ["Settings", v_settings], ["How to play", v_help]]]:
-		var q := HBoxContainer.new()
-		q.add_theme_constant_override("separation", 6)
-		for it in line:
-			var qb := btn(String(it[0]), it[1], "red" if line[0][0] == "Stats" else "alt")
-			qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			qb.custom_minimum_size.y = 46
-			qb.clip_text = true
-			q.add_child(qb)
-		add(q)
+	# icons with their names under them instead of plates (Yahya, Dec 26)
+	var q := HBoxContainer.new()
+	q.add_theme_constant_override("separation", 2)
+	var A := "res://assets/art/buttons/"
+	var I := "res://assets/icons/"
+	for it in [["Stats", A + "set_stats.png", v_hero_stats], ["Commander", I + "hero_tab.png", v_cmdr], ["Stickers", "res://assets/art/b3d/say_btn.png", v_stickers],
+			["Mail", A + "mail.png", v_mail], ["Chat", A + "chat.png", v_chat], ["Edit profile", I + "round_profile.png", v_profile],
+			["Wardrobe", I + "style.png", v_wardrobe], ["Victory poses", ARENA_ART_DIR + "icon_trophy.png", v_poses],
+			["Settings", A + "top_settings.png", v_settings], ["How to play", A + "set_help.png", v_help]]:
+		q.add_child(_icon_tile(String(it[0]), String(it[1]), it[2]))
+	add(q)
+
+## A page button drawn as an icon with its name under it. Own art, when Yahya
+## sends it: assets/art/profile/btn_<name>.png (name in lower case, _ for spaces).
+func _icon_tile(text: String, icon: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	var own := PROFILE_ART + "btn_%s.png" % text.to_lower().replace(" ", "_")
+	b.icon = tex(own if ResourceLoader.exists(own) else icon)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width", 58)
+	b.add_theme_font_override("font", F_BODY)
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", Color("#fbe9c4"))
+	b.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	b.add_theme_constant_override("outline_size", 3)
+	b.set_meta("hs", true)
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 96
+	b.focus_mode = Control.FOCUS_NONE
+	var none := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, none)
+	var lit := StyleBoxFlat.new()
+	lit.bg_color = Color(1.0, 0.92, 0.7, 0.14)
+	lit.set_corner_radius_all(10)
+	b.add_theme_stylebox_override("pressed", lit)
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
 
 ## The hero's battle numbers in a grid.
 func _stats_grid(cols: int, px: int) -> GridContainer:
@@ -4638,9 +4670,26 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 		if layer == "cloth":
 			bt.modulate = Color(String(cv.get("c", "#8a6a3a"))).lightened(0.12)
 		ban.add_child(bt)
-	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 50)
-	av.position = Vector2(139 * 0.5 - 25, 210 * 0.39 - 25)
+	# the portrait alone, cut round: the banner's own ring is its frame (no second frame on top)
+	var av := Panel.new()
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color("#2a1f3a")
+	rs.set_corner_radius_all(28)
+	rs.anti_aliasing_size = 1.0
+	av.add_theme_stylebox_override("panel", rs)
+	av.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	av.size = Vector2(56, 56)
+	av.position = Vector2(139 * 0.5 - 28, 210 * 0.39 - 28)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ap := TextureRect.new()
+	ap.texture = tex(Social.icon_path(String(p["icon"])))
+	ap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ap.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(ap)
 	ban.add_child(av)
+	ban.move_child(av, 1)  # under the gold ring, over the cloth
 	var nm := lbl(String(p["name"]), 14, Color("#fff3d0"), F_HEAD_B, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
