@@ -3134,7 +3134,9 @@ func v_create(step := -1) -> void:
 		r = HFlowContainer.new()
 		r.add_theme_constant_override("h_separation", 8)
 		r.alignment = FlowContainer.ALIGNMENT_BEGIN
-	if cr_step < CR_STEPS.size() - 1:
+	if cr_step == 0:
+		r.add_child(_cr_btn("Next: " + String(CR_STEPS[1]), _cr_name_next))
+	elif cr_step < CR_STEPS.size() - 1:
 		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
 		r.add_child(_cr_btn("Begin the journey", _start_game))
@@ -3238,6 +3240,32 @@ func _cr_steps_bar() -> void:
 	if not land():
 		add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
 
+## Leaving the name step (Yahya, Dec 26): the name is letters and numbers only and
+## the server gives it to one player. An empty box gets a free name picked for it.
+var _cr_name_busy := false
+func _free_name() -> String:
+	return Data.pick(Data.NAMES) + str(100 + randi() % 900)
+
+func _cr_name_next() -> void:
+	if _cr_name_busy:
+		return
+	var picked := draft_name.strip_edges() == ""
+	if picked:
+		draft_name = _free_name()
+	var nm := draft_name.strip_edges()
+	_cr_name_busy = true
+	Social.claim_name(nm, func(err: String):
+		_cr_name_busy = false
+		if panel != "create" or cr_step != 0:
+			return
+		if err == "":
+			v_create(1)
+		elif picked and err == Social.NAME_TAKEN:
+			draft_name = ""
+			_cr_name_next()
+		else:
+			toast(err))
+
 func _cr_name() -> void:
 	add(lbl("Choose your account name", 16, GOLD))
 	var nr := HBoxContainer.new()
@@ -3248,12 +3276,19 @@ func _cr_name() -> void:
 	le.placeholder_text = "Account name"
 	le.custom_minimum_size = Vector2(0, 46)
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	le.text_changed.connect(func(tx): draft_name = tx)
-	le.text_submitted.connect(func(_tx): v_create(1))
+	# letters and numbers only: anything else is dropped as it is typed
+	le.text_changed.connect(func(tx: String):
+		var ok := Social.clean_name(tx)
+		if ok != tx:
+			var at := le.caret_column - (tx.length() - ok.length())
+			le.text = ok
+			le.caret_column = maxi(0, at)
+		draft_name = ok)
+	le.text_submitted.connect(func(_tx): _cr_name_next())
 	nr.add_child(le)
 	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
-	var nn := "This name is shown above you in every battle. Leave it empty and the banners will pick one."
+	var nn := "Letters and numbers only. One player per name. Leave it empty and the banners will pick one."
 	if land():
 		cr_note = nn
 	else:
@@ -4258,7 +4293,7 @@ func _draft_look(kind: String, v: String) -> void:
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
-		nm = Data.pick(Data.NAMES)
+		nm = _free_name()
 	Data.new_hero(nm, pick_cls)
 	Data.S["civ"] = draft_civ
 	Data.S["cmdr"] = draft_cmdr
@@ -11868,7 +11903,7 @@ func _new_confirmed() -> void:
 	v_create(0)
 
 func _random_name(le: LineEdit) -> void:
-	draft_name = Data.pick(Data.NAMES)
+	draft_name = _free_name()
 	le.text = draft_name
 
 func _pick_class(k: String) -> void:
