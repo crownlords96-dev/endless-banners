@@ -2185,6 +2185,7 @@ func begin_win(wide := false) -> void:
 	_arena_win_off()
 	_modes_off()
 	_arena_off()
+	_hero_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2425,6 +2426,7 @@ func close_win() -> void:
 	_map_screen_off()
 	_modes_off()
 	_arena_off()
+	_hero_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -4542,26 +4544,74 @@ func v_bag() -> void:
 	add(_split(left, right))
 	add(btn("Close", close_win, "alt"))
 
+var hero_pg: Control = null
+
 func v_hero() -> void:
+	if is_instance_valid(hero_pg):
+		hero_pg.refresh()
+		return
 	panel = "hero"
 	begin_win(false)
-	# one screen, no scrolling (Yahya, Dec 26): the board, the battle numbers, two button rows
-	add(profile_board(Social.me(), true))
-	var sc := PanelContainer.new()
-	sc.add_theme_stylebox_override("panel", Frames.card())
-	sc.add_child(_stats_grid(4, 14))
-	add(sc)
-	# icons with their names under them instead of plates (Yahya, Dec 26)
-	var q := HBoxContainer.new()
-	q.add_theme_constant_override("separation", 2)
-	var A := "res://assets/art/buttons/"
-	var I := "res://assets/icons/"
-	for it in [["Stats", A + "set_stats.png", v_hero_stats], ["Commander", I + "hero_tab.png", v_cmdr], ["Stickers", "res://assets/art/b3d/say_btn.png", v_stickers],
-			["Mail", A + "mail.png", v_mail], ["Chat", A + "chat.png", v_chat], ["Edit profile", I + "round_profile.png", v_profile],
-			["Wardrobe", I + "style.png", v_wardrobe], ["Victory poses", ARENA_ART_DIR + "icon_trophy.png", v_poses],
-			["Settings", A + "top_settings.png", v_settings], ["How to play", A + "set_help.png", v_help]]:
-		q.add_child(_icon_tile(String(it[0]), String(it[1]), it[2]))
-	add(q)
+	win.visible = false
+	# Yahya's Hero page (Dec 26): built from his parts on one screen, over the
+	# player's civilization scene
+	var pg = load("res://scripts/hero_page.gd").new()
+	var scene := LobbyBg.new()
+	scene.civ = String(Data.S.get("civ", "arabia"))
+	pg.bg = scene
+	pg.state_cb = _hero_state
+	pg.pick.connect(_hero_pick)
+	overlay.add_child(pg)
+	hero_pg = pg
+
+func _hero_off() -> void:
+	if is_instance_valid(hero_pg):
+		hero_pg.queue_free()
+		win.visible = true
+	hero_pg = null
+
+func _hero_state() -> Dictionary:
+	var S = Data.S
+	var p: Dictionary = Social.me()
+	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
+	var rk: Dictionary = Online.rank
+	if not rk.is_empty():
+		S["arena_seen"] = {"w": int(rk.get("w", 0)), "tier": Online.tier_name(rk), "tier_idx": int(rk.get("tier_idx", 0))}
+	var seen: Dictionary = S.get("arena_seen", {})
+	var md: Dictionary = S.get("medals", {})
+	var medals := []
+	for kind in ["boss", "civ"]:
+		var c1 := int(md.get(kind + "_1", 0))
+		var c2 := int(md.get(kind + "_2", 0))
+		var c3 := int(md.get(kind + "_3", 0))
+		medals.append(["World Boss" if kind == "boss" else "Civilization War", "x%d" % (c1 + c2 + c3), "1st %d · 2nd %d · 3rd %d" % [c1, c2, c3]])
+	medals.append(["Arena Rank", String(seen.get("tier", "Unranked")), "%d wins" % int(seen.get("w", 0))])
+	var s := Data.stats()
+	return {"gold": _short(int(S["gold"])), "gems": str(Store.gems()), "name": String(p["name"]),
+		"face": Social.icon_path(String(p["icon"])), "cloth": Color(String(cv.get("c", "#8a6a3a"))).lightened(0.12),
+		"facts": [["Name", String(p["name"])], ["Civilization", String(cv.get("n", "None"))], ["Power", _num(Data.power())],
+			["Level", str(int(p["lvl"]))], ["Arena wins", str(int(seen.get("w", 0)))], ["Best boss damage", _num(int(S.get("boss_best", 0)))]],
+		"medals": medals,
+		"stats": [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]],
+			["Crit damage", "+%d%%" % s["cd"]], ["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]],
+			["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]], ["Guard strength", "+%d%%" % s["guard"]],
+			["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]}
+
+func _hero_pick(id: String) -> void:
+	Sfx.play("click")
+	match id:
+		"back": close_win()
+		"gold", "gems": _open_shop()
+		"stats": v_hero_stats()
+		"commander": v_cmdr()
+		"stickers": v_stickers()
+		"mail": v_mail()
+		"chat": v_chat()
+		"edit_profile": v_profile()
+		"wardrobe": v_wardrobe()
+		"victory_poses": v_poses()
+		"settings": v_settings()
+		"how_to_play": v_help()
 
 ## A page button drawn as an icon with its name under it. Own art, when Yahya
 ## sends it: assets/art/profile/btn_<name>.png (name in lower case, _ for spaces).
