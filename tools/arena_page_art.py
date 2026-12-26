@@ -4,7 +4,8 @@
 
 SRC_DIR holds arena_bg.gif, arena_art_1v1.gif, arena_art_2v2.gif, arena_art_4v4.gif (640x360, 30 frames),
 arena_topbar.jpg, arena_card_big.jpg, arena_card_small.jpg, arena_btn_fight.jpg,
-arena_btn_wood.jpg, arena_comp_plate.jpg, arena_rank_plate.jpg, arena_ranks.jpg
+arena_btn_wood.jpg, arena_comp_plate.jpg, arena_rank_plate.jpg, arena_ranks.jpg,
+arena_search.jpg
 (flat magenta #FF00FF behind every cut-out). The moving pictures become one sheet
 of COLS x ROWS frames, the cut-outs clean PNGs.
 """
@@ -101,6 +102,8 @@ def main():
     cut(os.path.join(src, "arena_btn_wood.jpg"), os.path.join(out, "btn_wood.png"), 150)
     cut(os.path.join(src, "arena_comp_plate.jpg"), os.path.join(out, "comp_plate.png"), 150, band=20, spill=True)
     cut(os.path.join(src, "arena_rank_plate.jpg"), os.path.join(out, "rank_plate.png"), 200, fade_from=0.62, spill=True, ramp=(0.72, 1.0))
+    if os.path.exists(os.path.join(src, "arena_search.jpg")):
+        cut(os.path.join(src, "arena_search.jpg"), os.path.join(out, "search.png"), 256)
     # six badges in one row
     row = crop(key(Image.open(os.path.join(src, "arena_ranks.jpg")), band=16), 0)
     cols = np.asarray(row.getchannel("A")).max(axis=0) > 40

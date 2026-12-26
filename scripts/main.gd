@@ -9749,6 +9749,11 @@ func _arena_state() -> Dictionary:
 	var d := {"gold": _short(int(Data.S["gold"])), "gems": str(Store.gems()), "on": online,
 		"tier": Online.tier_name(rk) if online else "ARENA", "tier_idx": int(rk.get("tier_idx", 0)),
 		"line": "", "comp": "COMPETITION", "team_note": "FREE PLAY · VS COMPUTER"}
+	if "search_demo" in OS.get_cmdline_user_args():  # dev picture of the searching state
+		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... 12s"
+		d["btn1"] = "CANCEL"
+		d["searching"] = true
+		return d
 	if not Online.configured():
 		d["sub1"] = "THE ONLINE ARENA OPENS SOON"
 		d["line"] = "Team battles are open"
@@ -9764,6 +9769,7 @@ func _arena_state() -> Dictionary:
 	if Online.searching:
 		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... %ds" % int(Time.get_ticks_msec() / 1000.0 - _search_t0)
 		d["btn1"] = "CANCEL"
+		d["searching"] = true
 	elif Online.invite != "":
 		d["sub1"] = "YOUR CODE: %s · GIVE IT TO YOUR FRIEND" % Online.invite
 		d["btn1"] = "CANCEL"

@@ -26,7 +26,7 @@ const WOOD := {"friend": ["CHALLENGE A FRIEND", 378.0], "comp": ["COMPETITION", 
 
 ## Asked every half second: {"gold", "gems", "tier" (name), "tier_idx", "line" (points,
 ## wins, losses), "comp" (the strip's words), "sub1" (words under 1 VS 1), "btn1" (the
-## big button's word), "on" (bool: the big button works), "team_note"}.
+## big button's word), "searching" (bool: the emblem turns), "on" (bool: the big button works), "team_note"}.
 var state_cb: Callable
 var _stage: Control
 var _bg: _Film
@@ -43,6 +43,7 @@ var _btn_lbl := {}
 var _rank_box: Control
 var _comp_box: Control
 var _tier_was := -1
+var _search: TextureRect
 
 ## One of his moving pictures: a sheet of COLS x ROWS frames, played there and back
 ## (so the loop never jumps), filling its box.
@@ -173,6 +174,13 @@ func _ready() -> void:
 		var bhh := bw * fight.get_height() / fight.get_width()
 		var b := _plate_btn(id, fight, Rect2(r.get_center().x - bw * 0.5, r.end.y - bhh * 0.62, bw, bhh), "FIGHT", int(bhh * 0.46), Color("#fff3c4"), Color("#6b3a05"))
 		_stage.add_child(b)
+	# the turning emblem while an opponent is searched, in the middle of the big card
+	var sr: Rect2 = CARDS["fight1"]["r"]
+	_search = _pic(load(ART + "search.png") if ResourceLoader.exists(ART + "search.png") else null, Rect2(sr.get_center() + Vector2(-95, -50), Vector2(190, 190)))
+	_search.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_search.pivot_offset = Vector2(95, 95)
+	_search.visible = false
+	_stage.add_child(_search)
 	# three wooden buttons
 	var wood: Texture2D = load(ART + "btn_wood.png")
 	for id in WOOD:
@@ -250,6 +258,8 @@ func _fit() -> void:
 	_stage.position = ((size - SIZE * k) * 0.5).round()
 
 func _process(dt: float) -> void:
+	if _search.visible:
+		_search.rotation += dt * 1.6
 	_t += dt
 	if _t >= 0.5:
 		_t = 0.0
@@ -270,6 +280,7 @@ func refresh() -> void:
 	_comp.text = String(s.get("comp", ""))
 	(_subs["fight1"] as Label).text = String(s.get("sub1", CARDS["fight1"]["s"]))
 	(_btn_lbl["fight1"] as Label).text = String(s.get("btn1", "FIGHT"))
+	_search.visible = bool(s.get("searching", false))
 	var on := bool(s.get("on", true))
 	(_btns["fight1"] as Button).modulate = Color.WHITE if on else Color(0.62, 0.62, 0.62)
 	var note := String(s.get("team_note", ""))
