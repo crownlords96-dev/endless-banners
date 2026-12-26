@@ -113,16 +113,22 @@ func _ready() -> void:
 	_rank_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_rank_box)
 	var plate: Texture2D = load(ART + "rank_plate.png")
-	var pl := _pic(plate, Rect2(140, 28, 154.0 * plate.get_width() / plate.get_height(), 154))
-	_rank_box.add_child(pl)
-	_badge = _pic(null, Rect2(0, 0, 210, 210))
+	# the badge stands clear of the strip, left of its tip; name and points sit inside
+	# the strip's golden field (it starts after the tip, 16% in)
+	var ph := 150.0
+	var pw := ph * plate.get_width() / plate.get_height()
+	_rank_box.add_child(_pic(plate, Rect2(178, 30, pw, ph)))
+	_badge = _pic(null, Rect2(0, 12, 186, 186))
 	_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_rank_box.add_child(_badge)
-	_tier = _text("", Vector2(0, 0), 560, 62, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
-	_tier.position = Vector2(262, 30)
+	var tx := 178 + pw * 0.17
+	_tier = _text("", Vector2(0, 0), 520, 50, Color("#fff6d8"), HORIZONTAL_ALIGNMENT_LEFT)
+	_tier.add_theme_color_override("font_outline_color", Color("#5a3206"))
+	_tier.position = Vector2(tx, 30 + ph * 0.36 - _tier.size.y * 0.5)
 	_rank_box.add_child(_tier)
-	_line = _text("", Vector2(0, 0), 620, 30, CREAM, HORIZONTAL_ALIGNMENT_LEFT)
-	_line.position = Vector2(264, 112)
+	_line = _text("", Vector2(0, 0), 600, 27, Color("#fff6d8"), HORIZONTAL_ALIGNMENT_LEFT)
+	_line.add_theme_color_override("font_outline_color", Color("#5a3206"))
+	_line.position = Vector2(tx + 2, 30 + ph * 0.67 - _line.size.y * 0.5)
 	_rank_box.add_child(_line)
 	# Competition strip
 	var cp: Texture2D = load(ART + "comp_plate.png")
