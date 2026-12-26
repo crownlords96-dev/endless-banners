@@ -4543,64 +4543,61 @@ func v_bag() -> void:
 func v_hero() -> void:
 	panel = "hero"
 	begin_win(false)
+	# one screen, no scrolling (Yahya, Dec 26): the board, the battle numbers, two button rows
 	add(profile_board(Social.me(), true))
-	# the profile's own row: Stats, Commander, Stickers, Mail, Chat (Yahya, Dec 26)
-	var q := HBoxContainer.new()
-	q.add_theme_constant_override("separation", 6)
-	for it in [["Stats", v_hero_stats], ["Commander", v_cmdr], ["Stickers", v_stickers], ["Mail", v_mail], ["Chat", v_chat]]:
-		var qb := btn(String(it[0]), it[1], "red")
-		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		qb.custom_minimum_size.y = 44
-		q.add_child(qb)
-	add(q)
-	_hero_commander()
-	_hero_progression()
-	_hero_sword()
-	var r := GridContainer.new()
-	r.columns = 2
-	r.add_theme_constant_override("h_separation", 8)
-	r.add_theme_constant_override("v_separation", 8)
-	# Yahya, Dec 19: no Skills button here any more (skills live on the commander page)
-	for it in [["Edit profile", v_profile, "alt"],
-			["Wardrobe", v_wardrobe, "alt"], ["Victory poses", v_poses, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
-		var b := btn(String(it[0]), it[1], String(it[2]))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 44
-		r.add_child(b)
-	var cb := btn("Close", close_win, "alt")
-	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cb.custom_minimum_size.y = 44
-	r.add_child(cb)
-	add(r)
-	add(social.play_box())
+	var sc := PanelContainer.new()
+	sc.add_theme_stylebox_override("panel", Frames.card())
+	sc.add_child(_stats_grid(4, 14))
+	add(sc)
+	for line in [[["Stats", v_hero_stats], ["Commander", v_cmdr], ["Stickers", v_stickers], ["Mail", v_mail], ["Chat", v_chat]],
+			[["Edit profile", v_profile], ["Wardrobe", v_wardrobe], ["Victory poses", v_poses], ["Settings", v_settings], ["How to play", v_help]]]:
+		var q := HBoxContainer.new()
+		q.add_theme_constant_override("separation", 6)
+		for it in line:
+			var qb := btn(String(it[0]), it[1], "red" if line[0][0] == "Stats" else "alt")
+			qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			qb.custom_minimum_size.y = 46
+			qb.clip_text = true
+			q.add_child(qb)
+		add(q)
 
-## The hero's battle numbers, behind the profile's Stats button.
-func v_hero_stats() -> void:
-	panel = "hero"
+## The hero's battle numbers in a grid.
+func _stats_grid(cols: int, px: int) -> GridContainer:
 	var S = Data.S
 	var s := Data.stats()
-	begin_win(false)
-	add(head("Stats"))
 	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 20)
-	g.add_theme_constant_override("v_separation", 4)
+	g.columns = cols
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 7)
 	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
 		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
 		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
 	for pair in L:
 		var hb := HBoxContainer.new()
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var a := lbl(pair[0], 15, DIM, null, false)
+		var a := lbl(pair[0], px, DIM, null, false)
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(a)
-		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
+		hb.add_child(lbl(str(pair[1]), px, Color("#ffe7a8"), null, false))
 		g.add_child(hb)
+	return g
+
+## Behind the profile's Stats button: the numbers in full, the class skill, the
+## commander, second class and rebirth, the signature weapon and the cloud save.
+func v_hero_stats() -> void:
+	panel = "hero"
+	var S = Data.S
+	begin_win(false)
+	add(head("Stats"))
 	var sc := PanelContainer.new()
 	sc.add_theme_stylebox_override("panel", Frames.card())
-	sc.add_child(g)
+	sc.add_child(_stats_grid(2, 15))
 	add(sc)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	_hero_commander()
+	_hero_progression()
+	_hero_sword()
+	add(social.play_box())
 	add(btn("Back", v_hero, "alt"))
 
 ## The profile board (Yahya, Dec 26): the civilization's banner with the avatar on
@@ -4615,7 +4612,7 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 	h.add_theme_constant_override("separation", 12)
 	# left: banner + avatar + name
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 150
+	left.custom_minimum_size.x = 128
 	left.add_theme_constant_override("separation", 4)
 	var ban := PanelContainer.new()
 	var bs := StyleBoxFlat.new()
@@ -4625,17 +4622,17 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 	bs.set_corner_radius_all(8)
 	bs.corner_radius_bottom_left = 30
 	bs.corner_radius_bottom_right = 30
-	bs.set_content_margin_all(10)
+	bs.set_content_margin_all(7)
 	ban.add_theme_stylebox_override("panel", bs)
 	var bv := VBoxContainer.new()
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
 	bv.add_theme_constant_override("separation", 6)
 	var crest := "res://assets/art/civs/crest_%s.png" % String(cv.get("id", ""))
 	if ResourceLoader.exists(crest):
-		var ci := img(crest, 34)
+		var ci := img(crest, 22)
 		ci.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		bv.add_child(ci)
-	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 92)
+	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 70)
 	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bv.add_child(av)
 	var nm := lbl(String(p["name"]), 17, Color("#ffe7a8"), F_HEAD_B, false)
@@ -4681,7 +4678,7 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 		var th := HBoxContainer.new()
 		th.add_theme_constant_override("separation", 8)
 		if ResourceLoader.exists(String(t[1])):
-			var ti := img(String(t[1]), 40)
+			var ti := img(String(t[1]), 28)
 			ti.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			th.add_child(ti)
@@ -4691,13 +4688,13 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 		tv.add_child(lbl(String(t[0]), 12, DIM, null, false))
 		var kind := String(t[2])
 		if kind == "arena":
-			tv.add_child(lbl(String(seen.get("tier", "Unranked")), 16, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl(String(seen.get("tier", "Unranked")), 14, GOLD, F_HEAD_B, false))
 			tv.add_child(lbl("%d wins" % int(seen.get("w", 0)), 11, INK, null, false))
 		else:
 			var c1 := int(md.get(kind + "_1", 0))
 			var c2 := int(md.get(kind + "_2", 0))
 			var c3 := int(md.get(kind + "_3", 0))
-			tv.add_child(lbl("x%d" % (c1 + c2 + c3), 18, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl("x%d" % (c1 + c2 + c3), 15, GOLD, F_HEAD_B, false))
 			tv.add_child(lbl("1st %d · 2nd %d · 3rd %d" % [c1, c2, c3], 11, INK, null, false))
 		th.add_child(tv)
 		tile.add_child(th)
