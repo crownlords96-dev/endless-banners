@@ -4544,31 +4544,17 @@ func v_bag() -> void:
 
 func v_hero() -> void:
 	panel = "hero"
-	var S = Data.S
-	var s := Data.stats()
 	begin_win(false)
-	add(social.profile_card(Social.me(), true))
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 20)
-	g.add_theme_constant_override("v_separation", 4)
-	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
-		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
-		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
-	for pair in L:
-		var hb := HBoxContainer.new()
-		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var a := lbl(pair[0], 15, DIM, null, false)
-		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.add_child(a)
-		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
-		g.add_child(hb)
-	add(head("Stats", 14))
-	var sc := PanelContainer.new()
-	sc.add_theme_stylebox_override("panel", Frames.card())
-	sc.add_child(g)
-	add(sc)
-	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	add(profile_board(Social.me(), true))
+	# the profile's own row: Stats, Commander, Stickers, Mail, Chat (Yahya, Dec 26)
+	var q := HBoxContainer.new()
+	q.add_theme_constant_override("separation", 6)
+	for it in [["Stats", v_hero_stats], ["Commander", v_cmdr], ["Stickers", v_stickers], ["Mail", v_mail], ["Chat", v_chat]]:
+		var qb := btn(String(it[0]), it[1], "red")
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb.custom_minimum_size.y = 44
+		q.add_child(qb)
+	add(q)
 	_hero_commander()
 	_hero_progression()
 	_hero_sword()
@@ -4589,6 +4575,143 @@ func v_hero() -> void:
 	r.add_child(cb)
 	add(r)
 	add(social.play_box())
+
+## The hero's battle numbers, behind the profile's Stats button.
+func v_hero_stats() -> void:
+	panel = "hero"
+	var S = Data.S
+	var s := Data.stats()
+	begin_win(false)
+	add(head("Stats"))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 4)
+	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
+		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
+		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
+	for pair in L:
+		var hb := HBoxContainer.new()
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var a := lbl(pair[0], 15, DIM, null, false)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(a)
+		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
+		g.add_child(hb)
+	var sc := PanelContainer.new()
+	sc.add_theme_stylebox_override("panel", Frames.card())
+	sc.add_child(g)
+	add(sc)
+	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
+	add(btn("Back", v_hero, "alt"))
+
+## The profile board (Yahya, Dec 26): the civilization's banner with the avatar on
+## the left, the facts in a grid, and three medal tiles with their counts: top-three
+## finishes in the World Boss and the Civilization War (Data.S["medals"], counted
+## when an event prize is claimed) and the Arena rank. `p` = Social.me() or the
+## profile being edited. Shared by the Hero page and Edit profile.
+func profile_board(p: Dictionary, own: bool) -> Control:
+	var S = Data.S
+	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	# left: banner + avatar + name
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = 150
+	left.add_theme_constant_override("separation", 4)
+	var ban := PanelContainer.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(String(cv.get("c", "#5a4028"))).darkened(0.35)
+	bs.border_color = Color("#f2c14e")
+	bs.set_border_width_all(2)
+	bs.set_corner_radius_all(8)
+	bs.corner_radius_bottom_left = 30
+	bs.corner_radius_bottom_right = 30
+	bs.set_content_margin_all(10)
+	ban.add_theme_stylebox_override("panel", bs)
+	var bv := VBoxContainer.new()
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.add_theme_constant_override("separation", 6)
+	var crest := "res://assets/art/civs/crest_%s.png" % String(cv.get("id", ""))
+	if ResourceLoader.exists(crest):
+		var ci := img(crest, 34)
+		ci.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		bv.add_child(ci)
+	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 92)
+	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bv.add_child(av)
+	var nm := lbl(String(p["name"]), 17, Color("#ffe7a8"), F_HEAD_B, false)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.clip_text = true
+	bv.add_child(nm)
+	ban.add_child(bv)
+	left.add_child(ban)
+	h.add_child(left)
+	# right: facts grid, then the medals
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	var rk: Dictionary = Online.rank
+	if not rk.is_empty():
+		S["arena_seen"] = {"w": int(rk.get("w", 0)), "tier": Online.tier_name(rk), "tier_idx": int(rk.get("tier_idx", 0))}
+	var seen: Dictionary = S.get("arena_seen", {})
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for f in [["Name", String(p["name"])], ["Civilization", String(cv.get("n", "None"))], ["Power", _num(Data.power())],
+			["Level", str(int(p["lvl"]))], ["Arena wins", str(int(seen.get("w", 0)))], ["Best boss damage", _num(int(S.get("boss_best", 0)))]]:
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel", Frames.card())
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 0)
+		cvb.add_child(lbl(String(f[0]), 11, DIM, null, false))
+		var val := lbl(String(f[1]), 15, Color("#ffe7a8"), null, false)
+		val.clip_text = true
+		cvb.add_child(val)
+		cell.add_child(cvb)
+		g.add_child(cell)
+	right.add_child(g)
+	var md: Dictionary = S.get("medals", {})
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 6)
+	for t in [["World Boss", ARENA_ART_DIR + "icon_event.png", "boss"], ["Civilization War", crest, "civ"], ["Arena Rank", ARENA_ART_DIR + "rank_%s.png" % RANK_ART[clampi(int(seen.get("tier_idx", 0)), 0, RANK_ART.size() - 1)], "arena"]]:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_stylebox_override("panel", Frames.card())
+		var th := HBoxContainer.new()
+		th.add_theme_constant_override("separation", 8)
+		if ResourceLoader.exists(String(t[1])):
+			var ti := img(String(t[1]), 40)
+			ti.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			th.add_child(ti)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(lbl(String(t[0]), 12, DIM, null, false))
+		var kind := String(t[2])
+		if kind == "arena":
+			tv.add_child(lbl(String(seen.get("tier", "Unranked")), 16, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl("%d wins" % int(seen.get("w", 0)), 11, INK, null, false))
+		else:
+			var c1 := int(md.get(kind + "_1", 0))
+			var c2 := int(md.get(kind + "_2", 0))
+			var c3 := int(md.get(kind + "_3", 0))
+			tv.add_child(lbl("x%d" % (c1 + c2 + c3), 18, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl("1st %d · 2nd %d · 3rd %d" % [c1, c2, c3], 11, INK, null, false))
+		th.add_child(tv)
+		tile.add_child(th)
+		tiles.add_child(tile)
+	right.add_child(tiles)
+	var bio := String(p.get("bio", ""))
+	if bio != "":
+		right.add_child(lbl("“%s”" % bio, 13, Color("#e6dcff")))
+	elif own:
+		right.add_child(lbl("No bio yet. Tap Edit profile to write one.", 12, DIM))
+	h.add_child(right)
+	return h
 
 ## Hero window: civilization + commander, changeable from account level Data.CMDR_LVL.
 func _hero_commander() -> void:
@@ -9968,6 +10091,7 @@ func _boss_finished(_won: bool) -> void:
 	if b3d == null or not is_instance_valid(b3d):
 		return
 	_boss_sent = true
+	Data.S["boss_best"] = maxi(int(Data.S.get("boss_best", 0)), int(b3d.boss_score()))  # shown on the profile
 	Online.boss_hit(b3d.boss_score())
 	Data.save_game()
 	b3d.close()
@@ -12708,6 +12832,11 @@ func _ui_try(args: PackedStringArray) -> void:
 		if String(a) == "weekend_demo":
 			Online.event = {"kind": "boss", "active": true, "starts_at": (Time.get_unix_time_from_system() - 82800.0) * 1000.0, "ends_at": (Time.get_unix_time_from_system() + 90000.0) * 1000.0, "me": {"tries": 3, "of": 3}}
 			render_all()
+		# pretend medals, for the profile picture: -- --ui-try best=5 medals_demo page=v_hero shot
+		if String(a) == "medals_demo":
+			Data.S["medals"] = {"boss_1": 1, "boss_3": 2, "civ_2": 1}
+			Data.S["boss_best"] = 6840
+			Data.S["arena_seen"] = {"w": 23, "tier": "Gold II", "tier_idx": 2}
 		# no event running, for the chained cards: -- --ui-try best=5 event_off_demo page=v_modes shot
 		if String(a) == "event_off_demo":
 			Online.event = {"kind": "boss", "active": false, "starts_at": (Time.get_unix_time_from_system() + 51900.0) * 1000.0}
