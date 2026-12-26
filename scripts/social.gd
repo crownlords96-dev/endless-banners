@@ -18,6 +18,7 @@ const STATE_PATH := "user://social.json"
 const MAX_MSG := 200
 const MAX_BIO := 120
 const MAX_NAME := 16
+const MIN_NAME := 3
 const TICK_SEC := 2.0
 const POLL_OPEN := 6.0     # seconds between checks while a chat is open
 const POLL_INBOX := 60.0   # seconds between private-inbox checks while chat is closed
@@ -137,7 +138,7 @@ func _setup_endpoints() -> void:
 # ---------------------------------------------------------------- state
 func _load() -> void:
 	st = {"uid": "", "token": "", "refresh": "", "exp": 0, "blocked": [], "reported": [], "rules_ok": false,
-		"last_read": {}, "mock": {}, "next_id": 1, "local_id": "", "email": ""}
+		"last_read": {}, "mock": {}, "next_id": 1, "local_id": "", "email": "", "name_key": "", "name_fix": false}
 	if FileAccess.file_exists(STATE_PATH):
 		var f := FileAccess.open(STATE_PATH, FileAccess.READ)
 		if f:
@@ -188,6 +189,8 @@ func delete_my_data(cb: Callable) -> void:
 				if typeof(row) == TYPE_DICTIONARY and row.has("document"):
 					writes.append({"delete": String(row["document"]["name"])})
 		var finish := func():
+			if String(st.get("name_key", "")) != "":
+				_fs("DELETE", "/names/" + String(st["name_key"]), null, func(_c0: int, _d0): pass)
 			_fs("DELETE", "/profiles/" + uid, null, func(_c2: int, _d2):
 				var url := _auth_host + "/v1/accounts:delete?key=" + _key
 				_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]),
@@ -310,16 +313,116 @@ func me() -> Dictionary:
 	return {"id": my_id(), "name": String(Data.S["name"]), "cls": String(Data.S["cls"]), "lvl": int(Data.S["lvl"]),
 		"best": int(Data.S["best"]), "icon": icon, "frame": frame, "bio": String(p.get("bio", ""))}
 
+# ---------------------------------------------------------------- account names
+## Yahya, Dec 26: an account name is letters and numbers only (no spaces, no signs)
+## and belongs to one player. Capital and small letters count as the same name. The
+## server keeps one paper per name: names/<name in small letters> = {uid}.
+const NAME_TAKEN := "This name is taken. Try another."
+
+## What the player typed, with everything but letters and numbers dropped.
+func clean_name(t: String) -> String:
+	var out := ""
+	for ch in t:
+		var c := ch.unicode_at(0)
+		if (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122):
+			out += ch
+	return out.substr(0, MAX_NAME)
+
+func name_error(name: String) -> String:
+	if name != clean_name(name):
+		return "Use letters and numbers only."
+	if name.length() < MIN_NAME:
+		return "The name needs %d letters or more." % MIN_NAME
+	if name.length() > MAX_NAME:
+		return "The name is too long."
+	if has_bad(name):
+		return "Please choose another name."
+	return ""
+
+func name_key(name: String) -> String:
+	return name.to_lower()
+
+## True while the player still has to pick a new name (an old name with signs, or
+## one another player holds).
+func name_fix() -> bool:
+	return bool(st.get("name_fix", false))
+
+func _name_ok(key: String, cb: Callable) -> void:
+	st["name_key"] = key
+	st["name_fix"] = false
+	_save()
+	cb.call("")
+
+## Asks the server for the name. cb(error): "" when the name is this player's.
+## With no connection the name is taken on trust and asked for again once online.
+func claim_name(name: String, cb: Callable) -> void:
+	var err := name_error(name)
+	if err != "":
+		cb.call(err)
+		return
+	var key := name_key(name)
+	if key == String(st.get("name_key", "")):
+		_name_ok(key, cb)
+		return
+	if not online_mode():
+		for b in BOTS:
+			if name_key(String(b["name"])) == key:
+				cb.call(NAME_TAKEN)
+				return
+		_name_ok(key, cb)
+		return
+	if status != "online" or String(st["token"]) == "":
+		cb.call("")
+		return
+	var uid := my_id()
+	_fs("GET", "/names/" + key, null, func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY:
+			if String(_decode(data).get("uid", "")) == uid:
+				_name_ok(key, cb)
+			else:
+				cb.call(NAME_TAKEN)
+			return
+		if code != 404:
+			# no connection, or the server does not keep names yet: on trust
+			cb.call("")
+			return
+		var writes := [_create_w("/names/" + key, {"uid": uid}, "")]
+		var old := String(st.get("name_key", ""))
+		if old != "":
+			writes.append({"delete": _docs_root() + "/names/" + old})
+		_commit(writes, func(code2: int, _d2):
+			if code2 == 200:
+				_name_ok(key, cb)
+			elif code2 == 0:
+				cb.call("")
+			else:
+				cb.call(NAME_TAKEN)))
+
+## Once online: make sure the name this phone plays under is really ours.
+func _sync_name() -> void:
+	if Data.S == null or not online_mode():
+		return
+	var nm := String(Data.S.get("name", ""))
+	if nm == "" or name_key(nm) == String(st.get("name_key", "")):
+		return
+	var flag := func():
+		st["name_fix"] = true
+		_save()
+		changed.emit("name_fix")
+	if name_error(nm) != "":
+		flag.call()
+		return
+	claim_name(nm, func(err: String):
+		if err == NAME_TAKEN:
+			flag.call())
+
 ## Saves name, bio, icon and frame. Returns "" or an error to show.
 func save_profile(name: String, bio: String, icon: String, frame: String) -> String:
 	name = name.strip_edges()
 	bio = bio.strip_edges().replace("\n", " ")
-	if name.length() < 2:
-		return "Name needs at least 2 letters."
-	if name.length() > MAX_NAME:
-		return "Name is too long."
-	if has_bad(name):
-		return "Please choose another name."
+	var bad_name := name_error(name)
+	if bad_name != "":
+		return bad_name
 	if bio.length() > MAX_BIO:
 		bio = bio.substr(0, MAX_BIO)
 	bio = clean(bio)
@@ -785,6 +888,7 @@ func _on_token(token: String, refresh: String, expires: float, uid: String) -> v
 	var first := status != "online"
 	status = "online"
 	if first:
+		_sync_name()
 		push_profile()
 		changed.emit("status")
 		_next_inbox = 0.0

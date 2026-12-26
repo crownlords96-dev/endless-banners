@@ -58,3 +58,8 @@ Set a **budget alert** in Google Cloud billing when you do.
 ## Testing locally (developers)
 `firebase emulators:start --only auth,firestore --project demo-crown96`, then run the game with
 `CROWN96_EMULATOR=127.0.0.1`. `tests/social_emulator_test.gd` is an end-to-end chat test.
+
+## Account names (Dec 26)
+Names are letters and numbers only and one player per name. The game keeps a paper per name in
+`names/{name in small letters}`. Paste the updated `firebase/firestore.rules` again and **Publish**:
+until then the game cannot check names and lets every name through.
