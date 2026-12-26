@@ -597,6 +597,7 @@ static func spikes(into: Node3D, at: Vector3, col: Color, n := 8, big := 1.0) ->
 static func rocks(into: Node3D, at: Vector3, rad := 2.4, n := 11) -> void:
 	if into == null:
 		return
+	dust_ring(into, at, rad * 1.25, 10)
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.56, 0.42, 0.27)
 	m.roughness = 0.95
@@ -675,7 +676,9 @@ static func move_fx(into: Node3D, at: Vector3, el: String, mode: String) -> void
 	if mode == "spot":
 		match el:
 			"lightning": bolt(into, at, col)
-			"fire": blaze(into, at, col, 1.15)
+			"fire":
+				blaze(into, at, col, 1.15)
+				blast(into, at, 1.0)
 			"ice": spikes(into, at, col, 8, 1.35)
 			_: burst(into, at + Vector3(0, 0.7, 0), col, 1.3)
 	else:
@@ -685,3 +688,114 @@ static func move_fx(into: Node3D, at: Vector3, el: String, mode: String) -> void
 			"fire": blaze(into, Vector3(at.x, 0, at.z), col, 0.8)
 			"ice": spikes(into, Vector3(at.x, 0, at.z), col, 5, 0.7)
 			_: burst(into, at, col, 1.0)
+
+
+# ---------------------------------------------------------------- Dec 26 additions
+
+## An effect of the REEBOO Stylized VFX pack (MIT, addons/reeboo_vfx: "hit_spark",
+## "slash"), turned so that it flies along `dir`. Yahya picked this pack as it is.
+const PACK := "res://addons/reeboo_vfx/effects/"
+static var _pack := {}
+
+static func pack(into: Node3D, nm: String, at: Vector3, dir := Vector3.ZERO, k := 1.0) -> void:
+	if into == null:
+		return
+	if not _pack.has(nm):
+		_pack[nm] = load(PACK + nm + ".tscn") if ResourceLoader.exists(PACK + nm + ".tscn") else null
+	var ps: PackedScene = _pack[nm]
+	if ps == null:
+		return
+	var b := Basis.IDENTITY
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() > 0.01:
+		b = Basis.looking_at(-d.normalized(), Vector3.UP)
+	var fx := VFXEffect.spawn(ps, into, at, b.scaled(Vector3.ONE * k))
+	if fx != null:
+		for n in fx.find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static var _puff: SphereMesh
+
+## A chunky low-poly ball: the building block of our solid smoke, fire and dust.
+static func _puff_mesh() -> SphereMesh:
+	if _puff == null:
+		_puff = SphereMesh.new()
+		_puff.radius = 0.5
+		_puff.height = 1.0
+		_puff.radial_segments = 7
+		_puff.rings = 4
+	return _puff
+
+static func _puff_mat(col: Color, glow := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 1.0
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.rim_enabled = true
+	m.rim = 0.4
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = glow
+	return m
+
+## A solid explosion (learnt from the packs we tried, built as real shapes): a white
+## core, a cluster of fire balls that swell, cool to dark smoke and drift up, a
+## shock ring on the sand, flying stones and a flash of light.
+static func blast(into: Node3D, at: Vector3, big := 1.0) -> void:
+	if into == null:
+		return
+	var c := Vector3(at.x, maxf(at.y, 0.0) + 0.55 * big, at.z)
+	flash(into, c, Color(1.0, 0.72, 0.35), 7.0 * big, 0.45)
+	ring(into, Vector3(at.x, 0, at.z), Color(1.0, 0.7, 0.35), 3.6 * big, 0.5)
+	# white-hot core
+	var cm := _puff_mat(Color(1.0, 0.9, 0.55), 2.2)
+	var core := _show(into, c, _puff_mesh(), cm)
+	core.scale = Vector3.ONE * 0.3 * big
+	var ct := core.create_tween().set_parallel(true)
+	ct.tween_property(core, "scale", Vector3.ONE * 2.0 * big, 0.16).set_ease(Tween.EASE_OUT)
+	ct.tween_property(cm, "albedo_color:a", 0.0, 0.2)
+	ct.chain().tween_callback(core.queue_free)
+	# fire balls that turn to smoke
+	for i in 9:
+		var a := TAU * float(i) / 9.0 + randf() * 0.5
+		var out := Vector3(cos(a), randf_range(0.1, 0.9), sin(a)).normalized()
+		var hot := Color(1.0, randf_range(0.32, 0.58), 0.06)
+		var m := _puff_mat(hot, 1.3)
+		m.emission = Color(1.0, 0.28, 0.04)
+		var b := _show(into, c + out * 0.2 * big, _puff_mesh(), m)
+		b.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+		b.scale = Vector3.ONE * 0.25 * big
+		var size := randf_range(0.85, 1.35) * big
+		var t := randf_range(0.75, 1.05)
+		var tw := b.create_tween().set_parallel(true)
+		tw.tween_property(b, "scale", Vector3.ONE * size, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw.tween_property(b, "global_position", c + out * 1.15 * big + Vector3(0, 0.9 * big, 0), t).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "emission_energy_multiplier", 0.0, 0.35).set_delay(0.2)
+		tw.tween_property(m, "albedo_color", Color(0.2, 0.17, 0.15, 0.9), 0.35).set_delay(0.22)
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.35).set_delay(t - 0.35)
+		tw.tween_property(b, "scale", Vector3.ONE * size * 1.3, t - 0.22).set_delay(0.22)
+		tw.chain().tween_callback(b.queue_free)
+	sparks(into, c, Vector3.UP, Color(1.0, 0.75, 0.3), 18, 7.0)
+	rocks(into, Vector3(at.x, 0, at.z), 1.6 * big, 7)
+
+## A ring of solid dust balls rolling outward over the sand and thinning away
+## (a landing, a slam, the foot of an explosion).
+static func dust_ring(into: Node3D, at: Vector3, rad := 2.0, n := 12, col := Color(0.78, 0.63, 0.44)) -> void:
+	if into == null:
+		return
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf() * 0.3
+		var out := Vector3(cos(a), 0, sin(a))
+		var m := _puff_mat(Color(col.r, col.g, col.b, 0.85).lerp(Color(1, 1, 1, 0.85), randf() * 0.15))
+		var b := _show(into, at + out * rad * 0.22 + Vector3(0, 0.12, 0), _puff_mesh(), m)
+		b.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+		b.scale = Vector3.ONE * 0.15
+		var size := randf_range(0.4, 0.7) * rad * 0.42
+		var t := randf_range(0.55, 0.8)
+		var tw := b.create_tween().set_parallel(true)
+		tw.tween_property(b, "global_position", at + out * rad + Vector3(0, 0.12 + size * 0.45, 0), t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(b, "scale", Vector3(size, size * 0.8, size), t).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "rotation:x", b.rotation.x + 2.0, t)
+		tw.tween_property(m, "albedo_color:a", 0.0, t * 0.6).set_delay(t * 0.4)
+		tw.chain().tween_callback(b.queue_free)

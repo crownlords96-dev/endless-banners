@@ -20,6 +20,7 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if "--battle3d" in args:
+		ArenaLook.off = "lookoff" in args
 		team_dev = int(opt.get("team", "1"))
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
 		if "bosstest" in args:
@@ -40,6 +41,8 @@ func _ready() -> void:
 			bt.demo_run.call_deferred("shot" in args)
 		elif "locktest" in args:
 			bt.demo_lock.call_deferred("shot" in args)
+		elif "looktest" in args:
+			bt.demo_look.call_deferred()
 		elif "movefxtest" in args:
 			bt.demo_movefx.call_deferred()
 		elif "pastest" in args:

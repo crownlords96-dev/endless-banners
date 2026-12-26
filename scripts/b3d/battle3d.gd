@@ -430,6 +430,7 @@ func _build_arena() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("#f2b98a")
 	env.fog_density = 0.007
+	ArenaLook.env(env)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -439,6 +440,7 @@ func _build_arena() -> void:
 	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	ArenaLook.sun(sun)
 	world.add_child(sun)
 	# sand floor
 	var floor_m := MeshInstance3D.new()
@@ -460,6 +462,7 @@ func _build_arena() -> void:
 		fm.albedo_texture = load(SAND_ART)
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
 		fm.albedo_color = Color(0.5, 0.45, 0.4)
+	ArenaLook.sand(fm)
 	floor_m.material_override = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
@@ -731,6 +734,8 @@ func _start_fight() -> void:
 	foe.on_shoot = _shoot
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
+	ArenaLook.fighter(hero.holder)
+	ArenaLook.fighter(foe.holder)
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -943,12 +948,17 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
 		# steel on steel: sparks spring back off the guard
 		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
+		Bits3D.pack(world, "hit_spark", _blow_at(from, victim, "", 0.62), -dir, 0.8)
 		if from.style != "bow":
 			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
+		if big:
+			Bits3D.pack(world, "slash", _blow_at(from, victim, zone, 0.42), dir, 0.9)
+		else:
+			Bits3D.pack(world, "hit_spark", _blow_at(from, victim, zone, 0.42), dir, 0.55)
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -2497,6 +2507,29 @@ func demo_movefx() -> void:
 				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
+## Dev: the arena's light (ArenaLook) and the Dec 26 effects, pictured from two sides.
+func demo_look() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	foe.holder.position = Vector3(0, 0, -3.5)
+	hero.holder.position = Vector3(0, 0, 1.0)
+	await get_tree().create_timer(0.4).timeout
+	await _snap("look_arena", true)
+	var at := foe.holder.global_position
+	for view in [["", Vector3.ZERO], ["_side", Vector3(7.5, 2.6, -3.0)]]:
+		dev_cam = view[1]
+		dev_look = Vector3(0, 1.4, -3.5) if view[0] != "" else Vector3.ZERO
+		for fx in [["blast", 0.14], ["blast2", 0.45], ["dust", 0.3], ["spark", 0.06], ["slash", 0.1]]:
+			await get_tree().create_timer(1.1).timeout
+			match fx[0]:
+				"blast", "blast2": Bits3D.blast(world, at, 1.0)
+				"dust": Bits3D.dust_ring(world, Vector3(at.x, 0, at.z), 2.4)
+				"spark": Bits3D.pack(world, "hit_spark", at + Vector3(0, 1.3, 0.5), Vector3(0, 0, -1), 0.8)
+				"slash": Bits3D.pack(world, "slash", at + Vector3(0, 1.3, 0.5), Vector3(0, 0, -1), 0.9)
+			await get_tree().create_timer(fx[1]).timeout
+			await _snap("look_%s%s" % [fx[0], view[0]], true)
+	get_tree().quit()
+
 ## Dev: the passives by numbers (blows straight into take()), and a move's wait.
 func demo_pas() -> void:
 	ai_off = true
@@ -2646,6 +2679,7 @@ func _team_add(id: String, at: Vector3, face: float) -> Fighter3D:
 	f.on_skill = _on_skill
 	f.on_dodge = _on_dodge
 	SwordTrail3D.setup(f)
+	ArenaLook.fighter(f.holder)
 	f.set_meta("at", at)
 	f.set_meta("face", face)
 	bot[f] = {"cd": randf_range(0.8, 1.8), "guard": 0.0, "side": 1.0 if randf() < 0.5 else -1.0}
