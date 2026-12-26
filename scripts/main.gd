@@ -9745,6 +9745,7 @@ func v_arena() -> void:
 		add(rt("Your challenge code: [color=#f2b03a][b]%s[/b][/color]\nTell your friend to tap Challenge a friend and enter it. Friend duels don't change your Rank." % Online.invite, 16))
 		add(btn("Cancel challenge", _arena_cancel_invite, "alt"))
 		return
+	_arena_team_row()
 	var fm: Button = _art_btn("Find a match", _arena_find, "red", "find")
 	fm.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
 	fm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -10035,6 +10036,51 @@ func _civ_fight() -> void:
 
 ## The server opened one battle: a champion of the rival civilization in the 3D arena,
 ## a little stronger than the player.
+## Team battles (Yahya, Dec 26; stage 1): 2 against 2 or 4 against 4 on the arena sand,
+## against the computer and with computer team-mates. Free play: a win pays gold only,
+## no Rank. Real players join in a later stage.
+const TEAM_GOLD := 40   # gold for a win, times the fighters a side
+
+func _arena_team_row() -> void:
+	add(lbl("Team battle: fight beside computer allies. A side loses when all its fighters fall. Free play, a win pays gold.", 13, DIM))
+	var r := row()
+	r.add_child(_art_btn("2 vs 2", _team_go.bind(2), "alt", "friend"))
+	r.add_child(_art_btn("4 vs 4", _team_go.bind(4), "alt", "friend"))
+	add(r)
+
+func _team_go(n: int) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Sfx.play("war_drums")
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	b3d.team_n = n
+	b3d.linked = true
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(func(won: bool):
+		if won:
+			Data.S["gold"] = int(Data.S["gold"]) + TEAM_GOLD * n
+			Sfx.play("coin")
+			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
+		else:
+			toast("Your team fell. Try again.", 3.0)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		set_view("lobby")
+		v_arena())
+	add_child(b3d)
+	Sfx.music("duel")
+
 func _civ_go(d: Dictionary) -> void:
 	if not bool(d.get("ok", false)):
 		toast(String({"closed": "The event is closed.", "no_tries": "No battles left today. Come back tomorrow.", "bad_civ": "Choose a civilization first."}.get(String(d.get("why", "")), "Can't start the battle.")))
