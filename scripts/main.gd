@@ -4605,43 +4605,51 @@ func v_hero_stats() -> void:
 ## finishes in the World Boss and the Civilization War (Data.S["medals"], counted
 ## when an event prize is claimed) and the Arena rank. `p` = Social.me() or the
 ## profile being edited. Shared by the Hero page and Edit profile.
+## Yahya's profile art (tools/button_from_gemini.py; the banner split into cloth + gold trim).
+const PROFILE_ART := "res://assets/art/profile/"
+
 func profile_board(p: Dictionary, own: bool) -> Control:
 	var S = Data.S
 	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	# left: banner + avatar + name
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 128
-	left.add_theme_constant_override("separation", 4)
-	var ban := PanelContainer.new()
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = Color(String(cv.get("c", "#5a4028"))).darkened(0.35)
-	bs.border_color = Color("#f2c14e")
-	bs.set_border_width_all(2)
-	bs.set_corner_radius_all(8)
-	bs.corner_radius_bottom_left = 30
-	bs.corner_radius_bottom_right = 30
-	bs.set_content_margin_all(7)
-	ban.add_theme_stylebox_override("panel", bs)
-	var bv := VBoxContainer.new()
-	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.add_theme_constant_override("separation", 6)
-	var crest := "res://assets/art/civs/crest_%s.png" % String(cv.get("id", ""))
-	if ResourceLoader.exists(crest):
-		var ci := img(crest, 22)
-		ci.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		bv.add_child(ci)
-	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 70)
-	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	bv.add_child(av)
-	var nm := lbl(String(p["name"]), 17, Color("#ffe7a8"), F_HEAD_B, false)
+	var plate := StyleBoxTexture.new()
+	plate.texture = tex(PROFILE_ART + "cell.png")
+	plate.set_texture_margin_all(14)
+	plate.texture_margin_left = 18
+	plate.texture_margin_right = 18
+	plate.content_margin_left = 12
+	plate.content_margin_right = 10
+	plate.content_margin_top = 9
+	plate.content_margin_bottom = 9
+	# left: Yahya's hanging banner (cloth tinted with the civilization's colour), the
+	# avatar in its round frame, the name on the cloth under it
+	var ban := Control.new()
+	ban.custom_minimum_size = Vector2(139, 210)
+	ban.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for layer in ["cloth", "trim"]:
+		var bt := TextureRect.new()
+		bt.texture = tex(PROFILE_ART + "banner_%s.png" % layer)
+		bt.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bt.stretch_mode = TextureRect.STRETCH_SCALE
+		bt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if layer == "cloth":
+			bt.modulate = Color(String(cv.get("c", "#8a6a3a"))).lightened(0.12)
+		ban.add_child(bt)
+	var av: Control = social.avatar(String(p["icon"]), String(p["frame"]), 50)
+	av.position = Vector2(139 * 0.5 - 25, 210 * 0.39 - 25)
+	ban.add_child(av)
+	var nm := lbl(String(p["name"]), 14, Color("#fff3d0"), F_HEAD_B, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
-	bv.add_child(nm)
-	ban.add_child(bv)
-	left.add_child(ban)
-	h.add_child(left)
+	nm.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	nm.add_theme_constant_override("outline_size", 4)
+	nm.position = Vector2(22, 210 * 0.60)
+	nm.size = Vector2(139 - 44, 22)
+	ban.add_child(nm)
+	h.add_child(ban)
 	# right: facts grid, then the medals
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4658,7 +4666,9 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 			["Level", str(int(p["lvl"]))], ["Arena wins", str(int(seen.get("w", 0)))], ["Best boss damage", _num(int(S.get("boss_best", 0)))]]:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_stylebox_override("panel", Frames.card())
+		cell.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		cell.custom_minimum_size.y = 52
+		cell.add_theme_stylebox_override("panel", plate)
 		var cvb := VBoxContainer.new()
 		cvb.add_theme_constant_override("separation", 0)
 		cvb.add_child(lbl(String(f[0]), 11, DIM, null, false))
@@ -4671,14 +4681,17 @@ func profile_board(p: Dictionary, own: bool) -> Control:
 	var md: Dictionary = S.get("medals", {})
 	var tiles := HBoxContainer.new()
 	tiles.add_theme_constant_override("separation", 6)
-	for t in [["World Boss", ARENA_ART_DIR + "icon_event.png", "boss"], ["Civilization War", crest, "civ"], ["Arena Rank", ARENA_ART_DIR + "rank_%s.png" % RANK_ART[clampi(int(seen.get("tier_idx", 0)), 0, RANK_ART.size() - 1)], "arena"]]:
+	for t in [["World Boss", PROFILE_ART + "medal_boss.png", "boss"], ["Civilization War", PROFILE_ART + "medal_civ.png", "civ"], ["Arena Rank", PROFILE_ART + "medal_arena.png", "arena"]]:
 		var tile := PanelContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.add_theme_stylebox_override("panel", Frames.card())
+		tile.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tile.custom_minimum_size.y = 66
+		tile.add_theme_stylebox_override("panel", plate)
 		var th := HBoxContainer.new()
 		th.add_theme_constant_override("separation", 8)
 		if ResourceLoader.exists(String(t[1])):
-			var ti := img(String(t[1]), 28)
+			var ti := img(String(t[1]), 48)
+			ti.custom_minimum_size = Vector2(42, 48)
 			ti.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			th.add_child(ti)
