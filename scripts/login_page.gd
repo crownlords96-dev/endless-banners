@@ -176,20 +176,20 @@ func _brand(id: String, r: Rect2, word: String, fill: Color, edge: Color, ink: C
 	_body.add_child(_hit(id, r, word, func(): pick.emit(id)))
 
 ## The wooden plate with the crown badge, stretched in the middle only.
-func _wood(r: Rect2, word: String, id: String, cb: Callable, px := 42) -> void:
-	var tex: Texture2D = load(ART + "btn_crown.png")
+func _wood(r: Rect2, word: String, id: String, cb: Callable, px := 42, art := "crown", left := 230, right := 110, badge_w := 190.0) -> void:
+	var tex: Texture2D = load(ART + "btn_%s.png" % art)
 	var n := NinePatchRect.new()
 	n.texture = tex
 	n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var k := r.size.y / float(tex.get_height())
-	n.patch_margin_left = 230
-	n.patch_margin_right = 110
+	n.patch_margin_left = left
+	n.patch_margin_right = right
 	n.scale = Vector2(k, k)
 	n.size = Vector2(r.size.x / k, tex.get_height())
 	n.position = r.position
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_child(n)
-	var badge := 190.0 * k
+	var badge := badge_w * k
 	_body.add_child(_text(word, Vector2(r.position.x + badge + (r.size.x - badge - 40 * k) * 0.5, r.get_center().y - 2), r.size.x - badge - 50 * k, px, CREAM, true))
 	_body.add_child(_hit(id, r, word, cb))
 
@@ -283,8 +283,9 @@ func _build_email() -> void:
 	_pw = _field("Password (6 or more)", 664, true)
 	_pw.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PASSWORD
 	_pw.text_submitted.connect(func(_s): _send("login"))
-	_wood(Rect2(99, 764, 338, 92), "SIGN IN", "login", func(): _send("login"), 34)
-	_wood(Rect2(451, 764, 338, 92), "CREATE", "register", func(): _send("register"), 34)
+	# his own two plates: a key for SIGN IN, a green one with a quill for CREATE
+	_wood(Rect2(95, 760, 344, 100), "SIGN IN", "login", func(): _send("login"), 34, "signin", 265, 90, 250.0)
+	_wood(Rect2(449, 760, 344, 100), "CREATE", "register", func(): _send("register"), 34, "create", 265, 90, 250.0)
 	var back := _text("< Back", Vector2(190, 896), 180, 32, INK)
 	_body.add_child(back)
 	_body.add_child(_hit("back", Rect2(100, 866, 180, 60), "Back", func(): show_mode("pick"), 8))
