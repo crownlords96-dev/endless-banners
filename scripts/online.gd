@@ -33,6 +33,11 @@ signal boss_done(d: Dictionary)       # the damage of one boss fight was counted
 signal civ_go(d: Dictionary)          # Civilization War: one battle opened (or refused)
 signal civ_done(d: Dictionary)        # its result was scored for the player's side
 signal event_claimed(d: Dictionary)   # the weekend event prize
+signal team_wait(d: Dictionary)        # team battles: in the queue for a room
+signal team_found(m: Dictionary)       # the room: slots, you, host, seed, time
+signal team_go
+signal team_net(d: Dictionary)         # tst / tact / temote / team_down / team_left
+signal team_end(d: Dictionary)
 signal tier_rewarded(text: String)   # first time reaching a rank tier
 
 ## The free test server (Yahya: free until bugs and design are done, then a paid
@@ -95,6 +100,12 @@ var last_end := {}         # the last "end" message
 var lb := {}               # last leaderboard
 var invite := ""           # my open challenge code
 var searching := false
+var team_search := 0       # 2 or 4 while looking for a team room, else 0
+var team_room := {}        # the team room being played
+var in_team := false
+var team_going := false
+var team_last := {}        # the last "team_end"
+var _team_at := {}         # place -> when its state may be sent again
 var ping_ms := -1
 var loopback := false      # test runs only: answer like the server, no network
 var _lb_wins := [0, 0]     # loopback rounds won: [me, other]
@@ -206,6 +217,12 @@ func _process(_delta: float) -> void:
 			var lost_match := in_match
 			_ws = null
 			searching = false
+			team_search = 0
+			if in_team:
+				in_team = false
+				team_going = false
+				team_last = {"t": "team_end", "win": false, "reason": "lost_connection"}
+				team_end.emit(team_last)
 			if lost_match:
 				# the server ends the match as a loss when a phone drops
 				_end_local({"t": "end", "win": false, "reason": "lost_connection", "rank": rank})
@@ -273,6 +290,33 @@ func _on(d: Dictionary) -> void:
 			match_go.emit()
 		"st", "act", "round", "emote", "fx":
 			net.emit(d)
+		"team_queued":
+			team_search = int(d.get("n", 2))
+			team_wait.emit(d)
+		"team_unqueued":
+			team_search = 0
+		"team_match":
+			team_search = 0
+			searching = false
+			team_room = d
+			in_team = true
+			team_going = false
+			team_last = {}
+			_team_at = {}
+			team_found.emit(d)
+		"team_go":
+			team_going = true
+			team_go.emit()
+		"tst", "tact", "tfx", "temote", "team_down", "team_left":
+			if in_team:
+				if String(d["t"]) == "team_left":
+					team_room["host"] = int(d.get("host", team_room.get("host", 0)))
+				team_net.emit(d)
+		"team_end":
+			team_last = d
+			in_team = false
+			team_going = false
+			team_end.emit(d)
 		"end":
 			if d.has("rank"):
 				rank = d["rank"]
@@ -379,6 +423,48 @@ func request_rematch() -> void:
 
 func forfeit() -> void:
 	send({"t": "quit"})
+
+# ---------------- team battles (2 v 2, 4 v 4) ----------------
+func team_find(n: int) -> void:
+	send({"t": "team_find", "n": n})
+	team_search = n
+
+func team_cancel() -> void:
+	send({"t": "team_cancel"})
+	team_search = 0
+
+func team_ready() -> void:
+	send({"t": "team_ready"})
+
+## Leaving a team room: a computer fighter takes the place over.
+func team_quit() -> void:
+	if in_team:
+		send({"t": "team_quit"})
+	in_team = false
+	team_going = false
+
+## One fighter's state (mine, or a computer fighter's when this phone is the host),
+## at most TEAM_HZ times a second each.
+const TEAM_HZ := 10.0
+func team_state(place: int, st: Dictionary) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < float(_team_at.get(place, 0.0)):
+		return
+	_team_at[place] = now + 1.0 / TEAM_HZ
+	st["t"] = "tst"
+	st["s"] = place
+	send(st)
+
+func team_act(place: int, a: String, extra := {}) -> void:
+	var d := {"t": "tact", "s": place, "a": a}
+	d.merge(extra)
+	send(d)
+
+func team_fell(place: int) -> void:
+	send({"t": "team_down", "s": place})
+
+func team_time(hp: Array) -> void:
+	send({"t": "team_time", "hp": hp})
 
 # ---------------- the live duel (battle.gd calls these) ----------------
 ## My hero's state, sent ~15 times a second. x/y are 0..1 of the arena so

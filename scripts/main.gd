@@ -2184,6 +2184,7 @@ func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
 	_modes_off()
+	_arena_off()
 	_hero_off()
 	_cmdr_off()
 	if panel != "create":
@@ -2424,6 +2425,7 @@ func close_win() -> void:
 		_view_music()
 	_map_screen_off()
 	_modes_off()
+	_arena_off()
 	_hero_off()
 	_arena_bg("")
 	_arena_win_off()
@@ -9736,6 +9738,8 @@ func _hook_online() -> void:
 	Online.invite_code.connect(_arena_redraw)
 	Online.leaderboard.connect(_arena_redraw)
 	Online.match_found.connect(_start_online)
+	Online.team_wait.connect(_arena_redraw_d)
+	Online.team_found.connect(_team_net_go)
 	Online.failed.connect(_arena_failed)
 	Online.claimed.connect(_arena_claimed)
 	Online.event_info.connect(_arena_redraw)
@@ -9765,7 +9769,107 @@ func _arena_failed(code: String) -> void:
 	toast(String(msg.get(code, "Arena error: " + code)))
 	_arena_redraw()
 
+var arena_pg: Control
+
+## The Arena page: Yahya's own design (scripts/arena_page.gd), one screen. The page
+## asks _arena_state for its words; v_arena on an open page only refreshes it.
 func v_arena() -> void:
+	_hook_online()
+	if Online.configured():
+		Online.connect_arena()
+	if is_instance_valid(arena_pg):
+		arena_pg.refresh()
+		return
+	panel = "arena"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/arena_page.gd").new()
+	pg.state_cb = _arena_state
+	pg.pick.connect(_arena_pick)
+	overlay.add_child(pg)
+	arena_pg = pg
+
+func _arena_off() -> void:
+	if is_instance_valid(arena_pg):
+		arena_pg.queue_free()
+		win.visible = true
+	arena_pg = null
+
+func _arena_state() -> Dictionary:
+	var rk: Dictionary = Online.rank
+	var online := Online.configured() and Online.status == "online"
+	var d := {"gold": _short(int(Data.S["gold"])), "gems": str(Store.gems()), "on": online,
+		"tier": Online.tier_name(rk) if online else "ARENA", "tier_idx": int(rk.get("tier_idx", 0)),
+		"line": "", "comp": "COMPETITION", "team_note": "FREE PLAY · VS COMPUTER"}
+	if "search_demo" in OS.get_cmdline_user_args():  # dev picture of the searching state
+		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... 12s"
+		d["btn1"] = "CANCEL"
+		d["searching"] = true
+		return d
+	if not Online.configured():
+		d["sub1"] = "THE ONLINE ARENA OPENS SOON"
+		d["line"] = "Team battles are open"
+		return d
+	if not online:
+		d["sub1"] = "CAN'T REACH THE ARENA. TRYING AGAIN..." if Online.status == "error" else "CONNECTING TO THE ARENA..."
+		d["line"] = "The first visit can take up to a minute"
+		return d
+	d["line"] = "%d rank points · %d wins · %d losses" % [int(rk.get("points", 0)), int(rk.get("w", 0)), int(rk.get("l", 0))]
+	var se: Dictionary = rk.get("season", {})
+	var place := int(se.get("place", 0))
+	d["comp"] = "COMPETITION · %d points%s · ends in %s" % [int(se.get("pts", 0)), (" · #%d" % place) if place > 0 else "", Online.fmt_left(Online.season_left())]
+	d["team_note"] = "FREE PLAY · REAL PLAYERS"
+	if Online.team_search > 0:
+		var tn := str(Online.team_search)
+		d["sub" + tn] = "LOOKING FOR PLAYERS... %ds" % int(Time.get_ticks_msec() / 1000.0 - _team_t0)
+		d["btn" + tn] = "CANCEL"
+	if Online.searching:
+		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... %ds" % int(Time.get_ticks_msec() / 1000.0 - _search_t0)
+		d["btn1"] = "CANCEL"
+		d["searching"] = true
+	elif Online.invite != "":
+		d["sub1"] = "YOUR CODE: %s · GIVE IT TO YOUR FRIEND" % Online.invite
+		d["btn1"] = "CANCEL"
+	return d
+
+func _arena_pick(id: String) -> void:
+	UiCfg.click()
+	match id:
+		"back":
+			_arena_close()
+		"gold", "gems":
+			_open_shop()
+		"fight1":
+			if not Online.configured():
+				toast("The online Arena opens soon.")
+			elif Online.status != "online":
+				toast("Connecting to the Arena...")
+			elif Online.searching:
+				_arena_cancel_search()
+			elif Online.invite != "":
+				_arena_cancel_invite()
+			else:
+				_arena_find()
+		"fight2":
+			_team_pick(2)
+		"fight4":
+			_team_pick(4)
+		"friend":
+			if Online.configured() and Online.status == "online":
+				v_arena_friend()
+			else:
+				toast("Connecting to the Arena...")
+		"comp":
+			if Online.configured() and Online.status == "online":
+				v_competition(false)
+			else:
+				toast("Connecting to the Arena...")
+		"event":
+			_events_from = "arena"
+			v_events()
+
+## The page before Yahya's design (kept for reference; no longer opened).
+func _v_arena_old() -> void:
 	_hook_online()
 	Online.connect_arena()
 	_arena_page("arena", "Arena")
@@ -9795,6 +9899,7 @@ func v_arena() -> void:
 		add(rt("Your challenge code: [color=#f2b03a][b]%s[/b][/color]\nTell your friend to tap Challenge a friend and enter it. Friend duels don't change your Rank." % Online.invite, 16))
 		add(btn("Cancel challenge", _arena_cancel_invite, "alt"))
 		return
+	_arena_team_row()
 	var fm: Button = _art_btn("Find a match", _arena_find, "red", "find")
 	fm.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
 	fm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -10085,6 +10190,159 @@ func _civ_fight() -> void:
 
 ## The server opened one battle: a champion of the rival civilization in the 3D arena,
 ## a little stronger than the player.
+## Team battles (Yahya, Dec 26; stage 1): 2 against 2 or 4 against 4 on the arena sand,
+## against the computer and with computer team-mates. Free play: a win pays gold only,
+## no Rank. Real players join in a later stage.
+const TEAM_GOLD := 40   # gold for a win, times the fighters a side
+
+func _arena_team_row() -> void:
+	add(lbl("Team battle: fight beside computer allies. A side loses when all its fighters fall. Free play, a win pays gold.", 13, DIM))
+	var r := row()
+	r.add_child(_art_btn("2 vs 2", _team_go.bind(2), "alt", "friend"))
+	r.add_child(_art_btn("4 vs 4", _team_go.bind(4), "alt", "friend"))
+	add(r)
+
+func _team_go(n: int) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Sfx.play("war_drums")
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	b3d.team_n = n
+	b3d.linked = true
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(func(won: bool):
+		if won:
+			Data.S["gold"] = int(Data.S["gold"]) + TEAM_GOLD * n
+			Sfx.play("coin")
+			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
+		else:
+			toast("Your team fell. Try again.", 3.0)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		set_view("lobby")
+		v_arena())
+	add_child(b3d)
+	Sfx.music("duel")
+
+var _team_t0 := 0.0
+
+func _arena_redraw_d(_d: Dictionary = {}) -> void:
+	if is_instance_valid(arena_pg):
+		arena_pg.refresh()
+
+## 2 VS 2 / 4 VS 4 FIGHT: with the Arena online, look for real players in a server room
+## (computers fill the empty places after a short wait); otherwise play the computer.
+func _team_pick(n: int) -> void:
+	if not Online.configured() or Online.status != "online":
+		_team_go(n)
+	elif Online.team_search == n:
+		Online.team_cancel()
+	elif Online.searching or Online.invite != "" or Online.in_match:
+		toast("Finish your 1 VS 1 search first.")
+	else:
+		if Online.team_search > 0:
+			Online.team_cancel()
+		_team_t0 = Time.get_ticks_msec() / 1000.0
+		Online.team_find(n)
+	_arena_redraw_d()
+
+## Which 3D model stands in each place of a team room: a player's own commander (or
+## Attila for shooters, Saladin for the rest, while that commander has no model), and
+## for the computer fighters one not yet on their side where the models allow.
+func _team_models(m: Dictionary) -> Array:
+	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
+	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and String(x) != "boss_viking")
+	var n := int(m.get("n", 2))
+	var sl: Array = m.get("slots", [])
+	var out := []
+	out.resize(n * 2)
+	for k in 2:
+		var used := []
+		for i in n:
+			var place := k * n + i
+			var card = sl[place].get("card") if place < sl.size() else null
+			if card is Dictionary:
+				var id := String(c3.for_commander(String((card.get("hero", {}) as Dictionary).get("cmdr", ""))))
+				if id == "":
+					id = "attila" if String(card.get("cls", "")) == "shooters" else "saladin"
+				out[place] = id
+				used.append(id)
+		for i in n:
+			var place := k * n + i
+			if out[place] == null:
+				var free: Array = pool.filter(func(x): return not (x in used))
+				out[place] = String(free[0]) if not free.is_empty() else String(pool[place % pool.size()])
+				used.append(out[place])
+	return out
+
+## The server found a team room: open the 3D arena with every place filled.
+func _team_net_go(m: Dictionary) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	Sfx.play("war_drums")
+	var n := int(m.get("n", 2))
+	var me := int(m.get("you", 0))
+	var models := _team_models(m)
+	var my_side := 0 if me < n else 1
+	var mates := []
+	var foes := []
+	for place in n * 2:
+		if place == me:
+			continue
+		if (0 if place < n else 1) == my_side:
+			mates.append(models[place])
+		else:
+			foes.append(models[place])
+	if battle_paused:
+		_resume_battle()
+	overlay.visible = false
+	panel = ""
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = String(models[me])
+	b3d.foe_id = String(foes[0])
+	b3d.team_ids = mates
+	b3d.rival_ids = foes
+	b3d.team_n = n
+	b3d.tnet = true
+	b3d.t_room = m
+	b3d.linked = true
+	b3d.hero_label = String(Data.S.get("name", ""))
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(func(won: bool):
+		if won:
+			Data.S["gold"] = int(Data.S["gold"]) + TEAM_GOLD * n
+			Sfx.play("coin")
+			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
+		else:
+			toast("Your team fell. Try again.", 3.0)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		# leaving in the middle: a computer fighter takes the place over
+		Online.team_quit()
+		set_view("lobby")
+		v_arena())
+	add_child(b3d)
+	Sfx.music("duel")
+
 func _civ_go(d: Dictionary) -> void:
 	if not bool(d.get("ok", false)):
 		toast(String({"closed": "The event is closed.", "no_tries": "No battles left today. Come back tomorrow.", "bad_civ": "Choose a civilization first."}.get(String(d.get("why", "")), "Can't start the battle.")))
@@ -11992,6 +12250,45 @@ func _arena_page_shots() -> void:
 ## match and lets the bot fight. Prints ARENA_DUEL lines; --shots-dir style
 ## pictures go to user://shots/duel_*.png when a screen is available.
 ## CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=<id> godot --path . -- --arena-duel <name> <class>
+## Dev: `-- --arena-duel <name> <class> team=2` on two copies with a local server: both
+## look for a team room, the computer plays each copy's commander, the result is printed.
+func _team_net_test(nm: String, n: int) -> void:
+	await get_tree().create_timer(0.5).timeout
+	_team_pick(n)
+	await get_tree().create_timer(0.8).timeout
+	await _shot("team_%s_search" % nm, true)
+	var w := 0
+	while not Online.in_team and w < 400:
+		await get_tree().create_timer(0.1).timeout
+		w += 1
+	var room: Dictionary = Online.team_room
+	print("TEAMNET %s room=%s n=%s you=%s host=%s bots=%d" % [nm, Online.in_team, str(room.get("n")), str(room.get("you")), str(room.get("host")),
+		(room.get("slots", []) as Array).filter(func(x): return bool(x.get("bot", false))).size()])
+	if not Online.in_team or b3d == null:
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(4.0).timeout
+	print("TEAMNET %s go=%s hero=%s mates=%d rivals=%d own=%s" % [nm, b3d.t_go, b3d.char_id, b3d.mates.size(), b3d.rivals.size(),
+		str(b3d.t_by.map(func(f): return 1 if b3d._t_own(f) else 0))])
+	b3d.net_auto = true
+	var shot := false
+	var told := 0.0
+	while b3d != null and is_instance_valid(b3d) and b3d.over == "" and w < 200000:
+		await get_tree().process_frame
+		w += 1
+		if b3d != null and is_instance_valid(b3d):
+			if not shot and b3d.hits >= 4:
+				shot = true
+				await _shot("team_%s_fight" % nm, true)
+			if b3d.fight_t - told > 10.0:
+				told = b3d.fight_t
+				print("TEAMNET %s t=%.0f clock=%.0f hp=%s down=%s" % [nm, b3d.fight_t, b3d.team_clock,
+					str(b3d.t_by.map(func(f): return int(f.hp))), str(b3d.t_down.keys())])
+	if b3d != null and is_instance_valid(b3d):
+		print("TEAMNET %s over=%s end=%s hp=%s hits=%d" % [nm, b3d.over, str(Online.team_last), str(b3d.t_by.map(func(f): return int(f.hp))), b3d.hits])
+		await _shot("team_%s_end" % nm, true)
+	get_tree().quit()
+
 func _arena_duel_test() -> void:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--arena-duel")
@@ -12019,6 +12316,10 @@ func _arena_duel_test() -> void:
 	if Online.status != "online":
 		get_tree().quit(1)
 		return
+	for a in args:   # "team=2": a team room instead of a duel
+		if a.begins_with("team="):
+			await _team_net_test(nm, int(a.trim_prefix("team=")))
+			return
 	await get_tree().create_timer(0.5).timeout
 	await _shot("duel_%s_0a" % nm, true)
 	_arena_find()

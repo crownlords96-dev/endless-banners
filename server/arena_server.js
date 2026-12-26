@@ -371,7 +371,7 @@ function matchmake() {
 }
 
 function startMatch(a, b, ranked) {
-  leaveQueue(a); leaveQueue(b); dropInvite(a); dropInvite(b);
+  leaveQueue(a); leaveQueue(b); dropInvite(a); dropInvite(b); teamUnqueue(a); teamUnqueue(b);
   const id = crypto.randomBytes(6).toString("hex");
   const m = {
     id, ranked, a, b, ready: new Set(), wins: { [a.uid]: 0, [b.uid]: 0 },
@@ -450,6 +450,182 @@ function decideRound(m, loser, r) {
 }
 
 // ---------------- messages ----------------
+// ---------------- team battles (2 v 2, 4 v 4): free play, no rank ----------------
+// A room has 2n places in two sides. Real players are spread over both sides and the
+// empty places are computer fighters that the HOST phone plays (it also speaks for them).
+// Every fighter's own phone decides when it falls; the room ends when one side is down
+// or the clock runs out.
+const TEAM_SIZES = [2, 4];
+const TEAM_WAIT_MS = parseInt(process.env.TEAM_WAIT_MS || "20000", 10);  // then computers fill the room
+const TEAM_MS = parseInt(process.env.TEAM_MS || "180000", 10);          // one round of three minutes
+const TEAM_RELAY = new Set(["tst", "tact", "tfx", "temote"]);
+const teamQueues = { 2: [], 4: [] };
+const teams = new Map();     // id -> room
+
+function teamUnqueue(c) {
+  for (const n of TEAM_SIZES) {
+    const i = teamQueues[n].indexOf(c);
+    if (i >= 0) teamQueues[n].splice(i, 1);
+  }
+  c.tq_at = 0;
+}
+function teamHumans(r) { return r.slots.filter((s) => s.c); }
+function teamSlot(r, c) { return r.slots.find((s) => s.c === c); }
+function teamCast(r, obj, but) {
+  for (const s of r.slots) if (s.c && s.c !== but) send(s.c, obj);
+}
+function cmdrOf(c) { return clean((c.hero || {}).cmdr, 32); }
+
+// spread the players over the two sides: equal numbers, close power, and where it
+// can be helped no commander twice on a side
+function teamSides(n, list) {
+  const sides = [[], []];
+  const pw = (k) => sides[k].reduce((t, x) => t + (x.power || 0), 0);
+  const dup = (k, c) => sides[k].some((x) => cmdrOf(x) && cmdrOf(x) === cmdrOf(c));
+  for (const c of [...list].sort((a, b) => (b.power || 0) - (a.power || 0))) {
+    let k = sides[0].length !== sides[1].length
+      ? (sides[0].length < sides[1].length ? 0 : 1) : (pw(0) <= pw(1) ? 0 : 1);
+    if (dup(k, c) && !dup(1 - k, c) && sides[1 - k].length <= sides[k].length) k = 1 - k;
+    sides[k].push(c);
+  }
+  return sides;
+}
+
+function teamInfo(r, s) {
+  return {
+    t: "team_match", id: r.id, n: r.n, seed: r.seed, you: s.slot, host: r.host, time: TEAM_MS / 1000,
+    slots: r.slots.map((x) => ({ slot: x.slot, side: x.side, bot: !x.c, dup: x.dup, card: x.card })),
+  };
+}
+
+function teamStart(n, list) {
+  for (const c of list) { leaveQueue(c); dropInvite(c); teamUnqueue(c); }
+  const sides = teamSides(n, list);
+  const r = {
+    id: crypto.randomBytes(6).toString("hex"), n, slots: [], ready: new Set(), down: new Set(),
+    created: Date.now(), started: 0, over: false, seed: crypto.randomInt(1, 2 ** 31 - 1), host: -1,
+  };
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < n; i++) {
+      const c = sides[k][i] || null;
+      const dup = !!c && sides[k].slice(0, i).some((x) => cmdrOf(x) && cmdrOf(x) === cmdrOf(c));
+      r.slots.push({ slot: k * n + i, side: k, c, card: c ? heroCard(c) : null, dup });
+    }
+  }
+  r.host = teamHumans(r)[0].slot;
+  teams.set(r.id, r);
+  for (const s of teamHumans(r)) { s.c.team = r; send(s.c, teamInfo(r, s)); }
+}
+
+function teamMake() {
+  const now = Date.now();
+  for (const n of TEAM_SIZES) {
+    const q = teamQueues[n];
+    for (let i = q.length - 1; i >= 0; i--) {
+      if (q[i].ws.readyState !== 1 || q[i].match || q[i].team) q.splice(i, 1);
+    }
+    while (q.length >= 2 * n) teamStart(n, q.splice(0, 2 * n));
+    if (q.length && now - q[0].tq_at >= TEAM_WAIT_MS) teamStart(n, q.splice(0, q.length));
+  }
+}
+
+function teamTryGo(r) {
+  if (r.started || r.over) return;
+  const h = teamHumans(r);
+  if (!h.length || !h.every((s) => r.ready.has(s.c.uid))) return;
+  r.started = Date.now();
+  teamCast(r, { t: "team_go", id: r.id });
+}
+
+function teamEnd(r, side, reason) {
+  if (r.over) return;
+  r.over = true;
+  teams.delete(r.id);
+  for (const s of teamHumans(r)) {
+    s.c.team = null;
+    send(s.c, { t: "team_end", id: r.id, n: r.n, side, win: side === null ? null : s.side === side, reason });
+  }
+}
+function teamAlive(r, k) { return r.slots.filter((s) => s.side === k && !r.down.has(s.slot)).length; }
+function teamCheck(r) {
+  for (const k of [0, 1]) if (teamAlive(r, k) === 0) return teamEnd(r, 1 - k, "ko");
+}
+// time is up: more fighters standing wins, then more health (the host's count), else a draw
+function teamByCount(r, hp) {
+  const a = teamAlive(r, 0), b = teamAlive(r, 1);
+  if (a !== b) return teamEnd(r, a > b ? 0 : 1, "time");
+  const h0 = hp ? num(hp[0], 0, 1e9, 0) : 0, h1 = hp ? num(hp[1], 0, 1e9, 0) : 0;
+  teamEnd(r, h0 === h1 ? null : h0 > h1 ? 0 : 1, "time");
+}
+
+// a player goes: the computer takes that fighter over, the battle goes on for the rest
+function teamLeave(c, reason) {
+  teamUnqueue(c);
+  const r = c.team;
+  if (!r) return;
+  const s = teamSlot(r, c);
+  c.team = null;
+  s.c = null;
+  send(c, { t: "team_end", id: r.id, n: r.n, side: 1 - s.side, win: false, reason });
+  const h = teamHumans(r);
+  if (!h.length) { r.over = true; teams.delete(r.id); return; }
+  if (r.host === s.slot) r.host = h[0].slot;
+  teamCast(r, { t: "team_left", s: s.slot, host: r.host });
+  teamTryGo(r);
+}
+
+// the slot a message speaks for: the sender's own, or (host only) a computer fighter
+function teamFor(r, c, d) {
+  const me = teamSlot(r, c);
+  if (!Number.isInteger(d.s) || d.s === me.slot) return me.slot;
+  return me.slot === r.host && r.slots[d.s] && !r.slots[d.s].c ? d.s : -1;   // -1: not yours to speak for
+}
+
+function teamMsg(c, d, now) {
+  const r = c.team;
+  if (r && TEAM_RELAY.has(d.t)) {
+    d.s = teamFor(r, c, d);
+    if (d.s >= 0) teamCast(r, d, c);
+    return true;
+  }
+  switch (d.t) {
+    case "team_find": {
+      if (c.match || c.team) return true;
+      const n = TEAM_SIZES.includes(d.n) ? d.n : 2;
+      leaveQueue(c); dropInvite(c); teamUnqueue(c);
+      c.tq_at = now;
+      teamQueues[n].push(c);
+      send(c, { t: "team_queued", n, waiting: teamQueues[n].length, need: 2 * n, wait: TEAM_WAIT_MS / 1000 });
+      return true;
+    }
+    case "team_cancel":
+      teamUnqueue(c);
+      send(c, { t: "team_unqueued" });
+      return true;
+    case "team_ready":
+      if (r && !r.started) { r.ready.add(c.uid); teamTryGo(r); }
+      return true;
+    case "team_down": {
+      if (!r || !r.started || r.over) return true;
+      const s = teamFor(r, c, d);
+      if (s < 0 || r.down.has(s)) return true;
+      r.down.add(s);
+      teamCast(r, { t: "team_down", s });
+      teamCheck(r);
+      return true;
+    }
+    case "team_time":
+      if (!r || !r.started || r.over || teamSlot(r, c).slot !== r.host) return true;
+      if (now - r.started < TEAM_MS - 5000) return true;
+      teamByCount(r, Array.isArray(d.hp) ? d.hp : null);
+      return true;
+    case "team_quit":
+      if (r) teamLeave(c, "quit");
+      return true;
+  }
+  return false;
+}
+
 const RELAY = new Set(["st", "act", "fx", "emote"]);
 
 async function onMessage(c, raw) {
@@ -463,12 +639,13 @@ async function onMessage(c, raw) {
   // flood guard: 60 messages a second is far more than the game sends
   const now = Date.now();
   if (now - c.win_at > 1000) { c.win_at = now; c.win_n = 0; }
-  if (++c.win_n > 60) return;
+  if (++c.win_n > (c.team ? 300 : 60)) return;   // a team host also speaks for the computers
 
   if (d.t === "ping") return send(c, { t: "pong", c: d.c });
   if (d.t === "hello") return hello(c, d);
   if (!c.uid) return send(c, { t: "error", code: "hello_first" });
 
+  if (teamMsg(c, d, now)) return;
   const m = c.match;
   if (m && RELAY.has(d.t)) {
     send(other(m, c), d);
@@ -476,7 +653,8 @@ async function onMessage(c, raw) {
   }
   switch (d.t) {
     case "queue":
-      if (c.match) return;
+      if (c.match || c.team) return;
+      teamUnqueue(c);
       dropInvite(c);
       if (!queue.includes(c)) { c.queued_at = now; queue.push(c); }
       send(c, { t: "queued", players: clients.size });
@@ -683,6 +861,7 @@ async function hello(c, d) {
 }
 
 function onClose(c) {
+  teamLeave(c, "left");
   leaveQueue(c);
   dropInvite(c);
   if (c.match) endMatch(c.match, other(c.match, c), "left");
@@ -696,6 +875,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({
       ok: true, players: clients.size, queue: queue.length, matches: matches.size,
+      team_queue: teamQueues[2].length + teamQueues[4].length, team_rooms: teams.size,
       season: seasonId(), season_ends: new Date(seasonEnds(seasonId())).toISOString(),
       event: eventKind(eventWeek()), event_on: eventActive(),
     }));
@@ -720,10 +900,18 @@ wss.on("connection", (ws) => {
 });
 
 setInterval(matchmake, 1000);
+setInterval(teamMake, 500);
 setInterval(saveDb, 10000);
 // a match that never gets going, or runs far too long, is closed
 setInterval(() => {
   const now = Date.now();
+  for (const r of [...teams.values()]) {
+    if (!r.started && now - r.created > 30000) {
+      for (const s of teamHumans(r)) if (!r.ready.has(s.c.uid)) teamLeave(s.c, "no_show");
+    } else if (r.started && now - r.started > TEAM_MS + 20000) {
+      teamByCount(r, null);
+    }
+  }
   for (const m of [...matches.values()]) {
     if (!m.started && now - m.created > 30000) {
       const missing = [m.a, m.b].find((x) => !m.ready.has(x.uid));
