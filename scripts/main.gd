@@ -1228,7 +1228,7 @@ func _lobby_weekend() -> Control:
 	v.add_child(lbl("%s IS LIVE" % String(EVENT_NAMES.get(String(ev.get("kind", "boss")), "Weekend Event")).to_upper(), 14, Color("#ffe9a8"), F_HEAD_S, false))
 	v.add_child(lbl("Ends in %s" % Online.fmt_left(int(left)), 11, Color("#f0d9b0"), F_BODY, false))
 	h.add_child(v)
-	var go := btn("GO", v_weekend, "")
+	var go := btn("GO", v_modes, "")
 	go.custom_minimum_size = Vector2(56, 30)
 	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(go)
@@ -1374,9 +1374,7 @@ func _lobby_menu() -> Control:
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
 			"Weekend":
-				if not Meta.arena_open():
-					continue
-				badge = _weekend_badge()
+				continue  # the events are cards on the battle-mode page now (Yahya, Dec 26)
 			"Arena":
 				continue  # moved onto the battle-mode page behind BATTLE (Yahya, Dec 25)
 			"Event":
@@ -9954,8 +9952,7 @@ func _modes_pick(id: String) -> void:
 		"gold", "gems":
 			_open_shop()
 		"map":
-			close_win()
-			start_battle()
+			v_map()  # the world map: the player taps the current stage and starts it there (Yahya, Dec 26)
 		"arena":
 			if not Meta.arena_open():
 				toast("The Arena opens after stage %d." % (Meta.ARENA_UNLOCK - 1))
