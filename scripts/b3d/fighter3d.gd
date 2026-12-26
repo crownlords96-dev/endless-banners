@@ -63,6 +63,8 @@ var on_swing := Callable() # (attacker, move): the blade cuts the air now, hit o
 var on_skill := Callable() # (attacker, spec): an equipped move goes off now (battle3d._on_skill)
 var spec := {}             # the equipped move being played, {} for a plain blow
 var spec_done := false
+var atk_n := 0              # attacks begun so far (team rooms tell the other phones each one)
+var atk_name := ""
 var style := "melee"
 var jump_dir := Vector3.ZERO   # the leap he is in: where it carries him
 var jump_all := 0.0            # ...and how long its move is
@@ -156,6 +158,8 @@ func attack(nm: String, sp := {}) -> bool:
 		energy -= cost
 	spec = sp
 	spec_done = false
+	atk_n += 1
+	atk_name = nm
 	# a second normal attack takes turns with the first
 	if nm == "strike":
 		alt = not alt

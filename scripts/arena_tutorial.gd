@@ -76,6 +76,12 @@ func _check(panel: String) -> void:
 
 func _find(key: String) -> Control:
 	var wb = main.get("win_box")
+	# the Arena page of Dec 26 is its own screen: it says where its things are
+	var pg = main.get("arena_pg")
+	if key != "tab" and pg != null and is_instance_valid(pg):
+		if key == "find" and (Online.status != "online" or Online.searching or Online.invite != ""):
+			return null
+		return pg.spot(key)
 	match key:
 		"tab":
 			return _find_button(main, func(b: Button): return b.text == "Arena" and b.icon != null and not (wb as Node).is_ancestor_of(b))
