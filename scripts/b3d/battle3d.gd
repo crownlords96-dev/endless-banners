@@ -731,6 +731,8 @@ func _start_fight() -> void:
 	hero.on_dodge = _on_dodge
 	foe.on_dodge = _on_dodge
 	foe.on_skill = _on_skill
+	if team_n > 1 and not net and not boss:
+		_team_start()
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
@@ -755,6 +757,13 @@ func restart() -> void:
 	fx_fall = {}
 	hero.reset(HERO_AT, PI)
 	foe.reset(FOE_AT, 0.0)
+	if team_on():
+		for f in mates + rivals:
+			if f.has_meta("at"):
+				f.reset(f.get_meta("at"), float(f.get_meta("face")))
+			f.foe = null
+		foe.foe = hero
+		team_clock = TEAM_T
 	for a in arrows:
 		a["node"].queue_free()
 	arrows.clear()
@@ -1315,6 +1324,8 @@ func _process(dt: float) -> void:
 	if hero.style == "bow" and (hero.state == "attack" or aiming) and dev_cam == Vector3.ZERO:
 		var cf := -cam.global_basis.z
 		hero.holder.rotation.y = lerp_angle(hero.holder.rotation.y, atan2(cf.x, cf.z), minf(1.0, dt * 16.0))
+	if team_on():
+		_team_aim()
 	if net:
 		_net_foe(dt)
 	elif ai_off:
@@ -1327,6 +1338,8 @@ func _process(dt: float) -> void:
 	SwordTrail3D.tick(hero)
 	SwordTrail3D.tick(foe)
 	_keep_apart()
+	if team_on():
+		_team_tick(dt)
 	_fx_tick(dt)
 	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
 		heart -= dt
@@ -1347,6 +1360,8 @@ func _process(dt: float) -> void:
 			say("TIME!", 2.0)
 	if net:
 		_net_tick(dt)
+	elif team_on():
+		_team_end(dt)
 	elif over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
@@ -1479,7 +1494,7 @@ func _end_wait() -> float:
 func _place_cam(k: float) -> void:
 	# The camera is rigid to a smoothed pivot: it stands and looks from the same
 	# point, so walking while turning the camera cannot make the picture shake.
-	piv = piv.lerp(hero.holder.position, k)
+	piv = piv.lerp(_cam_who().holder.position, k)
 	var pivot := piv + Vector3(0, 1.75, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
 	var ak := smoothstep(0.0, 1.0, aim_k)
@@ -2545,4 +2560,307 @@ func demo_crowd() -> void:
 		await get_tree().create_timer(0.3).timeout
 		await _snap("crowd_%d" % i, true)
 		i += 1
+	get_tree().quit()
+
+
+# ---------------- team battles: 2 against 2, 4 against 4 (Yahya, Dec 26) ----------------
+## Stage 1: against the computer, with computer team-mates. The player is `hero`;
+## `foe` is always the rival he is fighting now (the nearest one), so everything the
+## duel already does (the opponent's brain, the camera lock, the two big bars) keeps
+## working. Every other fighter is driven by the small brain below. A side loses when
+## all its fighters are down; after TEAM_T seconds the side with more health left wins.
+const TEAM_T := 180.0
+var team_n := 1               # fighters a side; set before the node enters the tree
+var team_ids: Array = []      # the player's team-mates' characters (filled from what exists)
+var rival_ids: Array = []     # the other side's characters, the first is `foe_id`
+var mates: Array = []         # Fighter3D: the player's team-mates
+var rivals: Array = []        # Fighter3D: the whole other side, `foe` among them
+var team_clock := TEAM_T
+var bot := {}                 # Fighter3D -> {"cd": seconds to the next decision, "guard", "side"}
+
+func team_on() -> bool:
+	return team_n > 1 and not rivals.is_empty()
+
+## No commander twice on a side, as far as the models go; with fewer models than
+## places the list starts again.
+static func team_pick(n: int, first: String, pool: Array) -> Array:
+	var out := [first]
+	var rest: Array = pool.filter(func(x): return String(x) != first)
+	var i := 0
+	while out.size() < n:
+		out.append(String(rest[i % rest.size()]) if not rest.is_empty() else first)
+		i += 1
+	return out
+
+func _team_start() -> void:
+	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and String(x) != "boss_viking")
+	if team_ids.is_empty():
+		team_ids = team_pick(team_n, char_id, pool).slice(1)
+	if rival_ids.is_empty():
+		rival_ids = team_pick(team_n, foe_id, pool)
+	rivals = [foe]
+	for i in range(1, team_n):
+		var off := (float(i) - float(team_n - 1) * 0.5) * 3.4
+		var m := _team_add(String(team_ids[(i - 1) % team_ids.size()]), HERO_AT + Vector3(off + 1.7, 0, 1.2), PI)
+		mates.append(m)
+		var r := _team_add(String(rival_ids[i % rival_ids.size()]), FOE_AT + Vector3(off + 1.7, 0, -1.2), 0.0)
+		r.max_hp = foe.max_hp
+		r.hp = r.max_hp
+		r.power = foe.power
+		rivals.append(r)
+	for f in [hero] + mates:
+		_team_ring(f, Color("#3d9bff"))
+	for f in rivals:
+		_team_ring(f, Color("#ff4a3a"))
+	team_clock = TEAM_T
+
+func _team_add(id: String, at: Vector3, face: float) -> Fighter3D:
+	var f := Fighter3D.new(id, world, at, face)
+	f.on_blow = _on_blow
+	f.on_shoot = _shoot
+	f.on_swing = _on_swing
+	f.on_skill = _on_skill
+	f.on_dodge = _on_dodge
+	SwordTrail3D.setup(f)
+	f.set_meta("at", at)
+	f.set_meta("face", face)
+	bot[f] = {"cd": randf_range(0.8, 1.8), "guard": 0.0, "side": 1.0 if randf() < 0.5 else -1.0}
+	return f
+
+## A solid coloured ring on the sand under a fighter: blue = the player's side, red = the other.
+func _team_ring(f: Fighter3D, col: Color) -> void:
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.62
+	tm.outer_radius = 0.74
+	tm.rings = 28
+	tm.ring_segments = 6
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.6
+	ring.material_override = mat
+	ring.scale = Vector3(1, 0.25, 1)
+	ring.position = Vector3(0, 0.04, 0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.holder.add_child(ring)
+	f.set_meta("ring", ring)
+
+func team_side(f: Fighter3D) -> Array:
+	return rivals if f in rivals else [hero] + mates
+
+func team_other(f: Fighter3D) -> Array:
+	return ([hero] + mates) if f in rivals else rivals
+
+func _team_near(f: Fighter3D, among: Array) -> Fighter3D:
+	var best: Fighter3D = null
+	var bd := 1e9
+	for o in among:
+		if not (o as Fighter3D).alive():
+			continue
+		var d: float = (o.holder.position - f.holder.position).length()
+		# crowding one rival leaves the others free: a taken target counts as further away
+		for mate in team_side(f):
+			if mate != f and mate.alive() and mate.foe == o:
+				d += 2.5
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
+## The player fights the rival nearest to him; it becomes `foe`. He keeps his rival
+## until another one is clearly nearer, so the bars and the camera do not flicker.
+func _team_aim() -> void:
+	if over != "":
+		return
+	var want: Fighter3D = null
+	var bd := 1e9
+	for o in rivals:
+		if not o.alive():
+			continue
+		var d: float = (o.holder.position - hero.holder.position).length()
+		if o == foe:
+			d -= 1.6
+		if d < bd:
+			bd = d
+			want = o
+	if want != null and want != foe:
+		if not bot.has(foe):
+			bot[foe] = {"cd": 1.0, "guard": 0.0, "side": ai_side}
+		foe.guard = false
+		foe = want
+		hero.foe = foe
+		foe.foe = hero
+		ai_cd = maxf(ai_cd, 0.6)
+
+func _team_tick(dt: float) -> void:
+	var all: Array = [hero] + mates + rivals
+	for f in mates + rivals:
+		if f == foe:
+			continue   # the duel's own brain moves him
+		if over == "" and f.alive():
+			if f.foe == null or not f.foe.alive() or f.foe in team_side(f):
+				f.foe = _team_near(f, team_other(f))
+			elif randf() < dt * 0.5:
+				f.foe = _team_near(f, team_other(f))
+			_team_bot(f, dt)
+		elif f.alive() and not f.cheer:
+			f.guard = false
+			f.walk(Vector3.ZERO, dt, 0.0)
+		f.tick(dt)
+		SwordTrail3D.tick(f)
+	# bodies are solid for everyone
+	for i in all.size():
+		for j in range(i + 1, all.size()):
+			var a: Fighter3D = all[i]
+			var b: Fighter3D = all[j]
+			if (a == hero and b == foe) or not a.alive() or not b.alive():
+				continue
+			var away: Vector3 = a.holder.position - b.holder.position
+			away.y = 0
+			if away.length() < Fighter3D.BODY:
+				var n := away.normalized() if away.length() > 0.01 else Vector3.RIGHT
+				var push := (Fighter3D.BODY - away.length()) * 0.5
+				a.holder.position += n * push
+				b.holder.position -= n * push
+	for f in all:
+		if f.has_meta("ring"):
+			(f.get_meta("ring") as Node3D).visible = f.alive()
+		var flat := Vector2(f.holder.position.x, f.holder.position.z).limit_length(WALK_R)
+		f.holder.position = Vector3(flat.x, 0, flat.y)
+
+## One computer fighter: walks to his target, strikes, sometimes guards or circles.
+func _team_bot(f: Fighter3D, dt: float) -> void:
+	var t: Fighter3D = f.foe
+	var st: Dictionary = bot[f]
+	st["guard"] = maxf(0.0, float(st["guard"]) - dt)
+	f.guard = float(st["guard"]) > 0.0
+	if t == null:
+		f.walk(Vector3.ZERO, dt, 0.0)
+		return
+	var to := t.holder.position - f.holder.position
+	to.y = 0
+	var dist := to.length()
+	if f.state == "attack" and f.style == "bow":
+		f.face_to(t.holder.position, dt, 14.0)
+	if not f.can_act():
+		return
+	f.face_to(t.holder.position, dt)
+	var n := to.normalized()
+	var side := n.cross(Vector3.UP) * float(st["side"])
+	st["cd"] = float(st["cd"]) - dt
+	if f.style == "bow":
+		if float(st["cd"]) <= 0.0:
+			st["cd"] = randf_range(1.5, 2.6)
+			if randf() < 0.85:
+				f.attack("heavy" if randf() < 0.2 else "strike")
+			else:
+				st["side"] = -float(st["side"])
+		elif dist < 6.0:
+			f.walk(-n * 0.8 + side * 0.4, dt, FOE_SPEED, false)
+		elif dist > 12.0:
+			f.walk(n, dt, FOE_SPEED, false)
+		else:
+			f.walk(side * 0.5, dt, FOE_SPEED, false)
+		return
+	if t.state == "attack" and t.foe == f and t.ev_p < 0.15 and dist < Fighter3D.REACH + 0.4 and float(st["guard"]) <= 0.0 and randf() < 0.25 * dt * 20.0:
+		st["guard"] = 0.8
+	if dist > 2.0:
+		f.walk(n, dt, FOE_SPEED, false)
+		return
+	if float(st["cd"]) <= 0.0:
+		st["cd"] = randf_range(1.0, 2.1)
+		var r := randf()
+		if f.energy >= Fighter3D.SKILL_COST and r < 0.6 and f.attack("skill1"):
+			pass
+		elif r < 0.62:
+			f.attack("strike")
+		elif r < 0.82:
+			f.attack("heavy")
+		elif r < 0.92:
+			st["guard"] = 0.9
+		else:
+			st["side"] = -float(st["side"])
+		return
+	f.walk(side * 0.5, dt, FOE_SPEED, false)
+
+func team_left(side: Array) -> int:
+	var n := 0
+	for f in side:
+		if f.alive():
+			n += 1
+	return n
+
+func team_health(side: Array) -> float:
+	var h := 0.0
+	for f in side:
+		h += maxf(0.0, f.hp) / f.max_hp
+	return h / maxf(1.0, float(side.size()))
+
+## Who the camera follows: the player, or a team-mate still standing once he is down.
+func _cam_who() -> Fighter3D:
+	if hero.alive() or not team_on() or over != "":
+		return hero
+	for m in mates:
+		if m.alive():
+			return m
+	return hero
+
+func _team_end(dt: float) -> void:
+	if over != "":
+		return
+	var mine: Array = [hero] + mates
+	team_clock = maxf(0.0, team_clock - dt)
+	var a := team_left(mine)
+	var b := team_left(rivals)
+	if a > 0 and b > 0 and team_clock > 0.0:
+		return
+	var won := b == 0 if (a == 0 or b == 0) else team_health(mine) >= team_health(rivals)
+	if a > 0 and b > 0:
+		say("TIME!", 2.0)
+		Sfx.play("gong")
+	over = "win" if won else "lose"
+	over_t = 0.0
+	hero.guard = false
+	for f in (mine if won else rivals):
+		if f.alive():
+			f.guard = false
+			f.win()
+	if won:
+		_later(0.5, func(): Sfx.play("roar"))
+	Sfx.play("win" if won else "lose")
+
+## Dev: -- --battle3d team=2 teamtest : the computer plays every fighter, fast, and
+## the result is printed.
+func demo_team() -> void:
+	await get_tree().create_timer(1.5).timeout
+	await _snap("team_start", true)
+	net_auto = false
+	var t := 0.0
+	var shot := false
+	Engine.time_scale = 3.0
+	while over == "" and t < 240.0:
+		await get_tree().create_timer(0.5).timeout
+		t += 0.5
+		# the player's fighter is played for him: walk at his rival and strike
+		if hero.alive() and foe.alive():
+			var d := foe.holder.position - hero.holder.position
+			d.y = 0
+			if d.length() > 2.2:
+				hero.holder.position += d.normalized() * 1.2
+			hero.face_to(foe.holder.position, 1.0, 20.0)
+			act("strike")
+		if not shot and t >= 6.0:
+			shot = true
+			Engine.time_scale = 1.0
+			await _snap("team_fight", true)
+			Engine.time_scale = 3.0
+		if t >= 40.0 and team_clock > 6.0:
+			team_clock = 6.0   # the clock decides, so the run always ends
+	Engine.time_scale = 1.0
+	await get_tree().create_timer(1.5).timeout
+	await _snap("team_end", true)
+	print("B3D TEAM n=%d over=%s mine=%d/%d rivals=%d/%d clock=%.0f ids=%s vs %s" % [team_n, over, team_left([hero] + mates), team_n, team_left(rivals), team_n, team_clock, str([char_id] + team_ids), str(rival_ids)])
 	get_tree().quit()
