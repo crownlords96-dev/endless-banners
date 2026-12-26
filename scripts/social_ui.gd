@@ -117,7 +117,7 @@ func v_edit() -> void:
 	prev["lvl"] = me2["lvl"]
 	prev["best"] = me2["best"]
 	prev["cls"] = me2["cls"]
-	m.add(profile_card(prev, true))
+	m.add(m.profile_board(prev, true))
 	# name
 	m.add(m.lbl("Name", 15, DIM))
 	var ne := LineEdit.new()

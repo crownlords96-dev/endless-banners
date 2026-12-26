@@ -195,9 +195,29 @@ func _plate_sb(tx: Texture2D) -> StyleBoxTexture:
 	sb.texture_margin_right = 26
 	sb.texture_margin_top = 24
 	sb.texture_margin_bottom = 24
-	sb.content_margin_left = 10.0 * k
-	sb.content_margin_right = 14.0 * k
+	# keep the word inside the plate's inner panel, clear of the corner rivets
+	sb.content_margin_left = maxf(BTN_PAD, BTN_PAD * k)
+	sb.content_margin_right = maxf(BTN_PAD, BTN_PAD * k)
 	return sb
+
+## Yahya (Dec 19): the three plates are one size and every word sits inside its
+## plate with room to spare; a long word gets a smaller font, never a bigger plate.
+const BTN_W := 150.0
+const BTN_H := 44.0
+const BTN_PAD := 20.0
+const BTN_FS := 17.0
+func _fit_button(b: Button) -> void:
+	var f: Font = b.get_theme_font("font")
+	if f == null:
+		return
+	var inner := BTN_W * k - 2.0 * maxf(BTN_PAD, BTN_PAD * k)
+	if b.icon != null:
+		inner -= float(b.get_theme_constant("icon_max_width") + b.get_theme_constant("h_separation"))
+	var fs := int(round(BTN_FS * k))
+	while fs > 9 and f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner:
+		fs -= 1
+	b.add_theme_font_size_override("font_size", fs)
+	b.set_meta("hs", true)   # the size is final: the game's head-font scaler leaves it alone
 
 func _button(text: String, cb: Callable, kind: String, plate: String, icon: String) -> Button:
 	var pt := _tex(PLATES + "btn_%s.png" % plate)
@@ -227,9 +247,12 @@ func _button(text: String, cb: Callable, kind: String, plate: String, icon: Stri
 	if ic != null:
 		b.icon = ic
 		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", int(round(26.0 * k)))
+		b.add_theme_constant_override("icon_max_width", int(round(24.0 * k)))
 		b.add_theme_constant_override("h_separation", int(round(5.0 * k)))
-	b.custom_minimum_size = Vector2(128.0 * k, 40.0 * k)
+	b.custom_minimum_size = Vector2(BTN_W * k, BTN_H * k)
+	b.clip_text = true
+	if pt != null:
+		_fit_button(b)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
 

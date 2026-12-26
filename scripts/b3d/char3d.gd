@@ -1,0 +1,559 @@
+class_name Char3D
+extends RefCounted
+## 3D characters of the 3D remake. A character is a folder res://assets/3d/studio/<id>/:
+##   char.json    {"id","name","height","model":"model.fbx","anims":{slot:{"file","speed","hit"}}}
+##   model.<ext>  the rigged model (a Mixamo FBX "with skin", or a GLB)
+##   anim_<slot>.<ext>  one file per animation slot
+## The 3D Studio (scripts/b3d/studio3d.gd) writes these through EditIO, so it also works
+## in the browser. Files are read raw at run time (FBXDocument / GLTFDocument), or as the
+## imported scene when the game is exported.
+
+const DIR := "res://assets/3d/studio/"
+const INDEX := "res://assets/3d/studio/index.json"
+const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2"]
+## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
+## character. A page without a file uses the battle "idle".
+const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3"]
+## Every standing move a character has (Yahya, Dec 22): on the game's pages they take
+## turns, a new one every PAGE_TURN seconds.
+const IDLES := ["idle", "idle2", "idle3", "idle_lobby", "idle_skills", "idle_tree"]
+const PAGE_TURN := 60.0
+const SLOT_HINT := {
+	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
+	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
+	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
+	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
+	"idle_lobby": "standing on the main page (lobby)", "idle_skills": "standing on the Skills page",
+	"idle_tree": "standing beside the skill tree",
+	"idle2": "another standing move (takes turns on the pages)", "idle3": "another standing move (takes turns on the pages)",
+	"strike2": "second normal attack (alternates with the first)",
+}
+## the first test character, kept as one imported GLB
+const BUILTIN := {
+	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/attila.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"}},
+	# Saladin (Dec 20): Yahya's Tripo model rigged in Mixamo, "Sword And Shield" animations
+	"saladin": {"id": "saladin", "name": "Saladin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/saladin.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			# Dec 22: Block Idle = the real guard, a second idle, a second strike, the win pose
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		# hit moments measured on the sword hand's fastest frames; the skill is a three-cut combo
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
+			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}},
+		# his sword's live trail (one per character, none shared; its colour is read off the sword)
+		"trail": {"fx": "sword_slash"}},
+	# Philip II (Dec 22): Yahya's Tripo model bound to Saladin's Mixamo skeleton with
+	# Blender (Mixamo's rigger does not work by touch on his iPad), so he shares
+	# Saladin's moves; the spear is held in the right hand, point forward
+	"philip_ii": {"id": "philip_ii", "name": "Philip II", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/philip_ii.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
+	# sharing his bow moves; his own bow in the left hand
+	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0],
+			"string": {"a": [0.0033, 0.3438, -0.0966], "b": [0.0048, -0.3511, -0.0896], "hand": "RightHand", "grab": [-0.113, 0.123, -0.252], "from": 0.44, "pull": [0.02, 0.28, -0.02]}}},
+		"anims": {"strike": {"hit": 0.58}}},
+}
+
+## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
+## char.json also keeps:
+##   "attach": {"weapon": {"file": "attach_weapon.glb", "size": 1.0, "pos": [x,y,z], "rot": [x,y,z]}, "shield": {...}}
+##   "zones":  {"head": {"r": 0.17, "up": 0.08, "fwd": 0.0}, "chest": {...}, "legs": {...}}
+##   anims[slot]["events"]: [{"t": 0.4, "kind": "sound", "name": "swing"}]
+const ATTACH := {"weapon": "RightHand", "shield": "LeftForeArm"}
+const ATTACH_HINT := {"weapon": "held in the right hand", "shield": "strapped to the left forearm"}
+const ZONES := ["head", "chest", "legs"]
+const ZONE_BONES := {
+	"head": ["Head"],
+	"chest": ["Spine2", "Spine"],
+	"legs": ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot"]}
+const ZONE_DEF := {
+	"head": {"r": 0.17, "up": 0.09, "fwd": 0.0},
+	"chest": {"r": 0.27, "up": 0.0, "fwd": 0.0},
+	"legs": {"r": 0.16, "up": 0.0, "fwd": 0.0}}
+const ZONE_COL := {"head": Color(1, 0.25, 0.2, 0.38), "chest": Color(1, 0.8, 0.15, 0.3), "legs": Color(0.25, 0.6, 1, 0.33)}
+const ATTACKS := ["strike", "strike2", "heavy", "skill1", "skill2", "skill3"]
+const EVENT_KINDS := ["sound", "step"]
+## How he fights: "melee" blows land on whoever is close and in front; "bow" attacks
+## let an arrow fly to where the player aims. char.json "style".
+const STYLES := ["melee", "bow"]
+
+static func _text(path: String) -> String:
+	if EditIO.has_override(path):
+		return FileAccess.get_file_as_string(EditIO.override_path(path))
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+
+## EditIO writes straight into res:// on a computer: the folder must be there first
+static func ensure_dir(id: String) -> void:
+	if not EditIO.web():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + id))
+
+static func ids() -> Array:
+	var out: Array = BUILTIN.keys()
+	var txt := _text(INDEX)
+	var j = JSON.parse_string(txt) if txt != "" else null
+	if j is Array:
+		for id in j:
+			if not id in out:
+				out.append(String(id))
+	return out
+
+static func def(id: String) -> Dictionary:
+	var txt := _text(DIR + id + "/char.json")
+	var j = JSON.parse_string(txt) if txt != "" else null
+	if BUILTIN.has(id):
+		# a built-in character is fixed, except for his page stands
+		var b: Dictionary = BUILTIN[id].duplicate(true)
+		if not b.has("anims"):
+			b["anims"] = {}
+		if j is Dictionary and j.get("anims") is Dictionary:
+			for slot in PAGE_SLOTS:
+				if j["anims"].has(slot):
+					b["anims"][slot] = j["anims"][slot]
+		return b
+	if j is Dictionary:
+		return j
+	return {"id": id, "name": id.capitalize(), "height": 2.2, "model": "", "anims": {}}
+
+static func save_def(d: Dictionary) -> bool:
+	var id := String(d["id"])
+	if BUILTIN.has(id):
+		var keep := {}
+		for slot in PAGE_SLOTS:
+			if d.get("anims", {}).has(slot):
+				keep[slot] = d["anims"][slot]
+		ensure_dir(id)
+		return EditIO.save_text(DIR + id + "/char.json", JSON.stringify({"id": id, "anims": keep}, "\t"))
+	var all := ids()
+	var mine := []
+	for i in all:
+		if not BUILTIN.has(i):
+			mine.append(i)
+	if not id in mine:
+		mine.append(id)
+	ensure_dir(id)
+	EditIO.save_text(INDEX, JSON.stringify(mine))
+	return EditIO.save_text(DIR + id + "/char.json", JSON.stringify(d, "\t"))
+
+## A model or animation file as a scene. path = res:// file of a character, or a picked file.
+static func scene_from(path: String) -> Node3D:
+	var bytes := PackedByteArray()
+	if EditIO.has_override(path):
+		bytes = FileAccess.get_file_as_bytes(EditIO.override_path(path))
+	elif path.begins_with("res://") and ResourceLoader.exists(path):
+		var ps = load(path)
+		return ps.instantiate() if ps is PackedScene else null
+	elif FileAccess.file_exists(path):
+		bytes = FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var n: Node = null
+	# by class name: a build without the FBX module must still load this script
+	var fbx := path.get_extension().to_lower() == "fbx"
+	var doc_c := "FBXDocument" if fbx else "GLTFDocument"
+	var st_c := "FBXState" if fbx else "GLTFState"
+	if not ClassDB.class_exists(doc_c) or not ClassDB.can_instantiate(doc_c):
+		push_warning("Char3D: this build cannot read ." + path.get_extension())
+		return null
+	var doc = ClassDB.instantiate(doc_c)
+	var st = ClassDB.instantiate(st_c)
+	if doc.append_from_buffer(bytes, "", st) == OK:
+		n = doc.generate_scene(st)
+	return n as Node3D
+
+static func _skel(n: Node) -> Skeleton3D:
+	for c in n.find_children("*", "Skeleton3D", true, false):
+		return c
+	return null
+
+static func _has_skin(n: Node) -> bool:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		if c.skin != null:
+			return true
+	return false
+
+## "mixamorig3_LeftArm" / "mixamorig:LeftArm" -> "leftarm"
+static func _plain(bone: String) -> String:
+	var b := bone.to_lower()
+	if b.begins_with("mixamorig"):
+		b = b.substr(9).lstrip("0123456789").lstrip("_:")
+	return b
+
+static func _player(n: Node) -> AnimationPlayer:
+	for c in n.find_children("*", "AnimationPlayer", true, false):
+		return c
+	return null
+
+## the longest animation in a file (Mixamo files hold one; some add a short T-pose)
+static func _clip(n: Node) -> Animation:
+	var ap := _player(n)
+	var best: Animation = null
+	if ap != null:
+		for nm in ap.get_animation_list():
+			var a := ap.get_animation(nm)
+			if best == null or a.length > best.length:
+				best = a
+	return best
+
+## The animation of a file, kept in memory until the file changes (opening a file
+## again and again made the Studio slow).
+static var _clips := {}
+static func clip_of(path: String) -> Animation:
+	var real := EditIO.override_path(path) if EditIO.has_override(path) else path
+	var stamp := "%s|%d" % [real, FileAccess.get_modified_time(real) if FileAccess.file_exists(real) else 0]
+	if _clips.has(path) and _clips[path][0] == stamp:
+		return _clips[path][1]
+	var src := scene_from(path)
+	if src == null:
+		return null
+	var a := _clip(src)
+	if a != null:
+		a = a.duplicate(true)
+	src.free()
+	_clips[path] = [stamp, a]
+	return a
+
+## Builds the character: a holder Node3D, feet on the ground, scaled to its height, with
+## one AnimationPlayer whose animations are named by slot. Meta: "anim", "def".
+static func build(id: String) -> Node3D:
+	var d := def(id)
+	var holder := Node3D.new()
+	holder.set_meta("def", d)
+	var model: Node3D = null
+	var src_anims := {}   # slot -> Animation
+	if d.has("builtin"):
+		model = scene_from(d["builtin"])
+		if model != null:
+			var ap0 := _player(model)
+			for slot in d["map"]:
+				if ap0 != null and ap0.has_animation(d["map"][slot]):
+					src_anims[slot] = ap0.get_animation(d["map"][slot])
+			for slot in PAGE_SLOTS:
+				var pf := String(d.get("anims", {}).get(slot, {}).get("file", ""))
+				if pf != "":
+					var pa := clip_of(DIR + id + "/" + pf)
+					if pa != null:
+						src_anims[slot] = pa
+	elif String(d.get("model", "")) != "":
+		model = scene_from(DIR + id + "/" + d["model"])
+		for slot in d.get("anims", {}):
+			var f := String(d["anims"][slot].get("file", ""))
+			if f == "":
+				continue
+			var a := _clip(model) if f == d["model"] else clip_of(DIR + id + "/" + f)
+			if a != null:
+				src_anims[slot] = a
+	if model == null:
+		return holder
+	# The model must be the RIGGED one. If the picked file has no bones (the file sent to
+	# Mixamo instead of the one that came back), take the body from an animation file
+	# that was downloaded "With Skin".
+	if _skel(model) == null and not d.has("builtin"):
+		for slot in SLOTS:
+			var f2 := String(d.get("anims", {}).get(slot, {}).get("file", ""))
+			if f2 == "" or f2 == d["model"]:
+				continue
+			var cand := scene_from(DIR + id + "/" + f2)
+			if cand != null and _skel(cand) != null and _has_skin(cand):
+				model.free()
+				model = cand
+				holder.set_meta("model_from", f2)
+				break
+			if cand != null:
+				cand.free()
+	holder.add_child(model)
+	# one clean player with slot names
+	var skel := _skel(model)
+	if skel == null and not src_anims.is_empty():
+		holder.set_meta("problem", "no_bones")
+	var old := _player(model)
+	if old != null:
+		model.remove_child(old) if old.get_parent() == model else old.get_parent().remove_child(old)
+		old.queue_free()
+	var ap := AnimationPlayer.new()
+	ap.name = "Anim"
+	model.add_child(ap)
+	var lib := AnimationLibrary.new()
+	var skel_path := String(model.get_path_to(skel)) if skel != null else ""
+	# Mixamo sometimes numbers its bone prefix (mixamorig1_Hips in one file, mixamorig_Hips
+	# in another): match bones by their plain name
+	var by_plain := {}
+	if skel != null:
+		for i in skel.get_bone_count():
+			by_plain[_plain(skel.get_bone_name(i))] = skel.get_bone_name(i)
+	var hit_tracks := 0
+	for slot in src_anims:
+		var a: Animation = src_anims[slot].duplicate(true)
+		if skel_path != "":
+			for t in a.get_track_count():
+				var bone := a.track_get_path(t).get_concatenated_subnames()
+				if bone != "":
+					if skel.find_bone(bone) < 0 and by_plain.has(_plain(bone)):
+						bone = by_plain[_plain(bone)]
+					if skel.find_bone(bone) >= 0:
+						hit_tracks += 1
+					a.track_set_path(t, NodePath(skel_path + ":" + bone))
+		# walks and attacks stay on the spot (the game moves the fighter): a clip that
+		# travels would slide away and jump back when it ends
+		if slot in LOOPS or slot in ATTACKS:
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
+					# "up" in the hips' own space is wherever the hips rest above the root:
+					# some files stand along Y, others (merged in Blender) along Z
+					var up := 1
+					if skel != null:
+						var hb := skel.find_bone(a.track_get_path(t).get_concatenated_subnames())
+						if hb >= 0 and skel.get_bone_rest(hb).origin.length() > 0.001:
+							up = skel.get_bone_rest(hb).origin.abs().max_axis_index()
+					var p0: Vector3 = a.track_get_key_value(t, 0)
+					for k in a.track_get_key_count(t):
+						var v: Vector3 = a.track_get_key_value(t, k)
+						var keep := p0
+						keep[up] = v[up]
+						a.track_set_key_value(t, k, keep)
+		a.loop_mode = Animation.LOOP_LINEAR if slot in LOOPS else Animation.LOOP_NONE
+		lib.add_animation(slot, a)
+	ap.add_animation_library("", lib)
+	holder.set_meta("anim", ap)
+	if skel != null and not src_anims.is_empty() and hit_tracks == 0:
+		holder.set_meta("problem", "other_bones")
+	# materials: image-to-3D models come a little metallic, which greys the colours
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m: Material = mi.mesh.surface_get_material(i)
+			if m is BaseMaterial3D:
+				var mm: BaseMaterial3D = m.duplicate()
+				mm.metallic = 0.0
+				mm.roughness = 0.9
+				mm.metallic_specular = 0.2
+				mi.set_surface_override_material(i, mm)
+		var xf := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != null and n != holder:
+			if n is Node3D:
+				xf = n.transform * xf
+			n = n.get_parent()
+		var b: AABB = xf * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	# a skinned mesh's own box is in bind space (often lying down, in cm): measure the
+	# skeleton instead, toes to top of the head
+	if skel != null and skel.get_bone_count() > 5:
+		var sx := Transform3D.IDENTITY
+		var sn: Node = skel
+		while sn != null and sn != holder:
+			if sn is Node3D:
+				sx = sn.transform * sx
+			sn = sn.get_parent()
+		var lo := INF
+		var hi := -INF
+		for i in skel.get_bone_count():
+			var y: float = (sx * skel.get_bone_global_rest(i).origin).y
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+		if hi - lo > 0.001:
+			box = AABB(Vector3(0, lo, 0), Vector3(0, hi - lo, 0))
+			first = false
+	if not first and box.size.y > 0.001:
+		var k := float(d.get("height", 2.2)) / box.size.y
+		model.scale *= k
+		model.position = model.position * k - Vector3(0, box.position.y * k, 0)
+	if skel != null:
+		holder.set_meta("skel", skel)
+		_attach_all(holder, d, id, skel)
+	return holder
+
+## The transform from a node up to (not including) the holder.
+static func _chain(n: Node, holder: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while n != null and n != holder:
+		if n is Node3D:
+			xf = n.transform * xf
+		n = n.get_parent()
+	return xf
+
+## The first bone whose name ends with this (Mixamo names: mixamorig_RightHand ...).
+static func bone(skel: Skeleton3D, suffix: String) -> int:
+	for i in skel.get_bone_count():
+		if skel.get_bone_name(i).ends_with(suffix):
+			return i
+	return -1
+
+## Weapon in the right hand, shield on the left forearm: each its own model file, sized
+## in metres and nudged into the grip by "pos" (metres) and "rot" (degrees).
+static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleton3D) -> void:
+	var ks := _chain(skel, holder).basis.get_scale().y
+	if ks < 0.000001:
+		return
+	for slot in ATTACH:
+		var at: Dictionary = d.get("attach", {}).get(slot, {})
+		var f := String(at.get("file", ""))
+		if f == "":
+			continue
+		var bi := bone(skel, String(at.get("bone", ATTACH[slot])))   # a bow sits in the LEFT hand
+		if bi < 0:
+			continue
+		var item := scene_from(f if f.begins_with("res://") else DIR + id + "/" + f)
+		if item == null:
+			continue
+		var ba := BoneAttachment3D.new()
+		ba.name = "Attach_" + slot
+		skel.add_child(ba)
+		ba.bone_name = skel.get_bone_name(bi)
+		var pivot := Node3D.new()
+		ba.add_child(pivot)
+		pivot.add_child(item)
+		var box := AABB()
+		var first := true
+		for mi in item.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null:
+				continue
+			var b: AABB = _chain(mi, pivot) * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		var longest := maxf(box.size.x, maxf(box.size.y, box.size.z)) if not first else 1.0
+		var sc := float(at.get("size", 1.0)) / maxf(0.000001, longest)
+		# the model's own middle sits on the bone, then "pos" moves it into the grip
+		item.position -= box.get_center()
+		pivot.scale = Vector3.ONE * (sc / ks)
+		# "raw": pos is already in the bone's own units (measured on the model by the rig tool)
+		pivot.position = _v3(at.get("pos", [0, 0, 0])) / (1.0 if at.get("raw", false) else ks)
+		pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
+		pivot.set_meta("ks", ks)
+		pivot.set_meta("longest", longest)
+		# a bow's string is drawn by the game, so the other hand can pull it
+		if at.has("string"):
+			var bs := BowString3D.new()
+			item.add_child(bs)
+			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
+		holder.set_meta("attach_" + slot, pivot)
+
+## Size / place / turn of a held thing, without building the character again.
+static func place_attach(holder: Node3D, slot: String, at: Dictionary) -> void:
+	if not holder.has_meta("attach_" + slot):
+		return
+	var pivot: Node3D = holder.get_meta("attach_" + slot)
+	var ks: float = pivot.get_meta("ks")
+	pivot.scale = Vector3.ONE * (float(at.get("size", 1.0)) / maxf(0.000001, pivot.get_meta("longest")) / ks)
+	pivot.position = _v3(at.get("pos", [0, 0, 0])) / ks
+	pivot.rotation_degrees = _v3(at.get("rot", [0, 0, 0]))
+
+static func _v3(a) -> Vector3:
+	if a is Array and a.size() >= 3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return Vector3.ZERO
+
+## A hit zone's numbers: the saved ones, or the defaults for this character's height.
+static func zone_def(d: Dictionary, z: String) -> Dictionary:
+	var k := float(d.get("height", 2.2)) / 1.8
+	var base: Dictionary = ZONE_DEF[z]
+	var out := {"r": base["r"] * k, "up": base["up"] * k, "fwd": base["fwd"] * k}
+	var saved: Dictionary = d.get("zones", {}).get(z, {})
+	for key in saved:
+		out[key] = float(saved[key])
+	return out
+
+## Where the hit zones are right now (the character must be in the scene): balls that
+## follow the bones. [{"zone", "pos", "r"}]
+static func zones(holder: Node3D) -> Array:
+	var out := []
+	if not holder.has_meta("skel") or not holder.is_inside_tree():
+		return out
+	var skel: Skeleton3D = holder.get_meta("skel")
+	var d: Dictionary = holder.get_meta("def", {})
+	var gb := holder.global_basis
+	for z in ZONES:
+		var zd := zone_def(d, z)
+		var off: Vector3 = gb.y.normalized() * zd["up"] + gb.z.normalized() * zd["fwd"]
+		var seen := false
+		for nm in ZONE_BONES[z]:
+			var bi := bone(skel, nm)
+			if bi < 0:
+				continue
+			# the chest is one ball: the first spine bone found
+			if z == "chest" and seen:
+				break
+			seen = true
+			out.append({"zone": z, "pos": skel.global_transform * skel.get_bone_global_pose(bi).origin + off, "r": zd["r"]})
+	return out
+
+## Which zone a straight shot or blade path from a to b touches first ("" = a miss).
+static func zone_hit(holder: Node3D, a: Vector3, b: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for z in zones(holder):
+		var hit := Geometry3D.segment_intersects_sphere(a, b, z["pos"], z["r"])
+		if hit.size() > 0 and a.distance_to(hit[0]) < best_d:
+			best_d = a.distance_to(hit[0])
+			best = z["zone"]
+	return best
+
+## What happens between two moments (0..1) of a slot's animation: the saved events, and
+## {"kind": "hit"} when an attack reaches its hit moment.
+static func events_in(holder: Node3D, slot: String, p0: float, p1: float) -> Array:
+	var out := []
+	var a: Dictionary = holder.get_meta("def", {}).get("anims", {}).get(slot, {})
+	if p1 < p0:   # a looping animation went round
+		return events_in(holder, slot, p0, 1.0001) + events_in(holder, slot, -0.0001, p1)
+	if slot in ATTACKS:
+		# a combo lands more than once: "hits" [0.2, 0.36 ...] instead of one "hit"
+		for hv in a.get("hits", [a.get("hit", 0.5)]):
+			var h := float(hv)
+			if h > p0 and h <= p1:
+				out.append({"kind": "hit", "t": h})
+	for e in a.get("events", []):
+		var t := float(e.get("t", 0.0))
+		if t > p0 and t <= p1:
+			out.append(e)
+	return out
+
+## Where a clip stops and waits (0..1), or -1: a guard made of a one-shot block move.
+static func hold_of(holder: Node3D, slot: String) -> float:
+	var d: Dictionary = holder.get_meta("def", {})
+	return float(d.get("anims", {}).get(slot, {}).get("hold", -1.0))
+
+static func speed_of(holder: Node3D, slot: String) -> float:
+	var d: Dictionary = holder.get_meta("def", {})
+	return float(d.get("anims", {}).get(slot, {}).get("speed", 1.0))
+
+## The stand of a game page ("lobby", "skills", "tree"): his own file for that page,
+## or the battle idle when the Studio has none yet. "" = he cannot stand at all.
+static func page_idle(holder: Node3D, page: String) -> String:
+	var ap: AnimationPlayer = holder.get_meta("anim") if holder.has_meta("anim") else null
+	if ap == null:
+		return ""
+	for nm in ["idle_" + page, "idle"]:
+		if ap.has_animation(nm):
+			return nm
+	return ""
+
+## All his standing moves for a page, the page's own first: they take turns there.
+static func page_idles(holder: Node3D, page: String) -> Array:
+	var ap: AnimationPlayer = holder.get_meta("anim") if holder.has_meta("anim") else null
+	var out: Array = []
+	if ap == null:
+		return out
+	for nm in ["idle_" + page] + IDLES:
+		if ap.has_animation(nm) and not out.has(nm):
+			out.append(nm)
+	return out
+
+## The 3D character that stands for a game commander (its 2D rig id or commander id), or "".
+static func for_commander(who: String) -> String:
+	for id in ids():
+		if who.to_lower().contains(id):
+			return id
+	return ""

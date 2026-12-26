@@ -43,6 +43,11 @@ CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8096 CROWN96_ARENA_UID=test-b
   godot --path .. -- --arena-duel Badr spears
 ```
 
+Add `--arena3d cmdr=foe_saladin` to both lines to fight the duel in the 3D arena
+(prints `ARENA3D ... done`; pictures `duel3d_<name>_1..4.png`). Two 3D copies on one
+slow machine can hit the server's 7 minute match limit ("time").
+Add `clocktest` as well to end each round on the clock (nobody fights, 6 second rounds).
+
 Both copies make a hero, find each other, the bot fights, and each prints
 `ARENA_DUEL ... done win=... rank=...`. (`XDG_DATA_HOME` keeps the two saves
 apart on Linux.)
@@ -77,3 +82,16 @@ Local tests on one PC run without it (the copies have no Firebase account).
 Same program, bigger machine. Swap the JSON file for a database (Postgres or
 Firestore) when there are many players: only `loadDb/saveDb/player/seasonTable`
 touch storage.
+
+## Weekend events
+
+Friday + Saturday (Muscat time), one kind a week in turn: World Boss, then Civilization War
+(`EVENT_EPOCH`, default 2026-12-24T20:00Z = the first boss Friday). The World Boss has one
+health bar for all players (`BOSS_HP`, default 20000 while testing; `BOSS_MAX_HIT` caps one
+fight). Messages: `event` (schedule, bar, top table), `boss_start` (spends one of 3 tries a
+day), `boss_hit {dmg}` (once per started fight), `event_claim {id}`. Test: `node test_event.js`.
+Game dev test: start the server with `PORT=8097 VERIFY_TOKENS=0`, then run the game with
+`CROWN96_ARENA_URL=ws://127.0.0.1:8097 CROWN96_ARENA_UID=test-yahya-0001 -- --event-test`.
+Civilization War weeks: `civ_start {civ}` (5 battles a day, the first fixes the side; the
+reply names the rival side) and `civ_end {won}` (10 points for a win, 2 for a defeat).
+For a war week in a local test, set `EVENT_EPOCH` to eight days ago.

@@ -132,6 +132,14 @@ jobs:
           godot --headless --path . --import > ci/web_import.log 2>&1 || true
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee ci/web.log
           ls -la build/web
+          # the 3D Tools alone as their own small page (<site>/studio3d/), so the
+          # 3D Studio opens fast on the iPad without loading the whole game
+          bash tools/make_studio3d.sh "$RUNNER_TEMP/studio3d_src"
+          mkdir -p build/web/studio3d
+          godot --headless --path "$RUNNER_TEMP/studio3d_src" --import > ci/studio3d_import.log 2>&1 || true
+          godot --headless --path "$RUNNER_TEMP/studio3d_src" --export-release "Web" "$PWD/build/web/studio3d/index.html" 2>&1 | tee ci/studio3d.log
+          ls -la build/web/studio3d
+          test -f build/web/studio3d/index.html
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
@@ -149,6 +157,20 @@ jobs:
           gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
           gh release create test-build build/Crown96-test.apk --prerelease --target "$GITHUB_SHA" \
             --title "Crown 96 test build" --notes "Debug APK for testing on a phone. Built from ${GITHUB_SHA}."
+
+      # 3D remake test builds (branches feat/battle-3d-*): their own release, so the
+      # normal test build of main is not replaced.
+      - name: Publish the 3D test APK to the "test-3d" release
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/battle-3d')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cp build/endless-banners-debug.apk build/Crown96-3D-test.apk
+          gh release delete test-3d --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-3d build/Crown96-3D-test.apk --prerelease --target "$HEAD_SHA" \
+            --title "Crown 96 3D test build" --notes "Debug APK of the 3D remake branch. Built from ${HEAD_SHA}."
 
       - name: Upload Web build
         uses: actions/upload-artifact@v4

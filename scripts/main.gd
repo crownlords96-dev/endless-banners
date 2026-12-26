@@ -138,6 +138,12 @@ func _ready() -> void:
 		_wound_frames(args)
 	elif "--ui-try" in args:
 		_ui_try(args)
+	elif "--c3d-shots" in args:
+		_c3d_shots()
+	elif "--event-test" in args:
+		_event_test.call_deferred()
+	elif "--b3d-entry" in args:
+		_b3d_entry_test()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -1100,7 +1106,7 @@ func render_lobby() -> void:
 	# the leader keeps idling between refreshes: build the backdrop and stage once
 	# the chosen commander stands there (Yahya, Dec 15: Osman picked, Saladin showed)
 	var who := String(Data.S.get("cmdr", ""))
-	if who == "" or not Rig.has_rig(who):
+	if who == "" or Char3D.for_commander(who) == "":
 		who = "foe_saladin"
 	if lobby_stage != null and is_instance_valid(lobby_stage) and String(lobby_stage.get("rig_id")) != who:
 		lobby_stage = null
@@ -1188,6 +1194,52 @@ func render_lobby() -> void:
 	if chat != null:
 		chat.set_meta("lobby_panel", true)
 		lobby.add_child(chat)
+	var wk := _lobby_weekend()
+	if wk != null:
+		wk.set_meta("lobby_panel", true)
+		lobby.add_child(wk)
+
+## The Friday and Saturday banner at the top of the lobby: the running event's name,
+## the time left and a GO button. Only while the event is on and the server told us so.
+func _lobby_weekend() -> Control:
+	var ev: Dictionary = Online.event
+	if ev.is_empty() or not bool(ev.get("active", false)) or not Meta.arena_open():
+		return null
+	var left := float(ev.get("ends_at", 0)) / 1000.0 - Time.get_unix_time_from_system()
+	if left <= 0.0:
+		return null
+	var p := PanelContainer.new()
+	var sb := _lobby_box(Color("#3a0f0ce8"), 2, 10)
+	sb.border_color = Color("#f2c14e")
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var ip := ARENA_ART_DIR + "icon_event.png"
+	if ResourceLoader.exists(ip):
+		var ic := img(ip, 34)
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.add_child(lbl("%s IS LIVE" % String(EVENT_NAMES.get(String(ev.get("kind", "boss")), "Weekend Event")).to_upper(), 14, Color("#ffe9a8"), F_HEAD_S, false))
+	v.add_child(lbl("Ends in %s" % Online.fmt_left(int(left)), 11, Color("#f0d9b0"), F_BODY, false))
+	h.add_child(v)
+	var go := btn("GO", v_modes, "")
+	go.custom_minimum_size = Vector2(56, 30)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(go)
+	p.add_child(h)
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.0
+	p.anchor_bottom = 0.0
+	p.offset_top = 58
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	return p
 
 ## A brown panel with a gold rim (the game's window colours).
 func _lobby_box(bg: Color, bw := 2, r := 10) -> StyleBoxFlat:
@@ -1321,10 +1373,10 @@ func _lobby_menu() -> Control:
 			"Armory": badge = Data.sig_id() == ""
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
+			"Weekend":
+				continue  # the events are cards on the battle-mode page now (Yahya, Dec 26)
 			"Arena":
-				if not Meta.arena_open():
-					continue
-				badge = false
+				continue  # moved onto the battle-mode page behind BATTLE (Yahya, Dec 25)
 			"Hospital":
 				# Arena injuries (Yahya, Dec 19): only useful once the Arena is open
 				if not Hospital.ENABLED or not Meta.arena_open():
@@ -1354,7 +1406,7 @@ func _lobby_menu() -> Control:
 	if not own:
 		start.add_child(GOLD_SHINE.new())
 	ButtonFx.style(start, "stamp", "embers" if bool(f.get("boss", false)) else ("" if own else "glow"))
-	start.pressed.connect(_on_btn.bind(start_battle))
+	start.pressed.connect(_on_btn.bind(v_modes))  # always the battle-mode page first (Yahya, Dec 25)
 	# Battle can be restyled but never hidden: it is the way into the game
 	m.add_child(UiCfg.apply(start, "lobby", "Battle"))
 	return m
@@ -2136,6 +2188,8 @@ func begin_win(wide := false) -> void:
 	add_to = null
 	_map_screen_off()
 	_arena_win_off()
+	_modes_off()
+	_hero_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2374,6 +2428,8 @@ func close_win() -> void:
 	if panel == "map":
 		_view_music()
 	_map_screen_off()
+	_modes_off()
+	_hero_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -2721,6 +2777,9 @@ func v_settings() -> void:
 	add(r0)
 	var rs := row()
 	_set_btn(rs, "stats", "Usage stats: " + ("On" if Data.stats_on else "Off"), _settings_stats, "alt")
+	if Data.S != null:
+		# the four Arena stickers the player chose
+		rs.add_child(btn("Edit stickers", v_stickers, "alt"))
 	add(rs)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
@@ -2743,11 +2802,76 @@ func v_settings() -> void:
 		_set_icon(nh, "newhero")
 		rg.add_child(nh)
 		add(rg)
+	# the sword trail pack's licence (CC BY 4.0) asks for this line
+	add(lbl("Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)", 11, DIM))
 	var r2 := row()
 	var dn := btn(UiCfg.text("settings", "done", "Done"), _settings_done)
 	_set_icon(dn, "done")
 	r2.add_child(UiCfg.apply(dn, "settings", "done", false))
 	add(r2)
+
+## Settings > Edit stickers: the four the sticker button offers in the Arena.
+## Tap a place, then tap the sticker that goes there.
+var sticker_slot := 0
+const B3D_SCRIPT := preload("res://scripts/b3d/battle3d.gd")
+
+func _stickers() -> Array:
+	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), Data.S.get("stickers_own", []))
+
+func v_stickers() -> void:
+	panel = "stickers"
+	begin_win(false)
+	add(head("Edit stickers"))
+	add(lbl("Your four Arena stickers. Tap a place, then the sticker you want there.", 15, DIM))
+	var mine := _stickers()
+	var top := row()
+	top.alignment = FlowContainer.ALIGNMENT_CENTER
+	for i in mine.size():
+		var sv: StickerView = StickerView.new().setup(mine[i], 92.0)
+		sv.picked = i == sticker_slot
+		sv.mark = str(i + 1)
+		sv.tapped.connect(func():
+			sticker_slot = i
+			Sfx.play("drop")
+			v_stickers())
+		top.add_child(sv)
+	add(top)
+	add(head("Your collection", 16))
+	var all := row()
+	all.alignment = FlowContainer.ALIGNMENT_CENTER
+	var have: Array = B3D_SCRIPT.sticker_keys(Data.S.get("stickers_own", []))
+	var locked := 0
+	for k in B3D_SCRIPT.sticker_keys():
+		var cv: StickerView = StickerView.new().setup(k, 72.0)
+		var at: int = mine.find(k)
+		if at >= 0:
+			cv.mark = str(at + 1)
+		if have.has(k):
+			cv.tapped.connect(_sticker_put.bind(k))
+		else:
+			# an event sticker not won yet: shown dark, cannot be placed
+			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
+			locked += 1
+		all.add_child(cv)
+	add(all)
+	if locked > 0:
+		add(lbl("Dark stickers are won in the weekend events.", 13, DIM))
+	var rd := row()
+	rd.add_child(btn("Done", v_settings))
+	add(rd)
+
+## Put a sticker in the chosen place; one already in use swaps places.
+func _sticker_put(k: String) -> void:
+	var mine := _stickers()
+	var at: int = mine.find(k)
+	if at >= 0:
+		mine[at] = mine[sticker_slot]
+	mine[sticker_slot] = k
+	Data.S["stickers"] = mine
+	Data.save_game()
+	Sfx.play("drop")
+	sticker_slot = (sticker_slot + 1) % mine.size()
+	v_stickers()
 
 ## One Settings button with Yahya's changes from the Rig Editor's Buttons page.
 func _set_btn(r: Control, key: String, text: String, cb: Callable, kind := "red") -> void:
@@ -3379,9 +3503,16 @@ func _cr_pick_title(text: String) -> void:
 	var tw := F_HEAD_B.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if F_HEAD_B != null else 300.0
 	var h := 52.0
 	if plaque != null:
-		var w := tw / 0.62
-		h = w * plaque.get_height() / plaque.get_width()
-		h = clampf(h, 48.0, 76.0)
+		# Yahya (Dec 19): the word must sit inside the red ribbon, not run over its
+		# rolled ends. The ribbon grows with the word up to a cap; past that the
+		# font shrinks until the word (and its outline) fits the flat red middle.
+		var asp := float(plaque.get_width()) / plaque.get_height()
+		var w := clampf((tw + 16.0) / 0.62, 300.0, 560.0)
+		h = w / asp
+		fs = mini(fs, int(h * 0.34))
+		if F_HEAD_B != null:
+			while fs > 12 and F_HEAD_B.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0 > w * 0.62:
+				fs -= 1
 		var pr := TextureRect.new()
 		pr.texture = plaque
 		pr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -3853,6 +3984,10 @@ func _cr_cmdr() -> void:
 		add(lbl(cn, 13, DIM))
 
 func _pick_cmdr(id: String, cls: String) -> void:
+	# Yahya, Dec 21: only commanders that have a 3D model can be chosen for now
+	if _b3d_on() and Char3D.for_commander(id if id != "" else "hero_" + cls) == "":
+		toast("This commander is being rebuilt in 3D.")
+		return
 	draft_cmdr = id
 	pick_cls = cls
 	v_create(2)
@@ -4412,53 +4547,283 @@ func v_bag() -> void:
 	add(_split(left, right))
 	add(btn("Close", close_win, "alt"))
 
+var hero_pg: Control = null
+
 func v_hero() -> void:
+	if is_instance_valid(hero_pg):
+		hero_pg.refresh()
+		return
 	panel = "hero"
+	begin_win(false)
+	win.visible = false
+	# Yahya's Hero page (Dec 26): built from his parts on one screen, over the
+	# player's civilization scene
+	var pg = load("res://scripts/hero_page.gd").new()
+	var scene := LobbyBg.new()
+	scene.civ = String(Data.S.get("civ", "arabia"))
+	pg.bg = scene
+	pg.state_cb = _hero_state
+	pg.pick.connect(_hero_pick)
+	overlay.add_child(pg)
+	hero_pg = pg
+
+func _hero_off() -> void:
+	if is_instance_valid(hero_pg):
+		hero_pg.queue_free()
+		win.visible = true
+	hero_pg = null
+
+func _hero_state() -> Dictionary:
+	var S = Data.S
+	var p: Dictionary = Social.me()
+	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
+	var rk: Dictionary = Online.rank
+	if not rk.is_empty():
+		S["arena_seen"] = {"w": int(rk.get("w", 0)), "tier": Online.tier_name(rk), "tier_idx": int(rk.get("tier_idx", 0))}
+	var seen: Dictionary = S.get("arena_seen", {})
+	var md: Dictionary = S.get("medals", {})
+	var medals := []
+	for kind in ["boss", "civ"]:
+		var c1 := int(md.get(kind + "_1", 0))
+		var c2 := int(md.get(kind + "_2", 0))
+		var c3 := int(md.get(kind + "_3", 0))
+		medals.append(["World Boss" if kind == "boss" else "Civilization War", "x%d" % (c1 + c2 + c3), "1st %d · 2nd %d · 3rd %d" % [c1, c2, c3]])
+	medals.append(["Arena Rank", String(seen.get("tier", "Unranked")), "%d wins" % int(seen.get("w", 0))])
+	var s := Data.stats()
+	return {"gold": _short(int(S["gold"])), "gems": str(Store.gems()), "name": String(p["name"]),
+		"face": Social.icon_path(String(p["icon"])), "cloth": Color(String(cv.get("c", "#8a6a3a"))).lightened(0.12),
+		"facts": [["Name", String(p["name"])], ["Civilization", String(cv.get("n", "None"))], ["Power", _num(Data.power())],
+			["Level", str(int(p["lvl"]))], ["Arena wins", str(int(seen.get("w", 0)))], ["Best boss damage", _num(int(S.get("boss_best", 0)))]],
+		"medals": medals,
+		"stats": [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]],
+			["Crit damage", "+%d%%" % s["cd"]], ["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]],
+			["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]], ["Guard strength", "+%d%%" % s["guard"]],
+			["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]}
+
+func _hero_pick(id: String) -> void:
+	Sfx.play("click")
+	match id:
+		"back": close_win()
+		"gold", "gems": _open_shop()
+		"stats": v_hero_stats()
+		"commander": v_cmdr()
+		"stickers": v_stickers()
+		"mail": v_mail()
+		"chat": v_chat()
+		"edit_profile": v_profile()
+		"wardrobe": v_wardrobe()
+		"victory_poses": v_poses()
+		"settings": v_settings()
+		"how_to_play": v_help()
+
+## A page button drawn as an icon with its name under it. Own art, when Yahya
+## sends it: assets/art/profile/btn_<name>.png (name in lower case, _ for spaces).
+func _icon_tile(text: String, icon: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	var own := PROFILE_ART + "btn_%s.png" % text.to_lower().replace(" ", "_")
+	b.icon = tex(own if ResourceLoader.exists(own) else icon)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width", 58)
+	b.add_theme_font_override("font", F_BODY)
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", Color("#fbe9c4"))
+	b.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	b.add_theme_constant_override("outline_size", 3)
+	b.set_meta("hs", true)
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 96
+	b.focus_mode = Control.FOCUS_NONE
+	var none := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, none)
+	var lit := StyleBoxFlat.new()
+	lit.bg_color = Color(1.0, 0.92, 0.7, 0.14)
+	lit.set_corner_radius_all(10)
+	b.add_theme_stylebox_override("pressed", lit)
+	b.pressed.connect(_on_btn.bind(cb))
+	return b
+
+## The hero's battle numbers in a grid.
+func _stats_grid(cols: int, px: int) -> GridContainer:
 	var S = Data.S
 	var s := Data.stats()
-	begin_win(false)
-	add(social.profile_card(Social.me(), true))
 	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 20)
-	g.add_theme_constant_override("v_separation", 4)
+	g.columns = cols
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 7)
 	var L := [["Health", s["hp"]], ["Attack", s["atk"]], ["Defense", s["def"]], ["Crit chance", "%d%%" % s["crit"]], ["Crit damage", "+%d%%" % s["cd"]],
 		["Gold find", "+%d%%" % s["gold"]], ["XP gain", "+%d%%" % s["xp"]], ["Life steal", "%d%%" % s["leech"]], ["Skill damage", "+%d%%" % s["skill"]],
 		["Guard strength", "+%d%%" % s["guard"]], ["Starting energy", 2 + s["start"]], ["Potions", "%d/%d" % [int(S["potions"]), Data.POTMAX]]]
 	for pair in L:
 		var hb := HBoxContainer.new()
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var a := lbl(pair[0], 15, DIM, null, false)
+		var a := lbl(pair[0], px, DIM, null, false)
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(a)
-		hb.add_child(lbl(str(pair[1]), 15, Color("#ffe7a8"), null, false))
+		hb.add_child(lbl(str(pair[1]), px, Color("#ffe7a8"), null, false))
 		g.add_child(hb)
-	add(head("Stats", 14))
+	return g
+
+## Behind the profile's Stats button: the numbers in full, the class skill, the
+## commander, second class and rebirth, the signature weapon and the cloud save.
+func v_hero_stats() -> void:
+	panel = "hero"
+	var S = Data.S
+	begin_win(false)
+	add(head("Stats"))
 	var sc := PanelContainer.new()
 	sc.add_theme_stylebox_override("panel", Frames.card())
-	sc.add_child(g)
+	sc.add_child(_stats_grid(2, 15))
 	add(sc)
 	add(box("Skill [color=#f2b03a]%s[/color]: %s\nStrong against [color=#8fe08a]%s[/color], weak to [color=#ff7a66]%s[/color]." % [Data.CL[S["cls"]]["sk"], Data.CL[S["cls"]]["skd"], Data.CL[Data.BEATS[S["cls"]]]["n"], Data.CL[Data.LOSES[S["cls"]]]["n"]]))
 	_hero_commander()
 	_hero_progression()
 	_hero_sword()
-	var r := GridContainer.new()
-	r.columns = 2
-	r.add_theme_constant_override("h_separation", 8)
-	r.add_theme_constant_override("v_separation", 8)
-	# Yahya, Dec 19: no Skills button here any more (skills live on the commander page)
-	for it in [["Edit profile", v_profile, "alt"],
-			["Wardrobe", v_wardrobe, "alt"], ["Victory poses", v_poses, "alt"], ["Settings", v_settings, "alt"], ["How to play", v_help, "alt"]]:
-		var b := btn(String(it[0]), it[1], String(it[2]))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 44
-		r.add_child(b)
-	var cb := btn("Close", close_win, "alt")
-	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cb.custom_minimum_size.y = 44
-	r.add_child(cb)
-	add(r)
 	add(social.play_box())
+	add(btn("Back", v_hero, "alt"))
+
+## The profile board (Yahya, Dec 26): the civilization's banner with the avatar on
+## the left, the facts in a grid, and three medal tiles with their counts: top-three
+## finishes in the World Boss and the Civilization War (Data.S["medals"], counted
+## when an event prize is claimed) and the Arena rank. `p` = Social.me() or the
+## profile being edited. Shared by the Hero page and Edit profile.
+## Yahya's profile art (tools/button_from_gemini.py; the banner split into cloth + gold trim).
+const PROFILE_ART := "res://assets/art/profile/"
+
+func profile_board(p: Dictionary, own: bool) -> Control:
+	var S = Data.S
+	var cv: Dictionary = Data.civ(String(S.get("civ", "")))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var plate := StyleBoxTexture.new()
+	plate.texture = tex(PROFILE_ART + "cell.png")
+	plate.set_texture_margin_all(14)
+	plate.texture_margin_left = 18
+	plate.texture_margin_right = 18
+	plate.content_margin_left = 12
+	plate.content_margin_right = 10
+	plate.content_margin_top = 9
+	plate.content_margin_bottom = 9
+	# left: Yahya's hanging banner (cloth tinted with the civilization's colour), the
+	# avatar in its round frame, the name on the cloth under it
+	var ban := Control.new()
+	ban.custom_minimum_size = Vector2(139, 210)
+	ban.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for layer in ["cloth", "trim"]:
+		var bt := TextureRect.new()
+		bt.texture = tex(PROFILE_ART + "banner_%s.png" % layer)
+		bt.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bt.stretch_mode = TextureRect.STRETCH_SCALE
+		bt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if layer == "cloth":
+			bt.modulate = Color(String(cv.get("c", "#8a6a3a"))).lightened(0.12)
+		ban.add_child(bt)
+	# the portrait alone, cut round: the banner's own ring is its frame (no second frame on top)
+	var av := Panel.new()
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color("#2a1f3a")
+	rs.set_corner_radius_all(28)
+	rs.anti_aliasing_size = 1.0
+	av.add_theme_stylebox_override("panel", rs)
+	av.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	av.size = Vector2(56, 56)
+	av.position = Vector2(139 * 0.5 - 28, 210 * 0.39 - 28)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ap := TextureRect.new()
+	ap.texture = tex(Social.icon_path(String(p["icon"])))
+	ap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ap.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(ap)
+	ban.add_child(av)
+	ban.move_child(av, 1)  # under the gold ring, over the cloth
+	var nm := lbl(String(p["name"]), 14, Color("#fff3d0"), F_HEAD_B, false)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.clip_text = true
+	nm.add_theme_color_override("font_outline_color", Color("#2a1608"))
+	nm.add_theme_constant_override("outline_size", 4)
+	nm.position = Vector2(22, 210 * 0.60)
+	nm.size = Vector2(139 - 44, 22)
+	ban.add_child(nm)
+	h.add_child(ban)
+	# right: facts grid, then the medals
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	var rk: Dictionary = Online.rank
+	if not rk.is_empty():
+		S["arena_seen"] = {"w": int(rk.get("w", 0)), "tier": Online.tier_name(rk), "tier_idx": int(rk.get("tier_idx", 0))}
+	var seen: Dictionary = S.get("arena_seen", {})
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for f in [["Name", String(p["name"])], ["Civilization", String(cv.get("n", "None"))], ["Power", _num(Data.power())],
+			["Level", str(int(p["lvl"]))], ["Arena wins", str(int(seen.get("w", 0)))], ["Best boss damage", _num(int(S.get("boss_best", 0)))]]:
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		cell.custom_minimum_size.y = 52
+		cell.add_theme_stylebox_override("panel", plate)
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 0)
+		cvb.add_child(lbl(String(f[0]), 11, DIM, null, false))
+		var val := lbl(String(f[1]), 15, Color("#ffe7a8"), null, false)
+		val.clip_text = true
+		cvb.add_child(val)
+		cell.add_child(cvb)
+		g.add_child(cell)
+	right.add_child(g)
+	var md: Dictionary = S.get("medals", {})
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 6)
+	for t in [["World Boss", PROFILE_ART + "medal_boss.png", "boss"], ["Civilization War", PROFILE_ART + "medal_civ.png", "civ"], ["Arena Rank", PROFILE_ART + "medal_arena.png", "arena"]]:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tile.custom_minimum_size.y = 66
+		tile.add_theme_stylebox_override("panel", plate)
+		var th := HBoxContainer.new()
+		th.add_theme_constant_override("separation", 8)
+		if ResourceLoader.exists(String(t[1])):
+			var ti := img(String(t[1]), 48)
+			ti.custom_minimum_size = Vector2(42, 48)
+			ti.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			th.add_child(ti)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(lbl(String(t[0]), 12, DIM, null, false))
+		var kind := String(t[2])
+		if kind == "arena":
+			tv.add_child(lbl(String(seen.get("tier", "Unranked")), 14, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl("%d wins" % int(seen.get("w", 0)), 11, INK, null, false))
+		else:
+			var c1 := int(md.get(kind + "_1", 0))
+			var c2 := int(md.get(kind + "_2", 0))
+			var c3 := int(md.get(kind + "_3", 0))
+			tv.add_child(lbl("x%d" % (c1 + c2 + c3), 15, GOLD, F_HEAD_B, false))
+			tv.add_child(lbl("1st %d · 2nd %d · 3rd %d" % [c1, c2, c3], 11, INK, null, false))
+		th.add_child(tv)
+		tile.add_child(th)
+		tiles.add_child(tile)
+	right.add_child(tiles)
+	var bio := String(p.get("bio", ""))
+	if bio != "":
+		right.add_child(lbl("“%s”" % bio, 13, Color("#e6dcff")))
+	elif own:
+		right.add_child(lbl("No bio yet. Tap Edit profile to write one.", 12, DIM))
+	h.add_child(right)
+	return h
 
 ## Hero window: civilization + commander, changeable from account level Data.CMDR_LVL.
 func _hero_commander() -> void:
@@ -9140,7 +9505,140 @@ func open_npc(id: String) -> void:
 
 # ---------- battle flow ----------
 var _story_on := false
+## Battles are 3D now (Yahya, Dec 20): Battle opens the 3D arena. The 2D duel below is
+## kept only as the design reference and for the dev test flags (which all pass
+## command-line arguments); players never reach it while B3D_BATTLE is on.
+const B3D_BATTLE := true
+var b3d: Node = null
+
+func _b3d_on() -> bool:
+	var args := OS.get_cmdline_user_args()
+	return B3D_BATTLE and (args.is_empty() or "--b3d-entry" in args or "--arena3d" in args or "--event-test" in args)
+
+## The player's commander if he has a 3D model yet, otherwise Saladin; the opponent is
+## the other 3D character.
+func _b3d_pair() -> Array:
+	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
+	var ids: Array = c3.ids()
+	var mine := String(Data.S.get("cmdr", ""))
+	var hero := "saladin"
+	for id in ids:
+		if mine != "" and mine.contains(String(id)):
+			hero = String(id)
+	var foe := "attila" if hero != "attila" else "saladin"
+	return [hero, foe]
+
+## stage > 0: the map stage's duel. The foe carries the stage's strength measured
+## against the player's own numbers (level and gear), exactly the 2D proportions, the
+## potions are the player's, and the end pays out through _b3d_finished.
+func open_battle3d(stage := 0) -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	if stage > 0:
+		var fo: Dictionary = Data.S["foe"]
+		var st := Data.stats()
+		b3d.linked = true
+		# each side as a multiple of its own class at level 1, so a class's base
+		# numbers (a knight's big health, an archer's big blows) do not skew the 3D duel
+		var fc: Dictionary = Data.CL[String(fo["cls"])]
+		var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+		b3d.foe_hp_k = clampf((float(fo["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.35, 5.0)
+		b3d.foe_pow = clampf((float(fo["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.35, 4.0)
+		b3d.foe_label = String(fo.get("name", ""))
+		b3d.potions = int(Data.S["potions"])
+		b3d.moves = _b3d_moves()
+		b3d.hero_pas = Passives.battle()
+		b3d.potion_used.connect(func():
+			Meta.track("potion")
+			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+		b3d.finished.connect(_b3d_finished.bind(stage))
+	add_child(b3d)
+	Sfx.music("duel")
+	b3d.closed.connect(func():
+		b3d = null
+		# after a map duel the result page comes first: the lobby's own pop-ups
+		# (daily page, lessons) wait until the player leaves that page
+		if panel != "result":
+			set_view(view))
+	return b3d
+
+## The two moves on the player's battle buttons (Moves.equipped) as the 3D battle
+## wants them: strength with its rank, energy in the 3D scale, its picture, and the
+## 3D effect sheet drawn for it (Fx3D), or the nearest one by element until it exists.
+const B3D_FX_PRE := {"infantry": "inf", "knight": "kni", "spears": "spe", "shooters": "sho", "armored": "arm"}
+const B3D_FX_NAME := {"maelstrom_blade": "inf_maelstrom", "skyfall_charge": "kni_skyfall"}
+const B3D_FX_EL := {"lightning": "lightning", "ice": "frost_burst", "fire": "fire_burst", "": "gold_bolt"}
+
+func _b3d_moves() -> Array:
+	var fx3: GDScript = load("res://scripts/b3d/fx3d.gd")
+	var out: Array = []
+	for id in Moves.equipped():
+		var m: Dictionary = Moves.find(String(id))
+		if m.is_empty():
+			continue
+		var fx := String(B3D_FX_NAME.get(id, ""))
+		if fx == "":
+			for cls in B3D_FX_PRE:
+				for tm in Moves.tree(cls):
+					if tm["id"] == id:
+						fx = "%s_%s" % [B3D_FX_PRE[cls], id]
+		if fx == "" or not fx3.has(fx):
+			fx = String(B3D_FX_EL.get(String(m.get("el", "")), "gold_bolt"))
+		var ip := "res://assets/art/moves/%s.png" % id
+		out.append({"id": id, "n": String(m["n"]), "fx": fx, "kind": String(m.get("kind", "arc")), "el": String(m.get("el", "")),
+			"mult": Moves.power(String(id)), "hits": int(m.get("hits", 1)), "cost": clampf(float(m.get("cost", 4)) * 15.0, 30.0, 90.0),
+			"stun": float(m.get("stun", 0.0)), "heal": float(m.get("heal", 0.0)), "cd": float(m.get("cd", 5.0)),
+			"icon": load(ip) if ResourceLoader.exists(ip) else null})
+	return out
+
+## A 3D map duel ended: the same pay-out as the 2D duel (gold, XP, level, spoils, the
+## next stage), then the game's own victory / defeat page over the lobby.
+func _b3d_finished(won: bool, n: int) -> void:
+	var boss := n % 5 == 0
+	var wr := Data.wear(won, boss)
+	var lv0 := int(Data.S["lvl"])
+	Analytics.battle_end(n, won, false)
+	if won and boss:
+		Analytics.event("boss_win", {"stage": n, "cls": Data.S["cls"]})
+	var fname := String((Data.S["foe"] as Dictionary).get("name", "The foe"))
+	_map_result(won, n, wr, lv0)
+	result["b3d"] = true
+	result["foe_name"] = fname
+	panel = "result"
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	if won and StoryScene.wants(n, "win"):
+		var ws := StoryScene.make(self, n, "win")
+		add_child(ws)
+		await ws.done
+	Data.save_game()
+	render_all()
+	v_result()
+
 func start_battle() -> void:
+	if Data.S["loot"] != null and _b3d_on():
+		toast("Choose your spoils first.")
+		return
+	if _b3d_on():
+		var sn := int(Data.S["stage"])
+		StoryScene.apply_foe(Data.S["foe"])
+		if StoryScene.wants(sn) and not _story_on:
+			_story_on = true
+			var sc3 := StoryScene.make(self, sn)
+			add_child(sc3)
+			await sc3.done
+			_story_on = false
+		_map_screen_off()
+		overlay.visible = false
+		panel = ""
+		_arena_win_off()
+		open_battle3d(sn)
+		Analytics.battle_start(sn, false)
+		return
 	if Data.S["loot"] != null:
 		toast("Choose your spoils first.")
 		return
@@ -9245,6 +9743,12 @@ func _hook_online() -> void:
 	Online.match_found.connect(_start_online)
 	Online.failed.connect(_arena_failed)
 	Online.claimed.connect(_arena_claimed)
+	Online.event_info.connect(_arena_redraw)
+	Online.boss_go.connect(_boss_go)
+	Online.boss_done.connect(_boss_done)
+	Online.event_claimed.connect(_event_claimed)
+	Online.civ_go.connect(_civ_go)
+	Online.civ_done.connect(_civ_done)
 	Online.tier_rewarded.connect(func(t: String):
 		Sfx.play("loot")
 		toast(t, 4.0)
@@ -9252,8 +9756,10 @@ func _hook_online() -> void:
 	Online.rematch_asked.connect(func(nm: String): toast("%s wants a rematch! Tap Rematch on your result page." % nm, 3.0))
 
 func _arena_redraw(_x = null) -> void:
-	if overlay.visible and panel in ["arena", "competition"] and not Online.in_match:
-		if panel == "arena":
+	if overlay.visible and panel in ["arena", "competition", "events"] and not Online.in_match:
+		if panel == "events":
+			v_events()
+		elif panel == "arena":
 			v_arena()
 		else:
 			v_competition(String(Online.lb.get("which", "cur")) == "prev")
@@ -9313,8 +9819,445 @@ func v_arena() -> void:
 	var r := row()
 	r.add_child(_art_btn("Challenge a friend", v_arena_friend, "alt", "friend"))
 	r.add_child(_art_btn("Competition", v_competition.bind(false), "alt", "trophy"))
+	r.add_child(_art_btn("Weekend Event", func():
+		_events_from = "arena"
+		v_events(), "alt", "event"))
 	add(r)
 	add(btn("Close", _arena_close, "alt"))
+
+# ---------------- weekend events (Dec 25) ----------------
+## Friday + Saturday events, one kind a week in turn: World Boss, then Civilization
+## War. The arena server keeps the schedule and the boss's one shared health bar.
+const EVENT_NAMES := {"boss": "World Boss", "civ": "Civilization War"}
+const BOSS_NAME := "Jarl of the North"
+
+var _event_horn_at := -100.0
+
+func v_events() -> void:
+	# the war horn greets the player once when the page opens, not on every refresh
+	var hn := Time.get_ticks_msec() / 1000.0
+	if hn - _event_horn_at > 45.0:
+		Sfx.play("event_horn")
+	_event_horn_at = hn
+	_hook_online()
+	Online.connect_arena()
+	_arena_page("events", "Weekend Event")
+	var ev: Dictionary = Online.event
+	if Online.status != "online" or ev.is_empty():
+		add(_icon_line("online", lbl("Reading the event...", 15, INK)))
+		if Online.status == "online":
+			Online.event_ask()
+		add(btn("Back", _events_back, "alt"))
+		return
+	var now := Time.get_unix_time_from_system()
+	var kind := String(ev.get("kind", "boss"))
+	if ev.get("prize") is Dictionary:
+		var pz: Dictionary = ev["prize"]
+		var rw: Dictionary = Online.EVENT_REWARDS.get(String(pz.get("bracket", "")), {})
+		if not rw.is_empty():
+			add(_icon_line("prize_chest", lbl("Your prize from the last event (%s): %s" % [String(rw["n"]), _event_reward_text(rw)], 14, GOLD), 24))
+			add(_art_btn("Claim prize", Online.event_claim.bind(int(pz.get("id", 0))), "grn", "chest"))
+	if not bool(ev.get("active", false)):
+		var wait := maxi(0, int(float(ev.get("starts_at", 0)) / 1000.0 - now))
+		add(lbl("Next event: %s" % String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
+		add(_icon_line("hourglass", lbl("Opens on Friday, in %s. It stays open Friday and Saturday." % Online.fmt_left(wait), 14, DIM)))
+		add(lbl(_event_about(kind), 14, INK))
+		add(btn("Back", _events_back, "alt"))
+		return
+	var left := maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now))
+	add(lbl(String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
+	add(_icon_line("hourglass", lbl("Ends in %s." % Online.fmt_left(left), 14, DIM)))
+	if kind == "civ":
+		_events_civ(ev)
+		return
+	var bs: Dictionary = ev.get("boss", {})
+	var me: Dictionary = ev.get("me", {})
+	var hp := float(bs.get("hp", 0))
+	var mx := maxf(1.0, float(bs.get("max", 1)))
+	add(lbl(_event_about(kind), 14, INK))
+	add(lbl("%s   %d / %d" % [BOSS_NAME.to_upper(), int(hp), int(mx)], 15, GOLD))
+	var bar := ProgressBar.new()
+	bar.max_value = mx
+	bar.value = hp
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(minf(520.0, vw() - 90.0), 22)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#c8372d")
+	fill.set_corner_radius_all(6)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.08, 0.04, 0.02, 0.85)
+	back.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", back)
+	add(bar)
+	var dead := bool(bs.get("dead", false))
+	var tries := int(me.get("tries", 0))
+	if dead:
+		add(lbl("The boss has fallen! Prizes are ready for everyone who fought.", 15, GOLD))
+	else:
+		var fb: Button = _art_btn("Fight (%d of %d left today)" % [tries, int(me.get("of", 3))], _boss_fight, "red", "find")
+		fb.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
+		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		fb.disabled = tries <= 0
+		add(fb)
+	if int(me.get("dmg", 0)) > 0:
+		add(lbl("Your damage: %d   (place #%d of %d fighters)" % [int(me["dmg"]), int(me.get("place", 0)), int(bs.get("players", 0))], 14, INK))
+	add(_icon_line("prize_trophy", lbl("Top damage", 15, GOLD), 26))
+	var top: Array = ev.get("top", [])
+	if top.is_empty():
+		add(lbl("Nobody has fought yet. Strike first!", 14, DIM))
+	for rr in top:
+		# place, the fighter's civilization crest, name, damage
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var rc := GOLD if bool(rr.get("me", false)) else INK
+		var pl := lbl("#%d" % int(rr["place"]), 14, rc, null, false)
+		pl.custom_minimum_size.x = 34
+		row.add_child(pl)
+		var crest := "res://assets/art/civs/crest_%s.png" % String(rr.get("civ", ""))
+		if ResourceLoader.exists(crest):
+			var ci := img(crest, 22)
+			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			row.add_child(ci)
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 22
+			row.add_child(gap)
+		var nm := lbl(String(rr["name"]), 14, rc, null, false)
+		nm.custom_minimum_size.x = 170
+		row.add_child(nm)
+		row.add_child(lbl(str(int(rr["dmg"])), 14, rc, null, false))
+		add(row)
+	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
+	for k in ["top", "kill", "tried"]:
+		var rw2: Dictionary = Online.EVENT_REWARDS[k]
+		var rl := lbl("%s: %s" % [String(rw2["n"]), _event_reward_text(rw2)], 13, DIM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add(rl)
+	add(btn("Back", _events_back, "alt"))
+
+## Civilization War: the eight sides' scores, the player's own side, the battle button.
+func _events_civ(ev: Dictionary) -> void:
+	var me: Dictionary = ev.get("me", {})
+	var sc: Dictionary = ev.get("score", {})
+	var mine := String(me.get("civ", ""))
+	if mine == "":
+		mine = String(Data.S.get("civ", ""))
+	add(lbl(_event_about("civ") + " A win scores %d, a defeat %d. Five battles a day." % [int(sc.get("win", 10)), int(sc.get("loss", 2))], 14, INK))
+	var rows: Array = ev.get("civs", [])
+	var best := 1.0
+	for rr in rows:
+		best = maxf(best, float(rr["pts"]))
+	for rr in rows:
+		var cv := _civ_def(String(rr["id"]))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var nm := lbl("#%d  %s%s" % [int(rr["place"]), String(cv.get("n", rr["id"])), "  (you)" if String(rr["id"]) == mine else ""], 14, GOLD if String(rr["id"]) == mine else INK)
+		nm.custom_minimum_size = Vector2(170, 0)
+		h.add_child(nm)
+		var bar := ProgressBar.new()
+		bar.max_value = best
+		bar.value = float(rr["pts"])
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(minf(330.0, vw() - 330.0), 16)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(String(cv.get("c", "#c8a24a")))
+		fill.set_corner_radius_all(5)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.08, 0.04, 0.02, 0.8)
+		back.set_corner_radius_all(5)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", back)
+		h.add_child(bar)
+		var pl := lbl(str(int(rr["pts"])), 14, INK)
+		pl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		pl.custom_minimum_size = Vector2(64, 0)
+		h.add_child(pl)
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		add(h)
+	var tries := int(me.get("tries", 0))
+	var fb: Button = _art_btn("Fight for %s (%d of %d left today)" % [String(_civ_def(mine).get("n", "your side")), tries, int(me.get("of", 5))], _civ_fight, "red", "find")
+	fb.custom_minimum_size = Vector2(minf(360.0, vw() - 90.0), 54)
+	fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fb.disabled = tries <= 0 or mine == ""
+	add(fb)
+	if int(me.get("pts", 0)) > 0:
+		add(lbl("You have scored %d for your civilization." % int(me["pts"]), 14, INK))
+	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
+	for k in ["civ_win", "civ_top", "civ_fought"]:
+		var rw: Dictionary = Online.EVENT_REWARDS[k]
+		var rl := lbl("%s: %s" % [String(rw["n"]), _event_reward_text(rw)], 13, DIM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add(rl)
+	add(btn("Back", _events_back, "alt"))
+
+func _civ_def(id: String) -> Dictionary:
+	for c in Data.CIVS:
+		if String(c["id"]) == id:
+			return c
+	return {}
+
+var _events_from := "arena"
+
+## The lobby's Weekend button: straight to the event page, and Back returns to the lobby.
+func v_weekend() -> void:
+	_events_from = "lobby"
+	v_events()
+
+## The red dot on the lobby button: a prize waits, or the event is on with fights left today.
+func _weekend_badge() -> bool:
+	var ev: Dictionary = Online.event
+	if ev.is_empty():
+		return false
+	if ev.get("prize") is Dictionary:
+		return true
+	var me: Dictionary = ev.get("me", {}) if ev.get("me") is Dictionary else {}
+	return bool(ev.get("active", false)) and int(me.get("tries", 0)) > 0
+
+func _events_back() -> void:
+	if _events_from == "modes":
+		v_modes()
+	elif _events_from == "lobby":
+		_arena_from_modes = false
+		_arena_close()
+	else:
+		v_arena()
+
+## The SELECT BATTLE MODE page (scripts/battle_modes.gd): BATTLE in the lobby always
+## opens it. Map Battle = the next stage's duel, Arena, and the two weekend events;
+## an event that is not running is chained and counts down to its next battle.
+var modes_page: Control = null
+var _arena_from_modes := false
+
+func v_modes() -> void:
+	_hook_online()
+	if Online.configured():
+		Online.connect_arena()
+		if Online.status == "online":
+			Online.event_ask()
+	panel = "modes"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/battle_modes.gd").new()
+	pg.state_cb = _modes_state
+	pg.pick.connect(_modes_pick)
+	overlay.add_child(pg)
+	modes_page = pg
+
+func _modes_off() -> void:
+	if is_instance_valid(modes_page):
+		modes_page.queue_free()
+		win.visible = true
+	modes_page = null
+
+## What the page shows now. A kind that is not running: its next start is this
+## event's start when it is the coming one, else one week after it (they alternate).
+func _modes_state() -> Dictionary:
+	var out := {"gold": _short(int(Data.S["gold"])), "gems": _short(Store.gems()), "arena": Meta.arena_open(),
+		"arena_note": "Clear stage %d\nto open" % (Meta.ARENA_UNLOCK - 1)}
+	var ev: Dictionary = Online.event
+	var now := Time.get_unix_time_from_system()
+	for kind in ["boss", "civ"]:
+		var e := {"open": false, "wait": "NEXT BATTLE SOON"}
+		if not ev.is_empty():
+			var mine: bool = String(ev.get("kind", "")) == kind
+			var live := bool(ev.get("active", false)) and float(ev.get("ends_at", 0)) / 1000.0 > now
+			if mine and live:
+				e["open"] = true
+			else:
+				var at := float(ev.get("starts_at", 0)) / 1000.0 + (0.0 if mine else 7.0 * 86400.0)
+				if at > now:
+					e["wait"] = "NEXT BATTLE IN " + Online.fmt_left(int(at - now))
+		out[kind] = e
+	return out
+
+func _modes_pick(id: String) -> void:
+	if touch_scroll != null and touch_scroll.just_dragged():
+		return
+	UiCfg.click()
+	match id:
+		"back":
+			close_win()
+		"settings":
+			v_settings()
+		"gold", "gems":
+			_open_shop()
+		"map":
+			v_map()  # the world map: the player taps the current stage and starts it there (Yahya, Dec 26)
+		"arena":
+			if not Meta.arena_open():
+				toast("The Arena opens after stage %d." % (Meta.ARENA_UNLOCK - 1))
+				return
+			_arena_from_modes = true
+			v_arena()
+		"boss", "civ":
+			if not Meta.arena_open():
+				toast("Weekend events open after stage %d." % (Meta.ARENA_UNLOCK - 1))
+				return
+			if not bool(_modes_state()[id]["open"]):
+				toast(String(_modes_state()[id]["wait"]).capitalize() + ".")
+				return
+			_events_from = "modes"
+			v_events()
+
+func _civ_fight() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Online.civ_start(String(Data.S.get("civ", "")))
+
+## The server opened one battle: a champion of the rival civilization in the 3D arena,
+## a little stronger than the player.
+func _civ_go(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast(String({"closed": "The event is closed.", "no_tries": "No battles left today. Come back tomorrow.", "bad_civ": "Choose a civilization first."}.get(String(d.get("why", "")), "Can't start the battle.")))
+		Online.event_ask()
+		return
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Sfx.play("war_drums")
+	var pair := _b3d_pair()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = pair[1]
+	b3d.linked = true
+	b3d.foe_hp_k = 1.25
+	b3d.foe_pow = 1.15
+	b3d.foe_label = ("%s Champion" % String(_civ_def(String(d.get("foe", ""))).get("n", "Rival"))).to_upper()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	_boss_sent = false
+	b3d.finished.connect(func(won: bool):
+		_boss_sent = true
+		Online.civ_end(won)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		# leaving early is a defeat (the battle is already spent)
+		if not _boss_sent:
+			_boss_sent = true
+			Online.civ_end(false)
+		b3d = null
+		set_view("lobby")
+		v_events())
+	add_child(b3d)
+
+func _civ_done(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("The battle was not counted.")
+	else:
+		if bool(d.get("won", false)):
+			Sfx.play("loot")
+		toast("%s +%d for your civilization." % ["Victory!" if bool(d.get("won", false)) else "Defeat.", int(d.get("pts", 0))], 3.5)
+	_arena_redraw()
+
+func _event_about(kind: String) -> String:
+	if kind == "boss":
+		return "One giant, one health bar shared by every player. Each fight lasts 60 seconds and all your damage counts. Three fights a day."
+	return "Every civilization fights for its banner: each win scores for your side."
+
+func _event_reward_text(rw: Dictionary) -> String:
+	var t := Online.reward_text(rw)
+	var n := (rw.get("stickers", []) as Array).size()
+	if n > 0:
+		t += ("" if t == "" else ", ") + ("a rare Arena sticker" if n == 1 else "%d rare Arena stickers" % n)
+	return t
+
+func _boss_fight() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Online.boss_start()
+
+## The server opened one fight (or said why not): the 3D arena with the giant.
+func _boss_go(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast(String({"closed": "The event is closed.", "dead": "The boss has already fallen.", "no_tries": "No fights left today. Come back tomorrow."}.get(String(d.get("why", "")), "Can't start the fight.")))
+		Online.event_ask()
+		return
+	if b3d != null and is_instance_valid(b3d):
+		return
+	Sfx.play("war_drums")
+	var pair := _b3d_pair()
+	var st := Data.stats()
+	var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = pair[0]
+	b3d.foe_id = BOSS_MODEL if Char3D.BUILTIN.has(BOSS_MODEL) else pair[1]
+	b3d.linked = true
+	b3d.boss = true
+	b3d.boss_max = float(d.get("max", 1))
+	b3d.boss_hp0 = float(d.get("hp", 1))
+	# a stronger account takes more off the shared bar with the same blow
+	b3d.boss_k = BOSS_DMG_K * clampf(float(st["atk"]) / maxf(1.0, float(pc["atk"])), 1.0, 6.0)
+	b3d.foe_pow = 1.6
+	b3d.foe_label = BOSS_NAME.to_upper()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	_boss_sent = false
+	b3d.finished.connect(_boss_finished)
+	b3d.closed.connect(func():
+		# leaving early still counts the damage dealt so far (the try is already spent)
+		if not _boss_sent and b3d != null and is_instance_valid(b3d):
+			_boss_sent = true
+			Online.boss_hit(b3d.boss_score())
+		b3d = null
+		set_view("lobby")
+		v_events())
+	add_child(b3d)
+
+var _boss_sent := false
+const BOSS_MODEL := "boss_viking"
+const BOSS_DMG_K := 4.0
+
+func _boss_finished(_won: bool) -> void:
+	if b3d == null or not is_instance_valid(b3d):
+		return
+	_boss_sent = true
+	Data.S["boss_best"] = maxi(int(Data.S.get("boss_best", 0)), int(b3d.boss_score()))  # shown on the profile
+	Online.boss_hit(b3d.boss_score())
+	Data.save_game()
+	b3d.close()
+
+func _boss_done(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("The fight was not counted.")
+	elif bool(d.get("killed", false)):
+		Sfx.play("loot")
+		toast("You struck the final blow! %d damage." % int(d.get("dmg", 0)), 4.0)
+	else:
+		toast("%d damage dealt to the boss." % int(d.get("dmg", 0)), 3.0)
+	_arena_redraw()
+
+func _event_claimed(d: Dictionary) -> void:
+	if not bool(d.get("ok", false)):
+		toast("No prize to claim.")
+		return
+	var rw: Dictionary = Online.EVENT_REWARDS.get(String(d.get("bracket", "")), {})
+	if not rw.is_empty():
+		Online.grant_reward(rw)
+		Sfx.play("prize")
+		Sfx.play("loot")
+		toast("Prize: %s" % _event_reward_text(rw), 4.0)
+	# a top-three finish is kept on the profile for good: "boss_1", "civ_2"...
+	var place := int(d.get("place", 0))
+	if place >= 1 and place <= 3:
+		var md: Dictionary = Data.S.get("medals", {})
+		var mk := "%s_%d" % ["civ" if String(d.get("kind", "boss")) == "civ" else "boss", place]
+		md[mk] = int(md.get(mk, 0)) + 1
+		Data.S["medals"] = md
+		Data.save_game()
+	Online.event_ask()
+	render_all()
 
 ## Yahya's Gemini Arena art (tools/cut_arena_art.py -> assets/art/arena/).
 const ARENA_ART_DIR := "res://assets/art/arena/"
@@ -9360,6 +10303,9 @@ var _flame_tex: AnimatedTexture
 ## heading when the shell does not apply (not in the lobby).
 func _arena_page(id: String, title: String) -> void:
 	var bg := ARENA_ART_DIR + ("competition_bg.jpg" if id == "competition" else "arena_bg.jpg")
+	# the Weekend Event page takes its own picture once Yahya's art is in
+	if id == "events" and ResourceLoader.exists(ARENA_ART_DIR + "events_bg.jpg"):
+		bg = ARENA_ART_DIR + "events_bg.jpg"
 	PageShell.open(self, id, title, bg)
 	if not page_on:
 		add(head(title))
@@ -9695,6 +10641,9 @@ func _arena_close() -> void:
 	if Online.invite != "":
 		Online.cancel_invite()
 	close_win()
+	if _arena_from_modes:
+		_arena_from_modes = false
+		v_modes()
 
 ## A match was found: build the other player's hero as the foe and fight.
 func _start_online(m: Dictionary) -> void:
@@ -9711,8 +10660,136 @@ func _start_online(m: Dictionary) -> void:
 		_resume_battle()
 	overlay.visible = false
 	panel = ""
+	if _b3d_on():
+		_start_online3d(m, foe)
+		return
 	battle.start(foe)
 	set_view("battle")
+
+## The online duel in the 3D arena (Dec 23). Each phone plays its own commander's 3D
+## model; the other player's commander comes with the match (a commander with no 3D
+## model yet is played by Attila for shooters, Saladin for the rest). Strengths are the
+## two heroes' real numbers measured against each other, as in the map duel.
+func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
+	var opp: Dictionary = foe["opp"]
+	var oh: Dictionary = opp.get("hero", {})
+	var theirs := String(c3.for_commander(String(oh.get("cmdr", ""))))
+	if theirs == "":
+		theirs = "attila" if String(foe["cls"]) == "shooters" else "saladin"
+	var st := Data.stats()
+	var fc: Dictionary = Data.CL[String(foe["cls"])]
+	var pc: Dictionary = Data.CL[String(Data.S["cls"])]
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = _b3d_pair()[0]
+	b3d.foe_id = theirs
+	b3d.linked = true
+	b3d.net = true
+	b3d.net_host = bool(m.get("host", false))
+	b3d.net_cls = [String(Data.S["cls"]), String(foe["cls"])]
+	b3d.foe_hp_k = clampf((float(foe["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.5, 2.0)
+	b3d.foe_pow = clampf((float(foe["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.5, 2.0)
+	b3d.foe_label = String(foe["name"])
+	b3d.hero_label = String(Data.S.get("name", ""))
+	b3d.hero_pas = Passives.battle()
+	b3d.stickers = _stickers()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(_b3d_online_finished.bind(foe))
+	add_child(b3d)
+	Sfx.music("duel")
+	b3d.closed.connect(func():
+		b3d = null
+		# leaving in the middle of the duel gives it to the other player
+		if Online.in_match:
+			Online.forfeit()
+		if panel != "result":
+			set_view(view))
+
+## The 3D online duel is over: the same pay-out, rank, mail and result page as before.
+func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
+	var S = Data.S
+	var wr := Data.wear(won, false)
+	Analytics.battle_end(0, won, true)
+	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
+	var waited := 0.0
+	while Online.last_end.is_empty() and waited < 6.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	var end: Dictionary = Online.last_end
+	var rk: Dictionary = end.get("rank", Online.rank)
+	var g := _arena_gold(won)
+	S["gold"] = int(S["gold"]) + g
+	if won:
+		Meta.track("arena")
+	var opp: Dictionary = foe.get("opp", {})
+	result = {"arena": true, "online": true, "win": won, "gold": g, "ranked": bool(end.get("ranked", true)),
+		"rank": {"tier": Online.tier_name(rk), "points": int(rk.get("points", 0)), "delta": int(rk.get("delta", 0)),
+			"season_pts": int((rk.get("season", {}) as Dictionary).get("pts", 0)), "season_delta": int(rk.get("season_delta", 0))},
+		"name": foe["name"], "opp": {"name": String(opp.get("name", foe["name"])), "cls": String(opp.get("cls", foe["cls"])), "lvl": int(opp.get("lvl", 1))},
+		"reason": String(end.get("reason", "")), "wear": wr, "ms": ms}
+	if won:
+		result["keys"] = Tavern.keys_from_arena()
+	Mail.arena_report(result)
+	Data.save_game()
+	var aj := "arena_win" if won else "arena_lose"
+	Sfx.jingle(aj if ResourceLoader.exists("res://assets/music/%s.ogg" % aj) else ("victory" if won else "defeat"))
+	panel = "result"
+	if b3d != null and is_instance_valid(b3d):
+		b3d.close()
+	render_all()
+	v_result()
+
+## dev: the 3D half of the two-copy Arena test (add --arena3d to the --arena-duel line).
+func _arena_duel_test3d(nm: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	print("ARENA3D %s go=%s host=%s hero=%s foe=%s" % [nm, b3d.net_go, b3d.net_host, b3d.char_id, b3d.foe_id])
+	await _shot("duel3d_%s_1" % nm, true)
+	b3d.net_auto = true
+	if "clocktest" in OS.get_cmdline_user_args():
+		# dev: nobody fights and the clock is short, so the round ends on time
+		b3d.net_auto = false
+		b3d.net_clock = 6.0
+	b3d.emote(0 if b3d.net_host else 1)
+	await get_tree().create_timer(1.2).timeout
+	print("ARENA3D %s said=%s heard=%s clock=%.0f" % [nm, b3d.emote_say[0], b3d.emote_say[1], b3d.net_clock])
+	b3d.hud.emote_open = true
+	b3d.hud.say_pick = 1
+	await get_tree().process_frame
+	await _shot("duel3d_%s_say" % nm, true)
+	b3d.hud.emote_open = false
+	b3d.hud.say_pick = -1
+	# the real gesture: hold the button, slide onto the fourth sticker, let go
+	await get_tree().create_timer(2.2).timeout
+	b3d.hud._down(9, b3d.hud._emote_btn().get_center())
+	b3d.hud._move(9, b3d.hud._emote_chip(3).get_center(), Vector2.ZERO)
+	b3d.hud._up(9)
+	print("ARENA3D %s slid=%s open=%s" % [nm, b3d.emote_say[0], b3d.hud.emote_open])
+	var shot2 := false
+	var shot3 := false
+	var w := 0
+	while panel != "result" and w < 40000:
+		await get_tree().process_frame
+		if b3d != null and is_instance_valid(b3d):
+			if not shot2 and b3d.hits >= 3:
+				shot2 = true
+				await _shot("duel3d_%s_2" % nm, true)
+			if not shot3 and b3d.net_round >= 2 and not b3d.net_decided:
+				shot3 = true
+				if "clocktest" in OS.get_cmdline_user_args():
+					b3d.net_clock = 6.0
+				print("ARENA3D %s round2 wins=%s hp=%.0f foe=%.0f clock=%.0f timed=%d" % [nm, str(b3d.net_wins), b3d.hero.hp, b3d.foe.hp, b3d.net_clock, b3d.net_time_sent])
+				await _shot("duel3d_%s_3" % nm, true)
+		w += 1
+	print("ARENA3D %s done win=%s reason=%s rounds=%s gold=%s" % [nm, result.get("win"), str(result.get("reason")), str((result.get("ms", {}) as Dictionary).get("rounds")), str(result.get("gold"))])
+	await get_tree().create_timer(1.0).timeout
+	await _shot("duel3d_%s_4" % nm, true)
+	get_tree().quit()
 
 ## The gold an online duel gives (gold comes from battle wins, Yahya).
 func _arena_gold(won: bool) -> int:
@@ -9869,7 +10946,28 @@ func _on_finished(won: bool) -> void:
 		render_all()
 		v_result()
 		return
+	var loot := _map_result(won, n, wr, lv0)
 	if won:
+		battle.show_beams(loot)
+		await get_tree().create_timer(1.6).timeout
+		# a story stage's ending (boss stages) plays before the rewards
+		if StoryScene.wants(n, "win"):
+			var ws := StoryScene.make(self, n, "win")
+			add_child(ws)
+			await ws.done
+	Data.save_game()
+	render_all()
+	v_result()
+
+## The pay-out of a map duel, 2D or 3D: fills `result`, moves the stage on, and returns
+## the spoils to choose from (empty after a defeat).
+func _map_result(won: bool, n: int, wr, lv0: int) -> Array:
+	var S = Data.S
+	if not won:
+		result = {"win": false, "n": n, "wear": wr}
+		Sfx.jingle("defeat")
+		return []
+	if true:
 		var s := Data.stats()
 		var boss := n % 5 == 0
 		var gold := int(round((15 + n * 6) * (2.0 if boss else 1.0) * (1.0 + s["gold"] / 100.0)))
@@ -9918,19 +11016,8 @@ func _on_finished(won: bool) -> void:
 			result["event_gems"] = sh
 		Sfx.jingle("victory")
 		Data.save_game()
-		battle.show_beams(loot)
-		await get_tree().create_timer(1.6).timeout
-		# a story stage's ending (boss stages) plays before the rewards
-		if StoryScene.wants(n, "win"):
-			var ws := StoryScene.make(self, n, "win")
-			add_child(ws)
-			await ws.done
-	else:
-		result = {"win": false, "n": n, "wear": wr}
-		Sfx.jingle("defeat")
-	Data.save_game()
-	render_all()
-	v_result()
+		return loot
+	return []
 
 func v_result() -> void:
 	panel = "result"
@@ -9984,6 +11071,9 @@ func _v_arena_win(r: Dictionary) -> void:
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
+		pg.cmdr3d = String(Data.S.get("cmdr", ""))
+		if pg.cmdr3d == "" or load("res://scripts/b3d/char3d.gd").for_commander(pg.cmdr3d) == "":
+			pg.cmdr3d = "foe_" + String(_b3d_pair()[0])
 	# Rematch: the same champion again (online: the same player, see the Arena PvP thread)
 	pg.can_rematch = bool(r.get("online", false)) and Online.status == "online" and String(r.get("reason", "ko")) in ["ko", "time"]
 	pg.rematch.connect(func(): _arena_win_off(); _arena_rematch(String(r.get("name", ""))))
@@ -10011,10 +11101,10 @@ func _v_defeat(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/defeat_page.gd").new()
-	pg.foe_name = String(battle.e.get("name", "The foe"))
+	pg.foe_name = String(r.get("foe_name", battle.e.get("name", "The foe")))
 	pg.note = _wear_text(r)
 	pg.tip = Data.pick(["Guard when the foe readies a Heavy Blow or a skill.", "The Blacksmith adds 12% to an item per forge level.", "Carry potions: the Merchant sells them in the lobby.", "Save 4 energy for your skill and use it when the foe guards."])
-	pg.can_revive = not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
+	pg.can_revive = not r.get("b3d", false) and not battle.revived and int(battle.e.get("arena", 0)) == 0 and Ads.ready_to_show()
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	pg.revive.connect(func(): _arena_win_off(); _ad_revive())
 	pg.retry.connect(func(): _arena_win_off(); start_battle())
@@ -10029,7 +11119,8 @@ func _v_victory(r: Dictionary) -> void:
 	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var w := minf(vw() - 24.0, 400.0)
 	var hdr := Control.new()
-	hdr.custom_minimum_size = Vector2(0, minf(w, vh() * 0.55 if land() else w) * 432.0 / 1056.0 + 26.0)
+	# Yahya (Dec 19): in landscape the whole page fits one screen, no scrolling
+	hdr.custom_minimum_size = Vector2(0, minf(w, vh() * 0.44 if land() else w) * 432.0 / 1056.0 + (14.0 if land() else 26.0))
 	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rays: Control = load("res://scripts/victory_fx.gd").new()
 	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -10071,7 +11162,7 @@ func _v_victory(r: Dictionary) -> void:
 	# the weapons and gear won come out of the chest too, one slot each
 	var loot: Array = Data.S["loot"] if Data.S["loot"] != null else []
 	var shown := mini(loot.size(), 3)
-	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 110.0)
+	var sz := clampf((w - 50.0 - 8.0 * (2 + shown)) / float(2 + shown), 56.0, 64.0 if land() else 110.0)
 	slots.add_theme_constant_override("separation", 10 if shown == 0 else 6)
 	slots.add_child(_vic_slot("coins", "+%d" % int(r["gold"]), Color("#ffd23f"), sz))
 	slots.add_child(_vic_slot("gem", "+%d XP" % int(r["xp"]), Color("#7dd3fc"), sz))
@@ -10080,7 +11171,7 @@ func _v_victory(r: Dictionary) -> void:
 		slots.add_child(_vic_item_slot(loot[i], sz, more))
 	# the rewards come out of a chest (played once per result; rebuilds skip it)
 	var rc: Control = load("res://scripts/reward_chest.gd").new()
-	rc.custom_minimum_size = Vector2(0, clampf(w * 0.3, 90.0, 124.0))
+	rc.custom_minimum_size = Vector2(0, 78.0 if land() else clampf(w * 0.3, 90.0, 124.0))
 	for i in slots.get_child_count():
 		var sv := slots.get_child(i)
 		var sl := sv.get_child(1) as Label
@@ -10104,35 +11195,60 @@ func _v_victory(r: Dictionary) -> void:
 	pm.add_theme_constant_override("margin_left", 10)
 	pm.add_theme_constant_override("margin_right", 10)
 	pm.add_child(pc)
-	add(pm)
-	# buttons
+	# buttons: in landscape they stand beside the rewards (Yahya, Dec 19: the
+	# player must not scroll down to reach them); upright they go underneath
 	var bv := VBoxContainer.new()
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.add_theme_constant_override("separation", 12)
-	var bw := minf(w - 60.0, 300.0)
+	bv.add_theme_constant_override("separation", 10 if land() else 12)
+	var bw := 200.0 if land() else minf(w - 60.0, 300.0)
+	var bh := 48.0 if land() else 54.0
 	if Data.S["loot"] == null:
 		var vb := _rfx(btn("To the village", to_village), "main")
-		vb.custom_minimum_size = Vector2(bw, 54)
+		vb.custom_minimum_size = Vector2(bw, bh)
 		bv.add_child(vb)
 		var nb := _rfx(btn("Next stage", start_battle, "grn"), "main")
 		nb.icon = tex("res://assets/icons/sword_0.png")
-		nb.add_theme_constant_override("icon_max_width", 26)
-		nb.custom_minimum_size = Vector2(bw * 0.8, 48)
+		nb.add_theme_constant_override("icon_max_width", 22 if land() else 26)
+		nb.custom_minimum_size = Vector2(bw * (1.0 if land() else 0.8), bh - 6.0)
 		bv.add_child(nb)
 	else:
 		var ob := _rfx(btn("Open the chest", func(): vic_spoils = true; v_result(), "grn"), "ad")
-		ob.custom_minimum_size = Vector2(bw, 54)
+		ob.custom_minimum_size = Vector2(bw, bh)
 		bv.add_child(ob)
 		var g := 0
 		for it in Data.S["loot"]:
 			g += Data.sell_val(it)
 		var sk := _skip_btn(g)
-		sk.custom_minimum_size = Vector2(bw * 0.9, 44)
+		sk.custom_minimum_size = Vector2(bw * (1.0 if land() else 0.9), bh - 10.0)
 		bv.add_child(sk)
 	for b in bv.get_children():
 		(b as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		(b as Button).add_theme_font_size_override("font_size", 22 if (b as Control).custom_minimum_size.y >= 50 else (18 if (b as Button).text.length() <= 16 else 16))
-	add(bv)
+		var big := (b as Control).custom_minimum_size.y >= bh
+		_fit_btn_text(b as Button, (b as Control).custom_minimum_size.x, 20 if big else 17)
+	if land():
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
+		pm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(pm)
+		row.add_child(bv)
+		add(row)
+	else:
+		add(pm)
+		add(bv)
+
+## Yahya (Dec 19): a button's word sits inside its plate, clear of the jewelled
+## ends; a long word gets a smaller font instead of running over the frame.
+func _fit_btn_text(b: Button, width: float, max_fs: int) -> void:
+	var f: Font = b.get_theme_font("font")
+	var inner := width * 0.66
+	if b.icon != null:
+		inner -= float(b.get_theme_constant("icon_max_width") + 6)
+	var fs := max_fs
+	while f != null and fs > 10 and f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner:
+		fs -= 1
+	b.add_theme_font_size_override("font_size", fs)
+	b.set_meta("hs", true)   # the size is final: _scale_head_font must not grow it past the plate
 
 func _vic_slot(name: String, txt: String, col: Color, sz: float) -> Control:
 	var v := VBoxContainer.new()
@@ -10294,17 +11410,28 @@ func _v_spoils() -> void:
 	for it in Data.S["loot"]:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(tip_card(it, Data.S["eq"].get(it["slot"])))
-		var br := row()
+		# every card as tall as the tallest, so the three button rows line up (Yahya, Dec 19)
+		var card := tip_card(it, Data.S["eq"].get(it["slot"]))
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		col.add_child(card)
+		# Equip and Keep side by side, the same size, centred under their card
+		var br := HBoxContainer.new()
+		br.alignment = BoxContainer.ALIGNMENT_CENTER
+		br.add_theme_constant_override("separation", 10)
 		var id := str(it["id"])
 		var can := Data.can_equip(it)
 		var eb := btn("Equip" if can else "Needs level %d" % Data.req_lvl(it), func(): _take_loot(id, true), "grn", not can)
 		if int(it["rar"]) >= 3:
 			ButtonFx.style(eb, "stars", "rainbow")
 		elif can:
-			_rfx(eb, "main")
-		br.add_child(eb)
-		br.add_child(_rfx(btn("Keep", func(): _take_loot(id, false), "alt", full), "alt"))
+			eb.set_meta("fx", RESULT_FX["main"][0])
+		var kb := btn("Keep", func(): _take_loot(id, false), "alt", full)
+		# press effects only: the slide-in entrances moved the buttons out of their row
+		kb.set_meta("fx", RESULT_FX["alt"][0])
+		for bb in [eb, kb]:
+			bb.custom_minimum_size = Vector2(maxf(132.0, bb.custom_minimum_size.x), maxf(48.0, bb.custom_minimum_size.y))
+			bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			br.add_child(bb)
 		col.add_child(br)
 		grid.add_child(col)
 	add(grid)
@@ -10576,8 +11703,9 @@ func _result_frames() -> void:
 			Data.S["loot"] = null
 			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 0}
 		else:
-			Data.S["loot"] = [Data.mk_item("weapon", 1, 3, Data.S["cls"]), Data.mk_item("helm", 1, 1, Data.S["cls"])]
-			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1}
+			# the fullest page: three items, materials and a rune (Yahya's Dec 19 shot)
+			Data.S["loot"] = [Data.mk_item("weapon", 1, 3, Data.S["cls"]), Data.mk_item("helm", 1, 1, Data.S["cls"]), Data.mk_item("armor", 1, 2, Data.S["cls"])]
+			result = {"win": true, "n": int(Data.S["stage"]), "gold": 40, "xp": 12, "lv": 1, "mats": {"stone": 1}, "gem": "topaz:0"}
 		close_win()
 		v_result()
 		for i in 48:
@@ -10967,6 +12095,9 @@ func _arena_duel_test() -> void:
 	print("ARENA_DUEL %s matched=%s vs %s host=%s" % [nm, Online.in_match, String((Online.cur_match.get("opp", {}) as Dictionary).get("name", "")), Online.cur_match.get("host", false)])
 	if not Online.in_match:
 		get_tree().quit(1)
+		return
+	if _b3d_on():
+		await _arena_duel_test3d(nm)
 		return
 	Engine.time_scale = 2.0
 	battle.ts_base = 2.0
@@ -11654,6 +12785,199 @@ func _tavern_test(shots: bool) -> void:
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
 ## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
+## Dev: -- --b3d-entry : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
+func _b3d_entry_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	await get_tree().create_timer(0.6).timeout
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	# two moves on the battle buttons, as a player with a starred commander has
+	Data.S["cls"] = "infantry"
+	_test_open_moves()
+	Moves._store(["crescent_tide", "heaven_splitter"] if "moves2" in OS.get_cmdline_user_args() else ["rising_fang", "riptide_spin"])
+	start_battle()
+	await get_tree().create_timer(2.5).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
+	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
+	print("B3D ENTRY moves=", b3d.moves.map(func(m): return "%s fx=%s cost=%d x%d*%.2f" % [m["id"], m["fx"], int(m["cost"]), int(m["hits"]), float(m["mult"])]))
+	# an equipped move: enough energy, next to the foe, and its hits land
+	if b3d.moves.size() > 0:
+		b3d.ai_off = true
+		for a in b3d.arrows:
+			a["node"].queue_free()
+		b3d.arrows.clear()
+		await get_tree().create_timer(1.0).timeout
+		b3d.hero.energy = 100.0
+		var fh: float = b3d.foe.hp
+		b3d.foe.holder.position = b3d.hero.holder.position + b3d.hero.forward() * 2.6
+		b3d.act("m0")
+		await get_tree().create_timer(0.9).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_move.png")
+		await get_tree().create_timer(3.0).timeout
+		print("B3D ENTRY move0 foe lost=", snappedf(fh - b3d.foe.hp, 0.1), " energy=", b3d.hero.energy)
+		if b3d.moves.size() > 1:
+			b3d.hero.energy = 100.0
+			fh = b3d.foe.hp
+			b3d.foe.holder.position = b3d.hero.holder.position + b3d.hero.forward() * 2.6
+			b3d.act("m1")
+			await get_tree().create_timer(1.0).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_move2.png")
+			await get_tree().create_timer(3.0).timeout
+			print("B3D ENTRY move1 foe lost=", snappedf(fh - b3d.foe.hp, 0.1), " energy=", b3d.hero.energy)
+
+	# the potion: hurt the hero, drink, one flask less in the save
+	b3d.ai_off = true
+	b3d.hero.hp = 60.0
+	b3d.drink()
+	await get_tree().create_timer(0.4).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_potion.png")
+	print("B3D ENTRY potion hp=", b3d.hero.hp, " left=", b3d.potions, " save=", Data.S["potions"])
+	# a win: the stage moves on, gold and XP arrive, the victory page opens over the lobby
+	var g0 := int(Data.S["gold"])
+	var s0 := int(Data.S["stage"])
+	b3d.foe.take(9999.0, b3d.hero)
+	await get_tree().create_timer(5.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_victory.png")
+	print("B3D ENTRY won closed=", b3d == null, " panel=", panel, " stage=", s0, "->", Data.S["stage"], " gold+=", int(Data.S["gold"]) - g0, " result=", result.get("win"), " loot=", Data.S["loot"] != null)
+	# a defeat on the next stage: the defeat page, the stage stays
+	Data.S["loot"] = null
+	_arena_win_off()
+	start_battle()
+	await get_tree().create_timer(2.0).timeout
+	var s1 := int(Data.S["stage"])
+	b3d.ai_off = true
+	b3d.hero.take(9999.0, b3d.foe)
+	await get_tree().create_timer(5.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_defeat.png")
+	print("B3D ENTRY lost closed=", b3d == null, " panel=", panel, " stage=", s1, "->", Data.S["stage"], " result=", result.get("win"))
+	get_tree().quit()
+
+## Dev: -- --c3d-shots [cmdr=foe_saladin] : the 3D commander on the lobby, the Skills
+## page and beside the skill tree (user://shots/c3d_<cmdr>_*.png).
+func _c3d_shots() -> void:
+	var who := "foe_saladin"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("cmdr="):
+			who = a.get_slice("=", 1)
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	Data.S["cmdr"] = who
+	if RigTweaks.T.has(who) and RigTweaks.T[who].has("_game"):
+		Data.S["civ"] = String(RigTweaks.T[who]["_game"].get("civ", Data.S.get("civ", "arabia")))
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	render_lobby()
+	await get_tree().create_timer(1.2).timeout
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_lobby.png" % who)
+	print("C3D lobby 3d=", lobby_stage != null and String(lobby_stage.id3d))
+	# "turns": his standing moves take turns on the page (a short turn for the test)
+	if "turns" in OS.get_cmdline_user_args() and lobby_stage != null:
+		lobby_stage.turn_every = 2.0
+		print("C3D stands=", lobby_stage.stands)
+		for i in lobby_stage.stands.size():
+			await get_tree().create_timer(2.6).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_turn%d.png" % [who, i])
+			print("C3D turn ", i, " now=", lobby_stage.stands[lobby_stage.stand_i])
+	v_commanders()
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_skills.png" % who)
+	if is_instance_valid(cmdr_screen):
+		cmdr_screen._talents(cmdr_screen.sel)
+		await get_tree().create_timer(1.2).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://shots/c3d_%s_tree.png" % who)
+	get_tree().quit()
+
+## Dev: the Weekend Event page against a local arena server, one boss fight, the page
+## again (godot -- --event-test, with CROWN96_ARENA_URL and CROWN96_ARENA_UID set).
+func _event_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Yahya"
+	draft_look = {}
+	_start_game()
+	Data.no_save = true
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.8).timeout
+	close_win()
+	v_events()
+	await get_tree().create_timer(4.0).timeout
+	v_events()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("event_page_0", true)
+	if String(Online.event.get("kind", "")) == "civ":
+		Data.S["civ"] = "arabia"
+		_civ_fight()
+		await get_tree().create_timer(3.0).timeout
+		if b3d == null:
+			print("EVENT TEST no civ battle")
+			get_tree().quit()
+			return
+		var lab: String = b3d.foe_label
+		b3d.foe.hp = 1.0
+		b3d.hero.holder.position = Vector3(0, 0, 1.6)
+		b3d.foe.holder.position = Vector3(0, 0, -1.6)
+		b3d.ai_off = true
+		for i in 3:
+			b3d.act("strike")
+			await get_tree().create_timer(0.9).timeout
+		await get_tree().create_timer(9.0).timeout
+		v_events()
+		await get_tree().create_timer(0.6).timeout
+		await _shot("event_civ_page", true)
+		print("EVENT TEST civ foe=%s b3d_open=%s me=%s first=%s" % [lab, str(b3d != null), str(Online.event.get("me", {})), str((Online.event.get("civs", [{}]) as Array)[0])])
+		get_tree().quit()
+		return
+	_boss_fight()
+	await get_tree().create_timer(3.0).timeout
+	if b3d == null:
+		print("EVENT TEST no fight")
+		get_tree().quit()
+		return
+	b3d.hero.holder.position = Vector3(0, 0, 1.6)
+	b3d.foe.holder.position = Vector3(0, 0, -1.6)
+	b3d.ai_off = true
+	for i in 5:
+		b3d.act("strike")
+		await get_tree().create_timer(0.9).timeout
+	await _shot("event_fight", true)
+	var sc: int = b3d.boss_score()
+	b3d.boss_clock = 0.3
+	await get_tree().create_timer(5.0).timeout
+	await _shot("event_page_1", true)
+	var ev: Dictionary = Online.event
+	print("EVENT TEST score=%d b3d_open=%s panel=%s me=%s boss=%s" % [sc, str(b3d != null), panel, str(ev.get("me", {})), str(ev.get("boss", {}))])
+	get_tree().quit()
+
 func _ui_try(args: PackedStringArray) -> void:
 	await get_tree().create_timer(0.3).timeout
 	if Data.S == null:
@@ -11673,6 +12997,22 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+			render_all()
+		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
+		if String(a) == "weekend_demo":
+			Online.event = {"kind": "boss", "active": true, "starts_at": (Time.get_unix_time_from_system() - 82800.0) * 1000.0, "ends_at": (Time.get_unix_time_from_system() + 90000.0) * 1000.0, "me": {"tries": 3, "of": 3}}
+			render_all()
+		# pretend medals, for the profile picture: -- --ui-try best=5 medals_demo page=v_hero shot
+		if String(a) == "medals_demo":
+			Data.S["medals"] = {"boss_1": 1, "boss_3": 2, "civ_2": 1}
+			Data.S["boss_best"] = 6840
+			Data.S["arena_seen"] = {"w": 23, "tier": "Gold II", "tier_idx": 2}
+		# no event running, for the chained cards: -- --ui-try best=5 event_off_demo page=v_modes shot
+		if String(a) == "event_off_demo":
+			Online.event = {"kind": "boss", "active": false, "starts_at": (Time.get_unix_time_from_system() + 51900.0) * 1000.0}
+		# stages cleared, to open the Arena and Weekend buttons: -- --ui-try best=40 shot
+		if String(a).begins_with("best="):
+			Data.S["best"] = int(String(a).substr(5))
 			render_all()
 	if "off" in args:
 		# test the switches turned off (-- --ui-try settings off shot)
@@ -11734,6 +13074,11 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# tap a card of the battle-mode page: -- --ui-try best=5 page=v_modes pick=arena shot
+	for a in args:
+		if String(a).begins_with("pick=") and is_instance_valid(modes_page):
+			_modes_pick(String(a).substr(5))
+			await get_tree().create_timer(1.5).timeout
 	if "shot" in args:
 		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
 		get_tree().quit()
