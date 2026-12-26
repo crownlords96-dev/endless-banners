@@ -137,7 +137,7 @@ func _setup_endpoints() -> void:
 # ---------------------------------------------------------------- state
 func _load() -> void:
 	st = {"uid": "", "token": "", "refresh": "", "exp": 0, "blocked": [], "reported": [], "rules_ok": false,
-		"last_read": {}, "mock": {}, "next_id": 1, "local_id": ""}
+		"last_read": {}, "mock": {}, "next_id": 1, "local_id": "", "email": ""}
 	if FileAccess.file_exists(STATE_PATH):
 		var f := FileAccess.open(STATE_PATH, FileAccess.READ)
 		if f:
@@ -698,6 +698,77 @@ func _refresh() -> void:
 			else:
 				st["refresh"] = ""
 				_signup())
+
+# ---------------------------------------------------------------- Crown 96 account
+## The Crown 96 account is a Firebase email + password account, the same one the
+## website uses. Creating one from a phone that already plays keeps the same player
+## id (the nameless account is turned into the email account), so nothing is lost.
+## Every call answers cb(error): "" when it worked, else a line for the player.
+const ACCOUNT_ERR := {
+	"EMAIL_EXISTS": "This email already has an account. Press SIGN IN.",
+	"EMAIL_NOT_FOUND": "Wrong email or password.",
+	"INVALID_PASSWORD": "Wrong email or password.",
+	"INVALID_LOGIN_CREDENTIALS": "Wrong email or password.",
+	"INVALID_EMAIL": "This email address does not look right.",
+	"WEAK_PASSWORD": "The password needs 6 letters or more.",
+	"USER_DISABLED": "This account is closed.",
+	"TOO_MANY_ATTEMPTS_TRY_LATER": "Too many tries. Wait a little and try again.",
+	"OPERATION_NOT_ALLOWED": "Crown 96 accounts are not open yet.",
+	"CREDENTIAL_TOO_OLD_LOGIN_AGAIN": "Please try again.",
+	"TOKEN_EXPIRED": "Please try again.",
+}
+
+func account_email() -> String:
+	return String(st.get("email", ""))
+
+func signed_in() -> bool:
+	return account_email() != ""
+
+func _account_err(code: int, data) -> String:
+	if code == 0:
+		return "No connection. Check the internet and try again."
+	var msg := ""
+	if typeof(data) == TYPE_DICTIONARY and typeof(data.get("error")) == TYPE_DICTIONARY:
+		msg = String(data["error"].get("message", ""))
+	var key := msg.get_slice(" ", 0).get_slice(":", 0).strip_edges()
+	return String(ACCOUNT_ERR.get(key, "Could not sign in (%s)." % (key if key != "" else str(code))))
+
+func _account_call(what: String, body: Dictionary, email: String, cb: Callable) -> void:
+	if not online_mode():
+		# no server in tests: pretend it worked
+		if what != "sendOobCode":
+			st["email"] = email
+			_save()
+			changed.emit("account")
+		cb.call("")
+		return
+	var url := _auth_host + "/v1/accounts:" + what + "?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]), JSON.stringify(body), func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_DICTIONARY:
+			cb.call(_account_err(code, data))
+			return
+		if what != "sendOobCode":
+			st["email"] = email
+			if data.has("idToken"):
+				status = "connecting"
+				_on_token(String(data["idToken"]), String(data.get("refreshToken", st["refresh"])), float(data.get("expiresIn", "3600")), String(data.get("localId", st["uid"])))
+			else:
+				_save()
+			changed.emit("account")
+		cb.call(""))
+
+func account_register(email: String, pw: String, cb: Callable) -> void:
+	if online_mode() and String(st["token"]) != "" and not signed_in():
+		# turn this phone's nameless account into the email account
+		_account_call("update", {"idToken": st["token"], "email": email, "password": pw, "returnSecureToken": true}, email, cb)
+	else:
+		_account_call("signUp", {"email": email, "password": pw, "returnSecureToken": true}, email, cb)
+
+func account_login(email: String, pw: String, cb: Callable) -> void:
+	_account_call("signInWithPassword", {"email": email, "password": pw, "returnSecureToken": true}, email, cb)
+
+func account_reset(email: String, cb: Callable) -> void:
+	_account_call("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email}, email, cb)
 
 func _auth_failed() -> void:
 	status = "error"

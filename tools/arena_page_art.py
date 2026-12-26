@@ -127,4 +127,5 @@ def main():
         sq.save(os.path.join(out, "rank_%s.png" % nm))
     print("ranks", runs)
 
-main()
+if __name__ == "__main__":
+    main()

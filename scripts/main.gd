@@ -2186,6 +2186,7 @@ func begin_win(wide := false) -> void:
 	_modes_off()
 	_arena_off()
 	_hero_off()
+	_login_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2427,6 +2428,7 @@ func close_win() -> void:
 	_modes_off()
 	_arena_off()
 	_hero_off()
+	_login_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -4563,6 +4565,68 @@ func v_hero() -> void:
 	pg.pick.connect(_hero_pick)
 	overlay.add_child(pg)
 	hero_pg = pg
+
+## The sign-in screen (Yahya, Dec 26): Google, Apple or a Crown 96 account. For now
+## it opens only from the dev switch (-- --ui-try page=v_login) and is not yet put in
+## front of the game: that comes when Google and Apple can answer.
+const LOGIN_TERMS := "https://crownbot.app/terms.html"
+const LOGIN_PRIVACY := "https://crownbot.app/privacy.html"
+var login_pg: Control = null
+
+func v_login() -> void:
+	if is_instance_valid(login_pg):
+		return
+	panel = "login"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/login_page.gd").new()
+	pg.version = "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0"))
+	pg.apple_first = OS.get_name() == "iOS"
+	pg.pick.connect(_login_pick)
+	pg.account.connect(_login_account)
+	overlay.add_child(pg)
+	login_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _login_off() -> void:
+	if is_instance_valid(login_pg):
+		login_pg.queue_free()
+		win.visible = true
+	login_pg = null
+
+func _login_pick(id: String) -> void:
+	match id:
+		"terms":
+			OS.shell_open(LOGIN_TERMS)
+		"privacy":
+			OS.shell_open(LOGIN_PRIVACY)
+		"google":
+			login_pg.note("Google sign-in opens soon. Use a Crown 96 account for now.")
+		"apple":
+			login_pg.note("Apple sign-in opens soon. Use a Crown 96 account for now.")
+
+func _login_account(what: String, email: String, pw: String) -> void:
+	var done := func(err: String):
+		if not is_instance_valid(login_pg):
+			return
+		if err != "":
+			login_pg.note(err)
+		elif what == "reset":
+			login_pg.note("We sent a letter to your email to pick a new password.", true)
+		else:
+			login_pg.note("Welcome!", true)
+			await get_tree().create_timer(0.6).timeout
+			if is_instance_valid(login_pg):
+				close_win()
+	match what:
+		"register":
+			Social.account_register(email, pw, done)
+		"reset":
+			Social.account_reset(email, done)
+		_:
+			Social.account_login(email, pw, done)
 
 func _hero_off() -> void:
 	if is_instance_valid(hero_pg):
@@ -13288,6 +13352,16 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# the sign-in screen's account form: -- --ui-try page=v_login login=email|try shot
+	for a in args:
+		if String(a).begins_with("login=") and is_instance_valid(login_pg):
+			login_pg.press("crown")
+			await get_tree().create_timer(0.4).timeout
+			if String(a) == "login=try":
+				login_pg.fill("tester@example.com", "secret12")
+				login_pg.press("register")
+				await get_tree().create_timer(0.3).timeout
+				print("LOGIN signed_in=%s email=%s" % [Social.signed_in(), Social.account_email()])
 	# tap a card of the battle-mode page: -- --ui-try best=5 page=v_modes pick=arena shot
 	for a in args:
 		if String(a).begins_with("pick=") and is_instance_valid(modes_page):
