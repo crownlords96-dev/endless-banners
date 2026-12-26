@@ -60,7 +60,8 @@ const REWARDS := {
 ## Weekend event prizes by bracket (the server names the bracket; draft amounts).
 ## "stickers" = Arena stickers only events give (battle3d sticker keys).
 const EVENT_REWARDS := {
-	"top": {"n": "Top 10 damage", "gems": 50, "gold": 5000, "keys": {"gold": 2}, "stickers": ["saladin/shock"]},
+	"top": {"n": "Top 10 damage", "gems": 50, "gold": 5000, "keys": {"gold": 2},
+		"items": {"head": 10, "xp_l": 3}, "stickers": ["saladin/shock"]},
 	"kill": {"n": "Boss defeated", "gold": 2000, "keys": {"silver": 1}},
 	"tried": {"n": "Took part", "gold": 300},
 	"civ_win": {"n": "Winning civilization", "gems": 50, "gold": 5000, "keys": {"gold": 2}, "stickers": ["saladin/dizzy"]},
@@ -354,7 +355,7 @@ func event_ask() -> void:
 	send({"t": "event"})
 
 func boss_start() -> void:
-	send({"t": "boss_start"})
+	send({"t": "boss_start", "civ": String(Data.S.get("civ", ""))})
 
 func boss_hit(dmg: int) -> void:
 	send({"t": "boss_hit", "dmg": maxi(0, dmg)})

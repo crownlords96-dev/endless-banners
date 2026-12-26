@@ -36,6 +36,7 @@ const LOBBY_MENU := [
 	["res://assets/art/tavern/chest_gold.png", "Tavern", "v_tavern"],
 	["res://assets/icons/map.png", "Map", "v_map"],
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
+	["res://assets/art/arena/icon_event.png", "Weekend", "v_weekend"],
 	["res://assets/icons/event.png", "Event", "v_quests"],
 	["res://assets/icons/store.png", "Store", "_open_treasury"],
 	["res://assets/icons/style.png", "Style", "v_wardrobe"],
@@ -141,7 +142,7 @@ const ART_TEXT_R := 0.18
 const ART_PLATE := {"Hero": [0.34, 0.18], "Smith": [0.27, 0.08], "Shop": [0.28, 0.04, 0.3],
 	"Skills": [0.33, 0.07, 0.15], "Armory": [0.42, 0.11], "Daily": [0.37, 0.09], "Map": [0.31, 0.04, 0.06],
 	"Arena": [0.36, 0.1], "Event": [0.41, 0.14, 0.0, 0.09], "Store": [0.31, 0.06, 0.15],
-	"Tavern": [0.24, 0.085, 0.23], "Style": [0.6, 0.04]}
+	"Tavern": [0.24, 0.085, 0.23], "Style": [0.6, 0.04], "Weekend": [0.31, 0.05, 0.25, 0.28]}
 
 static func art(label: String) -> Texture2D:
 	return tex(ART_DIR + String(ART_NAME.get(label, label.to_lower())) + ".png")

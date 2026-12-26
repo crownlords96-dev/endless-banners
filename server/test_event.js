@@ -58,7 +58,7 @@ async function main() {
   // a hit with no fight started is refused
   assert.equal((await a.ask({ t: "boss_hit", dmg: 500 }, "boss_done")).ok, false);
   // Ali: three fights, each capped at 600; the third try is the day's last
-  let go = await a.ask({ t: "boss_start" }, "boss_go");
+  let go = await a.ask({ t: "boss_start", civ: "arabia" }, "boss_go");
   assert.equal(go.ok, true); assert.equal(go.secs, 60); assert.equal(go.tries, 2);
   let done = await a.ask({ t: "boss_hit", dmg: 9999 }, "boss_done");
   assert.equal(done.dmg, 600); assert.equal(done.info.boss.hp, 400); assert.equal(done.killed, false);
@@ -69,6 +69,7 @@ async function main() {
   done = await b.ask({ t: "boss_hit", dmg: 450 }, "boss_done");
   assert.equal(done.killed, true); assert.equal(done.info.boss.hp, 0);
   assert.equal(done.info.top[0].name, "Ali"); assert.equal(done.info.top[1].name, "Badr");
+  assert.equal(done.info.top[0].civ, "arabia"); assert.equal(done.info.top[1].civ, "");
   // nobody starts a fight with a dead boss
   assert.equal((await a.ask({ t: "boss_start" }, "boss_go")).why, "dead");
   // the prize: once each
