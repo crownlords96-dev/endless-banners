@@ -2184,6 +2184,7 @@ func begin_win(wide := false) -> void:
 	_map_screen_off()
 	_arena_win_off()
 	_modes_off()
+	_arena_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2423,6 +2424,7 @@ func close_win() -> void:
 		_view_music()
 	_map_screen_off()
 	_modes_off()
+	_arena_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -9715,7 +9717,96 @@ func _arena_failed(code: String) -> void:
 	toast(String(msg.get(code, "Arena error: " + code)))
 	_arena_redraw()
 
+var arena_pg: Control
+
+## The Arena page: Yahya's own design (scripts/arena_page.gd), one screen. The page
+## asks _arena_state for its words; v_arena on an open page only refreshes it.
 func v_arena() -> void:
+	_hook_online()
+	if Online.configured():
+		Online.connect_arena()
+	if is_instance_valid(arena_pg):
+		arena_pg.refresh()
+		return
+	panel = "arena"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/arena_page.gd").new()
+	pg.state_cb = _arena_state
+	pg.pick.connect(_arena_pick)
+	overlay.add_child(pg)
+	arena_pg = pg
+
+func _arena_off() -> void:
+	if is_instance_valid(arena_pg):
+		arena_pg.queue_free()
+		win.visible = true
+	arena_pg = null
+
+func _arena_state() -> Dictionary:
+	var rk: Dictionary = Online.rank
+	var online := Online.configured() and Online.status == "online"
+	var d := {"gold": _short(int(Data.S["gold"])), "gems": str(Store.gems()), "on": online,
+		"tier": Online.tier_name(rk) if online else "ARENA", "tier_idx": int(rk.get("tier_idx", 0)),
+		"line": "", "comp": "COMPETITION", "team_note": "FREE PLAY · VS COMPUTER"}
+	if not Online.configured():
+		d["sub1"] = "THE ONLINE ARENA OPENS SOON"
+		d["line"] = "Team battles are open"
+		return d
+	if not online:
+		d["sub1"] = "CAN'T REACH THE ARENA. TRYING AGAIN..." if Online.status == "error" else "CONNECTING TO THE ARENA..."
+		d["line"] = "The first visit can take up to a minute"
+		return d
+	d["line"] = "%d rank points · %d wins · %d losses" % [int(rk.get("points", 0)), int(rk.get("w", 0)), int(rk.get("l", 0))]
+	var se: Dictionary = rk.get("season", {})
+	var place := int(se.get("place", 0))
+	d["comp"] = "COMPETITION · %d points%s · ends in %s" % [int(se.get("pts", 0)), (" · #%d" % place) if place > 0 else "", Online.fmt_left(Online.season_left())]
+	if Online.searching:
+		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... %ds" % int(Time.get_ticks_msec() / 1000.0 - _search_t0)
+		d["btn1"] = "CANCEL"
+	elif Online.invite != "":
+		d["sub1"] = "YOUR CODE: %s · GIVE IT TO YOUR FRIEND" % Online.invite
+		d["btn1"] = "CANCEL"
+	return d
+
+func _arena_pick(id: String) -> void:
+	UiCfg.click()
+	match id:
+		"back":
+			_arena_close()
+		"gold", "gems":
+			_open_shop()
+		"fight1":
+			if not Online.configured():
+				toast("The online Arena opens soon.")
+			elif Online.status != "online":
+				toast("Connecting to the Arena...")
+			elif Online.searching:
+				_arena_cancel_search()
+			elif Online.invite != "":
+				_arena_cancel_invite()
+			else:
+				_arena_find()
+		"fight2":
+			_team_go(2)
+		"fight4":
+			_team_go(4)
+		"friend":
+			if Online.configured() and Online.status == "online":
+				v_arena_friend()
+			else:
+				toast("Connecting to the Arena...")
+		"comp":
+			if Online.configured() and Online.status == "online":
+				v_competition(false)
+			else:
+				toast("Connecting to the Arena...")
+		"event":
+			_events_from = "arena"
+			v_events()
+
+## The page before Yahya's design (kept for reference; no longer opened).
+func _v_arena_old() -> void:
 	_hook_online()
 	Online.connect_arena()
 	_arena_page("arena", "Arena")
