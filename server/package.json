@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node arena_server.js",
-    "test": "node test_arena.js && node test_event.js && node test_token.js"
+    "test": "node test_arena.js && node test_team.js && node test_event.js && node test_token.js"
   },
   "engines": {
     "node": ">=18"
