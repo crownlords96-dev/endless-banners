@@ -2,7 +2,7 @@
 
   python3 -I tools/arena_page_art.py SRC_DIR OUT_DIR
 
-SRC_DIR holds arena_bg.gif, arena_art_1v1.gif, arena_art_4v4.gif (640x360, 30 frames),
+SRC_DIR holds arena_bg.gif, arena_art_1v1.gif, arena_art_2v2.gif, arena_art_4v4.gif (640x360, 30 frames),
 arena_topbar.jpg, arena_card_big.jpg, arena_card_small.jpg, arena_btn_fight.jpg,
 arena_btn_wood.jpg, arena_comp_plate.jpg, arena_rank_plate.jpg, arena_ranks.jpg
 (flat magenta #FF00FF behind every cut-out). The moving pictures become one sheet
@@ -92,7 +92,7 @@ def sheet(src, out):
 def main():
     src, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for nm in ("bg", "art_1v1", "art_4v4"):
+    for nm in ("bg", "art_1v1", "art_2v2", "art_4v4"):
         sheet(os.path.join(src, "arena_%s.gif" % nm), os.path.join(out, "%s.jpg" % nm))
     cut(os.path.join(src, "arena_topbar.jpg"), os.path.join(out, "topbar.png"), 150, band=14)
     cut(os.path.join(src, "arena_card_big.jpg"), os.path.join(out, "card_big.png"), 640, hole=True)
