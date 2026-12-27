@@ -20,6 +20,11 @@ on:
         description: "iPhone/iPad: build, sign and upload to TestFlight (needs the APPLE_* secrets)"
         type: boolean
         default: false
+      ios_runner:
+        description: "Cloud Mac for the iPhone/iPad build (try the other one when GitHub has none free)"
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 permissions:
   contents: write
@@ -275,7 +280,7 @@ jobs:
     # signing, to prove it builds. "ios_testflight" also signs it and sends it to
     # TestFlight; the secrets it needs are explained in STORE_GUIDE.md, Part 2.
     if: inputs.ios_project || inputs.ios_testflight
-    runs-on: macos-26
+    runs-on: ${{ inputs.ios_runner }}
     timeout-minutes: 90
     permissions:
       contents: read
