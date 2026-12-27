@@ -790,6 +790,9 @@ func _label(t: String, r: Rect2, px: int) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(r.get_center().x - w * 0.5, r.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
+const RAGE_EDGE := "res://assets/art/events/rage_edge.png"
+var _rage_tex: Texture2D = null
+
 ## Things laid over the whole picture: the red edges of a fighter close to
 ## death (they beat like his heart) and the white flash of the last blow.
 func _draw_screen_fx() -> void:
@@ -807,6 +810,14 @@ func _draw_screen_fx() -> void:
 		draw_polygon(PackedVector2Array([Vector2(0, hh), Vector2(w, hh), Vector2(w, hh - d), Vector2(0, hh - d)]), PackedColorArray([red, red, none, none]))
 		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(0, hh), Vector2(d, hh), Vector2(d, 0)]), PackedColorArray([red, red, none, none]))
 		draw_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w, hh), Vector2(w - d, hh), Vector2(w - d, 0)]), PackedColorArray([red, red, none, none]))
+	# the event boss in his last rage: Yahya's ring of fire burns around the screen
+	if host.boss and host.boss_rage and host.over == "":
+		if _rage_tex == null and ResourceLoader.exists(RAGE_EDGE):
+			_rage_tex = load(RAGE_EDGE)
+		if _rage_tex != null:
+			var cell := _rage_tex.get_size() / Vector2(5, 3)
+			var fi := int(Time.get_ticks_msec() / 1000.0 * 10.0) % 15
+			draw_texture_rect_region(_rage_tex, Rect2(Vector2.ZERO, size), Rect2(Vector2(fi % 5, fi / 5) * cell, cell), Color(1, 1, 1, 0.9))
 	if host.flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.7 * host.flash * host.flash))
 
