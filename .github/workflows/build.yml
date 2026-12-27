@@ -23,8 +23,8 @@ on:
       ios_runner:
         description: "Cloud Mac for the iPhone/iPad build (try the other one when GitHub has none free)"
         type: choice
-        options: [macos-26, macos-26-intel]
-        default: macos-26
+        options: [macos-26-intel, macos-26]
+        default: macos-26-intel
 
 permissions:
   contents: write
