@@ -31,6 +31,34 @@ static func is_open() -> bool:
 static func days_to_open() -> int:
 	return 0 if is_open() else posmod(5 - Wheel.today(), 7)
 
+## Seconds until the event shuts (while open: the end of Wednesday) or opens (while
+## shut: the start of Tuesday), by the phone's own clock.
+static func secs_to_turn() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var into := int(posmod(int(Time.get_unix_time_from_system()) + bias, 86400))
+	var d := posmod(Wheel.today(), 7)
+	var days := (7 - d) if is_open() else posmod(5 - d, 7)
+	return days * 86400 - into
+
+## "1d 05h 12m", "05h 12m" or "12m 40s".
+static func clock_text(secs: int) -> String:
+	secs = maxi(0, secs)
+	if secs >= 86400:
+		return "%dd %02dh %02dm" % [secs / 86400, (secs % 86400) / 3600, (secs % 3600) / 60]
+	if secs >= 3600:
+		return "%02dh %02dm" % [secs / 3600, (secs % 3600) / 60]
+	return "%02dm %02ds" % [secs / 60, secs % 60]
+
+## A number that fits its box: whole up to `whole` digits' worth, then 12.3k, 4.5M
+## (Yahya, Dec 27).
+static func short(n: int, whole := 9999) -> String:
+	if n <= whole:
+		return str(n)
+	var v := n / 1000000.0 if n >= 1000000 else n / 1000.0
+	var unit := "M" if n >= 1000000 else "k"
+	var t := ("%.1f" % (floor(v * 10.0) / 10.0)) if v < 100.0 else str(int(v))
+	return t.trim_suffix(".0") + unit
+
 static func tries_left() -> int:
 	return maxi(0, TRIES - int(_st().get("used", 0)))
 

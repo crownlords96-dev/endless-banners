@@ -2803,7 +2803,7 @@ func _range_state() -> Dictionary:
 		if int(t["bp"]) > 0:
 			items.append({"k": "bp", "n": int(t["bp"])})
 		tiers.append({"n": t["n"], "at": t["at"], "text": Archery.prize_text(t), "items": items})
-	var out := {"open": Archery.is_open(), "days": Archery.days_to_open(), "civ": String(Data.S.get("civ", "arabia")),
+	var out := {"open": Archery.is_open(), "days": Archery.days_to_open(), "secs": Archery.secs_to_turn(), "civ": String(Data.S.get("civ", "arabia")),
 		"shooter": who, "shooter_name": Data.cmdr_name(who) if who != "" else "",
 		"tries": Archery.tries_left(), "of": Archery.TRIES, "best": Archery.best(), "why": Archery.why_not(), "tiers": tiers}
 	if not range_last.is_empty():
@@ -13851,6 +13851,9 @@ func _ui_try(args: PackedStringArray) -> void:
 	# the Archery Range: -- --ui-try best=5 wheel_day=20823 [range_own] [range_last] page=v_range shot  (20823 = a Tuesday)
 	if "range_own" in args:
 		Cmdrs.get_c("foe_yi_seong_gye")["st"] = 1
+	for a in args:
+		if String(a).begins_with("range_best="):   # a big score, to see it fit its box
+			Archery._st()["best"] = int(String(a).substr(11))
 	if "range_last" in args:
 		range_last = {"score": 480, "n": "Sharpshooter", "text": Archery.prize_text(Archery.tier(480))}
 	# the Lucky Wheel: -- --ui-try best=5 wheel_day=20819 [wtickets=3] [wspin=2] page=v_wheel shot  (20819 = Friday of Arabia)

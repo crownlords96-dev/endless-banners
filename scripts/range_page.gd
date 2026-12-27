@@ -25,8 +25,13 @@ var busy := false
 var _stage: Control
 var _body: Control
 var _btns := {}
+var _arc_at: Control
+var _arc_txt := ""
+var _t0 := 0
+const ARCHERY := preload("res://scripts/archery.gd")
 
 func _ready() -> void:
+	_t0 = Time.get_ticks_msec()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
@@ -81,6 +86,7 @@ func _fit() -> void:
 
 func refresh(state: Dictionary) -> void:
 	st = state
+	_t0 = Time.get_ticks_msec()
 	if is_inside_tree():
 		_build()
 
@@ -179,6 +185,48 @@ func _nine(nm: String, r: Rect2, m: int) -> void:
 
 const TILE := {"gold": "yellow", "bp": "blue", "whet": "green"}
 
+## Words along the ribbon's bend: every letter sits on the curve and leans with it.
+## `sag` = how much lower the middle hangs than a point `half` to its side.
+func _arc(txt: String, mid: Vector2, px: int, half: float, sag: float, col: Color) -> void:
+	for c in _arc_at.get_children():
+		c.queue_free()
+	var f: Font = load("res://assets/fonts/alegreya_sans_bold.ttf")
+	var total := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	while px > 16 and total > half * 2.0:
+		px -= 1
+		total = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var x := -total * 0.5
+	for i in txt.length():
+		var ch := txt[i]
+		var w := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		if ch != " ":
+			var cx := x + w * 0.5
+			var l := Label.new()
+			l.set_meta("hs", true)
+			l.text = ch
+			l.add_theme_font_override("font", f)
+			l.add_theme_font_size_override("font_size", px)
+			l.add_theme_color_override("font_color", col)
+			l.size = Vector2(w, px * 1.4)
+			l.pivot_offset = l.size * 0.5
+			l.position = mid + Vector2(cx, -sag * (cx / half) * (cx / half)) - l.size * 0.5
+			l.rotation = atan(-2.0 * sag * cx / (half * half))
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_arc_at.add_child(l)
+		x += w
+
+func _clock() -> void:
+	if not is_instance_valid(_arc_at):
+		return
+	var secs := int(st.get("secs", 0)) - int((Time.get_ticks_msec() - _t0) / 1000)
+	var t := ("Ends in " if bool(st.get("open", false)) else "Opens in ") + ARCHERY.clock_text(secs)
+	if t != _arc_txt or _arc_at.get_child_count() == 0:
+		_arc_txt = t
+		_arc(t, Vector2(1000, 320), 30, 185, 9.0, Color("#4a2c12"))
+
+func _process(_dt: float) -> void:
+	_clock()
+
 # ---------------------------------------------------------------- the page
 ## All plates are Yahya's Gemini parts (tools/range_art.py -> assets/art/range).
 func _build() -> void:
@@ -197,8 +245,12 @@ func _build() -> void:
 	_ink("CROWN 96", Vector2(1000, 78), 300, 30, "bold", Color("#3a2408"))
 	_text("ARCHERY RANGE", Vector2(1000, 178), 520, 42, GOLD, "head")
 	_pic(ART + "title_ribbon.png", Rect2(740, 268, 520, 93), false)
-	var days := int(st.get("days", 0))
-	_ink("Open today: Tuesday and Wednesday" if open else "Opens on Tuesday (in %d day%s)" % [days, "" if days == 1 else "s"], Vector2(1000, 304), 380, 28, "medium")
+	# the ribbon: how long the two-day event still runs (or until it opens); the words
+	# bend with the ribbon, which hangs lowest in its middle
+	_arc_at = Control.new()
+	_arc_at.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(_arc_at)
+	_clock()
 	# the shooter's name over the podium
 	if String(st.get("shooter", "")) != "":
 		_pic(ART + "plaque.png", Rect2(PODIUM.x - 230, 206, 460, 126), false)
@@ -216,11 +268,11 @@ func _build() -> void:
 	_text("%d / %d" % [int(st.get("tries", 0)), int(st.get("of", 3))], Vector2(mx + 150, 846), 240, 64, GOLD, "head")
 	_nine("counter", Rect2(mx + 320, 738, 300, 176), 70)
 	_text("BEST SCORE", Vector2(mx + 470, 782), 240, 26, DIM)
-	_text(str(int(st.get("best", 0))), Vector2(mx + 470, 846), 240, 64, GOLD, "head")
+	_text(ARCHERY.short(int(st.get("best", 0))), Vector2(mx + 470, 846), 220, 64, GOLD, "head")
 	if st.get("last") is Dictionary:
 		var l: Dictionary = st["last"]
 		_pic(ART + "result.png", Rect2(mx + 30, 906, 560, 154), false)
-		_ink("%s: %d POINTS" % [String(l.get("n", "")).to_upper(), int(l.get("score", 0))], Vector2(mx + 310, 962), 400, 30)
+		_ink("%s: %s POINTS" % [String(l.get("n", "")).to_upper(), ARCHERY.short(int(l.get("score", 0)))], Vector2(mx + 310, 962), 400, 30)
 		_ink("Prize: " + String(l.get("text", "")), Vector2(mx + 310, 998), 420, 22, "medium")
 	# the right: prizes by score, each a row of tiles
 	# The panel's board (inside its frame) holds four rows; every row is laid out on
