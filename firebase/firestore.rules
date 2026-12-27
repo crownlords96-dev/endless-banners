@@ -24,6 +24,16 @@ service cloud.firestore {
         && d.exp is timestamp && d.exp > request.time && d.exp < request.time + duration.value(8, 'd');
     }
 
+    // The game's save, one per account: only its owner reads or writes it.
+    match /saves/{uid} {
+      allow get, delete: if signedIn() && me() == uid;
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['data', 't'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 900000
+        && request.resource.data.t is int;
+    }
+
     match /profiles/{uid} {
       allow read: if signedIn();
       allow delete: if signedIn() && me() == uid;
@@ -32,6 +42,20 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 16
         && request.resource.data.bio is string && request.resource.data.bio.size() <= 120;
+    }
+
+    // Account names (Dec 26): one paper per name, names/{name in small letters} = {uid}.
+    // Letters and numbers only. A name is free until someone makes its paper; only its
+    // owner may remove it (when changing name or deleting the account).
+    match /names/{key} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && key.matches('^[a-z0-9]{3,16}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == me();
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == me();
     }
 
     match /rate/{uid} {

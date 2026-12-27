@@ -108,12 +108,18 @@ func _ready() -> void:
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
+	if _login_gate(args) and not Social.signed_in():
+		# nobody plays before signing in
+		v_login.call_deferred()
+		return
 	if Data.S != null and not _dev_run(args):
 		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
 	elif "--toast-shots" in args:
 		_toast_shots()
+	elif "--acct-test" in args:
+		_acct_test("shot" in args)
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--ult-frames" in args:
@@ -2084,7 +2090,7 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	pc.z_index = 10  # above the page frame crown (z 1)
 	pc.set_meta("toast", true)
 	for c in root.get_children():
-		if c.has_meta("toast"):
+		if c.has_meta("toast") or c.has_meta("toast_paper"):
 			c.visible = false
 	root.add_child(pc)
 	pc.modulate.a = 0.0
@@ -2092,14 +2098,64 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	if not is_instance_valid(pc):
 		return
 	_place_toast(pc)
-	var tw := create_tween()
-	pc.position.y -= 12.0
-	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
-	# Yahya: leaves by rolling up like a page
+	# wrapped words get their height one frame later: place again, then measure
+	await get_tree().process_frame
+	if not is_instance_valid(pc):
+		return
+	_place_toast(pc)
+	# Yahya (Dec 27): the banner opens like a scroll and leaves by rolling shut
+	_toast_scroll(pc, st, true)
 	get_tree().create_timer(hold).timeout.connect(func():
 		if is_instance_valid(pc):
-			roll_up(pc, 0.35))
+			_toast_scroll(pc, st, false))
+
+## The banner's scroll opening (rods part from the middle, then the words show) or
+## rolling shut (words go, rods meet, gone). A stand-in paper is drawn while it moves,
+## because the banner itself cannot be narrower than its words.
+func _toast_scroll(pc: Control, st: StyleBox, opening: bool) -> void:
+	var tl: Control = pc.get_child(0) if pc.get_child_count() > 0 else null
+	var paper := Panel.new()
+	paper.add_theme_stylebox_override("panel", st)
+	paper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.z_index = pc.z_index
+	paper.set_meta("toast_paper", true)
+	root.add_child(paper)
+	# k = how far open (0 shut .. 1 open); measured against the banner as it is now
+	var lay := func(k: float):
+		if is_instance_valid(paper) and is_instance_valid(pc):
+			var w := lerpf(minf(pc.size.x, 64.0), pc.size.x, k)
+			paper.size = Vector2(w, pc.size.y)
+			paper.position = Vector2(pc.position.x + (pc.size.x - w) * 0.5, pc.position.y)
+	pc.self_modulate.a = 0.0
+	pc.modulate.a = 1.0
+	var tw := create_tween()
+	if opening:
+		if tl != null:
+			tl.modulate.a = 0.0
+		lay.call(0.0)
+		paper.modulate.a = 0.0
+		tw.tween_property(paper, "modulate:a", 1.0, 0.08)
+		tw.tween_method(lay, 0.0, 1.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if tl != null:
+			tw.parallel().tween_property(tl, "modulate:a", 1.0, 0.16).set_delay(0.16)
+		tw.tween_callback(func():
+			if is_instance_valid(pc):
+				pc.self_modulate.a = 1.0
+			if is_instance_valid(paper):
+				paper.queue_free())
+	else:
+		lay.call(1.0)
+		paper.visible = pc.visible
+		if tl != null:
+			tw.tween_property(tl, "modulate:a", 0.0, 0.10)
+		tw.tween_method(lay, 1.0, 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(paper, "modulate:a", 0.0, 0.10)
+		tw.tween_callback(func():
+			if is_instance_valid(paper):
+				paper.queue_free()
+			if is_instance_valid(pc):
+				pc.queue_free())
 
 func _full_page_open() -> bool:
 	return overlay.visible and not win.visible
@@ -2154,6 +2210,16 @@ func _place_toast(pc: Control) -> void:
 		pc.position.x = (vw() - pc.size.x) / 2.0
 		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
 		return
+	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg):
+		# the event pages (and the pop-up over them): their one empty place is the top
+		# left, between the back button and the title, so no button is ever covered
+		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
+		var k := minf(vw() / 2000.0, vh() / 1125.0)
+		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
+		_fit_toast(pc, 430.0 * k)
+		pc.position.x = o.x + 200.0 * k + maxf(0.0, (430.0 * k - pc.size.x) / 2.0)
+		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
+		return
 	if overlay.visible and not _full_page_open():
 		var r := win.get_global_rect()
 		_fit_toast(pc, vw() - 100.0)
@@ -2192,6 +2258,10 @@ func begin_win(wide := false) -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
+	_wheel_off()
+	_range_off()
+	_events_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2434,6 +2504,10 @@ func close_win() -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
+	_wheel_off()
+	_range_off()
+	_events_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -2770,8 +2844,199 @@ func _help_done(back_to: String) -> void:
 	else:
 		v_title()
 
+# ================= archery range =================
+## The midweek event (Yahya, Dec 27): scripts/archery.gd holds the rules,
+## scripts/range_page.gd draws, scripts/b3d/range3d.gd is the targets in the arena.
+var range_pg: Control = null
+var range_last := {}
+
+func _range_state() -> Dictionary:
+	var own: Array = Archery.shooters()
+	var who := ""
+	for id in own:
+		if Char3D.for_commander(id) != "" and (who == "" or id == String(Data.S.get("cmdr", ""))):
+			who = id
+	if who == "" and not own.is_empty():
+		who = own[0]
+	var tiers := []
+	for t in Archery.TIERS:
+		var items := [{"k": "gold", "n": int(t["gold"])}]
+		for k in t["mats"]:
+			items.append({"k": String(k), "n": int(t["mats"][k])})
+		if int(t["whet"]) > 0:
+			items.append({"k": "whet", "n": int(t["whet"])})
+		if int(t["bp"]) > 0:
+			items.append({"k": "bp", "n": int(t["bp"])})
+		tiers.append({"n": t["n"], "at": t["at"], "text": Archery.prize_text(t), "items": items})
+	var out := {"open": Archery.is_open(), "days": Archery.days_to_open(), "secs": Archery.secs_to_turn(), "civ": String(Data.S.get("civ", "arabia")),
+		"shooter": who, "shooter_name": Data.cmdr_name(who) if who != "" else "",
+		"tries": Archery.tries_left(), "of": Archery.TRIES, "best": Archery.best(), "why": Archery.why_not(), "tiers": tiers}
+	if not range_last.is_empty():
+		out["last"] = range_last
+	return out
+
+func v_range() -> void:
+	if is_instance_valid(range_pg):
+		range_pg.refresh(_range_state())
+		return
+	panel = "range"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/range_page.gd").new()
+	pg.st = _range_state()
+	pg.pick.connect(_range_pick)
+	overlay.add_child(pg)
+	range_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _range_off() -> void:
+	if is_instance_valid(range_pg):
+		range_pg.queue_free()
+		win.visible = true
+	range_pg = null
+
+func _range_pick(id: String) -> void:
+	match id:
+		"back": v_events()
+		"start": _range_go()
+
+## One try: the 3D arena with the targets, the player's shooter, 60 seconds.
+func _range_go() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	var why := Archery.why_not()
+	if why != "":
+		toast(why)
+		return
+	Archery.use_try()
+	var who := Archery.model()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = who
+	b3d.foe_id = "attila" if who != "attila" else "saladin"
+	b3d.linked = true
+	b3d.range_on = true
+	b3d.foe_label = ""
+	b3d.finished.connect(func(_won: bool):
+		if b3d == null or not is_instance_valid(b3d):
+			return
+		var score := int(b3d.range.score)
+		var t := Archery.pay(score)
+		range_last = {"score": score, "n": t["n"], "text": Archery.prize_text(t)}
+		Sfx.play("prize")
+		b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		set_view("lobby")
+		v_range())
+	add_child(b3d)
+
+# ================= lucky wheel =================
+## Lucky Wheel (Yahya, Dec 27): scripts/wheel.gd holds the rules, scripts/wheel_page.gd
+## draws. Fridays only, one civilization a Friday, everyone spins.
+var wheel_pg: Control = null
+
+func _wheel_state() -> Dictionary:
+	var h := Wheel.hero()
+	return {"open": Wheel.is_open(), "days": Wheel.days_to_open(), "civ": Wheel.civ(),
+		"civ_name": String(Data.civ(Wheel.civ()).get("n", Wheel.civ().capitalize())),
+		"hero": h, "hero_name": Data.cmdr_name(h) if h != "" else "", "owned": h != "" and Cmdrs.owned(h),
+		"wedges": Wheel.wedges(), "odds": Wheel.odds(), "tickets": Wheel.tickets(), "gems": Store.gems(),
+		"pay": Wheel.pay_with(), "gem_cost": Wheel.GEM_COST, "dry": int(Data.S.get("wheel", {}).get("dry", 0)), "pity": Wheel.PITY}
+
+func v_wheel() -> void:
+	if is_instance_valid(wheel_pg):
+		wheel_pg.refresh(_wheel_state())
+		return
+	panel = "wheel"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/wheel_page.gd").new()
+	pg.st = _wheel_state()
+	pg.pick.connect(_wheel_pick)
+	overlay.add_child(pg)
+	wheel_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _wheel_off() -> void:
+	if is_instance_valid(wheel_pg):
+		wheel_pg.queue_free()
+		win.visible = true
+	wheel_pg = null
+
+func _wheel_pick(id: String) -> void:
+	match id:
+		"back": v_events()
+		"spin":
+			var r := Wheel.spin()
+			if r.is_empty():
+				return
+			Sfx.play("coin")
+			wheel_pg.st = _wheel_state()
+			wheel_pg.land(int(r["i"]), String(r["text"]), bool(r["grand"]), String(r["key"]), String(r["icon"]), Data.sound_on)
+			if bool(r["grand"]):
+				Sfx.play("prize")
+
 # ================= settings =================
+## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
+## screen. The old window stays below as _v_settings_old.
+var settings_pg: Control = null
+const SETTINGS_CREDIT := "Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)"
+
+func _settings_state() -> Dictionary:
+	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on,
+		"swap": bool(Data.ctrl.get("swap", false)), "email": Social.account_email(),
+		"hero": Data.S != null, "paused": battle_paused or view != "hub",
+		"version": "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")),
+		"credit": SETTINGS_CREDIT}
+
 func v_settings() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.refresh(_settings_state())
+		return
+	panel = "settings"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/settings_page.gd").new()
+	pg.civ = String(Data.S.get("civ", "arabia"))
+	pg.st = _settings_state()
+	pg.pick.connect(_settings_pick)
+	overlay.add_child(pg)
+	settings_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _settings_off() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.queue_free()
+		win.visible = true
+	settings_pg = null
+
+func _settings_pick(id: String) -> void:
+	match id:
+		"back": _settings_done()
+		"sound": _settings_sound()
+		"vib": _settings_vib()
+		"stats": _settings_stats()
+		"swap": _swap_ctrl()
+		"move": v_ctrl_edit()
+		"reset": _reset_ctrl()
+		"stickers": v_stickers()
+		"help": v_help()
+		"newhero": _ask_new()
+		"terms": OS.shell_open(LOGIN_TERMS)
+		"privacy": OS.shell_open(LOGIN_PRIVACY)
+		"google": toast("Google sign-in opens soon.")
+		"apple": toast("Apple sign-in opens soon.")
+		"crown": v_login()
+		"signout": _acct_ask_out()
+		"delete": _acct_ask_delete()
+
+func _v_settings_old() -> void:
 	panel = "settings"
 	begin_win(false)
 	add(head("Settings"))
@@ -2785,6 +3050,12 @@ func v_settings() -> void:
 		# the four Arena stickers the player chose
 		rs.add_child(btn("Edit stickers", v_stickers, "alt"))
 	add(rs)
+	if not battle_paused:
+		add(head("Account", 16))
+		add(lbl(_acct_line(), 15, DIM))
+		var ra := row()
+		ra.add_child(btn("Account", v_account, "alt"))
+		add(ra)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
 	add(lbl("Joystick on the %s, attack buttons on the %s." % (["right", "left"] if sw else ["left", "right"]), 15, DIM))
@@ -3139,7 +3410,9 @@ func v_create(step := -1) -> void:
 		r = HFlowContainer.new()
 		r.add_theme_constant_override("h_separation", 8)
 		r.alignment = FlowContainer.ALIGNMENT_BEGIN
-	if cr_step < CR_STEPS.size() - 1:
+	if cr_step == 0:
+		r.add_child(_cr_btn("Next: " + String(CR_STEPS[1]), _cr_name_next))
+	elif cr_step < CR_STEPS.size() - 1:
 		r.add_child(_cr_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1)))
 	else:
 		r.add_child(_cr_btn("Begin the journey", _start_game))
@@ -3243,6 +3516,32 @@ func _cr_steps_bar() -> void:
 	if not land():
 		add(lbl("Step %d of %d" % [cr_step + 1, CR_STEPS.size()], 13, DIM))
 
+## Leaving the name step (Yahya, Dec 26): the name is letters and numbers only and
+## the server gives it to one player. An empty box gets a free name picked for it.
+var _cr_name_busy := false
+func _free_name() -> String:
+	return Data.pick(Data.NAMES) + str(100 + randi() % 900)
+
+func _cr_name_next() -> void:
+	if _cr_name_busy:
+		return
+	var picked := draft_name.strip_edges() == ""
+	if picked:
+		draft_name = _free_name()
+	var nm := draft_name.strip_edges()
+	_cr_name_busy = true
+	Social.claim_name(nm, func(err: String):
+		_cr_name_busy = false
+		if panel != "create" or cr_step != 0:
+			return
+		if err == "":
+			v_create(1)
+		elif picked and err == Social.NAME_TAKEN:
+			draft_name = ""
+			_cr_name_next()
+		else:
+			toast(err))
+
 func _cr_name() -> void:
 	add(lbl("Choose your account name", 16, GOLD))
 	var nr := HBoxContainer.new()
@@ -3253,12 +3552,19 @@ func _cr_name() -> void:
 	le.placeholder_text = "Account name"
 	le.custom_minimum_size = Vector2(0, 46)
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	le.text_changed.connect(func(tx): draft_name = tx)
-	le.text_submitted.connect(func(_tx): v_create(1))
+	# letters and numbers only: anything else is dropped as it is typed
+	le.text_changed.connect(func(tx: String):
+		var ok := Social.clean_name(tx)
+		if ok != tx:
+			var at := le.caret_column - (tx.length() - ok.length())
+			le.text = ok
+			le.caret_column = maxi(0, at)
+		draft_name = ok)
+	le.text_submitted.connect(func(_tx): _cr_name_next())
 	nr.add_child(le)
 	nr.add_child(_cr_btn("Random", _random_name.bind(le)))
 	add(nr)
-	var nn := "This name is shown above you in every battle. Leave it empty and the banners will pick one."
+	var nn := "Letters and numbers only. One player per name. Leave it empty and the banners will pick one."
 	if land():
 		cr_note = nn
 	else:
@@ -4263,7 +4569,7 @@ func _draft_look(kind: String, v: String) -> void:
 func _start_game() -> void:
 	var nm := draft_name.strip_edges()
 	if nm == "":
-		nm = Data.pick(Data.NAMES)
+		nm = _free_name()
 	Data.new_hero(nm, pick_cls)
 	Data.S["civ"] = draft_civ
 	Data.S["cmdr"] = draft_cmdr
@@ -4625,6 +4931,7 @@ func _login_account(what: String, email: String, pw: String) -> void:
 			await get_tree().create_timer(0.6).timeout
 			if is_instance_valid(login_pg):
 				close_win()
+			_acct_sync()
 	match what:
 		"register":
 			Social.account_register(email, pw, done)
@@ -4632,6 +4939,227 @@ func _login_account(what: String, email: String, pw: String) -> void:
 			Social.account_reset(email, done)
 		_:
 			Social.account_login(email, pw, done)
+
+# ---------------------------------------------------------------- account (Dec 27)
+## Sign-in is asked for before the game opens (Yahya, Dec 26: forced, no guest).
+## Stays off until Email/Password is switched on in the Firebase console and
+## Google / Apple sign-in work: with it on, nobody passes the login screen.
+const LOGIN_GATE := false
+const SAVE_BACKUP := "user://save_before_account.json"
+var acct_busy := false
+var acct_test := false
+var _acct_pushed := ""
+var _acct_next := 0.0
+
+func _login_gate(args: PackedStringArray) -> bool:
+	if "gate" in args:
+		return true
+	return LOGIN_GATE and not _dev_run(args)
+
+func _acct_line() -> String:
+	if Social.signed_in():
+		return "Signed in as %s. Your kingdom is saved to this account." % Social.account_email()
+	return "Not signed in. Your kingdom lives only on this phone."
+
+func _save_text() -> String:
+	if not FileAccess.file_exists(Data.SAVE_PATH):
+		return ""
+	return FileAccess.get_file_as_string(Data.SAVE_PATH)
+
+## Settings > Account: who is signed in, link, sign out, delete.
+func v_account() -> void:
+	panel = "account"
+	begin_win(false)
+	add(head("Account"))
+	add(lbl(_acct_line(), 15, DIM))
+	if Social.signed_in():
+		var r := row()
+		r.add_child(btn("Sign out", _acct_ask_out, "alt"))
+		r.add_child(btn("Delete account", _acct_ask_delete, "red"))
+		add(r)
+		add(lbl("Sign out keeps your kingdom on the server. Another player can then sign in on this phone.", 13, DIM))
+	else:
+		var r := row()
+		r.add_child(btn("Sign in or create account", v_login))
+		add(r)
+		add(lbl("Google and Apple sign-in open soon.", 13, DIM))
+	var rb := row()
+	rb.add_child(btn("Back", v_settings, "alt"))
+	add(rb)
+
+func _acct_ask_out() -> void:
+	panel = "confirm"
+	begin_win(false)
+	add(head("Sign out?"))
+	add(lbl("Your kingdom is saved to %s first, then this phone goes back to the sign-in screen." % Social.account_email(), 15, DIM))
+	var r := row()
+	r.add_child(btn("Sign out", _acct_out))
+	r.add_child(btn("Cancel", v_settings, "alt"))
+	add(r)
+
+func _acct_out() -> void:
+	if acct_busy:
+		return
+	acct_busy = true
+	toast("Saving your kingdom...")
+	Data.save_game()
+	var text := _save_text()
+	var leave := func(ok: bool):
+		acct_busy = false
+		if not ok:
+			# never drop a kingdom the server did not take
+			toast("Could not reach the server. Connect to the internet to sign out.")
+			v_settings()
+			return
+		Data.wipe()
+		Social.account_sign_out()
+		_acct_pushed = ""
+		_acct_restart()
+	if text == "":
+		leave.call(true)
+	else:
+		Social.save_push(text, leave)
+
+func _acct_ask_delete() -> void:
+	panel = "confirm"
+	begin_win(false)
+	add(head("Delete account?", 20))
+	add(lbl("This deletes the account %s, its saved kingdom, your profile, name and the messages you sent. It cannot be undone." % Social.account_email(), 14, Color("#ff8a80")))
+	var r := row()
+	r.add_child(btn("Delete forever", _acct_delete, "red"))
+	r.add_child(btn("Cancel", v_settings, "alt"))
+	add(r)
+
+func _acct_delete() -> void:
+	if acct_busy:
+		return
+	acct_busy = true
+	toast("Deleting...")
+	Social.delete_my_data(func(ok: bool):
+		acct_busy = false
+		if not ok:
+			toast("Could not reach the server. Try again later.")
+			v_settings()
+			return
+		Data.wipe()
+		Social.account_sign_out()
+		_acct_pushed = ""
+		_acct_restart())
+
+## Dev: two accounts on one phone, by numbers (offline pretend server).
+## godot --path . -- --acct-test [shot]
+func _acct_test(shot: bool) -> void:
+	acct_test = true
+	await get_tree().create_timer(0.5).timeout
+	Social.reset()
+	Data.wipe()
+	Data.new_hero("Zara", "knight")
+	Data.S["gold"] = 111
+	Data.save_game()
+	var out := []
+	var step := func(): await get_tree().create_timer(3.5 if Social.online_mode() else 0.2).timeout
+	Social.account_register("a@test.dev", "secret1", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("a_saved=%s" % str((Social.st.get("mock_saves", {}) as Dictionary).has("a@test.dev")))
+	Data.S["gold"] = 222
+	if shot:
+		v_settings()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_settings", true)
+		v_account()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_panel", true)
+		_acct_ask_delete()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_delete", true)
+	_acct_out()
+	await step.call()
+	out.append("out_hero=%s signed=%s" % [str(Data.S != null), str(Social.signed_in())])
+	if shot:
+		v_account()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_panel_out", true)
+	Social.account_register("b@test.dev", "secret2", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("b_hero=%s" % str(Data.S != null))
+	Data.new_hero("Bilal", "knight")
+	Data.S["gold"] = 5
+	_acct_out()
+	await step.call()
+	Social.account_login("a@test.dev", "secret1", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("a_back=%s gold=%s" % [String(Data.S["name"]) if Data.S != null else "none", str(Data.S["gold"]) if Data.S != null else "-"])
+	_acct_out()
+	await step.call()
+	Social.account_login("b@test.dev", "secret2", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("b_back=%s gold=%s" % [String(Data.S["name"]) if Data.S != null else "none", str(Data.S["gold"]) if Data.S != null else "-"])
+	_acct_delete()
+	await step.call()
+	out.append("deleted_hero=%s signed=%s" % [str(Data.S != null), str(Social.signed_in())])
+	print("ACCT ", " ".join(out))
+	get_tree().quit()
+
+## Start the game again from its first screen (after the account changed).
+func _acct_restart() -> void:
+	if acct_test:
+		return
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+
+## After a sign-in: bring this account's kingdom to the phone, or, for a new
+## account, send the kingdom on the phone up to it.
+func _acct_sync(first_try := true) -> void:
+	Social.save_pull(_acct_pulled.bind(first_try))
+
+func _acct_pulled(state: String, text: String, first_try: bool) -> void:
+	if state == "none":
+		_acct_push()
+		return
+	if state != "found":
+		# the connection was not ready yet: one more try a little later
+		if first_try:
+			get_tree().create_timer(3.0).timeout.connect(_acct_sync.bind(false))
+		return
+	if text == "" or text == _save_text():
+		_acct_pushed = text
+		return
+	if FileAccess.file_exists(Data.SAVE_PATH):
+		# the phone's own kingdom is set aside, not thrown away
+		DirAccess.copy_absolute(Data.SAVE_PATH, SAVE_BACKUP)
+	var f := FileAccess.open(Data.SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(text)
+	f.close()
+	_acct_pushed = text
+	Data.S = null
+	Data.load_game()
+	_acct_restart()
+
+func _acct_push() -> void:
+	if not Social.signed_in() or Data.S == null:
+		return
+	Data.save_game()
+	var text := _save_text()
+	if text == "" or text == _acct_pushed:
+		return
+	Social.save_push(text, func(ok: bool):
+		if ok:
+			_acct_pushed = text)
+
+## Every 90 s a changed save goes up to the account.
+func _acct_tick(delta: float) -> void:
+	_acct_next -= delta
+	if _acct_next > 0.0:
+		return
+	_acct_next = 90.0
+	if not acct_busy and view == "hub":
+		_acct_push()
 
 func _hero_off() -> void:
 	if is_instance_valid(hero_pg):
@@ -9664,6 +10192,8 @@ func _b3d_moves() -> Array:
 ## A 3D map duel ended: the same pay-out as the 2D duel (gold, XP, level, spoils, the
 ## next stage), then the game's own victory / defeat page over the lobby.
 func _b3d_finished(won: bool, n: int) -> void:
+	if won and Wheel.win_ticket():
+		toast("+1 Lucky Wheel ticket")
 	var boss := n % 5 == 0
 	var wr := Data.wear(won, boss)
 	var lv0 := int(Data.S["lvl"])
@@ -9758,6 +10288,7 @@ func _fade_sides(delta: float) -> void:
 	side_r.modulate.a = a
 
 func _process(delta: float) -> void:
+	_acct_tick(delta)
 	_fade_sides(delta)
 	_tick_step(delta)
 	win_x.visible = win_x_on and overlay.visible
@@ -10002,165 +10533,135 @@ const BOSS_NAME := "Jarl of the North"
 
 var _event_horn_at := -100.0
 
+var events_pg: Control = null
+## dev pictures: a pretend event shown without the server (-- --ui-try events_demo=...)
+var events_demo := false
+
+## The Weekend Event page (Yahya's parts, Dec 27): scripts/events_page.gd. This
+## function only gathers the event's state for it; the page reports taps back.
 func v_events() -> void:
 	# the war horn greets the player once when the page opens, not on every refresh
 	var hn := Time.get_ticks_msec() / 1000.0
 	if hn - _event_horn_at > 45.0:
 		Sfx.play("event_horn")
 	_event_horn_at = hn
-	_hook_online()
-	Online.connect_arena()
-	_arena_page("events", "Weekend Event")
+	if not events_demo:
+		_hook_online()
+		Online.connect_arena()
+	if is_instance_valid(events_pg):
+		events_pg.refresh(_events_state())
+		return
+	panel = "events"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/events_page.gd").new()
+	pg.st = _events_state()
+	if events_demo and "prizes_tab" in OS.get_cmdline_user_args():
+		pg.tab = "prizes"
+	pg.pick.connect(_events_pick)
+	overlay.add_child(pg)
+	events_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _events_off() -> void:
+	if is_instance_valid(events_pg):
+		events_pg.queue_free()
+		win.visible = true
+	events_pg = null
+
+func _events_pick(id: String) -> void:
+	match id:
+		"back": _events_back()
+		"wheel": v_wheel()
+		"range":
+			# no shooter commander: the button still shows, but it opens the "Archers only" pop-up
+			if Archery.shooters().is_empty():
+				overlay.add_child(load("res://scripts/range_gate.gd").new())
+			else:
+				v_range()
+		"fight":
+			if String(Online.event.get("kind", "boss")) == "civ":
+				_civ_fight()
+			else:
+				_boss_fight()
+		"claim":
+			var pz = Online.event.get("prize")
+			if pz is Dictionary:
+				Online.event_claim(int(pz.get("id", 0)))
+
+func _events_state() -> Dictionary:
 	var ev: Dictionary = Online.event
-	if Online.status != "online" or ev.is_empty():
-		add(_icon_line("online", lbl("Reading the event...", 15, INK)))
+	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open()}
+	if ev.is_empty() or (Online.status != "online" and not events_demo):
 		if Online.status == "online":
 			Online.event_ask()
-		add(btn("Back", _events_back, "alt"))
-		return
+		return out
 	var now := Time.get_unix_time_from_system()
 	var kind := String(ev.get("kind", "boss"))
-	if ev.get("prize") is Dictionary:
-		var pz: Dictionary = ev["prize"]
-		var rw: Dictionary = Online.EVENT_REWARDS.get(String(pz.get("bracket", "")), {})
-		if not rw.is_empty():
-			add(_icon_line("prize_chest", lbl("Your prize from the last event (%s): %s" % [String(rw["n"]), _event_reward_text(rw)], 14, GOLD), 24))
-			add(_art_btn("Claim prize", Online.event_claim.bind(int(pz.get("id", 0))), "grn", "chest"))
-	if not bool(ev.get("active", false)):
-		var wait := maxi(0, int(float(ev.get("starts_at", 0)) / 1000.0 - now))
-		add(lbl("Next event: %s" % String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
-		add(_icon_line("hourglass", lbl("Opens on Friday, in %s. It stays open Friday and Saturday." % Online.fmt_left(wait), 14, DIM)))
-		add(lbl(_event_about(kind), 14, INK))
-		add(btn("Back", _events_back, "alt"))
-		return
-	var left := maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now))
-	add(lbl(String(EVENT_NAMES.get(kind, kind)), 20, GOLD))
-	add(_icon_line("hourglass", lbl("Ends in %s." % Online.fmt_left(left), 14, DIM)))
-	if kind == "civ":
-		_events_civ(ev)
-		return
-	var bs: Dictionary = ev.get("boss", {})
-	var me: Dictionary = ev.get("me", {})
-	var hp := float(bs.get("hp", 0))
-	var mx := maxf(1.0, float(bs.get("max", 1)))
-	add(lbl(_event_about(kind), 14, INK))
-	add(lbl("%s   %d / %d" % [BOSS_NAME.to_upper(), int(hp), int(mx)], 15, GOLD))
-	var bar := ProgressBar.new()
-	bar.max_value = mx
-	bar.value = hp
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(minf(520.0, vw() - 90.0), 22)
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#c8372d")
-	fill.set_corner_radius_all(6)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.08, 0.04, 0.02, 0.85)
-	back.set_corner_radius_all(6)
-	bar.add_theme_stylebox_override("fill", fill)
-	bar.add_theme_stylebox_override("background", back)
-	add(bar)
-	var dead := bool(bs.get("dead", false))
-	var tries := int(me.get("tries", 0))
-	if dead:
-		add(lbl("The boss has fallen! Prizes are ready for everyone who fought.", 15, GOLD))
+	var on := bool(ev.get("active", false))
+	var me: Dictionary = ev.get("me", {}) if ev.get("me") is Dictionary else {}
+	out["kind"] = kind
+	out["status"] = "on" if on else "off"
+	out["title"] = String(EVENT_NAMES.get(kind, kind))
+	out["about"] = _event_about(kind)
+	if on:
+		out["timer"] = "Ends in %s" % Online.fmt_left(maxi(0, int(float(ev.get("ends_at", 0)) / 1000.0 - now)))
 	else:
-		var fb: Button = _art_btn("Fight (%d of %d left today)" % [tries, int(me.get("of", 3))], _boss_fight, "red", "find")
-		fb.custom_minimum_size = Vector2(minf(300.0, vw() - 90.0), 54)
-		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		fb.disabled = tries <= 0
-		add(fb)
-	if int(me.get("dmg", 0)) > 0:
-		add(lbl("Your damage: %d   (place #%d of %d fighters)" % [int(me["dmg"]), int(me.get("place", 0)), int(bs.get("players", 0))], 14, INK))
-	add(_icon_line("prize_trophy", lbl("Top damage", 15, GOLD), 26))
-	var top: Array = ev.get("top", [])
-	if top.is_empty():
-		add(lbl("Nobody has fought yet. Strike first!", 14, DIM))
-	for rr in top:
-		# place, the fighter's civilization crest, name, damage
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var rc := GOLD if bool(rr.get("me", false)) else INK
-		var pl := lbl("#%d" % int(rr["place"]), 14, rc, null, false)
-		pl.custom_minimum_size.x = 34
-		row.add_child(pl)
-		var crest := "res://assets/art/civs/crest_%s.png" % String(rr.get("civ", ""))
-		if ResourceLoader.exists(crest):
-			var ci := img(crest, 22)
-			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			row.add_child(ci)
-		else:
-			var gap := Control.new()
-			gap.custom_minimum_size.x = 22
-			row.add_child(gap)
-		var nm := lbl(String(rr["name"]), 14, rc, null, false)
-		nm.custom_minimum_size.x = 170
-		row.add_child(nm)
-		row.add_child(lbl(str(int(rr["dmg"])), 14, rc, null, false))
-		add(row)
-	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
-	for k in ["top", "kill", "tried"]:
-		var rw2: Dictionary = Online.EVENT_REWARDS[k]
-		var rl := lbl("%s: %s" % [String(rw2["n"]), _event_reward_text(rw2)], 13, DIM)
-		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add(rl)
-	add(btn("Back", _events_back, "alt"))
-
-## Civilization War: the eight sides' scores, the player's own side, the battle button.
-func _events_civ(ev: Dictionary) -> void:
-	var me: Dictionary = ev.get("me", {})
-	var sc: Dictionary = ev.get("score", {})
-	var mine := String(me.get("civ", ""))
-	if mine == "":
-		mine = String(Data.S.get("civ", ""))
-	add(lbl(_event_about("civ") + " A win scores %d, a defeat %d. Five battles a day." % [int(sc.get("win", 10)), int(sc.get("loss", 2))], 14, INK))
-	var rows: Array = ev.get("civs", [])
-	var best := 1.0
-	for rr in rows:
-		best = maxf(best, float(rr["pts"]))
-	for rr in rows:
-		var cv := _civ_def(String(rr["id"]))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		var nm := lbl("#%d  %s%s" % [int(rr["place"]), String(cv.get("n", rr["id"])), "  (you)" if String(rr["id"]) == mine else ""], 14, GOLD if String(rr["id"]) == mine else INK)
-		nm.custom_minimum_size = Vector2(170, 0)
-		h.add_child(nm)
-		var bar := ProgressBar.new()
-		bar.max_value = best
-		bar.value = float(rr["pts"])
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(minf(330.0, vw() - 330.0), 16)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = Color(String(cv.get("c", "#c8a24a")))
-		fill.set_corner_radius_all(5)
-		var back := StyleBoxFlat.new()
-		back.bg_color = Color(0.08, 0.04, 0.02, 0.8)
-		back.set_corner_radius_all(5)
-		bar.add_theme_stylebox_override("fill", fill)
-		bar.add_theme_stylebox_override("background", back)
-		h.add_child(bar)
-		var pl := lbl(str(int(rr["pts"])), 14, INK)
-		pl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		pl.custom_minimum_size = Vector2(64, 0)
-		h.add_child(pl)
-		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-		add(h)
-	var tries := int(me.get("tries", 0))
-	var fb: Button = _art_btn("Fight for %s (%d of %d left today)" % [String(_civ_def(mine).get("n", "your side")), tries, int(me.get("of", 5))], _civ_fight, "red", "find")
-	fb.custom_minimum_size = Vector2(minf(360.0, vw() - 90.0), 54)
-	fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	fb.disabled = tries <= 0 or mine == ""
-	add(fb)
-	if int(me.get("pts", 0)) > 0:
-		add(lbl("You have scored %d for your civilization." % int(me["pts"]), 14, INK))
-	add(_icon_line("prize_chest", lbl("Prizes", 15, GOLD), 24))
-	for k in ["civ_win", "civ_top", "civ_fought"]:
-		var rw: Dictionary = Online.EVENT_REWARDS[k]
-		var rl := lbl("%s: %s" % [String(rw["n"]), _event_reward_text(rw)], 13, DIM)
-		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add(rl)
-	add(btn("Back", _events_back, "alt"))
+		out["timer"] = "Opens on Friday, in %s. Open Friday and Saturday." % Online.fmt_left(maxi(0, int(float(ev.get("starts_at", 0)) / 1000.0 - now)))
+	if ev.get("prize") is Dictionary:
+		var rw: Dictionary = Online.EVENT_REWARDS.get(String((ev["prize"] as Dictionary).get("bracket", "")), {})
+		if not rw.is_empty():
+			out["prize"] = {"name": String(rw["n"]), "text": _event_reward_text(rw)}
+	var pair := _b3d_pair()
+	var prizes := []
+	if kind == "civ":
+		var sc: Dictionary = ev.get("score", {})
+		var mine := String(me.get("civ", ""))
+		if mine == "":
+			mine = String(Data.S.get("civ", ""))
+		out["about"] = _event_about("civ") + " A win scores %d, a defeat %d." % [int(sc.get("win", 10)), int(sc.get("loss", 2))]
+		out["stand_3d"] = pair[0]
+		out["side"] = {"name": String(_civ_def(mine).get("n", "your side")), "crest": "res://assets/art/civs/crest_%s.png" % mine, "pts": 0}
+		var rows := []
+		for rr in ev.get("civs", []):
+			var cv := _civ_def(String(rr["id"]))
+			var is_me := String(rr["id"]) == mine
+			if is_me:
+				out["side"]["pts"] = int(rr["pts"])
+			rows.append({"place": int(rr["place"]), "name": String(cv.get("n", rr["id"])), "color": String(cv.get("c", "#c8a24a")), "pts": int(rr["pts"]), "me": is_me})
+		out["civs"] = rows
+		out["me"] = {"tries": int(me.get("tries", 0)), "of": int(me.get("of", 5)),
+			"line": "You have scored %d for your civilization." % int(me["pts"]) if int(me.get("pts", 0)) > 0 else ""}
+		out["fight"] = "Fight"
+		out["can_fight"] = on and int(me.get("tries", 0)) > 0 and mine != ""
+		for k in ["civ_win", "civ_top", "civ_fought"]:
+			prizes.append([String(Online.EVENT_REWARDS[k]["n"]), _event_reward_text(Online.EVENT_REWARDS[k])])
+	else:
+		var bs: Dictionary = ev.get("boss", {}) if ev.get("boss") is Dictionary else {}
+		var dead := bool(bs.get("dead", false))
+		# the giant stands on the podium (until his own model is in: the rival commander, enlarged)
+		out["stand_3d"] = BOSS_MODEL if Char3D.BUILTIN.has(BOSS_MODEL) else pair[1]
+		out["stand_k"] = 1.18
+		out["bar"] = {"name": BOSS_NAME, "hp": float(bs.get("hp", bs.get("max", 1))), "max": float(bs.get("max", 1)), "dead": dead}
+		var line := ""
+		if dead:
+			line = "The boss has fallen! Prizes are ready for everyone who fought."
+		elif int(me.get("dmg", 0)) > 0:
+			line = "Your damage: %d  (place #%d of %d fighters)" % [int(me["dmg"]), int(me.get("place", 0)), int(bs.get("players", 0))]
+		out["me"] = {"tries": int(me.get("tries", 0)), "of": int(me.get("of", 3)), "line": line}
+		out["fight"] = "Fight"
+		out["can_fight"] = on and not dead and int(me.get("tries", 0)) > 0
+		var top := []
+		for rr in ev.get("top", []):
+			top.append({"place": int(rr["place"]), "name": String(rr["name"]), "crest": "res://assets/art/civs/crest_%s.png" % String(rr.get("civ", "")),
+				"val": int(rr["dmg"]), "me": bool(rr.get("me", false))})
+		out["top"] = top
+		for k in ["top", "kill", "tried"]:
+			prizes.append([String(Online.EVENT_REWARDS[k]["n"]), _event_reward_text(Online.EVENT_REWARDS[k])])
+	out["prizes"] = prizes
+	return out
 
 func _civ_def(id: String) -> Dictionary:
 	for c in Data.CIVS:
@@ -10566,10 +11067,17 @@ func _event_claimed(d: Dictionary) -> void:
 		return
 	var rw: Dictionary = Online.EVENT_REWARDS.get(String(d.get("bracket", "")), {})
 	if not rw.is_empty():
-		Online.grant_reward(rw)
+		# Yahya, Dec 27: the prize arrives as a sealed letter in the Mail and is taken there
+		var civ := String(d.get("kind", "boss")) == "civ"
+		var letter := {"id": "event_%s_%s" % ["civ" if civ else "boss", str(d.get("id", d.get("event", int(Time.get_unix_time_from_system() / 86400.0))))],
+			"cat": "reward", "seal": true,
+			"title": ("Civilization War" if civ else "World Boss") + " prize",
+			"body": "%s. Your prize from the weekend event: %s." % [String(rw.get("n", "Well fought")), _event_reward_text(rw)],
+			"rw": rw.duplicate(true)}
+		if Mail.deliver(letter):
+			Data.save_game()
 		Sfx.play("prize")
-		Sfx.play("loot")
-		toast("Prize: %s" % _event_reward_text(rw), 4.0)
+		toast("Your prize is sealed in the Mail.", 4.0)
 	# a top-three finish is kept on the profile for good: "boss_1", "civ_2"...
 	var place := int(d.get("place", 0))
 	if place >= 1 and place <= 3:
@@ -11035,6 +11543,8 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 
 ## The 3D online duel is over: the same pay-out, rank, mail and result page as before.
 func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
+	if won and Wheel.win_ticket():
+		toast("+1 Lucky Wheel ticket")
 	var S = Data.S
 	var wr := Data.wear(won, false)
 	Analytics.battle_end(0, won, true)
@@ -11922,7 +12432,7 @@ func _new_confirmed() -> void:
 	v_create(0)
 
 func _random_name(le: LineEdit) -> void:
-	draft_name = Data.pick(Data.NAMES)
+	draft_name = _free_name()
 	le.text = draft_name
 
 func _pick_class(k: String) -> void:
@@ -13372,6 +13882,30 @@ func _ui_try(args: PackedStringArray) -> void:
 			Data.S["medals"] = {"boss_1": 1, "boss_3": 2, "civ_2": 1}
 			Data.S["boss_best"] = 6840
 			Data.S["arena_seen"] = {"w": 23, "tier": "Gold II", "tier_idx": 2}
+		# the Weekend Event page without a server: -- --ui-try best=5 events_demo=boss|civ|off|prize page=v_events shot
+		if String(a).begins_with("events_demo="):
+			events_demo = true
+			var tn := Time.get_unix_time_from_system()
+			var which := String(a).substr(12)
+			var names := ["Khalid", "Sakura", "Leonidas", "Mehmed", "Yi", "Isabella", "Wei", "Basil", "Zara"]
+			var civs := ["arabia", "japan", "sparta", "ottomans", "korea", "spain", "china", "byzantium", "arabia"]
+			var top := []
+			for i in 9:
+				top.append({"place": i + 1, "name": names[i], "civ": civs[i], "dmg": 9400 - i * 870, "me": i == 3})
+			Online.event = {"kind": "boss", "active": true, "ends_at": (tn + 90000.0) * 1000.0,
+				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
+			if which == "civ":
+				var rows := []
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium"]
+				for i in 8:
+					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
+				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
+					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}
+			elif which == "off":
+				Online.event = {"kind": "boss", "active": false, "starts_at": (tn + 351900.0) * 1000.0, "boss": {"hp": 20000, "max": 20000}}
+			elif which == "prize":
+				Online.event["prize"] = {"id": 1, "bracket": "top"}
 		# no event running, for the chained cards: -- --ui-try best=5 event_off_demo page=v_modes shot
 		if String(a) == "event_off_demo":
 			Online.event = {"kind": "boss", "active": false, "starts_at": (Time.get_unix_time_from_system() + 51900.0) * 1000.0}
@@ -13384,9 +13918,23 @@ func _ui_try(args: PackedStringArray) -> void:
 		Data.sound_on = false
 		Data.vib_on = false
 		Data.stats_on = false
+	for a3 in args:
+		if String(a3).begins_with("civ="):
+			Data.S["civ"] = String(a3).substr(4)
+	if "signed" in args:
+		# pretend a signed-in player with swapped controls (-- --ui-try settings off signed shot)
+		Social.st["email"] = "player@email.com"
+		Data.ctrl["swap"] = true
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+		# tap buttons by id: -- --ui-try settings press=sound,swap shot
+		for a2 in args:
+			if String(a2).begins_with("press=") and is_instance_valid(settings_pg):
+				for id in String(a2).substr(6).split(","):
+					settings_pg.press(id)
+					await get_tree().create_timer(0.3).timeout
+				print("SET sound=%s vib=%s stats=%s swap=%s panel=%s page=%s" % [str(Data.sound_on), str(Data.vib_on), str(Data.stats_on), str(Data.ctrl.get("swap", false)), panel, str(is_instance_valid(settings_pg))])
 	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
 	if "mail_demo" in args:
 		var ms := {"secs": 74, "rounds": [2, 1], "p": {"dmg": 1840, "potions": 1, "crits": 3, "hp": 212, "max": 900}, "e": {"dmg": 688, "hp": 0, "max": 860}}
@@ -13429,6 +13977,28 @@ func _ui_try(args: PackedStringArray) -> void:
 			print("HOSP after ad ", Hospital.hp(), " ads_left ", Hospital.ads_left())
 		close_win()
 		render_all()
+	# an event prize arriving in the Mail: -- --ui-try best=5 prize_mail page=v_mail tab=reward shot
+	if "prize_mail" in args:
+		var g1 := int(Data.S["gold"])
+		_event_claimed({"ok": true, "bracket": "civ_win", "kind": "civ", "id": 7, "place": 1})
+		MailPage.tab = "reward"
+		print("PRIZE in mail: gold %d -> %d unread=%d" % [g1, int(Data.S["gold"]), Mail.unread("reward")])
+		if "mail_claim" in args:
+			print("PRIZE claimed: ", Mail.claim_all("reward"), " gold now ", int(Data.S["gold"]))
+	# the Archery Range: -- --ui-try best=5 wheel_day=20823 [range_own] [range_last] page=v_range shot  (20823 = a Tuesday)
+	if "range_own" in args:
+		Cmdrs.get_c("foe_yi_seong_gye")["st"] = 1
+	for a in args:
+		if String(a).begins_with("range_best="):   # a big score, to see it fit its box
+			Archery._st()["best"] = int(String(a).substr(11))
+	if "range_last" in args:
+		range_last = {"score": 480, "n": "Sharpshooter", "text": Archery.prize_text(Archery.tier(480))}
+	# the Lucky Wheel: -- --ui-try best=5 wheel_day=20819 [wtickets=3] [wspin=2] page=v_wheel shot  (20819 = Friday of Arabia)
+	for a in args:
+		if String(a).begins_with("wheel_day="):
+			Wheel.day_override = int(String(a).substr(10))
+		if String(a).begins_with("wtickets="):
+			Wheel._st()["tickets"] = int(String(a).substr(9))
 	# a full lobby page: -- --ui-try page=v_hero shot
 	var pg := ""
 	for a in args:
@@ -13439,6 +14009,74 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# the "Archers only" pop-up: ... wheel_day=20823 range_press page=v_events shot (no range_own)
+	if "range_press" in args and is_instance_valid(events_pg):
+		events_pg.press("range")
+		toast("Checking your sign-in... trying again.")
+		var t_anim0 := Time.get_ticks_msec()
+		if "toast_anim" in args:   # the banner opening and rolling shut, frame by frame
+			for k in 5:
+				await get_tree().create_timer(0.07).timeout
+				await _shot("toast_open_%d" % k, true)
+			while Time.get_ticks_msec() - t_anim0 < 2900:
+				await get_tree().process_frame
+			for k in 14:
+				await _shot("toast_shut_%d" % k, true)
+		await get_tree().create_timer(0.6).timeout
+	# one whole try at the range, cut short: ... range_own range_go page=v_range
+	if "range_go" in args and is_instance_valid(range_pg):
+		var g1 := int(Data.S["gold"])
+		range_pg.press("start")
+		await get_tree().create_timer(2.5).timeout
+		if b3d != null and is_instance_valid(b3d):
+			b3d.range.score = 480
+			b3d.boss_clock = 0.5
+		for k in 400:
+			if b3d == null:
+				break
+			await get_tree().process_frame
+		print("RANGE TRY: gold %d -> %d iron=%d whet=%d tries=%d best=%d page=%s last=%s" % [g1, int(Data.S["gold"]), Data.mat_count("iron"), Data.whets(), Archery.tries_left(), Archery.best(), str(is_instance_valid(range_pg)), str(range_last)])
+		await get_tree().create_timer(0.6).timeout
+	# the wheel's real shares over many spins: ... wheel_day=20819 wtally page=v_wheel
+	if "wtally" in args:
+		var rg := RandomNumberGenerator.new()
+		rg.seed = 96
+		var tally := {}
+		for k in 20000:
+			Wheel._st()["tickets"] = 1
+			Wheel._st()["free"] = Wheel.today()
+			Wheel._st()["dry"] = 0
+			var r: Dictionary = Wheel.spin(rg)
+			var key: String = "shooter" if String(r["text"]).ends_with("Shards x%d" % Wheel.SHOOTER_SHARDS) else String(Wheel.WEDGES[int(r["i"])]["id"])
+			tally[key] = int(tally.get(key, 0)) + 1
+		var sh := {}
+		for id in Wheel.shooter_ids():
+			sh[id] = Cmdrs.shards(id)
+		print("WHEEL TALLY of 20000: %s | shooter shards: %s" % [str(tally), str(sh)])
+	# the wheel's win page: ... wheel_day=20819 wwin=grand|gold_l [wwin_at=7.5] page=v_wheel shot
+	for a in args:
+		if String(a).begins_with("wwin=") and is_instance_valid(wheel_pg):
+			var wk := String(a).substr(5)
+			var at := 7.5
+			for b in args:
+				if String(b).begins_with("wwin_at="):
+					at = float(String(b).substr(8))
+			var wn: String = {"grand": "Saladin joins you!", "gold_s": "500 Gold", "gold_l": "1,500 Gold", "key_s": "Silver Key", "key_g": "Gold Key", "book": "XP Book", "gems": "20 Gems"}.get(wk, wk)
+			wheel_pg.land(0 if wk == "grand" else 5, wn, wk == "grand", wk, "res://assets/art/wheel/icon_%s.png" % wk, false)
+			await get_tree().create_timer(3.4 + 0.7 + at).timeout
+			var ww: Control = wheel_pg.win
+			print("WHEEL WIN: up=%s film=%s len=%.1f t=%.1f paused=%s words=%.2f" % [str(is_instance_valid(ww)), str(ww._film != null), ww._len, ww._t, str(ww._film.paused if ww._film != null else false), ww._words.modulate.a])
+			await _shot("wheel_win_" + wk, true)
+			ww.press()
+			await get_tree().create_timer(0.5).timeout
+			print("WHEEL WIN after tap: up=%s" % str(is_instance_valid(wheel_pg.win)))
+	for a in args:
+		if String(a).begins_with("wspin=") and is_instance_valid(wheel_pg):
+			for k in int(String(a).substr(6)):
+				var g0 := int(Data.S["gold"])
+				wheel_pg.press("spin")
+				await get_tree().create_timer(3.9).timeout
+				print("WHEEL spin %d: %s | gold %d -> %d tickets=%d pay_next=%s" % [k + 1, wheel_pg.won, g0, int(Data.S["gold"]), Wheel.tickets(), Wheel.pay_with()])
 	# the sign-in screen's account form: -- --ui-try page=v_login login=email|try shot
 	for a in args:
 		if String(a).begins_with("login=") and is_instance_valid(login_pg):

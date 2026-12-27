@@ -124,7 +124,14 @@ func v_edit() -> void:
 	ne.text = String(draft["name"])
 	ne.max_length = Social.MAX_NAME
 	ne.placeholder_text = "Hero name"
-	ne.text_changed.connect(func(t: String): draft["name"] = t)
+	# letters and numbers only: anything else is dropped as it is typed
+	ne.text_changed.connect(func(t: String):
+		var ok := Social.clean_name(t)
+		if ok != t:
+			var at := ne.caret_column - (t.length() - ok.length())
+			ne.text = ok
+			ne.caret_column = maxi(0, at)
+		draft["name"] = ok)
 	m.add(ne)
 	# bio
 	m.add(m.lbl("Bio (%d letters max)" % Social.MAX_BIO, 15, DIM))
@@ -186,6 +193,20 @@ func _pick(kind: String, id: String) -> void:
 	v_edit()
 
 func _save_edit() -> void:
+	# a new name is asked from the server first: one player per name
+	var nm := String(draft["name"]).strip_edges()
+	if Data.S != null and Social.name_key(nm) != Social.name_key(String(Data.S["name"])) or Social.name_fix():
+		Social.claim_name(nm, func(e: String):
+			if e != "":
+				m.toast(e)
+			else:
+				_save_edit_done())
+		return
+	_save_edit_done()
+
+func _save_edit_done() -> void:
+	if draft.is_empty():
+		return
 	var err := Social.save_profile(String(draft["name"]), String(draft["bio"]), String(draft["icon"]), String(draft["frame"]))
 	if err != "":
 		m.toast(err)
@@ -662,6 +683,8 @@ func _on_changed(what: String) -> void:
 		v_chat()
 	elif what == "error":
 		m.toast(Social.last_err)
+	elif what == "name_fix":
+		m.toast("Please pick a new name in Hero > Edit profile: letters and numbers only, one player per name.", 6.0)
 	if m.view == "hub" and m.panel == "" and what.begins_with("dm:"):
 		m.render_side()
 

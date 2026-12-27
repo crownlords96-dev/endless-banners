@@ -58,3 +58,28 @@ Set a **budget alert** in Google Cloud billing when you do.
 ## Testing locally (developers)
 `firebase emulators:start --only auth,firestore --project demo-crown96`, then run the game with
 `CROWN96_EMULATOR=127.0.0.1`. `tests/social_emulator_test.gd` is an end-to-end chat test.
+
+## Account names (Dec 26)
+Names are letters and numbers only and one player per name. The game keeps a paper per name in
+`names/{name in small letters}`. Paste the updated `firebase/firestore.rules` again and **Publish**:
+until then the game cannot check names and lets every name through.
+
+## Account save (Dec 27)
+
+Each signed-in account keeps the game's save on the server in `saves/<uid>`
+(`data` = the save file text, `t` = unix time). Only the owner can read, write or
+delete it (see `firebase/firestore.rules`: paste the file in Firebase console >
+Firestore > Rules > Publish after every change).
+
+- Sign in: the account's save comes to the phone (the phone's own save is set aside
+  as `user://save_before_account.json`); a new account takes the phone's save.
+- While playing: a changed save goes up every 90 s.
+- Settings > Account > Sign out: saves first, then clears the phone. It refuses
+  when the server cannot be reached.
+- Settings > Account > Delete account: removes the save, profile, name, messages
+  and the Firebase account.
+- `LOGIN_GATE` in `scripts/main.gd` puts the sign-in screen in front of the game.
+  It is off until Email/Password is enabled in Firebase Authentication.
+
+Dev check: `godot --path . -- --acct-test [shot]` (offline pretend server, or with
+`CROWN96_EMULATOR=127.0.0.1` against the local emulator) prints `ACCT ...`.

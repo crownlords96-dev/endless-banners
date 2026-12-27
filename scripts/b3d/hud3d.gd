@@ -474,10 +474,12 @@ func _draw() -> void:
 	if art.has("hp_frame"):
 		bw = size.x * 0.33
 		_bar_art(Vector2(10 * s, 6 * s), bw, host.hero, false)
-		_bar_art(Vector2(size.x - bw - 66 * s, 6 * s), bw, host.foe, true)
+		if not host.range_on:
+			_bar_art(Vector2(size.x - bw - 66 * s, 6 * s), bw, host.foe, true)
 	else:
 		_bar(Vector2(18 * s, 18 * s), bw, host.hero, false)
-		_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
+		if not host.range_on:
+			_bar(Vector2(size.x - bw - 136 * s, 18 * s), bw, host.foe, true)
 	for p in pops:
 		var pt: float = p["t"]
 		var base := Vector2(size.x * (0.62 if p["foe"] else 0.4), size.y * 0.42)
@@ -545,9 +547,9 @@ func _draw() -> void:
 		else:
 			draw_string_outline(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, int(8 * s), Color(0.16, 0.09, 0.02, n_ba))
 			draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
-	if host.boss:
-		# World Boss: the damage dealt so far, and the fight's clock
-		var b_t := "DAMAGE  %d" % host.boss_score()
+	if host.boss or host.range_on:
+		# World Boss: the damage dealt so far, and the fight's clock (the range: its score)
+		var b_t := ("SCORE  %d" % host.range.score) if host.range_on else ("DAMAGE  %d" % host.boss_score())
 		var b_fs := int(20 * s)
 		var b_w := font.get_string_size(b_t, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs).x
 		draw_string_outline(font, Vector2(size.x * 0.5 - b_w * 0.5, 30 * s), b_t, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
@@ -790,6 +792,9 @@ func _label(t: String, r: Rect2, px: int) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(r.get_center().x - w * 0.5, r.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
+const RAGE_EDGE := "res://assets/art/events/rage_edge.png"
+var _rage_tex: Texture2D = null
+
 ## Things laid over the whole picture: the red edges of a fighter close to
 ## death (they beat like his heart) and the white flash of the last blow.
 func _draw_screen_fx() -> void:
@@ -807,6 +812,14 @@ func _draw_screen_fx() -> void:
 		draw_polygon(PackedVector2Array([Vector2(0, hh), Vector2(w, hh), Vector2(w, hh - d), Vector2(0, hh - d)]), PackedColorArray([red, red, none, none]))
 		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(0, hh), Vector2(d, hh), Vector2(d, 0)]), PackedColorArray([red, red, none, none]))
 		draw_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w, hh), Vector2(w - d, hh), Vector2(w - d, 0)]), PackedColorArray([red, red, none, none]))
+	# the event boss in his last rage: Yahya's ring of fire burns around the screen
+	if host.boss and host.boss_rage and host.over == "":
+		if _rage_tex == null and ResourceLoader.exists(RAGE_EDGE):
+			_rage_tex = load(RAGE_EDGE)
+		if _rage_tex != null:
+			var cell := _rage_tex.get_size() / Vector2(5, 3)
+			var fi := int(Time.get_ticks_msec() / 1000.0 * 10.0) % 15
+			draw_texture_rect_region(_rage_tex, Rect2(Vector2.ZERO, size), Rect2(Vector2(fi % 5, fi / 5) * cell, cell), Color(1, 1, 1, 0.9))
 	if host.flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.7 * host.flash * host.flash))
 
