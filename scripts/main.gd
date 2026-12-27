@@ -2155,6 +2155,16 @@ func _place_toast(pc: Control) -> void:
 		pc.position.x = (vw() - pc.size.x) / 2.0
 		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
 		return
+	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg):
+		# the event pages (and the pop-up over them): their one empty place is the top
+		# left, between the back button and the title, so no button is ever covered
+		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
+		var k := minf(vw() / 2000.0, vh() / 1125.0)
+		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
+		_fit_toast(pc, 430.0 * k)
+		pc.position.x = o.x + 200.0 * k + maxf(0.0, (430.0 * k - pc.size.x) / 2.0)
+		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
+		return
 	if overlay.visible and not _full_page_open():
 		var r := win.get_global_rect()
 		_fit_toast(pc, vw() - 100.0)
@@ -13874,6 +13884,7 @@ func _ui_try(args: PackedStringArray) -> void:
 		await get_tree().create_timer(0.8).timeout
 	# the "Archers only" pop-up: ... wheel_day=20823 range_press page=v_events shot (no range_own)
 	if "range_press" in args and is_instance_valid(events_pg):
+		toast("Checking your sign-in... trying again.")
 		events_pg.press("range")
 		await get_tree().create_timer(0.6).timeout
 	# one whole try at the range, cut short: ... range_own range_go page=v_range
