@@ -142,6 +142,10 @@ static func wedges() -> Array:
 			"effect":
 				d["name"] = "Weapon Effect"
 				d["icon"] = "res://assets/icons/armory.png"
+		# Yahya's own wheel icons (tools/wheel_art.py) replace the stand-ins
+		var own := "res://assets/art/wheel/icon_%s.png" % String(wd["id"])
+		if ResourceLoader.exists(own):
+			d["icon"] = own
 		out.append(d)
 	return out
 

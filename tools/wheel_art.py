@@ -3,7 +3,7 @@
   python3 -I tools/wheel_art.py SRC_DIR OUT_DIR
 
 SRC_DIR holds wheel_disc.jpg (nine empty wedges), wheel_frame.jpg (the ring with
-gears), wheel_hub.jpg and wheel_pointer.jpg, all on flat magenta #FF00FF. Out come
+gears), wheel_hub.jpg, wheel_pointer.jpg and wheel_icons.jpg (nine prize icons in a row), all on flat magenta #FF00FF. Out come
 disc.png (round, its centre in the middle), frame.png (a square whose middle is the
 middle of the ring's opening), hub.png and pointer.png. Prints the numbers
 scripts/wheel_page.gd needs (the opening of the frame as a share of the picture).
@@ -12,7 +12,9 @@ import sys, os
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hero_page_art import key, crop
+from hero_page_art import key, crop, runs
+
+ICONS = ["grand", "gold_s", "key_s", "book", "shards", "gold_l", "key_g", "gems", "effect"]
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
@@ -43,6 +45,22 @@ def main():
         im = im.resize((max(1, round(im.width * hh / im.height)), hh), Image.LANCZOS)
         im.save(os.path.join(out, nm + ".png"))
         print(nm, im.size)
+
+    ic = os.path.join(src, "wheel_icons.jpg")   # nine in a row, in the wheel's order
+    if os.path.exists(ic):
+        im = key(Image.open(ic), band=7, every=True)
+        solid = np.asarray(im.getchannel("A")) > 150   # their glows touch: split on the solid part
+        rows = runs(solid.any(axis=1), 8)
+        y0, y1 = min(r[0] for r in rows), max(r[1] for r in rows)
+        cols = [c for c in runs(solid[y0:y1].any(axis=0), 6) if c[1] - c[0] > 40]
+        assert len(cols) == len(ICONS), cols
+        for nm, (x0, x1) in zip(ICONS, cols):
+            one = crop(im.crop((max(0, x0 - 6), max(0, y0 - 6), x1 + 6, y1 + 6)))
+            side = max(one.size)
+            sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+            sq.paste(one, ((side - one.width) // 2, (side - one.height) // 2))
+            sq.resize((192, 192), Image.LANCZOS).save(os.path.join(out, "icon_%s.png" % nm))
+        print("icons", len(cols))
 
 if __name__ == "__main__":
     main()

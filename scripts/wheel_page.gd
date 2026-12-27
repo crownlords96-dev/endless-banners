@@ -61,7 +61,7 @@ class _Disc extends Control:
 			var mid := a0 + step * 0.5
 			var tex: Texture2D = wedges[i].get("tex")
 			if tex != null:
-				var s := r * (0.34 if i == 0 else 0.28)
+				var s := r * (0.4 if i == 0 else 0.34)
 				draw_set_transform(c + Vector2(cos(mid), sin(mid)) * r * 0.6, mid + PI * 0.5, Vector2.ONE)
 				draw_texture_rect(tex, Rect2(-s * 0.5, -s * 0.5, s, s), false)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -281,7 +281,7 @@ func _build() -> void:
 		var y := oy + 92.0 + i * 62.0
 		var wi: Array = st.get("wedges", [])
 		if i < wi.size() and ResourceLoader.exists(String(wi[i].get("icon", ""))):
-			_pic(String(wi[i]["icon"]), Rect2(px + 20, y - 24, 48, 48))
+			_pic(String(wi[i]["icon"]), Rect2(px + 14, y - 28, 56, 56))
 		_text(String(odds[i]["name"]), Vector2(px + 72, y), 270, 28, CREAM, "medium", HORIZONTAL_ALIGNMENT_LEFT)
 		var pct := float(odds[i]["pct"])
 		_text(("%d%%" % int(pct)) if is_equal_approx(pct, roundf(pct)) else ("%.1f%%" % pct), Vector2(px + 446, y), 100, 28, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
