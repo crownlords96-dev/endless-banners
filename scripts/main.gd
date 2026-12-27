@@ -13890,6 +13890,22 @@ func _ui_try(args: PackedStringArray) -> void:
 			await get_tree().process_frame
 		print("RANGE TRY: gold %d -> %d iron=%d whet=%d tries=%d best=%d page=%s last=%s" % [g1, int(Data.S["gold"]), Data.mat_count("iron"), Data.whets(), Archery.tries_left(), Archery.best(), str(is_instance_valid(range_pg)), str(range_last)])
 		await get_tree().create_timer(0.6).timeout
+	# the wheel's real shares over many spins: ... wheel_day=20819 wtally page=v_wheel
+	if "wtally" in args:
+		var rg := RandomNumberGenerator.new()
+		rg.seed = 96
+		var tally := {}
+		for k in 20000:
+			Wheel._st()["tickets"] = 1
+			Wheel._st()["free"] = Wheel.today()
+			Wheel._st()["dry"] = 0
+			var r: Dictionary = Wheel.spin(rg)
+			var key: String = "shooter" if String(r["text"]).ends_with("Shards x%d" % Wheel.SHOOTER_SHARDS) else String(Wheel.WEDGES[int(r["i"])]["id"])
+			tally[key] = int(tally.get(key, 0)) + 1
+		var sh := {}
+		for id in Wheel.shooter_ids():
+			sh[id] = Cmdrs.shards(id)
+		print("WHEEL TALLY of 20000: %s | shooter shards: %s" % [str(tally), str(sh)])
 	for a in args:
 		if String(a).begins_with("wspin=") and is_instance_valid(wheel_pg):
 			for k in int(String(a).substr(6)):

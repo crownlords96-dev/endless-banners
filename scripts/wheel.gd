@@ -23,15 +23,31 @@ const DUP_SHARDS := 30
 ## The nine wedges, clockwise from the top. w = chances in 1000.
 const WEDGES := [
 	{"id": "grand", "w": 10},
-	{"id": "gold_s", "w": 290, "rw": {"gold": 500}},
+	{"id": "gold_s", "w": 230, "rw": {"gold": 500}},
 	{"id": "key_s", "w": 120, "rw": {"keys": {"silver": 1}}},
 	{"id": "book", "w": 230, "rw": {"items": {"xp_m": 1}}},
-	{"id": "shards", "w": 60},
+	{"id": "shards", "w": 120},   # half this Friday's hero, half a shooter commander (SHOOTER_W)
 	{"id": "gold_l", "w": 150, "rw": {"gold": 1500}},
 	{"id": "key_g", "w": 40, "rw": {"keys": {"gold": 1}}},
 	{"id": "gems", "w": 80, "rw": {"gems": 20}},
 	{"id": "effect", "w": 20},
 ]
+
+## Of the shards wedge's weight, the part that pays SHOOTER_SHARDS shards of a shooter
+## commander instead (Yahya, Dec 27: shooters also come from the wheel; they open the
+## Archery Range). Written on the page as its own line of the odds.
+const SHOOTER_W := 60
+const SHOOTER_SHARDS := 5
+
+## Every shooter commander of the game (owned or not).
+static func shooter_ids() -> Array:
+	var out := []
+	for id in RigTweaks.T:
+		var g = RigTweaks.T[id].get("_game") if RigTweaks.T[id] is Dictionary else null
+		if g is Dictionary and String(g.get("role", "")) == "hero" and String(g.get("cls", "")) == "shooters":
+			out.append(String(id))
+	out.sort()
+	return out
 
 ## Tests can set the day (days since 1970) instead of the clock.
 static var day_override := -1
@@ -153,7 +169,11 @@ static func wedges() -> Array:
 static func odds() -> Array:
 	var out := []
 	for d in wedges():
-		out.append({"name": String(d["name"]), "pct": float(d["w"]) / 10.0})
+		if String(d["id"]) == "shards" and not shooter_ids().is_empty():
+			out.append({"name": String(d["name"]), "icon": d.get("icon", ""), "pct": float(int(d["w"]) - SHOOTER_W) / 10.0})
+			out.append({"name": "Shooter Shards x%d" % SHOOTER_SHARDS, "icon": "res://assets/art/range/icon_bow.png", "pct": float(SHOOTER_W) / 10.0})
+		else:
+			out.append({"name": String(d["name"]), "icon": d.get("icon", ""), "pct": float(d["w"]) / 10.0})
 	return out
 
 ## One spin: pays, picks a wedge and gives its prize.
@@ -169,6 +189,7 @@ static func spin(rng: RandomNumberGenerator = null) -> Dictionary:
 		"gems": Store.add_gems(-GEM_COST)
 	var list := wedges()
 	var i := 0
+	var shooter := false
 	if int(st.get("dry", 0)) + 1 >= PITY:
 		i = 0
 	else:
@@ -178,6 +199,8 @@ static func spin(rng: RandomNumberGenerator = null) -> Dictionary:
 			acc += int(list[k]["w"])
 			if roll < acc:
 				i = k
+				# the last SHOOTER_W of the shards wedge are the shooter's shards
+				shooter = String(list[k]["id"]) == "shards" and roll >= acc - SHOOTER_W and not shooter_ids().is_empty()
 				break
 	var d: Dictionary = list[i]
 	var text := String(d["name"])
@@ -193,6 +216,15 @@ static func spin(rng: RandomNumberGenerator = null) -> Dictionary:
 		else:
 			Cmdrs.add_shards(h, DUP_SHARDS)
 			text = "%s again: %d shards" % [Data.cmdr_name(h), DUP_SHARDS]
+	elif shooter:
+		# a shooter the player does not own yet first, so the shards lead to a new commander
+		var all := shooter_ids()
+		var want := all.filter(func(x): return not Cmdrs.owned(x))
+		if want.is_empty():
+			want = all
+		var sid: String = want[(rng.randi() if rng != null else randi()) % want.size()]
+		Cmdrs.add_shards(sid, SHOOTER_SHARDS)
+		text = "%s Shards x%d" % [Data.cmdr_name(sid), SHOOTER_SHARDS]
 	elif String(d["id"]) == "effect":
 		var free := []
 		for id in Treasury.EFFECTS:

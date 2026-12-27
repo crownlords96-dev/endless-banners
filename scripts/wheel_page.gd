@@ -274,14 +274,14 @@ func _build() -> void:
 	_text(str(int(st.get("gems", 0))), Vector2(px + 356, 262), 100, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
 	var odds: Array = st.get("odds", [])
 	var oy := 336.0
-	var oh := 62.0 * odds.size() + 150.0
+	var step := minf(62.0, (1100.0 - oy - 150.0) / maxf(1.0, odds.size()))
+	var oh := step * odds.size() + 150.0
 	_flat(Rect2(px, oy, 470, oh), Color(0.1, 0.06, 0.03, 0.82), Color("#8a6534"))
 	_text("PRIZES AND CHANCES", Vector2(px + 235, oy + 36), 420, 30, GOLD, "head")
 	for i in odds.size():
-		var y := oy + 92.0 + i * 62.0
-		var wi: Array = st.get("wedges", [])
-		if i < wi.size() and ResourceLoader.exists(String(wi[i].get("icon", ""))):
-			_pic(String(wi[i]["icon"]), Rect2(px + 14, y - 28, 56, 56))
+		var y := oy + 92.0 + i * step
+		if ResourceLoader.exists(String(odds[i].get("icon", ""))):
+			_pic(String(odds[i]["icon"]), Rect2(px + 14, y - 27, 54, 54))
 		_text(String(odds[i]["name"]), Vector2(px + 72, y), 270, 28, CREAM, "medium", HORIZONTAL_ALIGNMENT_LEFT)
 		var pct := float(odds[i]["pct"])
 		_text(("%d%%" % int(pct)) if is_equal_approx(pct, roundf(pct)) else ("%.1f%%" % pct), Vector2(px + 446, y), 100, 28, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
