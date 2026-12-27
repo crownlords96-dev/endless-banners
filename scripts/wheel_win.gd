@@ -1,7 +1,7 @@
 extends Control
 ## The Lucky Wheel's win page (Yahya, Dec 27): after the wheel stops, his Gemini film of
 ## the prize plays over the whole screen (a closed chest that shakes, leaks light and
-## bursts open on the prize), then "YOU WON" and the prize's name show over its still
+## bursts open on the prize), then the prize's name shows over its still
 ## end and it waits for a tap. A prize with no film yet gets the same page on a dark
 ## screen with the prize's icon. One tap during the film shows the words at once; a tap
 ## after the words shuts the page.
@@ -86,7 +86,8 @@ func _fit() -> void:
 	for c in _words.get_children():
 		c.queue_free()
 	var u := size.y / 1125.0
-	_label("GRAND PRIZE!" if grand else "YOU WON", size.y * 0.13, int(96 * u), GOLD, true)
+	if grand:   # Yahya, Dec 27: no "YOU WON" over an ordinary prize
+		_label("GRAND PRIZE!", size.y * 0.13, int(96 * u), GOLD, true)
 	_label(prize, size.y * 0.865, int(64 * u), CREAM, true)
 	_label("Tap to continue", size.y * 0.955, int(30 * u), Color(CREAM, 0.8), false)
 
