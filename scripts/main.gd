@@ -2193,6 +2193,7 @@ func begin_win(wide := false) -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2435,6 +2436,7 @@ func close_win() -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -2772,7 +2774,61 @@ func _help_done(back_to: String) -> void:
 		v_title()
 
 # ================= settings =================
+## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
+## screen. The old window stays below as _v_settings_old.
+var settings_pg: Control = null
+const SETTINGS_CREDIT := "Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)"
+
+func _settings_state() -> Dictionary:
+	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on,
+		"swap": bool(Data.ctrl.get("swap", false)), "email": Social.account_email(),
+		"hero": Data.S != null, "paused": battle_paused or view != "hub",
+		"version": "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")),
+		"credit": SETTINGS_CREDIT}
+
 func v_settings() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.refresh(_settings_state())
+		return
+	panel = "settings"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/settings_page.gd").new()
+	pg.st = _settings_state()
+	pg.pick.connect(_settings_pick)
+	overlay.add_child(pg)
+	settings_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _settings_off() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.queue_free()
+		win.visible = true
+	settings_pg = null
+
+func _settings_pick(id: String) -> void:
+	match id:
+		"back": _settings_done()
+		"sound": _settings_sound()
+		"vib": _settings_vib()
+		"stats": _settings_stats()
+		"swap": _swap_ctrl()
+		"move": v_ctrl_edit()
+		"reset": _reset_ctrl()
+		"stickers": v_stickers()
+		"help": v_help()
+		"newhero": _ask_new()
+		"terms": OS.shell_open(LOGIN_TERMS)
+		"privacy": OS.shell_open(LOGIN_PRIVACY)
+		"google": toast("Google sign-in opens soon.")
+		"apple": toast("Apple sign-in opens soon.")
+		"crown": v_login()
+		"signout": _acct_ask_out()
+		"delete": _acct_ask_delete()
+
+func _v_settings_old() -> void:
 	panel = "settings"
 	begin_win(false)
 	add(head("Settings"))
@@ -4730,7 +4786,7 @@ func _acct_ask_out() -> void:
 	add(lbl("Your kingdom is saved to %s first, then this phone goes back to the sign-in screen." % Social.account_email(), 15, DIM))
 	var r := row()
 	r.add_child(btn("Sign out", _acct_out))
-	r.add_child(btn("Cancel", v_account, "alt"))
+	r.add_child(btn("Cancel", v_settings, "alt"))
 	add(r)
 
 func _acct_out() -> void:
@@ -4745,7 +4801,7 @@ func _acct_out() -> void:
 		if not ok:
 			# never drop a kingdom the server did not take
 			toast("Could not reach the server. Connect to the internet to sign out.")
-			v_account()
+			v_settings()
 			return
 		Data.wipe()
 		Social.account_sign_out()
@@ -4763,7 +4819,7 @@ func _acct_ask_delete() -> void:
 	add(lbl("This deletes the account %s, its saved kingdom, your profile, name and the messages you sent. It cannot be undone." % Social.account_email(), 14, Color("#ff8a80")))
 	var r := row()
 	r.add_child(btn("Delete forever", _acct_delete, "red"))
-	r.add_child(btn("Cancel", v_account, "alt"))
+	r.add_child(btn("Cancel", v_settings, "alt"))
 	add(r)
 
 func _acct_delete() -> void:
@@ -4775,7 +4831,7 @@ func _acct_delete() -> void:
 		acct_busy = false
 		if not ok:
 			toast("Could not reach the server. Try again later.")
-			v_account()
+			v_settings()
 			return
 		Data.wipe()
 		Social.account_sign_out()
@@ -13600,9 +13656,20 @@ func _ui_try(args: PackedStringArray) -> void:
 		Data.sound_on = false
 		Data.vib_on = false
 		Data.stats_on = false
+	if "signed" in args:
+		# pretend a signed-in player with swapped controls (-- --ui-try settings off signed shot)
+		Social.st["email"] = "player@email.com"
+		Data.ctrl["swap"] = true
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+		# tap buttons by id: -- --ui-try settings press=sound,swap shot
+		for a2 in args:
+			if String(a2).begins_with("press=") and is_instance_valid(settings_pg):
+				for id in String(a2).substr(6).split(","):
+					settings_pg.press(id)
+					await get_tree().create_timer(0.3).timeout
+				print("SET sound=%s vib=%s stats=%s swap=%s panel=%s page=%s" % [str(Data.sound_on), str(Data.vib_on), str(Data.stats_on), str(Data.ctrl.get("swap", false)), panel, str(is_instance_valid(settings_pg))])
 	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
 	if "mail_demo" in args:
 		var ms := {"secs": 74, "rounds": [2, 1], "p": {"dmg": 1840, "potions": 1, "crits": 3, "hp": 212, "max": 900}, "e": {"dmg": 688, "hp": 0, "max": 860}}
