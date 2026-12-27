@@ -2,7 +2,7 @@ extends Control
 ## The Lucky Wheel page (Yahya, Dec 27). Open on Fridays, one civilization a Friday.
 ## Left: the grand prize (that civilization's wheel commander) in 3D. Middle: the
 ## wheel. Right: tickets and the chance of every prize (shown before any spin).
-## The wheel and its plates are drawn in code until Yahya's Gemini parts arrive.
+## The wheel is Yahya's Gemini parts (tools/wheel_art.py); the plates are still drawn in code.
 ## The page only draws and reports through `pick`; main.gd spins (Wheel.spin) and
 ## answers with land(i, text, grand).
 
@@ -17,7 +17,9 @@ const DIM := Color("#cdb892")
 const OUT := Color("#1a0d05")
 const GOLD := Color("#f2cf7a")
 const CENTRE := Vector2(1010, 580)
-const RADIUS := 362.0
+const RADIUS := 330.0
+## the opening of frame.png as a share of its side (printed by tools/wheel_art.py)
+const FRAME_OPEN := 0.7848
 
 ## open (bool), days (to the next Friday), civ, civ_name, hero (rig id or ""),
 ## hero_name, owned (bool), wedges [{id, name, icon, w}], odds [{name, pct}],
@@ -36,48 +38,36 @@ class _Disc extends Control:
 	var wedges: Array = []
 	var turn := 0.0
 	var lit := -1
+	var disc: Texture2D = load("res://assets/art/wheel/disc.png")
 	func _draw() -> void:
 		var n := wedges.size()
 		if n == 0:
 			return
 		var r := size.x * 0.5
 		var c := size * 0.5
-		draw_circle(c, r + 26.0, Color("#3a2110"))
-		draw_arc(c, r + 15.0, 0, TAU, 96, Color("#d9a441"), 14.0, true)
 		var step := TAU / n
+		# Yahya's wooden disc turns; its first wedge sits under the pointer at turn 0
+		draw_set_transform(c, turn, Vector2.ONE)
+		draw_texture_rect(disc, Rect2(-r, -r, r * 2.0, r * 2.0), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		for i in n:
 			var a0 := -PI * 0.5 - step * 0.5 + i * step + turn
-			var pts := PackedVector2Array([c])
-			for k in 17:
-				var a := a0 + step * k / 16.0
-				pts.append(c + Vector2(cos(a), sin(a)) * r)
-			var col := Color(String(wheel_fill(i)))
 			if i == lit:
-				col = col.lightened(0.35)
-			draw_colored_polygon(pts, col)
-			draw_line(c, c + Vector2(cos(a0), sin(a0)) * r, Color("#5a3a16"), 5.0, true)
+				var pts := PackedVector2Array([c])
+				for k in 17:
+					var a := a0 + step * k / 16.0
+					pts.append(c + Vector2(cos(a), sin(a)) * r * 0.9)
+				draw_colored_polygon(pts, Color(1.0, 0.86, 0.45, 0.32))
 			var mid := a0 + step * 0.5
 			var tex: Texture2D = wedges[i].get("tex")
 			if tex != null:
-				var s := r * (0.34 if i == 0 else 0.27)
-				draw_set_transform(c + Vector2(cos(mid), sin(mid)) * r * 0.66, mid + PI * 0.5, Vector2.ONE)
+				var s := r * (0.34 if i == 0 else 0.28)
+				draw_set_transform(c + Vector2(cos(mid), sin(mid)) * r * 0.6, mid + PI * 0.5, Vector2.ONE)
 				draw_texture_rect(tex, Rect2(-s * 0.5, -s * 0.5, s, s), false)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		for i in n * 2:
-			var a := -PI * 0.5 + turn + i * step * 0.5
-			draw_circle(c + Vector2(cos(a), sin(a)) * (r + 15.0), 7.0, Color("#fff1c2"))
-		draw_circle(c, r * 0.17, Color("#3a2110"))
-		draw_circle(c, r * 0.13, Color("#d9a441"))
-		draw_circle(c, r * 0.07, Color("#fff1c2"))
 	static func wheel_fill(i: int) -> String:
 		var fills := ["#b9801f", "#f1dfbd", "#a8261c", "#f1dfbd", "#1f6b4a", "#f1dfbd", "#274f8f", "#f1dfbd", "#7a3aa0"]
 		return fills[i % fills.size()]
-
-class _Pointer extends Control:
-	func _draw() -> void:
-		var w := size.x
-		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w * 0.5, size.y)]), Color("#3a2110"))
-		draw_colored_polygon(PackedVector2Array([Vector2(10, 7), Vector2(w - 10, 7), Vector2(w * 0.5, size.y - 16)]), Color("#f2cf7a"))
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -113,11 +103,20 @@ func _ready() -> void:
 	_wheel.position = CENTRE - Vector2(RADIUS, RADIUS)
 	_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_wheel)
-	var ptr := _Pointer.new()
-	ptr.size = Vector2(84, 104)
-	ptr.position = Vector2(CENTRE.x - 42, CENTRE.y - RADIUS - 58)
-	ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stage.add_child(ptr)
+	# over the disc: the ring with its gears (it stays still), the hub and the pointer
+	var fs := RADIUS * 2.0 * 0.985 / FRAME_OPEN
+	for part in [["frame", Rect2(CENTRE - Vector2(fs, fs) * 0.5, Vector2(fs, fs))],
+			["hub", Rect2(CENTRE - Vector2(70, 70), Vector2(140, 140))],
+			["pointer", Rect2(CENTRE.x - 30, CENTRE.y - RADIUS - 78, 60, 170)]]:
+		var t := TextureRect.new()
+		t.texture = load("res://assets/art/wheel/%s.png" % part[0])
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.position = part[1].position
+		t.size = part[1].size
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stage.add_child(t)
 	_build()
 	resized.connect(_fit)
 	_fit()
@@ -252,12 +251,12 @@ func _build() -> void:
 	var open := bool(st.get("open", false))
 	_pic(SET + "back.png", Rect2(28, 22, 160, 160))
 	_hit("back", Rect2(28, 22, 160, 160), "Back")
-	_text("LUCKY WHEEL", Vector2(1010, 72), 760, 76, GOLD, "head")
+	_text("LUCKY WHEEL", Vector2(1010, 62), 760, 70, GOLD, "head")
 	var days := int(st.get("days", 0))
 	var sub := "Friday of %s: everyone may spin today" % String(st.get("civ_name", ""))
 	if not open:
 		sub = "Opens on Friday (in %d day%s) for %s" % [days, "" if days == 1 else "s", String(st.get("civ_name", ""))]
-	_text(sub, Vector2(1010, 142), 900, 34, CREAM, "medium")
+	_text(sub, Vector2(1010, 124), 900, 32, CREAM, "medium")
 
 	# the grand prize
 	if String(st.get("hero", "")) != "":
@@ -280,12 +279,9 @@ func _build() -> void:
 	_text("PRIZES AND CHANCES", Vector2(px + 235, oy + 36), 420, 30, GOLD, "head")
 	for i in odds.size():
 		var y := oy + 92.0 + i * 62.0
-		var sw := ColorRect.new()
-		sw.color = Color(_Disc.wheel_fill(i))
-		sw.position = Vector2(px + 26, y - 16)
-		sw.size = Vector2(32, 32)
-		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_body.add_child(sw)
+		var wi: Array = st.get("wedges", [])
+		if i < wi.size() and ResourceLoader.exists(String(wi[i].get("icon", ""))):
+			_pic(String(wi[i]["icon"]), Rect2(px + 20, y - 24, 48, 48))
 		_text(String(odds[i]["name"]), Vector2(px + 72, y), 270, 28, CREAM, "medium", HORIZONTAL_ALIGNMENT_LEFT)
 		var pct := float(odds[i]["pct"])
 		_text(("%d%%" % int(pct)) if is_equal_approx(pct, roundf(pct)) else ("%.1f%%" % pct), Vector2(px + 446, y), 100, 28, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
@@ -308,12 +304,13 @@ func _build() -> void:
 	var plate := _pic(EV + ("tab_on.png" if can else "tab_off.png"), br, false)
 	if busy:
 		plate.modulate = Color(1, 1, 1, 0.6)
-	_text(word, br.get_center() + Vector2(0, -2), 420, 44, Color.WHITE if can else DIM, "head")
+	_text(word, br.get_center() + Vector2(0, -2), 420, 44 if word.length() < 12 else 34, Color.WHITE if can else DIM, "head")
 	if can:
 		_hit("spin", br, "Spin")
 	if won != "":
-		_flat(Rect2(CENTRE.x - 380, CENTRE.y - 62, 760, 124), Color(0.08, 0.05, 0.02, 0.9), Color("#f2cf7a"), 24)
-		_text(won, CENTRE + Vector2(0, -2), 700, 46, GOLD, "head")
+		# under the hub, so the winning wedge at the top stays in view
+		_flat(Rect2(CENTRE.x - 330, CENTRE.y + 96, 660, 104), Color(0.08, 0.05, 0.02, 0.92), Color("#f2cf7a"), 24)
+		_text(won, CENTRE + Vector2(0, 146), 600, 40, GOLD, "head")
 	if open:
 		_text("Win battles for tickets: up to 5 a day", Vector2(320, 1056), 520, 26, DIM, "medium")
 
