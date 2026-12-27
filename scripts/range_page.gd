@@ -277,12 +277,12 @@ func _build() -> void:
 	# the right: prizes by score, each a row of tiles
 	# The panel's board (inside its frame) holds four rows; every row is laid out on
 	# one grid: badge | name ... score on the first line, tiles with counts on the second.
-	var px := 1366.0
-	var pw := 590.0
+	var px := 1340.0
+	var pw := 630.0
 	var ph := pw * 673.0 / 640.0
-	var py := 276.0
+	var py := 268.0
 	_pic(ART + "panel.png", Rect2(px, py, pw, ph), false)
-	_text("WEAPON PRIZES", Vector2(px + pw * 0.5, py + ph * 0.135), 330, 30, GOLD, "head")
+	_text("WEAPON PRIZES", Vector2(px + pw * 0.5, py + ph * 0.135), 350, 32, GOLD, "head")
 	var tiers: Array = st.get("tiers", [])
 	var best := int(st.get("best", 0))
 	var lit := -1
@@ -290,26 +290,31 @@ func _build() -> void:
 		if lit < 0 and best > 0 and best >= int(tiers[i]["at"]):
 			lit = i
 	var badges := ["badge_master", "badge_sharp", "badge_marks", "badge_recruit"]
-	var rx := px + pw * 0.085
-	var rw := pw * 0.83
-	var top := py + ph * 0.262
-	var rh := (ph * 0.925 - ph * 0.262) / 4.0
+	# rows stay well inside the board (the lit row's side spikes too); in a row nothing
+	# touches an edge: badge in its own column, then the name over a line of cells, each
+	# cell = a tile with its count centred right under it
+	var rx := px + pw * 0.125
+	var rw := pw * 0.75
+	var top := py + ph * 0.258
+	var rh := (ph * 0.93 - ph * 0.258) / 4.0
+	var cell := 68.0
 	for i in tiers.size():
 		var y := top + i * rh
 		_nine("tier_on" if i == lit else "tier", Rect2(rx, y + 2, rw, rh - 4), 34)
-		_pic(ART + "icon_%s.png" % badges[mini(i, 3)], Rect2(rx + 18, y + rh * 0.5 - 36, 72, 72))
-		_text(String(tiers[i]["n"]), Vector2(rx + 106, y + 25), 250, 25, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
-		_text("%d+" % int(tiers[i]["at"]), Vector2(rx + rw - 26, y + 25), 110, 25, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
+		_pic(ART + "icon_%s.png" % badges[mini(i, 3)], Rect2(rx + 26, y + rh * 0.5 - 30, 60, 60))
+		var cx0 := rx + 104.0
+		_text(String(tiers[i]["n"]), Vector2(cx0, y + 24), 230, 24, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
+		_text("%s+" % ARCHERY.short(int(tiers[i]["at"])), Vector2(rx + rw - 30, y + 24), 100, 24, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
 		var items: Array = tiers[i].get("items", [])
 		for k in items.size():
-			var tr := Rect2(rx + 106 + k * 70, y + 42, 48, 48)
+			var tr := Rect2(cx0 + k * cell + (cell - 42.0) * 0.5 - 8.0, y + 38, 42, 42)
 			_pic(ART + "tile_%s.png" % String(TILE.get(String(items[k]["k"]), "grey")), tr, false)
-			_pic(ART + "icon_%s.png" % String(items[k]["k"]), tr.grow(-5))
-			_text("x%d" % int(items[k]["n"]), Vector2(tr.end.x + 4, tr.end.y - 9), 64, 17, Color.WHITE, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
+			_pic(ART + "icon_%s.png" % String(items[k]["k"]), tr.grow(-4))
+			_text("x" + ARCHERY.short(int(items[k]["n"])), Vector2(tr.get_center().x, tr.end.y + 11), cell - 4, 18, Color.WHITE, "bold")
 	# the button, or why it is shut
 	var why := String(st.get("why", ""))
 	var can := why == ""
-	var br := Rect2(1381, 950, 560, 115) if st.get("last") is Dictionary else Rect2(720, 950, 560, 115)
+	var br := Rect2(1375, 950, 560, 115) if st.get("last") is Dictionary else Rect2(720, 950, 560, 115)
 	_pic(ART + ("btn_start.png" if can else "btn_off.png"), br, false)
 	_text("START" if can else ("CLOSED" if not open else "LOCKED"), br.get_center() + Vector2(0, -2), 300, 46, Color.WHITE if can else DIM, "head")
 	if can:

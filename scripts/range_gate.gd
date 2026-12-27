@@ -10,6 +10,8 @@ const CREAM := Color("#f6e3b4")
 const GOLD := Color("#f2cf7a")
 const OUT := Color("#1a0d05")
 const WAYS := ["Open chests in the Tavern", "Spin the Lucky Wheel on Friday", "Buy one in the Store"]
+## a picture beside each way, so it is known at a glance
+const WAY_PIC := ["res://assets/art/tavern/chest_silver.png", "res://assets/art/wheel/disc.png", "res://assets/art/store/gems_2.png"]
 
 var _stage: Control
 
@@ -44,7 +46,23 @@ func _ready() -> void:
 		n.size = r.size
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_stage.add_child(n)
-		_text(WAYS[i], r.get_center(), r.size.x - 70, 28, CREAM)
+		var ic := TextureRect.new()
+		ic.texture = load(WAY_PIC[i])
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size = Vector2(54, 54)
+		ic.position = Vector2(r.position.x + 40, r.get_center().y - 27)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stage.add_child(ic)
+		if i == 1:   # the wheel = its disc, lit, with the golden hub on it
+			ic.modulate = Color(2.0, 1.8, 1.5)
+			var hub: TextureRect = ic.duplicate()
+			hub.modulate = Color.WHITE
+			hub.texture = load("res://assets/art/wheel/hub.png")
+			hub.size = Vector2(22, 22)
+			hub.position = ic.position + Vector2(16, 16)
+			_stage.add_child(hub)
+		_text(WAYS[i], r.get_center() + Vector2(34, 0), r.size.x - 190, 28, CREAM)
 	var br := Rect2(1000 - 250, py + ph + 14, 500, 103)
 	_pic("btn_start", br, false)
 	_text("GOT IT", br.get_center() - Vector2(0, 4), 260, 44, Color.WHITE, true)
