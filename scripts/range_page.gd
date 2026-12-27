@@ -268,11 +268,12 @@ func _build() -> void:
 	_text("%d / %d" % [int(st.get("tries", 0)), int(st.get("of", 3))], Vector2(mx + 150, 846), 240, 64, GOLD, "head")
 	_nine("counter", Rect2(mx + 320, 738, 300, 176), 70)
 	_text("BEST SCORE", Vector2(mx + 470, 782), 240, 26, DIM)
-	_text(ARCHERY.short(int(st.get("best", 0))), Vector2(mx + 470, 846), 220, 64, GOLD, "head")
+	CountUp.put(_text(ARCHERY.short(int(st.get("best", 0))), Vector2(mx + 470, 846), 220, 64, GOLD, "head"), ARCHERY.short(int(st.get("best", 0))), "range_best")
 	if st.get("last") is Dictionary:
 		var l: Dictionary = st["last"]
 		_pic(ART + "result.png", Rect2(mx + 30, 906, 560, 154), false)
-		_ink("%s: %s POINTS" % [String(l.get("n", "")).to_upper(), ARCHERY.short(int(l.get("score", 0)))], Vector2(mx + 310, 962), 400, 30)
+		var pts := "%s: %s POINTS" % [String(l.get("n", "")).to_upper(), ARCHERY.short(int(l.get("score", 0)))]
+		CountUp.put(_ink(pts, Vector2(mx + 310, 962), 400, 30), pts, "range_last", true, -1.0, ":")
 		_ink("Prize: " + String(l.get("text", "")), Vector2(mx + 310, 998), 420, 22, "medium")
 	# the right: prizes by score, each a row of tiles
 	# The panel's board (inside its frame) holds four rows; every row is laid out on

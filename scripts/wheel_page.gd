@@ -284,9 +284,10 @@ func _build() -> void:
 	var px := 1470.0
 	_flat(Rect2(px, 214, 470, 96), Color(0.1, 0.06, 0.03, 0.82), Color("#8a6534"))
 	_pic(EV + "coin_on.png", Rect2(px + 22, 226, 72, 72))
-	_text("%d ticket%s" % [int(st.get("tickets", 0)), "" if int(st.get("tickets", 0)) == 1 else "s"], Vector2(px + 108, 262), 170, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
+	var tks := "%d ticket%s" % [int(st.get("tickets", 0)), "" if int(st.get("tickets", 0)) == 1 else "s"]
+	CountUp.put(_text(tks, Vector2(px + 108, 262), 170, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT), tks, "wheel_tickets")
 	_pic("res://assets/icons/gem_currency.png", Rect2(px + 290, 234, 56, 56))
-	_text(str(int(st.get("gems", 0))), Vector2(px + 356, 262), 100, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
+	CountUp.put(_text(str(int(st.get("gems", 0))), Vector2(px + 356, 262), 100, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT), str(int(st.get("gems", 0))), "gems")
 	var odds: Array = st.get("odds", [])
 	var oy := 336.0
 	var step := minf(62.0, (1100.0 - oy - 150.0) / maxf(1.0, odds.size()))

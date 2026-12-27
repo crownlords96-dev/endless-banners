@@ -1728,6 +1728,10 @@ func _res_pill(icon: String, text: String, col: Color, cb: Callable, art := "") 
 	b.icon = tex(icon)
 	b.expand_icon = false
 	b.text = text
+	if art == "top_gold" or icon.ends_with("icons/gold.png"):
+		CountUp.put.call_deferred(b, text, "gold")
+	elif art == "top_gems" or icon == Store.GEM_ICON:
+		CountUp.put.call_deferred(b, text, "gems")
 	b.add_theme_font_override("font", F_BODY)
 	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", col)
@@ -14000,6 +14004,18 @@ func _ui_try(args: PackedStringArray) -> void:
 					await get_tree().create_timer(0.75).timeout
 					await _shot("buyfx_%s_%d" % ["sell" if sell else "buy", k], true)
 				await get_tree().create_timer(0.3).timeout
+	# counting numbers: ... countup shot  -> prints the frames of a few counts
+	if args.has("countup"):
+		var cl := Label.new()
+		add_child(cl)
+		for cs in [["1,250", "t1", false], ["3,750", "t1", false], ["48.2k", "t2", true], ["SALADIN 2: 480 POINTS", "t3", true]]:
+			CountUp.put(cl, String(cs[0]), String(cs[1]), bool(cs[2]), 1.0, ":" if String(cs[1]) == "t3" else "")
+			var seen := []
+			for i in 7:
+				seen.append(cl.text)
+				await get_tree().create_timer(0.18).timeout
+			print("COUNTUP ", " | ".join(seen))
+		cl.queue_free()
 	# the wheel's win page: ... wheel_day=20819 wwin=grand|gold_l [wwin_at=7.5] page=v_wheel shot
 	for a in args:
 		if String(a).begins_with("wwin=") and is_instance_valid(wheel_pg):

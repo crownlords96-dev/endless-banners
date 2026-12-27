@@ -224,8 +224,8 @@ func refresh() -> void:
 	if not state_cb.is_valid():
 		return
 	var d: Dictionary = state_cb.call()
-	_gold.text = String(d.get("gold", ""))
-	_gems.text = String(d.get("gems", ""))
+	CountUp.put(_gold, String(d.get("gold", "")), "gold")
+	CountUp.put(_gems, String(d.get("gems", "")), "gems")
 	_name.text = String(d.get("name", ""))
 	_cloth.modulate = d.get("cloth", Color.WHITE)
 	var face := String(d.get("face", ""))
@@ -234,15 +234,15 @@ func refresh() -> void:
 	var rows: Array = d.get("facts", [])
 	for i in mini(rows.size(), _fact.size()):
 		_fact[i][0].text = String(rows[i][0])
-		_fact[i][1].text = String(rows[i][1])
+		CountUp.put(_fact[i][1], String(rows[i][1]), "hero_fact:" + String(rows[i][0]))
 	rows = d.get("medals", [])
 	for i in mini(rows.size(), _medal.size()):
 		for j in 3:
-			_medal[i][j].text = String(rows[i][j])
+			CountUp.put(_medal[i][j], String(rows[i][j]), "hero_medal:%d:%d" % [i, j])
 	rows = d.get("stats", [])
 	for i in mini(rows.size(), _stat.size()):
 		_stat[i][0].text = String(rows[i][0])
-		_stat[i][1].text = str(rows[i][1])
+		CountUp.put(_stat[i][1], str(rows[i][1]), "hero_stat:" + String(rows[i][0]))
 
 ## The button a lesson points at.
 func spot(id: String) -> Control:
