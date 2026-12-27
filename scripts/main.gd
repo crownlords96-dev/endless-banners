@@ -10498,7 +10498,12 @@ func _events_pick(id: String) -> void:
 	match id:
 		"back": _events_back()
 		"wheel": v_wheel()
-		"range": v_range()
+		"range":
+			# no shooter commander: the button still shows, but it opens the "Archers only" pop-up
+			if Archery.shooters().is_empty():
+				overlay.add_child(load("res://scripts/range_gate.gd").new())
+			else:
+				v_range()
 		"fight":
 			if String(Online.event.get("kind", "boss")) == "civ":
 				_civ_fight()
@@ -13864,6 +13869,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# the "Archers only" pop-up: ... wheel_day=20823 range_press page=v_events shot (no range_own)
+	if "range_press" in args and is_instance_valid(events_pg):
+		events_pg.press("range")
+		await get_tree().create_timer(0.6).timeout
 	# one whole try at the range, cut short: ... range_own range_go page=v_range
 	if "range_go" in args and is_instance_valid(range_pg):
 		var g1 := int(Data.S["gold"])
