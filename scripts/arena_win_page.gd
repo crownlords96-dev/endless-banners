@@ -459,6 +459,8 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 			# one time for the duel: shown once, across both columns
 			g.add_child(Control.new())
 			var tl := _lbl(_fmt(key, me), 15, Color.WHITE, true, 4)
+			if key != "secs":
+				CountUp.put.call_deferred(tl, tl.text, "", true, 1.5)
 			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			g.add_child(tl)
 			continue
@@ -467,6 +469,8 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 				g.add_child(_hp_cell(sd, sd == me))
 				continue
 			var vl := _lbl(_fmt(key, sd), 15, Color.WHITE, true, 4)
+			if key != "secs":
+				CountUp.put.call_deferred(vl, vl.text, "", true, 1.5)
 			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			# the better number of the two shines gold

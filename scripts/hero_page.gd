@@ -224,8 +224,8 @@ func refresh() -> void:
 	if not state_cb.is_valid():
 		return
 	var d: Dictionary = state_cb.call()
-	_gold.text = String(d.get("gold", ""))
-	_gems.text = String(d.get("gems", ""))
+	CountUp.put(_gold, String(d.get("gold", "")), "gold")
+	CountUp.put(_gems, String(d.get("gems", "")), "gems")
 	_name.text = String(d.get("name", ""))
 	_cloth.modulate = d.get("cloth", Color.WHITE)
 	var face := String(d.get("face", ""))

@@ -269,8 +269,8 @@ func refresh() -> void:
 	if not state_cb.is_valid():
 		return
 	var s: Dictionary = state_cb.call()
-	_gold.text = String(s.get("gold", ""))
-	_gems.text = String(s.get("gems", ""))
+	CountUp.put(_gold, String(s.get("gold", "")), "gold")
+	CountUp.put(_gems, String(s.get("gems", "")), "gems")
 	var ti := clampi(int(s.get("tier_idx", 0)), 0, TIERS.size() - 1)
 	if ti != _tier_was:
 		_tier_was = ti
