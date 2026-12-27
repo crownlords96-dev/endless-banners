@@ -24,6 +24,16 @@ service cloud.firestore {
         && d.exp is timestamp && d.exp > request.time && d.exp < request.time + duration.value(8, 'd');
     }
 
+    // The game's save, one per account: only its owner reads or writes it.
+    match /saves/{uid} {
+      allow get, delete: if signedIn() && me() == uid;
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['data', 't'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 900000
+        && request.resource.data.t is int;
+    }
+
     match /profiles/{uid} {
       allow read: if signedIn();
       allow delete: if signedIn() && me() == uid;

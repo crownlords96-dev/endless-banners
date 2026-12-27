@@ -191,6 +191,7 @@ func delete_my_data(cb: Callable) -> void:
 		var finish := func():
 			if String(st.get("name_key", "")) != "":
 				_fs("DELETE", "/names/" + String(st["name_key"]), null, func(_c0: int, _d0): pass)
+			_fs("DELETE", "/saves/" + uid, null, func(_c1: int, _d1): pass)
 			_fs("DELETE", "/profiles/" + uid, null, func(_c2: int, _d2):
 				var url := _auth_host + "/v1/accounts:delete?key=" + _key
 				_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]),
@@ -872,6 +873,73 @@ func account_login(email: String, pw: String, cb: Callable) -> void:
 
 func account_reset(email: String, cb: Callable) -> void:
 	_account_call("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email}, email, cb)
+
+# ---------------------------------------------------------------- account save (Dec 27)
+## The game's save kept on the server, one per account (saves/<uid>), so a player
+## who signs out and another who signs in on the same phone each find their own
+## kingdom. `text` is the save file as written on the phone.
+const SAVE_MAX := 900000
+
+## cb(ok). Offline tests keep one save per email in the local state.
+func save_push(text: String, cb: Callable = Callable()) -> void:
+	var done := func(ok: bool):
+		if cb.is_valid():
+			cb.call(ok)
+	if not signed_in() or text.length() > SAVE_MAX:
+		done.call(false)
+		return
+	if not online_mode():
+		var all: Dictionary = st.get("mock_saves", {})
+		all[account_email()] = text
+		st["mock_saves"] = all
+		_save()
+		done.call(true)
+		return
+	if status != "online":
+		done.call(false)
+		return
+	var body := {"fields": _encode({"data": text, "t": int(Time.get_unix_time_from_system())})}
+	_fs("PATCH", "/saves/" + my_id(), body, func(code: int, _d): done.call(code == 200))
+
+## cb(state, text): state "found" (text is the save), "none" (this account has no
+## save yet) or "fail" (no answer: nothing must be replaced).
+func save_pull(cb: Callable) -> void:
+	if not signed_in():
+		cb.call("fail", "")
+		return
+	if not online_mode():
+		var all: Dictionary = st.get("mock_saves", {})
+		if all.has(account_email()):
+			cb.call("found", String(all[account_email()]))
+		else:
+			cb.call("none", "")
+		return
+	if status != "online":
+		cb.call("fail", "")
+		return
+	_fs("GET", "/saves/" + my_id(), null, func(code: int, data):
+		if code == 404:
+			cb.call("none", "")
+		elif code == 200 and typeof(data) == TYPE_DICTIONARY:
+			var d := _decode(data)
+			cb.call("found", String(d.get("data", "")))
+		else:
+			cb.call("fail", ""))
+
+## Forget this phone's sign-in (the account itself stays on the server). The next
+## start makes a fresh nameless connection until somebody signs in.
+func account_sign_out() -> void:
+	for k in ["uid", "token", "refresh", "email", "name_key"]:
+		st[k] = ""
+	st["exp"] = 0
+	st["name_fix"] = false
+	st["rules_ok"] = false
+	profiles = {}
+	status = "offline"
+	_save()
+	changed.emit("account")
+	if online_mode():
+		_auth.call_deferred()
 
 func _auth_failed() -> void:
 	status = "error"

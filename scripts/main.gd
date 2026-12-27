@@ -108,12 +108,18 @@ func _ready() -> void:
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
+	if _login_gate(args) and not Social.signed_in():
+		# nobody plays before signing in
+		v_login.call_deferred()
+		return
 	if Data.S != null and not _dev_run(args):
 		_continue()
 	if "--smoke" in args or "--shots" in args:
 		_autotest("--shots" in args)
 	elif "--toast-shots" in args:
 		_toast_shots()
+	elif "--acct-test" in args:
+		_acct_test("shot" in args)
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--ult-frames" in args:
@@ -2187,6 +2193,7 @@ func begin_win(wide := false) -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2429,6 +2436,7 @@ func close_win() -> void:
 	_arena_off()
 	_hero_off()
 	_login_off()
+	_settings_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -2766,7 +2774,62 @@ func _help_done(back_to: String) -> void:
 		v_title()
 
 # ================= settings =================
+## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
+## screen. The old window stays below as _v_settings_old.
+var settings_pg: Control = null
+const SETTINGS_CREDIT := "Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)"
+
+func _settings_state() -> Dictionary:
+	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on,
+		"swap": bool(Data.ctrl.get("swap", false)), "email": Social.account_email(),
+		"hero": Data.S != null, "paused": battle_paused or view != "hub",
+		"version": "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")),
+		"credit": SETTINGS_CREDIT}
+
 func v_settings() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.refresh(_settings_state())
+		return
+	panel = "settings"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/settings_page.gd").new()
+	pg.civ = String(Data.S.get("civ", "arabia"))
+	pg.st = _settings_state()
+	pg.pick.connect(_settings_pick)
+	overlay.add_child(pg)
+	settings_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _settings_off() -> void:
+	if is_instance_valid(settings_pg):
+		settings_pg.queue_free()
+		win.visible = true
+	settings_pg = null
+
+func _settings_pick(id: String) -> void:
+	match id:
+		"back": _settings_done()
+		"sound": _settings_sound()
+		"vib": _settings_vib()
+		"stats": _settings_stats()
+		"swap": _swap_ctrl()
+		"move": v_ctrl_edit()
+		"reset": _reset_ctrl()
+		"stickers": v_stickers()
+		"help": v_help()
+		"newhero": _ask_new()
+		"terms": OS.shell_open(LOGIN_TERMS)
+		"privacy": OS.shell_open(LOGIN_PRIVACY)
+		"google": toast("Google sign-in opens soon.")
+		"apple": toast("Apple sign-in opens soon.")
+		"crown": v_login()
+		"signout": _acct_ask_out()
+		"delete": _acct_ask_delete()
+
+func _v_settings_old() -> void:
 	panel = "settings"
 	begin_win(false)
 	add(head("Settings"))
@@ -2780,6 +2843,12 @@ func v_settings() -> void:
 		# the four Arena stickers the player chose
 		rs.add_child(btn("Edit stickers", v_stickers, "alt"))
 	add(rs)
+	if not battle_paused:
+		add(head("Account", 16))
+		add(lbl(_acct_line(), 15, DIM))
+		var ra := row()
+		ra.add_child(btn("Account", v_account, "alt"))
+		add(ra)
 	add(head("Battle controls", 16))
 	var sw := bool(Data.ctrl.get("swap", false))
 	add(lbl("Joystick on the %s, attack buttons on the %s." % (["right", "left"] if sw else ["left", "right"]), 15, DIM))
@@ -4655,6 +4724,7 @@ func _login_account(what: String, email: String, pw: String) -> void:
 			await get_tree().create_timer(0.6).timeout
 			if is_instance_valid(login_pg):
 				close_win()
+			_acct_sync()
 	match what:
 		"register":
 			Social.account_register(email, pw, done)
@@ -4662,6 +4732,227 @@ func _login_account(what: String, email: String, pw: String) -> void:
 			Social.account_reset(email, done)
 		_:
 			Social.account_login(email, pw, done)
+
+# ---------------------------------------------------------------- account (Dec 27)
+## Sign-in is asked for before the game opens (Yahya, Dec 26: forced, no guest).
+## Stays off until Email/Password is switched on in the Firebase console and
+## Google / Apple sign-in work: with it on, nobody passes the login screen.
+const LOGIN_GATE := false
+const SAVE_BACKUP := "user://save_before_account.json"
+var acct_busy := false
+var acct_test := false
+var _acct_pushed := ""
+var _acct_next := 0.0
+
+func _login_gate(args: PackedStringArray) -> bool:
+	if "gate" in args:
+		return true
+	return LOGIN_GATE and not _dev_run(args)
+
+func _acct_line() -> String:
+	if Social.signed_in():
+		return "Signed in as %s. Your kingdom is saved to this account." % Social.account_email()
+	return "Not signed in. Your kingdom lives only on this phone."
+
+func _save_text() -> String:
+	if not FileAccess.file_exists(Data.SAVE_PATH):
+		return ""
+	return FileAccess.get_file_as_string(Data.SAVE_PATH)
+
+## Settings > Account: who is signed in, link, sign out, delete.
+func v_account() -> void:
+	panel = "account"
+	begin_win(false)
+	add(head("Account"))
+	add(lbl(_acct_line(), 15, DIM))
+	if Social.signed_in():
+		var r := row()
+		r.add_child(btn("Sign out", _acct_ask_out, "alt"))
+		r.add_child(btn("Delete account", _acct_ask_delete, "red"))
+		add(r)
+		add(lbl("Sign out keeps your kingdom on the server. Another player can then sign in on this phone.", 13, DIM))
+	else:
+		var r := row()
+		r.add_child(btn("Sign in or create account", v_login))
+		add(r)
+		add(lbl("Google and Apple sign-in open soon.", 13, DIM))
+	var rb := row()
+	rb.add_child(btn("Back", v_settings, "alt"))
+	add(rb)
+
+func _acct_ask_out() -> void:
+	panel = "confirm"
+	begin_win(false)
+	add(head("Sign out?"))
+	add(lbl("Your kingdom is saved to %s first, then this phone goes back to the sign-in screen." % Social.account_email(), 15, DIM))
+	var r := row()
+	r.add_child(btn("Sign out", _acct_out))
+	r.add_child(btn("Cancel", v_settings, "alt"))
+	add(r)
+
+func _acct_out() -> void:
+	if acct_busy:
+		return
+	acct_busy = true
+	toast("Saving your kingdom...")
+	Data.save_game()
+	var text := _save_text()
+	var leave := func(ok: bool):
+		acct_busy = false
+		if not ok:
+			# never drop a kingdom the server did not take
+			toast("Could not reach the server. Connect to the internet to sign out.")
+			v_settings()
+			return
+		Data.wipe()
+		Social.account_sign_out()
+		_acct_pushed = ""
+		_acct_restart()
+	if text == "":
+		leave.call(true)
+	else:
+		Social.save_push(text, leave)
+
+func _acct_ask_delete() -> void:
+	panel = "confirm"
+	begin_win(false)
+	add(head("Delete account?", 20))
+	add(lbl("This deletes the account %s, its saved kingdom, your profile, name and the messages you sent. It cannot be undone." % Social.account_email(), 14, Color("#ff8a80")))
+	var r := row()
+	r.add_child(btn("Delete forever", _acct_delete, "red"))
+	r.add_child(btn("Cancel", v_settings, "alt"))
+	add(r)
+
+func _acct_delete() -> void:
+	if acct_busy:
+		return
+	acct_busy = true
+	toast("Deleting...")
+	Social.delete_my_data(func(ok: bool):
+		acct_busy = false
+		if not ok:
+			toast("Could not reach the server. Try again later.")
+			v_settings()
+			return
+		Data.wipe()
+		Social.account_sign_out()
+		_acct_pushed = ""
+		_acct_restart())
+
+## Dev: two accounts on one phone, by numbers (offline pretend server).
+## godot --path . -- --acct-test [shot]
+func _acct_test(shot: bool) -> void:
+	acct_test = true
+	await get_tree().create_timer(0.5).timeout
+	Social.reset()
+	Data.wipe()
+	Data.new_hero("Zara", "knight")
+	Data.S["gold"] = 111
+	Data.save_game()
+	var out := []
+	var step := func(): await get_tree().create_timer(3.5 if Social.online_mode() else 0.2).timeout
+	Social.account_register("a@test.dev", "secret1", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("a_saved=%s" % str((Social.st.get("mock_saves", {}) as Dictionary).has("a@test.dev")))
+	Data.S["gold"] = 222
+	if shot:
+		v_settings()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_settings", true)
+		v_account()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_panel", true)
+		_acct_ask_delete()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_delete", true)
+	_acct_out()
+	await step.call()
+	out.append("out_hero=%s signed=%s" % [str(Data.S != null), str(Social.signed_in())])
+	if shot:
+		v_account()
+		await get_tree().create_timer(0.4).timeout
+		await _shot("acct_panel_out", true)
+	Social.account_register("b@test.dev", "secret2", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("b_hero=%s" % str(Data.S != null))
+	Data.new_hero("Bilal", "knight")
+	Data.S["gold"] = 5
+	_acct_out()
+	await step.call()
+	Social.account_login("a@test.dev", "secret1", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("a_back=%s gold=%s" % [String(Data.S["name"]) if Data.S != null else "none", str(Data.S["gold"]) if Data.S != null else "-"])
+	_acct_out()
+	await step.call()
+	Social.account_login("b@test.dev", "secret2", func(_e): pass)
+	_acct_sync()
+	await step.call()
+	out.append("b_back=%s gold=%s" % [String(Data.S["name"]) if Data.S != null else "none", str(Data.S["gold"]) if Data.S != null else "-"])
+	_acct_delete()
+	await step.call()
+	out.append("deleted_hero=%s signed=%s" % [str(Data.S != null), str(Social.signed_in())])
+	print("ACCT ", " ".join(out))
+	get_tree().quit()
+
+## Start the game again from its first screen (after the account changed).
+func _acct_restart() -> void:
+	if acct_test:
+		return
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+
+## After a sign-in: bring this account's kingdom to the phone, or, for a new
+## account, send the kingdom on the phone up to it.
+func _acct_sync(first_try := true) -> void:
+	Social.save_pull(_acct_pulled.bind(first_try))
+
+func _acct_pulled(state: String, text: String, first_try: bool) -> void:
+	if state == "none":
+		_acct_push()
+		return
+	if state != "found":
+		# the connection was not ready yet: one more try a little later
+		if first_try:
+			get_tree().create_timer(3.0).timeout.connect(_acct_sync.bind(false))
+		return
+	if text == "" or text == _save_text():
+		_acct_pushed = text
+		return
+	if FileAccess.file_exists(Data.SAVE_PATH):
+		# the phone's own kingdom is set aside, not thrown away
+		DirAccess.copy_absolute(Data.SAVE_PATH, SAVE_BACKUP)
+	var f := FileAccess.open(Data.SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(text)
+	f.close()
+	_acct_pushed = text
+	Data.S = null
+	Data.load_game()
+	_acct_restart()
+
+func _acct_push() -> void:
+	if not Social.signed_in() or Data.S == null:
+		return
+	Data.save_game()
+	var text := _save_text()
+	if text == "" or text == _acct_pushed:
+		return
+	Social.save_push(text, func(ok: bool):
+		if ok:
+			_acct_pushed = text)
+
+## Every 90 s a changed save goes up to the account.
+func _acct_tick(delta: float) -> void:
+	_acct_next -= delta
+	if _acct_next > 0.0:
+		return
+	_acct_next = 90.0
+	if not acct_busy and view == "hub":
+		_acct_push()
 
 func _hero_off() -> void:
 	if is_instance_valid(hero_pg):
@@ -9788,6 +10079,7 @@ func _fade_sides(delta: float) -> void:
 	side_r.modulate.a = a
 
 func _process(delta: float) -> void:
+	_acct_tick(delta)
 	_fade_sides(delta)
 	_tick_step(delta)
 	win_x.visible = win_x_on and overlay.visible
@@ -13365,9 +13657,23 @@ func _ui_try(args: PackedStringArray) -> void:
 		Data.sound_on = false
 		Data.vib_on = false
 		Data.stats_on = false
+	for a3 in args:
+		if String(a3).begins_with("civ="):
+			Data.S["civ"] = String(a3).substr(4)
+	if "signed" in args:
+		# pretend a signed-in player with swapped controls (-- --ui-try settings off signed shot)
+		Social.st["email"] = "player@email.com"
+		Data.ctrl["swap"] = true
 	if "settings" in args:
 		v_settings()
 		await get_tree().create_timer(0.6).timeout
+		# tap buttons by id: -- --ui-try settings press=sound,swap shot
+		for a2 in args:
+			if String(a2).begins_with("press=") and is_instance_valid(settings_pg):
+				for id in String(a2).substr(6).split(","):
+					settings_pg.press(id)
+					await get_tree().create_timer(0.3).timeout
+				print("SET sound=%s vib=%s stats=%s swap=%s panel=%s page=%s" % [str(Data.sound_on), str(Data.vib_on), str(Data.stats_on), str(Data.ctrl.get("swap", false)), panel, str(is_instance_valid(settings_pg))])
 	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
 	if "mail_demo" in args:
 		var ms := {"secs": 74, "rounds": [2, 1], "p": {"dmg": 1840, "potions": 1, "crits": 3, "hp": 212, "max": 900}, "e": {"dmg": 688, "hp": 0, "max": 860}}
