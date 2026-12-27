@@ -1,6 +1,6 @@
 extends Control
 ## The Archery Range page (Yahya, Dec 27): the midweek event, Tuesday and Wednesday.
-## Left: the player's shooter commander in 3D. Middle: the rules, tries and best score.
+## Behind: Yahya's living training ground (tools: see ART). Left: the player's shooter commander in 3D on its podium. Middle: the rules, tries and best score.
 ## Right: the prizes by score. Plates are drawn in code until Yahya's Gemini parts
 ## arrive. The page only draws and reports through `pick`; main.gd starts the try.
 
@@ -10,6 +10,9 @@ const EV := "res://assets/art/events/"
 const SET := "res://assets/art/settings/"
 const STAGE := preload("res://scripts/lobby_stage.gd")
 const SIZE := Vector2(2000, 1125)
+const ART := "res://assets/art/range/"
+## where the feet stand on the film's podium, in stage points
+const PODIUM := Vector2(397, 842)
 const CREAM := Color("#f6e3b4")
 const DIM := Color("#cdb892")
 const OUT := Color("#1a0d05")
@@ -27,27 +30,45 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	var bg := LobbyBg.new()
-	bg.civ = String(st.get("civ", "arabia"))
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.03, 0.02, 0.5)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
+	# behind everything, for phones wider than 16:9: the still scene, dimmed
+	var wide := TextureRect.new()
+	wide.texture = load(ART + "bg.jpg")
+	wide.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wide.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	wide.modulate = Color(0.35, 0.3, 0.28)
+	wide.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wide)
 	_stage = Control.new()
 	_stage.size = SIZE
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
+	# Yahya's living training ground (a 5 second loop cut from his Gemini film); the
+	# still picture stays under it until the film's first frame shows
+	var still := TextureRect.new()
+	still.texture = load(ART + "bg.jpg")
+	still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	still.stretch_mode = TextureRect.STRETCH_SCALE
+	still.size = SIZE
+	still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(still)
+	var film := VideoStreamPlayer.new()
+	film.stream = load(ART + "bg.ogv")
+	film.loop = true
+	film.expand = true
+	film.volume_db = -80.0
+	film.size = SIZE
+	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(film)
+	film.play()
+	# the shooter stands on the scene's stone podium
 	if String(st.get("shooter", "")) != "":
 		var s = STAGE.new()
 		s.rig_id = String(st["shooter"])
 		s.feet_y = 0.97
 		s.glow = false
-		s.size = Vector2(560, 650)
-		s.position = Vector2(40, 330)
+		s.size = Vector2(480, 560)
+		s.position = PODIUM - Vector2(240, 543)
 		_stage.add_child(s)
 	_build()
 	resized.connect(_fit)
@@ -151,7 +172,8 @@ func _build() -> void:
 	var open := bool(st.get("open", false))
 	_pic(SET + "back.png", Rect2(28, 22, 160, 160))
 	_hit("back", Rect2(28, 22, 160, 160), "Back")
-	_text("ARCHERY RANGE", Vector2(1000, 72), 800, 76, GOLD, "head")
+	_flat(Rect2(600, 14, 800, 164), Color(0.1, 0.06, 0.03, 0.88), Color("#d9a441"), 22)
+	_text("ARCHERY RANGE", Vector2(1000, 72), 740, 70, GOLD, "head")
 	var days := int(st.get("days", 0))
 	_text("Open today: Tuesday and Wednesday" if open else "Opens on Tuesday (in %d day%s)" % [days, "" if days == 1 else "s"], Vector2(1000, 142), 900, 34, CREAM, "medium")
 	if String(st.get("shooter", "")) != "":
