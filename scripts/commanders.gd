@@ -90,7 +90,7 @@ static func get_c(id: String) -> Dictionary:
 static func ids() -> Array:
 	var out := []
 	for cv in Data.CIVS:
-		for c in Data.commanders(String(cv["id"])):
+		for c in Data.commanders(String(cv["id"]), true):
 			var id := String(c["id"]) if String(c["id"]) != "" else "cls:" + String(c["cls"])
 			if not out.has(id):
 				out.append(id)

@@ -717,6 +717,8 @@ func _start_fight() -> void:
 		foe.holder.scale = Vector3.ONE * boss_size
 		boss_clock = BOSS_T
 	foe.power = foe_pow
+	if range_on:
+		_range_begin()
 	hero.pas = clean_pas(hero_pas)
 	# Lion's Roar and the like: the opponent's first attack comes later
 	ai_cd += float(hero.pas.get("foe_slow", 0.0))
@@ -1143,12 +1145,18 @@ func _ai_bow(dt: float, to: Vector3, dist: float) -> void:
 const ARROW_SPEED := 34.0
 const ARROW_DROP := 3.0
 var arrows: Array = []     # {"node", "pos", "vel", "from", "heavy", "life"}
+## The Archery Range (midweek event): no opponent, moving targets, a clock; the
+## score is range.score. boss_clock is the clock.
+var range_on := false
+var range: Range3D
 
 ## Where the player aims: the first thing under the crosshair (a hit zone of the
 ## opponent), or a point far along the camera's look.
 func aim_point() -> Vector3:
 	var a := cam.global_position
 	var b := a - cam.global_basis.z * 60.0
+	if range_on and range != null:
+		return range.aim(a, b)
 	var best := b
 	var best_d := INF
 	if foe.alive():
@@ -1254,7 +1262,14 @@ func _arrows(dt: float) -> void:
 		a["vel"].y -= ARROW_DROP * dt
 		var p1: Vector3 = p0 + a["vel"] * dt
 		var victim: Fighter3D = foe if a["from"] == hero else hero
-		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() else ""
+		if range_on:
+			if over == "" and range.hit(p0, p1) > 0:
+				Fx3D.play(world, "sho_arrow_hit", p1, a["vel"])
+				Sfx.play("hit_arrow")
+				say(range.last, 0.7)
+				node.queue_free()
+				continue
+		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() and not range_on else ""
 		if zone != "":
 			var ad := float(a.get("dmg", 0.0))
 			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), a["from"], zone)
@@ -1278,6 +1293,9 @@ func _arrows(dt: float) -> void:
 	arrows = keep
 
 func _keep_apart() -> void:
+	if range_on:
+		# the shooting line: he does not walk in among the targets
+		hero.holder.position.z = maxf(hero.holder.position.z, 1.0)
 	for f in [hero, foe]:
 		var flat := Vector2(f.holder.position.x, f.holder.position.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, 0, flat.y)
@@ -1370,6 +1388,16 @@ func _process(dt: float) -> void:
 	_pas_tick(dt)
 	if boss:
 		_boss_slam_tick(dt)
+	if range_on and range != null:
+		range.tick(dt)
+		if over == "":
+			boss_clock = maxf(0.0, boss_clock - dt)
+			if boss_clock <= 0.0:
+				over = "time"
+				over_t = 0.0
+				aiming = false
+				Sfx.play("gong")
+				say("TIME!  %d" % range.score, 2.4)
 	if boss and over == "" and hero.alive() and foe.alive():
 		boss_clock = maxf(0.0, boss_clock - dt)
 		if boss_clock <= 0.0:
@@ -1794,6 +1822,47 @@ func demo_fx_show(_save: bool) -> void:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	print("B3D FXSHOW sheets=", names.size())
+	get_tree().quit()
+
+## The Archery Range: nobody to fight, the opponent's place is empty and the targets
+## stand there.
+func _range_begin() -> void:
+	range_on = true
+	foe.holder.visible = false
+	foe.holder.position = Vector3(0, 0, -ARENA_R + 1.5)
+	foe.label = ""
+	ai_off = true
+	range = Range3D.new(world)
+	boss_clock = Archery.TIME
+
+## Dev: `-- --battle3d hero=yi_seong_gye rangetest [shot]`: the range, the archer looses
+## at the targets for a while; prints the score and what the crosshair finds.
+func demo_range(save: bool) -> void:
+	_range_begin()
+	await get_tree().create_timer(1.0).timeout
+	var t := 0.0
+	var next := 0.2
+	var i := 0
+	var shots := 0
+	var aimed := 0
+	while t < 14.0:
+		if t >= next:
+			next = t + 0.45
+			var g: Dictionary = range.targets[i % range.targets.size()]
+			i += 1
+			if float(g["down"]) <= 0.0:
+				_loose(hero, g["pos"], false)
+				shots += 1
+			# the crosshair: a line from the camera through a target finds it
+			var a := cam.global_position
+			var far: Vector3 = a + (g["pos"] - a).normalized() * 60.0
+			if float(g["down"]) <= 0.0 and range.aim(a, far).distance_to(g["pos"]) < 1.0:
+				aimed += 1
+		if save and absf(t - 6.0) < 0.02:
+			_snap("range", true)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	print("RANGE shots=%d hits=%d bulls=%d score=%d aimed=%d clock=%.1f foe_seen=%s" % [shots, range.hits, range.bulls, range.score, aimed, boss_clock, str(foe.holder.visible)])
 	get_tree().quit()
 
 ## Dev: `-- --battle3d hero=yi_seong_gye bowshow`: an archer shoots again and again while

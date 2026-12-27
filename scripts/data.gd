@@ -1210,11 +1210,20 @@ func civ(id: String) -> Dictionary:
 
 ## Commanders of a civilization: [{"id": rig id or "", "cls", "n"}]; id "" = classic class hero
 ## (named after its class).
-func commanders(civ_id: String) -> Array:
+## Commanders won only on the Lucky Wheel (Yahya, Dec 27: Saladin leaves the commander
+## choice at release). WHEEL_ONLY_ON stays false until Arabia has another commander
+## with a 3D model: today Saladin is its only one.
+const WHEEL_ONLY := ["foe_saladin"]
+const WHEEL_ONLY_ON := false
+
+func commanders(civ_id: String, all_of_them := false) -> Array:
 	var out := []
 	for id in EditIO.tweaks():
 		var g: Dictionary = EditIO.tweaks()[id].get("_game", {})
 		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
+			# a wheel-only commander is not offered until the player has won him
+			if not all_of_them and WHEEL_ONLY_ON and String(id) in WHEEL_ONLY and not Cmdrs.owned(String(id)):
+				continue
 			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
 	for k in ORDER:
 		out.append({"id": "", "cls": k, "n": String(CL[k]["n"])})
