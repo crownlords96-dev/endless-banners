@@ -2194,6 +2194,8 @@ func begin_win(wide := false) -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_wheel_off()
+	_range_off()
 	_events_off()
 	_cmdr_off()
 	if panel != "create":
@@ -2438,6 +2440,8 @@ func close_win() -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_wheel_off()
+	_range_off()
 	_events_off()
 	_arena_bg("")
 	_arena_win_off()
@@ -2774,6 +2778,135 @@ func _help_done(back_to: String) -> void:
 		close_win()
 	else:
 		v_title()
+
+# ================= archery range =================
+## The midweek event (Yahya, Dec 27): scripts/archery.gd holds the rules,
+## scripts/range_page.gd draws, scripts/b3d/range3d.gd is the targets in the arena.
+var range_pg: Control = null
+var range_last := {}
+
+func _range_state() -> Dictionary:
+	var own: Array = Archery.shooters()
+	var who := ""
+	for id in own:
+		if Char3D.for_commander(id) != "" and (who == "" or id == String(Data.S.get("cmdr", ""))):
+			who = id
+	if who == "" and not own.is_empty():
+		who = own[0]
+	var tiers := []
+	for t in Archery.TIERS:
+		tiers.append({"n": t["n"], "at": t["at"], "text": Archery.prize_text(t)})
+	var out := {"open": Archery.is_open(), "days": Archery.days_to_open(), "civ": String(Data.S.get("civ", "arabia")),
+		"shooter": who, "shooter_name": Data.cmdr_name(who) if who != "" else "",
+		"tries": Archery.tries_left(), "of": Archery.TRIES, "best": Archery.best(), "why": Archery.why_not(), "tiers": tiers}
+	if not range_last.is_empty():
+		out["last"] = range_last
+	return out
+
+func v_range() -> void:
+	if is_instance_valid(range_pg):
+		range_pg.refresh(_range_state())
+		return
+	panel = "range"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/range_page.gd").new()
+	pg.st = _range_state()
+	pg.pick.connect(_range_pick)
+	overlay.add_child(pg)
+	range_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _range_off() -> void:
+	if is_instance_valid(range_pg):
+		range_pg.queue_free()
+		win.visible = true
+	range_pg = null
+
+func _range_pick(id: String) -> void:
+	match id:
+		"back": v_events()
+		"start": _range_go()
+
+## One try: the 3D arena with the targets, the player's shooter, 60 seconds.
+func _range_go() -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	var why := Archery.why_not()
+	if why != "":
+		toast(why)
+		return
+	Archery.use_try()
+	var who := Archery.model()
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = who
+	b3d.foe_id = "attila" if who != "attila" else "saladin"
+	b3d.linked = true
+	b3d.range_on = true
+	b3d.foe_label = ""
+	b3d.finished.connect(func(_won: bool):
+		if b3d == null or not is_instance_valid(b3d):
+			return
+		var score := int(b3d.range.score)
+		var t := Archery.pay(score)
+		range_last = {"score": score, "n": t["n"], "text": Archery.prize_text(t)}
+		Sfx.play("prize")
+		b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		set_view("lobby")
+		v_range())
+	add_child(b3d)
+
+# ================= lucky wheel =================
+## Lucky Wheel (Yahya, Dec 27): scripts/wheel.gd holds the rules, scripts/wheel_page.gd
+## draws. Fridays only, one civilization a Friday, everyone spins.
+var wheel_pg: Control = null
+
+func _wheel_state() -> Dictionary:
+	var h := Wheel.hero()
+	return {"open": Wheel.is_open(), "days": Wheel.days_to_open(), "civ": Wheel.civ(),
+		"civ_name": String(Data.civ(Wheel.civ()).get("n", Wheel.civ().capitalize())),
+		"hero": h, "hero_name": Data.cmdr_name(h) if h != "" else "", "owned": h != "" and Cmdrs.owned(h),
+		"wedges": Wheel.wedges(), "odds": Wheel.odds(), "tickets": Wheel.tickets(), "gems": Store.gems(),
+		"pay": Wheel.pay_with(), "gem_cost": Wheel.GEM_COST, "dry": int(Data.S.get("wheel", {}).get("dry", 0)), "pity": Wheel.PITY}
+
+func v_wheel() -> void:
+	if is_instance_valid(wheel_pg):
+		wheel_pg.refresh(_wheel_state())
+		return
+	panel = "wheel"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/wheel_page.gd").new()
+	pg.st = _wheel_state()
+	pg.pick.connect(_wheel_pick)
+	overlay.add_child(pg)
+	wheel_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _wheel_off() -> void:
+	if is_instance_valid(wheel_pg):
+		wheel_pg.queue_free()
+		win.visible = true
+	wheel_pg = null
+
+func _wheel_pick(id: String) -> void:
+	match id:
+		"back": v_events()
+		"spin":
+			var r := Wheel.spin()
+			if r.is_empty():
+				return
+			Sfx.play("coin")
+			wheel_pg.st = _wheel_state()
+			wheel_pg.land(int(r["i"]), String(r["text"]), bool(r["grand"]))
+			if bool(r["grand"]):
+				Sfx.play("prize")
 
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
@@ -9987,6 +10120,8 @@ func _b3d_moves() -> Array:
 ## A 3D map duel ended: the same pay-out as the 2D duel (gold, XP, level, spoils, the
 ## next stage), then the game's own victory / defeat page over the lobby.
 func _b3d_finished(won: bool, n: int) -> void:
+	if won and Wheel.win_ticket():
+		toast("+1 Lucky Wheel ticket")
 	var boss := n % 5 == 0
 	var wr := Data.wear(won, boss)
 	var lv0 := int(Data.S["lvl"])
@@ -10355,6 +10490,8 @@ func _events_off() -> void:
 func _events_pick(id: String) -> void:
 	match id:
 		"back": _events_back()
+		"wheel": v_wheel()
+		"range": v_range()
 		"fight":
 			if String(Online.event.get("kind", "boss")) == "civ":
 				_civ_fight()
@@ -10367,7 +10504,7 @@ func _events_pick(id: String) -> void:
 
 func _events_state() -> Dictionary:
 	var ev: Dictionary = Online.event
-	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": ""}
+	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open()}
 	if ev.is_empty() or (Online.status != "online" and not events_demo):
 		if Online.status == "online":
 			Online.event_ask()
@@ -11288,6 +11425,8 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 
 ## The 3D online duel is over: the same pay-out, rank, mail and result page as before.
 func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
+	if won and Wheel.win_ticket():
+		toast("+1 Lucky Wheel ticket")
 	var S = Data.S
 	var wr := Data.wear(won, false)
 	Analytics.battle_end(0, won, true)
@@ -13697,6 +13836,17 @@ func _ui_try(args: PackedStringArray) -> void:
 		print("PRIZE in mail: gold %d -> %d unread=%d" % [g1, int(Data.S["gold"]), Mail.unread("reward")])
 		if "mail_claim" in args:
 			print("PRIZE claimed: ", Mail.claim_all("reward"), " gold now ", int(Data.S["gold"]))
+	# the Archery Range: -- --ui-try best=5 wheel_day=20823 [range_own] [range_last] page=v_range shot  (20823 = a Tuesday)
+	if "range_own" in args:
+		Cmdrs.get_c("foe_yi_seong_gye")["st"] = 1
+	if "range_last" in args:
+		range_last = {"score": 480, "n": "Sharpshooter", "text": Archery.prize_text(Archery.tier(480))}
+	# the Lucky Wheel: -- --ui-try best=5 wheel_day=20819 [wtickets=3] [wspin=2] page=v_wheel shot  (20819 = Friday of Arabia)
+	for a in args:
+		if String(a).begins_with("wheel_day="):
+			Wheel.day_override = int(String(a).substr(10))
+		if String(a).begins_with("wtickets="):
+			Wheel._st()["tickets"] = int(String(a).substr(9))
 	# a full lobby page: -- --ui-try page=v_hero shot
 	var pg := ""
 	for a in args:
@@ -13707,6 +13857,27 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# one whole try at the range, cut short: ... range_own range_go page=v_range
+	if "range_go" in args and is_instance_valid(range_pg):
+		var g1 := int(Data.S["gold"])
+		range_pg.press("start")
+		await get_tree().create_timer(2.5).timeout
+		if b3d != null and is_instance_valid(b3d):
+			b3d.range.score = 480
+			b3d.boss_clock = 0.5
+		for k in 400:
+			if b3d == null:
+				break
+			await get_tree().process_frame
+		print("RANGE TRY: gold %d -> %d iron=%d whet=%d tries=%d best=%d page=%s last=%s" % [g1, int(Data.S["gold"]), Data.mat_count("iron"), Data.whets(), Archery.tries_left(), Archery.best(), str(is_instance_valid(range_pg)), str(range_last)])
+		await get_tree().create_timer(0.6).timeout
+	for a in args:
+		if String(a).begins_with("wspin=") and is_instance_valid(wheel_pg):
+			for k in int(String(a).substr(6)):
+				var g0 := int(Data.S["gold"])
+				wheel_pg.press("spin")
+				await get_tree().create_timer(3.9).timeout
+				print("WHEEL spin %d: %s | gold %d -> %d tickets=%d pay_next=%s" % [k + 1, wheel_pg.won, g0, int(Data.S["gold"]), Wheel.tickets(), Wheel.pay_with()])
 	# the sign-in screen's account form: -- --ui-try page=v_login login=email|try shot
 	for a in args:
 		if String(a).begins_with("login=") and is_instance_valid(login_pg):

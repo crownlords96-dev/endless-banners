@@ -6,7 +6,7 @@ extends Control
 ## Art: assets/art/events (tools/events_art.py). The page only draws and reports
 ## taps through `pick`; main.gd owns the event and hands the state in with refresh().
 
-signal pick(id: String)   # back, fight, claim
+signal pick(id: String)   # back, fight, claim, wheel, range
 
 const ART := "res://assets/art/events/"
 const STAGE := preload("res://scripts/lobby_stage.gd")
@@ -249,6 +249,14 @@ func _build() -> void:
 	# back, title, time
 	_pic("res://assets/art/settings/back.png", Rect2(40, 34, 128, 128))
 	_hit("back", Rect2(30, 24, 148, 148), "Back")
+	# the Lucky Wheel (Fridays) opens from here
+	_plate("tab_on" if bool(st.get("wheel_open", false)) else "tab_off", Rect2(40, 1006, 400, 92))
+	_text("LUCKY WHEEL", Vector2(240, 1050), 330, 30, Color.WHITE if bool(st.get("wheel_open", false)) else GOLD, "head")
+	_hit("wheel", Rect2(40, 1006, 400, 92), "Lucky Wheel")
+	# the Archery Range (Tuesday and Wednesday)
+	_plate("tab_on" if bool(st.get("range_open", false)) else "tab_off", Rect2(460, 1006, 400, 92))
+	_text("ARCHERY RANGE", Vector2(660, 1050), 330, 30, Color.WHITE if bool(st.get("range_open", false)) else GOLD, "head")
+	_hit("range", Rect2(460, 1006, 400, 92), "Archery Range")
 	_text(String(st.get("title", "WEEKEND EVENT")).to_upper(), Vector2(1000, 78), 900, 64, GOLD, "head")
 	if status == "on":
 		_pic(ART + "badge_star.png", Rect2(1480, 22, 150, 130))
