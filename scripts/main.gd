@@ -2085,7 +2085,7 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	pc.z_index = 10  # above the page frame crown (z 1)
 	pc.set_meta("toast", true)
 	for c in root.get_children():
-		if c.has_meta("toast"):
+		if c.has_meta("toast") or c.has_meta("toast_paper"):
 			c.visible = false
 	root.add_child(pc)
 	pc.modulate.a = 0.0
@@ -2093,14 +2093,64 @@ func toast(text: String, hold := TOAST_MIN) -> void:
 	if not is_instance_valid(pc):
 		return
 	_place_toast(pc)
-	var tw := create_tween()
-	pc.position.y -= 12.0
-	tw.tween_property(pc, "position:y", pc.position.y + 12.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(pc, "modulate:a", 1.0, 0.15)
-	# Yahya: leaves by rolling up like a page
+	# wrapped words get their height one frame later: place again, then measure
+	await get_tree().process_frame
+	if not is_instance_valid(pc):
+		return
+	_place_toast(pc)
+	# Yahya (Dec 27): the banner opens like a scroll and leaves by rolling shut
+	_toast_scroll(pc, st, true)
 	get_tree().create_timer(hold).timeout.connect(func():
 		if is_instance_valid(pc):
-			roll_up(pc, 0.35))
+			_toast_scroll(pc, st, false))
+
+## The banner's scroll opening (rods part from the middle, then the words show) or
+## rolling shut (words go, rods meet, gone). A stand-in paper is drawn while it moves,
+## because the banner itself cannot be narrower than its words.
+func _toast_scroll(pc: Control, st: StyleBox, opening: bool) -> void:
+	var tl: Control = pc.get_child(0) if pc.get_child_count() > 0 else null
+	var paper := Panel.new()
+	paper.add_theme_stylebox_override("panel", st)
+	paper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.z_index = pc.z_index
+	paper.set_meta("toast_paper", true)
+	root.add_child(paper)
+	# k = how far open (0 shut .. 1 open); measured against the banner as it is now
+	var lay := func(k: float):
+		if is_instance_valid(paper) and is_instance_valid(pc):
+			var w := lerpf(minf(pc.size.x, 64.0), pc.size.x, k)
+			paper.size = Vector2(w, pc.size.y)
+			paper.position = Vector2(pc.position.x + (pc.size.x - w) * 0.5, pc.position.y)
+	pc.self_modulate.a = 0.0
+	pc.modulate.a = 1.0
+	var tw := create_tween()
+	if opening:
+		if tl != null:
+			tl.modulate.a = 0.0
+		lay.call(0.0)
+		paper.modulate.a = 0.0
+		tw.tween_property(paper, "modulate:a", 1.0, 0.08)
+		tw.tween_method(lay, 0.0, 1.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if tl != null:
+			tw.parallel().tween_property(tl, "modulate:a", 1.0, 0.16).set_delay(0.16)
+		tw.tween_callback(func():
+			if is_instance_valid(pc):
+				pc.self_modulate.a = 1.0
+			if is_instance_valid(paper):
+				paper.queue_free())
+	else:
+		lay.call(1.0)
+		paper.visible = pc.visible
+		if tl != null:
+			tw.tween_property(tl, "modulate:a", 0.0, 0.10)
+		tw.tween_method(lay, 1.0, 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(paper, "modulate:a", 0.0, 0.10)
+		tw.tween_callback(func():
+			if is_instance_valid(paper):
+				paper.queue_free()
+			if is_instance_valid(pc):
+				pc.queue_free())
 
 func _full_page_open() -> bool:
 	return overlay.visible and not win.visible
@@ -13884,8 +13934,17 @@ func _ui_try(args: PackedStringArray) -> void:
 		await get_tree().create_timer(0.8).timeout
 	# the "Archers only" pop-up: ... wheel_day=20823 range_press page=v_events shot (no range_own)
 	if "range_press" in args and is_instance_valid(events_pg):
-		toast("Checking your sign-in... trying again.")
 		events_pg.press("range")
+		toast("Checking your sign-in... trying again.")
+		var t_anim0 := Time.get_ticks_msec()
+		if "toast_anim" in args:   # the banner opening and rolling shut, frame by frame
+			for k in 5:
+				await get_tree().create_timer(0.07).timeout
+				await _shot("toast_open_%d" % k, true)
+			while Time.get_ticks_msec() - t_anim0 < 2900:
+				await get_tree().process_frame
+			for k in 14:
+				await _shot("toast_shut_%d" % k, true)
 		await get_tree().create_timer(0.6).timeout
 	# one whole try at the range, cut short: ... range_own range_go page=v_range
 	if "range_go" in args and is_instance_valid(range_pg):
