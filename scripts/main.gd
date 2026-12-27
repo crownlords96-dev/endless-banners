@@ -14005,18 +14005,18 @@ func _ui_try(args: PackedStringArray) -> void:
 					await _shot("buyfx_%s_%d" % ["sell" if sell else "buy", k], true)
 				await get_tree().create_timer(0.3).timeout
 			# a real press, which builds this page again: the motion moves to the new button
-			BuyFx.slow = 1.0
+			BuyFx.slow = 6.0
 			if is_instance_valid(bt) and not bt.disabled:
 				var pg0 := int(Data.S["gold"])
 				bt.button_down.emit()
 				bt.pressed.emit()
-				for f in 6:
-					await get_tree().process_frame
+				await get_tree().create_timer(0.7).timeout
 				var moving := 0
 				for n in find_children("*", "Button", true, false):
 					if (n as Button).has_meta("buy_tw") and ((n as Button).scale != Vector2.ONE or (n as Button).rotation != 0.0):
 						moving += 1
 				print("BUYFX real press: gold %d -> %d, old button alive=%s, buttons in motion=%d" % [pg0, int(Data.S["gold"]), str(is_instance_valid(bt) and bt.is_inside_tree()), moving])
+				BuyFx.slow = 1.0
 				await get_tree().create_timer(0.5).timeout
 	# counting numbers: ... countup shot  -> prints the frames of a few counts
 	if args.has("countup"):
