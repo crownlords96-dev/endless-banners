@@ -75,8 +75,11 @@ def main():
         a[:, :, :3] = np.where(gold[:, :, None], a[:, :, :3], red)
         Image.fromarray(a.astype(np.uint8)).save(o("btn_red.png"))
         print("btn_red (tinted)")
-    if os.path.exists(j("settings_panel.jpg")):
-        cut(j("settings_panel.jpg"), o("panel.png"), 700, band=10, every=True)
+    # Dec 27: his wide ornate wooden plate is the panel, the small one the Link button
+    if os.path.exists(j("settings_plate_wide.jpg")):
+        cut(j("settings_plate_wide.jpg"), o("panel.png"), 300, band=10)
+    if os.path.exists(j("settings_plate_small.jpg")):
+        cut(j("settings_plate_small.jpg"), o("btn_link.png"), 110, band=10)
     if os.path.exists(j("settings_bg.gif")):
         sheet(j("settings_bg.gif"), o("bg.jpg"))
     elif os.path.exists(j("settings_bg.jpg")):

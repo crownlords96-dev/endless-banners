@@ -210,7 +210,7 @@ func _flat(r: Rect2, fill: Color, edge: Color, radius := 18, border := 2) -> Pan
 ## A framed parchment panel with its header plate, icon and title.
 func _panel(r: Rect2, title: String, icon: String) -> void:
 	if ResourceLoader.exists(ART + "panel.png"):
-		_nine("panel", r, 110, 110, 110, 110)
+		_nine("panel", r, 136, 136, 128, 128)
 	else:
 		# until his own empty panel arrives: wood frame, gold line, parchment
 		var wood := _flat(r, Color("#7b4b24"), Color("#4a2a12"), 16, 4)
@@ -236,7 +236,7 @@ func _wood(id: String, r: Rect2, word: String, art := "btn_wood", dim := false) 
 func _toggle(id: String, y: float, word: String, icon: String, on: bool) -> void:
 	var x := P_SOUND.position.x
 	_pic("icon_" + icon, Rect2(x + 58, y - 34, 68, 68))
-	_body.add_child(_text(word, Vector2(x + 146, y), 300, 40, INK, false, "medium", HORIZONTAL_ALIGNMENT_LEFT))
+	_body.add_child(_text(word, Vector2(x + 146, y), 300, 40, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT))
 	var tr := Rect2(x + P_SOUND.size.x - 62 - 150, y - 35, 150, 70)
 	_pic("toggle_on" if on else "toggle_off", tr)
 	var wc := tr.get_center() + Vector2(-26 if on else 26, -2)
@@ -267,7 +267,7 @@ func _link(id: String, r: Rect2, word: String, fill: Color, edge: Color, ink: Co
 		_body.add_child(_text("✓ Linked", Vector2(cx + 62, r.get_center().y - 1), 150, 30, GREEN if id != "apple" else Color("#6fe08a"), false, "bold"))
 		return
 	var br := Rect2(r.end.x - 134, r.position.y + 6, 124, r.size.y - 12)
-	_nine("btn_small", br, 70, 70)
+	_nine("btn_link" if ResourceLoader.exists(ART + "btn_link.png") else "btn_small", br, 70, 70)
 	_body.add_child(_text("Link", br.get_center() + Vector2(0, -2), 90, 28, CREAM, true))
 	_hit(id, r, "Link " + word, 12)
 
@@ -283,11 +283,11 @@ func _footer() -> void:
 	var x := (SIZE.x - total) * 0.5
 	for p in parts:
 		var w := f.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var l := _text(p[0], Vector2(x, y), w + 4, px, INK, false, "medium", HORIZONTAL_ALIGNMENT_LEFT)
+		var l := _text(p[0], Vector2(x, y), w + 4, px, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT)
 		_body.add_child(l)
 		if p[1] != "":
 			var line := ColorRect.new()
-			line.color = INK
+			line.color = CREAM
 			line.position = Vector2(x, y + 15)
 			line.size = Vector2(w, 2)
 			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -334,7 +334,7 @@ func _build() -> void:
 	var aw := P_ACCT.size.x - 124
 	var ay := P_ACCT.position.y + 74
 	var who := "Signed in as " + email if email != "" else "Not signed in. Link an account to save your kingdom."
-	_body.add_child(_text(who, Vector2(P_ACCT.get_center().x, ay), aw, 30, INK, false, "medium"))
+	_body.add_child(_text(who, Vector2(P_ACCT.get_center().x, ay), aw, 30, CREAM, true, "medium"))
 	_link("google", Rect2(ax, ay + 30, aw, 58), "Google", Color.WHITE, Color("#c9c9c9"), Color("#1f1f1f"), false)
 	_link("apple", Rect2(ax, ay + 98, aw, 58), "Apple", Color.BLACK, Color("#2a2a2a"), Color.WHITE, false)
 	_link("crown", Rect2(ax, ay + 166, aw, 58), "Crown 96 account", Color("#e6d2a8"), Color("#b08a52"), INK, email != "")
