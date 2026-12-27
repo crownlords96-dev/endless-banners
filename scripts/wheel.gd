@@ -240,4 +240,6 @@ static func spin(rng: RandomNumberGenerator = null) -> Dictionary:
 	else:
 		Online.grant_reward(d.get("rw", {}))
 	Data.save_game()
-	return {"i": i, "text": text, "grand": grand, "paid": how}
+	return {"i": i, "text": text, "grand": grand, "paid": how,
+		"key": "shooter" if shooter else String(d["id"]),
+		"icon": "res://assets/art/range/icon_bow.png" if shooter else String(d.get("icon", ""))}

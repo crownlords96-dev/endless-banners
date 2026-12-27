@@ -27,6 +27,7 @@ const FRAME_OPEN := 0.7848
 var st := {}
 var busy := false
 var won := ""
+var win: Control   # the win page while it is up
 var _stage: Control
 var _body: Control
 var _wheel: Control
@@ -132,7 +133,8 @@ func refresh(state: Dictionary) -> void:
 		_build()
 
 ## main.gd answers a spin: the wheel turns until wedge `i` is under the pointer.
-func land(i: int, text: String, grand: bool) -> void:
+## key + icon = which win film (scripts/wheel_win.gd) and stand-in picture; "" = no win page.
+func land(i: int, text: String, grand: bool, key := "", icon := "", sound := true) -> void:
 	busy = true
 	won = ""
 	_build()
@@ -151,7 +153,20 @@ func land(i: int, text: String, grand: bool) -> void:
 		won = ("GRAND PRIZE! " if grand else "You won: ") + text
 		_wheel.lit = i
 		_wheel.queue_redraw()
-		_build())
+		_build()
+		if key != "":
+			# a short look at the wedge under the pointer, then the win page over it all
+			await get_tree().create_timer(0.7).timeout
+			if not is_inside_tree():
+				return
+			var w = load("res://scripts/wheel_win.gd").new()
+			w.key = key
+			w.prize = text
+			w.grand = grand
+			w.icon = icon
+			w.sound = sound
+			win = w
+			add_child(w))
 
 # ---------------------------------------------------------------- parts
 func _text(s: String, at: Vector2, w: float, px: int, col: Color, font := "bold", align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:

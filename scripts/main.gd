@@ -2971,7 +2971,7 @@ func _wheel_pick(id: String) -> void:
 				return
 			Sfx.play("coin")
 			wheel_pg.st = _wheel_state()
-			wheel_pg.land(int(r["i"]), String(r["text"]), bool(r["grand"]))
+			wheel_pg.land(int(r["i"]), String(r["text"]), bool(r["grand"]), String(r["key"]), String(r["icon"]), Data.sound_on)
 			if bool(r["grand"]):
 				Sfx.play("prize")
 
@@ -13976,6 +13976,23 @@ func _ui_try(args: PackedStringArray) -> void:
 		for id in Wheel.shooter_ids():
 			sh[id] = Cmdrs.shards(id)
 		print("WHEEL TALLY of 20000: %s | shooter shards: %s" % [str(tally), str(sh)])
+	# the wheel's win page: ... wheel_day=20819 wwin=grand|gold_l [wwin_at=7.5] page=v_wheel shot
+	for a in args:
+		if String(a).begins_with("wwin=") and is_instance_valid(wheel_pg):
+			var wk := String(a).substr(5)
+			var at := 7.5
+			for b in args:
+				if String(b).begins_with("wwin_at="):
+					at = float(String(b).substr(8))
+			var wn := "Saladin joins you!" if wk == "grand" else "1,500 Gold"
+			wheel_pg.land(0 if wk == "grand" else 5, wn, wk == "grand", wk, "res://assets/art/wheel/icon_%s.png" % wk, false)
+			await get_tree().create_timer(3.4 + 0.7 + at).timeout
+			var ww: Control = wheel_pg.win
+			print("WHEEL WIN: up=%s film=%s len=%.1f t=%.1f paused=%s words=%.2f" % [str(is_instance_valid(ww)), str(ww._film != null), ww._len, ww._t, str(ww._film.paused if ww._film != null else false), ww._words.modulate.a])
+			await _shot("wheel_win_" + wk, true)
+			ww.press()
+			await get_tree().create_timer(0.5).timeout
+			print("WHEEL WIN after tap: up=%s" % str(is_instance_valid(wheel_pg.win)))
 	for a in args:
 		if String(a).begins_with("wspin=") and is_instance_valid(wheel_pg):
 			for k in int(String(a).substr(6)):
