@@ -193,7 +193,7 @@ func _build() -> void:
 	_pic(SET + "back.png", Rect2(28, 22, 160, 160))
 	_hit("back", Rect2(28, 22, 160, 160), "Back")
 	# the sign: crest plate, wooden board, ribbon under it
-	_pic(ART + "title.png", Rect2(640, -6, 720, 316), false)
+	_pic(ART + "title.png", Rect2(700, -6, 600, 294), false)
 	_ink("CROWN 96", Vector2(1000, 78), 300, 30, "bold", Color("#3a2408"))
 	_text("ARCHERY RANGE", Vector2(1000, 178), 520, 42, GOLD, "head")
 	_pic(ART + "title_ribbon.png", Rect2(740, 268, 520, 93), false)

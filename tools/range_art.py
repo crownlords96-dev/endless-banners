@@ -52,6 +52,24 @@ def things(src, n, rows):
             out.append(crop(Image.fromarray(a, "RGBA")))
     return out
 
+def no_flags(src):
+    """The title sheet without the two red flags behind the sign (Yahya, Dec 27: the
+    background already has flags). Keeps the board, its side jewels, the crown plate,
+    the bottom ornament and the ribbon; points are on a 2000-wide sheet."""
+    im = Image.open(src).convert("RGB")
+    k = im.width / 2000.0
+    keep = Image.new("L", im.size, 0)
+    d = ImageDraw.Draw(keep)
+    P = lambda pts: [(x * k, y * k) for x, y in pts]
+    d.polygon(P([(356, 362), (1644, 362), (1644, 478), (1700, 560), (1644, 642), (1644, 770), (356, 770), (356, 642), (300, 560), (356, 478)]), fill=255)
+    d.polygon(P([(600, 362), (600, 305), (760, 305), (760, 275), (900, 150), (1100, 150), (1240, 275), (1240, 305), (1400, 305), (1400, 362)]), fill=255)
+    d.polygon(P([(770, 770), (1230, 770), (1230, 800), (1100, 835), (900, 835), (770, 800)]), fill=255)
+    d.polygon(P([(490, 835), (566, 835), (566, 790), (1434, 790), (1434, 835), (1510, 835), (1510, 1000), (490, 1000)]), fill=255)
+    out = Image.composite(im, Image.new("RGB", im.size, (255, 0, 255)), keep)
+    tmp = os.path.join(os.environ.get("TMPDIR", "/tmp"), "range_title_no_flags.png")
+    out.save(tmp)
+    return tmp
+
 def save(im, path, hh=None, ww=None):
     if hh:
         im = im.resize((max(1, round(im.width * hh / im.height)), hh), Image.LANCZOS)
@@ -65,8 +83,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     j = lambda n: os.path.join(src, n)
     o = lambda n: os.path.join(out, n + ".png")
-    sign, ribbon = things(j("range_title.jpg"), 2, [1, 1])
-    save(sign, o("title"), ww=900)
+    sign, ribbon = things(no_flags(j("range_title.jpg")), 2, [1, 1])
+    save(sign, o("title"), ww=760)
     save(ribbon, o("title_ribbon"), ww=640)
     for nm, im, w in zip(["plaque", "counter", "result", "rules"], things(j("range_plates.jpg"), 4, [1, 1, 1, 1]), [520, 360, 700, 700]):
         save(im, o(nm), ww=w)
