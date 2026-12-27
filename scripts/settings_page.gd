@@ -235,14 +235,14 @@ func _wood(id: String, r: Rect2, word: String, art := "btn_wood", dim := false) 
 
 func _toggle(id: String, y: float, word: String, icon: String, on: bool) -> void:
 	var x := P_SOUND.position.x
-	_pic("icon_" + icon, Rect2(x + 58, y - 34, 68, 68))
-	_body.add_child(_text(word, Vector2(x + 146, y), 300, 40, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT))
-	var tr := Rect2(x + P_SOUND.size.x - 62 - 150, y - 35, 150, 70)
+	_pic("icon_" + icon, Rect2(x + 112, y - 32, 64, 64))
+	_body.add_child(_text(word, Vector2(x + 194, y), 250, 40, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT))
+	var tr := Rect2(x + P_SOUND.size.x - 112 - 142, y - 33, 142, 66)
 	_pic("toggle_on" if on else "toggle_off", tr)
 	var wc := tr.get_center() + Vector2(-26 if on else 26, -2)
 	_body.add_child(_text("ON" if on else "OFF", wc, 76, 26, Color.WHITE if on else Color("#efe6d6"), true))
 	# the whole row answers a tap
-	_hit(id, Rect2(x + 40, y - 46, P_SOUND.size.x - 80, 92), "%s: %s" % [word, "On" if on else "Off"], 14)
+	_hit(id, Rect2(x + 100, y - 40, P_SOUND.size.x - 200, 80), "%s: %s" % [word, "On" if on else "Off"], 14)
 
 ## One sign-in row: a plain plate (Google white, Apple black, as the two companies'
 ## button rules ask), its mark and word, and "Linked" or a Link button.
@@ -315,58 +315,58 @@ func _build() -> void:
 
 	# sound and feel
 	_panel(P_SOUND, "SOUND AND FEEL", "horn")
-	var y0 := P_SOUND.position.y + 92
+	var y0 := P_SOUND.position.y + 88
 	_toggle("sound", y0, "Sound", "horn", bool(st.get("sound", true)))
-	_toggle("vib", y0 + 88, "Vibration", "drum", bool(st.get("vib", true)))
-	_toggle("stats", y0 + 176, "Usage stats", "scroll", bool(st.get("stats", true)))
+	_toggle("vib", y0 + 80, "Vibration", "drum", bool(st.get("vib", true)))
+	_toggle("stats", y0 + 160, "Usage stats", "scroll", bool(st.get("stats", true)))
 	for i in 2:
 		var ln := ColorRect.new()
 		ln.color = Color(0.45, 0.3, 0.15, 0.28)
-		ln.position = Vector2(P_SOUND.position.x + 56, y0 + 44 + i * 88)
-		ln.size = Vector2(P_SOUND.size.x - 112, 2)
+		ln.position = Vector2(P_SOUND.position.x + 130, y0 + 40 + i * 80)
+		ln.size = Vector2(P_SOUND.size.x - 260, 2)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_body.add_child(ln)
 
 	# account
 	_panel(P_ACCT, "ACCOUNT", "key")
 	var email := String(st.get("email", ""))
-	var ax := P_ACCT.position.x + 62
-	var aw := P_ACCT.size.x - 124
-	var ay := P_ACCT.position.y + 74
+	var ax := P_ACCT.position.x + 118
+	var aw := P_ACCT.size.x - 236
+	var ay := P_ACCT.position.y + 72
 	var who := "Signed in as " + email if email != "" else "Not signed in. Link an account to save your kingdom."
 	_body.add_child(_text(who, Vector2(P_ACCT.get_center().x, ay), aw, 30, CREAM, true, "medium"))
-	_link("google", Rect2(ax, ay + 30, aw, 58), "Google", Color.WHITE, Color("#c9c9c9"), Color("#1f1f1f"), false)
-	_link("apple", Rect2(ax, ay + 98, aw, 58), "Apple", Color.BLACK, Color("#2a2a2a"), Color.WHITE, false)
-	_link("crown", Rect2(ax, ay + 166, aw, 58), "Crown 96 account", Color("#e6d2a8"), Color("#b08a52"), INK, email != "")
-	_wood("signout", Rect2(ax, ay + 238, aw, 64), "SIGN OUT", "btn_wood", email == "")
-	_wood("delete", Rect2(ax, ay + 314, aw, 64), "DELETE ACCOUNT", "btn_red", email == "")
+	_link("google", Rect2(ax, ay + 26, aw, 54), "Google", Color.WHITE, Color("#c9c9c9"), Color("#1f1f1f"), false)
+	_link("apple", Rect2(ax, ay + 88, aw, 54), "Apple", Color.BLACK, Color("#2a2a2a"), Color.WHITE, false)
+	_link("crown", Rect2(ax, ay + 150, aw, 54), "Crown 96 account", Color("#e6d2a8"), Color("#b08a52"), INK, email != "")
+	_wood("signout", Rect2(ax, ay + 216, aw, 58), "SIGN OUT", "btn_wood", email == "")
+	_wood("delete", Rect2(ax, ay + 284, aw, 58), "DELETE ACCOUNT", "btn_red", email == "")
 
 	# battle controls
 	_panel(P_CTRL, "BATTLE CONTROLS", "shield")
 	var cx := P_CTRL.get_center().x
-	var ph := Rect2(cx - 125, P_CTRL.position.y + 58, 250, 130)
+	var ph := Rect2(cx - 113, P_CTRL.position.y + 54, 226, 118)
 	_pic("phone", ph)
 	var pad := _Pad.new()
 	pad.swap = bool(st.get("swap", false))
-	pad.position = ph.position + Vector2(24, 12)
-	pad.size = ph.size - Vector2(40, 24)
+	pad.position = ph.position + Vector2(22, 11)
+	pad.size = ph.size - Vector2(36, 22)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_child(pad)
-	var bx := P_CTRL.position.x + 62
-	var bwid := P_CTRL.size.x - 124
-	var by := P_CTRL.position.y + 204
-	_wood("swap", Rect2(bx, by, bwid, 64), "SWAP LEFT AND RIGHT")
-	_wood("move", Rect2(bx, by + 76, bwid, 64), "MOVE BUTTONS")
-	_wood("reset", Rect2(bx, by + 152, bwid, 64), "RESET LAYOUT")
+	var bx := P_CTRL.position.x + 118
+	var bwid := P_CTRL.size.x - 236
+	var by := P_CTRL.position.y + 186
+	_wood("swap", Rect2(bx, by, bwid, 58), "SWAP LEFT AND RIGHT")
+	_wood("move", Rect2(bx, by + 68, bwid, 58), "MOVE BUTTONS")
+	_wood("reset", Rect2(bx, by + 136, bwid, 58), "RESET LAYOUT")
 
 	# game
 	_panel(P_GAME, "GAME", "book")
-	var gy := P_GAME.position.y + 62
+	var gy := P_GAME.position.y + 60
 	var hero := bool(st.get("hero", true))
 	var paused := bool(st.get("paused", false))
-	_wood("stickers", Rect2(ax, gy, aw, 64), "EDIT STICKERS", "btn_wood", not hero)
-	_wood("help", Rect2(ax, gy + 76, aw, 64), "HOW TO PLAY", "btn_wood", paused)
-	_wood("newhero", Rect2(ax, gy + 152, aw, 64), "NEW HERO", "btn_wood", paused or not hero)
+	_wood("stickers", Rect2(ax, gy, aw, 56), "EDIT STICKERS", "btn_wood", not hero)
+	_wood("help", Rect2(ax, gy + 64, aw, 56), "HOW TO PLAY", "btn_wood", paused)
+	_wood("newhero", Rect2(ax, gy + 128, aw, 56), "NEW HERO", "btn_wood", paused or not hero)
 	_footer()
 
 ## Tests: press a button by its id.
