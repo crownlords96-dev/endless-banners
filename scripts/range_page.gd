@@ -160,7 +160,27 @@ func _hit(id: String, r: Rect2, word: String) -> void:
 	_btns[id] = b
 	_body.add_child(b)
 
+# dark words written on parchment, no outline
+func _ink(txt: String, at: Vector2, w: float, px: int, font := "bold", col := Color("#4a2c12")) -> Label:
+	var l := _text(txt, at, w, px, col, font)
+	l.add_theme_constant_override("outline_size", 0)
+	return l
+
+func _nine(nm: String, r: Rect2, m: int) -> void:
+	var n := NinePatchRect.new()
+	n.texture = load(ART + nm + ".png")
+	n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		n.set_patch_margin(side, m)
+	n.position = r.position
+	n.size = r.size
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(n)
+
+const TILE := {"gold": "yellow", "bp": "blue", "whet": "green"}
+
 # ---------------------------------------------------------------- the page
+## All plates are Yahya's Gemini parts (tools/range_art.py -> assets/art/range).
 func _build() -> void:
 	if is_instance_valid(_body):
 		_body.queue_free()
@@ -172,58 +192,69 @@ func _build() -> void:
 	var open := bool(st.get("open", false))
 	_pic(SET + "back.png", Rect2(28, 22, 160, 160))
 	_hit("back", Rect2(28, 22, 160, 160), "Back")
-	_flat(Rect2(600, 14, 800, 164), Color(0.1, 0.06, 0.03, 0.88), Color("#d9a441"), 22)
-	_text("ARCHERY RANGE", Vector2(1000, 72), 740, 70, GOLD, "head")
+	# the sign: crest plate, wooden board, ribbon under it
+	_pic(ART + "title.png", Rect2(640, -6, 720, 316), false)
+	_ink("CROWN 96", Vector2(1000, 78), 300, 30, "bold", Color("#3a2408"))
+	_text("ARCHERY RANGE", Vector2(1000, 178), 520, 42, GOLD, "head")
+	_pic(ART + "title_ribbon.png", Rect2(740, 268, 520, 93), false)
 	var days := int(st.get("days", 0))
-	_text("Open today: Tuesday and Wednesday" if open else "Opens on Tuesday (in %d day%s)" % [days, "" if days == 1 else "s"], Vector2(1000, 142), 900, 34, CREAM, "medium")
+	_ink("Open today: Tuesday and Wednesday" if open else "Opens on Tuesday (in %d day%s)" % [days, "" if days == 1 else "s"], Vector2(1000, 304), 380, 28, "medium")
+	# the shooter's name over the podium
 	if String(st.get("shooter", "")) != "":
-		_flat(Rect2(70, 214, 500, 108), Color(0.1, 0.06, 0.03, 0.82), Color("#d9a441"))
-		_text("YOUR SHOOTER", Vector2(320, 244), 440, 28, DIM)
-		_text(String(st.get("shooter_name", "")).to_upper(), Vector2(320, 288), 440, 46, GOLD, "head")
+		_pic(ART + "plaque.png", Rect2(PODIUM.x - 230, 206, 460, 126), false)
+		_text("YOUR SHOOTER", Vector2(PODIUM.x, 246), 330, 22, DIM)
+		_text(String(st.get("shooter_name", "")).to_upper(), Vector2(PODIUM.x, 280), 330, 34, GOLD, "head")
 	# the middle: how it goes
-	var mx := 640.0
-	_flat(Rect2(mx, 214, 720, 560), Color(0.1, 0.06, 0.03, 0.82), Color("#8a6534"))
-	_text("HOW IT GOES", Vector2(mx + 360, 256), 640, 34, GOLD, "head")
-	var lines := ["60 seconds. Hit the moving targets.", "Near targets 10, far targets 20, the gold one 50.", "The centre of a target counts double.", "Only owners of a shooter commander may enter."]
+	var mx := 690.0
+	_pic(ART + "rules.png", Rect2(mx, 372, 620, 356), false)
+	_text("HOW IT GOES", Vector2(mx + 310, 418), 300, 30, GOLD, "head")
+	var lines := ["60 seconds. Hit the moving targets.", "Near 10, far 20, the gold one 50.", "The centre of a target counts double.", "Only owners of a shooter may enter."]
 	for i in lines.size():
-		_text(lines[i], Vector2(mx + 360, 330 + i * 56), 660, 32, CREAM, "medium")
-	_text("TRIES TODAY", Vector2(mx + 190, 590), 300, 28, DIM)
-	_text("%d / %d" % [int(st.get("tries", 0)), int(st.get("of", 3))], Vector2(mx + 190, 660), 300, 76, GOLD, "head")
-	_text("BEST SCORE", Vector2(mx + 530, 590), 300, 28, DIM)
-	_text(str(int(st.get("best", 0))), Vector2(mx + 530, 660), 300, 76, GOLD, "head")
+		_ink(lines[i], Vector2(mx + 310, 504 + i * 50), 520, 30, "medium")
+	_nine("counter", Rect2(mx, 738, 300, 176), 70)
+	_text("TRIES TODAY", Vector2(mx + 150, 782), 240, 26, DIM)
+	_text("%d / %d" % [int(st.get("tries", 0)), int(st.get("of", 3))], Vector2(mx + 150, 846), 240, 64, GOLD, "head")
+	_nine("counter", Rect2(mx + 320, 738, 300, 176), 70)
+	_text("BEST SCORE", Vector2(mx + 470, 782), 240, 26, DIM)
+	_text(str(int(st.get("best", 0))), Vector2(mx + 470, 846), 240, 64, GOLD, "head")
 	if st.get("last") is Dictionary:
 		var l: Dictionary = st["last"]
-		_flat(Rect2(mx, 794, 720, 150), Color(0.08, 0.05, 0.02, 0.92), Color("#f2cf7a"), 24)
-		_text("%s: %d points" % [String(l.get("n", "")), int(l.get("score", 0))], Vector2(mx + 360, 836), 660, 36, GOLD, "head")
-		_text("Prize: " + String(l.get("text", "")), Vector2(mx + 360, 900), 680, 30, CREAM, "medium")
-	# the right: prizes by score
-	var px := 1420.0
+		_pic(ART + "result.png", Rect2(mx + 30, 906, 560, 154), false)
+		_ink("%s: %d POINTS" % [String(l.get("n", "")).to_upper(), int(l.get("score", 0))], Vector2(mx + 310, 962), 400, 30)
+		_ink("Prize: " + String(l.get("text", "")), Vector2(mx + 310, 998), 420, 22, "medium")
+	# the right: prizes by score, each a row of tiles
+	var px := 1400.0
+	_pic(ART + "panel.png", Rect2(px, 292, 560, 600), false)
+	_text("WEAPON PRIZES", Vector2(px + 280, 352), 330, 30, GOLD, "head")
 	var tiers: Array = st.get("tiers", [])
-	_flat(Rect2(px, 214, 520, 100.0 + 164.0 * tiers.size()), Color(0.1, 0.06, 0.03, 0.82), Color("#8a6534"))
-	_text("WEAPON PRIZES", Vector2(px + 260, 256), 470, 32, GOLD, "head")
+	var best := int(st.get("best", 0))
+	var lit := -1
 	for i in tiers.size():
-		var y := 330.0 + i * 164.0
-		_text("%s  (%d+)" % [String(tiers[i]["n"]), int(tiers[i]["at"])], Vector2(px + 28, y), 470, 32, GOLD, "bold", HORIZONTAL_ALIGNMENT_LEFT)
-		var p := Label.new()
-		p.text = String(tiers[i]["text"])
-		p.add_theme_font_override("font", load("res://assets/fonts/alegreya_sans_medium.ttf"))
-		p.add_theme_font_size_override("font_size", 26)
-		p.add_theme_color_override("font_color", CREAM)
-		p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		p.position = Vector2(px + 28, y + 24)
-		p.size = Vector2(470, 100)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_body.add_child(p)
+		if lit < 0 and best > 0 and best >= int(tiers[i]["at"]):
+			lit = i
+	var badges := ["badge_master", "badge_sharp", "badge_marks", "badge_recruit"]
+	for i in tiers.size():
+		var y := 418.0 + i * 112.0
+		_nine("tier_on" if i == lit else "tier", Rect2(px + 36, y, 488, 108), 40)
+		_pic(ART + "icon_%s.png" % badges[mini(i, 3)], Rect2(px + 48, y + 14, 80, 80))
+		_text(String(tiers[i]["n"]), Vector2(px + 140, y + 26), 250, 26, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
+		_text("%d+" % int(tiers[i]["at"]), Vector2(px + 506, y + 26), 110, 26, GOLD, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
+		var items: Array = tiers[i].get("items", [])
+		for k in items.size():
+			var tr := Rect2(px + 140 + k * 66, y + 44, 56, 56)
+			_pic(ART + "tile_%s.png" % String(TILE.get(String(items[k]["k"]), "grey")), tr, false)
+			_pic(ART + "icon_%s.png" % String(items[k]["k"]), tr.grow(-7))
+			_text(str(int(items[k]["n"])), tr.position + Vector2(54, 46), 60, 18, Color.WHITE, "bold", HORIZONTAL_ALIGNMENT_RIGHT)
 	# the button, or why it is shut
-	var br := Rect2(750, 986, 500, 100)
 	var why := String(st.get("why", ""))
 	var can := why == ""
-	_pic(EV + ("tab_on.png" if can else "tab_off.png"), br, false)
-	_text("START" if can else ("CLOSED" if not open else "LOCKED"), br.get_center() + Vector2(0, -2), 420, 44, Color.WHITE if can else DIM, "head")
+	var br := Rect2(1400, 940, 560, 115) if st.get("last") is Dictionary else Rect2(720, 950, 560, 115)
+	_pic(ART + ("btn_start.png" if can else "btn_off.png"), br, false)
+	_text("START" if can else ("CLOSED" if not open else "LOCKED"), br.get_center() + Vector2(0, -2), 300, 46, Color.WHITE if can else DIM, "head")
 	if can:
-		_hit("start", br, "Start")
+		_hit("start", Rect2(br.position + Vector2(90, 0), br.size - Vector2(180, 0)), "Start")
 	else:
-		_text(why, Vector2(320, 1036), 540, 28, CREAM, "medium")
+		_text(why, Vector2(PODIUM.x, 1040), 600, 28, CREAM, "medium")
 
 ## Tests: press a button by its id.
 func press(id: String) -> void:

@@ -2795,7 +2795,14 @@ func _range_state() -> Dictionary:
 		who = own[0]
 	var tiers := []
 	for t in Archery.TIERS:
-		tiers.append({"n": t["n"], "at": t["at"], "text": Archery.prize_text(t)})
+		var items := [{"k": "gold", "n": int(t["gold"])}]
+		for k in t["mats"]:
+			items.append({"k": String(k), "n": int(t["mats"][k])})
+		if int(t["whet"]) > 0:
+			items.append({"k": "whet", "n": int(t["whet"])})
+		if int(t["bp"]) > 0:
+			items.append({"k": "bp", "n": int(t["bp"])})
+		tiers.append({"n": t["n"], "at": t["at"], "text": Archery.prize_text(t), "items": items})
 	var out := {"open": Archery.is_open(), "days": Archery.days_to_open(), "civ": String(Data.S.get("civ", "arabia")),
 		"shooter": who, "shooter_name": Data.cmdr_name(who) if who != "" else "",
 		"tries": Archery.tries_left(), "of": Archery.TRIES, "best": Archery.best(), "why": Archery.why_not(), "tiers": tiers}
