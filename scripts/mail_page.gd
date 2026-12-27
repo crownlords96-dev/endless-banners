@@ -52,6 +52,9 @@ static func icon_of(m: Dictionary) -> String:
 	var names := []
 	if c == "report":
 		names = ["icon_report_win" if bool(m.get("won", false)) else "icon_report_loss", "icon_report"]
+	elif bool(m.get("seal", false)) and ResourceLoader.exists("res://assets/art/events/badge_seal.png"):
+		# an event prize keeps the event page's wax seal
+		return "res://assets/art/events/badge_seal.png"
 	elif Mail.can_claim(m) or c == "reward":
 		names = ["icon_reward"]
 	else:

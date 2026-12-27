@@ -10841,10 +10841,17 @@ func _event_claimed(d: Dictionary) -> void:
 		return
 	var rw: Dictionary = Online.EVENT_REWARDS.get(String(d.get("bracket", "")), {})
 	if not rw.is_empty():
-		Online.grant_reward(rw)
+		# Yahya, Dec 27: the prize arrives as a sealed letter in the Mail and is taken there
+		var civ := String(d.get("kind", "boss")) == "civ"
+		var letter := {"id": "event_%s_%s" % ["civ" if civ else "boss", str(d.get("id", d.get("event", int(Time.get_unix_time_from_system() / 86400.0))))],
+			"cat": "reward", "seal": true,
+			"title": ("Civilization War" if civ else "World Boss") + " prize",
+			"body": "%s. Your prize from the weekend event: %s." % [String(rw.get("n", "Well fought")), _event_reward_text(rw)],
+			"rw": rw.duplicate(true)}
+		if Mail.deliver(letter):
+			Data.save_game()
 		Sfx.play("prize")
-		Sfx.play("loot")
-		toast("Prize: %s" % _event_reward_text(rw), 4.0)
+		toast("Your prize is sealed in the Mail.", 4.0)
 	# a top-three finish is kept on the profile for good: "boss_1", "civ_2"...
 	var place := int(d.get("place", 0))
 	if place >= 1 and place <= 3:
@@ -13682,6 +13689,14 @@ func _ui_try(args: PackedStringArray) -> void:
 			print("MAIL claim_all: ", Mail.claim_all("reward"), " gold ", g0, " -> ", Data.S["gold"], " gems ", Store.gems(), " unread ", Mail.unread("reward"))
 		close_win()
 		render_all()
+	# an event prize arriving in the Mail: -- --ui-try best=5 prize_mail page=v_mail tab=reward shot
+	if "prize_mail" in args:
+		var g1 := int(Data.S["gold"])
+		_event_claimed({"ok": true, "bracket": "civ_win", "kind": "civ", "id": 7, "place": 1})
+		MailPage.tab = "reward"
+		print("PRIZE in mail: gold %d -> %d unread=%d" % [g1, int(Data.S["gold"]), Mail.unread("reward")])
+		if "mail_claim" in args:
+			print("PRIZE claimed: ", Mail.claim_all("reward"), " gold now ", int(Data.S["gold"]))
 	# a full lobby page: -- --ui-try page=v_hero shot
 	var pg := ""
 	for a in args:

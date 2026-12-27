@@ -17,7 +17,9 @@ const OUT := Color("#1a0d05")
 const GOLD := Color("#f2cf7a")
 const RED := Color("#ff6a4a")
 # where the podium's top is in each scene picture (2000 x 1125): centre x, top y
-const PODIUM := {"boss": Vector2(520, 800), "civ": Vector2(330, 655)}
+const PODIUM := {"boss": Vector2(520, 800), "civ": Vector2(418, 604)}
+# how tall the figure stands there (the war tent's dais is small and far)
+const WHO_H := {"boss": 640.0, "civ": 440.0}
 # the bar frame's empty slot, as parts of the frame picture
 const SLOT := Rect2(0.362, 0.285, 0.535, 0.425)
 
@@ -210,7 +212,7 @@ func _place_who() -> void:
 	var p: Vector2 = PODIUM.get(kind, PODIUM["boss"])
 	# the scene grows from the stage's middle on wider screens: the podium moves with it
 	var at := SIZE * 0.5 + (p - SIZE * 0.5) * _cover()
-	var h := 640.0 * float(st.get("stand_k", 1.0))
+	var h := float(WHO_H.get(kind, 640.0)) * float(st.get("stand_k", 1.0))
 	_who.size = Vector2(h, h / 0.86)
 	_who.position = Vector2(at.x - _who.size.x * 0.5, at.y - _who.size.y * 0.97)
 
