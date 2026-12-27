@@ -2194,6 +2194,7 @@ func begin_win(wide := false) -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_merchant_off()
 	_cmdr_off()
 	if panel != "create":
 		_cr_pick_bg_off()
@@ -2437,6 +2438,7 @@ func close_win() -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_merchant_off()
 	_arena_bg("")
 	_arena_win_off()
 	_cmdr_off()
@@ -7746,7 +7748,119 @@ func _imbue(id: String, el: String) -> void:
 	toast("%s now carries %s." % [f["it"]["name"], Data.ELEM[el]["n"]])
 	v_smith()
 
+# ================= merchant =================
+## Merchant (Yahya's page, Dec 27): scripts/merchant_page.gd. First tap on a good
+## lights it and the merchant speaks, the second tap trades. The old window stays
+## below as _v_shop_old.
+var merchant_pg: Control = null
+
+func _merchant_state() -> Dictionary:
+	var S = Data.S
+	var inv := []
+	var junk := 0
+	for x in S["inv"]:
+		inv.append({"id": str(x["id"]), "name": String(x["name"]), "icon": Data.icon_path(x), "rar": int(x["rar"]), "val": Data.sell_val(x)})
+		if int(x["rar"]) == 0:
+			junk += Data.sell_val(x)
+	return {"gold": int(S["gold"]), "gems": Store.gems(),
+		"goods": [
+			{"id": "potion", "name": "Health Potion", "icon": "res://assets/icons/potion.png", "tile": "red",
+				"price": Data.pot_cost(), "have": int(S["potions"]), "max": Data.POTMAX,
+				"line": "A health potion: heals 40% in a duel. Never march without one."},
+			{"id": "whet", "name": "Whetstone", "icon": "res://assets/icons/whetstone.png", "tile": "blue",
+				"price": Data.whet_cost(), "have": Data.whets(), "max": Data.WHET_MAX,
+				"line": "A whetstone keeps your blade keen: +%d durability, anywhere." % Data.WHET_DUR}],
+		"inv": inv, "junk": junk,
+		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show()}}
+
 func v_shop() -> void:
+	if is_instance_valid(merchant_pg):
+		merchant_pg.refresh(_merchant_state())
+		return
+	panel = "shop"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/merchant_page.gd").new()
+	pg.st = _merchant_state()
+	pg.pick.connect(_merchant_pick)
+	overlay.add_child(pg)
+	merchant_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _merchant_off() -> void:
+	if is_instance_valid(merchant_pg):
+		merchant_pg.queue_free()
+		win.visible = true
+	merchant_pg = null
+
+func _merchant_pick(id: String) -> void:
+	var S = Data.S
+	match id:
+		"back":
+			close_win()
+			return
+		"ad":
+			_ad_gold()
+			return
+		"buy:potion":
+			if int(S["potions"]) >= Data.POTMAX:
+				merchant_pg.refused("Your belt is full, friend. Drink one first.")
+			elif int(S["gold"]) < Data.pot_cost():
+				merchant_pg.refused("Not enough gold for that one. Come back richer!")
+			else:
+				S["gold"] = int(S["gold"]) - Data.pot_cost()
+				S["potions"] = int(S["potions"]) + 1
+				Data.save_game()
+				Sfx.play("coin")
+				merchant_pg.st = _merchant_state()
+				merchant_pg.confirmed(id, "A fine choice. May it keep you standing.")
+				render_all()
+			return
+		"buy:whet":
+			if Data.whets() >= Data.WHET_MAX:
+				merchant_pg.refused("You carry all the whetstones you can hold.")
+			elif not Data.buy_whet():
+				merchant_pg.refused("Not enough gold for that one. Come back richer!")
+			else:
+				Data.save_game()
+				Sfx.play("coin")
+				merchant_pg.st = _merchant_state()
+				merchant_pg.confirmed(id, "Sharp steel wins duels. Good buy.")
+				render_all()
+			return
+		"sellall":
+			var keep := []
+			var g := 0
+			for x in S["inv"]:
+				if int(x["rar"]) == 0:
+					g += Data.sell_val(x)
+					Meta.track("sell")
+				else:
+					keep.append(x)
+			S["inv"] = keep
+			S["gold"] = int(S["gold"]) + g
+			Data.save_game()
+			Sfx.play("coin")
+			merchant_pg.st = _merchant_state()
+			merchant_pg.confirmed("sellall", "Done! %d gold for the lot." % g)
+			render_all()
+			return
+	if id.begins_with("sell:"):
+		var iid := id.substr(5)
+		var val := 0
+		for x in S["inv"]:
+			if str(x["id"]) == iid:
+				val = Data.sell_val(x)
+		Data.sell(iid)
+		Meta.track("sell")
+		Sfx.play("coin")
+		merchant_pg.st = _merchant_state()
+		merchant_pg.confirmed(id, "Sold! %d gold in your purse." % val)
+		render_all()
+
+func _v_shop_old() -> void:
 	panel = "shop"
 	var S = Data.S
 	var it = null
@@ -13703,6 +13817,27 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# tap the Merchant page by id: -- --ui-try best=5 page=v_shop mpress=buy:potion,buy:potion shot
+	for a in args:
+		if String(a).begins_with("mgold="):
+			Data.S["gold"] = int(String(a).substr(6))
+			v_shop()
+		if String(a).begins_with("mloot="):
+			# spare loot to sell: mloot=9
+			for i in int(String(a).substr(6)):
+				Data.S["inv"].append(Data.mk_item(["weapon", "helm", "armor", "charm"][i % 4], 3 + i, i % 4, "knight"))
+			v_shop()
+		if String(a).begins_with("mpress=") and is_instance_valid(merchant_pg):
+			var g0 := int(Data.S["gold"])
+			for id in String(a).substr(7).split(","):
+				merchant_pg.press(id)
+				await get_tree().create_timer(0.3).timeout
+				if not is_instance_valid(merchant_pg):
+					break
+			if is_instance_valid(merchant_pg):
+				print("MER gold %d -> %d potions=%d whets=%d inv=%d chosen=%s done=%s say=%s" % [g0, int(Data.S["gold"]), int(Data.S["potions"]), Data.whets(), Data.S["inv"].size(), merchant_pg.chosen, merchant_pg.done, merchant_pg.say])
+			else:
+				print("MER page closed, panel=%s" % panel)
 	# the sign-in screen's account form: -- --ui-try page=v_login login=email|try shot
 	for a in args:
 		if String(a).begins_with("login=") and is_instance_valid(login_pg):
