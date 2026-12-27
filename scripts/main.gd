@@ -2794,6 +2794,7 @@ func v_settings() -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/settings_page.gd").new()
+	pg.civ = String(Data.S.get("civ", "arabia"))
 	pg.st = _settings_state()
 	pg.pick.connect(_settings_pick)
 	overlay.add_child(pg)
@@ -13656,6 +13657,9 @@ func _ui_try(args: PackedStringArray) -> void:
 		Data.sound_on = false
 		Data.vib_on = false
 		Data.stats_on = false
+	for a3 in args:
+		if String(a3).begins_with("civ="):
+			Data.S["civ"] = String(a3).substr(4)
 	if "signed" in args:
 		# pretend a signed-in player with swapped controls (-- --ui-try settings off signed shot)
 		Social.st["email"] = "player@email.com"

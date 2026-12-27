@@ -25,6 +25,8 @@ const P_GAME := Rect2(1022, 758, 722, 306)
 ## out), hero (bool: a hero exists), paused (bool: opened from a paused battle),
 ## version, credit.
 var st := {}
+## civilization whose lobby scene stands behind the page ("" = the plain picture)
+var civ := ""
 var _stage: Control
 var _body: Control
 var _btns := {}
@@ -69,11 +71,24 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	var film := _Film.new()
-	film.tex = load(ART + "bg.jpg")
-	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(film)
+	# Yahya, Dec 27: the background is the lobby scene of the player's civilization
+	if civ != "":
+		var bg := LobbyBg.new()
+		bg.civ = civ
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bg)
+		var shade := ColorRect.new()
+		shade.color = Color(0.09, 0.05, 0.02, 0.28)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(shade)
+	else:
+		var film := _Film.new()
+		film.tex = load(ART + "bg.jpg")
+		film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(film)
 	_stage = Control.new()
 	_stage.size = SIZE
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
