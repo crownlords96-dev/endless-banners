@@ -541,6 +541,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
 	_money_btn(b)
+	BuyFx.attach(b)
 	if kind != "alt" and not disabled and wa == "":
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -8607,6 +8608,7 @@ func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	b.disabled = kind == "off"
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 22)
+	BuyFx.attach(b)
 	if kind in ["cash", "gold"]:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -8751,7 +8753,7 @@ func _tr_gems_shelf() -> void:
 		var gp: Dictionary = Store.GEM_PACKS[i]
 		grid.add_child(_tr_pack_tile("res://assets/art/store/gems_%d.png" % (i + 1), Store.GEM_ICON, i,
 			String(gp["n"]), "%s gems" % _commas(int(gp["gems"])), int(gp.get("bonus", 0)), bool(gp.get("best", false)),
-			_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40)))
+			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true)))
 	add(grid)
 	add(_tr_section("Gold", TR_GOLD))
 	var g2 := GridContainer.new()
@@ -8763,7 +8765,7 @@ func _tr_gems_shelf() -> void:
 		var c := int(gp["cost"])
 		g2.add_child(_tr_pack_tile("res://assets/art/store/gold_%d.png" % (i + 1), Store.GOLD_ICON, i,
 			String(gp["n"]), "%s gold" % _commas(int(gp["gold"])), 0, false,
-			_tr_btn("%s %d" % [GEM_MARK, c], _tr_buy_gold.bind(String(gp["id"])), "gold" if Store.gems() >= c else "off", 40)))
+			BuyFx.attach(_tr_btn("%s %d" % [GEM_MARK, c], _tr_buy_gold.bind(String(gp["id"])), "gold" if Store.gems() >= c else "off", 40), true)))
 	add(g2)
 	if Store.test_mode():
 		add(rt("[center][color=#ffd24a]Test mode: gem packs are free until Google Play billing is connected.[/color][/center]", 11))
@@ -9582,6 +9584,7 @@ func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> B
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 16 if small else 20)
+	BuyFx.attach(b)
 	if lit:
 		b.add_child(GOLD_SHINE.new())
 	return b
@@ -13879,7 +13882,7 @@ func _ui_try(args: PackedStringArray) -> void:
 			if String(a2).begins_with("press=") and is_instance_valid(settings_pg):
 				for id in String(a2).substr(6).split(","):
 					settings_pg.press(id)
-					await get_tree().create_timer(0.3).timeout
+					await get_tree().create_timer(1.5).timeout
 				print("SET sound=%s vib=%s stats=%s swap=%s panel=%s page=%s" % [str(Data.sound_on), str(Data.vib_on), str(Data.stats_on), str(Data.ctrl.get("swap", false)), panel, str(is_instance_valid(settings_pg))])
 	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
 	if "mail_demo" in args:
@@ -13976,6 +13979,27 @@ func _ui_try(args: PackedStringArray) -> void:
 		for id in Wheel.shooter_ids():
 			sh[id] = Cmdrs.shards(id)
 		print("WHEEL TALLY of 20000: %s | shooter shards: %s" % [str(tally), str(sh)])
+	# the buy / sell icon motion: ... page=v_shop buyfx shot  (frames of both motions)
+	if args.has("buyfx"):
+		var bt: Button = null
+		for n in find_children("*", "Button", true, false):
+			if (n as Button).has_meta("buy_fx") and (n as Button).is_visible_in_tree() and (bt == null or (bt.icon == null and (n as Button).icon != null)):
+				bt = n
+		print("BUYFX button: ", bt.text if bt != null else "none")
+		if bt != null:
+			var sc := bt.get_parent()
+			while sc != null and not (sc is ScrollContainer):
+				sc = sc.get_parent()
+			if sc != null:
+				(sc as ScrollContainer).ensure_control_visible(bt)
+				await get_tree().create_timer(0.3).timeout
+			BuyFx.slow = 12.0
+			for sell in [false, true]:
+				BuyFx.kick_button(bt, sell)
+				for k in 4:
+					await get_tree().create_timer(0.75).timeout
+					await _shot("buyfx_%s_%d" % ["sell" if sell else "buy", k], true)
+				await get_tree().create_timer(0.3).timeout
 	# the wheel's win page: ... wheel_day=20819 wwin=grand|gold_l [wwin_at=7.5] page=v_wheel shot
 	for a in args:
 		if String(a).begins_with("wwin=") and is_instance_valid(wheel_pg):
