@@ -13984,7 +13984,7 @@ func _ui_try(args: PackedStringArray) -> void:
 			for b in args:
 				if String(b).begins_with("wwin_at="):
 					at = float(String(b).substr(8))
-			var wn := "Saladin joins you!" if wk == "grand" else "1,500 Gold"
+			var wn: String = {"grand": "Saladin joins you!", "gold_s": "500 Gold", "gold_l": "1,500 Gold", "key_s": "Silver Key", "key_g": "Gold Key", "book": "XP Book", "gems": "20 Gems"}.get(wk, wk)
 			wheel_pg.land(0 if wk == "grand" else 5, wn, wk == "grand", wk, "res://assets/art/wheel/icon_%s.png" % wk, false)
 			await get_tree().create_timer(3.4 + 0.7 + at).timeout
 			var ww: Control = wheel_pg.win
