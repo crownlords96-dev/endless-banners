@@ -9,6 +9,8 @@ extends Control
 signal pick(id: String)   # back, fight, claim, wheel, range
 
 const ART := "res://assets/art/events/"
+const BTN := "res://assets/art/buttons/"
+const INK := Color("#3a2410")
 const STAGE := preload("res://scripts/lobby_stage.gd")
 const SIZE := Vector2(2000, 1125)
 const CREAM := Color("#f6e3b4")
@@ -148,6 +150,19 @@ func _pic(path: String, r: Rect2) -> TextureRect:
 	return t
 
 ## A plate stretched in its middle only (its corners keep their shape).
+## A button plate from the button set (Yahya, Dec 28), stretched over its place.
+func _button(nm: String, r: Rect2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load(BTN + nm + ".png")
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.position = r.position
+	t.size = r.size
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(t)
+	return t
+
 func _plate(nm: String, r: Rect2, side := 34) -> NinePatchRect:
 	var tex: Texture2D = load(ART + nm + ".png")
 	var n := NinePatchRect.new()
@@ -250,12 +265,12 @@ func _build() -> void:
 	_pic("res://assets/art/settings/back.png", Rect2(40, 34, 128, 128))
 	_hit("back", Rect2(30, 24, 148, 148), "Back")
 	# the Lucky Wheel (Fridays) opens from here
-	_plate("tab_on" if bool(st.get("wheel_open", false)) else "tab_off", Rect2(40, 1006, 400, 92))
-	_text("LUCKY WHEEL", Vector2(240, 1050), 330, 30, Color.WHITE if bool(st.get("wheel_open", false)) else GOLD, "head")
+	_button("mid" if bool(st.get("wheel_open", false)) else "mid_off", Rect2(40, 1006, 400, 92))
+	_text("LUCKY WHEEL", Vector2(240, 1050), 290, 30, Color.WHITE if bool(st.get("wheel_open", false)) else GOLD, "head")
 	_hit("wheel", Rect2(40, 1006, 400, 92), "Lucky Wheel")
 	# the Archery Range (Tuesday and Wednesday)
-	_plate("tab_on" if bool(st.get("range_open", false)) else "tab_off", Rect2(460, 1006, 400, 92))
-	_text("ARCHERY RANGE", Vector2(660, 1050), 330, 30, Color.WHITE if bool(st.get("range_open", false)) else GOLD, "head")
+	_button("mid" if bool(st.get("range_open", false)) else "mid_off", Rect2(460, 1006, 400, 92))
+	_text("ARCHERY RANGE", Vector2(660, 1050), 290, 30, Color.WHITE if bool(st.get("range_open", false)) else GOLD, "head")
 	_hit("range", Rect2(460, 1006, 400, 92), "Archery Range")
 	_text(String(st.get("title", "WEEKEND EVENT")).to_upper(), Vector2(1000, 78), 900, 64, GOLD, "head")
 	if status == "on":
@@ -323,12 +338,12 @@ func _middle(kind: String, status: String) -> void:
 		_pic(ART + "badge_seal.png", Rect2(cx - 300, y, 110, 110))
 		_para("Your prize from the last event (%s): %s" % [String(pz.get("name", "")), String(pz.get("text", ""))], Rect2(cx - 180, y + 4, 480, 104), 24, GOLD)
 		y += 118
-		_plate("tab_on", Rect2(cx - 220, y, 440, 104))
+		_button("main", Rect2(cx - 220, y, 440, 104))
 		_text("CLAIM PRIZE", Vector2(cx, y + 50), 360, 46, Color.WHITE, "head")
 		_hit("claim", Rect2(cx - 220, y, 440, 104), "Claim prize")
 		y += 122
 	if status != "on":
-		_plate("tab_off", Rect2(cx - 220, y, 440, 110)).modulate = Color(1, 1, 1, 0.85)
+		_button("main_off", Rect2(cx - 220, y, 440, 110))
 		_text("LOCKED", Vector2(cx, y + 53), 360, 48, DIM, "head")
 		return
 	var of := int(me.get("of", 3))
@@ -337,12 +352,10 @@ func _middle(kind: String, status: String) -> void:
 	_coins(y + 32, cx, left, of)
 	y += 134
 	var can := bool(st.get("can_fight", false))
-	var fb := _plate("tab_on" if can else "tab_off", Rect2(cx - 240, y, 480, 120))
+	_button("main" if can else "main_off", Rect2(cx - 240, y, 480, 120))
 	_text(String(st.get("fight", "FIGHT")).to_upper(), Vector2(cx, y + 58), 400, 54, Color.WHITE if can else DIM, "head")
 	if can:
 		_hit("fight", Rect2(cx - 240, y, 480, 120), String(st.get("fight", "Fight")))
-	else:
-		fb.modulate = Color(1, 1, 1, 0.8)
 	y += 134
 	_para(String(me.get("line", "")), Rect2(cx - 300, y, 600, 70), 26, CREAM)
 
@@ -355,8 +368,8 @@ func _right(kind: String) -> void:
 		var word: String = ["RANKING", "PRIZES"][i]
 		var r := Rect2(px + i * (pw * 0.5 + 4) - 2, ty, pw * 0.5, 84)
 		var on := tab == id
-		_plate("tab_on" if on else "tab_off", r)
-		_text(word, r.get_center() + Vector2(0, -2), r.size.x - 50, 32, Color.WHITE if on else DIM, "head")
+		_button("tab_on" if on else "tab_off", r)
+		_text(word, r.get_center() + Vector2(0, -2), r.size.x - 80, 32, INK if on else DIM, "head")
 		_hit("tab_" + id, r, word, _tab.bind(id))
 	var box := Rect2(px, ty + 96, pw, 770)
 	_flat(box, Color(0.07, 0.05, 0.04, 0.78), Color("#8a6a3a"))
