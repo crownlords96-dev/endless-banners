@@ -201,7 +201,7 @@ func _pill(r: Rect2, icon: String, n: int) -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_child(p)
 	_pic(icon, Rect2(r.position.x - 14, r.position.y - 8, r.size.y + 16, r.size.y + 16))
-	_text(_num(n), Vector2(r.position.x + r.size.x * 0.5 + 26, r.get_center().y - 1), r.size.x - 90, 36, CREAM, true)
+	CountUp.put(_text(_num(n), Vector2(r.position.x + r.size.x * 0.5 + 26, r.get_center().y - 1), r.size.x - 90, 36, CREAM, true), _num(n), "gems" if icon.contains("gem") else "gold")
 
 static func _num(n: int) -> String:
 	var s := str(n)
