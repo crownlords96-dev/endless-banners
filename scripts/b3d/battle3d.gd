@@ -869,7 +869,7 @@ func _fx_tick(dt: float) -> void:
 		# the giant's walk is heard: one heavy step every half second while he moves
 		if boss and f == foe and sp > SPEED * 0.4 and sp <= SPEED * 1.4 and f.can_act() and st > 0.55:
 			st = 0.0
-			Sfx.play("boss_step")
+			Sfx.play("jump_land")
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
@@ -1117,24 +1117,38 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 		far = _free_far(f, dir, Flip3D.FAR)
 	var fl := Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
 	fl.on_land = _flip_down.bind(f)
-	Sfx.play("dodge")
-	Sfx.play("swing_heavy")
+	if f.style == "bow":
+		# a shooter looses a power arrow from the air at whoever he is fighting
+		var mark: Fighter3D = f.foe if f.foe != null else (foe if f == hero else hero)
+		if mark != null and mark.alive():
+			fl.aim_at = mark.holder.position
+		fl.on_shot = _shoot.bind(f, true)
+	if f == hero:
+		hero_move = "flip"
+		hero_flip = fl
+	Sfx.play("jump_ring")
+	if f.style != "bow":
+		Sfx.play("flip_blade")
 
 const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
 const FLIP_DMG := 22.0     # a heavy blow's worth
 
+var hero_move := ""        # "dash" / "flip" while the player's own such move plays (the camera reads it)
+var hero_flip: Flip3D
+var air_y := 0.0
+
 ## The second jump is down: the chop is a real blow on every opponent near the spot
 ## (a guard still blocks it, a jump still clears it), the ground shakes.
 func _flip_down(at: Vector3, f: Fighter3D) -> void:
-	Sfx.play("boss_step")
+	Sfx.play("jump_land")
 	if f == hero:
 		shake = maxf(shake, 0.32)
 		if OS.has_feature("mobile"):
 			Input.vibrate_handheld(45)
 	elif hero.alive() and hero.holder.position.distance_to(at) < 6.0:
 		shake = maxf(shake, 0.16)
-	if over != "":
-		return
+	if over != "" or f.style == "bow":
+		return     # a shooter's blow was his arrow
 	var mine: bool = f == hero or mates.has(f)
 	var them: Array = []
 	for o in (([foe] + rivals) if mine else ([hero] + mates)):
@@ -1179,6 +1193,8 @@ func _dash_go(f: Fighter3D, id: String, dir: Vector3, far: float) -> float:
 		return 0.0
 	f.guard = false
 	Dash3D.start(f, world, far, dir, Dash3D.colour_of(id))
+	if f == hero:
+		hero_move = "dash"
 	Sfx.play("dodge")
 	return far
 
@@ -1220,9 +1236,21 @@ func _ai(dt: float) -> void:
 	foe.guard = ai_guard > 0.0
 	if foe.state == "attack" and foe.style == "bow":
 		foe.face_to(hero.holder.position, dt, 14.0)
+	ai_dash_cd = maxf(0.0, ai_dash_cd - dt)
+	ai_jump_cd = maxf(0.0, ai_jump_cd - dt)
+	# in the air after his own leap: he presses again for the second jump
+	if ai_flip:
+		if foe.state != "jump":
+			ai_flip = false
+		elif foe.airborne() and 1.0 - foe.busy / maxf(0.01, foe.jump_all) >= 0.45:
+			ai_flip = false
+			var fn := to.normalized() if dist > 0.1 else foe.forward()
+			_jump2(foe, foe_id, {"d": [0, 0] if foe.style == "bow" else [fn.x, fn.z]})
 	if not foe.can_act():
 		return
 	foe.face_to(hero.holder.position, dt)
+	if not boss and not range_on and _ai_moves(dt, to, dist):
+		return
 	if foe.style == "bow":
 		_ai_bow(dt, to, dist)
 		return
@@ -1253,6 +1281,38 @@ func _ai(dt: float) -> void:
 	# between blows he circles
 	var side := to.normalized().cross(Vector3.UP) * ai_side
 	foe.walk(side * 0.5, dt, FOE_SPEED, false)
+
+var ai_dash_cd := 7.0     # the computer opponent's own waits (he has no talent tree)
+var ai_jump_cd := 10.0
+var ai_flip := false
+
+## The computer opponent's dash and second jump. true = he used one this frame.
+## Swordsmen: a dash to close a long gap, a leap with the chop from the middle distance.
+## Shooters: a dash away when the player is on top of them, a leap with the air shot.
+func _ai_moves(dt: float, to: Vector3, dist: float) -> bool:
+	var n := to.normalized() if dist > 0.1 else foe.forward()
+	var shooter := foe.style == "bow"
+	if ai_dash_cd <= 0.0:
+		var go := Vector3.ZERO
+		var far := Dash3D.FAR
+		if shooter and dist < 3.2:
+			go = (-n).rotated(Vector3.UP, ai_side * 0.7)
+		elif not shooter and dist > 7.5:
+			go = n
+			far = minf(Dash3D.FAR, dist - 2.6)
+		if go != Vector3.ZERO and randf() < dt * 2.0:
+			ai_dash_cd = randf_range(9.0, 13.0)
+			if _dash_go(foe, foe_id, go, far) > 0.0:
+				return true
+	if ai_jump_cd <= 0.0 and foe.anim != null and foe.anim.has_animation("jump"):
+		var fits: bool = (dist > 6.0 and dist < 12.0) if shooter else (dist > 4.2 and dist < 6.6)
+		if fits and randf() < dt * 0.9:
+			ai_jump_cd = randf_range(11.0, 16.0)
+			if foe.jump(Vector3.ZERO if shooter else n):
+				_jump_fx(foe, foe_id)
+				ai_flip = true
+				return true
+	return false
 
 ## The archer opponent: keeps his distance, steps sideways, shoots.
 func _ai_bow(dt: float, to: Vector3, dist: float) -> void:
@@ -1680,7 +1740,14 @@ func _place_cam(k: float) -> void:
 	# The camera is rigid to a smoothed pivot: it stands and looks from the same
 	# point, so walking while turning the camera cannot make the picture shake.
 	piv = piv.lerp(_cam_who().holder.position, k)
-	var pivot := piv + Vector3(0, 1.75, 0)
+	# the second jump: the camera rises with him (a part of the way, so the sand stays in view)
+	if hero.state != "cast":
+		hero_move = ""
+	var up := hero_flip.height * 0.6 if hero_move == "flip" and is_instance_valid(hero_flip) and _cam_who() == hero else 0.0
+	air_y = lerpf(air_y, up, minf(1.0, k * 1.6))
+	if hero_move == "flip":
+		piv.y = 0.0     # his height comes in through air_y alone
+	var pivot := piv + Vector3(0, 1.75 + air_y, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
 	var ak := smoothstep(0.0, 1.0, aim_k)
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
@@ -1689,7 +1756,13 @@ func _place_cam(k: float) -> void:
 	var cheering: bool = over == "win" and hero.cheer
 	win_k = move_toward(win_k, 1.0 if cheering else 0.0, get_process_delta_time() * 1.2)
 	side = lerpf(side, 0.0, smoothstep(0.0, 1.0, win_k))
-	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else (0.42 if cheering else 0.0), get_process_delta_time() * 2.6)
+	# his ultimate: a long step back. The second jump: a short one. The dash: none, the view holds.
+	var back := 0.0
+	if hero.state == "cast":
+		back = 0.0 if hero_move == "dash" else (0.38 if hero_move == "flip" else 1.0)
+	elif cheering:
+		back = 0.42
+	cast_k = move_toward(cast_k, back, get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
 	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
@@ -2762,6 +2835,60 @@ func demo_flipsafe() -> void:
 			print("SAFE %s %s: from centre %.2f (limit %.1f), from the opponent %.2f (limit %.1f), height %.2f, state %s" % [c[0], how, Vector2(hp.x, hp.z).length(), WALK_R, hp.distance_to(foe.holder.position), Fighter3D.BODY, hp.y, hero.state])
 	get_tree().quit()
 
+## Dev: a shooter's second jump (the roll, then the draw and the arrow in the air).
+## The shooters have no jump clip yet, so the first jump is faked here.
+func demo_bowflip() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 4.0)
+	hero.holder.rotation = Vector3.ZERO
+	if hero.forward().dot(Vector3(0, 0, -1)) < 0.0:
+		hero.holder.rotation.y = PI
+	foe.holder.position = Vector3(0, 0, -5.0)
+	dev_cam = Vector3(8.0, 2.6, 1.0)
+	dev_look = Vector3(0, 1.9, 0.0)
+	var was := foe.hp
+	await get_tree().create_timer(0.6).timeout
+	hero.state = "jump"
+	hero.jump_all = 1.0
+	hero.busy = 0.5
+	_jump_fx(hero, char_id)
+	_jump2(hero, char_id, {"d": [0, 0]})
+	await get_tree().create_timer(Flip3D.LEN + 1.6).timeout
+	print("BOWFLIP opponent life %.0f -> %.0f, arrows in flight %d, state %s" % [was, foe.hp, arrows.size(), hero.state])
+	get_tree().quit()
+
+## Dev: the computer opponent left to himself with the player standing far off:
+## does he dash in and leap with the second jump?
+func demo_aimoves() -> void:
+	await get_tree().create_timer(1.0).timeout
+	dev_cam = Vector3(9.5, 3.2, 0.0)
+	dev_look = Vector3(0, 1.4, 0.0)
+	hero.holder.position = Vector3(0, 0, 6.0)
+	foe.holder.position = Vector3(0, 0, -5.0)
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	ai_dash_cd = 0.0
+	ai_jump_cd = 0.0
+	var seen := {}
+	var t := 0.0
+	while t < 9.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		hero.holder.position = Vector3(0, 0, 6.0)
+		for ch in world.get_children():
+			if ch is Dash3D and not seen.has("dash"):
+				seen["dash"] = snappedf(t, 0.1)
+			if ch is Flip3D and not seen.has("flip"):
+				seen["flip"] = snappedf(t, 0.1)
+		if seen.has("flip") and not seen.has("stop"):
+			seen["stop"] = t
+		if seen.has("stop") and t - float(seen["stop"]) > 2.0:
+			break
+	print("AIMOVES ", seen, " hero life left ", hero.hp, " apart ", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
+	get_tree().quit()
+
 ## Dev: the second jump coming down beside the opponent: the chop lands.
 func demo_fliphit() -> void:
 	ai_off = true
@@ -2786,6 +2913,10 @@ func demo_fliphit() -> void:
 ## Dev: the second jump with its somersault (Flip3D), from the side then from behind.
 func demo_flip(view := "both") -> void:
 	ai_off = true
+	if not can_jump():
+		print("NOJUMP ", char_id, " has no jump clip")
+		get_tree().quit()
+		return
 	await get_tree().create_timer(1.0).timeout
 	hud.visible = false
 	foe.holder.position = Vector3(9, 0, -9)

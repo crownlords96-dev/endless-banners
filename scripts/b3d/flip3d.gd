@@ -23,12 +23,24 @@ const SETTLE := 0.26     # seconds on the sand while the arms come back to his s
 const SWORD := [[Vector3(0.3, 0.9, 0.25), Vector3(0.15, 1.0, 0.1)],
 	[Vector3(0.25, 0.85, 0.45), Vector3(0.1, 0.95, 0.3)],
 	[Vector3(0.3, -0.25, 0.9), Vector3(0.1, -0.55, 0.85)]]
+## A shooter's arms as he draws in the air: the bow arm straight at the target below,
+## the string hand back by the cheek.
+const BOW_ARM := [Vector3(0.22, -0.22, 0.95), Vector3(0.05, -0.28, 0.96)]
+const DRAW_ARM := [Vector3(0.75, 0.1, -0.4), Vector3(-0.55, 0.05, 0.8)]
+const BOW_ROLL := [0.06, 0.5]
+const BOW_AIM := [0.5, 0.62, 0.7, 0.9]   # arms come up, the arrow goes, arms come down
 const SHIELD := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)],
 	[Vector3(0.22, -0.92, 0.22), Vector3(-0.75, 0.5, 0.42)],
 	[Vector3(0.4, -0.1, 0.9), Vector3(-0.35, 0.35, 0.9)]]
 
 var f: Fighter3D
 var world: Node3D
+var height := 0.0          # how high his feet are now (the camera follows it)
+var roll := ROLL           # the part of the move the somersault takes
+var bow := false           # a shooter: he rolls early, then draws and looses in the air
+var aim_at := Vector3.INF  # ...at this place
+var on_shot := Callable()  # (): the arrow leaves the string
+var _shot := false
 var _arms: Array = []      # [[upper, fore, hand, side sign, poses, base upper, base fore], ...]
 var _ribbon: Combo3D.Ribbon
 var _down := false
@@ -59,6 +71,9 @@ static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist :=
 ## From his jump clip to a held standing pose at the same height: from here on the
 ## height, the roll and the tuck are ours.
 func _take_over() -> void:
+	bow = f.style == "bow"
+	if bow:
+		roll = BOW_ROLL
 	_skel = f.holder.get_meta("skel", null) as Skeleton3D
 	var hip := Char3D.bone(_skel, "Hips") if _skel != null else -1
 	var up := _hip_y(hip)
@@ -136,14 +151,22 @@ func _step(at: Vector3) -> void:
 		tw2.chain().tween_callback(bit.queue_free)
 
 func _place(k: float) -> void:
-	var rk := smoothstep(ROLL[0], ROLL[1], k)
+	var rk := smoothstep(roll[0], roll[1], k)
 	var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
 	for i in _base:
 		_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * tuck))
 	_pose_arms(k, 1.0)
 	var y := y0 * (1.0 - k * k) + RISE * 4.0 * k * (1.0 - k)
-	var pos := from + way * far * k + Vector3(0, maxf(0.0, y), 0)
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, TAU * rk)
+	height = maxf(0.0, y)
+	var pos := from + way * far * k + Vector3(0, height, 0)
+	var face := yaw
+	if bow and aim_at != Vector3.INF:
+		# out of the roll he turns to his target
+		var d := aim_at - pos
+		face = lerp_angle(yaw, atan2(d.x, d.z), smoothstep(roll[1] - 0.05, BOW_AIM[1], k))
+		if k >= 0.999:
+			yaw = face
+	var b := Basis(Vector3.UP, face) * Basis(Vector3.RIGHT, TAU * rk)
 	var s := f.holder.scale
 	var mid := pos + Vector3(0, MID * s.y, 0)
 	f.holder.transform = Transform3D(b.scaled_local(s), mid - b * Vector3(0, MID * s.y, 0))
@@ -158,12 +181,17 @@ func _process(dt: float) -> void:
 	if k < 1.0 and f.alive():
 		_place(k)
 		if _ribbon != null:
-			_ribbon.on = k > ROLL[0] * 0.6
+			_ribbon.on = k > roll[0] * 0.6
+		if bow and not _shot and k >= BOW_AIM[1] + 0.03:
+			_shot = true
+			if on_shot.is_valid():
+				on_shot.call()
 		return
 	var at := from + way * far
 	if not _down:
 		_down = true
 		var s := f.holder.scale
+		height = 0.0
 		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
 		Bits3D.dirt(world, at, 22, 1.5)
 		Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
@@ -211,8 +239,10 @@ func _find_arms() -> void:
 				blade = "Left"
 			break
 		n = n.get_parent()
-	if f.style == "bow" or pivot == null:
-		return     # shooters keep their own arms for now
+	if pivot == null:
+		if not bow:
+			return
+		blade = "Left"     # a bow that is part of his body: held in the left hand
 	var into_body := (f.holder.global_transform.affine_inverse() * _skel.global_transform)
 	for side in ["Right", "Left"]:
 		var up := Char3D.bone(_skel, side + "Arm")
@@ -221,8 +251,12 @@ func _find_arms() -> void:
 		if up < 0 or fore < 0 or hand < 0:
 			continue
 		var sx := signf((into_body * _skel.get_bone_global_pose(up)).origin.x)
-		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, SWORD if side == blade else SHIELD,
+		var poses: Array = (BOW_ARM if side == blade else DRAW_ARM) if bow else (SWORD if side == blade else SHIELD)
+		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, poses,
 			_skel.get_bone_pose_rotation(up), _skel.get_bone_pose_rotation(fore)])
+	f.busy = LEN + SETTLE + 0.2
+	if bow:
+		return
 	_ribbon = Combo3D.Ribbon.new()
 	_ribbon.setup(f)
 	_ribbon.col = col.lightened(0.3)
@@ -249,6 +283,14 @@ func _pose_arms(k: float, w: float) -> void:
 	if _arms.is_empty():
 		return
 	var to_skel := (f.holder.global_transform.affine_inverse() * _skel.global_transform).basis.orthonormalized().inverse()
+	if bow:
+		var bw := smoothstep(BOW_AIM[0], BOW_AIM[1], k) * (1.0 - smoothstep(BOW_AIM[2], BOW_AIM[3], k)) * w
+		for arm in _arms:
+			for part in 2:
+				var bd: Vector3 = arm[4][part]
+				bd.x *= float(arm[3])
+				_aim(arm[part], arm[part + 1], to_skel * bd, arm[5 + part], bw)
+		return
 	# from the kick to the roll, then from the roll to the landing
 	var a := smoothstep(ROLL[0] * 0.5, ROLL[0] + 0.12, k)
 	var b := smoothstep(ROLL[1] - 0.16, 0.99, k)

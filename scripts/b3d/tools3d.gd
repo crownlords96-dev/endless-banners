@@ -50,6 +50,10 @@ func _ready() -> void:
 			bt.demo_dashbtn.call_deferred()
 		elif "flipsafe" in args:
 			bt.demo_flipsafe.call_deferred()
+		elif "aimoves" in args:
+			bt.demo_aimoves.call_deferred()
+		elif "bowflip" in args:
+			bt.demo_bowflip.call_deferred()
 		elif "fliphit" in args:
 			bt.demo_fliphit.call_deferred()
 		elif "fliptest" in args:
