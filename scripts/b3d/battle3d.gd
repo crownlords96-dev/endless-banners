@@ -2567,6 +2567,28 @@ func demo_movefx() -> void:
 				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
+## Dev: the Vanish dash (Dash3D) three times in a row, from behind his shoulder, then from
+## the side. Record with --write-movie.
+func demo_dash(view := "both") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	for v in (["back", "side"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 7.5)
+		hero.holder.rotation = Vector3.ZERO
+		if hero.forward().dot(Vector3(0, 0, -1)) < 0.0:
+			hero.holder.rotation.y = PI
+		# from behind: the game's own camera, which follows him
+		dev_cam = Vector3.ZERO if v == "back" else Vector3(8.0, 2.2, 0.0)
+		dev_look = Vector3(0, 1.2, 0.0)
+		await get_tree().create_timer(0.7).timeout
+		for i in 3:
+			Dash3D.start(hero, world, 5.0)
+			await get_tree().create_timer(Dash3D.LEN + Dash3D.TAIL + 0.75).timeout
+		await get_tree().create_timer(0.6).timeout
+	get_tree().quit()
+
 ## Dev: the Earth Ripper combo (Combo3D) on the hero, filmed from the side then from the
 ## front. Record with --write-movie. `view` = side / front / both.
 func demo_combo(view := "both") -> void:

@@ -42,6 +42,8 @@ func _ready() -> void:
 			bt.demo_lock.call_deferred("shot" in args)
 		elif "movefxtest" in args:
 			bt.demo_movefx.call_deferred()
+		elif "dashtest" in args:
+			bt.demo_dash.call_deferred(opt.get("view", "both"))
 		elif "combotest" in args:
 			bt.demo_combo.call_deferred(opt.get("view", "both"))
 		elif "pastest" in args:
