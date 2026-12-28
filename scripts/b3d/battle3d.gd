@@ -2365,6 +2365,7 @@ const EMOTE_T := 2.4
 ## columns. A commander without a set says the four plain faces.
 const EMOJI := {
 	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
+	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30

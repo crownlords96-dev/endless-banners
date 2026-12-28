@@ -76,6 +76,7 @@ def main():
 		v = entry(voices, who)
 		lines = json.loads(entry(v, "lines")) if v else {}
 		stick = re.search(r'"%s": \[([^\]]*)\]' % model, emoji) if model else None
+		stick = stick or re.search(r'"%s": \[([^\]]*)\]' % short, emoji)
 		out.append({
 			"id": who, "name": game.get("n") or short.replace("_", " ").title(), "civ": game["civ"], "cls": game["cls"],
 			"card": pics("assets/art/display", who + "_card.png") > 0,

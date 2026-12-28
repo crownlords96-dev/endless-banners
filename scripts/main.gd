@@ -3119,7 +3119,7 @@ func v_stickers() -> void:
 	var have: Array = B3D_SCRIPT.sticker_keys(Data.S.get("stickers_own", []))
 	var locked := 0
 	for k in B3D_SCRIPT.sticker_keys():
-		var cv: StickerView = StickerView.new().setup(k, 72.0)
+		var cv: StickerView = StickerView.new().setup(k, 72.0 if B3D_SCRIPT.sticker_keys().size() <= 14 else 58.0)
 		var at: int = mine.find(k)
 		if at >= 0:
 			cv.mark = str(at + 1)
