@@ -2,46 +2,40 @@
 
 _Last updated: December 2026_
 
-Crown 96 ("the game") is made by an independent developer. This policy explains what the game
-collects, why, and how you can delete it.
+Crown 96 ("the game") is made by an independent developer. This policy explains what the game collects, why, and how you can delete it.
 
-## What stays on your phone
-Your hero, items, progress and settings are saved on your device. They are not sent to us.
+## Your account
 
-## What is sent to our servers (only if you use chat)
-World chat, private messages and player profiles run on Google Firebase. When the chat connects,
-the game creates an **anonymous account** (no email, no phone number, no real name). We store:
+To play you sign in with a Crown 96 account (email and password), Google or Apple. Accounts run on Google Firebase. We store your email address and a random account ID. Your password is kept by Firebase in protected form; we cannot read it.
 
-- a random account ID created by Firebase;
-- your public profile: the hero name you choose, class, level, best stage, avatar, frame and bio;
-- the chat messages you send (world and private), with the time they were sent;
-- reports you send about other players (reason, the reported message and player ID).
+## Your saved game
 
-Chat messages are deleted automatically about 7 days after they are sent. Reports are kept while
-we review them. We use this data only to run the chat and to keep it safe (moderation).
+Your hero, items, progress and settings are saved on your device and, when you are signed in, a copy is kept on our server under your account, so that you find your kingdom again on another phone or after signing out.
 
-## Google Play Games (optional)
-If you sign in with Google Play Games, your cloud save is stored in your own Google account by
-Google, under Google's privacy policy. We receive your Play Games player name and ID to show that
-you are linked.
+## Profile, names and chat
+
+We store your public profile (the name you choose, class, level, best stage, avatar, frame and bio), the name you hold so that nobody else can take it, the chat messages you send with their time, and reports you send about other players. Chat messages are deleted automatically about 7 days after they are sent. Reports are kept while we review them.
+
+## Online battles and events
+
+When you play the Arena or a weekend event, our game server receives your account ID, name, civilization, rank and scores to match players and to show rankings.
 
 ## Ads and purchases
-Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled
-they are served by Google AdMob, which may collect a device advertising ID under Google's policy.
-Purchases are handled by Google Play; we never see your payment details.
+
+Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled they are served by Google AdMob, which may collect a device advertising ID under Google's policy. Purchases are handled by your app store; we never see your payment details.
 
 ## Sharing
-We do not sell your data. Data is processed by Google (Firebase, Play Games, AdMob, Play Billing)
-as our service providers. All traffic is encrypted (HTTPS).
+
+We do not sell your data. Data is processed by our service providers (Google Firebase, AdMob, the app stores and the host of our game server). All traffic is encrypted.
 
 ## Children
-The game is meant for players aged 13 and over.
+
+The game is meant for players aged 13 and over, and for the age rating shown in your app store.
 
 ## Deleting your data
-- **In the game:** Hero → Edit profile → **Delete my online data**. This deletes your chat
-  account, profile and the messages you sent.
-- **Without the game:** email the address shown on the game's Google Play page with the subject
-  "Delete my Crown 96 data" and your player name. We delete it within 30 days.
+
+In the game: Settings, Account, Delete account. On the web: the account page (https://crownbot.app/account.html), sign in and choose Delete account. Both remove your account, your saved game, your profile and your name. You can also email the developer address shown on the game's app store page with the subject "Delete my Crown 96 data"; we delete it within 30 days.
 
 ## Contact
-Use the developer email on the game's Google Play page.
+
+Use the developer email on the game's app store page.
