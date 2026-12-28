@@ -14,8 +14,24 @@ const ROLL := [0.2, 0.86]   # the part of the move the somersault takes
 const TUCK := {"LeftUpLeg": 1.75, "RightUpLeg": 1.75, "LeftLeg": -2.0, "RightLeg": -2.0,
 	"Spine": 0.3, "Spine1": 0.3, "Spine2": 0.3, "Neck": 0.2}
 
+const SETTLE := 0.26     # seconds on the sand while the arms come back to his stance
+## The arms through the move, as directions in his own body (x = out to that arm's
+## side, y = up, z = forward): [upper arm, forearm] at the kick, in the roll and at
+## the landing. The sword arm carries the blade overhead so the roll swings it round
+## in a full wheel, then chops down; the shield arm folds the shield onto the chest,
+## then pushes it out in front.
+const SWORD := [[Vector3(0.3, 0.9, 0.25), Vector3(0.15, 1.0, 0.1)],
+	[Vector3(0.25, 0.85, 0.45), Vector3(0.1, 0.95, 0.3)],
+	[Vector3(0.3, -0.25, 0.9), Vector3(0.1, -0.55, 0.85)]]
+const SHIELD := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)],
+	[Vector3(0.35, -0.6, 0.6), Vector3(-0.85, 0.3, 0.45)],
+	[Vector3(0.4, -0.1, 0.9), Vector3(-0.35, 0.35, 0.9)]]
+
 var f: Fighter3D
 var world: Node3D
+var _arms: Array = []      # [[upper, fore, hand, side sign, poses, base upper, base fore], ...]
+var _ribbon: Combo3D.Ribbon
+var _down := false
 var on_end := Callable()   # (place): his feet are back on the sand
 var t := 0.0
 var from := Vector3.ZERO
@@ -64,6 +80,7 @@ func _take_over() -> void:
 			var i := Char3D.bone(_skel, nm)
 			if i >= 0:
 				_base[i] = [_skel.get_bone_pose_rotation(i), float(TUCK[nm])]
+	_find_arms()
 	_step(from + Vector3(0, y0, 0))
 	gust(world, from + Vector3(0, y0, 0), 0.8)
 	_place(0.0)
@@ -122,6 +139,7 @@ func _place(k: float) -> void:
 	var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
 	for i in _base:
 		_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * tuck))
+	_pose_arms(k, 1.0)
 	var y := y0 * (1.0 - k * k) + RISE * 4.0 * k * (1.0 - k)
 	var pos := from + way * far * k + Vector3(0, maxf(0.0, y), 0)
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, TAU * rk)
@@ -131,21 +149,39 @@ func _place(k: float) -> void:
 
 func _process(dt: float) -> void:
 	if f == null or not is_instance_valid(f.holder):
+		_drop_ribbon()
 		queue_free()
 		return
 	t += dt
 	var k := clampf(t / LEN, 0.0, 1.0)
-	_place(k)
 	if k < 1.0 and f.alive():
+		_place(k)
+		if _ribbon != null:
+			_ribbon.on = k > ROLL[0] * 0.6
 		return
 	var at := from + way * far
-	var s := f.holder.scale
-	f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
-	for i in _base:
-		_skel.set_bone_pose_rotation(i, _base[i][0])
-	Bits3D.dirt(world, at, 22, 1.5)
-	Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
-	gust(world, at, 0.7, true)
+	if not _down:
+		_down = true
+		var s := f.holder.scale
+		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
+		Bits3D.dirt(world, at, 22, 1.5)
+		Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
+		gust(world, at, 0.7, true)
+		_drop_ribbon()
+	# on the sand: the knees give, the chop and the shield ease back to his stance
+	var sk := clampf((t - LEN) / SETTLE, 0.0, 1.0)
+	if sk < 1.0 and f.alive() and _skel != null:
+		var give := sin(PI * sk) * 0.22
+		for i in _base:
+			_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * give))
+		_pose_arms(1.0, 1.0 - smoothstep(0.25, 1.0, sk))
+		return
+	if _skel != null:
+		for i in _base:
+			_skel.set_bone_pose_rotation(i, _base[i][0])
+		for arm in _arms:
+			_skel.set_bone_pose_rotation(arm[0], arm[5])
+			_skel.set_bone_pose_rotation(arm[1], arm[6])
 	if f.alive():
 		f.state = "free"
 		f.busy = 0.0
@@ -153,6 +189,71 @@ func _process(dt: float) -> void:
 		if on_end.is_valid():
 			on_end.call(at)
 	queue_free()
+
+func _drop_ribbon() -> void:
+	if _ribbon != null and is_instance_valid(_ribbon):
+		_ribbon.fade_out()
+	_ribbon = null
+
+## Which arm holds the blade (the bone his weapon hangs on), and each arm's bones.
+func _find_arms() -> void:
+	if _skel == null:
+		return
+	var blade := "Right"
+	var pivot := f.holder.get_meta("attach_weapon", null) as Node3D
+	var n: Node = pivot
+	while n != null and n != f.holder:
+		if n is BoneAttachment3D:
+			if "Left" in String(n.bone_name):
+				blade = "Left"
+			break
+		n = n.get_parent()
+	if f.style == "bow" or pivot == null:
+		return     # shooters keep their own arms for now
+	var into_body := (f.holder.global_transform.affine_inverse() * _skel.global_transform)
+	for side in ["Right", "Left"]:
+		var up := Char3D.bone(_skel, side + "Arm")
+		var fore := Char3D.bone(_skel, side + "ForeArm")
+		var hand := Char3D.bone(_skel, side + "Hand")
+		if up < 0 or fore < 0 or hand < 0:
+			continue
+		var sx := signf((into_body * _skel.get_bone_global_pose(up)).origin.x)
+		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, SWORD if side == blade else SHIELD,
+			_skel.get_bone_pose_rotation(up), _skel.get_bone_pose_rotation(fore)])
+	_ribbon = Combo3D.Ribbon.new()
+	_ribbon.setup(f)
+	_ribbon.col = col.lightened(0.3)
+	world.add_child(_ribbon)
+	f.busy = LEN + SETTLE + 0.2
+
+## Turn one bone so that it points along `want` (a direction in the skeleton's space),
+## mixed with its own held turn by w.
+func _aim(i: int, child: int, want: Vector3, base: Quaternion, w: float) -> void:
+	_skel.set_bone_pose_rotation(i, base)
+	var g := _skel.get_bone_global_pose(i)
+	var now := (_skel.get_bone_global_pose(child).origin - g.origin).normalized()
+	if now.length() < 0.5 or want.length() < 0.5:
+		return
+	var turned := Basis(Quaternion(now, want.normalized())) * g.basis.orthonormalized()
+	var par := _skel.get_bone_parent(i)
+	var pb := _skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis.IDENTITY
+	var q := (pb.inverse() * turned).get_rotation_quaternion()
+	_skel.set_bone_pose_rotation(i, base.slerp(q, clampf(w, 0.0, 1.0)))
+
+func _pose_arms(k: float, w: float) -> void:
+	if _arms.is_empty():
+		return
+	var to_skel := (f.holder.global_transform.affine_inverse() * _skel.global_transform).basis.orthonormalized().inverse()
+	# from the kick to the roll, then from the roll to the landing
+	var a := smoothstep(ROLL[0] * 0.5, ROLL[0] + 0.12, k)
+	var b := smoothstep(ROLL[1] - 0.16, 0.99, k)
+	var into := smoothstep(0.0, 0.1, k) * w
+	for arm in _arms:
+		var poses: Array = arm[4]
+		for part in 2:
+			var d: Vector3 = poses[0][part].lerp(poses[1][part], a).lerp(poses[2][part], b)
+			d.x *= float(arm[3])
+			_aim(arm[part], arm[part + 1], to_skel * d, arm[5 + part], into)
 
 # ---------------- wind, leg lines (both jumps) ----------------
 const WIND := Color(1.0, 0.97, 0.88)
