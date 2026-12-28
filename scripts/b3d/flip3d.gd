@@ -86,7 +86,8 @@ func _take_over() -> void:
 	if f.anim != null:
 		f.anim.advance(0.0)
 		f.anim.pause()
-	y0 = clampf(f.holder.position.y + (up - _hip_y(hip)) * f.holder.scale.y, 0.0, 3.0)
+	y0 = clampf(maxf(f.holder.position.y, f.hop_y) + (up - _hip_y(hip)) * f.holder.scale.y, 0.0, 3.0)
+	f.hop_y = 0.0
 	from = Vector3(f.holder.position.x, 0, f.holder.position.z)
 	if way != Vector3.ZERO:
 		f.holder.rotation.y = atan2(way.x, way.z)
@@ -231,7 +232,7 @@ func _find_arms() -> void:
 	if _skel == null:
 		return
 	var blade := "Right"
-	var pivot := f.holder.get_meta("attach_weapon", null) as Node3D
+	var pivot: Node3D = (f.holder.get_meta("attach_weapon") as Node3D) if f.holder.has_meta("attach_weapon") else null
 	var n: Node = pivot
 	while n != null and n != f.holder:
 		if n is BoneAttachment3D:
@@ -419,3 +420,67 @@ class Trails extends MeshInstance3D:
 					_im.surface_add_vertex(to_local(list2[i] + side * w))
 					_im.surface_add_vertex(to_local(list2[i] - side * w))
 				_im.surface_end()
+
+## A first jump made in code, for a commander with no jump clip of his own: the knees
+## fold, he springs up, tucks his legs a little and gives at the knees on the sand.
+## It bends his standing pose every frame, after the animation has set it.
+static func hop(fighter: Fighter3D) -> void:
+	var h := Hop.new()
+	h.f = fighter
+	h.process_priority = 9
+	fighter.holder.add_child(h)
+
+class Hop extends Node:
+	const LEN := 0.9       # seconds, crouch to standing again
+	const HIGH := 1.15     # metres at the top
+	const LEGS := ["LeftUpLeg", "RightUpLeg"]
+	const SHINS := ["LeftLeg", "RightLeg"]
+	var f: Fighter3D
+	var _skel: Skeleton3D
+	var _hip := -1
+
+	func _ready() -> void:
+		_skel = f.holder.get_meta("skel", null) as Skeleton3D
+		if _skel != null:
+			_hip = Char3D.bone(_skel, "Hips")
+
+	func _process(_dt: float) -> void:
+		if f == null or f.state != "jump" or _skel == null or f.jump_all <= 0.0:
+			if f != null:
+				f.hop_y = 0.0 if f.state != "cast" else f.hop_y
+			queue_free()
+			return
+		var p := clampf(1.0 - f.busy / f.jump_all, 0.0, 1.0)
+		var a0: float = Fighter3D.JUMP_AIR[0]
+		var a1: float = Fighter3D.JUMP_AIR[1]
+		var bend := 0.0    # how far the knees fold (thigh angle)
+		var sink := 0.0    # the same fold while his feet are on the sand: the hips come down
+		var y := 0.0
+		if p < a0:
+			sink = sin(PI * 0.5 * p / a0) * 0.75
+			if p > a0 * 0.75:
+				sink *= 1.0 - (p - a0 * 0.75) / (a0 * 0.25)
+		elif p <= a1:
+			var u := (p - a0) / (a1 - a0)
+			y = HIGH * 4.0 * u * (1.0 - u)
+			bend = sin(PI * u) * 0.8
+		else:
+			sink = sin(PI * (p - a1) / (1.0 - a1)) * 0.55
+		var a := bend + sink
+		for nm in LEGS:
+			var i := Char3D.bone(_skel, nm)
+			if i >= 0:
+				_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i) * Quaternion(Vector3.RIGHT, a))
+		for nm in SHINS:
+			var i2 := Char3D.bone(_skel, nm)
+			if i2 >= 0:
+				_skel.set_bone_pose_rotation(i2, _skel.get_bone_pose_rotation(i2) * Quaternion(Vector3.RIGHT, -2.0 * a))
+		var sp := Char3D.bone(_skel, "Spine")
+		if sp >= 0:
+			_skel.set_bone_pose_rotation(sp, _skel.get_bone_pose_rotation(sp) * Quaternion(Vector3.RIGHT, sink * 0.35 - bend * 0.12))
+		if _hip >= 0 and sink > 0.0:
+			var hp := _skel.get_bone_pose_position(_hip)
+			hp.y *= cos(sink)
+			_skel.set_bone_pose_position(_hip, hp)
+		f.hop_y = y
+		f.holder.position.y = y

@@ -1100,7 +1100,7 @@ func _free_far(f: Fighter3D, dir: Vector3, far: float) -> float:
 
 ## Wind and leg lines for a jump that has just left the sand.
 func _jump_fx(f: Fighter3D, id: String) -> void:
-	Sfx.play("wind")
+	Sfx.play("jump_wind")
 	Flip3D.gust(world, Vector3(f.holder.position.x, 0, f.holder.position.z))
 	Flip3D.trails(f, world, Dash3D.colour_of(id))
 	Bits3D.dirt(world, f.holder.position, 10, 0.9)
@@ -1211,7 +1211,7 @@ func _dash_from(f: Fighter3D, id: String, d: Dictionary) -> void:
 	_dash_go(f, id, dir.normalized(), clampf(float(d.get("f", Dash3D.FAR)), 0.3, Dash3D.FAR))
 
 func can_jump() -> bool:
-	return hero.anim != null and hero.anim.has_animation("jump")
+	return hero.can_jump()
 
 func _on_dodge(who: Fighter3D) -> void:
 	Sfx.play("dodge")
@@ -1236,21 +1236,12 @@ func _ai(dt: float) -> void:
 	foe.guard = ai_guard > 0.0
 	if foe.state == "attack" and foe.style == "bow":
 		foe.face_to(hero.holder.position, dt, 14.0)
-	ai_dash_cd = maxf(0.0, ai_dash_cd - dt)
-	ai_jump_cd = maxf(0.0, ai_jump_cd - dt)
-	# in the air after his own leap: he presses again for the second jump
-	if ai_flip:
-		if foe.state != "jump":
-			ai_flip = false
-		elif foe.airborne() and 1.0 - foe.busy / maxf(0.01, foe.jump_all) >= 0.45:
-			ai_flip = false
-			var fn := to.normalized() if dist > 0.1 else foe.forward()
-			_jump2(foe, foe_id, {"d": [0, 0] if foe.style == "bow" else [fn.x, fn.z]})
+	ai_mv["side"] = ai_side
+	if not boss and not range_on and _bot_moves(foe, foe_id, ai_mv, hero, dt):
+		return
 	if not foe.can_act():
 		return
 	foe.face_to(hero.holder.position, dt)
-	if not boss and not range_on and _ai_moves(dt, to, dist):
-		return
 	if foe.style == "bow":
 		_ai_bow(dt, to, dist)
 		return
@@ -1282,35 +1273,60 @@ func _ai(dt: float) -> void:
 	var side := to.normalized().cross(Vector3.UP) * ai_side
 	foe.walk(side * 0.5, dt, FOE_SPEED, false)
 
-var ai_dash_cd := 7.0     # the computer opponent's own waits (he has no talent tree)
-var ai_jump_cd := 10.0
-var ai_flip := false
+var bot_used := {"dash": 0, "jump": 0, "flip": 0}   # dev checks: moves the computer fighters used
+var ai_mv := {"dash": 7.0, "jump": 10.0, "flip": false}   # the opponent's dash / jump waits
 
-## The computer opponent's dash and second jump. true = he used one this frame.
+## A computer fighter's dash and second jump (the duel's opponent and team bots).
+## st keeps his waits: "dash", "jump" (seconds) and "flip" (a second press is owed).
 ## Swordsmen: a dash to close a long gap, a leap with the chop from the middle distance.
-## Shooters: a dash away when the player is on top of them, a leap with the air shot.
-func _ai_moves(dt: float, to: Vector3, dist: float) -> bool:
-	var n := to.normalized() if dist > 0.1 else foe.forward()
-	var shooter := foe.style == "bow"
-	if ai_dash_cd <= 0.0:
+## Shooters: a dash away when someone is on top of them, a leap with the air shot.
+## true = he used one this frame.
+func _bot_moves(f: Fighter3D, id: String, st: Dictionary, t: Fighter3D, dt: float) -> bool:
+	if not st.has("dash"):
+		st["dash"] = randf_range(4.0, 10.0)
+		st["jump"] = randf_range(5.0, 12.0)
+		st["flip"] = false
+	st["dash"] = maxf(0.0, float(st["dash"]) - dt)
+	st["jump"] = maxf(0.0, float(st["jump"]) - dt)
+	if t == null or not t.alive():
+		return false
+	var to := t.holder.position - f.holder.position
+	to.y = 0
+	var dist := to.length()
+	var n := to.normalized() if dist > 0.1 else f.forward()
+	var shooter := f.style == "bow"
+	# in the air after his own leap: he presses again for the second jump
+	if st["flip"]:
+		if f.state != "jump":
+			st["flip"] = false
+		elif f.airborne() and 1.0 - f.busy / maxf(0.01, f.jump_all) >= 0.45:
+			st["flip"] = false
+			_jump2(f, id, {"d": [0, 0] if shooter else [n.x, n.z]})
+			bot_used["flip"] += 1
+			return true
+	if not f.can_act():
+		return false
+	if float(st["dash"]) <= 0.0:
 		var go := Vector3.ZERO
 		var far := Dash3D.FAR
 		if shooter and dist < 3.2:
-			go = (-n).rotated(Vector3.UP, ai_side * 0.7)
+			go = (-n).rotated(Vector3.UP, float(st.get("side", 1.0)) * 0.7)
 		elif not shooter and dist > 7.5:
 			go = n
 			far = minf(Dash3D.FAR, dist - 2.6)
 		if go != Vector3.ZERO and randf() < dt * 2.0:
-			ai_dash_cd = randf_range(9.0, 13.0)
-			if _dash_go(foe, foe_id, go, far) > 0.0:
+			st["dash"] = randf_range(9.0, 13.0)
+			if _dash_go(f, id, go, far) > 0.0:
+				bot_used["dash"] += 1
 				return true
-	if ai_jump_cd <= 0.0 and foe.anim != null and foe.anim.has_animation("jump"):
+	if float(st["jump"]) <= 0.0 and f.can_jump():
 		var fits: bool = (dist > 6.0 and dist < 12.0) if shooter else (dist > 4.2 and dist < 6.6)
 		if fits and randf() < dt * 0.9:
-			ai_jump_cd = randf_range(11.0, 16.0)
-			if foe.jump(Vector3.ZERO if shooter else n):
-				_jump_fx(foe, foe_id)
-				ai_flip = true
+			st["jump"] = randf_range(11.0, 16.0)
+			if f.jump(Vector3.ZERO if shooter else n):
+				_jump_fx(f, id)
+				st["flip"] = true
+				bot_used["jump"] += 1
 				return true
 	return false
 
@@ -2850,11 +2866,19 @@ func demo_bowflip() -> void:
 	dev_look = Vector3(0, 1.9, 0.0)
 	var was := foe.hp
 	await get_tree().create_timer(0.6).timeout
-	hero.state = "jump"
-	hero.jump_all = 1.0
-	hero.busy = 0.5
-	_jump_fx(hero, char_id)
-	_jump2(hero, char_id, {"d": [0, 0]})
+	# a plain jump first (code-made when he has no jump clip), then a jump with the second press
+	var top := 0.0
+	print("BOWFLIP can_jump=", can_jump(), " own clip=", hero.anim.has_animation("jump"))
+	jump()
+	while hero.state == "jump":
+		top = maxf(top, hero.holder.position.y)
+		await get_tree().process_frame
+	print("BOWFLIP plain jump top=%.2f end y=%.2f state=%s" % [top, hero.holder.position.y, hero.state])
+	await get_tree().create_timer(0.5).timeout
+	jump()
+	while hero.state == "jump" and 1.0 - hero.busy / maxf(0.01, hero.jump_all) < 0.5:
+		await get_tree().process_frame
+	jump()
 	await get_tree().create_timer(Flip3D.LEN + 1.6).timeout
 	print("BOWFLIP opponent life %.0f -> %.0f, arrows in flight %d, state %s" % [was, foe.hp, arrows.size(), hero.state])
 	get_tree().quit()
@@ -2869,8 +2893,8 @@ func demo_aimoves() -> void:
 	foe.holder.position = Vector3(0, 0, -5.0)
 	hero.max_hp = 9999.0
 	hero.hp = 9999.0
-	ai_dash_cd = 0.0
-	ai_jump_cd = 0.0
+	ai_mv["dash"] = 0.0
+	ai_mv["jump"] = 0.0
 	var seen := {}
 	var t := 0.0
 	while t < 9.0:
@@ -3238,6 +3262,10 @@ func _team_bot(f: Fighter3D, dt: float) -> void:
 	var dist := to.length()
 	if f.state == "attack" and f.style == "bow":
 		f.face_to(t.holder.position, dt, 14.0)
+	# the dash and the double jump (not yet when phones share the battle: a bot's
+	# moves are not sent to the other phones)
+	if not tnet and _bot_moves(f, String(f.get_meta("char", "")), st, t, dt):
+		return
 	if not f.can_act():
 		return
 	f.face_to(t.holder.position, dt)
@@ -3356,6 +3384,7 @@ func demo_team() -> void:
 	await get_tree().create_timer(1.5).timeout
 	await _snap("team_end", true)
 	print("B3D TEAM n=%d over=%s mine=%d/%d rivals=%d/%d clock=%.0f ids=%s vs %s" % [team_n, over, team_left([hero] + mates), team_n, team_left(rivals), team_n, team_clock, str([char_id] + team_ids), str(rival_ids)])
+	print("B3D TEAM bot moves ", bot_used)
 	get_tree().quit()
 
 
