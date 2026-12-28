@@ -1069,13 +1069,38 @@ func jump() -> void:
 			elif tnet:
 				Online.team_act(t_me, "jump2", d2)
 		return
-	if not hero.jump(jd):
+	if not _jump_go(hero, char_id, jd):
 		return
-	_jump_fx(hero, char_id)
 	if net:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+
+## Which jump a direction gives against his opponent: ["front" | "side" | "back", where he
+## keeps looking]. Forward he turns into the leap; to a side or backwards he keeps his
+## face to the opponent.
+func _jump_way(f: Fighter3D, dir: Vector3) -> Array:
+	var mark: Fighter3D = f.foe if f.foe != null and f.foe.alive() else ((foe if (f == hero or mates.has(f)) else hero))
+	if dir.length() < 0.2 or mark == null or mark == f or not mark.alive() or not mark.holder.visible:
+		return ["front", Vector3.ZERO]
+	var to := mark.holder.position - f.holder.position
+	to.y = 0
+	if to.length() < 0.3:
+		return ["front", Vector3.ZERO]
+	to = to.normalized()
+	var along := dir.normalized().dot(to)
+	if along > 0.5:
+		return ["front", Vector3.ZERO]
+	return ["back" if along < -0.5 else "side", to]
+
+## The first jump for any fighter, with its wind and leg lines.
+func _jump_go(f: Fighter3D, id: String, dir: Vector3) -> bool:
+	var w := _jump_way(f, dir)
+	if not f.jump(dir, w[1]):
+		return false
+	f.jump_kind = w[0]
+	_jump_fx(f, id)
+	return true
 
 ## How far a leap or a dash may go along dir so that he neither leaves the walking
 ## ground nor comes down inside another fighter: it is cut short until the spot is free.
@@ -1115,8 +1140,18 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 	if dir.length() > 0.2:
 		dir = dir.normalized()
 		far = _free_far(f, dir, Flip3D.FAR)
-	var fl := Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
-	fl.on_land = _flip_down.bind(f)
+	var w := _jump_way(f, dir)
+	# still going the way the first jump went: the same kind of leap (drifting sideways
+	# changes where the opponent stands against him, it must not turn a side leap into a back one)
+	if dir.length() > 0.2 and f.jump_dir != Vector3.ZERO and dir.dot(f.jump_dir) > 0.7 and (w[0] == "front") == (f.jump_kind == "front"):
+		w[0] = f.jump_kind
+	var fl := Flip3D.start(f, world, dir, far, Dash3D.colour_of(id), w[0], w[1])
+	# the chop comes down on the front and side leaps; a back leap is a way out
+	fl.on_land = _flip_down.bind(f, w[0] != "back")
+	if w[0] != "front":
+		var seen: Fighter3D = f.foe if f.foe != null and f.foe.alive() else (foe if (f == hero or mates.has(f)) else hero)
+		if seen != null and seen != f:
+			fl.aim_at = seen.holder.position
 	if f.style == "bow":
 		# a shooter looses a power arrow from the air at whoever he is fighting
 		var mark: Fighter3D = f.foe if f.foe != null else (foe if f == hero else hero)
@@ -1139,7 +1174,7 @@ var air_y := 0.0
 
 ## The second jump is down: the chop is a real blow on every opponent near the spot
 ## (a guard still blocks it, a jump still clears it), the ground shakes.
-func _flip_down(at: Vector3, f: Fighter3D) -> void:
+func _flip_down(at: Vector3, f: Fighter3D, chop := true) -> void:
 	Sfx.play("jump_land")
 	if f == hero:
 		shake = maxf(shake, 0.32)
@@ -1147,7 +1182,7 @@ func _flip_down(at: Vector3, f: Fighter3D) -> void:
 			Input.vibrate_handheld(45)
 	elif hero.alive() and hero.holder.position.distance_to(at) < 6.0:
 		shake = maxf(shake, 0.16)
-	if over != "" or f.style == "bow":
+	if over != "" or f.style == "bow" or not chop:
 		return     # a shooter's blow was his arrow
 	var mine: bool = f == hero or mates.has(f)
 	var them: Array = []
@@ -1323,8 +1358,7 @@ func _bot_moves(f: Fighter3D, id: String, st: Dictionary, t: Fighter3D, dt: floa
 		var fits: bool = (dist > 6.0 and dist < 12.0) if shooter else (dist > 4.2 and dist < 6.6)
 		if fits and randf() < dt * 0.9:
 			st["jump"] = randf_range(11.0, 16.0)
-			if f.jump(Vector3.ZERO if shooter else n):
-				_jump_fx(f, id)
+			if _jump_go(f, id, Vector3.ZERO if shooter else n):
 				st["flip"] = true
 				bot_used["jump"] += 1
 				return true
@@ -2677,8 +2711,7 @@ func _net_act(d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			foe.state = "free"
 			foe.busy = 0.0
-			if foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO):
-				_jump_fx(foe, foe_id)
+			_jump_go(foe, foe_id, Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
 		"dash":
 			_dash_from(foe, foe_id, d)
 		"jump2":
@@ -2881,6 +2914,35 @@ func demo_bowflip() -> void:
 	jump()
 	await get_tree().create_timer(Flip3D.LEN + 1.6).timeout
 	print("BOWFLIP opponent life %.0f -> %.0f, arrows in flight %d, state %s" % [was, foe.hp, arrows.size(), hero.state])
+	get_tree().quit()
+
+## Dev: the double jump in the four directions against the opponent (forward, to his
+## right, to his left, backwards). view "game" = the game's own camera.
+func demo_dirs(view := "side") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	if view != "game":
+		dev_cam = Vector3(5.5, 3.2, 6.8)
+		dev_look = Vector3(0, 1.5, -0.3)
+	for c in [["forward", Vector3(0, 0, -1)], ["right", Vector3(-1, 0, 0)], ["left", Vector3(1, 0, 0)], ["back", Vector3(0, 0, 1)]]:
+		foe.holder.position = Vector3(0, 0, -4.5 if c[0] == "forward" else -2.3)
+		foe.hp = foe.max_hp
+		hero.holder.position = Vector3(0, 0, 2.0 if c[0] == "forward" else 0.0)
+		hero.holder.rotation.y = 0.0
+		if hero.forward().z > 0.0:
+			hero.holder.rotation.y = PI
+		await get_tree().create_timer(0.7).timeout
+		var at0 := hero.holder.position
+		_jump_go(hero, char_id, c[1])
+		while hero.state == "jump" and 1.0 - hero.busy / maxf(0.01, hero.jump_all) < 0.48:
+			await get_tree().process_frame
+		_jump2(hero, char_id, {"d": [c[1].x, c[1].z]})
+		var w: Array = [hero_flip.kind if hero_flip != null else "?"]
+		await get_tree().create_timer(Flip3D.LEN + 1.0).timeout
+		var hp := hero.holder.position
+		var to := (foe.holder.position - hp).normalized()
+		print("DIRS %s: kind at the second press %s, moved %.2f, apart %.2f, faces opponent %.2f, height %.2f, state %s, opponent life %.0f/%.0f" % [c[0], w[0], hp.distance_to(at0), hp.distance_to(foe.holder.position), hero.forward().dot(to), hp.y, hero.state, foe.hp, foe.max_hp])
 	get_tree().quit()
 
 ## Dev: the computer opponent left to himself with the player standing far off:
@@ -3586,8 +3648,7 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			f.state = "free"
 			f.busy = 0.0
-			if f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO):
-				_jump_fx(f, String(f.get_meta("char", "")))
+			_jump_go(f, String(f.get_meta("char", "")), Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
 		"dash":
 			_dash_from(f, String(f.get_meta("char", "")), d)
 		"jump2":

@@ -54,6 +54,8 @@ func _ready() -> void:
 			bt.demo_aimoves.call_deferred()
 		elif "bowflip" in args:
 			bt.demo_bowflip.call_deferred()
+		elif "dirtest" in args:
+			bt.demo_dirs.call_deferred(opt.get("view", "side"))
 		elif "fliphit" in args:
 			bt.demo_fliphit.call_deferred()
 		elif "fliptest" in args:

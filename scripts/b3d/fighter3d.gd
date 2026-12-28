@@ -67,6 +67,7 @@ var atk_n := 0              # attacks begun so far (team rooms tell the other ph
 var atk_name := ""
 var style := "melee"
 var jump_dir := Vector3.ZERO   # the leap he is in: where it carries him
+var jump_kind := "front"       # the leap he is in: front / side / back against his opponent
 var hop_y := 0.0              # a code-made jump: how high it has him now
 var jump_all := 0.0            # ...and how long its move is
 var on_dodge := Callable()     # (who): a blow passed under his jump
@@ -179,7 +180,7 @@ func attack(nm: String, sp := {}) -> bool:
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
 ## while his feet are off the sand. dir = flat direction to leap in, or zero.
-func jump(dir: Vector3) -> bool:
+func jump(dir: Vector3, face := Vector3.ZERO) -> bool:
 	if not can_act() or cheer or anim == null or not can_jump():
 		return false
 	var own := anim.has_animation("jump")
@@ -188,7 +189,10 @@ func jump(dir: Vector3) -> bool:
 	jump_all = anim.get_animation("jump").length / maxf(0.1, Char3D.speed_of(holder, "jump")) if own else Flip3D.Hop.LEN
 	busy = jump_all
 	jump_dir = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
-	if jump_dir != Vector3.ZERO:
+	# face = where he keeps looking in a side or back jump; without it he turns into the leap
+	if face.length() > 0.2:
+		holder.rotation.y = atan2(face.x, face.z)
+	elif jump_dir != Vector3.ZERO:
 		holder.rotation.y = atan2(jump_dir.x, jump_dir.z)
 	cur = ""
 	ev_slot = ""

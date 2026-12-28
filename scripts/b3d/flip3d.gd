@@ -37,6 +37,10 @@ var f: Fighter3D
 var world: Node3D
 var height := 0.0          # how high his feet are now (the camera follows it)
 var roll := ROLL           # the part of the move the somersault takes
+var kind := "front"        # front / side / back somersault, by where he leaps against his opponent
+var face := Vector3.ZERO   # side and back: he keeps looking this way
+var _side := 1.0
+var _end_yaw := INF
 var bow := false           # a shooter: he rolls early, then draws and looses in the air
 var aim_at := Vector3.INF  # ...at this place
 var on_shot := Callable()  # (): the arrow leaves the string
@@ -56,13 +60,15 @@ var col := Color.WHITE
 var _skel: Skeleton3D
 var _base := {}            # bone index -> its turn in the held pose
 
-static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist := FAR, colour := Dash3D.COL) -> Flip3D:
+static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist := FAR, colour := Dash3D.COL, how := "front", look := Vector3.ZERO) -> Flip3D:
 	var c := Flip3D.new()
 	c.f = fighter
 	c.world = into
 	c.col = colour
 	c.way = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
 	c.far = dist if c.way != Vector3.ZERO else 0.0
+	c.kind = how if c.way != Vector3.ZERO and look.length() > 0.2 else "front"
+	c.face = look
 	into.add_child(c)
 	c.process_priority = 10
 	c._take_over()
@@ -89,9 +95,13 @@ func _take_over() -> void:
 	y0 = clampf(maxf(f.holder.position.y, f.hop_y) + (up - _hip_y(hip)) * f.holder.scale.y, 0.0, 3.0)
 	f.hop_y = 0.0
 	from = Vector3(f.holder.position.x, 0, f.holder.position.z)
-	if way != Vector3.ZERO:
+	if kind != "front":
+		f.holder.rotation.y = atan2(face.x, face.z)
+	elif way != Vector3.ZERO:
 		f.holder.rotation.y = atan2(way.x, way.z)
 	yaw = f.holder.rotation.y
+	# which of his sides the leap goes to (his own +X)
+	_side = 1.0 if way.rotated(Vector3.UP, -yaw).x >= 0.0 else -1.0
 	if _skel != null:
 		for nm in TUCK:
 			var i := Char3D.bone(_skel, nm)
@@ -100,7 +110,56 @@ func _take_over() -> void:
 	_find_arms()
 	_step(from + Vector3(0, y0, 0))
 	gust(world, from + Vector3(0, y0, 0), 0.8)
+	if kind != "front":
+		_bars()
 	_place(0.0)
+
+## Side and back leaps: bars of light drawn along the way he goes, at three heights.
+func _bars() -> void:
+	if far < 0.3:
+		return
+	for i in 4:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.09, 0.09, 1.0)
+		bar.mesh = bm
+		var m := _mat(col.lightened(0.15 + 0.15 * (i % 2)), 0.85)
+		bar.material_override = m
+		var h := y0 + 0.35 + 0.42 * i
+		var off: Vector3 = way.cross(Vector3.UP) * (0.25 if i % 2 == 0 else -0.25)
+		var a: Vector3 = from + off + Vector3(0, h, 0)
+		bar.position = a
+		bar.quaternion = Quaternion(Vector3.BACK, way)
+		bar.scale = Vector3(1, 1, 0.05)
+		world.add_child(bar)
+		var long: float = far * randf_range(0.7, 1.0)
+		var tw := bar.create_tween().set_parallel(true)
+		tw.tween_property(bar, "scale:z", long, LEN * 0.55).set_delay(0.04 * i).set_ease(Tween.EASE_OUT)
+		tw.tween_property(bar, "position", a + way * long * 0.5 + Vector3(0, RISE * 0.5, 0), LEN * 0.55).set_delay(0.04 * i).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, LEN * 0.5).set_delay(LEN * 0.5)
+		tw.chain().tween_callback(bar.queue_free)
+
+## Back leap's landing: two dark scrapes in the sand along the slide, and sand thrown on.
+func _skid(at: Vector3) -> void:
+	for sgn in [-1.0, 1.0]:
+		var sc := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.02, 1.0)
+		sc.mesh = bm
+		var m := _mat(Color(0.25, 0.16, 0.08), 0.7)
+		sc.material_override = m
+		var a: Vector3 = at + way.cross(Vector3.UP) * 0.22 * sgn + Vector3(0, 0.03, 0)
+		sc.position = a
+		sc.quaternion = Quaternion(Vector3.BACK, way)
+		sc.scale = Vector3(1, 1, 0.1)
+		world.add_child(sc)
+		var tw := sc.create_tween().set_parallel(true)
+		tw.tween_property(sc, "scale:z", 1.3, 0.22).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sc, "position", a + way * 0.65, 0.22).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, 1.2).set_delay(0.8)
+		tw.chain().tween_callback(sc.queue_free)
+	for i in 3:
+		Bits3D.dirt(world, at + way * (0.4 + 0.4 * i), 8, 1.0)
 
 func _hip_y(i: int) -> float:
 	if i < 0:
@@ -128,11 +187,23 @@ func _step(at: Vector3) -> void:
 		var m := _mat(col.lightened(0.35 * k), 0.95)
 		ring.material_override = m
 		ring.position = at
+		# front: flat under his feet. side: standing, he pushes off it sideways. back: tilted.
+		var axis := Vector3.UP
+		var sink := Vector3(0, maxf(0.06, at.y - 1.3 - 0.3 * k) - at.y, 0)
+		if kind == "side":
+			axis = way
+			ring.position = at + Vector3(0, 0.9, 0)
+			sink = -way * (1.2 + 0.3 * k)
+		elif kind == "back":
+			axis = (Vector3.UP - way * 0.9).normalized()
+			sink = -way * 0.9 + Vector3(0, -minf(at.y - 0.06, 0.8), 0)
+		if axis != Vector3.UP:
+			ring.quaternion = Quaternion(Vector3.UP, axis)
 		ring.scale = Vector3(0.5, 0.3, 0.5)
 		world.add_child(ring)
 		var tw := ring.create_tween().set_parallel(true)
 		tw.tween_property(ring, "scale", Vector3(1.7, 0.3, 1.7) * (1.0 - 0.25 * k), 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(ring, "position:y", maxf(0.06, at.y - 1.3 - 0.3 * k), 0.6).set_ease(Tween.EASE_IN)
+		tw.tween_property(ring, "position", ring.position + sink, 0.6).set_ease(Tween.EASE_IN)
 		tw.tween_property(m, "albedo_color:a", 0.0, 0.6).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(ring.queue_free)
 	for i in 10:
@@ -154,6 +225,8 @@ func _step(at: Vector3) -> void:
 func _place(k: float) -> void:
 	var rk := smoothstep(roll[0], roll[1], k)
 	var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
+	if kind == "side":
+		tuck *= 0.45
 	for i in _base:
 		_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * tuck))
 	_pose_arms(k, 1.0)
@@ -161,13 +234,17 @@ func _place(k: float) -> void:
 	height = maxf(0.0, y)
 	var pos := from + way * far * k + Vector3(0, height, 0)
 	var face := yaw
-	if bow and aim_at != Vector3.INF:
+	if (bow or kind != "front") and aim_at != Vector3.INF:
 		# out of the roll he turns to his target
 		var d := aim_at - pos
-		face = lerp_angle(yaw, atan2(d.x, d.z), smoothstep(roll[1] - 0.05, BOW_AIM[1], k))
-		if k >= 0.999:
-			yaw = face
-	var b := Basis(Vector3.UP, face) * Basis(Vector3.RIGHT, TAU * rk)
+		face = lerp_angle(yaw, atan2(d.x, d.z), smoothstep(roll[1] - 0.05, BOW_AIM[1], k) if bow else smoothstep(0.45, 0.95, k))
+		_end_yaw = face
+	var turn := Basis(Vector3.RIGHT, TAU * rk)
+	if kind == "back":
+		turn = Basis(Vector3.RIGHT, -TAU * rk)
+	elif kind == "side":
+		turn = Basis(Vector3.BACK, -_side * TAU * rk)   # a wheel to that side, chest to the opponent
+	var b := Basis(Vector3.UP, face) * turn
 	var s := f.holder.scale
 	var mid := pos + Vector3(0, MID * s.y, 0)
 	f.holder.transform = Transform3D(b.scaled_local(s), mid - b * Vector3(0, MID * s.y, 0))
@@ -193,9 +270,16 @@ func _process(dt: float) -> void:
 		_down = true
 		var s := f.holder.scale
 		height = 0.0
+		if _end_yaw != INF:
+			yaw = _end_yaw
 		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
 		Bits3D.dirt(world, at, 22, 1.5)
-		Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
+		if kind == "back":
+			# he comes down sliding backwards: a smaller crack and two skid marks
+			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 0.9, true, 1.4)
+			_skid(at)
+		else:
+			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
 		gust(world, at, 0.7, true)
 		_drop_ribbon()
 		if on_land.is_valid() and f.alive():
