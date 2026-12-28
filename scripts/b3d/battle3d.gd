@@ -2566,6 +2566,29 @@ func demo_movefx() -> void:
 				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
+## Dev: the Earth Ripper combo (Combo3D) on the hero, filmed from the side then from the
+## front. Record with --write-movie. `view` = side / front / both.
+func demo_combo(view := "both") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	for v in (["side", "front"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 2.2)
+		hero.holder.rotation = Vector3.ZERO
+		foe.holder.position = Vector3(0, 0, -2.2)
+		if hero.forward().dot(foe.holder.position - hero.holder.position) < 0.0:
+			hero.holder.rotation.y = PI
+		hud.visible = false
+		foe.hp = foe.max_hp
+		dev_cam = Vector3(7.4, 2.5, 0.0) if v == "side" else Vector3(3.4, 2.6, -7.6)
+		dev_look = Vector3(0, 1.7, 0.0)
+		await get_tree().create_timer(0.5).timeout
+		var c := Combo3D.start(hero, world, 4.4)
+		c.on_hit = func(stage: String, _at: Vector3):
+			foe.steady = 0.0
+			foe.take(14.0 if stage == "rip" else 30.0, hero)
+		await get_tree().create_timer(Combo3D.LEN + 3.4).timeout
+	get_tree().quit()
+
 ## Dev: the passives by numbers (blows straight into take()), and a move's wait.
 func demo_pas() -> void:
 	ai_off = true
