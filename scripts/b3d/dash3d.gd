@@ -16,6 +16,20 @@ const COL := Color(1.0, 0.7, 0.2)   # gold (Yahya, Dec 28)
 const POSE := {"LeftUpLeg": 0.95, "LeftLeg": -1.15, "RightUpLeg": 0.4, "RightLeg": -0.95, "Spine": 0.16, "Spine1": 0.16, "Spine2": 0.14, "Neck": -0.2}
 const DROP := 0.16           # the bent legs bring him this much nearer the sand
 
+const TALENT := "s_vanish"   # learnt in the talent tree (Skill branch)
+const FAR := 5.0             # metres
+const WAITS := [10.0, 7.0, 4.0]   # seconds between two dashes at talent level 1, 2, 3
+## Each commander's own light (Yahya: gold for Saladin). Others take OTHER.
+const COLS := {"saladin": Color(1.0, 0.7, 0.2), "attila": Color(1.0, 0.3, 0.18),
+	"yi_seong_gye": Color(0.25, 0.95, 0.6), "antarah": Color(0.75, 0.45, 1.0)}
+const OTHER := Color(0.3, 0.85, 1.0)
+
+static func wait(lvl: int) -> float:
+	return float(WAITS[clampi(lvl, 1, WAITS.size()) - 1])
+
+static func colour_of(id: String) -> Color:
+	return COLS.get(id.trim_prefix("foe_"), OTHER)
+
 var f: Fighter3D
 var world: Node3D
 var on_end := Callable()     # (place): he has arrived

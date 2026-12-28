@@ -22,6 +22,8 @@ func _ready() -> void:
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if opt.has("dash"):
+			bt.dash_lvl = int(opt["dash"])
 		if "bosstest" in args:
 			bt.demo_boss.call_deferred()
 		elif "teamtest" in args:
@@ -44,6 +46,10 @@ func _ready() -> void:
 			bt.demo_movefx.call_deferred()
 		elif "dashtest" in args:
 			bt.demo_dash.call_deferred(opt.get("view", "both"))
+		elif "dashbtn" in args:
+			bt.demo_dashbtn.call_deferred()
+		elif "fliptest" in args:
+			bt.demo_flip.call_deferred(opt.get("view", "both"))
 		elif "combotest" in args:
 			bt.demo_combo.call_deferred(opt.get("view", "both"))
 		elif "pastest" in args:

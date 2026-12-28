@@ -721,6 +721,8 @@ func _start_fight() -> void:
 	if range_on:
 		_range_begin()
 	hero.pas = clean_pas(hero_pas)
+	if dash_lvl < 0:
+		dash_lvl = Cmdrs.tal_lvl(Cmdrs.main_id(), Dash3D.TALENT)
 	# Lion's Roar and the like: the opponent's first attack comes later
 	ai_cd += float(hero.pas.get("foe_slow", 0.0))
 	foe.label = foe_label
@@ -1056,12 +1058,83 @@ func jump() -> void:
 		return
 	var mv := stick_vec
 	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
+	# pressed again in the air: the second jump with its somersault
+	if hero.state == "jump":
+		if hero.airborne():
+			var fd := jd if jd != Vector3.ZERO else hero.jump_dir
+			var d2 := {"d": [snappedf(fd.x, 0.01), snappedf(fd.z, 0.01)]}
+			_jump2(hero, char_id, d2)
+			if net:
+				Online.send_act("jump2", d2)
+			elif tnet:
+				Online.team_act(t_me, "jump2", d2)
+		return
 	if not hero.jump(jd):
 		return
 	if net:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+
+## The second jump, for any fighter (d = what a phone sends: the flat direction).
+func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
+	if f == null or not f.alive() or f.state != "jump":
+		return
+	var dv: Array = d.get("d", [])
+	var dir := Vector3(float(dv[0]), 0, float(dv[1])) if dv.size() == 2 else Vector3.ZERO
+	var far := 0.0
+	if dir.length() > 0.2:
+		dir = dir.normalized()
+		var at := f.holder.position
+		var to := Vector2(at.x + dir.x * Flip3D.FAR, at.z + dir.z * Flip3D.FAR).limit_length(WALK_R)
+		far = Vector2(at.x, at.z).distance_to(to)
+	Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
+	Sfx.play("dodge")
+
+## DASH (the Vanish talent): one press, 5 m the way the stick points (straight
+## ahead without it), then a wait that the talent's level shortens.
+var dash_lvl := -1     # the talent's level; -1 = read it from the player's commander
+var dash_cd := 0.0
+
+func can_dash() -> bool:
+	return dash_lvl > 0 and not range_on
+
+func dash() -> void:
+	if not can_dash() or dash_cd > 0.0 or over != "" or _net_wait() or not hero.can_act() or hero.cheer:
+		return
+	var mv := stick_vec
+	var dd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw).normalized() if mv.length() > 0.2 else hero.forward()
+	var far := _dash_go(hero, char_id, dd, Dash3D.FAR)
+	dash_cd = Dash3D.wait(dash_lvl)
+	var d := {"d": [snappedf(dd.x, 0.01), snappedf(dd.z, 0.01)], "f": snappedf(far, 0.1)}
+	if net:
+		Online.send_act("dash", d)
+	elif tnet:
+		Online.team_act(t_me, "dash", d)
+
+## The dash itself, for any fighter: it stops at the edge of the walking ground.
+func _dash_go(f: Fighter3D, id: String, dir: Vector3, far: float) -> float:
+	var at := f.holder.position
+	var to := Vector2(at.x + dir.x * far, at.z + dir.z * far).limit_length(WALK_R)
+	far = Vector2(at.x, at.z).distance_to(to)
+	if far < 0.3:
+		return 0.0
+	f.guard = false
+	Dash3D.start(f, world, far, Vector3(to.x - at.x, 0, to.y - at.z), Dash3D.colour_of(id))
+	Sfx.play("dodge")
+	return far
+
+## What another phone says about a dash: a flat direction and at most the dash's length.
+func _dash_from(f: Fighter3D, id: String, d: Dictionary) -> void:
+	var dv: Array = d.get("d", [])
+	if dv.size() != 2 or f == null or not f.alive():
+		return
+	var dir := Vector3(float(dv[0]), 0, float(dv[1]))
+	if dir.length() < 0.2:
+		return
+	f.state = "free"
+	f.busy = 0.0
+	_dash_go(f, id, dir.normalized(), clampf(float(d.get("f", Dash3D.FAR)), 0.3, Dash3D.FAR))
 
 func can_jump() -> bool:
 	return hero.anim != null and hero.anim.has_animation("jump")
@@ -1433,6 +1506,7 @@ func _process(dt: float) -> void:
 			fin_sent = true
 			finished.emit(over == "win")
 	pot_cd = maxf(0.0, pot_cd - dt)
+	dash_cd = maxf(0.0, dash_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
@@ -2457,6 +2531,10 @@ func _net_act(d: Dictionary) -> void:
 			foe.state = "free"
 			foe.busy = 0.0
 			foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"dash":
+			_dash_from(foe, foe_id, d)
+		"jump2":
+			_jump2(foe, foe_id, d)
 		"potion":
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
@@ -2587,6 +2665,36 @@ func demo_dash(view := "both") -> void:
 			Dash3D.start(hero, world, 5.0)
 			await get_tree().create_timer(Dash3D.LEN + Dash3D.TAIL + 0.75).timeout
 		await get_tree().create_timer(0.6).timeout
+	get_tree().quit()
+
+## Dev: the DASH button pressed in a real battle view (run with dash=<level>).
+func demo_dashbtn() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.2).timeout
+	dash()
+	await get_tree().create_timer(1.6).timeout
+	get_tree().quit()
+
+## Dev: the second jump with its somersault (Flip3D), from the side then from behind.
+func demo_flip(view := "both") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	for v in (["side", "back"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 4.0)
+		hero.holder.rotation = Vector3.ZERO
+		dev_cam = Vector3.ZERO if v == "back" else Vector3(6.2, 2.2, 1.6)
+		dev_look = Vector3(0, 1.9, 1.6)
+		await get_tree().create_timer(0.7).timeout
+		for i in 2:
+			hero.jump(Vector3(0, 0, -1))
+			while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+				await get_tree().process_frame
+			_jump2(hero, char_id, {"d": [0, -1]})
+			await get_tree().create_timer(Flip3D.LEN + 0.9).timeout
+			hero.holder.position = Vector3(0, 0, 4.0)
+		await get_tree().create_timer(0.4).timeout
 	get_tree().quit()
 
 ## Dev: the Earth Ripper combo (Combo3D) on the hero, filmed from the side then from the
@@ -2755,6 +2863,7 @@ func _team_start() -> void:
 
 func _team_add(id: String, at: Vector3, face: float) -> Fighter3D:
 	var f := Fighter3D.new(id, world, at, face)
+	f.set_meta("char", id)
 	f.on_blow = _on_blow
 	f.on_shoot = _shoot
 	f.on_swing = _on_swing
@@ -3209,6 +3318,10 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			f.state = "free"
 			f.busy = 0.0
 			f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"dash":
+			_dash_from(f, String(f.get_meta("char", "")), d)
+		"jump2":
+			_jump2(f, String(f.get_meta("char", "")), d)
 		"potion":
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, f.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
