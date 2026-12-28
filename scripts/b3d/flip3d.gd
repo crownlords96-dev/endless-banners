@@ -24,7 +24,7 @@ const SWORD := [[Vector3(0.3, 0.9, 0.25), Vector3(0.15, 1.0, 0.1)],
 	[Vector3(0.25, 0.85, 0.45), Vector3(0.1, 0.95, 0.3)],
 	[Vector3(0.3, -0.25, 0.9), Vector3(0.1, -0.55, 0.85)]]
 const SHIELD := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)],
-	[Vector3(0.35, -0.6, 0.6), Vector3(-0.85, 0.3, 0.45)],
+	[Vector3(0.22, -0.92, 0.22), Vector3(-0.75, 0.5, 0.42)],
 	[Vector3(0.4, -0.1, 0.9), Vector3(-0.35, 0.35, 0.9)]]
 
 var f: Fighter3D
@@ -223,6 +223,8 @@ func _find_arms() -> void:
 	_ribbon = Combo3D.Ribbon.new()
 	_ribbon.setup(f)
 	_ribbon.col = col.lightened(0.3)
+	_ribbon.keep = 14
+	_ribbon.thin = 0.25
 	world.add_child(_ribbon)
 	f.busy = LEN + SETTLE + 0.2
 

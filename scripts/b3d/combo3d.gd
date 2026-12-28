@@ -430,6 +430,8 @@ class Ribbon extends MeshInstance3D:
 	var pts: Array = []
 	var im := ImmediateMesh.new()
 	var col := Color(1, 1, 1)
+	var keep := KEEP     # how many past places the trail runs through
+	var thin := 0.68     # where along the blade the trail's inner edge starts (0 = the hilt)
 
 	func setup(fighter: Fighter3D) -> void:
 		mesh = im
@@ -471,7 +473,7 @@ class Ribbon extends MeshInstance3D:
 			pts.push_front([pivot.global_transform * hilt, pivot.global_transform * tip])
 		elif not pts.is_empty():
 			pts.pop_back()
-		while pts.size() > KEEP:
+		while pts.size() > keep:
 			pts.pop_back()
 		im.clear_surfaces()
 		if pts.size() < 2:
@@ -494,7 +496,7 @@ class Ribbon extends MeshInstance3D:
 			var a: Vector3 = fine[i][0]
 			var b: Vector3 = fine[i][1]
 			# a crescent: widest just behind the blade, a point at its tail
-			a = a.lerp(b, 0.68 + 0.32 * k)
+			a = a.lerp(b, thin + (1.0 - thin) * k)
 			im.surface_set_color(Color(col.r, col.g, col.b, 0.25 * (1.0 - k)))
 			im.surface_add_vertex(a)
 			im.surface_set_color(Color(col.r, col.g, col.b, 0.95 * (1.0 - k * k)))
