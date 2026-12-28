@@ -461,6 +461,7 @@ func _build_arena() -> void:
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
 		fm.albedo_color = Color(0.5, 0.45, 0.4)
 	floor_m.material_override = fm
+	Combo3D.sand_mat = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
 	_build_wall_ring()

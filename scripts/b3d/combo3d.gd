@@ -17,6 +17,11 @@ const CRACK := Color(0.12, 0.08, 0.05)
 const MID := 1.0             # his middle above his feet: rolls turn about it
 const TOP := 3.3             # how high the leap carries him
 const LEN := 4.4
+const HIP := 1.75            # the thigh's turn in a full tuck
+const KNEE_K := 1.15         # the knee folds this much of it back
+const HIP_SIGN := 1.0
+const KNEE_SIGN := -1.0
+const LEANS := [0.0, 0.55, -0.55, 0.0]   # each roll's axis: straight, then tipped either way
 
 var f: Fighter3D
 var world: Node3D
@@ -29,6 +34,12 @@ var reach := 2.6             # metres the dive carries him forward
 var _done := {}
 var _ribbon: Ribbon
 var _clip := ""
+var _skel: Skeleton3D
+var _bone := {}             # name -> bone number
+var _wrote := {}            # bone number -> [the clip's own turn, what was written over it]
+var _leg := 0.9             # hip height standing: how far a bend lowers him
+## The arena's own sand (battle3d sets it): the slabs are cut out of the same ground.
+static var sand_mat: StandardMaterial3D
 
 ## Starts the combo on a fighter. dist: how far in front of him the foe stands.
 static func start(fighter: Fighter3D, into: Node3D, dist := 2.6) -> Combo3D:
@@ -45,6 +56,18 @@ static func start(fighter: Fighter3D, into: Node3D, dist := 2.6) -> Combo3D:
 	fighter.busy = LEN + 0.2
 	fighter.spec = {}
 	fighter.cur = ""
+	c.process_priority = 10      # after the AnimationPlayer: the bends go on top of his clip
+	var sk := fighter.holder.find_children("*", "Skeleton3D", true, false)
+	if not sk.is_empty():
+		c._skel = sk[0]
+		for nm in ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Spine1", "Spine2", "Neck"]:
+			for i in c._skel.get_bone_count():
+				if String(c._skel.get_bone_name(i)).ends_with(nm):
+					c._bone[nm] = i
+					break
+		if c._bone.has("LeftUpLeg"):
+			var hip: Vector3 = (fighter.holder.global_transform.affine_inverse() * c._skel.global_transform * c._skel.get_bone_global_rest(c._bone["LeftUpLeg"])).origin
+			c._leg = clampf(hip.y, 0.4, 1.4)
 	c._ribbon = Ribbon.new()
 	c._ribbon.setup(fighter)
 	into.add_child(c._ribbon)
@@ -68,9 +91,35 @@ func _play(nm: String, speed: float, again := false) -> void:
 		f.anim.play(s, 0.06)
 	f.anim.speed_scale = speed
 
-## The whole body: place, facing, a roll forward (about his middle) and a lean.
-func _pose(pos: Vector3, yaw: float, roll := 0.0) -> void:
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, roll)
+## A turn added to one bone on top of what his clip gives it this frame.
+func _bend(nm: String, ang: float) -> void:
+	if _skel == null or not _bone.has(nm):
+		return
+	var i: int = _bone[nm]
+	var now := _skel.get_bone_pose_rotation(i)
+	# the clip did not write this frame (it ended): build on its last own turn, not on ours
+	if _wrote.has(i) and now.is_equal_approx(_wrote[i][1]):
+		now = _wrote[i][0]
+	var q := now * Quaternion(Vector3.RIGHT, ang)
+	_wrote[i] = [now, q]
+	_skel.set_bone_pose_rotation(i, q)
+
+## Knees drawn up and the back curled: 0 = as the clip has him, 1 = a tight ball.
+## Returns how far his feet come up (so a crouch can lower the body by that much).
+func _tuck(k: float, back := 0.3) -> float:
+	var h := HIP * k
+	for side in ["Left", "Right"]:
+		_bend(side + "UpLeg", h * HIP_SIGN)
+		_bend(side + "Leg", h * KNEE_K * KNEE_SIGN)
+	for nm in ["Spine", "Spine1", "Spine2"]:
+		_bend(nm, back * k)
+	_bend("Neck", back * k * 0.6)
+	return _leg * (1.0 - cos(minf(h, 1.2)))
+
+## The whole body: place, facing, a roll forward (about his middle, the roll's axis
+## leaning by `lean`) and a crouch that lowers him.
+func _pose(pos: Vector3, yaw: float, roll := 0.0, lean := 0.0) -> void:
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT.rotated(Vector3.BACK, lean), roll)
 	var mid := pos + Vector3(0, MID, 0)
 	f.holder.transform = Transform3D(b, mid - b * Vector3(0, MID, 0))
 
@@ -88,7 +137,9 @@ func _process(dt: float) -> void:
 		# 1. the low turn: once round, fast at first
 		var k := _ease(t / 0.55)
 		_play("heavy", 1.5)
-		_pose(from, yaw0 - TAU * k, -0.3 * sin(PI * minf(1.0, t / 0.55)))
+		var low := sin(PI * minf(1.0, t / 0.55))
+		var d1 := _tuck(0.42 * low, 0.5)
+		_pose(from - Vector3(0, d1, 0), yaw0 - TAU * k, -0.2 * low)
 		_ribbon.on = t > 0.05 and t < 0.5
 		if t > 0.16 and _once("rip"):
 			ground_rip(world, from + fwd * 1.5, fwd, 2.3, false)
@@ -97,7 +148,8 @@ func _process(dt: float) -> void:
 	elif t < 1.05:
 		# 2. gathered low, waiting
 		_play("guard", 1.0)
-		_pose(from, yaw0, -0.22)
+		var d2 := _tuck(0.5 * smoothstep(0.6, 0.8, t), 0.45)
+		_pose(from - Vector3(0, d2, 0), yaw0, -0.12)
 		_ribbon.on = false
 	elif t < 1.35:
 		# ...and up
@@ -115,8 +167,10 @@ func _process(dt: float) -> void:
 		if _once("roll%d" % n):
 			_play("strike" if n % 2 == 0 else "heavy", 2.4, true)
 		var drift := fwd * reach * 0.25 * ((t - 1.35) / 1.6)
-		_pose(from + drift + Vector3(0, TOP + 0.25 * sin(u * PI), 0), yaw0, -TAU * _ease(k3))
-		_ribbon.on = k3 > 0.08 and k3 < 0.8
+		# a ball while he turns, opening a little as the cut comes round
+		_tuck(0.95 - 0.35 * sin(PI * k3), 0.35)
+		_pose(from + drift + Vector3(0, TOP + 0.25 * sin(u * PI), 0), yaw0, -TAU * (k3 * 0.6 + 0.4 * _ease(k3)), LEANS[mini(n, 3)])
+		_ribbon.on = k3 > 0.05 and k3 < 0.9
 	elif t < 3.3:
 		# 4. the dive, sword first
 		var k4 := (t - 2.95) / 0.35
@@ -129,7 +183,8 @@ func _process(dt: float) -> void:
 		# 5. the landing: the ground breaks all round, he turns with the blade out
 		var k5 := _ease((t - 3.3) / 0.6)
 		_play("strike", 1.3)
-		_pose(land, yaw0 - TAU * 2.0 * k5, -0.25 * (1.0 - k5))
+		var d5 := _tuck(0.5 * (1.0 - k5), 0.4)
+		_pose(land - Vector3(0, d5, 0), yaw0 - TAU * 2.0 * k5, -0.15 * (1.0 - k5))
 		_ribbon.on = k5 < 0.85
 		if _once("land"):
 			ground_rip(world, land + fwd * 0.4, fwd, 2.7, true)
@@ -233,6 +288,11 @@ static func ground_rip(into: Node3D, at: Vector3, fwd: Vector3, rad := 2.3, roun
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var top := _mat(SAND)
+	if sand_mat != null:
+		# the floor's own picture, laid by place in the arena: a slab carries the sand it lay in
+		top = sand_mat.duplicate()
+		top.uv1_triplanar = true
+		top.uv1_world_triplanar = true
 	var soil := _mat(SOIL)
 	var dark := _mat(CRACK)
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
