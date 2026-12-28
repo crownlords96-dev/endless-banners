@@ -13,11 +13,18 @@
 
 ```
 Draw ONE original stylised low-poly 3D game character: Pharaoh Thutmose III, warrior king of ancient Egypt, for the mobile game "Crown 96". Faceted flat-shaded surfaces with clearly visible polygon planes and sharp edges, bright saturated colours, clean and readable, like a hand-made low-poly fantasy game model. No pixel art, no photo realism, no soft painted shading. Take only historical inspiration; do not copy a character from any existing game or film.
-Look: about 30 years old, athletic, bronze skin, sharp cheekbones, black kohl around the eyes, no beard. He wears the tall smooth BLUE WAR CROWN (khepresh) covered with small gold studs, with one gold cobra on the forehead. Bronze scale corselet over white linen with short sleeves, wide beaded collar in lapis blue, gold and red, gold arm bands, crimson sash at the waist, white pleated kilt that ends ABOVE the knees and is split between the legs, bronze shin guards, simple leather sandals.
+Look: about 30 years old, a mighty warrior king, bronze skin, strong square jaw, sharp cheekbones, black kohl around the eyes, no beard. He wears the tall smooth BLUE WAR CROWN (khepresh) covered with small gold studs, with one gold cobra on the forehead. SLEEVELESS bronze scale corselet that follows the big chest muscles, both shoulders and arms BARE so the muscles are clearly visible, wide beaded collar in lapis blue, gold and red, gold arm bands tight around the thick biceps, wide gold and lapis bracers on the forearms, crimson sash at the waist, white pleated kilt that ends ABOVE the knees and is split between the legs, bronze shin guards, simple leather sandals.
+BODY BUILD (very important): exaggerated heroic proportions, a powerful V-shaped torso. Shoulders about 3 head-widths wide, huge broad chest with big square pectoral muscles, thick strong neck, narrow waist about half the shoulder width. Very big muscular arms: round shoulder muscles, thick biceps and triceps, forearms as thick as the upper arms, large strong hands. Legs strong but clearly slimmer than the upper body, so the whole figure reads as a wide top and a narrow bottom. The muscles are built from large clean polygon planes, not from thin lines or veins. Normal head size. The arms must not touch the sides of the chest.
 View: straight FRONT view only, full body from the top of the crown to the soles of the feet, centred, the whole figure inside the picture with a small margin.
 Pose: neutral A-pose. Standing straight, feet shoulder-width apart, both arms straight and held about 45 degrees away from the body, hands open and EMPTY with fingers slightly apart, legs clearly separated.
 He holds NOTHING: no weapon, no shield, no staff. No cape, no long skirt, no loose cloth, nothing covering the neck, armpits, elbows, knees or the gap between the legs.
 Background: pure flat white #FFFFFF, no floor, no shadow, no text, no frame, no other views, only one figure. Picture: portrait 3:4, high resolution.
+```
+
+إذا خرج الجسم نحيفاً، أرسل هذا في نفس المحادثة:
+
+```
+Keep the same character, face, clothes, colours, pose and white background. Change ONLY the body build: make the shoulders and chest much wider, the arms and forearms about 50% thicker, the hands bigger and the waist narrower. Keep the arms away from the body and both hands empty.
 ```
 
 ## 2. السيف (الخوبش)
@@ -42,7 +49,7 @@ Background: pure flat white #FFFFFF, no shadow, no text. Picture: square 1:1, hi
 الملف: 13_card.png
 
 ```
-Using the attached character as the exact reference (same face, blue war crown, armor and colours), create ONE tall vertical 9:16 card illustration: the hero standing full body in the center, three-quarter view toward the viewer, bronze khopesh with turquoise inlay held low in the right hand, tall round-topped shield with a gold falcon on the left arm, confident expression.
+Using the attached character as the exact reference (same face, same very broad chest, huge bare arms and narrow waist, blue war crown, armor and colours), create ONE tall vertical 9:16 card illustration: the hero standing full body in the center, three-quarter view toward the viewer, bronze khopesh with turquoise inlay held low in the right hand, tall round-topped shield with a gold falcon on the left arm, confident expression.
 Background: an ancient Egyptian palace hall, tall painted papyrus columns, blue-and-gold banners with a sun disc, a golden throne far away, a crimson runner on sandstone. Eye-level view straight down a central walkway toward the throne, bronze fire bowls on both sides, soft light on the hero, darker edges so the hero stands out. A faint golden glow around the feet and weapon.
 Style: detailed high-resolution pixel art, dark brown outlines, warm side lighting.
 Framing: whole body visible from crown to feet, feet about 8% above the bottom edge, a little space above the crown, the hero fills about 80% of the height and stays inside the middle 70% of the width.
@@ -53,7 +60,7 @@ Only the hero, no other people. No text, no logo, no border, no frame. Still ima
 الملف: 07_profile_portrait.png
 
 ```
-Character profile portrait of the SAME hero as the attached picture, square 1:1, for the character-select screen of "Crown 96". Chest-up, three-quarter view facing RIGHT, calm and proud expression, looking slightly toward the viewer, full crown, collar and armor details, the khopesh held upright beside the shoulder.
+Character profile portrait of the SAME hero as the attached picture, square 1:1, for the character-select screen of "Crown 96". Chest-up, broad shoulders and big chest filling the lower part, three-quarter view facing RIGHT, calm and proud expression, looking slightly toward the viewer, full crown, collar and armor details, the khopesh held upright beside the shoulder.
 Background: the Nile and pyramids at sunset, softly painted, slightly blurred, darker at the edges.
 Detailed high-resolution pixel art, crisp pixels, strong dark outline, soft top-left light. No frame, no text, no letters, no watermark. Still image PNG.
 ```
@@ -73,7 +80,7 @@ Each icon is a simple symbol, readable at small size. Detailed high-resolution p
 
 ```
 IMPORTANT: whole background flat pure green #00FF00.
-A solid GOLD bust statue of the SAME hero as the attached picture: head, tall war crown, neck and collar all in polished gold, on a small round lapis blue base. Front three-quarter view facing RIGHT, centred, fills about 85% of the square picture. Detailed high-resolution pixel art, crisp pixels, strong dark outline, warm highlights. No text, no watermark, no shadow on the background. Still image PNG, square 1:1.
+A solid GOLD bust statue of the SAME hero as the attached picture: head, tall war crown, thick neck, broad shoulders and collar all in polished gold, on a small round lapis blue base. Front three-quarter view facing RIGHT, centred, fills about 85% of the square picture. Detailed high-resolution pixel art, crisp pixels, strong dark outline, warm highlights. No text, no watermark, no shadow on the background. Still image PNG, square 1:1.
 ```
 
 ## 8. الملصقات (ستة تعابير)

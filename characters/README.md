@@ -6,6 +6,8 @@ its art and 3D model arrive. The game itself does not load this folder (`.gdigno
 - `character.json`: name, civilization, class, look, weapon, skills, move and sticker plan.
 - `GEMINI_PROMPTS.md`: the picture prompts, in order, with the file name of each picture.
 
+Every body prompt includes one block of `BODY_BUILD.md` (broad chest, big arms).
+
 Where each finished piece goes in the game:
 
 | Piece | Place |
