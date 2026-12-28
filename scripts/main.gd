@@ -12624,9 +12624,12 @@ func _intro_shots() -> void:
 		await _shot("intro_%04.1f" % sec, true)
 	get_tree().quit()
 
-## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots
+## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots [civ=egypt]
 func _create_shots() -> void:
 	draft_name = "Yahya"
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("civ="):
+			draft_civ = String(a).substr(4)
 	for st in [0, 1, 2, 3]:
 		v_create(st)
 		for _i in 4:

@@ -63,6 +63,7 @@ const CIVS := [
 	{"id": "ottomans", "n": "Ottomans", "c": "#e0303a", "d": "Tulip gardens, great domes and the janissaries of the sultans."},
 	{"id": "byzantium", "n": "Byzantium", "c": "#8a4ad0", "d": "The golden city of the double-headed eagle and its cataphracts."},
 	{"id": "sparta", "n": "Sparta", "c": "#b8262a", "d": "Lacedaemon of the bronze shields, the red cloaks and the hoplite phalanx."},
+	{"id": "egypt", "n": "Egypt", "c": "#1f5fae", "d": "Pyramids over the Nile, the sun banners of Thebes and the bronze khopesh."},
 ]
 ## account level at which the commander can be changed
 const CMDR_LVL := 10

@@ -28,7 +28,7 @@ const SIGS := ["", "twin", "comet", "orb", "reap", "quake"]
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
 	{"id": "byzantium", "n": "Byzantium"},
-	{"id": "sparta", "n": "Sparta"}]
+	{"id": "sparta", "n": "Sparta"}, {"id": "egypt", "n": "Egypt"}]
 
 static var _e = null
 
