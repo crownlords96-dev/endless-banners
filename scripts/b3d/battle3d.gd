@@ -1100,6 +1100,7 @@ func _free_far(f: Fighter3D, dir: Vector3, far: float) -> float:
 
 ## Wind and leg lines for a jump that has just left the sand.
 func _jump_fx(f: Fighter3D, id: String) -> void:
+	Sfx.play("wind")
 	Flip3D.gust(world, Vector3(f.holder.position.x, 0, f.holder.position.z))
 	Flip3D.trails(f, world, Dash3D.colour_of(id))
 	Bits3D.dirt(world, f.holder.position, 10, 0.9)
@@ -1114,8 +1115,41 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 	if dir.length() > 0.2:
 		dir = dir.normalized()
 		far = _free_far(f, dir, Flip3D.FAR)
-	Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
+	var fl := Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
+	fl.on_land = _flip_down.bind(f)
 	Sfx.play("dodge")
+	Sfx.play("swing_heavy")
+
+const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
+const FLIP_DMG := 22.0     # a heavy blow's worth
+
+## The second jump is down: the chop is a real blow on every opponent near the spot
+## (a guard still blocks it, a jump still clears it), the ground shakes.
+func _flip_down(at: Vector3, f: Fighter3D) -> void:
+	Sfx.play("boss_step")
+	if f == hero:
+		shake = maxf(shake, 0.32)
+		if OS.has_feature("mobile"):
+			Input.vibrate_handheld(45)
+	elif hero.alive() and hero.holder.position.distance_to(at) < 6.0:
+		shake = maxf(shake, 0.16)
+	if over != "":
+		return
+	var mine: bool = f == hero or mates.has(f)
+	var them: Array = []
+	for o in (([foe] + rivals) if mine else ([hero] + mates)):
+		if o != null and o != f and not them.has(o) and o.alive() and o.holder.visible:
+			them.append(o)
+	for o in them:
+		var to: Vector3 = o.holder.position - at
+		to.y = 0
+		if to.length() > FLIP_REACH:
+			continue
+		if o.airborne():
+			if o.on_dodge.is_valid():
+				o.on_dodge.call(o)
+			continue
+		o.take(FLIP_DMG, f)
 
 ## DASH (the Vanish talent): one press, 5 m the way the stick points (straight
 ## ahead without it), then a wait that the talent's level shortens.
@@ -2726,6 +2760,27 @@ func demo_flipsafe() -> void:
 			await get_tree().create_timer(Flip3D.LEN + 0.8).timeout
 			var hp := hero.holder.position
 			print("SAFE %s %s: from centre %.2f (limit %.1f), from the opponent %.2f (limit %.1f), height %.2f, state %s" % [c[0], how, Vector2(hp.x, hp.z).length(), WALK_R, hp.distance_to(foe.holder.position), Fighter3D.BODY, hp.y, hero.state])
+	get_tree().quit()
+
+## Dev: the second jump coming down beside the opponent: the chop lands.
+func demo_fliphit() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	dev_cam = Vector3(7.5, 2.6, -1.0)
+	dev_look = Vector3(0, 1.6, -1.0)
+	hero.holder.position = Vector3(0, 0, 4.0)
+	hero.holder.rotation = Vector3.ZERO
+	foe.holder.position = Vector3(0, 0, -2.6)
+	foe.holder.rotation.y = 0.0
+	var was := foe.hp
+	await get_tree().create_timer(0.7).timeout
+	hero.jump(Vector3(0, 0, -1))
+	_jump_fx(hero, char_id)
+	while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+		await get_tree().process_frame
+	_jump2(hero, char_id, {"d": [0, -1]})
+	await get_tree().create_timer(Flip3D.LEN + 1.3).timeout
+	print("FLIPHIT opponent life %.0f -> %.0f, apart %.2f" % [was, foe.hp, hero.holder.position.distance_to(foe.holder.position)])
 	get_tree().quit()
 
 ## Dev: the second jump with its somersault (Flip3D), from the side then from behind.

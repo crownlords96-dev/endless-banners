@@ -32,7 +32,8 @@ var world: Node3D
 var _arms: Array = []      # [[upper, fore, hand, side sign, poses, base upper, base fore], ...]
 var _ribbon: Combo3D.Ribbon
 var _down := false
-var on_end := Callable()   # (place): his feet are back on the sand
+var on_land := Callable()  # (place): his feet touch the sand, the chop comes down
+var on_end := Callable()   # (place): he stands in his stance again
 var t := 0.0
 var from := Vector3.ZERO
 var way := Vector3.ZERO
@@ -168,6 +169,8 @@ func _process(dt: float) -> void:
 		Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
 		gust(world, at, 0.7, true)
 		_drop_ribbon()
+		if on_land.is_valid() and f.alive():
+			on_land.call(at)
 	# on the sand: the knees give, the chop and the shield ease back to his stance
 	var sk := clampf((t - LEN) / SETTLE, 0.0, 1.0)
 	if sk < 1.0 and f.alive() and _skel != null:
