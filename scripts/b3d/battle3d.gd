@@ -1071,10 +1071,38 @@ func jump() -> void:
 		return
 	if not hero.jump(jd):
 		return
+	_jump_fx(hero, char_id)
 	if net:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+
+## How far a leap or a dash may go along dir so that he neither leaves the walking
+## ground nor comes down inside another fighter: it is cut short until the spot is free.
+func _free_far(f: Fighter3D, dir: Vector3, far: float) -> float:
+	var at := Vector2(f.holder.position.x, f.holder.position.z)
+	var d := Vector2(dir.x, dir.z)
+	var others: Array = []
+	for o in [hero, foe] + mates + rivals:
+		if o != null and o != f and o.alive() and is_instance_valid(o.holder) and o.holder.visible and not others.has(o):
+			others.append(o)
+	while far > 0.0:
+		var to := (at + d * far).limit_length(WALK_R)
+		var ok := true
+		for o in others:
+			if Vector2(o.holder.position.x, o.holder.position.z).distance_to(to) < Fighter3D.BODY + 0.1:
+				ok = false
+				break
+		if ok:
+			return at.distance_to(to)
+		far -= 0.25
+	return 0.0
+
+## Wind and leg lines for a jump that has just left the sand.
+func _jump_fx(f: Fighter3D, id: String) -> void:
+	Flip3D.gust(world, Vector3(f.holder.position.x, 0, f.holder.position.z))
+	Flip3D.trails(f, world, Dash3D.colour_of(id))
+	Bits3D.dirt(world, f.holder.position, 10, 0.9)
 
 ## The second jump, for any fighter (d = what a phone sends: the flat direction).
 func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
@@ -1085,9 +1113,7 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 	var far := 0.0
 	if dir.length() > 0.2:
 		dir = dir.normalized()
-		var at := f.holder.position
-		var to := Vector2(at.x + dir.x * Flip3D.FAR, at.z + dir.z * Flip3D.FAR).limit_length(WALK_R)
-		far = Vector2(at.x, at.z).distance_to(to)
+		far = _free_far(f, dir, Flip3D.FAR)
 	Flip3D.start(f, world, dir, far, Dash3D.colour_of(id))
 	Sfx.play("dodge")
 
@@ -1114,13 +1140,11 @@ func dash() -> void:
 
 ## The dash itself, for any fighter: it stops at the edge of the walking ground.
 func _dash_go(f: Fighter3D, id: String, dir: Vector3, far: float) -> float:
-	var at := f.holder.position
-	var to := Vector2(at.x + dir.x * far, at.z + dir.z * far).limit_length(WALK_R)
-	far = Vector2(at.x, at.z).distance_to(to)
+	far = _free_far(f, dir, far)
 	if far < 0.3:
 		return 0.0
 	f.guard = false
-	Dash3D.start(f, world, far, Vector3(to.x - at.x, 0, to.y - at.z), Dash3D.colour_of(id))
+	Dash3D.start(f, world, far, dir, Dash3D.colour_of(id))
 	Sfx.play("dodge")
 	return far
 
@@ -2530,7 +2554,8 @@ func _net_act(d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			foe.state = "free"
 			foe.busy = 0.0
-			foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+			if foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO):
+				_jump_fx(foe, foe_id)
 		"dash":
 			_dash_from(foe, foe_id, d)
 		"jump2":
@@ -2675,6 +2700,34 @@ func demo_dashbtn() -> void:
 	await get_tree().create_timer(1.6).timeout
 	get_tree().quit()
 
+## Dev: the jump and the dash aimed at the opponent and at the wall: where he ends up.
+func demo_flipsafe() -> void:
+	ai_off = true
+	dash_lvl = 3
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	dev_cam = Vector3(8.5, 3.0, 1.0)
+	dev_look = Vector3(0, 1.5, 1.0)
+	for c in [["foe", Vector3(0, 0, 4.0), Vector3(0, 0, 0.5)], ["wall", Vector3(0, 0, -WALK_R + 1.5), Vector3(9, 0, 9)]]:
+		for how in ["jump2", "dash"]:
+			foe.holder.position = c[2]
+			hero.holder.position = c[1]
+			dash_cd = 0.0
+			await get_tree().create_timer(0.5).timeout
+			if how == "jump2":
+				hero.jump(Vector3(0, 0, -1))
+				_jump_fx(hero, char_id)
+				while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+					await get_tree().process_frame
+				_jump2(hero, char_id, {"d": [0, -1]})
+			else:
+				hero.holder.rotation.y = PI if hero.forward().z > 0.0 else hero.holder.rotation.y
+				_dash_go(hero, char_id, Vector3(0, 0, -1), Dash3D.FAR)
+			await get_tree().create_timer(Flip3D.LEN + 0.8).timeout
+			var hp := hero.holder.position
+			print("SAFE %s %s: from centre %.2f (limit %.1f), from the opponent %.2f (limit %.1f), height %.2f, state %s" % [c[0], how, Vector2(hp.x, hp.z).length(), WALK_R, hp.distance_to(foe.holder.position), Fighter3D.BODY, hp.y, hero.state])
+	get_tree().quit()
+
 ## Dev: the second jump with its somersault (Flip3D), from the side then from behind.
 func demo_flip(view := "both") -> void:
 	ai_off = true
@@ -2689,6 +2742,7 @@ func demo_flip(view := "both") -> void:
 		await get_tree().create_timer(0.7).timeout
 		for i in 2:
 			hero.jump(Vector3(0, 0, -1))
+			_jump_fx(hero, char_id)
 			while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
 				await get_tree().process_frame
 			_jump2(hero, char_id, {"d": [0, -1]})
@@ -3317,7 +3371,8 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			f.state = "free"
 			f.busy = 0.0
-			f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+			if f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO):
+				_jump_fx(f, String(f.get_meta("char", "")))
 		"dash":
 			_dash_from(f, String(f.get_meta("char", "")), d)
 		"jump2":

@@ -48,6 +48,8 @@ func _ready() -> void:
 			bt.demo_dash.call_deferred(opt.get("view", "both"))
 		elif "dashbtn" in args:
 			bt.demo_dashbtn.call_deferred()
+		elif "flipsafe" in args:
+			bt.demo_flipsafe.call_deferred()
 		elif "fliptest" in args:
 			bt.demo_flip.call_deferred(opt.get("view", "both"))
 		elif "combotest" in args:

@@ -872,16 +872,18 @@ func _draw_dash(s: float) -> void:
 	var a := 0.3 if aim_id != -99 else 1.0
 	var ready: bool = host.dash_cd <= 0.0
 	var col: Color = Dash3D.colour_of(host.char_id)
-	draw_circle(c, r, Color(0.08, 0.06, 0.1, 0.85 * a))
 	if art.has("dash"):
-		draw_texture_rect(art["dash"], Rect2(c - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, Color(1, 1, 1, a))
+		# Yahya's picture has its own gold rim
+		draw_texture_rect(art["dash"], Rect2(c - Vector2.ONE * r * 1.06, Vector2.ONE * r * 2.12), false, Color(1, 1, 1, a))
 	else:
+		draw_circle(c, r, Color(0.08, 0.06, 0.1, 0.85 * a))
 		for i in 3:
 			var x := c.x + (float(i) - 1.0) * r * 0.42
 			var k := 0.45 + 0.27 * i
 			var pts := PackedVector2Array([Vector2(x - r * 0.2, c.y - r * 0.36), Vector2(x + r * 0.18, c.y), Vector2(x - r * 0.2, c.y + r * 0.36)])
 			draw_polyline(pts, Color(col.r, col.g, col.b, a * k), 5.0 * s, true)
-	draw_arc(c, r, 0, TAU, 48, Color(col.r, col.g, col.b, a) if ready else Color(0.48, 0.42, 0.3, a), 3.0 * s, true)
+	if not art.has("dash"):
+		draw_arc(c, r, 0, TAU, 48, Color(col.r, col.g, col.b, a) if ready else Color(0.48, 0.42, 0.3, a), 3.0 * s, true)
 	if ready:
 		return
 	var k2 := clampf(host.dash_cd / Dash3D.wait(host.dash_lvl), 0.0, 1.0)

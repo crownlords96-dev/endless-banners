@@ -65,6 +65,7 @@ func _take_over() -> void:
 			if i >= 0:
 				_base[i] = [_skel.get_bone_pose_rotation(i), float(TUCK[nm])]
 	_step(from + Vector3(0, y0, 0))
+	gust(world, from + Vector3(0, y0, 0), 0.8)
 	_place(0.0)
 
 func _hip_y(i: int) -> float:
@@ -143,6 +144,8 @@ func _process(dt: float) -> void:
 	for i in _base:
 		_skel.set_bone_pose_rotation(i, _base[i][0])
 	Bits3D.dirt(world, at, 22, 1.5)
+	Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
+	gust(world, at, 0.7, true)
 	if f.alive():
 		f.state = "free"
 		f.busy = 0.0
@@ -150,3 +153,121 @@ func _process(dt: float) -> void:
 		if on_end.is_valid():
 			on_end.call(at)
 	queue_free()
+
+# ---------------- wind, leg lines (both jumps) ----------------
+const WIND := Color(1.0, 0.97, 0.88)
+
+## A gust of wind as solid ribbons: curled strips that wind up around him, widen and
+## thin out (take-off), or lie low and rush outward (landing).
+static func gust(into: Node3D, at: Vector3, k := 1.0, flat := false) -> void:
+	if into == null:
+		return
+	var n := 6
+	for j in n:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var a0 := TAU * j / n + randf() * 0.5
+		var r0 := randf_range(0.35, 0.6)
+		var turn := randf_range(2.6, 3.6)
+		var tall := randf_range(0.25, 0.4) if flat else randf_range(1.2, 1.9)
+		for i in 19:
+			var u := i / 18.0
+			var a := a0 + turn * u
+			var r := r0 + (1.3 if flat else 0.55) * u
+			var c := Vector3(cos(a) * r, tall * u, sin(a) * r)
+			var w := sin(PI * u) * 0.075
+			st.add_vertex(c + Vector3(0, w, 0))
+			st.add_vertex(c - Vector3(0, w, 0))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var m := _mat(WIND, 0.0)
+		mi.material_override = m
+		mi.position = at + Vector3(0, 0.08, 0)
+		mi.scale = Vector3.ONE * 0.55 * k
+		into.add_child(mi)
+		var life := randf_range(0.42, 0.6)
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "scale", Vector3(1.5, 1.0 if flat else 1.25, 1.5) * k, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(mi, "rotation:y", -randf_range(1.6, 2.4), life).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.6, life * 0.25)
+		tw.tween_property(m, "albedo_color:a", 0.0, life * 0.6).set_delay(life * 0.4)
+		tw.chain().tween_callback(mi.queue_free)
+
+## Lines of light from his lower legs for the whole jump, up and down. Also sees a
+## plain jump come down (no second jump) and cracks the sand a little there.
+static func trails(fighter: Fighter3D, into: Node3D, colour: Color) -> void:
+	var tr := Trails.new()
+	tr.f = fighter
+	tr.world = into
+	tr.col = colour
+	tr.process_priority = 11
+	into.add_child(tr)
+
+class Trails extends MeshInstance3D:
+	const KEEP := 9
+	const WIDE := 0.06
+	var f: Fighter3D
+	var world: Node3D
+	var col := Color.WHITE
+	var _skel: Skeleton3D
+	var _feet: Array = []
+	var _pts: Array = [[], []]
+	var _air := false
+	var _done := -1.0     # seconds since he left the jump; the lines die out
+	var _t := 0.0
+	var _im := ImmediateMesh.new()
+
+	func _ready() -> void:
+		mesh = _im
+		material_override = Flip3D._mat(col.lightened(0.25), 0.8)
+		_skel = f.holder.get_meta("skel", null) as Skeleton3D
+		if _skel != null:
+			for nm in ["LeftFoot", "RightFoot"]:
+				var i := Char3D.bone(_skel, nm)
+				if i >= 0:
+					_feet.append(i)
+
+	func _process(dt: float) -> void:
+		if f == null or not is_instance_valid(f.holder) or _skel == null or _feet.is_empty():
+			queue_free()
+			return
+		_t += dt
+		var on: bool = f.alive() and f.state in ["jump", "cast"] and _t < 4.0
+		if _done < 0.0:
+			if f.state == "jump":
+				if f.airborne():
+					_air = true
+				elif _air:
+					# a plain jump is back on the sand
+					_air = false
+					var at := Vector3(f.holder.position.x, 0, f.holder.position.z)
+					Combo3D.ground_rip(world, at, f.forward(), 0.9, true, 1.4)
+					Flip3D.gust(world, at, 0.5, true)
+					Bits3D.dirt(world, at, 12, 1.0)
+			if not on:
+				_done = 0.0
+		else:
+			_done += dt
+			if _done > 0.25:
+				queue_free()
+				return
+		for k in _feet.size():
+			var p: Vector3 = (_skel.global_transform * _skel.get_bone_global_pose(_feet[k])).origin
+			var list: Array = _pts[k]
+			if _done < 0.0:
+				list.push_front(p)
+			if list.size() > KEEP or (_done >= 0.0 and not list.is_empty()):
+				list.pop_back()
+		_im.clear_surfaces()
+		for k in _feet.size():
+			var list2: Array = _pts[k]
+			if list2.size() < 3:
+				continue
+			# two ribbons at right angles: a line with a body from every side
+			for side in [Vector3.RIGHT, Vector3.BACK]:
+				_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+				for i in list2.size():
+					var w := WIDE * (1.0 - float(i) / (list2.size() - 1))
+					_im.surface_add_vertex(to_local(list2[i] + side * w))
+					_im.surface_add_vertex(to_local(list2[i] - side * w))
+				_im.surface_end()
