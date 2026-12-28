@@ -9,7 +9,7 @@ extends Control
 signal pick(id: String)   # back, fight, claim, wheel, range
 
 const ART := "res://assets/art/events/"
-const BTN := "res://assets/art/buttons/"
+const BTN := "res://assets/art/btnset/"
 const INK := Color("#3a2410")
 const STAGE := preload("res://scripts/lobby_stage.gd")
 const SIZE := Vector2(2000, 1125)

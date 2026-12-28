@@ -64,7 +64,7 @@ func _ready() -> void:
 			_stage.add_child(hub)
 		_text(WAYS[i], r.get_center() + Vector2(34, 0), r.size.x - 190, 28, CREAM)
 	var br := Rect2(1000 - 250, py + ph + 14, 500, 103)
-	_pic("res://assets/art/buttons/main.png", br, false)
+	_pic("res://assets/art/btnset/main.png", br, false)
 	_text("GOT IT", br.get_center() - Vector2(0, 4), 260, 44, Color.WHITE, true)
 	resized.connect(_fit)
 	_fit()

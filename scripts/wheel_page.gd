@@ -317,7 +317,7 @@ func _build() -> void:
 		word = "OPENS ON FRIDAY"
 	elif pay == "":
 		word = "NO TICKETS LEFT"
-	var plate := _pic("res://assets/art/buttons/" + ("main.png" if can else "main_off.png"), br, false)
+	var plate := _pic("res://assets/art/btnset/" + ("main.png" if can else "main_off.png"), br, false)
 	if busy:
 		plate.modulate = Color(1, 1, 1, 0.6)
 	_text(word, br.get_center() + Vector2(0, -2), 400, 44 if word.length() < 12 else 34, Color.WHITE if can else DIM, "head")

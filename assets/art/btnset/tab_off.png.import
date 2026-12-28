@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0uisc7jdce3x"
-path="res://.godot/imported/tab_off.png-8c8742fca49f8b53445277b507f3de04.ctex"
+uid="uid://bkoqokpwfss77"
+path="res://.godot/imported/tab_off.png-3c4ae5fc1f46392e3b5f507380ff581c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/buttons/tab_off.png"
-dest_files=["res://.godot/imported/tab_off.png-8c8742fca49f8b53445277b507f3de04.ctex"]
+source_file="res://assets/art/btnset/tab_off.png"
+dest_files=["res://.godot/imported/tab_off.png-3c4ae5fc1f46392e3b5f507380ff581c.ctex"]
 
 [params]
 
