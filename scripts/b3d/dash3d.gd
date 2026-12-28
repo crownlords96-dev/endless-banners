@@ -11,7 +11,10 @@ extends Node3D
 const LEN := 0.26            # seconds on the way
 const TAIL := 0.22           # ...and settling after it
 const GHOSTS := 4
-const COL := Color(0.45, 0.92, 1.0)
+const COL := Color(1.0, 0.7, 0.2)   # gold (Yahya, Dec 28)
+# the pose he holds on the way: the legs bent and still, the back bowed a little
+const POSE := {"LeftUpLeg": 0.95, "LeftLeg": -1.15, "RightUpLeg": 0.4, "RightLeg": -0.95, "Spine": 0.16, "Spine1": 0.16, "Spine2": 0.14, "Neck": -0.2}
+const DROP := 0.16           # the bent legs bring him this much nearer the sand
 
 var f: Fighter3D
 var world: Node3D
@@ -45,7 +48,7 @@ static func start(fighter: Fighter3D, into: Node3D, dist := 5.0, dir := Vector3.
 	fighter.busy = LEN + TAIL + 0.1
 	fighter.spec = {}
 	fighter.cur = ""
-	fighter.play("run", 2.6, 0.04)
+	d._hold_pose()
 	d._light_up()
 	d._streaks(way, dist)
 	Bits3D.dirt(into, d.from, 16, 1.5)
@@ -54,16 +57,31 @@ static func start(fighter: Fighter3D, into: Node3D, dist := 5.0, dir := Vector3.
 static func _glow(c: Color, alpha: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	# a deep colour with a pale edge: full light would burn out to a white shape
-	m.albedo_color = Color(c.r * 0.45, c.g * 0.75, c.b * 0.95, alpha)
+	m.albedo_color = Color(c.r * 0.9, c.g * 0.8, c.b * 0.7, alpha)
 	m.emission_enabled = true
-	m.emission = Color(c.r * 0.35, c.g * 0.7, c.b)
-	m.emission_energy_multiplier = 0.55
+	m.emission = Color(c.r * 0.8, c.g * 0.7, c.b * 0.6)
+	m.emission_energy_multiplier = 0.5
 	m.rim_enabled = true
 	m.rim = 1.0
 	m.rim_tint = 0.2
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
+
+## He does not run: his clip is stopped and the legs are folded, the back bowed. The
+## clip that plays when he arrives sets every bone again.
+func _hold_pose() -> void:
+	f.play("idle", 1.0, 0.0)
+	if f.anim != null:
+		f.anim.advance(0.0)
+		f.anim.pause()
+	var skel := f.holder.get_meta("skel", null) as Skeleton3D
+	if skel == null:
+		return
+	for nm in POSE:
+		var i := Char3D.bone(skel, nm)
+		if i >= 0:
+			skel.set_bone_pose_rotation(i, skel.get_bone_pose_rotation(i) * Quaternion(Vector3.RIGHT, float(POSE[nm])))
 
 ## His own body (and what he carries) turns to light for the dash.
 func _light_up() -> void:
@@ -161,9 +179,9 @@ func _process(dt: float) -> void:
 	# almost all of the way at once, then a short glide in
 	var e := 1.0 - pow(1.0 - k, 2.4)
 	var pos := from.lerp(to, e)
-	var lean := -0.5 * sin(PI * minf(1.0, k * 1.15))
+	var lean := -0.3 * sin(PI * minf(1.0, k * 1.15))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lean)
-	f.holder.transform = Transform3D(b, pos)
+	f.holder.transform = Transform3D(b, pos - Vector3(0, DROP * (1.0 - k * k * k), 0))
 	while _left < GHOSTS and k >= float(_left) / float(GHOSTS) * 0.8:
 		_afterimage(float(_left) / float(GHOSTS))
 		_left += 1
