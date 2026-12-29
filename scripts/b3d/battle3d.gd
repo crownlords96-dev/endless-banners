@@ -3003,10 +3003,13 @@ func demo_finish() -> void:
 	hero.holder.rotation = Vector3.ZERO
 	foe.holder.position = Vector3(0, 0, 1.55)
 	foe.holder.rotation = Vector3(0, PI, 0)
-	dev_cam = Vector3(3.3, 1.35, -0.5)
-	dev_look = Vector3(0, 0.85, 0.9)
+	dev_cam = Vector3(3.6, 1.2, 0.2)
+	dev_look = Vector3(0, 0.7, 1.5)
 	var ok := KeyPose.bake(hero.holder, "fin_a", KeyPose.FINISH_A) and KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
-	print("FINISH baked ", ok)
+	var t0 := Time.get_ticks_msec()
+	KeyPose.debug = true
+	KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
+	print("FINISH baked ", ok, " victim lifted at worst ", snappedf(KeyPose.last_lift, 0.001), " m, bake ms ", Time.get_ticks_msec() - t0)
 	if not ok:
 		return
 	for sp in [1.0, 0.4]:
