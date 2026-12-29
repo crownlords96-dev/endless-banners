@@ -233,16 +233,18 @@ func _wood(id: String, r: Rect2, word: String, art := "btn_wood", dim := false) 
 	else:
 		_hit(id, r, word)
 
+const TOGGLE_GAP := 62.0   # four switches share the panel
+
 func _toggle(id: String, y: float, word: String, icon: String, on: bool) -> void:
 	var x := P_SOUND.position.x
-	_pic("icon_" + icon, Rect2(x + 112, y - 32, 64, 64))
-	_body.add_child(_text(word, Vector2(x + 194, y), 250, 40, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT))
-	var tr := Rect2(x + P_SOUND.size.x - 112 - 142, y - 33, 142, 66)
+	_pic("icon_" + icon, Rect2(x + 118, y - 26, 52, 52))
+	_body.add_child(_text(word, Vector2(x + 194, y), 250, 36, CREAM, true, "medium", HORIZONTAL_ALIGNMENT_LEFT))
+	var tr := Rect2(x + P_SOUND.size.x - 112 - 120, y - 28, 120, 56)
 	_pic("toggle_on" if on else "toggle_off", tr)
-	var wc := tr.get_center() + Vector2(-26 if on else 26, -2)
-	_body.add_child(_text("ON" if on else "OFF", wc, 76, 26, Color.WHITE if on else Color("#efe6d6"), true))
+	var wc := tr.get_center() + Vector2(-22 if on else 22, -2)
+	_body.add_child(_text("ON" if on else "OFF", wc, 66, 23, Color.WHITE if on else Color("#efe6d6"), true))
 	# the whole row answers a tap
-	_hit(id, Rect2(x + 100, y - 40, P_SOUND.size.x - 200, 80), "%s: %s" % [word, "On" if on else "Off"], 14)
+	_hit(id, Rect2(x + 100, y - TOGGLE_GAP * 0.5, P_SOUND.size.x - 200, TOGGLE_GAP), "%s: %s" % [word, "On" if on else "Off"], 14)
 
 ## One sign-in row: a plain plate (Google white, Apple black, as the two companies'
 ## button rules ask), its mark and word, and "Linked" or a Link button.
@@ -315,14 +317,15 @@ func _build() -> void:
 
 	# sound and feel
 	_panel(P_SOUND, "SOUND AND FEEL", "horn")
-	var y0 := P_SOUND.position.y + 88
+	var y0 := P_SOUND.position.y + 82
 	_toggle("sound", y0, "Sound", "horn", bool(st.get("sound", true)))
-	_toggle("vib", y0 + 80, "Vibration", "drum", bool(st.get("vib", true)))
-	_toggle("stats", y0 + 160, "Usage stats", "scroll", bool(st.get("stats", true)))
-	for i in 2:
+	_toggle("vib", y0 + TOGGLE_GAP, "Vibration", "drum", bool(st.get("vib", true)))
+	_toggle("stats", y0 + TOGGLE_GAP * 2, "Usage stats", "scroll", bool(st.get("stats", true)))
+	_toggle("lite", y0 + TOGGLE_GAP * 3, "Light effects", "shield", bool(st.get("lite", false)))
+	for i in 3:
 		var ln := ColorRect.new()
 		ln.color = Color(0.45, 0.3, 0.15, 0.28)
-		ln.position = Vector2(P_SOUND.position.x + 130, y0 + 40 + i * 80)
+		ln.position = Vector2(P_SOUND.position.x + 130, y0 + TOGGLE_GAP * 0.5 + i * TOGGLE_GAP)
 		ln.size = Vector2(P_SOUND.size.x - 260, 2)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_body.add_child(ln)

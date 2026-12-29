@@ -14,6 +14,10 @@ const ROLL := [0.2, 0.86]   # the part of the move the somersault takes
 const TUCK := {"LeftUpLeg": 1.75, "RightUpLeg": 1.75, "LeftLeg": -2.0, "RightLeg": -2.0,
 	"Spine": 0.3, "Spine1": 0.3, "Spine2": 0.3, "Neck": 0.2}
 
+const SLIDE_T := 0.42     # seconds he slides on in a low crouch after he touches the sand
+const SLIDE_FAR := 0.9    # metres of that slide (taken out of the leap, so the end place is the same)
+## the low crouch of the slide: one knee forward and up, the other folded under him
+const CROUCH := {"LeftUpLeg": 1.3, "LeftLeg": -2.05, "RightUpLeg": 0.5, "RightLeg": -1.95, "Spine": 0.12}
 const SETTLE := 0.26     # seconds on the sand while the arms come back to his stance
 ## The arms through the move, as directions in his own body (x = out to that arm's
 ## side, y = up, z = forward): [upper arm, forearm] at the kick, in the roll and at
@@ -58,6 +62,11 @@ var yaw := 0.0
 var y0 := 0.0
 var col := Color.WHITE
 var _skel: Skeleton3D
+var slide := 0.0           # metres he slides after the landing
+var _low := {}             # bone index -> [its turn in the held pose, crouch angle]
+var _feet: Array = []      # foot and toe bones: the lowest of them stays on the sand
+var _foot_y := 0.0
+var _dust := 0.0
 var _base := {}            # bone index -> its turn in the held pose
 
 static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist := FAR, colour := Dash3D.COL, how := "front", look := Vector3.ZERO) -> Flip3D:
@@ -67,6 +76,9 @@ static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist :=
 	c.col = colour
 	c.way = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
 	c.far = dist if c.way != Vector3.ZERO else 0.0
+	# the last part of the way is slid on the sand, not flown
+	c.slide = minf(SLIDE_FAR, c.far * 0.3) if c.far > 0.8 else 0.0
+	c.far -= c.slide
 	c.kind = how if c.way != Vector3.ZERO and look.length() > 0.2 else "front"
 	c.face = look
 	into.add_child(c)
@@ -85,7 +97,7 @@ func _take_over() -> void:
 	var up := _hip_y(hip)
 	f.guard = false
 	f.state = "cast"
-	f.busy = LEN + 0.2
+	f.busy = LEN + SLIDE_T + SETTLE + 0.2
 	f.spec = {}
 	f.cur = ""
 	f.play("idle", 1.0, 0.0)
@@ -107,6 +119,16 @@ func _take_over() -> void:
 			var i := Char3D.bone(_skel, nm)
 			if i >= 0:
 				_base[i] = [_skel.get_bone_pose_rotation(i), float(TUCK[nm])]
+	if _skel != null:
+		for nm in CROUCH:
+			var ci := Char3D.bone(_skel, nm)
+			if ci >= 0:
+				_low[ci] = [_skel.get_bone_pose_rotation(ci), float(CROUCH[nm])]
+		for nm in ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"]:
+			var fi := Char3D.bone(_skel, nm)
+			if fi >= 0:
+				_feet.append(fi)
+		_foot_y = _lowest()
 	_find_arms()
 	_step(from + Vector3(0, y0, 0))
 	gust(world, from + Vector3(0, y0, 0), 0.8)
@@ -139,7 +161,7 @@ func _bars() -> void:
 		tw.tween_property(m, "albedo_color:a", 0.0, LEN * 0.5).set_delay(LEN * 0.5)
 		tw.chain().tween_callback(bar.queue_free)
 
-## Back leap's landing: two dark scrapes in the sand along the slide, and sand thrown on.
+## The slide after a landing: two dark scrapes in the sand along the slide, and sand thrown on.
 func _skid(at: Vector3) -> void:
 	for sgn in [-1.0, 1.0]:
 		var sc := MeshInstance3D.new()
@@ -154,12 +176,22 @@ func _skid(at: Vector3) -> void:
 		sc.scale = Vector3(1, 1, 0.1)
 		world.add_child(sc)
 		var tw := sc.create_tween().set_parallel(true)
-		tw.tween_property(sc, "scale:z", 1.3, 0.22).set_ease(Tween.EASE_OUT)
-		tw.tween_property(sc, "position", a + way * 0.65, 0.22).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sc, "scale:z", maxf(0.5, slide * 1.4), SLIDE_T * 0.8).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sc, "position", a + way * maxf(0.25, slide * 0.7), SLIDE_T * 0.8).set_ease(Tween.EASE_OUT)
 		tw.tween_property(m, "albedo_color:a", 0.0, 1.2).set_delay(0.8)
 		tw.chain().tween_callback(sc.queue_free)
 	for i in 3:
 		Bits3D.dirt(world, at + way * (0.4 + 0.4 * i), 8, 1.0)
+
+## The height of his lowest foot or toe bone above the holder's floor (holder space).
+func _lowest() -> float:
+	if _skel == null or _feet.is_empty():
+		return 0.0
+	var m := f.holder.global_transform.affine_inverse() * _skel.global_transform
+	var y := INF
+	for i in _feet:
+		y = minf(y, (m * _skel.get_bone_global_pose(i)).origin.y)
+	return y
 
 func _hip_y(i: int) -> float:
 	if i < 0:
@@ -275,23 +307,48 @@ func _process(dt: float) -> void:
 		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
 		Bits3D.dirt(world, at, 22, 1.5)
 		if kind == "back":
-			# he comes down sliding backwards: a smaller crack and two skid marks
+			# a way out, not a blow: a smaller crack
 			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 0.9, true, 1.4)
-			_skid(at)
 		else:
 			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
+		if slide > 0.0:
+			_skid(at)
 		gust(world, at, 0.7, true)
 		_drop_ribbon()
 		if on_land.is_valid() and f.alive():
-			on_land.call(at)
-	# on the sand: the knees give, the chop and the shield ease back to his stance
-	var sk := clampf((t - LEN) / SETTLE, 0.0, 1.0)
-	if sk < 1.0 and f.alive() and _skel != null:
-		var give := sin(PI * sk) * 0.22
-		for i in _base:
-			_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * give))
-		_pose_arms(1.0, 1.0 - smoothstep(0.25, 1.0, sk))
+			on_land.call(at + way * slide)   # the blow reaches as far as the slide will carry him
+	# on the sand he slides on in a low crouch, then rises and his arms ease back to his stance
+	var st := SLIDE_T if slide > 0.0 else 0.0
+	var since := t - LEN
+	if since < st + SETTLE and f.alive() and _skel != null:
+		var low := 0.0
+		var arms := 1.0
+		var pos := at + way * slide
+		if since < st:
+			var q := since / st
+			low = smoothstep(0.0, 0.18, q)
+			var go := 1.0 - (1.0 - q) * (1.0 - q)
+			pos = at + way * slide * go
+			_dust -= dt
+			if _dust <= 0.0 and q < 0.85:
+				_dust = 0.05
+				Bits3D.dirt(world, pos - way * 0.2, 5, 0.8)
+		else:
+			var sk := (since - st) / SETTLE
+			low = (1.0 - smoothstep(0.0, 0.9, sk)) if st > 0.0 else sin(PI * sk) * 0.17
+			arms = 1.0 - smoothstep(0.25, 1.0, sk)
+		for i in _low:
+			_skel.set_bone_pose_rotation(i, _low[i][0] * Quaternion(Vector3.RIGHT, float(_low[i][1]) * low))
+		_pose_arms(1.0, arms)
+		# folded legs lift his feet: the whole body comes down until the lowest foot is on the sand
+		pos.y = -(_lowest() - _foot_y) * f.holder.scale.y
+		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(f.holder.scale), pos)
 		return
+	at += way * slide
+	if _skel != null:
+		for i in _low:
+			_skel.set_bone_pose_rotation(i, _low[i][0])
+		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(f.holder.scale), at)
 	if _skel != null:
 		for i in _base:
 			_skel.set_bone_pose_rotation(i, _base[i][0])
@@ -339,7 +396,7 @@ func _find_arms() -> void:
 		var poses: Array = (BOW_ARM if side == blade else DRAW_ARM) if bow else (SWORD if side == blade else SHIELD)
 		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, poses,
 			_skel.get_bone_pose_rotation(up), _skel.get_bone_pose_rotation(fore)])
-	f.busy = LEN + SETTLE + 0.2
+	f.busy = LEN + (SLIDE_T if slide > 0.0 else 0.0) + SETTLE + 0.2
 	if bow:
 		return
 	_ribbon = Combo3D.Ribbon.new()
@@ -348,7 +405,7 @@ func _find_arms() -> void:
 	_ribbon.keep = 14
 	_ribbon.thin = 0.25
 	world.add_child(_ribbon)
-	f.busy = LEN + SETTLE + 0.2
+	f.busy = LEN + (SLIDE_T if slide > 0.0 else 0.0) + SETTLE + 0.2
 
 ## Turn one bone so that it points along `want` (a direction in the skeleton's space),
 ## mixed with its own held turn by w.

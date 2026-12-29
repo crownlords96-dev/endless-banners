@@ -120,6 +120,8 @@ func _ready() -> void:
 		_toast_shots()
 	elif "--acct-test" in args:
 		_acct_test("shot" in args)
+	elif "--pass-test" in args:
+		_pass_test("shot" in args)
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--ult-frames" in args:
@@ -1384,6 +1386,11 @@ func _lobby_menu() -> Control:
 				continue  # the events are cards on the battle-mode page now (Yahya, Dec 26)
 			"Arena":
 				continue  # moved onto the battle-mode page behind BATTLE (Yahya, Dec 25)
+			"Pass":
+				if not BattlePass.is_open():
+					continue
+				BattlePass.roll()
+				badge = not BattlePass.waiting().is_empty()
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -2210,14 +2217,16 @@ func _place_toast(pc: Control) -> void:
 		pc.position.x = (vw() - pc.size.x) / 2.0
 		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
 		return
-	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg):
+	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg) or is_instance_valid(pass_pg):
 		# the event pages (and the pop-up over them): their one empty place is the top
 		# left, between the back button and the title, so no button is ever covered
 		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
 		var k := minf(vw() / 2000.0, vh() / 1125.0)
 		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
-		_fit_toast(pc, 430.0 * k)
-		pc.position.x = o.x + 200.0 * k + maxf(0.0, (430.0 * k - pc.size.x) / 2.0)
+		# the Battle Pass writes its title there: its empty place is the sky beside the ribbon
+		var at := Vector2(1000, 400) if is_instance_valid(pass_pg) else Vector2(200, 430)
+		_fit_toast(pc, at.y * k)
+		pc.position.x = o.x + at.x * k + maxf(0.0, (at.y * k - pc.size.x) / 2.0)
 		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
 		return
 	if overlay.visible and not _full_page_open():
@@ -2261,6 +2270,7 @@ func begin_win(wide := false) -> void:
 	_settings_off()
 	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_cmdr_off()
@@ -2508,6 +2518,7 @@ func close_win() -> void:
 	_settings_off()
 	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_arena_bg("")
@@ -2982,6 +2993,165 @@ func _wheel_pick(id: String) -> void:
 			if bool(r["grand"]):
 				Sfx.play("prize")
 
+# ================= battle pass =================
+## Battle Pass (Yahya, Dec 29): scripts/battle_pass.gd holds the rules and prizes,
+## scripts/pass_page.gd draws. The lobby button shows only while a season runs.
+var pass_pg: Control = null
+
+func v_pass() -> void:
+	if BattlePass.roll():
+		toast("Last season's prizes are in the Mail.", 4.0)
+	if not BattlePass.is_open():
+		toast("The next season is coming.")
+		return
+	if is_instance_valid(pass_pg):
+		pass_pg.refresh()
+		return
+	panel = "pass"
+	begin_win(false)
+	win.visible = false
+	pass_pg = load("res://scripts/pass_page.gd").new()
+	pass_pg.pick.connect(_pass_pick)
+	overlay.add_child(pass_pg)
+	Sfx.music("pass")
+
+func _pass_off() -> void:
+	if is_instance_valid(pass_pg):
+		pass_pg.queue_free()
+		win.visible = true
+		_view_music()
+	pass_pg = null
+
+func _pass_pick(id: String) -> void:
+	pass_pg.note = ""
+	if id == "back":
+		close_win()
+		return
+	if not BattlePass.is_open():   # the season ended while the page was open
+		close_win()
+		v_pass()
+		return
+	var play := ""   # the page's button effect: press, claim or buy
+	if id.begins_with("tab:"):
+		pass_pg.tab = id.substr(4)
+		Sfx.play("plate_click")
+	elif id.begins_with("list:"):
+		pass_pg.list = id.substr(5)
+		Sfx.play("plate_click")
+	elif id.begins_with("week:"):
+		var w := int(id.substr(5))
+		if w < BattlePass.weeks_open():
+			pass_pg.week = w
+			Sfx.play("plate_click")
+		else:
+			Sfx.play("warn")
+			toast("Week %d opens in %d days." % [w + 1, w * 7 - BattlePass.day()])
+	elif id.begins_with("info:"):
+		var f := id.split(":")
+		var s := BattlePass.season()
+		toast("Level %s: %s" % [f[1], BattlePass.text(BattlePass.prize(int(f[1]), f[2] == "1", s), s)])
+	elif id.begins_with("take:"):
+		var a := id.split(":")
+		var got := BattlePass.take(int(a[1]), a[2] == "1")
+		if got != "":
+			Sfx.play("coin_toss")
+			toast(got)
+			play = "claim"
+	elif id == "all":
+		var n := BattlePass.take_all()
+		if n > 0:
+			Sfx.play("prize")
+			toast("%d prizes taken." % n)
+			play = "claim"
+	elif id == "buy":
+		if BattlePass.buy():
+			Sfx.play("prize")
+			toast("%s joins you!" % String(BattlePass.season()["hero_name"]), 4.0)
+			play = "buy"
+		else:
+			Sfx.play("warn")
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.COST - Store.gems())
+	elif id == "level":
+		if not BattlePass.paid():
+			Sfx.play("warn")
+			pass_pg.note = "Buy the pass first, then you can buy levels"
+		elif BattlePass.buy_level():
+			Sfx.play("rank_up")
+			play = "press"
+		else:
+			Sfx.play("warn")
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.LEVEL_COST - Store.gems())
+	pass_pg.refresh()
+	if play != "":
+		pass_pg.fx(play, Vector2.INF, 700.0 if play == "buy" else 420.0)
+	if id in ["buy", "level", "all"]:
+		pass_pg.kick("level" if id == "buy" and BattlePass.paid() else id)
+
+## godot --headless --path . -- --pass-test [shot]
+func _pass_test(shots: bool) -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	var bad := BattlePass.self_test()
+	for b in bad:
+		print("PASS-TEST BAD: ", b)
+	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
+	if shots:
+		BattlePass.test_day = 16
+		Data.S.erase("pass")
+		Data.S["cm"].erase(String(BattlePass.SEASONS[0]["hero"]))
+		Data.S["gem_bal"] = 500
+		BattlePass.roll()
+		BattlePass._st()["pts"] = 1140
+		Meta.track("win", 11)
+		Meta.track("skill", 22)
+		render_lobby()
+		await get_tree().create_timer(0.8).timeout
+		await _shot("pass_0_lobby", true)
+		v_pass()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("pass_1_prizes", true)
+		pass_pg.press("buy")
+		await get_tree().create_timer(0.6).timeout
+		await _shot("pass_2_no_gems", true)
+		Data.S["gem_bal"] = 1200
+		pass_pg.press("buy")
+		pass_pg.press("take:10:1")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_3_bought", true)
+		pass_pg.press("tab:missions")
+		pass_pg.press("week:0")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_4_missions_fx", true)
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_5_missions", true)
+		pass_pg.press("tab:prizes")
+		await get_tree().create_timer(0.3).timeout
+		pass_pg.press("take:12:1")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_6_claim_fx", true)
+		BattlePass._st()["pts"] = 5870
+		pass_pg.refresh()
+		await get_tree().create_timer(0.5).timeout
+		pass_pg._scroll.scroll_horizontal = 99999
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_7_last", true)
+		pass_pg._scroll.scroll_horizontal = 0
+		await get_tree().create_timer(0.3).timeout
+		await _shot("pass_8_first", true)
+		pass_pg.press("all")
+		pass_pg.press("back")
+		print("PASS-TEST page closed=%s waiting=%d" % [not is_instance_valid(pass_pg) or pass_pg.is_queued_for_deletion(), BattlePass.waiting().size()])
+	get_tree().quit(0 if bad.is_empty() else 1)
+
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
 ## screen. The old window stays below as _v_settings_old.
@@ -2989,7 +3159,7 @@ var settings_pg: Control = null
 const SETTINGS_CREDIT := "Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)"
 
 func _settings_state() -> Dictionary:
-	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on,
+	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on, "lite": Data.fx_lite_on(),
 		"swap": bool(Data.ctrl.get("swap", false)), "email": Social.account_email(),
 		"hero": Data.S != null, "paused": battle_paused or view != "hub",
 		"version": "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")),
@@ -3024,6 +3194,7 @@ func _settings_pick(id: String) -> void:
 		"sound": _settings_sound()
 		"vib": _settings_vib()
 		"stats": _settings_stats()
+		"lite": _settings_lite()
 		"swap": _swap_ctrl()
 		"move": v_ctrl_edit()
 		"reset": _reset_ctrl()
@@ -3223,6 +3394,14 @@ func _grey_tex(t: Texture2D) -> Texture2D:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+## Light effects (fewer shapes in the 3D battle effects): the game turns them on by itself
+## on a slow phone; from the first tap here the player's own choice stands.
+func _settings_lite() -> void:
+	Data.fx_lite = 0 if Data.fx_lite_on() else 1
+	Data.save_game()
+	Bits3D.lite = Data.fx_lite_on()
 	v_settings()
 
 func _settings_vib() -> void:
