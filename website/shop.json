@@ -1,0 +1,19 @@
+{
+  "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS). checkout: empty until the payment provider is set up.",
+  "checkout": "",
+  "featured": {
+    "spend_usd": 49.99,
+    "en": "Spend US$49.99 or more on the web shop to claim the exclusive Web Crown profile frame",
+    "ar": "أنفق 49.99 دولار أو أكثر في متجر الموقع واحصل على إطار البروفايل الحصري «تاج الويب»",
+    "img": "img/shop/gems_5.png"
+  },
+  "web_extra": 10,
+  "items": [
+    {"pid": "gems_6", "gems": 14000, "usd": 99.99, "bonus": 40, "img": "img/shop/gems_6.png", "c": "#7a2ac8", "en": "Crown Hoard", "ar": "كنز التاج"},
+    {"pid": "gems_5", "gems": 6500, "usd": 49.99, "bonus": 30, "img": "img/shop/gems_5.png", "c": "#c8372d", "en": "Royal Chest of Gems", "ar": "صندوق الجواهر الملكي", "best": true},
+    {"pid": "gems_4", "gems": 2500, "usd": 19.99, "bonus": 25, "img": "img/shop/gems_4.png", "c": "#d98a1c", "en": "Chest of Gems", "ar": "صندوق الجواهر"},
+    {"pid": "gems_3", "gems": 1200, "usd": 9.99, "bonus": 20, "img": "img/shop/gems_3.png", "c": "#2f9a5a", "en": "Bowl of Gems", "ar": "وعاء الجواهر"},
+    {"pid": "gems_2", "gems": 550, "usd": 4.99, "bonus": 10, "img": "img/shop/gems_2.png", "c": "#2a7fc8", "en": "Pouch of Gems", "ar": "كيس الجواهر"},
+    {"pid": "gems_1", "gems": 100, "usd": 0.99, "bonus": 0, "img": "img/shop/gems_1.png", "c": "#5a6a7a", "en": "Pile of Gems", "ar": "كومة الجواهر"}
+  ]
+}
