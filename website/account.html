@@ -17,6 +17,7 @@
   <nav class="links" aria-label="Site">
     <a href="./"><span class="l-en">Home</span><span class="l-ar" hidden>الرئيسية</span></a>
     <a href="updates.html"><span class="l-en">Updates</span><span class="l-ar" hidden>التحديثات</span></a>
+    <a href="shop.html"><span class="l-en">Shop</span><span class="l-ar" hidden>المتجر</span></a>
     <a href="account.html" aria-current="page" data-t="nav_account">Account</a>
     <a href="terms.html" data-t="nav_terms">Terms</a>
     <a href="privacy.html" data-t="nav_privacy">Privacy</a>
@@ -198,6 +199,9 @@ function store(path, method, token) {
 function enter(data, email) {
   me = { email, uid: data.localId, token: data.idToken };
   sessionStorage.setItem("c96_me", JSON.stringify(me));
+  // came from another page of the site (shop, support): go back there signed in
+  const next = new URLSearchParams(location.search).get("next") || "";
+  if (/^[a-z0-9_-]+\.html$/.test(next)) { location.href = next; return; }
   $("pw").value = ""; $("pw2").value = "";
   paint();
 }

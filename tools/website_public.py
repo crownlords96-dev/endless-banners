@@ -17,7 +17,7 @@ def L(en, ar, tag="span"):
 
 
 def head(title, title_ar, desc, page):
-    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download")}
+    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download", "shop")}
     return '''<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
@@ -42,6 +42,7 @@ def head(title, title_ar, desc, page):
   <nav class="links" aria-label="Site">
     <a href="./"%(h)s>%(n_h)s</a>
     <a href="updates.html"%(u)s>%(n_u)s</a>
+    <a href="shop.html"%(sh)s>%(n_s)s</a>
     <a href="account.html">%(n_a)s</a>
     <a class="cta" href="download.html"%(dl)s>%(n_d)s</a>
     <button class="lang" id="lang" type="button">العربية</button>
@@ -49,7 +50,7 @@ def head(title, title_ar, desc, page):
 </header>
 ''' % dict(t=html.escape(title), tar=html.escape(title_ar), d=html.escape(desc),
            tag=L("WAR OF CIVILIZATIONS", "حرب الحضارات"),
-           h=c["home"], u=c["updates"], dl=c["download"],
+           h=c["home"], u=c["updates"], dl=c["download"], sh=c["shop"], n_s=L("Shop", "المتجر"),
            n_h=L("Home", "الرئيسية"), n_u=L("Updates", "التحديثات"),
            n_a=L("Account", "الحساب"), n_d=L("Download", "تنزيل"))
 
@@ -58,6 +59,7 @@ FOOT = '''<footer>
   <nav aria-label="More">
     <a href="download.html">%s</a>
     <a href="updates.html">%s</a>
+    <a href="shop.html">%s</a>
     <a href="account.html">%s</a>
     <a href="terms.html">%s</a>
     <a href="privacy.html">%s</a>
@@ -67,7 +69,7 @@ FOOT = '''<footer>
 </footer>
 </body>
 </html>
-''' % (L("Download", "تنزيل"), L("Updates", "التحديثات"), L("Account", "الحساب"),
+''' % (L("Download", "تنزيل"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
        L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Studio", "الاستوديو"),
        L("&copy; 2026 Crown 96. All rights reserved.", "&copy; 2026 Crown 96. جميع الحقوق محفوظة."))
 
@@ -188,6 +190,37 @@ def main():
     s += "\n".join(update_card(u, i == 0) for i, u in enumerate(ups)) or '<p class="lead">%s</p>' % L("No updates yet.", "لا توجد تحديثات بعد.")
     s += "\n</main>\n" + FOOT
     write("updates.html", s)
+
+    # ---------- shop: the packs come from shop.json and are drawn by shop.js
+    s = head("Crown 96 web shop", "متجر Crown 96",
+             "Official Crown 96 web shop: gem packs with extra gems, delivered to your game account.", "shop")
+    s += SHOP_BODY + FOOT.replace("</body>", '<script src="shop.js" defer></script>\n</body>')
+    write("shop.html", s)
+
+
+SHOP_BODY = '''<main class="wide">
+<section class="shop-top">
+  <div class="shop-game"><img src="img/icon192.png" alt="" width="72" height="72">
+    <div><h1>Crown 96</h1><span class="chip">GLOBAL</span><span class="chip off">%s</span></div></div>
+  <div class="signbar" id="signbar">
+    <span id="sign_out_txt">%s</span>
+    <a class="btn" id="sign_btn" href="account.html?next=shop.html">%s</a>
+    <span id="sign_in_txt" hidden></span>
+  </div>
+</section>
+<section class="featured" id="featured" hidden><div><p id="feat_txt"></p><small>%s</small></div><img id="feat_img" alt=""></section>
+<div class="shop-tabs" role="tablist">
+  <button type="button" role="tab" aria-selected="true">%s</button>
+</div>
+<div class="packs" id="packs"></div>
+<p class="small">%s</p>
+</main>
+<div class="sheet-bg" id="sheet" hidden></div>
+''' % (L("Official", "رسمي"), L("Sign in with your game account", "سجّل الدخول بحساب اللعبة"), L("Sign in", "دخول"),
+       L("Purchases are added to the account you are signed in with.", "تُضاف المشتريات إلى الحساب الذي سجلت الدخول به."),
+       L("Gem packs", "حزم الجواهر"),
+       L("Prices in US dollars. Gems arrive in your game mail within a few minutes of payment. See the <a href='terms.html'>Terms</a>.",
+         "الأسعار بالدولار الأمريكي. تصل الجواهر إلى بريد اللعبة خلال دقائق من الدفع. راجع <a href='terms.html'>الشروط</a>."))
 
 
 def write(name, text):

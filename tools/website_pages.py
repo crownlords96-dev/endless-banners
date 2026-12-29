@@ -25,6 +25,7 @@ HEAD = '''<!DOCTYPE html>
   <nav class="links" aria-label="Site">
     <a href="./"><span class="l-en">Home</span><span class="l-ar" hidden>الرئيسية</span></a>
     <a href="updates.html"><span class="l-en">Updates</span><span class="l-ar" hidden>التحديثات</span></a>
+    <a href="shop.html"><span class="l-en">Shop</span><span class="l-ar" hidden>المتجر</span></a>
     <a href="account.html"><span class="l-en">Account</span><span class="l-ar" hidden>الحساب</span></a>
     <a href="terms.html"%(c_t)s><span class="l-en">Terms</span><span class="l-ar" hidden>الشروط</span></a>
     <a href="privacy.html"%(c_p)s><span class="l-en">Privacy</span><span class="l-ar" hidden>الخصوصية</span></a>
@@ -72,7 +73,7 @@ TERMS_EN = [
     ("h2", "5. Gold, gems and items"),
     ("p", "Gold, gems, keys, commanders, stickers and other items are part of the game. They have no value in real money, cannot be exchanged for money and are licensed to you for play, not sold to you. We may change how they work, their prices and their strength to keep the game balanced."),
     ("h2", "6. Purchases and ads"),
-    ("p", "Purchases are handled by your app store (Google Play or the App Store) under its own rules, including refunds; we never see your payment details. Ads are optional: you choose to watch one for a reward."),
+    ("p", "Purchases are handled by your app store (Google Play or the App Store) under its own rules, including refunds. Purchases on the official web shop (crownbot.app/shop.html) are handled by our payment partner, which shows its own terms and refund rules at checkout; the items go to the account you are signed in with. We never see your card details. Ads are optional: you choose to watch one for a reward."),
     ("h2", "7. Events and prizes"),
     ("p", "Events such as World Boss and Civilization War run at set times and give in-game prizes only. Where an event gives prizes by chance, the chance of each prize is shown in the game before you take part."),
     ("h2", "8. Ownership"),
@@ -101,7 +102,7 @@ TERMS_AR = [
     ("h2", "5. الذهب والجواهر والعناصر"),
     ("p", "الذهب والجواهر والمفاتيح والقادة والملصقات وسائر العناصر جزء من اللعبة. ليست لها قيمة مالية حقيقية ولا تُستبدل بالمال، وهي مرخصة لك للعب وليست مبيعة لك. يحق لنا تغيير طريقة عملها وأسعارها وقوتها حفاظا على توازن اللعبة."),
     ("h2", "6. المشتريات والإعلانات"),
-    ("p", "المشتريات تتم عبر متجر التطبيقات (Google Play أو App Store) وفق قواعده ومنها قواعد الاسترداد، ولا نرى نحن بيانات الدفع. الإعلانات اختيارية: أنت تختار مشاهدة إعلان مقابل مكافأة."),
+    ("p", "المشتريات تتم عبر متجر التطبيقات (Google Play أو App Store) وفق قواعده ومنها قواعد الاسترداد. أما المشتريات من متجر الموقع الرسمي (crownbot.app/shop.html) فيتولاها شريك الدفع الذي يعرض شروطه وقواعد الاسترداد عند الدفع، وتُضاف العناصر إلى الحساب الذي سجلت الدخول به. لا نرى نحن بيانات بطاقتك أبداً. الإعلانات اختيارية: أنت تختار مشاهدة إعلان مقابل مكافأة."),
     ("h2", "7. الفعاليات والجوائز"),
     ("p", "الفعاليات مثل World Boss وCivilization War تعمل في أوقات محددة وجوائزها داخل اللعبة فقط. إذا كانت جوائز فعالية ما بالحظ، فنسبة كل جائزة تُعرض في اللعبة قبل المشاركة."),
     ("h2", "8. الملكية"),
@@ -128,7 +129,7 @@ PRIV_EN = [
     ("h2", "Online battles and events"),
     ("p", "When you play the Arena or a weekend event, our game server receives your account ID, name, civilization, rank and scores to match players and to show rankings."),
     ("h2", "Ads and purchases"),
-    ("p", "Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled they are served by Google AdMob, which may collect a device advertising ID under Google's policy. Purchases are handled by your app store; we never see your payment details."),
+    ("p", "Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled they are served by Google AdMob, which may collect a device advertising ID under Google's policy. Purchases are handled by your app store, or by our payment partner on the web shop, which receives your account id and the item; we never see your card details."),
     ("h2", "Sharing"),
     ("p", "We do not sell your data. Data is processed by our service providers (Google Firebase, AdMob, the app stores and the host of our game server). All traffic is encrypted."),
     ("h2", "Children"),
@@ -151,7 +152,7 @@ PRIV_AR = [
     ("h2", "المعارك المتصلة والفعاليات"),
     ("p", "عند لعب الساحة أو فعالية نهاية الأسبوع يستقبل خادم اللعبة رقم حسابك واسمك وحضارتك ومرتبتك ونتائجك لمطابقة اللاعبين وعرض الترتيب."),
     ("h2", "الإعلانات والمشتريات"),
-    ("p", "الإعلانات اختيارية: أنت تختار مشاهدة إعلان للحصول على ذهب داخل اللعبة. عند تفعيل الإعلانات الحقيقية تقدمها Google AdMob، وقد تجمع معرّف الإعلانات للجهاز وفق سياسة Google. المشتريات تتم عبر متجر التطبيقات، ولا نرى نحن بيانات الدفع."),
+    ("p", "الإعلانات اختيارية: أنت تختار مشاهدة إعلان للحصول على ذهب داخل اللعبة. عند تفعيل الإعلانات الحقيقية تقدمها Google AdMob، وقد تجمع معرّف الإعلانات للجهاز وفق سياسة Google. المشتريات تتم عبر متجر التطبيقات، أو عبر شريك الدفع في متجر الموقع الذي يستلم معرّف حسابك والعنصر المشترى، ولا نرى نحن بيانات بطاقتك."),
     ("h2", "المشاركة"),
     ("p", "لا نبيع بياناتك. تعالج البيانات الجهات التي تقدم لنا الخدمة (Google Firebase وAdMob ومتاجر التطبيقات ومستضيف خادم اللعبة). كل الاتصال مشفّر."),
     ("h2", "الأطفال"),

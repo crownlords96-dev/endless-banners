@@ -131,3 +131,67 @@ html[dir="rtl"] .hero h1, html[dir="rtl"] .feat h3, html[dir="rtl"] .store b, ht
   .hero h1 { font-size: 32px; }
   header.top { flex-direction: column; align-items: flex-start; }
 }
+nav.links { position: relative; }
+button.lang { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }
+.langmenu { position: absolute; top: 100%; inset-inline-end: 0; margin-top: 8px; z-index: 30; min-width: 190px; padding: 8px;
+  background: #241810; border: 2px solid var(--edge); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.langmenu button { display: block; width: 100%; text-align: start; padding: 10px 14px; border: 0; border-radius: 10px; background: none; color: var(--cream); font: inherit; font-weight: 700; cursor: pointer; }
+.langmenu button:hover { background: #3a2616; }
+.langmenu button[aria-checked="true"] { background: var(--cream); color: #2a1608; }
+
+/* ---- Web shop ---- */
+.shop-top { position: relative; border: 2px solid var(--edge); border-radius: 20px; overflow: hidden; margin: 6px 0 18px;
+  background: #000 url("img/lobby.jpg") center 35%/cover no-repeat; min-height: 210px; display: flex; flex-direction: column; justify-content: space-between; }
+.shop-top::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(23,16,11,.85), rgba(23,16,11,.2) 70%); }
+.shop-top > * { position: relative; }
+.shop-game { display: flex; align-items: center; gap: 14px; padding: 20px; }
+.shop-game img { width: 72px; height: 72px; border-radius: 16px; border: 2px solid var(--gold); }
+.shop-game h1 { text-align: start; font-size: 28px; margin: 0 0 6px; }
+.chip { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 6px; background: #000a; margin-inline-end: 6px; }
+.chip.off { background: #2a7fc8; color: #fff; }
+.signbar { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; background: rgba(23,16,11,.82); border-top: 1px solid var(--edge); font-weight: 700; }
+.signbar .btn { display: inline-block; width: auto; margin: 0; padding: 8px 22px; font-size: 16px; }
+.featured { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; margin: 0 0 22px; border-radius: 18px;
+  border: 2px solid #d9b25a; background: linear-gradient(120deg, #7a4f17, #3a2616 70%); }
+.featured p { margin: 0; font: 700 21px/1.4 "Cinzel", Georgia, serif; color: #fff; text-shadow: 0 2px 0 #0008; }
+.featured img { width: 96px; height: 96px; flex: none; filter: drop-shadow(0 6px 10px #000a); }
+.featured small { display: block; margin-top: 6px; font: 500 14px "Alegreya Sans", sans-serif; color: var(--cream); }
+.shop-tabs { display: flex; gap: 22px; border-bottom: 1px solid #4a3a28; margin: 0 0 18px; }
+.shop-tabs button { background: none; border: 0; padding: 10px 2px; font: 700 19px "Cinzel", Georgia, serif; color: var(--dim); cursor: pointer; border-bottom: 3px solid transparent; }
+.shop-tabs button[aria-selected="true"] { color: var(--gold); border-color: var(--red); }
+.packs { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pack { position: relative; background: linear-gradient(180deg, var(--wood2), var(--wood)); border: 2px solid var(--edge); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+.pack .art { position: relative; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; border-bottom: 2px solid var(--edge); }
+.pack .art img { width: 46%; height: auto; image-rendering: auto; filter: drop-shadow(0 8px 12px #0009); }
+.pack .count { position: absolute; bottom: 6px; inset-inline-end: 12px; font: 700 26px "Cinzel", Georgia, serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+.ribbon { position: absolute; top: 10px; inset-inline-start: -2px; z-index: 2; padding: 4px 16px 4px 12px; font-weight: 700; color: #3a1a00;
+  background: linear-gradient(90deg, #fde2b0, #f4a36a); border-radius: 0 10px 10px 0; box-shadow: 0 3px 8px #0006; }
+html[dir="rtl"] .ribbon { border-radius: 10px 0 0 10px; }
+.best { position: absolute; top: 10px; inset-inline-end: 10px; z-index: 2; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--red); color: #fff; }
+.pack .body { padding: 12px 14px 14px; text-align: center; flex: 1; display: flex; flex-direction: column; }
+.pack h3 { margin: 0; font: 700 18px/1.3 "Cinzel", Georgia, serif; color: var(--gold); }
+.pack .sub { margin: 4px 0 12px; color: var(--dim); font-size: 15px; flex: 1; }
+.pack .buy, .sheet .buy { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; }
+.buy svg { width: 22px; height: 22px; }
+.sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; padding: 18px 20px 22px; border-radius: 22px 22px 0 0;
+  background: linear-gradient(180deg, var(--wood2), var(--wood)); border: 2px solid var(--edge); border-bottom: 0; animation: up .22s ease-out; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet header b { font: 700 19px "Cinzel", Georgia, serif; color: var(--cream); flex: 1; text-align: center; }
+.sheet .x { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--edge); background: #21160e; color: var(--cream); font-size: 20px; cursor: pointer; }
+.sheet .art { border-radius: 14px; border: 2px solid var(--edge); }
+.sheet h2 { margin: 16px 0 10px; }
+.rows { margin: 0 0 18px; }
+.rows div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid #4a3a28; }
+.rows dt { color: var(--dim); }
+.rows dd { margin: 0; font-weight: 700; text-align: end; }
+.rows .price { color: #ff8a6a; font-size: 22px; }
+@media (min-width: 700px) { .sheet-bg { align-items: center; } .sheet { border-radius: 22px; border-bottom: 2px solid var(--edge); } }
+@media (max-width: 640px) { .packs { grid-template-columns: 1fr 1fr; gap: 10px; } .pack h3 { font-size: 15px; } .pack .count { font-size: 20px; } .featured p { font-size: 17px; } .featured img { width: 64px; height: 64px; } }
+.sheet .art { aspect-ratio: 16/8; }
+.sheet .art img { width: 30%; height: auto; filter: drop-shadow(0 8px 12px #0009); }
+.pack .buy { padding: 11px 8px; font-size: 17px; white-space: nowrap; }
+@media (max-width: 640px) { .pack .buy { font-size: 14px; gap: 4px; padding: 10px 4px; } .pack .buy svg { width: 16px; height: 16px; } .pack .body { padding: 10px 8px 10px; } }
+.sheet .art { position: relative; display: flex; align-items: center; justify-content: center; }
+.sheet .count { position: absolute; bottom: 8px; inset-inline-end: 14px; font: 700 28px "Cinzel", Georgia, serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
