@@ -108,7 +108,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"event_horn", "war_drums", "gong", "prize",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
-	# Dec 30: a mace's own sounds (Baybars): low and blunt where a sword rings (Higgsfield)
+	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
+	# iron when a shield or a sword stops it (Yahya)
 	"swing_mace", "hit_mace", "hit_mace_heavy", "block_mace"]
 const BANK_VARS := 3
 const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,

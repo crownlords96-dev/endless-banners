@@ -2989,7 +2989,7 @@ func demo_starhit() -> void:
 	dev_look = Vector3(0, 1.2, -1.5)
 	for slow in [1.0]:
 		Engine.time_scale = slow
-		for mv in ["strike", "heavy", "block", "kill"]:
+		for mv in ["strike", "block1", "heavy", "block", "kill"]:
 			while not hero.can_act() or not foe.can_act():
 				ai_cd = 999.0
 				await get_tree().process_frame
@@ -2997,7 +2997,9 @@ func demo_starhit() -> void:
 				break
 			foe.hp = Fighter3D.MAX_HP if mv != "kill" else 5.0
 			foe.steady = 0.0
-			foe.guard = mv == "block"
+			foe.guard = mv.begins_with("block")
+			if mv == "block1":
+				mv = "strike"
 			if mv == "block" or mv == "kill":
 				mv = "heavy"
 			hero.holder.position = Vector3(0, 0, 0.1)
