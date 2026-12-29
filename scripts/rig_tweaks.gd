@@ -16146,6 +16146,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_robert_bruce": {
+		"_game": {
+			"civ": "scotland",
+			"cls": "infantry",
+			"n": "Robert the Bruce",
+			"role": "hero",
+			"story": "Beaten, hunted and hidden in a cave, he watched a spider try its web again and again. He came back, broke a knight with one blow of his axe and won his kingdom.",
+			"t": "Lion of Bannockburn"
+		}
+	},
 	"foe_thutmose_iii": {
 		"_game": {
 			"civ": "egypt",

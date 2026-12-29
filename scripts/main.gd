@@ -3159,7 +3159,7 @@ var settings_pg: Control = null
 const SETTINGS_CREDIT := "Sword trail VFX by Rigmatik, rigmatik.com (CC BY 4.0)"
 
 func _settings_state() -> Dictionary:
-	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on,
+	return {"sound": Data.sound_on, "vib": Data.vib_on, "stats": Data.stats_on, "lite": Data.fx_lite_on(),
 		"swap": bool(Data.ctrl.get("swap", false)), "email": Social.account_email(),
 		"hero": Data.S != null, "paused": battle_paused or view != "hub",
 		"version": "v" + String(ProjectSettings.get_setting("application/config/version", "0.1.0")),
@@ -3194,6 +3194,7 @@ func _settings_pick(id: String) -> void:
 		"sound": _settings_sound()
 		"vib": _settings_vib()
 		"stats": _settings_stats()
+		"lite": _settings_lite()
 		"swap": _swap_ctrl()
 		"move": v_ctrl_edit()
 		"reset": _reset_ctrl()
@@ -3393,6 +3394,14 @@ func _grey_tex(t: Texture2D) -> Texture2D:
 
 func _settings_sound() -> void:
 	toggle_sound()
+	v_settings()
+
+## Light effects (fewer shapes in the 3D battle effects): the game turns them on by itself
+## on a slow phone; from the first tap here the player's own choice stands.
+func _settings_lite() -> void:
+	Data.fx_lite = 0 if Data.fx_lite_on() else 1
+	Data.save_game()
+	Bits3D.lite = Data.fx_lite_on()
 	v_settings()
 
 func _settings_vib() -> void:
@@ -14158,9 +14167,9 @@ func _ui_try(args: PackedStringArray) -> void:
 				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
 			if which == "civ":
 				var rows := []
-				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90]
-				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt"]
-				for i in 9:
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90, 60]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt", "scotland"]
+				for i in 10:
 					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
 				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
 					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}
