@@ -55,6 +55,14 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+	# Baybars (Dec 29): made from Yahya's Gemini picture by Meshy (through Higgsfield) with its
+	# own skeleton; Saladin's moves are put on it by tools/b3d_retarget.py. Empty hands until
+	# his mace and shield are made
+	"baybars": {"id": "baybars", "name": "Baybars", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/baybars.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
 	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
