@@ -2842,6 +2842,34 @@ func demo_movefx() -> void:
 				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
+## Dev: a move written as key poses (KeyPose.KICK) baked into a clip and played, from the
+## side, at game speed then at half speed.
+func demo_pose() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	hero.holder.position = Vector3.ZERO
+	hero.holder.rotation = Vector3.ZERO
+	dev_cam = Vector3(4.6, 1.5, -0.3)
+	dev_look = Vector3(0, 1.1, -0.3)
+	var ok := KeyPose.bake(hero.holder, "kick", KeyPose.KICK)
+	print("KEYPOSE baked ", ok, " length ", hero.anim.get_animation("kick").length if ok else 0.0, " tracks ", hero.anim.get_animation("kick").get_track_count() if ok else 0)
+	if ok:
+		for sp in [1.0, 0.5]:
+			await get_tree().create_timer(0.5).timeout
+			hero.state = "cast"
+			hero.busy = 5.0
+			hero.anim.speed_scale = sp
+			hero.anim.play("kick", 0.12)
+			await get_tree().create_timer(0.95 / sp + 0.1).timeout
+			hero.busy = 0.0
+			hero.state = "free"
+			hero.cur = ""
+			hero.play("idle")
+	await get_tree().create_timer(0.6).timeout
+	get_tree().quit()
+
 ## Dev: the Vanish dash (Dash3D) three times in a row, from behind his shoulder, then from
 ## the side. Record with --write-movie.
 func demo_dash(view := "both") -> void:
