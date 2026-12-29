@@ -12,8 +12,10 @@ class_name KeyPose
 ## Bends are radians around the bone's own X, Y, Z (Mixamo names without the prefix):
 ## UpLeg +X lifts the knee forward, Leg -X folds the shin, Spine +X leans forward.
 
-## Which way "ahead" is along the fighter's z (he looks down -z).
-const FWD := -1.0
+## Which way "ahead" is along the fighter's z (he looks along +z).
+const FWD := 1.0
+## No joint may go lower than this above the sand (a lying body has thickness), feet aside.
+const FLOOR := 0.16
 
 ## Sample move: a front kick with the right leg, written as six key poses.
 const KICK := [
@@ -96,16 +98,16 @@ const FINISH_V := [
 		"LeftUpLeg": Vector3(0.25, 0, 0), "LeftLeg": Vector3(-1.75, 0, 0), "RightUpLeg": Vector3(0.25, 0, 0), "RightLeg": Vector3(-1.75, 0, 0)},
 		"aim": {"LeftArm": Vector3(-0.4, -0.5, 0.7), "LeftForeArm": Vector3(0.2, 0.1, 0.9),
 			"RightArm": Vector3(0.5, -0.85, 0.0), "RightForeArm": Vector3(0.3, -0.9, 0.2)}},
-	{"t": 1.85, "hips": Vector3(0, -0.72, -0.1), "bend": {
-		"Hips": Vector3(1.4, 0, 0), "Spine": Vector3(0.1, 0, 0), "Head": Vector3(-0.2, 0.6, 0),
+	{"t": 1.85, "hips": Vector3(0, -0.72, -0.45), "bend": {
+		"Hips": Vector3(-1.45, 0, 0), "Spine": Vector3(-0.05, 0, 0), "Head": Vector3(0.1, 0.5, 0),
 		"LeftUpLeg": Vector3(0.0, 0, 0), "LeftLeg": Vector3(-0.15, 0, 0), "RightUpLeg": Vector3(0.0, 0, 0), "RightLeg": Vector3(-0.1, 0, 0)},
-		"aim": {"LeftArm": Vector3(-0.8, -0.1, 0.6), "LeftForeArm": Vector3(-0.2, -0.1, 1.0),
-			"RightArm": Vector3(0.8, -0.1, 0.5), "RightForeArm": Vector3(0.3, -0.1, 1.0)}},
-	{"t": 3.0, "hips": Vector3(0, -0.72, -0.1), "bend": {
-		"Hips": Vector3(1.4, 0, 0), "Spine": Vector3(0.1, 0, 0), "Head": Vector3(-0.2, 0.6, 0),
+		"aim": {"LeftArm": Vector3(-0.9, 0.0, -0.3), "LeftForeArm": Vector3(-0.8, 0.0, -0.6),
+			"RightArm": Vector3(0.9, 0.0, -0.2), "RightForeArm": Vector3(0.7, 0.0, -0.7)}},
+	{"t": 3.0, "hips": Vector3(0, -0.72, -0.45), "bend": {
+		"Hips": Vector3(-1.45, 0, 0), "Spine": Vector3(-0.05, 0, 0), "Head": Vector3(0.1, 0.5, 0),
 		"LeftUpLeg": Vector3(0.0, 0, 0), "LeftLeg": Vector3(-0.15, 0, 0), "RightUpLeg": Vector3(0.0, 0, 0), "RightLeg": Vector3(-0.1, 0, 0)},
-		"aim": {"LeftArm": Vector3(-0.8, -0.1, 0.6), "LeftForeArm": Vector3(-0.2, -0.1, 1.0),
-			"RightArm": Vector3(0.8, -0.1, 0.5), "RightForeArm": Vector3(0.3, -0.1, 1.0)}},
+		"aim": {"LeftArm": Vector3(-0.9, 0.0, -0.3), "LeftForeArm": Vector3(-0.8, 0.0, -0.6),
+			"RightArm": Vector3(0.9, 0.0, -0.2), "RightForeArm": Vector3(0.7, 0.0, -0.7)}},
 ]
 
 ## Bakes `keys` into a clip called `nm` in the fighter's AnimationPlayer. Returns false when
@@ -164,6 +166,8 @@ static func bake(holder: Node3D, nm: String, keys: Array, base := "idle") -> boo
 	var held := []
 	for i in skel.get_bone_count():
 		held.append(skel.get_bone_pose_rotation(i))
+	var to_holder := holder.global_transform.affine_inverse() * skel.global_transform
+	var hip_held := skel.get_bone_pose_position(idx["Hips"]) if idx.has("Hips") else Vector3.ZERO
 	var to_skel := (holder.global_transform.affine_inverse() * skel.global_transform).basis.orthonormalized().inverse()
 	var unit := 1.0
 	if hip_track >= 0:
@@ -179,36 +183,47 @@ static func bake(holder: Node3D, nm: String, keys: Array, base := "idle") -> boo
 				continue
 			var e: Vector3 = bend.get(b, Vector3.ZERO)
 			pose[b] = base_rot[b] * Quaternion.from_euler(e)
-		if not aimed.is_empty():
-			# stand the skeleton in this key's pose, then turn the aimed bones (parents first)
-			for b in base_rot:
-				if idx.has(b):
-					skel.set_bone_pose_rotation(idx[b], pose.get(b, base_rot[b]))
-			for i in skel.get_bone_count():
-				var b := _short(skel.get_bone_name(i))
-				if not aim.has(b) or not pose.has(b):
-					continue
-				var kids := skel.get_bone_children(i)
-				if kids.is_empty():
-					continue
-				var want: Vector3 = to_skel * Vector3(aim[b].x, aim[b].y, aim[b].z * FWD)
-				var g := skel.get_bone_global_pose(i)
-				var now := (skel.get_bone_global_pose(kids[0]).origin - g.origin).normalized()
-				if now.length() < 0.5 or want.length() < 0.01:
-					continue
-				var turned := Basis(Quaternion(now, want.normalized())) * g.basis.orthonormalized()
-				var par := skel.get_bone_parent(i)
-				var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis.IDENTITY
-				var q := (pb.inverse() * turned).get_rotation_quaternion()
-				skel.set_bone_pose_rotation(i, q)
-				pose[b] = q
+		# stand the skeleton in this key's pose, then turn the aimed bones (parents first)
+		for b in base_rot:
+			if idx.has(b):
+				skel.set_bone_pose_rotation(idx[b], pose.get(b, base_rot[b]))
+		for i in skel.get_bone_count():
+			var b := _short(skel.get_bone_name(i))
+			if not aim.has(b) or not pose.has(b):
+				continue
+			var kids := skel.get_bone_children(i)
+			if kids.is_empty():
+				continue
+			var want: Vector3 = to_skel * Vector3(-aim[b].x * FWD, aim[b].y, aim[b].z * FWD)
+			var g := skel.get_bone_global_pose(i)
+			var now := (skel.get_bone_global_pose(kids[0]).origin - g.origin).normalized()
+			if now.length() < 0.5 or want.length() < 0.01:
+				continue
+			var turned := Basis(Quaternion(now, want.normalized())) * g.basis.orthonormalized()
+			var par := skel.get_bone_parent(i)
+			var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis.IDENTITY
+			var q := (pb.inverse() * turned).get_rotation_quaternion()
+			skel.set_bone_pose_rotation(i, q)
+			pose[b] = q
 		for b in pose:
 			out.rotation_track_insert_key(rot_of[b], at, pose[b])
-		if hip_track >= 0:
+		if hip_track >= 0 and idx.has("Hips"):
 			var off: Vector3 = k.get("hips", Vector3.ZERO)
-			out.position_track_insert_key(hip_track, at, hip_base + (to_skel * Vector3(off.x, off.y, off.z * FWD)) * unit)
+			var hp: Vector3 = hip_base + (to_skel * Vector3(-off.x * FWD, off.y, off.z * FWD)) * unit
+			# keep the whole body on top of the sand: lift the hips by what sinks
+			skel.set_bone_pose_position(idx["Hips"], hp)
+			var lift := 0.0
+			for i in skel.get_bone_count():
+				var nm2 := _short(skel.get_bone_name(i))
+				if nm2.contains("Foot") or nm2.contains("Toe"):
+					continue
+				lift = maxf(lift, FLOOR - (to_holder * skel.get_bone_global_pose(i)).origin.y)
+			hp += to_holder.basis.inverse() * Vector3(0, lift, 0)
+			out.position_track_insert_key(hip_track, at, hp)
 	for i in skel.get_bone_count():
 		skel.set_bone_pose_rotation(i, held[i])
+	if idx.has("Hips"):
+		skel.set_bone_pose_position(idx["Hips"], hip_held)
 	var lib_name := ""
 	for ln in anim.get_animation_library_list():
 		if anim.get_animation_library(ln).has_animation(src_name):
