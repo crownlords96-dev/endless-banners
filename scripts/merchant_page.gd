@@ -373,6 +373,8 @@ func _sell() -> void:
 
 func _ad() -> void:
 	var ad: Dictionary = st.get("ad", {})
+	if not bool(ad.get("offered", true)):
+		return
 	var left := int(ad.get("left", 0))
 	var r := Rect2(214, 884, 420, 170)
 	var p := _pic(ART + "ad_plate.png", r, false)

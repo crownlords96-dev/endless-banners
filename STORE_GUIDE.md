@@ -186,7 +186,7 @@ an internal tester in App Store Connect. A build stops working after 90 days.
 
 ### 4. Before the public release
 - Real products through Apple's In-App Purchase (StoreKit): release builds refuse test purchases today.
-- No "Test ad" screen: hide the ad buttons on iOS until a real ad network is connected.
+- Ads: iPhone and iPad show no ad buttons until a real ad network is set (`Ads.offered`).
 - Sign in with Apple beside Google sign-in, and account deletion inside the game.
 - A demo account for the reviewer, and the arena server switched on during the review.
 - Odds shown for every random item that real money can reach.

@@ -7912,8 +7912,9 @@ func v_quests() -> void:
 		bl.add_theme_color_override("font_color", Color(String(be["col"])))
 	_pg_add(PD, "bonus", _pg_place(bonus, be))
 	# opt-in ad gold
-	_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
-	_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
+	if Ads.offered():
+		_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
+		_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
 	add_to = null
 	_pg_extras(PD, "end")
 
@@ -8179,7 +8180,7 @@ func _merchant_state() -> Dictionary:
 				"price": Data.whet_cost(), "have": Data.whets(), "max": Data.WHET_MAX,
 				"line": "A whetstone keeps your blade keen: +%d durability, anywhere." % Data.WHET_DUR}],
 		"inv": inv, "junk": junk,
-		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show()}}
+		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show(), "offered": Ads.offered()}}
 
 func v_shop() -> void:
 	if is_instance_valid(merchant_pg):
@@ -8301,7 +8302,8 @@ func _v_shop_old() -> void:
 	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wb)
 	add(wh)
-	add(_ad_gold_row())
+	if Ads.offered():
+		add(_ad_gold_row())
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Sell from your pack", 14, DIM))
 	if S["inv"].size() > 0:
