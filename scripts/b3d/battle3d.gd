@@ -352,6 +352,7 @@ var demo_mv := 0
 var dev_look := Vector3.INF
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_off := false     # dev demos move the opponent themselves
+var paired := false     # a move the two play TOGETHER (a finisher): bodies are placed by the move
 var cam: Camera3D
 var hero: Fighter3D
 var foe: Fighter3D
@@ -1671,7 +1672,7 @@ func _keep_apart() -> void:
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
 	var blow := hero.state == "attack" or foe.state == "attack"
 	var need := Fighter3D.BODY_BLOW if blow and hero.style != "bow" and foe.style != "bow" else Fighter3D.BODY
-	if away.length() < need and hero.alive() and foe.alive():
+	if away.length() < need and hero.alive() and foe.alive() and not paired:
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
 		# the extra room for a blow opens quickly but not in one jump
@@ -2999,17 +3000,23 @@ func demo_finish() -> void:
 	ai_off = true
 	await get_tree().create_timer(1.0).timeout
 	hud.visible = false
+	paired = true
 	hero.holder.position = Vector3(0, 0, 0)
 	hero.holder.rotation = Vector3.ZERO
-	foe.holder.position = Vector3(0, 0, 1.55)
+	foe.holder.position = Vector3(0, 0, 1.32)
 	foe.holder.rotation = Vector3(0, PI, 0)
-	dev_cam = Vector3(3.6, 1.2, 0.2)
-	dev_look = Vector3(0, 0.7, 1.5)
-	var ok := KeyPose.bake(hero.holder, "fin_a", KeyPose.FINISH_A) and KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
-	var t0 := Time.get_ticks_msec()
+	dev_cam = Vector3(-2.7, 2.2, 0.7)
+	dev_look = Vector3(0, 0.85, 0.75)
 	KeyPose.debug = true
-	KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
-	print("FINISH baked ", ok, " victim lifted at worst ", snappedf(KeyPose.last_lift, 0.001), " m, bake ms ", Time.get_ticks_msec() - t0)
+	var ok := KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
+	# aim the blows at where the opponent really is at those moments of HIS clip
+	var sc := foe.holder.scale.y
+	var head := KeyPose.where(foe.holder, "fin_v", 0.5, "Head") + Vector3(0, 0.1 * sc, -0.1 * sc)
+	var cut := KeyPose.where(foe.holder, "fin_v", 1.42, "Neck") + Vector3(0.06 * sc, 0.02 * sc, -0.05 * sc)
+	ok = ok and KeyPose.bake(hero.holder, "fin_a", KeyPose.FINISH_A, "idle", {"head": head, "cut": cut})
+	print("FINISH baked ", ok, " head ", head, " cut ", cut)
+	hero.anim.play("idle")
+	foe.anim.play("idle")
 	if not ok:
 		return
 	for sp in [1.0, 0.4]:
@@ -3024,8 +3031,7 @@ func demo_finish() -> void:
 		shake = maxf(shake, 0.25)
 
 		await get_tree().create_timer(0.92 / sp).timeout
-		var at: Vector3 = foe.holder.global_position + Vector3(0, 1.0, -0.35)
-		Bits3D.star(world, at, Vector3(0, -1, 0.4), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.45, Vector3.ZERO)
+		Bits3D.star(world, cut, Vector3(0, -1, 0.4), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.45, Vector3.ZERO)
 		shake = maxf(shake, 0.5)
 		await get_tree().create_timer(1.9 / sp).timeout
 		for w in [hero, foe]:
