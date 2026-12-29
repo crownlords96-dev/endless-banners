@@ -13,7 +13,7 @@ const TICKETS_PER_DAY := 5
 ## After this many spins without the grand prize the next spin gives it.
 const PITY := 60
 ## Which civilization each Friday belongs to, in turn (Arabia on Jan 1, 2027).
-const TURN := ["arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "sparta", "egypt"]
+const TURN := ["arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "sparta", "egypt", "scotland"]
 const FIRST_DAY := 20819   # Jan 1, 2027, counted in days since 1970
 ## The wheel commander of each civilization ("" = not made yet: gems instead).
 const HERO := {"arabia": "foe_saladin"}

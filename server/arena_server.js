@@ -125,7 +125,7 @@ function bossOf(week) {
 }
 // Civilization War: every battle won against a rival civilization scores for the player's
 // own side; a player's side is fixed by his first battle of the week.
-const CIV_IDS = ["spain", "china", "japan", "korea", "arabia", "ottomans", "byzantium", "sparta", "egypt"];
+const CIV_IDS = ["spain", "china", "japan", "korea", "arabia", "ottomans", "byzantium", "sparta", "egypt", "scotland"];
 const CIV_TRIES = 5, CIV_WIN = 10, CIV_LOSS = 2, CIV_FIGHT_MS = 8 * 60000;
 function civOf(week) {
   let e = db.events[week];

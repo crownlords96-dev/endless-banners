@@ -13988,9 +13988,9 @@ func _ui_try(args: PackedStringArray) -> void:
 				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
 			if which == "civ":
 				var rows := []
-				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90]
-				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt"]
-				for i in 9:
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90, 60]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt", "scotland"]
+				for i in 10:
 					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
 				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
 					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}
