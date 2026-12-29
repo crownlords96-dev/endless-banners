@@ -3130,9 +3130,9 @@ func v_stickers() -> void:
 			cv.mark = str(at + 1)
 		if have.has(k):
 			cv.tapped.connect(_sticker_put.bind(k))
-		elif B3D_SCRIPT.EMOJI_LEVEL.has(k):
+		elif B3D_SCRIPT.sticker_level(k) > 0:
 			# opens with the player's level: dark, with the level on it
-			var need := int(B3D_SCRIPT.EMOJI_LEVEL[k])
+			var need := B3D_SCRIPT.sticker_level(k)
 			cv.lock = "LV %d" % need
 			cv.tapped.connect(func(): toast("This sticker opens at level %d" % need))
 			by_level += 1
@@ -16165,9 +16165,11 @@ func _lv_unlocks(lv: int) -> Array:
 		out.append(["res://assets/art/moves/jump.png", "Jump", "The Jump button is yours: leap over blows and strike from the air."])
 	if lv == Data.SECOND_LVL:
 		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
-	for k in B3D_SCRIPT.EMOJI_LEVEL:
-		if int(B3D_SCRIPT.EMOJI_LEVEL[k]) == lv and not Data.S.get("stickers_own", []).has(k):
-			out.append(["sticker:" + String(k), "New Arena sticker", "Put it on your sticker button: Settings > Edit stickers."])
+	var fresh: Array = B3D_SCRIPT.sticker_keys().filter(func(k): return B3D_SCRIPT.sticker_level(k) == lv and not Data.S.get("stickers_own", []).has(k))
+	if not fresh.is_empty():
+		# one row however many commanders have a sticker at this level
+		out.append(["sticker:" + ",".join(fresh.slice(0, 4)), "New Arena sticker" if fresh.size() == 1 else "%d new Arena stickers" % fresh.size(),
+			"Choose your four in Settings > Edit stickers."])
 	return out
 
 const PL := "levelup"
@@ -16260,10 +16262,11 @@ func v_levelup(lv: int, gained: int) -> void:
 		h.add_theme_constant_override("separation", 10)
 		var ip := String(rw[0])
 		if ip.begins_with("sticker:"):
-			var sk: StickerView = StickerView.new().setup(ip.trim_prefix("sticker:"), 60.0)
-			sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			sk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(sk)
+			for sn in ip.trim_prefix("sticker:").split(","):
+				var sk: StickerView = StickerView.new().setup(sn, 60.0)
+				sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				sk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				h.add_child(sk)
 		elif ip != "" and ResourceLoader.exists(ip):
 			var ic := img(ip, 44)
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR

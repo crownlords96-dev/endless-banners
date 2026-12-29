@@ -3,6 +3,7 @@
 One folder per new character, named by its game id. It holds everything the character needs until
 its art and 3D model arrive. The game itself does not load this folder (`.gdignore`).
 
+- Stickers of the other commanders: `STICKER_PROMPTS.md`. They open with the player's level (all but Saladin's).
 - `character.json`: name, civilization, class, look, weapon, skills, move and sticker plan.
 - `GEMINI_PROMPTS.md`: the picture prompts, in order, with the file name of each picture.
 
