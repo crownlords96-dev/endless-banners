@@ -47,6 +47,53 @@ const V := {
 			}
 		}
 	},
+	"foe_baybars": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "They called your army unbeatable. So was the last one."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I was sold for a few coins. Now I guard an empire."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Run, if you like. The trap is already closed."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "Feel the weight of Cairo!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Break against the Mamluks!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "The earth of Ain Jalut!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "No ring holds me!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Down come your walls!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "Hear the panther!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Close the trap!"
+			}
+		}
+	},
 	"foe_osman": {
 		"chance": 40,
 		"cd": 5,
