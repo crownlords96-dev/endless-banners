@@ -3960,6 +3960,16 @@ const T := {
 			15.6
 		]
 	},
+	"foe_baybars": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "armored",
+			"n": "Baybars",
+			"role": "hero",
+			"story": "Sold as a boy in the market of Damascus, he rose to command the Mamluks, broke the army no one had stopped at Ain Jalut and took the crown of Cairo.",
+			"t": "Panther of Ain Jalut"
+		}
+	},
 	"foe_caesar": {
 		"_game": {
 			"civ": "byzantium",

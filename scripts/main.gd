@@ -3308,7 +3308,7 @@ func v_stickers() -> void:
 			cv.tapped.connect(func(): toast("This sticker opens at level %d" % need))
 			by_level += 1
 		else:
-			# an event sticker not won yet: shown dark, cannot be placed
+			# an event or Battle Pass sticker not won yet: shown dark, cannot be placed
 			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
 			locked += 1
 		all.add_child(cv)
@@ -3317,7 +3317,7 @@ func v_stickers() -> void:
 	if by_level > 0:
 		how.append("Stickers with a level open when you reach it.")
 	if locked > 0:
-		how.append("The other dark ones are won in the weekend events." if by_level > 0 else "Dark stickers are won in the weekend events.")
+		how.append("The other dark ones are won in the weekend events or the Battle Pass." if by_level > 0 else "Dark stickers are won in the weekend events or the Battle Pass.")
 	if not how.is_empty():
 		add(lbl(" ".join(how), 13, DIM))
 	var rd := row()
