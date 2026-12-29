@@ -182,7 +182,7 @@ static func shard_cmdr() -> String:
 	var all: Array = []
 	var own: Array = []
 	if c != null and c.has_method("ids"):
-		all = c.call("ids")
+		all = (c.call("ids") as Array).filter(func(i): return not BattlePass.only(String(i)) or bool(c.call("owned", i)))
 		if c.has_method("owned"):
 			own = all.filter(func(i): return bool(c.call("owned", i)))
 	var cur := String(Data.S.get("cmdr", ""))

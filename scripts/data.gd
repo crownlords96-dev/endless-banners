@@ -1225,6 +1225,9 @@ func commanders(civ_id: String, all_of_them := false) -> Array:
 			# a wheel-only commander is not offered until the player has won him
 			if not all_of_them and WHEEL_ONLY_ON and String(id) in WHEEL_ONLY and not Cmdrs.owned(String(id)):
 				continue
+			# a Battle Pass commander shows only to players who own him
+			if not all_of_them and BattlePass.only(String(id)) and not Cmdrs.owned(String(id)):
+				continue
 			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
 	for k in ORDER:
 		out.append({"id": "", "cls": k, "n": String(CL[k]["n"])})
