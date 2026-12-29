@@ -413,6 +413,65 @@ static func _show(into: Node3D, at: Vector3, mesh: Mesh, mat: Material) -> MeshI
 	mi.global_position = at
 	return mi
 
+## A solid starburst at the place a blow lands: a few wide jagged shards open first, then
+## thin three-sided spikes shoot out every way and thin away, around a white core. Built
+## after studying Effekseer's "hit" sample, as real meshes in our own colours.
+static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+	var root := Node3D.new()
+	into.add_child(root)
+	root.global_position = at
+	var spike := CylinderMesh.new()
+	spike.top_radius = 0.0
+	spike.bottom_radius = 0.5
+	spike.height = 1.0
+	spike.radial_segments = 3
+	spike.rings = 1
+	spike.cap_top = false
+	var hot := _glow(col.lerp(Color.WHITE, 0.72), false)
+	var deep := _glow(col, false)
+	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var n := 15 + int(5.0 * big)
+	for i in n + 4:
+		var wide := i >= n
+		var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+		if v.length() < 0.05:
+			v = Vector3.UP
+		v = (v.normalized() + way * (0.25 if wide else 0.45)).normalized()
+		var arm := Node3D.new()
+		root.add_child(arm)
+		arm.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
+		arm.rotate_object_local(Vector3.UP, randf() * TAU)
+		var mi := MeshInstance3D.new()
+		mi.mesh = spike
+		mi.material_override = deep if wide or i % 3 == 0 else hot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = 0.5
+		arm.add_child(mi)
+		var far := (randf_range(0.5, 0.8) if wide else randf_range(0.9, 1.7)) * big
+		var fat := (randf_range(0.28, 0.4) if wide else randf_range(0.05, 0.1)) * big
+		var flat := 0.25 if wide else 1.0
+		arm.scale = Vector3(fat, far * 0.2, fat * flat)
+		var tw := arm.create_tween()
+		tw.tween_property(arm, "scale", Vector3(fat, far, fat * flat), 0.05 if wide else 0.07).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(arm, "scale", Vector3(0.001, far * (1.0 if wide else 1.3), 0.001), 0.07 if wide else randf_range(0.1, 0.16))
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 6
+	ball.rings = 3
+	var core := MeshInstance3D.new()
+	core.mesh = ball
+	core.material_override = _glow(Color(1, 1, 1), false)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core)
+	core.scale = Vector3.ONE * 0.12 * big
+	var tc := core.create_tween()
+	tc.tween_property(core, "scale", Vector3.ONE * 0.42 * big, 0.05)
+	tc.tween_property(core, "scale", Vector3.ONE * 0.001, 0.1)
+	var te := root.create_tween()
+	te.tween_interval(0.32)
+	te.tween_callback(root.queue_free)
+
 ## A quick light that lights the sand and the fighters, then dies.
 static func flash(into: Node3D, at: Vector3, col: Color, power := 5.0, t := 0.35) -> void:
 	var l := OmniLight3D.new()

@@ -954,6 +954,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
+		Bits3D.star(world, _blow_at(from, victim, zone, 0.42), -dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.0 if big else 0.7)
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -2840,6 +2841,25 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: the solid hit star (Bits3D.star) on the opponent's chest, at game speed then slowed.
+func demo_star() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 1.2)
+	foe.holder.position = Vector3(0, 0, -1.0)
+	dev_cam = Vector3(4.2, 1.9, 0.6)
+	dev_look = Vector3(0, 1.3, -0.6)
+	var at := foe.holder.global_position + Vector3(0, 1.35, 0.35)
+	for slow in [1.0, 0.25]:
+		Engine.time_scale = slow
+		for c in [Color(1.0, 0.72, 0.35), Color(0.35, 0.9, 1.0), Color(1.0, 0.3, 0.25)]:
+			await get_tree().create_timer(0.6 * slow).timeout
+			Bits3D.star(world, at, Vector3(0, 0.2, 1), c, 1.0)
+	Engine.time_scale = 1.0
+	await get_tree().create_timer(0.6).timeout
 	get_tree().quit()
 
 ## Dev: the Vanish dash (Dash3D) three times in a row, from behind his shoulder, then from
