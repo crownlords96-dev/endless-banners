@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Battle Pass art: cuts the pieces out of Yahya's Gemini page (2576x1449).
 python3 tools/pass_art.py SRC_DIR assets/art/pass      (needs opencv-python-headless)
-SRC_DIR holds pass_mockup_A2_prizes.jpg and button_fx_sheet.jpg.
+SRC_DIR holds pass_mockup_A2_prizes.jpg, baybars_card.jpg and button_fx_sheet.jpg.
 Words, numbers and prize pictures are painted out, the game writes its own."""
 import os, sys
 import cv2
@@ -116,8 +116,11 @@ c2 = cards[2][ck[1]:ck[3], ck[0]:ck[2]]
 g = c2[..., 1] - np.maximum(c2[..., 2], c2[..., 0])
 al = cv2.dilate(np.clip((g - 8) / 25, 0, 1), np.ones((5, 5))) * 255
 save("check.png", c2, cv2.GaussianBlur(al, (0, 0), 0.8))
-# Baybars in his little frame
+# Baybars in his little frame; the face is the one of his character card
 p = cards[1][46:174, 66:196]
+f = cv2.imread(os.path.join(SRC, "baybars_card.jpg"))[500:1000, 517:1017].astype(np.float32)
+p[:40, :40] = p[:40, :-41:-1]   # the PASS label lay over this corner
+p[9:118, 9:121] = cv2.resize(f, (112, 112), interpolation=cv2.INTER_AREA)[:109]
 save("hero_1.png", p, poly(p.shape, [(8, 1), (122, 1), (129, 8), (129, 119), (122, 126), (8, 126), (1, 119), (1, 8)]))
 
 # ---- buttons, ribbons, tabs
