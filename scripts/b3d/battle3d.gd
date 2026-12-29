@@ -2385,20 +2385,30 @@ var emote_id := [-1, -1]
 var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
 
 ## Every sticker the game has, as "set/name".
-## `own` (the player's won stickers) leaves out event stickers he has not won;
+## `own` (the player's won stickers) leaves out event and level stickers he has not got;
 ## without it every sticker is listed.
 static func sticker_keys(own = null) -> Array:
 	var out := []
 	for k in EMOJI:
 		for nm in EMOJI[k]:
 			var key := "%s/%s" % [k, nm]
-			if own is Array and EMOJI_EVENT.has(key) and not (own as Array).has(key):
+			if own is Array and (EMOJI_EVENT.has(key) or EMOJI_LEVEL.has(key)) and not (own as Array).has(key):
 				continue
 			out.append(key)
 	return out
 
-## Stickers that only weekend events give (Yahya, Dec 25); the rest belong to everyone.
+## Stickers that only weekend events give (Yahya, Dec 25).
 const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
+## Stickers the player's level gives, from level 5 on (Yahya, Dec 29). Every level here is
+## one of main.LV_MILESTONES, so the level page shows the new sticker. The rest belong to everyone.
+const EMOJI_LEVEL := {
+	"thutmose_iii/laugh": 5, "thutmose_iii/thumbs": 10, "thutmose_iii/cool": 15,
+	"thutmose_iii/love": 20, "thutmose_iii/cry": 25, "thutmose_iii/angry": 30,
+}
+
+## The level stickers a player of this level has.
+static func level_stickers(lvl: int) -> Array:
+	return EMOJI_LEVEL.keys().filter(func(k): return lvl >= int(EMOJI_LEVEL[k]))
 
 ## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
 static func clean_stickers(want, own = null) -> Array:
