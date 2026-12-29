@@ -77,6 +77,43 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0],
 			"string": {"a": [0.0033, 0.3438, -0.0966], "b": [0.0048, -0.3511, -0.0896], "hand": "RightHand", "grab": [-0.113, 0.123, -0.252], "from": 0.44, "pull": [0.02, 0.28, -0.02]}}},
 		"anims": {"strike": {"hit": 0.58}}},
+	# Dec 30: four more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
+	# Their hands are closed by tools/b3d_grip.py and tools/b3d_fit_all.py gives the numbers
+	# under "attach". Effect colours come from each one's own armour and weapon.
+	"robert_bruce": {"id": "robert_bruce", "name": "Robert the Bruce", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/robert_bruce.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.86, 0.13, 0.1], "dark": [0.2, 0.02, 0.02], "third": [1.0, 0.75, 0.2]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/robert_bruce_axe.glb", "raw": true, "size": 1.1, "pos": [-0.1497, 0.2929, 0.1376], "rot": [-23.5, -143.9, -63.9]},
+			"shield": {"file": "res://assets/3d/chars/robert_bruce_shield.glb", "raw": true, "size": 1.05, "pos": [-0.096, 0.1541, 0.0235], "rot": [0, -76.2, -90.1]}}},
+	"thutmose_iii": {"id": "thutmose_iii", "name": "Thutmose III", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/thutmose_iii.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.1, 0.68, 0.7], "dark": [0.02, 0.1, 0.25], "third": [1.0, 0.74, 0.28]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/thutmose_iii_khopesh.glb", "raw": true, "size": 1.1, "pos": [-0.1923, 0.2221, 0.2211], "rot": [-25.0, -131.7, -80.7]},
+			"shield": {"file": "res://assets/3d/chars/thutmose_iii_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1181, 0.1474, 0.019], "rot": [0, -80.9, -90.1]}}},
+	"eulji_mundeok": {"id": "eulji_mundeok", "name": "Eulji Mundeok", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/eulji_mundeok.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
+			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
+	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
+	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/kusunoki.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0217, 0.1931, 0.0201], "rot": [3.5, -70.6, 21.8],
+			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.076, 0.01, 0.212]}}},
+		"anims": {"strike": {"hit": 0.58}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
