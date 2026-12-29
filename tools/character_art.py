@@ -14,6 +14,7 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy import ndimage
 
 ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 CELL, COLS, FRAMES = 144, 6, 30
@@ -37,6 +38,26 @@ def key_green(im, lo=40.0, hi=120.0):
 	al = 1.0 - np.clip((g - top - lo) / (hi - lo), 0, 1)
 	g = np.minimum(g, top + 8)
 	return Image.fromarray(np.dstack([r, g, b, al * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def solid_inside(keyed, im):
+	"""A purple flower on a crest looks like the magenta: only what reaches the edge of the picture is background."""
+	a = np.array(keyed)
+	lab, _ = ndimage.label(a[..., 3] < 250)
+	edge = np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])
+	inside = ~np.isin(lab, edge[edge > 0])
+	core = ndimage.binary_erosion(inside, iterations=3)
+	a[core, :3] = np.asarray(im.convert("RGB"))[core]
+	a[inside, 3] = 255
+	return Image.fromarray(a, "RGBA")
+
+
+def icon_ground(side):
+	"""The dark blue and red ground of the other icons, for icons that come without one."""
+	y, x = np.mgrid[0:side, 0:side] / side - 0.5
+	d = np.clip(np.hypot(x, y - 0.12) * 1.5, 0, 1)[..., None]
+	c = np.array([112, 34, 38]) * (1 - d) + np.array([26, 34, 54]) * d
+	return Image.fromarray(c.astype(np.uint8), "RGB").convert("RGBA")
 
 
 def box(im, n=3):
@@ -115,7 +136,8 @@ def main(src, who, civ):
 	if im := pic("crest_%s_sheet" % civ):
 		w = im.width // 2
 		for half, suf, h in ((0, "", 220), (1, "_on", 220)):
-			c = key_magenta(im.crop((half * w, 0, (half + 1) * w, im.height)))
+			c = im.crop((half * w, 0, (half + 1) * w, im.height))
+			c = solid_inside(key_magenta(c), c)
 			c = c.crop(box(c))
 			save(small(c, round(c.width * h / c.height), h), "art/civs/crest_%s%s.png" % (civ, suf), optimize=True)
 	if im := pic("city_%s" % civ):
@@ -151,14 +173,24 @@ def main(src, who, civ):
 		p = p.crop(box(p))
 		save(small(p, round(p.width * 220 / p.height), 220), "art/tavern/head_%s.png" % short, optimize=True)
 	if im := pic("11_skill_icons"):
-		a = np.asarray(key_green(im))[..., 3] > 120
-		cols = a.sum(0) > im.height * 0.1
-		edge = np.flatnonzero(np.diff(np.r_[0, cols.astype(int), 0]))
-		runs = [(x0, x1) for x0, x1 in zip(edge[::2], edge[1::2]) if x1 - x0 > im.width * 0.08]
-		assert len(runs) == 4, runs
-		for n, (x0, x1) in enumerate(runs):
-			ys = np.where(a[:, x0:x1].sum(1) > (x1 - x0) * 0.5)[0]
-			c = im.crop((x0 + 4, int(ys.min()) + 4, x1 - 4, int(ys.max()) - 3)).convert("RGBA").resize((128, 128), Image.LANCZOS)
+		p = key_green(im)
+		a = np.asarray(p)[..., 3] > 120
+		# the four quarters of the sheet hold one icon each
+		q = im.width // 4
+		boxes = []
+		for n in range(4):
+			x0, y0, x1, y1 = box(p.crop((n * q, 0, (n + 1) * q, im.height)), 12)
+			boxes.append((x0 + n * q, y0, x1 + n * q, y1))
+		side = max(max(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes)
+		for n, (x0, y0, x1, y1) in enumerate(boxes):
+			if a[y0:y1, x0:x1].mean() > 0.97:
+				c = im.crop((x0 + 4, y0 + 4, x1 - 4, y1 - 4)).convert("RGBA")
+			else:
+				# drawn on the bare green: put it on a dark ground like the others
+				x, y = (x0 + x1 - side) // 2, (y0 + y1 - side) // 2
+				c = icon_ground(side)
+				c.alpha_composite(p.crop((x, y, x + side, y + side)))
+			c = c.resize((128, 128), Image.LANCZOS)
 			disc = Image.new("L", (512, 512))
 			ImageDraw.Draw(disc).ellipse((2, 2, 509, 509), fill=255)
 			c.putalpha(disc.resize((128, 128), Image.LANCZOS))

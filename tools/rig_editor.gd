@@ -1341,7 +1341,7 @@ func _move_pivot(d: Vector2) -> void:
 const CIVS_FALLBACK := [{"id": "spain", "n": "Spain"}, {"id": "china", "n": "China"}, {"id": "japan", "n": "Japan"},
 	{"id": "korea", "n": "Korea"}, {"id": "arabia", "n": "Arabia"}, {"id": "ottomans", "n": "Ottomans"},
 	{"id": "byzantium", "n": "Byzantium"}, {"id": "sparta", "n": "Sparta"},
-	{"id": "egypt", "n": "Egypt"}]
+	{"id": "egypt", "n": "Egypt"}, {"id": "scotland", "n": "Scotland"}]
 
 
 static func civs() -> Array:

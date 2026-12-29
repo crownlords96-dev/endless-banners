@@ -78,6 +78,57 @@ const V := {
 			}
 		}
 	},
+	"foe_robert_bruce": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Scotland is not yours to take."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I have fallen before. I always rise."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "One blow of this axe is enough."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The loch rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, lion!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Feel the highland storm!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Thunder over the glen!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Break their line!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split them like de Bohun!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the crown of Scone!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Bannockburn!"
+			}
+		}
+	},
 	"foe_thutmose_iii": {
 		"chance": 40,
 		"cd": 10,
