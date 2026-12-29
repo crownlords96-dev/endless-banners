@@ -12,6 +12,9 @@ class_name KeyPose
 ## Bends are radians around the bone's own X, Y, Z (Mixamo names without the prefix):
 ## UpLeg +X lifts the knee forward, Leg -X folds the shin, Spine +X leans forward.
 
+## Which way "ahead" is along the fighter's z (he looks down -z).
+const FWD := -1.0
+
 ## Sample move: a front kick with the right leg, written as six key poses.
 const KICK := [
 	{"t": 0.0},
@@ -30,6 +33,79 @@ const KICK := [
 	{"t": 0.74, "bend": {
 		"RightUpLeg": Vector3(0.7, 0, 0), "RightLeg": Vector3(-1.3, 0, 0), "Spine": Vector3(0.0, 0, 0)}},
 	{"t": 0.95},
+]
+
+## A paired finisher studied from a reference clip: shield bash to the head, the sword
+## comes up, then chops down on the kneeling opponent. Two clips, one for each fighter.
+## "aim" points a bone along a direction in the fighter's own space (x his right, y up,
+## z ahead of him); it is used for arms, where bends are hard to guess.
+const FINISH_A := [
+	{"t": 0.0},
+	{"t": 0.28, "hips": Vector3(0, -0.08, -0.08), "bend": {
+		"Spine": Vector3(0.1, 0.5, 0), "LeftUpLeg": Vector3(0.2, 0, 0), "LeftLeg": Vector3(-0.4, 0, 0),
+		"RightUpLeg": Vector3(0.15, 0, 0), "RightLeg": Vector3(-0.4, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.2, -0.4), "LeftForeArm": Vector3(-0.3, 0.3, 0.6),
+			"RightArm": Vector3(0.6, -0.6, -0.3), "RightForeArm": Vector3(0.5, -0.6, 0.3)}},
+	{"t": 0.5, "hips": Vector3(0, -0.1, 0.3), "bend": {
+		"Spine": Vector3(0.3, -0.45, 0), "LeftUpLeg": Vector3(0.75, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
+		"RightUpLeg": Vector3(-0.45, 0, 0), "RightLeg": Vector3(-0.25, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.15, 0.45, 0.9), "LeftForeArm": Vector3(0.25, 0.5, 0.8),
+			"RightArm": Vector3(0.6, -0.5, -0.5), "RightForeArm": Vector3(0.6, -0.7, 0.0)}},
+	{"t": 0.8, "hips": Vector3(0, -0.1, 0.3), "bend": {
+		"Spine": Vector3(0.25, -0.4, 0), "LeftUpLeg": Vector3(0.75, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
+		"RightUpLeg": Vector3(-0.45, 0, 0), "RightLeg": Vector3(-0.25, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.2, 0.4, 0.9), "LeftForeArm": Vector3(0.2, 0.45, 0.85),
+			"RightArm": Vector3(0.6, -0.4, -0.5), "RightForeArm": Vector3(0.6, -0.5, 0.2)}},
+	{"t": 1.2, "hips": Vector3(0, 0.02, 0.25), "bend": {
+		"Spine": Vector3(-0.3, 0.3, 0), "LeftUpLeg": Vector3(0.5, 0, 0), "LeftLeg": Vector3(-0.4, 0, 0),
+		"RightUpLeg": Vector3(-0.35, 0, 0), "RightLeg": Vector3(-0.2, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.85, 0.1, 0.4), "LeftForeArm": Vector3(-0.5, 0.2, 0.8),
+			"RightArm": Vector3(0.3, 0.95, -0.15), "RightForeArm": Vector3(0.05, 0.85, -0.5)}},
+	{"t": 1.42, "hips": Vector3(0, -0.2, 0.35), "bend": {
+		"Spine": Vector3(0.6, -0.25, 0), "LeftUpLeg": Vector3(0.95, 0, 0), "LeftLeg": Vector3(-1.0, 0, 0),
+		"RightUpLeg": Vector3(-0.4, 0, 0), "RightLeg": Vector3(-0.5, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.2, 0.2), "LeftForeArm": Vector3(-0.5, 0.0, 0.8),
+			"RightArm": Vector3(0.15, -0.35, 0.92), "RightForeArm": Vector3(-0.05, -0.6, 0.8)}},
+	{"t": 1.9, "hips": Vector3(0, -0.2, 0.35), "bend": {
+		"Spine": Vector3(0.55, -0.25, 0), "LeftUpLeg": Vector3(0.95, 0, 0), "LeftLeg": Vector3(-1.0, 0, 0),
+		"RightUpLeg": Vector3(-0.4, 0, 0), "RightLeg": Vector3(-0.5, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.2, 0.2), "LeftForeArm": Vector3(-0.5, 0.0, 0.8),
+			"RightArm": Vector3(0.15, -0.4, 0.9), "RightForeArm": Vector3(-0.05, -0.65, 0.75)}},
+	{"t": 2.5, "hips": Vector3(0, 0, 0.1), "bend": {"Spine": Vector3(0.1, 0, 0)},
+		"aim": {"RightArm": Vector3(0.5, -0.8, 0.1), "RightForeArm": Vector3(0.3, -0.8, 0.5)}},
+	{"t": 3.0},
+]
+const FINISH_V := [
+	{"t": 0.0},
+	{"t": 0.3, "bend": {"Spine": Vector3(0.1, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.3, 0.1, 0.9), "LeftForeArm": Vector3(0.4, 0.6, 0.6)}},
+	{"t": 0.5, "bend": {"Spine": Vector3(0.1, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.3, 0.1, 0.9), "LeftForeArm": Vector3(0.4, 0.6, 0.6)}},
+	{"t": 0.68, "hips": Vector3(0, -0.05, -0.2), "bend": {
+		"Spine": Vector3(-0.45, 0, 0), "Head": Vector3(-0.5, 0, 0),
+		"LeftUpLeg": Vector3(0.3, 0, 0), "LeftLeg": Vector3(-0.5, 0, 0), "RightUpLeg": Vector3(0.3, 0, 0), "RightLeg": Vector3(-0.5, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.1, 0.5), "LeftForeArm": Vector3(-0.3, 0.3, 0.8),
+			"RightArm": Vector3(0.8, -0.3, -0.3), "RightForeArm": Vector3(0.7, -0.6, 0.0)}},
+	{"t": 1.1, "hips": Vector3(0, -0.46, -0.25), "bend": {
+		"Spine": Vector3(0.45, 0, 0), "Head": Vector3(0.4, 0, 0),
+		"LeftUpLeg": Vector3(0.25, 0, 0), "LeftLeg": Vector3(-1.75, 0, 0), "RightUpLeg": Vector3(0.25, 0, 0), "RightLeg": Vector3(-1.75, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.4, -0.5, 0.7), "LeftForeArm": Vector3(0.2, 0.1, 0.9),
+			"RightArm": Vector3(0.5, -0.85, 0.0), "RightForeArm": Vector3(0.3, -0.9, 0.2)}},
+	{"t": 1.45, "hips": Vector3(0, -0.48, -0.25), "bend": {
+		"Spine": Vector3(0.55, 0, 0), "Head": Vector3(0.5, 0, 0),
+		"LeftUpLeg": Vector3(0.25, 0, 0), "LeftLeg": Vector3(-1.75, 0, 0), "RightUpLeg": Vector3(0.25, 0, 0), "RightLeg": Vector3(-1.75, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.4, -0.5, 0.7), "LeftForeArm": Vector3(0.2, 0.1, 0.9),
+			"RightArm": Vector3(0.5, -0.85, 0.0), "RightForeArm": Vector3(0.3, -0.9, 0.2)}},
+	{"t": 1.85, "hips": Vector3(0, -0.72, -0.1), "bend": {
+		"Hips": Vector3(1.4, 0, 0), "Spine": Vector3(0.1, 0, 0), "Head": Vector3(-0.2, 0.6, 0),
+		"LeftUpLeg": Vector3(0.0, 0, 0), "LeftLeg": Vector3(-0.15, 0, 0), "RightUpLeg": Vector3(0.0, 0, 0), "RightLeg": Vector3(-0.1, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.1, 0.6), "LeftForeArm": Vector3(-0.2, -0.1, 1.0),
+			"RightArm": Vector3(0.8, -0.1, 0.5), "RightForeArm": Vector3(0.3, -0.1, 1.0)}},
+	{"t": 3.0, "hips": Vector3(0, -0.72, -0.1), "bend": {
+		"Hips": Vector3(1.4, 0, 0), "Spine": Vector3(0.1, 0, 0), "Head": Vector3(-0.2, 0.6, 0),
+		"LeftUpLeg": Vector3(0.0, 0, 0), "LeftLeg": Vector3(-0.15, 0, 0), "RightUpLeg": Vector3(0.0, 0, 0), "RightLeg": Vector3(-0.1, 0, 0)},
+		"aim": {"LeftArm": Vector3(-0.8, -0.1, 0.6), "LeftForeArm": Vector3(-0.2, -0.1, 1.0),
+			"RightArm": Vector3(0.8, -0.1, 0.5), "RightForeArm": Vector3(0.3, -0.1, 1.0)}},
 ]
 
 ## Bakes `keys` into a clip called `nm` in the fighter's AnimationPlayer. Returns false when
@@ -74,9 +150,21 @@ static func bake(holder: Node3D, nm: String, keys: Array, base := "idle") -> boo
 			out.scale_track_insert_key(nt, 0.0, src.scale_track_interpolate(t, 0.0))
 	# bones named in any key get a key at EVERY key time (no bend = the base pose)
 	var used := {}
+	var aimed := {}
 	for k in keys:
 		for b in k.get("bend", {}):
 			used[b] = true
+		for b in k.get("aim", {}):
+			used[b] = true
+			aimed[b] = true
+	# bone numbers, for aiming
+	var idx := {}
+	for i in skel.get_bone_count():
+		idx[_short(skel.get_bone_name(i))] = i
+	var held := []
+	for i in skel.get_bone_count():
+		held.append(skel.get_bone_pose_rotation(i))
+	var to_skel := (holder.global_transform.affine_inverse() * skel.global_transform).basis.orthonormalized().inverse()
 	var unit := 1.0
 	if hip_track >= 0:
 		# the hips track is in the model's own units (Mixamo bodies are often 100 to a metre)
@@ -84,15 +172,43 @@ static func bake(holder: Node3D, nm: String, keys: Array, base := "idle") -> boo
 	for k in keys:
 		var at := float(k.get("t", 0.0))
 		var bend: Dictionary = k.get("bend", {})
+		var aim: Dictionary = k.get("aim", {})
+		var pose := {}
 		for b in used:
 			if not rot_of.has(b):
 				continue
 			var e: Vector3 = bend.get(b, Vector3.ZERO)
-			var q2: Quaternion = base_rot[b] * Quaternion.from_euler(e)
-			out.rotation_track_insert_key(rot_of[b], at, q2)
+			pose[b] = base_rot[b] * Quaternion.from_euler(e)
+		if not aimed.is_empty():
+			# stand the skeleton in this key's pose, then turn the aimed bones (parents first)
+			for b in base_rot:
+				if idx.has(b):
+					skel.set_bone_pose_rotation(idx[b], pose.get(b, base_rot[b]))
+			for i in skel.get_bone_count():
+				var b := _short(skel.get_bone_name(i))
+				if not aim.has(b) or not pose.has(b):
+					continue
+				var kids := skel.get_bone_children(i)
+				if kids.is_empty():
+					continue
+				var want: Vector3 = to_skel * Vector3(aim[b].x, aim[b].y, aim[b].z * FWD)
+				var g := skel.get_bone_global_pose(i)
+				var now := (skel.get_bone_global_pose(kids[0]).origin - g.origin).normalized()
+				if now.length() < 0.5 or want.length() < 0.01:
+					continue
+				var turned := Basis(Quaternion(now, want.normalized())) * g.basis.orthonormalized()
+				var par := skel.get_bone_parent(i)
+				var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis.IDENTITY
+				var q := (pb.inverse() * turned).get_rotation_quaternion()
+				skel.set_bone_pose_rotation(i, q)
+				pose[b] = q
+		for b in pose:
+			out.rotation_track_insert_key(rot_of[b], at, pose[b])
 		if hip_track >= 0:
 			var off: Vector3 = k.get("hips", Vector3.ZERO)
-			out.position_track_insert_key(hip_track, at, hip_base + off * unit)
+			out.position_track_insert_key(hip_track, at, hip_base + (to_skel * Vector3(off.x, off.y, off.z * FWD)) * unit)
+	for i in skel.get_bone_count():
+		skel.set_bone_pose_rotation(i, held[i])
 	var lib_name := ""
 	for ln in anim.get_animation_library_list():
 		if anim.get_animation_library(ln).has_animation(src_name):

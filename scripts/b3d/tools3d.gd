@@ -44,6 +44,8 @@ func _ready() -> void:
 			bt.demo_lock.call_deferred("shot" in args)
 		elif "movefxtest" in args:
 			bt.demo_movefx.call_deferred()
+		elif "fintest" in args:
+			bt.demo_finish.call_deferred()
 		elif "posetest" in args:
 			bt.demo_pose.call_deferred()
 		elif "fxset" in args:

@@ -2993,6 +2993,41 @@ func demo_pose() -> void:
 			hero.state = "free"
 			hero.cur = ""
 			hero.play("idle")
+## Dev: the paired finisher from key poses (shield bash, raised sword, chop on the kneeling
+## opponent), at game speed then slowed.
+func demo_finish() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 0)
+	hero.holder.rotation = Vector3.ZERO
+	foe.holder.position = Vector3(0, 0, -1.55)
+	foe.holder.rotation = Vector3(0, PI, 0)
+	dev_cam = Vector3(3.3, 1.35, 0.5)
+	dev_look = Vector3(0, 0.85, -0.9)
+	var ok := KeyPose.bake(hero.holder, "fin_a", KeyPose.FINISH_A) and KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
+	print("FINISH baked ", ok)
+	if not ok:
+		return
+	for sp in [1.0, 0.4]:
+		await get_tree().create_timer(0.6).timeout
+		for w in [hero, foe]:
+			w.state = "cast"
+			w.busy = 20.0
+			w.anim.speed_scale = sp
+		hero.anim.play("fin_a", 0.12)
+		foe.anim.play("fin_v", 0.12)
+		await get_tree().create_timer(0.5 / sp).timeout
+		shake = maxf(shake, 0.25)
+
+		await get_tree().create_timer(0.92 / sp).timeout
+		var at: Vector3 = foe.holder.global_position + Vector3(0, 1.0, 0.35)
+		Bits3D.star(world, at, Vector3(0, -1, -0.4), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.45, Vector3.ZERO)
+		shake = maxf(shake, 0.5)
+		await get_tree().create_timer(1.9 / sp).timeout
+		for w in [hero, foe]:
+			w.anim.play("idle", 0.3)
+	print("FINISH done")
 ## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to
 ## see the hit star where the blade lands.
 func demo_starhit() -> void:
