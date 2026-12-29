@@ -3207,6 +3207,97 @@ func demo_aimoves() -> void:
 	print("AIMOVES ", seen, " hero life left ", hero.hp, " apart ", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
 	get_tree().quit()
 
+## Dev: `-- --battle3d hero=baybars foe=saladin duelshow [seed=N] [film=<folder>]`: one whole
+## duel, both played by the computer, from the first step to the win move. film= also saves
+## every frame of a second camera that stands still at the side of the arena (f_00001.jpg ...),
+## so with --write-movie the same duel is filmed from behind the commander and from the side.
+func demo_duelshow(sd: int, film := "") -> void:
+	seed(sd)
+	var side: SubViewport = null
+	var scam := Camera3D.new()
+	if film != "":
+		DirAccess.make_dir_recursive_absolute(film)
+		side = SubViewport.new()
+		side.size = Vector2i(1280, 720)
+		side.world_3d = vp.find_world_3d()
+		side.msaa_3d = Viewport.MSAA_2X
+		side.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(side)
+		side.add_child(scam)
+		scam.fov = 47.0
+		scam.position = Vector3(9.4, 2.9, 0.0)
+		scam.look_at(Vector3(0, 0.9, 0.0), Vector3.UP)
+		scam.make_current()
+		var n := [0]
+		RenderingServer.frame_post_draw.connect(func():
+			n[0] += 1
+			side.get_texture().get_image().save_jpg("%s/f_%05d.jpg" % [film, n[0]], 0.92))
+	var mv := {"dash": 99.0, "jump": 99.0, "flip": false, "side": 1.0}
+	var cd := 0.4
+	var block := 0.0
+	var away := 7.0      # until he next springs back and leaps in again
+	var leap := false
+	var wide := 0.0
+	var t := 0.0
+	while over == "" and t < 100.0:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		cd -= dt
+		block -= dt
+		away -= dt
+		wide = maxf(wide, hero.holder.position.length())
+		var to: Vector3 = foe.holder.position - hero.holder.position
+		to.y = 0
+		var dist := to.length()
+		var near: bool = foe.state == "attack" and foe.ev_p < 0.2 and dist < Fighter3D.REACH + 0.4
+		if near and block <= 0.0 and hero.can_act() and randf() < dt * 9.0:
+			block = 0.7
+		if hero.hp < hero.max_hp * 0.45:
+			drink()
+		set_guard(block > 0.0)
+		stick_vec = Vector2.ZERO
+		if hero.guard or _bot_moves(hero, char_id, mv, foe, dt) or not hero.can_act():
+			continue
+		if away < 0.0:
+			away = randf_range(9.0, 13.0)
+			leap = true
+			# back or aside, whichever keeps the duel near the middle of the arena
+			var out := -to.normalized()
+			for a in [1.2, -1.2]:
+				var o2 := (-to.normalized()).rotated(Vector3.UP, a)
+				if (hero.holder.position + o2 * 3.6).length() < (hero.holder.position + out * 3.6).length():
+					out = o2
+			if _dash_go(hero, char_id, out, 3.6) > 0.0:
+				bot_used["dash"] += 1
+			continue
+		if leap and dist > 3.4 and dist < 7.0:
+			leap = false
+			if _jump_go(hero, char_id, to.normalized()):
+				mv["flip"] = true
+				bot_used["jump"] += 1
+				continue
+		var go := to.normalized()
+		if dist <= 2.1:
+			go = go.cross(Vector3.UP) * float(mv["side"]) * 0.45
+			hero.face_to(foe.holder.position, dt, 10.0)
+			if cd <= 0.0:
+				cd = randf_range(0.15, 0.6)
+				if randf() < 0.3:
+					mv["side"] = -float(mv["side"])
+				if hero.energy >= Fighter3D.SKILL_COST and randf() < 0.75:
+					act("m%d" % (randi() % 2))
+				else:
+					act("heavy" if randf() < 0.35 else "strike")
+				continue
+		var loc := go.rotated(Vector3.UP, -yaw)
+		stick_vec = Vector2(loc.x, loc.z)
+	stick_vec = Vector2.ZERO
+	set_guard(false)
+	print("DUELSHOW over=%s t=%.1f life %.0f / %.0f hits=%s blocks=%s moves=%s ults=%s farthest from the middle %.1f" % [over, t, hero.hp, foe.hp, hits, blocks, bot_used, ult_count, wide])
+	await get_tree().create_timer(_end_wait() + 0.6).timeout
+	get_tree().quit()
+
 ## Dev: the second jump coming down beside the opponent: the chop lands.
 func demo_fliphit() -> void:
 	ai_off = true

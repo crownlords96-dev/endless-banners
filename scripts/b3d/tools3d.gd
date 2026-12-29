@@ -58,6 +58,8 @@ func _ready() -> void:
 			bt.demo_flipsafe.call_deferred()
 		elif "aimoves" in args:
 			bt.demo_aimoves.call_deferred()
+		elif "duelshow" in args:
+			bt.demo_duelshow.call_deferred(int(opt.get("seed", "7")), opt.get("film", ""))
 		elif "bowflip" in args:
 			bt.demo_bowflip.call_deferred()
 		elif "dirtest" in args:
