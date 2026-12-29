@@ -44,6 +44,7 @@ var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
 var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
+var blunt_k := -1          # is his weapon blunt? -1 = not looked at yet
 var alt := true            # the next "strike" is the first one
 var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
@@ -175,8 +176,19 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_sword" if nm.begins_with("strike") else "swing_heavy"))
+	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
+
+## A mace, hammer or club in his hand (read off the weapon's file name, or char.json
+## "weapon"): his blows thud where a blade rings.
+func blunt() -> bool:
+	if blunt_k < 0:
+		var d: Dictionary = holder.get_meta("def", {})
+		var at = d.get("attach", {})
+		var w = at.get("weapon", {}) if at is Dictionary else {}
+		var nm := (String(d.get("weapon", "")) + " " + (String(w.get("file", "")).get_file() if w is Dictionary else "")).to_lower()
+		blunt_k = 1 if style != "bow" and (nm.contains("mace") or nm.contains("hammer") or nm.contains("club")) else 0
+	return blunt_k == 1
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
 ## while his feet are off the sand. dir = flat direction to leap in, or zero.
@@ -360,7 +372,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block")
+		Sfx.play("block_mace" if from.blunt() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer

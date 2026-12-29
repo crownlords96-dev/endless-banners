@@ -1026,10 +1026,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
-		if from.style != "bow" and randf() < 0.5:
+		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else ("hit_heavy" if dmg >= 20.0 else "hit_sword")))
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
@@ -1071,7 +1071,9 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7)
 			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
-			if big or kill:
+			if kill and from.blunt():
+				Sfx.play("hit_mace_heavy")
+			elif (big or kill) and not from.blunt():
 				Sfx.play("hit_star")
 			# the fight holds its breath for a moment on a heavy blow
 			if big and not kill and not net and slow_t <= 0.0:
@@ -1286,7 +1288,7 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 		hero_flip = fl
 	Sfx.play("jump_ring")
 	if f.style != "bow":
-		Sfx.play("flip_blade")
+		Sfx.play("swing_mace" if f.blunt() else "flip_blade")
 
 const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
 const FLIP_DMG := 22.0     # a heavy blow's worth
