@@ -2488,6 +2488,7 @@ const EMOTE_T := 2.4
 ## columns. A commander without a set says the four plain faces.
 const EMOJI := {
 	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
+	"baybars": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
@@ -2515,7 +2516,7 @@ static func sticker_keys(own = null) -> Array:
 	for k in EMOJI:
 		for nm in EMOJI[k]:
 			var key := "%s/%s" % [k, nm]
-			if own is Array and (EMOJI_EVENT.has(key) or sticker_level(key) > 0) and not (own as Array).has(key):
+			if own is Array and (EMOJI_EVENT.has(key) or sticker_level(key) != 0) and not (own as Array).has(key):
 				continue
 			out.append(key)
 	return out
@@ -2527,11 +2528,15 @@ const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
 ## level page shows the new stickers.
 const EMOJI_LEVEL := {"laugh": 5, "thumbs": 10, "cool": 15, "love": 20, "cry": 25, "angry": 30}
 const EMOJI_FREE := ["saladin"]
+## The season commander's stickers are a Battle Pass prize (level 50): no player level opens them.
+const EMOJI_PASS := ["baybars"]
 
-## The player level that opens a sticker ("set/name"), 0 = no level needed.
+## The player level that opens a sticker ("set/name"), 0 = no level needed, -1 = no level opens it.
 static func sticker_level(key: String) -> int:
 	if EMOJI_FREE.has(key.get_slice("/", 0)):
 		return 0
+	if EMOJI_PASS.has(key.get_slice("/", 0)):
+		return -1
 	return int(EMOJI_LEVEL.get(key.get_slice("/", 1), 5))
 
 ## The level stickers a player of this level has.
