@@ -821,6 +821,7 @@ func _last_blow() -> void:
 
 func _fx_tick(dt: float) -> void:
 	var real := dt / maxf(Engine.time_scale, 0.01)
+	_blade_tick()
 	flash = maxf(0.0, flash - real * 2.2)
 	if slow_t > 0.0:
 		slow_t -= real
@@ -932,6 +933,40 @@ func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 				break
 	return at
 
+const HIT_STOP := 0.07     # real seconds the fight freezes on a heavy sword blow
+var blade_trk := {}        # Fighter3D -> [where the middle of his weapon was last frame, now]
+
+func _blade_mid(f: Fighter3D) -> Variant:
+	if not f.holder.has_meta("attach_weapon"):
+		return null
+	var pivot: Node3D = f.holder.get_meta("attach_weapon")
+	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh != null:
+			return mi.global_transform * mi.get_aabb().get_center()
+	return null
+
+## Called every frame: remembers where each blade was, so a blow knows which way it came.
+func _blade_tick() -> void:
+	var all: Array = [hero, foe]
+	all.append_array(bot.keys())
+	for f in all:
+		if f == null or not is_instance_valid(f.holder):
+			continue
+		var m = _blade_mid(f)
+		if m == null:
+			continue
+		var was: Array = blade_trk.get(f, [m, m])
+		if (m as Vector3).distance_to(was[1]) > 0.004:
+			blade_trk[f] = [was[1], m]
+
+## The way the attacker's blade is moving right now (downward when nothing is known).
+func _blade_way(f: Fighter3D) -> Vector3:
+	if blade_trk.has(f):
+		var d: Vector3 = blade_trk[f][1] - blade_trk[f][0]
+		if d.length() > 0.004:
+			return d.normalized()
+	return Vector3.DOWN
+
 func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 	var to := from.holder.global_position - victim.holder.global_position
 	to.y = 0
@@ -965,13 +1000,28 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
 		if from.style != "bow":
 			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
+			# a flat star on the guard, in the defender's own colour
+			Bits3D.star(world, _blade_at(from, victim, ""), dir, victim.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
 		if from.style != "bow":
-			# sword blows only, at the height the blade really is when it lands
-			Bits3D.star(world, _blade_at(from, victim, zone), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.0 if big else 0.7)
+			# sword blows only, at the height the blade really is when it lands, thrown the
+			# way the blade was moving: small on a light blow, bigger on a heavy one, biggest
+			# (with a second ring) on the blow that ends it
+			var kill := victim.hp <= 0.0
+			var tc: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
+			var at := _blade_at(from, victim, zone)
+			var sweep := _blade_way(from)
+			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep)
+			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
+			if big or kill:
+				Sfx.play("hit_star")
+			# the fight holds its breath for a moment on a heavy blow
+			if big and not kill and not net and slow_t <= 0.0:
+				slow_t = HIT_STOP
+				Engine.time_scale = 0.05
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -2869,16 +2919,21 @@ func demo_starhit() -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	hero.holder.rotation = Vector3.ZERO
 	foe.holder.position = Vector3(0, 0, -2.0)
-	dev_cam = Vector3(4.6, 1.8, -0.9)
-	dev_look = Vector3(0, 1.25, -1.2)
-	for slow in [1.0, 0.3]:
+	dev_cam = Vector3(3.4, 2.0, 1.9)
+	dev_look = Vector3(0, 1.2, -1.5)
+	for slow in [1.0]:
 		Engine.time_scale = slow
-		for mv in ["strike", "heavy"]:
+		for mv in ["strike", "heavy", "block", "kill"]:
 			while not hero.can_act() or not foe.can_act():
 				ai_cd = 999.0
 				await get_tree().process_frame
-			foe.hp = Fighter3D.MAX_HP
+			if foe.state == "dead":
+				break
+			foe.hp = Fighter3D.MAX_HP if mv != "kill" else 5.0
 			foe.steady = 0.0
+			foe.guard = mv == "block"
+			if mv == "block" or mv == "kill":
+				mv = "heavy"
 			hero.holder.position = Vector3(0, 0, 0.1)
 			foe.holder.position = Vector3(0, 0, -2.0)
 			await get_tree().create_timer(0.3 * slow).timeout

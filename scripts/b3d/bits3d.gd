@@ -443,11 +443,16 @@ static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 ## facing the blow (pale shade), small chunks that fly off and fall, a white core in a
 ## soft halo, and a quick light on the fighters. Built after studying Effekseer's "hit"
 ## sample, as real meshes with our own shader (rim light, glow, noise fade).
-static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+##
+## `sweep` is the way the blade was moving: spikes and chunks are thrown along it. `lay`
+## lays the whole burst in the plane facing the blow (on a shield, when it is blocked).
+## From big 1.3 up (the killing blow) a second, wider ring follows the first.
+static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, sweep := Vector3.ZERO, lay := false) -> void:
 	var root := Node3D.new()
 	into.add_child(root)
 	root.global_position = at
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var slash := sweep.normalized() if sweep.length() > 0.01 else Vector3.ZERO
 	# every layer is a shade of the commander's own colour: hot (nearly white), the
 	# colour itself, deep (darker and richer) and pale (a light tint for the ring)
 	var hot_c := col.lerp(Color.WHITE, 0.5)
@@ -470,7 +475,11 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 		if v.length() < 0.05:
 			v = Vector3.UP
-		v = (v.normalized() + way * (0.25 if wide else 0.45)).normalized()
+		if lay:
+			v -= way * v.dot(way)
+			v = v.normalized() if v.length() > 0.05 else way.cross(Vector3.RIGHT).normalized()
+		else:
+			v = (v.normalized() + way * (0.25 if wide else 0.45) + slash * (0.5 if wide else 0.9)).normalized()
 		var arm := Node3D.new()
 		root.add_child(arm)
 		arm.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
@@ -499,9 +508,19 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	_part(hoop, tm, m_ring)
 	hoop.scale = Vector3(0.15, 0.5, 0.15) * big
 	var tr := hoop.create_tween().set_parallel(true)
-	tr.tween_property(hoop, "scale", Vector3(1.25, 0.18, 1.25) * big, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tr.tween_property(hoop, "scale", Vector3(0.8, 0.14, 0.8) * big, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tr.tween_property(hoop, "position", way * 0.25 * big, 0.24)
 	tr.tween_method(func(x: float) -> void: m_ring.set_shader_parameter("fade", x), 0.0, 1.0, 0.16).set_delay(0.09)
+	if big >= 1.3:
+		var m_ring2 := _hot_mat(acc_c, col, 0.0)
+		var hoop2 := Node3D.new()
+		root.add_child(hoop2)
+		hoop2.quaternion = hoop.quaternion
+		_part(hoop2, tm, m_ring2)
+		hoop2.scale = Vector3(0.15, 0.4, 0.15) * big
+		var t2 := hoop2.create_tween().set_parallel(true)
+		t2.tween_property(hoop2, "scale", Vector3(1.15, 0.1, 1.15) * big, 0.34).set_delay(0.07).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t2.tween_method(func(x: float) -> void: m_ring2.set_shader_parameter("fade", x), 0.0, 1.0, 0.2).set_delay(0.2)
 	# chunks that fly off and fall
 	var bit := CylinderMesh.new()
 	bit.top_radius = 0.0
@@ -514,7 +533,7 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		var sz := randf_range(0.07, 0.14) * big
 		c.scale = Vector3(sz, sz * randf_range(1.0, 1.8), sz)
 		c.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		var v2 := (Vector3(randf_range(-1, 1), randf_range(0.1, 1.2), randf_range(-1, 1)).normalized() + way * 0.7).normalized() * randf_range(2.4, 4.6) * big
+		var v2 := (Vector3(randf_range(-1, 1), randf_range(0.1, 1.2), randf_range(-1, 1)).normalized() + way * 0.7 + slash * 1.1).normalized() * randf_range(2.4, 4.6) * minf(big, 1.2)
 		var spin := Vector3(randf_range(-14, 14), randf_range(-14, 14), randf_range(-14, 14))
 		var r0 := c.rotation
 		var life := randf_range(0.32, 0.46)
@@ -550,6 +569,33 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	var te := root.create_tween()
 	te.tween_interval(0.55)
 	te.tween_callback(root.queue_free)
+
+## A glowing cut left on a body where the blade passed: a thin solid sliver lying along
+## the blade's way, which rides with `body` (the fighter) for a moment, then burns away.
+static func cut(into: Node3D, body: Node3D, at: Vector3, along: Vector3, out: Vector3, col: Color, big := 1.0) -> void:
+	var a := along.normalized() if along.length() > 0.01 else Vector3.DOWN
+	var o := out.normalized() if out.length() > 0.01 else Vector3.BACK
+	a = (a - o * a.dot(o))
+	a = a.normalized() if a.length() > 0.05 else Vector3.UP
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 1.0, 0.04)
+	var m := _hot_mat(col.lerp(Color.WHITE, 0.6), col, 0.0)
+	m.set_shader_parameter("glow", 1.5)
+	var mi := _part(into, bm, m)
+	mi.global_position = at
+	mi.global_basis = Basis(a.cross(o).normalized(), a, o).orthonormalized()
+	var off := at - body.global_position
+	var long := 0.7 * big
+	mi.scale = Vector3(1.0, 0.05, 1.0)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(1.0, long, 1.0), 0.06).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.16)
+	tw.tween_method(func(x: float) -> void: m.set_shader_parameter("fade", x), 0.0, 1.0, 0.22)
+	tw.tween_callback(mi.queue_free)
+	var tf := mi.create_tween()
+	tf.tween_method(func(_x: float) -> void:
+		if is_instance_valid(body):
+			mi.global_position = body.global_position + off, 0.0, 1.0, 0.44)
 
 ## A quick light that lights the sand and the fighters, then dies.
 static func flash(into: Node3D, at: Vector3, col: Color, power := 5.0, t := 0.35) -> void:
