@@ -133,5 +133,17 @@ const LIST := [
 		"n": "Robert the Bruce",
 		"p": "res://assets/portraits/custom/c_robert_bruce.png",
 		"req": {}
+	},
+	{
+		"id": "c_eulji_mundeok",
+		"n": "Eulji Mundeok",
+		"p": "res://assets/portraits/custom/c_eulji_mundeok.png",
+		"req": {}
+	},
+	{
+		"id": "c_kusunoki",
+		"n": "Kusunoki Masashige",
+		"p": "res://assets/portraits/custom/c_kusunoki.png",
+		"req": {}
 	}
 ]

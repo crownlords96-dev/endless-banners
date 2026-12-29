@@ -2617,6 +2617,8 @@ const EMOJI := {
 	"baybars": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"kusunoki": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
