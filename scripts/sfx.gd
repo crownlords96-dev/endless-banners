@@ -95,6 +95,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"quake", "horn", "stun", "death", "roar", "grunt", "heartbeat", "step", "slide",
 	# victory poses: Coin Shower clinks, Minstrel Step song
 	"coin_clink", "coin_toss", "sing",
+	# Dec 28: the second jump (ring of light, the blade's wheel, the landing)
+	"jump_ring", "jump_wind", "flip_blade", "jump_land",
 	# Dec 17: Arena result page (stats slam in, rank up chime, Gemini plate button click)
 	"stat_reveal", "rank_up", "plate_click",
 	# Dec 19: potion drink (cork pop + gulps) and the heal shimmer, vidIQ sound library

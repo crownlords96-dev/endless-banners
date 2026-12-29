@@ -23,12 +23,28 @@ const SETTLE := 0.26     # seconds on the sand while the arms come back to his s
 const SWORD := [[Vector3(0.3, 0.9, 0.25), Vector3(0.15, 1.0, 0.1)],
 	[Vector3(0.25, 0.85, 0.45), Vector3(0.1, 0.95, 0.3)],
 	[Vector3(0.3, -0.25, 0.9), Vector3(0.1, -0.55, 0.85)]]
+## A shooter's arms as he draws in the air: the bow arm straight at the target below,
+## the string hand back by the cheek.
+const BOW_ARM := [Vector3(0.22, -0.22, 0.95), Vector3(0.05, -0.28, 0.96)]
+const DRAW_ARM := [Vector3(0.75, 0.1, -0.4), Vector3(-0.55, 0.05, 0.8)]
+const BOW_ROLL := [0.06, 0.5]
+const BOW_AIM := [0.5, 0.62, 0.7, 0.9]   # arms come up, the arrow goes, arms come down
 const SHIELD := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)],
 	[Vector3(0.22, -0.92, 0.22), Vector3(-0.75, 0.5, 0.42)],
 	[Vector3(0.4, -0.1, 0.9), Vector3(-0.35, 0.35, 0.9)]]
 
 var f: Fighter3D
 var world: Node3D
+var height := 0.0          # how high his feet are now (the camera follows it)
+var roll := ROLL           # the part of the move the somersault takes
+var kind := "front"        # front / side / back somersault, by where he leaps against his opponent
+var face := Vector3.ZERO   # side and back: he keeps looking this way
+var _side := 1.0
+var _end_yaw := INF
+var bow := false           # a shooter: he rolls early, then draws and looses in the air
+var aim_at := Vector3.INF  # ...at this place
+var on_shot := Callable()  # (): the arrow leaves the string
+var _shot := false
 var _arms: Array = []      # [[upper, fore, hand, side sign, poses, base upper, base fore], ...]
 var _ribbon: Combo3D.Ribbon
 var _down := false
@@ -44,13 +60,15 @@ var col := Color.WHITE
 var _skel: Skeleton3D
 var _base := {}            # bone index -> its turn in the held pose
 
-static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist := FAR, colour := Dash3D.COL) -> Flip3D:
+static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist := FAR, colour := Dash3D.COL, how := "front", look := Vector3.ZERO) -> Flip3D:
 	var c := Flip3D.new()
 	c.f = fighter
 	c.world = into
 	c.col = colour
 	c.way = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
 	c.far = dist if c.way != Vector3.ZERO else 0.0
+	c.kind = how if c.way != Vector3.ZERO and look.length() > 0.2 else "front"
+	c.face = look
 	into.add_child(c)
 	c.process_priority = 10
 	c._take_over()
@@ -59,6 +77,9 @@ static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, dist :=
 ## From his jump clip to a held standing pose at the same height: from here on the
 ## height, the roll and the tuck are ours.
 func _take_over() -> void:
+	bow = f.style == "bow"
+	if bow:
+		roll = BOW_ROLL
 	_skel = f.holder.get_meta("skel", null) as Skeleton3D
 	var hip := Char3D.bone(_skel, "Hips") if _skel != null else -1
 	var up := _hip_y(hip)
@@ -71,11 +92,16 @@ func _take_over() -> void:
 	if f.anim != null:
 		f.anim.advance(0.0)
 		f.anim.pause()
-	y0 = clampf(f.holder.position.y + (up - _hip_y(hip)) * f.holder.scale.y, 0.0, 3.0)
+	y0 = clampf(maxf(f.holder.position.y, f.hop_y) + (up - _hip_y(hip)) * f.holder.scale.y, 0.0, 3.0)
+	f.hop_y = 0.0
 	from = Vector3(f.holder.position.x, 0, f.holder.position.z)
-	if way != Vector3.ZERO:
+	if kind != "front":
+		f.holder.rotation.y = atan2(face.x, face.z)
+	elif way != Vector3.ZERO:
 		f.holder.rotation.y = atan2(way.x, way.z)
 	yaw = f.holder.rotation.y
+	# which of his sides the leap goes to (his own +X)
+	_side = 1.0 if way.rotated(Vector3.UP, -yaw).x >= 0.0 else -1.0
 	if _skel != null:
 		for nm in TUCK:
 			var i := Char3D.bone(_skel, nm)
@@ -84,7 +110,56 @@ func _take_over() -> void:
 	_find_arms()
 	_step(from + Vector3(0, y0, 0))
 	gust(world, from + Vector3(0, y0, 0), 0.8)
+	if kind != "front":
+		_bars()
 	_place(0.0)
+
+## Side and back leaps: bars of light drawn along the way he goes, at three heights.
+func _bars() -> void:
+	if far < 0.3:
+		return
+	for i in 4:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.09, 0.09, 1.0)
+		bar.mesh = bm
+		var m := _mat(col.lightened(0.15 + 0.15 * (i % 2)), 0.85)
+		bar.material_override = m
+		var h := y0 + 0.35 + 0.42 * i
+		var off: Vector3 = way.cross(Vector3.UP) * (0.25 if i % 2 == 0 else -0.25)
+		var a: Vector3 = from + off + Vector3(0, h, 0)
+		bar.position = a
+		bar.quaternion = Quaternion(Vector3.BACK, way)
+		bar.scale = Vector3(1, 1, 0.05)
+		world.add_child(bar)
+		var long: float = far * randf_range(0.7, 1.0)
+		var tw := bar.create_tween().set_parallel(true)
+		tw.tween_property(bar, "scale:z", long, LEN * 0.55).set_delay(0.04 * i).set_ease(Tween.EASE_OUT)
+		tw.tween_property(bar, "position", a + way * long * 0.5 + Vector3(0, RISE * 0.5, 0), LEN * 0.55).set_delay(0.04 * i).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, LEN * 0.5).set_delay(LEN * 0.5)
+		tw.chain().tween_callback(bar.queue_free)
+
+## Back leap's landing: two dark scrapes in the sand along the slide, and sand thrown on.
+func _skid(at: Vector3) -> void:
+	for sgn in [-1.0, 1.0]:
+		var sc := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.02, 1.0)
+		sc.mesh = bm
+		var m := _mat(Color(0.25, 0.16, 0.08), 0.7)
+		sc.material_override = m
+		var a: Vector3 = at + way.cross(Vector3.UP) * 0.22 * sgn + Vector3(0, 0.03, 0)
+		sc.position = a
+		sc.quaternion = Quaternion(Vector3.BACK, way)
+		sc.scale = Vector3(1, 1, 0.1)
+		world.add_child(sc)
+		var tw := sc.create_tween().set_parallel(true)
+		tw.tween_property(sc, "scale:z", 1.3, 0.22).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sc, "position", a + way * 0.65, 0.22).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, 1.2).set_delay(0.8)
+		tw.chain().tween_callback(sc.queue_free)
+	for i in 3:
+		Bits3D.dirt(world, at + way * (0.4 + 0.4 * i), 8, 1.0)
 
 func _hip_y(i: int) -> float:
 	if i < 0:
@@ -112,11 +187,23 @@ func _step(at: Vector3) -> void:
 		var m := _mat(col.lightened(0.35 * k), 0.95)
 		ring.material_override = m
 		ring.position = at
+		# front: flat under his feet. side: standing, he pushes off it sideways. back: tilted.
+		var axis := Vector3.UP
+		var sink := Vector3(0, maxf(0.06, at.y - 1.3 - 0.3 * k) - at.y, 0)
+		if kind == "side":
+			axis = way
+			ring.position = at + Vector3(0, 0.9, 0)
+			sink = -way * (1.2 + 0.3 * k)
+		elif kind == "back":
+			axis = (Vector3.UP - way * 0.9).normalized()
+			sink = -way * 0.9 + Vector3(0, -minf(at.y - 0.06, 0.8), 0)
+		if axis != Vector3.UP:
+			ring.quaternion = Quaternion(Vector3.UP, axis)
 		ring.scale = Vector3(0.5, 0.3, 0.5)
 		world.add_child(ring)
 		var tw := ring.create_tween().set_parallel(true)
 		tw.tween_property(ring, "scale", Vector3(1.7, 0.3, 1.7) * (1.0 - 0.25 * k), 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(ring, "position:y", maxf(0.06, at.y - 1.3 - 0.3 * k), 0.6).set_ease(Tween.EASE_IN)
+		tw.tween_property(ring, "position", ring.position + sink, 0.6).set_ease(Tween.EASE_IN)
 		tw.tween_property(m, "albedo_color:a", 0.0, 0.6).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(ring.queue_free)
 	for i in 10:
@@ -136,14 +223,28 @@ func _step(at: Vector3) -> void:
 		tw2.chain().tween_callback(bit.queue_free)
 
 func _place(k: float) -> void:
-	var rk := smoothstep(ROLL[0], ROLL[1], k)
+	var rk := smoothstep(roll[0], roll[1], k)
 	var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
+	if kind == "side":
+		tuck *= 0.45
 	for i in _base:
 		_skel.set_bone_pose_rotation(i, _base[i][0] * Quaternion(Vector3.RIGHT, float(_base[i][1]) * tuck))
 	_pose_arms(k, 1.0)
 	var y := y0 * (1.0 - k * k) + RISE * 4.0 * k * (1.0 - k)
-	var pos := from + way * far * k + Vector3(0, maxf(0.0, y), 0)
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, TAU * rk)
+	height = maxf(0.0, y)
+	var pos := from + way * far * k + Vector3(0, height, 0)
+	var face := yaw
+	if (bow or kind != "front") and aim_at != Vector3.INF:
+		# out of the roll he turns to his target
+		var d := aim_at - pos
+		face = lerp_angle(yaw, atan2(d.x, d.z), smoothstep(roll[1] - 0.05, BOW_AIM[1], k) if bow else smoothstep(0.45, 0.95, k))
+		_end_yaw = face
+	var turn := Basis(Vector3.RIGHT, TAU * rk)
+	if kind == "back":
+		turn = Basis(Vector3.RIGHT, -TAU * rk)
+	elif kind == "side":
+		turn = Basis(Vector3.BACK, -_side * TAU * rk)   # a wheel to that side, chest to the opponent
+	var b := Basis(Vector3.UP, face) * turn
 	var s := f.holder.scale
 	var mid := pos + Vector3(0, MID * s.y, 0)
 	f.holder.transform = Transform3D(b.scaled_local(s), mid - b * Vector3(0, MID * s.y, 0))
@@ -158,15 +259,27 @@ func _process(dt: float) -> void:
 	if k < 1.0 and f.alive():
 		_place(k)
 		if _ribbon != null:
-			_ribbon.on = k > ROLL[0] * 0.6
+			_ribbon.on = k > roll[0] * 0.6
+		if bow and not _shot and k >= BOW_AIM[1] + 0.03:
+			_shot = true
+			if on_shot.is_valid():
+				on_shot.call()
 		return
 	var at := from + way * far
 	if not _down:
 		_down = true
 		var s := f.holder.scale
+		height = 0.0
+		if _end_yaw != INF:
+			yaw = _end_yaw
 		f.holder.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(s), at)
 		Bits3D.dirt(world, at, 22, 1.5)
-		Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
+		if kind == "back":
+			# he comes down sliding backwards: a smaller crack and two skid marks
+			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 0.9, true, 1.4)
+			_skid(at)
+		else:
+			Combo3D.ground_rip(world, at, Vector3(sin(yaw), 0, cos(yaw)), 1.5, true, 1.8)
 		gust(world, at, 0.7, true)
 		_drop_ribbon()
 		if on_land.is_valid() and f.alive():
@@ -203,7 +316,7 @@ func _find_arms() -> void:
 	if _skel == null:
 		return
 	var blade := "Right"
-	var pivot := f.holder.get_meta("attach_weapon", null) as Node3D
+	var pivot: Node3D = (f.holder.get_meta("attach_weapon") as Node3D) if f.holder.has_meta("attach_weapon") else null
 	var n: Node = pivot
 	while n != null and n != f.holder:
 		if n is BoneAttachment3D:
@@ -211,8 +324,10 @@ func _find_arms() -> void:
 				blade = "Left"
 			break
 		n = n.get_parent()
-	if f.style == "bow" or pivot == null:
-		return     # shooters keep their own arms for now
+	if pivot == null:
+		if not bow:
+			return
+		blade = "Left"     # a bow that is part of his body: held in the left hand
 	var into_body := (f.holder.global_transform.affine_inverse() * _skel.global_transform)
 	for side in ["Right", "Left"]:
 		var up := Char3D.bone(_skel, side + "Arm")
@@ -221,8 +336,12 @@ func _find_arms() -> void:
 		if up < 0 or fore < 0 or hand < 0:
 			continue
 		var sx := signf((into_body * _skel.get_bone_global_pose(up)).origin.x)
-		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, SWORD if side == blade else SHIELD,
+		var poses: Array = (BOW_ARM if side == blade else DRAW_ARM) if bow else (SWORD if side == blade else SHIELD)
+		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, poses,
 			_skel.get_bone_pose_rotation(up), _skel.get_bone_pose_rotation(fore)])
+	f.busy = LEN + SETTLE + 0.2
+	if bow:
+		return
 	_ribbon = Combo3D.Ribbon.new()
 	_ribbon.setup(f)
 	_ribbon.col = col.lightened(0.3)
@@ -249,6 +368,14 @@ func _pose_arms(k: float, w: float) -> void:
 	if _arms.is_empty():
 		return
 	var to_skel := (f.holder.global_transform.affine_inverse() * _skel.global_transform).basis.orthonormalized().inverse()
+	if bow:
+		var bw := smoothstep(BOW_AIM[0], BOW_AIM[1], k) * (1.0 - smoothstep(BOW_AIM[2], BOW_AIM[3], k)) * w
+		for arm in _arms:
+			for part in 2:
+				var bd: Vector3 = arm[4][part]
+				bd.x *= float(arm[3])
+				_aim(arm[part], arm[part + 1], to_skel * bd, arm[5 + part], bw)
+		return
 	# from the kick to the roll, then from the roll to the landing
 	var a := smoothstep(ROLL[0] * 0.5, ROLL[0] + 0.12, k)
 	var b := smoothstep(ROLL[1] - 0.16, 0.99, k)
@@ -377,3 +504,67 @@ class Trails extends MeshInstance3D:
 					_im.surface_add_vertex(to_local(list2[i] + side * w))
 					_im.surface_add_vertex(to_local(list2[i] - side * w))
 				_im.surface_end()
+
+## A first jump made in code, for a commander with no jump clip of his own: the knees
+## fold, he springs up, tucks his legs a little and gives at the knees on the sand.
+## It bends his standing pose every frame, after the animation has set it.
+static func hop(fighter: Fighter3D) -> void:
+	var h := Hop.new()
+	h.f = fighter
+	h.process_priority = 9
+	fighter.holder.add_child(h)
+
+class Hop extends Node:
+	const LEN := 0.9       # seconds, crouch to standing again
+	const HIGH := 1.15     # metres at the top
+	const LEGS := ["LeftUpLeg", "RightUpLeg"]
+	const SHINS := ["LeftLeg", "RightLeg"]
+	var f: Fighter3D
+	var _skel: Skeleton3D
+	var _hip := -1
+
+	func _ready() -> void:
+		_skel = f.holder.get_meta("skel", null) as Skeleton3D
+		if _skel != null:
+			_hip = Char3D.bone(_skel, "Hips")
+
+	func _process(_dt: float) -> void:
+		if f == null or f.state != "jump" or _skel == null or f.jump_all <= 0.0:
+			if f != null:
+				f.hop_y = 0.0 if f.state != "cast" else f.hop_y
+			queue_free()
+			return
+		var p := clampf(1.0 - f.busy / f.jump_all, 0.0, 1.0)
+		var a0: float = Fighter3D.JUMP_AIR[0]
+		var a1: float = Fighter3D.JUMP_AIR[1]
+		var bend := 0.0    # how far the knees fold (thigh angle)
+		var sink := 0.0    # the same fold while his feet are on the sand: the hips come down
+		var y := 0.0
+		if p < a0:
+			sink = sin(PI * 0.5 * p / a0) * 0.75
+			if p > a0 * 0.75:
+				sink *= 1.0 - (p - a0 * 0.75) / (a0 * 0.25)
+		elif p <= a1:
+			var u := (p - a0) / (a1 - a0)
+			y = HIGH * 4.0 * u * (1.0 - u)
+			bend = sin(PI * u) * 0.8
+		else:
+			sink = sin(PI * (p - a1) / (1.0 - a1)) * 0.55
+		var a := bend + sink
+		for nm in LEGS:
+			var i := Char3D.bone(_skel, nm)
+			if i >= 0:
+				_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i) * Quaternion(Vector3.RIGHT, a))
+		for nm in SHINS:
+			var i2 := Char3D.bone(_skel, nm)
+			if i2 >= 0:
+				_skel.set_bone_pose_rotation(i2, _skel.get_bone_pose_rotation(i2) * Quaternion(Vector3.RIGHT, -2.0 * a))
+		var sp := Char3D.bone(_skel, "Spine")
+		if sp >= 0:
+			_skel.set_bone_pose_rotation(sp, _skel.get_bone_pose_rotation(sp) * Quaternion(Vector3.RIGHT, sink * 0.35 - bend * 0.12))
+		if _hip >= 0 and sink > 0.0:
+			var hp := _skel.get_bone_pose_position(_hip)
+			hp.y *= cos(sink)
+			_skel.set_bone_pose_position(_hip, hp)
+		f.hop_y = y
+		f.holder.position.y = y
