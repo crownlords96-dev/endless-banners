@@ -929,6 +929,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	sd["hits"] = int(sd["hits"]) + 1
 	if zone == "head":
 		sd["crits"] = int(sd["crits"]) + 1
+		if from == hero:
+			Meta.track("crit")
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
@@ -2398,6 +2400,8 @@ func _used(side: String, nm: String, sp: Dictionary) -> void:
 	var key: String = String(sp.get("n", "Move")) if not sp.is_empty() else String({"strike": "Strike", "strike2": "Strike", "heavy": "Heavy", "skill1": "Skill"}.get(nm, nm))
 	var uses: Dictionary = stats[side]["uses"]
 	uses[key] = int(uses.get(key, 0)) + 1
+	if side == "p" and not sp.is_empty():
+		Meta.track("skill")
 
 func _net_spot(mine: bool) -> Array:
 	return [HERO_AT, PI] if mine == net_host else [FOE_AT, 0.0]

@@ -57,6 +57,8 @@ const FRAMES := [
 	# hole = band share measured by tools/cut_arena_prizes.py (crown/wings stick out)
 	{"id": "arena_bronze", "n": "Arena Bronze", "c": "#d08a46", "c2": "#7a4a1e", "glow": 4, "req": {"arena": "bronze"}, "hole": 0.202},
 	{"id": "arena_silver", "n": "Arena Silver", "c": "#e4e9f2", "c2": "#8a94a8", "glow": 6, "req": {"arena": "silver"}, "hole": 0.213},
+	# Battle Pass prize of season 1, kept for good
+	{"id": "arena_season1", "n": "Ain Jalut", "c": "#e0b040", "c2": "#7a1420", "glow": 10, "req": {"arena": "season1"}},
 	{"id": "arena_gold", "n": "Arena Champion", "c": "#f2b03a", "c2": "#a86a00", "glow": 10, "req": {"arena": "gold"}, "hole": 0.215},
 	{"id": "arena_crown", "n": "Arena Crown", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"arena": "crown"}, "hole": 0.287},
 ]

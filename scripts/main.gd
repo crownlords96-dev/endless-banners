@@ -120,6 +120,8 @@ func _ready() -> void:
 		_toast_shots()
 	elif "--acct-test" in args:
 		_acct_test("shot" in args)
+	elif "--pass-test" in args:
+		_pass_test("shot" in args)
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--ult-frames" in args:
@@ -1384,6 +1386,11 @@ func _lobby_menu() -> Control:
 				continue  # the events are cards on the battle-mode page now (Yahya, Dec 26)
 			"Arena":
 				continue  # moved onto the battle-mode page behind BATTLE (Yahya, Dec 25)
+			"Pass":
+				if not BattlePass.is_open():
+					continue
+				BattlePass.roll()
+				badge = not BattlePass.waiting().is_empty()
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -2210,7 +2217,7 @@ func _place_toast(pc: Control) -> void:
 		pc.position.x = (vw() - pc.size.x) / 2.0
 		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
 		return
-	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg):
+	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg) or is_instance_valid(pass_pg):
 		# the event pages (and the pop-up over them): their one empty place is the top
 		# left, between the back button and the title, so no button is ever covered
 		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
@@ -2261,6 +2268,7 @@ func begin_win(wide := false) -> void:
 	_settings_off()
 	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_cmdr_off()
@@ -2508,6 +2516,7 @@ func close_win() -> void:
 	_settings_off()
 	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_arena_bg("")
@@ -2981,6 +2990,116 @@ func _wheel_pick(id: String) -> void:
 			wheel_pg.land(int(r["i"]), String(r["text"]), bool(r["grand"]), String(r["key"]), String(r["icon"]), Data.sound_on)
 			if bool(r["grand"]):
 				Sfx.play("prize")
+
+# ================= battle pass =================
+## Battle Pass (Yahya, Dec 29): scripts/battle_pass.gd holds the rules and prizes,
+## scripts/pass_page.gd draws. The lobby button shows only while a season runs.
+var pass_pg: Control = null
+
+func v_pass() -> void:
+	if BattlePass.roll():
+		toast("Last season's prizes are in the Mail.", 4.0)
+	if not BattlePass.is_open():
+		toast("The next season is coming.")
+		return
+	if is_instance_valid(pass_pg):
+		pass_pg.refresh()
+		return
+	panel = "pass"
+	begin_win(false)
+	win.visible = false
+	pass_pg = load("res://scripts/pass_page.gd").new()
+	pass_pg.pick.connect(_pass_pick)
+	overlay.add_child(pass_pg)
+
+func _pass_off() -> void:
+	if is_instance_valid(pass_pg):
+		pass_pg.queue_free()
+		win.visible = true
+	pass_pg = null
+
+func _pass_pick(id: String) -> void:
+	pass_pg.note = ""
+	if id == "back":
+		close_win()
+		return
+	if not BattlePass.is_open():   # the season ended while the page was open
+		close_win()
+		v_pass()
+		return
+	if id.begins_with("tab:"):
+		pass_pg.tab = id.substr(4)
+	elif id.begins_with("take:"):
+		var a := id.split(":")
+		var got := BattlePass.take(int(a[1]), a[2] == "1")
+		if got != "":
+			Sfx.play("coin")
+			toast(got)
+	elif id == "all":
+		var n := BattlePass.take_all()
+		if n > 0:
+			Sfx.play("prize")
+			toast("%d prizes taken." % n)
+	elif id == "buy":
+		if BattlePass.buy():
+			Sfx.play("prize")
+			toast("%s joins you!" % String(BattlePass.season()["hero_name"]), 4.0)
+		else:
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.COST - Store.gems())
+	elif id == "level":
+		if BattlePass.buy_level():
+			Sfx.play("coin")
+		else:
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.LEVEL_COST - Store.gems())
+	pass_pg.refresh()
+
+## godot --headless --path . -- --pass-test [shot]
+func _pass_test(shots: bool) -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	var bad := BattlePass.self_test()
+	for b in bad:
+		print("PASS-TEST BAD: ", b)
+	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
+	if shots:
+		BattlePass.test_day = 16
+		Data.S.erase("pass")
+		Data.S["cm"].erase(String(BattlePass.SEASONS[0]["hero"]))
+		Data.S["gem_bal"] = 500
+		BattlePass.roll()
+		BattlePass._st()["pts"] = 1140
+		Meta.track("win", 11)
+		Meta.track("skill", 22)
+		render_lobby()
+		await get_tree().create_timer(0.8).timeout
+		await _shot("pass_0_lobby", true)
+		v_pass()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("pass_1_prizes", true)
+		pass_pg.press("buy")
+		await get_tree().create_timer(0.6).timeout
+		await _shot("pass_2_no_gems", true)
+		Data.S["gem_bal"] = 1200
+		pass_pg.press("buy")
+		pass_pg.press("take:10:1")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_3_bought", true)
+		pass_pg.press("tab:missions")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_4_missions", true)
+		pass_pg.press("all")
+		pass_pg.press("back")
+		print("PASS-TEST page closed=%s waiting=%d" % [not is_instance_valid(pass_pg) or pass_pg.is_queued_for_deletion(), BattlePass.waiting().size()])
+	get_tree().quit(0 if bad.is_empty() else 1)
 
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
