@@ -430,6 +430,7 @@ const SHAPES := {
 ## that eats the shape away with a glowing rim instead of shrinking or going see-through.
 const HOT := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform vec4 core : source_color = vec4(1.0);\nuniform vec4 edge : source_color = vec4(1.0);\nuniform float fade = 0.0;\nuniform float glow = 1.25;\nuniform float root = 1.0;\nvarying vec3 lp;\nfloat h3(vec3 p) {\n\tp = fract(p * 0.3183099 + 0.1);\n\tp *= 17.0;\n\treturn fract(p.x * p.y * p.z * (p.x + p.y + p.z));\n}\nfloat noise(vec3 x) {\n\tvec3 i = floor(x);\n\tvec3 f = fract(x);\n\tf = f * f * (3.0 - 2.0 * f);\n\treturn mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);\n}\nvoid vertex() {\n\tlp = VERTEX;\n}\nvoid fragment() {\n\tfloat n = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3;\n\tif (n < fade) {\n\t\tdiscard;\n\t}\n\tfloat rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.4);\n\tvec3 c = mix(core.rgb, edge.rgb, clamp(rim * 1.3, 0.0, 1.0));\n\tc = mix(vec3(1.0, 0.97, 0.88), c, mix(1.0, smoothstep(-0.5, 0.05, lp.y), root));\n\tc = mix(vec3(1.0, 0.95, 0.75), c, smoothstep(fade, fade + 0.1, n));\n\tALBEDO = c * glow;\n}\n"
 static var _hot: Shader
+static var _veil: Shader
 
 static func _hot_mat(core: Color, edge: Color, root := 1.0) -> ShaderMaterial:
 	if _hot == null:
@@ -440,6 +441,22 @@ static func _hot_mat(core: Color, edge: Color, root := 1.0) -> ShaderMaterial:
 	m.set_shader_parameter("core", core)
 	m.set_shader_parameter("edge", edge)
 	m.set_shader_parameter("root", root)
+	return m
+
+## The dark colour of a palette: the same shape, but see-through like smoked glass in the
+## middle (`see`), with its rim (`rim`) more solid. Plain black was too heavy (Yahya, Dec 30).
+static func _veil_mat(core: Color, edge: Color, see := 0.38, rim := 0.85) -> ShaderMaterial:
+	if _veil == null:
+		_veil = Shader.new()
+		_veil.code = HOT.replace("render_mode unshaded, cull_disabled;", "render_mode unshaded, cull_back, depth_draw_never;\nuniform float see = 0.4;\nuniform float see_rim = 0.85;") \
+			.replace("\tALBEDO = c * glow;\n", "\tALBEDO = c * glow;\n\tALPHA = mix(see, see_rim, clamp(rim, 0.0, 1.0));\n")
+	var m := ShaderMaterial.new()
+	m.shader = _veil
+	m.set_shader_parameter("core", core)
+	m.set_shader_parameter("edge", edge)
+	m.set_shader_parameter("root", 0.0)
+	m.set_shader_parameter("see", see)
+	m.set_shader_parameter("see_rim", rim)
 	return m
 
 static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
@@ -487,10 +504,10 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	var m_chunk2 := m_chunk
 	if pal.size() == 3:
 		m_spike = _hot_mat(col, col.darkened(0.25), 0.5)
-		m_spike2 = _hot_mat(pal[1], pal[1], 0.0)
-		m_shard = _hot_mat(pal[1], col, 0.0)
+		m_spike2 = _veil_mat(pal[1], pal[1], 0.45, 0.45)
+		m_shard = _veil_mat(pal[1], col)
 		m_ring = _hot_mat(pal[2], col, 0.0)
-		m_chunk = _hot_mat(pal[1], col, 0.0)
+		m_chunk = _veil_mat(pal[1], col, 0.5)
 		m_chunk2 = _hot_mat(pal[2], Color.WHITE, 0.0)
 		for m in [m_spike, m_spike2, m_shard, m_chunk]:
 			m.set_shader_parameter("glow", 1.0)   # brighter turns the gold into lemon
@@ -699,6 +716,8 @@ static func gale(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		if pal.size() == 3:
 			# only one of the four is of the third colour, the dark ones are rimmed with the main
 			m = _hot_mat(shades[i], col.darkened(0.3) if i == 0 else (pal[1] if i == 2 else col), 0.0)
+			if i % 2 == 1:
+				m = _veil_mat(pal[1], col)
 			m.set_shader_parameter("glow", 1.0)
 		var spin := Node3D.new()
 		root.add_child(spin)
