@@ -46,6 +46,10 @@ func _ready() -> void:
 			bt.demo_movefx.call_deferred()
 		elif "posetest" in args:
 			bt.demo_pose.call_deferred()
+		elif "starhit" in args:
+			bt.demo_starhit.call_deferred()
+		elif "startest" in args:
+			bt.demo_star.call_deferred()
 		elif "dashtest" in args:
 			bt.demo_dash.call_deferred(opt.get("view", "both"))
 		elif "dashbtn" in args:
