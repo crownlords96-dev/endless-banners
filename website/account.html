@@ -8,12 +8,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.png">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./">CROWN 96<small data-t="tag">WAR OF CIVILIZATIONS</small></a>
   <nav class="links" aria-label="Site">
+    <a href="./"><span class="l-en">Home</span><span class="l-ar" hidden>الرئيسية</span></a>
+    <a href="updates.html"><span class="l-en">Updates</span><span class="l-ar" hidden>التحديثات</span></a>
     <a href="account.html" aria-current="page" data-t="nav_account">Account</a>
     <a href="terms.html" data-t="nav_terms">Terms</a>
     <a href="privacy.html" data-t="nav_privacy">Privacy</a>
@@ -149,6 +152,8 @@ function paint() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll(".l-en").forEach((el) => { el.hidden = lang !== "en"; });
+  document.querySelectorAll(".l-ar").forEach((el) => { el.hidden = lang !== "ar"; });
   $("lang").textContent = t("lang");
   $("go").textContent = t(mode === "in" ? "go_in" : "go_new");
   $("tab_in").setAttribute("aria-selected", String(mode === "in"));

@@ -1,11 +1,16 @@
-# Crown 96 website pages
+# Crown 96 website (crownbot.app)
 
-Plain pages, no build step: `account.html` (sign in, create, reset password, delete
-account), `terms.html`, `privacy.html`, shared `site.css`. English and Arabic on each page.
+Plain pages, no build step needed to serve. English and Arabic on every page.
 
-- The account page uses the same Firebase project as the game (Auth REST + Firestore REST).
-- `terms.html`, `privacy.html` and `../PRIVACY_POLICY.md` are written by
-  `python3 -I tools/website_pages.py`: change the words there.
-- Local test: run the Firebase emulator (auth 9099, firestore 8080, project
-  `demo-crown96`), serve this folder on localhost and open `account.html?emu=1`.
-- Not hosted anywhere yet.
+- `index.html`, `download.html`, `updates.html`: written by `python3 -I tools/website_public.py`.
+  Change the words there. Update notes are in `updates.json` (newest first, `published: true` to show).
+  Store links: `LINKS` in that script (empty = button shown but not linked).
+- `account.html` (sign in, create, reset password, delete account): same Firebase project as the game.
+- `terms.html`, `privacy.html` and `../PRIVACY_POLICY.md`: written by `python3 -I tools/website_pages.py`.
+- `studio/`: Yahya's private marketing dashboard (marketing thread).
+- `site.css` shared look, `site.js` language switch for `.l-en` / `.l-ar` blocks, `img/` screenshots.
+
+Hosting: the `web-pages` job in `.github/workflows/build.yml` publishes this folder at the
+Pages root, the game in a browser at `/play/` and the 3D Tools at `/studio3d/`.
+Account page local test: Firebase emulator (auth 9099, firestore 8080, project
+`demo-crown96`), serve this folder on localhost and open `account.html?emu=1`.

@@ -23,6 +23,8 @@ HEAD = '''<!DOCTYPE html>
 <header class="top">
   <a class="brand" href="./">CROWN 96<small>WAR OF CIVILIZATIONS</small></a>
   <nav class="links" aria-label="Site">
+    <a href="./"><span class="l-en">Home</span><span class="l-ar" hidden>الرئيسية</span></a>
+    <a href="updates.html"><span class="l-en">Updates</span><span class="l-ar" hidden>التحديثات</span></a>
     <a href="account.html"><span class="l-en">Account</span><span class="l-ar" hidden>الحساب</span></a>
     <a href="terms.html"%(c_t)s><span class="l-en">Terms</span><span class="l-ar" hidden>الشروط</span></a>
     <a href="privacy.html"%(c_p)s><span class="l-en">Privacy</span><span class="l-ar" hidden>الخصوصية</span></a>
