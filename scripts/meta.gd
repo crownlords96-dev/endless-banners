@@ -38,7 +38,6 @@ const QUESTS := [
 	{"id": "forge", "t": "Forge items %d times", "n": [2, 4]},
 	{"id": "skill", "t": "Use your skill %d times", "n": [4, 8]},
 	{"id": "crit", "t": "Land %d critical hits", "n": [5, 10]},
-	{"id": "combo", "t": "Land %d combos", "n": [2, 4]},
 	{"id": "sell", "t": "Sell %d items", "n": [3, 6]},
 	{"id": "socket", "t": "Socket %d rune", "n": [1, 1]},
 	{"id": "potion", "t": "Drink %d potions", "n": [2, 3]},
@@ -126,6 +125,7 @@ func track(id: String, n := 1) -> void:
 	for q in daily().get("q", []):
 		if q["id"] == id and int(q["have"]) < int(q["need"]):
 			q["have"] = mini(int(q["need"]), int(q["have"]) + n)
+	BattlePass.track(id, n)
 
 func quest_reward(q: Dictionary) -> int:
 	return 40 + int(Data.S["stage"]) * 8 * (2 if int(q["need"]) > 1 else 1)

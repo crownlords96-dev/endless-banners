@@ -39,6 +39,7 @@ const PAS := {
 	"foe_antarah_ibn_shaddad": [["Black Knight's Fury", "low_hp_dmg"], ["Swift as Abjar", "dodge"], ["Poet's Taunt", "drain"]],
 	"foe_saladin": [["Charge of Hattin", "first_hit"], ["Patient Sultan", "first_taken"], ["Desert Supply", "potion"]],
 	"foe_zaid_ibn_tariq": [["Iron Advance", "vs_guard"], ["Mountain Wall", "dr"], ["Steady Breath", "en_hit"]],
+	"foe_baybars": [["Breaker of Krak", "every3"], ["From Slave to Sultan", "low_hp_dr"], ["Swift Post of Cairo", "en_hit"]],
 	"foe_arslan": [["Lion's Bite", "every3"], ["Crimson Mane", "low_hp_dr"], ["Lion's Roar", "foe_slow"]],
 	"foe_osman": [["Founder's Blade", "crit"], ["Roots of the Dream Tree", "regen"], ["Gift of the Tribes", "potion"]],
 	"foe_tarkhan_attila": [["Hunt the Wounded", "execute"], ["Steppe Rider", "dodge"], ["Ashen Sky", "drain"]],
@@ -48,6 +49,8 @@ const PAS := {
 	"foe_master_wenwu": [["The Unseen Tide", "vs_guard"], ["Still Water", "regen"], ["Art of War", "drain"]],
 	"foe_pelias": [["Spear of Thessaly", "every3"], ["Hoplite Shield", "first_taken"], ["Spartan Glare", "drain"]],
 	"foe_philip_ii": [["Macedonian Push", "first_hit"], ["Scar of Methone", "low_hp_dr"], ["Gold of Macedon", "potion"]],
+	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
+	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes
 	"cls:knight": [["Lance Charge", "first_hit"], ["Plate Armor", "dr"], ["Battle Cry", "en_hit"]],

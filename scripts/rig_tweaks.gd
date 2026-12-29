@@ -3960,6 +3960,16 @@ const T := {
 			15.6
 		]
 	},
+	"foe_baybars": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "armored",
+			"n": "Baybars",
+			"role": "hero",
+			"story": "Sold as a boy in the market of Damascus, he rose to command the Mamluks, broke the army no one had stopped at Ain Jalut and took the crown of Cairo.",
+			"t": "Panther of Ain Jalut"
+		}
+	},
 	"foe_caesar": {
 		"_game": {
 			"civ": "byzantium",
@@ -16135,6 +16145,26 @@ const T := {
 			"farm_b",
 			"uarm_b"
 		]
+	},
+	"foe_robert_bruce": {
+		"_game": {
+			"civ": "scotland",
+			"cls": "infantry",
+			"n": "Robert the Bruce",
+			"role": "hero",
+			"story": "Beaten, hunted and hidden in a cave, he watched a spider try its web again and again. He came back, broke a knight with one blow of his axe and won his kingdom.",
+			"t": "Lion of Bannockburn"
+		}
+	},
+	"foe_thutmose_iii": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "infantry",
+			"n": "Thutmose III",
+			"role": "hero",
+			"story": "Crowned as a child and kept in the shadow of the throne, he marched the narrow pass no general dared to take and never lost a campaign again.",
+			"t": "Falcon of the Two Lands"
+		}
 	},
 	"foe_yi_seong_gye": {
 		"_game": {

@@ -18,6 +18,7 @@ const STATE_PATH := "user://social.json"
 const MAX_MSG := 200
 const MAX_BIO := 120
 const MAX_NAME := 16
+const MIN_NAME := 3
 const TICK_SEC := 2.0
 const POLL_OPEN := 6.0     # seconds between checks while a chat is open
 const POLL_INBOX := 60.0   # seconds between private-inbox checks while chat is closed
@@ -56,6 +57,8 @@ const FRAMES := [
 	# hole = band share measured by tools/cut_arena_prizes.py (crown/wings stick out)
 	{"id": "arena_bronze", "n": "Arena Bronze", "c": "#d08a46", "c2": "#7a4a1e", "glow": 4, "req": {"arena": "bronze"}, "hole": 0.202},
 	{"id": "arena_silver", "n": "Arena Silver", "c": "#e4e9f2", "c2": "#8a94a8", "glow": 6, "req": {"arena": "silver"}, "hole": 0.213},
+	# Battle Pass prize of season 1, kept for good
+	{"id": "arena_season1", "n": "Ain Jalut", "c": "#e0b040", "c2": "#7a1420", "glow": 10, "req": {"arena": "season1"}},
 	{"id": "arena_gold", "n": "Arena Champion", "c": "#f2b03a", "c2": "#a86a00", "glow": 10, "req": {"arena": "gold"}, "hole": 0.215},
 	{"id": "arena_crown", "n": "Arena Crown", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"arena": "crown"}, "hole": 0.287},
 ]
@@ -137,7 +140,7 @@ func _setup_endpoints() -> void:
 # ---------------------------------------------------------------- state
 func _load() -> void:
 	st = {"uid": "", "token": "", "refresh": "", "exp": 0, "blocked": [], "reported": [], "rules_ok": false,
-		"last_read": {}, "mock": {}, "next_id": 1, "local_id": ""}
+		"last_read": {}, "mock": {}, "next_id": 1, "local_id": "", "email": "", "name_key": "", "name_fix": false}
 	if FileAccess.file_exists(STATE_PATH):
 		var f := FileAccess.open(STATE_PATH, FileAccess.READ)
 		if f:
@@ -188,6 +191,9 @@ func delete_my_data(cb: Callable) -> void:
 				if typeof(row) == TYPE_DICTIONARY and row.has("document"):
 					writes.append({"delete": String(row["document"]["name"])})
 		var finish := func():
+			if String(st.get("name_key", "")) != "":
+				_fs("DELETE", "/names/" + String(st["name_key"]), null, func(_c0: int, _d0): pass)
+			_fs("DELETE", "/saves/" + uid, null, func(_c1: int, _d1): pass)
 			_fs("DELETE", "/profiles/" + uid, null, func(_c2: int, _d2):
 				var url := _auth_host + "/v1/accounts:delete?key=" + _key
 				_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]),
@@ -310,16 +316,116 @@ func me() -> Dictionary:
 	return {"id": my_id(), "name": String(Data.S["name"]), "cls": String(Data.S["cls"]), "lvl": int(Data.S["lvl"]),
 		"best": int(Data.S["best"]), "icon": icon, "frame": frame, "bio": String(p.get("bio", ""))}
 
+# ---------------------------------------------------------------- account names
+## Yahya, Dec 26: an account name is letters and numbers only (no spaces, no signs)
+## and belongs to one player. Capital and small letters count as the same name. The
+## server keeps one paper per name: names/<name in small letters> = {uid}.
+const NAME_TAKEN := "This name is taken. Try another."
+
+## What the player typed, with everything but letters and numbers dropped.
+func clean_name(t: String) -> String:
+	var out := ""
+	for ch in t:
+		var c := ch.unicode_at(0)
+		if (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122):
+			out += ch
+	return out.substr(0, MAX_NAME)
+
+func name_error(name: String) -> String:
+	if name != clean_name(name):
+		return "Use letters and numbers only."
+	if name.length() < MIN_NAME:
+		return "The name needs %d letters or more." % MIN_NAME
+	if name.length() > MAX_NAME:
+		return "The name is too long."
+	if has_bad(name):
+		return "Please choose another name."
+	return ""
+
+func name_key(name: String) -> String:
+	return name.to_lower()
+
+## True while the player still has to pick a new name (an old name with signs, or
+## one another player holds).
+func name_fix() -> bool:
+	return bool(st.get("name_fix", false))
+
+func _name_ok(key: String, cb: Callable) -> void:
+	st["name_key"] = key
+	st["name_fix"] = false
+	_save()
+	cb.call("")
+
+## Asks the server for the name. cb(error): "" when the name is this player's.
+## With no connection the name is taken on trust and asked for again once online.
+func claim_name(name: String, cb: Callable) -> void:
+	var err := name_error(name)
+	if err != "":
+		cb.call(err)
+		return
+	var key := name_key(name)
+	if key == String(st.get("name_key", "")):
+		_name_ok(key, cb)
+		return
+	if not online_mode():
+		for b in BOTS:
+			if name_key(String(b["name"])) == key:
+				cb.call(NAME_TAKEN)
+				return
+		_name_ok(key, cb)
+		return
+	if status != "online" or String(st["token"]) == "":
+		cb.call("")
+		return
+	var uid := my_id()
+	_fs("GET", "/names/" + key, null, func(code: int, data):
+		if code == 200 and typeof(data) == TYPE_DICTIONARY:
+			if String(_decode(data).get("uid", "")) == uid:
+				_name_ok(key, cb)
+			else:
+				cb.call(NAME_TAKEN)
+			return
+		if code != 404:
+			# no connection, or the server does not keep names yet: on trust
+			cb.call("")
+			return
+		var writes := [_create_w("/names/" + key, {"uid": uid}, "")]
+		var old := String(st.get("name_key", ""))
+		if old != "":
+			writes.append({"delete": _docs_root() + "/names/" + old})
+		_commit(writes, func(code2: int, _d2):
+			if code2 == 200:
+				_name_ok(key, cb)
+			elif code2 == 0:
+				cb.call("")
+			else:
+				cb.call(NAME_TAKEN)))
+
+## Once online: make sure the name this phone plays under is really ours.
+func _sync_name() -> void:
+	if Data.S == null or not online_mode():
+		return
+	var nm := String(Data.S.get("name", ""))
+	if nm == "" or name_key(nm) == String(st.get("name_key", "")):
+		return
+	var flag := func():
+		st["name_fix"] = true
+		_save()
+		changed.emit("name_fix")
+	if name_error(nm) != "":
+		flag.call()
+		return
+	claim_name(nm, func(err: String):
+		if err == NAME_TAKEN:
+			flag.call())
+
 ## Saves name, bio, icon and frame. Returns "" or an error to show.
 func save_profile(name: String, bio: String, icon: String, frame: String) -> String:
 	name = name.strip_edges()
 	bio = bio.strip_edges().replace("\n", " ")
-	if name.length() < 2:
-		return "Name needs at least 2 letters."
-	if name.length() > MAX_NAME:
-		return "Name is too long."
-	if has_bad(name):
-		return "Please choose another name."
+	var bad_name := name_error(name)
+	if bad_name != "":
+		return bad_name
 	if bio.length() > MAX_BIO:
 		bio = bio.substr(0, MAX_BIO)
 	bio = clean(bio)
@@ -699,6 +805,144 @@ func _refresh() -> void:
 				st["refresh"] = ""
 				_signup())
 
+# ---------------------------------------------------------------- Crown 96 account
+## The Crown 96 account is a Firebase email + password account, the same one the
+## website uses. Creating one from a phone that already plays keeps the same player
+## id (the nameless account is turned into the email account), so nothing is lost.
+## Every call answers cb(error): "" when it worked, else a line for the player.
+const ACCOUNT_ERR := {
+	"EMAIL_EXISTS": "This email already has an account. Press SIGN IN.",
+	"EMAIL_NOT_FOUND": "Wrong email or password.",
+	"INVALID_PASSWORD": "Wrong email or password.",
+	"INVALID_LOGIN_CREDENTIALS": "Wrong email or password.",
+	"INVALID_EMAIL": "This email address does not look right.",
+	"WEAK_PASSWORD": "The password needs 6 letters or more.",
+	"USER_DISABLED": "This account is closed.",
+	"TOO_MANY_ATTEMPTS_TRY_LATER": "Too many tries. Wait a little and try again.",
+	"OPERATION_NOT_ALLOWED": "Crown 96 accounts are not open yet.",
+	"CREDENTIAL_TOO_OLD_LOGIN_AGAIN": "Please try again.",
+	"TOKEN_EXPIRED": "Please try again.",
+}
+
+func account_email() -> String:
+	return String(st.get("email", ""))
+
+func signed_in() -> bool:
+	return account_email() != ""
+
+func _account_err(code: int, data) -> String:
+	if code == 0:
+		return "No connection. Check the internet and try again."
+	var msg := ""
+	if typeof(data) == TYPE_DICTIONARY and typeof(data.get("error")) == TYPE_DICTIONARY:
+		msg = String(data["error"].get("message", ""))
+	var key := msg.get_slice(" ", 0).get_slice(":", 0).strip_edges()
+	return String(ACCOUNT_ERR.get(key, "Could not sign in (%s)." % (key if key != "" else str(code))))
+
+func _account_call(what: String, body: Dictionary, email: String, cb: Callable) -> void:
+	if not online_mode():
+		# no server in tests: pretend it worked
+		if what != "sendOobCode":
+			st["email"] = email
+			_save()
+			changed.emit("account")
+		cb.call("")
+		return
+	var url := _auth_host + "/v1/accounts:" + what + "?key=" + _key
+	_http(HTTPClient.METHOD_POST, url, PackedStringArray(["Content-Type: application/json"]), JSON.stringify(body), func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_DICTIONARY:
+			cb.call(_account_err(code, data))
+			return
+		if what != "sendOobCode":
+			st["email"] = email
+			if data.has("idToken"):
+				status = "connecting"
+				_on_token(String(data["idToken"]), String(data.get("refreshToken", st["refresh"])), float(data.get("expiresIn", "3600")), String(data.get("localId", st["uid"])))
+			else:
+				_save()
+			changed.emit("account")
+		cb.call(""))
+
+func account_register(email: String, pw: String, cb: Callable) -> void:
+	if online_mode() and String(st["token"]) != "" and not signed_in():
+		# turn this phone's nameless account into the email account
+		_account_call("update", {"idToken": st["token"], "email": email, "password": pw, "returnSecureToken": true}, email, cb)
+	else:
+		_account_call("signUp", {"email": email, "password": pw, "returnSecureToken": true}, email, cb)
+
+func account_login(email: String, pw: String, cb: Callable) -> void:
+	_account_call("signInWithPassword", {"email": email, "password": pw, "returnSecureToken": true}, email, cb)
+
+func account_reset(email: String, cb: Callable) -> void:
+	_account_call("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email}, email, cb)
+
+# ---------------------------------------------------------------- account save (Dec 27)
+## The game's save kept on the server, one per account (saves/<uid>), so a player
+## who signs out and another who signs in on the same phone each find their own
+## kingdom. `text` is the save file as written on the phone.
+const SAVE_MAX := 900000
+
+## cb(ok). Offline tests keep one save per email in the local state.
+func save_push(text: String, cb: Callable = Callable()) -> void:
+	var done := func(ok: bool):
+		if cb.is_valid():
+			cb.call(ok)
+	if not signed_in() or text.length() > SAVE_MAX:
+		done.call(false)
+		return
+	if not online_mode():
+		var all: Dictionary = st.get("mock_saves", {})
+		all[account_email()] = text
+		st["mock_saves"] = all
+		_save()
+		done.call(true)
+		return
+	if status != "online":
+		done.call(false)
+		return
+	var body := {"fields": _encode({"data": text, "t": int(Time.get_unix_time_from_system())})}
+	_fs("PATCH", "/saves/" + my_id(), body, func(code: int, _d): done.call(code == 200))
+
+## cb(state, text): state "found" (text is the save), "none" (this account has no
+## save yet) or "fail" (no answer: nothing must be replaced).
+func save_pull(cb: Callable) -> void:
+	if not signed_in():
+		cb.call("fail", "")
+		return
+	if not online_mode():
+		var all: Dictionary = st.get("mock_saves", {})
+		if all.has(account_email()):
+			cb.call("found", String(all[account_email()]))
+		else:
+			cb.call("none", "")
+		return
+	if status != "online":
+		cb.call("fail", "")
+		return
+	_fs("GET", "/saves/" + my_id(), null, func(code: int, data):
+		if code == 404:
+			cb.call("none", "")
+		elif code == 200 and typeof(data) == TYPE_DICTIONARY:
+			var d := _decode(data)
+			cb.call("found", String(d.get("data", "")))
+		else:
+			cb.call("fail", ""))
+
+## Forget this phone's sign-in (the account itself stays on the server). The next
+## start makes a fresh nameless connection until somebody signs in.
+func account_sign_out() -> void:
+	for k in ["uid", "token", "refresh", "email", "name_key"]:
+		st[k] = ""
+	st["exp"] = 0
+	st["name_fix"] = false
+	st["rules_ok"] = false
+	profiles = {}
+	status = "offline"
+	_save()
+	changed.emit("account")
+	if online_mode():
+		_auth.call_deferred()
+
 func _auth_failed() -> void:
 	status = "error"
 	last_err = "Could not connect to chat."
@@ -714,6 +958,7 @@ func _on_token(token: String, refresh: String, expires: float, uid: String) -> v
 	var first := status != "online"
 	status = "online"
 	if first:
+		_sync_name()
 		push_profile()
 		changed.emit("status")
 		_next_inbox = 0.0

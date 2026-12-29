@@ -43,7 +43,9 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
-			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}}},
+			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}},
+		# his sword's live trail (one per character, none shared; its colour is read off the sword)
+		"trail": {"fx": "sword_slash"}},
 	# Philip II (Dec 22): Yahya's Tripo model bound to Saladin's Mixamo skeleton with
 	# Blender (Mixamo's rigger does not work by touch on his iPad), so he shares
 	# Saladin's moves; the spear is held in the right hand, point forward
@@ -53,6 +55,16 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+	# Baybars (Dec 29): made from Yahya's Gemini picture by Meshy (through Higgsfield) with its
+	# own skeleton; Saladin's moves are put on it by tools/b3d_retarget.py, his hands are closed
+	# by tools/b3d_fist.py and tools/b3d_fit_held.py gives the numbers under "attach"
+	"baybars": {"id": "baybars", "name": "Baybars", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/baybars.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/baybars_mace.glb", "raw": true, "size": 1.1, "pos": [-0.0547, 0.098, 0.2356], "rot": [-34.4, -88.9, -88.0]},
+			"shield": {"file": "res://assets/3d/chars/baybars_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1027, 0.1808, -0.0517], "rot": [0, -116.7, -90.1]}}},
 	# Master Wenwu (Dec 22): first of the infantry, bound to the same skeleton the same way;
 	# until Yahya sends his own Mixamo clips he plays Saladin's sword moves, without a shield
 	"master_wenwu": {"id": "master_wenwu", "name": "Master Wenwu", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/master_wenwu.glb",

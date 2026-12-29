@@ -33,6 +33,7 @@ var ms: Dictionary = {}      # battle.match_stats(): {p:{dmg,potions,crits,uses,
 var reward: Dictionary = {}  # {gold, rank (int or {tier, points, delta}), opp {name, cls, lvl}}
 var won := true              # false = the Arena DEFEAT page: same numbers, kneeling hero
 var can_rematch := true      # the Rematch button (off when no challenge is left)
+var cmdr3d := ""             # the player's commander (rig id): his 3D model stands on the left
 var hero_tex: Texture2D      # Look.hero_texture(): the hero's rig, recoloured, with his weapon
 var make_btn: Callable       # (text, cb, kind) -> Button: the game's own buttons
 var font: Font
@@ -216,13 +217,23 @@ func _build() -> void:
 
 	# the hero, big, in his victory pose (kneeling after a defeat), from under
 	# the ribbon down to the bottom edge
-	var hs := _HeroStage.new()
-	hs.tex = hero_tex
-	hs.won = won
-	hs.cls = String(ms.get("p", {}).get("cls", "knight"))
-	hs.position = Vector2(4.0 * k, 34.0 * k)
-	hs.size = Vector2((HERO_W + 14.0) * k, size.y - 34.0 * k)
-	add_child(hs)
+	if cmdr3d != "" and Char3D.for_commander(cmdr3d) != "":
+		# the commander's 3D model standing at ease on the left (Yahya, Dec 23)
+		var st: Control = load("res://scripts/lobby_stage.gd").new()
+		st.rig_id = cmdr3d
+		st.face_right = true
+		st.feet_y = 0.93
+		st.position = Vector2(6.0 * k, 86.0 * k)
+		st.size = Vector2((HERO_W + 22.0) * k, size.y - 86.0 * k)
+		add_child(st)
+	else:
+		var hs := _HeroStage.new()
+		hs.tex = hero_tex
+		hs.won = won
+		hs.cls = String(ms.get("p", {}).get("cls", "knight"))
+		hs.position = Vector2(4.0 * k, 34.0 * k)
+		hs.size = Vector2((HERO_W + 14.0) * k, size.y - 34.0 * k)
+		add_child(hs)
 	var mc := MarginContainer.new()
 	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
@@ -448,6 +459,8 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 			# one time for the duel: shown once, across both columns
 			g.add_child(Control.new())
 			var tl := _lbl(_fmt(key, me), 15, Color.WHITE, true, 4)
+			if key != "secs":
+				CountUp.put.call_deferred(tl, tl.text, "", true, 1.5)
 			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			g.add_child(tl)
 			continue
@@ -456,6 +469,8 @@ func _stats_grid(me: Dictionary, foe: Dictionary) -> Control:
 				g.add_child(_hp_cell(sd, sd == me))
 				continue
 			var vl := _lbl(_fmt(key, sd), 15, Color.WHITE, true, 4)
+			if key != "secs":
+				CountUp.put.call_deferred(vl, vl.text, "", true, 1.5)
 			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			# the better number of the two shines gold

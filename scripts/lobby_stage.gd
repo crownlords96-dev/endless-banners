@@ -41,6 +41,8 @@ func _plat_rect() -> Rect2:
 
 ## where the feet go, as a fraction of the height, when there is no podium picture (-1 = near the bottom)
 var feet_y := -1.0
+## the warm light behind him (off on pages whose scene has its own light)
+var glow := true
 
 func _feet() -> Vector2:
 	if platform == null and feet_y > 0.0:
@@ -53,7 +55,9 @@ func _feet() -> Vector2:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	id3d = Char3D.for_commander(rig_id)
+	# a page may name the 3D model itself (the event boss is nobody's commander)
+	if id3d == "" or not Char3D.ids().has(id3d):
+		id3d = Char3D.for_commander(rig_id)
 	if id3d != "" and _build_3d():
 		return
 	# no 3D model yet: the stage stays empty (the 2D characters are gone, Yahya Dec 21)
@@ -145,7 +149,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var c := Vector2(size.x * 0.5, size.y * 0.45)
 	# warm glow behind the leader
-	for i in 8:
+	for i in (8 if glow else 0):
 		var k := 1.0 - i / 8.0
 		draw_circle(c, size.y * 0.42 * k, Color(1.0, 0.78, 0.4, 0.035))
 	if platform != null:

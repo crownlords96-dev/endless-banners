@@ -1,0 +1,65 @@
+{
+	"id": "foe_baybars",
+	"short": "baybars",
+	"name": "Baybars",
+	"title": "Panther of Ain Jalut",
+	"civ": "arabia",
+	"class": "armored",
+	"source": "Season 1 Battle Pass hero (paid row, unlocked on purchase); not back for at least 6 months after the season",
+	"build": "Giant: barrel chest, massive arms and hands, wide belt (characters/BODY_BUILD.md)",
+	"look": "Mamluk sultan of about 40, tan skin, one pale blue eye and one brown eye, thick black beard. Pointed steel helmet with gold trim and a short yellow cloth wrap, face open, sleeveless lamellar and plate armor with a gold panther on the chest, bare massive upper arms with gold bands, heavy steel and gold bracers, wide yellow sash and belt, short split armored skirt above the knees, steel leg guards, dark boots.",
+	"weapon": "One-handed Mamluk flanged mace: steel head with six flanges, gold rings, dark grip (right hand)",
+	"shield": "Round steel and yellow shield with a gold walking panther (left forearm)",
+	"bow": "Only in the ultimate: a short recurved Mamluk bow of light, no model needed in his hand",
+	"colours": [
+		"#e2b42e",
+		"#26282e",
+		"#9aa3ad",
+		"#8c1f24"
+	],
+	"ultimate": {
+		"name": "Trap of Ain Jalut",
+		"idea": "He raises a bow of golden light and burning arrows rain on the foe, then a giant golden panther leaps out and the mace blow ends it."
+	},
+	"passives": [
+		{
+			"name": "Breaker of Krak",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "From Slave to Sultan",
+			"branch": "defense",
+			"kind": "low_hp_dr"
+		},
+		{
+			"name": "Swift Post of Cairo",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"stickers_from": "Battle Pass level 50, not the player's level",
+	"rig_from": "saladin (sword and shield skeleton, tools/b3d_rig_from.py); the mace takes the sword's place in the right hand"
+}

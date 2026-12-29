@@ -20,8 +20,15 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if "--battle3d" in args:
-		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"))
-		if "hittest" in args:
+		team_dev = int(opt.get("team", "1"))
+		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if opt.has("dash"):
+			bt.dash_lvl = int(opt["dash"])
+		if "bosstest" in args:
+			bt.demo_boss.call_deferred()
+		elif "teamtest" in args:
+			bt.demo_team.call_deferred()
+		elif "hittest" in args:
 			bt.demo_hits.call_deferred("shot" in args)
 		elif "ulttest" in args:
 			bt.demo_ult.call_deferred("shot" in args, opt.get("view", ""))
@@ -35,6 +42,44 @@ func _ready() -> void:
 			bt.demo_run.call_deferred("shot" in args)
 		elif "locktest" in args:
 			bt.demo_lock.call_deferred("shot" in args)
+		elif "movefxtest" in args:
+			bt.demo_movefx.call_deferred()
+		elif "fxset" in args:
+			bt.demo_fxset.call_deferred()
+		elif "starhit" in args:
+			bt.demo_starhit.call_deferred()
+		elif "startest" in args:
+			bt.demo_star.call_deferred()
+		elif "dashtest" in args:
+			bt.demo_dash.call_deferred(opt.get("view", "both"))
+		elif "dashbtn" in args:
+			bt.demo_dashbtn.call_deferred()
+		elif "flipsafe" in args:
+			bt.demo_flipsafe.call_deferred()
+		elif "aimoves" in args:
+			bt.demo_aimoves.call_deferred()
+		elif "duelshow" in args:
+			bt.demo_duelshow.call_deferred(int(opt.get("seed", "7")), opt.get("film", ""))
+		elif "bowflip" in args:
+			bt.demo_bowflip.call_deferred()
+		elif "dirtest" in args:
+			bt.demo_dirs.call_deferred(opt.get("view", "side"))
+		elif "fliphit" in args:
+			bt.demo_fliphit.call_deferred()
+		elif "fliptest" in args:
+			bt.demo_flip.call_deferred(opt.get("view", "both"))
+		elif "combotest" in args:
+			bt.demo_combo.call_deferred(opt.get("view", "both"))
+		elif "pastest" in args:
+			bt.demo_pas.call_deferred()
+		elif "risetest" in args:
+			bt.demo_rise.call_deferred()
+		elif "crowdtest" in args:
+			bt.demo_crowd.call_deferred()
+		elif "saytest" in args:
+			bt.demo_say.call_deferred()
+		elif "rangetest" in args:
+			bt.demo_range.call_deferred("shot" in args)
 		elif "bowshow" in args:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:
@@ -131,12 +176,22 @@ func _show() -> void:
 	if not open:
 		_fill()
 
-func open_battle3d(id := "saladin", foe := "attila") -> Node:
+var team_dev := 1   # dev: fighters a side (-- --battle3d team=2 teamtest)
+
+func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	if b3d != null and is_instance_valid(b3d):
 		return b3d
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	b3d.team_n = team_dev
+	if boss:
+		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000
+		b3d.boss = true
+		b3d.boss_max = 15000.0
+		b3d.boss_hp0 = 9000.0
+		b3d.boss_k = 4.0
+		b3d.foe_label = "JARL OF THE NORTH"
 	add_child(b3d)
 	b3d.closed.connect(func():
 		b3d = null

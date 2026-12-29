@@ -1,0 +1,62 @@
+{
+	"id": "foe_robert_bruce",
+	"short": "robert_bruce",
+	"name": "Robert the Bruce",
+	"title": "Lion of Bannockburn",
+	"civ": "scotland",
+	"class": "infantry",
+	"build": "Broad V-shaped champion: huge chest, very big arms, narrow waist (characters/BODY_BUILD.md)",
+	"look": "King of about 40, long auburn hair and short full beard, grey eyes. Open steel helmet with a gold crown band and a small gold lion on top, sleeveless mail shirt under a dark leather and steel chest plate, green and navy tartan sash fixed flat across the chest with a round gold brooch, bare upper arms, leather and gold bracers, wide belt, short tartan kilt above the knees, steel shin guards, leather boots.",
+	"weapon": "One-handed Scottish war axe: wide curved steel blade, back spike, gold collar with a red stone, dark wood handle (right hand)",
+	"shield": "Heater shield, gold with a red lion standing on its hind legs, steel rim (left forearm)",
+	"colours": [
+		"#d39a24",
+		"#b3262e",
+		"#1f5a43",
+		"#22304f"
+	],
+	"ultimate": {
+		"name": "Lion of Bannockburn",
+		"idea": "He raises the axe, a giant golden lion of light leaps over the battle line, and the axe blow cracks the ground under the foe."
+	},
+	"passives": [
+		{
+			"name": "One Blow at Bannockburn",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Schiltron Wall",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Patience of the Spider",
+			"branch": "tactic",
+			"kind": "regen"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton, tools/b3d_rig_from.py); the axe takes the sword's place in the right hand"
+}

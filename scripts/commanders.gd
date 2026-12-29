@@ -90,7 +90,7 @@ static func get_c(id: String) -> Dictionary:
 static func ids() -> Array:
 	var out := []
 	for cv in Data.CIVS:
-		for c in Data.commanders(String(cv["id"])):
+		for c in Data.commanders(String(cv["id"]), true):
 			var id := String(c["id"]) if String(c["id"]) != "" else "cls:" + String(c["cls"])
 			if not out.has(id):
 				out.append(id)
@@ -489,6 +489,8 @@ const TALENTS := [
 	{"id": "d_unbroken", "b": "def", "r": 5, "n": "Unbroken", "max": 1, "k": "defp", "v": 6.0},
 	{"id": "s_focus", "b": "skl", "r": 0, "n": "Focus", "max": 3, "k": "skill", "v": 2.0},
 	{"id": "s_spirit", "b": "skl", "r": 0, "n": "War Spirit", "max": 3, "k": "atkp", "v": 0.5},
+	# Yahya, Dec 28: the Vanish dash is learnt here; each level shortens its wait (Dash3D.wait).
+	{"id": "s_vanish", "b": "skl", "r": 0, "n": "Vanish", "max": 3, "k": "dash", "v": 1.0},
 	{"id": "s_rage", "b": "skl", "r": 1, "n": "Rising Rage", "max": 1, "k": "start", "v": 1.0},
 	{"id": "s_mastery", "b": "skl", "r": 1, "n": "Weapon Mastery", "max": 5, "k": "skill", "v": 2.0},
 	{"id": "s_thunder", "b": "skl", "r": 2, "n": "Thunderous Smite", "max": 3, "k": "cd", "v": 5.0},
@@ -620,6 +622,8 @@ static func tal_text(tid: String, lvl: int) -> String:
 		return ""
 	if tid.begins_with("w_"):
 		return SkillWeb.desc(tid.substr(2), lvl)
+	if String(t["k"]) == "dash":
+		return "Dash button: vanish 5 m the way you run. Ready again after %d s" % int(Dash3D.wait(lvl))
 	var v := float(t["v"]) * lvl
 	var vs := str(int(v)) if is_equal_approx(v, round(v)) else str(snappedf(v, 0.1))
 	return String(TAL_TEXT.get(String(t["k"]), "+%s")) % vs
@@ -629,7 +633,7 @@ static func tal_stats(id: String) -> Dictionary:
 	var lv := tal_levels(id)
 	for tid in lv:
 		var t := talent(String(tid))
-		if not t.is_empty() and not t.has("web"):  # web talents: SkillWeb.bonuses()
+		if not t.is_empty() and not t.has("web") and String(t["k"]) != "dash":  # web talents: SkillWeb.bonuses()
 			var k := String(t["k"])
 			out[k] = float(out.get(k, 0.0)) + float(t["v"]) * int(lv[tid])
 	return out
