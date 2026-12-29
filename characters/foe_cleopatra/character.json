@@ -1,0 +1,62 @@
+{
+	"id": "foe_cleopatra",
+	"short": "cleopatra",
+	"name": "Cleopatra",
+	"title": "Last Flame of the Nile",
+	"civ": "egypt",
+	"class": "shooters",
+	"build": "exaggerated heroic proportions, a tall, strong, athletic warrior queen (characters/BODY_BUILD.md)",
+	"look": "about 30 years old, bronze skin, strong calm face, dark eyes with thick black and turquoise eye paint. Straight black hair cut at the jaw, with small gold beads at the ends, held by a wide gold headband with one rearing gold cobra in front; no tall crown. A wide collar of gold and turquoise plates around the neck and upper chest. A fitted sleeveless battle corset of gold scales like cobra skin over white linen, both shoulders and upper arms BARE, gold snake bands around the upper arms, long gold and leather archer bracers, wide turquoise belt with a gold scarab buckle, a short white pleated battle skirt with gold edges that ends ABOVE the knees and is split between the legs, gold shin guards, leather sandals.",
+	"weapon": "a tall Egyptian ROYAL BOW without an arrow: a strong double curve, dark wood in the middle, polished gold arms, both tips shaped like closed blue lotus flowers, a turquoise grip, a thin straight bowstring",
+	"arrow": "one long war ARROW: a straight dark wood shaft, a slim gold arrowhead shaped like a cobra head, three turquoise feathers at the end",
+	"colours": [
+		"#1f9fa8",
+		"#e2b42e",
+		"#f2ead8",
+		"#1f5fae"
+	],
+	"ultimate": {
+		"name": "Night of the Cobra",
+		"idea": "She draws the bow, a giant cobra of turquoise light rises behind her and strikes together with the arrow."
+	},
+	"passives": [
+		{
+			"name": "Cobra's Kiss",
+			"branch": "attack",
+			"kind": "crit"
+		},
+		{
+			"name": "Daughter of Isis",
+			"branch": "defense",
+			"kind": "regen"
+		},
+		{
+			"name": "Nine Tongues",
+			"branch": "tactic",
+			"kind": "drain"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "yi_seong_gye (bow skeleton)"
+}

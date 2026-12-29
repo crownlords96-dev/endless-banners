@@ -16146,6 +16146,66 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
+	"foe_imhotep": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "spears",
+			"n": "Imhotep",
+			"role": "hero",
+			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
+			"t": "Builder of the Eternal Stair"
+		}
+	},
+	"foe_constantine": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Constantine",
+			"role": "hero",
+			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
+			"t": "Founder of the New Capital"
+		}
+	},
+	"foe_belisarius": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "armored",
+			"n": "Belisarius",
+			"role": "hero",
+			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
+			"t": "Iron Rider of Dara"
+		}
+	},
+	"foe_eulji_mundeok": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Eulji Mundeok",
+			"role": "hero",
+			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
+			"t": "Poet of the Salsu River"
+		}
+	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",

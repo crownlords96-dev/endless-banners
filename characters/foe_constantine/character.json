@@ -1,0 +1,62 @@
+{
+	"id": "foe_constantine",
+	"short": "constantine",
+	"name": "Constantine",
+	"title": "Founder of the New Capital",
+	"civ": "byzantium",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 40 years old, light tan skin, strong straight nose, big square jaw with a clean shave, short dark brown hair combed forward, a simple gold band with one purple stone around the head. A white and gold muscle breastplate with one gold sun with sharp rays on it, a short purple scarf wrapped tight around the neck and tucked into the armor, both upper arms BARE, short layered white leather shoulder strips with gold ends, wide purple and gold bracers, a wide gold belt with purple stones, a short skirt of white leather strips with gold studs that ends ABOVE the knees, gold shin guards with small suns, dark leather boots.",
+	"weapon": "a one-handed late Roman SWORD (spatha): a long straight wide steel blade, a gold guard with two small suns at the ends, a purple leather grip with gold wire, a round gold pommel with a purple stone",
+	"shield": "a big oval late Roman shield, slightly domed, deep purple field with one bold GOLD sun with twelve sharp rays in the centre, a wide gold rim with rivets",
+	"colours": [
+		"#7a3fc0",
+		"#e2b42e",
+		"#f3efe6",
+		"#4a2a1c"
+	],
+	"ultimate": {
+		"name": "Sign in the Sky",
+		"idea": "He lifts the sword, the clouds open, and a giant golden sun burns a line of light across the arena to the foe."
+	},
+	"passives": [
+		{
+			"name": "Milvian Bridge",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Walls of the New City",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "One Empire",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}

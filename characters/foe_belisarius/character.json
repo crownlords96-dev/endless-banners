@@ -1,0 +1,62 @@
+{
+	"id": "foe_belisarius",
+	"short": "belisarius",
+	"name": "Belisarius",
+	"title": "Iron Rider of Dara",
+	"civ": "byzantium",
+	"class": "armored",
+	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
+	"look": "about 38 years old, tan skin, a scar on the left cheek, brown eyes, short thick dark brown beard. An open iron helmet with a gold ridge from front to back and a SHORT stiff crimson brush on top, cheek plates open so the face is fully visible, a small ring-mail collar. Heavy armor of dark iron scales with bronze edges on the huge chest, one gold double-headed eagle on it, both upper arms BARE below thick round iron shoulder plates, bronze bands around the biceps, massive iron bracers, a wide crimson sash under a wide bronze belt, a short skirt of iron scales that ends ABOVE the knees and is split between the legs, iron leg guards, heavy riding boots.",
+	"weapon": "a heavy cavalry LONG SWORD: a very wide straight dark steel blade with a deep line in the middle, a short thick bronze guard shaped like two eagle heads, a dark red leather grip, a heavy bronze pommel",
+	"shield": "a thick round Byzantine shield, slightly domed, dark crimson field with one bold GOLD double-headed eagle in the centre, a wide dark iron rim with bronze rivets",
+	"colours": [
+		"#9c1f2a",
+		"#4a4e57",
+		"#c98a3a",
+		"#6a3aa8"
+	],
+	"ultimate": {
+		"name": "Charge of the Cataphracts",
+		"idea": "He points the sword and a line of armored riders made of red-gold light charges through the arena and runs over the foe."
+	},
+	"passives": [
+		{
+			"name": "Trench of Dara",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Last of the Legions",
+			"branch": "defense",
+			"kind": "low_hp_dr"
+		},
+		{
+			"name": "Ride to Carthage",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}
