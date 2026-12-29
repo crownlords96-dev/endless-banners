@@ -413,13 +413,50 @@ static func _show(into: Node3D, at: Vector3, mesh: Mesh, mat: Material) -> MeshI
 	mi.global_position = at
 	return mi
 
-## A solid starburst at the place a blow lands: a few wide jagged shards open first, then
-## thin three-sided spikes shoot out every way and thin away, around a white core. Built
-## after studying Effekseer's "hit" sample, as real meshes in our own colours.
+## Shader for the solid hit shapes: a Fresnel rim light (the edges take the second colour),
+## a white-hot root, extra brightness so it reads as burning, and a procedural-noise fade
+## that eats the shape away with a glowing rim instead of shrinking or going see-through.
+const HOT := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform vec4 core : source_color = vec4(1.0);\nuniform vec4 edge : source_color = vec4(1.0);\nuniform float fade = 0.0;\nuniform float glow = 1.25;\nuniform float root = 1.0;\nvarying vec3 lp;\nfloat h3(vec3 p) {\n\tp = fract(p * 0.3183099 + 0.1);\n\tp *= 17.0;\n\treturn fract(p.x * p.y * p.z * (p.x + p.y + p.z));\n}\nfloat noise(vec3 x) {\n\tvec3 i = floor(x);\n\tvec3 f = fract(x);\n\tf = f * f * (3.0 - 2.0 * f);\n\treturn mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);\n}\nvoid vertex() {\n\tlp = VERTEX;\n}\nvoid fragment() {\n\tfloat n = noise(lp * 7.0) * 0.7 + noise(lp * 19.0) * 0.3;\n\tif (n < fade) {\n\t\tdiscard;\n\t}\n\tfloat rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.4);\n\tvec3 c = mix(core.rgb, edge.rgb, clamp(rim * 1.3, 0.0, 1.0));\n\tc = mix(vec3(1.0, 0.97, 0.88), c, mix(1.0, smoothstep(-0.5, 0.05, lp.y), root));\n\tc = mix(vec3(1.0, 0.95, 0.75), c, smoothstep(fade, fade + 0.1, n));\n\tALBEDO = c * glow;\n}\n"
+static var _hot: Shader
+
+static func _hot_mat(core: Color, edge: Color, root := 1.0) -> ShaderMaterial:
+	if _hot == null:
+		_hot = Shader.new()
+		_hot.code = HOT
+	var m := ShaderMaterial.new()
+	m.shader = _hot
+	m.set_shader_parameter("core", core)
+	m.set_shader_parameter("edge", edge)
+	m.set_shader_parameter("root", root)
+	return m
+
+static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+## A solid burst at the place a blow lands, in layers that each have their own colour:
+## wide jagged shards (deep colour), thin spikes (hot colour), a ring that runs outward
+## facing the blow (accent colour), small chunks that fly off and fall, a white core in a
+## soft halo, and a quick light on the fighters. Built after studying Effekseer's "hit"
+## sample, as real meshes with our own shader (rim light, glow, noise fade).
 static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
 	var root := Node3D.new()
 	into.add_child(root)
 	root.global_position = at
+	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	# three colours that read apart: hot (nearly white), deep (darker, hue turned one way)
+	# and accent (the opposite side of the colour wheel, kept light)
+	var hot_c := col.lerp(Color.WHITE, 0.45)
+	var deep_c := Color.from_hsv(fposmod(col.h - 0.07, 1.0), minf(1.0, col.s + 0.25), col.v * 0.62)
+	var acc_c := Color.from_hsv(fposmod(col.h + 0.5, 1.0), 0.55, 1.0)
+	var m_spike := _hot_mat(hot_c, col)
+	var m_shard := _hot_mat(col, deep_c)
+	var m_ring := _hot_mat(Color.WHITE, acc_c, 0.0)
+	var m_chunk := _hot_mat(deep_c, acc_c, 0.0)
 	var spike := CylinderMesh.new()
 	spike.top_radius = 0.0
 	spike.bottom_radius = 0.5
@@ -427,11 +464,8 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	spike.radial_segments = 3
 	spike.rings = 1
 	spike.cap_top = false
-	var hot := _glow(col.lerp(Color.WHITE, 0.72), false)
-	var deep := _glow(col, false)
-	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
-	var n := 15 + int(5.0 * big)
-	for i in n + 4:
+	var n := 13 + int(5.0 * big)
+	for i in n + 5:
 		var wide := i >= n
 		var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 		if v.length() < 0.05:
@@ -441,35 +475,80 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		root.add_child(arm)
 		arm.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
 		arm.rotate_object_local(Vector3.UP, randf() * TAU)
-		var mi := MeshInstance3D.new()
-		mi.mesh = spike
-		mi.material_override = deep if wide or i % 3 == 0 else hot
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position.y = 0.5
-		arm.add_child(mi)
-		var far := (randf_range(0.5, 0.8) if wide else randf_range(0.9, 1.7)) * big
-		var fat := (randf_range(0.28, 0.4) if wide else randf_range(0.05, 0.1)) * big
+		_part(arm, spike, m_shard if wide else m_spike).position.y = 0.5
+		var far := (randf_range(0.5, 0.85) if wide else randf_range(0.9, 1.7)) * big
+		var fat := (randf_range(0.28, 0.42) if wide else randf_range(0.06, 0.12)) * big
 		var flat := 0.25 if wide else 1.0
 		arm.scale = Vector3(fat, far * 0.2, fat * flat)
 		var tw := arm.create_tween()
 		tw.tween_property(arm, "scale", Vector3(fat, far, fat * flat), 0.05 if wide else 0.07).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(arm, "scale", Vector3(0.001, far * (1.0 if wide else 1.3), 0.001), 0.07 if wide else randf_range(0.1, 0.16))
+		tw.tween_property(arm, "scale", Vector3(fat * 0.35, far * (1.05 if wide else 1.3), fat * flat * 0.35), 0.16)
+	# the shards burn away first, the spikes a moment later
+	var tf := root.create_tween().set_parallel(true)
+	tf.tween_method(func(x: float) -> void: m_shard.set_shader_parameter("fade", x), 0.0, 1.0, 0.16).set_delay(0.04)
+	tf.tween_method(func(x: float) -> void: m_spike.set_shader_parameter("fade", x), 0.0, 1.0, 0.17).set_delay(0.08)
+	# ring facing the blow
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.82
+	tm.outer_radius = 1.0
+	tm.rings = 20
+	tm.ring_segments = 4
+	var hoop := Node3D.new()
+	root.add_child(hoop)
+	hoop.quaternion = Quaternion(Vector3.UP, way) if way.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
+	_part(hoop, tm, m_ring)
+	hoop.scale = Vector3(0.15, 0.5, 0.15) * big
+	var tr := hoop.create_tween().set_parallel(true)
+	tr.tween_property(hoop, "scale", Vector3(1.25, 0.18, 1.25) * big, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tr.tween_property(hoop, "position", way * 0.25 * big, 0.24)
+	tr.tween_method(func(x: float) -> void: m_ring.set_shader_parameter("fade", x), 0.0, 1.0, 0.16).set_delay(0.09)
+	# chunks that fly off and fall
+	var bit := CylinderMesh.new()
+	bit.top_radius = 0.0
+	bit.bottom_radius = 0.5
+	bit.height = 1.0
+	bit.radial_segments = 3
+	bit.rings = 1
+	for i in 5 + int(3.0 * big):
+		var c := _part(root, bit, m_chunk)
+		var sz := randf_range(0.07, 0.14) * big
+		c.scale = Vector3(sz, sz * randf_range(1.0, 1.8), sz)
+		c.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var v2 := (Vector3(randf_range(-1, 1), randf_range(0.1, 1.2), randf_range(-1, 1)).normalized() + way * 0.7).normalized() * randf_range(2.4, 4.6) * big
+		var spin := Vector3(randf_range(-14, 14), randf_range(-14, 14), randf_range(-14, 14))
+		var r0 := c.rotation
+		var life := randf_range(0.32, 0.46)
+		var tc2 := c.create_tween()
+		tc2.tween_method(func(t: float) -> void:
+			c.position = v2 * t + Vector3(0, -6.5 * t * t, 0)
+			c.rotation = r0 + spin * t, 0.0, life, life)
+	tf.tween_method(func(x: float) -> void: m_chunk.set_shader_parameter("fade", x), 0.0, 1.0, 0.2).set_delay(0.26)
+	# white core inside a soft halo
 	var ball := SphereMesh.new()
 	ball.radius = 0.5
 	ball.height = 1.0
-	ball.radial_segments = 6
-	ball.rings = 3
-	var core := MeshInstance3D.new()
-	core.mesh = ball
-	core.material_override = _glow(Color(1, 1, 1), false)
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(core)
+	ball.radial_segments = 8
+	ball.rings = 4
+	var core := _part(root, ball, _glow(Color(1, 1, 1), false))
 	core.scale = Vector3.ONE * 0.12 * big
 	var tc := core.create_tween()
-	tc.tween_property(core, "scale", Vector3.ONE * 0.42 * big, 0.05)
+	tc.tween_property(core, "scale", Vector3.ONE * 0.4 * big, 0.05)
 	tc.tween_property(core, "scale", Vector3.ONE * 0.001, 0.1)
+	if _shell == null:
+		_shell = Shader.new()
+		_shell.code = SHELL
+	var hm := ShaderMaterial.new()
+	hm.shader = _shell
+	hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, 0.55))
+	var halo := _part(root, ball, hm)
+	halo.scale = Vector3.ONE * 0.3 * big
+	var th := halo.create_tween().set_parallel(true)
+	th.tween_property(halo, "scale", Vector3.ONE * 1.5 * big, 0.2).set_ease(Tween.EASE_OUT)
+	th.tween_method(func(x: float) -> void: hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, x)), 0.55, 0.0, 0.2)
+	if big >= 0.95:
+		flash(into, at, hot_c, 2.2, 0.16)
 	var te := root.create_tween()
-	te.tween_interval(0.32)
+	te.tween_interval(0.55)
 	te.tween_callback(root.queue_free)
 
 ## A quick light that lights the sand and the fighters, then dies.
