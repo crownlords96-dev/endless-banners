@@ -387,6 +387,7 @@ var char_id := "attila"   # set before the node enters the tree (3D Studio test)
 var foe_id := "attila"
 
 func _ready() -> void:
+	Bits3D.lite = Data.fx_lite_on()
 	layer = 120
 	var box := SubViewportContainer.new()
 	box.stretch = true
@@ -803,10 +804,13 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 	if move.begins_with("skill"):
 		# the plain class move draws no picture of its own any more
 		return
+	var big := not move.begins_with("strike")
+	if big and who.style != "bow":
+		# a heavy swing drives a gust ahead of the blade
+		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3)
 	# a blade with a live trail of its own needs no painted arc in front of him
 	if who.holder.has_meta("trails"):
 		return
-	var big := not move.begins_with("strike")
 	Fx3D.play(world, "heavy_slash" if big else "slash", who.chest() + fwd * (1.0 if big else 0.9), fwd, "blade", deg_to_rad(-58.0 if big else 32.0))
 
 ## Things that go with the fight but not with one blow: dust under running
@@ -822,6 +826,7 @@ func _last_blow() -> void:
 func _fx_tick(dt: float) -> void:
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	_blade_tick()
+	_lite_tick(real)
 	flash = maxf(0.0, flash - real * 2.2)
 	if slow_t > 0.0:
 		slow_t -= real
@@ -933,6 +938,43 @@ func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 				break
 	return at
 
+## The weapon in his hand, for the shape of the hit: char.json "weapon" ("sword", "spear",
+## "heavy" for an axe or a mace), or read off the name of his weapon's model file.
+func _weapon_kind(f: Fighter3D) -> String:
+	var d: Dictionary = f.holder.get_meta("def", {})
+	var w := String(d.get("weapon", ""))
+	if w == "":
+		var at = d.get("attach", {})
+		w = String(((at as Dictionary).get("weapon", {}) as Dictionary).get("file", "")).to_lower() if at is Dictionary and (at as Dictionary).get("weapon") is Dictionary else ""
+	for k in ["spear", "lance", "pike", "halberd"]:
+		if w.contains(k):
+			return "spear"
+	for k in ["heavy", "axe", "mace", "hammer", "club"]:
+		if w.contains(k):
+			return "heavy"
+	return "sword"
+
+## Is this part of him under armour? char.json "armor" lists the parts ("head", "body",
+## "legs"); without it the body is armoured and the head and legs are not.
+func _armoured(f: Fighter3D, zone: String) -> bool:
+	var a = (f.holder.get_meta("def", {}) as Dictionary).get("armor", ["body"])
+	return a is Array and (a as Array).has(zone if zone != "" else "body")
+
+## Weak phones: when the fight runs under LITE_FPS for LITE_SECS in a row and the player
+## never chose for himself, the light effects switch on (Settings > Light effects).
+const LITE_FPS := 38.0
+const LITE_SECS := 4.0
+var lite_t := 0.0
+
+func _lite_tick(real: float) -> void:
+	if Data.fx_lite != -1 or Data.fx_auto or OS.has_feature("movie") or Engine.time_scale < 0.9:
+		return
+	lite_t = lite_t + real if Engine.get_frames_per_second() < LITE_FPS else 0.0
+	if lite_t >= LITE_SECS:
+		Data.fx_auto = true
+		Data.save_game()
+		Bits3D.lite = true
+
 const HIT_STOP := 0.07     # real seconds the fight freezes on a heavy sword blow
 var blade_trk := {}        # Fighter3D -> [where the middle of his weapon was last frame, now]
 
@@ -1008,6 +1050,13 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
+		if from.style == "bow":
+			# an arrow: a small splash back at the shooter, where it went in
+			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
+			var aat := _blow_at(from, victim, zone, 0.42)
+			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
+			if _armoured(victim, zone):
+				Bits3D.metal(world, aat, dir, ac, 0.6)
 		if from.style != "bow":
 			# sword blows only, at the height the blade really is when it lands, thrown the
 			# way the blade was moving: small on a light blow, bigger on a heavy one, biggest
@@ -1016,7 +1065,11 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var tc: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var at := _blade_at(from, victim, zone)
 			var sweep := _blade_way(from)
-			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep)
+			var kind := _weapon_kind(from)
+			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind)
+			# steel on steel: a blow on an armoured part throws sparks
+			if _armoured(victim, zone):
+				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7)
 			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
 			if big or kill:
 				Sfx.play("hit_star")
@@ -1298,6 +1351,7 @@ func _dash_go(f: Fighter3D, id: String, dir: Vector3, far: float) -> float:
 		return 0.0
 	f.guard = false
 	Dash3D.start(f, world, far, dir, Dash3D.colour_of(id))
+	Bits3D.gale(world, f.chest(), -dir, Dash3D.colour_of(id), 1.0, 1.8)
 	if f == hero:
 		hero_move = "dash"
 	Sfx.play("dodge")
@@ -2948,6 +3002,35 @@ func demo_starhit() -> void:
 			await get_tree().create_timer(0.5 * slow).timeout
 	Engine.time_scale = 1.0
 	print("STARHIT hits=", hits)
+	get_tree().quit()
+
+## Dev: every self-made hit version side by side, slowed: sword, spear, heavy, arrow,
+## armour sparks and the wind, first full, then the light versions.
+func demo_fxset() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 11.0)
+	foe.holder.position = Vector3(9, 0, -9)
+	dev_cam = Vector3(0, 1.7, 4.3)
+	dev_look = Vector3(0, 1.3, 0)
+	var col := Color(1.0, 0.72, 0.35)
+	Engine.time_scale = 0.3
+	for l in [false, true]:
+		Bits3D.lite = l
+		for rep in 2:
+			await get_tree().create_timer(0.25).timeout
+			var x := -2.7
+			for shape in ["sword", "spear", "heavy", "arrow"]:
+				Bits3D.star(world, Vector3(x, 1.3, 0), Vector3(0.5, 0, 1), col, 0.6 if shape == "arrow" else 1.0, Vector3.DOWN, false, shape)
+				x += 1.8
+		for rep in 2:
+			await get_tree().create_timer(0.25).timeout
+			Bits3D.metal(world, Vector3(-1.5, 1.3, 0), Vector3(0.3, 0, 1), col)
+			Bits3D.gale(world, Vector3(0.6, 1.2, 0), Vector3(1, 0, 0.25), col, 1.0, 1.8)
+	Bits3D.lite = false
+	Engine.time_scale = 1.0
+	await get_tree().create_timer(0.6).timeout
 	get_tree().quit()
 
 ## Dev: the solid hit star (Bits3D.star) on the opponent's chest, at game speed then slowed.
