@@ -51,12 +51,15 @@
   <section class="card" id="home" hidden>
     <h1 data-t="in_title">You are signed in</h1>
     <p class="who" id="who"></p>
+    <p class="small" id="uid_line"><span class="l-en">Account id:</span><span class="l-ar" hidden>رقم الحساب:</span> <code id="uid"></code></p>
     <p class="lead" data-t="in_lead">Use this email and password inside the game:</p>
     <ol class="steps">
       <li data-t="step1">Open Crown 96.</li>
       <li data-t="step2">Choose "Crown 96 account" on the sign-in page, or open Settings, Account.</li>
       <li data-t="step3">Type the same email and password.</li>
     </ol>
+    <a class="btn" id="admin" href="admin.html" hidden>ADMIN</a>
+    <a class="btn plain" href="support.html"><span class="l-en">HELP &amp; SUPPORT</span><span class="l-ar" hidden>المساعدة والدعم</span></a>
     <button class="btn plain" id="out" type="button" data-t="out">SIGN OUT</button>
     <button class="btn danger" id="del" type="button" data-t="del">DELETE ACCOUNT</button>
     <div id="del_box" hidden>
@@ -166,6 +169,13 @@ function paint() {
   $("forms").hidden = !!me;
   $("home").hidden = !me;
   if (me) $("who").textContent = me.email;
+  if (me) $("uid").textContent = me.uid;
+  if (me && $("admin").hidden && !paint.adm) {
+    // the team's account: show the admin page button (admins/{uid}, readable only by itself)
+    paint.adm = true;
+    store("admins/" + me.uid, "GET", me.token).then((r) => { if (r && r.ok) $("admin").hidden = false; });
+  }
+  if (!me) { $("admin").hidden = true; paint.adm = false; }
 }
 
 function say(id, key, good) {
@@ -197,7 +207,7 @@ function store(path, method, token) {
 }
 
 function enter(data, email) {
-  me = { email, uid: data.localId, token: data.idToken };
+  me = { email, uid: data.localId, token: data.idToken, refresh: data.refreshToken || "", exp: Date.now() + Number(data.expiresIn || 3600) * 1000 };
   sessionStorage.setItem("c96_me", JSON.stringify(me));
   // came from another page of the site (shop, support): go back there signed in
   const next = new URLSearchParams(location.search).get("next") || "";

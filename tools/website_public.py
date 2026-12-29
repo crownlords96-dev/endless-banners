@@ -17,7 +17,7 @@ def L(en, ar, tag="span"):
 
 
 def head(title, title_ar, desc, page):
-    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download", "shop")}
+    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download", "shop", "support")}
     return '''<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
@@ -63,6 +63,7 @@ FOOT = '''<footer>
     <a href="account.html">%s</a>
     <a href="terms.html">%s</a>
     <a href="privacy.html">%s</a>
+    <a href="support.html">%s</a>
     <a href="studio/">%s</a>
   </nav>
   %s
@@ -70,7 +71,7 @@ FOOT = '''<footer>
 </body>
 </html>
 ''' % (L("Download", "تنزيل"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
-       L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Studio", "الاستوديو"),
+       L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Support", "الدعم"), L("Studio", "الاستوديو"),
        L("&copy; 2026 Crown 96. All rights reserved.", "&copy; 2026 Crown 96. جميع الحقوق محفوظة."))
 
 GP = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#34a853" d="M3.6 2.2 13.4 12l-9.8 9.8c-.4-.2-.6-.6-.6-1.1V3.3c0-.5.2-.9.6-1.1z"/>'
@@ -197,6 +198,11 @@ def main():
     s += SHOP_BODY + FOOT.replace("</body>", '<script src="shop.js" defer></script>\n</body>')
     write("shop.html", s)
 
+    # ---------- support: ticket form + the visitor's tickets (support.js, Firestore tickets/)
+    s = head("Crown 96 help and support", "مساعدة ودعم Crown 96", "Ask the Crown 96 team for help: account, purchases, bugs and ideas.", "support")
+    s += SUPPORT_BODY + FOOT.replace("</body>", '<script src="fb.js" defer></script>\n<script src="support.js" defer></script>\n</body>')
+    write("support.html", s)
+
 
 SHOP_BODY = '''<main class="wide">
 <section class="shop-top">
@@ -221,6 +227,39 @@ SHOP_BODY = '''<main class="wide">
        L("Gem packs", "حزم الجواهر"),
        L("Prices in US dollars. Gems arrive in your game mail within a few minutes of payment. See the <a href='terms.html'>Terms</a>.",
          "الأسعار بالدولار الأمريكي. تصل الجواهر إلى بريد اللعبة خلال دقائق من الدفع. راجع <a href='terms.html'>الشروط</a>."))
+
+
+SUPPORT_BODY = '''<main>
+<article class="card doc">
+<h1>%s</h1>
+<p class="lead">%s</p>
+<form id="tform" novalidate>
+  <label for="t_cat">%s</label>
+  <select id="t_cat">
+    <option value="account">%s</option><option value="purchase">%s</option><option value="bug">%s</option>
+    <option value="idea">%s</option><option value="other">%s</option>
+  </select>
+  <label for="t_email">%s</label>
+  <input id="t_email" type="email" autocomplete="email" maxlength="120">
+  <label for="t_subject">%s</label>
+  <input id="t_subject" type="text" maxlength="120">
+  <label for="t_body">%s</label>
+  <textarea id="t_body" maxlength="3000"></textarea>
+  <button class="btn" id="t_send" type="submit">%s</button>
+  <p class="note" id="t_note" aria-live="polite"></p>
+</form>
+</article>
+<article class="card doc" id="mine" hidden>
+<h2>%s</h2>
+<div id="tlist"></div>
+</article>
+</main>
+''' % (L("Help and support", "المساعدة والدعم"),
+       L("Write to the Crown 96 team. We answer here on this page, usually within two days.", "راسل فريق Crown 96. نرد عليك هنا في هذه الصفحة، عادةً خلال يومين."),
+       L("What is it about?", "عن ماذا تريد أن تسأل؟"),
+       "%s" % "Account / الحساب", "Purchase / الشراء", "Bug / خلل في اللعبة", "Idea / اقتراح", "Other / أخرى",
+       L("Your email (so we can also reach you)", "بريدك الإلكتروني (لنتواصل معك أيضاً)"),
+       L("Subject", "الموضوع"), L("Message", "الرسالة"), L("SEND", "إرسال"), L("Your tickets", "تذاكرك"))
 
 
 def write(name, text):

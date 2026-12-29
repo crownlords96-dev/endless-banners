@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>إدارة Crown 96</title>
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+  .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+  .adm-tabs button { flex: 1; min-width: 120px; padding: 11px 8px; border-radius: 12px; border: 2px solid #5a4630; background: #21160e; color: var(--dim); font: 700 16px "Noto Kufi Arabic", sans-serif; cursor: pointer; }
+  .adm-tabs button[aria-selected="true"] { border-color: var(--gold); color: #fff; background: #4a3219; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1; min-width: 140px; }
+  .row .btn { margin-top: 0; }
+  .meta { color: var(--dim); font-size: 14px; }
+  .count { display: inline-block; min-width: 24px; padding: 0 8px; border-radius: 999px; background: var(--red); color: #fff; font-size: 13px; }
+  .player { margin-top: 14px; }
+  .player dl div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #4a3a28; }
+  .player dt { color: var(--dim); } .player dd { margin: 0; font-weight: 700; word-break: break-all; }
+  main.adm { max-width: 900px; }
+  .adm .card { max-width: none; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./">CROWN 96<small>لوحة الإدارة</small></a>
+  <nav class="links"><a href="account.html">الحساب</a><a href="studio/">الاستوديو</a></nav>
+</header>
+<main class="adm">
+  <section class="card" id="gate">
+    <h1>لوحة الإدارة</h1>
+    <p class="lead" id="gate_txt">جارٍ التحقق من حسابك...</p>
+    <a class="btn" id="gate_btn" href="account.html?next=admin.html" hidden>تسجيل الدخول</a>
+  </section>
+
+  <div id="app" hidden>
+    <div class="adm-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="tickets" aria-selected="true">التذاكر <span class="count" id="open_n" hidden></span></button>
+      <button type="button" role="tab" data-tab="players" aria-selected="false">اللاعبون</button>
+      <button type="button" role="tab" data-tab="reports" aria-selected="false">البلاغات</button>
+      <button type="button" role="tab" data-tab="mail" aria-selected="false">رسالة للجميع</button>
+    </div>
+
+    <section class="card" data-pane="tickets">
+      <div class="row">
+        <select id="tk_filter"><option value="open">المفتوحة</option><option value="answered">تم الرد</option><option value="closed">المغلقة</option><option value="all">الكل</option></select>
+        <button class="btn plain" type="button" id="tk_reload">تحديث</button>
+      </div>
+      <div id="tk_list"></div>
+    </section>
+
+    <section class="card" data-pane="players" hidden>
+      <form class="row" id="pl_form">
+        <input type="text" id="pl_name" placeholder="اسم اللاعب أو رقم الحساب (uid)" autocomplete="off">
+        <button class="btn" type="submit">بحث</button>
+      </form>
+      <p class="note" id="pl_note"></p>
+      <div class="player" id="pl_box" hidden>
+        <dl id="pl_dl"></dl>
+        <label for="pl_why">سبب الحظر</label>
+        <input type="text" id="pl_why" maxlength="200">
+        <div class="row" style="margin-top:12px">
+          <button class="btn danger" type="button" id="pl_ban">حظر اللاعب</button>
+          <button class="btn plain" type="button" id="pl_unban">إلغاء الحظر</button>
+        </div>
+        <p class="small">الحظر يمنعه من الدردشة. حذف الحساب أو إعادة كلمة السر تتم من Firebase Console › Authentication.</p>
+      </div>
+    </section>
+
+    <section class="card" data-pane="reports" hidden>
+      <button class="btn plain" type="button" id="rp_reload">تحديث</button>
+      <div id="rp_list"></div>
+    </section>
+
+    <section class="card" data-pane="mail" hidden>
+      <p class="small" style="text-align:start">تصل الرسالة لكل اللاعبين في صفحة البريد داخل اللعبة خلال 5 دقائق تقريباً. اكتبها بالإنجليزية لأن اللعبة بالإنجليزية.</p>
+      <label for="ml_title">العنوان</label><input type="text" id="ml_title" maxlength="80">
+      <label for="ml_body">النص</label><textarea id="ml_body" maxlength="1500"></textarea>
+      <div class="row">
+        <div><label for="ml_cat">النوع</label><select id="ml_cat"><option value="update">تحديث / خبر</option><option value="reward">هدية</option></select></div>
+        <div><label for="ml_gold">ذهب</label><input type="text" id="ml_gold" inputmode="numeric" value="0"></div>
+        <div><label for="ml_gems">جواهر</label><input type="text" id="ml_gems" inputmode="numeric" value="0"></div>
+        <div><label for="ml_days">تُحذف بعد (أيام)</label><input type="text" id="ml_days" inputmode="numeric" value="14"></div>
+      </div>
+      <button class="btn" type="button" id="ml_send">إرسال للجميع</button>
+      <p class="note" id="ml_note"></p>
+    </section>
+  </div>
+</main>
+<script src="fb.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

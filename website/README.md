@@ -14,3 +14,15 @@ Hosting: the `web-pages` job in `.github/workflows/build.yml` publishes this fol
 Pages root, the game in a browser at `/play/` and the 3D Tools at `/studio3d/`.
 Account page local test: Firebase emulator (auth 9099, firestore 8080, project
 `demo-crown96`), serve this folder on localhost and open `account.html?emu=1`.
+
+## Shop, support and admin (Dec 29 2026)
+- `shop.html` + `shop.js` read `shop.json` (gem packs = the game's GEM_PACKS ids, `web_extra` %, featured
+  bonus, `checkout` = payment page URL, empty until Xsolla is set up).
+- `support.html` + `support.js`: tickets in Firestore `tickets/{id}` with `replies/`; guests get an
+  anonymous account kept in this browser (`c96_guest`), one new ticket a minute (`trate/{uid}`).
+- `admin.html` + `admin.js` (Arabic): opens only for accounts in `admins/{uid}`. Tickets (answer,
+  close, delete), players (find by name or uid, ban/unban), chat reports, a letter to all (`mail/`).
+- `fb.js`: shared Firebase REST helper (refreshes tokens, `?emu=1` on localhost uses the emulator).
+- One-time setup in the Firebase console: publish `firebase/firestore.rules`; Authentication >
+  Sign-in method: Email/Password and Anonymous on; Firestore > Data > collection `admins` >
+  document id = your account id (shown on account.html when signed in), any field (e.g. `on: true`).

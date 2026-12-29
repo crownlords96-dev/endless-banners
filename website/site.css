@@ -195,3 +195,13 @@ html[dir="rtl"] .ribbon { border-radius: 10px 0 0 10px; }
 @media (max-width: 640px) { .pack .buy { font-size: 14px; gap: 4px; padding: 10px 4px; } .pack .buy svg { width: 16px; height: 16px; } .pack .body { padding: 10px 8px 10px; } }
 .sheet .art { position: relative; display: flex; align-items: center; justify-content: center; }
 .sheet .count { position: absolute; bottom: 8px; inset-inline-end: 14px; font: 700 28px "Cinzel", Georgia, serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+a.btn { text-align: center; text-decoration: none; }
+textarea, select, input[type="text"] { width: 100%; padding: 12px 14px; font: inherit; color: #2a1608; background: #f6ecd2; border: 2px solid var(--edge); border-radius: 10px; }
+textarea { min-height: 130px; resize: vertical; }
+.tk { border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; margin: 10px 0; background: #21160e; }
+.tk summary { cursor: pointer; font-weight: 700; display: flex; justify-content: space-between; gap: 10px; }
+.tk .st { font-size: 13px; padding: 1px 10px; border-radius: 999px; background: #4a3219; color: var(--gold); white-space: nowrap; }
+.tk .st.answered { background: #1f5a2e; color: #bff0c6; } .tk .st.closed { background: #333; color: #bbb; }
+.msg { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #2a1b10; white-space: pre-wrap; word-break: break-word; }
+.msg.team { background: #3a2a10; border-inline-start: 3px solid var(--gold); }
+.msg small { display: block; color: var(--dim); font-size: 12px; margin-bottom: 2px; }
