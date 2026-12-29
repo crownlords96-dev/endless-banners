@@ -66,6 +66,8 @@ const BUILTIN := {
 		# measured: his mace reaches this much further than a sword, and his shield and broad
 		# body stand this much further out (Fighter3D.gap keeps the room for both)
 		"swing_more": 0.35, "front_more": 0.3,
+		# his effects are black and gold with a little silver (Yahya, Dec 30)
+		"fx_colors": {"main": [0.95, 0.6, 0.1], "dark": [0.03, 0.028, 0.03], "third": [0.8, 0.8, 0.82]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/baybars_mace.glb", "raw": true, "size": 1.1, "pos": [-0.0547, 0.098, 0.2356], "rot": [-34.4, -88.9, -88.0]},
 			"shield": {"file": "res://assets/3d/chars/baybars_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1027, 0.1808, -0.0517], "rot": [0, -116.7, -90.1]}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and

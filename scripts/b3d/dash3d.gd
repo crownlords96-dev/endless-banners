@@ -21,7 +21,8 @@ const FAR := 5.0             # metres
 const WAITS := [10.0, 7.0, 4.0]   # seconds between two dashes at talent level 1, 2, 3
 ## Each commander's own light (Yahya: gold for Saladin). Others take OTHER.
 const COLS := {"saladin": Color(1.0, 0.7, 0.2), "attila": Color(1.0, 0.3, 0.18),
-	"yi_seong_gye": Color(0.25, 0.95, 0.6), "antarah": Color(0.75, 0.45, 1.0)}
+	"yi_seong_gye": Color(0.25, 0.95, 0.6), "antarah": Color(0.75, 0.45, 1.0),
+	"baybars": Color(0.95, 0.6, 0.1)}
 const OTHER := Color(0.3, 0.85, 1.0)
 
 static func wait(lvl: int) -> float:

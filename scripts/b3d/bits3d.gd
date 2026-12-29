@@ -463,8 +463,11 @@ static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 ## `shape` fits the weapon: "sword" (the default), "spear" (a narrow, long burst that goes
 ## on through the body the way of the thrust), "heavy" (axe, mace: fewer, fatter spikes,
 ## more shards and chunks, a wider ring) and "arrow" (a small splash back at the shooter).
+##
+## `pal` [main, dark, third] paints it in three colours instead of shades of one: dark
+## shards and chunks rimmed with the main colour, main and dark spikes, a thin third ring.
 ## With Bits3D.lite on (weak phones) it keeps the spikes and ring and drops the rest.
-static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, sweep := Vector3.ZERO, lay := false, shape := "sword") -> void:
+static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, sweep := Vector3.ZERO, lay := false, shape := "sword", pal: Array = []) -> void:
 	var sh: Dictionary = SHAPES.get(shape, SHAPES["sword"])
 	var root := Node3D.new()
 	into.add_child(root)
@@ -480,6 +483,19 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	var m_shard := _hot_mat(col, deep_c)
 	var m_ring := _hot_mat(Color.WHITE, acc_c, 0.0)
 	var m_chunk := _hot_mat(deep_c, col, 0.0)
+	var m_spike2 := m_spike
+	var m_chunk2 := m_chunk
+	if pal.size() == 3:
+		m_spike = _hot_mat(col, col.darkened(0.25), 0.5)
+		m_spike2 = _hot_mat(pal[1], pal[1], 0.0)
+		m_shard = _hot_mat(pal[1], col, 0.0)
+		m_ring = _hot_mat(pal[2], col, 0.0)
+		m_chunk = _hot_mat(pal[1], col, 0.0)
+		m_chunk2 = _hot_mat(pal[2], Color.WHITE, 0.0)
+		for m in [m_spike, m_spike2, m_shard, m_chunk]:
+			m.set_shader_parameter("glow", 1.0)   # brighter turns the gold into lemon
+		hot_c = col.lerp(Color.WHITE, 0.2)
+		acc_c = pal[1]
 	var spike := CylinderMesh.new()
 	spike.top_radius = 0.0
 	spike.bottom_radius = 0.5
@@ -504,7 +520,7 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		root.add_child(arm)
 		arm.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
 		arm.rotate_object_local(Vector3.UP, randf() * TAU)
-		_part(arm, spike, m_shard if wide else m_spike).position.y = 0.5
+		_part(arm, spike, m_shard if wide else (m_spike if i % 5 < 3 else m_spike2)).position.y = 0.5
 		var far := (randf_range(0.5, 0.85) if wide else randf_range(0.9, 1.7)) * big * float(sh["far"])
 		var fat := (randf_range(0.28, 0.42) if wide else randf_range(0.06, 0.12)) * big * float(sh["fat"])
 		var flat := 0.25 if wide else 1.0
@@ -515,7 +531,9 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	# the shards burn away first, the spikes a moment later
 	var tf := root.create_tween().set_parallel(true)
 	tf.tween_method(func(x: float) -> void: m_shard.set_shader_parameter("fade", x), 0.0, 1.0, 0.16).set_delay(0.04)
-	tf.tween_method(func(x: float) -> void: m_spike.set_shader_parameter("fade", x), 0.0, 1.0, 0.17).set_delay(0.08)
+	tf.tween_method(func(x: float) -> void: 
+		m_spike.set_shader_parameter("fade", x)
+		m_spike2.set_shader_parameter("fade", x), 0.0, 1.0, 0.17).set_delay(0.08)
 	# ring facing the blow
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.82
@@ -550,7 +568,7 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	bit.radial_segments = 3
 	bit.rings = 1
 	for i in (0 if lite else int((5 + int(3.0 * big)) * float(sh["chunks"]))):
-		var c := _part(root, bit, m_chunk)
+		var c := _part(root, bit, m_chunk2 if i % 3 == 2 else m_chunk)
 		var sz := randf_range(0.07, 0.14) * big
 		c.scale = Vector3(sz, sz * randf_range(1.0, 1.8), sz)
 		c.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
@@ -562,7 +580,9 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 		tc2.tween_method(func(t: float) -> void:
 			c.position = v2 * t + Vector3(0, -6.5 * t * t, 0)
 			c.rotation = r0 + spin * t, 0.0, life, life)
-	tf.tween_method(func(x: float) -> void: m_chunk.set_shader_parameter("fade", x), 0.0, 1.0, 0.2).set_delay(0.26)
+	tf.tween_method(func(x: float) -> void: 
+		m_chunk.set_shader_parameter("fade", x)
+		m_chunk2.set_shader_parameter("fade", x), 0.0, 1.0, 0.2).set_delay(0.26)
 	# white core inside a soft halo
 	var ball := SphereMesh.new()
 	ball.radius = 0.5
@@ -594,7 +614,7 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 
 ## Sparks off armour: thin solid streaks of hot steel that fly out, turn the way they
 ## travel and fall, steel-white at the head and the commander's colour behind.
-static func metal(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+static func metal(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, pal: Array = []) -> void:
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
 	var root := Node3D.new()
 	into.add_child(root)
@@ -606,6 +626,8 @@ static func metal(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.
 	streak.radial_segments = 3
 	streak.rings = 1
 	var m := _hot_mat(Color(1.0, 0.97, 0.9), col.lerp(Color.WHITE, 0.25), 0.0)
+	if pal.size() == 3:
+		m = _hot_mat(pal[2], col, 0.0)
 	m.set_shader_parameter("glow", 1.5)
 	for i in (6 if lite else 14 + int(6.0 * big)):
 		var c := _part(root, streak, m)
@@ -661,17 +683,23 @@ static func _crescent_mesh() -> ArrayMesh:
 ## Wind as solid shapes: a few crescents that whirl round the line `dir`, widen and run
 ## forward along it, each a different shade of the one colour, then burn away. Built after
 ## studying Effekseer's "wind" sample (reference only).
-static func gale(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, reach := 1.6) -> void:
+static func gale(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, reach := 1.6, pal: Array = []) -> void:
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
 	var root := Node3D.new()
 	into.add_child(root)
 	root.global_position = at
 	root.quaternion = Quaternion(Vector3.UP, way) if way.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
 	var shades := [col.lerp(Color.WHITE, 0.55), col, Color.from_hsv(col.h, minf(1.0, col.s + 0.2), col.v * 0.6), col.lerp(Color.WHITE, 0.25)]
+	if pal.size() == 3:
+		shades = [col, pal[1], pal[2], pal[1]]
 	var n := 2 if lite else 4
 	for i in n:
 		var m := _hot_mat(shades[i % 4], (shades[(i + 1) % 4] as Color), 0.0)
 		m.set_shader_parameter("glow", 1.15)
+		if pal.size() == 3:
+			# only one of the four is of the third colour, the dark ones are rimmed with the main
+			m = _hot_mat(shades[i], col.darkened(0.3) if i == 0 else (pal[1] if i == 2 else col), 0.0)
+			m.set_shader_parameter("glow", 1.0)
 		var spin := Node3D.new()
 		root.add_child(spin)
 		var c := _part(spin, _crescent_mesh(), m)
@@ -700,7 +728,7 @@ static func gale(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 
 ## A glowing cut left on a body where the blade passed: a thin solid sliver lying along
 ## the blade's way, which rides with `body` (the fighter) for a moment, then burns away.
-static func cut(into: Node3D, body: Node3D, at: Vector3, along: Vector3, out: Vector3, col: Color, big := 1.0) -> void:
+static func cut(into: Node3D, body: Node3D, at: Vector3, along: Vector3, out: Vector3, col: Color, big := 1.0, pal: Array = []) -> void:
 	if lite:
 		return
 	var a := along.normalized() if along.length() > 0.01 else Vector3.DOWN
@@ -709,8 +737,8 @@ static func cut(into: Node3D, body: Node3D, at: Vector3, along: Vector3, out: Ve
 	a = a.normalized() if a.length() > 0.05 else Vector3.UP
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.06, 1.0, 0.04)
-	var m := _hot_mat(col.lerp(Color.WHITE, 0.6), col, 0.0)
-	m.set_shader_parameter("glow", 1.5)
+	var m := _hot_mat(col.lerp(Color.WHITE, 0.6) if pal.is_empty() else col, col if pal.is_empty() else pal[1], 0.0)
+	m.set_shader_parameter("glow", 1.5 if pal.is_empty() else 1.0)
 	var mi := _part(into, bm, m)
 	mi.global_position = at
 	mi.global_basis = Basis(a.cross(o).normalized(), a, o).orthonormalized()

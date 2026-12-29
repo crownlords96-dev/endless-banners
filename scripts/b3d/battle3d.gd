@@ -807,7 +807,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 	var big := not move.begins_with("strike")
 	if big and who.style != "bow":
 		# a heavy swing drives a gust ahead of the blade
-		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3)
+		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3, who.holder.get_meta("fx_pal", []))
 	# a blade with a live trail of its own needs no painted arc in front of him
 	if who.holder.has_meta("trails"):
 		return
@@ -938,6 +938,38 @@ func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 				break
 	return at
 
+## The face of the shield that stopped a blow: [a point just in front of it, the way it
+## looks]. Its height on the shield follows the weapon. Without a shield: in front of the
+## guard, facing the blow.
+func _shield_face(from: Fighter3D, victim: Fighter3D) -> Array:
+	var dir := _blow_dir(from, victim)
+	if not victim.holder.has_meta("attach_shield"):
+		return [_blade_at(from, victim, "") + dir * 0.35, dir]
+	var pivot: Node3D = victim.holder.get_meta("attach_shield")
+	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var box: AABB = mi.get_aabb()
+		var half := [mi.global_basis.x * box.size.x * 0.5, mi.global_basis.y * box.size.y * 0.5, mi.global_basis.z * box.size.z * 0.5]
+		# a shield is thin one way: that way is where its face looks
+		half.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.length() < b.length())
+		var thin: Vector3 = half[0]
+		if thin.dot(dir) < 0.0:
+			thin = -thin
+		var out := thin.normalized()
+		var mid: Vector3 = mi.global_transform * box.get_center()
+		if out.dot(dir) < 0.35:
+			# seen edge on: the burst faces the blow, beyond the shield's rim
+			var far := 0.0
+			for h in half:
+				far += absf((h as Vector3).dot(dir))
+			return [mid + dir * (far + 0.05), dir]
+		var r := (half[1] as Vector3).length()
+		var lift := Vector3.UP - out * out.y
+		var up := clampf(_blade_at(from, victim, "").y - mid.y, -r * 0.4, r * 0.4)
+		return [mid + thin + out * 0.07 + lift * up, out]
+	return [_blade_at(from, victim, "") + dir * 0.35, dir]
+
 ## The weapon in his hand, for the shape of the hit: char.json "weapon" ("sword", "spear",
 ## "heavy" for an axe or a mace), or read off the name of his weapon's model file.
 func _weapon_kind(f: Fighter3D) -> String:
@@ -1037,15 +1069,21 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
-		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
+		# all of it stands just in front of the shield, lying along its face (Yahya, Dec 30)
+		var sf := _shield_face(from, victim)
+		var g_at: Vector3 = sf[0]
+		var g_out: Vector3 = sf[1]
+		Fx3D.play(world, "block", g_at, g_out, "plane")
 		if from.style != "bow":
-			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
+			Fx3D.play(world, "clash", g_at + g_out * 0.08, g_out, "burst", 0.0, 0.8)
 		# steel on steel: sparks spring back off the guard
-		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
+		Bits3D.sparks(world, g_at, g_out, Color(1.0, 0.8, 0.4), 14, 5.5)
 		if from.style != "bow":
-			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
-			# a flat star on the guard, in the defender's own colour
-			Bits3D.star(world, _blade_at(from, victim, ""), dir, victim.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true)
+			Bits3D.wave(world, g_at + g_out * 0.05, g_out, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
+			# a flat star on the guard, in the defender's own colour; an attacker with a
+			# palette of his own paints it himself
+			var who := from if from.holder.has_meta("fx_pal") else victim
+			Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
@@ -1066,11 +1104,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var at := _blade_at(from, victim, zone)
 			var sweep := _blade_way(from)
 			var kind := _weapon_kind(from)
-			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind)
+			var pal: Array = from.holder.get_meta("fx_pal", [])
+			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
-				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7)
-			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
+				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
+			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75), pal)
 			if kill and from.blunt():
 				Sfx.play("hit_mace_heavy")
 			elif (big or kill) and not from.blunt():
