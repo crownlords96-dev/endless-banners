@@ -1,8 +1,9 @@
 extends Control
-## Battle Pass page, built like Yahya's Gemini page (Dec 29). Rules and prizes:
+## Battle Pass page, built like the design Yahya approved (Dec 29, 17:23). Rules and prizes:
 ## scripts/battle_pass.gd. The pieces are cut from his picture by tools/pass_art.py.
-## Prizes: the season's commander over a row of cards that slides sideways (the paid prize
-## above, the free one below). Missions: today, the weeks, the whole season, the finished.
+## First page: the season's commander over one row of cards that slides sideways, the paid
+## prize big and the free one in a strip under it, the levels on a golden line.
+## Second page: the missions, by day, week, season, and the finished ones.
 ## The page only draws; main.gd listens to `pick`:
 ## back | buy | level | all | tab:prizes | tab:missions | list:<name> | week:<0..8>
 ## take:<level>:<0 free, 1 paid> | info:<level>:<0/1>
@@ -11,25 +12,27 @@ signal pick(id: String)
 
 const ART := "res://assets/art/pass/"
 const SIZE := Vector2(2000, 1125)
-const K := 1.288           # pixels of the pieces per stage point
+const K := 1.131           # pixels of the pieces per stage point
 const CREAM := Color("#fbe9c4")
 const DIM := Color("#cdbf9f")
 const OUT := Color("#2a1608")
-const GOLD := Color("#f2c14e")
+const GOLD := Color("#f2c97a")
 const INK := Color("#4a2a10")
-const CARD := Vector2(205, 300)
-const STEP := 238.0
-const ROW_Y := 643.0       # top of the cards
+const CARD := Vector2(150, 192)
+const STEP := 166.0
+const ROW_Y := 768.0       # top of the cards
 const FX_ROWS := {"press": 0, "claim": 1, "buy": 2, "done": 3}
-const LISTS := [["today", "Today", "res://assets/art/wheel/icon_shards.png"], ["week", "Week", "res://assets/icons/quests.png"],
-	["season", "Season", "res://assets/art/wheel/icon_grand.png"], ["finished", "Finished", ART + "check.png"]]
+const LISTS := [["today", "TODAY"], ["week", "WEEK"], ["season", "WHOLE SEASON"], ["finished", "FINISHED"]]
+## Prize pictures of his design; every other prize keeps the game's own icon.
+const PICS := {"gold": "p_gold", "gems": "p_gem", "keys/gold": "p_key", "items/xp_m": "p_book"}
 
 var tab := "prizes"
 var list := "week"
 var week := -1             # -1 = the newest open week
 var note := ""             # one line over the wooden bar ("Not enough gems")
 var _bg: TextureRect
-var _dark: ColorRect
+var _purse: Control        # the gems at the top right
+var _bg2: TextureRect      # its mirror, for wide phones
 var _wood: TextureRect
 var _stage: Control
 var _body: Control
@@ -44,12 +47,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	_bg = _pic(self, ART + "bg.jpg", Rect2(Vector2.ZERO, SIZE), false)
-	_dark = ColorRect.new()
-	_dark.color = Color(0.13, 0.07, 0.03, 0.0)
-	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_dark)
+	_bg = _pic(self, ART + "bg_missions.jpg", Rect2(Vector2.ZERO, SIZE), false)
+	_bg2 = _pic(self, ART + "bg_missions.jpg", Rect2(Vector2.ZERO, SIZE), false)
+	_bg2.flip_h = true
 	_wood = _pic(self, ART + "wood.png", Rect2(0, 1014, 2000, 111), false)
 	_stage = Control.new()
 	_stage.size = SIZE
@@ -68,10 +68,16 @@ func _fit() -> void:
 	var k := minf(size.x / SIZE.x, size.y / SIZE.y)
 	_stage.scale = Vector2(k, k)
 	_stage.position = (size - SIZE * k) * 0.5
-	# the picture fills the screen from its top, so the commander's head is never cut
+	# the picture starts at the top, so the commander's head is never cut
 	var big := maxf(size.x / SIZE.x, size.y / SIZE.y)
+	if size.x / size.y > SIZE.x / SIZE.y and tab == "prizes":
+		big = k   # a wide phone: the picture stands at the right edge, its mirror goes on to the left
 	_bg.size = SIZE * big
-	_bg.position = Vector2((size.x - _bg.size.x) * 0.5, 0)
+	_bg.position = Vector2(size.x - _bg.size.x, 0)
+	_bg2.size = _bg.size
+	_bg2.position = _bg.position - Vector2(_bg.size.x, 0)
+	if is_instance_valid(_purse):   # at the screen's edge, clear of the commander's helmet
+		_purse.position.x = _stage.position.x / k
 	_wood.position = Vector2(0, _stage.position.y + 1014 * k)
 	_wood.size = Vector2(size.x, size.y - _wood.position.y)
 
@@ -88,8 +94,10 @@ func refresh() -> void:
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_body)
 	_stage.move_child(_fx, -1)
-	_dark.color.a = 0.0 if tab == "prizes" else 0.78
+	_bg.texture = load(ART + ("bg_pass_%d.jpg" % int(BattlePass.season().get("id", 1)) if tab == "prizes" else "bg_missions.jpg"))
+	_bg2.texture = _bg.texture
 	_build()
+	_fit()
 
 # ---------------------------------------------------------------- pieces
 
@@ -99,7 +107,10 @@ static var _fonts := {}
 static func _font(n: String) -> Font:
 	if not _fonts.has(n):
 		var v := FontVariation.new()
-		v.base_font = load("res://assets/fonts/alegreya_sans_%s.ttf" % n)
+		v.base_font = load("res://assets/fonts/cinzel.ttf" if n == "head" else "res://assets/fonts/alegreya_sans_%s.ttf" % n)
+		if n == "head":   # as heavy as the letters of his design
+			v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 900}
+			v.variation_embolden = 0.35
 		v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1}
 		_fonts[n] = v
 	return _fonts[n]
@@ -184,30 +195,53 @@ func _plate(id: String, file: String, r: Rect2) -> Control:
 	_plates[id] = c
 	return c
 
-func _gold_button(id: String, word: String, r: Rect2, on_: bool, gems := 0) -> void:
-	var c := _plate(id, "btn.png", r)
+## A plate whose ends keep their shape while its middle stretches.
+func _nine(on: Control, file: String, r: Rect2, l: int, rr: int) -> NinePatchRect:
+	var t: Texture2D = load(ART + file)
+	var k := r.size.y / t.get_size().y
+	var n := NinePatchRect.new()
+	n.texture = t
+	n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	n.patch_margin_left = l
+	n.patch_margin_right = rr
+	n.position = r.position
+	n.size = r.size / k
+	n.scale = Vector2(k, k)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	on.add_child(n)
+	return n
+
+func _button(id: String, file: String, word: String, r: Rect2, col: Color, gems := 0, on_ := true) -> void:
+	var c := Control.new()
+	c.position = r.position
+	c.size = r.size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(c)
+	_plates[id] = c
+	_nine(c, file, Rect2(Vector2.ZERO, r.size), 70, 70)
 	if not on_:
-		c.modulate = Color(0.72, 0.68, 0.66)
-	var px := int(r.size.y * 0.5)
+		c.modulate = Color(0.78, 0.76, 0.76)
+	var line := 0 if col == INK else 7
+	var px := int(r.size.y * 0.35)
+	var y := r.size.y * 0.48
 	if gems <= 0:
-		_text(c, word, r.size * Vector2(0.5, 0.48), r.size.x - 50, px, INK, "bold", HORIZONTAL_ALIGNMENT_CENTER, 0)
+		_text(c, word, Vector2(r.size.x * 0.5, y), r.size.x - 84, px, col, "head", HORIZONTAL_ALIGNMENT_CENTER, line)
 	else:
-		var f := _font("bold")
+		var f := _font("head")
 		var a := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var b := f.get_string_size(str(gems), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var g := px * 1.05
-		var x := (r.size.x - a - b - g - 28) * 0.5
-		var y := r.size.y * 0.48
-		_text(c, word, Vector2(x, y), a + 8, px, INK, "bold", HORIZONTAL_ALIGNMENT_LEFT, 0)
-		_pic(c, "res://assets/icons/gem_currency.png", Rect2(x + a + 14, y - g * 0.5, g, g))
-		_text(c, str(gems), Vector2(x + a + g + 28, y), b + 8, px, INK, "bold", HORIZONTAL_ALIGNMENT_LEFT, 0)
+		var g := px * 1.15
+		var x := (r.size.x - a - b - g - 18) * 0.5
+		_text(c, word, Vector2(x, y), a + 10, px, col, "head", HORIZONTAL_ALIGNMENT_LEFT, line)
+		_pic(c, ART + "p_gem.png", Rect2(x + a + 10, y - g * 0.5, g, g))
+		_text(c, str(gems), Vector2(x + a + g + 18, y), b + 10, px, col, "head", HORIZONTAL_ALIGNMENT_LEFT, line)
 	_hit(c, id, Rect2(Vector2.ZERO, r.size))
 
 func _tab(id: String, word: String, x: float) -> void:
 	var on_ := id == "tab:" + tab
-	var c := _plate(id, "tab_on.png" if on_ else "tab_off.png", Rect2(x, 1014, 292, 101 if on_ else 92))
-	_text(c, word, Vector2(146, 44), 220, 40, CREAM if on_ else Color("#d2a964"), "bold")
-	_hit(c, id, Rect2(0, 0, 292, 100))
+	var c := _plate(id, "tab_on.png" if on_ else "tab_off.png", Rect2(x, 1014, 256, 110 if on_ else 94))
+	_text(c, word, Vector2(128, 46), 190, 34, CREAM if on_ else Color("#c9a871"), "head")
+	_hit(c, id, Rect2(0, 0, 256, 108))
 
 # ---------------------------------------------------------------- effects
 
@@ -254,30 +288,25 @@ func kick(id: String) -> void:
 
 func _build() -> void:
 	var s := BattlePass.season()
-	_own(_body, "back.png", Vector2(47, 43))
-	_hit(_body, "back", Rect2(35, 30, 125, 125))
-	var head := "BATTLE PASS" if tab == "prizes" else "MISSIONS"
-	_text(_body, head, Vector2(170, 76), 460, 80, GOLD, "bold", HORIZONTAL_ALIGNMENT_LEFT, 12)
-	_text(_body, "SEASON %d: %s" % [int(s.get("id", 1)), String(s.get("n", "")).to_upper()], Vector2(170, 128), 620, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
-	var left := BattlePass.days_left()
-	_own(_body, "ribbon.png", Vector2(638, 50))
-	_text(_body, "LAST DAY" if left == 1 else "%d DAYS LEFT" % left, Vector2(744, 75), 190, 32, CREAM, "bold")
-	_own(_body, "gems.png", Vector2(1736, 45))
-	CountUp.put(_text(_body, str(Store.gems()), Vector2(1862, 83), 130, 40, CREAM, "bold"), str(Store.gems()), "gems")
+	_pic(_body, ART + "back.png", Rect2(52, 40, 100, 100))
+	_hit(_body, "back", Rect2(35, 24, 134, 134))
+	_purse = Control.new()
+	_purse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(_purse)
+	_pic(_purse, ART + "gems.png", Rect2(1712, 46, 236, 82), false)
+	CountUp.put(_text(_purse, _comma(str(Store.gems())), Vector2(1848, 86), 118, 38, CREAM, "head"), _comma(str(Store.gems())), "gems")
 	if tab == "prizes":
 		_prizes(s)
 	else:
 		_missions()
-	_tab("tab:prizes", "PRIZES", 67)
-	_tab("tab:missions", "MISSIONS", 375)
+	_tab("tab:prizes", "PRIZES", 60)
+	_tab("tab:missions", "MISSIONS", 326)
 	var n := BattlePass.waiting().size()
 	if n > 0:
-		var r := Rect2(1560, 1036, 372, 78)
-		_glow(_body, r.grow(-3), 12)
-		_gold_button("all", "CLAIM ALL (%d)" % n, r, true)
+		_button("all", "btn_red.png", "CLAIM ALL (%d)" % n, Rect2(1550, 1026, 390, 90), CREAM)
 	if note != "":
-		_flat(_body, Rect2(720, 1036, 780, 74), Color(0.35, 0.05, 0.03, 0.94), Color("#e0574a"), 12)
-		_text(_body, note, Vector2(1110, 1072), 740, 34, CREAM, "bold")
+		_flat(_body, Rect2(620, 1036, 880, 72), Color(0.35, 0.05, 0.03, 0.94), Color("#e0574a"), 12)
+		_text(_body, note, Vector2(1060, 1071), 840, 34, CREAM, "bold")
 
 ## A golden light that breathes around something that waits for a press.
 func _glow(on: Control, r: Rect2, radius := 10) -> void:
@@ -290,26 +319,10 @@ func _glow(on: Control, r: Rect2, radius := 10) -> void:
 	tw.tween_property(p, "modulate:a", 0.45, 0.7).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(p, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
 
-func _level_bar(at: Vector2) -> void:
-	var top := BattlePass.level() >= BattlePass.LEVELS
-	var share := float(BattlePass.in_level()) / BattlePass.LEVEL_PTS
-	var long := load(ART + "bar.png").get_size().x / K as float
-	_own(_body, "bar.png", at + Vector2(80, 51))
-	if share > 0.0:
-		# the light keeps its tip: the strip is held at its right end and cut at the left
-		var c := Control.new()
-		c.clip_contents = true
-		c.position = at + Vector2(86, 58)
-		c.size = Vector2(maxf(34.0, (long - 14.0) * share), 27)
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_body.add_child(c)
-		var f := load(ART + "bar_fill.png").get_size() / K as Vector2
-		_pic(c, ART + "bar_fill.png", Rect2(Vector2(c.size.x - f.x, 0), Vector2(f.x, 27)), false)
-	_own(_body, "shield.png", at)
-	_text(_body, "LEVEL", at + Vector2(50, 33), 82, 26, CREAM, "bold")
-	_text(_body, str(BattlePass.level()), at + Vector2(50, 66), 82, 50, CREAM)
-	_text(_body, "EVERY LEVEL REACHED" if top else "%d / %d" % [BattlePass.in_level(), BattlePass.LEVEL_PTS],
-		at + Vector2(112, 28), 380, 34, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
+func _level_words() -> String:
+	if BattlePass.level() >= BattlePass.LEVELS:
+		return "LEVEL %d, EVERY PRIZE OPEN" % BattlePass.LEVELS
+	return "LEVEL %d   %d / %d" % [BattlePass.level(), BattlePass.in_level(), BattlePass.LEVEL_PTS]
 
 func _new_scroll(r: Rect2, sideways: bool) -> Control:
 	_scroll = ScrollContainer.new()
@@ -325,37 +338,40 @@ func _new_scroll(r: Rect2, sideways: bool) -> Control:
 
 func _prizes(s: Dictionary) -> void:
 	var paid := BattlePass.paid()
-	_text(_body, String(s.get("hero_name", "")).to_upper(), Vector2(75, 254), 420, 76, GOLD, "bold", HORIZONTAL_ALIGNMENT_LEFT, 12)
-	_own(_body, "ribbon_paper.png", Vector2(70, 295))
-	_text(_body, "FIGHTS FOR YOU" if paid else "SEASON COMMANDER", Vector2(231, 315), 280, 30, INK, "bold", HORIZONTAL_ALIGNMENT_CENTER, 0)
-	_level_bar(Vector2(71, 356))
-	var br := Rect2(73, 495, 408, 87)
-	if not paid:
-		_gold_button("buy", "BUY PASS", br, true, BattlePass.COST)
-	elif BattlePass.level() < BattlePass.LEVELS:
-		_gold_button("level", "BUY LEVEL", br, Store.gems() >= BattlePass.LEVEL_COST, BattlePass.LEVEL_COST)
+	var left := BattlePass.days_left()
+	_own(_body, "emblem.png", Vector2(56, 176)).scale = Vector2(1.12, 1.12)
+	_text(_body, "BATTLE PASS", Vector2(206, 218), 700, 82, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 12)
+	_text(_body, "SEASON %d  |  %s" % [int(s.get("id", 1)), "LAST DAY" if left == 1 else "%d DAYS LEFT" % left], Vector2(208, 280), 620, 38, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
+	if paid:
+		_button("level", "btn_gold.png", "BUY LEVEL", Rect2(56, 330, 440, 100), INK, BattlePass.LEVEL_COST, Store.gems() >= BattlePass.LEVEL_COST)
+	else:
+		_button("buy", "btn_gold.png", "BUY PASS", Rect2(56, 330, 440, 100), INK, BattlePass.COST)
+		_button("level", "btn_dark.png", "BUY LEVEL", Rect2(510, 330, 420, 100), CREAM, BattlePass.LEVEL_COST)
+	_text(_body, _level_words(), Vector2(70, 468), 900, 36, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 9)
 	# a shade under the row: the cards slide over it
 	var g := Gradient.new()
-	g.set_color(0, Color(0.10, 0.05, 0.02, 0.0))
-	g.set_color(1, Color(0.10, 0.05, 0.02, 0.82))
-	g.add_point(0.12, Color(0.10, 0.05, 0.02, 0.66))
+	g.set_color(0, Color(0.10, 0.05, 0.03, 0.0))
+	g.set_color(1, Color(0.10, 0.05, 0.03, 0.9))
+	g.add_point(0.16, Color(0.10, 0.05, 0.03, 0.7))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_to = Vector2(0, 1)
-	var sh := TextureRect.new()
+	var sh := _pic(_body, ART + "wood.png", Rect2(-600, 742, 3200, 274), false)
 	sh.texture = gt
-	sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sh.position = Vector2(-600, 600)
-	sh.size = Vector2(3200, 414)
-	_body.add_child(sh)
 	var side := maxf(0.0, _stage.position.x / _stage.scale.x)   # wide phones: the row reaches both edges
-	var c := _new_scroll(Rect2(-side, ROW_Y - 25, 2000 + side * 2, 390), true)
-	c.custom_minimum_size = Vector2(75 * 2 + STEP * BattlePass.LEVELS - 33, 390)
+	var up := 90.0   # room for the helmet over the first card
+	var c := _new_scroll(Rect2(-side, ROW_Y - up, 2000 + side * 2, 335), true)
+	c.custom_minimum_size = Vector2(75 * 2 + STEP * BattlePass.LEVELS - 16, 335)
+	# the golden line under the cards, as far as the points go
+	var y := up + 222.0
+	var x0 := 75 + CARD.x * 0.5
+	var at := (BattlePass.level() - 1 + (BattlePass.in_level() / float(BattlePass.LEVEL_PTS) if BattlePass.level() < BattlePass.LEVELS else 0.0)) * STEP
+	_flat(c, Rect2(x0, y - 4, STEP * (BattlePass.LEVELS - 1), 8), Color("#2a1a10"), Color("#7a5a30"), 4, 2)
+	_flat(c, Rect2(x0, y - 6, at, 12), Color("#eeb84e"), Color("#ffe6a0"), 6, 2)
 	for lv in range(1, BattlePass.LEVELS + 1):
-		_card(c, lv, Vector2(75 + (lv - 1) * STEP, 25), s, paid)
+		_card(c, lv, Vector2(75 + (lv - 1) * STEP, up), s, paid)
 	# the player's level stands near the middle, unless he has already moved the row
-	var to := _at if _at >= 0 else int(maxf(0.0, (BattlePass.level() - 4) * STEP))
+	var to := _at if _at >= 0 else int(maxf(0.0, (BattlePass.level() - 5) * STEP))
 	_set_scroll.call_deferred(to)
 
 func _set_scroll(to: int) -> void:
@@ -367,60 +383,91 @@ func _set_scroll(to: int) -> void:
 func _card(on: Control, lv: int, at: Vector2, s: Dictionary, paid: bool) -> void:
 	var got := lv <= BattlePass.level()
 	var free := BattlePass.prize(lv, false, s)
-	_pic(on, ART + ("card_on" if got else "card_off") + ("" if free.is_empty() else "_free") + ".png", Rect2(at, CARD), false)
-	_half(on, lv, true, Rect2(at + Vector2(14, 18), Vector2(176, 132)), s, got, paid)
-	if not free.is_empty():
-		_half(on, lv, false, Rect2(at + Vector2(16, 158), Vector2(174, 128)), s, got, paid)
-	_text(on, str(lv), at + Vector2(102, 333), 120, 50, GOLD if got else Color("#a08a66"))
+	var p := BattlePass.prize(lv, true, s)
+	var all_done := BattlePass.taken(lv, true) and (free.is_empty() or BattlePass.taken(lv, false))
+	var c := Control.new()
+	c.position = at
+	c.size = CARD
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.modulate = Color.WHITE if got else Color(0.74, 0.72, 0.72)
+	on.add_child(c)
+	if p.has("hero"):
+		# his own card, taller than the rest, the helmet over its edge
+		_pic(c, ART + "card_hero_%d.png" % int(s["id"]), Rect2(-14, -65, 178, 262), false)
+		_hit(c, "%s:%d:1" % ["take" if BattlePass.can_take(lv, true) else "info", lv], Rect2(Vector2.ZERO, CARD))
+		if BattlePass.taken(lv, true):
+			_pic(c, ART + "check.png", Rect2(100, -8, 56, 54))
+		elif not paid:
+			_pic(c, ART + "lock.png", Rect2(112, 0, 38, 40))
+	else:
+		var file := "card.png"
+		if all_done:
+			file = "card_done.png"
+		elif p.has("gems"):
+			file = "card_gem.png"
+		elif p.has("items") and String(p["items"].keys()[0]).begins_with("xp"):
+			file = "card_book.png"
+		_pic(c, ART + file, Rect2(Vector2.ZERO, CARD), false)
+		_half(c, lv, true, p, Rect2(0, 0, 150, 192 if free.is_empty() else 128), s, paid)
+		if not free.is_empty():
+			_half(c, lv, false, free, Rect2(9, 126, 132, 58), s, paid)
+	_pic(on, ART + ("dot_done.png" if all_done else ("dot_on.png" if got else "dot_off.png")), Rect2(at + Vector2(75 - 23, 222 - 23), Vector2(46, 46)))
+	_text(on, str(lv), at + Vector2(75, 221), 44, 28, CREAM if all_done else (INK if got else Color("#b08d5a")), "bold", HORIZONTAL_ALIGNMENT_CENTER, 0)
 
-func _half(on: Control, lv: int, gold_row: bool, r: Rect2, s: Dictionary, got: bool, paid: bool) -> void:
-	var p := BattlePass.prize(lv, gold_row, s)
+func _half(on: Control, lv: int, gold_row: bool, p: Dictionary, r: Rect2, s: Dictionary, paid: bool) -> void:
 	var can := BattlePass.can_take(lv, gold_row)
 	var done := BattlePass.taken(lv, gold_row)
-	if can:
-		_glow(on, r)
 	var all := _things(p, s)
-	var c := Control.new()
-	c.position = r.position
-	c.size = r.size
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.modulate = Color.WHITE if got else Color(0.84, 0.82, 0.8)
-	on.add_child(c)
-	var hero := p.has("hero")
-	_pic(c, all[0][0], Rect2(37, 20, 102, 100) if hero else Rect2(40, 22 if gold_row else 24, 96, 92))
-	if String(all[0][1]) != "":
-		_text(c, all[0][1], Vector2(r.size.x - 8, r.size.y - 24), 150, 36, Color.WHITE, "bold", HORIZONTAL_ALIGNMENT_RIGHT, 9)
-	# what comes with it, small, down the left side
-	for i in range(1, all.size()):
-		var y := r.size.y - 26 - (i - 1) * 36
-		_pic(c, all[i][0], Rect2(4, y - 16, 34, 34))
-	if done:
-		_pic(on, ART + "check.png", Rect2(r.position + Vector2(r.size.x - 50, 0), Vector2(48, 46)))
-		if not hero:
-			c.modulate = Color(0.62, 0.6, 0.58)
-	elif gold_row and not paid:
-		_pic(on, ART + "lock.png", Rect2(r.position + Vector2(r.size.x - 34, 0), Vector2(33, 41)))
+	if gold_row:
+		if can:
+			_glow(on, r.grow(-2), 12)
+		var side := 112.0 if r.size.y > 150 else 92.0
+		var t := _pic(on, all[0][0], Rect2(75 - side * 0.5, (r.size.y - side) * 0.5 + (2 if r.size.y > 150 else 0), side, side))
+		if done:
+			t.modulate = Color(0.75, 0.75, 0.75)
+		if String(all[0][1]) != "":
+			_text(on, all[0][1], Vector2(138, r.size.y - 24), 128, 32, Color.WHITE, "bold", HORIZONTAL_ALIGNMENT_RIGHT, 9)
+		for i in range(1, all.size()):   # what comes with it, small, down the left side
+			_pic(on, all[i][0], Rect2(12, r.size.y - 46 - (i - 1) * 36, 34, 34))
+		if done:
+			_pic(on, ART + "check.png", Rect2(102, 4, 44, 42))
+		elif not paid:
+			_pic(on, ART + "lock.png", Rect2(110, 7, 34, 36))
+	else:
+		# the free prize: a strip of parchment under the paid one
+		_flat(on, r, Color("#a9c79a") if done else Color("#ecdcb4"), Color("#5a8a4a") if done else Color("#8a6534"), 8, 3)
+		if can:
+			_glow(on, r, 8)
+		_text(on, "FREE", r.position + Vector2(28, 14), 46, 17, INK, "bold", HORIZONTAL_ALIGNMENT_CENTER, 0)
+		_pic(on, all[0][0], Rect2(r.position + Vector2(43, 10), Vector2(40, 40)))
+		if done:
+			_pic(on, ART + "check.png", Rect2(r.position + Vector2(90, 10), Vector2(38, 36)))
+		else:
+			_text(on, all[0][1], r.position + Vector2(r.size.x - 6, 34), 52, 26, INK, "bold", HORIZONTAL_ALIGNMENT_RIGHT, 0)
 	_hit(on, "%s:%d:%d" % ["take" if can else "info", lv, 1 if gold_row else 0], r)
 
 ## Every part of a prize: [picture, count].
 func _things(p: Dictionary, s: Dictionary) -> Array:
 	var out := []
-	if p.has("hero"):
-		out.append([ART + "hero_%d.png" % int(s["id"]), ""])
 	if p.has("effect"):
-		out.append(["res://assets/art/wheel/icon_effect.png", ""])
+		out.append([ART + "p_sword.png", ""])
 	if p.has("stickers"):
 		var h := "res://assets/art/tavern/head_%s.png" % String(s["stickers"])
-		out.append([h if ResourceLoader.exists(h) else ART + "hero_%d.png" % int(s["id"]), "x6"])
+		out.append([h if ResourceLoader.exists(h) else ART + "card_hero_%d.png" % int(s["id"]), "x6"])
 	if p.has("frame"):
-		out.append(["res://assets/art/settings/icon_shield.png", ""])
+		out.append([ART + "p_frame.png", ""])
 	for one in ["items", "keys", "gems", "gold"]:
 		if p.has(one):
 			var ic := BattlePass.icon({one: p[one]})
+			var key: String = one + ("/" + String(p[one].keys()[0]) if p[one] is Dictionary else "")
+			if PICS.has(key):
+				ic[0] = ART + String(PICS[key]) + ".png"
+			elif key.begins_with("items/shard:"):
+				ic[0] = ART + "p_star.png"
 			out.append([ic[0], _comma(String(ic[1]))])
 	for o in out:
 		if String(o[0]) == "" or not ResourceLoader.exists(o[0]):
-			o[0] = "res://assets/art/events/badge_star.png"
+			o[0] = ART + "p_chest.png"
 	return out
 
 func _comma(t: String) -> String:
@@ -429,21 +476,23 @@ func _comma(t: String) -> String:
 # ---------------------------------------------------------------- missions
 
 func _missions() -> void:
-	_level_bar(Vector2(1180, 34))
+	_text(_body, "MISSIONS", Vector2(176, 92), 560, 84, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 12)
 	for i in LISTS.size():
-		var r := Rect2(75, 196 + i * 196, 210, 180)
-		var on_: bool = LISTS[i][0] == list
+		var id := String(LISTS[i][0])
+		var r := Rect2(62, 247 + i * 189.0, 160, 160)
+		var on_ := id == list
 		if on_:
-			_glow(_body, r, 14)
-		_flat(_body, r, Color("#6d4420") if on_ else Color("#3a2413"), GOLD if on_ else Color("#8a6534"), 14, 4)
-		_pic(_body, String(LISTS[i][2]),
-			Rect2(r.position + Vector2(57, 20), Vector2(96, 90)))
-		_text(_body, LISTS[i][1], r.position + Vector2(105, 142), 200, 36, GOLD if on_ else DIM)
-		_hit(_body, "list:" + LISTS[i][0], r)
+			_glow(_body, r.grow(-2), 10)
+		var t := _pic(_body, ART + "list_%s.png" % id, r, false)
+		if id == "today":
+			t.modulate = Color.WHITE if on_ else Color(0.66, 0.62, 0.6)
+		else:
+			t.modulate = Color(1.45, 1.35, 1.15) if on_ else Color.WHITE
+		_hit(_body, "list:" + id, r)
 	var open := BattlePass.weeks_open()
-	var now := week if week >= 0 else open - 1
+	var now := clampi(week, 0, open - 1) if week >= 0 else open - 1
 	var rows := []
-	var y := 196.0
+	var x := 250.0
 	match list:
 		"today": rows = BattlePass.daily_list()
 		"season": rows = BattlePass.season_list()
@@ -455,63 +504,79 @@ func _missions() -> void:
 				rows.append_array((l as Array).filter(func(m): return int(m["have"]) >= int(m["need"])))
 		_:
 			rows = BattlePass.week_list(now)
-			_text(_body, "WEEK", Vector2(320, 236), 140, 42, GOLD, "bold", HORIZONTAL_ALIGNMENT_LEFT)
-			for w in BattlePass.WEEKS.size():
-				var r := Rect2(450 + w * 165, 200, 150, 72)
-				var shut: bool = w >= open
-				_flat(_body, r, Color("#8c1f27") if w == now else (Color("#241710") if shut else Color("#4a2e18")), GOLD if w == now else Color("#8a6534"), 10, 4)
-				_text(_body, str(w + 1), r.get_center() - Vector2(18 if shut else 0, 0), 80, 44, CREAM if not shut else Color("#8a7a60"))
-				if shut:
-					_pic(_body, ART + "lock.png", Rect2(r.get_center() + Vector2(14, -19), Vector2(30, 38)))
-				_hit(_body, "week:%d" % w, r)
-			y = 296.0
+	if list == "week":
+		for w in BattlePass.WEEKS.size():
+			var here := w == now
+			var shut := w >= open
+			var r := Rect2(x, 158, 250 if here else 112, 72)
+			var n := _nine(_body, "week.png", r, 60, 60)
+			if not here:
+				n.modulate = Color(0.42, 0.38, 0.36) if shut else Color(0.78, 0.62, 0.5)
+			_text(_body, "WEEK %d" % (w + 1) if here else str(w + 1), r.get_center() - Vector2(12 if shut else 0, 1), r.size.x - 40, 34, CREAM if not shut else Color("#a8977a"), "head", HORIZONTAL_ALIGNMENT_CENTER, 7)
+			if shut:
+				_pic(_body, ART + "lock.png", Rect2(r.get_center() + Vector2(4, -16), Vector2(28, 30)))
+			_hit(_body, "week:%d" % w, r)
+			x += r.size.x + 10
+	else:
+		for l in LISTS:
+			if l[0] == list:
+				_nine(_body, "week.png", Rect2(x, 158, 360, 72), 60, 60)
+				_text(_body, l[1], Vector2(x + 180, 193), 270, 34, CREAM, "head", HORIZONTAL_ALIGNMENT_CENTER, 7)
+	_text(_body, _level_words(), Vector2(690, 100), 310, 32, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
+	var full := Rect2(236, 241, 1444, 770)
 	if rows.is_empty():
-		_text(_body, "No finished missions yet.", Vector2(1125, 560), 900, 46, DIM, "bold")
+		_nine(_body, "plate.png", Rect2(250, 247, 1414, 136), 40, 190)
+		_text(_body, "NO FINISHED MISSIONS YET", Vector2(290, 315), 1000, 38, DIM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
 		return
-	var c := _new_scroll(Rect2(310, y, 1625, 990 - y), false)
+	var c := _new_scroll(full, false)
 	var seen: Array = BattlePass._st().get("seen", [])
 	var fresh := []
+	# the one closest to its end shines, as in his picture
+	var near := -1
+	var best := 0.0
+	for i in rows.size():
+		var k := float(rows[i]["have"]) / maxf(1.0, float(rows[i]["need"]))
+		if k < 1.0 and k > best:
+			best = k
+			near = i
 	for i in rows.size():
 		var m: Dictionary = rows[i]
-		var r := Rect2(6, 6 + i * 138.0, 1612, 124)
-		_mission(c, m, r)
+		var r := Rect2(14, 8 + i * 150.0, 1414, 138)
+		_mission(c, m, r, i == near)
 		var key := "%s/%d/%s" % [list, now, m["t"]]
 		if list != "finished" and list != "today" and int(m["have"]) >= int(m["need"]) and not seen.has(key):
 			seen.append(key)
-			fresh.append(Vector2(310 + r.end.x - 100, y + r.get_center().y))
-	c.custom_minimum_size = Vector2(1620, rows.size() * 138.0 + 10)
+			fresh.append(full.position + Vector2(r.end.x - 74, r.get_center().y))
+	c.custom_minimum_size = Vector2(1440, rows.size() * 150.0 + 14)
 	if not fresh.is_empty():   # finished since the last visit: his green ring, once
 		BattlePass._st()["seen"] = seen
 		Sfx.play("rank_up")
 		for at in fresh:
-			if at.y < 990:
+			if at.y < 1010:
 				fx("done", at, 330)
 
-func _mission(on: Control, m: Dictionary, r: Rect2) -> void:
+func _mission(on: Control, m: Dictionary, r: Rect2, shine: bool) -> void:
 	var done := int(m["have"]) >= int(m["need"])
-	_flat(on, r, Color("#1f4a2a") if done else Color("#4a2d17"), Color("#7cc06a") if done else Color("#b98a45"), 10, 4)
-	_flat(on, r.grow(-9), Color(0, 0, 0, 0), Color(1, 0.85, 0.5, 0.18), 6, 2)
-	_text(on, String(m["t"]).to_upper(), r.position + Vector2(34, 40), r.size.x - 300, 42, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT)
-	var b := Rect2(r.position + Vector2(34, 74), Vector2(1180, 30))
-	_flat(on, b, Color(0.1, 0.05, 0.02, 0.85), Color("#d9a441"), 15, 3)
+	if shine:
+		_glow(on, r.grow(1), 6)
+	_nine(on, "plate_done.png" if done else "plate.png", r, 40, 190)
+	_text(on, String(m["t"]).to_upper(), r.position + Vector2(36, 34), r.size.x - 340, 38, GOLD.lightened(0.35), "head", HORIZONTAL_ALIGNMENT_LEFT, 7)
+	_text(on, String(m.get("d", "")), r.position + Vector2(36, 70), r.size.x - 340, 28, Color("#dcc8a0"), "medium", HORIZONTAL_ALIGNMENT_LEFT, 5)
+	var b := Rect2(r.position + Vector2(32, 92), Vector2(r.size.x - 340, 28))
+	_nine(on, "bar.png", b, 24, 24)
 	var k := float(m["have"]) / maxf(1.0, float(m["need"]))
 	if k > 0.0:
-		_flat(on, Rect2(b.position + Vector2(4, 4), Vector2(maxf(22.0, (b.size.x - 8) * k), 22)), Color("#6fc45a") if done else Color("#eda43a"), Color(1, 0.9, 0.6, 0.7), 11, 2)
-	_text(on, "%d / %d" % [int(m["have"]), int(m["need"])], b.get_center(), 300, 30, Color.WHITE)
+		var cut := Control.new()
+		cut.clip_contents = true
+		cut.position = b.position
+		cut.size = Vector2(maxf(18.0, b.size.x * k), b.size.y)
+		cut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		on.add_child(cut)
+		_nine(cut, "bar_full.png", Rect2(Vector2.ZERO, b.size), 24, 24)
+	_text(on, "%d / %d" % [int(m["have"]), int(m["need"])], b.get_center(), 300, 26, Color.WHITE)
 	if done:
-		_pic(on, ART + "check.png", Rect2(r.position + Vector2(1262, 26), Vector2(80, 76)))
-	# the points, in a gold hexagon
-	var mid := r.position + Vector2(r.size.x - 118, r.size.y * 0.5)
-	for q in [[54.0, Color("#f0c25a")], [47.0, Color("#1c3a22") if done else Color("#3a2110")]]:
-		var h := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for i in 6:
-			pts.append(mid + Vector2.from_angle(PI / 6 + i * PI / 3) * float(q[0]))
-		h.polygon = pts
-		h.color = q[1]
-		h.antialiased = true
-		on.add_child(h)
-	_text(on, "+%d" % int(m["pts"]), mid, 90, 40, CREAM)
+		_pic(on, ART + "check.png", Rect2(r.end - Vector2(284, 104), Vector2(74, 70)))
+	_text(on, "+%d" % int(m["pts"]), Vector2(r.end.x - 74, r.position.y + 68), 84, 36, CREAM)
 
 ## Tests: press a button by its id.
 func press(id: String) -> void:

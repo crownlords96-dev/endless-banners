@@ -2224,7 +2224,7 @@ func _place_toast(pc: Control) -> void:
 		var k := minf(vw() / 2000.0, vh() / 1125.0)
 		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
 		# the Battle Pass writes its title there: its empty place is the sky beside the ribbon
-		var at := Vector2(868, 306) if is_instance_valid(pass_pg) else Vector2(200, 430)
+		var at := Vector2(1000, 400) if is_instance_valid(pass_pg) else Vector2(200, 430)
 		_fit_toast(pc, at.y * k)
 		pc.position.x = o.x + at.x * k + maxf(0.0, (at.y * k - pc.size.x) / 2.0)
 		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
@@ -3072,7 +3072,10 @@ func _pass_pick(id: String) -> void:
 			Sfx.play("warn")
 			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.COST - Store.gems())
 	elif id == "level":
-		if BattlePass.buy_level():
+		if not BattlePass.paid():
+			Sfx.play("warn")
+			pass_pg.note = "Buy the pass first, then you can buy levels"
+		elif BattlePass.buy_level():
 			Sfx.play("rank_up")
 			play = "press"
 		else:

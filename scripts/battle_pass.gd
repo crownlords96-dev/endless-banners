@@ -330,6 +330,12 @@ const T := {"win": "Win %d map battles", "boss": "Defeat %d bosses", "arena": "W
 	"forge": "Forge %d items", "repair": "Repair weapons %d times", "sell": "Sell %d items",
 	"socket": "Socket %d runes", "smelt": "Smelt %d items"}
 
+## The small line under each mission.
+const HINT := {"win": "Beat your enemies on the world map", "boss": "Bring down the boss of a chapter",
+	"arena": "Win against real players", "skill": "Use any skill in battle", "crit": "Aim at the head",
+	"potion": "Heal yourself in battle", "forge": "Make gear at the Smith", "repair": "Mend worn weapons at the Smith",
+	"sell": "Sell gear you do not need", "socket": "Put runes into your gear", "smelt": "Melt old gear at the Smith"}
+
 const WEEKS := [
 	[["win", 10], ["skill", 20], ["crit", 15], ["forge", 5], ["boss", 2]],
 	[["win", 12], ["repair", 3], ["potion", 8], ["sell", 10], ["boss", 2]],
@@ -360,11 +366,11 @@ static func season_list() -> Array:
 static func daily_list() -> Array:
 	var out := []
 	for q in Meta.daily().get("q", []):
-		out.append({"t": String(q["t"]), "have": int(q["have"]), "need": int(q["need"]), "pts": DAILY_PTS})
+		out.append({"t": String(q["t"]), "have": int(q["have"]), "need": int(q["need"]), "pts": DAILY_PTS, "d": HINT.get(String(q["id"]), "")})
 	return out
 
 static func _row(m: Array, have: int, pts: int) -> Dictionary:
-	return {"t": String(T[m[0]]) % int(m[1]), "have": mini(have, int(m[1])), "need": int(m[1]), "pts": pts}
+	return {"t": String(T[m[0]]) % int(m[1]), "have": mini(have, int(m[1])), "need": int(m[1]), "pts": pts, "d": HINT.get(m[0], "")}
 
 ## Meta.track tells the pass everything it counts. A finished mission pays its points at once.
 static func track(id: String, n: int) -> void:
