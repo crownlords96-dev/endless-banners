@@ -253,6 +253,12 @@ func tick(dt: float) -> void:
 	steady = maxf(0.0, steady - dt)
 	if airborne():
 		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
+	elif state == "jump" and jump_all > 0.0 and jump_dir != Vector3.ZERO:
+		# back on the sand: he slides on a little, slowing down
+		var jp := 1.0 - busy / jump_all
+		if jp > JUMP_AIR[1]:
+			var slow := 1.0 - (jp - JUMP_AIR[1]) / (1.0 - JUMP_AIR[1])
+			holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * 1.5 * slow * slow * dt
 	if busy > 0.0:
 		busy -= dt
 		if busy <= 0.0 and state != "dead":
