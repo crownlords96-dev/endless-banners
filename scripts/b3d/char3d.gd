@@ -63,6 +63,9 @@ const BUILTIN := {
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
+		# measured: his mace reaches this much further than a sword, and his shield and broad
+		# body stand this much further out (Fighter3D.gap keeps the room for both)
+		"swing_more": 0.35, "front_more": 0.3,
 		"attach": {"weapon": {"file": "res://assets/3d/chars/baybars_mace.glb", "raw": true, "size": 1.1, "pos": [-0.0547, 0.098, 0.2356], "rot": [-34.4, -88.9, -88.0]},
 			"shield": {"file": "res://assets/3d/chars/baybars_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1027, 0.1808, -0.0517], "rot": [0, -116.7, -90.1]}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and

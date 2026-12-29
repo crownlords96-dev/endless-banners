@@ -1412,7 +1412,7 @@ func _ai(dt: float) -> void:
 	# an archer draws on him: sometimes he lifts his guard against the arrow
 	if hero.style == "bow" and (aiming or (hero.state == "attack" and hero.ev_p < 0.2)) and ai_guard <= 0.0 and randf() < 0.3 * dt * 4.0:
 		ai_guard = 1.1
-	if dist > 2.0:
+	if dist > Fighter3D.stand(hero, foe) + 0.1:
 		foe.walk(to.normalized(), dt, FOE_SPEED, false)
 		return
 	ai_cd -= dt
@@ -1671,8 +1671,7 @@ func _keep_apart() -> void:
 	away.y = 0
 	# bodies are solid: never inside each other, whatever move is playing. The one who
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
-	var blow := hero.state == "attack" or foe.state == "attack"
-	var need := Fighter3D.BODY_BLOW if blow and hero.style != "bow" and foe.style != "bow" else Fighter3D.BODY
+	var need := Fighter3D.gap(hero, foe)
 	if away.length() < need and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
@@ -1972,8 +1971,9 @@ func _skill_hunt(dt: float) -> void:
 	var to := foe.holder.position - hero.holder.position
 	to.y = 0.0
 	hero.face_to(foe.holder.position, dt, 14.0)
-	if to.length() > hunt_stop:
-		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - hunt_stop)
+	var stop := maxf(hunt_stop, Fighter3D.gap(hero, foe))
+	if to.length() > stop:
+		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - stop)
 
 func turn_cam(rel: Vector2) -> void:
 	look_idle = 0.0
@@ -2984,9 +2984,9 @@ func demo_starhit() -> void:
 	hud.visible = false
 	hero.holder.position = Vector3(0, 0, 0.1)
 	hero.holder.rotation = Vector3.ZERO
-	foe.holder.position = Vector3(0, 0, -2.0)
-	dev_cam = Vector3(3.4, 2.0, 1.9)
-	dev_look = Vector3(0, 1.2, -1.5)
+	foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
+	dev_cam = Vector3(4.6, 1.7, -1.2)
+	dev_look = Vector3(0, 1.15, -1.2)
 	for slow in [1.0]:
 		Engine.time_scale = slow
 		for mv in ["strike", "block1", "heavy", "block", "kill"]:
@@ -3003,7 +3003,7 @@ func demo_starhit() -> void:
 			if mv == "block" or mv == "kill":
 				mv = "heavy"
 			hero.holder.position = Vector3(0, 0, 0.1)
-			foe.holder.position = Vector3(0, 0, -2.0)
+			foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
 			await get_tree().create_timer(0.3 * slow).timeout
 			act(mv)
 			while hero.state == "attack":
@@ -3282,7 +3282,7 @@ func demo_duelshow(sd: int, film := "") -> void:
 				bot_used["jump"] += 1
 				continue
 		var go := to.normalized()
-		if dist <= 2.1:
+		if dist <= maxf(2.1, Fighter3D.stand(hero, foe) + 0.2):
 			go = go.cross(Vector3.UP) * float(mv["side"]) * 0.45
 			hero.face_to(foe.holder.position, dt, 10.0)
 			if cd <= 0.0:
@@ -3626,9 +3626,12 @@ func _team_tick(dt: float) -> void:
 				continue
 			var away: Vector3 = a.holder.position - b.holder.position
 			away.y = 0
-			if away.length() < Fighter3D.BODY:
+			var room := Fighter3D.gap(a, b) if a.foe == b or b.foe == a else Fighter3D.BODY
+			if away.length() < room:
 				var n := away.normalized() if away.length() > 0.01 else Vector3.RIGHT
-				var push := (Fighter3D.BODY - away.length()) * 0.5
+				var push := (room - away.length()) * 0.5
+				if away.length() >= Fighter3D.BODY:
+					push *= 0.3
 				a.holder.position += n * push
 				b.holder.position -= n * push
 	for f in all:
@@ -3677,7 +3680,7 @@ func _team_bot(f: Fighter3D, dt: float) -> void:
 		return
 	if t.state == "attack" and t.foe == f and t.ev_p < 0.15 and dist < Fighter3D.REACH + 0.4 and float(st["guard"]) <= 0.0 and randf() < 0.25 * dt * 20.0:
 		st["guard"] = 0.8
-	if dist > 2.0:
+	if dist > Fighter3D.stand(f, t) + 0.1:
 		f.walk(n, dt, FOE_SPEED, false)
 		return
 	if float(st["cd"]) <= 0.0:
