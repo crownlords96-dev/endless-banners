@@ -413,6 +413,18 @@ static func _show(into: Node3D, at: Vector3, mesh: Mesh, mat: Material) -> MeshI
 	mi.global_position = at
 	return mi
 
+## Fewer shapes in every self-made effect, for weak phones (Settings > Light effects).
+static var lite := false
+
+## How the hit star changes with the weapon: spike count, length and thickness, how many
+## wide shards, ring size, chunk count, and how far it is thrown on through the body.
+const SHAPES := {
+	"sword": {"n": 1.0, "far": 1.0, "fat": 1.0, "shards": 5, "ring": 1.0, "chunks": 1.0, "thru": 0.0},
+	"spear": {"n": 0.55, "far": 1.55, "fat": 0.8, "shards": 2, "ring": 0.55, "chunks": 0.7, "thru": 1.5},
+	"heavy": {"n": 0.6, "far": 0.85, "fat": 1.9, "shards": 9, "ring": 1.35, "chunks": 1.8, "thru": 0.0},
+	"arrow": {"n": 0.45, "far": 0.6, "fat": 0.7, "shards": 0, "ring": 0.45, "chunks": 0.5, "thru": 0.0},
+}
+
 ## Shader for the solid hit shapes: a Fresnel rim light (the edges take the second colour),
 ## a white-hot root, extra brightness so it reads as burning, and a procedural-noise fade
 ## that eats the shape away with a glowing rim instead of shrinking or going see-through.
@@ -447,7 +459,13 @@ static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 ## `sweep` is the way the blade was moving: spikes and chunks are thrown along it. `lay`
 ## lays the whole burst in the plane facing the blow (on a shield, when it is blocked).
 ## From big 1.3 up (the killing blow) a second, wider ring follows the first.
-static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, sweep := Vector3.ZERO, lay := false) -> void:
+##
+## `shape` fits the weapon: "sword" (the default), "spear" (a narrow, long burst that goes
+## on through the body the way of the thrust), "heavy" (axe, mace: fewer, fatter spikes,
+## more shards and chunks, a wider ring) and "arrow" (a small splash back at the shooter).
+## With Bits3D.lite on (weak phones) it keeps the spikes and ring and drops the rest.
+static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, sweep := Vector3.ZERO, lay := false, shape := "sword") -> void:
+	var sh: Dictionary = SHAPES.get(shape, SHAPES["sword"])
 	var root := Node3D.new()
 	into.add_child(root)
 	root.global_position = at
@@ -469,8 +487,10 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	spike.radial_segments = 3
 	spike.rings = 1
 	spike.cap_top = false
-	var n := 13 + int(5.0 * big)
-	for i in n + 5:
+	var n := int((13 + int(5.0 * big)) * float(sh["n"]) * (0.5 if lite else 1.0))
+	var shards := int(float(sh["shards"]) * (0.4 if lite else 1.0))
+	var thru: Vector3 = -way * float(sh["thru"])
+	for i in n + shards:
 		var wide := i >= n
 		var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 		if v.length() < 0.05:
@@ -479,14 +499,14 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 			v -= way * v.dot(way)
 			v = v.normalized() if v.length() > 0.05 else way.cross(Vector3.RIGHT).normalized()
 		else:
-			v = (v.normalized() + way * (0.25 if wide else 0.45) + slash * (0.5 if wide else 0.9)).normalized()
+			v = (v.normalized() + way * (0.25 if wide else 0.45) + slash * (0.5 if wide else 0.9) + thru).normalized()
 		var arm := Node3D.new()
 		root.add_child(arm)
 		arm.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
 		arm.rotate_object_local(Vector3.UP, randf() * TAU)
 		_part(arm, spike, m_shard if wide else m_spike).position.y = 0.5
-		var far := (randf_range(0.5, 0.85) if wide else randf_range(0.9, 1.7)) * big
-		var fat := (randf_range(0.28, 0.42) if wide else randf_range(0.06, 0.12)) * big
+		var far := (randf_range(0.5, 0.85) if wide else randf_range(0.9, 1.7)) * big * float(sh["far"])
+		var fat := (randf_range(0.28, 0.42) if wide else randf_range(0.06, 0.12)) * big * float(sh["fat"])
 		var flat := 0.25 if wide else 1.0
 		arm.scale = Vector3(fat, far * 0.2, fat * flat)
 		var tw := arm.create_tween()
@@ -506,9 +526,10 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	root.add_child(hoop)
 	hoop.quaternion = Quaternion(Vector3.UP, way) if way.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
 	_part(hoop, tm, m_ring)
+	var rk: float = sh["ring"]
 	hoop.scale = Vector3(0.15, 0.5, 0.15) * big
 	var tr := hoop.create_tween().set_parallel(true)
-	tr.tween_property(hoop, "scale", Vector3(0.8, 0.14, 0.8) * big, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tr.tween_property(hoop, "scale", Vector3(0.8 * rk, 0.14, 0.8 * rk) * big, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tr.tween_property(hoop, "position", way * 0.25 * big, 0.24)
 	tr.tween_method(func(x: float) -> void: m_ring.set_shader_parameter("fade", x), 0.0, 1.0, 0.16).set_delay(0.09)
 	if big >= 1.3:
@@ -528,12 +549,12 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	bit.height = 1.0
 	bit.radial_segments = 3
 	bit.rings = 1
-	for i in 5 + int(3.0 * big):
+	for i in (0 if lite else int((5 + int(3.0 * big)) * float(sh["chunks"]))):
 		var c := _part(root, bit, m_chunk)
 		var sz := randf_range(0.07, 0.14) * big
 		c.scale = Vector3(sz, sz * randf_range(1.0, 1.8), sz)
 		c.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		var v2 := (Vector3(randf_range(-1, 1), randf_range(0.1, 1.2), randf_range(-1, 1)).normalized() + way * 0.7 + slash * 1.1).normalized() * randf_range(2.4, 4.6) * minf(big, 1.2)
+		var v2 := (Vector3(randf_range(-1, 1), randf_range(0.1, 1.2), randf_range(-1, 1)).normalized() + way * 0.7 + slash * 1.1 + thru).normalized() * randf_range(2.4, 4.6) * minf(big, 1.2)
 		var spin := Vector3(randf_range(-14, 14), randf_range(-14, 14), randf_range(-14, 14))
 		var r0 := c.rotation
 		var life := randf_range(0.32, 0.46)
@@ -553,26 +574,135 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	var tc := core.create_tween()
 	tc.tween_property(core, "scale", Vector3.ONE * 0.4 * big, 0.05)
 	tc.tween_property(core, "scale", Vector3.ONE * 0.001, 0.1)
-	if _shell == null:
-		_shell = Shader.new()
-		_shell.code = SHELL
-	var hm := ShaderMaterial.new()
-	hm.shader = _shell
-	hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, 0.55))
-	var halo := _part(root, ball, hm)
-	halo.scale = Vector3.ONE * 0.3 * big
-	var th := halo.create_tween().set_parallel(true)
-	th.tween_property(halo, "scale", Vector3.ONE * 1.5 * big, 0.2).set_ease(Tween.EASE_OUT)
-	th.tween_method(func(x: float) -> void: hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, x)), 0.55, 0.0, 0.2)
-	if big >= 0.95:
+	if not lite and shape != "arrow":
+		if _shell == null:
+			_shell = Shader.new()
+			_shell.code = SHELL
+		var hm := ShaderMaterial.new()
+		hm.shader = _shell
+		hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, 0.55))
+		var halo := _part(root, ball, hm)
+		halo.scale = Vector3.ONE * 0.3 * big
+		var th := halo.create_tween().set_parallel(true)
+		th.tween_property(halo, "scale", Vector3.ONE * 1.5 * big, 0.2).set_ease(Tween.EASE_OUT)
+		th.tween_method(func(x: float) -> void: hm.set_shader_parameter("col", Color(hot_c.r, hot_c.g, hot_c.b, x)), 0.55, 0.0, 0.2)
+	if big >= 0.95 and not lite:
 		flash(into, at, hot_c, 2.2, 0.16)
 	var te := root.create_tween()
 	te.tween_interval(0.55)
 	te.tween_callback(root.queue_free)
 
+## Sparks off armour: thin solid streaks of hot steel that fly out, turn the way they
+## travel and fall, steel-white at the head and the commander's colour behind.
+static func metal(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
+	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var root := Node3D.new()
+	into.add_child(root)
+	root.global_position = at
+	var streak := CylinderMesh.new()
+	streak.top_radius = 0.0
+	streak.bottom_radius = 0.5
+	streak.height = 1.0
+	streak.radial_segments = 3
+	streak.rings = 1
+	var m := _hot_mat(Color(1.0, 0.97, 0.9), col.lerp(Color.WHITE, 0.25), 0.0)
+	m.set_shader_parameter("glow", 1.5)
+	for i in (6 if lite else 14 + int(6.0 * big)):
+		var c := _part(root, streak, m)
+		var v := (Vector3(randf_range(-1, 1), randf_range(-0.3, 1.1), randf_range(-1, 1)).normalized() + way * 0.9).normalized() * randf_range(3.5, 8.0)
+		var long := randf_range(0.26, 0.5) * big
+		var life := randf_range(0.22, 0.4)
+		var tw := c.create_tween()
+		tw.tween_method(func(t: float) -> void:
+			var vel := v + Vector3(0, -13.0 * t, 0)
+			c.position = v * t + Vector3(0, -6.5 * t * t, 0)
+			var d := vel.normalized()
+			# the streak's point leads, its tail trails behind
+			c.quaternion = Quaternion(Vector3.UP, d) if d.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
+			var k := 1.0 - t / life
+			c.scale = Vector3(0.06 * k + 0.012, long * (0.4 + 0.6 * k), 0.06 * k + 0.012), 0.0, life, life)
+		tw.tween_callback(c.queue_free)
+	var te := root.create_tween()
+	te.tween_interval(0.5)
+	te.tween_callback(root.queue_free)
+
+static var _crescent: ArrayMesh
+
+## A solid crescent: an arc that tapers to a point at both ends, with a ridge so it has
+## thickness from every side. Radius 1 in its own XZ plane.
+static func _crescent_mesh() -> ArrayMesh:
+	if _crescent != null:
+		return _crescent
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 16
+	var span := deg_to_rad(210.0)
+	var ring := []
+	for i in seg + 1:
+		var u := i / float(seg)
+		var a := span * (u - 0.5)
+		var w := sin(PI * u)
+		var o := Vector3(cos(a), 0, sin(a))
+		ring.append([o * (1.0 + 0.13 * w), o * (1.0 - 0.13 * w), o + Vector3(0, 0.09 * w, 0), o - Vector3(0, 0.05 * w, 0)])
+	for i in seg:
+		var p: Array = ring[i]
+		var q: Array = ring[i + 1]
+		for pair in [[0, 2], [2, 1], [1, 3], [3, 0]]:
+			var a0: Vector3 = p[pair[0]]
+			var a1: Vector3 = p[pair[1]]
+			var b0: Vector3 = q[pair[0]]
+			var b1: Vector3 = q[pair[1]]
+			for v in [a0, b0, a1, a1, b0, b1]:
+				st.add_vertex(v)
+	st.generate_normals()
+	_crescent = st.commit()
+	return _crescent
+
+## Wind as solid shapes: a few crescents that whirl round the line `dir`, widen and run
+## forward along it, each a different shade of the one colour, then burn away. Built after
+## studying Effekseer's "wind" sample (reference only).
+static func gale(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0, reach := 1.6) -> void:
+	var way := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	var root := Node3D.new()
+	into.add_child(root)
+	root.global_position = at
+	root.quaternion = Quaternion(Vector3.UP, way) if way.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
+	var shades := [col.lerp(Color.WHITE, 0.55), col, Color.from_hsv(col.h, minf(1.0, col.s + 0.2), col.v * 0.6), col.lerp(Color.WHITE, 0.25)]
+	var n := 2 if lite else 4
+	for i in n:
+		var m := _hot_mat(shades[i % 4], (shades[(i + 1) % 4] as Color), 0.0)
+		m.set_shader_parameter("glow", 1.15)
+		var spin := Node3D.new()
+		root.add_child(spin)
+		var c := _part(spin, _crescent_mesh(), m)
+		c.rotation = Vector3(randf_range(-0.35, 0.35), 0, randf_range(-0.35, 0.35))
+		var r0 := randf_range(0.25, 0.4) * big
+		var r1 := randf_range(0.7, 1.05) * big
+		spin.rotation.y = TAU * i / n + randf() * 0.6
+		spin.position.y = -0.2 * i / float(n)
+		spin.scale = Vector3(r0, r0 * 1.4, r0)
+		var life := randf_range(0.3, 0.4)
+		var turn := randf_range(5.0, 7.5) * (1.0 if i % 2 == 0 else 0.8)
+		var a0 := spin.rotation.y
+		var y0 := spin.position.y
+		var far := reach * randf_range(0.6, 1.0)
+		var tw := spin.create_tween().set_parallel(true)
+		tw.tween_method(func(u: float) -> void:
+			var e := 1.0 - (1.0 - u) * (1.0 - u)
+			spin.rotation.y = a0 + turn * e
+			spin.position.y = y0 + far * e
+			var r := lerpf(r0, r1, e)
+			spin.scale = Vector3(r, r * 1.4, r), 0.0, 1.0, life)
+		tw.tween_method(func(x: float) -> void: m.set_shader_parameter("fade", x), 0.0, 1.0, life * 0.6).set_delay(life * 0.4)
+	var te := root.create_tween()
+	te.tween_interval(0.5)
+	te.tween_callback(root.queue_free)
+
 ## A glowing cut left on a body where the blade passed: a thin solid sliver lying along
 ## the blade's way, which rides with `body` (the fighter) for a moment, then burns away.
 static func cut(into: Node3D, body: Node3D, at: Vector3, along: Vector3, out: Vector3, col: Color, big := 1.0) -> void:
+	if lite:
+		return
 	var a := along.normalized() if along.length() > 0.01 else Vector3.DOWN
 	var o := out.normalized() if out.length() > 0.01 else Vector3.BACK
 	a = (a - o * a.dot(o))
