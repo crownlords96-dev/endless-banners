@@ -303,7 +303,7 @@ func _middle(kind: String, status: String) -> void:
 			fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			clip.add_child(fill)
 		var num := "DEFEATED" if bool(bar.get("dead", false)) else "%s / %s" % [_n(int(bar.get("hp", 0))), _n(int(mx))]
-		_text(num, slot.get_center() + Vector2(0, -2), slot.size.x - 20, 34, Color.WHITE)
+		CountUp.put(_text(num, slot.get_center() + Vector2(0, -2), slot.size.x - 20, 34, Color.WHITE), num, "boss_hp")
 		y = fr.end.y + 18
 	else:
 		var side: Dictionary = st.get("side", {})
@@ -313,7 +313,8 @@ func _middle(kind: String, status: String) -> void:
 			_pic(crest, Rect2(cx - 258, y + 35, 120, 120))
 		_text("YOUR SIDE", Vector2(cx + 60, y + 48), 360, 28, DIM)
 		_text(String(side.get("name", "")).to_upper(), Vector2(cx + 60, y + 94), 380, 46, GOLD, "head")
-		_text("%s points" % _n(int(side.get("pts", 0))), Vector2(cx + 60, y + 144), 360, 30, CREAM, "medium")
+		var pts := "%s points" % _n(int(side.get("pts", 0)))
+		CountUp.put(_text(pts, Vector2(cx + 60, y + 144), 360, 30, CREAM, "medium"), pts, "civ_pts")
 		y += 208
 	_para(String(st.get("about", "")), Rect2(cx - 300, y, 600, 104), 26, CREAM)
 	y += 116

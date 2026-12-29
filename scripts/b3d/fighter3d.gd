@@ -67,6 +67,8 @@ var atk_n := 0              # attacks begun so far (team rooms tell the other ph
 var atk_name := ""
 var style := "melee"
 var jump_dir := Vector3.ZERO   # the leap he is in: where it carries him
+var jump_kind := "front"       # the leap he is in: front / side / back against his opponent
+var hop_y := 0.0              # a code-made jump: how high it has him now
 var jump_all := 0.0            # ...and how long its move is
 var on_dodge := Callable()     # (who): a blow passed under his jump
 
@@ -178,21 +180,36 @@ func attack(nm: String, sp := {}) -> bool:
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
 ## while his feet are off the sand. dir = flat direction to leap in, or zero.
-func jump(dir: Vector3) -> bool:
-	if not can_act() or cheer or anim == null or not anim.has_animation("jump"):
+func jump(dir: Vector3, face := Vector3.ZERO) -> bool:
+	if not can_act() or cheer or anim == null or not can_jump():
 		return false
+	var own := anim.has_animation("jump")
 	guard = false
 	state = "jump"
-	jump_all = anim.get_animation("jump").length / maxf(0.1, Char3D.speed_of(holder, "jump"))
+	jump_all = anim.get_animation("jump").length / maxf(0.1, Char3D.speed_of(holder, "jump")) if own else Flip3D.Hop.LEN
 	busy = jump_all
 	jump_dir = dir.normalized() if dir.length() > 0.2 else Vector3.ZERO
-	if jump_dir != Vector3.ZERO:
+	# face = where he keeps looking in a side or back jump; without it he turns into the leap
+	if face.length() > 0.2:
+		holder.rotation.y = atan2(face.x, face.z)
+	elif jump_dir != Vector3.ZERO:
 		holder.rotation.y = atan2(jump_dir.x, jump_dir.z)
 	cur = ""
 	ev_slot = ""
-	play("jump", 1.0, 0.08)
+	if own:
+		play("jump", 1.0, 0.08)
+	else:
+		# no jump clip of his own: the jump is made in code over his standing pose
+		play("idle", 1.0, 0.08)
+		Flip3D.hop(self)
 	Sfx.play("dodge")
 	return true
+
+## A jump clip of his own, or a skeleton the code-made jump can bend.
+func can_jump() -> bool:
+	if anim == null:
+		return false
+	return anim.has_animation("jump") or holder.get_meta("skel", null) is Skeleton3D
 
 func airborne() -> bool:
 	if state != "jump" or jump_all <= 0.0:
@@ -236,6 +253,12 @@ func tick(dt: float) -> void:
 	steady = maxf(0.0, steady - dt)
 	if airborne():
 		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
+	elif state == "jump" and jump_all > 0.0 and jump_dir != Vector3.ZERO:
+		# back on the sand: he slides on a little, slowing down
+		var jp := 1.0 - busy / jump_all
+		if jp > JUMP_AIR[1]:
+			var slow := 1.0 - (jp - JUMP_AIR[1]) / (1.0 - JUMP_AIR[1])
+			holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * 1.5 * slow * slow * dt
 	if busy > 0.0:
 		busy -= dt
 		if busy <= 0.0 and state != "dead":

@@ -461,6 +461,7 @@ func _build_arena() -> void:
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
 		fm.albedo_color = Color(0.5, 0.45, 0.4)
 	floor_m.material_override = fm
+	Combo3D.sand_mat = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
 	_build_wall_ring()
@@ -720,6 +721,8 @@ func _start_fight() -> void:
 	if range_on:
 		_range_begin()
 	hero.pas = clean_pas(hero_pas)
+	if dash_lvl < 0:
+		dash_lvl = Cmdrs.tal_lvl(Cmdrs.main_id(), Dash3D.TALENT)
 	# Lion's Roar and the like: the opponent's first attack comes later
 	ai_cd += float(hero.pas.get("foe_slow", 0.0))
 	foe.label = foe_label
@@ -818,6 +821,7 @@ func _last_blow() -> void:
 
 func _fx_tick(dt: float) -> void:
 	var real := dt / maxf(Engine.time_scale, 0.01)
+	_blade_tick()
 	flash = maxf(0.0, flash - real * 2.2)
 	if slow_t > 0.0:
 		slow_t -= real
@@ -866,7 +870,7 @@ func _fx_tick(dt: float) -> void:
 		# the giant's walk is heard: one heavy step every half second while he moves
 		if boss and f == foe and sp > SPEED * 0.4 and sp <= SPEED * 1.4 and f.can_act() and st > 0.55:
 			st = 0.0
-			Sfx.play("boss_step")
+			Sfx.play("jump_land")
 		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
@@ -914,6 +918,55 @@ func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> V
 	var up: float = {"head": 0.9, "legs": 0.28}.get(zone, 0.62)
 	return victim.holder.global_position + Vector3(0, h * up, 0) + _blow_dir(from, victim) * out
 
+## Where the blade meets the body: on the victim's side facing the attacker, at the height
+## of the middle of the attacker's weapon at this moment (the zone's height without one).
+func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
+	var at := _blow_at(from, victim, zone, 0.42)
+	if from.holder.has_meta("attach_weapon"):
+		var pivot: Node3D = from.holder.get_meta("attach_weapon")
+		for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh != null:
+				var mid: Vector3 = mi.global_transform * mi.get_aabb().get_center()
+				var h := float(victim.holder.get_meta("def", {}).get("height", 2.2))
+				var base := victim.holder.global_position.y
+				at.y = clampf(mid.y, base + 0.25, base + h * 0.95)
+				break
+	return at
+
+const HIT_STOP := 0.07     # real seconds the fight freezes on a heavy sword blow
+var blade_trk := {}        # Fighter3D -> [where the middle of his weapon was last frame, now]
+
+func _blade_mid(f: Fighter3D) -> Variant:
+	if not f.holder.has_meta("attach_weapon"):
+		return null
+	var pivot: Node3D = f.holder.get_meta("attach_weapon")
+	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh != null:
+			return mi.global_transform * mi.get_aabb().get_center()
+	return null
+
+## Called every frame: remembers where each blade was, so a blow knows which way it came.
+func _blade_tick() -> void:
+	var all: Array = [hero, foe]
+	all.append_array(bot.keys())
+	for f in all:
+		if f == null or not is_instance_valid(f.holder):
+			continue
+		var m = _blade_mid(f)
+		if m == null:
+			continue
+		var was: Array = blade_trk.get(f, [m, m])
+		if (m as Vector3).distance_to(was[1]) > 0.004:
+			blade_trk[f] = [was[1], m]
+
+## The way the attacker's blade is moving right now (downward when nothing is known).
+func _blade_way(f: Fighter3D) -> Vector3:
+	if blade_trk.has(f):
+		var d: Vector3 = blade_trk[f][1] - blade_trk[f][0]
+		if d.length() > 0.004:
+			return d.normalized()
+	return Vector3.DOWN
+
 func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 	var to := from.holder.global_position - victim.holder.global_position
 	to.y = 0
@@ -926,6 +979,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	sd["hits"] = int(sd["hits"]) + 1
 	if zone == "head":
 		sd["crits"] = int(sd["crits"]) + 1
+		if from == hero:
+			Meta.track("crit")
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
@@ -947,10 +1002,28 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
 		if from.style != "bow":
 			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
+			# a flat star on the guard, in the defender's own colour
+			Bits3D.star(world, _blade_at(from, victim, ""), dir, victim.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true)
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
+		if from.style != "bow":
+			# sword blows only, at the height the blade really is when it lands, thrown the
+			# way the blade was moving: small on a light blow, bigger on a heavy one, biggest
+			# (with a second ring) on the blow that ends it
+			var kill := victim.hp <= 0.0
+			var tc: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
+			var at := _blade_at(from, victim, zone)
+			var sweep := _blade_way(from)
+			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep)
+			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
+			if big or kill:
+				Sfx.play("hit_star")
+			# the fight holds its breath for a moment on a heavy blow
+			if big and not kill and not net and slow_t <= 0.0:
+				slow_t = HIT_STOP
+				Engine.time_scale = 0.05
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -1055,15 +1128,195 @@ func jump() -> void:
 		return
 	var mv := stick_vec
 	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
-	if not hero.jump(jd):
+	# pressed again in the air: the second jump with its somersault
+	if hero.state == "jump":
+		if hero.airborne():
+			var fd := jd if jd != Vector3.ZERO else hero.jump_dir
+			var d2 := {"d": [snappedf(fd.x, 0.01), snappedf(fd.z, 0.01)]}
+			_jump2(hero, char_id, d2)
+			if net:
+				Online.send_act("jump2", d2)
+			elif tnet:
+				Online.team_act(t_me, "jump2", d2)
+		return
+	if not _jump_go(hero, char_id, jd):
 		return
 	if net:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 
+## Which jump a direction gives against his opponent: ["front" | "side" | "back", where he
+## keeps looking]. Forward he turns into the leap; to a side or backwards he keeps his
+## face to the opponent.
+func _jump_way(f: Fighter3D, dir: Vector3) -> Array:
+	var mark: Fighter3D = f.foe if f.foe != null and f.foe.alive() else ((foe if (f == hero or mates.has(f)) else hero))
+	if dir.length() < 0.2 or mark == null or mark == f or not mark.alive() or not mark.holder.visible:
+		return ["front", Vector3.ZERO]
+	var to := mark.holder.position - f.holder.position
+	to.y = 0
+	if to.length() < 0.3:
+		return ["front", Vector3.ZERO]
+	to = to.normalized()
+	var along := dir.normalized().dot(to)
+	if along > 0.5:
+		return ["front", Vector3.ZERO]
+	return ["back" if along < -0.5 else "side", to]
+
+## The first jump for any fighter, with its wind and leg lines.
+func _jump_go(f: Fighter3D, id: String, dir: Vector3) -> bool:
+	var w := _jump_way(f, dir)
+	if not f.jump(dir, w[1]):
+		return false
+	f.jump_kind = w[0]
+	_jump_fx(f, id)
+	return true
+
+## How far a leap or a dash may go along dir so that he neither leaves the walking
+## ground nor comes down inside another fighter: it is cut short until the spot is free.
+func _free_far(f: Fighter3D, dir: Vector3, far: float) -> float:
+	var at := Vector2(f.holder.position.x, f.holder.position.z)
+	var d := Vector2(dir.x, dir.z)
+	var others: Array = []
+	for o in [hero, foe] + mates + rivals:
+		if o != null and o != f and o.alive() and is_instance_valid(o.holder) and o.holder.visible and not others.has(o):
+			others.append(o)
+	while far > 0.0:
+		var to := (at + d * far).limit_length(WALK_R)
+		var ok := true
+		for o in others:
+			if Vector2(o.holder.position.x, o.holder.position.z).distance_to(to) < Fighter3D.BODY + 0.1:
+				ok = false
+				break
+		if ok:
+			return at.distance_to(to)
+		far -= 0.25
+	return 0.0
+
+## Wind and leg lines for a jump that has just left the sand.
+func _jump_fx(f: Fighter3D, id: String) -> void:
+	Sfx.play("jump_wind")
+	Flip3D.gust(world, Vector3(f.holder.position.x, 0, f.holder.position.z))
+	Flip3D.trails(f, world, Dash3D.colour_of(id))
+	Bits3D.dirt(world, f.holder.position, 10, 0.9)
+
+## The second jump, for any fighter (d = what a phone sends: the flat direction).
+func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
+	if f == null or not f.alive() or f.state != "jump":
+		return
+	var dv: Array = d.get("d", [])
+	var dir := Vector3(float(dv[0]), 0, float(dv[1])) if dv.size() == 2 else Vector3.ZERO
+	var far := 0.0
+	if dir.length() > 0.2:
+		dir = dir.normalized()
+		far = _free_far(f, dir, Flip3D.FAR)
+	var w := _jump_way(f, dir)
+	# still going the way the first jump went: the same kind of leap (drifting sideways
+	# changes where the opponent stands against him, it must not turn a side leap into a back one)
+	if dir.length() > 0.2 and f.jump_dir != Vector3.ZERO and dir.dot(f.jump_dir) > 0.7 and (w[0] == "front") == (f.jump_kind == "front"):
+		w[0] = f.jump_kind
+	var fl := Flip3D.start(f, world, dir, far, Dash3D.colour_of(id), w[0], w[1])
+	# the chop comes down on the front and side leaps; a back leap is a way out
+	fl.on_land = _flip_down.bind(f, w[0] != "back")
+	if w[0] != "front":
+		var seen: Fighter3D = f.foe if f.foe != null and f.foe.alive() else (foe if (f == hero or mates.has(f)) else hero)
+		if seen != null and seen != f:
+			fl.aim_at = seen.holder.position
+	if f.style == "bow":
+		# a shooter looses a power arrow from the air at whoever he is fighting
+		var mark: Fighter3D = f.foe if f.foe != null else (foe if f == hero else hero)
+		if mark != null and mark.alive():
+			fl.aim_at = mark.holder.position
+		fl.on_shot = _shoot.bind(f, true)
+	if f == hero:
+		hero_move = "flip"
+		hero_flip = fl
+	Sfx.play("jump_ring")
+	if f.style != "bow":
+		Sfx.play("flip_blade")
+
+const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
+const FLIP_DMG := 22.0     # a heavy blow's worth
+
+var hero_move := ""        # "dash" / "flip" while the player's own such move plays (the camera reads it)
+var hero_flip: Flip3D
+var air_y := 0.0
+
+## The second jump is down: the chop is a real blow on every opponent near the spot
+## (a guard still blocks it, a jump still clears it), the ground shakes.
+func _flip_down(at: Vector3, f: Fighter3D, chop := true) -> void:
+	Sfx.play("jump_land")
+	if f == hero:
+		shake = maxf(shake, 0.32)
+		if OS.has_feature("mobile"):
+			Input.vibrate_handheld(45)
+	elif hero.alive() and hero.holder.position.distance_to(at) < 6.0:
+		shake = maxf(shake, 0.16)
+	if over != "" or f.style == "bow" or not chop:
+		return     # a shooter's blow was his arrow
+	var mine: bool = f == hero or mates.has(f)
+	var them: Array = []
+	for o in (([foe] + rivals) if mine else ([hero] + mates)):
+		if o != null and o != f and not them.has(o) and o.alive() and o.holder.visible:
+			them.append(o)
+	for o in them:
+		var to: Vector3 = o.holder.position - at
+		to.y = 0
+		if to.length() > FLIP_REACH:
+			continue
+		if o.airborne():
+			if o.on_dodge.is_valid():
+				o.on_dodge.call(o)
+			continue
+		o.take(FLIP_DMG, f)
+
+## DASH (the Vanish talent): one press, 5 m the way the stick points (straight
+## ahead without it), then a wait that the talent's level shortens.
+var dash_lvl := -1     # the talent's level; -1 = read it from the player's commander
+var dash_cd := 0.0
+
+func can_dash() -> bool:
+	return dash_lvl > 0 and not range_on
+
+func dash() -> void:
+	if not can_dash() or dash_cd > 0.0 or over != "" or _net_wait() or not hero.can_act() or hero.cheer:
+		return
+	var mv := stick_vec
+	var dd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw).normalized() if mv.length() > 0.2 else hero.forward()
+	var far := _dash_go(hero, char_id, dd, Dash3D.FAR)
+	dash_cd = Dash3D.wait(dash_lvl)
+	var d := {"d": [snappedf(dd.x, 0.01), snappedf(dd.z, 0.01)], "f": snappedf(far, 0.1)}
+	if net:
+		Online.send_act("dash", d)
+	elif tnet:
+		Online.team_act(t_me, "dash", d)
+
+## The dash itself, for any fighter: it stops at the edge of the walking ground.
+func _dash_go(f: Fighter3D, id: String, dir: Vector3, far: float) -> float:
+	far = _free_far(f, dir, far)
+	if far < 0.3:
+		return 0.0
+	f.guard = false
+	Dash3D.start(f, world, far, dir, Dash3D.colour_of(id))
+	if f == hero:
+		hero_move = "dash"
+	Sfx.play("dodge")
+	return far
+
+## What another phone says about a dash: a flat direction and at most the dash's length.
+func _dash_from(f: Fighter3D, id: String, d: Dictionary) -> void:
+	var dv: Array = d.get("d", [])
+	if dv.size() != 2 or f == null or not f.alive():
+		return
+	var dir := Vector3(float(dv[0]), 0, float(dv[1]))
+	if dir.length() < 0.2:
+		return
+	f.state = "free"
+	f.busy = 0.0
+	_dash_go(f, id, dir.normalized(), clampf(float(d.get("f", Dash3D.FAR)), 0.3, Dash3D.FAR))
+
 func can_jump() -> bool:
-	return hero.anim != null and hero.anim.has_animation("jump")
+	return hero.can_jump()
 
 func _on_dodge(who: Fighter3D) -> void:
 	Sfx.play("dodge")
@@ -1088,6 +1341,9 @@ func _ai(dt: float) -> void:
 	foe.guard = ai_guard > 0.0
 	if foe.state == "attack" and foe.style == "bow":
 		foe.face_to(hero.holder.position, dt, 14.0)
+	ai_mv["side"] = ai_side
+	if not boss and not range_on and _bot_moves(foe, foe_id, ai_mv, hero, dt):
+		return
 	if not foe.can_act():
 		return
 	foe.face_to(hero.holder.position, dt)
@@ -1121,6 +1377,62 @@ func _ai(dt: float) -> void:
 	# between blows he circles
 	var side := to.normalized().cross(Vector3.UP) * ai_side
 	foe.walk(side * 0.5, dt, FOE_SPEED, false)
+
+var bot_used := {"dash": 0, "jump": 0, "flip": 0}   # dev checks: moves the computer fighters used
+var ai_mv := {"dash": 7.0, "jump": 10.0, "flip": false}   # the opponent's dash / jump waits
+
+## A computer fighter's dash and second jump (the duel's opponent and team bots).
+## st keeps his waits: "dash", "jump" (seconds) and "flip" (a second press is owed).
+## Swordsmen: a dash to close a long gap, a leap with the chop from the middle distance.
+## Shooters: a dash away when someone is on top of them, a leap with the air shot.
+## true = he used one this frame.
+func _bot_moves(f: Fighter3D, id: String, st: Dictionary, t: Fighter3D, dt: float) -> bool:
+	if not st.has("dash"):
+		st["dash"] = randf_range(4.0, 10.0)
+		st["jump"] = randf_range(5.0, 12.0)
+		st["flip"] = false
+	st["dash"] = maxf(0.0, float(st["dash"]) - dt)
+	st["jump"] = maxf(0.0, float(st["jump"]) - dt)
+	if t == null or not t.alive():
+		return false
+	var to := t.holder.position - f.holder.position
+	to.y = 0
+	var dist := to.length()
+	var n := to.normalized() if dist > 0.1 else f.forward()
+	var shooter := f.style == "bow"
+	# in the air after his own leap: he presses again for the second jump
+	if st["flip"]:
+		if f.state != "jump":
+			st["flip"] = false
+		elif f.airborne() and 1.0 - f.busy / maxf(0.01, f.jump_all) >= 0.45:
+			st["flip"] = false
+			_jump2(f, id, {"d": [0, 0] if shooter else [n.x, n.z]})
+			bot_used["flip"] += 1
+			return true
+	if not f.can_act():
+		return false
+	if float(st["dash"]) <= 0.0:
+		var go := Vector3.ZERO
+		var far := Dash3D.FAR
+		if shooter and dist < 3.2:
+			go = (-n).rotated(Vector3.UP, float(st.get("side", 1.0)) * 0.7)
+		elif not shooter and dist > 7.5:
+			go = n
+			far = minf(Dash3D.FAR, dist - 2.6)
+		if go != Vector3.ZERO and randf() < dt * 2.0:
+			st["dash"] = randf_range(9.0, 13.0)
+			if _dash_go(f, id, go, far) > 0.0:
+				bot_used["dash"] += 1
+				return true
+	if float(st["jump"]) <= 0.0 and f.can_jump():
+		var fits: bool = (dist > 6.0 and dist < 12.0) if shooter else (dist > 4.2 and dist < 6.6)
+		if fits and randf() < dt * 0.9:
+			st["jump"] = randf_range(11.0, 16.0)
+			if _jump_go(f, id, Vector3.ZERO if shooter else n):
+				st["flip"] = true
+				bot_used["jump"] += 1
+				return true
+	return false
 
 ## The archer opponent: keeps his distance, steps sideways, shoots.
 func _ai_bow(dt: float, to: Vector3, dist: float) -> void:
@@ -1432,6 +1744,7 @@ func _process(dt: float) -> void:
 			fin_sent = true
 			finished.emit(over == "win")
 	pot_cd = maxf(0.0, pot_cd - dt)
+	dash_cd = maxf(0.0, dash_cd - dt)
 	shake = maxf(0.0, shake - dt)
 	_place_cam(1.0 - exp(-dt * 18.0))
 	hud.queue_redraw()
@@ -1547,7 +1860,14 @@ func _place_cam(k: float) -> void:
 	# The camera is rigid to a smoothed pivot: it stands and looks from the same
 	# point, so walking while turning the camera cannot make the picture shake.
 	piv = piv.lerp(_cam_who().holder.position, k)
-	var pivot := piv + Vector3(0, 1.75, 0)
+	# the second jump: the camera rises with him (a part of the way, so the sand stays in view)
+	if hero.state != "cast":
+		hero_move = ""
+	var up := hero_flip.height * 0.6 if hero_move == "flip" and is_instance_valid(hero_flip) and _cam_who() == hero else 0.0
+	air_y = lerpf(air_y, up, minf(1.0, k * 1.6))
+	if hero_move == "flip":
+		piv.y = 0.0     # his height comes in through air_y alone
+	var pivot := piv + Vector3(0, 1.75 + air_y, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
 	var ak := smoothstep(0.0, 1.0, aim_k)
 	cam.fov = lerpf(FOV, AIM_FOV, ak)
@@ -1556,7 +1876,13 @@ func _place_cam(k: float) -> void:
 	var cheering: bool = over == "win" and hero.cheer
 	win_k = move_toward(win_k, 1.0 if cheering else 0.0, get_process_delta_time() * 1.2)
 	side = lerpf(side, 0.0, smoothstep(0.0, 1.0, win_k))
-	cast_k = move_toward(cast_k, 1.0 if hero.state == "cast" else (0.42 if cheering else 0.0), get_process_delta_time() * 2.6)
+	# his ultimate: a long step back. The second jump: a short one. The dash: none, the view holds.
+	var back := 0.0
+	if hero.state == "cast":
+		back = 0.0 if hero_move == "dash" else (0.38 if hero_move == "flip" else 1.0)
+	elif cheering:
+		back = 0.42
+	cast_k = move_toward(cast_k, back, get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
 	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
@@ -2142,6 +2468,8 @@ func _used(side: String, nm: String, sp: Dictionary) -> void:
 	var key: String = String(sp.get("n", "Move")) if not sp.is_empty() else String({"strike": "Strike", "strike2": "Strike", "heavy": "Heavy", "skill1": "Skill"}.get(nm, nm))
 	var uses: Dictionary = stats[side]["uses"]
 	uses[key] = int(uses.get(key, 0)) + 1
+	if side == "p" and not sp.is_empty():
+		Meta.track("skill")
 
 func _net_spot(mine: bool) -> Array:
 	return [HERO_AT, PI] if mine == net_host else [FOE_AT, 0.0]
@@ -2232,6 +2560,7 @@ const EMOTE_T := 2.4
 ## columns. A commander without a set says the four plain faces.
 const EMOJI := {
 	"saladin": ["laugh", "thumbs", "cool", "love", "cry", "angry", "shock", "dizzy", "sleep"],
+	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
@@ -2251,20 +2580,35 @@ var emote_id := [-1, -1]
 var stickers: Array = []        # the player's four ("saladin/laugh"), set by the game
 
 ## Every sticker the game has, as "set/name".
-## `own` (the player's won stickers) leaves out event stickers he has not won;
+## `own` (the player's won stickers) leaves out event and level stickers he has not got;
 ## without it every sticker is listed.
 static func sticker_keys(own = null) -> Array:
 	var out := []
 	for k in EMOJI:
 		for nm in EMOJI[k]:
 			var key := "%s/%s" % [k, nm]
-			if own is Array and EMOJI_EVENT.has(key) and not (own as Array).has(key):
+			if own is Array and (EMOJI_EVENT.has(key) or sticker_level(key) > 0) and not (own as Array).has(key):
 				continue
 			out.append(key)
 	return out
 
-## Stickers that only weekend events give (Yahya, Dec 25); the rest belong to everyone.
+## Stickers that only weekend events give (Yahya, Dec 25).
 const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
+## Every commander's stickers open with the player's level, from level 5 on (Yahya, Dec 29);
+## only Saladin's belong to everyone. Every level here is one of main.LV_MILESTONES, so the
+## level page shows the new stickers.
+const EMOJI_LEVEL := {"laugh": 5, "thumbs": 10, "cool": 15, "love": 20, "cry": 25, "angry": 30}
+const EMOJI_FREE := ["saladin"]
+
+## The player level that opens a sticker ("set/name"), 0 = no level needed.
+static func sticker_level(key: String) -> int:
+	if EMOJI_FREE.has(key.get_slice("/", 0)):
+		return 0
+	return int(EMOJI_LEVEL.get(key.get_slice("/", 1), 5))
+
+## The level stickers a player of this level has.
+static func level_stickers(lvl: int) -> Array:
+	return sticker_keys().filter(func(k): return sticker_level(k) > 0 and lvl >= sticker_level(k))
 
 ## A chosen list made safe: only stickers that exist, no repeats, filled up to four.
 static func clean_stickers(want, own = null) -> Array:
@@ -2455,7 +2799,11 @@ func _net_act(d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			foe.state = "free"
 			foe.busy = 0.0
-			foe.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+			_jump_go(foe, foe_id, Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"dash":
+			_dash_from(foe, foe_id, d)
+		"jump2":
+			_jump2(foe, foe_id, d)
 		"potion":
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
@@ -2564,6 +2912,281 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to
+## see the hit star where the blade lands.
+func demo_starhit() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 0.1)
+	hero.holder.rotation = Vector3.ZERO
+	foe.holder.position = Vector3(0, 0, -2.0)
+	dev_cam = Vector3(3.4, 2.0, 1.9)
+	dev_look = Vector3(0, 1.2, -1.5)
+	for slow in [1.0]:
+		Engine.time_scale = slow
+		for mv in ["strike", "heavy", "block", "kill"]:
+			while not hero.can_act() or not foe.can_act():
+				ai_cd = 999.0
+				await get_tree().process_frame
+			if foe.state == "dead":
+				break
+			foe.hp = Fighter3D.MAX_HP if mv != "kill" else 5.0
+			foe.steady = 0.0
+			foe.guard = mv == "block"
+			if mv == "block" or mv == "kill":
+				mv = "heavy"
+			hero.holder.position = Vector3(0, 0, 0.1)
+			foe.holder.position = Vector3(0, 0, -2.0)
+			await get_tree().create_timer(0.3 * slow).timeout
+			act(mv)
+			while hero.state == "attack":
+				ai_cd = 999.0
+				await get_tree().process_frame
+			await get_tree().create_timer(0.5 * slow).timeout
+	Engine.time_scale = 1.0
+	print("STARHIT hits=", hits)
+	get_tree().quit()
+
+## Dev: the solid hit star (Bits3D.star) on the opponent's chest, at game speed then slowed.
+func demo_star() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 1.2)
+	foe.holder.position = Vector3(0, 0, -1.0)
+	dev_cam = Vector3(4.2, 1.9, 0.6)
+	dev_look = Vector3(0, 1.3, -0.6)
+	var at := foe.holder.global_position + Vector3(0, 1.35, 0.35)
+	for slow in [1.0, 0.25]:
+		Engine.time_scale = slow
+		for c in [Color(1.0, 0.72, 0.35), Color(0.35, 0.9, 1.0), Color(1.0, 0.3, 0.25)]:
+			await get_tree().create_timer(0.6 * slow).timeout
+			Bits3D.star(world, at, Vector3(0, 0.2, 1), c, 1.0)
+	Engine.time_scale = 1.0
+	await get_tree().create_timer(0.6).timeout
+	get_tree().quit()
+
+## Dev: the Vanish dash (Dash3D) three times in a row, from behind his shoulder, then from
+## the side. Record with --write-movie.
+func demo_dash(view := "both") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	for v in (["back", "side"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 7.5)
+		hero.holder.rotation = Vector3.ZERO
+		if hero.forward().dot(Vector3(0, 0, -1)) < 0.0:
+			hero.holder.rotation.y = PI
+		# from behind: the game's own camera, which follows him
+		dev_cam = Vector3.ZERO if v == "back" else Vector3(8.0, 2.2, 0.0)
+		dev_look = Vector3(0, 1.2, 0.0)
+		await get_tree().create_timer(0.7).timeout
+		for i in 3:
+			Dash3D.start(hero, world, 5.0)
+			await get_tree().create_timer(Dash3D.LEN + Dash3D.TAIL + 0.75).timeout
+		await get_tree().create_timer(0.6).timeout
+	get_tree().quit()
+
+## Dev: the DASH button pressed in a real battle view (run with dash=<level>).
+func demo_dashbtn() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.2).timeout
+	dash()
+	await get_tree().create_timer(1.6).timeout
+	get_tree().quit()
+
+## Dev: the jump and the dash aimed at the opponent and at the wall: where he ends up.
+func demo_flipsafe() -> void:
+	ai_off = true
+	dash_lvl = 3
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	dev_cam = Vector3(8.5, 3.0, 1.0)
+	dev_look = Vector3(0, 1.5, 1.0)
+	for c in [["foe", Vector3(0, 0, 4.0), Vector3(0, 0, 0.5)], ["wall", Vector3(0, 0, -WALK_R + 1.5), Vector3(9, 0, 9)]]:
+		for how in ["jump2", "dash"]:
+			foe.holder.position = c[2]
+			hero.holder.position = c[1]
+			dash_cd = 0.0
+			await get_tree().create_timer(0.5).timeout
+			if how == "jump2":
+				hero.jump(Vector3(0, 0, -1))
+				_jump_fx(hero, char_id)
+				while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+					await get_tree().process_frame
+				_jump2(hero, char_id, {"d": [0, -1]})
+			else:
+				hero.holder.rotation.y = PI if hero.forward().z > 0.0 else hero.holder.rotation.y
+				_dash_go(hero, char_id, Vector3(0, 0, -1), Dash3D.FAR)
+			await get_tree().create_timer(Flip3D.LEN + 0.8).timeout
+			var hp := hero.holder.position
+			print("SAFE %s %s: from centre %.2f (limit %.1f), from the opponent %.2f (limit %.1f), height %.2f, state %s" % [c[0], how, Vector2(hp.x, hp.z).length(), WALK_R, hp.distance_to(foe.holder.position), Fighter3D.BODY, hp.y, hero.state])
+	get_tree().quit()
+
+## Dev: a shooter's second jump (the roll, then the draw and the arrow in the air).
+## The shooters have no jump clip yet, so the first jump is faked here.
+func demo_bowflip() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 4.0)
+	hero.holder.rotation = Vector3.ZERO
+	if hero.forward().dot(Vector3(0, 0, -1)) < 0.0:
+		hero.holder.rotation.y = PI
+	foe.holder.position = Vector3(0, 0, -5.0)
+	dev_cam = Vector3(8.0, 2.6, 1.0)
+	dev_look = Vector3(0, 1.9, 0.0)
+	var was := foe.hp
+	await get_tree().create_timer(0.6).timeout
+	# a plain jump first (code-made when he has no jump clip), then a jump with the second press
+	var top := 0.0
+	print("BOWFLIP can_jump=", can_jump(), " own clip=", hero.anim.has_animation("jump"))
+	jump()
+	while hero.state == "jump":
+		top = maxf(top, hero.holder.position.y)
+		await get_tree().process_frame
+	print("BOWFLIP plain jump top=%.2f end y=%.2f state=%s" % [top, hero.holder.position.y, hero.state])
+	await get_tree().create_timer(0.5).timeout
+	jump()
+	while hero.state == "jump" and 1.0 - hero.busy / maxf(0.01, hero.jump_all) < 0.5:
+		await get_tree().process_frame
+	jump()
+	await get_tree().create_timer(Flip3D.LEN + 1.6).timeout
+	print("BOWFLIP opponent life %.0f -> %.0f, arrows in flight %d, state %s" % [was, foe.hp, arrows.size(), hero.state])
+	get_tree().quit()
+
+## Dev: the double jump in the four directions against the opponent (forward, to his
+## right, to his left, backwards). view "game" = the game's own camera.
+func demo_dirs(view := "side") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	if view != "game":
+		dev_cam = Vector3(5.5, 3.2, 6.8)
+		dev_look = Vector3(0, 1.5, -0.3)
+	for c in [["forward", Vector3(0, 0, -1)], ["right", Vector3(-1, 0, 0)], ["left", Vector3(1, 0, 0)], ["back", Vector3(0, 0, 1)]]:
+		foe.holder.position = Vector3(0, 0, -4.5 if c[0] == "forward" else -2.3)
+		foe.hp = foe.max_hp
+		hero.holder.position = Vector3(0, 0, 2.0 if c[0] == "forward" else 0.0)
+		hero.holder.rotation.y = 0.0
+		if hero.forward().z > 0.0:
+			hero.holder.rotation.y = PI
+		await get_tree().create_timer(0.7).timeout
+		var at0 := hero.holder.position
+		_jump_go(hero, char_id, c[1])
+		while hero.state == "jump" and 1.0 - hero.busy / maxf(0.01, hero.jump_all) < 0.48:
+			await get_tree().process_frame
+		_jump2(hero, char_id, {"d": [c[1].x, c[1].z]})
+		var w: Array = [hero_flip.kind if hero_flip != null else "?"]
+		await get_tree().create_timer(Flip3D.LEN + 1.0).timeout
+		var hp := hero.holder.position
+		var to := (foe.holder.position - hp).normalized()
+		print("DIRS %s: kind at the second press %s, moved %.2f, apart %.2f, faces opponent %.2f, height %.2f, state %s, opponent life %.0f/%.0f" % [c[0], w[0], hp.distance_to(at0), hp.distance_to(foe.holder.position), hero.forward().dot(to), hp.y, hero.state, foe.hp, foe.max_hp])
+	get_tree().quit()
+
+## Dev: the computer opponent left to himself with the player standing far off:
+## does he dash in and leap with the second jump?
+func demo_aimoves() -> void:
+	await get_tree().create_timer(1.0).timeout
+	dev_cam = Vector3(9.5, 3.2, 0.0)
+	dev_look = Vector3(0, 1.4, 0.0)
+	hero.holder.position = Vector3(0, 0, 6.0)
+	foe.holder.position = Vector3(0, 0, -5.0)
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	ai_mv["dash"] = 0.0
+	ai_mv["jump"] = 0.0
+	var seen := {}
+	var t := 0.0
+	while t < 9.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		hero.holder.position = Vector3(0, 0, 6.0)
+		for ch in world.get_children():
+			if ch is Dash3D and not seen.has("dash"):
+				seen["dash"] = snappedf(t, 0.1)
+			if ch is Flip3D and not seen.has("flip"):
+				seen["flip"] = snappedf(t, 0.1)
+		if seen.has("flip") and not seen.has("stop"):
+			seen["stop"] = t
+		if seen.has("stop") and t - float(seen["stop"]) > 2.0:
+			break
+	print("AIMOVES ", seen, " hero life left ", hero.hp, " apart ", snappedf(hero.holder.position.distance_to(foe.holder.position), 0.01))
+	get_tree().quit()
+
+## Dev: the second jump coming down beside the opponent: the chop lands.
+func demo_fliphit() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	dev_cam = Vector3(7.5, 2.6, -1.0)
+	dev_look = Vector3(0, 1.6, -1.0)
+	hero.holder.position = Vector3(0, 0, 4.0)
+	hero.holder.rotation = Vector3.ZERO
+	foe.holder.position = Vector3(0, 0, -2.6)
+	foe.holder.rotation.y = 0.0
+	var was := foe.hp
+	await get_tree().create_timer(0.7).timeout
+	hero.jump(Vector3(0, 0, -1))
+	_jump_fx(hero, char_id)
+	while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+		await get_tree().process_frame
+	_jump2(hero, char_id, {"d": [0, -1]})
+	await get_tree().create_timer(Flip3D.LEN + 1.3).timeout
+	print("FLIPHIT opponent life %.0f -> %.0f, apart %.2f" % [was, foe.hp, hero.holder.position.distance_to(foe.holder.position)])
+	get_tree().quit()
+
+## Dev: the second jump with its somersault (Flip3D), from the side then from behind.
+func demo_flip(view := "both") -> void:
+	ai_off = true
+	if not can_jump():
+		print("NOJUMP ", char_id, " has no jump clip")
+		get_tree().quit()
+		return
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	for v in (["side", "back"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 4.0)
+		hero.holder.rotation = Vector3.ZERO
+		dev_cam = Vector3.ZERO if v == "back" else Vector3(6.2, 2.2, 1.6)
+		dev_look = Vector3(0, 1.9, 1.6)
+		await get_tree().create_timer(0.7).timeout
+		for i in 2:
+			hero.jump(Vector3(0, 0, -1))
+			_jump_fx(hero, char_id)
+			while not hero.airborne() or 1.0 - hero.busy / hero.jump_all < 0.48:
+				await get_tree().process_frame
+			_jump2(hero, char_id, {"d": [0, -1]})
+			await get_tree().create_timer(Flip3D.LEN + 0.9).timeout
+			hero.holder.position = Vector3(0, 0, 4.0)
+		await get_tree().create_timer(0.4).timeout
+	get_tree().quit()
+
+## Dev: the Earth Ripper combo (Combo3D) on the hero, filmed from the side then from the
+## front. Record with --write-movie. `view` = side / front / both.
+func demo_combo(view := "both") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	for v in (["side", "front"] if view == "both" else [view]):
+		hero.holder.position = Vector3(0, 0, 2.2)
+		hero.holder.rotation = Vector3.ZERO
+		foe.holder.position = Vector3(0, 0, -2.2)
+		if hero.forward().dot(foe.holder.position - hero.holder.position) < 0.0:
+			hero.holder.rotation.y = PI
+		hud.visible = false
+		foe.hp = foe.max_hp
+		dev_cam = Vector3(7.4, 2.5, 0.0) if v == "side" else Vector3(3.4, 2.6, -7.6)
+		dev_look = Vector3(0, 1.7, 0.0)
+		await get_tree().create_timer(0.5).timeout
+		var c := Combo3D.start(hero, world, 4.4)
+		c.on_hit = func(stage: String, _at: Vector3):
+			foe.steady = 0.0
+			foe.take(14.0 if stage == "rip" else 30.0, hero)
+		await get_tree().create_timer(Combo3D.LEN + 3.4).timeout
 	get_tree().quit()
 
 ## Dev: the passives by numbers (blows straight into take()), and a move's wait.
@@ -2709,6 +3332,7 @@ func _team_start() -> void:
 
 func _team_add(id: String, at: Vector3, face: float) -> Fighter3D:
 	var f := Fighter3D.new(id, world, at, face)
+	f.set_meta("char", id)
 	f.on_blow = _on_blow
 	f.on_shoot = _shoot
 	f.on_swing = _on_swing
@@ -2843,6 +3467,10 @@ func _team_bot(f: Fighter3D, dt: float) -> void:
 	var dist := to.length()
 	if f.state == "attack" and f.style == "bow":
 		f.face_to(t.holder.position, dt, 14.0)
+	# the dash and the double jump (not yet when phones share the battle: a bot's
+	# moves are not sent to the other phones)
+	if not tnet and _bot_moves(f, String(f.get_meta("char", "")), st, t, dt):
+		return
 	if not f.can_act():
 		return
 	f.face_to(t.holder.position, dt)
@@ -2961,6 +3589,7 @@ func demo_team() -> void:
 	await get_tree().create_timer(1.5).timeout
 	await _snap("team_end", true)
 	print("B3D TEAM n=%d over=%s mine=%d/%d rivals=%d/%d clock=%.0f ids=%s vs %s" % [team_n, over, team_left([hero] + mates), team_n, team_left(rivals), team_n, team_clock, str([char_id] + team_ids), str(rival_ids)])
+	print("B3D TEAM bot moves ", bot_used)
 	get_tree().quit()
 
 
@@ -3162,7 +3791,11 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			var jd: Array = d.get("d", [0, 0])
 			f.state = "free"
 			f.busy = 0.0
-			f.jump(Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+			_jump_go(f, String(f.get_meta("char", "")), Vector3(float(jd[0]), 0, float(jd[1])) if jd.size() == 2 else Vector3.ZERO)
+		"dash":
+			_dash_from(f, String(f.get_meta("char", "")), d)
+		"jump2":
+			_jump2(f, String(f.get_meta("char", "")), d)
 		"potion":
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, f.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)

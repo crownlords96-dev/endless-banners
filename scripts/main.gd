@@ -120,6 +120,8 @@ func _ready() -> void:
 		_toast_shots()
 	elif "--acct-test" in args:
 		_acct_test("shot" in args)
+	elif "--pass-test" in args:
+		_pass_test("shot" in args)
 	elif "--tavern" in args:
 		_tavern_test("shot" in args)
 	elif "--ult-frames" in args:
@@ -541,6 +543,7 @@ func btn(text: String, cb: Callable, kind := "red", disabled := false) -> Button
 	if text.to_lower() == "close":
 		_btn_icon(b, "close", 18)
 	_money_btn(b)
+	BuyFx.attach(b)
 	if kind != "alt" and not disabled and wa == "":
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -1388,6 +1391,11 @@ func _lobby_menu() -> Control:
 				if not Hospital.ENABLED or not Meta.arena_open():
 					continue
 				badge = Hospital.alert()
+			"Pass":
+				if not BattlePass.is_open():
+					continue
+				BattlePass.roll()
+				badge = not BattlePass.waiting().is_empty()
 			"Event":
 				if Meta.event().is_empty():
 					continue
@@ -1732,6 +1740,10 @@ func _res_pill(icon: String, text: String, col: Color, cb: Callable, art := "") 
 	b.icon = tex(icon)
 	b.expand_icon = false
 	b.text = text
+	if art == "top_gold" or icon.ends_with("icons/gold.png"):
+		CountUp.put.call_deferred(b, text, "gold")
+	elif art == "top_gems" or icon == Store.GEM_ICON:
+		CountUp.put.call_deferred(b, text, "gems")
 	b.add_theme_font_override("font", F_BODY)
 	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", col)
@@ -2210,14 +2222,16 @@ func _place_toast(pc: Control) -> void:
 		pc.position.x = (vw() - pc.size.x) / 2.0
 		pc.position.y = maxf(2.0, (PageShell.BAR_H - pc.size.y) / 2.0)
 		return
-	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg):
+	if is_instance_valid(events_pg) or is_instance_valid(wheel_pg) or is_instance_valid(range_pg) or is_instance_valid(pass_pg):
 		# the event pages (and the pop-up over them): their one empty place is the top
 		# left, between the back button and the title, so no button is ever covered
 		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
 		var k := minf(vw() / 2000.0, vh() / 1125.0)
 		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
-		_fit_toast(pc, 430.0 * k)
-		pc.position.x = o.x + 200.0 * k + maxf(0.0, (430.0 * k - pc.size.x) / 2.0)
+		# the Battle Pass writes its title there: its empty place is the sky beside the ribbon
+		var at := Vector2(1000, 400) if is_instance_valid(pass_pg) else Vector2(200, 430)
+		_fit_toast(pc, at.y * k)
+		pc.position.x = o.x + at.x * k + maxf(0.0, (at.y * k - pc.size.x) / 2.0)
 		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
 		return
 	if overlay.visible and not _full_page_open():
@@ -2259,7 +2273,9 @@ func begin_win(wide := false) -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_cmdr_off()
@@ -2505,7 +2521,9 @@ func close_win() -> void:
 	_hero_off()
 	_login_off()
 	_settings_off()
+	_merchant_off()
 	_wheel_off()
+	_pass_off()
 	_range_off()
 	_events_off()
 	_arena_bg("")
@@ -2980,6 +2998,165 @@ func _wheel_pick(id: String) -> void:
 			if bool(r["grand"]):
 				Sfx.play("prize")
 
+# ================= battle pass =================
+## Battle Pass (Yahya, Dec 29): scripts/battle_pass.gd holds the rules and prizes,
+## scripts/pass_page.gd draws. The lobby button shows only while a season runs.
+var pass_pg: Control = null
+
+func v_pass() -> void:
+	if BattlePass.roll():
+		toast("Last season's prizes are in the Mail.", 4.0)
+	if not BattlePass.is_open():
+		toast("The next season is coming.")
+		return
+	if is_instance_valid(pass_pg):
+		pass_pg.refresh()
+		return
+	panel = "pass"
+	begin_win(false)
+	win.visible = false
+	pass_pg = load("res://scripts/pass_page.gd").new()
+	pass_pg.pick.connect(_pass_pick)
+	overlay.add_child(pass_pg)
+	Sfx.music("pass")
+
+func _pass_off() -> void:
+	if is_instance_valid(pass_pg):
+		pass_pg.queue_free()
+		win.visible = true
+		_view_music()
+	pass_pg = null
+
+func _pass_pick(id: String) -> void:
+	pass_pg.note = ""
+	if id == "back":
+		close_win()
+		return
+	if not BattlePass.is_open():   # the season ended while the page was open
+		close_win()
+		v_pass()
+		return
+	var play := ""   # the page's button effect: press, claim or buy
+	if id.begins_with("tab:"):
+		pass_pg.tab = id.substr(4)
+		Sfx.play("plate_click")
+	elif id.begins_with("list:"):
+		pass_pg.list = id.substr(5)
+		Sfx.play("plate_click")
+	elif id.begins_with("week:"):
+		var w := int(id.substr(5))
+		if w < BattlePass.weeks_open():
+			pass_pg.week = w
+			Sfx.play("plate_click")
+		else:
+			Sfx.play("warn")
+			toast("Week %d opens in %d days." % [w + 1, w * 7 - BattlePass.day()])
+	elif id.begins_with("info:"):
+		var f := id.split(":")
+		var s := BattlePass.season()
+		toast("Level %s: %s" % [f[1], BattlePass.text(BattlePass.prize(int(f[1]), f[2] == "1", s), s)])
+	elif id.begins_with("take:"):
+		var a := id.split(":")
+		var got := BattlePass.take(int(a[1]), a[2] == "1")
+		if got != "":
+			Sfx.play("coin_toss")
+			toast(got)
+			play = "claim"
+	elif id == "all":
+		var n := BattlePass.take_all()
+		if n > 0:
+			Sfx.play("prize")
+			toast("%d prizes taken." % n)
+			play = "claim"
+	elif id == "buy":
+		if BattlePass.buy():
+			Sfx.play("prize")
+			toast("%s joins you!" % String(BattlePass.season()["hero_name"]), 4.0)
+			play = "buy"
+		else:
+			Sfx.play("warn")
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.COST - Store.gems())
+	elif id == "level":
+		if not BattlePass.paid():
+			Sfx.play("warn")
+			pass_pg.note = "Buy the pass first, then you can buy levels"
+		elif BattlePass.buy_level():
+			Sfx.play("rank_up")
+			play = "press"
+		else:
+			Sfx.play("warn")
+			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.LEVEL_COST - Store.gems())
+	pass_pg.refresh()
+	if play != "":
+		pass_pg.fx(play, Vector2.INF, 700.0 if play == "buy" else 420.0)
+	if id in ["buy", "level", "all"]:
+		pass_pg.kick("level" if id == "buy" and BattlePass.paid() else id)
+
+## godot --headless --path . -- --pass-test [shot]
+func _pass_test(shots: bool) -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "knight"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	Data.S["tut"] = true
+	for k in LESSON_FLAGS:
+		Data.S[k] = true
+	await get_tree().create_timer(0.5).timeout
+	close_win()
+	var bad := BattlePass.self_test()
+	for b in bad:
+		print("PASS-TEST BAD: ", b)
+	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
+	if shots:
+		BattlePass.test_day = 16
+		Data.S.erase("pass")
+		Data.S["cm"].erase(String(BattlePass.SEASONS[0]["hero"]))
+		Data.S["gem_bal"] = 500
+		BattlePass.roll()
+		BattlePass._st()["pts"] = 1140
+		Meta.track("win", 11)
+		Meta.track("skill", 22)
+		render_lobby()
+		await get_tree().create_timer(0.8).timeout
+		await _shot("pass_0_lobby", true)
+		v_pass()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("pass_1_prizes", true)
+		pass_pg.press("buy")
+		await get_tree().create_timer(0.6).timeout
+		await _shot("pass_2_no_gems", true)
+		Data.S["gem_bal"] = 1200
+		pass_pg.press("buy")
+		pass_pg.press("take:10:1")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_3_bought", true)
+		pass_pg.press("tab:missions")
+		pass_pg.press("week:0")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_4_missions_fx", true)
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_5_missions", true)
+		pass_pg.press("tab:prizes")
+		await get_tree().create_timer(0.3).timeout
+		pass_pg.press("take:12:1")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_6_claim_fx", true)
+		BattlePass._st()["pts"] = 5870
+		pass_pg.refresh()
+		await get_tree().create_timer(0.5).timeout
+		pass_pg._scroll.scroll_horizontal = 99999
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_7_last", true)
+		pass_pg._scroll.scroll_horizontal = 0
+		await get_tree().create_timer(0.3).timeout
+		await _shot("pass_8_first", true)
+		pass_pg.press("all")
+		pass_pg.press("back")
+		print("PASS-TEST page closed=%s waiting=%d" % [not is_instance_valid(pass_pg) or pass_pg.is_queued_for_deletion(), BattlePass.waiting().size()])
+	get_tree().quit(0 if bad.is_empty() else 1)
+
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
 ## screen. The old window stays below as _v_settings_old.
@@ -3090,8 +3267,12 @@ func _v_settings_old() -> void:
 var sticker_slot := 0
 const B3D_SCRIPT := preload("res://scripts/b3d/battle3d.gd")
 
+## Stickers won in events + those his level opened.
+func _stickers_own() -> Array:
+	return Data.S.get("stickers_own", []) + B3D_SCRIPT.level_stickers(int(Data.S["lvl"]))
+
 func _stickers() -> Array:
-	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), Data.S.get("stickers_own", []))
+	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), _stickers_own())
 
 func v_stickers() -> void:
 	panel = "stickers"
@@ -3114,23 +3295,35 @@ func v_stickers() -> void:
 	add(head("Your collection", 16))
 	var all := row()
 	all.alignment = FlowContainer.ALIGNMENT_CENTER
-	var have: Array = B3D_SCRIPT.sticker_keys(Data.S.get("stickers_own", []))
+	var have: Array = B3D_SCRIPT.sticker_keys(_stickers_own())
 	var locked := 0
+	var by_level := 0
 	for k in B3D_SCRIPT.sticker_keys():
-		var cv: StickerView = StickerView.new().setup(k, 72.0)
+		var cv: StickerView = StickerView.new().setup(k, 72.0 if B3D_SCRIPT.sticker_keys().size() <= 14 else 58.0)
 		var at: int = mine.find(k)
 		if at >= 0:
 			cv.mark = str(at + 1)
 		if have.has(k):
 			cv.tapped.connect(_sticker_put.bind(k))
+		elif B3D_SCRIPT.sticker_level(k) > 0:
+			# opens with the player's level: dark, with the level on it
+			var need := B3D_SCRIPT.sticker_level(k)
+			cv.lock = "LV %d" % need
+			cv.tapped.connect(func(): toast("This sticker opens at level %d" % need))
+			by_level += 1
 		else:
 			# an event sticker not won yet: shown dark, cannot be placed
 			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
 			locked += 1
 		all.add_child(cv)
 	add(all)
+	var how := []
+	if by_level > 0:
+		how.append("Stickers with a level open when you reach it.")
 	if locked > 0:
-		add(lbl("Dark stickers are won in the weekend events.", 13, DIM))
+		how.append("The other dark ones are won in the weekend events." if by_level > 0 else "Dark stickers are won in the weekend events.")
+	if not how.is_empty():
+		add(lbl(" ".join(how), 13, DIM))
 	var rd := row()
 	rd.add_child(btn("Done", v_settings))
 	add(rd)
@@ -5991,6 +6184,12 @@ func _confirm_rebirth() -> void:
 		get_tree().create_timer(4.0).timeout.connect(func(): _rebirth_armed = false)
 		return
 	_rebirth_armed = false
+	# the level goes back to 1: stickers his levels opened stay his
+	var kept: Array = Data.S.get("stickers_own", []).duplicate()
+	for k in B3D_SCRIPT.level_stickers(int(Data.S["lvl"])):
+		if not kept.has(k):
+			kept.append(k)
+	Data.S["stickers_own"] = kept
 	var g := Data.rebirth()
 	Sfx.play("win")
 	toast("Reborn! +%d crowns. You are now %s." % [g, Data.crown_title()])
@@ -7953,7 +8152,119 @@ func _imbue(id: String, el: String) -> void:
 	toast("%s now carries %s." % [f["it"]["name"], Data.ELEM[el]["n"]])
 	v_smith()
 
+# ================= merchant =================
+## Merchant (Yahya's page, Dec 27): scripts/merchant_page.gd. First tap on a good
+## lights it and the merchant speaks, the second tap trades. The old window stays
+## below as _v_shop_old.
+var merchant_pg: Control = null
+
+func _merchant_state() -> Dictionary:
+	var S = Data.S
+	var inv := []
+	var junk := 0
+	for x in S["inv"]:
+		inv.append({"id": str(x["id"]), "name": String(x["name"]), "icon": Data.icon_path(x), "rar": int(x["rar"]), "val": Data.sell_val(x)})
+		if int(x["rar"]) == 0:
+			junk += Data.sell_val(x)
+	return {"gold": int(S["gold"]), "gems": Store.gems(),
+		"goods": [
+			{"id": "potion", "name": "Health Potion", "icon": "res://assets/icons/potion.png", "tile": "red",
+				"price": Data.pot_cost(), "have": int(S["potions"]), "max": Data.POTMAX,
+				"line": "A health potion: heals 40% in a duel. Never march without one."},
+			{"id": "whet", "name": "Whetstone", "icon": "res://assets/icons/whetstone.png", "tile": "blue",
+				"price": Data.whet_cost(), "have": Data.whets(), "max": Data.WHET_MAX,
+				"line": "A whetstone keeps your blade keen: +%d durability, anywhere." % Data.WHET_DUR}],
+		"inv": inv, "junk": junk,
+		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show()}}
+
 func v_shop() -> void:
+	if is_instance_valid(merchant_pg):
+		merchant_pg.refresh(_merchant_state())
+		return
+	panel = "shop"
+	begin_win(false)
+	win.visible = false
+	var pg = load("res://scripts/merchant_page.gd").new()
+	pg.st = _merchant_state()
+	pg.pick.connect(_merchant_pick)
+	overlay.add_child(pg)
+	merchant_pg = pg
+	for c in root.get_children():
+		if c.has_meta("toast"):
+			c.visible = false
+
+func _merchant_off() -> void:
+	if is_instance_valid(merchant_pg):
+		merchant_pg.queue_free()
+		win.visible = true
+	merchant_pg = null
+
+func _merchant_pick(id: String) -> void:
+	var S = Data.S
+	match id:
+		"back":
+			close_win()
+			return
+		"ad":
+			_ad_gold()
+			return
+		"buy:potion":
+			if int(S["potions"]) >= Data.POTMAX:
+				merchant_pg.refused("Your belt is full, friend. Drink one first.")
+			elif int(S["gold"]) < Data.pot_cost():
+				merchant_pg.refused("Not enough gold for that one. Come back richer!")
+			else:
+				S["gold"] = int(S["gold"]) - Data.pot_cost()
+				S["potions"] = int(S["potions"]) + 1
+				Data.save_game()
+				Sfx.play("coin")
+				merchant_pg.st = _merchant_state()
+				merchant_pg.confirmed(id, "A fine choice. May it keep you standing.")
+				render_all()
+			return
+		"buy:whet":
+			if Data.whets() >= Data.WHET_MAX:
+				merchant_pg.refused("You carry all the whetstones you can hold.")
+			elif not Data.buy_whet():
+				merchant_pg.refused("Not enough gold for that one. Come back richer!")
+			else:
+				Data.save_game()
+				Sfx.play("coin")
+				merchant_pg.st = _merchant_state()
+				merchant_pg.confirmed(id, "Sharp steel wins duels. Good buy.")
+				render_all()
+			return
+		"sellall":
+			var keep := []
+			var g := 0
+			for x in S["inv"]:
+				if int(x["rar"]) == 0:
+					g += Data.sell_val(x)
+					Meta.track("sell")
+				else:
+					keep.append(x)
+			S["inv"] = keep
+			S["gold"] = int(S["gold"]) + g
+			Data.save_game()
+			Sfx.play("coin")
+			merchant_pg.st = _merchant_state()
+			merchant_pg.confirmed("sellall", "Done! %d gold for the lot." % g)
+			render_all()
+			return
+	if id.begins_with("sell:"):
+		var iid := id.substr(5)
+		var val := 0
+		for x in S["inv"]:
+			if str(x["id"]) == iid:
+				val = Data.sell_val(x)
+		Data.sell(iid)
+		Meta.track("sell")
+		Sfx.play("coin")
+		merchant_pg.st = _merchant_state()
+		merchant_pg.confirmed(id, "Sold! %d gold in your purse." % val)
+		render_all()
+
+func _v_shop_old() -> void:
 	panel = "shop"
 	var S = Data.S
 	var it = null
@@ -8612,6 +8923,7 @@ func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	b.disabled = kind == "off"
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 22)
+	BuyFx.attach(b)
 	if kind in ["cash", "gold"]:
 		ButtonFx.style(b, "", "glow")
 	return b
@@ -8756,7 +9068,7 @@ func _tr_gems_shelf() -> void:
 		var gp: Dictionary = Store.GEM_PACKS[i]
 		grid.add_child(_tr_pack_tile("res://assets/art/store/gems_%d.png" % (i + 1), Store.GEM_ICON, i,
 			String(gp["n"]), "%s gems" % _commas(int(gp["gems"])), int(gp.get("bonus", 0)), bool(gp.get("best", false)),
-			_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40)))
+			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true)))
 	add(grid)
 	add(_tr_section("Gold", TR_GOLD))
 	var g2 := GridContainer.new()
@@ -8768,7 +9080,7 @@ func _tr_gems_shelf() -> void:
 		var c := int(gp["cost"])
 		g2.add_child(_tr_pack_tile("res://assets/art/store/gold_%d.png" % (i + 1), Store.GOLD_ICON, i,
 			String(gp["n"]), "%s gold" % _commas(int(gp["gold"])), 0, false,
-			_tr_btn("%s %d" % [GEM_MARK, c], _tr_buy_gold.bind(String(gp["id"])), "gold" if Store.gems() >= c else "off", 40)))
+			BuyFx.attach(_tr_btn("%s %d" % [GEM_MARK, c], _tr_buy_gold.bind(String(gp["id"])), "gold" if Store.gems() >= c else "off", 40), true)))
 	add(g2)
 	if Store.test_mode():
 		add(rt("[center][color=#ffd24a]Test mode: gem packs are free until Google Play billing is connected.[/color][/center]", 11))
@@ -9587,6 +9899,7 @@ func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> B
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 16 if small else 20)
+	BuyFx.attach(b)
 	if lit:
 		b.add_child(GOLD_SHINE.new())
 	return b
@@ -12557,9 +12870,12 @@ func _intro_shots() -> void:
 		await _shot("intro_%04.1f" % sec, true)
 	get_tree().quit()
 
-## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots
+## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots [civ=egypt]
 func _create_shots() -> void:
 	draft_name = "Yahya"
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("civ="):
+			draft_civ = String(a).substr(4)
 	for st in [0, 1, 2, 3]:
 		v_create(st)
 		for _i in 4:
@@ -13896,9 +14212,9 @@ func _ui_try(args: PackedStringArray) -> void:
 				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
 			if which == "civ":
 				var rows := []
-				var pts := [840, 790, 610, 560, 430, 380, 220, 140]
-				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium"]
-				for i in 8:
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt"]
+				for i in 9:
 					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
 				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
 					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}
@@ -13933,7 +14249,7 @@ func _ui_try(args: PackedStringArray) -> void:
 			if String(a2).begins_with("press=") and is_instance_valid(settings_pg):
 				for id in String(a2).substr(6).split(","):
 					settings_pg.press(id)
-					await get_tree().create_timer(0.3).timeout
+					await get_tree().create_timer(1.5).timeout
 				print("SET sound=%s vib=%s stats=%s swap=%s panel=%s page=%s" % [str(Data.sound_on), str(Data.vib_on), str(Data.stats_on), str(Data.ctrl.get("swap", false)), panel, str(is_instance_valid(settings_pg))])
 	# sample letters for the Mail page: -- --ui-try mail_demo page=v_mail shot
 	if "mail_demo" in args:
@@ -14009,6 +14325,27 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	# tap the Merchant page by id: -- --ui-try best=5 page=v_shop mpress=buy:potion,buy:potion shot
+	for a in args:
+		if String(a).begins_with("mgold="):
+			Data.S["gold"] = int(String(a).substr(6))
+			v_shop()
+		if String(a).begins_with("mloot="):
+			# spare loot to sell: mloot=9
+			for i in int(String(a).substr(6)):
+				Data.S["inv"].append(Data.mk_item(["weapon", "helm", "armor", "charm"][i % 4], 3 + i, i % 4, "knight"))
+			v_shop()
+		if String(a).begins_with("mpress=") and is_instance_valid(merchant_pg):
+			var g0 := int(Data.S["gold"])
+			for id in String(a).substr(7).split(","):
+				merchant_pg.press(id)
+				await get_tree().create_timer(0.3).timeout
+				if not is_instance_valid(merchant_pg):
+					break
+			if is_instance_valid(merchant_pg):
+				print("MER gold %d -> %d potions=%d whets=%d inv=%d chosen=%s done=%s say=%s" % [g0, int(Data.S["gold"]), int(Data.S["potions"]), Data.whets(), Data.S["inv"].size(), merchant_pg.chosen, merchant_pg.done, merchant_pg.say])
+			else:
+				print("MER page closed, panel=%s" % panel)
 	# the "Archers only" pop-up: ... wheel_day=20823 range_press page=v_events shot (no range_own)
 	if "range_press" in args and is_instance_valid(events_pg):
 		events_pg.press("range")
@@ -14053,6 +14390,53 @@ func _ui_try(args: PackedStringArray) -> void:
 		for id in Wheel.shooter_ids():
 			sh[id] = Cmdrs.shards(id)
 		print("WHEEL TALLY of 20000: %s | shooter shards: %s" % [str(tally), str(sh)])
+	# the buy / sell icon motion: ... page=v_shop buyfx shot  (frames of both motions)
+	if args.has("buyfx"):
+		var bt: Button = null
+		for n in find_children("*", "Button", true, false):
+			if (n as Button).has_meta("buy_fx") and (n as Button).is_visible_in_tree() and (bt == null or (bt.icon == null and (n as Button).icon != null)):
+				bt = n
+		print("BUYFX button: ", bt.text if bt != null else "none")
+		if bt != null:
+			var sc := bt.get_parent()
+			while sc != null and not (sc is ScrollContainer):
+				sc = sc.get_parent()
+			if sc != null:
+				(sc as ScrollContainer).ensure_control_visible(bt)
+				await get_tree().create_timer(0.3).timeout
+			BuyFx.slow = 12.0
+			for sell in [false, true]:
+				BuyFx.kick(bt, sell)
+				for k in 4:
+					await get_tree().create_timer(0.75).timeout
+					await _shot("buyfx_%s_%d" % ["sell" if sell else "buy", k], true)
+				await get_tree().create_timer(0.3).timeout
+			# a real press, which builds this page again: the motion moves to the new button
+			BuyFx.slow = 6.0
+			if is_instance_valid(bt) and not bt.disabled:
+				var pg0 := int(Data.S["gold"])
+				bt.button_down.emit()
+				bt.pressed.emit()
+				await get_tree().create_timer(0.7).timeout
+				var moving := 0
+				for n in find_children("*", "Button", true, false):
+					if (n as Button).has_meta("buy_tw") and ((n as Button).scale != Vector2.ONE or (n as Button).rotation != 0.0):
+						moving += 1
+				print("BUYFX real press: gold %d -> %d, old button alive=%s, buttons in motion=%d" % [pg0, int(Data.S["gold"]), str(is_instance_valid(bt) and bt.is_inside_tree()), moving])
+				BuyFx.slow = 1.0
+				await get_tree().create_timer(0.5).timeout
+	# counting numbers: ... countup shot  -> prints the frames of a few counts
+	if args.has("countup"):
+		var cl := Label.new()
+		add_child(cl)
+		for cs in [["1,250", "t1", false], ["3,750", "t1", false], ["48.2k", "t2", true], ["SALADIN 2: 480 POINTS", "t3", true]]:
+			CountUp.put(cl, String(cs[0]), String(cs[1]), bool(cs[2]), 1.0, ":" if String(cs[1]) == "t3" else "")
+			var seen := []
+			for i in 7:
+				seen.append(cl.text)
+				await get_tree().create_timer(0.18).timeout
+			print("COUNTUP ", " | ".join(seen))
+		cl.queue_free()
 	# the wheel's win page: ... wheel_day=20819 wwin=grand|gold_l [wwin_at=7.5] page=v_wheel shot
 	for a in args:
 		if String(a).begins_with("wwin=") and is_instance_valid(wheel_pg):
@@ -16028,6 +16412,11 @@ func _lv_unlocks(lv: int) -> Array:
 		out.append(["res://assets/art/moves/jump.png", "Jump", "The Jump button is yours: leap over blows and strike from the air."])
 	if lv == Data.SECOND_LVL:
 		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
+	var fresh: Array = B3D_SCRIPT.sticker_keys().filter(func(k): return B3D_SCRIPT.sticker_level(k) == lv and not Data.S.get("stickers_own", []).has(k))
+	if not fresh.is_empty():
+		# one row however many commanders have a sticker at this level
+		out.append(["sticker:" + ",".join(fresh.slice(0, 4)), "New Arena sticker" if fresh.size() == 1 else "%d new Arena stickers" % fresh.size(),
+			"Choose your four in Settings > Edit stickers."])
 	return out
 
 const PL := "levelup"
@@ -16119,7 +16508,13 @@ func v_levelup(lv: int, gained: int) -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		var ip := String(rw[0])
-		if ip != "" and ResourceLoader.exists(ip):
+		if ip.begins_with("sticker:"):
+			for sn in ip.trim_prefix("sticker:").split(","):
+				var sk: StickerView = StickerView.new().setup(sn, 60.0)
+				sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				sk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				h.add_child(sk)
+		elif ip != "" and ResourceLoader.exists(ip):
 			var ic := img(ip, 44)
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER

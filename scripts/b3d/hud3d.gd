@@ -36,6 +36,8 @@ func _ready() -> void:
 			art["say_" + nm] = load(sp)
 	if ResourceLoader.exists("res://assets/art/moves/jump.png"):
 		art["jump"] = load("res://assets/art/moves/jump.png")
+	if ResourceLoader.exists("res://assets/art/buttons/pad_dash.png"):
+		art["dash"] = load("res://assets/art/buttons/pad_dash.png")
 	if ResourceLoader.exists("res://assets/art/buttons/pad_potion.png"):
 		art["potion"] = load("res://assets/art/buttons/pad_potion.png")
 	resized.connect(queue_redraw)
@@ -55,6 +57,7 @@ const SKILL := 5
 const POTION := 6
 const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
+const DASH := 9      # only with the Vanish talent learnt
 var emote_open := false   # online: the row of short lines is showing
 
 var say_id := -99         # the finger holding the sticker button
@@ -137,6 +140,8 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 372 * s, size.y - 204 * s, 76 * s, 76 * s)
 		POTION:
 			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
+		DASH:
+			return Rect2(size.x - 352 * s, size.y - 330 * s, 76 * s, 76 * s)
 		AGAIN:
 			if art.has("again"):
 				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
@@ -228,6 +233,9 @@ func _down(id: int, p: Vector2) -> void:
 		return
 	if host.can_jump() and _round(JUMP, p):
 		host.jump()
+		return
+	if host.can_dash() and _round(DASH, p):
+		host.dash()
 		return
 	if _round(GUARD, p):
 		guard_id = id
@@ -439,6 +447,8 @@ func _draw() -> void:
 		else:
 			_label("JUMP", jb, 12)
 		draw_arc(jc, jr, 0, TAU, 48, Color(0.91, 0.78, 0.47, ja), 3.0 * s, true)
+	if host.can_dash() and host.over == "":
+		_draw_dash(s)
 	# the potion (map battles): the flask, how many are left, and its wait
 	if host.linked and host.over == "":
 		var pb := _btn(POTION)
@@ -852,3 +862,39 @@ func _draw_cd(mc: Vector2, mr: float, m_i: int) -> void:
 	var m_w := font.get_string_size(m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs).x
 	draw_string_outline(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, int(5 * s), Color(0, 0, 0, 0.9))
 	draw_string(font, mc + Vector2(-m_w * 0.5, m_fs * 0.36), m_t, HORIZONTAL_ALIGNMENT_LEFT, -1, m_fs, Color("#fff3d0"))
+
+## The Vanish dash button: three arrowheads in the commander's own light (a
+## stand-in until Yahya's picture pad_dash.png), darkened with a count while it waits.
+func _draw_dash(s: float) -> void:
+	var b := _btn(DASH)
+	var c := b.get_center()
+	var r := b.size.x * 0.5
+	var a := 0.3 if aim_id != -99 else 1.0
+	var ready: bool = host.dash_cd <= 0.0
+	var col: Color = Dash3D.colour_of(host.char_id)
+	if art.has("dash"):
+		# Yahya's picture has its own gold rim
+		draw_texture_rect(art["dash"], Rect2(c - Vector2.ONE * r * 1.06, Vector2.ONE * r * 2.12), false, Color(1, 1, 1, a))
+	else:
+		draw_circle(c, r, Color(0.08, 0.06, 0.1, 0.85 * a))
+		for i in 3:
+			var x := c.x + (float(i) - 1.0) * r * 0.42
+			var k := 0.45 + 0.27 * i
+			var pts := PackedVector2Array([Vector2(x - r * 0.2, c.y - r * 0.36), Vector2(x + r * 0.18, c.y), Vector2(x - r * 0.2, c.y + r * 0.36)])
+			draw_polyline(pts, Color(col.r, col.g, col.b, a * k), 5.0 * s, true)
+	if not art.has("dash"):
+		draw_arc(c, r, 0, TAU, 48, Color(col.r, col.g, col.b, a) if ready else Color(0.48, 0.42, 0.3, a), 3.0 * s, true)
+	if ready:
+		return
+	var k2 := clampf(host.dash_cd / Dash3D.wait(host.dash_lvl), 0.0, 1.0)
+	var pts2 := PackedVector2Array([c])
+	for j in 25:
+		var ang := -PI * 0.5 + TAU * k2 * float(j) / 24.0
+		pts2.append(c + Vector2(cos(ang), sin(ang)) * r)
+	if k2 > 0.02:
+		draw_colored_polygon(pts2, Color(0.02, 0.02, 0.05, 0.72))
+	var t := "%d" % int(ceil(host.dash_cd))
+	var fs := int(24 * s)
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(5 * s), Color(0, 0, 0, 0.9))
+	draw_string(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))

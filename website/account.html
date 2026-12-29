@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crown 96 account</title>
+<meta name="description" content="Create or manage your Crown 96 account: the same email and password sign you in inside the game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./">CROWN 96<small data-t="tag">WAR OF CIVILIZATIONS</small></a>
+  <nav class="links" aria-label="Site">
+    <a href="account.html" aria-current="page" data-t="nav_account">Account</a>
+    <a href="terms.html" data-t="nav_terms">Terms</a>
+    <a href="privacy.html" data-t="nav_privacy">Privacy</a>
+    <button class="lang" id="lang" type="button">العربية</button>
+  </nav>
+</header>
+<main>
+  <section class="card" id="forms">
+    <h1 data-t="title">Your Crown 96 account</h1>
+    <p class="lead" data-t="lead">One account for the game and the website. It keeps your kingdom safe when you change phones.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab_in" aria-selected="true" data-t="tab_in">Sign in</button>
+      <button type="button" role="tab" id="tab_new" aria-selected="false" data-t="tab_new">Create account</button>
+    </div>
+    <form id="form" novalidate>
+      <label for="email" data-t="email">Email</label>
+      <input id="email" type="email" autocomplete="email" inputmode="email" required>
+      <label for="pw" data-t="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" minlength="6" required>
+      <div id="pw2_box" hidden>
+        <label for="pw2" data-t="pw2">Password again</label>
+        <input id="pw2" type="password" autocomplete="new-password" minlength="6">
+      </div>
+      <button class="btn" id="go" type="submit" data-t="go_in">SIGN IN</button>
+      <p style="text-align:center;margin:8px 0 0"><button class="text" id="forgot" type="button" data-t="forgot">Forgot your password?</button></p>
+      <p class="note" id="note" role="status" aria-live="polite"></p>
+      <p class="small" id="agree" hidden><span data-t="agree_a">By creating an account you agree to the</span> <a href="terms.html" data-t="nav_terms_l">Terms</a> <span data-t="agree_b">and the</span> <a href="privacy.html" data-t="nav_privacy_l">Privacy Policy</a>.</p>
+    </form>
+  </section>
+
+  <section class="card" id="home" hidden>
+    <h1 data-t="in_title">You are signed in</h1>
+    <p class="who" id="who"></p>
+    <p class="lead" data-t="in_lead">Use this email and password inside the game:</p>
+    <ol class="steps">
+      <li data-t="step1">Open Crown 96.</li>
+      <li data-t="step2">Choose "Crown 96 account" on the sign-in page, or open Settings, Account.</li>
+      <li data-t="step3">Type the same email and password.</li>
+    </ol>
+    <button class="btn plain" id="out" type="button" data-t="out">SIGN OUT</button>
+    <button class="btn danger" id="del" type="button" data-t="del">DELETE ACCOUNT</button>
+    <div id="del_box" hidden>
+      <p class="small" data-t="del_warn">This removes your account, your saved kingdom, your profile and your name for good. It cannot be undone. Type your password to confirm.</p>
+      <label for="del_pw" data-t="pw">Password</label>
+      <input id="del_pw" type="password" autocomplete="current-password">
+      <button class="btn danger" id="del_yes" type="button" data-t="del_yes">YES, DELETE EVERYTHING</button>
+      <button class="btn plain" id="del_no" type="button" data-t="del_no">KEEP MY ACCOUNT</button>
+    </div>
+    <p class="note" id="note2" role="status" aria-live="polite"></p>
+  </section>
+</main>
+<footer><span data-t="foot">Crown 96 is made by an independent developer.</span></footer>
+
+<script>
+"use strict";
+// The same Firebase project as the game (these two values are public by design: they
+// only name the project; the rules on the server decide what a visitor may do).
+const KEY = "AIzaSyC-TkZqr3jZEiDrOIgJZz32mDf4QyXx7PY";
+let PROJECT = "crown96-88dc3";
+let AUTH = "https://identitytoolkit.googleapis.com";
+let STORE = "https://firestore.googleapis.com";
+// local tests only: account.html?emu=1 opened from this computer talks to the emulator
+if (["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("emu")) {
+  PROJECT = "demo-crown96";
+  AUTH = "http://127.0.0.1:9099/identitytoolkit.googleapis.com";
+  STORE = "http://127.0.0.1:8080";
+}
+
+const T = {
+  en: {
+    tag: "WAR OF CIVILIZATIONS", nav_account: "Account", nav_terms: "Terms", nav_privacy: "Privacy",
+    nav_terms_l: "Terms", nav_privacy_l: "Privacy Policy",
+    title: "Your Crown 96 account", lead: "One account for the game and the website. It keeps your kingdom safe when you change phones.",
+    tab_in: "Sign in", tab_new: "Create account", email: "Email", pw: "Password", pw2: "Password again",
+    go_in: "SIGN IN", go_new: "CREATE ACCOUNT", forgot: "Forgot your password?",
+    agree_a: "By creating an account you agree to the", agree_b: "and the",
+    in_title: "You are signed in", in_lead: "Use this email and password inside the game:",
+    step1: "Open Crown 96.", step2: "Choose \"Crown 96 account\" on the sign-in page, or open Settings, Account.",
+    step3: "Type the same email and password.",
+    out: "SIGN OUT", del: "DELETE ACCOUNT", del_yes: "YES, DELETE EVERYTHING", del_no: "KEEP MY ACCOUNT",
+    del_warn: "This removes your account, your saved kingdom, your profile and your name for good. It cannot be undone. Type your password to confirm.",
+    foot: "Crown 96 is made by an independent developer.",
+    wait: "One moment...", need_email: "Type your email first.", bad_email: "This email address does not look right.",
+    short_pw: "The password needs 6 letters or more.", pw_differ: "The two passwords are not the same.",
+    reset_sent: "We sent a link to your email. Open it to choose a new password.",
+    made: "Your account is ready.", deleted: "Your account and its data are deleted.", need_pw: "Type your password.",
+    offline: "No connection. Check the internet and try again.",
+    EMAIL_EXISTS: "This email already has an account. Choose Sign in.",
+    EMAIL_NOT_FOUND: "Wrong email or password.", INVALID_PASSWORD: "Wrong email or password.",
+    INVALID_LOGIN_CREDENTIALS: "Wrong email or password.", INVALID_EMAIL: "This email address does not look right.",
+    WEAK_PASSWORD: "The password needs 6 letters or more.", USER_DISABLED: "This account is closed.",
+    TOO_MANY_ATTEMPTS_TRY_LATER: "Too many tries. Wait a little and try again.",
+    OPERATION_NOT_ALLOWED: "Crown 96 accounts are not open yet.", other: "That did not work. Please try again.",
+    lang: "العربية"
+  },
+  ar: {
+    tag: "حرب الحضارات", nav_account: "الحساب", nav_terms: "الشروط", nav_privacy: "الخصوصية",
+    nav_terms_l: "الشروط", nav_privacy_l: "سياسة الخصوصية",
+    title: "حسابك في Crown 96", lead: "حساب واحد للعبة وللموقع، يحفظ مملكتك عند تغيير الهاتف.",
+    tab_in: "تسجيل الدخول", tab_new: "إنشاء حساب", email: "البريد الإلكتروني", pw: "كلمة المرور", pw2: "كلمة المرور مرة أخرى",
+    go_in: "تسجيل الدخول", go_new: "إنشاء الحساب", forgot: "نسيت كلمة المرور؟",
+    agree_a: "بإنشاء الحساب أنت توافق على", agree_b: "وعلى",
+    in_title: "تم تسجيل دخولك", in_lead: "استخدم هذا البريد وكلمة المرور داخل اللعبة:",
+    step1: "افتح Crown 96.", step2: "اختر \"Crown 96 account\" في صفحة الدخول، أو افتح الإعدادات ثم Account.",
+    step3: "اكتب نفس البريد وكلمة المرور.",
+    out: "تسجيل الخروج", del: "حذف الحساب", del_yes: "نعم، احذف كل شيء", del_no: "أبقِ حسابي",
+    del_warn: "هذا يحذف حسابك ومملكتك المحفوظة وملفك واسمك نهائيا، ولا يمكن التراجع. اكتب كلمة المرور للتأكيد.",
+    foot: "Crown 96 من صنع مطوّر مستقل.",
+    wait: "لحظة...", need_email: "اكتب بريدك أولا.", bad_email: "هذا البريد لا يبدو صحيحا.",
+    short_pw: "كلمة المرور تحتاج 6 أحرف أو أكثر.", pw_differ: "كلمتا المرور غير متطابقتين.",
+    reset_sent: "أرسلنا رابطا إلى بريدك. افتحه لاختيار كلمة مرور جديدة.",
+    made: "حسابك جاهز.", deleted: "تم حذف حسابك وبياناته.", need_pw: "اكتب كلمة المرور.",
+    offline: "لا يوجد اتصال. تحقق من الإنترنت وحاول مرة أخرى.",
+    EMAIL_EXISTS: "لهذا البريد حساب من قبل. اختر تسجيل الدخول.",
+    EMAIL_NOT_FOUND: "البريد أو كلمة المرور غير صحيحة.", INVALID_PASSWORD: "البريد أو كلمة المرور غير صحيحة.",
+    INVALID_LOGIN_CREDENTIALS: "البريد أو كلمة المرور غير صحيحة.", INVALID_EMAIL: "هذا البريد لا يبدو صحيحا.",
+    WEAK_PASSWORD: "كلمة المرور تحتاج 6 أحرف أو أكثر.", USER_DISABLED: "هذا الحساب مغلق.",
+    TOO_MANY_ATTEMPTS_TRY_LATER: "محاولات كثيرة. انتظر قليلا ثم حاول.",
+    OPERATION_NOT_ALLOWED: "حسابات Crown 96 لم تُفتح بعد.", other: "لم ينجح ذلك. حاول مرة أخرى.",
+    lang: "English"
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+let lang = localStorage.getItem("c96_lang") || ((navigator.language || "").startsWith("ar") ? "ar" : "en");
+let mode = "in";
+let me = null;   // {email, uid, token}
+try { me = JSON.parse(sessionStorage.getItem("c96_me") || "null"); } catch (e) { me = null; }
+
+function t(k) { return T[lang][k] || T.en[k] || T[lang].other; }
+
+function paint() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  $("lang").textContent = t("lang");
+  $("go").textContent = t(mode === "in" ? "go_in" : "go_new");
+  $("tab_in").setAttribute("aria-selected", String(mode === "in"));
+  $("tab_new").setAttribute("aria-selected", String(mode === "new"));
+  $("pw2_box").hidden = mode !== "new";
+  $("agree").hidden = mode !== "new";
+  $("forgot").hidden = mode !== "in";
+  $("pw").autocomplete = mode === "in" ? "current-password" : "new-password";
+  $("forms").hidden = !!me;
+  $("home").hidden = !me;
+  if (me) $("who").textContent = me.email;
+}
+
+function say(id, key, good) {
+  const el = $(id);
+  el.textContent = key ? t(key) : "";
+  el.className = "note" + (key ? (good ? " good" : " bad") : "");
+}
+
+async function call(what, body) {
+  let res;
+  try {
+    res = await fetch(`${AUTH}/v1/accounts:${what}?key=${KEY}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  } catch (e) { return { err: "offline" }; }
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* empty answer */ }
+  if (!res.ok) {
+    const code = String((data.error && data.error.message) || "").split(" ")[0].split(":")[0];
+    return { err: T.en[code] ? code : "other" };
+  }
+  return data;
+}
+
+function store(path, method, token) {
+  return fetch(`${STORE}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
+    method, headers: { Authorization: "Bearer " + token }
+  }).catch(() => null);
+}
+
+function enter(data, email) {
+  me = { email, uid: data.localId, token: data.idToken };
+  sessionStorage.setItem("c96_me", JSON.stringify(me));
+  $("pw").value = ""; $("pw2").value = "";
+  paint();
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const email = $("email").value.trim();
+  const pw = $("pw").value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say("note", "bad_email");
+  if (pw.length < 6) return say("note", "short_pw");
+  if (mode === "new" && pw !== $("pw2").value) return say("note", "pw_differ");
+  $("go").disabled = true; say("note", "wait", true);
+  const data = await call(mode === "new" ? "signUp" : "signInWithPassword", { email, password: pw, returnSecureToken: true });
+  $("go").disabled = false;
+  if (data.err) return say("note", data.err);
+  say("note", "");
+  enter(data, email);
+  if (mode === "new") say("note2", "made", true);
+});
+
+$("forgot").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) return say("note", "need_email");
+  say("note", "wait", true);
+  const data = await call("sendOobCode", { requestType: "PASSWORD_RESET", email });
+  // the same words whether the email has an account or not, so nobody can test addresses here
+  if (data.err && data.err !== "EMAIL_NOT_FOUND") return say("note", data.err);
+  say("note", "reset_sent", true);
+});
+
+$("tab_in").addEventListener("click", () => { mode = "in"; say("note", ""); paint(); });
+$("tab_new").addEventListener("click", () => { mode = "new"; say("note", ""); paint(); });
+$("lang").addEventListener("click", () => { lang = lang === "ar" ? "en" : "ar"; localStorage.setItem("c96_lang", lang); paint(); });
+$("out").addEventListener("click", () => { me = null; sessionStorage.removeItem("c96_me"); say("note2", ""); $("del_box").hidden = true; paint(); });
+$("del").addEventListener("click", () => { $("del_box").hidden = false; $("del").hidden = true; $("del_pw").focus(); });
+$("del_no").addEventListener("click", () => { $("del_box").hidden = true; $("del").hidden = false; $("del_pw").value = ""; say("note2", ""); });
+
+$("del_yes").addEventListener("click", async () => {
+  const pw = $("del_pw").value;
+  if (!pw) return say("note2", "need_pw");
+  $("del_yes").disabled = true; say("note2", "wait", true);
+  // a fresh sign-in proves it is the owner, and gives a token young enough to delete with
+  const data = await call("signInWithPassword", { email: me.email, password: pw, returnSecureToken: true });
+  if (data.err) { $("del_yes").disabled = false; return say("note2", data.err); }
+  const tok = data.idToken, uid = data.localId;
+  // the name's paper first (it is found through the profile), then the profile and the save
+  const prof = await store("profiles/" + uid, "GET", tok);
+  if (prof && prof.ok) {
+    const doc = await prof.json().catch(() => ({}));
+    const name = String((((doc.fields || {}).name || {}).stringValue) || "").toLowerCase();
+    if (/^[a-z0-9]{3,16}$/.test(name)) await store("names/" + name, "DELETE", tok);
+  }
+  await store("profiles/" + uid, "DELETE", tok);
+  await store("saves/" + uid, "DELETE", tok);
+  const gone = await call("delete", { idToken: tok });
+  $("del_yes").disabled = false;
+  if (gone.err) return say("note2", gone.err);
+  me = null; sessionStorage.removeItem("c96_me");
+  $("del_box").hidden = true; $("del").hidden = false; $("del_pw").value = "";
+  paint();
+  say("note", "deleted", true);
+});
+
+paint();
+</script>
+</body>
+</html>

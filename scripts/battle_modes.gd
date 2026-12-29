@@ -143,8 +143,8 @@ func refresh() -> void:
 	if not state_cb.is_valid():
 		return
 	var s: Dictionary = state_cb.call()
-	_gold.text = String(s.get("gold", ""))
-	_gems.text = String(s.get("gems", ""))
+	CountUp.put(_gold, String(s.get("gold", "")), "gold")
+	CountUp.put(_gems, String(s.get("gems", "")), "gems")
 	var arena_on := bool(s.get("arena", true))
 	_arena_dim.visible = not arena_on
 	_arena_note.visible = not arena_on

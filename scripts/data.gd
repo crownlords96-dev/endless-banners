@@ -63,6 +63,7 @@ const CIVS := [
 	{"id": "ottomans", "n": "Ottomans", "c": "#e0303a", "d": "Tulip gardens, great domes and the janissaries of the sultans."},
 	{"id": "byzantium", "n": "Byzantium", "c": "#8a4ad0", "d": "The golden city of the double-headed eagle and its cataphracts."},
 	{"id": "sparta", "n": "Sparta", "c": "#b8262a", "d": "Lacedaemon of the bronze shields, the red cloaks and the hoplite phalanx."},
+	{"id": "egypt", "n": "Egypt", "c": "#1f5fae", "d": "Pyramids over the Nile, the sun banners of Thebes and the bronze khopesh."},
 ]
 ## account level at which the commander can be changed
 const CMDR_LVL := 10
@@ -1223,6 +1224,9 @@ func commanders(civ_id: String, all_of_them := false) -> Array:
 		if String(g.get("role", "")) == "hero" and String(g.get("civ", "")) == civ_id and CL.has(String(g.get("cls", ""))):
 			# a wheel-only commander is not offered until the player has won him
 			if not all_of_them and WHEEL_ONLY_ON and String(id) in WHEEL_ONLY and not Cmdrs.owned(String(id)):
+				continue
+			# a Battle Pass commander shows only to players who own him
+			if not all_of_them and BattlePass.only(String(id)) and not Cmdrs.owned(String(id)):
 				continue
 			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
 	for k in ORDER:
