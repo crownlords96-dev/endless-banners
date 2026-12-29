@@ -2223,8 +2223,10 @@ func _place_toast(pc: Control) -> void:
 		# (Yahya, Dec 27). Places are in the pages' 2000 x 1125 stage.
 		var k := minf(vw() / 2000.0, vh() / 1125.0)
 		var o := (Vector2(vw(), vh()) - Vector2(2000, 1125) * k) * 0.5
-		_fit_toast(pc, 430.0 * k)
-		pc.position.x = o.x + 200.0 * k + maxf(0.0, (430.0 * k - pc.size.x) / 2.0)
+		# the Battle Pass writes its title there: its empty place is the sky beside the ribbon
+		var at := Vector2(868, 306) if is_instance_valid(pass_pg) else Vector2(200, 430)
+		_fit_toast(pc, at.y * k)
+		pc.position.x = o.x + at.x * k + maxf(0.0, (at.y * k - pc.size.x) / 2.0)
 		pc.position.y = o.y + 102.0 * k - pc.size.y / 2.0
 		return
 	if overlay.visible and not _full_page_open():
@@ -3011,11 +3013,13 @@ func v_pass() -> void:
 	pass_pg = load("res://scripts/pass_page.gd").new()
 	pass_pg.pick.connect(_pass_pick)
 	overlay.add_child(pass_pg)
+	Sfx.music("pass")
 
 func _pass_off() -> void:
 	if is_instance_valid(pass_pg):
 		pass_pg.queue_free()
 		win.visible = true
+		_view_music()
 	pass_pg = null
 
 func _pass_pick(id: String) -> void:
@@ -3027,31 +3031,58 @@ func _pass_pick(id: String) -> void:
 		close_win()
 		v_pass()
 		return
+	var play := ""   # the page's button effect: press, claim or buy
 	if id.begins_with("tab:"):
 		pass_pg.tab = id.substr(4)
+		Sfx.play("plate_click")
+	elif id.begins_with("list:"):
+		pass_pg.list = id.substr(5)
+		Sfx.play("plate_click")
+	elif id.begins_with("week:"):
+		var w := int(id.substr(5))
+		if w < BattlePass.weeks_open():
+			pass_pg.week = w
+			Sfx.play("plate_click")
+		else:
+			Sfx.play("warn")
+			toast("Week %d opens in %d days." % [w + 1, w * 7 - BattlePass.day()])
+	elif id.begins_with("info:"):
+		var f := id.split(":")
+		var s := BattlePass.season()
+		toast("Level %s: %s" % [f[1], BattlePass.text(BattlePass.prize(int(f[1]), f[2] == "1", s), s)])
 	elif id.begins_with("take:"):
 		var a := id.split(":")
 		var got := BattlePass.take(int(a[1]), a[2] == "1")
 		if got != "":
-			Sfx.play("coin")
+			Sfx.play("coin_toss")
 			toast(got)
+			play = "claim"
 	elif id == "all":
 		var n := BattlePass.take_all()
 		if n > 0:
 			Sfx.play("prize")
 			toast("%d prizes taken." % n)
+			play = "claim"
 	elif id == "buy":
 		if BattlePass.buy():
 			Sfx.play("prize")
 			toast("%s joins you!" % String(BattlePass.season()["hero_name"]), 4.0)
+			play = "buy"
 		else:
+			Sfx.play("warn")
 			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.COST - Store.gems())
 	elif id == "level":
 		if BattlePass.buy_level():
-			Sfx.play("coin")
+			Sfx.play("rank_up")
+			play = "press"
 		else:
+			Sfx.play("warn")
 			pass_pg.note = "You need %d more gems (Store, Gems)" % (BattlePass.LEVEL_COST - Store.gems())
 	pass_pg.refresh()
+	if play != "":
+		pass_pg.fx(play, Vector2.INF, 700.0 if play == "buy" else 420.0)
+	if id in ["buy", "level", "all"]:
+		pass_pg.kick("level" if id == "buy" and BattlePass.paid() else id)
 
 ## godot --headless --path . -- --pass-test [shot]
 func _pass_test(shots: bool) -> void:
@@ -3094,8 +3125,25 @@ func _pass_test(shots: bool) -> void:
 		await get_tree().create_timer(3.0).timeout
 		await _shot("pass_3_bought", true)
 		pass_pg.press("tab:missions")
+		pass_pg.press("week:0")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_4_missions_fx", true)
 		await get_tree().create_timer(3.0).timeout
-		await _shot("pass_4_missions", true)
+		await _shot("pass_5_missions", true)
+		pass_pg.press("tab:prizes")
+		await get_tree().create_timer(0.3).timeout
+		pass_pg.press("take:12:1")
+		await get_tree().create_timer(0.12).timeout
+		await _shot("pass_6_claim_fx", true)
+		BattlePass._st()["pts"] = 5870
+		pass_pg.refresh()
+		await get_tree().create_timer(0.5).timeout
+		pass_pg._scroll.scroll_horizontal = 99999
+		await get_tree().create_timer(3.0).timeout
+		await _shot("pass_7_last", true)
+		pass_pg._scroll.scroll_horizontal = 0
+		await get_tree().create_timer(0.3).timeout
+		await _shot("pass_8_first", true)
 		pass_pg.press("all")
 		pass_pg.press("back")
 		print("PASS-TEST page closed=%s waiting=%d" % [not is_instance_valid(pass_pg) or pass_pg.is_queued_for_deletion(), BattlePass.waiting().size()])
