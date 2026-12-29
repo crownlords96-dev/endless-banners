@@ -610,6 +610,13 @@ func buzz(ms: int, amp := -1.0) -> void:
 		return
 	Input.vibrate_handheld(clampi(ms, 10, 400), amp)
 var stats_on := true  # anonymous usage stats (Settings > Usage stats)
+## Light effects for weak phones (Settings > Light effects): -1 the game decides (it turns
+## them on by itself, fx_auto, when a fight runs slowly), 0 off, 1 on.
+var fx_lite := -1
+var fx_auto := false
+
+func fx_lite_on() -> bool:
+	return fx_auto if fx_lite == -1 else fx_lite == 1
 ## Battle controls: {"swap": joystick on the right, "pos": {control: [x / width, px from bottom]}}
 var ctrl := {"swap": false, "pos": {}}
 
@@ -1339,7 +1346,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "vib": vib_on, "stats": stats_on, "ctrl": ctrl}))
+		f.store_string(JSON.stringify({"save": S, "sound": sound_on, "vib": vib_on, "stats": stats_on, "ctrl": ctrl, "fxl": fx_lite, "fxa": fx_auto}))
 	PlayGames.on_local_saved()
 
 func load_game() -> void:
@@ -1354,6 +1361,8 @@ func load_game() -> void:
 	sound_on = bool(d.get("sound", true))
 	vib_on = bool(d.get("vib", true))
 	stats_on = bool(d.get("stats", true))
+	fx_lite = clampi(int(d.get("fxl", -1)), -1, 1)
+	fx_auto = bool(d.get("fxa", false))
 	var c = d.get("ctrl")
 	if typeof(c) == TYPE_DICTIONARY:
 		ctrl = {"swap": bool(c.get("swap", false)), "pos": c.get("pos", {}) if typeof(c.get("pos")) == TYPE_DICTIONARY else {}}
