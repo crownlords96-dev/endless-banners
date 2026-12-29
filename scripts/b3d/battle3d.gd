@@ -917,6 +917,21 @@ func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> V
 	var up: float = {"head": 0.9, "legs": 0.28}.get(zone, 0.62)
 	return victim.holder.global_position + Vector3(0, h * up, 0) + _blow_dir(from, victim) * out
 
+## Where the blade meets the body: on the victim's side facing the attacker, at the height
+## of the middle of the attacker's weapon at this moment (the zone's height without one).
+func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
+	var at := _blow_at(from, victim, zone, 0.42)
+	if from.holder.has_meta("attach_weapon"):
+		var pivot: Node3D = from.holder.get_meta("attach_weapon")
+		for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh != null:
+				var mid: Vector3 = mi.global_transform * mi.get_aabb().get_center()
+				var h := float(victim.holder.get_meta("def", {}).get("height", 2.2))
+				var base := victim.holder.global_position.y
+				at.y = clampf(mid.y, base + 0.25, base + h * 0.95)
+				break
+	return at
+
 func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 	var to := from.holder.global_position - victim.holder.global_position
 	to.y = 0
@@ -954,7 +969,9 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
 		Bits3D.sparks(world, _blow_at(from, victim, zone, 0.42), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 12 if big else 7, 4.5)
-		Bits3D.star(world, _blow_at(from, victim, zone, 0.42), -dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.0 if big else 0.7)
+		if from.style != "bow":
+			# sword blows only, at the height the blade really is when it lands
+			Bits3D.star(world, _blade_at(from, victim, zone), dir, from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 1.0 if big else 0.7)
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
@@ -2841,6 +2858,37 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to
+## see the hit star where the blade lands.
+func demo_starhit() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 0.1)
+	hero.holder.rotation = Vector3.ZERO
+	foe.holder.position = Vector3(0, 0, -2.0)
+	dev_cam = Vector3(4.6, 1.8, -0.9)
+	dev_look = Vector3(0, 1.25, -1.2)
+	for slow in [1.0, 0.3]:
+		Engine.time_scale = slow
+		for mv in ["strike", "heavy"]:
+			while not hero.can_act() or not foe.can_act():
+				ai_cd = 999.0
+				await get_tree().process_frame
+			foe.hp = Fighter3D.MAX_HP
+			foe.steady = 0.0
+			hero.holder.position = Vector3(0, 0, 0.1)
+			foe.holder.position = Vector3(0, 0, -2.0)
+			await get_tree().create_timer(0.3 * slow).timeout
+			act(mv)
+			while hero.state == "attack":
+				ai_cd = 999.0
+				await get_tree().process_frame
+			await get_tree().create_timer(0.5 * slow).timeout
+	Engine.time_scale = 1.0
+	print("STARHIT hits=", hits)
 	get_tree().quit()
 
 ## Dev: the solid hit star (Bits3D.star) on the opponent's chest, at game speed then slowed.

@@ -438,9 +438,9 @@ static func _part(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 	parent.add_child(mi)
 	return mi
 
-## A solid burst at the place a blow lands, in layers that each have their own colour:
-## wide jagged shards (deep colour), thin spikes (hot colour), a ring that runs outward
-## facing the blow (accent colour), small chunks that fly off and fall, a white core in a
+## A solid burst at the place a blow lands, in layers that are all shades of one colour:
+## wide jagged shards (deep shade), thin spikes (hot shade), a ring that runs outward
+## facing the blow (pale shade), small chunks that fly off and fall, a white core in a
 ## soft halo, and a quick light on the fighters. Built after studying Effekseer's "hit"
 ## sample, as real meshes with our own shader (rim light, glow, noise fade).
 static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0) -> void:
@@ -448,15 +448,15 @@ static func star(into: Node3D, at: Vector3, dir: Vector3, col: Color, big := 1.0
 	into.add_child(root)
 	root.global_position = at
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
-	# three colours that read apart: hot (nearly white), deep (darker, hue turned one way)
-	# and accent (the opposite side of the colour wheel, kept light)
-	var hot_c := col.lerp(Color.WHITE, 0.45)
-	var deep_c := Color.from_hsv(fposmod(col.h - 0.07, 1.0), minf(1.0, col.s + 0.25), col.v * 0.62)
-	var acc_c := Color.from_hsv(fposmod(col.h + 0.5, 1.0), 0.55, 1.0)
+	# every layer is a shade of the commander's own colour: hot (nearly white), the
+	# colour itself, deep (darker and richer) and pale (a light tint for the ring)
+	var hot_c := col.lerp(Color.WHITE, 0.5)
+	var deep_c := Color.from_hsv(col.h, minf(1.0, col.s + 0.2), col.v * 0.55)
+	var acc_c := col.lerp(Color.WHITE, 0.22)
 	var m_spike := _hot_mat(hot_c, col)
 	var m_shard := _hot_mat(col, deep_c)
 	var m_ring := _hot_mat(Color.WHITE, acc_c, 0.0)
-	var m_chunk := _hot_mat(deep_c, acc_c, 0.0)
+	var m_chunk := _hot_mat(deep_c, col, 0.0)
 	var spike := CylinderMesh.new()
 	spike.top_radius = 0.0
 	spike.bottom_radius = 0.5
