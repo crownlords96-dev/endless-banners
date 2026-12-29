@@ -115,5 +115,11 @@ const LIST := [
 		"n": "Attila War Mask",
 		"p": "res://assets/portraits/custom/c_tarkhan_attila_mask.png",
 		"req": {}
+	},
+	{
+		"id": "c_thutmose_iii",
+		"n": "Thutmose III",
+		"p": "res://assets/portraits/custom/c_thutmose_iii.png",
+		"req": {}
 	}
 ]

@@ -3092,8 +3092,12 @@ func _v_settings_old() -> void:
 var sticker_slot := 0
 const B3D_SCRIPT := preload("res://scripts/b3d/battle3d.gd")
 
+## Stickers won in events + those his level opened.
+func _stickers_own() -> Array:
+	return Data.S.get("stickers_own", []) + B3D_SCRIPT.level_stickers(int(Data.S["lvl"]))
+
 func _stickers() -> Array:
-	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), Data.S.get("stickers_own", []))
+	return B3D_SCRIPT.clean_stickers(Data.S.get("stickers", []), _stickers_own())
 
 func v_stickers() -> void:
 	panel = "stickers"
@@ -3116,23 +3120,35 @@ func v_stickers() -> void:
 	add(head("Your collection", 16))
 	var all := row()
 	all.alignment = FlowContainer.ALIGNMENT_CENTER
-	var have: Array = B3D_SCRIPT.sticker_keys(Data.S.get("stickers_own", []))
+	var have: Array = B3D_SCRIPT.sticker_keys(_stickers_own())
 	var locked := 0
+	var by_level := 0
 	for k in B3D_SCRIPT.sticker_keys():
-		var cv: StickerView = StickerView.new().setup(k, 72.0)
+		var cv: StickerView = StickerView.new().setup(k, 72.0 if B3D_SCRIPT.sticker_keys().size() <= 14 else 58.0)
 		var at: int = mine.find(k)
 		if at >= 0:
 			cv.mark = str(at + 1)
 		if have.has(k):
 			cv.tapped.connect(_sticker_put.bind(k))
+		elif B3D_SCRIPT.EMOJI_LEVEL.has(k):
+			# opens with the player's level: dark, with the level on it
+			var need := int(B3D_SCRIPT.EMOJI_LEVEL[k])
+			cv.lock = "LV %d" % need
+			cv.tapped.connect(func(): toast("This sticker opens at level %d" % need))
+			by_level += 1
 		else:
 			# an event sticker not won yet: shown dark, cannot be placed
 			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
 			locked += 1
 		all.add_child(cv)
 	add(all)
+	var how := []
+	if by_level > 0:
+		how.append("Stickers with a level open when you reach it.")
 	if locked > 0:
-		add(lbl("Dark stickers are won in the weekend events.", 13, DIM))
+		how.append("The other dark ones are won in the weekend events." if by_level > 0 else "Dark stickers are won in the weekend events.")
+	if not how.is_empty():
+		add(lbl(" ".join(how), 13, DIM))
 	var rd := row()
 	rd.add_child(btn("Done", v_settings))
 	add(rd)
@@ -5993,6 +6009,12 @@ func _confirm_rebirth() -> void:
 		get_tree().create_timer(4.0).timeout.connect(func(): _rebirth_armed = false)
 		return
 	_rebirth_armed = false
+	# the level goes back to 1: stickers his levels opened stay his
+	var kept: Array = Data.S.get("stickers_own", []).duplicate()
+	for k in B3D_SCRIPT.level_stickers(int(Data.S["lvl"])):
+		if not kept.has(k):
+			kept.append(k)
+	Data.S["stickers_own"] = kept
 	var g := Data.rebirth()
 	Sfx.play("win")
 	toast("Reborn! +%d crowns. You are now %s." % [g, Data.crown_title()])
@@ -12624,9 +12646,12 @@ func _intro_shots() -> void:
 		await _shot("intro_%04.1f" % sec, true)
 	get_tree().quit()
 
-## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots
+## Account creation pages (user://shots/create_*.png). godot --path . -- --create-shots [civ=egypt]
 func _create_shots() -> void:
 	draft_name = "Yahya"
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("civ="):
+			draft_civ = String(a).substr(4)
 	for st in [0, 1, 2, 3]:
 		v_create(st)
 		for _i in 4:
@@ -13963,9 +13988,9 @@ func _ui_try(args: PackedStringArray) -> void:
 				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
 			if which == "civ":
 				var rows := []
-				var pts := [840, 790, 610, 560, 430, 380, 220, 140]
-				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium"]
-				for i in 8:
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt"]
+				for i in 9:
 					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
 				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
 					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}
@@ -16140,6 +16165,9 @@ func _lv_unlocks(lv: int) -> Array:
 		out.append(["res://assets/art/moves/jump.png", "Jump", "The Jump button is yours: leap over blows and strike from the air."])
 	if lv == Data.SECOND_LVL:
 		out.append(["res://assets/art/skills/root.png", "Second class", "Choose a second class in the Hero window and wear its skills too."])
+	for k in B3D_SCRIPT.EMOJI_LEVEL:
+		if int(B3D_SCRIPT.EMOJI_LEVEL[k]) == lv and not Data.S.get("stickers_own", []).has(k):
+			out.append(["sticker:" + String(k), "New Arena sticker", "Put it on your sticker button: Settings > Edit stickers."])
 	return out
 
 const PL := "levelup"
@@ -16231,7 +16259,12 @@ func v_levelup(lv: int, gained: int) -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		var ip := String(rw[0])
-		if ip != "" and ResourceLoader.exists(ip):
+		if ip.begins_with("sticker:"):
+			var sk: StickerView = StickerView.new().setup(ip.trim_prefix("sticker:"), 60.0)
+			sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(sk)
+		elif ip != "" and ResourceLoader.exists(ip):
 			var ic := img(ip, 44)
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER

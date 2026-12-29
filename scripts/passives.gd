@@ -48,6 +48,7 @@ const PAS := {
 	"foe_master_wenwu": [["The Unseen Tide", "vs_guard"], ["Still Water", "regen"], ["Art of War", "drain"]],
 	"foe_pelias": [["Spear of Thessaly", "every3"], ["Hoplite Shield", "first_taken"], ["Spartan Glare", "drain"]],
 	"foe_philip_ii": [["Macedonian Push", "first_hit"], ["Scar of Methone", "low_hp_dr"], ["Gold of Macedon", "potion"]],
+	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes
 	"cls:knight": [["Lance Charge", "first_hit"], ["Plate Armor", "dr"], ["Battle Cry", "en_hit"]],

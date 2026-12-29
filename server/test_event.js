@@ -117,7 +117,7 @@ async function main() {
   const e1 = phone("player-eeee", "Emad"), f1 = phone("player-ffff", "Faris");
   await e1.hello(); await f1.hello();
   ev = await e1.ask({ t: "event" }, "event");
-  assert.equal(ev.active, true); assert.equal(ev.kind, "civ"); assert.equal(ev.civs.length, 8); assert.equal(ev.me.tries, 5);
+  assert.equal(ev.active, true); assert.equal(ev.kind, "civ"); assert.equal(ev.civs.length, 9); assert.equal(ev.me.tries, 5);
   assert.equal((await e1.ask({ t: "civ_start", civ: "atlantis" }, "civ_go")).why, "bad_civ");
   let cgo = await e1.ask({ t: "civ_start", civ: "arabia" }, "civ_go");
   assert.equal(cgo.ok, true); assert.notEqual(cgo.foe, "arabia"); assert.equal(cgo.tries, 4);

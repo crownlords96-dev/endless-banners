@@ -12,6 +12,7 @@ const FPS := 10.0
 var key := ""          # "saladin/laugh"; "" = an empty slot
 var picked := false    # the gold ring round it
 var mark := ""         # a small number in its corner (its place on the arc)
+var lock := ""         # "LV 5": not his yet, drawn dark with this written on it
 var t := 0.0
 var tx: Texture2D
 
@@ -43,7 +44,12 @@ func _draw() -> void:
 		var f := int(t * FPS) % N
 		var cw := float(tx.get_width()) / COLS
 		var side := rad * 1.5
-		draw_texture_rect_region(tx, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), Rect2(cw * (f % COLS), cw * (f / COLS), cw, cw))
+		draw_texture_rect_region(tx, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), Rect2(cw * (f % COLS), cw * (f / COLS), cw, cw), Color(0.3, 0.3, 0.34, 0.75) if lock != "" else Color.WHITE)
+	if lock != "":
+		var lf: Font = load("res://assets/fonts/cinzel_bold.tres")
+		var at := Vector2(0, c.y + rad * 0.85)
+		draw_string_outline(lf, at, lock, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 6, Color(0.1, 0.05, 0.02))
+		draw_string(lf, at, lock, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color("#ffd76a"))
 	if mark != "":
 		var font: Font = load("res://assets/fonts/cinzel_bold.tres")
 		draw_circle(Vector2(rad * 0.3, rad * 0.3), 11.0, Color("#ffd76a"))

@@ -16136,6 +16136,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_thutmose_iii": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "infantry",
+			"n": "Thutmose III",
+			"role": "hero",
+			"story": "Crowned as a child and kept in the shadow of the throne, he marched the narrow pass no general dared to take and never lost a campaign again.",
+			"t": "Falcon of the Two Lands"
+		}
+	},
 	"foe_yi_seong_gye": {
 		"_game": {
 			"civ": "korea",

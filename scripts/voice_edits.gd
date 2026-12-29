@@ -77,5 +77,56 @@ const V := {
 				"t": ""
 			}
 		}
+	},
+	"foe_thutmose_iii": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Take this field, and we take a thousand cities."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The narrow road brought me to you."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Kneel to the falcon of the Two Lands."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The Nile rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Strike, cobra!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Drown in the flood!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "The sky answers me!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Seventeen storms!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "By the light of Ra!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Blue fire of Thebes!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Megiddo falls today!"
+			}
+		}
 	}
 }

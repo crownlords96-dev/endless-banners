@@ -1,0 +1,22 @@
+{
+	"id": "foe_thutmose_iii",
+	"short": "thutmose_iii",
+	"name": "Thutmose III",
+	"title": "Falcon of the Two Lands",
+	"civ": "egypt",
+	"class": "infantry",
+	"build": "Broad V-shaped champion: huge chest, very big bare arms, narrow waist (characters/BODY_BUILD.md)",
+	"look": "Pharaoh of about 30, bronze skin, square jaw, sharp cheekbones, black kohl eyes. Tall blue war crown with gold studs and a gold cobra, sleeveless bronze scale corselet, bare arms with gold bands and bracers, lapis and red beaded collar, knee-length white pleated kilt with a crimson sash, bronze shin guards, leather sandals.",
+	"weapon": "Bronze khopesh with a turquoise inlay and a dark leather grip (right hand)",
+	"shield": "Tall round-topped hide shield with a bronze rim and a gold falcon (left forearm)",
+	"colours": ["#1f5fae", "#f2c14e", "#f4efe2", "#a8322a"],
+	"ultimate": {"name": "Fall of Megiddo", "idea": "A giant golden falcon of light dives along the battle line, then sand bursts from the ground under the foe."},
+	"passives": [
+		{"name": "Road of Aruna", "branch": "attack", "kind": "first_hit"},
+		{"name": "Siege Wall of Megiddo", "branch": "defense", "kind": "thorns"},
+		{"name": "Seventeen Campaigns", "branch": "tactic", "kind": "drain"}
+	],
+	"moves_3d": ["idle", "walk", "run", "strike", "strike2", "heavy", "skill1", "guard", "hit", "death", "jump", "victory"],
+	"stickers": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"rig_from": "saladin (sword and shield skeleton, tools/b3d_rig_from.py)"
+}
