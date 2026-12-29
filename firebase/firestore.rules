@@ -108,6 +108,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Marketing studio (website/studio.html): one private paper per owner. Only accounts listed
+    // in studio_owners (added by hand in the Firebase console) may read or write their own paper.
+    match /studio/{uid} {
+      allow read, delete: if signedIn() && me() == uid
+        && exists(/databases/$(database)/documents/studio_owners/$(me()));
+      allow write: if signedIn() && me() == uid
+        && exists(/databases/$(database)/documents/studio_owners/$(me()))
+        && request.resource.data.keys().hasOnly(['data', 't'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 900000;
+    }
+    match /studio_owners/{uid} {
+      allow read, write: if false;
+    }
+
     // Moderators add documents here from the console: banned/{uid}
     match /banned/{uid} {
       allow read, write: if false;

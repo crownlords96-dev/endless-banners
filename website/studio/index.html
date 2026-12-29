@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Crown 96 studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site.css">
+<style>
+/* Private marketing studio: only the owner's account can read or write its data (firestore.rules). */
+.wide { max-width: 960px; }
+.tabs { flex-wrap: wrap; }
+.tabs button { flex: 1 1 120px; font-size: 15px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row > * { flex: 1 1 140px; }
+input[type="text"], input[type="number"], input[type="date"], input[type="url"], select, textarea {
+  width: 100%; padding: 10px 12px; font: inherit; color: #2a1608;
+  background: #f6ecd2; border: 2px solid var(--edge); border-radius: 10px;
+}
+textarea { min-height: 70px; resize: vertical; }
+.post { border: 2px solid #5a4630; border-radius: 14px; padding: 14px; margin: 12px 0; background: #21160e; }
+.post.today { border-color: var(--gold); }
+.post.done { opacity: .6; }
+.post h3 { margin: 0 0 4px; font-size: 18px; color: var(--gold); }
+.meta { color: var(--dim); font-size: 14px; }
+.cap { white-space: pre-wrap; background: #2e2014; border-radius: 10px; padding: 10px; margin: 8px 0 4px; font-size: 15px; }
+.cap[dir="ltr"] { text-align: left; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips label { margin: 0; font-weight: 700; font-size: 14px; background: #3a2616; border: 1px solid #5a4630;
+  border-radius: 999px; padding: 6px 12px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.chips label.on { background: #2f5a35; border-color: var(--green); }
+.mini { display: inline-block; width: auto; margin: 6px 4px 0 0; padding: 8px 14px; font-size: 14px; border-radius: 10px;
+  border: 2px solid #5a4630; background: #2e2014; color: var(--cream); cursor: pointer; font-weight: 700; }
+.mini.gold { border-color: #d9b25a; background: #7a4f17; }
+.mini.red { border-color: #e9a59f; background: #7d1c16; }
+table.list { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 10px; }
+table.list th, table.list td { border-bottom: 1px solid #5a4630; padding: 8px 6px; text-align: start; }
+table.list th { color: var(--gold); }
+.big { font: 700 28px "Cinzel", Georgia, serif; color: var(--gold); direction: ltr; unicode-bidi: isolate; }
+.stat { flex: 1 1 140px; background: #21160e; border: 2px solid #5a4630; border-radius: 14px; padding: 12px; text-align: center; }
+.bar { height: 14px; background: #21160e; border: 1px solid #5a4630; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #b9822e, var(--gold)); }
+svg.chart { direction: ltr; width: 100%; height: auto; background: #21160e; border-radius: 12px; margin-top: 12px; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #5a4630; margin: 0; font-weight: 500; }
+.check input { width: 22px; height: 22px; margin-top: 3px; flex: none; }
+.check.on span { text-decoration: line-through; color: var(--dim); }
+.sync { font-size: 13px; color: var(--dim); text-align: center; }
+details.edit { margin-top: 8px; }
+details.edit summary { cursor: pointer; color: var(--gold); font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../">CROWN 96<small>STUDIO</small></a>
+  <nav class="links"><button class="lang" id="out" type="button" hidden>خروج</button></nav>
+</header>
+<main>
+  <section class="card" id="login">
+    <h1>لوحة التسويق</h1>
+    <p class="lead">خاصة بصاحب اللعبة فقط. ادخل بحساب Crown 96.</p>
+    <form id="f">
+      <label for="email">البريد</label>
+      <input id="email" type="email" autocomplete="email" dir="ltr" required>
+      <label for="pw">كلمة المرور</label>
+      <input id="pw" type="password" autocomplete="current-password" dir="ltr" required>
+      <button class="btn" id="go" type="submit">دخول</button>
+      <p class="note" id="note" role="status"></p>
+    </form>
+  </section>
+
+  <section class="card" id="locked" hidden>
+    <h1>لا يوجد إذن</h1>
+    <p class="lead">هذا الحساب ليس صاحب اللوحة. لتفعيلها لحسابك، أنشئ في Firebase المستند التالي ثم أعد فتح الصفحة:</p>
+    <p class="who" dir="ltr" id="uid_line"></p>
+    <button class="btn plain" id="out2" type="button">خروج</button>
+  </section>
+
+  <section class="card wide" id="app" hidden>
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" data-tab="plan" aria-selected="true">الجدول</button>
+      <button type="button" data-tab="grow" aria-selected="false">المتابعون</button>
+      <button type="button" data-tab="money" aria-selected="false">الميزانية</button>
+      <button type="button" data-tab="launch" aria-selected="false">الإطلاق</button>
+      <button type="button" data-tab="acc" aria-selected="false">الحسابات</button>
+    </div>
+
+    <div data-page="plan">
+      <div class="row">
+        <select id="show"><option value="next">القادمة</option><option value="all">الكل</option><option value="left">لم تُنشر</option></select>
+        <button class="mini gold" id="add_post" type="button">+ منشور جديد</button>
+      </div>
+      <div id="posts"></div>
+    </div>
+
+    <div data-page="grow" hidden>
+      <div class="row" id="grow_stats"></div>
+      <div id="grow_chart"></div>
+      <h2>أضف أرقام هذا الأسبوع</h2>
+      <div class="row"><input type="date" id="g_date"></div>
+      <div class="row" id="g_inputs"></div>
+      <button class="mini gold" id="g_add" type="button">حفظ الأرقام</button>
+      <label for="target">الهدف قبل الإطلاق (كل المنصات معاً)</label>
+      <input type="number" id="target" min="0" step="50">
+      <table class="list" id="g_table"></table>
+    </div>
+
+    <div data-page="money" hidden>
+      <div class="row" id="money_stats"></div>
+      <h2>أضف ترويجاً</h2>
+      <div class="row">
+        <input type="date" id="m_date">
+        <select id="m_plat"></select>
+        <input type="number" id="m_usd" min="0" step="1" placeholder="المبلغ بالدولار">
+        <input type="number" id="m_gain" min="0" step="1" placeholder="متابعون جدد منه">
+      </div>
+      <input type="text" id="m_note" placeholder="ملاحظة (أي مقطع؟)">
+      <button class="mini gold" id="m_add" type="button">حفظ</button>
+      <table class="list" id="m_table"></table>
+    </div>
+
+    <div data-page="launch" hidden>
+      <div id="launch_list"></div>
+      <div class="row"><input type="text" id="l_new" placeholder="خطوة جديدة"><button class="mini gold" id="l_add" type="button">إضافة</button></div>
+    </div>
+
+    <div data-page="acc" hidden>
+      <p class="small">روابط حساباتك. اضغط الاسم لفتح المنصة.</p>
+      <div id="acc_list"></div>
+      <h2>نسخة احتياطية</h2>
+      <p class="small">استورد ملف الخطة الذي أرسله لك Claude، أو احفظ نسخة من كل شيء.</p>
+      <div class="row">
+        <label class="mini" style="text-align:center">استيراد ملف<input type="file" id="imp" accept=".json,application/json" hidden></label>
+        <button class="mini" id="exp" type="button">تصدير نسخة</button>
+      </div>
+    </div>
+    <p class="sync" id="sync"></p>
+  </section>
+</main>
+
+<script>
+"use strict";
+const KEY = "AIzaSyC-TkZqr3jZEiDrOIgJZz32mDf4QyXx7PY";
+let PROJECT = "crown96-88dc3";
+let AUTH = "https://identitytoolkit.googleapis.com";
+let TOKEN = "https://securetoken.googleapis.com";
+let STORE = "https://firestore.googleapis.com";
+if (["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("emu")) {
+  PROJECT = "demo-crown96";
+  AUTH = "http://127.0.0.1:9099/identitytoolkit.googleapis.com";
+  TOKEN = "http://127.0.0.1:9099/securetoken.googleapis.com";
+  STORE = "http://127.0.0.1:8080";
+}
+
+const PLATS = [
+  ["tiktok", "TikTok", "https://www.tiktok.com/"], ["instagram", "Instagram", "https://www.instagram.com/"],
+  ["youtube", "YouTube", "https://studio.youtube.com/"], ["facebook", "Facebook", "https://www.facebook.com/"],
+  ["snapchat", "Snapchat", "https://www.snapchat.com/"], ["discord", "Discord", "https://discord.com/app"],
+  ["reddit", "Reddit", "https://www.reddit.com/"],
+];
+const PNAME = Object.fromEntries(PLATS.map((p) => [p[0], p[1]]));
+const TYPES = { leader: "قائد الأسبوع", fight: "لقطة قتال", devlog: "يوم التطوير", vs: "من يفوز؟", image: "صورة / Carousel", other: "أخرى" };
+const DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const ERR = {
+  INVALID_LOGIN_CREDENTIALS: "البريد أو كلمة المرور غير صحيحة.", INVALID_PASSWORD: "البريد أو كلمة المرور غير صحيحة.",
+  EMAIL_NOT_FOUND: "البريد أو كلمة المرور غير صحيحة.", TOO_MANY_ATTEMPTS_TRY_LATER: "محاولات كثيرة. انتظر قليلاً.",
+  net: "لا يوجد اتصال بالإنترنت.",
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const uidOf = () => Math.random().toString(36).slice(2, 10);
+
+let me = JSON.parse(localStorage.getItem("c96_studio") || "null"); // {uid, refresh, token, exp}
+let D = null;
+
+function blank() {
+  return { v: 1, target: 1000, accounts: {}, posts: [], followers: [], spend: [], launch: [] };
+}
+
+// ---------- auth + storage ----------
+async function call(url, body, form) {
+  try {
+    const r = await fetch(url, form
+      ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { err: String(((j.error || {}).message) || "other").split(" ")[0] };
+    return j;
+  } catch (e) { return { err: "net" }; }
+}
+
+async function token() {
+  if (!me) return null;
+  if (me.token && me.exp > Date.now() + 60000) return me.token;
+  const j = await call(TOKEN + "/v1/token?key=" + KEY, { grant_type: "refresh_token", refresh_token: me.refresh }, true);
+  if (j.err) { if (j.err !== "net") signOut(); return null; }
+  me.token = j.id_token; me.refresh = j.refresh_token; me.exp = Date.now() + Number(j.expires_in || 3600) * 1000;
+  localStorage.setItem("c96_studio", JSON.stringify(me));
+  return me.token;
+}
+
+function docUrl() { return STORE + "/v1/projects/" + PROJECT + "/databases/(default)/documents/studio/" + me.uid; }
+
+async function load() {
+  const tok = await token(); if (!tok) return "net";
+  try {
+    const r = await fetch(docUrl(), { headers: { Authorization: "Bearer " + tok } });
+    if (r.status === 404) { D = blank(); return "ok"; }
+    if (r.status === 403) return "locked";
+    if (!r.ok) return "net";
+    const j = await r.json();
+    D = Object.assign(blank(), JSON.parse((((j.fields || {}).data || {}).stringValue) || "{}"));
+    return "ok";
+  } catch (e) { return "net"; }
+}
+
+let saveTimer = null;
+function save() {
+  $("sync").textContent = "يحفظ...";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const tok = await token();
+    if (!tok) { $("sync").textContent = "لم يُحفظ: لا يوجد اتصال."; return; }
+    try {
+      const r = await fetch(docUrl(), {
+        method: "PATCH", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { data: { stringValue: JSON.stringify(D) }, t: { integerValue: String(Date.now()) } } }),
+      });
+      $("sync").textContent = r.ok ? "محفوظ " + new Date().toLocaleTimeString("ar") : "لم يُحفظ (" + r.status + ")";
+    } catch (e) { $("sync").textContent = "لم يُحفظ: لا يوجد اتصال."; }
+  }, 600);
+}
+
+function signOut() {
+  me = null; D = null; localStorage.removeItem("c96_studio");
+  $("app").hidden = true; $("locked").hidden = true; $("login").hidden = false; $("out").hidden = true;
+}
+
+async function openStudio() {
+  $("login").hidden = true;
+  const st = await load();
+  if (st === "locked") { $("uid_line").textContent = "studio_owners/" + me.uid; $("locked").hidden = false; return; }
+  if (st !== "ok") { $("login").hidden = false; $("note").className = "note bad"; $("note").textContent = ERR.net; return; }
+  $("app").hidden = false; $("out").hidden = false;
+  paintAll();
+}
+
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("go").disabled = true; $("note").className = "note good"; $("note").textContent = "لحظة...";
+  const j = await call(AUTH + "/v1/accounts:signInWithPassword?key=" + KEY,
+    { email: $("email").value.trim(), password: $("pw").value, returnSecureToken: true });
+  $("go").disabled = false;
+  if (j.err) { $("note").className = "note bad"; $("note").textContent = ERR[j.err] || "حدث خطأ: " + j.err; return; }
+  me = { uid: j.localId, token: j.idToken, refresh: j.refreshToken, exp: Date.now() + Number(j.expiresIn || 3600) * 1000 };
+  localStorage.setItem("c96_studio", JSON.stringify(me));
+  $("pw").value = ""; $("note").textContent = "";
+  openStudio();
+});
+$("out").addEventListener("click", signOut);
+$("out2").addEventListener("click", signOut);
+
+// ---------- tabs ----------
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.dataset.page !== b.dataset.tab; });
+});
+
+function paintAll() { paintPosts(); paintGrow(); paintMoney(); paintLaunch(); paintAcc(); }
+
+// ---------- posts ----------
+function dayName(d) { return DAYS[new Date(d + "T12:00:00").getDay()]; }
+function postDone(p) { const ps = p.plats || {}; const k = Object.keys(ps); return k.length > 0 && k.every((x) => ps[x]); }
+
+function paintPosts() {
+  const mode = $("show").value, t = today();
+  let list = D.posts.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (mode === "next") list = list.filter((p) => (p.date || "") >= t || !postDone(p));
+  if (mode === "left") list = list.filter((p) => !postDone(p));
+  if (!list.length) { $("posts").innerHTML = '<p class="small">لا توجد منشورات هنا. استورد ملف الخطة من صفحة الحسابات أو أضف منشوراً.</p>'; return; }
+  $("posts").innerHTML = list.map((p) => {
+    const plats = Object.keys(p.plats || {});
+    return `<article class="post${p.date === t ? " today" : ""}${postDone(p) ? " done" : ""}" data-id="${esc(p.id)}">
+      <h3>${esc(p.title || TYPES[p.type] || "")}</h3>
+      <div class="meta">${esc(dayName(p.date))} ${esc(p.date)} · ${esc(TYPES[p.type] || p.type || "")}${p.time ? " · " + esc(p.time) : ""}</div>
+      ${p.idea ? `<p>${esc(p.idea)}</p>` : ""}
+      ${p.ar ? `<div class="cap">${esc(p.ar)}</div><button class="mini" data-copy="ar" type="button">نسخ العربي</button>` : ""}
+      ${p.en ? `<div class="cap" dir="ltr">${esc(p.en)}</div><button class="mini" data-copy="en" type="button">Copy English</button>` : ""}
+      ${p.prompt ? `<button class="mini" data-copy="prompt" type="button">نسخ أمر Gemini</button>` : ""}
+      <div class="chips">${plats.map((k) => `<label class="${p.plats[k] ? "on" : ""}"><input type="checkbox" data-plat="${esc(k)}" ${p.plats[k] ? "checked" : ""}>${esc(PNAME[k] || k)}</label>`).join("")}</div>
+      <details class="edit"><summary>تعديل</summary>${editForm(p)}</details>
+    </article>`;
+  }).join("");
+}
+
+function editForm(p) {
+  return `<div class="row"><input type="date" data-f="date" value="${esc(p.date)}"><input type="text" data-f="time" value="${esc(p.time || "")}" placeholder="الوقت مثل 9 مساءً">
+    <select data-f="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${p.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+    <input type="text" data-f="title" value="${esc(p.title || "")}" placeholder="العنوان">
+    <textarea data-f="idea" placeholder="الفكرة: ماذا يظهر في المقطع">${esc(p.idea || "")}</textarea>
+    <textarea data-f="ar" placeholder="النص العربي">${esc(p.ar || "")}</textarea>
+    <textarea data-f="en" dir="ltr" placeholder="English caption">${esc(p.en || "")}</textarea>
+    <textarea data-f="prompt" dir="ltr" placeholder="Gemini prompt (optional)">${esc(p.prompt || "")}</textarea>
+    <div class="chips">${PLATS.map(([k, n]) => `<label class="${k in (p.plats || {}) ? "on" : ""}"><input type="checkbox" data-use="${k}" ${k in (p.plats || {}) ? "checked" : ""}>${n}</label>`).join("")}</div>
+    <button class="mini gold" data-act="keep" type="button">حفظ التعديل</button><button class="mini red" data-act="del" type="button">حذف</button>`;
+}
+
+$("show").addEventListener("change", paintPosts);
+$("add_post").addEventListener("click", () => {
+  const p = { id: uidOf(), date: today(), type: "fight", title: "منشور جديد", plats: { tiktok: false, instagram: false, youtube: false, facebook: false, snapchat: false } };
+  D.posts.push(p); save(); $("show").value = "all"; paintPosts();
+  const el = document.querySelector(`.post[data-id="${p.id}"] details`); if (el) { el.open = true; el.scrollIntoView({ block: "center" }); }
+});
+
+$("posts").addEventListener("click", async (e) => {
+  const card = e.target.closest(".post"); if (!card) return;
+  const p = D.posts.find((x) => x.id === card.dataset.id); if (!p) return;
+  const cp = e.target.closest("[data-copy]");
+  if (cp) {
+    try { await navigator.clipboard.writeText(p[cp.dataset.copy] || ""); cp.textContent = "تم النسخ ✓"; }
+    catch (err) { cp.textContent = "انسخ يدوياً"; }
+    return;
+  }
+  const act = e.target.closest("[data-act]");
+  if (act && act.dataset.act === "del") {
+    if (!confirmDel(act)) return;
+    D.posts = D.posts.filter((x) => x !== p); save(); paintPosts(); return;
+  }
+  if (act && act.dataset.act === "keep") {
+    card.querySelectorAll("details [data-f]").forEach((el) => { p[el.dataset.f] = el.value; });
+    const plats = {};
+    card.querySelectorAll("details [data-use]").forEach((el) => { if (el.checked) plats[el.dataset.use] = !!(p.plats || {})[el.dataset.use]; });
+    p.plats = plats; save(); paintPosts();
+  }
+});
+$("posts").addEventListener("change", (e) => {
+  const box = e.target.closest("input[data-plat]"); if (!box) return;
+  const p = D.posts.find((x) => x.id === e.target.closest(".post").dataset.id); if (!p) return;
+  p.plats[box.dataset.plat] = box.checked; save(); paintPosts();
+});
+// first press arms the delete button, second press deletes (no browser dialogs)
+function confirmDel(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = "1"; btn.textContent = "اضغط مرة أخرى للحذف";
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = "حذف"; }, 3000);
+  return false;
+}
+
+// ---------- followers ----------
+function total(row) { return PLATS.reduce((s, [k]) => s + (Number(row[k]) || 0), 0); }
+
+function paintGrow() {
+  $("target").value = D.target || 0;
+  const rows = D.followers.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const last = rows[rows.length - 1] || {}, prev = rows[rows.length - 2] || {};
+  const now = total(last), pct = D.target ? Math.min(100, Math.round(now / D.target * 100)) : 0;
+  $("grow_stats").innerHTML = `<div class="stat"><div class="big">${now}</div>كل المتابعين<div class="bar"><i style="width:${pct}%"></i></div>${pct}% من ${D.target || 0}</div>
+    <div class="stat"><div class="big">${rows.length > 1 ? (now - total(prev) >= 0 ? "+" : "") + (now - total(prev)) : "-"}</div>منذ آخر تسجيل</div>`;
+  $("g_date").value = today();
+  $("g_inputs").innerHTML = PLATS.map(([k, n]) => `<label style="flex:1 1 120px;margin:0">${n}<input type="number" min="0" data-g="${k}" value="${Number(last[k]) || ""}"></label>`).join("");
+  $("g_table").innerHTML = rows.length ? `<tr><th>التاريخ</th>${PLATS.map((p) => `<th>${p[1]}</th>`).join("")}<th>المجموع</th><th></th></tr>` +
+    rows.slice().reverse().map((r) => `<tr><td>${esc(r.date)}</td>${PLATS.map(([k]) => `<td>${Number(r[k]) || 0}</td>`).join("")}<td><b>${total(r)}</b></td><td><button class="mini red" data-gdel="${esc(r.date)}" type="button">حذف</button></td></tr>`).join("") : "";
+  $("grow_chart").innerHTML = chart(rows.map((r) => [r.date, total(r)]), D.target);
+}
+
+function chart(pts, target) {
+  if (pts.length < 2) return '<p class="small">يظهر الرسم بعد تسجيل أسبوعين.</p>';
+  const W = 600, H = 220, L = 46, R = 14, T = 14, B = 30;
+  const max = Math.max(target || 0, ...pts.map((p) => p[1])) || 1;
+  const x = (i) => L + i * (W - L - R) / (pts.length - 1), y = (v) => T + (H - T - B) * (1 - v / max);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  const ty = y(target || 0).toFixed(1);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="نمو المتابعين">
+    ${target ? `<line x1="${L}" x2="${W - R}" y1="${ty}" y2="${ty}" stroke="#58b368" stroke-dasharray="6 5"/><text x="${W - R}" y="${Number(ty) - 6}" fill="#9be0a6" font-size="13" text-anchor="end">الهدف ${target}</text>` : ""}
+    <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#5a4630"/>
+    <text x="${L - 6}" y="${T + 10}" fill="#c9b48c" font-size="12" text-anchor="end">${max}</text>
+    <text x="${L - 6}" y="${H - B}" fill="#c9b48c" font-size="12" text-anchor="end">0</text>
+    <path d="${line}" fill="none" stroke="#f2cf7a" stroke-width="3"/>
+    ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="4" fill="#f2cf7a"/>`).join("")}
+    <text x="${L}" y="${H - 8}" fill="#c9b48c" font-size="12">${esc(pts[0][0])}</text>
+    <text x="${W - R}" y="${H - 8}" fill="#c9b48c" font-size="12" text-anchor="end">${esc(pts[pts.length - 1][0])}</text>
+  </svg>`;
+}
+
+$("g_add").addEventListener("click", () => {
+  const d = $("g_date").value || today(); const row = { date: d };
+  document.querySelectorAll("[data-g]").forEach((el) => { row[el.dataset.g] = Number(el.value) || 0; });
+  D.followers = D.followers.filter((r) => r.date !== d); D.followers.push(row); save(); paintGrow();
+});
+$("target").addEventListener("change", () => { D.target = Number($("target").value) || 0; save(); paintGrow(); });
+$("g_table").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-gdel]"); if (!b || !confirmDel(b)) return;
+  D.followers = D.followers.filter((r) => r.date !== b.dataset.gdel); save(); paintGrow();
+});
+
+// ---------- budget ----------
+function paintMoney() {
+  const month = today().slice(0, 7);
+  const mine = D.spend.filter((s) => (s.date || "").slice(0, 7) === month);
+  const used = mine.reduce((s, x) => s + (Number(x.usd) || 0), 0), gain = mine.reduce((s, x) => s + (Number(x.gain) || 0), 0);
+  $("money_stats").innerHTML = `<div class="stat"><div class="big">$${used}</div>صُرف هذا الشهر من $100<div class="bar"><i style="width:${Math.min(100, used)}%"></i></div></div>
+    <div class="stat"><div class="big">$${Math.max(0, 100 - used)}</div>المتبقي</div>
+    <div class="stat"><div class="big">${used && gain ? "$" + (used / gain).toFixed(2) : "-"}</div>تكلفة المتابع الواحد</div>`;
+  $("m_date").value = today();
+  $("m_plat").innerHTML = PLATS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+  const rows = D.spend.slice().sort((a, b) => b.date.localeCompare(a.date));
+  $("m_table").innerHTML = rows.length ? `<tr><th>التاريخ</th><th>المنصة</th><th>المبلغ</th><th>متابعون</th><th>ملاحظة</th><th></th></tr>` +
+    rows.map((s) => `<tr><td>${esc(s.date)}</td><td>${esc(PNAME[s.plat] || s.plat)}</td><td>$${Number(s.usd) || 0}</td><td>${Number(s.gain) || 0}</td><td>${esc(s.note || "")}</td><td><button class="mini red" data-mdel="${esc(s.id)}" type="button">حذف</button></td></tr>`).join("") : "";
+}
+$("m_add").addEventListener("click", () => {
+  D.spend.push({ id: uidOf(), date: $("m_date").value || today(), plat: $("m_plat").value, usd: Number($("m_usd").value) || 0, gain: Number($("m_gain").value) || 0, note: $("m_note").value.trim() });
+  $("m_usd").value = ""; $("m_gain").value = ""; $("m_note").value = ""; save(); paintMoney();
+});
+$("m_table").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mdel]"); if (!b || !confirmDel(b)) return;
+  D.spend = D.spend.filter((s) => s.id !== b.dataset.mdel); save(); paintMoney();
+});
+
+// ---------- launch checklist ----------
+function paintLaunch() {
+  $("launch_list").innerHTML = D.launch.length ? D.launch.map((l, i) => `<label class="check${l.done ? " on" : ""}"><input type="checkbox" data-l="${i}" ${l.done ? "checked" : ""}><span>${esc(l.text)}</span></label>`).join("")
+    : '<p class="small">القائمة فارغة. استورد ملف الخطة أو أضف خطوة.</p>';
+}
+$("launch_list").addEventListener("change", (e) => { const b = e.target.closest("[data-l]"); if (!b) return; D.launch[b.dataset.l].done = b.checked; save(); paintLaunch(); });
+$("l_add").addEventListener("click", () => { const v = $("l_new").value.trim(); if (!v) return; D.launch.push({ text: v, done: false }); $("l_new").value = ""; save(); paintLaunch(); });
+
+// ---------- accounts + backup ----------
+function paintAcc() {
+  $("acc_list").innerHTML = PLATS.map(([k, n, home]) => {
+    const url = D.accounts[k] || "";
+    const safe = /^https:\/\//i.test(url) ? url : home;
+    return `<div class="row" style="margin:8px 0"><a class="mini" style="flex:0 0 130px;text-align:center;text-decoration:none" href="${esc(safe)}" target="_blank" rel="noopener">${n}</a>
+      <input type="url" dir="ltr" data-acc="${k}" value="${esc(url)}" placeholder="https://..."></div>`;
+  }).join("");
+}
+$("acc_list").addEventListener("change", (e) => { const i = e.target.closest("[data-acc]"); if (!i) return; D.accounts[i.dataset.acc] = i.value.trim(); save(); paintAcc(); });
+
+$("imp").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.replace) D = Object.assign(blank(), j.data || {});
+    else {
+      // merge: new posts and steps are added, nothing already here is removed
+      const have = new Set(D.posts.map((p) => p.id));
+      (j.posts || []).forEach((p) => { if (!have.has(p.id)) D.posts.push(p); });
+      const steps = new Set(D.launch.map((l) => l.text));
+      (j.launch || []).forEach((l) => { if (!steps.has(l.text)) D.launch.push(l); });
+      if (j.target && !D.followers.length) D.target = j.target;
+    }
+    save(); paintAll(); $("sync").textContent = "تم الاستيراد.";
+  } catch (err) { $("sync").textContent = "الملف غير صالح."; }
+  e.target.value = "";
+});
+$("exp").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ replace: true, data: D }, null, 1)], { type: "application/json" }));
+  a.download = "crown96-studio-" + today() + ".json"; a.click();
+});
+
+if (me) openStudio();
+</script>
+</body>
+</html>
