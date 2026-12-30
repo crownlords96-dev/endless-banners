@@ -569,15 +569,15 @@ static func _beast(u: Dictionary) -> Node3D:
 		var b := xf * mi.get_aabb()
 		box = b if first else box.merge(b)
 		first = false
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(i)
 			if mat is StandardMaterial3D:
 				var glow: StandardMaterial3D = mat.duplicate()
-				glow.metallic = 0.0
-				glow.roughness = 0.6
+				glow.metallic = 0.25   # cast gold: deep in the shade, bright on the edges
+				glow.roughness = 0.42
+				glow.albedo_color = Color(0.97, 0.87, 0.66)
 				glow.emission_enabled = true
-				glow.emission = Color(0.24, 0.2, 0.14)
+				glow.emission = Color(0.17, 0.13, 0.07)
 				glow.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 				glow.emission_texture = glow.albedo_texture
 				mi.set_surface_override_material(i, glow)
@@ -616,13 +616,16 @@ static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far:
 	t.tween_property(b, "scale", Vector3.ONE, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	t.parallel().tween_property(b, "position", home, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	t.parallel().tween_property(b, "rotation:x", -0.45, rise)
-	# gathers itself
+	t.tween_callback(func(): Sfx.play("roar"))
+	# gathers itself, low and wide, and springs out of it long and thin
 	t.tween_property(b, "rotation:x", 0.12, maxf(0.05, hit - leap - rise - wait)).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
 	t.parallel().tween_property(b, "position", home - Vector3(0, high * 0.25, 0.35), maxf(0.05, hit - leap - rise - wait))
+	t.parallel().tween_property(b, "scale", Vector3(1.07, 0.88, 0.95), maxf(0.05, hit - leap - rise - wait))
+	t.tween_property(b, "scale", Vector3(0.95, 0.98, 1.08), 0.1)
 	var from := home - Vector3(0, high * 0.25, 0.35)
 	var to := Vector3(0, high + 0.25, far - 0.35)
 	var aim := atan2(to.x - from.x, to.z - from.z)
-	t.tween_method(func(x: float) -> void:
+	t.parallel().tween_method(func(x: float) -> void:
 		b.position = from.lerp(to, x) + Vector3(0, 4.0 * 1.9 * x * (1.0 - x), 0)
 		b.rotation = Vector3(lerpf(-0.75, 0.6, x), aim * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
 	# on past him and away
