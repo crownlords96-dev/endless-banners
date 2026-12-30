@@ -94,6 +94,151 @@ const V := {
 			}
 		}
 	},
+	"foe_gang_gamchan": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am seventy. You have no excuse."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Young man, look at the river behind you."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I waited all winter for you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The hill moves!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Mind the old man!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Open the dam!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Still quick enough!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Down, like the rain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "Wake the mountains!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Fall, my star!"
+			}
+		}
+	},
+	"foe_sejong": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I wrote a book about this. You should have read it."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "A king who learns every day is hard to beat."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Come. The lesson is short."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "Read this line!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "Turn the page!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "Thunder, by design!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Straight to the point!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "As I calculated!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "From the top shelf!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rocket carts, light the fuses!"
+			}
+		}
+	},
+	"foe_gorgo": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Come back with your shield. Or do not come back."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I read men faster than letters."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "You talk too long for Sparta."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Short answer!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Stand up straight!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and learn!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold the line!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No second warning!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Sparta answers!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Look closer!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Lion of Laconia, hunt!"
+			}
+		}
+	},
 	"foe_osman": {
 		"chance": 40,
 		"cd": 5,

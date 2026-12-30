@@ -1,0 +1,62 @@
+{
+	"id": "foe_gorgo",
+	"short": "gorgo",
+	"name": "Gorgo",
+	"title": "Queen of the Hidden Message",
+	"civ": "sparta",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a tall, strong, athletic warrior queen (characters/BODY_BUILD.md)",
+	"look": "about 32 years old, light olive skin, a strong proud face, dark eyes, thick black curly hair tied back in one short thick braid that ends at the neck, a SMALL bronze headband crown with one short dark red horse hair crest, face fully open. A bronze chest armor shaped to a strong athletic body with one bold LION HEAD in the middle, a stiff bronze collar with a dark red edge close to the neck, both shoulders and upper arms BARE with one bronze ring around each biceps, long bronze and leather bracers, a wide dark red sash under a bronze belt, a short dark red battle skirt with leather strips and bronze edges that ends ABOVE the knees and is split between the legs, high bronze shin guards, leather sandals.",
+	"weapon": "an ancient Greek KOPIS SWORD: one short strong single-edged steel blade that bends forward and is widest near the tip, a bronze handle shaped like a lion head that covers the fingers, dark red leather on the grip",
+	"shield": "a round Greek hoplite shield, slightly domed, polished bronze field with one bold DARK RED lion head in the middle and a ring of dark red triangles around it, a wide flat bronze rim",
+	"colours": [
+		"#9b1f26",
+		"#c58a3c",
+		"#f0e6d6",
+		"#2b1c1a"
+	],
+	"ultimate": {
+		"name": "Lion of Laconia",
+		"idea": "She hits the shield twice with the sword, a giant lion of red fire jumps over her shoulder and lands on the foe."
+	},
+	"passives": [
+		{
+			"name": "Queen's Reply",
+			"branch": "attack",
+			"kind": "crit"
+		},
+		{
+			"name": "With It or On It",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Under the Wax",
+			"branch": "tactic",
+			"kind": "drain"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}

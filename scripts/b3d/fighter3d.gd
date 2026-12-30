@@ -252,8 +252,9 @@ func weapon_glow(dt: float) -> void:
 		var pal: Array = holder.get_meta("fx_pal", [])
 		var c: Color = holder.get_meta("trail_color", pal[0] if pal.size() > 0 else Color(1.0, 0.72, 0.35))
 		glow_mat.set_shader_parameter("col", c)
-		for mi: MeshInstance3D in (holder.get_meta("attach_weapon") as Node3D).find_children("*", "MeshInstance3D", true, false):
-			mi.material_overlay = glow_mat
+		for hand in ["strike", "strike2"]:   # both swords of a fighter with two
+			for mi: MeshInstance3D in Char3D.striker(holder, hand).find_children("*", "MeshInstance3D", true, false):
+				mi.material_overlay = glow_mat
 	var beat := 1.0 + (0.3 * sin(Time.get_ticks_msec() * 0.011) if glow_k > 0.8 else 0.0)
 	glow_mat.set_shader_parameter("k", glow_k * glow_k * beat)
 
