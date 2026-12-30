@@ -77,7 +77,7 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0],
 			"string": {"a": [0.0033, 0.3438, -0.0966], "b": [0.0048, -0.3511, -0.0896], "hand": "RightHand", "grab": [-0.113, 0.123, -0.252], "from": 0.44, "pull": [0.02, 0.28, -0.02]}}},
 		"anims": {"strike": {"hit": 0.58}}},
-	# Dec 30: four more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
+	# Dec 30: three more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
 	# Their hands are closed by tools/b3d_grip.py and tools/b3d_fit_all.py gives the numbers
 	# under "attach". Effect colours come from each one's own armour and weapon.
 	"robert_bruce": {"id": "robert_bruce", "name": "Robert the Bruce", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/robert_bruce.glb",
@@ -107,13 +107,6 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
 			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
-	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
-	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/kusunoki.glb",
-		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
-		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0217, 0.1931, 0.0201], "rot": [3.5, -70.6, 21.8],
-			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.076, 0.01, 0.212]}}},
-		"anims": {"strike": {"hit": 0.58}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
