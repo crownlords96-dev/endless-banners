@@ -8,12 +8,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.png">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./">CROWN 96<small data-t="tag">WAR OF CIVILIZATIONS</small></a>
   <nav class="links" aria-label="Site">
+    <a href="./"><span class="l-en">Home</span><span class="l-ar" hidden>الرئيسية</span></a>
+    <a href="updates.html"><span class="l-en">Updates</span><span class="l-ar" hidden>التحديثات</span></a>
+    <a href="shop.html"><span class="l-en">Shop</span><span class="l-ar" hidden>المتجر</span></a>
     <a href="account.html" aria-current="page" data-t="nav_account">Account</a>
     <a href="terms.html" data-t="nav_terms">Terms</a>
     <a href="privacy.html" data-t="nav_privacy">Privacy</a>
@@ -47,12 +51,15 @@
   <section class="card" id="home" hidden>
     <h1 data-t="in_title">You are signed in</h1>
     <p class="who" id="who"></p>
+    <p class="small" id="uid_line"><span class="l-en">Account id:</span><span class="l-ar" hidden>رقم الحساب:</span> <code id="uid"></code></p>
     <p class="lead" data-t="in_lead">Use this email and password inside the game:</p>
     <ol class="steps">
       <li data-t="step1">Open Crown 96.</li>
       <li data-t="step2">Choose "Crown 96 account" on the sign-in page, or open Settings, Account.</li>
       <li data-t="step3">Type the same email and password.</li>
     </ol>
+    <a class="btn" id="admin" href="admin.html" hidden>ADMIN</a>
+    <a class="btn plain" href="support.html"><span class="l-en">HELP &amp; SUPPORT</span><span class="l-ar" hidden>المساعدة والدعم</span></a>
     <button class="btn plain" id="out" type="button" data-t="out">SIGN OUT</button>
     <button class="btn danger" id="del" type="button" data-t="del">DELETE ACCOUNT</button>
     <div id="del_box" hidden>
@@ -149,6 +156,8 @@ function paint() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll(".l-en").forEach((el) => { el.hidden = lang !== "en"; });
+  document.querySelectorAll(".l-ar").forEach((el) => { el.hidden = lang !== "ar"; });
   $("lang").textContent = t("lang");
   $("go").textContent = t(mode === "in" ? "go_in" : "go_new");
   $("tab_in").setAttribute("aria-selected", String(mode === "in"));
@@ -160,6 +169,13 @@ function paint() {
   $("forms").hidden = !!me;
   $("home").hidden = !me;
   if (me) $("who").textContent = me.email;
+  if (me) $("uid").textContent = me.uid;
+  if (me && $("admin").hidden && !paint.adm) {
+    // the team's account: show the admin page button (admins/{uid}, readable only by itself)
+    paint.adm = true;
+    store("admins/" + me.uid, "GET", me.token).then((r) => { if (r && r.ok) $("admin").hidden = false; });
+  }
+  if (!me) { $("admin").hidden = true; paint.adm = false; }
 }
 
 function say(id, key, good) {
@@ -191,8 +207,11 @@ function store(path, method, token) {
 }
 
 function enter(data, email) {
-  me = { email, uid: data.localId, token: data.idToken };
+  me = { email, uid: data.localId, token: data.idToken, refresh: data.refreshToken || "", exp: Date.now() + Number(data.expiresIn || 3600) * 1000 };
   sessionStorage.setItem("c96_me", JSON.stringify(me));
+  // came from another page of the site (shop, support): go back there signed in
+  const next = new URLSearchParams(location.search).get("next") || "";
+  if (/^[a-z0-9_-]+\.html$/.test(next)) { location.href = next; return; }
   $("pw").value = ""; $("pw2").value = "";
   paint();
 }
