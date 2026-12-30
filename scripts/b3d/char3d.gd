@@ -111,8 +111,8 @@ const BUILTIN := {
 	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/kusunoki.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
 		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0217, 0.1931, 0.0201], "rot": [3.5, -70.6, 21.8],
-			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.076, 0.01, 0.212]}}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
+			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.17]}}},
 		"anims": {"strike": {"hit": 0.58}}},
 }
 

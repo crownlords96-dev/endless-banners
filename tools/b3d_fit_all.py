@@ -2,7 +2,7 @@
 # Held things stand up along Z, their edge (or a bow's back) looks at -X, a shield's face at -Y.
 # python3 -I tools/b3d_fit_all.py CHAR.glb height=2.3 hold=x,y,z  (HOLD Right; for a bow HOLD Left)
 #   [weapon=W.glb size=1.1 grip=.2] [shield=S.glb ssize=1.0 off=.05]
-#   [bow=B.glb size=1.3 grip=.5 clip=strike at=.56]
+#   [bow=B.glb size=1.3 grip=.5]   (then b3d_archer.py turns the fist upright in the draw)
 # grip = how far up the weapon the fist sits, 0 = its lower end. off = arm to the shield's back.
 import bpy,sys,math
 from mathutils import Vector,Matrix
@@ -42,9 +42,7 @@ if 'shield' in o:
     f=(w-e).normalized(); n=Vector((0,-1,0)); n=(n-f*n.dot(f)).normalized(); u=Vector((0,0,1)); u=(u-n*u.dot(n)).normalized()
     k=float(o['ssize'])/max(d)/H
     out('SHIELD',B,u.cross(n),u,n,e+(w-e)*.6+n*(float(o.get('off',.05))+d.y*k/2))
-if 'bow' in o:
-    hold=rest('LeftHand').inverted()@hold; pose(o.get('clip','strike'),float(o.get('at',.56)))
-    B=now('LeftHand'); at=B@hold; sh=now('RightArm').translation; r=now('RightHand').translation
-    F=Vector((at.x-sh.x,at.y-sh.y,0)).normalized(); Y=Vector((0,0,1)); X=-F; Z=X.cross(Y)
-    q=grip(o['bow'],float(o['size']),float(o['grip'])); out('BOW',B,X,Y,Z,at+X*q.x+Y*q.y+Z*q.z)
-    print('at',at,'shoulder',sh,'hand',r,'head',now('Head').translation,'elbow',now('RightForeArm').translation)
+if 'bow' in o:   # held like a sword: the string towards the wrist, the upper limb on the thumb's side
+    B=rest('LeftHand'); arm=(rest('LeftHand').translation-rest('LeftForeArm').translation)
+    Y=Vector((0,-1,0)); E=(arm-Y*arm.dot(Y)).normalized(); X=-E; Z=X.cross(Y)
+    q=grip(o['bow'],float(o['size']),float(o['grip'])); out('BOW',B,X,Y,Z,hold+X*q.x+Y*q.y+Z*q.z)
