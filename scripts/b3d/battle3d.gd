@@ -193,6 +193,9 @@ func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 var high_t := 0.0
 var high_k := 0.0
 
+# this blow is the beast's: no axe or sword mark on top of its own
+var beast_blow := false
+
 ## The summoned blow comes down on the opponent wherever he stands; a jump at the
 ## right moment lets it pass.
 func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
@@ -220,7 +223,7 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
 	Sfx.play("crowd")
-	if ResourceLoader.exists(String(u.get("model", ""))):
+	if ResourceLoader.exists(String(u.get("model", ""))) and String(u.get("sign", "falcon")) == "falcon":
 		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if victim.airborne():
 		_on_dodge(victim)
@@ -233,7 +236,9 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		slow_t = 0.42
 		Engine.time_scale = 0.16
 		shake = maxf(shake, 0.7)
+	beast_blow = u.has("sign") and u.has("model")
 	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
+	beast_blow = false
 	if victim.alive() and u.has("down"):
 		victim.knock(float(u["down"]))
 		_later(Fighter3D.DOWN_FALL, func():
@@ -1151,7 +1156,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
-		if from.style != "bow":
+		if from.style != "bow" and not beast_blow:
 			# sword blows only, at the height the blade really is when it lands, thrown the
 			# way the blade was moving: small on a light blow, bigger on a heavy one, biggest
 			# (with a second ring) on the blow that ends it
