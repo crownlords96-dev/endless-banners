@@ -1,0 +1,62 @@
+{
+	"id": "foe_liu_che",
+	"short": "liu_che",
+	"name": "Liu Che",
+	"title": "Emperor of the Long Road",
+	"civ": "china",
+	"class": "shooters",
+	"build": "exaggerated heroic proportions, a tall athletic V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 38 years old, light warm skin, a long proud face, straight sharp eyebrows, narrow confident eyes, a thin black moustache and a small pointed black chin beard, black hair in a high topknot inside a SMALL tall gold crown with one gold pin, no hanging beads or strings, face fully open. Light battle armor of small gold plates over black silk on the chest, one round jade plate with a PHOENIX on it in the middle, a stiff black collar with a red edge close to the neck, both upper arms BARE below small black and gold shoulder guards, long black leather archer bracers with gold edges, a wide red sash under a gold belt with a jade buckle, a short black and red battle skirt with gold edges that ends ABOVE the knees and is split between the legs, black trousers, gold shin guards, black boots.",
+	"weapon": "a Han dynasty imperial COMPOSITE BOW without an arrow: strong double curved arms in black lacquer with gold cloud lines, both tips shaped like small gold phoenix heads, a red silk grip, a thin straight bowstring",
+	"arrow": "one long imperial war ARROW: a straight black lacquered shaft with gold bands, a slim three-edged gold arrowhead, three red feathers at the end",
+	"colours": [
+		"#1c1a20",
+		"#e6b23a",
+		"#c22a2f",
+		"#5fae8c"
+	],
+	"ultimate": {
+		"name": "Heavenly Horses",
+		"idea": "He shoots one gold arrow into the sky, it opens like a gate and a herd of golden horses runs down over the foe."
+	},
+	"passives": [
+		{
+			"name": "Beyond the Pass",
+			"branch": "attack",
+			"kind": "crit"
+		},
+		{
+			"name": "Jade Gate",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Silk Road",
+			"branch": "tactic",
+			"kind": "potion"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "yi_seong_gye (bow skeleton)"
+}

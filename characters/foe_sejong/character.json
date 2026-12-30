@@ -1,0 +1,62 @@
+{
+	"id": "foe_sejong",
+	"short": "sejong",
+	"name": "Sejong the Great",
+	"title": "King of Twenty-Eight Letters",
+	"civ": "korea",
+	"class": "spears",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 42 years old, warm light skin, a full round friendly face with a strong jaw, calm wise eyes, a neat thin black moustache and a short pointed black chin beard, black hair in a topknot under a SMALL black silk royal cap with two short round wings at the back, face fully open. Battle armor of bright red lacquer plates with gold edges on the big chest, one round gold plate with a DRAGON on it in the middle, a stiff white armor collar close to the neck, both upper arms BARE below curved red shoulder guards with gold edges, red and gold bracers, a wide jade green sash under a gold belt with jade plates, a short skirt of red plates that ends ABOVE the knees and is split between the legs, white trousers, red shin guards with gold edges, black boots.",
+	"weapon": "a Korean DANGPA TRIDENT SPEAR: a long straight red lacquered shaft with gold rings, a steel head with one long straight middle point and two shorter curved side points, a jade green ring under the head, a small gold cap at the bottom end",
+	"shield": "a round Korean war shield, slightly domed, red lacquer field with one bold GOLD dragon in a circle in the middle and a jade green ring around it, a thick gold rim with round rivets",
+	"colours": [
+		"#c62f2f",
+		"#e8b93e",
+		"#3f9a78",
+		"#f4efe4"
+	],
+	"ultimate": {
+		"name": "Rocket Cart",
+		"idea": "He lifts the three-pointed spear, wooden rocket carts roll up behind him and a hundred fire arrows fly at the foe."
+	},
+	"passives": [
+		{
+			"name": "Six Forts of the North",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Hall of Worthies",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Rain Gauge",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "philip_ii (spear and shield skeleton)"
+}

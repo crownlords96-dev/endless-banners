@@ -16236,6 +16236,66 @@ const T := {
 			"t": "Rider of the Red Hare"
 		}
 	},
+	"foe_selim": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "armored",
+			"n": "Selim I",
+			"role": "hero",
+			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
+			"t": "The Grim Sultan"
+		}
+	},
+	"foe_tariq": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Tariq ibn Ziyad",
+			"role": "hero",
+			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
+			"t": "Opener of the Strait"
+		}
+	},
+	"foe_gang_gamchan": {
+		"_game": {
+			"civ": "korea",
+			"cls": "armored",
+			"n": "Gang Gam-chan",
+			"role": "hero",
+			"story": "A star fell on the night he was born, they say. At seventy he took command, closed a river with cow hides and broke a hundred thousand riders.",
+			"t": "Star over Kuju"
+		}
+	},
+	"foe_sejong": {
+		"_game": {
+			"civ": "korea",
+			"cls": "spears",
+			"n": "Sejong the Great",
+			"role": "hero",
+			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
+			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_gorgo": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Gorgo",
+			"role": "hero",
+			"story": "A blank wax tablet came to Sparta and no one understood it. The queen told them to scrape off the wax. Under it was the warning that Persia was coming.",
+			"t": "Queen of the Hidden Message"
+		}
+	},
+	"foe_liu_che": {
+		"_game": {
+			"civ": "china",
+			"cls": "shooters",
+			"n": "Liu Che",
+			"role": "hero",
+			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
+			"t": "Emperor of the Long Road"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",

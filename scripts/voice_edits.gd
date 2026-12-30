@@ -529,6 +529,296 @@ const V := {
 			}
 		}
 	},
+	"foe_selim": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I crossed a desert for this. Do not waste my time."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My guards are tired. I am not."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "You smile a lot for a man in my way."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground obeys!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Step back!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Feel the guns!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Around me, nothing stands!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Iron from the sky!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "I gave an order!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Grand battery, fire!"
+			}
+		}
+	},
+	"foe_tariq": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The sea is behind me. You are in front. Easy choice."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "We came by night. We stay by day."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "A few men and one good reason. That is enough."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Like the tide!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up from the shore!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn with the sea!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "No way back!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Break the wave!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split the sky!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Forward, always forward!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rise, my mountain!"
+			}
+		}
+	},
+	"foe_gang_gamchan": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am seventy. You have no excuse."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Young man, look at the river behind you."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I waited all winter for you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The hill moves!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Mind the old man!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Open the dam!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Still quick enough!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Down, like the rain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "Wake the mountains!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Fall, my star!"
+			}
+		}
+	},
+	"foe_sejong": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I wrote a book about this. You should have read it."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "A king who learns every day is hard to beat."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Come. The lesson is short."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "Read this line!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "Turn the page!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "Thunder, by design!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Straight to the point!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "As I calculated!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "From the top shelf!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rocket carts, light the fuses!"
+			}
+		}
+	},
+	"foe_gorgo": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Come back with your shield. Or do not come back."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I read men faster than letters."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "You talk too long for Sparta."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Short answer!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Stand up straight!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and learn!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold the line!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No second warning!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Sparta answers!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Look closer!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Lion of Laconia, hunt!"
+			}
+		}
+	},
+	"foe_liu_che": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The road ends where I say it ends."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I sent a man for horses. He came back with the world."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Kneel now. It saves arrows."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "Straight through!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "Count them!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Burn the sky!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Not one more step!"
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "Ride the storm!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "Beyond the horizon!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Heavenly horses, descend!"
+			}
+		}
+	},
 	"foe_osman": {
 		"chance": 40,
 		"cd": 5,

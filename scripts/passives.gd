@@ -59,6 +59,12 @@ const PAS := {
 	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
 	"foe_el_cid": [["Champion's Duel", "crit"], ["Rides After Death", "low_hp_dr"], ["My Lord of Two Banners", "en_hit"]],
 	"foe_lu_bu": [["Matchless Halberd", "low_hp_dmg"], ["Tiger of the Gate", "thorns"], ["One Arrow Peace", "foe_slow"]],
+	"foe_selim": [["Thunder of Chaldiran", "first_hit"], ["Five Days of Sand", "dr"], ["The Grim Order", "foe_slow"]],
+	"foe_tariq": [["Night Crossing", "first_hit"], ["Sea Behind Us", "low_hp_dr"], ["Road to Toledo", "en_hit"]],
+	"foe_gang_gamchan": [["The River Released", "every3"], ["Seventy Winters", "regen"], ["Storm at Their Back", "foe_slow"]],
+	"foe_sejong": [["Six Forts of the North", "vs_guard"], ["Hall of Worthies", "dr"], ["Rain Gauge", "en_hit"]],
+	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],
+	"foe_liu_che": [["Beyond the Pass", "crit"], ["Jade Gate", "first_taken"], ["Silk Road", "potion"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes
