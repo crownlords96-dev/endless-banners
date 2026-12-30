@@ -606,29 +606,52 @@ static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far:
 	b.scale = Vector3.ONE * 0.2
 	var leap := 0.42
 	var rise := 0.36
+	var wind := maxf(0.05, hit - leap - rise - wait)
+	# a beast with bones (tools/b3d_beast_rig.py) moves its own legs, jaws and tail
+	var alive: AnimationPlayer = null
+	for ap: AnimationPlayer in b.find_children("*", "AnimationPlayer", true, false):
+		if ap.has_animation("gather"):
+			alive = ap
+	var act := func(clip: String, secs: float) -> void:
+		if alive:
+			alive.play(clip, 0.0, alive.get_animation(clip).length / secs)
+	act.call("gather", rise + wind)
+	if alive:
+		alive.pause()
 	var t := b.create_tween()
 	t.tween_interval(maxf(0.01, wait))
 	t.tween_callback(func():
 		var p := r.to_global(Vector3(home.x, 0.1, home.z))
 		_grains(into, p, Vector3.UP, dust, 70, 6.5, Vector3(0.05, 0.05, 0), 0.9, 35.0, 9.0, false, 0.8)
 		Bits3D.ring(into, p, gold, 2.4, 0.5)
-		Bits3D.dirt(into, p, 14, 1.3))
+		Bits3D.dirt(into, p, 14, 1.3)
+		if alive:
+			alive.play())
 	t.tween_property(b, "scale", Vector3.ONE, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	t.parallel().tween_property(b, "position", home, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	t.parallel().tween_property(b, "rotation:x", -0.45, rise)
+	if not alive:
+		t.parallel().tween_property(b, "rotation:x", -0.45, rise)
 	t.tween_callback(func(): Sfx.play("roar"))
 	# gathers itself, low and wide, and springs out of it long and thin
-	t.tween_property(b, "rotation:x", 0.12, maxf(0.05, hit - leap - rise - wait)).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
-	t.parallel().tween_property(b, "position", home - Vector3(0, high * 0.25, 0.35), maxf(0.05, hit - leap - rise - wait))
-	t.parallel().tween_property(b, "scale", Vector3(1.07, 0.88, 0.95), maxf(0.05, hit - leap - rise - wait))
-	t.tween_property(b, "scale", Vector3(0.95, 0.98, 1.08), 0.1)
-	var from := home - Vector3(0, high * 0.25, 0.35)
+	var from := home
+	if alive:
+		t.tween_interval(wind)
+		t.tween_callback(act.bind("leap", leap))
+		t.tween_interval(0.01)
+	else:
+		from = home - Vector3(0, high * 0.25, 0.35)
+		t.tween_property(b, "rotation:x", 0.12, wind).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+		t.parallel().tween_property(b, "position", from, wind)
+		t.parallel().tween_property(b, "scale", Vector3(1.07, 0.88, 0.95), wind)
+		t.tween_property(b, "scale", Vector3(0.95, 0.98, 1.08), 0.1)
 	var to := Vector3(0, high + 0.25, far - 0.35)
+	var tip := Vector2(-0.6, 0.42) if alive else Vector2(-0.75, 0.6)
 	var aim := atan2(to.x - from.x, to.z - from.z)
 	t.parallel().tween_method(func(x: float) -> void:
 		b.position = from.lerp(to, x) + Vector3(0, 4.0 * 1.9 * x * (1.0 - x), 0)
-		b.rotation = Vector3(lerpf(-0.75, 0.6, x), aim * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
+		b.rotation = Vector3(lerpf(tip.x, tip.y, x), aim * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
 	# on past him and away
+	t.tween_callback(act.bind("bound", 0.42))
 	var past := to + Vector3(sin(aim), 0, cos(aim)) * 3.0 - Vector3(0, 0.1, 0)
 	t.tween_property(b, "position", past, 0.4).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(b, "rotation:x", 0.0, 0.2)
