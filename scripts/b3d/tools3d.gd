@@ -22,6 +22,10 @@ func _ready() -> void:
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if opt.has("ult"):
+			bt.ult_as[opt.get("hero", "saladin")] = opt["ult"]
+		if opt.has("foeult"):
+			bt.ult_as[opt.get("foe", "attila")] = opt["foeult"]
 		if opt.has("dash"):
 			bt.dash_lvl = int(opt["dash"])
 		if "bosstest" in args:

@@ -73,6 +73,9 @@ var hop_y := 0.0              # a code-made jump: how high it has him now
 var jump_all := 0.0            # ...and how long its move is
 var on_dodge := Callable()     # (who): a blow passed under his jump
 var aegis := 0.0               # seconds the giant shield still stands before her (Aegis3D)
+var slow := 1.0                # how fast time runs for him (Sejong's sundial): see pace()
+var fury := 1.0                # his blows are this much harder for a while (Tariq's ring of ships)
+var fort := false              # ...or the castle round him (Fort3D): it stops everything, from every side
 var on_aegis := Callable()     # (attacker, victim): a blow met it
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
@@ -108,10 +111,10 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	if s == "":
 		return
 	if cur == nm:
-		anim.speed_scale = speed * Char3D.speed_of(holder, s)
+		anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 		return
 	cur = nm
-	anim.speed_scale = speed * Char3D.speed_of(holder, s)
+	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 	anim.play(s, blend)
 
 var hold := false   # online opponent: his life comes from his own phone
@@ -134,6 +137,8 @@ func alive() -> bool:
 ## Does the giant shield stop what comes from `from`? It covers the front only, and swings
 ## aside while she strikes.
 func aegis_stops(from: Fighter3D) -> bool:
+	if fort or (from != null and from.fort):
+		return true      # nobody strikes through a wall, he neither
 	if aegis <= 0.0 or from == null or state == "attack" or downed():
 		return false
 	var to := from.holder.position - holder.position
@@ -156,6 +161,9 @@ func reset(at: Vector3, face: float) -> void:
 	guard = false
 	steady = 0.0
 	aegis = 0.0
+	fort = false
+	slow = 1.0
+	fury = 1.0
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -317,7 +325,7 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		play("guard" if guard else "idle")
 		return
 	var k := 0.45 if guard else 1.0
-	holder.position += dir * speed * k * dt
+	holder.position += dir * speed * k * slow * dt
 	if turn:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
@@ -334,7 +342,14 @@ func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	if d.length() > 0.05:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(d.x, d.z), minf(1.0, dt * rate))
 
+## Time runs at `k` for him: his steps, his moves and what he waits for.
+func pace(k: float) -> void:
+	if anim != null and slow > 0.0:
+		anim.speed_scale *= k / slow
+	slow = k
+
 func tick(dt: float) -> void:
+	dt *= slow
 	_events()
 	# a clip with a "hold" point (the guard) stops there until another move starts
 	var hs := slot(cur)
@@ -406,9 +421,19 @@ func _land() -> void:
 		return
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
+## Poison: it takes life without a blow, he keeps his feet.
+func sap(dmg: float, from: Fighter3D) -> void:
+	if not alive() or state == "cast" or fort:
+		return
+	dmg *= from.power * from.fury if from != null else 1.0
+	if hp - dmg <= 0.0 and not hold:
+		take(dmg + 1.0, from)     # it ends him: he falls as from any other blow
+		return
+	hp = maxf(1.0, hp - dmg)
+
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if from != null:
-		dmg *= from.power
+		dmg *= from.power * from.fury
 	if not alive() or state == "cast" or downed():
 		return   # nothing touches him while his ultimate rises, or while he lies on the ground
 	if aegis_stops(from):
@@ -552,7 +577,7 @@ func knock(sec: float) -> void:
 	steady = busy + 0.8
 	cur = ""
 	var n := anim.get_animation(s).length
-	anim.speed_scale = 1.0
+	anim.speed_scale = slow
 	anim.play(s, 0.08, (DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_FALL)
 	anim.seek(DOWN_CUT[0] * n, true)
 
