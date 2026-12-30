@@ -485,7 +485,8 @@ static func _tide(into: Node3D, feet: Vector3, dir: Vector3, pal: Array, big: fl
 
 ## A summon built here (battle3d.ULTS "sign"), some with a beast's model in the lead.
 ## `far` the way to the opponent; u["hit"] seconds until the blow must land on him.
-static func ult(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, pal: Array) -> void:
+## `prey` = the opponent: a beast leaps at where he IS, not at where he stood when it was called.
+static func ult(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, pal: Array, prey: Node3D = null) -> void:
 	if into == null or pal.size() != 3:
 		return
 	var hit := float(u["hit"])
@@ -497,8 +498,8 @@ static func ult(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: flo
 			if String(u["sign"]) == "panther":
 				_fire_rain(into, at + fwd * far, hit - 0.5)
 				wait = 0.45
-			_pounce(into, u, at, fwd, far, hit, wait, pal)
-		"falcon": _swoop(into, u, at, fwd, far, hit, pal)
+			_pounce(into, u, at, fwd, far, hit, wait, pal, prey)
+		"falcon": _swoop(into, u, at, fwd, far, hit, pal, prey)
 
 static func ult_hit(into: Node3D, kind: String, at: Vector3, away: Vector3, pal: Array) -> void:
 	if into == null or pal.size() != 3:
@@ -787,7 +788,7 @@ static func _claw() -> ArrayMesh:
 
 ## A beast of the land: it bursts out of the sand beside its master, crouches, leaps in a
 ## high arc onto the opponent with the blow and bounds on, fading into gold dust.
-static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, wait: float, pal: Array) -> void:
+static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, wait: float, pal: Array, prey: Node3D = null) -> void:
 	var gold: Color = (pal[2] if String(u["sign"]) == "lion" else pal[0])
 	var dust := [gold.lerp(Color.WHITE, 0.45), gold, gold.darkened(0.2)]
 	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.2)
@@ -851,24 +852,35 @@ static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far:
 		t.parallel().tween_property(b, "position", from, wind)
 		t.parallel().tween_property(b, "scale", Vector3(1.07, 0.88, 0.95), wind)
 		t.tween_property(b, "scale", Vector3(0.95, 0.98, 1.08), 0.1)
-	var to := Vector3(0, high + 0.25, far - 0.35)
+	# [where it lands, the way it flies]: follows him to the end of the leap
+	var goal := [Vector3(0, high + 0.25, far - 0.35), 0.0]
 	var tip := Vector2(-0.6, 0.42) if alive else Vector2(-0.75, 0.6)
-	var aim := atan2(to.x - from.x, to.z - from.z)
 	t.parallel().tween_method(func(x: float) -> void:
-		b.position = from.lerp(to, x) + Vector3(0, 4.0 * 1.9 * x * (1.0 - x), 0)
-		b.rotation = Vector3(lerpf(tip.x, tip.y, x), aim * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
+		var p := _prey_at(r, prey, far)
+		var way := Vector3(p.x - from.x, 0, p.z - from.z)
+		goal[1] = atan2(way.x, way.z)
+		goal[0] = p - way.normalized() * 0.35 + Vector3(0, high + 0.25, 0)
+		b.position = from.lerp(goal[0], x) + Vector3(0, 4.0 * 1.9 * x * (1.0 - x), 0)
+		b.rotation = Vector3(lerpf(tip.x, tip.y, x), float(goal[1]) * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
 	# on past him and away
 	t.tween_callback(act.bind("bound", 0.42))
-	t.tween_callback(paws.bind(Vector3(0, 0, far - 0.35), 1.5, true, false))
-	var past := to + Vector3(sin(aim), 0, cos(aim)) * 3.0 - Vector3(0, 0.1, 0)
-	t.tween_property(b, "position", past, 0.4).set_ease(Tween.EASE_OUT)
+	t.tween_callback(func(): paws.call(goal[0], 1.5, true, false))
+	var past := func() -> Vector3: return goal[0] + Vector3(sin(goal[1]), 0, cos(goal[1])) * 3.0 - Vector3(0, 0.1, 0)
+	t.tween_method(func(x: float) -> void: b.position = (goal[0] as Vector3).lerp(past.call(), x), 0.0, 1.0, 0.4).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(b, "rotation:x", 0.0, 0.2)
 	t.parallel().tween_property(b, "scale", Vector3.ONE * 0.02, 0.28).set_delay(0.16).set_ease(Tween.EASE_IN)
-	t.tween_callback(func(): _grains(into, r.to_global(past), Vector3.UP, dust, 60, 5.0, Vector3(0.05, 0.05, 0), 0.8, 80.0, 6.0, false, 0.7))
+	t.tween_callback(func(): _grains(into, r.to_global(past.call()), Vector3.UP, dust, 60, 5.0, Vector3(0.05, 0.05, 0), 0.8, 80.0, 6.0, false, 0.7))
+
+## Where the prey stands now, on the ground, as seen from `r` (without one: `far` ahead).
+static func _prey_at(r: Node3D, prey: Node3D, far: float) -> Vector3:
+	if not is_instance_valid(prey) or not prey.is_inside_tree():
+		return Vector3(0, 0, far)
+	var p := r.to_local(prey.global_position)
+	return Vector3(p.x, 0, p.z)
 
 ## A beast of the air: it climbs out of its master with a sun behind it, hangs over him,
 ## folds and dives down the line of the fight.
-static func _swoop(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
+static func _swoop(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array, prey: Node3D = null) -> void:
 	var gold: Color = pal[2]
 	var dust := [gold.lerp(Color.WHITE, 0.45), gold, gold.darkened(0.2)]
 	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.1)
@@ -898,12 +910,21 @@ static func _swoop(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: 
 	# the head goes down, the wings shut and it falls; at the last moment it throws them open
 	# and the talons come forward
 	t.tween_callback(act.bind("dive", dive))
-	t.tween_property(b, "position", Vector3(0, 1.75, far - 0.35), dive).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	var top := hang + Vector3(0, 0.55, -0.35)
+	var goal := [Vector3(0, 1.75, far - 0.35), 0.0]     # follows him to the end of the dive
+	t.tween_method(func(x: float) -> void:
+		var p := _prey_at(r, prey, far)
+		var way := Vector3(p.x - top.x, 0, p.z - top.z)
+		goal[1] = atan2(way.x, way.z)
+		goal[0] = p - way.normalized() * 0.35 + Vector3(0, 1.75, 0)
+		b.position = top.lerp(goal[0], x)
+		b.rotation.y = float(goal[1]) * minf(1.0, x * 3.0), 0.0, 1.0, dive).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	t.parallel().tween_property(b, "rotation:x", 1.75, dive * 0.42).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(b, "rotation:x", -0.12, dive * 0.34).set_delay(dive * 0.66)
 	# and away over him
 	t.tween_callback(act.bind("leave", 0.44))
-	t.tween_property(b, "position", Vector3(0, 5.6, far + 4.2), 0.5).set_ease(Tween.EASE_IN_OUT)
+	t.tween_method(func(x: float) -> void:
+		b.position = (goal[0] as Vector3) + Vector3(sin(goal[1]) * 4.5, 3.85, cos(goal[1]) * 4.5) * x, 0.0, 1.0, 0.5).set_ease(Tween.EASE_IN_OUT)
 	t.parallel().tween_property(b, "rotation:x", 0.55, 0.3)
 	t.parallel().tween_property(b, "scale", Vector3.ONE * 0.02, 0.3).set_delay(0.2).set_ease(Tween.EASE_IN)
 	_grains(into, at + Vector3(0, 0.2, 0), Vector3.UP, dust, 60, 7.0, Vector3(0.05, 0.05, 0), 0.9, 30.0, 8.0, false, 0.7)
