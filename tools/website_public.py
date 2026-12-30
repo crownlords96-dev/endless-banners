@@ -29,7 +29,8 @@ def head(title, title_ar, desc, page):
 <meta property="og:description" content="%(d)s">
 <meta property="og:image" content="img/title.jpg">
 <meta name="theme-color" content="#17100b">
-<link rel="icon" href="favicon.png">
+<link rel="icon" href="favicon.png?v=2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@700&family=Noto+Kufi+Arabic:wght@500;700&display=swap" rel="stylesheet">
@@ -206,7 +207,7 @@ def main():
 
 SHOP_BODY = '''<main class="wide">
 <section class="shop-top">
-  <div class="shop-game"><img src="img/icon192.png" alt="" width="72" height="72">
+  <div class="shop-game"><img src="img/icon192.png?v=2" alt="" width="72" height="72">
     <div><h1>Crown 96</h1><span class="chip">GLOBAL</span><span class="chip off">%s</span></div></div>
   <div class="signbar" id="signbar">
     <span id="sign_out_txt">%s</span>
