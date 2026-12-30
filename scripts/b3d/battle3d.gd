@@ -54,7 +54,7 @@ var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
 ## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
-## rage is full). By 3D character id: "n" its name (no banner in battle: Yahya), "summon" / "shield" Fx3D
+## rage is full). By 3D character id: "n" its name (small gold letters at the top as it begins: Yahya, Dec 30), "summon" / "shield" Fx3D
 ## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
 ## "model" a real 3D summon (GLB facing +x, wings across z; it replaces the flat "summon" sheet) with
 ## "span" its wing span in metres, "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
@@ -62,6 +62,23 @@ const ULTS := {
 	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon",
 		"model": "res://assets/3d/fx/saladin_ult_eagle.glb", "span": 4.6, "shield": "saladin_ult_shield", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	# "sign" a summon built in code (Sign3D.ult) in place of a sheet or a model
+	"eulji_mundeok": {"n": "Flood of the Salsu", "sign": "flood", "voice": "ult",
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	# "down" s: the opponent is thrown on his back; "slow": the blow runs in slow motion.
+	# with a "model" as well, the sign is played by that beast: "span" its length (or wing
+	# span) in metres, "yaw" the turn that makes the model look along +z. No model, no ultimate.
+	"robert_bruce": {"n": "Lion of Bannockburn", "sign": "lion", "voice": "ult",
+		"model": "res://assets/3d/fx/bruce_ult_lion.glb", "span": 4.4, "yaw": 0.0, "down": 1.75, "slow": true,
+		"eyes": [Vector3(-0.155, 0.2, 0.735), Vector3(-0.005, 0.205, 0.745)], "mouth": Vector3(-0.09, 0.03, 0.88),
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	"thutmose_iii": {"n": "Fall of Megiddo", "sign": "falcon", "voice": "ult",
+		"model": "res://assets/3d/fx/thutmose_ult_falcon.glb", "span": 5.4, "yaw": 0.0, "slow": true,
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	"baybars": {"n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
+		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "slow": true,
+		"eyes": [Vector3(-0.035, 0.195, 0.83), Vector3(0.12, 0.195, 0.83)], "mouth": Vector3(0.05, 0.0, 0.88),
+		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
@@ -69,7 +86,12 @@ var win_k := 0.0   # the winner celebrates: the camera centres on him
 var ult_count := 0     # ultimates cast so far (dev checks)
 
 static func has_ult(id: String) -> bool:
-	return ULTS.has(id) and Fx3D.has(String(ULTS[id]["summon"]))
+	if not ULTS.has(id):
+		return false
+	var u: Dictionary = ULTS[id]
+	if u.has("sign"):
+		return not u.has("model") or ResourceLoader.exists(String(u["model"]))
+	return Fx3D.has(String(u["summon"]))
 
 func _ult_check() -> void:
 	if over != "" or ult_t > 0.6:
@@ -87,11 +109,36 @@ func _ult_check() -> void:
 				Online.team_act(int(t_slot.get(f, t_me)), "ult")
 			return
 
+const ULT_NAME := 1.9
+var ult_name := ""        # drawn by the hud while ult_name_t runs
+var ult_name_t := 0.0
+var ult_won: Fighter3D = null   # his ultimate ended the fight: the beast comes back to him
+
+## The fight ended under the beast: it steps out of the sand at its master's side while he
+## celebrates, and roars.
+func _ult_triumph() -> void:
+	if ult_won == null or not ult_won.cheer:
+		return
+	var f := ult_won
+	ult_won = null
+	var u: Dictionary = ULTS[f.id]
+	if not u.has("sign") or not u.has("model"):
+		return
+	var at := f.holder.global_position
+	var fwd := f.forward()
+	var left := Vector3(fwd.z, 0, -fwd.x)
+	# on the side away from the wall
+	var side := 1.0 if (at + left).length() < (at - left).length() else -1.0
+	Sign3D.triumph(world, u, at, fwd, left * side, f.holder.get_meta("fx_pal", []))
+
 func _ult_cast(f: Fighter3D) -> void:
 	var u: Dictionary = ULTS[f.id]
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
+	ult_name = String(u["n"]).to_upper()
+	ult_name_t = ULT_NAME
+	ult_won = null
 	ult_t = float(u["t"]) + 0.5
 	var to := victim.holder.global_position - f.holder.global_position
 	to.y = 0
@@ -101,8 +148,11 @@ func _ult_cast(f: Fighter3D) -> void:
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
 	if f == hero:
+		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
-	if ResourceLoader.exists(String(u.get("model", ""))):
+	if u.has("sign"):
+		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []))
+	elif ResourceLoader.exists(String(u.get("model", ""))):
 		_ult_model(f, u, to)
 	else:
 		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
@@ -111,10 +161,10 @@ func _ult_cast(f: Fighter3D) -> void:
 			var fly := bird.create_tween()
 			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
 			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Bits3D.rise(world, at, Color(1.0, 0.8, 0.3), 34, 1.3)
+	Bits3D.rise(world, at, Color(0.55, 0.8, 1.0) if String(u.get("sign", "")) == "flood" else Color(1.0, 0.8, 0.3), 34, 1.3)
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
-		if f.alive() and Fx3D.has(String(u["shield"])):
+		if f.alive() and Fx3D.has(String(u.get("shield", ""))):
 			Sfx.play("ult_shield")
 			Fx3D.play(world, String(u["shield"]), f.holder.global_position + Vector3(0, 0.03, 0), f.forward()))
 
@@ -164,6 +214,14 @@ func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 	tw.chain().tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.22)
 	tw.chain().tween_callback(pivot.queue_free)
 
+# his own beast is out: the camera keeps its place behind him and only rises, so that his
+# back does not hide the blow and the fall
+var high_t := 0.0
+var high_k := 0.0
+
+# this blow is the beast's: no axe or sword mark on top of its own
+var beast_blow := false
+
 ## The summoned blow comes down on the opponent wherever he stands; a jump at the
 ## right moment lets it pass.
 func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
@@ -172,14 +230,26 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		return
 	var at := victim.holder.global_position
 	Sfx.play("ult_boom")
-	Sfx.play("thunder")
-	Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
-	Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
-	Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
+	if u.has("sign"):
+		Sfx.play({"flood": "water", "lion": "quake", "falcon": "wind", "panther": "fire"}.get(String(u["sign"]), "power"))
+		var away := at - f.holder.global_position
+		away.y = 0
+		away = away.normalized() if away.length() > 0.1 else f.forward()
+		Sign3D.ult_hit(world, String(u["sign"]), at, away, f.holder.get_meta("fx_pal", []))
+		if not (net or tnet) or victim == hero:
+			# the water carries him off; a beast throws him less far
+			push[victim] = {"v": away * (7.0 if String(u["sign"]) == "flood" else 5.0), "t": 0.4}
+			if u.has("down"):
+				push[victim] = {"v": away * 2.6, "t": 0.35}
+	else:
+		Sfx.play("thunder")
+		Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
+		Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
+		Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
 	Sfx.play("crowd")
-	if ResourceLoader.exists(String(u.get("model", ""))):
+	if not u.has("sign") and ResourceLoader.exists(String(u.get("model", ""))):
 		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if victim.airborne():
 		_on_dodge(victim)
@@ -187,8 +257,23 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	if victim.state == "cast":
 		return
 	victim.guard = false   # no shield stops it
+	if u.has("slow") and not (net or tnet):
+		# the teeth close: time drags for a moment (two phones must keep the same clock)
+		slow_t = 0.42
+		Engine.time_scale = 0.16
+		shake = maxf(shake, 0.7)
+	beast_blow = u.has("sign") and u.has("model")
 	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
-	if victim.alive():
+	beast_blow = false
+	if not victim.alive():
+		ult_won = f
+	if victim.alive() and u.has("down"):
+		victim.knock(float(u["down"]))
+		_later(Fighter3D.DOWN_FALL, func():
+			var body := _body_at(victim)
+			Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 14, 1.0)
+			Sfx.play("fall"))
+	elif victim.alive():
 		victim.stun(float(u["stun"]))
 		Fx3D.play(world, "stun", at + Vector3(0, 0.04, 0), victim.forward())
 
@@ -1061,7 +1146,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
@@ -1083,7 +1168,11 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a flat star on the guard, in the defender's own colour; an attacker with a
 			# palette of his own paints it himself
 			var who := from if from.holder.has_meta("fx_pal") else victim
-			Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
+			var g_sign := Sign3D.kind_of(who)
+			if g_sign != "":
+				Sign3D.play(world, g_sign, g_at, feet, g_out, _blade_way(from), who.holder.get_meta("fx_pal", []), 0.8 if dmg >= 20.0 else 0.6, true)
+			else:
+				Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
@@ -1095,7 +1184,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
-		if from.style != "bow":
+		if from.style != "bow" and not beast_blow:
 			# sword blows only, at the height the blade really is when it lands, thrown the
 			# way the blade was moving: small on a light blow, bigger on a heavy one, biggest
 			# (with a second ring) on the blow that ends it
@@ -1105,13 +1194,20 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var sweep := _blade_way(from)
 			var kind := _weapon_kind(from)
 			var pal: Array = from.holder.get_meta("fx_pal", [])
-			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
+			var sig := Sign3D.kind_of(from)
+			if sig != "":
+				# his own shape in place of the shared star
+				Sign3D.play(world, sig, at, feet, dir, sweep, pal, 1.45 if kill else (1.0 if big else 0.7))
+			else:
+				Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
 			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75), pal)
 			if kill and from.blunt():
 				Sfx.play("hit_mace_heavy")
+			elif kill and from.axe():
+				Sfx.play("hit_axe_heavy")
 			elif (big or kill) and not from.blunt():
 				Sfx.play("hit_star")
 			# the fight holds its breath for a moment on a heavy blow
@@ -1123,8 +1219,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
 		if big and from.style != "bow":
 			# a heavy blow shakes the ground under him and leaves him seeing stars
-			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
-			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			if Sign3D.kind_of(from) != "tide":   # his wave has a ring of water of its own
+				Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
+			if Sign3D.kind_of(from) == "":
+				Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
 			Sfx.play("crowd")
@@ -1327,7 +1425,7 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 		hero_flip = fl
 	Sfx.play("jump_ring")
 	if f.style != "bow":
-		Sfx.play("swing_mace" if f.blunt() else "flip_blade")
+		Sfx.play("swing_mace" if f.blunt() else "swing_axe" if f.axe() else "flip_blade")
 
 const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
 const FLIP_DMG := 22.0     # a heavy blow's worth
@@ -1755,6 +1853,11 @@ func _process(dt: float) -> void:
 	_ticks(dt)
 	_ult_check()
 	ult_t = maxf(0.0, ult_t - dt)
+	ult_name_t = maxf(0.0, ult_name_t - dt)
+	_ult_triumph()
+	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
+		if has_ult(f.id):
+			f.weapon_glow(dt)
 	if hero.alive() and net_auto:
 		hero.walk(_net_auto(dt), dt, SPEED, true, false)
 	elif hero.alive():
@@ -1978,7 +2081,11 @@ func _place_cam(k: float) -> void:
 		back = 0.42
 	cast_k = move_toward(cast_k, back, get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
-	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
+	high_t = maxf(0.0, high_t - get_process_delta_time())
+	high_k = move_toward(high_k, 1.0 if high_t > 0.0 and over != "lose" else 0.0, get_process_delta_time() * 1.6)
+	var hk := smoothstep(0.0, 1.0, high_k)
+	ck = maxf(ck, hk)
+	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck + 2.0 * hk, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
@@ -2449,10 +2556,15 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
-	hero.rage = Fighter3D.MAX_RAGE * 0.6
-	await get_tree().create_timer(0.6).timeout
+	hero.rage = Fighter3D.MAX_RAGE * 0.9
+	await get_tree().create_timer(0.9).timeout
 	await _snap("ult_bar", save)
 	var hp0 := foe.hp
+	if view == "kill":
+		hp0 = 20.0     # the ultimate ends it: the beast comes back for the celebration
+		foe.hp = hp0
+		linked = true     # as in the real game: no words over the celebration
+		fin_sent = true
 	hero.rage = Fighter3D.MAX_RAGE
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout
@@ -3031,6 +3143,10 @@ func demo_starhit() -> void:
 	foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
 	dev_cam = Vector3(4.6, 1.7, -1.2)
 	dev_look = Vector3(0, 1.15, -1.2)
+	if "quarter" in OS.get_cmdline_user_args():
+		# over the shoulder, as in a fight, but far enough aside to see the blow
+		dev_cam = Vector3(2.7, 2.1, 1.9)
+		dev_look = Vector3(0, 1.0, -1.3)
 	for slow in [1.0]:
 		Engine.time_scale = slow
 		for mv in ["strike", "block1", "heavy", "block", "kill"]:
