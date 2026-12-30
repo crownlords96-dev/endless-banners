@@ -54,7 +54,7 @@ var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
 ## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
-## rage is full). By 3D character id: "n" its name (no banner in battle: Yahya), "summon" / "shield" Fx3D
+## rage is full). By 3D character id: "n" its name (small gold letters at the top as it begins: Yahya, Dec 30), "summon" / "shield" Fx3D
 ## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
 ## "model" a real 3D summon (GLB facing +x, wings across z; it replaces the flat "summon" sheet) with
 ## "span" its wing span in metres, "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
@@ -77,6 +77,7 @@ const ULTS := {
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 	"baybars": {"n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
 		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "slow": true,
+		"eyes": [Vector3(-0.035, 0.195, 0.83), Vector3(0.12, 0.195, 0.83)], "mouth": Vector3(0.05, 0.0, 0.88),
 		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
@@ -108,11 +109,36 @@ func _ult_check() -> void:
 				Online.team_act(int(t_slot.get(f, t_me)), "ult")
 			return
 
+const ULT_NAME := 1.9
+var ult_name := ""        # drawn by the hud while ult_name_t runs
+var ult_name_t := 0.0
+var ult_won: Fighter3D = null   # his ultimate ended the fight: the beast comes back to him
+
+## The fight ended under the beast: it steps out of the sand at its master's side while he
+## celebrates, and roars.
+func _ult_triumph() -> void:
+	if ult_won == null or not ult_won.cheer:
+		return
+	var f := ult_won
+	ult_won = null
+	var u: Dictionary = ULTS[f.id]
+	if not u.has("sign") or not u.has("model"):
+		return
+	var at := f.holder.global_position
+	var fwd := f.forward()
+	var left := Vector3(fwd.z, 0, -fwd.x)
+	# on the side away from the wall
+	var side := 1.0 if (at + left).length() < (at - left).length() else -1.0
+	Sign3D.triumph(world, u, at, fwd, left * side, f.holder.get_meta("fx_pal", []))
+
 func _ult_cast(f: Fighter3D) -> void:
 	var u: Dictionary = ULTS[f.id]
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
+	ult_name = String(u["n"]).to_upper()
+	ult_name_t = ULT_NAME
+	ult_won = null
 	ult_t = float(u["t"]) + 0.5
 	var to := victim.holder.global_position - f.holder.global_position
 	to.y = 0
@@ -223,7 +249,7 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
 	Sfx.play("crowd")
-	if ResourceLoader.exists(String(u.get("model", ""))) and String(u.get("sign", "falcon")) == "falcon":
+	if not u.has("sign") and ResourceLoader.exists(String(u.get("model", ""))):
 		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if victim.airborne():
 		_on_dodge(victim)
@@ -239,6 +265,8 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	beast_blow = u.has("sign") and u.has("model")
 	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
 	beast_blow = false
+	if not victim.alive():
+		ult_won = f
 	if victim.alive() and u.has("down"):
 		victim.knock(float(u["down"]))
 		_later(Fighter3D.DOWN_FALL, func():
@@ -1118,7 +1146,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
@@ -1178,6 +1206,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75), pal)
 			if kill and from.blunt():
 				Sfx.play("hit_mace_heavy")
+			elif kill and from.axe():
+				Sfx.play("hit_axe_heavy")
 			elif (big or kill) and not from.blunt():
 				Sfx.play("hit_star")
 			# the fight holds its breath for a moment on a heavy blow
@@ -1395,7 +1425,7 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 		hero_flip = fl
 	Sfx.play("jump_ring")
 	if f.style != "bow":
-		Sfx.play("swing_mace" if f.blunt() else "flip_blade")
+		Sfx.play("swing_mace" if f.blunt() else "swing_axe" if f.axe() else "flip_blade")
 
 const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
 const FLIP_DMG := 22.0     # a heavy blow's worth
@@ -1823,6 +1853,11 @@ func _process(dt: float) -> void:
 	_ticks(dt)
 	_ult_check()
 	ult_t = maxf(0.0, ult_t - dt)
+	ult_name_t = maxf(0.0, ult_name_t - dt)
+	_ult_triumph()
+	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
+		if has_ult(f.id):
+			f.weapon_glow(dt)
 	if hero.alive() and net_auto:
 		hero.walk(_net_auto(dt), dt, SPEED, true, false)
 	elif hero.alive():
@@ -2521,10 +2556,15 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
-	hero.rage = Fighter3D.MAX_RAGE * 0.6
-	await get_tree().create_timer(0.6).timeout
+	hero.rage = Fighter3D.MAX_RAGE * 0.9
+	await get_tree().create_timer(0.9).timeout
 	await _snap("ult_bar", save)
 	var hp0 := foe.hp
+	if view == "kill":
+		hp0 = 20.0     # the ultimate ends it: the beast comes back for the celebration
+		foe.hp = hp0
+		linked = true     # as in the real game: no words over the celebration
+		fin_sent = true
 	hero.rage = Fighter3D.MAX_RAGE
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout

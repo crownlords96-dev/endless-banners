@@ -110,7 +110,9 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
 	# iron when a shield or a sword stops it (Yahya)
-	"swing_mace", "hit_mace", "hit_mace_heavy", "block_mace"]
+	"swing_mace", "hit_mace", "hit_mace_heavy", "block_mace",
+	# an axe: its cut and its weight (Bruce), mixed from the sword's and the mace's own files
+	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe"]
 const BANK_VARS := 3
 const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
