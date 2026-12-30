@@ -1,0 +1,61 @@
+{
+	"id": "foe_wallace",
+	"short": "wallace",
+	"name": "William Wallace",
+	"title": "Guardian of Scotland",
+	"civ": "scotland",
+	"class": "armored",
+	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
+	"look": "about 30 years old, very tall, fair wind-burned skin, bright blue-green eyes, thick red-brown eyebrows, a full short red-brown beard, long red-brown hair to the neck with two thin braids at the temples, no helmet, no face paint, face fully open. Armor: a dark brown leather breastplate with steel plates and rivets on the huge chest and one steel thistle flower on it, a green and dark blue checked cloth band across the chest close to the body, a stiff brown leather armor collar close to the neck, both upper arms BARE below wide leather shoulder guards with steel edges, leather and steel bracers, a very wide brown belt with a round steel buckle, a short green and dark blue checked kilt with leather strips that ends ABOVE the knees and is split between the legs, leather shin guards with steel plates, brown boots.",
+	"weapon": "ONE single medieval SCOTTISH ONE-HANDED SWORD: a wide straight double-edged steel blade, a steel cross guard whose two arms slope up toward the blade and end in small four-leaf shapes, a grip wrapped in green leather, and a flat round steel pommel with a thistle on it (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#3c7a4a",
+		"#c3cad2",
+		"#2b3c66",
+		"#8a4f2c"
+	],
+	"ultimate": {
+		"name": "Bridge of Stirling",
+		"idea": "He blows a horn and strikes with both swords, giant thistles of green light break out of the ground, lift the foe and close over him."
+	},
+	"passives": [
+		{
+			"name": "Stirling Bridge",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Thistle Skin",
+			"branch": "defense",
+			"kind": "thorns"
+		},
+		{
+			"name": "Horn of the Hills",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

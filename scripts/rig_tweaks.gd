@@ -16296,6 +16296,96 @@ const T := {
 			"t": "Emperor of the Long Road"
 		}
 	},
+	"foe_musashi": {
+		"_game": {
+			"civ": "japan",
+			"cls": "infantry",
+			"n": "Miyamoto Musashi",
+			"role": "hero",
+			"story": "He fought more than sixty duels and lost none. Then he put down his swords, went into a cave and wrote what they had taught him.",
+			"t": "Two Heavens"
+		}
+	},
+	"foe_hwang_jin": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Hwang Jin",
+			"role": "hero",
+			"story": "He travelled to Japan with the king's envoys and saw the war before it came. At home he trained every day, and at Jinju he stood on the wall to the end.",
+			"t": "Shield of Jinju"
+		}
+	},
+	"foe_zir_salim": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Al-Zir Salim",
+			"role": "hero",
+			"story": "They called him a poet who loved only wine and songs. Then his brother was killed over one camel, and the desert burned for forty years.",
+			"t": "Avenger of Kulayb"
+		}
+	},
+	"foe_bali_bey": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "infantry",
+			"n": "Bali Bey",
+			"role": "hero",
+			"story": "His riders reached every river before the news did. The border had no walls, so he became the wall.",
+			"t": "Wolf of the Border"
+		}
+	},
+	"foe_digenes": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Digenes Akritas",
+			"role": "hero",
+			"story": "His father was an emir, his mother a Roman general's daughter. He guarded the border between both peoples and belonged to neither.",
+			"t": "Son of Two Bloods"
+		}
+	},
+	"foe_leonidas": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Leonidas",
+			"role": "hero",
+			"story": "Three hundred walked with him to a narrow pass. When their spears broke they used swords, and the pass still remembers their names.",
+			"t": "King of the Hot Gates"
+		}
+	},
+	"foe_ramesses": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "infantry",
+			"n": "Ramesses II",
+			"role": "hero",
+			"story": "At Kadesh his army broke and he stood alone among the chariots. He came home, carved the day into stone and signed the oldest peace we can still read.",
+			"t": "Lion of Kadesh"
+		}
+	},
+	"foe_paredes": {
+		"_game": {
+			"civ": "spain",
+			"cls": "armored",
+			"n": "Diego de Paredes",
+			"role": "hero",
+			"story": "Soldiers swore he once held a whole bridge alone. He laughed at the story, but he never said it was not true.",
+			"t": "Samson of Extremadura"
+		}
+	},
+	"foe_wallace": {
+		"_game": {
+			"civ": "scotland",
+			"cls": "armored",
+			"n": "William Wallace",
+			"role": "hero",
+			"story": "He had no crown and no castle. At a narrow bridge near Stirling a country without a king remembered that it was a country.",
+			"t": "Guardian of Scotland"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",

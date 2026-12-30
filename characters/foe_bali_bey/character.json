@@ -1,0 +1,61 @@
+{
+	"id": "foe_bali_bey",
+	"short": "bali_bey",
+	"name": "Bali Bey",
+	"title": "Wolf of the Border",
+	"civ": "ottomans",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 36 years old, light tanned skin, grey-green eyes, strong dark brown eyebrows, a thick dark brown moustache with ends turned up and a very short beard, short dark brown hair. A low round steel helmet wrapped at the edge with a narrow white cloth, two short grey wolf-fur strips on the sides of the helmet, no plume, face fully open. Armor: polished steel plates joined with rings on the huge chest, one round plate with a wolf head on it, a thin edge of grey wolf fur on the stiff red armor collar close to the neck, both upper arms BARE below small steel shoulder guards with red edges, steel and red leather bracers, a wide red cloth belt with a gold buckle, a short red battle skirt with steel plates that ends ABOVE the knees and is split between the legs, steel knee and shin guards, high red leather boots.",
+	"weapon": "ONE single Ottoman KILIJ: a strongly curved single-edged steel sabre that becomes wider near the tip, a short straight gold cross guard, a curved grip of dark horn with gold studs, and a rounded end (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#b7262c",
+		"#c9d0d8",
+		"#7d7f86",
+		"#e0b04a"
+	],
+	"ultimate": {
+		"name": "Night of the Grey Wolves",
+		"idea": "He crosses the two sabres and howls, three wolves of silver light run past him and strike the foe from three sides as he cuts through the middle."
+	},
+	"passives": [
+		{
+			"name": "Border Raider",
+			"branch": "attack",
+			"kind": "execute"
+		},
+		{
+			"name": "Wolf Skin",
+			"branch": "defense",
+			"kind": "dodge"
+		},
+		{
+			"name": "Faster than News",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

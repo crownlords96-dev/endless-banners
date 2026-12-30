@@ -1,0 +1,61 @@
+{
+	"id": "foe_leonidas",
+	"short": "leonidas",
+	"name": "Leonidas",
+	"title": "King of the Hot Gates",
+	"civ": "sparta",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 50 years old, tanned skin with old scars, hard grey eyes, thick grey-black eyebrows, a full pointed black beard with grey in it, long dark hair in a few thick braids that end at the neck. An open bronze Spartan helmet pushed high so that the whole face is visible, with a short stiff crimson crest from front to back. Armor: a shining bronze muscle breastplate on the huge chest with one crimson LAMBDA-shaped mark (a simple upside-down V shape) on it, a stiff crimson armor collar close to the neck, both upper arms BARE below small bronze shoulder guards, bronze bracers over crimson cloth, a wide brown leather belt with bronze studs, a short crimson battle skirt with leather and bronze strips that ends ABOVE the knees and is split between the legs, bronze shin guards, leather sandals.",
+	"weapon": "ONE single Spartan XIPHOS: a short straight double-edged steel blade shaped like a long leaf, wider near the tip, a small bronze cross guard, a grip wrapped in crimson leather, and a round bronze pommel (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#b8262a",
+		"#c98a3c",
+		"#6f7078",
+		"#ead9b8"
+	],
+	"ultimate": {
+		"name": "Last Day of the Three Hundred",
+		"idea": "He strikes his two swords together, rows of crimson ghost shields close on both sides of the foe, and he cuts through the narrow way between them."
+	},
+	"passives": [
+		{
+			"name": "Spear Broken, Sword Drawn",
+			"branch": "attack",
+			"kind": "low_hp_dmg"
+		},
+		{
+			"name": "The Hot Gates",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Fight in the Shade",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

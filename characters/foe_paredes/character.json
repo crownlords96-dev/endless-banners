@@ -1,0 +1,61 @@
+{
+	"id": "foe_paredes",
+	"short": "paredes",
+	"name": "Diego de Paredes",
+	"title": "Samson of Extremadura",
+	"civ": "spain",
+	"class": "armored",
+	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
+	"look": "about 40 years old, tanned skin, a broad friendly dangerous face, brown eyes, very thick black eyebrows, a big black moustache and a short full black beard, short black hair. A simple open steel helmet with a low ridge and a narrow brim, no plume, face fully open. Heavy armor: a huge rounded polished steel breastplate with gold lines and one gold sun face on it, a stiff steel armor collar close to the neck, both upper arms BARE below big round steel shoulder guards with gold edges, steel and yellow leather bracers, a very wide brown belt with a big gold buckle, a short red and yellow striped battle skirt with steel plates that ends ABOVE the knees and is split between the legs, steel knee and shin guards, brown leather boots.",
+	"weapon": "ONE single Spanish WIDE ONE-HANDED SWORD of the year 1500: a wide straight double-edged steel blade, a gold guard with two curved arms and one side ring, a short grip wrapped in yellow leather, and a big round gold pommel shaped like a sun (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#c5ccd4",
+		"#c8372d",
+		"#eab63a",
+		"#6a4a30"
+	],
+	"ultimate": {
+		"name": "One Man on the Bridge",
+		"idea": "He strikes both swords into the ground, a stone bridge of light rises under the foe, he jumps and breaks it in the middle with one double blow."
+	},
+	"passives": [
+		{
+			"name": "Strength of Samson",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Iron Belly",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Tavern Legend",
+			"branch": "tactic",
+			"kind": "potion"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}
