@@ -56,6 +56,8 @@ const PAS := {
 	"foe_belisarius": [["Trench of Dara", "vs_guard"], ["Last of the Legions", "low_hp_dr"], ["Ride to Carthage", "foe_slow"]],
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
 	"foe_kusunoki": [["Falling Logs", "first_hit"], ["Straw Double", "dodge"], ["Flowing Flower", "en_hit"]],
+	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
+	"foe_el_cid": [["Champion's Duel", "crit"], ["Rides After Death", "low_hp_dr"], ["My Lord of Two Banners", "en_hit"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes

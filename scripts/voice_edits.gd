@@ -384,6 +384,104 @@ const V := {
 			}
 		}
 	},
+	"foe_cao_cao": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You brought an army. I only need its bread."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The old horse still dreams of a thousand miles."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Fight well, and I will hire you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground answers me!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Out of my road!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Like waves on the stone shore!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Clear the field!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Fall, mountain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "The north is awake!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Burn it all!"
+			}
+		}
+	},
+	"foe_el_cid": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Send your champion. I am mine."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My king sent me away. My sword stayed."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Friends call me Cid. You may call me trouble."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Cut the wave!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, blade!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and strike!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Stand still!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "For Valencia!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven, open!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Burn bright, my sword!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride with me, one last time!"
+			}
+		}
+	},
 	"foe_osman": {
 		"chance": 40,
 		"cd": 5,

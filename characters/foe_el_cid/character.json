@@ -1,0 +1,62 @@
+{
+	"id": "foe_el_cid",
+	"short": "el_cid",
+	"name": "El Cid",
+	"title": "Champion of Valencia",
+	"civ": "spain",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 40 years old, tanned skin, strong square jaw, brown eyes, thick brown eyebrows, a full well-shaped dark brown beard, short dark brown hair. A simple round steel helmet with a gold rim and a short straight nose guard, no crown, face open and easy to see. Armor: a shirt of big steel scales on the big chest under a short crimson sleeveless tunic with one gold castle on the chest, a steel armor collar close to the neck, both upper arms BARE below small round steel shoulder guards with gold edges, brown leather and gold bracers, a wide brown leather belt with a square gold buckle, a short crimson and white skirt with steel scales under it that ends ABOVE the knees and is split between the legs, steel shin guards, brown leather boots.",
+	"weapon": "a medieval Spanish KNIGHT SWORD: a long straight double-edged steel blade with a gold line down the middle, a wide straight gold cross guard with small castle towers at the two ends, a grip wrapped in crimson leather, and a round gold pommel with a red stone",
+	"shield": "a tall medieval KITE SHIELD, round at the top and pointed at the bottom, crimson field with one bold GOLD castle with three towers, a wide white band around it, a steel rim with gold rivets",
+	"colours": [
+		"#b3262e",
+		"#e6b23a",
+		"#d9dde4",
+		"#6b4527"
+	],
+	"ultimate": {
+		"name": "Last Ride",
+		"idea": "He lifts the sword and a white horse of light runs out behind him, carries him through the arena and throws the foe down."
+	},
+	"passives": [
+		{
+			"name": "Champion's Duel",
+			"branch": "attack",
+			"kind": "crit"
+		},
+		{
+			"name": "Rides After Death",
+			"branch": "defense",
+			"kind": "low_hp_dr"
+		},
+		{
+			"name": "My Lord of Two Banners",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}

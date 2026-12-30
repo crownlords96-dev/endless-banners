@@ -16206,6 +16206,26 @@ const T := {
 			"t": "Ghost of Chihaya Castle"
 		}
 	},
+	"foe_cao_cao": {
+		"_game": {
+			"civ": "china",
+			"cls": "armored",
+			"n": "Cao Cao",
+			"role": "hero",
+			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
+			"t": "Old Warhorse of the North"
+		}
+	},
+	"foe_el_cid": {
+		"_game": {
+			"civ": "spain",
+			"cls": "infantry",
+			"n": "El Cid",
+			"role": "hero",
+			"story": "A king sent him away, so he won a city of his own. Warriors of two faiths rode with him and called him the same name: Sidi, my lord.",
+			"t": "Champion of Valencia"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",
