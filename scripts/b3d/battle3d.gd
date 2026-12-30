@@ -1334,7 +1334,51 @@ const FLIP_DMG := 22.0     # a heavy blow's worth
 
 var hero_move := ""        # "dash" / "flip" while the player's own such move plays (the camera reads it)
 var hero_flip: Flip3D
+var hero_slam: Slam3D
 var air_y := 0.0
+
+const GSLAM_REACH := 2.4          # metres round each blow that it hurts
+const GSLAM_DMG := [26.0, 18.0]   # the first blow, the second
+
+## The leap and two ground slams (Slam3D), with everything a heavy blow gets: his colour's
+## star where the blade goes in, a held breath, shake, buzz, sound, and whoever stands
+## near is hurt and thrown back.
+func slam(f: Fighter3D, dir := Vector3.ZERO) -> Slam3D:
+	var col: Color = f.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
+	var sl := Slam3D.start(f, world, dir, col)
+	sl.on_slam = _slam_down.bind(f, col)
+	if f == hero:
+		hero_move = "slam"
+		hero_slam = sl
+	Sfx.play("jump_ring")
+	Sfx.play("swing_mace" if f.blunt() else "flip_blade")
+	return sl
+
+func _slam_down(at: Vector3, i: int, f: Fighter3D, col: Color) -> void:
+	Sfx.play("boss_slam")
+	Sfx.play("boss_rocks")
+	Bits3D.star(world, at + Vector3(0, 0.12, 0), Vector3.UP, col, 1.45 if i == 0 else 1.1, Vector3.ZERO, true)
+	if f == hero:
+		shake = maxf(shake, 0.6 if i == 0 else 0.45)
+		if OS.has_feature("mobile"):
+			Input.vibrate_handheld(60 if i == 0 else 40)
+	elif hero.alive() and hero.holder.position.distance_to(at) < 6.0:
+		shake = maxf(shake, 0.25)
+	if not net and slow_t <= 0.0:
+		slow_t = HIT_STOP * 1.4
+		Engine.time_scale = 0.05
+	if over != "":
+		return
+	var mine: bool = f == hero or mates.has(f)
+	for o in (([foe] + rivals) if mine else ([hero] + mates)):
+		if o == null or o == f or not o.alive() or not o.holder.visible:
+			continue
+		var to: Vector3 = o.holder.position - at
+		to.y = 0
+		if to.length() > GSLAM_REACH or o.airborne():
+			continue
+		o.take(GSLAM_DMG[i], f)
+		push[o] = {"v": (to.normalized() if to.length() > 0.05 else Vector3.BACK) * 7.5, "t": 0.3}
 
 ## The second jump is down: the chop is a real blow on every opponent near the spot
 ## (a guard still blocks it, a jump still clears it), the ground shakes.
@@ -1958,8 +2002,10 @@ func _place_cam(k: float) -> void:
 	if hero.state != "cast":
 		hero_move = ""
 	var up := hero_flip.height * 0.6 if hero_move == "flip" and is_instance_valid(hero_flip) and _cam_who() == hero else 0.0
+	if hero_move == "slam" and is_instance_valid(hero_slam) and _cam_who() == hero:
+		up = hero_slam.height * 0.55
 	air_y = lerpf(air_y, up, minf(1.0, k * 1.6))
-	if hero_move == "flip":
+	if hero_move == "flip" or hero_move == "slam":
 		piv.y = 0.0     # his height comes in through air_y alone
 	var pivot := piv + Vector3(0, 1.75 + air_y, 0)
 	var b := Basis.from_euler(Vector3(-pitch, yaw, 0))
@@ -1973,7 +2019,7 @@ func _place_cam(k: float) -> void:
 	# his ultimate: a long step back. The second jump: a short one. The dash: none, the view holds.
 	var back := 0.0
 	if hero.state == "cast":
-		back = 0.0 if hero_move == "dash" else (0.38 if hero_move == "flip" else 1.0)
+		back = 0.0 if hero_move == "dash" else (0.38 if hero_move == "flip" else (0.6 if hero_move == "slam" else 1.0))
 	elif cheering:
 		back = 0.42
 	cast_k = move_toward(cast_k, back, get_process_delta_time() * 2.6)
@@ -3393,19 +3439,22 @@ func demo_flip(view := "both") -> void:
 func demo_slam(view := "side") -> void:
 	ai_off = true
 	await get_tree().create_timer(1.0).timeout
-	hud.visible = false
-	foe.holder.position = Vector3(9, 0, -9)
-	for sp in [1.0, 0.4]:
+	hud.visible = view == "game"
+	for sp in ([1.0] if view == "game" else [1.0, 0.4]):
 		hero.holder.position = Vector3(0, 0, 0)
 		hero.holder.rotation = Vector3.ZERO
-		dev_cam = Vector3(0.2, 5.5, 4.8) if view == "top" else (Vector3(3.3, 1.3, 2.2) if view == "near" else Vector3(5.3, 2.2, 2.0))
-		dev_look = Vector3(0, 0.6, 2.0) if view == "near" else Vector3(0, 1.45, 2.0)
+		foe.holder.position = Vector3(0.9, 0, 3.9)     # near the first blow
+		foe.holder.rotation = Vector3(0, PI, 0)
+		if view != "game":
+			dev_cam = Vector3(0.2, 5.5, 4.8) if view == "top" else (Vector3(3.3, 1.3, 2.2) if view == "near" else Vector3(5.3, 2.2, 2.0))
+			dev_look = Vector3(0, 0.6, 2.0) if view == "near" else Vector3(0, 1.45, 2.0)
 		await get_tree().create_timer(0.6).timeout
-		Engine.time_scale = sp
-		var sl := Slam3D.start(hero, world, Vector3(0, 0, 1), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)))
-		sl.on_slam = func(_at: Vector3, i: int) -> void:
-			shake = maxf(shake, 0.6 if i == 0 else 0.45)
-			print("SLAM hit ", i, " at ", _at)
+		var hp0: float = foe.hp
+		var sl := slam(hero, Vector3(0, 0, 1))
+		sl.on_end = func(_at: Vector3) -> void:
+			print("SLAM ended; opponent lost ", hp0 - foe.hp, " and stands at ", foe.holder.position)
+		if sp < 1.0:
+			Engine.time_scale = sp
 		await get_tree().create_timer(Slam3D.total() + 1.6).timeout
 		Engine.time_scale = 1.0
 	print("SLAM done")

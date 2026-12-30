@@ -7,8 +7,8 @@ extends Node
 ## Works on the fighter's skeleton like Flip3D does: the idle pose is held and the legs,
 ## spine and arms are turned from here; the lowest foot is kept on the sand.
 
-const CROUCH_T := 0.14    # he dips before the leap
-const AIR_T := 0.74       # in the air
+const CROUCH_T := 0.26    # he dips before the leap
+const AIR_T := 0.92       # in the air (he hangs at the top, then drops fast)
 const HOLD_T := 0.62      # in the lunge with the weapon in the ground
 const TURN_T := 0.46      # the weapon is dragged round to his other side
 const HOLD2_T := 0.55
@@ -25,7 +25,8 @@ const LUNGE := {"LeftUpLeg": 1.25, "LeftLeg": -1.75, "RightUpLeg": 0.35, "RightL
 const HIGH := [Vector3(0.25, 0.95, -0.2), Vector3(0.1, 0.8, -0.6)]
 const LOW := [Vector3(0.2, -0.45, 0.87), Vector3(0.05, -0.72, 0.69)]
 const DRAG := [Vector3(0.75, -0.6, 0.25), Vector3(0.7, -0.7, -0.1)]
-const OTHER := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)], [Vector3(0.8, -0.3, -0.3), Vector3(0.6, -0.6, 0.3)]]
+const OTHER := [[Vector3(0.5, 0.15, 0.6), Vector3(-0.6, 0.5, 0.6)], [Vector3(0.8, -0.3, -0.3), Vector3(0.6, -0.6, 0.3)],
+	[Vector3(0.12, 0.95, -0.15), Vector3(-0.3, 0.8, -0.5)]]   # 2 = up beside the weapon hand: both hands on the hilt
 
 var f: Fighter3D
 var world: Node3D
@@ -43,6 +44,7 @@ var _feet: Array = []
 var _foot_y := 0.0
 var _arms: Array = []   # [upper, fore, hand, side sign, is the weapon arm, base upper, base fore]
 var _hit := [false, false]
+var _puff := [false, false, false]   # dust: the take-off, the blade pulled out of each hole
 var _ribbon: Combo3D.Ribbon
 var _hand := -1            # the hand that holds the weapon
 var _hand_base := Quaternion.IDENTITY
@@ -223,18 +225,28 @@ func _process(dt: float) -> void:
 		_legs(LUNGE, 0.0)
 		_legs({"LeftUpLeg": 0.7, "LeftLeg": -1.3, "RightUpLeg": 0.7, "RightLeg": -1.3, "Spine": 0.3}, sin(k * PI * 0.5))
 		_hand_free()
-		_arms_to(_mix(LOW, HIGH, k), 0, k)
+		_arms_to(_mix(LOW, HIGH, k), 2 if k > 0.5 else 0, k)
 		_stand(from, yaw)
 		return
 	if t < t2:
 		var k := (t - t1) / AIR_T
+		if not _puff[0]:
+			_puff[0] = true
+			Bits3D.dirt(world, from, 14, 1.2)
+			Flip3D.gust(world, from, 1.0, true)
 		var rk := smoothstep(ROLL[0], ROLL[1], k)
 		var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
 		_legs(TUCK, tuck)
 		# the weapon stays high behind him and starts down just before he lands
 		_hand_free()
-		_arms_to(_mix(HIGH, LOW, smoothstep(0.78, 1.0, k)), 0, 1.0)
-		height = RISE * 4.0 * k * (1.0 - k)
+		_arms_to(_mix(HIGH, LOW, smoothstep(0.84, 1.0, k)), 2 if k < 0.9 else 0, 1.0)
+		# up fast, a held breath at the top, then down hard
+		if k < 0.42:
+			height = RISE * pow(sin(k / 0.42 * PI * 0.5), 0.8)
+		elif k < 0.64:
+			height = RISE
+		else:
+			height = RISE * (1.0 - pow((k - 0.64) / 0.36, 2.3))
 		var pos := from + way * FAR * k + Vector3(0, height, 0)
 		var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -TAU * rk)
 		var mid := pos + Vector3(0, MID * s.y, 0)
@@ -254,6 +266,9 @@ func _process(dt: float) -> void:
 		# he rises a little, drags the weapon out to his side and round behind him as he
 		# turns about, lifts it and brings it down on the other side
 		var k := (t - t3) / TURN_T
+		if k > 0.12 and not _puff[1]:
+			_puff[1] = true      # the blade comes out of the ground
+			Bits3D.dirt(world, land + way * REACH, 10, 1.0)
 		var turn := smoothstep(0.05, 0.75, k) * PI
 		_legs(LUNGE, 1.0 - 0.55 * sin(k * PI))
 		var pose := _mix(LOW, DRAG, smoothstep(0.0, 0.35, k))
@@ -283,6 +298,9 @@ func _process(dt: float) -> void:
 		_drive(land - way * REACH, 1.0 - smoothstep(0.0, 0.6, k))
 		if k > 0.3:
 			_drop()
+			if not _puff[2]:
+				_puff[2] = true
+				Bits3D.dirt(world, land - way * REACH, 10, 1.0)
 		return
 	for nm in _base:
 		_skel.set_bone_pose_rotation(_base[nm][0], _base[nm][1])
