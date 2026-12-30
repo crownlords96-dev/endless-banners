@@ -56,28 +56,28 @@ const FINISH_A := [
 		"RightUpLeg": Vector3(0.15, 0, 0), "RightLeg": Vector3(-0.4, 0, 0)},
 		"aim": {"LeftArm": Vector3(-0.8, -0.2, -0.4), "LeftForeArm": Vector3(-0.3, 0.3, 0.6),
 			"RightArm": Vector3(0.6, -0.6, -0.3), "RightForeArm": Vector3(0.5, -0.6, 0.3)}},
-	{"t": 0.5, "hips": Vector3(0, -0.1, 0.5), "bend": {
-		"Spine": Vector3(0.3, -0.45, 0), "LeftUpLeg": Vector3(0.75, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
+	{"t": 0.5, "hips": Vector3(0, -0.1, 0.4), "bend": {
+		"Spine": Vector3(0.55, -0.45, 0), "LeftUpLeg": Vector3(0.45, 0, 0), "LeftLeg": Vector3(-0.5, 0, 0),
 		"RightUpLeg": Vector3(-0.45, 0, 0), "RightLeg": Vector3(-0.25, 0, 0)},
 		"reach": {"LeftHand": {"to": "head", "pole": Vector3(-1, 0.3, -0.2)}},
 		"aim": {"RightArm": Vector3(0.6, -0.5, -0.5), "RightForeArm": Vector3(0.6, -0.7, 0.0)}},
-	{"t": 0.8, "hips": Vector3(0, -0.1, 0.5), "bend": {
-		"Spine": Vector3(0.25, -0.4, 0), "LeftUpLeg": Vector3(0.75, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
+	{"t": 0.8, "hips": Vector3(0, -0.1, 0.4), "bend": {
+		"Spine": Vector3(0.5, -0.4, 0), "LeftUpLeg": Vector3(0.45, 0, 0), "LeftLeg": Vector3(-0.5, 0, 0),
 		"RightUpLeg": Vector3(-0.45, 0, 0), "RightLeg": Vector3(-0.25, 0, 0)},
 		"reach": {"LeftHand": {"to": "head", "pole": Vector3(-1, 0.3, -0.2)}},
 		"aim": {"RightArm": Vector3(0.6, -0.4, -0.5), "RightForeArm": Vector3(0.6, -0.5, 0.2)}},
-	{"t": 1.2, "hips": Vector3(0, 0.02, 0.3), "bend": {
+	{"t": 1.2, "hips": Vector3(0, 0.02, 0.2), "bend": {
 		"Spine": Vector3(-0.3, 0.3, 0), "LeftUpLeg": Vector3(0.5, 0, 0), "LeftLeg": Vector3(-0.4, 0, 0),
 		"RightUpLeg": Vector3(-0.35, 0, 0), "RightLeg": Vector3(-0.2, 0, 0)},
 		"aim": {"LeftArm": Vector3(-0.85, 0.1, 0.4), "LeftForeArm": Vector3(-0.5, 0.2, 0.8),
 			"RightArm": Vector3(0.3, 0.95, -0.15), "RightForeArm": Vector3(0.05, 0.85, -0.5)}},
-	{"t": 1.42, "hips": Vector3(0, -0.2, 0.55), "bend": {
-		"Spine": Vector3(0.32, -0.25, 0), "LeftUpLeg": Vector3(0.95, 0, 0), "LeftLeg": Vector3(-1.0, 0, 0),
+	{"t": 1.42, "hips": Vector3(0, -0.2, 0.3), "bend": {
+		"Spine": Vector3(0.45, -0.25, 0), "LeftUpLeg": Vector3(0.6, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
 		"RightUpLeg": Vector3(-0.4, 0, 0), "RightLeg": Vector3(-0.5, 0, 0)},
 		"reach": {"RightHand": {"to": "cut", "tool": "attach_weapon", "dir": Vector3(-0.1, -0.5, 0.86), "pole": Vector3(1, 0.2, -0.4)}},
 		"aim": {"LeftArm": Vector3(-0.75, -0.55, -0.3), "LeftForeArm": Vector3(-0.6, -0.5, 0.4)}},
-	{"t": 1.9, "hips": Vector3(0, -0.24, 0.55), "bend": {
-		"Spine": Vector3(0.4, -0.25, 0), "LeftUpLeg": Vector3(0.95, 0, 0), "LeftLeg": Vector3(-1.0, 0, 0),
+	{"t": 1.9, "hips": Vector3(0, -0.24, 0.3), "bend": {
+		"Spine": Vector3(0.5, -0.25, 0), "LeftUpLeg": Vector3(0.6, 0, 0), "LeftLeg": Vector3(-0.7, 0, 0),
 		"RightUpLeg": Vector3(-0.4, 0, 0), "RightLeg": Vector3(-0.5, 0, 0)},
 		"aim": {"LeftArm": Vector3(-0.75, -0.55, -0.3), "LeftForeArm": Vector3(-0.6, -0.5, 0.4),
 			"RightArm": Vector3(0.2, -0.6, 0.75), "RightForeArm": Vector3(0.0, -0.85, 0.5)}},
@@ -426,6 +426,30 @@ static func where(holder: Node3D, clip: String, t: float, bone: String) -> Vecto
 		if _short(skel.get_bone_name(i)) == bone:
 			return skel.global_transform * skel.get_bone_global_pose(i).origin
 	return holder.global_position
+
+## How near two fighters' bodies come at time t of their clips: the smallest distance
+## between their body joints (arms and hands aside), with the two joints' names.
+const BODY_JOINTS := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftUpLeg", "RightUpLeg",
+	"LeftLeg", "RightLeg", "LeftFoot", "RightFoot"]
+static func gap(a: Node3D, clip_a: String, b: Node3D, clip_b: String, t: float) -> Array:
+	var best := [INF, "", ""]
+	var pa := {}
+	var pb := {}
+	for j in BODY_JOINTS:
+		pa[j] = where(a, clip_a, t, j)
+		pb[j] = where(b, clip_b, t, j)
+	# points along the bones too, so a shin through a thigh is seen
+	var segs := [["Hips", "Head"], ["LeftUpLeg", "LeftLeg"], ["LeftLeg", "LeftFoot"], ["RightUpLeg", "RightLeg"], ["RightLeg", "RightFoot"]]
+	for sa in segs:
+		for sb in segs:
+			for i in 5:
+				var qa: Vector3 = (pa[sa[0]] as Vector3).lerp(pa[sa[1]], i / 4.0)
+				for k in 5:
+					var qb: Vector3 = (pb[sb[0]] as Vector3).lerp(pb[sb[1]], k / 4.0)
+					var d := qa.distance_to(qb)
+					if d < best[0]:
+						best = [d, sa[0] + ">" + sa[1], sb[0] + ">" + sb[1]]
+	return best
 
 ## His body as points that ride on the bones: every third point of the skinned mesh, kept
 ## in the space of the bone that moves it most. (Godot's own pose-baked mesh lags a frame

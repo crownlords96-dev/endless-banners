@@ -3003,9 +3003,9 @@ func demo_finish() -> void:
 	paired = true
 	hero.holder.position = Vector3(0, 0, 0)
 	hero.holder.rotation = Vector3.ZERO
-	foe.holder.position = Vector3(0, 0, 1.32)
+	foe.holder.position = Vector3(-0.35, 0, 1.4)
 	foe.holder.rotation = Vector3(0, PI, 0)
-	dev_cam = Vector3(-2.7, 2.2, 0.7)
+	dev_cam = Vector3(-0.2, 4.6, 0.3) if OS.get_cmdline_user_args().has("view=top") else Vector3(-2.7, 2.2, 0.7)
 	dev_look = Vector3(0, 0.85, 0.75)
 	KeyPose.debug = true
 	var ok := KeyPose.bake(foe.holder, "fin_v", KeyPose.FINISH_V)
@@ -3015,6 +3015,9 @@ func demo_finish() -> void:
 	var cut := KeyPose.where(foe.holder, "fin_v", 1.42, "Neck") + Vector3(0.06 * sc, 0.02 * sc, -0.05 * sc)
 	ok = ok and KeyPose.bake(hero.holder, "fin_a", KeyPose.FINISH_A, "idle", {"head": head, "cut": cut})
 	print("FINISH baked ", ok, " head ", head, " cut ", cut)
+	for tt in [0.3, 0.5, 0.8, 1.0, 1.2, 1.42, 1.6, 1.9, 2.2]:
+		var g := KeyPose.gap(hero.holder, "fin_a", foe.holder, "fin_v", tt)
+		print("GAP t ", tt, " ", snappedf(g[0], 0.01), " m  ", g[1], " / ", g[2])
 	hero.anim.play("idle")
 	foe.anim.play("idle")
 	if not ok:
