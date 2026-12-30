@@ -1,10 +1,10 @@
 # تساو تساو: برومتات Gemini
 
 طريقة العمل:
-1. افتح محادثة جديدة في Gemini، وأرسل البرومتات من 1 إلى 8 بالترتيب في نفس المحادثة.
+1. افتح محادثة جديدة في Gemini، وأرسل البرومتات من 1 إلى 7 بالترتيب في نفس المحادثة.
 2. من البرومت 2 فصاعداً ارفع معه صورة البرومت 1 كمرجع.
 3. احفظ كل صورة PNG بالاسم المكتوب فوق البرومت، وارفعها في مكانها في صفحة الشخصيات.
-4. الصور 1 و2 و3 يُصنع منها المجسم ثلاثي الأبعاد، كل صورة وحدها.
+4. الصور 1 و2 يُصنع منها المجسم ثلاثي الأبعاد، كل صورة وحدها.
 
 حضارته الصين، وصورها موجودة في اللعبة، فلا يحتاج برومتات حضارة.
 
@@ -21,56 +21,47 @@ He holds NOTHING: no weapon, no shield, no staff. No cape, no quiver, no hanging
 Background: pure flat white #FFFFFF, no floor, no shadow, no text, no frame, no other views, only one figure. Picture: portrait 3:4, high resolution.
 ```
 
-## 2. السيف الثقيل
+## 2. السيف (صورة واحدة تكفي لليدين)
 الملف: 02_sword.png
 
 ```
-Draw ONLY one weapon as a stylised low-poly 3D game prop, matching the attached character: an ancient Chinese HEAVY BROAD SWORD: a very wide straight double-edged steel blade with a groove down the middle, a square gold guard shaped like a horse head, a grip wrapped in crimson cord, and a flat round black and gold pommel. Faceted flat-shaded surfaces, visible polygon planes, sharp edges, bright saturated colours. No letters or writing on it. No hands, no character, no other object.
+Draw ONLY one weapon as a stylised low-poly 3D game prop, matching the attached character: ONE single ancient Chinese ONE-HANDED WAR SWORD (draw only one sword, the game copies it for the other hand): a wide straight double-edged steel blade with a groove down the middle, a square gold guard shaped like a horse head, a short one-hand grip wrapped in crimson cord, and a flat round black and gold pommel. Faceted flat-shaded surfaces, visible polygon planes, sharp edges, bright saturated colours. No letters or writing on it. No hands, no character, no other object.
 View: flat side view, perfectly upright, handle at the bottom, blade tip at the top, the whole object inside the picture.
 Background: pure flat white #FFFFFF, no shadow, no text. Picture: portrait 3:4, high resolution.
 ```
 
-## 3. الدرع
-الملف: 03_shield.png
-
-```
-Draw ONLY one object as a stylised low-poly 3D game prop, matching the attached character: a tall ancient Chinese shield with a notched top edge like a mountain, slightly curved, black lacquer field with one bold crimson flame border and a GOLD charging horse in the middle, a thick iron rim with gold corners. Faceted flat-shaded surfaces, visible polygon planes, sharp edges, bright saturated colours. No letters or writing on it. No hands, no character, no other object.
-View: straight front view, the whole object inside the picture.
-Background: pure flat white #FFFFFF, no shadow, no text. Picture: portrait 3:4, high resolution.
-```
-
-## 4. بطاقة القائد الطويلة
+## 3. بطاقة القائد الطويلة
 الملف: 13_card.png
 
 ```
-Using the attached character as the exact reference (same face, same strong body and bare arms, same headwear, armor and colours), create ONE tall vertical 9:16 card illustration: the hero standing full body in the center, three-quarter view toward the viewer, the very wide heavy sword pointing down in the right hand, tall shield on the left arm, confident expression.
-The weapon: very wide straight heavy sword with a gold horse-head guard. The shield: tall black shield with a notched top and a gold charging horse.
+Using the attached character as the exact reference (same face, same strong body and bare arms, same headwear, armor and colours), create ONE tall vertical 9:16 card illustration: the hero standing full body in the center, three-quarter view toward the viewer, holding TWO identical wide straight swords, one in each hand, both blades pointing down and slightly outward, NO shield, confident expression.
+The weapon: wide straight steel sword with a gold horse-head guard and a crimson grip. TWO identical swords, one in EACH hand, both fully visible. No shield, no third sword.
 Background: a great Han dynasty throne hall, thick black and crimson pillars, a high wooden ceiling with gold beam ends, bronze horse statues along the walls, crimson banners with a gold horse, tall open doors with a grey sea far away, a black and gold throne far away, a crimson runner on dark stone. Eye-level view straight down a central walkway toward the throne, bronze fire bowls on both sides, soft light on the hero, darker edges so the hero stands out. A faint crimson-gold glow around the feet and weapon.
 Style: detailed high-resolution pixel art, dark brown outlines, warm side lighting.
 Framing: whole body visible from head to feet, feet about 8% above the bottom edge, a little space above the head, the hero fills about 80% of the height and stays inside the middle 70% of the width.
 Only the hero, no other people. No text, no logo, no border, no frame. Still image PNG.
 ```
 
-## 5. صورة الملف الشخصي
+## 4. صورة الملف الشخصي
 الملف: 07_profile_portrait.png
 
 ```
-Character profile portrait of the SAME hero as the attached picture, square 1:1, for the character-select screen of "Crown 96". Chest-up, broad shoulders filling the lower part, three-quarter view facing RIGHT, calm and proud expression, looking slightly toward the viewer, small black lacquer cap with a gold pin, thick moustache, full short black beard with two grey streaks, full armor details, the weapon (very wide straight heavy sword with a gold horse-head guard) held upright beside the shoulder.
+Character profile portrait of the SAME hero as the attached picture, square 1:1, for the character-select screen of "Crown 96". Chest-up, broad shoulders filling the lower part, three-quarter view facing RIGHT, calm and proud expression, looking slightly toward the viewer, small black lacquer cap with a gold pin, thick moustache, full short black beard with two grey streaks, full armor details, the TWO swords (wide straight steel sword with a gold horse-head guard and a crimson grip) held crossed in an X in front of the chest below the chin, both hands on the grips, the face fully visible.
 Background: a stone terrace above a stormy grey sea at sunset, crimson flags in the wind, softly painted, slightly blurred, darker at the edges.
 Detailed high-resolution pixel art, crisp pixels, strong dark outline, soft top-left light. No frame, no text, no letters, no watermark. Still image PNG.
 ```
 
-## 6. أيقونات المهارات (الخاصة والثلاث السلبية)
+## 5. أيقونات المهارات (الخاصة والثلاث السلبية)
 الملف: 11_skill_icons.png
 
 ```
 IMPORTANT: whole background flat pure green #00FF00, no green in the icons.
 Skill icon sheet for "Crown 96", ONE row of 4 separate square icons with wide green gaps, in black, crimson and gold:
-1) FIRE AT THE GRANARY: a wooden store tower full of grain sacks burning in the night. 2) STRIKE THE CAMP: a wide sword cutting a grain sack in two, sparks. 3) OLD WARHORSE: a grey horse head with bright eyes. 4) PLUMS BEYOND THE HILL: a branch with three ripe purple plums.
+1) FIRE AT THE GRANARY: a wooden store tower full of grain sacks burning in the night. 2) STRIKE THE CAMP: two crossed swords cutting a grain sack in two, sparks. 3) OLD WARHORSE: a grey horse head with bright eyes. 4) PLUMS BEYOND THE HILL: a branch with three ripe purple plums.
 Each icon is a simple symbol, readable at small size. Detailed high-resolution pixel art, crisp pixels, strong dark outline. No frames, no circles, no text, no letters, no numbers, no watermark. Still image PNG.
 ```
 
-## 7. التمثال الذهبي
+## 6. التمثال الذهبي
 الملف: 12_gold_head.png
 
 ```
@@ -78,7 +69,7 @@ IMPORTANT: whole background flat pure green #00FF00.
 A solid GOLD bust statue of the SAME hero as the attached picture: small black lacquer cap with a gold pin, thick moustache, full short black beard with two grey streaks, strong neck and broad shoulders, all in polished gold, on a small round dark steel base. Front three-quarter view facing RIGHT, centred, fills about 85% of the square picture. Detailed high-resolution pixel art, crisp pixels, strong dark outline, warm highlights. No text, no watermark, no shadow on the background. Still image PNG, square 1:1.
 ```
 
-## 8. الملصقات (ستة تعابير)
+## 7. الملصقات (ستة تعابير)
 الملف: emoji_cao_cao_sheet.png
 
 ```

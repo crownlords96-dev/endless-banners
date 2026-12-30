@@ -7,8 +7,7 @@
 	"class": "armored",
 	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
 	"look": "about 50 years old, warm light skin, narrow clever eyes, heavy black eyebrows, a thick black moustache and a full short black beard with two grey streaks, black hair with grey at the temples tied in a tight topknot inside a SMALL square black lacquer cap with one gold pin, face fully open. Heavy armor of large black iron plates laced with crimson cord on the huge chest, one round gold plate with a charging HORSE HEAD on it, a stiff crimson armor collar close to the neck, both upper arms BARE below square black shoulder guards with gold edges, black and gold bracers, a very wide crimson sash under a black belt with a gold buckle, a short skirt of black iron plates that ends ABOVE the knees and is split between the legs, black shin guards with gold edges, black boots.",
-	"weapon": "an ancient Chinese HEAVY BROAD SWORD: a very wide straight double-edged steel blade with a groove down the middle, a square gold guard shaped like a horse head, a grip wrapped in crimson cord, and a flat round black and gold pommel",
-	"shield": "a tall ancient Chinese shield with a notched top edge like a mountain, slightly curved, black lacquer field with one bold crimson flame border and a GOLD charging horse in the middle, a thick iron rim with gold corners",
+	"weapon": "ONE single ancient Chinese ONE-HANDED WAR SWORD (draw only one sword, the game copies it for the other hand): a wide straight double-edged steel blade with a groove down the middle, a square gold guard shaped like a horse head, a short one-hand grip wrapped in crimson cord, and a flat round black and gold pommel",
 	"colours": [
 		"#1f1c22",
 		"#b3202c",
@@ -17,7 +16,7 @@
 	],
 	"ultimate": {
 		"name": "Fire at the Granary",
-		"idea": "He raises the heavy sword, lines of crimson fire race over the ground like charging horses and burst under the foe."
+		"idea": "He crosses his two swords and strikes them together, lines of crimson fire race over the ground like charging horses and burst under the foe."
 	},
 	"passives": [
 		{
@@ -58,5 +57,5 @@
 		"cry",
 		"angry"
 	],
-	"rig_from": "saladin (sword and shield skeleton)"
+	"rig_from": "saladin (same skeleton; two swords, no shield: left-hand strikes and a crossed-swords guard to be made)"
 }
