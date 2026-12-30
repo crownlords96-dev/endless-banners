@@ -10,11 +10,12 @@ extends RefCounted
 
 const KINDS := ["cleave", "sun", "tide"]
 
-const WATER := "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_opaque;\nuniform vec4 deep : source_color = vec4(0.0, 0.1, 0.5, 1.0);\nuniform vec4 pale : source_color = vec4(0.4, 0.7, 1.0, 1.0);\nuniform float fade = 0.0;\nuniform float see = 0.72;\nvarying vec3 lp;\nfloat h2(vec2 p) {\n\treturn fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5);\n}\nfloat noise(vec2 x) {\n\tvec2 i = floor(x);\n\tvec2 f = fract(x);\n\tf = f * f * (3.0 - 2.0 * f);\n\treturn mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);\n}\nvoid vertex() {\n\tlp = VERTEX;\n}\nvoid fragment() {\n\tfloat n = noise(vec2(UV.x * 13.0, UV.y * 5.0 - TIME * 5.0)) * 0.65 + noise(vec2(UV.x * 31.0, UV.y * 11.0 - TIME * 8.0)) * 0.35;\n\tif (n < fade) {\n\t\tdiscard;\n\t}\n\tfloat rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.5);\n\tvec3 c = mix(deep.rgb, pale.rgb, clamp(UV.y * 0.9 - 0.1 + rim * 0.4 + (n - 0.5) * 0.5, 0.0, 1.0));\n\tfloat foam = max(smoothstep(0.66, 0.86, UV.y + (n - 0.5) * 0.75), 0.6 * smoothstep(0.62, 0.74, noise(vec2(UV.x * 26.0 + UV.y * 2.0, UV.y * 3.0 - TIME * 3.0))) * smoothstep(0.1, 0.5, UV.y));\n\tc = mix(c, vec3(0.94, 0.98, 1.0), foam);\n\tALBEDO = c;\n\tALPHA = clamp(mix(see, 0.97, max(foam, rim * 0.6)), 0.0, 1.0);\n}\n"
+const WATER := "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_opaque;\nuniform vec4 deep : source_color = vec4(0.0, 0.1, 0.5, 1.0);\nuniform vec4 pale : source_color = vec4(0.4, 0.7, 1.0, 1.0);\nuniform float fade = 0.0;\nuniform float see = 0.72;\nuniform float wide = 1.0;\nuniform float vein = 0.0;\nvarying vec3 lp;\nfloat h2(vec2 p) {\n\treturn fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5);\n}\nfloat noise(vec2 x) {\n\tvec2 i = floor(x);\n\tvec2 f = fract(x);\n\tf = f * f * (3.0 - 2.0 * f);\n\treturn mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);\n}\nvoid vertex() {\n\tlp = VERTEX;\n}\nvoid fragment() {\n\tfloat ux = UV.x * wide;\n\tfloat n = noise(vec2(ux * 13.0, UV.y * 5.0 - TIME * 5.0)) * 0.65 + noise(vec2(ux * 31.0, UV.y * 11.0 - TIME * 8.0)) * 0.35;\n\tif (n < fade) {\n\t\tdiscard;\n\t}\n\tfloat rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.5);\n\tvec3 c = mix(deep.rgb, pale.rgb, clamp(UV.y * 0.9 - 0.1 + rim * 0.4 + (n - 0.5) * 0.5, 0.0, 1.0));\n\tfloat foam = max(smoothstep(0.66, 0.86, UV.y + (n - 0.5) * 0.75), 0.6 * smoothstep(0.62, 0.74, noise(vec2(UV.x * 26.0 + UV.y * 2.0, UV.y * 3.0 - TIME * 3.0))) * smoothstep(0.1, 0.5, UV.y));\n\tif (vein > 0.0) {\n\t\t// a big wave: a ragged foam lip and thin foam veins that slide down its back\n\t\tfloat a = noise(vec2(ux * 9.0 + n * 1.5, UV.y * 7.0 + TIME * 2.2));\n\t\tfloat b = noise(vec2(ux * 21.0 - n, UV.y * 15.0 + TIME * 3.0));\n\t\tfloat web = max(1.0 - smoothstep(0.02, 0.07, abs(a - 0.5)), 0.7 * (1.0 - smoothstep(0.02, 0.08, abs(b - 0.5))));\n\t\tfoam = max(smoothstep(0.88, 0.98, UV.y + (noise(vec2(ux * 24.0, TIME * 2.0)) - 0.5) * 0.3 + (n - 0.5) * 0.25), web * vein * smoothstep(0.05, 0.75, UV.y));\n\t}\n\tc = mix(c, vec3(0.94, 0.98, 1.0), foam);\n\tALBEDO = c;\n\tALPHA = clamp(mix(see, 0.97, max(foam, rim * 0.6)), 0.0, 1.0);\n}\n"
 
 static var _water: Shader
 static var _wave: ArrayMesh
 static var _crown: ArrayMesh
+static var _surge: ArrayMesh
 
 static func kind_of(f: Fighter3D) -> String:
 	var k := String((f.holder.get_meta("def", {}) as Dictionary).get("fx_sign", ""))
@@ -414,6 +415,32 @@ static func _wave_mesh() -> ArrayMesh:
 		_wave = _skin(rows, vs)
 	return _wave
 
+## The great wave of the flood: long, level along its crest, its lip hanging far over
+## ahead. 2 wide along x, 1 high, runs along +z, the ends bent forward round its prey.
+static func _surge_mesh() -> ArrayMesh:
+	if _surge == null:
+		# along its run, height, how foamy; drawn as a curve through these points
+		var prof := [[-1.5, 0.0, 0.0], [-0.95, 0.13, 0.1], [-0.5, 0.42, 0.3], [-0.12, 0.8, 0.55], [0.2, 1.0, 0.86], [0.52, 1.0, 0.97], [0.8, 0.84, 1.05], [0.9, 0.58, 1.1], [0.74, 0.72, 0.8], [0.5, 0.78, 0.55], [0.26, 0.64, 0.4], [0.12, 0.38, 0.3], [0.1, 0.14, 0.25], [0.22, 0.0, 0.4]]
+		var rows := []
+		var vs := []
+		var n := prof.size()
+		for i in n - 1:
+			for q in (4 if i < n - 2 else 5):
+				var f := q / 4.0
+				var o := []
+				for k in 3:
+					o.append(cubic_interpolate(prof[i][k], prof[i + 1][k], prof[maxi(0, i - 1)][k], prof[mini(n - 1, i + 2)][k], f))
+				var row := []
+				for j in 97:
+					var x := j / 48.0 - 1.0
+					var h := smoothstep(1.0, 0.55, absf(x)) * (0.93 + 0.08 * sin(x * 5.0 + 0.7) + 0.05 * sin(x * 13.0) + 0.025 * sin(x * 29.0))
+					var over: float = float(o[0]) * (0.3 + 0.7 * h) + (0.1 * sin(x * 9.0 + 2.0) * h if float(o[0]) > 0.3 else 0.0)
+					row.append(Vector3(x, maxf(0.0, float(o[1])) * h, over + 0.5 * x * x))
+				rows.append(row)
+				vs.append(o[2])
+		_surge = _skin(rows, vs)
+	return _surge
+
 ## Water bursts off the blow: a crown of it opening toward the attacker, and drops.
 static func _splash(into: Node3D, at: Vector3, dir: Vector3, pal: Array, big: float, lay: bool) -> void:
 	var r := _root(into, at, 0.75)
@@ -453,3 +480,61 @@ static func _tide(into: Node3D, feet: Vector3, dir: Vector3, pal: Array, big: fl
 	Bits3D.ring(into, Vector3(feet.x, 0, feet.z), (pal[0] as Color).lerp(Color(0.6, 0.88, 1.0), 0.5), 2.0 * big, 0.6)
 	var foam := Color(0.92, 0.97, 1.0)
 	_grains(into, from + way * 0.7 + Vector3(0, 0.5, 0), (way + Vector3(0, 1.1, 0)).normalized(), [foam, foam, (pal[0] as Color).lerp(foam, 0.5)], 50, 4.8, Vector3(0.045, 0.065, 0), 0.8, 45.0, 10.0, false, 0.6)
+
+# ---------------------------------------------------------------------- ultimates
+
+## A summon built here instead of from a picture or a model (battle3d.ULTS "sign").
+## `far` the way to the opponent, `hit` seconds until the blow must land on him.
+static func ult(into: Node3D, kind: String, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
+	if into != null and pal.size() == 3 and kind == "flood":
+		_flood(into, at, fwd, maxf(far, 1.5), hit, pal)
+
+static func ult_hit(into: Node3D, kind: String, at: Vector3, away: Vector3, pal: Array) -> void:
+	if into == null or pal.size() != 3 or kind != "flood":
+		return
+	_splash(into, at + Vector3(0, 1.1, 0), -away, pal, 1.9, false)
+	var main: Color = pal[0]
+	var foam := Color(0.92, 0.97, 1.0)
+	_grains(into, at + Vector3(0, 0.4, 0), (away * 0.6 + Vector3(0, 1.2, 0)).normalized(), [foam, foam, main.lerp(foam, 0.5), main], 130, 8.5, Vector3(0.07, 0.11, 0), 1.0, 50.0, 11.0, false, 0.9)
+	Bits3D.ring(into, at, main.lerp(Color(0.6, 0.88, 1.0), 0.5), 4.2, 0.7)
+	Bits3D.flash(into, at + Vector3(0, 1.4, 0), main.lerp(Color.WHITE, 0.5), 4.0, 0.35)
+
+## The Salsu breaks its dam: at his call a long wave rears up out of the sand before him,
+## its lip hanging over, holds for a breath, then runs over the opponent and breaks.
+static func _flood(into: Node3D, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
+	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.7)
+	r.rotation.y = atan2(fwd.x, fwd.z)
+	var main: Color = pal[0]
+	var foam := Color(0.92, 0.97, 1.0)
+	var rush := 0.4
+	var swell := maxf(0.3, hit - rush - 0.14)
+	var near := minf(1.9, far * 0.42)
+	var full := Vector3(4.9, 3.3, 2.0)
+	var m := _water_mat(pal, 0.82)
+	m.set_shader_parameter("wide", 2.4)
+	m.set_shader_parameter("vein", 0.75)
+	var c := Bits3D._part(r, _surge_mesh(), m)
+	c.position = Vector3(0, -0.02, near - 0.5)
+	c.scale = Vector3(full.x * 0.55, 0.05, full.z * 0.5)
+	var t := c.create_tween()
+	t.tween_property(c, "scale", full, swell).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	t.parallel().tween_property(c, "position:z", near, swell).set_ease(Tween.EASE_OUT)
+	t.tween_interval(0.14)
+	# over him with the blow, then on past him, falling as it goes
+	t.tween_property(c, "position:z", far - 1.0, rush).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_property(c, "position:z", far + 2.6, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	t.parallel().tween_property(c, "scale", Vector3(full.x * 1.1, full.y * 0.16, full.z * 1.7), 0.85).set_ease(Tween.EASE_IN_OUT)
+	_burn(c, m, hit + 0.4, 0.55)
+	# spray where the water comes up, and off the crest as it runs
+	var cols := [foam, foam, main.lerp(foam, 0.6), main]
+	for side: float in [-1.0, 0.0, 1.0]:
+		var p0 := at + fwd * near + fwd.cross(Vector3.UP) * side * 2.2
+		_grains(into, Vector3(p0.x, 0.1, p0.z), Vector3.UP, cols, 36, 7.0, Vector3(0.055, 0.1, 0), 0.9, 28.0, 9.0, false, 1.0)
+	var spray := r.create_tween()
+	spray.tween_interval(maxf(0.05, hit - rush))
+	for i in 4:
+		var z := lerpf(near, far, i / 3.0) + 0.9
+		for side: float in [-1.6, 0.0, 1.6]:
+			var p := at + fwd * z + fwd.cross(Vector3.UP) * side + Vector3(0, 3.0, 0)
+			spray.tween_callback(func(): _grains(into, p, (fwd + Vector3(0, 0.35, 0)).normalized(), cols, 16, 6.0, Vector3(0.05, 0.08, 0), 0.7, 32.0, 10.0, false, 0.7))
+		spray.tween_interval(rush / 4.0)

@@ -62,6 +62,9 @@ const ULTS := {
 	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon",
 		"model": "res://assets/3d/fx/saladin_ult_eagle.glb", "span": 4.6, "shield": "saladin_ult_shield", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	# "sign" a summon built in code (Sign3D.ult) in place of a sheet or a model
+	"eulji_mundeok": {"n": "Flood of the Salsu", "sign": "flood", "voice": "ult",
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
@@ -69,7 +72,7 @@ var win_k := 0.0   # the winner celebrates: the camera centres on him
 var ult_count := 0     # ultimates cast so far (dev checks)
 
 static func has_ult(id: String) -> bool:
-	return ULTS.has(id) and Fx3D.has(String(ULTS[id]["summon"]))
+	return ULTS.has(id) and (ULTS[id].has("sign") or Fx3D.has(String(ULTS[id]["summon"])))
 
 func _ult_check() -> void:
 	if over != "" or ult_t > 0.6:
@@ -102,7 +105,9 @@ func _ult_cast(f: Fighter3D) -> void:
 	Sfx.play("ult_rise")
 	if f == hero:
 		VoiceLines.say(voice_who, String(u["voice"]), true)
-	if ResourceLoader.exists(String(u.get("model", ""))):
+	if u.has("sign"):
+		Sign3D.ult(world, String(u["sign"]), at, f.forward(), to.length(), float(u["hit"]), f.holder.get_meta("fx_pal", []))
+	elif ResourceLoader.exists(String(u.get("model", ""))):
 		_ult_model(f, u, to)
 	else:
 		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
@@ -111,10 +116,10 @@ func _ult_cast(f: Fighter3D) -> void:
 			var fly := bird.create_tween()
 			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
 			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Bits3D.rise(world, at, Color(1.0, 0.8, 0.3), 34, 1.3)
+	Bits3D.rise(world, at, Color(0.55, 0.8, 1.0) if u.has("sign") else Color(1.0, 0.8, 0.3), 34, 1.3)
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
-		if f.alive() and Fx3D.has(String(u["shield"])):
+		if f.alive() and Fx3D.has(String(u.get("shield", ""))):
 			Sfx.play("ult_shield")
 			Fx3D.play(world, String(u["shield"]), f.holder.global_position + Vector3(0, 0.03, 0), f.forward()))
 
@@ -172,10 +177,19 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		return
 	var at := victim.holder.global_position
 	Sfx.play("ult_boom")
-	Sfx.play("thunder")
-	Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
-	Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
-	Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
+	if u.has("sign"):
+		Sfx.play("water")
+		var away := at - f.holder.global_position
+		away.y = 0
+		away = away.normalized() if away.length() > 0.1 else f.forward()
+		Sign3D.ult_hit(world, String(u["sign"]), at, away, f.holder.get_meta("fx_pal", []))
+		if not (net or tnet) or victim == hero:
+			push[victim] = {"v": away * 7.0, "t": 0.4}   # the water carries him off
+	else:
+		Sfx.play("thunder")
+		Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
+		Fx3D.play(world, "shock_ring", at + Vector3(0, 0.04, 0), victim.forward(), "", 0.0, 1.6)
+		Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
 	Sfx.play("crowd")
