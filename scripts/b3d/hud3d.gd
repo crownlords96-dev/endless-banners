@@ -363,8 +363,6 @@ func _draw() -> void:
 	if size.y < 50.0:
 		return
 	_draw_screen_fx()
-	# the stick and the buttons slide out of the way while the camera shows his ultimate
-	draw_set_transform(Vector2(0, smoothstep(0.0, 0.8, host.view_k) * size.y * 0.8))
 	var c := _stick_pos()
 	var r := _r()
 	if art.has("stick_base"):
@@ -471,7 +469,6 @@ func _draw() -> void:
 		var pat := Vector2(pb.end.x - pw * 0.7, pb.end.y - 2 * s)
 		draw_string_outline(font, pat, pn, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, int(5 * s), Color(0.1, 0.04, 0.0, 0.9))
 		draw_string(font, pat, pn, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, Color("#d8ffd0") if host.potions > 0 else Color("#ff8a7a"))
-	draw_set_transform(Vector2.ZERO)
 	# an archer aims with the middle of the screen
 	if host.hero.style == "bow" and host.over == "":
 		var cc := size * 0.5

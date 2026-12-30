@@ -65,18 +65,18 @@ const ULTS := {
 	# "sign" a summon built in code (Sign3D.ult) in place of a sheet or a model
 	"eulji_mundeok": {"n": "Flood of the Salsu", "sign": "flood", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
-	# "down" s: the opponent is thrown on his back; "view": the caster's own camera goes to the side.
+	# "down" s: the opponent is thrown on his back; "slow": the blow runs in slow motion.
 	# with a "model" as well, the sign is played by that beast: "span" its length (or wing
 	# span) in metres, "yaw" the turn that makes the model look along +z. No model, no ultimate.
 	"robert_bruce": {"n": "Lion of Bannockburn", "sign": "lion", "voice": "ult",
-		"model": "res://assets/3d/fx/bruce_ult_lion.glb", "span": 4.4, "yaw": 0.0, "down": 1.75, "view": true,
+		"model": "res://assets/3d/fx/bruce_ult_lion.glb", "span": 4.4, "yaw": 0.0, "down": 1.75, "slow": true,
 		"eyes": [Vector3(-0.155, 0.2, 0.735), Vector3(-0.005, 0.205, 0.745)], "mouth": Vector3(-0.09, 0.03, 0.88),
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 	"thutmose_iii": {"n": "Fall of Megiddo", "sign": "falcon", "voice": "ult",
-		"model": "res://assets/3d/fx/thutmose_ult_falcon.glb", "span": 5.4, "yaw": 0.0, "view": true,
+		"model": "res://assets/3d/fx/thutmose_ult_falcon.glb", "span": 5.4, "yaw": 0.0, "slow": true,
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 	"baybars": {"n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
-		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "view": true,
+		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "slow": true,
 		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
@@ -122,8 +122,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
 	if f == hero:
-		view_t = 0.0 if u.has("view") else -1.0
-		view_hit = float(u["hit"])
+		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
 	if u.has("sign"):
 		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []))
@@ -189,43 +188,10 @@ func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 	tw.chain().tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.22)
 	tw.chain().tween_callback(pivot.queue_free)
 
-# the player's own ultimate with a beast ("view"): the camera swings round to the side for
-# the leap and the blow, where his back does not hide them, and comes home
-var view_t := -1.0       # seconds since the cast, below 0: not in use
-var view_hit := 0.0
-var view_k := 0.0
-var view_foe := Vector3.ZERO
-
-func _view_cam(shaking: Vector3) -> void:
-	var dt := get_process_delta_time()
-	if view_t >= 0.0:
-		view_t += dt
-		if view_t > view_hit + 0.85 or over == "lose" or not is_instance_valid(foe):
-			view_t = -1.0
-	view_k = move_toward(view_k, 1.0 if view_t > view_hit - 1.05 else 0.0, dt * (2.8 if view_t >= 0.0 else 1.7))
-	if view_k <= 0.0:
-		view_foe = foe.holder.position
-		return
-	view_foe = view_foe.lerp(foe.holder.position, 1.0 - exp(-dt * 6.0))
-	var a := hero.holder.position
-	var way := view_foe - a
-	way.y = 0.0
-	way = way.normalized() if way.length() > 0.1 else hero.forward()
-	# the side the beast comes from; the other one when the wall is too near there
-	var left := Vector3(way.z, 0, -way.x)
-	var mid := a.lerp(view_foe, 0.68)
-	if Vector2(mid.x + left.x * 7.8, mid.z + left.z * 7.8).length() > ARENA_R - 0.6 and mid.dot(left) > 0.0:
-		left = -left
-	var from := mid + left * 7.8 + way * 1.7
-	var flat := Vector2(from.x, from.z).limit_length(ARENA_R - 0.6)
-	from = Vector3(flat.x, 3.1, flat.y)
-	var k := smoothstep(0.0, 1.0, view_k)
-	var to := Basis.looking_at(mid + Vector3(0, 1.25, 0) - from, Vector3.UP).get_rotation_quaternion()
-	var was := cam.quaternion
-	# round him in a bow, not through him
-	cam.position = cam.position.lerp(from, k) + left * sin(k * PI) * 1.6 + shaking * k
-	cam.quaternion = was.slerp(to, k)
-	cam.fov = lerpf(cam.fov, 58.0, k)
+# his own beast is out: the camera keeps its place behind him and only rises, so that his
+# back does not hide the blow and the fall
+var high_t := 0.0
+var high_k := 0.0
 
 ## The summoned blow comes down on the opponent wherever he stands; a jump at the
 ## right moment lets it pass.
@@ -262,7 +228,7 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	if victim.state == "cast":
 		return
 	victim.guard = false   # no shield stops it
-	if u.has("view") and not (net or tnet):
+	if u.has("slow") and not (net or tnet):
 		# the teeth close: time drags for a moment (two phones must keep the same clock)
 		slow_t = 0.42
 		Engine.time_scale = 0.16
@@ -2075,13 +2041,16 @@ func _place_cam(k: float) -> void:
 		back = 0.42
 	cast_k = move_toward(cast_k, back, get_process_delta_time() * 2.6)
 	var ck := smoothstep(0.0, 1.0, cast_k)
-	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
+	high_t = maxf(0.0, high_t - get_process_delta_time())
+	high_k = move_toward(high_k, 1.0 if high_t > 0.0 and over != "lose" else 0.0, get_process_delta_time() * 1.6)
+	var hk := smoothstep(0.0, 1.0, high_k)
+	ck = maxf(ck, hk)
+	var want := pivot + b * Vector3(side, CAM_OFF.y + 1.1 * ck + 2.0 * hk, lerpf(CAM_OFF.z, AIM_BACK, ak) + 4.2 * ck)
 	want.y = maxf(want.y, 0.35)
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
 	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
-	_view_cam(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.2)
 	if dev_cam != Vector3.ZERO:
 		cam.position = dev_cam
 		cam.look_at(dev_look if dev_look != Vector3.INF else (hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
