@@ -568,6 +568,9 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 			item.add_child(bs)
 			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
 		holder.set_meta("attach_" + slot, pivot)
+		# a sword or a mace never sinks into the ground, whatever the move does
+		if skel.get_bone_name(bi).ends_with("Hand") and not at.has("string"):
+			BladeFloor3D.add(holder, skel, bi, pivot)
 
 ## The weapon this move strikes with: def "two_swords" holds a second sword in the shield's
 ## place, and strike2 is the left hand's cut. null = nothing in his hand.
