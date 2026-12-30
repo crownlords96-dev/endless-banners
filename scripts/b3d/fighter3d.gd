@@ -44,6 +44,7 @@ var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
 var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
+var blunt_k := -1          # is his weapon blunt? -1 = not looked at yet
 var alt := true            # the next "strike" is the first one
 var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
@@ -175,8 +176,44 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_sword" if nm.begins_with("strike") else "swing_heavy"))
+	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
+
+## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
+## other. A bigger one (char.json / BUILTIN "swing_more", "front_more", metres) needs more
+## room, or his weapon goes right through the other's body (Yahya, Dec 30).
+static func gap(a: Fighter3D, b: Fighter3D) -> float:
+	var big := maxf(a._more("swing_more") + b._more("front_more"), b._more("swing_more") + a._more("front_more"))
+	var by: Fighter3D = null
+	if a.state == "attack" and a.style != "bow":
+		by = a
+	elif b.state == "attack" and b.style != "bow":
+		by = b
+	if big <= 0.0:
+		return BODY_BLOW if (a.state == "attack" or b.state == "attack") and a.style != "bow" and b.style != "bow" else BODY
+	if by == null:
+		return stand(a, b)
+	var who := b if by == a else a
+	# the raised shield stands further out than the chest
+	return BODY_BLOW + by._more("swing_more") + who._more("front_more") + (0.35 if who.guard else 0.0)
+
+## The same while nobody swings: this near, a swordsman begins his blow.
+static func stand(a: Fighter3D, b: Fighter3D) -> float:
+	return BODY + 0.9 * maxf(a._more("swing_more") + b._more("front_more"), b._more("swing_more") + a._more("front_more"))
+
+func _more(k: String) -> float:
+	return float((holder.get_meta("def", {}) as Dictionary).get(k, 0.0))
+
+## A mace, hammer or club in his hand (read off the weapon's file name, or char.json
+## "weapon"): his blows thud where a blade rings.
+func blunt() -> bool:
+	if blunt_k < 0:
+		var d: Dictionary = holder.get_meta("def", {})
+		var at = d.get("attach", {})
+		var w = at.get("weapon", {}) if at is Dictionary else {}
+		var nm := (String(d.get("weapon", "")) + " " + (String(w.get("file", "")).get_file() if w is Dictionary else "")).to_lower()
+		blunt_k = 1 if style != "bow" and (nm.contains("mace") or nm.contains("hammer") or nm.contains("club")) else 0
+	return blunt_k == 1
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
 ## while his feet are off the sand. dir = flat direction to leap in, or zero.
@@ -305,7 +342,7 @@ func _land() -> void:
 	var to := foe.holder.position - holder.position
 	to.y = 0
 	# chest to chest the blow cannot miss; further out he has to be in front
-	if to.length() > REACH or (to.length() > CLOSE and to.normalized().dot(forward()) < CONE):
+	if to.length() > maxf(REACH, gap(self, foe) + 0.3) or (to.length() > CLOSE and to.normalized().dot(forward()) < CONE):
 		return
 	if foe.airborne():
 		if foe.on_dodge.is_valid():
@@ -360,7 +397,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block")
+		Sfx.play("block_mace" if from.blunt() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer

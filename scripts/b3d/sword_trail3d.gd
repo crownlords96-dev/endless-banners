@@ -14,6 +14,7 @@ const ON_PAST := 0.16    # seconds it keeps drawing after the hit moment
 ## every blow (Yahya, Dec 23): char.json "trail" {"fx": effect of the pack, "color": [r, g, b]
 ## or nothing = a colour of the sword itself}. No "trail" = no ribbon (spears, bows).
 static func setup(f: Fighter3D) -> bool:
+	_palette(f)
 	var td = (f.holder.get_meta("def", {}) as Dictionary).get("trail")
 	if typeof(td) != TYPE_DICTIONARY or f.style == "bow" or not f.holder.has_meta("attach_weapon"):
 		return false
@@ -67,6 +68,21 @@ static func setup(f: Fighter3D) -> bool:
 	f.holder.set_meta("trail_color", col)
 	print("B3D trail ", f.id, " ", fx_name, " color=", col.to_html(false))
 	return true
+
+## A commander with several effect colours (def "fx_colors" {"main", "dark", "third"}):
+## Bits3D paints his hits, sparks and wind with all of them, everything else with "main".
+static func _palette(f: Fighter3D) -> void:
+	var c = (f.holder.get_meta("def", {}) as Dictionary).get("fx_colors")
+	if not c is Dictionary:
+		return
+	var pal: Array[Color] = []
+	for k in ["main", "dark", "third"]:
+		var a = (c as Dictionary).get(k)
+		if not a is Array or (a as Array).size() != 3:
+			return
+		pal.append(Color(float(a[0]), float(a[1]), float(a[2])))
+	f.holder.set_meta("trail_color", pal[0])
+	f.holder.set_meta("fx_pal", pal)
 
 ## A colour of the sword itself: the strongest colour painted on it (the gold of a hilt,
 ## the blue of a jewel), or its plain steel when nothing on it is coloured.

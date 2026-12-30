@@ -807,7 +807,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 	var big := not move.begins_with("strike")
 	if big and who.style != "bow":
 		# a heavy swing drives a gust ahead of the blade
-		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3)
+		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3, who.holder.get_meta("fx_pal", []))
 	# a blade with a live trail of its own needs no painted arc in front of him
 	if who.holder.has_meta("trails"):
 		return
@@ -938,6 +938,38 @@ func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 				break
 	return at
 
+## The face of the shield that stopped a blow: [a point just in front of it, the way it
+## looks]. Its height on the shield follows the weapon. Without a shield: in front of the
+## guard, facing the blow.
+func _shield_face(from: Fighter3D, victim: Fighter3D) -> Array:
+	var dir := _blow_dir(from, victim)
+	if not victim.holder.has_meta("attach_shield"):
+		return [_blade_at(from, victim, "") + dir * 0.35, dir]
+	var pivot: Node3D = victim.holder.get_meta("attach_shield")
+	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var box: AABB = mi.get_aabb()
+		var half := [mi.global_basis.x * box.size.x * 0.5, mi.global_basis.y * box.size.y * 0.5, mi.global_basis.z * box.size.z * 0.5]
+		# a shield is thin one way: that way is where its face looks
+		half.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.length() < b.length())
+		var thin: Vector3 = half[0]
+		if thin.dot(dir) < 0.0:
+			thin = -thin
+		var out := thin.normalized()
+		var mid: Vector3 = mi.global_transform * box.get_center()
+		if out.dot(dir) < 0.35:
+			# seen edge on: the burst faces the blow, beyond the shield's rim
+			var far := 0.0
+			for h in half:
+				far += absf((h as Vector3).dot(dir))
+			return [mid + dir * (far + 0.05), dir]
+		var r := (half[1] as Vector3).length()
+		var lift := Vector3.UP - out * out.y
+		var up := clampf(_blade_at(from, victim, "").y - mid.y, -r * 0.4, r * 0.4)
+		return [mid + thin + out * 0.07 + lift * up, out]
+	return [_blade_at(from, victim, "") + dir * 0.35, dir]
+
 ## The weapon in his hand, for the shape of the hit: char.json "weapon" ("sword", "spear",
 ## "heavy" for an axe or a mace), or read off the name of his weapon's model file.
 func _weapon_kind(f: Fighter3D) -> String:
@@ -1026,10 +1058,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 	var dir := _blow_dir(from, victim)
 	var feet := victim.holder.global_position
 	if blocked:
-		if from.style != "bow" and randf() < 0.5:
+		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else ("hit_heavy" if dmg >= 20.0 else "hit_sword")))
+		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
@@ -1037,15 +1069,21 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
-		Fx3D.play(world, "block", _blow_at(from, victim, "", 0.62), dir, "plane")
+		# all of it stands just in front of the shield, lying along its face (Yahya, Dec 30)
+		var sf := _shield_face(from, victim)
+		var g_at: Vector3 = sf[0]
+		var g_out: Vector3 = sf[1]
+		Fx3D.play(world, "block", g_at, g_out, "plane")
 		if from.style != "bow":
-			Fx3D.play(world, "clash", _blow_at(from, victim, "", 0.72), dir, "burst", 0.0, 0.8)
+			Fx3D.play(world, "clash", g_at + g_out * 0.08, g_out, "burst", 0.0, 0.8)
 		# steel on steel: sparks spring back off the guard
-		Bits3D.sparks(world, _blow_at(from, victim, "", 0.62), -dir, Color(1.0, 0.8, 0.4), 14, 5.5)
+		Bits3D.sparks(world, g_at, g_out, Color(1.0, 0.8, 0.4), 14, 5.5)
 		if from.style != "bow":
-			Bits3D.wave(world, _blow_at(from, victim, "", 0.7), dir, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
-			# a flat star on the guard, in the defender's own colour
-			Bits3D.star(world, _blade_at(from, victim, ""), dir, victim.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true)
+			Bits3D.wave(world, g_at + g_out * 0.05, g_out, Color(1.0, 0.86, 0.55), 1.2 if dmg >= 20.0 else 0.85)
+			# a flat star on the guard, in the defender's own colour; an attacker with a
+			# palette of his own paints it himself
+			var who := from if from.holder.has_meta("fx_pal") else victim
+			Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
@@ -1066,12 +1104,15 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var at := _blade_at(from, victim, zone)
 			var sweep := _blade_way(from)
 			var kind := _weapon_kind(from)
-			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind)
+			var pal: Array = from.holder.get_meta("fx_pal", [])
+			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
-				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7)
-			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75))
-			if big or kill:
+				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
+			Bits3D.cut(world, victim.holder, at - dir * 0.12, sweep, dir, tc, 1.3 if kill else (1.0 if big else 0.75), pal)
+			if kill and from.blunt():
+				Sfx.play("hit_mace_heavy")
+			elif (big or kill) and not from.blunt():
 				Sfx.play("hit_star")
 			# the fight holds its breath for a moment on a heavy blow
 			if big and not kill and not net and slow_t <= 0.0:
@@ -1286,7 +1327,7 @@ func _jump2(f: Fighter3D, id: String, d: Dictionary) -> void:
 		hero_flip = fl
 	Sfx.play("jump_ring")
 	if f.style != "bow":
-		Sfx.play("flip_blade")
+		Sfx.play("swing_mace" if f.blunt() else "flip_blade")
 
 const FLIP_REACH := 2.7    # metres round the landing that the chop and the shock reach
 const FLIP_DMG := 22.0     # a heavy blow's worth
@@ -1410,7 +1451,7 @@ func _ai(dt: float) -> void:
 	# an archer draws on him: sometimes he lifts his guard against the arrow
 	if hero.style == "bow" and (aiming or (hero.state == "attack" and hero.ev_p < 0.2)) and ai_guard <= 0.0 and randf() < 0.3 * dt * 4.0:
 		ai_guard = 1.1
-	if dist > 2.0:
+	if dist > Fighter3D.stand(hero, foe) + 0.1:
 		foe.walk(to.normalized(), dt, FOE_SPEED, false)
 		return
 	ai_cd -= dt
@@ -1669,8 +1710,7 @@ func _keep_apart() -> void:
 	away.y = 0
 	# bodies are solid: never inside each other, whatever move is playing. The one who
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
-	var blow := hero.state == "attack" or foe.state == "attack"
-	var need := Fighter3D.BODY_BLOW if blow and hero.style != "bow" and foe.style != "bow" else Fighter3D.BODY
+	var need := Fighter3D.gap(hero, foe)
 	if away.length() < need and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
@@ -1970,8 +2010,9 @@ func _skill_hunt(dt: float) -> void:
 	var to := foe.holder.position - hero.holder.position
 	to.y = 0.0
 	hero.face_to(foe.holder.position, dt, 14.0)
-	if to.length() > hunt_stop:
-		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - hunt_stop)
+	var stop := maxf(hunt_stop, Fighter3D.gap(hero, foe))
+	if to.length() > stop:
+		hero.holder.position += to.normalized() * minf(SPEED * 1.6 * dt, to.length() - stop)
 
 func turn_cam(rel: Vector2) -> void:
 	look_idle = 0.0
@@ -2982,12 +3023,12 @@ func demo_starhit() -> void:
 	hud.visible = false
 	hero.holder.position = Vector3(0, 0, 0.1)
 	hero.holder.rotation = Vector3.ZERO
-	foe.holder.position = Vector3(0, 0, -2.0)
-	dev_cam = Vector3(3.4, 2.0, 1.9)
-	dev_look = Vector3(0, 1.2, -1.5)
+	foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
+	dev_cam = Vector3(4.6, 1.7, -1.2)
+	dev_look = Vector3(0, 1.15, -1.2)
 	for slow in [1.0]:
 		Engine.time_scale = slow
-		for mv in ["strike", "heavy", "block", "kill"]:
+		for mv in ["strike", "block1", "heavy", "block", "kill"]:
 			while not hero.can_act() or not foe.can_act():
 				ai_cd = 999.0
 				await get_tree().process_frame
@@ -2995,11 +3036,13 @@ func demo_starhit() -> void:
 				break
 			foe.hp = Fighter3D.MAX_HP if mv != "kill" else 5.0
 			foe.steady = 0.0
-			foe.guard = mv == "block"
+			foe.guard = mv.begins_with("block")
+			if mv == "block1":
+				mv = "strike"
 			if mv == "block" or mv == "kill":
 				mv = "heavy"
 			hero.holder.position = Vector3(0, 0, 0.1)
-			foe.holder.position = Vector3(0, 0, -2.0)
+			foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
 			await get_tree().create_timer(0.3 * slow).timeout
 			act(mv)
 			while hero.state == "attack":
@@ -3278,7 +3321,7 @@ func demo_duelshow(sd: int, film := "") -> void:
 				bot_used["jump"] += 1
 				continue
 		var go := to.normalized()
-		if dist <= 2.1:
+		if dist <= maxf(2.1, Fighter3D.stand(hero, foe) + 0.2):
 			go = go.cross(Vector3.UP) * float(mv["side"]) * 0.45
 			hero.face_to(foe.holder.position, dt, 10.0)
 			if cd <= 0.0:
@@ -3622,9 +3665,12 @@ func _team_tick(dt: float) -> void:
 				continue
 			var away: Vector3 = a.holder.position - b.holder.position
 			away.y = 0
-			if away.length() < Fighter3D.BODY:
+			var room := Fighter3D.gap(a, b) if a.foe == b or b.foe == a else Fighter3D.BODY
+			if away.length() < room:
 				var n := away.normalized() if away.length() > 0.01 else Vector3.RIGHT
-				var push := (Fighter3D.BODY - away.length()) * 0.5
+				var push := (room - away.length()) * 0.5
+				if away.length() >= Fighter3D.BODY:
+					push *= 0.3
 				a.holder.position += n * push
 				b.holder.position -= n * push
 	for f in all:
@@ -3673,7 +3719,7 @@ func _team_bot(f: Fighter3D, dt: float) -> void:
 		return
 	if t.state == "attack" and t.foe == f and t.ev_p < 0.15 and dist < Fighter3D.REACH + 0.4 and float(st["guard"]) <= 0.0 and randf() < 0.25 * dt * 20.0:
 		st["guard"] = 0.8
-	if dist > 2.0:
+	if dist > Fighter3D.stand(f, t) + 0.1:
 		f.walk(n, dt, FOE_SPEED, false)
 		return
 	if float(st["cd"]) <= 0.0:
