@@ -285,6 +285,7 @@ function rankInfo(uid, extra = {}) {
 // The token is an RS256 JWT signed by Google; checked here with Node's crypto
 // against Google's public certificates (no extra package needed).
 const { checkFirebaseToken, FB_PROJECT } = require("./firebase_token");
+const shop = require("./shop");   // web shop payments (Xsolla), see shop.js
 const verifyToken = process.env.VERIFY_TOKENS === "1" ? (tok) => checkFirebaseToken(tok) : null;
 if (verifyToken) console.log(`Firebase sign-in tokens are checked (project ${FB_PROJECT})`);
 
@@ -871,13 +872,14 @@ function onClose(c) {
 // ---------------- start ----------------
 loadDb();
 const server = http.createServer((req, res) => {
+  if (shop.handle(req, res)) return;
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({
       ok: true, players: clients.size, queue: queue.length, matches: matches.size,
       team_queue: teamQueues[2].length + teamQueues[4].length, team_rooms: teams.size,
       season: seasonId(), season_ends: new Date(seasonEnds(seasonId())).toISOString(),
-      event: eventKind(eventWeek()), event_on: eventActive(),
+      event: eventKind(eventWeek()), event_on: eventActive(), shop: shop.configured(),
     }));
     return;
   }

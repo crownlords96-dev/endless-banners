@@ -117,3 +117,21 @@ Game dev test with two copies (computers fill the other two places): start the s
 and `CROWN96_ARENA_UID`: `CROWN96_OFFLINE=1 CROWN96_ARENA_URL=ws://127.0.0.1:8097
 CROWN96_ARENA_UID=test-<name>-0001 godot --path . -- --arena-duel <name> knight team=2`
 (prints `TEAMNET ...`).
+
+## Web shop payments (Xsolla)
+
+`shop.js` adds two web addresses to this server for the gem shop on crownbot.app:
+
+- `POST /shop/token`: the shop page sends the pack and the player's Firebase sign-in token;
+  the server asks Xsolla for a payment window for that player and pack and returns its link.
+- `POST /xsolla/webhook`: Xsolla's webhook URL. `order_paid` writes one letter with the gems to
+  Firestore `inbox/<uid>/items/x<order id>`; the game's Mail page shows it with Claim
+  (`Mail.fetch_own`) and marks it `got`.
+
+Settings on the server host (Render > Environment), never in the repository:
+`XSOLLA_PROJECT_ID`, `XSOLLA_API_KEY`, `XSOLLA_WEBHOOK_SECRET`, `XSOLLA_SANDBOX=1` while testing,
+and `FIREBASE_SA` (Firebase console > Project settings > Service accounts > Generate new private key:
+paste the whole file as the value). In Xsolla: create the six items with SKUs `gems_1`..`gems_6`
+(prices from `website/shop.json`), and set the webhook URL to
+`https://crown96-arena.onrender.com/xsolla/webhook`. `/health` shows `"shop": true` once all are set.
+The packs and the 10% web extra are in `shop.js` and must match `website/shop.json` (`npm test` checks).

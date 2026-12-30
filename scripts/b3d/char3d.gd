@@ -114,6 +114,35 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
 			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.03, 0.035, 0.012]}}},
 		"anims": {"strike": {"hit": 0.58}}},
+	# Dec 30: more from Yahya's Gemini pictures, made the same way. Sejong's trident uses the
+	# sword's moves until spear moves exist.
+	"gorgo": {"id": "gorgo", "name": "Gorgo", "height": 2.15, "style": "melee", "builtin": "res://assets/3d/chars/gorgo.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.05, "front_more": 0.05,
+		"fx_colors": {"main": [0.78, 0.12, 0.1], "dark": [0.16, 0.02, 0.02], "third": [0.95, 0.68, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/gorgo_sword.glb", "raw": true, "size": 0.95, "pos": [-0.1869, 0.1425, 0.2155], "rot": [-17.9, -125.4, -81.0]},
+			"shield": {"file": "res://assets/3d/chars/gorgo_shield.glb", "raw": true, "size": 0.95, "pos": [-0.143, 0.1401, 0.0268], "rot": [0.0, -79.4, -90.1]}}},
+	"sejong": {"id": "sejong", "name": "Sejong the Great", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/sejong.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.3, "front_more": 0.1,
+		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
+			"shield": {"file": "res://assets/3d/chars/sejong_shield.glb", "raw": true, "size": 0.95, "pos": [-0.109, 0.1596, 0.0143], "rot": [-0.0, -82.5, -90.1]}}},
+	"gang_gamchan": {"id": "gang_gamchan", "name": "Gang Gam-chan", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/gang_gamchan.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.25, "front_more": 0.2,
+		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
+			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -492,6 +521,16 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 			item.add_child(bs)
 			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
 		holder.set_meta("attach_" + slot, pivot)
+		# a sword or a mace never sinks into the ground, whatever the move does
+		if skel.get_bone_name(bi).ends_with("Hand") and not at.has("string"):
+			BladeFloor3D.add(holder, skel, bi, pivot)
+
+## The weapon this move strikes with: def "two_swords" holds a second sword in the shield's
+## place, and strike2 is the left hand's cut. null = nothing in his hand.
+static func striker(holder: Node3D, move: String) -> Node3D:
+	if move == "strike2" and holder.has_meta("attach_shield") and bool((holder.get_meta("def", {}) as Dictionary).get("two_swords", false)):
+		return holder.get_meta("attach_shield")
+	return holder.get_meta("attach_weapon") if holder.has_meta("attach_weapon") else null
 
 ## Size / place / turn of a held thing, without building the character again.
 static func place_attach(holder: Node3D, slot: String, at: Dictionary) -> void:

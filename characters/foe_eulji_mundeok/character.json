@@ -1,0 +1,62 @@
+{
+	"id": "foe_eulji_mundeok",
+	"short": "eulji_mundeok",
+	"name": "Eulji Mundeok",
+	"title": "Poet of the Salsu River",
+	"civ": "korea",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 45 years old, warm light skin, sharp calm eyes, thick black eyebrows, long black moustache and a short pointed black beard, black hair tied in a tight topknot. An iron helmet with a gold rim and two SHORT gold bird feathers standing at the sides, face fully open. Armor of small dark blue iron plates on the big chest with red cord edges, one gold three-legged crow inside a sun disc on it, a stiff red armor collar close to the neck, both upper arms BARE below small plated shoulder guards, red cloth bands around the biceps, dark iron and gold bracers, a wide red sash under a gold belt, a short skirt of blue iron plates that ends ABOVE the knees and is split between the legs, iron shin guards, black boots.",
+	"weapon": "an ancient Korean RING-POMMEL SWORD: a long straight single-edged steel blade, a small gold guard, a grip wrapped in dark blue cord, and at the bottom a big gold ring with a small three-legged crow inside it",
+	"shield": "a round ancient Korean shield, slightly domed, dark blue field with one bold GOLD sun disc and a black three-legged crow inside it, a wide iron rim with red cord and gold rivets",
+	"colours": [
+		"#24467f",
+		"#c8372d",
+		"#e2b42e",
+		"#2a2d36"
+	],
+	"ultimate": {
+		"name": "Flood of the Salsu",
+		"idea": "He cuts the air with the sword and a giant river wave rushes through the arena and throws the foe back."
+	},
+	"passives": [
+		{
+			"name": "No Way Back",
+			"branch": "attack",
+			"kind": "execute"
+		},
+		{
+			"name": "Mountain Fortress",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Poem to the General",
+			"branch": "tactic",
+			"kind": "drain"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}

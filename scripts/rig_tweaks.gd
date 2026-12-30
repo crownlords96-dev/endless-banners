@@ -16146,6 +16146,46 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_eulji_mundeok": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Eulji Mundeok",
+			"role": "hero",
+			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
+			"t": "Poet of the Salsu River"
+		}
+	},
+	"foe_gang_gamchan": {
+		"_game": {
+			"civ": "korea",
+			"cls": "armored",
+			"n": "Gang Gam-chan",
+			"role": "hero",
+			"story": "A star fell on the night he was born, they say. At seventy he took command, closed a river with cow hides and broke a hundred thousand riders.",
+			"t": "Star over Kuju"
+		}
+	},
+	"foe_sejong": {
+		"_game": {
+			"civ": "korea",
+			"cls": "spears",
+			"n": "Sejong the Great",
+			"role": "hero",
+			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
+			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_gorgo": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Gorgo",
+			"role": "hero",
+			"story": "A blank wax tablet came to Sparta and no one understood it. The queen told them to scrape off the wax. Under it was the warning that Persia was coming.",
+			"t": "Queen of the Hidden Message"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",

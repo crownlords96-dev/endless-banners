@@ -21,6 +21,12 @@ BODY BUILD (very important): exaggerated heroic proportions, a giant barrel-ches
 BODY BUILD (very important): exaggerated heroic proportions, a tall athletic V-shaped torso. Broad shoulders about 2.7 head-widths wide, wide flat chest, slim waist, long strong arms with big shoulder muscles and thick forearms, large hands, long slim legs. The muscles are built from large clean polygon planes, not from thin lines. Normal head size. The arms must not touch the sides of the chest.
 ```
 
+## بطلة قوية (القائدات)
+
+```
+BODY BUILD (very important): exaggerated heroic proportions, a tall, strong, athletic warrior queen. Broad straight shoulders about 2.4 head-widths wide, strong round shoulder muscles, firm visible biceps and thick forearms like a trained archer, strong hands, slim waist, long powerful legs. She reads as strong and dangerous, never thin or fragile. The muscles are built from large clean polygon planes, not from thin lines. Normal head size. The arms must not touch the sides of the body.
+```
+
 ## إذا خرج الجسم نحيفاً، أرسل هذا في نفس المحادثة
 
 ```

@@ -18,6 +18,11 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	# his own weapon on the attack button (tools/attack_button.py, from Yahya's weapon picture)
+	for id in Char3D.BUILTIN:
+		var wp := "res://assets/art/b3d/attack_%s.png" % id
+		if ResourceLoader.exists(wp):
+			art["attack_" + String(id)] = load(wp)
 	# the online Arena's own pieces (Gemini art, Dec 24): SAY button, speech bubble,
 	# the four faces in one row, the round clock's frame
 	for nm in ["say_btn", "bubble", "emotes", "clock"]:
@@ -390,6 +395,8 @@ func _draw() -> void:
 	for it in btns:
 		var b: Rect2 = _btn(it[0])
 		var an: String = String(it[1]).to_lower()
+		if an == "attack" and art.has("attack_" + host.hero.id):
+			an = "attack_" + host.hero.id
 		if aim_id != -99 and it[0] == aim_btn:
 			# held: a ring shows the stick's reach and the button rides under the finger
 			# the stick sits where the finger went down, the button rides under the finger
