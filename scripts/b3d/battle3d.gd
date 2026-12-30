@@ -79,7 +79,13 @@ const ULTS := {
 		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "slow": true,
 		"eyes": [Vector3(-0.035, 0.195, 0.83), Vector3(0.12, 0.195, 0.83)], "mouth": Vector3(0.05, 0.0, 0.88),
 		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
+	# from here on (Yahya, Dec 31) an ultimate shows what the commander is known for, no animals.
+	# "aegis": a giant shield stands before her for Aegis3D.HOLD seconds, then she hurls it ("mult")
+	"gorgo": {"n": "Shield of Sparta", "sign": "aegis", "voice": "ult",
+		"model": "res://assets/3d/fx/gorgo_ult_shield.glb", "span": 3.1, "down": 1.75,
+		"mult": 4.5, "stun": 1.4, "t": 1.15, "hit": 0.75},
 }
+var aegis := {}        # Fighter3D -> Aegis3D standing before her
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
 var win_k := 0.0   # the winner celebrates: the camera centres on him
@@ -101,7 +107,7 @@ func _ult_check() -> void:
 			continue   # online: the other phone says when its ultimate fires
 		if tnet and not _t_own(f):
 			continue
-		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive():
+		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive() and f.aegis <= 0.0:
 			_ult_cast(f)
 			if net:
 				Online.send_act("ult")
@@ -143,8 +149,12 @@ func _ult_cast(f: Fighter3D) -> void:
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
 	if f == hero:
-		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
+		high_t = float(u["hit"]) + 1.1 if u.has("model") and String(u.get("sign", "")) != "aegis" else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
+	if String(u.get("sign", "")) == "aegis":
+		aegis[f] = Aegis3D.raise(self, world, f, u, f == hero)
+		f.on_aegis = _on_aegis
+		return
 	if u.has("sign"):
 		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []), victim.holder)
 	elif ResourceLoader.exists(String(u.get("model", ""))):
@@ -259,6 +269,12 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		return
 	if victim.state == "cast":
 		return
+	if victim.aegis_stops(f):
+		# only the giant shield stops it, and breaks with it
+		_on_aegis(f, victim)
+		if is_instance_valid(aegis.get(victim)):
+			aegis[victim].shatter()
+		return
 	victim.guard = false   # no shield stops it
 	if u.has("slow") and not (net or tnet):
 		# the teeth close: time drags for a moment (two phones must keep the same clock)
@@ -279,6 +295,54 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	elif victim.alive():
 		victim.stun(float(u["stun"]))
 		Fx3D.play(world, "stun", at + Vector3(0, 0.04, 0), victim.forward())
+
+## A blow met the giant shield: iron rings, nobody is hurt.
+func _on_aegis(from: Fighter3D, victim: Fighter3D) -> void:
+	if is_instance_valid(aegis.get(victim)):
+		aegis[victim].ring(from.chest())
+	Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+	if victim == hero or from == hero:
+		shake = maxf(shake, 0.12)
+
+## The hurled shield has come `far` metres from `at` along `dir`: does it catch the opponent?
+func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
+	var victim: Fighter3D = f.foe
+	if over != "" or victim == null or not victim.alive() or victim.downed():
+		return false
+	var to := victim.holder.global_position - at
+	to.y = 0
+	var along := to.dot(dir)
+	if along < -0.6 or along > far + 0.7 or (to - dir * along).length() > Aegis3D.WIDE:
+		return false
+	var u: Dictionary = ULTS[f.id]
+	Sfx.play("ult_boom")
+	Sfx.play("block_mace")
+	shake = maxf(shake, 0.5)
+	crowd_cheer = 1.0
+	Sfx.play("crowd")
+	if victim.aegis_stops(f):
+		_on_aegis(f, victim)
+		if is_instance_valid(aegis.get(victim)):
+			aegis[victim].shatter()
+		return true
+	if victim.state == "cast":
+		return true
+	victim.guard = false
+	if not (net or tnet) or victim == hero:
+		push[victim] = {"v": dir * 6.0, "t": 0.4}
+	if not (net or tnet):
+		slow_t = 0.34
+		Engine.time_scale = 0.18
+	beast_blow = true
+	victim.take(float(Fighter3D.DMG["strike"]) * float(u["mult"]), f)
+	beast_blow = false
+	if victim.alive():
+		victim.knock(float(u["down"]))
+		_later(Fighter3D.DOWN_FALL, func():
+			var body := _body_at(victim)
+			Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 14, 1.0)
+			Sfx.play("fall"))
+	return true
 
 func move(i: int) -> Dictionary:
 	return moves[i] if i >= 0 and i < moves.size() else {}
@@ -389,8 +453,9 @@ func _ticks(dt: float) -> void:
 		if victim.airborne():
 			_on_dodge(victim)
 			continue
+		var stopped := victim.aegis_stops(who)
 		victim.take(float(k["dmg"]), who)
-		if float(k["stun"]) > 0.0 and victim.alive():
+		if not stopped and float(k["stun"]) > 0.0 and victim.alive():
 			victim.stun(float(k["stun"]))
 			Sfx.play("stun")
 			Fx3D.play(world, "stun", victim.holder.global_position + Vector3(0, 0.04, 0), victim.forward())
@@ -1777,6 +1842,14 @@ func _arrows(dt: float) -> void:
 				say(range.last, 0.7)
 				node.queue_free()
 				continue
+		if victim.aegis_stops(a["from"]) and p1.y < 3.0:
+			# the giant shield catches it well before her
+			var off := p1 - victim.holder.global_position
+			if absf(off.dot(victim.forward()) - Aegis3D.AHEAD) < 0.9 and absf(off.dot(victim.holder.global_basis.x)) < Aegis3D.WIDE:
+				_on_aegis(a["from"], victim)
+				Fx3D.play(world, "sho_arrow_hit", p1, a["vel"])
+				node.queue_free()
+				continue
 		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() and not range_on else ""
 		if zone != "":
 			var ad := float(a.get("dmg", 0.0))
@@ -1812,6 +1885,8 @@ func _keep_apart() -> void:
 	# bodies are solid: never inside each other, whatever move is playing. The one who
 	# is not in the middle of a move gives way, so an attacker cannot be shoved off his blow.
 	var need := Fighter3D.gap(hero, foe)
+	if hero.aegis_stops(foe) or foe.aegis_stops(hero):
+		need = maxf(need, Fighter3D.BODY_BLOW)   # nobody walks into the giant shield
 	if away.length() < need and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
@@ -2551,6 +2626,27 @@ func demo_shots(save: bool) -> void:
 ## the drawn damage numbers and words, and a jump over a blow (MISS).
 ## Dev: `-- --battle3d hero=saladin ulttest [view=side] [shot]`: the rage fills, the
 ## ultimate fires by itself, lands on the opponent, the shield closes.
+## The giant shield at work: the opponent strikes it, she walks, strikes past it, hurls it.
+func _demo_aegis(view: String) -> void:
+	var life := hero.hp
+	foe.holder.position = hero.holder.position + hero.forward() * 2.5
+	for i in 5:
+		if i == 3:
+			hero.attack("strike")
+		else:
+			foe.attack("heavy" if i == 1 else "strike")
+		await get_tree().create_timer(0.95).timeout
+	print("B3D AEGIS lost=%d left=%.1f" % [int(life - hero.hp), hero.aegis])
+	if view == "behind":
+		foe.holder.position = hero.holder.position - hero.forward() * 2.2
+		foe.holder.rotation.y = hero.holder.rotation.y
+		foe.attack("strike")
+		await get_tree().create_timer(0.9).timeout
+		print("B3D AEGIS from behind lost=%d" % int(life - hero.hp))
+	while hero.aegis > 0.0:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.6).timeout
+
 func demo_ult(save: bool, view := "") -> void:
 	await get_tree().create_timer(0.8).timeout
 	ai_off = true
@@ -2558,6 +2654,8 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
+	if view == "face":
+		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
 	hero.rage = Fighter3D.MAX_RAGE * 0.9
 	await get_tree().create_timer(0.9).timeout
 	await _snap("ult_bar", save)
@@ -2580,6 +2678,8 @@ func demo_ult(save: bool, view := "") -> void:
 		await _snap("ult_%d" % i, save)
 	await get_tree().create_timer(0.5).timeout
 	await _snap("ult_after", save)
+	if ULTS.get(hero.id, {}).get("sign", "") == "aegis":
+		await _demo_aegis(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
 	print("B3D ULT end hero_state=%s" % hero.state)

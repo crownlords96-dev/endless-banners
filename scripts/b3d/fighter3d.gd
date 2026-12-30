@@ -72,6 +72,8 @@ var jump_kind := "front"       # the leap he is in: front / side / back against 
 var hop_y := 0.0              # a code-made jump: how high it has him now
 var jump_all := 0.0            # ...and how long its move is
 var on_dodge := Callable()     # (who): a blow passed under his jump
+var aegis := 0.0               # seconds the giant shield still stands before her (Aegis3D)
+var on_aegis := Callable()     # (attacker, victim): a blow met it
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	id = char_id
@@ -129,6 +131,15 @@ func fall() -> void:
 func alive() -> bool:
 	return state != "dead"
 
+## Does the giant shield stop what comes from `from`? It covers the front only, and swings
+## aside while she strikes.
+func aegis_stops(from: Fighter3D) -> bool:
+	if aegis <= 0.0 or from == null or state == "attack" or downed():
+		return false
+	var to := from.holder.position - holder.position
+	to.y = 0
+	return to.normalized().dot(forward()) > 0.2
+
 func can_act() -> bool:
 	return state == "free" and busy <= 0.0
 
@@ -144,6 +155,7 @@ func reset(at: Vector3, face: float) -> void:
 	busy = 0.0
 	guard = false
 	steady = 0.0
+	aegis = 0.0
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -399,6 +411,11 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		dmg *= from.power
 	if not alive() or state == "cast" or downed():
 		return   # nothing touches him while his ultimate rises, or while he lies on the ground
+	if aegis_stops(from):
+		from.last_crit = false
+		if on_aegis.is_valid():
+			on_aegis.call(from, self)
+		return
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
