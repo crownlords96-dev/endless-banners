@@ -20,6 +20,18 @@
     if (m) m.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.l === lang)); });
     document.dispatchEvent(new CustomEvent("c96lang", { detail: lang }));
   }
+  // The old CrownBot site on this domain left a service worker in some browsers that holds pages
+  // forever. Remove any worker and its caches, then reload once.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function (rs) {
+      if (!rs.length) return;
+      Promise.all(rs.map(function (r) { return r.unregister(); })).then(function () {
+        return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0;
+      }).then(function () {
+        if (!sessionStorage.getItem("c96_sw_gone")) { sessionStorage.setItem("c96_sw_gone", "1"); location.reload(); }
+      });
+    }).catch(function () {});
+  }
   window.C96 = { lang: function () { return lang; } };
   document.addEventListener("DOMContentLoaded", function () {
     var b = document.getElementById("lang");
