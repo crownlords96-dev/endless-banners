@@ -107,6 +107,89 @@ const BUILTIN := {
 		"fx_sign": "tide", "fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
 			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
+	# Dec 30: nine more from Yahya's Gemini pictures, made the same way. Selim swings a hammer;
+	# Sejong's trident and Imhotep's spear use the sword's moves until spear moves exist; Liu
+	# Che's own sword is not drawn yet, so his hands are empty. Cao Cao: tools/b3d_dual.py.
+	"gorgo": {"id": "gorgo", "name": "Gorgo", "height": 2.15, "style": "melee", "builtin": "res://assets/3d/chars/gorgo.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.05, "front_more": 0.05,
+		"fx_colors": {"main": [0.78, 0.12, 0.1], "dark": [0.16, 0.02, 0.02], "third": [0.95, 0.68, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/gorgo_sword.glb", "raw": true, "size": 0.95, "pos": [-0.1869, 0.1425, 0.2155], "rot": [-17.9, -125.4, -81.0]},
+			"shield": {"file": "res://assets/3d/chars/gorgo_shield.glb", "raw": true, "size": 0.95, "pos": [-0.143, 0.1401, 0.0268], "rot": [0.0, -79.4, -90.1]}}},
+	"sejong": {"id": "sejong", "name": "Sejong the Great", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/sejong.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.3, "front_more": 0.1,
+		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
+			"shield": {"file": "res://assets/3d/chars/sejong_shield.glb", "raw": true, "size": 0.95, "pos": [-0.109, 0.1596, 0.0143], "rot": [-0.0, -82.5, -90.1]}}},
+	"gang_gamchan": {"id": "gang_gamchan", "name": "Gang Gam-chan", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/gang_gamchan.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.25, "front_more": 0.2,
+		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
+			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	"belisarius": {"id": "belisarius", "name": "Belisarius", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/belisarius.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.2,
+		"fx_colors": {"main": [0.62, 0.1, 0.16], "dark": [0.12, 0.03, 0.12], "third": [1.0, 0.76, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/belisarius_sword.glb", "raw": true, "size": 1.2, "pos": [-0.1177, 0.3113, 0.3229], "rot": [-6.4, -104.6, -65.1]},
+			"shield": {"file": "res://assets/3d/chars/belisarius_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1277, 0.1625, -0.0101], "rot": [0.0, -94.5, -90.1]}}},
+	"selim": {"id": "selim", "name": "Selim I", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/selim.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.35, "front_more": 0.2,
+		"fx_colors": {"main": [0.1, 0.55, 0.28], "dark": [0.01, 0.12, 0.06], "third": [1.0, 0.76, 0.28]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/selim_hammer.glb", "raw": true, "size": 1.1, "pos": [-0.1328, 0.3063, 0.1538], "rot": [-23.9, -137.3, -56.5]},
+			"shield": {"file": "res://assets/3d/chars/selim_shield.glb", "raw": true, "size": 0.95, "pos": [-0.1264, 0.16, -0.0034], "rot": [-0.0, -91.5, -90.1]}}},
+	"foe_tariq": {"id": "foe_tariq", "name": "Tariq ibn Ziyad", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/tariq.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [0.12, 0.48, 0.72], "dark": [0.02, 0.1, 0.18], "third": [0.92, 0.72, 0.42]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/tariq_sword.glb", "raw": true, "size": 1.15, "pos": [-0.2229, 0.2667, 0.2185], "rot": [-17.1, -135.0, -67.0]},
+			"shield": {"file": "res://assets/3d/chars/tariq_shield.glb", "raw": true, "size": 0.95, "pos": [-0.1163, 0.1544, 0.0335], "rot": [0.0, -73.9, -90.1]}}},
+	"imhotep": {"id": "imhotep", "name": "Imhotep", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/imhotep.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.3, "front_more": 0.1,
+		"fx_colors": {"main": [1.0, 0.74, 0.26], "dark": [0.03, 0.08, 0.3], "third": [0.22, 0.42, 0.95]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/imhotep_staff.glb", "raw": true, "size": 1.85, "pos": [-0.1192, 0.2594, 0.141], "rot": [-15.9, -126.0, -66.0]},
+			"shield": {"file": "res://assets/3d/chars/imhotep_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1243, 0.1544, 0.0159], "rot": [-0.0, -82.7, -90.1]}}},
+	"cao_cao": {"id": "cao_cao", "name": "Cao Cao", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/cao_cao.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.85, 0.14, 0.14], "dark": [0.05, 0.03, 0.04], "third": [1.0, 0.74, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "raw": true, "size": 1.1, "pos": [-0.2012, 0.3154, 0.1559], "rot": [-25.1, -150.2, -61.7]},
+			"shield": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "bone": "LeftHand", "raw": true, "size": 1.1, "pos": [0.2048, 0.3079, 0.1659], "rot": [-22.5, 144.8, 63.8]}}},
+	"liu_che": {"id": "liu_che", "name": "Liu Che", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/liu_che.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.1, "front_more": 0.1,
+		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.18, 0.02, 0.03], "third": [0.8, 0.14, 0.14]},
+		"attach": {}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -485,6 +568,13 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 			item.add_child(bs)
 			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
 		holder.set_meta("attach_" + slot, pivot)
+
+## The weapon this move strikes with: def "two_swords" holds a second sword in the shield's
+## place, and strike2 is the left hand's cut. null = nothing in his hand.
+static func striker(holder: Node3D, move: String) -> Node3D:
+	if move == "strike2" and holder.has_meta("attach_shield") and bool((holder.get_meta("def", {}) as Dictionary).get("two_swords", false)):
+		return holder.get_meta("attach_shield")
+	return holder.get_meta("attach_weapon") if holder.has_meta("attach_weapon") else null
 
 ## Size / place / turn of a held thing, without building the character again.
 static func place_attach(holder: Node3D, slot: String, at: Dictionary) -> void:

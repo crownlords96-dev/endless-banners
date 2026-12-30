@@ -1012,8 +1012,8 @@ func _blow_at(from: Fighter3D, victim: Fighter3D, zone: String, out: float) -> V
 ## of the middle of the attacker's weapon at this moment (the zone's height without one).
 func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 	var at := _blow_at(from, victim, zone, 0.42)
-	if from.holder.has_meta("attach_weapon"):
-		var pivot: Node3D = from.holder.get_meta("attach_weapon")
+	var pivot := Char3D.striker(from.holder, from.move_now)
+	if pivot != null:
 		for mi in pivot.find_children("*", "MeshInstance3D", true, false):
 			if mi.mesh != null:
 				var mid: Vector3 = mi.global_transform * mi.get_aabb().get_center()
@@ -1028,7 +1028,7 @@ func _blade_at(from: Fighter3D, victim: Fighter3D, zone: String) -> Vector3:
 ## guard, facing the blow.
 func _shield_face(from: Fighter3D, victim: Fighter3D) -> Array:
 	var dir := _blow_dir(from, victim)
-	if not victim.holder.has_meta("attach_shield"):
+	if not victim.holder.has_meta("attach_shield") or bool(victim.holder.get_meta("def", {}).get("two_swords", false)):
 		return [_blade_at(from, victim, "") + dir * 0.35, dir]
 	var pivot: Node3D = victim.holder.get_meta("attach_shield")
 	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
@@ -1096,9 +1096,9 @@ const HIT_STOP := 0.07     # real seconds the fight freezes on a heavy sword blo
 var blade_trk := {}        # Fighter3D -> [where the middle of his weapon was last frame, now]
 
 func _blade_mid(f: Fighter3D) -> Variant:
-	if not f.holder.has_meta("attach_weapon"):
+	var pivot := Char3D.striker(f.holder, f.move_now)
+	if pivot == null:
 		return null
-	var pivot: Node3D = f.holder.get_meta("attach_weapon")
 	for mi in pivot.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh != null:
 			return mi.global_transform * mi.get_aabb().get_center()
