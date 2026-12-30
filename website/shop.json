@@ -1,6 +1,6 @@
 {
-  "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS). checkout: empty until the payment provider is set up.",
-  "checkout": "",
+  "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS). checkout: the game server that starts an Xsolla payment (server/shop.js).",
+  "checkout": "https://crown96-arena.onrender.com",
   "featured": {
     "spend_usd": 49.99,
     "en": "Spend US$49.99 or more on the web shop to claim the exclusive Web Crown profile frame",
