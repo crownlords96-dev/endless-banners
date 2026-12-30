@@ -766,7 +766,7 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(root)
 	# title key art (only on the title screen)
-	# (living layers: clouds, birds, flags, smoke, water, glow; scripts/title_scene.gd)
+	# (Baybars before the desert city; scripts/title_scene.gd)
 	title_bg = TitleScene.new()
 	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2594,6 +2594,9 @@ func v_title() -> void:
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	logo.custom_minimum_size = Vector2(0, minf(minf(175.0, (vw() - 40.0) * 0.44), vh() * 0.3))
 	col.add_child(logo)
+	# landscape: logo and menu share a column on the calm left side of the
+	# picture, so they never cover Baybars on the right
+	var side := minf(500.0, vw() * 0.44)
 	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
@@ -2608,7 +2611,13 @@ func v_title() -> void:
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(cc)
-	var glass := _glass_card(Vector2(minf(500.0 if land() else 400.0, vw() - 48.0), 0))
+	if land():
+		for k in ["left", "right"]:
+			m.add_theme_constant_override("margin_" + k, int(maxf(16.0, vw() * 0.03)))
+		for c: Control in [logo, tag, cc]:
+			c.custom_minimum_size.x = side
+			c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var glass := _glass_card(Vector2(side if land() else minf(400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
 	if Data.S != null:
@@ -2631,6 +2640,8 @@ func v_title() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 44
 		g.add_child(b)
+	if land():
+		g.columns = items.size()  # a new player has two buttons: they fill the row
 	if items.size() % 2 == 1 and not land():
 		# an odd last button takes the whole row
 		var last := g.get_child(g.get_child_count() - 1) as Button

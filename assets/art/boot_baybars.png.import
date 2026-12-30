@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwvqstt7o3kb4"
-path="res://.godot/imported/title_bg.jpg-7d03d5dddd2e525f90690d27e7a1ba0b.ctex"
+uid="uid://c8iauc4an3vd0"
+path="res://.godot/imported/boot_baybars.png-968360e42b144bc5cf70f8416360e125.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/title_bg.jpg"
-dest_files=["res://.godot/imported/title_bg.jpg-7d03d5dddd2e525f90690d27e7a1ba0b.ctex"]
+source_file="res://assets/art/boot_baybars.png"
+dest_files=["res://.godot/imported/boot_baybars.png-968360e42b144bc5cf70f8416360e125.ctex"]
 
 [params]
 
