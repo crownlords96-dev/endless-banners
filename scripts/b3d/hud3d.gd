@@ -18,6 +18,11 @@ func _ready() -> void:
 		var path := "res://assets/art/b3d/%s.png" % nm
 		if ResourceLoader.exists(path):
 			art[nm] = load(path)
+	# his own weapon on the attack button (tools/attack_button.py, from Yahya's weapon picture)
+	for id in Char3D.BUILTIN:
+		var wp := "res://assets/art/b3d/attack_%s.png" % id
+		if ResourceLoader.exists(wp):
+			art["attack_" + String(id)] = load(wp)
 	# the online Arena's own pieces (Gemini art, Dec 24): SAY button, speech bubble,
 	# the four faces in one row, the round clock's frame
 	for nm in ["say_btn", "bubble", "emotes", "clock"]:
@@ -359,6 +364,42 @@ func _gui_input(e: InputEvent) -> void:
 const SAY_ART := {"ROUND 1": "round1", "ROUND 2": "round2", "ROUND 3": "round3", "ROUND WON": "round_won",
 	"ROUND LOST": "round_lost", "VICTORY": "victory", "DEFEATED": "defeated", "WAITING FOR OPPONENT": "waiting"}
 
+## The ultimate's name as it begins: gold letters that spread a little as they fade, between
+## two thin lines, high enough to leave the fight free.
+func _draw_ult_name(s: float) -> void:
+	var gone: float = host.ULT_NAME - host.ult_name_t
+	var a: float = clampf(gone / 0.2, 0.0, 1.0) * clampf(host.ult_name_t / 0.45, 0.0, 1.0)
+	var fs: int = int(34 * s)
+	var gap: float = (1.5 + 2.2 * gone / host.ULT_NAME) * s
+	var w: float = -gap
+	for ch: String in host.ult_name:
+		w += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + gap
+	var y: float = size.y * 0.27
+	var gold := Color(1.0, 0.9, 0.55, a)
+	# a soft dark band behind, or the gold is lost on the gold of the walls
+	var top := y - fs * 1.12
+	var low := y + fs * 0.42
+	var far := w * 0.72
+	var cx := size.x * 0.5
+	var dim := Color(0.1, 0.04, 0.01, 0.62 * a)
+	var off := Color(dim, 0.0)
+	draw_polygon([Vector2(cx - far, top), Vector2(cx - w * 0.3, top), Vector2(cx - w * 0.3, low), Vector2(cx - far, low)], [off, dim, dim, off])
+	draw_rect(Rect2(cx - w * 0.3, top, w * 0.6, low - top), dim)
+	draw_polygon([Vector2(cx + w * 0.3, top), Vector2(cx + far, top), Vector2(cx + far, low), Vector2(cx + w * 0.3, low)], [dim, off, off, dim])
+	var x: float = size.x * 0.5 - w * 0.5
+	for ch: String in host.ult_name:
+		draw_string_outline(font, Vector2(x, y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(7 * s), Color(0.16, 0.08, 0.02, a * 0.9))
+		x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + gap
+	x = size.x * 0.5 - w * 0.5
+	for ch: String in host.ult_name:
+		draw_string(font, Vector2(x, y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gold)
+		x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + gap
+	var half: float = w * 0.66 * clampf(gone / 0.35, 0.0, 1.0)
+	for ly: float in [top, low]:
+		var mid := Vector2(size.x * 0.5, ly)
+		var none := Color(gold, 0.0)
+		draw_polyline_colors([mid - Vector2(half, 0), mid, mid + Vector2(half, 0)], [none, gold, none], 2.2 * s, true)
+
 func _draw() -> void:
 	if size.y < 50.0:
 		return
@@ -390,6 +431,8 @@ func _draw() -> void:
 	for it in btns:
 		var b: Rect2 = _btn(it[0])
 		var an: String = String(it[1]).to_lower()
+		if an == "attack" and art.has("attack_" + host.hero.id):
+			an = "attack_" + host.hero.id
 		if aim_id != -99 and it[0] == aim_btn:
 			# held: a ring shows the stick's reach and the button rides under the finger
 			# the stick sits where the finger went down, the button rides under the finger
@@ -557,6 +600,8 @@ func _draw() -> void:
 		else:
 			draw_string_outline(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, int(8 * s), Color(0.16, 0.09, 0.02, n_ba))
 			draw_string(font, Vector2(size.x * 0.5 - n_bw * 0.5, size.y * 0.4), host.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, n_bfs, Color(1.0, 0.84, 0.42, n_ba))
+	if host.ult_name_t > 0.0 and host.banner_t <= 0.0:
+		_draw_ult_name(s)
 	if host.boss or host.range_on:
 		# World Boss: the damage dealt so far, and the fight's clock (the range: its score)
 		var b_t := ("SCORE  %d" % host.range.score) if host.range_on else ("DAMAGE  %d" % host.boss_score())

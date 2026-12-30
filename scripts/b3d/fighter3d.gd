@@ -177,7 +177,7 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -208,13 +208,54 @@ func _more(k: String) -> float:
 ## A mace, hammer or club in his hand (read off the weapon's file name, or char.json
 ## "weapon"): his blows thud where a blade rings.
 func blunt() -> bool:
+	return _weapon_sort() == 1
+
+## An axe: a blade's cut with a mace's weight behind it.
+func axe() -> bool:
+	return _weapon_sort() == 2
+
+func _weapon_sort() -> int:
 	if blunt_k < 0:
 		var d: Dictionary = holder.get_meta("def", {})
 		var at = d.get("attach", {})
 		var w = at.get("weapon", {}) if at is Dictionary else {}
 		var nm := (String(d.get("weapon", "")) + " " + (String(w.get("file", "")).get_file() if w is Dictionary else "")).to_lower()
-		blunt_k = 1 if style != "bow" and (nm.contains("mace") or nm.contains("hammer") or nm.contains("club")) else 0
-	return blunt_k == 1
+		blunt_k = 0
+		if style != "bow":
+			blunt_k = 1 if nm.contains("mace") or nm.contains("hammer") or nm.contains("club") else (2 if nm.contains("axe") else 0)
+	return blunt_k
+
+## His ultimate is near: the weapon takes light in his own colour, faint at three quarters of
+## the rage, bright and beating when it is about to go off (Yahya, Dec 30).
+const GLOW_FROM := 0.7
+static var _glow_code: Shader = null
+var glow_mat: ShaderMaterial = null
+var glow_k := 0.0
+
+func weapon_glow(dt: float) -> void:
+	var to := clampf((rage / MAX_RAGE - GLOW_FROM) / (1.0 - GLOW_FROM), 0.0, 1.0) if alive() else 0.0
+	if to > 0.0:
+		to = 0.25 + 0.75 * to
+	if state == "cast":
+		to = 1.0
+	if to == 0.0 and glow_k == 0.0:
+		return
+	glow_k = move_toward(glow_k, to, dt * 1.8)
+	if glow_mat == null:
+		if not holder.has_meta("attach_weapon"):
+			return
+		if _glow_code == null:
+			_glow_code = Shader.new()
+			_glow_code.code = "shader_type spatial;\nrender_mode unshaded, blend_add, shadows_disabled;\nuniform vec3 col : source_color = vec3(1.0, 0.7, 0.3);\nuniform float k = 0.0;\nvarying vec3 at;\nvoid vertex() { at = VERTEX; VERTEX += NORMAL * 0.004; }\nvoid fragment() {\n\tfloat rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);\n\tfloat run = 0.5 + 0.5 * sin((at.x + at.y + at.z) * 7.0 - TIME * 6.0);\n\tALBEDO = col * k * (0.16 + 1.5 * rim + 0.4 * run * run);\n}\n"
+		glow_mat = ShaderMaterial.new()
+		glow_mat.shader = _glow_code
+		var pal: Array = holder.get_meta("fx_pal", [])
+		var c: Color = holder.get_meta("trail_color", pal[0] if pal.size() > 0 else Color(1.0, 0.72, 0.35))
+		glow_mat.set_shader_parameter("col", c)
+		for mi: MeshInstance3D in (holder.get_meta("attach_weapon") as Node3D).find_children("*", "MeshInstance3D", true, false):
+			mi.material_overlay = glow_mat
+	var beat := 1.0 + (0.3 * sin(Time.get_ticks_msec() * 0.011) if glow_k > 0.8 else 0.0)
+	glow_mat.set_shader_parameter("k", glow_k * glow_k * beat)
 
 ## Jump (only with a jump move of his own): blows on the ground pass under him
 ## while his feet are off the sand. dir = flat direction to leap in, or zero.
@@ -399,7 +440,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block_mace" if from.blunt() else "block")
+		Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
