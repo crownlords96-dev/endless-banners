@@ -16289,7 +16289,7 @@ const T := {
 	"foe_liu_che": {
 		"_game": {
 			"civ": "china",
-			"cls": "shooters",
+			"cls": "infantry",
 			"n": "Liu Che",
 			"role": "hero",
 			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",

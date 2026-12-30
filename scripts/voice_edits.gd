@@ -787,29 +787,33 @@ const V := {
 			},
 			"entry_3": {
 				"f": "",
-				"t": "Kneel now. It saves arrows."
+				"t": "One sword. I need nothing else."
 			},
-			"piercing_arrow": {
+			"crescent_tide": {
 				"f": "",
-				"t": "Straight through!"
+				"t": "Clear the road!"
 			},
-			"fan_volley": {
+			"rising_fang": {
 				"f": "",
-				"t": "Count them!"
+				"t": "Rise, dragon!"
 			},
-			"fire_rain": {
+			"riptide_spin": {
 				"f": "",
-				"t": "Burn the sky!"
+				"t": "Every side is mine!"
 			},
-			"frost_snare": {
+			"static_edge": {
 				"f": "",
 				"t": "Not one more step!"
 			},
-			"storm_arrow": {
+			"maelstrom_blade": {
 				"f": "",
 				"t": "Ride the storm!"
 			},
-			"eagle_shot": {
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven agrees with me!"
+			},
+			"azure_wrath": {
 				"f": "",
 				"t": "Beyond the horizon!"
 			},
