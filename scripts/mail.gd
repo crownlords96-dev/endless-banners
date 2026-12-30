@@ -321,6 +321,43 @@ static func fetch(force := false, done := Callable()) -> void:
 			Data.save_game()
 			if done.is_valid():
 				done.call(n))
+	fetch_own(done)
+
+## The player's own letters (Firestore inbox/<uid>/items): gems bought on the web shop
+## (crownbot.app/shop.html). The game server writes one letter per paid order (server/shop.js);
+## once it is in the Mail box the game marks it got = true, so it never arrives twice, not even
+## on another phone with the same account.
+static func fetch_own(done := Callable()) -> void:
+	var soc := _social()
+	if Data.S == null or soc == null or String(soc.get("status")) != "online":
+		return
+	var uid := String(soc.call("my_id"))
+	if uid == "":
+		return
+	soc.call("_fs", "GET", "/inbox/%s/items?pageSize=50" % uid, null, func(code: int, data):
+		if code != 200 or typeof(data) != TYPE_DICTIONARY:
+			return
+		var n := 0
+		for doc in data.get("documents", []):
+			if typeof(doc) != TYPE_DICTIONARY:
+				continue
+			var d: Dictionary = soc.call("_decode", doc)
+			var key := String(doc.get("name", "")).get_file()
+			if key == "" or bool(d.get("got", false)):
+				continue
+			var gems := int(d.get("gems", 0))
+			var m := {"id": "p_" + key, "cat": "reward", "title": String(d.get("title", "Thank you for your purchase")),
+				"from": TEAM, "body": String(d.get("body", "")), "t": float(d.get("t", now())),
+				"rw": {"gems": gems} if gems > 0 else {}}
+			if deliver(m):
+				n += 1
+			# delivered (now or before): tell the server so the letter is not sent again
+			soc.call("_fs", "PATCH", "/inbox/%s/items/%s?updateMask.fieldPaths=got" % [uid, key],
+				{"fields": {"got": {"booleanValue": true}}}, func(_c: int, _d): pass)
+		if n > 0:
+			Data.save_game()
+			if done.is_valid():
+				done.call(n))
 
 static func _social() -> Node:
 	var ml := Engine.get_main_loop() as SceneTree

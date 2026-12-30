@@ -195,7 +195,7 @@ def main():
     # ---------- shop: the packs come from shop.json and are drawn by shop.js
     s = head("Crown 96 web shop", "متجر Crown 96",
              "Official Crown 96 web shop: gem packs with extra gems, delivered to your game account.", "shop")
-    s += SHOP_BODY + FOOT.replace("</body>", '<script src="shop.js" defer></script>\n</body>')
+    s += SHOP_BODY + FOOT.replace("</body>", '<script src="fb.js" defer></script>\n<script src="shop.js" defer></script>\n</body>')
     write("shop.html", s)
 
     # ---------- support: ticket form + the visitor's tickets (support.js, Firestore tickets/)

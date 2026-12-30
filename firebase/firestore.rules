@@ -111,6 +111,17 @@ service cloud.firestore {
       allow write: if isAdmin();   // the website's admin page can send letters
     }
 
+    // Web shop purchases (Dec 30): the game server (server/shop.js, Firebase service account,
+    // which these rules do not limit) writes one letter per paid Xsolla order. The player reads
+    // their own letters and may only mark one as delivered to the game (got: true).
+    match /inbox/{uid}/items/{id} {
+      allow get, list: if signedIn() && me() == uid;
+      allow update: if signedIn() && me() == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['got'])
+        && request.resource.data.got == true;
+      allow create, delete: if false;
+    }
+
     // Website admin list: an account may only check whether it is an admin itself.
     match /admins/{uid} {
       allow get: if signedIn() && me() == uid;
