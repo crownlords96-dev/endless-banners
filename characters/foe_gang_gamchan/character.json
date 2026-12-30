@@ -1,0 +1,62 @@
+{
+	"id": "foe_gang_gamchan",
+	"short": "gang_gamchan",
+	"name": "Gang Gam-chan",
+	"title": "Star over Kuju",
+	"civ": "korea",
+	"class": "armored",
+	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
+	"look": "about 70 years old but very strong, warm light skin with deep lines, small bright clever eyes, thick white eyebrows, a long WHITE moustache and a white pointed beard that ends above the chest. A round dark blue steel Korean helmet with a gold rim and one SHORT gold spike on top, no hanging cloth, face fully open. Heavy armor of square midnight blue steel plates with gold studs on the huge chest, one big gold FALLING STAR with a short tail in the middle, a stiff white armor collar with a gold edge close to the neck, both upper arms BARE below square midnight blue shoulder guards with gold studs, blue and gold bracers, a very wide white sash under a gold belt, a short skirt of midnight blue plates that ends ABOVE the knees and is split between the legs, dark blue shin guards with gold edges, black boots.",
+	"weapon": "a Korean HEAVY WAR SWORD: a very wide long single-edged steel blade with seven small gold stars set along it, a round gold guard, a long grip wrapped in white cord, a gold star pommel",
+	"shield": "a tall Korean war shield with a rounded top, slightly curved, midnight blue field with one big GOLD falling star and three silver river waves below it, a thick gold studded rim",
+	"colours": [
+		"#1f2f66",
+		"#e5b63c",
+		"#f1efe8",
+		"#7fb09a"
+	],
+	"ultimate": {
+		"name": "Star of Kuju",
+		"idea": "He points the heavy sword at the sky, a burning gold star falls and hits the foe with a ring of blue fire."
+	},
+	"passives": [
+		{
+			"name": "The River Released",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "Seventy Winters",
+			"branch": "defense",
+			"kind": "regen"
+		},
+		{
+			"name": "Storm at Their Back",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}
