@@ -22,7 +22,7 @@ When you play the Arena or a weekend event, our game server receives your accoun
 
 ## Ads and purchases
 
-Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled they are served by Google AdMob, which may collect a device advertising ID under Google's policy. Purchases are handled by your app store; we never see your payment details.
+Ads are optional: you choose to watch a rewarded ad to get in-game gold. When real ads are enabled they are served by Google AdMob, which may collect a device advertising ID under Google's policy. Purchases are handled by your app store, or by our payment partner on the web shop, which receives your account id and the item; we never see your card details.
 
 ## Sharing
 

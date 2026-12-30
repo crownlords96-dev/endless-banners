@@ -398,8 +398,24 @@ jobs:
           path: web
       - name: Check the web build is there
         run: ls -la web && test -f web/index.html
+      # The site (Dec 29 2026, crownbot.app): website/ at the root, the game in a
+      # browser at /play/, the 3D Tools at /studio3d/, Yahya's dashboard at /studio/.
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: website
+      - name: Put the site together
+        run: |
+          mkdir site
+          cp -r src/website/. site/
+          rm -f site/README.md site/updates.json
+          if [ -d web/studio3d ]; then mv web/studio3d site/studio3d; fi
+          mv web site/play
+          touch site/.nojekyll
+          test -f site/index.html && test -f site/play/index.html
+          ls -la site site/play
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v4
