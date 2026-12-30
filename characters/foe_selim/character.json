@@ -7,7 +7,7 @@
 	"class": "armored",
 	"build": "exaggerated heroic proportions, a giant barrel-chested man (characters/BODY_BUILD.md)",
 	"look": "about 48 years old, light olive skin, a stern wide face, thick black eyebrows, a very big black moustache with long pointed ends, NO beard, one small gold ring in the left ear. A low steel helmet wrapped with a SMALL tight white turban, one short dark green feather in a gold pin at the front, face fully open. Heavy armor of large dark steel plates joined with gold mail on the huge chest, one big round gold plate with a TULIP on it in the middle, a stiff dark green armor collar with gold edges close to the neck, both upper arms BARE below wide steel shoulder guards with gold edges, steel and gold bracers, a very wide dark green sash under a gold belt, a short skirt of dark steel plates that ends ABOVE the knees and is split between the legs, dark green trousers, steel shin guards, dark red boots.",
-	"weapon": "a very heavy Ottoman KILIJ SABRE: a very wide slightly curved single-edged steel blade that becomes even wider near the tip, a gold cross guard with tulip ends, a grip wrapped in dark green leather, a curved gold pommel",
+	"weapon": "a heavy one-handed Ottoman WAR HAMMER (NOT a sword, NO blade): a big solid square steel hammer head with gold edges and a gold TULIP on its side, one flat striking face and a short thick spike on the back, a short gold spike on top, a straight strong dark steel shaft with three gold rings, the lower part wrapped in dark green leather, a round gold pommel",
 	"shield": "a large round Ottoman shield, slightly domed, dark green field with bold gold rays of tulips around a big polished steel boss in the middle, a thick gold rim with steel rivets",
 	"colours": [
 		"#1f5a3a",
@@ -17,7 +17,7 @@
 	],
 	"ultimate": {
 		"name": "Grand Battery",
-		"idea": "He lowers the heavy sabre like an order, a row of ghost cannons rises behind him and fires one green and gold volley at the foe."
+		"idea": "He lowers the war hammer like an order, a row of ghost cannons rises behind him and fires one green and gold volley at the foe."
 	},
 	"passives": [
 		{
