@@ -109,9 +109,6 @@ func _ult_check() -> void:
 				Online.team_act(int(t_slot.get(f, t_me)), "ult")
 			return
 
-const ULT_NAME := 1.9
-var ult_name := ""        # drawn by the hud while ult_name_t runs
-var ult_name_t := 0.0
 var ult_won: Fighter3D = null   # his ultimate ended the fight: the beast comes back to him
 
 ## The fight ended under the beast: it steps out of the sand at its master's side while he
@@ -136,8 +133,6 @@ func _ult_cast(f: Fighter3D) -> void:
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
-	ult_name = String(u["n"]).to_upper()
-	ult_name_t = ULT_NAME
 	ult_won = null
 	ult_t = float(u["t"]) + 0.5
 	var to := victim.holder.global_position - f.holder.global_position
@@ -151,7 +146,7 @@ func _ult_cast(f: Fighter3D) -> void:
 		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
 	if u.has("sign"):
-		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []))
+		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []), victim.holder)
 	elif ResourceLoader.exists(String(u.get("model", ""))):
 		_ult_model(f, u, to)
 	else:
@@ -209,7 +204,15 @@ func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 	tw.tween_property(pivot, "scale", Vector3.ONE, rise).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(pivot, "global_position", hang, rise).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_property(pivot, "global_position", hang + Vector3(0, 0.25, 0), maxf(0.05, hit - dive - rise))
-	tw.chain().tween_property(pivot, "global_position", target, dive).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	# onto the opponent wherever he has run to
+	var prey := f.foe.holder
+	var top := hang + Vector3(0, 0.25, 0)
+	tw.chain().tween_method(func(x: float) -> void:
+		var end: Vector3 = prey.global_position + Vector3(0, 1.3, 0) if is_instance_valid(prey) else target
+		pivot.global_position = top.lerp(end, x)
+		var way := end - top
+		if Vector2(way.x, way.z).length() > 0.5:
+			pivot.rotation.y = lerp_angle(f.holder.rotation.y, atan2(way.x, way.z), minf(1.0, x * 3.0)), 0.0, 1.0, dive).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(g, "rotation:z", -0.6, dive)
 	tw.chain().tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.22)
 	tw.chain().tween_callback(pivot.queue_free)
@@ -1853,7 +1856,6 @@ func _process(dt: float) -> void:
 	_ticks(dt)
 	_ult_check()
 	ult_t = maxf(0.0, ult_t - dt)
-	ult_name_t = maxf(0.0, ult_name_t - dt)
 	_ult_triumph()
 	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
 		if has_ult(f.id):
@@ -2566,6 +2568,13 @@ func demo_ult(save: bool, view := "") -> void:
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
 	hero.rage = Fighter3D.MAX_RAGE
+	if view.begins_with("run"):
+		# the opponent runs across while the ultimate comes: the beast must still find him
+		if view == "runside":
+			dev_cam = Vector3(9.5, 4.0, -2.2)
+		var flee := create_tween()
+		flee.tween_interval(0.25)
+		flee.tween_property(foe.holder, "position", Vector3(-4.0, 0, -6.0), 1.5)
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout
 		await _snap("ult_%d" % i, save)
