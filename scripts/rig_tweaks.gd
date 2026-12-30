@@ -16226,6 +16226,16 @@ const T := {
 			"t": "Champion of Valencia"
 		}
 	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
+		}
+	},
 	"foe_robert_bruce": {
 		"_game": {
 			"civ": "scotland",

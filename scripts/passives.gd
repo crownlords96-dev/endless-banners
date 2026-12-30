@@ -58,6 +58,7 @@ const PAS := {
 	"foe_kusunoki": [["Falling Logs", "first_hit"], ["Straw Double", "dodge"], ["Flowing Flower", "en_hit"]],
 	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
 	"foe_el_cid": [["Champion's Duel", "crit"], ["Rides After Death", "low_hp_dr"], ["My Lord of Two Banners", "en_hit"]],
+	"foe_lu_bu": [["Matchless Halberd", "low_hp_dmg"], ["Tiger of the Gate", "thorns"], ["One Arrow Peace", "foe_slow"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes
