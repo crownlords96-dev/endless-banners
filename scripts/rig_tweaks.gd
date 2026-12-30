@@ -16146,6 +16146,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_eulji_mundeok": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Eulji Mundeok",
+			"role": "hero",
+			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
+			"t": "Poet of the Salsu River"
+		}
+	},
 	"foe_gang_gamchan": {
 		"_game": {
 			"civ": "korea",

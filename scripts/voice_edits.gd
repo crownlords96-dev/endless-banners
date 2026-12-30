@@ -94,6 +94,57 @@ const V := {
 			}
 		}
 	},
+	"foe_eulji_mundeok": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Your plans are clever. Be content, and go home."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You chased me this far. Did you ask why?"
+			},
+			"entry_3": {
+				"f": "",
+				"t": "The river is low today. Come and cross."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The water rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Tiger, leap!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn in the current!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Lightning on the river!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Every wave is mine!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "The mountain falls!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Blue flame of the north!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Open the river!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,
