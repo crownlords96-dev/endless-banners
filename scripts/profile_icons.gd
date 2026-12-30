@@ -145,5 +145,17 @@ const LIST := [
 		"n": "Kusunoki Masashige",
 		"p": "res://assets/portraits/custom/c_kusunoki.png",
 		"req": {}
+	},
+	{
+		"id": "c_gorgo",
+		"n": "Gorgo",
+		"p": "res://assets/portraits/custom/c_gorgo.png",
+		"req": {}
+	},
+	{
+		"id": "c_sejong",
+		"n": "Sejong",
+		"p": "res://assets/portraits/custom/c_sejong.png",
+		"req": {}
 	}
 ]
