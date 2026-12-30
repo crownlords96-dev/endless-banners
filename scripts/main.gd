@@ -3308,7 +3308,7 @@ func v_stickers() -> void:
 			cv.tapped.connect(func(): toast("This sticker opens at level %d" % need))
 			by_level += 1
 		else:
-			# an event sticker not won yet: shown dark, cannot be placed
+			# an event or Battle Pass sticker not won yet: shown dark, cannot be placed
 			cv.modulate = Color(0.25, 0.25, 0.28, 0.8)
 			locked += 1
 		all.add_child(cv)
@@ -3317,7 +3317,7 @@ func v_stickers() -> void:
 	if by_level > 0:
 		how.append("Stickers with a level open when you reach it.")
 	if locked > 0:
-		how.append("The other dark ones are won in the weekend events." if by_level > 0 else "Dark stickers are won in the weekend events.")
+		how.append("The other dark ones are won in the weekend events or the Battle Pass." if by_level > 0 else "Dark stickers are won in the weekend events or the Battle Pass.")
 	if not how.is_empty():
 		add(lbl(" ".join(how), 13, DIM))
 	var rd := row()
@@ -7912,8 +7912,9 @@ func v_quests() -> void:
 		bl.add_theme_color_override("font_color", Color(String(be["col"])))
 	_pg_add(PD, "bonus", _pg_place(bonus, be))
 	# opt-in ad gold
-	_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
-	_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
+	if Ads.offered():
+		_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
+		_pg_add(PD, "ad_row", _pg_place(_ad_gold_row(), PageCfg.part(PD, "ad_row")))
 	add_to = null
 	_pg_extras(PD, "end")
 
@@ -8179,7 +8180,7 @@ func _merchant_state() -> Dictionary:
 				"price": Data.whet_cost(), "have": Data.whets(), "max": Data.WHET_MAX,
 				"line": "A whetstone keeps your blade keen: +%d durability, anywhere." % Data.WHET_DUR}],
 		"inv": inv, "junk": junk,
-		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show()}}
+		"ad": {"left": Meta.ad_gold_left(), "amount": Meta.ad_gold_amount(), "ready": Ads.ready_to_show(), "offered": Ads.offered()}}
 
 func v_shop() -> void:
 	if is_instance_valid(merchant_pg):
@@ -8301,7 +8302,8 @@ func _v_shop_old() -> void:
 	wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wb)
 	add(wh)
-	add(_ad_gold_row())
+	if Ads.offered():
+		add(_ad_gold_row())
 	var left := VBoxContainer.new()
 	left.add_child(lbl("Sell from your pack", 14, DIM))
 	if S["inv"].size() > 0:
@@ -14167,9 +14169,9 @@ func _ui_try(args: PackedStringArray) -> void:
 				"boss": {"hp": 12640, "max": 20000, "players": 57}, "me": {"tries": 2, "of": 3, "dmg": 6790, "place": 4}, "top": top}
 			if which == "civ":
 				var rows := []
-				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90]
-				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt"]
-				for i in 9:
+				var pts := [840, 790, 610, 560, 430, 380, 220, 140, 90, 60]
+				var order := ["sparta", "arabia", "japan", "ottomans", "china", "spain", "korea", "byzantium", "egypt", "scotland"]
+				for i in 10:
 					rows.append({"place": i + 1, "id": order[i], "pts": pts[i]})
 				Online.event = {"kind": "civ", "active": true, "ends_at": (tn + 90000.0) * 1000.0, "score": {"win": 10, "loss": 2},
 					"civs": rows, "me": {"tries": 3, "of": 5, "pts": 42, "civ": "arabia"}}

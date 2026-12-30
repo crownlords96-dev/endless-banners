@@ -117,9 +117,21 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_baybars",
+		"n": "Baybars",
+		"p": "res://assets/portraits/custom/c_baybars.png",
+		"req": {}
+	},
+	{
 		"id": "c_thutmose_iii",
 		"n": "Thutmose III",
 		"p": "res://assets/portraits/custom/c_thutmose_iii.png",
+		"req": {}
+	},
+	{
+		"id": "c_robert_bruce",
+		"n": "Robert the Bruce",
+		"p": "res://assets/portraits/custom/c_robert_bruce.png",
 		"req": {}
 	}
 ]

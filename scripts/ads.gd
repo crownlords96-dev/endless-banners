@@ -14,8 +14,16 @@ var showing := false
 func set_provider(p: Object) -> void:
 	provider = p
 
+## Is there anything to offer? Apple's review refuses test screens, so iPhone and
+## iPad show no ad buttons until a real ad network is set. "-- no_ads" shows the
+## same thing on a computer.
+func offered() -> bool:
+	if provider != null:
+		return true
+	return OS.get_name() != "iOS" and not "no_ads" in OS.get_cmdline_user_args()
+
 func ready_to_show() -> bool:
-	if showing:
+	if showing or not offered():
 		return false
 	if provider != null:
 		return provider.is_rewarded_ready()
@@ -24,6 +32,9 @@ func ready_to_show() -> bool:
 ## Shows a rewarded ad, then calls cb(true) if the player watched it to the end.
 func show_rewarded(cb: Callable) -> void:
 	if showing:
+		return
+	if not offered():
+		cb.call(false)
 		return
 	showing = true
 	if provider != null:

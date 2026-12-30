@@ -55,6 +55,21 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+	# Baybars (Dec 29): made from Yahya's Gemini picture by Meshy (through Higgsfield) with its
+	# own skeleton; Saladin's moves are put on it by tools/b3d_retarget.py, his hands are closed
+	# by tools/b3d_fist.py and tools/b3d_fit_held.py gives the numbers under "attach"
+	"baybars": {"id": "baybars", "name": "Baybars", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/baybars.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		# measured: his mace reaches this much further than a sword, and his shield and broad
+		# body stand this much further out (Fighter3D.gap keeps the room for both)
+		"swing_more": 0.35, "front_more": 0.3,
+		# his effects are black and gold with a little silver (Yahya, Dec 30)
+		"fx_colors": {"main": [0.95, 0.6, 0.1], "dark": [0.03, 0.028, 0.03], "third": [0.8, 0.8, 0.82]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/baybars_mace.glb", "raw": true, "size": 1.1, "pos": [-0.0547, 0.098, 0.2356], "rot": [-34.4, -88.9, -88.0]},
+			"shield": {"file": "res://assets/3d/chars/baybars_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1027, 0.1808, -0.0517], "rot": [0, -116.7, -90.1]}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
 	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
@@ -62,6 +77,36 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/yi_seong_gye_bow.glb", "bone": "LeftForeArm", "raw": true, "size": 1.25, "pos": [0.137, 0.535, -0.017], "rot": [-120, -125, 0],
 			"string": {"a": [0.0033, 0.3438, -0.0966], "b": [0.0048, -0.3511, -0.0896], "hand": "RightHand", "grab": [-0.113, 0.123, -0.252], "from": 0.44, "pull": [0.02, 0.28, -0.02]}}},
 		"anims": {"strike": {"hit": 0.58}}},
+	# Dec 30: three more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
+	# Their hands are closed by tools/b3d_grip.py and tools/b3d_fit_all.py gives the numbers
+	# under "attach". Effect colours come from each one's own armour and weapon.
+	"robert_bruce": {"id": "robert_bruce", "name": "Robert the Bruce", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/robert_bruce.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.86, 0.13, 0.1], "dark": [0.2, 0.02, 0.02], "third": [1.0, 0.75, 0.2]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/robert_bruce_axe.glb", "raw": true, "size": 1.1, "pos": [-0.1497, 0.2929, 0.1376], "rot": [-23.5, -143.9, -63.9]},
+			"shield": {"file": "res://assets/3d/chars/robert_bruce_shield.glb", "raw": true, "size": 1.05, "pos": [-0.096, 0.1541, 0.0235], "rot": [0, -76.2, -90.1]}}},
+	"thutmose_iii": {"id": "thutmose_iii", "name": "Thutmose III", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/thutmose_iii.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.1, 0.68, 0.7], "dark": [0.02, 0.1, 0.25], "third": [1.0, 0.74, 0.28]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/thutmose_iii_khopesh.glb", "raw": true, "size": 1.1, "pos": [-0.1923, 0.2221, 0.2211], "rot": [-25.0, -131.7, -80.7]},
+			"shield": {"file": "res://assets/3d/chars/thutmose_iii_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1181, 0.1474, 0.019], "rot": [0, -80.9, -90.1]}}},
+	"eulji_mundeok": {"id": "eulji_mundeok", "name": "Eulji Mundeok", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/eulji_mundeok.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
+			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.

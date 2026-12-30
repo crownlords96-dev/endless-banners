@@ -155,21 +155,40 @@ To sell them for real money:
 5. Tell Claude when this is done: the Google Play Billing plugin is then added to the Android export
    (`scripts/store.gd` → `Store.set_provider(...)`) and the shop shows the real local prices.
 
-## Part 2: Apple App Store (after Google Play)
+## Part 2: Apple App Store
 
-What is already ready in the project:
-- iOS export preset with bundle id `com.crown96.game`, version and 1024px icon.
-- Portrait layout that adapts to any phone size, touch controls, and no external services.
-- A build job that exports the **Xcode project** on a macOS runner: **Run workflow** and tick
-  **ios_project**, then download `endless-banners-ios-xcode`.
+No Mac is needed: GitHub's cloud Mac builds, signs and uploads the app.
 
-What you will need:
-1. An **Apple Developer Program** membership: **$99 per year** at https://developer.apple.com/programs/.
-2. A **Mac with Xcode** to sign and upload the build (or a rented cloud Mac, such as MacinCloud, or
-   Codemagic). Apple does not allow uploads from Windows.
-3. In App Store Connect, create the app with the same bundle id, then in Xcode: set your **Team**,
-   choose **Product > Archive**, and press **Distribute App**.
-4. Fill in the App Store listing: screenshots for 6.9" and 6.5" iPhones, description, privacy details
-   ("Data Not Collected"), and age rating. Review usually takes 1 to 3 days.
+### 1. What you need from Apple (once)
+1. An **Apple Developer Program** membership (**$99 per year**). Enrol in the Apple Developer app on an
+   iPhone or iPad, or at https://developer.apple.com/programs/enroll/. An individual's legal name is shown
+   as the seller.
+2. In https://developer.apple.com/account, **Identifiers > +**: register the App ID `com.crown96.game`.
+3. In https://appstoreconnect.apple.com, **Apps > + > New App**: iOS, the same bundle id.
+4. In App Store Connect, **Users and Access > Integrations > App Store Connect API**: make a **team key**
+   with the **Admin** role (cloud signing refuses lower roles). The `.p8` file downloads only once: keep a
+   private copy.
 
-Once your Apple team id is known, put it in `application/app_store_team_id` in `export_presets.cfg`.
+### 2. Give the key to the build (once)
+In GitHub: **Settings > Secrets and variables > Actions**. Never put these in a chat or a commit.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_TEAM_ID` | the 10-character Team ID (developer.apple.com, Membership details) |
+| `APPLE_API_KEY_ID` | the key's Key ID |
+| `APPLE_API_ISSUER_ID` | the Issuer ID above the list of keys |
+| `APPLE_API_KEY_P8` | the whole text of the `.p8` file, with its BEGIN and END lines |
+
+### 3. Send a build to TestFlight
+**Actions > Build and test > Run workflow**, tick **ios_testflight**. To check only that the app compiles
+(no secrets needed), tick **ios_project**. Install **TestFlight** on the iPhone or iPad and add yourself as
+an internal tester in App Store Connect. A build stops working after 90 days.
+
+### 4. Before the public release
+- Real products through Apple's In-App Purchase (StoreKit): release builds refuse test purchases today.
+- Ads: iPhone and iPad show no ad buttons until a real ad network is set (`Ads.offered`).
+- Sign in with Apple beside Google sign-in, and account deletion inside the game.
+- A demo account for the reviewer, and the arena server switched on during the review.
+- Odds shown for every random item that real money can reach.
+- Age rating: answer the violence questions for the blood and cut limbs honestly.
+- Privacy answers that match PRIVACY_POLICY.md, screenshots for iPhone and iPad.
