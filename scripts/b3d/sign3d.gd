@@ -483,21 +483,222 @@ static func _tide(into: Node3D, feet: Vector3, dir: Vector3, pal: Array, big: fl
 
 # ---------------------------------------------------------------------- ultimates
 
-## A summon built here instead of from a picture or a model (battle3d.ULTS "sign").
-## `far` the way to the opponent, `hit` seconds until the blow must land on him.
-static func ult(into: Node3D, kind: String, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
-	if into != null and pal.size() == 3 and kind == "flood":
-		_flood(into, at, fwd, maxf(far, 1.5), hit, pal)
+## A summon built here (battle3d.ULTS "sign"), some with a beast's model in the lead.
+## `far` the way to the opponent; u["hit"] seconds until the blow must land on him.
+static func ult(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, pal: Array) -> void:
+	if into == null or pal.size() != 3:
+		return
+	var hit := float(u["hit"])
+	far = maxf(far, 1.5)
+	match String(u["sign"]):
+		"flood": _flood(into, at, fwd, far, hit, pal)
+		"lion", "panther":
+			var wait := 0.0
+			if String(u["sign"]) == "panther":
+				_fire_rain(into, at + fwd * far, hit - 0.5)
+				wait = 0.45
+			_pounce(into, u, at, fwd, far, hit, wait, pal)
+		"falcon": _swoop(into, u, at, fwd, far, hit, pal)
 
 static func ult_hit(into: Node3D, kind: String, at: Vector3, away: Vector3, pal: Array) -> void:
-	if into == null or pal.size() != 3 or kind != "flood":
+	if into == null or pal.size() != 3:
 		return
-	_splash(into, at + Vector3(0, 1.1, 0), -away, pal, 1.9, false)
 	var main: Color = pal[0]
-	var foam := Color(0.92, 0.97, 1.0)
-	_grains(into, at + Vector3(0, 0.4, 0), (away * 0.6 + Vector3(0, 1.2, 0)).normalized(), [foam, foam, main.lerp(foam, 0.5), main], 130, 8.5, Vector3(0.07, 0.11, 0), 1.0, 50.0, 11.0, false, 0.9)
-	Bits3D.ring(into, at, main.lerp(Color(0.6, 0.88, 1.0), 0.5), 4.2, 0.7)
-	Bits3D.flash(into, at + Vector3(0, 1.4, 0), main.lerp(Color.WHITE, 0.5), 4.0, 0.35)
+	var third: Color = pal[2]
+	var flash := main.lerp(Color.WHITE, 0.5)
+	match kind:
+		"flood":
+			_splash(into, at + Vector3(0, 1.1, 0), -away, pal, 1.9, false)
+			var foam := Color(0.92, 0.97, 1.0)
+			_grains(into, at + Vector3(0, 0.4, 0), (away * 0.6 + Vector3(0, 1.2, 0)).normalized(), [foam, foam, main.lerp(foam, 0.5), main], 130, 8.5, Vector3(0.07, 0.11, 0), 1.0, 50.0, 11.0, false, 0.9)
+			Bits3D.ring(into, at, main.lerp(Color(0.6, 0.88, 1.0), 0.5), 4.2, 0.7)
+		"lion":
+			# the ground breaks under the weight of it
+			_cleave(into, at + Vector3(0, 1.3, 0), -away, Vector3.DOWN, pal, 1.7, false)
+			_split(into, at, -away, pal, 1.9)
+			_split(into, at + away * 0.4, away, pal, 1.35)
+			Bits3D.ring(into, at, third, 4.0, 0.6)
+			Bits3D.dirt(into, at, 34, 2.0)
+			flash = third
+		"falcon":
+			# a sun opens on the sand and the desert goes up round him
+			_sun(into, at + Vector3(0, 0.14, 0), Vector3.UP, pal, 2.7, false)
+			_dune(into, at, pal, 1.9)
+			_geyser(into, at, [third, third.lerp(Color(0.86, 0.6, 0.3), 0.5)], 1.7, 3.6)
+			_grains(into, at + Vector3(0, 0.1, 0), Vector3.UP, [third.lerp(Color.WHITE, 0.45), third, third.darkened(0.2), Color(0.86, 0.66, 0.34)], 200, 10.5, Vector3(0.09, 0.09, 0), 1.2, 17.0, 10.0, false, 0.7)
+			flash = third
+		"panther":
+			Bits3D.star(into, at + Vector3(0, 1.2, 0), -away, main, 2.0, Vector3.DOWN, false, "heavy", pal)
+			Bits3D.ring(into, at, main, 4.0, 0.6)
+			_geyser(into, at, [Color(1.0, 0.62, 0.12), Color(1.0, 0.3, 0.05)], 1.4, 2.6)
+			_grains(into, at + Vector3(0, 0.8, 0), Vector3.UP, [Color(1, 0.95, 0.75), main, Color(1.0, 0.45, 0.1), third], 70, 9.0, Vector3(0.022, 0.24, 0), 0.8, 60.0, 11.0, true, 0.3)
+			Bits3D.dirt(into, at, 26, 1.7)
+	Bits3D.flash(into, at + Vector3(0, 1.4, 0), flash, 4.0, 0.35)
+
+## Something solid thrown straight up in a crown, one inside another: sand, or fire.
+static func _geyser(into: Node3D, at: Vector3, cols: Array, wide: float, tall: float) -> void:
+	var r := _root(into, Vector3(at.x, 0.0, at.z), 1.0)
+	for i in (1 if Bits3D.lite else 3):
+		var col: Color = cols[i % cols.size()]
+		var m := Bits3D._hot_mat(col, col.darkened(0.22), 0.0)
+		m.set_shader_parameter("glow", 1.05)
+		var c := Bits3D._part(r, _crown_mesh(), m)
+		var w := wide * (1.0 - 0.27 * i)
+		var h := tall * (0.55 + 0.3 * i)
+		c.rotation.y = randf() * TAU
+		c.scale = Vector3(w * 0.4, 0.1, w * 0.4)
+		var t := c.create_tween()
+		t.tween_property(c, "scale", Vector3(w * 0.8, h, w * 0.8), 0.2 + 0.04 * i).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t.parallel().tween_property(c, "rotation:y", c.rotation.y + 0.9, 0.7)
+		t.tween_property(c, "scale", Vector3(w * 1.25, h * 0.55, w * 1.25), 0.45).set_ease(Tween.EASE_IN)
+		_burn(c, m, 0.2 + 0.05 * i, 0.42)
+
+## The beast's model, `span` metres in its longest measure, middle at the origin, looking
+## along +z of the node that is given back; it shines with its own colours.
+static func _beast(u: Dictionary) -> Node3D:
+	var pivot := Node3D.new()
+	var g: Node3D = load(String(u["model"])).instantiate()
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
+		var xf := mi.transform
+		var up := mi.get_parent()
+		while up is Node3D and up != g:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		var b := xf * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat is StandardMaterial3D:
+				var glow: StandardMaterial3D = mat.duplicate()
+				glow.metallic = 0.0
+				glow.roughness = 0.6
+				glow.emission_enabled = true
+				glow.emission = Color(0.24, 0.2, 0.14)
+				glow.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+				glow.emission_texture = glow.albedo_texture
+				mi.set_surface_override_material(i, glow)
+	var k := float(u.get("span", 3.5)) / maxf(0.01, box.get_longest_axis_size())
+	var turn := Node3D.new()
+	turn.rotation.y = float(u.get("yaw", 0.0))
+	pivot.add_child(turn)
+	turn.add_child(g)
+	g.scale *= k
+	g.position = -box.get_center() * k
+	return pivot
+
+## A beast of the land: it bursts out of the sand beside its master, crouches, leaps in a
+## high arc onto the opponent with the blow and bounds on, fading into gold dust.
+static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, wait: float, pal: Array) -> void:
+	var gold: Color = (pal[2] if String(u["sign"]) == "lion" else pal[0])
+	var dust := [gold.lerp(Color.WHITE, 0.45), gold, gold.darkened(0.2)]
+	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.2)
+	r.rotation.y = atan2(fwd.x, fwd.z)
+	var b := _beast(u)
+	r.add_child(b)
+	var high := float(u["span"]) * 0.3
+	# on his left, clear of him and of the camera over his right shoulder
+	var home := Vector3(1.9, high, 0.3)
+	b.position = home - Vector3(0, high * 2.2, 0)
+	b.scale = Vector3.ONE * 0.2
+	var leap := 0.42
+	var rise := 0.36
+	var t := b.create_tween()
+	t.tween_interval(maxf(0.01, wait))
+	t.tween_callback(func():
+		var p := r.to_global(Vector3(home.x, 0.1, home.z))
+		_grains(into, p, Vector3.UP, dust, 70, 6.5, Vector3(0.05, 0.05, 0), 0.9, 35.0, 9.0, false, 0.8)
+		Bits3D.ring(into, p, gold, 2.4, 0.5)
+		Bits3D.dirt(into, p, 14, 1.3))
+	t.tween_property(b, "scale", Vector3.ONE, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	t.parallel().tween_property(b, "position", home, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	t.parallel().tween_property(b, "rotation:x", -0.45, rise)
+	# gathers itself
+	t.tween_property(b, "rotation:x", 0.12, maxf(0.05, hit - leap - rise - wait)).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	t.parallel().tween_property(b, "position", home - Vector3(0, high * 0.25, 0.35), maxf(0.05, hit - leap - rise - wait))
+	var from := home - Vector3(0, high * 0.25, 0.35)
+	var to := Vector3(0, high + 0.25, far - 0.35)
+	var aim := atan2(to.x - from.x, to.z - from.z)
+	t.tween_method(func(x: float) -> void:
+		b.position = from.lerp(to, x) + Vector3(0, 4.0 * 1.9 * x * (1.0 - x), 0)
+		b.rotation = Vector3(lerpf(-0.75, 0.6, x), aim * minf(1.0, x * 4.0), 0), 0.0, 1.0, leap)
+	# on past him and away
+	var past := to + Vector3(sin(aim), 0, cos(aim)) * 3.0 - Vector3(0, 0.1, 0)
+	t.tween_property(b, "position", past, 0.4).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(b, "rotation:x", 0.0, 0.2)
+	t.parallel().tween_property(b, "scale", Vector3.ONE * 0.02, 0.28).set_delay(0.16).set_ease(Tween.EASE_IN)
+	t.tween_callback(func(): _grains(into, r.to_global(past), Vector3.UP, dust, 60, 5.0, Vector3(0.05, 0.05, 0), 0.8, 80.0, 6.0, false, 0.7))
+
+## A beast of the air: it climbs out of its master with a sun behind it, hangs over him,
+## folds and dives down the line of the fight.
+static func _swoop(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
+	var gold: Color = pal[2]
+	var dust := [gold.lerp(Color.WHITE, 0.45), gold, gold.darkened(0.2)]
+	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.0)
+	r.rotation.y = atan2(fwd.x, fwd.z)
+	var b := _beast(u)
+	r.add_child(b)
+	b.position = Vector3(0, 0.8, -0.6)
+	b.scale = Vector3.ONE * 0.05
+	var dive := 0.36
+	var rise := 0.5
+	var hang := Vector3(0, 4.1, 0.9)
+	var t := b.create_tween()
+	t.tween_property(b, "scale", Vector3.ONE, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	t.parallel().tween_property(b, "position", hang, rise).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_property(b, "rotation:x", -0.35, rise)
+	t.parallel().tween_callback(func(): _sun(into, r.to_global(hang + Vector3(0, 0.3, 0.9)), fwd, pal, 3.2, false)).set_delay(rise * 0.55)
+	t.tween_property(b, "position", hang + Vector3(0, 0.35, -0.3), maxf(0.05, hit - dive - rise)).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	t.tween_property(b, "position", Vector3(0, 1.0, far), dive).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_property(b, "rotation:x", 0.75, dive * 0.6)
+	t.tween_property(b, "position", Vector3(0, 2.6, far + 3.2), 0.35).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(b, "rotation:x", -0.5, 0.2)
+	t.parallel().tween_property(b, "scale", Vector3.ONE * 0.02, 0.26).set_delay(0.1).set_ease(Tween.EASE_IN)
+	_grains(into, at + Vector3(0, 0.2, 0), Vector3.UP, dust, 60, 7.0, Vector3(0.05, 0.05, 0), 0.9, 30.0, 8.0, false, 0.7)
+
+## Burning arrows fall all round the opponent and stand in the sand for a moment.
+static func _fire_rain(into: Node3D, at: Vector3, span: float) -> void:
+	var r := _root(into, Vector3(at.x, 0.0, at.z), span + 1.6)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.2, 0.13, 0.08)
+	var shaft := CylinderMesh.new()
+	shaft.top_radius = 0.032
+	shaft.bottom_radius = 0.032
+	shaft.height = 1.25
+	shaft.radial_segments = 5
+	shaft.rings = 1
+	var tongue := _spike(5)
+	var fire := Bits3D._hot_mat(Color(1.0, 0.5, 0.08), Color(0.95, 0.2, 0.03), 0.35)
+	var n := 9 if Bits3D.lite else 18
+	for i in n:
+		var a := TAU * i * 0.382
+		var rad := 0.7 + 1.9 * sqrt(float(i) / n)
+		var land := Vector3(cos(a) * rad, 0.3, sin(a) * rad)
+		var lean := Vector3(randf_range(-0.16, 0.16), 1.0, randf_range(-0.16, 0.16)).normalized()
+		var arm := Node3D.new()
+		r.add_child(arm)
+		_aim(arm, lean)
+		Bits3D._part(arm, shaft, wood)
+		var fl := Bits3D._part(arm, tongue, fire)
+		fl.position.y = 1.3
+		fl.scale = Vector3(0.2, 2.4, 0.2)   # a long tail while it falls
+		arm.position = land + lean * 11.0
+		arm.visible = false
+		var t := arm.create_tween()
+		t.tween_interval(0.12 + span * float(i) / n)
+		t.tween_callback(arm.show)
+		t.tween_property(arm, "position", land, 0.22)
+		t.tween_callback(func():
+			Bits3D.dirt(into, r.to_global(Vector3(land.x, 0.0, land.z)), 3, 0.5)
+			fl.position.y = 0.8)
+		t.tween_property(fl, "scale", Vector3(0.27, 0.75, 0.27), 0.08)
+		t.tween_property(fl, "scale", Vector3(0.2, 0.95, 0.2), 0.14)
+		t.tween_property(fl, "scale", Vector3(0.26, 0.7, 0.26), 0.14)
+		t.tween_property(fl, "scale", Vector3(0.02, 0.05, 0.02), 0.5)
+		t.parallel().tween_property(arm, "position", land - lean * 1.0, 0.5).set_ease(Tween.EASE_IN)
 
 ## The Salsu breaks its dam: at his call a long wave rears up out of the sand before him,
 ## its lip hanging over, holds for a breath, then runs over the opponent and breaks.

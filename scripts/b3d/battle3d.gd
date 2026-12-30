@@ -65,6 +65,17 @@ const ULTS := {
 	# "sign" a summon built in code (Sign3D.ult) in place of a sheet or a model
 	"eulji_mundeok": {"n": "Flood of the Salsu", "sign": "flood", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	# with a "model" as well, the sign is played by that beast: "span" its length (or wing
+	# span) in metres, "yaw" the turn that makes the model look along +z. No model, no ultimate.
+	"robert_bruce": {"n": "Lion of Bannockburn", "sign": "lion", "voice": "ult",
+		"model": "res://assets/3d/fx/bruce_ult_lion.glb", "span": 4.4, "yaw": 0.0,
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	"thutmose_iii": {"n": "Fall of Megiddo", "sign": "falcon", "voice": "ult",
+		"model": "res://assets/3d/fx/thutmose_ult_falcon.glb", "span": 5.4, "yaw": 0.0,
+		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
+	"baybars": {"n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
+		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0,
+		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
 }
 var ult_t := 0.0       # an ultimate is going off for this long still (one at a time)
 var cast_k := 0.0
@@ -72,7 +83,12 @@ var win_k := 0.0   # the winner celebrates: the camera centres on him
 var ult_count := 0     # ultimates cast so far (dev checks)
 
 static func has_ult(id: String) -> bool:
-	return ULTS.has(id) and (ULTS[id].has("sign") or Fx3D.has(String(ULTS[id]["summon"])))
+	if not ULTS.has(id):
+		return false
+	var u: Dictionary = ULTS[id]
+	if u.has("sign"):
+		return not u.has("model") or ResourceLoader.exists(String(u["model"]))
+	return Fx3D.has(String(u["summon"]))
 
 func _ult_check() -> void:
 	if over != "" or ult_t > 0.6:
@@ -106,7 +122,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	if f == hero:
 		VoiceLines.say(voice_who, String(u["voice"]), true)
 	if u.has("sign"):
-		Sign3D.ult(world, String(u["sign"]), at, f.forward(), to.length(), float(u["hit"]), f.holder.get_meta("fx_pal", []))
+		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []))
 	elif ResourceLoader.exists(String(u.get("model", ""))):
 		_ult_model(f, u, to)
 	else:
@@ -116,7 +132,7 @@ func _ult_cast(f: Fighter3D) -> void:
 			var fly := bird.create_tween()
 			fly.tween_interval(maxf(0.05, float(u["hit"]) - 0.38))
 			fly.tween_property(bird, "global_position", bird.global_position + to * 0.9, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Bits3D.rise(world, at, Color(0.55, 0.8, 1.0) if u.has("sign") else Color(1.0, 0.8, 0.3), 34, 1.3)
+	Bits3D.rise(world, at, Color(0.55, 0.8, 1.0) if String(u.get("sign", "")) == "flood" else Color(1.0, 0.8, 0.3), 34, 1.3)
 	_later(float(u["hit"]), func(): _ult_hit(f, u))
 	_later(float(u["t"]) - 0.35, func():
 		if f.alive() and Fx3D.has(String(u.get("shield", ""))):
@@ -178,13 +194,14 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 	var at := victim.holder.global_position
 	Sfx.play("ult_boom")
 	if u.has("sign"):
-		Sfx.play("water")
+		Sfx.play({"flood": "water", "lion": "quake", "falcon": "wind", "panther": "fire"}.get(String(u["sign"]), "power"))
 		var away := at - f.holder.global_position
 		away.y = 0
 		away = away.normalized() if away.length() > 0.1 else f.forward()
 		Sign3D.ult_hit(world, String(u["sign"]), at, away, f.holder.get_meta("fx_pal", []))
 		if not (net or tnet) or victim == hero:
-			push[victim] = {"v": away * 7.0, "t": 0.4}   # the water carries him off
+			# the water carries him off; a beast throws him less far
+			push[victim] = {"v": away * (7.0 if String(u["sign"]) == "flood" else 5.0), "t": 0.4}
 	else:
 		Sfx.play("thunder")
 		Fx3D.play(world, "light_pillar", at + Vector3(0, 0.05, 0), victim.forward(), "", 0.0, 1.5)
