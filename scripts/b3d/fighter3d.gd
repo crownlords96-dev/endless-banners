@@ -137,6 +137,7 @@ func forward() -> Vector3:
 
 func reset(at: Vector3, face: float) -> void:
 	hp = max_hp
+	down_t = 0.0
 	energy = 0.0
 	rage = 0.0
 	state = "free"
@@ -288,6 +289,7 @@ func tick(dt: float) -> void:
 		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
 			anim.pause()
 	steady = maxf(0.0, steady - dt)
+	_down_tick(dt)
 	if airborne():
 		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
 	elif state == "jump" and jump_all > 0.0 and jump_dir != Vector3.ZERO:
@@ -353,8 +355,8 @@ func _land() -> void:
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if from != null:
 		dmg *= from.power
-	if not alive() or state == "cast":
-		return   # nothing touches him while his ultimate rises
+	if not alive() or state == "cast" or downed():
+		return   # nothing touches him while his ultimate rises, or while he lies on the ground
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
@@ -471,6 +473,49 @@ func cast(sec: float) -> void:
 	spec = {}
 	cur = ""
 	play("victory", 1.0, 0.1)
+
+const DOWN_CUT := [0.5, 0.8]    # the part of the "death" move in which he falls on his back
+const DOWN_FALL := 0.42
+const DOWN_RISE := 0.75
+var down_t := 0.0               # seconds left on the ground, getting up included
+
+## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
+## strikes him meanwhile.
+func knock(sec: float) -> void:
+	var s := slot("death")
+	if not alive() or s == "":
+		stun(sec)
+		return
+	guard = false
+	state = "hurt"
+	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
+	down_t = busy
+	steady = busy + 0.8
+	cur = ""
+	var n := anim.get_animation(s).length
+	anim.speed_scale = 1.0
+	anim.play(s, 0.08, (DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_FALL)
+	anim.seek(DOWN_CUT[0] * n, true)
+
+func downed() -> bool:
+	return down_t > 0.0 and state == "hurt"
+
+func _down_tick(dt: float) -> void:
+	if down_t <= 0.0:
+		return
+	if state != "hurt":
+		down_t = 0.0    # something else took him over (a round's end, a message online)
+		return
+	var s := slot("death")
+	var n := anim.get_animation(s).length
+	var was := down_t
+	down_t = maxf(0.0, down_t - dt)
+	if was > DOWN_RISE and down_t <= DOWN_RISE:
+		# the same way back up
+		anim.play(s, 0.0, -(DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_RISE)
+		anim.seek(DOWN_CUT[1] * n, true)
+	elif down_t > DOWN_RISE and anim.is_playing() and anim.current_animation_position >= DOWN_CUT[1] * n:
+		anim.pause()
 
 ## Held in place for a moment (a move that stuns).
 func stun(sec: float) -> void:
