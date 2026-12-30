@@ -44,6 +44,9 @@ var _foot_y := 0.0
 var _arms: Array = []   # [upper, fore, hand, side sign, is the weapon arm, base upper, base fore]
 var _hit := [false, false]
 var _ribbon: Combo3D.Ribbon
+var _hand := -1            # the hand that holds the weapon
+var _hand_base := Quaternion.IDENTITY
+var _blade := Vector3.ZERO # the middle of the weapon, in that hand's own space
 
 static func start(fighter: Fighter3D, into: Node3D, dir := Vector3.ZERO, colour := Dash3D.COL) -> Slam3D:
 	var c := Slam3D.new()
@@ -104,6 +107,18 @@ func _take_over() -> void:
 		var sx := signf((into_body * _skel.get_bone_global_pose(up)).origin.x)
 		_arms.append([up, fore, hand, sx if sx != 0.0 else 1.0, side == blade,
 			_skel.get_bone_pose_rotation(up), _skel.get_bone_pose_rotation(fore)])
+	# where the middle of the weapon is, seen from the hand that holds it
+	var pivot: Node3D = (f.holder.get_meta("attach_weapon") as Node3D) if f.holder.has_meta("attach_weapon") else null
+	for arm in _arms:
+		if arm[4] and pivot != null:
+			_hand = arm[2]
+			_hand_base = _skel.get_bone_pose_rotation(_hand)
+			var hand_w := _skel.global_transform * _skel.get_bone_global_pose(_hand)
+			for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				if m.mesh != null:
+					_blade = hand_w.affine_inverse() * (m.global_transform * m.get_aabb().get_center())
+					break
 	_ribbon = Combo3D.Ribbon.new()
 	_ribbon.setup(f)
 	_ribbon.col = col.lightened(0.3)
@@ -145,6 +160,33 @@ func _arms_to(pose: Array, other: int, w: float) -> void:
 			d.x *= float(arm[3])
 			_aim(arm[part], arm[part + 1], to_skel * d, arm[5 + part], w)
 
+## The blow lands: the weapon arm reaches straight for `at` (a place on the sand) and the
+## hand turns so the blade runs on along that line into the ground. w = how much.
+func _drive(at: Vector3, w: float) -> void:
+	if _hand < 0 or w <= 0.0:
+		return
+	var goal := _skel.global_transform.affine_inverse() * at
+	for arm in _arms:
+		if not arm[4]:
+			continue
+		var sh := _skel.get_bone_global_pose(arm[0]).origin
+		_aim(arm[0], arm[1], goal - sh, _skel.get_bone_pose_rotation(arm[0]), w)
+		var el := _skel.get_bone_global_pose(arm[1]).origin
+		_aim(arm[1], arm[2], goal - el, _skel.get_bone_pose_rotation(arm[1]), w)
+	var hg := _skel.get_bone_global_pose(_hand)
+	var now := (hg.basis.orthonormalized() * _blade).normalized()
+	var want := (goal - hg.origin).normalized()
+	if now.length() < 0.5 or want.length() < 0.5:
+		return
+	var turned := Basis(Quaternion(now, want)) * hg.basis.orthonormalized()
+	var pb := _skel.get_bone_global_pose(_skel.get_bone_parent(_hand)).basis.orthonormalized()
+	var q := (pb.inverse() * turned).get_rotation_quaternion()
+	_skel.set_bone_pose_rotation(_hand, _skel.get_bone_pose_rotation(_hand).slerp(q, clampf(w, 0.0, 1.0)))
+
+func _hand_free() -> void:
+	if _hand >= 0:
+		_skel.set_bone_pose_rotation(_hand, _hand_base)
+
 static func _mix(a: Array, b: Array, k: float) -> Array:
 	return [(a[0] as Vector3).lerp(b[0], k), (a[1] as Vector3).lerp(b[1], k)]
 
@@ -180,6 +222,7 @@ func _process(dt: float) -> void:
 		var k := t / t1
 		_legs(LUNGE, 0.0)
 		_legs({"LeftUpLeg": 0.7, "LeftLeg": -1.3, "RightUpLeg": 0.7, "RightLeg": -1.3, "Spine": 0.3}, sin(k * PI * 0.5))
+		_hand_free()
 		_arms_to(_mix(LOW, HIGH, k), 0, k)
 		_stand(from, yaw)
 		return
@@ -189,6 +232,7 @@ func _process(dt: float) -> void:
 		var tuck := pow(sin(PI * rk), 0.6) if rk > 0.0 and rk < 1.0 else 0.0
 		_legs(TUCK, tuck)
 		# the weapon stays high behind him and starts down just before he lands
+		_hand_free()
 		_arms_to(_mix(HIGH, LOW, smoothstep(0.78, 1.0, k)), 0, 1.0)
 		height = RISE * 4.0 * k * (1.0 - k)
 		var pos := from + way * FAR * k + Vector3(0, height, 0)
@@ -200,8 +244,10 @@ func _process(dt: float) -> void:
 	if t < t3:
 		var k := clampf((t - t2) / 0.1, 0.0, 1.0)
 		_legs(LUNGE, k)
+		_hand_free()
 		_arms_to(LOW, 0, 1.0)
 		_stand(land, yaw)
+		_drive(land + way * REACH, 1.0)
 		_slam(0, land + way * REACH, way)
 		return
 	if t < t4:
@@ -213,20 +259,28 @@ func _process(dt: float) -> void:
 		var pose := _mix(LOW, DRAG, smoothstep(0.0, 0.35, k))
 		pose = _mix(pose, HIGH, smoothstep(0.35, 0.7, k))
 		pose = _mix(pose, LOW, smoothstep(0.78, 1.0, k))
+		_hand_free()
 		_arms_to(pose, 1, 1.0)
 		_stand(land, yaw + turn)
+		# out of the first hole, and into the second as the turn ends
+		_drive(land + way * REACH, 1.0 - smoothstep(0.0, 0.25, k))
+		_drive(land - way * REACH, smoothstep(0.8, 1.0, k))
 		return
 	if t < t5:
 		_legs(LUNGE, 1.0)
+		_hand_free()
 		_arms_to(LOW, 1, 1.0)
 		_stand(land, yaw + PI)
+		_drive(land - way * REACH, 1.0)
 		_slam(1, land - way * REACH, -way)
 		return
 	if t < t5 + SETTLE:
 		var k := (t - t5) / SETTLE
 		_legs(LUNGE, 1.0 - k)
+		_hand_free()
 		_arms_to(LOW, 1, 1.0 - k)
 		_stand(land, yaw + PI)
+		_drive(land - way * REACH, 1.0 - smoothstep(0.0, 0.6, k))
 		if k > 0.3:
 			_drop()
 		return
@@ -235,6 +289,7 @@ func _process(dt: float) -> void:
 	for arm in _arms:
 		_skel.set_bone_pose_rotation(arm[0], arm[5])
 		_skel.set_bone_pose_rotation(arm[1], arm[6])
+	_hand_free()
 	f.holder.transform = Transform3D(Basis(Vector3.UP, yaw + PI).scaled_local(s), land)
 	_drop()
 	if f.alive():

@@ -3398,8 +3398,8 @@ func demo_slam(view := "side") -> void:
 	for sp in [1.0, 0.4]:
 		hero.holder.position = Vector3(0, 0, 0)
 		hero.holder.rotation = Vector3.ZERO
-		dev_cam = Vector3(0.2, 5.5, 4.8) if view == "top" else Vector3(5.3, 2.2, 2.0)
-		dev_look = Vector3(0, 1.45, 2.0)
+		dev_cam = Vector3(0.2, 5.5, 4.8) if view == "top" else (Vector3(3.3, 1.3, 2.2) if view == "near" else Vector3(5.3, 2.2, 2.0))
+		dev_look = Vector3(0, 0.6, 2.0) if view == "near" else Vector3(0, 1.45, 2.0)
 		await get_tree().create_timer(0.6).timeout
 		Engine.time_scale = sp
 		var sl := Slam3D.start(hero, world, Vector3(0, 0, 1), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)))
