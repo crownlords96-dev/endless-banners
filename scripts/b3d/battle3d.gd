@@ -3389,6 +3389,28 @@ func demo_flip(view := "both") -> void:
 		await get_tree().create_timer(0.4).timeout
 	get_tree().quit()
 
+## Dev: the leap and two ground slams (Slam3D) on the hero, at game speed then slowly.
+func demo_slam(view := "side") -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(9, 0, -9)
+	for sp in [1.0, 0.4]:
+		hero.holder.position = Vector3(0, 0, 0)
+		hero.holder.rotation = Vector3.ZERO
+		dev_cam = Vector3(0.2, 5.5, 4.8) if view == "top" else Vector3(5.3, 2.2, 2.0)
+		dev_look = Vector3(0, 1.45, 2.0)
+		await get_tree().create_timer(0.6).timeout
+		Engine.time_scale = sp
+		var sl := Slam3D.start(hero, world, Vector3(0, 0, 1), hero.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)))
+		sl.on_slam = func(_at: Vector3, i: int) -> void:
+			shake = maxf(shake, 0.6 if i == 0 else 0.45)
+			print("SLAM hit ", i, " at ", _at)
+		await get_tree().create_timer(Slam3D.total() + 1.6).timeout
+		Engine.time_scale = 1.0
+	print("SLAM done")
+	get_tree().quit()
+
 ## Dev: the Earth Ripper combo (Combo3D) on the hero, filmed from the side then from the
 ## front. Record with --write-movie. `view` = side / front / both.
 func demo_combo(view := "both") -> void:

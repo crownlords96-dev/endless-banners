@@ -66,6 +66,8 @@ func _ready() -> void:
 			bt.demo_dirs.call_deferred(opt.get("view", "side"))
 		elif "fliphit" in args:
 			bt.demo_fliphit.call_deferred()
+		elif "slamtest" in args:
+			bt.demo_slam.call_deferred(opt.get("view", "side"))
 		elif "fliptest" in args:
 			bt.demo_flip.call_deferred(opt.get("view", "both"))
 		elif "combotest" in args:
