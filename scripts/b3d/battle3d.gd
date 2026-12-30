@@ -1083,7 +1083,11 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a flat star on the guard, in the defender's own colour; an attacker with a
 			# palette of his own paints it himself
 			var who := from if from.holder.has_meta("fx_pal") else victim
-			Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
+			var g_sign := Sign3D.kind_of(who)
+			if g_sign != "":
+				Sign3D.play(world, g_sign, g_at, feet, g_out, _blade_way(from), who.holder.get_meta("fx_pal", []), 0.8 if dmg >= 20.0 else 0.6, true)
+			else:
+				Bits3D.star(world, g_at, g_out, who.holder.get_meta("trail_color", Color(1.0, 0.86, 0.55)), 0.8 if dmg >= 20.0 else 0.6, Vector3.ZERO, true, "sword", who.holder.get_meta("fx_pal", []))
 	else:
 		var big := dmg >= 20.0
 		Fx3D.play(world, "hit", _blow_at(from, victim, zone, 0.42), dir, "burst", 0.0, 1.25 if big else 1.0)
@@ -1105,7 +1109,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var sweep := _blade_way(from)
 			var kind := _weapon_kind(from)
 			var pal: Array = from.holder.get_meta("fx_pal", [])
-			Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
+			var sig := Sign3D.kind_of(from)
+			if sig != "":
+				# his own shape in place of the shared star
+				Sign3D.play(world, sig, at, feet, dir, sweep, pal, 1.45 if kill else (1.0 if big else 0.7))
+			else:
+				Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
@@ -1123,8 +1132,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
 		if big and from.style != "bow":
 			# a heavy blow shakes the ground under him and leaves him seeing stars
-			Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
-			Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
+			if Sign3D.kind_of(from) != "tide":   # his wave has a ring of water of its own
+				Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
+			if Sign3D.kind_of(from) == "":
+				Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
 			Sfx.play("crowd")
@@ -3026,6 +3037,10 @@ func demo_starhit() -> void:
 	foe.holder.position = Vector3(0, 0, 0.1 - Fighter3D.stand(hero, foe))
 	dev_cam = Vector3(4.6, 1.7, -1.2)
 	dev_look = Vector3(0, 1.15, -1.2)
+	if "quarter" in OS.get_cmdline_user_args():
+		# over the shoulder, as in a fight, but far enough aside to see the blow
+		dev_cam = Vector3(2.7, 2.1, 1.9)
+		dev_look = Vector3(0, 1.0, -1.3)
 	for slow in [1.0]:
 		Engine.time_scale = slow
 		for mv in ["strike", "block1", "heavy", "block", "kill"]:
