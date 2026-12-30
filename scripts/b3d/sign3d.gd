@@ -590,6 +590,73 @@ static func _beast(u: Dictionary) -> Node3D:
 	g.position = -box.get_center() * k
 	return pivot
 
+## A node that rides on a beast's head, at a place given on the still model.
+static func _on_head(b: Node3D, at: Vector3) -> Node3D:
+	for sk: Skeleton3D in b.find_children("*", "Skeleton3D", true, false):
+		var i := sk.find_bone("head")
+		if i >= 0:
+			var on := BoneAttachment3D.new()
+			sk.add_child(on)
+			on.bone_name = "head"
+			var n := Node3D.new()
+			n.transform = sk.get_bone_global_rest(i).affine_inverse() * Transform3D(Basis(), at)
+			on.add_child(n)
+			return n
+	return null
+
+## Its eyes light up red as it roars.
+static func _eyes(b: Node3D, u: Dictionary, wait: float) -> void:
+	for at: Vector3 in u.get("eyes", []):
+		var n := _on_head(b, at)
+		if n == null:
+			return
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.16, 0.05)
+		var ball := SphereMesh.new()
+		ball.radius = 0.02
+		ball.height = 0.04
+		ball.radial_segments = 8
+		ball.rings = 4
+		var e := Bits3D._part(n, ball, m)
+		e.scale = Vector3.ONE * 0.01
+		var t := e.create_tween()
+		t.tween_interval(maxf(0.01, wait))
+		t.tween_property(e, "scale", Vector3(1.7, 1.2, 1.2), 0.12)
+		t.tween_property(e, "scale", Vector3(1.5, 1.15, 1.15), 0.25)
+
+## The roar can be seen: rings of air leave its mouth and grow, and the sand before it flies.
+static func _roar(into: Node3D, b: Node3D, u: Dictionary, col: Color) -> void:
+	var n := _on_head(b, u.get("mouth", Vector3(0, 0.05, 0.88)))
+	if n == null:
+		return
+	var at := n.global_position
+	n.get_parent().queue_free()
+	var way := b.global_basis.z.normalized()
+	var r := _root(into, at, 1.1)
+	_aim(r, (way + Vector3(0, 0.12, 0)).normalized())   # its y axis leads out of the mouth
+	var hoop := TorusMesh.new()
+	hoop.inner_radius = 0.78
+	hoop.outer_radius = 1.0
+	hoop.rings = 28
+	hoop.ring_segments = 5
+	for i in (2 if Bits3D.lite else 4):
+		var c := col.lerp(Color.WHITE, 0.55 - 0.1 * i)
+		var m := Bits3D._hot_mat(c, c.darkened(0.15), 0.0)
+		var h := Bits3D._part(r, hoop, m)
+		h.scale = Vector3.ONE * 0.05
+		h.visible = false
+		var t := h.create_tween()
+		t.tween_interval(0.01 + 0.07 * i)
+		t.tween_callback(h.show)
+		t.tween_property(h, "scale", Vector3(1.15, 0.7, 1.15), 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		t.parallel().tween_property(h, "position:y", 2.5, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		_burn(h, m, 0.16 + 0.07 * i, 0.28)
+	var sand := Color(0.86, 0.6, 0.32)
+	var fore := Vector3(at.x, 0.12, at.z) + way * 0.5
+	_grains(into, fore, (way + Vector3(0, 0.35, 0)).normalized(), [sand, sand.lightened(0.25), sand.darkened(0.15)], 90, 6.5, Vector3(0.06, 0.06, 0), 0.8, 32.0, 7.0, false, 0.5)
+	Bits3D.dirt(into, fore, 16, 1.2)
+
 ## A beast of the land: it bursts out of the sand beside its master, crouches, leaps in a
 ## high arc onto the opponent with the blow and bounds on, fading into gold dust.
 static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far: float, hit: float, wait: float, pal: Array) -> void:
@@ -635,7 +702,10 @@ static func _pounce(into: Node3D, u: Dictionary, at: Vector3, fwd: Vector3, far:
 	# gathers itself, low and wide, and springs out of it long and thin
 	var from := home
 	if alive:
-		t.tween_interval(wind)
+		_eyes(b, u, wait + rise)
+		t.tween_interval(wind * 0.36)
+		t.tween_callback(func(): _roar(into, b, u, gold))
+		t.tween_interval(wind * 0.64)
 		t.tween_callback(act.bind("leap", leap))
 		t.tween_interval(0.01)
 	else:
