@@ -157,5 +157,11 @@ const LIST := [
 		"n": "Sejong",
 		"p": "res://assets/portraits/custom/c_sejong.png",
 		"req": {}
+	},
+	{
+		"id": "c_gang_gamchan",
+		"n": "Gang Gam-chan",
+		"p": "res://assets/portraits/custom/c_gang_gamchan.png",
+		"req": {}
 	}
 ]
