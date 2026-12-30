@@ -108,11 +108,11 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
 			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
 	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
-	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/kusunoki.glb",
+	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "builtin": "res://assets/3d/chars/kusunoki.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
 		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
-			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.17]}}},
+			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.03, 0.035, 0.012]}}},
 		"anims": {"strike": {"hit": 0.58}}},
 }
 

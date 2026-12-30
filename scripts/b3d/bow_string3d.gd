@@ -8,6 +8,9 @@ extends MeshInstance3D
 ##   "from": 0.42 the part of the "strike" clip where the hand takes the string,
 ##   "pull": [x,y,z] full draw: where the fingers hold the string, from the pulling shoulder,
 ##     in the skeleton's space; the arm is brought there (BowDraw3D),
+##   "elbow": [x,y,z] where that arm's elbow points at full draw (left out: as in the clip),
+##   "rest": [x,y,z] where the arrow lies on the bow (its own space): with it an arrow is seen
+##     on the string from the moment he takes it until it flies,
 ##   "r": 0.004, "color": "#d9cfb8"}. It lets go at the clip's hit moment.
 
 var a := Vector3.ZERO
@@ -21,6 +24,8 @@ var hand := -1
 var holder: Node3D = null
 var k := 0.0   # 0 = at rest, 1 = on the hand
 var arm: BowDraw3D = null
+var rest := Vector3.ZERO     # where the arrow lies on the bow
+var nocked: Node3D = null    # the arrow on the string while he draws
 
 func setup(cfg: Dictionary, sk: Skeleton3D, hold: Node3D, hit: float) -> void:
 	a = Char3D._v3(cfg.get("a", [0, 0.34, 0]))
@@ -35,9 +40,15 @@ func setup(cfg: Dictionary, sk: Skeleton3D, hold: Node3D, hit: float) -> void:
 	if cfg.has("pull") and hand >= 0:
 		arm = BowDraw3D.new()
 		arm.pull = Char3D._v3(cfg["pull"])
+		arm.elbow = Char3D._v3(cfg.get("elbow", [0, 0, 0]))
 		arm.bones(sk, hand)
 		arm.grab = grab
 		sk.add_child(arm)
+	if cfg.has("rest"):
+		rest = Char3D._v3(cfg["rest"])
+		nocked = load("res://assets/3d/chars/arrow.glb").instantiate()   # 1 m long on z, head at -z
+		nocked.visible = false
+		add_child(nocked)
 	mesh = ImmediateMesh.new()
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(String(cfg.get("color", "#d9cfb8")))
@@ -72,6 +83,12 @@ func _draw(dt: float) -> void:
 	k = move_toward(k, want, dt * (9.0 if want > k else 30.0))
 	var e := k * k * (3.0 - 2.0 * k)
 	var apex := mid.lerp(at, e)
+	if nocked != null:
+		nocked.visible = want > 0.0 and k > 0.35
+		if nocked.visible:
+			var tail := global_transform * apex
+			var way := (global_transform * rest - tail).normalized()
+			nocked.global_transform = Transform3D(Basis.looking_at(way, Vector3.UP).scaled(Vector3.ONE * 0.95), tail + way * 0.475)
 	var im := mesh as ImmediateMesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
