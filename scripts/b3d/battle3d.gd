@@ -109,9 +109,6 @@ func _ult_check() -> void:
 				Online.team_act(int(t_slot.get(f, t_me)), "ult")
 			return
 
-const ULT_NAME := 1.9
-var ult_name := ""        # drawn by the hud while ult_name_t runs
-var ult_name_t := 0.0
 var ult_won: Fighter3D = null   # his ultimate ended the fight: the beast comes back to him
 
 ## The fight ended under the beast: it steps out of the sand at its master's side while he
@@ -136,8 +133,6 @@ func _ult_cast(f: Fighter3D) -> void:
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
-	ult_name = String(u["n"]).to_upper()
-	ult_name_t = ULT_NAME
 	ult_won = null
 	ult_t = float(u["t"]) + 0.5
 	var to := victim.holder.global_position - f.holder.global_position
@@ -1861,7 +1856,6 @@ func _process(dt: float) -> void:
 	_ticks(dt)
 	_ult_check()
 	ult_t = maxf(0.0, ult_t - dt)
-	ult_name_t = maxf(0.0, ult_name_t - dt)
 	_ult_triumph()
 	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
 		if has_ult(f.id):
