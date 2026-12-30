@@ -190,6 +190,15 @@ const BUILTIN := {
 		"swing_more": 0.1, "front_more": 0.1,
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.18, 0.02, 0.03], "third": [0.8, 0.14, 0.14]},
 		"attach": {}},
+	"el_cid": {"id": "el_cid", "name": "El Cid", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/el_cid.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.85, 0.16, 0.16], "dark": [0.18, 0.03, 0.03], "third": [1.0, 0.78, 0.3]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/el_cid_sword.glb", "raw": true, "size": 1.2, "pos": [-0.17, 0.2397, 0.2584], "rot": [-17.2, -120.3, -79.2]},
+			"shield": {"file": "res://assets/3d/chars/el_cid_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1288, 0.1681, 0.0077], "rot": [0.0, -86.6, -90.1]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.

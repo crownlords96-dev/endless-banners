@@ -159,6 +159,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cao_cao",
+		"n": "Cao Cao",
+		"p": "res://assets/portraits/custom/c_cao_cao.png",
+		"req": {}
+	},
+	{
 		"id": "c_gang_gamchan",
 		"n": "Gang Gam-chan",
 		"p": "res://assets/portraits/custom/c_gang_gamchan.png",
