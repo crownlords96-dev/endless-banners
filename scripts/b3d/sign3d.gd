@@ -1,0 +1,455 @@
+class_name Sign3D
+extends RefCounted
+## A commander's own hit: the shape a blow of his takes, in place of the shared hit star
+## (Bits3D.star). Chosen by the def key "fx_sign" (Yahya, Dec 30: a shape of his own for
+## each commander), painted in his "fx_colors" [main, dark, third]:
+##   "cleave" Robert the Bruce: a cleft of iron splinters, hot sparks, the ground splits
+##   "sun"    Thutmose III: a sun disc that opens its rays, and golden sand
+##   "tide"   Eulji Mundeok: a crown of water, and a river wave that runs through the foe
+## Every part is a solid mesh in the arena, never a picture card. Bits3D.lite halves it.
+
+const KINDS := ["cleave", "sun", "tide"]
+
+const WATER := "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_opaque;\nuniform vec4 deep : source_color = vec4(0.0, 0.1, 0.5, 1.0);\nuniform vec4 pale : source_color = vec4(0.4, 0.7, 1.0, 1.0);\nuniform float fade = 0.0;\nuniform float see = 0.72;\nvarying vec3 lp;\nfloat h2(vec2 p) {\n\treturn fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5);\n}\nfloat noise(vec2 x) {\n\tvec2 i = floor(x);\n\tvec2 f = fract(x);\n\tf = f * f * (3.0 - 2.0 * f);\n\treturn mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);\n}\nvoid vertex() {\n\tlp = VERTEX;\n}\nvoid fragment() {\n\tfloat n = noise(vec2(UV.x * 13.0, UV.y * 5.0 - TIME * 5.0)) * 0.65 + noise(vec2(UV.x * 31.0, UV.y * 11.0 - TIME * 8.0)) * 0.35;\n\tif (n < fade) {\n\t\tdiscard;\n\t}\n\tfloat rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.5);\n\tvec3 c = mix(deep.rgb, pale.rgb, clamp(UV.y * 0.9 - 0.1 + rim * 0.4 + (n - 0.5) * 0.5, 0.0, 1.0));\n\tfloat foam = max(smoothstep(0.66, 0.86, UV.y + (n - 0.5) * 0.75), 0.6 * smoothstep(0.62, 0.74, noise(vec2(UV.x * 26.0 + UV.y * 2.0, UV.y * 3.0 - TIME * 3.0))) * smoothstep(0.1, 0.5, UV.y));\n\tc = mix(c, vec3(0.94, 0.98, 1.0), foam);\n\tALBEDO = c;\n\tALPHA = clamp(mix(see, 0.97, max(foam, rim * 0.6)), 0.0, 1.0);\n}\n"
+
+static var _water: Shader
+static var _wave: ArrayMesh
+static var _crown: ArrayMesh
+
+static func kind_of(f: Fighter3D) -> String:
+	var k := String((f.holder.get_meta("def", {}) as Dictionary).get("fx_sign", ""))
+	return k if k in KINDS else ""
+
+## `at` the place the blow lands, `feet` the struck man's place on the sand, `dir` from him
+## back to the attacker, `sweep` the way the blade moved, `lay` a blow stopped by a guard.
+static func play(into: Node3D, kind: String, at: Vector3, feet: Vector3, dir: Vector3, sweep: Vector3, pal: Array, big: float, lay := false) -> void:
+	if into == null or pal.size() != 3:
+		return
+	var flat := Vector3(dir.x, 0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3.BACK
+	match kind:
+		"cleave":
+			_cleave(into, at, flat, sweep, pal, big, lay)
+			if not lay:
+				_split(into, feet, flat, pal, big)
+		"sun":
+			_sun(into, at, flat, pal, big, lay)
+			if not lay and big >= 0.95:
+				_dune(into, feet, pal, big)
+		"tide":
+			_splash(into, at, flat, pal, big, lay)
+			if not lay and big >= 0.95:
+				_tide(into, feet, flat, pal, big)
+	if big >= 0.95 and not Bits3D.lite:
+		Bits3D.flash(into, at, (pal[0] as Color).lerp(Color.WHITE, 0.4), 2.2, 0.18)
+
+static func _root(into: Node3D, at: Vector3, life: float) -> Node3D:
+	var r := Node3D.new()
+	into.add_child(r)
+	r.global_position = at
+	var t := r.create_tween()
+	t.tween_interval(life)
+	t.tween_callback(r.queue_free)
+	return r
+
+## Turns a node so that its +y looks along `v`.
+static func _aim(n: Node3D, v: Vector3) -> void:
+	n.quaternion = Quaternion(Vector3.UP, v) if v.dot(Vector3.UP) > -0.995 else Quaternion(Vector3.RIGHT, PI)
+
+static func _burn(host: Node, m: ShaderMaterial, wait: float, t: float) -> void:
+	host.create_tween().tween_method(func(x: float) -> void: m.set_shader_parameter("fade", x), 0.0, 1.0, t).set_delay(wait)
+
+static func _spike(sides := 3) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.0
+	c.bottom_radius = 0.5
+	c.height = 1.0
+	c.radial_segments = sides
+	c.rings = 1
+	return c
+
+static func _ball() -> SphereMesh:
+	var b := SphereMesh.new()
+	b.radius = 0.5
+	b.height = 1.0
+	b.radial_segments = 16
+	b.rings = 7
+	return b
+
+## Small solid grains thrown out once: sparks, sand, drops.
+static func _grains(into: Node3D, at: Vector3, dir: Vector3, cols: Array, n: int, speed: float, size: Vector3, life: float, spread: float, fall := 9.0, along := false, rad := 0.08) -> void:
+	var p := CPUParticles3D.new()
+	var mesh: PrimitiveMesh
+	if along:
+		var s := _spike(3)
+		mesh = s
+		s.bottom_radius = size.x
+		s.height = size.y
+	else:
+		var b := SphereMesh.new()
+		b.radius = size.x * 0.5
+		b.height = size.y
+		b.radial_segments = 5
+		b.rings = 2
+		mesh = b
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	mesh.material = m
+	p.mesh = mesh
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = maxi(1, int(n * (0.5 if Bits3D.lite else 1.0)))
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = life
+	p.lifetime_randomness = 0.4
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = rad
+	p.direction = dir
+	p.spread = spread
+	p.initial_velocity_min = speed * 0.45
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -fall, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.5
+	p.particle_flag_align_y = along
+	var cu := Curve.new()
+	cu.add_point(Vector2(0, 1))
+	cu.add_point(Vector2(0.6, 0.85))
+	cu.add_point(Vector2(1, 0))
+	p.scale_amount_curve = cu
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array(range(cols.size()).map(func(i): return float(i) / cols.size()))
+	g.colors = PackedColorArray(cols)
+	p.color_initial_ramp = g
+	# placed before it wakes: a one-shot burst fires where it stands on entering the tree
+	p.position = into.global_transform.affine_inverse() * at
+	into.add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+# ---------------------------------------------------------------- Robert the Bruce
+
+## The axe bites: broad iron splinters open in a V about the line of the blow, thin hot
+## ones between them, and a rain of sparks.
+static func _cleave(into: Node3D, at: Vector3, dir: Vector3, sweep: Vector3, pal: Array, big: float, lay: bool) -> void:
+	var r := _root(into, at, 0.6)
+	var main: Color = pal[0]
+	var gold: Color = pal[2]
+	var cut := sweep - dir * sweep.dot(dir)
+	cut = cut.normalized() if cut.length() > 0.2 else Vector3.DOWN
+	var side := dir.cross(cut).normalized()
+	var m_iron := Bits3D._hot_mat(main, (pal[1] as Color).lerp(main, 0.25), 0.0)
+	var m_hot := Bits3D._hot_mat(gold.lerp(Color.WHITE, 0.35), gold, 0.6)
+	m_iron.set_shader_parameter("glow", 1.05)
+	var three := _spike(4)
+	var per := 2 if Bits3D.lite else 4
+	for s in [-1.0, 1.0]:
+		for i in per * 2:
+			var hot: bool = i >= per
+			var u := (i % per) / float(per - 1)
+			# spread from straight against the cut to well out at the side
+			var a := deg_to_rad(lerpf(18.0, 78.0, u) + randf_range(-5, 5) + (9.0 if hot else 0.0))
+			var v: Vector3 = (-cut * cos(a) + side * s * sin(a) + dir * (0.12 if lay else 0.35)).normalized()
+			var arm := Node3D.new()
+			r.add_child(arm)
+			_aim(arm, v)
+			Bits3D._part(arm, three, m_hot if hot else m_iron).position.y = 0.55
+			var far := (lerpf(1.25, 0.6, u) if not hot else randf_range(1.0, 1.5)) * big
+			var fat := (lerpf(0.3, 0.2, u) if not hot else 0.06) * big
+			arm.scale = Vector3(fat, far * 0.15, fat * 0.5)
+			var t := arm.create_tween()
+			t.tween_property(arm, "scale", Vector3(fat, far, fat * 0.5), 0.06).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			t.tween_property(arm, "scale", Vector3(fat * 0.5, far * 1.15, fat * 0.3), 0.24)
+	# the bite itself glows
+	var bite := Bits3D._part(r, _ball(), m_hot)
+	bite.scale = Vector3.ONE * 0.12 * big
+	var tb := bite.create_tween()
+	tb.tween_property(bite, "scale", Vector3.ONE * 0.36 * big, 0.05)
+	tb.tween_property(bite, "scale", Vector3.ONE * 0.01, 0.13)
+	_burn(r, m_iron, 0.12, 0.2)
+	_burn(r, m_hot, 0.07, 0.17)
+	_grains(into, at, (dir * 0.8 - cut * 0.7).normalized(), [Color(1, 0.95, 0.75), gold, main.lerp(gold, 0.4), main], int(34 * big), 7.5 * minf(big, 1.2), Vector3(0.018, 0.2, 0), 0.55, 55.0, 12.0, true)
+
+## A jagged strip on the sand, from the root out along +z, length 1, half width `w`.
+static func _crack_mesh(path: Array, w: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := path.size()
+	for i in n - 1:
+		var a: Vector3 = path[i]
+		var b: Vector3 = path[i + 1]
+		var wa := w * (1.0 - i / float(n - 1))
+		var wb := w * (1.0 - (i + 1) / float(n - 1))
+		for v in [a + Vector3(-wa, 0, 0), a + Vector3(wa, 0, 0), b + Vector3(wb, 0, 0), a + Vector3(-wa, 0, 0), b + Vector3(wb, 0, 0), b + Vector3(-wb, 0, 0)]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	return st.commit()
+
+## The ground splits under the struck man: glowing cracks that run on past him, and on a
+## heavy blow slabs of sandstone heave up along them.
+static func _split(into: Node3D, feet: Vector3, dir: Vector3, pal: Array, big: float) -> void:
+	var heavy := big >= 0.95
+	var hold := 0.75 if heavy else 0.35
+	var r := _root(into, Vector3(feet.x, 0.0, feet.z), hold + 0.75)
+	var dark := Bits3D._glow(Color(0.1, 0.05, 0.03, 0.92), false)
+	var hot := Bits3D._glow((pal[0] as Color).lerp(pal[2], 0.22), false)
+	var n := (7 if heavy else 4) - (2 if Bits3D.lite else 0)
+	for i in n:
+		# all round, longest straight on behind him
+		var a := PI + (i - (n - 1) * 0.5) * (TAU * 0.8 / n) + randf_range(-0.15, 0.15)
+		var way := dir.rotated(Vector3.UP, a)
+		var away := (1.0 - way.dot(dir)) * 0.5
+		var far := (1.0 + 1.3 * away) * randf_range(0.85, 1.15) * big * (1.0 if heavy else 0.8)
+		var path := []
+		var kinks := 7
+		var x := 0.0
+		for k in kinks + 1:
+			path.append(Vector3(x, 0, k / float(kinks)))
+			x += randf_range(-0.13, 0.13)
+		var arm := Node3D.new()
+		r.add_child(arm)
+		arm.rotation.y = atan2(way.x, way.z)
+		Bits3D._part(arm, _crack_mesh(path, 0.17 * big), dark).position.y = 0.045
+		Bits3D._part(arm, _crack_mesh(path, 0.085 * big), hot).position.y = 0.06
+		arm.scale = Vector3(1, 1, 0.05)
+		arm.create_tween().tween_property(arm, "scale:z", far, 0.13).set_delay(0.02 * (i % 3)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		if heavy and not Bits3D.lite:
+			for k in 2:
+				_slab(r, way * far * (0.45 + 0.35 * k), way, big, 0.05 + 0.04 * k, hold)
+	var tf := r.create_tween().set_parallel(true)
+	tf.tween_property(hot, "albedo_color:a", 0.0, 0.45).set_delay(hold * 0.6)
+	tf.tween_property(dark, "albedo_color:a", 0.0, 0.5).set_delay(hold + 0.2)
+
+static var _stone: Array = []
+
+## A broken slab of ground with hard edges: five uneven sides, its top sheared off aslant.
+static func _rock_mesh(w: float, tall: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var low := []
+	var top := []
+	var lean := randf() * TAU
+	for i in 5:
+		var a := TAU * i / 5.0 + randf_range(-0.25, 0.25)
+		var o := Vector3(cos(a), 0, sin(a) * 0.65) * w
+		low.append(o + Vector3(0, -tall * 0.5, 0))
+		top.append(o * randf_range(0.5, 0.75) + Vector3(0, tall * (0.28 + 0.24 * cos(a - lean)), 0))
+	for i in 5:
+		var k := (i + 1) % 5
+		for v in [low[i], top[i], top[k], low[i], top[k], low[k]]:
+			st.add_vertex(v)
+	for i in range(1, 4):
+		for v in [top[0], top[i + 1], top[i]]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+static func _slab(r: Node3D, at: Vector3, way: Vector3, big: float, wait: float, hold: float) -> void:
+	if _stone.is_empty():
+		for c in [Color(0.5, 0.34, 0.2), Color(0.34, 0.23, 0.14)]:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = c
+			m.roughness = 0.95
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_stone.append(m)
+	var tall := randf_range(0.38, 0.7) * minf(big, 1.25)
+	var b := _rock_mesh(randf_range(0.17, 0.27) * minf(big, 1.25), tall)
+	var mi := Bits3D._part(r, b, _stone[randi() % 2])
+	var side := way.cross(Vector3.UP) * randf_range(-0.16, 0.16)
+	mi.rotation = Vector3(randf_range(0.2, 0.55), atan2(way.x, way.z) + randf_range(-0.5, 0.5), randf_range(-0.25, 0.25))
+	var up := at + side + Vector3(0, tall * 0.3, 0)
+	var down := at + side - Vector3(0, tall, 0)
+	mi.position = down
+	var t := mi.create_tween()
+	t.tween_interval(wait)
+	t.tween_property(mi, "position", up, 0.09).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	t.tween_interval(hold)
+	t.tween_property(mi, "position", down, 0.35).set_ease(Tween.EASE_IN)
+
+# ------------------------------------------------------------------- Thutmose III
+
+## A sun disc opens at the blow: a gold boss, a hoop, twelve long rays with short ones of
+## the second colour between, turning as they grow. Sand bursts out of it.
+static func _sun(into: Node3D, at: Vector3, dir: Vector3, pal: Array, big: float, lay: bool) -> void:
+	var r := _root(into, at + dir * (0.03 if lay else 0.12), 0.75)
+	var gold: Color = pal[2]
+	var main: Color = pal[0]
+	var k := big * (0.62 if lay else 0.72)
+	# leaning back a little, so it is not a line from the side
+	_aim(r, (dir + Vector3(0, 0.0 if lay else 0.22, 0)).normalized())
+	var m_gold := Bits3D._hot_mat(gold.lerp(Color.WHITE, 0.3), gold, 0.0)
+	var m_ray := Bits3D._hot_mat(gold, gold.darkened(0.25), 0.3)
+	var m_blue := Bits3D._hot_mat(main, (pal[1] as Color).lerp(main, 0.4), 0.0)
+	for m in [m_gold, m_ray, m_blue]:
+		m.set_shader_parameter("glow", 1.05)
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 20
+	ball.rings = 8
+	var disc := Bits3D._part(r, ball, m_gold)
+	disc.scale = Vector3(0.1, 0.05, 0.1) * k
+	var td := disc.create_tween()
+	td.tween_property(disc, "scale", Vector3(0.62, 0.16, 0.62) * k, 0.08).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	td.tween_property(disc, "scale", Vector3(0.5, 0.1, 0.5) * k, 0.3)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.86
+	tm.outer_radius = 1.0
+	tm.rings = 28
+	tm.ring_segments = 5
+	var hoop := Bits3D._part(r, tm, m_blue)
+	hoop.scale = Vector3(0.1, 0.4, 0.1) * k
+	hoop.create_tween().tween_property(hoop, "scale", Vector3(0.48, 0.4, 0.48) * k, 0.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	var wheel := Node3D.new()
+	r.add_child(wheel)
+	wheel.create_tween().tween_property(wheel, "rotation:y", 0.55, 0.5).set_ease(Tween.EASE_OUT)
+	var ray := _spike(4)
+	var n := 8 if Bits3D.lite else 12
+	for i in n * 2:
+		var long := i % 2 == 0
+		var a := TAU * i / float(n * 2)
+		var v := Vector3(cos(a), 0, sin(a))
+		var arm := Node3D.new()
+		wheel.add_child(arm)
+		_aim(arm, v)
+		arm.position = v * 0.5 * k
+		Bits3D._part(arm, ray, m_ray if long else m_blue).position.y = 0.5
+		var far := (0.95 if long else 0.42) * k
+		var fat := (0.15 if long else 0.12) * k
+		arm.scale = Vector3(fat, 0.02, fat)
+		var t := arm.create_tween()
+		t.tween_interval(0.03)
+		t.tween_property(arm, "scale", Vector3(fat, far, fat), 0.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t.tween_property(arm, "scale", Vector3(fat * 0.6, far * 1.12, fat * 0.6), 0.3)
+	_burn(r, m_ray, 0.2, 0.24)
+	_burn(r, m_blue, 0.24, 0.24)
+	_burn(r, m_gold, 0.3, 0.22)
+	_grains(into, at, (dir + Vector3(0, 0.5, 0)).normalized(), [gold.lerp(Color.WHITE, 0.45), gold, gold.darkened(0.2), Color(0.86, 0.66, 0.34)], int(70 * big), 5.0 * minf(big, 1.2), Vector3(0.04, 0.04, 0), 0.8, 80.0, 8.0, false, 0.18)
+
+## Golden sand spins up out of the ground round the struck man.
+static func _dune(into: Node3D, feet: Vector3, pal: Array, big: float) -> void:
+	var gold: Color = pal[2]
+	var r := _root(into, Vector3(feet.x, 0.0, feet.z), 0.9)
+	var n := 3 if Bits3D.lite else 6
+	for i in n:
+		var m := Bits3D._hot_mat(gold.lerp(Color(0.86, 0.66, 0.34), 0.5 * (i % 2)), gold.darkened(0.3), 0.0)
+		m.set_shader_parameter("glow", 1.0)
+		var c := Bits3D._part(r, Bits3D._crescent_mesh(), m)
+		var h := 0.12 + 0.26 * i * minf(big, 1.2)
+		var w := (1.05 - 0.09 * i) * minf(big, 1.25)
+		c.rotation = Vector3(randf_range(-0.14, 0.14), TAU * i / 2.6, randf_range(-0.14, 0.14))
+		c.position.y = 0.06
+		c.scale = Vector3(0.35, 0.7, 0.35)
+		var t := c.create_tween().set_parallel(true)
+		t.tween_property(c, "scale", Vector3(w, 1.0, w), 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t.tween_property(c, "position:y", h, 0.45).set_ease(Tween.EASE_OUT)
+		t.tween_property(c, "rotation:y", c.rotation.y + 4.2, 0.7)
+		_burn(c, m, 0.22 + 0.03 * i, 0.4)
+	_grains(into, Vector3(feet.x, 0.15, feet.z), Vector3.UP, [gold.lerp(Color.WHITE, 0.4), gold, Color(0.86, 0.66, 0.34)], 80, 5.0, Vector3(0.045, 0.045, 0), 0.95, 38.0, 8.5, false, 0.8)
+
+# ------------------------------------------------------------------ Eulji Mundeok
+
+static func _water_mat(pal: Array, see := 0.72) -> ShaderMaterial:
+	if _water == null:
+		_water = Shader.new()
+		_water.code = WATER
+	var m := ShaderMaterial.new()
+	m.shader = _water
+	var main: Color = pal[0]
+	m.set_shader_parameter("deep", main.lerp(pal[1], 0.45))
+	m.set_shader_parameter("pale", main.lerp(Color(0.6, 0.88, 1.0), 0.6))
+	m.set_shader_parameter("see", see)
+	return m
+
+## A skin through rows of points: rows[i][j], u along j, v given per row in `vs`.
+static func _skin(rows: Array, vs: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	for i in rows.size() - 1:
+		var w: int = rows[i].size()
+		for j in w - 1:
+			for p in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+				st.set_uv(Vector2(p[1] / float(w - 1), vs[p[0]]))
+				st.add_vertex(rows[p[0]][p[1]])
+	st.generate_normals()
+	return st.commit()
+
+## The crown a stone throws up out of water: opens along +y, points on its rim. Radius 1.
+static func _crown_mesh() -> ArrayMesh:
+	if _crown == null:
+		var rows := []
+		var seg := 80
+		for lv in [[0.22, 0.0, 0.0], [0.42, 0.22, 0.0], [0.58, 0.46, 0.15], [0.76, 0.66, 0.5], [0.98, 0.76, 1.0]]:
+			var row := []
+			for j in seg + 1:
+				var a := TAU * (j % seg) / seg
+				# ten soft fingers, every other one shorter
+				var big := 1.0 if int(j % seg) / 8 % 2 == 0 else 0.6
+				var tooth: float = pow(0.5 - 0.5 * cos(TAU * j / 8.0), 1.6) * lv[2]
+				var rr: float = lv[0] + 0.2 * tooth * big
+				row.append(Vector3(cos(a) * rr, lv[1] + 0.5 * tooth * big, sin(a) * rr))
+			rows.append(row)
+		_crown = _skin(rows, [0.1, 0.3, 0.5, 0.72, 1.0])
+	return _crown
+
+## A breaking wave: 2 wide along x, 1 high, runs along +z, its lip curling over ahead.
+static func _wave_mesh() -> ArrayMesh:
+	if _wave == null:
+		var prof := [[-1.0, 0.0, 0.05], [-0.62, 0.3, 0.3], [-0.3, 0.66, 0.5], [0.0, 0.92, 0.72], [0.28, 1.0, 0.95], [0.52, 0.92, 1.05], [0.64, 0.74, 1.1], [0.5, 0.78, 0.8], [0.3, 0.72, 0.5], [0.17, 0.5, 0.35], [0.14, 0.24, 0.2], [0.24, 0.0, 0.3]]
+		var rows := []
+		var vs := []
+		for p in prof:
+			var row := []
+			for j in 49:
+				var x := j / 24.0 - 1.0
+				var h := pow(maxf(0.0, 1.0 - x * x), 0.8) * (1.0 + 0.1 * sin(x * 7.0 + 0.6) + 0.05 * sin(x * 15.0 + 1.0)) + 0.02
+				# the ends trail behind the middle
+				row.append(Vector3(x, float(p[1]) * h, float(p[0]) * (0.35 + 0.65 * h) - 0.55 * x * x))
+			rows.append(row)
+			vs.append(p[2])
+		_wave = _skin(rows, vs)
+	return _wave
+
+## Water bursts off the blow: a crown of it opening toward the attacker, and drops.
+static func _splash(into: Node3D, at: Vector3, dir: Vector3, pal: Array, big: float, lay: bool) -> void:
+	var r := _root(into, at, 0.75)
+	_aim(r, (dir + Vector3(0, 0.0 if lay else 0.35, 0)).normalized())
+	var main: Color = pal[0]
+	for i in (1 if Bits3D.lite else 2):
+		var m := _water_mat(pal, 0.8)
+		var c := Bits3D._part(r, _crown_mesh(), m)
+		c.rotation.y = randf() * TAU
+		var w := (0.58 - 0.24 * i) * minf(big, 1.2)
+		var h := ((0.45 if lay else 0.7) + 0.3 * i) * minf(big, 1.2) * 0.8
+		c.scale = Vector3(w * 0.25, h * 0.2, w * 0.25)
+		var t := c.create_tween().set_parallel(true)
+		t.tween_property(c, "scale", Vector3(w, h, w), 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t.chain().tween_property(c, "scale", Vector3(w * 1.2, h * 0.75, w * 1.2), 0.3)
+		_burn(c, m, 0.16 + 0.05 * i, 0.28)
+	var foam := Color(0.92, 0.97, 1.0)
+	_grains(into, at, (dir + Vector3(0, 0.7, 0)).normalized(), [foam, main.lerp(Color(0.6, 0.88, 1.0), 0.6), main, foam], int(46 * big), 5.4 * minf(big, 1.2), Vector3(0.045, 0.07, 0), 0.75, 60.0, 11.0, false, 0.15)
+
+## The river comes: a wave rises before the struck man, runs through him and breaks.
+static func _tide(into: Node3D, feet: Vector3, dir: Vector3, pal: Array, big: float) -> void:
+	var way := -dir
+	var from := Vector3(feet.x, 0.0, feet.z) + dir * 0.55
+	var r := _root(into, from, 1.0)
+	r.rotation.y = atan2(way.x, way.z)
+	var m := _water_mat(pal, 0.66)
+	var c := Bits3D._part(r, _wave_mesh(), m)
+	var w := 1.45 * minf(big, 1.3)
+	var h := 1.15 * minf(big, 1.35)
+	c.scale = Vector3(w * 0.5, h * 0.08, 0.5)
+	var t := c.create_tween().set_parallel(true)
+	t.tween_property(c, "scale", Vector3(w, h, 0.95), 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(c, "position:z", 2.3 * minf(big, 1.2), 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	t.tween_property(c, "scale", Vector3(w * 1.25, h * 0.35, 1.3), 0.34).set_delay(0.38).set_ease(Tween.EASE_IN)
+	_burn(c, m, 0.42, 0.34)
+	# a sheet of water left running over the sand
+	Bits3D.ring(into, Vector3(feet.x, 0, feet.z), (pal[0] as Color).lerp(Color(0.6, 0.88, 1.0), 0.5), 2.0 * big, 0.6)
+	var foam := Color(0.92, 0.97, 1.0)
+	_grains(into, from + way * 0.7 + Vector3(0, 0.5, 0), (way + Vector3(0, 1.1, 0)).normalized(), [foam, foam, (pal[0] as Color).lerp(foam, 0.5)], 50, 4.8, Vector3(0.045, 0.065, 0), 0.8, 45.0, 10.0, false, 0.6)
