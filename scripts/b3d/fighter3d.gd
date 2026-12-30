@@ -75,6 +75,8 @@ var on_dodge := Callable()     # (who): a blow passed under his jump
 var aegis := 0.0               # seconds the giant shield still stands before her (Aegis3D)
 var slow := 1.0                # how fast time runs for him (Sejong's sundial): see pace()
 var fury := 1.0                # his blows are this much harder for a while (Tariq's ring of ships)
+var ice := false               # he stands on Gang Gam-chan's ice: every step carries him on...
+var skate := Vector3.ZERO      # ...this fast (metres a second)
 var fort := false              # ...or the castle round him (Fort3D): it stops everything, from every side
 var on_aegis := Callable()     # (attacker, victim): a blow met it
 
@@ -164,6 +166,8 @@ func reset(at: Vector3, face: float) -> void:
 	fort = false
 	slow = 1.0
 	fury = 1.0
+	ice = false
+	skate = Vector3.ZERO
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -325,7 +329,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		play("guard" if guard else "idle")
 		return
 	var k := 0.45 if guard else 1.0
-	holder.position += dir * speed * k * slow * dt
+	if ice:
+		skate = skate.move_toward(dir * speed * k, 4.5 * dt)     # tick() moves him
+	else:
+		holder.position += dir * speed * k * slow * dt
 	if turn:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
@@ -350,6 +357,10 @@ func pace(k: float) -> void:
 
 func tick(dt: float) -> void:
 	dt *= slow
+	if ice or skate != Vector3.ZERO:
+		skate = skate.move_toward(Vector3.ZERO, (1.3 if ice else 12.0) * dt)
+		if not airborne() and alive():
+			holder.position += skate * dt
 	_events()
 	# a clip with a "hold" point (the guard) stops there until another move starts
 	var hs := slot(cur)

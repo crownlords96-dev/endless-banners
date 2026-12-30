@@ -99,6 +99,8 @@ const ULTS := {
 	# "dial": the sundial on the sand, the opponent at half speed on it, then the sun ("mult", "down")
 	"sejong": {"n": "The King's Hour", "sign": "dial", "voice": "ult",
 		"model": "res://assets/3d/fx/sejong_ult_dial.jpg", "mult": 3.4, "down": 1.5, "t": 1.0, "hit": 0.8},
+	# "frost": the arena freezes, only the opponent slides and falls, then it breaks under him ("mult", "down")
+	"gang_gamchan": {"n": "Frozen River", "sign": "frost", "voice": "ult", "mult": 3.0, "down": 1.4, "t": 1.0, "hit": 0.8},
 	# "ships": a closing ring of burning ships ("sap" at its fire, his blows times "fury"), a last wave ("mult")
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
 		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "sap": 2.5, "fury": 1.2, "down": 1.4,
@@ -199,8 +201,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -415,6 +417,11 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		crowd_cheer = 1.0
 		Sfx.play("crowd")
 		victim.knock(down)
+
+## He fell on the ice: the other phone shows it too.
+func _ice_fell(who: Fighter3D) -> void:
+	if net and who == hero:
+		Online.send_act("slip")
 
 func _volley_poison(f: Fighter3D) -> void:
 	var victim: Fighter3D = f.foe
@@ -2859,7 +2866,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost"]:
 		await _demo_stays()
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
@@ -3314,6 +3321,9 @@ func _net_act(d: Dictionary) -> void:
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+		"slip":
+			if is_instance_valid(volley.get(hero)) and volley[hero] is Frost3D and foe.alive():
+				volley[hero].fell(foe)
 		"mark":
 			var mk: Array = d.get("to", [])
 			if mk.size() == 2 and is_instance_valid(volley.get(foe)):
