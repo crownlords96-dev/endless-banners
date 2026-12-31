@@ -10,6 +10,30 @@ class_name Polish3D
 static func off() -> bool:
 	return "polishoff" in OS.get_cmdline_user_args()
 
+# ------------------------------------------------------------- soft shadows
+
+## Soft directional shadows: the sun's shadow keeps its shape but loses its hard,
+## stepped edge, so a fighter sits on the sand instead of being pasted on it.
+## The shadow picture is spent on the fighting ground only (nearer far edge, two
+## splits), then its edge is blurred and filtered, and it is let a little light so
+## the sand's grain shows through it. Light effects keep the plain hard shadow.
+static func sun(light: DirectionalLight3D) -> void:
+	if light == null or off() or "softoff" in OS.get_cmdline_user_args():
+		return
+	if Bits3D.lite:
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		return
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	light.directional_shadow_split_1 = 0.3
+	light.directional_shadow_blend_splits = true
+	light.directional_shadow_max_distance = 34.0
+	light.directional_shadow_fade_start = 0.85
+	light.shadow_blur = 2.6
+	light.shadow_opacity = 0.8
+	light.shadow_bias = 0.06
+	light.shadow_normal_bias = 1.2
+
 # ---------------------------------------------------------------- stone cracks
 
 static var _crack := {}

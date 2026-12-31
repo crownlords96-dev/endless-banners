@@ -528,6 +528,7 @@ func _build_arena() -> void:
 	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	Polish3D.sun(sun)
 	world.add_child(sun)
 	# sand floor
 	var floor_m := MeshInstance3D.new()
@@ -2364,6 +2365,12 @@ func demo_polish() -> void:
 		dev_look = hero.holder.position + Vector3(-0.9, 0.55, 0)
 		t += dt
 		await get_tree().process_frame
+	# his shadow on the sand from close by, standing and then striking
+	dev_cam = hero.holder.position + Vector3(1.9, 1.3, 2.6)
+	dev_look = hero.holder.position + Vector3(0.9, 0.35, -0.5)
+	await get_tree().create_timer(1.2).timeout
+	hero.attack("strike")
+	await get_tree().create_timer(1.4).timeout
 	# the wall, a gate tower and a torch from close by
 	dev_cam = Vector3(-3.0, 2.4, -6.5)
 	dev_look = Vector3(-6.5, 2.2, -13.5)
