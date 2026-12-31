@@ -116,10 +116,10 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe",
 	# Dec 31 (Yahya: more effects): the sword leaves its sheath, the shield goes up, blood on
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
-	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
+	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow", "shield_crack"]
 const BANK_VARS := 3
 const BANK_DB := {"crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
-	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
