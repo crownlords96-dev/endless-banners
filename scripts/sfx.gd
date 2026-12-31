@@ -113,9 +113,13 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# iron when a shield or a sword stops it (Yahya)
 	"swing_mace", "hit_mace", "hit_mace_heavy", "block_mace",
 	# an axe: its cut and its weight (Bruce), mixed from the sword's and the mace's own files
-	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe"]
+	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe",
+	# Dec 31 (Yahya: more effects): the sword leaves its sheath, the shield goes up, blood on
+	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
+	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
 const BANK_VARS := 3
-const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+const BANK_DB := {"crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
+	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
@@ -137,12 +141,16 @@ const LAYERS := {
 	"block": [["lay_shield", -5.0, 0.0], ["lay_ring", -10.0, 0.03]],
 	"bow": [["lay_string", -7.0, 0.0], ["lay_hiss", -11.0, 0.03]],
 	"arrow": [["lay_thump", -9.0, 0.0], ["lay_quiver", -8.0, 0.03]],
-	"step": [["lay_sand", -13.0, 0.0], ["lay_armor", -22.0, 0.02]]}
+	"step": [["lay_sand", -13.0, 0.0], ["lay_armor", -22.0, 0.02]],
+	"head": [["lay_helmet", -5.0, 0.0], ["lay_thump", -6.0, 0.0]],
+	"body": [["lay_dirt", -9.0, 0.02], ["lay_gear", -8.0, 0.0]],
+	"move": [["lay_gear", -10.0, 0.0], ["lay_sand", -14.0, 0.03]]}
 ## which pair a sound gets; the ones not named here stay as they are
 const LAYER_OF := {"swing_sword": "swing", "swing_spear": "swing", "swing_heavy": "swing", "swing_mace": "swing",
 	"swing_axe": "swing", "hit_sword": "hit", "hit_spear": "hit", "hit_mace": "hit", "hit_axe": "hit",
 	"hit_heavy": "hit_big", "hit_mace_heavy": "hit_big", "hit_axe_heavy": "hit_big",
-	"block": "block", "block_mace": "block", "block_axe": "block", "bow": "bow", "hit_arrow": "arrow", "step": "step"}
+	"block": "block", "block_mace": "block", "block_axe": "block", "bow": "bow", "hit_arrow": "arrow", "step": "step",
+	"crit": "head", "fall": "body", "jump_land": "body", "drop": "move", "dodge": "move", "jump_wind": "move"}
 ## the same for a commander's own sounds
 const OWN_LAYERS := {"swing": "swing", "heavy": "swing", "hit": "hit", "block": "block"}
 var last_take := {}
