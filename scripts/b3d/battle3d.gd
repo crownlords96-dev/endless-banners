@@ -1769,7 +1769,7 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	# lift the shot a little so the drop on the way does not make it fall short
 	var t := from.distance_to(target) / ARROW_SPEED
 	var vel := dir * ARROW_SPEED + Vector3(0, 0.5 * ARROW_DROP * t, 0)
-	var node := _arrow_mesh(heavy)
+	var node := _arrow_mesh(heavy, String(who.holder.get_meta("def", {}).get("arrow", ARROW_GLB)))
 	world.add_child(node)
 	node.global_position = from
 	Bits3D.arrow_trail(node, heavy)
@@ -1779,10 +1779,11 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
 const ARROW_LEN := 0.95
 
-func _arrow_mesh(heavy: bool) -> Node3D:
+## file: a character's own arrow ("arrow" in his Char3D entry), made like the shared one
+func _arrow_mesh(heavy: bool, file := ARROW_GLB) -> Node3D:
 	var n := Node3D.new()
-	if ResourceLoader.exists(ARROW_GLB):
-		var g: Node3D = load(ARROW_GLB).instantiate()
+	if ResourceLoader.exists(file):
+		var g: Node3D = load(file).instantiate()
 		g.scale = Vector3.ONE * ARROW_LEN * (1.15 if heavy else 1.0)
 		n.add_child(g)
 		for mi in g.find_children("*", "MeshInstance3D", true, false):
