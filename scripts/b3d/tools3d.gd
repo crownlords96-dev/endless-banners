@@ -2,7 +2,7 @@ extends Node
 ## 3D Tools: the 3D battle test and the 3D Studio, kept apart from the 2D game the way the
 ## Rig Editor is (Yahya, Dec 20). On the computer open tools/tools_3d.tscn in Godot and
 ## press F6; in the browser the "3D" button at the top of the game opens it.
-## Dev: godot --path . res://tools/tools_3d.tscn -- --battle3d [hero=<id>] [foe=<id>] [shot]
+## Dev: godot --path . res://tools/tools_3d.tscn -- --battle3d [hero=<id>] [foe=<id>] [maskday=N] [shot]
 ##      godot --path . res://tools/tools_3d.tscn -- --studio3d dir=<folder> [shot]   |   -- --menu-shot
 
 var b3d: Node = null
@@ -19,6 +19,9 @@ func _ready() -> void:
 	for a in args:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if opt.has("maskday"):   # season two of the Battle Pass is on this day
+		BattlePass.test_season = 1
+		BattlePass.test_day = int(opt["maskday"])
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
