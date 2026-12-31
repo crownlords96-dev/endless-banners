@@ -4394,6 +4394,9 @@ func demo_duelshow(sd: int, film := "") -> void:
 		var to: Vector3 = foe.holder.position - hero.holder.position
 		to.y = 0
 		var dist := to.length()
+		if hero.style == "bow":     # a shooter's camera does not follow the enemy by itself
+			yaw_t = yaw + angle_difference(yaw, atan2(-to.x, -to.z)) * minf(1.0, dt * 5.0)
+			yaw = yaw_t
 		var near: bool = foe.state == "attack" and foe.ev_p < 0.2 and dist < Fighter3D.REACH + 0.4
 		if near and block <= 0.0 and hero.can_act() and randf() < dt * 9.0:
 			block = 0.7
