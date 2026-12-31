@@ -3724,6 +3724,7 @@ func demo_steps(grip: bool) -> void:
 			await get_tree().create_timer(0.7).timeout
 			Engine.time_scale = 0.5
 			hero.alt = i == 0
+			hero.energy = Fighter3D.MAX_ENERGY
 			hero.attack(["strike", "strike", "heavy", "skill1"][i])
 			while hero.state == "attack":
 				await get_tree().process_frame
