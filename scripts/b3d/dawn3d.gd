@@ -3,7 +3,8 @@ extends Ships3D
 ## Musashi's second ultimate, "Dawn at Ganryu": his most famous duel, on an island at sunrise,
 ## fought with a wooden sword cut from an oar. The sea runs in, the sun comes up behind the
 ## fight, an oar as long as a ship rises over him and comes down on the closed ring, and the
-## sea is split in two: two walls of water run along the cut and fall outward.
+## sea is split in two: two walls of water stand up along the cut, lean over the ring, and fall
+## shut on it as one giant wave (Yahya, Jan 1: the sea itself is the blow).
 ## The water, the splashes and the feet in it are Ships3D's.
 
 const CATCH := 3.0
@@ -11,7 +12,9 @@ const RAISE := 0.62     # the oar comes up out of the sea...
 const HUSH := 0.34      # ...stands still over him...
 const FALL := 0.24      # ...and comes down
 const OPEN := 2.1       # half the width of the cut
-const TALL := 3.6       # the walls of water
+const TALL := 6.4       # the walls of water, highest beside the ring
+const LOOM := 0.95      # they stand and lean over him this long...
+const SHUT := 0.24      # ...and fall shut
 const RACE := 30.0       # how fast the cut runs, m/s
 const SUN_R := 5.6
 const GOLD := Color(1.0, 0.66, 0.3)
@@ -47,42 +50,61 @@ void fragment() {
 	EMISSION = vec3(1.0, 0.5, 0.18) * rim * 0.75 + c * 0.12;
 }"
 
-# a sheet of water that stands up as the cut passes and falls outward; UV = (metres along, height 0..1)
+# a wall of water that stands up as the cut passes, leans over it and falls shut; UV = (metres
+# along, height 0..1)
 const WALL := "shader_type spatial;
 render_mode blend_mix, cull_disabled, shadows_disabled;
 uniform float t = 0.0;        // seconds since the blow
 uniform float run = 30.0;
-uniform float tall = 3.6;
+uniform float tall = 5.2;
 uniform float reach = 12.0;
+uniform float peak = 6.0;     // how far along the ring is: there it stands highest
 uniform float side = 1.0;
 uniform float seed = 0.0;
+uniform float shut = 0.0;     // 0 it stands, 1 it lies over the cut
+uniform float sunk = 0.0;
 varying float v;
 varying float s;
 varying float age;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
+vec3 at(float a, float b) {
+	float up = smoothstep(0.0, 0.3, t - a / run);
+	float ends = smoothstep(0.3, 4.2, a) * smoothstep(reach, reach - 2.6, a);
+	float hill = 0.45 + 0.55 * exp(-(a - peak) * (a - peak) / 9.0);
+	float lump = 0.86 + 0.2 * n(vec2(a * 0.6 + seed, t * 1.1)) + 0.12 * n(vec2(a * 1.9, seed + t * 2.0)) * b;
+	float hh = tall * up * hill * lump * ends;
+	float lean = 0.25 + 0.45 * smoothstep(0.25, 0.95, t);
+	// a breaking wave: the foot stands, the crest hangs over the cut
+	// and behind it the sea is heaped up in a long slope
+	float in_ = b * b * (lean * 1.5 * ends + shut * 1.5) - (1.0 - b) * (1.0 - b) * 2.9 * up * hill * ends;
+	float y = hh * (b - 0.3 * lean * b * b * b * b);
+	y *= 1.0 - 0.62 * shut * shut * smoothstep(0.0, 0.8, b);
+	return vec3(-side * in_ + side * 0.1 * sin(a * 1.7 + t * 5.0) * b, y * (1.0 - sunk), a);
+}
 void vertex() {
 	s = UV.x; v = UV.y;
 	age = t - s / run;
-	float up = smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.5, 1.15, age));
-	float ends = smoothstep(0.0, 2.2, s) * smoothstep(reach, reach - 2.5, s);
-	float lump = 0.72 + 0.4 * n(vec2(s * 0.55 + seed, age * 1.2)) + 0.22 * n(vec2(s * 1.9, seed + age * 2.0)) * v;
-	float hh = tall * up * lump * mix(0.25, 1.0, ends);
-	float out_ = 0.1 + v * v * (0.7 + age * 2.6) + max(0.0, age) * 0.7;
-	VERTEX = vec3(side * out_ + side * 0.16 * sin(s * 1.7 + age * 5.0) * v, hh * (v - 0.25 * v * v * smoothstep(0.3, 1.1, age)), s);
-	NORMAL = normalize(vec3(-side, 0.55 * v, 0.25 * cos(s * 1.7)));
+	VERTEX = at(s, v);
+	vec3 da = at(s + 0.1, v) - VERTEX;
+	vec3 db = at(s, v + 0.05) - at(s, v - 0.05);
+	NORMAL = normalize(cross(db, da)) * side;
 }
 void fragment() {
-	float ragged = v + (n(vec2(s * 2.6, age * 4.0 + seed)) - 0.5) * 0.45 + (n(vec2(s * 7.0, v * 3.0 - age * 6.0)) - 0.5) * 0.2;
-	float streak = n(vec2(s * 5.0, v * 2.2 - age * 5.0));
-	float foam = max(smoothstep(0.7, 0.78, ragged), smoothstep(0.66, 0.72, streak) * 0.8);
-	foam = max(foam, smoothstep(0.16, 0.06, v));
-	vec3 c = mix(vec3(0.0, 0.26, 0.5), vec3(0.05, 0.6, 0.76), smoothstep(0.1, 0.8, v + streak * 0.25));
-	ALBEDO = mix(c, vec3(1.0, 0.95, 0.9), foam) * 0.75;
-	EMISSION = c * 0.25 + vec3(1.0, 0.45, 0.2) * smoothstep(0.5, 1.0, v) * 0.28;     // the low sun shines through the top
-	ROUGHNESS = 0.25;
-	if (age < 0.0 || age > 1.05 || ragged > 1.06 - 0.45 * smoothstep(0.55, 1.1, age)) discard;
+	float ragged = v + (n(vec2(s * 2.6, t * 3.0 + seed)) - 0.5) * 0.3 + (n(vec2(s * 7.0, v * 3.0 - t * 5.0)) - 0.5) * 0.18;
+	float streak = n(vec2(s * 4.0, v * 1.6 + t * 2.6));        // the water is drawn up the wall
+	float fine = n(vec2(s * 11.0, v * 5.0 + t * 5.0));
+	float foam = max(smoothstep(0.8, 0.88, ragged), smoothstep(0.7, 0.76, streak + 0.12 * fine) * 0.7);
+	foam = max(foam, smoothstep(0.05, 0.02, v) * 0.6);
+	foam = max(foam, shut * smoothstep(0.5, 0.62, n(vec2(s * 1.5 + seed, v * 2.6 - t * 2.0)) * 0.6 + v * 0.5));
+	vec3 c = mix(vec3(0.0, 0.16, 0.36), vec3(0.03, 0.5, 0.62), smoothstep(0.05, 0.9, v + (streak - 0.5) * 0.35));
+	ALBEDO = mix(c * 0.8, mix(vec3(0.42, 0.6, 0.68), vec3(0.72, 0.74, 0.74), fine), foam);
+	// the low sun shines through where the water is thin
+	EMISSION = c * 0.28 + vec3(1.0, 0.42, 0.16) * smoothstep(0.55, 1.0, v) * 0.3 * (1.0 - foam);
+	ROUGHNESS = 0.2;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+	if (age < 0.0 || ragged > 1.05 || (sunk > 0.6 && fine < (sunk - 0.6) * 2.6)) discard;
 }"
 
 var line := Vector3.FORWARD    # from him through the ring
@@ -96,6 +118,8 @@ var walls: Array = []
 var struck := false
 var waved := false
 var fell := 0.0
+var shut := false
+var waving := false
 var lean := 1.0      # which shoulder
 
 static func rise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Dawn3D:
@@ -110,7 +134,7 @@ static func rise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mi
 	s._water()
 	s.day_find()
 	s._sun_up()
-	who.cast(s.show_t + RAISE + HUSH + FALL + 0.45)
+	who.cast(s.show_t + RAISE + HUSH + FALL + 0.7)
 	who.play("guard", 1.0, 0.18)
 	Sfx.play("sea_in")
 	Sfx.play("gong")
@@ -245,7 +269,9 @@ func _blow() -> void:
 	war.shake = maxf(war.shake, 0.8)
 	Bits3D.flash(world, pt + Vector3(0, 1.2, 0), GOLD, 5.0, 0.4)
 	sea_m.set_shader_parameter("split", Vector4(start.x, start.z, line.x, line.z))
-	var far := length + 5.0
+	# the walls end before the eyes of the one who is hit
+	var out_there := (pt - start).dot(line)
+	var far := length + 5.0 if own else out_there + 3.2
 	for sd: float in [-1.0, 1.0]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _sheet(far)
@@ -253,14 +279,15 @@ func _blow() -> void:
 		m.set_shader_parameter("side", sd)
 		m.set_shader_parameter("reach", far)
 		m.set_shader_parameter("run", RACE)
-		m.set_shader_parameter("tall", TALL if own else TALL * 0.8)
+		m.set_shader_parameter("tall", TALL if own else TALL * 0.85)
+		m.set_shader_parameter("peak", out_there)
 		m.set_shader_parameter("seed", randf() * 9.0)
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-6, -1, -1), Vector3(12, 8, far + 2))
+		mi.custom_aabb = AABB(Vector3(-6, -1, -1), Vector3(12, 9, far + 2))
 		add_child(mi)
 		var right := Vector3(line.z, 0, -line.x)
-		mi.global_position = start + right * sd * OPEN * 0.8 + Vector3(0, LEVEL - 0.05, 0)
+		mi.global_position = start + right * sd * OPEN + Vector3(0, LEVEL - 0.05, 0)
 		mi.global_basis = Basis(right, Vector3.UP, line)
 		walls.append(m)
 	# water thrown up all along the cut
@@ -271,27 +298,61 @@ func _blow() -> void:
 		var out := Vector3(line.z, 0, -line.x) * sd
 		_drop(start + line * (1.0 + a * length) + out * 0.7 + Vector3(0, LEVEL, 0), out * randf_range(2.5, 6.0) + line * 1.5 + Vector3(0, randf_range(5.0, 9.5), 0), randf_range(0.05, 0.13) * (1.0 if own else 0.6))
 	Bits3D.dirt(world, pt, 22, 1.8)
-	war._volley_hits(f, pt, CATCH, float(u["mult"]), float(u["down"]))
+	war._volley_hits(f, pt, CATCH, float(u["oar"]))
 
 func _split() -> void:
+	var fall := clampf((clock - LOOM) / SHUT, 0.0, 1.0)
+	var sunk := smoothstep(0.0, 0.5, clock - LOOM - SHUT)
 	for m: ShaderMaterial in walls:
 		m.set_shader_parameter("t", clock)
-	var wide := OPEN * smoothstep(0.0, 0.14, clock) * (1.0 - smoothstep(1.1, 1.75, clock))
+		m.set_shader_parameter("shut", fall * fall)
+		m.set_shader_parameter("sunk", sunk)
+	var wide := OPEN * smoothstep(0.0, 0.14, clock) * (1.0 - fall * fall)
 	sea_m.set_shader_parameter("open", Vector2(wide, clock * RACE))
-	if oar != null and clock > 0.5:
+	if not shut:
+		# the ring says when they come down: time to run out of the cut
+		mark(pt, CATCH, clock / (LOOM + SHUT))
+		war.shake = maxf(war.shake, 0.12 + 0.2 * clock)
+	if oar != null and clock > 0.35:
 		# the wood gives way
 		for i in 5:
 			_planks(start + line * (length * (0.2 + 0.18 * i)) + Vector3(0, 0.9, 0), 3, 0.55)
 		Sfx.play("ship_crash")
 		oar.queue_free()
 		oar = null
-	if wide <= 0.0 and clock > 1.7:
-		plunge(pt + line * 1.2, 1.2)
+	if fall > 0.0 and not waving:
+		waving = true
+		Sfx.play("sea_in")
+	if fall >= 1.0 and not shut:
+		shut = true
+		_shut()
+	if clock > LOOM + SHUT + 0.75:
 		Sfx.play("sea_out")
 		go("leave")
 
+## The two walls meet over the ring.
+func _shut() -> void:
+	unmark()
+	Sfx.play("ult_boom")
+	Sfx.play("water_splash")
+	Sfx.play("hit_heavy")
+	war.shake = maxf(war.shake, 1.0)
+	var size := 1.0 if own else 0.7
+	Bits3D.flash(world, pt + Vector3(0, 1.4, 0), Color(0.75, 0.95, 1.0), 4.0, 0.35)
+	crown(pt, 2.7 * size)
+	crown(pt, 1.7 * size)
+	plunge(pt, 1.6)
+	for i in 2:
+		plunge(pt + line * (2.2 if i == 0 else -2.2), 1.2)
+	var n := 18 if Bits3D.lite else 60
+	for i in n:
+		var a := TAU * i / n
+		var o := Vector3(cos(a), 0, sin(a))
+		_drop(pt + o * randf_range(0.3, 1.6) + Vector3(0, 0.5, 0), o * randf_range(1.0, 4.5) + Vector3(0, randf_range(6.0, 12.0), 0), randf_range(0.08, 0.24) * size * (1.0 if own else 0.7))
+	war._volley_hits(f, pt, CATCH, float(u["mult"]), float(u["down"]))
+
 func wet(p: Vector3) -> bool:
-	if phase == "split" and clock < 1.6:
+	if phase == "split" and not shut:
 		var o := p - start
 		var off := absf(o.x * line.z - o.z * line.x)
 		if off < OPEN and o.dot(line) > 0.0 and o.dot(line) < length + 4.0:
