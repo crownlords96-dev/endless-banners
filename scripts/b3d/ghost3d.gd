@@ -99,6 +99,8 @@ static func mount(holder: Node3D) -> void:
 			var n := String(sk.get_bone_name(i))
 			if n.ends_with("LeftUpLeg") or n.ends_with("RightUpLeg"):
 				lh.legs.append(i)
+			elif n.ends_with("Hips"):
+				lh.hips = i
 		sk.add_child(lh)
 	for c in holder.get_children():
 		if c is Node3D:
@@ -114,13 +116,16 @@ static func mount(holder: Node3D) -> void:
 			var b := (horse.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
 			box = b if first else box.merge(b)
 			first = false
-			mats.append(_own_mat(mi, 0.05, 0.75))
+			mats.append(_own_mat(mi, 0.03, 0.4))
 		var k := HORSE_LEN / maxf(0.01, maxf(box.size.x, box.size.z))
 		horse.scale = Vector3.ONE * k
 		horse.position = Vector3(0.0, -box.position.y * k, 0.12)
 		# the shader measures height from the mesh's own middle, which is this far up
 		for mi: MeshInstance3D in horse.find_children("*", "MeshInstance3D", true, false):
-			(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.05 + box.position.y * k)
+			(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.03 + box.position.y * k)
+		var life := Horse.new()
+		if life.setup(horse, holder):
+			horse.add_child(life)
 		# he never stands still: the horse rides its smoke up and down a little
 		var y0 := horse.position.y
 		var tw := horse.create_tween().set_loops()
@@ -149,12 +154,76 @@ static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 
 class LegHide extends SkeletonModifier3D:
 	var legs: PackedInt32Array = []
+	var hips := -1
 	func _process_modification() -> void:
 		var sk := get_skeleton()
 		if sk == null:
 			return
 		for b in legs:
 			sk.set_bone_pose_scale(b, Vector3.ONE * 0.001)
+		if hips >= 0:
+			# he stays in the saddle: a lunge leans him, it does not drop him into the horse
+			var rest := sk.get_bone_rest(hips).origin
+			var now := sk.get_bone_pose_position(hips)
+			sk.set_bone_pose_position(hips, Vector3(lerpf(rest.x, now.x, 0.35), rest.y, lerpf(rest.z, now.z, 0.35)))
+
+## The horse's own life: its legs trot as fast as it is carried over the ground, its neck
+## nods and its tail sways. The bones come from tools/b3d_horse_rig.py.
+class Horse extends Node:
+	const LEGS := {"FL": 0.0, "HR": 0.0, "FR": PI, "HL": PI}   # a trot: the diagonal pairs together
+	var sk: Skeleton3D
+	var holder: Node3D
+	var last := Vector3.ZERO
+	var ph := 0.0
+	var gait := 0.0
+	var t := 0.0
+	var idx := {}
+	var rest := {}
+	var side := {}
+	var fwd := {}
+
+	func setup(root: Node3D, of: Node3D) -> bool:
+		holder = of
+		var found := root.find_children("*", "Skeleton3D", true, false)
+		if found.is_empty():
+			return false
+		sk = found[0]
+		for n: String in ["Neck", "Tail", "FLUp", "FLLow", "FRUp", "FRLow", "HLUp", "HLLow", "HRUp", "HRLow"]:
+			var i := sk.find_bone(n)
+			if i < 0:
+				return false
+			idx[n] = i
+			rest[n] = sk.get_bone_rest(i).basis.get_rotation_quaternion()
+			var gb := sk.get_bone_global_rest(i).basis.orthonormalized().inverse()
+			side[n] = (gb * Vector3.RIGHT).normalized()
+			fwd[n] = (gb * Vector3.BACK).normalized()
+		last = holder.global_position
+		return true
+
+	func _turn(n: String, axis: Vector3, ang: float) -> void:
+		sk.set_bone_pose_rotation(idx[n], rest[n] * Quaternion(axis, ang))
+
+	func _process(dt: float) -> void:
+		if sk == null or not is_instance_valid(holder) or dt <= 0.0:
+			return
+		t += dt
+		var p := holder.global_position
+		var v := Vector2(p.x - last.x, p.z - last.z).length() / dt
+		last = p
+		gait = lerpf(gait, clampf(v / 3.2, 0.0, 1.0), 1.0 - exp(-dt * 7.0))
+		ph += dt * (3.0 + 8.0 * gait) * (1.0 if gait > 0.04 else 0.0)
+		for leg: String in LEGS:
+			var a: float = ph + float(LEGS[leg])
+			var hind := leg.begins_with("H")
+			# standing, a hoof paws the ground now and then
+			var paw := 0.0
+			if gait < 0.05 and leg == "FL":
+				paw = maxf(0.0, sin(t * 0.9)) * maxf(0.0, sin(t * 5.0)) * 0.35
+			_turn(leg + "Up", side[leg + "Up"], -sin(a) * 0.5 * gait - paw)
+			var bend := maxf(0.0, cos(a)) * 0.85 * gait + paw * 1.6
+			_turn(leg + "Low", side[leg + "Low"], bend * (-0.7 if hind else 1.0))
+		_turn("Neck", side["Neck"], sin(t * 0.8) * 0.035 + sin(ph * 2.0) * 0.05 * gait)
+		_turn("Tail", fwd["Tail"], sin(t * 1.4) * 0.14 + sin(t * 3.1) * 0.05)
 
 ## Two small solid eyes on his head bone, both the one colour.
 static func _eyes(holder: Node3D) -> void:

@@ -85,8 +85,9 @@ const BUILTIN := {
 	"keeper_well": {"id": "keeper_well", "name": "Keeper of the Well", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/keeper_well.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
-		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
-			"strike2": {"hit": 0.42}},
+		"weapon": "spear",   # real spear moves (tools/b3d_spear.py)
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.51}, "skill1": {"hits": [0.12, 0.37, 0.7], "speed": 1.15},
+			"strike2": {"hit": 0.39}},
 		"swing_more": 0.9, "front_more": 0.6,
 		"fx_colors": {"main": [0.62, 0.56, 0.86], "dark": [0.1, 0.09, 0.16], "third": [0.72, 0.9, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/keeper_well_spear.glb", "raw": true, "size": 2.7, "pos": [-0.1465, 0.0908, 0.1208], "rot": [-16.1, -124.1, -71.3]}}},
