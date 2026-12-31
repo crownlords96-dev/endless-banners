@@ -209,6 +209,8 @@ func attack(nm: String, sp := {}) -> bool:
 		if energy < cost:
 			return false
 		energy -= cost
+		if sp.is_empty() and Disc3D.two(self):
+			steady = maxf(steady, 0.85)     # a blow hurts him but does not stop the throw
 	spec = sp
 	spec_done = false
 	atk_n += 1
