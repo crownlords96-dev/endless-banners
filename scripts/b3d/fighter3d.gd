@@ -29,7 +29,8 @@ const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
 const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy",
 	"walk_back": "walk", "walk_l": "walk", "walk_r": "walk"}
-## Metres a second his feet cover in the steps back and aside (tools/b3d_pole.py prints them).
+## Metres a second his feet cover in the steps back and aside, when nothing measured them
+## (Steps3D leaves the holder's meta "step_pace").
 const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.64, "walk_r": 1.64}
 
 var id := ""
@@ -101,6 +102,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	slip = Slip3D.add(self)
 	tumble = Tumble3D.add(holder)
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
@@ -439,7 +441,7 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 	else:
 		var st := step_of(dir)
 		if st != "walk":
-			play(st, clampf(dir.length() * speed * k / float(STEP_PACE[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
+			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
 			return
 		# on the ice his feet run in vain
 		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
