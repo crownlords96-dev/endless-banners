@@ -33,6 +33,8 @@ func _ready() -> void:
 			bt.dash_lvl = int(opt["dash"])
 		if "bosstest" in args:
 			bt.demo_boss.call_deferred()
+		elif "arenaview" in args:
+			bt.demo_arena.call_deferred()
 		elif "teamtest" in args:
 			bt.demo_team.call_deferred()
 		elif "hittest" in args:
@@ -57,6 +59,8 @@ func _ready() -> void:
 			bt.demo_fxset.call_deferred()
 		elif "starhit" in args:
 			bt.demo_starhit.call_deferred()
+		elif "steps" in args:
+			bt.demo_steps.call_deferred()
 		elif "startest" in args:
 			bt.demo_star.call_deferred()
 		elif "dashtest" in args:
@@ -195,6 +199,9 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	for a in OS.get_cmdline_user_args():   # dev: arena=oasis / arena=oasis_dark
+		if a.begins_with("arena="):
+			b3d.arena_id = a.get_slice("=", 1)
 	b3d.team_n = team_dev
 	if boss:
 		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000
