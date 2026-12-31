@@ -2670,6 +2670,8 @@ func demo_arena() -> void:
 		var ang := 0.5 * maxf(t - 2.0, 0.0)
 		dev_cam = Vector3(sin(ang) * 27.0, 12.5 - minf(maxf(t - 2.0, 0.0), 4.0) * 2.4, cos(ang) * 27.0)
 		dev_look = Vector3(0, 1.0, -3.0)
+		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
+			Oasis3D.restore()
 		t += get_process_delta_time()
 		await get_tree().process_frame
 

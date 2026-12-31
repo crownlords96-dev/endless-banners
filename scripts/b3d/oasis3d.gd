@@ -82,10 +82,12 @@ static func _put(into: Node3D, key: String, col: Color, pos: Vector3, size: Vect
 static func _ring_at(a: float, r: float) -> Vector3:
 	return Vector3(sin(a) * r, 0.0, -cos(a) * r)
 
+const GLB := "res://assets/3d/map/oasis/"
+const SPREAD := 22.0        # metres a second: how fast life runs out from the well when it is restored
+static var _st := {}        # the place as built: host, world, env, sun, dome, the dark look's root
+
 ## Builds the whole place into the fight's world. host = the Battle3D (for its sand).
 static func build(host: Node, world: Node3D, dark: bool) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 96
 	_mats.clear()
 	Polish3D._torches.clear()
 	var env := Environment.new()
@@ -98,176 +100,288 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	sun.rotation_degrees = Vector3(-46, -128, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
-	if dark:
-		env.background_color = Color("#a9a6b6")
-		env.ambient_light_color = Color("#c9c6da")
-		env.ambient_light_energy = 0.5
-		env.adjustment_saturation = 0.8
-		env.adjustment_contrast = 1.05
-		env.fog_light_color = Color("#a5a2b3")
-		env.fog_density = 0.007
-		sun.light_energy = 0.62
-		sun.light_color = Color("#e4e0f0")
-	else:
-		env.background_color = Color("#8cc4ee")
-		env.ambient_light_color = Color("#f6ead8")
-		env.ambient_light_energy = 0.4
-		env.adjustment_saturation = 1.0
-		env.adjustment_contrast = 1.1
-		env.fog_light_color = Color("#f3d2a4")
-		env.fog_density = 0.002
-		sun.light_energy = 0.95
-		sun.light_color = Color("#fff6e6")
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
 	Polish3D.sun(sun)
 	world.add_child(sun)
-
 	# the sky: a wide dome the haze does not touch
 	var dome := _put(world, "ball", Color.WHITE, Vector3.ZERO, Vector3(420, 300, 420), Vector3.ZERO, false)
 	var dm := StandardMaterial3D.new()
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.cull_mode = BaseMaterial3D.CULL_FRONT
 	dm.disable_fog = true
-	dm.albedo_color = Color("#a9a6b6") if dark else Color("#7fbdea")
 	dome.material_override = dm
-	# colours of the two looks
-	var c_sand := Color("#908d97") if dark else Color("#d8b680")
-	var c_far := Color("#8a8793") if dark else Color("#b99560")
-	var c_wall := Color("#9a8c84") if dark else Color("#c9a47c")
-	var c_wall2 := Color("#8b7d76") if dark else Color("#b8926c")
-	var c_stone := Color("#7f7c80") if dark else Color("#8f8b88")
-	var c_wood := Color("#5a4a40") if dark else Color("#7a5232")
-	var c_rock := Color("#8d8a92") if dark else Color("#c08a5c")
-	var c_jar := Color("#a06a50") if dark else Color("#c8683e")
+	var air := _air(dark)
+	for k: String in air:
+		if k == "dome":
+			dm.albedo_color = air[k]
+		elif k.begins_with("sun_"):
+			sun.set(k.trim_prefix("sun_"), air[k])
+		else:
+			env.set(k, air[k])
+	var root := _look(host, world, dark)
+	_st = {"host": host, "world": world, "env": env, "sun": sun, "dome": dm, "dark": root if dark else null}
 
-	# the ground: wide sand to the dunes, and the round fighting floor on top of it
-	var wide := _put(world, "cyl12", c_far, Vector3(0, -0.06, 0), Vector3(260, 0.1, 260), Vector3.ZERO, false)
-	wide.name = "FarSand"
-	var floor_m := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = RING + 4.0
-	disc.bottom_radius = RING + 4.0
-	disc.height = 0.02
-	disc.radial_segments = 48
-	floor_m.mesh = disc
-	floor_m.position.y = -0.01
+## The light and air of each look.
+static func _air(dark: bool) -> Dictionary:
+	if dark:
+		return {"background_color": Color("#a9a6b6"), "ambient_light_color": Color("#c9c6da"), "ambient_light_energy": 0.5,
+			"adjustment_saturation": 0.8, "adjustment_contrast": 1.05, "fog_light_color": Color("#a5a2b3"), "fog_density": 0.007,
+			"sun_light_energy": 0.62, "sun_light_color": Color("#e4e0f0"), "dome": Color("#a9a6b6")}
+	return {"background_color": Color("#8cc4ee"), "ambient_light_color": Color("#f2ebe0"), "ambient_light_energy": 0.4,
+		"adjustment_saturation": 0.95, "adjustment_contrast": 1.1, "fog_light_color": Color("#ecd2ac"), "fog_density": 0.002,
+		"sun_light_energy": 0.92, "sun_light_color": Color("#fff8ec"), "dome": Color("#7fbdea")}
+
+## The well is whole again: water, colour and life run out from it across the place
+## (the end of the chapter's boss fight). Only from the dark look, once.
+static func restore() -> void:
+	if _st.is_empty() or _st.get("dark") == null:
+		return
+	var host: Node = _st["host"]
+	var old: Node3D = _st["dark"]
+	_st["dark"] = null
+	var lit := _look(host, _st["world"], false)
+	var air := _air(false)
+	var tw := host.create_tween().set_parallel()
+	for k: String in air:
+		if k == "dome":
+			tw.tween_property(_st["dome"], "albedo_color", air[k], 4.0)
+		elif k.begins_with("sun_"):
+			tw.tween_property(_st["sun"], k.trim_prefix("sun_"), air[k], 4.0)
+		else:
+			tw.tween_property(_st["env"], k, air[k], 4.0)
+	var far := 0.0
+	for u: Node3D in _units(lit):
+		if u.has_meta("ground"):
+			# the living sand spreads as a growing round sheet with the well at its middle
+			var full := u.scale
+			u.scale = Vector3(0.01, full.y, 0.01)
+			host.create_tween().tween_property(u, "scale", full, full.x * 0.5 / SPREAD)
+			continue
+		var wait := Vector2(u.global_position.x - WELL_AT.x, u.global_position.z - WELL_AT.z).length() / SPREAD
+		far = maxf(far, wait)
+		var s := u.scale
+		u.visible = false
+		var t2 := host.create_tween()
+		t2.tween_interval(wait)
+		t2.tween_callback(func():
+			u.visible = true
+			u.scale = s * 0.55)
+		t2.tween_property(u, "scale", s, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for u: Node3D in _units(old):
+		var wait2 := far + 0.5 if u.has_meta("ground") else Vector2(u.global_position.x - WELL_AT.x, u.global_position.z - WELL_AT.z).length() / SPREAD
+		var t3 := host.create_tween()
+		t3.tween_interval(wait2)
+		t3.tween_callback(func(): u.visible = false)
+	var t4 := host.create_tween()
+	t4.tween_interval(far + 1.0)
+	t4.tween_callback(old.queue_free)
+
+## The pieces of a look that appear one by one: its children, and the stretches of the wall.
+static func _units(root: Node3D) -> Array:
+	var out: Array = []
+	for c in root.get_children():
+		if c.has_meta("split"):
+			for d in c.get_children():
+				if d is Node3D:
+					out.append(d)
+		elif c is Node3D:
+			out.append(c)
+	return out
+
+## Everything of one look, under one node.
+static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 96
+	var root := Node3D.new()
+	root.name = "OasisDark" if dark else "OasisLit"
+	world.add_child(root)
+	var c_far := Color("#8a8793")
+	var c_rock := Color("#8d8a92") if dark else Color("#b98a62")
+	var grey := {"wood": Color("#4a3d36"), "wood_light": Color("#5c4e45"), "rope": Color("#8a8072"), "rock": Color("#77747c"),
+		"rock_band": Color("#8a8790"), "rock_top": Color("#9d9aa4"), "wall": Color("#8b7d76"), "wall_light": Color("#9a8c84"),
+		"wall_dark": Color("#786c66"), "cloth_a": Color("#8a7f7c"), "cloth_b": Color("#a59c96"), "cloth_wall": Color("#766d6a"),
+		"clay": Color("#8f6552"), "clay_light": Color("#a07663"), "clay_dark": Color("#75503f")}
+	var tint := grey if dark else {"water": _water(Vector2(0.0, 0.22))}
+
+	# the ground
 	var fm := StandardMaterial3D.new()
 	fm.roughness = 1.0
-	fm.albedo_color = c_sand
 	if dark:
-		# dried mud: wide cracks cut into the grey ground
+		# dried mud: wide cracks cut into the grey ground, plain grey sand beyond it
+		var wide := _put(root, "cyl12", c_far, Vector3(0, -0.06, 0), Vector3(260, 0.1, 260), Vector3.ZERO, false)
+		wide.set_meta("ground", true)
+		fm.albedo_color = Color("#908d97")
 		fm = Polish3D.cracked(fm, 7.5, 1.5)
+		var fl := _put(root, "cyl12", Color.WHITE, Vector3(0, -0.01, 0), Vector3(2.0 * (RING + 4.0), 0.02, 2.0 * (RING + 4.0)), Vector3.ZERO, false)
+		fl.mesh = _round(48)
+		fl.material_override = fm
+		fl.set_meta("ground", true)
 	else:
+		# one sheet of sand from the well out to the dunes (it is what spreads when the well is restored)
+		fm.albedo_color = Color("#c2a47a")
+		fm.uv1_triplanar = true
+		fm.uv1_world_triplanar = true
+		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
 		host.call("_sand_noise", fm)
-		# a few dry patches left from the drought, near the edge only
-	floor_m.material_override = fm
-	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(floor_m)
+		fm.uv2_world_triplanar = true
+		var sheet := _put(root, "cyl12", Color.WHITE, Vector3(WELL_AT.x, 0.0, WELL_AT.z), Vector3(340, 0.01, 340), Vector3.ZERO, false)
+		sheet.mesh = _round(64)
+		sheet.material_override = fm
+		sheet.set_meta("ground", true)
+		# dry cracked patches left from the drought, near the walls
+		var dry := StandardMaterial3D.new()
+		dry.albedo_color = Color("#b79d7c")
+		dry.roughness = 1.0
+		var dry_m := Polish3D.cracked(dry, 4.0, 1.3)
+		for q: Array in [[-70.0, 11.5, 2.6], [112.0, 12.2, 2.1], [-150.0, 10.8, 3.0], [165.0, 12.4, 1.8], [52.0, 12.0, 2.2], [-112.0, 12.6, 1.7]]:
+			var patch := _put(root, "cyl12", Color.WHITE, _ring_at(deg_to_rad(q[0]), q[1]) + Vector3(0, 0.007, 0), Vector3(q[2] * 2.0, 0.004, q[2] * 1.5), Vector3(0, q[0], 0), false)
+			patch.mesh = _round(9)
+			patch.material_override = dry_m
 	Combo3D.sand_mat = fm
 
-	# the ring of broken walls: six stretches with gaps, the widest gap holds the well
-	# [middle angle in degrees (0 = far side, the well), length in degrees]
-	for seg: Array in [[-38.0, 30.0], [38.0, 30.0], [-90.0, 36.0], [90.0, 36.0], [-148.0, 44.0], [148.0, 44.0]]:
-		_wall(world, deg_to_rad(seg[0]), deg_to_rad(seg[1]), c_wall, c_wall2, rng)
-	# banner poles stand at the ends of the stretches
+	# the ring of broken walls (six stretches; the widest gap holds the well)
+	var walls := _piece(root, "walls", Vector3.ZERO, 0.0, 1.0, tint)
+	walls.set_meta("split", true)
+	# banner poles at the ends of the stretches
 	var n := 0
 	for deg: float in [-20.0, 20.0, -58.0, 58.0, -112.0, 112.0, -172.0, 172.0]:
-		_pole(world, _ring_at(deg_to_rad(deg), RING - 0.5), deg_to_rad(deg), dark, c_wood, n)
+		var pole := _piece(root, "pole_torn" if dark else "pole", _ring_at(deg_to_rad(deg), RING - 0.5), -deg_to_rad(deg), 1.0, tint)
+		if not dark:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _banner(n % 2 == 0)
+			mi.position = Vector3(0, 3.8, 0.09)
+			var sm := ShaderMaterial.new()
+			sm.shader = _cloth_code()
+			sm.set_shader_parameter("ph", n * 1.7)
+			mi.material_override = sm
+			pole.add_child(mi)
 		n += 1
-	_well(world, dark, c_stone, c_wood, c_jar)
+	# the well on its step, with its jars and bucket
+	var w := Node3D.new()
+	w.position = WELL_AT
+	root.add_child(w)
+	_piece(w, "well_dry" if dark else "well", Vector3.ZERO, 0.0, 1.0, tint)
+	_piece(w, "jars_broken" if dark else "jars", Vector3(-4.2, 0, 1.3), 0.5, 1.0, tint)
+	var bucket := _piece(w, "bucket", Vector3(3.9, 0.3 if dark else 0.0, 1.6), 0.4, 1.0, tint)
+	if dark:
+		bucket.rotation.x = 1.35
+		_smoke(w, Vector3(0, 1.4, 0))
+	else:
+		# the channel ends in a pool at the edge of the ring
+		var pool := Node3D.new()
+		pool.position = Vector3(-0.75, 0.0, 4.9)
+		w.add_child(pool)
+		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
+			var rim := _put(pool, "cyl12", Color("#a98a5c"), Vector3(b[0], 0.012, b[1]), Vector3(b[2] + 0.5, 0.02, b[3] + 0.45), Vector3.ZERO, false)
+			rim.mesh = _round(14)
+		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
+			var pw := _put(pool, "cyl12", Color.WHITE, Vector3(b[0], 0.022, b[1]), Vector3(b[2], 0.03, b[3]), Vector3.ZERO, false)
+			pw.mesh = _round(14)
+			pw.material_override = _water(Vector2(0.03, 0.05))
 	# date palms outside the ring
 	for p: Array in [[-28.0, 23.0, 7.2], [-21.0, 26.5, 5.4], [28.0, 23.5, 7.0], [35.0, 27.0, 5.2],
 			[-72.0, 22.0, 6.6], [70.0, 24.0, 6.4], [-128.0, 20.5, 7.4], [126.0, 21.0, 7.0],
 			[-168.0, 22.0, 6.2], [178.0, 25.0, 6.8]]:
-		_palm(world, _ring_at(deg_to_rad(p[0]), p[1]), p[2], dark, rng)
+		_piece(root, "palm_dead" if dark else "palm", _ring_at(deg_to_rad(p[0]), p[1]), rng.randf() * TAU, p[2] / 6.6)
 	# three tents behind the walls
-	_tent(world, _ring_at(deg_to_rad(-50.0), 25.0), deg_to_rad(40.0), dark)
-	_tent(world, _ring_at(deg_to_rad(52.0), 24.0), deg_to_rad(-48.0), dark)
-	_tent(world, _ring_at(deg_to_rad(96.0), 27.0), deg_to_rad(-95.0), dark)
-	# loose stones and dry grass along the walls
-	for i in 26:
+	for q: Array in [[-50.0, 25.0, 40.0], [52.0, 24.0, -48.0], [96.0, 27.0, -95.0]]:
+		_piece(root, "tent", _ring_at(deg_to_rad(q[0]), q[1]), deg_to_rad(q[2]), 1.0, tint)
+	# loose stones and grass along the walls
+	for i in 22:
 		var a := rng.randf() * TAU
-		var at := _ring_at(a, RING + rng.randf_range(-0.9, 2.6))
+		var at := _ring_at(a, RING + rng.randf_range(1.8, 5.0))
 		if at.distance_to(WELL_AT) < 4.5:
 			continue
 		var s := rng.randf_range(0.18, 0.5)
-		_put(world, "ball", c_rock.darkened(rng.randf() * 0.15), at + Vector3(0, s * 0.2, 0), Vector3(s, s * 0.6, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
+		_put(root, "ball", c_rock.darkened(rng.randf() * 0.15), at + Vector3(0, s * 0.2, 0), Vector3(s, s * 0.6, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
 	for i in 34:
 		var a2 := rng.randf() * TAU
 		var at2 := _ring_at(a2, RING + rng.randf_range(0.3, 9.0))
-		if at2.distance_to(WELL_AT) < 3.2:
+		if at2.distance_to(WELL_AT) < 3.6:
 			continue
-		_grass(world, at2, Color("#6f6d76") if dark else Color("#6f9a3c"), rng)
+		_grass(root, at2, Color("#6f6d76") if dark else Color("#6f9a3c"), rng)
 	# far away: dunes all round, rocky hills left and right
+	var dune_m := fm if not dark else _mat(c_far)
 	for i in 22:
 		var a3 := TAU * i / 22.0 + rng.randf_range(-0.1, 0.1)
 		var r3 := rng.randf_range(52.0, 95.0)
-		var w := rng.randf_range(34.0, 62.0)
-		_put(world, "dune", c_far.lightened(rng.randf() * 0.08), _ring_at(a3, r3) + Vector3(0, -1.0, 0), Vector3(w, rng.randf_range(8.0, 15.0), w * rng.randf_range(0.5, 0.8)), Vector3(0, rng.randf() * TAU, 0), false)
+		var wd := rng.randf_range(34.0, 62.0)
+		var dn := _put(root, "dune", c_far, _ring_at(a3, r3) + Vector3(0, -1.0, 0), Vector3(wd, rng.randf_range(8.0, 15.0), wd * rng.randf_range(0.5, 0.8)), Vector3(0, rng.randf() * TAU, 0), false)
+		dn.material_override = dune_m
 	for side: float in [-1.0, 1.0]:
 		for i in 4:
-			var at3 := Vector3(side * rng.randf_range(58.0, 80.0), 0, rng.randf_range(-70.0, -20.0))
-			var h := rng.randf_range(12.0, 22.0)
-			_put(world, "cup8", c_rock.darkened(0.12 + rng.randf() * 0.1), at3 + Vector3(0, h * 0.5 - 1.0, 0), Vector3(rng.randf_range(22.0, 34.0), h, rng.randf_range(18.0, 28.0)), Vector3(0, rng.randf() * TAU, 0), false)
+			var at3 := Vector3(side * rng.randf_range(58.0, 84.0), -0.5, rng.randf_range(-75.0, -15.0))
+			var hill := _piece(root, "mesa_a" if i % 2 == 0 else "mesa_b", at3, rng.randf() * TAU, 1.0, tint)
+			hill.scale = Vector3(rng.randf_range(15.0, 22.0), rng.randf_range(16.0, 28.0), rng.randf_range(13.0, 19.0))
 	if dark:
 		# the weak pale sun behind the haze
-		var disc2 := _put(world, "ball", Color.WHITE, Vector3(60, 62, -150), Vector3(11, 11, 11), Vector3.ZERO, false)
-		var sm := StandardMaterial3D.new()
-		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm.albedo_color = Color("#e6e2ee")
-		sm.disable_fog = true
-		disc2.material_override = sm
-		_motes(world)
+		var disc2 := _put(root, "ball", Color.WHITE, Vector3(60, 62, -150), Vector3(11, 11, 11), Vector3.ZERO, false)
+		var sm2 := StandardMaterial3D.new()
+		sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm2.albedo_color = Color("#e6e2ee")
+		sm2.disable_fog = true
+		disc2.material_override = sm2
+		_motes(root)
+		root.add_child(Mist.new())
 	else:
 		for i in 6:
 			var at4 := Vector3(rng.randf_range(-120.0, 120.0), rng.randf_range(48.0, 70.0), rng.randf_range(-170.0, -110.0))
+			var cloud := Node3D.new()
+			cloud.position = at4
+			root.add_child(cloud)
 			for j in 4:
-				var cl := _put(world, "ball", Color.WHITE, at4 + Vector3(j * 6.0 - 9.0, rng.randf_range(-1.0, 1.5), 0), Vector3(rng.randf_range(9.0, 15.0), rng.randf_range(4.0, 6.5), 6.0), Vector3.ZERO, false)
+				var cl := _put(cloud, "ball", Color.WHITE, Vector3(j * 6.0 - 9.0, rng.randf_range(-1.0, 1.5), 0), Vector3(rng.randf_range(9.0, 15.0), rng.randf_range(4.0, 6.5), 6.0), Vector3.ZERO, false)
 				var cm := StandardMaterial3D.new()
 				cm.albedo_color = Color(1, 1, 1)
 				cm.emission_enabled = true
 				cm.emission = Color(0.75, 0.78, 0.82)
 				cm.disable_fog = true
 				cl.material_override = cm
-		Bits3D.air(world, 13.5)
-		Polish3D.drift(world, 13.5)
+		var airy := Node3D.new()
+		root.add_child(airy)
+		Bits3D.air(airy, 13.5)
+		Polish3D.drift(airy, 13.5)
+	return root
 
-static func _wall(world: Node3D, mid: float, span: float, c1: Color, c2: Color, rng: RandomNumberGenerator) -> void:
-	# stacked blocks: tall in the middle of the stretch, stepping down to rubble at its ends
-	var bw := 1.15
-	var cols := int(span * RING / bw)
-	for i in cols:
-		var t := (i + 0.5) / cols
-		var a := mid + (t - 0.5) * span
-		var edge := 1.0 - absf(t - 0.5) * 2.0
-		var rows := clampi(int(1.0 + edge * 4.6 + rng.randf() * 0.9), 1, 4)
-		for j in rows:
-			var bh := 0.56
-			var at := _ring_at(a, RING + rng.randf_range(-0.05, 0.05)) + Vector3(0, bh * (j + 0.5), 0)
-			var b := _put(world, "box", (c1 if (i + j) % 2 == 0 else c2).darkened(rng.randf() * 0.07), at,
-				Vector3(bw * rng.randf_range(0.93, 1.02), bh, rng.randf_range(0.72, 0.86)), Vector3(0, -a + rng.randf_range(-0.03, 0.03), 0))
-			b.position += Vector3(sin(a + PI * 0.5), 0, -cos(a + PI * 0.5)) * (0.28 if j % 2 == 1 else 0.0)
+static func _round(sides: int) -> Mesh:
+	var k := "round%d" % sides
+	if not _unit.has(k):
+		var c := CylinderMesh.new()
+		c.top_radius = 0.5
+		c.bottom_radius = 0.5
+		c.height = 1.0
+		c.radial_segments = sides
+		c.rings = 1
+		_unit[k] = c
+	return _unit[k]
 
-static func _pole(world: Node3D, at: Vector3, a: float, dark: bool, c_wood: Color, n: int) -> void:
-	var h := 4.3
-	var p := Node3D.new()
-	p.position = at
-	p.rotation.y = -a
-	world.add_child(p)
-	_put(p, "cyl6", c_wood, Vector3(0, h * 0.5, 0), Vector3(0.16, h, 0.16), Vector3(0, 0, 0.02 * (n % 3 - 1)))
-	_put(p, "cyl6", c_wood, Vector3(0, h - 0.45, 0), Vector3(0.11, 1.3, 0.11), Vector3(0, 0, PI * 0.5))
-	_put(p, "box", c_wood.lightened(0.18), Vector3(0, h - 0.45, 0), Vector3(0.24, 0.2, 0.24))
-	if dark:
-		# only torn threads are left of the cloth
-		for k in 3:
-			var len := [0.9, 0.45, 1.25][(k + n) % 3] as float
-			_put(p, "box", Color("#b9b4b0"), Vector3(-0.36 + k * 0.33, h - 0.5 - len * 0.5, 0.0), Vector3(0.17, len, 0.02), Vector3(0, 0, 0.06 * (k - 1)))
-		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = _banner(n % 2 == 0)
-	mi.position = Vector3(0, h - 0.52, -0.09)
+## One of the Blender-made pieces (tools/oasis_blender.py). tint: material name -> a colour
+## (the dark look of a piece that has no dark model of its own) or a whole material.
+static func _piece(into: Node3D, file: String, at: Vector3, yaw: float, size := 1.0, tint := {}) -> Node3D:
+	var ps: PackedScene = load(GLB + file + ".glb")
+	var n: Node3D = ps.instantiate()
+	n.position = at
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * size
+	into.add_child(n)
+	if not tint.is_empty():
+		for c in n.find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+				if m == null or not tint.has(m.resource_name):
+					continue
+				if tint[m.resource_name] is Material:
+					mi.set_surface_override_material(i, tint[m.resource_name])
+				else:
+					var d: BaseMaterial3D = m.duplicate()
+					d.albedo_color = tint[m.resource_name]
+					mi.set_surface_override_material(i, d)
+	return n
+
+static func _cloth_code() -> Shader:
 	if _cloth == null:
 		_cloth = Shader.new()
 		_cloth.code = "shader_type spatial;
@@ -283,11 +397,88 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }"
-	var sm := ShaderMaterial.new()
-	sm.shader = _cloth
-	sm.set_shader_parameter("ph", n * 1.7)
-	mi.material_override = sm
-	p.add_child(mi)
+	return _cloth
+
+## Living water: two layers of noise slide over each other along the flow, light ripples
+## on a deep blue. flow = metres a second across the ground (x, z).
+static var _water_code: Shader = null
+static func _water(flow: Vector2) -> ShaderMaterial:
+	var key := "water%s" % flow
+	if _mats.has(key):
+		return _mats[key]
+	if _water_code == null:
+		_water_code = Shader.new()
+		_water_code.code = "shader_type spatial;
+uniform sampler2D n : repeat_enable, filter_linear_mipmap;
+uniform vec2 flow = vec2(0.0, 0.1);
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float a = texture(n, wp.xz * 0.23 - TIME * flow).r;
+	float b = texture(n, wp.xz * 0.41 - TIME * flow * 1.7 + vec2(0.37, 0.11)).r;
+	float k = a * 0.55 + b * 0.45;
+	vec3 c = mix(vec3(0.05, 0.36, 0.72), vec3(0.2, 0.66, 0.92), smoothstep(0.38, 0.6, k));
+	c = mix(c, vec3(0.82, 0.95, 1.0), smoothstep(0.64, 0.7, k));
+	ALBEDO = c;
+	ROUGHNESS = 0.12;
+	METALLIC = 0.15;
+	EMISSION = c * 0.22;
+}"
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.frequency = 0.035
+	noise.fractal_octaves = 2
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	var m := ShaderMaterial.new()
+	m.shader = _water_code
+	m.set_shader_parameter("n", tex)
+	m.set_shader_parameter("flow", flow)
+	_mats[key] = m
+	return m
+
+## The black mist creeping low over the dead ground: flat dark sheets of solid shape that
+## drift slowly round the place and thin out at their edges.
+class Mist extends Node3D:
+	var t := 0.0
+	var veils: Array = []
+	func _ready() -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 13
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float thick = 0.3;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float edge = 1.0 - smoothstep(0.12, 0.5, length(lp.xz));
+	ALBEDO = vec3(0.045, 0.04, 0.06);
+	ALPHA = thick * edge * smoothstep(0.0, 0.25, lp.y + 0.02);
+}"
+		for i in (8 if Bits3D.lite else 18):
+			var mi := MeshInstance3D.new()
+			mi.mesh = Oasis3D._mesh("dune")
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			m.set_shader_parameter("thick", rng.randf_range(0.22, 0.4))
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.scale = Vector3(rng.randf_range(6.0, 11.0), rng.randf_range(0.5, 0.9), rng.randf_range(4.0, 7.0))
+			add_child(mi)
+			veils.append({"n": mi, "a": rng.randf() * TAU, "r": rng.randf_range(2.0, 16.0), "v": rng.randf_range(0.02, 0.06) * (1.0 if i % 2 == 0 else -1.0), "ph": rng.randf() * TAU})
+	func _process(dt: float) -> void:
+		t += dt
+		for v: Dictionary in veils:
+			var a: float = v["a"] + t * v["v"]
+			var r: float = v["r"] + sin(t * 0.21 + v["ph"]) * 1.6
+			var n: MeshInstance3D = v["n"]
+			n.position = Vector3(sin(a) * r, -0.05, -cos(a) * r)
+			n.rotation.y = -a + v["ph"]
 
 ## A long green banner with a gold border and a pointed foot; every second one carries
 ## gold chevrons. Plain design: no symbols, no writing.
@@ -323,84 +514,12 @@ static func _banner(chevrons: bool) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-const GLB := "res://assets/3d/map/oasis/"
-
-## One of the Blender-made pieces (tools/oasis_blender.py). tint: material name -> colour,
-## for the dark look of a piece that has no dark model of its own.
-static func _piece(into: Node3D, file: String, at: Vector3, yaw: float, size := 1.0, tint := {}) -> Node3D:
-	var ps: PackedScene = load(GLB + file + ".glb")
-	var n: Node3D = ps.instantiate()
-	n.position = at
-	n.rotation.y = yaw
-	n.scale = Vector3.ONE * size
-	into.add_child(n)
-	if not tint.is_empty():
-		for c in n.find_children("*", "MeshInstance3D", true, false):
-			var mi := c as MeshInstance3D
-			for i in mi.mesh.get_surface_count():
-				var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
-				if m != null and tint.has(m.resource_name):
-					var d: BaseMaterial3D = m.duplicate()
-					d.albedo_color = tint[m.resource_name]
-					mi.set_surface_override_material(i, d)
-	return n
-
-static func _well(world: Node3D, dark: bool, c_stone: Color, c_wood: Color, c_jar: Color) -> void:
-	var w := Node3D.new()
-	w.position = WELL_AT
-	world.add_child(w)
-	_piece(w, "well_dry" if dark else "well", Vector3.ZERO, 0.0, 1.0,
-		{"wood": Color("#4a3d36"), "wood_light": Color("#5c4e45"), "rope": Color("#8a8072")} if dark else {})
-	if dark:
-		_smoke(w, Vector3(0, 1.4, 0))
-	else:
-		# the channel ends in a pool at the edge of the ring
-		var pool := Node3D.new()
-		pool.position = Vector3(-0.9, 0.0, 4.9)
-		w.add_child(pool)
-		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
-			_put(pool, "cyl12", Color("#b08d58"), Vector3(b[0], 0.012, b[1]), Vector3(b[2] + 0.5, 0.02, b[3] + 0.45), Vector3.ZERO, false)
-		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
-			var pw := _put(pool, "cyl12", Color("#3fa9ea"), Vector3(b[0], 0.02, b[1]), Vector3(b[2], 0.03, b[3]), Vector3.ZERO, false)
-			pw.material_override = _water()
-	# jars and the bucket beside the step
-	_jar(w, Vector3(-3.9, 0, 1.2), 0.9, c_jar, 0.0)
-	_jar(w, Vector3(-4.8, 0, 1.9), 0.7, c_jar.darkened(0.1), 1.35 if dark else 0.0)
-	_jar(w, Vector3(-4.6, 0, 0.6), 0.8, c_jar.lightened(0.06), 0.0)
-	_put(w, "cup8", c_wood.lightened(0.12), Vector3(3.8, 0.31, 1.5), Vector3(0.62, 0.6, 0.62), Vector3(1.3 if dark else 0.0, 0.4, 0))
-
-static func _water() -> StandardMaterial3D:
-	if not _mats.has("water"):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("#3fa9ea")
-		m.roughness = 0.12
-		m.metallic = 0.2
-		m.emission_enabled = true
-		m.emission = Color("#1b6fb0")
-		m.emission_energy_multiplier = 0.5
-		_mats["water"] = m
-	return _mats["water"]
-
-static func _jar(into: Node3D, at: Vector3, s: float, c: Color, tip: float) -> void:
-	var j := Node3D.new()
-	j.position = at + Vector3(0, 0.28 * s if tip > 0.0 else 0.0, 0)
-	j.rotation = Vector3(tip, at.x, 0)
-	j.scale = Vector3.ONE * s
-	into.add_child(j)
-	_put(j, "ball", c, Vector3(0, 0.42, 0), Vector3(0.7, 0.8, 0.7))
-	_put(j, "cyl8", c.darkened(0.08), Vector3(0, 0.86, 0), Vector3(0.3, 0.2, 0.3))
-	_put(j, "cyl8", c.lightened(0.08), Vector3(0, 0.97, 0), Vector3(0.4, 0.06, 0.4))
-
-static func _palm(world: Node3D, at: Vector3, tall: float, dark: bool, rng: RandomNumberGenerator) -> void:
-	_piece(world, "palm_dead" if dark else "palm", at, rng.randf() * TAU, tall / 6.6)
-
-static func _tent(world: Node3D, at: Vector3, yaw: float, dark: bool) -> void:
-	_piece(world, "tent", at, yaw, 1.0,
-		{"cloth_a": Color("#8a7f7c"), "cloth_b": Color("#a59c96"), "cloth_wall": Color("#766d6a"), "wood": Color("#4a3d36"), "rope": Color("#8a8072")} if dark else {})
-
-static func _grass(world: Node3D, at: Vector3, c: Color, rng: RandomNumberGenerator) -> void:
+static func _grass(into: Node3D, at: Vector3, c: Color, rng: RandomNumberGenerator) -> void:
+	var tuft := Node3D.new()
+	tuft.position = at
+	into.add_child(tuft)
 	for k in 4:
-		_put(world, "prism", c.darkened(rng.randf() * 0.2), at + Vector3(rng.randf_range(-0.15, 0.15), 0.22, rng.randf_range(-0.15, 0.15)),
+		_put(tuft, "prism", c.darkened(rng.randf() * 0.2), Vector3(rng.randf_range(-0.15, 0.15), 0.22, rng.randf_range(-0.15, 0.15)),
 			Vector3(0.09, rng.randf_range(0.35, 0.6), 0.03), Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)), false)
 
 ## Thin black smoke out of the dry well: small solid puffs rising and thinning.
@@ -454,8 +573,8 @@ static func _motes(world: Node3D) -> void:
 	p.gravity = Vector3.ZERO
 	p.initial_velocity_min = 0.1
 	p.initial_velocity_max = 0.35
-	p.scale_amount_min = 0.015
-	p.scale_amount_max = 0.035
+	p.scale_amount_min = 0.008
+	p.scale_amount_max = 0.018
 	p.angular_velocity_min = -40.0
 	p.angular_velocity_max = 40.0
 	world.add_child(p)
