@@ -87,12 +87,14 @@ const ULTS := {
 	# "fort": a castle round him for Fort3D.HOLD seconds; its walls fall on who stands near ("mult")
 	"constantine": {"n": "Walls of the New Rome", "sign": "fort", "voice": "ult",
 		"model": "res://assets/3d/fx/constantine_ult_wall.glb", "down": 1.75, "mult": 4.5, "t": 1.2, "hit": 1.0},
-	# "volley": a giant bow, three arrows she aims ("mult" each), then poison ("sap" twice a second)
+	# "volley": the Nile rises under him and slows him; a giant bow, three arrows she aims ("mult"
+	# each, the last and largest "last", "down"), then poison ("sap" twice a second)
 	"cleopatra": {"n": "Three Arrows of the Nile", "sign": "volley", "voice": "ult",
-		"model": "res://assets/3d/fx/cleopatra_ult_bow.glb", "mult": 1.4, "sap": 1.5, "t": 1.0, "hit": 0.9},
-	# "battery": a giant cannon at his side, three balls at the opponent ("mult" each), the holes burn ("sap")
+		"model": "res://assets/3d/fx/cleopatra_ult_bow.glb", "mult": 1.2, "last": 2.2, "down": 1.4, "sap": 1.5, "t": 1.0, "hit": 0.9},
+	# "battery": a giant cannon at his side, two balls at the opponent ("mult" each), then one huge
+	# ball of fire ("last", "down"); the holes burn ("sap")
 	"selim": {"n": "Grand Battery", "sign": "battery", "voice": "ult",
-		"model": "res://assets/3d/fx/selim_ult_cannon.glb", "mult": 1.6, "sap": 1.5, "glow": Color(1.0, 0.36, 0.12), "t": 1.0, "hit": 0.9},
+		"model": "res://assets/3d/fx/selim_ult_cannon.glb", "mult": 1.3, "last": 2.4, "down": 1.5, "sap": 1.5, "glow": Color(1.0, 0.36, 0.12), "t": 1.0, "hit": 0.9},
 	# "sword": it falls from the sky on him ("mult", "down"), then four bolts go down it ("zap" each)
 	"liu_che": {"n": "Sword of Heaven", "sign": "sword", "voice": "ult",
 		"model": "res://assets/3d/fx/liu_che_ult_sword.glb", "mult": 2.6, "zap": 0.9, "down": 1.3, "t": 1.1, "hit": 1.0},
@@ -106,9 +108,9 @@ const ULTS := {
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
 		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
-	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
+	# "straw": an army of straw soldiers all round him: two volleys ("shot" each), then it burns and blows up ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
-		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
+		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.45, "mult": 3.3, "down": 1.5, "t": 1.0, "hit": 0.9},
 }
 static var ult_as := {}   # dev: this commander plays that one's ultimate ("ult=" on the command line)
 var aegis := {}        # Fighter3D -> Aegis3D standing before her, or the Fort3D round him
@@ -197,15 +199,15 @@ func _ult_cast(f: Fighter3D) -> void:
 		volley[f] = Volley3D.raise(self, world, f, u, f == hero, net and f == foe)
 		Bits3D.rise(world, at, Volley3D.GREEN, 30, 1.3)
 		if f == hero:
-			high_t = float(u["hit"]) + 5.4
+			high_t = float(u["hit"]) + 7.4
 		return
 	if String(u.get("sign", "")) == "battery":
 		volley[f] = Battery3D.raise(self, world, f, u, f == hero, net and f == foe)
 		if f == hero:
-			high_t = float(u["hit"]) + 5.4
+			high_t = float(u["hit"]) + 7.6
 		return
 	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -421,12 +423,12 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		Sfx.play("crowd")
 		victim.knock(down)
 
-## The sea of Tariq's ultimate, where it covers this place now; else null.
-func sea_at(p: Vector3) -> Ships3D:
+## The water of an ultimate (Tariq's sea, Cleopatra's Nile) where it covers this place; else null.
+func sea_at(p: Vector3) -> Water3D:
 	for who in volley:
 		var v = volley[who]
-		if is_instance_valid(v) and v is Ships3D and (v as Ships3D).wet(p):
-			return v
+		if is_instance_valid(v) and v.get("water") is Water3D and (v.water as Water3D).wet(p):
+			return v.water
 	return null
 
 ## He fell on the ice: the other phone shows it too.
