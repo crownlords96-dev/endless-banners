@@ -16146,6 +16146,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_eulji_mundeok": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Eulji Mundeok",
+			"role": "hero",
+			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
+			"t": "Poet of the Salsu River"
+		}
+	},
 	"foe_cleopatra": {
 		"_game": {
 			"civ": "egypt",
@@ -16184,16 +16194,6 @@ const T := {
 			"role": "hero",
 			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
 			"t": "Iron Rider of Dara"
-		}
-	},
-	"foe_eulji_mundeok": {
-		"_game": {
-			"civ": "korea",
-			"cls": "infantry",
-			"n": "Eulji Mundeok",
-			"role": "hero",
-			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
-			"t": "Poet of the Salsu River"
 		}
 	},
 	"foe_kusunoki": {
@@ -16256,36 +16256,6 @@ const T := {
 			"t": "Opener of the Strait"
 		}
 	},
-	"foe_gang_gamchan": {
-		"_game": {
-			"civ": "korea",
-			"cls": "armored",
-			"n": "Gang Gam-chan",
-			"role": "hero",
-			"story": "A star fell on the night he was born, they say. At seventy he took command, closed a river with cow hides and broke a hundred thousand riders.",
-			"t": "Star over Kuju"
-		}
-	},
-	"foe_sejong": {
-		"_game": {
-			"civ": "korea",
-			"cls": "spears",
-			"n": "Sejong the Great",
-			"role": "hero",
-			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
-			"t": "King of Twenty-Eight Letters"
-		}
-	},
-	"foe_gorgo": {
-		"_game": {
-			"civ": "sparta",
-			"cls": "infantry",
-			"n": "Gorgo",
-			"role": "hero",
-			"story": "A blank wax tablet came to Sparta and no one understood it. The queen told them to scrape off the wax. Under it was the warning that Persia was coming.",
-			"t": "Queen of the Hidden Message"
-		}
-	},
 	"foe_liu_che": {
 		"_game": {
 			"civ": "china",
@@ -16294,16 +16264,6 @@ const T := {
 			"role": "hero",
 			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
 			"t": "Emperor of the Long Road"
-		}
-	},
-	"foe_musashi": {
-		"_game": {
-			"civ": "japan",
-			"cls": "infantry",
-			"n": "Miyamoto Musashi",
-			"role": "hero",
-			"story": "He fought more than sixty duels and lost none. Then he put down his swords, went into a cave and wrote what they had taught him.",
-			"t": "Two Heavens"
 		}
 	},
 	"foe_hwang_jin": {
@@ -16384,6 +16344,46 @@ const T := {
 			"role": "hero",
 			"story": "He had no crown and no castle. At a narrow bridge near Stirling a country without a king remembered that it was a country.",
 			"t": "Guardian of Scotland"
+		}
+	},
+	"foe_musashi": {
+		"_game": {
+			"civ": "japan",
+			"cls": "infantry",
+			"n": "The Masked Ronin",
+			"role": "hero",
+			"story": "No one knows his name. He bows to no lord, he carries two swords, and he has never lost a duel.",
+			"t": "No Name, No Banner"
+		}
+	},
+	"foe_gang_gamchan": {
+		"_game": {
+			"civ": "korea",
+			"cls": "armored",
+			"n": "Gang Gam-chan",
+			"role": "hero",
+			"story": "A star fell on the night he was born, they say. At seventy he took command, closed a river with cow hides and broke a hundred thousand riders.",
+			"t": "Star over Kuju"
+		}
+	},
+	"foe_sejong": {
+		"_game": {
+			"civ": "korea",
+			"cls": "spears",
+			"n": "Sejong the Great",
+			"role": "hero",
+			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
+			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_gorgo": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Gorgo",
+			"role": "hero",
+			"story": "A blank wax tablet came to Sparta and no one understood it. The queen told them to scrape off the wax. Under it was the warning that Persia was coming.",
+			"t": "Queen of the Hidden Message"
 		}
 	},
 	"foe_robert_bruce": {
