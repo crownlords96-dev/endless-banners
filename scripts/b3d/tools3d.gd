@@ -76,6 +76,8 @@ func _ready() -> void:
 			bt.demo_combo.call_deferred(opt.get("view", "both"))
 		elif "pastest" in args:
 			bt.demo_pas.call_deferred()
+		elif "falltest" in args:
+			bt.demo_fall.call_deferred()
 		elif "risetest" in args:
 			bt.demo_rise.call_deferred()
 		elif "crowdtest" in args:

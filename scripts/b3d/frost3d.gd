@@ -7,7 +7,7 @@ extends Ult3D
 const WIDE := 9.5
 const HOLD := 8.0
 const RUN := 1.5             # seconds of running until he falls
-const LIE := 1.15
+const LIE := 1.75
 const HIT := 1.7
 const WARN := 0.8
 const ICE := Color(0.6, 0.88, 1.0)
@@ -160,7 +160,12 @@ func fell(foe: Fighter3D) -> void:
 	# his feet shoot away: he goes on sliding on his back
 	if foe.skate.length() > 0.3:
 		foe.skate = foe.skate.normalized() * 3.0
-	foe.knock(LIE)
+	foe.knock(LIE, 0.7 if randf() < 0.5 else -0.7)
+	# his back strikes the ice
+	war._later(Fighter3D.DOWN_FALL * 0.75, func():
+		if is_instance_valid(self) and foe.downed():
+			Bits3D.sparks(world, at_foe() + Vector3(0, 0.08, 0), Vector3.UP, Color(0.9, 0.97, 1.0), 14, 3.2)
+			war.shake = maxf(war.shake, 0.18))
 
 func _break() -> void:
 	Sfx.play("ult_boom")

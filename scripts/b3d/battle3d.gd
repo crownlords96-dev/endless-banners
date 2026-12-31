@@ -4534,3 +4534,21 @@ func _on_tnet_end(d: Dictionary) -> void:
 	Sfx.play("win" if won else "lose")
 	if reason == "lost_connection":
 		say("CONNECTION LOST", 2.0)
+
+## Dev: both fighters fall and get up again, seen from the side (Tumble3D).
+func demo_fall() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	hero.holder.position = Vector3(1.4, hero.holder.position.y, 0)
+	foe.holder.position = Vector3(-1.4, foe.holder.position.y, 0)
+	hero.holder.rotation.y = 0.0
+	foe.holder.rotation.y = PI * 0.5
+	dev_cam = Vector3(5.2, 1.7, 2.6)
+	dev_look = Vector3(0, 0.75, 0.2)
+	for i in 3:
+		await get_tree().create_timer(0.3).timeout
+		hero.knock(1.9)
+		foe.knock(1.9)
+		await get_tree().create_timer(2.6).timeout
+	get_tree().quit()

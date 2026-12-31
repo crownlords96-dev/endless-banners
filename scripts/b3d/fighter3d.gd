@@ -94,6 +94,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	style = String(holder.get_meta("def", {}).get("style", "melee"))
 	gaze = Gaze3D.add(holder)
 	slip = Slip3D.add(self)
+	tumble = Tumble3D.add(holder)
 	play("idle")
 
 func name() -> String:
@@ -175,6 +176,8 @@ func reset(at: Vector3, face: float) -> void:
 	ice = false
 	was_down = false
 	skate = Vector3.ZERO
+	if tumble != null:
+		tumble.at = -1.0
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -584,29 +587,29 @@ func cast(sec: float) -> void:
 	cur = ""
 	play("victory", 1.0, 0.1)
 
-const DOWN_CUT := [0.5, 0.8]    # the part of the "death" move in which he falls on his back
-const DOWN_FALL := 0.42
-const DOWN_RISE := 0.75
+const DOWN_FALL := 0.5
+const DOWN_RISE := 1.15
+var tumble: Tumble3D           # his fall and how he gets up
+var down_all := 0.0
 var down_t := 0.0               # seconds left on the ground, getting up included
 
 ## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
 ## strikes him meanwhile.
-func knock(sec: float) -> void:
-	var s := slot("death")
-	if not alive() or s == "":
+func knock(sec: float, spin := 0.0) -> void:
+	if not alive() or tumble == null:
 		stun(sec)
 		return
 	guard = false
 	state = "hurt"
 	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
 	down_t = busy
+	down_all = busy
 	was_down = true
 	steady = busy + 0.8
 	cur = ""
-	var n := anim.get_animation(s).length
-	anim.speed_scale = slow
-	anim.play(s, 0.08, (DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_FALL)
-	anim.seek(DOWN_CUT[0] * n, true)
+	play("idle", 1.0, 0.12)
+	tumble.spin = spin
+	tumble.at = 0.0
 
 func downed() -> bool:
 	return down_t > 0.0 and state == "hurt"
@@ -614,19 +617,17 @@ func downed() -> bool:
 func _down_tick(dt: float) -> void:
 	if down_t <= 0.0:
 		return
+	down_t = maxf(0.0, down_t - dt)
 	if state != "hurt":
 		down_t = 0.0    # something else took him over (a round's end, a message online)
+	if tumble == null:
 		return
-	var s := slot("death")
-	var n := anim.get_animation(s).length
-	var was := down_t
-	down_t = maxf(0.0, down_t - dt)
-	if was > DOWN_RISE and down_t <= DOWN_RISE:
-		# the same way back up
-		anim.play(s, 0.0, -(DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_RISE)
-		anim.seek(DOWN_CUT[1] * n, true)
-	elif down_t > DOWN_RISE and anim.is_playing() and anim.current_animation_position >= DOWN_CUT[1] * n:
-		anim.pause()
+	if down_t <= 0.0:
+		tumble.at = -1.0
+	elif down_t <= DOWN_RISE:
+		tumble.at = 2.0 - down_t / DOWN_RISE
+	else:
+		tumble.at = minf(1.0, (down_all - down_t) / DOWN_FALL)
 
 ## Held in place for a moment (a move that stuns).
 func stun(sec: float) -> void:
