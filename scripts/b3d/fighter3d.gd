@@ -30,6 +30,7 @@ const HEAVY_SHOT := 1.7
 const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy"}
 
 var id := ""
+var crowned := false
 var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
@@ -139,7 +140,8 @@ func fall() -> void:
 	busy = 0.0
 	cur = ""
 	play("death", 1.0, 0.1)
-	Sfx.play("death")
+	if not Sfx.own(id, "death"):
+		Sfx.play("death")
 
 func alive() -> bool:
 	return state != "dead"
@@ -162,6 +164,7 @@ func forward() -> Vector3:
 	return holder.global_basis.z.normalized()
 
 func reset(at: Vector3, face: float) -> void:
+	crowned = false
 	hp = max_hp
 	down_t = 0.0
 	energy = 0.0
@@ -213,7 +216,8 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
+		Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -511,10 +515,12 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		busy = 0.0
 		cur = ""
 		play("death", 1.0, 0.1)
-		Sfx.play("death")
+		if not Sfx.own(id, "death"):
+			Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+		if not Sfx.own(id, "block"):
+			Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
@@ -577,6 +583,9 @@ func win() -> void:
 	guard = false
 	cur = ""
 	play("victory")
+	if not crowned:      # his own victory shout, once a fight
+		crowned = true
+		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): Sfx.own(id, "win"))
 
 ## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
 func cast(sec: float) -> void:
