@@ -712,6 +712,14 @@ func _ready() -> void:
 # ---------------- arena ----------------
 ## Which place the fight stands in: "" = the Arena, "oasis" / "oasis_dark" = map chapter 1.
 var arena_id := ""
+## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
+## opponent). One fights at a time; the next comes up out of the mist when he falls.
+var ghosts := 0
+var ghost_boss := ""        # the last of them is the chapter's boss, under this name
+var free_on_win := false    # ...and beating him gives the place back its life (Oasis3D.restore)
+var ghosts_left := 0
+var ghost_wait := 0.0
+const GHOST_BOSS_SIZE := 1.32
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
@@ -1098,6 +1106,11 @@ func _start_fight() -> void:
 		foe.holder.scale = Vector3.ONE * boss_size
 		boss_clock = BOSS_T
 	foe.power = foe_pow
+	if ghosts > 0:
+		ghosts_left = ghosts - 1
+		_ghost_dress(foe)
+		Ghost3D.rise(self, world, foe.holder, FOE_AT)
+		ai_cd = maxf(ai_cd, Ghost3D.RISE_T + 0.6)
 	if range_on:
 		_range_begin()
 	hero.pas = clean_pas(hero_pas)
@@ -1105,7 +1118,8 @@ func _start_fight() -> void:
 		dash_lvl = Cmdrs.tal_lvl(Cmdrs.main_id(), Dash3D.TALENT)
 	# Lion's Roar and the like: the opponent's first attack comes later
 	ai_cd += float(hero.pas.get("foe_slow", 0.0))
-	foe.label = foe_label
+	if ghosts == 0:
+		foe.label = foe_label
 	if hero_label != "":
 		hero.label = hero_label
 	hero.foe = foe
@@ -1117,7 +1131,8 @@ func _start_fight() -> void:
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
 	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
-	Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	if ghosts == 0:
+		Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -1141,6 +1156,61 @@ func _start_fight() -> void:
 	if net:
 		_net_begin()
 
+## What a ghost fighter is in the fight: the look, his share of the stage's strength,
+## and the boss's size and name on the last one of a boss stage.
+func _ghost_dress(f: Fighter3D) -> void:
+	var last := ghosts_left == 0 and ghost_boss != ""
+	Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
+	# the stage's opponent, shared out: together they are a little more than he was
+	var share := (1.25 / float(ghosts)) if not last else (1.9 / float(ghosts))
+	f.max_hp = maxf(20.0, Fighter3D.MAX_HP * foe_hp_k * share)
+	f.hp = f.max_hp
+	f.power = foe_pow * (1.15 if last else 0.9)
+	f.label = ghost_boss if last else "Bannerless Ghost  %d/%d" % [ghosts - ghosts_left, ghosts]
+
+## Dev (-- --battle3d arena=oasis_dark ghosts=3 ghostboss ghosttest): the player's fighter
+## stands, and every few seconds the ghost in front of him is felled, to film the stage.
+func demo_ghosts() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	for i in ghosts:
+		await get_tree().create_timer(4.2).timeout
+		var g := foe
+		g.hp = 1.0
+		g.guard = false
+		g.take(60.0, hero)
+		if g.alive():
+			g.hp = 0.0
+		await get_tree().create_timer(1.6).timeout
+
+## The next ghost comes up out of the mist, away from the player and inside the ring.
+func _ghost_next() -> void:
+	ghosts_left -= 1
+	var hp0 := hero.holder.position
+	var dir := Vector3(-hp0.x, 0.0, -hp0.z)
+	dir = dir.normalized() if dir.length() > 1.0 else Vector3(0, 0, -1)
+	var best := hp0 + dir.rotated(Vector3.UP, randf_range(-0.7, 0.7)) * 7.0
+	best.y = 0.0
+	if best.length() > WALK_R - 3.0:
+		best = best.normalized() * (WALK_R - 3.0)
+	var to := hp0 - best
+	var g := Fighter3D.new(foe_id, world, best, atan2(to.x, to.z))
+	foe = g
+	_ghost_dress(g)
+	g.foe = hero
+	hero.foe = g
+	g.on_blow = _on_blow
+	g.on_shoot = _shoot
+	g.on_swing = _on_swing
+	g.on_dodge = _on_dodge
+	g.on_skill = _on_skill
+	SwordTrail3D.setup(g)
+	Ghost3D.rise(self, world, g.holder, best)
+	ai_cd = Ghost3D.RISE_T + 0.5
+	ai_guard = 0.0
+	Sfx.play("draw")
+	say("%s RISES" % ghost_boss.to_upper() if ghosts_left == 0 and ghost_boss != "" else "ANOTHER RISES", 1.6)
+
 ## The arena itself is heard under the fight: the crowd's murmur, dry wind, torches, flags.
 var amb: AudioStreamPlayer
 const AMB_DB := -17.0
@@ -1148,7 +1218,7 @@ const AMB_DB := -17.0
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/arena_amb.ogg")
+	var st = load("res://assets/sfx/%s.ogg" % ("arena_amb" if arena_id == "" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -1159,6 +1229,24 @@ func _ambience() -> void:
 	amb.play(randf() * st.get_length())
 	amb.stream_paused = not Data.sound_on
 	create_tween().tween_property(amb, "volume_db", AMB_DB, 1.5)
+
+## The place changes under the fight: its sound fades over to another.
+func _amb_swap(file: String, t: float) -> void:
+	var st = load("res://assets/sfx/%s.ogg" % file)
+	if amb == null or not st is AudioStreamOggVorbis:
+		return
+	st.loop = true
+	var old := amb
+	var tw := create_tween()
+	tw.tween_property(old, "volume_db", -50.0, t)
+	tw.tween_callback(old.queue_free)
+	amb = AudioStreamPlayer.new()
+	amb.stream = st
+	amb.volume_db = -50.0
+	add_child(amb)
+	amb.play()
+	amb.stream_paused = not Data.sound_on
+	create_tween().tween_property(amb, "volume_db", AMB_DB, t)
 
 ## Whose recorded lines the player's fighter says: the account's commander in a map
 ## duel, otherwise the character with this model's name.
@@ -2322,15 +2410,29 @@ func _process(dt: float) -> void:
 			hero.guard = false
 			Sfx.play("gong")
 			say("TIME!", 2.0)
+	if ghosts > 0:
+		banner_t = maxf(0.0, banner_t - dt)
 	if net:
 		_net_tick(dt)
 	elif tnet:
 		_tnet_tick(dt)
 	elif team_on():
 		_team_end(dt)
+	elif over == "" and ghost_wait > 0.0:
+		ghost_wait -= dt
+		if ghost_wait <= 0.0:
+			_ghost_next()
+	elif over == "" and hero.alive() and not foe.alive() and ghosts_left > 0:
+		ghost_wait = 1.1
+		Ghost3D.sink(self, world, foe.holder)
 	elif over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
+		if ghosts > 0 and over == "win":
+			Ghost3D.sink(self, world, foe.holder)
+			if free_on_win:
+				_later(1.2, func(): Oasis3D.restore())
+				_amb_swap("oasis_lit_amb", 3.0)
 		hero.guard = false
 		(hero if over == "win" else foe).win()
 		if over == "win":
@@ -2451,6 +2553,8 @@ func boss_score() -> int:
 ## How long the arena stays after the end: the winner's whole win move plays
 ## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
 func _end_wait() -> float:
+	if free_on_win and over == "win":
+		return 7.5   # the place comes back to life before the result page
 	if over != "win" or not hero.cheer or hero.anim == null:
 		return 2.6
 	var s := hero.slot("victory")
