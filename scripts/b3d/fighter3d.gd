@@ -487,8 +487,12 @@ func _pas_take() -> float:
 		k *= 1.0 - float(pas["dr"]) / 100.0
 	return k
 
-## Where an arrow leaves him: chest height, a little in front.
+## Where an arrow leaves him: chest height, a little in front. A body whose bow is held
+## elsewhere says so: "muzzle": [to his left, up, ahead] in metres.
 func muzzle() -> Vector3:
+	var at = holder.get_meta("def", {}).get("muzzle")
+	if at is Array:
+		return holder.global_position + holder.global_basis.orthonormalized() * Char3D._v3(at)
 	var h := float(holder.get_meta("def", {}).get("height", 2.2))
 	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
 

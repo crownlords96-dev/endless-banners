@@ -135,6 +135,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cleopatra",
+		"n": "Cleopatra",
+		"p": "res://assets/portraits/custom/c_cleopatra.png",
+		"req": {}
+	},
+	{
 		"id": "c_eulji_mundeok",
 		"n": "Eulji Mundeok",
 		"p": "res://assets/portraits/custom/c_eulji_mundeok.png",

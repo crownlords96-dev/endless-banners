@@ -51,6 +51,7 @@ const PAS := {
 	"foe_philip_ii": [["Macedonian Push", "first_hit"], ["Scar of Methone", "low_hp_dr"], ["Gold of Macedon", "potion"]],
 	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
+	"foe_cleopatra": [["Cobra's Kiss", "crit"], ["Daughter of Isis", "regen"], ["Nine Tongues", "drain"]],
 	"foe_gang_gamchan": [["The River Released", "every3"], ["Seventy Winters", "regen"], ["Storm at Their Back", "foe_slow"]],
 	"foe_sejong": [["Six Forts of the North", "vs_guard"], ["Hall of Worthies", "dr"], ["Rain Gauge", "en_hit"]],
 	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],

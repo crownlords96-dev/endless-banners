@@ -107,6 +107,13 @@ const BUILTIN := {
 		"fx_sign": "tide", "fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
 			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
+	# Cleopatra (Dec 31): an archer. The bow sits in the left fist itself, the stave's back to the target
+	"cleopatra": {"id": "cleopatra", "name": "Cleopatra", "height": 2.1, "style": "bow", "muzzle": [-0.1, 1.7, 0.43], "builtin": "res://assets/3d/chars/cleopatra.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.12, 0.72, 0.74], "dark": [0.02, 0.12, 0.2], "third": [1.0, 0.76, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cleopatra_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.35, "pos": [0.0566, 0.0719, -0.0151], "rot": [15.5, -63.6, -66.3],
+			"string": {"a": [0.072, 0.383, 0], "b": [0.072, -0.387, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014]}}},
+		"anims": {"strike": {"hit": 0.58}}},
 	# Dec 30: more from Yahya's Gemini pictures, made the same way. Sejong's trident uses the
 	# sword's moves until spear moves exist.
 	"gorgo": {"id": "gorgo", "name": "Gorgo", "height": 2.15, "style": "melee", "builtin": "res://assets/3d/chars/gorgo.glb",
