@@ -75,10 +75,13 @@ const ULTS := {
 	"thutmose_iii": {"n": "Fall of Megiddo", "sign": "falcon", "voice": "ult",
 		"model": "res://assets/3d/fx/thutmose_ult_falcon.glb", "span": 5.4, "yaw": 0.0, "slow": true,
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
-	"baybars": {"n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
+	"baybars": {"also": ["baybars_chains"], "icon": "res://assets/art/commanders/skill_foe_baybars_0.png", "n": "Trap of Ain Jalut", "sign": "panther", "voice": "ult",
 		"model": "res://assets/3d/fx/baybars_ult_panther.glb", "span": 4.1, "yaw": 0.0, "down": 1.75, "slow": true,
 		"eyes": [Vector3(-0.035, 0.195, 0.83), Vector3(0.12, 0.195, 0.83)], "mouth": Vector3(0.05, 0.0, 0.88),
 		"mult": 5.5, "stun": 1.4, "t": 2.3, "hit": 1.6},
+	# his second: a boy sold in chains; they drag an iron ball out of the sky and it bursts them
+	"baybars_chains": {"icon": "res://assets/art/commanders/ult_baybars_chains.png", "n": "Broken Chains", "sign": "chains", "voice": "ult",
+		"cut": 1.2, "mult": 4.3, "down": 1.7, "glow": Color(1.0, 0.5, 0.16), "t": 1.0, "hit": 1.0},
 	# from here on (Yahya, Dec 31) an ultimate shows what the commander is known for, no animals.
 	# "aegis": a giant shield stands before her for Aegis3D.HOLD seconds, then she hurls it ("mult")
 	"gorgo": {"n": "Shield of Sparta", "sign": "aegis", "voice": "ult",
@@ -108,8 +111,11 @@ const ULTS := {
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
 	# "duels": the shades of his sixty duels cross the marked place ("cut" each), then his own
 	# two swords, crossed ("mult", "down")
-	"musashi": {"n": "Two Heavens", "sign": "duels", "voice": "ult",
+	"musashi": {"also": ["musashi_dawn"], "icon": "res://assets/art/commanders/skill_foe_musashi_0.png", "n": "Two Heavens", "sign": "duels", "voice": "ult",
 		"cut": 0.45, "mult": 2.7, "down": 1.4, "glow": Color(0.95, 0.12, 0.22), "t": 1.0, "hit": 0.95},
+	# his second: the sea comes in at sunrise, and an oar as long as a ship splits it in two
+	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
+		"cut": 1.2, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
@@ -125,6 +131,38 @@ var ult_count := 0     # ultimates cast so far (dev checks)
 static func ult_of(id: String) -> Dictionary:
 	return ULTS.get(ult_as.get(id, id), {})
 
+## The ultimate this fighter has now: his own, or the one of his two that came up.
+static func ult_for(f: Fighter3D) -> Dictionary:
+	if f.ult_key != "" and not ult_as.has(f.id):
+		return ULTS.get(f.ult_key, {})
+	return ult_of(f.id)
+
+## A Battle Pass commander has two ("also" in his row; both rows have an "icon"). The game picks
+## the next one by chance, never the same three times running; the button on the player's screen
+## shows which it is and he fires it himself (Yahya, Jan 1). The computer fires at once.
+static func ult_keys(id: String) -> Array:
+	var u: Dictionary = ULTS.get(id, {})
+	return [id] + u["also"] if u.has("also") and not ult_as.has(id) else []
+
+func _ult_pick(f: Fighter3D) -> void:
+	var keys := ult_keys(f.id)
+	if keys.is_empty() or ult_t > 0.0 or is_instance_valid(volley.get(f)) or (f.ult_key != "" and not f.ult_used):
+		return
+	f.ult_used = false
+	var k: String = keys.pick_random()
+	if f.ult_past.size() >= 2 and f.ult_past[-1] == k and f.ult_past[-2] == k:
+		keys.erase(k)
+		k = keys.pick_random()
+	f.ult_past.append(k)
+	f.ult_key = k
+
+var ult_ask := 0.0     # the player pressed his ultimate; it goes off as soon as he can act
+var ult_auto := false  # dev duels: nobody is at the button
+
+func press_ult() -> void:
+	if hero != null and over == "" and hero.rage >= Fighter3D.MAX_RAGE:
+		ult_ask = 0.6
+
 static func has_ult(id: String) -> bool:
 	var u := ult_of(id)
 	if u.is_empty():
@@ -134,9 +172,16 @@ static func has_ult(id: String) -> bool:
 	return Fx3D.has(String(u["summon"]))
 
 func _ult_check() -> void:
-	if over != "" or ult_t > 0.6:
+	ult_ask -= get_process_delta_time()
+	if over != "":
 		return
 	for f: Fighter3D in [hero, foe]:
+		_ult_pick(f)
+	if ult_t > 0.6:
+		return
+	for f: Fighter3D in [hero, foe]:
+		if f == hero and f.ult_key != "" and ult_ask <= 0.0 and not ult_auto:
+			continue
 		if net and (f == foe or net_decided or not net_go):
 			continue   # online: the other phone says when its ultimate fires
 		if tnet and not _t_own(f):
@@ -144,9 +189,9 @@ func _ult_check() -> void:
 		if has_ult(f.id) and f.rage >= Fighter3D.MAX_RAGE and f.can_act() and not f.airborne() and f.foe.alive() and f.aegis <= 0.0 and not is_instance_valid(volley.get(f)):
 			_ult_cast(f)
 			if net:
-				Online.send_act("ult")
+				Online.send_act("ult", {"u": f.ult_past[-1]} if not ult_keys(f.id).is_empty() else {})
 			elif tnet:
-				Online.team_act(int(t_slot.get(f, t_me)), "ult")
+				Online.team_act(int(t_slot.get(f, t_me)), "ult", {"u": f.ult_past[-1]} if not ult_keys(f.id).is_empty() else {})
 			return
 
 var ult_won: Fighter3D = null   # his ultimate ended the fight: the beast comes back to him
@@ -158,7 +203,7 @@ func _ult_triumph() -> void:
 		return
 	var f := ult_won
 	ult_won = null
-	var u := ult_of(f.id)
+	var u := ult_for(f)
 	if not u.has("sign") or not u.has("model"):
 		return
 	var at := f.holder.global_position
@@ -168,8 +213,16 @@ func _ult_triumph() -> void:
 	var side := 1.0 if (at + left).length() < (at - left).length() else -1.0
 	Sign3D.triumph(world, u, at, fwd, left * side, f.holder.get_meta("fx_pal", []))
 
+## The other phone says which of the two it is.
+func _ult_told(f: Fighter3D, d: Dictionary) -> void:
+	var k := String(d.get("u", ""))
+	if k in ult_keys(f.id):
+		f.ult_key = k
+
 func _ult_cast(f: Fighter3D) -> void:
-	var u := ult_of(f.id)
+	var u := ult_for(f)
+	f.ult_used = true     # the next one is picked once this is over
+	ult_ask = 0.0 if f == hero else ult_ask
 	var victim: Fighter3D = f.foe
 	f.rage = 0.0
 	ult_count += 1
@@ -209,8 +262,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 3.4, "chains": 2.6}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -388,7 +441,7 @@ func _fort_hits(f: Fighter3D, at: Vector3) -> void:
 		if is_instance_valid(aegis.get(victim)):
 			aegis[victim].shatter()
 		return
-	var u := ult_of(f.id)
+	var u := ult_for(f)
 	victim.guard = false
 	if not (net or tnet) or victim == hero:
 		push[victim] = {"v": to.normalized() * 6.0, "t": 0.4}
@@ -416,7 +469,7 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		_on_dodge(victim)
 		return
 	if mult <= 0.0:
-		mult = float(ult_of(f.id)["mult"])
+		mult = float(ult_for(f)["mult"])
 	victim.guard = false     # it comes from above the shield
 	beast_blow = true
 	victim.take(float(Fighter3D.DMG["strike"]) * mult, f)
@@ -444,9 +497,9 @@ func _volley_poison(f: Fighter3D) -> void:
 	if over != "" or victim == null:
 		return
 	var had := victim.hp
-	victim.sap(float(ult_of(f.id)["sap"]), f)
+	victim.sap(float(ult_for(f)["sap"]), f)
 	if victim.hp < had:
-		Bits3D.rise(world, victim.holder.global_position, ult_of(f.id).get("glow", Volley3D.GREEN), 6, 0.7)
+		Bits3D.rise(world, victim.holder.global_position, ult_for(f).get("glow", Volley3D.GREEN), 6, 0.7)
 
 ## The hurled shield has come `far` metres from `at` along `dir`: does it catch the opponent?
 func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
@@ -458,7 +511,7 @@ func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
 	var along := to.dot(dir)
 	if along < -0.6 or along > far + 0.7 or (to - dir * along).length() > Aegis3D.WIDE:
 		return false
-	var u := ult_of(f.id)
+	var u := ult_for(f)
 	Sfx.play("ult_boom")
 	Sfx.play("block_mace")
 	shake = maxf(shake, 0.5)
@@ -3114,7 +3167,8 @@ func demo_ult(save: bool, view := "") -> void:
 		foe.hp = hp0
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
-	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE     # "taken": the opponent's falls on us
+	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE
+	ult_auto = true     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him
 		if view == "runside":
@@ -3133,7 +3187,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains"]:
 		await _demo_stays(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
@@ -3603,6 +3657,7 @@ func _net_act(d: Dictionary) -> void:
 			if has_ult(foe.id) and foe.alive():
 				foe.state = "free"
 				foe.busy = 0.0
+				_ult_told(foe, d)
 				_ult_cast(foe)
 
 ## The server closed the match: two rounds won, or the other player left or gave up.
@@ -3979,6 +4034,7 @@ func demo_aimoves() -> void:
 ## every frame of a second camera that stands still at the side of the arena (f_00001.jpg ...),
 ## so with --write-movie the same duel is filmed from behind the commander and from the side.
 func demo_duelshow(sd: int, film := "") -> void:
+	ult_auto = true
 	seed(sd)
 	var side: SubViewport = null
 	var scam := Camera3D.new()
@@ -4757,6 +4813,7 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			if has_ult(f.id) and f.alive():
 				f.state = "free"
 				f.busy = 0.0
+				_ult_told(f, d)
 				_ult_cast(f)
 
 ## Every frame of a team room: tell the others about the fighters this phone plays.

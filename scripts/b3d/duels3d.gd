@@ -107,8 +107,6 @@ var giant_gone := 1.0
 var tall := TALL
 var giant_at := Vector3.ZERO
 var dark := 0.0
-var env: Environment
-var sun: DirectionalLight3D
 
 static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Duels3D:
 	var s := Duels3D.new()
@@ -118,7 +116,7 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, m
 	s.dir = who.forward()
 	s.turn = atan2(s.dir.x, s.dir.z)
 	s._petals()
-	s._find_day()
+	s.day_find()
 	who.cast(float(def["hit"]) + EVERY * SHADES + 0.55 + HUSH)
 	who.play("guard", 1.0, 0.18)
 	Sfx.play("gong")
@@ -377,22 +375,6 @@ func _giant(dt: float) -> void:
 	elif struck:
 		giant_ap.speed_scale = 0.8
 
-func _find_day() -> void:
-	for c in world.get_children():
-		if c is WorldEnvironment:
-			env = c.environment
-		elif c is DirectionalLight3D and sun == null:
-			sun = c
-	if env != null and not env.has_meta("day"):
-		var sky := _sky()
-		env.set_meta("day", {"back": env.background_color, "amb": env.ambient_light_color, "amb_e": env.ambient_light_energy,
-			"fog": env.fog_light_color, "sun": sun.light_color if sun != null else Color.WHITE,
-			"sun_e": sun.light_energy if sun != null else 1.0, "ring": sky.albedo_color if sky != null else Color.WHITE})
-
-func _sky() -> StandardMaterial3D:
-	var r: Variant = war.get("sky_ring")
-	return (r as MeshInstance3D).material_override as StandardMaterial3D if is_instance_valid(r) else null
-
 ## The day goes out with every cut, is gone in the hush, and comes back after the blow.
 func _dusk(dt: float) -> void:
 	var to := 0.0
@@ -403,26 +385,11 @@ func _dusk(dt: float) -> void:
 	elif phase == "leave" and struck and clock < 0.25:
 		to = 0.8
 	dark = move_toward(dark, to, dt * (3.0 if to > dark else 1.3))
-	_day(dark)
-
-func _day(k: float) -> void:
-	if env == null or not env.has_meta("day"):
-		return
-	var d: Dictionary = env.get_meta("day")
-	env.background_color = (d["back"] as Color).lerp(DUSK["back"], k)
-	env.ambient_light_color = (d["amb"] as Color).lerp(DUSK["amb"], k)
-	env.ambient_light_energy = lerpf(d["amb_e"], DUSK["amb_e"], k)
-	env.fog_light_color = (d["fog"] as Color).lerp(DUSK["fog"], k)
-	if is_instance_valid(sun):
-		sun.light_color = (d["sun"] as Color).lerp(DUSK["sun"], k)
-		sun.light_energy = lerpf(d["sun_e"], DUSK["sun_e"], k)
-	var sky := _sky()
-	if sky != null:
-		sky.albedo_color = (d["ring"] as Color).lerp(DUSK["ring"], k)
+	day(DUSK, dark)
 
 func _exit_tree() -> void:
 	if dark > 0.0:
-		_day(0.0)
+		day(DUSK, 0.0)
 
 func _strike() -> void:
 	unmark()
