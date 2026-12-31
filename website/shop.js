@@ -31,6 +31,7 @@
   function art(it) {
     var a = el("div", "art");
     a.style.background = "radial-gradient(circle at 50% 45%, " + it.c + " 0%, #1a110a 78%)";
+    if (it.tab === "supply") a.classList.add("full");
     var img = el("img"); img.src = it.img; img.alt = ""; a.appendChild(img);
     a.appendChild(el("span", "count", "x" + num(total(it))));
     return a;
@@ -48,7 +49,7 @@
     if (f) { $("featured").hidden = false; $("feat_txt").textContent = C96.lang() === "ar" ? f.ar : f.en; $("feat_img").src = f.img; }
     var box = $("packs"); box.textContent = "";
     document.querySelectorAll(".shop-tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === tab)); });
-    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") $("tab_note").textContent = w("n_" + tab);
+    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") { $("tab_txt").textContent = w("n_" + tab); $("tab_note").style.backgroundImage = "url(img/shop/" + tab + "_banner.jpg)"; }
     (tab === "gems" ? data.items : data.offers.filter(function (o) { return o.tab === tab; })).forEach(function (it) {
       var c = el("article", "pack"); c.tabIndex = 0;
       if (data.web_extra && !it.tab) c.appendChild(el("span", "ribbon", w("extra") + " " + data.web_extra + "%"));

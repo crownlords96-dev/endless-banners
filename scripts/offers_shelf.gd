@@ -45,6 +45,16 @@ static func _banner(m, art: String, a: String, b: String, c1: Color) -> void:
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(t)
+		var sh := TextureRect.new()
+		var gt := GradientTexture2D.new()
+		gt.gradient = Gradient.new()
+		gt.gradient.set_color(0, Color(0.05, 0.03, 0.05, 0.75))
+		gt.gradient.set_color(1, Color(0.05, 0.03, 0.05, 0.0))
+		gt.fill_to = Vector2(0.55, 0)
+		sh.texture = gt
+		sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(sh)
 	var mc := MarginContainer.new()
 	for s in ["left", "right"]:
 		mc.add_theme_constant_override("margin_" + s, 14)
@@ -131,15 +141,30 @@ static func daily(m) -> void:
 	# all three for less
 	var bar := PanelContainer.new()
 	var rb := _art("ribbon", "")
+	var body := MarginContainer.new()
 	if rb != "":
-		var sb := StyleBoxTexture.new()
-		sb.texture = m.tex(rb)
-		sb.set_content_margin_all(6)
-		sb.content_margin_left = 78
-		sb.content_margin_right = 60
-		bar.add_theme_stylebox_override("panel", sb)
+		bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var t2 := NinePatchRect.new()  # ends keep their shape, the cloth between them stretches
+		t2.texture = m.tex(rb)
+		t2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t2.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		t2.patch_margin_left = 300
+		t2.patch_margin_right = 140
+		var hold := Control.new()
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.custom_minimum_size.y = 62
+		hold.add_child(t2)
+		hold.resized.connect(func():
+			var k := hold.size.y / t2.texture.get_height()
+			t2.scale = Vector2(k, k)
+			t2.size = Vector2(hold.size.x / k, t2.texture.get_height()))
+		bar.add_child(hold)
+		body.add_theme_constant_override("margin_left", 80)
+		body.add_theme_constant_override("margin_right", 40)
+		body.add_theme_constant_override("margin_bottom", 13)
 	else:
 		bar.add_theme_stylebox_override("panel", m._tsb(Color("#8c1f2b"), Color("#ffd979"), 10, 2, 4, 6))
+	bar.add_child(body)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var t := _word(m, "Take all three chests of today together!", 14, CREAM)
@@ -154,9 +179,10 @@ static func daily(m) -> void:
 		old.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(old)
 	var ab := _btn(m, Store.pack_price(all) if Offers.can_buy(all) else "Tomorrow", _buy.bind(m, all), "cash" if Offers.can_buy(all) else "off")
-	ab.custom_minimum_size.x = 110
+	ab.custom_minimum_size = Vector2(110, 34)
+	ab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ab)
-	bar.add_child(h)
+	body.add_child(h)
 	m.add(bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -166,7 +192,7 @@ static func daily(m) -> void:
 		var v: VBoxContainer = c[1]
 		var can := Offers.can_buy(o["pid"])
 		v.add_child(_word(m, o["n"], 14, Color(o["c"]).lightened(0.3)))
-		var p := _pic(m, _art("chest_%d" % (i + 1), Tavern.chest_tex(STAND_CHEST[i])), 84)
+		var p := _pic(m, _art("chest_%d" % (i + 1), Tavern.chest_tex(STAND_CHEST[i])), 92)
 		p.modulate.a = 1.0 if can else 0.5
 		v.add_child(p)
 		v.add_child(_gem_line(m, "GET", int(o["gems"]), 16))
@@ -188,31 +214,66 @@ static func supply(m) -> void:
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 6)
 	for o in Offers.SUPPLY:
-		var pid := String(o["pid"])
-		var left := Offers.days_left(pid)
-		var c := _card(m, Color(o["c"]))
-		var v: VBoxContainer = c[1]
-		v.add_child(_word(m, "%d-Day" % int(o["days"]), 12, DIMC))
-		v.add_child(_word(m, o["n"], 14, Color(o["c"]).lightened(0.35)))
-		v.add_child(_pic(m, _art("card_" + pid.trim_prefix("sup_"), STAND_CARD[pid]), 72))
-		if left == 0:
-			v.add_child(_gem_line(m, "NOW", int(o["gems"]), 15))
-		else:
-			v.add_child(_word(m, "%d %s left" % [left, "day" if left == 1 else "days"], 15, Color("#8ff0c0")))
-		v.add_child(_word(m, "Every day:", 11, DIMC))
-		v.add_child(_chips(m, o["day"]))
-		var sp := Control.new()
-		sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		v.add_child(sp)
-		if Offers.can_claim(pid):
-			v.add_child(_btn(m, "Claim", _claim.bind(m, pid), "gold"))
-		elif Offers.can_buy(pid):
-			v.add_child(_btn(m, Store.pack_price(pid), _buy.bind(m, pid), "cash"))
-		else:
-			v.add_child(_btn(m, "✓ Claimed", func(): pass, "off"))
-		g.add_child(c[0])
+		g.add_child(_supply_card(m, o))
 	m.add(g)
 	_test_note(m)
+
+## One supply: Yahya's satchel card (picture above, plain leather below) with the words
+## and the button on the leather.
+static func _supply_card(m, o: Dictionary) -> Control:
+	var pid := String(o["pid"])
+	var left := Offers.days_left(pid)
+	var path := _art("card_" + pid.trim_prefix("sup_"), "")
+	var pc: PanelContainer
+	var v: VBoxContainer
+	if path != "":
+		pc = PanelContainer.new()
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var t := TextureRect.new()
+		t.texture = m.tex(path)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_SCALE
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(t)
+		var mc := MarginContainer.new()
+		for sd in ["left", "right"]:
+			mc.add_theme_constant_override("margin_" + sd, 14)
+		mc.add_theme_constant_override("margin_bottom", 13)
+		v = VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		# the picture's share of the card: the words start on the flap under it
+		var top := Control.new()
+		v.add_child(top)
+		pc.resized.connect(func(): top.custom_minimum_size.y = roundf(pc.size.x * 0.83))
+		mc.add_child(v)
+		pc.add_child(mc)
+	else:
+		var c := _card(m, Color(o["c"]))
+		pc = c[0]
+		v = c[1]
+		v.add_child(_pic(m, STAND_CARD[pid], 72))
+	v.add_child(_word(m, "%d-Day %s" % [int(o["days"]), o["n"]], 13, CREAM))
+	if left == 0:
+		v.add_child(_gem_line(m, "NOW", int(o["gems"]), 15))
+	else:
+		v.add_child(_word(m, "%d %s left" % [left, "day" if left == 1 else "days"], 15, Color("#8ff0c0")))
+	v.add_child(_word(m, "Every day:", 11, Color("#f0dcb4")))
+	v.add_child(_chips(m, o["day"]))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	var b: Button
+	if Offers.can_claim(pid):
+		b = _btn(m, "Claim", _claim.bind(m, pid), "gold")
+	elif Offers.can_buy(pid):
+		b = _btn(m, Store.pack_price(pid), _buy.bind(m, pid), "cash")
+	else:
+		b = _btn(m, "✓ Claimed", func(): pass, "off")
+	b.custom_minimum_size.y = 34
+	v.add_child(b)
+	return pc
 
 static func _buy(m, pid: String) -> void:
 	Store.buy_offer(pid, func(txt: String):
