@@ -2,15 +2,26 @@ class_name Duels3D
 extends Ult3D
 ## Musashi's ultimate, "Two Heavens": the shades of the men he was in his sixty duels stand up
 ## round the opponent and cross him one after the other; every cut stays hanging in the air.
-## Then he opens both swords himself, two huge crescents cross on the same place and all the
-## cuts break at once. The ring shows the place: leave it, or be in the air.
+## Each shade that has struck burns up into one giant of him, who grows out of the sand while
+## the arena goes dark. Everything is still for a moment, then the giant brings both swords
+## down in a cross and all the cuts break at once. The ring shows the place: leave it, or be
+## in the air. The giant always stands across from whoever is watching, on either phone.
 
 const HIT := 2.3
+const HIT_BIG := 3.3         # the giant's cross reaches further; the ring grows to say so
 const FAR := 4.3             # metres from the middle where a shade stands
 const SHADES := 6
 const EVERY := 0.25          # between two shades
 const DASH := 0.26           # one shade from side to side
-const FLY := 0.3             # the crescents on their way
+const HUSH := 0.42           # dark and still before the blow
+const FLY := 0.22            # the crescents on their way
+const BLOW := 0.62           # seconds into his heavy blow when the swords are down
+const TALL := 3.7            # the giant, times a man, for his own player
+const TALL_FAR := 3.4        # for the one who is hit, who stands closer to him
+const AWAY := 6.2            # the giant from the middle of the ring
+# what the dark does to the arena
+const DUSK := {"back": Color(0.035, 0.01, 0.02), "amb": Color(0.72, 0.42, 0.5), "amb_e": 0.26,
+	"fog": Color(0.13, 0.03, 0.055), "sun": Color(1.0, 0.6, 0.64), "sun_e": 0.3, "ring": Color(0.17, 0.05, 0.075)}
 const CRIMSON := Color(0.95, 0.1, 0.2)
 const INK := Color(0.06, 0.03, 0.05)
 const STEEL := Color(0.9, 0.93, 1.0)
@@ -22,6 +33,9 @@ uniform vec3 edge : source_color = vec3(0.95, 0.08, 0.16);
 uniform float gone = 1.0;     // 1 not there, 0 whole
 uniform float steel = 0.0;
 uniform float feet = 0.0;
+uniform float tall = 1.0;
+uniform float glow = 1.0;
+uniform float lit = 0.0;
 varying vec3 w;
 float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.3); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -34,7 +48,7 @@ void fragment() {
 	float grid = float((px.x * 7 + px.y * 5 + px.x * px.y * 3) % 16) / 16.0;
 	if (smoothstep(1.2, 3.2, length(VERTEX)) <= grid) discard;
 	// it grows out of the sand and burns away from the head down
-	float n = n3(w * 7.0) * 0.6 + (w.y - feet) * 0.28;
+	float n = n3(w * 7.0 / sqrt(tall)) * 0.6 + (w.y - feet) / tall * 0.28;
 	float cut = mix(-0.05, 1.45, 1.0 - gone);
 	if (n > cut) discard;
 	float brim = smoothstep(cut - 0.12, cut, n) * step(0.02, gone);
@@ -42,7 +56,7 @@ void fragment() {
 	ALBEDO = mix(ink, vec3(0.5, 0.52, 0.58), steel);
 	ROUGHNESS = mix(0.8, 0.3, steel);
 	SPECULAR = 0.2;
-	EMISSION = edge * (rim * mix(1.5, 0.7, steel) + brim * 2.5);
+	EMISSION = edge * glow * (rim * mix(1.5, 0.7, steel) + brim * 2.5) + vec3(1.0, 0.42, 0.5) * steel * lit * 1.3;
 }"
 
 const PETAL := "shader_type spatial;
@@ -86,6 +100,15 @@ var fixed := false
 var turn := 0.0
 var swung := false
 var struck := false
+var giant: Node3D
+var giant_ap: AnimationPlayer
+var giant_m: Array = []
+var giant_gone := 1.0
+var tall := TALL
+var giant_at := Vector3.ZERO
+var dark := 0.0
+var env: Environment
+var sun: DirectionalLight3D
 
 static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Duels3D:
 	var s := Duels3D.new()
@@ -95,7 +118,8 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, m
 	s.dir = who.forward()
 	s.turn = atan2(s.dir.x, s.dir.z)
 	s._petals()
-	who.cast(float(def["hit"]) + EVERY * SHADES + 0.75)
+	s._find_day()
+	who.cast(float(def["hit"]) + EVERY * SHADES + 0.55 + HUSH)
 	who.play("guard", 1.0, 0.18)
 	Sfx.play("gong")
 	return s
@@ -117,7 +141,9 @@ func _process(dt: float) -> void:
 	if ended() and phase in ["come", "duels", "cross"]:
 		unmark()
 		go("leave")
-	petal_m.set_shader_parameter("t", float(petal_m.get_shader_parameter("t")) + dt * (1.0 if phase != "duels" else 2.2))
+	# the petals hang still in the hush
+	var wind := 2.2 if phase == "duels" else (0.06 if phase == "cross" and clock < HUSH else 1.0)
+	petal_m.set_shader_parameter("t", float(petal_m.get_shader_parameter("t")) + dt * wind)
 	petal_m.set_shader_parameter("heat", move_toward(float(petal_m.get_shader_parameter("heat")), 0.0 if phase == "leave" else 1.0, dt * 1.8))
 	petals.global_position = pt
 	match phase:
@@ -128,9 +154,11 @@ func _process(dt: float) -> void:
 		"cross":
 			_cross()
 		"leave":
-			if clock > 0.9:
+			if clock > 1.5:
 				queue_free()
 	_shades(dt)
+	_giant(dt)
+	_dusk(dt)
 
 ## They stand up one by one while the ring closes (one body a frame at most, for the phone).
 func _come(dt: float) -> void:
@@ -146,7 +174,9 @@ func _come(dt: float) -> void:
 	var many := 4 if Bits3D.lite else SHADES
 	if crew.size() < many and clock > 0.05 + crew.size() * show_t * 0.11:
 		_shade(crew.size(), many)
-	if k >= 1.0 and fixed and crew.size() == many:
+	elif crew.size() == many and fixed and giant == null:
+		_grow()
+	if k >= 1.0 and giant != null:
 		go("duels")
 
 func _shade(i: int, many: int) -> void:
@@ -154,6 +184,18 @@ func _shade(i: int, many: int) -> void:
 	add_child(n)
 	# the first comes from the side, so that the fight stays open to see
 	var a := turn + PI * 0.5 + TAU * (float(i) / many) * (1.0 if i % 2 == 0 else -1.0) + 0.26
+	var mats := _ink(n)
+	var ap: AnimationPlayer = n.get_meta("anim")
+	ap.play("guard" if i % 2 == 0 else "idle")
+	ap.seek(randf() * 0.5, true)
+	var s := {"n": n, "ap": ap, "mats": mats, "dir": Vector3(sin(a), 0, cos(a)), "gone": 1.0, "t": -1.0, "cut": false}
+	crew.append(s)
+	_place(s, -1.0)
+	Bits3D.dirt(world, n.global_position, 7, 1.0)
+	Sfx.play("lay_cloth")
+
+## Dresses a copy of him in shadow; gives the materials back.
+func _ink(n: Node3D) -> Array:
 	var mats: Array = []
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		var m := _mat("shade", SHADE)
@@ -165,14 +207,7 @@ func _shade(i: int, many: int) -> void:
 		m.set_shader_parameter("gone", 1.0)
 		mi.material_override = m
 		mats.append(m)
-	var ap: AnimationPlayer = n.get_meta("anim")
-	ap.play("guard" if i % 2 == 0 else "idle")
-	ap.seek(randf() * 0.5, true)
-	var s := {"n": n, "ap": ap, "mats": mats, "dir": Vector3(sin(a), 0, cos(a)), "gone": 1.0, "t": -1.0, "cut": false}
-	crew.append(s)
-	_place(s, -1.0)
-	Bits3D.dirt(world, n.global_position, 7, 1.0)
-	Sfx.play("lay_cloth")
+	return mats
 
 ## k -1: where he stands; 1: on the other side of the ring.
 func _place(s: Dictionary, k: float) -> void:
@@ -201,7 +236,7 @@ func _duels() -> void:
 		dir = pt - from
 		dir = dir.normalized() if dir.length() > 0.3 else f.forward()
 		f.cur = ""
-		f.play("heavy", 1.4, 0.08)
+		f.play("heavy", 0.75, 0.15)
 		Sfx.play("draw")
 
 func _shades(dt: float) -> void:
@@ -263,32 +298,131 @@ static func _needle() -> ArrayMesh:
 	return st.commit()
 
 func _cross() -> void:
-	if not swung and clock > 0.2:
+	if not struck:
+		mark(pt, lerpf(HIT, HIT_BIG, minf(1.0, clock / HUSH)), 1.0)
+	if not swung and clock > HUSH:
 		swung = true
 		_moons()
 		Sfx.play("swing_heavy")
 	if swung and not struck:
-		var k := clampf((clock - 0.2) / FLY, 0.0, 1.0)
-		var at := from.lerp(pt, k * k * 0.35 + k * 0.65)
+		var k := clampf((clock - HUSH) / FLY, 0.0, 1.0)
+		var go_to := pt - giant_at
+		go_to.y = 0.0
+		var d := go_to.normalized()
+		var at := (giant_at + Vector3(0, 3.6, 0)).lerp(pt + Vector3(0, 1.7, 0), k)
 		for i in moons.size():
 			var mi: MeshInstance3D = moons[i]
-			mi.global_position = at + Vector3(0, 1.35, 0) - dir * 1.6
-			mi.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis(Vector3.BACK, 0.8 if i == 0 else -0.8)
-			mi.scale = Vector3.ONE * lerpf(0.45, 1.0, minf(1.0, k * 1.8))
+			mi.global_position = at - d * 2.6
+			mi.basis = Basis(Vector3.UP, atan2(d.x, d.z)) * Basis(Vector3.BACK, 0.85 if i == 0 else -0.85) * Basis(Vector3.RIGHT, lerpf(-0.5, 0.25, k))
+			mi.scale = Vector3.ONE * lerpf(0.5, 1.0, minf(1.0, k * 1.6))
 		if k >= 1.0:
 			struck = true
 			_strike()
-	if clock > 0.62:
+	if clock > HUSH + FLY + 0.12:
 		go("leave")
 
 func _moons() -> void:
 	for i in 2:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _moon(2.7, 0.62)
+		mi.mesh = _moon(5.0 if own else 3.7, 1.25 if own else 0.8)
 		mi.material_override = Bits3D._hot_mat(STEEL, CRIMSON)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		moons.append(mi)
+
+## The giant: across from the one who watches, inside the wall.
+func _grow() -> void:
+	var out := dir if own else -dir
+	# behind himself for the one who is hit, so that he is not hidden
+	var away := AWAY if own else clampf(at_me().distance_to(pt) + 3.2, AWAY, 9.0)
+	tall = TALL if own else TALL_FAR
+	giant_at = pt + out * away
+	for a: float in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+		var p := pt + out.rotated(Vector3.UP, a) * away
+		if Vector2(p.x, p.z).length() < 12.0:
+			giant_at = p
+			break
+	giant = Char3D.build(f.id)
+	add_child(giant)
+	giant.scale = Vector3.ONE * tall
+	giant.global_position = giant_at
+	giant.rotation.y = atan2(pt.x - giant_at.x, pt.z - giant_at.z)
+	giant_m = _ink(giant)
+	for m: ShaderMaterial in giant_m:
+		m.set_shader_parameter("tall", tall)
+		m.set_shader_parameter("glow", 1.7)
+		m.set_shader_parameter("lit", 1.0)
+	giant_ap = giant.get_meta("anim")
+	giant_ap.play("guard")
+	giant_ap.speed_scale = 0.5
+
+func _giant(dt: float) -> void:
+	if giant == null:
+		return
+	var to := 1.0
+	if phase == "duels":
+		to = 1.0 - float(cuts.size()) / maxf(1.0, crew.size())
+	elif phase == "cross" or (phase == "leave" and struck and clock < 0.35):
+		to = 0.0
+	giant_gone = move_toward(giant_gone, to, dt * (2.6 if phase != "leave" else 1.7))
+	giant.visible = giant_gone < 1.0
+	for m: ShaderMaterial in giant_m:
+		m.set_shader_parameter("gone", giant_gone)
+	if phase == "cross" and giant_ap.current_animation != "heavy":
+		# slowly up through the hush, then down with the crescents
+		giant_ap.play("heavy", 0.2)
+		giant_ap.speed_scale = BLOW * 0.62 / HUSH
+	elif phase == "cross" and swung and not struck:
+		giant_ap.speed_scale = BLOW * 0.38 / FLY
+	elif struck:
+		giant_ap.speed_scale = 0.8
+
+func _find_day() -> void:
+	for c in world.get_children():
+		if c is WorldEnvironment:
+			env = c.environment
+		elif c is DirectionalLight3D and sun == null:
+			sun = c
+	if env != null and not env.has_meta("day"):
+		var sky := _sky()
+		env.set_meta("day", {"back": env.background_color, "amb": env.ambient_light_color, "amb_e": env.ambient_light_energy,
+			"fog": env.fog_light_color, "sun": sun.light_color if sun != null else Color.WHITE,
+			"sun_e": sun.light_energy if sun != null else 1.0, "ring": sky.albedo_color if sky != null else Color.WHITE})
+
+func _sky() -> StandardMaterial3D:
+	var r: Variant = war.get("sky_ring")
+	return (r as MeshInstance3D).material_override as StandardMaterial3D if is_instance_valid(r) else null
+
+## The day goes out with every cut, is gone in the hush, and comes back after the blow.
+func _dusk(dt: float) -> void:
+	var to := 0.0
+	if phase == "duels":
+		to = 0.75 * float(cuts.size()) / maxf(1.0, crew.size())
+	elif phase == "cross" and not struck:
+		to = 1.0
+	elif phase == "leave" and struck and clock < 0.25:
+		to = 0.8
+	dark = move_toward(dark, to, dt * (3.0 if to > dark else 1.3))
+	_day(dark)
+
+func _day(k: float) -> void:
+	if env == null or not env.has_meta("day"):
+		return
+	var d: Dictionary = env.get_meta("day")
+	env.background_color = (d["back"] as Color).lerp(DUSK["back"], k)
+	env.ambient_light_color = (d["amb"] as Color).lerp(DUSK["amb"], k)
+	env.ambient_light_energy = lerpf(d["amb_e"], DUSK["amb_e"], k)
+	env.fog_light_color = (d["fog"] as Color).lerp(DUSK["fog"], k)
+	if is_instance_valid(sun):
+		sun.light_color = (d["sun"] as Color).lerp(DUSK["sun"], k)
+		sun.light_energy = lerpf(d["sun_e"], DUSK["sun_e"], k)
+	var sky := _sky()
+	if sky != null:
+		sky.albedo_color = (d["ring"] as Color).lerp(DUSK["ring"], k)
+
+func _exit_tree() -> void:
+	if dark > 0.0:
+		_day(0.0)
 
 func _strike() -> void:
 	unmark()
@@ -301,6 +435,35 @@ func _strike() -> void:
 	Bits3D.ring(world, pt, CRIMSON, 6.0, 0.5)
 	Bits3D.dirt(world, pt, 26, 2.0)
 	Bits3D.rocks(world, pt, 1.9, 9)
+	# the cross stays cut into the sand
+	var d := (pt - giant_at)
+	var side := atan2(d.x, d.z)
+	for i in 2:
+		var a := side + (0.78 if i == 0 else -0.78)
+		var along := Vector3(sin(a), 0, cos(a))
+		for hot in [false, true]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _needle()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var m: Material
+			if hot:
+				m = Bits3D._hot_mat(STEEL, CRIMSON, 0.0)
+			else:
+				m = StandardMaterial3D.new()
+				m.albedo_color = Color(0.1, 0.03, 0.03)
+				m.roughness = 1.0
+			mi.material_override = m
+			add_child(mi)
+			mi.global_position = pt + Vector3(0, 0.02, 0)
+			mi.global_basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(2.4 if hot else 4.2, 1.55, 1.5 if hot else 0.6))
+			var tw := mi.create_tween()
+			if hot:
+				tw.tween_method(func(x: float): (m as ShaderMaterial).set_shader_parameter("fade", x), 0.0, 1.0, 0.9)
+			else:
+				tw.tween_interval(0.9)
+				tw.tween_property(mi, "scale:x", 0.01, 0.5)
+		for e: float in [-3.2, 3.2]:
+			Bits3D.dirt(world, pt + along * e, 10, 1.4)
 	# every hanging cut breaks
 	for q: Array in cuts:
 		var mi: MeshInstance3D = q[0]
@@ -317,7 +480,7 @@ func _strike() -> void:
 		tw.tween_property(mi, "position", mi.position + dir * 1.8, 0.2)
 		tw.parallel().tween_method(func(x: float): m.set_shader_parameter("fade", x), 0.0, 1.0, 0.24)
 		tw.tween_callback(mi.hide)
-	war._volley_hits(f, pt, HIT, float(u["mult"]), float(u["down"]))
+	war._volley_hits(f, pt, HIT_BIG, float(u["mult"]), float(u["down"]))
 
 ## Dark cherry petals that go round the place.
 func _petals() -> void:
