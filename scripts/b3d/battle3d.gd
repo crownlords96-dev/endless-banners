@@ -1587,6 +1587,15 @@ func jump() -> void:
 		return
 	var mv := stick_vec
 	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
+	# pressed on the ground at the right moment: he rolls back onto his feet
+	if hero.downed():
+		if hero.roll_up():
+			_rolled(hero)
+			if net:
+				Online.send_act("roll")
+			elif tnet:
+				Online.team_act(t_me, "roll", {})
+		return
 	# pressed again in the air: the second jump with its somersault
 	if hero.state == "jump":
 		if hero.airborne():
@@ -1604,6 +1613,12 @@ func jump() -> void:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+
+## The quick way up: its sound and dust.
+func _rolled(who: Fighter3D) -> void:
+	Sfx.play("jump")
+	Bits3D.sparks(world, who.holder.global_position + Vector3(0, 0.1, 0), Vector3.UP, Color(0.9, 0.97, 1.0) if who.ice else Color(0.95, 0.8, 0.55), 10, 2.6)
+	bot_used["roll"] = int(bot_used.get("roll", 0)) + 1
 
 ## Which jump a direction gives against his opponent: ["front" | "side" | "back", where he
 ## keeps looking]. Forward he turns into the leap; to a side or backwards he keeps his
@@ -1853,6 +1868,12 @@ func _bot_moves(f: Fighter3D, id: String, st: Dictionary, t: Fighter3D, dt: floa
 		st["flip"] = false
 	st["dash"] = maxf(0.0, float(st["dash"]) - dt)
 	st["jump"] = maxf(0.0, float(st["jump"]) - dt)
+	# down: now and then he finds the moment for the quick way up
+	if f.can_roll():
+		if randf() < dt * 1.2 and f.roll_up():
+			_rolled(f)
+			return true
+		return false
 	if t == null or not t.alive():
 		return false
 	var to := t.holder.position - f.holder.position
@@ -3406,6 +3427,9 @@ func _net_act(d: Dictionary) -> void:
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+		"roll":
+			if foe.roll_up(true):
+				_rolled(foe)
 		"slip":
 			if is_instance_valid(volley.get(hero)) and volley[hero] is Frost3D and foe.alive():
 				volley[hero].fell(foe)
@@ -4530,6 +4554,9 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			_dash_from(f, String(f.get_meta("char", "")), d)
 		"jump2":
 			_jump2(f, String(f.get_meta("char", "")), d)
+		"roll":
+			if f.roll_up(true):
+				_rolled(f)
 		"potion":
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, f.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
@@ -4607,7 +4634,7 @@ func _on_tnet_end(d: Dictionary) -> void:
 		say("CONNECTION LOST", 2.0)
 
 ## Dev: both fighters fall and get up again, seen from the side (Tumble3D).
-func demo_fall() -> void:
+func demo_fall(quick := false) -> void:
 	ai_off = true
 	await get_tree().create_timer(1.0).timeout
 	hud.visible = false
@@ -4621,6 +4648,13 @@ func demo_fall() -> void:
 		await get_tree().create_timer(0.3).timeout
 		hero.knock(1.9)
 		foe.knock(1.9)
+		if quick:
+			while not hero.can_roll():
+				await get_tree().process_frame
+			print("FALL quick: %s %s" % [hero.roll_up(), foe.roll_up()])
+			await get_tree().create_timer(2.0).timeout
+			print("FALL quick: hero %s at %.2f" % [hero.state, hero.tumble.at])
+			continue
 		await get_tree().create_timer(1.1).timeout
 		var at := foe.tumble.at
 		foe.knock(1.7)      # struck again on the ground
