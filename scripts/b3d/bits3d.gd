@@ -353,7 +353,7 @@ static func arrow_trail(arrow: Node3D, heavy: bool) -> void:
 	p.position = Vector3(0, 0, 0.4)
 
 ## A footprint pressed into the sand: it lies flat, turned the way he walks, and fades.
-static func footprint(into: Node3D, at: Vector3, fwd: Vector3) -> void:
+static func footprint(into: Node3D, at: Vector3, fwd: Vector3, deep := 1.0) -> void:
 	if into == null:
 		return
 	var q := QuadMesh.new()
@@ -362,13 +362,28 @@ static func footprint(into: Node3D, at: Vector3, fwd: Vector3) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = q
 	var m: StandardMaterial3D = _bit_mat("circle_05", false).duplicate()
-	m.albedo_color = Color(0.3, 0.2, 0.12, 0.5)
+	m.albedo_color = Color(0.27, 0.17, 0.1, minf((0.5 if lite or Polish3D.off() else 0.66) * deep, 0.8))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	into.add_child(mi)
 	mi.global_position = Vector3(at.x, 0.025, at.z)
 	mi.rotation.y = atan2(fwd.x, fwd.z)
 	var tw := mi.create_tween()
+	# the lip of sand the foot pushed up ahead of it: a pale crescent past the toe,
+	# which is what makes the dark patch read as a dent and not a stain
+	if not lite and not Polish3D.off():
+		var lq := QuadMesh.new()
+		lq.size = Vector2(0.26, 0.16)
+		lq.orientation = PlaneMesh.FACE_Y
+		var lip := MeshInstance3D.new()
+		lip.mesh = lq
+		var lm: StandardMaterial3D = _bit_mat("circle_05", false).duplicate()
+		lm.albedo_color = Color(1.0, 0.93, 0.78, minf(0.46 * deep, 0.6))
+		lip.material_override = lm
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(lip)
+		lip.position = Vector3(0, -0.003, 0.2)
+		tw.parallel().tween_property(lm, "albedo_color:a", 0.0, 3.0).set_delay(3.0)
 	tw.tween_interval(3.0)
 	tw.tween_property(m, "albedo_color:a", 0.0, 3.0)
 	tw.tween_callback(mi.queue_free)
@@ -999,6 +1014,10 @@ static func rocks(into: Node3D, at: Vector3, rad := 2.4, n := 11) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.36, 0.26, 0.17)
 	dark.roughness = 0.95
+	# normal mapping: cracks cut into the rock teeth
+	if not lite and not Polish3D.off():
+		m = Polish3D.cracked(m, 1.6, 1.4)
+		dark = Polish3D.cracked(dark, 1.6, 1.4)
 	for i in n:
 		var c := CylinderMesh.new()
 		c.top_radius = 0.0
