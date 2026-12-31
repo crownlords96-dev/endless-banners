@@ -1434,7 +1434,12 @@ func _blade_tick() -> void:
 		var m = _blade_mid(f)
 		if m == null:
 			continue
-		var was: Array = blade_trk.get(f, [m, m])
+		# the first sighting has to be kept too: without it there is never a "last
+		# frame" to compare with, nothing is ever stored and every blow reads as "down"
+		if not blade_trk.has(f):
+			blade_trk[f] = [m, m]
+			continue
+		var was: Array = blade_trk[f]
 		if (m as Vector3).distance_to(was[1]) > 0.004:
 			blade_trk[f] = [was[1], m]
 
