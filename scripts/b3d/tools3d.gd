@@ -52,6 +52,8 @@ func _ready() -> void:
 			bt.demo_fxset.call_deferred()
 		elif "disc" in args:
 			bt.demo_disc.call_deferred()
+		elif "hook" in args:
+			bt.demo_hook.call_deferred()
 		elif "steps" in args:
 			bt.demo_steps.call_deferred("grip" in args)
 		elif "starhit" in args:

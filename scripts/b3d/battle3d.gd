@@ -1086,6 +1086,7 @@ func _start_fight() -> void:
 		hero.label = hero_label
 	hero.foe = foe
 	foe.foe = hero
+	foe.rooted = boss
 	hero.on_blow = _on_blow
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
@@ -1202,6 +1203,7 @@ func _last_blow() -> void:
 func _fx_tick(dt: float) -> void:
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	_blade_tick()
+	_scythe_tick(dt)
 	_lite_tick(real)
 	flash = maxf(0.0, flash - real * 2.2)
 	if slow_t > 0.0:
@@ -1420,6 +1422,78 @@ func _blade_tick() -> void:
 		if (m as Vector3).distance_to(was[1]) > 0.004:
 			blade_trk[f] = [was[1], m]
 
+## The weight of a scythe: its point ploughs the sand and throws sparks where a swing comes
+## low, and the one who hangs on the hook leaves a trail of dust.
+const SCRAPE_Y := 0.35
+var scrape_t := {}          # Fighter3D -> seconds until its next puff
+var scrape_at := {}         # Fighter3D -> where that lowest point was last frame
+var scrape_n := {}          # Fighter3D -> the blow (atk_n) that already bit the sand
+
+func _scythe_tick(dt: float) -> void:
+	var all: Array = [hero, foe]
+	all.append_array(bot.keys())
+	for f in all:
+		if f == null or not is_instance_valid(f.holder) or f.state != "attack":
+			continue
+		if String((f.holder.get_meta("def", {}) as Dictionary).get("weapon", "")) != "scythe":
+			continue
+		scrape_t[f] = float(scrape_t.get(f, 0.0)) - dt
+		if f.dragging():
+			if scrape_t[f] > 0.0:
+				continue
+			scrape_t[f] = 0.035
+			Bits3D.dirt(world, f.hooked.holder.global_position + f.forward() * 0.2, 9, 0.9)
+			continue
+		var low = _blade_low(f)
+		if low == null:
+			continue
+		var way: Vector3 = low - scrape_at.get(f, low)
+		scrape_at[f] = low
+		if low.y > SCRAPE_Y or way.length() < 0.012 or scrape_t[f] > 0.0:
+			continue
+		scrape_t[f] = 0.05
+		var at := Vector3(low.x, 0.05, low.z)
+		var spray := (way.normalized() * Vector3(1, 0, 1) + Vector3.UP).normalized()
+		if scrape_n.get(f, -1) != f.atk_n:
+			# the first touch: the point bites into the sand
+			scrape_n[f] = f.atk_n
+			Bits3D.dirt(world, at, 22, 1.5)
+			Bits3D.sparks(world, at + Vector3(0, 0.08, 0), spray, Color(1.0, 0.75, 0.35), 16, 5.5)
+			shake = maxf(shake, 0.1)
+			if dev_cam != Vector3.ZERO:
+				print("SCRAPE ", f.move_now, " ", at)
+		else:
+			Bits3D.dirt(world, at, 6, 0.8)
+			Bits3D.sparks(world, at + Vector3(0, 0.05, 0), spray, Color(1.0, 0.75, 0.35), 5, 4.0)
+
+## The lowest point of his weapon in the world (of its outermost points, found once).
+func _blade_low(f: Fighter3D) -> Variant:
+	var pivot := Char3D.striker(f.holder, f.move_now)
+	if pivot == null:
+		return null
+	if not pivot.has_meta("ends"):
+		var ends := []
+		for mi in pivot.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null:
+				continue
+			var pts: PackedVector3Array = mi.mesh.get_faces()
+			for way in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+				var top := Vector3.ZERO
+				var far := -INF
+				for v in pts:
+					if v.dot(way) > far:
+						far = v.dot(way)
+						top = v
+				if far > -INF:
+					ends.append([mi, top])
+		pivot.set_meta("ends", ends)
+	var best = null
+	for e in pivot.get_meta("ends"):
+		var c: Vector3 = (e[0] as Node3D).global_transform * (e[1] as Vector3)
+		if best == null or c.y < best.y:
+			best = c
+	return best
+
 ## The way the attacker's blade is moving right now (downward when nothing is known).
 func _blade_way(f: Fighter3D) -> Vector3:
 	if blade_trk.has(f):
@@ -1455,6 +1529,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				Sfx.play("boss_hurt")
 		elif randf() < 0.35 and not Sfx.own(victim.id, "hurt"):
 			Sfx.play("grunt")
+	if victim.broke:
+		# the hook tears the guard open: steel shrieks, sparks fly off the shield
+		var bf := _shield_face(from, victim)
+		Sfx.play("shield")
+		Fx3D.play(world, "clash", bf[0] + bf[1] * 0.08, bf[1], "burst", 0.0, 0.9)
+		Bits3D.sparks(world, bf[0], bf[1], Color(1.0, 0.8, 0.4), 18, 6.0)
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
 		# all of it stands just in front of the shield, lying along its face (Yahya, Dec 30)
@@ -1514,8 +1594,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			elif (big or kill) and not from.blunt():
 				Sfx.play("hit_star")
 			# the fight holds its breath for a moment on a heavy blow
-			if big and not kill and not net and slow_t <= 0.0:
-				slow_t = HIT_STOP
+			# (a scythe bites a little on every blow)
+			var bite := String((from.holder.get_meta("def", {}) as Dictionary).get("weapon", "")) == "scythe"
+			if (big or bite) and not kill and not net and slow_t <= 0.0:
+				slow_t = HIT_STOP if big else HIT_STOP * 0.6
 				Engine.time_scale = 0.05
 		# blood flies on, away from the blow, and leaves a stain on the sand
 		Sfx.play("blood")
@@ -1525,14 +1607,15 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# a heavy blow shakes the ground under him and leaves him seeing stars
 			if Sign3D.kind_of(from) != "tide":   # his wave has a ring of water of its own
 				Fx3D.play(world, "shock_ring", feet + Vector3(0, 0.05, 0), dir)
-			if Sign3D.kind_of(from) == "":
+			if Sign3D.kind_of(from) == "" and from.hook().is_empty():
 				Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
 			# the crowd roars for the player's blow and gasps at one he takes
 			Sfx.play("crowd" if victim != hero else "crowd_gasp")
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
-		if (big or not from.spec.is_empty()) and from.style != "bow" and (not net or victim == hero):
+		# (but the hook pulls him the other way)
+		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
 		if victim.hp <= 0.0:
 			_last_blow()
@@ -1869,6 +1952,9 @@ func _ai(dt: float) -> void:
 	# an archer draws on him: sometimes he lifts his guard against the arrow
 	if hero.style == "bow" and (aiming or (hero.state == "attack" and hero.ev_p < 0.2)) and ai_guard <= 0.0 and randf() < 0.3 * dt * 4.0:
 		ai_guard = 1.1
+	# a scythe catches him from further off
+	if dist < 3.8 and dist > 2.4 and not hero.airborne() and foe.holder.get_meta("def", {}).has("hook") and randf() < dt * 0.7 and foe.attack("heavy"):
+		return
 	if dist > Fighter3D.stand(hero, foe) + 0.1:
 		foe.walk(to.normalized(), dt, FOE_SPEED, false)
 		return
@@ -3752,6 +3838,35 @@ func demo_steps(grip: bool) -> void:
 				seen[hero.cur] = true
 				turned = maxf(turned, rad_to_deg(hero.forward().angle_to((foe.holder.position - hero.holder.position).normalized())))
 			print("STEPS stick %s: plays %s, turned away from the enemy at most %.0f degrees" % [go[0], seen.keys(), turned])
+	get_tree().quit()
+
+## Dev: `-- --battle3d hero=war_scythe foe=saladin hook`: the pull of the hooked blade, in the
+## game's own view, then from the side at half speed, then through a raised guard.
+func demo_hook() -> void:
+	ai_off = true
+	await get_tree().create_timer(0.6).timeout
+	hero.holder.rotation = Vector3(0, PI, 0)
+	hud.visible = false
+	for view in 4:
+		hero.holder.position = Vector3(0, 0, 1.8)
+		foe.holder.position = Vector3(0, 0, -1.8)
+		yaw_t = 0.0
+		dev_cam = [Vector3.ZERO, Vector3(4.3, 1.7, 0.3), Vector3(-3.4, 2.0, -1.6), Vector3(4.3, 1.7, 0.3)][view]
+		dev_look = Vector3(0, 1.1, 0.1)
+		await get_tree().create_timer(0.5).timeout
+		foe.guard = view == 3
+		foe.hp = foe.max_hp
+		Engine.time_scale = 1.0 if view == 0 else 0.5
+		var from := foe.holder.position.z
+		var near := 9.0
+		act("heavy")
+		while hero.state == "attack":
+			foe.guard = view == 3 and foe.can_act()
+			near = minf(near, hero.holder.position.distance_to(foe.holder.position))
+			await get_tree().process_frame
+		Engine.time_scale = 1.0
+		print("HOOK view %d: he came %.2f m, nearest %.2f m, lost %.1f life, open %.2f s more" % [view, foe.holder.position.z - from, near, foe.max_hp - foe.hp, foe.busy])
+		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
 ## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to

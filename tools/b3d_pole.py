@@ -456,6 +456,56 @@ for cname, sg in SIDE.items():
         write(act, f, loc, hip, last)
     made[cname] = act; report(cname)
     print("STEP", cname, "ground speed %.2f m/s" % pace, "foot misses %.1f cm" % (miss * 100), "lowest sole %.1f cm" % (min(low_) * 100))
+# --- hook=1: his heavy blow is a pull. A long lunge brings the blade behind the enemy's neck, then he walks
+# back two steps with the enemy on the blade. The feet stand still on the sand while they are down, so the game
+# has to carry him back by the same BACK (unit body metres, +front) this clip leaves out
+if ONE and "hook" in opt:
+    def curve(keys):              # smooth way through (time, value)
+        def at(t):
+            i = max([j for j in range(len(keys)) if keys[j][0] <= t + 1e-6] or [0]); j = min(i + 1, len(keys) - 1); a, b = keys[i], keys[j]
+            u = 0.0 if i == j else ease(max(0.0, min(1.0, (t - a[0]) / (b[0] - a[0])))); m = lambda x, y: x + (y - x) * u
+            return tuple(m(x, y) for x, y in zip(a[1], b[1])) if isinstance(a[1], tuple) else m(a[1], b[1])
+        return at
+    END, FAR = 1.6, .70
+    BACK = curve([(0, 0.0), (.60, 0.0), (1.20, -FAR), (END, -FAR)])
+    HIPF = curve([(0, 0.0), (.26, -.10), (.46, .62), (.56, .62), (.92, -.26), (1.24, -FAR), (END, -FAR)])
+    DIP = curve([(0, 0.0), (.26, .05), (.46, .20), (.56, .20), (.74, .12), (.92, .13), (1.24, .02), (END, 0.0)])
+    LEAN = curve([(0, 0.0), (.26, -.10), (.46, .42), (.56, .38), (.78, -.18), (.95, -.16), (1.25, 0.0), (END, 0.0)])   # + = forward
+    TURN = curve([(0, 0.0), (.26, -.55), (.46, .30), (.56, .25), (.92, -.60), (1.3, 0.0), (END, 0.0)])                # + = to his left
+    # the fist in the world: right, front, up; the pole's top: yaw to his right, pitch up
+    FIST = curve([(.26, (.55, -.05, 1.38)), (.37, (.56, .75, 1.42)), (.46, (.26, 1.36, 1.29)), (.56, (.24, 1.36, 1.29)), (.92, (.30, .28, 1.24)), (1.04, (.46, .06, 1.34))])
+    POLE = curve([(.26, (100.0, 30.0)), (.37, (62.0, 18.0)), (.46, (2.0, 5.0)), (.56, (0.0, 5.0)), (.92, (2.0, 5.0)), (1.04, (28.0, 34.0))])
+    FREE = curve([(0, 0.0), (.12, 0.0), (.28, 1.0), (1.08, 1.0), (1.36, 0.0), (END, 0.0)])
+    act = bpy.data.actions.new("heavy"); ta.animation_data.action = act; last = {}; prev = {}; low_ = []; miss = 0; N = int(round(END * FPS))
+    base_, _ = at_frame("stance", 40); t0 = fk_feet(base_, Vector()); drop = -min(t0[0] - TOE, t0[1] - ANK); P0 = fk_feet(base_, Vector((0, 0, drop)))
+    foot0 = {k: (P0[3][tb[k + "Foot"].name].copy(), P0[2][tb[k + "Foot"].name].copy()) for k in ("Left", "Right")}
+    lead = min(foot0, key=lambda k: foot0[k][0].y); rear = "Right" if lead == "Left" else "Left"
+    print("HOOK lead foot", lead, {k: tuple(round(x, 2) for x in v[0]) for k, v in foot0.items()}, "blade ahead of the fist %.2f, point %.2f aside" % (TOP, abs(EDGE.x)))
+    STEPS = {lead: [(0, 0.0), (.24, 0.0), (.44, .80), (.60, .80), (.86, -FAR), (END, -FAR)], rear: [(0, 0.0), (.94, 0.0), (1.20, -FAR), (END, -FAR)]}
+    for f in range(N + 1):
+        t = f / FPS; loc = {n: q.copy() for n, q in base_.items()}; back = BACK(t)
+        for k, sh in (("Hips", .35), ("Spine", .25), ("Spine1", .25), ("Spine2", .15)):
+            n = tb[k].name; loc[n] = loc[n] @ Quaternion(rest_t[n].inverted() @ UP, TURN(t) * sh) @ Quaternion(rest_t[n].inverted() @ Vector((1, 0, 0)), LEAN(t) * sh)
+        n = tb["Neck"].name; loc[n] = loc[n] @ Quaternion(rest_t[n].inverted() @ UP, -TURN(t) * .7) @ Quaternion(rest_t[n].inverted() @ Vector((1, 0, 0)), -LEAN(t) * .6)
+        hip = Vector((0, -(HIPF(t) - back), drop - DIP(t))); _, _, world, pos = fk_feet(loc, hip)
+        for k in (lead, rear):
+            L = Leg(k); at_, fq = foot0[k]; keys = STEPS[k]; x = curve(keys)(t); z = 0
+            for (a_, xa), (b_, xb) in zip(keys, keys[1:]):
+                if xa != xb and a_ < t < b_: z = math.sin(math.pi * (t - a_) / (b_ - a_))
+            stretch = max(0, HIPF(t) - .15 - x) if k == rear else 0; heel = min(.55, stretch * 1.1)
+            tl = (headw[tb[k + "Foot"].name] - headw[tb[k + "ToeBase"].name]).length
+            an = at_ + Vector((0, -(x - back) - heel * .05, .10 * z + math.sin(heel) * tl * .85))
+            yaw = -heading({L.h: fq}, L.h) if k == "Right" else heading({L.h: fq}, L.h)
+            miss = max(miss, L.put(loc, world, pos[L.a], an, yaw, heel + .2 * z))
+        h = Zq(facing(fk_feet(loc, hip)[3])); s0 = fk_feet(loc, hip)[3]; mid2 = (s0[RA] + s0[LA]) / 2
+        g_ = FIST(t); y_, p_ = POLE(t); g_ = Vector((-g_[0], -(g_[1] - back), g_[2])) - mid2; g_ = h.inverted() @ g_; g_ = Vector((-g_.x, -g_.y, g_.z))
+        w_ = h.inverted() @ aim(y_, p_, "T")
+        into = ease(max(0, min(1, t / .26))) if t < .26 else 1 - ease(max(0, min(1, (t - 1.04) / (END - .14 - 1.04))))
+        g_ = Vector(R0[0]).lerp(g_, into); w_ = aim(*R0[1:]).slerp(w_, into)
+        hold_pole(loc, hip, g_, w_, HW, prev, Vector((-.50, .02, .02)), FREE(t))
+        write(act, f, loc, hip, last); q = fk_feet(loc, hip); low_.append(min(q[0] - TOE, q[1] - ANK))
+    made["heavy"] = act; report("heavy (hook) %.2f s" % END)
+    print("HOOK foot misses %.1f cm" % (miss * 100), "lowest sole %.1f cm" % (min(low_) * 100), "carry him back %.2f m from 0.60 to 1.20 s" % (FAR * H))
 ta.animation_data.action = None
 for name, a in {**{k: v for k, v in old.items() if k not in made}, **made}.items():
     if name in old and name in made: old[name].name = name + "_old"; a.name = name
