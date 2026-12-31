@@ -107,6 +107,11 @@ const ULTS := {
 		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
+	# "horse": Lu Bu's horse comes out of the sand under him and he rides through the opponent
+	# ("mult", "down"); the hoof prints burn ("sap")
+	"lu_bu": {"n": "Red Hare", "sign": "horse", "voice": "ult",
+		"model": "res://assets/3d/fx/lu_bu_ult_horse.glb", "mult": 4.6, "sap": 1.5, "down": 1.6,
+		"glow": Color(1.0, 0.45, 0.12), "t": 4.0, "hit": 1.7},
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
 }
@@ -204,8 +209,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "horse": RedHare3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -2178,7 +2183,7 @@ func _keep_apart() -> void:
 	var need := Fighter3D.gap(hero, foe)
 	if (hero.aegis_stops(foe) or foe.aegis_stops(hero)) and not (hero.fort or foe.fort):
 		need = maxf(need, Fighter3D.BODY_BLOW)   # nobody walks into the giant shield
-	if away.length() < need and hero.alive() and foe.alive():
+	if away.length() < need and not (hero.riding or foe.riding) and hero.alive() and foe.alive():
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
 		# the extra room for a blow opens quickly but not in one jump
@@ -2997,6 +3002,9 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
+	if view == "ride":
+		dev_cam = Vector3(5.2, 1.6, -3.4)     # near, from the front
+		dev_look = Vector3(0, 1.75, -0.6)
 	if view == "face":
 		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
 	if view != "taken":
@@ -3017,6 +3025,10 @@ func demo_ult(save: bool, view := "") -> void:
 		var flee := create_tween()
 		flee.tween_interval(0.25)
 		flee.tween_property(foe.holder, "position", Vector3(-4.0, 0, -6.0), 1.5)
+	if view == "jump":
+		while not is_instance_valid(volley.get(hero)) or String(volley[hero].phase) != "charge":
+			await get_tree().process_frame
+		foe.jump(Vector3.ZERO)       # over the blow: nothing may be lost
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout
 		await _snap("ult_%d" % i, save)
@@ -3028,7 +3040,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "horse"]:
 		await _demo_stays(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
