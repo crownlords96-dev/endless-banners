@@ -77,7 +77,7 @@ func _ready() -> void:
 		elif "pastest" in args:
 			bt.demo_pas.call_deferred()
 		elif "falltest" in args:
-			bt.demo_fall.call_deferred("quick" in args)
+			bt.demo_fall.call_deferred("quick" in args, "again" in args)
 		elif "risetest" in args:
 			bt.demo_rise.call_deferred()
 		elif "crowdtest" in args:

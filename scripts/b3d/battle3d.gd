@@ -4634,16 +4634,20 @@ func _on_tnet_end(d: Dictionary) -> void:
 		say("CONNECTION LOST", 2.0)
 
 ## Dev: both fighters fall and get up again, seen from the side (Tumble3D).
-func demo_fall(quick := false) -> void:
+func demo_fall(quick := false, again := false) -> void:
 	ai_off = true
 	await get_tree().create_timer(1.0).timeout
-	hud.visible = false
+	hud.visible = quick
 	hero.holder.position = Vector3(1.4, hero.holder.position.y, 0)
 	foe.holder.position = Vector3(-1.4, foe.holder.position.y, 0)
 	hero.holder.rotation.y = 0.0
 	foe.holder.rotation.y = PI * 0.5
 	dev_cam = Vector3(5.2, 1.7, 2.6)
 	dev_look = Vector3(0, 0.75, 0.2)
+	if quick:
+		# beside the buttons: JUMP lights up when the moment is there
+		dev_cam += Vector3(0.63, 0, -1.35)
+		dev_look += Vector3(0.63, 0, -1.35)
 	for i in 3:
 		await get_tree().create_timer(0.3).timeout
 		hero.knock(1.9)
@@ -4651,9 +4655,13 @@ func demo_fall(quick := false) -> void:
 		if quick:
 			while not hero.can_roll():
 				await get_tree().process_frame
+			await get_tree().create_timer(0.16).timeout
 			print("FALL quick: %s %s" % [hero.roll_up(), foe.roll_up()])
 			await get_tree().create_timer(2.0).timeout
 			print("FALL quick: hero %s at %.2f" % [hero.state, hero.tumble.at])
+			continue
+		if not again:
+			await get_tree().create_timer(2.8).timeout
 			continue
 		await get_tree().create_timer(1.1).timeout
 		var at := foe.tumble.at

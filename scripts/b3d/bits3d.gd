@@ -238,6 +238,7 @@ static func breath(into: Node3D, at: Vector3, dir: Vector3) -> void:
 	for i in 5:
 		var m := ShaderMaterial.new()
 		m.shader = _mist
+		m.set_shader_parameter("a", 0.0)
 		var ball := SphereMesh.new()
 		ball.radius = 0.5
 		ball.height = 1.0
