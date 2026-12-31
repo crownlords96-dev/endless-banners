@@ -632,6 +632,7 @@ var fx_fall := {}   # dying fighters whose body has not reached the sand yet
 var demo_mv := 0
 var dev_look := Vector3.INF
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
+var ai_walks := false   # ...and walk him too (or his steps would freeze: two walks in one frame)
 var ai_off := false     # dev demos move the opponent themselves
 var cam: Camera3D
 var hero: Fighter3D
@@ -2096,6 +2097,8 @@ func _process(dt: float) -> void:
 		_net_foe(dt)
 	elif tnet and not _t_own(foe):
 		_tnet_puppet(foe, dt)
+	elif ai_walks:
+		pass
 	elif ai_off or (tnet and not t_go):
 		foe.walk(Vector3.ZERO, dt, 0.0)
 	else:
@@ -2813,9 +2816,10 @@ func _demo_volley() -> void:
 	print("B3D VOLLEY foe hp=%.1f" % foe.hp)
 
 ## The ones that stay: the opponent walks about, comes at him and strikes.
-func _demo_stays() -> void:
+func _demo_stays(view := "") -> void:
 	var life := foe.hp
 	var t := 0.0
+	ai_walks = true
 	while is_instance_valid(volley.get(hero)) and t < 12.0:
 		await get_tree().process_frame
 		var dt := get_process_delta_time()
@@ -2826,7 +2830,17 @@ func _demo_stays() -> void:
 		if to.length() < 1.9 and t > 3.2:
 			foe.attack("strike")
 		else:
-			foe.walk(way, dt, 2.6)
+			foe.walk(way, dt, 2.6, false)
+			foe.face_to(hero.holder.position, dt)
+		if view.begins_with("near"):
+			# close by: the opponent, or the hero's face
+			var who: Fighter3D = hero if view == "nearhero" else foe
+			var ot := (who.foe.holder.position - who.holder.position).normalized()
+			dev_cam = who.holder.position + ot * (2.6 if view == "nearhero" else 3.0) + ot.cross(Vector3.UP) * 1.6 + Vector3(0, 1.6, 0)
+			dev_look = who.holder.position + Vector3(0, 1.3 if view == "nearhero" else 0.9, 0)
+	ai_walks = false
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
 	print("B3D STAYS %.1f s, foe lost %.1f, pace %.1f, fury %.1f" % [t, life - foe.hp, foe.slow, hero.fury])
 
 func demo_ult(save: bool, view := "") -> void:
@@ -2867,7 +2881,7 @@ func demo_ult(save: bool, view := "") -> void:
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
 	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost"]:
-		await _demo_stays()
+		await _demo_stays(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
 	print("B3D ULT end hero_state=%s" % hero.state)

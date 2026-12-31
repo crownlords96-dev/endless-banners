@@ -138,6 +138,8 @@ func _slip(foe: Fighter3D, dt: float) -> void:
 	if not foe.ice or foe.state != "free":
 		run = maxf(0.0, run - dt)
 		return
+	if foe.slip != null:
+		foe.slip.fear = clampf(run / RUN, 0.0, 1.0)
 	run = run + dt if v > 1.5 else maxf(0.0, run - dt * 2.0)
 	spray -= dt
 	if v > 1.5 and spray <= 0.0:
@@ -155,6 +157,9 @@ func fell(foe: Fighter3D) -> void:
 	Sfx.play("slide")
 	Sfx.play("fall")
 	Bits3D.sparks(world, at_foe() + Vector3(0, 0.1, 0), Vector3.UP, Color(0.9, 0.97, 1.0), 18, 4.0)
+	# his feet shoot away: he goes on sliding on his back
+	if foe.skate.length() > 0.3:
+		foe.skate = foe.skate.normalized() * 3.0
 	foe.knock(LIE)
 
 func _break() -> void:

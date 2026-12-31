@@ -76,7 +76,11 @@ var aegis := 0.0               # seconds the giant shield still stands before he
 var slow := 1.0                # how fast time runs for him (Sejong's sundial): see pace()
 var fury := 1.0                # his blows are this much harder for a while (Tariq's ring of ships)
 var ice := false               # he stands on Gang Gam-chan's ice: every step carries him on...
+var was_down := false
 var skate := Vector3.ZERO      # ...this fast (metres a second)
+var gaze: Gaze3D = null        # his face follows his opponent
+var slip: Slip3D = null        # and his body fights for balance on the ice
+var soft := 0.0                # just up from the ground: he comes back into his stance softly
 var fort := false              # ...or the castle round him (Fort3D): it stops everything, from every side
 var on_aegis := Callable()     # (attacker, victim): a blow met it
 
@@ -88,6 +92,8 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	into.add_child(holder)
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
 	style = String(holder.get_meta("def", {}).get("style", "melee"))
+	gaze = Gaze3D.add(holder)
+	slip = Slip3D.add(self)
 	play("idle")
 
 func name() -> String:
@@ -117,7 +123,7 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 		return
 	cur = nm
 	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
-	anim.play(s, blend)
+	anim.play(s, maxf(blend, 0.4) if soft > 0.0 else blend)
 
 var hold := false   # online opponent: his life comes from his own phone
 
@@ -167,6 +173,7 @@ func reset(at: Vector3, face: float) -> void:
 	slow = 1.0
 	fury = 1.0
 	ice = false
+	was_down = false
 	skate = Vector3.ZERO
 	cheer = false
 	cur = ""
@@ -330,7 +337,7 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		return
 	var k := 0.45 if guard else 1.0
 	if ice:
-		skate = skate.move_toward(dir * speed * k, 4.5 * dt)     # tick() moves him
+		skate = skate.move_toward(dir * speed * k, 3.6 * dt)     # tick() moves him
 	else:
 		holder.position += dir * speed * k * slow * dt
 	if turn:
@@ -342,7 +349,8 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		# his own run if the Studio has one, otherwise the walk played faster
 		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
-		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
+		# on the ice his feet run in vain
+		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
@@ -356,6 +364,10 @@ func pace(k: float) -> void:
 	slow = k
 
 func tick(dt: float) -> void:
+	if gaze != null:
+		gaze.want = alive() and not cheer and (not downed() or down_t < DOWN_RISE) and foe != null and foe.alive()
+		if gaze.want:
+			gaze.at = foe.gaze.face() if foe.gaze != null else foe.chest() + Vector3(0, 0.4, 0)
 	dt *= slow
 	if ice or skate != Vector3.ZERO:
 		skate = skate.move_toward(Vector3.ZERO, (1.3 if ice else 12.0) * dt)
@@ -378,9 +390,12 @@ func tick(dt: float) -> void:
 		if jp > JUMP_AIR[1]:
 			var slow := 1.0 - (jp - JUMP_AIR[1]) / (1.0 - JUMP_AIR[1])
 			holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * 1.5 * slow * slow * dt
+	soft = maxf(0.0, soft - dt)
 	if busy > 0.0:
 		busy -= dt
 		if busy <= 0.0 and state != "dead":
+			soft = 0.3 if down_t > 0.0 or was_down else 0.0
+			was_down = false
 			state = "free"
 			cur = ""
 			play("idle")
@@ -585,6 +600,7 @@ func knock(sec: float) -> void:
 	state = "hurt"
 	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
 	down_t = busy
+	was_down = true
 	steady = busy + 0.8
 	cur = ""
 	var n := anim.get_animation(s).length
