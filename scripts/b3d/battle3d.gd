@@ -177,6 +177,8 @@ func _ult_cast(f: Fighter3D) -> void:
 	f.cast(float(u["t"]))
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
+	# his own ultimate sound: its big blow comes 1.37 s in, on the moment of the hit
+	_later(maxf(0.0, float(u["hit"]) - 1.37), func(): Sfx.own(f.id, "ult"))
 	if f == hero:
 		high_t = float(u["hit"]) + 1.1 if u.has("model") and String(u.get("sign", "")) != "aegis" else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
@@ -1104,10 +1106,33 @@ func _start_fight() -> void:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
 	voice_who = _voice_who()
+	_ambience()
 	_later(0.4, func(): Sfx.play("horn"))
+	for f: Fighter3D in [hero, foe]:   # both draw, a moment apart
+		if f.style != "bow" and not f.blunt() and not (boss and f == foe):
+			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
 	if net:
 		_net_begin()
+
+## The arena itself is heard under the fight: the crowd's murmur, dry wind, torches, flags.
+var amb: AudioStreamPlayer
+const AMB_DB := -17.0
+
+func _ambience() -> void:
+	if amb != null:
+		return
+	var st = load("res://assets/sfx/arena_amb.ogg")
+	if not st is AudioStreamOggVorbis:
+		return
+	st.loop = true
+	amb = AudioStreamPlayer.new()
+	amb.stream = st
+	amb.volume_db = -50.0
+	add_child(amb)
+	amb.play(randf() * st.get_length())
+	amb.stream_paused = not Data.sound_on
+	create_tween().tween_property(amb, "volume_db", AMB_DB, 1.5)
 
 ## Whose recorded lines the player's fighter says: the account's commander in a map
 ## duel, otherwise the character with this model's name.
@@ -1202,6 +1227,8 @@ func _fx_tick(dt: float) -> void:
 		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
 		bits_over = false
+	if amb != null and amb.stream_paused == Data.sound_on:
+		amb.stream_paused = not Data.sound_on
 	for f in [hero, foe]:
 		var key := "hero" if f == hero else "foe"
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
@@ -1209,6 +1236,12 @@ func _fx_tick(dt: float) -> void:
 			Bits3D.rise(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
 			if f == hero:
 				Sfx.play("power")
+		# the shield goes up; and the weapon takes light when his ultimate is near
+		if f.guard and not was.get("guard", false):
+			Sfx.play("guard_up")
+		var near: bool = f.alive() and f.rage >= Fighter3D.MAX_RAGE * Fighter3D.GLOW_FROM
+		if near and not was.get("near", true) and has_ult(f.id):
+			Sfx.play("glow")
 		if was["alive"] and not f.alive():
 			fx_fall[key] = 0.0
 		# the dust rises where the body lands and when it lands: the death move carries
@@ -1221,6 +1254,8 @@ func _fx_tick(dt: float) -> void:
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
 				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
+				if f.style != "bow" and not (boss and f == foe):
+					_later(0.16, func(): Sfx.play("clatter"))
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		# the giant's walk is heard: one heavy step every half second while he moves
@@ -1252,7 +1287,8 @@ func _fx_tick(dt: float) -> void:
 			else:
 				var b := _body_at(f)
 				Bits3D.defeat(world, Vector3(b.x, 0.0, b.z))
-		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up,
+			"guard": f.guard, "near": near}
 	if over != "":
 		if not bits_over:
 			Sfx.play("crowd")
@@ -1412,11 +1448,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else (("hit_sword" if Disc3D.throws(from) else "hit_arrow") if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		if zone == "head" or dmg >= 20.0 or not Sfx.own(from.id, "hit"):
+			Sfx.play("crit" if zone == "head" else (("hit_sword" if Disc3D.throws(from) else "hit_arrow") if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
-		elif randf() < 0.35:
+		elif randf() < 0.35 and not Sfx.own(victim.id, "hurt"):
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
@@ -1481,6 +1518,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				slow_t = HIT_STOP
 				Engine.time_scale = 0.05
 		# blood flies on, away from the blow, and leaves a stain on the sand
+		Sfx.play("blood")
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
 		if big and from.style != "bow":
@@ -1491,7 +1529,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
-			Sfx.play("crowd")
+			# the crowd roars for the player's blow and gasps at one he takes
+			Sfx.play("crowd" if victim != hero else "crowd_gasp")
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		if (big or not from.spec.is_empty()) and from.style != "bow" and (not net or victim == hero):
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
@@ -1586,6 +1625,15 @@ func jump() -> void:
 		return
 	var mv := stick_vec
 	var jd := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.2 else Vector3.ZERO
+	# pressed on the ground at the right moment: he rolls back onto his feet
+	if hero.downed():
+		if hero.roll_up():
+			_rolled(hero)
+			if net:
+				Online.send_act("roll")
+			elif tnet:
+				Online.team_act(t_me, "roll", {})
+		return
 	# pressed again in the air: the second jump with its somersault
 	if hero.state == "jump":
 		if hero.airborne():
@@ -1603,6 +1651,12 @@ func jump() -> void:
 		Online.send_act("jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
 	elif tnet:
 		Online.team_act(t_me, "jump", {"d": [snappedf(jd.x, 0.01), snappedf(jd.z, 0.01)]})
+
+## The quick way up: its sound and dust.
+func _rolled(who: Fighter3D) -> void:
+	Sfx.play("jump")
+	Bits3D.sparks(world, who.holder.global_position + Vector3(0, 0.1, 0), Vector3.UP, Color(0.9, 0.97, 1.0) if who.ice else Color(0.95, 0.8, 0.55), 10, 2.6)
+	bot_used["roll"] = int(bot_used.get("roll", 0)) + 1
 
 ## Which jump a direction gives against his opponent: ["front" | "side" | "back", where he
 ## keeps looking]. Forward he turns into the leap; to a side or backwards he keeps his
@@ -1852,6 +1906,12 @@ func _bot_moves(f: Fighter3D, id: String, st: Dictionary, t: Fighter3D, dt: floa
 		st["flip"] = false
 	st["dash"] = maxf(0.0, float(st["dash"]) - dt)
 	st["jump"] = maxf(0.0, float(st["jump"]) - dt)
+	# down: now and then he finds the moment for the quick way up
+	if f.can_roll():
+		if randf() < dt * 1.2 and f.roll_up():
+			_rolled(f)
+			return true
+		return false
 	if t == null or not t.alive():
 		return false
 	var to := t.holder.position - f.holder.position
@@ -3495,6 +3555,9 @@ func _net_act(d: Dictionary) -> void:
 			stats["e"]["potions"] = int(stats["e"]["potions"]) + 1
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, foe.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
+		"roll":
+			if foe.roll_up(true):
+				_rolled(foe)
 		"slip":
 			if is_instance_valid(volley.get(hero)) and volley[hero] is Frost3D and foe.alive():
 				volley[hero].fell(foe)
@@ -4705,6 +4768,9 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			_dash_from(f, String(f.get_meta("char", "")), d)
 		"jump2":
 			_jump2(f, String(f.get_meta("char", "")), d)
+		"roll":
+			if f.roll_up(true):
+				_rolled(f)
 		"potion":
 			Sfx.play("potion_heal")
 			Bits3D.rise(world, f.holder.global_position, Color(0.4, 1.0, 0.5), 26, 0.8)
@@ -4782,20 +4848,35 @@ func _on_tnet_end(d: Dictionary) -> void:
 		say("CONNECTION LOST", 2.0)
 
 ## Dev: both fighters fall and get up again, seen from the side (Tumble3D).
-func demo_fall() -> void:
+func demo_fall(quick := false, again := false) -> void:
 	ai_off = true
 	await get_tree().create_timer(1.0).timeout
-	hud.visible = false
+	hud.visible = quick
 	hero.holder.position = Vector3(1.4, hero.holder.position.y, 0)
 	foe.holder.position = Vector3(-1.4, foe.holder.position.y, 0)
 	hero.holder.rotation.y = 0.0
 	foe.holder.rotation.y = PI * 0.5
 	dev_cam = Vector3(5.2, 1.7, 2.6)
 	dev_look = Vector3(0, 0.75, 0.2)
+	if quick:
+		# beside the buttons: JUMP lights up when the moment is there
+		dev_cam += Vector3(0.63, 0, -1.35)
+		dev_look += Vector3(0.63, 0, -1.35)
 	for i in 3:
 		await get_tree().create_timer(0.3).timeout
 		hero.knock(1.9)
 		foe.knock(1.9)
+		if quick:
+			while not hero.can_roll():
+				await get_tree().process_frame
+			await get_tree().create_timer(0.16).timeout
+			print("FALL quick: %s %s" % [hero.roll_up(), foe.roll_up()])
+			await get_tree().create_timer(2.0).timeout
+			print("FALL quick: hero %s at %.2f" % [hero.state, hero.tumble.at])
+			continue
+		if not again:
+			await get_tree().create_timer(2.8).timeout
+			continue
 		await get_tree().create_timer(1.1).timeout
 		var at := foe.tumble.at
 		foe.knock(1.7)      # struck again on the ground

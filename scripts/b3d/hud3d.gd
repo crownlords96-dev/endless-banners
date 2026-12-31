@@ -454,6 +454,10 @@ func _draw() -> void:
 		else:
 			_label("JUMP", jb, 12)
 		draw_arc(jc, jr, 0, TAU, 48, Color(0.91, 0.78, 0.47, ja), 3.0 * s, true)
+		if host.hero.can_roll():
+			# now: the quick way up
+			draw_circle(jc, jr, Color(1.0, 0.85, 0.35, 0.28))
+			draw_arc(jc, jr + 5.0 * s, 0, TAU, 48, Color(1.0, 0.92, 0.55), 6.0 * s, true)
 	if host.can_dash() and host.over == "":
 		_draw_dash(s)
 	# the potion (map battles): the flask, how many are left, and its wait

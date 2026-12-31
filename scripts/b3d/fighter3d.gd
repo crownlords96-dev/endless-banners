@@ -33,6 +33,7 @@ const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "i
 const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.5, "walk_r": 1.5}
 
 var id := ""
+var crowned := false
 var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
@@ -82,6 +83,7 @@ var ice := false               # he stands on Gang Gam-chan's ice: every step ca
 var was_down := false
 var skate := Vector3.ZERO      # ...this fast (metres a second)
 var gaze: Gaze3D = null        # his face follows his opponent
+var rime: Rime3D = null        # the frost on him (Gang Gam-chan's ice)
 var slip: Slip3D = null        # and his body fights for balance on the ice
 var soft := 0.0                # just up from the ground: he comes back into his stance softly
 var fort := false              # ...or the castle round him (Fort3D): it stops everything, from every side
@@ -141,7 +143,8 @@ func fall() -> void:
 	busy = 0.0
 	cur = ""
 	play("death", 1.0, 0.1)
-	Sfx.play("death")
+	if not Sfx.own(id, "death"):
+		Sfx.play("death")
 
 func alive() -> bool:
 	return state != "dead"
@@ -164,6 +167,7 @@ func forward() -> Vector3:
 	return holder.global_basis.z.normalized()
 
 func reset(at: Vector3, face: float) -> void:
+	crowned = false
 	hp = max_hp
 	down_t = 0.0
 	energy = 0.0
@@ -181,6 +185,7 @@ func reset(at: Vector3, face: float) -> void:
 	skate = Vector3.ZERO
 	if tumble != null:
 		tumble.at = -1.0
+		tumble.roll = -1.0
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -214,7 +219,8 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
+		Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -394,7 +400,7 @@ func pace(k: float) -> void:
 
 func tick(dt: float) -> void:
 	if gaze != null:
-		gaze.want = alive() and not cheer and (not downed() or down_t < DOWN_RISE) and foe != null and foe.alive()
+		gaze.want = alive() and not cheer and (not downed() or down_t < rise_t()) and foe != null and foe.alive()
 		if gaze.want:
 			gaze.at = foe.gaze.face() if foe.gaze != null else foe.chest() + Vector3(0, 0.4, 0)
 	dt *= slow
@@ -535,10 +541,12 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		busy = 0.0
 		cur = ""
 		play("death", 1.0, 0.1)
-		Sfx.play("death")
+		if not Sfx.own(id, "death"):
+			Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+		if not Sfx.own(id, "block"):
+			Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
@@ -601,6 +609,9 @@ func win() -> void:
 	guard = false
 	cur = ""
 	play("victory")
+	if not crowned:      # his own victory shout, once a fight
+		crowned = true
+		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): Sfx.own(id, "win"))
 
 ## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
 func cast(sec: float) -> void:
@@ -614,7 +625,12 @@ func cast(sec: float) -> void:
 	play("victory", 1.0, 0.1)
 
 const DOWN_FALL := 0.5
-const DOWN_RISE := 1.15
+const ROLL_T := 0.5             # the quick way up
+const ROLL_FAR := 1.5           # ...and how far back it takes him
+const ROLL_FROM := 0.8          # it can be asked for from here (his back is on the ground)...
+const ROLL_TO := 1.2           # ...to here in Tumble3D.at, once in a fall
+var rolled := false              # the quick way up is behind him, the last step is left
+var roll_try := false           # he has asked already
 var tumble: Tumble3D           # his fall and how he gets up
 var down_t := 0.0               # seconds left on the ground, getting up included
 
@@ -626,7 +642,10 @@ func knock(sec: float, spin := 0.0) -> void:
 		return
 	guard = false
 	state = "hurt"
-	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
+	roll_try = false
+	rolled = false
+	tumble.roll = -1.0
+	busy = maxf(sec, DOWN_FALL + rise_t())
 	down_t = busy
 	was_down = true
 	steady = busy + 0.8
@@ -636,6 +655,27 @@ func knock(sec: float, spin := 0.0) -> void:
 		tumble.spin = spin
 	# struck while he is down: from where he is back to the ground, not from standing
 	tumble.at = maxf(0.0, tumble.at)
+
+## How long he takes to get up: a heavy one is slow, a shooter quick.
+func rise_t() -> float:
+	return float(Tumble3D.RISE_T[tumble.build]) if tumble != null else 1.15
+
+## May he still ask for the quick way up?
+func can_roll() -> bool:
+	return downed() and tumble != null and not roll_try and tumble.roll < 0.0 \
+		and tumble.at >= ROLL_FROM and tumble.at <= ROLL_TO
+
+## JUMP while he is down: at the right moment he rolls back onto his feet. One try in a fall.
+func roll_up(sure := false) -> bool:
+	if not downed() or tumble == null or tumble.roll >= 0.0:
+		return false
+	var ok := sure or can_roll()
+	roll_try = true
+	if not ok:
+		return false
+	tumble.roll = 0.0
+	skate = Vector3.ZERO
+	return true
 
 func downed() -> bool:
 	return down_t > 0.0 and state == "hurt"
@@ -650,8 +690,24 @@ func _down_tick(dt: float) -> void:
 		return
 	if down_t <= 0.0:
 		tumble.at = -1.0
-	elif down_t <= DOWN_RISE:
-		tumble.at = 2.0 - down_t / DOWN_RISE
+		tumble.roll = -1.0
+	elif tumble.roll >= 0.0:
+		var was := tumble.roll
+		tumble.roll = minf(1.0, was + dt / ROLL_T)
+		holder.position -= forward() * ROLL_FAR * (smoothstep(0.0, 1.0, tumble.roll) - smoothstep(0.0, 1.0, was))
+		down_t = 1.0
+		busy = 1.0 + dt     # tick() takes this frame off again
+		if tumble.roll >= 1.0:
+			# on his feet: the last bit of the usual way up
+			tumble.roll = -1.0
+			tumble.at = 1.86
+			down_t = 0.16
+			busy = 0.16
+			rolled = true
+	elif rolled:
+		tumble.at = 2.0 - down_t / 0.16 * 0.14
+	elif down_t <= rise_t():
+		tumble.at = 2.0 - down_t / rise_t()
 	else:
 		tumble.at = move_toward(tumble.at, 1.0, dt / DOWN_FALL)
 
