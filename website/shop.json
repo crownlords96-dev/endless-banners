@@ -1,5 +1,5 @@
 {
-  "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS). checkout: the game server that starts an Xsolla payment (server/shop.js).",
+  "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS); offers = daily chests and supplies (scripts/offers.gd). checkout: the game server that starts an Xsolla payment (server/shop.js).",
   "checkout": "https://crown96-arena.onrender.com",
   "featured": {
     "spend_usd": 49.99,
@@ -8,6 +8,16 @@
     "img": "img/shop/gems_5.png"
   },
   "web_extra": 10,
+  "offers": [
+    {"pid": "daily_1", "tab": "daily", "gems": 120, "usd": 0.99, "days": 1, "img": "img/shop/chest_1.png", "c": "#8a5a2a", "en": "Soldier's Chest", "ar": "صندوق الجندي", "in_en": ["10 Stone, 10 Wood, 5 Iron", "1 Silver Key"], "in_ar": ["10 حجر و10 خشب و5 حديد", "مفتاح فضي واحد"]},
+    {"pid": "daily_2", "tab": "daily", "gems": 240, "usd": 1.99, "days": 1, "img": "img/shop/chest_2.png", "c": "#2a5fb0", "en": "Commander's Chest", "ar": "صندوق القائد", "in_en": ["2 XP Books", "1 Gold Key"], "in_ar": ["كتابا خبرة", "مفتاح ذهبي واحد"]},
+    {"pid": "daily_3", "tab": "daily", "gems": 360, "usd": 2.99, "days": 1, "img": "img/shop/chest_3.png", "c": "#c88a1c", "en": "King's Chest", "ar": "صندوق الملك", "in_en": ["5 Star Shards for your main commander", "1 Legendary Key"], "in_ar": ["5 شظايا نجوم لقائدك الأساسي", "مفتاح أسطوري واحد"]},
+    {"pid": "daily_all", "tab": "daily", "gems": 720, "usd": 3.99, "days": 1, "img": "img/shop/chest_all.png", "c": "#a02632", "en": "All three chests", "ar": "الصناديق الثلاثة معًا", "in_en": ["Everything in today's three chests"], "in_ar": ["كل ما في صناديق اليوم الثلاثة"], "old": 5.97},
+    {"pid": "sup_gems", "tab": "supply", "gems": 1200, "usd": 9.99, "days": 30, "img": "img/shop/sup_gems.png", "c": "#a02632", "en": "30-Day Gem Supply", "ar": "إمداد الجواهر 30 يومًا", "in_en": ["Every day: 100 gems"], "in_ar": ["كل يوم: 100 جوهرة"]},
+    {"pid": "sup_shards", "tab": "supply", "gems": 1800, "usd": 14.99, "days": 30, "img": "img/shop/sup_shards.png", "c": "#6a3ab0", "en": "30-Day Shard Supply", "ar": "إمداد الشظايا 30 يومًا", "in_en": ["Every day: 3 Star Shards for your main commander"], "in_ar": ["كل يوم: 3 شظايا نجوم لقائدك الأساسي"]},
+    {"pid": "sup_books", "tab": "supply", "gems": 550, "usd": 4.99, "days": 7, "img": "img/shop/sup_books.png", "c": "#2a5fb0", "en": "7-Day XP Book Supply", "ar": "إمداد كتب الخبرة 7 أيام", "in_en": ["Every day: 1 XP Book and 2 Small XP Books"], "in_ar": ["كل يوم: كتاب خبرة وكتابا خبرة صغيران"]},
+    {"pid": "sup_mats", "tab": "supply", "gems": 550, "usd": 4.99, "days": 7, "img": "img/shop/sup_mats.png", "c": "#b0601c", "en": "7-Day Repair Supply", "ar": "إمداد مواد الإصلاح 7 أيام", "in_en": ["Every day: 8 Stone, 8 Wood, 5 Iron, 1 Silver"], "in_ar": ["كل يوم: 8 حجر و8 خشب و5 حديد و1 فضة"]}
+  ],
   "items": [
     {"pid": "gems_6", "gems": 14000, "usd": 99.99, "bonus": 40, "img": "img/shop/gems_6.png", "c": "#7a2ac8", "en": "Crown Hoard", "ar": "كنز التاج"},
     {"pid": "gems_5", "gems": 6500, "usd": 49.99, "bonus": 30, "img": "img/shop/gems_5.png", "c": "#c8372d", "en": "Royal Chest of Gems", "ar": "صندوق الجواهر الملكي", "best": true},
