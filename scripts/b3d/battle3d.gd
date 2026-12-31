@@ -178,6 +178,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	f.cast(float(u["t"]))
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
+	Polish3D.flare(world)
 	# his own ultimate sound: its big blow comes 1.37 s in, on the moment of the hit
 	_later(maxf(0.0, float(u["hit"]) - 1.37), func(): Sfx.own(f.id, "ult"))
 	if f == hero:
@@ -733,6 +734,7 @@ func _build_arena() -> void:
 	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	Polish3D.sun(sun)
 	world.add_child(sun)
 	# sand floor
 	var floor_m := MeshInstance3D.new()
@@ -886,6 +888,8 @@ func _build_wall_ring() -> void:
 		piece.rotation.y = atan2(-inw.z, inw.x)
 		piece.position = at - Vector3(0, b.position.y * piece.scale.y, 0)
 		world.add_child(piece)
+		Polish3D.stone(piece)
+		Polish3D.cloth(piece)
 	var top := WALL_H
 	# the seats with the crowd: a second ring behind the wall, starting at its top
 	if ResourceLoader.exists(STANDS_GLB):
@@ -910,6 +914,7 @@ func _build_wall_ring() -> void:
 				piece.rotation.y = atan2(at.x, at.z) + (PI if STANDS_FACE > 0.0 else 0.0)
 				piece.position = at + Vector3(0, WALL_H * 0.82 - sb.position.y * ks, 0)
 				world.add_child(piece)
+				Polish3D.stone(piece, 5.0, 0.6)
 				stand_xf.append(piece.transform)
 			top = WALL_H * 0.82 + sb.size.y * ks
 			# the crowd: every spectator sits on a real step of a seats block (read
@@ -931,7 +936,10 @@ func _build_wall_ring() -> void:
 		_prop(TORCH_GLB, a, ARENA_R - 0.55, 1.9, 0.0)
 		if ResourceLoader.exists(TORCH_GLB):
 			Bits3D.torch(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)))
+			Polish3D.halo(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)), i)
 	Bits3D.air(world, WALK_R)
+	Polish3D.drift(world, WALK_R)
+	Polish3D.shimmer(world, ARENA_R - 0.35)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4
 		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
@@ -1037,6 +1045,9 @@ func _prop(path: String, a: float, rad: float, tall: float, y: float) -> void:
 	piece.rotation.y = atan2(-inw.z, inw.x)
 	piece.position = at + Vector3(0, y - b.position.y * k, 0)
 	world.add_child(piece)
+	if path == TOWER_GLB:
+		Polish3D.stone(piece)
+		Polish3D.cloth(piece)
 
 func _bounds(n: Node) -> AABB:
 	var out := AABB()
@@ -1100,6 +1111,8 @@ func _start_fight() -> void:
 	foe.on_shoot = _shoot
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
+	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -1285,6 +1298,12 @@ func _fx_tick(dt: float) -> void:
 			feet_side[key] = -float(feet_side.get(key, 1.0))
 			var fw: Vector3 = f.forward()
 			Bits3D.footprint(world, f.holder.global_position + fw.cross(Vector3.UP) * 0.17 * float(feet_side[key]), fw)
+		# a walk leaves prints too, fainter and further apart in time, with no dust
+		elif sp > SPEED * 0.35 and f.can_act() and not f.airborne() and st > 0.36 and not Polish3D.off():
+			st = 0.0
+			feet_side[key] = -float(feet_side.get(key, 1.0))
+			var fw2: Vector3 = f.forward()
+			Bits3D.footprint(world, f.holder.global_position + fw2.cross(Vector3.UP) * 0.17 * float(feet_side[key]), fw2, 0.85)
 		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
 		var up: bool = f.airborne()
 		if sea != null and up != bool(was.get("air", false)):
@@ -1294,6 +1313,11 @@ func _fx_tick(dt: float) -> void:
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
+			# both feet stamp their print where he comes down
+			if not Polish3D.off():
+				var fw3: Vector3 = f.forward()
+				for sd in [-1.0, 1.0]:
+					Bits3D.footprint(world, f.holder.global_position + fw3.cross(Vector3.UP) * 0.2 * sd, fw3, 1.25)
 			Bits3D.dirt(world, f.holder.global_position, 8, 0.7)
 			Fx3D.play(world, "shock_ring", f.holder.global_position + Vector3(0, 0.05, 0), f.forward(), "", 0.0, 0.6)
 			Sfx.play("drop")
@@ -1434,7 +1458,12 @@ func _blade_tick() -> void:
 		var m = _blade_mid(f)
 		if m == null:
 			continue
-		var was: Array = blade_trk.get(f, [m, m])
+		# the first sighting has to be kept too: without it there is never a "last
+		# frame" to compare with, nothing is ever stored and every blow reads as "down"
+		if not blade_trk.has(f):
+			blade_trk[f] = [m, m]
+			continue
+		var was: Array = blade_trk[f]
 		if (m as Vector3).distance_to(was[1]) > 0.004:
 			blade_trk[f] = [was[1], m]
 
@@ -2620,6 +2649,40 @@ func demo_run(save: bool) -> void:
 	p0 = hero.holder.position
 	await get_tree().create_timer(0.5).timeout
 	print("B3D RUN after touch locked=", run_lock, " moved=", snappedf(hero.holder.position.distance_to(p0), 0.01))
+	get_tree().quit()
+
+## dev: -- --battle3d hero=saladin polishtest [polishoff] : he walks, runs and jumps
+## past a torch and along the wall, to see the prints, his shade, his rim and the stone.
+func demo_polish() -> void:
+	await get_tree().create_timer(0.6).timeout
+	hud.visible = false
+	foe.holder.position = Vector3(7.5, 0, 1.5)
+	foe.holder.rotation.y = -PI * 0.5
+	ai_cd = 99.0
+	hero.holder.position = Vector3(-4.0, 0, 3.0)
+	hero.holder.rotation.y = PI * 0.5
+	var t := 0.0
+	while t < 5.0:
+		var dt := get_process_delta_time()
+		if t < 2.4:
+			hero.walk(Vector3(1, 0, 0), dt, SPEED * (0.6 if t < 1.5 else 1.75), true, t >= 1.5)
+		elif t < 2.4 + dt * 1.5:
+			hero.jump(Vector3(1, 0, 0))
+		# the camera walks beside him, low enough to see the sand at his feet
+		dev_cam = hero.holder.position + Vector3(-1.6, 1.5, 3.4)
+		dev_look = hero.holder.position + Vector3(-0.9, 0.55, 0)
+		t += dt
+		await get_tree().process_frame
+	# his shadow on the sand from close by, standing and then striking
+	dev_cam = hero.holder.position + Vector3(1.9, 1.3, 2.6)
+	dev_look = hero.holder.position + Vector3(0.9, 0.35, -0.5)
+	await get_tree().create_timer(1.2).timeout
+	hero.attack("strike")
+	await get_tree().create_timer(1.4).timeout
+	# the wall, a gate tower and a torch from close by
+	dev_cam = Vector3(-3.0, 2.4, -6.5)
+	dev_look = Vector3(-6.5, 2.2, -13.5)
+	await get_tree().create_timer(2.0).timeout
 	get_tree().quit()
 
 ## dev: -- --battle3d hero=saladin hittest : every blow from several distances and facings.
@@ -4151,6 +4214,7 @@ func _team_add(id: String, at: Vector3, face: float) -> Fighter3D:
 	f.on_skill = _on_skill
 	f.on_dodge = _on_dodge
 	SwordTrail3D.setup(f)
+	Polish3D.rim(f.holder, f.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	f.set_meta("at", at)
 	f.set_meta("face", face)
 	bot[f] = {"cd": randf_range(0.8, 1.8), "guard": 0.0, "side": 1.0 if randf() < 0.5 else -1.0}

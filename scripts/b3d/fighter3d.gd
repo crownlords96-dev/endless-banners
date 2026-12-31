@@ -98,6 +98,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	slip = Slip3D.add(self)
 	tumble = Tumble3D.add(holder)
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
