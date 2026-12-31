@@ -2259,7 +2259,9 @@ func _process(dt: float) -> void:
 		hero.walk(_net_auto(dt), dt, SPEED, true, false)
 	elif hero.alive():
 		# stick up = away from the camera
-		hero.walk(Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO, dt, RUN_SPEED if running else SPEED, true, running)
+		var way := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, yaw) if mv.length() > 0.05 else Vector3.ZERO
+		var look := _step_look(mv) if not running else Vector3.ZERO
+		hero.walk(way, dt, RUN_SPEED if running else (SPEED * STEP_SLOW if look != Vector3.ZERO else SPEED), true, running, look)
 	# an archer aims with the camera: while he draws he faces where it looks
 	if over != "" or not hero.alive():
 		aiming = false
@@ -2493,6 +2495,20 @@ func _place_cam(k: float) -> void:
 	if dev_cam != Vector3.ZERO:
 		cam.position = dev_cam
 		cam.look_at(dev_look if dev_look != Vector3.INF else (hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
+
+## Stick pulled back or aside, (Steps3D makes the steps): he keeps facing his
+## enemy (or where the camera looks, when the enemy is far or behind) and steps back or aside.
+const STEP_SLOW := 0.75
+func _step_look(mv: Vector2) -> Vector3:
+	if mv.length() < 0.05 or mv.y < -0.5 * mv.length() or over != "" or not hero.side_steps():
+		return Vector3.ZERO
+	var f := Vector3(-sin(yaw), 0, -cos(yaw))
+	if hero.style != "bow" and foe != null and foe.alive():
+		var d := foe.holder.position - hero.holder.position
+		d.y = 0.0
+		if d.length() < 9.0 and d.length() > 0.3 and d.normalized().dot(f) > 0.4:
+			return d.normalized()
+	return f
 
 func _lock_cam(dt: float) -> void:
 	look_idle = 0.0 if look_id != -99 else look_idle + dt
@@ -3661,6 +3677,36 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: `steps`: the stick pulled back, left, right and pushed ahead, from behind him, from the
+## side and from the front: he must keep facing the enemy.
+func demo_steps() -> void:
+	ai_off = true
+	await get_tree().create_timer(0.6).timeout
+	hud.visible = false
+	hero.holder.rotation = Vector3(0, PI, 0)
+	for view in 3:
+		hero.holder.position = Vector3(0, 0, 2.0)
+		foe.holder.position = Vector3(0, 0, -2.0)
+		yaw_t = 0.0
+		for go in [[Vector2(0, 1), 1.3], [Vector2(-1, 0), 1.5], [Vector2(1, 0), 1.5], [Vector2(0, -1), 0.7], [Vector2.ZERO, 0.4]]:
+			var t := 0.0
+			var turned := 0.0
+			var seen := {}
+			while t < float(go[1]):
+				stick_vec = go[0]
+				if view == 1:
+					dev_cam = hero.holder.position + Vector3(4.2, 1.7, -1.6)
+					dev_look = hero.holder.position + Vector3(0, 1.0, -0.4)
+				if view == 2:            # from the front, past the enemy
+					dev_cam = Vector3(1.6, 1.5, -2.3)
+					dev_look = hero.holder.position * Vector3(0.6, 0, 1) + Vector3(0, 0.95, 0)
+				await get_tree().process_frame
+				t += get_process_delta_time()
+				seen[hero.cur] = true
+				turned = maxf(turned, rad_to_deg(hero.forward().angle_to((foe.holder.position - hero.holder.position).normalized())))
+			print("STEPS stick %s: plays %s, turned away from the enemy at most %.0f degrees" % [go[0], seen.keys(), turned])
 	get_tree().quit()
 
 ## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to
