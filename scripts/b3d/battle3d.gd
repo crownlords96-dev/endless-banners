@@ -101,9 +101,10 @@ const ULTS := {
 		"model": "res://assets/3d/fx/sejong_ult_dial.jpg", "mult": 3.4, "down": 1.5, "t": 1.0, "hit": 0.8},
 	# "frost": the arena freezes, only the opponent slides and falls, then it breaks under him ("mult", "down")
 	"gang_gamchan": {"n": "Frozen River", "sign": "frost", "voice": "ult", "mult": 3.0, "down": 1.4, "t": 1.0, "hit": 0.8},
-	# "ships": a closing ring of burning ships ("sap" at its fire, his blows times "fury"), a last wave ("mult")
+	# "ships": the sea floods in and a huge ship rams him ("mult"), strands and burns ("sap" at her
+	# fire, his blows times "fury"), then blows up ("blast")
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
-		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "sap": 2.5, "fury": 1.2, "down": 1.4,
+		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
