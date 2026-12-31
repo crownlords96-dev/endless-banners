@@ -11,7 +11,7 @@
 # one=1: the blows are struck with the right hand alone (the war scythe soldier uses this).
 # Prints the "attach" numbers for char3d.gd and, for each clip, (mean, most) of how far the hands are
 # from the pole, how much the wrists bend and how deep the pole goes into him.
-# Also makes walk_back, walk_l and walk_r: he steps back or aside and keeps facing his enemy.
+# Also makes walk_back, walk_l and walk_r: he goes back or aside and keeps facing his enemy.
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Vector, Quaternion, Matrix
@@ -380,7 +380,7 @@ for cname, (G_, *W_) in CARRY.items():
         hip = rest_t[hips.name] @ (l * tw.to_scale().x)
         hold_pole(loc, hip, Vector(G_), aim(*W_), HW, prev); write(act, f, loc, hip, last)
     made[cname] = act; report(cname)
-# --- stepping back and to the sides, made here: he keeps facing his enemy, the feet step under him
+# --- stepping back, made here: he keeps facing his enemy, the feet step under him
 # (a planted foot slides at one speed, the other is lifted past it), the rest is his stance
 class Leg:
     def __init__(s, side):
@@ -401,7 +401,7 @@ class Leg:
         loc[s.h] = (qf @ rest_t[s.f].inverted() @ rest_t[s.h]).inverted() @ qh; loc[s.t] = Quaternion()
         return (ankle - ank).length
 STEP = {   # way he goes, half a step, seconds for both feet, feet apart, toes out (left, right), lift
-    "walk_back": (Vector((0, 1, 0)), .30, .8, .15, (.35, .25), .075), "walk_l": (Vector((1, 0, 0)), .23, .7, .27, (.5, .2), .06), "walk_r": (Vector((-1, 0, 0)), .23, .7, .27, (.5, .2), .06)}
+    "walk_back": (Vector((0, 1, 0)), .30, .8, .15, (.35, .25), .075)}
 DUTY = .56
 SOLE = max(ANK, TOE + max(headw[tb[k + "Foot"].name].z - headw[tb[k + "ToeBase"].name].z for k in ("Left", "Right")))     # an ankle over a flat foot
 for cname, (way, A_, T_, wide, out_, lift) in STEP.items():
@@ -423,6 +423,39 @@ for cname, (way, A_, T_, wide, out_, lift) in STEP.items():
         write(act, f, loc, hip, last); t = fk_feet(loc, hip); low_.append(min(t[0] - TOE, t[1] - ANK))
     made[cname] = act; report(cname)
     print("STEP", cname, "ground speed %.2f m/s" % (2 * A_ / (DUTY * T_) * H), "foot misses %.1f cm" % (off_ * 100), "lowest sole %.1f cm" % (min(low_) * 100))
+# --- to the sides: his own forward walk turned to where he goes. The feet walk that way (one passes ahead of the
+# other), the toes and the hips turn only part of the way, the back untwists and the chest stays on his enemy
+SIDE = {"walk_l": 1, "walk_r": -1}; GO, TOES, HIPS, STRIDE = math.radians(90), math.radians(58), math.radians(46), .92
+a = old["walk"]; ta.animation_data.action = a
+if a.slots: ta.animation_data.action_slot = a.slots[0]
+f0, f1 = (int(round(x)) for x in a.frame_range); W = []
+for f in range(f0, f1 + 1):
+    sc.frame_set(f); W.append({k: ((tw @ ta.pose.bones[tb[k].name].matrix).to_quaternion(), tw @ ta.pose.bones[tb[k].name].head) for k in ("Hips", "LeftFoot", "RightFoot")})
+ta.animation_data.action = None
+hz = sum(w["Hips"][1].z for w in W) / len(W); hx = sum(w["Hips"][1].x for w in W) / len(W)
+sp_ = sorted(abs(W[f + 1][k][1].y - W[f][k][1].y) for k in ("LeftFoot", "RightFoot") for f in range(len(W) - 1) if W[f + 1][k][1].z < ANK + .03 and W[f][k][1].z < ANK + .03 and W[f + 1][k][1].y > W[f][k][1].y)
+pace = sp_[len(sp_) // 2] * FPS * STRIDE * H
+base_, _ = at_frame("stance", 40); t0 = fk_feet(base_, Vector()); W0, P0 = t0[2], t0[3]
+for cname, sg in SIDE.items():
+    act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}; prev = {}; miss = 0; low_ = []
+    for f, w in enumerate(W):
+        loc = {n: q.copy() for n, q in base_.items()}; hq, hp = w["Hips"]; sway = heading({hips.name: hq}, hips.name)
+        want = {"Hips": Zq(sg * HIPS) @ hq, "Spine": Zq(sg * HIPS * .62 + sway * .3) @ W0[tb["Spine"].name], "Spine1": Zq(sg * HIPS * .28 - sway * .2) @ W0[tb["Spine1"].name], "Spine2": Zq(-sway * .5) @ W0[tb["Spine2"].name]}
+        up_, ur_ = trot, trot
+        for k in ("Hips", "Spine", "Spine1", "Spine2"):
+            n = tb[k].name; loc[n] = (up_ @ ur_.inverted() @ rest_t[n]).inverted() @ want[k]; up_, ur_ = want[k], rest_t[n]
+        at0 = tw @ hips.head_local; hip = Zq(sg * GO) @ Vector((hp.x - hx, 0, 0)) * .7 + Vector((0, 0, hz + (hp.z - hz) * .7 - .045 - at0.z))
+        _, _, world, pos = fk_feet(loc, hip)
+        for side in ("Left", "Right"):
+            L = Leg(side); fq, fp = w[side + "Foot"]; d = Vector((fp.x - hx, fp.y * STRIDE, 0)); an = Vector((at0.x, at0.y, 0)) + Zq(sg * GO) @ d + UP * fp.z
+            miss = max(miss, L.put(loc, world, pos[L.a], an, sg * TOES * L.out, 0))
+            qf = world[plain_parent[L.a]] @ rest_t[plain_parent[L.a]].inverted() @ rest_t[L.a] @ loc[L.a]
+            qf = qf @ rest_t[L.a].inverted() @ rest_t[L.f] @ loc[L.f]; loc[L.h] = (qf @ rest_t[L.f].inverted() @ rest_t[L.h]).inverted() @ (Zq(sg * TOES) @ fq)
+        t = fk_feet(loc, hip); low_.append(min(t[0] - TOE, t[1] - ANK))
+        if not DISC: hold_pole(loc, hip, Vector(R0[0]), aim(*R0[1:]), HW, prev)
+        write(act, f, loc, hip, last)
+    made[cname] = act; report(cname)
+    print("STEP", cname, "ground speed %.2f m/s" % pace, "foot misses %.1f cm" % (miss * 100), "lowest sole %.1f cm" % (min(low_) * 100))
 ta.animation_data.action = None
 for name, a in {**{k: v for k, v in old.items() if k not in made}, **made}.items():
     if name in old and name in made: old[name].name = name + "_old"; a.name = name

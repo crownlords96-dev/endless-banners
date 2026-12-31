@@ -3708,8 +3708,8 @@ func demo_disc() -> void:
 		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
-## Dev: `steps`: the stick pulled back, left, right and pushed ahead, from behind him and then
-## from the side: he must keep facing the enemy. `steps grip`: his blows close by, at half speed.
+## Dev: `steps`: the stick pulled back, left, right and pushed ahead, from behind him, from the
+## side and from the front: he must keep facing the enemy. `steps grip`: his blows close by, at half speed.
 func demo_steps(grip: bool) -> void:
 	ai_off = true
 	await get_tree().create_timer(0.6).timeout
@@ -3731,7 +3731,7 @@ func demo_steps(grip: bool) -> void:
 			Engine.time_scale = 1.0
 		get_tree().quit()
 		return
-	for view in 2:
+	for view in 3:
 		hero.holder.position = Vector3(0, 0, 2.0)
 		foe.holder.position = Vector3(0, 0, -2.0)
 		yaw_t = 0.0
@@ -3744,6 +3744,9 @@ func demo_steps(grip: bool) -> void:
 				if view == 1:
 					dev_cam = hero.holder.position + Vector3(4.2, 1.7, -1.6)
 					dev_look = hero.holder.position + Vector3(0, 1.0, -0.4)
+				if view == 2:            # from the front, past the enemy
+					dev_cam = Vector3(1.6, 1.5, -2.3)
+					dev_look = hero.holder.position * Vector3(0.6, 0, 1) + Vector3(0, 0.95, 0)
 				await get_tree().process_frame
 				t += get_process_delta_time()
 				seen[hero.cur] = true

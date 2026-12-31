@@ -30,7 +30,7 @@ const HEAVY_SHOT := 1.7
 const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy",
 	"walk_back": "walk", "walk_l": "walk", "walk_r": "walk"}
 ## Metres a second his feet cover in the steps back and aside (tools/b3d_pole.py prints them).
-const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.5, "walk_r": 1.5}
+const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.64, "walk_r": 1.64}
 
 var id := ""
 var crowned := false
