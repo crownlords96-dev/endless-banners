@@ -185,7 +185,8 @@ func _under(p: Vector3) -> bool:
 
 ## It wells up while the bow comes and runs off after the last arrow; he is slow in it.
 func _river(dt: float) -> void:
-	var on := phase in ["come", "aim", "lock", "loose"]
+	# it stays a moment longer, so that the giant one is seen to strike water
+	var on := phase in ["come", "aim", "lock", "loose", "leave"] or phase == "done" and clock < 0.8
 	if on:
 		tide = minf(1.0, tide + dt / show_t)
 	elif tide > 0.0:
@@ -274,7 +275,7 @@ func _process(dt: float) -> void:
 				bow.visible = false
 				_go("done")
 		"done":
-			if stuck.is_empty():
+			if stuck.is_empty() and tide <= 0.0:
 				queue_free()
 	mark.global_position = pt + Vector3(0, 0.05 + (Water3D.LEVEL if _under(pt) else 0.0), 0)
 	mark.scale = mark.scale.lerp(Vector3.ONE * (BIG_HIT / HIT if last else 1.0), minf(1.0, dt * 8.0))
