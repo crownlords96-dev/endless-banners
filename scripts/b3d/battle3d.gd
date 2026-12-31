@@ -2011,7 +2011,12 @@ func _disc(a: Dictionary, dt: float) -> bool:
 			a["back"] = true
 	else:
 		var victim: Fighter3D = foe if who == hero else hero
-		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() else ""
+		# a disc is as wide as it looks: its middle, then its two edges
+		var zone := ""
+		var wide: Vector3 = (a["vel"] as Vector3).cross(Vector3.UP).normalized() * Disc3D.HALF
+		for o in [Vector3.ZERO, wide, -wide]:
+			if zone == "" and victim.alive():
+				zone = Char3D.zone_hit(victim.holder, p0 + o, p1 + o)
 		if zone != "":
 			var ad := float(a["dmg"])
 			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), who, zone)

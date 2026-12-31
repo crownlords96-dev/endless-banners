@@ -9,6 +9,7 @@ const SPEED := 27.0          # out
 const BACK := [13.0, 36.0]   # back: as fast as it must to be there for his catch, within this
 const AIR := 0.72            # seconds from the throw to his catching move (tools/b3d_pole.py, disc=1)
 const FAR := 22.0            # it turns round here if it met nothing
+const HALF := 0.25           # half its cutting width
 const SPIN := 26.0           # radians a second
 
 static func throws(f: Fighter3D) -> bool:
