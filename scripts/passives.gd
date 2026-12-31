@@ -53,6 +53,7 @@ const PAS := {
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
 	"foe_gang_gamchan": [["The River Released", "every3"], ["Seventy Winters", "regen"], ["Storm at Their Back", "foe_slow"]],
 	"foe_sejong": [["Six Forts of the North", "vs_guard"], ["Hall of Worthies", "dr"], ["Rain Gauge", "en_hit"]],
+	"foe_lu_bu": [["Matchless Halberd", "low_hp_dmg"], ["Tiger of the Gate", "thorns"], ["One Arrow Peace", "foe_slow"]],
 	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
