@@ -70,6 +70,10 @@ var spray := 0.0
 var rest := Vector3.ZERO     # where she strands
 
 
+## The other ultimates (Chains3D and later ones) ask here for their materials.
+static func _mat(name: String, code: String) -> ShaderMaterial:
+	return Blaze3D.mat(name, code)
+
 static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Ships3D:
 	var s := Ships3D.new()
 	s.tint = FIRE
