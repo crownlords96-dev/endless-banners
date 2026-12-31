@@ -82,6 +82,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
 	style = String(holder.get_meta("def", {}).get("style", "melee"))
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
