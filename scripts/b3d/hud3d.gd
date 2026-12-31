@@ -414,7 +414,8 @@ func _draw() -> void:
 		var is_move: bool = it[0] == SKILL or it[0] == MOVE2
 		var mv: Dictionary = host.move(0 if it[0] == SKILL else 1) if is_move else {}
 		var cost: float = float(mv.get("cost", Fighter3D.SKILL_COST))
-		var ready: bool = not is_move or host.hero.energy >= cost
+		# (a thrower's skill also waits for his second disc)
+		var ready: bool = not is_move or (host.hero.energy >= cost and (host.hero.lone <= 0.0 or not mv.is_empty()))
 		if is_move and mv.get("icon") is Texture2D:
 			# the move's own picture in a round frame; a blue rim grows until it can be used
 			var mc := b.get_center()

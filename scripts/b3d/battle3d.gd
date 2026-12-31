@@ -1132,6 +1132,8 @@ func _start_fight() -> void:
 			_tnet_begin()
 	if moves.is_empty() and not linked:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
+	if Disc3D.two(hero):
+		moves = []      # his skill button is his own: the disc that stays in the enemy
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
 	voice_who = _voice_who()
 	_ambience()
@@ -2098,6 +2100,8 @@ func _ai_bow(dt: float, to: Vector3, dist: float) -> void:
 	if ai_cd <= 0.0:
 		ai_cd = randf_range(1.3, 2.4)
 		if randf() < 0.85:
+			if Disc3D.throws(foe) and foe.lone <= 0.0 and foe.energy >= Fighter3D.SKILL_COST and randf() < 0.6 and foe.attack("skill1"):
+				return
 			foe.attack("heavy" if randf() < 0.2 else "strike")
 		else:
 			ai_side = -ai_side
@@ -2123,6 +2127,8 @@ var range: Range3D
 func aim_point() -> Vector3:
 	if dev_cam != Vector3.ZERO and dev_aim != Vector3.ZERO:
 		return dev_aim
+	if dev_auto:
+		return foe.chest() + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * 0.4
 	var a := cam.global_position
 	var b := a - cam.global_basis.z * 60.0
 	if range_on and range != null:
@@ -2147,17 +2153,18 @@ func _shoot(who: Fighter3D, heavy: bool) -> void:
 	else:
 		# the opponent aims at the chest and is never perfect
 		target = hero.chest() + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * 0.55
-	_loose(who, target, heavy)
+	# a thrower's own skill: the disc stays in the enemy
+	_loose(who, target, heavy, 0.0, 0.0, Disc3D.throws(who) and who.move_now == "skill1" and who.lone <= 0.0)
 
 ## One arrow on its way. dmg > 0: a move's arrow, it hurts that much wherever it lands;
 ## side turns it a little (radians), for a fan of arrows.
-func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.0) -> void:
+func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.0, stays := false) -> void:
 	if net and who == foe and not net_arrow:
 		return
 	if net and who == hero:
-		Online.send_act("arrow", {"to": [snappedf(target.x, 0.01), snappedf(target.y, 0.01), snappedf(target.z, 0.01)], "h": heavy, "dmg": dmg, "side": side})
+		Online.send_act("arrow", {"to": [snappedf(target.x, 0.01), snappedf(target.y, 0.01), snappedf(target.z, 0.01)], "h": heavy, "dmg": dmg, "side": side, "st": stays})
 	if Disc3D.throws(who):
-		_throw(who, target, heavy, dmg, side)
+		_throw(who, target, heavy, dmg, side, stays)
 		return
 	var from := who.muzzle()
 	var dir := (target - from).normalized().rotated(Vector3.UP, side)
@@ -2172,15 +2179,16 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	Sfx.play("bow")
 
 ## A thrower's disc on its way (Disc3D). One of a fan (side) is only for show on its way back.
-func _throw(who: Fighter3D, target: Vector3, heavy: bool, dmg: float, side: float) -> void:
-	var from := Disc3D.hand(who)
-	var node := Disc3D.make(who, heavy)
+func _throw(who: Fighter3D, target: Vector3, heavy: bool, dmg: float, side: float, stays := false) -> void:
+	var slot := Disc3D.slot_of(who)
+	var from := Disc3D.hand(who, slot)
+	var node := Disc3D.make(who, heavy or stays, slot)
 	world.add_child(node)
 	node.global_position = from
-	Bits3D.arrow_trail(node, heavy)
+	Bits3D.arrow_trail(node, heavy or stays)
 	arrows.append({"node": node, "pos": from, "vel": (target - from).normalized().rotated(Vector3.UP, side) * Disc3D.SPEED,
-		"from": who, "heavy": heavy, "life": 5.0, "dmg": dmg, "disc": true, "age": 0.0})
-	Disc3D.in_hand(who, false)
+		"from": who, "heavy": heavy, "life": 5.0, "dmg": dmg, "disc": true, "age": 0.0, "slot": slot, "stays": stays})
+	Disc3D.in_hand(who, false, slot)
 	Sfx.play("whirl_spear")
 
 ## One frame of a disc's flight. False when it is over.
@@ -2192,7 +2200,7 @@ func _disc(a: Dictionary, dt: float) -> bool:
 	if a.has("back"):
 		if Disc3D.home(a, dt):
 			node.queue_free()
-			Disc3D.in_hand(who, true)
+			Disc3D.in_hand(who, true, a["slot"])
 			Sfx.play("plate_click")
 			return false
 		node.global_position = a["pos"]
@@ -2215,8 +2223,16 @@ func _disc(a: Dictionary, dt: float) -> bool:
 			if zone == "" and victim.alive():
 				zone = Char3D.zone_hit(victim.holder, p0 + o, p1 + o)
 		if zone != "":
-			var ad := float(a["dmg"])
+			var ad := Disc3D.BITE if a["stays"] else float(a["dmg"])
+			var was := victim.opened
 			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), who, zone)
+			if a["stays"] and victim.opened > was and victim.alive():
+				var s := Disc3D.stick(node, who, victim, zone, a["vel"])
+				if not s.is_empty():
+					who.lone = 1000.0       # counted down once it is broken
+					stuck.append(s)
+					bot_used["stick"] = int(bot_used.get("stick", 0)) + 1
+					return false
 			a["back"] = true
 	if not a.has("back"):
 		if p1.y <= 0.05 or Vector2(p1.x, p1.z).length() > ARENA_R - 0.4:
@@ -2232,8 +2248,64 @@ func _clear_arrows() -> void:
 	for a in arrows:
 		a["node"].queue_free()
 		if a.has("disc"):
-			Disc3D.in_hand(a["from"], true)
+			a["from"].lone = 0.0
+			Disc3D.in_hand(a["from"], true, a["slot"])
 	arrows.clear()
+	for s in stuck:
+		if is_instance_valid(s["node"]):
+			s["node"].queue_free()
+	stuck.clear()
+	for f in _all_throwers():
+		f.lone = 0.0
+		Disc3D.in_hand(f, true, "shield")
+
+## Discs left in the enemy by the thrower's skill (Disc3D.stick).
+var stuck: Array = []
+
+func _all_throwers() -> Array:
+	return ([hero, foe] + mates + rivals).filter(func(f): return f != null and Disc3D.throws(f))
+
+## They bleed him, then break; the thrower has a new one a while later.
+func _stuck(dt: float) -> void:
+	var keep := []
+	for s in stuck:
+		var victim: Fighter3D = s["victim"]
+		var who: Fighter3D = s["from"]
+		var node: Node3D = s["node"]
+		if not is_instance_valid(victim.holder) or not is_instance_valid(node):
+			continue
+		if victim.alive() and over == "":
+			s["t"] += dt
+			victim.sap(Disc3D.BLEED * dt, who)
+			s["drip"] -= dt
+			if float(s["drip"]) <= 0.0:
+				s["drip"] = 0.75
+				var out: Vector3 = node.global_basis.z.normalized()
+				Fx3D.play(world, "blood", node.global_position - out * 0.2, out, "beam", 0.0, 0.7)
+				var g := victim.holder.global_position
+				Fx3D.play(world, "blood_ground", Vector3(g.x + randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, g.z + randf_range(-0.4, 0.4)), Vector3.FORWARD, "floor", 0.0, 0.5)
+		Disc3D.follow(s)
+		if float(s["t"]) < Disc3D.HOLD:
+			keep.append(s)
+			continue
+		var col: Color = who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
+		Disc3D.shatter(world, node, col)
+		Bits3D.metal(world, node.global_position, node.global_basis.z, col, 1.0)
+		Bits3D.sparks(world, node.global_position, node.global_basis.z, col, 14, 5.0)
+		Sfx.play("clatter")
+		Sfx.play("hit_sword")
+		node.queue_free()
+		victim.sap(Disc3D.BURST, who)
+		who.lone = Disc3D.MEND if Disc3D.MEND > 0.0 else INF
+	stuck = keep
+	for f in _all_throwers():
+		if f.lone > 0.0 and f.lone < 900.0:
+			f.lone -= dt
+			if f.lone <= 0.0:
+				f.lone = 0.0
+				Disc3D.in_hand(f, true, "shield")
+				Bits3D.sparks(world, Disc3D.hand(f, "shield"), Vector3.UP, f.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 10, 2.5)
+				Sfx.play("draw")
 
 const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
 const ARROW_LEN := 0.95
@@ -2291,7 +2363,7 @@ func _arrows(dt: float) -> void:
 		if a["life"] <= 0.0:
 			node.queue_free()
 			if a.has("disc"):
-				Disc3D.in_hand(a["from"], true)
+				Disc3D.in_hand(a["from"], true, a["slot"])
 			continue
 		a["life"] -= dt
 		if a.has("disc"):
@@ -2447,6 +2519,7 @@ func _process(dt: float) -> void:
 	else:
 		_ai(dt)
 	_arrows(dt)
+	_stuck(dt)
 	hero.tick(dt)
 	foe.tick(dt)
 	SwordTrail3D.tick(hero)
@@ -3722,13 +3795,15 @@ func _net_act(d: Dictionary) -> void:
 			var sp: Dictionary = d.get("sp", {}) if typeof(d.get("sp")) == TYPE_DICTIONARY else {}
 			if not net_to.is_empty():
 				foe.holder.rotation.y = float(net_to.get("ry", foe.holder.rotation.y))
+			if a == "skill1":
+				foe.lone = 0.0     # his phone knows how many discs he has
 			if foe.attack("skill1" if a == "move" else a, sp):
 				_used("e", a, sp)
 		"arrow":
 			var to: Array = d.get("to", [])
 			if to.size() == 3:
 				net_arrow = true
-				_loose(foe, Vector3(float(to[0]), float(to[1]), float(to[2])), bool(d.get("h", false)), float(d.get("dmg", 0.0)), float(d.get("side", 0.0)))
+				_loose(foe, Vector3(float(to[0]), float(to[1]), float(to[2])), bool(d.get("h", false)), float(d.get("dmg", 0.0)), float(d.get("side", 0.0)), bool(d.get("st", false)))
 				net_arrow = false
 		"jump":
 			var jd: Array = d.get("d", [0, 0])
@@ -3816,7 +3891,7 @@ func _net_auto(dt: float) -> Vector3:
 		return d.normalized()
 	if _auto_t <= 0.0 and hero.can_act():
 		_auto_t = randf_range(0.7, 1.3)
-		act("skill1" if hero.energy >= Fighter3D.SKILL_COST else ("heavy" if randf() < 0.3 else "strike"))
+		act("skill1" if hero.energy >= Fighter3D.SKILL_COST and hero.lone <= 0.0 else ("heavy" if randf() < 0.3 else "strike"))
 	return Vector3.ZERO
 
 ## Dev: `-- --battle3d saytest`: a picture of each of the duel's words (b3d_say_<name>.png).
@@ -3895,6 +3970,64 @@ func demo_disc() -> void:
 		print("DISC %s: thrown at %.2f, back at %.2f, took %.0f life" % [hero.move_now, out, back, was - foe.hp])
 		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
+
+## Dev: `-- --battle3d hero=chakram foe=war_scythe disc skill`: the disc that stays in the enemy, bleeds
+## him and breaks, then one-handed blows; then the same against a raised guard; prints the numbers.
+func demo_disc_skill(save: bool) -> void:
+	ai_off = true
+	await get_tree().create_timer(0.8).timeout
+	hud.visible = false
+	for guarded in [false, true]:
+		_clear_arrows()
+		hero.holder.position = Vector3(0, 0, 3.0)
+		foe.holder.position = Vector3(0, 0, -3.0)
+		hero.face_to(foe.holder.position, 1.0, 99.0)
+		foe.face_to(hero.holder.position, 1.0, 99.0)
+		foe.hp = Fighter3D.MAX_HP
+		foe.guard = guarded
+		hero.energy = 100.0
+		dev_cam = Vector3(5.4, 2.0, 0.6)
+		dev_look = Vector3(0, 1.1, 0.0)
+		dev_aim = foe.chest()
+		await get_tree().create_timer(0.4).timeout
+		hero.attack("skill1")
+		var t := 0.0
+		var shots := {0.9: "windup", 1.25: "fly", 1.6: "in", 4.0: "bleed", 6.9: "tremble", 7.52: "break", 7.7: "bits"}
+		var struck := false
+		while t < (3.0 if guarded else 21.0):
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			foe.guard = guarded
+			hero.energy = 100.0
+			if not stuck.is_empty() and not struck:
+				struck = true
+				print("STICK in at %.2f, life %.0f" % [t, foe.hp])
+				dev_cam = foe.holder.position + Vector3(2.4, 1.7, 2.6)
+				dev_look = foe.holder.position + Vector3(0, 1.2, 0)
+			if struck and stuck.is_empty():
+				struck = false
+				print("STICK broke at %.2f, life %.0f, one disc for %.1f s" % [t, foe.hp, hero.lone])
+				dev_from = t
+			if dev_from > 0.0 and t > dev_from + 1.6:
+				dev_cam = Vector3(5.4, 2.0, 0.6)
+				dev_look = Vector3(0, 1.1, 0.0)
+				if hero.can_act():
+					if hero.lone > 0.0:
+						assert(not hero.attack("skill1"))
+					hero.attack("strike")
+					print("STICK then %s, left hand %s" % [hero.move_now, "empty" if hero.lone > 0.0 else "armed"])
+			for k in shots.keys():
+				if save and t >= k and not guarded:
+					var nm: String = shots[k]
+					shots.erase(k)
+					await _snap("stick_" + nm, true)
+		if guarded:
+			print("STICK guarded: life %.0f, in him %d, lone %.1f, left disc back %s" % [foe.hp, stuck.size(), hero.lone, hero.holder.get_meta("attach_shield").visible])
+		dev_from = 0.0
+	get_tree().quit()
+
+var dev_from := 0.0
+var dev_auto := false     # duelshow: a shooter played by the computer aims at the chest, not by the camera
 
 ## Dev: `steps`: the stick pulled back, left, right and pushed ahead, from behind him, from the
 ## side and from the front: he must keep facing the enemy. `steps grip`: his blows close by, at half speed.
@@ -4217,6 +4350,7 @@ func demo_aimoves() -> void:
 ## (near: the side camera stays close and goes along with them).
 func demo_duelshow(sd: int, film := "") -> void:
 	seed(sd)
+	dev_auto = true
 	var side: SubViewport = null
 	var scam := Camera3D.new()
 	if film != "":
@@ -4288,15 +4422,16 @@ func demo_duelshow(sd: int, film := "") -> void:
 				bot_used["jump"] += 1
 				continue
 		var go := to.normalized()
-		if dist <= maxf(2.1, Fighter3D.stand(hero, foe) + 0.2):
-			go = go.cross(Vector3.UP) * float(mv["side"]) * 0.45
+		var shooter := hero.style == "bow"
+		if dist <= (8.5 if shooter else maxf(2.1, Fighter3D.stand(hero, foe) + 0.2)):
+			go = go.cross(Vector3.UP) * float(mv["side"]) * 0.45 - (go * 0.8 if shooter and dist < 5.0 else Vector3.ZERO)
 			hero.face_to(foe.holder.position, dt, 10.0)
 			if cd <= 0.0:
 				cd = randf_range(0.15, 0.6)
 				if randf() < 0.3:
 					mv["side"] = -float(mv["side"])
 				if hero.energy >= Fighter3D.SKILL_COST and randf() < 0.75:
-					act("m%d" % (randi() % 2))
+					act("m%d" % (randi() % 2) if not move(0).is_empty() else "skill1")
 				else:
 					act("heavy" if randf() < 0.35 else "strike")
 				continue
@@ -4980,6 +5115,8 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			var place := int(t_slot.get(f, -1))
 			if t_to.has(place):
 				f.holder.rotation.y = float(t_to[place].get("ry", f.holder.rotation.y))
+			if a == "skill1":
+				f.lone = 0.0
 			f.attack(a, sp)
 		"jump":
 			var jd: Array = d.get("d", [0, 0])

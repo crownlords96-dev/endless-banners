@@ -68,10 +68,15 @@ if DISC:
         "strike2": [(0, *D0), K(.2, "throw_b", 28), K(.38, "throw_b", 44), K(.54, "throw_b", 60), K(.72, "throw_b", 72), K(1.02, "catch", 50), K(1.24, "catch", 62), (1.55, *D0)],
         "heavy": [(0, *D0), K(.2, "discus", 18), K(1.05, "discus", 66), K(1.17, "discus", 74), K(1.33, "discus", 80), K(1.62, "catch", 50), K(1.87, "catch", 62), (2.25, *D0)],
     }
+    # dual=1: a disc in each hand. The left hand's throws are the right hand's seen in a mirror ("~");
+    # after the last one (skill1) no disc comes back
+    if "dual" in opt: CLIPS.update({
+        "strike2": [(0, *D0), K(.2, "~throw_f", 28), K(.38, "~throw_f", 46), K(.54, "~throw_f", 60), K(.72, "~throw_f", 72), K(1.02, "~catch", 50), K(1.24, "~catch", 62), (1.55, *D0)],
+        "skill1": [(0, *D0), K(.2, "~discus", 36), K(.7, "~discus", 66), K(.82, "~discus", 74), K(.98, "~discus", 80), K(1.1, "~discus", 84), (1.5, *D0)]})
     CARRY = {}
 BREATH = ("idle", "guard")
 TRAVEL = 0.3
-FACE = {"catch": -50}
+FACE = {"catch": -50, "~catch": 50}
 SMPL = {"Pelvis": "Hips", "Spine1": "Spine", "Spine2": "Spine1", "Spine3": "Spine2", "Neck": "Neck", "Head": "Head"}
 for a, b in (("L", "Left"), ("R", "Right")):
     for x, y in (("Hip", "UpLeg"), ("Knee", "Leg"), ("Ankle", "Foot"), ("Foot", "ToeBase"), ("Collar", "Shoulder"),
@@ -124,7 +129,7 @@ print("GROUND toe", round(TOE, 3), "ankle", round(ANK, 3))
 
 # --- read each motion as local turns of this body
 MO = {}
-for name in sorted({k[1] for c in CLIPS.values() for k in c}):
+for name in sorted({k[1].strip("~") for c in CLIPS.values() for k in c}):
     was = set(bpy.data.objects); wa = set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=os.path.join(mdir, name + ".fbx"))
     new = [o for o in bpy.data.objects if o not in was]
@@ -156,6 +161,17 @@ for name in sorted({k[1] for c in CLIPS.values() for k in c}):
     for a in list(bpy.data.actions):
         if a not in wa: bpy.data.actions.remove(a)
     print("MOTION", name, len(fr), "scale", round(k, 3))
+
+MIR = lambda n: n.replace("Left", "#").replace("Right", "Left").replace("#", "Right")
+def mirror(loc):                  # the same pose seen in a mirror
+    world = fk_feet(loc, Vector())[2]; W = {}; out = {}; flip = lambda q: Quaternion((q.w, q.x, -q.y, -q.z))
+    for b in order:
+        n = tb[MIR(plain(b.name))].name; W[b.name] = flip(world[n] @ rest_t[n].inverted()) @ rest_t[b.name]
+        up = W[b.parent.name] @ rest_t[b.parent.name].inverted() if b.parent else Quaternion()
+        out[b.name] = (up @ rest_t[b.name]).inverted() @ W[b.name]
+    return out
+if "dual" in opt:
+    for k in ("throw_f", "catch", "discus"): MO["~" + k] = [(mirror(l), Vector((-p.x, p.y, p.z))) for l, p in MO[k]]
 
 def at_frame(m, f):
     f = max(0.0, min(len(MO[m]) - 1.001, f)); i = int(f); u = f - i; a, b = MO[m][i], MO[m][i + 1]
@@ -320,6 +336,11 @@ B3 = bone.to_matrix(); Wm = (Rr @ HW).to_matrix(); X, Z = Wm.col[0], Wm.col[2]; 
 eul = (B3.inverted() @ Matrix((X, Yg, Zg)).transposed()).to_euler('ZXY')
 at = v3(opt["hold"]) + (Rr @ HW) @ mid
 print('WEAPON "size":', opt["size"], '"pos":', [round(x, 4) for x in (ta.matrix_world @ tb["RightHand"].matrix_local).inverted() @ at], '"rot":', [round(math.degrees(x), 1) for x in eul])
+
+if "dual" in opt:                 # the left disc: the right one seen in a mirror
+    S = Matrix.Diagonal((-1, 1, 1)); X, Z = S @ Wm.col[0] * -1, S @ Wm.col[2]; Yg = Z; Zg = X.cross(Yg); bl = (ta.matrix_world @ tb["LeftHand"].matrix_local)
+    eul = (bl.to_quaternion().to_matrix().inverted() @ Matrix((X, Yg, Zg)).transposed()).to_euler('ZXY')
+    print('LEFT "pos":', [round(x, 4) for x in bl.inverted() @ (S @ at)], '"rot":', [round(math.degrees(x), 1) for x in eul])
 
 def write(act, f, loc, hip, last):
     for b in order:

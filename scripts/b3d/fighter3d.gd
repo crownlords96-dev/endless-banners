@@ -51,6 +51,8 @@ var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
 var blunt_k := -1          # is his weapon blunt? -1 = not looked at yet
 var alt := true            # the next "strike" is the first one
+var lone := 0.0            # a thrower's second disc is gone: seconds until he has a new one (Disc3D)
+var opened := 0            # blows that got past his guard this round
 var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
 var ev_slot := ""
@@ -178,6 +180,7 @@ func reset(at: Vector3, face: float) -> void:
 	busy = 0.0
 	guard = false
 	steady = 0.0
+	lone = 0.0
 	aegis = 0.0
 	fort = false
 	slow = 1.0
@@ -200,6 +203,8 @@ func attack(nm: String, sp := {}) -> bool:
 	if not can_act() or s == "":
 		return false
 	if nm.begins_with("skill"):
+		if sp.is_empty() and lone > 0.0:
+			return false     # his second disc is in the enemy, or broken
 		var cost := float(sp.get("cost", SKILL_COST))
 		if energy < cost:
 			return false
@@ -211,7 +216,7 @@ func attack(nm: String, sp := {}) -> bool:
 	# a second normal attack takes turns with the first
 	if nm == "strike":
 		alt = not alt
-		if alt and anim.has_animation("strike2"):
+		if alt and lone <= 0.0 and anim.has_animation("strike2"):
 			nm = "strike2"
 			s = "strike2"
 	guard = false
@@ -594,6 +599,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
 	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
 	if not blocked:
+		opened += 1
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
 		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
 		var fp: Dictionary = from.pas
