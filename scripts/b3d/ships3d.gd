@@ -178,7 +178,9 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, m
 	battle.shake = maxf(battle.shake, 0.25)
 	return s
 
-## She comes from behind the opponent, a little from the side, where there is most room.
+## The player always sees her come: his own ship from behind the opponent, the opponent's from
+## behind the opponent too (that is, from ahead). Online both phones need one and the same
+## course, so there she comes from the side.
 func _course() -> void:
 	pt = at_foe()
 	var to := at_me() - pt
@@ -186,16 +188,19 @@ func _course() -> void:
 		to = -f.forward()
 	to = to.normalized()
 	var best := -1.0
-	for a: float in [0.6, -0.6, 1.05, -1.05]:
+	var ways := [0.6, -0.6, 1.0, -1.0] if own else [2.35, -2.35, 2.0, -2.0]
+	if bool(war.net):
+		ways = [1.5, -1.5]
+	for a: float in ways:
 		var d := to.rotated(Vector3.UP, a)
 		# how far back from him the arena's edge is
 		var b := -pt.dot(d)
 		var room := minf(15.0, -b + sqrt(maxf(0.0, b * b + 14.6 * 14.6 - pt.length_squared()))) if pt.length() < 14.6 else 6.0
-		room = maxf(room, 6.0) - absf(a) * 2.0
+		room = maxf(room, 6.0) - absf(absf(a) - absf(ways[0])) * 4.0
 		if room > best + 0.4:
 			best = room
 			dir = d
-			from = pt - d * (room + absf(a) * 2.0)
+			from = pt - d * (room + absf(absf(a) - absf(ways[0])) * 4.0)
 
 func _water() -> void:
 	sea_m = _mat("water", WATER)
@@ -409,7 +414,7 @@ func _rammed() -> void:
 	Bits3D.ring(world, at, FOAM, 6.5, 0.6)
 	Bits3D.sparks(world, at + Vector3(0, 0.6, 0), Vector3.UP, FOAM, 30, 8.0)
 	_planks(pt + Vector3(0, 1.4, 0) - dir * 0.6, 14, 1.0)
-	_splash(pt, 12)
+	_splash(pt, 22)
 	war._volley_hits(f, pt, HIT, float(u["mult"]), float(u["down"]))
 	f.fury = float(u["fury"])
 
@@ -488,6 +493,7 @@ func _look(dt: float) -> void:
 				want = 0.16
 				break
 	see = move_toward(see, want, dt * 5.0)
+	bow.visible = see > 0.6
 	wood.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED if see > 0.98 else BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 	wood.albedo_color.a = see
 	var open := heat * smoothstep(0.4, 1.0, see)
@@ -507,12 +513,12 @@ func _spray(at: Vector3, dt: float, wide: float) -> void:
 		return
 	spray = 0.07
 	var side := Vector3(dir.z, 0, -dir.x) * (1.0 if randf() < 0.5 else -1.0)
-	_drop(Vector3(at.x, LEVEL, at.z) + side * randf() * wide, side * randf_range(1.0, 3.0) + Vector3(0, randf_range(3.0, 5.5), 0) + dir * 2.0, randf_range(0.1, 0.26))
+	_drop(Vector3(at.x, LEVEL, at.z) + side * randf() * wide, side * randf_range(1.0, 3.0) + Vector3(0, randf_range(3.0, 5.5), 0) + dir * 2.0, randf_range(0.06, 0.17))
 
 func _splash(at: Vector3, n: int) -> void:
 	for i in (n / 2 if Bits3D.lite else n):
 		var a := i * TAU / n + randf() * 0.4
-		_drop(at + Vector3(sin(a), LEVEL, cos(a)) * 0.8, Vector3(sin(a) * 3.4, randf_range(4.5, 8.0), cos(a) * 3.4), randf_range(0.16, 0.4))
+		_drop(at + Vector3(sin(a), LEVEL, cos(a)) * 0.8, Vector3(sin(a) * 3.4, randf_range(4.5, 8.0), cos(a) * 3.4), randf_range(0.07, 0.2))
 
 static var _fire_m: ShaderMaterial
 ## Solid fire thrown out of the wreck: a cloud of drops that swell and burn out, and

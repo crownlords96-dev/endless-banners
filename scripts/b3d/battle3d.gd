@@ -2944,7 +2944,8 @@ func demo_ult(save: bool, view := "") -> void:
 		dev_cam = Vector3(9.5, 3.0, -2.2)
 	if view == "face":
 		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
-	hero.rage = Fighter3D.MAX_RAGE * 0.9
+	if view != "taken":
+		hero.rage = Fighter3D.MAX_RAGE * 0.9
 	await get_tree().create_timer(0.9).timeout
 	await _snap("ult_bar", save)
 	var hp0 := foe.hp
@@ -2953,7 +2954,7 @@ func demo_ult(save: bool, view := "") -> void:
 		foe.hp = hp0
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
-	hero.rage = Fighter3D.MAX_RAGE
+	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him
 		if view == "runside":
