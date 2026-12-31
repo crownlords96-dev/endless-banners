@@ -53,7 +53,7 @@ const V := {
 		"db": 0,
 		"lines": {
 			"entry": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/entry.mp3",
 				"t": "They called your army unbeatable. So was the last one."
 			},
 			"entry_2": {
@@ -61,11 +61,11 @@ const V := {
 				"t": "I was sold for a few coins. Now I guard an empire."
 			},
 			"entry_3": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/entry_3.mp3",
 				"t": "Run, if you like. The trap is already closed."
 			},
 			"ground_slam": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/ground_slam.mp3",
 				"t": "Feel the weight of Cairo!"
 			},
 			"shield_bash": {
@@ -73,23 +73,23 @@ const V := {
 				"t": "Break against the Mamluks!"
 			},
 			"quake_wave": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/quake_wave.mp3",
 				"t": "The earth of Ain Jalut!"
 			},
 			"iron_spin": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/iron_spin.mp3",
 				"t": "No ring holds me!"
 			},
 			"meteor_hammer": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/meteor_hammer.mp3",
 				"t": "Down come your walls!"
 			},
 			"titans_roar": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/titans_roar.mp3",
 				"t": "Hear the panther!"
 			},
 			"ult": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/ult.mp3",
 				"t": "Close the trap!"
 			}
 		}

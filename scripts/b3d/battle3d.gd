@@ -142,6 +142,8 @@ func _ult_cast(f: Fighter3D) -> void:
 	f.cast(float(u["t"]))
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
+	# his own ultimate sound: its big blow comes 1.37 s in, on the moment of the hit
+	_later(maxf(0.0, float(u["hit"]) - 1.37), func(): Sfx.own(f.id, "ult"))
 	if f == hero:
 		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
@@ -1219,11 +1221,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		if zone == "head" or dmg >= 20.0 or not Sfx.own(from.id, "hit"):
+			Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
-		elif randf() < 0.35:
+		elif randf() < 0.35 and not Sfx.own(victim.id, "hurt"):
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way

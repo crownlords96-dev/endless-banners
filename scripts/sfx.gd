@@ -162,14 +162,33 @@ func play(name: String) -> void:
 	pl.volume_db = db
 	pl.play()
 
+## A commander's own sounds (Dec 31, Baybars first): assets/sfx/chars/<his id>/<key>.ogg, keys
+## swing, heavy, hit, block, ult, hurt, death, win. False when he has no such file, so the
+## caller plays the shared sound of the bank instead.
+const OWN_FLAT := ["ult", "hurt", "death", "win"]      # voices and long sounds keep their pitch
+var own_bank := {}
+
+func own(id: String, key: String) -> bool:
+	var path := "res://assets/sfx/chars/%s/%s.ogg" % [id, key]
+	if not own_bank.has(path):
+		own_bank[path] = load(path) if id != "" and ResourceLoader.exists(path) else null
+	var st: AudioStream = own_bank[path]
+	if st == null:
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	if Data.sound_on and now - float(last_at.get(path, -1.0)) >= GAP:
+		last_at[path] = now
+		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else randf_range(0.95, 1.05))
+	return true
+
 ## Play a loaded sound once (a button's own MP3 from the Rig Editor's Buttons page).
-func play_stream(st: AudioStream, db := 0.0) -> void:
+func play_stream(st: AudioStream, db := 0.0, pitch := 1.0) -> void:
 	if not Data.sound_on or st == null:
 		return
 	var pl: AudioStreamPlayer = players[idx]
 	idx = (idx + 1) % players.size()
 	pl.stream = st
-	pl.pitch_scale = 1.0
+	pl.pitch_scale = pitch
 	pl.volume_db = db
 	pl.play()
 
