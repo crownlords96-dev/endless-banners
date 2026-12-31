@@ -1177,7 +1177,7 @@ func render_lobby() -> void:
 				civ_n = String(c["n"])
 		lvp.add_child(lbl(civ_n, 11, Color("#2a1608"), F_BODY, false))
 		th.add_child(lvp)
-		th.add_child(lbl(String(EditIO.tweaks().get(who, {}).get("_game", {}).get("n", Data.cmdr_name(who))), 14, Color("#fff1d0"), F_HEAD_S, false))
+		th.add_child(lbl(Data.cmdr_name(who), 14, Color("#fff1d0"), F_HEAD_S, false))
 		tag.add_child(th)
 		tag.anchor_left = 0.33
 		tag.anchor_right = 0.33
@@ -3025,6 +3025,22 @@ func v_pass() -> void:
 	pass_pg.pick.connect(_pass_pick)
 	overlay.add_child(pass_pg)
 	Sfx.music("pass")
+	# the last week of a masked commander: everybody sees the mask break, once
+	var hid := String(BattlePass.season()["hero"])
+	if not BattlePass.real(hid).is_empty() and String(Data.S.get("mask_seen", "")) != hid:
+		Data.S["mask_seen"] = hid
+		Data.save_game()
+		_mask_reveal()
+
+func _mask_reveal() -> void:
+	var s := BattlePass.season()
+	var r := BattlePass.real(String(s["hero"]))
+	var rv = load("res://scripts/mask_reveal.gd").new()
+	rv.hero = String(s["hero"]).trim_prefix("foe_")
+	rv.title = String(r["n"]).to_upper()
+	rv.under = String(r["t"])
+	rv.clue = "\u201c%s\u201d" % String(s["clues"][7])
+	pass_pg.add_child(rv)
 
 func _pass_off() -> void:
 	if is_instance_valid(pass_pg):
@@ -3057,6 +3073,13 @@ func _pass_pick(id: String) -> void:
 		else:
 			Sfx.play("warn")
 			toast("Week %d opens in %d days." % [w + 1, w * 7 - BattlePass.day()])
+	elif id == "clue":
+		var open := BattlePass.weeks_open()
+		pass_pg.clue = ((pass_pg.clue if pass_pg.clue >= 0 else open - 1) + 1) % open
+		Sfx.play("plate_click")
+	elif id == "reveal":
+		_mask_reveal()
+		return
 	elif id.begins_with("info:"):
 		var f := id.split(":")
 		var s := BattlePass.season()
@@ -3077,7 +3100,7 @@ func _pass_pick(id: String) -> void:
 	elif id == "buy":
 		if BattlePass.buy():
 			Sfx.play("prize")
-			toast("%s joins you!" % String(BattlePass.season()["hero_name"]), 4.0)
+			toast("%s joins you!" % BattlePass.hero_name(BattlePass.season()), 4.0)
 			play = "buy"
 		else:
 			Sfx.play("warn")
@@ -3115,7 +3138,9 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots:
+	if shots and "season2" in OS.get_cmdline_user_args():
+		await _pass_shots2()
+	elif shots:
 		BattlePass.test_day = 16
 		Data.S.erase("pass")
 		Data.S["cm"].erase(String(BattlePass.SEASONS[0]["hero"]))
@@ -3162,6 +3187,38 @@ func _pass_test(shots: bool) -> void:
 		pass_pg.press("back")
 		print("PASS-TEST page closed=%s waiting=%d" % [not is_instance_valid(pass_pg) or pass_pg.is_queued_for_deletion(), BattlePass.waiting().size()])
 	get_tree().quit(0 if bad.is_empty() else 1)
+
+## ... -- --pass-test shot season2: the masked commander, week three and the last week.
+func _pass_shots2() -> void:
+	BattlePass.test_season = 1
+	var hid := String(BattlePass.SEASONS[1]["hero"])
+	for d in [16, 57]:
+		BattlePass.test_day = d
+		Data.S.erase("pass")
+		Data.S["cm"].erase(hid)
+		Data.S["gem_bal"] = 1200
+		BattlePass.roll()
+		BattlePass._st()["pts"] = 1140 if d == 16 else 4250
+		Meta.track("win", 11)
+		v_pass()
+		if d == 57:
+			var rv = pass_pg.get_child(-1)
+			for at in [0.9, 3.2, 3.65, 4.0, 4.5, 8.0]:
+				while rv.t < at:
+					await get_tree().process_frame
+				await _shot("mask_%d" % int(at * 100), true)
+			rv.queue_free()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("s2_%d_prizes" % d, true)
+		pass_pg.press("tab:missions")
+		await get_tree().create_timer(0.6).timeout
+		await _shot("s2_%d_missions" % d, true)
+		pass_pg.press("tab:prizes")
+		pass_pg.press("buy")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("s2_%d_bought" % d, true)
+		pass_pg.press("back")
+		await get_tree().create_timer(0.4).timeout
 
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
@@ -3957,7 +4014,7 @@ func _cr_pick_page() -> void:
 			pick_cls = cur["cls"]
 		for m in list:
 			cards.append({"cmdr": m, "on": m == cur})
-		var ttl := String(EditIO.tweaks().get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+		var ttl := Data.cmdr_title(String(cur["id"]))
 		note = String(cur["n"]) + ("  ·  " + ttl if ttl != "" else "") + "  ·  Your commander stays with you until account level %d." % Data.CMDR_LVL
 	_cr_pick_title("Choose your civilization" if is_civ else "Choose your commander")
 	var n := cards.size()
@@ -4432,7 +4489,7 @@ func _cr_cmdr() -> void:
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(nm)
 	# a drawn commander's title (RigTweaks "_game" "t"), e.g. "The Unseen Tide"
-	var ttl := String(EditIO.tweaks().get(String(cur["id"]), {}).get("_game", {}).get("t", ""))
+	var ttl := Data.cmdr_title(String(cur["id"]))
 	if ttl != "":
 		var tl := lbl(ttl, 11, DIM, F_BODY, false)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

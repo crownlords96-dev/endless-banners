@@ -186,6 +186,8 @@ const EFFECTS := {
 		"d": "A trail of flame and glowing embers."},
 	"petals": {"n": "Jade Petals", "tier": 0, "pal": ["#ffffff", "#ffd8ec", "#ff9ac8", "#2fa86a", "#ffffff"], "hit": "#ff9ac8",
 		"d": "Pink blossoms swirl behind the blade."},
+	"blossom": {"n": "Black Blossom", "tier": 3, "pal": ["#ffe8ec", "#ff5a6e", "#b0122c", "#140810", "#ff9aa8"], "hit": "#e0243f",
+		"d": "Black and crimson petals fall from every cut."},
 	"desert": {"n": "Desert Wind", "tier": 0, "pal": ["#fffbe8", "#f2dca8", "#d8b070", "#8a6230", "#ffffff"], "hit": "#f2dca8",
 		"d": "A sweep of golden sand."},
 	"frost": {"n": "Frost Wake", "tier": 1, "pal": ["#ffffff", "#e8f8ff", "#a8e4ff", "#4a8ac8", "#ffffff"], "hit": "#bfe8ff",

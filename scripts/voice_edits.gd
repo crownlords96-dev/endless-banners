@@ -145,6 +145,57 @@ const V := {
 			}
 		}
 	},
+	"foe_musashi": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am late. You are already angry. Good."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Sixty men stood where you stand."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two swords. One mind."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Flow like water!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn, both blades!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Four rings!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No beginning, no end!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Cut the sky!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "The void answers!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Two heavens, one path!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,

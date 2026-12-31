@@ -136,6 +136,16 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# Dec 31: Musashi, two katanas and no shield
+	"musashi": {"id": "musashi", "name": "The Masked Ronin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/musashi.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [0.36, 0.5, 1.0], "dark": [0.04, 0.05, 0.16], "third": [0.94, 0.96, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/musashi_katana.glb", "raw": true, "size": 1.12, "pos": [-0.1952, 0.2482, 0.1998], "rot": [-16.8, -135.7, -67.3]},
+			"shield": {"file": "res://assets/3d/chars/musashi_katana.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1951, 0.2469, 0.2016], "rot": [-16.4, 135.0, 67.6]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -193,6 +203,7 @@ static func def(id: String) -> Dictionary:
 			for slot in PAGE_SLOTS:
 				if j["anims"].has(slot):
 					b["anims"][slot] = j["anims"][slot]
+		b["name"] = String(BattlePass.real(id).get("n", b.get("name", id)))
 		return b
 	if j is Dictionary:
 		return j
@@ -448,6 +459,8 @@ static func build(id: String) -> Node3D:
 	if skel != null:
 		holder.set_meta("skel", skel)
 		_attach_all(holder, d, id, skel)
+		if BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
+			Mask3D.put(holder, BattlePass.mask_cracks(id))
 	return holder
 
 ## The transform from a node up to (not including) the holder.
