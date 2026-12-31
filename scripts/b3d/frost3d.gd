@@ -33,6 +33,24 @@ vec2 plates(vec2 p) {
 		if (dot(mr - r, mr - r) > 0.00001) e = min(e, dot(0.5 * (mr + r), normalize(r - mr))); }
 	return vec2(e, h2(g + mg + 3.0).x);
 }
+uniform vec4 hits[8];        // where he fell: place (metres from the middle), growth 0..1, seed
+// shattered ice: straight cracks out from the blow, splinters between them, crushed in the middle
+float burst(vec2 d, float grow, float seed) {
+	float r = length(d);
+	float far = 1.7 * grow;
+	if (grow <= 0.0 || r > far) return 0.0;
+	float a = atan(d.y, d.x) / 6.2831853 * 11.0 + seed * 9.0;
+	float arm = floor(a + 0.5);
+	vec2 rnd = h2(vec2(mod(arm + 220.0, 11.0) + 1.0, seed * 5.0));
+	float jag = (abs(fract(r * 2.2 + rnd.x) - 0.5) - 0.25) * 0.16;
+	float off = abs((a - arm - (rnd.y - 0.5) * 0.5) / 11.0 * 6.2831853 * r + jag);
+	float len = far * (0.5 + 0.5 * rnd.x);
+	float line = smoothstep(0.026, 0.008, off - 0.02 * (1.0 - r / len)) * step(r, len);
+	vec2 cell = plates(d * 3.4 + seed * 13.0);
+	float chips = smoothstep(0.07, 0.025, cell.x) * step(r, far * (0.3 + 0.4 * cell.y));
+	float crush = smoothstep(0.3, 0.0, r) * (0.4 + 0.6 * n(d * 26.0));
+	return max(max(line, chips * 0.8), crush);
+}
 void vertex() { q = VERTEX.xz; }
 void fragment() {
 	float r = length(q);
@@ -45,7 +63,10 @@ void fragment() {
 	float crack = smoothstep(0.05, 0.015, c.x);
 	float hair = smoothstep(0.02, 0.0, fine.x) * step(0.55, n(w * 0.5 + 5.0));
 	float snow = smoothstep(0.55, 0.75, n(w * 1.3 + 20.0) * 0.7 + r * 0.35);
+	float broke = 0.0;
+	for (int i = 0; i < 8; i++) broke = max(broke, burst(w - hits[i].xy, hits[i].z, hits[i].w));
 	vec3 col = mix(deep, vec3(0.93, 0.98, 1.0), max(max(crack * 0.85, hair * 0.5), snow * 0.7));
+	col = mix(col, vec3(1.0), broke) + vec3(0.25) * broke;
 	float edge = smoothstep(0.05, 0.0, abs(r - open * rim));
 	ALBEDO = mix(col, vec3(1.0), edge * 0.8) * 0.6;      // the arena's light is strong
 	ROUGHNESS = mix(0.18, 0.6, max(snow, crack));
@@ -61,6 +82,8 @@ var pt := Vector3.ZERO
 var fixed := false
 var run := 0.0
 var spray := 0.0
+var hits := PackedVector4Array()
+var hit_n := 0
 
 static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Frost3D:
 	var s := Frost3D.new()
@@ -165,7 +188,27 @@ func fell(foe: Fighter3D) -> void:
 	war._later(Fighter3D.DOWN_FALL * 0.75, func():
 		if is_instance_valid(self) and foe.downed():
 			Bits3D.sparks(world, at_foe() + Vector3(0, 0.08, 0), Vector3.UP, Color(0.9, 0.97, 1.0), 14, 3.2)
-			war.shake = maxf(war.shake, 0.18))
+			Bits3D.sparks(world, at_foe() + Vector3(0, 0.08, 0), Vector3.UP, Color(0.75, 0.9, 1.0), 8, 1.6)
+			Sfx.play("ice")
+			war.shake = maxf(war.shake, 0.18)
+			_crack(at_foe() - foe.forward() * 0.35)
+			Rime3D.fell(foe))
+
+## The ice cracks where he landed, and stays cracked till it goes.
+func _crack(at: Vector3) -> void:
+	if not on_it(at):
+		return
+	if hits.is_empty():
+		hits.resize(8)
+	var i := hit_n % hits.size()
+	hit_n += 1
+	hits[i] = Vector4(at.x - global_position.x, at.z - global_position.z, 0.0, float(hit_n) * 0.37)
+	var grow := func(v: float) -> void:
+		var h := hits[i]
+		h.z = v
+		hits[i] = h
+		m.set_shader_parameter("hits", hits)
+	create_tween().tween_method(grow, 0.05, 1.0, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 func _break() -> void:
 	Sfx.play("ult_boom")

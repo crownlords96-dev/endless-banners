@@ -226,6 +226,41 @@ static func defeat(into: Node3D, at: Vector3) -> void:
 	tw.tween_interval(2.6)
 	tw.tween_callback(p.queue_free)
 
+static var _mist: Shader = null
+
+## His breath in the cold: small soft clouds that drift from the mouth, swell and fade.
+static func breath(into: Node3D, at: Vector3, dir: Vector3) -> void:
+	if into == null:
+		return
+	if _mist == null:
+		_mist = Shader.new()
+		_mist.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled, depth_draw_never;\nuniform float a = 0.0;\nvoid fragment() {\n\tfloat d = clamp(dot(NORMAL, VIEW), 0.0, 1.0);\n\tALBEDO = vec3(0.93, 0.97, 1.0);\n\tALPHA = a * d * d * d;\n}"
+	for i in 5:
+		var m := ShaderMaterial.new()
+		m.shader = _mist
+		m.set_shader_parameter("a", 0.0)
+		var ball := SphereMesh.new()
+		ball.radius = 0.5
+		ball.height = 1.0
+		ball.radial_segments = 12
+		ball.rings = 6
+		var mi := MeshInstance3D.new()
+		mi.mesh = ball
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		into.add_child(mi)
+		mi.global_position = at
+		mi.scale = Vector3.ONE * 0.04
+		var far := dir * (0.12 + 0.1 * i) + Vector3(randf_range(-0.05, 0.05), 0.03 + 0.05 * i, randf_range(-0.05, 0.05))
+		var big := 0.13 + 0.05 * i
+		var tw := mi.create_tween()
+		tw.tween_interval(0.05 * i)
+		tw.tween_property(m, "shader_parameter/a", 0.4, 0.12)
+		tw.parallel().tween_property(mi, "scale", Vector3(big * 1.25, big * 0.85, big), 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(mi, "position", into.to_local(at + far), 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(m, "shader_parameter/a", 0.0, 0.6).set_delay(0.2)
+		tw.tween_callback(mi.queue_free)
+
 ## A column of small lights rising round a fighter: `col` gold-blue when his
 ## skill is charged, green when he heals. A ring opens on the sand under him.
 static func rise(into: Node3D, at: Vector3, col: Color, n := 22, tall := 1.0) -> void:
