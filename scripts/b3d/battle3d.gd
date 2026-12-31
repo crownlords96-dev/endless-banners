@@ -1160,7 +1160,10 @@ func _start_fight() -> void:
 ## and the boss's size and name on the last one of a boss stage.
 func _ghost_dress(f: Fighter3D) -> void:
 	var last := ghosts_left == 0 and ghost_boss != ""
-	Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
+	if f.id == Ghost3D.BOSS_ID:
+		Ghost3D.mount(f.holder)
+	else:
+		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
 	var share := (1.25 / float(ghosts)) if not last else (1.9 / float(ghosts))
 	f.max_hp = maxf(20.0, Fighter3D.MAX_HP * foe_hp_k * share)
@@ -1173,8 +1176,10 @@ func _ghost_dress(f: Fighter3D) -> void:
 func demo_ghosts() -> void:
 	hero.max_hp = 9999.0
 	hero.hp = 9999.0
+	if "bossview" in OS.get_cmdline_user_args():
+		_demo_ghost_cam()
 	for i in ghosts:
-		await get_tree().create_timer(4.2).timeout
+		await get_tree().create_timer(4.2 if i < ghosts - 1 else 10.0).timeout
 		var g := foe
 		g.hp = 1.0
 		g.guard = false
@@ -1182,6 +1187,18 @@ func demo_ghosts() -> void:
 		if g.alive():
 			g.hp = 0.0
 		await get_tree().create_timer(1.6).timeout
+
+## ...with "bossview": no buttons, and the camera walks round the ghost in the fight.
+func _demo_ghost_cam() -> void:
+	hud.visible = false
+	var t := 0.0
+	while true:
+		var at := foe.holder.position
+		var ang := 0.9 + t * 0.35
+		dev_cam = at + Vector3(sin(ang) * 5.2, 2.3, cos(ang) * 5.2)
+		dev_look = at + Vector3(0, 1.5, 0)
+		t += get_process_delta_time()
+		await get_tree().process_frame
 
 ## The next ghost comes up out of the mist, away from the player and inside the ring.
 func _ghost_next() -> void:
@@ -1194,7 +1211,8 @@ func _ghost_next() -> void:
 	if best.length() > WALK_R - 3.0:
 		best = best.normalized() * (WALK_R - 3.0)
 	var to := hp0 - best
-	var g := Fighter3D.new(foe_id, world, best, atan2(to.x, to.z))
+	var boss_now := ghosts_left == 0 and ghost_boss != "" and Char3D.BUILTIN.has(Ghost3D.BOSS_ID)
+	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else foe_id, world, best, atan2(to.x, to.z))
 	foe = g
 	_ghost_dress(g)
 	g.foe = hero

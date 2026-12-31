@@ -32,7 +32,103 @@ void fragment() {
 	EMISSION = rim_col * rim * 0.55;
 }
 "
+## The chapter's boss keeps the look he was drawn with: his own picture, darkened, with the
+## same fraying, and everything of him under `cut` (metres over his feet) is not there, so
+## the rider grows out of his horse's back.
+const CODE_OWN := "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 rim_col : source_color = vec3(0.56, 0.52, 0.78);
+uniform float cut = -9.0;
+uniform float soft = 0.5;
+uniform float fade = 0.0;
+varying float h;
+varying vec3 wp;
+float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	h = wp.y - NODE_POSITION_WORLD.y;
+}
+void fragment() {
+	float gone = 1.0 - smoothstep(cut, cut + soft, h + 0.1 * sin(wp.x * 9.0 + TIME * 2.0) * sin(wp.z * 8.0 - TIME * 1.6));
+	gone = max(gone, fade);
+	if (hash(wp * 46.0 + vec3(0.0, TIME * 7.0, 0.0)) < gone) discard;
+	vec3 t = texture(tex, UV).rgb;
+	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
+	// his eyes are the one bright cold colour in the picture: they shine by themselves
+	float eye = smoothstep(0.16, 0.4, t.b - t.r) * smoothstep(0.45, 0.7, t.b);
+	ALBEDO = t * 1.15 + vec3(0.01);
+	ROUGHNESS = 1.0;
+	EMISSION = t * 0.12 + rim_col * rim * 0.8 + vec3(0.6, 0.88, 1.0) * eye * 1.6;
+}
+"
+const BOSS_ID := "keeper_well"
+const HORSE := "res://assets/3d/chars/keeper_well_horse.glb"
+const HORSE_LEN := 2.75        # metres, nose to tail
+const SEAT := 0.42             # how far the rider is lifted so his hips sit on the horse's back
 static var _code: Shader = null
+static var _code_own: Shader = null
+
+static func _own_mat(mi: MeshInstance3D, cut: float, soft: float) -> ShaderMaterial:
+	if _code_own == null:
+		_code_own = Shader.new()
+		_code_own.code = CODE_OWN
+	var m := ShaderMaterial.new()
+	m.shader = _code_own
+	var sm := mi.get_active_material(0) as BaseMaterial3D
+	if sm != null:
+		m.set_shader_parameter("tex", sm.albedo_texture)
+	m.set_shader_parameter("cut", cut)
+	m.set_shader_parameter("soft", soft)
+	mi.material_override = m
+	mi.material_overlay = null
+	return m
+
+## The Keeper of the Well: the rider (a built "keeper_well" fighter) on his ghost horse.
+## The horse has no bones: it glides on the smoke its legs fray into.
+static func mount(holder: Node3D) -> void:
+	var mats: Array = []
+	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		var body := mi.skin != null
+		mats.append(_own_mat(mi, -9.0, 0.3))
+	# a rider has no legs to stand on: they are folded away into his hips, whatever move he plays
+	var sk: Skeleton3D = holder.get_meta("skel") if holder.has_meta("skel") else null
+	if sk != null:
+		var lh := LegHide.new()
+		for i in sk.get_bone_count():
+			var n := String(sk.get_bone_name(i))
+			if n.ends_with("LeftUpLeg") or n.ends_with("RightUpLeg"):
+				lh.legs.append(i)
+		sk.add_child(lh)
+	for c in holder.get_children():
+		if c is Node3D:
+			(c as Node3D).position.y += SEAT
+	var ps := load(HORSE) as PackedScene
+	if ps != null:
+		var horse: Node3D = ps.instantiate()
+		horse.name = "Horse"
+		holder.add_child(horse)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in horse.find_children("*", "MeshInstance3D", true, false):
+			var b := (horse.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+			mats.append(_own_mat(mi, 0.05, 0.75))
+		var k := HORSE_LEN / maxf(0.01, maxf(box.size.x, box.size.z))
+		horse.scale = Vector3.ONE * k
+		horse.position = Vector3(0.0, -box.position.y * k, 0.12)
+		# the shader measures height from the mesh's own middle, which is this far up
+		for mi: MeshInstance3D in horse.find_children("*", "MeshInstance3D", true, false):
+			(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.05 + box.position.y * k)
+		# he never stands still: the horse rides its smoke up and down a little
+		var y0 := horse.position.y
+		var tw := horse.create_tween().set_loops()
+		tw.tween_property(horse, "position:y", y0 + 0.07, 0.9).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(horse, "position:y", y0, 0.9).set_trans(Tween.TRANS_SINE)
+	holder.set_meta("trail_color", HIT)
+	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
+	holder.set_meta("ghost_mats", mats)
 
 ## Dresses a built fighter (Char3D.build's holder) as a ghost.
 static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
@@ -47,9 +143,18 @@ static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 	holder.scale *= size
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
-	holder.set_meta("ghost_mat", m)
+	holder.set_meta("ghost_mats", [m])
 	_eyes(holder)
 	return m
+
+class LegHide extends SkeletonModifier3D:
+	var legs: PackedInt32Array = []
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null:
+			return
+		for b in legs:
+			sk.set_bone_pose_scale(b, Vector3.ONE * 0.001)
 
 ## Two small solid eyes on his head bone, both the one colour.
 static func _eyes(holder: Node3D) -> void:
@@ -97,19 +202,17 @@ static func _eyes(holder: Node3D) -> void:
 ## He comes up out of the ground in a swell of black mist.
 static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void:
 	holder.position = Vector3(at.x, -DEPTH * holder.scale.y, at.z)
-	var m: ShaderMaterial = holder.get_meta("ghost_mat") if holder.has_meta("ghost_mat") else null
 	var tw := host.create_tween()
 	tw.tween_property(holder, "position:y", 0.0, RISE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	if m != null:
-		m.set_shader_parameter("fade", 0.0)
-	swell(host, world, at, 1.0)
+	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
 
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
-	var m: ShaderMaterial = holder.get_meta("ghost_mat") if holder.has_meta("ghost_mat") else null
+	var mats: Array = holder.get_meta("ghost_mats", [])
 	var tw := host.create_tween().set_parallel(true)
-	if m != null:
-		tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 0.0, 1.0, 1.0).set_delay(0.5)
+	tw.tween_method(func(v: float):
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("fade", v), 0.0, 1.0, 1.0).set_delay(0.5)
 	tw.tween_property(holder, "position:y", -0.6, 1.0).set_delay(0.5)
 	tw.chain().tween_callback(func(): holder.visible = false)
 	swell(host, world, holder.position, 0.7)
