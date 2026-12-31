@@ -8,6 +8,7 @@
 # For every key the table says where the right fist is and where the pole's top points; both arms are
 # solved from there (two-bone IK that looks for the elbow turning the wrist least), the pole is pushed
 # out of his body and off the ground, and the left hand slides along it when it cannot reach.
+# one=1: the blows are struck with the right hand alone (the war scythe soldier uses this).
 # Prints the "attach" numbers for char3d.gd and, for each clip, (mean, most) of how far the hands are
 # from the pole, how much the wrists bend and how deep the pole goes into him.
 # Also makes walk_back, walk_l and walk_r: he steps back or aside and keeps facing his enemy.
