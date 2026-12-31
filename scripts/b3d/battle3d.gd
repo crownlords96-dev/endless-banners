@@ -1114,6 +1114,7 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	Wfx3D.wear(hero, Wfx3D.mine())
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
 	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
@@ -1537,6 +1538,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var aat := _blow_at(from, victim, zone, 0.42)
 			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
+			Wfx3D.burst(world, from, aat, -dir, 0.8)
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
 		if from.style != "bow" and not beast_blow:
@@ -1555,6 +1557,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				Sign3D.play(world, sig, at, feet, dir, sweep, pal, 1.45 if kill else (1.0 if big else 0.7))
 			else:
 				Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
+			Wfx3D.burst(world, from, at, sweep, 1.3 if kill else (1.0 if big else 0.75))
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
@@ -3334,6 +3337,7 @@ const EMOJI := {
 	"gorgo": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"harald": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
@@ -3373,7 +3377,7 @@ const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
 const EMOJI_LEVEL := {"laugh": 5, "thumbs": 10, "cool": 15, "love": 20, "cry": 25, "angry": 30}
 const EMOJI_FREE := ["saladin"]
 ## The season commander's stickers are a Battle Pass prize (level 50): no player level opens them.
-const EMOJI_PASS := ["baybars"]
+const EMOJI_PASS := ["baybars", "musashi", "harald"]
 
 ## The player level that opens a sticker ("set/name"), 0 = no level needed, -1 = no level opens it.
 static func sticker_level(key: String) -> int:

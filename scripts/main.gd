@@ -3038,8 +3038,9 @@ func v_pass() -> void:
 
 func _mask_reveal() -> void:
 	var s := BattlePass.season()
-	var r := BattlePass.real(String(s["hero"]))
-	var rv = load("res://scripts/mask_reveal.gd").new()
+	var rv_id := String(s["hero"])
+	var r := BattlePass.real(rv_id)
+	var rv = load("res://scripts/mask_reveal.gd" if BattlePass.secret(rv_id) == "mask" else "res://scripts/oath_reveal.gd").new()
 	rv.hero = String(s["hero"]).trim_prefix("foe_")
 	rv.title = String(r["n"]).to_upper()
 	rv.under = String(r["t"])
@@ -3142,7 +3143,7 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots and "season2" in OS.get_cmdline_user_args():
+	if shots and ("season2" in OS.get_cmdline_user_args() or "season3" in OS.get_cmdline_user_args()):
 		await _pass_shots2()
 	elif shots:
 		BattlePass.test_day = 16
@@ -3194,8 +3195,9 @@ func _pass_test(shots: bool) -> void:
 
 ## ... -- --pass-test shot season2: the masked commander, week three and the last week.
 func _pass_shots2() -> void:
-	BattlePass.test_season = 1
-	var hid := String(BattlePass.SEASONS[1]["hero"])
+	var no := 3 if "season3" in OS.get_cmdline_user_args() else 2
+	BattlePass.test_season = no - 1
+	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
 	for d in [16, 57]:
 		BattlePass.test_day = d
 		Data.S.erase("pass")
@@ -3207,27 +3209,27 @@ func _pass_shots2() -> void:
 		v_pass()
 		if d == 57:
 			var rv = pass_pg.get_child(-1)
-			for at in [0.9, 3.2, 3.65, 4.0, 4.5, 8.0]:
+			for at in ([0.9, 3.2, 3.65, 4.0, 4.5, 8.0] if no == 2 else [0.9, 2.45, 2.8, 3.2, 4.3, 5.2, 6.0, 8.5]):
 				while rv.t < at:
 					await get_tree().process_frame
-				await _shot("mask_%d" % int(at * 100), true)
+				await _shot("%s_%d" % ["mask" if no == 2 else "oath", int(at * 100)], true)
 			rv.queue_free()
 		await get_tree().create_timer(1.0).timeout
-		await _shot("s2_%d_prizes" % d, true)
+		await _shot("s%d_%d_prizes" % [no, d], true)
 		pass_pg.press("tab:missions")
 		await get_tree().create_timer(0.6).timeout
-		await _shot("s2_%d_missions" % d, true)
+		await _shot("s%d_%d_missions" % [no, d], true)
 		pass_pg.press("tab:prizes")
 		pass_pg.press("buy")
 		await get_tree().create_timer(3.0).timeout
-		await _shot("s2_%d_bought" % d, true)
+		await _shot("s%d_%d_bought" % [no, d], true)
 		pass_pg.press("back")
 		await get_tree().create_timer(0.4).timeout
 		v_commanders()
 		cmdr_screen.sel = hid
 		cmdr_screen.refresh()
 		await get_tree().create_timer(0.8).timeout
-		await _shot("s2_%d_commander" % d, true)
+		await _shot("s%d_%d_commander" % [no, d], true)
 		close_win()
 		await get_tree().create_timer(0.3).timeout
 
@@ -10600,6 +10602,14 @@ func _b3d_finished(won: bool, n: int) -> void:
 		Analytics.event("boss_win", {"stage": n, "cls": Data.S["cls"]})
 	var fname := String((Data.S["foe"] as Dictionary).get("name", "The foe"))
 	_map_result(won, n, wr, lv0)
+	if won and b3d != null and is_instance_valid(b3d):
+		# how it was won: the oath missions of the Battle Pass
+		if int(b3d.stats["p"]["potions"]) == 0:
+			Meta.track("clean")
+		if b3d.fight_t < 90.0:
+			Meta.track("swift")
+		if b3d.hero.hp >= b3d.hero.max_hp * 0.5:
+			Meta.track("proud")
 	result["b3d"] = true
 	result["foe_name"] = fname
 	panel = "result"

@@ -35,6 +35,24 @@ const SEASONS := [
 			"More than sixty men have faced him. None of them won.",
 			"One day he will write a book about five rings.",
 			"Now you know my name. I am Miyamoto Musashi."]},
+	# Season three (Yahya, Jan 1 2027): Harald swore not to cut his hair until the North is one.
+	# His face is known; the secret is the oath. The hair grows (hair_stage), in the last week
+	# he cuts it and takes the crown and his real name.
+	{"id": 3, "n": "The Oath of the North", "hero": "foe_harald", "hero_name": "Harald the Oathbound", "civ": "vikings",
+		"frame": "season3", "stickers": "harald", "effects": ["frost", "aurora"], "start": -1,
+		"secret": "hair", "real": {"n": "Harald Fairhair", "t": "King of the North"},
+		"clues": ["She laughed at a small king. So he swore an oath.",
+			"No blade will touch my hair until the North is one.",
+			"They call him the boy with the tangled head.",
+			"One valley kneels. A hundred remain.",
+			"His hair grows. So does his army.",
+			"The kings of the west have joined their ships against him.",
+			"Bring me chains for the longships. No one leaves this fjord.",
+			"The sea is quiet. Someone, hand me a knife.",
+			"The oath is kept. I am Harald Fairhair, King of the North."],
+		# one mission a week is harder: a part of the oath. [place in the week, mission]
+		"oath": [[3, ["clean", 3]], [3, ["proud", 3]], [3, ["swift", 3]], [3, ["clean", 5]], [3, ["swift", 5]],
+			[3, ["proud", 5]], [3, ["clean", 8]], [3, ["swift", 8]], [4, ["boss", 5]]]},
 ]
 ## The mask breaks when the ninth week opens.
 const REVEAL_DAY := 56
@@ -103,14 +121,36 @@ static func real(id: String) -> Dictionary:
 	var s := _secret(id)
 	return s["real"] if not s.is_empty() and _hero_day(s) >= REVEAL_DAY else {}
 
-static func has_mask(id: String) -> bool:
-	return not _secret(id).is_empty()
+## What his secret is: "mask", "hair", "" = he has none.
+static func secret(id: String) -> String:
+	var s := _secret(id)
+	return "" if s.is_empty() else String(s.get("secret", "mask"))
 
-## Does his mask show now? Always until the reveal, then as the player likes it.
+static func has_mask(id: String) -> bool:
+	return secret(id) != ""
+
+## Does he still look as before the reveal (masked, or the king's hair uncut)? Always until
+## then; after it as the player likes it.
 static func masked(id: String) -> bool:
 	if not has_mask(id):
 		return false
-	return real(id).is_empty() or (Data.S != null and bool(Data.S.get("mask_on", false)))
+	return real(id).is_empty() or (Data.S != null and bool(Data.S.get(_look_key(id), false)))
+
+static func _look_key(id: String) -> String:
+	return "mask_on" if secret(id) == "mask" else "old_look_" + id.trim_prefix("foe_")
+
+static func wear_old(id: String, on: bool) -> void:
+	Data.S[_look_key(id)] = on
+
+## Harald's hair: 0 short, 1 long (week four), 2 braids (week seven), 3 cut, with the crown.
+## -1 = nobody asked for an oath of him.
+static func hair_stage(id: String) -> int:
+	if secret(id) != "hair":
+		return -1
+	if not real(id).is_empty():
+		return 2 if masked(id) else 3
+	var d := _hero_day(_secret(id))
+	return 2 if d >= 42 else (1 if d >= 21 else 0)
 
 ## Cracks open in the mask now: one more with every week, all eight in the last.
 static func mask_cracks(id: String) -> int:
@@ -389,13 +429,17 @@ static func icon(p: Dictionary) -> Array:
 const T := {"win": "Win %d map battles", "boss": "Defeat %d bosses", "arena": "Win %d Arena duels",
 	"skill": "Use skills %d times", "crit": "Land %d head hits", "potion": "Drink %d potions",
 	"forge": "Forge %d items", "repair": "Repair weapons %d times", "sell": "Sell %d items",
-	"socket": "Socket %d runes", "smelt": "Smelt %d items"}
+	"socket": "Socket %d runes", "smelt": "Smelt %d items",
+	"clean": "Win %d map battles without a potion", "swift": "Win %d map battles in 90 seconds",
+	"proud": "Win %d map battles with half your health left"}
 
 ## The small line under each mission.
 const HINT := {"win": "Beat your enemies on the world map", "boss": "Bring down the boss of a chapter",
 	"arena": "Win against real players", "skill": "Use any skill in battle", "crit": "Aim at the head",
 	"potion": "Heal yourself in battle", "forge": "Make gear at the Smith", "repair": "Mend worn weapons at the Smith",
-	"sell": "Sell gear you do not need", "socket": "Put runes into your gear", "smelt": "Melt old gear at the Smith"}
+	"sell": "Sell gear you do not need", "socket": "Put runes into your gear", "smelt": "Melt old gear at the Smith",
+	"clean": "Oath mission: no potion in the whole battle", "swift": "Oath mission: strike hard, do not wait",
+	"proud": "Oath mission: do not let them wear you down"}
 
 const WEEKS := [
 	[["win", 10], ["skill", 20], ["crit", 15], ["forge", 5], ["boss", 2]],
@@ -411,10 +455,20 @@ const WEEKS := [
 const SEASON_M := [["win", 100], ["win", 200], ["boss", 20], ["boss", 40], ["skill", 400], ["crit", 300],
 	["arena", 25], ["forge", 50], ["repair", 25], ["potion", 60]]
 
+## The five missions of a week. A season with an oath puts its harder one among them.
+static func week_m(w: int) -> Array:
+	var oath: Array = season().get("oath", [])
+	if w >= oath.size():
+		return WEEKS[w]
+	var out: Array = WEEKS[w].duplicate()
+	out[int(oath[w][0])] = oath[w][1]
+	return out
+
 static func week_list(w: int) -> Array:
 	var out := []
-	for i in WEEKS[w].size():
-		out.append(_row(WEEKS[w][i], int(_st().get("w", {}).get("%d/%d" % [w, i], 0)), WEEK_PTS))
+	var ms := week_m(w)
+	for i in ms.size():
+		out.append(_row(ms[i], int(_st().get("w", {}).get("%d/%d" % [w, i], 0)), WEEK_PTS))
 	return out
 
 static func season_list() -> Array:
@@ -440,8 +494,9 @@ static func track(id: String, n: int) -> void:
 	roll()
 	var st := _st()
 	for w in weeks_open():
-		for i in WEEKS[w].size():
-			_step(st["w"], "%d/%d" % [w, i], WEEKS[w][i], id, n, WEEK_PTS)
+		var ms := week_m(w)
+		for i in ms.size():
+			_step(st["w"], "%d/%d" % [w, i], ms[i], id, n, WEEK_PTS)
 	for i in SEASON_M.size():
 		_step(st["s"], str(i), SEASON_M[i], id, n, SEASON_PTS)
 	# the daily quests, each pays once a day
@@ -523,8 +578,55 @@ static func self_test() -> Array:
 	ok.call("clean", points() == 0 and not paid())
 	ok.call("hero stays", Cmdrs.owned(hero))
 	bad.append_array(_mask_test())
+	bad.append_array(_oath_test())
 	test_day = -1
 	test_season = 0
+	return bad
+
+## Season three: the hair, the crown, the oath missions.
+static func _oath_test() -> Array:
+	var bad := []
+	var ok := func(what: String, yes: bool):
+		if not yes:
+			bad.append("season 3: " + what)
+	test_season = 2
+	var s: Dictionary = SEASONS[2]
+	var id := String(s["hero"])
+	Data.S.erase("mask_on")
+	for d in [0, 20, 21, 41, 42, 55, 56, 59, DAYS + 20]:
+		test_day = d
+		var open: bool = d >= REVEAL_DAY
+		ok.call("name on day %d" % d, Data.cmdr_name(id) == ("Harald Fairhair" if open else "Harald the Oathbound"))
+		ok.call("hair on day %d" % d, hair_stage(id) == (3 if open else (2 if d >= 42 else (1 if d >= 21 else 0))))
+		if not open:
+			for lv in range(1, LEVELS + 1):
+				ok.call("a prize tells the end", not text(prize(lv, true, s), s).contains("Fairhair"))
+	Data.S["mask_on"] = true
+	ok.call("Musashi's mask is not his", hair_stage(id) == 3)
+	Data.S.erase("mask_on")
+	wear_old(id, true)
+	ok.call("the old look", hair_stage(id) == 2 and masked("harald") and Data.cmdr_name(id) == "Harald Fairhair")
+	Data.S.erase(_look_key(id))
+	ok.call("no mask, no hair for others", hair_stage("musashi") == -1 and hair_stage("foe_baybars") == -1 and secret(id) == "hair")
+	ok.call("nine clues, nine oaths", (s["clues"] as Array).size() == WEEKS.size() and (s["oath"] as Array).size() == WEEKS.size())
+	for w in WEEKS.size():
+		var seen := []
+		for m in week_m(w):
+			ok.call("week %d has a mission twice" % (w + 1), not seen.has(m[0]) and T.has(m[0]) and HINT.has(m[0]))
+			seen.append(m[0])
+	test_day = 0
+	roll()
+	Data.S["gem_bal"] = COST
+	ok.call("buys", buy() and Cmdrs.owned(id))
+	var before := int(_st()["pts"])
+	track("clean", 3)
+	ok.call("an oath mission pays", int(_st()["pts"]) == before + WEEK_PTS)
+	_st()["pts"] = (LEVELS - 1) * LEVEL_PTS
+	take(20, true)
+	take(40, true)
+	ok.call("both effects", Store.owns("wfx_frost") and Store.owns("wfx_aurora"))
+	take(30, true)
+	ok.call("frame", (Data.S.get("arena_frames", []) as Array).has("season3") and String(Social.frame_def("arena_season3")["n"]) == "Oath of the North")
 	return bad
 
 ## Season two: nobody may learn who he is before the last week, everybody does in it.
