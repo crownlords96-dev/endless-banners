@@ -549,11 +549,81 @@ func _build_arena() -> void:
 		fm.albedo_texture = load(SAND_ART)
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
 		fm.albedo_color = Color(0.5, 0.45, 0.4)
+	_sand_noise(fm)
 	floor_m.material_override = fm
 	Combo3D.sand_mat = fm
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(floor_m)
 	_build_wall_ring()
+
+## Procedural noise turns the flat sand colour into sand (Yahya, Dec 31). Three noises,
+## all made in code, none of them a picture file:
+##   grain   fine bumps the sun catches (normal map, 3 cm grains)
+##   ripples long wind ripples and soft dunes (second normal, its own scale)
+##   tone    wide lighter and darker patches so the 9 m tile no longer repeats
+## The tone stays between 84% and 100% (darker noise made the sand look dirty).
+## Skipped with light effects on, and with the dev word "sandoff" (the look before).
+static var _sand_tex := {}
+func _sand_noise(fm: StandardMaterial3D) -> void:
+	if Bits3D.lite or "sandoff" in OS.get_cmdline_user_args():
+		return
+	if _sand_tex.is_empty():
+		var grain := FastNoiseLite.new()
+		grain.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		grain.frequency = 0.1
+		grain.fractal_octaves = 3
+		grain.fractal_gain = 0.6
+		var gt := NoiseTexture2D.new()
+		gt.width = 512
+		gt.height = 512
+		gt.seamless = true
+		gt.as_normal_map = true
+		gt.bump_strength = 9.0
+		gt.generate_mipmaps = true
+		gt.noise = grain
+		var wind := FastNoiseLite.new()
+		wind.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		wind.frequency = 0.012
+		wind.fractal_octaves = 2
+		wind.domain_warp_enabled = true
+		wind.domain_warp_amplitude = 38.0
+		wind.domain_warp_frequency = 0.01
+		var wt := NoiseTexture2D.new()
+		wt.width = 512
+		wt.height = 512
+		wt.seamless = true
+		wt.as_normal_map = true
+		wt.bump_strength = 16.0
+		wt.generate_mipmaps = true
+		wt.noise = wind
+		var tone := FastNoiseLite.new()
+		tone.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		tone.frequency = 0.006
+		tone.fractal_octaves = 7
+		tone.fractal_lacunarity = 2.6
+		tone.fractal_gain = 0.62
+		tone.seed = 7
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.84, 0.74, 0.6))
+		ramp.set_color(1, Color(1.0, 0.99, 0.95))
+		var tt := NoiseTexture2D.new()
+		tt.width = 512
+		tt.height = 512
+		tt.seamless = true
+		tt.generate_mipmaps = true
+		tt.color_ramp = ramp
+		tt.noise = tone
+		_sand_tex = {"grain": gt, "wind": wt, "tone": tt}
+	fm.normal_enabled = true
+	fm.normal_texture = _sand_tex["grain"]
+	fm.normal_scale = 1.0
+	fm.detail_enabled = true
+	fm.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	fm.uv2_triplanar = true
+	fm.uv2_scale = Vector3(0.037, 0.037, 0.037)
+	fm.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	fm.detail_albedo = _sand_tex["tone"]
+	fm.detail_normal = _sand_tex["wind"]
 
 ## Yahya's 3D wall piece (assets/3d/arena/arena_wall.glb, Dec 21) set side by side
 ## all round the sand, with his gates, stands, towers, torches, palms and sky.
