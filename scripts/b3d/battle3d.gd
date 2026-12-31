@@ -101,9 +101,10 @@ const ULTS := {
 		"model": "res://assets/3d/fx/sejong_ult_dial.jpg", "mult": 3.4, "down": 1.5, "t": 1.0, "hit": 0.8},
 	# "frost": the arena freezes, only the opponent slides and falls, then it breaks under him ("mult", "down")
 	"gang_gamchan": {"n": "Frozen River", "sign": "frost", "voice": "ult", "mult": 3.0, "down": 1.4, "t": 1.0, "hit": 0.8},
-	# "ships": a closing ring of burning ships ("sap" at its fire, his blows times "fury"), a last wave ("mult")
+	# "ships": the sea floods in and a huge ship rams him ("mult"), strands and burns ("sap" at her
+	# fire, his blows times "fury"), then blows up ("blast")
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
-		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "sap": 2.5, "fury": 1.2, "down": 1.4,
+		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
@@ -419,6 +420,14 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		crowd_cheer = 1.0
 		Sfx.play("crowd")
 		victim.knock(down)
+
+## The sea of Tariq's ultimate, where it covers this place now; else null.
+func sea_at(p: Vector3) -> Ships3D:
+	for who in volley:
+		var v = volley[who]
+		if is_instance_valid(v) and v is Ships3D and (v as Ships3D).wet(p):
+			return v
+	return null
 
 ## He fell on the ice: the other phone shows it too.
 func _ice_fell(who: Fighter3D) -> void:
@@ -1215,7 +1224,7 @@ func _fx_tick(dt: float) -> void:
 		var np: Vector3 = f.holder.position + pd["v"] * dt
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
-		if randf() < dt * 30.0:
+		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
 			push.erase(f)
@@ -1252,18 +1261,23 @@ func _fx_tick(dt: float) -> void:
 			var body := _body_at(f)
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
-				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
-				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
+				var pool := sea_at(body)
+				if pool != null:
+					pool.plunge(body, 1.2)
+				else:
+					Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+					Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
 				if f.style != "bow" and not (boss and f == foe):
 					_later(0.16, func(): Sfx.play("clatter"))
+		var sea := sea_at(f.holder.global_position)
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		# the giant's walk is heard: one heavy step every half second while he moves
 		if boss and f == foe and sp > SPEED * 0.4 and sp <= SPEED * 1.4 and f.can_act() and st > 0.55:
 			st = 0.0
 			Sfx.play("jump_land")
-		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
+		if sp > SPEED * 1.4 and f.can_act() and st > 0.26 and sea == null:     # in water the sea makes the steps
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
 			Sfx.play("boss_step" if boss and f == foe else "step")
@@ -1273,7 +1287,10 @@ func _fx_tick(dt: float) -> void:
 			Bits3D.footprint(world, f.holder.global_position + fw.cross(Vector3.UP) * 0.17 * float(feet_side[key]), fw)
 		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
 		var up: bool = f.airborne()
-		if up and not was.get("air", false):
+		if sea != null and up != bool(was.get("air", false)):
+			if f.alive():
+				sea.plunge(f.holder.global_position, 0.6 if up else 1.0)
+		elif up and not was.get("air", false):
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())
@@ -2982,7 +2999,8 @@ func demo_ult(save: bool, view := "") -> void:
 		dev_cam = Vector3(9.5, 3.0, -2.2)
 	if view == "face":
 		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
-	hero.rage = Fighter3D.MAX_RAGE * 0.9
+	if view != "taken":
+		hero.rage = Fighter3D.MAX_RAGE * 0.9
 	await get_tree().create_timer(0.9).timeout
 	await _snap("ult_bar", save)
 	var hp0 := foe.hp
@@ -2991,7 +3009,7 @@ func demo_ult(save: bool, view := "") -> void:
 		foe.hp = hp0
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
-	hero.rage = Fighter3D.MAX_RAGE
+	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him
 		if view == "runside":
