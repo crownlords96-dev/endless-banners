@@ -177,6 +177,8 @@ func _ult_cast(f: Fighter3D) -> void:
 	f.cast(float(u["t"]))
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
+	# his own ultimate sound: its big blow comes 1.37 s in, on the moment of the hit
+	_later(maxf(0.0, float(u["hit"]) - 1.37), func(): Sfx.own(f.id, "ult"))
 	if f == hero:
 		high_t = float(u["hit"]) + 1.1 if u.has("model") and String(u.get("sign", "")) != "aegis" else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
@@ -1103,10 +1105,33 @@ func _start_fight() -> void:
 		moves = TEST_MOVES.get(hero.style, TEST_MOVES["melee"]).duplicate(true)
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
 	voice_who = _voice_who()
+	_ambience()
 	_later(0.4, func(): Sfx.play("horn"))
+	for f: Fighter3D in [hero, foe]:   # both draw, a moment apart
+		if f.style != "bow" and not f.blunt() and not (boss and f == foe):
+			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
 	if net:
 		_net_begin()
+
+## The arena itself is heard under the fight: the crowd's murmur, dry wind, torches, flags.
+var amb: AudioStreamPlayer
+const AMB_DB := -17.0
+
+func _ambience() -> void:
+	if amb != null:
+		return
+	var st = load("res://assets/sfx/arena_amb.ogg")
+	if not st is AudioStreamOggVorbis:
+		return
+	st.loop = true
+	amb = AudioStreamPlayer.new()
+	amb.stream = st
+	amb.volume_db = -50.0
+	add_child(amb)
+	amb.play(randf() * st.get_length())
+	amb.stream_paused = not Data.sound_on
+	create_tween().tween_property(amb, "volume_db", AMB_DB, 1.5)
 
 ## Whose recorded lines the player's fighter says: the account's commander in a map
 ## duel, otherwise the character with this model's name.
@@ -1203,6 +1228,8 @@ func _fx_tick(dt: float) -> void:
 		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
 		bits_over = false
+	if amb != null and amb.stream_paused == Data.sound_on:
+		amb.stream_paused = not Data.sound_on
 	for f in [hero, foe]:
 		var key := "hero" if f == hero else "foe"
 		var was: Dictionary = fx_was.get(key, {"en": 0.0, "alive": true, "step": 0.0, "at": f.holder.position})
@@ -1210,6 +1237,12 @@ func _fx_tick(dt: float) -> void:
 			Bits3D.rise(world, f.holder.global_position, f.holder.get_meta("trail_color", Color(0.45, 0.75, 1.0)))
 			if f == hero:
 				Sfx.play("power")
+		# the shield goes up; and the weapon takes light when his ultimate is near
+		if f.guard and not was.get("guard", false):
+			Sfx.play("guard_up")
+		var near: bool = f.alive() and f.rage >= Fighter3D.MAX_RAGE * Fighter3D.GLOW_FROM
+		if near and not was.get("near", true) and has_ult(f.id):
+			Sfx.play("glow")
 		if was["alive"] and not f.alive():
 			fx_fall[key] = 0.0
 		# the dust rises where the body lands and when it lands: the death move carries
@@ -1222,6 +1255,8 @@ func _fx_tick(dt: float) -> void:
 				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
 				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
+				if f.style != "bow" and not (boss and f == foe):
+					_later(0.16, func(): Sfx.play("clatter"))
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		# the giant's walk is heard: one heavy step every half second while he moves
@@ -1253,7 +1288,8 @@ func _fx_tick(dt: float) -> void:
 			else:
 				var b := _body_at(f)
 				Bits3D.defeat(world, Vector3(b.x, 0.0, b.z))
-		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up}
+		fx_was[key] = {"en": f.energy, "alive": f.alive(), "step": st, "at": f.holder.position, "air": up,
+			"guard": f.guard, "near": near}
 	if over != "":
 		if not bits_over:
 			Sfx.play("crowd")
@@ -1413,11 +1449,12 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		if zone == "head" or dmg >= 20.0 or not Sfx.own(from.id, "hit"):
+			Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
-		elif randf() < 0.35:
+		elif randf() < 0.35 and not Sfx.own(victim.id, "hurt"):
 			Sfx.play("grunt")
 	if blocked:
 		# the ring spreads flat on the shield, facing the blow; the sparks fly every way
@@ -1482,6 +1519,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				slow_t = HIT_STOP
 				Engine.time_scale = 0.05
 		# blood flies on, away from the blow, and leaves a stain on the sand
+		Sfx.play("blood")
 		Fx3D.play(world, "blood", _blow_at(from, victim, zone, -0.25), -dir, "beam", 0.0, 0.8 if not big else 1.0)
 		Fx3D.play(world, "blood_ground", feet - dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.4, 0.4), 0.03 + randf() * 0.01, 0), Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU), "floor", 0.0, randf_range(0.7, 1.1), randi() % Fx3D.N, 9.0)
 		if big and from.style != "bow":
@@ -1492,7 +1530,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				Fx3D.play(world, "ground_crack", feet + Vector3(0, 0.04, 0), dir, "floor", 0.0, 0.8)
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
-			Sfx.play("crowd")
+			# the crowd roars for the player's blow and gasps at one he takes
+			Sfx.play("crowd" if victim != hero else "crowd_gasp")
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		if (big or not from.spec.is_empty()) and from.style != "bow" and (not net or victim == hero):
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
