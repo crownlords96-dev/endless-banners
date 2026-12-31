@@ -27,9 +27,14 @@ const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
-const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy"}
+const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy",
+	"walk_back": "walk", "walk_l": "walk", "walk_r": "walk"}
+## Metres a second his feet cover in the steps back and aside, when nothing measured them
+## (Steps3D leaves the holder's meta "step_pace").
+const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.64, "walk_r": 1.64}
 
 var id := ""
+var crowned := false
 var holder: Node3D
 var anim: AnimationPlayer
 var foe: Fighter3D
@@ -72,6 +77,18 @@ var jump_kind := "front"       # the leap he is in: front / side / back against 
 var hop_y := 0.0              # a code-made jump: how high it has him now
 var jump_all := 0.0            # ...and how long its move is
 var on_dodge := Callable()     # (who): a blow passed under his jump
+var aegis := 0.0               # seconds the giant shield still stands before her (Aegis3D)
+var slow := 1.0                # how fast time runs for him (Sejong's sundial): see pace()
+var fury := 1.0                # his blows are this much harder for a while (Tariq's ring of ships)
+var ice := false               # he stands on Gang Gam-chan's ice: every step carries him on...
+var was_down := false
+var skate := Vector3.ZERO      # ...this fast (metres a second)
+var gaze: Gaze3D = null        # his face follows his opponent
+var rime: Rime3D = null        # the frost on him (Gang Gam-chan's ice)
+var slip: Slip3D = null        # and his body fights for balance on the ice
+var soft := 0.0                # just up from the ground: he comes back into his stance softly
+var fort := false              # ...or the castle round him (Fort3D): it stops everything, from every side
+var on_aegis := Callable()     # (attacker, victim): a blow met it
 
 func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	id = char_id
@@ -81,7 +98,11 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	into.add_child(holder)
 	anim = holder.get_meta("anim") if holder.has_meta("anim") else null
 	style = String(holder.get_meta("def", {}).get("style", "melee"))
+	gaze = Gaze3D.add(holder)
+	slip = Slip3D.add(self)
+	tumble = Tumble3D.add(holder)
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
@@ -106,11 +127,11 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	if s == "":
 		return
 	if cur == nm:
-		anim.speed_scale = speed * Char3D.speed_of(holder, s)
+		anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 		return
 	cur = nm
-	anim.speed_scale = speed * Char3D.speed_of(holder, s)
-	anim.play(s, blend)
+	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
+	anim.play(s, maxf(blend, 0.4) if soft > 0.0 else blend)
 
 var hold := false   # online opponent: his life comes from his own phone
 
@@ -124,10 +145,22 @@ func fall() -> void:
 	busy = 0.0
 	cur = ""
 	play("death", 1.0, 0.1)
-	Sfx.play("death")
+	if not Sfx.own(id, "death"):
+		Sfx.play("death")
 
 func alive() -> bool:
 	return state != "dead"
+
+## Does the giant shield stop what comes from `from`? It covers the front only, and swings
+## aside while she strikes.
+func aegis_stops(from: Fighter3D) -> bool:
+	if fort or (from != null and from.fort):
+		return true      # nobody strikes through a wall, he neither
+	if aegis <= 0.0 or from == null or state == "attack" or downed():
+		return false
+	var to := from.holder.position - holder.position
+	to.y = 0
+	return to.normalized().dot(forward()) > 0.2
 
 func can_act() -> bool:
 	return state == "free" and busy <= 0.0
@@ -136,6 +169,7 @@ func forward() -> Vector3:
 	return holder.global_basis.z.normalized()
 
 func reset(at: Vector3, face: float) -> void:
+	crowned = false
 	hp = max_hp
 	down_t = 0.0
 	energy = 0.0
@@ -144,6 +178,16 @@ func reset(at: Vector3, face: float) -> void:
 	busy = 0.0
 	guard = false
 	steady = 0.0
+	aegis = 0.0
+	fort = false
+	slow = 1.0
+	fury = 1.0
+	ice = false
+	was_down = false
+	skate = Vector3.ZERO
+	if tumble != null:
+		tumble.at = -1.0
+		tumble.roll = -1.0
 	cheer = false
 	cur = ""
 	holder.position = at
@@ -177,7 +221,8 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
+		Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -297,17 +342,39 @@ func airborne() -> bool:
 	var p := 1.0 - busy / jump_all
 	return p >= JUMP_AIR[0] and p <= JUMP_AIR[1]
 
+## Has he steps of his own for going back and aside?
+func side_steps() -> bool:
+	return anim != null and anim.has_animation("walk_back") and anim.has_animation("walk_l") and anim.has_animation("walk_r")
+
+## The walk that fits the way he goes and the way he faces.
+func step_of(dir: Vector3) -> String:
+	if not side_steps():
+		return "walk"
+	var f := forward()
+	var d := f.dot(dir.normalized())
+	# the walk he is in holds on a little, so the feet do not flicker between two
+	if d > (0.4 if cur == "walk" else 0.6):
+		return "walk"
+	if d < (-0.5 if cur == "walk_back" else -0.7):
+		return "walk_back"
+	return "walk_l" if Vector3.UP.cross(f).dot(dir) > 0.0 else "walk_r"
+
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
-func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
+## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
 	if dir.length() < 0.05:
 		play("guard" if guard else "idle")
 		return
 	var k := 0.45 if guard else 1.0
-	holder.position += dir * speed * k * dt
+	if ice:
+		skate = skate.move_toward(dir * speed * k, 3.6 * dt)     # tick() moves him
+	else:
+		holder.position += dir * speed * k * slow * dt
 	if turn:
-		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		var to := look if look != Vector3.ZERO else dir
+		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(to.x, to.z), minf(1.0, dt * 10.0))
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
 	if guard and anim != null and anim.has_animation("guard"):
 		play("guard")
@@ -315,14 +382,34 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		# his own run if the Studio has one, otherwise the walk played faster
 		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
-		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k)
+		var st := step_of(dir)
+		if st != "walk":
+			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
+			return
+		# on the ice his feet run in vain
+		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
 	if d.length() > 0.05:
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(d.x, d.z), minf(1.0, dt * rate))
 
+## Time runs at `k` for him: his steps, his moves and what he waits for.
+func pace(k: float) -> void:
+	if anim != null and slow > 0.0:
+		anim.speed_scale *= k / slow
+	slow = k
+
 func tick(dt: float) -> void:
+	if gaze != null:
+		gaze.want = alive() and not cheer and (not downed() or down_t < rise_t()) and foe != null and foe.alive()
+		if gaze.want:
+			gaze.at = foe.gaze.face() if foe.gaze != null else foe.chest() + Vector3(0, 0.4, 0)
+	dt *= slow
+	if ice or skate != Vector3.ZERO:
+		skate = skate.move_toward(Vector3.ZERO, (1.3 if ice else 12.0) * dt)
+		if not airborne() and alive():
+			holder.position += skate * dt
 	_events()
 	# a clip with a "hold" point (the guard) stops there until another move starts
 	var hs := slot(cur)
@@ -340,9 +427,12 @@ func tick(dt: float) -> void:
 		if jp > JUMP_AIR[1]:
 			var slow := 1.0 - (jp - JUMP_AIR[1]) / (1.0 - JUMP_AIR[1])
 			holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * 1.5 * slow * slow * dt
+	soft = maxf(0.0, soft - dt)
 	if busy > 0.0:
 		busy -= dt
 		if busy <= 0.0 and state != "dead":
+			soft = 0.3 if down_t > 0.0 or was_down else 0.0
+			was_down = false
 			state = "free"
 			cur = ""
 			play("idle")
@@ -394,11 +484,26 @@ func _land() -> void:
 		return
 	foe.take(float(DMG.get(move_now, 10.0)), self)
 
+## Poison: it takes life without a blow, he keeps his feet.
+func sap(dmg: float, from: Fighter3D) -> void:
+	if not alive() or state == "cast" or fort:
+		return
+	dmg *= from.power * from.fury if from != null else 1.0
+	if hp - dmg <= 0.0 and not hold:
+		take(dmg + 1.0, from)     # it ends him: he falls as from any other blow
+		return
+	hp = maxf(1.0, hp - dmg)
+
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	if from != null:
-		dmg *= from.power
+		dmg *= from.power * from.fury
 	if not alive() or state == "cast" or downed():
 		return   # nothing touches him while his ultimate rises, or while he lies on the ground
+	if aegis_stops(from):
+		from.last_crit = false
+		if on_aegis.is_valid():
+			on_aegis.call(from, self)
+		return
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
@@ -438,10 +543,12 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		busy = 0.0
 		cur = ""
 		play("death", 1.0, 0.1)
-		Sfx.play("death")
+		if not Sfx.own(id, "death"):
+			Sfx.play("death")
 		return
 	if blocked:
-		Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+		if not Sfx.own(id, "block"):
+			Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
@@ -504,6 +611,9 @@ func win() -> void:
 	guard = false
 	cur = ""
 	play("victory")
+	if not crowned:      # his own victory shout, once a fight
+		crowned = true
+		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): Sfx.own(id, "win"))
 
 ## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
 func cast(sec: float) -> void:
@@ -516,28 +626,58 @@ func cast(sec: float) -> void:
 	cur = ""
 	play("victory", 1.0, 0.1)
 
-const DOWN_CUT := [0.5, 0.8]    # the part of the "death" move in which he falls on his back
-const DOWN_FALL := 0.42
-const DOWN_RISE := 0.75
+const DOWN_FALL := 0.5
+const ROLL_T := 0.5             # the quick way up
+const ROLL_FAR := 1.5           # ...and how far back it takes him
+const ROLL_FROM := 0.8          # it can be asked for from here (his back is on the ground)...
+const ROLL_TO := 1.2           # ...to here in Tumble3D.at, once in a fall
+var rolled := false              # the quick way up is behind him, the last step is left
+var roll_try := false           # he has asked already
+var tumble: Tumble3D           # his fall and how he gets up
 var down_t := 0.0               # seconds left on the ground, getting up included
 
 ## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
 ## strikes him meanwhile.
-func knock(sec: float) -> void:
-	var s := slot("death")
-	if not alive() or s == "":
+func knock(sec: float, spin := 0.0) -> void:
+	if not alive() or tumble == null:
 		stun(sec)
 		return
 	guard = false
 	state = "hurt"
-	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
+	roll_try = false
+	rolled = false
+	tumble.roll = -1.0
+	busy = maxf(sec, DOWN_FALL + rise_t())
 	down_t = busy
+	was_down = true
 	steady = busy + 0.8
 	cur = ""
-	var n := anim.get_animation(s).length
-	anim.speed_scale = 1.0
-	anim.play(s, 0.08, (DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_FALL)
-	anim.seek(DOWN_CUT[0] * n, true)
+	play("idle", 1.0, 0.12)
+	if tumble.at < 0.0:
+		tumble.spin = spin
+	# struck while he is down: from where he is back to the ground, not from standing
+	tumble.at = maxf(0.0, tumble.at)
+
+## How long he takes to get up: a heavy one is slow, a shooter quick.
+func rise_t() -> float:
+	return float(Tumble3D.RISE_T[tumble.build]) if tumble != null else 1.15
+
+## May he still ask for the quick way up?
+func can_roll() -> bool:
+	return downed() and tumble != null and not roll_try and tumble.roll < 0.0 \
+		and tumble.at >= ROLL_FROM and tumble.at <= ROLL_TO
+
+## JUMP while he is down: at the right moment he rolls back onto his feet. One try in a fall.
+func roll_up(sure := false) -> bool:
+	if not downed() or tumble == null or tumble.roll >= 0.0:
+		return false
+	var ok := sure or can_roll()
+	roll_try = true
+	if not ok:
+		return false
+	tumble.roll = 0.0
+	skate = Vector3.ZERO
+	return true
 
 func downed() -> bool:
 	return down_t > 0.0 and state == "hurt"
@@ -545,19 +685,33 @@ func downed() -> bool:
 func _down_tick(dt: float) -> void:
 	if down_t <= 0.0:
 		return
+	down_t = maxf(0.0, down_t - dt)
 	if state != "hurt":
 		down_t = 0.0    # something else took him over (a round's end, a message online)
+	if tumble == null:
 		return
-	var s := slot("death")
-	var n := anim.get_animation(s).length
-	var was := down_t
-	down_t = maxf(0.0, down_t - dt)
-	if was > DOWN_RISE and down_t <= DOWN_RISE:
-		# the same way back up
-		anim.play(s, 0.0, -(DOWN_CUT[1] - DOWN_CUT[0]) * n / DOWN_RISE)
-		anim.seek(DOWN_CUT[1] * n, true)
-	elif down_t > DOWN_RISE and anim.is_playing() and anim.current_animation_position >= DOWN_CUT[1] * n:
-		anim.pause()
+	if down_t <= 0.0:
+		tumble.at = -1.0
+		tumble.roll = -1.0
+	elif tumble.roll >= 0.0:
+		var was := tumble.roll
+		tumble.roll = minf(1.0, was + dt / ROLL_T)
+		holder.position -= forward() * ROLL_FAR * (smoothstep(0.0, 1.0, tumble.roll) - smoothstep(0.0, 1.0, was))
+		down_t = 1.0
+		busy = 1.0 + dt     # tick() takes this frame off again
+		if tumble.roll >= 1.0:
+			# on his feet: the last bit of the usual way up
+			tumble.roll = -1.0
+			tumble.at = 1.86
+			down_t = 0.16
+			busy = 0.16
+			rolled = true
+	elif rolled:
+		tumble.at = 2.0 - down_t / 0.16 * 0.14
+	elif down_t <= rise_t():
+		tumble.at = 2.0 - down_t / rise_t()
+	else:
+		tumble.at = move_toward(tumble.at, 1.0, dt / DOWN_FALL)
 
 ## Held in place for a moment (a move that stuns).
 func stun(sec: float) -> void:

@@ -21,16 +21,33 @@ const DUP_GEMS := 100          # instead of a prize the player already owns
 const SEASONS := [
 	{"id": 1, "n": "Panther of Ain Jalut", "hero": "foe_baybars", "hero_name": "Baybars", "civ": "arabia",
 		"frame": "season1", "stickers": "baybars", "effects": ["dunefury", "solar"], "start": -1},
+	# Season two (Yahya, Dec 31): the commander is masked. Who he is shows in the last week.
+	# RigTweaks holds what everyone may know; "real" takes its place from REVEAL_DAY on.
+	{"id": 2, "n": "Sixty Duels", "hero": "foe_musashi", "hero_name": "The Masked Ronin", "civ": "japan",
+		"frame": "season2", "stickers": "musashi", "effects": ["spirit", "blossom"], "start": -1,
+		"real": {"n": "Miyamoto Musashi", "t": "Two Heavens"},
+		"clues": ["He bows to no lord and carries no banner.",
+			"He was thirteen when he won his first duel.",
+			"One sword is enough for most men. He carries two.",
+			"He came late, and let his rival wait on the beach.",
+			"He once won a duel with a wooden oar.",
+			"The hand that holds the sword also paints birds.",
+			"More than sixty men have faced him. None of them won.",
+			"One day he will write a book about five rings.",
+			"Now you know my name. I am Miyamoto Musashi."]},
 ]
+## The mask breaks when the ninth week opens.
+const REVEAL_DAY := 56
 
 ## Tests: the season opened this many days ago (-1 = use `start`).
 static var test_day := -1
+static var test_season := 0      # ...and it is this one of SEASONS
 
 # ---------------------------------------------------------------- the season
 
 static func season() -> Dictionary:
 	if test_day >= 0:
-		return SEASONS[0] if test_day < DAYS else {}
+		return SEASONS[test_season] if test_day < DAYS else {}
 	for s in SEASONS:
 		var d := Wheel.today() - int(s["start"])
 		if int(s["start"]) >= 0 and d >= 0 and d < DAYS and ready_hero(s):
@@ -65,6 +82,50 @@ static func only(id: String) -> bool:
 		if String(s["hero"]) == id:
 			return true
 	return false
+
+# ---------------------------------------------------------------- the masked commander
+
+## Days since the season of this commander opened, -1 = not yet (tests: test_day).
+static func _hero_day(s: Dictionary) -> int:
+	if test_day >= 0:
+		return test_day if SEASONS[test_season] == s else -1
+	var at := int(s["start"])
+	return -1 if at < 0 else Wheel.today() - at
+
+static func _secret(id: String) -> Dictionary:
+	for s in SEASONS:
+		if s.has("real") and String(s["hero"]).trim_prefix("foe_") == id.trim_prefix("foe_"):
+			return s
+	return {}
+
+## His name, title... once the mask is broken; {} for everybody else, and until then.
+static func real(id: String) -> Dictionary:
+	var s := _secret(id)
+	return s["real"] if not s.is_empty() and _hero_day(s) >= REVEAL_DAY else {}
+
+static func has_mask(id: String) -> bool:
+	return not _secret(id).is_empty()
+
+## Does his mask show now? Always until the reveal, then as the player likes it.
+static func masked(id: String) -> bool:
+	if not has_mask(id):
+		return false
+	return real(id).is_empty() or (Data.S != null and bool(Data.S.get("mask_on", false)))
+
+## Cracks open in the mask now: one more with every week, all eight in the last.
+static func mask_cracks(id: String) -> int:
+	var s := _secret(id)
+	return 0 if s.is_empty() else clampi(_hero_day(s) / 7, 0, 8)
+
+static func hero_name(s: Dictionary) -> String:
+	return String(real(String(s.get("hero", ""))).get("n", s.get("hero_name", "")))
+
+## A picture of his: the open face has "_r" at the end of its file name.
+static func pic(path: String, id: String) -> String:
+	if not has_mask(id) or masked(id):
+		return path
+	var r := path.get_basename() + "_r." + path.get_extension()
+	return r if ResourceLoader.exists(r) else path
 
 static func _st() -> Dictionary:
 	if Data.S == null:
@@ -287,13 +348,13 @@ static func take_all() -> int:
 static func text(p: Dictionary, s: Dictionary) -> String:
 	var out := PackedStringArray()
 	if p.has("hero"):
-		out.append(String(s.get("hero_name", "")))
+		out.append(hero_name(s))
 	if p.has("effect"):
 		out.append(String(Treasury.EFFECTS.get(p["effect"], {}).get("n", "Weapon effect")))
 	if p.has("frame"):
 		out.append("Season frame")
 	if p.has("stickers"):
-		out.append("%s stickers" % String(s.get("hero_name", "")))
+		out.append("%s stickers" % hero_name(s))
 	if p.has("gems"):
 		out.append("%d gems" % int(p["gems"]))
 	if p.has("gold"):
@@ -303,7 +364,7 @@ static func text(p: Dictionary, s: Dictionary) -> String:
 	for it in p.get("items", {}):
 		var nm := Tavern.item_name(String(it))
 		if String(it).begins_with("shard:"):
-			nm = "%s shards" % String(s.get("hero_name", ""))
+			nm = "%s shards" % hero_name(s)
 		out.append("%s x%d" % [nm, int(p["items"][it])])
 	return ", ".join(out)
 
@@ -461,5 +522,42 @@ static func self_test() -> Array:
 	ok.call("letter in the box", not Mail.find("pass_1").is_empty() and Mail.has_reward(Mail.find("pass_1")))
 	ok.call("clean", points() == 0 and not paid())
 	ok.call("hero stays", Cmdrs.owned(hero))
+	bad.append_array(_mask_test())
 	test_day = -1
+	test_season = 0
+	return bad
+
+## Season two: nobody may learn who he is before the last week, everybody does in it.
+static func _mask_test() -> Array:
+	var bad := []
+	var ok := func(what: String, yes: bool):
+		if not yes:
+			bad.append("season 2: " + what)
+	test_season = 1
+	var s: Dictionary = SEASONS[1]
+	var id := String(s["hero"])
+	Data.S.erase("mask_on")
+	for d in [0, 6, 7, 30, 55, 56, 59, DAYS + 20]:
+		test_day = d
+		var open: bool = d >= REVEAL_DAY
+		ok.call("name on day %d" % d, Data.cmdr_name(id) == ("Miyamoto Musashi" if open else "The Masked Ronin"))
+		ok.call("mask on day %d" % d, masked(id) != open and masked("musashi") != open)
+		ok.call("cracks on day %d" % d, mask_cracks(id) == mini(8, d / 7))
+		if not open:
+			for lv in range(1, LEVELS + 1):
+				ok.call("a prize says his name", not text(prize(lv, true, s), s).contains("Musashi"))
+	Data.S["mask_on"] = true
+	ok.call("the owner puts it back on", masked(id) and Data.cmdr_name(id) == "Miyamoto Musashi")
+	Data.S.erase("mask_on")
+	ok.call("nine clues", (s["clues"] as Array).size() == WEEKS.size())
+	ok.call("others have none", not masked("foe_baybars") and real("foe_baybars").is_empty())
+	test_day = 0
+	roll()
+	Data.S["gem_bal"] = COST
+	ok.call("buys", buy() and Cmdrs.owned(id))
+	_st()["pts"] = (LEVELS - 1) * LEVEL_PTS
+	take(40, true)
+	ok.call("Black Blossom", Store.owns("wfx_blossom"))
+	take(30, true)
+	ok.call("frame", (Data.S.get("arena_frames", []) as Array).has("season2"))
 	return bad

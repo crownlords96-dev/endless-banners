@@ -53,7 +53,7 @@ const V := {
 		"db": 0,
 		"lines": {
 			"entry": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/entry.mp3",
 				"t": "They called your army unbeatable. So was the last one."
 			},
 			"entry_2": {
@@ -61,11 +61,11 @@ const V := {
 				"t": "I was sold for a few coins. Now I guard an empire."
 			},
 			"entry_3": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/entry_3.mp3",
 				"t": "Run, if you like. The trap is already closed."
 			},
 			"ground_slam": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/ground_slam.mp3",
 				"t": "Feel the weight of Cairo!"
 			},
 			"shield_bash": {
@@ -73,24 +73,75 @@ const V := {
 				"t": "Break against the Mamluks!"
 			},
 			"quake_wave": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/quake_wave.mp3",
 				"t": "The earth of Ain Jalut!"
 			},
 			"iron_spin": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/iron_spin.mp3",
 				"t": "No ring holds me!"
 			},
 			"meteor_hammer": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/meteor_hammer.mp3",
 				"t": "Down come your walls!"
 			},
 			"titans_roar": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/titans_roar.mp3",
 				"t": "Hear the panther!"
 			},
 			"ult": {
-				"f": "",
+				"f": "res://assets/voice/chars/foe_baybars/ult.mp3",
 				"t": "Close the trap!"
+			}
+		}
+	},
+	"foe_eulji_mundeok": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Your plans are clever. Be content, and go home."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You chased me this far. Did you ask why?"
+			},
+			"entry_3": {
+				"f": "",
+				"t": "The river is low today. Come and cross."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The water rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Tiger, leap!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn in the current!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Lightning on the river!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Every wave is mine!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "The mountain falls!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Blue flame of the north!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Open the river!"
 			}
 		}
 	},
@@ -283,57 +334,6 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "Cataphracts, charge!"
-			}
-		}
-	},
-	"foe_eulji_mundeok": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Your plans are clever. Be content, and go home."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "You chased me this far. Did you ask why?"
-			},
-			"entry_3": {
-				"f": "",
-				"t": "The river is low today. Come and cross."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "The water rises!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Tiger, leap!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Turn in the current!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Lightning on the river!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "Every wave is mine!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "The mountain falls!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Blue flame of the north!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Open the river!"
 			}
 		}
 	},
@@ -627,6 +627,108 @@ const V := {
 			}
 		}
 	},
+	"foe_liu_che": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The road ends where I say it ends."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I sent a man for horses. He came back with the world."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "One sword. I need nothing else."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Clear the road!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise, dragon!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Every side is mine!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Not one more step!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Ride the storm!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven agrees with me!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Beyond the horizon!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Heavenly horses, descend!"
+			}
+		}
+	},
+	"foe_musashi": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am late. You are already angry. Good."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Sixty men stood where you stand."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two swords. One mind."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Flow like water!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn, both blades!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Four rings!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No beginning, no end!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Cut the sky!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "The void answers!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Two heavens, one path!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,
@@ -670,7 +772,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Fall, my star!"
+				"t": "River, close your gates!"
 			}
 		}
 	},
@@ -717,7 +819,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Rocket carts, light the fuses!"
+				"t": "Your hour is over!"
 			}
 		}
 	},
@@ -768,58 +870,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Lion of Laconia, hunt!"
-			}
-		}
-	},
-	"foe_liu_che": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "The road ends where I say it ends."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "I sent a man for horses. He came back with the world."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "One sword. I need nothing else."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "Clear the road!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Rise, dragon!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Every side is mine!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Not one more step!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "Ride the storm!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "Heaven agrees with me!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Beyond the horizon!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Heavenly horses, descend!"
+				"t": "Come and break my shield!"
 			}
 		}
 	},

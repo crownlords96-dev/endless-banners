@@ -1,0 +1,62 @@
+{
+	"id": "foe_musashi",
+	"short": "musashi",
+	"name": "Miyamoto Musashi",
+	"title": "Two Heavens",
+	"civ": "japan",
+	"class": "infantry",
+	"source": "Season 2 Battle Pass hero (paid row); only from the pass, never in the shop or other commander sources",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 35 years old, lightly tanned skin, sharp calm eyes, heavy straight black eyebrows, a short rough black beard and moustache, long thick black hair pulled back in a high wild tail with a plain white cord, no hat and no helmet, face fully open. Light armor: a dark indigo cloth vest crossed over the huge chest with small black lacquer plates laced in white, one round white crest of two crossed blades on the chest, a stiff dark indigo armor collar close to the neck, both upper arms BARE below small black lacquer shoulder plates with white lacing, long indigo and black bracers, a wide white cloth belt with a flat knot, a short indigo battle skirt with black lacquer plates that ends ABOVE the knees and is split between the legs, black shin guards, straw-colour sandals over dark socks.",
+	"weapon": "ONE single Japanese KATANA: a long slightly curved single-edged steel blade with a soft wavy light line along the edge, a small round black iron guard with two holes, a grip wrapped in dark indigo cord in a diamond pattern, and a black end cap (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#27355f",
+		"#e9ecf2",
+		"#1d1c22",
+		"#8d6b45"
+	],
+	"ultimate": {
+		"name": "Two Heavens",
+		"idea": "He opens both swords wide, five rings of white and blue light turn around him and close on the foe in two crossing cuts."
+	},
+	"passives": [
+		{
+			"name": "Oar of Ganryu",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Sixty Duels",
+			"branch": "defense",
+			"kind": "dodge"
+		},
+		{
+			"name": "Five Rings",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

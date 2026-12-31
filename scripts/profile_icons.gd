@@ -117,6 +117,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_musashi",
+		"n": "The Masked Ronin",
+		"p": "res://assets/portraits/custom/c_musashi.png",
+		"req": {}
+	},
+	{
 		"id": "c_baybars",
 		"n": "Baybars",
 		"p": "res://assets/portraits/custom/c_baybars.png",
