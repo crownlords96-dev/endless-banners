@@ -2,7 +2,7 @@ extends Node
 ## 3D Tools: the 3D battle test and the 3D Studio, kept apart from the 2D game the way the
 ## Rig Editor is (Yahya, Dec 20). On the computer open tools/tools_3d.tscn in Godot and
 ## press F6; in the browser the "3D" button at the top of the game opens it.
-## Dev: godot --path . res://tools/tools_3d.tscn -- --battle3d [hero=<id>] [foe=<id>] [shot]
+## Dev: godot --path . res://tools/tools_3d.tscn -- --battle3d [hero=<id>] [foe=<id>] [maskday=N] [shot]
 ##      godot --path . res://tools/tools_3d.tscn -- --studio3d dir=<folder> [shot]   |   -- --menu-shot
 
 var b3d: Node = null
@@ -19,6 +19,9 @@ func _ready() -> void:
 	for a in args:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if opt.has("maskday"):   # season two of the Battle Pass is on this day
+		BattlePass.test_season = 1
+		BattlePass.test_day = int(opt["maskday"])
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
@@ -30,6 +33,8 @@ func _ready() -> void:
 			bt.dash_lvl = int(opt["dash"])
 		if "bosstest" in args:
 			bt.demo_boss.call_deferred()
+		elif "arenaview" in args:
+			bt.demo_arena.call_deferred()
 		elif "teamtest" in args:
 			bt.demo_team.call_deferred()
 		elif "hittest" in args:
@@ -44,6 +49,8 @@ func _ready() -> void:
 			bt.demo_fx.call_deferred("shot" in args, opt.get("view", ""))
 		elif "runtest" in args:
 			bt.demo_run.call_deferred("shot" in args)
+		elif "polishtest" in args:
+			bt.demo_polish.call_deferred()
 		elif "locktest" in args:
 			bt.demo_lock.call_deferred("shot" in args)
 		elif "movefxtest" in args:
@@ -52,6 +59,8 @@ func _ready() -> void:
 			bt.demo_fxset.call_deferred()
 		elif "starhit" in args:
 			bt.demo_starhit.call_deferred()
+		elif "steps" in args:
+			bt.demo_steps.call_deferred()
 		elif "startest" in args:
 			bt.demo_star.call_deferred()
 		elif "dashtest" in args:
@@ -190,6 +199,9 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	for a in OS.get_cmdline_user_args():   # dev: arena=oasis / arena=oasis_dark
+		if a.begins_with("arena="):
+			b3d.arena_id = a.get_slice("=", 1)
 	b3d.team_n = team_dev
 	if boss:
 		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000

@@ -16156,6 +16156,16 @@ const T := {
 			"t": "Poet of the Salsu River"
 		}
 	},
+	"foe_musashi": {
+		"_game": {
+			"civ": "japan",
+			"cls": "infantry",
+			"n": "The Masked Ronin",
+			"role": "hero",
+			"story": "No one knows his name. He bows to no lord, he carries two swords, and he has never lost a duel.",
+			"t": "No Name, No Banner"
+		}
+	},
 	"foe_gang_gamchan": {
 		"_game": {
 			"civ": "korea",

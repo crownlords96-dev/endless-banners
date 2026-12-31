@@ -11,17 +11,17 @@ extends RefCounted
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
 const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
-	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2"]
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2", "walk_back", "walk_l", "walk_r"]
 ## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
 ## character. A page without a file uses the battle "idle".
 const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
-const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "walk_back", "walk_l", "walk_r"]
 ## Every standing move a character has (Yahya, Dec 22): on the game's pages they take
 ## turns, a new one every PAGE_TURN seconds.
 const IDLES := ["idle", "idle2", "idle3", "idle_lobby", "idle_skills", "idle_tree"]
 const PAGE_TURN := 60.0
 const SLOT_HINT := {
-	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
+	"idle": "standing, breathing", "walk": "walk forward (In Place)", "walk_back": "step back, facing the enemy (In Place)", "walk_l": "step to his left, facing the enemy (In Place)", "walk_r": "step to his right, facing the enemy (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
 	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
 	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
@@ -43,7 +43,8 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
-			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}},
+			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.2], "rot": [90, 90, 0],
+				"face": [1, 0, 0], "up": [0, -1, 0]}},
 		# his sword's live trail (one per character, none shared; its colour is read off the sword)
 		"trail": {"fx": "sword_slash"}},
 	# Philip II (Dec 22): Yahya's Tripo model bound to Saladin's Mixamo skeleton with
@@ -147,6 +148,16 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# Dec 31: Musashi, two katanas and no shield
+	"musashi": {"id": "musashi", "name": "The Masked Ronin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/musashi.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [0.9, 0.12, 0.2], "dark": [0.07, 0.03, 0.05], "third": [0.86, 0.88, 0.93]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/musashi_katana.glb", "raw": true, "size": 1.12, "pos": [-0.1952, 0.2482, 0.1998], "rot": [-16.8, -135.7, -67.3]},
+			"shield": {"file": "res://assets/3d/chars/musashi_katana.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1951, 0.2469, 0.2016], "rot": [-16.4, 135.0, 67.6]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.
@@ -204,6 +215,7 @@ static func def(id: String) -> Dictionary:
 			for slot in PAGE_SLOTS:
 				if j["anims"].has(slot):
 					b["anims"][slot] = j["anims"][slot]
+		b["name"] = String(BattlePass.real(id).get("n", b.get("name", id)))
 		return b
 	if j is Dictionary:
 		return j
@@ -458,7 +470,10 @@ static func build(id: String) -> Node3D:
 		model.position = model.position * k - Vector3(0, box.position.y * k, 0)
 	if skel != null:
 		holder.set_meta("skel", skel)
+		Steps3D.add(holder, id, skel, ap)      # his steps back and aside
 		_attach_all(holder, d, id, skel)
+		if BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
+			Mask3D.put(holder, BattlePass.mask_cracks(id))
 	return holder
 
 ## The transform from a node up to (not including) the holder.
@@ -524,6 +539,13 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 			var bs := BowString3D.new()
 			item.add_child(bs)
 			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
+		# "up": the emblem's top in the pivot's space; the shield then keeps it upright
+		if at.has("up"):
+			var keep := Upright3D.new()
+			keep.top = _v3(at["up"])
+			keep.face = _v3(at.get("face", [1, 0, 0]))
+			pivot.add_child(keep)
+			item.reparent(keep, false)
 		holder.set_meta("attach_" + slot, pivot)
 		# a sword or a mace never sinks into the ground, whatever the move does
 		if skel.get_bone_name(bi).ends_with("Hand") and not at.has("string"):
