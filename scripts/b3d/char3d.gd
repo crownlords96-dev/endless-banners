@@ -144,7 +144,7 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.4}},
 		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
-		"fx_colors": {"main": [0.36, 0.5, 1.0], "dark": [0.04, 0.05, 0.16], "third": [0.94, 0.96, 1.0]},
+		"fx_colors": {"main": [0.9, 0.12, 0.2], "dark": [0.07, 0.03, 0.05], "third": [0.86, 0.88, 0.93]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/musashi_katana.glb", "raw": true, "size": 1.12, "pos": [-0.1952, 0.2482, 0.1998], "rot": [-16.8, -135.7, -67.3]},
 			"shield": {"file": "res://assets/3d/chars/musashi_katana.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1951, 0.2469, 0.2016], "rot": [-16.4, 135.0, 67.6]}}},
 }

@@ -105,6 +105,10 @@ func _ready() -> void:
 	set_view("title")
 	v_title()
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("maskday="):   # dev: season two is on its day N, in any other test
+			BattlePass.test_season = 1
+			BattlePass.test_day = int(a.substr(8))
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
@@ -3219,6 +3223,13 @@ func _pass_shots2() -> void:
 		await _shot("s2_%d_bought" % d, true)
 		pass_pg.press("back")
 		await get_tree().create_timer(0.4).timeout
+		v_commanders()
+		cmdr_screen.sel = hid
+		cmdr_screen.refresh()
+		await get_tree().create_timer(0.8).timeout
+		await _shot("s2_%d_commander" % d, true)
+		close_win()
+		await get_tree().create_timer(0.3).timeout
 
 # ================= settings =================
 ## Settings (Yahya's page, Dec 27): scripts/settings_page.gd, four panels on one
