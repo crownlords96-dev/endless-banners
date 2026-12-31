@@ -111,6 +111,10 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"straw_rise", "straw_volley", "straw_fire", "straw_blast",
 	"nile_rise", "nile_burst", "bow_draw", "bow_giant", "arrow_big", "arrow_giant",
 	"cannon_roll", "cannon_fire", "cannon_charge", "cannon_giant", "cannon_quake",
+	# Dec 31: the storm sword, the towers' Greek fire, night and sun, the flood (tools/sky_sounds.py)
+	"storm_rise", "sky_fall", "sword_quake", "storm_bolt", "storm_far", "storm_out",
+	"greek_throw", "greek_land", "night_fall", "star_tick", "sun_rise", "sun_strike",
+	"flood_rise", "flood_break",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
 	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
 	"event_horn", "war_drums", "gong", "prize",
@@ -125,7 +129,9 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
 	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
 const BANK_VARS := 3
-const BANK_DB := {"straw_rise": -5.0, "straw_volley": -4.0, "nile_rise": -4.0, "bow_draw": -9.0, "bow_giant": -6.0,
+const BANK_DB := {"storm_rise": -4.0, "sky_fall": -6.0, "storm_far": -8.0, "storm_out": -7.0, "storm_bolt": -2.0,
+	"greek_throw": -6.0, "greek_land": -3.0, "night_fall": -5.0, "star_tick": -11.0, "sun_rise": -5.0, "flood_rise": -3.0,
+	"straw_rise": -5.0, "straw_volley": -4.0, "nile_rise": -4.0, "bow_draw": -9.0, "bow_giant": -6.0,
 	"cannon_roll": -5.0, "cannon_charge": -4.0, "sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
 	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,

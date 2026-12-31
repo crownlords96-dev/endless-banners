@@ -84,9 +84,11 @@ const ULTS := {
 	"gorgo": {"n": "Shield of Sparta", "sign": "aegis", "voice": "ult",
 		"model": "res://assets/3d/fx/gorgo_ult_shield.glb", "span": 3.1, "down": 1.75,
 		"mult": 4.5, "stun": 1.4, "t": 1.15, "hit": 0.75},
-	# "fort": a castle round him for Fort3D.HOLD seconds; its walls fall on who stands near ("mult")
+	# "fort": a castle round him for Fort3D.HOLD seconds; its towers throw fire at him ("fire"
+	# each, "sap" twice a second in it) and its walls fall on who stands near ("mult")
 	"constantine": {"n": "Walls of the New Rome", "sign": "fort", "voice": "ult",
-		"model": "res://assets/3d/fx/constantine_ult_wall.glb", "down": 1.75, "mult": 4.5, "t": 1.2, "hit": 1.0},
+		"model": "res://assets/3d/fx/constantine_ult_wall.glb", "down": 1.75, "mult": 4.0,
+		"fire": 0.6, "sap": 1.0, "glow": Color(1.0, 0.55, 0.2), "t": 1.2, "hit": 1.0},
 	# "volley": the Nile rises under him and slows him; a giant bow, three arrows she aims ("mult"
 	# each, the last and largest "last", "down"), then poison ("sap" twice a second)
 	"cleopatra": {"n": "Three Arrows of the Nile", "sign": "volley", "voice": "ult",
@@ -97,7 +99,7 @@ const ULTS := {
 		"model": "res://assets/3d/fx/selim_ult_cannon.glb", "mult": 1.3, "last": 2.4, "down": 1.5, "sap": 1.5, "glow": Color(1.0, 0.36, 0.12), "t": 1.0, "hit": 0.9},
 	# "sword": it falls from the sky on him ("mult", "down"), then four bolts go down it ("zap" each)
 	"liu_che": {"n": "Sword of Heaven", "sign": "sword", "voice": "ult",
-		"model": "res://assets/3d/fx/liu_che_ult_sword.glb", "mult": 2.6, "zap": 0.9, "down": 1.3, "t": 1.1, "hit": 1.0},
+		"model": "res://assets/3d/fx/liu_che_ult_sword.glb", "mult": 2.6, "zap": 0.75, "down": 1.3, "t": 1.1, "hit": 1.0},
 	# "dial": the sundial on the sand, the opponent at half speed on it, then the sun ("mult", "down")
 	"sejong": {"n": "The King's Hour", "sign": "dial", "voice": "ult",
 		"model": "res://assets/3d/fx/sejong_ult_dial.jpg", "mult": 3.4, "down": 1.5, "t": 1.0, "hit": 0.8},
@@ -190,7 +192,7 @@ func _ult_cast(f: Fighter3D) -> void:
 		f.on_aegis = _on_aegis
 		return
 	if String(u.get("sign", "")) == "fort":
-		aegis[f] = Fort3D.raise(self, world, f, u, f == hero)
+		aegis[f] = Fort3D.raise(self, world, f, u, f == hero, net and f == foe)
 		f.on_aegis = _on_aegis
 		if f == hero:
 			high_t = Fort3D.HOLD + float(u["hit"]) + 1.6
@@ -214,6 +216,10 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + float(long[kind])
 		return
+	if String(u.get("sign", "")) == "flood":
+		volley[f] = Flood3D.raise(self, world, f, u, f == hero, net and f == foe)
+		if f == hero:
+			high_t = float(u["hit"]) + 1.4
 	if u.has("sign"):
 		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []), victim.holder)
 	elif ResourceLoader.exists(String(u.get("model", ""))):
@@ -632,6 +638,8 @@ const R_STICK := 62.0
 var vp: SubViewport
 var world: Node3D
 var swings := 0
+var look_up := false             # asked for every frame by his own ultimate (Heaven3D, Dial3D)
+var sky_k := 0.0
 var crowd_mat: ShaderMaterial   # the people on the seats; its "cheer" makes them jump
 var crowd_cheer := 0.0
 var push := {}            # a fighter thrown back by a blow: Fighter3D -> {"v": metres a second, "t": seconds left}
@@ -2462,7 +2470,10 @@ func _place_cam(k: float) -> void:
 	var flat := Vector2(want.x, want.z).limit_length(ARENA_R - 0.6)
 	want = Vector3(flat.x, want.y, flat.y)
 	cam.position = want + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.35
-	cam.look_at(pivot + b * Vector3(side, 0, -6.0), Vector3.UP)
+	# what comes out of the sky: the view lifts a little, and sinks back when it is down
+	sky_k = move_toward(sky_k, 1.0 if look_up else 0.0, get_process_delta_time() * (1.5 if look_up else 2.6))
+	look_up = false
+	cam.look_at(pivot + b * Vector3(side, 2.1 * smoothstep(0.0, 1.0, sky_k), -6.0), Vector3.UP)
 	if dev_cam != Vector3.ZERO:
 		cam.position = dev_cam
 		cam.look_at(dev_look if dev_look != Vector3.INF else (hero.holder.position + foe.holder.position) * 0.5 + Vector3(0, 1.2, 0), Vector3.UP)
@@ -3494,8 +3505,9 @@ func _net_act(d: Dictionary) -> void:
 				volley[hero].fell(foe)
 		"mark":
 			var mk: Array = d.get("to", [])
-			if mk.size() == 2 and is_instance_valid(volley.get(foe)):
-				volley[foe].marks.append(Vector3(float(mk[0]), 0, float(mk[1])))
+			var by = aegis.get(foe) if is_instance_valid(aegis.get(foe)) and aegis[foe] is Fort3D else volley.get(foe)
+			if mk.size() == 2 and is_instance_valid(by):
+				by.marks.append(Vector3(float(mk[0]), 0, float(mk[1])))
 		"ult":
 			if has_ult(foe.id) and foe.alive():
 				foe.state = "free"
