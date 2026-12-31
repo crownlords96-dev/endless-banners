@@ -30,8 +30,6 @@ uniform vec4 drops[16];      // ripples: place, age in seconds, strength
 uniform vec4 legs[2];        // the four feet in it, metres from the middle
 uniform vec4 ship = vec4(99.0, 99.0, 0.0, 1.0);  // place and heading
 uniform float afire = 0.0;
-uniform vec4 split = vec4(0.0, 0.0, 0.0, 1.0);   // Dawn3D: the sea cut open; its start and direction
-uniform vec2 open = vec2(0.0);                    // ...how wide, how far along
 varying vec2 w;
 vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -87,22 +85,13 @@ void fragment() {
 	float run = dot(w, dir) / wide + (n(vec2(dot(w, vec2(-dir.y, dir.x)) * 0.6, t * 0.6)) - 0.5) * 0.16;
 	float edge = front - run;
 	foam = max(foam, smoothstep(0.09, 0.02, edge + (n(w * 2.0 + t) - 0.5) * 0.05));
-	float dry = 1.0;
-	if (open.x > 0.001) {
-		vec2 o = w - split.xy;
-		float along = dot(o, split.zw);
-		float off = abs(o.x * split.w - o.y * split.z) + (n(w * 2.4 + t) - 0.5) * 0.3;
-		float half_w = open.x * smoothstep(-0.5, 0.8, along) * smoothstep(open.y + 0.6, open.y - 1.2, along);
-		dry = step(half_w, off);
-		foam = max(foam, smoothstep(half_w + 0.55, half_w + 0.1, off) * step(0.02, half_w));
-	}
 	foam = step(0.42, foam) * 0.55 + smoothstep(0.42, 0.9, foam) * 0.45;
 	float glow = afire * smoothstep(9.0, 1.0, length(d)) * (0.75 + 0.25 * n(vec2(t * 5.0, 1.0)));
 	ALBEDO = mix(c, vec3(0.75, 0.9, 1.0), foam) * 0.55;
 	EMISSION = c * 0.38 + vec3(1.0, 0.36, 0.06) * glow * (0.2 + 0.7 * line);
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.55;
-	ALPHA = dry * step(0.0, edge) * mix(0.86, 0.97, foam) * (1.0 - gone) * step(length(w), wide);
+	ALPHA = step(0.0, edge) * mix(0.86, 0.97, foam) * (1.0 - gone) * step(length(w), wide);
 }"
 
 const BOW := "shader_type spatial;
