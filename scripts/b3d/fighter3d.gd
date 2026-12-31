@@ -27,7 +27,11 @@ const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
-const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy"}
+const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy",
+	"walk_back": "walk", "walk_l": "walk", "walk_r": "walk"}
+## Metres a second his feet cover in the steps back and aside, when nothing measured them
+## (Steps3D leaves the holder's meta "step_pace").
+const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.64, "walk_r": 1.64}
 
 var id := ""
 var crowned := false
@@ -98,6 +102,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	slip = Slip3D.add(self)
 	tumble = Tumble3D.add(holder)
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
@@ -337,8 +342,26 @@ func airborne() -> bool:
 	var p := 1.0 - busy / jump_all
 	return p >= JUMP_AIR[0] and p <= JUMP_AIR[1]
 
+## Has he steps of his own for going back and aside?
+func side_steps() -> bool:
+	return anim != null and anim.has_animation("walk_back") and anim.has_animation("walk_l") and anim.has_animation("walk_r")
+
+## The walk that fits the way he goes and the way he faces.
+func step_of(dir: Vector3) -> String:
+	if not side_steps():
+		return "walk"
+	var f := forward()
+	var d := f.dot(dir.normalized())
+	# the walk he is in holds on a little, so the feet do not flicker between two
+	if d > (0.4 if cur == "walk" else 0.6):
+		return "walk"
+	if d < (-0.5 if cur == "walk_back" else -0.7):
+		return "walk_back"
+	return "walk_l" if Vector3.UP.cross(f).dot(dir) > 0.0 else "walk_r"
+
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
-func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
+## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
 	if dir.length() < 0.05:
@@ -350,7 +373,8 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 	else:
 		holder.position += dir * speed * k * slow * dt
 	if turn:
-		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		var to := look if look != Vector3.ZERO else dir
+		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(to.x, to.z), minf(1.0, dt * 10.0))
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
 	if guard and anim != null and anim.has_animation("guard"):
 		play("guard")
@@ -358,6 +382,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		# his own run if the Studio has one, otherwise the walk played faster
 		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
+		var st := step_of(dir)
+		if st != "walk":
+			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
+			return
 		# on the ice his feet run in vain
 		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
