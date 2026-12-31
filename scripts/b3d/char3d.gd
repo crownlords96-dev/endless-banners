@@ -43,7 +43,8 @@ const BUILTIN := {
 		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
 			"strike2": {"hit": 0.42}},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/saladin_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]},
-			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.1], "rot": [90, 90, 0]}},
+			"shield": {"file": "res://assets/3d/chars/saladin_shield.glb", "size": 0.95, "pos": [0, 0.12, -0.2], "rot": [90, 90, 0],
+				"face": [1, 0, 0], "up": [0, -1, 0]}},
 		# his sword's live trail (one per character, none shared; its colour is read off the sword)
 		"trail": {"fx": "sword_slash"}},
 	# Philip II (Dec 22): Yahya's Tripo model bound to Saladin's Mixamo skeleton with
@@ -513,6 +514,13 @@ static func _attach_all(holder: Node3D, d: Dictionary, id: String, skel: Skeleto
 			var bs := BowString3D.new()
 			item.add_child(bs)
 			bs.setup(at["string"], skel, holder, float(d.get("anims", {}).get("strike", {}).get("hit", 0.5)))
+		# "up": the emblem's top in the pivot's space; the shield then keeps it upright
+		if at.has("up"):
+			var keep := Upright3D.new()
+			keep.top = _v3(at["up"])
+			keep.face = _v3(at.get("face", [1, 0, 0]))
+			pivot.add_child(keep)
+			item.reparent(keep, false)
 		holder.set_meta("attach_" + slot, pivot)
 		# a sword or a mace never sinks into the ground, whatever the move does
 		if skel.get_bone_name(bi).ends_with("Hand") and not at.has("string"):
