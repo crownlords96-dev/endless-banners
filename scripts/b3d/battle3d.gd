@@ -631,6 +631,7 @@ var bits_over := false
 var fx_fall := {}   # dying fighters whose body has not reached the sand yet
 var demo_mv := 0
 var dev_look := Vector3.INF
+var dev_aim := Vector3.ZERO   # with dev_cam: where a shooter aims, since the camera no longer says it
 var dev_cam := Vector3.ZERO   # dev demos: a fixed camera place (looks at the two fighters)
 var ai_walks := false   # ...and walk him too (or his steps would freeze: two walks in one frame)
 var ai_off := false     # dev demos move the opponent themselves
@@ -1130,9 +1131,7 @@ func restart() -> void:
 			f.foe = null
 		foe.foe = hero
 		team_clock = TEAM_T
-	for a in arrows:
-		a["node"].queue_free()
-	arrows.clear()
+	_clear_arrows()
 	over = ""
 	over_t = 0.0
 	ticks.clear()
@@ -1413,7 +1412,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 		if from.style != "bow" and not from.blunt() and randf() < 0.5:
 			Sfx.play("shield")
 	elif victim.hp > 0.0:
-		Sfx.play("crit" if zone == "head" else ("hit_arrow" if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
+		Sfx.play("crit" if zone == "head" else (("hit_sword" if Disc3D.throws(from) else "hit_arrow") if from.style == "bow" else (("hit_mace_heavy" if dmg >= 20.0 else "hit_mace") if from.blunt() else ("hit_axe_heavy" if dmg >= 20.0 else "hit_axe") if from.axe() else ("hit_heavy" if dmg >= 20.0 else "hit_sword"))))
 		if boss and victim == foe:
 			if dmg >= 14.0 or randf() < 0.25:
 				Sfx.play("boss_hurt")
@@ -1448,7 +1447,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# an arrow: a small splash back at the shooter, where it went in
 			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var aat := _blow_at(from, victim, zone, 0.42)
-			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
+			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
 		if from.style != "bow" and not beast_blow:
@@ -1925,6 +1924,8 @@ var range: Range3D
 ## Where the player aims: the first thing under the crosshair (a hit zone of the
 ## opponent), or a point far along the camera's look.
 func aim_point() -> Vector3:
+	if dev_cam != Vector3.ZERO and dev_aim != Vector3.ZERO:
+		return dev_aim
 	var a := cam.global_position
 	var b := a - cam.global_basis.z * 60.0
 	if range_on and range != null:
@@ -1958,6 +1959,9 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 		return
 	if net and who == hero:
 		Online.send_act("arrow", {"to": [snappedf(target.x, 0.01), snappedf(target.y, 0.01), snappedf(target.z, 0.01)], "h": heavy, "dmg": dmg, "side": side})
+	if Disc3D.throws(who):
+		_throw(who, target, heavy, dmg, side)
+		return
 	var from := who.muzzle()
 	var dir := (target - from).normalized().rotated(Vector3.UP, side)
 	# lift the shot a little so the drop on the way does not make it fall short
@@ -1969,6 +1973,65 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	Bits3D.arrow_trail(node, heavy)
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0, "dmg": dmg})
 	Sfx.play("bow")
+
+## A thrower's disc on its way (Disc3D). One of a fan (side) is only for show on its way back.
+func _throw(who: Fighter3D, target: Vector3, heavy: bool, dmg: float, side: float) -> void:
+	var from := Disc3D.hand(who)
+	var node := Disc3D.make(who, heavy)
+	world.add_child(node)
+	node.global_position = from
+	Bits3D.arrow_trail(node, heavy)
+	arrows.append({"node": node, "pos": from, "vel": (target - from).normalized().rotated(Vector3.UP, side) * Disc3D.SPEED,
+		"from": who, "heavy": heavy, "life": 5.0, "dmg": dmg, "disc": true, "age": 0.0})
+	Disc3D.in_hand(who, false)
+	Sfx.play("whirl_spear")
+
+## One frame of a disc's flight. False when it is over.
+func _disc(a: Dictionary, dt: float) -> bool:
+	var who: Fighter3D = a["from"]
+	var node: Node3D = a["node"]
+	a["age"] += dt
+	(node.get_child(0) as Node3D).rotate_y(Disc3D.SPIN * dt)
+	if a.has("back"):
+		if Disc3D.home(a, dt):
+			node.queue_free()
+			Disc3D.in_hand(who, true)
+			Sfx.play("plate_click")
+			return false
+		node.global_position = a["pos"]
+		return true
+	var p0: Vector3 = a["pos"]
+	var p1: Vector3 = p0 + a["vel"] * dt
+	a["pos"] = p1
+	node.global_position = p1
+	if range_on:
+		if over == "" and range.hit(p0, p1) > 0:
+			Sfx.play("hit_sword")
+			say(range.last, 0.7)
+			a["back"] = true
+	else:
+		var victim: Fighter3D = foe if who == hero else hero
+		var zone := Char3D.zone_hit(victim.holder, p0, p1) if victim.alive() else ""
+		if zone != "":
+			var ad := float(a["dmg"])
+			victim.take(ad if ad > 0.0 else float(Fighter3D.ARROW[zone]) * (Fighter3D.HEAVY_SHOT if a["heavy"] else 1.0), who, zone)
+			a["back"] = true
+	if not a.has("back"):
+		if p1.y <= 0.05 or Vector2(p1.x, p1.z).length() > ARENA_R - 0.4:
+			Bits3D.sparks(world, p1, -a["vel"].normalized(), Color(1.0, 0.8, 0.45), 9, 4.0)
+			Sfx.play("shield")
+			a["back"] = true
+		elif float(a["age"]) * Disc3D.SPEED > Disc3D.FAR:
+			a["back"] = true
+	return true
+
+## Every arrow gone at once, and a thrown disc back in its hand.
+func _clear_arrows() -> void:
+	for a in arrows:
+		a["node"].queue_free()
+		if a.has("disc"):
+			Disc3D.in_hand(a["from"], true)
+	arrows.clear()
 
 const ARROW_GLB := "res://assets/3d/chars/arrow.glb"   # Yahya's arrow (Dec 22): 1 m long on z, head at -z
 const ARROW_LEN := 0.95
@@ -2025,8 +2088,14 @@ func _arrows(dt: float) -> void:
 		var node: Node3D = a["node"]
 		if a["life"] <= 0.0:
 			node.queue_free()
+			if a.has("disc"):
+				Disc3D.in_hand(a["from"], true)
 			continue
 		a["life"] -= dt
+		if a.has("disc"):
+			if _disc(a, dt):
+				keep.append(a)
+			continue
 		if a.has("stuck"):
 			keep.append(a)
 			continue
@@ -3333,9 +3402,7 @@ func _net_next_round() -> void:
 	net_age = 0.0
 	net_to = {}
 	net_acts.clear()
-	for a in arrows:
-		a["node"].queue_free()
-	arrows.clear()
+	_clear_arrows()
 	fx_was = {}
 	fx_fall = {}
 	ticks.clear()
@@ -3517,6 +3584,43 @@ func demo_movefx() -> void:
 			if el == "ice":
 				await get_tree().create_timer(0.25).timeout
 				await _snap("movefx_ice2%s" % view[0], true)
+	get_tree().quit()
+
+## Dev: `-- --battle3d hero=chakram foe=war_scythe disc`: the thrown disc, two throws from
+## behind him aimed by the camera as a player does it, then three from the side, at seven metres. Prints what each one did and when the disc was back in his hand.
+func demo_disc() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hud.visible = false
+	for i in 5:
+		var mv: String = ["strike", "heavy", "strike", "strike", "heavy"][i]
+		hero.holder.position = Vector3(0, 0, 3.5)
+		foe.holder.position = Vector3(0, 0, -3.5)
+		dev_cam = Vector3.ZERO
+		yaw_t = 0.0
+		_demo_aim("chest")
+		if i > 1:
+			dev_cam = Vector3(6.6, 2.0, 1.6)
+			dev_look = Vector3(0, 1.1, 0.0)
+			dev_aim = foe.chest()
+		await get_tree().create_timer(0.4).timeout
+		var was := foe.hp
+		var t := 0.0
+		var out := -1.0
+		var back := -1.0
+		act(mv)
+		while hero.state == "attack" or not arrows.is_empty():
+			ai_cd = 999.0
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			if i < 2 and out < 0.0:
+				_demo_aim("chest")       # a player keeps the crosshair on him
+			if out < 0.0 and not arrows.is_empty():
+				out = t
+			if out >= 0.0 and back < 0.0 and arrows.is_empty():
+				back = t
+		print("DISC %s: thrown at %.2f, back at %.2f, took %.0f life" % [hero.move_now, out, back, was - foe.hp])
+		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
 ## Dev: real sword blows on the opponent (light then heavy), at game speed then slowed, to
@@ -3761,7 +3865,8 @@ func demo_aimoves() -> void:
 ## Dev: `-- --battle3d hero=baybars foe=saladin duelshow [seed=N] [film=<folder>]`: one whole
 ## duel, both played by the computer, from the first step to the win move. film= also saves
 ## every frame of a second camera that stands still at the side of the arena (f_00001.jpg ...),
-## so with --write-movie the same duel is filmed from behind the commander and from the side.
+## so with --write-movie the same duel is filmed from behind the commander and from the side
+## (near: the side camera stays close and goes along with them).
 func demo_duelshow(sd: int, film := "") -> void:
 	seed(sd)
 	var side: SubViewport = null
@@ -3798,6 +3903,12 @@ func demo_duelshow(sd: int, film := "") -> void:
 		block -= dt
 		away -= dt
 		wide = maxf(wide, hero.holder.position.length())
+		if side != null and "near" in OS.get_cmdline_user_args():
+			# the side camera close by, going along with the two of them
+			var mid := (hero.holder.position + foe.holder.position) * 0.5
+			var off := clampf(hero.holder.position.distance_to(foe.holder.position) * 0.75 + 2.6, 4.6, 8.5)
+			scam.position = scam.position.lerp(Vector3(mid.x + off, 1.9, mid.z), minf(1.0, dt * 3.0))
+			scam.look_at(Vector3(scam.position.x - off, 1.15, scam.position.z), Vector3.UP)
 		var to: Vector3 = foe.holder.position - hero.holder.position
 		to.y = 0
 		var dist := to.length()
@@ -4040,7 +4151,7 @@ static func team_pick(n: int, first: String, pool: Array) -> Array:
 	return out
 
 func _team_start() -> void:
-	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and String(x) != "boss_viking")
+	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and not Char3D.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
 	if team_ids.is_empty():
 		team_ids = team_pick(team_n, char_id, pool).slice(1)
 	if rival_ids.is_empty():

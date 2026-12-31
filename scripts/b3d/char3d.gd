@@ -136,6 +136,22 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# two soldiers with new kinds of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	"war_scythe": {"id": "war_scythe", "name": "War Scythe Soldier", "soldier": true, "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/war_scythe.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"weapon": "scythe",
+		"anims": {"strike": {"hit": 0.37}, "strike2": {"hit": 0.39}, "heavy": {"hit": 0.47}, "skill1": {"hits": [0.14, 0.49, 0.76], "speed": 1.2}},
+		"swing_more": 0.45, "front_more": 0.25,
+		"fx_colors": {"main": [1.0, 0.45, 0.2], "dark": [0.16, 0.05, 0.05], "third": [0.95, 0.85, 0.7]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/war_scythe_blade.glb", "raw": true, "size": 2.2, "pos": [0.2036, 0.3746, 0.0011], "rot": [-43.2, -130.9, -74.0]}}},
+	"chakram": {"id": "chakram", "name": "Chakram Thrower", "soldier": true, "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "heavy",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.515}},
+		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]}}},
 }
 
 ## Part 2 (Dec 20): things held in the hands, hit zones, events on the animations.

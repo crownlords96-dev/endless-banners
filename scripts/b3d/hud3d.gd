@@ -384,7 +384,7 @@ func _draw() -> void:
 	if not host.run_lock and host.stick_id == -99:
 		knob = Vector2.ZERO
 	_draw_run(c, r, s)
-	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
+	var btns := [[ATTACK, ("THROW" if Disc3D.throws(host.hero) else "SHOOT") if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
 	for mi in 2:
 		if not host.move(mi).is_empty():
 			btns.append([SKILL if mi == 0 else MOVE2, "SKILL", 13, false])

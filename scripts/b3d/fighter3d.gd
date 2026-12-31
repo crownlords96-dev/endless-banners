@@ -211,7 +211,7 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the

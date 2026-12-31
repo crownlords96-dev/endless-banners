@@ -50,6 +50,8 @@ func _ready() -> void:
 			bt.demo_movefx.call_deferred()
 		elif "fxset" in args:
 			bt.demo_fxset.call_deferred()
+		elif "disc" in args:
+			bt.demo_disc.call_deferred()
 		elif "starhit" in args:
 			bt.demo_starhit.call_deferred()
 		elif "startest" in args:
