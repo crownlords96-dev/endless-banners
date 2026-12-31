@@ -139,9 +139,6 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	var c_wall2 := Color("#8b7d76") if dark else Color("#b8926c")
 	var c_stone := Color("#7f7c80") if dark else Color("#8f8b88")
 	var c_wood := Color("#5a4a40") if dark else Color("#7a5232")
-	var c_trunk := Color("#26242a") if dark else Color("#8a5a34")
-	var c_leaf := Color("#1d1c22") if dark else Color("#3f8f3a")
-	var c_leaf2 := Color("#2a2930") if dark else Color("#57a845")
 	var c_rock := Color("#8d8a92") if dark else Color("#c08a5c")
 	var c_jar := Color("#a06a50") if dark else Color("#c8683e")
 
@@ -184,7 +181,7 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	for p: Array in [[-28.0, 23.0, 7.2], [-21.0, 26.5, 5.4], [28.0, 23.5, 7.0], [35.0, 27.0, 5.2],
 			[-72.0, 22.0, 6.6], [70.0, 24.0, 6.4], [-128.0, 20.5, 7.4], [126.0, 21.0, 7.0],
 			[-168.0, 22.0, 6.2], [178.0, 25.0, 6.8]]:
-		_palm(world, _ring_at(deg_to_rad(p[0]), p[1]), p[2], dark, c_trunk, c_leaf, c_leaf2, rng)
+		_palm(world, _ring_at(deg_to_rad(p[0]), p[1]), p[2], dark, rng)
 	# three tents behind the walls
 	_tent(world, _ring_at(deg_to_rad(-50.0), 25.0), deg_to_rad(40.0), dark)
 	_tent(world, _ring_at(deg_to_rad(52.0), 24.0), deg_to_rad(-48.0), dark)
@@ -326,51 +323,51 @@ static func _banner(chevrons: bool) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+const GLB := "res://assets/3d/map/oasis/"
+
+## One of the Blender-made pieces (tools/oasis_blender.py). tint: material name -> colour,
+## for the dark look of a piece that has no dark model of its own.
+static func _piece(into: Node3D, file: String, at: Vector3, yaw: float, size := 1.0, tint := {}) -> Node3D:
+	var ps: PackedScene = load(GLB + file + ".glb")
+	var n: Node3D = ps.instantiate()
+	n.position = at
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * size
+	into.add_child(n)
+	if not tint.is_empty():
+		for c in n.find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+				if m != null and tint.has(m.resource_name):
+					var d: BaseMaterial3D = m.duplicate()
+					d.albedo_color = tint[m.resource_name]
+					mi.set_surface_override_material(i, d)
+	return n
+
 static func _well(world: Node3D, dark: bool, c_stone: Color, c_wood: Color, c_jar: Color) -> void:
 	var w := Node3D.new()
 	w.position = WELL_AT
 	world.add_child(w)
-	_put(w, "cyl12", c_stone.darkened(0.08), Vector3(0, 0.13, 0), Vector3(6.4, 0.26, 6.4))
-	_put(w, "cyl12", c_stone, Vector3(0, 0.39, 0), Vector3(5.0, 0.26, 5.0))
-	# the round wall of the well: two courses of stones
-	for course in 2:
-		for i in 10:
-			var a := TAU * (i + 0.5 * course) / 10.0
-			_put(w, "box", c_stone.lightened(0.06 if (i + course) % 2 == 0 else -0.02), Vector3(sin(a) * 1.25, 0.52 + 0.24 + course * 0.46, cos(a) * 1.25),
-				Vector3(0.84, 0.46, 0.5), Vector3(0, a, 0))
-	_put(w, "cyl12", Color("#141318") if dark else Color("#2f9fe0"), Vector3(0, 1.28 if not dark else 0.7, 0), Vector3(2.2, 0.05, 2.2), Vector3.ZERO, false)
-	for side: float in [-1.0, 1.0]:
-		_put(w, "box", c_wood, Vector3(side * 1.55, 1.9, 0), Vector3(0.2, 2.9, 0.2))
-	_put(w, "box", c_wood.lightened(0.08), Vector3(0, 3.25, 0), Vector3(3.9, 0.2, 0.22))
-	_put(w, "cyl6", Color("#b08a52") if not dark else Color("#7d7468"), Vector3(0, 3.27, 0), Vector3(0.36, 0.5, 0.36), Vector3(0, 0, PI * 0.5))
-	# the crank
-	_put(w, "box", c_wood, Vector3(2.1, 3.0, 0), Vector3(0.08, 0.6, 0.08))
-	_put(w, "box", c_wood, Vector3(2.25, 2.72, 0), Vector3(0.36, 0.08, 0.08))
+	_piece(w, "well_dry" if dark else "well", Vector3.ZERO, 0.0, 1.0,
+		{"wood": Color("#4a3d36"), "wood_light": Color("#5c4e45"), "rope": Color("#8a8072")} if dark else {})
 	if dark:
-		# the rope hangs broken, nothing on it
-		_put(w, "cyl6", Color("#8a8072"), Vector3(0.06, 2.6, 0), Vector3(0.05, 1.2, 0.05), Vector3(0, 0, 0.12))
 		_smoke(w, Vector3(0, 1.4, 0))
 	else:
-		_put(w, "cyl6", Color("#c9a868"), Vector3(0, 2.55, 0), Vector3(0.05, 1.3, 0.05))
-		_put(w, "cup8", c_wood.lightened(0.1), Vector3(0, 1.85, 0), Vector3(0.5, 0.5, 0.5))
-		# water runs down a stone channel into the pool at the edge of the ring
-		_put(w, "box", c_stone.lightened(0.05), Vector3(-0.9, 0.3, 2.6), Vector3(1.1, 0.5, 2.6), Vector3(0.2, -0.35, 0))
-		var water := _put(w, "box", Color("#3fa9ea"), Vector3(-0.9, 0.36, 2.6), Vector3(0.62, 0.5, 2.7), Vector3(0.2, -0.35, 0), false)
-		water.material_override = _water()
+		# the channel ends in a pool at the edge of the ring
 		var pool := Node3D.new()
-		pool.position = Vector3(-2.2, 0.0, 4.4)
+		pool.position = Vector3(-0.9, 0.0, 4.9)
 		w.add_child(pool)
 		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
-			_put(pool, "cyl12", Color("#d9b06c"), Vector3(b[0], 0.012, b[1]), Vector3(b[2] + 0.5, 0.02, b[3] + 0.45), Vector3.ZERO, false)
+			_put(pool, "cyl12", Color("#b08d58"), Vector3(b[0], 0.012, b[1]), Vector3(b[2] + 0.5, 0.02, b[3] + 0.45), Vector3.ZERO, false)
 		for b: Array in [[0.0, 0.0, 3.4, 2.2], [1.2, 0.3, 2.2, 1.6], [-1.3, -0.2, 2.0, 1.5]]:
 			var pw := _put(pool, "cyl12", Color("#3fa9ea"), Vector3(b[0], 0.02, b[1]), Vector3(b[2], 0.03, b[3]), Vector3.ZERO, false)
 			pw.material_override = _water()
 	# jars and the bucket beside the step
-	_jar(w, Vector3(-3.6, 0, 1.2), 0.9, c_jar, 0.0)
-	_jar(w, Vector3(-4.5, 0, 1.9), 0.7, c_jar.darkened(0.1), 1.35 if dark else 0.0)
-	_jar(w, Vector3(-4.3, 0, 0.6), 0.8, c_jar.lightened(0.06), 0.0)
-	var bucket := _put(w, "cup8", c_wood.lightened(0.12), Vector3(3.5, 0.3, 1.5), Vector3(0.62, 0.6, 0.62), Vector3(1.3 if dark else 0.0, 0.4, 0))
-	bucket.position.y = 0.3 if not dark else 0.31
+	_jar(w, Vector3(-3.9, 0, 1.2), 0.9, c_jar, 0.0)
+	_jar(w, Vector3(-4.8, 0, 1.9), 0.7, c_jar.darkened(0.1), 1.35 if dark else 0.0)
+	_jar(w, Vector3(-4.6, 0, 0.6), 0.8, c_jar.lightened(0.06), 0.0)
+	_put(w, "cup8", c_wood.lightened(0.12), Vector3(3.8, 0.31, 1.5), Vector3(0.62, 0.6, 0.62), Vector3(1.3 if dark else 0.0, 0.4, 0))
 
 static func _water() -> StandardMaterial3D:
 	if not _mats.has("water"):
@@ -394,68 +391,12 @@ static func _jar(into: Node3D, at: Vector3, s: float, c: Color, tip: float) -> v
 	_put(j, "cyl8", c.darkened(0.08), Vector3(0, 0.86, 0), Vector3(0.3, 0.2, 0.3))
 	_put(j, "cyl8", c.lightened(0.08), Vector3(0, 0.97, 0), Vector3(0.4, 0.06, 0.4))
 
-static func _palm(world: Node3D, at: Vector3, tall: float, dark: bool, c_trunk: Color, c1: Color, c2: Color, rng: RandomNumberGenerator) -> void:
-	var p := Node3D.new()
-	p.position = at
-	p.rotation.y = rng.randf() * TAU
-	world.add_child(p)
-	# the trunk: stacked rings leaning a little more with every ring
-	var segs := 7
-	var top := Vector3.ZERO
-	var lean := rng.randf_range(0.03, 0.07)
-	for i in segs:
-		var sh := tall / segs
-		var w := lerpf(0.8, 0.46, float(i) / segs)
-		var off := Vector3(lean * i * i * 0.5, sh * (i + 0.5), 0)
-		_put(p, "cup8", c_trunk.darkened(0.08 * (i % 2)), off, Vector3(w, sh * 1.04, w), Vector3(0, i * 0.5, -lean * i * 0.6))
-		top = Vector3(lean * (i + 1) * (i + 1) * 0.5, sh * (i + 1), 0)
-	var crown := Node3D.new()
-	crown.position = top
-	p.add_child(crown)
-	var fronds := 11
-	for i in fronds:
-		var f := Node3D.new()
-		f.rotation.y = TAU * i / fronds + rng.randf_range(-0.15, 0.15)
-		crown.add_child(f)
-		var droop := rng.randf_range(0.25, 0.5) + (0.3 if dark else 0.0)
-		var col := c1 if i % 2 == 0 else c2
-		# two bent halves: out, then down
-		var a := Node3D.new()
-		a.rotation.z = -droop * 0.5 + 0.35
-		f.add_child(a)
-		_put(a, "prism", col, Vector3(1.05, 0, 0), Vector3(1.5, 2.1, 0.12), Vector3(PI * 0.5, 0, -PI * 0.5))
-		var b := Node3D.new()
-		b.position = Vector3(2.05, 0, 0)
-		b.rotation.z = -droop * 1.6
-		a.add_child(b)
-		_put(b, "prism", col.darkened(0.1), Vector3(0.95, 0, 0), Vector3(1.0, 2.0, 0.1), Vector3(PI * 0.5, 0, -PI * 0.5))
-	_put(crown, "ball", c_trunk, Vector3(0, -0.05, 0), Vector3(0.9, 0.7, 0.9))
-	if not dark:
-		for k in 2:
-			var d := Vector3(0.32 if k == 0 else -0.25, -0.75, 0.2 if k == 0 else -0.3)
-			for j in 5:
-				_put(crown, "ball", Color("#d9661f") if j % 2 == 0 else Color("#e89a2a"), d + Vector3((j % 2) * 0.16 - 0.08, -0.14 * j, (j % 3) * 0.1 - 0.1), Vector3(0.24, 0.24, 0.24))
+static func _palm(world: Node3D, at: Vector3, tall: float, dark: bool, rng: RandomNumberGenerator) -> void:
+	_piece(world, "palm_dead" if dark else "palm", at, rng.randf() * TAU, tall / 6.6)
 
 static func _tent(world: Node3D, at: Vector3, yaw: float, dark: bool) -> void:
-	var t := Node3D.new()
-	t.position = at
-	t.rotation.y = yaw
-	world.add_child(t)
-	var ca := Color("#8f8580") if dark else Color("#c9482f")
-	var cb := Color("#a39a92") if dark else Color("#e2a243")
-	# striped ridge tent: slices of the roof side by side, low walls under it
-	var n := 7
-	var long := 6.4
-	for i in n:
-		var z := -long * 0.5 + long * (i + 0.5) / n
-		_put(t, "prism", ca if i % 2 == 0 else cb, Vector3(0, 2.25, z), Vector3(6.0, 1.7, long / n + 0.01))
-		_put(t, "box", (ca if i % 2 == 0 else cb).darkened(0.12), Vector3(0, 0.7, z), Vector3(5.4, 1.4, long / n + 0.01))
-	# the open door, dark inside
-	_put(t, "box", Color("#2b2320"), Vector3(0, 0.62, long * 0.5), Vector3(1.9, 1.24, 0.06))
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_put(t, "cyl6", Color("#6a4a30"), Vector3(sx * 3.7, 0.25, sz * 2.6), Vector3(0.1, 0.5, 0.1), Vector3(0, 0, sx * 0.3))
-			_put(t, "cyl6", Color("#c8b48a"), Vector3(sx * 3.35, 0.88, sz * 2.6), Vector3(0.03, 1.5, 0.03), Vector3(0, 0, sx * 0.55))
+	_piece(world, "tent", at, yaw, 1.0,
+		{"cloth_a": Color("#8a7f7c"), "cloth_b": Color("#a59c96"), "cloth_wall": Color("#766d6a"), "wood": Color("#4a3d36"), "rope": Color("#8a8072")} if dark else {})
 
 static func _grass(world: Node3D, at: Vector3, c: Color, rng: RandomNumberGenerator) -> void:
 	for k in 4:
