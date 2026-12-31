@@ -11,17 +11,17 @@ extends RefCounted
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
 const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
-	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2"]
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2", "walk_back", "walk_l", "walk_r"]
 ## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
 ## character. A page without a file uses the battle "idle".
 const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
-const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "walk_back", "walk_l", "walk_r"]
 ## Every standing move a character has (Yahya, Dec 22): on the game's pages they take
 ## turns, a new one every PAGE_TURN seconds.
 const IDLES := ["idle", "idle2", "idle3", "idle_lobby", "idle_skills", "idle_tree"]
 const PAGE_TURN := 60.0
 const SLOT_HINT := {
-	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
+	"idle": "standing, breathing", "walk": "walk forward (In Place)", "walk_back": "step back, facing the enemy (In Place)", "walk_l": "step to his left, facing the enemy (In Place)", "walk_r": "step to his right, facing the enemy (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
 	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
 	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
@@ -140,15 +140,17 @@ const BUILTIN := {
 	# "soldier": not a commander, so he is not drawn among the bots of the team battles
 	"war_scythe": {"id": "war_scythe", "name": "War Scythe Soldier", "soldier": true, "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/war_scythe.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
 		"weapon": "scythe",
 		"anims": {"strike": {"hit": 0.37}, "strike2": {"hit": 0.39}, "heavy": {"hit": 0.47}, "skill1": {"hits": [0.14, 0.49, 0.76], "speed": 1.2}},
 		"swing_more": 0.45, "front_more": 0.25,
 		"fx_colors": {"main": [1.0, 0.45, 0.2], "dark": [0.16, 0.05, 0.05], "third": [0.95, 0.85, 0.7]},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/war_scythe_blade.glb", "raw": true, "size": 2.2, "pos": [0.2036, 0.3746, 0.0011], "rot": [-43.2, -130.9, -74.0]}}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/war_scythe_blade.glb", "raw": true, "size": 2.2, "pos": [0.0895, 0.4515, -0.0824], "rot": [-14.0, -122.7, -78.0]}}},
 	"chakram": {"id": "chakram", "name": "Chakram Thrower", "soldier": true, "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "heavy",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
 		"anims": {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.515}},
 		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]}}},

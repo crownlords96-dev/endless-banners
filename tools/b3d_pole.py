@@ -5,44 +5,50 @@
 # text-to-motion FBX files (Hunyuan Motion, SMPL-H skeleton): stance, slash_l, spin, chop, block.
 # The weapon stands up along Y in its GLB and its blade points to -X. grip / low = how far up the
 # pole the right and the left hand hold it (0 = lower end, 1 = top).
-# For every key the table says where the pole's top points and which way the blade cuts; the right
-# hand is turned to do that and the left hand is carried onto the pole by two-bone IK (it slides
-# up the pole when it cannot reach, as a real hand does). Prints the "attach" numbers for
-# char3d.gd and how far the left hand is from the pole.
+# For every key the table says where the right fist is and where the pole's top points; both arms are
+# solved from there (two-bone IK that looks for the elbow turning the wrist least), the pole is pushed
+# out of his body and off the ground, and the left hand slides along it when it cannot reach.
+# Prints the "attach" numbers for char3d.gd and, for each clip, (mean, most) of how far the hands are
+# from the pole, how much the wrists bend and how deep the pole goes into him.
+# Also makes walk_back, walk_l and walk_r: he steps back or aside and keeps facing his enemy.
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Vector, Quaternion, Matrix
 char, mdir, out = sys.argv[1:4]
 opt = dict(a.split("=", 1) for a in sys.argv[4:])
 FPS = 30
-LSIGN = float(opt.get("left", -1))        # 1: the left thumb points to the blade too
+LSIGN = float(opt.get("left", 1))        # -1: the left thumb points to the butt
 H = float(opt["height"]) / 1.8
-# (time, motion, source frame, yaw: + = his right, pitch: + = up, cut, 1 = yaw follows his body)
+# Two-handed keys: (time, motion, source frame, (right, front, up), yaw, pitch, cut). The body and
+# the legs come from the motion; the hands are placed here. (right, front, up) = where the right
+# fist is, in metres from the middle of his shoulders, along the way his shoulders face; yaw (+ = his
+# right) and pitch (+ = up) = where the pole's top points, from the same facing.
 # cut: T = the blade goes from his right to his left, C = it comes down
-S0 = ("stance", 40, 38, 58, "T", 0)
-SPIN = lambda t: [(t, "spin", 10, 100, 12, "T", 0), (t + .1, "spin", 18, 70, 2, "T", 1), (t + .28, "spin", 36, 45, -4, "T", 1),
-    (t + .46, "spin", 54, 30, -6, "T", 1), (t + .55, "spin", 60, 10, -8, "T", 1), (t + .64, "spin", 63, -45, -8, "T", 1),
-    (t + .8, "spin", 68, -70, -4, "T", 0)]
+R0 = ((.18, .45, -.07), 52, 56, "T")
+SW = [((.34, .25, -.06), 92, 38, "T"), ((.06, .44, -.13), 53, 12, "T"), ((-.10, .52, -.10), 48, 4, "T"), ((-.15, .54, -.05), 46, 0, "T")]
+S0 = ("stance", 40, *R0)
+SWEEP = lambda t: [(t, "slash_l", 17, *SW[0]), (t + .16, "slash_l", 25, *SW[1]), (t + .29, "slash_l", 32, *SW[2]), (t + .4, "slash_l", 35.5, *SW[3]), (t + .58, "slash_l", 37, *SW[3])]
+SPIN = lambda t: [(t, "spin", 10, (.23, .37, -.12), 77, 33, "T"), (t + .12, "spin", 18, *SW[2]), (t + .28, "spin", 36, *SW[3]),
+    (t + .46, "spin", 54, *SW[3]), (t + .56, "spin", 61, *SW[2]), (t + .66, "spin", 65, (-.19, .47, -.18), 36, 16, "T"), (t + .8, "spin", 66, (-.19, .47, -.18), 36, 16, "T")]
+CH = [((.01, .48, .30), 10, 95, "C"), ((-.04, .30, .42), 7, 123, "C"), ((0, .66, .14), 1, 72, "C"), ((0, .64, -.36), 14, 22, "C"), ((-.06, .63, -.37), 10, 19, "C")]
+CHOP = lambda t: [(t, "chop", 26, *CH[0]), (t + .2, "chop", 42, *CH[1]), (t + .33, "chop", 49, *CH[2]), (t + .43, "chop", 53, *CH[3]), (t + .54, "chop", 55, *CH[4]), (t + .76, "chop", 55.5, *CH[4])]
+G0 = ((.34, .42, -.13), 87, 26, "T")
 CLIPS = {
-    "idle": [(0, "stance", 20, 38, 58, "T", 0), (1.3, "stance", 59, 38, 61, "T", 0), (2.6, "stance", 98, 38, 58, "T", 0)],
-    "guard": [(0, "block", 44, 80, 14, "T", 0), (0.7, "block", 50, 80, 17, "T", 0), (1.4, "block", 44, 80, 14, "T", 0)],
-    "strike": [(0, *S0), (0.26, "slash_l", 20, 110, 28, "T", 0), (0.42, "slash_l", 27, 70, 8, "T", 0), (0.55, "slash_l", 32, 5, -4, "T", 0),
-        (0.66, "slash_l", 36, -55, -6, "T", 0), (0.84, "slash_l", 42, -95, 4, "T", 0), (1.2, *S0), (1.5, *S0)],
-    "strike2": [(0, *S0), (0.24, "chop", 26, 20, 95, "C", 0), (0.44, "chop", 42, 5, 118, "C", 0), (0.58, "chop", 50, 0, 62, "C", 0),
-        (0.68, "chop", 55, 0, 5, "C", 0), (0.8, "chop", 58, 0, -14, "C", 0), (1.0, "chop", 60, 0, -14, "C", 0), (1.5, *S0), (1.73, *S0)],
+    "idle": [(0, "stance", 20, *R0), (1.3, "stance", 59, *R0), (2.6, "stance", 98, *R0)],
+    "guard": [(0, "block", 44, *G0), (0.7, "block", 50, *G0), (1.4, "block", 44, *G0)],
+    "strike": [(0, *S0)] + SWEEP(.26) + [(1.25, *S0), (1.5, *S0)],
+    "strike2": [(0, *S0)] + CHOP(.24) + [(1.5, *S0), (1.73, *S0)],
     "heavy": [(0, *S0)] + SPIN(.2) + [(1.4, *S0), (1.6, *S0)],
-    "skill1": [(0, *S0), (0.2, "slash_l", 20, 110, 28, "T", 0), (0.34, "slash_l", 27, 70, 8, "T", 0), (0.46, "slash_l", 32, 5, -4, "T", 0),
-        (0.56, "slash_l", 36, -55, -6, "T", 0), (0.72, "slash_l", 42, -80, 6, "T", 0)] + SPIN(1.0) + [
-        (2.1, "chop", 30, 10, 100, "C", 0), (2.26, "chop", 42, 5, 120, "C", 0), (2.4, "chop", 50, 0, 62, "C", 0),
-        (2.5, "chop", 56, 0, 0, "C", 0), (2.6, "chop", 60, 0, -14, "C", 0), (2.85, "chop", 62, 0, -14, "C", 0), (3.3, *S0)],
+    "skill1": [(0, *S0)] + SWEEP(.17) + SPIN(1.0) + CHOP(2.07) + [(3.2, *S0), (3.3, *S0)],
 }
 # sword clips that keep their legs and body; the arms carry the pole
-CARRY = {"walk": (42, 56), "run": (55, 48), "hit": (40, 60), "hit2": (40, 60), "idle2": (38, 58), "turn": (38, 58), "turn180": (38, 58), "jump": (45, 55)}
+CARRY = {k: R0 for k in ("walk", "hit", "hit2", "idle2", "turn", "turn180", "jump")}
+CARRY["run"] = ((.20, .40, -.14), 50, 40, "T")
 # disc=1: a throwing disc in the right hand alone. The motions stay as they came (nothing to aim),
 # grip = the middle of the disc's handle, and the disc stands out ahead of the knuckles.
 DISC = "disc" in opt
 if DISC:
-    D0 = ("stance", 40, 0, 0, "T", 0); K = lambda t, m, f: (t, m, f, 0, 0, "T", 0)
+    N_ = ((0, 0, 0), 0, 0, "T"); D0 = ("stance", 40, *N_); K = lambda t, m, f: (t, m, f, *N_)
     CLIPS = {
         "idle": [K(0, "stance", 20), K(1.3, "stance", 59), K(2.6, "stance", 98)],
         "guard": [K(0, "guard", 44), K(.7, "guard", 50), K(1.4, "guard", 44)],
@@ -175,12 +181,12 @@ def frame(top, cut):              # turn that carries (X = its back, Z = its top
     return Matrix((x, y, z)).transposed().to_quaternion()
 def held(phi):                    # the weapon's turn in the hand bone when it is rolled by phi in the fist
     return Rr.inverted() @ frame(FRONT, A0 * math.cos(phi) + B0 * math.sin(phi))
-def aim(k):
-    y, p = math.radians(k[3]), math.radians(k[4])
+def aim(yaw, pitch, cut):
+    y, p = math.radians(yaw), math.radians(pitch)
     top = Vector((-math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
-    if k[5] == "T": cut = Vector((math.cos(y), -math.sin(y), 0))
-    else: cut = Vector((-math.sin(y) * math.sin(p), -math.cos(y) * math.sin(p), -math.cos(p)))
-    return frame(top, -cut)       # held things have their edge at -X
+    if cut == "T": c = Vector((math.cos(y), -math.sin(y), 0))
+    else: c = Vector((-math.sin(y) * math.sin(p), -math.cos(y) * math.sin(p), -math.cos(p)))
+    return frame(top, -c)         # held things have their edge at -X
 def heading(world, n):            # how far he has turned to his left, radians
     f = world[n] @ (rest_t[n].inverted() @ FRONT); return math.atan2(f.x, -f.y)
 def split(q, ax):                 # q = swing @ twist round ax
@@ -190,62 +196,103 @@ def split(q, ax):                 # q = swing @ twist round ax
     return q @ t.inverted(), t
 
 stats = {}
-def hold_pole(loc, hip, W, HW):   # W = the weapon's turn in the world. Changes loc.
-    _, _, world, pos = fk_feet(loc, hip)
-    want = W @ HW.inverted()
-    # right arm: the roll goes to the forearm as far as it can, the rest to the wrist
-    ax = (pos[RH] - pos[RF]).normalized(); turn = want @ world[RH].inverted(); sw, tws = split(turn, ax)
-    a = 2 * math.atan2(Vector((tws.x, tws.y, tws.z)).dot(ax), tws.w); a = max(-1.75, min(1.75, a * .75))
-    half = Quaternion(ax, a); nf = half @ world[RF]; loc[RF] = loc[RF] @ (world[RF].inverted() @ nf)
-    nh = half @ world[RH]; loc[RH] = loc[RH] @ (nh.inverted() @ want)
-    st = stats.setdefault("wrist", []); st.append(ang(nh.rotation_difference(want)))
-    grip = pos[RH] + want @ HR; top = W @ Vector((0, 0, 1))
-    # left arm: two-bone IK to the pole
-    la, lf = headw[LA] - headw[LF], headw[LF] - headw[LH]; L1, L2 = la.length, lf.length
-    sh = pos[LA]; el0 = pos[LF].copy(); pu = world[plain_parent[LA]]
-    def reach(t):                 # arm and hand for the pole point t; the hand turns with the arm it hangs on
-        ql = world[LH]
-        for _ in range(5):
-            ql = (ql @ LSH).rotation_difference(top * LSIGN) @ ql; wr = t - ql @ HL
-            far = (wr - sh).length; dv = (wr - sh).normalized(); r = max(min(far, (L1 + L2) * .985), abs(L1 - L2) + .02)
-            c = max(-1, min(1, (L1 * L1 + r * r - L2 * L2) / (2 * L1 * r)))
-            pole = el0 - sh + Vector((.12, .05, -.18)); pole = (pole - dv * pole.dot(dv)).normalized()
-            el = sh + dv * (L1 * c) + pole * (L1 * math.sqrt(1 - c * c)); wr = sh + dv * r
-            qa = ((pos[LF] - pos[LA]).rotation_difference(el - sh)) @ world[LA]
-            f_ = qa @ world[LA].inverted() @ world[LF]; cur = f_ @ (rest_t[LF].inverted() @ (headw[LH] - headw[LF]))
-            qf = cur.rotation_difference(wr - el) @ f_; h0 = qf @ rest_t[LF].inverted() @ rest_t[LH]; last_ = ql; ql = h0
-        return far, wr, last_, qa, qf, h0, el
-    best = None
-    for s in np.linspace(SPAN, .12, 14):
-        t = grip - top * float(s); R_ = reach(t)
-        if best is None or R_[0] < best[0][0]: best = (R_, t)
-        if R_[0] < (L1 + L2) * .985: best = (R_, t); break
-    (far, wr, ql, qa, qf, h0, el), t = best
-    ax = (wr - el).normalized(); sw, tws = split(ql @ h0.inverted(), ax)
-    a = 2 * math.atan2(Vector((tws.x, tws.y, tws.z)).dot(ax), tws.w); half = Quaternion(ax, max(-1.75, min(1.75, a * .75)))
-    qf = half @ qf; h0 = half @ h0
-    loc[LA] = (pu @ rest_t[plain_parent[LA]].inverted() @ rest_t[LA]).inverted() @ qa
-    loc[LF] = (qa @ rest_t[LA].inverted() @ rest_t[LF]).inverted() @ qf
-    loc[LH] = h0.inverted() @ ql
-    miss = (wr + ql @ HL - t).length; stats.setdefault("left hand off the pole (cm)", []).append(miss * 100)
-    stats.setdefault("lwrist", []).append(ang(h0.rotation_difference(ql)))
 plain_parent = {b.name: b.parent.name for b in order if b.parent}
 def natural(loc, hip): return fk_feet(loc, hip)[2:]
+tipi = V[np.argmin(V[:, 0])]; EDGE = Vector(tipi - gp) * KW         # the blade's point, from the fist
+TOP = (hi[2] - gp[2]) * KW; BUTT = (gp[2] - lo[2]) * KW
+UP = Vector((0, 0, 1)); Zq = lambda a: Quaternion((0, 0, 1), a)
+def cols(x, y):                   # turn whose X is x and whose Y is the part of y across it
+    x = x.normalized(); y = (y - x * y.dot(x)).normalized(); return Matrix((x, y, x.cross(y))).transposed().to_quaternion()
+class Arm:                        # an arm: where its joints are at rest, bending towards FRONT
+    def __init__(s, side):
+        s.out = -1 if side == "Right" else 1
+        s.a, s.f, s.h = (tb[side + k].name for k in ("Arm", "ForeArm", "Hand"))
+        u, v = headw[s.f] - headw[s.a], headw[s.h] - headw[s.f]; s.L1, s.L2 = u.length, v.length
+        s.Ra = cols(u, FRONT).inverted() @ rest_t[s.a]; s.Rf = cols(v, FRONT).inverted() @ rest_t[s.f]; s.Rh = rest_t[s.f].inverted() @ rest_t[s.h]
+        s.H = HR if side == "Right" else HL; s.swivel = None
+    # sh = shoulder, fist = where the fist goes, face = the way his shoulders face.
+    # turn(natural hand turn) gives the hand's turn. Picks the elbow's place that turns the wrist least.
+    def solve(s, sh, fist, face, turn, prev, pu):
+        left = Vector((-face.y, face.x, 0)); best = None; mid_ = sh - left * s.out * .17
+        for th in range(-60, 111, 6):
+            ql = None
+            for it in range(12):
+                wr = fist if ql is None else fist - ql @ s.H
+                d = wr - sh; far = d.length; d.normalize(); r = max(min(far, (s.L1 + s.L2) * .995), abs(s.L1 - s.L2) + .02)
+                c = max(-1, min(1, (s.L1 ** 2 + r * r - s.L2 ** 2) / (2 * s.L1 * r)))
+                e1 = (-UP + d * UP.dot(d)); e1 = e1.normalized() if e1.length > .05 else -face
+                e2 = d.cross(e1); o = left * s.out; e2 = e2 if e2.dot(o) >= 0 else -e2
+                w = e1 * math.cos(math.radians(th)) + e2 * math.sin(math.radians(th))
+                el = sh + d * (s.L1 * c) + w * (s.L1 * math.sqrt(max(0, 1 - c * c))); wr = sh + d * r
+                u, v = (el - sh).normalized(), (wr - el).normalized()
+                qa = cols(u, -w) @ s.Ra; qf = cols(v, v.cross(u).cross(v) * -1 if u.cross(v).length > .08 else -w) @ s.Rf
+                h0 = qf @ s.Rh; ql = turn(h0)
+            miss = (wr + ql @ s.H - fist).length
+            sw, tw_ = split(ql @ h0.inverted(), v); a = 2 * math.atan2(Vector((tw_.x, tw_.y, tw_.z)).dot(v), tw_.w)
+            a = (a + math.pi) % (2 * math.pi) - math.pi
+            cost = ang(sw) ** 2 + max(0, abs(math.degrees(a)) - 70) ** 2 * 3 + (th - 25) ** 2 * .12 + (miss * 100) ** 2 * 60
+            un = pu @ rest_t[plain_parent[s.a]].inverted() @ rest_t[s.a]; u0 = un @ rest_t[s.a].inverted() @ (headw[s.f] - headw[s.a])
+            _, tu = split(qa @ (u0.rotation_difference(u) @ un).inverted(), u); cost += max(0, ang(tu) - 60) ** 2 * 1.5     # the shoulder's skin folds beyond this
+            e = el - mid_; cost += (max(0, .22 - Vector((e.x, e.y, 0)).length) * 100) ** 2 * 1.5                              # no elbow inside the chest
+            if prev is not None: cost += (th - prev) ** 2 * .5
+            if best is None or cost < best[0]: best = (cost, th, qa, qf, h0, ql, a, v, miss, ang(sw))
+        return best
+    def put(s, loc, world, best):
+        _, th, qa, qf, h0, ql, a, v, miss, bend = best
+        half = Quaternion(v, max(-1.6, min(1.6, a * .7))); qf = half @ qf; h0 = half @ h0; pu = world[plain_parent[s.a]]
+        loc[s.a] = (pu @ rest_t[plain_parent[s.a]].inverted() @ rest_t[s.a]).inverted() @ qa
+        loc[s.f] = (qa @ rest_t[s.a].inverted() @ rest_t[s.f]).inverted() @ qf; loc[s.h] = h0.inverted() @ ql
+AR, AL = Arm("Right"), Arm("Left")
+def facing(pos):                  # the way his shoulders face: radians to his left
+    d = pos[LA] - pos[RA]; return math.atan2(d.y, d.x)
+def seg(p, q, a, b):              # nearest points of two segments
+    u, v, w = q - p, b - a, p - a; A, B, C, D, E = u.dot(u), v.dot(v), u.dot(v), u.dot(w), v.dot(w); n = A * B - C * C
+    s = max(0, min(1, (C * E - B * D) / n)) if n > 1e-9 else 0
+    t = max(0, min(1, (C * s + E) / B)); s = max(0, min(1, (C * t - D) / A)); return p + u * s, a + v * t
+def capsules(pos):
+    P = lambda k: pos[tb[k].name]
+    m = (P("LeftUpLeg") + P("RightUpLeg")) / 2; n = (P("LeftArm") + P("RightArm")) / 2; hd = P("Head") + (P("Head") - P("Neck")).normalized() * .09
+    return [(m, n, .15), (n + (m - n) * .1, n + (m - n) * .45, .185), (hd, hd + UP * .02, .135), (P("LeftUpLeg"), P("LeftLeg"), .095), (P("RightUpLeg"), P("RightLeg"), .095)]
+def place(loc, hip, G, W):        # G = fist (right, front, up) from the shoulders' middle, W = the weapon's turn, both from his facing
+    _, _, world, pos = fk_feet(loc, hip); h = Zq(facing(pos)); mid_ = (pos[RA] + pos[LA]) / 2
+    fist = mid_ + h @ Vector((-G.x, -G.y, G.z)); W = h @ W; caps = capsules(pos)
+    for _ in range(8):            # the pole never goes through him, the blade never into the ground
+        d = W @ UP; push = Vector()
+        for a, b, r in caps:
+            x, y = seg(fist - d * BUTT, fist + d * TOP, a, b); g = x - y
+            if 1e-6 < g.length < r + .025 and (r + .025 - g.length) > push.length: push = g.normalized() * (r + .025 - g.length)
+        low = min((fist + W @ EDGE).z, (fist + d * TOP).z, (fist - d * BUTT).z)
+        if low < .05: push.z += .05 - low
+        if push.length < 1e-4: break
+        fist += push
+    return fist, W, world, pos, h, caps
+def hold_pole(loc, hip, G, W, HW, prev):
+    fist, W, world, pos, h, caps = place(loc, hip, G, W); face = h @ FRONT; d = W @ UP
+    want = W @ HW.inverted(); b = AR.solve(pos[RA], fist, face, lambda h0: want, prev.get("R"), world[plain_parent[RA]])
+    AR.put(loc, world, b); prev["R"] = b[1]; best = None
+    for sp in (SPAN, SPAN * .9, SPAN * .8, SPAN * .7, SPAN * .6):     # a hand slides up the pole when it cannot reach
+        l = AL.solve(pos[LA], fist - d * sp, face, lambda h0: (h0 @ LSH).rotation_difference(d * LSIGN) @ h0, prev.get("L"), world[plain_parent[LA]])
+        if best is None or l[0] < best[0] - 200: best = l
+        if l[8] < .004 and l[9] < 45: break
+    AL.put(loc, world, best); prev["L"] = best[1]
+    st = lambda k, v: stats.setdefault(k, []).append(v)
+    st("right hand off (cm)", b[8] * 100); st("left hand off (cm)", best[8] * 100); st("right wrist", b[9]); st("left wrist", best[9])
+    st("pole into body (cm)", 100 * max(0, max(r - (lambda q: (q[0] - q[1]).length)(seg(fist - d * BUTT, fist + d * TOP, a, c)) for a, c, r in caps)))
+    st("lowest (cm)", -100 * min((fist + W @ EDGE).z, (fist + d * TOP).z, 9))
 
-# the roll of the weapon in the fist: the one that turns the wrist least over all the keys
+# the roll of the weapon in the fist: the one that turns the right wrist least over all the keys
 def cost(phi):
     HW = held(phi); s = 0
     for c, ks in CLIPS.items():
         for k in ks:
-            loc, p = at_frame(k[1], k[2]); w, po = natural(loc, Vector()); W = aim(k)
-            if k[6]: W = Quaternion((0, 0, 1), heading(w, hips.name)) @ W
-            ax = (po[RH] - po[RF]).normalized(); sw, t = split((W @ HW.inverted()) @ w[RH].inverted(), ax)
-            s += ang(sw) ** 2 + max(0, ang(t) - 80) ** 2
+            loc, p = at_frame(k[1], k[2]); hip = Vector((0, 0, 0)); t = fk_feet(loc, hip); hip.z = -min(t[0] - TOE, t[1] - ANK)
+            fist, W, world, pos, h, _ = place(loc, hip, Vector(k[3]), aim(*k[4:7])); want = W @ HW.inverted()
+            s += min(AR.solve(pos[RA], fist, h @ FRONT, lambda h0: want, None, world[plain_parent[RA]])[0], 9000)
     return s
 if DISC: HW = Rr.inverted() @ frame(A0, FRONT)
 else:
-    phis = [math.radians(x) for x in range(0, 360, 15)]; PHI = min(phis, key=cost); HW = held(PHI)
-    print("ROLL in the fist", round(math.degrees(PHI)), "mean wrist cost", round(math.sqrt(cost(PHI) / sum(len(k) for k in CLIPS.values()))))
+    PHI = min([math.radians(x) for x in range(0, 360, 20)], key=cost); PHI = min([PHI + math.radians(x) for x in (-10, -5, 0, 5, 10)], key=cost); HW = held(PHI)
+    print("ROLL in the fist", round(math.degrees(PHI)))
 # attach numbers: the bone's own axes in the GLB are blender's turned by the bind pose
 w2g = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
 bone = (ta.matrix_world @ tb["RightHand"].matrix_local).to_quaternion()
@@ -271,7 +318,13 @@ for cname, keys in CLIPS.items():
     for i, k in enumerate(keys):
         if i and keys[i - 1][1] != k[1]: run = i
         base[i] = run
-    N = int(round(keys[-1][0] * FPS)); act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}
+    prev = {}; N = int(round(keys[-1][0] * FPS)); path = []
+    for f in range(N + 1):        # the hands' way: straight between the keys, then rounded off
+        t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1); A, B = keys[i], keys[j]
+        u = 0.0 if i == j else max(0.0, min(1.0, (t - A[0]) / (B[0] - A[0]))); path.append((Vector(A[3]).lerp(Vector(B[3]), u), aim(*A[4:7]).slerp(aim(*B[4:7]), u)))
+    for _ in range(3):
+        path = [path[f] if f in (0, N) else (path[f][0] * .5 + (path[f - 1][0] + path[f + 1][0]) * .25, path[f][1].slerp(path[f - 1][1].slerp(path[f + 1][1], .5), .5)) for f in range(N + 1)]
+    act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}
     for f in range(N + 1):
         t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1)
         A, B = keys[i], keys[j]; u = 0.0 if i == j else max(0.0, min(1.0, (t - A[0]) / (B[0] - A[0])))
@@ -288,30 +341,66 @@ for cname, keys in CLIPS.items():
             for k, a in (("Spine1", 1.6), ("Neck", -1.2)):
                 n = tb[k].name; ax_ = rest_t[n].inverted() @ Vector((1, 0, 0)); loc[n] = loc[n] @ Quaternion(ax_, math.radians(a) * br)
         hip = Vector((mv.x, mv.y, 0.0)); toe, ank, world, pos = fk_feet(loc, hip); hip.z = -min(toe - TOE, ank - ANK)
-        yaw = heading(world, hips.name); qa_, qb_ = aim(A), aim(B)
-        if A[6] or B[6]:
-            z = Quaternion((0, 0, 1), yaw); qa_ = z @ qa_ if A[6] else qa_; qb_ = z @ qb_ if B[6] else qb_
-        W = qa_.slerp(qb_, u if cname not in BREATH else ease(u))
-        if not DISC: hold_pole(loc, hip, W, HW)
+        if not DISC: hold_pole(loc, hip, *path[f], HW, prev)
         write(act, f, loc, hip, last)
     made[cname] = act; report(cname + " %.2f s" % (N / FPS))
 
 # --- the sword clips he keeps, with the pole in both hands
-arms = {tb[s + k].name: at_frame("stance", 40)[0][tb[s + k].name] for s in ("Left", "Right") for k in ("Shoulder", "Arm", "ForeArm", "Hand")}
-for cname, (yaw, pit) in CARRY.items():
+for cname, (G_, *W_) in CARRY.items():
     if cname not in old: continue
     a = old[cname]; ta.animation_data.action = a
     if a.slots: ta.animation_data.action_slot = a.slots[0]
     f0, f1 = (int(round(x)) for x in a.frame_range); fr = []
     for f in range(f0, f1 + 1):
         sc.frame_set(f); fr.append(({b.name: ta.pose.bones[b.name].matrix_basis.to_quaternion() for b in order}, ta.pose.bones[hips.name].matrix_basis.to_translation()))
-    act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}
+    act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}; prev = {}
     for f, (loc, l) in enumerate(fr):
-        loc.update({k: v.copy() for k, v in arms.items()}); hip = rest_t[hips.name] @ (l * tw.to_scale().x)
-        w = fk_feet(loc, hip)[2]
-        W = Quaternion((0, 0, 1), heading(w, tb["Spine2"].name)) @ aim((0, "", 0, yaw, pit, "T", 0))
-        hold_pole(loc, hip, W, HW); write(act, f, loc, hip, last)
+        hip = rest_t[hips.name] @ (l * tw.to_scale().x)
+        hold_pole(loc, hip, Vector(G_), aim(*W_), HW, prev); write(act, f, loc, hip, last)
     made[cname] = act; report(cname)
+# --- stepping back and to the sides, made here: he keeps facing his enemy, the feet step under him
+# (a planted foot slides at one speed, the other is lifted past it), the rest is his stance
+class Leg:
+    def __init__(s, side):
+        s.out = 1 if side == "Left" else -1
+        s.a, s.f, s.h, s.t = (tb[side + k].name for k in ("UpLeg", "Leg", "Foot", "ToeBase"))
+        u, v = headw[s.f] - headw[s.a], headw[s.h] - headw[s.f]; s.L1, s.L2 = u.length, v.length
+        s.Ra = cols(u, FRONT).inverted() @ rest_t[s.a]; s.Rf = cols(v, FRONT).inverted() @ rest_t[s.f]
+        s.toe = headw[s.t] - headw[s.h]; s.toe = Vector((0, -Vector((s.toe.x, s.toe.y, 0)).length, s.toe.z)); s.rest = headw[s.t] - headw[s.h]
+    def put(s, loc, world, hipj, ankle, yaw, pitch):       # yaw = toes turned out, pitch = heel up
+        face = Zq(yaw * s.out) @ FRONT; d = ankle - hipj; r = min(d.length, (s.L1 + s.L2) * .998); d.normalize()
+        c = max(-1, min(1, (s.L1 ** 2 + r * r - s.L2 ** 2) / (2 * s.L1 * r))); w = (face - d * face.dot(d)).normalized()
+        knee = hipj + d * (s.L1 * c) + w * (s.L1 * math.sqrt(max(0, 1 - c * c))); ank = hipj + d * r
+        qa = cols(knee - hipj, w) @ s.Ra; qf = cols(ank - knee, w) @ s.Rf; pu = world[plain_parent[s.a]]
+        flat = Vector((s.rest.x, s.rest.y, 0)).rotation_difference(FRONT)
+        qh = Zq(yaw * s.out) @ Quaternion((1, 0, 0), pitch) @ flat @ rest_t[s.h]
+        loc[s.a] = (pu @ rest_t[plain_parent[s.a]].inverted() @ rest_t[s.a]).inverted() @ qa
+        loc[s.f] = (qa @ rest_t[s.a].inverted() @ rest_t[s.f]).inverted() @ qf
+        loc[s.h] = (qf @ rest_t[s.f].inverted() @ rest_t[s.h]).inverted() @ qh; loc[s.t] = Quaternion()
+        return (ankle - ank).length
+STEP = {   # way he goes, half a step, seconds for both feet, feet apart, toes out (left, right), lift
+    "walk_back": (Vector((0, 1, 0)), .30, .8, .15, (.35, .25), .075), "walk_l": (Vector((1, 0, 0)), .23, .7, .27, (.5, .2), .06), "walk_r": (Vector((-1, 0, 0)), .23, .7, .27, (.5, .2), .06)}
+DUTY = .56
+SOLE = max(ANK, TOE + max(headw[tb[k + "Foot"].name].z - headw[tb[k + "ToeBase"].name].z for k in ("Left", "Right")))     # an ankle over a flat foot
+for cname, (way, A_, T_, wide, out_, lift) in STEP.items():
+    N = int(round(T_ * FPS)); act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}; prev = {}; off_ = 0; low_ = []
+    base_, _ = at_frame("stance", 40); t0 = fk_feet(base_, Vector()); drop = -min(t0[0] - TOE, t0[1] - ANK); legs = (Leg("Left"), Leg("Right"))
+    for f in range(N + 1):
+        ph = f / N; loc = {n: q.copy() for n, q in base_.items()}; a = 2 * math.pi * ph
+        # the body: a small dip at each step, the weight over the planted foot, the chest turning against the hips
+        hip = Vector((-.018 * math.sin(a), 0, drop - (.035 if cname == "walk_back" else .07) - .012 * math.cos(2 * a)))
+        for k, q in (("Spine", .05), ("Spine1", .03)):
+            n = tb[k].name; loc[n] = loc[n] @ Quaternion(rest_t[n].inverted() @ UP, q * math.cos(a) * (1 if cname == "walk_back" else .5))
+        _, _, world, pos = fk_feet(loc, hip); mid_ = Vector((pos[hips.name].x - hip.x, pos[hips.name].y + .01, 0))
+        for i, L in enumerate(legs):
+            p = (ph + .5 * i) % 1.0
+            if p < DUTY: k, z = 1 - 2 * p / DUTY, 0
+            else: v = (p - DUTY) / (1 - DUTY); k, z = -1 + 2 * ease(v), math.sin(math.pi * v)
+            off_ = max(off_, L.put(loc, world, pos[L.a], mid_ + Vector((wide * L.out, 0, SOLE + lift * z)) + way * (A_ * k), out_[i], .25 * z))
+        if not DISC: hold_pole(loc, hip, Vector(R0[0]), aim(*R0[1:]), HW, prev)
+        write(act, f, loc, hip, last); t = fk_feet(loc, hip); low_.append(min(t[0] - TOE, t[1] - ANK))
+    made[cname] = act; report(cname)
+    print("STEP", cname, "ground speed %.2f m/s" % (2 * A_ / (DUTY * T_) * H), "foot misses %.1f cm" % (off_ * 100), "lowest sole %.1f cm" % (min(low_) * 100))
 ta.animation_data.action = None
 for name, a in {**{k: v for k, v in old.items() if k not in made}, **made}.items():
     if name in old and name in made: old[name].name = name + "_old"; a.name = name
