@@ -104,6 +104,9 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"potion_heal",
 	# Dec 19: commander ultimates (scripts/ultimate.gd): summon rise, the big blow, the shield
 	"ult_rise", "ult_boom", "ult_shield",
+	# Dec 31: Tariq's ship and walking in its sea (tools/ship_sounds.py)
+	"sea_in", "sea_out", "water_step", "water_splash", "ship_creak", "ship_crash", "ship_blast",
+	"fire_catch", "fire_burn",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
 	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
 	"event_horn", "war_drums", "gong", "prize",
@@ -118,7 +121,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
 	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
 const BANK_VARS := 3
-const BANK_DB := {"crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
+const BANK_DB := {"sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
+	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
 	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
