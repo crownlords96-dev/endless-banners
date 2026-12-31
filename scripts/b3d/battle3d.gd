@@ -142,6 +142,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	f.cast(float(u["t"]))
 	var at := f.holder.global_position
 	Sfx.play("ult_rise")
+	Polish3D.flare(world)
 	if f == hero:
 		high_t = float(u["hit"]) + 1.1 if u.has("model") else 0.0
 		VoiceLines.say(voice_who, String(u["voice"]), true)
@@ -683,6 +684,7 @@ func _build_wall_ring() -> void:
 		piece.position = at - Vector3(0, b.position.y * piece.scale.y, 0)
 		world.add_child(piece)
 		Polish3D.stone(piece)
+		Polish3D.cloth(piece)
 	var top := WALL_H
 	# the seats with the crowd: a second ring behind the wall, starting at its top
 	if ResourceLoader.exists(STANDS_GLB):
@@ -731,6 +733,8 @@ func _build_wall_ring() -> void:
 			Bits3D.torch(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)))
 			Polish3D.halo(world, Vector3(sin(a) * (ARENA_R - 0.55), TORCH_FIRE_Y, -cos(a) * (ARENA_R - 0.55)), i)
 	Bits3D.air(world, WALK_R)
+	Polish3D.drift(world, WALK_R)
+	Polish3D.shimmer(world, ARENA_R - 0.35)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4
 		_prop(TOWER_GLB, a, r + 2.2, maxf(top, WALL_H) + 6.0, 0.0)
@@ -838,6 +842,7 @@ func _prop(path: String, a: float, rad: float, tall: float, y: float) -> void:
 	world.add_child(piece)
 	if path == TOWER_GLB:
 		Polish3D.stone(piece)
+		Polish3D.cloth(piece)
 
 func _bounds(n: Node) -> AABB:
 	var out := AABB()

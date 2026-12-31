@@ -262,6 +262,9 @@ static var _halo_code: Shader = null
 ## to nothing at its edge (a solid shape, not a picture card), flickering, and a
 ## pool of the same light on the sand under it. The arena's own light is untouched.
 static func halo(into: Node3D, at: Vector3, n := 0) -> void:
+	if n == 0:
+		_torches.clear()
+	_torches.append(at)
 	if into == null or Bits3D.lite or off():
 		return
 	if _halo_code == null:
@@ -307,3 +310,108 @@ static func halo(into: Node3D, at: Vector3, n := 0) -> void:
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	into.add_child(pool)
 	pool.global_position = Vector3(at.x, 0.035, at.z) * Vector3(0.96, 1.0, 0.96)
+
+# ------------------------------------------------------------- wind on the sand
+
+## Thin veils of sand the wind carries low over the ground, all one way: solid
+## crossed shapes, pale, never higher than a knee.
+static func drift(into: Node3D, rad: float) -> void:
+	if into == null or Bits3D.lite or off() or "windoff" in OS.get_cmdline_user_args():
+		return
+	var p := Bits3D._make(into, Vector3(0, 0.22, 0), "smoke_04", false, 1.9, 0.34, true)
+	p.amount = 26
+	p.lifetime = 4.5
+	p.preprocess = 4.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(rad, 0.12, rad)
+	p.direction = Vector3(1, 0, 0.3)
+	p.spread = 6.0
+	p.initial_velocity_min = 1.6
+	p.initial_velocity_max = 2.8
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.5
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.9, 0.7, 0.0))
+	g.set_color(1, Color(1.0, 0.9, 0.7, 0.0))
+	g.add_point(0.4, Color(1.0, 0.9, 0.7, 0.34))
+	p.color_ramp = g
+
+# ------------------------------------------------------------- cloth in the wind
+
+static var _cloth_code: Shader = null
+static var _cloth_of := {}
+
+## The banners are painted on the walls, so they cannot swing. This lays moving
+## bands of light and shade over the cloth only (found with the same mask that
+## keeps the cracks off it), which reads as folds running through it in the wind.
+static func cloth(piece: Node) -> void:
+	if piece == null or Bits3D.lite or off() or "windoff" in OS.get_cmdline_user_args():
+		return
+	if _cloth_code == null:
+		_cloth_code = Shader.new()
+		_cloth_code.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, shadows_disabled, depth_draw_never;\nuniform sampler2D mask : filter_linear;\nvarying vec3 wp;\nvoid vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }\nvoid fragment() {\n\tfloat cl = 1.0 - texture(mask, UV).r;\n\tfloat along = wp.x * 0.7 + wp.z * 0.7;\n\tfloat fold = sin(along * 7.0 + wp.y * 2.2 - TIME * 3.4) + 0.5 * sin(along * 13.0 - wp.y * 3.0 - TIME * 5.1);\n\tfold /= 1.5;\n\tALBEDO = fold > 0.0 ? vec3(1.0, 0.95, 0.8) : vec3(0.25, 0.05, 0.02);\n\tALPHA = cl * abs(fold) * (fold > 0.0 ? 0.16 : 0.3);\n}\n"
+	for c in piece.find_children("*", "MeshInstance3D", true, false) + ([piece] if piece is MeshInstance3D else []):
+		var mi: MeshInstance3D = c
+		if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+			continue
+		var old: Material = mi.mesh.surface_get_material(0)
+		if not (old is BaseMaterial3D) or (old as BaseMaterial3D).albedo_texture == null:
+			continue
+		var key := old.get_instance_id()
+		if not _cloth_of.has(key):
+			var m := ShaderMaterial.new()
+			m.shader = _cloth_code
+			m.set_shader_parameter("mask", stone_only((old as BaseMaterial3D).albedo_texture))
+			_cloth_of[key] = m
+		mi.material_overlay = _cloth_of[key]
+
+# ------------------------------------------------------------------ heat shimmer
+
+## Hot air over the far sand: a low band standing round the foot of the wall that
+## bends what is seen through it, strongest at the ground and gone by head height.
+static func shimmer(into: Node3D, rad: float) -> void:
+	if into == null or Bits3D.lite or off() or "windoff" in OS.get_cmdline_user_args():
+		return
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;\nuniform sampler2D screen : hint_screen_texture, filter_linear;\nvarying float up;\nvarying vec3 wp;\nvoid vertex() { up = UV.y; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }\nvoid fragment() {\n\tfloat k = (1.0 - up) * (1.0 - up);\n\tfloat w = sin(wp.y * 22.0 - TIME * 5.0 + wp.x * 3.0) + sin(wp.y * 37.0 - TIME * 7.3 + wp.z * 4.0);\n\tvec2 uv = SCREEN_UV + vec2(w * 0.0013 * k, 0.0);\n\tALBEDO = texture(screen, uv).rgb;\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	var c := CylinderMesh.new()
+	c.top_radius = rad
+	c.bottom_radius = rad
+	c.height = 0.8
+	c.radial_segments = 48
+	c.rings = 1
+	c.cap_top = false
+	c.cap_bottom = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(mi)
+	mi.position = Vector3(0, 0.4, 0)
+
+# ---------------------------------------------------------------- torch flare
+
+static var _torches: Array = []
+
+## An ultimate goes off: every torch round the arena throws up a burst of sparks.
+static func flare(into: Node3D) -> void:
+	if into == null or Bits3D.lite or off() or "windoff" in OS.get_cmdline_user_args():
+		return
+	for at: Vector3 in _torches:
+		var p := Bits3D._make(into, at + Vector3(0, 0.25, 0), "trace_01", false, 0.34, 1.5)
+		p.amount = 30
+		p.lifetime = 1.1
+		p.direction = Vector3.UP
+		p.spread = 32.0
+		p.initial_velocity_min = 3.5
+		p.initial_velocity_max = 7.0
+		p.gravity = Vector3(0, -7.0, 0)
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.3
+		p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+		# light added onto a sunlit wall does not show, so these are painted: orange to red
+		p.color_ramp = Bits3D._fade(Color(1.0, 0.55, 0.08), Color(0.85, 0.12, 0.02))
+		Bits3D._once(p)
