@@ -58,7 +58,7 @@ func _low(b: Basis, at: Vector3) -> float:
 
 func _process_modification() -> void:
 	var sk := get_skeleton()
-	if sk == null or not is_instance_valid(holder) or not is_instance_valid(pivot) or not pivot.is_visible_in_tree():
+	if sk == null or not is_instance_valid(holder) or not holder.is_inside_tree() or not is_instance_valid(pivot) or not pivot.is_visible_in_tree():
 		return
 	# everything in metres above the fighter's own feet
 	var X: Transform3D = holder.global_transform.affine_inverse() * sk.global_transform
