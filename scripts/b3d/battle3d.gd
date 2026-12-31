@@ -419,6 +419,14 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		Sfx.play("crowd")
 		victim.knock(down)
 
+## The sea of Tariq's ultimate, where it covers this place now; else null.
+func sea_at(p: Vector3) -> Ships3D:
+	for who in volley:
+		var v = volley[who]
+		if is_instance_valid(v) and v is Ships3D and (v as Ships3D).wet(p):
+			return v
+	return null
+
 ## He fell on the ice: the other phone shows it too.
 func _ice_fell(who: Fighter3D) -> void:
 	if net and who == hero:
@@ -1191,7 +1199,7 @@ func _fx_tick(dt: float) -> void:
 		var np: Vector3 = f.holder.position + pd["v"] * dt
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
-		if randf() < dt * 30.0:
+		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
 			push.erase(f)
@@ -1220,16 +1228,21 @@ func _fx_tick(dt: float) -> void:
 			var body := _body_at(f)
 			if body.y < 0.42 or float(fx_fall[key]) > 3.0:
 				fx_fall.erase(key)
-				Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
-				Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
+				var pool := sea_at(body)
+				if pool != null:
+					pool.plunge(body, 1.2)
+				else:
+					Fx3D.play(world, "death_dust", Vector3(body.x, 0.02, body.z), f.forward())
+					Bits3D.dirt(world, Vector3(body.x, 0.0, body.z), 12, 0.9)
 				Sfx.play("fall")
+		var sea := sea_at(f.holder.global_position)
 		var sp: float = f.holder.position.distance_to(was["at"]) / maxf(dt, 0.001)
 		var st := float(was["step"]) + dt
 		# the giant's walk is heard: one heavy step every half second while he moves
 		if boss and f == foe and sp > SPEED * 0.4 and sp <= SPEED * 1.4 and f.can_act() and st > 0.55:
 			st = 0.0
 			Sfx.play("jump_land")
-		if sp > SPEED * 1.4 and f.can_act() and st > 0.26:
+		if sp > SPEED * 1.4 and f.can_act() and st > 0.26 and sea == null:     # in water the sea makes the steps
 			st = 0.0
 			Fx3D.play(world, "step_dust", f.holder.global_position - f.forward() * 0.35, f.forward())
 			Sfx.play("boss_step" if boss and f == foe else "step")
@@ -1239,7 +1252,10 @@ func _fx_tick(dt: float) -> void:
 			Bits3D.footprint(world, f.holder.global_position + fw.cross(Vector3.UP) * 0.17 * float(feet_side[key]), fw)
 		# a jump: dust kicked up where he leaves the sand, a wider cloud where he lands
 		var up: bool = f.airborne()
-		if up and not was.get("air", false):
+		if sea != null and up != bool(was.get("air", false)):
+			if f.alive():
+				sea.plunge(f.holder.global_position, 0.6 if up else 1.0)
+		elif up and not was.get("air", false):
 			Fx3D.play(world, "step_dust", f.holder.global_position, f.forward(), "", 0.0, 1.5)
 		elif not up and was.get("air", false) and f.alive():
 			Fx3D.play(world, "land_dust", f.holder.global_position, f.forward())

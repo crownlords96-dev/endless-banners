@@ -26,7 +26,8 @@ uniform float front = -1.0;  // how far the sea has run in, -1..1 along `dir`
 uniform vec2 dir = vec2(0.0, 1.0);
 uniform float gone = 0.0;
 uniform float wide = 18.0;
-uniform vec4 who = vec4(99.0);   // the two fighters, metres from the middle
+uniform vec4 drops[16];      // ripples: place, age in seconds, strength
+uniform vec4 legs[2];        // the four feet in it, metres from the middle
 uniform vec4 ship = vec4(99.0, 99.0, 0.0, 1.0);  // place and heading
 uniform float afire = 0.0;
 varying vec2 w;
@@ -42,7 +43,16 @@ float net(vec2 p, float t) {
 		if (d < a) { b = a; a = d; } else { b = min(b, d); } }
 	return b - a;
 }
-float rings(float d, float t) { return smoothstep(0.75, 0.95, sin(d * 9.0 - t * 7.0)) * smoothstep(1.5, 0.4, d); }
+// one ripple: a bright crest with a dark trough behind it, running outward and thinning
+vec2 ripple(vec2 p, vec4 d) {
+	float r = length(p - d.xy);
+	float at = 0.12 + d.z * (1.15 + d.w * 0.5);
+	float live = min(1.0, d.w * 2.2 * max(0.0, 1.0 - d.z / (0.9 + d.w * 0.5)));
+	float wob = (n(p * 5.0) - 0.5) * 0.07;
+	float wd = 0.035 + 0.03 * d.z;
+	float a = smoothstep(wd, wd * 0.3, abs(r - at + wob)) + 0.55 * smoothstep(wd, wd * 0.3, abs(r - at * 0.62 + wob));
+	return vec2(a, smoothstep(wd * 2.6, 0.0, abs(r - at + wd * 2.6))) * live;
+}
 void vertex() {
 	w = VERTEX.xz * wide;
 	VERTEX.y += (sin(w.x * 0.9 + TIME * 1.7) + sin(w.y * 1.1 - TIME * 1.4)) * 0.035;
@@ -55,8 +65,18 @@ void fragment() {
 	float line = 1.0 - smoothstep(0.02, 0.09, net(p * vec2(0.9, 0.6), t * 1.3));
 	line *= smoothstep(0.42, 0.62, n(w * 0.4 + t * 0.12));
 	float foam = line * 0.5;
-	foam = max(foam, rings(length(w - who.xy), t));
-	foam = max(foam, rings(length(w - who.zw), t + 1.0));
+	float dark = 0.0;
+	for (int i = 0; i < 16; i++) {
+		if (drops[i].w <= 0.0) continue;
+		vec2 q = ripple(w, drops[i]);
+		foam = max(foam, q.x); dark = max(dark, q.y);
+	}
+	// a ragged collar of foam round every leg that stands in it
+	for (int i = 0; i < 2; i++) {
+		float m = min(length(w - legs[i].xy), length(w - legs[i].zw));
+		foam = max(foam, smoothstep(0.24, 0.13, m + (n(w * 9.0 + t * 2.0) - 0.5) * 0.12));
+	}
+	c *= 1.0 - 0.35 * clamp(dark, 0.0, 1.0);
 	// white water along the hull and behind her
 	vec2 d = w - ship.xy;
 	vec2 l = vec2(d.x * ship.w - d.y * ship.z, d.x * ship.z + d.y * ship.w);
@@ -93,30 +113,107 @@ void fragment() {
 	if (crest > 1.08 || k < 0.03) discard;
 }"
 
-## Whole tongues of fire: solid drops that bend and lick upward, in flat shades.
+## Living fire: a body whose surface is eaten by noise that runs upward, so tongues grow,
+## split and tear off at the top. White-yellow at the root, orange, red, then nothing.
 const FLAME := "shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_back;
+render_mode unshaded, shadows_disabled, cull_disabled;
 uniform float k = 0.0;
 varying float y;
 varying float seed;
+varying vec3 q;
+float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.3); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void vertex() {
-	seed = INSTANCE_CUSTOM.x;
+	seed = INSTANCE_CUSTOM.x * 37.0;
 	y = UV.y;
-	float t = TIME * 5.0 + seed * 40.0;
-	float lick = 0.8 + 0.28 * sin(t * 1.3) + 0.14 * sin(t * 2.9);
-	VERTEX.xz *= 1.0 + 0.16 * sin(y * 9.0 - t * 1.6);
-	VERTEX.x += sin(y * 4.2 - t) * 0.2 * y;
-	VERTEX.z += cos(y * 3.6 - t * 0.8) * 0.2 * y;
-	VERTEX.y *= lick;
+	float t = TIME;
+	// the whole tongue sways and stretches, more the higher
+	float gust = sin(t * 2.1 + seed) * 0.6 + sin(t * 5.3 + seed * 2.0) * 0.4;
+	VERTEX.x += (gust * 0.34 + (n3(vec3(seed, y * 2.4 - t * 2.6, 1.0)) - 0.5) * 0.9) * y * y;
+	VERTEX.z += (n3(vec3(seed + 9.0, y * 2.4 - t * 2.4, 4.0)) - 0.5) * 0.9 * y;
+	VERTEX.xz *= 0.82 + 0.45 * n3(vec3(VERTEX.xz * 2.0 + seed, y * 3.0 - t * 3.4));
+	VERTEX.y *= 0.8 + 0.4 * n3(vec3(seed, t * 2.7, 2.0));
+	q = vec3(VERTEX.x * 3.4, VERTEX.y * 2.5, VERTEX.z * 3.4) + seed;
 	VERTEX *= k;
 }
 void fragment() {
-	// yellow in the heart, red where it thins out
-	float rim = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float v = rim * 1.05 - y * 0.95 + 0.12 * sin(y * 14.0 - TIME * 9.0 + seed * 30.0);
-	vec3 c = mix(vec3(0.86, 0.13, 0.01), vec3(1.0, 0.42, 0.03), step(0.14, v));
-	c = mix(c, vec3(1.0, 0.68, 0.1), step(0.42, v));
-	ALBEDO = mix(c, vec3(1.0, 0.9, 0.5), step(0.68, v));
+	float t = TIME;
+	float a = n3(vec3(q.x, q.y - t * 3.0, q.z)) * 0.62 + n3(vec3(q.x * 2.3, q.y * 2.0 - t * 5.2, q.z * 2.3) + 7.0) * 0.38;
+	float hot = a * 1.45 + 0.27 - y * 1.05;      // what is left of the fire here
+	if (hot < 0.3) discard;
+	vec3 c = mix(vec3(0.72, 0.07, 0.0), vec3(1.0, 0.27, 0.01), smoothstep(0.32, 0.4, hot));
+	c = mix(c, vec3(1.0, 0.52, 0.03), smoothstep(0.5, 0.56, hot));
+	c = mix(c, vec3(1.0, 0.76, 0.16), smoothstep(0.7, 0.77, hot));
+	c = mix(c, vec3(1.0, 0.93, 0.58), smoothstep(0.94, 1.02, hot));
+	ALBEDO = c * (1.0 + 0.35 * smoothstep(0.6, 1.0, hot));
+}"
+
+## Embers: small bits that climb, whirl and go out.
+const EMBER := "shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform float k = 0.0;
+varying float age;
+void vertex() {
+	float s = INSTANCE_CUSTOM.x * 61.0;
+	age = fract(TIME * (0.3 + 0.35 * fract(s * 1.7)) + INSTANCE_CUSTOM.x);
+	VERTEX *= (1.0 - age) * k;
+	VERTEX += vec3(sin(s + age * 7.0) * (0.3 + age * 1.3), age * (4.0 + 3.5 * fract(s * 3.1)), cos(s * 1.3 + age * 6.0) * (0.3 + age * 1.3));
+}
+void fragment() { ALBEDO = mix(vec3(1.0, 0.8, 0.3), vec3(1.0, 0.25, 0.02), age) * 1.5; }"
+
+## The heat round it: a soft ball of light, brightest in the middle.
+const HAZE := "shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never, blend_add;
+uniform float k = 0.0;
+void fragment() {
+	float d = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	ALBEDO = vec3(1.0, 0.36, 0.06);
+	ALPHA = pow(d, 3.0) * 0.3 * k * (0.86 + 0.14 * sin(TIME * 13.0) * sin(TIME * 7.7));
+}"
+
+## Her wood and sail as they burn: black patches spread from many spots, their rims glow.
+const CHAR := "shader_type spatial;
+render_mode unshaded, shadows_disabled, blend_mix, depth_draw_never;
+uniform float k = 0.0;
+uniform float see = 1.0;
+varying vec3 q;
+float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.3); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void vertex() { q = VERTEX; }
+void fragment() {
+	float a = n3(q * 4.0 + 3.0) * 0.65 + n3(q * 11.0) * 0.35;
+	float b = k * 0.95 - a;
+	float rim = smoothstep(-0.02, 0.01, b) * smoothstep(0.07, 0.015, b);
+	float pulse = 0.7 + 0.3 * sin(TIME * 6.0 + a * 40.0);
+	ALBEDO = mix(vec3(0.035, 0.025, 0.02), vec3(1.0, 0.36, 0.04) * 1.3 * pulse, rim);
+	ALPHA = max(rim, smoothstep(0.0, 0.05, b) * 0.86) * see;
+}"
+
+## A step's splash: a crown of water that opens, thins to teeth and falls back.
+const CROWN := "shader_type spatial;
+render_mode blend_mix, cull_disabled;
+uniform float age = 0.0;
+uniform float seed = 0.0;
+varying float y;
+void vertex() {
+	y = UV.y;
+	float a = UV.x * 6.2831;
+	float tooth = 0.6 + 0.16 * sin(a * 4.0 + seed) + 0.24 * pow(abs(sin(a * 4.5 - seed * 2.0)), 3.0);
+	float up = sin(min(1.0, age * 1.05) * 3.1416);
+	VERTEX.xz *= (0.35 + age * 0.85) * (1.0 + y * 0.45);
+	VERTEX.y *= up * tooth;
+}
+void fragment() {
+	float edge = step(0.62, y + 0.16 * sin(UV.x * 44.0 + seed));
+	ALBEDO = mix(vec3(0.05, 0.5, 0.72), vec3(0.8, 0.94, 1.0), edge) * 0.75;
+	EMISSION = vec3(0.02, 0.12, 0.16);
+	ROUGHNESS = 0.2;
+	ALPHA = (0.45 + 0.4 * edge) * smoothstep(1.0, 0.7, age);
+	if (y > 1.02 - age * 0.35 * (0.6 + 0.5 * sin(UV.x * 57.0 + seed * 3.0))) discard;
 }"
 
 const SMOKE := "shader_type spatial;
@@ -130,8 +227,8 @@ void vertex() {
 }
 void fragment() {
 	float rim = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	ALBEDO = mix(vec3(0.2, 0.12, 0.09), vec3(0.16, 0.15, 0.16), age);
-	ALPHA = pow(rim, 1.6) * 0.5 * k * smoothstep(0.0, 0.15, age) * (1.0 - age);
+	ALBEDO = mix(vec3(0.34, 0.13, 0.05), vec3(0.13, 0.12, 0.13), smoothstep(0.0, 0.3, age));
+	ALPHA = pow(rim, 1.5) * 0.62 * k * smoothstep(0.0, 0.15, age) * (1.0 - age);
 }"
 static var _shaders := {}
 
@@ -150,7 +247,17 @@ var fires: MultiMeshInstance3D
 var fire_m: ShaderMaterial
 var smoke: MultiMeshInstance3D
 var smoke_m: ShaderMaterial
+var embers: MultiMeshInstance3D
+var ember_m: ShaderMaterial
+var haze: MeshInstance3D
+var haze_m: ShaderMaterial
+var char_m: ShaderMaterial
 var light: OmniLight3D
+var ripples := PackedVector4Array()
+var rip_n := 0
+var feet := {}               # Fighter3D -> [skeleton, [bone, bone], [low, high, up?] for each]
+var burn_snd: AudioStreamPlayer
+var creak := 0.0
 var see := 1.0
 var heat := 0.0
 var beat := 0.0
@@ -173,7 +280,7 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, m
 	s._course()
 	s._water()
 	s._ship(load(String(def["model"])) as PackedScene)
-	Sfx.play("water")
+	Sfx.play("sea_in")
 	Sfx.play("war_drums")
 	battle.shake = maxf(battle.shake, 0.25)
 	return s
@@ -230,6 +337,9 @@ func _ship(scene: PackedScene) -> void:
 	hull = body.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	wood = hull.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 	hull.set_surface_override_material(0, wood)
+	char_m = _mat("char", CHAR)
+	char_m.set_shader_parameter("k", 0.0)
+	hull.material_overlay = char_m
 	bow_m = _mat("bow", BOW)
 	bow_m.set_shader_parameter("k", 0.0)
 	bow = MeshInstance3D.new()
@@ -240,26 +350,28 @@ func _ship(scene: PackedScene) -> void:
 	add_child(bow)
 	fire_m = _mat("flame", FLAME)
 	fire_m.set_shader_parameter("k", 0.0)
-	# along both rails, on the deck, up the mast and on the water beside her
+	# big fires on the deck, tongues along both rails, up the sail, burning oil on the water.
+	# [place, width, height]
 	var spots: Array = []
-	for i in 7:
-		var z := lerpf(-3.5, 3.4, i / 6.0)
-		var y := 2.2 + absf(z) * 0.22
-		spots.append([Vector3(1.35 - absf(z) * 0.14, y, z), 1.0 + 0.5 * randf()])
-		spots.append([Vector3(-1.35 + absf(z) * 0.14, y, z + 0.4), 1.0 + 0.5 * randf()])
-	for i in 4:
-		spots.append([Vector3(randf_range(-0.6, 0.6), 1.9, lerpf(-2.2, 2.2, i / 3.0)), 1.9 + 0.5 * randf()])
-	spots.append([Vector3(0, 4.4, 0.1), 1.3])
-	spots.append([Vector3(0.1, 6.2, 0.1), 1.0])
-	for i in 9:
-		var a := i * TAU / 9.0 + 0.3
-		spots.append([Vector3(sin(a) * 2.3, 0.3, cos(a) * 4.5), 0.8 + 0.5 * randf()])
+	for i in 3:
+		spots.append([Vector3(randf_range(-0.2, 0.2), 1.3, lerpf(-2.3, 2.3, i / 2.0)), 1.9, 3.4 + 0.5 * randf()])
+	for i in 6:
+		var z := lerpf(-3.4, 3.3, i / 5.0)
+		var y := 1.75 + absf(z) * 0.2
+		for side: float in [1.0, -1.0]:
+			spots.append([Vector3(side * (1.25 - absf(z) * 0.14), y, z + side * 0.25), 0.85, 1.5 + 0.8 * randf()])
+	for at: Vector3 in [Vector3(0.0, 3.6, 0.2), Vector3(0.5, 4.6, 0.3), Vector3(-0.6, 5.0, 0.2), Vector3(0.0, 6.0, 0.1)]:
+		spots.append([at, 0.7, 1.7])
+	for i in 10:
+		var a := i * TAU / 10.0 + 0.3
+		spots.append([Vector3(sin(a) * 2.25, 0.35, cos(a) * 4.45), 0.7 + 0.3 * randf(), 0.8 + 0.7 * randf()])
+	if Bits3D.lite:     # weak phones: every second tongue
+		spots = spots.filter(func(x): return spots.find(x) % 2 == 0)
 	fires = _many(_drop_mesh(), fire_m, spots.size())
 	for i in spots.size():
 		var at: Vector3 = spots[i][0]
-		var big := float(spots[i][1])
-		var w := big * 0.72
-		fires.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(w, big * 1.7, w)), at))
+		var w := float(spots[i][1])
+		fires.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(w, float(spots[i][2]), w)), at))
 		fires.multimesh.set_instance_custom_data(i, Color(randf(), 0, 0, 0))
 	smoke_m = _mat("smoke", SMOKE)
 	smoke_m.set_shader_parameter("k", 0.0)
@@ -273,6 +385,28 @@ func _ship(scene: PackedScene) -> void:
 		smoke.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(randf_range(-0.7, 0.7), 3.0, randf_range(-2.8, 2.8))))
 		smoke.multimesh.set_instance_custom_data(i, Color(float(i) / smoke.multimesh.instance_count, 0, 0, 0))
 	smoke.custom_aabb = AABB(Vector3(-5, 0, -6), Vector3(10, 14, 12))
+	fires.custom_aabb = AABB(Vector3(-5, 0, -7), Vector3(10, 11, 14))
+	ember_m = _mat("ember", EMBER)
+	ember_m.set_shader_parameter("k", 0.0)
+	var bit := BoxMesh.new()
+	bit.size = Vector3(0.07, 0.11, 0.07)
+	embers = _many(bit, ember_m, 24 if Bits3D.lite else 60)
+	for i in embers.multimesh.instance_count:
+		embers.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(randf_range(-1.2, 1.2), randf_range(1.5, 3.4), randf_range(-3.4, 3.4))))
+		embers.multimesh.set_instance_custom_data(i, Color(randf(), 0, 0, 0))
+	embers.custom_aabb = AABB(Vector3(-5, 0, -7), Vector3(10, 14, 14))
+	haze_m = _mat("haze", HAZE)
+	haze_m.set_shader_parameter("k", 0.0)
+	haze = MeshInstance3D.new()
+	var glow := SphereMesh.new()
+	glow.radius = 1.0
+	glow.height = 2.0
+	haze.mesh = glow
+	haze.material_override = haze_m
+	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	haze.scale = Vector3(4.2, 5.0, 6.4)
+	haze.position = Vector3(0, 3.2, 0)
+	ship.add_child(haze)
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.2)
 	light.omni_range = 11.0
@@ -297,12 +431,16 @@ func _many(mesh: Mesh, mat: Material, n: int) -> MultiMeshInstance3D:
 	ship.add_child(mi)
 	return mi
 
-## A drop of fire, 1 high, round below and pointed above. UV.y runs up it.
+## The body a tongue of fire is cut out of: 1 high, 1 wide, open below. UV.y runs up it.
+static var _tongue: ArrayMesh
 static func _drop_mesh() -> ArrayMesh:
-	var prof := [[0.0, 0.0], [0.3, 0.05], [0.42, 0.14], [0.4, 0.28], [0.28, 0.48], [0.14, 0.72], [0.0, 1.0]]
+	if _tongue == null:
+		_tongue = _lathe([[0.4, 0.0], [0.5, 0.1], [0.5, 0.22], [0.45, 0.36], [0.37, 0.5], [0.28, 0.64], [0.19, 0.78], [0.1, 0.9], [0.0, 1.0]], 12)
+	return _tongue
+
+static func _lathe(prof: Array, seg: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg := 9
 	for p in prof:
 		for i in seg + 1:
 			var a := i * TAU / seg
@@ -371,7 +509,7 @@ func _process(dt: float) -> void:
 			if k >= 1.0:
 				go("sail")
 				Sfx.play("horn")
-				Sfx.play("water")
+				Sfx.play("ship_creak")
 		"sail":
 			var k := clampf(clock / RUN, 0.0, 1.0)
 			if not fixed:
@@ -393,6 +531,8 @@ func _process(dt: float) -> void:
 		"leave":
 			var k := clampf(clock / 1.1, 0.0, 1.0)
 			heat = move_toward(heat, 0.0, dt * 1.6)
+			if clock - dt < 0.35 and clock >= 0.35:
+				Sfx.play("sea_out")
 			sea.position.y = lerpf(LEVEL, 0.02, k)
 			sea_m.set_shader_parameter("gone", k)
 			bow_m.set_shader_parameter("k", 0.0)
@@ -406,15 +546,17 @@ func _rammed() -> void:
 	unmark()
 	go("burn")
 	rest = Vector3(ship.global_position.x, 0, ship.global_position.z)
-	Sfx.play("ult_boom")
-	Sfx.play("boss_slam")
-	Sfx.play("water")
+	Sfx.play("ship_crash")
+	Sfx.play("water_splash")
 	war.shake = maxf(war.shake, 0.8)
 	var at := pt + Vector3(0, 0.3, 0)
 	Bits3D.ring(world, at, FOAM, 6.5, 0.6)
 	Bits3D.sparks(world, at + Vector3(0, 0.6, 0), Vector3.UP, FOAM, 30, 8.0)
 	_planks(pt + Vector3(0, 1.4, 0) - dir * 0.6, 14, 1.0)
 	_splash(pt, 22)
+	crown(pt, 3.4)
+	for i in 3:
+		ripple(pt, 1.6 - 0.3 * i)
 	war._volley_hits(f, pt, HIT, float(u["mult"]), float(u["down"]))
 	f.fury = float(u["fury"])
 
@@ -422,9 +564,15 @@ func _burn(dt: float) -> void:
 	_place(1.0, 1.0, smoothstep(0.0, 0.35, clock))
 	bow_m.set_shader_parameter("k", 1.15 * (1.0 - smoothstep(0.0, 0.4, clock)))
 	if clock > 0.25 and heat <= 0.0:
-		Sfx.play("fire")
+		Sfx.play("fire_catch")
+		_burning()
+	creak -= dt
+	if creak <= 0.0:
+		creak = randf_range(1.3, 2.1)
+		if clock > 0.8 and clock < BURN - 0.6:
+			Sfx.play("ship_creak")
 	heat = move_toward(heat, 1.0 if clock > 0.25 else 0.0, dt * 1.8)
-	wood.albedo_color = Color(1, 1, 1, wood.albedo_color.a).lerp(Color(0.3, 0.24, 0.22, wood.albedo_color.a), heat * clampf(clock / BURN, 0.0, 1.0))
+	wood.albedo_color = Color(1, 1, 1, wood.albedo_color.a).lerp(Color(0.62, 0.5, 0.44, wood.albedo_color.a), heat * clampf(clock / BURN, 0.0, 1.0))
 	_bar(dt)
 	var left := BURN - clock
 	if left < WARN:
@@ -437,9 +585,8 @@ func _blown() -> void:
 	unmark()
 	f.fury = 1.0
 	var at := rest + Vector3(0, 1.2, 0)
-	Sfx.play("ult_boom")
+	Sfx.play("ship_blast")
 	Sfx.play("quake")
-	Sfx.play("fire")
 	war.shake = maxf(war.shake, 0.7)
 	Bits3D.shell(world, at, FIRE, 5.2, 0.45)
 	Bits3D.shell(world, at, Color(1.0, 0.85, 0.4), 3.4, 0.35)
@@ -478,7 +625,7 @@ func _bar(dt: float) -> void:
 func _look(dt: float) -> void:
 	var a := at_me()
 	var b := at_foe()
-	sea_m.set_shader_parameter("who", Vector4(a.x, a.z, b.x, b.z))
+	_wade(dt)
 	var s := ship.global_position
 	var shown := ship.visible and hull.visible and s.y > -4.0
 	sea_m.set_shader_parameter("ship", Vector4(s.x if shown else 99.0, s.z if shown else 99.0, dir.x, dir.z))
@@ -499,6 +646,12 @@ func _look(dt: float) -> void:
 	var open := heat * smoothstep(0.4, 1.0, see)
 	fires.visible = open > 0.02
 	smoke.visible = fires.visible
+	embers.visible = fires.visible
+	haze.visible = fires.visible
+	ember_m.set_shader_parameter("k", open)
+	haze_m.set_shader_parameter("k", open)
+	char_m.set_shader_parameter("see", see)
+	char_m.set_shader_parameter("k", clampf(clock / BURN, 0.0, 1.0) * 0.62 + 0.12 * heat if phase == "burn" else 0.0)
 	if phase == "leave" and not hull.visible:
 		# the last blaze leaps up, then dies
 		fire_m.set_shader_parameter("k", (1.35 + 0.9 * smoothstep(0.0, 0.12, clock)) * (1.0 - smoothstep(0.12, 0.6, clock)))
@@ -506,6 +659,125 @@ func _look(dt: float) -> void:
 		fire_m.set_shader_parameter("k", open)
 	smoke_m.set_shader_parameter("k", open)
 	light.light_energy = heat * (2.6 + 0.5 * sin(clock * 17.0) + 0.3 * sin(clock * 29.0))
+
+## The fire is heard as long as it burns.
+func _burning() -> void:
+	if not Data.sound_on or not Sfx.bank.has("fire_burn"):
+		return
+	var st := (Sfx.bank["fire_burn"][0] as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	st.loop = true
+	burn_snd = AudioStreamPlayer.new()
+	burn_snd.stream = st
+	burn_snd.volume_db = -40.0
+	add_child(burn_snd)
+	burn_snd.play()
+
+## Is this place under water now?
+func wet(p: Vector3) -> bool:
+	if phase == "leave" and clock > 0.7:
+		return false
+	var d := Vector2(p.x, p.z) - Vector2(global_position.x, global_position.z)
+	var run := d.dot(Vector2(dir.x, dir.z)) / SEA
+	return phase != "come" or run < lerpf(-1.15, 1.25, clampf(clock / show_t, 0.0, 1.0)) - 0.04
+
+func ripple(at: Vector3, power: float) -> void:
+	if ripples.is_empty():
+		ripples.resize(16)
+	ripples[rip_n % 16] = Vector4(at.x, at.z, 0.0, power)
+	rip_n += 1
+
+## Both fighters' feet: each time one comes down it splashes; a leg standing in it wears foam.
+func _wade(dt: float) -> void:
+	if ripples.is_empty():
+		ripples.resize(16)
+	for i in 16:
+		var d := ripples[i]
+		if d.w > 0.0:
+			d.z += dt
+			if d.z > 0.9 + d.w * 0.5:
+				d.w = 0.0
+			ripples[i] = d
+	var legs := PackedVector4Array([Vector4(99, 99, 99, 99), Vector4(99, 99, 99, 99)])
+	for w in 2:
+		var who: Fighter3D = f if w == 0 else f.foe
+		if not feet.has(who):
+			var sk := who.holder.find_children("*", "Skeleton3D", true, false)
+			if sk.is_empty():
+				feet[who] = []
+				continue
+			feet[who] = [sk[0], [Char3D.bone(sk[0], "LeftFoot"), Char3D.bone(sk[0], "RightFoot")], [[0.1, 0.1, false], [0.1, 0.1, false]], who.holder.global_position]
+		var d: Array = feet[who]
+		if d.is_empty() or not is_instance_valid(d[0]):
+			continue
+		var skel: Skeleton3D = d[0]
+		var speed := who.holder.global_position.distance_to(d[3]) / maxf(dt, 0.001)
+		d[3] = who.holder.global_position
+		for i in 2:
+			var b: int = d[1][i]
+			if b < 0:
+				continue
+			var at: Vector3 = skel.global_transform * skel.get_bone_global_pose(b).origin
+			var st: Array = d[2][i]
+			if at.y < 0.45 and wet(at):
+				if i == 0:
+					legs[w].x = at.x
+					legs[w].y = at.z
+				else:
+					legs[w].z = at.x
+					legs[w].w = at.z
+			# up from its lowest place by a hand's breadth, then down again: a step
+			st[0] = minf(float(st[0]) + dt * 0.05, at.y)
+			if st[2]:
+				st[1] = maxf(float(st[1]), at.y)
+				if at.y < float(st[0]) + 0.035 or at.y < float(st[1]) - maxf(0.06, (float(st[1]) - float(st[0])) * 0.7):
+					st[2] = false
+					st[0] = at.y
+					if speed > 0.5 and not who.airborne() and not who.downed() and wet(at):
+						_stepped(at, who, clampf(speed / 5.0, 0.35, 1.0))
+			elif at.y > float(st[0]) + 0.075:
+				st[2] = true
+				st[1] = at.y
+	sea_m.set_shader_parameter("drops", ripples)
+	sea_m.set_shader_parameter("legs", legs)
+	if burn_snd != null:
+		burn_snd.volume_db = lerpf(-40.0, -5.0, sqrt(clampf(heat, 0.0, 1.0)))
+
+func _stepped(at: Vector3, who: Fighter3D, power: float) -> void:
+	ripple(at, 0.55 + 0.45 * power)
+	Sfx.play("water_step")
+	crown(at, 0.42 + 0.36 * power)
+	var fw := who.holder.global_basis.z.normalized()
+	for i in (2 if Bits3D.lite else 3 + int(power * 5.0)):
+		var a := randf() * TAU
+		_drop(Vector3(at.x, LEVEL + 0.02, at.z), Vector3(sin(a), 0, cos(a)) * randf_range(0.5, 1.5) + fw * power * 1.4 + Vector3(0, randf_range(1.4, 3.1) * (0.6 + 0.5 * power), 0), randf_range(0.025, 0.06))
+
+## Something heavy comes down in it: a landing, a fallen body.
+func plunge(at: Vector3, power := 1.0) -> void:
+	Sfx.play("water_splash")
+	for i in 3:
+		ripple(at + Vector3(randf_range(-0.25, 0.25), 0, randf_range(-0.25, 0.25)) * i, 1.0 + 0.4 * power - 0.25 * i)
+	crown(at, 1.1 * power)
+	for i in (6 if Bits3D.lite else 16):
+		var a := i * TAU / 16.0 + randf() * 0.4
+		_drop(Vector3(at.x, LEVEL, at.z), Vector3(sin(a) * randf_range(0.9, 2.4), randf_range(2.4, 4.6), cos(a) * randf_range(0.9, 2.4)) * power, randf_range(0.03, 0.08))
+
+static var _crown: ArrayMesh
+func crown(at: Vector3, big: float) -> void:
+	if _crown == null:
+		_crown = _lathe([[0.5, 0.0], [0.52, 0.25], [0.58, 0.5], [0.67, 0.75], [0.8, 1.0]], 56)
+	var m := _mat("crown", CROWN)
+	m.set_shader_parameter("age", 0.0)
+	m.set_shader_parameter("seed", randf() * 20.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _crown
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = Vector3(at.x, LEVEL - 0.02, at.z)
+	mi.scale = Vector3(big, big * 0.95, big)
+	var tw := mi.create_tween()
+	tw.tween_property(m, "shader_parameter/age", 1.0, 0.3 + big * 0.2)
+	tw.tween_callback(mi.queue_free)
 
 func _spray(at: Vector3, dt: float, wide: float) -> void:
 	spray -= dt
@@ -549,19 +821,21 @@ func _fireball(at: Vector3) -> void:
 		var a := i * TAU / 9.0
 		_throw(drop, _fire_m, at, Vector3(sin(a) * randf_range(3, 7), randf_range(5, 9), cos(a) * randf_range(3, 7)), false)
 
+static var _ball: SphereMesh
 static var _drop_m: StandardMaterial3D
 ## One solid drop of water that flies and falls.
 func _drop(at: Vector3, v: Vector3, r: float) -> void:
 	if _drop_m == null:
 		_drop_m = StandardMaterial3D.new()
-		_drop_m.albedo_color = Color(0.3, 0.66, 0.85)
+		_drop_m.albedo_color = Color(0.5, 0.8, 0.94)
 		_drop_m.roughness = 0.25
-	var sm := SphereMesh.new()
-	sm.radius = r
-	sm.height = r * 2.0
-	sm.radial_segments = 8
-	sm.rings = 5
-	_throw(sm, _drop_m, at, v, false)
+	if _ball == null:
+		_ball = SphereMesh.new()
+		_ball.radius = 1.0
+		_ball.height = 2.0
+		_ball.radial_segments = 8
+		_ball.rings = 5
+	_throw(_ball, _drop_m, at, v, false, r)
 
 static var _wood_m: StandardMaterial3D
 func _planks(at: Vector3, n: int, power: float) -> void:
@@ -576,12 +850,13 @@ func _planks(at: Vector3, n: int, power: float) -> void:
 		var v := Vector3(sin(a), 0, cos(a)) * randf_range(2.0, 5.5) * power + Vector3(0, randf_range(4.0, 8.0) * power, 0)
 		_throw(bm, _wood_m, at + Vector3(randf_range(-0.8, 0.8), randf_range(-0.6, 0.8), randf_range(-0.8, 0.8)), v, true)
 
-func _throw(mesh: Mesh, mat: Material, at: Vector3, v: Vector3, spin: bool) -> void:
+func _throw(mesh: Mesh, mat: Material, at: Vector3, v: Vector3, spin: bool, size := 1.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	world.add_child(mi)
 	mi.global_position = at
+	mi.scale = Vector3.ONE * size
 	if spin:
 		mi.rotation = Vector3(randf(), randf(), randf()) * TAU
 	var turn := Vector3(randf_range(-9, 9), randf_range(-5, 5), randf_range(-9, 9)) if spin else Vector3.ZERO
