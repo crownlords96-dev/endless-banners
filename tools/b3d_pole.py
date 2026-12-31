@@ -33,6 +33,17 @@ SPIN = lambda t: [(t, "spin", 10, (.23, .37, -.12), 77, 33, "T"), (t + .12, "spi
 CH = [((.01, .48, .30), 10, 95, "C"), ((-.04, .30, .42), 7, 123, "C"), ((0, .66, .14), 1, 72, "C"), ((0, .64, -.36), 14, 22, "C"), ((-.06, .63, -.37), 10, 19, "C")]
 CHOP = lambda t: [(t, "chop", 26, *CH[0]), (t + .2, "chop", 42, *CH[1]), (t + .33, "chop", 49, *CH[2]), (t + .43, "chop", 53, *CH[3]), (t + .54, "chop", 55, *CH[4]), (t + .76, "chop", 55.5, *CH[4])]
 G0 = ((.34, .42, -.13), 87, 26, "T")
+# one=1: he strikes with the right hand alone. The left lets go as the blow starts, swings out as
+# his balance (LF = where that fist goes for each place of the right one) and takes the pole again after it
+ONE = "one" in opt
+if ONE:
+    SW = [((.39, .16, -.06), 111, 31, "T"), ((.29, .43, -.12), 72, 18, "T"), ((.09, .60, -.10), 36, 3, "T"), ((.03, .56, -.15), 14, 5, "T")]
+    SP = [((.38, .22, -.06), 102, 25, "T"), ((-.02, .57, -.18), 28, 13, "T")]
+    SPIN = lambda t: [(t, "spin", 10, *SP[0]), (t + .12, "spin", 18, *SW[2]), (t + .28, "spin", 36, *SW[3]), (t + .46, "spin", 54, *SW[3]),
+        (t + .56, "spin", 61, *SW[2]), (t + .66, "spin", 65, *SP[1]), (t + .8, "spin", 66, *SP[1])]
+    CH = [((.42, .37, .38), 5, 110, "C"), ((.37, .21, .50), 5, 136, "C"), ((.29, .69, .15), 4, 74, "C"), ((.25, .65, -.34), 7, 29, "C"), ((.27, .62, -.39), 6, 24, "C")]
+    LF = dict(zip([k[0] for k in SW + SP + CH], [(-.18, .40, -.08), (-.42, .28, -.02), (-.60, .08, .12), (-.60, -.04, .16), (-.25, .36, -.10), (-.55, .12, 0),
+        (-.30, .40, .02), (-.28, .42, .05), (-.42, .14, -.18), (-.42, -.10, -.30), (-.42, -.12, -.30)]))
 CLIPS = {
     "idle": [(0, "stance", 20, *R0), (1.3, "stance", 59, *R0), (2.6, "stance", 98, *R0)],
     "guard": [(0, "block", 44, *G0), (0.7, "block", 50, *G0), (1.4, "block", 44, *G0)],
@@ -169,7 +180,7 @@ gp = np.array([(near[:, 0].min() + near[:, 0].max()) / 2, (near[:, 1].min() + ne
 mid = Vector((lo + hi) / 2 - gp) * KW             # fist to the model's middle (blender axes: blade -X, top +Z)
 SPAN = dim[2] * (G - LOW) * KW
 v3 = lambda s: Vector([float(x) for x in s.split(",")])
-RH, LH, RF, LF, RA, LA = (tb[k].name for k in ("RightHand", "LeftHand", "RightForeArm", "LeftForeArm", "RightArm", "LeftArm"))
+RH, LH, RF, LF_, RA, LA = (tb[k].name for k in ("RightHand", "LeftHand", "RightForeArm", "LeftForeArm", "RightArm", "LeftArm"))
 headw = {b.name: tw @ b.head_local for b in order}
 Rr, Rl = rest_t[RH], rest_t[LH]
 HR = Rr.inverted() @ (v3(opt["hold"]) - headw[RH]); HL = Rl.inverted() @ (v3(opt["lhold"]) - headw[LH])
@@ -212,15 +223,15 @@ class Arm:                        # an arm: where its joints are at rest, bendin
         s.H = HR if side == "Right" else HL; s.swivel = None
     # sh = shoulder, fist = where the fist goes, face = the way his shoulders face.
     # turn(natural hand turn) gives the hand's turn. Picks the elbow's place that turns the wrist least.
-    def solve(s, sh, fist, face, turn, prev, pu):
+    def solve(s, sh, fist, face, turn, prev, pu, loose=False):      # loose = an empty hand: the elbow hangs back and out
         left = Vector((-face.y, face.x, 0)); best = None; mid_ = sh - left * s.out * .17
-        for th in range(-60, 111, 6):
+        for th in (range(-18, 19, 6) if loose else range(-60, 111, 6)):
             ql = None
             for it in range(12):
                 wr = fist if ql is None else fist - ql @ s.H
                 d = wr - sh; far = d.length; d.normalize(); r = max(min(far, (s.L1 + s.L2) * .995), abs(s.L1 - s.L2) + .02)
                 c = max(-1, min(1, (s.L1 ** 2 + r * r - s.L2 ** 2) / (2 * s.L1 * r)))
-                e1 = (-UP + d * UP.dot(d)); e1 = e1.normalized() if e1.length > .05 else -face
+                e1 = -face * .8 + left * s.out * .6 + UP * .15 if loose else -UP; e1 = e1 - d * e1.dot(d); e1 = e1.normalized() if e1.length > .05 else -face
                 e2 = d.cross(e1); o = left * s.out; e2 = e2 if e2.dot(o) >= 0 else -e2
                 w = e1 * math.cos(math.radians(th)) + e2 * math.sin(math.radians(th))
                 el = sh + d * (s.L1 * c) + w * (s.L1 * math.sqrt(max(0, 1 - c * c))); wr = sh + d * r
@@ -230,7 +241,7 @@ class Arm:                        # an arm: where its joints are at rest, bendin
             miss = (wr + ql @ s.H - fist).length
             sw, tw_ = split(ql @ h0.inverted(), v); a = 2 * math.atan2(Vector((tw_.x, tw_.y, tw_.z)).dot(v), tw_.w)
             a = (a + math.pi) % (2 * math.pi) - math.pi
-            cost = ang(sw) ** 2 + max(0, abs(math.degrees(a)) - 70) ** 2 * 3 + (th - 25) ** 2 * .12 + (miss * 100) ** 2 * 60
+            cost = ang(sw) ** 2 + max(0, abs(math.degrees(a)) - 70) ** 2 * 3 + (th - (0 if loose else 25)) ** 2 * .12 + (miss * 100) ** 2 * 60
             un = pu @ rest_t[plain_parent[s.a]].inverted() @ rest_t[s.a]; u0 = un @ rest_t[s.a].inverted() @ (headw[s.f] - headw[s.a])
             _, tu = split(qa @ (u0.rotation_difference(u) @ un).inverted(), u); cost += max(0, ang(tu) - 60) ** 2 * 1.5     # the shoulder's skin folds beyond this
             e = el - mid_; cost += (max(0, .22 - Vector((e.x, e.y, 0)).length) * 100) ** 2 * 1.5                              # no elbow inside the chest
@@ -266,7 +277,7 @@ def place(loc, hip, G, W):        # G = fist (right, front, up) from the shoulde
         if push.length < 1e-4: break
         fist += push
     return fist, W, world, pos, h, caps
-def hold_pole(loc, hip, G, W, HW, prev):
+def hold_pole(loc, hip, G, W, HW, prev, free=None, w=0.0):      # w = how far the left hand has let go
     fist, W, world, pos, h, caps = place(loc, hip, G, W); face = h @ FRONT; d = W @ UP
     want = W @ HW.inverted(); b = AR.solve(pos[RA], fist, face, lambda h0: want, prev.get("R"), world[plain_parent[RA]])
     AR.put(loc, world, b); prev["R"] = b[1]; best = None
@@ -275,6 +286,14 @@ def hold_pole(loc, hip, G, W, HW, prev):
         if best is None or l[0] < best[0] - 200: best = l
         if l[8] < .004 and l[9] < 45: break
     AL.put(loc, world, best); prev["L"] = best[1]
+    if w > 0:
+        on = {n: loc[n].copy() for n in (LA, LF_, LH)}; at_ = (pos[RA] + pos[LA]) / 2 + h @ Vector((-free.x, -free.y, free.z))
+        l = AL.solve(pos[LA], at_, face, lambda h0: h0, prev.get("F"), world[plain_parent[LA]], True); AL.put(loc, world, l); prev["F"] = l[1]
+        for n in on: loc[n] = on[n].slerp(loc[n], w)
+        if w > .02: best = (0,) * 10
+        if w > .95:                # the pole must also miss the empty arm
+            P = fk_feet(loc, hip)[3]; J = [P[LA] * .7 + P[LF_] * .3, P[LF_], P[LH]]
+            stats.setdefault("pole into left arm (cm)", []).append(100 * max(0, max(.055 - (lambda q: (q[0] - q[1]).length)(seg(fist - d * BUTT, fist + d * TOP, J[i], J[i + 1])) for i in (0, 1))))
     st = lambda k, v: stats.setdefault(k, []).append(v)
     st("right hand off (cm)", b[8] * 100); st("left hand off (cm)", best[8] * 100); st("right wrist", b[9]); st("left wrist", best[9])
     st("pole into body (cm)", 100 * max(0, max(r - (lambda q: (q[0] - q[1]).length)(seg(fist - d * BUTT, fist + d * TOP, a, c)) for a, c, r in caps)))
@@ -321,9 +340,11 @@ for cname, keys in CLIPS.items():
     prev = {}; N = int(round(keys[-1][0] * FPS)); path = []
     for f in range(N + 1):        # the hands' way: straight between the keys, then rounded off
         t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1); A, B = keys[i], keys[j]
-        u = 0.0 if i == j else max(0.0, min(1.0, (t - A[0]) / (B[0] - A[0]))); path.append((Vector(A[3]).lerp(Vector(B[3]), u), aim(*A[4:7]).slerp(aim(*B[4:7]), u)))
+        u = 0.0 if i == j else max(0.0, min(1.0, (t - A[0]) / (B[0] - A[0]))); la_, lb_ = (LF.get(k[3]) if ONE else None for k in (A, B)); wa, wb = float(la_ is not None), float(lb_ is not None)
+        path.append((Vector(A[3]).lerp(Vector(B[3]), u), aim(*A[4:7]).slerp(aim(*B[4:7]), u), Vector(la_ or lb_ or (-.2, .4, -.1)).lerp(Vector(lb_ or la_ or (-.2, .4, -.1)), u), max(0, min(1, (wa + (wb - wa) * u) * 1.5 - (.5 if wa < 1 and wb < 1 else 0)))))
     for _ in range(3):
-        path = [path[f] if f in (0, N) else (path[f][0] * .5 + (path[f - 1][0] + path[f + 1][0]) * .25, path[f][1].slerp(path[f - 1][1].slerp(path[f + 1][1], .5), .5)) for f in range(N + 1)]
+        path = [path[f] if f in (0, N) else (path[f][0] * .5 + (path[f - 1][0] + path[f + 1][0]) * .25, path[f][1].slerp(path[f - 1][1].slerp(path[f + 1][1], .5), .5),
+            path[f][2] * .5 + (path[f - 1][2] + path[f + 1][2]) * .25, path[f][3] * .5 + (path[f - 1][3] + path[f + 1][3]) * .25) for f in range(N + 1)]
     act = bpy.data.actions.new(cname); ta.animation_data.action = act; last = {}
     for f in range(N + 1):
         t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1)
@@ -341,7 +362,7 @@ for cname, keys in CLIPS.items():
             for k, a in (("Spine1", 1.6), ("Neck", -1.2)):
                 n = tb[k].name; ax_ = rest_t[n].inverted() @ Vector((1, 0, 0)); loc[n] = loc[n] @ Quaternion(ax_, math.radians(a) * br)
         hip = Vector((mv.x, mv.y, 0.0)); toe, ank, world, pos = fk_feet(loc, hip); hip.z = -min(toe - TOE, ank - ANK)
-        if not DISC: hold_pole(loc, hip, *path[f], HW, prev)
+        if not DISC: hold_pole(loc, hip, *path[f][:2], HW, prev, *path[f][2:])
         write(act, f, loc, hip, last)
     made[cname] = act; report(cname + " %.2f s" % (N / FPS))
 
