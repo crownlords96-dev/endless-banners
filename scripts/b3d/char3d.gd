@@ -11,17 +11,17 @@ extends RefCounted
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
 const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
-	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2"]
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2", "walk_back", "walk_l", "walk_r"]
 ## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
 ## character. A page without a file uses the battle "idle".
 const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
-const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3"]
+const LOOPS := ["idle", "walk", "run", "guard", "idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "walk_back", "walk_l", "walk_r"]
 ## Every standing move a character has (Yahya, Dec 22): on the game's pages they take
 ## turns, a new one every PAGE_TURN seconds.
 const IDLES := ["idle", "idle2", "idle3", "idle_lobby", "idle_skills", "idle_tree"]
 const PAGE_TURN := 60.0
 const SLOT_HINT := {
-	"idle": "standing, breathing", "walk": "walk forward (In Place)", "strike": "normal attack / shot",
+	"idle": "standing, breathing", "walk": "walk forward (In Place)", "walk_back": "step back, facing the enemy (In Place)", "walk_l": "step to his left, facing the enemy (In Place)", "walk_r": "step to his right, facing the enemy (In Place)", "strike": "normal attack / shot",
 	"heavy": "strong attack", "guard": "block / hold shield", "hit": "taking a hit", "death": "dying",
 	"jump": "jump", "drink": "drinking a potion", "victory": "win pose",
 	"skill1": "skill 1", "skill2": "skill 2", "skill3": "skill 3",
@@ -448,6 +448,7 @@ static func build(id: String) -> Node3D:
 		model.position = model.position * k - Vector3(0, box.position.y * k, 0)
 	if skel != null:
 		holder.set_meta("skel", skel)
+		Steps3D.add(holder, id, skel, ap)      # his steps back and aside
 		_attach_all(holder, d, id, skel)
 	return holder
 

@@ -54,6 +54,8 @@ func _ready() -> void:
 			bt.demo_fxset.call_deferred()
 		elif "starhit" in args:
 			bt.demo_starhit.call_deferred()
+		elif "steps" in args:
+			bt.demo_steps.call_deferred()
 		elif "startest" in args:
 			bt.demo_star.call_deferred()
 		elif "dashtest" in args:
