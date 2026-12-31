@@ -45,7 +45,7 @@ im.alpha_composite(over.resize((128, 128), Image.LANCZOS))
 im.save(p5, optimize=True)
 
 # the two pages
-for a, b in (("pass2_bg_prizes", "bg_pass_2"), ("pass2_bg_missions", "bg_missions_2")):
+for a, b in (("pass2_bg_prizes", "bg_pass_2"), ("pass2_bg_prizes_revealed", "bg_pass_2_r"), ("pass2_bg_missions", "bg_missions_2")):
 	im = src(a)
 	h = round(im.width * 9 / 16)
 	im.crop((0, (im.height - h) // 2, im.width, (im.height - h) // 2 + h)).resize((2000, 1125), Image.LANCZOS).save(

@@ -133,7 +133,8 @@ func refresh() -> void:
 	_stage.add_child(_body)
 	_stage.move_child(_fx, -1)
 	var no := int(BattlePass.season().get("id", 1))
-	_bg.texture = load(ART + ("bg_pass_%d.jpg" % no if tab == "prizes" else ("bg_missions.jpg" if no == 1 else "bg_missions_%d.jpg" % no)))
+	_bg.texture = load(BattlePass.pic(ART + "bg_pass_%d.jpg" % no, String(BattlePass.season().get("hero", ""))) if tab == "prizes"
+		else ART + ("bg_missions.jpg" if no == 1 else "bg_missions_%d.jpg" % no))
 	_alive(no == 2 and not Data.fx_lite_on())
 	_bg2.texture = _bg.texture
 	_build()
