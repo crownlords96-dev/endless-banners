@@ -459,7 +459,7 @@ for cname, sg in SIDE.items():
 # --- hook=1: his heavy blow is a pull. A long lunge brings the blade behind the enemy's neck, then he walks
 # back two steps with the enemy on the blade. The feet stand still on the sand while they are down, so the game
 # has to carry him back by the same BACK (unit body metres, +front) this clip leaves out
-if ONE and "hook" in opt:
+if "hook" in opt:
     def curve(keys):              # smooth way through (time, value)
         def at(t):
             i = max([j for j in range(len(keys)) if keys[j][0] <= t + 1e-6] or [0]); j = min(i + 1, len(keys) - 1); a, b = keys[i], keys[j]
@@ -476,6 +476,13 @@ if ONE and "hook" in opt:
     FIST = curve([(.26, (.55, -.05, 1.38)), (.37, (.56, .75, 1.42)), (.46, (.26, 1.36, 1.29)), (.56, (.24, 1.36, 1.29)), (.92, (.30, .28, 1.24)), (1.04, (.46, .06, 1.34))])
     POLE = curve([(.26, (100.0, 30.0)), (.37, (62.0, 18.0)), (.46, (2.0, 5.0)), (.56, (0.0, 5.0)), (.92, (2.0, 5.0)), (1.04, (28.0, 34.0))])
     FREE = curve([(0, 0.0), (.12, 0.0), (.28, 1.0), (1.08, 1.0), (1.36, 0.0), (END, 0.0)])
+    MIX = curve([(0, 0.0), (END, 0.0)])       # how far the blade points down instead of to his left
+    if not ONE:                   # both hands: the blade comes over the shoulder and down behind the neck, his chest and legs pull
+        LEAN = curve([(0, 0.0), (.26, -.08), (.46, .30), (.56, .27), (.78, -.10), (.95, -.08), (1.25, 0.0), (END, 0.0)])
+        TURN = curve([(0, 0.0), (.26, -.35), (.46, .28), (.56, .28), (.74, .35), (.92, .17), (1.3, 0.0), (END, 0.0)])
+        FIST = curve([(.26, (.40, .0, 1.36)), (.37, (.30, .70, 1.26)), (.46, (.03, 1.34, 1.13)), (.56, (.03, 1.34, 1.13)), (.74, (.04, .78, 1.10)), (.92, (.09, .37, 1.07)), (1.04, (.12, .12, 1.10)), (1.26, (.18, -.25, 1.36))])
+        POLE = curve([(.26, (112.0, 38.0)), (.37, (55.0, 40.0)), (.46, (13.0, 34.0)), (.92, (13.0, 34.0)), (1.04, (24.0, 40.0)), (1.26, (52.0, 56.0))])
+        MIX = curve([(.26, 0.0), (.46, .33), (.92, .33), (1.12, 0.0), (END, 0.0)])
     act = bpy.data.actions.new("heavy"); ta.animation_data.action = act; last = {}; prev = {}; low_ = []; miss = 0; N = int(round(END * FPS))
     base_, _ = at_frame("stance", 40); t0 = fk_feet(base_, Vector()); drop = -min(t0[0] - TOE, t0[1] - ANK); P0 = fk_feet(base_, Vector((0, 0, drop)))
     foot0 = {k: (P0[3][tb[k + "Foot"].name].copy(), P0[2][tb[k + "Foot"].name].copy()) for k in ("Left", "Right")}
@@ -499,10 +506,11 @@ if ONE and "hook" in opt:
             miss = max(miss, L.put(loc, world, pos[L.a], an, yaw, heel + .2 * z))
         h = Zq(facing(fk_feet(loc, hip)[3])); s0 = fk_feet(loc, hip)[3]; mid2 = (s0[RA] + s0[LA]) / 2
         g_ = FIST(t); y_, p_ = POLE(t); g_ = Vector((-g_[0], -(g_[1] - back), g_[2])) - mid2; g_ = h.inverted() @ g_; g_ = Vector((-g_.x, -g_.y, g_.z))
-        w_ = h.inverted() @ aim(y_, p_, "T")
+        w_ = h.inverted() @ aim(y_, p_, "T").slerp(aim(y_, p_, "C"), MIX(t))
         into = ease(max(0, min(1, t / .26))) if t < .26 else 1 - ease(max(0, min(1, (t - 1.04) / (END - .14 - 1.04))))
         g_ = Vector(R0[0]).lerp(g_, into); w_ = aim(*R0[1:]).slerp(w_, into)
-        hold_pole(loc, hip, g_, w_, HW, prev, Vector((-.50, .02, .02)), FREE(t))
+        hold_pole(loc, hip, g_, w_, HW, prev, Vector((-.50, .02, .02)), FREE(t) if ONE else 0.0)
+        if "keys" in opt and f % 2 == 0: print("K %.2f" % t, {k: round(v[-1], 1) for k, v in stats.items() if v})
         write(act, f, loc, hip, last); q = fk_feet(loc, hip); low_.append(min(q[0] - TOE, q[1] - ANK))
     made["heavy"] = act; report("heavy (hook) %.2f s" % END)
     print("HOOK foot misses %.1f cm" % (miss * 100), "lowest sole %.1f cm" % (min(low_) * 100), "carry him back %.2f m from 0.60 to 1.20 s" % (FAR * H))
