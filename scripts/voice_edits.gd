@@ -188,7 +188,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Fall, my star!"
+				"t": "River, close your gates!"
 			}
 		}
 	},
@@ -235,7 +235,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Rocket carts, light the fuses!"
+				"t": "Your hour is over!"
 			}
 		}
 	},
@@ -286,7 +286,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Lion of Laconia, hunt!"
+				"t": "Come and break my shield!"
 			}
 		}
 	},
