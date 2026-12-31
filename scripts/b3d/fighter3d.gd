@@ -590,7 +590,6 @@ func cast(sec: float) -> void:
 const DOWN_FALL := 0.5
 const DOWN_RISE := 1.15
 var tumble: Tumble3D           # his fall and how he gets up
-var down_all := 0.0
 var down_t := 0.0               # seconds left on the ground, getting up included
 
 ## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
@@ -603,13 +602,14 @@ func knock(sec: float, spin := 0.0) -> void:
 	state = "hurt"
 	busy = maxf(sec, DOWN_FALL + DOWN_RISE)
 	down_t = busy
-	down_all = busy
 	was_down = true
 	steady = busy + 0.8
 	cur = ""
 	play("idle", 1.0, 0.12)
-	tumble.spin = spin
-	tumble.at = 0.0
+	if tumble.at < 0.0:
+		tumble.spin = spin
+	# struck while he is down: from where he is back to the ground, not from standing
+	tumble.at = maxf(0.0, tumble.at)
 
 func downed() -> bool:
 	return down_t > 0.0 and state == "hurt"
@@ -627,7 +627,7 @@ func _down_tick(dt: float) -> void:
 	elif down_t <= DOWN_RISE:
 		tumble.at = 2.0 - down_t / DOWN_RISE
 	else:
-		tumble.at = minf(1.0, (down_all - down_t) / DOWN_FALL)
+		tumble.at = move_toward(tumble.at, 1.0, dt / DOWN_FALL)
 
 ## Held in place for a moment (a move that stuns).
 func stun(sec: float) -> void:

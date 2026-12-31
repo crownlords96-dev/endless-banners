@@ -4550,5 +4550,10 @@ func demo_fall() -> void:
 		await get_tree().create_timer(0.3).timeout
 		hero.knock(1.9)
 		foe.knock(1.9)
-		await get_tree().create_timer(2.6).timeout
+		await get_tree().create_timer(1.1).timeout
+		var at := foe.tumble.at
+		foe.knock(1.7)      # struck again on the ground
+		await get_tree().process_frame
+		print("FALL again: from %.2f to %.2f" % [at, foe.tumble.at])
+		await get_tree().create_timer(2.2).timeout
 	get_tree().quit()
