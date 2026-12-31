@@ -1236,20 +1236,24 @@ func commanders(civ_id: String, all_of_them := false) -> Array:
 			# a Battle Pass commander shows only to players who own him
 			if not all_of_them and BattlePass.only(String(id)) and not Cmdrs.owned(String(id)):
 				continue
-			out.append({"id": String(id), "cls": String(g["cls"]), "n": String(g.get("n", cmdr_name(String(id))))})
+			out.append({"id": String(id), "cls": String(g["cls"]), "n": cmdr_name(String(id))})
 	for k in ORDER:
 		out.append({"id": "", "cls": k, "n": String(CL[k]["n"])})
 	return out
 
 ## "foe_saladin" -> "Saladin"
 func cmdr_name(id: String) -> String:
-	var nm := String(RigTweaks.T.get(id, {}).get("_game", {}).get("n", ""))
+	var nm := String(BattlePass.real(id).get("n", RigTweaks.T.get(id, {}).get("_game", {}).get("n", "")))
 	if nm != "":
 		return nm  # a name set by hand, e.g. "Philip II"
 	for pre in ["foe_", "hero_", "ldr_", "npc_"]:
 		if id.begins_with(pre):
 			id = id.substr(pre.length())
 	return id.replace("_", " ").capitalize()
+
+## "Two Heavens": the line under his name, "" = none.
+func cmdr_title(id: String) -> String:
+	return String(BattlePass.real(id).get("t", EditIO.tweaks().get(id, {}).get("_game", {}).get("t", "")))
 
 func cmdr_can_change() -> bool:
 	return S != null and int(S["lvl"]) >= CMDR_LVL

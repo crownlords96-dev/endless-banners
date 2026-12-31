@@ -701,7 +701,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 58.0
 	cam.near = 0.1
-	cam.far = 200.0
+	cam.far = 200.0 if arena_id == "" else 420.0   # the oasis has a sky dome and far dunes
 	world.add_child(cam)
 	cam.make_current()
 	piv = hero.holder.position
@@ -711,7 +711,12 @@ func _ready() -> void:
 	add_child(hud)
 
 # ---------------- arena ----------------
+## Which place the fight stands in: "" = the Arena, "oasis" / "oasis_dark" = map chapter 1.
+var arena_id := ""
 func _build_arena() -> void:
+	if arena_id.begins_with("oasis"):
+		Oasis3D.build(self, world, arena_id == "oasis_dark")
+		return
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#9fd4f5")
@@ -2829,6 +2834,23 @@ func demo_run(save: bool) -> void:
 
 ## dev: -- --battle3d hero=saladin polishtest [polishoff] : he walks, runs and jumps
 ## past a torch and along the wall, to see the prints, his shade, his rim and the stone.
+## Dev: the whole place from above the near wall, then a walk round it (arena=... arenaview).
+func demo_arena() -> void:
+	await get_tree().create_timer(0.5).timeout
+	hud.visible = false
+	ai_cd = 99.0
+	foe.holder.position = Vector3(2.5, 0, -3.0)
+	hero.holder.position = Vector3(-2.0, 0, 1.0)
+	var t := 0.0
+	while true:
+		var ang := 0.5 * maxf(t - 2.0, 0.0)
+		dev_cam = Vector3(sin(ang) * 27.0, 12.5 - minf(maxf(t - 2.0, 0.0), 4.0) * 2.4, cos(ang) * 27.0)
+		dev_look = Vector3(0, 1.0, -3.0)
+		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
+			Oasis3D.restore()
+		t += get_process_delta_time()
+		await get_tree().process_frame
+
 func demo_polish() -> void:
 	await get_tree().create_timer(0.6).timeout
 	hud.visible = false
