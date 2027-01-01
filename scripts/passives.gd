@@ -59,6 +59,7 @@ const PAS := {
 	"foe_zir_salim": [["Brother's Blood", "low_hp_dmg"], ["Night of No Sleep", "leech"], ["Song of Basus", "drain"]],
 	"foe_gang_gamchan": [["The River Released", "every3"], ["Seventy Winters", "regen"], ["Storm at Their Back", "foe_slow"]],
 	"foe_sejong": [["Six Forts of the North", "vs_guard"], ["Hall of Worthies", "dr"], ["Rain Gauge", "en_hit"]],
+	"foe_lu_bu": [["Matchless Halberd", "low_hp_dmg"], ["Tiger of the Gate", "thorns"], ["One Arrow Peace", "foe_slow"]],
 	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],
 	"foe_musashi": [["Oar of Ganryu", "first_hit"], ["Sixty Duels", "dodge"], ["Five Rings", "en_hit"]],
 	"foe_harald": [["Unshorn Oath", "every3"], ["Shield of the Fjord", "dr"], ["Crown of the North", "foe_slow"]],
