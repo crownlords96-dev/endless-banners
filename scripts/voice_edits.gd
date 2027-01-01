@@ -243,7 +243,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Roar, both of you!"
+				"t": "Five peaks, one fist!"
 			}
 		}
 	},
