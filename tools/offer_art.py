@@ -130,8 +130,9 @@ def card(im):
     out.alpha_composite(c, ((out.width - c.width) // 2, 868 - c.height + 30))
     return rgb, out
 
-def stand_in(gems, col, icon):
-    """The gem card with its red ground in another colour and an item's icon on it."""
+def stand_in(gems, col, icon, art=None):
+    """The gem card with its red ground in another colour and an item's icon on it, or with
+    the picture of a card that came in another frame (art), so that all four cards match."""
     a = np.asarray(gems.resize((1500, 2000), Image.LANCZOS)).copy()
     hsv = cv2.cvtColor(a, cv2.COLOR_RGB2HSV).astype(int)
     red = ((hsv[..., 0] < 8) | (hsv[..., 0] > 172)) & (hsv[..., 1] > 130)
@@ -149,6 +150,15 @@ def stand_in(gems, col, icon):
     f[ribbon] = (hsv[..., 2][ribbon][:, None] / 190.0) * np.array(col)
     f[ground] = grad[ground]
     o = Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).convert("RGBA")
+    if art is not None:
+        x0, y0, x1, y1 = Image.fromarray(ground).getbbox()
+        pic = art.resize((x1 - x0, round(art.height * (x1 - x0) / art.width)), Image.LANCZOS)
+        top = (pic.height - (y1 - y0)) // 2 + 8
+        full = Image.new("RGB", (1500, 2000))
+        full.paste(pic.crop((0, top, pic.width, top + y1 - y0)), (x0, y0))
+        m = cv2.GaussianBlur((ground * 255).astype(np.uint8), (3, 3), 0)
+        o.paste(full, (0, 0), Image.fromarray(m))
+        return o.convert("RGB")
     p = Image.open(icon).convert("RGBA")
     p = fit(p.crop(p.getbbox()), 440, 440)
     o.alpha_composite(p, (530, 450))
@@ -163,7 +173,30 @@ for n in ("gems", "mats", "shards", "books"):
             continue
         im = stand_in(gems, *stand[n])
         print("stand-in for card_" + n)
+    elif n in stand:   # his shard and book cards have a book-like frame: their picture goes into the satchel
+        art = im.resize((1500, 2000), Image.LANCZOS).crop((354, 336, 1146, 1112))
+        im = stand_in(gems, *stand[n], art)
     rgb, c = card(im)
     c.resize((520, round(c.height * 520 / c.width)), Image.LANCZOS).save(f"{ART}card_{n}.png", optimize=True)
     rgb.crop((345, 318, 1156, 1008)).resize((560, 476), Image.LANCZOS).save(f"{WEB}sup_{n}.jpg", quality=86)
     print(n, c.size)
+
+# ---- welcome chest: a moving picture (GIF, 640 x 360 with black bars) ----
+# A still strip of the hall that fades out to the right, and a sheet of the chest's frames.
+f = f"{SRC}/welcome_banner.gif"
+if os.path.exists(f):
+    g = Image.open(f)
+    fr = []
+    for i in range(g.n_frames):
+        g.seek(i)
+        fr.append(np.asarray(g.convert("RGB"))[88:252])
+    calm = [cv2.bilateralFilter(np.median(fr[max(0, i - 1):i + 2], axis=0).astype(np.uint8), 5, 22, 3) for i in range(len(fr))]
+    hall = Image.fromarray(np.median(fr, axis=0).astype(np.uint8)).resize((1280, 328), Image.LANCZOS).convert("RGBA")
+    a = np.clip((1180 - np.arange(1280)) / 620, 0, 1)
+    hall.putalpha(Image.fromarray(np.tile((a * 255).astype(np.uint8), (328, 1))))
+    hall.save(ART + "welcome_hall.png", optimize=True)
+    w, h = 345, 246   # 230 x 164 of the picture, 1.5 times
+    sheet = Image.new("RGB", (w * 6, h * 5))
+    for i, c in enumerate(calm[:30]):
+        sheet.paste(Image.fromarray(c[:, :230]).resize((w, h), Image.LANCZOS), (i % 6 * w, i // 6 * h))
+    sheet.save(ART + "welcome_chest.jpg", quality=90)

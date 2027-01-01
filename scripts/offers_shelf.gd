@@ -1,7 +1,7 @@
 class_name OffersShelf
 ## The store's Daily and Supplies pages (rules: scripts/offers.gd). "m" is main.gd.
 ## Yahya's Gemini art goes in assets/art/offers/ (daily_banner, supply_banner, ribbon,
-## chest_1..3, card_<gems|shards|books|mats>); until a picture exists a stand-in is used.
+## chest_1..3, card_<gems|shards|books|mats>, welcome_hall, welcome_chest); until a picture exists a stand-in is used.
 
 const ART := "res://assets/art/offers/"
 const DIMC := Color("#d8c8a8")
@@ -70,6 +70,26 @@ static func _banner(m, art: String, a: String, b: String, c1: Color) -> void:
 	pc.add_child(mc)
 	m.add(pc)
 
+## Yahya's moving picture: the still hall, and over its left end the chest's 30 frames
+## (6 in a row), played forward and back so that the loop has no jump.
+static func _welcome_pic(hall: Texture2D, chest: Texture2D) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var cell := Vector2(chest.get_width() / 6.0, chest.get_height() / 5.0)
+	c.draw.connect(func():
+		var h := c.size.y
+		c.draw_texture_rect(hall, Rect2(0, 0, h * hall.get_width() / hall.get_height(), h), false)
+		var k := int(Time.get_ticks_msec() / 100.0) % 58
+		k = k if k < 30 else 58 - k
+		c.draw_texture_rect_region(chest, Rect2(0, 0, h * cell.x / cell.y, h), Rect2(Vector2(k % 6, k / 6) * cell, cell)))
+	var tm := Timer.new()
+	tm.wait_time = 0.1
+	tm.autostart = true
+	tm.timeout.connect(c.queue_redraw)
+	c.add_child(tm)
+	return c
+
 ## The welcome chest of a new hero: a card over the daily chests with its own clock.
 static func _welcome(m) -> void:
 	var o := Offers.WELCOME
@@ -77,20 +97,19 @@ static func _welcome(m) -> void:
 	pc.custom_minimum_size = Vector2(0, 96)
 	pc.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	pc.add_theme_stylebox_override("panel", m._tsb(Color("#4a1420"), Color("#ffd979"), 12, 2, 2, 0))
-	var path := _art("welcome_banner", "")
-	if path != "":
-		var t := TextureRect.new()
-		t.texture = m.tex(path)
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.add_child(t)
+	var hall := _art("welcome_hall", "")
+	if hall != "":
+		pc.custom_minimum_size.y = 118
+		pc.add_theme_stylebox_override("panel", m._tsb(Color("#1d1411"), Color("#ffd979"), 12, 2, 2, 0))
+		pc.add_child(_welcome_pic(m.tex(hall), m.tex(_art("welcome_chest", ""))))
 	var mc := MarginContainer.new()
 	for s in ["left", "right"]:
 		mc.add_theme_constant_override("margin_" + s, 14)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	if path == "":
+	if hall != "":
+		mc.add_theme_constant_override("margin_left", 176)  # past the painted chest
+	else:
 		h.add_child(_pic(m, _art("chest_3", Tavern.chest_tex("gold")), 82))
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
