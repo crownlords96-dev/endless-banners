@@ -1,11 +1,12 @@
 extends "res://scripts/skills_tutorial.gd"
 ## Armory lesson (Yahya, Dec 13): after the Shop lesson and a third win, when no other
 ## lesson is waiting, Sir Alden shows the Armory once: the weapon you carry and its POWER,
-## TRAIN mastery with gold (+12% each level), other signature weapons (buy or boss drops),
+## TRAIN mastery with gold (+12% each level), its looks,
 ## then BACK. Data.S["tut_armory"], skippable.
 
 var sig0 := ""
 var mast0 := 0
+var look0 := ""
 
 static func should_run_armory(m: Node) -> bool:
 	var args := OS.get_cmdline_user_args()
@@ -42,7 +43,7 @@ func _go(s: int) -> void:
 			started = true
 		1:
 			sig0 = Data.sig_id()
-			_say("This is the weapon you carry, marked with a green tick. Its POWER adds to your hero.", true, "stage")
+			_say("This is the weapon you carry. Its POWER adds to your hero.", true, "stage")
 		2:
 			mast0 = Data.mastery(sig0)
 			if mast0 >= Data.MASTERY_MAX:
@@ -58,12 +59,10 @@ func _go(s: int) -> void:
 				gift = " The first lesson is on me!"
 			_say("Tap TRAIN to raise its mastery. Every level adds 12%% power.%s" % gift, false, "train")
 		3:
-			if Data.one_pick(String(Data.S["cls"])):
-				_say("A Shooter's bow is chosen once and stays yours forever. You can still train it.", true, "list")
-				return
-			_say("These are the other great weapons of your class. Buy them with gold, or win them from bosses. Tap one to look.", false, "other")
+			look0 = Treasury.look_of(Cmdrs.main_id())
+			_say("These are its looks. They change how it shines, not its strength. Tap one to try it on.", false, "other")
 		4:
-			_say("Swap and train whenever you like. Tap BACK when you are done.", false, "back")
+			_say("Train it and change its look whenever you like. Tap BACK when you are done.", false, "back")
 		5:
 			Data.S["tut_armory"] = true
 			Data.save_game()
@@ -86,14 +85,13 @@ func _check(panel: String) -> void:
 	match step:
 		0:
 			if panel == "weapons":
-				_page().show_tab("collection")
 				_go(1)
 		1, 2, 3:
 			if not _in_armory(panel):
 				_go(0)
 			elif step == 2 and Data.mastery(sig0) > mast0:
 				_go(3)
-			elif step == 3 and String(_page().pick.get("collection", sig0)) != sig0:
+			elif step == 3 and String(_page().pick.get("looks", look0)) != look0:
 				_go(4)
 		4:
 			if not _in_armory(panel):
@@ -108,18 +106,20 @@ func _find(key: String) -> Control:
 	var pg := _page()
 	if not is_instance_valid(pg) or not pg.has_method("show_tab"):
 		return null
-	if key in ["stage", "train", "list", "other"] and String(pg.tab) != "collection":
-		pg.show_tab("collection")
+	if key in ["stage", "train"] and String(pg.sel) != Cmdrs.main_id():
+		pg.sel = Cmdrs.main_id()
+		pg.pick.clear()
+		pg.refresh()
+	if key in ["stage", "train", "other"] and String(pg.tab) != "looks":
+		pg.show_tab("looks")
 	match key:
 		"stage":
-			return pg.old_pic
+			return pg.stage
 		"train":
 			return pg.right.find_child("Act", false, false)
-		"list":
-			return pg.rows.find_child("Row_" + sig0, false, false)
 		"other":
 			for c: Node in pg.rows.get_children():
-				if String(c.name) != "Row_" + sig0:
+				if String(c.name) != "Row_" + look0:
 					return c as Control
 		"back":
 			return pg.gl.find_child("Back", false, false)

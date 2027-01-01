@@ -3674,7 +3674,7 @@ func v_help() -> void:
 		r.add_child(btn("Replay lessons", _replay_lessons, "alt"))
 	add(r)
 
-const CR_STEPS := ["Name", "Civilization", "Commander", "Weapon"]
+const CR_STEPS := ["Name", "Civilization", "Commander"]   # "Weapon" is out with Data.OLD_ARMS
 ## step medallion art per page (Civilization/Commander reuse look/class until Yahya's icons)
 const CR_ICONS := {"Name": "name", "Civilization": "look", "Commander": "class", "Weapon": "weapon"}
 
@@ -4095,7 +4095,12 @@ func _cr_pick_page() -> void:
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_theme_constant_override("separation", 16)
 	r.add_child(_cr_pick_btn("Back", v_create.bind(cr_step - 1), false))
-	r.add_child(_cr_pick_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1), true))
+	if cr_step + 1 < CR_STEPS.size():
+		r.add_child(_cr_pick_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1), true))
+	else:
+		r.add_child(_cr_pick_btn("Begin the journey", func():
+			_cr_pick_bg_off()
+			_start_game(), true))
 	add(r)
 
 ## One line title over the background (on Yahya's plaque once it exists).
@@ -4871,6 +4876,8 @@ func _start_game() -> void:
 	Data.save_game()
 	if Data.arm_cls(draft_sword) == pick_cls:
 		Data.carry(draft_sword)
+	elif not Data.OLD_ARMS:
+		Data.give_arm()
 	if not draft_look.is_empty():
 		Data.S["look"] = draft_look.duplicate()
 		draft_look = {}
@@ -5927,6 +5934,9 @@ func _hero_sword() -> void:
 	var cls := String(Data.S["cls"])
 	var w := Data.sig()
 	var kind: String = Data.ARM_KIND[cls]
+	if not Data.OLD_ARMS:
+		add(btn("Open the Armory", v_weapons, "alt"))
+		return
 	if w.is_empty():
 		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
 		add(btn("Open the Armory", v_weapons, "grn"))
@@ -8746,11 +8756,12 @@ func v_commanders() -> void:
 	overlay.add_child(cs)
 	cmdr_screen = cs
 
-## The Weapons page (scripts/weapons_page.gd): looks, effects and the old collection.
+## The Weapons page (scripts/weapons_page.gd): the commanders' weapons, looks and effects.
 func v_weapons() -> void:
 	if Data.S == null:
 		return
 	panel = "weapons"
+	Data.give_arm()
 	begin_win(false)
 	win.visible = false
 	var ws = load("res://scripts/weapons_page.gd").new()
@@ -9163,7 +9174,7 @@ func _tr_shelf() -> void:
 			add(lbl("Nothing for this class here yet.", 13, DIM))
 		return
 	var ids: Array = []
-	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+	if Data.OLD_ARMS and tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
 		for w in Data.shop_swords():
 			ids.append("gold_" + String(w["id"]))
 	for lid in Treasury.LEADER_ORDER:
@@ -12315,7 +12326,7 @@ func _map_result(won: bool, n: int, wr, lv0: int) -> Array:
 			gem = Data.roll_gem(n)
 			Data.add_gem(gem)
 		var arm := ""
-		if boss and randf() < 0.35:
+		if Data.OLD_ARMS and boss and randf() < 0.35:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
@@ -13307,7 +13318,7 @@ func _armory_shots() -> void:
 	await _shot("armory_3", true)
 	var ob: Control = st.call("_find", "other")
 	if ob != null:
-		cmdr_screen.pick["collection"] = String(ob.name).trim_prefix("Row_")
+		cmdr_screen.pick["looks"] = String(ob.name).trim_prefix("Row_")
 		cmdr_screen._again()
 	await get_tree().create_timer(1.4).timeout
 	await _shot("armory_4", true)

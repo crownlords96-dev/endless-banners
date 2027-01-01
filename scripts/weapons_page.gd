@@ -1,14 +1,15 @@
 extends "res://scripts/commander_screen.gd"
 ## The Weapons page, from Yahya's Gemini mockup (Jan 1 2027), in the style of the Commanders
 ## page and with its helpers and parts (pg_*): each commander's weapon on the left, the chosen
-## one over the podium, and on the right its looks, the weapon effects and the old collection,
-## as plain rows without frames (his change). A tap tries a thing on; EQUIP wears it.
+## one over the podium, and on the right its looks and the weapon effects, as plain rows
+## without frames (his change). A tap tries a thing on; EQUIP wears it, and TRAIN makes the
+## leader's own weapon stronger. Only 3D weapons are shown (Data.OLD_ARMS).
 
 signal smith
 signal store            # the shop page that sells looks and effects
 signal season           # the Battle Pass, where the two season looks are won
 
-const TABS_W := ["looks", "effects", "collection"]
+const TABS_W := ["looks", "effects"]
 const ROW := 78.0
 const VIEW := 232.0                        # the rows' width
 ## The word for each weapon, by the end of its file's name ("blade" and the rest: by class).
@@ -23,7 +24,6 @@ var holder: Node3D = null      # the weapon over the podium
 var turn: Node3D = null
 var world: SubViewport = null
 var spin := 0.0
-var old_pic: TextureRect = null   # a weapon of the old collection (a picture)
 var halo: TextureRect
 
 func _build() -> void:
@@ -66,9 +66,27 @@ func refresh() -> void:
 	_say_in(head_l, "WEAPONS (%d/%d)" % [all.filter(func(i: String) -> bool: return Cmdrs.owned(i)).size(), all.size()])
 
 # ---------------- what belongs to whom ----------------
-static func weapon_file(id: String) -> String:
-	var c := Char3D.for_commander(rig_of(id))
+static func _arm_file(rig: String) -> String:
+	var c := Char3D.for_commander(rig)
 	return String(Char3D.def(c).get("attach", {}).get("weapon", {}).get("file", "")) if c != "" else ""
+
+## Whose 3D weapon he holds: a leader without a model of his own fights as Saladin, and one
+## whose weapon is part of his body (Attila) shows a bow like his.
+static func arm_rig(id: String) -> String:
+	var rig := rig_of(id)
+	if id != Cmdrs.main_id() or _arm_file(rig) != "":
+		return rig
+	return "foe_saladin" if Char3D.for_commander(rig) == "" else "foe_yi_seong_gye"
+
+func _arm_rig(id: String) -> String:
+	return arm_rig(id)
+
+## Only who has a 3D weapon.
+func ids() -> Array:
+	return super.ids().filter(func(i: String) -> bool: return weapon_file(i) != "")
+
+static func weapon_file(id: String) -> String:
+	return _arm_file(arm_rig(id))
 
 static func kind_of(id: String) -> String:
 	var f := weapon_file(id).get_file().get_basename()
@@ -117,7 +135,7 @@ func _card(id: String) -> Control:
 	h.position = Vector2(-4, -4) if on else Vector2(4, 4)
 	h.size = Vector2(105, 100) if on else Vector2(89, 84)
 	card.add_child(h)
-	var w := _pic_of(id, Treasury.look_of(id))
+	var w := _weapon_pic(id, Treasury.look_of(id))
 	w.position = Vector2(8, 4)
 	w.size = Vector2(81, 81)
 	if not owned:
@@ -139,13 +157,6 @@ func _card(id: String) -> Control:
 		refresh())
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	return card
-
-## His weapon as a picture; a commander without a 3D weapon shows his class's old one.
-func _pic_of(id: String, look: String) -> Control:
-	if weapon_file(id) != "":
-		return _weapon_pic(id, look)
-	var l: Array = Data.arm_list(cmdr_cls(id))
-	return _pic(_tex(Data.arm_icon(l[0])) if not l.is_empty() else null, Vector2.ZERO)
 
 static func _ramp(points: Array, cols: Array) -> Gradient:
 	var g := Gradient.new()
@@ -192,21 +203,7 @@ func _fill_stage() -> void:
 	holder = null
 	turn = null
 	world = null
-	old_pic = null
 	var light := Color("#ffc45a")
-	if tab == "collection":
-		var k := String(pick.get(tab, Data.sig_id()))
-		var l: Array = Data.arm_shown(String(Data.S["cls"]))
-		var w := Data.arm_find(k if k != "" or l.is_empty() else String(l[0]["id"]))
-		if w.is_empty():
-			return
-		old_pic = _pic(_tex(Data.arm_icon(w)), Vector2.ZERO)
-		old_pic.position = Vector2(38, 20)
-		old_pic.size = Vector2(240, 300)
-		stage.add_child(old_pic)
-		_sign(String(w["n"]), String(Data.ARM_KIND[Data.arm_cls(String(w["id"]))]).trim_suffix("s"))
-		halo.modulate = Color(String(w["c"])).lerp(light, 0.5)
-		return
 	_sign(_own_s(cmdr_name(sel), kind_of(sel)), kind_of(sel))
 	var look := String(pick.get("looks", Treasury.look_of(sel)))
 	if WeaponLook3D.has(look):
@@ -221,13 +218,6 @@ func _fill_stage() -> void:
 		sw.size = Vector2(300, 300)
 		stage.add_child(sw)
 	halo.modulate = light
-	if weapon_file(sel) == "":
-		var p := _pic_of(sel, "")
-		p.position = Vector2(38, 20)
-		p.size = Vector2(240, 300)
-		stage.add_child(p)
-		old_pic = p
-		return
 	var box := SubViewportContainer.new()
 	box.stretch = true
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -255,8 +245,6 @@ const TILT := -0.42
 func _process(dt: float) -> void:
 	spin += dt
 	var bob := sin(spin * 1.3) * 4.0
-	if is_instance_valid(old_pic):
-		old_pic.position.y = 20.0 + bob
 	if turn == null or not is_instance_valid(turn):
 		return
 	# it leans like in the mockup and swings slowly round its own length
@@ -273,7 +261,7 @@ func _fill_right() -> void:
 	var x := 668.0
 	for t: String in TABS_W:
 		var on := t == tab
-		var r := Rect2(x, 90, 102, 34) if on else Rect2(x, 97, 86, 26)
+		var r := Rect2(x, 90, 140, 34) if on else Rect2(x, 97, 130, 26)
 		x += r.size.x
 		tab_box.add_child(_plate_btn(r, t.to_upper(), "pg_tab_on.png" if on else "pg_tab.png", "pg_tab_on.png", 40, func():
 			show_tab(t), 14, Color("#fff3cf") if on else DIM))
@@ -289,7 +277,6 @@ func _fill_right() -> void:
 	scroll.add_child(rows)
 	match tab:
 		"effects": _fill_effects()
-		"collection": _fill_collection()
 		_: _fill_looks()
 	scroll.set_deferred("scroll_vertical", keep)
 	right.add_child(_plate_btn(Rect2(168, 349, 84, 32), "SMITH", "pg_btn_s.png", "pg_btn_s_p.png", 36, func(): smith.emit(), 14))
@@ -369,10 +356,12 @@ func _fill_looks() -> void:
 	for k: String in looks_of(sel):
 		var c: Color = Color("#c98a34") if k == "" else WeaponLook3D.colors(k)["light"]
 		var mine := has_look(k)
-		_row(k, _pic_of(sel, k), c, "Original" if k == "" else look_name(k),
-			"" if mine else ("Battle Pass" if k in PASS_LOOKS else "Shop"), k == on, k == worn, not mine, _again)
+		_row(k, _weapon_pic(sel, k), c, "Original" if k == "" else look_name(k),
+			_strength() if k == worn and sel == Cmdrs.main_id() else "" if mine else ("Battle Pass" if k in PASS_LOOKS else "Shop"), k == on, k == worn, not mine, _again)
 	if not Cmdrs.owned(sel):
 		_act("LOCKED", Callable(), true)
+	elif on == worn and sel == Cmdrs.main_id() and Data.sig_id() != "":
+		_fill_train()
 	elif on == worn:
 		_act("EQUIPPED", Callable(), true)
 	elif not has_look(on):
@@ -391,7 +380,7 @@ func _fill_effects() -> void:
 		var mine := has_fx(k)
 		var p: Control
 		if k == "":
-			p = _pic_of(sel, Treasury.look_of(sel))
+			p = _weapon_pic(sel, Treasury.look_of(sel))
 		else:
 			p = FX.new()
 			p.setup(k)
@@ -406,44 +395,22 @@ func _fill_effects() -> void:
 			Treasury.set_fx(on)
 			refresh())
 
-## The old signature weapons: what the army's leader carries besides (their numbers count).
-func _fill_collection() -> void:
-	var cls := String(Data.S["cls"])
-	var worn := Data.sig_id()
-	var all: Array = Data.arm_shown(cls)
-	if all.is_empty():
-		return
-	var on := String(pick.get("collection", worn if worn != "" else String(all[0]["id"])))
-	pick["collection"] = on
-	for w: Dictionary in all:
-		var k := String(w["id"])
-		var mine := Data.arm_owned(k)
-		_row(k, _pic(_tex(Data.arm_icon(w)), Vector2.ZERO), Color(String(w["c"])), String(w["n"]),
-			"Mastery %d  ·  Power %d" % [Data.mastery(k), power_of.call(w)] if mine else "Power %d" % power_of.call(w), k == on, k == worn, not mine, _again)
-	var w := Data.arm_find(on)
-	var gold := int(Data.S["gold"])
-	if Data.one_pick(cls) and worn != "" and worn != on:
-		_act("CHOSEN ONCE", Callable(), true)
-	elif not Data.arm_owned(on):
-		var cost := 0 if Data.sig().is_empty() else Data.arm_price(w)
-		_act("TAKE FREE" if cost == 0 else "BUY %s" % _num(cost), func():
-			if gold < cost:
-				_say("Not enough gold")
-			elif Data.arm_buy(on):
-				_done("gold"))
-	elif worn != on:
-		_act("EQUIP", func():
-			Data.carry(on)
-			_done("click"))
-	elif Data.mastery(on) < Data.MASTERY_MAX:
-		var mc := Data.mastery_cost(on)
-		_act("TRAIN %s" % _num(mc), func():
-			if gold < mc:
-				_say("Not enough gold")
-			elif Data.arm_upgrade(on):
-				_done("gold"))
-	else:
+## The leader's weapon and its strength: the numbers of the signature weapon he carries unseen.
+func _strength() -> String:
+	var w := Data.sig()
+	return "" if w.is_empty() else "Mastery %d  ·  Power %d" % [Data.mastery(Data.sig_id()), power_of.call(w)]
+
+func _fill_train() -> void:
+	var k := Data.sig_id()
+	if Data.mastery(k) >= Data.MASTERY_MAX:
 		_act("MASTERED", Callable(), true)
+		return
+	var mc := Data.mastery_cost(k)
+	_act("TRAIN %s" % _num(mc), func():
+		if int(Data.S["gold"]) < mc:
+			_say("Not enough gold")
+		elif Data.arm_upgrade(k):
+			_done("gold"))
 
 var power_of: Callable = func(_w: Dictionary) -> int: return 0
 

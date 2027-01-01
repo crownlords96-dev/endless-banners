@@ -748,10 +748,14 @@ func _fill_skills(id: String) -> void:
 static var _arms := {}
 ## His 3D weapon as a picture, leaning to the right, in the look he wears (or the one named).
 ## Drawn once for each weapon and look, then kept.
+## Whose weapon is drawn for him (the Weapons page has its own answer).
+func _arm_rig(id: String) -> String:
+	return rig_of(id)
+
 func _weapon_pic(id: String, look := "") -> Control:
 	var box := Control.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var key := "%s|%s" % [Char3D.for_commander(rig_of(id)), look]
+	var key := "%s|%s" % [Char3D.for_commander(_arm_rig(id)), look]
 	var tr := _pic(_arms.get(key), Vector2.ZERO)
 	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if _arms.has(key):
@@ -811,7 +815,7 @@ func _room() -> SubViewport:
 ## His weapon under `turn`, one unit long, standing on its pommel with its broad side to the
 ## eye, dressed in the look. Gives its size (zero = he has no 3D weapon).
 func _hang(id: String, look: String, holder: Node3D, turn: Node3D) -> Vector3:
-	var who := Char3D.for_commander(rig_of(id))
+	var who := Char3D.for_commander(_arm_rig(id))
 	var d := Char3D.def(who) if who != "" else {}
 	var file := String(d.get("attach", {}).get("weapon", {}).get("file", ""))
 	var m: Node3D = Char3D.scene_from(file if file.begins_with("res://") else Char3D.DIR + who + "/" + file) if file != "" else null
