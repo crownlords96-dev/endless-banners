@@ -573,6 +573,8 @@ func _target_of(u: Dictionary) -> Vector3:
 	if o.is_empty():
 		return f.muzzle() + f.forward() * 20.0
 	var p: Vector3 = (o["f"] as Fighter3D).chest()
+	if riding(o):         # the horse rolls on while the arrow flies
+		p += Vector3(horse.pace.x, 0, horse.pace.y) * p.distance_to(f.muzzle()) / SHOT
 	var miss := 0.25 + p.distance_to(f.muzzle()) * 0.028
 	return p + Vector3(rng.randf_range(-miss, miss), rng.randf_range(-miss, miss) * 0.7, rng.randf_range(-miss, miss))
 

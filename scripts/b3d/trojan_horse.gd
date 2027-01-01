@@ -64,6 +64,8 @@ func _ahead(team: int, back: bool) -> Dictionary:
 		return {"node": end, "left": 0.0, "b": end == b}    # never backwards into the enemy's castle
 	return {"node": end, "left": l - d if end == b else d, "b": end == b}
 
+var pace := Vector2.ZERO        # metres a second, for those who aim at the driver
+
 ## One moment of driving. gas 1 forward (toward his castle), -1 back. Returns metres moved.
 func drive(team: int, gas: float, dt: float) -> float:
 	if absf(gas) < 0.2 or (moving > 0.05 and signf(gas) != going):
@@ -71,6 +73,7 @@ func drive(team: int, gas: float, dt: float) -> float:
 		moving = move_toward(moving, 0.0, dt * 2.0)
 		if moving < 0.05:
 			moving = 0.0
+			pace = Vector2.ZERO
 			turn *= exp(-5.0 * dt)
 			rotation.y += turn * dt
 			return 0.0
@@ -99,6 +102,7 @@ func drive(team: int, gas: float, dt: float) -> float:
 	position = Vector3(p.x, move_toward(position.y, 0.2 if TrojanMap.on_bridge(p) else 0.0, dt * 0.35), p.y)
 	_steer(on_way != back, dt)
 	var v := flat() - was
+	pace = v / maxf(dt, 0.001)
 	for i in wheels.size():
 		wheels[i].rotation.x += (-1.0 if back else 1.0) * v.length() / 0.8
 		if i >= 2:                       # the front pair leads into the bend
