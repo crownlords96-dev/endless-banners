@@ -1936,6 +1936,8 @@ func _fx_tick(dt: float) -> void:
 		var np: Vector3 = f.holder.position + pd["v"] * dt
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
+		if castle:
+			Castle3D.smash_near(world, f.holder.position, (pd["v"] as Vector3).normalized())
 		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
@@ -3769,6 +3771,25 @@ func demo_hits(_save: bool) -> void:
 					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
+
+## dev `smashtest`: the opponent is thrown onto the crates, then onto the jars.
+func demo_smash() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for deg: float in [52.0, -56.0]:
+		var at := Castle3D._at(deg_to_rad(deg), Castle3D.BREAK_R)
+		var inw := -at.normalized()
+		hud.visible = false
+		foe.holder.position = at + inw * 2.6
+		hero.holder.position = at + inw * 4.0
+		hero.holder.rotation.y = atan2(-inw.x, -inw.z)
+		dev_cam = at + inw * 7.5 + Vector3(-inw.z, 0, inw.x) * 3.5 + Vector3(0, 2.4, 0)
+		dev_look = at + Vector3(0, 0.8, 0)
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.hp = Fighter3D.MAX_HP
+		await get_tree().create_timer(0.8).timeout
+		act("heavy")
+		await get_tree().create_timer(2.6).timeout
 
 ## dev `wintest`: a heavy blow (the walls answer), then the blow that wins: the crowd's
 ## petals and the winner's pose. Film with --write-movie.

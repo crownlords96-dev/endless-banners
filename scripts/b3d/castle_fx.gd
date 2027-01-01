@@ -34,6 +34,14 @@ static func _shape(kind: String) -> Mesh:
 				var b4 := BoxMesh.new()
 				b4.size = Vector3(0.11, 0.012, 0.07)
 				m = b4
+			"shard":
+				var ps := PrismMesh.new()
+				ps.size = Vector3(0.14, 0.12, 0.03)
+				m = ps
+			"plank":
+				var bp := BoxMesh.new()
+				bp.size = Vector3(0.34, 0.035, 0.09)
+				m = bp
 			"tongue":
 				var p := PrismMesh.new()
 				p.size = Vector3(0.16, 0.5, 0.05)
@@ -240,6 +248,25 @@ static func petal_rain(into: Node3D, at: Vector3, col: Color) -> void:
 		p.scale_amount_min = 0.7
 		p.scale_amount_max = 1.5
 		p.particle_flag_rotate_y = false
+
+## A fighter is thrown onto the jars or the crates at the edge of the paving: they
+## break into real pieces that fly the way he was going. Each break is its own: the
+## count, the speed and the spread are drawn anew.
+static func smash(into: Node3D, at: Vector3, way: Vector3, kind: String) -> void:
+	var cols: Array = [Color("#c98a5a"), Color("#a9683f"), Color("#7d4a2c")] if kind == "jar" else [Color("#b98a55"), Color("#8a5f36"), Color("#5e3f24")]
+	for part in (1 if Bits3D.lite else 2):
+		var p := _burst(into, at + Vector3(0, 0.35 + part * 0.3, 0), "shard" if kind == "jar" else "plank", randi_range(9, 18), randf_range(0.9, 1.4), cols)
+		p.direction = (way + Vector3(0, randf_range(0.5, 1.1), 0)).normalized()
+		p.spread = randf_range(35.0, 65.0)
+		p.initial_velocity_min = 1.5
+		p.initial_velocity_max = randf_range(4.0, 6.5)
+		p.gravity = Vector3(0, -11.0, 0)
+		p.angular_velocity_min = -540.0
+		p.angular_velocity_max = 540.0
+		p.particle_flag_rotate_y = false
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = randf_range(1.2, 1.9)
+	Ghost3D.sound("castle_jar" if kind == "jar" else "castle_crate", -3.0)
 
 ## A heavy blow shakes the walls: grit and small stones drop from the battlements at a
 ## few places nearest the blow, never the same places twice.

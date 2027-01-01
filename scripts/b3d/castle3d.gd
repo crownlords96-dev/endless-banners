@@ -11,7 +11,7 @@ const N := 24
 const R := 19.0
 const FLOOR_R := 13.9        # the paved round; sand lies between it and the wall
 const SUN_YAW := -142.0
-const SUN_PITCH := -30.0
+const SUN_PITCH := -24.0      # low evening sun: the fighters throw long shadows over the paving (was -30)
 
 static var _st := {}         # the place as built: the two gates' door leaves
 static var _sky: Shader = null
@@ -261,7 +261,7 @@ const BANNER_COLS := ["#b5302c", "#1f8f8c", "#e0a22c"]
 const GATE_COLS := ["#b5302c", "#1f8f8c"]      # the far gate flies red, the near one teal
 
 static func _ring(root: Node3D) -> void:
-	_st = {"doors": [], "grilles": [], "banners": [[], []], "fires": [[], []], "all_fires": [], "shafts": [null, null]}
+	_st = {"doors": [], "grilles": [], "banners": [[], []], "fires": [[], []], "all_fires": [], "shafts": [null, null], "breaks": []}
 	for k in N:
 		var a := TAU * k / N
 		var side: int = k if k <= N / 2 else N - k      # the same piece on both sides of the gate line
@@ -383,6 +383,26 @@ static func _props(root: Node3D) -> void:
 			j.rotation.y = -a + PI
 			root.add_child(j)
 	_piece(root, "trough", deg_to_rad(120.0), 18.1, 0.0, 1.0, 0.0)
+	# at the very edge of the paving, where a thrown fighter lands: jars and crates that
+	# break under him (Yahya, Jan 2). Clear of the two ways in from the gates.
+	for d: Array in [[52.0, "crate"], [-128.0, "crate"], [-56.0, "jar"], [124.0, "jar"]]:
+		var a := deg_to_rad(d[0])
+		var grp := Node3D.new()
+		grp.position = _at(a, BREAK_R)
+		grp.rotation.y = -a + rng.randf_range(-0.4, 0.4)
+		root.add_child(grp)
+		if String(d[1]) == "crate":
+			for c: Array in [[-0.45, 0.0, 0.0, 1.0], [0.5, 0.0, 0.12, 0.9], [0.0, 0.82, -0.05, 0.8]]:
+				var cr: Node3D = (load(GLB + "crate.glb") as PackedScene).instantiate()
+				cr.position = Vector3(c[0], c[1], c[2])
+				cr.rotation.y = rng.randf_range(-0.5, 0.5)
+				cr.scale = Vector3.ONE * float(c[3])
+				grp.add_child(cr)
+		else:
+			var j: Node3D = (load(Oasis3D.GLB + "jars.glb") as PackedScene).instantiate()
+			j.scale = Vector3.ONE * 1.5
+			grp.add_child(j)
+		(_st["breaks"] as Array).append({"node": grp, "at": grp.position, "kind": String(d[1])})
 
 # ---------------------------------------------------------------- beyond the walls
 static func _beyond(root: Node3D) -> void:
@@ -460,6 +480,20 @@ static func gust(which: int, k: float) -> void:
 		return
 	for m in (_st["banners"] as Array)[which]:
 		(m as ShaderMaterial).set_shader_parameter("gust", k)
+
+## A fighter thrown back passes p going `way`: what stands there breaks, once.
+const BREAK_R := 14.6
+static func smash_near(into: Node3D, p: Vector3, way: Vector3) -> void:
+	if _st.is_empty():
+		return
+	for b: Dictionary in _st["breaks"]:
+		var n: Variant = b["node"]
+		if n == null or not is_instance_valid(n) or not (n as Node3D).visible:
+			continue
+		var at: Vector3 = b["at"]
+		if Vector2(p.x - at.x, p.z - at.z).length() < 2.2:
+			(n as Node3D).visible = false
+			CastleFx.smash(into, at, way, String(b["kind"]))
 
 static func gate_angle(which: int) -> float:
 	return 0.0 if which == 0 else PI
