@@ -24,6 +24,7 @@ for (const it of web.items) {
   assert.strictEqual(shop.PACKS[it.pid].usd, it.usd, "usd " + it.pid);
 }
 assert.strictEqual(shop.gemsFor("gems_3"), 1320);
+assert.strictEqual(web.gift.gems, shop.GIFT_GEMS, "daily gift");
 // Daily chests and supplies: the same ids, prices and gems in the server, the website and the game.
 const gd = fs.readFileSync(path.join(__dirname, "..", "scripts", "offers.gd"), "utf8");
 assert.deepStrictEqual(web.offers.map((o) => o.pid).sort(), Object.keys(shop.OFFERS).sort());
@@ -152,6 +153,22 @@ server.listen(0, async () => {
     assert.ok(/Supplies page/.test(store["inbox/PlayerUid123/items/x73"].body.stringValue));
     assert.strictEqual((await tokenFor("sup_gems")).status, 200);
     console.log("ok  a supply letter names the supply");
+
+    // --- the free daily gift of the website ---
+    const gift = (token) => post("/shop/gift", { token });
+    r = await gift(player);
+    assert.strictEqual(r.status, 200); assert.strictEqual(JSON.parse(r.body).gems, shop.GIFT_GEMS);
+    const day = Math.floor(Date.now() / 86400000);
+    const gl = store[`inbox/PlayerUid123/items/gift${day}`];
+    assert.strictEqual(gl.gems.integerValue, String(shop.GIFT_GEMS)); assert.strictEqual(gl.got.booleanValue, false);
+    assert.strictEqual(gl.packs.stringValue, "", "a gift never uses up a first purchase");
+    assert.strictEqual((await gift(player)).status, 409);
+    assert.strictEqual((await gift(fakeJwt({ email: "x" }))).status, 401);
+    assert.strictEqual((await gift(fakeJwt({ sub: "GuestUid999", firebase: { sign_in_provider: "anonymous" } }))).status, 403);
+    assert.strictEqual((await post("/shop/gift", "null")).status, 401);
+    const sa = process.env.FIREBASE_SA; delete process.env.FIREBASE_SA;
+    assert.strictEqual((await gift(player)).status, 503); process.env.FIREBASE_SA = sa;
+    console.log("ok  the daily gift: once a day, accounts only, shut without the server key");
 
     const g = calls.find((c) => c.url.startsWith("https://oauth2"));
     const jwt = new URLSearchParams(g.body).get("assertion").split(".");

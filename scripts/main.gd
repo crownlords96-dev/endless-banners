@@ -10612,6 +10612,11 @@ func open_battle3d(stage := 0) -> Node:
 		b3d.foe_hp_k = clampf((float(fo["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.35, 5.0)
 		b3d.foe_pow = clampf((float(fo["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.35, 4.0)
 		b3d.foe_label = String(fo.get("name", ""))
+		var thrower := StoryData.bladecaster(stage, String(fo["cls"]))
+		if thrower != "":
+			b3d.foe_id = thrower
+			# he strikes from afar, and a headshot is 34: never near a whole life in one throw
+			b3d.foe_pow = minf(b3d.foe_pow, 2.0)
 		b3d.potions = int(Data.S["potions"])
 		b3d.moves = _b3d_moves()
 		b3d.hero_pas = Passives.battle()
@@ -11421,6 +11426,9 @@ func _civ_go(d: Dictionary) -> void:
 	b3d.linked = true
 	b3d.foe_hp_k = 1.25
 	b3d.foe_pow = 1.15
+	# the rival civilization sends its own Bladecaster
+	if Char3D.BUILTIN.has("bc_" + String(d.get("foe", ""))):
+		b3d.foe_id = "bc_" + String(d["foe"])
 	b3d.foe_label = ("%s Champion" % String(_civ_def(String(d.get("foe", ""))).get("n", "Rival"))).to_upper()
 	b3d.potions = int(Data.S["potions"])
 	b3d.moves = _b3d_moves()
@@ -14101,7 +14109,7 @@ func _tavern_test(shots: bool) -> void:
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
 ## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
-## Dev: -- --b3d-entry : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
+## Dev: -- --b3d-entry [stage=12] : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
 func _b3d_entry_test() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Data.wipe()
@@ -14120,11 +14128,17 @@ func _b3d_entry_test() -> void:
 	Data.S["cls"] = "infantry"
 	_test_open_moves()
 	Moves._store(["crescent_tide", "heaven_splitter"] if "moves2" in OS.get_cmdline_user_args() else ["rising_fang", "riptide_spin"])
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("stage="):
+			Data.S["stage"] = int(a.trim_prefix("stage="))
+			Data.S["foe"] = Data.mk_foe(int(Data.S["stage"]))
+			StoryScene.apply_foe(Data.S["foe"])
+			_story_on = true      # straight to the fight
 	start_battle()
 	await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
-	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
+	print("B3D ENTRY open=", b3d != null, " foe=", b3d.foe_id, " label=", b3d.foe_label, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
 	print("B3D ENTRY moves=", b3d.moves.map(func(m): return "%s fx=%s cost=%d x%d*%.2f" % [m["id"], m["fx"], int(m["cost"]), int(m["hits"]), float(m["mult"])]))
 	# an equipped move: enough energy, next to the foe, and its hits land
 	if b3d.moves.size() > 0:
@@ -14258,7 +14272,7 @@ func _event_test() -> void:
 			print("EVENT TEST no civ battle")
 			get_tree().quit()
 			return
-		var lab: String = b3d.foe_label
+		var lab: String = "%s (%s)" % [b3d.foe_label, b3d.foe_id]
 		b3d.foe.hp = 1.0
 		b3d.hero.holder.position = Vector3(0, 0, 1.6)
 		b3d.foe.holder.position = Vector3(0, 0, -1.6)
