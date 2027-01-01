@@ -51,6 +51,7 @@ const PAS := {
 	"foe_philip_ii": [["Macedonian Push", "first_hit"], ["Scar of Methone", "low_hp_dr"], ["Gold of Macedon", "potion"]],
 	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
+	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
 	"foe_bali_bey": [["Border Raider", "execute"], ["Wolf Skin", "dodge"], ["Faster than News", "en_hit"]],
 	"foe_digenes": [["Lion Hunter", "vs_guard"], ["Border Tower", "first_taken"], ["Two Bloods", "leech"]],
 	"foe_hwang_jin": [["Twin Blades from the Sea", "every3"], ["Hold the Wall", "low_hp_dr"], ["The Envoy's Warning", "foe_slow"]],

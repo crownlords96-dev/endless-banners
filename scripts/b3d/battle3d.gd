@@ -141,6 +141,11 @@ const ULTS := {
 	# "arrows": three great arrows wheel over the opponent, wind into one, and it comes down ("mult", "down")
 	"antarah_ibn_shaddad": {"n": "Arrow Storm", "sign": "arrows", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.2, 0.14), "t": 1.0, "hit": 1.0},
+	# "cavalry": his guard horsemen ride out of a wall of dust ("model"), the first lance ("cut"),
+	# then the whole wedge over the opponent ("mult", "down")
+	"cao_cao": {"n": "Tiger-Leopard Cavalry", "sign": "cavalry", "voice": "ult",
+		"model": "res://assets/3d/fx/cao_cao_ult_rider.glb",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.95, 0.72, 0.42), "t": 1.0, "hit": 1.0},
 	# "fire_lion": a lion of fire grows beside him, roars, leaps on the opponent ("mult", "down")
 	"arslan": {"n": "Lion of Manzikert", "sign": "fire_lion", "voice": "ult",
 		"model": "res://assets/3d/fx/bruce_ult_lion.glb",
@@ -305,8 +310,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "fire_lion": Lion3D.wake, "tree": Tree3D.grow_up, "great_spear": Spear3D.throw_it}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "fire_lion": 2.6, "tree": 3.0, "great_spear": 2.9}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "fire_lion": Lion3D.wake, "tree": Tree3D.grow_up, "great_spear": Spear3D.throw_it}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "fire_lion": 2.6, "tree": 3.0, "great_spear": 2.9}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3902,7 +3907,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "fire_lion", "tree", "great_spear"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "fire_lion", "tree", "great_spear"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4108,6 +4113,7 @@ const EMOJI := {
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"antarah_ibn_shaddad": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"cao_cao": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"bali_bey": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"digenes": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"hwang_jin": ["laugh", "thumbs", "cool", "love", "cry", "angry"],

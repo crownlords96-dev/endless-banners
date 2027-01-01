@@ -153,6 +153,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cao_cao",
+		"n": "Cao Cao",
+		"p": "res://assets/portraits/custom/c_cao_cao.png",
+		"req": {}
+	},
+	{
 		"id": "c_bali_bey",
 		"n": "Bali Bey",
 		"p": "res://assets/portraits/custom/c_bali_bey.png",

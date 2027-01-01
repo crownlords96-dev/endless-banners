@@ -122,6 +122,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"thunder_fall", "thunder_land", "thunder_hiss", "thunder_burst",
 	# Jan 1: the great arrows of Antarah (tools/storm_sounds.py)
 	"storm_shot", "storm_wind", "storm_one", "storm_fall", "storm_land",
+	# Jan 1: the horsemen of Cao Cao (tools/cavalry_sounds.py)
+	"cavalry_come", "cavalry_charge", "cavalry_trample",
 	# Jan 1: the dream tree of Osman (tools/tree_sounds.py)
 	"tree_roots", "tree_burst", "tree_back",
 	# Jan 1: the great spear of Pelias (tools/spear_sounds.py)
