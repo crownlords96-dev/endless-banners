@@ -171,6 +171,15 @@ html[dir="rtl"] .ribbon { border-radius: 10px 0 0 10px; }
 .pack .body { padding: 12px 14px 14px; text-align: center; flex: 1; display: flex; flex-direction: column; }
 .pack h3 { margin: 0; font: 700 18px/1.3 "Cinzel", Georgia, serif; color: var(--gold); }
 .pack .sub { margin: 4px 0 12px; color: var(--dim); font-size: 15px; flex: 1; }
+.pack .in, .sheet .in { margin: 0 0 8px; font-size: 14px; color: var(--cream); text-align: center; }
+.pack .buy s { opacity: .65; font-size: .8em; }
+.tab-note { position: relative; min-height: 190px; display: flex; align-items: center; margin: 0 0 18px; padding: 18px 24px; border: 2px solid var(--gold); border-radius: 18px; background: #2a1a10 right 60%/cover no-repeat; overflow: hidden; }
+.tab-note[hidden] { display: none; }
+.tab-note::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #120b08d9, #120b0800 60%); }
+.tab-note p { position: relative; margin: 0; max-width: 46%; font-weight: 700; font-size: 19px; color: #fff2c8; text-shadow: 0 2px 6px #000; }
+html[dir="rtl"] .tab-note { justify-content: flex-end; }
+.pack .art.full img, .sheet .art.full img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; filter: none; }
+@media (max-width: 640px) { .tab-note { min-height: 130px; padding: 12px 14px; } .tab-note p { font-size: 14px; max-width: 50%; } }
 .pack .buy, .sheet .buy { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; }
 .buy svg { width: 22px; height: 22px; }
 .sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
