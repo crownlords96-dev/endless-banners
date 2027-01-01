@@ -1,0 +1,61 @@
+{
+	"id": "foe_digenes",
+	"short": "digenes",
+	"name": "Digenes Akritas",
+	"title": "Son of Two Bloods",
+	"civ": "byzantium",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 30 years old, olive skin, one of the strongest young heroes, bright brown eyes, thick dark eyebrows, short curly black hair, a short curly black beard. A thin gold headband with one purple stone, no helmet, face fully open. Armor: gold scale armor on the huge chest, the left half of the vest edge in purple and the right half in deep green, one round gold plate with a lion head on it, a stiff purple armor collar close to the neck, both upper arms BARE below small gold shoulder guards with leather strips, gold and brown leather bracers, a wide brown belt with a round gold buckle, a short white battle skirt with gold scales and purple and green edges that ends ABOVE the knees and is split between the legs, gold shin guards, brown leather boots.",
+	"weapon": "ONE single Byzantine SPATHA: a straight double-edged steel blade of medium width with a gold line down the middle, a short gold cross guard with two small lion heads, a grip wrapped in purple leather, and a round gold pommel with a green stone (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#e4b23c",
+		"#7440b0",
+		"#2f8a56",
+		"#f2ece0"
+	],
+	"ultimate": {
+		"name": "Lion of Two Bloods",
+		"idea": "One sword burns violet, the other green. He strikes with both, the two lights become one giant lion that jumps through the foe."
+	},
+	"passives": [
+		{
+			"name": "Lion Hunter",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Border Tower",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Two Bloods",
+			"branch": "tactic",
+			"kind": "leech"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

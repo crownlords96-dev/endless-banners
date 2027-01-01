@@ -16156,114 +16156,44 @@ const T := {
 			"t": "Poet of the Salsu River"
 		}
 	},
-	"foe_cleopatra": {
-		"_game": {
-			"civ": "egypt",
-			"cls": "shooters",
-			"n": "Cleopatra",
-			"role": "hero",
-			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
-			"t": "Last Flame of the Nile"
-		}
-	},
-	"foe_imhotep": {
-		"_game": {
-			"civ": "egypt",
-			"cls": "spears",
-			"n": "Imhotep",
-			"role": "hero",
-			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
-			"t": "Builder of the Eternal Stair"
-		}
-	},
-	"foe_constantine": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "infantry",
-			"n": "Constantine",
-			"role": "hero",
-			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
-			"t": "Founder of the New Capital"
-		}
-	},
-	"foe_belisarius": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "armored",
-			"n": "Belisarius",
-			"role": "hero",
-			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
-			"t": "Iron Rider of Dara"
-		}
-	},
-	"foe_kusunoki": {
-		"_game": {
-			"civ": "japan",
-			"cls": "shooters",
-			"n": "Kusunoki Masashige",
-			"role": "hero",
-			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
-			"t": "Ghost of Chihaya Castle"
-		}
-	},
-	"foe_cao_cao": {
-		"_game": {
-			"civ": "china",
-			"cls": "armored",
-			"n": "Cao Cao",
-			"role": "hero",
-			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
-			"t": "Old Warhorse of the North"
-		}
-	},
-	"foe_el_cid": {
-		"_game": {
-			"civ": "spain",
-			"cls": "infantry",
-			"n": "El Cid",
-			"role": "hero",
-			"story": "A king sent him away, so he won a city of his own. Warriors of two faiths rode with him and called him the same name: Sidi, my lord.",
-			"t": "Champion of Valencia"
-		}
-	},
-	"foe_lu_bu": {
-		"_game": {
-			"civ": "china",
-			"cls": "spears",
-			"n": "Lu Bu",
-			"role": "hero",
-			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
-			"t": "Rider of the Red Hare"
-		}
-	},
-	"foe_selim": {
+	"foe_bali_bey": {
 		"_game": {
 			"civ": "ottomans",
-			"cls": "armored",
-			"n": "Selim I",
+			"cls": "infantry",
+			"n": "Bali Bey",
 			"role": "hero",
-			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
-			"t": "The Grim Sultan"
+			"story": "His riders reached every river before the news did. The border had no walls, so he became the wall.",
+			"t": "Wolf of the Border"
 		}
 	},
-	"foe_tariq": {
+	"foe_digenes": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Digenes Akritas",
+			"role": "hero",
+			"story": "His father was an emir, his mother a Roman general's daughter. He guarded the border between both peoples and belonged to neither.",
+			"t": "Son of Two Bloods"
+		}
+	},
+	"foe_hwang_jin": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Hwang Jin",
+			"role": "hero",
+			"story": "He travelled to Japan with the king's envoys and saw the war before it came. At home he trained every day, and at Jinju he stood on the wall to the end.",
+			"t": "Shield of Jinju"
+		}
+	},
+	"foe_zir_salim": {
 		"_game": {
 			"civ": "arabia",
 			"cls": "infantry",
-			"n": "Tariq ibn Ziyad",
+			"n": "Al-Zir Salim",
 			"role": "hero",
-			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
-			"t": "Opener of the Strait"
-		}
-	},
-	"foe_liu_che": {
-		"_game": {
-			"civ": "china",
-			"cls": "infantry",
-			"n": "Liu Che",
-			"role": "hero",
-			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
-			"t": "Emperor of the Long Road"
+			"story": "They called him a poet who loved only wine and songs. Then his brother was killed over one camel, and the desert burned for forty years.",
+			"t": "Avenger of Kulayb"
 		}
 	},
 	"foe_musashi": {
@@ -21684,6 +21614,116 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
+	"foe_imhotep": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "spears",
+			"n": "Imhotep",
+			"role": "hero",
+			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
+			"t": "Builder of the Eternal Stair"
+		}
+	},
+	"foe_constantine": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Constantine",
+			"role": "hero",
+			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
+			"t": "Founder of the New Capital"
+		}
+	},
+	"foe_belisarius": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "armored",
+			"n": "Belisarius",
+			"role": "hero",
+			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
+			"t": "Iron Rider of Dara"
+		}
+	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
+	"foe_cao_cao": {
+		"_game": {
+			"civ": "china",
+			"cls": "armored",
+			"n": "Cao Cao",
+			"role": "hero",
+			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
+			"t": "Old Warhorse of the North"
+		}
+	},
+	"foe_el_cid": {
+		"_game": {
+			"civ": "spain",
+			"cls": "infantry",
+			"n": "El Cid",
+			"role": "hero",
+			"story": "A king sent him away, so he won a city of his own. Warriors of two faiths rode with him and called him the same name: Sidi, my lord.",
+			"t": "Champion of Valencia"
+		}
+	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
+		}
+	},
+	"foe_selim": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "armored",
+			"n": "Selim I",
+			"role": "hero",
+			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
+			"t": "The Grim Sultan"
+		}
+	},
+	"foe_tariq": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Tariq ibn Ziyad",
+			"role": "hero",
+			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
+			"t": "Opener of the Strait"
+		}
+	},
+	"foe_liu_che": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Liu Che",
+			"role": "hero",
+			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
+			"t": "Emperor of the Long Road"
 		}
 	}
 }

@@ -154,6 +154,24 @@ func buy(id: String, cb: Callable) -> void:
 	Analytics.event("store_purchase", {"item": id, "gems": c})
 	cb.call(true)
 
+## Extra gems the first time a player buys a gem pack (Yahya, Jan 1): as many as the pack
+## holds, once for each pack, in the game or on the web shop, whichever comes first.
+func first_bonus(pid: String) -> int:
+	var gp := gem_pack(pid)
+	if gp.is_empty() or Data.S == null or pid in Data.S.get("gem_first", []):
+		return 0
+	return int(gp["gems"])
+
+## These packs were bought: returns the first-time gems they earn and uses them up.
+func first_taken(pids: Array) -> int:
+	var n := 0
+	for p in pids:
+		var x := first_bonus(String(p))
+		if x > 0:
+			n += x
+			Data.S["gem_first"] = Data.S.get("gem_first", []) + [String(p)]
+	return n
+
 ## Buy a gem pack with real money, then cb(ok). Test mode (no billing yet): debug
 ## builds get the gems for free, release builds never do.
 func buy_gems(pid: String, cb: Callable) -> void:
@@ -208,6 +226,7 @@ func _got_offer(pid: String, test: bool) -> String:
 	return txt
 
 func _got_gems(pid: String, n: int, test: bool) -> void:
+	n += first_taken([pid])
 	add_gems(n)
 	Data.save_game()
 	changed.emit()
