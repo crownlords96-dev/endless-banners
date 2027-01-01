@@ -3199,6 +3199,19 @@ func _pass_test(shots: bool) -> void:
 
 ## ... -- --pass-test shot season2: the masked commander, week three and the last week.
 func _pass_shots2() -> void:
+	if "looks" in OS.get_cmdline_user_args():   # the pass's won looks and effects in the shop
+		for w in ["wsk_north", "wsk_kingsgold", "wfx_aurora"]:
+			Store._grant(w)
+		Treasury.set_skin(String(Data.S["cls"]), "north")
+		_open_treasury()
+		for tb in ["weapons", "effects"]:
+			_tr_tab(tb)
+			await get_tree().create_timer(1.0).timeout
+			await _shot("looks_%s" % tb, true)
+		_tr_open("wsk_kingsgold")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("looks_open", true)
+		return
 	var no := 3 if "season3" in OS.get_cmdline_user_args() else 2
 	BattlePass.test_season = no - 1
 	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
@@ -9127,6 +9140,11 @@ func _tr_shelf() -> void:
 			"leaders": ids.append("ldr_" + lid)
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
+	# looks and effects won in a Battle Pass are not sold, but an owner wears them from here
+	for w in (Treasury.WSKINS if tr_tab == "weapons" else Treasury.EFFECTS if tr_tab == "effects" else {}):
+		var won := ("wsk_" if tr_tab == "weapons" else "wfx_") + String(w)
+		if Store.owns(won) and not ids.has(won):
+			ids.push_front(won)
 	if tr_tab == "moves":
 		for m in Moves.SHOP:
 			if tr_cls == "" or tr_cls in m["cls"]:
@@ -9455,7 +9473,7 @@ func _tr_tile(pid: String) -> Control:
 					var now := float(Store.cost(pid))
 					badge = "-%d%%" % int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			"wsk":
-				cls = String(Treasury.WSKINS[key]["cls"])
+				cls = Treasury.cls_of(key)
 				art = _tr_weapon_img(key, 110.0)
 			"wfx":
 				art = _tr_swatch(key, null, Vector2(112, 104))
@@ -9509,7 +9527,7 @@ func _tr_tile(pid: String) -> Control:
 		for c in mv["cls"]:
 			row2.add_child(img("res://assets/icons/%s.png" % c, 14))
 		row2.add_child(lbl(" & ".join(mv["cls"].map(func(c): return String(Data.CL[c]["n"]))).to_upper(), 10, Color("#c9cfdb"), F_HEAD_B, false))
-	elif cls != "":
+	elif cls != "" and not Treasury.for_all(pid.trim_prefix("wsk_")):
 		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
 		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
 	else:
@@ -9987,7 +10005,7 @@ func _tr_pop_row(pid: String) -> Control:
 	info.add_child(lbl(String(it["n"]), 14, Color.WHITE, F_HEAD_B))
 	var d := String(it["d"])
 	if k == "wsk":
-		d = "For every %s you carry. %s" % [String(Data.ARM_KIND[String(Treasury.WSKINS[key]["cls"])]).to_lower().trim_suffix("s"), d]
+		d = "For every %s you carry. %s" % [Treasury.kind_word(key), d]
 	elif k == "wfx":
 		d += " Shows on Strike and Heavy hits."
 	info.add_child(lbl(d, 11, Color("#d7dce6")))
@@ -10204,7 +10222,13 @@ func _tr_tier(t: int) -> Label:
 
 ## The weapon finish on the class's carried weapon (or its first one).
 func _tr_weapon_img(wid: String, size: float) -> TextureRect:
-	var cls := String(Treasury.WSKINS[wid]["cls"])
+	# a Battle Pass look for all weapons has a picture of its own
+	var own := "res://assets/art/pass/p_look_%s.png" % wid
+	if ResourceLoader.exists(own):
+		var pic := img(own, size)
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		return pic
+	var cls := Treasury.cls_of(wid)
 	var ic := img(Treasury.weapon_icon(cls), size)
 	ic.texture = Treasury.skin_texture(ic.texture, wid)
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -10248,7 +10272,7 @@ func _tr_card(pid: String) -> Control:
 			else:
 				show.add_child(_hero_preview(_tr_look(key), 220.0, cls))
 		"wsk":
-			cls = String(Treasury.WSKINS[key]["cls"])
+			cls = Treasury.cls_of(key)
 			show.add_child(_tr_weapon_img(key, 210.0))
 		"wfx":
 			show.add_child(_tr_swatch(key, null, Vector2(320, 220)))
@@ -10256,11 +10280,11 @@ func _tr_card(pid: String) -> Control:
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
 	trow.add_child(_tr_tier(tier))
-	if cls != "":
+	if cls != "" and not (k == "wsk" and Treasury.for_all(key)):
 		var ci := img("res://assets/icons/%s.png" % cls, 16)
 		trow.add_child(ci)
 		trow.add_child(lbl(String(Data.CL[cls]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
-	elif k == "wfx":
+	elif k in ["wfx", "wsk"]:
 		trow.add_child(lbl("ALL WEAPONS", 11, Color("#d7dce6"), F_HEAD_B, false))
 	info.add_child(trow)
 	var nm := lbl(String(it["n"]), 17, tc.lightened(0.35), F_HEAD_B)
@@ -10282,7 +10306,7 @@ func _tr_card(pid: String) -> Control:
 			if Treasury.is_champ(key):
 				info.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
 		"wsk":
-			info.add_child(lbl("A finish for every %s you carry." % String(Data.ARM_KIND[cls]).to_lower().trim_suffix("s"), 12, Color("#ffe9b0")))
+			info.add_child(lbl("A finish for every %s you carry." % Treasury.kind_word(key), 12, Color("#ffe9b0")))
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
 		"wfx":
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
@@ -10461,7 +10485,7 @@ func _tr_use_btn(pid: String) -> Button:
 				return _tr_btn("✓ Worn", v_treasury, "off")
 			return _tr_btn("Owned · Wear", _tr_wear.bind(pid), "own")
 		"wsk":
-			var cls := String(Treasury.WSKINS[key]["cls"])
+			var cls := Treasury.cls_of(key)
 			if Treasury.skin_of(cls) == key:
 				return _tr_btn("In use · Take off", _tr_skin.bind(cls, ""), "own")
 			return _tr_btn("Owned · Use", _tr_skin.bind(cls, key), "own")
@@ -10499,7 +10523,7 @@ func _tr_wear(pid: String, refresh := true) -> void:
 			Treasury.set_skin(String(l["cls"]), String(l["w"]))
 			Treasury.set_fx(String(l["fx"]))
 		"wsk":
-			Treasury.set_skin(String(Treasury.WSKINS[key]["cls"]), key)
+			Treasury.set_skin(Treasury.cls_of(key), key)
 		"wfx":
 			Treasury.set_fx(key)
 	Look.clear_cache()
@@ -10595,6 +10619,15 @@ func open_battle3d(stage := 0) -> Node:
 			Meta.track("potion")
 			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
 		b3d.finished.connect(_b3d_finished.bind(stage))
+		if stage <= 10:
+			# chapter 1 of the map: the Oasis of the Dry Well, held by black ghosts.
+			# The boss of stage 10 falls and the well gives the place back its life.
+			b3d.arena_id = "oasis_dark"
+			b3d.ghosts = Ghost3D.count(stage)
+			Oasis3D.mood = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3][stage - 1]
+			if stage == 10:
+				b3d.ghost_boss = "Keeper of the Well"
+				b3d.free_on_win = true
 	add_child(b3d)
 	Sfx.music("duel")
 	b3d.closed.connect(func():
@@ -11934,6 +11967,7 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 	b3d.foe_hp_k = clampf((float(foe["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.5, 2.0)
 	b3d.foe_pow = clampf((float(foe["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.5, 2.0)
 	b3d.foe_label = String(foe["name"])
+	b3d.foe_look = String(oh.get("wsk", ""))
 	b3d.hero_label = String(Data.S.get("name", ""))
 	b3d.hero_pas = Passives.battle()
 	b3d.stickers = _stickers()
