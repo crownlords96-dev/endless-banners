@@ -117,6 +117,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_harald",
+		"n": "Harald the Oathbound",
+		"p": "res://assets/portraits/custom/c_harald.png",
+		"req": {}
+	},
+	{
 		"id": "c_musashi",
 		"n": "The Masked Ronin",
 		"p": "res://assets/portraits/custom/c_musashi.png",

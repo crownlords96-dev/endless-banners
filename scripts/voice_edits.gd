@@ -196,6 +196,57 @@ const V := {
 			}
 		}
 	},
+	"foe_harald": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You laughed too. So did she."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Kneel now. It is warmer than the sea."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "My hair grows. So does my kingdom."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Break the shield wall!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, from the cold!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Clear the deck!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold this!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The sea turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "By my oath!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the North!"
+			},
+			"ult": {
+				"f": "",
+				"t": "No one leaves this fjord!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,

@@ -109,12 +109,20 @@ const ULTS := {
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
 		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
-	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
+	# "duels": the shades of his sixty duels cross the marked place ("cut" each), then his own
+	# two swords, crossed ("mult", "down")
+	"musashi": {"also": ["musashi_dawn"], "icon": "res://assets/art/commanders/skill_foe_musashi_0.png", "n": "Two Heavens", "sign": "duels", "voice": "ult",
+		"cut": 0.45, "mult": 2.7, "down": 1.4, "glow": Color(0.95, 0.12, 0.22), "t": 1.0, "hit": 0.95},
+	# his second: the sea comes in at sunrise, and an oar as long as a ship splits it
+	# in two ("oar"), and its two walls fall shut on him ("mult")
+	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
+		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
 	# "horse": Lu Bu's horse comes out of the sand under him and he rides through the opponent
 	# ("mult", "down"); the hoof prints burn ("sap")
 	"lu_bu": {"n": "Red Hare", "sign": "horse", "voice": "ult",
 		"model": "res://assets/3d/fx/lu_bu_ult_horse.glb", "mult": 4.6, "sap": 1.5, "down": 1.6,
 		"glow": Color(1.0, 0.45, 0.12), "t": 4.0, "hit": 1.7},
+	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
 }
@@ -260,8 +268,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "chains": Chains3D.break_out, "horse": RedHare3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "chains": 2.6, "horse": -1.7}   # on the horse he is high enough himself
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "horse": RedHare3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -1169,6 +1177,7 @@ func _start_fight() -> void:
 	foe.on_blow = _on_blow
 	hero.on_shoot = _shoot
 	foe.on_shoot = _shoot
+	Wfx3D.wear(hero, Wfx3D.mine())
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
 	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
@@ -1592,6 +1601,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var aat := _blow_at(from, victim, zone, 0.42)
 			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "arrow")
+			Wfx3D.burst(world, from, aat, -dir, 0.8)
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
 		if from.style != "bow" and not beast_blow:
@@ -1610,6 +1620,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 				Sign3D.play(world, sig, at, feet, dir, sweep, pal, 1.45 if kill else (1.0 if big else 0.7))
 			else:
 				Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
+			Wfx3D.burst(world, from, at, sweep, 1.3 if kill else (1.0 if big else 0.75))
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
@@ -3192,7 +3203,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "chains", "horse"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "horse"]:
 		await _demo_stays(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout
@@ -3398,6 +3409,7 @@ const EMOJI := {
 	"gorgo": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"harald": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
@@ -3437,7 +3449,7 @@ const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
 const EMOJI_LEVEL := {"laugh": 5, "thumbs": 10, "cool": 15, "love": 20, "cry": 25, "angry": 30}
 const EMOJI_FREE := ["saladin"]
 ## The season commander's stickers are a Battle Pass prize (level 50): no player level opens them.
-const EMOJI_PASS := ["baybars"]
+const EMOJI_PASS := ["baybars", "musashi", "harald"]
 
 ## The player level that opens a sticker ("set/name"), 0 = no level needed, -1 = no level opens it.
 static func sticker_level(key: String) -> int:
