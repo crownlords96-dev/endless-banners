@@ -974,9 +974,15 @@ func _intro_tick(dt: float) -> void:
 			if n >= 3:
 				_intro_done()
 				say("FIGHT!", 1.2)
+				# the bell, the crowd on its feet, and every fire bowl leaps in his colour
+				Sfx.play("gong")
+				_cheer("crowd")
+				crowd_cheer = 1.0
+				CastleFx.flare(world, Castle3D.fires(-1), _intro_col(hero), 1.0)
 				return
 			if banner != str(n + 1):
 				say(str(n + 1), COUNT_BEAT + 0.3)
+				Ghost3D.sound("count_drum", -2.0)
 			hud.queue_redraw()
 	hero.tick(dt)
 	foe.tick(dt)
@@ -1002,6 +1008,24 @@ func _intro_done() -> void:
 	ai_cd = maxf(ai_cd, 1.2)
 	hud.visible = true
 	_open_sounds()
+
+## The castle answers the fight: its gate banners shake after a heavy blow, and the
+## crowd throws petals over the commander who has won (Yahya, Jan 2).
+var shake_banners := 0.0
+var win_petals := false
+func _castle_life(dt: float) -> void:
+	if intro_t < 0.0:
+		var was := shake_banners
+		shake_banners = maxf(0.0, shake_banners - dt)
+		if was > 0.0 or shake_banners > 0.0:
+			var k := clampf(shake_banners / 0.5, 0.0, 1.0)
+			Castle3D.gust(0, k)
+			Castle3D.gust(1, k)
+	if over == "win" and not win_petals and crowd_mat != null:
+		win_petals = true
+		CastleFx.petal_rain(world, hero.holder.position, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	elif over == "":
+		win_petals = false
 
 func _gates(dt: float) -> void:
 	for i in 2:
@@ -1920,7 +1944,8 @@ func _fx_tick(dt: float) -> void:
 	# on its feet once the duel is over)
 	if sky_ring != null:
 		sky_ring.rotation.y += dt * 0.006
-	crowd_cheer = maxf(1.0 if over != "" else 0.0, crowd_cheer - dt * 0.55)
+	# (in the castle they fall still when the player's commander has fallen)
+	crowd_cheer = maxf(1.0 if over != "" and not (castle and over == "lose") else 0.0, crowd_cheer - dt * (2.5 if castle and over == "lose" else 0.55))
 	if crowd_mat != null:
 		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
@@ -2345,6 +2370,9 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			if castle:
 				# the fire bowls round the yard leap with the blow, in the striker's colour
 				CastleFx.flare(world, Castle3D.fires(-1), (hero if victim != hero else foe).holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)), 0.7)
+				# the walls feel it: grit falls from the battlements and the gate banners shake
+				CastleFx.wall_grit(world, feet)
+				shake_banners = 0.9
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		# (but the hook pulls him the other way)
 		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
@@ -3187,8 +3215,12 @@ func _keep_apart() -> void:
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	banner_age += dt
+	if banner in ["1", "2", "3", "FIGHT!"] and not net:
+		banner_t = maxf(0.0, banner_t - dt)     # the count's words leave by themselves
 	if castle:
 		_gates(dt)
+		_castle_life(dt)
 	if intro_t >= 0.0:
 		_intro_tick(dt)
 		_fx_tick(dt)
@@ -3738,6 +3770,25 @@ func demo_hits(_save: bool) -> void:
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
 
+## dev `wintest`: a heavy blow (the walls answer), then the blow that wins: the crowd's
+## petals and the winner's pose. Film with --write-movie.
+func demo_win() -> void:
+	while intro_t >= 0.0:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.6).timeout
+	ai_cd = 999.0
+	for mv in ["heavy", "strike"]:
+		while not hero.can_act() or not foe.can_act():
+			await get_tree().process_frame
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.holder.position = Vector3(0, 0, -2)
+		hero.holder.position = Vector3(0, 0, -0.4)
+		hero.holder.rotation.y = PI
+		if mv == "strike":
+			foe.hp = 1.0
+		act(mv)
+		await get_tree().create_timer(1.6).timeout
+
 ## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
 ## video run it with --write-movie.
 func demo_fx(save: bool, view := "") -> void:
@@ -4272,9 +4323,11 @@ func _on_net_go() -> void:
 		say("ROUND 1", 1.6)
 
 ## Words across the middle of the screen for a moment.
+var banner_age := 0.0     # seconds the word has stood: the count's numbers punch in (Hud3D)
 func say(txt: String, sec := 1.6) -> void:
 	banner = txt
 	banner_t = sec
+	banner_age = 0.0
 
 ## Online: nobody moves before the server says go, nor between two rounds.
 func _net_wait() -> bool:

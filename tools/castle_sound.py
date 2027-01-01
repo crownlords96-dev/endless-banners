@@ -47,3 +47,9 @@ for c,a in ((1.78,1.0),(1.9,0.7)):
     d=t-c; m=d>0
     thud[m]+=a*(np.sin(2*np.pi*(62-20*d[m])*d[m])*np.exp(-d[m]*9)+0.5*rng.normal(size=m.sum())*np.exp(-d[m]*40))
 save('castle_gate',0.55*groan+rub+1.3*thud,0.8)
+# ---- the count: one beat of a big skin drum for each number (1, 2, 3)
+T=0.7; n=int(sr*T); t=np.arange(n)/sr
+skin=np.sin(2*np.pi*(88*t+38*(1-np.exp(-t*30))/30))*np.exp(-t*7)          # the pitch drops as the skin settles
+over=np.sin(2*np.pi*176*t)*np.exp(-t*16)*0.35
+stick=rng.normal(size=n)*np.exp(-t*90)*0.5
+save('count_drum',skin+over+stick,0.85)

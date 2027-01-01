@@ -219,6 +219,48 @@ static func petals(into: Node3D, a: float, col: Color) -> void:
 		p.angular_velocity_min = -220.0
 		p.angular_velocity_max = 220.0
 
+## The commander has won: petals fall over him from every side of the yard, in shades
+## of his colour, each cloud its own size.
+static func petal_rain(into: Node3D, at: Vector3, col: Color) -> void:
+	if Bits3D.lite:
+		return
+	for i in 5:
+		var off := Vector3(randf_range(-5.0, 5.0), randf_range(6.0, 8.5), randf_range(-5.0, 5.0))
+		var p := _burst(into, at + off, "petal", randi_range(35, 70), randf_range(4.5, 6.5), shades(col))
+		p.explosiveness = randf_range(0.1, 0.4)
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(randf_range(2.0, 3.5), 0.6, randf_range(2.0, 3.5))
+		p.direction = Vector3.DOWN
+		p.spread = 55.0
+		p.initial_velocity_min = 0.3
+		p.initial_velocity_max = 1.4
+		p.gravity = Vector3(randf_range(-0.3, 0.3), -1.5, randf_range(-0.3, 0.3))
+		p.damping_min = 0.6
+		p.damping_max = 1.2
+		p.scale_amount_min = 0.7
+		p.scale_amount_max = 1.5
+		p.particle_flag_rotate_y = false
+
+## A heavy blow shakes the walls: grit and small stones drop from the battlements at a
+## few places nearest the blow, never the same places twice.
+static func wall_grit(into: Node3D, near: Vector3) -> void:
+	if Bits3D.lite:
+		return
+	var a0 := atan2(near.x, -near.z)
+	for i in randi_range(3, 6):
+		var a := a0 + randf_range(-1.3, 1.3)
+		var d := _burst(into, Castle3D._at(a, Castle3D.R - randf_range(0.5, 0.9), randf_range(6.4, 7.2)), "crumb", randi_range(4, 10), 1.5, [Color("#dcc094"), Color("#b8996c"), Color("#8f7350")])
+		d.direction = Vector3.DOWN
+		d.spread = 20.0
+		d.initial_velocity_min = 0.0
+		d.initial_velocity_max = 0.9
+		d.gravity = Vector3(0, -8.5, 0)
+		d.explosiveness = randf_range(0.3, 0.7)
+		d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		d.emission_box_extents = Vector3(randf_range(0.5, 1.6), 0.1, randf_range(0.5, 1.6))
+		d.scale_amount_min = 0.35
+		d.scale_amount_max = randf_range(0.8, 1.3)
+
 # ---------------------------------------------------------------- the name
 ## His name in cut letters (real depth) rises out of the floor beside his way in.
 static func name_up(into: Node3D, text: String, at: Vector3, yaw: float, col: Color) -> void:
