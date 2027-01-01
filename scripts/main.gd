@@ -102,13 +102,13 @@ func _ready() -> void:
 	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
 	PlayGames.changed.connect(_on_play_games_changed)
 	get_viewport().size_changed.connect(_on_resize)
-	set_view("title")
-	v_title()
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("maskday="):   # dev: season two is on its day N, in any other test
 			BattlePass.test_season = 1
 			BattlePass.test_day = int(a.substr(8))
+	set_view("title")
+	v_title()
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
@@ -2576,6 +2576,7 @@ func v_title() -> void:
 	fx_panel = "title"
 	overlay.visible = false
 	_cr_pick_bg_off()
+	title_bg.pick()
 	clear(title_ui)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2604,8 +2605,10 @@ func v_title() -> void:
 	col.add_child(logo)
 	# landscape: logo and menu share a column on the calm left side of the
 	# picture, so they never cover Baybars on the right
-	var side := minf(500.0, vw() * 0.44)
-	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
+	# (a duel picture has a fighter on each side: a narrower column in the middle, menu low)
+	var duel: bool = land() and title_bg.duel()
+	var side := minf(420.0, vw() * 0.42) if duel else minf(500.0, vw() * 0.44)
+	var tag := lbl("Forge your legend.%sDuel through endless stages." % ("\n" if duel else " "), 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
 	tag.add_theme_constant_override("outline_size", 5)
@@ -2618,13 +2621,23 @@ func v_title() -> void:
 	# the glass menu
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(cc)
+	if duel:
+		# on the bottom edge, between the version and the gift, so the armor shows
+		var low := MarginContainer.new()
+		low.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		low.add_theme_constant_override("margin_bottom", 10)
+		cc.size_flags_vertical = Control.SIZE_SHRINK_END
+		low.add_child(cc)
+		title_ui.add_child(low)
+	else:
+		col.add_child(cc)
 	if land():
 		for k in ["left", "right"]:
 			m.add_theme_constant_override("margin_" + k, int(maxf(16.0, vw() * 0.03)))
 		for c: Control in [logo, tag, cc]:
 			c.custom_minimum_size.x = side
-			c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if duel else Control.SIZE_SHRINK_BEGIN
 	var glass := _glass_card(Vector2(side if land() else minf(400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
