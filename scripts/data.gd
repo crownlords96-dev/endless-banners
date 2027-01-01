@@ -339,6 +339,15 @@ func build_weapons(ed = null) -> void:
 			o["n"] = String(ShopCfg.val(spid, "n", o["n"]))
 			o["d"] = String(ShopCfg.val(spid, "d", o.get("d", "")))
 
+## The old drawn signature weapons are out of sight (Yahya, Jan 1 2027): no list, no pick at
+## the start, no sale, no boss drop. The one a player carries still counts in his numbers.
+const OLD_ARMS := false
+
+## A class without one gets its first for free, unseen.
+func give_arm() -> void:
+	if S != null and sig().is_empty() and not arm_list(String(S["cls"])).is_empty():
+		arm_buy(String(arm_list(String(S["cls"]))[0]["id"]))
+
 func one_pick(cls: String) -> bool:
 	return cls in ONE_PICK and not sig(cls).is_empty()
 

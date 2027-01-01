@@ -63,7 +63,7 @@ const POTION := 6
 const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
 const DASH := 9      # only with the Vanish talent learnt
-const ULT := 10      # a commander with two ultimates
+const ULT := 10      # a commander's ultimate
 var emote_open := false   # online: the row of short lines is showing
 
 var say_id := -99         # the finger holding the sticker button
@@ -919,7 +919,7 @@ func _draw_dash(s: float) -> void:
 	draw_string_outline(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(5 * s), Color(0, 0, 0, 0.9))
 	draw_string(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
 
-## A commander with two ultimates fires them himself (battle3d._ult_pick).
+## The player fires his commander's ultimate himself (battle3d._ult_pick).
 func _has_ult() -> bool:
 	return host.hero != null and host.hero.ult_key != ""
 
@@ -938,7 +938,7 @@ func _draw_ult(s: float) -> void:
 		for i in 3:
 			draw_circle(c, r + (4.0 + i * 4.0 + beat * 4.0) * s, Color(glow.r, glow.g, glow.b, 0.2 * a))
 	draw_circle(c, r, Color(0.08, 0.05, 0.07, 0.9 * a))
-	var path := String(u.get("icon", ""))
+	var path := String(u.get("icon", "res://assets/art/commanders/skill_foe_%s_0.png" % host.hero.id.trim_prefix("foe_")))
 	if path != "" and not ult_art.has(path):
 		ult_art[path] = load(path) if ResourceLoader.exists(path) else null
 	var pic: Texture2D = ult_art.get(path)
@@ -947,6 +947,9 @@ func _draw_ult(s: float) -> void:
 		draw_texture_rect(pic, Rect2(c - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, dim)
 	else:
 		_label("ULT", b, 14)
+	if host.hero in host.ult_queue and host.ult_busy():
+		draw_circle(c, r * 0.86, Color(0, 0, 0, 0.5 * a))
+		_label("NEXT", b, 13)      # team battles: another one runs, his comes by itself
 	draw_arc(c, r, 0, TAU, 56, Color(0.35, 0.28, 0.2, a), 4.0 * s, true)
 	if k > 0.01:
 		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * k, 56, Color(1.0, 0.86, 0.45, a) if ready else Color(0.95, 0.6, 0.2, a), (5.0 + (1.5 * beat if ready else 0.0)) * s, true)
