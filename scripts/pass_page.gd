@@ -8,7 +8,45 @@ extends Control
 ## back | buy | level | all | tab:prizes | tab:missions | list:<name> | week:<0..8>
 ## take:<level>:<0 free, 1 paid> | info:<level>:<0/1>
 
+## clue (an older clue of a masked commander) | reveal (the mask breaks, last week)
+
 signal pick(id: String)
+
+## Season two's pictures move (Yahya sent them as moving pictures too): he breathes, his
+## hair and the tree sway, mist drifts over the yard, the red light on the table swells.
+const LIVE := """
+shader_type canvas_item;
+uniform bool yard = true;
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float n(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 uv = UV;
+	if (yard) {
+		float him = smoothstep(0.49, 0.60, UV.x) * (1.0 - smoothstep(0.90, 0.98, UV.x));
+		uv.y += him * 0.0026 * sin(TIME * 1.5) * smoothstep(0.92, 0.35, UV.y);
+		float knot = exp(-pow(length((UV - vec2(0.795, 0.12)) * vec2(1.7, 1.0)) * 13.0, 2.0));
+		uv.x += knot * 0.0042 * sin(TIME * 1.9 + UV.y * 26.0);
+		float tree = exp(-pow(length((UV - vec2(0.2, 0.17)) * vec2(1.2, 1.6)) * 3.2, 4.0));
+		uv += tree * 0.0016 * vec2(sin(TIME * 1.1 + UV.y * 23.0 + UV.x * 9.0), cos(TIME * 1.4 + UV.x * 27.0));
+		vec4 c = texture(TEXTURE, uv);
+		float m = n(UV * vec2(5.0, 9.0) + vec2(-TIME * 0.11, TIME * 0.02)) * 0.6 + n(UV * vec2(11.0, 21.0) - vec2(TIME * 0.19, 0.0)) * 0.4;
+		float low = smoothstep(0.50, 0.63, UV.y) * (1.0 - smoothstep(0.70, 0.86, UV.y)) * (1.0 - him);
+		c.rgb += vec3(0.42, 0.33, 0.40) * low * smoothstep(0.42, 0.85, m) * 0.5;
+		COLOR = c;
+	} else {
+		vec4 c = texture(TEXTURE, uv);
+		float d = length((UV - vec2(0.36, 0.12)) * vec2(1.0, 0.75));
+		COLOR = vec4(c.rgb * (1.0 + (0.32 + 0.30 * sin(TIME * 0.9)) * vec3(1.3, 0.55, 0.55) * exp(-d * d * 7.0)), 1.0);
+	}
+}
+"""
+var clue := -1             # the clue on show, -1 = this week's
+var _live: ShaderMaterial
+var _petals: Petals
 
 const ART := "res://assets/art/pass/"
 const SIZE := Vector2(2000, 1125)
@@ -94,10 +132,74 @@ func refresh() -> void:
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_body)
 	_stage.move_child(_fx, -1)
-	_bg.texture = load(ART + ("bg_pass_%d.jpg" % int(BattlePass.season().get("id", 1)) if tab == "prizes" else "bg_missions.jpg"))
+	var no := int(BattlePass.season().get("id", 1))
+	_bg.texture = load(BattlePass.pic(ART + "bg_pass_%d.jpg" % no, String(BattlePass.season().get("hero", ""))) if tab == "prizes"
+		else ART + ("bg_missions.jpg" if no == 1 else "bg_missions_%d.jpg" % no))
+	_alive(no == 2 and not Data.fx_lite_on())
+	_north(no == 3 and not Data.fx_lite_on())
 	_bg2.texture = _bg.texture
 	_build()
 	_fit()
+
+## The moving picture of season two (not on phones that save their strength).
+func _alive(on: bool) -> void:
+	if on and _live == null:
+		var sh := Shader.new()
+		sh.code = LIVE
+		_live = ShaderMaterial.new()
+		_live.shader = sh
+		_petals = Petals.new()
+		add_child(_petals)
+		move_child(_petals, _wood.get_index())
+	if _live != null:
+		_live.set_shader_parameter("yard", tab == "prizes")
+		_petals.visible = on
+	_bg.material = _live if on else null
+	_bg2.material = _bg.material
+
+## Season three: snow, and the northern lights of his picture move. Both grow every three weeks.
+const NORTH := """
+shader_type canvas_item;
+uniform float power = 0.6;
+uniform bool open = true;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (open) {
+		float cold = smoothstep(0.02, 0.22, c.g - c.r) * smoothstep(0.46, 0.18, UV.y);
+		vec2 w = vec2(sin(UV.y * 17.0 + TIME * 0.7) * 0.006 + sin(UV.x * 9.0 - TIME * 0.45) * 0.005, sin(UV.x * 13.0 + TIME * 0.6) * 0.007);
+		vec3 m = texture(TEXTURE, UV + w * cold).rgb;
+		float ray = 0.5 + 0.5 * sin(UV.x * 46.0 + sin(UV.x * 11.0 + TIME * 0.5) * 3.0 + TIME * 0.8);
+		float roll = 0.5 + 0.5 * sin(UV.x * 5.0 - TIME * 0.6);
+		c.rgb = mix(c.rgb, m, cold) + mix(vec3(0.12, 0.75, 0.42), vec3(0.42, 0.25, 0.85), roll) * cold * ray * roll * power * 0.55;
+		float sea = smoothstep(0.62, 0.66, UV.y) * smoothstep(0.84, 0.80, UV.y) * smoothstep(0.52, 0.44, UV.x);
+		c.rgb += vec3(0.10, 0.45, 0.38) * sea * power * 0.5 * pow(0.5 + 0.5 * sin(UV.y * 260.0 + sin(UV.x * 40.0 + TIME) * 2.0 + TIME * 1.3), 6.0);
+	}
+	COLOR = c;
+}
+"""
+var _sky: ShaderMaterial
+var _snow: Snow
+
+func _north(on: bool) -> void:
+	if not on:
+		if _snow != null:
+			_snow.visible = false
+		return
+	var third := clampi(BattlePass.weeks_open() - 1, 0, 8) / 3
+	if _sky == null:
+		var sh := Shader.new()
+		sh.code = NORTH
+		_sky = ShaderMaterial.new()
+		_sky.shader = sh
+		_snow = Snow.new()
+		_snow.count = [22, 46, 80][third]
+		add_child(_snow)
+		move_child(_snow, _wood.get_index())
+	_sky.set_shader_parameter("open", tab == "prizes")
+	_sky.set_shader_parameter("power", [0.55, 0.85, 1.2][third])
+	_snow.visible = true
+	_bg.material = _sky
+	_bg2.material = _sky
 
 # ---------------------------------------------------------------- pieces
 
@@ -339,7 +441,7 @@ func _new_scroll(r: Rect2, sideways: bool) -> Control:
 func _prizes(s: Dictionary) -> void:
 	var paid := BattlePass.paid()
 	var left := BattlePass.days_left()
-	_own(_body, "emblem.png", Vector2(56, 176)).scale = Vector2(1.12, 1.12)
+	_own(_body, "emblem.png" if int(s.get("id", 1)) == 1 else "emblem_%d.png" % int(s["id"]), Vector2(56, 176)).scale = Vector2(1.12, 1.12)
 	_text(_body, "BATTLE PASS", Vector2(206, 218), 700, 82, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 12)
 	_text(_body, "SEASON %d  |  %s" % [int(s.get("id", 1)), "LAST DAY" if left == 1 else "%d DAYS LEFT" % left], Vector2(208, 280), 620, 38, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
 	if paid:
@@ -348,6 +450,8 @@ func _prizes(s: Dictionary) -> void:
 		_button("buy", "btn_gold.png", "BUY PASS", Rect2(56, 330, 440, 100), INK, BattlePass.COST)
 		_button("level", "btn_dark.png", "BUY LEVEL", Rect2(510, 330, 420, 100), CREAM, BattlePass.LEVEL_COST)
 	_text(_body, _level_words(), Vector2(70, 468), 900, 36, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 9)
+	if s.has("clues"):
+		_secret(s)
 	# a shade under the row: the cards slide over it
 	var g := Gradient.new()
 	g.set_color(0, Color(0.10, 0.05, 0.03, 0.0))
@@ -374,6 +478,29 @@ func _prizes(s: Dictionary) -> void:
 	var to := _at if _at >= 0 else int(maxf(0.0, (BattlePass.level() - 5) * STEP))
 	_set_scroll.call_deferred(to)
 
+## Who is behind the mask? One clue a week; a press shows the earlier ones. In the last
+## week the mask can be seen breaking again.
+func _secret(s: Dictionary) -> void:
+	var clues: Array = s["clues"]
+	var open := BattlePass.weeks_open()
+	var i := clampi(clue, 0, open - 1) if clue >= 0 else open - 1
+	var known := not BattlePass.real(String(s["hero"])).is_empty()
+	var r := Rect2(56, 516, 800, 146)
+	var oath := BattlePass.secret(String(s["hero"])) == "hair"
+	_flat(_body, r, Color(0.03, 0.05, 0.09, 0.86) if oath else Color(0.07, 0.03, 0.05, 0.84), Color("#4aa6d8") if oath else Color("#a8242f"), 14, 3)
+	_text(_body, ("THE OATH IS KEPT" if known else "THE OATH") if oath else ("THE MASK IS BROKEN" if known else "WHO IS BEHIND THE MASK?"), Vector2(82, 545), 480, 28, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 6)
+	_text(_body, "CLUE %d OF %d" % [i + 1, clues.size()], Vector2(832, 545), 260, 24, DIM, "head", HORIZONTAL_ALIGNMENT_RIGHT, 5)
+	var l := _text(_body, "\u201c%s\u201d" % String(clues[i]), Vector2(82, 588), 750, 33, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT, 6)
+	l.position.y = 566
+	# a dot for every week, dark ones still to come
+	for w in clues.size():
+		_flat(_body, Rect2(84 + w * 30, 630, 18, 18), (Color("#5fd0ff") if w == i else (Color("#2b6288") if w < open else Color("#17202c"))) if oath else (Color("#e0334a") if w == i else (Color("#7d2430") if w < open else Color("#2a171b"))),
+			(Color("#e4f6ff") if w == i else Color("#2f4a60")) if oath else (Color("#e8b9a0") if w == i else Color("#5a2a30")), 9, 2)
+	if open > 1:
+		_hit(_body, "clue", r)
+	if known:
+		_button("reveal", "btn_gold.png" if oath else "btn_red.png", "THE CROWNING" if oath else "SEE IT BREAK", Rect2(880, 540, 330, 92), CREAM)
+
 func _set_scroll(to: int) -> void:
 	await get_tree().process_frame
 	if is_instance_valid(_scroll) and tab == "prizes":
@@ -393,7 +520,7 @@ func _card(on: Control, lv: int, at: Vector2, s: Dictionary, paid: bool) -> void
 	on.add_child(c)
 	if p.has("hero"):
 		# his own card, taller than the rest, the helmet over its edge
-		_pic(c, ART + "card_hero_%d.png" % int(s["id"]), Rect2(-14, -65, 178, 262), false)
+		_pic(c, BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), Rect2(-14, -65, 178, 262), false)
 		_hit(c, "%s:%d:1" % ["take" if BattlePass.can_take(lv, true) else "info", lv], Rect2(Vector2.ZERO, CARD))
 		if BattlePass.taken(lv, true):
 			_pic(c, ART + "check.png", Rect2(100, -8, 56, 54))
@@ -451,9 +578,11 @@ func _things(p: Dictionary, s: Dictionary) -> Array:
 	var out := []
 	if p.has("effect"):
 		out.append([ART + "p_sword.png", ""])
+	if p.has("look"):
+		out.append([ART + "p_look_%s.png" % String(p["look"]), ""])
 	if p.has("stickers"):
 		var h := "res://assets/art/tavern/head_%s.png" % String(s["stickers"])
-		out.append([h if ResourceLoader.exists(h) else ART + "card_hero_%d.png" % int(s["id"]), "x6"])
+		out.append([h if ResourceLoader.exists(h) else BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), "x6"])
 	if p.has("frame"):
 		out.append([ART + "p_frame.png", ""])
 	for one in ["items", "keys", "gems", "gold"]:
@@ -523,9 +652,11 @@ func _missions() -> void:
 				_nine(_body, "week.png", Rect2(x, 158, 360, 72), 60, 60)
 				_text(_body, l[1], Vector2(x + 180, 193), 270, 34, CREAM, "head", HORIZONTAL_ALIGNMENT_CENTER, 7)
 	_text(_body, _level_words(), Vector2(690, 100), 310, 32, CREAM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
-	var full := Rect2(236, 241, 1444, 770)
+	# season two's table has a scroll and a sword on its right: the missions leave them free
+	var wide := 1414.0 if int(BattlePass.season().get("id", 1)) == 1 else 960.0
+	var full := Rect2(236, 241, wide + 30, 770)
 	if rows.is_empty():
-		_nine(_body, "plate.png", Rect2(250, 247, 1414, 136), 40, 190)
+		_nine(_body, "plate.png", Rect2(250, 247, wide, 136), 40, 190)
 		_text(_body, "NO FINISHED MISSIONS YET", Vector2(290, 315), 1000, 38, DIM, "head", HORIZONTAL_ALIGNMENT_LEFT, 8)
 		return
 	var c := _new_scroll(full, false)
@@ -541,13 +672,13 @@ func _missions() -> void:
 			near = i
 	for i in rows.size():
 		var m: Dictionary = rows[i]
-		var r := Rect2(14, 8 + i * 150.0, 1414, 138)
+		var r := Rect2(14, 8 + i * 150.0, wide, 138)
 		_mission(c, m, r, i == near)
 		var key := "%s/%d/%s" % [list, now, m["t"]]
 		if list != "finished" and list != "today" and int(m["have"]) >= int(m["need"]) and not seen.has(key):
 			seen.append(key)
 			fresh.append(full.position + Vector2(r.end.x - 74, r.get_center().y))
-	c.custom_minimum_size = Vector2(1440, rows.size() * 150.0 + 14)
+	c.custom_minimum_size = Vector2(wide + 26, rows.size() * 150.0 + 14)
 	if not fresh.is_empty():   # finished since the last visit: his green ring, once
 		BattlePass._st()["seen"] = seen
 		Sfx.play("rank_up")

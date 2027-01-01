@@ -63,6 +63,7 @@ const POTION := 6
 const MOVE2 := 7     # the second equipped move (the first sits on SKILL)
 const JUMP := 8      # only for a character with a jump move
 const DASH := 9      # only with the Vanish talent learnt
+const ULT := 10      # a commander with two ultimates
 var emote_open := false   # online: the row of short lines is showing
 
 var say_id := -99         # the finger holding the sticker button
@@ -147,6 +148,8 @@ func _btn(i: int) -> Rect2:
 			return Rect2(size.x - 376 * s, size.y - 92 * s, 66 * s, 66 * s)
 		DASH:
 			return Rect2(size.x - 352 * s, size.y - 330 * s, 76 * s, 76 * s)
+		ULT:
+			return Rect2(size.x - 100 * s, size.y - 414 * s, 90 * s, 90 * s)
 		AGAIN:
 			if art.has("again"):
 				return Rect2(size.x * 0.5 - 110 * s, size.y * 0.56, 96 * s, 96 * s)
@@ -225,6 +228,9 @@ func _down(id: int, p: Vector2) -> void:
 			else:
 				host.act("strike" if b == ATTACK else "heavy")
 			return
+	if _has_ult() and _round(ULT, p):
+		host.press_ult()
+		return
 	for mi in 2:
 		if not host.move(mi).is_empty() and _round(SKILL if mi == 0 else MOVE2, p):
 			host.act("m%d" % mi)
@@ -384,7 +390,7 @@ func _draw() -> void:
 	if not host.run_lock and host.stick_id == -99:
 		knob = Vector2.ZERO
 	_draw_run(c, r, s)
-	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
+	var btns := [[ATTACK, ("THROW" if Disc3D.throws(host.hero) else "SHOOT") if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
 	for mi in 2:
 		if not host.move(mi).is_empty():
 			btns.append([SKILL if mi == 0 else MOVE2, "SKILL", 13, false])
@@ -414,7 +420,8 @@ func _draw() -> void:
 		var is_move: bool = it[0] == SKILL or it[0] == MOVE2
 		var mv: Dictionary = host.move(0 if it[0] == SKILL else 1) if is_move else {}
 		var cost: float = float(mv.get("cost", Fighter3D.SKILL_COST))
-		var ready: bool = not is_move or host.hero.energy >= cost
+		# (a thrower's skill also waits for his second disc)
+		var ready: bool = not is_move or (host.hero.energy >= cost and (host.hero.lone <= 0.0 or not mv.is_empty()))
 		if is_move and mv.get("icon") is Texture2D:
 			# the move's own picture in a round frame; a blue rim grows until it can be used
 			var mc := b.get_center()
@@ -454,8 +461,14 @@ func _draw() -> void:
 		else:
 			_label("JUMP", jb, 12)
 		draw_arc(jc, jr, 0, TAU, 48, Color(0.91, 0.78, 0.47, ja), 3.0 * s, true)
+		if host.hero.can_roll():
+			# now: the quick way up
+			draw_circle(jc, jr, Color(1.0, 0.85, 0.35, 0.28))
+			draw_arc(jc, jr + 5.0 * s, 0, TAU, 48, Color(1.0, 0.92, 0.55), 6.0 * s, true)
 	if host.can_dash() and host.over == "":
 		_draw_dash(s)
+	if _has_ult() and host.over == "":
+		_draw_ult(s)
 	# the potion (map battles): the flask, how many are left, and its wait
 	if host.linked and host.over == "":
 		var pb := _btn(POTION)
@@ -905,3 +918,36 @@ func _draw_dash(s: float) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string_outline(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(5 * s), Color(0, 0, 0, 0.9))
 	draw_string(font, c + Vector2(-w * 0.5, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff3d0"))
+
+## A commander with two ultimates fires them himself (battle3d._ult_pick).
+func _has_ult() -> bool:
+	return host.hero != null and host.hero.ult_key != ""
+
+## The button shows the one that comes next: grey while the rage fills its rim, alight when full.
+func _draw_ult(s: float) -> void:
+	var b := _btn(ULT)
+	var c := b.get_center()
+	var r := b.size.x * 0.5
+	var a := 0.3 if aim_id != -99 else 1.0
+	var u: Dictionary = host.ult_for(host.hero)
+	var k: float = clampf(host.hero.rage / Fighter3D.MAX_RAGE, 0.0, 1.0)
+	var ready := k >= 1.0
+	var glow: Color = u.get("glow", Color("#ffb43c"))
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+	if ready:
+		for i in 3:
+			draw_circle(c, r + (4.0 + i * 4.0 + beat * 4.0) * s, Color(glow.r, glow.g, glow.b, 0.2 * a))
+	draw_circle(c, r, Color(0.08, 0.05, 0.07, 0.9 * a))
+	var path := String(u.get("icon", ""))
+	if path != "" and not ult_art.has(path):
+		ult_art[path] = load(path) if ResourceLoader.exists(path) else null
+	var pic: Texture2D = ult_art.get(path)
+	if pic != null:
+		var dim := Color(1, 1, 1, a) if ready else Color(0.5, 0.48, 0.52, 0.9 * a)
+		draw_texture_rect(pic, Rect2(c - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, dim)
+	else:
+		_label("ULT", b, 14)
+	draw_arc(c, r, 0, TAU, 56, Color(0.35, 0.28, 0.2, a), 4.0 * s, true)
+	if k > 0.01:
+		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * k, 56, Color(1.0, 0.86, 0.45, a) if ready else Color(0.95, 0.6, 0.2, a), (5.0 + (1.5 * beat if ready else 0.0)) * s, true)
+var ult_art := {}

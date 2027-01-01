@@ -140,7 +140,7 @@ static func cmdr_name(id: String) -> String:
 	if id.begins_with("cls:"):
 		var k := id.substr(4)
 		return String(Data.CL[k]["n"]) if Data.CL.has(k) else k.capitalize()
-	return String(RigTweaks.T.get(id, {}).get("_game", {}).get("n", Data.cmdr_name(id)))
+	return Data.cmdr_name(id)
 
 static func cmdr_cls(id: String) -> String:
 	if id.begins_with("cls:"):
@@ -293,7 +293,7 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	for suf in ["", "_pr", "_rb"]:  # Rig Editor names: c_<name>.png (some carry _pr / _rb)
 		var cand := "res://assets/portraits/custom/c_%s%s.png" % [art.trim_prefix("foe_"), suf]
 		if ResourceLoader.exists(cand):
-			pp = cand
+			pp = BattlePass.pic(cand, id)
 			break
 	if profile and pp != "":
 		var pr0 := TextureRect.new()
@@ -525,8 +525,19 @@ func _fill_right() -> void:
 	var cls := cmdr_cls(id)
 	var sub := _lbl(String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "", 14, DIM, false)
 	right.add_child(sub)
-	var nm := _lbl(cmdr_name(id), 28, GOLD)
+	var nm := _lbl(cmdr_name(id), 28 if cmdr_name(id).length() < 18 else 22, GOLD)
 	right.add_child(nm)
+	# a commander with a secret: once it is out, his owner chooses between his two looks
+	if owned and not BattlePass.real(id).is_empty():
+		var on := BattlePass.masked(id)
+		var mb := _btn(("Take the mask off" if on else "Wear the mask") if BattlePass.secret(id) == "mask" else ("Wear the crown" if on else "Let the hair grow"), func():
+			BattlePass.wear_old(id, not on)
+			Data.save_game()
+			Sfx.play("plate_click")
+			refresh(), "alt")
+		mb.custom_minimum_size = Vector2(150, 30)
+		mb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		right.add_child(mb)
 	# stars + star up (or unlock)
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 6)

@@ -81,6 +81,8 @@ func gem_pack(pid: String) -> Dictionary:
 func pack_price(pid: String) -> String:
 	var gp := gem_pack(pid)
 	if gp.is_empty():
+		gp = Offers.find(pid)
+	if gp.is_empty():
 		return ""
 	if provider != null:
 		var pr := String(provider.price(pid))
@@ -152,6 +154,24 @@ func buy(id: String, cb: Callable) -> void:
 	Analytics.event("store_purchase", {"item": id, "gems": c})
 	cb.call(true)
 
+## Extra gems the first time a player buys a gem pack (Yahya, Jan 1): as many as the pack
+## holds, once for each pack, in the game or on the web shop, whichever comes first.
+func first_bonus(pid: String) -> int:
+	var gp := gem_pack(pid)
+	if gp.is_empty() or Data.S == null or pid in Data.S.get("gem_first", []):
+		return 0
+	return int(gp["gems"])
+
+## These packs were bought: returns the first-time gems they earn and uses them up.
+func first_taken(pids: Array) -> int:
+	var n := 0
+	for p in pids:
+		var x := first_bonus(String(p))
+		if x > 0:
+			n += x
+			Data.S["gem_first"] = Data.S.get("gem_first", []) + [String(p)]
+	return n
+
 ## Buy a gem pack with real money, then cb(ok). Test mode (no billing yet): debug
 ## builds get the gems for free, release builds never do.
 func buy_gems(pid: String, cb: Callable) -> void:
@@ -176,7 +196,37 @@ func buy_gems(pid: String, cb: Callable) -> void:
 	_got_gems(pid, int(gp["gems"]), true)
 	cb.call(true)
 
+## Buy a daily chest or a supply (Offers) with real money, then cb(words of the gift, "" = no).
+## Test mode is the same as for gem packs. The provider must consume these products too.
+func buy_offer(pid: String, cb: Callable) -> void:
+	if busy or not Offers.can_buy(pid):
+		cb.call("")
+		return
+	busy = true
+	if provider != null:
+		provider.buy(pid, func(ok: bool):
+			busy = false
+			cb.call(_got_offer(pid, false) if ok else ""))
+		return
+	if not OS.is_debug_build():
+		busy = false
+		cb.call("")
+		return
+	await get_tree().create_timer(0.4).timeout
+	busy = false
+	cb.call(_got_offer(pid, true))
+
+func _got_offer(pid: String, test: bool) -> String:
+	var txt := Offers.grant(pid)
+	changed.emit()
+	var ev := {"pack": pid}
+	if test:
+		ev["test"] = 1
+	Analytics.event("offer_purchase", ev)
+	return txt
+
 func _got_gems(pid: String, n: int, test: bool) -> void:
+	n += first_taken([pid])
 	add_gems(n)
 	Data.save_game()
 	changed.emit()
