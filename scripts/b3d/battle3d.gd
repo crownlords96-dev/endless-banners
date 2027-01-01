@@ -1239,6 +1239,38 @@ func demo_horse() -> void:
 			t += dt
 			await get_tree().process_frame
 
+## Dev: the horse walks a circle and shows each of its walking habits in turn.
+func demo_head() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_off = true
+	await get_tree().create_timer(3.2).timeout
+	hero.holder.position = Vector3(0, 0, 13.0)
+	foe.holder.position = Vector3(-3.0, 0, 0.0)
+	var h = foe.holder.get_meta("horse")
+	var ang := 0.0
+	for n: String in h.ACTS:
+		print("B3D HEAD ", n, " frame ", Engine.get_frames_drawn())
+		h.next_act = 99.0
+		var t := 0.0
+		var done := false
+		while t < 2.7:
+			var dt := get_process_delta_time()
+			hero.holder.position = Vector3(0, 0, 13.0)
+			ang += dt * 0.5
+			var dir := Vector3(sin(ang), 0, cos(ang))
+			foe.walk(dir, dt, 1.9, true, false, dir)
+			if t > 0.3 and not done:
+				done = true
+				h.do_act(n)
+			var at := foe.holder.position
+			dev_cam = at + dir * 4.2 + dir.cross(Vector3.UP) * 2.6 + Vector3(0, 2.1, 0)
+			dev_look = at + Vector3(0, 1.6, 0)
+			t += dt
+			await get_tree().process_frame
+	print("B3D HEAD END frame ", Engine.get_frames_drawn())
+
 ## Dev: the Keeper's charge, his horse's stomp, and its flinch, one after the other.
 func demo_keeper() -> void:
 	hero.max_hp = 9999.0

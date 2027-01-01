@@ -35,6 +35,8 @@ func _ready() -> void:
 			bt.demo_boss.call_deferred()
 		elif "arenaview" in args:
 			bt.demo_arena.call_deferred()
+		elif "headtest" in args:
+			bt.demo_head.call_deferred()
 		elif "keepertest" in args:
 			bt.demo_keeper.call_deferred()
 		elif "horsetest" in args:

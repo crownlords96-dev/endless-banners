@@ -193,6 +193,17 @@ class Horse extends Node:
 	var was_cheer := false
 	var toss := 0.0
 	var next_toss := 3.0
+	## What its head (and for "prance" its forelegs) does on the move, one at a time, drawn
+	## at random: shake = shakes its head, low = drops it and swings it over the ground,
+	## high = throws it up and looks aside, bob = deep nods with the steps, roll = tilts it,
+	## prance = neck arched, knees lifted high.
+	const ACTS := ["shake", "low", "high", "bob", "roll", "prance"]
+	const ACT_SEC := {"shake": 0.9, "low": 1.8, "high": 1.5, "bob": 2.0, "roll": 1.2, "prance": 2.2}
+	var act := ""
+	var act_t := 0.0
+	var act_all := 1.0
+	var act_dir := 1.0
+	var next_act := 1.2
 	var stomp := false             # this rearing ends in a stomp
 	var was_lift := 0.0
 	var flinch_t := 0.0
@@ -249,6 +260,15 @@ class Horse extends Node:
 			flinch_t = 0.5
 			toss = 1.0
 			Ghost3D.sound("keeper_snort")
+
+	## Start one of ACTS now.
+	func do_act(n: String) -> void:
+		act = n
+		act_all = float(ACT_SEC.get(n, 1.5)) * randf_range(0.85, 1.2)
+		act_t = act_all
+		act_dir = 1.0 if randf() < 0.5 else -1.0
+		if n == "shake":
+			Ghost3D.sound("keeper_snort", -4.0)
 
 	## Where a hoof is now, in the world.
 	func hoof(leg: String) -> Vector3:
@@ -308,9 +328,24 @@ class Horse extends Node:
 				stomp = false
 				stomped.emit(at)
 		was_lift = lift
+		# on the move its head is never still for long: every few seconds another habit
+		var e := 0.0
+		if act_t > 0.0:
+			act_t -= dt
+			var ax := 1.0 - clampf(act_t / act_all, 0.0, 1.0)
+			e = smoothstep(0.0, 0.25, ax) * (1.0 - smoothstep(0.7, 1.0, ax)) * (1.0 - lift)
+		elif gait > 0.12 and lift < 0.01 and rear_t <= 0.0:
+			next_act -= dt
+			if next_act <= 0.0:
+				next_act = randf_range(1.0, 3.2)
+				var pick: String = ACTS.pick_random()
+				if pick == act:
+					pick = ACTS.pick_random()
+				do_act(pick)
+		var pr := e if act == "prance" else 0.0
 		var world := holder.get_parent() as Node3D
 		var ang := -REAR_UP * lift
-		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * 0.05 * gait
+		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * (0.05 * gait + 0.05 * pr)
 		# the whole horse, and the rider on it, swing up round the hind hooves
 		var pivot := Vector3(0.0, 0.0, HIND)
 		var rot := Basis(Vector3.RIGHT, ang)
@@ -341,6 +376,10 @@ class Horse extends Node:
 			var stride := 0.5 * gait * (0.6 if back else 1.0)
 			var upper := -sin(a) * stride - paw
 			var bend := maxf(0.0, cos(a) * (-1.0 if back else 1.0)) * 0.85 * gait + paw * 1.6
+			if not hind:
+				# prancing: short steps, the knees thrown up high
+				upper -= maxf(0.0, cos(a)) * 0.3 * pr
+				bend += maxf(0.0, cos(a)) * 1.0 * pr
 			if hind:
 				# reared: the hind legs stay under it, straight down to the ground
 				upper = lerpf(upper, -ang, lift)
@@ -361,7 +400,26 @@ class Horse extends Node:
 		toss = maxf(0.0, toss - dt * 1.6)
 		var nod := sin(t * 0.8) * 0.05 + sin(ph * 2.0) * 0.1 * gait - (0.16 if back else 0.0) * gait
 		nod += -0.3 * lift - sin(toss * PI * 2.0) * 0.22 * toss
-		_turn("Neck", Quaternion(side["Neck"], nod) * Quaternion(up["Neck"], turn * 0.45 + sin(t * 0.5) * 0.06))
+		var look := turn * 0.45 + sin(t * 0.5) * 0.06
+		var tilt := 0.0
+		match act if e > 0.0 else "":
+			"shake":
+				look += sin(t * 15.0) * 0.34 * e
+				tilt = sin(t * 15.0 + 1.0) * 0.14 * e
+			"low":
+				nod += 0.42 * e
+				look += sin(t * 2.4) * 0.26 * e
+			"high":
+				nod -= 0.34 * e
+				look += 0.5 * act_dir * e
+			"bob":
+				nod += sin(ph * 2.0) * (0.14 + 0.2 * gait) * e
+			"roll":
+				tilt = 0.38 * act_dir * e
+				nod += 0.1 * e
+			"prance":
+				nod += (0.22 + sin(ph * 2.0) * 0.08) * e
+		_turn("Neck", Quaternion(side["Neck"], nod) * Quaternion(up["Neck"], look) * Quaternion(fwd["Neck"], tilt))
 		# its breath: cold smoke the colour of its eyes, from the nostrils, more of it reared
 		breath -= dt * (3.0 if lift > 0.2 else 1.0)
 		if breath <= 0.0 and world != null:
@@ -371,7 +429,9 @@ class Horse extends Node:
 				Ghost3D.puff(self, world, ns[0] + ns[1] * (0.05 + 0.12 * float(i)), Color(0.72, 0.9, 1.0, 0.42), 0.16 + 0.07 * float(i), 0.35, ns[1] * 0.9)
 		# the tail: swings from side to side, streams out behind at a trot, whips when it rears
 		var sway := sin(t * 1.7) * 0.22 + sin(t * 4.3) * 0.08 + sin(ph) * 0.25 * gait + sin(t * 13.0) * 0.3 * lift
-		var out := -0.45 * gait * (0.3 if back else 1.0) - 0.25 * lift + sin(t * 2.6) * 0.05
+		if act == "shake":
+			sway += sin(t * 15.0) * 0.3 * e
+		var out := -0.45 * gait * (0.3 if back else 1.0) - 0.25 * lift + sin(t * 2.6) * 0.05 - 0.35 * pr
 		_turn("Tail", Quaternion(fwd["Tail"], sway) * Quaternion(side["Tail"], out))
 
 ## Two small solid eyes on his head bone, both the one colour.
