@@ -114,7 +114,7 @@ const ULTS := {
 	"harald": {"also": ["harald_second"], "icon": "res://assets/art/commanders/skill_foe_harald_0.png", "n": "Chains of the Fjord", "sign": "fjord", "voice": "ult",
 		"model": "res://assets/3d/fx/harald_ult_longship.glb", "cut": 0.9, "fury": 1.25, "mult": 3.5, "down": 1.7, "glow": Color(0.5, 0.85, 1.0), "t": 1.0, "hit": 1.0},
 	# his second: an axe made of the northern lights wheels through the ring ("cut"), climbs, and falls
-	"harald_second": {"icon": "res://assets/art/commanders/pas_foe_harald_2.png", "n": "Axe of the Northern Lights", "sign": "aurora", "voice": "ult",
+	"harald_second": {"icon": "res://assets/art/commanders/ult_harald_second.png", "n": "Axe of the Northern Lights", "sign": "aurora", "voice": "ult",
 		"cut": 1.2, "mult": 4.2, "down": 1.7, "glow": Color(0.3, 1.0, 0.62), "t": 1.0, "hit": 1.1},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
