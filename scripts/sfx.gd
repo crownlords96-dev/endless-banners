@@ -124,6 +124,11 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"storm_shot", "storm_wind", "storm_one", "storm_fall", "storm_land",
 	# Jan 1: the horsemen of Cao Cao (tools/cavalry_sounds.py)
 	"cavalry_come", "cavalry_charge", "cavalry_trample",
+	# Jan 1: the great hammer of Zaid (tools/hammer_sounds.py)
+	"hammer_form", "hammer_lift", "hammer_swing", "hammer_slam", "hammer_crumble",
+	# Jan 2: what the old commanders build and send (tools/muster_sounds.py)
+	"muster_build", "muster_whole", "muster_go", "muster_hit", "muster_apart",
+	"phalanx_march", "phalanx_lower", "phalanx_run", "phalanx_raise",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on

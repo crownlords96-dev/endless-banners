@@ -248,7 +248,6 @@ button.burger { display: none; background: #21160e; border: 1px solid var(--edge
 .civ img { display: block; width: 100%; height: auto; aspect-ratio: 3/4.6; object-fit: cover; transition: transform .3s; }
 .civ b { position: absolute; inset: auto 0 0; padding: 34px 6px 10px; font: 700 20px/1.2 "Cinzel", Georgia, serif; color: var(--gold); background: linear-gradient(transparent, #120b08e6 62%); text-shadow: 0 2px 4px #000; }
 .civ:hover, .civ:focus-visible { border-color: var(--gold); }
-.civ:hover img { transform: scale(1.05); }
 dialog.civ-win { width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--cream); background: linear-gradient(180deg, var(--wood2), var(--night)); border: 2px solid var(--gold); border-radius: 20px; box-shadow: 0 30px 80px #000; }
 dialog.civ-win::backdrop { background: rgba(10, 6, 3, .78); }
 .civ-win .x { position: sticky; top: 10px; z-index: 3; display: block; margin: 10px 10px -54px; margin-inline-start: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--edge); background: #120b08d9; color: #fff; font: 700 26px/1 sans-serif; cursor: pointer; }
@@ -318,10 +317,6 @@ html[dir="rtl"] .civ b, html[dir="rtl"] .cmd h3, html[dir="rtl"] .deal h2 { font
   .mo .feat, .mo .pack { transition: transform .22s, border-color .22s, box-shadow .22s; }
   .mo .feat:hover, .mo .pack:hover { transform: translateY(-6px); border-color: #f2c866; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
   .mo .feat { overflow: hidden; } .mo .feat img { transition: transform .4s; } .mo .feat:hover img { transform: scale(1.06); }
-  .mo .civ { transition: transform .18s ease-out, border-color .2s; }
-  .mo .civ:hover { transform: perspective(700px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)) scale(1.03); z-index: 2; }
-  .mo .civ::after { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .2s; pointer-events: none; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,240,200,.34), transparent 55%); }
-  .mo .civ:hover::after { opacity: 1; }
 }
 @keyframes sweep1 { from { transform: translateX(-160%) skewX(-18deg); } to { transform: translateX(460%) skewX(-18deg); } }
 /* A civilization's window opens, then its commanders come in one after another. */
@@ -402,3 +397,106 @@ html[dir="rtl"] :is(.ev, .nextev, .gift, .season, .who-top) :is(h1, h2) { font-f
 .mo .ev > img { transition: filter .3s; } .mo .ev:hover > img { filter: brightness(1.12); }
 .mo .men img { transition: transform .35s; } .mo .men a:hover img { transform: scale(1.06); }
 .mo .who-top > * { animation: settle .6s cubic-bezier(.2,.8,.3,1) both; } .mo .who-top > div { animation-delay: .12s; }
+
+/* Civilization cards in two layers: the land behind, the warrior before it (extras.js). */
+.civ .atropos-scale, .civ .atropos-rotate, .civ .atropos-inner { display: block; position: relative; width: 100%; height: 100%; }
+.civ .atropos-inner { overflow: hidden; border-radius: 14px; }
+.civ .man { position: absolute; inset: 0; height: 100%; }
+.civs.deep .civ { overflow: visible; border: 0; background: none; perspective: 1200px; }
+.civs.deep .civ .atropos-inner { border: 2px solid var(--edge); transform: none; }
+.civs.deep .civ:is(:hover, :focus-visible) .atropos-inner { border-color: var(--gold); }
+.civs.deep .civ img, .civs.slid .civ img { transition: none; }
+.civs.deep .civ .back, .civs.deep .civ .man { scale: 1.08; }
+.civs.deep .civ.atropos-active { z-index: 2; }
+.civs.deep .atropos-highlight { background-image: radial-gradient(circle at 50%, rgba(255,240,200,.15), transparent 45%); }
+.civs.slid .back { transform: scale(1.14) translateX(calc(var(--d, 0) * -4%)); }
+.civs.slid .man { transform: scale(1.06) translateX(calc(var(--d, 0) * 5%)); }
+
+/* The journey through the civilizations: one screen stays, the lands change while the page scrolls. */
+.journey { display: none; }
+.mo .journey { display: block; position: relative; height: calc(100vh + (var(--n) - 1) * 46vh); height: calc(100svh + (var(--n) - 1) * 46svh); margin: 0 calc(50% - 50vw) 44px; }
+.journey .view { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--night); border-block: 2px solid var(--edge); }
+.journey .land { position: absolute; inset: 0; visibility: hidden; overflow: hidden; }
+.journey .land:first-child { visibility: visible; }
+.journey .city { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+.journey .land::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(18,11,8,.86), rgba(18,11,8,.5) 42%, transparent 70%), linear-gradient(transparent 70%, rgba(18,11,8,.7)); }
+html[dir="rtl"] .journey .land::before { background: linear-gradient(270deg, rgba(18,11,8,.86), rgba(18,11,8,.5) 42%, transparent 70%), linear-gradient(transparent 70%, rgba(18,11,8,.7)); }
+.journey .land > .man { position: absolute; z-index: 2; bottom: -3%; inset-inline-end: 9%; height: 94%; width: auto; filter: drop-shadow(0 18px 22px rgba(0,0,0,.55)); will-change: transform; }
+.journey .say { position: absolute; z-index: 3; inset-block: 0; inset-inline-start: max(6vw, calc(50vw - 540px)); width: min(440px, 44vw); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.journey h3 { margin: 0 0 8px; font: 700 clamp(38px, 5.4vw, 72px)/1.1 "Cinzel", Georgia, serif; color: var(--gold); text-shadow: 0 3px 10px #000; }
+html[dir="rtl"] .journey h3 { font-family: "Noto Kufi Arabic", Tahoma, sans-serif; line-height: 1.35; }
+.journey .say p { margin: 0; font-size: 20px; text-shadow: 0 2px 6px #000; }
+.journey .say .btn { width: auto; padding: 12px 24px; }
+.journey .dots { position: absolute; z-index: 4; inset-inline-end: 20px; top: 50%; transform: translateY(-50%); display: grid; gap: 10px; }
+.journey .dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(246,227,180,.35); transition: background .2s, scale .2s; }
+.journey .dots i.on { background: var(--gold); scale: 1.5; }
+.journey .skip { position: absolute; z-index: 4; top: 14px; inset-inline-end: 16px; padding: 9px 18px; border-radius: 999px; background: #120b08c7; border: 1px solid var(--edge); color: var(--cream); font-weight: 700; text-decoration: none; }
+@media (max-width: 640px) {
+  .journey .land::before, html[dir="rtl"] .journey .land::before { background: linear-gradient(transparent 44%, rgba(18,11,8,.94) 78%); }
+  .journey .land > .man { inset-inline: 0; margin-inline: auto; bottom: 21%; height: 74%; }
+  .journey .say { inset: auto 22px 26px; width: auto; align-items: center; text-align: center; min-height: 190px; justify-content: flex-start; }
+  .journey .say p { font-size: 17px; }
+  .journey .dots { inset-inline-end: 12px; top: 42%; }
+}
+
+/* A commander in 3D. */
+.turn3d h2 { text-align: center; }
+.stage3d { position: relative; height: min(620px, 76vh); max-width: 860px; margin: 10px auto 0; overflow: hidden; border: 2px solid var(--edge); border-radius: 18px; isolation: isolate; background: var(--wood); }
+.stage3d::before { content: ""; position: absolute; inset: -12px; z-index: -1; background: linear-gradient(rgba(18,11,8,.3), rgba(18,11,8,.72)), var(--land) center/cover; filter: blur(4px); }
+.stage3d > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 901px) { .stage3d > img { object-fit: contain; } }
+@media (max-width: 640px) { .stage3d { height: min(440px, 70vh); } }
+.stage3d model-viewer { position: absolute; inset: 0; width: 100%; height: 100%; background: none; --poster-color: transparent; --progress-bar-height: 0; opacity: 0; transition: opacity .4s; }
+.live3d .stage3d model-viewer { opacity: 1; } .live3d .stage3d > img, .live3d .go3d, .wait3d .go3d { display: none; }
+.go3d { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: auto; margin: 0; padding: 12px 28px; white-space: nowrap; }
+.go3d small { display: block; font: 500 13px/1.4 "Alegreya Sans", Tahoma, sans-serif; letter-spacing: 0; }
+.bar3d, .bad3d, .hint3d, .moves3d { display: none; }
+.wait3d .bar3d { display: block; position: absolute; bottom: 44px; left: 20%; right: 20%; height: 12px; border: 1px solid var(--gold); border-radius: 999px; background: #120b08c7; overflow: hidden; }
+.bar3d i { display: block; width: 4%; height: 100%; background: linear-gradient(90deg, #b9822e, #f2cf7a); transition: width .2s; }
+.bad .bad3d { display: block; position: absolute; top: 12px; left: 16px; right: 16px; margin: 0; padding: 8px; text-align: center; background: #120b08e0; border-radius: 10px; }
+.live3d .hint3d { display: block; position: absolute; top: 10px; left: 0; right: 0; margin: 0; text-align: center; font-size: 15px; text-shadow: 0 1px 4px #000; pointer-events: none; }
+.live3d .moves3d { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.moves3d button { padding: 10px 18px; border-radius: 999px; border: 2px solid #5a4630; background: #21160e; color: var(--cream); font: inherit; font-weight: 700; cursor: pointer; }
+.moves3d button[aria-pressed="true"] { border-color: var(--gold); background: #4a3219; color: #fff; }
+
+/* Home: the way to the quiz and the comparison. */
+.twins { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.twin { display: block; overflow: hidden; text-align: center; text-decoration: none; color: var(--cream); border: 2px solid var(--edge); border-radius: 18px; background: linear-gradient(180deg, #4a3219, var(--wood)); padding-bottom: 16px; transition: border-color .2s, transform .2s; }
+.twin:hover { border-color: var(--gold); } .mo .twin:hover { transform: translateY(-4px); }
+.twin h2 { margin: 8px 12px 0; font-size: 22px; } .twin p { margin: 0 12px; color: var(--dim); }
+.twin span[class^="men"] { position: relative; display: flex; justify-content: center; height: 220px; background: radial-gradient(circle at 50% 60%, rgba(242,207,122,.28), transparent 65%); }
+.twin img { height: 100%; width: auto; margin-inline: -34px; } .twin .men2 img:last-child { transform: scaleX(-1); }
+.twin .men2 { direction: ltr; } .twin .men2 b { align-self: center; z-index: 1; font: 700 30px/1 "Cinzel", Georgia, serif; color: var(--gold); text-shadow: 0 2px 6px #000; }
+@media (max-width: 640px) { .twins { grid-template-columns: 1fr; } .twin span[class^="men"] { height: 180px; } .twin .men3 img { margin-inline: -32px; } }
+
+/* Which commander are you? */
+.steps { display: flex; gap: 8px; margin: 0 0 18px; } .steps i { flex: 1; height: 6px; border-radius: 6px; background: #5a4630; } .steps i.on { background: #b9822e; } .steps i.done { background: var(--gold); }
+.quiz fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .quiz fieldset[hidden] { display: none; }
+.mo .quiz fieldset { animation: settle .3s ease-out; }
+.quiz legend { padding: 0; margin: 0 0 14px; font-size: 22px; font-weight: 700; line-height: 1.4; }
+.quiz fieldset button { display: block; width: 100%; margin: 0 0 10px; padding: 15px 18px; text-align: start; font: inherit; font-weight: 700; color: var(--cream); background: #21160e; border: 2px solid #5a4630; border-radius: 14px; cursor: pointer; }
+.quiz fieldset button:hover { border-color: var(--gold); background: #4a3219; }
+.result { text-align: center; } .result small { font-size: 18px; color: var(--dim); } .result h1 { font-size: 36px; } .result .t { margin: 0; color: var(--dim); font-weight: 700; }
+.result > img { display: block; width: min(260px, 70%); height: auto; margin: 14px auto; border: 2px solid var(--gold); border-radius: 16px; }
+.result .why { font-size: 21px; font-weight: 700; color: var(--gold); margin: 0 0 6px; } .result .story { margin: 0; }
+.result .acts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; } .result .acts .btn { width: auto; padding-inline: 24px; text-decoration: none; }
+
+/* Two commanders face to face. */
+.duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; max-width: 720px; margin: 0 auto; direction: ltr; }
+.duel select { width: 100%; padding: 12px; font: inherit; font-weight: 700; color: var(--cream); background: #21160e; border: 2px solid var(--edge); border-radius: 12px; }
+html[dir="rtl"] .duel select { direction: rtl; }
+.duel img { display: block; width: 100%; height: auto; aspect-ratio: 9/14; object-fit: cover; margin-top: 10px; border: 2px solid var(--edge); border-radius: 16px; }
+.duel .vs { font: 700 40px/1 "Cinzel", Georgia, serif; color: var(--gold); text-shadow: 0 3px 10px #000; }
+.mo .side.in img { animation: fromleft .4s cubic-bezier(.2,.8,.3,1); } .mo .side.in[data-side="1"] img { animation-name: fromright; }
+@keyframes fromleft { from { opacity: 0; transform: translateX(-40px); } } @keyframes fromright { from { opacity: 0; transform: translateX(40px); } }
+.faceoff { max-width: 720px; margin: 18px auto 0; }
+.faceoff .vsrow { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid #4a3722; text-align: center; direction: ltr; }
+.faceoff .vsrow > b { color: var(--gold); font-size: 15px; } .faceoff .vsrow > div { text-align: center; font-weight: 700; unicode-bidi: plaintext; } .faceoff .long > div { font-weight: 500; font-size: 15px; align-self: start; }
+.versus .acts { display: flex; justify-content: center; } .versus .acts .btn { width: auto; }
+@media (max-width: 640px) { .duel { gap: 8px; } .duel .vs { font-size: 24px; } .duel select { padding: 10px 6px; font-size: 15px; } .faceoff .vsrow { grid-template-columns: 1fr 84px 1fr; gap: 6px; } .faceoff .vsrow > b { font-size: 13px; } }
+
+/* 404 */
+.lost section { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 30px; min-height: 560px; overflow: hidden; border: 2px solid var(--edge); border-radius: 20px; background: linear-gradient(rgba(18,11,8,.25), rgba(18,11,8,.75)), url("img/civ/city_arabia.jpg") center/cover; }
+.lost img { height: 520px; width: auto; } .lost section > div { align-self: center; max-width: 420px; } .lost h1 { text-align: start; font-size: 38px; } .lost p { font-size: 19px; text-shadow: 0 2px 6px #000; }
+.lost .acts { display: flex; flex-wrap: wrap; gap: 10px; } .lost .acts .btn { width: auto; padding-inline: 22px; text-decoration: none; }
+@media (max-width: 640px) { .lost section { flex-direction: column-reverse; align-items: center; gap: 0; padding: 20px 18px 0; } .lost img { height: 340px; } .lost h1 { font-size: 30px; text-align: center; } .lost p { text-align: center; } .lost .acts { justify-content: center; } }
