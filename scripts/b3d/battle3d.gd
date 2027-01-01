@@ -17,6 +17,7 @@ signal potion_used
 var linked := false
 var foe_hp_k := 1.0
 var foe_pow := 1.0
+var foe_look := ""   # online: the weapon look the other player wears
 var foe_label := ""
 ## Weekend event, World Boss: a 60 second fight against one giant whose health is
 ## shared by every player (the arena server keeps it). The fight never "loses":
@@ -1184,6 +1185,9 @@ func _start_fight() -> void:
 	Wfx3D.wear(hero, Wfx3D.mine())
 	SwordTrail3D.setup(hero)
 	SwordTrail3D.setup(foe)
+	# after the trails: they read the blade's own picture for their colour
+	WeaponLook3D.wear(hero.holder, WeaponLook3D.mine())
+	WeaponLook3D.wear(foe.holder, foe_look)
 	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	hero.on_swing = _on_swing
@@ -1277,6 +1281,7 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 		# the plain class move draws no picture of its own any more
 		return
 	var big := not move.begins_with("strike")
+	WeaponLook3D.flare(who.holder, 0.75 if big else 0.4)
 	if big and who.style != "bow":
 		# a heavy swing drives a gust ahead of the blade
 		Bits3D.gale(world, who.chest() + fwd * 0.5, fwd, who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35)), 0.8, 1.3, who.holder.get_meta("fx_pal", []))
@@ -1685,6 +1690,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			var aat := _blow_at(from, victim, zone, 0.42)
 			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
 			Wfx3D.burst(world, from, aat, -dir, 0.8)
+			WeaponLook3D.flare(from.holder, 0.8)
 			if _armoured(victim, zone):
 				Bits3D.metal(world, aat, dir, ac, 0.6)
 		if from.style != "bow" and not beast_blow:
@@ -1704,6 +1710,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			else:
 				Bits3D.star(world, at, dir, tc, 1.45 if kill else (1.0 if big else 0.7), sweep, false, kind, pal)
 			Wfx3D.burst(world, from, at, sweep, 1.3 if kill else (1.0 if big else 0.75))
+			WeaponLook3D.flare(from.holder, 1.3 if kill else (1.1 if big else 0.8))
 			# steel on steel: a blow on an armoured part throws sparks
 			if _armoured(victim, zone):
 				Bits3D.metal(world, at, dir, tc, 1.0 if big or kill else 0.7, pal)
@@ -2604,6 +2611,7 @@ func _process(dt: float) -> void:
 	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
 		if has_ult(f.id):
 			f.weapon_glow(dt)
+		WeaponLook3D.tick(f.holder, world, dt)
 	if hero.alive() and net_auto:
 		hero.walk(_net_auto(dt), dt, SPEED, true, false)
 	elif hero.alive():
