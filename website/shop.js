@@ -98,6 +98,7 @@
       return fetch(data.checkout + "/shop/gift", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: s.token }) });
     }).then(function (r) {
       if (r.status === 200 || r.status === 409) localStorage.setItem(giftKey(), giftDay());
+      if (r.status === 200 && window.C96) C96.gold($("gift"));
       gift_msg = r.status === 200 ? "giftok" : r.status === 409 ? "gifthad" : r.status === 401 ? "giftsign" : r.status === 403 ? "giftacc" : r.status === 503 ? "soon" : "fail";
       if (r.status === 401) setTimeout(function () { location.href = "account.html?next=shop.html"; }, 1400);
     }).catch(function () { gift_msg = "fail"; }).then(function () { gift_busy = false; giftBox(); });

@@ -1,6 +1,7 @@
-"""Makes the small web pictures of the civilization cards, crests and commanders
+"""Makes the small web pictures of the civilizations and commanders
 (website/img/civ/) from the game's own art, for every entry of website/civs.json.
-Run:  python3 tools/website_art.py"""
+Run:  python3 tools/website_art.py
+The two layers of each civilization card come from tools/website_layers.py."""
 import json
 import os
 from PIL import Image
@@ -38,7 +39,6 @@ def commander(civ, who):
 
 
 for c in json.load(open(os.path.join(R, "website", "civs.json"), encoding="utf-8")):
-    save("art/civs/card_%s.png" % c["id"], "card_%s.jpg" % c["id"])
     save("art/civs/city_%s.jpg" % c["id"], "city_%s.jpg" % c["id"])
     for m in c["c"]:
         save("art/display/foe_%s_card.png" % m["id"], "c_%s.jpg" % m["id"], w=320)
