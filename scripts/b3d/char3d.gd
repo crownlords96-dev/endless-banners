@@ -157,6 +157,17 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	"chakram": {"id": "chakram", "name": "Chakram Bladecaster", "soldier": true, "kind": "bladecaster", "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
+		"anims": {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.547}},
+		"two_swords": true,
+		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]},
+			"shield": {"file": "res://assets/3d/chars/chakram_ring.glb", "bone": "LeftHand", "raw": true, "size": 0.75, "pos": [-0.0223, 0.3191, -0.0002], "rot": [-16.2, 129.1, -8.8]}}},
 	# Dec 31: Musashi, two katanas and no shield
 	"musashi": {"id": "musashi", "name": "The Masked Ronin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/musashi.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
@@ -410,7 +421,8 @@ static func build(id: String) -> Node3D:
 					a.track_set_path(t, NodePath(skel_path + ":" + bone))
 		# walks and attacks stay on the spot (the game moves the fighter): a clip that
 		# travels would slide away and jump back when it ends
-		if slot in LOOPS or slot in ATTACKS:
+		# (a move that steps out and comes back by itself says "travels")
+		if slot in LOOPS or (slot in ATTACKS and not bool((d.get("anims", {}).get(slot, {}) as Dictionary).get("travels", false))):
 			for t in a.get_track_count():
 				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
 					# "up" in the hips' own space is wherever the hips rest above the root:
