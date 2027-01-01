@@ -117,6 +117,18 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_harald",
+		"n": "Harald the Oathbound",
+		"p": "res://assets/portraits/custom/c_harald.png",
+		"req": {}
+	},
+	{
+		"id": "c_musashi",
+		"n": "The Masked Ronin",
+		"p": "res://assets/portraits/custom/c_musashi.png",
+		"req": {}
+	},
+	{
 		"id": "c_baybars",
 		"n": "Baybars",
 		"p": "res://assets/portraits/custom/c_baybars.png",
@@ -138,6 +150,36 @@ const LIST := [
 		"id": "c_eulji_mundeok",
 		"n": "Eulji Mundeok",
 		"p": "res://assets/portraits/custom/c_eulji_mundeok.png",
+		"req": {}
+	},
+	{
+		"id": "c_cao_cao",
+		"n": "Cao Cao",
+		"p": "res://assets/portraits/custom/c_cao_cao.png",
+		"req": {}
+	},
+	{
+		"id": "c_bali_bey",
+		"n": "Bali Bey",
+		"p": "res://assets/portraits/custom/c_bali_bey.png",
+		"req": {}
+	},
+	{
+		"id": "c_digenes",
+		"n": "Digenes Akritas",
+		"p": "res://assets/portraits/custom/c_digenes.png",
+		"req": {}
+	},
+	{
+		"id": "c_hwang_jin",
+		"n": "Hwang Jin",
+		"p": "res://assets/portraits/custom/c_hwang_jin.png",
+		"req": {}
+	},
+	{
+		"id": "c_zir_salim",
+		"n": "Al-Zir Salim",
+		"p": "res://assets/portraits/custom/c_zir_salim.png",
 		"req": {}
 	},
 	{

@@ -1,18 +1,14 @@
 extends Control
-## The Commander page (Yahya's refs, Dec 16 + Dec 18): full screen. Left: the
-## commanders of the player's civilization (portrait, level, stars; locked ones
-## show their statue count x/10). Centre: the chosen commander on the podium.
-## Right: name, 6 stars + star up, level bar + XP books, power, 8 gear slots
-## (2 rows of 4) and 7 skills (special first). Tapping a slot or a skill opens
-## its panel beside the list. Logic: scripts/commanders.gd (Cmdrs).
-## Art (Yahya's Gemini, prompts crown96-commanders/COMMANDER_PAGE_GEMINI_PROMPTS.md):
-## assets/art/commanders/ bg.jpg, card_<0-4>.png, slot_<slot>.png, skill_active.png,
-## skill_passive.png, skill_special.png, skill_lock.png, skill_badge.png, xp_frame.png, xp_fill.png,
-## btn_plus.png, btn_up.png, btn_up_off.png, btn_skills(_pressed).png, btn_gear.png,
-## btn_plus.png, btn_up.png, icon_<cmdr>_<slot>.png, skill_<cmdr>_<0-6>.png.
-## Missing art falls back to drawn frames; gear icons are cut from the commander's rig.
+## The Commander page, built from Yahya's Gemini mockup (approved Jan 1 2027) and his parts
+## (tools/commanders_page_art.py -> assets/art/commanders/pg_*): the civilization's commanders
+## on the left, the chosen one on the podium with name, stars, power and level, and on the
+## right three tabs (Info, Equipment, Skills) over the Upgrade, Talents and Weapon buttons.
+## A slot, a skill or Upgrade opens its panel over the centre; Talents is its own page.
+## Logic: scripts/commanders.gd (Cmdrs). Other art: skill_<cmdr>_<0-6>.png, pas_*.png, talent_*.png.
 
 signal closed
+signal shop(kind: String)   # "gold" or "gems": the plus beside the purse
+signal weapons              # the WEAPON button: the weapons page
 
 const ART := "res://assets/art/commanders/"
 const TAV := "res://assets/art/tavern/"
@@ -42,10 +38,11 @@ const GEAR_CUT := {"helmet": ["head", 0.0, 1.0], "chest": ["torso", 0.0, 1.0], "
 var make_btn: Callable           # (text, cb, kind) -> Button: the game's own buttons
 var font: Font
 var font_b: Font
+var font_s: Font                 # the sans bold of the plates
 var sel := ""                    # the commander shown
 var list_box: GridContainer
 var stage: Control
-var right: VBoxContainer
+var right: Control
 var side: PanelContainer = null  # skill / gear / books panel
 var toast: Label
 
@@ -55,6 +52,7 @@ func _ready() -> void:
 	clip_contents = true
 	font = load("res://assets/fonts/alegreya_sans_medium.ttf") if ResourceLoader.exists("res://assets/fonts/alegreya_sans_medium.ttf") else null
 	font_b = load("res://assets/fonts/cinzel_bold.tres") if ResourceLoader.exists("res://assets/fonts/cinzel_bold.tres") else null
+	font_s = _tex_font("res://assets/fonts/alegreya_sans_bold.ttf")
 	Cmdrs.ensure_main()
 	sel = Cmdrs.main_id()
 	_build()
@@ -76,6 +74,9 @@ func _tbtn(normal: String, pressed: String, cb: Callable, h: float) -> TextureBu
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(cb)
 	return b
+
+func _tex_font(p: String) -> Font:
+	return load(p) if ResourceLoader.exists(p) else null
 
 func _tex(p: String) -> Texture2D:
 	return load(p) if ResourceLoader.exists(p) else null
@@ -124,9 +125,14 @@ func _pic(t: Texture2D, sz: Vector2) -> TextureRect:
 
 func _tap(c: Control, cb: Callable) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	# on release, and only where the finger went down: dragging a list picks nothing
 	c.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			cb.call())
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				c.set_meta("down", e.global_position)
+			elif c.has_meta("down") and e.global_position.distance_to(c.get_meta("down")) < 14.0:
+				c.remove_meta("down")
+				cb.call())
 
 func _say(t: String) -> void:
 	move_child(toast, -1)
@@ -140,7 +146,7 @@ static func cmdr_name(id: String) -> String:
 	if id.begins_with("cls:"):
 		var k := id.substr(4)
 		return String(Data.CL[k]["n"]) if Data.CL.has(k) else k.capitalize()
-	return String(RigTweaks.T.get(id, {}).get("_game", {}).get("n", Data.cmdr_name(id)))
+	return Data.cmdr_name(id)
 
 static func cmdr_cls(id: String) -> String:
 	if id.begins_with("cls:"):
@@ -163,103 +169,89 @@ func ids() -> Array:
 	return out
 
 # ---------------- layout ----------------
-## bg.jpg: the podium's top centre (fraction of the picture), zoom and vertical shift
-const BG_PODIUM := Vector2(0.5, 0.735)
-const BG_ZOOM := 1.13
-const BG_OY := -40.0
-const STAGE_CX := 0.435
-var pod_x := -1.0   # the podium's centre on screen, -1 = no hall picture
+## Everything stands on a 960 x 540 page (the mockup x 0.48). On a wider screen the list
+## keeps to the left edge, the details to the right, and the commander stays between them.
+const PAGE := Vector2(960, 540)
+const MID_X := 454.0                       # the commander's middle on that page
+const FEET_Y := 462.0
+var pod := Vector2(0.5, 0.822)             # where he stands in pg_hall.jpg
+const TABS := ["info", "equipment", "skills"]
+const ROOM := Rect2(20, 22, 236, 322)      # the right panel's inside, above the buttons
+var tab := "equipment"
+var gl: Control      # left group
+var gc: Control      # centre group
+var gr: Control      # right group
+var bg: TextureRect
+var title_pic: TextureRect
+var head_l: Label
+var tab_box: Control
+var centre: Control  # name, stars, power: filled again with each commander
+var gold_l: Label
+var gems_l: Label
+
+## The banners of the hall sway, and the light through the windows breathes.
+const HALL := "shader_type canvas_item;
+uniform sampler2D flags : filter_linear;
+void fragment() {
+	float f = texture(flags, UV).r;
+	float low = smoothstep(0.0, 0.5, UV.y);
+	vec2 o = vec2(sin(TIME * 1.1 + UV.y * 9.0 + step(0.5, UV.x) * 2.0), 0.35 * sin(TIME * 0.9 + UV.x * 30.0)) * 0.0045 * low * f;
+	vec3 c = texture(TEXTURE, UV + o).rgb;
+	float ray = smoothstep(0.42, 0.0, abs(UV.x - 0.5)) * smoothstep(0.72, 0.15, UV.y);
+	COLOR = vec4(c * (1.0 + ray * 0.07 * sin(TIME * 0.7)), 1.0);
+}"
+
 func _build() -> void:
-	var bgt := _tex(ART + "bg.jpg")
-	var hall := bgt != null
-	if bgt == null:
-		bgt = _tex("res://assets/art/civs/city_%s.jpg" % String(Data.S.get("civ", "arabia")))
-	var bg := TextureRect.new()
-	bg.texture = bgt
+	bg = TextureRect.new()
+	bg.texture = _tex(ART + "pg_hall.jpg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if hall:
-		# Yahya's hall has its own round podium: zoom the picture a little and slide it
-		# so the podium sits under the commander (the stage is left of the screen centre)
-		bg.stretch_mode = TextureRect.STRETCH_SCALE
-		var scr := Vector2(960, 540)
-		var bs := scr * BG_ZOOM
-		var pod := BG_PODIUM * bs
-		var ox := clampf(scr.x * STAGE_CX - pod.x, scr.x - bs.x, 0.0)
-		bg.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		bg.position = Vector2(ox, BG_OY)
-		pod_x = ox + pod.x
-		bg.size = bs
-		bg.custom_minimum_size = bs
+	var sh := Shader.new()
+	sh.code = HALL
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("flags", _tex(ART + "pg_hall_flags.png"))
+	bg.material = sm
 	add_child(bg)
-	if not ResourceLoader.exists(ART + "bg.jpg"):
-		var dim := ColorRect.new()
-		dim.color = Color(0.07, 0.04, 0.02, 0.45)
-		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(dim)
-	# centre: the commander on the podium
+	gc = _group()
+	gl = _group()
+	gr = _group()
+	# centre: the commander on the podium, his name and power round him
 	stage = Control.new()
-	stage.anchor_left = STAGE_CX - 0.165
-	stage.anchor_right = STAGE_CX + 0.165
-	if pod_x >= 0.0:
-		# centred on the hall's podium wherever the picture put it (a wide screen
-		# moved the stage off it: Yahya, Dec 21)
-		stage.anchor_left = 0.0
-		stage.anchor_right = 0.0
-		stage.offset_left = pod_x - 158.0
-		stage.offset_right = pod_x + 158.0
-	stage.anchor_bottom = 1.0
-	stage.offset_top = 50
-	stage.offset_bottom = -8
+	stage.position = Vector2(MID_X - 158, 96)
+	stage.size = Vector2(316, 436)
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(stage)
-	# left: commander list
-	var lp := PanelContainer.new()
-	lp.add_theme_stylebox_override("panel", _box(Color(0.08, 0.05, 0.03, 0.78), Color("#8a6a3a"), 10))
-	lp.anchor_bottom = 1.0
-	lp.offset_left = 10
-	lp.offset_top = 58
-	lp.offset_right = 10 + 196
-	lp.offset_bottom = -10
-	add_child(lp)
+	gc.add_child(stage)
+	centre = _group(gc)
+	# left: back, title, the list
+	var back := _plate_btn(Rect2(16, 21, 44, 52), "", "pg_back.png", "pg_back.png", 0, func(): closed.emit())
+	back.name = "Back"
+	gl.add_child(back)
+	title_pic = _img(gl, "pg_title.png", Rect2(68, 20, 186, 34))
+	_plate(gl, Rect2(16, 92, 226, 438), "pg_left.png", 226.0 / 647.0, [110, 200, 110, 150])
+	head_l = _put(gl, "", Rect2(36, 108, 186, 30), 16, GOLD)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	lp.add_child(sc)
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.position = Vector2(29, 160)
+	sc.size = Vector2(200, 352)
+	gl.add_child(sc)
 	list_box = GridContainer.new()
 	list_box.columns = 2
-	list_box.add_theme_constant_override("h_separation", 18)
-	list_box.add_theme_constant_override("v_separation", 14)
+	list_box.add_theme_constant_override("h_separation", 6)
+	list_box.add_theme_constant_override("v_separation", 4)
 	sc.add_child(list_box)
-	# right: details
-	var rp := PanelContainer.new()
-	rp.add_theme_stylebox_override("panel", _box(Color(0.08, 0.05, 0.03, 0.72), Color("#8a6a3a"), 10))
-	rp.anchor_left = 0.6
-	rp.anchor_right = 1.0
-	rp.anchor_bottom = 1.0
-	rp.offset_left = 6
-	rp.offset_right = -10
-	rp.offset_top = 10
-	rp.offset_bottom = -10
-	add_child(rp)
-	var rs := ScrollContainer.new()
-	rs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rp.add_child(rs)
-	right = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 6)
-	rs.add_child(right)
-	# top bar: back + title
-	var back := _btn("Back", func(): closed.emit(), "alt")
-	back.name = "Back"
-	back.position = Vector2(12, 10)
-	back.custom_minimum_size = Vector2(100, 40)
-	add_child(back)
-	var title := _lbl("Commanders", 26, GOLD)
-	title.position = Vector2(124, 14)
-	add_child(title)
+	# right: the purse, the tabs, the details
+	gold_l = _purse(706, "gold")
+	gems_l = _purse(832, "gems")
+	_plate(gr, Rect2(667, 122, 276, 408), "pg_right.png", 276.0 / 630.0, [150, 150, 150, 150])
+	tab_box = _group(gr)
+	right = Control.new()
+	right.position = Vector2(667, 122)
+	right.size = Vector2(276, 408)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gr.add_child(right)
 	toast = _lbl("", 18, GOLD)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	toast.offset_left = -220
@@ -268,8 +260,130 @@ func _build() -> void:
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.modulate.a = 0.0
 	add_child(toast)
+	resized.connect(_fit)
+	_fit()
+
+func _group(into: Control = null) -> Control:
+	var g := Control.new()
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(self if into == null else into).add_child(g)
+	return g
+
+func _fit() -> void:
+	var sz := size if size.x > 0.0 else get_viewport_rect().size
+	var s := minf(sz.x / PAGE.x, sz.y / PAGE.y)
+	var wide := sz.x - PAGE.x * s
+	var oy := (sz.y - PAGE.y * s) * 0.5
+	var i := 0
+	for g: Control in [gl, gc, gr]:
+		g.scale = Vector2(s, s)
+		g.position = Vector2(wide * 0.5 * i, oy)
+		i += 1
+	# the hall covers the screen with its podium under his feet
+	var at := gc.position + Vector2(MID_X, FEET_Y) * s
+	var w := maxf(maxf(at.x / pod.x, (sz.x - at.x) / (1.0 - pod.x)), maxf(at.y / pod.y, (sz.y - at.y) / (1.0 - pod.y)) * 16.0 / 9.0)
+	bg.size = Vector2(w, w * 9.0 / 16.0)
+	bg.position = at - bg.size * pod
+	if side != null and is_instance_valid(side):
+		_place_side()
+
+## A picture of his, kept in its own shape inside the box.
+func _img(into: Control, pic: String, r: Rect2) -> TextureRect:
+	var p := _pic(_tex(pic if pic.begins_with("res:") else ART + pic), Vector2.ZERO)
+	p.position = r.position
+	p.size = r.size
+	into.add_child(p)
+	return p
+
+## A plate stretched only in its middle. k: page units per picture pixel; m: left, top,
+## right, bottom margins in picture pixels.
+func _skin(c: Control, pic: String, k: float, m: Array) -> void:
+	_dress(c, pic)
+	c.draw.connect(func():
+		var sb := StyleBoxTexture.new()
+		sb.texture = c.get_meta("pic")
+		for i in 4:
+			sb.set_texture_margin(i, float(m[i]))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+		c.draw_style_box(sb, Rect2(Vector2.ZERO, c.size / k))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+
+func _dress(c: Control, pic: String) -> void:
+	c.set_meta("pic", _tex(ART + pic))    # held: a picture let go after the draw comes out white
+	c.queue_redraw()
+
+func _plate(into: Control, r: Rect2, pic: String, k: float, m: Array) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.position = r.position
+	c.size = r.size
+	_skin(c, pic, k, m)
+	into.add_child(c)
+	return c
+
+## Live text in the middle of a box; it gets smaller until it fits.
+func _put(into: Control, t: String, r: Rect2, px: int, col := INK, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := _lbl(t, px, col, false)
+	if font_s != null:
+		l.add_theme_font_override("font", font_s)
+	l.add_theme_constant_override("outline_size", 4)
+	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_meta("px", px)
+	l.clip_text = true      # before the size: else the text's own width wins
+	l.position = r.position
+	into.add_child(l)
+	l.size = r.size
+	_say_in(l, t)
+	l.size = r.size
+	return l
+
+func _say_in(l: Label, t: String) -> void:
+	l.text = t
+	var px := int(l.get_meta("px"))
+	var f := font_s if font_s != null else l.get_theme_default_font()
+	while px > 8 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > l.size.x - 4.0:
+		px -= 1
+	l.add_theme_font_size_override("font_size", px)
+
+## A picture button with live text on it. side > 0: stretched between its ends.
+func _plate_btn(r: Rect2, t: String, pic: String, down: String, side_px: int, cb: Callable, px := 15, col := INK) -> Button:
+	var b := Button.new()
+	b.position = r.position
+	b.size = r.size
+	b.custom_minimum_size = r.size
+	for s in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	var t0 := _tex(ART + pic)
+	var face := Control.new()
+	face.size = r.size
+	face.pivot_offset = r.size * 0.5
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skin(face, pic, r.size.y / t0.get_height(), [side_px, 0, side_px, 0])
+	b.add_child(face)
+	if t != "":
+		_put(face, t, Rect2(Vector2(r.size.y * 0.3, -1), r.size - Vector2(r.size.y * 0.6, 0)), px, col)
+	b.button_down.connect(func():
+		_dress(face, down)
+		face.scale = Vector2(0.95, 0.95))
+	b.button_up.connect(func():
+		_dress(face, pic)
+		face.scale = Vector2.ONE)
+	b.pressed.connect(func():
+		Sfx.play("plate_click")
+		cb.call())
+	return b
+
+func _purse(x: float, kind: String) -> Label:
+	_plate(gr, Rect2(x, 28, 112, 27), "pg_bar.png", 27.0 / 72.0, [34, 0, 34, 0])
+	_img(gr, "res://assets/icons/gold.png" if kind == "gold" else Store.GEM_ICON, Rect2(x - 9, 25, 32, 32))
+	var l := _put(gr, "", Rect2(x + 24, 28, 64, 27), 15)
+	gr.add_child(_plate_btn(Rect2(x + 90, 26, 31, 31), "", "pg_plus.png", "pg_plus.png", 0, func(): shop.emit(kind)))
+	return l
 
 func refresh() -> void:
+	_say_in(gold_l, _num(int(Data.S.get("gold", 0))))
+	_say_in(gems_l, _num(Store.gems()))
 	_fill_list()
 	_fill_stage()
 	_fill_right()
@@ -278,8 +392,15 @@ func refresh() -> void:
 func _fill_list() -> void:
 	for c in list_box.get_children():
 		c.queue_free()
-	for id in ids():
-		list_box.add_child(_card(id))
+	var all := ids()
+	var have := 0
+	# his own first, the locked ones after them
+	for own in [true, false]:
+		for id in all:
+			if Cmdrs.owned(id) == own:
+				have += 1 if own else 0
+				list_box.add_child(_card(id))
+	_say_in(head_l, "COMMANDERS (%d/%d)" % [have, all.size()])
 
 func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	var clip := Control.new()
@@ -293,7 +414,7 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 	for suf in ["", "_pr", "_rb"]:  # Rig Editor names: c_<name>.png (some carry _pr / _rb)
 		var cand := "res://assets/portraits/custom/c_%s%s.png" % [art.trim_prefix("foe_"), suf]
 		if ResourceLoader.exists(cand):
-			pp = cand
+			pp = BattlePass.pic(cand, id)
 			break
 	if profile and pp != "":
 		var pr0 := TextureRect.new()
@@ -336,176 +457,124 @@ func _portrait(id: String, sz: Vector2, profile := false) -> Control:
 			clip.add_child(pr)
 	return clip
 
-## Hexagon points (pointy top) inside a w x h box.
-static func _hex(w: float, h: float, inset := 0.0) -> PackedVector2Array:
-	var c := Vector2(w, h) * 0.5
-	var rx := w * 0.5 - inset
-	var ry := h * 0.5 - inset
-	var pts := PackedVector2Array()
-	for i in 6:
-		var a := -PI / 2.0 + TAU * i / 6.0
-		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	return pts
-
-## Yahya, Dec 18: the list cards are HEXAGONS (portrait clipped to the hexagon,
-## level + stars on a plate under its bottom point). Frame art card_<0-4>.png
-## (0 common .. 3 legendary, 4 selected) is drawn over the portrait when present.
-const CARD_W := 78.0
-const CARD_H := 103.0
-## card_<n>.png canvas around the hexagon (wings/glow room), in hexagon widths/heights,
-## and the little name plate inside the frame's bottom (fractions of the hexagon).
-const CARD_PAD := [0.1463, 0.0926, 0.1463, 0.037]
-const CARD_PLATE := Rect2(0.3, 0.79, 0.4, 0.09)
-
+## A card of the list: his portrait in a square frame. Gold with laurels = shown now, wood =
+## his, iron with a padlock = not yet (the bar counts his statues). The green tick leads the army.
+const CARD := Vector2(97, 92)
 func _card(id: String) -> Control:
 	var owned := Cmdrs.owned(id)
 	var c := Cmdrs.get_c(id)
-	var rar := clampi(int(c["st"]) - 1, 0, 3)
 	var on_sel := id == sel
-	var ft := _tex(ART + "card_%d.png" % (4 if on_sel else rar))
-	var cols := [Color("#8a867e"), Color("#4f8fd6"), Color("#a463d8"), Color("#e0a83a"), Color("#ffd54a")]
-	var edge: Color = cols[4] if on_sel else cols[rar]
-	var card := VBoxContainer.new()
-	card.add_theme_constant_override("separation", -6)
-	var ch := CARD_H if ft != null else 88.0
-	var hexbox := Control.new()
-	hexbox.custom_minimum_size = Vector2(CARD_W, ch)
-	hexbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(hexbox)
-	# the portrait, clipped to the inner hexagon
-	var mask := Control.new()
-	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mask.draw.connect(func(): mask.draw_colored_polygon(_hex(CARD_W, ch, 7.0 if ft != null else 4.0), Color("#2a1d12")))
-	hexbox.add_child(mask)
-	var p := _portrait(id, Vector2(CARD_W, ch), true)
+	var card := Control.new()
+	card.custom_minimum_size = CARD
+	var at := Vector2(10, 5)
+	var f := 78.0
+	var hole := Rect2(at + Vector2(f, f) * 0.135, Vector2(f, f) * 0.73)
+	var back := ColorRect.new()
+	back.color = Color("#2a1d12") if owned else Color("#1b1b1d")
+	back.position = hole.position
+	back.size = hole.size
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(back)
+	var p := _portrait(id, hole.size, true)
+	p.position = hole.position
+	p.size = hole.size
 	if not owned:
 		p.modulate = LOCKED
-	mask.add_child(p)
-	# the frame: Yahya's art, else a drawn hexagon border
-	var fr := Control.new()
-	fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fr.draw.connect(func():
-		if ft != null:
-			var pl := Vector2(CARD_PAD[0] * CARD_W, CARD_PAD[1] * ch)
-			var full := Vector2(CARD_W * (1.0 + CARD_PAD[0] + CARD_PAD[2]), ch * (1.0 + CARD_PAD[1] + CARD_PAD[3]))
-			fr.draw_texture_rect(ft, Rect2(-pl, full), false)
-			return
-		var pts := _hex(CARD_W, ch, 2.0)
-		pts.append(pts[0])
-		if on_sel:
-			fr.draw_polyline(pts, Color(1, 0.85, 0.3, 0.35), 7.0, true)
-		fr.draw_polyline(pts, edge.darkened(0.45), 4.5, true)
-		fr.draw_polyline(pts, edge, 2.5, true))
-	hexbox.add_child(fr)
-	var low := _lbl(("Lv %d" % int(c["lvl"])) if owned else "%d/%d" % [Cmdrs.shards(id), Cmdrs.STAR_SHARDS[0]], 12, INK if owned else DIM)
-	low.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if ft != null:
-		# the frame art has its own name plate: level on it, stars under the bottom point
-		low.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		low.add_theme_font_size_override("font_size", 11)
-		low.add_theme_constant_override("outline_size", 3)
-		low.add_theme_color_override("font_outline_color", Color.BLACK)
-		low.position = Vector2(0, (CARD_PLATE.position.y - 0.02) * ch)
-		low.size = Vector2(CARD_W, CARD_PLATE.size.y * ch + 4)
-		hexbox.add_child(low)
-		card.add_theme_constant_override("separation", 1)
-		var stw := _stars(int(c["st"]), 9)
-		stw.alignment = BoxContainer.ALIGNMENT_CENTER
-		card.add_child(stw)
-		_tap(card, func():
-			sel = id
-			_close_side()
-			_close_talents()
-			refresh())
-		return card
-	# plate under the bottom point: level (or statues) + stars
-	var plate := PanelContainer.new()
-	plate.add_theme_stylebox_override("panel", _box(Color(0.1, 0.07, 0.05, 0.92), edge.darkened(0.2), 5, 1))
-	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", -2)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pv.add_child(low)
-	pv.add_child(_stars(int(c["st"]), 9))
-	plate.add_child(pv)
-	card.add_child(plate)
+	card.add_child(p)
+	if on_sel:
+		# the frame inside the laurels is as big as the others
+		_img(card, "pg_card_on.png", Rect2(at.x - 10.6, at.y - 3.4, 99.4, 88.7))
+	else:
+		_img(card, "pg_card.png" if owned else "pg_card_lock.png", Rect2(at, Vector2(f, f)))
+	if owned:
+		_put(card, "Lv %d" % int(c["lvl"]), Rect2(at.x + 12, at.y + 49, f - 24, 18), 13)
+		if id == Cmdrs.main_id():
+			_img(card, "pg_check.png", Rect2(at.x + f - 25, at.y + 1, 26, 23))
+	else:
+		_img(card, "pg_lock.png", Rect2(at.x + f * 0.5 - 13, at.y + 15, 26, 37))
+		var need := int(Cmdrs.STAR_SHARDS[0])
+		_bar(card, Rect2(at.x + 3, at.y + f - 21, f - 6, 19), float(Cmdrs.shards(id)) / need, "%d/%d" % [Cmdrs.shards(id), need], 12)
 	_tap(card, func():
 		sel = id
 		_close_side()
 		_close_talents()
 		refresh())
+	# a finger that drags the list must not be caught by the cards
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	return card
+
+## The small dark bar with its golden filling.
+func _bar(into: Control, r: Rect2, k: float, t := "", px := 12) -> void:
+	_plate(into, r, "pg_bar_s.png", r.size.y / 50.0, [34, 0, 34, 0])
+	var u := r.size.y / 50.0
+	var full := r.size.x - 40.0 * u
+	k = clampf(k, 0.0, 1.0)
+	if k > 0.0:
+		var w := maxf(full * k, 24.0 * u)
+		_plate(into, Rect2(r.position + Vector2(20.0 * u, 13.0 * u), Vector2(w, 24.0 * u)), "pg_bar_s_fill.png", 24.0 * u / 26.0, [10, 0, 10, 0])
+	if t != "":
+		_put(into, t, Rect2(r.position - Vector2(0, 1), r.size), px)
 
 func _stars(n: int, sz: int) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 1)
+	h.add_theme_constant_override("separation", 2)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var on := _tex(TAV + "star.png")
-	var off := _tex(TAV + "star_empty.png")
 	for i in Cmdrs.MAX_STARS:
-		if on != null:
-			var s := _pic(on if i < n else off, Vector2(sz, sz))
-			if i >= n and off == null:
-				s.modulate = Color(0.2, 0.2, 0.2)
-			h.add_child(s)
-		else:
-			h.add_child(_lbl("★" if i < n else "☆", sz + 2, GOLD if i < n else Color("#55504a")))
+		h.add_child(_pic(_tex(ART + ("pg_star.png" if i < n else "pg_star_off.png")), Vector2(sz, sz)))
 	return h
 
 # ---------------- centre ----------------
 func _fill_stage() -> void:
-	for c in stage.get_children():
+	for c in stage.get_children() + centre.get_children():
 		c.queue_free()
 	var art := rig_of(sel)
+	var owned := Cmdrs.owned(sel)
 	if Char3D.for_commander(art) != "":
 		var st := LOBBY_STAGE.new()
 		st.rig_id = art
 		st.page = "skills"
-		var pp := "res://assets/art/civs/platform_%s.png" % String(Data.S.get("civ", "arabia"))
-		if ResourceLoader.exists(ART + "bg.jpg"):
-			# stand on the hall's podium: its top centre on screen, in stage coordinates
-			var feet := BG_OY + BG_PODIUM.y * 540.0 * BG_ZOOM
-			st.feet_y = (feet - stage.position.y) / maxf(stage.size.y, 1.0) if stage.size.y > 0.0 else (feet - 50.0) / 482.0
-		elif ResourceLoader.exists(pp):
-			st.platform = load(pp)
+		st.look = Treasury.look_of(sel) if owned else ""
+		st.glow = false
+		st.feet_y = (FEET_Y - stage.position.y) / stage.size.y
 		st.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if not Cmdrs.owned(sel):
+		if not owned:
 			st.modulate = LOCKED
 		stage.add_child(st)
 	else:
 		# no 3D model yet (the 2D characters are gone, Yahya Dec 21): his card picture
 		var ct: Texture2D = Look.card_art(art)
 		if ct != null:
-			var tr := TextureRect.new()
-			tr.texture = ct
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tr.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-			tr.offset_left = -110
-			tr.offset_right = 110
-			tr.offset_top = -170
-			tr.offset_bottom = 130
+			var tr := _pic(ct, Vector2.ZERO)
+			tr.position = Vector2(48, 130)
+			tr.size = Vector2(220, 270)
 			stage.add_child(tr)
-		var soon := _lbl("3D model coming", 14, INK)
-		soon.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		soon.offset_left = -150
-		soon.offset_right = 150
-		soon.offset_top = -52
-		soon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stage.add_child(soon)
-	var pw := _lbl("Commander Power  %s" % _num(Cmdrs.power(sel)), 18, INK)
-	pw.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	pw.offset_left = -150
-	pw.offset_right = 150
-	pw.offset_top = -30
-	pw.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stage.add_child(pw)
+		_put(stage, "3D model coming", Rect2(8, 404, 300, 24), 14)
+	var c := Cmdrs.get_c(sel)
+	var cls := cmdr_cls(sel)
+	var x := MID_X
+	_plate(centre, Rect2(x - 31, 67, 62, 43), "pg_class.png", 43.0 / 128.0, [60, 0, 60, 0])
+	_put(centre, (String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "").to_upper(), Rect2(x - 25, 79, 50, 28), 11)
+	_plate(centre, Rect2(x - 79, 22, 158, 51), "pg_name.png", 51.0 / 150.0, [60, 0, 60, 0])
+	_put(centre, cmdr_name(sel).to_upper(), Rect2(x - 60, 35, 120, 33), 17, GOLD)
+	var sr := _stars(int(c["st"]), 18)
+	sr.position = Vector2(x - 75, 112)
+	sr.size = Vector2(150, 18)
+	centre.add_child(sr)
+	# power and level
+	var px := 556.0
+	_img(centre, "pg_power.png", Rect2(px, 150, 110, 140))
+	_put(centre, "POWER", Rect2(px + 15, 194, 80, 16), 13, DIM)
+	_put(centre, _num(Cmdrs.power(sel)), Rect2(px + 14, 207, 82, 26), 24, GOLD)
+	if owned:
+		var need := Cmdrs.xp_need(int(c["lvl"]))
+		var top := int(c["lvl"]) >= Cmdrs.MAX_LVL
+		_put(centre, "LEVEL %d" % int(c["lvl"]), Rect2(px + 18, 231, 74, 16), 13)
+		_bar(centre, Rect2(px + 23, 247, 64, 13), 1.0 if top else float(c["xp"]) / float(need))
+		if not top:
+			centre.add_child(_plate_btn(Rect2(px + 80, 237, 32, 32), "", "pg_add.png", "pg_add.png", 0, func(): _books_panel(sel)))
+	else:
+		_img(centre, "pg_lock.png", Rect2(px + 43, 233, 24, 32))
 
 static func _num(n: int) -> String:
 	var s := str(n)
@@ -517,168 +586,353 @@ static func _num(n: int) -> String:
 
 # ---------------- right panel ----------------
 func _fill_right() -> void:
-	for c in right.get_children():
+	for c in right.get_children() + tab_box.get_children():
 		c.queue_free()
+	var x := 668.0
+	for t in TABS:
+		var on: bool = t == tab
+		var r := Rect2(x, 90, 102, 34) if on else Rect2(x, 97, 86, 26)
+		x += r.size.x
+		tab_box.add_child(_plate_btn(r, t.to_upper(), "pg_tab_on.png" if on else "pg_tab.png", "pg_tab_on.png", 40, func():
+			tab = t
+			_close_side()
+			_fill_right(), 14, Color("#fff3cf") if on else DIM))
 	var id := sel
-	var c := Cmdrs.get_c(id)
-	var owned := Cmdrs.owned(id)
-	var cls := cmdr_cls(id)
-	var sub := _lbl(String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "", 14, DIM, false)
-	right.add_child(sub)
-	var nm := _lbl(cmdr_name(id), 28, GOLD)
-	right.add_child(nm)
-	# stars + star up (or unlock)
-	var sr := HBoxContainer.new()
-	sr.add_theme_constant_override("separation", 6)
-	sr.add_child(_stars(int(c["st"]), 18))
-	var cost := Cmdrs.star_cost(id)
-	if cost > 0:
-		var can := Cmdrs.can_star(id)
-		var upi: TextureButton = _tbtn("btn_up.png" if can else "btn_up_off.png", "", func(): _star_up(id), 30) if owned else null
-		if upi:
-			upi.tooltip_text = "Star up"
-			sr.add_child(upi)
-		else:
-			var up := _btn("Unlock" if not owned else "Star up", func(): _star_up(id), "gold" if can else "alt")
-			up.custom_minimum_size = Vector2(96, 32)
-			sr.add_child(up)
-	right.add_child(sr)
-	if cost > 0:
-		right.add_child(_lbl("Statues %d / %d" % [Cmdrs.shards(id), cost], 13, INK if Cmdrs.can_star(id) else DIM, false))
-	if not owned:
-		right.add_child(_lbl("Collect %d statues of this commander to unlock.\nStatues come from the Tavern chests." % Cmdrs.STAR_SHARDS[0], 13, DIM, false))
+	if not Cmdrs.owned(id):
+		_fill_locked(id)
 		return
-	# level + XP bar + books
-	var lr := HBoxContainer.new()
-	lr.add_theme_constant_override("separation", 6)
-	lr.add_child(_lbl("Level %d/%d" % [int(c["lvl"]), Cmdrs.MAX_LVL], 17, INK))
-	right.add_child(lr)
-	var br := HBoxContainer.new()
-	br.add_theme_constant_override("separation", 6)
-	br.add_child(_xp_bar(id))
-	var plus: BaseButton = _tbtn("btn_plus.png", "", func(): _books_panel(id), 30)
-	if plus == null:
-		plus = _btn("+", func(): _books_panel(id), "grn")
-		plus.custom_minimum_size = Vector2(36, 28)
-	plus.disabled = int(c["lvl"]) >= Cmdrs.MAX_LVL
-	if plus.disabled:
-		plus.modulate = Color(0.5, 0.5, 0.5)
-	br.add_child(plus)
-	right.add_child(br)
-	if id == Cmdrs.main_id():
-		right.add_child(_lbl("Leading your army", 13, Color("#9be07a"), false))
-	elif cls == String(Data.S.get("cls", "")):
-		var lead := _btn("Lead", func(): _lead(id), "grn")
-		lead.custom_minimum_size = Vector2(90, 30)
-		right.add_child(lead)
-	# gear: 2 rows of 4
-	var eh := HBoxContainer.new()
-	eh.add_theme_constant_override("separation", 6)
-	var gi := _tex(ART + "btn_gear.png")
-	if gi:
-		eh.add_child(_pic(gi, Vector2(26, 26)))
-	eh.add_child(_lbl("Equipment", 17, GOLD))
-	right.add_child(eh)
-	var gg := GridContainer.new()
-	gg.columns = 4
-	gg.add_theme_constant_override("h_separation", 6)
-	gg.add_theme_constant_override("v_separation", 6)
+	match tab:
+		"info": _fill_info(id)
+		"skills": _fill_skills(id)
+		_: _fill_gear(id)
+	# the three big doors
+	var y := 349.0
+	right.add_child(_plate_btn(Rect2(20, y, 98, 32), "UPGRADE", "pg_btn.png", "pg_btn_p.png", 50, func(): _up_panel(id), 16, Color("#fff3cf")))
+	var free := Cmdrs.tal_free(id)
+	right.add_child(_plate_btn(Rect2(120, y, 67, 32), "TALENTS", "pg_btn_s.png", "pg_btn_s_p.png", 36, func(): _talents(id), 14))
+	if free > 0:
+		var nb := _lbl(str(free), 11, Color.WHITE, false)
+		var bx := _box(Color("#c0392b"), Color("#ffd27a"), 8, 1)
+		bx.set_content_margin_all(1)
+		bx.content_margin_left = 5
+		bx.content_margin_right = 5
+		nb.add_theme_stylebox_override("normal", bx)
+		nb.position = Vector2(172, y - 7)
+		right.add_child(nb)
+	right.add_child(_plate_btn(Rect2(189, y, 67, 32), "WEAPON", "pg_btn_s.png", "pg_btn_s_p.png", 36, func(): weapons.emit(), 14))
+
+## Not his yet: how many statues are missing, and the button that opens him.
+func _fill_locked(id: String) -> void:
+	var need := int(Cmdrs.STAR_SHARDS[0])
+	_img(right, "pg_lock.png", Rect2(108, 60, 60, 86))
+	_put(right, "LOCKED", Rect2(30, 152, 216, 26), 20, GOLD)
+	_bar(right, Rect2(53, 184, 170, 30), float(Cmdrs.shards(id)) / need, "%d/%d statues" % [Cmdrs.shards(id), need], 15)
+	var l := _lbl("Collect %d statues of this commander to unlock.\nStatues come from the Tavern chests." % need, 14, DIM, false)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(34, 226)
+	l.size = Vector2(208, 80)
+	right.add_child(l)
+	var can := Cmdrs.can_star(id)
+	var b := _plate_btn(Rect2(72, 330, 132, 36), "UNLOCK", "pg_btn.png", "pg_btn_p.png", 50, func(): _star_up(id), 18, Color("#fff3cf"))
+	if not can:
+		b.modulate = Color(0.6, 0.6, 0.6)
+	right.add_child(b)
+
+func _fill_info(id: String) -> void:
+	var c := Cmdrs.get_c(id)
+	var cost := Cmdrs.star_cost(id)
+	var tot := Cmdrs.bonus(id)
 	for g in Cmdrs.GEAR:
-		gg.add_child(_slot(id, g))
-	right.add_child(gg)
-	# skills: 7 circles, the special one first (no title row: the page is short)
-	var sk := HFlowContainer.new()
-	sk.add_theme_constant_override("h_separation", 5)
-	sk.add_theme_constant_override("v_separation", 5)
+		var gs := Cmdrs.gear_stats(id, String(g["id"]))
+		for k in gs:
+			tot[k] = float(tot.get(k, 0.0)) + float(gs[k])
+	var ts := Cmdrs.tal_stats(id)
+	for k in ts:
+		tot[k] = float(tot.get(k, 0.0)) + float(ts[k])
+	# what he adds to the hero: a number, and a share of what the hero has
+	var add := func(flat: String, part: String) -> String:
+		var s := "+%d" % roundi(float(tot.get(flat, 0.0)))
+		return s + ("  +%s%%" % str(snappedf(float(tot[part]), 0.1)) if float(tot.get(part, 0.0)) > 0.0 else "")
+	var need := Cmdrs.xp_need(int(c["lvl"]))
+	var rows := [["xp", "LEVEL", "%d / %d" % [int(c["lvl"]), Cmdrs.MAX_LVL]],
+		["skill", "XP", "MAX" if int(c["lvl"]) >= Cmdrs.MAX_LVL else "%s / %s" % [_num(int(c["xp"])), _num(need)]],
+		["start", "STATUES", "MAX" if cost <= 0 else "%d / %d" % [Cmdrs.shards(id), cost]],
+		["hp", "HEALTH", add.call("hp", "hpp")], ["atk", "ATTACK", add.call("atk", "atkp")],
+		["def", "DEFENSE", add.call("def", "defp")], ["crit", "CRITICAL", "+%s%%" % str(snappedf(float(tot.get("crit", 0.0)), 0.1))]]
+	var y := 28.0
+	for r in rows:
+		_plate(right, Rect2(24, y, 228, 31), "pg_btn_s_p.png", 31.0 / 80.0, [36, 0, 36, 0])
+		_img(right, "res://assets/art/hero/stat_%s.png" % r[0], Rect2(33, y + 4, 23, 23))
+		_put(right, r[1], Rect2(62, y, 80, 30), 14, DIM, HORIZONTAL_ALIGNMENT_LEFT)
+		_put(right, r[2], Rect2(138, y, 102, 30), 15, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 35.0
+	# who leads, and the two looks of a commander with a secret (once it is out)
+	var x := 24.0
+	var two := not BattlePass.real(id).is_empty()
+	var w := 112.0 if two else 228.0
+	if id == Cmdrs.main_id():
+		_put(right, "Leading your army", Rect2(x, 281, w, 32), 14, Color("#9be07a"))
+	elif cmdr_cls(id) == String(Data.S.get("cls", "")):
+		right.add_child(_plate_btn(Rect2(x + w * 0.5 - 56, 281, 112, 32), "LEAD", "pg_btn.png", "pg_btn_p.png", 50, func(): _lead(id), 16, Color("#fff3cf")))
+	if two:
+		var on := BattlePass.masked(id)
+		var t := ("MASK OFF" if on else "WEAR MASK") if BattlePass.secret(id) == "mask" else ("WEAR CROWN" if on else "LONG HAIR")
+		right.add_child(_plate_btn(Rect2(140, 281, 112, 32), t, "pg_btn_s.png", "pg_btn_s_p.png", 36, func():
+			BattlePass.wear_old(id, not on)
+			Data.save_game()
+			refresh(), 14))
+
+func _fill_gear(id: String) -> void:
+	var at := {"helmet": Vector2(47, 17), "chest": Vector2(113, 17), "gloves": Vector2(179, 17),
+		"knee": Vector2(18, 170), "boots": Vector2(81, 170), "relic": Vector2(144, 170), "book": Vector2(207, 170)}
+	_img(right, "pg_scroll.png", Rect2(20, 114, 76, 24))
+	_img(right, "pg_scroll.png", Rect2(180, 114, 76, 24))
+	for g in Cmdrs.GEAR:
+		var s := String(g["id"])
+		if s == "sword":
+			_slot(id, g, Rect2(98, 84, 80, 79))
+		else:
+			_slot(id, g, Rect2(at[s], Vector2(50, 50)))
+	# his skills in small; a tap opens their own page
+	_plate(right, Rect2(75, 236, 126, 27), "pg_head.png", 27.0 / 72.0, [90, 0, 90, 0])
+	_put(right, "SKILLS", Rect2(96, 240, 84, 22), 14)
+	var x := 15.0
 	for i in Cmdrs.SKILLS:
-		sk.add_child(_skill(id, i))
+		var d := 44.0 if i == 0 else 31.0
+		var cell := _skill(id, i, d, false)
+		cell.position = Vector2(x, 285 - d * 0.5)
+		right.add_child(cell)
+		x += d + (3.0 if i == 0 else 2.6)
+	for i in Passives.SLOTS:
+		var cell := _passive(id, i, 27.0, false)
+		cell.position = Vector2(138 - 48 + i * 34, 309)
+		right.add_child(cell)
+
+func _fill_skills(id: String) -> void:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.position = ROOM.position
+	sc.size = ROOM.size
+	right.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 2)
+	sc.add_child(v)
+	var row := func(cells: Array) -> void:
+		var h := HBoxContainer.new()
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("separation", 4)
+		for c in cells:
+			h.add_child(c)
+		v.add_child(h)
+	row.call([_skill(id, 0, 66.0, true)])
+	row.call([_skill(id, 1, 50.0, true), _skill(id, 2, 50.0, true), _skill(id, 3, 50.0, true)])
+	row.call([_skill(id, 4, 50.0, true), _skill(id, 5, 50.0, true), _skill(id, 6, 50.0, true)])
+	var ps := []
+	for i in Passives.SLOTS:
+		ps.append(_passive(id, i, 44.0, true))
+	row.call(ps)
 	# store moves the player bought: extra circles, also for the battle buttons
 	if id == Cmdrs.main_id():
+		var more := []
 		for m in Moves.shop_for(String(Data.S["cls"])):
 			if Moves.owns(String(m["id"])):
-				sk.add_child(_shop_move(id, m))
-	right.add_child(sk)
-	# the 3 passives (scripts/passives.gd): attack, defense, tactic; open by commander level.
-	# The talent tree button sits at the end of this row.
-	var ph := HBoxContainer.new()
-	ph.add_theme_constant_override("separation", 6)
-	var pl := _lbl("Passives", 15, Color("#9ccaf2"), false)
-	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ph.add_child(pl)
-	for i in Passives.SLOTS:
-		ph.add_child(_passive(id, i))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ph.add_child(gap)
-	var free := Cmdrs.tal_free(id)
-	var tm := _tbtn("btn_skills.png", "btn_skills_pressed.png", func(): _talents(id), 40)
-	if tm:
-		var tl := _lbl("Talents", 14, Color("#9be07a") if free > 0 else INK, false)
-		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ph.add_child(tl)
-		if free > 0:
-			var nb := _lbl(str(free), 12, Color.WHITE)
-			nb.add_theme_stylebox_override("normal", _box(Color("#c0392b"), Color("#ffd27a"), 8, 1))
-			nb.position = Vector2(26, -4)
-			tm.add_child(nb)
-		tm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ph.add_child(tm)
+				more.append(_shop_move(id, m))
+		while not more.is_empty():
+			row.call(more.slice(0, 3))
+			more = more.slice(3)
+
+## His real weapon, drawn once from its 3D model and kept.
+static var _arms := {}
+## His 3D weapon as a picture, leaning to the right, in the look he wears (or the one named).
+## Drawn once for each weapon and look, then kept.
+## Whose weapon is drawn for him (the Weapons page has its own answer).
+func _arm_rig(id: String) -> String:
+	return rig_of(id)
+
+func _weapon_pic(id: String, look := "") -> Control:
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var key := "%s|%s" % [Char3D.for_commander(_arm_rig(id)), look]
+	var tr := _pic(_arms.get(key), Vector2.ZERO)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _arms.has(key):
+		box.add_child(tr)
+		return box
+	var vp := _room()
+	var holder := Node3D.new()
+	vp.add_child(holder)
+	var turn := Node3D.new()
+	holder.add_child(turn)
+	var s := _hang(id, look, holder, turn)
+	if s == Vector3.ZERO:
+		tr.free()
+		vp.free()
+		return box
+	box.add_child(tr)
+	vp.size = Vector2i(224, 224)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	box.add_child(vp)
+	turn.basis = Basis(Vector3.BACK, -PI / 4.0)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = maxf(0.01, (s.y + s.x * 0.6) * 0.74)
+	cam.position = Vector3(0, 0, 3)
+	cam.near = 0.01
+	cam.far = 8.0
+	vp.add_child(cam)
+	tr.texture = vp.get_texture()
+	get_tree().create_timer(0.25).timeout.connect(func():
+		if not is_instance_valid(vp):
+			return
+		var im := vp.get_texture().get_image()
+		if im != null and not im.is_empty() and not im.is_invisible():
+			_arms[key] = ImageTexture.create_from_image(im)
+			tr.texture = _arms[key]
+			vp.queue_free())
+	return box
+
+## A see-through 3D room with a warm light, for a weapon alone.
+func _room() -> SubViewport:
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	var we := WorldEnvironment.new()
+	we.environment = Environment.new()
+	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	we.environment.ambient_light_color = Color("#ffe9cc")
+	we.environment.ambient_light_energy = 0.55
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-30, 25, 0)
+	sun.light_energy = 0.85
+	vp.add_child(sun)
+	return vp
+
+## His weapon under `turn`, one unit long, standing on its pommel with its broad side to the
+## eye, dressed in the look. Gives its size (zero = he has no 3D weapon).
+func _hang(id: String, look: String, holder: Node3D, turn: Node3D) -> Vector3:
+	var who := Char3D.for_commander(_arm_rig(id))
+	var d := Char3D.def(who) if who != "" else {}
+	var file := String(d.get("attach", {}).get("weapon", {}).get("file", ""))
+	var m: Node3D = Char3D.scene_from(file if file.begins_with("res://") else Char3D.DIR + who + "/" + file) if file != "" else null
+	if m == null:
+		return Vector3.ZERO
+	var flat := Node3D.new()
+	turn.add_child(flat)
+	flat.add_child(m)
+	var bb := AABB()
+	var first := true
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		var b := Char3D._chain(mi, flat) * mi.get_aabb()
+		bb = b if first else bb.merge(b)
+		first = false
+	var s := bb.size
+	m.position -= bb.get_center()
+	var long := s.max_axis_index()
+	var thin := s.min_axis_index()
+	var up := Vector3.ZERO
+	up[long] = 1.0
+	var eye := Vector3.ZERO
+	eye[thin] = 1.0
+	var k := 1.0 / maxf(0.0001, s[long])
+	flat.basis = Basis(up.cross(eye), up, eye).inverse().scaled(Vector3.ONE * k)
+	holder.set_meta("def", d)
+	holder.set_meta("attach_weapon", flat)
+	WeaponLook3D.wear(holder, look)
+	return Vector3(s[3 - long - thin], s[long], s[thin]) * k
+
+const GEAR_TEXT := {"helmet": "HELMET", "chest": "CHEST", "sword": "WEAPON", "gloves": "GLOVES",
+	"knee": "KNEES", "boots": "BOOTS", "relic": "HORN", "book": "BOOK"}
+func _slot(id: String, g: Dictionary, r: Rect2) -> void:
+	var slot := String(g["id"])
+	var gd := Cmdrs.gear(id, slot)
+	var main := slot == "sword"
+	var cell := Control.new()
+	cell.position = r.position
+	cell.size = r.size
+	cell.tooltip_text = String(g["n"])
+	right.add_child(cell)
+	_img(cell, "pg_weapon.png" if main else "pg_slot.png", Rect2(Vector2.ZERO, r.size))
+	if main:
+		var w := _weapon_pic(id, Treasury.look_of(id))
+		w.position = r.size * 0.13
+		w.size = r.size * 0.74
+		cell.add_child(w)
+		if w.get_child_count() == 0:
+			var old := _gear_icon(id, slot)
+			if old != null:
+				var o := _pic(old, Vector2.ZERO)
+				o.position = r.size * 0.2
+				o.size = r.size * 0.6
+				cell.add_child(o)
+		_plate(cell, Rect2(r.size.x * 0.5 - 30, r.size.y - 12, 60, 20), "pg_label.png", 20.0 / 50.0, [20, 0, 20, 0])
+		_put(cell, GEAR_TEXT[slot], Rect2(r.size.x * 0.5 - 30, r.size.y - 13, 60, 20), 12)
 	else:
-		var tb := _btn("Talents" + (" (%d)" % free if free > 0 else ""), func(): _talents(id), "grn" if free > 0 else "alt")
-		tb.custom_minimum_size = Vector2(96, 30)
-		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ph.add_child(tb)
-	right.add_child(ph)
+		_img(cell, "pg_i_%s.png" % slot, Rect2(r.size * 0.16, r.size * 0.68))
+		_put(cell, GEAR_TEXT[slot], Rect2(-8, r.size.y, r.size.x + 16, 15), 11)
+	if int(gd["lvl"]) > 0:
+		_put(cell, "+%d" % int(gd["lvl"]), Rect2(r.size.x - 30, 2 if main else r.size.y - 19, 27, 16), 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_tap(cell, func(): _gear_panel(id, slot))
 
-## xp_frame.png measurements (fractions of the picture): caps for the 3-slice and the dark hole.
-## Hole: x from 3.3% of the width in from the left, 4.2% in from the right; y 38%..75% of the height.
-const XP_LCAP := 0.16
-const XP_RCAP := 0.07
-const XP_HOLE := Rect2(0.033, 0.38, 0.042, 0.37)
+## A round skill: picture, ring, padlock while closed, its level, and its name when it is big.
+func _round(art: Texture2D, ring: String, d: float, open: bool, on: bool, low: String, nm: String) -> Control:
+	var cell := Control.new()
+	var w := (170.0 if d > 60.0 else maxf(d, 74.0)) if nm != "" else d
+	cell.custom_minimum_size = Vector2(w, d + (18.0 if nm != "" else 0.0))
+	cell.size = cell.custom_minimum_size
+	var hole := 0.41 if ring == "pg_ring.png" else (0.37 if ring == "pg_ring_s.png" else 0.31)   # of the picture's height
+	cell.draw.connect(func():
+		var c := Vector2(w * 0.5, d * 0.5)
+		if on:
+			cell.draw_circle(c, d * 0.5 + 1.5, Color(1, 0.86, 0.4, 0.55))
+		cell.draw_circle(c, d * hole, Color("#1b1712"))
+		if art != null:
+			var r := d * hole * 1.02
+			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color.WHITE if open else Color(0.36, 0.34, 0.34)))
+	_img(cell, ring, Rect2(w * 0.5 - d * 0.5, 0, d, d))
+	if not open:
+		_img(cell, "pg_lock.png", Rect2(w * 0.5 - d * 0.19, d * 0.23, d * 0.38, d * 0.54))
+	if low != "" and d > 36.0:
+		_put(cell, low, Rect2(w * 0.5 - 20, d - 16, 40, 16), 13, GOLD)
+	if nm != "":
+		_put(cell, nm, Rect2(0, d, w, 16), 12, INK if open else DIM)
+	return cell
 
-func _xp_bar(id: String) -> Control:
-	var c := Cmdrs.get_c(id)
-	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(0, 34 if _tex(ART + "xp_frame.png") else 26)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var need := Cmdrs.xp_need(int(c["lvl"]))
-	var k := 1.0 if int(c["lvl"]) >= Cmdrs.MAX_LVL else clampf(float(c["xp"]) / float(need), 0.0, 1.0)
-	var fr := _tex(ART + "xp_frame.png")
-	var fi := _tex(ART + "xp_fill.png")
-	bar.draw.connect(func():
-		var r := Rect2(Vector2.ZERO, bar.size)
-		var inner := r.grow(-4)
-		if fr != null:
-			# 3-slice: the crowned left cap and the right cap keep their shape, the middle stretches
-			var tw := float(fr.get_width())
-			var th := float(fr.get_height())
-			var s := r.size.y / th
-			var lc := XP_LCAP * tw
-			var rc := XP_RCAP * tw
-			bar.draw_texture_rect_region(fr, Rect2(0, 0, lc * s, r.size.y), Rect2(0, 0, lc, th))
-			bar.draw_texture_rect_region(fr, Rect2(lc * s, 0, r.size.x - (lc + rc) * s, r.size.y), Rect2(lc, 0, tw - lc - rc, th))
-			bar.draw_texture_rect_region(fr, Rect2(r.size.x - rc * s, 0, rc * s, r.size.y), Rect2(tw - rc, 0, rc, th))
-			inner = Rect2(XP_HOLE.position.x * tw * s, XP_HOLE.position.y * r.size.y,
-				r.size.x - (XP_HOLE.position.x + XP_HOLE.size.x) * tw * s, XP_HOLE.size.y * r.size.y)
-		else:
-			bar.draw_rect(r, Color("#1a1210"))
-			bar.draw_rect(r, Color("#c98a1e"), false, 2.0)
-		inner.size.x *= k
-		if fi != null:
-			bar.draw_texture_rect_region(fi, inner, Rect2(0, 0, fi.get_width() * k, fi.get_height()))
-		else:
-			bar.draw_rect(inner, Color("#f2a21e")))
-	var t := _lbl("MAX" if int(c["lvl"]) >= Cmdrs.MAX_LVL else "%s / %s" % [_num(int(c["xp"])), _num(need)], 13, INK)
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if fr != null:
-		t.offset_top = 6
-		t.add_theme_constant_override("outline_size", 4)
-		t.add_theme_color_override("font_outline_color", Color.BLACK)
-	bar.add_child(t)
-	return bar
+func _skill(id: String, i: int, d: float, big: bool) -> Control:
+	var open := Cmdrs.skill_open(id, i)
+	var on: bool = Cmdrs.equipped(id).has(i)
+	var art := _tex(ART + "skill_%s_%d.png" % [id, i])
+	var mv := Cmdrs.move_at(id, i)
+	if art == null and not mv.is_empty():
+		art = _tex("res://assets/art/moves/%s.png" % String(mv["id"]))
+	if art == null:
+		art = _tex(ART + "pg_star.png")
+	var need := 0
+	for st in Cmdrs.MAX_STARS + 1:
+		if int(Cmdrs.STAR_SKILLS[st]) > i:
+			need = st
+			break
+	var cell := _round(art, "pg_ring_big.png" if i == 0 else "pg_ring.png", d, open, on and i > 0,
+		str(Cmdrs.rank(id, i)) if open else "%d★" % need, _skill_name(id, i) if big else "")
+	cell.tooltip_text = _skill_name(id, i)
+	_tap(cell, func(): _open_skill(big, func(): _skill_panel(id, i)))
+	if big:
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	return cell
+
+## A small circle on the equipment page only leads to the skills page.
+func _open_skill(big: bool, panel: Callable) -> void:
+	if big:
+		panel.call()
+		return
+	Sfx.play("plate_click")
+	tab = "skills"
+	_close_side()
+	_fill_right()
 
 ## A gear piece's picture: Yahya's Gemini icon if present, else cut from the rig.
 func _gear_icon(id: String, slot: String) -> Texture2D:
@@ -700,108 +954,6 @@ func _gear_icon(id: String, slot: String) -> Texture2D:
 			at.region = Rect2(r[0], r[1] + h * float(cut[1]), r[2], h * (float(cut[2]) - float(cut[1])))
 			return at
 	return null
-
-func _slot(id: String, g: Dictionary) -> Control:
-	var slot := String(g["id"])
-	var gd := Cmdrs.gear(id, slot)
-	var cell := PanelContainer.new()
-	var st := _tex(ART + "slot_%s.png" % slot)
-	if st != null:
-		cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	else:
-		cell.add_theme_stylebox_override("panel", _box(Color("#1d2a3d"), Color("#c9a24a"), 4, 2))
-	cell.custom_minimum_size = Vector2(56, 56)
-	cell.tooltip_text = String(g["n"])
-	var ic := _gear_icon(id, slot)
-	var o := Control.new()
-	o.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.add_child(o)
-	if st != null:
-		var bgp := _pic(st, Vector2(56, 56))
-		bgp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		o.add_child(bgp)
-	if ic != null and ic != st:
-		var pr := _pic(ic, Vector2(40, 40))
-		pr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var pad := 9 if st != null else 4
-		pr.offset_left = pad
-		pr.offset_top = pad
-		pr.offset_right = -pad
-		pr.offset_bottom = -pad
-		o.add_child(pr)
-	elif ic == null:
-		var t := _lbl(String(g["n"]).split(" ")[0], 11, DIM, false)
-		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		t.autowrap_mode = TextServer.AUTOWRAP_WORD
-		o.add_child(t)
-	if int(gd["lvl"]) > 0:
-		var pl := _lbl("+%d" % int(gd["lvl"]), 13, GOLD)
-		pl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		pl.offset_left = -28
-		pl.offset_top = -18
-		o.add_child(pl)
-	_tap(cell, func(): _gear_panel(id, slot))
-	return cell
-
-func _skill(id: String, i: int) -> Control:
-	var open := Cmdrs.skill_open(id, i)
-	var on: bool = Cmdrs.equipped(id).has(i)
-	var act := Cmdrs.is_active(i)
-	var sz := 52.0 if i == 0 else 44.0
-	var cell := Control.new()
-	cell.custom_minimum_size = Vector2(sz, sz + 14)
-	var art := _tex(ART + "skill_%s_%d.png" % [id, i])
-	var mv := Cmdrs.move_at(id, i)
-	if art == null and not mv.is_empty():
-		art = _tex("res://assets/art/moves/%s.png" % String(mv["id"]))
-	if not mv.is_empty():
-		cell.tooltip_text = String(mv["n"])
-	var frame := _tex(ART + ("skill_lock.png" if not open else ("skill_special.png" if i == 0 else ("skill_active.png" if act else "skill_passive.png"))))
-	cell.draw.connect(func():
-		var c := Vector2(sz * 0.5, sz * 0.5)
-		var r := sz * 0.5 - 2.0
-		if frame != null and open:
-			cell.draw_circle(c, r * 0.8, Color("#1b1712"))
-		if art != null and open:
-			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), false)
-		if frame != null:
-			var fs := Vector2(frame.get_size()) * (sz / maxf(frame.get_width(), frame.get_height()))
-			cell.draw_texture_rect(frame, Rect2(c - fs * 0.5, fs), false)
-		else:
-			cell.draw_circle(c, r, Color("#22180f") if open else Color("#2b2b2e"))
-			var ring := (Color("#f2b03a") if act else Color("#7fb6e8")) if open else Color("#6d6d72")
-			cell.draw_arc(c, r, 0, TAU, 40, ring, 3.0 if on else 1.5, true)
-			if not open:
-				# padlock
-				cell.draw_rect(Rect2(c + Vector2(-7, -2), Vector2(14, 11)), Color("#b9bcc4"))
-				cell.draw_arc(c + Vector2(0, -2), 5, PI, TAU, 12, Color("#b9bcc4"), 2.5)
-		if on:
-			cell.draw_arc(c, r + 1.5, 0, TAU, 40, Color(1, 0.92, 0.5, 0.9), 2.0, true))
-	if open and art == null:
-		var t := _lbl(("S" if i == 0 else ("A" if act else "P")), 18, GOLD if act else Color("#9ccaf2"))
-		t.position = Vector2(sz * 0.5 - 6, sz * 0.5 - 13)
-		cell.add_child(t)
-	if open:
-		var badge := _tex(ART + "skill_badge.png")
-		var rk := _lbl("%d" % Cmdrs.rank(id, i), 12, INK)
-		if badge != null:
-			var bp := _pic(badge, Vector2(18, 18))
-			bp.position = Vector2(sz * 0.5 - 9, sz - 6)
-			bp.size = Vector2(18, 18)
-			cell.add_child(bp)
-		# Yahya, Dec 19: the number sits in the MIDDLE of the badge. The label (with its
-		# outline) is taller than the 18 px badge, so centre a wider box on the badge centre.
-		rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var bc := Vector2(sz * 0.5, sz + 3)
-		rk.custom_minimum_size = Vector2(30, 30)
-		rk.size = Vector2(30, 30)
-		rk.position = bc - Vector2(15, 15)
-		cell.add_child(rk)
-	_tap(cell, func(): _skill_panel(id, i))
-	return cell
 
 # ---------------- talent tree ----------------
 var tal_view: Control = null
@@ -990,32 +1142,67 @@ func _close_side() -> void:
 		side.queue_free()
 	side = null
 
-## A panel over the centre, beside the right list (Yahya: the skill tree beside the skill button).
+## A panel over the centre, between the list and the details.
 func _side(title: String) -> VBoxContainer:
 	_close_side()
 	side = PanelContainer.new()
-	side.add_theme_stylebox_override("panel", _box(Color(0.1, 0.07, 0.04, 0.96), GOLD, 10, 3))
-	side.anchor_left = 0.27
-	side.anchor_right = 0.6
-	side.anchor_top = 0.12
-	side.offset_left = 6
-	side.offset_right = -6
+	var pad := StyleBoxEmpty.new()
+	pad.set_content_margin_all(24)
+	side.add_theme_stylebox_override("panel", pad)
 	side.mouse_filter = Control.MOUSE_FILTER_STOP
+	_skin(side, "pg_right.png", 0.4, [150, 150, 150, 150])
+	side.size = Vector2(340, 150)
 	add_child(side)
+	side.resized.connect(_place_side)
+	_place_side()
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	side.add_child(v)
 	var top := HBoxContainer.new()
-	var t := _lbl(title, 20, GOLD)
+	var t := _lbl(title, 20, GOLD, false)
+	if font_s != null:
+		t.add_theme_font_override("font", font_s)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD
 	top.add_child(t)
 	var x := _btn("X", _close_side, "red")  # Yahya, Dec 19: close / cancel is red
-	x.custom_minimum_size = Vector2(64, 34)
+	x.custom_minimum_size = Vector2(56, 34)
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(x)
 	v.add_child(top)
 	return v
+
+func _place_side() -> void:
+	# a wide panel (the XP books) is drawn a little smaller, so it stays off the lists
+	var s := gc.scale.x * minf(1.0, 420.0 / maxf(side.size.x, 1.0))
+	side.scale = Vector2(s, s)
+	side.position = gc.position + Vector2(MID_X, 96) * gc.scale.x - Vector2(side.size.x * 0.5 * s, 0)
+
+## The UPGRADE button: his level (XP books) and his stars (statues).
+func _up_panel(id: String) -> void:
+	var v := _side("Upgrade %s" % cmdr_name(id))
+	var c := Cmdrs.get_c(id)
+	var top := int(c["lvl"]) >= Cmdrs.MAX_LVL
+	var need := Cmdrs.xp_need(int(c["lvl"]))
+	_text(v, "Level %d / %d" % [int(c["lvl"]), Cmdrs.MAX_LVL], INK, 16)
+	var h := Control.new()
+	h.custom_minimum_size = Vector2(0, 28)
+	v.add_child(h)
+	_bar(h, Rect2(0, 0, 292, 28), 1.0 if top else float(c["xp"]) / float(need), "MAX" if top else "%s / %s XP" % [_num(int(c["xp"])), _num(need)], 14)
+	if not top:
+		v.add_child(_btn("Use XP books", func(): _books_panel(id), "grn"))
+	var cost := Cmdrs.star_cost(id)
+	v.add_child(_stars(int(c["st"]), 30))
+	if cost <= 0:
+		_text(v, "All stars reached", GOLD)
+		return
+	var h2 := Control.new()
+	h2.custom_minimum_size = Vector2(0, 28)
+	v.add_child(h2)
+	_bar(h2, Rect2(0, 0, 292, 28), float(Cmdrs.shards(id)) / float(cost), "%d / %d statues" % [Cmdrs.shards(id), cost], 14)
+	v.add_child(_btn("Star up", func():
+		_star_up(id)
+		_up_panel(id), "upgrade" if Cmdrs.can_star(id) else "alt"))
 
 func _text(v: VBoxContainer, t: String, col := INK, size := 14) -> void:
 	var l := _lbl(t, size, col, false)
@@ -1025,27 +1212,9 @@ func _text(v: VBoxContainer, t: String, col := INK, size := 14) -> void:
 
 func _shop_move(id: String, m: Dictionary) -> Control:
 	var mid := String(m["id"])
-	var cell := Control.new()
-	cell.custom_minimum_size = Vector2(44, 58)
-	cell.tooltip_text = String(m["n"])
-	var art := _tex("res://assets/art/moves/%s.png" % mid)
-	var frame := _tex(ART + "skill_active.png")
-	var on: bool = Moves.equipped().has(mid)
-	cell.draw.connect(func():
-		var c := Vector2(22, 22)
-		cell.draw_circle(c, 16, Color("#1b1712"))
-		if art != null:
-			cell.draw_texture_rect(art, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false)
-		if frame != null:
-			cell.draw_texture_rect(frame, Rect2(Vector2(1, 0), Vector2(42, 44)), false)
-		else:
-			cell.draw_arc(c, 20, 0, TAU, 40, Color("#f2b03a"), 1.5, true)
-		if on:
-			cell.draw_arc(c, 21.5, 0, TAU, 40, Color(1, 0.92, 0.5, 0.9), 2.0, true))
-	var rk := _lbl("%d" % Moves.rank(mid), 12, INK)
-	rk.position = Vector2(18, 40)
-	cell.add_child(rk)
+	var cell := _round(_tex("res://assets/art/moves/%s.png" % mid), "pg_ring.png", 50.0, true, Moves.equipped().has(mid), str(Moves.rank(mid)), String(m["n"]))
 	_tap(cell, func(): _shop_panel(id, m))
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	return cell
 
 func _shop_panel(id: String, m: Dictionary) -> void:
@@ -1074,42 +1243,15 @@ func _shop_panel(id: String, m: Dictionary) -> void:
 			_shop_panel(id, m), "grn" if here else "alt"))
 	v.add_child(bh)
 
-## One passive circle: its icon, the passive frame, a lock with the level it opens at.
-func _passive(id: String, i: int) -> Control:
-	var sz := 40.0
-	var cell := Control.new()
-	cell.custom_minimum_size = Vector2(sz, sz + 10)
+## One passive circle: its icon, its ring, a padlock with the level it opens at.
+func _passive(id: String, i: int, d: float, big: bool) -> Control:
 	var open := Passives.is_open(id, i)
+	var cell := _round(Passives.tex(id, i), "pg_ring_s.png", d, open, false,
+		str(Passives.rank(id, i)) if open else "Lv%d" % int(Passives.PAS_LVL[i]), Passives.pname(id, i) if big else "")
 	cell.tooltip_text = Passives.pname(id, i)
-	var art := Passives.tex(id, i)
-	var frame := _tex(ART + ("skill_passive.png" if open else "skill_lock.png"))
-	var bc := Color(Passives.BRANCH_C[i])
-	cell.draw.connect(func():
-		var c := Vector2(sz * 0.5, sz * 0.5)
-		var r := sz * 0.5 - 2.0
-		cell.draw_circle(c, r * 0.8, Color("#1b1712"))
-		if art != null:
-			cell.draw_texture_rect(art, Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), false,
-				Color.WHITE if open else Color(0.4, 0.4, 0.42))
-		if frame != null:
-			var fs := Vector2(frame.get_size()) * (sz / maxf(frame.get_width(), frame.get_height()))
-			cell.draw_texture_rect(frame, Rect2(c - fs * 0.5, fs), false)
-		else:
-			cell.draw_arc(c, r, 0, TAU, 40, bc if open else Color("#6d6d72"), 2.0, true))
-	var rk := _lbl(("%d" % Passives.rank(id, i)) if open else ("Lv%d" % int(Passives.PAS_LVL[i])), 12 if open else 10, INK)
-	rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var badge := _tex(ART + "skill_badge.png")
-	if open and badge != null:
-		var bp := _pic(badge, Vector2(18, 18))
-		bp.position = Vector2(sz * 0.5 - 9, sz - 6)
-		bp.size = Vector2(18, 18)
-		cell.add_child(bp)
-	rk.custom_minimum_size = Vector2(34, 30)
-	rk.size = Vector2(34, 30)
-	rk.position = Vector2(sz * 0.5, sz + 3) - Vector2(17, 15)
-	cell.add_child(rk)
-	_tap(cell, func(): _pas_panel(id, i))
+	_tap(cell, func(): _open_skill(big, func(): _pas_panel(id, i)))
+	if big:
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	return cell
 
 func _pas_panel(id: String, i: int) -> void:

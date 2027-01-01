@@ -1,0 +1,892 @@
+class_name Ghost3D
+extends RefCounted
+## The map's black ghosts: soldiers who lost their banner. Any built fighter becomes one:
+## a smoke-black body that frays into mist at the legs, two eyes of one cold colour, no
+## emblem and no colour of his own. They come up out of the black mist one after another.
+
+const EYE := Color(0.72, 0.9, 1.0)
+const HIT := Color(0.62, 0.56, 0.86)          # what his blows throw off: shades of this only
+const RISE_T := 1.1
+const DEPTH := 2.3
+
+const CODE := "shader_type spatial;
+render_mode cull_disabled, shadows_disabled, specular_disabled;
+uniform vec3 rim_col : source_color = vec3(0.45, 0.42, 0.62);
+uniform float feet = 0.0;
+uniform float fade = 0.0;
+varying float h;
+varying vec3 wp;
+float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	h = wp.y - feet;
+}
+void fragment() {
+	// the legs fray into smoke: more and more of him is missing towards the ground
+	float gone = 1.0 - smoothstep(0.05, 0.75, h + 0.12 * sin(wp.x * 9.0 + TIME * 2.0) * sin(wp.z * 8.0 - TIME * 1.6));
+	gone = max(gone * 0.85, fade);
+	if (hash(wp * 46.0 + vec3(0.0, TIME * 7.0, 0.0)) < gone) discard;
+	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
+	ALBEDO = vec3(0.012, 0.012, 0.018);
+	ROUGHNESS = 1.0;
+	EMISSION = rim_col * rim * 0.55;
+}
+"
+## The chapter's boss keeps the look he was drawn with: his own picture, darkened, with the
+## same fraying, and everything of him under `cut` (metres over his feet) is not there, so
+## the rider grows out of his horse's back.
+const CODE_OWN := "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 rim_col : source_color = vec3(0.56, 0.52, 0.78);
+uniform float cut = -9.0;
+uniform float soft = 0.5;
+uniform float fade = 0.0;
+varying float h;
+varying vec3 wp;
+float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	h = wp.y - NODE_POSITION_WORLD.y;
+}
+void fragment() {
+	float gone = 1.0 - smoothstep(cut, cut + soft, h + 0.1 * sin(wp.x * 9.0 + TIME * 2.0) * sin(wp.z * 8.0 - TIME * 1.6));
+	gone = max(gone, fade);
+	if (hash(wp * 46.0 + vec3(0.0, TIME * 7.0, 0.0)) < gone) discard;
+	vec3 t = texture(tex, UV).rgb;
+	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
+	// his eyes are the one bright cold colour in the picture: they shine by themselves
+	float eye = smoothstep(0.16, 0.4, t.b - t.r) * smoothstep(0.45, 0.7, t.b);
+	ALBEDO = t * 1.15 + vec3(0.01);
+	ROUGHNESS = 1.0;
+	EMISSION = t * 0.12 + rim_col * rim * 0.8 + vec3(0.6, 0.88, 1.0) * eye * 1.6;
+}
+"
+const BOSS_ID := "keeper_well"
+const HORSE := "res://assets/3d/chars/keeper_well_horse.glb"
+const HORSE_LEN := 2.75        # metres, nose to tail
+const SEAT := 0.42             # how far the rider is lifted so his hips sit on the horse's back
+static var _code: Shader = null
+static var _code_own: Shader = null
+
+static func _own_mat(mi: MeshInstance3D, cut: float, soft: float) -> ShaderMaterial:
+	if _code_own == null:
+		_code_own = Shader.new()
+		_code_own.code = CODE_OWN
+	var m := ShaderMaterial.new()
+	m.shader = _code_own
+	var sm := mi.get_active_material(0) as BaseMaterial3D
+	if sm != null:
+		m.set_shader_parameter("tex", sm.albedo_texture)
+	m.set_shader_parameter("cut", cut)
+	m.set_shader_parameter("soft", soft)
+	mi.material_override = m
+	mi.material_overlay = null
+	return m
+
+## The Keeper of the Well: the rider (a built "keeper_well" fighter) on his ghost horse.
+## The horse has no bones: it glides on the smoke its legs fray into.
+static func mount(holder: Node3D, rider = null) -> void:
+	var mats: Array = []
+	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		var body := mi.skin != null
+		mats.append(_own_mat(mi, -9.0, 0.3))
+	# a rider has no legs to stand on: they are folded away into his hips, whatever move he plays
+	var sk: Skeleton3D = holder.get_meta("skel") if holder.has_meta("skel") else null
+	if sk != null:
+		var lh := LegHide.new()
+		for i in sk.get_bone_count():
+			var n := String(sk.get_bone_name(i))
+			if n.ends_with("LeftUpLeg") or n.ends_with("RightUpLeg"):
+				lh.legs.append(i)
+			elif n.ends_with("Hips"):
+				lh.hips = i
+		sk.add_child(lh)
+	for c in holder.get_children():
+		if c is Node3D:
+			(c as Node3D).position.y += SEAT
+	var ps := load(HORSE) as PackedScene
+	if ps != null:
+		var horse: Node3D = ps.instantiate()
+		horse.name = "Horse"
+		holder.add_child(horse)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in horse.find_children("*", "MeshInstance3D", true, false):
+			var b := (horse.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+			mats.append(_own_mat(mi, 0.03, 0.4))
+		var k := HORSE_LEN / maxf(0.01, maxf(box.size.x, box.size.z))
+		horse.scale = Vector3.ONE * k
+		horse.position = Vector3(0.0, -box.position.y * k, 0.12)
+		# the shader measures height from the mesh's own middle, which is this far up
+		for mi: MeshInstance3D in horse.find_children("*", "MeshInstance3D", true, false):
+			(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.03 + box.position.y * k)
+		var life := Horse.new()
+		if life.setup(horse, holder):
+			life.rider = rider
+			horse.add_child(life)
+			holder.set_meta("horse", life)
+	holder.set_meta("trail_color", HIT)
+	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
+	holder.set_meta("ghost_mats", mats)
+
+## Dresses a built fighter (Char3D.build's holder) as a ghost.
+static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
+	if _code == null:
+		_code = Shader.new()
+		_code.code = CODE
+	var m := ShaderMaterial.new()
+	m.shader = _code
+	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = m
+		mi.material_overlay = null
+	holder.scale *= size
+	holder.set_meta("trail_color", HIT)
+	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
+	holder.set_meta("ghost_mats", [m])
+	_eyes(holder)
+	return m
+
+class LegHide extends SkeletonModifier3D:
+	var legs: PackedInt32Array = []
+	var hips := -1
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null:
+			return
+		for b in legs:
+			sk.set_bone_pose_scale(b, Vector3.ONE * 0.001)
+		if hips >= 0:
+			# he stays in the saddle: a lunge leans him, it does not drop him into the horse
+			var rest := sk.get_bone_rest(hips).origin
+			var now := sk.get_bone_pose_position(hips)
+			sk.set_bone_pose_position(hips, Vector3(lerpf(rest.x, now.x, 0.35), rest.y, lerpf(rest.z, now.z, 0.35)))
+
+## The horse's own life. Its legs trot as fast as it is carried over the ground, forwards
+## or backwards; carried sideways it turns its body into the way it goes, as a horse must;
+## its head nods, tosses and looks where it turns, its tail swings and lifts; and it rears
+## up on its hind legs when it comes out of the mist, before its rider's heavy blow and
+## when he has won. The bones come from tools/b3d_horse_rig.py.
+class Horse extends Node:
+	const LEGS := {"FL": 0.0, "HR": 0.0, "FR": PI, "HL": PI}   # a trot: the diagonal pairs together
+	signal stomped(at: Vector3)    # both forehooves came down hard, here
+	const REAR_UP := 0.62          # radians its body lifts
+	const HIND := -0.62            # where the hind hooves stand, metres behind the rider's middle
+	var sk: Skeleton3D
+	var holder: Node3D
+	var horse: Node3D
+	var rider                      # the Fighter3D on its back, when the fight gave one
+	var carried: Array = []        # [node, its place at rest]: the rider's own nodes, lifted with the horse
+	var base := Vector3.ZERO
+	var size := Vector3.ONE
+	var last := Vector3.ZERO
+	var vel := Vector3.ZERO        # in the rider's own frame: z forwards, x to his left
+	var ph := 0.0
+	var gait := 0.0
+	var turn := 0.0
+	var t := 0.0
+	var rear_t := 0.0
+	var rear_all := 0.0
+	var was_move := ""
+	var was_cheer := false
+	var toss := 0.0
+	var next_toss := 3.0
+	## What its head (and for "prance" its forelegs) does on the move, one at a time, drawn
+	## at random: shake = shakes its head, low = drops it and swings it over the ground,
+	## high = throws it up and looks aside, bob = deep nods with the steps, roll = tilts it,
+	## prance = neck arched, knees lifted high.
+	const ACTS := ["shake", "low", "high", "bob", "roll", "prance"]
+	const ACT_SEC := {"shake": 0.9, "low": 1.8, "high": 1.5, "bob": 2.0, "roll": 1.2, "prance": 2.2}
+	var act := ""
+	var act_t := 0.0
+	var act_all := 1.0
+	var act_dir := 1.0
+	var next_act := 1.2
+	var stomp := false             # this rearing ends in a stomp
+	var was_lift := 0.0
+	var flinch_t := 0.0
+	var breath := 1.0
+	var leg_len := {}
+	var leg_was := {}
+	var hoof_at := 0.0
+	var idx := {}
+	var rest := {}
+	var side := {}
+	var fwd := {}
+	var up := {}
+
+	func setup(root: Node3D, of: Node3D) -> bool:
+		holder = of
+		horse = root
+		base = root.position
+		size = root.scale
+		var found := root.find_children("*", "Skeleton3D", true, false)
+		if found.is_empty():
+			return false
+		sk = found[0]
+		for n: String in ["Neck", "Tail", "FLUp", "FLLow", "FRUp", "FRLow", "HLUp", "HLLow", "HRUp", "HRLow"]:
+			var i := sk.find_bone(n)
+			if i < 0:
+				return false
+			idx[n] = i
+			rest[n] = sk.get_bone_rest(i).basis.get_rotation_quaternion()
+			var gb := sk.get_bone_global_rest(i).basis.orthonormalized().inverse()
+			side[n] = (gb * Vector3.RIGHT).normalized()
+			fwd[n] = (gb * Vector3.BACK).normalized()
+			up[n] = (gb * Vector3.UP).normalized()
+		for leg: String in LEGS:
+			leg_len[leg] = (sk.get_bone_global_rest(idx[leg + "Low"]).origin - sk.get_bone_global_rest(idx[leg + "Up"]).origin).length()
+		for c in holder.get_children():
+			if c is Node3D and c != root:
+				carried.append([c, (c as Node3D).position])
+		last = holder.global_position
+		return true
+
+	## Up on the hind legs for `sec` seconds, then down again; `hard` = it comes down with
+	## both forehooves as a blow (stomped).
+	func rear(sec := 1.5, hard := false, loud := true) -> void:
+		if rear_t <= 0.0:
+			rear_t = sec
+			rear_all = sec
+			stomp = hard
+			if loud:
+				Ghost3D.sound("keeper_neigh")
+
+	## A hard blow landed on its rider: it throws its head up and half rears for a moment.
+	func flinch() -> void:
+		if rear_t <= 0.0 and flinch_t <= 0.0:
+			flinch_t = 0.5
+			toss = 1.0
+			Ghost3D.sound("keeper_snort")
+
+	## Start one of ACTS now.
+	func do_act(n: String) -> void:
+		act = n
+		act_all = float(ACT_SEC.get(n, 1.5)) * randf_range(0.85, 1.2)
+		act_t = act_all
+		act_dir = 1.0 if randf() < 0.5 else -1.0
+		if n == "shake":
+			Ghost3D.sound("keeper_snort", -4.0)
+
+	## Where a hoof is now, in the world.
+	func hoof(leg: String) -> Vector3:
+		var low: int = idx[leg + "Low"]
+		return sk.global_transform * (sk.get_bone_global_pose(low) * Vector3(0.0, float(leg_len[leg]), 0.0))
+
+	## Where its nostrils are, and which way they blow.
+	func nose() -> Array:
+		var g := sk.global_transform * sk.get_bone_global_pose(idx["Neck"])
+		return [g * Vector3(0.0, 0.62, 0.0), (g.basis * Vector3(0.0, 1.0, 0.0)).normalized()]
+
+	func _turn(n: String, q: Quaternion) -> void:
+		sk.set_bone_pose_rotation(idx[n], rest[n] * q)
+
+	func _process(dt: float) -> void:
+		if sk == null or not is_instance_valid(holder) or dt <= 0.0:
+			return
+		t += dt
+		var p := holder.global_position
+		var w := Vector3(p.x - last.x, 0.0, p.z - last.z) / dt
+		last = p
+		var k := 1.0 - exp(-dt * 7.0)
+		vel = vel.lerp(holder.global_transform.basis.orthonormalized().inverse() * w, k)
+		var speed := Vector2(vel.x, vel.z).length()
+		gait = lerpf(gait, clampf(speed / 3.2, 0.0, 1.0), k)
+		var back := vel.z < -0.25 and absf(vel.z) > absf(vel.x) * 0.6
+		# carried to one side, it turns its body that way and walks there (backing: the other way)
+		var want := 0.0
+		if speed > 0.3:
+			want = clampf(atan2(vel.x, absf(vel.z) + 0.6), -1.0, 1.0) * (-0.7 if back else 1.0)
+		turn = lerp_angle(turn, want, 1.0 - exp(-dt * 4.0))
+		ph += dt * (3.0 + 8.0 * gait) * (0.0 if gait < 0.04 else (-0.75 if back else 1.0))
+		# his rider's heavy blow and his win bring it up on its hind legs
+		if rider != null:
+			var mv := String(rider.move_now) if rider.state == "attack" else ""
+			if mv == "heavy" and was_move != "heavy":
+				rear(1.15, true)
+			was_move = mv
+			if rider.cheer and not was_cheer:
+				rear(2.4)
+			was_cheer = rider.cheer
+		var lift := 0.0
+		if rear_t > 0.0:
+			rear_t -= dt
+			var x := 1.0 - clampf(rear_t / rear_all, 0.0, 1.0)
+			# quick up, a held moment with the hooves striking the air, then down
+			lift = smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.72, 1.0, x))
+		if flinch_t > 0.0:
+			flinch_t -= dt
+			lift = maxf(lift, sin(clampf(1.0 - flinch_t / 0.5, 0.0, 1.0) * PI) * 0.3)
+		# the forehooves come down: a blow on the ground when it reared to strike
+		if was_lift > 0.12 and lift <= 0.12 and rear_all > 0.0 and rear_t <= rear_all * 0.3:
+			var at := (hoof("FL") + hoof("FR")) * 0.5
+			at.y = 0.0
+			Ghost3D.sound("keeper_stomp" if stomp else "keeper_hoof")
+			if stomp:
+				stomp = false
+				stomped.emit(at)
+		was_lift = lift
+		# on the move its head is never still for long: every few seconds another habit
+		var e := 0.0
+		if act_t > 0.0:
+			act_t -= dt
+			var ax := 1.0 - clampf(act_t / act_all, 0.0, 1.0)
+			e = smoothstep(0.0, 0.25, ax) * (1.0 - smoothstep(0.7, 1.0, ax)) * (1.0 - lift)
+		elif gait > 0.12 and lift < 0.01 and rear_t <= 0.0:
+			next_act -= dt
+			if next_act <= 0.0:
+				next_act = randf_range(1.0, 3.2)
+				var pick: String = ACTS.pick_random()
+				if pick == act:
+					pick = ACTS.pick_random()
+				do_act(pick)
+		var pr := e if act == "prance" else 0.0
+		var world := holder.get_parent() as Node3D
+		var ang := -REAR_UP * lift
+		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * (0.05 * gait + 0.05 * pr)
+		# the whole horse, and the rider on it, swing up round the hind hooves
+		var pivot := Vector3(0.0, 0.0, HIND)
+		var rot := Basis(Vector3.RIGHT, ang)
+		horse.basis = rot * Basis(Vector3.UP, turn) * Basis(Vector3.BACK, -turn * 0.12 * gait) * Basis.from_scale(size)
+		horse.position = pivot + rot * (base - pivot) + Vector3(0.0, bob, 0.0)
+		for c: Array in carried:
+			var n: Node3D = c[0]
+			if is_instance_valid(n):
+				var at: Vector3 = c[1]
+				n.position = pivot + rot * (at - pivot) + Vector3(0.0, bob, 0.0)
+				n.rotation.x = ang
+		for leg: String in LEGS:
+			var a: float = ph + float(LEGS[leg])
+			var hind := leg.begins_with("H")
+			# standing, a hoof paws the ground now and then
+			var paw := 0.0
+			if gait < 0.05 and leg == "FL" and lift < 0.01:
+				paw = maxf(0.0, sin(t * 0.9)) * maxf(0.0, sin(t * 5.0)) * 0.35
+			# each hoof that lands kicks a lump of black smoke out of the ground
+			var down := sin(a) < 0.0
+			if down and not bool(leg_was.get(leg, true)) and gait > 0.12 and lift < 0.05 and world != null:
+				var hp := hoof(leg)
+				Ghost3D.hoofprint(self, world, Vector3(hp.x, 0.0, hp.z), holder.global_rotation.y + turn, 0.8 + 0.5 * gait)
+				if t - hoof_at > 0.16:
+					hoof_at = t
+					Ghost3D.sound("keeper_hoof", -9.0 + 5.0 * gait)
+			leg_was[leg] = down
+			var stride := 0.5 * gait * (0.6 if back else 1.0)
+			var upper := -sin(a) * stride - paw
+			var bend := maxf(0.0, cos(a) * (-1.0 if back else 1.0)) * 0.85 * gait + paw * 1.6
+			if not hind:
+				# prancing: short steps, the knees thrown up high
+				upper -= maxf(0.0, cos(a)) * 0.3 * pr
+				bend += maxf(0.0, cos(a)) * 1.0 * pr
+			if hind:
+				# reared: the hind legs stay under it, straight down to the ground
+				upper = lerpf(upper, -ang, lift)
+				bend *= 1.0 - lift
+			else:
+				# reared: the forelegs tuck up and strike at the air
+				var strike := sin(t * 11.0 + (0.0 if leg == "FL" else 2.0)) * 0.3
+				upper = lerpf(upper, -0.75 + strike * 0.5, lift)
+				bend = lerpf(bend, 1.35 + strike, lift)
+			_turn(leg + "Up", Quaternion(side[leg + "Up"], upper))
+			_turn(leg + "Low", Quaternion(side[leg + "Low"], bend * (-0.7 if hind else 1.0)))
+		# the head: nods with each step, lifts when it backs or rears, looks into its turn,
+		# and now and then it tosses
+		next_toss -= dt
+		if next_toss <= 0.0:
+			next_toss = randf_range(3.5, 7.0)
+			toss = 1.0
+		toss = maxf(0.0, toss - dt * 1.6)
+		var nod := sin(t * 0.8) * 0.05 + sin(ph * 2.0) * 0.1 * gait - (0.16 if back else 0.0) * gait
+		nod += -0.3 * lift - sin(toss * PI * 2.0) * 0.22 * toss
+		var look := turn * 0.45 + sin(t * 0.5) * 0.06
+		var tilt := 0.0
+		match act if e > 0.0 else "":
+			"shake":
+				look += sin(t * 15.0) * 0.34 * e
+				tilt = sin(t * 15.0 + 1.0) * 0.14 * e
+			"low":
+				nod += 0.42 * e
+				look += sin(t * 2.4) * 0.26 * e
+			"high":
+				nod -= 0.34 * e
+				look += 0.5 * act_dir * e
+			"bob":
+				nod += sin(ph * 2.0) * (0.14 + 0.2 * gait) * e
+			"roll":
+				tilt = 0.38 * act_dir * e
+				nod += 0.1 * e
+			"prance":
+				nod += (0.22 + sin(ph * 2.0) * 0.08) * e
+		_turn("Neck", Quaternion(side["Neck"], nod) * Quaternion(up["Neck"], look) * Quaternion(fwd["Neck"], tilt))
+		# its breath: cold smoke the colour of its eyes, from the nostrils, more of it reared
+		breath -= dt * (3.0 if lift > 0.2 else 1.0)
+		if breath <= 0.0 and world != null:
+			breath = randf_range(1.3, 2.2)
+			var ns := nose()
+			for i in 2:
+				Ghost3D.puff(self, world, ns[0] + ns[1] * (0.05 + 0.12 * float(i)), Color(0.72, 0.9, 1.0, 0.42), 0.16 + 0.07 * float(i), 0.35, ns[1] * 0.9)
+		# the tail: swings from side to side, streams out behind at a trot, whips when it rears
+		var sway := sin(t * 1.7) * 0.22 + sin(t * 4.3) * 0.08 + sin(ph) * 0.25 * gait + sin(t * 13.0) * 0.3 * lift
+		if act == "shake":
+			sway += sin(t * 15.0) * 0.3 * e
+		var out := -0.45 * gait * (0.3 if back else 1.0) - 0.25 * lift + sin(t * 2.6) * 0.05 - 0.35 * pr
+		_turn("Tail", Quaternion(fwd["Tail"], sway) * Quaternion(side["Tail"], out))
+
+## Two small solid eyes on his head bone, both the one colour.
+static func _eyes(holder: Node3D) -> void:
+	var sk: Skeleton3D = holder.get_meta("skel") if holder.has_meta("skel") else null
+	if sk == null:
+		return
+	var head := -1
+	var top := -1
+	for i in sk.get_bone_count():
+		var n := String(sk.get_bone_name(i))
+		var plain := n.get_slice(":", n.get_slice_count(":") - 1).trim_prefix("mixamorig_")
+		if plain == "Head":
+			head = i
+		elif plain == "HeadTop_End":
+			top = i
+	if head < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	ba.name = "GhostEyes"
+	sk.add_child(ba)
+	ba.bone_name = sk.get_bone_name(head)
+	var rest := sk.get_bone_global_rest(head)
+	# how tall the head is, in the skeleton's own units
+	var tall := 0.2
+	if top >= 0:
+		tall = maxf(0.02, (sk.get_bone_global_rest(top).origin - rest.origin).length())
+	var em := StandardMaterial3D.new()
+	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	em.albedo_color = EYE
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 8
+	ball.rings = 4
+	for side: float in [-1.0, 1.0]:
+		var e := MeshInstance3D.new()
+		e.mesh = ball
+		e.material_override = em
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ba.add_child(e)
+		# placed in the skeleton's rest space (he faces +Z there), then brought to the bone
+		var at := rest.origin + Vector3(side * tall * 0.2, tall * 0.42, tall * 0.5)
+		e.transform = rest.affine_inverse() * Transform3D(Basis().scaled(Vector3(tall * 0.15, tall * 0.09, tall * 0.1)), at)
+
+## He comes up out of the ground in a swell of black mist.
+static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void:
+	holder.position = Vector3(at.x, -DEPTH * holder.scale.y, at.z)
+	var tw := host.create_tween()
+	tw.tween_property(holder, "position:y", 0.0, RISE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
+	if holder.has_meta("horse"):
+		# out of the mist and straight up on its hind legs
+		var h: Horse = holder.get_meta("horse")
+		host.get_tree().create_timer(RISE_T * 0.75).timeout.connect(func():
+			if is_instance_valid(h):
+				h.rear(1.7, false))
+
+## ...and goes back down into it when he falls.
+static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
+	var mats: Array = holder.get_meta("ghost_mats", [])
+	var tw := host.create_tween().set_parallel(true)
+	tw.tween_method(func(v: float):
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("fade", v), 0.0, 1.0, 1.0).set_delay(0.5)
+	tw.tween_property(holder, "position:y", -0.6, 1.0).set_delay(0.5)
+	tw.chain().tween_callback(func(): holder.visible = false)
+	swell(host, world, holder.position, 0.7)
+
+static var _shoe: ArrayMesh = null
+## Where a hoof lands it brands the ground: a horseshoe of cold light that burns for a
+## moment, thin tongues of cold flame standing up out of it, and chips kicked back.
+static func hoofprint(host: Node, world: Node3D, at: Vector3, yaw: float, big := 1.0) -> void:
+	if _shoe == null:
+		# the horseshoe: a flat arc, open at the back, with a little thickness
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 14
+		for i in n:
+			var a0 := deg_to_rad(-40.0 + 260.0 * float(i) / float(n))
+			var a1 := deg_to_rad(-40.0 + 260.0 * float(i + 1) / float(n))
+			var w0 := 0.045 + 0.02 * sin(PI * float(i) / float(n))
+			var w1 := 0.045 + 0.02 * sin(PI * float(i + 1) / float(n))
+			var q := [Vector3(cos(a0), 0, sin(a0)) * (0.13 - w0), Vector3(cos(a0), 0, sin(a0)) * 0.13,
+				Vector3(cos(a1), 0, sin(a1)) * 0.13, Vector3(cos(a1), 0, sin(a1)) * (0.13 - w1)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(q[k] + Vector3(0, 0.02, 0))
+		_shoe = st.commit()
+	var root := Node3D.new()
+	world.add_child(root)
+	root.position = at + Vector3(0, 0.03, 0)
+	root.rotation.y = yaw - PI * 0.5 + randf_range(-0.35, 0.35)
+	# no two steps alike: each one draws its own mix, sizes and timing
+	big *= randf_range(0.7, 1.35)
+	var col := HIT.lerp(Color(0.9, 0.96, 1.0), randf_range(0.0, 0.45)).darkened(randf_range(0.0, 0.25))
+	var lite := Bits3D.lite
+	var want_brand := randf() < 0.65
+	var want_flames := randf() < 0.45
+	var want_sparks := randf() < 0.35
+	var want_cracks := randf() < 0.28
+	var want_thread := randf() < 0.2
+	if not (want_brand or want_flames or want_sparks or want_cracks or want_thread):
+		want_brand = true
+	var life := 0.5
+	# the brand: white-hot first, then his colour, then a dark scorch that fades
+	if want_brand:
+		var bm := StandardMaterial3D.new()
+		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var faint := randf() < 0.35          # some land lightly: only a dim mark
+		bm.albedo_color = Color(0.95, 0.98, 1.0, 0.45 if faint else 1.0)
+		var shoe := MeshInstance3D.new()
+		shoe.mesh = _shoe
+		shoe.material_override = bm
+		shoe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shoe.scale = Vector3(randf_range(1.2, 1.8), 1.0, randf_range(1.2, 1.8)) * big
+		root.add_child(shoe)
+		var burn := randf_range(0.4, 1.1)
+		var stay := randf_range(0.5, 2.2)
+		var tw := host.create_tween()
+		tw.tween_property(bm, "albedo_color", Color(col.r, col.g, col.b, 0.4 if faint else 0.95), randf_range(0.1, 0.25))
+		tw.tween_property(bm, "albedo_color", Color(0.03, 0.03, 0.06, 0.35 if faint else 0.7), burn)
+		tw.tween_property(bm, "albedo_color:a", 0.0, stay)
+		life = maxf(life, burn + stay + 0.3)
+	# tongues of cold flame: thin three-sided blades that leap up and die
+	if want_flames:
+		var nf := randi_range(1, 3) if lite else randi_range(2, 7)
+		var tall := randf_range(0.6, 1.6)
+		for i in nf:
+			var fm := StandardMaterial3D.new()
+			fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fm.albedo_color = Color(col.r, col.g, col.b, 0.85) if randf() < 0.6 else Color(0.9, 0.96, 1.0, 0.9)
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = randf_range(0.025, 0.06)
+			cone.height = 1.0
+			cone.radial_segments = 3
+			cone.rings = 1
+			var f := MeshInstance3D.new()
+			f.mesh = cone
+			f.material_override = fm
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(f)
+			var a := randf() * TAU
+			var base := Vector3(cos(a), 0, sin(a)) * randf_range(0.03, 0.2) * big
+			var h := randf_range(0.25, 0.8) * big * tall
+			f.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
+			f.scale = Vector3(1.0, 0.05, 1.0) * big
+			f.position = base
+			var d := randf_range(0.0, 0.2)
+			var dur := randf_range(0.3, 0.6)
+			var leap := func(x: float) -> void:
+				var hh := maxf(0.02, sin(minf(x * 1.6, 1.0) * PI * 0.5) * h * (1.0 - x * 0.35))
+				f.scale = Vector3(big * (1.0 - 0.7 * x), hh, big * (1.0 - 0.7 * x))
+				f.position = base + Vector3(0, hh * 0.5 + x * 0.25, 0)
+			var tf := host.create_tween().set_parallel(true)
+			tf.tween_method(leap, 0.0, 1.0, dur).set_delay(d)
+			tf.tween_property(fm, "albedo_color:a", 0.0, dur * 0.45).set_delay(d + dur * 0.55)
+		life = maxf(life, 0.9)
+	# sparks: small bright shards struck off the ground, each on its own arc
+	if want_sparks:
+		var ns := randi_range(2, 4) if lite else randi_range(4, 10)
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = Color(0.92, 0.97, 1.0).lerp(col, randf_range(0.0, 0.6))
+		for i in ns:
+			var pm := PrismMesh.new()
+			var sz := randf_range(0.02, 0.05) * big
+			pm.size = Vector3(sz, sz * randf_range(1.5, 3.5), sz)
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = sm
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(c)
+			var a := randf() * TAU
+			var dir := Vector3(cos(a), 0, sin(a))
+			var far := randf_range(0.2, 1.1) * big
+			var high := randf_range(0.25, 1.0) * big
+			var spin := Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+			var fly := func(x: float) -> void:
+				c.position = dir * far * x + Vector3(0, sin(x * PI) * high, 0)
+				c.rotation = spin * x
+				c.scale = Vector3.ONE * (1.0 - 0.85 * x)
+			var tc := host.create_tween()
+			tc.tween_method(fly, 0.0, 1.0, randf_range(0.25, 0.6))
+			tc.tween_callback(c.queue_free)
+		life = maxf(life, 0.7)
+	# cracks: the ground splits under the hoof in a few jagged lines, lit from below
+	if want_cracks:
+		var nc := randi_range(2, 5)
+		for i in nc:
+			var a := randf() * TAU
+			var from := Vector3.ZERO
+			for seg in randi_range(2, 3):
+				var ln := randf_range(0.12, 0.32) * big
+				a += randf_range(-0.7, 0.7)
+				var to := from + Vector3(cos(a), 0, sin(a)) * ln
+				var km := StandardMaterial3D.new()
+				km.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				km.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				km.albedo_color = Color(col.r, col.g, col.b, 0.95)
+				var bx := BoxMesh.new()
+				bx.size = Vector3(ln, 0.012, randf_range(0.025, 0.05) * big / float(seg + 1))
+				var k := MeshInstance3D.new()
+				k.mesh = bx
+				k.material_override = km
+				k.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(k)
+				k.position = (from + to) * 0.5 + Vector3(0, 0.005, 0)
+				k.rotation.y = -a
+				k.scale = Vector3(0.05, 1, 1)
+				var tk := host.create_tween()
+				tk.tween_interval(0.04 * float(seg))
+				tk.tween_property(k, "scale", Vector3.ONE, 0.08)
+				tk.tween_property(km, "albedo_color", Color(0.03, 0.03, 0.06, 0.8), randf_range(0.3, 0.7))
+				tk.tween_property(km, "albedo_color:a", 0.0, randf_range(0.8, 1.6))
+				from = to
+		life = maxf(life, 2.6)
+	# a thread of cold light: small blades climbing in a twist
+	if want_thread:
+		var nt := randi_range(4, 7)
+		var turn_k := randf_range(2.0, 5.0) * (1.0 if randf() < 0.5 else -1.0)
+		var rise_h := randf_range(0.7, 1.5) * big
+		var wide := randf_range(0.06, 0.16) * big
+		for i in nt:
+			var tm := StandardMaterial3D.new()
+			tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			tm.albedo_color = Color(col.r, col.g, col.b, 0.8)
+			var pm := PrismMesh.new()
+			pm.size = Vector3(0.03, 0.12, 0.03) * big
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = tm
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(c)
+			c.scale = Vector3.ONE * 0.01
+			var ph0 := randf() * 0.4
+			var d := 0.07 * float(i)
+			var climb := func(x: float) -> void:
+				var ang := (x + ph0) * turn_k
+				c.position = Vector3(cos(ang) * wide * (1.0 + x), x * rise_h, sin(ang) * wide * (1.0 + x))
+				c.scale = Vector3.ONE * sin(x * PI)
+				c.rotation.y = ang
+			var tt := host.create_tween().set_parallel(true)
+			tt.tween_method(climb, 0.0, 1.0, randf_range(0.6, 0.9)).set_delay(d)
+			tt.tween_property(tm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.45)
+		life = maxf(life, 1.6)
+	# chips of dark earth kicked back: sometimes none, sometimes a handful
+	if not lite:
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color(0.1, 0.095, 0.12)
+		cm.roughness = 1.0
+		for i in [0, 0, 1, 2, 3, 5].pick_random():
+			var pm := PrismMesh.new()
+			var sz := randf_range(0.03, 0.1) * big
+			pm.size = Vector3(sz, sz, sz)
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = cm
+			root.add_child(c)
+			var dir := Vector3(-1.0, 0, randf_range(-0.7, 0.7)).normalized()
+			var far := randf_range(0.2, 0.9) * big
+			var high := randf_range(0.15, 0.6) * big
+			var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+			var fly := func(x: float) -> void:
+				c.position = dir * far * x + Vector3(0, sin(x * PI) * high, 0)
+				c.rotation = spin * x
+				c.scale = Vector3.ONE * (1.0 - 0.6 * x)
+			var tc := host.create_tween()
+			tc.tween_method(fly, 0.0, 1.0, randf_range(0.3, 0.55))
+			tc.tween_callback(c.queue_free)
+	var te := host.create_tween()
+	te.tween_interval(life + 0.2)
+	te.tween_callback(root.queue_free)
+
+## One solid lump of smoke that swells, drifts and thins out.
+static func puff(host: Node, world: Node3D, at: Vector3, col: Color, size: float, rise: float, push := Vector3.ZERO) -> void:
+	if Bits3D.lite and randf() < 0.5:
+		return
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = col
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var ball := SphereMesh.new()
+	ball.radial_segments = 8
+	ball.rings = 4
+	var p := MeshInstance3D.new()
+	p.mesh = ball
+	p.material_override = mm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(p)
+	p.global_position = at
+	p.scale = Vector3.ONE * size * 0.35
+	var to := at + push + Vector3(randf_range(-0.15, 0.15), rise, randf_range(-0.15, 0.15))
+	var tw := host.create_tween().set_parallel(true)
+	tw.tween_property(p, "scale", Vector3(size, size * 0.7, size), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "global_position", to, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mm, "albedo_color:a", 0.0, 0.55).set_delay(0.35)
+	tw.chain().tween_callback(p.queue_free)
+
+## A stomp: a wave that stands up out of the ground and runs outward, a flat hoop under
+## it, clods of dark earth thrown up, and a scorched round left on the sand for a while.
+static func ring(host: Node, world: Node3D, at: Vector3, reach: float) -> void:
+	for i in 2:
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = Color(HIT.r, HIT.g, HIT.b, 0.6) if i == 0 else Color(0.03, 0.03, 0.05, 0.8)
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# the standing wave: an open tube, taller in the middle of its run
+		var tube := CylinderMesh.new()
+		tube.top_radius = 0.93
+		tube.bottom_radius = 1.0
+		tube.height = 1.0
+		tube.radial_segments = 36
+		tube.rings = 1
+		tube.cap_top = false
+		tube.cap_bottom = false
+		var w := MeshInstance3D.new()
+		w.mesh = tube
+		w.material_override = mm
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(w)
+		var d := 0.07 * float(i)
+		var top := 0.9 - 0.35 * float(i)
+		var k := reach * (1.0 - 0.1 * float(i))
+		w.position = at
+		w.scale = Vector3(0.3, 0.05, 0.3)
+		var run := func(x: float) -> void:
+			var r := lerpf(0.3, k, 1.0 - pow(1.0 - x, 2.0))
+			var h := maxf(0.03, sin(minf(x * 1.25, 1.0) * PI) * top)
+			w.scale = Vector3(r, h, r)
+			w.position = at + Vector3(0, h * 0.5, 0)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_method(run, 0.0, 1.0, 0.55).set_delay(d)
+		tw.tween_property(mm, "albedo_color:a", 0.0, 0.25).set_delay(d + 0.32)
+		tw.chain().tween_callback(w.queue_free)
+		# the flat hoop under it
+		var hm := mm.duplicate() as StandardMaterial3D
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.8
+		tm.outer_radius = 1.0
+		tm.rings = 40
+		tm.ring_segments = 6
+		var r2 := MeshInstance3D.new()
+		r2.mesh = tm
+		r2.material_override = hm
+		r2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(r2)
+		r2.position = at + Vector3(0, 0.06 + 0.04 * float(i), 0)
+		r2.scale = Vector3(0.4, 0.4, 0.4)
+		var t2 := host.create_tween().set_parallel(true)
+		t2.tween_property(r2, "scale", Vector3(k, 0.2, k), 0.5).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t2.tween_property(hm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.25)
+		t2.chain().tween_callback(r2.queue_free)
+	# the scorched round it leaves
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.02, 0.02, 0.035, 0.0)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.01
+	disc.radial_segments = 28
+	var sc := MeshInstance3D.new()
+	sc.mesh = disc
+	sc.material_override = sm
+	sc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(sc)
+	sc.position = at + Vector3(0, 0.035, 0)
+	sc.scale = Vector3(0.9, 1.0, 0.9)
+	var ts := host.create_tween()
+	ts.tween_property(sm, "albedo_color:a", 0.5, 0.1)
+	ts.tween_interval(1.6)
+	ts.tween_property(sm, "albedo_color:a", 0.0, 1.2)
+	ts.tween_callback(sc.queue_free)
+	# clods of earth thrown up and out
+	var n := 6 if Bits3D.lite else 14
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.09, 0.085, 0.1)
+	cm.roughness = 1.0
+	for i in n:
+		var bm := BoxMesh.new()
+		var sz := randf_range(0.09, 0.22)
+		bm.size = Vector3(sz, sz * randf_range(0.6, 1.0), sz * randf_range(0.7, 1.2))
+		var c := MeshInstance3D.new()
+		c.mesh = bm
+		c.material_override = cm
+		world.add_child(c)
+		var a := TAU * float(i) / float(n) + randf_range(-0.2, 0.2)
+		var dir := Vector3(cos(a), 0, sin(a))
+		var from := at + dir * randf_range(0.3, 0.8)
+		var far := randf_range(1.2, reach * 0.95)
+		var high := randf_range(0.9, 2.1)
+		var spin := Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		c.position = from
+		var fly := func(x: float) -> void:
+			c.position = from + dir * far * x + Vector3(0, sin(x * PI) * high + 0.05, 0)
+			c.rotation = spin * x
+		var tc := host.create_tween()
+		tc.tween_method(fly, 0.0, 1.0, randf_range(0.55, 0.85))
+		tc.tween_property(c, "scale", Vector3.ONE * 0.01, 0.5).set_delay(0.5)
+		tc.tween_callback(c.queue_free)
+	swell(host, world, at, 1.0)
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		puff(host, world, at + Vector3(cos(a), 0.05, sin(a)) * reach * 0.55, Color(0.03, 0.03, 0.045, 0.55), 0.8, 0.5, Vector3(cos(a), 0, sin(a)) * 0.8)
+
+static var _snd := {}
+## One of the horse's own sounds (tools/keeper_sound.py).
+static func sound(name: String, db := 0.0) -> void:
+	if not _snd.has(name):
+		var path := "res://assets/sfx/%s.ogg" % name
+		_snd[name] = load(path) if ResourceLoader.exists(path) else null
+	if _snd[name] != null:
+		Sfx.play_stream(_snd[name], db, randf_range(0.94, 1.06))
+
+## A swell of black mist on the ground: solid dark lumps that well up, spread and thin out.
+static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
+	var n := 5 if Bits3D.lite else 11
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var ball := SphereMesh.new()
+	ball.radial_segments = 10
+	ball.rings = 5
+	for i in n:
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = Color(0.03, 0.03, 0.045, 0.78)
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var p := MeshInstance3D.new()
+		p.mesh = ball
+		p.material_override = mm
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(p)
+		var a := TAU * float(i) / float(n) + rng.randf_range(-0.3, 0.3)
+		var r := rng.randf_range(0.1, 0.5) * k
+		p.position = at + Vector3(cos(a) * r, 0.1, sin(a) * r)
+		p.scale = Vector3.ONE * 0.2
+		var big := rng.randf_range(0.9, 1.6) * k
+		var out := at + Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.9, 1.9) * k + Vector3(0, rng.randf_range(0.25, 1.1), 0)
+		var d := rng.randf_range(0.0, 0.35)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_property(p, "scale", Vector3(big, big * 0.55, big), 1.5).set_delay(d).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position", out, 1.9).set_delay(d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mm, "albedo_color:a", 0.0, 1.1).set_delay(d + 0.8)
+		tw.chain().tween_callback(p.queue_free)
+
+## How many ghosts stand in a stage of the first chapter, the last one of stage 10 its boss.
+static func count(stage: int) -> int:
+	if stage % 10 == 0:
+		return 3
+	return 2 if stage % 10 <= 4 else 3

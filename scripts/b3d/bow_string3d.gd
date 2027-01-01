@@ -11,6 +11,7 @@ extends MeshInstance3D
 ##   "elbow": [x,y,z] where that arm's elbow points at full draw (left out: as in the clip),
 ##   "rest": [x,y,z] where the arrow lies on the bow (its own space): with it an arrow is seen
 ##     on the string from the moment he takes it until it flies,
+##   "arrow": another arrow model than the shared one,
 ##   "r": 0.004, "color": "#d9cfb8"}. It lets go at the clip's hit moment.
 
 var a := Vector3.ZERO
@@ -46,7 +47,7 @@ func setup(cfg: Dictionary, sk: Skeleton3D, hold: Node3D, hit: float) -> void:
 		sk.add_child(arm)
 	if cfg.has("rest"):
 		rest = Char3D._v3(cfg["rest"])
-		nocked = load("res://assets/3d/chars/arrow.glb").instantiate()   # 1 m long on z, head at -z
+		nocked = load(String(cfg.get("arrow", "res://assets/3d/chars/arrow.glb"))).instantiate()   # 1 m long on z, head at -z
 		nocked.visible = false
 		add_child(nocked)
 	mesh = ImmediateMesh.new()

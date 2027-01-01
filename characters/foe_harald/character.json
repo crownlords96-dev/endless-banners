@@ -1,0 +1,63 @@
+{
+	"id": "foe_harald",
+	"short": "harald",
+	"name": "Harald Fairhair",
+	"title": "King of the North",
+	"civ": "vikings",
+	"class": "infantry",
+	"source": "Season 3 Battle Pass hero (paid row); only from the pass, never in the shop or other commander sources",
+	"build": "exaggerated heroic proportions, broad chest, big bare arms (characters/BODY_BUILD.md)",
+	"look": "about 30 years old, fair skin, blue eyes, blond beard, white fur collar. Until the last week of the season: dark steel and leather armor and hair that grows (short, long, three braids). Then: short hair, golden armor over night blue, a golden crown with an ice blue stone.",
+	"weapon": "One-handed bearded Viking axe, steel head with a golden knot, wooden shaft with blue cord",
+	"shield": "Round wooden shield, blue and white quarters, steel rim and boss",
+	"colours": [
+		"#3fb0f0",
+		"#f2c04a",
+		"#1c2c4c",
+		"#e9ecf2"
+	],
+	"secret": {
+		"kind": "hair",
+		"before": "Harald the Oathbound, The Uncut King",
+		"after": "Harald Fairhair, King of the North"
+	},
+	"passives": [
+		{
+			"name": "Unshorn Oath",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "Shield of the Fjord",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Crown of the North",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	]
+}

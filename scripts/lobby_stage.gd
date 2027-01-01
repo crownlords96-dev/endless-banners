@@ -43,6 +43,8 @@ func _plat_rect() -> Rect2:
 var feet_y := -1.0
 ## the warm light behind him (off on pages whose scene has its own light)
 var glow := true
+## the weapon look to show, when the page names one ("" = only the leader wears his)
+var look := ""
 
 func _feet() -> Vector2:
 	if platform == null and feet_y > 0.0:
@@ -72,6 +74,11 @@ func _build_3d() -> bool:
 		holder3d.free()
 		holder3d = null
 		return false
+	# the player's own commander shows the weapon look he wears
+	if look != "":
+		WeaponLook3D.wear(holder3d, look)
+	elif Data.S != null and id3d == Char3D.for_commander(String(Data.S.get("cmdr", ""))):
+		WeaponLook3D.wear(holder3d, WeaponLook3D.mine())
 	box3d = SubViewportContainer.new()
 	box3d.stretch = true
 	box3d.mouse_filter = Control.MOUSE_FILTER_IGNORE

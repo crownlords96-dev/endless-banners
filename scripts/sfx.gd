@@ -21,7 +21,8 @@ func _ready() -> void:
 	jingle_player.finished.connect(_jingle_done)
 	add_child(jingle_player)
 	_load_bank()
-	for i in 12:
+	_guard_master()
+	for i in 28:   # three layers a blow, and two fighters
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
 		players.append(pl)
@@ -103,18 +104,40 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"potion_heal",
 	# Dec 19: commander ultimates (scripts/ultimate.gd): summon rise, the big blow, the shield
 	"ult_rise", "ult_boom", "ult_shield",
+	# Dec 31: Tariq's ship and walking in its sea (tools/ship_sounds.py)
+	"sea_in", "sea_out", "water_step", "water_splash", "ship_creak", "ship_crash", "ship_blast",
+	"fire_catch", "fire_burn",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
 	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
 	"event_horn", "war_drums", "gong", "prize",
+	# Jan 1: the chains of Baybars' second ultimate (tools/chain_sounds.py)
+	"chains_rise", "chains_snap",
+	# Jan 1: the stone of Al-Zir Salim (tools/stone_sounds.py)
+	"stone_rise", "stone_cut", "stone_fall",
+	# Jan 1: the steel crescent of Bali Bey (tools/crescent_sounds.py)
+	"crescent_fall", "crescent_land", "crescent_shut",
+	# Jan 1: the five peaks of Digenes Akritas (tools/peaks_sounds.py)
+	"peaks_rise", "peaks_grip",
+	# Jan 1: the iron ball of Hwang Jin (tools/thunder_sounds.py)
+	"thunder_fall", "thunder_land", "thunder_hiss", "thunder_burst",
+	# Jan 1: the great arrows of Antarah (tools/storm_sounds.py)
+	"storm_shot", "storm_wind", "storm_one", "storm_fall", "storm_land",
+	# Jan 1: the horsemen of Cao Cao (tools/cavalry_sounds.py)
+	"cavalry_come", "cavalry_charge", "cavalry_trample",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
 	# iron when a shield or a sword stops it (Yahya)
 	"swing_mace", "hit_mace", "hit_mace_heavy", "block_mace",
 	# an axe: its cut and its weight (Bruce), mixed from the sword's and the mace's own files
-	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe"]
+	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe",
+	# Dec 31 (Yahya: more effects): the sword leaves its sheath, the shield goes up, blood on
+	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
+	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
 const BANK_VARS := 3
-const BANK_DB := {"crowd": -7.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+const BANK_DB := {"sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
+	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
+	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
@@ -124,10 +147,40 @@ const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up", "boss_roar", "boss_r
 	"war_drums", "gong", "prize"]
 const GAP := 0.07
 var last_at := {}
+
+## Dec 31 (Yahya): a battle sound is three layers played together, each picked at random from
+## its own takes, so 3 x 3 x 3 mixes before one repeats. Layer 1 is the sound itself (BANK or a
+## commander's own file); this table gives the other two: what gives it weight, and the detail
+## that comes a blink later. [take name, dB, delay in seconds]
+const LAYERS := {
+	"swing": [["lay_air", -9.0, 0.0], ["lay_cloth", -9.0, 0.02]],
+	"hit": [["lay_thump", -6.0, 0.0], ["lay_armor", -9.0, 0.035]],
+	"hit_big": [["lay_thump", -3.0, 0.0], ["lay_dirt", -8.0, 0.08]],
+	"block": [["lay_shield", -5.0, 0.0], ["lay_ring", -10.0, 0.03]],
+	"bow": [["lay_string", -7.0, 0.0], ["lay_hiss", -11.0, 0.03]],
+	"arrow": [["lay_thump", -9.0, 0.0], ["lay_quiver", -8.0, 0.03]],
+	"step": [["lay_sand", -13.0, 0.0], ["lay_armor", -22.0, 0.02]],
+	"head": [["lay_helmet", -5.0, 0.0], ["lay_thump", -6.0, 0.0]],
+	"body": [["lay_dirt", -9.0, 0.02], ["lay_gear", -8.0, 0.0]],
+	"move": [["lay_gear", -10.0, 0.0], ["lay_sand", -14.0, 0.03]]}
+## which pair a sound gets; the ones not named here stay as they are
+const LAYER_OF := {"swing_sword": "swing", "swing_spear": "swing", "swing_heavy": "swing", "swing_mace": "swing",
+	"swing_axe": "swing", "hit_sword": "hit", "hit_spear": "hit", "hit_mace": "hit", "hit_axe": "hit",
+	"hit_heavy": "hit_big", "hit_mace_heavy": "hit_big", "hit_axe_heavy": "hit_big",
+	"block": "block", "block_mace": "block", "block_axe": "block", "bow": "bow", "hit_arrow": "arrow", "step": "step",
+	"crit": "head", "fall": "body", "jump_land": "body", "drop": "move", "dodge": "move", "jump_wind": "move"}
+## the same for a commander's own sounds
+const OWN_LAYERS := {"swing": "swing", "heavy": "swing", "hit": "hit", "block": "block"}
+var last_take := {}
 var bank := {}
 
 func _load_bank() -> void:
-	for n in BANK:
+	var names := BANK.duplicate()
+	for k in LAYERS:
+		for l in LAYERS[k]:
+			if not l[0] in names:
+				names.append(l[0])
+	for n in names:
 		var arr: Array = []
 		for v in BANK_VARS:
 			var path := "res://assets/sfx/%s_%d.ogg" % [n, v + 1]
@@ -148,13 +201,27 @@ func play(name: String) -> void:
 		return
 	last_at[name] = now
 	if bank.has(name):
-		st = (bank[name] as Array).pick_random()
+		st = _take(name)
 		pitch = 1.0 if name in NO_JITTER else randf_range(0.93, 1.07)
 		db = float(BANK_DB.get(name, 0.0))
 	elif streams.has(name):
 		st = streams[name]
 	else:
 		return
+	_voice_out(st, db, pitch)
+	if LAYER_OF.has(name):
+		_layers(String(LAYER_OF[name]))
+
+## One of a sound's takes, never the one that played last.
+func _take(name: String) -> AudioStream:
+	var arr: Array = bank[name]
+	var n := randi() % arr.size()
+	if arr.size() > 1 and n == int(last_take.get(name, -1)):
+		n = (n + 1 + randi() % (arr.size() - 1)) % arr.size()
+	last_take[name] = n
+	return arr[n]
+
+func _voice_out(st: AudioStream, db: float, pitch: float) -> void:
 	var pl: AudioStreamPlayer = players[idx]
 	idx = (idx + 1) % players.size()
 	pl.stream = st
@@ -162,16 +229,52 @@ func play(name: String) -> void:
 	pl.volume_db = db
 	pl.play()
 
+## The second and third layer: own take, own pitch, own loudness, a hair apart in time.
+func _layers(kind: String) -> void:
+	for l in LAYERS[kind]:
+		if not bank.has(l[0]):
+			continue
+		var st := _take(l[0])
+		var db := float(l[1]) + randf_range(-2.0, 1.5)
+		var pitch := randf_range(0.88, 1.12)
+		var wait := float(l[2]) + randf_range(0.0, 0.012)
+		if float(l[2]) <= 0.0:
+			_voice_out(st, db, pitch)
+		else:
+			get_tree().create_timer(wait).timeout.connect(_voice_out.bind(st, db, pitch))
+
+## Several layers at once must not crackle: the master bus never goes over -1 dB.
+func _guard_master() -> void:
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = -1.0
+	AudioServer.add_bus_effect(0, lim)
+
+
+## A commander's own sounds (Dec 31, Baybars first): assets/sfx/chars/<his id>/<key>.ogg, keys
+## swing, heavy, hit, block, ult, hurt, death, win. False when he has no such file, so the
+## caller plays the shared sound of the bank instead.
+const OWN_FLAT := ["ult", "hurt", "death", "win"]      # voices and long sounds keep their pitch
+var own_bank := {}
+
+func own(id: String, key: String) -> bool:
+	var path := "res://assets/sfx/chars/%s/%s.ogg" % [id, key]
+	if not own_bank.has(path):
+		own_bank[path] = load(path) if id != "" and ResourceLoader.exists(path) else null
+	var st: AudioStream = own_bank[path]
+	if st == null:
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	if Data.sound_on and now - float(last_at.get(path, -1.0)) >= GAP:
+		last_at[path] = now
+		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else randf_range(0.93, 1.07))
+		if OWN_LAYERS.has(key):
+			_layers(String(OWN_LAYERS[key]))
+	return true
+
 ## Play a loaded sound once (a button's own MP3 from the Rig Editor's Buttons page).
-func play_stream(st: AudioStream, db := 0.0) -> void:
-	if not Data.sound_on or st == null:
-		return
-	var pl: AudioStreamPlayer = players[idx]
-	idx = (idx + 1) % players.size()
-	pl.stream = st
-	pl.pitch_scale = 1.0
-	pl.volume_db = db
-	pl.play()
+func play_stream(st: AudioStream, db := 0.0, pitch := 1.0) -> void:
+	if Data.sound_on and st != null:
+		_voice_out(st, db, pitch)
 
 # ---------------- music ----------------
 ## Looping background tracks in assets/music (made with Higgsfield / ElevenLabs Music,

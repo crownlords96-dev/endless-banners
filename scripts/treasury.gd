@@ -132,7 +132,13 @@ static func rig_of(id: String) -> String:
 
 # Weapon finishes. m = metal (light, mid, dark), a = colour that replaces wraps,
 # gems and paint. Works on every weapon of the class's kind.
+# cls "all": every weapon and shield of every commander (the Battle Pass looks, never sold;
+# scripts/b3d/weapon_look3d.gd carves them).
 const WSKINS := {
+	"north": {"n": "Northern Steel", "cls": "all", "tier": 3, "m": ["#aabdd3", "#58718f", "#1c2a3f"], "a": "#62c8ff",
+		"d": "Cold blue steel, knotwork carved down the blade, a medallion at the guard. Northern light runs in the carving."},
+	"kingsgold": {"n": "King's Gold", "cls": "all", "tier": 3, "m": ["#cfcac6", "#7f7a80", "#2e2b34"], "a": "#eda52c",
+		"d": "Dark steel written in gold, a royal grip and the king's medallion. The gold lights up with every blow."},
 	"soulreaper": {"n": "Soulreaper Blade", "cls": "infantry", "tier": 3, "m": ["#e8fff8", "#7fd8c8", "#1e4a4a"], "a": "#5ff0d0",
 		"d": "Pale steel with a teal spirit-flame burning along the edge."},
 	"starpiercer": {"n": "Starpiercer Glaive", "cls": "spears", "tier": 3, "m": ["#e8f4ff", "#6a8ac8", "#141e3e"], "a": "#5fd8ff",
@@ -186,10 +192,14 @@ const EFFECTS := {
 		"d": "A trail of flame and glowing embers."},
 	"petals": {"n": "Jade Petals", "tier": 0, "pal": ["#ffffff", "#ffd8ec", "#ff9ac8", "#2fa86a", "#ffffff"], "hit": "#ff9ac8",
 		"d": "Pink blossoms swirl behind the blade."},
+	"blossom": {"n": "Black Blossom", "tier": 3, "pal": ["#ffe8ec", "#ff5a6e", "#b0122c", "#140810", "#ff9aa8"], "hit": "#e0243f",
+		"d": "Black and crimson petals fall from every cut."},
 	"desert": {"n": "Desert Wind", "tier": 0, "pal": ["#fffbe8", "#f2dca8", "#d8b070", "#8a6230", "#ffffff"], "hit": "#f2dca8",
 		"d": "A sweep of golden sand."},
 	"frost": {"n": "Frost Wake", "tier": 1, "pal": ["#ffffff", "#e8f8ff", "#a8e4ff", "#4a8ac8", "#ffffff"], "hit": "#bfe8ff",
 		"d": "Icy mist and snow crystals."},
+	"aurora": {"n": "Northern Lights", "tier": 3, "pal": ["#f0fff8", "#a8ffd8", "#38f090", "#5a48d8", "#7fe0ff"], "hit": "#5affb0",
+		"d": "Green, blue and violet light drifts along the blade."},
 	"feathers": {"n": "Wind Feathers", "tier": 0, "pal": ["#ffffff", "#e8ffe0", "#8fe07a", "#3a8a3a", "#ffffff"], "hit": "#8fe07a",
 		"d": "Green gusts and feathers ride every arrow."},
 	"mist": {"n": "Shadow Mist", "tier": 1, "pal": ["#f0e0ff", "#c58cff", "#7a3ad8", "#2a1a4a", "#ff9aff"], "hit": "#c58cff",
@@ -297,14 +307,58 @@ static func wear_leader(id: String) -> void:
 	look["leader"] = id
 	Data.save_game()
 
+## The look worn for a class. "leader" = what the army's leader carries, his own look first
+## (asked that way by scripts/b3d, whose stand-alone page has a small stand-in for this class).
 static func skin_of(cls: String) -> String:
+	if cls == "leader":
+		return my_look()
 	if Data.S == null:
 		return ""
 	var m = Data.S.get("wskin", {})
 	if typeof(m) != TYPE_DICTIONARY:
 		return ""
-	var id := String(m.get(cls, ""))
-	return id if WSKINS.has(id) and owns("wsk_" + id) else ""
+	for c in ["all", cls]:
+		var id := String(m.get(c, ""))
+		if WSKINS.has(id) and owns("wsk_" + id):
+			return id
+	return ""
+
+## The look a commander's weapon wears: his own choice (the Weapons page), else the one worn
+## for his class or for all.
+static func look_of(cmdr: String) -> String:
+	if Data.S == null:
+		return ""
+	var m = Data.S.get("cskin", {})
+	if typeof(m) == TYPE_DICTIONARY and m.has(cmdr):
+		var id := String(m[cmdr])
+		if id == "" or (WSKINS.has(id) and owns("wsk_" + id)):
+			return id
+	return skin_of(String(Data.S["cls"]) if cmdr == Cmdrs.main_id() else String(RigTweaks.T.get(cmdr, {}).get("_game", {}).get("cls", "")))
+
+static func set_look(cmdr: String, id: String) -> void:
+	if Data.S == null or (id != "" and not (WSKINS.has(id) and owns("wsk_" + id))):
+		return
+	if typeof(Data.S.get("cskin")) != TYPE_DICTIONARY:
+		Data.S["cskin"] = {}
+	Data.S["cskin"][cmdr] = id
+	Look.clear_cache()
+	Data.save_game()
+
+## What the army's leader carries into battle.
+static func my_look() -> String:
+	return look_of(Cmdrs.main_id()) if Data.S != null and Data.S.has("cls") else ""
+
+static func for_all(id: String) -> bool:
+	return String(WSKINS.get(id, {}).get("cls", "")) == "all"
+
+## The class a finish is shown for: one for all weapons is shown on the player's own.
+static func cls_of(id: String) -> String:
+	var c := String(WSKINS[id]["cls"])
+	return c if c != "all" else (String(Data.S["cls"]) if Data.S != null else "infantry")
+
+## "sword", "bow"... or "weapon and shield" for the looks that fit them all.
+static func kind_word(id: String) -> String:
+	return "weapon and shield" if String(WSKINS[id]["cls"]) == "all" else String(Data.ARM_KIND[cls_of(id)]).to_lower().trim_suffix("s")
 
 static func set_skin(cls: String, id: String) -> void:
 	if Data.S == null:
@@ -312,7 +366,11 @@ static func set_skin(cls: String, id: String) -> void:
 	if not Data.S.has("wskin") or typeof(Data.S["wskin"]) != TYPE_DICTIONARY:
 		Data.S["wskin"] = {}
 	if id == "" or (WSKINS.has(id) and owns("wsk_" + id)):
-		Data.S["wskin"][cls] = id
+		# one look at a time: a finish for one class takes the look for all weapons off, and back
+		var all: bool = id != "" and String(WSKINS[id]["cls"]) == "all"
+		Data.S["wskin"].erase("all")
+		Data.S["wskin"]["all" if all else cls] = id
+		Data.S.erase("cskin")   # worn from the shop or won in the pass: for every commander again
 	Look.clear_cache()
 	Data.save_game()
 
