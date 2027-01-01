@@ -650,6 +650,7 @@ func _rules3() -> void:
 		red["f"].holder.position.z = on.y
 		red["last"] = on
 		bf.rage = 0.0
+		rf.hp = maxf(rf.hp, 80.0)         # he is needed alive for the next check
 		if bf.state == "attack" and not t.level(blue, red):
 			air[0] += 1)
 	check("below him he strikes no blow at the air (%d frames)" % air[0], air[0] == 0)

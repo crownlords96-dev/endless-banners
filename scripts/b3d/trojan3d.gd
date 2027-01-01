@@ -24,6 +24,7 @@ const WALK := 3.4
 const RUN := 6.4
 const SHOT := 34.0
 const DROP := 3.0
+const NEAR := 2.8            # a computer swordsman strikes from here
 const LEVEL := 1.4           # a blade reaches one who stands this much higher or lower
 const LEVEL_STAIRS := 2.4    # ...and more when both are on the same stairs
 const SHADE := 26.0          # metres: beyond it a fighter throws no shadow
@@ -1160,7 +1161,8 @@ func _bot(u: Dictionary, dt: float) -> void:
 			f.face_to((foe["f"] as Fighter3D).holder.position, dt, 9.0)
 			var ff: Fighter3D = foe["f"]
 			f.guard = ff.state == "attack" and ff.foe == f and int(u["i"]) % 2 == 0
-			if float(u["cd"]) <= 0.0 and not f.guard:
+			# near enough for the blade first: a blow begun too far off holds him where he stands
+			if float(u["cd"]) <= 0.0 and not f.guard and d < NEAR + (1.4 if riding(foe) else 0.0):
 				var nm := "strike"
 				if f.energy >= Fighter3D.SKILL_COST and rng.randf() < 0.6:
 					nm = "skill1"
