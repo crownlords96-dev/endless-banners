@@ -1,6 +1,9 @@
 {
   "_note": "Web shop catalogue. Same gem packs and product ids as the game (scripts/store.gd GEM_PACKS); offers = daily chests and supplies (scripts/offers.gd). checkout: the game server that starts an Xsolla payment (server/shop.js).",
   "checkout": "https://crown96-arena.onrender.com",
+  "gift": {"gems": 10},
+  "_season": "The Battle Pass card. It shows itself once start is set to the first day of season one (YYYY-MM-DD, the same day as SEASONS[0].start in scripts/battle_pass.gd); empty = hidden.",
+  "season": {"start": "", "days": 60, "levels": 60, "gems": 900, "en": "Panther of Ain Jalut", "ar": "فهد عين جالوت", "hero_en": "Baybars", "hero_ar": "بيبرس", "img": "img/commander/baybars_card.jpg"},
   "featured": {
     "spend_usd": 49.99,
     "en": "Spend US$49.99 or more on the web shop to claim the exclusive Web Crown profile frame",

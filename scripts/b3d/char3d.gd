@@ -151,6 +151,13 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.3, 0.6, 1.0], "dark": [0.02, 0.06, 0.2], "third": [0.94, 0.97, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "raw": true, "size": 1.12, "pos": [-0.123, 0.276, 0.1889], "rot": [-15.6, -119.9, -63.9]},
 			"shield": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1242, 0.2729, 0.1925], "rot": [-15.5, 119.4, 64.7]}}},
+	# Antarah (Jan 1): the first of the old commanders with his new body. An archer, held as Cleopatra's (#393)
+	"antarah_ibn_shaddad": {"id": "antarah_ibn_shaddad", "name": "Antarah", "height": 2.3, "style": "bow", "muzzle": [-0.1, 1.86, 0.47], "arrow": "res://assets/3d/chars/antarah_arrow.glb", "builtin": "res://assets/3d/chars/antarah_ibn_shaddad.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.9, 0.14, 0.12], "dark": [0.13, 0.03, 0.05], "third": [1.0, 0.78, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/antarah_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.45, "pos": [0.0584, 0.1005, -0.0264], "rot": [9.5, -62.7, -71.1],
+			"string": {"a": [0.079, 0.405, 0], "b": [0.079, -0.405, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/antarah_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
 	"zir_salim": {"id": "zir_salim", "name": "Al-Zir Salim", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/zir_salim.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -205,6 +212,16 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# two swords: tools/b3d_dual.py
+	"cao_cao": {"id": "cao_cao", "name": "Cao Cao", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/cao_cao.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.85, 0.14, 0.14], "dark": [0.05, 0.03, 0.04], "third": [1.0, 0.74, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "raw": true, "size": 1.1, "pos": [-0.2012, 0.3154, 0.1559], "rot": [-25.1, -150.2, -61.7]},
+			"shield": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "bone": "LeftHand", "raw": true, "size": 1.1, "pos": [0.2048, 0.3079, 0.1659], "rot": [-22.5, 144.8, 63.8]}}},
 	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
 	# "soldier": not a commander, so he is not drawn among the bots of the team battles
 	"chakram": {"id": "chakram", "name": "Chakram Bladecaster", "soldier": true, "kind": "bladecaster", "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
