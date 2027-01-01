@@ -137,6 +137,28 @@ const HOLD := 6.0            # seconds until it breaks
 const BURST := 8.0           # the last bit, as it breaks
 const MEND := 10.0           # seconds with one disc after that; 0 = none until the next round
 
+## What each civilization's weapon does of its own (def "civ"); what is not written is as above.
+## Each takes about 40 life in all, so none is simply better than another.
+const TRAITS := {
+	"arabia": {"bleed": 10.0, "hold": 3.0, "burst": 4.0},                    # bleeds fast
+	"japan": {"stars": 3, "bite": 5.0, "bleed": 1.0, "burst": 4.0},         # three at once, each of these
+	"china": {"burst": 4.0, "mend": 4.0},                                    # a new one soon
+	"korea": {"bleed": 3.5, "burst": 6.0, "drag": 0.6},                      # he walks slowly
+	"ottomans": {"burst": 4.0, "leech": 0.5},                                # half the bleeding heals the thrower
+	"byzantium": {"bite": 10.0, "burst": 6.0, "pierce": true},               # a raised guard does not keep it out
+	"sparta": {"bite": 26.0, "bleed": 2.0, "hold": 5.0},                     # a hard blow, little bleeding
+	"egypt": {"bite": 16.0, "twice": true},                                  # goes through, cuts again on its way home
+	"spain": {"bleed": 3.0, "burst": 6.0, "drain": 6.0},                     # takes his energy, a second
+	"scotland": {"bite": 10.0, "bleed": 2.0, "hold": 5.0, "burst": 24.0},    # breaks with a hard burst
+}
+const PLAIN := {"stars": 1, "bite": BITE, "bleed": BLEED, "hold": HOLD, "burst": BURST, "mend": MEND,
+	"drag": 1.0, "leech": 0.0, "pierce": false, "twice": false, "drain": 0.0}
+const THROUGH := 2.4         # how far behind him the throwing stick turns round
+
+static func own(f: Fighter3D, key: String):
+	var civ := str((f.holder.get_meta("def", {}) as Dictionary).get("civ", ""))
+	return (TRAITS.get(civ, {}) as Dictionary).get(key, PLAIN[key])
+
 ## Leaves the disc `node` in `victim` where it met his `zone`, flying along `vel`.
 static func stick(node: Node3D, from: Fighter3D, victim: Fighter3D, zone: String, vel: Vector3) -> Dictionary:
 	var skel: Skeleton3D = victim.holder.get_meta("skel")
@@ -183,7 +205,7 @@ static func follow(s: Dictionary) -> void:
 	var bone := (skel.global_transform * skel.get_bone_global_pose(s["bone"])).orthonormalized()
 	(s["node"] as Node3D).global_transform = bone * (s["rel"] as Transform3D)
 	# it trembles before it breaks
-	var left := HOLD - float(s["t"])
+	var left := float(own(s["from"], "hold")) - float(s["t"])
 	if left < 1.2:
 		(s["node"] as Node3D).global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.012 * (1.2 - left)
 
