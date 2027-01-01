@@ -90,6 +90,15 @@ const BUILTIN := {
 		"fx_sign": "cleave", "fx_colors": {"main": [0.86, 0.13, 0.1], "dark": [0.2, 0.02, 0.02], "third": [1.0, 0.75, 0.2]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/robert_bruce_axe.glb", "raw": true, "size": 1.1, "pos": [-0.1497, 0.2929, 0.1376], "rot": [-23.5, -143.9, -63.9]},
 			"shield": {"file": "res://assets/3d/chars/robert_bruce_shield.glb", "raw": true, "size": 1.05, "pos": [-0.096, 0.1541, 0.0235], "rot": [0, -76.2, -90.1]}}},
+	# Harald (Battle Pass season three): his hair and crown are Crown3D pieces, the king's gold
+	# armour is only another picture on the same body
+	"harald": {"id": "harald", "name": "Harald the Oathbound", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/harald.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "guard", "idle2": "guard", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35}, "strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.1,
+		"fx_sign": "cleave", "fx_colors": {"main": [0.25, 0.72, 1.0], "dark": [0.05, 0.14, 0.34], "third": [0.92, 0.97, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/harald_axe.glb", "raw": true, "size": 1.1, "pos": [-0.101, 0.3561, 0.1467], "rot": [-16.3, -128.2, -65.9]},
+			"shield": {"file": "res://assets/3d/chars/harald_shield.glb", "raw": true, "size": 1.05, "pos": [-0.1348, 0.1627, 0.0188], "rot": [0, -82.1, -90.1]}}},
 	"thutmose_iii": {"id": "thutmose_iii", "name": "Thutmose III", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/thutmose_iii.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -200,6 +209,17 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.85, 0.16, 0.16], "dark": [0.18, 0.03, 0.03], "third": [1.0, 0.78, 0.3]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/el_cid_sword.glb", "raw": true, "size": 1.2, "pos": [-0.17, 0.2397, 0.2584], "rot": [-17.2, -120.3, -79.2]},
 			"shield": {"file": "res://assets/3d/chars/el_cid_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1288, 0.1681, 0.0077], "rot": [0.0, -86.6, -90.1]}}},
+	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	"chakram": {"id": "chakram", "name": "Chakram Bladecaster", "soldier": true, "kind": "bladecaster", "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
+		"anims": {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.547}},
+		"two_swords": true,
+		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]},
+			"shield": {"file": "res://assets/3d/chars/chakram_ring.glb", "bone": "LeftHand", "raw": true, "size": 0.75, "pos": [-0.0223, 0.3191, -0.0002], "rot": [-16.2, 129.1, -8.8]}}},
 	# Dec 31: Musashi, two katanas and no shield
 	"musashi": {"id": "musashi", "name": "The Masked Ronin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/musashi.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
@@ -453,7 +473,8 @@ static func build(id: String) -> Node3D:
 					a.track_set_path(t, NodePath(skel_path + ":" + bone))
 		# walks and attacks stay on the spot (the game moves the fighter): a clip that
 		# travels would slide away and jump back when it ends
-		if slot in LOOPS or slot in ATTACKS:
+		# (a move that steps out and comes back by itself says "travels")
+		if slot in LOOPS or (slot in ATTACKS and not bool((d.get("anims", {}).get(slot, {}) as Dictionary).get("travels", false))):
 			for t in a.get_track_count():
 				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
 					# "up" in the hips' own space is wherever the hips rest above the root:
@@ -524,7 +545,8 @@ static func build(id: String) -> Node3D:
 		holder.set_meta("skel", skel)
 		Steps3D.add(holder, id, skel, ap)      # his steps back and aside
 		_attach_all(holder, d, id, skel)
-		if BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
+		Crown3D.dress(holder, id)
+		if BattlePass.secret(id) == "mask" and BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
 			Mask3D.put(holder, BattlePass.mask_cracks(id))
 	return holder
 
