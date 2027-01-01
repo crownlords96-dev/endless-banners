@@ -109,6 +109,14 @@ const ULTS := {
 	"foe_tariq": {"n": "No Way Back", "sign": "ships", "voice": "ult",
 		"model": "res://assets/3d/fx/tariq_ult_ship.glb", "mult": 2.6, "blast": 0.8, "sap": 2.5, "fury": 1.2, "down": 1.4,
 		"glow": Color(1.0, 0.45, 0.12), "t": 1.2, "hit": 1.0},
+	# "duels": the shades of his sixty duels cross the marked place ("cut" each), then his own
+	# two swords, crossed ("mult", "down")
+	"musashi": {"also": ["musashi_dawn"], "icon": "res://assets/art/commanders/skill_foe_musashi_0.png", "n": "Two Heavens", "sign": "duels", "voice": "ult",
+		"cut": 0.45, "mult": 2.7, "down": 1.4, "glow": Color(0.95, 0.12, 0.22), "t": 1.0, "hit": 0.95},
+	# his second: the sea comes in at sunrise, and an oar as long as a ship splits it
+	# in two ("oar"), and its two walls fall shut on him ("mult")
+	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
+		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
 	# "fjord": two longships and their chains shut the opponent in ("cut"), Harald's blows times
 	# "fury", then the chains come down on the marked ring ("mult", "down")
 	"harald": {"also": ["harald_second"], "icon": "res://assets/art/commanders/skill_foe_harald_0.png", "n": "Chains of the Fjord", "sign": "fjord", "voice": "ult",
@@ -262,8 +270,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "chains": 2.6, "fjord": 9.5, "aurora": 3.6}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3190,7 +3198,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "chains", "fjord", "aurora"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
