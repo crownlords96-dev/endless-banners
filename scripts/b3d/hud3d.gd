@@ -390,7 +390,7 @@ func _draw() -> void:
 	if not host.run_lock and host.stick_id == -99:
 		knob = Vector2.ZERO
 	_draw_run(c, r, s)
-	var btns := [[ATTACK, "SHOOT" if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
+	var btns := [[ATTACK, ("THROW" if Disc3D.throws(host.hero) else "SHOOT") if host.hero.style == "bow" else "ATTACK", 17, false], [HEAVY, "POWER" if host.hero.style == "bow" else "HEAVY", 13, false], [GUARD, "GUARD", 13, guard_id != -99]]
 	for mi in 2:
 		if not host.move(mi).is_empty():
 			btns.append([SKILL if mi == 0 else MOVE2, "SKILL", 13, false])
@@ -420,7 +420,8 @@ func _draw() -> void:
 		var is_move: bool = it[0] == SKILL or it[0] == MOVE2
 		var mv: Dictionary = host.move(0 if it[0] == SKILL else 1) if is_move else {}
 		var cost: float = float(mv.get("cost", Fighter3D.SKILL_COST))
-		var ready: bool = not is_move or host.hero.energy >= cost
+		# (a thrower's skill also waits for his second disc)
+		var ready: bool = not is_move or (host.hero.energy >= cost and (host.hero.lone <= 0.0 or not mv.is_empty()))
 		if is_move and mv.get("icon") is Texture2D:
 			# the move's own picture in a round frame; a blue rim grows until it can be used
 			var mc := b.get_center()
