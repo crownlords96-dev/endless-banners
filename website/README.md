@@ -16,7 +16,7 @@ Account page local test: Firebase emulator (auth 9099, firestore 8080, project
 `demo-crown96`), serve this folder on localhost and open `account.html?emu=1`.
 
 ## Shop, support and admin (Dec 29 2026)
-- `shop.html` + `shop.js` read `shop.json` (gem packs = the game's GEM_PACKS ids, `web_extra` %, featured
+- `shop.html` + `shop.js` read `shop.json` (gem packs = the game's GEM_PACKS ids, offers = daily chests and supplies from scripts/offers.gd, `web_extra` %, featured
   bonus, `checkout` = payment page URL, empty until Xsolla is set up).
 - `support.html` + `support.js`: tickets in Firestore `tickets/{id}` with `replies/`; guests get an
   anonymous account kept in this browser (`c96_guest`), one new ticket a minute (`trate/{uid}`).
