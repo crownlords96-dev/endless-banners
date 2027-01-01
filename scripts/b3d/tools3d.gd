@@ -20,10 +20,11 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if opt.has("maskday"):   # season two of the Battle Pass is on this day
-		BattlePass.test_season = 1
+		BattlePass.test_season = int(opt.get("season", "2")) - 1
 		BattlePass.test_day = int(opt["maskday"])
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
+		Wfx3D.dev = opt.get("wfx", "")   # wfx=aurora tries a weapon effect
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
 		if opt.has("ult"):
 			bt.ult_as[opt.get("hero", "saladin")] = opt["ult"]
