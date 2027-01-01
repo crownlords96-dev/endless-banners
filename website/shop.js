@@ -39,7 +39,7 @@
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function art(it) {
     var a = el("div", "art");
-    a.style.background = "radial-gradient(circle at 50% 45%, " + it.c + " 0%, #1a110a 78%)";
+    a.style.background = "radial-gradient(circle at 50% 45%, " + it.c + " 0%, #090e1b 78%)";
     if (it.tab === "supply") a.classList.add("full");
     var img = el("img"); img.src = it.img; img.alt = ""; a.appendChild(img);
     a.appendChild(el("span", "count", "x" + num(total(it))));
