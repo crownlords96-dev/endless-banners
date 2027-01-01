@@ -346,3 +346,6 @@ html[dir="rtl"] .civ b, html[dir="rtl"] .cmd h3, html[dir="rtl"] .deal h2 { font
 @keyframes drop { from { opacity: 0; transform: translateY(-10px); } }
 /* Going from one page to the next fades instead of blinking. */
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+
+/* Arabic: the game's name stands on the right, where the commander is, so the shop's head shows the city. */
+html[dir="rtl"] .shop-top { background-image: url("img/civ/city_arabia.jpg"); background-position: center 40%; }
