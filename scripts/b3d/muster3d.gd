@@ -4,7 +4,7 @@ extends Ult3D
 ## him out of its own parts, which fly in round and round among golden ribbons. It draws back,
 ## goes at the opponent in one straight line, strikes once, and falls apart into the same parts.
 ## Who it is says what is built ("make" in the ULTS row):
-##   "ram"    Arslan's ram on four wheels, with the golden lion of his shield for a head
+##   "ram"    Philip's ram on four wheels, with the golden lion of Chaeronea for a head
 ##   "moons"  Osman's shield of crescents, as tall as a house; it turns flat, spins and is thrown
 ##   "wall"   Pelias' line of armour with nobody in it: three shields, three helmets, five spears
 ##   "gates"  Wenwu's shield as a gate of two leaves round the opponent, and it slams shut on him

@@ -97,7 +97,7 @@ static func lock(st: SurfaceTool, c: Color, root: Vector3, tip: Vector3, wide: f
 	_tri(st, c.darkened(0.3), p[1], p[4], tip)
 	_tri(st, c.darkened(0.3), p[4], p[3], tip)
 
-# ---- Arslan: the ram
+# ---- Philip II: the ram
 
 static func ram() -> Dictionary:
 	var all: Array = []
@@ -172,7 +172,7 @@ static func ram() -> Dictionary:
 	all.append([lion(), Transform3D(Basis.from_scale(Vector3.ONE * 1.02), Vector3(0, 1.14, -2.28)), false])
 	return {"reach": 2.95, "size": 0.92, "parts": all}
 
-## The golden lion of his shield, its mouth open.
+## The golden lion, its mouth open.
 static func lion() -> ArrayMesh:
 	var st := _st()
 	lump(st, GOLD, Vector3(0, 0.02, 0), Vector3(0.44, 0.47, 0.42), 10)
