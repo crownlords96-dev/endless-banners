@@ -192,7 +192,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Run, my wolves!"
+				"t": "The crescent closes!"
 			}
 		}
 	},
