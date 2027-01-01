@@ -1,6 +1,6 @@
 """Cuts Yahya's Gemini pictures for the store's Daily and Supplies pages.
   python3 tools/offer_art.py /mnt/project-files/crown96-store/offers/gemini
-In: chests, icons, ribbon, card_<gems|mats|shards|books> (flat green behind), daily_banner,
+In: chests, icons, buttons, ribbon, card_<gems|mats|shards|books> (flat green behind), daily_banner,
 supply_banner (.jpg/.png). Out: assets/art/offers/, assets/art/store/rail_*.png and
 website/img/shop/. A supply card that is not painted yet is made from the gem card, with
 another colour and the item's icon. Needs numpy, opencv, scipy, Pillow."""
@@ -75,6 +75,18 @@ for n in ("daily_banner", "supply_banner"):
     if im:
         im.resize((1600, round(im.height * 1600 / im.width)), Image.LANCZOS).save(f"{ART}{n}.jpg", quality=88)
         im.resize((1280, round(im.height * 1280 / im.width)), Image.LANCZOS).save(f"{WEB}{n}.jpg", quality=84)
+
+im = src("buttons")
+if im:   # three plates, top to bottom: buy, gold, grey
+    k = np.asarray(key(im)).copy()
+    lab, m = nd.label(nd.binary_dilation(k[..., 3] > 40, iterations=8))
+    size = nd.sum(k[..., 3] > 40, lab, range(1, m + 1))
+    for i, n in zip(sorted(np.argsort(size)[-3:] + 1, key=lambda i: nd.center_of_mass(lab == i)[0]), ("buy", "gold", "grey")):
+        a = k.copy()
+        a[lab != i] = 0
+        c = Image.fromarray(a, "RGBA")
+        c = c.crop(c.getbbox())
+        c.resize((round(c.width * 120 / c.height), 120), Image.LANCZOS).save(f"assets/art/buttons/store_{n}.png", optimize=True)
 
 # ---- supply cards (all four share one satchel; numbers are for a 1500 x 2000 picture) ----
 X0, X1 = 226, 1274
