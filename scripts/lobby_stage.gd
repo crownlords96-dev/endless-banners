@@ -72,6 +72,9 @@ func _build_3d() -> bool:
 		holder3d.free()
 		holder3d = null
 		return false
+	# the player's own commander shows the weapon look he wears
+	if Data.S != null and id3d == Char3D.for_commander(String(Data.S.get("cmdr", ""))):
+		WeaponLook3D.wear(holder3d, WeaponLook3D.mine())
 	box3d = SubViewportContainer.new()
 	box3d.stretch = true
 	box3d.mouse_filter = Control.MOUSE_FILTER_IGNORE

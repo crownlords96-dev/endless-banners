@@ -578,6 +578,8 @@ func _things(p: Dictionary, s: Dictionary) -> Array:
 	var out := []
 	if p.has("effect"):
 		out.append([ART + "p_sword.png", ""])
+	if p.has("look"):
+		out.append([ART + "p_look_%s.png" % String(p["look"]), ""])
 	if p.has("stickers"):
 		var h := "res://assets/art/tavern/head_%s.png" % String(s["stickers"])
 		out.append([h if ResourceLoader.exists(h) else BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), "x6"])

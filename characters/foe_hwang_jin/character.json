@@ -1,0 +1,61 @@
+{
+	"id": "foe_hwang_jin",
+	"short": "hwang_jin",
+	"name": "Hwang Jin",
+	"title": "Shield of Jinju",
+	"civ": "korea",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 42 years old, light warm skin, strong cheekbones, steady dark eyes, straight black eyebrows, a neat black moustache and a short pointed black beard. A simple low Korean steel helmet with a deep blue band, small gold studs and a short red tuft on top, no side flaps, face fully open. Armor: a vest of deep blue cloth covered with rows of round gold studs over steel plates on the big chest, one round steel plate with a white tiger head on it, a stiff red armor collar close to the neck, both upper arms BARE below small steel shoulder guards with gold edges, blue and gold bracers, a wide red cloth belt with a square gold buckle, a short blue studded battle skirt with red edges that ends ABOVE the knees and is split between the legs, steel shin guards, black boots.",
+	"weapon": "ONE single Korean ONE-HANDED WAR SWORD: a straight, slightly slim single-edged steel blade with a groove, a round gold guard shaped like a flower, a short grip wrapped in blue cord, and a gold end cap with a short red cord loop (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#234a9a",
+		"#c23a32",
+		"#e0b040",
+		"#cfd6df"
+	],
+	"ultimate": {
+		"name": "White Tiger's Wall",
+		"idea": "He strikes the ground with both swords, a wall of silver light rises behind him and a giant white tiger jumps from the top of it onto the foe."
+	},
+	"passives": [
+		{
+			"name": "Twin Blades from the Sea",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "Hold the Wall",
+			"branch": "defense",
+			"kind": "low_hp_dr"
+		},
+		{
+			"name": "The Envoy's Warning",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}
