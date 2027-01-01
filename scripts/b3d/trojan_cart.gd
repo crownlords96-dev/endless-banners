@@ -14,7 +14,7 @@ var horse: TrojanHorse
 var ring: MeshInstance3D
 var mat: ShaderMaterial
 var hits: Array[Vector4] = []
-var col := Color("#ffd27a")
+var col := Color("#d2fff0")
 var marks: MultiMesh
 var mark_mat: ShaderMaterial
 var mark_i := 0
@@ -296,7 +296,7 @@ func _throw() -> void:
 func tick(dt: float, team: int, cam: Vector3, sound: bool) -> void:
 	now += dt
 	# the ring wears the colour of the side that drives
-	var want: Color = Color("#ffd27a") if team < 0 else (Color("#5aa6ff") if team == 0 else Color("#ff6a50"))
+	var want: Color = Color("#d2fff0") if team < 0 else (Color("#5aa6ff") if team == 0 else Color("#ff6a50"))
 	col = col.lerp(want, minf(1.0, dt * 4.0))
 	mat.set_shader_parameter("tint", col)
 	mat.set_shader_parameter("power", 0.45 if team < 0 else 0.6 + 0.4 * horse.moving)
