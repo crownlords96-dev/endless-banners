@@ -368,7 +368,9 @@ func _gui_input(e: InputEvent) -> void:
 
 ## the words the duel shows across the screen -> their picture's name
 const SAY_ART := {"ROUND 1": "round1", "ROUND 2": "round2", "ROUND 3": "round3", "ROUND WON": "round_won",
-	"ROUND LOST": "round_lost", "VICTORY": "victory", "DEFEATED": "defeated", "WAITING FOR OPPONENT": "waiting"}
+	"ROUND LOST": "round_lost", "VICTORY": "victory", "DEFEATED": "defeated", "WAITING FOR OPPONENT": "waiting",
+	# the opening count (Yahya's Gemini art, Jan 2)
+	"1": "count1", "2": "count2", "3": "count3", "FIGHT!": "fight"}
 
 func _draw() -> void:
 	if size.y < 50.0:
@@ -571,7 +573,7 @@ func _draw() -> void:
 		var n_key := "say_" + String(SAY_ART.get(host.banner, ""))
 		if art.has(n_key):
 			var n_tx: Texture2D = art[n_key]
-			var n_h := 120.0 * s
+			var n_h := (176.0 if host.banner == "FIGHT!" else 120.0) * s
 			var n_w := n_h * n_tx.get_width() / float(n_tx.get_height())
 			draw_texture_rect(n_tx, Rect2(size.x * 0.5 - n_w * 0.5, size.y * 0.36 - n_h * 0.5, n_w, n_h), false, Color(1, 1, 1, n_ba))
 		else:
