@@ -947,6 +947,9 @@ func _draw_ult(s: float) -> void:
 		draw_texture_rect(pic, Rect2(c - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, dim)
 	else:
 		_label("ULT", b, 14)
+	if host.hero in host.ult_queue and host.ult_busy():
+		draw_circle(c, r * 0.86, Color(0, 0, 0, 0.5 * a))
+		_label("NEXT", b, 13)      # team battles: another one runs, his comes by itself
 	draw_arc(c, r, 0, TAU, 56, Color(0.35, 0.28, 0.2, a), 4.0 * s, true)
 	if k > 0.01:
 		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * k, 56, Color(1.0, 0.86, 0.45, a) if ready else Color(0.95, 0.6, 0.2, a), (5.0 + (1.5 * beat if ready else 0.0)) * s, true)

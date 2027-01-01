@@ -172,7 +172,7 @@ func _come(dt: float) -> void:
 	var many := 4 if Bits3D.lite else SHADES
 	if crew.size() < many and clock > 0.05 + crew.size() * show_t * 0.11:
 		_shade(crew.size(), many)
-	elif crew.size() == many and fixed and giant == null:
+	elif crew.size() >= many and fixed and giant == null:
 		_grow()
 	if k >= 1.0 and giant != null:
 		go("duels")
