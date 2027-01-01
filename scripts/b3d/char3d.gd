@@ -90,6 +90,15 @@ const BUILTIN := {
 		"fx_sign": "cleave", "fx_colors": {"main": [0.86, 0.13, 0.1], "dark": [0.2, 0.02, 0.02], "third": [1.0, 0.75, 0.2]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/robert_bruce_axe.glb", "raw": true, "size": 1.1, "pos": [-0.1497, 0.2929, 0.1376], "rot": [-23.5, -143.9, -63.9]},
 			"shield": {"file": "res://assets/3d/chars/robert_bruce_shield.glb", "raw": true, "size": 1.05, "pos": [-0.096, 0.1541, 0.0235], "rot": [0, -76.2, -90.1]}}},
+	# Harald (Battle Pass season three): his hair and crown are Crown3D pieces, the king's gold
+	# armour is only another picture on the same body
+	"harald": {"id": "harald", "name": "Harald the Oathbound", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/harald.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "guard", "idle2": "guard", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35}, "strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.1,
+		"fx_sign": "cleave", "fx_colors": {"main": [0.25, 0.72, 1.0], "dark": [0.05, 0.14, 0.34], "third": [0.92, 0.97, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/harald_axe.glb", "raw": true, "size": 1.1, "pos": [-0.101, 0.3561, 0.1467], "rot": [-16.3, -128.2, -65.9]},
+			"shield": {"file": "res://assets/3d/chars/harald_shield.glb", "raw": true, "size": 1.05, "pos": [-0.1348, 0.1627, 0.0188], "rot": [0, -82.1, -90.1]}}},
 	"thutmose_iii": {"id": "thutmose_iii", "name": "Thutmose III", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/thutmose_iii.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -137,8 +146,7 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
-	# two soldiers with new kinds of weapon (Dec 31): moves from tools/b3d_pole.py.
-	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	# the scythe soldier (Dec 31): a draft until Yahya says he is done
 	"war_scythe": {"id": "war_scythe", "name": "War Scythe Soldier", "soldier": true, "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/war_scythe.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
@@ -150,7 +158,9 @@ const BUILTIN := {
 		"swing_more": 0.45, "front_more": 0.25,
 		"fx_colors": {"main": [1.0, 0.45, 0.2], "dark": [0.16, 0.05, 0.05], "third": [0.95, 0.85, 0.7]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/war_scythe_blade.glb", "raw": true, "size": 2.2, "pos": [0.0895, 0.4515, -0.0824], "rot": [-14.0, -122.7, -78.0]}}},
-	"chakram": {"id": "chakram", "name": "Chakram Thrower", "soldier": true, "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
+	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	"chakram": {"id": "chakram", "name": "Chakram Bladecaster", "soldier": true, "kind": "bladecaster", "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
 			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
@@ -484,7 +494,8 @@ static func build(id: String) -> Node3D:
 		holder.set_meta("skel", skel)
 		Steps3D.add(holder, id, skel, ap)      # his steps back and aside
 		_attach_all(holder, d, id, skel)
-		if BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
+		Crown3D.dress(holder, id)
+		if BattlePass.secret(id) == "mask" and BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
 			Mask3D.put(holder, BattlePass.mask_cracks(id))
 	return holder
 

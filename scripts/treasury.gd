@@ -192,6 +192,8 @@ const EFFECTS := {
 		"d": "A sweep of golden sand."},
 	"frost": {"n": "Frost Wake", "tier": 1, "pal": ["#ffffff", "#e8f8ff", "#a8e4ff", "#4a8ac8", "#ffffff"], "hit": "#bfe8ff",
 		"d": "Icy mist and snow crystals."},
+	"aurora": {"n": "Northern Lights", "tier": 3, "pal": ["#f0fff8", "#a8ffd8", "#38f090", "#5a48d8", "#7fe0ff"], "hit": "#5affb0",
+		"d": "Green, blue and violet light drifts along the blade."},
 	"feathers": {"n": "Wind Feathers", "tier": 0, "pal": ["#ffffff", "#e8ffe0", "#8fe07a", "#3a8a3a", "#ffffff"], "hit": "#8fe07a",
 		"d": "Green gusts and feathers ride every arrow."},
 	"mist": {"n": "Shadow Mist", "tier": 1, "pal": ["#f0e0ff", "#c58cff", "#7a3ad8", "#2a1a4a", "#ff9aff"], "hit": "#c58cff",

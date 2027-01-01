@@ -525,13 +525,13 @@ func _fill_right() -> void:
 	var cls := cmdr_cls(id)
 	var sub := _lbl(String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "", 14, DIM, false)
 	right.add_child(sub)
-	var nm := _lbl(cmdr_name(id), 28, GOLD)
+	var nm := _lbl(cmdr_name(id), 28 if cmdr_name(id).length() < 18 else 22, GOLD)
 	right.add_child(nm)
-	# a commander who came masked: once his face is known, his owner chooses
+	# a commander with a secret: once it is out, his owner chooses between his two looks
 	if owned and not BattlePass.real(id).is_empty():
 		var on := BattlePass.masked(id)
-		var mb := _btn("Take the mask off" if on else "Wear the mask", func():
-			Data.S["mask_on"] = not on
+		var mb := _btn(("Take the mask off" if on else "Wear the mask") if BattlePass.secret(id) == "mask" else ("Wear the crown" if on else "Let the hair grow"), func():
+			BattlePass.wear_old(id, not on)
 			Data.save_game()
 			Sfx.play("plate_click")
 			refresh(), "alt")
