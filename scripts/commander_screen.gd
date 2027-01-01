@@ -227,7 +227,9 @@ func _build() -> void:
 	var back := _plate_btn(Rect2(16, 21, 44, 52), "", "pg_back.png", "pg_back.png", 0, func(): closed.emit())
 	back.name = "Back"
 	gl.add_child(back)
-	_img(gl, "pg_title.png", Rect2(68, 8, 190, 68))
+	# the page name: plain gold letters over a thin gold line (Yahya, Jan 1: not the crowned sign)
+	_put(gl, "COMMANDERS", Rect2(70, 20, 180, 34), 27, GOLD)
+	_img(gl, "pg_scroll.png", Rect2(100, 48, 120, 22))
 	_plate(gl, Rect2(16, 92, 226, 438), "pg_left.png", 226.0 / 647.0, [110, 200, 110, 150])
 	head_l = _put(gl, "", Rect2(36, 108, 186, 30), 16, GOLD)
 	var sc := ScrollContainer.new()
@@ -551,13 +553,13 @@ func _fill_stage() -> void:
 	var c := Cmdrs.get_c(sel)
 	var cls := cmdr_cls(sel)
 	var x := MID_X
-	_plate(centre, Rect2(x - 38, 82, 76, 54), "pg_class.png", 54.0 / 128.0, [60, 0, 60, 0])
-	_put(centre, (String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "").to_upper(), Rect2(x - 31, 98, 62, 34), 13)
-	_plate(centre, Rect2(x - 102, 24, 204, 66), "pg_name.png", 66.0 / 150.0, [60, 0, 60, 0])
-	_put(centre, cmdr_name(sel).to_upper(), Rect2(x - 78, 41, 156, 42), 22, GOLD)
-	var sr := _stars(int(c["st"]), 22)
-	sr.position = Vector2(x - 75, 137)
-	sr.size = Vector2(150, 22)
+	_plate(centre, Rect2(x - 31, 67, 62, 43), "pg_class.png", 43.0 / 128.0, [60, 0, 60, 0])
+	_put(centre, (String(Data.CL[cls]["n"]) if Data.CL.has(cls) else "").to_upper(), Rect2(x - 25, 79, 50, 28), 11)
+	_plate(centre, Rect2(x - 79, 22, 158, 51), "pg_name.png", 51.0 / 150.0, [60, 0, 60, 0])
+	_put(centre, cmdr_name(sel).to_upper(), Rect2(x - 60, 35, 120, 33), 17, GOLD)
+	var sr := _stars(int(c["st"]), 18)
+	sr.position = Vector2(x - 75, 112)
+	sr.size = Vector2(150, 18)
 	centre.add_child(sr)
 	# power and level
 	var px := 556.0
