@@ -16,13 +16,19 @@
           soon: "The web shop opens very soon. Thank you for your patience!", signed: "Signed in as", wait: "Opening the secure payment page...", fail: "That did not work. Please try again in a minute.", account: "Make a Crown 96 account first (Account page), then buy.", paid: "Thank you! Your order is waiting in the game: open Mail and press Claim.",
           first: "First purchase of this pack: %n more gems", now: "Now", also: "Also inside", len: "Lasts", days: "days", today: "You already bought this today. Come back after 00:00 UTC.",
           next: "New chests in", save: "SAVE", deal: "Offer of the day", dealtxt: "All three chests of today together", today_only: "Ends in",
-          n_daily: "Each chest can be bought once a day.", n_supply: "Gems now, then a gift to claim in the game every day. A missed day is lost." },
+          n_daily: "Each chest can be bought once a day.", n_supply: "Gems now, then a gift to claim in the game every day. A missed day is lost.",
+          gift: "Your free daily gift", giftsub: "# gems, every day, sent to your mail in the game.", giftnext: "Next gift in", giftsign: "Sign in to take it", gifttake: "Take the gift", gifttaken: "Taken today", giftwait: "One moment...",
+          giftok: "It is on its way: open Mail in the game and press Claim.", gifthad: "You already took today's gift. It is in your mail in the game.", giftacc: "Make a Crown 96 account first (Account page), then take the gift.",
+          pass: "Battle Pass", passin: "opens in # days", passleft: "# days left", passtxt: "# levels of prizes, missions to play, and the season's commander: @.", passbtn: "Get gems (# in the game)" },
     ar: { gems: "جوهرة", base: "داخل اللعبة", web: "إضافة الموقع", total: "تحصل على", price: "السعر", details: "تفاصيل العنصر", buy: "اشترِ الآن",
           best: "أفضل قيمة", extra: "إضافي", inside: "المحتوى", signin: "سجّل الدخول أولاً لنعرف أي حساب يصله الطلب.",
           soon: "يفتح متجر الموقع قريباً جداً. شكراً لصبرك!", signed: "مسجّل باسم", wait: "جارٍ فتح صفحة الدفع الآمنة...", fail: "لم تنجح العملية. حاول مرة أخرى بعد دقيقة.", account: "أنشئ حساب Crown 96 أولاً (صفحة الحساب) ثم اشترِ.", paid: "شكراً لك! طلبك ينتظرك في اللعبة: افتح البريد واضغط Claim.",
           first: "أول شراء لهذه الحزمة: %n جوهرة إضافية", now: "فورًا", also: "وفيه أيضًا", len: "المدة", days: "يومًا", today: "اشتريت هذا اليوم. عد بعد الساعة 00:00 بتوقيت UTC.",
           next: "صناديق جديدة بعد", save: "وفّر", deal: "عرض اليوم", dealtxt: "صناديق اليوم الثلاثة معًا", today_only: "ينتهي بعد",
-          n_daily: "يُشترى كل صندوق مرة في اليوم.", n_supply: "جواهر فورًا، ثم هدية تستلمها داخل اللعبة كل يوم. اليوم الذي يفوتك تضيع هديته." }
+          n_daily: "يُشترى كل صندوق مرة في اليوم.", n_supply: "جواهر فورًا، ثم هدية تستلمها داخل اللعبة كل يوم. اليوم الذي يفوتك تضيع هديته.",
+          gift: "هديتك اليومية المجانية", giftsub: "# جواهر كل يوم، تصل إلى بريدك داخل اللعبة.", giftnext: "الهدية القادمة بعد", giftsign: "سجّل الدخول لتأخذها", gifttake: "خذ الهدية", gifttaken: "أخذتها اليوم", giftwait: "لحظة...",
+          giftok: "هديتك في الطريق: افتح البريد داخل اللعبة واضغط Claim.", gifthad: "أخذت هدية اليوم من قبل، وهي في بريدك داخل اللعبة.", giftacc: "أنشئ حساب Crown 96 أولاً (صفحة الحساب) ثم خذ الهدية.",
+          pass: "تذكرة المعركة", passin: "تفتح بعد # يوم", passleft: "بقي # يوم", passtxt: "# مستوى من الجوائز، ومهمات تلعبها، وقائد الموسم: @.", passbtn: "احصل على الجواهر (سعرها # داخل اللعبة)" }
   };
   function w(k) { return (W[C96.lang()] || W.en)[k]; }
   function name(it) { return C96.lang() === "ar" ? it.ar : it.en; }
@@ -66,11 +72,58 @@
     var p = el("p", "", num(total(it)) + " " + w("gems") + " "); p.appendChild(el("span", "off", w("save") + " " + num(off(it)) + "%"));
     d.appendChild(p); d.appendChild(clock("today_only")); box.appendChild(d); box.appendChild(buyBtn(it));
   }
+  // The free daily gift: shown only while the game server gives it out. Its state on this device is
+  // kept for the day, so the card says "taken" after a reload; the server is what really decides.
+  var gift = null, gift_msg = "", gift_busy = false;
+  function giftKey() { return "c96_gift_" + (me ? me.uid || me.email || "" : ""); }
+  function giftDay() { return String(Math.floor(Date.now() / 86400000)); }
+  function giftBox() {
+    var box = $("gift");
+    if (!box) return;
+    box.hidden = !gift || !gift.open;
+    if (box.hidden) return;
+    var taken = me && localStorage.getItem(giftKey()) === giftDay();
+    box.textContent = "";
+    var i = el("img"); i.src = "img/shop/gems_1.png"; i.alt = ""; box.appendChild(i);
+    var d = el("div"); d.appendChild(el("h2", "", w("gift"))); d.appendChild(el("p", "", w("giftsub").replace("#", num(gift.gems)))); d.appendChild(clock("giftnext")); box.appendChild(d);
+    if (gift_msg) { var n = el("p", "say", w(gift_msg)); n.setAttribute("role", "status"); d.appendChild(n); }
+    var b = el("button", "btn", w(taken ? "gifttaken" : gift_busy ? "giftwait" : me ? "gifttake" : "giftsign")); b.type = "button"; b.disabled = !!taken || gift_busy;
+    b.addEventListener("click", takeGift); box.appendChild(b);
+  }
+  function takeGift() {
+    if (!me) { location.href = "account.html?next=shop.html"; return; }
+    if (gift_busy) return;
+    gift_busy = true; gift_msg = ""; giftBox();
+    (window.FB ? FB.fresh(me) : Promise.resolve(me)).then(function (s) {
+      return fetch(data.checkout + "/shop/gift", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: s.token }) });
+    }).then(function (r) {
+      if (r.status === 200 || r.status === 409) localStorage.setItem(giftKey(), giftDay());
+      gift_msg = r.status === 200 ? "giftok" : r.status === 409 ? "gifthad" : r.status === 401 ? "giftsign" : r.status === 403 ? "giftacc" : r.status === 503 ? "soon" : "fail";
+      if (r.status === 401) setTimeout(function () { location.href = "account.html?next=shop.html"; }, 1400);
+    }).catch(function () { gift_msg = "fail"; }).then(function () { gift_busy = false; giftBox(); });
+  }
+  // The Battle Pass of the season: from a week before it opens until it ends.
+  function season() {
+    var s = data.season, box = $("season");
+    if (!box) return;
+    var at = s && s.start ? Date.parse(s.start + "T00:00:00Z") : NaN, day = Math.floor((Date.now() - at) / 86400000);
+    box.hidden = !(day >= -7 && day < s.days);
+    if (box.hidden) return;
+    var ar = C96.lang() === "ar";
+    box.textContent = "";
+    var i = el("img"); i.src = s.img; i.alt = ""; box.appendChild(i);
+    var d = el("div"); d.appendChild(el("small", "", w("pass") + " · " + w(day < 0 ? "passin" : "passleft").replace("#", num(day < 0 ? -day : s.days - day))));
+    d.appendChild(el("h2", "", ar ? s.ar : s.en));
+    d.appendChild(el("p", "", w("passtxt").replace("#", num(s.levels)).replace("@", ar ? s.hero_ar : s.hero_en)));
+    box.appendChild(d);
+    var b = el("button", "btn", w("passbtn").replace("#", num(s.gems))); b.type = "button";
+    b.addEventListener("click", function () { tab = "gems"; draw(); document.querySelector(".shop-tabs").scrollIntoView({ behavior: "smooth" }); }); box.appendChild(b);
+  }
   // the gem pack that gives the most gems for a dollar
   function bestPack() { return data.items.reduce(function (a, b) { return total(b) / b.usd > total(a) / a.usd ? b : a; }); }
   function draw() {
     if (!data) return;
-    deal();
+    deal(); giftBox(); season();
     var f = data.featured;
     if (f) { $("featured").hidden = false; $("feat_txt").textContent = C96.lang() === "ar" ? f.ar : f.en; $("feat_img").src = f.img; }
     var box = $("packs"); box.textContent = "";
@@ -145,6 +198,7 @@
   document.addEventListener("c96lang", draw);
   fetch("shop.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (j) {
     data = j; draw();
+    if (j.gift && j.checkout) fetch(j.checkout + "/shop/gift").then(function (r) { return r.ok ? r.json() : null; }).then(function (g) { gift = g; giftBox(); }).catch(function () {});
     if (/[?&]paid=1/.test(location.search) && $("packs")) {
       var p = el("p", "note good paid"); p.id = "paid";
       $("packs").parentNode.insertBefore(p, $("packs"));
