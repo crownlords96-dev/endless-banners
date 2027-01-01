@@ -12,6 +12,9 @@ const KIND := {
 	"frost": ["crystal", 8.0, 3.6, 0.7], "aurora": ["curtain", 0.0, 0.0, 1.1],
 	"spirit": ["shard", -1.6, 2.2, 0.9], "mist": ["shard", -1.2, 1.8, 1.0], "ember": ["shard", -1.8, 2.6, 0.9],
 	"dunefury": ["shard", 6.0, 3.8, 0.6], "desert": ["shard", 6.0, 3.4, 0.6], "molten": ["shard", 9.0, 4.4, 0.6],
+	# season four: the fifth is its bright handful, another shape with its own flight
+	"coldriver": ["crystal", 7.0, 4.0, 0.7, ["gust", 0.3, 3.0, 0.95]],
+	"desertnight": ["shard", 4.5, 3.6, 0.8, ["star", -0.7, 1.7, 1.5]],
 }
 const AURORA := [Color(0.25, 1.0, 0.55), Color(0.2, 0.85, 1.0), Color(0.62, 0.4, 1.0)]
 const CURTAIN := "shader_type spatial;\nrender_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;\nuniform float k = 0.0;\nuniform float seed = 0.0;\nuniform vec3 low : source_color = vec3(0.25, 1.0, 0.55);\nuniform vec3 high : source_color = vec3(0.62, 0.4, 1.0);\nvoid vertex() {\n\tfloat a = VERTEX.x * 5.0 + seed + TIME * 2.2;\n\tVERTEX.z += sin(a) * 0.10 + sin(a * 2.3 + 1.0) * 0.04;\n\tVERTEX.y *= 0.35 + 0.65 * smoothstep(0.0, 0.35, k);\n}\nvoid fragment() {\n\tfloat ray = 0.55 + 0.45 * sin(UV.x * 34.0 + seed * 3.0 + TIME * 3.0) * sin(UV.x * 13.0 - TIME * 1.7);\n\tfloat up = 1.0 - UV.y;\n\tfloat a = smoothstep(0.0, 0.10, up) * pow(1.0 - up, 1.3);\n\ta *= smoothstep(0.0, 0.2, UV.x) * smoothstep(1.0, 0.8, UV.x);\n\ta *= smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.45, 1.0, k));\n\tALBEDO = mix(low, high, smoothstep(0.1, 0.8, up)) * (0.75 + 0.6 * ray);\n\tALPHA = clamp(a * (0.45 + 0.55 * ray) * 1.25, 0.0, 0.92);\n}\n"
@@ -71,7 +74,9 @@ static func burst(into: Node3D, f: Fighter3D, at: Vector3, way: Vector3, big := 
 		return
 	var c := Treasury.fx_pal(id)
 	var n := int((5 if Bits3D.lite else 9) * big)
+	var base := kind
 	for i in 2:   # a bright handful and a dark one
+		kind = base[4] if i == 0 and base.size() > 4 else base
 		var m := Bits3D._hot_mat(c[2] if i == 0 else c[3], c[1] if i == 0 else c[2], 0.0)
 		m.set_shader_parameter("glow", 1.15)
 		var p := CPUParticles3D.new()
@@ -119,6 +124,28 @@ static func _shape(what: String) -> Mesh:
 			var t := Vector3(0.018 * s, 0.055, 0.0)
 			tri.call(a, w, tip)
 			tri.call(w, t, tip)
+	elif what == "star":   # four long rays and a thick heart
+		var ring := []
+		for i in 8:
+			var a := i * TAU / 8.0
+			var far := (0.062 if i % 4 == 0 else 0.042) if i % 2 == 0 else 0.013
+			ring.append(Vector3(sin(a) * far, cos(a) * far, 0))
+		for i in 8:
+			tri.call(ring[i], ring[(i + 1) % 8], Vector3(0, 0, 0.014))
+			tri.call(ring[(i + 1) % 8], ring[i], Vector3(0, 0, -0.014))
+	elif what == "gust":   # a curl of wind: a bent blade, thick in the middle, sharp at both ends
+		var rows := []
+		for i in 9:
+			var k := i / 8.0
+			var a := lerpf(-1.25, 1.25, k)
+			var w := sin(k * PI) * 0.011
+			var at := Vector3(cos(a) * 0.075 - 0.05, sin(a) * 0.12, 0)
+			var out := Vector3(cos(a), sin(a) * 0.6, 0)
+			rows.append([at - out * w, at + Vector3(0, 0, w * 0.7), at + out * w, at - Vector3(0, 0, w * 0.7)])
+		for i in 8:
+			for j in 4:
+				tri.call(rows[i][j], rows[i + 1][j], rows[i][(j + 1) % 4])
+				tri.call(rows[i][(j + 1) % 4], rows[i + 1][j], rows[i + 1][(j + 1) % 4])
 	else:   # a long four-sided splinter; ice is fatter
 		var r := 0.017 if what == "crystal" else 0.011
 		var h := 0.075 if what == "crystal" else 0.055

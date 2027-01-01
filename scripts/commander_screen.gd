@@ -669,7 +669,7 @@ func _fill_info(id: String) -> void:
 		y += 35.0
 	# who leads, and the two looks of a commander with a secret (once it is out)
 	var x := 24.0
-	var two := not BattlePass.real(id).is_empty()
+	var two := not BattlePass.real(id).is_empty() and BattlePass.secret(id) != "map"
 	var w := 112.0 if two else 228.0
 	if id == Cmdrs.main_id():
 		_put(right, "Leading your army", Rect2(x, 281, w, 32), 14, Color("#9be07a"))
