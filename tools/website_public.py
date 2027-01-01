@@ -27,7 +27,7 @@ def head(title, title_ar, desc, page):
 <meta name="description" content="%(d)s">
 <meta property="og:title" content="%(t)s">
 <meta property="og:description" content="%(d)s">
-<meta property="og:image" content="img/title.jpg">
+<meta property="og:image" content="https://crownbot.app/img/hero_wide.jpg">
 <meta name="theme-color" content="#17100b">
 <link rel="icon" href="favicon.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -65,15 +65,14 @@ FOOT = '''<footer>
     <a href="terms.html">%s</a>
     <a href="privacy.html">%s</a>
     <a href="support.html">%s</a>
-    <a href="studio/">%s</a>
   </nav>
   %s
 </footer>
 </body>
 </html>
 ''' % (L("Download", "تنزيل"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
-       L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Support", "الدعم"), L("Studio", "الاستوديو"),
-       L("&copy; 2026 Crown 96. All rights reserved.", "&copy; 2026 Crown 96. جميع الحقوق محفوظة."))
+       L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Support", "الدعم"),
+       L("&copy; 2027 Crown 96. All rights reserved.", "&copy; 2027 Crown 96. جميع الحقوق محفوظة."))
 
 GP = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#34a853" d="M3.6 2.2 13.4 12l-9.8 9.8c-.4-.2-.6-.6-.6-1.1V3.3c0-.5.2-.9.6-1.1z"/>'
       '<path fill="#fbbc04" d="m16.8 8.6-3.4 3.4 3.4 3.4 3.9-2.2c.8-.5.8-1.7 0-2.2z"/><path fill="#ea4335" d="M13.4 12 3.6 21.8c.3.2.8.2 1.2 0l12-6.4z"/>'
@@ -101,13 +100,32 @@ def stores(center=False):
 
 def feat(img, h_en, h_ar, p_en, p_ar):
     return ('<article class="feat"><img src="img/%s_s.jpg" srcset="img/%s_s.jpg 600w, img/%s.jpg 1200w" '
-            'sizes="(max-width: 640px) 100vw, 360px" alt="" loading="lazy" width="600" height="270">'
+            'sizes="(max-width: 640px) 100vw, 360px" alt="" loading="lazy" width="600" height="338">'
             '<div><h3>%s</h3><p>%s</p></div></article>') % (img, img, img, L(h_en, h_ar), L(p_en, p_ar))
 
 
-CIVS = [("Arabia", "العرب"), ("Sparta", "إسبرطة"), ("Ottomans", "العثمانيون"), ("Byzantium", "بيزنطة"),
-        ("Egypt", "مصر"), ("Spain", "إسبانيا"), ("Scotland", "اسكتلندا"), ("China", "الصين"),
-        ("Japan", "اليابان"), ("Korea", "كوريا")]
+def civ_card(c):
+    """A civilization: its card opens a window with its land and its commanders (civs.json;
+    the pictures come from tools/website_art.py)."""
+    return ('<button type="button" class="civ" data-civ="%s"><img src="img/civ/card_%s.jpg" alt="" loading="lazy" width="432" height="768">'
+            '<b>%s</b></button>') % (c["id"], c["id"], L(c["en"], c["ar"]))
+
+
+def civ_window(c):
+    men = ""
+    for m in c["c"]:
+        rows = "<dt>%s</dt><dd>%s</dd>" % (L("Weapon", "السلاح"), L(m["w_en"], m["w_ar"]))
+        if m.get("u"):
+            rows += "<dt>%s</dt><dd>%s</dd>" % (L("Ultimate", "الضربة الخاصة"), L(m["u"], m["u_ar"]))
+        men += ('<article class="cmd"><img src="img/civ/c_%s.jpg" alt="" loading="lazy" width="432" height="768"><div><h3>%s</h3>%s<dl>%s</dl>%s</div></article>') % (
+            m["id"], L(m["en"], m["ar"]), '<p class="t">%s</p>' % L(m["t_en"], m["t_ar"]) if m.get("t_en") else "", rows,
+            "<p>%s</p>" % L(m["s_en"], m["s_ar"]) if m.get("s_en") else "")
+    if not men:
+        men = '<p class="none">%s</p>' % L("Its legendary commanders are still on their way. Until they arrive, its classic heroes lead the army.",
+                                         "قادتها الأسطوريون لم يصلوا بعد. وحتى يصلوا يقود جيشها الأبطال الكلاسيكيون.")
+    return ('<dialog class="civ-win" id="civ-%s" aria-label="%s"><button type="button" class="x" aria-label="Close">&times;</button>'
+            '<div class="land"><img src="img/civ/city_%s.jpg" alt="" loading="lazy" width="768" height="384"><div><h2>%s</h2><p>%s</p></div></div>'
+            '<div class="cmds">%s</div></dialog>') % (c["id"], c["en"], c["id"], L(c["en"], c["ar"]), L(c["d_en"], c["d_ar"]), men)
 
 
 def update_card(u, latest=False):
@@ -124,39 +142,45 @@ def main():
     with open(os.path.join(ROOT, "updates.json"), encoding="utf-8") as f:
         ups = [u for u in json.load(f) if u.get("published")]
 
+    civs = json.load(open(os.path.join(ROOT, "civs.json"), encoding="utf-8"))
+
     # ---------- home
     s = head("Crown 96: War of Civilizations", "Crown 96: حرب الحضارات",
              "Lead a great civilization, command its legendary leaders in real-time duels and climb the online Arena.", "home")
-    s += '<main class="wide">\n<section class="hero"><img src="img/title.jpg" srcset="img/title_s.jpg 600w, img/title.jpg 1200w" sizes="(max-width: 1120px) 100vw, 1120px" alt="Crown 96 title screen" width="1200" height="540"><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>\n' % (
+    s += '''<main class="wide home">
+<section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_phone.jpg" width="900" height="900"><img src="img/hero_wide.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture><i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
+''' % (
         L("Forge your legend", "اصنع أسطورتك"),
         L("Choose a civilization, take command of its legendary leaders and win real-time duels across endless stages. Then prove yourself against real players in the online Arena.",
           "اختر حضارتك وقُد أبطالها الأسطوريين، وانتصر في مبارزات مباشرة عبر مراحل لا تنتهي. ثم أثبت نفسك أمام لاعبين حقيقيين في الساحة أونلاين."),
         stores(), L("Free to play. Google Play first, then the App Store.", "مجانية. على Google Play أولاً ثم App Store."))
-    s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="grid">%s</div></section>\n' % (
+    s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="grid slide">%s</div></section>\n' % (
         L("A war of civilizations", "حرب الحضارات"),
         L("Each civilization has its own commanders, weapons, story and living homeland.",
           "لكل حضارة قادتها وأسلحتها وقصتها وأرضها الحية."),
-        feat("battle", "Real-time duels", "مبارزات مباشرة",
+        feat("strike3d", "Real-time duels", "مبارزات مباشرة",
              "Strike, guard, jump and unleash your commander's skills. Every fight is won by skill.",
              "اضرب، صُدّ، اقفز وأطلق مهارات قائدك. كل معركة تُكسب بالمهارة.")
-        + feat("arena", "Online Arena", "الساحة أونلاين",
+        + feat("arena3d", "Online Arena", "الساحة أونلاين",
                "Duel real players, climb the ranks from Bronze upward and win prizes in a new Competition every six days.",
                "بارز لاعبين حقيقيين، اصعد في الرتب من البرونز، واربح الجوائز في منافسة جديدة كل ستة أيام.")
-        + feat("hero", "Legendary commanders", "قادة أسطوريون",
+        + feat("ult3d", "Legendary commanders", "قادة أسطوريون",
                "Level up your commander, earn stars, equip gear and pick the skills you take into battle.",
                "طوّر قائدك، اجمع النجوم، جهّزه بالعتاد واختر المهارات التي يأخذها إلى المعركة.")
-        + feat("victory", "Weekend events", "أحداث نهاية الأسبوع",
+        + feat("boss3d", "Weekend events", "أحداث نهاية الأسبوع",
                "World Boss, Civilization War, the Lucky Wheel and more, with new prizes every week.",
                "الزعيم العالمي، حرب الحضارات، عجلة الحظ وغيرها، مع جوائز جديدة كل أسبوع."))
     s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="civs">%s</div></section>\n' % (
         L("Choose your civilization", "اختر حضارتك"),
         L("Every thirty map stages a new civilization's story begins. Arabia comes first.",
-          "كل ثلاثين مرحلة في الخريطة تبدأ قصة حضارة جديدة، والبداية مع العرب."),
-        "".join("<span>%s</span>" % L(e, a) for e, a in CIVS))
+          "كل ثلاثين مرحلة في الخريطة تبدأ قصة حضارة جديدة، والبداية مع العرب.")
+        + " " + L("Tap a card to meet its commanders.", "اضغط على البطاقة لتتعرف على قادتها."),
+        "".join(civ_card(c) for c in civs))
+    s += "".join(civ_window(c) for c in civs) + "\n"
     s += '<section class="sec"><h2>%s</h2><div class="shots">%s</div></section>\n' % (
         L("From the game", "من داخل اللعبة"),
-        "".join('<a href="img/%s.jpg"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="270"></a>' % (i, i, a)
-                for i, a in [("vs", "Arena duel"), ("battle", "Battle"), ("lobby", "Lobby"), ("arena", "Arena")]))
+        "".join('<a href="img/%s.jpg"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="338"></a>' % (i, i, a)
+                for i, a in [("duel3d", "Duel"), ("team3d", "Team battle"), ("strike3d", "World Boss"), ("lobby3d", "Saladin in the lobby")]))
     if ups:
         s += '<section class="sec"><h2>%s</h2>%s<p class="small"><a href="updates.html">%s</a></p></section>\n' % (
             L("Latest update", "آخر تحديث"), update_card(ups[0], True), L("All updates", "كل التحديثات"))
@@ -205,29 +229,30 @@ def main():
     write("support.html", s)
 
 
+# the shop page's body, English and Arabic together (shop.js fills the offers from shop.json)
 SHOP_BODY = '''<main class="wide">
 <section class="shop-top">
   <div class="shop-game"><img src="img/icon192.png?v=2" alt="" width="72" height="72">
-    <div><h1>Crown 96</h1><span class="chip">GLOBAL</span><span class="chip off">%s</span></div></div>
+    <div><h1>Crown 96</h1><span class="chip">GLOBAL</span><span class="chip off"><span class="l-en">Official</span><span class="l-ar" hidden>رسمي</span></span></div></div>
   <div class="signbar" id="signbar">
-    <span id="sign_out_txt">%s</span>
-    <a class="btn" id="sign_btn" href="account.html?next=shop.html">%s</a>
+    <span id="sign_out_txt"><span class="l-en">Sign in with your game account</span><span class="l-ar" hidden>سجّل الدخول بحساب اللعبة</span></span>
+    <a class="btn" id="sign_btn" href="account.html?next=shop.html"><span class="l-en">Sign in</span><span class="l-ar" hidden>دخول</span></a>
     <span id="sign_in_txt" hidden></span>
   </div>
 </section>
-<section class="featured" id="featured" hidden><div><p id="feat_txt"></p><small>%s</small></div><img id="feat_img" alt=""></section>
+<section class="deal" id="deal" hidden></section>
 <div class="shop-tabs" role="tablist">
-  <button type="button" role="tab" aria-selected="true">%s</button>
+  <button type="button" role="tab" data-tab="daily" aria-selected="true"><span class="l-en">Daily</span><span class="l-ar" hidden>العروض اليومية</span></button>
+  <button type="button" role="tab" data-tab="supply" aria-selected="false"><span class="l-en">Supplies</span><span class="l-ar" hidden>الإمدادات</span></button>
+  <button type="button" role="tab" data-tab="gems" aria-selected="false"><span class="l-en">Gem packs</span><span class="l-ar" hidden>حزم الجواهر</span></button>
 </div>
+<div class="tab-note" id="tab_note" hidden><p id="tab_txt"></p></div>
 <div class="packs" id="packs"></div>
-<p class="small">%s</p>
+<section class="featured" id="featured" hidden><div><p id="feat_txt"></p><small><span class="l-en">Purchases are added to the account you are signed in with.</span><span class="l-ar" hidden>تُضاف المشتريات إلى الحساب الذي سجلت الدخول به.</span></small></div><img id="feat_img" alt=""></section>
+<p class="small"><span class="l-en">Prices in US dollars. Purchases arrive in your game mail within a few minutes of payment. See the <a href='terms.html'>Terms</a>.</span><span class="l-ar" hidden>الأسعار بالدولار الأمريكي. تصل المشتريات إلى بريد اللعبة خلال دقائق من الدفع. راجع <a href='terms.html'>الشروط</a>.</span></p>
 </main>
 <div class="sheet-bg" id="sheet" hidden></div>
-''' % (L("Official", "رسمي"), L("Sign in with your game account", "سجّل الدخول بحساب اللعبة"), L("Sign in", "دخول"),
-       L("Purchases are added to the account you are signed in with.", "تُضاف المشتريات إلى الحساب الذي سجلت الدخول به."),
-       L("Gem packs", "حزم الجواهر"),
-       L("Prices in US dollars. Gems arrive in your game mail within a few minutes of payment. See the <a href='terms.html'>Terms</a>.",
-         "الأسعار بالدولار الأمريكي. تصل الجواهر إلى بريد اللعبة خلال دقائق من الدفع. راجع <a href='terms.html'>الشروط</a>."))
+'''
 
 
 SUPPORT_BODY = '''<main>
