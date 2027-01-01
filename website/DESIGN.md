@@ -4,14 +4,14 @@ name: Crown 96 website
 description: Look of crownbot.app. The values are the ones in website/site.css.
 colors:
   primary: "#f2cf7a"
-  night: "#0a0e18"
-  panel: "#0e172c"
-  panel-top: "#13203d"
-  field-dark: "#0d1322"
-  selected: "#15264e"
-  edge: "#8a6a3a"
+  night: "#20111c"
+  panel: "#5a1f24"
+  panel-top: "#4a1f4f"
+  field-dark: "#2e1627"
+  selected: "#672854"
+  edge: "#c98a4a"
   cream: "#f6e3b4"
-  dim: "#c9b48c"
+  dim: "#dfcaa6"
   red: "#c8372d"
   green: "#58b368"
 typography:
@@ -53,19 +53,19 @@ components:
 
 ## Overview
 
-A night sky over a desert war: deep blue surfaces, gold lines, and the game's own sandy pictures as the
-only bright areas. Yahya chose the navy on Jan 2 2027 in place of the first brown look, because blue is
-opposite to sand and gold and makes the pictures stand out.
+A battle at sunset: plum at the top, wine red below, an orange glow in the corner. The colours come from the
+sky in the game's own pictures, so the page and the art look like one piece. Yahya chose this blend on
+Jan 2 2027, after the first brown look and a flat navy that he did not like.
 
 ## Colors
 
-- **Blue is only for surfaces.** Page `night`, cards `panel-top` fading to `panel`.
-- **Gold is for headings, links, frames and the main button.** Never a gold background behind long text.
-- **Cream** is the reading text, **dim** the second line. Both are above 8:1 on every surface.
-- **Red** means a deal or a danger, as a background with white text. As text it is too weak (about 3:1).
+- **Surfaces blend two colours, never one flat colour.** The page is the fixed layer `body::before`; cards go
+  from `panel-top` (plum) to `panel` (wine) at 145 degrees.
+- **The main button** is `--act`, orange to red, with white text and a gold edge.
+- **Gold** is for headings, links and frames. **Cream** is the reading text, **dim** the second line.
+- **Red** alone means a deal or a danger, and it is brighter than the wine of the cards.
 - **Green** means open now or free (the daily gift, a running event). Nothing else is green.
-- A shade over a picture is `rgba(8, 20, 52, a)`; the old near-black shades look muddy on the sandy pictures.
-- Keep the brown out of new surfaces; brown stays only in gold edges and the gold button's gradient.
+- A shade over a picture is plum, `rgba(44, 14, 44, a)`; near-black shades look muddy on the sandy pictures.
 
 ## Typography
 
@@ -79,8 +79,8 @@ English and Arabic, and the page turns right-to-left in Arabic.
 
 ## Components
 
-- One gold button per block, for the main action. Everything else is the plain dark button.
-- Cards have a 2 px gold-brown edge; a brighter gold edge marks the live or chosen one.
+- One orange button per block, for the main action. Everything else is the plain dark button.
+- Cards have a 2 px copper edge; a brighter gold edge marks the live or chosen one.
 
 ## Do's and Don'ts
 

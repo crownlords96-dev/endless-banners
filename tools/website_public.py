@@ -37,7 +37,7 @@ def head(title, title_ar, desc, page, url=None, image="img/hero_wide.jpg", up=""
 <meta property="og:url" content="%(url)s">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="%(url)s">
-<meta name="theme-color" content="#0a0e18">
+<meta name="theme-color" content="#5a2038">
 <link rel="icon" href="favicon.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
