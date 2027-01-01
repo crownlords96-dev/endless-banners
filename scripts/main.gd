@@ -9511,7 +9511,7 @@ func _tr_tile(pid: String) -> Control:
 		for c in mv["cls"]:
 			row2.add_child(img("res://assets/icons/%s.png" % c, 14))
 		row2.add_child(lbl(" & ".join(mv["cls"].map(func(c): return String(Data.CL[c]["n"]))).to_upper(), 10, Color("#c9cfdb"), F_HEAD_B, false))
-	elif cls != "" and not (k == "wsk" and Treasury.for_all(key)):
+	elif cls != "" and not Treasury.for_all(pid.trim_prefix("wsk_")):
 		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
 		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
 	else:
