@@ -174,7 +174,7 @@ func ids() -> Array:
 const PAGE := Vector2(960, 540)
 const MID_X := 454.0                       # the commander's middle on that page
 const FEET_Y := 462.0
-const POD := Vector2(0.5, 0.822)           # where he stands in pg_hall.jpg
+var pod := Vector2(0.5, 0.822)             # where he stands in pg_hall.jpg
 const TABS := ["info", "equipment", "skills"]
 const ROOM := Rect2(20, 22, 236, 322)      # the right panel's inside, above the buttons
 var tab := "equipment"
@@ -281,9 +281,9 @@ func _fit() -> void:
 		i += 1
 	# the hall covers the screen with its podium under his feet
 	var at := gc.position + Vector2(MID_X, FEET_Y) * s
-	var w := maxf(maxf(at.x, sz.x - at.x) * 2.0, maxf(at.y / POD.y, (sz.y - at.y) / (1.0 - POD.y)) * 16.0 / 9.0)
+	var w := maxf(maxf(at.x / pod.x, (sz.x - at.x) / (1.0 - pod.x)), maxf(at.y / pod.y, (sz.y - at.y) / (1.0 - pod.y)) * 16.0 / 9.0)
 	bg.size = Vector2(w, w * 9.0 / 16.0)
-	bg.position = at - bg.size * POD
+	bg.position = at - bg.size * pod
 	if side != null and is_instance_valid(side):
 		_place_side()
 

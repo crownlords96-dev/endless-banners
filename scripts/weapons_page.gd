@@ -28,13 +28,16 @@ var halo: TextureRect
 
 func _build() -> void:
 	tab = "looks"
+	pod = Vector2(0.4725, 0.84)
 	super._build()
 	bg.texture = _tex(ART + "pg_armory.jpg")
-	# no banners' sway here: only the forge breathes
 	var sh := Shader.new()
 	sh.code = FORGE
 	bg.material = ShaderMaterial.new()
 	bg.material.shader = sh
+	bg.material.set_shader_parameter("flags", _tex(ART + "pg_armory_flags.png"))
+	title_pic.position = Vector2(68, 17)
+	title_pic.size = Vector2(160, 40)
 	title_pic.texture = _tex(ART + "pg_title_weapons.png")
 	halo = _glow_pic(Color("#ffc45a"), 0.55)
 	halo.position = Vector2(MID_X - 190, 110)
@@ -42,12 +45,16 @@ func _build() -> void:
 	gc.add_child(halo)
 	gc.move_child(halo, 0)
 
+## The banners sway and the forge's light breathes.
 const FORGE := "shader_type canvas_item;
+uniform sampler2D flags : filter_linear;
 void fragment() {
-	vec3 c = texture(TEXTURE, UV).rgb;
-	float fire = smoothstep(0.24, 0.0, distance(UV * vec2(1.6, 1.0), vec2(0.70 * 1.6, 0.59)));
+	float f = texture(flags, UV).r * smoothstep(0.0, 0.3, UV.y);
+	vec2 o = vec2(sin(TIME * 1.1 + UV.y * 9.0 + step(0.5, UV.x) * 2.0), 0.35 * sin(TIME * 0.9 + UV.x * 30.0)) * 0.0045 * f;
+	vec3 c = texture(TEXTURE, UV + o).rgb;
+	float fire = smoothstep(0.26, 0.0, distance(UV * vec2(1.78, 1.0), vec2(0.7075 * 1.78, 0.575)));
 	float k = sin(TIME * 7.0) * 0.4 + sin(TIME * 11.3 + 1.0) * 0.35 + sin(TIME * 3.1) * 0.25;
-	COLOR = vec4(c * (1.0 + fire * 0.16 * k), 1.0);
+	COLOR = vec4(c * (1.0 + fire * 0.18 * k), 1.0);
 }"
 
 func refresh() -> void:
