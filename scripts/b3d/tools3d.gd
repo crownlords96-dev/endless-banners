@@ -47,6 +47,8 @@ func _ready() -> void:
 			bt.demo_horse.call_deferred()
 		elif "ghosttest" in args:
 			bt.demo_ghosts.call_deferred()
+		elif "teamult" in args:
+			bt.demo_team_ult.call_deferred()
 		elif "teamtest" in args:
 			bt.demo_team.call_deferred()
 		elif "hittest" in args:
@@ -229,6 +231,11 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 		elif a.begins_with("mood="):
 			Oasis3D.mood = int(a.get_slice("=", 1))
 	b3d.team_n = team_dev
+	for a in OS.get_cmdline_user_args():      # dev: mate=ID foe2=ID, the two others of a 2 against 2
+		if a.begins_with("mate="):
+			b3d.team_ids = [a.get_slice("=", 1)]
+		elif a.begins_with("foe2="):
+			b3d.rival_ids = [foe, a.get_slice("=", 1)]
 	if boss:
 		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000
 		b3d.boss = true

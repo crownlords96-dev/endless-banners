@@ -11,6 +11,7 @@ var hand_b := -1
 var grab := Vector3.ZERO      # where the fingers hook, in the hand bone's space
 var pull := Vector3.ZERO      # full draw: the hook, from the pulling shoulder (skeleton space)
 var aim := Vector3.ZERO       # the middle of the string at rest (skeleton space)
+var elbow := Vector3.ZERO     # where the elbow points at full draw (skeleton space); zero = as in the clip
 var w := 0.0
 var hook := Vector3.ZERO      # where the fingers are now (skeleton space)
 
@@ -47,6 +48,9 @@ func _process_modification() -> void:
 	var out := sqrt(maxf(0.0, l1 * l1 - along * along))
 	# the elbow keeps the side it bends to in the clip
 	var pole := (b - a) - dir * (b - a).dot(dir)
+	if elbow != Vector3.ZERO:
+		var want := elbow - dir * elbow.dot(dir)
+		pole = pole.normalized().slerp(want.normalized(), w) if pole.length() > 0.0001 else want
 	pole = pole.normalized() if pole.length() > 0.0001 else Vector3.DOWN
 	var b2 := a + dir * along + pole * out
 	var c2 := a + dir * d
