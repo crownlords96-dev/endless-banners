@@ -3,7 +3,7 @@
   python3 -I tools/commanders_page_art.py SRC_DIR OUT_DIR
 
 SRC_DIR: 01_hall.gif|png|jpg, 02_title_bar, 03_left, 04_right_tabs, 05_name_power, 06_frames,
-07_slots, 08_gear_icons, 09_skills_buttons (.jpeg), all but the hall on flat magenta.
+07_slots, 08_gear_icons, 09_skills_buttons, 10_title (.jpeg), all but the hall on flat magenta.
 OUT_DIR gets pg_*.png and pg_hall.jpg + pg_hall_flags.png (where the banners are, for their sway).
 """
 import sys, os, glob
@@ -14,7 +14,7 @@ from hero_page_art import key, crop, runs
 
 # sheet -> names in reading order, each with its height in the game's picture
 SHEETS = {
-    "02_title_bar": [["title", 150], ["back", 128], ["bar", 72], ["plus", 72]],
+    "02_title_bar": [["", 0], ["back", 128], ["bar", 72], ["plus", 72]],
     "04_right_tabs": None,
     "05_name_power": [["name", 150], ["class", 128], ["power", 300], ["star", 64], ["star_off", 64], ["add", 84]],
     "06_frames": [["card_on", 224], ["card", 200], ["card_lock", 200], ["lock", 96], ["check", 64], ["bar_s", 50], ["bar_s_fill", 26]],
@@ -74,7 +74,9 @@ def main():
         if len(ps) != len(names):
             sys.exit("%s: %d parts, wanted %d: %s" % (s, len(ps), len(names), [p.size for p in ps]))
         for p, (n, h) in zip(ps, names):
-            save(p, n, h)
+            if n != "":             # "" = a part the page no longer uses (the crowned title)
+                save(p, n, h)
+    save(crop(key(Image.open(f("10_title")), band=5, every=True)), "title", 110)
     save(crop(key(Image.open(f("03_left")), band=5)), "left", 900)
     hall(f("01_hall"), out)
 

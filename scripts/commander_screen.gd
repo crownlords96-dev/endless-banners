@@ -227,9 +227,7 @@ func _build() -> void:
 	var back := _plate_btn(Rect2(16, 21, 44, 52), "", "pg_back.png", "pg_back.png", 0, func(): closed.emit())
 	back.name = "Back"
 	gl.add_child(back)
-	# the page name: plain gold letters over a thin gold line (Yahya, Jan 1: not the crowned sign)
-	_put(gl, "COMMANDERS", Rect2(70, 20, 180, 34), 27, GOLD)
-	_img(gl, "pg_scroll.png", Rect2(100, 48, 120, 22))
+	_img(gl, "pg_title.png", Rect2(68, 20, 186, 34))
 	_plate(gl, Rect2(16, 92, 226, 438), "pg_left.png", 226.0 / 647.0, [110, 200, 110, 150])
 	head_l = _put(gl, "", Rect2(36, 108, 186, 30), 16, GOLD)
 	var sc := ScrollContainer.new()
