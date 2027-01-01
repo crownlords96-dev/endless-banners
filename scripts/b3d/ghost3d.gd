@@ -333,8 +333,7 @@ class Horse extends Node:
 			var down := sin(a) < 0.0
 			if down and not bool(leg_was.get(leg, true)) and gait > 0.12 and lift < 0.05 and world != null:
 				var hp := hoof(leg)
-				Ghost3D.puff(self, world, Vector3(hp.x, 0.08, hp.z), Color(0.03, 0.03, 0.045, 0.7), 0.5 + 0.45 * gait, 0.6)
-				Ghost3D.puff(self, world, Vector3(hp.x, 0.05, hp.z), Color(Ghost3D.HIT.r, Ghost3D.HIT.g, Ghost3D.HIT.b, 0.4), 0.22 + 0.15 * gait, 0.25)
+				Ghost3D.hoofprint(self, world, Vector3(hp.x, 0.0, hp.z), holder.global_rotation.y + turn, 0.8 + 0.5 * gait)
 				if t - hoof_at > 0.16:
 					hoof_at = t
 					Ghost3D.sound("keeper_hoof", -9.0 + 5.0 * gait)
@@ -441,6 +440,105 @@ static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
 	tw.tween_property(holder, "position:y", -0.6, 1.0).set_delay(0.5)
 	tw.chain().tween_callback(func(): holder.visible = false)
 	swell(host, world, holder.position, 0.7)
+
+static var _shoe: ArrayMesh = null
+## Where a hoof lands it brands the ground: a horseshoe of cold light that burns for a
+## moment, thin tongues of cold flame standing up out of it, and chips kicked back.
+static func hoofprint(host: Node, world: Node3D, at: Vector3, yaw: float, big := 1.0) -> void:
+	if _shoe == null:
+		# the horseshoe: a flat arc, open at the back, with a little thickness
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 14
+		for i in n:
+			var a0 := deg_to_rad(-40.0 + 260.0 * float(i) / float(n))
+			var a1 := deg_to_rad(-40.0 + 260.0 * float(i + 1) / float(n))
+			var w0 := 0.045 + 0.02 * sin(PI * float(i) / float(n))
+			var w1 := 0.045 + 0.02 * sin(PI * float(i + 1) / float(n))
+			var q := [Vector3(cos(a0), 0, sin(a0)) * (0.13 - w0), Vector3(cos(a0), 0, sin(a0)) * 0.13,
+				Vector3(cos(a1), 0, sin(a1)) * 0.13, Vector3(cos(a1), 0, sin(a1)) * (0.13 - w1)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(q[k] + Vector3(0, 0.02, 0))
+		_shoe = st.commit()
+	var root := Node3D.new()
+	world.add_child(root)
+	root.position = at + Vector3(0, 0.03, 0)
+	root.rotation.y = yaw - PI * 0.5
+	var col := HIT
+	# the brand: white-hot first, then his colour, then a dark scorch that fades
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.albedo_color = Color(0.95, 0.98, 1.0, 1.0)
+	var shoe := MeshInstance3D.new()
+	shoe.mesh = _shoe
+	shoe.material_override = bm
+	shoe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shoe.scale = Vector3.ONE * 1.5 * big
+	root.add_child(shoe)
+	var tw := host.create_tween()
+	tw.tween_property(bm, "albedo_color", Color(col.r, col.g, col.b, 0.95), 0.18)
+	tw.tween_property(bm, "albedo_color", Color(0.03, 0.03, 0.06, 0.7), 0.7)
+	tw.tween_property(bm, "albedo_color:a", 0.0, 1.4)
+	tw.tween_callback(root.queue_free)
+	# tongues of cold flame: thin three-sided blades that leap up and die
+	var nf := 2 if Bits3D.lite else 4
+	for i in nf:
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.albedo_color = Color(col.r, col.g, col.b, 0.85) if i % 2 == 0 else Color(0.9, 0.96, 1.0, 0.9)
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.045
+		cone.height = 1.0
+		cone.radial_segments = 3
+		cone.rings = 1
+		var f := MeshInstance3D.new()
+		f.mesh = cone
+		f.material_override = fm
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(f)
+		var a := TAU * float(i) / float(nf) + randf_range(-0.5, 0.5)
+		var base := Vector3(cos(a), 0, sin(a)) * 0.12 * big
+		var h := randf_range(0.35, 0.75) * big
+		f.rotation = Vector3(randf_range(-0.25, 0.25), randf() * TAU, randf_range(-0.25, 0.25))
+		f.scale = Vector3(1.0, 0.05, 1.0) * big
+		f.position = base
+		var d := randf_range(0.0, 0.08)
+		var leap := func(x: float) -> void:
+			var hh := maxf(0.02, sin(minf(x * 1.6, 1.0) * PI * 0.5) * h * (1.0 - x * 0.35))
+			f.scale = Vector3(big * (1.0 - 0.7 * x), hh, big * (1.0 - 0.7 * x))
+			f.position = base + Vector3(0, hh * 0.5 + x * 0.25, 0)
+		var tf := host.create_tween().set_parallel(true)
+		tf.tween_method(leap, 0.0, 1.0, 0.42).set_delay(d)
+		tf.tween_property(fm, "albedo_color:a", 0.0, 0.2).set_delay(d + 0.24)
+	# chips of dark earth kicked back
+	if not Bits3D.lite:
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color(0.1, 0.095, 0.12)
+		cm.roughness = 1.0
+		for i in 3:
+			var pm := PrismMesh.new()
+			var sz := randf_range(0.04, 0.09) * big
+			pm.size = Vector3(sz, sz, sz)
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = cm
+			root.add_child(c)
+			var dir := Vector3(randf_range(-0.5, 0.5), 0, -1.0).rotated(Vector3.UP, PI * 0.5).normalized()
+			var far := randf_range(0.3, 0.8) * big
+			var high := randf_range(0.2, 0.5) * big
+			var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+			var fly := func(x: float) -> void:
+				c.position = dir * far * x + Vector3(0, sin(x * PI) * high, 0)
+				c.rotation = spin * x
+				c.scale = Vector3.ONE * (1.0 - 0.6 * x)
+			var tc := host.create_tween()
+			tc.tween_method(fly, 0.0, 1.0, randf_range(0.35, 0.5))
+			tc.tween_callback(c.queue_free)
 
 ## One solid lump of smoke that swells, drifts and thins out.
 static func puff(host: Node, world: Node3D, at: Vector3, col: Color, size: float, rise: float, push := Vector3.ZERO) -> void:
