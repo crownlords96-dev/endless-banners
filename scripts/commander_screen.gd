@@ -174,7 +174,7 @@ func ids() -> Array:
 const PAGE := Vector2(960, 540)
 const MID_X := 454.0                       # the commander's middle on that page
 const FEET_Y := 462.0
-const POD := Vector2(0.5, 0.822)           # where he stands in pg_hall.jpg
+var pod := Vector2(0.5, 0.822)             # where he stands in pg_hall.jpg
 const TABS := ["info", "equipment", "skills"]
 const ROOM := Rect2(20, 22, 236, 322)      # the right panel's inside, above the buttons
 var tab := "equipment"
@@ -182,6 +182,7 @@ var gl: Control      # left group
 var gc: Control      # centre group
 var gr: Control      # right group
 var bg: TextureRect
+var title_pic: TextureRect
 var head_l: Label
 var tab_box: Control
 var centre: Control  # name, stars, power: filled again with each commander
@@ -227,7 +228,7 @@ func _build() -> void:
 	var back := _plate_btn(Rect2(16, 21, 44, 52), "", "pg_back.png", "pg_back.png", 0, func(): closed.emit())
 	back.name = "Back"
 	gl.add_child(back)
-	_img(gl, "pg_title.png", Rect2(68, 20, 186, 34))
+	title_pic = _img(gl, "pg_title.png", Rect2(68, 20, 186, 34))
 	_plate(gl, Rect2(16, 92, 226, 438), "pg_left.png", 226.0 / 647.0, [110, 200, 110, 150])
 	head_l = _put(gl, "", Rect2(36, 108, 186, 30), 16, GOLD)
 	var sc := ScrollContainer.new()
@@ -280,9 +281,9 @@ func _fit() -> void:
 		i += 1
 	# the hall covers the screen with its podium under his feet
 	var at := gc.position + Vector2(MID_X, FEET_Y) * s
-	var w := maxf(maxf(at.x, sz.x - at.x) * 2.0, maxf(at.y / POD.y, (sz.y - at.y) / (1.0 - POD.y)) * 16.0 / 9.0)
+	var w := maxf(maxf(at.x / pod.x, (sz.x - at.x) / (1.0 - pod.x)), maxf(at.y / pod.y, (sz.y - at.y) / (1.0 - pod.y)) * 16.0 / 9.0)
 	bg.size = Vector2(w, w * 9.0 / 16.0)
-	bg.position = at - bg.size * POD
+	bg.position = at - bg.size * pod
 	if side != null and is_instance_valid(side):
 		_place_side()
 
@@ -533,6 +534,7 @@ func _fill_stage() -> void:
 		var st := LOBBY_STAGE.new()
 		st.rig_id = art
 		st.page = "skills"
+		st.look = Treasury.look_of(sel) if owned else ""
 		st.glow = false
 		st.feet_y = (FEET_Y - stage.position.y) / stage.size.y
 		st.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -744,47 +746,88 @@ func _fill_skills(id: String) -> void:
 
 ## His real weapon, drawn once from its 3D model and kept.
 static var _arms := {}
-func _weapon_pic(id: String) -> Control:
-	var d := Char3D.def(Char3D.for_commander(rig_of(id))) if Char3D.for_commander(rig_of(id)) != "" else {}
-	var at: Dictionary = d.get("attach", {}).get("weapon", {})
+## His 3D weapon as a picture, leaning to the right, in the look he wears (or the one named).
+## Drawn once for each weapon and look, then kept.
+## Whose weapon is drawn for him (the Weapons page has its own answer).
+func _arm_rig(id: String) -> String:
+	return rig_of(id)
+
+func _weapon_pic(id: String, look := "") -> Control:
 	var box := Control.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if at.is_empty():
-		return box
-	var file := String(at["file"])
-	var tr := _pic(_arms.get(file), Vector2.ZERO)
+	var key := "%s|%s" % [Char3D.for_commander(_arm_rig(id)), look]
+	var tr := _pic(_arms.get(key), Vector2.ZERO)
 	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _arms.has(key):
+		box.add_child(tr)
+		return box
+	var vp := _room()
+	var holder := Node3D.new()
+	vp.add_child(holder)
+	var turn := Node3D.new()
+	holder.add_child(turn)
+	var s := _hang(id, look, holder, turn)
+	if s == Vector3.ZERO:
+		tr.free()
+		vp.free()
+		return box
 	box.add_child(tr)
-	if _arms.has(file):
-		return box
-	var m := Char3D.scene_from(file)
-	if m == null:
-		return box
-	var vp := SubViewport.new()
 	vp.size = Vector2i(224, 224)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	box.add_child(vp)
+	turn.basis = Basis(Vector3.BACK, -PI / 4.0)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = maxf(0.01, (s.y + s.x * 0.6) * 0.74)
+	cam.position = Vector3(0, 0, 3)
+	cam.near = 0.01
+	cam.far = 8.0
+	vp.add_child(cam)
+	tr.texture = vp.get_texture()
+	get_tree().create_timer(0.25).timeout.connect(func():
+		if not is_instance_valid(vp):
+			return
+		var im := vp.get_texture().get_image()
+		if im != null and not im.is_empty() and not im.is_invisible():
+			_arms[key] = ImageTexture.create_from_image(im)
+			tr.texture = _arms[key]
+			vp.queue_free())
+	return box
+
+## A see-through 3D room with a warm light, for a weapon alone.
+func _room() -> SubViewport:
+	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	box.add_child(vp)
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
 	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	we.environment.ambient_light_color = Color("#ffe9cc")
-	we.environment.ambient_light_energy = 0.8
+	we.environment.ambient_light_energy = 0.55
 	vp.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-30, 25, 0)
-	sun.light_energy = 1.5
+	sun.light_energy = 0.85
 	vp.add_child(sun)
-	var turn := Node3D.new()
-	vp.add_child(turn)
-	turn.add_child(m)
-	# its long side corner to corner, its broad side to the eye
+	return vp
+
+## His weapon under `turn`, one unit long, standing on its pommel with its broad side to the
+## eye, dressed in the look. Gives its size (zero = he has no 3D weapon).
+func _hang(id: String, look: String, holder: Node3D, turn: Node3D) -> Vector3:
+	var who := Char3D.for_commander(_arm_rig(id))
+	var d := Char3D.def(who) if who != "" else {}
+	var file := String(d.get("attach", {}).get("weapon", {}).get("file", ""))
+	var m: Node3D = Char3D.scene_from(file if file.begins_with("res://") else Char3D.DIR + who + "/" + file) if file != "" else null
+	if m == null:
+		return Vector3.ZERO
+	var flat := Node3D.new()
+	turn.add_child(flat)
+	flat.add_child(m)
 	var bb := AABB()
 	var first := true
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-		var b := Char3D._chain(mi, turn) * mi.get_aabb()
+		var b := Char3D._chain(mi, flat) * mi.get_aabb()
 		bb = b if first else bb.merge(b)
 		first = false
 	var s := bb.size
@@ -795,25 +838,12 @@ func _weapon_pic(id: String) -> Control:
 	up[long] = 1.0
 	var eye := Vector3.ZERO
 	eye[thin] = 1.0
-	var flat := Basis(up.cross(eye), up, eye).inverse()
-	turn.basis = Basis(Vector3.BACK, -PI / 4.0) * flat
-	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = maxf(0.01, (s[long] + s[3 - long - thin] * 0.6) * 0.74)
-	cam.position = Vector3(0, 0, s[long] * 2.0 + 1.0)
-	cam.near = 0.01
-	cam.far = s[long] * 4.0 + 4.0
-	vp.add_child(cam)
-	tr.texture = vp.get_texture()
-	get_tree().create_timer(0.25).timeout.connect(func():
-		if not is_instance_valid(vp):
-			return
-		var im := vp.get_texture().get_image()
-		if im != null and not im.is_empty() and not im.is_invisible():
-			_arms[file] = ImageTexture.create_from_image(im)
-			tr.texture = _arms[file]
-			vp.queue_free())
-	return box
+	var k := 1.0 / maxf(0.0001, s[long])
+	flat.basis = Basis(up.cross(eye), up, eye).inverse().scaled(Vector3.ONE * k)
+	holder.set_meta("def", d)
+	holder.set_meta("attach_weapon", flat)
+	WeaponLook3D.wear(holder, look)
+	return Vector3(s[3 - long - thin], s[long], s[thin]) * k
 
 const GEAR_TEXT := {"helmet": "HELMET", "chest": "CHEST", "sword": "WEAPON", "gloves": "GLOVES",
 	"knee": "KNEES", "boots": "BOOTS", "relic": "HORN", "book": "BOOK"}
@@ -828,7 +858,7 @@ func _slot(id: String, g: Dictionary, r: Rect2) -> void:
 	right.add_child(cell)
 	_img(cell, "pg_weapon.png" if main else "pg_slot.png", Rect2(Vector2.ZERO, r.size))
 	if main:
-		var w := _weapon_pic(id)
+		var w := _weapon_pic(id, Treasury.look_of(id))
 		w.position = r.size * 0.13
 		w.size = r.size * 0.74
 		cell.add_child(w)

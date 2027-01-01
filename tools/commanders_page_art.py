@@ -4,6 +4,8 @@
 
 SRC_DIR: 01_hall.gif|png|jpg, 02_title_bar, 03_left, 04_right_tabs, 05_name_power, 06_frames,
 07_slots, 08_gear_icons, 09_skills_buttons, 10_title (.jpeg), all but the hall on flat magenta.
+With SRC_DIR holding 01_armory and 02_title it cuts the Weapons page instead (pg_armory.jpg,
+pg_armory_flags.png, pg_title_weapons.png).
 OUT_DIR gets pg_*.png and pg_hall.jpg + pg_hall_flags.png (where the banners are, for their sway).
 """
 import sys, os, glob
@@ -51,6 +53,10 @@ def main():
         im.save(os.path.join(out, "pg_%s.png" % n), optimize=True)
         print("pg_" + n, im.size)
     f = lambda n: glob.glob(os.path.join(src, n + ".*"))[0]
+    if glob.glob(os.path.join(src, "01_armory.*")):
+        save(crop(key(Image.open(f("02_title")), band=5, every=True)), "title_weapons", 110)
+        hall(f("01_armory"), out, "armory")
+        return
     for s, names in SHEETS.items():
         ps = parts(f(s))
         if s == "04_right_tabs":
@@ -80,7 +86,7 @@ def main():
     save(crop(key(Image.open(f("03_left")), band=5)), "left", 900)
     hall(f("01_hall"), out)
 
-def hall(src, out):
+def hall(src, out, name="hall"):
     im = Image.open(src)
     n = getattr(im, "n_frames", 1)
     if n > 1:
@@ -101,12 +107,14 @@ def hall(src, out):
     pic = pic.resize((1600, 900), Image.LANCZOS)
     if n > 1:
         pic = pic.filter(ImageFilter.UnsharpMask(2.2, 90, 2))
-    pic.save(os.path.join(out, "pg_hall.jpg"), quality=90)
+    pic.save(os.path.join(out, "pg_%s.jpg" % name), quality=90)
     a = np.asarray(pic.resize((400, 225), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), dtype=np.float32)
     red = (a[..., 0] > a[..., 1] * 1.55) & (a[..., 0] > 44)
     red[140:] = False                      # the carpet lies still
+    if name == "armory":
+        red[84:] = False                   # so do the spears' tassels and the fire
     fl = Image.fromarray((red * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(2))
-    fl.save(os.path.join(out, "pg_hall_flags.png"), optimize=True)
+    fl.save(os.path.join(out, "pg_%s_flags.png" % name), optimize=True)
 
 if __name__ == "__main__":
     main()
