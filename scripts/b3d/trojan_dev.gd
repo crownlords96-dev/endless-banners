@@ -13,6 +13,8 @@ var said := 0.0
 func _ready() -> void:
 	if opt.has("rules"):
 		_rules.call_deferred()
+	elif opt.has("tour"):
+		_tour.call_deferred()
 	elif opt.has("film"):
 		_film.call_deferred()
 	elif opt.has("shots"):
@@ -134,9 +136,11 @@ func _rules() -> void:
 	bow["cd"] = 99.0
 	bow["think"] = 99.0
 	(bow["f"] as Fighter3D).holder.rotation.y = PI
-	for i in 4:
+	for i in 8:             # his hand shakes: some miss
 		t._strike(bow, "strike")
 		await wait(1.6)
+		if (red["f"] as Fighter3D).hp < hp0:
+			break
 	check("arrows hurt the driver (%.0f to %.0f)" % [hp0, (red["f"] as Fighter3D).hp], (red["f"] as Fighter3D).hp < hp0)
 	bow["bot"] = false
 	(red["f"] as Fighter3D).take(999.0, spear["f"])
@@ -286,6 +290,8 @@ func _shots() -> void:
 		t.hud.visible = false
 		t.film = [Vector3(0, 34, 62), Vector3(0, 0, -6)]
 		await snap("wide")
+		t.film = [Vector3(0, 92, 44), Vector3(0, 0, 3)]
+		await snap("top")
 		t.film = [Vector3(0, 7, 62), Vector3(0, 0, 42)]
 		await snap("south")
 		t.film = [Vector3(-7.5, 3.0, 9.5), Vector3(0, 3.4, 0)]
@@ -360,4 +366,33 @@ func _film() -> void:
 		n += 1
 		await get_tree().process_frame
 	print("film ", n)
+	get_tree().quit()
+
+
+## tour=DIR road=S: the camera follows the horse home along one road, about five times as fast.
+func _tour() -> void:
+	quiet()
+	await wait(0.3)
+	t.hud.visible = false
+	var h := t.horse
+	for u in t.units:
+		if u["f"] != t.me["f"]:
+			put(u, Vector2(-98 + int(u["i"]) * 2, 12) * Vector2(1 if u["team"] == 0 else -1, 1))
+	t.rider = t.me
+	t._seat(t.me["f"], true)
+	var n := 0
+	var eye := Vector3(6, 11, 15)
+	var road: String = opt.get("road", "S")
+	while n < 620 and not h.key.ends_with("H0") or h.d < 22.0:
+		h.pick = road
+		if h.drive(0, 1.0, 0.36) == 0.0 and n > 5:
+			break
+		var want := h.position - h.basis.z * 13.0 + Vector3(0, 11.5, 0)
+		eye = eye.lerp(want, 0.045)
+		t.film = [eye, h.position + Vector3(0, 2.5, 0) + h.basis.z * 5.0]
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/f%04d.jpg" % [opt["tour"], n], 0.9)
+		n += 1
+		await get_tree().process_frame
+	print("tour ", n, " ", h.key)
 	get_tree().quit()

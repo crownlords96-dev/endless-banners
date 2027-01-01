@@ -8,7 +8,7 @@ def step(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
 
-def paint(out, ao, roads, river, area, width=3072):
+def paint(out, ao, roads, trails, river, area, width=3072):
     x0, x1, z0, z1 = area
     px = width / (x1 - x0); w, h = width, int((z1 - z0) * px)
     X, Z = np.meshgrid((np.arange(w, dtype=np.float32) + .5) / px + x0, (np.arange(h, dtype=np.float32) + .5) / px + z0)
@@ -26,9 +26,9 @@ def paint(out, ao, roads, river, area, width=3072):
     rng = np.random.default_rng(96)
     n0, n1, n2, n3 = noise(26, 9), noise(9, 1), noise(2.2, 2), noise(.45, 3)
     n1 = n1 * .7 + noise(4, 11) * .3
-    img = np.zeros((h, w, 3), np.float32) + np.array([208, 176, 88], np.float32)
-    img = mix(img, (228, 200, 116), step(.5, .8, n1)); img = mix(img, (178, 152, 70), step(.55, .85, 1 - n1) * .75)
-    img = mix(img, (150, 156, 74), step(.45, .8, n0) * .6)            # a little green
+    img = np.zeros((h, w, 3), np.float32) + np.array([186, 164, 78], np.float32)
+    img = mix(img, (212, 188, 102), step(.5, .8, n1)); img = mix(img, (160, 142, 64), step(.55, .85, 1 - n1) * .75)
+    img = mix(img, (128, 146, 68), step(.45, .8, n0) * .6)            # a little green
     img += ((n2 - .5) * 14 + (n3 - .5) * 16)[..., None]
     # brush strokes of grass: short blades that lean, light over dark
     for seed, col, k, amount in ((1, (150, 116, 44), .5, 30000), (2, (250, 220, 130), .55, 42000), (3, (202, 160, 60), .5, 42000)):
@@ -36,9 +36,11 @@ def paint(out, ao, roads, river, area, width=3072):
         for t in range(11):
             on = t < L; m[ys[on] - t, np.clip(xs[on] + (lean[on] * t).astype(int), 0, w - 1)] = 1 - t / 16
         img = mix(img, col, m * k)
-    road = np.min([dist(r) for r in roads], 0); wob = (n2 - .5) * 1.9 + (noise(5, 21) - .5) * 1.2; rd = road + wob
+    foot = np.min([dist(t) for t in trails], 0) + (n2 - .5) * .8 + (n3 - .5) * .25
+    img = mix(img, (168, 132, 66), step(1.5, 1.0, foot) * .6); img = mix(img, (226, 190, 134), step(1.05, .75, foot) * .9)
+    road = .7 + np.min([dist(r) for r in roads], 0); wob = (n2 - .5) * 1.9 + (noise(5, 21) - .5) * 1.2; rd = road + wob
     img = mix(img, (158, 118, 56), step(6.0, 4.9, rd) * .75)
-    sand = np.zeros_like(img) + np.array([214, 182, 136], np.float32); sand = mix(sand, (228, 200, 156), step(.45, .75, n1)); sand = mix(sand, (202, 160, 108), step(.55, .85, n2) * .4); sand += ((n3 - .5) * 12)[..., None]
+    sand = np.zeros_like(img) + np.array([222, 190, 146], np.float32); sand = mix(sand, (228, 200, 156), step(.45, .75, n1)); sand = mix(sand, (202, 160, 108), step(.55, .85, n2) * .4); sand += ((n3 - .5) * 12)[..., None]
     k = step(4.9, 4.45, rd)[..., None]; img = img * (1 - k) + sand * k; img = mix(img, (196, 152, 100), np.exp(-((rd - 4.35) / .22) ** 2) * .5)
     on = step(4.2, 3.7, road)
     for r, q in ((1.22, .6), (1.62, .28), (.8, .2)):       # the cart's ruts

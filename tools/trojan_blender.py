@@ -519,19 +519,29 @@ def door(s, team):
 # ------------------------------------------------------------------ land
 def near(line, p):
     a, b = line[:-1], line[1:]; v = b - a; t = np.clip(((p - a) * v).sum(1) / np.maximum((v * v).sum(1), 1e-9), 0, 1); return float(np.linalg.norm(p - a - v * t[:, None], axis=1).min())
-def bez(p0, p1, p2, p3, n=60):
-    t = np.linspace(0, 1, n)[:, None]; p0, p1, p2, p3 = map(np.array, (p0, p1, p2, p3)); return (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3
-ROADS = []
-for m in (-1, 1):
-    ROADS.append(np.array([[0, 0], [m * 92., 0]]))
-    for q in (-1, 1): ROADS.append(bez((0, q * 36.), (m * 58., q * 36.), (m * 48., 0), (m * 74., 0)))
-ROADS += [np.array([[0, 0], [0, -36.]]), np.array([[0, 0], [0, 36.]]), np.array([[0, -36.], [0, -64.]])]
 def curve(pts, n=6):
     p = [np.array(q, float) for q in pts]; p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]; out = []
     for i in range(1, len(p) - 2):
         for t in np.arange(n) / n:
             out.append(.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t * t + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3))
     return np.array(out + [p[-2]])
+# The horse's roads wind like paths in a garden (Yahya, Jan 2 2027, after a Paladins map). One half
+# is drawn here; the other is its mirror, so both teams drive the same metres.
+MIDDLE = curve([(0, 0), (9, 1.2), (18, 6.2), (27, 7.6), (36, 2.6), (44, -4.6), (53, -7.2), (62, -3.6), (68, -.6), (74, 0)])
+NORTH = curve([(0, -36), (8, -39.6), (17, -40.8), (26, -36), (33, -29.6), (42, -27.6), (50, -32.6), (58, -33.6), (63, -27), (60, -19), (61, -11), (67, -4), (74, 0)])
+SOUTH = curve([(0, 36), (8, 40), (17, 41), (24.6, 36.6), (30.6, 31.8), (37.5, 27.4), (46, 28.6), (53, 34), (61, 32.6), (63.5, 25), (59.5, 17.4), (61, 9.6), (67, 3.4), (74, 0)])
+TO_N = curve([(0, 0), (0, -9), (-2.6, -16), (-3.4, -22), (1.8, -28.6), (1.4, -33), (0, -36)])
+TO_S = curve([(0, 0), (0, 9), (2.6, 16), (3.4, 22), (-1.8, 28.6), (-1.4, 33), (0, 36)])
+ROADS = [TO_N, TO_S, curve([(0, -36), (3, -44), (-3, -53), (0, -64)])]
+for m in (-1, 1):
+    ROADS += [L * (m, 1) for L in (MIDDLE, NORTH, SOUTH)] + [np.array([[m * 74., 0], [m * 92., 0]])]
+# narrow trails for feet: between the circles, the towers and the gates
+TRAILS = []
+for m in (-1, 1):
+    for L in ([(10, -8), (15, -14), (19, -21), (24, -27), (28, -34)], [(3, 24), (8, 27), (13, 26), (18, 30), (20, 38)], [(30, 7), (28.6, 11), (30.6, 15), (29, 20), (34, 27)],
+              [(32, 5), (28, -4), (27, -10), (30.6, -15), (33, -22), (34, -28)], [(63, 20), (70, 17), (76, 12), (82, 9), (86, 3)], [(61, -15), (69, -17), (76, -13), (82, -9), (86, -3)],
+              [(54, 34), (57, 42), (52, 50), (56, 58)], [(52, -33), (50, -40), (58, -47), (54, -56)], [(63, 28), (73, 32), (82, 29), (92, 33), (100, 30)], [(63, -26), (74, -29), (84, -27), (95, -33)]):
+        TRAILS.append(curve(L) * (m, 1))
 R1 = curve([(8.5, 9.5), (17, 16.5), (23, 20.5), (26.5, 26.5), (31.5, 33), (40, 41), (46, 52), (54, 62), (60, 76), (64, 96)])
 RIVER = [R1 * (-1, 1), R1]
 BRIDGE = (30.6, 31.8)
@@ -577,30 +587,61 @@ def headlands(s):
 
 # ------------------------------------------------------------------ the whole field
 BLOCKS = []
-def block(x, z, r):
-    d = min(near(L, np.array([x, z], float)) for L in ROADS)
-    assert d > r + 2.6, ("on the road", x, z, r, d)
-    BLOCKS.append((x, z, r))
+def free(x, z, r, room=3.0):
+    """The nearest place to (x, z) where a thing of radius r leaves the roads, the towers and their
+    stairs, the circles, the racks, the bridge and the earlier things alone (eastern half)."""
+    def bad(a, b):
+        q = np.array([a, b], float)
+        if min(near(L, q) for L in ROADS) < r + room or math.hypot(a - BRIDGE[0], b - BRIDGE[1]) < r + 5.8: return True
+        for c, d in ((19, -21), (13, 26)):
+            if math.hypot(a - c, b - d) < r + 4: return True
+        for c, d in ((9.5, 17.5), (82, 11), (82, -11)):
+            if math.hypot(a - c, b - d) < r + 2.4: return True
+        for d in (-15, 15):
+            if abs(a - 43) < 4 + r and abs(b - d) < 4 + r or 28 < a < 43 and abs(b - d) < 2.4 + r: return True
+        return any(math.hypot(a - c[0], b - c[1]) < r + c[2] + (.2 if room < 3.4 else .8) for c in BLOCKS if c[0] > 0)
+    for k in range(400):
+        a, b = x + .3 * k ** .5 * math.cos(k * 2.4), z + .3 * k ** .5 * math.sin(k * 2.4)
+        if not bad(a, b): return a, b
+    raise SystemExit("no room at %s" % ((x, z),))
 
-def along(x, z, yaw, L, r=.7):
-    n = max(1, int(round(L / 1.1)))
-    for i in range(n):
-        o = (i - (n - 1) / 2) * 1.1; block(x + math.cos(yaw) * o, z - math.sin(yaw) * o, r)
+def places():
+    """Where everything stands on the eastern half; the western one is its mirror."""
+    P = {}
+    def put(kind, things, rad, room=3.0):
+        P[kind] = []
+        for t in things:
+            q = rad(t) if callable(rad) else rad; x, z = free(t[0], t[1], q, room); BLOCKS.append((x, z, q)); P[kind].append((x, z, *t[2:]))
+    def wall_(kind, things):
+        P[kind] = []
+        for x, z, yaw, L, top in things:
+            n = max(1, int(round(L / 1.1)))
+            at = [((i - (n - 1) / 2) * 1.1 * math.cos(yaw), -(i - (n - 1) / 2) * 1.1 * math.sin(yaw)) for i in range(n)]
+            for k in range(900):
+                a, b = x + .3 * k ** .5 * math.cos(k * 2.4), z + .3 * k ** .5 * math.sin(k * 2.4)
+                if all(np.allclose(free(a + u, b + v, .7), (a + u, b + v)) for u, v in (at[0], at[-1], at[n // 2])): break
+            else: raise SystemExit("no room for the wall at %s" % ((x, z),))
+            P[kind].append((a, b, yaw, L, top)); BLOCKS.extend((a + u, b + v, .7) for u, v in at)
+    for z in (-6.6, 6.6): BLOCKS.append((86.4, z, 2.1))          # the gate's two towers, the corners
+    for z in (-18, 18): BLOCKS.append((88.4, z, 2.7))
+    wall_("wall", ((29, -21, .5, 5.5, 2.5), (11.5, -27.5, -.25, 5, 2.0), (55.5, -41, -.45, 5, 2.8), (22, -4, .35, 5.4, 2.1), (40, 7.6, -.5, 5.4, 2.3), (52, 2, .2, 5.0, 1.9), (53, -16.5, 1.3, 4.5, 1.9), (52, 20, 1.2, 4.5, 2.0), (71, -12, .6, 4, 1.8)))
+    P["gateway"] = [(44, -41, -.3)]; BLOCKS.extend((44 + math.cos(-.3) * q, -41 - math.sin(-.3) * q, .9) for q in (-2.2, 2.2))
+    put("column", ((23.5, -26, 4.2), (8, -27, 2.2), (18, .5, 3.0), (32, -3, 4.6), (47, 3.4, 1.8), (66, 8, 3.4), (68, 42, 3.2), (36, -35, 3.6), (53, 11, 2.6)), .9)
+    put("rock", ((32, 22.5, 2.0), (36, 21.4, 1.6), (29, 19.4, 1.3), (39.4, 21.8, 1.1), (18.5, 21.6, 1.1), (20.8, 25, 1.8), (19, 29, 1.4), (22.4, 29, 1.2), (36, 45, 2.1), (33, 47.6, 1.5), (47.5, 44, 1.9), (51, 47, 1.4), (38.5, 51.5, 1.7), (54, 54, 1.8), (45, 36, 1.3), (47, -22, 1.5), (68, -20, 1.4)), lambda t: t[2] * .95)
+    put("olive", ((19, -47.5, 1.15), (26, -49, 1.25), (32, -45, 1.05), (68, -25, 1.2), (72, -33, 1.3), (78, -24, 1.1), (83, -33, 1.25), (51, -24, 1.1), (70, -42, 1.3), (77, -47, 1.2), (97, -27, 1.4), (100, -38, 1.3), (98, 27, 1.4), (97, 46, 1.3), (76, 46, 1.3), (54, 26, 1.0), (22, 48, 1.0), (73, 27, 1.2), (80, 36, 1.35), (71, 38, 1.15), (85, 25, 1.1), (88, 44, 1.3), (62, 51, 1.1), (9, 32, .8), (68, 17, 1.0)), .6, 4.4)
+    put("cypress", ((37, -50, 8), (40, -46, 6.5), (13, -50, 7.2), (88, -43, 9), (62, -49, 8.2), (94, 36, 8.6), (80, 51, 7.5), (56, -25, 7), (67, 24, 7.5)), .6, 3.6)
+    return P
 
 def field(s):
-    k = 0
+    P = places(); BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
-        for z in (-6.6, 6.6): block(m * 86.4, z, 2.1)          # the gate's two towers, the corners
-        for z in (-18, 18): block(m * 88.4, z, 2.7)
         for z in (-15, 15): tower(s, m * 43, z, -m)
-        bridge(s, m * BRIDGE[0], BRIDGE[1], m * .38)
+        bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62)
         for z in (-21, 26): rune(s, m * (19 if z < 0 else 13), z)
         for z in (-11, 11): rack(s, m * 82, z)
-        for x, z, q in ((19, -45.5, 1.15), (26, -49, 1.25), (32, -45, 1.05), (65, -25, 1.2), (72, -31, 1.3), (78, -24, 1.1), (83, -33, 1.25), (59, -31, 1.2), (70, -42, 1.3), (77, -47, 1.2), (97, -27, 1.4), (100, -38, 1.3), (98, 27, 1.4), (97, 46, 1.3), (76, 46, 1.3), (64, 33, 1.0), (20, 47, 1.0), (73, 27, 1.2), (80, 34, 1.35), (70, 40, 1.15), (85, 25, 1.1), (88, 44, 1.3), (62, 51, 1.1), (51, 27, .9)):
-            olive(s, m * x, z, q * 1.22, 11 + k); block(m * x, z, .55); k += 1
-        for x, z, h in ((37, -50, 8), (40, -46, 6.5), (13, -50, 7.2), (88, -43, 9), (58, -49, 8.2), (94, 36, 8.6), (80, 51, 7.5)):
-            cypress(s, m * x, z, h, 40 + k); block(m * x, z, .6); k += 1
+        for x, z, q in P["olive"]: olive(s, m * x, z, q * 1.22, 11 + k); k += 1
+        for x, z, h in P["cypress"]: cypress(s, m * x, z, h, 40 + k); k += 1
         # behind the edge of the field: groves that close the view
         for _ in range(16):
             x = m * rng.uniform(8, 118); z = rng.uniform(64, 84); 
@@ -609,20 +650,10 @@ def field(s):
         for _ in range(7):
             x = m * rng.uniform(128, 150); z = rng.uniform(-36, 52); s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.4, 300 + k, False); k += 1
         s.M = np.eye(4)
-        # ruins: north inside the ring, the gateway outside it
-        wall(s, m * 29, -22.5, m * .5, 5.5, 2.5, k); along(m * 29, -22.5, m * .5, 5.5); wall(s, m * 12.5, -26.5, -m * .25, 5, 2.0, k + 1); along(m * 12.5, -26.5, -m * .25, 5)
-        column(s, m * 23.5, -25.5, 4.2); block(m * 23.5, -25.5, .9); column(s, m * 7.8, -26, 2.2); block(m * 7.8, -26, .9)
-        gateway(s, m * 48, -40, -m * .35)
-        for q in (-2.2, 2.2): block(m * 48 + math.cos(-m * .35) * q, -40 - math.sin(-m * .35) * q, .9)
-        wall(s, m * 55.5, -37.5, -m * .45, 5, 2.8, k + 2); along(m * 55.5, -37.5, -m * .45, 5)
-        # cover along the middle road
-        wall(s, m * 25, -9.8, m * .08, 5.4, 2.1, k + 3); along(m * 25, -9.8, m * .08, 5.4); wall(s, m * 39, 9.2, -m * .06, 5.4, 2.3, k + 4); along(m * 39, 9.2, -m * .06, 5.4); wall(s, m * 62, -10.5, m * .2, 4.5, 1.9, k + 5); along(m * 62, -10.5, m * .2, 4.5)
-        for x, z, h in ((19, 7.8, 3.0), (31, 7.6, 4.6), (52, -8.2, 1.8), (66, 10.5, 3.4)):
-            column(s, m * x, z, h); block(m * x, z, .9)
-        fallen(s, m * 58.5, 44, m * .7); along(m * 58.5, 44, m * .7 + math.pi / 2, 3.6, .6); column(s, m * 64, 41, 3.2); block(m * 64, 41, .9)
-        # boulders on the river's banks
-        for x, z, r in ((31.5, 22.5, 2.0), (34.5, 23.6, 1.6), (29.8, 19.4, 1.3), (36.2, 21.4, 1.1), (18.5, 21.6, 1.1), (20.8, 25, 1.8), (18.3, 27.8, 1.4), (21.6, 28.3, 1.2), (36, 45, 2.1), (33, 47.6, 1.5), (47.5, 44, 1.9), (51, 47, 1.4), (38.5, 51.5, 1.7), (54, 54, 1.8)):
-            rock(s, m * x, z, r, rng.uniform(.75, 1.0)); block(m * x, z, r * .95)
+        for x, z, yaw, L, top in P["wall"]: wall(s, m * x, z, m * yaw, L, top, k); k += 1
+        for x, z, yaw in P["gateway"]: gateway(s, m * x, z, m * yaw)
+        for x, z, h in P["column"]: column(s, m * x, z, h)
+        for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0))
         for _ in range(26):       # stones and bushes anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
             if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
@@ -786,7 +817,7 @@ if __name__ == "__main__":
                 if h[0] is not None: out[i] += 1 - h[3] / 6.
         return out / len(dirs)
     ao = np.array(split(row, gh), np.float32)
-    sys.path.insert(0, HERE); import trojan_ground; trojan_ground.paint(OUT, ao, ROADS, RIVER, (GX0, GX1, GZ0, GZ1))
+    sys.path.insert(0, HERE); import trojan_ground; trojan_ground.paint(OUT, ao, ROADS, TRAILS, RIVER, (GX0, GX1, GZ0, GZ1))
     land(s)
     cells = {}
     for i, f in enumerate(s.f):
@@ -796,4 +827,6 @@ if __name__ == "__main__":
     with open(os.path.join(HERE, "../scripts/b3d/trojan_layout.gd"), "w") as f:
         f.write("class_name TrojanLayout\n## Written by tools/trojan_blender.py with the map itself: do not edit by hand.\n\n## Round things nobody walks through: x, z, radius.\nconst BLOCKS := [\n")
         for b in BLOCKS: f.write("\tVector3(%.2f, %.2f, %.2f),\n" % b)
-        f.write("]\n\n## The eastern stream; the western one is its mirror.\nconst RIVER := [\n"); [f.write("\tVector2(%.2f, %.2f),\n" % tuple(p)) for p in R1[::2]]; f.write("]\nconst BRIDGE := Vector2(%.2f, %.2f)\n" % BRIDGE)
+        f.write("]\n\n## The eastern stream; the western one is its mirror.\nconst RIVER := [\n"); [f.write("\tVector2(%.2f, %.2f),\n" % tuple(p)) for p in R1[::2]]; f.write("]\n\n## The roads of the eastern half, node to node: C plaza, N and S bends, J where they meet, H home.\nconst ROADS := {\n")
+        for n, L in (("C>J", MIDDLE), ("N>J", NORTH), ("S>J", SOUTH), ("C>N", TO_N), ("C>S", TO_S)): f.write("\t\"%s\": [%s],\n" % (n, ", ".join("Vector2(%.2f, %.2f)" % tuple(p) for p in L[::2])))
+        f.write("}\nconst BRIDGE := Vector2(%.2f, %.2f)\n" % BRIDGE)

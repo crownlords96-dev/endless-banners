@@ -32,23 +32,23 @@ static func side_x(team: int) -> float:
 
 # ---------------------------------------------------------------- roads
 
-static func _bez(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in 41:
-		out.append(a.bezier_interpolate(b, c, d, i / 40.0))
-	return out
-
 ## Nodes: C the plaza, N and S the outer bends, J0/J1 where the roads meet again, H0/H1 home.
 static func make_roads() -> void:
 	roads.clear()
-	_road("C", "N", PackedVector2Array([Vector2.ZERO, Vector2(0, -36)]))
-	_road("C", "S", PackedVector2Array([Vector2.ZERO, Vector2(0, 36)]))
+	_road("C", "N", _half("C>N", 1.0))
+	_road("C", "S", _half("C>S", 1.0))
 	for t in 2:
 		var m := side_x(t)
-		_road("C", "J%d" % t, PackedVector2Array([Vector2.ZERO, Vector2(m * 74, 0)]))
-		_road("N", "J%d" % t, _bez(Vector2(0, -36), Vector2(m * 58, -36), Vector2(m * 48, 0), Vector2(m * 74, 0)))
-		_road("S", "J%d" % t, _bez(Vector2(0, 36), Vector2(m * 58, 36), Vector2(m * 48, 0), Vector2(m * 74, 0)))
+		for n in ["C", "N", "S"]:
+			_road(n, "J%d" % t, _half(n + ">J", m))
 		_road("J%d" % t, "H%d" % t, PackedVector2Array([Vector2(m * 74, 0), Vector2(m * 99, 0)]))
+
+## The winding roads are drawn once, in tools/trojan_blender.py; the west is the mirror of the east.
+static func _half(k: String, m: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Vector2 in TrojanLayout.ROADS[k]:
+		out.append(Vector2(p.x * m, p.y))
+	return out
 
 static func _road(a: String, b: String, line: PackedVector2Array) -> void:
 	roads[a + ">" + b] = line
@@ -90,18 +90,17 @@ static func to_home(key: String, d: float, team: int) -> float:
 	return minf(d + _node_home(a, team), length(roads[key]) - d + _node_home(b, team))
 
 static func _node_home(n: String, team: int) -> float:
-	var outer := length(roads["N>J0"])
+	var gate := length(roads["J0>H0"])
+	var middle := length(roads["C>J0"])
 	if n == "H%d" % team:
 		return 0.0
 	if n == "J%d" % team:
-		return 25.0
+		return gate
 	if n == "C":
-		return 99.0
+		return middle + gate
 	if n in ["N", "S"]:
-		return minf(36.0 + 99.0, outer + 25.0)
-	if n == "J%d" % (1 - team):
-		return 99.0 + 74.0
-	return 99.0 + 99.0
+		return minf(length(roads["C>" + n]) + middle, length(roads[n + ">J0"])) + gate
+	return middle * 2.0 + gate * (1.0 if n == "J%d" % (1 - team) else 2.0)
 
 # ---------------------------------------------------------------- feet
 
