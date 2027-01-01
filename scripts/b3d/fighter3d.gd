@@ -431,6 +431,7 @@ func step_of(dir: Vector3) -> String:
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
 ## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+const WALK_PACE := 1.52   # metres a second the shared walking clip covers at speed 1 (measured on the foot)
 func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
@@ -457,7 +458,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
 			return
 		# on the ice his feet run in vain
-		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
+		# His legs go as fast as his body really moves, so the planted foot holds on the
+		# ground instead of sliding (the walking clip covers WALK_PACE at its own speed).
+		var legs := clampf(dir.length() * speed * k * slow * drag / float(holder.get_meta("walk_pace", WALK_PACE)), 0.5, 2.4)
+		play("walk", legs * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
