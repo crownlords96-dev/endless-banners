@@ -156,8 +156,6 @@ const ULTS := {
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	"osman": {"n": "Shield of the Founder", "sign": "muster", "make": "moons", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
-	"pelias": {"n": "Wall of Lions", "sign": "muster", "make": "wall", "voice": "ult",
-		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
