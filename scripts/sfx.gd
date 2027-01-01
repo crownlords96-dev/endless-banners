@@ -130,6 +130,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"spear_grow", "spear_throw", "spear_hang", "spear_fall", "spear_land",
 	# Jan 1: the great hammer of Zaid (tools/hammer_sounds.py)
 	"hammer_form", "hammer_lift", "hammer_swing", "hammer_slam", "hammer_crumble",
+	# Jan 1: the black water of Wenwu (tools/tide_sounds.py)
+	"tide_flow", "tide_edge", "tide_rise", "tide_sink",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
