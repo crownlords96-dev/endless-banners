@@ -215,6 +215,24 @@ func _many(mesh: Mesh, mat: Material, n: int) -> MultiMeshInstance3D:
 	ship.add_child(mi)
 	return mi
 
+## A turned shape from a list of [radius, height] (the thunder ball uses it too).
+static func _lathe(prof: Array, seg: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in prof:
+		for i in seg + 1:
+			var a := i * TAU / seg
+			st.set_uv(Vector2(float(i) / seg, p[1]))
+			st.add_vertex(Vector3(cos(a) * p[0], p[1], sin(a) * p[0]))
+	for r in prof.size() - 1:
+		for i in seg:
+			var a := r * (seg + 1) + i
+			var b := a + seg + 1
+			for v: int in [a, a + 1, b, a + 1, b + 1, b]:
+				st.add_index(v)
+	st.generate_normals()
+	return st.commit()
+
 ## The wave she pushes: a wall of water bent round the bow, curling outward. +z is ahead.
 static func _bow_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
