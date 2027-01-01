@@ -124,6 +124,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"storm_shot", "storm_wind", "storm_one", "storm_fall", "storm_land",
 	# Jan 1: the dream tree of Osman (tools/tree_sounds.py)
 	"tree_roots", "tree_burst", "tree_back",
+	# Jan 1: the great spear of Pelias (tools/spear_sounds.py)
+	"spear_grow", "spear_throw", "spear_hang", "spear_fall", "spear_land",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
