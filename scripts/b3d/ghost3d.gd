@@ -464,81 +464,192 @@ static func hoofprint(host: Node, world: Node3D, at: Vector3, yaw: float, big :=
 	var root := Node3D.new()
 	world.add_child(root)
 	root.position = at + Vector3(0, 0.03, 0)
-	root.rotation.y = yaw - PI * 0.5
-	var col := HIT
+	root.rotation.y = yaw - PI * 0.5 + randf_range(-0.35, 0.35)
+	# no two steps alike: each one draws its own mix, sizes and timing
+	big *= randf_range(0.7, 1.35)
+	var col := HIT.lerp(Color(0.9, 0.96, 1.0), randf_range(0.0, 0.45)).darkened(randf_range(0.0, 0.25))
+	var lite := Bits3D.lite
+	var want_brand := randf() < 0.65
+	var want_flames := randf() < 0.45
+	var want_sparks := randf() < 0.35
+	var want_cracks := randf() < 0.28
+	var want_thread := randf() < 0.2
+	if not (want_brand or want_flames or want_sparks or want_cracks or want_thread):
+		want_brand = true
+	var life := 0.5
 	# the brand: white-hot first, then his colour, then a dark scorch that fades
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bm.albedo_color = Color(0.95, 0.98, 1.0, 1.0)
-	var shoe := MeshInstance3D.new()
-	shoe.mesh = _shoe
-	shoe.material_override = bm
-	shoe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shoe.scale = Vector3.ONE * 1.5 * big
-	root.add_child(shoe)
-	var tw := host.create_tween()
-	tw.tween_property(bm, "albedo_color", Color(col.r, col.g, col.b, 0.95), 0.18)
-	tw.tween_property(bm, "albedo_color", Color(0.03, 0.03, 0.06, 0.7), 0.7)
-	tw.tween_property(bm, "albedo_color:a", 0.0, 1.4)
-	tw.tween_callback(root.queue_free)
+	if want_brand:
+		var bm := StandardMaterial3D.new()
+		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var faint := randf() < 0.35          # some land lightly: only a dim mark
+		bm.albedo_color = Color(0.95, 0.98, 1.0, 0.45 if faint else 1.0)
+		var shoe := MeshInstance3D.new()
+		shoe.mesh = _shoe
+		shoe.material_override = bm
+		shoe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shoe.scale = Vector3(randf_range(1.2, 1.8), 1.0, randf_range(1.2, 1.8)) * big
+		root.add_child(shoe)
+		var burn := randf_range(0.4, 1.1)
+		var stay := randf_range(0.5, 2.2)
+		var tw := host.create_tween()
+		tw.tween_property(bm, "albedo_color", Color(col.r, col.g, col.b, 0.4 if faint else 0.95), randf_range(0.1, 0.25))
+		tw.tween_property(bm, "albedo_color", Color(0.03, 0.03, 0.06, 0.35 if faint else 0.7), burn)
+		tw.tween_property(bm, "albedo_color:a", 0.0, stay)
+		life = maxf(life, burn + stay + 0.3)
 	# tongues of cold flame: thin three-sided blades that leap up and die
-	var nf := 2 if Bits3D.lite else 4
-	for i in nf:
-		var fm := StandardMaterial3D.new()
-		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fm.albedo_color = Color(col.r, col.g, col.b, 0.85) if i % 2 == 0 else Color(0.9, 0.96, 1.0, 0.9)
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 0.045
-		cone.height = 1.0
-		cone.radial_segments = 3
-		cone.rings = 1
-		var f := MeshInstance3D.new()
-		f.mesh = cone
-		f.material_override = fm
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(f)
-		var a := TAU * float(i) / float(nf) + randf_range(-0.5, 0.5)
-		var base := Vector3(cos(a), 0, sin(a)) * 0.12 * big
-		var h := randf_range(0.35, 0.75) * big
-		f.rotation = Vector3(randf_range(-0.25, 0.25), randf() * TAU, randf_range(-0.25, 0.25))
-		f.scale = Vector3(1.0, 0.05, 1.0) * big
-		f.position = base
-		var d := randf_range(0.0, 0.08)
-		var leap := func(x: float) -> void:
-			var hh := maxf(0.02, sin(minf(x * 1.6, 1.0) * PI * 0.5) * h * (1.0 - x * 0.35))
-			f.scale = Vector3(big * (1.0 - 0.7 * x), hh, big * (1.0 - 0.7 * x))
-			f.position = base + Vector3(0, hh * 0.5 + x * 0.25, 0)
-		var tf := host.create_tween().set_parallel(true)
-		tf.tween_method(leap, 0.0, 1.0, 0.42).set_delay(d)
-		tf.tween_property(fm, "albedo_color:a", 0.0, 0.2).set_delay(d + 0.24)
-	# chips of dark earth kicked back
-	if not Bits3D.lite:
+	if want_flames:
+		var nf := randi_range(1, 3) if lite else randi_range(2, 7)
+		var tall := randf_range(0.6, 1.6)
+		for i in nf:
+			var fm := StandardMaterial3D.new()
+			fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fm.albedo_color = Color(col.r, col.g, col.b, 0.85) if randf() < 0.6 else Color(0.9, 0.96, 1.0, 0.9)
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = randf_range(0.025, 0.06)
+			cone.height = 1.0
+			cone.radial_segments = 3
+			cone.rings = 1
+			var f := MeshInstance3D.new()
+			f.mesh = cone
+			f.material_override = fm
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(f)
+			var a := randf() * TAU
+			var base := Vector3(cos(a), 0, sin(a)) * randf_range(0.03, 0.2) * big
+			var h := randf_range(0.25, 0.8) * big * tall
+			f.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
+			f.scale = Vector3(1.0, 0.05, 1.0) * big
+			f.position = base
+			var d := randf_range(0.0, 0.2)
+			var dur := randf_range(0.3, 0.6)
+			var leap := func(x: float) -> void:
+				var hh := maxf(0.02, sin(minf(x * 1.6, 1.0) * PI * 0.5) * h * (1.0 - x * 0.35))
+				f.scale = Vector3(big * (1.0 - 0.7 * x), hh, big * (1.0 - 0.7 * x))
+				f.position = base + Vector3(0, hh * 0.5 + x * 0.25, 0)
+			var tf := host.create_tween().set_parallel(true)
+			tf.tween_method(leap, 0.0, 1.0, dur).set_delay(d)
+			tf.tween_property(fm, "albedo_color:a", 0.0, dur * 0.45).set_delay(d + dur * 0.55)
+		life = maxf(life, 0.9)
+	# sparks: small bright shards struck off the ground, each on its own arc
+	if want_sparks:
+		var ns := randi_range(2, 4) if lite else randi_range(4, 10)
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = Color(0.92, 0.97, 1.0).lerp(col, randf_range(0.0, 0.6))
+		for i in ns:
+			var pm := PrismMesh.new()
+			var sz := randf_range(0.02, 0.05) * big
+			pm.size = Vector3(sz, sz * randf_range(1.5, 3.5), sz)
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = sm
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(c)
+			var a := randf() * TAU
+			var dir := Vector3(cos(a), 0, sin(a))
+			var far := randf_range(0.2, 1.1) * big
+			var high := randf_range(0.25, 1.0) * big
+			var spin := Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+			var fly := func(x: float) -> void:
+				c.position = dir * far * x + Vector3(0, sin(x * PI) * high, 0)
+				c.rotation = spin * x
+				c.scale = Vector3.ONE * (1.0 - 0.85 * x)
+			var tc := host.create_tween()
+			tc.tween_method(fly, 0.0, 1.0, randf_range(0.25, 0.6))
+			tc.tween_callback(c.queue_free)
+		life = maxf(life, 0.7)
+	# cracks: the ground splits under the hoof in a few jagged lines, lit from below
+	if want_cracks:
+		var nc := randi_range(2, 5)
+		for i in nc:
+			var a := randf() * TAU
+			var from := Vector3.ZERO
+			for seg in randi_range(2, 3):
+				var ln := randf_range(0.12, 0.32) * big
+				a += randf_range(-0.7, 0.7)
+				var to := from + Vector3(cos(a), 0, sin(a)) * ln
+				var km := StandardMaterial3D.new()
+				km.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				km.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				km.albedo_color = Color(col.r, col.g, col.b, 0.95)
+				var bx := BoxMesh.new()
+				bx.size = Vector3(ln, 0.012, randf_range(0.025, 0.05) * big / float(seg + 1))
+				var k := MeshInstance3D.new()
+				k.mesh = bx
+				k.material_override = km
+				k.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(k)
+				k.position = (from + to) * 0.5 + Vector3(0, 0.005, 0)
+				k.rotation.y = -a
+				k.scale = Vector3(0.05, 1, 1)
+				var tk := host.create_tween()
+				tk.tween_interval(0.04 * float(seg))
+				tk.tween_property(k, "scale", Vector3.ONE, 0.08)
+				tk.tween_property(km, "albedo_color", Color(0.03, 0.03, 0.06, 0.8), randf_range(0.3, 0.7))
+				tk.tween_property(km, "albedo_color:a", 0.0, randf_range(0.8, 1.6))
+				from = to
+		life = maxf(life, 2.6)
+	# a thread of cold light: small blades climbing in a twist
+	if want_thread:
+		var nt := randi_range(4, 7)
+		var turn_k := randf_range(2.0, 5.0) * (1.0 if randf() < 0.5 else -1.0)
+		var rise_h := randf_range(0.7, 1.5) * big
+		var wide := randf_range(0.06, 0.16) * big
+		for i in nt:
+			var tm := StandardMaterial3D.new()
+			tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			tm.albedo_color = Color(col.r, col.g, col.b, 0.8)
+			var pm := PrismMesh.new()
+			pm.size = Vector3(0.03, 0.12, 0.03) * big
+			var c := MeshInstance3D.new()
+			c.mesh = pm
+			c.material_override = tm
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(c)
+			c.scale = Vector3.ONE * 0.01
+			var ph0 := randf() * 0.4
+			var d := 0.07 * float(i)
+			var climb := func(x: float) -> void:
+				var ang := (x + ph0) * turn_k
+				c.position = Vector3(cos(ang) * wide * (1.0 + x), x * rise_h, sin(ang) * wide * (1.0 + x))
+				c.scale = Vector3.ONE * sin(x * PI)
+				c.rotation.y = ang
+			var tt := host.create_tween().set_parallel(true)
+			tt.tween_method(climb, 0.0, 1.0, randf_range(0.6, 0.9)).set_delay(d)
+			tt.tween_property(tm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.45)
+		life = maxf(life, 1.6)
+	# chips of dark earth kicked back: sometimes none, sometimes a handful
+	if not lite:
 		var cm := StandardMaterial3D.new()
 		cm.albedo_color = Color(0.1, 0.095, 0.12)
 		cm.roughness = 1.0
-		for i in 3:
+		for i in [0, 0, 1, 2, 3, 5].pick_random():
 			var pm := PrismMesh.new()
-			var sz := randf_range(0.04, 0.09) * big
+			var sz := randf_range(0.03, 0.1) * big
 			pm.size = Vector3(sz, sz, sz)
 			var c := MeshInstance3D.new()
 			c.mesh = pm
 			c.material_override = cm
 			root.add_child(c)
-			var dir := Vector3(randf_range(-0.5, 0.5), 0, -1.0).rotated(Vector3.UP, PI * 0.5).normalized()
-			var far := randf_range(0.3, 0.8) * big
-			var high := randf_range(0.2, 0.5) * big
+			var dir := Vector3(-1.0, 0, randf_range(-0.7, 0.7)).normalized()
+			var far := randf_range(0.2, 0.9) * big
+			var high := randf_range(0.15, 0.6) * big
 			var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 			var fly := func(x: float) -> void:
 				c.position = dir * far * x + Vector3(0, sin(x * PI) * high, 0)
 				c.rotation = spin * x
 				c.scale = Vector3.ONE * (1.0 - 0.6 * x)
 			var tc := host.create_tween()
-			tc.tween_method(fly, 0.0, 1.0, randf_range(0.35, 0.5))
+			tc.tween_method(fly, 0.0, 1.0, randf_range(0.3, 0.55))
 			tc.tween_callback(c.queue_free)
+	var te := host.create_tween()
+	te.tween_interval(life + 0.2)
+	te.tween_callback(root.queue_free)
 
 ## One solid lump of smoke that swells, drifts and thins out.
 static func puff(host: Node, world: Node3D, at: Vector3, col: Color, size: float, rise: float, push := Vector3.ZERO) -> void:
