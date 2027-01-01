@@ -192,7 +192,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Run, my wolves!"
+				"t": "The crescent closes!"
 			}
 		}
 	},
@@ -243,7 +243,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Roar, both of you!"
+				"t": "Five peaks, one fist!"
 			}
 		}
 	},
@@ -294,7 +294,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "White tiger, jump!"
+				"t": "Come closer. Look at it."
 			}
 		}
 	},
