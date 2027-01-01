@@ -153,6 +153,30 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_bali_bey",
+		"n": "Bali Bey",
+		"p": "res://assets/portraits/custom/c_bali_bey.png",
+		"req": {}
+	},
+	{
+		"id": "c_digenes",
+		"n": "Digenes Akritas",
+		"p": "res://assets/portraits/custom/c_digenes.png",
+		"req": {}
+	},
+	{
+		"id": "c_hwang_jin",
+		"n": "Hwang Jin",
+		"p": "res://assets/portraits/custom/c_hwang_jin.png",
+		"req": {}
+	},
+	{
+		"id": "c_zir_salim",
+		"n": "Al-Zir Salim",
+		"p": "res://assets/portraits/custom/c_zir_salim.png",
+		"req": {}
+	},
+	{
 		"id": "c_gorgo",
 		"n": "Gorgo",
 		"p": "res://assets/portraits/custom/c_gorgo.png",
