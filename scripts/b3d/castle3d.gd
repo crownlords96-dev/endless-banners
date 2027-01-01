@@ -524,10 +524,9 @@ static func gust(which: int, k: float) -> void:
 
 ## A fighter thrown back passes p going `way`: what stands there breaks, once.
 const BREAK_R := 14.6
-static func smash_near(into: Node3D, p: Vector3, way: Vector3) -> int:
-	var n_broke := 0
+static func smash_near(into: Node3D, p: Vector3, way: Vector3) -> void:
 	if _st.is_empty():
-		return 0
+		return
 	for b: Dictionary in _st["breaks"]:
 		var n: Variant = b["node"]
 		if n == null or not is_instance_valid(n) or not (n as Node3D).visible:
@@ -536,8 +535,6 @@ static func smash_near(into: Node3D, p: Vector3, way: Vector3) -> int:
 		if Vector2(p.x - at.x, p.z - at.z).length() < 2.2:
 			(n as Node3D).visible = false
 			CastleFx.smash(into, at, way, String(b["kind"]))
-			n_broke += 1
-	return n_broke
 
 static func gate_angle(which: int) -> float:
 	return 0.0 if which == 0 else PI

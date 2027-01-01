@@ -2017,7 +2017,7 @@ func _fx_tick(dt: float) -> void:
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
 		if castle:
-			broke += Castle3D.smash_near(world, f.holder.position, (pd["v"] as Vector3).normalized())
+			Castle3D.smash_near(world, f.holder.position, (pd["v"] as Vector3).normalized())
 		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
@@ -2467,8 +2467,6 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
 		blocks += 1
-		if victim == hero:
-			stats["p"]["blocked"] = int(stats["p"].get("blocked", 0)) + 1   # the daily Arena task
 	if victim == hero and not blocked:
 		shake = 0.18
 		if OS.has_feature("mobile"):
@@ -4375,7 +4373,6 @@ func demo_new(save: bool) -> void:
 var seen_zones := {}
 var skills := 0
 var blocks := 0
-var broke := 0                # jars and crates of the castle yard broken in this fight
 
 func _snap(nm: String, save: bool) -> void:
 	if not save:
@@ -4812,7 +4809,6 @@ func _on_net_end(d: Dictionary) -> void:
 func match_stats() -> Dictionary:
 	var out := stats.duplicate(true)
 	out["secs"] = fight_t
-	out["broke"] = broke
 	out["rounds"] = [net_wins[0], net_wins[1]]
 	for sd in ["p", "e"]:
 		var f: Fighter3D = hero if sd == "p" else foe

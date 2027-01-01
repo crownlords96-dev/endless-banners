@@ -10938,7 +10938,6 @@ func _arena_state() -> Dictionary:
 	var d := {"gold": _short(int(Data.S["gold"])), "gems": str(Store.gems()), "on": online,
 		"tier": Online.tier_name(rk) if online else "ARENA", "tier_idx": int(rk.get("tier_idx", 0)),
 		"line": "", "comp": "COMPETITION", "team_note": "FREE PLAY · VS COMPUTER"}
-	d["tasks"] = ArenaTasks.list()
 	if "search_demo" in OS.get_cmdline_user_args():  # dev picture of the searching state
 		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... 12s"
 		d["btn1"] = "CANCEL"
@@ -11005,13 +11004,6 @@ func _arena_pick(id: String) -> void:
 		"event":
 			_events_from = "arena"
 			v_events()
-		"task0", "task1", "task2":
-			var tg := ArenaTasks.claim(int(id.substr(4)))
-			if tg > 0:
-				Sfx.play("coin")
-				toast("Daily task done! +%d gold." % tg, 3.0)
-				if is_instance_valid(arena_pg):
-					arena_pg.refresh()
 
 ## The page before Yahya's design (kept for reference; no longer opened).
 func _v_arena_old() -> void:
@@ -11347,8 +11339,6 @@ func _team_go(n: int) -> void:
 			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
 		else:
 			toast("Your team fell. Try again.", 3.0)
-		if b3d != null and is_instance_valid(b3d):
-			ArenaTasks.note(b3d.match_stats(), won)
 		Data.save_game()
 		if b3d != null and is_instance_valid(b3d):
 			b3d.close())
@@ -11455,8 +11445,6 @@ func _team_net_go(m: Dictionary) -> void:
 			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
 		else:
 			toast("Your team fell. Try again.", 3.0)
-		if b3d != null and is_instance_valid(b3d):
-			ArenaTasks.note(b3d.match_stats(), won)
 		Data.save_game()
 		if b3d != null and is_instance_valid(b3d):
 			b3d.close())
@@ -12062,7 +12050,6 @@ func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
 	Analytics.battle_end(0, won, true)
 	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
 	kill_reel = (b3d.reel.duplicate() if won and b3d != null and is_instance_valid(b3d) else [])
-	ArenaTasks.note(ms, won)
 	var waited := 0.0
 	while Online.last_end.is_empty() and waited < 6.0:
 		await get_tree().create_timer(0.25).timeout
@@ -13392,18 +13379,6 @@ func _arena_page_shots() -> void:
 	v_arena()
 	await get_tree().create_timer(0.5).timeout
 	await _shot("arena_page_0", true)
-	if "tasks" in OS.get_cmdline_user_args():
-		# dev: the daily tasks window, one task done, one half way, then the first claimed
-		ArenaTasks.note({"p": {"blocked": 3}, "broke": 1}, true)
-		(arena_pg._btns["tasks"] as Button).pressed.emit()
-		await get_tree().create_timer(0.4).timeout
-		await _shot("arena_tasks_0", true)
-		_arena_pick("task2")
-		await get_tree().create_timer(0.4).timeout
-		await _shot("arena_tasks_1", true)
-		print("ARENA TASKS ", Data.S["arena_tasks"], " gold ", Data.S["gold"])
-		get_tree().quit()
-		return
 	v_competition(false)
 	await get_tree().create_timer(2.0).timeout
 	v_competition(false)
