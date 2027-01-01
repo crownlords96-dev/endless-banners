@@ -20,6 +20,14 @@ func _ready() -> void:
 		_tour.call_deferred()
 	elif opt.has("film"):
 		_film.call_deferred()
+	elif opt.has("rules3"):
+		_rules3.call_deferred()
+	elif opt.has("ults"):
+		_ults.call_deferred()
+	elif opt.has("parts"):
+		_parts.call_deferred()
+	elif opt.has("draws"):
+		_draws.call_deferred()
 	elif opt.has("shots"):
 		_shots.call_deferred()
 
@@ -470,6 +478,8 @@ func _shots() -> void:
 		put(t.me, TrojanMap.RUNES[2] + Vector2(-4, 0))
 		await wait(0.2)
 		await snap("circle")
+	if only == "new":
+		await _new_shots(h)
 	if only == "life":
 		for u in t.units:
 			if u["f"] != t.me["f"]:
@@ -533,6 +543,11 @@ func _shots() -> void:
 
 ## film=DIR from=40 to=70: frames of a match the computer plays, 15 a second (run with --fixed-fps 15).
 func _film() -> void:
+	if opt.has("clock"):
+		t.clock = float(opt["clock"])
+	if opt.has("rage"):
+		for u in t.units:
+			(u["f"] as Fighter3D).rage = float(opt["rage"]) + 6.0 * int(u["i"])
 	var a := float(opt.get("from", "20"))
 	var b := float(opt.get("to", "45"))
 	RenderingServer.render_loop_enabled = false     # needs --fixed-fps; nothing is drawn before the film
@@ -576,3 +591,290 @@ func _tour() -> void:
 		await get_tree().process_frame
 	print("tour ", n, " ", h.key)
 	get_tree().quit()
+
+## What the phone has to draw from eight places: draw calls, objects and triangles, the sun's shadow apart.
+func _draws() -> void:
+	quiet()
+	t.live = false
+	for i in t.units.size():
+		var u := t.units[i]
+		put(u, Vector2((i % 6) * 2.6 - 7.0, 9.0 + (i / 6) * 2.4))
+	t.cart.visible = true
+	var id := t.vp.get_viewport_rid()
+	var views := {"gate": [Vector3(-80, 2.6, 0), Vector3(0, 1.5, 0)], "courtyard": [Vector3(-103, 3.0, 2), Vector3(-90, 1.5, 0)], "courtyard side": [Vector3(-95, 2.6, -12), Vector3(-92, 1.5, 12)], "middle": [Vector3(14, 3.0, 22), Vector3(0, 1.5, 0)],
+		"tower": [Vector3(-45, 7.3, -16), Vector3(0, 1.0, 4)], "to the castle": [Vector3(60, 3.0, 4), Vector3(95, 3.0, 0)], "behind the castle": [Vector3(60, 3.0, -46), Vector3(100, 3, -12)], "long road": [Vector3(-46, 3.0, 42), Vector3(30, 1.0, 30)]}
+	var sum := [0, 0, 0, 0]
+	for nm: String in views:
+		t.film = views[nm]
+		for i in 6:
+			await RenderingServer.frame_post_draw
+		var g := func(kind: int, what: int) -> int: return RenderingServer.viewport_get_render_info(id, kind, what)
+		var r := [g.call(0, 2), g.call(1, 2), g.call(0, 0), g.call(0, 1)]
+		for i in 4:
+			sum[i] += r[i]
+		print("DRAWS %-18s draw calls %4d + shadow %4d   objects %4d   triangles %7d" % [nm, r[0], r[1], r[2], r[3]])
+	print("DRAWS %-18s draw calls %4d + shadow %4d   objects %4d   triangles %7d" % ["AVERAGE", sum[0] / 8, sum[1] / 8, sum[2] / 8, sum[3] / 8])
+	get_tree().quit()
+
+func _ticks(sec: float, each := Callable()) -> void:
+	var left := sec
+	while left > 0.0:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+		if each.is_valid():
+			each.call()
+
+## The third pass: stairs, signals, the last two minutes, what is looked through, the best three.
+func _rules3() -> void:
+	quiet()
+	var blue := find(0, func(u): return not t.shooter(u) and not u["spearman"])
+	var red := find(1, func(u): return not t.shooter(u) and not u["spearman"])
+	var tower: Vector2 = TrojanMap.TOWERS[1]
+	var dir := TrojanMap.ramp_dir(1)
+	# one on the stairs, one beside them on the ground: no blow passes
+	var on := tower + dir * (TrojanMap.TOP_R + 2.4)
+	put(red, on, TrojanMap.height(on))
+	put(blue, on + Vector2(0, 2.0), 0.0)
+	await wait(0.3)
+	check("from under the stairs there is no mark above (%.1f m higher)" % (float(red["y"]) - float(blue["y"])), t._mark(blue, 4.2).is_empty() and t._mark(red, 4.2).is_empty())
+	var rf: Fighter3D = red["f"]
+	var bf: Fighter3D = blue["f"]
+	var air := [0]
+	var hp := rf.hp
+	blue["bot"] = true
+	await _ticks(14.0, func():
+		blue["think"] = 9.0
+		blue["foe"] = red
+		blue["goal"] = t.flat(red)
+		red["f"].holder.position.x = on.x
+		red["f"].holder.position.z = on.y
+		red["last"] = on
+		bf.rage = 0.0
+		if bf.state == "attack" and not t.level(blue, red):
+			air[0] += 1)
+	check("below him he strikes no blow at the air (%d frames)" % air[0], air[0] == 0)
+	check("he goes round and up the stairs (%.1f m high) and reaches him (%.0f to %.0f)" % [blue["y"], hp, rf.hp], rf.hp < hp)
+	blue["bot"] = false
+	# two on the same stairs
+	put(blue, on + dir * 2.6, TrojanMap.height(on + dir * 2.6))
+	put(red, on, TrojanMap.height(on))
+	check("on the same stairs they reach one another", t.level(blue, red) and not t._mark(blue, 7.0).is_empty())
+	# looked through: the tower between the lens and the hero
+	var tm: MeshInstance3D = null
+	for m: MeshInstance3D in t.fader.get_parent().world.find_children("tower_*", "MeshInstance3D", true, false):
+		if m.get_aabb().has_point(Vector3(tower.x, 2, tower.y)):
+			tm = m
+	check("the tower stands by itself", tm != null)
+	put(t.me, tower + Vector2(-1.6, 6.6))
+	t.yaw = 0.0
+	(t.me["f"] as Fighter3D).holder.rotation.y = 0.0
+	t.cam_to = (t.me["f"] as Fighter3D).holder.position
+	var most := 0.0
+	await _ticks(1.2)
+	most = float(t.fader.clear.get(tm, 0.0))
+	check("between the lens and him it is seen through (%.2f)" % most, absf(most - OcclusionFader.SEEN_THROUGH) < 0.01)
+	t.yaw = PI
+	(t.me["f"] as Fighter3D).holder.rotation.y = PI
+	await _ticks(0.12)
+	check("it does not come back at once (%.2f)" % float(t.fader.clear.get(tm, 0.0)), float(t.fader.clear.get(tm, 0.0)) > 0.7)
+	await _ticks(1.0)
+	check("and then it is whole again, in its own material", not t.fader.clear.has(tm) and (tm.get_active_material(0) as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED)
+	# signals
+	for u in t.units:
+		put(u, Vector2(-94 if u["team"] == 0 else 94, (u["i"] - 2) * 2.0))
+	var kinds := func(p: Vector2) -> Array: return t.signs.offers(p, 0).map(func(o): return o[0])
+	check("the map offers what suits the place", "tower" in kinds.call(tower + Vector2(2, 1)) and "circle" in kinds.call(TrojanMap.RUNES[0]) and "rack" in kinds.call(TrojanMap.RACKS[4]) and "ride" in kinds.call(t.horse.flat()) and "home" in kinds.call(Vector2(-84, 2)) and "gather" in kinds.call(Vector2(-30, 30)))
+	check("a road too, by its name", "road" in kinds.call(TrojanMap.at(TrojanMap.roads["C>N"], 14.0)) and t.signs.way_at(TrojanMap.at(TrojanMap.roads["C>N"], 14.0)) == "N")
+	for u in t.units:
+		u["bot"] = u != t.me and u["team"] == 0
+		u["foe"] = {}
+	check("a signal is sent", t.signs.send(t.me, "gather", Vector2(-70, 8)))
+	check("not two in one breath", not t.signs.send(t.me, "gather", Vector2(-70, 9)))
+	var who: Array = t.signs.marks[0]["who"]
+	await _ticks(9.0)
+	check("those who were called come (%d)" % who.size(), who.size() > 0 and who.all(func(w): return t.flat(w).distance_to(Vector2(-70, 8)) < 6.0))
+	await wait(1.3)
+	t.signs.send(t.me, "ride")
+	check("one sign at a time from each", (await _one_mark()) and t.signs.word(0) == "ride" and t.signs.word(1) == "")
+	t.signs.roads[0] = "N"
+	t.rider = {}
+	var far := find(0, func(u): return u != t.me and not t.shooter(u))
+	put(far, t.horse.flat() + Vector2(0, 4.0))
+	await _ticks(5.0)
+	check("the driver takes the road that was asked for (%s)" % (t.rider.get("road", "-")), not t.rider.is_empty() and t.rider["road"] == "N")
+	# the large map by touch
+	t._press("map")
+	await wait(0.1)
+	var r: Rect2 = t.hud._wide()
+	var c: Vector2 = t.hud._on_map(r, tower)
+	touch(5, c, true)
+	touch(5, c, false)
+	check("a touch on the large map offers signals (%s)" % str(t.hud.offers.map(func(o): return o[0])), t.hud.offers.size() > 0 and t.hud.offers[0][0] == "tower")
+	await wait(1.3)
+	var b: Rect2 = t.hud.buttons()["offer0"]
+	touch(6, b.get_center(), true)
+	touch(6, b.get_center(), false)
+	check("choosing one sends it and shuts the map", not t.hud.wide and t.signs.marks.any(func(m): return m["kind"] == "tower" and m["u"] == t.me))
+	# the last two minutes
+	check("before them no drums", t.dusk.k == 0.0 and t.wait_time() < Trojan3D.RESPAWN_LAST)
+	t.clock = 121.0
+	await _ticks(TrojanDusk.FADE + 2.0)
+	check("the dusk falls (%.2f), %d fires, the fallen wait %.0f s" % [t.dusk.k, t.dusk.spots.size(), t.wait_time()], t.dusk.k == 1.0 and t.wait_time() == Trojan3D.RESPAWN_LAST and t.dusk.spots.size() >= 12)
+	check("no fire stands in a road", t.dusk.spots.all(func(p): return TrojanMap.near_road(p) > 4.3))
+	# the best three
+	t.units[1]["drive"] = 40.0
+	t.units[2]["beside"] = 75.0
+	t.units[6]["shot"] = 120.0
+	for u in t.units:
+		if u != t.units[6]:
+			u["shot"] = 0.0
+	t.finish(0, "test")
+	await _ticks(1.5)
+	var best: Array = t.hud.stage.best
+	check("the best three: %s" % str(best.map(func(x): return [x["title"], x["u"].get("name", "-"), x["says"]])), best[1]["u"] == t.units[2] and best[2]["u"] == t.units[6])
+	print("%d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+func _one_mark() -> bool:
+	await _ticks(0.1)
+	return t.signs.marks.size() == 1
+
+## Every commander's ultimate in this field: it hurts those outside, never one in his castle, nor
+## the driver unless a spearman or a shooter calls it. `ults=3/0`: only each third, from the first.
+func _ults() -> void:
+	quiet()
+	var ids: Array = (load("res://scripts/b3d/battle3d.gd").ULTS as Dictionary).keys().filter(func(id): return TrojanUlt.has(id) and id in Char3D.ids())
+	var part := String(opt["ults"]).split("/") if "/" in String(opt["ults"]) else PackedStringArray(["1", "0"])
+	t.live = true
+	var u := t.units[0]
+	for n in ids.size():
+		if n % int(part[0]) != int(part[1]):
+			continue
+		var id: String = ids[n]
+		var old: Fighter3D = u["f"]
+		t.ult.runs.clear()
+		t.ult.spared.clear()
+		t.ult.push.clear()
+		old.holder.queue_free()
+		var f := Fighter3D.new(id, t.world, Vector3(-20, 0, 2), PI * 0.5)
+		f.rage_k = TrojanUlt.FILL
+		f.on_blow = t._blow
+		f.on_shoot = t._shoot.bind(u)
+		f.on_swing = t._swing.bind(u)
+		u["f"] = f
+		u["spearman"] = id in Trojan3D.SPEARMEN
+		t.rider = {}
+		put(u, Vector2(-20, 2))
+		var reds := t.units.filter(func(o): return o["team"] == 1)
+		for i in reds.size():
+			var o: Dictionary = reds[i]
+			(o["f"] as Fighter3D).reset(Vector3.ZERO, -PI * 0.5)
+			(o["f"] as Fighter3D).max_hp = 2000.0
+			(o["f"] as Fighter3D).hp = 2000.0
+			put(o, [Vector2(-14, 2), Vector2(-13.4, 3.6), Vector2(95, 4), Vector2(95, -4), Vector2(-9, 9)][i % 5])
+		f.rage = Fighter3D.MAX_RAGE
+		t.auto = true
+		var was := t.ult.casts
+		await _ticks(13.0, func(): f.rage = 0.0 if t.ult.casts > was else 100.0)
+		t.auto = false
+		var hurt := reds.map(func(o): return 2000.0 - (o["f"] as Fighter3D).hp)
+		check("%-20s cast %d, took %s" % [id, t.ult.casts - was, str(hurt.map(func(h): return roundi(h)))], t.ult.casts == was + 1 and hurt[0] > 1.0 and hurt[2] == 0.0 and hurt[3] == 0.0)
+	print("%d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+## Which things cost the draw calls: one fighter's parts, and the middle view without this and that.
+func _parts() -> void:
+	quiet()
+	t.live = false
+	for i in t.units.size():
+		put(t.units[i], Vector2((i % 6) * 2.6 - 7.0, 9.0 + (i / 6) * 2.4))
+	t.film = [Vector3(14, 3.0, 22), Vector3(0, 1.5, 0)]
+	var id := t.vp.get_viewport_rid()
+	var count := func() -> int:
+		for i in 4:
+			await RenderingServer.frame_post_draw
+		return RenderingServer.viewport_get_render_info(id, 0, 2)
+	var all: int = await count.call()
+	print("PARTS all ", all)
+	for u: Dictionary in t.units.slice(0, 11):
+		var n := []
+		for m: GeometryInstance3D in (u["f"] as Fighter3D).holder.find_children("*", "GeometryInstance3D", true, false):
+			if m.is_visible_in_tree():
+				n.append("%s%s" % [m.name, "" if m.cast_shadow == 0 else "*"])
+		print("PARTS %s %d: %s" % [u["f"].id, n.size(), ", ".join(n).left(300)])
+	var hide := func(nm: String, l: Array) -> void:
+		for x: Node3D in l:
+			x.visible = false
+		print("PARTS without %-10s %d" % [nm, all - (await count.call())])
+		for x: Node3D in l:
+			x.visible = true
+	await hide.call("fighters", t.units.map(func(u): return u["f"].holder))
+	await hide.call("life", [t.life])
+	await hide.call("dusk", [t.dusk])
+	await hide.call("hold", [t.hold])
+	await hide.call("horse", [t.horse])
+	await hide.call("runes", t.map["runes"].map(func(r): return r["node"]))
+	await hide.call("racks", t.map["racks"].map(func(r): return r["node"]))
+	var sun: DirectionalLight3D = t.world.get_meta("sun")
+	sun.shadow_enabled = false
+	print("PARTS without the shadows %d" % (all - (await count.call())))
+	get_tree().quit()
+
+## Stills of the third pass: dusk, the large map, signals, an ultimate, the tower seen through, the end.
+func _new_shots(h: TrojanHorse) -> void:
+	var i := 0
+	for u in t.units:
+		if u["f"] != t.me["f"]:
+			put(u, Vector2(-9 + i * 2.0, (-1 if i % 2 == 0 else 1) * (3.5 + i * 0.5)))
+			(u["f"] as Fighter3D).holder.rotation.y = PI * 0.5 * (1 if u["team"] == 0 else -1)
+			i += 1
+	put(t.me, Vector2(-14, 4))
+	t.yaw = PI * 0.5
+	t.pitch = -0.12
+	(t.me["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+	var say := find(0, func(u): return u["f"] != t.me["f"])
+	t.signs.send(say, "help", Vector2(-4, 6))
+	await wait(0.5)
+	t.hud.say_t = 5.0
+	await snap("signal")
+	t.hud.say_t = 0.0
+	t.hud.open_map(true)
+	touch(7, t.hud._on_map(t.hud._wide(), Vector2(0, 40)), true)
+	await wait(0.3)
+	await snap("bigmap")
+	t.hud.open_map(false)
+	t.live = true
+	t.clock = 90.0
+	(t.me["f"] as Fighter3D).rage = 100.0
+	await wait(2.0)
+	t.dusk.k = 0.93
+	t.live = false
+	await wait(1.5)
+	await snap("dusk")
+	t.hud.visible = false
+	t.film = [Vector3(-34, 16, 40), Vector3(-8, 0, 8)]
+	await wait(0.3)
+	await snap("fires")
+	t.film = [Vector3(-60, 7, 15), Vector3(-90, 5, 0)]
+	await snap("duskgate")
+	t.film = []
+	t.hud.visible = true
+	# behind a tower
+	put(t.me, Vector2(-83.2, 9.0))
+	(t.me["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+	t.yaw = PI * 0.5
+	await wait(0.8)
+	await snap("through")
+	t.film = [Vector3(-30, 9, 22), Vector3(-43, 3.4, 15)]
+	put(t.units[6], TrojanMap.TOWERS[1] + TrojanMap.ramp_dir(1) * (TrojanMap.TOP_R + 2.4))
+	put(t.me, TrojanMap.TOWERS[1] + TrojanMap.ramp_dir(1) * (TrojanMap.TOP_R + 4.4))
+	await wait(0.6)
+	await snap("stairs")
+	t.film = []
+	t.finish(0, "THE HORSE IS IN YOUR CASTLE")
+	for u in t.units:
+		u["drive"] = 40.0 * randf()
+		u["beside"] = 70.0 * randf()
+		u["shot"] = 200.0 * randf()
+	await wait(3.2)
+	await snap("end")

@@ -253,6 +253,7 @@ func _sheep() -> void:
 			var head := TrojanMap.piece("sheep_head")
 			head.position = Vector3(0, 0.84, 0.48)
 			b.add_child(head)
+			TrojanMap.far_off(b, 75.0)
 			b.scale = Vector3.ONE * rng.randf_range(1.0, 1.3)
 			add_child(b)
 			sheep.append({"n": b, "head": head, "at": p, "home": SHEEP[h], "yaw": rng.randf() * TAU, "go": 0.0, "fear": 0.0, "t": rng.randf_range(0, 5), "graze": 1.0, "hop": rng.randf() * TAU})
@@ -384,6 +385,7 @@ func _fires() -> void:
 			var b := TrojanMap.piece("brazier")
 			b.position = Vector3(m * 82.6, 0, z)
 			add_child(b)
+			TrojanMap.far_off(b, 90.0)
 			TrojanMap.blocks.append([Vector2(m * 82.6, z), 0.5])
 			Bits3D.torch(self, b.position + Vector3(0, 1.75, 0))
 

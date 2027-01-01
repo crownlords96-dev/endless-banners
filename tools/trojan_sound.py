@@ -51,3 +51,15 @@ save("trojan_horn", lp(np.tanh(e / np.abs(e).max() * 1.6), .35), .85)
 n = int(1.6 * sr); t = np.arange(n) / sr; x = np.zeros(n); q = knock(88, 16, .5); x[:len(q)] += q * 1.2
 for f, w, d in ((392, .5, 2.6), (1080, .3, 4), (1690, .16, 6), (2480, .08, 9)): x += np.sin(TAU * f * t) * np.exp(-t * d) * w * np.minimum(1, t / .004)
 save("trojan_hold", x * env(n, .002, .3), .75)
+# the last two minutes: big skin drums, two bars of eight, a low one on the beat and smaller hands between
+def skin(f, d, hit=.35):
+    t = np.arange(int(d * sr)) / sr; y = np.sin(TAU * np.cumsum(f * (1 + .9 * np.exp(-t * 34))) / sr) * np.exp(-t * 3.4 / d)
+    y += .45 * np.sin(TAU * f * 1.59 * t) * np.exp(-t * 7 / d) + .2 * np.sin(TAU * f * 2.3 * t) * np.exp(-t * 11 / d)
+    return y + lp(g.normal(size=len(t)), .25) * np.exp(-t * 60) * hit * 3
+b = .30; n = int(16 * b * sr); x = np.zeros(n)
+for i, w in enumerate((1, 0, 0, .5, .85, 0, .4, 0, 1, 0, .55, 0, .9, .35, .45, .5)):
+    if w: put(x, i * b + g.uniform(0, .008), skin(54 * g.uniform(.985, 1.015), .95) * w)
+for i, w in enumerate((0, .3, .5, 0, 0, .35, 0, .5, 0, .35, 0, .5, 0, 0, .55, .6)):
+    if w: put(x, i * b + g.uniform(0, .01), skin(112 * g.uniform(.98, 1.03), .38, .5) * w * .6)
+e = x + .22 * np.roll(x, int(.11 * sr)) + .12 * np.roll(x, int(.23 * sr))
+save("trojan_drums", np.tanh(e / np.abs(e).max() * 1.5), .8)

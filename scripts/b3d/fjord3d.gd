@@ -128,7 +128,8 @@ func _process(dt: float) -> void:
 ## The ring lies round the opponent, a little toward Harald, and clear of the arena's wall.
 func _middle() -> Vector3:
 	var p := at_foe() - fwd * 1.6
-	return Vector3(p.x, 0, p.z).limit_length(6.0)
+	p.y = 0
+	return p.limit_length(6.0) if war.ARENA_R < 100.0 else p     # an open field has no wall
 
 func _build() -> void:
 	side = Vector3(-fwd.z, 0, fwd.x)
@@ -333,6 +334,8 @@ func _bar(dt: float) -> void:
 		var d := Vector3(p.x - pt.x, 0, p.z - pt.z)
 		var x := d.dot(side)
 		var z := d.dot(fwd)
+		if who != f and d.length() > LONG + 5.0:
+			continue                 # a field of many: this one never was in the ring
 		var nx := x
 		var nz := z
 		if who == f.foe:

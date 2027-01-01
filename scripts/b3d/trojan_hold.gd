@@ -14,6 +14,10 @@ var rows := [[], []]         # the bollards of each side
 var up := [0.0, 0.0]
 var closed := [[], []]       # what they add to TrojanMap.blocks
 
+## The bollards' places of one side, one list entry for each: [place, radius].
+func rows_at(t: int) -> Array:
+	return closed[t]
+
 func setup(world: Node3D) -> void:
 	world.add_child(self)
 	var tops := []
@@ -108,4 +112,5 @@ func tick(dt: float, horse: TrojanHorse, driver: int) -> int:
 			# one after another, with a small jump at the top
 			var k := clampf(up[t] * 1.6 - (i % 5) * 0.15, 0.0, 1.0)
 			(rows[t][i] as Node3D).position.y = -1.5 + 1.5 * k + sin(k * PI) * 0.12
+			(rows[t][i] as Node3D).visible = k > 0.0         # asleep under the sill they cost nothing
 	return said

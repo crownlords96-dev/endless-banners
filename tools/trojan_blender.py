@@ -860,6 +860,10 @@ if __name__ == "__main__":
     cells = {}
     for i, f in enumerate(s.f):
         x, _, z = np.mean([s.v[k] for k in f], 0); k = "land_%d" % (x > 0) if s.mat[i] in ("ground", "far") else ("sea_%d" % (x > 0) if z < -66 else "f_%d_%d" % (int((x + 240) // 30), int((z + 90) // 32)))
+        if s.mat[i] not in ("ground", "far"):    # what the camera may have to look through stands by itself (scripts/occlusion_fader.gd)
+            if abs(abs(z) - 15) < 3.5 and 30.6 < abs(x) < 46.6: k = "tower_%d" % ((x > 0) * 2 + (z > 0))
+            elif math.hypot(abs(x) - 44, z + 41) < 3.4: k = "gateway_%d" % (x > 0)
+            elif 83.5 < abs(x) < 91.5 and abs(z) < 21: k = "front_%d" % ((x > 0) * 2 + (z > 0))
         cells.setdefault(k, []).append(i)
     save("field", [to_object(s, k, v) for k, v in sorted(cells.items())])
     with open(os.path.join(HERE, "../scripts/b3d/trojan_layout.gd"), "w") as f:

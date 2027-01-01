@@ -258,6 +258,10 @@ func _ult_told(f: Fighter3D, d: Dictionary) -> void:
 	if k in ult_keys(f.id):
 		f.ult_key = k
 
+## The ultimates that stay on the field for some seconds: sign -> what makes them.
+static func stay_kinds() -> Dictionary:
+	return {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing}
+
 func _ult_cast(f: Fighter3D) -> void:
 	var u := ult_for(f)
 	f.ult_used = true     # the next one is picked once this is over
@@ -303,7 +307,7 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing}
+	var stays := stay_kinds()
 	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
@@ -314,7 +318,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	if u.has("sign"):
 		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []), victim.holder)
 	elif ResourceLoader.exists(String(u.get("model", ""))):
-		_ult_model(f, u, to)
+		ult_model(world, f, u, to)
 	else:
 		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
 		if bird != null and to.length() > 1.0:
@@ -333,7 +337,7 @@ func _ult_cast(f: Fighter3D) -> void:
 
 ## A summoned 3D creature: it rises behind and above its caster, wings spread, facing the
 ## opponent, hangs there glowing, then dives onto him with the blow and fades away.
-func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
+static func ult_model(world: Node3D, f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 	var pivot := Node3D.new()
 	world.add_child(pivot)
 	var g: Node3D = load(String(u["model"])).instantiate()
@@ -799,6 +803,7 @@ func _ready() -> void:
 	add_child(box)
 	vp = SubViewport.new()
 	vp.own_world_3d = true
+	vp.use_occlusion_culling = true      # the project's setting reaches only the main screen
 	vp.msaa_3d = Viewport.MSAA_2X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	box.add_child(vp)
@@ -812,6 +817,12 @@ func _ready() -> void:
 	cam.far = 420.0   # the castle and the oasis have a sky dome and far dunes
 	world.add_child(cam)
 	cam.make_current()
+	if castle:
+		var fader := OcclusionFader.new()
+		add_child(fader)
+		fader.setup(cam, func() -> Vector3: return _cam_who().holder.position + Vector3(0, 1.1, 0))
+		for m: MeshInstance3D in Castle3D.in_the_way(world):
+			fader.watch(m)
 	piv = hero.holder.position
 	_place_cam(1.0)
 	hud = load("res://scripts/b3d/hud3d.gd").new()

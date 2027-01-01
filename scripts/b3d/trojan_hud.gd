@@ -1,7 +1,8 @@
 class_name TrojanHud
 extends Control
 ## What the player sees over the Trojan Horse field: the horse's way home at the top, the clock,
-## the map with his team-mates on the right, the buttons, and the order signs for an Envoy.
+## the map with his team-mates on the right (a touch opens it large, to put signs on it), the
+## signals, the buttons and the commander's ultimate.
 
 var host: Trojan3D
 var font: Font
@@ -13,6 +14,12 @@ var look_id := -1
 var down := {}               # finger -> button
 var pops: Array = []
 var ground: Texture2D
+var wide := false            # the large map is open
+var spot := Vector2.INF      # the place touched on it
+var offers: Array = []
+var say_t := 0.0             # the quick signals stay open so long
+var ult_art := {}
+var stage: TrojanStage       # the best three, at the end
 
 const ICON := {"attack": "attack", "heavy": "heavy", "skill": "skill", "guard": "guard", "exit": "exit", "again": "again"}
 const C_ME := Color("#ffd76a")
@@ -40,9 +47,21 @@ func buttons() -> Dictionary:
 	var out := {"exit": Rect2(12 * k, 10 * k, 42 * k, 42 * k)}
 	if host.over != "":
 		if host.over_t > 1.4:
-			out["again"] = Rect2(w * 0.5 - 104 * k, h * 0.62, 88 * k, 88 * k)
-			out["exit"] = Rect2(w * 0.5 + 16 * k, h * 0.62, 88 * k, 88 * k)
+			out["again"] = Rect2(w * 0.5 - 92 * k, h - 92 * k, 78 * k, 78 * k)
+			out["exit"] = Rect2(w * 0.5 + 14 * k, h - 92 * k, 78 * k, 78 * k)
 		return out
+	if wide:
+		out.clear()
+		var r := _wide()
+		out["map_close"] = Rect2(r.end.x - 20 * k, r.position.y - 20 * k, 42 * k, 42 * k)
+		for i in offers.size():
+			out["offer%d" % i] = _offer_rect(i)
+		return out
+	out["map"] = _small()
+	out["signal"] = Rect2(12 * k, 60 * k, 42 * k, 42 * k)
+	if say_t > 0.0:
+		for i in TrojanSign.QUICK.size():
+			out["say_" + TrojanSign.QUICK[i]] = Rect2(62 * k, (60 + i * 40) * k, 190 * k, 36 * k)
 	if not host.alive(host.me):
 		return out
 	if host.riding(host.me):
@@ -56,11 +75,8 @@ func buttons() -> Dictionary:
 			out["ride"] = Rect2(w * 0.5 - 70 * k, h * 0.70, 140 * k, 52 * k)
 		elif not host.rack_near(host.me).is_empty():
 			out["spear"] = Rect2(w * 0.5 - 80 * k, h * 0.70, 160 * k, 52 * k)
-	if host.me["rank"] == "Envoy":
-		var i := 0
-		for o in ["order_attack", "order_defend", "order_ride"]:
-			out[o] = Rect2(14 * k, (150 + i * 46) * k, 104 * k, 38 * k)
-			i += 1
+		if TrojanUlt.has(host.hero_id):
+			out["ult"] = Rect2(w - 330 * k, h - 172 * k, 76 * k, 76 * k)
 	return out
 
 func _input(e: InputEvent) -> void:
@@ -94,6 +110,15 @@ func _finger(id: int, p: Vector2, on: bool) -> void:
 			host.held[nm] = true
 			host._press(nm)
 			return
+	if wide:
+		var r := _wide()
+		if r.has_point(p):
+			spot = Vector2((p.x - r.position.x) / r.size.x * 220.0 - 110.0, (p.y - r.position.y) / r.size.y * 112.0 - 56.0)
+			offers = host.signs.offers(spot, host.me["team"])
+			Sfx.play("plate_click")
+		else:
+			open_map(false)
+		return
 	if p.x < size.x * 0.42 and stick_id < 0:
 		stick_id = id
 		stick_from = p
@@ -109,7 +134,31 @@ func _drag(id: int, p: Vector2, rel: Vector2) -> void:
 func number(at: Vector3, dmg: float, head: bool, blocked: bool) -> void:
 	pops.append([at, "%d" % roundi(dmg), 0.0, head, blocked])
 
+func open_map(on: bool) -> void:
+	wide = on
+	spot = Vector2.INF
+	offers = []
+	say_t = 0.0
+	if on:                       # the thumbs leave the field
+		stick_id = -1
+		look_id = -1
+		stick = Vector2.ZERO
+		for id in down:
+			if down[id] != "map":
+				host.held.erase(down[id])
+	Sfx.play("plate_click")
+
+func take_offer(i: int) -> void:
+	if i < offers.size() and host.signs.send(host.me, offers[i][0], offers[i][1]):
+		open_map(false)
+
 func _process(dt: float) -> void:
+	say_t = maxf(0.0, say_t - dt)
+	if host.over != "" and wide:
+		open_map(false)
+	if host.over != "" and stage == null and host.over_t > 0.5:
+		stage = TrojanStage.new()
+		stage.setup(host, self)
 	for p in pops:
 		p[2] += dt
 	pops = pops.filter(func(p): return p[2] < 0.9)
@@ -133,11 +182,15 @@ func _draw() -> void:
 	if host == null or host.units.is_empty():
 		return
 	_tags()
+	_signs()
 	_strip()
-	_map()
-	_news()
+	if not wide:
+		_draw_map(_small(), s())
+		_news()
 	_mine()
 	_keys()
+	if wide:
+		_big_map()
 	for p in pops:
 		if not host.cam.is_position_behind(p[0]):
 			var q: Vector2 = host.cam.unproject_position(p[0] + Vector3(0, 0.6 + p[2], 0)) * _ratio()
@@ -222,12 +275,78 @@ func _horse(c: Vector2, r: float) -> void:
 		pts.append(c + Vector2(p[0], p[1]) * r)
 	draw_colored_polygon(pts, Color("#ffe2a0"))
 
-## The map on the right: his mates, the horse, the circles. The enemy is not on it.
-func _map() -> void:
-	var k := s()
-	var w := 196 * k
+func _small() -> Rect2:
+	var w := 196 * s()
+	return Rect2(size.x - w - 12 * s(), 12 * s(), w, w * 112.0 / 220.0)
+
+func _wide() -> Rect2:
+	var w := minf(size.x * 0.80, (size.y - 150 * s()) * 220.0 / 112.0)
 	var h := w * 112.0 / 220.0
-	var r := Rect2(size.x - w - 12 * k, 12 * k, w, h)
+	return Rect2((size.x - w) * 0.5, 56 * s(), w, h)
+
+## The signals offered for the place touched, in a row under the map.
+func _offer_rect(i: int) -> Rect2:
+	var k := s()
+	var n := offers.size()
+	var w := minf(268 * k, (size.x - 40 * k) / maxf(1.0, n) - 10 * k)
+	var r := _wide()
+	return Rect2(size.x * 0.5 + (i - n * 0.5) * (w + 10 * k) + 5 * k, r.end.y + 34 * k, w, 44 * k)
+
+func _big_map() -> void:
+	var k := s()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.02, 0.62))
+	var r := _wide()
+	_draw_map(r, k * r.size.x / (196 * k) * 0.55)
+	words("TOUCH A PLACE, THEN CHOOSE A SIGNAL" if offers.is_empty() else "SEND TO YOUR TEAM", Vector2(size.x * 0.5, r.end.y + 24 * k), 15, C_ME)
+	if spot != Vector2.INF:
+		var c := _on_map(r, spot)
+		for i in 2:
+			draw_arc(c, (9 + i * 6 + 2.0 * sin(Time.get_ticks_msec() * 0.006)) * k, 0, TAU, 32, Color(1, 1, 1, 0.95 - i * 0.4), 2.2 * k, true)
+	for i in offers.size():
+		var b := _offer_rect(i)
+		var on := down.values().has("offer%d" % i)
+		plate(b.grow(-2 * k) if on else b, Color("#7a2a1c") if not on else Color("#a8452c"), TrojanSign.tint(offers[i][0]))
+		_pin(b.position + Vector2(22 * k, 30 * k), 8 * k, TrojanSign.tint(offers[i][0]))
+		words(TrojanSign.SAY[offers[i][0]], b.get_center() + Vector2(14 * k, 5 * k), 14 if String(TrojanSign.SAY[offers[i][0]]).length() > 20 else 16, Color("#ffe9b8"))
+	var x: Rect2 = buttons()["map_close"]
+	draw_circle(x.get_center(), 20 * k, Color("#7a2a1c"))
+	draw_arc(x.get_center(), 20 * k, 0, TAU, 36, Color("#d9a94e"), 2.5 * k, true)
+	for m in [1.0, -1.0]:
+		draw_line(x.get_center() + Vector2(-7, -7 * m) * k, x.get_center() + Vector2(7, 7 * m) * k, Color("#ffe9b8"), 3.4 * k, true)
+
+func _on_map(r: Rect2, p: Vector2) -> Vector2:
+	return r.position + Vector2((p.x + 110.0) / 220.0 * r.size.x, (p.y + 56.0) / 112.0 * r.size.y)
+
+func _pin(c: Vector2, r: float, col: Color) -> void:
+	var tip := c
+	var top := c - Vector2(0, r * 1.7)
+	draw_colored_polygon(PackedVector2Array([tip, top + Vector2(-r * 0.86, r * 0.45), top + Vector2(r * 0.86, r * 0.45)]), col)
+	draw_circle(top, r, col)
+	draw_circle(top, r * 0.42, Color("#2a1408"))
+
+## The signs of his team in the field: what is asked there, and how far it is.
+func _signs() -> void:
+	if host.over != "":
+		return
+	var k := s()
+	for m in host.signs.marks:
+		if m["u"]["team"] != host.me["team"]:
+			continue
+		var at: Vector2 = m["at"]
+		var high: bool = m["kind"] in ["ride", "guard", "driver"]
+		var p := Vector3(at.x, TrojanMap.height(at) + (10.6 if high else 4.9), at.y)
+		if host.cam.is_position_behind(p):
+			continue
+		var q := host.cam.unproject_position(p) * _ratio()
+		if q.x < 40 * k or q.x > size.x - 40 * k or q.y < 84 * k or q.y > size.y - 90 * k:
+			continue
+		var c := TrojanSign.tint(m["kind"])
+		c.a = clampf(float(m["t"]), 0.0, 1.0)
+		words(TrojanSign.SAY[m["kind"]], q, 14, c.lightened(0.25))
+		words("%d m" % roundi(at.distance_to(host.flat(host.me))), q + Vector2(0, 14 * k), 11, Color(1, 0.95, 0.85, c.a))
+
+## The map: his mates, the horse, the circles, his team's signs. The enemy is not on it.
+func _draw_map(r: Rect2, k: float) -> void:
 	plate(r.grow(4 * k))
 	# the picture starts at (-150, -64) and is 300 m wide; the field shown is 220 x 112
 	var px := ground.get_width() / 300.0
@@ -258,7 +377,13 @@ func _map() -> void:
 	var me: Vector2 = at.call(host.flat(host.me))
 	var f := Vector2(sin(host.yaw), cos(host.yaw))
 	draw_colored_polygon(PackedVector2Array([me + f * 8 * k, me - f * 4 * k + f.orthogonal() * 5 * k, me - f * 4 * k - f.orthogonal() * 5 * k]), C_ME)
-	if host.rune_next > 0.0 and not host.rune_ready(TrojanMap.RUNES[0]):
+	for m in host.signs.marks:
+		if m["u"]["team"] == host.me["team"] and not m["kind"] in ["ride", "guard", "driver"] or m["u"]["team"] == host.me["team"] and wide:
+			var mc := TrojanSign.tint(m["kind"])
+			mc.a = clampf(float(m["t"]), 0.0, 1.0)
+			_pin(at.call(m["at"]), 5.0 * k, mc)
+	k = s()
+	if not wide and host.rune_next > 0.0 and not host.rune_ready(TrojanMap.RUNES[0]):
 		words("CIRCLES %d" % ceili(host.rune_next), Vector2(r.get_center().x, r.end.y + 20 * k), 12, Color("#9df5dc"))
 
 func _news() -> void:
@@ -271,8 +396,6 @@ func _news() -> void:
 		y += 18 * k
 	if float(host.big[1]) > 0.0 and host.over == "":
 		words(host.big[0], Vector2(size.x * 0.5, size.y * 0.27), 27, Color(1, 0.88, 0.55, clampf(host.big[1] * 2.0, 0, 1)), true, 8)
-	if float(host.order[2]) > 0.0:
-		words("ORDER: " + String(host.order[host.me["team"]]).to_upper(), Vector2(size.x * 0.5, size.y * 0.34), 19, Color("#9df5dc"))
 
 ## His own health and skill, bottom centre; rank and its gift beside the name.
 func _mine() -> void:
@@ -342,6 +465,14 @@ func _keys() -> void:
 	for nm: String in b:
 		if host.over != "":
 			continue
+		if nm == "map" or wide:
+			continue
+		if nm == "ult":
+			_ult_button(b[nm])
+			continue
+		if nm == "signal":
+			_signal_button(b[nm])
+			continue
 		var r: Rect2 = b[nm]
 		var on := down.values().has(nm)
 		if on:
@@ -358,16 +489,69 @@ func _keys() -> void:
 			var dim: bool = nm == "skill" and (host.me["f"] as Fighter3D).energy < Fighter3D.SKILL_COST
 			draw_texture_rect(art[pic], r, false, Color(0.5, 0.5, 0.55) if dim else Color.WHITE)
 			continue
-		var t: String = {"ride": "GET DOWN" if host.riding(host.me) else "HOLD: RIDE", "spear": "TAKE A SPEAR", "attack": "THROW", "order_attack": "ATTACK", "order_defend": "DEFEND", "order_ride": "RIDE"}.get(nm, nm.to_upper())
+		if nm.begins_with("say_"):
+			var kind := nm.trim_prefix("say_")
+			plate(r, Color(0.20, 0.10, 0.05, 0.9) if not on else Color("#a8452c"), TrojanSign.tint(kind))
+			words(TrojanSign.SAY[kind], r.get_center() + Vector2(0, 5 * k), 15, Color("#ffe9b8"))
+			continue
+		var t: String = {"ride": "GET DOWN" if host.riding(host.me) else "HOLD: RIDE", "spear": "TAKE A SPEAR", "attack": "THROW"}.get(nm, nm.to_upper())
 		plate(r, Color("#7a2a1c") if not on else Color("#a8452c"))
 		words(t, r.get_center() + Vector2(0, 6 * k), 16, Color("#ffe9b8"))
 
+## The commander's ultimate: grey while the rage fills its rim, alight when it is full.
+func _ult_button(b: Rect2) -> void:
+	var k := s()
+	var f: Fighter3D = host.me["f"]
+	var c := b.get_center()
+	var r := b.size.x * 0.5
+	var u := host.ult.row(f)
+	var full := clampf(f.rage / Fighter3D.MAX_RAGE, 0.0, 1.0)
+	var ready := full >= 1.0 and not host.ult.busy(f)
+	var glow: Color = u.get("glow", Color("#ffb43c"))
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+	if ready:
+		for i in 3:
+			draw_circle(c, r + (4.0 + i * 4.0 + beat * 4.0) * k, Color(glow.r, glow.g, glow.b, 0.2))
+	draw_circle(c, r, Color(0.08, 0.05, 0.07, 0.9))
+	var path := String(u.get("icon", "res://assets/art/commanders/skill_foe_%s_0.png" % f.id.trim_prefix("foe_")))
+	if not ult_art.has(path):
+		ult_art[path] = load(path) if ResourceLoader.exists(path) else null
+	if ult_art[path] != null:
+		draw_texture_rect(ult_art[path], Rect2(c - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, Color.WHITE if ready else Color(0.5, 0.48, 0.52, 0.9))
+	else:
+		words("ULT", c + Vector2(0, 6 * k), 18, Color("#ffe9b8"))
+	draw_arc(c, r, 0, TAU, 56, Color(0.35, 0.28, 0.2), 4.0 * k, true)
+	if full > 0.01:
+		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * full, 56, Color(1.0, 0.86, 0.45) if ready else Color(0.95, 0.6, 0.2), (5.0 + (1.5 * beat if ready else 0.0)) * k, true)
+
+## A horn in a bronze ring: the quick signals.
+func _signal_button(b: Rect2) -> void:
+	var k := s()
+	var c := b.get_center()
+	draw_circle(c, 20 * k, Color("#7a2a1c") if say_t <= 0.0 else Color("#a8452c"))
+	draw_arc(c, 20 * k, 0, TAU, 36, Color("#d9a94e"), 2.5 * k, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -2.5) * k, c + Vector2(-11, 2.5) * k, c + Vector2(1, 4.5) * k, c + Vector2(7, 9) * k, c + Vector2(7, -9) * k, c + Vector2(1, -4.5) * k]), Color("#ffe2a0"))
+	for i in 2:
+		draw_arc(c + Vector2(6, 0) * k, (5 + i * 4) * k, -0.7, 0.7, 10, Color("#ffe2a0"), 1.8 * k, true)
+
+## The result and the three who did the most, both teams together (Yahya, Jan 2 2027).
 func _end() -> void:
 	var k := s()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.03, 0.02, clampf(host.over_t * 0.6, 0, 0.55)))
-	words(host.over, Vector2(size.x * 0.5, size.y * 0.36), 62, C_ME if host.over == "VICTORY" else Color("#e0604a"), true, 12)
-	words(host.over_why, Vector2(size.x * 0.5, size.y * 0.45), 18, Color("#ffe9c8"))
-	words("TAKEDOWNS   %d : %d" % [host.kills[0], host.kills[1]], Vector2(size.x * 0.5, size.y * 0.53), 18, Color("#ffe9c8"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.03, 0.02, clampf(host.over_t * 0.6, 0, 0.72)))
+	words(host.over, Vector2(size.x * 0.5, 74 * k), 54, C_ME if host.over == "VICTORY" else Color("#e0604a"), true, 12)
+	words("%s     TAKEDOWNS  %d : %d" % [host.over_why, host.kills[0], host.kills[1]], Vector2(size.x * 0.5, 100 * k), 15, Color("#ffe9c8"))
+	if stage != null:
+		draw_texture_rect(stage.picture(), Rect2(0, 96 * k, size.x, size.x * 300.0 / 960.0), false)
+		for i in 3:
+			var b: Dictionary = stage.best[i]
+			var x: float = size.x * 0.5 + [0.0, -290.0, 290.0][i] / 960.0 * size.x
+			var y := (392 if i == 0 else 400) * k
+			words(b["title"], Vector2(x, y), 19 if i == 0 else 17, C_ME)
+			if (b["u"] as Dictionary).is_empty():
+				words("NOBODY", Vector2(x, y + 19 * k), 14, Color("#c8b8a0"))
+				continue
+			words(b["u"]["name"] + ("  (YOU)" if b["u"] == host.me and b["u"]["name"] != "You" else ""), Vector2(x, y + 19 * k), 16, (C_US if b["u"]["team"] == host.me["team"] else C_THEM).lightened(0.3))
+			words(b["says"], Vector2(x, y + 36 * k), 13, Color("#ffe9c8"))
 	var b := buttons()
 	for nm in ["again", "exit"]:
 		if b.has("again") and art.has(nm):

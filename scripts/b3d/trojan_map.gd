@@ -20,6 +20,18 @@ const RUNES := TrojanLayout.RUNES
 const RACKS := TrojanLayout.RACKS
 const BLUE := Color("#2f6fd6")
 const RED := Color("#c8382c")
+## The solid parts of a castle as plain boxes: middle and size, for the eastern one; z on both sides unless 0.
+const WALLS := [
+	[Vector3(88, 3.5, 11.4), Vector3(1.5, 6.8, 13.0)],
+	[Vector3(99, 3.5, 18), Vector3(22, 6.8, 1.5)],
+	[Vector3(110, 3.5, 0), Vector3(1.5, 6.8, 35)],
+	[Vector3(87.1, 5.1, 6.6), Vector3(3.9, 10.0, 3.5)],
+	[Vector3(88.6, 5.4, 18), Vector3(4.7, 10.6, 4.7)],
+	[Vector3(110, 6.4, 18), Vector3(4.7, 12.6, 4.7)],
+	[Vector3(88, 8.5, 0), Vector3(2.2, 1.9, 9.0)],
+]
+const CELL := 34.0                           # the squares the grass is cut in
+const GRASS_FAR := 78.0
 const WADE := -0.5                           # the river's bed
 
 ## Round things nobody walks through: [Vector2, radius].
@@ -248,9 +260,59 @@ static func build(world: Node3D) -> Dictionary:
 	var racks := []
 	for p: Vector2 in RACKS:
 		racks.append(_rack(world, p))
+	_hide_behind(world)
 	_scatter(world, rng, 2600, false)
 	_scatter(world, rng, 800, true)
 	return {"gates": gates, "runes": runes, "racks": racks}
+
+## What is solid enough to hide the rest: the walls of both castles, the gate left open
+## (its grate is seen through). Plain
+## boxes, a little thinner than the stone, so the phone's own check costs next to nothing.
+static func _hide_behind(world: Node3D) -> void:
+	fronts = []
+	for t in 2:
+		var m := side_x(t)
+		for b: Array in WALLS:
+			for z: float in ([1.0, -1.0] if (b[0] as Vector3).z != 0.0 else [1.0]):
+				var o := OccluderInstance3D.new()
+				var box := BoxOccluder3D.new()
+				box.size = b[1]
+				o.occluder = box
+				o.position = Vector3(m * (b[0] as Vector3).x, (b[0] as Vector3).y, z * (b[0] as Vector3).z)
+				world.add_child(o)
+				if (b[0] as Vector3).x < GATE_X + 1.0:
+					fronts.append(o)
+static var fronts: Array[OccluderInstance3D] = []
+
+## Many of one piece in one draw.
+static func crowd_of(what: String, at: Array[Transform3D], into: Node3D) -> MultiMesh:
+	var n := piece(what, true)
+	var mm := MultiMesh.new()
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = m.mesh.duplicate()
+		for i in mm.mesh.get_surface_count():
+			mm.mesh.surface_set_material(i, m.get_active_material(i))
+		var own := m.transform
+		var p := m.get_parent()
+		while p != null and p != n and p is Node3D:
+			own = (p as Node3D).transform * own
+			p = p.get_parent()
+		mm.instance_count = at.size()
+		for i in at.size():
+			mm.set_instance_transform(i, at[i] * own)
+		break
+	n.free()
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	into.add_child(mi)
+	return mm
+
+## Small things are not worth drawing from across the field.
+static func far_off(n: Node, metres: float) -> void:
+	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false) + ([n] if n is GeometryInstance3D else []):
+		g.visibility_range_end = metres
+		g.visibility_range_end_margin = 3.0
 
 static func _sky(world: Node3D) -> void:
 	var env := Environment.new()
@@ -270,6 +332,7 @@ static func _sky(world: Node3D) -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
+	world.set_meta("env", env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-27, 152, 0)      # low over the sea
 	sun.light_color = Color("#ffe2b4")
@@ -278,6 +341,7 @@ static func _sky(world: Node3D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 46.0
 	world.add_child(sun)
+	world.set_meta("sun", sun)
 	var dome := MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radius = 330.0
@@ -290,6 +354,7 @@ static func _sky(world: Node3D) -> void:
 	sh.code = "shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
 uniform sampler2D puff : repeat_enable, filter_linear_mipmap;
+uniform float late = 0.0;    // 1: the last two minutes, the sun on the sea's edge
 varying vec3 d;
 void vertex() { d = normalize(VERTEX); }
 void fragment() {
@@ -297,21 +362,26 @@ void fragment() {
 	vec3 c = mix(vec3(1.0, 0.88, 0.62), vec3(0.99, 0.79, 0.58), smoothstep(0.0, 0.14, n.y));
 	c = mix(c, vec3(0.88, 0.73, 0.66), smoothstep(0.10, 0.38, n.y));
 	c = mix(c, vec3(0.58, 0.65, 0.78), smoothstep(0.32, 0.85, n.y));
-	float s = distance(n, normalize(vec3(0.16, 0.085, -1.0)));
-	c += vec3(0.5, 0.36, 0.10) * exp(-s * 4.0) * 0.5;
-	c = mix(c, vec3(1.0, 0.98, 0.84), smoothstep(0.062, 0.054, s));
+	float s = distance(n, normalize(vec3(0.16, mix(0.085, 0.030, late), -1.0)));
+	vec3 dusk = mix(vec3(1.0, 0.66, 0.36), vec3(0.86, 0.50, 0.50), smoothstep(0.0, 0.15, n.y));
+	dusk = mix(dusk, vec3(0.42, 0.37, 0.62), smoothstep(0.10, 0.36, n.y));
+	dusk = mix(dusk, vec3(0.24, 0.26, 0.50), smoothstep(0.32, 0.8, n.y));
+	c = mix(c, dusk, late);
+	c += vec3(0.5, mix(0.36, 0.22, late), 0.10) * exp(-s * 4.0) * 0.5;
+	c = mix(c, mix(vec3(1.0, 0.98, 0.84), vec3(1.0, 0.72, 0.42), late), smoothstep(0.062, 0.054, s));
 	// heaps of cloud with a lit brow and a mauve belly
 	vec2 q = vec2(atan(n.x, n.z) * 0.9549, n.y * 1.9);
 	float a = texture(puff, q + vec2(TIME * 0.0006, 0.0)).r;
 	float up = texture(puff, q + vec2(TIME * 0.0006, 0.045)).r;
 	float k = smoothstep(0.55, 0.72, a) * smoothstep(0.02, 0.10, n.y) * smoothstep(0.62, 0.34, n.y);
-	c = mix(c, mix(vec3(0.90, 0.70, 0.62), vec3(1.0, 0.91, 0.76), smoothstep(-0.05, 0.09, a - up)), k * 0.7);
+	c = mix(c, mix(vec3(0.90, 0.70, 0.62), vec3(1.0, 0.91, 0.76), smoothstep(-0.05, 0.09, a - up)) * mix(vec3(1.0), vec3(0.86, 0.56, 0.66), late), k * 0.7);
 	ALBEDO = pow(c, vec3(1.9));
 }"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	sm.set_shader_parameter("puff", _noise(0.012, 5))
 	dome.material_override = sm
+	world.set_meta("dome", sm)
 	world.add_child(dome)
 
 static var _painted := {}
@@ -338,6 +408,10 @@ static func paint(what: String, still: bool) -> StandardMaterial3D:
 		"leaf":
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.albedo_color = Color(1.15, 1.15, 1.15)
+			if still:                # a crown between the lens and the hero is thinned out
+				m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+				m.distance_fade_min_distance = 2.2
+				m.distance_fade_max_distance = 4.6
 		"ground":
 			m.albedo_texture = load(DIR + "ground.jpg")
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -484,9 +558,6 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 			st.add_vertex(o - s)
 			st.add_vertex(o + s)
 			st.add_vertex(o * 3.0 + Vector3(0, 0.55 + 0.12 * (i % 3), 0))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = st.commit()
 	var at: Array[Transform3D] = []
 	var tries := 0
 	while at.size() < n and tries < n * 12:
@@ -501,11 +572,7 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.55:
 			continue
 		at.append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.8, 1.5)), Vector3(p.x, 0, p.y)))
-	mm.instance_count = at.size()
-	for i in at.size():
-		mm.set_instance_transform(i, at[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
+	var mesh := st.commit()
 	# the wind walks over the field in waves and bends what grows
 	var sh := Shader.new()
 	sh.code = "shader_type spatial;
@@ -521,9 +588,28 @@ void fragment() { ALBEDO = tint.rgb * COLOR.rgb; ROUGHNESS = 1.0; }"
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter("tint", Color.WHITE if poppy else Color("#d9bd68"))
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(mi)
+	# cut in squares: one behind the camera, or too far to be told from the ground, is not drawn
+	var cells := {}
+	for x in at:
+		cells.get_or_add(Vector2i((Vector2(x.origin.x, x.origin.z) / CELL).floor()), []).append(x)
+	for c: Vector2i in cells:
+		var mid := Vector3((c.x + 0.5) * CELL, 0, (c.y + 0.5) * CELL)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = (cells[c] as Array).size()
+		for i in mm.instance_count:
+			var x: Transform3D = cells[c][i]
+			x.origin -= mid
+			mm.set_instance_transform(i, x)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = mid
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = GRASS_FAR
+		mi.visibility_range_end_margin = 4.0
+		world.add_child(mi)
 
 static func near_road(p: Vector2) -> float:
 	var best := 999.0
@@ -589,11 +675,9 @@ static func _rack(world: Node3D, p: Vector2) -> Dictionary:
 	root.position = Vector3(p.x, 0, p.y)
 	world.add_child(root)
 	blocks.append([p, 0.9])
-	var spears := []
+	var at: Array[Transform3D] = []
 	for i in 4:
-		var s := spear()
-		s.position = Vector3(-0.95 + i * 0.63, 1.45, 0.16)
-		s.rotation.x = -PI * 0.5 + 0.12
-		root.add_child(s)
-		spears.append(s)
+		at.append(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 + 0.12), Vector3(-0.95 + i * 0.63, 1.45, 0.16)))
+	var spears := crowd_of("spear", at, root)      # the four in one draw; the last is taken first
+	far_off(root, 70.0)
 	return {"at": p, "node": root, "spears": spears, "left": 4, "t": 0.0}

@@ -47,6 +47,7 @@ var ult_key := ""          # the ultimate that comes next, "" if he has none (ba
 var ult_past: Array = []
 var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
+var rage_k := 1.0              # how fast it fills (the Trojan Horse mode: 10% slower)
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
@@ -608,11 +609,11 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	# online: the other phone owns this fighter's life; here a blow never fells him
 	hp = maxf(1.0 if hold else 0.0, hp - dmg)
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
-	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
+	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT) * rage_k)
 	if not blocked:
 		opened += 1
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
-		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
+		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT * from.rage_k)
 		var fp: Dictionary = from.pas
 		if fp.has("leech") and from.alive():
 			from.hp = minf(from.max_hp, from.hp + dmg * float(fp["leech"]) / 100.0)
