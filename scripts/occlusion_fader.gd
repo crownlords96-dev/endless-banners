@@ -15,6 +15,7 @@ const EVERY := 0.08            # seconds between two looks
 const FADE_IN := 0.16          # seconds to fade, and to come back
 const FADE_OUT := 0.3
 const WIDE := 0.4              # half the width of a man
+const LOW := 0.65             # below his chest
 const DEEP := 4                # how many things behind one another are looked through
 
 var cam: Camera3D
@@ -71,9 +72,13 @@ func _look() -> void:
 	if to == Vector3.INF:
 		return
 	looks += 1
-	# one ray a look, in turn to his middle, his one shoulder and the other: beams and rails are
-	# thinner than he is, and three looks still fit in RESTORE
-	to += cam.global_basis.x * [0.0, WIDE, -WIDE][looks % 3]
+	# two rays a look, in turn to his chest and knees, his one shoulder and the other: beams and rails
+	# are thinner than he is, and what hides his legs alone hides him too
+	var across := cam.global_basis.x * WIDE
+	for off: Vector3 in ([Vector3.ZERO, across] if looks % 2 == 0 else [Vector3(0, -LOW, 0), -across]):
+		_ray(to + off)
+
+func _ray(to: Vector3) -> void:
 	var q := PhysicsRayQueryParameters3D.create(cam.global_position, to, LAYER)
 	q.hit_from_inside = true
 	var not_these: Array[RID] = []
@@ -88,6 +93,9 @@ func _look() -> void:
 
 ## The see-through twins while it fades, its own materials again when it is whole.
 func _wear(m: MeshInstance3D, k: float) -> void:
+	for x in m.get_meta("goes_along", []):        # its flame, say
+		if is_instance_valid(x):
+			x.visible = k < 0.3
 	if not twins.has(m):
 		var l := []
 		for i in m.mesh.get_surface_count():

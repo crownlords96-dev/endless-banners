@@ -351,7 +351,8 @@ static func _props(root: Node3D) -> void:
 		# fire bowls: two at each gate, two more along each side
 		for d: Array in [[10.5, 16.0], [74.0, 16.8], [106.0, 16.8], [169.5, 16.0]]:
 			var a := deg_to_rad(d[0]) * side
-			_piece(root, "bowl", a, d[1]).set_meta("fades", true)
+			var bowl := _piece(root, "bowl", a, d[1])
+			bowl.set_meta("fades", true)
 			var top := _at(a, d[1], 1.64)
 			var before := root.get_child_count()
 			Bits3D.torch(root, top)
@@ -365,6 +366,14 @@ static func _props(root: Node3D) -> void:
 					(_st["fires"][1] as Array).append(fl)
 			Polish3D.halo(root, top, n)
 			n += 1
+			# a flame cannot be half seen through: it goes while its bowl is
+			var fire: Array = []
+			for c in root.get_children().slice(before):
+				fire.append_array(c.find_children("*", "GeometryInstance3D", true, false))
+				if c is GeometryInstance3D:
+					fire.append(c)
+			for m in bowl.find_children("*", "MeshInstance3D", true, false):
+				m.set_meta("goes_along", fire)
 		for d: Array in [[21.5, 16.9, 0.62], [158.5, 16.9, 0.62]]:
 			var a := deg_to_rad(d[0]) * side
 			_piece(root, "planter", a, d[1], 0.0, 1.0, rng.randf_range(-0.2, 0.2)).set_meta("fades", true)
