@@ -118,6 +118,8 @@ func _ready() -> void:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:
 			bt.demo_front.call_deferred("shot" in args)
+		elif "introtest" in args:
+			pass      # the walk in plays by itself; the demo fight would take the commander over
 		else:
 			bt.demo_shots.call_deferred("shot" in args)
 	elif "--studio3d" in args:

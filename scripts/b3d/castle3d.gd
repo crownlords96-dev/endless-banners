@@ -261,7 +261,7 @@ const BANNER_COLS := ["#b5302c", "#1f8f8c", "#e0a22c"]
 const GATE_COLS := ["#b5302c", "#1f8f8c"]      # the far gate flies red, the near one teal
 
 static func _ring(root: Node3D) -> void:
-	_st = {"doors": []}
+	_st = {"doors": [], "grilles": [], "banners": [[], []], "fires": [[], []], "all_fires": [], "shafts": [null, null]}
 	for k in N:
 		var a := TAU * k / N
 		var side: int = k if k <= N / 2 else N - k      # the same piece on both sides of the gate line
@@ -269,8 +269,10 @@ static func _ring(root: Node3D) -> void:
 		if k == 0 or k == N / 2:
 			var g := _piece(root, "gate", a, R - 0.6)
 			_st["doors"].append([g.find_child("door_l", true, false), g.find_child("door_r", true, false)])
+			_st["grilles"].append(g.find_child("grille", true, false))
 			for s: float in [-1.0, 1.0]:
-				_banner(root, _on_wall(a, s * 3.05, 0.78, 6.35), a, Color(GATE_COLS[0 if k == 0 else 1]), float(k) + s)
+				var bm := _banner(root, _on_wall(a, s * 3.05, 0.78, 6.35), a, Color(GATE_COLS[0 if k == 0 else 1]), float(k) + s)
+				(_st["banners"][0 if k == 0 else 1] as Array).append(bm)
 		elif side in TOWERS:
 			_piece(root, "tower", a, R + 1.25)
 		elif side in ARCHES:
@@ -303,7 +305,7 @@ static func _lantern(root: Node3D, at: Vector3, a: float) -> void:
 		root.add_child(l)
 
 ## A long cloth banner on a bar: plain colour, a darker edge, a pointed foot. It sways.
-static func _banner(root: Node3D, at: Vector3, a: float, col: Color, ph: float) -> void:
+static func _banner(root: Node3D, at: Vector3, a: float, col: Color, ph: float) -> ShaderMaterial:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var w := 0.62
@@ -335,6 +337,7 @@ static func _banner(root: Node3D, at: Vector3, a: float, col: Color, ph: float) 
 	root.add_child(mi)
 	var bar := Oasis3D._put(root, "cyl6", Color("#4b3124"), at, Vector3(0.07, 1.6, 0.07), Vector3(0, -a, PI / 2))
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
 
 # ---------------------------------------------------------------- things at the foot of the wall
 static func _props(root: Node3D) -> void:
@@ -347,7 +350,16 @@ static func _props(root: Node3D) -> void:
 			var a := deg_to_rad(d[0]) * side
 			_piece(root, "bowl", a, d[1])
 			var top := _at(a, d[1], 1.64)
+			var before := root.get_child_count()
 			Bits3D.torch(root, top)
+			# the flame itself, kept so it can leap (CastleFx.flare)
+			if root.get_child_count() > before:
+				var fl := root.get_child(before)
+				(_st["all_fires"] as Array).append(fl)
+				if float(d[0]) < 20.0:
+					(_st["fires"][0] as Array).append(fl)
+				elif float(d[0]) > 160.0:
+					(_st["fires"][1] as Array).append(fl)
 			Polish3D.halo(root, top, n)
 			n += 1
 		for d: Array in [[21.5, 16.9, 0.62], [158.5, 16.9, 0.62]]:
@@ -433,6 +445,39 @@ static func open(which: int, k: float) -> void:
 		(d[0] as Node3D).rotation.y = -1.85 * k
 	if d[1] != null and is_instance_valid(d[1]):
 		(d[1] as Node3D).rotation.y = 1.85 * k
+	# the iron grille behind the leaves runs up a little ahead of them
+	var g: Variant = (_st["grilles"] as Array)[which]
+	if g != null and is_instance_valid(g):
+		(g as Node3D).position.y = 3.45 * smoothstep(0.0, 0.7, k)
+	var sm: Variant = (_st["shafts"] as Array)[which]
+	if sm != null:
+		(sm as ShaderMaterial).set_shader_parameter("k", k)
+
+## The gate's two banners in a gust (1) or at rest (0).
+static func gust(which: int, k: float) -> void:
+	if _st.is_empty():
+		return
+	for m in (_st["banners"] as Array)[which]:
+		(m as ShaderMaterial).set_shader_parameter("gust", k)
+
+static func gate_angle(which: int) -> float:
+	return 0.0 if which == 0 else PI
+
+## The flames of one gate's two bowls (which 0 / 1), or of every bowl in the yard (-1).
+static func fires(which: int) -> Array:
+	if _st.is_empty():
+		return []
+	return _st["all_fires"] if which < 0 else (_st["fires"] as Array)[which]
+
+## Evening light through a gate for the walk-in, in the commander's colour.
+static func light(into: Node3D, which: int, col: Color) -> void:
+	if _st.is_empty() or Bits3D.lite:
+		return
+	(_st["shafts"] as Array)[which] = CastleFx.shaft(into, gate_angle(which), col)
+
+static func lights_off() -> void:
+	if not _st.is_empty():
+		_st["shafts"] = [null, null]
 
 ## Where a fighter stands inside a gate's passage before he walks in, and the way in.
 static func gate_at(which: int, back := 3.0) -> Vector3:

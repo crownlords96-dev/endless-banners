@@ -241,12 +241,6 @@ def gate():
         for k in range(3):
             b.box((s * (w - 0.1), 0.9 + k * 0.9, top + 0.22 + 0.42), (0.55, 0.52, 0.85), "stone")
     bricks(b, rnd, -w + 0.5, -GATE_H - 0.7, 1.0, top - 2.6, 5); bricks(b, rnd, GATE_H + 0.7, w - 0.5, 1.0, top - 2.6, 5)
-    # the iron grille, drawn up into the arch behind the doors
-    for i in range(8):
-        x = -GATE_H + 2 * GATE_H * (i + 0.5) / 8
-        b.box((x, 1.2, 4.55), (0.07, 0.07, 1.5), "iron")
-    for z in (3.9, 4.3, 4.7):
-        b.box((0, 1.2, z), (2 * GATE_H, 0.07, 0.07), "iron")
     # the passage behind the doors, dark inside, with a far arch in the evening light
     L = 7.0
     b.box((0, GATE_D + L / 2, -0.05), (2 * GATE_H + 0.8, L, 0.1), "stone_dark")
@@ -256,6 +250,14 @@ def gate():
     b.box((0, GATE_D + L + 0.1, 3.0), (2 * GATE_H + 0.8, 0.2, 6.0), "shade")
     b.slab([(-0.75, 0.0)] + arch(0.75, 1.9) + [(0.75, 0.0)], GATE_D + L - 0.06, GATE_D + L + 0.02, "stone_dark")
     b.obj("gate")
+    # the iron grille behind the doors: an object of its own, down here; the game draws it up
+    g = B()
+    for i in range(8):
+        g.box((-GATE_H + 2 * GATE_H * (i + 0.5) / 8, 1.2, 2.3), (0.07, 0.07, 4.6), "iron")
+        g.box((-GATE_H + 2 * GATE_H * (i + 0.5) / 8, 1.2, 0.06), (0.12, 0.12, 0.14), "steel")
+    for k in range(7):
+        g.box((0, 1.2, 0.5 + k * 0.62), (2 * GATE_H, 0.07, 0.07), "iron")
+    g.obj("grille", (0, 1.2, 0))
     # the two leaves: origin on the hinge, so the game can swing them
     for s, nm in ((-1, "door_l"), (1, "door_r")):
         d = B()

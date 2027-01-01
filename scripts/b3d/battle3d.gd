@@ -797,11 +797,13 @@ func _ready() -> void:
 # ---------------- the walk in ----------------
 ## A duel in the castle opens with both fighters coming in (Yahya, Jan 1 2027): the
 ## player's gate swings open and his commander walks in, then the gate across the yard
-## opens and the opponent walks in; then the gates shut and the fight begins. A touch
+## opens and the opponent walks in; then the gates shut and the fight begins. Its
+## effects are CastleFx (approved by him as a draft, Jan 2). A touch
 ## skips it. Not in online, team, boss, range and ghost fights (their starts are their own).
 var intro_on := true
 var intro_t := -1.0         # seconds into the walk in; below zero when there is none
 var intro_b := -1.0         # when the opponent's part began
+var intro_c := -1.0         # when the last shot began
 var intro_end := -1.0
 var gate_k := [0.0, 0.0]    # how far each gate stands open (0 the far one, 1 the player's)
 var gate_to := [0.0, 0.0]
@@ -817,6 +819,7 @@ func _intro_ok() -> bool:
 func _intro_begin() -> void:
 	intro_t = 0.0
 	intro_b = -1.0
+	intro_c = -1.0
 	intro_end = -1.0
 	ai_off = true
 	hud.visible = false
@@ -824,11 +827,36 @@ func _intro_begin() -> void:
 	hero.holder.rotation.y = PI
 	foe.holder.position = Castle3D.gate_at(0, 1.0)
 	foe.holder.rotation.y = 0.0
-	gate_to[1] = 1.0
-	Ghost3D.sound("castle_gate", -4.0)
+	_intro_gate(1, hero)
 
-## One of them comes in at a walk (Yahya: the run was too fast), from his gate to his place.
-const INTRO_PACE := 3.5     # metres a second (a run is 6.4)
+func _intro_col(f: Fighter3D) -> Color:
+	return f.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55))
+
+func _intro_name(f: Fighter3D) -> String:
+	return f.label if f.label != "" else f.id.replace("_", " ")
+
+## A gate opens for the one who comes in: its sound, crumbs and sparks, the banners in
+## a gust, birds off the gatehouse, the evening light through the doorway, his name.
+func _intro_gate(which: int, f: Fighter3D) -> void:
+	gate_to[which] = 1.0
+	Ghost3D.sound("castle_gate", -4.0)
+	var col := _intro_col(f)
+	var a := Castle3D.gate_angle(which)
+	CastleFx.gate(world, a, col)
+	CastleFx.birds(world, a)
+	Castle3D.gust(which, 1.0)
+	Castle3D.light(world, which, col)
+	var side := 1.0 if which == 1 else -1.0
+	CastleFx.name_up(world, _intro_name(f), Vector3(-4.1 * side, 1.0, 14.4 * side), atan2(0.5 * side, -side), col)
+	intro_step[f] = 0.0
+	intro_flared[f] = false
+
+## One of them comes in at a walk (Yahya: the run was too fast, and he must not slide):
+## the pace is what his walking clip really covers on the ground, so his feet hold.
+const INTRO_PACE := 2.3      # metres a second (the fight's walk is 3.4, a run 6.4)
+const WALK_CLIP_PACE := 1.52 # what the shared walking clip covers at its own speed (measured on the feet)
+var intro_step := {}
+var intro_flared := {}
 func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 	var left := to - f.holder.position
 	left.y = 0.0
@@ -836,45 +864,78 @@ func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 		f.holder.position = to
 		f.walk(Vector3.ZERO, dt, 0.0)
 		return true
-	f.walk(left.normalized(), dt, minf(INTRO_PACE, left.length() / maxf(dt, 0.001)), true, false)
+	var way := left.normalized()
+	var pace := minf(INTRO_PACE, left.length() / maxf(dt, 0.001))
+	f.walk(way, dt, pace, true, false)
+	f.play("walk", INTRO_PACE / WALK_CLIP_PACE)
+	# a footfall every half stride: grains of sand fly
+	intro_step[f] = float(intro_step.get(f, 0.0)) + pace * dt
+	if float(intro_step[f]) > 0.75:
+		intro_step[f] = 0.0
+		CastleFx.step(world, f.holder.position, way)
+	# between the two fire bowls: they leap up in his colour
+	if not bool(intro_flared.get(f, true)) and Vector2(f.holder.position.x, f.holder.position.z).length() < 16.2:
+		intro_flared[f] = true
+		CastleFx.flare(world, Castle3D.fires(1 if f == hero else 0), _intro_col(f))
 	return false
 
+## The walk-in in three shots, so it stays short at a true walking pace: the commander
+## leaves his gate; the opponent leaves his; then, over the commander's shoulder, the
+## opponent walks his last steps and the fight opens.
+const INTRO_SHOT := 3.3
 func _intro_tick(dt: float) -> void:
 	intro_t += dt
+	hero.guard = false      # nobody raises a shield on the way in
+	foe.guard = false
 	var hp := hero.holder.position
 	if intro_b < 0.0:
-		# his gate opens, he comes towards the camera, which backs away before him
-		var there := false
+		# shot 1: his gate opens, he comes towards the camera, which backs away before him
 		if intro_t < 0.75:
 			hero.walk(Vector3.ZERO, dt, 0.0)
 		else:
-			there = _intro_run(hero, HERO_AT, dt)
+			if intro_t - dt < 0.75:
+				crowd_cheer = 1.0
+				_cheer("crowd")
+				CastleFx.petals(world, Castle3D.gate_angle(1), _intro_col(hero))
+			_intro_run(hero, HERO_AT, dt)
 		foe.walk(Vector3.ZERO, dt, 0.0)
 		dev_cam = Vector3(2.5, 1.75, clampf(hp.z - 6.5, HERO_AT.z - 4.4, 11.5))
 		dev_look = hp + Vector3(0, 1.3, 0)
-		# the other gate starts to open while he walks his last steps
-		if there or hp.distance_to(HERO_AT) < 4.5:
-			intro_b = intro_t + 0.3
-	else:
-		_intro_run(hero, HERO_AT, dt)
-		if intro_t >= intro_b and gate_to[0] == 0.0 and intro_end < 0.0:
-			gate_to[0] = 1.0
+		if intro_t >= 0.75 + INTRO_SHOT:
+			intro_b = intro_t
+			# the cut: unseen, he is already in his place
+			hero.holder.position = HERO_AT
+			hero.holder.rotation.y = PI
 			gate_to[1] = 0.0
-			Ghost3D.sound("castle_gate", -4.0)
-		var there := false
-		if intro_t >= intro_b + 0.75:
-			there = _intro_run(foe, FOE_AT, dt)
-		else:
+			Castle3D.gust(1, 0.0)
+			_intro_gate(0, foe)
+	elif intro_c < 0.0:
+		# shot 2: the same at the other gate
+		hero.walk(Vector3.ZERO, dt, 0.0)
+		if intro_t < intro_b + 0.75:
 			foe.walk(Vector3.ZERO, dt, 0.0)
-		# the same shot at the other gate: the camera backs away before the opponent
-		if intro_t >= intro_b:
-			var fp := foe.holder.position
-			dev_cam = Vector3(-2.5, 1.75, clampf(fp.z + 6.5, -11.5, FOE_AT.z + 4.4))
-			dev_look = fp + Vector3(0, 1.3, 0)
-		if there and intro_end < 0.0:
-			intro_end = intro_t + 0.4
+		else:
+			_intro_run(foe, FOE_AT, dt)
+		var fp := foe.holder.position
+		dev_cam = Vector3(-2.5, 1.75, clampf(fp.z + 6.5, -11.5, FOE_AT.z + 4.4))
+		dev_look = fp + Vector3(0, 1.3, 0)
+		if intro_t >= intro_b + 0.75 + INTRO_SHOT:
+			intro_c = intro_t
+			# the cut: he is a few steps short of his place, and the fight's own camera takes over
+			foe.holder.position = FOE_AT + Vector3(0, 0, -3.4)
+			gate_to[0] = 0.0
+			Castle3D.gust(0, 0.0)
+			dev_cam = Vector3.ZERO
+			dev_look = Vector3.INF
+			piv = hero.holder.position
+	else:
+		# shot 3: over the commander's shoulder
+		hero.walk(Vector3.ZERO, dt, 0.0)
+		if _intro_run(foe, FOE_AT, dt) and intro_end < 0.0:
+			intro_end = intro_t + 0.3
 		if intro_end >= 0.0 and intro_t >= intro_end:
 			_intro_done()
+			return
 	hero.tick(dt)
 	foe.tick(dt)
 
@@ -888,6 +949,10 @@ func _intro_done() -> void:
 	foe.holder.position = FOE_AT
 	foe.holder.rotation.y = 0.0
 	gate_to = [0.0, 0.0]
+	Castle3D.gust(0, 0.0)
+	Castle3D.gust(1, 0.0)
+	Castle3D.lights_off()
+	CastleFx.clear()
 	dev_cam = Vector3.ZERO
 	dev_look = Vector3.INF
 	piv = hero.holder.position
@@ -2235,6 +2300,9 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			crowd_cheer = 1.0
 			# the crowd roars for the player's blow and gasps at one he takes
 			_cheer("crowd" if victim != hero else "crowd_gasp")
+			if castle:
+				# the fire bowls round the yard leap with the blow, in the striker's colour
+				CastleFx.flare(world, Castle3D.fires(-1), (hero if victim != hero else foe).holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)), 0.7)
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		# (but the hook pulls him the other way)
 		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
