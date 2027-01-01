@@ -137,19 +137,8 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
-	# two soldiers with new kinds of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
 	# "soldier": not a commander, so he is not drawn among the bots of the team battles
-	"war_scythe": {"id": "war_scythe", "name": "War Scythe Soldier", "soldier": true, "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/war_scythe.glb",
-		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
-			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
-		"weapon": "scythe", "trail": {"fx": "sword_slash", "color": [0.95, 0.3, 0.12], "from": 0.45, "flip": true},
-		# his heavy blow is a pull (Fighter3D.hook, made by tools/b3d_pole.py hook=1)
-		"hook": {"dist": 2.2, "pull": [0.56, 0.92], "far": 1.35, "back": [0.6, 1.2, 0.89], "near": 4.0},
-		"anims": {"strike": {"hit": 0.37}, "strike2": {"hit": 0.39}, "heavy": {"hit": 0.31, "travels": true}, "skill1": {"hits": [0.14, 0.49, 0.76], "speed": 1.2}},
-		"swing_more": 0.45, "front_more": 0.25,
-		"fx_colors": {"main": [1.0, 0.45, 0.2], "dark": [0.16, 0.05, 0.05], "third": [0.95, 0.85, 0.7]},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/war_scythe_blade.glb", "raw": true, "size": 2.2, "pos": [0.0895, 0.4515, -0.0824], "rot": [-14.0, -122.7, -78.0]}}},
 	"chakram": {"id": "chakram", "name": "Chakram Thrower", "soldier": true, "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",

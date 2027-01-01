@@ -3986,7 +3986,7 @@ func demo_movefx() -> void:
 				await _snap("movefx_ice2%s" % view[0], true)
 	get_tree().quit()
 
-## Dev: `-- --battle3d hero=chakram foe=war_scythe disc`: the thrown disc, two throws from
+## Dev: `-- --battle3d hero=chakram foe=saladin disc`: the thrown disc, two throws from
 ## behind him aimed by the camera as a player does it, then three from the side, at seven metres. Prints what each one did and when the disc was back in his hand.
 func demo_disc() -> void:
 	ai_off = true
@@ -4023,7 +4023,7 @@ func demo_disc() -> void:
 		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
-## Dev: `-- --battle3d hero=chakram foe=war_scythe disc skill`: the disc that stays in the enemy, bleeds
+## Dev: `-- --battle3d hero=chakram foe=saladin disc skill`: the disc that stays in the enemy, bleeds
 ## him and breaks, then one-handed blows; then the same against a raised guard; prints the numbers.
 func demo_disc_skill(save: bool) -> void:
 	ai_off = true
