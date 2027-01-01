@@ -1967,6 +1967,32 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 ## The blow that ends it: the screen flashes and time drags for a moment.
+## The blow that wins, kept as a short run of small pictures of the 3D view (no HUD in
+## it): the Arena victory page plays them slowly as its background and rests on the
+## last. Only the winner's side keeps them; a loss keeps none.
+var reel: Array = []
+var reel_left := 0
+var reel_n := 0
+func _reel_begin() -> void:
+	reel.clear()
+	reel_left = 9 if Bits3D.lite else 16
+	reel_n = 0
+
+func _reel_tick() -> void:
+	if reel_left <= 0:
+		return
+	reel_n += 1
+	if reel_n % 2 == 1:
+		return            # every second frame is enough for a slow replay
+	var im := vp.get_texture().get_image()
+	if im == null or im.is_empty():
+		reel_left = 0
+		return
+	var w := 512 if Bits3D.lite else 640
+	im.resize(w, maxi(1, int(round(w * im.get_height() / float(im.get_width())))), Image.INTERPOLATE_BILINEAR)
+	reel.append(ImageTexture.create_from_image(im))
+	reel_left -= 1
+
 func _last_blow() -> void:
 	flash = 1.0
 	if net:
@@ -2435,6 +2461,8 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
 		if victim.hp <= 0.0:
 			_last_blow()
+			if victim == foe and team_n <= 1:
+				_reel_begin()      # the victory page plays this blow back, slowly (Yahya, Jan 2)
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
@@ -3273,6 +3301,7 @@ func _keep_apart() -> void:
 func _process(dt: float) -> void:
 	banner_age += dt
 	_tell_tick()
+	_reel_tick()
 	if banner in ["1", "2", "3", "FIGHT!"] and not net:
 		banner_t = maxf(0.0, banner_t - dt)     # the count's words leave by themselves
 	if castle:
@@ -3876,6 +3905,10 @@ func demo_win() -> void:
 			foe.hp = 1.0
 		act(mv)
 		await get_tree().create_timer(1.6).timeout
+	# the reel of the winning blow, saved for a look and for `--arena-win-shots reel`
+	print("B3D REEL ", reel.size())
+	for i in reel.size():
+		(reel[i] as ImageTexture).get_image().save_png("user://reel_%02d.png" % i)
 
 ## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
 ## video run it with --write-movie.
