@@ -21,15 +21,82 @@ const GOLD := Color(1.0, 0.66, 0.3)
 const DAWN := {"back": Color(1.0, 0.72, 0.6), "amb": Color(1.0, 0.86, 0.84), "amb_e": 0.5,
 	"fog": Color(1.0, 0.8, 0.7), "sun": Color(1.0, 0.84, 0.66), "sun_e": 1.15, "ring": Color(1.0, 0.78, 0.7)}
 
+# The sun is alive: its skin boils and runs, its edge is white hot, and `hot` (0..1) makes it
+# flare when the wave falls. All of its parts are solid bodies round the same middle.
 const SUN := "shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled;
-uniform float k = 0.0;
-varying float up;
-void vertex() { up = VERTEX.y; }
+uniform float hot = 0.0;
+varying vec3 p;
+float h(vec3 v) { return fract(sin(dot(v, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+float n(vec3 v) { vec3 i = floor(v); vec3 f = fract(v); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void vertex() {
+	p = VERTEX;
+	VERTEX *= 1.0 + 0.018 * (n(VERTEX * 7.0 + vec3(0.0, -TIME * 0.9, TIME * 0.4)) - 0.5) * (1.0 + 2.0 * hot);
+}
 void fragment() {
-	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	vec3 c = mix(vec3(0.95, 0.1, 0.05), vec3(1.0, 0.42, 0.1), smoothstep(-0.9, 0.8, up));
-	ALBEDO = mix(c * 1.25, vec3(1.0, 0.8, 0.45) * 1.5, smoothstep(0.7, 1.0, rim));
+	float face = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	// slow currents bend the grains of the boiling skin
+	vec3 q = p * 3.2 + 1.6 * vec3(n(p * 1.7 + TIME * 0.16), n(p * 1.7 - TIME * 0.13 + 4.0), n(p * 1.7 + 9.0));
+	float flow = n(q + vec3(0.0, -TIME * 0.3, 0.0)) * 0.62 + n(q * 2.7 + vec3(TIME * 0.5, 0.0, -TIME * 0.3)) * 0.38;
+	float vein = 1.0 - smoothstep(0.0, 0.07, abs(flow - 0.52));
+	vec3 deep = vec3(0.45, 0.01, 0.02);
+	vec3 mid = vec3(0.95, 0.13, 0.02);
+	vec3 light = vec3(1.0, 0.42, 0.07);
+	vec3 c = mix(deep, mid, smoothstep(0.26, 0.56, flow + p.y * 0.12));
+	c = mix(c, light, smoothstep(0.5, 0.74, flow + p.y * 0.14 + hot * 0.16));
+	c = mix(c, vec3(1.0, 0.5, 0.12), vein * (0.5 + 0.4 * hot));
+	float rim = smoothstep(0.55, 0.06, face + (flow - 0.5) * 0.16);
+	ALBEDO = mix(c, vec3(1.0, 0.66, 0.26) * 1.15, rim);
+}"
+
+# the glow round it: a bigger ball seen from the front, brightest beside the sun's edge, with
+# soft uneven shafts of light that turn slowly
+const HALO := "shader_type spatial;
+render_mode unshaded, blend_add, shadows_disabled, fog_disabled, depth_draw_never;
+uniform float hot = 0.0;
+uniform float k = 1.0;
+float h(vec3 v) { return fract(sin(dot(v, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+float n(vec3 v) { vec3 i = floor(v); vec3 f = fract(v); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void fragment() {
+	vec3 m = normalize(NORMAL);
+	float face = clamp(dot(m, normalize(VIEW)), 0.0, 1.0);
+	float far = length(m.xy) + 0.0001;
+	vec2 a = m.xy / far;
+	float shaft = smoothstep(0.42, 0.78, n(vec3(a * 2.6, TIME * 0.13))) * 0.7 + smoothstep(0.5, 0.8, n(vec3(a * 7.0 + 3.0, TIME * 0.21))) * 0.5;
+	float soft = face * face * face;
+	soft *= 0.1 + 0.9 * smoothstep(0.36, 0.5, far);     // the sun itself keeps its own colours
+	float beat = 0.92 + 0.08 * sin(TIME * 2.1);
+	vec3 c = mix(vec3(1.0, 0.3, 0.06), vec3(1.0, 0.68, 0.3), soft);
+	ALBEDO = c * soft * (0.55 + shaft * (1.3 + 0.6 * hot)) * beat * (1.0 + 0.9 * hot) * k;
+}"
+
+# a tongue of fire on the edge: it licks up, bends and is eaten from the tip
+const TONGUE := "shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform float live = 0.0;
+uniform float seed = 0.0;
+varying vec3 p;
+float h(vec3 v) { return fract(sin(dot(v, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+float n(vec3 v) { vec3 i = floor(v); vec3 f = fract(v); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void vertex() {
+	p = VERTEX;
+	float up = clamp(p.y / 0.4, 0.0, 1.0);
+	VERTEX.y *= 0.35 + live;
+	VERTEX.x += up * up * 0.16 * sin(TIME * 1.7 + seed + p.y * 5.0);
+}
+void fragment() {
+	float up = clamp(p.y / 0.4, 0.0, 1.0);
+	float eat = n(p * vec3(13.0, 8.0, 13.0) + vec3(seed, -TIME * 2.4, 0.0));
+	if (eat < up * 1.15 - 0.3) discard;
+	float face = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float core = smoothstep(0.2, 1.0, face) * (1.0 - up);
+	ALBEDO = mix(vec3(0.95, 0.14, 0.02), vec3(1.0, 0.62, 0.2), core + 0.25 * eat) * 1.05;
 }"
 
 const OAR := "shader_type spatial;
@@ -140,6 +207,82 @@ static func rise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mi
 	Sfx.play("gong")
 	return s
 
+const TONGUES := 18
+const CLOUD := Color(0.5, 0.17, 0.3)
+var halo: MeshInstance3D
+var flare := 0.0          # it blazes up when the wave falls
+var arches: Array = []    # the tongues of fire: {m, rate, off}
+var clouds: Array = []    # {n, way}
+
+## What lives on and round the sun: the glow, the tongues of fire, two long clouds before it.
+func _sun_dress() -> void:
+	halo = MeshInstance3D.new()
+	halo.mesh = sun_ball.mesh
+	halo.material_override = _mat("dawn_halo", HALO)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.scale = Vector3.ONE * 2.1
+	sun_ball.add_child(halo)
+	var side := Vector3(sun_way.z, 0, -sun_way.x)
+	var tongue := _lathe([[0.0, -0.06], [0.07, -0.03], [0.085, 0.05], [0.075, 0.13], [0.05, 0.23], [0.02, 0.34], [0.0, 0.4]], 10)
+	var many := 9 if Bits3D.lite else TONGUES
+	for i in many:
+		# on the edge as it is seen, the upper half only
+		var a := PI * (-0.04 + 1.08 * (i + randf_range(0.25, 0.75)) / many)
+		var out := side * cos(a) + Vector3.UP * sin(a)
+		var mi := MeshInstance3D.new()
+		mi.mesh = tongue
+		var m := _mat("dawn_tongue", TONGUE)
+		m.set_shader_parameter("seed", randf() * 20.0)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sun_ball.add_child(mi)
+		mi.transform = Transform3D(Basis(out.cross(sun_way), out, out.cross(sun_way).cross(out)).orthonormalized() * Basis.from_scale(Vector3(randf_range(1.0, 1.9), randf_range(0.55, 1.0), 1.0)), out * 0.96)
+		arches.append({"m": m, "rate": randf_range(1.6, 3.2), "off": randf() * TAU})
+	var cm := StandardMaterial3D.new()
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.disable_fog = true
+	cm.albedo_color = CLOUD
+	var lit := cm.duplicate() as StandardMaterial3D
+	lit.albedo_color = Color(1.0, 0.56, 0.36)
+	for i in 2:
+		var c := Node3D.new()
+		add_child(c)
+		# flat below, round above: a row of balls pressed flat, a lighter row peeping out on top
+		for j in 7:
+			var t := j / 6.0 * 2.0 - 1.0
+			var r := (1.0 - t * t) * 0.75 + 0.28 + 0.12 * sin(j * 2.7 + i)
+			for top in 2:
+				var b := MeshInstance3D.new()
+				b.mesh = sun_ball.mesh
+				b.material_override = lit if top == 1 else cm
+				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				c.add_child(b)
+				b.position = Vector3(t * 2.7, 0.1 * top, -0.12 * top)
+				b.scale = Vector3(0.85, 0.34 * r, 0.25)
+		c.global_basis = Basis(side, Vector3.UP, -sun_way).orthonormalized()
+		clouds.append({"n": c, "way": side * (1.0 if i == 0 else -1.0)})
+
+func _sun_live(dt: float) -> void:
+	flare = move_toward(flare, 0.0, dt * 1.1)
+	(sun_ball.material_override as ShaderMaterial).set_shader_parameter("hot", flare)
+	var hm := halo.material_override as ShaderMaterial
+	hm.set_shader_parameter("hot", flare)
+	hm.set_shader_parameter("k", warm)
+	for a: Dictionary in arches:
+		var l := 0.5 + 0.5 * sin(shine * float(a["rate"]) + float(a["off"]))
+		(a["m"] as ShaderMaterial).set_shader_parameter("live", l * 0.75 + flare * 0.8)
+	shine += dt
+	for i in clouds.size():
+		var c: Node3D = clouds[i]["n"]
+		var s := smoothstep(0.15, 0.9, warm)
+		c.global_position = sun_at - sun_way * (SUN_R + 0.4) + (clouds[i]["way"] as Vector3) * (3.6 - shine * 0.35) + Vector3(0, 4.9 if i == 0 else 3.3, 0)
+		c.scale = Vector3(s, s, s).max(Vector3.ONE * 0.01) * (1.0 if i == 0 else 0.75)
+	# its light lies on the water as a path of gold
+	sea_m.set_shader_parameter("sun", Vector4(sun_at.x, sun_at.z, warm * (1.0 + flare), 1.0))
+
+var shine := 0.0
+var sun_at := Vector3.ZERO     # where it stands on the sea
+
 func _sun_up() -> void:
 	sun_ball = MeshInstance3D.new()
 	var b := SphereMesh.new()
@@ -155,6 +298,8 @@ func _sun_up() -> void:
 	var b2 := eye.dot(sun_way)
 	var far := -b2 + sqrt(maxf(1.0, b2 * b2 - eye.length_squared() + 17.0 * 17.0))
 	sun_ball.position = eye + sun_way * far + Vector3(0, -SUN_R - 0.3, 0)
+	sun_at = eye + sun_way * far
+	_sun_dress()
 
 func _process(dt: float) -> void:
 	clock += dt
@@ -180,6 +325,7 @@ func _process(dt: float) -> void:
 	warm = move_toward(warm, 0.0 if phase == "leave" else 1.0, dt * (1.0 if phase != "leave" else 0.9))
 	day(DAWN, warm)
 	sun_ball.position.y = lerpf(-SUN_R - 0.3, 1.9, smoothstep(0.0, 1.0, warm))
+	_sun_live(dt)
 	_wade(dt)
 
 func _in(dt: float) -> void:
@@ -337,6 +483,7 @@ func _shut() -> void:
 	Sfx.play("water_splash")
 	Sfx.play("hit_heavy")
 	war.shake = maxf(war.shake, 1.0)
+	flare = 1.0
 	var size := 1.0 if own else 0.7
 	Bits3D.flash(world, pt + Vector3(0, 1.4, 0), Color(0.75, 0.95, 1.0), 4.0, 0.35)
 	crown(pt, 2.7 * size)
