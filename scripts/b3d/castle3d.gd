@@ -124,6 +124,8 @@ static func build(host: Node, world: Node3D) -> void:
 	_ring(root)
 	_props(root)
 	_beyond(root)
+	# the people of the castle watch from the walls, the galleries and the gatehouses
+	host.set("crowd_mat", Crowd3D.build(world, crowd_places(), 0.72))
 
 # ---------------------------------------------------------------- sky
 static func _sky_dome(root: Node3D, sun: DirectionalLight3D) -> void:
@@ -382,6 +384,43 @@ static func _beyond(root: Node3D) -> void:
 		var far := rng.randf_range(120, 215)
 		var tall := rng.randf_range(10, 26)
 		Oasis3D._put(root, "dune", Color("#dba572").lerp(Color("#c98a6e"), rng.randf()), _at(a, far, -tall * 0.25), Vector3(rng.randf_range(90, 150), tall, rng.randf_range(50, 80)), Vector3(0, -a + rng.randf_range(-0.4, 0.4), 0), false)
+
+# ---------------------------------------------------------------- the crowd
+## Where people stand to watch: behind the battlements of every wall, arcade, block and
+## gatehouse (two rows, the back one a step higher) and at the rail of the upper gallery.
+## Crowd3D draws each as a figure from the waist up, which is what shows over a parapet.
+static func crowd_places() -> Array:
+	var out: Array = []
+	for k in N:
+		var a := TAU * k / N
+		var side: int = k if k <= N / 2 else N - k
+		if side in TOWERS:
+			continue
+		var top := 7.22
+		var back := 0.62           # metres behind the wall's face
+		var half := 2.25
+		if k == 0 or k == N / 2:
+			top = 9.12
+			back = 0.35
+			half = 4.1
+		elif side == 6:
+			top = 9.22
+			back = 0.1
+			half = 2.4
+		elif side == 1 or side == 11:
+			half = 1.1                # most of this piece stands behind the gatehouse
+		for row in 2:
+			var n := int(half * 2.0 / 0.82)
+			for i in n:
+				var x := -half + (i + 0.5) * half * 2.0 / n + (0.2 if row == 1 else 0.0)
+				if (side == 1 and ((k < N / 2) == (x < 0.0))) or (side == 11 and ((k < N / 2) == (x > 0.0))):
+					x = -x            # keep to the half that is clear of the gatehouse
+				out.append(_on_wall(a, x, -(back + row * 0.7), top + 0.78 + row * 0.3))   # standing: the waist clears the battlements
+		if side in ARCHES:
+			for cx: float in [-1.25, 1.25]:
+				for i in 2:
+					out.append(_on_wall(a, cx - 0.42 + i * 0.84, -0.75, 3.75 + 0.36))
+	return out
 
 # ---------------------------------------------------------------- the gates
 ## Swings a gate's two leaves: which 0 = the far gate (the opponent's), 1 = the near one

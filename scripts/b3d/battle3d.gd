@@ -796,8 +796,8 @@ func _ready() -> void:
 
 # ---------------- the walk in ----------------
 ## A duel in the castle opens with both fighters coming in (Yahya, Jan 1 2027): the
-## player's gate swings open and his commander runs in, then the gate across the yard
-## opens and the opponent runs in; then the gates shut and the fight begins. A touch
+## player's gate swings open and his commander walks in, then the gate across the yard
+## opens and the opponent walks in; then the gates shut and the fight begins. A touch
 ## skips it. Not in online, team, boss, range and ghost fights (their starts are their own).
 var intro_on := true
 var intro_t := -1.0         # seconds into the walk in; below zero when there is none
@@ -820,14 +820,15 @@ func _intro_begin() -> void:
 	intro_end = -1.0
 	ai_off = true
 	hud.visible = false
-	hero.holder.position = Castle3D.gate_at(1, 3.2)
+	hero.holder.position = Castle3D.gate_at(1, 1.0)
 	hero.holder.rotation.y = PI
-	foe.holder.position = Castle3D.gate_at(0, 3.2)
+	foe.holder.position = Castle3D.gate_at(0, 1.0)
 	foe.holder.rotation.y = 0.0
 	gate_to[1] = 1.0
 	Ghost3D.sound("castle_gate", -4.0)
 
-## One of them comes in: he runs from his gate and slows to a walk for the last steps.
+## One of them comes in at a walk (Yahya: the run was too fast), from his gate to his place.
+const INTRO_PACE := 3.5     # metres a second (a run is 6.4)
 func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 	var left := to - f.holder.position
 	left.y = 0.0
@@ -835,8 +836,7 @@ func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 		f.holder.position = to
 		f.walk(Vector3.ZERO, dt, 0.0)
 		return true
-	var near := left.length() < 2.2
-	f.walk(left.normalized(), dt, minf(SPEED if near else RUN_SPEED, left.length() / maxf(dt, 0.001)), true, not near)
+	f.walk(left.normalized(), dt, minf(INTRO_PACE, left.length() / maxf(dt, 0.001)), true, false)
 	return false
 
 func _intro_tick(dt: float) -> void:
@@ -852,10 +852,11 @@ func _intro_tick(dt: float) -> void:
 		foe.walk(Vector3.ZERO, dt, 0.0)
 		dev_cam = Vector3(2.5, 1.75, clampf(hp.z - 6.5, HERO_AT.z - 4.4, 11.5))
 		dev_look = hp + Vector3(0, 1.3, 0)
-		if there:
-			intro_b = intro_t + 0.45
+		# the other gate starts to open while he walks his last steps
+		if there or hp.distance_to(HERO_AT) < 4.5:
+			intro_b = intro_t + 0.3
 	else:
-		hero.walk(Vector3.ZERO, dt, 0.0)
+		_intro_run(hero, HERO_AT, dt)
 		if intro_t >= intro_b and gate_to[0] == 0.0 and intro_end < 0.0:
 			gate_to[0] = 1.0
 			gate_to[1] = 0.0
@@ -909,7 +910,7 @@ func _input(e: InputEvent) -> void:
 ## Which place the fight stands in: "" = the Arena (the castle courtyard), "oasis" /
 ## "oasis_dark" = map chapter 1, "sand" = the old sand arena with its crowd (dev only).
 var arena_id := ""
-var castle := false         # the fight stands in the castle courtyard: no crowd is heard
+var castle := false         # the fight stands in the castle courtyard
 ## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
 ## opponent). One fights at a time; the next comes up out of the mist when he falls.
 var ghosts := 0
@@ -1684,9 +1685,9 @@ func _ghost_next() -> void:
 var amb: AudioStreamPlayer
 const AMB_DB := -17.0
 
-## The crowd's voice: only where a crowd sits (the castle courtyard has none).
+## The crowd's voice: only where a crowd watches.
 func _cheer(sound: String) -> void:
-	if not castle:
+	if not castle or crowd_mat != null:
 		Sfx.play(sound)
 
 func _ambience() -> void:
