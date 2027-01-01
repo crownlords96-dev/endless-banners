@@ -54,13 +54,13 @@ var voice_said := false    # dev: the entry line was found and played
 var heart := 0.0           # the heartbeat of a commander close to death
 var ticks: Array = []      # hits still to land: {"t", "who", "dmg", "mode", "at", "r", "stun", "last"}
 
-## A commander's ULTIMATE in the arena (the 2D rule kept: it fires by itself when his
-## rage is full). By 3D character id: "n" its name (small gold letters at the top as it begins: Yahya, Dec 30), "summon" / "shield" Fx3D
+## A commander's ULTIMATE in the arena: when his rage is full the player fires it
+## with the ULT button (every commander since Jan 1, Yahya); the computer fires at once. By 3D character id: "n" its name (small gold letters at the top as it begins: Yahya, Dec 30), "summon" / "shield" Fx3D
 ## sheets, "voice" key of his voice line, "mult" one blow against a normal strike,
 ## "model" a real 3D summon (GLB facing +x, wings across z; it replaces the flat "summon" sheet) with
 ## "span" its wing span in metres, "stun" seconds the opponent is held, "t" seconds of the cast, "hit" when it lands.
 const ULTS := {
-	"saladin": {"n": "Eagle of Hattin", "summon": "saladin_ult_summon",
+	"saladin": {"icon": "res://assets/art/commanders/ult_saladin.png", "n": "Eagle of Hattin", "summon": "saladin_ult_summon",
 		"model": "res://assets/3d/fx/saladin_ult_eagle.glb", "span": 4.6, "shield": "saladin_ult_shield", "voice": "ult",
 		"mult": 5.5, "stun": 1.4, "t": 2.0, "hit": 1.3},
 	# "sign" a summon built in code (Sign3D.ult) in place of a sheet or a model
@@ -159,20 +159,23 @@ static func ult_for(f: Fighter3D) -> Dictionary:
 		return ULTS.get(f.ult_key, {})
 	return ult_of(f.id)
 
-## A Battle Pass commander has two ("also" in his row; both rows have an "icon"). The game picks
-## the next one by chance, never the same three times running; the button on the player's screen
-## shows which it is and he fires it himself (Yahya, Jan 1). The computer fires at once.
+## The ultimates of a commander, none if he has none. A Battle Pass commander has two ("also" in
+## his row; both rows have an "icon"): the game picks the next one by chance, never the same three
+## times running, and the button on the player's screen shows which it is (Yahya, Jan 1).
 static func ult_keys(id: String) -> Array:
-	var u: Dictionary = ULTS.get(id, {})
-	return [id] + u["also"] if u.has("also") and not ult_as.has(id) else []
+	if not has_ult(id):
+		return []
+	return [id] + (ULTS[id].get("also", []) if ULTS.has(id) and not ult_as.has(id) else [])
 
 func _ult_pick(f: Fighter3D) -> void:
+	if ult_t > 0.0 or is_instance_valid(volley.get(f)) or (f.ult_key != "" and not f.ult_used):
+		return
 	var keys := ult_keys(f.id)
-	if keys.is_empty() or ult_t > 0.0 or is_instance_valid(volley.get(f)) or (f.ult_key != "" and not f.ult_used):
+	if keys.is_empty():
 		return
 	f.ult_used = false
 	var k: String = keys.pick_random()
-	if f.ult_past.size() >= 2 and f.ult_past[-1] == k and f.ult_past[-2] == k:
+	if keys.size() > 1 and f.ult_past.size() >= 2 and f.ult_past[-1] == k and f.ult_past[-2] == k:
 		keys.erase(k)
 		k = keys.pick_random()
 	f.ult_past.append(k)
@@ -3846,7 +3849,12 @@ func demo_ult(save: bool, view := "") -> void:
 	if "wounded" in OS.get_cmdline_user_args():
 		var who: Fighter3D = foe if view == "taken" else hero     # for what changes at low health
 		who.hp = who.max_hp * 0.4
-	ult_auto = true     # "taken": the opponent's falls on us
+	if "press" in OS.get_cmdline_user_args():     # as the player: the button lights up, then he presses it
+		await get_tree().create_timer(0.8).timeout
+		print("B3D ULT waits for the button: casts=%d" % ult_count)
+		press_ult()
+	else:
+		ult_auto = true     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him
 		if view == "runside":

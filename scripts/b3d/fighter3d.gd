@@ -43,7 +43,7 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
-var ult_key := ""          # of a commander with two ultimates: the one that comes next (battle3d._ult_pick)
+var ult_key := ""          # the ultimate that comes next, "" if he has none (battle3d._ult_pick)
 var ult_past: Array = []
 var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
