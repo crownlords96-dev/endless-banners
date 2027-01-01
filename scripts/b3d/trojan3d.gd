@@ -329,7 +329,7 @@ func _settle(u: Dictionary, dt: float) -> void:
 	u["last"] = now
 	var floor_y := TrojanMap.height(now)
 	if floor_y == 0.0 and TrojanMap.in_river(now):
-		floor_y = -0.28
+		floor_y = TrojanMap.WADE
 	elif floor_y == 0.0 and TrojanMap.on_bridge(now):
 		floor_y = 0.2
 	if float(u["y"]) > floor_y + 0.45:
@@ -553,7 +553,7 @@ func _fly(dt: float) -> void:
 		if hit:
 			node.queue_free()
 			continue
-		if _wall(a, b) or b.y < TrojanMap.height(Vector2(b.x, b.z)) - 0.15 or b.y < 0.0:
+		if _wall(a, b) or b.y < TrojanMap.height(Vector2(b.x, b.z)) - 0.15 or b.y < (TrojanMap.WADE if TrojanMap.in_river(Vector2(b.x, b.z)) else 0.0):
 			s["stuck"] = 6.0
 			node.global_position = b
 			keep.append(s)

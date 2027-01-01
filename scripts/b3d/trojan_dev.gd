@@ -292,6 +292,12 @@ func _shots() -> void:
 		await snap("horse")
 		t.film = [Vector3(-60, 7, 15), Vector3(-90, 5, 0)]
 		await snap("castle")
+		t.film = [Vector3(64, 7, 14), Vector3(92, 5.5, 0)]
+		await snap("red")
+		t.film = [Vector3(90.5, 5.5, 13), Vector3(103, 3.5, -4)]
+		await snap("yard")
+		t.film = [Vector3(0, 4.5, 21), Vector3(24, 0.5, 29)]
+		await snap("stream")
 		t.film = [Vector3(-28, 7, -2), Vector3(-43, 4.2, -15)]
 		await snap("tower")
 		t.film = []

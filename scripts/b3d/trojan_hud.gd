@@ -206,8 +206,9 @@ func _map() -> void:
 	var h := w * 112.0 / 220.0
 	var r := Rect2(size.x - w - 12 * k, 12 * k, w, h)
 	plate(r.grow(4 * k))
-	# the picture covers 240 x 128 m; the field shown is 220 x 112
-	draw_texture_rect_region(ground, r, Rect2(10 * 8.5, 8 * 8.5, 220 * 8.5, 112 * 8.5), Color(0.9, 0.86, 0.8))
+	# the picture starts at (-150, -64) and is 300 m wide; the field shown is 220 x 112
+	var px := ground.get_width() / 300.0
+	draw_texture_rect_region(ground, r, Rect2(40 * px, 8 * px, 220 * px, 112 * px), Color(0.9, 0.86, 0.8))
 	var at := func(p: Vector2) -> Vector2:
 		return r.position + Vector2((p.x + 110.0) / 220.0 * r.size.x, (p.y + 56.0) / 112.0 * r.size.y)
 	for t in 2:

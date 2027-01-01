@@ -2,7 +2,8 @@ class_name TrojanMap
 ## The field of the Trojan Horse mode, after Yahya's Gemini picture (Jan 1 2027): the plain of
 ## Troy at sunset, a blue castle in the west (-x), a red one in the east (+x), the horse on a
 ## stone plaza between them and three roads to each gate. North (-z) is the sea.
-## Everything still is melted into a few meshes, one surface a colour: 22 fighters need the rest.
+## Everything still comes from tools/trojan_blender.py in squares, so the camera skips what it does
+## not see: 22 fighters need the rest. This file knows the rules of the ground and dresses the pieces.
 
 const DIR := "res://assets/3d/map/trojan/"
 const HALF := Vector2(104.0, 56.0)          # where feet may go
@@ -15,12 +16,11 @@ const TOP := 5.0
 const TOP_R := 2.9                          # half the platform
 const RAMP_W := 1.3
 const RAMP_L := 8.5
-const RUNES := [Vector2(-25, -43), Vector2(25, -43), Vector2(-25, 45), Vector2(25, 45)]
-const RACKS := [Vector2(-82, -11), Vector2(-82, 11), Vector2(82, -11), Vector2(82, 11), Vector2(13.5, 21), Vector2(-13.5, -21)]
+const RUNES := [Vector2(-19, -21), Vector2(19, -21), Vector2(-13, 26), Vector2(13, 26)]
+const RACKS := [Vector2(-82, -11), Vector2(-82, 11), Vector2(82, -11), Vector2(82, 11), Vector2(9.5, 17.5), Vector2(-9.5, -17.5)]
 const BLUE := Color("#2f6fd6")
 const RED := Color("#c8382c")
-const RIVER := [[Vector2(-9, 10), Vector2(-17, 17), Vector2(-24, 21), Vector2(-27, 28), Vector2(-33, 36), Vector2(-44, 44), Vector2(-56, 64)],
-	[Vector2(9, 10), Vector2(17, 17), Vector2(24, 21), Vector2(27, 28), Vector2(33, 36), Vector2(44, 44), Vector2(56, 64)]]
+const WADE := -0.5                           # the river's bed
 
 ## Round things nobody walks through: [Vector2, radius].
 static var blocks: Array = []
@@ -130,19 +130,17 @@ static func in_castle(p: Vector2) -> int:
 	return -1
 
 static func in_river(p: Vector2) -> bool:
-	if p.y < 11.0 or absf(p.x) > 58.0 or p.length() < 13.4:
+	if p.y < 9.0 or absf(p.x) > 62.0 or p.length() < 13.2:
 		return false
-	var line: Array = RIVER[0 if p.x < 0 else 1]
+	var line := TrojanLayout.RIVER
+	p.x = absf(p.x)
 	for i in line.size() - 1:
 		if Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p) < 2.1:
 			return not on_bridge(p)
 	return false
 
 static func on_bridge(p: Vector2) -> bool:
-	for m in [-1.0, 1.0]:
-		if p.distance_to(Vector2(m * 30.5, 31.5)) < 5.2:
-			return true
-	return false
+	return Vector2(absf(p.x), p.y).distance_to(TrojanLayout.BRIDGE) < 5.2
 
 ## A step from a to b for a fighter of this team: walls, towers, trees. His castle's gate opens
 ## for him; the enemy's never does (Yahya, Jan 1 2027).
@@ -223,26 +221,6 @@ class Melt:
 		into.add_child(mi)
 		return mi
 
-static var _mats := {}
-
-## Stone ("brick") or planks ("wood") in any colour; the tile is laid by place, so no seams to plan.
-static func skin(tile: String, c: Color, size := 2.0, local := false) -> StandardMaterial3D:
-	var k := "%s%s%s%s" % [tile, c.to_html(), size, local]
-	if not _mats.has(k):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.roughness = 1.0
-		if tile != "":
-			m.albedo_texture = load(DIR + tile + ".jpg")
-			m.uv1_triplanar = true
-			m.uv1_world_triplanar = not local
-			m.uv1_scale = Vector3.ONE / size
-		_mats[k] = m
-	return _mats[k]
-
-static func box() -> Mesh:
-	return Oasis3D._mesh("box")
-
 static func build(world: Node3D) -> Dictionary:
 	blocks.clear()
 	make_roads()
@@ -253,17 +231,21 @@ static func build(world: Node3D) -> Dictionary:
 	_rivers(world)
 	var gates := []
 	for t in 2:
-		gates.append(_castle(world, t))
-	_towers(world)
-	_plants(world, rng)
-	_ruins(world, rng)
-	_ships(world)
+		var at := Node3D.new()           # a door looks to the field; the game slides it up
+		at.position.x = side_x(t) * GATE_X
+		at.rotation.y = PI if t == 0 else 0.0
+		world.add_child(at)
+		var door := piece("door_blue" if t == 0 else "door_red")
+		at.add_child(door)
+		gates.append(door)
 	var runes := []
 	for p: Vector2 in RUNES:
 		runes.append(_rune(world, p))
 	var racks := []
 	for p: Vector2 in RACKS:
 		racks.append(_rack(world, p))
+	_scatter(world, rng, 2600, false)
+	_scatter(world, rng, 800, true)
 	return {"gates": gates, "runes": runes, "racks": racks}
 
 static func _sky(world: Node3D) -> void:
@@ -272,22 +254,22 @@ static func _sky(world: Node3D) -> void:
 	env.background_color = Color("#f0b070")
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#cfa9a0")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_color = Color("#d8c2b0")
+	env.ambient_light_energy = 0.78
 	env.fog_enabled = true
-	env.fog_light_color = Color("#f2b680")
-	env.fog_density = 0.0032
+	env.fog_light_color = Color("#f0c89a")
+	env.fog_density = 0.0024
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.0
+	env.adjustment_saturation = 0.94
 	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-27, 152, 0)      # low over the sea
-	sun.light_color = Color("#ffc98a")
-	sun.light_energy = 1.25
+	sun.light_color = Color("#ffe2b4")
+	sun.light_energy = 1.2
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 46.0
@@ -303,72 +285,90 @@ static func _sky(world: Node3D) -> void:
 	var sh := Shader.new()
 	sh.code = "shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+uniform sampler2D puff : repeat_enable, filter_linear_mipmap;
 varying vec3 d;
 void vertex() { d = normalize(VERTEX); }
 void fragment() {
 	vec3 n = normalize(d);
-	vec3 c = mix(vec3(1.0, 0.80, 0.52), vec3(0.97, 0.68, 0.50), smoothstep(0.0, 0.14, n.y));
-	c = mix(c, vec3(0.74, 0.60, 0.68), smoothstep(0.10, 0.38, n.y));
-	c = mix(c, vec3(0.44, 0.52, 0.74), smoothstep(0.32, 0.85, n.y));
+	vec3 c = mix(vec3(1.0, 0.88, 0.62), vec3(0.99, 0.79, 0.58), smoothstep(0.0, 0.14, n.y));
+	c = mix(c, vec3(0.88, 0.73, 0.66), smoothstep(0.10, 0.38, n.y));
+	c = mix(c, vec3(0.58, 0.65, 0.78), smoothstep(0.32, 0.85, n.y));
 	float s = distance(n, normalize(vec3(0.16, 0.085, -1.0)));
-	c += vec3(0.9, 0.55, 0.15) * exp(-s * 5.0) * 0.35;
-	c = mix(c, vec3(1.0, 0.96, 0.78), smoothstep(0.062, 0.054, s));
-	float band = sin(n.x * 9.0 + sin(n.y * 40.0) * 0.8) * sin(n.z * 7.0 + n.y * 30.0);
-	c = mix(c, vec3(1.0, 0.86, 0.70), smoothstep(0.35, 0.8, band) * smoothstep(0.04, 0.12, n.y) * smoothstep(0.42, 0.2, n.y) * 0.5);
+	c += vec3(0.5, 0.36, 0.10) * exp(-s * 4.0) * 0.5;
+	c = mix(c, vec3(1.0, 0.98, 0.84), smoothstep(0.062, 0.054, s));
+	// heaps of cloud with a lit brow and a mauve belly
+	vec2 q = vec2(atan(n.x, n.z) * 0.9549, n.y * 1.9);
+	float a = texture(puff, q + vec2(TIME * 0.0006, 0.0)).r;
+	float up = texture(puff, q + vec2(TIME * 0.0006, 0.045)).r;
+	float k = smoothstep(0.55, 0.72, a) * smoothstep(0.02, 0.10, n.y) * smoothstep(0.62, 0.34, n.y);
+	c = mix(c, mix(vec3(0.90, 0.70, 0.62), vec3(1.0, 0.91, 0.76), smoothstep(-0.05, 0.09, a - up)), k * 0.7);
 	ALBEDO = pow(c, vec3(1.9));
 }"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
+	sm.set_shader_parameter("puff", _noise(0.012, 5))
 	dome.material_override = sm
 	world.add_child(dome)
 
-static func _ground(world: Node3D) -> void:
-	var g := MeshInstance3D.new()
-	var p := PlaneMesh.new()
-	p.size = Vector2(240, 128)
-	g.mesh = p
+static var _painted := {}
+
+## The surfaces of the Blender pieces, by the name they carry: colour is painted on their corners,
+## a brush grain goes over it. `still` pieces take the grain from their place in the world.
+static func paint(what: String, still: bool) -> StandardMaterial3D:
+	var k := what + str(still)
+	if _painted.has(k):
+		return _painted[k]
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(DIR + "ground.jpg")
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.roughness = 1.0
-	# close to the feet the picture alone would look soft: a fine grain over it
-	var nz := FastNoiseLite.new()
-	nz.frequency = 0.09
-	nz.fractal_octaves = 4
-	var nt := NoiseTexture2D.new()
-	nt.width = 256
-	nt.height = 256
-	nt.seamless = true
-	nt.generate_mipmaps = true
-	nt.noise = nz
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(0.72, 0.68, 0.62), Color(1, 1, 1)])
-	ramp.offsets = PackedFloat32Array([0.25, 0.7])
-	nt.color_ramp = ramp
-	m.detail_enabled = true
-	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-	m.detail_albedo = nt
-	m.uv2_triplanar = true
-	m.uv2_scale = Vector3.ONE * 0.3
-	g.material_override = m
-	world.add_child(g)
-	# the land goes on past the field, south, east and west
-	var far := skin("", Color("#c79f52"))
-	var melt := Melt.new()
-	melt.put(far, box(), Vector3(0, -0.55, 150), Vector3(700, 1, 180))
-	melt.put(far, box(), Vector3(-230, -0.55, 0), Vector3(222, 1, 126))
-	melt.put(far, box(), Vector3(230, -0.55, 0), Vector3(222, 1, 126))
-	var hill := skin("", Color("#a8813f"))
-	for i in 14:
-		var a := PI * (0.06 + 0.88 * i / 13.0)
-		melt.put(hill, Oasis3D._mesh("dune"), Vector3(cos(a) * 190, -4, sin(a) * 150 + 10), Vector3(70 + (i * 37) % 40, 26 + (i * 23) % 22, 50), Vector3(0, a, 0))
-	melt.done(world, false)
+	m.vertex_color_use_as_albedo = true
+	match what:
+		"wood":
+			m.albedo_texture = load(DIR + "wood.jpg")
+			m.albedo_color = Color(1.12, 1.12, 1.12)
+		"plank", "paint", "far":
+			m.albedo_texture = load(DIR + ("plank.jpg" if what == "plank" else "stone.jpg"))
+			m.albedo_color = Color(1.1, 1.1, 1.1)
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = still
+			m.uv1_scale = Vector3.ONE * (0.42 if what == "plank" else (0.1 if what == "far" else 0.45))
+		"leaf":
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.albedo_color = Color(1.15, 1.15, 1.15)
+		"ground":
+			m.albedo_texture = load(DIR + "ground.jpg")
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m.albedo_color = Color(0.84, 0.82, 0.82)
+			m.texture_repeat = false
+			# close to the feet the picture alone would look soft: a fine grain over it
+			m.detail_enabled = true
+			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+			m.detail_albedo = load(DIR + "stone.jpg")
+			m.uv2_triplanar = true
+			m.uv2_world_triplanar = true
+			m.uv2_scale = Vector3.ONE * 0.55
+	_painted[k] = m
+	return m
+
+## One piece from tools/trojan_blender.py, dressed.
+static func piece(what: String, still := false) -> Node3D:
+	var n: Node3D = (load(DIR + what + (".scn" if what == "field" else ".glb")) as PackedScene).instantiate()
+	for c: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in c.mesh.get_surface_count():
+			c.set_surface_override_material(i, paint(c.mesh.surface_get_material(i).resource_name, still))
+		if String(c.name).begins_with("land") or String(c.name).begins_with("sea"):
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
+static func _ground(world: Node3D) -> void:
+	world.add_child(piece("field", true))
+	for b: Vector3 in TrojanLayout.BLOCKS:
+		blocks.append([Vector2(b.x, b.y), b.z])
 	var sea := MeshInstance3D.new()
 	var sp := PlaneMesh.new()
 	sp.size = Vector2(900, 280)
 	sea.mesh = sp
-	sea.position = Vector3(0, 0.03, -62 - 140)
+	sea.position = Vector3(0, -0.3, -56 - 140)
 	sea.material_override = _sea()
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(sea)
@@ -384,212 +384,93 @@ void fragment() {
 	float a = texture(n, wp.xz * vec2(0.03, 0.07) + TIME * vec2(0.004, 0.012)).r;
 	float b = texture(n, wp.xz * vec2(0.07, 0.16) - TIME * vec2(0.006, -0.015)).r;
 	float k = a * 0.5 + b * 0.5;
-	float far = smoothstep(-64.0, -250.0, wp.z);
-	vec3 c = mix(vec3(0.20, 0.52, 0.58), vec3(0.95, 0.72, 0.50), far * 0.9);
+	float far = smoothstep(-70.0, -210.0, wp.z);
+	vec3 c = mix(vec3(0.36, 0.68, 0.68), vec3(0.98, 0.80, 0.56), far * 0.95);
 	float path = exp(-abs(wp.x - 30.0 + wp.z * 0.0) * 0.022);
-	c += vec3(1.0, 0.66, 0.32) * smoothstep(0.5, 0.66, k) * (0.18 + path * 0.75);
-	float foam = smoothstep(-66.5, -62.4, wp.z + (k - 0.5) * 7.0 + sin(TIME * 0.7 + wp.x * 0.07) * 0.9);
+	c += vec3(1.0, 0.66, 0.32) * smoothstep(0.5, 0.66, k) * (0.12 + path * 0.6);
+	float foam = smoothstep(-66.0, -60.5, wp.z + (k - 0.5) * 7.0 + sin(TIME * 0.7 + wp.x * 0.07) * 0.9);
 	c = mix(c, vec3(1.0, 0.93, 0.82), foam * 0.85);
 	ALBEDO = pow(c, vec3(2.2));
 }"
+	var m := ShaderMaterial.new()
+	m.shader = s
+	m.set_shader_parameter("n", _noise(0.03, 3))
+	return m
+
+static func _noise(f: float, octaves: int) -> NoiseTexture2D:
 	var nz := FastNoiseLite.new()
-	nz.frequency = 0.03
+	nz.frequency = f
+	nz.fractal_octaves = octaves
 	var t := NoiseTexture2D.new()
 	t.seamless = true
 	t.width = 256
 	t.height = 256
 	t.generate_mipmaps = true
 	t.noise = nz
+	return t
+
+## The streams: clear over the stones, teal, with glints that run downhill.
+static func _stream() -> ShaderMaterial:
+	var s := Shader.new()
+	s.code = "shader_type spatial;
+render_mode unshaded, depth_draw_never;
+uniform sampler2D n : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	vec2 q = vec2(UV.x * 0.12, UV.y * 0.11);
+	float a = texture(n, q - vec2(0.0, TIME * 0.05)).r;
+	float b = texture(n, q * 1.9 + vec2(0.3, -TIME * 0.09)).r;
+	float e = abs(UV.x);
+	float glint = smoothstep(0.57, 0.66, a * 0.5 + b * 0.5);
+	float foam = smoothstep(0.50, 0.72, e + (a - 0.5) * 0.9) * smoothstep(0.95, 0.7, e);
+	vec3 c = mix(vec3(0.34, 0.63, 0.64), vec3(0.52, 0.76, 0.74), b);
+	c = mix(c, vec3(0.97, 0.97, 0.90), max(glint * 0.8, foam * 0.55));
+	ALBEDO = pow(c, vec3(2.2));
+	ALPHA = mix(0.72, 0.95, max(glint, foam));
+}"
 	var m := ShaderMaterial.new()
 	m.shader = s
-	m.set_shader_parameter("n", t)
+	m.set_shader_parameter("n", _noise(0.03, 3))
 	return m
 
 static func _rivers(world: Node3D) -> void:
-	for line: Array in RIVER:
+	for m in [-1.0, 1.0]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		var c := Curve2D.new()
-		for q: Vector2 in line:
-			c.add_point(q)
-		var pts := c.get_baked_points()
-		for i in range(0, pts.size(), 8):
-			var d := (pts[mini(i + 8, pts.size() - 1)] - pts[maxi(i - 8, 0)]).normalized().orthogonal() * 2.3
-			for s in [-1.0, 1.0]:
+		var pts := TrojanLayout.RIVER
+		for i in pts.size():
+			var d: Vector2 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized().orthogonal() * 3.0
+			for s in [-m, m]:
 				st.set_normal(Vector3.UP)
-				st.add_vertex(Vector3(pts[i].x + d.x * s, 0.03, pts[i].y + d.y * s))
+				st.set_uv(Vector2(s, i))
+				st.add_vertex(Vector3((pts[i].x + d.x * s) * m, -0.2, pts[i].y + d.y * s))
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
-		var wm := Oasis3D._water(Vector2(0.02 * signf(line[3].x), 0.07))
-		mi.material_override = wm
+		mi.material_override = _stream()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(mi)
-	# the bridges on the south road
-	var wood := skin("wood", Color("#a5713f"), 1.6)
-	var dark := skin("wood", Color("#70452a"), 1.2)
-	for m in [-1.0, 1.0]:
-		var melt := Melt.new()
-		for i in 11:
-			melt.put(wood, box(), Vector3(-4.5 + i * 0.9, 0.1 + 0.16 * (1.0 - absf(i - 5) / 5.0), 0), Vector3(0.84, 0.14, 7.6))
-		for z in [-3.9, 3.9]:
-			for x in [-4.6, 0.0, 4.6]:
-				melt.put(dark, box(), Vector3(x, 0.6, z), Vector3(0.3, 1.5, 0.3))
-			melt.put(dark, box(), Vector3(0, 1.1, z), Vector3(9.6, 0.16, 0.16))
-			melt.put(dark, box(), Vector3(0, 0.66, z), Vector3(9.6, 0.1, 0.1))
-		var b := melt.done(world)
-		b.position = Vector3(m * 30.5, 0, 31.3)
-		b.rotation.y = m * 0.42
-
-static func _flag(melt: Melt, at: Vector3, c: Color, k := 1.0) -> void:
-	melt.put(skin("", Color("#5a3a22")), Oasis3D._mesh("cyl6"), at + Vector3(0, 1.9 * k, 0), Vector3(0.16, 3.8 * k, 0.16))
-	melt.put(skin("", c), Oasis3D._mesh("prism"), at + Vector3(0, 3.1 * k, 1.0 * k), Vector3(1.3 * k, 2.0 * k, 0.07), Vector3(PI * 0.5, 0, 0) + Vector3(0, PI * 0.5, 0))
-
-## Yellow stone walls, square towers, a gate that looks to the field. Returns its moving door.
-static func _castle(world: Node3D, team: int) -> Node3D:
-	var root := Node3D.new()
-	root.position.x = side_x(team) * GATE_X
-	root.rotation.y = PI if team == 0 else 0.0        # its inside is +x
-	world.add_child(root)
-	var col := BLUE if team == 0 else RED
-	var stone := skin("brick", Color("#e6c48c"), 3.2)
-	var trim := skin("brick", Color("#c79c62"), 2.2)
-	var roof := skin("wood", col.lerp(Color.BLACK, 0.12), 2.0)
-	var cloth := skin("", col)
-	var gold := skin("", Color("#f0c04a"))
-	var W := CASTLE_W + 1.0
-	var melt := Melt.new()
-	var merlon := func(x0: float, z0: float, x1: float, z1: float, y: float):
-		var n := int(Vector2(x0, z0).distance_to(Vector2(x1, z1)) / 1.9)
-		for i in n + 1:
-			melt.put(stone, box(), Vector3(lerpf(x0, x1, i / float(n)), y + 0.55, lerpf(z0, z1, i / float(n))), Vector3(1.0, 1.1, 1.0))
-	# front wall on both sides of the gate, sides, back
-	for s in [-1.0, 1.0]:
-		var half := (W - GATE_W) * 0.5
-		melt.put(stone, box(), Vector3(0, 4, s * (GATE_W + half)), Vector3(2.0, 8, half * 2.0))
-		melt.put(trim, box(), Vector3(0, 7.9, s * (GATE_W + half)), Vector3(2.4, 0.5, half * 2.0))
-		merlon.call(0.0, s * (GATE_W + 3.0), 0.0, s * W, 8.1)
-		melt.put(stone, box(), Vector3(11, 4, s * W), Vector3(22, 8, 2.0))
-		merlon.call(1.0, s * W, 21.0, s * W, 8.0)
-		# gate towers
-		melt.put(stone, box(), Vector3(-0.6, 5.6, s * (GATE_W + 2.0)), Vector3(4.2, 11.2, 4.0))
-		melt.put(trim, box(), Vector3(-0.6, 11.2, s * (GATE_W + 2.0)), Vector3(4.8, 0.6, 4.6))
-		merlon.call(-2.6, s * (GATE_W + 2.0) - 1.9, -2.6, s * (GATE_W + 2.0) + 1.9, 11.4)
-		merlon.call(1.4, s * (GATE_W + 2.0) - 1.9, 1.4, s * (GATE_W + 2.0) + 1.9, 11.4)
-		melt.put(cloth, box(), Vector3(-2.75, 6.6, s * (GATE_W + 2.0)), Vector3(0.1, 5.0, 2.0))
-		melt.put(gold, box(), Vector3(-2.78, 9.2, s * (GATE_W + 2.0)), Vector3(0.14, 0.3, 2.3))
-		melt.put(gold, Oasis3D._mesh("cyl12"), Vector3(-2.8, 7.0, s * (GATE_W + 2.0)), Vector3(1.2, 0.12, 1.2), Vector3(0, 0, PI * 0.5))
-		_flag(melt, Vector3(-0.6, 11.4, s * (GATE_W + 2.0)), col, 1.2)
-		# corner towers, round with pointed roofs
-		for x in [0.0, 22.0]:
-			melt.put(stone, Oasis3D._mesh("cyl12"), Vector3(x, 5.5, s * W), Vector3(6, 11, 6))
-			melt.put(trim, Oasis3D._mesh("cyl12"), Vector3(x, 11.0, s * W), Vector3(6.8, 0.7, 6.8))
-			melt.put(roof, Oasis3D._mesh("cone6"), Vector3(x, 13.6, s * W), Vector3(7.4, 4.6, 7.4))
-			_flag(melt, Vector3(x, 15.6, s * W), col, 0.9)
-	melt.put(stone, box(), Vector3(22, 4, 0), Vector3(2.0, 8, W * 2.0))
-	# the arch over the gate
-	melt.put(stone, box(), Vector3(0, 9.4, 0), Vector3(2.4, 2.6, GATE_W * 2.0))
-	merlon.call(0.0, -GATE_W + 0.6, 0.0, GATE_W - 0.6, 10.6)
-	for i in 9:
-		var a := PI * i / 8.0
-		melt.put(trim, box(), Vector3(-0.3, 4.4 + sin(a) * 3.9, cos(a) * (GATE_W - 0.2)), Vector3(2.5, 1.7, 1.0), Vector3(-a + PI * 0.5, 0, 0))
-	# the keep behind
-	melt.put(stone, box(), Vector3(17, 8, 0), Vector3(9, 16, 13))
-	melt.put(trim, box(), Vector3(17, 16, 0), Vector3(10, 0.8, 14))
-	merlon.call(12.4, -6.6, 12.4, 6.6, 16.2)
-	melt.put(roof, Oasis3D._mesh("prism"), Vector3(17.5, 19.4, 0), Vector3(12, 6, 8), Vector3(0, PI * 0.5, 0))
-	melt.put(cloth, box(), Vector3(12.4, 9.5, 0), Vector3(0.12, 8, 3.4))
-	melt.put(gold, Oasis3D._mesh("cyl12"), Vector3(12.3, 10.4, 0), Vector3(2.2, 0.14, 2.2), Vector3(0, 0, PI * 0.5))
-	melt.done(root)
-	# the door: a grille of beams that slides up
-	var door := Node3D.new()
-	root.add_child(door)
-	var dm := Melt.new()
-	var beam := skin("wood", Color("#7a4d2b"), 1.2, true)
-	var iron := skin("", Color("#3c3a40"))
-	for i in 10:
-		dm.put(beam, box(), Vector3(0, 3.9, -GATE_W + 0.46 + i * 0.92), Vector3(0.34, 7.8, 0.66))
-	for y in [1.2, 3.6, 6.0]:
-		dm.put(iron, box(), Vector3(-0.24, y, 0), Vector3(0.14, 0.4, GATE_W * 2.0))
-	dm.put(gold, Oasis3D._mesh("cyl12"), Vector3(-0.34, 3.7, 0), Vector3(2.0, 0.16, 2.0), Vector3(0, 0, PI * 0.5))
-	dm.put(cloth, Oasis3D._mesh("cyl12"), Vector3(-0.4, 3.7, 0), Vector3(1.5, 0.16, 1.5), Vector3(0, 0, PI * 0.5))
-	dm.done(door)
-	return door
-
-static func _towers(world: Node3D) -> void:
-	var wood := skin("wood", Color("#a8743f"), 1.8)
-	var dark := skin("wood", Color("#6e4528"), 1.3)
-	var melt := Melt.new()
-	for i in TOWERS.size():
-		var c := Vector3(TOWERS[i].x, 0, TOWERS[i].y)
-		var d := ramp_dir(i).x
-		var col := skin("", BLUE if c.x < 0 else RED)
-		for x in [-1.0, 1.0]:
-			for z in [-1.0, 1.0]:
-				melt.put(dark, box(), c + Vector3(x * 2.6, 4.4, z * 2.6), Vector3(0.42, 8.8, 0.42))
-			melt.put(dark, box(), c + Vector3(x * 2.6, 2.4, 0), Vector3(0.2, 0.3, 6.6), Vector3(0.72 * x, 0, 0))
-			melt.put(dark, box(), c + Vector3(0, 2.4, x * 2.6), Vector3(6.6, 0.3, 0.2), Vector3(0, 0, 0.72 * x))
-		melt.put(wood, box(), c + Vector3(0, TOP - 0.16, 0), Vector3(TOP_R * 2 + 0.3, 0.32, TOP_R * 2 + 0.3))
-		# a low wall on three sides and by the stairs
-		for z in [-1.0, 1.0]:
-			melt.put(wood, box(), c + Vector3(0, TOP + 0.5, z * TOP_R), Vector3(TOP_R * 2, 1.0, 0.18))
-			melt.put(dark, box(), c + Vector3(0, TOP + 1.05, z * TOP_R), Vector3(TOP_R * 2 + 0.3, 0.16, 0.3))
-			melt.put(wood, box(), c + Vector3(d * TOP_R, TOP + 0.5, z * 2.15), Vector3(0.18, 1.0, 1.5))
-		melt.put(wood, box(), c + Vector3(-d * TOP_R, TOP + 0.5, 0), Vector3(0.18, 1.0, TOP_R * 2))
-		melt.put(dark, box(), c + Vector3(-d * TOP_R, TOP + 1.05, 0), Vector3(0.3, 0.16, TOP_R * 2 + 0.3))
-		melt.put(col, Oasis3D._mesh("cone6"), c + Vector3(0, 9.9, 0), Vector3(8.6, 2.6, 8.6), Vector3(0, PI / 6, 0))
-		_flag(melt, c + Vector3(0, 10.9, 0), BLUE if c.x < 0 else RED, 0.7)
-		# the stairs
-		var n := 15
-		for s in n:
-			var k := (s + 0.5) / n
-			melt.put(wood, box(), c + Vector3(d * (TOP_R + RAMP_L * k), TOP * (1.0 - k) - 0.06, 0), Vector3(RAMP_L / n + 0.12, 0.14, RAMP_W * 2 + 0.2))
-		var slope := atan2(TOP, RAMP_L)
-		for z in [-1.0, 1.0]:
-			melt.put(dark, box(), c + Vector3(d * (TOP_R + RAMP_L * 0.5), TOP * 0.5 - 0.3, z * (RAMP_W + 0.18)), Vector3(Vector2(TOP, RAMP_L).length(), 0.36, 0.18), Vector3(0, 0, -d * slope))
-	melt.done(world)
-
-static func _plants(world: Node3D, rng: RandomNumberGenerator) -> void:
-	var olive := [skin("", Color("#8b9a4a")), skin("", Color("#74863e")), skin("", Color("#9fa858"))]
-	var dark := [skin("", Color("#4c6a3a")), skin("", Color("#3d5933"))]
-	var trunk := skin("", Color("#7c5a3c"))
-	var ball := Oasis3D._mesh("dune")
-	var melt := Melt.new()
-	var spots: Array[Vector2] = []
-	for side in [-1.0, 1.0]:
-		for p: Vector2 in [Vector2(20, -24), Vector2(30, -18), Vector2(52, -18), Vector2(58, -28), Vector2(38, -46), Vector2(66, -36), Vector2(50, 20),
-				Vector2(60, 30), Vector2(17, 27), Vector2(70, 22), Vector2(46, 50), Vector2(12, 48), Vector2(78, -30), Vector2(78, 34)]:
-			spots.append(Vector2(p.x * side, p.y))
-	for p in spots:
-		var q := p + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
-		var o := Vector3(q.x, 0, q.y)
-		blocks.append([q, 0.5])
-		if rng.randf() < 0.68:
-			var h := rng.randf_range(0.9, 1.25)
-			melt.put(trunk, Oasis3D._mesh("cyl6"), o + Vector3(0, 1.1 * h, 0), Vector3(0.6, 2.4 * h, 0.6), Vector3(0.12, rng.randf() * 6, 0.1))
-			for i in 5:
-				var a := rng.randf() * TAU
-				var r := rng.randf_range(0.5, 1.3) if i > 0 else 0.0
-				melt.put(olive[i % 3], ball, o + Vector3(cos(a) * r, (2.9 + rng.randf_range(-0.3, 0.7)) * h, sin(a) * r), Vector3(2.5, 1.9, 2.5) * rng.randf_range(0.75, 1.1), Vector3(0, a, 0))
-		else:
-			var h := rng.randf_range(6.5, 9.0)
-			melt.put(trunk, Oasis3D._mesh("cyl6"), o + Vector3(0, 0.6, 0), Vector3(0.4, 1.4, 0.4))
-			melt.put(dark[0], ball, o + Vector3(0, h * 0.5, 0), Vector3(1.8, h, 1.8))
-			melt.put(dark[1], Oasis3D._mesh("cone6"), o + Vector3(0, h * 0.8, 0), Vector3(1.2, h * 0.5, 1.2))
-	melt.done(world)
-	# dry grass and poppies: one mesh, many places
-	_scatter(world, rng, 900, false)
-	_scatter(world, rng, 260, true)
 
 static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: bool) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if poppy:
-		for i in 5:
-			var a := TAU * i / 5.0
+		# a stalk, four cupped petals, a dark heart
+		for f in 3:
+			var turn := Vector3(cos(f * 2.1), 0, sin(f * 2.1))
+			var o := Vector3(turn.x, 0, turn.z) * 0.13 * f
+			var top := o + Vector3(turn.z * 0.06, 0.4 + 0.07 * f, 0)
 			st.set_normal(Vector3.UP)
-			st.add_vertex(Vector3(0, 0.42, 0))
-			st.add_vertex(Vector3(cos(a) * 0.15, 0.5, sin(a) * 0.15))
-			st.add_vertex(Vector3(cos(a + 1.2) * 0.15, 0.5, sin(a + 1.2) * 0.15))
+			st.set_color(Color(0.2, 0.3, 0.08))
+			for v in [o - turn * 0.012, o + turn * 0.012, top]:
+				st.add_vertex(v)
+			for i in 4:
+				var a := TAU * i / 4.0 + f
+				var l := top + Vector3(cos(a - 0.75) * 0.085, 0.05, sin(a - 0.75) * 0.085)
+				var r := top + Vector3(cos(a + 0.75) * 0.085, 0.05, sin(a + 0.75) * 0.085)
+				st.set_color(Color(0.06, 0.01, 0.02))
+				st.add_vertex(top)
+				st.set_color(Color(0.85, 0.05, 0.03) if i % 2 else Color(0.62, 0.03, 0.03))
+				st.add_vertex(l)
+				st.add_vertex(r)
 	else:
 		for i in 7:
 			var a := TAU * i / 7.0
@@ -611,7 +492,9 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 			continue
 		if p.length() < 15 or near_road(p) < 5.0 or in_river(p) or on_bridge(p):
 			continue
-		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.35:
+		if blocks.any(func(b: Array) -> bool: return p.distance_to(b[0]) < float(b[1]) + 0.3) or RUNES.any(func(c: Vector2) -> bool: return p.distance_to(c) < 3.6):
+			continue
+		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.55:
 			continue
 		at.append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.8, 1.5)), Vector3(p.x, 0, p.y)))
 	mm.instance_count = at.size()
@@ -620,7 +503,8 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("#d8362a") if poppy else Color("#e0b356")
+	m.vertex_color_use_as_albedo = poppy
+	m.albedo_color = Color.WHITE if poppy else Color("#d9bd68")
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.roughness = 1.0
 	mi.material_override = m
@@ -635,67 +519,11 @@ static func near_road(p: Vector2) -> float:
 			best = minf(best, Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p))
 	return best
 
-static func _ruins(world: Node3D, rng: RandomNumberGenerator) -> void:
-	var marble := skin("brick", Color("#ecdcc0"), 2.6)
-	var grey := skin("", Color("#9c9080"))
-	var melt := Melt.new()
-	for side in [-1.0, 1.0]:
-		# columns along the roads, some broken
-		for p: Vector2 in [Vector2(18, -7.5), Vector2(26, -7.5), Vector2(34, 7.5), Vector2(57, -7.5), Vector2(64, 8), Vector2(10, -29), Vector2(10, -44), Vector2(44, -31), Vector2(21, 7.5)]:
-			var c := Vector3(p.x * side, 0, p.y)
-			var h := 5.0 if rng.randf() < 0.45 else rng.randf_range(1.2, 3.2)
-			blocks.append([Vector2(c.x, c.z), 0.7])
-			melt.put(marble, box(), c + Vector3(0, 0.25, 0), Vector3(1.5, 0.5, 1.5))
-			melt.put(marble, Oasis3D._mesh("cyl12"), c + Vector3(0, 0.5 + h * 0.5, 0), Vector3(1.0, h, 1.0))
-			if h == 5.0:
-				melt.put(marble, box(), c + Vector3(0, h + 0.7, 0), Vector3(1.5, 0.4, 1.5))
-			else:
-				melt.put(marble, Oasis3D._mesh("cyl12"), c + Vector3(1.6, 0.45, 0.8), Vector3(0.95, 1.7, 0.95), Vector3(PI * 0.5, rng.randf() * 3, 0))
-		# broken walls: cover beside the middle road
-		for w: Array in [[Vector2(25, -10.5), 0.1, 5.0], [Vector2(56, 11), -0.15, 5.5], [Vector2(22, 12.5), 0.5, 3.6], [Vector2(64, -13), 0.3, 4.5], [Vector2(36, -28), -0.6, 4.4]]:
-			var q: Vector2 = Vector2(w[0].x * side, w[0].y)
-			var yaw: float = float(w[1]) * side
-			var n := int(float(w[2]) / 1.1)
-			for i in n:
-				var off: float = (i - (n - 1) * 0.5) * 1.1
-				var at2 := q + Vector2(cos(-yaw), sin(-yaw)) * off
-				var h := rng.randf_range(1.0, 2.5)
-				melt.put(marble, box(), Vector3(at2.x, h * 0.5, at2.y), Vector3(1.12, h, 0.9), Vector3(0, yaw, 0))
-				blocks.append([at2, 0.6])
-		for i in 16:
-			var p := Vector2(rng.randf_range(14, 84) * side, rng.randf_range(-50, 54))
-			if near_road(p) < 5.5 or in_river(p):
-				continue
-			var s := rng.randf_range(0.6, 2.0)
-			melt.put(grey, Oasis3D._mesh("dune"), Vector3(p.x, s * 0.15, p.y), Vector3(s * 1.3, s, s), Vector3(rng.randf(), rng.randf() * 6, rng.randf()))
-			if s > 1.2:
-				blocks.append([p, s * 0.45])
-	melt.done(world)
-
-static func _ships(world: Node3D) -> void:
-	var hull := skin("wood", Color("#7b4a2c"), 2.4)
-	var sail := skin("", Color("#f3dcb4"))
-	var melt := Melt.new()
-	for s: Array in [[-70.0, -96.0, 0.5], [-28.0, -118.0, -0.3], [34.0, -104.0, 0.35], [84.0, -92.0, -0.6]]:
-		var b := Basis.from_euler(Vector3(0, s[2], 0))
-		var o := Vector3(s[0], 0, s[1])
-		for p: Array in [[hull, "box", Vector3(0, 1.0, 0), Vector3(12, 2.0, 3.6), 0.0], [hull, "prism", Vector3(7.3, 2.0, 0), Vector3(3.4, 4.0, 1.4), 0.0], [hull, "prism", Vector3(-7.0, 2.2, 0), Vector3(3.0, 4.6, 1.4), 0.0],
-				[hull, "cyl6", Vector3(0, 6, 0), Vector3(0.4, 10, 0.4), 0.0], [sail, "box", Vector3(0.4, 7.4, 0), Vector3(0.2, 5.6, 7.4), 0.0], [hull, "box", Vector3(0.2, 10.3, 0), Vector3(0.3, 0.3, 8.4), 0.0]]:
-			melt.put(p[0], Oasis3D._mesh(p[1]), o + b * (p[2] as Vector3), p[3], Vector3(0, s[2], 0))
-	melt.done(world, false)
-
 ## A circle that gives the skill back: a ring of carved stone, a light that rises when it is ready.
 static func _rune(world: Node3D, p: Vector2) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(p.x, 0, p.y)
 	world.add_child(root)
-	var melt := Melt.new()
-	var stone := skin("brick", Color("#b9ad97"), 1.6)
-	melt.put(stone, Oasis3D._mesh("cyl12"), Vector3(0, 0.07, 0), Vector3(6.0, 0.14, 6.0))
-	for i in 12:
-		var a := TAU * i / 12.0
-		melt.put(stone, box(), Vector3(cos(a) * 3.0, 0.2, sin(a) * 3.0), Vector3(0.5, 0.4, 1.3), Vector3(0, -a, 0))
-	melt.done(root)
 	var lit := Node3D.new()
 	root.add_child(lit)
 	var gm := StandardMaterial3D.new()
@@ -711,7 +539,7 @@ static func _rune(world: Node3D, p: Vector2) -> Dictionary:
 		gl.put(gm, t, Vector3(0, 0.16, 0))
 	for i in 8:
 		var a := TAU * i / 8.0
-		gl.put(gm, box(), Vector3(cos(a) * 1.7, 0.16, sin(a) * 1.7), Vector3(0.7 if i % 2 == 0 else 0.3, 0.06, 0.12), Vector3(0, -a + (0.0 if i % 2 == 0 else 0.7), 0))
+		gl.put(gm, Oasis3D._mesh("box"), Vector3(cos(a) * 1.7, 0.16, sin(a) * 1.7), Vector3(0.7 if i % 2 == 0 else 0.3, 0.06, 0.12), Vector3(0, -a + (0.0 if i % 2 == 0 else 0.7), 0))
 	gl.done(lit, false)
 	var beam := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -740,31 +568,17 @@ void fragment() {
 	return {"at": p, "node": root, "lit": lit}
 
 static func spear() -> Node3D:
-	var n := Node3D.new()
-	var m := Melt.new()
-	m.put(skin("", Color("#8a5a32")), Oasis3D._mesh("cyl6"), Vector3.ZERO, Vector3(0.07, 2.5, 0.07), Vector3(PI * 0.5, 0, 0))
-	m.put(skin("", Color("#e2e0da")), Oasis3D._mesh("cone6"), Vector3(0, 0, 1.45), Vector3(0.16, 0.5, 0.06), Vector3(PI * 0.5, 0, 0))
-	m.put(skin("", Color("#c9973a")), Oasis3D._mesh("cyl6"), Vector3(0, 0, 1.18), Vector3(0.12, 0.14, 0.12), Vector3(PI * 0.5, 0, 0))
-	m.done(n)
-	return n
+	return piece("spear")
 
 static func _rack(world: Node3D, p: Vector2) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(p.x, 0, p.y)
 	world.add_child(root)
 	blocks.append([p, 0.9])
-	var melt := Melt.new()
-	var dark := skin("wood", Color("#6e4528"), 1.0)
-	for x in [-1.3, 1.3]:
-		melt.put(dark, box(), Vector3(x, 0.8, 0), Vector3(0.18, 1.6, 0.18))
-		melt.put(dark, box(), Vector3(x, 0.1, 0), Vector3(0.2, 0.2, 1.2))
-	melt.put(dark, box(), Vector3(0, 1.4, 0), Vector3(2.9, 0.16, 0.16))
-	melt.put(dark, box(), Vector3(0, 0.5, 0), Vector3(2.9, 0.14, 0.3))
-	melt.done(root)
 	var spears := []
 	for i in 4:
 		var s := spear()
-		s.position = Vector3(-0.95 + i * 0.63, 1.45, 0.1)
+		s.position = Vector3(-0.95 + i * 0.63, 1.45, 0.16)
 		s.rotation.x = -PI * 0.5 + 0.12
 		root.add_child(s)
 		spears.append(s)

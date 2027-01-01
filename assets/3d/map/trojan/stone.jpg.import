@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgjpob6tr0xq4"
-path="res://.godot/imported/brick.jpg-cbc40078f77bca25799a4450af038f19.ctex"
+uid="uid://cssdkoy2w0y4p"
+path="res://.godot/imported/stone.jpg-e7102fb3d39790a0488ab209c1aa3d24.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/3d/map/trojan/brick.jpg"
-dest_files=["res://.godot/imported/brick.jpg-cbc40078f77bca25799a4450af038f19.ctex"]
+source_file="res://assets/3d/map/trojan/stone.jpg"
+dest_files=["res://.godot/imported/stone.jpg-e7102fb3d39790a0488ab209c1aa3d24.ctex"]
 
 [params]
 

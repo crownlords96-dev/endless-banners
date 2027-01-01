@@ -1,142 +1,79 @@
 #!/usr/bin/env python3
-"""Paints the ground of the Trojan Horse map (Yahya's Gemini picture, Jan 1 2027):
-golden grass, dirt roads with wheel ruts, the round stone plaza, the stream.
-The roads are the same curves as scripts/b3d/trojan_map.gd (ROADS): change both together.
-  python3 tools/trojan_ground.py assets/3d/map/trojan/ground.jpg
-"""
-import sys
+"""Paints the ground of the Trojan Horse map and its two brush grains. Called by
+tools/trojan_blender.py, which knows the roads, the river and where the shade falls."""
 import numpy as np
 from PIL import Image, ImageFilter
-
-W, H, PX = 240.0, 128.0, 8.5          # metres covered, pixels a metre
-w, h = int(W * PX), int(H * PX)
-rng = np.random.default_rng(96)
-xs = (np.arange(w) + .5) / PX - W / 2
-zs = (np.arange(h) + .5) / PX - H / 2
-X, Z = np.meshgrid(xs, zs)
-
-def noise(cell, seed):
-    r = np.random.default_rng(seed)
-    a = r.random((int(H / cell) + 3, int(W / cell) + 3)).astype(np.float32)
-    return np.asarray(Image.fromarray(a).resize((w, h), Image.BICUBIC))
-
-def bez(p0, p1, p2, p3, n=60):
-    t = np.linspace(0, 1, n)[:, None]
-    p0, p1, p2, p3 = map(np.array, (p0, p1, p2, p3))
-    return (1-t)**3*p0 + 3*(1-t)**2*t*p1 + 3*(1-t)*t*t*p2 + t**3*p3
-
-ROADS = []
-for m in (-1, 1):
-    ROADS.append(np.array([[0, 0], [m * 90., 0]]))
-    for n in (-1, 1):
-        ROADS.append(bez((0, n * 36.), (m * 58., n * 36.), (m * 48., 0), (m * 74., 0)))
-ROADS += [np.array([[0, 0], [0, -36.]]), np.array([[0, 0], [0, 36.]]), np.array([[0, -36.], [0, -64.]])]
-RIVER = [np.array([[-9., 10], [-17, 17], [-24, 21], [-27, 28], [-33, 36], [-44, 44], [-56, 64]]),
-         np.array([[9., 10], [17, 17], [24, 21], [27, 28], [33, 36], [44, 44], [56, 64]])]
-
-def dist(line):
-    d = np.full(X.shape, 1e9, np.float32)
-    for a, b in zip(line[:-1], line[1:]):
-        v = b - a
-        L = max(1e-6, float(v @ v))
-        t = np.clip(((X - a[0]) * v[0] + (Z - a[1]) * v[1]) / L, 0, 1)
-        d = np.minimum(d, np.hypot(X - a[0] - t * v[0], Z - a[1] - t * v[1]))
-    return d
-
-def mix(a, b, k):
-    return a + (np.array(b, np.float32) - a) * np.clip(k, 0, 1)[..., None]
 
 def step(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
 
-n1, n2, n3 = noise(9, 1), noise(2.2, 2), noise(.5, 3)
-img = np.zeros((h, w, 3), np.float32) + np.array([212, 166, 66], np.float32)
-img = mix(img, (232, 190, 92), step(.45, .8, n1))
-img = mix(img, (184, 148, 62), step(.55, .9, 1 - n1) * .8)
-img = mix(img, (196, 158, 70), step(.5, .75, n2) * .5)
-img += ((n3 - .5) * 20)[..., None]
-# short strokes of dry grass
-st = rng.random((h, w)) ** 14
-st = np.asarray(Image.fromarray((st * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur((0))).resize((w, h)))
-v = sum(np.roll(st, k, 0).astype(np.float32) for k in range(6)) / 255.
-img = mix(img, (250, 214, 120), v * .5)
+def paint(out, ao, roads, river, area, width=3072):
+    x0, x1, z0, z1 = area
+    px = width / (x1 - x0); w, h = width, int((z1 - z0) * px)
+    X, Z = np.meshgrid((np.arange(w, dtype=np.float32) + .5) / px + x0, (np.arange(h, dtype=np.float32) + .5) / px + z0)
+    def noise(cell, seed):
+        a = np.random.default_rng(seed).random((int((z1 - z0) / cell) + 3, int((x1 - x0) / cell) + 3)).astype(np.float32)
+        return np.asarray(Image.fromarray(a).resize((w, h), Image.BICUBIC))
+    def dist(line):
+        d = np.full(X.shape, 1e9, np.float32)
+        for a, b in zip(line[:-1], line[1:]):
+            v = (b - a).astype(np.float32); t = np.clip(((X - a[0]) * v[0] + (Z - a[1]) * v[1]) / max(1e-6, float(v @ v)), 0, 1)
+            d = np.minimum(d, np.hypot(X - a[0] - t * v[0], Z - a[1] - t * v[1]))
+        return d
+    def mix(a, b, k):
+        return a + (np.array(b, np.float32) - a) * np.clip(k, 0, 1)[..., None].astype(np.float32)
+    rng = np.random.default_rng(96)
+    n0, n1, n2, n3 = noise(26, 9), noise(9, 1), noise(2.2, 2), noise(.45, 3)
+    n1 = n1 * .7 + noise(4, 11) * .3
+    img = np.zeros((h, w, 3), np.float32) + np.array([208, 176, 88], np.float32)
+    img = mix(img, (228, 200, 116), step(.5, .8, n1)); img = mix(img, (178, 152, 70), step(.55, .85, 1 - n1) * .75)
+    img = mix(img, (150, 156, 74), step(.45, .8, n0) * .6)            # a little green
+    img += ((n2 - .5) * 14 + (n3 - .5) * 16)[..., None]
+    # brush strokes of grass: short blades that lean, light over dark
+    for seed, col, k, amount in ((1, (150, 116, 44), .5, 30000), (2, (250, 220, 130), .55, 42000), (3, (202, 160, 60), .5, 42000)):
+        r = np.random.default_rng(seed); m = np.zeros((h, w), np.float32); xs, ys = r.integers(4, w - 4, amount), r.integers(12, h - 2, amount); lean = r.uniform(-.35, .35, amount); L = r.integers(5, 11, amount)
+        for t in range(11):
+            on = t < L; m[ys[on] - t, np.clip(xs[on] + (lean[on] * t).astype(int), 0, w - 1)] = 1 - t / 16
+        img = mix(img, col, m * k)
+    road = np.min([dist(r) for r in roads], 0); wob = (n2 - .5) * 1.9 + (noise(5, 21) - .5) * 1.2; rd = road + wob
+    img = mix(img, (158, 118, 56), step(6.0, 4.9, rd) * .75)
+    sand = np.zeros_like(img) + np.array([214, 182, 136], np.float32); sand = mix(sand, (228, 200, 156), step(.45, .75, n1)); sand = mix(sand, (202, 160, 108), step(.55, .85, n2) * .4); sand += ((n3 - .5) * 12)[..., None]
+    k = step(4.9, 4.45, rd)[..., None]; img = img * (1 - k) + sand * k; img = mix(img, (196, 152, 100), np.exp(-((rd - 4.35) / .22) ** 2) * .5)
+    on = step(4.2, 3.7, road)
+    for r, q in ((1.22, .6), (1.62, .28), (.8, .2)):       # the cart's ruts
+        img = mix(img, (176, 132, 84), np.exp(-((road + (n1 - .5) * .5 - r) / .13) ** 2) * q * on); img = mix(img, (248, 220, 172), np.exp(-((road + (n1 - .5) * .5 - r - .22) / .09) ** 2) * q * .7 * on)
+    r = np.random.default_rng(5)                            # pebbles
+    for _ in range(2600):
+        i, j = int(r.integers(6, w - 6)), int(r.integers(6, h - 6))
+        if rd[j, i] > 5.4 and r.random() < .8: continue
+        q = int(r.integers(1, 4)); c = r.uniform(.8, 1.12) * np.array([206, 176, 134]); img[j + 1:j + 2 + q, i - q:i + q + 1] *= .8; img[j - q + 1:j + q, i - q:i + q + 1] = np.clip(c, 0, 255)
+    riv = np.min([dist(l) for l in river], 0) + (n2 - .5) * .9; R, A = np.hypot(X, Z), np.arctan2(Z, X); out_ = step(12.6, 13.4, R)
+    img = mix(img, (148, 108, 66), step(3.9, 2.9, riv) * out_ * .85); img = mix(img, (118, 98, 72), step(2.6, 1.9, riv) * out_); img = mix(img, (168, 148, 112), step(.55, .8, n3) * step(2.6, 1.9, riv) * out_ * .6)
+    # the plaza: rings of cut stones, each with its own shade and a light upper edge
+    ring = np.floor(R / 1.62); cnt = np.maximum(5, np.round(ring * 5.2 + 5)); sh = np.sin(ring * 12.9) * .5
+    fa = (A / (2 * np.pi) + .5) * cnt + sh; cell = np.floor(fa) % cnt; tone = (np.sin(ring * 91.7 + cell * 37.3) * 43758.5) % 1
+    ps = np.zeros_like(img) + np.array([204, 196, 172], np.float32); ps = mix(ps, (172, 164, 142), tone); ps = mix(ps, (226, 200, 152), step(.7, .95, tone) * .7); ps += ((n3 - .5) * 11 + (n2 - .5) * 12)[..., None]
+    fr = R / 1.62 - ring; f2 = fa - np.floor(fa); arc = 2 * np.pi * np.maximum(R, .4) / cnt; seam = np.minimum(np.minimum(fr, 1 - fr) * 1.62, np.minimum(f2, 1 - f2) * arc) + (n2 - .5) * .02
+    ps = mix(ps, (240, 226, 194), np.exp(-((seam - .15) / .05) ** 2) * .5); ps = mix(ps, (122, 100, 70), step(.17, .01, seam)); ps = mix(ps, (150, 128, 90), np.exp(-((R - 12.0) / .1) ** 2) * .7)
+    img = mix(img, (132, 100, 58), step(14.4, 13.1, R) * .8); k = step(13.15, 13.0, R)[..., None]; img = img * (1 - k) + ps * k
+    b = step(-47, -55, Z + (n1 - .5) * 9); beach = mix(np.zeros_like(img) + np.array([240, 214, 160], np.float32), (222, 190, 134), step(.5, .8, n2)); beach = mix(beach, (176, 142, 98), step(-60, -63, Z)); img = img * (1 - b[..., None]) + beach * b[..., None]
+    a = np.asarray(Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0)).resize((w, h), Image.BICUBIC)); a = (a.astype(np.float32) / 255)[..., None]
+    img = img * (1 - a * np.array([.72, .80, .82], np.float32) * 1.15)
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out + "/ground.jpg", quality=86)
+    grains(out)
 
-road = np.min([dist(r) for r in ROADS], 0)
-wob = (n2 - .5) * 1.6
-img = mix(img, (176, 134, 66), step(6.4, 4.6, road + wob) * .7)      # worn edge
-img = mix(img, (222, 184, 130), step(4.9, 4.1, road + wob))
-img = mix(img, (236, 204, 154), step(2.0, .3, road + wob * .5) * .6 * step(.3, .7, n2 * .6 + n1 * .4))
-on = step(4.3, 3.8, road)
-for r in (1.25,):
-    img = mix(img, (184, 142, 94), np.exp(-((road - r) / .22) ** 2) * .75 * on)
-
-riv = np.min([dist(r) for r in RIVER], 0)
-img = mix(img, (150, 122, 74), step(3.6, 2.5, riv + wob * .6) * step(11, 14, np.hypot(X, Z)))
-img = mix(img, (70, 132, 140), step(2.5, 2.0, riv + wob * .4) * step(12, 13, np.hypot(X, Z)))
-
-# the plaza: rings of cut stone
-R, A = np.hypot(X, Z), np.arctan2(Z, X)
-ring = np.floor(R / 1.55)
-cnt = np.maximum(6, np.round(ring * 6.0 + 5))
-cell = np.floor((A / (2 * np.pi) + .5 + (ring % 2) * .5 / cnt) * cnt)
-tone = (np.sin(ring * 91.7 + cell * 37.3) * 43758.5) % 1
-ps = np.zeros_like(img) + np.array([196, 184, 160], np.float32)
-ps = mix(ps, (168, 156, 134), tone)
-ps += ((n3 - .5) * 16)[..., None]
-fr = R / 1.55 - ring
-fa = (A / (2 * np.pi) + .5 + (ring % 2) * .5 / cnt) * cnt - cell
-arc = 2 * np.pi * np.maximum(R, .5) / cnt
-seam = np.minimum(np.minimum(fr, 1 - fr) * 1.55, np.minimum(fa, 1 - fa) * arc)
-ps = mix(ps, (112, 98, 78), step(.11, .04, seam))
-img = mix(img, (140, 112, 70), step(14.6, 13.2, R) * .8)
-k = step(13.3, 13.1, R)[..., None]
-img = img * (1 - k) + ps * k
-
-# the castles' yards
-for m in (-1, 1):
-    yd = step(.5, 0, np.maximum(88 - X * m, np.abs(Z) - 17))
-    tile = np.minimum(np.abs(((X + 200) / 2.2) % 1 - .5), np.abs(((Z + 200) / 2.2) % 1 - .5))
-    c = np.zeros_like(img) + np.array([206, 176, 130], np.float32) + ((n3 - .5) * 18)[..., None]
-    c = mix(c, (150, 120, 84), step(.46, .5, np.maximum(np.abs(((X + 200) / 2.2) % 1 - .5), np.abs(((Z + 200) / 2.2) % 1 - .5))))
-    img = img * (1 - yd[..., None]) + c * yd[..., None]
-
-# the beach
-b = step(-50, -57, Z + (n1 - .5) * 6)
-img = mix(img, (236, 208, 152), b)
-
-Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(sys.argv[1], quality=88)
-
-# --- two small tiles for the walls and the wood (grey-brown, tinted in the game) ---
-def tile(path, kind, n=256):
-    r = np.random.default_rng(5)
-    a = np.zeros((n, n), np.float32)
-    yy, xx = np.mgrid[0:n, 0:n]
-    small = r.random((33, 33)).astype(np.float32); small[-1] = small[0]; small[:, -1] = small[:, 0]
-    soft = np.asarray(Image.fromarray(small).resize((n, n), Image.BICUBIC))
-    if kind == "brick":
-        row = yy // 32
-        off = (row % 2) * 32
-        col = ((xx + off) % n) // 64
-        t = r.random((8, 4))
-        a = .78 + .2 * t[row, col]
-        fy = np.minimum(yy % 32, 31 - yy % 32); fx = np.minimum((xx + off) % 64, 63 - (xx + off) % 64)
-        e = np.minimum(fx, fy)
-        a = np.where(e < 2, .5, np.where(e < 4, a * .9, a)) + (soft - .5) * .14
-    else:
-        col = xx // 32
-        t = r.random(8)
-        a = .74 + .24 * t[col]
-        line = np.asarray(Image.fromarray(r.random((8, 128)).astype(np.float32)).resize((n, n), Image.BICUBIC))
-        a = a + (line - .5) * .22
-        e = np.minimum(xx % 32, 31 - xx % 32)
-        a = np.where(e < 1.5, .42, a)
-        for c in range(8):           # nails
-            for y in (18, 146):
-                a[(yy - y) ** 2 + (xx - c * 32 - 16) ** 2 < 7] = .4
-    a = np.clip(a, 0, 1) * 255
-    Image.fromarray(a.astype(np.uint8)).save(path, quality=88)
-
-d = sys.argv[1].rsplit("/", 1)[0]
-tile(d + "/brick.jpg", "brick")
-tile(d + "/wood.jpg", "wood")
+def grains(out, n=256):
+    """Brush marks for stone and lines for wood: near white, multiplied over the painted colours."""
+    def soft(rows, cols, seed):
+        a = np.random.default_rng(seed).random((rows, cols)).astype(np.float32); return np.asarray(Image.fromarray(np.tile(a, (3, 3))).resize((n * 3, n * 3), Image.BICUBIC))[n:2 * n, n:2 * n]
+    st = .5 + (soft(7, 7, 1) - .5) * .5 + (soft(22, 14, 2) - .5) * .45 + (soft(70, 44, 3) - .5) * .35
+    Image.fromarray((np.clip(.80 + .24 * st, 0, 1) * 255).astype(np.uint8)).save(out + "/stone.jpg", quality=90)
+    yy, xx = np.mgrid[0:n, 0:n]; bend = (soft(5, 4, 5) - .5) * 26
+    wd = .5 + .22 * np.sin((xx + bend) / n * 2 * np.pi * 11) + .16 * np.sin((xx + bend * 1.7) / n * 2 * np.pi * 27) + (soft(6, 90, 6) - .5) * .5
+    Image.fromarray((np.clip(.70 + .36 * wd, 0, 1) * 255).astype(np.uint8)).save(out + "/wood.jpg", quality=90)
+    # planks for the horse: the same lines cut in boards, with seams and pegs
+    f = (xx % 64); c = xx // 64; off = np.array([0, 90, 40, 150])[c]; e = np.minimum(f, 63 - f); y2 = (yy + off) % n
+    pl = np.clip(.70 + .36 * wd, 0, 1) * np.array([.96, 1.04, .9, 1.0])[c]; pl = np.where(e < 2, .46, np.where(e < 4, pl * 1.12, pl)); pl = np.where(y2 < 3, .5, pl)
+    for py in (14, n - 14): pl = np.where((f - 32) ** 2 + (y2 - py) ** 2 < 14, .5, pl)
+    Image.fromarray((np.clip(pl, 0, 1) * 255).astype(np.uint8)).save(out + "/plank.jpg", quality=90)
