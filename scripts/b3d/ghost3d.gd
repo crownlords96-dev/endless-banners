@@ -86,7 +86,7 @@ static func _own_mat(mi: MeshInstance3D, cut: float, soft: float) -> ShaderMater
 
 ## The Keeper of the Well: the rider (a built "keeper_well" fighter) on his ghost horse.
 ## The horse has no bones: it glides on the smoke its legs fray into.
-static func mount(holder: Node3D) -> void:
+static func mount(holder: Node3D, rider = null) -> void:
 	var mats: Array = []
 	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
 		var body := mi.skin != null
@@ -125,12 +125,9 @@ static func mount(holder: Node3D) -> void:
 			(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.03 + box.position.y * k)
 		var life := Horse.new()
 		if life.setup(horse, holder):
+			life.rider = rider
 			horse.add_child(life)
-		# he never stands still: the horse rides its smoke up and down a little
-		var y0 := horse.position.y
-		var tw := horse.create_tween().set_loops()
-		tw.tween_property(horse, "position:y", y0 + 0.07, 0.9).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(horse, "position:y", y0, 0.9).set_trans(Tween.TRANS_SINE)
+			holder.set_meta("horse", life)
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", mats)
@@ -167,23 +164,45 @@ class LegHide extends SkeletonModifier3D:
 			var now := sk.get_bone_pose_position(hips)
 			sk.set_bone_pose_position(hips, Vector3(lerpf(rest.x, now.x, 0.35), rest.y, lerpf(rest.z, now.z, 0.35)))
 
-## The horse's own life: its legs trot as fast as it is carried over the ground, its neck
-## nods and its tail sways. The bones come from tools/b3d_horse_rig.py.
+## The horse's own life. Its legs trot as fast as it is carried over the ground, forwards
+## or backwards; carried sideways it turns its body into the way it goes, as a horse must;
+## its head nods, tosses and looks where it turns, its tail swings and lifts; and it rears
+## up on its hind legs when it comes out of the mist, before its rider's heavy blow and
+## when he has won. The bones come from tools/b3d_horse_rig.py.
 class Horse extends Node:
 	const LEGS := {"FL": 0.0, "HR": 0.0, "FR": PI, "HL": PI}   # a trot: the diagonal pairs together
+	const REAR_UP := 0.62          # radians its body lifts
+	const HIND := -0.62            # where the hind hooves stand, metres behind the rider's middle
 	var sk: Skeleton3D
 	var holder: Node3D
+	var horse: Node3D
+	var rider                      # the Fighter3D on its back, when the fight gave one
+	var carried: Array = []        # [node, its place at rest]: the rider's own nodes, lifted with the horse
+	var base := Vector3.ZERO
+	var size := Vector3.ONE
 	var last := Vector3.ZERO
+	var vel := Vector3.ZERO        # in the rider's own frame: z forwards, x to his left
 	var ph := 0.0
 	var gait := 0.0
+	var turn := 0.0
 	var t := 0.0
+	var rear_t := 0.0
+	var rear_all := 0.0
+	var was_move := ""
+	var was_cheer := false
+	var toss := 0.0
+	var next_toss := 3.0
 	var idx := {}
 	var rest := {}
 	var side := {}
 	var fwd := {}
+	var up := {}
 
 	func setup(root: Node3D, of: Node3D) -> bool:
 		holder = of
+		horse = root
+		base = root.position
+		size = root.scale
 		var found := root.find_children("*", "Skeleton3D", true, false)
 		if found.is_empty():
 			return false
@@ -197,33 +216,103 @@ class Horse extends Node:
 			var gb := sk.get_bone_global_rest(i).basis.orthonormalized().inverse()
 			side[n] = (gb * Vector3.RIGHT).normalized()
 			fwd[n] = (gb * Vector3.BACK).normalized()
+			up[n] = (gb * Vector3.UP).normalized()
+		for c in holder.get_children():
+			if c is Node3D and c != root:
+				carried.append([c, (c as Node3D).position])
 		last = holder.global_position
 		return true
 
-	func _turn(n: String, axis: Vector3, ang: float) -> void:
-		sk.set_bone_pose_rotation(idx[n], rest[n] * Quaternion(axis, ang))
+	## Up on the hind legs for `sec` seconds, then down again.
+	func rear(sec := 1.5) -> void:
+		if rear_t <= 0.0:
+			rear_t = sec
+			rear_all = sec
+
+	func _turn(n: String, q: Quaternion) -> void:
+		sk.set_bone_pose_rotation(idx[n], rest[n] * q)
 
 	func _process(dt: float) -> void:
 		if sk == null or not is_instance_valid(holder) or dt <= 0.0:
 			return
 		t += dt
 		var p := holder.global_position
-		var v := Vector2(p.x - last.x, p.z - last.z).length() / dt
+		var w := Vector3(p.x - last.x, 0.0, p.z - last.z) / dt
 		last = p
-		gait = lerpf(gait, clampf(v / 3.2, 0.0, 1.0), 1.0 - exp(-dt * 7.0))
-		ph += dt * (3.0 + 8.0 * gait) * (1.0 if gait > 0.04 else 0.0)
+		var k := 1.0 - exp(-dt * 7.0)
+		vel = vel.lerp(holder.global_transform.basis.orthonormalized().inverse() * w, k)
+		var speed := Vector2(vel.x, vel.z).length()
+		gait = lerpf(gait, clampf(speed / 3.2, 0.0, 1.0), k)
+		var back := vel.z < -0.25 and absf(vel.z) > absf(vel.x) * 0.6
+		# carried to one side, it turns its body that way and walks there (backing: the other way)
+		var want := 0.0
+		if speed > 0.3:
+			want = clampf(atan2(vel.x, absf(vel.z) + 0.6), -1.0, 1.0) * (-0.7 if back else 1.0)
+		turn = lerp_angle(turn, want, 1.0 - exp(-dt * 4.0))
+		ph += dt * (3.0 + 8.0 * gait) * (0.0 if gait < 0.04 else (-0.75 if back else 1.0))
+		# his rider's heavy blow and his win bring it up on its hind legs
+		if rider != null:
+			var mv := String(rider.move_now) if rider.state == "attack" else ""
+			if mv == "heavy" and was_move != "heavy":
+				rear(1.15)
+			was_move = mv
+			if rider.cheer and not was_cheer:
+				rear(2.4)
+			was_cheer = rider.cheer
+		var lift := 0.0
+		if rear_t > 0.0:
+			rear_t -= dt
+			var x := 1.0 - clampf(rear_t / rear_all, 0.0, 1.0)
+			# quick up, a held moment with the hooves striking the air, then down
+			lift = smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.72, 1.0, x))
+		var ang := -REAR_UP * lift
+		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * 0.05 * gait
+		# the whole horse, and the rider on it, swing up round the hind hooves
+		var pivot := Vector3(0.0, 0.0, HIND)
+		var rot := Basis(Vector3.RIGHT, ang)
+		horse.basis = rot * Basis(Vector3.UP, turn) * Basis(Vector3.BACK, -turn * 0.12 * gait) * Basis.from_scale(size)
+		horse.position = pivot + rot * (base - pivot) + Vector3(0.0, bob, 0.0)
+		for c: Array in carried:
+			var n: Node3D = c[0]
+			if is_instance_valid(n):
+				var at: Vector3 = c[1]
+				n.position = pivot + rot * (at - pivot) + Vector3(0.0, bob, 0.0)
+				n.rotation.x = ang
 		for leg: String in LEGS:
 			var a: float = ph + float(LEGS[leg])
 			var hind := leg.begins_with("H")
 			# standing, a hoof paws the ground now and then
 			var paw := 0.0
-			if gait < 0.05 and leg == "FL":
+			if gait < 0.05 and leg == "FL" and lift < 0.01:
 				paw = maxf(0.0, sin(t * 0.9)) * maxf(0.0, sin(t * 5.0)) * 0.35
-			_turn(leg + "Up", side[leg + "Up"], -sin(a) * 0.5 * gait - paw)
-			var bend := maxf(0.0, cos(a)) * 0.85 * gait + paw * 1.6
-			_turn(leg + "Low", side[leg + "Low"], bend * (-0.7 if hind else 1.0))
-		_turn("Neck", side["Neck"], sin(t * 0.8) * 0.035 + sin(ph * 2.0) * 0.05 * gait)
-		_turn("Tail", fwd["Tail"], sin(t * 1.4) * 0.14 + sin(t * 3.1) * 0.05)
+			var stride := 0.5 * gait * (0.6 if back else 1.0)
+			var upper := -sin(a) * stride - paw
+			var bend := maxf(0.0, cos(a) * (-1.0 if back else 1.0)) * 0.85 * gait + paw * 1.6
+			if hind:
+				# reared: the hind legs stay under it, straight down to the ground
+				upper = lerpf(upper, -ang, lift)
+				bend *= 1.0 - lift
+			else:
+				# reared: the forelegs tuck up and strike at the air
+				var strike := sin(t * 11.0 + (0.0 if leg == "FL" else 2.0)) * 0.3
+				upper = lerpf(upper, -0.75 + strike * 0.5, lift)
+				bend = lerpf(bend, 1.35 + strike, lift)
+			_turn(leg + "Up", Quaternion(side[leg + "Up"], upper))
+			_turn(leg + "Low", Quaternion(side[leg + "Low"], bend * (-0.7 if hind else 1.0)))
+		# the head: nods with each step, lifts when it backs or rears, looks into its turn,
+		# and now and then it tosses
+		next_toss -= dt
+		if next_toss <= 0.0:
+			next_toss = randf_range(3.5, 7.0)
+			toss = 1.0
+		toss = maxf(0.0, toss - dt * 1.6)
+		var nod := sin(t * 0.8) * 0.05 + sin(ph * 2.0) * 0.1 * gait - (0.16 if back else 0.0) * gait
+		nod += -0.3 * lift - sin(toss * PI * 2.0) * 0.22 * toss
+		_turn("Neck", Quaternion(side["Neck"], nod) * Quaternion(up["Neck"], turn * 0.45 + sin(t * 0.5) * 0.06))
+		# the tail: swings from side to side, streams out behind at a trot, whips when it rears
+		var sway := sin(t * 1.7) * 0.22 + sin(t * 4.3) * 0.08 + sin(ph) * 0.25 * gait + sin(t * 13.0) * 0.3 * lift
+		var out := -0.45 * gait * (0.3 if back else 1.0) - 0.25 * lift + sin(t * 2.6) * 0.05
+		_turn("Tail", Quaternion(fwd["Tail"], sway) * Quaternion(side["Tail"], out))
 
 ## Two small solid eyes on his head bone, both the one colour.
 static func _eyes(holder: Node3D) -> void:
@@ -274,6 +363,12 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 	var tw := host.create_tween()
 	tw.tween_property(holder, "position:y", 0.0, RISE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
+	if holder.has_meta("horse"):
+		# out of the mist and straight up on its hind legs
+		var h: Horse = holder.get_meta("horse")
+		host.get_tree().create_timer(RISE_T * 0.75).timeout.connect(func():
+			if is_instance_valid(h):
+				h.rear(1.7))
 
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:

@@ -1161,7 +1161,7 @@ func _start_fight() -> void:
 func _ghost_dress(f: Fighter3D) -> void:
 	var last := ghosts_left == 0 and ghost_boss != ""
 	if f.id == Ghost3D.BOSS_ID:
-		Ghost3D.mount(f.holder)
+		Ghost3D.mount(f.holder, f)
 	else:
 		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
@@ -1187,6 +1187,36 @@ func demo_ghosts() -> void:
 		if g.alive():
 			g.hp = 0.0
 		await get_tree().create_timer(1.6).timeout
+
+## Dev (-- --battle3d foe=keeper_well arena=oasis_dark ghosts=1 ghostboss horsetest): the
+## Keeper's horse shows every way it moves, one after another, facing the player's fighter:
+## forwards, to its right, to its left, backwards, then up on its hind legs.
+func demo_horse() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_cd = 999.0
+	await get_tree().create_timer(3.2).timeout
+	ai_off = true
+	hero.holder.position = Vector3(0, 0, 13.0)
+	foe.holder.position = Vector3(0, 0, -2.5)
+	var steps := [[Vector3(0, 0, 1), 2.0, "FORWARD"], [Vector3(-1, 0, 0), 2.0, "TO ITS RIGHT"], [Vector3(1, 0, 0), 2.0, "TO ITS LEFT"],
+		[Vector3(0, 0, -1), 2.0, "BACKWARDS"], [Vector3.ZERO, 2.6, "REARING"]]
+	for st: Array in steps:
+		print("B3D HORSE ", st[2], " frame ", Engine.get_frames_drawn(), " at ", foe.holder.position)
+		if String(st[2]) == "REARING" and foe.holder.has_meta("horse"):
+			foe.holder.get_meta("horse").rear(2.0)
+		var t := 0.0
+		while t < float(st[1]):
+			var dt := get_process_delta_time()
+			ai_cd = 999.0
+			hero.holder.position = Vector3(0, 0, 13.0)
+			foe.walk(st[0], dt, 2.3, true, false, Vector3(0, 0, 1))
+			var at := foe.holder.position
+			dev_cam = at + Vector3(5.2, 2.6, 5.4)
+			dev_look = at + Vector3(0, 1.4, 0)
+			t += dt
+			await get_tree().process_frame
 
 ## ...with "bossview": no buttons, and the camera walks round the ghost in the fight.
 func _demo_ghost_cam() -> void:
