@@ -1011,7 +1011,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Burn it all!"
+				"t": "You have no move left."
 			}
 		}
 	},
