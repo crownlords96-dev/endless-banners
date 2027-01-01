@@ -1161,10 +1161,13 @@ func crown_title() -> String:
 func mk_foe(n: int) -> Dictionary:
 	var boss := n % 5 == 0
 	var cls: String = pick(ORDER)
+	# one stage in five past chapter 1's oasis is the land's Bladecaster, besides those drawn
+	if n > 10 and n % 5 == 2:
+		cls = "shooters"
 	var c: Dictionary = CL[cls]
 	var f := (0.8 + 0.15 * (n - 1)) * pow(1.02, n - 1)
 	var fd := (0.8 + 0.12 * (n - 1)) * pow(1.01, n - 1)
-	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + c["unit"])
+	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + ("Bladecaster" if StoryData.bladecaster(n, cls) != "" else c["unit"]))
 	return {"stage": n, "boss": boss, "cls": cls, "name": nm,
 		"hp": int(round(c["hp"] * f * (1.35 if boss else 1.0))), "atk": int(round(c["atk"] * f * (1.1 if boss else 1.0))),
 		"def": int(round(c["def"] * fd)), "crit": int(c["crit"]) + (5 if boss else 0), "rar": 3 if boss else mini(3, int(n / 12.0)),
