@@ -12,7 +12,8 @@ extends RefCounted
 ## SCENES: stage -> {
 ##   n: title, bg: background id (BGS), night: darker light,
 ##   left: cast ids standing on the left (facing right), right: cast on the right,
-##   foe: {cast: cast id | n: name, cls: class or "same" (the hero's own class), rig: optional},
+##   foe: {cast: cast id | n: name, cls: class or "same" (the hero's own class), rig: optional,
+##         caster: true = the land's Bladecaster fights, whatever the class},
 ##   lines: [[who, words], ...]  shown before the duel,
 ##   win: [[who, words], ...]    shown after the duel is won (optional) }
 ## A speaker who is not in left/right speaks off screen (name ribbon only).
@@ -203,7 +204,7 @@ const SCENES := {
 			["foe", "The Guild Master wants a word with you. A sharp word."],
 		]},
 	14: {"n": "Old Hamid", "bg": "souq", "left": ["hero", "saladin"], "right": ["foe"],
-		"foe": {"n": "Veil Assassin", "cls": "knight"},
+		"foe": {"n": "Veil Assassin", "cls": "knight", "caster": true},
 		"lines": [
 			["hamid", "Put down your swords, children. I am Hamid, and I drew that map forty years ago."],
 			["hamid", "Iram sleeps beyond the Rose Canyon and the Salt Flats. Only the Seal of Sela opens its door."],
@@ -321,7 +322,7 @@ const SCENES := {
 			["saladin", "They do not serve Qadir. They serve the shard. Show them who is worthy!"],
 		]},
 	28: {"n": "Zaid Holds the Gate", "bg": "iram", "night": true, "left": ["hero", "saladin", "zaid"], "right": ["foe"],
-		"foe": {"n": "Veil Elite", "cls": "knight"},
+		"foe": {"n": "Veil Elite", "cls": "knight", "caster": true},
 		"lines": [
 			["zaid", "The whole Veil army is behind us! I will hold this gate."],
 			["saladin", "Zaid, you are hurt!"],
@@ -358,6 +359,23 @@ const SCENES := {
 static func chapter_of(stage: int) -> int:
 	var c := int((stage - 1) / CHAPTER_LEN)
 	return c if c >= 0 and c < CHAPTERS.size() else -1
+
+## Whose land a stage is in: the chapters in their order, then Egypt and Scotland, then
+## round again.
+static func civ_of(stage: int) -> String:
+	var order: Array = CHAPTERS.map(func(c): return String(c["civ"])) + ["egypt", "scotland"]
+	return String(order[int(maxi(0, stage - 1) / CHAPTER_LEN) % order.size()])
+
+## The land's Bladecaster (Yahya, Jan 1) stands where the stage's foe is a shooter: "" on
+## every other stage, on the boss stages and in chapter 1's oasis, which the ghosts hold.
+static func bladecaster(stage: int, cls: String) -> String:
+	var f: Dictionary = scene(stage).get("foe", {})
+	if stage <= 10 or stage % 5 == 0 or String(f.get("cls", "")) == "same":
+		return ""
+	if cls != "shooters" and not f.get("caster", false):
+		return ""
+	var id := "bc_" + civ_of(stage)
+	return id if Char3D.BUILTIN.has(id) else ""
 
 static func scene(stage: int) -> Dictionary:
 	var s = SCENES.get(stage, {})

@@ -873,6 +873,19 @@ function onClose(c) {
 loadDb();
 const server = http.createServer((req, res) => {
   if (shop.handle(req, res)) return;
+  if (req.url === "/arena/top") {
+    // the competition's table for crownbot.app/champions.html: the same names the game's own
+    // Competition page shows, without the account ids
+    const sid = seasonId();
+    res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=30" });
+    res.end(JSON.stringify({
+      id: sid, ends_at: seasonEnds(sid),
+      rows: sortedTable(sid).slice(0, 20).map((r, i) => ({
+        place: i + 1, name: r.name, pts: r.pts, w: r.w, l: r.l, tier: tierOf(player(r.uid).rating).label,
+      })),
+    }));
+    return;
+  }
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({
