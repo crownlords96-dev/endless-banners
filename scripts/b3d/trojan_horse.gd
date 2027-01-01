@@ -6,12 +6,15 @@ extends Node3D
 const SEAT := Vector3(0, 4.75, -0.15)
 const FWD := 1.0
 const BACK := 0.5
+const AXLE := 2.6             # half the stretch of road the cart feels
 
 var key := "C>J0"            # the road it stands on
 var d := 0.0                 # metres along it
 var wheels: Array[Node3D] = []
 var body: Node3D
 var moving := 0.0
+var going := 1.0             # 1 forward, -1 back
+var turn := 0.0              # how fast it is turning now
 var pick := ""               # the road the driver wants at the next fork
 
 func _init() -> void:
@@ -61,13 +64,21 @@ func _ahead(team: int, back: bool) -> Dictionary:
 
 ## One moment of driving. gas 1 forward (toward his castle), -1 back. Returns metres moved.
 func drive(team: int, gas: float, dt: float) -> float:
-	if absf(gas) < 0.2:
+	if absf(gas) < 0.2 or (moving > 0.05 and signf(gas) != going):
+		# the weight rolls on for a moment before it stands or turns round
 		moving = move_toward(moving, 0.0, dt * 2.0)
-		return 0.0
-	var back := gas < 0
-	moving = move_toward(moving, 1.0, dt * 1.2)
+		if moving < 0.05:
+			moving = 0.0
+			turn *= exp(-5.0 * dt)
+			rotation.y += turn * dt
+			return 0.0
+	else:
+		going = signf(gas)
+		moving = move_toward(moving, 1.0, dt * 1.2)
+	var back := going < 0
 	var go := (BACK if back else FWD) * moving * dt
 	var e := _ahead(team, back)
+	var on_way: bool = e["b"]          # toward the end of the road that is written last
 	if go >= float(e["left"]) - 0.001:
 		var w := TrojanMap.ways(e["node"], team, back)
 		if w.is_empty():
@@ -75,20 +86,43 @@ func drive(team: int, gas: float, dt: float) -> float:
 		var to: String = pick if pick in w else w[0]
 		key = "%s>%s" % [e["node"], to]
 		d = maxf(go, 0.02)
+		on_way = true
 		pick = ""
 	else:
 		d += go if e["b"] else -go
 	var was := flat()
-	_place()
+	var on := TrojanMap.at(TrojanMap.roads[key], d)
+	# he rounds the corner where two roads meet instead of cutting it square
+	var p := was.lerp(on, 1.0 - exp(-dt / 0.55)) if was.distance_to(on) < 2.5 else on
+	position = Vector3(p.x, move_toward(position.y, 0.2 if TrojanMap.on_bridge(p) else 0.0, dt * 0.35), p.y)
+	_steer(on_way != back, dt)
 	var v := flat() - was
-	if v.length() > 0.0005:
-		var f := v.normalized() * (-1.0 if back else 1.0)
-		rotation.y = lerp_angle(rotation.y, atan2(f.x, f.y), minf(1.0, dt * 1.8))
-	for wh in wheels:
-		wh.rotation.x += (-1.0 if back else 1.0) * v.length() / 0.8
+	for i in wheels.size():
+		wheels[i].rotation.x += (-1.0 if back else 1.0) * v.length() / 0.8
+		if i >= 2:                       # the front pair leads into the bend
+			wheels[i].rotation.y = clampf(turn * 1.3, -0.42, 0.42) * (-1.0 if back else 1.0)
 	body.position.y = sin(Time.get_ticks_msec() * 0.006) * 0.025 * moving
-	body.rotation.z = sin(Time.get_ticks_msec() * 0.0043) * 0.008 * moving
+	body.rotation.z = sin(Time.get_ticks_msec() * 0.0043) * 0.008 * moving + clampf(turn * 0.07, -0.03, 0.03)
 	return v.length()
+
+## Turns the cart toward the road as it lies under its whole length, like a weight on a spring: the
+## speed of the turn itself grows and fades, so no bend begins or ends with a jerk.
+func _steer(along: bool, dt: float) -> void:
+	var line: PackedVector2Array = TrojanMap.roads[key]
+	var l := TrojanMap.length(line)
+	var way := TrojanMap.at(line, minf(l, d + AXLE)) - TrojanMap.at(line, maxf(0.0, d - AXLE))
+	if not along:
+		way = -way
+	var off := wrapf(atan2(way.x, way.y) - rotation.y, -PI, PI)
+	const STIFF := 2.4
+	var left := dt
+	while left > 0.0:                    # small steps: the same turn on a slow phone
+		var h := minf(left, 0.02)
+		left -= h
+		turn += clampf(off * STIFF * STIFF - turn * 2.0 * STIFF, -1.5, 1.5) * h
+		turn = clampf(turn, -0.8, 0.8)
+		off -= turn * h
+		rotation.y += turn * h
 
 func _place() -> void:
 	var p := TrojanMap.at(TrojanMap.roads[key], d)

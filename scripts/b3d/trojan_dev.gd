@@ -189,6 +189,27 @@ func _rules() -> void:
 			if n >= 5000:
 				check("from %s to castle %d" % [k, team], false)
 	check("from every road, both sides get home", true)
+	# the bends: no jerk in the turning, on any road, at 30 frames a second
+	for w: String in ["N", "S", "J0"]:
+		h.key = "C>J0"
+		h.d = 0.0
+		h._place()
+		h.rotation.y = -PI * 0.5
+		h.turn = 0.0
+		var worst := 0.0
+		var off := 0.0
+		var steps := 0
+		var v0 := 0.0
+		while not (h.key == "J0>H0" and h.d > 20.0) and steps < 9000:
+			h.pick = w
+			var r0 := h.rotation.y
+			h.drive(0, 1.0, 1.0 / 30.0)
+			var v1 := wrapf(h.rotation.y - r0, -PI, PI) * 30.0
+			worst = maxf(worst, absf(v1 - v0))
+			v0 = v1
+			off = maxf(off, h.flat().distance_to(TrojanMap.at(TrojanMap.roads[h.key], h.d)))
+			steps += 1
+		check("smooth bends by %s (turn changes %.3f a frame at most, %.2f m off the road, %.0f s)" % [w, worst, off, steps / 30.0], worst < 0.08 and off < 0.9 and steps < 9000)
 	h.key = "C>J0"
 	h.d = 0.0
 	h._place()
@@ -383,9 +404,9 @@ func _tour() -> void:
 	var n := 0
 	var eye := Vector3(6, 11, 15)
 	var road: String = opt.get("road", "S")
-	while n < 620 and not h.key.ends_with("H0") or h.d < 22.0:
+	while n < 900 and not h.key.ends_with("H0") or h.d < 22.0:
 		h.pick = road
-		if h.drive(0, 1.0, 0.36) == 0.0 and n > 5:
+		if h.drive(0, 1.0, 0.22) == 0.0 and n > 5:
 			break
 		var want := h.position - h.basis.z * 13.0 + Vector3(0, 11.5, 0)
 		eye = eye.lerp(want, 0.045)

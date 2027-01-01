@@ -46,8 +46,13 @@ static func make_roads() -> void:
 ## The winding roads are drawn once, in tools/trojan_blender.py; the west is the mirror of the east.
 static func _half(k: String, m: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	for p: Vector2 in TrojanLayout.ROADS[k]:
-		out.append(Vector2(p.x * m, p.y))
+	var l: Array = TrojanLayout.ROADS[k]
+	var n := l.size()
+	for i in n - 1:
+		for j in 3:                      # rounder than the corners it was written with
+			var p: Vector2 = (l[i] as Vector2).cubic_interpolate(l[i + 1], l[maxi(i - 1, 0)], l[mini(i + 2, n - 1)], j / 3.0)
+			out.append(Vector2(p.x * m, p.y))
+	out.append(Vector2(l[n - 1].x * m, l[n - 1].y))
 	return out
 
 static func _road(a: String, b: String, line: PackedVector2Array) -> void:
