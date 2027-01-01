@@ -2257,7 +2257,14 @@ func _disc(a: Dictionary, dt: float) -> bool:
 	var who: Fighter3D = a["from"]
 	var node: Node3D = a["node"]
 	a["age"] += dt
-	(node.get_child(0) as Node3D).rotate_y(Disc3D.SPIN * dt)
+	if a.has("new"):                 # it stayed out there: he draws another
+		if float(a["age"]) < Disc3D.AIR:
+			return true
+		node.queue_free()
+		Disc3D.in_hand(who, true, a["slot"])
+		Sfx.play("draw")
+		return false
+	Disc3D.turn(a, dt)
 	if a.has("back"):
 		if Disc3D.home(a, dt):
 			node.queue_free()
@@ -2274,7 +2281,7 @@ func _disc(a: Dictionary, dt: float) -> bool:
 		if over == "" and range.hit(p0, p1) > 0:
 			Sfx.play("hit_sword")
 			say(range.last, 0.7)
-			a["back"] = true
+			_disc_done(a, false)
 	else:
 		var victim: Fighter3D = foe if who == hero else hero
 		# a disc is as wide as it looks: its middle, then its two edges
@@ -2294,15 +2301,22 @@ func _disc(a: Dictionary, dt: float) -> bool:
 					stuck.append(s)
 					bot_used["stick"] = int(bot_used.get("stick", 0)) + 1
 					return false
-			a["back"] = true
-	if not a.has("back"):
+			_disc_done(a, true)
+	if not a.has("back") and not a.has("new"):
 		if p1.y <= 0.05 or Vector2(p1.x, p1.z).length() > ARENA_R - 0.4:
 			Bits3D.sparks(world, p1, -a["vel"].normalized(), Color(1.0, 0.8, 0.45), 9, 4.0)
 			Sfx.play("shield")
-			a["back"] = true
-		elif float(a["age"]) * Disc3D.SPEED > Disc3D.FAR:
+			_disc_done(a, false)
+		elif Disc3D.flight(who) == "disc" and float(a["age"]) * Disc3D.SPEED > Disc3D.FAR:
 			a["back"] = true
 	return true
+
+## It has met something: a disc turns back, a knife, dart or star stays there.
+func _disc_done(a: Dictionary, body: bool) -> void:
+	if Disc3D.flight(a["from"]) == "disc":
+		a["back"] = true
+	else:
+		Disc3D.spent(a, world, body)
 
 ## Every arrow gone at once, and a thrown disc back in its hand.
 func _clear_arrows() -> void:
@@ -2350,7 +2364,7 @@ func _stuck(dt: float) -> void:
 			keep.append(s)
 			continue
 		var col: Color = who.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
-		Disc3D.shatter(world, node, col)
+		Disc3D.shatter(world, node, col, Disc3D.size(who, "shield") if Disc3D.flight(who) in ["knife", "dart"] else 0.0)
 		Bits3D.metal(world, node.global_position, node.global_basis.z, col, 1.0)
 		Bits3D.sparks(world, node.global_position, node.global_basis.z, col, 14, 5.0)
 		Sfx.play("clatter")
