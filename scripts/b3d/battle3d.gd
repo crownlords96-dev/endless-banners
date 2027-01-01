@@ -133,6 +133,15 @@ const ULTS := {
 	# his second: an axe made of the northern lights wheels through the ring ("cut"), climbs, and falls
 	"harald_second": {"icon": "res://assets/art/commanders/ult_harald_second.png", "n": "Axe of the Northern Lights", "sign": "aurora", "voice": "ult",
 		"cut": 1.2, "mult": 4.2, "down": 1.7, "glow": Color(0.3, 1.0, 0.62), "t": 1.0, "hit": 1.1},
+	# "crescent": a steel crescent falls round the opponent ("cut") and its horns shut on him ("mult", "down")
+	"bali_bey": {"n": "Crescent of Mohacs", "sign": "crescent", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.75, 0.86, 1.0), "t": 1.0, "hit": 1.0},
+	# "peaks": five peaks break out round the opponent ("cut"), a hand, and close on him ("mult", "down")
+	"digenes": {"n": "Five-Finger Mountain", "sign": "peaks", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.72, 0.28), "t": 1.0, "hit": 1.0},
+	# "thunder": an iron ball with a fuse falls behind the opponent ("cut") and bursts ("mult", "down")
+	"hwang_jin": {"n": "Heaven-Shaking Thunder", "sign": "thunder", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.5, 0.16), "t": 1.0, "hit": 1.0},
 	# "straw": an army of straw soldiers all round him: two volleys ("shot" each), then it burns and blows up ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.45, "mult": 3.3, "down": 1.5, "t": 1.0, "hit": 0.9},
@@ -279,8 +288,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 7.6
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "chains": Chains3D.break_out, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5, "chains": 2.6, "duels": 2.6, "dawn": 4.1, "fjord": 9.5, "aurora": 3.6, "stone": 3.3}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3869,7 +3878,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
