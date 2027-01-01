@@ -25,7 +25,10 @@ func _ready() -> void:
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		Wfx3D.dev = opt.get("wfx", "")   # wfx=aurora tries a weapon effect
+		WeaponLook3D.dev = opt.get("look", "")   # look=north, look=kingsgold or a store finish
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if "nohud" in args:   # films and pictures without the buttons and bars
+			bt.hud.modulate.a = 0.0
 		if opt.has("ult"):
 			bt.ult_as[opt.get("hero", "saladin")] = opt["ult"]
 		if opt.has("foeult"):
@@ -36,6 +39,14 @@ func _ready() -> void:
 			bt.demo_boss.call_deferred()
 		elif "arenaview" in args:
 			bt.demo_arena.call_deferred()
+		elif "headtest" in args:
+			bt.demo_head.call_deferred()
+		elif "keepertest" in args:
+			bt.demo_keeper.call_deferred()
+		elif "horsetest" in args:
+			bt.demo_horse.call_deferred()
+		elif "ghosttest" in args:
+			bt.demo_ghosts.call_deferred()
 		elif "teamtest" in args:
 			bt.demo_team.call_deferred()
 		elif "hittest" in args:
@@ -210,6 +221,13 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	for a in OS.get_cmdline_user_args():   # dev: arena=oasis / arena=oasis_dark
 		if a.begins_with("arena="):
 			b3d.arena_id = a.get_slice("=", 1)
+		elif a.begins_with("ghosts="):   # dev: a ghost stage; "ghostboss" makes the last one the boss
+			b3d.ghosts = int(a.get_slice("=", 1))
+		elif a == "ghostboss":
+			b3d.ghost_boss = "Keeper of the Well"
+			b3d.free_on_win = true
+		elif a.begins_with("mood="):
+			Oasis3D.mood = int(a.get_slice("=", 1))
 	b3d.team_n = team_dev
 	if boss:
 		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000

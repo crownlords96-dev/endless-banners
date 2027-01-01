@@ -33,7 +33,30 @@
     }).catch(function () {});
   }
   window.C96 = { lang: function () { return lang; } };
+  // Phones: the links fold into one menu button, on every page with the shared header.
+  function menu() {
+    var h = document.querySelector("header.top"), n = h && h.querySelector("nav.links");
+    if (!n) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "burger"; b.setAttribute("aria-label", "Menu / القائمة"); b.setAttribute("aria-expanded", "false");
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>';
+    h.insertBefore(b, n); h.classList.add("folds");
+    function set(on) { h.classList.toggle("open", on); b.setAttribute("aria-expanded", String(on)); }
+    b.addEventListener("click", function (e) { e.stopPropagation(); set(!h.classList.contains("open")); });
+    document.addEventListener("click", function (e) { if (!n.contains(e.target)) set(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") set(false); });
+  }
+  // Home: a civilization's card opens its window.
+  function civs() {
+    document.querySelectorAll("[data-civ]").forEach(function (b) {
+      var d = document.getElementById("civ-" + b.dataset.civ);
+      if (!d || !d.showModal) return;
+      b.addEventListener("click", function () { d.showModal(); d.scrollTop = 0; });
+      d.addEventListener("click", function (e) { if (e.target === d || e.target.className === "x") d.close(); });
+    });
+  }
   document.addEventListener("DOMContentLoaded", function () {
+    menu(); civs();
     var b = document.getElementById("lang");
     if (b) {
       b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-9 9h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';

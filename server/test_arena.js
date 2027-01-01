@@ -79,6 +79,9 @@ async function main() {
   a.send({ t: "lb" });
   const lb = await a.next("lb");
   assert.equal(lb.rows[0].name, "Ali"); assert.equal(lb.me.place, 1); assert.equal(lb.rows.length, 2);
+  const top = await (await fetch(`http://127.0.0.1:${PORT}/arena/top`)).json();
+  assert.equal(top.rows[0].name, "Ali"); assert.equal(top.rows.length, 2); assert.ok(top.ends_at > Date.now());
+  assert.ok(!JSON.stringify(top).includes("uid"), "no account ids on the website");
   b.send({ t: "claim" });
   assert.equal((await b.next("claim")).ok, false, "nothing to claim in the first competition");
 

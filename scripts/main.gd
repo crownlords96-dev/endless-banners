@@ -1197,6 +1197,7 @@ func render_lobby() -> void:
 			c.queue_free()
 	# Mail: letters shipped with this version, then (every few minutes) the server's
 	Mail.deliver_news()
+	Offers.remind()  # a letter when a supply is about to end
 	Mail.fetch(false, _on_mail_fetched)
 	var left := _lobby_tasks()
 	left.set_meta("lobby_panel", true)
@@ -3198,6 +3199,19 @@ func _pass_test(shots: bool) -> void:
 
 ## ... -- --pass-test shot season2: the masked commander, week three and the last week.
 func _pass_shots2() -> void:
+	if "looks" in OS.get_cmdline_user_args():   # the pass's won looks and effects in the shop
+		for w in ["wsk_north", "wsk_kingsgold", "wfx_aurora"]:
+			Store._grant(w)
+		Treasury.set_skin(String(Data.S["cls"]), "north")
+		_open_treasury()
+		for tb in ["weapons", "effects"]:
+			_tr_tab(tb)
+			await get_tree().create_timer(1.0).timeout
+			await _shot("looks_%s" % tb, true)
+		_tr_open("wsk_kingsgold")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("looks_open", true)
+		return
 	var no := 3 if "season3" in OS.get_cmdline_user_args() else 2
 	BattlePass.test_season = no - 1
 	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
@@ -8720,6 +8734,15 @@ func v_commanders() -> void:
 	cs.closed.connect(func():
 		close_win()
 		render_lobby())
+	cs.shop.connect(func(kind: String):
+		_cmdr_off()
+		if kind == "gems":
+			_open_gems()
+		else:
+			_open_shop())
+	cs.weapons.connect(func():
+		_cmdr_off()
+		v_armory())
 	overlay.add_child(cs)
 	cmdr_screen = cs
 
@@ -8953,6 +8976,11 @@ func _restore_bundles() -> void:
 var tr_tab := "daily"   # daily | supply | gems | chests | leaders | weapons | effects
 var tr_cls := ""         # class filter, "" = all
 
+## The store open on one of its tabs (a letter's button).
+func open_store_tab(t: String) -> void:
+	tr_tab = t
+	_open_treasury()
+
 func _open_treasury() -> void:
 	sel = ""
 	tr_cls = ""
@@ -9121,6 +9149,11 @@ func _tr_shelf() -> void:
 			"leaders": ids.append("ldr_" + lid)
 			"weapons": ids.append("wsk_" + String(l["w"]))
 			"effects": ids.append("wfx_" + String(l["fx"]))
+	# looks and effects won in a Battle Pass are not sold, but an owner wears them from here
+	for w in (Treasury.WSKINS if tr_tab == "weapons" else Treasury.EFFECTS if tr_tab == "effects" else {}):
+		var won := ("wsk_" if tr_tab == "weapons" else "wfx_") + String(w)
+		if Store.owns(won) and not ids.has(won):
+			ids.push_front(won)
 	if tr_tab == "moves":
 		for m in Moves.SHOP:
 			if tr_cls == "" or tr_cls in m["cls"]:
@@ -9159,7 +9192,7 @@ func _tr_shelf() -> void:
 ## The Gems tab: gem packs for real money, then gold packs for gems.
 func _tr_gems_shelf() -> void:
 	add(_tr_section("Gem Packs", Color("#e0405a")))
-	add(rt("[center][color=#d7dce6]Gems buy everything in the store. You also win some in events.[/color][/center]", 12))
+	add(rt("[center][color=#d7dce6]Gems buy everything in the store.[/color] [color=#ffd24a]The first time you buy each pack, its gems are doubled.[/color][/center]", 12))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -9168,7 +9201,7 @@ func _tr_gems_shelf() -> void:
 		var gp: Dictionary = Store.GEM_PACKS[i]
 		grid.add_child(_tr_pack_tile("res://assets/art/store/gems_%d.png" % (i + 1), Store.GEM_ICON, i,
 			String(gp["n"]), "%s gems" % _commas(int(gp["gems"])), int(gp.get("bonus", 0)), bool(gp.get("best", false)),
-			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true)))
+			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true), Store.first_bonus(String(gp["pid"]))))
 	add(grid)
 	add(_tr_section("Gold", TR_GOLD))
 	var g2 := GridContainer.new()
@@ -9187,7 +9220,7 @@ func _tr_gems_shelf() -> void:
 
 ## One pack: picture (Gemini art when it exists, else the currency icon, bigger
 ## for bigger packs), name, amount, a bonus ribbon and the buy button.
-func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String, bonus: int, best: bool, b: Button) -> Control:
+func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String, bonus: int, best: bool, b: Button, twice := 0) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _tsb(Color(0.16, 0.08, 0.05, 0.85), Color("#ffd979") if best else Color(TR_GOLD, 0.45), 12, 2, 4, 6))
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -9213,14 +9246,24 @@ func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String,
 	var nl := lbl(n, 11, Color("#d8c8a8"), F_BODY, false)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)
+	if twice > 0:   # the first purchase of this pack gives its gems twice
+		nl.text = "First time: +%s more" % _commas(twice)
+		nl.add_theme_color_override("font_color", Color("#ffd24a"))
+		var x2 := lbl("x2", 17, Color("#fff2c8"), F_HEAD_B, false)
+		x2.add_theme_stylebox_override("normal", _tsb(Color("#b3202f"), Color("#ffd979"), 15, 2, -1, 5))
+		x2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		x2.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		x2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(x2)
 	v.add_child(b)
 	return pc
 
 func _tr_buy_gems(pid: String) -> void:
+	var got := int(Store.gem_pack(pid)["gems"]) + Store.first_bonus(pid)
 	Store.buy_gems(pid, func(ok: bool):
 		if ok:
 			Sfx.play("coin")
-			toast("+%s gems!" % _commas(int(Store.gem_pack(pid)["gems"])))
+			toast("+%s gems!" % _commas(got))
 		else:
 			toast("The purchase did not go through.")
 		if panel == "treasury":
@@ -9439,7 +9482,7 @@ func _tr_tile(pid: String) -> Control:
 					var now := float(Store.cost(pid))
 					badge = "-%d%%" % int(roundf((1.0 - now / maxf(0.01, full)) * 100.0))
 			"wsk":
-				cls = String(Treasury.WSKINS[key]["cls"])
+				cls = Treasury.cls_of(key)
 				art = _tr_weapon_img(key, 110.0)
 			"wfx":
 				art = _tr_swatch(key, null, Vector2(112, 104))
@@ -9493,7 +9536,7 @@ func _tr_tile(pid: String) -> Control:
 		for c in mv["cls"]:
 			row2.add_child(img("res://assets/icons/%s.png" % c, 14))
 		row2.add_child(lbl(" & ".join(mv["cls"].map(func(c): return String(Data.CL[c]["n"]))).to_upper(), 10, Color("#c9cfdb"), F_HEAD_B, false))
-	elif cls != "":
+	elif cls != "" and not Treasury.for_all(pid.trim_prefix("wsk_")):
 		row2.add_child(img("res://assets/icons/%s.png" % cls, 14))
 		row2.add_child(lbl(String(Data.CL[cls]["n"]).to_upper() + (" ONLY" if gold else ""), 10, Color("#c9cfdb"), F_HEAD_B, false))
 	else:
@@ -9580,6 +9623,15 @@ func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 		sbt.content_margin_bottom = 2
 		pc.custom_minimum_size = Vector2(0, 48)
 		st = sbt
+	elif ResourceLoader.exists("res://assets/art/offers/ribbon.png"):
+		# the other headings wear his crimson ribbon; the words sit on the middle of the cloth
+		var rb := PlateBox.make(tex("res://assets/art/offers/ribbon.png"))
+		rb.cap_l = 1.14
+		rb.cap_r = 0.53
+		rb.content_margin_bottom = 10
+		pc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pc.custom_minimum_size = Vector2(0, 50)
+		st = rb
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -9962,7 +10014,7 @@ func _tr_pop_row(pid: String) -> Control:
 	info.add_child(lbl(String(it["n"]), 14, Color.WHITE, F_HEAD_B))
 	var d := String(it["d"])
 	if k == "wsk":
-		d = "For every %s you carry. %s" % [String(Data.ARM_KIND[String(Treasury.WSKINS[key]["cls"])]).to_lower().trim_suffix("s"), d]
+		d = "For every %s you carry. %s" % [Treasury.kind_word(key), d]
 	elif k == "wfx":
 		d += " Shows on Strike and Heavy hits."
 	info.add_child(lbl(d, 11, Color("#d7dce6")))
@@ -9979,38 +10031,33 @@ func _tr_pop_close() -> void:
 func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> Button:
 	var b := Button.new()
 	b.text = ShopCfg.label(text).to_upper()
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 12 if small else 15)
-	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
-	# room for the plate's gem ends on both sides, so the text never touches them
-	var side := 22 if small else 30
-	n.content_margin_left = side
-	n.content_margin_right = side
-	n.content_margin_top = 2
-	n.content_margin_bottom = 4
-	var h := n.duplicate() as StyleBoxTexture
-	h.modulate_color = Color(1.12, 1.08, 1.0)
-	var pr := _plate("btn_plate_pressed", 24, 18)
-	pr.content_margin_left = side
-	pr.content_margin_right = side
-	# Yahya's Shop page: the plate's colour and its text colour
+	var kind := "off" if not lit else ("cash" if BuyFx.is_trade(text) else "gold")
+	var h := 28.0 if small else 40.0
+	var fc: Color = TR_PLATE[kind][2]
+	# Yahya's Shop page: the gold plate's colour and its text colour
 	var skin := ShopCfg.skin()
-	n.modulate_color = skin[0]
-	h.modulate_color = Color(skin[0]) * Color(1.12, 1.08, 1.0)
-	pr.modulate_color = skin[0]
-	b.add_theme_stylebox_override("normal", n)
-	b.add_theme_stylebox_override("hover", h)
-	b.add_theme_stylebox_override("focus", n)
-	b.add_theme_stylebox_override("pressed", pr)
-	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(fc, skin[1])
-	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5) if skin[1].get_luminance() < 0.5 else Color(0, 0, 0, 0.45))
+	if kind == "gold" and skin[0] != Color(1, 1, 1):
+		fc = skin[1]
+	for st in ["normal", "hover", "focus", "pressed"]:
+		var p := _tr_plate(kind, h, 0.82 if st == "pressed" else 1.0)
+		if kind == "gold":
+			p.tint = p.tint * Color(skin[0])
+		var side := h * (0.8 if _money_icon(b.text) != "" else 0.62)
+		p.content_margin_left = side
+		p.content_margin_right = h * 0.62
+		p.content_margin_top = 2
+		p.content_margin_bottom = 2
+		b.add_theme_stylebox_override(st, p)
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(f, fc)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.0 if fc.get_luminance() < 0.5 else 0.45))
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 16 if small else 20)
 	BuyFx.attach(b)
-	if lit:
-		b.add_child(GOLD_SHINE.new())
 	return b
 
 ## Pins a button to the bottom-right corner; it is as wide as its text needs
@@ -10134,7 +10181,10 @@ func _tr_back_btn() -> void:
 	bk.add_theme_font_override("font", F_HEAD_B)
 	bk.add_theme_font_size_override("font_size", 11)
 	for stn in ["normal", "hover", "pressed", "focus"]:
-		bk.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.1 if stn != "hover" else 0.18), Color(1, 1, 1, 0.3), 17, 1, -1, 8))
+		bk.add_theme_stylebox_override(stn, _tr_plate("own", 42, 0.82 if stn == "pressed" else 1.0))
+	bk.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		bk.add_theme_color_override(f, Color("#fff2c8"))
 	bk.pressed.connect(_tap_ok.bind(_tr_back))
 	add(bk)
 
@@ -10181,7 +10231,13 @@ func _tr_tier(t: int) -> Label:
 
 ## The weapon finish on the class's carried weapon (or its first one).
 func _tr_weapon_img(wid: String, size: float) -> TextureRect:
-	var cls := String(Treasury.WSKINS[wid]["cls"])
+	# a Battle Pass look for all weapons has a picture of its own
+	var own := "res://assets/art/pass/p_look_%s.png" % wid
+	if ResourceLoader.exists(own):
+		var pic := img(own, size)
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		return pic
+	var cls := Treasury.cls_of(wid)
 	var ic := img(Treasury.weapon_icon(cls), size)
 	ic.texture = Treasury.skin_texture(ic.texture, wid)
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -10225,7 +10281,7 @@ func _tr_card(pid: String) -> Control:
 			else:
 				show.add_child(_hero_preview(_tr_look(key), 220.0, cls))
 		"wsk":
-			cls = String(Treasury.WSKINS[key]["cls"])
+			cls = Treasury.cls_of(key)
 			show.add_child(_tr_weapon_img(key, 210.0))
 		"wfx":
 			show.add_child(_tr_swatch(key, null, Vector2(320, 220)))
@@ -10233,11 +10289,11 @@ func _tr_card(pid: String) -> Control:
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
 	trow.add_child(_tr_tier(tier))
-	if cls != "":
+	if cls != "" and not (k == "wsk" and Treasury.for_all(key)):
 		var ci := img("res://assets/icons/%s.png" % cls, 16)
 		trow.add_child(ci)
 		trow.add_child(lbl(String(Data.CL[cls]["n"]).to_upper(), 11, Color("#d7dce6"), F_HEAD_B, false))
-	elif k == "wfx":
+	elif k in ["wfx", "wsk"]:
 		trow.add_child(lbl("ALL WEAPONS", 11, Color("#d7dce6"), F_HEAD_B, false))
 	info.add_child(trow)
 	var nm := lbl(String(it["n"]), 17, tc.lightened(0.35), F_HEAD_B)
@@ -10259,7 +10315,7 @@ func _tr_card(pid: String) -> Control:
 			if Treasury.is_champ(key):
 				info.add_child(lbl("A champion of their own, with a signature weapon and strike.", 12, Color("#7fe8ff")))
 		"wsk":
-			info.add_child(lbl("A finish for every %s you carry." % String(Data.ARM_KIND[cls]).to_lower().trim_suffix("s"), 12, Color("#ffe9b0")))
+			info.add_child(lbl("A finish for every %s you carry." % Treasury.kind_word(key), 12, Color("#ffe9b0")))
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
 		"wfx":
 			info.add_child(lbl(String(it["d"]), 12, Color("#d7dce6")))
@@ -10438,7 +10494,7 @@ func _tr_use_btn(pid: String) -> Button:
 				return _tr_btn("✓ Worn", v_treasury, "off")
 			return _tr_btn("Owned · Wear", _tr_wear.bind(pid), "own")
 		"wsk":
-			var cls := String(Treasury.WSKINS[key]["cls"])
+			var cls := Treasury.cls_of(key)
 			if Treasury.skin_of(cls) == key:
 				return _tr_btn("In use · Take off", _tr_skin.bind(cls, ""), "own")
 			return _tr_btn("Owned · Use", _tr_skin.bind(cls, key), "own")
@@ -10476,7 +10532,7 @@ func _tr_wear(pid: String, refresh := true) -> void:
 			Treasury.set_skin(String(l["cls"]), String(l["w"]))
 			Treasury.set_fx(String(l["fx"]))
 		"wsk":
-			Treasury.set_skin(String(Treasury.WSKINS[key]["cls"]), key)
+			Treasury.set_skin(Treasury.cls_of(key), key)
 		"wfx":
 			Treasury.set_fx(key)
 	Look.clear_cache()
@@ -10565,6 +10621,11 @@ func open_battle3d(stage := 0) -> Node:
 		b3d.foe_hp_k = clampf((float(fo["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.35, 5.0)
 		b3d.foe_pow = clampf((float(fo["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.35, 4.0)
 		b3d.foe_label = String(fo.get("name", ""))
+		var thrower := StoryData.bladecaster(stage, String(fo["cls"]))
+		if thrower != "":
+			b3d.foe_id = thrower
+			# he strikes from afar, and a headshot is 34: never near a whole life in one throw
+			b3d.foe_pow = minf(b3d.foe_pow, 2.0)
 		b3d.potions = int(Data.S["potions"])
 		b3d.moves = _b3d_moves()
 		b3d.hero_pas = Passives.battle()
@@ -10572,6 +10633,15 @@ func open_battle3d(stage := 0) -> Node:
 			Meta.track("potion")
 			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
 		b3d.finished.connect(_b3d_finished.bind(stage))
+		if stage <= 10:
+			# chapter 1 of the map: the Oasis of the Dry Well, held by black ghosts.
+			# The boss of stage 10 falls and the well gives the place back its life.
+			b3d.arena_id = "oasis_dark"
+			b3d.ghosts = Ghost3D.count(stage)
+			Oasis3D.mood = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3][stage - 1]
+			if stage == 10:
+				b3d.ghost_boss = "Keeper of the Well"
+				b3d.free_on_win = true
 	add_child(b3d)
 	Sfx.music("duel")
 	b3d.closed.connect(func():
@@ -11365,6 +11435,9 @@ func _civ_go(d: Dictionary) -> void:
 	b3d.linked = true
 	b3d.foe_hp_k = 1.25
 	b3d.foe_pow = 1.15
+	# the rival civilization sends its own Bladecaster
+	if Char3D.BUILTIN.has("bc_" + String(d.get("foe", ""))):
+		b3d.foe_id = "bc_" + String(d["foe"])
 	b3d.foe_label = ("%s Champion" % String(_civ_def(String(d.get("foe", ""))).get("n", "Rival"))).to_upper()
 	b3d.potions = int(Data.S["potions"])
 	b3d.moves = _b3d_moves()
@@ -11911,6 +11984,7 @@ func _start_online3d(m: Dictionary, foe: Dictionary) -> void:
 	b3d.foe_hp_k = clampf((float(foe["hp"]) / float(fc["hp"])) / maxf(0.1, float(st["hp"]) / float(pc["hp"])), 0.5, 2.0)
 	b3d.foe_pow = clampf((float(foe["atk"]) / float(fc["atk"])) / maxf(0.1, float(st["atk"]) / float(pc["atk"])), 0.5, 2.0)
 	b3d.foe_label = String(foe["name"])
+	b3d.foe_look = String(oh.get("wsk", ""))
 	b3d.hero_label = String(Data.S.get("name", ""))
 	b3d.hero_pas = Passives.battle()
 	b3d.stickers = _stickers()
@@ -14044,7 +14118,7 @@ func _tavern_test(shots: bool) -> void:
 ## The Rig Editor's Buttons page "Try in the game": opens the saved hero's
 ## lobby (and the Settings window) with the new buttons. Without a hero it makes
 ## a test hero "Tester" with the lessons switched off. -- --ui-try [settings] [shot]
-## Dev: -- --b3d-entry : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
+## Dev: -- --b3d-entry [stage=12] : a hero's lobby, Battle pressed, the 3D arena opens, EXIT, lobby again.
 func _b3d_entry_test() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Data.wipe()
@@ -14063,11 +14137,17 @@ func _b3d_entry_test() -> void:
 	Data.S["cls"] = "infantry"
 	_test_open_moves()
 	Moves._store(["crescent_tide", "heaven_splitter"] if "moves2" in OS.get_cmdline_user_args() else ["rising_fang", "riptide_spin"])
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("stage="):
+			Data.S["stage"] = int(a.trim_prefix("stage="))
+			Data.S["foe"] = Data.mk_foe(int(Data.S["stage"]))
+			StoryScene.apply_foe(Data.S["foe"])
+			_story_on = true      # straight to the fight
 	start_battle()
 	await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shots/b3d_entry_arena.png")
-	print("B3D ENTRY open=", b3d != null, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
+	print("B3D ENTRY open=", b3d != null, " foe=", b3d.foe_id, " label=", b3d.foe_label, " pair=", _b3d_pair(), " view=", view, " linked=", b3d.linked, " foe_hp_k=", snappedf(b3d.foe_hp_k, 0.01), " foe_pow=", snappedf(b3d.foe_pow, 0.01), " potions=", b3d.potions)
 	print("B3D ENTRY moves=", b3d.moves.map(func(m): return "%s fx=%s cost=%d x%d*%.2f" % [m["id"], m["fx"], int(m["cost"]), int(m["hits"]), float(m["mult"])]))
 	# an equipped move: enough energy, next to the foe, and its hits land
 	if b3d.moves.size() > 0:
@@ -14201,7 +14281,7 @@ func _event_test() -> void:
 			print("EVENT TEST no civ battle")
 			get_tree().quit()
 			return
-		var lab: String = b3d.foe_label
+		var lab: String = "%s (%s)" % [b3d.foe_label, b3d.foe_id]
 		b3d.foe.hp = 1.0
 		b3d.hero.holder.position = Vector3(0, 0, 1.6)
 		b3d.foe.holder.position = Vector3(0, 0, -1.6)
@@ -14256,6 +14336,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+		# the Commander page with one commander picked: page=v_commanders cmdr_demo=foe_saladin:info
+		if String(a).begins_with("cmdr_demo="):
+			Cmdrs.add_shards(String(a).substr(10).get_slice(":", 0), 64)
+			Cmdrs.add_shards("foe_osman", 4)
 			render_all()
 		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
 		if String(a) == "weekend_demo":
@@ -14370,6 +14454,24 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	for a in args:
+		if String(a).begins_with("cmdr_demo=") and is_instance_valid(cmdr_screen):
+			var cd := String(a).substr(10).split(":")
+			for i in 3:
+				Cmdrs.star_up(cd[0])
+			if Cmdrs.owned(cd[0]):
+				Cmdrs.get_c(cd[0])["lvl"] = 24
+				Cmdrs.get_c(cd[0])["xp"] = 3100
+			cmdr_screen.sel = cd[0]
+			if cd.size() > 1:
+				cmdr_screen.tab = cd[1]
+			cmdr_screen.refresh()
+			if cd.size() > 2:
+				cmdr_screen.call(cd[2], cd[0])
+			await get_tree().create_timer(0.8).timeout
+			for n: PanelContainer in find_children("*", "PanelContainer", true, false):
+				if n.z_index == 10:
+					n.hide()    # the toast about the test hero's name
 	# tap the Merchant page by id: -- --ui-try best=5 page=v_shop mpress=buy:potion,buy:potion shot
 	for a in args:
 		if String(a).begins_with("mgold="):
@@ -14640,11 +14742,19 @@ func _offers_test() -> void:
 				Offers.grant("sup_gems")
 				Offers.claim("sup_gems")
 				Offers.grant("sup_books")
-			for tb in ["daily", "supply"]:
+				Data.S["offers"]["sup"]["sup_books"]["end"] = Offers.today() + 2
+				Store.first_taken(["gems_2"])
+				Offers.remind()
+			for tb in ["daily", "supply", "gems"]:
 				tr_tab = tb
 				_open_treasury()
 				await get_tree().create_timer(0.9).timeout
 				get_viewport().get_texture().get_image().save_png("user://offer_shots/%s_%s.png" % [tb, st])
+		MailPage.tab = "update"
+		MailPage.sel = "supend_sup_books_%d" % (Offers.today() + 2)
+		v_mail()
+		await get_tree().create_timer(0.9).timeout
+		get_viewport().get_texture().get_image().save_png("user://offer_shots/mail_renew.png")
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 ## Store screens for design checks: every tab, top and scrolled

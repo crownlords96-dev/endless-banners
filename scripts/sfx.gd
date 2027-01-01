@@ -112,6 +112,16 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"event_horn", "war_drums", "gong", "prize",
 	# Jan 1: the chains of Baybars' second ultimate (tools/chain_sounds.py)
 	"chains_rise", "chains_snap",
+	# Jan 1: the stone of Al-Zir Salim (tools/stone_sounds.py)
+	"stone_rise", "stone_cut", "stone_fall",
+	# Jan 1: the steel crescent of Bali Bey (tools/crescent_sounds.py)
+	"crescent_fall", "crescent_land", "crescent_shut",
+	# Jan 1: the five peaks of Digenes Akritas (tools/peaks_sounds.py)
+	"peaks_rise", "peaks_grip",
+	# Jan 1: the iron ball of Hwang Jin (tools/thunder_sounds.py)
+	"thunder_fall", "thunder_land", "thunder_hiss", "thunder_burst",
+	# Jan 1: the horsemen of Cao Cao (tools/cavalry_sounds.py)
+	"cavalry_come", "cavalry_charge", "cavalry_trample",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
