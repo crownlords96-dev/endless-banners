@@ -1,0 +1,61 @@
+{
+	"id": "foe_zir_salim",
+	"short": "zir_salim",
+	"name": "Al-Zir Salim",
+	"title": "Avenger of Kulayb",
+	"civ": "arabia",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 38 years old, brown sun-burned skin, burning dark eyes, thick black eyebrows, a full short black beard, long thick black hair to the base of the neck held by a twisted black and gold headband, no turban and no helmet, face fully open. Armor: a dark brown leather breastplate with bronze plates on the huge chest and one bronze scorpion on it, a stiff black leather armor collar close to the neck, both upper arms BARE with one bronze band on each, small layered leather shoulder guards with bronze edges, long leather and bronze bracers, a wide black belt with a round bronze buckle, a short black and sand-colour battle skirt with leather strips that ends ABOVE the knees and is split between the legs, bronze shin guards, brown leather boots.",
+	"weapon": "ONE single ancient Arabian STRAIGHT SWORD: a wide straight double-edged steel blade with a groove down the middle, a short bronze cross guard with two scorpion-tail ends, a grip wrapped in black leather, and a round bronze pommel (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#1e1a1b",
+		"#b8752e",
+		"#e2632a",
+		"#d8b98a"
+	],
+	"ultimate": {
+		"name": "Forty Years of Fire",
+		"idea": "He drags both swords through the sand, two lines of fire run forward and meet under the foe as the claws of a giant scorpion."
+	},
+	"passives": [
+		{
+			"name": "Brother's Blood",
+			"branch": "attack",
+			"kind": "low_hp_dmg"
+		},
+		{
+			"name": "Night of No Sleep",
+			"branch": "defense",
+			"kind": "leech"
+		},
+		{
+			"name": "Song of Basus",
+			"branch": "tactic",
+			"kind": "drain"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}

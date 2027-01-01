@@ -118,6 +118,10 @@ const ULTS := {
 	# in two ("oar"), and its two walls fall shut on him ("mult")
 	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
 		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
+	# "stone": the stone his brother wrote on with his blood rises, his two swords cut it crosswise
+	# ("cut" each) and it falls on the opponent ("mult", "down")
+	"zir_salim": {"n": "No Peace", "sign": "stone", "voice": "ult",
+		"cut": 0.5, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.2, 0.12), "t": 1.0, "hit": 0.95},
 	# "fjord": two longships and their chains shut the opponent in ("cut"), Harald's blows times
 	# "fury", then the chains come down on the marked ring ("mult", "down")
 	"harald": {"also": ["harald_second"], "icon": "res://assets/art/commanders/skill_foe_harald_0.png", "n": "Chains of the Fjord", "sign": "fjord", "voice": "ult",
@@ -271,8 +275,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3830,6 +3834,9 @@ func demo_ult(save: bool, view := "") -> void:
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
 	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE
+	if "wounded" in OS.get_cmdline_user_args():
+		var who: Fighter3D = foe if view == "taken" else hero     # for what changes at low health
+		who.hp = who.max_hp * 0.4
 	ult_auto = true     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him
@@ -3849,7 +3856,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4054,6 +4061,10 @@ const EMOJI := {
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"bali_bey": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"digenes": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"hwang_jin": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"zir_salim": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gorgo": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
