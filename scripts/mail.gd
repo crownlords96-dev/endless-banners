@@ -356,8 +356,16 @@ static func fetch_own(done := Callable(), page := "") -> void:
 					if not part.is_empty():
 						list.append(part)
 				rw = Offers.sum(list)
+			# gem packs from the site: the first purchase of each pack is doubled here, so the
+			# game and the site share one first time
+			var extra := ""
+			if not got.has("p_" + key):
+				var x2 := Store.first_taken(Array(String(d.get("packs", "")).split(",", false)))
+				if x2 > 0:
+					rw["gems"] = int(rw.get("gems", 0)) + x2
+					extra = "\n\nFirst purchase of this pack: %d more gems are inside." % x2
 			var m := {"id": "p_" + key, "cat": "reward", "title": String(d.get("title", "Thank you for your purchase")),
-				"from": TEAM, "body": String(d.get("body", "")), "t": float(d.get("t", now())),
+				"from": TEAM, "body": String(d.get("body", "")) + extra, "t": float(d.get("t", now())),
 				"rw": rw}
 			if deliver(m):
 				n += 1

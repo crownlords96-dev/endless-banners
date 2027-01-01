@@ -6,6 +6,9 @@ extends StyleBox
 
 const CAP := 0.93   # one end's width, as a share of the plate's height
 
+var cap_l := CAP
+var cap_r := CAP
+
 var tex: Texture2D
 var tint := Color.WHITE
 
@@ -23,11 +26,14 @@ func _draw(ci: RID, r: Rect2) -> void:
 	if tex == null:
 		return
 	var ts := tex.get_size()
-	var sc := ts.y * CAP
-	var c := minf(r.size.y * CAP, r.size.x * 0.5)
+	var sl := ts.y * cap_l
+	var sr := ts.y * cap_r
+	var fit := minf(1.0, r.size.x / maxf(1.0, r.size.y * (cap_l + cap_r)))
+	var cl := r.size.y * cap_l * fit
+	var cr := r.size.y * cap_r * fit
 	var t := tex.get_rid()
 	var y := r.position.y
 	var h := r.size.y
-	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.position.x + c, y, r.size.x - c * 2.0, h), t, Rect2(sc, 0, ts.x - sc * 2.0, ts.y), tint)
-	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.position.x, y, c, h), t, Rect2(0, 0, sc, ts.y), tint)
-	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.end.x - c, y, c, h), t, Rect2(ts.x - sc, 0, sc, ts.y), tint)
+	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.position.x + cl, y, r.size.x - cl - cr, h), t, Rect2(sl, 0, ts.x - sl - sr, ts.y), tint)
+	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.position.x, y, cl, h), t, Rect2(0, 0, sl, ts.y), tint)
+	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(r.end.x - cr, y, cr, h), t, Rect2(ts.x - sr, 0, sr, ts.y), tint)

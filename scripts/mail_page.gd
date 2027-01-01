@@ -243,6 +243,11 @@ static func _letter(main: Node, m: Dictionary, fh: Font, fb: Font) -> Control:
 	line.custom_minimum_size.y = 2
 	v.add_child(line)
 	v.add_child(main.call("lbl", String(m["body"]), 15, PAPER_INK, fb))
+	if String(m.get("go", "")) != "":   # a button that opens a store tab ("go": "supply")
+		var gb: Button = main.call("_tr_btn", String(m.get("go_text", "Open the Store")), func(): main.call("open_store_tab", String(m["go"])), "cash", 40.0)
+		gb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		gb.custom_minimum_size.x = 200
+		v.add_child(gb)
 	if Mail.has_reward(m):
 		var gap := Control.new()
 		gap.custom_minimum_size.y = 6

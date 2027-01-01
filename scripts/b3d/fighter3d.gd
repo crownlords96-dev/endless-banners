@@ -54,6 +54,7 @@ var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
 var blunt_k := -1          # is his weapon blunt? -1 = not looked at yet
 var alt := true            # the next "strike" is the first one
+var drag := 1.0            # a dart in him: he walks at this part of his speed (Disc3D, set every frame)
 var lone := 0.0            # a thrower's second disc is gone: seconds until he has a new one (Disc3D)
 var opened := 0            # blows that got past his guard this round
 var cheer := false         # he won: the win pose stays
@@ -184,6 +185,7 @@ func reset(at: Vector3, face: float) -> void:
 	guard = false
 	steady = 0.0
 	lone = 0.0
+	drag = 1.0
 	aegis = 0.0
 	fort = false
 	slow = 1.0
@@ -438,7 +440,7 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 	if ice:
 		skate = skate.move_toward(dir * speed * k, 3.6 * dt)     # tick() moves him
 	else:
-		holder.position += dir * speed * k * slow * dt
+		holder.position += dir * speed * k * slow * drag * dt
 	if turn:
 		var to := look if look != Vector3.ZERO else dir
 		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(to.x, to.z), minf(1.0, dt * 10.0))

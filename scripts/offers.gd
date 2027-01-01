@@ -27,6 +27,11 @@ const SUPPLY := [
 ## A running supply can be bought again only in its last days (the new days are added on).
 const RENEW := 3
 
+## New players only: one offer in the first three days of a hero, bought once.
+const WELCOME := {"pid": "welcome_1", "n": "Welcome Chest", "price": "$0.99", "gems": 300,
+	"items": {"shard:main": 5}, "keys": {"gold": 1}, "c": "#ffd979"}
+const WELCOME_SECS := 3 * 86400
+
 static var test_day := -1  # tests only
 
 static func today() -> int:
@@ -55,6 +60,8 @@ static func _st() -> Dictionary:
 static func find(pid: String) -> Dictionary:
 	if pid == BUNDLE["pid"]:
 		return BUNDLE
+	if pid == WELCOME["pid"]:
+		return WELCOME
 	for o in DAILY + SUPPLY:
 		if o["pid"] == pid:
 			return o
@@ -62,6 +69,15 @@ static func find(pid: String) -> Dictionary:
 
 static func is_supply(pid: String) -> bool:
 	return pid.begins_with("sup_")
+
+# ---------------- the welcome chest ----------------
+
+## Seconds left to buy it (0 = over, bought, or a hero from before heroes had a birth time).
+static func welcome_left() -> int:
+	if Data.S == null or bool(Data.S.get("welcome_got", false)) or not Data.S.has("born"):
+		return 0
+	var age := int(Time.get_unix_time_from_system() - float(Data.S["born"]))
+	return 0 if age < -3600 else clampi(WELCOME_SECS - age, 0, WELCOME_SECS)
 
 # ---------------- daily chests ----------------
 
@@ -78,6 +94,8 @@ static func can_buy(pid: String) -> bool:
 		return false
 	if is_supply(pid):
 		return days_left(pid) <= RENEW
+	if pid == WELCOME["pid"]:
+		return welcome_left() > 0
 	if pid == BUNDLE["pid"]:
 		for o in DAILY:
 			if bought(o["pid"]):
@@ -94,6 +112,26 @@ static func waiting() -> int:
 	for o in SUPPLY:
 		if can_claim(o["pid"]):
 			n += 1
+	return n
+
+## A letter on a supply's last two days, once for each run, with a button to renew it.
+static func remind() -> int:
+	if Data.S == null or _raw().is_empty():
+		return 0
+	var n := 0
+	for o in SUPPLY:
+		var pid := String(o["pid"])
+		var left := days_left(pid)
+		if left < 1 or left > 2:
+			continue
+		var end := int(_st()["sup"][pid]["end"])
+		if Mail.deliver({"id": "supend_%s_%d" % [pid, end], "cat": "update", "title": "Your %s is ending" % o["n"],
+			"body": "Your %d-Day %s ends %s. Renew it now and the new days are added to the ones you have left, so you do not miss a gift." % [
+				int(o["days"]), o["n"], "today" if left == 1 else "tomorrow"],
+			"go": "supply", "go_text": "Renew", "until": float(end) * 86400.0}):
+			n += 1
+	if n > 0:
+		Data.save_game()
 	return n
 
 # ---------------- giving ----------------
@@ -125,6 +163,9 @@ static func _book(pid: String) -> Dictionary:
 		s["end"] = maxi(int(s["end"]), today()) + int(o["days"])
 		st["sup"][pid] = s
 		return {"gems": int(o["gems"]), "items": {}, "keys": {}}
+	if pid == WELCOME["pid"]:
+		Data.S["welcome_got"] = true
+		return _real(o)
 	var parts: Array = DAILY if pid == BUNDLE["pid"] else [o]
 	var list := []
 	for p in parts:
@@ -205,6 +246,43 @@ static func self_test() -> Array:
 	var w := web_order("daily_2")
 	ok.call(int(w["gems"]) == 240 and int(w["keys"]["gold"]) == 1 and bought("daily_2"), "web order")
 	ok.call(web_order("nope").is_empty(), "unknown web order")
+	# a letter before a supply ends, once
+	Data.S.erase("offers")
+	ok.call(remind() == 0, "no supply, no letter")
+	grant("sup_books")
+	ok.call(remind() == 0, "no letter at the start of a supply")
+	test_day += 5
+	ok.call(days_left("sup_books") == 2 and remind() == 1 and remind() == 0, "one letter two days before the end")
+	grant("sup_books")
+	ok.call(remind() == 0, "renewed: no letter")
+	test_day += 7
+	ok.call(remind() == 1, "the renewed run has its own letter")
+	var ml: Dictionary = Data.S["mail"]   # the test letters go away again
+	for k in ["box", "got"]:
+		ml[k] = (ml[k] as Array).filter(func(x): return not String(x["id"] if x is Dictionary else x).begins_with("supend_"))
 	test_day = -1
 	Data.S.erase("offers")
+	# the welcome chest
+	var born = Data.S.get("born")
+	Data.S.erase("welcome_got")
+	Data.S["born"] = Time.get_unix_time_from_system() - WELCOME_SECS - 5
+	ok.call(not can_buy("welcome_1"), "welcome chest: closed after three days")
+	Data.S.erase("born")
+	ok.call(not can_buy("welcome_1"), "welcome chest: not for old heroes")
+	Data.S["born"] = Time.get_unix_time_from_system()
+	ok.call(can_buy("welcome_1"), "welcome chest: open for a new hero")
+	g0 = Store.gems()
+	k0 = Tavern.keys("gold")
+	sh = Cmdrs.shards(Cmdrs.main_id())
+	grant("welcome_1")
+	ok.call(Store.gems() == g0 + 300 and Tavern.keys("gold") == k0 + 1 and Cmdrs.shards(Cmdrs.main_id()) == sh + 5, "welcome chest: contents")
+	ok.call(not can_buy("welcome_1"), "welcome chest: once")
+	Data.S.erase("welcome_got")
+	Data.S["born"] = born if born != null else Time.get_unix_time_from_system()
+	# first purchase of a gem pack
+	Data.S.erase("gem_first")
+	ok.call(Store.first_bonus("gems_3") == 1200, "first purchase doubles")
+	ok.call(Store.first_taken(["gems_3", "gems_3", "daily_1"]) == 1200 and Store.first_bonus("gems_3") == 0, "only once for a pack")
+	ok.call(Store.first_bonus("gems_1") == 100, "the other packs keep theirs")
+	Data.S.erase("gem_first")
 	return bad

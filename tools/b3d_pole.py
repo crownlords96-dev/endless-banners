@@ -58,6 +58,7 @@ CARRY = {k: R0 for k in ("walk", "hit", "hit2", "idle2", "turn", "turn180", "jum
 CARRY["run"] = ((.20, .40, -.14), 50, 40, "T")
 # disc=1: a throwing disc in the right hand alone. The motions stay as they came (nothing to aim),
 # grip = the middle of the disc's handle, and the disc stands out ahead of the knuckles.
+# hilt=1: a knife, dart or stick is held by its handle, its point past the thumb (roll= turns it there).
 DISC = "disc" in opt
 if DISC:
     N_ = ((0, 0, 0), 0, 0, "T"); D0 = ("stance", 40, *N_); K = lambda t, m, f: (t, m, f, *N_)
@@ -325,7 +326,7 @@ def cost(phi):
             fist, W, world, pos, h, _ = place(loc, hip, Vector(k[3]), aim(*k[4:7])); want = W @ HW.inverted()
             s += min(AR.solve(pos[RA], fist, h @ FRONT, lambda h0: want, None, world[plain_parent[RA]])[0], 9000)
     return s
-if DISC: HW = Rr.inverted() @ frame(A0, FRONT)
+if DISC: HW = held(math.radians(float(opt.get("roll", 0)))) if "hilt" in opt else Rr.inverted() @ frame(A0, FRONT)
 else:
     PHI = min([math.radians(x) for x in range(0, 360, 20)], key=cost); PHI = min([PHI + math.radians(x) for x in (-10, -5, 0, 5, 10)], key=cost); HW = held(PHI)
     print("ROLL in the fist", round(math.degrees(PHI)))
@@ -338,7 +339,7 @@ at = v3(opt["hold"]) + (Rr @ HW) @ mid
 print('WEAPON "size":', opt["size"], '"pos":', [round(x, 4) for x in (ta.matrix_world @ tb["RightHand"].matrix_local).inverted() @ at], '"rot":', [round(math.degrees(x), 1) for x in eul])
 
 if "dual" in opt:                 # the left disc: the right one seen in a mirror
-    S = Matrix.Diagonal((-1, 1, 1)); X, Z = S @ Wm.col[0] * -1, S @ Wm.col[2]; Yg = Z; Zg = X.cross(Yg); bl = (ta.matrix_world @ tb["LeftHand"].matrix_local)
+    S = Matrix.Diagonal((-1, 1, 1)); X, Z = S @ Wm.col[0] * (1 if "hilt" in opt else -1), S @ Wm.col[2]; Yg = Z; Zg = X.cross(Yg); bl = (ta.matrix_world @ tb["LeftHand"].matrix_local)
     eul = (bl.to_quaternion().to_matrix().inverted() @ Matrix((X, Yg, Zg)).transposed()).to_euler('ZXY')
     print('LEFT "pos":', [round(x, 4) for x in bl.inverted() @ (S @ at)], '"rot":', [round(math.degrees(x), 1) for x in eul])
 
