@@ -141,7 +141,7 @@ func _draw() -> void:
 	for p in pops:
 		if not host.cam.is_position_behind(p[0]):
 			var q: Vector2 = host.cam.unproject_position(p[0] + Vector3(0, 0.6 + p[2], 0)) * _ratio()
-			words(p[1], q, 26 if p[3] else 20, Color("#ffcf4a") if p[3] else (Color("#b9c4d0") if p[4] else Color("#fff3e0")))
+			words(p[1], q + Vector2(46 * s(), 0), 26 if p[3] else 20, Color("#ffcf4a") if p[3] else (Color("#b9c4d0") if p[4] else Color("#fff3e0")))
 	if host.over != "":
 		_end()
 
