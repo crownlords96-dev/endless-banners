@@ -294,7 +294,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "White tiger, jump!"
+				"t": "Come closer. Look at it."
 			}
 		}
 	},
