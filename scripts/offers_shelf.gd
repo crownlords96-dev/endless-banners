@@ -70,6 +70,61 @@ static func _banner(m, art: String, a: String, b: String, c1: Color) -> void:
 	pc.add_child(mc)
 	m.add(pc)
 
+## The welcome chest of a new hero: a card over the daily chests with its own clock.
+static func _welcome(m) -> void:
+	var o := Offers.WELCOME
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(0, 96)
+	pc.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	pc.add_theme_stylebox_override("panel", m._tsb(Color("#4a1420"), Color("#ffd979"), 12, 2, 2, 0))
+	var path := _art("welcome_banner", "")
+	if path != "":
+		var t := TextureRect.new()
+		t.texture = m.tex(path)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(t)
+	var mc := MarginContainer.new()
+	for s in ["left", "right"]:
+		mc.add_theme_constant_override("margin_" + s, 14)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	if path == "":
+		h.add_child(_pic(m, _art("chest_3", Tavern.chest_tex("gold")), 82))
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	var a := _word(m, "WELCOME CHEST", 18, CREAM)
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(a)
+	var d := _word(m, "", 12, Color("#ffe08a"))
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(d)
+	var tick := func():
+		var left := Offers.welcome_left()
+		d.text = "For new heroes, once. Ends in %s" % ("%dd %s" % [left / 86400, Tavern.fmt_time(left % 86400)] if left >= 86400 else Tavern.fmt_time(left))
+		if left <= 0 and m.panel == "treasury":
+			m.v_treasury()
+	tick.call()
+	var tm := Timer.new()
+	tm.wait_time = 1.0
+	tm.autostart = true
+	tm.timeout.connect(tick)
+	d.add_child(tm)
+	var ch := _chips(m, o) as HFlowContainer
+	ch.alignment = FlowContainer.ALIGNMENT_BEGIN
+	v.add_child(ch)
+	h.add_child(v)
+	var b := _btn(m, Store.pack_price(o["pid"]), _buy.bind(m, String(o["pid"])), "cash")
+	b.custom_minimum_size = Vector2(150, 40)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(b)
+	mc.add_child(h)
+	pc.add_child(mc)
+	m.add(pc)
+
 ## "New day in 05:12:44", counting down; the page is drawn again when the day turns.
 static func _clock(m) -> Label:
 	var l := _word(m, "", 11, DIMC)
@@ -138,6 +193,8 @@ static func _test_note(m) -> void:
 
 static func daily(m) -> void:
 	_banner(m, "daily_banner", "TODAY'S CHESTS", "Each chest can be bought once a day.", Color("#6b2a14"))
+	if Offers.welcome_left() > 0:
+		_welcome(m)
 	# all three for less
 	var bar := PanelContainer.new()
 	var rb := _art("ribbon", "")
