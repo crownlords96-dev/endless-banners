@@ -14,17 +14,18 @@
     en: { gems: "gems", base: "In the game", web: "Web extra", total: "You get", price: "Price", details: "Item details", buy: "Buy now",
           best: "BEST VALUE", extra: "Extra", inside: "Contents", signin: "Sign in first so we know which account gets the order.",
           soon: "The web shop opens very soon. Thank you for your patience!", signed: "Signed in as", wait: "Opening the secure payment page...", fail: "That did not work. Please try again in a minute.", account: "Make a Crown 96 account first (Account page), then buy.", paid: "Thank you! Your order is waiting in the game: open Mail and press Claim.",
-          now: "Now", also: "Also inside", len: "Lasts", days: "days", today: "You already bought this today. Come back after 00:00 UTC.",
+          first: "First purchase of this pack: %n more gems", now: "Now", also: "Also inside", len: "Lasts", days: "days", today: "You already bought this today. Come back after 00:00 UTC.",
           n_daily: "Each chest can be bought once a day. New day at 00:00 UTC.", n_supply: "Gems now, then a gift to claim in the game every day. A missed day is lost." },
     ar: { gems: "جوهرة", base: "داخل اللعبة", web: "إضافة الموقع", total: "تحصل على", price: "السعر", details: "تفاصيل العنصر", buy: "اشترِ الآن",
           best: "أفضل قيمة", extra: "إضافي", inside: "المحتوى", signin: "سجّل الدخول أولاً لنعرف أي حساب يصله الطلب.",
           soon: "يفتح متجر الموقع قريباً جداً. شكراً لصبرك!", signed: "مسجّل باسم", wait: "جارٍ فتح صفحة الدفع الآمنة...", fail: "لم تنجح العملية. حاول مرة أخرى بعد دقيقة.", account: "أنشئ حساب Crown 96 أولاً (صفحة الحساب) ثم اشترِ.", paid: "شكراً لك! طلبك ينتظرك في اللعبة: افتح البريد واضغط Claim.",
-          now: "فورًا", also: "وفيه أيضًا", len: "المدة", days: "يومًا", today: "اشتريت هذا اليوم. عد بعد الساعة 00:00 بتوقيت UTC.",
+          first: "أول شراء لهذه الحزمة: %n جوهرة إضافية", now: "فورًا", also: "وفيه أيضًا", len: "المدة", days: "يومًا", today: "اشتريت هذا اليوم. عد بعد الساعة 00:00 بتوقيت UTC.",
           n_daily: "يُشترى كل صندوق مرة في اليوم. يبدأ اليوم الجديد الساعة 00:00 بتوقيت UTC.", n_supply: "جواهر فورًا، ثم هدية تستلمها داخل اللعبة كل يوم. اليوم الذي يفوتك تضيع هديته." }
   };
   function w(k) { return (W[C96.lang()] || W.en)[k]; }
   function name(it) { return C96.lang() === "ar" ? it.ar : it.en; }
   function inside(it) { return C96.lang() === "ar" ? it.in_ar : it.in_en; }
+  function first(it) { return w("first").replace("%n", num(it.gems)); }   // the game adds it when the letter is claimed
   function total(it) { return it.tab ? it.gems : Math.round(it.gems * (1 + (data.web_extra || 0) / 100)); }
   function num(n) { return n.toLocaleString(C96.lang() === "ar" ? "ar" : "en"); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -59,6 +60,7 @@
       b.appendChild(el("h3", "", name(it)));
       b.appendChild(el("p", "sub", (it.tab === "supply" ? w("now") + ": " : "") + num(total(it)) + " " + w("gems")));
       if (it.tab) inside(it).forEach(function (t) { b.appendChild(el("p", "in", t)); });
+      if (!it.tab) b.appendChild(el("p", "in first", first(it)));
       b.appendChild(buyBtn(it));
       c.appendChild(b);
       c.addEventListener("click", function () { sheet(it); });
@@ -85,7 +87,7 @@
     row(dl, it.tab ? w("now") : w("total"), num(total(it)) + " " + w("gems"));
     row(dl, w("price"), "USD " + it.usd.toFixed(2), "price");
     s.appendChild(dl);
-    if (it.tab) s.appendChild(el("p", "in", w("n_" + it.tab)));
+    s.appendChild(el("p", "in", it.tab ? w("n_" + it.tab) : first(it)));
     s.appendChild(buyBtn(it));
     s.appendChild(el("p", "note", "")).id = "buy_note";
     bg.appendChild(s); bg.hidden = false; x.focus();

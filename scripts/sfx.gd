@@ -116,6 +116,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"event_horn", "war_drums", "gong", "prize",
 	# Jan 1: the chains of Baybars' second ultimate (tools/chain_sounds.py)
 	"chains_rise", "chains_snap",
+	# Jan 1: the stone of Al-Zir Salim (tools/stone_sounds.py)
+	"stone_rise", "stone_cut", "stone_fall",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on
