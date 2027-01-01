@@ -1197,6 +1197,7 @@ func render_lobby() -> void:
 			c.queue_free()
 	# Mail: letters shipped with this version, then (every few minutes) the server's
 	Mail.deliver_news()
+	Offers.remind()  # a letter when a supply is about to end
 	Mail.fetch(false, _on_mail_fetched)
 	var left := _lobby_tasks()
 	left.set_meta("lobby_panel", true)
@@ -8953,6 +8954,11 @@ func _restore_bundles() -> void:
 var tr_tab := "daily"   # daily | supply | gems | chests | leaders | weapons | effects
 var tr_cls := ""         # class filter, "" = all
 
+## The store open on one of its tabs (a letter's button).
+func open_store_tab(t: String) -> void:
+	tr_tab = t
+	_open_treasury()
+
 func _open_treasury() -> void:
 	sel = ""
 	tr_cls = ""
@@ -9159,7 +9165,7 @@ func _tr_shelf() -> void:
 ## The Gems tab: gem packs for real money, then gold packs for gems.
 func _tr_gems_shelf() -> void:
 	add(_tr_section("Gem Packs", Color("#e0405a")))
-	add(rt("[center][color=#d7dce6]Gems buy everything in the store. You also win some in events.[/color][/center]", 12))
+	add(rt("[center][color=#d7dce6]Gems buy everything in the store.[/color] [color=#ffd24a]The first time you buy each pack, its gems are doubled.[/color][/center]", 12))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -9168,7 +9174,7 @@ func _tr_gems_shelf() -> void:
 		var gp: Dictionary = Store.GEM_PACKS[i]
 		grid.add_child(_tr_pack_tile("res://assets/art/store/gems_%d.png" % (i + 1), Store.GEM_ICON, i,
 			String(gp["n"]), "%s gems" % _commas(int(gp["gems"])), int(gp.get("bonus", 0)), bool(gp.get("best", false)),
-			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true)))
+			BuyFx.attach(_tr_btn(Store.pack_price(String(gp["pid"])), _tr_buy_gems.bind(String(gp["pid"])), "cash", 40), true), Store.first_bonus(String(gp["pid"]))))
 	add(grid)
 	add(_tr_section("Gold", TR_GOLD))
 	var g2 := GridContainer.new()
@@ -9187,7 +9193,7 @@ func _tr_gems_shelf() -> void:
 
 ## One pack: picture (Gemini art when it exists, else the currency icon, bigger
 ## for bigger packs), name, amount, a bonus ribbon and the buy button.
-func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String, bonus: int, best: bool, b: Button) -> Control:
+func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String, bonus: int, best: bool, b: Button, twice := 0) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _tsb(Color(0.16, 0.08, 0.05, 0.85), Color("#ffd979") if best else Color(TR_GOLD, 0.45), 12, 2, 4, 6))
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -9213,14 +9219,24 @@ func _tr_pack_tile(art: String, icon: String, i: int, n: String, amount: String,
 	var nl := lbl(n, 11, Color("#d8c8a8"), F_BODY, false)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)
+	if twice > 0:   # the first purchase of this pack gives its gems twice
+		nl.text = "First time: +%s more" % _commas(twice)
+		nl.add_theme_color_override("font_color", Color("#ffd24a"))
+		var x2 := lbl("x2", 17, Color("#fff2c8"), F_HEAD_B, false)
+		x2.add_theme_stylebox_override("normal", _tsb(Color("#b3202f"), Color("#ffd979"), 15, 2, -1, 5))
+		x2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		x2.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		x2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(x2)
 	v.add_child(b)
 	return pc
 
 func _tr_buy_gems(pid: String) -> void:
+	var got := int(Store.gem_pack(pid)["gems"]) + Store.first_bonus(pid)
 	Store.buy_gems(pid, func(ok: bool):
 		if ok:
 			Sfx.play("coin")
-			toast("+%s gems!" % _commas(int(Store.gem_pack(pid)["gems"])))
+			toast("+%s gems!" % _commas(got))
 		else:
 			toast("The purchase did not go through.")
 		if panel == "treasury":
@@ -9580,6 +9596,15 @@ func _tr_section(text: String, tc: Color, tier := -1) -> Control:
 		sbt.content_margin_bottom = 2
 		pc.custom_minimum_size = Vector2(0, 48)
 		st = sbt
+	elif ResourceLoader.exists("res://assets/art/offers/ribbon.png"):
+		# the other headings wear his crimson ribbon; the words sit on the middle of the cloth
+		var rb := PlateBox.make(tex("res://assets/art/offers/ribbon.png"))
+		rb.cap_l = 1.14
+		rb.cap_r = 0.53
+		rb.content_margin_bottom = 10
+		pc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pc.custom_minimum_size = Vector2(0, 50)
+		st = rb
 	pc.add_theme_stylebox_override("panel", st)
 	var l := lbl(text.to_upper(), 16, Color("#ffd979"), F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -9979,38 +10004,33 @@ func _tr_pop_close() -> void:
 func _tr_price_btn(text: String, cb: Callable, lit := true, small := false) -> Button:
 	var b := Button.new()
 	b.text = ShopCfg.label(text).to_upper()
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 12 if small else 15)
-	var n := _plate("btn_plate_lit" if lit else "btn_plate", 24, 18)
-	# room for the plate's gem ends on both sides, so the text never touches them
-	var side := 22 if small else 30
-	n.content_margin_left = side
-	n.content_margin_right = side
-	n.content_margin_top = 2
-	n.content_margin_bottom = 4
-	var h := n.duplicate() as StyleBoxTexture
-	h.modulate_color = Color(1.12, 1.08, 1.0)
-	var pr := _plate("btn_plate_pressed", 24, 18)
-	pr.content_margin_left = side
-	pr.content_margin_right = side
-	# Yahya's Shop page: the plate's colour and its text colour
+	var kind := "off" if not lit else ("cash" if BuyFx.is_trade(text) else "gold")
+	var h := 28.0 if small else 40.0
+	var fc: Color = TR_PLATE[kind][2]
+	# Yahya's Shop page: the gold plate's colour and its text colour
 	var skin := ShopCfg.skin()
-	n.modulate_color = skin[0]
-	h.modulate_color = Color(skin[0]) * Color(1.12, 1.08, 1.0)
-	pr.modulate_color = skin[0]
-	b.add_theme_stylebox_override("normal", n)
-	b.add_theme_stylebox_override("hover", h)
-	b.add_theme_stylebox_override("focus", n)
-	b.add_theme_stylebox_override("pressed", pr)
-	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(fc, skin[1])
-	b.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.6, 0.5) if skin[1].get_luminance() < 0.5 else Color(0, 0, 0, 0.45))
+	if kind == "gold" and skin[0] != Color(1, 1, 1):
+		fc = skin[1]
+	for st in ["normal", "hover", "focus", "pressed"]:
+		var p := _tr_plate(kind, h, 0.82 if st == "pressed" else 1.0)
+		if kind == "gold":
+			p.tint = p.tint * Color(skin[0])
+		var side := h * (0.8 if _money_icon(b.text) != "" else 0.62)
+		p.content_margin_left = side
+		p.content_margin_right = h * 0.62
+		p.content_margin_top = 2
+		p.content_margin_bottom = 2
+		b.add_theme_stylebox_override(st, p)
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(f, fc)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.0 if fc.get_luminance() < 0.5 else 0.45))
 	b.add_theme_constant_override("outline_size", 2)
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 16 if small else 20)
 	BuyFx.attach(b)
-	if lit:
-		b.add_child(GOLD_SHINE.new())
 	return b
 
 ## Pins a button to the bottom-right corner; it is as wide as its text needs
@@ -10134,7 +10154,10 @@ func _tr_back_btn() -> void:
 	bk.add_theme_font_override("font", F_HEAD_B)
 	bk.add_theme_font_size_override("font_size", 11)
 	for stn in ["normal", "hover", "pressed", "focus"]:
-		bk.add_theme_stylebox_override(stn, _tsb(Color(1, 1, 1, 0.1 if stn != "hover" else 0.18), Color(1, 1, 1, 0.3), 17, 1, -1, 8))
+		bk.add_theme_stylebox_override(stn, _tr_plate("own", 42, 0.82 if stn == "pressed" else 1.0))
+	bk.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		bk.add_theme_color_override(f, Color("#fff2c8"))
 	bk.pressed.connect(_tap_ok.bind(_tr_back))
 	add(bk)
 
@@ -14640,11 +14663,19 @@ func _offers_test() -> void:
 				Offers.grant("sup_gems")
 				Offers.claim("sup_gems")
 				Offers.grant("sup_books")
-			for tb in ["daily", "supply"]:
+				Data.S["offers"]["sup"]["sup_books"]["end"] = Offers.today() + 2
+				Store.first_taken(["gems_2"])
+				Offers.remind()
+			for tb in ["daily", "supply", "gems"]:
 				tr_tab = tb
 				_open_treasury()
 				await get_tree().create_timer(0.9).timeout
 				get_viewport().get_texture().get_image().save_png("user://offer_shots/%s_%s.png" % [tb, st])
+		MailPage.tab = "update"
+		MailPage.sel = "supend_sup_books_%d" % (Offers.today() + 2)
+		v_mail()
+		await get_tree().create_timer(0.9).timeout
+		get_viewport().get_texture().get_image().save_png("user://offer_shots/mail_renew.png")
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 ## Store screens for design checks: every tab, top and scrolled
