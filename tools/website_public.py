@@ -16,18 +16,27 @@ def L(en, ar, tag="span"):
     return '<%s class="l-en">%s</%s><%s class="l-ar" hidden>%s</%s>' % (tag, en, tag, tag, ar, tag)
 
 
-def head(title, title_ar, desc, page):
-    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download", "shop", "support")}
+SITE = "https://crownbot.app/"
+
+
+def head(title, title_ar, desc, page, url=None, image="img/hero_wide.jpg", up=""):
+    """The top of a page. url = its address when that is not <page>.html; up = "../" for a page in a folder."""
+    if url is None:
+        url = "" if page == "home" else page + ".html"
+    c = {p: (CUR if p == page else "") for p in ("home", "updates", "download", "shop", "support", "events")}
     return '''<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8">%(base)s
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-ar="%(tar)s">%(t)s</title>
 <meta name="description" content="%(d)s">
 <meta property="og:title" content="%(t)s">
 <meta property="og:description" content="%(d)s">
-<meta property="og:image" content="https://crownbot.app/img/hero_wide.jpg">
+<meta property="og:image" content="%(img)s">
+<meta property="og:url" content="%(url)s">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="%(url)s">
 <meta name="theme-color" content="#17100b">
 <link rel="icon" href="favicon.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -43,6 +52,7 @@ def head(title, title_ar, desc, page):
   <a class="brand" href="./">CROWN 96<small>%(tag)s</small></a>
   <nav class="links" aria-label="Site">
     <a href="./"%(h)s>%(n_h)s</a>
+    <a href="events.html"%(ev)s>%(n_e)s</a>
     <a href="updates.html"%(u)s>%(n_u)s</a>
     <a href="shop.html"%(sh)s>%(n_s)s</a>
     <a href="account.html">%(n_a)s</a>
@@ -50,8 +60,9 @@ def head(title, title_ar, desc, page):
     <button class="lang" id="lang" type="button">العربية</button>
   </nav>
 </header>
-''' % dict(t=html.escape(title), tar=html.escape(title_ar), d=html.escape(desc),
+''' % dict(base='\n<base href="%s">' % up if up else "", img=SITE + image, url=SITE + url, t=html.escape(title), tar=html.escape(title_ar), d=html.escape(desc),
            tag=L("WAR OF CIVILIZATIONS", "حرب الحضارات"),
+           ev=c["events"], n_e=L("Events", "الأحداث"),
            h=c["home"], u=c["updates"], dl=c["download"], sh=c["shop"], n_s=L("Shop", "المتجر"),
            n_h=L("Home", "الرئيسية"), n_u=L("Updates", "التحديثات"),
            n_a=L("Account", "الحساب"), n_d=L("Download", "تنزيل"))
@@ -60,6 +71,8 @@ def head(title, title_ar, desc, page):
 FOOT = '''<footer>
   <nav aria-label="More">
     <a href="download.html">%s</a>
+    <a href="events.html">%s</a>
+    <a href="champions.html">%s</a>
     <a href="updates.html">%s</a>
     <a href="shop.html">%s</a>
     <a href="account.html">%s</a>
@@ -71,7 +84,7 @@ FOOT = '''<footer>
 </footer>
 </body>
 </html>
-''' % (L("Download", "تنزيل"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
+''' % (L("Download", "تنزيل"), L("Events", "الأحداث"), L("Champions", "الأبطال"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
        L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Support", "الدعم"),
        L("&copy; 2027 Crown 96. All rights reserved.", "&copy; 2027 Crown 96. جميع الحقوق محفوظة."))
 
@@ -105,6 +118,86 @@ def feat(img, h_en, h_ar, p_en, p_ar):
             '<div><h3>%s</h3><p>%s</p></div></article>') % (img, img, img, L(h_en, h_ar), L(p_en, p_ar))
 
 
+def page_of(m):
+    return "commanders/%s.html" % m["id"].replace("_", "-")
+
+
+def has(path):
+    return os.path.exists(os.path.join(ROOT, path))
+
+
+def film(name, cls="film"):
+    """A short battle film without sound; film.js loads it when it comes into view."""
+    return ('<video class="%s" data-src="img/film/%s.mp4" poster="img/film/%s.jpg" muted loop playsinline preload="none" width="960" height="540"></video>'
+            % (cls, name, name))
+
+
+SHARE = ('<button type="button" class="btn plain share"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" '
+         'stroke-linecap="round" stroke-linejoin="round" d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/></svg><span class="a">%s</span><span class="b">%s</span></button>'
+         % (L("Share", "مشاركة"), L("Link copied", "نُسخ الرابط")))
+
+
+def commander_page(c, m, others):
+    """One page for each commander, made to be shared and to be found."""
+    t_en, t_ar = m.get("t_en", ""), m.get("t_ar", "")
+    desc = m.get("s_en") or "%s, a commander of %s in Crown 96: War of Civilizations." % (m["en"], c["en"])
+    og = "img/commander/%s.jpg" % m["id"]
+    s = head("%s%s | Crown 96" % (m["en"], ", " + t_en if t_en else ""), "%s%s | Crown 96" % (m["ar"], "، " + t_ar if t_ar else ""),
+             desc, "commander", url=page_of(m), image=og, up="../")
+    rows = "<dt>%s</dt><dd>%s</dd>" % (L("Civilization", "الحضارة"), L(c["en"], c["ar"]))
+    rows += "<dt>%s</dt><dd>%s</dd>" % (L("Weapon", "السلاح"), L(m["w_en"], m["w_ar"]))
+    if m.get("u"):
+        rows += "<dt>%s</dt><dd>%s</dd>" % (L("Ultimate", "الضربة الخاصة"), L(m["u"], m["u_ar"]))
+    s += ('<main class="wide cmdr">\n<section class="who-top" style="--land:url(img/civ/city_%s.jpg)"><img src="img/commander/%s_card.jpg" alt="%s" width="540" height="960">'
+          '<div><small>%s</small><h1>%s</h1>%s%s<dl>%s</dl><div class="acts"><a class="btn" href="download.html">%s</a>%s</div></div></section>\n') % (
+        c["id"], m["id"], html.escape(m["en"]), L(c["en"], c["ar"]), L(m["en"], m["ar"]),
+        '<p class="t">%s</p>' % L(t_en, t_ar) if t_en else "",
+        '<p class="story">%s</p>' % L(m["s_en"], m["s_ar"]) if m.get("s_en") else "", rows,
+        L("Play the game", "العب اللعبة"), SHARE)
+    if m.get("u") and has("img/film/%s.mp4" % m["id"]):
+        s += '<section class="sec"><h2>%s</h2>%s</section>\n' % (L(m["u"], m["u_ar"]), film(m["id"]))
+    if others:
+        s += '<section class="sec"><h2>%s</h2><div class="men">%s</div></section>\n' % (
+            L("More commanders", "قادة آخرون"),
+            "".join('<a href="%s"><img src="img/civ/c_%s.jpg" alt="" loading="lazy" width="432" height="768"><b>%s</b></a>' % (page_of(o), o["id"], L(o["en"], o["ar"])) for o in others))
+    s += "</main>\n" + FOOT.replace("</body>", '<script src="film.js" defer></script>\n</body>')
+    write(page_of(m), s)
+
+
+EVENTS = [
+    ("boss", "World Boss", "الزعيم العالمي",
+     "Every player fights the same giant. You have one minute and three fights a day, and all the damage comes off one shared health bar.",
+     "كل اللاعبين يقاتلون العملاق نفسه. لك دقيقة واحدة وثلاث معارك في اليوم، وكل الضرر يُخصم من شريط حياة واحد مشترك.",
+     "Prizes for everyone who fought when he falls, and a rare one for the ten who hit hardest.",
+     "جوائز لكل من قاتل عندما يسقط، وجائزة نادرة لأقوى عشرة."),
+    ("civ", "Civilization War", "حرب الحضارات",
+     "Fight for your civilization. Every win adds to its points, and the whole table moves together.",
+     "قاتل من أجل حضارتك. كل فوز يزيد نقاطها، والجدول كله يتحرك معًا.",
+     "Prizes by your civilization's place and by what you did for it.",
+     "الجوائز حسب مركز حضارتك وما قدمته لها."),
+    ("wheel", "Lucky Wheel", "عجلة الحظ",
+     "Open every Friday, each time for another civilization. The first spin is free, and battles you win give tickets for more.",
+     "تفتح كل جمعة، وفي كل مرة لحضارة مختلفة. الدورة الأولى مجانية، والمعارك التي تكسبها تعطيك تذاكر للمزيد.",
+     "Gold, keys, shards, gems, and the chances are shown in the game.",
+     "ذهب ومفاتيح وشظايا وجواهر، والنسب معروضة داخل اللعبة."),
+    ("range", "Archery Range", "ميدان الرماية",
+     "For commanders with a bow. Hit the moving targets for sixty seconds, three tries a day.",
+     "لأصحاب القادة الرماة. أصب الأهداف المتحركة خلال ستين ثانية، ولك ثلاث محاولات في اليوم.",
+     "Gold, repair materials, whetstones and weapon blueprints.",
+     "ذهب ومواد إصلاح وأحجار شحذ ومخططات أسلحة."),
+]
+
+
+def event_card(e, civs):
+    i, en, ar, d_en, d_ar, p_en, p_ar = e
+    extra = ""
+    if i == "wheel":
+        extra = '<p class="civline">%s %s</p>' % (L("Civilization of this wheel:", "حضارة هذه العجلة:"), "".join(
+            '<b data-wheelciv="%s" hidden>%s</b>' % (c["id"], L(c["en"], c["ar"])) for c in civs))
+    return ('<article class="ev" data-ev="%s"><img src="img/ev/%s.jpg" alt="" loading="lazy" width="960" height="540"><div><span class="state"></span><h2>%s</h2>'
+            '<p class="left"></p><p>%s</p><p class="prize">%s</p>%s<p class="when"></p></div></article>') % (i, i, L(en, ar), L(d_en, d_ar), L(p_en, p_ar), extra)
+
+
 def civ_card(c):
     """A civilization: its card opens a window with its land and its commanders (civs.json;
     the pictures come from tools/website_art.py)."""
@@ -118,8 +211,8 @@ def civ_window(c):
         rows = "<dt>%s</dt><dd>%s</dd>" % (L("Weapon", "السلاح"), L(m["w_en"], m["w_ar"]))
         if m.get("u"):
             rows += "<dt>%s</dt><dd>%s</dd>" % (L("Ultimate", "الضربة الخاصة"), L(m["u"], m["u_ar"]))
-        men += ('<article class="cmd"><img src="img/civ/c_%s.jpg" alt="" loading="lazy" width="432" height="768"><div><h3>%s</h3>%s<dl>%s</dl>%s</div></article>') % (
-            m["id"], L(m["en"], m["ar"]), '<p class="t">%s</p>' % L(m["t_en"], m["t_ar"]) if m.get("t_en") else "", rows,
+        men += ('<article class="cmd"><a class="go-page" href="%s"><img src="img/civ/c_%s.jpg" alt="" loading="lazy" width="432" height="768"></a><div><h3><a href="%s">%s</a></h3>%s<dl>%s</dl>%s</div></article>') % (
+            page_of(m), m["id"], page_of(m), L(m["en"], m["ar"]), '<p class="t">%s</p>' % L(m["t_en"], m["t_ar"]) if m.get("t_en") else "", rows,
             "<p>%s</p>" % L(m["s_en"], m["s_ar"]) if m.get("s_en") else "")
     if not men:
         men = '<p class="none">%s</p>' % L("Its legendary commanders are still on their way. Until they arrive, its classic heroes lead the army.",
@@ -149,12 +242,15 @@ def main():
     s = head("Crown 96: War of Civilizations", "Crown 96: حرب الحضارات",
              "Lead a great civilization, command its legendary leaders in real-time duels and climb the online Arena.", "home")
     s += '''<main class="wide home">
-<section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_phone.jpg" width="900" height="900"><img src="img/hero_wide.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture><i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
+<section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_phone.jpg" width="900" height="900"><img src="img/hero_wide.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture>%s<i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
 ''' % (
+        film("hero", "hero-film").replace(" loop", "").replace(' poster="img/film/hero.jpg"', "") if has("img/film/hero.mp4") else "",
         L("Forge your legend", "اصنع أسطورتك"),
         L("Choose a civilization, take command of its legendary leaders and win real-time duels across endless stages. Then prove yourself against real players in the online Arena.",
           "اختر حضارتك وقُد أبطالها الأسطوريين، وانتصر في مبارزات مباشرة عبر مراحل لا تنتهي. ثم أثبت نفسك أمام لاعبين حقيقيين في الساحة أونلاين."),
         stores(), L("Free to play. Google Play first, then the App Store.", "مجانية. على Google Play أولاً ثم App Store."))
+    s += '<a class="nextev" id="nextev" href="events.html" hidden><div><small></small><h2>%s</h2></div><p class="left"></p></a>\n' % "".join(
+        '<span data-name="%s" hidden>%s</span>' % (e[0], L(e[1], e[2])) for e in EVENTS)
     s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="grid slide">%s</div></section>\n' % (
         L("A war of civilizations", "حرب الحضارات"),
         L("Each civilization has its own commanders, weapons, story and living homeland.",
@@ -188,7 +284,7 @@ def main():
     s += '<section class="sec band"><h2>%s</h2><p>%s</p>%s</section>\n</main>\n' % (
         L("Ready for battle?", "هل أنت مستعد للمعركة؟"),
         L("New updates arrive every Wednesday.", "تصل التحديثات الجديدة كل يوم أربعاء."), stores(True))
-    s += FOOT
+    s += FOOT.replace("</body>", '<script src="events.js" defer></script>\n<script src="film.js" defer></script>\n</body>')
     write("index.html", s)
 
     # ---------- download
@@ -209,6 +305,42 @@ def main():
         "<p>أنشئ حسابك أو أدِره في <a href='account.html'>صفحة الحساب</a>. نفس الحساب يدخلك إلى اللعبة.</p>", "div"))
     s += "</article>\n</main>\n" + FOOT
     write("download.html", s)
+
+    # ---------- events
+    s = head("Crown 96 events", "أحداث Crown 96", "World Boss, Civilization War, Lucky Wheel and Archery Range: what runs in Crown 96 this week and when it opens.", "events")
+    s += ('<main class="wide evs">\n<h1>%s</h1><p class="lead">%s</p><ul class="week" id="evweek"></ul>\n<div id="evlist">%s</div>\n'
+          '<article class="ev comp" data-ev="comp"><div><span class="state"></span><h2>%s</h2><p class="left"></p><p>%s</p><p class="when"></p><a class="btn" href="champions.html">%s</a></div></article>\n</main>\n') % (
+        L("Events", "الأحداث"), L("Times are shown in your own time zone.", "الأوقات معروضة بتوقيت جهازك."),
+        "".join(event_card(e, civs) for e in EVENTS), L("Arena Competition", "منافسة الساحة"),
+        L("A new competition every six days. Win online duels to climb its table.", "منافسة جديدة كل ستة أيام. اكسب المبارزات أونلاين لتصعد في جدولها."),
+        L("See the champions", "شاهد الأبطال"))
+    s += FOOT.replace("</body>", '<script src="events.js" defer></script>\n</body>')
+    write("events.html", s)
+
+    # ---------- champions: the running competition's table, read live from the Arena server
+    with open(os.path.join(ROOT, "shop.json"), encoding="utf-8") as f:
+        server = json.load(f)["checkout"]
+    s = head("Crown 96 Arena champions", "أبطال ساحة Crown 96", "The best players of the running Crown 96 Arena competition.", "champions")
+    s += ('<main class="evs">\n<h1>%s</h1><p class="lead">%s</p><div class="ev comp" data-ev="comp"><div><h2>%s</h2><p class="left"></p></div></div>\n'
+          '<p class="note" id="champs_note" hidden></p><ol class="champs" id="champs" data-from="%s/arena/top"></ol>\n</main>\n') % (
+        L("Arena champions", "أبطال الساحة"), L("The top twenty of the running competition.", "أفضل عشرين لاعبًا في المنافسة الحالية."),
+        L("This competition", "هذه المنافسة"), server)
+    s += FOOT.replace("</body>", '<script src="events.js" defer></script>\n<script src="champions.js" defer></script>\n</body>')
+    write("champions.html", s)
+
+    # ---------- a page for each commander
+    os.makedirs(os.path.join(ROOT, "commanders"), exist_ok=True)
+    men = [(c, m) for c in civs for m in c["c"]]
+    for n, (c, m) in enumerate(men):
+        mates = [o for o in c["c"] if o is not m]
+        rest = [men[(n + k) % len(men)][1] for k in range(1, len(men)) if men[(n + k) % len(men)][0] is not c]
+        commander_page(c, m, (mates + rest)[:5])
+
+    # ---------- for search engines
+    urls = ["", "events.html", "champions.html", "updates.html", "shop.html", "download.html", "support.html", "terms.html", "privacy.html"] + [page_of(m) for _, m in men]
+    write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
+          % "".join("<url><loc>%s%s</loc></url>\n" % (SITE, u) for u in urls))
+    write("robots.txt", "User-agent: *\nDisallow: /studio/\nDisallow: /admin.html\nSitemap: %ssitemap.xml\n" % SITE)
 
     # ---------- updates
     s = head("Crown 96 updates", "تحديثات Crown 96", "What is new in every Crown 96 update.", "updates")
@@ -241,7 +373,9 @@ SHOP_BODY = '''<main class="wide">
     <span id="sign_in_txt" hidden></span>
   </div>
 </section>
+<section class="gift" id="gift" hidden></section>
 <section class="deal" id="deal" hidden></section>
+<section class="season" id="season" hidden></section>
 <div class="shop-tabs" role="tablist">
   <button type="button" role="tab" data-tab="daily" aria-selected="true"><span class="l-en">Daily</span><span class="l-ar" hidden>العروض اليومية</span></button>
   <button type="button" role="tab" data-tab="supply" aria-selected="false"><span class="l-en">Supplies</span><span class="l-ar" hidden>الإمدادات</span></button>

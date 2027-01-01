@@ -26,6 +26,8 @@ func _ready() -> void:
 		team_dev = int(opt.get("team", "1"))
 		Wfx3D.dev = opt.get("wfx", "")   # wfx=aurora tries a weapon effect
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if "nohud" in args:   # films and pictures without the buttons and bars
+			bt.hud.modulate.a = 0.0
 		if opt.has("ult"):
 			bt.ult_as[opt.get("hero", "saladin")] = opt["ult"]
 		if opt.has("foeult"):
