@@ -15,12 +15,14 @@
           best: "BEST VALUE", extra: "Extra", inside: "Contents", signin: "Sign in first so we know which account gets the order.",
           soon: "The web shop opens very soon. Thank you for your patience!", signed: "Signed in as", wait: "Opening the secure payment page...", fail: "That did not work. Please try again in a minute.", account: "Make a Crown 96 account first (Account page), then buy.", paid: "Thank you! Your order is waiting in the game: open Mail and press Claim.",
           first: "First purchase of this pack: %n more gems", now: "Now", also: "Also inside", len: "Lasts", days: "days", today: "You already bought this today. Come back after 00:00 UTC.",
-          n_daily: "Each chest can be bought once a day. New day at 00:00 UTC.", n_supply: "Gems now, then a gift to claim in the game every day. A missed day is lost." },
+          next: "New chests in", save: "SAVE", deal: "Offer of the day", dealtxt: "All three chests of today together", today_only: "Ends in",
+          n_daily: "Each chest can be bought once a day.", n_supply: "Gems now, then a gift to claim in the game every day. A missed day is lost." },
     ar: { gems: "جوهرة", base: "داخل اللعبة", web: "إضافة الموقع", total: "تحصل على", price: "السعر", details: "تفاصيل العنصر", buy: "اشترِ الآن",
           best: "أفضل قيمة", extra: "إضافي", inside: "المحتوى", signin: "سجّل الدخول أولاً لنعرف أي حساب يصله الطلب.",
           soon: "يفتح متجر الموقع قريباً جداً. شكراً لصبرك!", signed: "مسجّل باسم", wait: "جارٍ فتح صفحة الدفع الآمنة...", fail: "لم تنجح العملية. حاول مرة أخرى بعد دقيقة.", account: "أنشئ حساب Crown 96 أولاً (صفحة الحساب) ثم اشترِ.", paid: "شكراً لك! طلبك ينتظرك في اللعبة: افتح البريد واضغط Claim.",
           first: "أول شراء لهذه الحزمة: %n جوهرة إضافية", now: "فورًا", also: "وفيه أيضًا", len: "المدة", days: "يومًا", today: "اشتريت هذا اليوم. عد بعد الساعة 00:00 بتوقيت UTC.",
-          n_daily: "يُشترى كل صندوق مرة في اليوم. يبدأ اليوم الجديد الساعة 00:00 بتوقيت UTC.", n_supply: "جواهر فورًا، ثم هدية تستلمها داخل اللعبة كل يوم. اليوم الذي يفوتك تضيع هديته." }
+          next: "صناديق جديدة بعد", save: "وفّر", deal: "عرض اليوم", dealtxt: "صناديق اليوم الثلاثة معًا", today_only: "ينتهي بعد",
+          n_daily: "يُشترى كل صندوق مرة في اليوم.", n_supply: "جواهر فورًا، ثم هدية تستلمها داخل اللعبة كل يوم. اليوم الذي يفوتك تضيع هديته." }
   };
   function w(k) { return (W[C96.lang()] || W.en)[k]; }
   function name(it) { return C96.lang() === "ar" ? it.ar : it.en; }
@@ -44,17 +46,41 @@
     b.addEventListener("click", function (e) { e.stopPropagation(); buy(it); });
     return b;
   }
+  function off(it) { return it.old ? Math.round((1 - it.usd / it.old) * 100) : 0; }
+  // the day of the daily chests turns at 00:00 UTC, in the game and on the server
+  function left() {
+    var s = Math.floor((86400000 - Date.now() % 86400000) / 1000);
+    return [s / 3600, s / 60 % 60, s % 60].map(function (v) { return String(Math.floor(v)).padStart(2, "0"); }).join(":");
+  }
+  function clock(word) {
+    var p = el("span", "clock", w(word) + " "), b = el("b", "", left()); b.dir = "ltr"; p.appendChild(b);
+    return p;
+  }
+  setInterval(function () { var t = left(); document.querySelectorAll(".clock b").forEach(function (b) { b.textContent = t; }); }, 1000);
+  function deal() {
+    var it = data.offers.filter(function (o) { return o.old; })[0], box = $("deal");
+    if (!it) return;
+    box.textContent = ""; box.hidden = false;
+    var i = el("img"); i.src = it.img; i.alt = ""; box.appendChild(i);
+    var d = el("div"); d.appendChild(el("small", "", w("deal"))); d.appendChild(el("h2", "", w("dealtxt")));
+    var p = el("p", "", num(total(it)) + " " + w("gems") + " "); p.appendChild(el("span", "off", w("save") + " " + num(off(it)) + "%"));
+    d.appendChild(p); d.appendChild(clock("today_only")); box.appendChild(d); box.appendChild(buyBtn(it));
+  }
+  // the gem pack that gives the most gems for a dollar
+  function bestPack() { return data.items.reduce(function (a, b) { return total(b) / b.usd > total(a) / a.usd ? b : a; }); }
   function draw() {
     if (!data) return;
+    deal();
     var f = data.featured;
     if (f) { $("featured").hidden = false; $("feat_txt").textContent = C96.lang() === "ar" ? f.ar : f.en; $("feat_img").src = f.img; }
     var box = $("packs"); box.textContent = "";
     document.querySelectorAll(".shop-tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === tab)); });
-    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") { $("tab_txt").textContent = w("n_" + tab); $("tab_note").style.backgroundImage = "url(img/shop/" + tab + "_banner.jpg)"; }
+    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") { $("tab_txt").textContent = w("n_" + tab) + " "; if (tab === "daily") $("tab_txt").appendChild(clock("next")); $("tab_note").style.backgroundImage = "url(img/shop/" + tab + "_banner.jpg)"; }
     (tab === "gems" ? data.items : data.offers.filter(function (o) { return o.tab === tab; })).forEach(function (it) {
       var c = el("article", "pack"); c.tabIndex = 0;
       if (data.web_extra && !it.tab) c.appendChild(el("span", "ribbon", w("extra") + " " + data.web_extra + "%"));
-      if (it.best) c.appendChild(el("span", "best", w("best")));
+      if (it === bestPack()) c.appendChild(el("span", "best", w("best")));
+      if (it.old) c.appendChild(el("span", "best", w("save") + " " + num(off(it)) + "%"));
       c.appendChild(art(it));
       var b = el("div", "body");
       b.appendChild(el("h3", "", name(it)));
