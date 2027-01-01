@@ -149,6 +149,15 @@ const ULTS := {
 	# "great_hammer": his hammer grows over him and comes over in one swing, the ground splits ("mult", "down")
 	"zaid_ibn_tariq": {"n": "Mountain Breaker", "sign": "great_hammer", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.78, 0.34), "t": 1.0, "hit": 1.0},
+	# "muster": something huge comes together beside him and goes at the opponent ("make" in kit3d, "mult", "down")
+	"philip_ii": {"n": "Lion of Chaeronea", "sign": "muster", "make": "ram", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"arslan": {"n": "Arrow of Manzikert", "sign": "muster", "make": "bow", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"osman": {"n": "Shield of the Founder", "sign": "muster", "make": "moons", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
@@ -303,8 +312,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing, "muster": Muster3D.build}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9, "muster": 2.6}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -4119,7 +4128,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "great_hammer"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "great_hammer", "muster"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
