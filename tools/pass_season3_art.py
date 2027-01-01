@@ -38,7 +38,7 @@ def find(*names):
 
 PORTRAIT = {"": ("07_profile_portrait_steel", "07_profile_portrait_gold_nocrown"), "_r": ("07_profile_portrait_king",)}
 CARD = {"": ("13_card_steel", "13_card_gold_nocrown"), "_r": ("13_card_king", "13_card_gold_nocrown")}
-PAGE = {"bg_pass_3": ("pass3_bg_prizes", "pass3_bg_prizes_king"), "bg_pass_3_r": ("pass3_bg_prizes_king",),
+PAGE = {"bg_pass_3": ("pass3_bg_prizes", "pass3_bg_prizes_steel_small"), "bg_pass_3_r": ("pass3_bg_prizes_king",),
 	"bg_missions_3": ("pass3_bg_missions", "pass3_bg_missions_small")}
 
 # card, portrait, icons, statue, stickers: the king first, then the oath under the plain names
@@ -59,7 +59,14 @@ for kind in ("_r", ""):
 for out, names in PAGE.items():
 	p = find(*names) or next(iter(glob.glob(os.path.join(SRC, names[-1] + ".gif"))), None)
 	if p:
-		im = Image.open(p).convert("RGB")
+		im = Image.open(p)
+		if getattr(im, "n_frames", 1) > 4:       # a small film: neighbours together lose the grain of its few colours
+			fs = []
+			for i in (0, 1, 2, im.n_frames - 2, im.n_frames - 1):
+				im.seek(i)
+				fs.append(np.asarray(im.convert("RGB")))
+			im = Image.fromarray(np.median(np.stack(fs), 0).astype(np.uint8))
+		im = im.convert("RGB")
 		h = round(im.width * 9 / 16)
 		im.crop((0, (im.height - h) // 2, im.width, (im.height - h) // 2 + h)).resize((2000, 1125), Image.LANCZOS).save(
 			os.path.join(PASS, out + ".jpg"), quality=90, optimize=True)
