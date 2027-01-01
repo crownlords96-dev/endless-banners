@@ -59,6 +59,9 @@ const FRAMES := [
 	{"id": "arena_silver", "n": "Arena Silver", "c": "#e4e9f2", "c2": "#8a94a8", "glow": 6, "req": {"arena": "silver"}, "hole": 0.213},
 	# Battle Pass prize of season 1, kept for good
 	{"id": "arena_season1", "n": "Ain Jalut", "c": "#e0b040", "c2": "#7a1420", "glow": 10, "req": {"arena": "season1"}},
+	{"id": "arena_season2", "n": "Sixty Duels", "c": "#b3202e", "c2": "#1c1016", "glow": 10, "req": {"arena": "season2"}},
+	# season 3 moves: frame_arena_season3_anim.png = its pictures, 8 in a row ([how many, a second])
+	{"id": "arena_season3", "n": "Oath of the North", "c": "#7fd8f0", "c2": "#2c4a78", "glow": 10, "req": {"arena": "season3"}, "anim": [32, 12.0]},
 	{"id": "arena_gold", "n": "Arena Champion", "c": "#f2b03a", "c2": "#a86a00", "glow": 10, "req": {"arena": "gold"}, "hole": 0.215},
 	{"id": "arena_crown", "n": "Arena Crown", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"arena": "crown"}, "hole": 0.287},
 ]
@@ -262,7 +265,31 @@ const FRAME_ART := "res://assets/art/frames/frame_%s.png"
 const FRAME_HOLE := 0.12
 
 func frame_pic(id: String) -> Texture2D:
-	return UiCfg.tex(FRAME_ART % frame_def(id)["id"])
+	var d := frame_def(id)
+	return _frame_film(d) if d.has("anim") and not Data.fx_lite_on() else UiCfg.tex(FRAME_ART % d["id"])
+
+var _films := {}
+## A frame that moves: its pictures play on their own wherever the frame is drawn (chat,
+## lobby, profile). Phones that save their strength, and a missing sheet, show the still one.
+func _frame_film(d: Dictionary) -> Texture2D:
+	var id := String(d["id"])
+	if not _films.has(id):
+		_films[id] = UiCfg.tex(FRAME_ART % id)
+		var sheet: Texture2D = UiCfg.tex(FRAME_ART % (id + "_anim"))
+		if sheet != null:
+			var im := sheet.get_image()
+			if im.is_compressed():
+				im.decompress()
+			var n := int(d["anim"][0])
+			var w := im.get_width() / 8
+			var film := AnimatedTexture.new()
+			film.frames = n
+			film.speed_scale = float(d["anim"][1])
+			for i in n:
+				film.set_frame_texture(i, ImageTexture.create_from_image(im.get_region(Rect2i(i % 8 * w, i / 8 * w, w, w))))
+				film.set_frame_duration(i, 1.0)
+			_films[id] = film
+	return _films[id]
 
 var _holes := {}
 ## How thick the picture frame's band is (share of its width), measured on the
@@ -273,7 +300,7 @@ func frame_hole(id: String) -> float:
 	if frame_def(id).has("hole"):
 		return float(frame_def(id)["hole"])
 	var k := FRAME_HOLE
-	var t := frame_pic(id)
+	var t := UiCfg.tex(FRAME_ART % frame_def(id)["id"])   # the still one: a film has no single picture
 	if t != null:
 		var im := t.get_image()
 		if im != null and not im.is_empty():

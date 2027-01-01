@@ -16206,6 +16206,16 @@ const T := {
 			"t": "No Name, No Banner"
 		}
 	},
+	"foe_harald": {
+		"_game": {
+			"civ": "vikings",
+			"cls": "infantry",
+			"n": "Harald the Oathbound",
+			"role": "hero",
+			"story": "A princess laughed at his small kingdom. He swore that no blade would touch his hair until all the North was his, and then he built ships.",
+			"t": "The Uncut King"
+		}
+	},
 	"foe_gang_gamchan": {
 		"_game": {
 			"civ": "korea",

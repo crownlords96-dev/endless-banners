@@ -156,6 +156,8 @@ func _ready() -> void:
 		_event_test.call_deferred()
 	elif "--b3d-entry" in args:
 		_b3d_entry_test()
+	elif "--offers-test" in args:
+		_offers_test()
 	elif "--store" in args:
 		_store_shots()
 	elif "--buttons" in args:
@@ -1386,6 +1388,7 @@ func _lobby_menu() -> Control:
 			"Armory": badge = Data.sig_id() == ""
 			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
+			"Store": badge = Offers.waiting() > 0
 			"Weekend":
 				continue  # the events are cards on the battle-mode page now (Yahya, Dec 26)
 			"Arena":
@@ -3038,8 +3041,9 @@ func v_pass() -> void:
 
 func _mask_reveal() -> void:
 	var s := BattlePass.season()
-	var r := BattlePass.real(String(s["hero"]))
-	var rv = load("res://scripts/mask_reveal.gd").new()
+	var rv_id := String(s["hero"])
+	var r := BattlePass.real(rv_id)
+	var rv = load("res://scripts/mask_reveal.gd" if BattlePass.secret(rv_id) == "mask" else "res://scripts/oath_reveal.gd").new()
 	rv.hero = String(s["hero"]).trim_prefix("foe_")
 	rv.title = String(r["n"]).to_upper()
 	rv.under = String(r["t"])
@@ -3142,7 +3146,7 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots and "season2" in OS.get_cmdline_user_args():
+	if shots and ("season2" in OS.get_cmdline_user_args() or "season3" in OS.get_cmdline_user_args()):
 		await _pass_shots2()
 	elif shots:
 		BattlePass.test_day = 16
@@ -3194,8 +3198,9 @@ func _pass_test(shots: bool) -> void:
 
 ## ... -- --pass-test shot season2: the masked commander, week three and the last week.
 func _pass_shots2() -> void:
-	BattlePass.test_season = 1
-	var hid := String(BattlePass.SEASONS[1]["hero"])
+	var no := 3 if "season3" in OS.get_cmdline_user_args() else 2
+	BattlePass.test_season = no - 1
+	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
 	for d in [16, 57]:
 		BattlePass.test_day = d
 		Data.S.erase("pass")
@@ -3207,27 +3212,27 @@ func _pass_shots2() -> void:
 		v_pass()
 		if d == 57:
 			var rv = pass_pg.get_child(-1)
-			for at in [0.9, 3.2, 3.65, 4.0, 4.5, 8.0]:
+			for at in ([0.9, 3.2, 3.65, 4.0, 4.5, 8.0] if no == 2 else [0.9, 2.45, 2.8, 3.2, 4.3, 5.2, 6.0, 8.5]):
 				while rv.t < at:
 					await get_tree().process_frame
-				await _shot("mask_%d" % int(at * 100), true)
+				await _shot("%s_%d" % ["mask" if no == 2 else "oath", int(at * 100)], true)
 			rv.queue_free()
 		await get_tree().create_timer(1.0).timeout
-		await _shot("s2_%d_prizes" % d, true)
+		await _shot("s%d_%d_prizes" % [no, d], true)
 		pass_pg.press("tab:missions")
 		await get_tree().create_timer(0.6).timeout
-		await _shot("s2_%d_missions" % d, true)
+		await _shot("s%d_%d_missions" % [no, d], true)
 		pass_pg.press("tab:prizes")
 		pass_pg.press("buy")
 		await get_tree().create_timer(3.0).timeout
-		await _shot("s2_%d_bought" % d, true)
+		await _shot("s%d_%d_bought" % [no, d], true)
 		pass_pg.press("back")
 		await get_tree().create_timer(0.4).timeout
 		v_commanders()
 		cmdr_screen.sel = hid
 		cmdr_screen.refresh()
 		await get_tree().create_timer(0.8).timeout
-		await _shot("s2_%d_commander" % d, true)
+		await _shot("s%d_%d_commander" % [no, d], true)
 		close_win()
 		await get_tree().create_timer(0.3).timeout
 
@@ -8945,7 +8950,7 @@ func _restore_bundles() -> void:
 	Store.restore(func(n: int): toast("Restored %d bundles." % n))
 
 # ---------------- Crown Treasury: the official store (scripts/treasury.gd) ----------------
-var tr_tab := "chests"   # chests | leaders | weapons | effects
+var tr_tab := "daily"   # daily | supply | gems | chests | leaders | weapons | effects
 var tr_cls := ""         # class filter, "" = all
 
 func _open_treasury() -> void:
@@ -8956,7 +8961,7 @@ func _open_treasury() -> void:
 
 var tr_item := ""   # the item whose page is open; "" = the grid of tiles
 
-const TR_TABS := [["gems", "Gems"], ["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
+const TR_TABS := [["daily", "Daily"], ["supply", "Supplies"], ["gems", "Gems"], ["chests", "Chests"], ["leaders", "Leaders"], ["weapons", "Weapons"], ["moves", "Moves"], ["effects", "Effects"]]
 const TR_GOLD := Color("#f2b03a")
 
 ## The store's categories with Yahya's Shop page names, hidden ones left out.
@@ -8980,56 +8985,60 @@ func _tsb(bg: Color, border: Color, r := 14, bw := 2, bottom := -1, pad := 6) ->
 	st.set_content_margin_all(pad)
 	return st
 
-## Store buttons: cash = real money (mint), gold = in-game gold (amber),
-## own = already owned (glass, mint text), off = can't (dim).
+## Store buttons on Yahya's three painted plates: cash = real money (blue), gold = in-game
+## gold and claims (gold), own = already owned, still usable (grey), off = can't (dark grey).
+const TR_PLATE := {
+	"cash": ["store_buy", Color.WHITE, Color.WHITE],
+	"gold": ["store_gold", Color.WHITE, Color("#3b2405")],
+	"own": ["store_grey", Color.WHITE, Color("#fff2c8")],
+	"off": ["store_grey", Color(0.62, 0.62, 0.66), Color(1, 1, 1, 0.6)],
+}
+
+func _tr_plate(kind: String, h: float, shade := 1.0) -> PlateBox:
+	var p: Array = TR_PLATE.get(kind, TR_PLATE["cash"])
+	var c: Color = p[1]
+	return PlateBox.make(tex("res://assets/art/buttons/%s.png" % p[0]), Color(c.r * shade, c.g * shade, c.b * shade), h * 0.45)
+
 func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	var b := Button.new()
 	b.text = ShopCfg.label(text).to_upper()
 	b.custom_minimum_size = Vector2(0, h)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 14)
-	var cols := {
-		"cash": [Color("#22b98a"), Color("#a8f5dc"), Color("#12795a"), Color.WHITE],
-		"gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#a86a14"), Color("#3b2405")],
-		"own": [Color(1, 1, 1, 0.14), Color(0.62, 0.95, 0.84, 0.7), Color(0.62, 0.95, 0.84, 0.7), Color("#c2f8e6")],
-		"off": [Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.45)],
-	}
-	var c: Array = cols.get(kind, cols["cash"])
-	var bg: Color = c[0]
-	b.add_theme_stylebox_override("normal", _tsb(bg, c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("hover", _tsb(bg.lightened(0.08), c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("focus", _tsb(bg, c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("pressed", _tsb(bg.darkened(0.1), c[2], int(h / 2.0), 2, 2))
-	b.add_theme_stylebox_override("disabled", _tsb(bg, c[1], int(h / 2.0), 2, 2))
-	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		b.add_theme_color_override(fc, c[3])
-	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.25 if kind == "cash" else 0.0))
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, _tr_plate(kind, h))
+	b.add_theme_stylebox_override("pressed", _tr_plate(kind, h, 0.82))
+	var fc: Color = TR_PLATE.get(kind, TR_PLATE["cash"])[2]
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(f, fc)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.0 if kind == "gold" else 0.45))
 	b.add_theme_constant_override("outline_size", 3)
 	b.disabled = kind == "off"
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 22)
+	if b.icon != null:   # the coin or gem stands on the plain middle, not on the carved end
+		for st in ["normal", "hover", "focus", "disabled", "pressed"]:
+			b.get_theme_stylebox(st).content_margin_left = h * 0.8
 	BuyFx.attach(b)
-	if kind in ["cash", "gold"]:
-		ButtonFx.style(b, "", "glow")
 	return b
 
 ## The little price tag at the bottom of a tile (the tile itself is the button).
 func _tr_tag(text: String, kind: String) -> PanelContainer:
 	var pc := PanelContainer.new()
-	var c := {"cash": [Color("#22b98a"), Color("#a8f5dc"), Color.WHITE], "gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#3b2405")],
-		"own": [Color(1, 1, 1, 0.12), Color(0.62, 0.95, 0.84, 0.6), Color("#c2f8e6")], "off": [Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.5)]}
-	var cc: Array = c.get(kind, c["cash"])
-	pc.add_theme_stylebox_override("panel", _tsb(cc[0], cc[1], 15, 2, 4, 4))
+	var fc: Color = TR_PLATE.get(kind, TR_PLATE["cash"])[2]
+	pc.add_theme_stylebox_override("panel", _tr_plate(kind, 32))
+	pc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	pc.custom_minimum_size = Vector2(0, 32)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := _money_icon(text)
 	if ic != "":
 		var cc2 := CenterContainer.new()
 		cc2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cc2.add_child(money("gems" if ic == Store.GEM_ICON else "gold", _money_strip(text).to_upper(), 12, cc[2], F_HEAD_B))
+		cc2.add_child(money("gems" if ic == Store.GEM_ICON else "gold", _money_strip(text).to_upper(), 12, fc, F_HEAD_B))
 		pc.add_child(cc2)
 		return pc
-	var l := lbl(text.to_upper(), 12, cc[2], F_HEAD_B, false)
+	var l := lbl(text.to_upper(), 12, fc, F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pc.add_child(l)
 	return pc
@@ -9061,6 +9070,12 @@ func v_treasury() -> void:
 func _tr_shelf() -> void:
 	if tr_tab == "gems":
 		_tr_gems_shelf()
+		return
+	if tr_tab == "daily":
+		OffersShelf.daily(self)
+		return
+	if tr_tab == "supply":
+		OffersShelf.supply(self)
 		return
 	_tr_tabs_and_chips(false)
 	if tr_tab in ["chests", "leaders"]:
@@ -9495,7 +9510,7 @@ func _tr_tile(pid: String) -> Control:
 	b.pressed.connect(_tap_ok.bind(_tr_open.bind(pid)))
 	return b
 
-const TR_RAIL := {"gems": "res://assets/icons/gem_currency.png", "chests": "res://assets/art/store/rail_chests.png",
+const TR_RAIL := {"daily": "res://assets/art/store/rail_daily.png", "supply": "res://assets/art/store/rail_supply.png", "gems": "res://assets/icons/gem_currency.png", "chests": "res://assets/art/store/rail_chests.png",
 	"leaders": "res://assets/art/store/rail_leaders.png", "weapons": "res://assets/art/store/rail_weapons.png",
 	"moves": "res://assets/art/store/rail_moves.png", "effects": "res://assets/art/store/rail_effects.png"}
 
@@ -9523,7 +9538,10 @@ func _tr_rail() -> Control:
 		bv.alignment = BoxContainer.ALIGNMENT_CENTER
 		bv.add_theme_constant_override("separation", 1)
 		var cc := CenterContainer.new()
-		var ic := img(String(TR_RAIL.get(tb[0], "res://assets/icons/store.png")), 38)
+		var ic_path := String(TR_RAIL.get(tb[0], "res://assets/icons/store.png"))
+		if not ResourceLoader.exists(ic_path):  # until Yahya's icon is in
+			ic_path = Tavern.chest_tex("gold") if tb[0] == "daily" else "res://assets/art/store/gems_2.png"
+		var ic := img(ic_path, 38)
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if not on:
 			ic.modulate = Color(1, 1, 1, 0.75)
@@ -9535,6 +9553,12 @@ func _tr_rail() -> Control:
 		nl.add_theme_constant_override("outline_size", 3)
 		bv.add_child(nl)
 		b.add_child(bv)
+		if tb[0] == "supply" and Offers.waiting() > 0:  # a gift to claim today
+			var dot := Panel.new()
+			dot.add_theme_stylebox_override("panel", _tsb(Color("#e8322f"), Color.WHITE, 6, 1, -1, 0))
+			dot.position = Vector2(50, 4)
+			dot.size = Vector2(12, 12)
+			b.add_child(dot)
 		_ignore_mouse(b)
 		b.pressed.connect(_tap_ok.bind(_tr_tab.bind(String(tb[0]))))
 		v.add_child(b)
@@ -10600,6 +10624,14 @@ func _b3d_finished(won: bool, n: int) -> void:
 		Analytics.event("boss_win", {"stage": n, "cls": Data.S["cls"]})
 	var fname := String((Data.S["foe"] as Dictionary).get("name", "The foe"))
 	_map_result(won, n, wr, lv0)
+	if won and b3d != null and is_instance_valid(b3d):
+		# how it was won: the oath missions of the Battle Pass
+		if int(b3d.stats["p"]["potions"]) == 0:
+			Meta.track("clean")
+		if b3d.fight_t < 90.0:
+			Meta.track("swift")
+		if b3d.hero.hp >= b3d.hero.max_hp * 0.5:
+			Meta.track("proud")
 	result["b3d"] = true
 	result["foe_name"] = fname
 	panel = "result"
@@ -11237,7 +11269,7 @@ func _team_pick(n: int) -> void:
 ## for the computer fighters one not yet on their side where the models allow.
 func _team_models(m: Dictionary) -> Array:
 	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
-	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and String(x) != "boss_viking")
+	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and not c3.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
 	var n := int(m.get("n", 2))
 	var sl: Array = m.get("slots", [])
 	var out := []
@@ -14585,6 +14617,36 @@ func _button_sheet() -> void:
 	print("BUTTON SHEET ", ProjectSettings.globalize_path("user://store_shots/buttons.png"))
 	get_tree().quit()
 
+## Rules of the daily chests and supplies; with "shot" also pictures of both pages
+## (user://offer_shots/). godot --headless --path . -- --offers-test
+func _offers_test() -> void:
+	await get_tree().create_timer(0.3).timeout
+	Data.wipe()
+	pick_cls = "infantry"
+	draft_name = "Tester"
+	draft_look = {}
+	_start_game()
+	await get_tree().process_frame
+	var bad := Offers.self_test()
+	for b in bad:
+		print("OFFERS-TEST BAD: ", b)
+	print("OFFERS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
+	if "shot" in OS.get_cmdline_user_args():
+		DirAccess.make_dir_recursive_absolute("user://offer_shots")
+		Data.S["tut"] = true
+		for st in ["new", "bought"]:
+			if st == "bought":
+				Offers.grant("daily_2")
+				Offers.grant("sup_gems")
+				Offers.claim("sup_gems")
+				Offers.grant("sup_books")
+			for tb in ["daily", "supply"]:
+				tr_tab = tb
+				_open_treasury()
+				await get_tree().create_timer(0.9).timeout
+				get_viewport().get_texture().get_image().save_png("user://offer_shots/%s_%s.png" % [tb, st])
+	get_tree().quit(0 if bad.is_empty() else 1)
+
 ## Store screens for design checks: every tab, top and scrolled
 ## (user://store_shots/*.png). godot --path . -- --store
 func _store_shots() -> void:
@@ -14599,7 +14661,7 @@ func _store_shots() -> void:
 	Store.add_gems(420)
 	DirAccess.make_dir_recursive_absolute("user://store_shots")
 	_open_treasury()
-	for tb in ["gems", "chests", "leaders", "weapons", "moves", "effects"]:
+	for tb in ["daily", "supply", "gems", "chests", "leaders", "weapons", "moves", "effects"]:
 		tr_tab = tb
 		v_treasury()
 		await get_tree().create_timer(0.9).timeout

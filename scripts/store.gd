@@ -81,6 +81,8 @@ func gem_pack(pid: String) -> Dictionary:
 func pack_price(pid: String) -> String:
 	var gp := gem_pack(pid)
 	if gp.is_empty():
+		gp = Offers.find(pid)
+	if gp.is_empty():
 		return ""
 	if provider != null:
 		var pr := String(provider.price(pid))
@@ -175,6 +177,35 @@ func buy_gems(pid: String, cb: Callable) -> void:
 	busy = false
 	_got_gems(pid, int(gp["gems"]), true)
 	cb.call(true)
+
+## Buy a daily chest or a supply (Offers) with real money, then cb(words of the gift, "" = no).
+## Test mode is the same as for gem packs. The provider must consume these products too.
+func buy_offer(pid: String, cb: Callable) -> void:
+	if busy or not Offers.can_buy(pid):
+		cb.call("")
+		return
+	busy = true
+	if provider != null:
+		provider.buy(pid, func(ok: bool):
+			busy = false
+			cb.call(_got_offer(pid, false) if ok else ""))
+		return
+	if not OS.is_debug_build():
+		busy = false
+		cb.call("")
+		return
+	await get_tree().create_timer(0.4).timeout
+	busy = false
+	cb.call(_got_offer(pid, true))
+
+func _got_offer(pid: String, test: bool) -> String:
+	var txt := Offers.grant(pid)
+	changed.emit()
+	var ev := {"pack": pid}
+	if test:
+		ev["test"] = 1
+	Analytics.event("offer_purchase", ev)
+	return txt
 
 func _got_gems(pid: String, n: int, test: bool) -> void:
 	add_gems(n)
