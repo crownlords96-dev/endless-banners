@@ -28,6 +28,12 @@ var hero := "musashi"
 var title := "MIYAMOTO MUSASHI"
 var under := "Two Heavens"
 var clue := ""
+## The picture behind him, cut to the part without him, and the colour of its light.
+var sky_pic := "res://assets/art/pass/bg_pass_2.jpg"
+var sky_cut := Rect2(0, 60, 1130, 636)      # the tree, the wall and the ghosts
+var glow := Color("#ff3b45")
+var haze := Color("#d9a7ad")
+var word := Color("#ff5a62")
 var t := 0.0
 var _holder: Node3D
 var _mask: Mask3D
@@ -53,8 +59,8 @@ func _ready() -> void:
 	z_index = 20
 	_sky = TextureRect.new()
 	var at := AtlasTexture.new()
-	at.atlas = load("res://assets/art/pass/bg_pass_2.jpg")
-	at.region = Rect2(0, 60, 1130, 636)      # the tree, the wall and the ghosts, without him
+	at.atlas = load(sky_pic)
+	at.region = sky_cut
 	_sky.texture = ImageTexture.create_from_image(at.get_image())
 	_sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -65,9 +71,7 @@ func _ready() -> void:
 	_sky.material = ShaderMaterial.new()
 	(_sky.material as ShaderMaterial).shader = sh
 	add_child(_sky)
-	_petals = Petals.new()
-	_petals.count = 26
-	add_child(_petals)
+	_weather()
 	_stage()
 	_flash = ColorRect.new()
 	_flash.color = Color(1.0, 0.86, 0.84, 0.0)
@@ -78,13 +82,18 @@ func _ready() -> void:
 	_clue.text = clue
 	_name = _label("cinzel", 58, Color("#fff3ea"))
 	_name.text = title
-	_under = _label("cinzel", 24, Color("#ff5a62"))
+	_under = _label("cinzel", 24, word)
 	_under.text = under
 	_tap = _label("cinzel", 15, Color("#cdbfb4"))
 	_tap.text = "TAP TO CONTINUE"
 	resized.connect(_place)
 	_place()
 	Sfx.play("wind")
+
+func _weather() -> void:
+	_petals = Petals.new()
+	_petals.count = 26
+	add_child(_petals)
 
 func _label(font: String, px: int, col: Color) -> Label:
 	var l := Label.new()
@@ -124,7 +133,7 @@ func _stage() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#d9a7ad")
+	env.ambient_light_color = haze
 	env.ambient_light_energy = 0.42
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
@@ -139,10 +148,10 @@ func _stage() -> void:
 	var red := DirectionalLight3D.new()      # the red sky on his back
 	red.rotation_degrees = Vector3(-14, -140, 0)
 	red.light_energy = 1.5
-	red.light_color = Color("#ff3b45")
+	red.light_color = glow
 	_vp.add_child(red)
 	_fire = OmniLight3D.new()
-	_fire.light_color = Color("#ff3240")
+	_fire.light_color = glow
 	_fire.light_energy = 0.0
 	_fire.omni_range = 1.6
 	_vp.add_child(_fire)
@@ -154,7 +163,7 @@ func _stage() -> void:
 	_vp.add_child(_holder)
 	_tall = _holder.scale.y
 	_holder.rotation.y = 0.46
-	_mask = Mask3D.put(_holder, 7)
+	_dress()
 	var ap: AnimationPlayer = _holder.get_meta("anim")
 	ap.play("idle2")          # its first moment: both swords wide, nothing before his face
 	ap.speed_scale = 0.008
@@ -164,6 +173,9 @@ func _stage() -> void:
 	for i in sk.get_bone_count():
 		if String(sk.get_bone_name(i)).ends_with("Head"):
 			_head.bone_name = sk.get_bone_name(i)
+
+func _dress() -> void:
+	_mask = Mask3D.put(_holder, 7)
 
 func _ease(a: float, b: float) -> float:
 	return smoothstep(a, b, t)

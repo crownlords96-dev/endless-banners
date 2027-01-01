@@ -51,6 +51,41 @@ func at_foe() -> Vector3:
 	var p: Vector3 = f.foe.holder.global_position
 	return Vector3(p.x, 0.0, p.z)
 
+# ---- the daylight, for an ultimate that changes it: day(LOOK, 0..1) every frame, day(LOOK, 0) at the end
+var day_env: Environment
+var day_sun: DirectionalLight3D
+
+func day_find() -> void:
+	for c in world.get_children():
+		if c is WorldEnvironment:
+			day_env = c.environment
+		elif c is DirectionalLight3D and day_sun == null:
+			day_sun = c
+	if day_env != null and not day_env.has_meta("day"):
+		var sky := _sky()
+		day_env.set_meta("day", {"back": day_env.background_color, "amb": day_env.ambient_light_color, "amb_e": day_env.ambient_light_energy,
+			"fog": day_env.fog_light_color, "sun": day_sun.light_color if day_sun != null else Color.WHITE,
+			"sun_e": day_sun.light_energy if day_sun != null else 1.0, "ring": sky.albedo_color if sky != null else Color.WHITE})
+
+func _sky() -> StandardMaterial3D:
+	var r: Variant = war.get("sky_ring")
+	return (r as MeshInstance3D).material_override as StandardMaterial3D if is_instance_valid(r) else null
+
+func day(look: Dictionary, k: float) -> void:
+	if day_env == null or not day_env.has_meta("day"):
+		return
+	var d: Dictionary = day_env.get_meta("day")
+	day_env.background_color = (d["back"] as Color).lerp(look["back"], k)
+	day_env.ambient_light_color = (d["amb"] as Color).lerp(look["amb"], k)
+	day_env.ambient_light_energy = lerpf(d["amb_e"], look["amb_e"], k)
+	day_env.fog_light_color = (d["fog"] as Color).lerp(look["fog"], k)
+	if is_instance_valid(day_sun):
+		day_sun.light_color = (d["sun"] as Color).lerp(look["sun"], k)
+		day_sun.light_energy = lerpf(d["sun_e"], look["sun_e"], k)
+	var sky := _sky()
+	if sky != null:
+		sky.albedo_color = (d["ring"] as Color).lerp(look["ring"], k)
+
 func at_me() -> Vector3:
 	var p: Vector3 = f.holder.global_position
 	return Vector3(p.x, 0.0, p.z)

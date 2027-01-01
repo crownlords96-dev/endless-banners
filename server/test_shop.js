@@ -24,6 +24,17 @@ for (const it of web.items) {
   assert.strictEqual(shop.PACKS[it.pid].usd, it.usd, "usd " + it.pid);
 }
 assert.strictEqual(shop.gemsFor("gems_3"), 1320);
+// Daily chests and supplies: the same ids, prices and gems in the server, the website and the game.
+const gd = fs.readFileSync(path.join(__dirname, "..", "scripts", "offers.gd"), "utf8");
+assert.deepStrictEqual(web.offers.map((o) => o.pid).sort(), Object.keys(shop.OFFERS).sort());
+for (const o of web.offers) {
+  assert.strictEqual(shop.OFFERS[o.pid].usd, o.usd, "usd " + o.pid);
+  assert.strictEqual(shop.OFFERS[o.pid].gems, o.gems, "gems " + o.pid);
+  const line = gd.split("\n").find((l) => l.includes(`"pid": "${o.pid}"`));
+  assert.ok(line && line.includes(`"price": "$${o.usd}"`), "game price " + o.pid);
+  if (o.pid !== "daily_all") assert.ok(line.includes(`"gems": ${o.gems},`), "game gems " + o.pid);
+}
+console.log("ok  catalogue matches the website and the game");
 
 const calls = [];
 const store = {};   // firestore documents by path
@@ -33,6 +44,10 @@ shop._setSend(async (method, url, headers, body) => {
   if (url.includes("/admin/payment/token")) return { status: 201, json: { token: "pay-tok", order_id: 99 }, text: "" };
   if (url.includes("firestore.googleapis.com")) {
     const u = new URL(url);
+    if (method === "GET") {
+      const d = store[u.pathname.split("/documents/")[1]];
+      return { status: d ? 200 : 404, json: d ? { fields: d } : null, text: "" };
+    }
     const p = u.pathname.split("/documents/")[1] + "/" + u.searchParams.get("documentId");
     if (store[p]) return { status: 409, json: null, text: "ALREADY_EXISTS" };
     store[p] = JSON.parse(body).fields;
@@ -114,6 +129,29 @@ server.listen(0, async () => {
     assert.strictEqual(r.status, 204);
     assert.strictEqual(Object.keys(store).length, 1);
     console.log("ok  the same order twice gives the gems once");
+
+    // --- daily chests and supplies ---
+    const tokenFor = (sku) => post("/shop/token", { sku, token: player });
+    const pay = (id, sku) => hook({ notification_type: "order_paid", items: [{ sku, quantity: 1 }], order: { id }, user: { external_id: "PlayerUid123" } });
+    assert.strictEqual((await tokenFor("daily_1")).status, 200);
+    assert.strictEqual((await tokenFor("daily_all")).status, 200);
+    assert.strictEqual((await pay(71, "daily_1")).status, 204);
+    const dl = store["inbox/PlayerUid123/items/x71"];
+    assert.strictEqual(dl.offer.stringValue, "daily_1");
+    assert.strictEqual(dl.gems.integerValue, "0");
+    r = await tokenFor("daily_1");
+    assert.strictEqual(r.status, 409); assert.strictEqual(JSON.parse(r.body).error, "today");
+    assert.strictEqual((await tokenFor("daily_all")).status, 409);
+    assert.strictEqual((await tokenFor("daily_2")).status, 200);
+    console.log("ok  a daily chest is sold once a day, and closes the bundle");
+    await pay(72, "daily_all");
+    assert.strictEqual((await tokenFor("daily_3")).status, 409);
+    console.log("ok  the bundle closes every chest");
+    await pay(73, "sup_gems");
+    assert.strictEqual(store["inbox/PlayerUid123/items/x73"].offer.stringValue, "sup_gems");
+    assert.ok(/Supplies page/.test(store["inbox/PlayerUid123/items/x73"].body.stringValue));
+    assert.strictEqual((await tokenFor("sup_gems")).status, 200);
+    console.log("ok  a supply letter names the supply");
 
     const g = calls.find((c) => c.url.startsWith("https://oauth2"));
     const jwt = new URLSearchParams(g.body).get("assertion").split(".");

@@ -74,6 +74,7 @@ const PAS := {
 	"foe_ramesses": [["Alone at Kadesh", "every3"], ["King of Stone", "thorns"], ["The First Peace", "potion"]],
 	"foe_paredes": [["Strength of Samson", "vs_guard"], ["Iron Belly", "dr"], ["Tavern Legend", "potion"]],
 	"foe_wallace": [["Stirling Bridge", "first_hit"], ["Thistle Skin", "thorns"], ["Horn of the Hills", "en_hit"]],
+	"foe_harald": [["Unshorn Oath", "every3"], ["Shield of the Fjord", "dr"], ["Crown of the North", "foe_slow"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes

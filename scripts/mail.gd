@@ -327,14 +327,14 @@ static func fetch(force := false, done := Callable()) -> void:
 ## (crownbot.app/shop.html). The game server writes one letter per paid order (server/shop.js);
 ## once it is in the Mail box the game marks it got = true, so it never arrives twice, not even
 ## on another phone with the same account.
-static func fetch_own(done := Callable()) -> void:
+static func fetch_own(done := Callable(), page := "") -> void:
 	var soc := _social()
 	if Data.S == null or soc == null or String(soc.get("status")) != "online":
 		return
 	var uid := String(soc.call("my_id"))
 	if uid == "":
 		return
-	soc.call("_fs", "GET", "/inbox/%s/items?pageSize=50" % uid, null, func(code: int, data):
+	soc.call("_fs", "GET", "/inbox/%s/items?pageSize=100%s" % [uid, "" if page == "" else "&pageToken=" + page.uri_encode()], null, func(code: int, data):
 		if code != 200 or typeof(data) != TYPE_DICTIONARY:
 			return
 		var n := 0
@@ -346,9 +346,19 @@ static func fetch_own(done := Callable()) -> void:
 			if key == "" or bool(d.get("got", false)):
 				continue
 			var gems := int(d.get("gems", 0))
+			var rw := {"gems": gems} if gems > 0 else {}
+			var got: Array = _st()["got"]
+			# a daily chest or a supply bought on the site: booked once, its gift is in the letter
+			if String(d.get("offer", "")) != "" and not got.has("p_" + key):
+				var list: Array = [{"gems": gems, "items": {}, "keys": {}}]
+				for pid in String(d["offer"]).split(",", false):
+					var part := Offers.web_order(pid)
+					if not part.is_empty():
+						list.append(part)
+				rw = Offers.sum(list)
 			var m := {"id": "p_" + key, "cat": "reward", "title": String(d.get("title", "Thank you for your purchase")),
 				"from": TEAM, "body": String(d.get("body", "")), "t": float(d.get("t", now())),
-				"rw": {"gems": gems} if gems > 0 else {}}
+				"rw": rw}
 			if deliver(m):
 				n += 1
 			# delivered (now or before): tell the server so the letter is not sent again
@@ -357,7 +367,11 @@ static func fetch_own(done := Callable()) -> void:
 		if n > 0:
 			Data.save_game()
 			if done.is_valid():
-				done.call(n))
+				done.call(n)
+		# more than one page of letters: old ones stay on the server, new ones may be on the last page
+		var more := String(data.get("nextPageToken", ""))
+		if more != "":
+			fetch_own(done, more))
 
 static func _social() -> Node:
 	var ml := Engine.get_main_loop() as SceneTree
