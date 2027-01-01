@@ -171,6 +171,7 @@ class LegHide extends SkeletonModifier3D:
 ## when he has won. The bones come from tools/b3d_horse_rig.py.
 class Horse extends Node:
 	const LEGS := {"FL": 0.0, "HR": 0.0, "FR": PI, "HL": PI}   # a trot: the diagonal pairs together
+	signal stomped(at: Vector3)    # both forehooves came down hard, here
 	const REAR_UP := 0.62          # radians its body lifts
 	const HIND := -0.62            # where the hind hooves stand, metres behind the rider's middle
 	var sk: Skeleton3D
@@ -192,6 +193,13 @@ class Horse extends Node:
 	var was_cheer := false
 	var toss := 0.0
 	var next_toss := 3.0
+	var stomp := false             # this rearing ends in a stomp
+	var was_lift := 0.0
+	var flinch_t := 0.0
+	var breath := 1.0
+	var leg_len := {}
+	var leg_was := {}
+	var hoof_at := 0.0
 	var idx := {}
 	var rest := {}
 	var side := {}
@@ -217,17 +225,40 @@ class Horse extends Node:
 			side[n] = (gb * Vector3.RIGHT).normalized()
 			fwd[n] = (gb * Vector3.BACK).normalized()
 			up[n] = (gb * Vector3.UP).normalized()
+		for leg: String in LEGS:
+			leg_len[leg] = (sk.get_bone_global_rest(idx[leg + "Low"]).origin - sk.get_bone_global_rest(idx[leg + "Up"]).origin).length()
 		for c in holder.get_children():
 			if c is Node3D and c != root:
 				carried.append([c, (c as Node3D).position])
 		last = holder.global_position
 		return true
 
-	## Up on the hind legs for `sec` seconds, then down again.
-	func rear(sec := 1.5) -> void:
+	## Up on the hind legs for `sec` seconds, then down again; `hard` = it comes down with
+	## both forehooves as a blow (stomped).
+	func rear(sec := 1.5, hard := false, loud := true) -> void:
 		if rear_t <= 0.0:
 			rear_t = sec
 			rear_all = sec
+			stomp = hard
+			if loud:
+				Ghost3D.sound("keeper_neigh")
+
+	## A hard blow landed on its rider: it throws its head up and half rears for a moment.
+	func flinch() -> void:
+		if rear_t <= 0.0 and flinch_t <= 0.0:
+			flinch_t = 0.5
+			toss = 1.0
+			Ghost3D.sound("keeper_snort")
+
+	## Where a hoof is now, in the world.
+	func hoof(leg: String) -> Vector3:
+		var low: int = idx[leg + "Low"]
+		return sk.global_transform * (sk.get_bone_global_pose(low) * Vector3(0.0, float(leg_len[leg]), 0.0))
+
+	## Where its nostrils are, and which way they blow.
+	func nose() -> Array:
+		var g := sk.global_transform * sk.get_bone_global_pose(idx["Neck"])
+		return [g * Vector3(0.0, 0.62, 0.0), (g.basis * Vector3(0.0, 1.0, 0.0)).normalized()]
 
 	func _turn(n: String, q: Quaternion) -> void:
 		sk.set_bone_pose_rotation(idx[n], rest[n] * q)
@@ -254,7 +285,7 @@ class Horse extends Node:
 		if rider != null:
 			var mv := String(rider.move_now) if rider.state == "attack" else ""
 			if mv == "heavy" and was_move != "heavy":
-				rear(1.15)
+				rear(1.15, true)
 			was_move = mv
 			if rider.cheer and not was_cheer:
 				rear(2.4)
@@ -265,6 +296,19 @@ class Horse extends Node:
 			var x := 1.0 - clampf(rear_t / rear_all, 0.0, 1.0)
 			# quick up, a held moment with the hooves striking the air, then down
 			lift = smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.72, 1.0, x))
+		if flinch_t > 0.0:
+			flinch_t -= dt
+			lift = maxf(lift, sin(clampf(1.0 - flinch_t / 0.5, 0.0, 1.0) * PI) * 0.3)
+		# the forehooves come down: a blow on the ground when it reared to strike
+		if was_lift > 0.12 and lift <= 0.12 and rear_all > 0.0 and rear_t <= rear_all * 0.3:
+			var at := (hoof("FL") + hoof("FR")) * 0.5
+			at.y = 0.0
+			Ghost3D.sound("keeper_stomp" if stomp else "keeper_hoof")
+			if stomp:
+				stomp = false
+				stomped.emit(at)
+		was_lift = lift
+		var world := holder.get_parent() as Node3D
 		var ang := -REAR_UP * lift
 		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * 0.05 * gait
 		# the whole horse, and the rider on it, swing up round the hind hooves
@@ -285,6 +329,15 @@ class Horse extends Node:
 			var paw := 0.0
 			if gait < 0.05 and leg == "FL" and lift < 0.01:
 				paw = maxf(0.0, sin(t * 0.9)) * maxf(0.0, sin(t * 5.0)) * 0.35
+			# each hoof that lands kicks a lump of black smoke out of the ground
+			var down := sin(a) < 0.0
+			if down and not bool(leg_was.get(leg, true)) and gait > 0.12 and lift < 0.05 and world != null:
+				var hp := hoof(leg)
+				Ghost3D.puff(self, world, Vector3(hp.x, 0.06, hp.z), Color(0.03, 0.03, 0.045, 0.6), 0.3 + 0.25 * gait, 0.5)
+				if t - hoof_at > 0.16:
+					hoof_at = t
+					Ghost3D.sound("keeper_hoof", -9.0 + 5.0 * gait)
+			leg_was[leg] = down
 			var stride := 0.5 * gait * (0.6 if back else 1.0)
 			var upper := -sin(a) * stride - paw
 			var bend := maxf(0.0, cos(a) * (-1.0 if back else 1.0)) * 0.85 * gait + paw * 1.6
@@ -309,6 +362,13 @@ class Horse extends Node:
 		var nod := sin(t * 0.8) * 0.05 + sin(ph * 2.0) * 0.1 * gait - (0.16 if back else 0.0) * gait
 		nod += -0.3 * lift - sin(toss * PI * 2.0) * 0.22 * toss
 		_turn("Neck", Quaternion(side["Neck"], nod) * Quaternion(up["Neck"], turn * 0.45 + sin(t * 0.5) * 0.06))
+		# its breath: cold smoke the colour of its eyes, from the nostrils, more of it reared
+		breath -= dt * (3.0 if lift > 0.2 else 1.0)
+		if breath <= 0.0 and world != null:
+			breath = randf_range(1.3, 2.2)
+			var ns := nose()
+			for i in 2:
+				Ghost3D.puff(self, world, ns[0] + ns[1] * (0.05 + 0.12 * float(i)), Color(0.72, 0.9, 1.0, 0.42), 0.16 + 0.07 * float(i), 0.35, ns[1] * 0.9)
 		# the tail: swings from side to side, streams out behind at a trot, whips when it rears
 		var sway := sin(t * 1.7) * 0.22 + sin(t * 4.3) * 0.08 + sin(ph) * 0.25 * gait + sin(t * 13.0) * 0.3 * lift
 		var out := -0.45 * gait * (0.3 if back else 1.0) - 0.25 * lift + sin(t * 2.6) * 0.05
@@ -368,7 +428,7 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 		var h: Horse = holder.get_meta("horse")
 		host.get_tree().create_timer(RISE_T * 0.75).timeout.connect(func():
 			if is_instance_valid(h):
-				h.rear(1.7))
+				h.rear(1.7, false))
 
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
@@ -380,6 +440,66 @@ static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
 	tw.tween_property(holder, "position:y", -0.6, 1.0).set_delay(0.5)
 	tw.chain().tween_callback(func(): holder.visible = false)
 	swell(host, world, holder.position, 0.7)
+
+## One solid lump of smoke that swells, drifts and thins out.
+static func puff(host: Node, world: Node3D, at: Vector3, col: Color, size: float, rise: float, push := Vector3.ZERO) -> void:
+	if Bits3D.lite and randf() < 0.5:
+		return
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = col
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var ball := SphereMesh.new()
+	ball.radial_segments = 8
+	ball.rings = 4
+	var p := MeshInstance3D.new()
+	p.mesh = ball
+	p.material_override = mm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(p)
+	p.global_position = at
+	p.scale = Vector3.ONE * size * 0.35
+	var to := at + push + Vector3(randf_range(-0.15, 0.15), rise, randf_range(-0.15, 0.15))
+	var tw := host.create_tween().set_parallel(true)
+	tw.tween_property(p, "scale", Vector3(size, size * 0.7, size), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "global_position", to, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mm, "albedo_color:a", 0.0, 0.55).set_delay(0.35)
+	tw.chain().tween_callback(p.queue_free)
+
+## The ring that runs out over the ground from a stomp: a solid hoop, flat on the sand.
+static func ring(host: Node, world: Node3D, at: Vector3, reach: float) -> void:
+	for i in 2:
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = Color(HIT.r, HIT.g, HIT.b, 0.75) if i == 0 else Color(0.03, 0.03, 0.05, 0.7)
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.82
+		tm.outer_radius = 1.0
+		tm.rings = 40
+		tm.ring_segments = 6
+		var r := MeshInstance3D.new()
+		r.mesh = tm
+		r.material_override = mm
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(r)
+		r.position = at + Vector3(0, 0.08 + 0.05 * float(i), 0)
+		r.scale = Vector3(0.4, 0.5, 0.4)
+		var d := 0.08 * float(i)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_property(r, "scale", Vector3(reach, 0.25, reach), 0.45).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.22)
+		tw.chain().tween_callback(r.queue_free)
+	swell(host, world, at, 0.8)
+
+static var _snd := {}
+## One of the horse's own sounds (tools/keeper_sound.py).
+static func sound(name: String, db := 0.0) -> void:
+	if not _snd.has(name):
+		var path := "res://assets/sfx/%s.ogg" % name
+		_snd[name] = load(path) if ResourceLoader.exists(path) else null
+	if _snd[name] != null:
+		Sfx.play_stream(_snd[name], db, randf_range(0.94, 1.06))
 
 ## A swell of black mist on the ground: solid dark lumps that well up, spread and thin out.
 static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
