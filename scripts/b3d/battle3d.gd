@@ -854,7 +854,6 @@ func _intro_gate(which: int, f: Fighter3D) -> void:
 ## One of them comes in at a walk (Yahya: the run was too fast, and he must not slide):
 ## the pace is what his walking clip really covers on the ground, so his feet hold.
 const INTRO_PACE := 2.3      # metres a second (the fight's walk is 3.4, a run 6.4)
-const WALK_CLIP_PACE := 1.52 # what the shared walking clip covers at its own speed (measured on the feet)
 var intro_step := {}
 var intro_flared := {}
 func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
@@ -867,7 +866,6 @@ func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 	var way := left.normalized()
 	var pace := minf(INTRO_PACE, left.length() / maxf(dt, 0.001))
 	f.walk(way, dt, pace, true, false)
-	f.play("walk", INTRO_PACE / WALK_CLIP_PACE)
 	# a footfall every half stride: grains of sand fly
 	intro_step[f] = float(intro_step.get(f, 0.0)) + pace * dt
 	if float(intro_step[f]) > 0.75:
