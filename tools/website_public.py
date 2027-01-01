@@ -46,6 +46,7 @@ def head(title, title_ar, desc, page, url=None, image="img/hero_wide.jpg", up=""
 <link rel="stylesheet" href="site.css">
 <script src="site.js" defer></script>
 <script src="motion.js" defer></script>
+<script src="extras.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -154,6 +155,8 @@ def commander_page(c, m, others):
         '<p class="t">%s</p>' % L(t_en, t_ar) if t_en else "",
         '<p class="story">%s</p>' % L(m["s_en"], m["s_ar"]) if m.get("s_en") else "", rows,
         L("Play the game", "العب اللعبة"), SHARE)
+    if has("3d/%s.glb" % m["id"]):
+        s += turn3d(c, m)
     if m.get("u") and has("img/film/%s.mp4" % m["id"]):
         s += '<section class="sec"><h2>%s</h2>%s</section>\n' % (L(m["u"], m["u_ar"]), film(m["id"]))
     if others:
@@ -201,8 +204,37 @@ def event_card(e, civs):
 def civ_card(c):
     """A civilization: its card opens a window with its land and its commanders (civs.json;
     the pictures come from tools/website_art.py)."""
-    return ('<button type="button" class="civ" data-civ="%s"><img src="img/civ/card_%s.jpg" alt="" loading="lazy" width="432" height="768">'
-            '<b>%s</b></button>') % (c["id"], c["id"], L(c["en"], c["ar"]))
+    return ('<button type="button" class="civ atropos" data-civ="%s"><span class="atropos-scale"><span class="atropos-rotate"><span class="atropos-inner">'
+            '<img class="back" src="img/civ/back_%s.jpg" alt="" loading="lazy" width="432" height="768" data-atropos-offset="-3">'
+            '<img class="man" src="img/civ/man_%s.webp" alt="" loading="lazy" width="432" height="768" data-atropos-offset="5">'
+            '<b data-atropos-offset="2">%s</b></span></span></span></button>') % (c["id"], c["id"], c["id"], L(c["en"], c["ar"]))
+
+
+def journey(civs):
+    """The civilizations one after another while the visitor scrolls (extras.js + GSAP). Hidden without motion."""
+    s = '<section class="journey" aria-label="The civilizations" style="--n:%d"><div class="view">' % len(civs)
+    for c in civs:
+        s += ('<article class="land"><img class="city" data-src="img/civ/city_%s.jpg" alt="" width="768" height="384"><img class="man" data-src="img/civ/man_%s.webp" alt="" width="432" height="768">'
+              '<div class="say"><h3>%s</h3><p>%s</p><button type="button" class="btn" data-open="%s">%s</button></div></article>') % (
+            c["id"], c["id"], L(c["en"], c["ar"]), L(c["d_en"], c["d_ar"]), c["id"],
+            L("Meet its commanders", "تعرّف على قادتها") if c["c"] else L("See this land", "شاهد هذه الأرض"))
+    return s + '<div class="dots" aria-hidden="true">%s</div><a class="skip" href="#civs">%s</a></div></section>\n' % ("<i></i>" * len(civs), L("Skip", "تخطَّ"))
+
+
+MOVES = [("idle", "Stand", "وقفة"), ("strike", "Strike", "ضربة"), ("heavy", "Heavy strike", "ضربة قوية"), ("guard", "Guard", "صدّ"), ("victory", "Victory", "نصر")]
+
+
+def turn3d(c, m):
+    """The commander in 3D (tools/website_3d.py packs the file). It loads only after a tap."""
+    mb = os.path.getsize(os.path.join(ROOT, "3d/%s.glb" % m["id"])) / 1e6 + 0.3
+    return ('<section class="sec turn3d" data-glb="3d/%s.glb" data-name="%s"><h2>%s</h2><div class="stage3d" style="--land:url(img/civ/city_%s.jpg)">'
+            '<img src="3d/%s.webp" alt="" loading="lazy" width="900" height="900"><button type="button" class="btn go3d">%s<small>%s</small></button>'
+            '<div class="bar3d" role="status" aria-label="Loading"><i></i></div><p class="bad3d">%s</p><p class="hint3d">%s</p></div><div class="moves3d">%s</div></section>\n') % (
+        m["id"], html.escape(m["en"]), L("Turn him in 3D", "أدره بإصبعك"), c["id"], m["id"],
+        L("See him in 3D", "شاهده ثلاثي الأبعاد"), L("About %.0f MB" % mb, "نحو %.0f ميغابايت" % mb),
+        L("It did not load. Check your connection and try again.", "لم يكتمل التحميل. تحقق من اتصالك وحاول مرة أخرى."),
+        L("Drag to turn, pinch to come closer", "اسحب لتديره، وقرّب بإصبعين"),
+        "".join('<button type="button" data-move="%s" aria-pressed="%s">%s</button>' % (k, "true" if k == "idle" else "false", L(a, b)) for k, a, b in MOVES))
 
 
 def civ_window(c):
@@ -267,7 +299,8 @@ def main():
         + feat("boss3d", "Weekend events", "أحداث نهاية الأسبوع",
                "World Boss, Civilization War, the Lucky Wheel and more, with new prizes every week.",
                "الزعيم العالمي، حرب الحضارات، عجلة الحظ وغيرها، مع جوائز جديدة كل أسبوع."))
-    s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="civs">%s</div></section>\n' % (
+    s += journey(civs)
+    s += '<section class="sec" id="civs"><h2>%s</h2><p class="lead">%s</p><div class="civs">%s</div></section>\n' % (
         L("Choose your civilization", "اختر حضارتك"),
         L("Every thirty map stages a new civilization's story begins. Arabia comes first.",
           "كل ثلاثين مرحلة في الخريطة تبدأ قصة حضارة جديدة، والبداية مع العرب.")
@@ -276,7 +309,7 @@ def main():
     s += "".join(civ_window(c) for c in civs) + "\n"
     s += '<section class="sec"><h2>%s</h2><div class="shots">%s</div></section>\n' % (
         L("From the game", "من داخل اللعبة"),
-        "".join('<a href="img/%s.jpg"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="338"></a>' % (i, i, a)
+        "".join('<a href="img/%s.jpg" data-pswp-width="1200" data-pswp-height="675" target="_blank"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="338"></a>' % (i, i, a)
                 for i, a in [("duel3d", "Duel"), ("team3d", "Team battle"), ("strike3d", "World Boss"), ("lobby3d", "Saladin in the lobby")]))
     if ups:
         s += '<section class="sec"><h2>%s</h2>%s<p class="small"><a href="updates.html">%s</a></p></section>\n' % (
