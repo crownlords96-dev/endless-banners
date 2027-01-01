@@ -1126,6 +1126,9 @@ func _build_arena() -> void:
 		return
 	if arena_id == "":
 		castle = true
+		# one fight in three is by night (Yahya: "at random"); dev words force either
+		var words := OS.get_cmdline_user_args()
+		Castle3D.night = ("night" in words) or (randi() % 3 == 0 and not ("day" in words) and not ("--battle3d" in words))
 		Castle3D.build(self, world)
 		return
 	var env := Environment.new()

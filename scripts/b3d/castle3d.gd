@@ -89,6 +89,10 @@ static func _on_wall(a: float, x: float, out: float, y: float) -> Vector3:
 	var p := _at(a, R - out, y)
 	return p + Vector3(cos(a), 0, sin(a)) * x
 
+## The same castle by night (Yahya, Jan 2: "at random"): a moon for the sun, stars, and
+## the fire bowls and lanterns lighting the yard. Set before build().
+static var night := false
+
 static func build(host: Node, world: Node3D) -> void:
 	Oasis3D._mats.clear()
 	Polish3D._torches.clear()
@@ -105,6 +109,12 @@ static func build(host: Node, world: Node3D) -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("#f0b48c")
 	env.fog_density = 0.0028
+	if night:
+		env.background_color = Color("#141c38")
+		env.ambient_light_color = Color("#6f82c8")
+		env.ambient_light_energy = 0.62
+		env.fog_light_color = Color("#1c2748")
+		env.adjustment_saturation = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -112,6 +122,11 @@ static func build(host: Node, world: Node3D) -> void:
 	sun.rotation_degrees = Vector3(SUN_PITCH, SUN_YAW, 0)
 	sun.light_color = Color("#ffbb7c")
 	sun.light_energy = 0.92
+	if night:
+		# the moon stands higher and cooler than the evening sun
+		sun.rotation_degrees = Vector3(-38.0, SUN_YAW, 0)
+		sun.light_color = Color("#a9bdff")
+		sun.light_energy = 0.5
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 46.0
 	Polish3D.sun(sun)
@@ -134,7 +149,9 @@ static func _sky_dome(root: Node3D, sun: DirectionalLight3D) -> void:
 		_sky.code = "shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
 uniform vec3 sun_dir = vec3(0.0, 0.3, -1.0);
+uniform float night = 0.0;
 varying vec3 dir;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() { dir = normalize((MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz * vec3(1.0, 1.4, 1.0)); }
 void fragment() {
 	vec3 d = normalize(dir);
@@ -147,6 +164,17 @@ void fragment() {
 	float s = max(dot(d, normalize(sun_dir)), 0.0);
 	c += vec3(0.5, 0.3, 0.1) * pow(s, 6.0) * 0.55;          // the warm air round the sun
 	c = mix(c, vec3(1.0, 0.86, 0.6), smoothstep(0.9988, 0.9992, s));   // its disc
+	if (night > 0.5) {
+		c = mix(vec3(0.16, 0.2, 0.4), vec3(0.03, 0.045, 0.13), smoothstep(0.0, 0.55, h));
+		// stars: one to a cell of the sky, each its own size and brightness, a slow twinkle
+		vec2 cell = vec2(atan(d.x, d.z) * 38.0, h * 60.0);
+		vec2 id = floor(cell);
+		float r = hash(id);
+		float star = smoothstep(0.16 * r, 0.0, length(fract(cell) - vec2(0.5) - (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.6));
+		c += vec3(0.9, 0.93, 1.0) * star * step(0.72, r) * (0.55 + 0.45 * sin(TIME * (0.6 + r) + r * 40.0)) * smoothstep(0.04, 0.2, h);
+		c += vec3(0.25, 0.3, 0.5) * pow(s, 10.0) * 0.5;                      // the glow round the moon
+		c = mix(c, vec3(0.93, 0.95, 1.0), smoothstep(0.9975, 0.9982, s));    // the moon
+	}
 	ALBEDO = c;
 }"
 	var dome := Oasis3D._put(root, "ball", Color.WHITE, Vector3.ZERO, Vector3(420, 300, 420), Vector3.ZERO, false)
@@ -155,7 +183,8 @@ void fragment() {
 	# the disc sits low on the horizon, under the light's own height, as an evening sun does
 	var low := sun.basis.z
 	low.y = 0.0
-	m.set_shader_parameter("sun_dir", (low.normalized() + Vector3(0, 0.11, 0)).normalized())
+	m.set_shader_parameter("sun_dir", (low.normalized() + Vector3(0, 0.38 if night else 0.11, 0)).normalized())
+	m.set_shader_parameter("night", 1.0 if night else 0.0)
 	dome.material_override = m
 	# a few thin flat clouds, lit from below
 	var rng := RandomNumberGenerator.new()
@@ -172,6 +201,8 @@ void fragment() {
 			var cm := StandardMaterial3D.new()
 			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			cm.albedo_color = Color("#f6b9a4") if k else Color("#d592a0")
+			if night:
+				cm.albedo_color = Color("#2b3760") if k else Color("#1d2748")
 			cm.disable_fog = true
 			p.material_override = cm
 
@@ -363,6 +394,16 @@ static func _props(root: Node3D) -> void:
 					(_st["fires"][1] as Array).append(fl)
 			Polish3D.halo(root, top, n)
 			n += 1
+			if night and not Bits3D.lite:
+				# by night each bowl lights the stone and the paving round it
+				var fl2 := OmniLight3D.new()
+				fl2.position = top + Vector3(0, 0.5, 0)
+				fl2.light_color = Color("#ff9a4a")
+				fl2.light_energy = 2.2
+				fl2.omni_range = 9.5
+				fl2.omni_attenuation = 1.3
+				fl2.shadow_enabled = false
+				root.add_child(fl2)
 		for d: Array in [[21.5, 16.9, 0.62], [158.5, 16.9, 0.62]]:
 			var a := deg_to_rad(d[0]) * side
 			_piece(root, "planter", a, d[1], 0.0, 1.0, rng.randf_range(-0.2, 0.2))
