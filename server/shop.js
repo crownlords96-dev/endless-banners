@@ -9,6 +9,10 @@
 //        which the game's Mail page shows with a Claim button. The order id is the document id,
 //        so a webhook Xsolla sends twice still gives the gems once.
 //
+//   GET  /shop/gift      -> {open, gems}                is the free daily gift being given out?
+//   POST /shop/gift      {token}  -> {gems}             the free daily gift of the website: a letter
+//        with a few gems, once a day (UTC) for each account (the day is part of the letter's id).
+//
 // Env (set on the server host, never in the repository):
 //   XSOLLA_PROJECT_ID      the project id from Xsolla Publisher Account
 //   XSOLLA_API_KEY         an API key (Company settings > API keys), used as Basic auth project:key
@@ -36,6 +40,7 @@ const OFFERS = {
   sup_gems: { gems: 1200, usd: 9.99 }, sup_shards: { gems: 1800, usd: 14.99 },
   sup_books: { gems: 550, usd: 4.99 }, sup_mats: { gems: 550, usd: 4.99 },
 };
+const GIFT_GEMS = 10;   // the free daily gift (website/shop.json "gift", test_shop.js checks)
 const gemsFor = (sku) => (PACKS[sku] ? Math.round(PACKS[sku].gems * (1 + WEB_EXTRA / 100)) : 0);
 
 const env = (k, d = "") => process.env[k] || d;
@@ -177,7 +182,7 @@ function reply(res, code, obj, extra = {}) {
   res.end(obj === null ? "" : JSON.stringify(obj));
 }
 const xerr = (res, code, msg) => reply(res, 400, { error: { code, message: msg } });
-const cors = () => ({ "access-control-allow-origin": origin(), "access-control-allow-methods": "POST, OPTIONS",
+const cors = () => ({ "access-control-allow-origin": origin(), "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "content-type", "vary": "origin" });
 
 async function onToken(req, res) {
@@ -201,6 +206,40 @@ async function onToken(req, res) {
     reply(res, 200, { url }, h);
   } catch (e) {
     console.log("shop token failed", e.message);
+    reply(res, 502, { error: "provider" }, h);
+  }
+}
+
+// The signed-in player behind a request's token, or null when the answer was already sent.
+// Guests have no account the game could find again, so they get nothing here.
+async function playerOf(q, res, h) {
+  try {
+    const uid = await verify(q.token);
+    const pay = JSON.parse(Buffer.from(String(q.token).split(".")[1], "base64url").toString("utf8"));
+    if (!UID_RE.test(uid)) throw new Error("uid");
+    if (pay.firebase && pay.firebase.sign_in_provider === "anonymous") { reply(res, 403, { error: "account" }, h); return null; }
+    return uid;
+  } catch (e) { reply(res, 401, { error: "signin" }, h); return null; }
+}
+async function onGift(req, res) {
+  const h = cors();
+  if (req.method === "OPTIONS") { res.writeHead(204, h); res.end(); return; }
+  const open = !!env("FIREBASE_SA");
+  if (req.method === "GET") return reply(res, 200, { open, gems: GIFT_GEMS }, h);
+  if (!open) return reply(res, 503, { error: "soon" }, h);
+  let q;
+  try { q = JSON.parse(await readBody(req, 8192)) || {}; } catch (e) { return reply(res, 400, { error: "body" }, h); }
+  const uid = await playerOf(q, res, h);
+  if (!uid) return;
+  try {
+    const got = await writeLetter(uid, "gift" + utcDay(), {
+      title: "Your daily web gift", body: `${GIFT_GEMS} free gems from crownbot.app. Press Claim to add them, and come back tomorrow for more.`,
+      gems: GIFT_GEMS, offer: "", packs: "", got: false, t: Math.floor(Date.now() / 1000),
+    });
+    if (got === "had") return reply(res, 409, { error: "today" }, h);
+    reply(res, 200, { gems: GIFT_GEMS }, h);
+  } catch (e) {
+    console.log("gift failed", e.message);
     reply(res, 502, { error: "provider" }, h);
   }
 }
@@ -247,9 +286,10 @@ async function onWebhook(req, res) {
 function handle(req, res) {
   const p = String(req.url || "").split("?")[0];
   if (p === "/shop/token") { onToken(req, res); return true; }
+  if (p === "/shop/gift") { onGift(req, res); return true; }
   if (p === "/xsolla/webhook") { onWebhook(req, res); return true; }
   return false;
 }
 
-module.exports = { handle, gemsFor, PACKS, OFFERS, WEB_EXTRA, checkSignature, letterFor, configured,
+module.exports = { handle, gemsFor, PACKS, OFFERS, WEB_EXTRA, GIFT_GEMS, checkSignature, letterFor, configured,
   _setSend: (f) => { send = f; gtoken = { tok: "", exp: 0 }; }, _setVerify: (f) => { verify = f; } };
