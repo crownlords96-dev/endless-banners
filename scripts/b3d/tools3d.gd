@@ -22,6 +22,15 @@ func _ready() -> void:
 	if opt.has("maskday"):   # season two of the Battle Pass is on this day
 		BattlePass.test_season = int(opt.get("season", "2")) - 1
 		BattlePass.test_day = int(opt["maskday"])
+	if "--trojan" in args:   # the Trojan Horse trial: size=5 rank=King auto rules watch shots=DIR
+		for a in args:
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1) if "=" in a else "1"
+		var tr := open_trojan(opt.get("hero", "saladin"), 5, opt)
+		var dev: Node = load("res://scripts/b3d/trojan_dev.gd").new()
+		dev.t = tr
+		dev.opt = opt
+		add_child(dev)
+		return
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
 		Wfx3D.dev = opt.get("wfx", "")   # wfx=aurora tries a weapon effect
@@ -155,6 +164,8 @@ func _build() -> void:
 	w_foe = _pick(col, "Opponent")
 	_fill()
 	col.add_child(_button("START 3D TEST", func(): open_battle3d(_id(w_hero), _id(w_foe))))
+	col.add_child(_button("TROJAN HORSE 5 v 5", func(): open_trojan(_id(w_hero), 5)))
+	col.add_child(_button("TROJAN HORSE 11 v 11", func(): open_trojan(_id(w_hero), 11)))
 	col.add_child(_button("CHARACTER STUDIO", func(): open_studio3d()))
 	if EditIO.web():
 		col.add_child(_button("SEND TO CLAUDE", func(): WebTools.open_send()))
@@ -244,6 +255,23 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 		_show())
 	_show()
 	return b3d
+
+## The Trojan Horse mode's trial against the computer.
+func open_trojan(id := "saladin", size := 5, opt := {}) -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	var t: Trojan3D = load("res://scripts/b3d/trojan3d.gd").new()
+	t.hero_id = id
+	t.size = clampi(int(opt.get("size", size)), 1, 11)
+	t.rank = String(opt.get("rank", "King")).replace("_", " ")
+	t.auto = opt.has("auto")
+	b3d = t
+	add_child(t)
+	t.closed.connect(func():
+		b3d = null
+		_show())
+	_show()
+	return t
 
 func open_studio3d() -> Node:
 	if studio3d != null and is_instance_valid(studio3d):
