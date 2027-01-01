@@ -179,7 +179,7 @@ static func daily(m) -> void:
 		old.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(old)
 	var ab := _btn(m, Store.pack_price(all) if Offers.can_buy(all) else "Tomorrow", _buy.bind(m, all), "cash" if Offers.can_buy(all) else "off")
-	ab.custom_minimum_size = Vector2(110, 34)
+	ab.custom_minimum_size = Vector2(136, 36)
 	ab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ab)
 	body.add_child(h)

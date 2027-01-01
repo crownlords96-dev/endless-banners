@@ -8998,56 +8998,60 @@ func _tsb(bg: Color, border: Color, r := 14, bw := 2, bottom := -1, pad := 6) ->
 	st.set_content_margin_all(pad)
 	return st
 
-## Store buttons: cash = real money (mint), gold = in-game gold (amber),
-## own = already owned (glass, mint text), off = can't (dim).
+## Store buttons on Yahya's three painted plates: cash = real money (blue), gold = in-game
+## gold and claims (gold), own = already owned, still usable (grey), off = can't (dark grey).
+const TR_PLATE := {
+	"cash": ["store_buy", Color.WHITE, Color.WHITE],
+	"gold": ["store_gold", Color.WHITE, Color("#3b2405")],
+	"own": ["store_grey", Color.WHITE, Color("#fff2c8")],
+	"off": ["store_grey", Color(0.62, 0.62, 0.66), Color(1, 1, 1, 0.6)],
+}
+
+func _tr_plate(kind: String, h: float, shade := 1.0) -> PlateBox:
+	var p: Array = TR_PLATE.get(kind, TR_PLATE["cash"])
+	var c: Color = p[1]
+	return PlateBox.make(tex("res://assets/art/buttons/%s.png" % p[0]), Color(c.r * shade, c.g * shade, c.b * shade), h * 0.45)
+
 func _tr_btn(text: String, cb: Callable, kind := "cash", h := 50.0) -> Button:
 	var b := Button.new()
 	b.text = ShopCfg.label(text).to_upper()
 	b.custom_minimum_size = Vector2(0, h)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.add_theme_font_override("font", F_HEAD_B)
 	b.add_theme_font_size_override("font_size", 14)
-	var cols := {
-		"cash": [Color("#22b98a"), Color("#a8f5dc"), Color("#12795a"), Color.WHITE],
-		"gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#a86a14"), Color("#3b2405")],
-		"own": [Color(1, 1, 1, 0.14), Color(0.62, 0.95, 0.84, 0.7), Color(0.62, 0.95, 0.84, 0.7), Color("#c2f8e6")],
-		"off": [Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.45)],
-	}
-	var c: Array = cols.get(kind, cols["cash"])
-	var bg: Color = c[0]
-	b.add_theme_stylebox_override("normal", _tsb(bg, c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("hover", _tsb(bg.lightened(0.08), c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("focus", _tsb(bg, c[1], int(h / 2.0), 2, 5))
-	b.add_theme_stylebox_override("pressed", _tsb(bg.darkened(0.1), c[2], int(h / 2.0), 2, 2))
-	b.add_theme_stylebox_override("disabled", _tsb(bg, c[1], int(h / 2.0), 2, 2))
-	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		b.add_theme_color_override(fc, c[3])
-	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.25 if kind == "cash" else 0.0))
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, _tr_plate(kind, h))
+	b.add_theme_stylebox_override("pressed", _tr_plate(kind, h, 0.82))
+	var fc: Color = TR_PLATE.get(kind, TR_PLATE["cash"])[2]
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(f, fc)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.0 if kind == "gold" else 0.45))
 	b.add_theme_constant_override("outline_size", 3)
 	b.disabled = kind == "off"
 	b.pressed.connect(_on_btn.bind(cb))
 	_money_btn(b, 22)
+	if b.icon != null:   # the coin or gem stands on the plain middle, not on the carved end
+		for st in ["normal", "hover", "focus", "disabled", "pressed"]:
+			b.get_theme_stylebox(st).content_margin_left = h * 0.8
 	BuyFx.attach(b)
-	if kind in ["cash", "gold"]:
-		ButtonFx.style(b, "", "glow")
 	return b
 
 ## The little price tag at the bottom of a tile (the tile itself is the button).
 func _tr_tag(text: String, kind: String) -> PanelContainer:
 	var pc := PanelContainer.new()
-	var c := {"cash": [Color("#22b98a"), Color("#a8f5dc"), Color.WHITE], "gold": [Color("#f5b53d"), Color("#ffe6a0"), Color("#3b2405")],
-		"own": [Color(1, 1, 1, 0.12), Color(0.62, 0.95, 0.84, 0.6), Color("#c2f8e6")], "off": [Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.5)]}
-	var cc: Array = c.get(kind, c["cash"])
-	pc.add_theme_stylebox_override("panel", _tsb(cc[0], cc[1], 15, 2, 4, 4))
+	var fc: Color = TR_PLATE.get(kind, TR_PLATE["cash"])[2]
+	pc.add_theme_stylebox_override("panel", _tr_plate(kind, 32))
+	pc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	pc.custom_minimum_size = Vector2(0, 32)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := _money_icon(text)
 	if ic != "":
 		var cc2 := CenterContainer.new()
 		cc2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cc2.add_child(money("gems" if ic == Store.GEM_ICON else "gold", _money_strip(text).to_upper(), 12, cc[2], F_HEAD_B))
+		cc2.add_child(money("gems" if ic == Store.GEM_ICON else "gold", _money_strip(text).to_upper(), 12, fc, F_HEAD_B))
 		pc.add_child(cc2)
 		return pc
-	var l := lbl(text.to_upper(), 12, cc[2], F_HEAD_B, false)
+	var l := lbl(text.to_upper(), 12, fc, F_HEAD_B, false)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pc.add_child(l)
 	return pc
@@ -11289,7 +11293,7 @@ func _team_pick(n: int) -> void:
 ## for the computer fighters one not yet on their side where the models allow.
 func _team_models(m: Dictionary) -> Array:
 	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
-	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and String(x) != "boss_viking")
+	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and not c3.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
 	var n := int(m.get("n", 2))
 	var sl: Array = m.get("slots", [])
 	var out := []
