@@ -14272,7 +14272,7 @@ func _event_test() -> void:
 			print("EVENT TEST no civ battle")
 			get_tree().quit()
 			return
-		var lab: String = b3d.foe_label
+		var lab: String = "%s (%s)" % [b3d.foe_label, b3d.foe_id]
 		b3d.foe.hp = 1.0
 		b3d.hero.holder.position = Vector3(0, 0, 1.6)
 		b3d.foe.holder.position = Vector3(0, 0, -1.6)
