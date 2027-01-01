@@ -2,7 +2,7 @@ extends Node
 ## Dev tools of the Trojan Horse mode (-- --trojan ...):
 ##   rules    checks Yahya's rules one by one and quits (exit code 1 when one fails)
 ##   watch    the computer plays both sides to the end, prints what happened and quits
-##   movie    a whole match with its sound, to the end page (run with --write-movie out.avi --fixed-fps 15)
+##   movie [sound]  a whole match with its sound (sound: nothing drawn, for a film made apart), to the end page (run with --write-movie out.avi --fixed-fps 15)
 ##   shots=DIR  takes the stills and quits
 ## Run headless and fast: godot --headless --fixed-fps 20 --path . res://tools/tools_3d.tscn -- --trojan auto watch
 
@@ -12,6 +12,8 @@ var bad := 0
 var said := 0.0
 
 func _ready() -> void:
+	if opt.has("movie") and opt.has("sound"):
+		RenderingServer.render_loop_enabled = false     # only the sound is wanted; needs --fixed-fps
 	if opt.has("rules"):
 		_rules.call_deferred()
 	elif opt.has("tour"):
