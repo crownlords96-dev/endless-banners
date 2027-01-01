@@ -27,7 +27,11 @@ const GUARD_KEEP := 0.15    # share of the damage that gets through a guard
 ## an arrow hurts by where it lands; a heavy shot is this much stronger
 const ARROW := {"head": 34.0, "chest": 14.0, "legs": 9.0}
 const HEAVY_SHOT := 1.7
-const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy"}
+const FALLBACK := {"run": "walk", "heavy": "strike", "guard": "idle", "jump": "idle", "victory": "idle", "skill1": "heavy",
+	"walk_back": "walk", "walk_l": "walk", "walk_r": "walk"}
+## Metres a second his feet cover in the steps back and aside, when nothing measured them
+## (Steps3D leaves the holder's meta "step_pace").
+const STEP_PACE := {"walk_back": 1.71, "walk_l": 1.64, "walk_r": 1.64}
 
 var id := ""
 var crowned := false
@@ -39,6 +43,9 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
+var ult_key := ""          # of a commander with two ultimates: the one that comes next (battle3d._ult_pick)
+var ult_past: Array = []
+var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
 var cur := ""
 var busy := 0.0            # seconds left of a one-shot move
@@ -47,6 +54,9 @@ var move_now := ""         # the attack being played ("strike" / "heavy")
 var guard := false
 var blunt_k := -1          # is his weapon blunt? -1 = not looked at yet
 var alt := true            # the next "strike" is the first one
+var drag := 1.0            # a dart in him: he walks at this part of his speed (Disc3D, set every frame)
+var lone := 0.0            # a thrower's second disc is gone: seconds until he has a new one (Disc3D)
+var opened := 0            # blows that got past his guard this round
 var cheer := false         # he won: the win pose stays
 var steady := 0.0         # after a stagger: seconds in which blows hurt but do not stagger again
 var ev_slot := ""
@@ -98,6 +108,7 @@ func _init(char_id: String, into: Node3D, at: Vector3, face: float) -> void:
 	slip = Slip3D.add(self)
 	tumble = Tumble3D.add(holder)
 	play("idle")
+	Polish3D.shade(holder)
 
 func name() -> String:
 	if label != "":
@@ -173,6 +184,8 @@ func reset(at: Vector3, face: float) -> void:
 	busy = 0.0
 	guard = false
 	steady = 0.0
+	lone = 0.0
+	drag = 1.0
 	aegis = 0.0
 	fort = false
 	slow = 1.0
@@ -195,10 +208,14 @@ func attack(nm: String, sp := {}) -> bool:
 	if not can_act() or s == "":
 		return false
 	if nm.begins_with("skill"):
+		if sp.is_empty() and lone > 0.0:
+			return false     # his second disc is in the enemy, or broken
 		var cost := float(sp.get("cost", SKILL_COST))
 		if energy < cost:
 			return false
 		energy -= cost
+		if sp.is_empty() and Disc3D.two(self):
+			steady = maxf(steady, 0.85)     # a blow hurts him but does not stop the throw
 	spec = sp
 	spec_done = false
 	atk_n += 1
@@ -206,7 +223,7 @@ func attack(nm: String, sp := {}) -> bool:
 	# a second normal attack takes turns with the first
 	if nm == "strike":
 		alt = not alt
-		if alt and anim.has_animation("strike2"):
+		if alt and lone <= 0.0 and anim.has_animation("strike2"):
 			nm = "strike2"
 			s = "strike2"
 	guard = false
@@ -217,7 +234,7 @@ func attack(nm: String, sp := {}) -> bool:
 	ev_slot = ""
 	play(nm)
 	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
-		Sfx.play("bow" if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+		Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -234,6 +251,9 @@ static func gap(a: Fighter3D, b: Fighter3D) -> float:
 		return BODY_BLOW if (a.state == "attack" or b.state == "attack") and a.style != "bow" and b.style != "bow" else BODY
 	if by == null:
 		return stand(a, b)
+	var hk := by.hook()
+	if not hk.is_empty() and not (b if by == a else a).rooted:
+		return float(hk["dist"]) if by.hook_t < float(hk["pull"][0]) else BODY - 0.3
 	var who := b if by == a else a
 	# the raised shield stands further out than the chest
 	return BODY_BLOW + by._more("swing_more") + who._more("front_more") + (0.35 if who.guard else 0.0)
@@ -241,6 +261,60 @@ static func gap(a: Fighter3D, b: Fighter3D) -> float:
 ## The same while nobody swings: this near, a swordsman begins his blow.
 static func stand(a: Fighter3D, b: Fighter3D) -> float:
 	return BODY + 0.9 * maxf(a._more("swing_more") + b._more("front_more"), b._more("swing_more") + a._more("front_more"))
+
+## The pull of a hooked weapon (def "hook"), while he makes it with his heavy blow: the blade
+## goes behind the enemy's neck past any raised guard, and he drags him along (Yahya, Dec 31).
+##   dist: how far the enemy stands when the blade closes; pull: [from, to] seconds of the clip
+##   far: metres the enemy comes; back: [from, to, metres] he himself steps back (the clip
+##   leaves that out); near: from this far he still springs forward to reach him
+## Empty = he is not pulling.
+var hook_t := 0.0                # where in the clip he is
+var hooked: Fighter3D = null     # who hangs on the blade
+var rooted := false              # too big to be dragged (a boss)
+var broke := false               # the last blow tore his raised guard open
+const HOOK_OPEN := 1.0           # seconds he stands open after the pull
+const HOOK_GUARD := 0.5          # the share of the blow that still counts through a guard
+
+func hook() -> Dictionary:
+	if state != "attack" or move_now != "heavy" or not spec.is_empty():
+		return {}
+	return (holder.get_meta("def", {}) as Dictionary).get("hook", {})
+
+func _hook_tick(dt: float) -> void:
+	var h := hook()
+	if h.is_empty():
+		hooked = null
+		hook_t = 0.0
+		return
+	if anim == null or anim.current_animation != slot("heavy"):
+		return
+	var was := hook_t
+	hook_t = anim.current_animation_position
+	var ez := func(at: float, a: float, b: float) -> float: return smoothstep(a, b, at)
+	var fwd := forward()
+	if hook_t < float(h["pull"][0]):
+		# he springs to the right distance while the blade swings round
+		if foe != null and foe.alive() and not hold and hooked == null:
+			var to := foe.holder.position - holder.position
+			to.y = 0
+			if to.length() < float(h["near"]) and to.length() > 0.1:
+				face_to(foe.holder.position, dt, 14.0)
+				var off := to.length() - float(h["dist"])
+				holder.position += to.normalized() * clampf(off, -4.0 * dt, 6.5 * dt)
+	if hooked != null:
+		if not hooked.alive() or hooked.rooted or hooked.fort or hooked.airborne():
+			hooked = null
+		elif not hooked.hold:
+			hooked.holder.position -= fwd * float(h["far"]) * (ez.call(hook_t, h["pull"][0], h["pull"][1]) - ez.call(was, h["pull"][0], h["pull"][1]))
+	if not hold:
+		holder.position -= fwd * float(h["back"][2]) * (ez.call(hook_t, h["back"][0], h["back"][1]) - ez.call(was, h["back"][0], h["back"][1]))
+
+## Is somebody being dragged on his blade right now?
+func dragging() -> bool:
+	if hooked == null:
+		return false
+	var h := hook()
+	return not h.is_empty() and hook_t > float(h["pull"][0]) and hook_t < float(h["pull"][1])
 
 func _more(k: String) -> float:
 	return float((holder.get_meta("def", {}) as Dictionary).get(k, 0.0))
@@ -337,8 +411,26 @@ func airborne() -> bool:
 	var p := 1.0 - busy / jump_all
 	return p >= JUMP_AIR[0] and p <= JUMP_AIR[1]
 
+## Has he steps of his own for going back and aside?
+func side_steps() -> bool:
+	return anim != null and anim.has_animation("walk_back") and anim.has_animation("walk_l") and anim.has_animation("walk_r")
+
+## The walk that fits the way he goes and the way he faces.
+func step_of(dir: Vector3) -> String:
+	if not side_steps():
+		return "walk"
+	var f := forward()
+	var d := f.dot(dir.normalized())
+	# the walk he is in holds on a little, so the feet do not flicker between two
+	if d > (0.4 if cur == "walk" else 0.6):
+		return "walk"
+	if d < (-0.5 if cur == "walk_back" else -0.7):
+		return "walk_back"
+	return "walk_l" if Vector3.UP.cross(f).dot(dir) > 0.0 else "walk_r"
+
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
-func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> void:
+## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
 	if dir.length() < 0.05:
@@ -348,9 +440,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 	if ice:
 		skate = skate.move_toward(dir * speed * k, 3.6 * dt)     # tick() moves him
 	else:
-		holder.position += dir * speed * k * slow * dt
+		holder.position += dir * speed * k * slow * drag * dt
 	if turn:
-		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		var to := look if look != Vector3.ZERO else dir
+		holder.rotation.y = lerp_angle(holder.rotation.y, atan2(to.x, to.z), minf(1.0, dt * 10.0))
 	# behind a real guard pose he shuffles with the shield up; without one he just walks slowly
 	if guard and anim != null and anim.has_animation("guard"):
 		play("guard")
@@ -358,6 +451,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false) -> 
 		# his own run if the Studio has one, otherwise the walk played faster
 		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
+		var st := step_of(dir)
+		if st != "walk":
+			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
+			return
 		# on the ice his feet run in vain
 		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
@@ -378,6 +475,7 @@ func tick(dt: float) -> void:
 		if gaze.want:
 			gaze.at = foe.gaze.face() if foe.gaze != null else foe.chest() + Vector3(0, 0.4, 0)
 	dt *= slow
+	_hook_tick(dt)
 	if ice or skate != Vector3.ZERO:
 		skate = skate.move_toward(Vector3.ZERO, (1.3 if ice else 12.0) * dt)
 		if not airborne() and alive():
@@ -454,7 +552,12 @@ func _land() -> void:
 		if foe.on_dodge.is_valid():
 			foe.on_dodge.call(foe)
 		return
+	var n := hits_n
 	foe.take(float(DMG.get(move_now, 10.0)), self)
+	var h := hook()
+	if not h.is_empty() and hits_n > n and foe.alive() and not foe.rooted and not foe.fort:
+		hooked = foe
+		foe.stun(float(h["pull"][1]) - hook_t + HOOK_OPEN)
 
 ## Poison: it takes life without a blow, he keeps his feet.
 func sap(dmg: float, from: Fighter3D) -> void:
@@ -479,6 +582,11 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	var to := from.holder.position - holder.position
 	to.y = 0
 	var blocked := guard and can_act() and to.normalized().dot(forward()) > 0.3
+	# a hook goes round the shield: the guard is torn open and only softens the blow
+	broke = blocked and not from.hook().is_empty() and not rooted
+	if broke:
+		blocked = false
+		guard = false
 	# his passive may let the blow slip past altogether
 	if not blocked and pas.has("dodge") and randf() * 100.0 < float(pas["dodge"]):
 		if on_dodge.is_valid():
@@ -486,6 +594,8 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		return
 	from.last_crit = false
 	dmg *= from._pas_give(self, blocked)
+	if broke:
+		dmg *= HOOK_GUARD
 	if blocked:
 		dmg *= GUARD_KEEP
 	dmg *= _pas_take()
@@ -496,6 +606,7 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
 	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
 	if not blocked:
+		opened += 1
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
 		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
 		var fp: Dictionary = from.pas

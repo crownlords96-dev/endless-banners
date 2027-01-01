@@ -52,6 +52,18 @@ def solid_inside(keyed, im):
 	return Image.fromarray(a, "RGBA")
 
 
+def key_sticker(im, near=5):
+	"""The magenta goes only where it is real: a violet gem or a pink heart on a sticker keeps its colour."""
+	a = np.array(key_magenta(im))
+	c = np.asarray(im.convert("RGB")).astype(np.float32)
+	strong = np.minimum(c[..., 0], c[..., 2]) - c[..., 1] > 170
+	strong = ndimage.binary_opening(strong, iterations=2)
+	far = ~ndimage.binary_dilation(strong, iterations=near)
+	a[far, :3] = c[far].astype(np.uint8)
+	a[far, 3] = 255
+	return Image.fromarray(a, "RGBA")
+
+
 def icon_ground(side):
 	"""The dark blue and red ground of the other icons, for icons that come without one."""
 	y, x = np.mgrid[0:side, 0:side] / side - 0.5
@@ -196,7 +208,7 @@ def main(src, who, civ):
 			c.putalpha(disc.resize((128, 128), Image.LANCZOS))
 			save(c, "art/commanders", "skill_%s_0.png" % who if n == 0 else "pas_%s_%d.png" % (who, n - 1), optimize=True)
 	if im := pic("stickers_sheet", "emoji_%s_sheet" % short):
-		p = key_magenta(im)
+		p = key_sticker(im)
 		W, H = im.size
 		a = np.asarray(p)[..., 3] > 120
 		# the row split sits in the emptiest line near the middle
@@ -204,7 +216,16 @@ def main(src, who, civ):
 		cut = mid[len(mid) // 2]
 		for n, name in enumerate(NAMES):
 			c, r = n % 3, n // 3
-			cell = p.crop((c * W // 3, r * cut, (c + 1) * W // 3, cut if r == 0 else H))
+			y0, y1 = (0, cut) if r == 0 else (cut, H)
+			# a waving hand may reach over the third: cut each row in its emptiest columns
+			xs = [0]
+			for k in (1, 2):
+				lo, hi = int(W * (k / 3 - 0.05)), int(W * (k / 3 + 0.05))
+				full = a[y0:y1, lo:hi].sum(0)
+				free = np.where(full == full.min())[0]
+				xs.append(lo + int(free[np.abs(free + lo - W * k / 3).argmin()]))
+			xs.append(W)
+			cell = p.crop((xs[c], y0, xs[c + 1], y1))
 			save(sticker(cell, name), "art/b3d/emoji/%s/%s.png" % (short, name), optimize=True)
 
 

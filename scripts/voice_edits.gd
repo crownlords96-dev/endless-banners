@@ -145,6 +145,312 @@ const V := {
 			}
 		}
 	},
+	"foe_bali_bey": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The border begins where I stand."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You heard hooves? That was an hour ago."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two sabres. Count your steps."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Crescent, cut!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, wolf!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn with the wind!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Teeth and steel!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Circle them!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Down from the hills!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "The river is ours!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Run, my wolves!"
+			}
+		}
+	},
+	"foe_digenes": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "My father was an emir, my mother a Roman. You are only lost."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "This border has one guard. It is enough."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I fought a lion before breakfast."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "One for my father!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "One for my mother!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both together!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Run, little sparks!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The river turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Even death must knock!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Two bloods, one blade!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Roar, both of you!"
+			}
+		}
+	},
+	"foe_hwang_jin": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I saw this war three years ago."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You will not cross this wall."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two blades. No step back."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "River, rise!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, tiger!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both edges, turn!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold the line!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Close the gate!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "From the top of the wall!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For Jinju!"
+			},
+			"ult": {
+				"f": "",
+				"t": "White tiger, jump!"
+			}
+		}
+	},
+	"foe_zir_salim": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Give me back my brother, and I will give you peace."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I was a poet. You made me this."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Forty years. I am not tired."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Rise, sand!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up from the dune!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both blades, one grief!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Sting!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The desert turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split the red moon!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For Kulayb!"
+			},
+			"ult": {
+				"f": "",
+				"t": "He wrote it in blood: no peace!"
+			}
+		}
+	},
+	"foe_musashi": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am late. You are already angry. Good."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Sixty men stood where you stand."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two swords. One mind."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Flow like water!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn, both blades!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Four rings!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No beginning, no end!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Cut the sky!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "The void answers!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Two heavens, one path!"
+			}
+		}
+	},
+	"foe_harald": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You laughed too. So did she."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Kneel now. It is warmer than the sea."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "My hair grows. So does my kingdom."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Break the shield wall!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, from the cold!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Clear the deck!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold this!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The sea turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "By my oath!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the North!"
+			},
+			"ult": {
+				"f": "",
+				"t": "No one leaves this fjord!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,

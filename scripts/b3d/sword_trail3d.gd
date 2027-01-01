@@ -38,10 +38,14 @@ static func setup(f: Fighter3D) -> bool:
 	var ax := Vector3.RIGHT if box.size.x >= box.size.y and box.size.x >= box.size.z else (Vector3.UP if box.size.y >= box.size.z else Vector3.BACK)
 	var hand := pivot.transform.affine_inverse() * Vector3.ZERO
 	var to_tip := -ax if hand.dot(ax) > 0.0 else ax
+	if bool(td.get("flip", false)):
+		to_tip = -to_tip     # a pole held past its middle, nearer the blade
 	var col := sword_color(pivot)
 	var ca: Array = td.get("color", [])
 	if ca.size() == 3:
 		col = Color(float(ca[0]), float(ca[1]), float(ca[2]))
+	if Wfx3D.of(f) != "":   # the player's weapon effect paints it
+		col = Wfx3D.pal(Wfx3D.of(f))[0]
 	var fx: Node3D = load(path).instantiate()
 	fx.set("autoplay", false)
 	pivot.add_child(fx)
@@ -55,23 +59,33 @@ static func setup(f: Fighter3D) -> bool:
 	if obje == null or tip == null or list.is_empty():
 		fx.queue_free()
 		return false
-	# the ribbon starts a little above the hilt and ends at the point
-	obje.position = to_tip * half * -0.35
+	# the ribbon starts a little above the hilt and ends at the point ("from": -1 = the butt,
+	# 1 = the point; a pole has its blade only at the end)
+	obje.position = to_tip * half * float(td.get("from", -0.35))
 	tip.position = to_tip * half - obje.position
 	for t in list:
-		for m in t.get("_mats"):
-			m.set_shader_parameter("intensity", 0.8)
-			m.set_shader_parameter("color", col.darkened(0.3))
-			m.set_shader_parameter("mid_color", col)
-			m.set_shader_parameter("tip_color", col.lerp(Color.WHITE, 0.3))
+		paint(t, col)
 	f.holder.set_meta("trails", list)
 	f.holder.set_meta("trail_color", col)
 	print("B3D trail ", f.id, " ", fx_name, " color=", col.to_html(false))
 	return true
 
+## The ribbon in one colour: deeper at its root, paler at the point.
+static func paint(t: Node, col: Color) -> void:
+	for m in t.get("_mats"):
+		m.set_shader_parameter("intensity", 0.8)
+		m.set_shader_parameter("color", col.darkened(0.3))
+		m.set_shader_parameter("mid_color", col)
+		m.set_shader_parameter("tip_color", col.lerp(Color.WHITE, 0.3))
+
 ## A commander with several effect colours (def "fx_colors" {"main", "dark", "third"}):
 ## Bits3D paints his hits, sparks and wind with all of them, everything else with "main".
 static func _palette(f: Fighter3D) -> void:
+	if Wfx3D.of(f) != "":
+		var own := Wfx3D.pal(Wfx3D.of(f))
+		f.holder.set_meta("trail_color", own[0])
+		f.holder.set_meta("fx_pal", own)
+		return
 	var c = (f.holder.get_meta("def", {}) as Dictionary).get("fx_colors")
 	if not c is Dictionary:
 		return
@@ -129,6 +143,7 @@ static func sword_color(pivot: Node3D) -> Color:
 
 ## Each frame: the ribbon is on from early in a blow until just past its hit moment.
 static func tick(f: Fighter3D) -> void:
+	Wfx3D.tick(f)
 	if not f.holder.has_meta("trails"):
 		return
 	var on := false

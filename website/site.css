@@ -101,16 +101,14 @@ main.wide { max-width: 1120px; }
 .sec > p.lead { max-width: 640px; margin: 0 auto 22px; }
 .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .feat { background: linear-gradient(180deg, var(--wood2), var(--wood)); border: 2px solid var(--edge); border-radius: 18px; overflow: hidden; }
-.feat img { display: block; width: 100%; aspect-ratio: 20/9; object-fit: cover; border-bottom: 2px solid var(--edge); }
+.feat img { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-bottom: 2px solid var(--edge); }
 .feat div { padding: 14px 18px 18px; }
 .feat h3 { margin: 0 0 4px; font: 700 19px/1.3 "Cinzel", Georgia, serif; color: var(--gold); }
 .feat p { margin: 0; color: var(--cream); font-size: 16px; }
-.civs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.civs span { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--edge); background: #21160e; font-weight: 700; }
 .shots { display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 640px) { .shots { grid-template-columns: 1fr; } }
 .shots a { display: block; border: 2px solid var(--edge); border-radius: 14px; overflow: hidden; }
-.shots img { display: block; width: 100%; height: auto; transition: transform .25s; }
+.shots img { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; transition: transform .25s; }
 .shots a:hover img { transform: scale(1.03); }
 .band { text-align: center; padding: 30px 20px; border-radius: 20px; border: 2px solid var(--edge); background: linear-gradient(180deg, #3a2616, #21160e); }
 .band .stores { justify-content: center; margin-top: 14px; }
@@ -141,7 +139,7 @@ button.lang { display: inline-flex; align-items: center; justify-content: center
 
 /* ---- Web shop ---- */
 .shop-top { position: relative; border: 2px solid var(--edge); border-radius: 20px; overflow: hidden; margin: 6px 0 18px;
-  background: #000 url("img/lobby.jpg") center 35%/cover no-repeat; min-height: 210px; display: flex; flex-direction: column; justify-content: space-between; }
+  background: #000 url("img/hero_wide.jpg") center 22%/cover no-repeat; min-height: 210px; display: flex; flex-direction: column; justify-content: space-between; }
 .shop-top::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(23,16,11,.85), rgba(23,16,11,.2) 70%); }
 .shop-top > * { position: relative; }
 .shop-game { display: flex; align-items: center; gap: 14px; padding: 20px; }
@@ -171,6 +169,15 @@ html[dir="rtl"] .ribbon { border-radius: 10px 0 0 10px; }
 .pack .body { padding: 12px 14px 14px; text-align: center; flex: 1; display: flex; flex-direction: column; }
 .pack h3 { margin: 0; font: 700 18px/1.3 "Cinzel", Georgia, serif; color: var(--gold); }
 .pack .sub { margin: 4px 0 12px; color: var(--dim); font-size: 15px; flex: 1; }
+.pack .in, .sheet .in { margin: 0 0 8px; font-size: 14px; color: var(--cream); text-align: center; }
+.pack .buy s { opacity: .65; font-size: .8em; }
+.tab-note { position: relative; min-height: 190px; display: flex; align-items: center; margin: 0 0 18px; padding: 18px 24px; border: 2px solid var(--gold); border-radius: 18px; background: #2a1a10 right 60%/cover no-repeat; overflow: hidden; }
+.tab-note[hidden] { display: none; }
+.tab-note::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #120b08d9, #120b0800 60%); }
+.tab-note p { position: relative; margin: 0; max-width: 46%; font-weight: 700; font-size: 19px; color: #fff2c8; text-shadow: 0 2px 6px #000; }
+html[dir="rtl"] .tab-note { justify-content: flex-end; }
+.pack .art.full img, .sheet .art.full img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; filter: none; }
+@media (max-width: 640px) { .tab-note { min-height: 130px; padding: 12px 14px; } .tab-note p { font-size: 14px; max-width: 50%; } }
 .pack .buy, .sheet .buy { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; }
 .buy svg { width: 22px; height: 22px; }
 .sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
@@ -205,3 +212,81 @@ textarea { min-height: 130px; resize: vertical; }
 .msg { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #2a1b10; white-space: pre-wrap; word-break: break-word; }
 .msg.team { background: #3a2a10; border-inline-start: 3px solid var(--gold); }
 .msg small { display: block; color: var(--dim); font-size: 12px; margin-bottom: 2px; }
+
+.pack .in.first { color: #ffd24a; font-weight: 700; }
+
+/* ---- Design pass (Jan 1 2027): phone menu, moving hero, civilization cards, offer of the day ---- */
+button.burger { display: none; background: #21160e; border: 1px solid var(--edge); color: var(--gold); border-radius: 12px; width: 46px; height: 42px; align-items: center; justify-content: center; cursor: pointer; }
+@media (max-width: 640px) {
+  header.top.folds { flex-direction: row; align-items: center; position: relative; padding: 12px 16px; z-index: 40; }
+  header.top.folds button.burger { display: inline-flex; }
+  header.top.folds nav.links { display: none; }
+  header.top.folds.open nav.links { display: flex; flex-direction: column; align-items: stretch; gap: 4px; position: absolute; top: 100%; inset-inline: 16px; padding: 12px;
+    background: #241810; border: 2px solid var(--edge); border-radius: 16px; box-shadow: 0 18px 44px rgba(0,0,0,.6); }
+  header.top.folds.open nav.links a { padding: 11px 14px; border-radius: 10px; font-size: 18px; }
+  header.top.folds.open nav.links a.cta { text-align: center; margin-top: 4px; }
+  header.top.folds.open nav.links button.lang { align-self: center; margin-top: 6px; padding: 9px 22px; }
+}
+.hero.big { position: relative; }
+.hero.big .pic { position: relative; overflow: hidden; aspect-ratio: 16/8; }
+.hero.big .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transform-origin: 70% 40%; animation: breathe 24s ease-in-out infinite alternate; }
+@keyframes breathe { from { transform: scale(1); } to { transform: scale(1.07); } }
+.embers, .embers::after { position: absolute; inset: -10% 0; pointer-events: none;
+  background-image: radial-gradient(circle, #ffd98acc 0 1.6px, transparent 2.6px), radial-gradient(circle, #ffb45a99 0 1.2px, transparent 2.2px), radial-gradient(circle, #fff1c488 0 1px, transparent 2px);
+  background-size: 310px 290px, 230px 350px, 170px 230px; background-position: 20px 40px, 130px 200px, 90px 110px; }
+.embers { animation: rise 22s linear infinite; }
+.embers::after { content: ""; opacity: .6; background-size: 410px 390px, 290px 270px, 370px 310px; animation: rise2 31s linear infinite; }
+@keyframes rise { to { background-position: 330px -540px, 360px -500px, 260px -580px; } }
+@keyframes rise2 { to { background-position: 430px -740px, 420px -340px, 460px -510px; } }
+@media (min-width: 641px) {
+  .hero.big .in { position: absolute; top: 0; bottom: 0; left: 0; width: 52%; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    background: linear-gradient(90deg, rgba(23,16,11,.86), rgba(23,16,11,.66) 62%, transparent); padding: 24px 70px 24px 36px; }
+}
+@media (max-width: 640px) { .hero.big .pic { aspect-ratio: 1/1; border-bottom: 2px solid var(--edge); } .hero.big .pic img { object-position: 50% 50%; transform-origin: 50% 35%; } }
+.civs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.civ { position: relative; padding: 0; border: 2px solid var(--edge); border-radius: 16px; overflow: hidden; background: var(--wood); cursor: pointer; color: #fff; }
+.civ img { display: block; width: 100%; height: auto; aspect-ratio: 3/4.6; object-fit: cover; transition: transform .3s; }
+.civ b { position: absolute; inset: auto 0 0; padding: 34px 6px 10px; font: 700 20px/1.2 "Cinzel", Georgia, serif; color: var(--gold); background: linear-gradient(transparent, #120b08e6 62%); text-shadow: 0 2px 4px #000; }
+.civ:hover, .civ:focus-visible { border-color: var(--gold); }
+.civ:hover img { transform: scale(1.05); }
+dialog.civ-win { width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--cream); background: linear-gradient(180deg, var(--wood2), var(--night)); border: 2px solid var(--gold); border-radius: 20px; box-shadow: 0 30px 80px #000; }
+dialog.civ-win::backdrop { background: rgba(10, 6, 3, .78); }
+.civ-win .x { position: sticky; top: 10px; z-index: 3; display: block; margin: 10px 10px -54px; margin-inline-start: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--edge); background: #120b08d9; color: #fff; font: 700 26px/1 sans-serif; cursor: pointer; }
+.civ-win .land { position: relative; margin-bottom: 16px; }
+.civ-win .land img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: cover; }
+.civ-win .land > div { position: absolute; inset: auto 0 0; padding: 60px 22px 14px; background: linear-gradient(transparent, #1d120af2 75%); }
+.civ-win .land h2 { margin: 0; font-size: 30px; }
+.civ-win .land p { margin: 0; }
+.cmds { padding: 0 18px 20px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.cmd { display: flex; gap: 14px; border: 1px solid #5a4630; border-radius: 16px; overflow: hidden; background: #1d130c; }
+.cmd img { width: 128px; height: auto; min-height: 228px; flex: none; object-fit: cover; object-position: 50% 20%; }
+.cmd > div { padding: 12px 0 12px; padding-inline-end: 14px; }
+.cmd h3 { margin: 0; font: 700 19px/1.25 "Cinzel", Georgia, serif; color: var(--gold); }
+.cmd p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; }
+.cmd p.t { margin: 0; color: var(--dim); font-weight: 700; }
+.cmd dl { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; margin: 6px 0 0; font-size: 15px; }
+.cmd dt { color: var(--dim); } .cmd dd { margin: 0; font-weight: 700; }
+.cmds .none { margin: 6px 4px; }
+@media (max-width: 900px) { .civs { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 640px) {
+  .civs, .grid.slide, .home .shots { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -20px; padding: 2px 20px 10px; scrollbar-width: none; }
+  .civs::-webkit-scrollbar, .grid.slide::-webkit-scrollbar, .home .shots::-webkit-scrollbar { display: none; }
+  .civ { flex: 0 0 42%; scroll-snap-align: center; } .grid.slide .feat, .home .shots a { flex: 0 0 82%; scroll-snap-align: center; }
+  .civ b { font-size: 17px; }
+  .cmds { grid-template-columns: 1fr; padding: 0 12px 16px; } .cmd img { width: 108px; }
+}
+.home .upd { margin-inline: auto; }
+.deal { display: flex; align-items: center; gap: 18px; padding: 16px 24px; margin: 0 0 20px; border-radius: 18px; border: 2px solid var(--gold); background: radial-gradient(circle at 15% 50%, #a32a22, #4a1712 55%, #2a1410); }
+.deal img { width: 132px; height: 110px; object-fit: contain; flex: none; filter: drop-shadow(0 8px 12px #000a); }
+.deal > div { flex: 1; }
+.deal small { color: #ffd9a0; font-weight: 700; } .deal h2 { margin: 0; font-size: 22px; color: #fff; } .deal p { margin: 2px 0; }
+.deal .off { display: inline-block; padding: 0 10px; border-radius: 999px; background: var(--gold); color: #3a1a00; font-weight: 700; font-size: 14px; }
+.deal .btn { width: auto; margin: 0; display: flex; align-items: center; gap: 10px; padding: 12px 24px; }
+.deal .btn svg { width: 20px; height: 20px; } .deal .btn s { opacity: .65; font-size: .8em; }
+.clock { display: inline-block; } .clock b { font-variant-numeric: tabular-nums; color: #ffe08a; }
+.tab-note .clock { display: block; }
+#featured { margin-top: 24px; }
+html[dir="rtl"] .civ b, html[dir="rtl"] .cmd h3, html[dir="rtl"] .deal h2 { font-family: "Noto Kufi Arabic", Tahoma, sans-serif; }
+@media (max-width: 640px) { .deal { flex-wrap: wrap; padding: 14px; gap: 10px 14px; } .deal img { width: 92px; height: 80px; } .deal h2 { font-size: 18px; } .deal .btn { width: 100%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .hero.big .pic img, .embers, .embers::after { animation: none; } }
+@media (max-width: 640px) { .shop-top  { background-image: url("img/civ/city_arabia.jpg"); background-position: center; } }
