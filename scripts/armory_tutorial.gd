@@ -26,7 +26,7 @@ func _skip() -> void:
 	_end()
 
 func _in_armory(panel: String) -> bool:
-	return panel == "armory" or panel == "arm_detail"
+	return panel == "weapons"
 
 func _go(s: int) -> void:
 	step = s
@@ -42,7 +42,7 @@ func _go(s: int) -> void:
 			started = true
 		1:
 			sig0 = Data.sig_id()
-			_say("This is the weapon you carry, marked with a green dot. Its POWER adds to your hero.", true, "stage")
+			_say("This is the weapon you carry, marked with a green tick. Its POWER adds to your hero.", true, "stage")
 		2:
 			mast0 = Data.mastery(sig0)
 			if mast0 >= Data.MASTERY_MAX:
@@ -54,7 +54,7 @@ func _go(s: int) -> void:
 				Data.S["gold"] = c
 				Data.save_game()
 				main.call("render_hud")
-				main.call("v_armory")
+				_page().refresh()
 				gift = " The first lesson is on me!"
 			_say("Tap TRAIN to raise its mastery. Every level adds 12%% power.%s" % gift, false, "train")
 		3:
@@ -85,38 +85,42 @@ func _on_tap(ev: InputEvent) -> void:
 func _check(panel: String) -> void:
 	match step:
 		0:
-			if panel == "armory":
+			if panel == "weapons":
+				_page().show_tab("collection")
 				_go(1)
 		1, 2, 3:
 			if not _in_armory(panel):
 				_go(0)
 			elif step == 2 and Data.mastery(sig0) > mast0:
 				_go(3)
-			elif step == 3 and String(main.get("draft_sword")) != sig0:
+			elif step == 3 and String(_page().pick.get("collection", sig0)) != sig0:
 				_go(4)
 		4:
 			if not _in_armory(panel):
 				_go(5)
 
+func _page() -> Node:
+	return main.get("cmdr_screen")
+
 func _find(key: String) -> Control:
-	var wb = main.get("win_box")
+	if key == "tab":
+		return _find_button(main, func(b: Button): return b.text == "Armory" and b.icon != null)
+	var pg := _page()
+	if not is_instance_valid(pg) or not pg.has_method("show_tab"):
+		return null
+	if key in ["stage", "train", "list", "other"] and String(pg.tab) != "collection":
+		pg.show_tab("collection")
 	match key:
-		"tab":
-			return _find_button(main, func(b: Button): return b.text == "Armory" and b.icon != null)
 		"stage":
-			var st = main.get("arm_stage")
-			return st as Control if st is Control and is_instance_valid(st) and (st as Control).is_visible_in_tree() else null
+			return pg.old_pic
 		"train":
-			return _find_button(wb, func(b: Button): return b.text.begins_with("TRAIN") and not b.disabled)
+			return pg.right.find_child("Act", false, false)
 		"list":
-			var t = (main.get("arm_tiles") as Dictionary).get(sig0)
-			return t as Control if t is Control and is_instance_valid(t) else null
+			return pg.rows.find_child("Row_" + sig0, false, false)
 		"other":
-			var tiles: Dictionary = main.get("arm_tiles")
-			for id in tiles:
-				if String(id) != sig0 and is_instance_valid(tiles[id]):
-					return tiles[id] as Control
-			return null
+			for c: Node in pg.rows.get_children():
+				if String(c.name) != "Row_" + sig0:
+					return c as Control
 		"back":
-			return _find_button(wb, func(b: Button): return b.text == "BACK")
+			return pg.gl.find_child("Back", false, false)
 	return null

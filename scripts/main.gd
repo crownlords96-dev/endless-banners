@@ -5929,11 +5929,11 @@ func _hero_sword() -> void:
 	var kind: String = Data.ARM_KIND[cls]
 	if w.is_empty():
 		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
-		add(btn("Open the Armory", v_armory, "grn"))
+		add(btn("Open the Armory", v_weapons, "grn"))
 		return
 	add(head("Signature weapon", 14))
 	add(_sword_card(w, int(Data.S["lvl"])))
-	add(btn("Open the Armory", v_armory, "alt"))
+	add(btn("Open the Armory", v_weapons, "alt"))
 
 func _pick_sword_create(id: String) -> void:
 	draft_sword = id
@@ -8709,7 +8709,7 @@ func _v_map_layered() -> void:
 	ms.setup(MapCfg.active(), int(Data.S["stage"]), String(Data.S["cls"]))
 	ms.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	ms.menu_items = [["Lobby", "", close_win], ["Hero", "", v_hero], ["Smith", "", _open_smith],
-		["Shop", "", _open_shop], ["Armory", "", v_armory], ["Skills", "", v_skills], ["Daily", "", v_quests]]
+		["Shop", "", _open_shop], ["Armory", "", v_weapons], ["Skills", "", v_skills], ["Daily", "", v_quests]]
 	ms.currencies = [[Store.GOLD_ICON, _short(int(Data.S["gold"]))], [Store.GEM_ICON, _short(Store.gems())]]
 	ms.picked.connect(_map_pick)
 	ms.closed.connect(close_win)
@@ -8742,9 +8742,35 @@ func v_commanders() -> void:
 			_open_shop())
 	cs.weapons.connect(func():
 		_cmdr_off()
-		v_armory())
+		v_weapons())
 	overlay.add_child(cs)
 	cmdr_screen = cs
+
+## The Weapons page (scripts/weapons_page.gd): looks, effects and the old collection.
+func v_weapons() -> void:
+	if Data.S == null:
+		return
+	panel = "weapons"
+	begin_win(false)
+	win.visible = false
+	var ws = load("res://scripts/weapons_page.gd").new()
+	ws.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	ws.power_of = func(w: Dictionary) -> int: return _sword_power(w, int(Data.S["lvl"]))
+	ws.closed.connect(func():
+		close_win()
+		render_lobby())
+	for way: Array in [[ws.smith, _open_smith], [ws.store, _open_treasury], [ws.season, v_pass]]:
+		(way[0] as Signal).connect(func():
+			_cmdr_off()
+			(way[1] as Callable).call())
+	ws.shop.connect(func(kind: String):
+		_cmdr_off()
+		if kind == "gems":
+			_open_gems()
+		else:
+			_open_shop())
+	overlay.add_child(ws)
+	cmdr_screen = ws
 
 func _cmdr_off() -> void:
 	if is_instance_valid(cmdr_screen):
@@ -13267,7 +13293,7 @@ func _armory_shots() -> void:
 		get_tree().quit(1)
 		return
 	await _shot("armory_0", true)
-	v_armory()
+	v_weapons()
 	await get_tree().create_timer(1.6).timeout
 	await _shot("armory_1", true)
 	st.call("_on_tap", _tap_ev())
@@ -13279,12 +13305,13 @@ func _armory_shots() -> void:
 		tb.pressed.emit()
 	await get_tree().create_timer(1.6).timeout
 	await _shot("armory_3", true)
-	var ob: Button = st.call("_find", "other")
+	var ob: Control = st.call("_find", "other")
 	if ob != null:
-		ob.pressed.emit()
+		cmdr_screen.pick["collection"] = String(ob.name).trim_prefix("Row_")
+		cmdr_screen._again()
 	await get_tree().create_timer(1.4).timeout
 	await _shot("armory_4", true)
-	close_win()
+	cmdr_screen.closed.emit()
 	await get_tree().create_timer(0.5).timeout
 	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
 	get_tree().quit()

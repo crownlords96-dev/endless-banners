@@ -151,7 +151,7 @@ static func has(id: String) -> bool:
 static func mine() -> String:
 	if dev != "":
 		return dev
-	return Treasury.skin_of(String(Data.S["cls"])) if Data.S != null and Data.S.has("cls") else ""
+	return Treasury.skin_of("leader") if Data.S != null and Data.S.has("cls") else ""
 
 static func colors(id: String) -> Dictionary:
 	if LOOKS.has(id):
