@@ -43,7 +43,7 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
-var ult_key := ""          # of a commander with two ultimates: the one that comes next (battle3d._ult_pick)
+var ult_key := ""          # the ultimate that comes next, "" if he has none (battle3d._ult_pick)
 var ult_past: Array = []
 var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
@@ -678,8 +678,12 @@ func _pas_take() -> float:
 		k *= 1.0 - float(pas["dr"]) / 100.0
 	return k
 
-## Where an arrow leaves him: chest height, a little in front.
+## Where an arrow leaves him: chest height, a little in front. A body whose bow is held
+## elsewhere says so: "muzzle": [to his left, up, ahead] in metres.
 func muzzle() -> Vector3:
+	var at = holder.get_meta("def", {}).get("muzzle")
+	if at is Array:
+		return holder.global_position + holder.global_basis.orthonormalized() * Char3D._v3(at)
 	var h := float(holder.get_meta("def", {}).get("height", 2.2))
 	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
 

@@ -21625,5 +21625,15 @@ const T := {
 				}
 			}
 		}
+	},
+	"foe_cao_cao": {
+		"_game": {
+			"civ": "china",
+			"cls": "armored",
+			"n": "Cao Cao",
+			"role": "hero",
+			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
+			"t": "Old Warhorse of the North"
+		}
 	}
 }
