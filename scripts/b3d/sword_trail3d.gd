@@ -38,6 +38,8 @@ static func setup(f: Fighter3D) -> bool:
 	var ax := Vector3.RIGHT if box.size.x >= box.size.y and box.size.x >= box.size.z else (Vector3.UP if box.size.y >= box.size.z else Vector3.BACK)
 	var hand := pivot.transform.affine_inverse() * Vector3.ZERO
 	var to_tip := -ax if hand.dot(ax) > 0.0 else ax
+	if bool(td.get("flip", false)):
+		to_tip = -to_tip     # a pole held past its middle, nearer the blade
 	var col := sword_color(pivot)
 	var ca: Array = td.get("color", [])
 	if ca.size() == 3:
@@ -57,8 +59,9 @@ static func setup(f: Fighter3D) -> bool:
 	if obje == null or tip == null or list.is_empty():
 		fx.queue_free()
 		return false
-	# the ribbon starts a little above the hilt and ends at the point
-	obje.position = to_tip * half * -0.35
+	# the ribbon starts a little above the hilt and ends at the point ("from": -1 = the butt,
+	# 1 = the point; a pole has its blade only at the end)
+	obje.position = to_tip * half * float(td.get("from", -0.35))
 	tip.position = to_tip * half - obje.position
 	for t in list:
 		paint(t, col)
