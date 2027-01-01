@@ -51,6 +51,9 @@ void fragment() {
 }"
 
 func refresh() -> void:
+	for c in list_box.get_children():      # at once, so the new cards can count themselves
+		list_box.remove_child(c)
+		c.queue_free()
 	super.refresh()
 	var all := ids()
 	_say_in(head_l, "WEAPONS (%d/%d)" % [all.filter(func(i: String) -> bool: return Cmdrs.owned(i)).size(), all.size()])
@@ -96,36 +99,32 @@ static func has_fx(k: String) -> bool:
 	return k == "" or Treasury.owns("wfx_" + k)
 
 # ---------------- left list ----------------
+## One weapon of the list, without a frame (Yahya, Jan 1): over a soft light, a strong golden
+## one for the weapon shown now, a cold one and a padlock for a commander not won yet.
 func _card(id: String) -> Control:
 	var owned := Cmdrs.owned(id)
+	var on := id == sel
 	var card := Control.new()
 	card.custom_minimum_size = Vector2(97, 106)
-	var f := 78.0
-	var at := Vector2(10, 5)
-	var hole := Rect2(at + Vector2(f, f) * 0.135, Vector2(f, f) * 0.73)
-	var back := _glow_pic(Color("#a8702a") if owned else Color("#4a4a50"), 1.0)
-	var dark := ColorRect.new()
-	dark.color = Color("#2a1a0e") if owned else Color("#1b1b1d")
-	for c: Control in [dark, back]:
-		c.position = hole.position
-		c.size = hole.size
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(c)
+	var h := _glow_pic(Color("#ffb648") if on else (Color("#a8702a") if owned else Color("#5f6d80")), 0.95 if on else 0.7)
+	h.position = Vector2(-4, -4) if on else Vector2(4, 4)
+	h.size = Vector2(105, 100) if on else Vector2(89, 84)
+	card.add_child(h)
 	var w := _pic_of(id, Treasury.look_of(id))
-	w.position = hole.position + hole.size * 0.04
-	w.size = hole.size * 0.92
+	w.position = Vector2(8, 4)
+	w.size = Vector2(81, 81)
 	if not owned:
-		w.modulate = LOCKED
+		w.modulate = Color(0.5, 0.52, 0.58)
 	card.add_child(w)
-	if id == sel:
-		_img(card, "pg_card_on.png", Rect2(at.x - 10.6, at.y - 3.4, 99.4, 88.7))
-	else:
-		_img(card, "pg_card.png" if owned else "pg_card_lock.png", Rect2(at, Vector2(f, f)))
 	if not owned:
-		_img(card, "pg_lock.png", Rect2(at.x + f * 0.5 - 13, at.y + 20, 26, 37))
+		_img(card, "pg_lock.png", Rect2(67, 50, 23, 34))
 	elif id == Cmdrs.main_id():
-		_img(card, "pg_check.png", Rect2(at.x + f - 25, at.y + 1, 26, 23))
-	_put(card, cmdr_name(id).to_upper(), Rect2(1, 86, 95, 17), 12, INK if owned else DIM)
+		_img(card, "pg_check.png", Rect2(66, 58, 26, 23))
+	_put(card, cmdr_name(id).to_upper(), Rect2(1, 86, 95, 17), 12, Color("#ffe29a") if on else (INK if owned else Color("#a9a5a2")))
+	if list_box.get_child_count() >= 2:
+		var lt := _line(97)
+		lt.position = Vector2(0, -3)
+		card.add_child(lt)
 	_tap(card, func():
 		sel = id
 		pick.clear()
@@ -158,6 +157,18 @@ func _glow_pic(c: Color, a: float) -> TextureRect:
 	g.height = 128
 	var t := _pic(g, Vector2.ZERO)
 	t.stretch_mode = TextureRect.STRETCH_SCALE
+	return t
+
+## A thin golden line, fading at both ends.
+func _line(w: float) -> TextureRect:
+	var gold := Color(0.77, 0.54, 0.24)
+	var g := GradientTexture2D.new()
+	g.gradient = _ramp([0.0, 0.3, 0.7, 1.0], [Color(gold, 0), Color(gold, 0.9), Color(gold, 0.9), Color(gold, 0)])
+	g.width = 128
+	g.height = 1
+	var t := _pic(g, Vector2.ZERO)
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.size = Vector2(w, 1.2)
 	return t
 
 # ---------------- centre ----------------
@@ -327,17 +338,12 @@ func _row(key: String, pic: Control, light: Color, nm: String, under: String, on
 		_img(r, "pg_check.png", Rect2(VIEW - 32, 25, 28, 25))
 	elif locked:
 		_img(r, "pg_lock.png", Rect2(VIEW - 29, 21, 22, 33))
-	var line := GradientTexture2D.new()
-	line.gradient = _ramp([0.0, 0.3, 0.7, 1.0], [Color(0.77, 0.54, 0.24, 0), Color(0.77, 0.54, 0.24, 0.9), Color(0.77, 0.54, 0.24, 0.9), Color(0.77, 0.54, 0.24, 0)])
-	line.width = 128
-	line.height = 1
-	var lt := _pic(line, Vector2.ZERO)
-	lt.stretch_mode = TextureRect.STRETCH_SCALE
-	lt.position = Vector2(8, ROW - 1.2)
-	lt.size = Vector2(VIEW - 16, 1.2)
+	var lt := _line(VIEW - 16)
+	lt.position = Vector2(8, 0)
 	if rows.get_child_count() > 0:
-		lt.position.y = 0
 		r.add_child(lt)
+	else:
+		lt.free()
 	_tap(r, func():
 		Sfx.play("click")
 		pick[tab] = key
