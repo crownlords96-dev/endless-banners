@@ -152,6 +152,8 @@ const ULTS := {
 	# "muster": something huge comes together beside him and goes at the opponent ("make" in kit3d, "mult", "down")
 	"philip_ii": {"n": "Lion of Chaeronea", "sign": "muster", "make": "ram", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"arslan": {"n": "Arrow of Manzikert", "sign": "muster", "make": "bow", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	"osman": {"n": "Shield of the Founder", "sign": "muster", "make": "moons", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	"pelias": {"n": "Wall of Lions", "sign": "muster", "make": "wall", "voice": "ult",

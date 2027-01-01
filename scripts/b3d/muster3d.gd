@@ -8,11 +8,13 @@ extends Ult3D
 ##   "moons"  Osman's shield of crescents, as tall as a house; it turns flat, spins and is thrown
 ##   "wall"   Pelias' line of armour with nobody in it: three shields, three helmets, five spears
 ##   "gates"  Wenwu's shield as a gate of two leaves round the opponent, and it slams shut on him
+##   "bow"    Arslan's bow, the sign of the Seljuks: it is drawn and looses one arrow like a mast
 
 const CATCH := 2.7
 const AIM := 0.34        # whole, it draws back...
 const GO := 0.24         # ...and it is there
 const STOP := 0.34       # it stands in the blow before it falls apart
+const CANT := 0.95       # how far the bow leans over
 const GOLD := Color(1.0, 0.76, 0.3)
 const FIRE := Color(1.0, 0.36, 0.08)
 # a cooler, quieter day, so that gold stands out on the sand
@@ -99,7 +101,8 @@ var reach := 2.4              # from its middle to its front
 var rolled := 0.0
 var size := 1.0
 var dark := 0.0
-var mode := "run"           # "run", "spin" or "gates"
+var mode := "run"           # "run", "spin", "gates" or "bow"
+var tip := Vector3.ZERO      # where the string is tied to the bow
 var leaves: Array = []        # the two halves of the gate
 
 static func build(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Muster3D:
@@ -130,6 +133,9 @@ func _process(dt: float) -> void:
 			mark(pt, CATCH, 1.0)
 			if mode == "gates":
 				_leaf(lerpf(74.0, 97.0, sin(k * PI * 0.5)))
+			elif mode == "bow":
+				_put(here, 0.0, k)
+				_draw_bow(sin(k * PI * 0.5), 0.0)
 			else:
 				_put(here - line * 0.55 * sin(k * PI * 0.5) * size, -4.0 * k, k)
 			_heat(0.55 * k * k)
@@ -147,6 +153,8 @@ func _process(dt: float) -> void:
 			var to := _end()
 			if mode == "gates":
 				_leaf(lerpf(97.0, 9.0, k * k))
+			elif mode == "bow":
+				_draw_bow(maxf(0.0, 1.0 - k * 5.0), k)
 			else:
 				_put(from.lerp(to, k * k), 26.0 * k, 1.0)
 			_heat(0.55 + 0.35 * k)
@@ -157,6 +165,8 @@ func _process(dt: float) -> void:
 			var k := clampf(clock / STOP, 0.0, 1.0)
 			if mode == "gates":
 				_leaf(9.0 + 7.0 * sin(k * PI) * (1.0 - k))
+			elif mode == "bow":
+				_draw_bow(0.0, 1.0 + 0.03 * (1.0 - pow(1.0 - k, 3.0)))
 			else:
 				_put(_end() + line * 0.5 * (1.0 - pow(1.0 - k, 3.0)), 4.0 if mode == "run" else 20.0 * (1.0 - k), 1.0)
 			_heat(0.9 * (1.0 - k))
@@ -189,7 +199,7 @@ func _come(dt: float) -> void:
 	var way := pt - at_me()
 	way = way.normalized() if way.length() > 0.3 else f.forward()
 	var left := Vector3.UP.cross(way).normalized()
-	var base := at_me() + left * (1.75 if own else 2.5) * size
+	var base := at_me() + left * ((1.75 if mode != "bow" else 2.2) if own else (2.5 if mode != "bow" else -2.9)) * size
 	line = (pt - base).normalized()
 	here = pt - line * maxf(pt.distance_to(base), reach * size + 1.5)
 	if mode == "gates":      # its hinge stands behind him for who looks
@@ -212,10 +222,14 @@ func _come(dt: float) -> void:
 		node.transform = Transform3D(rest.basis * Basis(Vector3(0.5, 0.8, 0.33).normalized(), (1.0 - e) * 7.0) * Basis.from_scale(Vector3.ONE * lerpf(0.35, 1.0, e)), at)
 		var hot := 1.0 - smoothstep(0.55, 1.0, q) * 0.75 - smoothstep(0.0, 0.16, clock / show_t - float(p[3]) - 0.42) * 0.25
 		(p[4] as ShaderMaterial).set_shader_parameter("hot", hot)
+	if mode == "bow":
+		_draw_bow(0.0, 0.0)
 	if k >= 1.0 and fixed:
 		for p: Array in parts:
 			(p[0] as Node3D).visible = true
 			(p[0] as Node3D).transform = p[1]
+		if mode == "bow":
+			_draw_bow(0.0, 0.0)
 		go("aim")
 		Sfx.play("muster_whole")
 		Bits3D.flash(world, here + Vector3(0, 1.5, 0), GOLD, 4.0, 0.3)
@@ -229,6 +243,12 @@ func _put(at: Vector3, roll: float, flat := 0.0) -> void:
 		var t := flat * deg_to_rad(66.0)
 		b = Basis.looking_at(to * cos(t) + Vector3.UP * sin(t), Vector3.UP * cos(t) - to * sin(t)) * Basis(Vector3.BACK, rolled)
 		at.y = lerpf(1.75, 1.15, flat) * size
+	if mode == "bow":        # it leans over, so that whoever stands behind it sees its curve
+		if not own:          # the other sees only the edge of a bow that aims at him: it turns to him late
+			var off := 1.05 * (1.0 if phase == "come" else 1.0 - smoothstep(0.45, 1.0, flat))
+			b = Basis.looking_at(line * cos(off) + Vector3.UP.cross(line) * sin(off), Vector3.UP)
+		b = b * Basis(Vector3.BACK, CANT if own else -0.45)
+		at.y = (1.75 if own else 2.05) * size
 	body.global_transform = Transform3D(b * Basis.from_scale(Vector3.ONE * size), at)
 	for p: Array in parts:
 		if bool(p[5]) and phase != "come":
@@ -239,6 +259,27 @@ func _put(at: Vector3, roll: float, flat := 0.0) -> void:
 func _leaf(deg: float) -> void:
 	leaves[0].rotation.y = deg_to_rad(deg - 90.0)
 	leaves[1].rotation.y = deg_to_rad(90.0 - deg)
+
+## The string comes back by `pull` with the arrow on it; `gone` 0..1 is the arrow's way to him.
+func _draw_bow(pull: float, gone: float) -> void:
+	var back := 1.05 * pull
+	leaves[0].scale = Vector3(1.0, 1.0 - 0.08 * pull, 1.0)
+	var nock := Vector3(0, 0, 0.2 + back)
+	var way := _end() - here
+	var from := body.global_transform * nock
+	var to := here + way * gone
+	to.y = lerpf(from.y, 1.15 * size, clampf(gone, 0.0, 1.0))
+	if gone <= 0.0:
+		to = from
+	leaves[1].global_transform = Transform3D(body.global_basis, to)
+	for i in 2:
+		var p: Array = parts[parts.size() - 1 - i]
+		var t := Vector3(0, tip.y * (1.0 if i == 0 else -1.0), tip.z)
+		var d := Vector3(0, 0, nock.z) - t
+		var y := d.normalized()
+		var x := Vector3.RIGHT
+		var k := 1.0 if phase != "come" else smoothstep(float(p[3]), float(p[3]) + 0.3, clock / show_t)
+		(p[0] as Node3D).transform = Transform3D(Basis(x, y * d.length() * k, x.cross(y)), t)
 
 func _heat(k: float) -> void:
 	for p: Array in parts:
@@ -369,6 +410,9 @@ func _make() -> void:
 	reach = float(kit["reach"])
 	size = float(kit["size"]) * (1.12 if own else 1.0)
 	mode = String(kit.get("mode", "run"))
+	if mode == "bow" and not own:
+		size *= 1.2
+	tip = kit.get("tip", Vector3.ZERO)
 	body = Node3D.new()
 	add_child(body)
 	for i in 2:

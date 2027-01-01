@@ -19,6 +19,8 @@ static func make(what: String) -> Dictionary:
 			return wall()
 		"gates":
 			return gates()
+		"bow":
+			return bow()
 		_:
 			return ram()
 
@@ -375,3 +377,69 @@ static func gates() -> Dictionary:
 				Storm3D._rod(st, GOLD, func(t: float) -> Vector3: return mid + Vector3(cos(TAU * t) * 0.15, sin(TAU * t) * 0.15, 0), 0.032, 10, 5)
 		all.append([_done(st), Transform3D.IDENTITY, false, side])
 	return {"reach": 1.0, "size": 0.95, "mode": "gates", "parts": all}
+
+# ---- Arslan: the bow and arrow of the Seljuks. The bow is leaf 0, the arrow leaf 1, the two
+# ---- halves of the string come last and are stretched by Muster3D from "tip" to the arrow.
+
+static func bow() -> Dictionary:
+	var all: Array = []
+	var st: SurfaceTool
+	var horn := Color(0.46, 0.22, 0.14, 0.5)
+	# along one limb: how far up, how far ahead (-z), how wide, how thick
+	var limb := [[0.2, -0.62, 0.24, 0.2], [0.62, -0.7, 0.34, 0.16], [1.08, -0.52, 0.32, 0.15], [1.46, -0.14, 0.25, 0.13], [1.7, 0.16, 0.19, 0.13], [1.98, 0.14, 0.13, 0.12], [2.2, -0.08, 0.05, 0.06]]
+	st = _st()
+	beam(st, RED, Vector3(0, -0.24, -0.62), Vector3(0, 0.24, -0.62), 0.2, 0.22)
+	for y: float in [-0.27, -0.09, 0.09, 0.27]:
+		lathe(st, Vector3(0, y, -0.62), Vector3.UP, [[-0.035, 0.1, GOLD], [-0.02, 0.17, GOLD], [0.02, 0.17, GOLD], [0.035, 0.1, GOLD]], 10)
+	all.append([_done(st), Transform3D.IDENTITY, false, 0])
+	for side: float in [1.0, -1.0]:
+		for i in limb.size() - 1:
+			var a: Array = limb[i]
+			var b: Array = limb[i + 1]
+			var p := Vector3(0, float(a[0]) * side, a[1])
+			var q := Vector3(0, float(b[0]) * side, b[1])
+			st = _st()
+			var tip := i >= 4
+			beam(st, GOLD if tip else horn, p, q, a[2], a[3], float(b[2]) / float(a[2]))
+			var on := (q - p).normalized()
+			if not tip:      # a red belly, a gold back with a ridge, a gold ring at the joint
+				var out := Vector3.RIGHT.cross(on) * side
+				if out.z > 0.0:
+					out = -out
+				beam(st, GOLD, p + out * 0.07, q + out * 0.06, float(a[2]) * 0.5, 0.1, 0.8)
+				beam(st, RED, p - out * 0.07, q - out * 0.06, float(a[2]) * 0.6, 0.06, 0.8)
+			lathe(st, p, on, [[-0.05, 0.08, DEEP], [-0.04, float(a[2]) * 0.66, GOLD], [0.04, float(a[2]) * 0.66, GOLD], [0.05, 0.08, DEEP]], 8)
+			all.append([_done(st), Transform3D.IDENTITY, false, 0])
+	# the arrow: from its nock at z 0 to its point
+	for i in 2:
+		st = _st()
+		var z := -1.25 * i
+		beam(st, WOOD, Vector3(0, 0, z), Vector3(0, 0, z - 1.25), 0.13, 0.13)
+		lathe(st, Vector3(0, 0, z), Vector3.FORWARD, [[0.0, 0.0, GOLD], [0.0, 0.11, GOLD], [0.12, 0.11, GOLD], [0.12, 0.05, GOLD]], 8)
+		all.append([_done(st), Transform3D.IDENTITY, false, 1])
+	for i in 3:
+		st = _st()
+		var d := Vector3(0, 1, 0).rotated(Vector3.BACK, TAU * i / 3.0)
+		var w := Vector3.BACK.cross(d) * 0.025
+		for k in 4:      # a feather in four cuts
+			var z0 := -0.12 - 0.2 * k
+			var c := RED if k % 2 == 0 else RED.darkened(0.25)
+			var h0 := 0.36 - 0.055 * k
+			for s: float in [1.0, -1.0]:
+				_q(st, c, d * 0.05 + Vector3(0, 0, z0) + w * s, d * h0 + Vector3(0, 0, z0 + 0.16), d * (h0 - 0.07) + Vector3(0, 0, z0 - 0.06), d * 0.05 + Vector3(0, 0, z0 - 0.2) + w * s)
+		all.append([_done(st), Transform3D.IDENTITY, false, 1])
+	st = _st()
+	var steel := Color(0.74, 0.78, 0.84)
+	lathe(st, Vector3(0, 0, -2.42), Vector3.FORWARD, [[0.0, 0.07, GOLD], [0.03, 0.17, GOLD], [0.16, 0.14, DEEP], [0.2, 0.08, GOLD]], 8)
+	for v: Vector3 in [Vector3.RIGHT, Vector3.LEFT]:
+		for u: Vector3 in [Vector3.UP, Vector3.DOWN]:      # a broad four-sided head with barbs
+			var c := steel if u.y > 0.0 else steel.darkened(0.2)
+			_tri(st, c, Vector3(0, 0, -3.5), v * 0.36 + Vector3(0, 0, -2.62), u * 0.13 + Vector3(0, 0, -2.75))
+			_tri(st, c.darkened(0.12), v * 0.36 + Vector3(0, 0, -2.62), v * 0.3 + Vector3(0, 0, -2.42), u * 0.13 + Vector3(0, 0, -2.75))
+			_tri(st, c.darkened(0.25), v * 0.3 + Vector3(0, 0, -2.42), u * 0.06 + Vector3(0, 0, -2.6), u * 0.13 + Vector3(0, 0, -2.75))
+	all.append([_done(st), Transform3D.IDENTITY, false, 1])
+	for i in 2:      # one metre of string, upright
+		st = _st()
+		lathe(st, Vector3.ZERO, Vector3.UP, [[0.0, 0.022, Color(0.95, 0.9, 0.75)], [1.0, 0.022, Color(0.95, 0.9, 0.75)]], 5)
+		all.append([_done(st), Transform3D.IDENTITY, false, 0])
+	return {"reach": 3.3, "size": 0.95, "mode": "bow", "tip": Vector3(0, 1.92, 0.2), "parts": all}
