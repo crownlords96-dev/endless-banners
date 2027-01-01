@@ -117,6 +117,10 @@ const ULTS := {
 	# in two ("oar"), and its two walls fall shut on him ("mult")
 	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
 		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
+	# "stone": the stone his brother wrote on with his blood rises, his two swords cut it crosswise
+	# ("cut" each) and it falls on the opponent ("mult", "down")
+	"zir_salim": {"n": "No Peace", "sign": "stone", "voice": "ult",
+		"cut": 0.5, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.2, 0.12), "t": 1.0, "hit": 0.95},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
@@ -263,8 +267,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "stone": Stone3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "stone": 3.3}
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3424,7 +3428,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "stone"]:
 		await _demo_stays(view)
 	print("B3D ULT casts=%d hurt=%d foe_state=%s rage=%d hero_state=%s" % [ult_count, int(hp0 - foe.hp), foe.state, int(hero.rage), hero.state])
 	await get_tree().create_timer(1.5).timeout

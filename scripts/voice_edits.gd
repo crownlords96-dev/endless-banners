@@ -345,7 +345,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Burn for forty years!"
+				"t": "He wrote it in blood: no peace!"
 			}
 		}
 	},
