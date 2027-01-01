@@ -140,9 +140,10 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 ## The light and air of each look.
 static func _air(dark: bool) -> Dictionary:
 	if dark:
-		return {"background_color": Color("#a9a6b6"), "ambient_light_color": Color("#c9c6da"), "ambient_light_energy": 0.5,
-			"adjustment_saturation": 0.8, "adjustment_contrast": 1.05, "fog_light_color": Color("#a5a2b3"), "fog_density": 0.007,
-			"sun_light_energy": 0.62, "sun_light_color": Color("#e4e0f0"), "dome": Color("#a9a6b6")}
+		# a cursed dusk, not a grey day: violet air, a low amber sun, colours faded but alive
+		return {"background_color": Color("#6f63a8"), "ambient_light_color": Color("#d8d0e4"), "ambient_light_energy": 0.5,
+			"adjustment_saturation": 1.1, "adjustment_contrast": 1.08, "fog_light_color": Color("#a48fb4"), "fog_density": 0.0045,
+			"sun_light_energy": 0.85, "sun_light_color": Color("#ffcf9e"), "dome": Color("#6f63a8")}
 	return {"background_color": Color("#8cc4ee"), "ambient_light_color": Color("#f2ebe0"), "ambient_light_energy": 0.4,
 		"adjustment_saturation": 0.95, "adjustment_contrast": 1.1, "fog_light_color": Color("#ecd2ac"), "fog_density": 0.002,
 		"sun_light_energy": 0.92, "sun_light_color": Color("#fff8ec"), "dome": Color("#7fbdea")}
@@ -211,12 +212,13 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = "OasisDark" if dark else "OasisLit"
 	world.add_child(root)
-	var c_far := Color("#8a8793")
-	var c_rock := Color("#8d8a92") if dark else Color("#b98a62")
-	var grey := {"wood": Color("#4a3d36"), "wood_light": Color("#5c4e45"), "rope": Color("#8a8072"), "rock": Color("#77747c"),
-		"rock_band": Color("#8a8790"), "rock_top": Color("#9d9aa4"), "wall": Color("#8b7d76"), "wall_light": Color("#9a8c84"),
-		"wall_dark": Color("#786c66"), "cloth_a": Color("#8a7f7c"), "cloth_b": Color("#a59c96"), "cloth_wall": Color("#766d6a"),
-		"clay": Color("#8f6552"), "clay_light": Color("#a07663"), "clay_dark": Color("#75503f")}
+	var c_far := Color("#b89c98") if dark else Color("#8a8793")
+	var c_rock := Color("#7a6a9c") if dark else Color("#b98a62")
+	# the dead look keeps its colours, worn and cold: wine cloth, ochre stripes, rust clay, violet rock
+	var grey := {"wood": Color("#5a3d2a"), "wood_light": Color("#74523a"), "rope": Color("#a08a5e"), "rock": Color("#6e6090"),
+		"rock_band": Color("#8a72a6"), "rock_top": Color("#a58fc0"), "wall": Color("#a07a6a"), "wall_light": Color("#b88f78"),
+		"wall_dark": Color("#80605a"), "cloth_a": Color("#8e3448"), "cloth_b": Color("#c09a52"), "cloth_wall": Color("#5e4a86"),
+		"clay": Color("#a8583a"), "clay_light": Color("#c07250"), "clay_dark": Color("#80402c")}
 	var tint := grey if dark else {"water": _water(Vector2(0.0, 0.22))}
 
 	# the ground
@@ -226,7 +228,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		# dried mud: wide cracks cut into the grey ground, plain grey sand beyond it
 		var wide := _put(root, "cyl12", c_far, Vector3(0, -0.06, 0), Vector3(260, 0.1, 260), Vector3.ZERO, false)
 		wide.set_meta("ground", true)
-		fm.albedo_color = Color("#908d97")
+		fm.albedo_color = Color("#c6a68a")
 		fm = Polish3D.cracked(fm, 7.5, 1.5)
 		var fl := _put(root, "cyl12", Color.WHITE, Vector3(0, -0.01, 0), Vector3(2.0 * (RING + 4.0), 0.02, 2.0 * (RING + 4.0)), Vector3.ZERO, false)
 		fl.mesh = _round(48)
@@ -315,7 +317,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var at2 := _ring_at(a2, RING + rng.randf_range(0.3, 9.0))
 		if at2.distance_to(WELL_AT) < 3.6:
 			continue
-		_grass(root, at2, Color("#6f6d76") if dark else Color("#6f9a3c"), rng)
+		_grass(root, at2, Color("#9a8440") if dark else Color("#6f9a3c"), rng)
 	# far away: dunes all round, rocky hills left and right
 	var dune_m := fm if not dark else _mat(c_far)
 	for i in 22:
@@ -334,10 +336,18 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var disc2 := _put(root, "ball", Color.WHITE, Vector3(60, 62, -150), Vector3(11, 11, 11), Vector3.ZERO, false)
 		var sm2 := StandardMaterial3D.new()
 		sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm2.albedo_color = Color("#e6e2ee")
+		sm2.albedo_color = Color("#ffc890")
 		sm2.disable_fog = true
 		disc2.material_override = sm2
 		_motes(root)
+		# the dry well breathes a cold ghost light, and embers of it drift up
+		var gl := OmniLight3D.new()
+		gl.light_color = Color("#5fe0d0")
+		gl.light_energy = 2.2
+		gl.omni_range = 9.0
+		gl.position = WELL_AT + Vector3(0, 1.4, 0)
+		root.add_child(gl)
+		root.set_meta("ghost_light", gl)
 		root.add_child(Mist.new())
 	else:
 		for i in 6:
