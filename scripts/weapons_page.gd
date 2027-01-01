@@ -207,7 +207,6 @@ func _fill_stage() -> void:
 	holder = null
 	turn = null
 	world = null
-	trying = null
 	var light := Color("#ffc45a")
 	_sign(_own_s(cmdr_name(sel), kind_of(sel)), kind_of(sel))
 	var look := String(pick.get("looks", Treasury.look_of(sel)))
@@ -248,31 +247,70 @@ func _fill_stage() -> void:
 	centre.add_child(try_b)
 
 # ---------------- TRY: he strikes with it ----------------
+const NEAR := 1.5              # how much closer the hall comes
+var near := 0.0                # 0 = the page, 1 = the trial
+var near_tw: Tween = null
+
+## Everything of the page goes away; only the hall, the commander, the dummy and CANCEL.
 func _try() -> void:
 	if trying != null:
 		return
 	Sfx.play("draw")
-	var shown := stage.get_children()
-	for c: CanvasItem in shown:
-		c.visible = false
-	try_b.visible = false
+	for g: Control in [gl, gc, gr]:
+		g.visible = false
+	trying = Control.new()
+	trying.set_anchors_preset(Control.PRESET_FULL_RECT)
+	trying.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(trying)
 	var t: SubViewportContainer = TRY.new()
-	trying = t
-	# as wide as the room between the two lists; his feet on the podium
-	t.position = Vector2(MID_X - 225, 40) - stage.position
-	t.size = Vector2(450, 460)
-	stage.add_child(t)
+	t.name = "Show"
+	trying.add_child(t)
 	t.setup(Char3D.for_commander(arm_rig(sel)), String(pick.get("looks", Treasury.look_of(sel))),
-		String(pick.get("effects", Treasury.fx_id())), _room(), FEET_Y - 40.0)
-	t.done.connect(func():
-		if trying != t:
-			return
-		trying = null
-		t.queue_free()
-		for c in shown:          # the sparks of an EQUIP may be gone by now
-			if is_instance_valid(c):
-				c.visible = true
-		try_b.visible = true)
+		String(pick.get("effects", Treasury.fx_id())), _room())
+	var b := _plate_btn(Rect2(-60, -48, 120, 36), "CANCEL", "pg_btn_s.png", "pg_btn_s_p.png", 36, _try_end, 16)
+	b.name = "Cancel"
+	var foot := Control.new()
+	foot.name = "Foot"
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(b)
+	trying.add_child(foot)
+	_come(1.0)
+
+func _try_end() -> void:
+	if trying == null:
+		return
+	trying.queue_free()
+	trying = null
+	for g: Control in [gl, gc, gr]:
+		g.visible = true
+	_come(0.0)
+
+func _come(to: float) -> void:
+	if near_tw != null:
+		near_tw.kill()
+	near_tw = create_tween()
+	near_tw.tween_method(func(v: float):
+		near = v
+		_fit(), near, to, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_fit()
+
+## In the trial the hall comes closer and its podium moves to the middle of the screen.
+func _fit() -> void:
+	super._fit()
+	if near <= 0.0 and trying == null:
+		return
+	var sz := size if size.x > 0.0 else get_viewport_rect().size
+	var s := gc.scale.x
+	var at := (gc.position + Vector2(MID_X, FEET_Y) * s).lerp(Vector2(sz.x * 0.5, sz.y * 0.82), near)
+	bg.size *= lerpf(1.0, NEAR, near)
+	bg.position = at - bg.size * pod
+	if trying != null:
+		var t: SubViewportContainer = trying.get_node("Show")
+		t.size = sz
+		t.layout(at, s)
+		var foot: Control = trying.get_node("Foot")
+		foot.scale = Vector2(s, s)
+		foot.position = Vector2(sz.x * 0.5, sz.y)
 
 # ---------------- the moment it is equipped ----------------
 const SHINE := "shader_type canvas_item;
@@ -527,5 +565,6 @@ func _demo_try(id: String) -> void:
 	for f: Callable in [_try, _forged]:
 		await get_tree().create_timer(0.8).timeout
 		f.call()
-		while trying != null:
-			await get_tree().process_frame
+		if trying != null:
+			await get_tree().create_timer(7.5).timeout
+			_try_end()
