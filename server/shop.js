@@ -28,6 +28,14 @@ const PACKS = {
   gems_1: { gems: 100, usd: 0.99 }, gems_2: { gems: 550, usd: 4.99 }, gems_3: { gems: 1200, usd: 9.99 },
   gems_4: { gems: 2500, usd: 19.99 }, gems_5: { gems: 6500, usd: 49.99 }, gems_6: { gems: 14000, usd: 99.99 },
 };
+// Daily chests and supplies: the game's scripts/offers.gd (same ids, prices and gems), no web extra.
+// Their letter carries only the id; the game knows the contents and books the days.
+const OFFERS = {
+  daily_1: { gems: 120, usd: 0.99 }, daily_2: { gems: 240, usd: 1.99 }, daily_3: { gems: 360, usd: 2.99 },
+  daily_all: { gems: 720, usd: 3.99 },
+  sup_gems: { gems: 1200, usd: 9.99 }, sup_shards: { gems: 1800, usd: 14.99 },
+  sup_books: { gems: 550, usd: 4.99 }, sup_mats: { gems: 550, usd: 4.99 },
+};
 const gemsFor = (sku) => (PACKS[sku] ? Math.round(PACKS[sku].gems * (1 + WEB_EXTRA / 100)) : 0);
 
 const env = (k, d = "") => process.env[k] || d;
@@ -95,6 +103,26 @@ async function writeLetter(uid, id, data) {
   throw new Error("firestore " + r.status + " " + r.text.slice(0, 200));
 }
 
+// Which daily chests a player bought on the web today (UTC): one marker document each in
+// shop_days/ (no rule opens that collection, so only this server sees it).
+const utcDay = () => Math.floor(Date.now() / 86400000);
+const dayDoc = (uid, sku) => `${uid}_${utcDay()}_${sku}`;
+const docsUrl = () => `https://firestore.googleapis.com/v1/projects/${FB_PROJECT}/databases/(default)/documents/shop_days`;
+async function boughtToday(uid, sku) {
+  if (!/^daily_/.test(sku)) return false;
+  // the bundle holds all three chests, so it closes them and one of them closes it
+  const look = sku === "daily_all" ? ["daily_1", "daily_2", "daily_3", "daily_all"] : [sku, "daily_all"];
+  const tok = await googleToken();
+  const rs = await Promise.all(look.map((s) => send("GET", docsUrl() + "/" + dayDoc(uid, s), { authorization: "Bearer " + tok })));
+  for (const r of rs) if (r.status !== 200 && r.status !== 404) throw new Error("firestore " + r.status);
+  return rs.some((r) => r.status === 200);
+}
+async function markToday(uid, sku) {
+  const tok = await googleToken();
+  const body = JSON.stringify({ fields: { t: fsValue(Math.floor(Date.now() / 1000)) } });
+  await send("POST", docsUrl() + "?documentId=" + dayDoc(uid, sku), { authorization: "Bearer " + tok, "content-type": "application/json", "content-length": Buffer.byteLength(body) }, body);
+}
+
 // ---------------- Xsolla ----------------
 function checkSignature(raw, header) {
   const m = /^Signature ([0-9a-f]{40})$/i.exec(String(header || "").trim());
@@ -120,16 +148,18 @@ async function makeToken(uid, email, sku, lang, ip) {
   const host = sandbox() ? "https://sandbox-secure.xsolla.com" : "https://secure.xsolla.com";
   return host + "/paystation4/?token=" + encodeURIComponent(r.json.token);
 }
-// The letter for one paid order: all its gem packs together.
+// What one paid order holds: the gems of all its gem packs together, and its offers by id.
 function letterFor(order) {
   let gems = 0;
   const names = [];
+  const offers = [];
   for (const it of order.items || []) {
     const n = Math.max(1, parseInt(it.quantity || 1, 10));
     const g = gemsFor(String(it.sku || ""));
     if (g > 0) { gems += g * n; names.push(String(it.sku)); }
+    if (OFFERS[it.sku]) for (let i = 0; i < n; i++) offers.push(String(it.sku));
   }
-  return { gems, names };
+  return { gems, names, offers };
 }
 
 // ---------------- HTTP ----------------
@@ -156,7 +186,7 @@ async function onToken(req, res) {
   if (!configured()) return reply(res, 503, { error: "soon" }, h);
   let q;
   try { q = JSON.parse(await readBody(req, 8192)); } catch (e) { return reply(res, 400, { error: "body" }, h); }
-  if (!PACKS[q.sku]) return reply(res, 400, { error: "sku" }, h);
+  if (!PACKS[q.sku] && !OFFERS[q.sku]) return reply(res, 400, { error: "sku" }, h);
   let uid, email = "";
   try {
     uid = await verify(q.token);
@@ -166,6 +196,7 @@ async function onToken(req, res) {
   } catch (e) { return reply(res, 401, { error: "signin" }, h); }
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim().replace(/^::ffff:/, "");
   try {
+    if (await boughtToday(uid, q.sku)) return reply(res, 409, { error: "today" }, h);
     const url = await makeToken(uid, email, q.sku, q.lang, ip);
     reply(res, 200, { url }, h);
   } catch (e) {
@@ -190,16 +221,21 @@ async function onWebhook(req, res) {
   const order = w.order || {};
   const oid = String(order.id || "").replace(/[^0-9A-Za-z_-]/g, "");
   if (!UID_RE.test(uid) || !oid) return xerr(res, "INVALID_PARAMETER", "No user or order");
-  const { gems, names } = letterFor(w);
-  if (gems <= 0) { console.log("order", oid, "has no known gem pack", JSON.stringify(w.items || [])); return reply(res, 204, null); }
+  const { gems, names, offers } = letterFor(w);
+  if (gems <= 0 && !offers.length) { console.log("order", oid, "has no known product", JSON.stringify(w.items || [])); return reply(res, 204, null); }
   const test = !!(w.billing && w.billing.transaction && Number(w.billing.transaction.dry_run) === 1) || sandbox();
   try {
     const got = await writeLetter(uid, "x" + oid, {
       title: test ? "Test purchase" : "Thank you for your purchase",
-      body: `Your ${gems.toLocaleString("en-US")} gems from the Crown 96 web shop are here. Press Claim to add them.`,
-      gems, order: oid, packs: names.join(","), test, got: false, t: Math.floor(Date.now() / 1000),
+      body: offers.length ? "Your order from the Crown 96 web shop is here. Press Claim to take it."
+        + (offers.some((s) => s.startsWith("sup_")) ? " Your supply has started: claim its gift every day in the Store, on the Supplies page. A missed day is lost." : "")
+        : `Your ${gems.toLocaleString("en-US")} gems from the Crown 96 web shop are here. Press Claim to add them.`,
+      gems, offer: offers.join(","), order: oid, packs: names.concat(offers).join(","), test, got: false, t: Math.floor(Date.now() / 1000),
     });
-    console.log("order", oid, "uid", uid, "gems", gems, got);
+    console.log("order", oid, "uid", uid, "gems", gems, offers.join(","), got);
+    if (got === "made") {
+      for (const s of offers) if (s.startsWith("daily_")) await markToday(uid, s).catch((e) => console.log("day mark failed", e.message));
+    }
     reply(res, 204, null);
   } catch (e) {
     console.log("order", oid, "letter failed", e.message);
@@ -215,5 +251,5 @@ function handle(req, res) {
   return false;
 }
 
-module.exports = { handle, gemsFor, PACKS, WEB_EXTRA, checkSignature, letterFor, configured,
+module.exports = { handle, gemsFor, PACKS, OFFERS, WEB_EXTRA, checkSignature, letterFor, configured,
   _setSend: (f) => { send = f; gtoken = { tok: "", exp: 0 }; }, _setVerify: (f) => { verify = f; } };
