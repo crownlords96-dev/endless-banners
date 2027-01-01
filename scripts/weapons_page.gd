@@ -25,6 +25,10 @@ var turn: Node3D = null
 var world: SubViewport = null
 var spin := 0.0
 var halo: TextureRect
+var box: SubViewportContainer = null
+var trying: Control = null     # the commander striking on the podium (TRY)
+var try_b: Button = null
+const TRY := preload("res://scripts/weapon_try.gd")
 
 func _build() -> void:
 	tab = "looks"
@@ -203,6 +207,7 @@ func _fill_stage() -> void:
 	holder = null
 	turn = null
 	world = null
+	trying = null
 	var light := Color("#ffc45a")
 	_sign(_own_s(cmdr_name(sel), kind_of(sel)), kind_of(sel))
 	var look := String(pick.get("looks", Treasury.look_of(sel)))
@@ -218,7 +223,7 @@ func _fill_stage() -> void:
 		sw.size = Vector2(300, 300)
 		stage.add_child(sw)
 	halo.modulate = light
-	var box := SubViewportContainer.new()
+	box = SubViewportContainer.new()
 	box.stretch = true
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.size = Vector2(316, 356)
@@ -238,6 +243,91 @@ func _fill_stage() -> void:
 	cam.far = s.y * 4.0 + 4.0
 	world.add_child(cam)
 	_process(0.0)
+	try_b = _plate_btn(Rect2(MID_X - 42, 474, 84, 30), "TRY", "pg_btn_s.png", "pg_btn_s_p.png", 36, _try, 15)
+	try_b.name = "Try"
+	centre.add_child(try_b)
+
+# ---------------- TRY: he strikes with it ----------------
+func _try() -> void:
+	if trying != null:
+		return
+	Sfx.play("draw")
+	var shown := stage.get_children()
+	for c: CanvasItem in shown:
+		c.visible = false
+	try_b.visible = false
+	var t: SubViewportContainer = TRY.new()
+	trying = t
+	# as wide as the room between the two lists; his feet on the podium
+	t.position = Vector2(MID_X - 225, 40) - stage.position
+	t.size = Vector2(450, 460)
+	stage.add_child(t)
+	t.setup(Char3D.for_commander(arm_rig(sel)), String(pick.get("looks", Treasury.look_of(sel))),
+		String(pick.get("effects", Treasury.fx_id())), _room(), FEET_Y - 40.0)
+	t.done.connect(func():
+		if trying != t:
+			return
+		trying = null
+		t.queue_free()
+		for c in shown:          # the sparks of an EQUIP may be gone by now
+			if is_instance_valid(c):
+				c.visible = true
+		try_b.visible = true)
+
+# ---------------- the moment it is equipped ----------------
+const SHINE := "shader_type canvas_item;
+uniform float k = 0.0;
+uniform vec3 col = vec3(1.0, 0.85, 0.55);
+void fragment() {
+	// a band of light runs up the weapon, after one white-hot blink
+	float band = smoothstep(0.13, 0.0, abs((1.0 - UV.y) * 0.8 + UV.x * 0.2 - k * 1.5 + 0.25));
+	float blink = pow(max(0.0, 1.0 - k * 3.0), 2.0);
+	COLOR.rgb += (col * band * 1.3 + vec3(blink * 0.75)) * COLOR.a;
+}"
+
+## The iron rings, sparks fly from it and a light runs up the blade.
+func _forged() -> void:
+	if box == null or not is_instance_valid(box):
+		return
+	Sfx.play("block")
+	WeaponLook3D.flare(holder, 1.2)
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = SHINE
+	m.set_shader_parameter("col", Vector3(halo.modulate.r, halo.modulate.g, halo.modulate.b).lerp(Vector3.ONE, 0.35))
+	box.material = m
+	box.pivot_offset = box.size * 0.5
+	box.scale = Vector2.ONE * 1.1
+	var b := box
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("k", v), 0.0, 1.0, 0.75)
+	tw.parallel().tween_callback(func(): Sfx.play("draw")).set_delay(0.16)
+	tw.tween_callback(func(): b.material = null)
+	var p := CPUParticles2D.new()
+	p.position = Vector2(158, 190)
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 34
+	p.lifetime = 0.7
+	p.spread = 180.0
+	p.initial_velocity_min = 90.0
+	p.initial_velocity_max = 300.0
+	p.gravity = Vector2(0, 520)
+	p.particle_flag_align_y = true
+	var g := GradientTexture2D.new()
+	g.width = 3
+	g.height = 12
+	p.texture = g
+	g.gradient = _ramp([0.0, 1.0], [Color.WHITE, Color.WHITE])
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.1
+	p.color_ramp = _ramp([0.0, 0.35, 1.0], [Color("#fff6d8"), Color("#ffb648"), Color(1.0, 0.35, 0.08, 0.0)])
+	p.material = CanvasItemMaterial.new()
+	p.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	stage.add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
 
 const FX := preload("res://scripts/slash_pic.gd")
 const TILT := -0.42
@@ -369,7 +459,8 @@ func _fill_looks() -> void:
 	else:
 		_act("EQUIP", func():
 			Treasury.set_look(sel, on)
-			refresh())
+			refresh()
+			_forged())
 
 func _fill_effects() -> void:
 	var worn := Treasury.fx_id()
@@ -393,7 +484,8 @@ func _fill_effects() -> void:
 	else:
 		_act("EQUIP", func():
 			Treasury.set_fx(on)
-			refresh())
+			refresh()
+			_forged())
 
 ## The leader's weapon and its strength: the numbers of the signature weapon he carries unseen.
 func _strength() -> String:
@@ -410,7 +502,8 @@ func _fill_train() -> void:
 		if int(Data.S["gold"]) < mc:
 			_say("Not enough gold")
 		elif Data.arm_upgrade(k):
-			_done("gold"))
+			_done("gold")
+			_forged())
 
 var power_of: Callable = func(_w: Dictionary) -> int: return 0
 
@@ -427,3 +520,12 @@ func _demo(id: String) -> void:
 	pick = {"looks": "kingsgold", "effects": "aurora"}
 	Treasury.set_look(id, "north")
 	refresh()
+
+## Dev: the same, then TRY and EQUIP one after the other (cmdr_demo=foe_saladin:looks:_demo_try).
+func _demo_try(id: String) -> void:
+	_demo(id)
+	for f: Callable in [_try, _forged]:
+		await get_tree().create_timer(0.8).timeout
+		f.call()
+		while trying != null:
+			await get_tree().process_frame
