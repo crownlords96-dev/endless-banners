@@ -218,6 +218,7 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	b3d.intro_on = "introtest" in OS.get_cmdline_user_args()   # dev films start in the fight; "introtest" shows the walk in
 	for a in OS.get_cmdline_user_args():   # dev: arena=oasis / arena=oasis_dark
 		if a.begins_with("arena="):
 			b3d.arena_id = a.get_slice("=", 1)

@@ -401,7 +401,7 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if not u.has("sign") and ResourceLoader.exists(String(u.get("model", ""))):
 		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if victim.airborne():
@@ -460,7 +460,7 @@ func _fort_hits(f: Fighter3D, at: Vector3) -> void:
 	if to.length() > Fort3D.REACH:
 		return
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if victim.aegis_stops(f):
 		_on_aegis(f, victim)
 		if is_instance_valid(aegis.get(victim)):
@@ -501,7 +501,7 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 	beast_blow = false
 	if down > 0.0 and victim.alive() and not victim.fort:
 		crowd_cheer = 1.0
-		Sfx.play("crowd")
+		_cheer("crowd")
 		victim.knock(down)
 
 ## The sea of Tariq's ultimate, where it covers this place now; else null.
@@ -541,7 +541,7 @@ func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
 	Sfx.play("block_mace")
 	shake = maxf(shake, 0.5)
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if victim.aegis_stops(f):
 		_on_aegis(f, victim)
 		if is_instance_valid(aegis.get(victim)):
@@ -783,7 +783,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 58.0
 	cam.near = 0.1
-	cam.far = 200.0 if arena_id == "" else 420.0   # the oasis has a sky dome and far dunes
+	cam.far = 420.0   # the castle and the oasis have a sky dome and far dunes
 	world.add_child(cam)
 	cam.make_current()
 	piv = hero.holder.position
@@ -791,10 +791,125 @@ func _ready() -> void:
 	hud = load("res://scripts/b3d/hud3d.gd").new()
 	hud.host = self
 	add_child(hud)
+	if _intro_ok():
+		_intro_begin()
+
+# ---------------- the walk in ----------------
+## A duel in the castle opens with both fighters coming in (Yahya, Jan 1 2027): the
+## player's gate swings open and his commander runs in, then the gate across the yard
+## opens and the opponent runs in; then the gates shut and the fight begins. A touch
+## skips it. Not in online, team, boss, range and ghost fights (their starts are their own).
+var intro_on := true
+var intro_t := -1.0         # seconds into the walk in; below zero when there is none
+var intro_b := -1.0         # when the opponent's part began
+var intro_end := -1.0
+var gate_k := [0.0, 0.0]    # how far each gate stands open (0 the far one, 1 the player's)
+var gate_to := [0.0, 0.0]
+
+func _intro_ok() -> bool:
+	if not intro_on or not castle or net or boss or range_on or team_n > 1 or ghosts > 0:
+		return false
+	for a: String in ["--smoke", "--shots"]:
+		if a in OS.get_cmdline_args() or a in OS.get_cmdline_user_args():
+			return false
+	return true
+
+func _intro_begin() -> void:
+	intro_t = 0.0
+	intro_b = -1.0
+	intro_end = -1.0
+	ai_off = true
+	hud.visible = false
+	hero.holder.position = Castle3D.gate_at(1, 3.2)
+	hero.holder.rotation.y = PI
+	foe.holder.position = Castle3D.gate_at(0, 3.2)
+	foe.holder.rotation.y = 0.0
+	gate_to[1] = 1.0
+	Ghost3D.sound("castle_gate", -4.0)
+
+## One of them comes in: he runs from his gate and slows to a walk for the last steps.
+func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
+	var left := to - f.holder.position
+	left.y = 0.0
+	if left.length() < 0.12:
+		f.holder.position = to
+		f.walk(Vector3.ZERO, dt, 0.0)
+		return true
+	var near := left.length() < 2.2
+	f.walk(left.normalized(), dt, minf(SPEED if near else RUN_SPEED, left.length() / maxf(dt, 0.001)), true, not near)
+	return false
+
+func _intro_tick(dt: float) -> void:
+	intro_t += dt
+	var hp := hero.holder.position
+	if intro_b < 0.0:
+		# his gate opens, he comes towards the camera, which backs away before him
+		var there := false
+		if intro_t < 0.75:
+			hero.walk(Vector3.ZERO, dt, 0.0)
+		else:
+			there = _intro_run(hero, HERO_AT, dt)
+		foe.walk(Vector3.ZERO, dt, 0.0)
+		dev_cam = Vector3(2.5, 1.75, clampf(hp.z - 6.5, HERO_AT.z - 4.4, 11.5))
+		dev_look = hp + Vector3(0, 1.3, 0)
+		if there:
+			intro_b = intro_t + 0.45
+	else:
+		hero.walk(Vector3.ZERO, dt, 0.0)
+		if intro_t >= intro_b and gate_to[0] == 0.0 and intro_end < 0.0:
+			gate_to[0] = 1.0
+			gate_to[1] = 0.0
+			Ghost3D.sound("castle_gate", -4.0)
+		var there := false
+		if intro_t >= intro_b + 0.75:
+			there = _intro_run(foe, FOE_AT, dt)
+		else:
+			foe.walk(Vector3.ZERO, dt, 0.0)
+		# the same shot at the other gate: the camera backs away before the opponent
+		if intro_t >= intro_b:
+			var fp := foe.holder.position
+			dev_cam = Vector3(-2.5, 1.75, clampf(fp.z + 6.5, -11.5, FOE_AT.z + 4.4))
+			dev_look = fp + Vector3(0, 1.3, 0)
+		if there and intro_end < 0.0:
+			intro_end = intro_t + 0.4
+		if intro_end >= 0.0 and intro_t >= intro_end:
+			_intro_done()
+	hero.tick(dt)
+	foe.tick(dt)
+
+## The walk in is over (or was skipped): both stand in their places and the fight opens.
+func _intro_done() -> void:
+	if intro_t < 0.0:
+		return
+	intro_t = -1.0
+	hero.holder.position = HERO_AT
+	hero.holder.rotation.y = PI
+	foe.holder.position = FOE_AT
+	foe.holder.rotation.y = 0.0
+	gate_to = [0.0, 0.0]
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
+	piv = hero.holder.position
+	ai_off = false
+	ai_cd = maxf(ai_cd, 1.2)
+	hud.visible = true
+	_open_sounds()
+
+func _gates(dt: float) -> void:
+	for i in 2:
+		if gate_k[i] != gate_to[i]:
+			gate_k[i] = move_toward(gate_k[i], gate_to[i], dt / 0.9)
+			Castle3D.open(i, smoothstep(0.0, 1.0, gate_k[i]))
+
+func _input(e: InputEvent) -> void:
+	if intro_t > 0.5 and ((e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed)):
+		_intro_done()
 
 # ---------------- arena ----------------
-## Which place the fight stands in: "" = the Arena, "oasis" / "oasis_dark" = map chapter 1.
+## Which place the fight stands in: "" = the Arena (the castle courtyard), "oasis" /
+## "oasis_dark" = map chapter 1, "sand" = the old sand arena with its crowd (dev only).
 var arena_id := ""
+var castle := false         # the fight stands in the castle courtyard: no crowd is heard
 ## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
 ## opponent). One fights at a time; the next comes up out of the mist when he falls.
 var ghosts := 0
@@ -825,6 +940,10 @@ var charge_side := 1.0
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
+		return
+	if arena_id == "":
+		castle = true
+		Castle3D.build(self, world)
 		return
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -1257,13 +1376,18 @@ func _start_fight() -> void:
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
 	voice_who = _voice_who()
 	_ambience()
+	if not _intro_ok():
+		_open_sounds()
+	if net:
+		_net_begin()
+
+## The horn, the blades drawn and the commander's entry line: when the fight opens.
+func _open_sounds() -> void:
 	_later(0.4, func(): Sfx.play("horn"))
 	for f: Fighter3D in [hero, foe]:   # both draw, a moment apart
 		if f.style != "bow" and not f.blunt() and not (boss and f == foe):
 			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
-	if net:
-		_net_begin()
 
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
 ## and the boss's size and name on the last one of a boss stage.
@@ -1560,10 +1684,15 @@ func _ghost_next() -> void:
 var amb: AudioStreamPlayer
 const AMB_DB := -17.0
 
+## The crowd's voice: only where a crowd sits (the castle courtyard has none).
+func _cheer(sound: String) -> void:
+	if not castle:
+		Sfx.play(sound)
+
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/%s.ogg" % ("arena_amb" if arena_id == "" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
+	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -1771,7 +1900,7 @@ func _fx_tick(dt: float) -> void:
 			"guard": f.guard, "near": near}
 	if over != "":
 		if not bits_over:
-			Sfx.play("crowd")
+			_cheer("crowd")
 		bits_over = true
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
@@ -2104,7 +2233,7 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
 			# the crowd roars for the player's blow and gasps at one he takes
-			Sfx.play("crowd" if victim != hero else "crowd_gasp")
+			_cheer("crowd" if victim != hero else "crowd_gasp")
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		# (but the hook pulls him the other way)
 		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
@@ -2946,6 +3075,13 @@ func _keep_apart() -> void:
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	if castle:
+		_gates(dt)
+	if intro_t >= 0.0:
+		_intro_tick(dt)
+		_fx_tick(dt)
+		_place_cam(1.0 - exp(-dt * 12.0))
+		return
 	# finger moves arrive in uneven bursts: ease to them so the turn is even
 	var ek := 1.0 - exp(-dt * 22.0)
 	yaw = lerp(yaw, yaw_t, ek)
@@ -3421,6 +3557,13 @@ func demo_arena() -> void:
 		var ang := 0.5 * maxf(t - 2.0, 0.0)
 		dev_cam = Vector3(sin(ang) * 27.0, 12.5 - minf(maxf(t - 2.0, 0.0), 4.0) * 2.4, cos(ang) * 27.0)
 		dev_look = Vector3(0, 1.0, -3.0)
+		if castle:
+			# higher walls: first from above the near gate, then from inside, turning round
+			if t < 2.5:
+				dev_cam = Vector3(0, 27.0, 37.0)
+			else:
+				dev_cam = Vector3(sin(ang) * 14.5, 5.2, cos(ang) * 14.5)
+				dev_look = Vector3(-sin(ang) * 12.0, 3.4, -cos(ang) * 12.0)
 		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
 			Oasis3D.restore()
 		t += get_process_delta_time()
