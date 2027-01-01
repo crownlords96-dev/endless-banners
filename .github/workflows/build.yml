@@ -64,6 +64,8 @@ jobs:
           timeout 600 godot --headless --path . -- --smoke 2>&1 | tee ci/smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid access|Invalid get index" ci/smoke.log; then echo "Script errors found"; exit 1; fi
           grep -q "SMOKE OK" ci/smoke.log
+          timeout 120 godot --headless --path . -- --offers-test 2>&1 | tee ci/offers.log
+          grep -q "OFFERS-TEST ok" ci/offers.log
 
       - name: Screenshots
         continue-on-error: true
