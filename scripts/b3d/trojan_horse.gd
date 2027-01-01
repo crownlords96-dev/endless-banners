@@ -4,7 +4,7 @@ extends Node3D
 ## the carved horse, the cart and four wheels are pieces of their own. It knows its place on the roads; the driver gives `gas`.
 
 const SEAT := Vector3(0, 4.75, -0.15)
-const FWD := 1.0
+const FWD := 0.75             # with the full escort 1.05 (see Trojan3D.ESCORT)
 const BACK := 0.5
 const AXLE := 2.6             # half the stretch of road the cart feels
 
@@ -15,6 +15,8 @@ var body: Node3D
 var moving := 0.0
 var going := 1.0             # 1 forward, -1 back
 var turn := 0.0              # how fast it is turning now
+var sway := 0.0              # seconds it has rolled
+var push := 1.0              # the shoulders of his team-mates
 var pick := ""               # the road the driver wants at the next fork
 
 func _init() -> void:
@@ -76,7 +78,7 @@ func drive(team: int, gas: float, dt: float) -> float:
 		going = signf(gas)
 		moving = move_toward(moving, 1.0, dt * 1.2)
 	var back := going < 0
-	var go := (BACK if back else FWD) * moving * dt
+	var go := (BACK if back else FWD) * push * moving * dt
 	var e := _ahead(team, back)
 	var on_way: bool = e["b"]          # toward the end of the road that is written last
 	if go >= float(e["left"]) - 0.001:
@@ -101,8 +103,9 @@ func drive(team: int, gas: float, dt: float) -> float:
 		wheels[i].rotation.x += (-1.0 if back else 1.0) * v.length() / 0.8
 		if i >= 2:                       # the front pair leads into the bend
 			wheels[i].rotation.y = clampf(turn * 1.3, -0.42, 0.42) * (-1.0 if back else 1.0)
-	body.position.y = sin(Time.get_ticks_msec() * 0.006) * 0.025 * moving
-	body.rotation.z = sin(Time.get_ticks_msec() * 0.0043) * 0.008 * moving + clampf(turn * 0.07, -0.03, 0.03)
+	sway += dt
+	body.position.y = sin(sway * 6.0) * 0.025 * moving
+	body.rotation.z = sin(sway * 4.3) * 0.008 * moving + clampf(turn * 0.07, -0.03, 0.03)
 	return v.length()
 
 ## Turns the cart toward the road as it lies under its whole length, like a weight on a spring: the

@@ -16,8 +16,8 @@ const TOP := 5.0
 const TOP_R := 2.9                          # half the platform
 const RAMP_W := 1.3
 const RAMP_L := 8.5
-const RUNES := [Vector2(-19, -21), Vector2(19, -21), Vector2(-13, 26), Vector2(13, 26)]
-const RACKS := [Vector2(-82, -11), Vector2(-82, 11), Vector2(82, -11), Vector2(82, 11), Vector2(9.5, 17.5), Vector2(-9.5, -17.5)]
+const RUNES := TrojanLayout.RUNES
+const RACKS := TrojanLayout.RACKS
 const BLUE := Color("#2f6fd6")
 const RED := Color("#c8382c")
 const WADE := -0.5                           # the river's bed
@@ -506,11 +506,21 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 		mm.set_instance_transform(i, at[i])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = poppy
-	m.albedo_color = Color.WHITE if poppy else Color("#d9bd68")
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 1.0
+	# the wind walks over the field in waves and bends what grows
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform vec4 tint : source_color = vec4(1.0);
+void vertex() {
+	vec2 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz;
+	float gust = sin(TIME * 1.1 - at.x * 0.16 - at.y * 0.07) * 0.6 + sin(TIME * 2.9 + at.x * 0.9 + at.y * 1.3) * 0.3;
+	vec3 w = vec3(0.20, 0.0, 0.07) * (0.5 + gust) * VERTEX.y * VERTEX.y * 2.2;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * w;
+}
+void fragment() { ALBEDO = tint.rgb * COLOR.rgb; ROUGHNESS = 1.0; }"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("tint", Color.WHITE if poppy else Color("#d9bd68"))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mi)

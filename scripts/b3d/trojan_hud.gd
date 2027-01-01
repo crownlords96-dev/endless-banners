@@ -148,7 +148,10 @@ func _draw() -> void:
 func _ratio() -> Vector2:
 	return size / Vector2(host.vp.size)
 
-## Names and health over heads: every team-mate near, every enemy he can see near.
+## Names and health over heads: team-mates round him, and an enemy only once he is close to him.
+const TAG_FOE := 8.5
+const TAG_MATE := 20.0
+
 func _tags() -> void:
 	var k := s()
 	for u in host.units:
@@ -161,12 +164,17 @@ func _tags() -> void:
 			continue
 		var q := host.cam.unproject_position(p) * _ratio()
 		var us: bool = u["team"] == host.me["team"]
+		# an enemy's bar opens only when the hero comes near him (Yahya, Jan 2 2027)
+		var near := host.flat(u).distance_to(host.flat(host.me))
+		var seen := smoothstep(TAG_FOE + 1.5, TAG_FOE - 1.0, near) if not us else smoothstep(TAG_MATE + 3.0, TAG_MATE, near)
+		if seen <= 0.01:
+			continue
 		var z := clampf(14.0 / d, 0.45, 1.0)
 		var w := 62 * k * z
-		draw_rect(Rect2(q.x - w * 0.5 - 1, q.y - 1, w + 2, 6 * k * z + 2), Color(0.08, 0.04, 0.02, 0.8))
-		draw_rect(Rect2(q.x - w * 0.5, q.y, w * clampf(f.hp / f.max_hp, 0, 1), 6 * k * z), C_US if us else C_THEM)
+		draw_rect(Rect2(q.x - w * 0.5 - 1, q.y - 1, w + 2, 6 * k * z + 2), Color(0.08, 0.04, 0.02, 0.8 * seen))
+		draw_rect(Rect2(q.x - w * 0.5, q.y, w * clampf(f.hp / f.max_hp, 0, 1), 6 * k * z), Color(C_US if us else C_THEM, seen))
 		if d < 26.0:
-			words(u["name"], q - Vector2(0, 4 * k), 12 * maxf(z, 0.75), Color("#dcecff") if us else Color("#ffd9d2"), true, 4)
+			words(u["name"], q - Vector2(0, 4 * k), 12 * maxf(z, 0.75), Color(Color("#dcecff") if us else Color("#ffd9d2"), seen), true, 4)
 
 ## The way home: the horse between the two castles, and the clock under it.
 func _strip() -> void:
@@ -179,6 +187,21 @@ func _strip() -> void:
 	draw_rect(Rect2(x0, y - 4 * k, w * h, 8 * k), C_US.darkened(0.15))
 	draw_rect(Rect2(x0 + w * h, y - 4 * k, w * (1 - h), 8 * k), C_THEM.darkened(0.15))
 	draw_line(Vector2(size.x * 0.5, y - 7 * k), Vector2(size.x * 0.5, y + 7 * k), Color("#fff1cf"), 2 * k)
+	# the two half-way lines; a shut one glows and counts
+	for t in 2:
+		var m := 0.25 if t == 0 else 0.75
+		var c: Color = C_US if t == 0 else C_THEM
+		var on: bool = host.hold.left[t] > 0.0
+		draw_line(Vector2(x0 + w * m, y - 9 * k), Vector2(x0 + w * m, y + 9 * k), c.lightened(0.5) if on else Color("#fff1cf", 0.55), (4 if on else 2) * k)
+		if on:
+			words("SHUT %d" % ceili(host.hold.left[t]), Vector2(x0 + w * m, 66 * k), 13, c.lightened(0.45))
+	if host.guards > 0:
+		var gt: int = host.rider["team"] if not host.rider.is_empty() else 0
+		var gx := x0 + w * h
+		for i in mini(host.guards, 5):
+			var ax := gx + (20 + i * 7) * k * (-1.0 if gt == 0 else 1.0)
+			var dx := 4 * k * (-1.0 if gt == 0 else 1.0)
+			draw_polyline(PackedVector2Array([Vector2(ax - dx, y - 5 * k), Vector2(ax + dx, y), Vector2(ax - dx, y + 5 * k)]), Color("#fff1cf"), 2.4 * k, true)
 	for e in [[x0 - 14 * k, C_US], [x0 + w + 14 * k, C_THEM]]:
 		_castle(Vector2(e[0], y), 11 * k, e[1])
 	_horse(Vector2(x0 + w * h, y), 15 * k)

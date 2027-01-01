@@ -148,6 +148,7 @@ const BANK_DB := {"sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_sp
 const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up", "boss_roar", "boss_rage", "event_horn",
 	"war_drums", "gong", "prize"]
 const GAP := 0.07
+var _dice := RandomNumberGenerator.new()     # its own, so sound never shifts what the game rolls
 var last_at := {}
 
 ## Dec 31 (Yahya): a battle sound is three layers played together, each picked at random from
@@ -204,7 +205,7 @@ func play(name: String) -> void:
 	last_at[name] = now
 	if bank.has(name):
 		st = _take(name)
-		pitch = 1.0 if name in NO_JITTER else randf_range(0.93, 1.07)
+		pitch = 1.0 if name in NO_JITTER else _dice.randf_range(0.93, 1.07)
 		db = float(BANK_DB.get(name, 0.0))
 	elif streams.has(name):
 		st = streams[name]
@@ -217,9 +218,9 @@ func play(name: String) -> void:
 ## One of a sound's takes, never the one that played last.
 func _take(name: String) -> AudioStream:
 	var arr: Array = bank[name]
-	var n := randi() % arr.size()
+	var n := _dice.randi() % arr.size()
 	if arr.size() > 1 and n == int(last_take.get(name, -1)):
-		n = (n + 1 + randi() % (arr.size() - 1)) % arr.size()
+		n = (n + 1 + _dice.randi() % (arr.size() - 1)) % arr.size()
 	last_take[name] = n
 	return arr[n]
 
@@ -237,9 +238,9 @@ func _layers(kind: String) -> void:
 		if not bank.has(l[0]):
 			continue
 		var st := _take(l[0])
-		var db := float(l[1]) + randf_range(-2.0, 1.5)
-		var pitch := randf_range(0.88, 1.12)
-		var wait := float(l[2]) + randf_range(0.0, 0.012)
+		var db := float(l[1]) + _dice.randf_range(-2.0, 1.5)
+		var pitch := _dice.randf_range(0.88, 1.12)
+		var wait := float(l[2]) + _dice.randf_range(0.0, 0.012)
 		if float(l[2]) <= 0.0:
 			_voice_out(st, db, pitch)
 		else:
@@ -268,7 +269,7 @@ func own(id: String, key: String) -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
 	if Data.sound_on and now - float(last_at.get(path, -1.0)) >= GAP:
 		last_at[path] = now
-		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else randf_range(0.93, 1.07))
+		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else _dice.randf_range(0.93, 1.07))
 		if OWN_LAYERS.has(key):
 			_layers(String(OWN_LAYERS[key]))
 	return true

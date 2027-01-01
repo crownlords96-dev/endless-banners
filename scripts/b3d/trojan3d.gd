@@ -23,6 +23,10 @@ const WALK := 3.4
 const RUN := 6.4
 const SHOT := 34.0
 const DROP := 3.0
+const ESCORT := 0.08         # each team-mate beside the cart makes it this much faster
+const ESCORT_MOST := 0.4
+const ESCORT_R := 6.0
+const HORN_AT := 34.0        # metres from home where the castle's horn sounds
 const FAR := 45.0
 const FAR_TOP := 56.0
 const RANKS := ["King", "Queen", "Advisor", "Envoy", "General", "Rank 2", "Rank 1"]
@@ -36,6 +40,7 @@ const FOES := ["Bjorn", "Min-jun", "Hana", "Kenji", "Leon", "Iain", "Etzel", "Ni
 var hero_id := "saladin"
 var size := 5
 var rank := "King"
+var fate := 0
 var auto := false            # dev: the computer plays the hero too
 
 var box: SubViewportContainer
@@ -67,11 +72,20 @@ var held := {}
 var shake := 0.0
 var cam_to := Vector3.ZERO
 var tint := false
+var cart: TrojanCart         # the ring round the cart, its marks and sounds
+var hold: TrojanHold         # the half-way lines
+var life: TrojanLife
+var guards := 0              # team-mates walking with the driver
+var horn := [true, true]
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	layer = 5
-	rng.randomize()
+	if fate != 0:                # dev: the same match twice
+		seed(fate)
+		rng.seed = fate
+	else:
+		rng.randomize()
 	box = SubViewportContainer.new()
 	box.stretch = true
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -92,6 +106,12 @@ func _ready() -> void:
 	horse = TrojanHorse.new()
 	world.add_child(horse)
 	horse.rotation.y = PI          # it looks to the sea until someone drives it
+	cart = TrojanCart.new()
+	cart.setup(horse, world)
+	hold = TrojanHold.new()
+	hold.setup(world)
+	life = TrojanLife.new()
+	life.setup(world, cam)
 	hud = TrojanHud.new()
 	hud.host = self
 	add_child(hud)
@@ -221,6 +241,14 @@ func _process(dt: float) -> void:
 	for u in units:
 		_settle(u, dt)
 		(u["f"] as Fighter3D).tick(dt)
+		_off_cart(u)
+	cart.tick(dt, int(rider["team"]) if not rider.is_empty() else -1, cam.global_position, Data.sound_on)
+	var steps: Array = []
+	for u in units:
+		if alive(u) and not riding(u) and float(u["y"]) < 2.0:
+			steps.append(flat(u))
+	steps.append(horse.flat())
+	life.tick(dt, steps)
 	_fly(dt)
 	_gates(dt)
 	_camera(dt)
@@ -318,13 +346,11 @@ func _settle(u: Dictionary, dt: float) -> void:
 		was = now
 	if alive(u):
 		var go := TrojanMap.step(was, now, u["y"], u["team"])
-		var hp := go - horse.flat()
-		if absf(hp.x) < 5 and absf(hp.y) < 5 and float(u["y"]) < 2.0:       # the cart is solid
-			var ax := Vector2(sin(horse.rotation.y), cos(horse.rotation.y))
-			var along := clampf(hp.dot(ax), -2.2, 2.4)
-			var off := hp - ax * along
-			if off.length() < 2.0:
-				go = horse.flat() + ax * along + (off.normalized() if off.length() > 0.01 else ax.orthogonal()) * 2.0
+		if float(u["y"]) < 4.0:       # the cart is solid, and its ring keeps everybody a step off it
+			var out := TrojanCart.outside(go, horse.flat(), horse.rotation.y)
+			if out != go:
+				cart.touch(go)
+				go = out
 		now = go
 	u["last"] = now
 	var floor_y := TrojanMap.height(now)
@@ -339,6 +365,19 @@ func _settle(u: Dictionary, dt: float) -> void:
 		u["vy"] = 0.0
 		u["y"] = lerpf(u["y"], floor_y, minf(1.0, dt * 14.0))
 	f.holder.position = Vector3(now.x, u["y"], now.y)
+
+## A lunge, a throw-back or a fallen body may have moved him since his feet were set: still outside.
+func _off_cart(u: Dictionary) -> void:
+	if riding(u) or float(u["y"]) > 4.0:
+		return
+	var h: Node3D = (u["f"] as Fighter3D).holder
+	var p := Vector2(h.position.x, h.position.z)
+	var out := TrojanCart.outside(p, horse.flat(), horse.rotation.y, 0.0 if alive(u) else 0.9)
+	if out != p:
+		h.position.x = out.x
+		h.position.z = out.y
+		if not alive(u):
+			u["last"] = out
 
 func _hip(f: Fighter3D) -> float:
 	return float(f.holder.get_meta("def", {}).get("height", 2.2)) * 0.5
@@ -583,7 +622,7 @@ func _wall(a: Vector3, b: Vector3) -> bool:
 # ---------------------------------------------------------------- horse
 
 func near_horse(u: Dictionary) -> bool:
-	return flat(u).distance_to(horse.flat()) < 4.6 and float(u["y"]) < 1.5
+	return TrojanCart.gap(flat(u), horse.flat(), horse.rotation.y) < TrojanCart.WIDE + 1.1 and float(u["y"]) < 1.5
 
 func can_mount(u: Dictionary) -> bool:
 	return rider.is_empty() and alive(u) and near_horse(u) and (u["f"] as Fighter3D).can_act()
@@ -615,7 +654,7 @@ func _dismount(fell := false) -> void:
 	rider = {}
 	horse.moving = 0.0
 	_seat(f, false)
-	var side := Vector2(cos(horse.rotation.y), -sin(horse.rotation.y)) * 2.8
+	var side := Vector2(cos(horse.rotation.y), -sin(horse.rotation.y)) * (TrojanCart.WIDE + 0.2)
 	var at := horse.flat() + side
 	f.holder.position = Vector3(at.x, f.holder.position.y, at.y)
 	u["last"] = at
@@ -672,9 +711,16 @@ class Seat extends SkeletonModifier3D:
 		return (n as Node3D).global_basis.orthonormalized() if n is Node3D else Basis.IDENTITY
 
 func _drive(dt: float) -> void:
+	_escort(dt)
+	var through := hold.tick(dt, horse, int(rider["team"]) if not rider.is_empty() else -1)
+	if through >= 0:
+		say("THE HORSE IS PAST YOUR POSTS" if through == int(me["team"]) else "THE HORSE IS PAST THEIR POSTS", 2.4)
+		tell("The road is shut behind it for %d s" % int(TrojanHold.TIME), through)
+		Sfx.play_stream(load("res://assets/sfx/trojan_hold.ogg"), 0.0)
 	if rider.is_empty():
 		horse.drive(0, 0.0, dt)
 		return
+	_horn(int(rider["team"]))
 	var gas := 0.0
 	var f: Fighter3D = rider["f"]
 	var back := false
@@ -699,8 +745,30 @@ func _drive(dt: float) -> void:
 					bd = k
 					horse.pick = w
 			gas = 1.0 if stick.length() > 0.35 and not back else gas
+	if gas > 0.0 and hold.shut(1 - int(rider["team"]), horse):
+		gas = 0.0                    # the bollards stand in his way
 	horse.drive(rider["team"], gas, dt)
 	f.move_now = ""
+
+## Team-mates who walk beside the cart lend a shoulder (Yahya approved the idea on Jan 2 2027).
+func _escort(dt: float) -> void:
+	guards = 0
+	if not rider.is_empty():
+		for u in units:
+			if u["team"] == rider["team"] and alive(u) and not riding(u) and float(u["y"]) < 1.5 and TrojanCart.gap(flat(u), horse.flat(), horse.rotation.y) < ESCORT_R:
+				guards += 1
+	horse.push = move_toward(horse.push, 1.0 + minf(ESCORT_MOST, guards * ESCORT), dt * 0.4)
+
+## The castle that sees the horse come home blows its horn, once for each coming.
+func _horn(team: int) -> void:
+	for t in 2:
+		var d := TrojanMap.to_home(horse.key, horse.d, t)
+		if t == team and horn[t] and d < HORN_AT:
+			horn[t] = false
+			say("THE HORSE NEARS YOUR CASTLE" if t == int(me["team"]) else "THE HORSE NEARS THEIR CASTLE", 2.4)
+			Sfx.play_stream(load("res://assets/sfx/trojan_horn.ogg"), 0.0)
+		elif d > HORN_AT + 12.0:
+			horn[t] = true
 
 ## The way a road leaves a fork, as a flat direction.
 func way_dir(node: String, to: String) -> Vector2:

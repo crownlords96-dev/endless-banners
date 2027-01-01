@@ -2,6 +2,7 @@ extends Node
 ## Dev tools of the Trojan Horse mode (-- --trojan ...):
 ##   rules    checks Yahya's rules one by one and quits (exit code 1 when one fails)
 ##   watch    the computer plays both sides to the end, prints what happened and quits
+##   movie    a whole match with its sound, to the end page (run with --write-movie out.avi --fixed-fps 15)
 ##   shots=DIR  takes the stills and quits
 ## Run headless and fast: godot --headless --fixed-fps 20 --path . res://tools/tools_3d.tscn -- --trojan auto watch
 
@@ -21,6 +22,9 @@ func _ready() -> void:
 		_shots.call_deferred()
 
 func _process(_dt: float) -> void:
+	if opt.has("movie") and t.over_t > 5.0:
+		print("END %s, %d s left, kills %s" % [t.over, t.clock, t.kills])
+		get_tree().quit()
 	if not opt.has("watch"):
 		return
 	if said - t.clock >= float(opt.get("every", "30")) or said == 0.0:
@@ -215,6 +219,7 @@ func _rules() -> void:
 	h._place()
 	h.rotation.y = PI
 	t.live = true
+	await _new_rules(blue, red)
 	# circles
 	var f: Fighter3D = blue["f"]
 	f.energy = 0
@@ -288,6 +293,99 @@ func _rules() -> void:
 	check("time out: the nearer castle wins", t.over == "DEFEAT")
 	print("rules: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
+
+## The rules of Jan 2 2027: the ring round the cart, the escort, the half-way lines, the bars.
+func _new_rules(blue: Dictionary, red: Dictionary) -> void:
+	var h := t.horse
+	h.key = "C>J0"
+	h.d = 0.0
+	h._place()
+	h.rotation.y = 0.4
+	h.moving = 0.0
+	var least := 9.0
+	for i in 24:
+		var a := i * TAU / 24
+		var from := h.flat() + Vector2(cos(a), sin(a)) * 9.0
+		put(blue, from)
+		var f: Fighter3D = blue["f"]
+		for k in 40:                       # he walks, leaps and lunges straight at it
+			var go := (h.flat() - t.flat(blue)).normalized() * 0.45
+			f.holder.position += Vector3(go.x, 0, go.y)
+			if i % 3 == 0:
+				blue["y"] = 1.6
+			t._settle(blue, 0.02)
+			f.holder.position += Vector3(go.x, 0, go.y)
+			t._off_cart(blue)
+			least = minf(least, TrojanCart.gap(t.flat(blue), h.flat(), h.rotation.y))
+	check("nobody steps into the cart's ring (nearest %.2f m)" % least, least > TrojanCart.WIDE - 0.02)
+	put(blue, h.flat() + Vector2(0.5, 0.2))
+	(blue["f"] as Fighter3D).holder.position.y = 0.0
+	await wait(0.2)
+	check("put inside it he is set outside (%.2f m)" % TrojanCart.gap(t.flat(blue), h.flat(), h.rotation.y), TrojanCart.gap(t.flat(blue), h.flat(), h.rotation.y) > TrojanCart.WIDE - 0.1)
+	# the escort
+	h.rotation.y = -PI * 0.5
+	for u in t.units:
+		put(u, Vector2(-94 if u["team"] == 0 else 94, (u["i"] - 2) * 2.0))
+	t.rider = blue
+	blue["road"] = "J0"
+	blue["bot"] = true
+	await wait(4.0)
+	var d0 := h.d
+	await wait(4.0)
+	var alone := h.d - d0
+	var n := 0
+	for u in t.units:
+		if u["team"] == 0 and not t.riding(u) and n < 3:
+			n += 1
+			u["n_"] = n
+	var go := 0.0
+	while go < 8.0:
+		for u in t.units:
+			if u.has("n_"):
+				put(u, h.flat() + Vector2(float(u["n_"]) * 2.0 - 4.0, 4.5))
+		if go < 4.0:
+			d0 = h.d
+		await get_tree().process_frame
+		go += get_process_delta_time()
+	check("three beside the cart push it on (%.2f m in 4 s alone, %.2f m with them, %d counted)" % [alone, h.d - d0, t.guards], h.d - d0 > alone * 1.18 and h.d - d0 < alone * 1.3 and t.guards == 3)
+	for u in t.units:
+		if u.has("n_"):
+			put(u, Vector2(-94, (u["i"] - 2) * 2.0))
+			u.erase("n_")
+	# the half-way line
+	var hold := t.hold
+	h.key = "C>J0"
+	var l := TrojanMap.length(TrojanMap.roads[h.key])
+	while TrojanMap.to_home(h.key, h.d, 0) > hold.half[0] + 1.5:
+		h.d += 0.5
+	h.d = minf(h.d, l)
+	h._place()
+	check("the line is open before the horse is through", hold.left[0] == 0.0)
+	await wait(3.5)
+	check("through the posts: the road shuts behind it (%.0f s)" % hold.left[0], hold.left[0] > 20.0)
+	t._dismount()
+	put(blue, Vector2(-94, 0))
+	t.rider = red
+	red["road"] = "J1"
+	red["bot"] = true
+	var far := 0.0
+	while hold.left[0] > 0.2:
+		await get_tree().process_frame
+		far = maxf(far, TrojanMap.to_home(h.key, h.d, 0))
+	check("the enemy cannot drive it back over the line (%.1f of %.1f m)" % [far, hold.half[0]], far < hold.half[0] + 0.2)
+	await wait(4.0)
+	check("and when the time is out he can (%.1f m)" % TrojanMap.to_home(h.key, h.d, 0), TrojanMap.to_home(h.key, h.d, 0) > hold.half[0] + 1.0)
+	t._dismount()
+	red["bot"] = false
+	blue["bot"] = false
+	h.key = "C>J0"
+	h.d = 0.0
+	h._place()
+	h.rotation.y = PI
+	h.moving = 0.0
+	t.rune_next = Trojan3D.RUNE_FIRST
+	for r: Dictionary in t.map["runes"]:
+		(r["lit"] as Node3D).visible = false
 
 func touch(id: int, p: Vector2, on: bool) -> void:
 	t.hud._finger(id, p, on)
@@ -370,6 +468,65 @@ func _shots() -> void:
 		put(t.me, TrojanMap.RUNES[2] + Vector2(-4, 0))
 		await wait(0.2)
 		await snap("circle")
+	if only == "life":
+		for u in t.units:
+			if u["f"] != t.me["f"]:
+				put(u, Vector2(-94 if u["team"] == 0 else 94, (u["i"] - 2) * 2.0))
+		t.hud.visible = false
+		put(t.me, Vector2(-94, 0))
+		var l := t.life
+		var s: Vector2 = l.sheep[0]["at"]
+		t.film = [Vector3(s.x - 5.5, 2.2, s.y + 4.0), Vector3(s.x, 0.8, s.y - 1)]
+		await wait(1.5)
+		await snap("sheep")
+		var b: Vector3 = l.birds[0]["at"]
+		t.film = [b + Vector3(3.6, 1.4, 3.0), b + Vector3(0, 0.3, 0)]
+		await wait(0.3)
+		await snap("doves")
+		l._scare(0)
+		await wait(0.9)
+		t.film = [b + Vector3(6, 1.6, 6), (l.birds[0]["at"] as Vector3) + Vector3(0, 0, 0)]
+		await wait(0.1)
+		await snap("fly")
+		var q: Vector3 = (t.hold.rows[0][2] as Node3D).position
+		t.hold.left[0] = 30.0
+		t.film = [Vector3(q.x + 10, 4.4, q.z + 8), Vector3(q.x, 1.4, q.z)]
+		await wait(1.5)
+		await snap("posts")
+		t.film = [Vector3(-70, 4.2, 9), Vector3(-88, 7.5, 1)]
+		await wait(0.2)
+		await snap("gate")
+		t.film = [Vector3(-30, 9, -20), Vector3(-18, 9, -90)]
+		await wait(0.2)
+		await snap("sea")
+		# the cart on its way, with people pressing round it
+		h.key = "C>J0"
+		h.d = 2.0
+		h.rotation.y = -PI * 0.5
+		t.rider = t.me
+		t._seat(t.me["f"], true)
+		t.me["bot"] = true
+		t.me["road"] = "J0"
+		t.film = [Vector3(-3, 3.4, 9.5), Vector3(-6, 1.4, 0)]
+		await wait(7.0)
+		for u in t.units:
+			if u["f"] != t.me["f"]:
+				put(u, h.flat() + Vector2(-3.0 + u["i"] * 1.9, 3.2 if u["team"] == 0 else -3.2))
+				(u["f"] as Fighter3D).holder.rotation.y = PI if u["team"] == 0 else 0.0
+		for k in 20:
+			for u in t.units:
+				if u["f"] != t.me["f"]:
+					(u["f"] as Fighter3D).holder.position.z -= 0.05 * signf((u["f"] as Fighter3D).holder.position.z - h.position.z)
+			t.film = [h.position + Vector3(6.5, 3.6, 7.5), h.position + Vector3(0, 1.0, 0)]
+			await get_tree().process_frame
+		await snap("ring")
+		for u in t.units:
+			if u["f"] != t.me["f"]:
+				put(u, Vector2(-94 if u["team"] == 0 else 94, (u["i"] - 2) * 2.0))
+		await wait(4.0)
+		t.film = [h.position + Vector3(8.5, 2.6, 3.0), h.position + Vector3(2.5, 0.1, 0)]
+		await wait(0.2)
+		await snap("marks")
 	get_tree().quit()
 
 ## film=DIR from=40 to=70: frames of a match the computer plays, 15 a second (run with --fixed-fps 15).
@@ -381,7 +538,7 @@ func _film() -> void:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 	var n := 0
-	while Trojan3D.MATCH - t.clock < b and t.over == "":
+	while (Trojan3D.MATCH - t.clock < b and t.over == "") or (b > Trojan3D.MATCH and t.over != "" and t.over_t < 5.0):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/f%04d.jpg" % [opt["film"], n], 0.9)
 		n += 1
