@@ -3416,6 +3416,9 @@ func demo_ult(save: bool, view := "") -> void:
 		linked = true     # as in the real game: no words over the celebration
 		fin_sent = true
 	(foe if view == "taken" else hero).rage = Fighter3D.MAX_RAGE
+	if "wounded" in OS.get_cmdline_user_args():
+		var who: Fighter3D = foe if view == "taken" else hero     # for what changes at low health
+		who.hp = who.max_hp * 0.4
 	ult_auto = true     # "taken": the opponent's falls on us
 	if view.begins_with("run"):
 		# the opponent runs across while the ultimate comes: the beast must still find him

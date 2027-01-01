@@ -4,6 +4,8 @@ extends Ult3D
 ## own blood: make no peace. The sky turns to a violet dusk, the rock rises out of the sand behind the
 ## opponent, the two words burn up on it, he cuts it crosswise with his two swords, there is a
 ## breath of silence, and the pieces come down on the closing ring.
+## His revenge: under half of his health the rock is larger, blood burns in all its cracks, the
+## sky goes almost black, and the last blow is a quarter heavier.
 ## The one who is hit sees the rock rise behind Al-Zir Salim, as he looks that way.
 
 const CATCH := 3.0
@@ -22,6 +24,10 @@ const BLOOD := Color(1.0, 0.2, 0.1)
 const DUSK := {"back": Color(0.2, 0.15, 0.3), "amb": Color(0.6, 0.56, 0.8), "amb_e": 0.42,
 	"fog": Color(0.38, 0.28, 0.44), "sun": Color(0.78, 0.68, 1.0), "sun_e": 0.5, "ring": Color(0.46, 0.34, 0.56)}
 
+const WRATH_SKY := {"back": Color(0.1, 0.03, 0.08), "amb": Color(0.5, 0.42, 0.64), "amb_e": 0.36,
+	"fog": Color(0.26, 0.13, 0.22), "sun": Color(0.72, 0.6, 0.95), "sun_e": 0.42, "ring": Color(0.36, 0.14, 0.24)}
+const WRATH := 1.25
+
 # desert rock. COLOR.r marks the faces the swords opened: they glow. The words are cut
 # into the front and fill with light from right to left, the upper word first.
 const ROCK := "shader_type spatial;
@@ -34,6 +40,7 @@ uniform float heat = 1.0;     // of the cuts
 uniform float gone = 0.0;
 uniform float lean = 0.86;
 uniform float seed = 0.0;
+uniform float wrath = 0.0;    // his revenge: blood burns in the cracks
 varying vec3 p;
 float h(vec3 v) { return fract(sin(dot(v, vec3(12.9, 78.2, 37.7))) * 43758.5); }
 float n(vec3 v) { vec3 i = floor(v); vec3 f = fract(v); f = f * f * (3.0 - 2.0 * f);
@@ -56,20 +63,30 @@ void fragment() {
 	float crack = 1.0 - smoothstep(0.0, 0.035, abs(n(q * 1.9 + 4.0) - 0.5));
 	c *= 1.0 - 0.45 * crack;
 	vec3 glow = vec3(0.0);
+	if (wrath > 0.0) {
+		float vein = 1.0 - smoothstep(0.0, 0.055, abs(n(q * 1.9 + 4.0) - 0.5));
+		float beat = 0.65 + 0.35 * sin(TIME * 7.0 - p.y * 1.6);
+		float climb = smoothstep(-0.4, 0.4, wrath * 8.5 - 4.6 - p.y);       // from the foot to the top
+		glow = mix(vec3(0.85, 0.05, 0.02), vec3(1.0, 0.5, 0.14), vein * vein) * vein * beat * climb * 1.25;
+		c *= 1.0 - 0.3 * climb;
+	}
 	float rough = 0.9;
 	if (COLOR.r > 0.5) {
 		float deep = n(q * 3.4);
 		c = mix(c, vec3(0.3, 0.05, 0.03), 0.6);
-		glow = mix(vec3(0.75, 0.05, 0.02), vec3(1.0, 0.45, 0.12), deep) * (0.35 + deep) * heat;
+		glow += mix(vec3(0.75, 0.05, 0.02), vec3(1.0, 0.45, 0.12), deep) * (0.35 + deep) * heat;
 	} else if (p.z > 0.0) {
-		vec2 uv = vec2(p.x / 3.9 + 0.5, 0.5 - (p.y - 0.5) / 3.9);
+		vec2 uv = vec2(p.x / 3.9 + 0.5, 0.5 - (p.y - 0.5 + 0.35 * wrath) / 3.9);
 		if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+			// the burning cracks fade behind the words
+			vec2 mid = smoothstep(vec2(0.0), vec2(0.16), uv) * smoothstep(vec2(1.0), vec2(0.84), uv);
+			glow *= 1.0 - 0.85 * mid.x * mid.y * smoothstep(0.0, 0.3, lit);
 			// the blood runs down a little under the strokes
 			float run = 0.0;
 			float col = h(vec3(floor(uv.x * 46.0), 3.0, seed));
 			for (int i = 1; i < 7; i++) {
 				float d = float(i) * 0.014;
-				run = max(run, texture(words, uv - vec2(0.0, d)).r * step(d, (col - 0.55) * 0.2 * smoothstep(0.5, 1.0, lit)));
+				run = max(run, texture(words, uv - vec2(0.0, d)).r * step(d, (col - 0.55 + 0.08 * wrath) * 0.2 * smoothstep(0.5, 1.0, lit)));
 			}
 			float edge = texture(words, uv + vec2(0.006, -0.008)).r;
 			float ink = max(texture(words, uv).r, run * 0.8);
@@ -104,6 +121,8 @@ var rock: ShaderMaterial
 var stone: Node3D               # stands at the middle of the cross; +z looks at the ring
 var parts: Array = []           # top, left, foot, right: {n, home}
 var out_ := 0.0
+var wrath := false              # settled when the place is
+var wrath_k := 0.0
 var cuts := 0
 var blades: Array = []          # the light of each sword across the rock
 var dropped := false
@@ -148,7 +167,13 @@ func _process(dt: float) -> void:
 		dark = move_toward(dark, 1.0, dt * 1.4)
 	elif clock > 0.7:
 		dark = move_toward(dark, 0.0, dt * 1.4)
-	day(DUSK, dark)
+	if wrath_k > 0.0:
+		var sky := {}
+		for k: String in DUSK:
+			sky[k] = lerp(DUSK[k], WRATH_SKY[k], wrath_k)
+		day(sky, dark)
+	else:
+		day(DUSK, dark)
 
 func _come(dt: float) -> void:
 	var k := clampf(clock / show_t, 0.0, 1.0)
@@ -165,12 +190,16 @@ func _come(dt: float) -> void:
 		out_ = minf(1.0, out_ + dt / RISE)
 		var up := 1.0 - pow(1.0 - out_, 2.6)
 		stone.position.y = lerpf(-UP - 0.4, MID, up) * stone.scale.y
+		if wrath:
+			wrath_k = out_
+			rock.set_shader_parameter("wrath", wrath_k)
 		stone.rotation.z = 0.012 * sin(clock * 60.0) * (1.0 - out_)
 		if out_ >= 1.0:
 			go("write")
 
 ## Behind the ring as the one who looks sees it, inside the wall.
 func _stand() -> void:
+	wrath = f.hp < f.max_hp * 0.5
 	var way := pt - at_me()
 	way = way.normalized() if way.length() > 0.3 else f.forward()
 	var far := CATCH * 0.5 + 1.5
@@ -185,7 +214,7 @@ func _stand() -> void:
 			break
 	stone = Node3D.new()
 	add_child(stone)
-	stone.scale = Vector3.ONE * (1.22 if own else 1.0)     # he sees it from further away
+	stone.scale = Vector3.ONE * (1.22 if own else 1.0) * (1.12 if wrath else 1.0)     # he sees it from further away
 	stone.global_position = Vector3(best.x, (-UP - 0.4) * stone.scale.y, best.z)
 	stone.rotation.y = atan2(pt.x - best.x, pt.z - best.z)
 	var turn := [LEAN, PI - LEAN, PI + LEAN, TAU - LEAN, TAU + LEAN]
@@ -206,7 +235,9 @@ func _stand() -> void:
 		mi.position = -mid
 		parts.append({"n": n, "home": mid})
 	Sfx.play("stone_rise")
-	war.shake = maxf(war.shake, 0.35)
+	if wrath:
+		Sfx.play("quake")
+	war.shake = maxf(war.shake, 0.55 if wrath else 0.35)
 	var side := (pt - best).normalized().cross(Vector3.UP)
 	for i in 5:
 		Bits3D.dirt(world, best + side * (i - 2) * 1.0, 12, 1.6)
@@ -351,6 +382,7 @@ func _blow() -> void:
 	var hot := Ships3D._mat("zir_rock", ROCK)
 	hot.set_shader_parameter("seed", 5.0)
 	hot.set_shader_parameter("heat", 1.0)
+	hot.set_shader_parameter("wrath", 1.0 if wrath else 0.0)
 	create_tween().tween_property(hot, "shader_parameter/heat", 0.15, 1.2)
 	var toward := at_me() - pt
 	toward = toward.normalized() if toward.length() > 0.2 else Vector3.BACK
@@ -363,7 +395,9 @@ func _blow() -> void:
 		var big := i % 3 == 0
 		_fling(_quarters[i % 4], hot, pt + o * 0.9 + Vector3(0, 0.6, 0),
 			o * randf_range(2.0, 5.0) + Vector3(0, randf_range(3.0, 7.0), 0), randf_range(0.26, 0.34) if big else randf_range(0.13, 0.22))
-	war._volley_hits(f, pt, CATCH, float(u["mult"]), float(u["down"]))
+	# his passive under half health counts already: together they come to a quarter more
+	var more := maxf(1.0, WRATH / (1.0 + float(f.pas.get("low_hp_dmg", 0.0)) / 100.0)) if wrath else 1.0
+	war._volley_hits(f, pt, CATCH, float(u["mult"]) * more, float(u["down"]) + (0.3 if wrath else 0.0))
 
 func _leave() -> void:
 	if stone != null:
