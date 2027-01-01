@@ -736,6 +736,8 @@ var charge_len := 0.0
 var charge_run := 0.0
 var charge_hit := false
 var charge_mark: MeshInstance3D = null
+var charge_fill: Node3D = null
+var charge_puff := 0.0
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
@@ -1299,6 +1301,7 @@ func _charge_end() -> void:
 	if charge_mark != null:
 		charge_mark.queue_free()
 		charge_mark = null
+		charge_fill = null
 	if charge_t >= 0.0:
 		ai_off = false
 	charge_t = -1.0
@@ -1340,16 +1343,51 @@ func _keeper_tick(dt: float) -> void:
 		world.add_child(charge_mark)
 		charge_mark.position = foe.holder.position + charge_dir * charge_len * 0.5 + Vector3(0, 0.04, 0)
 		charge_mark.rotation.y = atan2(charge_dir.x, charge_dir.z)
+		# the lane fills from his end to the far end: when it is full, he rides
+		charge_fill = Node3D.new()
+		charge_mark.add_child(charge_fill)
+		charge_fill.position = Vector3(0, 0.015, -charge_len * 0.5)
+		var fm := BoxMesh.new()
+		fm.size = Vector3(CHARGE_W * 0.86, 0.02, charge_len)
+		var fi := MeshInstance3D.new()
+		fi.mesh = fm
+		var ft := mt.duplicate() as StandardMaterial3D
+		ft.albedo_color.a = 0.5
+		fi.material_override = ft
+		fi.position = Vector3(0, 0, charge_len * 0.5)
+		charge_fill.add_child(fi)
+		charge_fill.scale = Vector3(1, 1, 0.001)
+		# two dark edges, so the lane reads on any sand
+		for sx: float in [-1.0, 1.0]:
+			var em := BoxMesh.new()
+			em.size = Vector3(0.1, 0.03, charge_len)
+			var ei := MeshInstance3D.new()
+			ei.mesh = em
+			var et := mt.duplicate() as StandardMaterial3D
+			et.albedo_color = Color(0.03, 0.03, 0.05, 0.75)
+			ei.material_override = et
+			ei.position = Vector3(sx * CHARGE_W * 0.5, 0.01, 0)
+			charge_mark.add_child(ei)
 		return
 	charge_t += dt
 	foe.holder.rotation.y = lerp_angle(foe.holder.rotation.y, atan2(charge_dir.x, charge_dir.z), minf(1.0, dt * 10.0))
 	if charge_t < CHARGE_WARN:
-		(charge_mark.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.3 * charge_t / CHARGE_WARN
+		var fk := charge_t / CHARGE_WARN
+		(charge_mark.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.15 * fk
+		charge_fill.scale.z = maxf(0.001, fk * fk)
 		return
 	# he rides: straight down the lane, whatever stands in it
 	var step := CHARGE_SPEED * dt
 	foe.holder.position += charge_dir * step
 	charge_run += step
+	# a trail of black smoke, with his eyes' colour low in it, boils up behind the gallop
+	charge_puff -= dt
+	if charge_puff <= 0.0:
+		charge_puff = 0.05
+		var bp := foe.holder.position - charge_dir * 1.1
+		var sd := charge_dir.cross(Vector3.UP) * randf_range(-0.5, 0.5)
+		Ghost3D.puff(self, world, bp + sd + Vector3(0, 0.25, 0), Color(0.03, 0.03, 0.045, 0.75), randf_range(0.9, 1.4), 0.9, -charge_dir * 0.6)
+		Ghost3D.puff(self, world, bp + sd + Vector3(0, 0.1, 0), Color(Ghost3D.HIT.r, Ghost3D.HIT.g, Ghost3D.HIT.b, 0.45), 0.45, 0.3, -charge_dir * 0.3)
 	if foe.can_act():
 		foe.play("run", 1.5)
 	var d := hero.holder.position - foe.holder.position

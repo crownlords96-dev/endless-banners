@@ -333,7 +333,8 @@ class Horse extends Node:
 			var down := sin(a) < 0.0
 			if down and not bool(leg_was.get(leg, true)) and gait > 0.12 and lift < 0.05 and world != null:
 				var hp := hoof(leg)
-				Ghost3D.puff(self, world, Vector3(hp.x, 0.06, hp.z), Color(0.03, 0.03, 0.045, 0.6), 0.3 + 0.25 * gait, 0.5)
+				Ghost3D.puff(self, world, Vector3(hp.x, 0.08, hp.z), Color(0.03, 0.03, 0.045, 0.7), 0.5 + 0.45 * gait, 0.6)
+				Ghost3D.puff(self, world, Vector3(hp.x, 0.05, hp.z), Color(Ghost3D.HIT.r, Ghost3D.HIT.g, Ghost3D.HIT.b, 0.4), 0.22 + 0.15 * gait, 0.25)
 				if t - hoof_at > 0.16:
 					hoof_at = t
 					Ghost3D.sound("keeper_hoof", -9.0 + 5.0 * gait)
@@ -466,31 +467,114 @@ static func puff(host: Node, world: Node3D, at: Vector3, col: Color, size: float
 	tw.tween_property(mm, "albedo_color:a", 0.0, 0.55).set_delay(0.35)
 	tw.chain().tween_callback(p.queue_free)
 
-## The ring that runs out over the ground from a stomp: a solid hoop, flat on the sand.
+## A stomp: a wave that stands up out of the ground and runs outward, a flat hoop under
+## it, clods of dark earth thrown up, and a scorched round left on the sand for a while.
 static func ring(host: Node, world: Node3D, at: Vector3, reach: float) -> void:
 	for i in 2:
 		var mm := StandardMaterial3D.new()
-		mm.albedo_color = Color(HIT.r, HIT.g, HIT.b, 0.75) if i == 0 else Color(0.03, 0.03, 0.05, 0.7)
+		mm.albedo_color = Color(HIT.r, HIT.g, HIT.b, 0.6) if i == 0 else Color(0.03, 0.03, 0.05, 0.8)
 		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# the standing wave: an open tube, taller in the middle of its run
+		var tube := CylinderMesh.new()
+		tube.top_radius = 0.93
+		tube.bottom_radius = 1.0
+		tube.height = 1.0
+		tube.radial_segments = 36
+		tube.rings = 1
+		tube.cap_top = false
+		tube.cap_bottom = false
+		var w := MeshInstance3D.new()
+		w.mesh = tube
+		w.material_override = mm
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(w)
+		var d := 0.07 * float(i)
+		var top := 0.9 - 0.35 * float(i)
+		var k := reach * (1.0 - 0.1 * float(i))
+		w.position = at
+		w.scale = Vector3(0.3, 0.05, 0.3)
+		var run := func(x: float) -> void:
+			var r := lerpf(0.3, k, 1.0 - pow(1.0 - x, 2.0))
+			var h := maxf(0.03, sin(minf(x * 1.25, 1.0) * PI) * top)
+			w.scale = Vector3(r, h, r)
+			w.position = at + Vector3(0, h * 0.5, 0)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_method(run, 0.0, 1.0, 0.55).set_delay(d)
+		tw.tween_property(mm, "albedo_color:a", 0.0, 0.25).set_delay(d + 0.32)
+		tw.chain().tween_callback(w.queue_free)
+		# the flat hoop under it
+		var hm := mm.duplicate() as StandardMaterial3D
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.82
+		tm.inner_radius = 0.8
 		tm.outer_radius = 1.0
 		tm.rings = 40
 		tm.ring_segments = 6
-		var r := MeshInstance3D.new()
-		r.mesh = tm
-		r.material_override = mm
-		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(r)
-		r.position = at + Vector3(0, 0.08 + 0.05 * float(i), 0)
-		r.scale = Vector3(0.4, 0.5, 0.4)
-		var d := 0.08 * float(i)
-		var tw := host.create_tween().set_parallel(true)
-		tw.tween_property(r, "scale", Vector3(reach, 0.25, reach), 0.45).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(mm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.22)
-		tw.chain().tween_callback(r.queue_free)
-	swell(host, world, at, 0.8)
+		var r2 := MeshInstance3D.new()
+		r2.mesh = tm
+		r2.material_override = hm
+		r2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(r2)
+		r2.position = at + Vector3(0, 0.06 + 0.04 * float(i), 0)
+		r2.scale = Vector3(0.4, 0.4, 0.4)
+		var t2 := host.create_tween().set_parallel(true)
+		t2.tween_property(r2, "scale", Vector3(k, 0.2, k), 0.5).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t2.tween_property(hm, "albedo_color:a", 0.0, 0.3).set_delay(d + 0.25)
+		t2.chain().tween_callback(r2.queue_free)
+	# the scorched round it leaves
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.02, 0.02, 0.035, 0.0)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.01
+	disc.radial_segments = 28
+	var sc := MeshInstance3D.new()
+	sc.mesh = disc
+	sc.material_override = sm
+	sc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(sc)
+	sc.position = at + Vector3(0, 0.035, 0)
+	sc.scale = Vector3(0.9, 1.0, 0.9)
+	var ts := host.create_tween()
+	ts.tween_property(sm, "albedo_color:a", 0.5, 0.1)
+	ts.tween_interval(1.6)
+	ts.tween_property(sm, "albedo_color:a", 0.0, 1.2)
+	ts.tween_callback(sc.queue_free)
+	# clods of earth thrown up and out
+	var n := 6 if Bits3D.lite else 14
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.09, 0.085, 0.1)
+	cm.roughness = 1.0
+	for i in n:
+		var bm := BoxMesh.new()
+		var sz := randf_range(0.09, 0.22)
+		bm.size = Vector3(sz, sz * randf_range(0.6, 1.0), sz * randf_range(0.7, 1.2))
+		var c := MeshInstance3D.new()
+		c.mesh = bm
+		c.material_override = cm
+		world.add_child(c)
+		var a := TAU * float(i) / float(n) + randf_range(-0.2, 0.2)
+		var dir := Vector3(cos(a), 0, sin(a))
+		var from := at + dir * randf_range(0.3, 0.8)
+		var far := randf_range(1.2, reach * 0.95)
+		var high := randf_range(0.9, 2.1)
+		var spin := Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		c.position = from
+		var fly := func(x: float) -> void:
+			c.position = from + dir * far * x + Vector3(0, sin(x * PI) * high + 0.05, 0)
+			c.rotation = spin * x
+		var tc := host.create_tween()
+		tc.tween_method(fly, 0.0, 1.0, randf_range(0.55, 0.85))
+		tc.tween_property(c, "scale", Vector3.ONE * 0.01, 0.5).set_delay(0.5)
+		tc.tween_callback(c.queue_free)
+	swell(host, world, at, 1.0)
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		puff(host, world, at + Vector3(cos(a), 0.05, sin(a)) * reach * 0.55, Color(0.03, 0.03, 0.045, 0.55), 0.8, 0.5, Vector3(cos(a), 0, sin(a)) * 0.8)
 
 static var _snd := {}
 ## One of the horse's own sounds (tools/keeper_sound.py).
