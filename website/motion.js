@@ -11,7 +11,7 @@
   // Headings and cards rise into place the first time they are seen. Cards of one row follow each other.
   function reveal() {
     if (!("IntersectionObserver" in window)) return;
-    var rows = ".grid.slide, .civs, .shots";
+    var rows = ".grid.slide, .civs, .shots, .men";
     var io = new IntersectionObserver(function (seen) {
       seen.forEach(function (e) {
         if (!e.isIntersecting) return;
@@ -28,7 +28,7 @@
       });
     }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
     // What is already on the screen when the page opens does not hide first.
-    all(rows + ", .sec > h2, .sec > .lead, .upd, .band, .featured").forEach(function (el) {
+    all(rows + ", .sec > h2, .sec > .lead, .upd, .band, .featured, .evs > .ev").forEach(function (el) {
       if (el.getBoundingClientRect().top < innerHeight * 0.9) return;
       (el.matches(rows) ? all(":scope > *", el) : [el]).forEach(function (x) { x.classList.add("wait"); });
       io.observe(el);
