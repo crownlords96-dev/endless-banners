@@ -402,9 +402,11 @@ static func _cloth_code() -> Shader:
 render_mode cull_disabled;
 uniform float ph = 0.0;
 uniform float gust = 0.0;   // a gust of wind: 1 throws the cloth about (the castle's gate banners)
+uniform float wall = 0.0;   // 1 = it hangs before a wall on its -z side: it only ever swings away from it
 void vertex() {
 	float k = clamp(-VERTEX.y / 2.0, 0.0, 1.0);
-	VERTEX.z += sin(TIME * (2.3 + gust * 4.0) + ph + VERTEX.y * 2.6) * 0.17 * (1.0 + gust * 2.4) * k;
+	float sw = sin(TIME * (2.3 + gust * 4.0) + ph + VERTEX.y * 2.6);
+	VERTEX.z += mix(sw, sw * 0.5 + 0.5, wall) * 0.17 * (1.0 + gust * 2.4) * k;
 	VERTEX.x += sin(TIME * 1.4 + ph) * 0.05 * k;
 }
 void fragment() {

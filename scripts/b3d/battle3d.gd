@@ -881,6 +881,7 @@ func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
 ## leaves his gate; the opponent leaves his; then, over the commander's shoulder, the
 ## opponent walks his last steps and the fight opens.
 const INTRO_SHOT := 3.3
+const COUNT_BEAT := 0.7      # seconds each number of the count stands
 func _intro_tick(dt: float) -> void:
 	intro_t += dt
 	hero.guard = false      # nobody raises a shield on the way in
@@ -931,9 +932,17 @@ func _intro_tick(dt: float) -> void:
 		hero.walk(Vector3.ZERO, dt, 0.0)
 		if _intro_run(foe, FOE_AT, dt) and intro_end < 0.0:
 			intro_end = intro_t + 0.3
+			hud.visible = true
+		# both stand in their places: the count (Yahya: "after the scene a count 1 2 3 fight")
 		if intro_end >= 0.0 and intro_t >= intro_end:
-			_intro_done()
-			return
+			var n := int((intro_t - intro_end) / COUNT_BEAT)
+			if n >= 3:
+				_intro_done()
+				say("FIGHT!", 1.2)
+				return
+			if banner != str(n + 1):
+				say(str(n + 1), COUNT_BEAT + 0.3)
+			hud.queue_redraw()
 	hero.tick(dt)
 	foe.tick(dt)
 

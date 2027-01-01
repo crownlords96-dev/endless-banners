@@ -331,6 +331,7 @@ static func _banner(root: Node3D, at: Vector3, a: float, col: Color, ph: float) 
 	var m := ShaderMaterial.new()
 	m.shader = Oasis3D._cloth_code()
 	m.set_shader_parameter("ph", ph * 1.7)
+	m.set_shader_parameter("wall", 1.0)      # never back into the stone behind it
 	mi.material_override = m
 	mi.position = at
 	mi.rotation.y = -a
