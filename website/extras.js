@@ -130,13 +130,17 @@
           s.querySelector(".stage3d").appendChild(mv);
         });
       }).then(function () {
+        // Framed by his own height; a long spear asks for more room.
+        var k = mv.getDimensions().y / 1.8;
+        set["camera-orbit"] = "-18deg 80deg " + (4.1 * k).toFixed(2) + "m"; mv.cameraOrbit = set["camera-orbit"];
+        mv.cameraTarget = "0m " + (0.95 * k).toFixed(2) + "m 0.1m"; mv.jumpCameraToGoal();
         s.classList.remove("wait3d"); s.classList.add("live3d");
         var moves = all("[data-move]", s);
         function play(name) {
           moves.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.move === name)); });
           mv.animationName = name; mv.currentTime = 0;
           if (name !== "idle") { mv.resetTurntableRotation(0); mv.cameraOrbit = set["camera-orbit"]; }
-          mv.updateComplete.then(function () { mv.play({ repetitions: name === "idle" || name === "guard" ? Infinity : 1 }); });
+          mv.updateComplete.then(function () { mv.play({ repetitions: name === "idle" || name === "guard" || name === "walk" ? Infinity : 1 }); });
         }
         mv.addEventListener("finished", function () { play("idle"); });
         moves.forEach(function (b) { b.addEventListener("click", function () { play(b.dataset.move); }); });
