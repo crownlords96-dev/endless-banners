@@ -39,7 +39,7 @@ const SEASONS := [
 	# His face is known; the secret is the oath. The hair grows (hair_stage), in the last week
 	# he cuts it and takes the crown and his real name.
 	{"id": 3, "n": "The Oath of the North", "hero": "foe_harald", "hero_name": "Harald the Oathbound", "civ": "vikings",
-		"frame": "season3", "stickers": "harald", "effects": ["frost", "aurora"], "start": -1,
+		"frame": "season3", "stickers": "harald", "effects": ["frost", "aurora"], "looks": ["north", "kingsgold"], "start": -1,
 		"secret": "hair", "real": {"n": "Harald Fairhair", "t": "King of the North"},
 		"clues": ["She laughed at a small king. So he swore an oath.",
 			"No blade will touch my hair until the North is one.",
@@ -300,10 +300,10 @@ static func prize(lv: int, gold_row: bool, s: Dictionary = {}) -> Dictionary:
 		1: return {"hero": String(s.get("hero", ""))}
 		10: return {"gems": 100, "keys": {"legend": 1}}
 		20: return {"effect": String(s["effects"][0])}
-		30: return {"frame": String(s["frame"])}
+		30: return _with_look({"frame": String(s["frame"])}, s, 0)
 		40: return {"effect": String(s["effects"][1])}
 		50: return {"stickers": String(s["stickers"])}
-		60: return {"items": {sh: 70}, "keys": {"legend": 3}, "gems": 100}
+		60: return _with_look({"items": {sh: 70}, "keys": {"legend": 3}, "gems": 100}, s, 1)
 	match lv % 10:
 		1, 5: return {"items": {sh: 20}}
 		2: return {"gold": 1500 + ten * 700}
@@ -313,6 +313,12 @@ static func prize(lv: int, gold_row: bool, s: Dictionary = {}) -> Dictionary:
 		7: return {"items": {"head": 10}}
 		8: return {"keys": {"gold": 1}}
 	return {"items": {"xp_l": 2}}
+
+## Season three on: a look for every weapon and shield beside the big prizes of 30 and 60.
+static func _with_look(p: Dictionary, s: Dictionary, i: int) -> Dictionary:
+	if s.has("looks"):
+		p["look"] = String(s["looks"][i])
+	return p
 
 ## The prize as Online.grant_reward (and a letter) takes it: things owned already, or not in
 ## the game yet, become gems. The commander and effects are handed over by take().
@@ -328,6 +334,14 @@ static func solid(p: Dictionary, s: Dictionary) -> Dictionary:
 			out["gems"] = int(out.get("gems", 0)) + DUP_GEMS
 		else:
 			Store._grant(pid)
+	if out.has("look"):
+		var wid := String(out["look"])
+		out.erase("look")
+		if Store.owns("wsk_" + wid):
+			out["gems"] = int(out.get("gems", 0)) + DUP_GEMS
+		else:
+			Store._grant("wsk_" + wid)
+			Treasury.set_skin(String(Data.S["cls"]), wid)   # worn at once; taken off in the shop
 	if out.has("stickers"):
 		var short := String(out["stickers"])
 		out.erase("stickers")
@@ -391,6 +405,8 @@ static func text(p: Dictionary, s: Dictionary) -> String:
 		out.append(hero_name(s))
 	if p.has("effect"):
 		out.append(String(Treasury.EFFECTS.get(p["effect"], {}).get("n", "Weapon effect")))
+	if p.has("look"):
+		out.append("%s (all weapons)" % String(Treasury.WSKINS.get(p["look"], {}).get("n", "Weapon look")))
 	if p.has("frame"):
 		out.append("Season frame")
 	if p.has("stickers"):
@@ -626,6 +642,13 @@ static func _oath_test() -> Array:
 	take(40, true)
 	ok.call("both effects", Store.owns("wfx_frost") and Store.owns("wfx_aurora"))
 	take(30, true)
+	ok.call("first look worn", Store.owns("wsk_north") and Treasury.skin_of(String(Data.S["cls"])) == "north")
+	var gems := int(Data.S["gem_bal"])
+	take(60, true)
+	ok.call("second look worn", Store.owns("wsk_kingsgold") and Treasury.skin_of("shooters") == "kingsgold" and int(Data.S["gem_bal"]) == gems + 100)
+	Treasury.set_skin(String(Data.S["cls"]), "")
+	ok.call("look off", Treasury.skin_of(String(Data.S["cls"])) == "")
+	ok.call("no look in older seasons", not prize(30, true, SEASONS[0]).has("look") and not prize(60, true, SEASONS[1]).has("look"))
 	ok.call("frame", (Data.S.get("arena_frames", []) as Array).has("season3") and String(Social.frame_def("arena_season3")["n"]) == "Oath of the North")
 	return bad
 
