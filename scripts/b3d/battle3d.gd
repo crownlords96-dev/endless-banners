@@ -1009,6 +1009,57 @@ func _intro_done() -> void:
 	hud.visible = true
 	_open_sounds()
 
+## A warning before the opponent's heavy blow (Yahya, Jan 2): as he winds up, a small
+## solid mark in his own colour springs up over his head, so a block is a matter of
+## skill. Real 3D pieces (a tapering bar and a stud), never a picture card.
+var tell_n := -1
+func _tell_tick() -> void:
+	if foe == null or foe.atk_n == tell_n:
+		return
+	tell_n = foe.atk_n
+	if foe.atk_name != "heavy" or over != "" or intro_t >= 0.0:
+		return
+	var col: Color = foe.holder.get_meta("trail_color", Color(1.0, 0.45, 0.3))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col.lightened(0.25)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = col.darkened(0.55)
+	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mark := Node3D.new()
+	for d: Array in [[1.0, mat], [1.22, edge]]:
+		var bar := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.16, 0.42, 0.1) * float(d[0])
+		bar.mesh = pm
+		bar.rotation.z = PI            # the point down, like the stroke of "!"
+		bar.position = Vector3(0, 0.36, -0.03 if d[1] == edge else 0.0)
+		bar.material_override = d[1]
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(bar)
+		var dot := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.11, 0.11, 0.1) * float(d[0])
+		dot.mesh = bm
+		dot.rotation.z = PI / 4
+		dot.position = Vector3(0, 0.0, -0.03 if d[1] == edge else 0.0)
+		dot.material_override = d[1]
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(dot)
+	var tall := float(foe.holder.get_meta("def", {}).get("height", 2.2))
+	foe.holder.add_child(mark)
+	mark.top_level = true
+	mark.global_position = foe.holder.global_position + Vector3(0, tall * 0.96, 0)
+	mark.look_at(cam.global_position, Vector3.UP, true)
+	mark.rotation.z = randf_range(-0.18, 0.18)
+	mark.scale = Vector3.ONE * 0.1
+	var big := randf_range(1.25, 1.55)
+	var tw := mark.create_tween()
+	tw.tween_property(mark, "scale", Vector3.ONE * big, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.32)
+	tw.tween_property(mark, "scale", Vector3.ONE * 0.05, 0.1)
+	tw.tween_callback(mark.queue_free)
+
 ## The castle answers the fight: its gate banners shake after a heavy blow, and the
 ## crowd throws petals over the commander who has won (Yahya, Jan 2).
 var shake_banners := 0.0
@@ -3218,6 +3269,7 @@ func _keep_apart() -> void:
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
 	banner_age += dt
+	_tell_tick()
 	if banner in ["1", "2", "3", "FIGHT!"] and not net:
 		banner_t = maxf(0.0, banner_t - dt)     # the count's words leave by themselves
 	if castle:
@@ -3771,6 +3823,18 @@ func demo_hits(_save: bool) -> void:
 					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
+
+## dev `telltest`: the opponent winds up heavy blows; the warning mark shows each time.
+func demo_tell() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for i in 3:
+		foe.holder.position = Vector3(0, 0, -2.2)
+		hero.holder.position = Vector3(0, 0, 0.6)
+		hero.hp = Fighter3D.MAX_HP
+		foe.holder.rotation.y = 0.0
+		foe.attack("heavy")
+		await get_tree().create_timer(2.2).timeout
 
 ## dev `smashtest`: the opponent is thrown onto the crates, then onto the jars.
 func demo_smash() -> void:
