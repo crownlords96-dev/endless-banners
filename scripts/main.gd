@@ -8734,6 +8734,15 @@ func v_commanders() -> void:
 	cs.closed.connect(func():
 		close_win()
 		render_lobby())
+	cs.shop.connect(func(kind: String):
+		_cmdr_off()
+		if kind == "gems":
+			_open_gems()
+		else:
+			_open_shop())
+	cs.weapons.connect(func():
+		_cmdr_off()
+		v_armory())
 	overlay.add_child(cs)
 	cmdr_screen = cs
 
@@ -14327,6 +14336,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+		# the Commander page with one commander picked: page=v_commanders cmdr_demo=foe_saladin:info
+		if String(a).begins_with("cmdr_demo="):
+			Cmdrs.add_shards(String(a).substr(10).get_slice(":", 0), 64)
+			Cmdrs.add_shards("foe_osman", 4)
 			render_all()
 		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
 		if String(a) == "weekend_demo":
@@ -14441,6 +14454,24 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	for a in args:
+		if String(a).begins_with("cmdr_demo=") and is_instance_valid(cmdr_screen):
+			var cd := String(a).substr(10).split(":")
+			for i in 3:
+				Cmdrs.star_up(cd[0])
+			if Cmdrs.owned(cd[0]):
+				Cmdrs.get_c(cd[0])["lvl"] = 24
+				Cmdrs.get_c(cd[0])["xp"] = 3100
+			cmdr_screen.sel = cd[0]
+			if cd.size() > 1:
+				cmdr_screen.tab = cd[1]
+			cmdr_screen.refresh()
+			if cd.size() > 2:
+				cmdr_screen.call(cd[2], cd[0])
+			await get_tree().create_timer(0.8).timeout
+			for n: PanelContainer in find_children("*", "PanelContainer", true, false):
+				if n.z_index == 10:
+					n.hide()    # the toast about the test hero's name
 	# tap the Merchant page by id: -- --ui-try best=5 page=v_shop mpress=buy:potion,buy:potion shot
 	for a in args:
 		if String(a).begins_with("mgold="):
