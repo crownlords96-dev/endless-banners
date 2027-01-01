@@ -10619,6 +10619,15 @@ func open_battle3d(stage := 0) -> Node:
 			Meta.track("potion")
 			Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
 		b3d.finished.connect(_b3d_finished.bind(stage))
+		if stage <= 10:
+			# chapter 1 of the map: the Oasis of the Dry Well, held by black ghosts.
+			# The boss of stage 10 falls and the well gives the place back its life.
+			b3d.arena_id = "oasis_dark"
+			b3d.ghosts = Ghost3D.count(stage)
+			Oasis3D.mood = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3][stage - 1]
+			if stage == 10:
+				b3d.ghost_boss = "Keeper of the Well"
+				b3d.free_on_win = true
 	add_child(b3d)
 	Sfx.music("duel")
 	b3d.closed.connect(func():

@@ -779,6 +779,33 @@ func _ready() -> void:
 # ---------------- arena ----------------
 ## Which place the fight stands in: "" = the Arena, "oasis" / "oasis_dark" = map chapter 1.
 var arena_id := ""
+## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
+## opponent). One fights at a time; the next comes up out of the mist when he falls.
+var ghosts := 0
+var ghost_boss := ""        # the last of them is the chapter's boss, under this name
+var free_on_win := false    # ...and beating him gives the place back its life (Oasis3D.restore)
+var ghosts_left := 0
+var ghost_wait := 0.0
+const GHOST_BOSS_SIZE := 1.32
+## The Keeper's own attack: he rears, a lane of shadow shows where he will ride, and he
+## gallops down it with the spear low. Stepping or jumping out of the lane avoids it.
+const CHARGE_EVERY := 10.0
+const CHARGE_WARN := 1.0
+const CHARGE_SPEED := 15.0
+const CHARGE_W := 2.4
+const CHARGE_DMG := 20.0
+const STOMP_R := 3.2
+const STOMP_DMG := 9.0
+var charge_cd := 6.0
+var charge_t := -1.0
+var charge_dir := Vector3.ZERO
+var charge_len := 0.0
+var charge_run := 0.0
+var charge_hit := false
+var charge_mark: MeshInstance3D = null
+var charge_fill: Node3D = null
+var charge_puff := 0.0
+var charge_side := 1.0
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
@@ -1165,6 +1192,11 @@ func _start_fight() -> void:
 		foe.holder.scale = Vector3.ONE * boss_size
 		boss_clock = BOSS_T
 	foe.power = foe_pow
+	if ghosts > 0:
+		ghosts_left = ghosts - 1
+		_ghost_dress(foe)
+		Ghost3D.rise(self, world, foe.holder, FOE_AT)
+		ai_cd = maxf(ai_cd, Ghost3D.RISE_T + 0.6)
 	if range_on:
 		_range_begin()
 	hero.pas = clean_pas(hero_pas)
@@ -1172,7 +1204,8 @@ func _start_fight() -> void:
 		dash_lvl = Cmdrs.tal_lvl(Cmdrs.main_id(), Dash3D.TALENT)
 	# Lion's Roar and the like: the opponent's first attack comes later
 	ai_cd += float(hero.pas.get("foe_slow", 0.0))
-	foe.label = foe_label
+	if ghosts == 0:
+		foe.label = foe_label
 	if hero_label != "":
 		hero.label = hero_label
 	hero.foe = foe
@@ -1189,7 +1222,8 @@ func _start_fight() -> void:
 	WeaponLook3D.wear(hero.holder, WeaponLook3D.mine())
 	WeaponLook3D.wear(foe.holder, foe_look)
 	Polish3D.rim(hero.holder, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
-	Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	if ghosts == 0:
+		Polish3D.rim(foe.holder, foe.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
 	hero.on_swing = _on_swing
 	foe.on_swing = _on_swing
 	hero.on_skill = _on_skill
@@ -1215,6 +1249,297 @@ func _start_fight() -> void:
 	if net:
 		_net_begin()
 
+## What a ghost fighter is in the fight: the look, his share of the stage's strength,
+## and the boss's size and name on the last one of a boss stage.
+func _ghost_dress(f: Fighter3D) -> void:
+	var last := ghosts_left == 0 and ghost_boss != ""
+	if f.id == Ghost3D.BOSS_ID:
+		Ghost3D.mount(f.holder, f)
+		if f.holder.has_meta("horse"):
+			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
+	else:
+		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
+	# the stage's opponent, shared out: together they are a little more than he was
+	var share := (1.25 / float(ghosts)) if not last else (1.9 / float(ghosts))
+	f.max_hp = maxf(20.0, Fighter3D.MAX_HP * foe_hp_k * share)
+	f.hp = f.max_hp
+	f.power = foe_pow * (1.15 if last else 0.9)
+	f.label = ghost_boss if last else "Bannerless Ghost  %d/%d" % [ghosts - ghosts_left, ghosts]
+
+## Dev (-- --battle3d arena=oasis_dark ghosts=3 ghostboss ghosttest): the player's fighter
+## stands, and every few seconds the ghost in front of him is felled, to film the stage.
+func demo_ghosts() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	if "bossview" in OS.get_cmdline_user_args():
+		_demo_ghost_cam()
+	for i in ghosts:
+		await get_tree().create_timer(4.2 if i < ghosts - 1 else 10.0).timeout
+		var g := foe
+		g.hp = 1.0
+		g.guard = false
+		g.take(60.0, hero)
+		if g.alive():
+			g.hp = 0.0
+		await get_tree().create_timer(1.6).timeout
+
+## Dev (-- --battle3d foe=keeper_well arena=oasis_dark ghosts=1 ghostboss horsetest): the
+## Keeper's horse shows every way it moves, one after another, facing the player's fighter:
+## forwards, to its right, to its left, backwards, then up on its hind legs.
+func demo_horse() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_cd = 999.0
+	await get_tree().create_timer(3.2).timeout
+	ai_off = true
+	hero.holder.position = Vector3(0, 0, 13.0)
+	foe.holder.position = Vector3(0, 0, -2.5)
+	var steps := [[Vector3(0, 0, 1), 2.0, "FORWARD"], [Vector3(-1, 0, 0), 2.0, "TO ITS RIGHT"], [Vector3(1, 0, 0), 2.0, "TO ITS LEFT"],
+		[Vector3(0, 0, -1), 2.0, "BACKWARDS"], [Vector3.ZERO, 2.6, "REARING"]]
+	for st: Array in steps:
+		print("B3D HORSE ", st[2], " frame ", Engine.get_frames_drawn(), " at ", foe.holder.position)
+		if String(st[2]) == "REARING" and foe.holder.has_meta("horse"):
+			foe.holder.get_meta("horse").rear(2.0)
+		var t := 0.0
+		while t < float(st[1]):
+			var dt := get_process_delta_time()
+			ai_cd = 999.0
+			hero.holder.position = Vector3(0, 0, 13.0)
+			foe.walk(st[0], dt, 2.3, true, false, Vector3(0, 0, 1))
+			var at := foe.holder.position
+			dev_cam = at + Vector3(5.2, 2.6, 5.4)
+			dev_look = at + Vector3(0, 1.4, 0)
+			t += dt
+			await get_tree().process_frame
+
+## Dev: the horse walks a circle and shows each of its walking habits in turn.
+func demo_head() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_off = true
+	await get_tree().create_timer(3.2).timeout
+	hero.holder.position = Vector3(0, 0, 13.0)
+	foe.holder.position = Vector3(-3.0, 0, 0.0)
+	var h = foe.holder.get_meta("horse")
+	var ang := 0.0
+	for n: String in h.ACTS:
+		print("B3D HEAD ", n, " frame ", Engine.get_frames_drawn())
+		h.next_act = 99.0
+		var t := 0.0
+		var done := false
+		while t < 2.7:
+			var dt := get_process_delta_time()
+			hero.holder.position = Vector3(0, 0, 13.0)
+			ang += dt * 0.5
+			var dir := Vector3(sin(ang), 0, cos(ang))
+			foe.walk(dir, dt, 1.9, true, false, dir)
+			if t > 0.3 and not done:
+				done = true
+				h.do_act(n)
+			var at := foe.holder.position
+			dev_cam = at + dir * 4.2 + dir.cross(Vector3.UP) * 2.6 + Vector3(0, 2.1, 0)
+			dev_look = at + Vector3(0, 1.6, 0)
+			t += dt
+			await get_tree().process_frame
+	print("B3D HEAD END frame ", Engine.get_frames_drawn())
+
+## Dev: the Keeper's charge, his horse's stomp, and its flinch, one after the other.
+func demo_keeper() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_off = true
+	await get_tree().create_timer(3.4).timeout
+	hero.holder.position = Vector3(0, 0, 6.0)
+	foe.holder.position = Vector3(0, 0, -7.0)
+	dev_cam = Vector3(10.5, 4.2, 1.5)
+	dev_look = Vector3(0, 1.0, 0.5)
+	charge_cd = 0.0
+	ai_off = false
+	print("B3D KEEPER CHARGE frame ", Engine.get_frames_drawn())
+	await get_tree().process_frame
+	while charge_t >= 0.0 or charge_cd <= 0.0:
+		await get_tree().process_frame
+	ai_off = true
+	charge_cd = 999.0
+	print("B3D KEEPER hero hp ", hero.hp, " of ", hero.max_hp)
+	await get_tree().create_timer(0.8).timeout
+	hero.holder.position = Vector3(0, 0, 3.0)
+	foe.holder.position = Vector3(0, 0, 0.2)
+	foe.holder.rotation.y = 0.0
+	dev_cam = Vector3(6.0, 2.8, 5.5)
+	dev_look = Vector3(0, 1.2, 1.5)
+	await get_tree().create_timer(0.6).timeout
+	print("B3D KEEPER STOMP frame ", Engine.get_frames_drawn())
+	var before := hero.hp
+	foe.attack("heavy")
+	await get_tree().create_timer(2.6).timeout
+	print("B3D KEEPER stomp+blow took ", before - hero.hp)
+	print("B3D KEEPER FLINCH frame ", Engine.get_frames_drawn())
+	_on_blow(hero, foe, 20.0, false, "chest")
+	await get_tree().create_timer(1.5).timeout
+	print("B3D KEEPER END frame ", Engine.get_frames_drawn())
+
+## ...with "bossview": no buttons, and the camera walks round the ghost in the fight.
+func _demo_ghost_cam() -> void:
+	hud.visible = false
+	var t := 0.0
+	while true:
+		var at := foe.holder.position
+		var ang := 0.9 + t * 0.35
+		dev_cam = at + Vector3(sin(ang) * 5.2, 2.3, cos(ang) * 5.2)
+		dev_look = at + Vector3(0, 1.5, 0)
+		t += get_process_delta_time()
+		await get_tree().process_frame
+
+func _keeper_stomp(at: Vector3, f: Fighter3D) -> void:
+	Ghost3D.ring(self, world, at, STOMP_R)
+	shake = maxf(shake, 0.25)
+	if over != "" or not f.alive() or not hero.alive():
+		return
+	var d := hero.holder.position - at
+	d.y = 0
+	if d.length() <= STOMP_R and not hero.airborne():
+		hero.take(STOMP_DMG, f)
+
+func _charge_end() -> void:
+	if charge_mark != null:
+		charge_mark.queue_free()
+		charge_mark = null
+		charge_fill = null
+	if charge_t >= 0.0:
+		ai_off = false
+	charge_t = -1.0
+
+func _keeper_tick(dt: float) -> void:
+	if over != "" or not foe.alive() or not hero.alive() or ghost_wait > 0.0:
+		_charge_end()
+		return
+	if charge_t < 0.0:
+		charge_cd -= dt
+		if charge_cd > 0.0 or not foe.can_act() or ai_off:
+			return
+		var to := hero.holder.position - foe.holder.position
+		to.y = 0
+		if to.length() < 4.0:
+			charge_cd = 1.5     # too close to ride him down: later
+			return
+		charge_cd = CHARGE_EVERY
+		charge_t = 0.0
+		charge_hit = false
+		charge_run = 0.0
+		charge_dir = to.normalized()
+		charge_len = minf(to.length() + 6.0, 20.0)
+		ai_off = true
+		foe.guard = false
+		if foe.holder.has_meta("horse"):
+			foe.holder.get_meta("horse").rear(CHARGE_WARN, false)
+		say("HE CHARGES!", 1.2)
+		Sfx.play("boss_warn")
+		charge_mark = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(CHARGE_W, 0.02, charge_len)
+		charge_mark.mesh = bm
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(Ghost3D.HIT.r, Ghost3D.HIT.g, Ghost3D.HIT.b, 0.15)
+		charge_mark.material_override = mt
+		world.add_child(charge_mark)
+		charge_mark.position = foe.holder.position + charge_dir * charge_len * 0.5 + Vector3(0, 0.04, 0)
+		charge_mark.rotation.y = atan2(charge_dir.x, charge_dir.z)
+		# the lane fills from his end to the far end: when it is full, he rides
+		charge_fill = Node3D.new()
+		charge_mark.add_child(charge_fill)
+		charge_fill.position = Vector3(0, 0.015, -charge_len * 0.5)
+		var fm := BoxMesh.new()
+		fm.size = Vector3(CHARGE_W * 0.86, 0.02, charge_len)
+		var fi := MeshInstance3D.new()
+		fi.mesh = fm
+		var ft := mt.duplicate() as StandardMaterial3D
+		ft.albedo_color.a = 0.5
+		fi.material_override = ft
+		fi.position = Vector3(0, 0, charge_len * 0.5)
+		charge_fill.add_child(fi)
+		charge_fill.scale = Vector3(1, 1, 0.001)
+		# two dark edges, so the lane reads on any sand
+		for sx: float in [-1.0, 1.0]:
+			var em := BoxMesh.new()
+			em.size = Vector3(0.1, 0.03, charge_len)
+			var ei := MeshInstance3D.new()
+			ei.mesh = em
+			var et := mt.duplicate() as StandardMaterial3D
+			et.albedo_color = Color(0.03, 0.03, 0.05, 0.75)
+			ei.material_override = et
+			ei.position = Vector3(sx * CHARGE_W * 0.5, 0.01, 0)
+			charge_mark.add_child(ei)
+		return
+	charge_t += dt
+	foe.holder.rotation.y = lerp_angle(foe.holder.rotation.y, atan2(charge_dir.x, charge_dir.z), minf(1.0, dt * 10.0))
+	if charge_t < CHARGE_WARN:
+		var fk := charge_t / CHARGE_WARN
+		(charge_mark.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.15 * fk
+		charge_fill.scale.z = maxf(0.001, fk * fk)
+		return
+	# he rides: straight down the lane, whatever stands in it
+	var step := CHARGE_SPEED * dt
+	foe.holder.position += charge_dir * step
+	charge_run += step
+	# the gallop brands the lane: a line of burning hoof prints behind him
+	charge_puff -= dt
+	if charge_puff <= 0.0:
+		charge_puff = 0.045
+		charge_side = -charge_side
+		var bp := foe.holder.position - charge_dir * randf_range(0.5, 1.2) + charge_dir.cross(Vector3.UP) * 0.3 * charge_side
+		Ghost3D.hoofprint(self, world, Vector3(bp.x, 0.0, bp.z), atan2(charge_dir.x, charge_dir.z), 1.5)
+	if foe.can_act():
+		foe.play("run", 1.5)
+	var d := hero.holder.position - foe.holder.position
+	d.y = 0
+	var along := d.dot(charge_dir)
+	var side := (d - charge_dir * along).length()
+	if not charge_hit and along < 1.4 and along > -1.0 and side < CHARGE_W * 0.5 + 0.3 and not hero.airborne():
+		charge_hit = true
+		hero.take(CHARGE_DMG, foe)
+		shake = maxf(shake, 0.3)
+	var p := foe.holder.position
+	if charge_run >= charge_len or Vector2(p.x, p.z).length() > WALK_R:
+		if Vector2(p.x, p.z).length() > WALK_R:
+			var c := Vector2(p.x, p.z).normalized() * WALK_R
+			foe.holder.position = Vector3(c.x, p.y, c.y)
+		_charge_end()
+
+## The next ghost comes up out of the mist, away from the player and inside the ring.
+func _ghost_next() -> void:
+	ghosts_left -= 1
+	var hp0 := hero.holder.position
+	var dir := Vector3(-hp0.x, 0.0, -hp0.z)
+	dir = dir.normalized() if dir.length() > 1.0 else Vector3(0, 0, -1)
+	var best := hp0 + dir.rotated(Vector3.UP, randf_range(-0.7, 0.7)) * 7.0
+	best.y = 0.0
+	if best.length() > WALK_R - 3.0:
+		best = best.normalized() * (WALK_R - 3.0)
+	var to := hp0 - best
+	var boss_now := ghosts_left == 0 and ghost_boss != "" and Char3D.BUILTIN.has(Ghost3D.BOSS_ID)
+	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else foe_id, world, best, atan2(to.x, to.z))
+	foe = g
+	_ghost_dress(g)
+	g.foe = hero
+	hero.foe = g
+	g.on_blow = _on_blow
+	g.on_shoot = _shoot
+	g.on_swing = _on_swing
+	g.on_dodge = _on_dodge
+	g.on_skill = _on_skill
+	SwordTrail3D.setup(g)
+	Ghost3D.rise(self, world, g.holder, best)
+	ai_cd = Ghost3D.RISE_T + 0.5
+	ai_guard = 0.0
+	Sfx.play("draw")
+	say("%s RISES" % ghost_boss.to_upper() if ghosts_left == 0 and ghost_boss != "" else "ANOTHER RISES", 1.6)
+
 ## The arena itself is heard under the fight: the crowd's murmur, dry wind, torches, flags.
 var amb: AudioStreamPlayer
 const AMB_DB := -17.0
@@ -1222,7 +1547,7 @@ const AMB_DB := -17.0
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/arena_amb.ogg")
+	var st = load("res://assets/sfx/%s.ogg" % ("arena_amb" if arena_id == "" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -1233,6 +1558,24 @@ func _ambience() -> void:
 	amb.play(randf() * st.get_length())
 	amb.stream_paused = not Data.sound_on
 	create_tween().tween_property(amb, "volume_db", AMB_DB, 1.5)
+
+## The place changes under the fight: its sound fades over to another.
+func _amb_swap(file: String, t: float) -> void:
+	var st = load("res://assets/sfx/%s.ogg" % file)
+	if amb == null or not st is AudioStreamOggVorbis:
+		return
+	st.loop = true
+	var old := amb
+	var tw := create_tween()
+	tw.tween_property(old, "volume_db", -50.0, t)
+	tw.tween_callback(old.queue_free)
+	amb = AudioStreamPlayer.new()
+	amb.stream = st
+	amb.volume_db = -50.0
+	add_child(amb)
+	amb.play()
+	amb.stream_paused = not Data.sound_on
+	create_tween().tween_property(amb, "volume_db", AMB_DB, t)
 
 ## Whose recorded lines the player's fighter says: the account's commander in a map
 ## duel, otherwise the character with this model's name.
@@ -1633,6 +1976,11 @@ func _blow_dir(from: Fighter3D, victim: Fighter3D) -> Vector3:
 
 func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zone: String) -> void:
 	hits += 1
+	if victim.holder.has_meta("horse") and not blocked and dmg >= 16.0 and charge_t < 0.0:
+		# a hard blow on the rider: his horse shies and gives a step of ground
+		victim.holder.get_meta("horse").flinch()
+		var bk := -victim.forward() * 0.6
+		create_tween().tween_property(victim.holder, "position", victim.holder.position + Vector3(bk.x, 0, bk.z), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var sd: Dictionary = stats["p" if from == hero else "e"]
 	sd["dmg"] = int(sd["dmg"]) + int(round(dmg))
 	sd["hits"] = int(sd["hits"]) + 1
@@ -2563,7 +2911,7 @@ func _keep_apart() -> void:
 	var need := Fighter3D.gap(hero, foe)
 	if (hero.aegis_stops(foe) or foe.aegis_stops(hero)) and not (hero.fort or foe.fort):
 		need = maxf(need, Fighter3D.BODY_BLOW)   # nobody walks into the giant shield
-	if away.length() < need and hero.alive() and foe.alive():
+	if away.length() < need and hero.alive() and foe.alive() and charge_t < CHARGE_WARN:   # a charging horse rides through
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
 		# the extra room for a blow opens quickly but not in one jump
@@ -2656,6 +3004,8 @@ func _process(dt: float) -> void:
 	_pas_tick(dt)
 	if boss:
 		_boss_slam_tick(dt)
+	if ghosts > 0 and foe != null and foe.id == Ghost3D.BOSS_ID:
+		_keeper_tick(dt)
 	if range_on and range != null:
 		range.tick(dt)
 		if over == "":
@@ -2675,15 +3025,29 @@ func _process(dt: float) -> void:
 			hero.guard = false
 			Sfx.play("gong")
 			say("TIME!", 2.0)
+	if ghosts > 0:
+		banner_t = maxf(0.0, banner_t - dt)
 	if net:
 		_net_tick(dt)
 	elif tnet:
 		_tnet_tick(dt)
 	elif team_on():
 		_team_end(dt)
+	elif over == "" and ghost_wait > 0.0:
+		ghost_wait -= dt
+		if ghost_wait <= 0.0:
+			_ghost_next()
+	elif over == "" and hero.alive() and not foe.alive() and ghosts_left > 0:
+		ghost_wait = 1.1
+		Ghost3D.sink(self, world, foe.holder)
 	elif over == "" and (not hero.alive() or not foe.alive()):
 		over = "win" if hero.alive() else "lose"
 		over_t = 0.0
+		if ghosts > 0 and over == "win":
+			Ghost3D.sink(self, world, foe.holder)
+			if free_on_win:
+				_later(1.2, func(): Oasis3D.restore())
+				_amb_swap("oasis_lit_amb", 3.0)
 		hero.guard = false
 		(hero if over == "win" else foe).win()
 		if over == "win":
@@ -2804,6 +3168,8 @@ func boss_score() -> int:
 ## How long the arena stays after the end: the winner's whole win move plays
 ## before the result page comes (Yahya, Dec 24); a defeat keeps the short wait.
 func _end_wait() -> float:
+	if free_on_win and over == "win":
+		return 7.5   # the place comes back to life before the result page
 	if over != "win" or not hero.cheer or hero.anim == null:
 		return 2.6
 	var s := hero.slot("victory")
