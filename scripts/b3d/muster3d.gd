@@ -4,7 +4,10 @@ extends Ult3D
 ## him out of its own parts, which fly in round and round among golden ribbons. It draws back,
 ## goes at the opponent in one straight line, strikes once, and falls apart into the same parts.
 ## Who it is says what is built ("make" in the ULTS row):
-##   "ram"  Arslan's ram on four wheels, with the golden lion of his shield for a head
+##   "ram"    Arslan's ram on four wheels, with the golden lion of his shield for a head
+##   "moons"  Osman's shield of crescents, as tall as a house; it turns flat, spins and is thrown
+##   "wall"   Pelias' line of armour with nobody in it: three shields, three helmets, five spears
+##   "gates"  Wenwu's shield as a gate of two leaves round the opponent, and it slams shut on him
 
 const CATCH := 2.7
 const AIM := 0.34        # whole, it draws back...
@@ -96,6 +99,8 @@ var reach := 2.4              # from its middle to its front
 var rolled := 0.0
 var size := 1.0
 var dark := 0.0
+var mode := "run"           # "run", "spin" or "gates"
+var leaves: Array = []        # the two halves of the gate
 
 static func build(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Muster3D:
 	var s := Muster3D.new()
@@ -123,7 +128,10 @@ func _process(dt: float) -> void:
 		"aim":
 			var k := clampf(clock / AIM, 0.0, 1.0)
 			mark(pt, CATCH, 1.0)
-			_put(here - line * 0.55 * sin(k * PI * 0.5) * size, -4.0 * k)
+			if mode == "gates":
+				_leaf(lerpf(74.0, 97.0, sin(k * PI * 0.5)))
+			else:
+				_put(here - line * 0.55 * sin(k * PI * 0.5) * size, -4.0 * k, k)
 			_heat(0.55 * k * k)
 			if k >= 1.0:
 				go("go")
@@ -131,19 +139,26 @@ func _process(dt: float) -> void:
 				f.cur = ""
 				f.play("heavy", 2.0, 0.05)
 				Sfx.play("muster_go")
-				_streaks()
+				if mode != "gates":
+					_streaks()
 		"go":
 			var k := clampf(clock / GO, 0.0, 1.0)
 			var from := here - line * 0.55 * size
 			var to := _end()
-			_put(from.lerp(to, k * k), 26.0 * k)
+			if mode == "gates":
+				_leaf(lerpf(97.0, 9.0, k * k))
+			else:
+				_put(from.lerp(to, k * k), 26.0 * k, 1.0)
 			_heat(0.55 + 0.35 * k)
 			if k >= 1.0:
 				_crash()
 				go("stop")
 		"stop":
 			var k := clampf(clock / STOP, 0.0, 1.0)
-			_put(_end() + line * 0.5 * (1.0 - pow(1.0 - k, 3.0)), 4.0)
+			if mode == "gates":
+				_leaf(9.0 + 7.0 * sin(k * PI) * (1.0 - k))
+			else:
+				_put(_end() + line * 0.5 * (1.0 - pow(1.0 - k, 3.0)), 4.0 if mode == "run" else 20.0 * (1.0 - k), 1.0)
 			_heat(0.9 * (1.0 - k))
 			if k >= 1.0:
 				_apart(1.0)
@@ -177,6 +192,10 @@ func _come(dt: float) -> void:
 	var base := at_me() + left * (1.75 if own else 2.5) * size
 	line = (pt - base).normalized()
 	here = pt - line * maxf(pt.distance_to(base), reach * size + 1.5)
+	if mode == "gates":      # its hinge stands behind him for who looks
+		line = way if own else -way
+		here = pt + line * 1.05 * size
+		_leaf(74.0)
 	if k < 1.0 or not fixed:
 		_put(here, 0.0)
 	for p: Array in parts:
@@ -202,13 +221,24 @@ func _come(dt: float) -> void:
 		Bits3D.flash(world, here + Vector3(0, 1.5, 0), GOLD, 4.0, 0.3)
 		Bits3D.sparks(world, here + Vector3(0, 1.2, 0), Vector3.UP, GOLD, 16, 5.0)
 
-func _put(at: Vector3, roll: float) -> void:
-	body.global_transform = Transform3D(Basis.looking_at(line, Vector3.UP) * Basis.from_scale(Vector3.ONE * size), at)
+func _put(at: Vector3, roll: float, flat := 0.0) -> void:
 	rolled += roll * get_process_delta_time()
+	var b := Basis.looking_at(line, Vector3.UP)
+	if mode == "spin":       # its face to who looks, then it lies down and turns
+		var to := -line if own else line
+		var t := flat * deg_to_rad(66.0)
+		b = Basis.looking_at(to * cos(t) + Vector3.UP * sin(t), Vector3.UP * cos(t) - to * sin(t)) * Basis(Vector3.BACK, rolled)
+		at.y = lerpf(1.75, 1.15, flat) * size
+	body.global_transform = Transform3D(b * Basis.from_scale(Vector3.ONE * size), at)
 	for p: Array in parts:
 		if bool(p[5]) and phase != "come":
 			var rest: Transform3D = p[1]
 			(p[0] as Node3D).transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, -rolled), rest.origin)
+
+## Both leaves stand `deg` off the line that runs from the hinge to him.
+func _leaf(deg: float) -> void:
+	leaves[0].rotation.y = deg_to_rad(deg - 90.0)
+	leaves[1].rotation.y = deg_to_rad(90.0 - deg)
 
 func _heat(k: float) -> void:
 	for p: Array in parts:
@@ -288,7 +318,7 @@ func _streaks() -> void:
 			mi.queue_free())
 
 func _crash() -> void:
-	var at := pt + Vector3(0, 1.15 * size, 0) - line * 0.3
+	var at := pt + Vector3(0, 1.15 * size, 0) - line * (0.3 if mode != "gates" else 1.0)
 	Sfx.play("muster_hit")
 	Sfx.play("hit_heavy")
 	war.shake = maxf(war.shake, 1.15)
@@ -320,10 +350,10 @@ func _apart(power: float) -> void:
 		_fling(mi.mesh, p[4], at, v, s)
 		mi.visible = false
 	var chip := Peaks3D._rock(0.3, 0.1, 0.07, 9, true)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.36, 0.21, 0.11)
-	for i in 6 if Bits3D.lite else 14:
-		_fling(chip, wood, body.global_position + Vector3(randf_range(-0.7, 0.7), randf_range(0.4, 1.8), randf_range(-0.7, 0.7)), (line * randf_range(0.5, 4.0) + Vector3(randf_range(-3, 3), randf_range(2.5, 6.0), randf_range(-3, 3))) * power, randf_range(0.5, 1.1))
+	var wood := StandardMaterial3D.new()   # what it was made of: steel, bronze or wood
+	wood.albedo_color = {"moons": Color(0.62, 0.66, 0.72), "wall": Color(0.72, 0.47, 0.2)}.get(String(u["make"]), Color(0.36, 0.21, 0.11))
+	for i in 6 if Bits3D.lite or not own else 14:
+		_fling(chip, wood, body.global_position + Vector3(randf_range(-0.7, 0.7), randf_range(0.4, 1.8), randf_range(-0.7, 0.7)), (line * randf_range(0.5, 4.0) * (1.0 if own else -0.7) + Vector3(randf_range(-3, 3), randf_range(2.5, 6.0), randf_range(-3, 3))) * power, randf_range(0.5, 1.1))
 
 # ---- what it is made of
 
@@ -338,8 +368,13 @@ func _make() -> void:
 	var kit: Dictionary = _kits[what]
 	reach = float(kit["reach"])
 	size = float(kit["size"]) * (1.12 if own else 1.0)
+	mode = String(kit.get("mode", "run"))
 	body = Node3D.new()
 	add_child(body)
+	for i in 2:
+		var leaf := Node3D.new()
+		body.add_child(leaf)
+		leaves.append(leaf)
 	var all: Array = kit["parts"]
 	for i in all.size():
 		var mi := MeshInstance3D.new()
@@ -348,7 +383,7 @@ func _make() -> void:
 		m.set_shader_parameter("close", 2.0 if own else 3.4)
 		mi.material_override = m
 		mi.visible = false
-		body.add_child(mi)
+		(leaves[int(all[i][3])] if all[i].size() > 3 else body).add_child(mi)
 		parts.append([mi, all[i][1], TAU * i * 0.381, 0.52 * i / all.size(), m, all[i][2]])
 	for i in 3:
 		var mi := MeshInstance3D.new()

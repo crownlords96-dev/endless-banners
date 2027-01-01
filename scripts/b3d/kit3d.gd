@@ -13,6 +13,12 @@ const RED := Color(0.66, 0.13, 0.12, 0.5)
 
 static func make(what: String) -> Dictionary:
 	match what:
+		"moons":
+			return moons()
+		"wall":
+			return wall()
+		"gates":
+			return gates()
 		_:
 			return ram()
 
@@ -204,3 +210,168 @@ static func lion() -> ArrayMesh:
 			var root := d * float(w[1]) * Vector3(1.0, 1.05, 1.0) + Vector3(0, 0, w[2])
 			lock(st, w[6], root, d * float(w[3]) * l + Vector3(0, -0.08, w[4]), w[5], 0.12, Vector3(d.x, d.y, -0.9))
 	return _done(st)
+
+# ---- Osman: the shield of crescents. Its face looks along -z, its middle is the origin.
+
+## A piece of a round plate between two radii and two angles; f0, f1 = how far its face stands out.
+static func slab(st: SurfaceTool, c: Color, r0: float, r1: float, f0: float, f1: float, a0: float, a1: float, n: int, thick: float) -> void:
+	var at := func(r: float, a: float, z: float) -> Vector3: return Vector3(cos(a) * r, sin(a) * r, -z)
+	for i in n:
+		var a := lerpf(a0, a1, float(i) / n)
+		var b := lerpf(a0, a1, float(i + 1) / n)
+		var m := (a + b) * 0.5
+		var rm := (r0 + r1) * 0.5
+		var fm := (f0 + f1) * 0.5 + 0.015
+		var mid: Vector3 = at.call(rm, m, fm)
+		var p := [at.call(r0, a, f0), at.call(r0, b, f0), at.call(r1, b, f1), at.call(r1, a, f1)]
+		for k in 4:      # cut like a stone
+			_tri(st, c.lightened(0.07) if (k + i) % 2 == 0 else c.darkened(0.1), mid, p[k], p[(k + 1) % 4])
+		_q(st, DARK, at.call(r0, a, f0 - thick), at.call(r0, b, f0 - thick), at.call(r1, b, f1 - thick), at.call(r1, a, f1 - thick))
+		_q(st, c.darkened(0.2), p[3], p[2], at.call(r1, b, f1 - thick), at.call(r1, a, f1 - thick))
+		_q(st, c.darkened(0.2), p[0], p[1], at.call(r0, b, f0 - thick), at.call(r0, a, f0 - thick))
+	for a: float in [a0, a1]:
+		_q(st, c.darkened(0.25), at.call(r0, a, f0), at.call(r1, a, f1), at.call(r1, a, f1 - thick), at.call(r0, a, f0 - thick))
+
+static func moon(st: SurfaceTool, c: Color, at: Vector3, r: float, turn: float, high: float) -> void:
+	var b := Basis(Vector3.BACK, turn)
+	var n := 10
+	var last: Array = []
+	for i in n + 1:
+		var a := lerpf(0.62, TAU - 0.62, float(i) / n)
+		var out := Vector3(cos(a), sin(a), 0) * r
+		var w := sin(PI * i / n) * r * 0.46
+		var in_ := out - Vector3(cos(a), sin(a), 0) * w
+		var now := [at + b * out, at + b * (out.lerp(in_, 0.5)) + Vector3(0, 0, -high), at + b * in_]
+		if i > 0:
+			_q(st, c, last[0], now[0], now[1], last[1])
+			_q(st, c.darkened(0.15), last[1], now[1], now[2], last[2])
+		last = now
+
+static func moons() -> Dictionary:
+	var all: Array = []
+	var st: SurfaceTool
+	var steel := Color(0.36, 0.38, 0.42)
+	var gold := GOLD.darkened(0.04)
+	for i in 3:
+		st = _st()
+		slab(st, gold, 1.34, 1.52, 0.1, 0.05, TAU * i / 3.0, TAU * (i + 1) / 3.0, 6, 0.14)
+		all.append([_done(st), Transform3D.IDENTITY, false])
+	for i in 4:
+		st = _st()
+		var a := TAU * i / 4.0
+		slab(st, steel, 0.9, 1.35, 0.17, 0.1, a, a + TAU / 4.0, 4, 0.08)
+		for k in 2:
+			var d := a + TAU * (k + 0.5) / 8.0
+			lump(st, gold, Vector3(cos(d) * 1.13, sin(d) * 1.13, -0.16), Vector3(0.055, 0.055, 0.04), 6)
+		all.append([_done(st), Transform3D.IDENTITY, false])
+	for i in 2:
+		st = _st()
+		slab(st, gold, 0.83, 0.92, 0.22, 0.2, PI * i, PI * (i + 1), 8, 0.1)
+		all.append([_done(st), Transform3D.IDENTITY, false])
+	for i in 4:
+		st = _st()
+		var a := TAU * i / 4.0
+		slab(st, steel.lightened(0.05), 0.42, 0.84, 0.25, 0.2, a, a + TAU / 4.0, 4, 0.08)
+		for k in 2:
+			var d := a + TAU * (k + 0.5) / 8.0
+			moon(st, gold, Vector3(cos(d) * 0.64, sin(d) * 0.64, -0.24), 0.13, d + PI, 0.06)
+		all.append([_done(st), Transform3D.IDENTITY, false])
+	st = _st()
+	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.14, 0.44, gold], [0.28, 0.44, gold], [0.38, 0.33, GOLD], [0.44, 0.16, gold], [0.46, 0.0, GOLD]], 10)
+	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.14, 0.44, DARK], [0.14, 0.0, DARK]], 10)
+	moon(st, GOLD.lightened(0.25), Vector3(0, 0, -0.44), 0.2, PI * 0.5, 0.07)
+	beam(st, RED, Vector3(0, -0.42, 0.03), Vector3(0, 0.42, 0.03), 0.16, 0.08)
+	all.append([_done(st), Transform3D.IDENTITY, false])
+	return {"reach": 1.5, "size": 1.12, "mode": "spin", "parts": all}
+
+# ---- Pelias: a line of armour with nobody in it
+
+static func wall() -> Dictionary:
+	var all: Array = []
+	var st := _st()
+	var gold := Color(0.9, 0.66, 0.3)
+	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.0, 0.8, gold], [0.07, 0.8, gold], [0.09, 0.7, gold], [0.1, 0.68, RED], [0.15, 0.55, RED], [0.17, 0.53, gold], [0.25, 0.3, GOLD], [0.28, 0.0, GOLD]], 16)
+	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.0, 0.8, DEEP], [0.06, 0.6, DEEP.darkened(0.25)], [0.14, 0.0, DEEP.darkened(0.35)]], 16)
+	beam(st, DARK, Vector3(-0.5, 0, -0.02), Vector3(0.5, 0, -0.02), 0.12, 0.05)
+	var disc := _done(st)
+	var head := lion()
+	for i: int in [1, 0, 2]:
+		var x: float = (int(i) - 1) * 1.16
+		var tr := Transform3D(Basis(Vector3.UP, -0.16 * (i - 1)), Vector3(x, 0.92, -0.3 if i == 1 else -0.08))
+		all.append([disc, tr, false])
+		all.append([head, tr * Transform3D(Basis.from_scale(Vector3(0.5, 0.5, 0.3)), Vector3(0, 0, -0.28)), false])
+	# helmet, shoulders and a red cloak that hangs to the ground
+	st = _st()
+	lump(st, gold, Vector3(0, 0, 0), Vector3(0.24, 0.27, 0.28), 10)
+	beam(st, gold, Vector3(0, -0.12, 0.05), Vector3(0, -0.34, 0.02), 0.38, 0.4, 1.1)
+	for s: float in [-1.0, 1.0]:
+		lock(st, GOLD, Vector3(0.17 * s, -0.02, -0.2), Vector3(0.1 * s, -0.42, -0.26), 0.1, 0.05, Vector3(0, 0, -1))
+		lump(st, GOLD, Vector3(0.4 * s, -0.42, 0.02), Vector3(0.22, 0.14, 0.24), 8)
+	lump(st, gold, Vector3(0, -0.72, -0.02), Vector3(0.36, 0.44, 0.24), 8)
+	for i in 11:      # the crest, red and white
+		var a := lerpf(-1.15, 2.1, i / 10.0)
+		var d := Vector3(0, cos(a), sin(a))
+		lock(st, Color(0.75, 0.12, 0.1, 0.5) if i % 3 != 1 else Color(0.93, 0.9, 0.84, 0.5), d * 0.22, d * (0.58 - 0.08 * absf(a - 0.4)), 0.1, 0.07, Vector3.RIGHT)
+	for i in 4:
+		var x0 := -0.4 + 0.2 * i
+		var z0 := 0.24 + (0.05 if i % 2 == 0 else 0.0)
+		var z1 := 0.24 + (0.05 if i % 2 == 1 else 0.0)
+		var c := RED if i % 2 == 0 else RED.darkened(0.18)
+		_q(st, c, Vector3(x0, -0.36, z0), Vector3(x0 + 0.2, -0.36, z1), Vector3((x0 + 0.2) * 1.35, -1.62, z1 + 0.28), Vector3(x0 * 1.35, -1.62, z0 + 0.28))
+	var man := _done(st)
+	for i in 3:
+		all.append([man, Transform3D(Basis.IDENTITY, Vector3((i - 1) * 1.16 + 0.1, 1.78, 0.42 if i != 1 else 0.2)), false])
+	st = _st()
+	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[-1.5, 0.0, GOLD], [-1.3, 0.06, GOLD], [-1.25, 0.04, DARK], [-0.2, 0.045, DARK], [-0.2, 0.06, RED], [0.25, 0.06, RED], [0.25, 0.045, DARK], [1.75, 0.04, DARK], [1.75, 0.07, GOLD], [1.9, 0.06, GOLD], [2.0, 0.13, GOLD], [2.2, 0.1, GOLD], [2.65, 0.0, GOLD.lightened(0.2)]], 8)
+	var spear := _done(st)
+	for i in 5:
+		all.append([spear, Transform3D(Basis(Vector3.RIGHT, -0.03 + 0.05 * (i % 2)), Vector3(-1.72 + 0.86 * i, 1.28 + 0.5 * (i % 2), 0.55)), false])
+	return {"reach": 2.0, "size": 1.0, "parts": all}
+
+# ---- Wenwu: the gate. A leaf runs from its hinge (x = 0) outwards, its front looks along -z.
+
+static func gates() -> Dictionary:
+	var all: Array = []
+	var wood := Color(0.42, 0.24, 0.14, 0.5)
+	var top := func(x: float) -> float: return 3.35 - 0.42 * x
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var box := func(st: SurfaceTool, c: Color, x0: float, x1: float, z: float, y0: float, lift: float) -> void:
+			var a := [Vector3(x0 * s, y0, -z), Vector3(x1 * s, y0, -z), Vector3(x1 * s, float(top.call(x1)) + lift, -z), Vector3(x0 * s, float(top.call(x0)) + lift, -z)]
+			var b: Array = []
+			for v: Vector3 in a:
+				b.append(Vector3(v.x, v.y, z))
+			_q(st, c, a[0], a[1], a[2], a[3])
+			_q(st, c, b[0], b[1], b[2], b[3])
+			for i in 4:
+				_q(st, c.darkened(0.2), a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i])
+		for i in 4:
+			var st := _st()
+			box.call(st, wood.darkened(0.12 * (i % 2)), 0.1 + 0.4 * i, 0.485 + 0.4 * i, 0.07, 0.12, 0.0)
+			for y: float in [0.55, 2.2]:      # iron across the boards
+				beam(st, DIM, Vector3((0.1 + 0.4 * i) * s, y, -0.08), Vector3((0.49 + 0.4 * i) * s, y, -0.08), 0.03, 0.14)
+				beam(st, DIM, Vector3((0.1 + 0.4 * i) * s, y, 0.08), Vector3((0.49 + 0.4 * i) * s, y, 0.08), 0.03, 0.14)
+				for z: float in [-0.1, 0.1]:
+					lump(st, GOLD, Vector3((0.29 + 0.4 * i) * s, y, z), Vector3(0.045, 0.045, 0.04), 6)
+			all.append([_done(st), Transform3D.IDENTITY, false, side])
+		# the golden frame: foot and head, then the post at its outer edge
+		var st := _st()
+		beam(st, GOLD, Vector3(0.0, 0.09, 0), Vector3(1.78 * s, 0.09, 0), 0.24, 0.18)
+		beam(st, GOLD, Vector3(0.0, top.call(0.0), 0), Vector3(1.78 * s, top.call(1.78), 0), 0.24, 0.2)
+		all.append([_done(st), Transform3D.IDENTITY, false, side])
+		st = _st()
+		beam(st, GOLD, Vector3(1.76 * s, 0.0, 0), Vector3(1.76 * s, float(top.call(1.76)) + 0.12, 0), 0.2, 0.24)
+		beam(st, GOLD, Vector3(0.05 * s, 0.0, 0), Vector3(0.05 * s, float(top.call(0.0)) + 0.16, 0), 0.14, 0.24)
+		all.append([_done(st), Transform3D.IDENTITY, false, side])
+		st = _st()
+		for z: float in [-1.0, 1.0]:
+			lathe(st, Vector3(0.9 * s, 1.4, 0.06 * z), Vector3(0, 0, z), [[0.0, 0.4, DEEP], [0.05, 0.4, GOLD], [0.07, 0.31, GOLD], [0.2, 0.22, GOLD], [0.27, 0.0, GOLD.lightened(0.1)]], 12)
+		all.append([_done(st), Transform3D.IDENTITY, false, side])
+		st = _st()
+		for z: float in [-1.0, 1.0]:
+			for y: float in [0.95, 2.62]:
+				beam(st, GOLD, Vector3(1.35 * s, y + 0.12, 0.05 * z), Vector3(1.35 * s, y + 0.12, 0.17 * z), 0.16, 0.16)
+				var mid := Vector3(1.35 * s, y - 0.02, 0.15 * z)
+				Storm3D._rod(st, GOLD, func(t: float) -> Vector3: return mid + Vector3(cos(TAU * t) * 0.15, sin(TAU * t) * 0.15, 0), 0.032, 10, 5)
+		all.append([_done(st), Transform3D.IDENTITY, false, side])
+	return {"reach": 1.0, "size": 0.95, "mode": "gates", "parts": all}
