@@ -242,9 +242,9 @@ def main():
     s = head("Crown 96: War of Civilizations", "Crown 96: حرب الحضارات",
              "Lead a great civilization, command its legendary leaders in real-time duels and climb the online Arena.", "home")
     s += '''<main class="wide home">
-<section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_phone.jpg" width="900" height="900"><img src="img/hero_wide.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture>%s<i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
+<section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_film_phone.jpg" width="900" height="900"><img src="img/hero_film.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture>%s<i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
 ''' % (
-        film("hero", "hero-film").replace(" loop", "").replace(' poster="img/film/hero.jpg"', "") if has("img/film/hero.mp4") else "",
+        film("hero", "hero-film").replace(' poster="img/film/hero.jpg"', "") if has("img/film/hero.mp4") else "",
         L("Forge your legend", "اصنع أسطورتك"),
         L("Choose a civilization, take command of its legendary leaders and win real-time duels across endless stages. Then prove yourself against real players in the online Arena.",
           "اختر حضارتك وقُد أبطالها الأسطوريين، وانتصر في مبارزات مباشرة عبر مراحل لا تنتهي. ثم أثبت نفسك أمام لاعبين حقيقيين في الساحة أونلاين."),
