@@ -39,7 +39,7 @@
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function art(it) {
     var a = el("div", "art");
-    a.style.background = "radial-gradient(circle at 50% 45%, " + it.c + " 0%, #1a110a 78%)";
+    a.style.background = "radial-gradient(circle at 50% 45%, " + it.c + " 0%, #24101e 78%)";
     if (it.tab === "supply") a.classList.add("full");
     var img = el("img"); img.src = it.img; img.alt = ""; a.appendChild(img);
     a.appendChild(el("span", "count", "x" + num(total(it))));
@@ -98,6 +98,7 @@
       return fetch(data.checkout + "/shop/gift", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: s.token }) });
     }).then(function (r) {
       if (r.status === 200 || r.status === 409) localStorage.setItem(giftKey(), giftDay());
+      if (r.status === 200 && window.C96) C96.gold($("gift"));
       gift_msg = r.status === 200 ? "giftok" : r.status === 409 ? "gifthad" : r.status === 401 ? "giftsign" : r.status === 403 ? "giftacc" : r.status === 503 ? "soon" : "fail";
       if (r.status === 401) setTimeout(function () { location.href = "account.html?next=shop.html"; }, 1400);
     }).catch(function () { gift_msg = "fail"; }).then(function () { gift_busy = false; giftBox(); });

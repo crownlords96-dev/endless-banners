@@ -37,7 +37,7 @@ def head(title, title_ar, desc, page, url=None, image="img/hero_wide.jpg", up=""
 <meta property="og:url" content="%(url)s">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="%(url)s">
-<meta name="theme-color" content="#17100b">
+<meta name="theme-color" content="#5a2038">
 <link rel="icon" href="favicon.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,6 +46,7 @@ def head(title, title_ar, desc, page, url=None, image="img/hero_wide.jpg", up=""
 <link rel="stylesheet" href="site.css">
 <script src="site.js" defer></script>
 <script src="motion.js" defer></script>
+<script src="extras.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -73,6 +74,8 @@ FOOT = '''<footer>
     <a href="download.html">%s</a>
     <a href="events.html">%s</a>
     <a href="champions.html">%s</a>
+    <a href="quiz.html">%s</a>
+    <a href="compare.html">%s</a>
     <a href="updates.html">%s</a>
     <a href="shop.html">%s</a>
     <a href="account.html">%s</a>
@@ -84,7 +87,7 @@ FOOT = '''<footer>
 </footer>
 </body>
 </html>
-''' % (L("Download", "تنزيل"), L("Events", "الأحداث"), L("Champions", "الأبطال"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
+''' % (L("Download", "تنزيل"), L("Events", "الأحداث"), L("Champions", "الأبطال"), L("Which commander are you?", "أي قائد أنت؟"), L("Compare commanders", "قارن القادة"), L("Updates", "التحديثات"), L("Shop", "المتجر"), L("Account", "الحساب"),
        L("Terms", "الشروط"), L("Privacy", "الخصوصية"), L("Support", "الدعم"),
        L("&copy; 2027 Crown 96. All rights reserved.", "&copy; 2027 Crown 96. جميع الحقوق محفوظة."))
 
@@ -149,11 +152,13 @@ def commander_page(c, m, others):
     if m.get("u"):
         rows += "<dt>%s</dt><dd>%s</dd>" % (L("Ultimate", "الضربة الخاصة"), L(m["u"], m["u_ar"]))
     s += ('<main class="wide cmdr">\n<section class="who-top" style="--land:url(img/civ/city_%s.jpg)"><img src="img/commander/%s_card.jpg" alt="%s" width="540" height="960">'
-          '<div><small>%s</small><h1>%s</h1>%s%s<dl>%s</dl><div class="acts"><a class="btn" href="download.html">%s</a>%s</div></div></section>\n') % (
+          '<div><small>%s</small><h1>%s</h1>%s%s<dl>%s</dl><div class="acts"><a class="btn" href="download.html">%s</a>%s<a class="btn plain" href="compare.html#%s">%s</a></div></div></section>\n') % (
         c["id"], m["id"], html.escape(m["en"]), L(c["en"], c["ar"]), L(m["en"], m["ar"]),
         '<p class="t">%s</p>' % L(t_en, t_ar) if t_en else "",
         '<p class="story">%s</p>' % L(m["s_en"], m["s_ar"]) if m.get("s_en") else "", rows,
-        L("Play the game", "العب اللعبة"), SHARE)
+        L("Play the game", "العب اللعبة"), SHARE, m["id"].replace("_", "-"), L("Compare", "قارن"))
+    if has("3d/%s.glb" % m["id"]):
+        s += turn3d(c, m)
     if m.get("u") and has("img/film/%s.mp4" % m["id"]):
         s += '<section class="sec"><h2>%s</h2>%s</section>\n' % (L(m["u"], m["u_ar"]), film(m["id"]))
     if others:
@@ -201,8 +206,40 @@ def event_card(e, civs):
 def civ_card(c):
     """A civilization: its card opens a window with its land and its commanders (civs.json;
     the pictures come from tools/website_art.py)."""
-    return ('<button type="button" class="civ" data-civ="%s"><img src="img/civ/card_%s.jpg" alt="" loading="lazy" width="432" height="768">'
-            '<b>%s</b></button>') % (c["id"], c["id"], L(c["en"], c["ar"]))
+    return ('<button type="button" class="civ atropos" data-civ="%s"><span class="atropos-scale"><span class="atropos-rotate"><span class="atropos-inner">'
+            '<img class="back" src="img/civ/back_%s.jpg" alt="" loading="lazy" width="432" height="768" data-atropos-offset="-3">'
+            '<img class="man" src="img/civ/man_%s.webp" alt="" loading="lazy" width="432" height="768" data-atropos-offset="5">'
+            '<b data-atropos-offset="2">%s</b></span></span></span></button>') % (c["id"], c["id"], c["id"], L(c["en"], c["ar"]))
+
+
+def journey(civs):
+    """The civilizations one after another while the visitor scrolls (extras.js + GSAP). Hidden without motion."""
+    s = '<section class="journey" aria-label="The civilizations" style="--n:%d"><div class="view">' % len(civs)
+    for c in civs:
+        s += ('<article class="land"><img class="city" data-src="img/civ/city_%s.jpg" alt="" width="768" height="384"><img class="man" data-src="img/civ/man_%s.webp" alt="" width="432" height="768">'
+              '<div class="say"><h3>%s</h3><p>%s</p><button type="button" class="btn" data-open="%s">%s</button></div></article>') % (
+            c["id"], c["id"], L(c["en"], c["ar"]), L(c["d_en"], c["d_ar"]), c["id"],
+            L("Meet its commanders", "تعرّف على قادتها") if c["c"] else L("See this land", "شاهد هذه الأرض"))
+    return s + '<div class="dots" aria-hidden="true">%s</div><a class="skip" href="#civs">%s</a></div></section>\n' % ("<i></i>" * len(civs), L("Skip", "تخطَّ"))
+
+
+MOVES = {"melee": [("idle", "Stand", "وقفة"), ("strike", "Strike", "ضربة"), ("heavy", "Heavy strike", "ضربة قوية"), ("guard", "Guard", "صدّ"), ("victory", "Victory", "نصر")],
+         "bow": [("idle", "Stand", "وقفة"), ("walk", "Walk", "مشي")]}
+with open(os.path.join(ROOT, "..", "tools", "website_3d.json"), encoding="utf-8") as _f:
+    HANDS = json.load(_f)
+
+
+def turn3d(c, m):
+    """The commander in 3D (tools/website_3d.py packs the file). It loads only after a tap."""
+    mb = os.path.getsize(os.path.join(ROOT, "3d/%s.glb" % m["id"])) / 1e6 + 0.3
+    return ('<section class="sec turn3d" data-glb="3d/%s.glb" data-name="%s"><h2>%s</h2><div class="stage3d" style="--land:url(img/civ/city_%s.jpg)">'
+            '<img src="3d/%s.webp" alt="" loading="lazy" width="900" height="900"><button type="button" class="btn go3d">%s<small>%s</small></button>'
+            '<div class="bar3d" role="status" aria-label="Loading"><i></i></div><p class="bad3d">%s</p><p class="hint3d">%s</p></div><div class="moves3d">%s</div></section>\n') % (
+        m["id"], html.escape(m["en"]), L("Up close in 3D", "عن قرب بالأبعاد الثلاثة"), c["id"], m["id"],
+        L("See in 3D", "شاهد المجسم"), L("About %.0f MB" % mb, "نحو %.0f ميغابايت" % mb),
+        L("It did not load. Check your connection and try again.", "لم يكتمل التحميل. تحقق من اتصالك وحاول مرة أخرى."),
+        L("Drag to turn, pinch to come closer", "اسحب لتدير المجسم، وقرّب بإصبعين"),
+        "".join('<button type="button" data-move="%s" aria-pressed="%s">%s</button>' % (k, "true" if k == "idle" else "false", L(a, b)) for k, a, b in MOVES[HANDS[m["id"]]["style"]]))
 
 
 def civ_window(c):
@@ -232,6 +269,85 @@ def update_card(u, latest=False):
         L("<ul>%s</ul>" % items_en, "<ul>%s</ul>" % items_ar, "div"))
 
 
+# "Which commander are you?": each answer and each commander is a point of five traits:
+# courage, cunning, mercy, patience, precision. The nearest direction wins (fun.js does the same sum).
+QUIZ = [
+    ("An army twice your size marches towards you. What do you do?", "جيش ضعف جيشك يتقدم نحوك. ماذا تفعل؟", [
+        ("Strike first, before it is ready", "أضرب أولًا قبل أن يستعد", [2, 0, 0, 0, 1]), ("Draw it into a trap", "أستدرجه إلى كمين", [0, 3, 0, 0, 0]),
+        ("Fall back until it is tired", "أنسحب حتى يتعب", [0, 1, 0, 3, 0]), ("Offer its general a fair peace", "أعرض على قائده صلحًا عادلًا", [0, 0, 3, 0, 0])]),
+    ("You may take one thing into battle.", "لك أن تأخذ شيئًا واحدًا إلى المعركة.", [
+        ("A sword and a shield", "سيف ودرع", [1, 0, 1, 1, 0]), ("A bow that never misses", "قوس لا يخطئ", [0, 0, 0, 0, 3]),
+        ("The heaviest weapon there is", "أثقل سلاح موجود", [3, 0, 0, 0, 0]), ("A map and a good plan", "خريطة وخطة محكمة", [0, 3, 0, 0, 0])]),
+    ("You won. What is your first order?", "انتصرت. ما أول أمر تصدره؟", [
+        ("Free the prisoners", "أطلقوا سراح الأسرى", [0, 0, 3, 0, 0]), ("Chase them to the end", "طاردوهم حتى النهاية", [2, 0, 0, 0, 1]),
+        ("Build forts on the border", "ابنوا الحصون على الحدود", [0, 1, 0, 2, 0]), ("Write down what we learned", "اكتبوا ما تعلمناه", [0, 1, 1, 0, 1])]),
+    ("What do your soldiers say about you?", "ماذا يقول عنك جنودك؟", [
+        ("Nothing scares our commander", "قائدنا لا يخاف شيئًا", [3, 0, 0, 0, 0]), ("Always three steps ahead", "يسبق العدو بثلاث خطوات", [0, 3, 0, 0, 0]),
+        ("Falls seven times, rises eight", "يسقط سبعًا وينهض ثمانيًا", [0, 0, 0, 3, 0]), ("No detail escapes those eyes", "لا يفوته أي تفصيل", [0, 0, 0, 0, 3])]),
+    ("Where do you stand in the battle?", "أين تقف في المعركة؟", [
+        ("In the very first line", "في الصف الأول", [3, 0, 0, 0, 0]), ("On the hill, seeing everything", "على التل أرى كل شيء", [0, 2, 0, 0, 1]),
+        ("Beside the weakest soldier", "بجانب أضعف جندي", [0, 0, 3, 0, 0]), ("At the gate no one may pass", "عند البوابة التي لا يعبرها أحد", [0, 0, 0, 3, 0])]),
+]
+TRAITS = {
+    "saladin": [1, 1, 4, 1, 0], "baybars": [3, 3, 0, 0, 0], "antarah_ibn_shaddad": [3, 0, 2, 0, 2], "gorgo": [1, 3, 0, 0, 2], "philip_ii": [1, 3, 0, 2, 0],
+    "arslan": [2, 0, 2, 2, 0], "tarkhan_attila": [3, 0, 0, 1, 1], "thutmose_iii": [3, 2, 0, 0, 2], "robert_bruce": [2, 0, 1, 3, 0], "master_wenwu": [0, 3, 2, 1, 0],
+    "kazenori": [2, 0, 0, 1, 3], "eulji_mundeok": [0, 2, 1, 3, 0], "gang_gamchan": [0, 2, 0, 3, 1], "sejong": [0, 2, 2, 0, 2], "yi_seong_gye": [0, 1, 2, 1, 3]}
+
+
+def result_page(c, m):
+    """The result somebody shares: its own small page, so that the link shows that commander's picture."""
+    page = "quiz/%s.html" % m["id"].replace("_", "-")
+    s = head("I am %s. Which commander are you?" % m["en"], "أنا %s. أي قائد أنت؟" % m["ar"], "Five questions, and you know which commander of Crown 96 you are.",
+             "quiz", url=page, image="img/commander/%s.jpg" % m["id"], up="../")
+    s += ('<main class="quiz">\n<article class="card doc result"><small>%s</small><h1>%s</h1><img src="img/commander/%s_card.jpg" alt="%s" width="540" height="960"><p class="story">%s</p>'
+          '<div class="acts"><a class="btn" href="quiz.html">%s</a><a class="btn plain" href="%s">%s</a></div></article>\n</main>\n') % (
+        L("Your friend is", "صديقك هو"), L(m["en"], m["ar"]), m["id"], html.escape(m["en"]), L(m["s_en"], m["s_ar"]),
+        L("And you? Find out", "وأنت؟ اكتشف"), page_of(m), L("Meet this commander", "تعرّف على هذا القائد"))
+    write(page, s + FOOT)
+
+
+def fun_pages(men):
+    """quiz.html, its results, and compare.html. fun.js runs both from the data printed here."""
+    data = [{"id": m["id"], "slug": m["id"].replace("_", "-"), "en": m["en"], "ar": m["ar"], "t": [m.get("t_en", ""), m.get("t_ar", "")], "c": [c["en"], c["ar"]], "ci": c["id"],
+             "w": [m["w_en"], m["w_ar"]], "u": [m.get("u", ""), m.get("u_ar", "")], "s": [m.get("s_en", ""), m.get("s_ar", "")], "far": "Bow" in m["w_en"], "v": TRAITS.get(m["id"])} for c, m in men]
+    blob = '<script type="application/json" id="men">%s</script>\n<script src="fun.js" defer></script>\n</body>' % json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    s = head("Which Crown 96 commander are you?", "أي قائد في Crown 96 أنت؟", "Five questions, and you know which of the legendary commanders you are.", "quiz")
+    s += '<main class="quiz">\n<article class="card doc" id="ask"><h1>%s</h1><p class="lead">%s</p><div class="steps" aria-hidden="true">%s</div>' % (
+        L("Which commander are you?", "أي قائد أنت؟"), L("Five questions, one answer each.", "خمسة أسئلة، وإجابة واحدة لكل سؤال."), "<i></i>" * len(QUIZ))
+    for n, (en, ar, answers) in enumerate(QUIZ):
+        s += '<fieldset%s><legend>%s</legend>%s</fieldset>' % ("" if n == 0 else " hidden", L(en, ar), "".join(
+            '<button type="button" data-v="%s">%s</button>' % (",".join(map(str, v)), L(a, b)) for a, b, v in answers))
+    s += '<button type="button" class="text back" hidden>%s</button></article>\n<article class="card doc result" id="result" hidden aria-live="polite"></article>\n</main>\n' % L("Back", "السؤال السابق")
+    write("quiz.html", s + FOOT.replace("</body>", blob))
+    s = head("Compare two commanders | Crown 96", "قارن بين قائدين | Crown 96", "Put two commanders of Crown 96 face to face: civilization, weapon, reach and ultimate.", "compare")
+    opts = "".join('<option value="%s" data-en="%s" data-ar="%s">%s</option>' % (m["id"].replace("_", "-"), html.escape(m["en"]), m["ar"], html.escape(m["en"])) for _, m in men)
+    s += ('<main class="wide versus">\n<h1>%s</h1><p class="lead">%s</p>\n<section class="duel"><div class="side" data-side="0"><select aria-label="First commander">%s</select><a><img alt="" width="540" height="960"></a></div>'
+          '<b class="vs" aria-hidden="true">VS</b><div class="side" data-side="1"><select aria-label="Second commander">%s</select><a><img alt="" width="540" height="960"></a></div></section>\n'
+          '<div class="faceoff" aria-live="polite"></div>\n<div class="acts">%s</div>\n</main>\n') % (
+        L("Face to face", "وجهًا لوجه"), L("Choose two commanders and compare them.", "اختر قائدين وقارن بينهما."), opts, opts, SHARE)
+    write("compare.html", s + FOOT.replace("</body>", blob.replace("<script src=", '<script src="film.js" defer></script>\n<script src=')))
+    os.makedirs(os.path.join(ROOT, "quiz"), exist_ok=True)
+    for c, m in men:
+        if m["id"] in TRAITS:
+            result_page(c, m)
+
+
+def lost_page():
+    """404.html: GitHub Pages shows it for any address that does not exist, at any depth, hence the base "/"."""
+    s = head("Off the map | Crown 96", "خارج الخريطة | Crown 96", "This page does not exist.", "lost", url="404.html", up="/").replace('<link rel="canonical"', '<meta name="robots" content="noindex">\n<link rel="canonical"')
+    s += ('<main class="wide lost">\n<section><img src="img/civ/man_arabia.webp" alt="" width="432" height="768"><div><h1>%s</h1><p>%s</p>'
+          '<div class="acts"><a class="btn" href="./">%s</a><a class="btn plain" href="events.html">%s</a></div></div></section>\n</main>\n') % (
+        L("You rode off the map", "خرجت عن الخريطة"), L("Our scout searched the whole desert, and this page is not here. The link may be old or mistyped.",
+          "فتّش كشّافنا الصحراء كلها ولم يجد هذه الصفحة. ربما الرابط قديم أو فيه خطأ."), L("Back to the city", "العودة إلى المدينة"), L("See the events", "شاهد الأحداث"))
+    write("404.html", s + FOOT)
+
+
+GAME = {"@context": "https://schema.org", "@type": "VideoGame", "name": "Crown 96: War of Civilizations", "alternateName": "Crown 96", "url": SITE,
+        "image": SITE + "img/hero_wide.jpg", "description": "Lead a great civilization, command its legendary leaders in real-time duels and climb the online Arena.",
+        "genre": ["Action", "Fighting", "Role-playing"], "gamePlatform": ["Android", "iOS"], "operatingSystem": "Android, iOS", "applicationCategory": "GameApplication",
+        "playMode": ["SinglePlayer", "MultiPlayer"], "inLanguage": "en", "isAccessibleForFree": True, "publisher": {"@type": "Organization", "name": "Crown 96", "url": SITE}}
+
+
 def main():
     with open(os.path.join(ROOT, "updates.json"), encoding="utf-8") as f:
         ups = [u for u in json.load(f) if u.get("published")]
@@ -241,6 +357,7 @@ def main():
     # ---------- home
     s = head("Crown 96: War of Civilizations", "Crown 96: حرب الحضارات",
              "Lead a great civilization, command its legendary leaders in real-time duels and climb the online Arena.", "home")
+    s = s.replace("</head>", '<script type="application/ld+json">%s</script>\n</head>' % json.dumps(GAME))
     s += '''<main class="wide home">
 <section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_film_phone.jpg" width="900" height="900"><img src="img/hero_film.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture>%s<i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
 ''' % (
@@ -267,16 +384,22 @@ def main():
         + feat("boss3d", "Weekend events", "أحداث نهاية الأسبوع",
                "World Boss, Civilization War, the Lucky Wheel and more, with new prizes every week.",
                "الزعيم العالمي، حرب الحضارات، عجلة الحظ وغيرها، مع جوائز جديدة كل أسبوع."))
-    s += '<section class="sec"><h2>%s</h2><p class="lead">%s</p><div class="civs">%s</div></section>\n' % (
+    s += journey(civs)
+    s += '<section class="sec" id="civs"><h2>%s</h2><p class="lead">%s</p><div class="civs">%s</div></section>\n' % (
         L("Choose your civilization", "اختر حضارتك"),
         L("Every thirty map stages a new civilization's story begins. Arabia comes first.",
           "كل ثلاثين مرحلة في الخريطة تبدأ قصة حضارة جديدة، والبداية مع العرب.")
         + " " + L("Tap a card to meet its commanders.", "اضغط على البطاقة لتتعرف على قادتها."),
         "".join(civ_card(c) for c in civs))
     s += "".join(civ_window(c) for c in civs) + "\n"
+    s += ('<section class="sec twins"><a class="twin" href="quiz.html"><span class="men3">%s</span><h2>%s</h2><p>%s</p></a>'
+          '<a class="twin" href="compare.html"><span class="men2"><img src="3d/saladin.webp" alt="" loading="lazy" width="900" height="900"><b>VS</b><img src="3d/gorgo.webp" alt="" loading="lazy" width="900" height="900"></span><h2>%s</h2><p>%s</p></a></section>\n') % (
+        "".join('<img src="3d/%s.webp" alt="" loading="lazy" width="900" height="900">' % i for i in ("sejong", "robert_bruce", "thutmose_iii")),
+        L("Which commander are you?", "أي قائد أنت؟"), L("Five questions, and you will know.", "خمسة أسئلة وتعرف الجواب."),
+        L("Face to face", "وجهًا لوجه"), L("Compare any two commanders.", "قارن بين أي قائدين."))
     s += '<section class="sec"><h2>%s</h2><div class="shots">%s</div></section>\n' % (
         L("From the game", "من داخل اللعبة"),
-        "".join('<a href="img/%s.jpg"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="338"></a>' % (i, i, a)
+        "".join('<a href="img/%s.jpg" data-pswp-width="1200" data-pswp-height="675" target="_blank"><img src="img/%s_s.jpg" alt="%s" loading="lazy" width="600" height="338"></a>' % (i, i, a)
                 for i, a in [("duel3d", "Duel"), ("team3d", "Team battle"), ("strike3d", "World Boss"), ("lobby3d", "Saladin in the lobby")]))
     if ups:
         s += '<section class="sec"><h2>%s</h2>%s<p class="small"><a href="updates.html">%s</a></p></section>\n' % (
@@ -336,8 +459,11 @@ def main():
         rest = [men[(n + k) % len(men)][1] for k in range(1, len(men)) if men[(n + k) % len(men)][0] is not c]
         commander_page(c, m, (mates + rest)[:5])
 
+    fun_pages(men)
+    lost_page()
+
     # ---------- for search engines
-    urls = ["", "events.html", "champions.html", "updates.html", "shop.html", "download.html", "support.html", "terms.html", "privacy.html"] + [page_of(m) for _, m in men]
+    urls = ["", "events.html", "quiz.html", "compare.html", "champions.html", "updates.html", "shop.html", "download.html", "support.html", "terms.html", "privacy.html"] + [page_of(m) for _, m in men]
     write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
           % "".join("<url><loc>%s%s</loc></url>\n" % (SITE, u) for u in urls))
     write("robots.txt", "User-agent: *\nDisallow: /studio/\nDisallow: /admin.html\nSitemap: %ssitemap.xml\n" % SITE)

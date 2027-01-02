@@ -545,6 +545,53 @@ const V := {
 			}
 		}
 	},
+	"foe_lu_bu": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Three of you? Bring three more."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Lords come and go. I am still standing."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Do you hear hooves? That is your warning."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "Out of my reach!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "The wind has a blade!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "Sky, strike!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Too slow!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "Heaven, lend me your spear!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "Look up!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Red Hare, run!"
+			}
+		}
+	},
 	"foe_gorgo": {
 		"chance": 40,
 		"cd": 10,
@@ -726,6 +773,53 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "Megiddo falls today!"
+			}
+		}
+	},
+	"foe_cao_cao": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You brought an army. I only need its bread."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The old horse still dreams of a thousand miles."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Fight well, and I will hire you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground answers me!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Out of my road!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Like waves on the stone shore!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Clear the field!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Fall, mountain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "The north is awake!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride them down!"
 			}
 		}
 	}

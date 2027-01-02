@@ -16236,6 +16236,16 @@ const T := {
 			"t": "King of Twenty-Eight Letters"
 		}
 	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
+		}
+	},
 	"foe_gorgo": {
 		"_game": {
 			"civ": "sparta",
@@ -21614,6 +21624,16 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_cao_cao": {
+		"_game": {
+			"civ": "china",
+			"cls": "armored",
+			"n": "Cao Cao",
+			"role": "hero",
+			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
+			"t": "Old Warhorse of the North"
 		}
 	}
 }

@@ -102,13 +102,13 @@ func _ready() -> void:
 	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
 	PlayGames.changed.connect(_on_play_games_changed)
 	get_viewport().size_changed.connect(_on_resize)
-	set_view("title")
-	v_title()
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("maskday="):   # dev: season two is on its day N, in any other test
 			BattlePass.test_season = 1
 			BattlePass.test_day = int(a.substr(8))
+	set_view("title")
+	v_title()
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
@@ -2576,6 +2576,7 @@ func v_title() -> void:
 	fx_panel = "title"
 	overlay.visible = false
 	_cr_pick_bg_off()
+	title_bg.pick()
 	clear(title_ui)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2604,8 +2605,10 @@ func v_title() -> void:
 	col.add_child(logo)
 	# landscape: logo and menu share a column on the calm left side of the
 	# picture, so they never cover Baybars on the right
-	var side := minf(500.0, vw() * 0.44)
-	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
+	# (a duel picture has a fighter on each side: a narrower column in the middle, menu low)
+	var duel: bool = land() and title_bg.duel()
+	var side := minf(420.0, vw() * 0.42) if duel else minf(500.0, vw() * 0.44)
+	var tag := lbl("Forge your legend.%sDuel through endless stages." % ("\n" if duel else " "), 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
 	tag.add_theme_constant_override("outline_size", 5)
@@ -2618,13 +2621,23 @@ func v_title() -> void:
 	# the glass menu
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(cc)
+	if duel:
+		# on the bottom edge, between the version and the gift, so the armor shows
+		var low := MarginContainer.new()
+		low.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		low.add_theme_constant_override("margin_bottom", 10)
+		cc.size_flags_vertical = Control.SIZE_SHRINK_END
+		low.add_child(cc)
+		title_ui.add_child(low)
+	else:
+		col.add_child(cc)
 	if land():
 		for k in ["left", "right"]:
 			m.add_theme_constant_override("margin_" + k, int(maxf(16.0, vw() * 0.03)))
 		for c: Control in [logo, tag, cc]:
 			c.custom_minimum_size.x = side
-			c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if duel else Control.SIZE_SHRINK_BEGIN
 	var glass := _glass_card(Vector2(side if land() else minf(400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
@@ -3674,7 +3687,7 @@ func v_help() -> void:
 		r.add_child(btn("Replay lessons", _replay_lessons, "alt"))
 	add(r)
 
-const CR_STEPS := ["Name", "Civilization", "Commander", "Weapon"]
+const CR_STEPS := ["Name", "Civilization", "Commander"]   # "Weapon" is out with Data.OLD_ARMS
 ## step medallion art per page (Civilization/Commander reuse look/class until Yahya's icons)
 const CR_ICONS := {"Name": "name", "Civilization": "look", "Commander": "class", "Weapon": "weapon"}
 
@@ -4095,7 +4108,12 @@ func _cr_pick_page() -> void:
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_theme_constant_override("separation", 16)
 	r.add_child(_cr_pick_btn("Back", v_create.bind(cr_step - 1), false))
-	r.add_child(_cr_pick_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1), true))
+	if cr_step + 1 < CR_STEPS.size():
+		r.add_child(_cr_pick_btn("Next: " + String(CR_STEPS[cr_step + 1]), v_create.bind(cr_step + 1), true))
+	else:
+		r.add_child(_cr_pick_btn("Begin the journey", func():
+			_cr_pick_bg_off()
+			_start_game(), true))
 	add(r)
 
 ## One line title over the background (on Yahya's plaque once it exists).
@@ -4871,6 +4889,8 @@ func _start_game() -> void:
 	Data.save_game()
 	if Data.arm_cls(draft_sword) == pick_cls:
 		Data.carry(draft_sword)
+	elif not Data.OLD_ARMS:
+		Data.give_arm()
 	if not draft_look.is_empty():
 		Data.S["look"] = draft_look.duplicate()
 		draft_look = {}
@@ -5927,13 +5947,16 @@ func _hero_sword() -> void:
 	var cls := String(Data.S["cls"])
 	var w := Data.sig()
 	var kind: String = Data.ARM_KIND[cls]
+	if not Data.OLD_ARMS:
+		add(btn("Open the Armory", v_weapons, "alt"))
+		return
 	if w.is_empty():
 		add(box("[color=#f2b03a]Signature weapon[/color]: %s can carry one of %d %s from the great civilisations. Your first pick is free." % [Data.CL[cls]["n"], Data.arm_list(cls).size(), kind.to_lower()]))
-		add(btn("Open the Armory", v_armory, "grn"))
+		add(btn("Open the Armory", v_weapons, "grn"))
 		return
 	add(head("Signature weapon", 14))
 	add(_sword_card(w, int(Data.S["lvl"])))
-	add(btn("Open the Armory", v_armory, "alt"))
+	add(btn("Open the Armory", v_weapons, "alt"))
 
 func _pick_sword_create(id: String) -> void:
 	draft_sword = id
@@ -8709,7 +8732,7 @@ func _v_map_layered() -> void:
 	ms.setup(MapCfg.active(), int(Data.S["stage"]), String(Data.S["cls"]))
 	ms.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
 	ms.menu_items = [["Lobby", "", close_win], ["Hero", "", v_hero], ["Smith", "", _open_smith],
-		["Shop", "", _open_shop], ["Armory", "", v_armory], ["Skills", "", v_skills], ["Daily", "", v_quests]]
+		["Shop", "", _open_shop], ["Armory", "", v_weapons], ["Skills", "", v_skills], ["Daily", "", v_quests]]
 	ms.currencies = [[Store.GOLD_ICON, _short(int(Data.S["gold"]))], [Store.GEM_ICON, _short(Store.gems())]]
 	ms.picked.connect(_map_pick)
 	ms.closed.connect(close_win)
@@ -8734,8 +8757,44 @@ func v_commanders() -> void:
 	cs.closed.connect(func():
 		close_win()
 		render_lobby())
+	cs.shop.connect(func(kind: String):
+		_cmdr_off()
+		if kind == "gems":
+			_open_gems()
+		else:
+			_open_shop())
+	cs.weapons.connect(func():
+		_cmdr_off()
+		v_weapons())
 	overlay.add_child(cs)
 	cmdr_screen = cs
+
+## The Weapons page (scripts/weapons_page.gd): the commanders' weapons, looks and effects.
+func v_weapons() -> void:
+	if Data.S == null:
+		return
+	panel = "weapons"
+	Data.give_arm()
+	begin_win(false)
+	win.visible = false
+	var ws = load("res://scripts/weapons_page.gd").new()
+	ws.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	ws.power_of = func(w: Dictionary) -> int: return _sword_power(w, int(Data.S["lvl"]))
+	ws.closed.connect(func():
+		close_win()
+		render_lobby())
+	for way: Array in [[ws.smith, _open_smith], [ws.store, _open_treasury], [ws.season, v_pass]]:
+		(way[0] as Signal).connect(func():
+			_cmdr_off()
+			(way[1] as Callable).call())
+	ws.shop.connect(func(kind: String):
+		_cmdr_off()
+		if kind == "gems":
+			_open_gems()
+		else:
+			_open_shop())
+	overlay.add_child(ws)
+	cmdr_screen = ws
 
 func _cmdr_off() -> void:
 	if is_instance_valid(cmdr_screen):
@@ -9128,7 +9187,7 @@ func _tr_shelf() -> void:
 			add(lbl("Nothing for this class here yet.", 13, DIM))
 		return
 	var ids: Array = []
-	if tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
+	if Data.OLD_ARMS and tr_tab == "weapons" and (tr_cls == "" or tr_cls == "infantry"):
 		for w in Data.shop_swords():
 			ids.append("gold_" + String(w["id"]))
 	for lid in Treasury.LEADER_ORDER:
@@ -12003,6 +12062,7 @@ func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
 	var wr := Data.wear(won, false)
 	Analytics.battle_end(0, won, true)
 	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
+	kill_reel = (b3d.reel.duplicate() if won and b3d != null and is_instance_valid(b3d) else [])
 	var waited := 0.0
 	while Online.last_end.is_empty() and waited < 6.0:
 		await get_tree().create_timer(0.25).timeout
@@ -12280,7 +12340,7 @@ func _map_result(won: bool, n: int, wr, lv0: int) -> Array:
 			gem = Data.roll_gem(n)
 			Data.add_gem(gem)
 		var arm := ""
-		if boss and randf() < 0.35:
+		if Data.OLD_ARMS and boss and randf() < 0.35:
 			arm = Data.arm_drop()
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
@@ -12345,12 +12405,16 @@ func v_result() -> void:
 ## The Arena victory page (scripts/arena_win_page.gd): a full screen of its own with
 ## the duel's numbers (damage, HP left, potions, uses of each skill) over the window layer.
 var arena_win_page: Control = null
+var kill_reel: Array = []     # Battle3D.reel of the duel just won: the victory page's moving background
 func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
 	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if bool(r.get("win", true)):
+		pg.reel = kill_reel
+	kill_reel = []
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
 		pg.cmdr3d = String(Data.S.get("cmdr", ""))
@@ -13258,7 +13322,7 @@ func _armory_shots() -> void:
 		get_tree().quit(1)
 		return
 	await _shot("armory_0", true)
-	v_armory()
+	v_weapons()
 	await get_tree().create_timer(1.6).timeout
 	await _shot("armory_1", true)
 	st.call("_on_tap", _tap_ev())
@@ -13270,12 +13334,13 @@ func _armory_shots() -> void:
 		tb.pressed.emit()
 	await get_tree().create_timer(1.6).timeout
 	await _shot("armory_3", true)
-	var ob: Button = st.call("_find", "other")
+	var ob: Control = st.call("_find", "other")
 	if ob != null:
-		ob.pressed.emit()
+		cmdr_screen.pick["looks"] = String(ob.name).trim_prefix("Row_")
+		cmdr_screen._again()
 	await get_tree().create_timer(1.4).timeout
 	await _shot("armory_4", true)
-	close_win()
+	cmdr_screen.closed.emit()
 	await get_tree().create_timer(0.5).timeout
 	print("ARMORY step=", st.get("step") if is_instance_valid(st) else "done", " tut_armory=", Data.S.get("tut_armory", false), " sig=", Data.sig_id(), " mastery=", Data.mastery(Data.sig_id()))
 	get_tree().quit()
@@ -13296,8 +13361,14 @@ func _arena_win_shots() -> void:
 		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
+	if "reel" in OS.get_cmdline_user_args():
+		# dev: the winning blow saved by the 3D Tools page's `wintest` plays behind the page
+		var ri := 0
+		while FileAccess.file_exists("user://reel_%02d.png" % ri):
+			kill_reel.append(ImageTexture.create_from_image(Image.load_from_file("user://reel_%02d.png" % ri)))
+			ri += 1
 	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms, "arena_r": 7})
-	await get_tree().create_timer(3.5).timeout
+	await get_tree().create_timer(3.5 + kill_reel.size() / 7.0).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
 	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
@@ -14327,6 +14398,10 @@ func _ui_try(args: PackedStringArray) -> void:
 	for a in args:
 		if String(a).begins_with("lvl="):
 			Data.S["lvl"] = int(String(a).substr(4))
+		# the Commander page with one commander picked: page=v_commanders cmdr_demo=foe_saladin:info
+		if String(a).begins_with("cmdr_demo="):
+			Cmdrs.add_shards(String(a).substr(10).get_slice(":", 0), 64)
+			Cmdrs.add_shards("foe_osman", 4)
 			render_all()
 		# a pretend running event, for the lobby banner picture: -- --ui-try best=5 weekend_demo shot
 		if String(a) == "weekend_demo":
@@ -14441,6 +14516,24 @@ func _ui_try(args: PackedStringArray) -> void:
 	if pg != "" and has_method(pg):
 		call(pg)
 		await get_tree().create_timer(0.8).timeout
+	for a in args:
+		if String(a).begins_with("cmdr_demo=") and is_instance_valid(cmdr_screen):
+			var cd := String(a).substr(10).split(":")
+			for i in 3:
+				Cmdrs.star_up(cd[0])
+			if Cmdrs.owned(cd[0]):
+				Cmdrs.get_c(cd[0])["lvl"] = 24
+				Cmdrs.get_c(cd[0])["xp"] = 3100
+			cmdr_screen.sel = cd[0]
+			if cd.size() > 1:
+				cmdr_screen.tab = cd[1]
+			cmdr_screen.refresh()
+			if cd.size() > 2:
+				cmdr_screen.call(cd[2], cd[0])
+			await get_tree().create_timer(0.8).timeout
+			for n: PanelContainer in find_children("*", "PanelContainer", true, false):
+				if n.z_index == 10:
+					n.hide()    # the toast about the test hero's name
 	# tap the Merchant page by id: -- --ui-try best=5 page=v_shop mpress=buy:potion,buy:potion shot
 	for a in args:
 		if String(a).begins_with("mgold="):
