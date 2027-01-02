@@ -717,16 +717,16 @@ func _boards(ot: float) -> void:
 	var u: Dictionary = host.me
 	var t := int(Trojan3D.MATCH - host.clock)
 	var mine := [["ic_sword", "%d" % int(u["k"]), "TAKEDOWNS"], ["ic_wheel", "%d m" % roundi(maxf(0.0, float(u["drive"]))), "BROUGHT HOME"],
-		["ic_horse", _clock(float(u["beside"])), "BESIDE THE HORSE"], ["ic_shield", "%d" % roundi(float(u["shot"])), "SHOT DAMAGE"]]
+		["ic_horse", _clock(float(u["beside"])), "WITH THE HORSE"], ["ic_shield", "%d" % roundi(float(u["shot"])), "SHOT DAMAGE"]]
 	var us := int(u["team"])
-	var all := [["ic_best", "%d" % int(host.kills[us]), "OUR TAKEDOWNS"], ["ic_sword", "%d" % int(host.kills[1 - us]), "THEIR TAKEDOWNS"],
-		["ic_horse", "%d%%" % roundi(100.0 * (1.0 - host.share() if us == 0 else host.share())), "WAY TO OUR CASTLE"], ["ic_wheel", _clock(t), "TIME FOUGHT"]]
+	var all := [["ic_best", "%d" % int(host.kills[us]), "WE FELLED"], ["ic_sword", "%d" % int(host.kills[1 - us]), "THEY FELLED"],
+		["ic_horse", "%d%%" % roundi(100.0 * (1.0 - host.share() if us == 0 else host.share())), "TO OUR CASTLE"], ["ic_wheel", _clock(t), "TIME FOUGHT"]]
 	for side in 2:
 		var go := clampf((ot - 2.1 - side * 0.2) / 0.35, 0.0, 1.0)
 		if go <= 0.0:
 			continue
 		var ease := 1.0 - (1.0 - go) * (1.0 - go)
-		var w := 150 * k
+		var w := 172 * k
 		var h := 262 * k
 		var x := lerpf(-w, 14 * k, ease) if side == 0 else lerpf(size.x, size.x - w - 14 * k, ease)
 		var r := Rect2(x, 142 * k, w, h)
@@ -740,9 +740,9 @@ func _boards(ot: float) -> void:
 			var q := clampf((ot - 2.4 - side * 0.2 - i * 0.12) / 0.2, 0.0, 1.0)
 			var y := r.position.y + (47 + i * 49) * k
 			if art.has(rows[i][0]):
-				fit(rows[i][0], Rect2(x + 15 * k, y, 38 * k, 38 * k), Color(1, 1, 1, q))
-			words(rows[i][1], Vector2(x + 95 * k, y + 20 * k), 20, Color(C_ME, q))
-			words(rows[i][2], Vector2(x + 95 * k, y + 33 * k), 8.5, Color(Color("#ffe9c8"), q), true, 3)
+				fit(rows[i][0], Rect2(x + 17 * k, y, 38 * k, 38 * k), Color(1, 1, 1, q))
+			words(rows[i][1], Vector2(x + 109 * k, y + 20 * k), 20, Color(C_ME, q))
+			words(rows[i][2], Vector2(x + 109 * k, y + 34 * k), 10, Color(Color("#ffe9c8"), q), true, 3)
 
 var back: Texture2D          # the painted courtyard, 24 pictures on one sheet
 
