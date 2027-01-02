@@ -10951,7 +10951,6 @@ func _arena_state() -> Dictionary:
 	var d := {"gold": _short(int(Data.S["gold"])), "gems": str(Store.gems()), "on": online,
 		"tier": Online.tier_name(rk) if online else "ARENA", "tier_idx": int(rk.get("tier_idx", 0)),
 		"line": "", "comp": "COMPETITION", "team_note": "FREE PLAY · VS COMPUTER"}
-	d["tasks"] = ArenaTasks.list()
 	if "search_demo" in OS.get_cmdline_user_args():  # dev picture of the searching state
 		d["sub1"] = "LOOKING FOR AN OPPONENT OF YOUR RANK... 12s"
 		d["btn1"] = "CANCEL"
@@ -11018,13 +11017,6 @@ func _arena_pick(id: String) -> void:
 		"event":
 			_events_from = "arena"
 			v_events()
-		"task0", "task1", "task2":
-			var tg := ArenaTasks.claim(int(id.substr(4)))
-			if tg > 0:
-				Sfx.play("coin")
-				toast("Daily task done! +%d gold." % tg, 3.0)
-				if is_instance_valid(arena_pg):
-					arena_pg.refresh()
 
 ## The page before Yahya's design (kept for reference; no longer opened).
 func _v_arena_old() -> void:
@@ -11117,10 +11109,25 @@ func _events_off() -> void:
 		win.visible = true
 	events_pg = null
 
+## The daily tasks window over the Events page (Yahya, Jan 2: inside the Events button).
+func _daily_tasks_open() -> void:
+	UiCfg.click()
+	var bx = load("res://scripts/daily_tasks_box.gd").new()
+	bx.claim.connect(func(i: int):
+		var tg := ArenaTasks.claim(i)
+		if tg > 0:
+			Sfx.play("coin")
+			toast("Daily task done! +%d gold." % tg, 3.0)
+			bx.refresh()
+			if is_instance_valid(events_pg):
+				events_pg.refresh(_events_state()))
+	overlay.add_child(bx)
+
 func _events_pick(id: String) -> void:
 	match id:
 		"back": _events_back()
 		"wheel": v_wheel()
+		"tasks": _daily_tasks_open()
 		"range":
 			# no shooter commander: the button still shows, but it opens the "Archers only" pop-up
 			if Archery.shooters().is_empty():
@@ -11139,7 +11146,8 @@ func _events_pick(id: String) -> void:
 
 func _events_state() -> Dictionary:
 	var ev: Dictionary = Online.event
-	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open()}
+	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open(),
+		"tasks_done": ArenaTasks.done(), "tasks_of": ArenaTasks.TASKS.size(), "tasks_ready": ArenaTasks.ready() > 0}
 	if ev.is_empty() or (Online.status != "online" and not events_demo):
 		if Online.status == "online":
 			Online.event_ask()
@@ -13405,18 +13413,6 @@ func _arena_page_shots() -> void:
 	v_arena()
 	await get_tree().create_timer(0.5).timeout
 	await _shot("arena_page_0", true)
-	if "tasks" in OS.get_cmdline_user_args():
-		# dev: the daily tasks window, one task done, one half way, then the first claimed
-		ArenaTasks.note({"p": {"blocked": 3}, "broke": 1}, true)
-		(arena_pg._btns["tasks"] as Button).pressed.emit()
-		await get_tree().create_timer(0.4).timeout
-		await _shot("arena_tasks_0", true)
-		_arena_pick("task2")
-		await get_tree().create_timer(0.4).timeout
-		await _shot("arena_tasks_1", true)
-		print("ARENA TASKS ", Data.S["arena_tasks"], " gold ", Data.S["gold"])
-		get_tree().quit()
-		return
 	v_competition(false)
 	await get_tree().create_timer(2.0).timeout
 	v_competition(false)
@@ -14712,6 +14708,21 @@ func _ui_try(args: PackedStringArray) -> void:
 			await get_tree().create_timer(1.5).timeout
 	if "shot" in args:
 		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
+		if "tasks" in args and pg == "v_events":
+			# dev: the daily tasks window over the Events page, then one prize claimed
+			ArenaTasks.note({"p": {"blocked": 3}, "broke": 1}, true)
+			events_pg.refresh(_events_state())
+			await get_tree().create_timer(0.3).timeout
+			await _shot("events_tasks_btn", true)
+			_events_pick("tasks")
+			await get_tree().create_timer(0.4).timeout
+			await _shot("events_tasks_0", true)
+			for c in overlay.get_children():
+				if c.has_signal("claim"):
+					c.claim.emit(2)
+			await get_tree().create_timer(0.4).timeout
+			await _shot("events_tasks_1", true)
+			print("ARENA TASKS ", Data.S["arena_tasks"], " gold ", Data.S["gold"])
 		get_tree().quit()
 
 ## Every store button and tag, numbered with its size, for art swaps

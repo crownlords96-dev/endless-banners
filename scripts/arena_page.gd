@@ -22,7 +22,7 @@ const CARDS := {
 	"fight2": {"r": Rect2(1020, 450, 405, 470), "art": "art_2v2", "frame": "card_small", "t": "2 VS 2", "s": "TEAM BATTLE", "bw": 290.0},
 	"fight4": {"r": Rect2(1465, 450, 405, 470), "art": "art_4v4", "frame": "card_small", "t": "4 VS 4", "s": "TEAM BATTLE", "bw": 290.0},
 }
-const WOOD := {"friend": ["CHALLENGE A FRIEND", 165.0], "comp": ["COMPETITION", 592.0], "event": ["WEEKEND EVENT", 1019.0], "tasks": ["DAILY TASKS", 1446.0]}
+const WOOD := {"friend": ["CHALLENGE A FRIEND", 378.0], "comp": ["COMPETITION", 805.0], "event": ["WEEKEND EVENT", 1232.0]}
 
 ## Asked every half second: {"gold", "gems", "tier" (name), "tier_idx", "line" (points,
 ## wins, losses), "comp" (the strip's words), "sub1" (words under 1 VS 1), "btn1" (the
@@ -44,10 +44,6 @@ var _rank_box: Control
 var _comp_box: Control
 var _tier_was := -1
 var _search: TextureRect
-# the daily tasks (Yahya, Jan 2): the fourth wooden button opens this small window
-var _tasks_box: Control
-var _task_rows := []      # per task: {"t": Label, "n": Label, "bar": ColorRect, "btn": Button, "word": Label}
-var _tasks_dot: Control
 
 ## One of his moving pictures: a sheet of COLS x ROWS frames, played there and back
 ## (so the loop never jumps), filling its box.
@@ -190,82 +186,9 @@ func _ready() -> void:
 	for id in WOOD:
 		var w: Array = WOOD[id]
 		_stage.add_child(_plate_btn(id, wood, Rect2(float(w[1]), 998, 390, 390.0 * wood.get_height() / wood.get_width()), String(w[0]), 32, CREAM, OUT))
-	_tasks_build(wood)
 	resized.connect(_fit)
 	_fit()
 	refresh()
-
-## The daily tasks window: three lines, each with its count, a bar and a Claim button.
-## Hidden until the DAILY TASKS button is pressed; a tap outside closes it.
-func _tasks_build(wood: Texture2D) -> void:
-	var tb: Button = _btns["tasks"]
-	_tasks_dot = Panel.new()
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color("#e23a2e")
-	ds.set_corner_radius_all(17)
-	ds.set_border_width_all(4)
-	ds.border_color = Color("#fff3c4")
-	_tasks_dot.add_theme_stylebox_override("panel", ds)
-	_tasks_dot.size = Vector2(34, 34)
-	_tasks_dot.position = Vector2(tb.size.x - 40, -6)
-	_tasks_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tasks_dot.visible = false
-	tb.add_child(_tasks_dot)
-	tb.pressed.connect(func():
-		refresh()
-		_tasks_box.visible = true)
-	_tasks_box = Control.new()
-	_tasks_box.size = SIZE
-	_tasks_box.visible = false
-	_stage.add_child(_tasks_box)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.02, 0.0, 0.62)
-	dim.size = SIZE
-	_tasks_box.add_child(dim)
-	var shut := Button.new()
-	shut.flat = true
-	shut.size = SIZE
-	shut.focus_mode = Control.FOCUS_NONE
-	shut.pressed.connect(func(): _tasks_box.visible = false)
-	_tasks_box.add_child(shut)
-	var box := Panel.new()
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = Color("#3a2110")
-	bs.set_corner_radius_all(28)
-	bs.set_border_width_all(8)
-	bs.border_color = Color("#c98a2b")
-	bs.shadow_color = Color(0, 0, 0, 0.5)
-	bs.shadow_size = 24
-	box.add_theme_stylebox_override("panel", bs)
-	box.position = Vector2(430, 250)
-	box.size = Vector2(1140, 640)
-	_tasks_box.add_child(box)
-	box.add_child(_text("DAILY TASKS", Vector2(570, 70), 800, 58, GOLD))
-	box.add_child(_text("New tasks every day", Vector2(570, 128), 800, 28, CREAM))
-	var bh := 300.0 * wood.get_height() / wood.get_width()
-	for i in 3:
-		var y := 215.0 + i * 140.0
-		var t := _text("", Vector2(0, 0), 560, 40, CREAM, HORIZONTAL_ALIGNMENT_LEFT)
-		t.position = Vector2(60, y - 52)
-		box.add_child(t)
-		var back := ColorRect.new()
-		back.color = Color("#1c0f06")
-		back.position = Vector2(60, y + 12)
-		back.size = Vector2(430, 22)
-		box.add_child(back)
-		var bar := ColorRect.new()
-		bar.color = GOLD
-		bar.position = back.position
-		bar.size = Vector2(0, 22)
-		box.add_child(bar)
-		var n := _text("", Vector2(0, 0), 110, 30, CREAM, HORIZONTAL_ALIGNMENT_LEFT)
-		n.position = Vector2(505, y + 2)
-		box.add_child(n)
-		var g := _text("", Vector2(700, y), 170, 38, GOLD)
-		box.add_child(g)
-		var b := _plate_btn("task%d" % i, wood, Rect2(790, y - bh * 0.5, 300, bh), "CLAIM", 30, CREAM, OUT)
-		box.add_child(b)
-		_task_rows.append({"t": t, "n": n, "bar": bar, "gold": g, "btn": b, "word": _btn_lbl["task%d" % i]})
 
 func _pic(tex: Texture2D, r: Rect2) -> TextureRect:
 	var t := TextureRect.new()
@@ -361,29 +284,6 @@ func refresh() -> void:
 	var on := bool(s.get("on", true))
 	(_btns["fight1"] as Button).modulate = Color.WHITE if on else Color(0.62, 0.62, 0.62)
 	var note := String(s.get("team_note", ""))
-	var tasks: Array = s.get("tasks", [])
-	var done := 0
-	var ready := false
-	for i in mini(tasks.size(), _task_rows.size()):
-		var tk: Dictionary = tasks[i]
-		var row: Dictionary = _task_rows[i]
-		var have := int(tk["have"])
-		var need := maxi(1, int(tk["need"]))
-		var full := have >= need
-		var paid := bool(tk["claimed"])
-		done += 1 if full else 0
-		ready = ready or (full and not paid)
-		(row["t"] as Label).text = String(tk["t"])
-		(row["n"] as Label).text = "%d/%d" % [have, need]
-		(row["bar"] as ColorRect).size.x = 430.0 * have / need
-		(row["gold"] as Label).text = "+%d GOLD" % int(tk["gold"])
-		(row["word"] as Label).text = "DONE" if paid else "CLAIM"
-		var tbn: Button = row["btn"]
-		tbn.disabled = paid or not full
-		tbn.modulate = Color.WHITE if (full and not paid) else Color(0.55, 0.55, 0.55)
-	if _btn_lbl.has("tasks"):
-		(_btn_lbl["tasks"] as Label).text = "DAILY TASKS %d/%d" % [done, maxi(1, tasks.size())]
-		_tasks_dot.visible = ready
 	for n in ["2", "4"]:
 		var id: String = "fight" + n
 		(_subs[id] as Label).text = String(s.get("sub" + n, note if note != "" else String(CARDS[id]["s"])))

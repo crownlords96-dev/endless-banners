@@ -3,11 +3,11 @@ class_name ArenaTasks
 ## in the castle yard. Counted from every fight started on the Arena page, new each day,
 ## each pays gold once. Kept in Data.S["arena_tasks"].
 
-const GOLD := 120     # per task; Yahya named no amount, this is a first guess
+const GOLD := 120     # per task (Yahya approved the amount, Jan 2)
 const TASKS := [
 	{"id": "block", "t": "Block 5 blows", "need": 5},
 	{"id": "win", "t": "Win 2 duels", "need": 2},
-	{"id": "jar", "t": "Break a jar or a crate", "need": 1},
+	{"id": "jar", "t": "Break a jar or crate", "need": 1},
 ]
 
 static func _d() -> Dictionary:
