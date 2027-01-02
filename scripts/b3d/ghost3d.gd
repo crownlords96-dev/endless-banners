@@ -101,7 +101,12 @@ static func mount(holder: Node3D, rider = null) -> void:
 				lh.legs.append(i)
 			elif n.ends_with("Hips"):
 				lh.hips = i
+			elif n.ends_with("Spine1"):
+				lh.chest = i
+			elif n.ends_with("Neck"):
+				lh.neck = i
 		sk.add_child(lh)
+		holder.set_meta("seat", lh)
 	for c in holder.get_children():
 		if c is Node3D:
 			(c as Node3D).position.y += SEAT
@@ -127,6 +132,8 @@ static func mount(holder: Node3D, rider = null) -> void:
 		if life.setup(horse, holder):
 			life.rider = rider
 			horse.add_child(life)
+			if holder.has_meta("seat"):
+				holder.get_meta("seat").horse = life
 			holder.set_meta("horse", life)
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
@@ -537,9 +544,20 @@ class Wraith extends SkeletonModifier3D:
 				if b.has("LeftForeArm"):
 					sk.set_bone_pose_rotation(b["LeftForeArm"], qf.slerp(sk.get_bone_pose_rotation(b["LeftForeArm"]), arm_w))
 
+## The rider's seat. His legs are folded away, and his body rides the horse under him:
+## it takes what the horse does (Horse.lean, Horse.post) in the hips and the waist, half
+## each, while his head stays level and on his enemy.
 class LegHide extends SkeletonModifier3D:
 	var legs: PackedInt32Array = []
 	var hips := -1
+	var chest := -1
+	var neck := -1
+	var horse: Horse = null
+	func _lean(sk: Skeleton3D, b: int, r: Basis) -> void:
+		if b >= 0:
+			var g := sk.get_bone_global_pose(b)
+			g.basis = r * g.basis
+			sk.set_bone_global_pose(b, g)
 	func _process_modification() -> void:
 		var sk := get_skeleton()
 		if sk == null:
@@ -550,7 +568,13 @@ class LegHide extends SkeletonModifier3D:
 			# he stays in the saddle: a lunge leans him, it does not drop him into the horse
 			var rest := sk.get_bone_rest(hips).origin
 			var now := sk.get_bone_pose_position(hips)
-			sk.set_bone_pose_position(hips, Vector3(lerpf(rest.x, now.x, 0.35), rest.y, lerpf(rest.z, now.z, 0.35)))
+			sk.set_bone_pose_position(hips, Vector3(lerpf(rest.x, now.x, 0.35), rest.y + (horse.post if horse != null else 0.0), lerpf(rest.z, now.z, 0.35)))
+		if horse != null:
+			var l := horse.lean
+			var half := Basis(Vector3.RIGHT, l.x * 0.5) * Basis(Vector3.BACK, l.z * 0.5) * Basis(Vector3.UP, l.y * 0.5)
+			_lean(sk, hips, half)
+			_lean(sk, chest, half)
+			_lean(sk, neck, Basis(Vector3.RIGHT, -l.x * 0.7) * Basis(Vector3.BACK, -l.z * 0.75))
 
 ## The horse's own life. Its legs trot as fast as it is carried over the ground, forwards
 ## or backwards; carried sideways it turns its body into the way it goes, as a horse must;
@@ -587,6 +611,12 @@ class Horse extends Node:
 	## prance = neck arched, knees lifted high.
 	const ACTS := ["shake", "low", "high", "bob", "roll", "prance"]
 	const ACT_SEC := {"shake": 0.9, "low": 1.8, "high": 1.5, "bob": 2.0, "roll": 1.2, "prance": 2.2}
+	## For the rider's seat: how far his body leans (x forward, y twist, z to his side) and
+	## how far he is lifted out of the saddle, this frame.
+	var lean := Vector3.ZERO
+	var post := 0.0
+	var jolt := 0.0
+	var was_turn := 0.0
 	var act := ""
 	var act_t := 0.0
 	var act_all := 1.0
@@ -712,6 +742,7 @@ class Horse extends Node:
 			var at := (hoof("FL") + hoof("FR")) * 0.5
 			at.y = 0.0
 			Ghost3D.sound("keeper_stomp" if stomp else "keeper_hoof")
+			jolt = 1.0
 			if stomp:
 				stomp = false
 				stomped.emit(at)
@@ -731,6 +762,26 @@ class Horse extends Node:
 					pick = ACTS.pick_random()
 				do_act(pick)
 		var pr := e if act == "prance" else 0.0
+		# --- the rider keeps his balance on all of this
+		jolt = maxf(0.0, jolt - dt * 3.0)
+		var fl := sin(clampf(1.0 - flinch_t / 0.5, 0.0, 1.0) * PI) if flinch_t > 0.0 else 0.0
+		var turning := clampf((turn - was_turn) / dt, -2.5, 2.5)
+		was_turn = turn
+		var fast := clampf(speed / 9.0, 0.0, 1.0)
+		var want_lean := Vector3.ZERO
+		# forward into speed, low over the neck in a charge; back when the horse backs;
+		# forward against the rearing, so he stays upright while the horse stands;
+		# thrown forward as the hooves land, thrown back when the horse shies
+		want_lean.x = 0.1 * gait + 0.3 * fast - (0.16 * gait if back else 0.0) + 0.5 * lift \
+			+ sin(jolt * PI) * 0.22 - fl * 0.28 - 0.1 * pr + sin(ph * 2.0 + 0.7) * (0.035 * gait + 0.03 * pr)
+		# his shoulders swing against the steps, and open toward the side the horse turns
+		want_lean.y = sin(ph) * 0.05 * gait + turn * 0.2
+		# his weight goes from side to side with the steps and into a turn; jostled when it shakes its head
+		want_lean.z = sin(ph + 0.5) * 0.045 * gait - turning * 0.09 - turn * 0.12 * gait \
+			+ (sin(t * 15.0) * 0.035 * e if act == "shake" else 0.0)
+		lean = lean.lerp(want_lean, 1.0 - exp(-dt * 10.0))
+		# at a trot he rises out of the saddle a little with every beat, a moment late
+		post = lerpf(post, maxf(0.0, sin(ph * 2.0 - 0.6)) * (0.035 * gait + 0.03 * pr) + sin(jolt * PI) * -0.03, 1.0 - exp(-dt * 14.0))
 		var world := holder.get_parent() as Node3D
 		var ang := -REAR_UP * lift
 		var bob := sin(t * 3.5) * 0.035 * (1.0 - lift) + absf(sin(ph)) * (0.05 * gait + 0.05 * pr)
