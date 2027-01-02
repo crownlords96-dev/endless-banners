@@ -286,49 +286,27 @@ static func moons() -> Dictionary:
 	all.append([_done(st), Transform3D.IDENTITY, false])
 	return {"reach": 1.5, "size": 1.12, "mode": "spin", "parts": all}
 
-# ---- Pelias: a line of armour with nobody in it
+# ---- Pelias: the shields with the lion and the spears of his soldiers (Phalanx3D), five of each
 
 static func wall() -> Dictionary:
 	var all: Array = []
-	var st := _st()
 	var gold := Color(0.9, 0.66, 0.3)
+	var st := _st()
 	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.0, 0.8, gold], [0.07, 0.8, gold], [0.09, 0.7, gold], [0.1, 0.68, RED], [0.15, 0.55, RED], [0.17, 0.53, gold], [0.25, 0.3, GOLD], [0.28, 0.0, GOLD]], 16)
 	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[0.0, 0.8, DEEP], [0.06, 0.6, DEEP.darkened(0.25)], [0.14, 0.0, DEEP.darkened(0.35)]], 16)
 	beam(st, DARK, Vector3(-0.5, 0, -0.02), Vector3(0.5, 0, -0.02), 0.12, 0.05)
-	var disc := _done(st)
-	var head := lion()
-	for i: int in [1, 0, 2]:
-		var x: float = (int(i) - 1) * 1.16
-		var tr := Transform3D(Basis(Vector3.UP, -0.16 * (i - 1)), Vector3(x, 0.92, -0.3 if i == 1 else -0.08))
-		all.append([disc, tr, false])
-		all.append([head, tr * Transform3D(Basis.from_scale(Vector3(0.5, 0.5, 0.3)), Vector3(0, 0, -0.28)), false])
-	# helmet, shoulders and a red cloak that hangs to the ground
-	st = _st()
-	lump(st, gold, Vector3(0, 0, 0), Vector3(0.24, 0.27, 0.28), 10)
-	beam(st, gold, Vector3(0, -0.12, 0.05), Vector3(0, -0.34, 0.02), 0.38, 0.4, 1.1)
-	for s: float in [-1.0, 1.0]:
-		lock(st, GOLD, Vector3(0.17 * s, -0.02, -0.2), Vector3(0.1 * s, -0.42, -0.26), 0.1, 0.05, Vector3(0, 0, -1))
-		lump(st, GOLD, Vector3(0.4 * s, -0.42, 0.02), Vector3(0.22, 0.14, 0.24), 8)
-	lump(st, gold, Vector3(0, -0.72, -0.02), Vector3(0.36, 0.44, 0.24), 8)
-	for i in 11:      # the crest, red and white
-		var a := lerpf(-1.15, 2.1, i / 10.0)
-		var d := Vector3(0, cos(a), sin(a))
-		lock(st, Color(0.75, 0.12, 0.1, 0.5) if i % 3 != 1 else Color(0.93, 0.9, 0.84, 0.5), d * 0.22, d * (0.58 - 0.08 * absf(a - 0.4)), 0.1, 0.07, Vector3.RIGHT)
-	for i in 4:
-		var x0 := -0.4 + 0.2 * i
-		var z0 := 0.24 + (0.05 if i % 2 == 0 else 0.0)
-		var z1 := 0.24 + (0.05 if i % 2 == 1 else 0.0)
-		var c := RED if i % 2 == 0 else RED.darkened(0.18)
-		_q(st, c, Vector3(x0, -0.36, z0), Vector3(x0 + 0.2, -0.36, z1), Vector3((x0 + 0.2) * 1.35, -1.62, z1 + 0.28), Vector3(x0 * 1.35, -1.62, z0 + 0.28))
-	var man := _done(st)
-	for i in 3:
-		all.append([man, Transform3D(Basis.IDENTITY, Vector3((i - 1) * 1.16 + 0.1, 1.78, 0.42 if i != 1 else 0.2)), false])
+	st.generate_normals()
+	var both := SurfaceTool.new()      # plate and lion in one mesh
+	both.append_from(st.commit(), 0, Transform3D.IDENTITY)
+	both.append_from(lion(), 0, Transform3D(Basis.from_scale(Vector3(0.5, 0.5, 0.3)), Vector3(0, 0, -0.28)))
+	var disc := both.commit()
 	st = _st()
 	lathe(st, Vector3.ZERO, Vector3.FORWARD, [[-1.5, 0.0, GOLD], [-1.3, 0.06, GOLD], [-1.25, 0.04, DARK], [-0.2, 0.045, DARK], [-0.2, 0.06, RED], [0.25, 0.06, RED], [0.25, 0.045, DARK], [1.75, 0.04, DARK], [1.75, 0.07, GOLD], [1.9, 0.06, GOLD], [2.0, 0.13, GOLD], [2.2, 0.1, GOLD], [2.65, 0.0, GOLD.lightened(0.2)]], 8)
 	var spear := _done(st)
 	for i in 5:
-		all.append([spear, Transform3D(Basis(Vector3.RIGHT, -0.03 + 0.05 * (i % 2)), Vector3(-1.72 + 0.86 * i, 1.28 + 0.5 * (i % 2), 0.55)), false])
-	return {"reach": 2.0, "size": 1.0, "parts": all}
+		all.append([disc, Transform3D.IDENTITY, false])
+		all.append([spear, Transform3D.IDENTITY, false])
+	return {"reach": 2.3, "size": 1.0, "parts": all}
 
 # ---- Wenwu: the gate. A leaf runs from its hinge (x = 0) outwards, its front looks along -z.
 
