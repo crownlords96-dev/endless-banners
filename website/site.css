@@ -349,13 +349,8 @@ html[dir="rtl"] .civ b, html[dir="rtl"] .cmd h3, html[dir="rtl"] .deal h2 { font
 html[dir="rtl"] .shop-top { background-image: url("img/civ/city_arabia.jpg"); background-position: center 40%; }
 
 /* ---- Events, champions, commanders' pages, films, daily gift, season card (Jan 1 2027) ---- */
-.hero-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.1s; pointer-events: none; }
+.hero-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 12%; opacity: 0; transition: opacity 1.1s; pointer-events: none; }
 .hero-film.on { opacity: 1; }
-@media (min-width: 641px) {
-  .hero.big .pic::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #441335 38%, #441335b3 46%, transparent 60%); opacity: 0; transition: opacity 1.1s; }
-  .hero.big .pic:has(.hero-film.on)::after { opacity: 1; }
-  .hero-film { inset: 0 0 0 auto; width: 62%; }
-}
 .nextev { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin: 0 0 34px; padding: 18px 24px; border: 2px solid var(--gold); border-radius: 18px; color: #fff; text-decoration: none; background: #3a162f center/cover; }
 .nextev[hidden] { display: none; }
 .nextev small { color: #ffd98a; font-weight: 700; } .nextev h2 { margin: 2px 0 0; font-size: 24px; } .nextev .left { margin: 0; font-size: 18px; }
