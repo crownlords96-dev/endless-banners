@@ -1403,6 +1403,7 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Store.gems() >= Meta.EVENT_RUNE
+			"Tasks": badge = ArenaTasks.ready() > 0   # the daily Arena tasks window (Yahya, Jan 2)
 			"Chat", "Mail":
 				continue  # their own round buttons in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
@@ -11120,7 +11121,9 @@ func _daily_tasks_open() -> void:
 			toast("Daily task done! +%d gold." % tg, 3.0)
 			bx.refresh()
 			if is_instance_valid(events_pg):
-				events_pg.refresh(_events_state()))
+				events_pg.refresh(_events_state())
+			elif view == "hub" and panel == "":
+				render_all())
 	overlay.add_child(bx)
 
 func _events_pick(id: String) -> void:
