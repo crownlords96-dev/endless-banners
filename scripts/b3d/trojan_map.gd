@@ -10,6 +10,7 @@ const HALF := Vector2(104.0, 56.0)          # where feet may go
 const GATE_X := 88.0                        # the castle's front wall
 const CASTLE_W := 17.0                      # half its width
 const GATE_W := 4.6                         # half the gate's opening
+const FACE := 0.75                          # half a wall's thickness
 const BACK_X := 110.0
 const TOWERS := [Vector2(-43, -15), Vector2(-43, 15), Vector2(43, -15), Vector2(43, 15)]
 const TOP := 5.0
@@ -168,6 +169,7 @@ static func step(a: Vector2, b: Vector2, y: float, team: int, r := 0.6) -> Vecto
 		var need: float = c[1] + r
 		if d.length_squared() < need * need:
 			b = c[0] + (d.normalized() if d.length() > 0.01 else Vector2.RIGHT) * need
+	b = b.clamp(-HALF, HALF)           # a tree at the edge does not send him over it
 	# towers: only the ramp leads up
 	if height(b) - y > 0.75:
 		if height(Vector2(b.x, a.y)) - y <= 0.75:
@@ -176,40 +178,85 @@ static func step(a: Vector2, b: Vector2, y: float, team: int, r := 0.6) -> Vecto
 			b = Vector2(a.x, b.y)
 		else:
 			b = a
+	# the walls are FACE thick on both sides of their line, and he keeps his whole body (r) off them
+	var front := GATE_X - FACE - r
 	for t in 2:
 		var m := side_x(t)
 		var x := b.x * m
 		var was := a.x * m
-		if x < GATE_X - 1.2:
+		if x < front:
 			continue
-		var wide := CASTLE_W + 1.0 + r
+		var wide := CASTLE_W + 1.0 + FACE + r
 		if t != team:
 			# outside: push him back out of the walls
 			if absf(b.y) < wide:
-				if was <= GATE_X - 1.0:
-					x = GATE_X - 1.2
-				elif absf(a.y) >= wide - 0.1:
+				if was <= GATE_X - 0.9:
+					x = minf(x, front)
+				elif absf(a.y) >= CASTLE_W + 1.0:
 					b.y = signf(a.y) * wide
 				else:
-					x = GATE_X - 1.2
+					x = minf(x, front)
 		else:
 			var inside := was > GATE_X and absf(a.y) < CASTLE_W
 			if inside:
 				b.y = clampf(b.y, -CASTLE_W + 1.2, CASTLE_W - 1.2)
-				if x < GATE_X + 1.2 and absf(b.y) > GATE_W - r:
-					if absf(a.y) <= GATE_W - r + 0.05:
+				if x < GATE_X + FACE + r and absf(b.y) > GATE_W - r:
+					if absf(a.y) < GATE_W - 0.3:
 						b.y = clampf(b.y, -GATE_W + r, GATE_W - r)
 					else:
-						x = GATE_X + 1.2
+						x = GATE_X + FACE + r
 			elif absf(b.y) < wide and absf(b.y) > GATE_W - r:
-				if was <= GATE_X - 1.0:
-					x = GATE_X - 1.2
-				elif absf(a.y) <= GATE_W - r + 0.05:
+				if was <= GATE_X - 0.9:
+					x = minf(x, front)
+				elif absf(a.y) < GATE_W - 0.3:
 					b.y = clampf(b.y, -GATE_W + r, GATE_W - r)
 				else:
 					b.y = signf(a.y) * wide
 		b.x = x * m
 	return b
+
+## How far he may throw himself that way: to the first wall, rock or tree, the edge of the field or of a platform,
+## the closed gate. His body needs more room then than on his feet.
+static func room(p: Vector2, way: Vector2, y: float, team: int, most: float, open := 1.0, r := 1.25) -> float:
+	var high := y > 0.6 and not in_river(p)
+	if high and y < TOP - 0.3:
+		return 0.0                     # on the stairs
+	var at := p
+	var got := 0.0
+	while got < most:
+		var s := minf(0.25, most - got)
+		if s < 0.02:
+			break
+		var want := at + way * s
+		if high and height(want + way * 0.35) < TOP - 0.1:
+			break
+		if open < 0.8 and absf(want.x) > GATE_X - 2.0 and absf(p.x) < GATE_X and absf(want.y) < CASTLE_W + 2.0:
+			break
+		var to := step(at, want, y, team, r)
+		if (to - at).dot(way) < s * 0.6:
+			break
+		at = to
+		got += s
+	return got
+
+## How much of the way from his shoulder to the camera is free of castle walls (1: all of it).
+static func sight(from: Vector3, to: Vector3) -> float:
+	if absf(to.x) < GATE_X - 4.0 and absf(from.x) < GATE_X - 4.0:
+		return 1.0
+	var best := 1.0
+	var long := from.distance_to(to)
+	for w: Array in WALLS:
+		var mid: Vector3 = w[0]
+		var half: Vector3 = (w[1] as Vector3) * 0.5 + Vector3.ONE * 0.25
+		mid.x *= signf(from.x)
+		for z in ([1.0, -1.0] if mid.z != 0.0 else [1.0]):
+			var box := AABB(Vector3(mid.x, mid.y, mid.z * z) - half, half * 2.0)
+			if box.has_point(from):
+				continue
+			var hit = box.intersects_segment(from, to)
+			if hit != null:
+				best = minf(best, from.distance_to(hit) / maxf(0.01, long))
+	return best
 
 # ---------------------------------------------------------------- building
 

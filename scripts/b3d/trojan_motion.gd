@@ -65,7 +65,7 @@ static func _body(holder: Node3D, ap: AnimationPlayer) -> Dictionary:
 		return {}
 	var x := Char3D._chain(sk, holder)
 	var turn := x.basis.orthonormalized().get_rotation_quaternion()
-	var b := {"lib": AnimationLibrary.new(), "x": x, "turn": turn, "bones": [], "count": sk.get_bone_count()}
+	var b := {"lib": AnimationLibrary.new(), "x": x, "turn": turn, "bones": [], "count": sk.get_bone_count(), "shield": TrojanShield.has(holder)}
 	var names: PackedStringArray = _file().get_meta("bones")
 	var at := {}
 	for nm in names:
@@ -88,6 +88,12 @@ static func _body(holder: Node3D, ap: AnimationPlayer) -> Dictionary:
 		if idle.track_get_type(t) == Animation.TYPE_ROTATION_3D and idle.track_get_key_count(t) > 0:
 			still[sk.find_bone(p.get_concatenated_subnames())] = idle.track_get_key_value(t, 0)
 	b["path"] = path
+	var other := String(TrojanShield.CARRY.get(String((holder.get_meta("def", {}) as Dictionary).get("id", "")), ""))
+	if other != "" and ap.has_animation(other):        # the plate is carried as in this clip of his
+		for n: String in TrojanShield.ARM:
+			var i := Char3D.bone(sk, n)
+			if i >= 0:
+				still[i] = TrojanShield._still(ap, sk, i, other).basis.get_rotation_quaternion()
 	# parents first
 	var order := []
 	for i in sk.get_bone_count():
@@ -158,6 +164,12 @@ static func _fit(b: Dictionary, nm: String, a: Animation) -> void:
 				high.append(q)
 			q = int(bones[q]["up"])
 	high.sort()
+	var arm := []
+	if b.get("shield", false):
+		for k in bones.size():
+			for e in ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]:
+				if String(bones[k]["name"]).ends_with(e):
+					arm.append(k)
 	for f in n:
 		var time := long * f / (n - 1)
 		for k in bones.size():
@@ -169,7 +181,10 @@ static func _fit(b: Dictionary, nm: String, a: Animation) -> void:
 				var o := at + (f * nb + int(bo["src"])) * 8
 				var d := Quaternion(data.decode_s16(o), data.decode_s16(o + 2), data.decode_s16(o + 4), data.decode_s16(o + 6)).normalized()
 				var want := (pw.inverse() * d * (bo["to"] as Quaternion)).normalized()
-				local = local.slerp(want, 0.4) if bo["hand"] else want       # his own grip, moved a little
+				if arm.has(k):        # the shield is carried his own way: the man the move comes from had none
+					local = want.slerp(local, 0.82)
+				else:
+					local = local.slerp(want, 0.4) if bo["hand"] else want       # his own grip, moved a little
 			elif bo["toe"]:
 				local = (bo["rest"] as Transform3D).basis.get_rotation_quaternion()
 			world[k] = pw * local

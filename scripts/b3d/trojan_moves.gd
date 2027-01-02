@@ -21,6 +21,7 @@ const SAVED := 0.5           # share of his health he gets up with
 const LATE := 0.6            # with less than this left before his return nobody begins
 const ROLL_T := 0.72
 const ROLL_FAR := 4.3
+const ROLL_LEAST := 2.2        # with less room than this he does not throw himself at all
 const ROLL_WAIT := 3.0
 const SPOTS := [Vector2(0.0, -3.66), Vector2(-0.98, -3.66), Vector2(0.98, -3.66)]   # behind the cart: across, along
 const EDGE := Vector2(1.12, -2.99)   # the beam under their hands: how high, how far back
@@ -31,8 +32,8 @@ var said := {"save": 0, "stop": 0, "roll": 0, "break": 0, "push": 0}
 func _init(h: Trojan3D) -> void:
 	host = h
 	for u in host.units:
-		u.merge({"pose": TrojanPose.put((u["f"] as Fighter3D).holder), "aid": {}, "aid_t": 0.0, "by_aid": {}, "roll_cd": 0.0, "roll_t": -1.0,
-			"roll_v": Vector2.ZERO, "push": -1, "still": 0.0, "ease": 0.0, "bare": false, "stow": "", "kit": [], "flask": null, "help": {}, "hands": false}, true)
+		u.merge({"pose": TrojanPose.put((u["f"] as Fighter3D).holder), "plate": TrojanShield.put((u["f"] as Fighter3D).holder), "aid": {}, "aid_t": 0.0, "by_aid": {}, "roll_cd": 0.0, "roll_t": -1.0,
+			"roll_v": Vector2.ZERO, "roll_far": 0.0, "push": -1, "still": 0.0, "ease": 0.0, "bare": false, "stow": "", "kit": [], "flask": null, "help": {}, "hands": false}, true)
 
 func busy(u: Dictionary) -> bool:
 	return not (u["aid"] as Dictionary).is_empty() or float(u["roll_t"]) >= 0.0
@@ -411,6 +412,10 @@ func _flask() -> Node3D:
 func can_roll(u: Dictionary) -> bool:
 	return host.alive(u) and not host.riding(u) and float(u["roll_cd"]) <= 0.0 and not busy(u) and (u["f"] as Fighter3D).can_act() and u["pose"] != null
 
+## How far he can throw himself that way; under ROLL_LEAST the button is out (Yahya, Jan 2 2027).
+func room(u: Dictionary, way: Vector2) -> float:
+	return TrojanMap.room(host.flat(u), way, float(u["y"]), int(u["team"]), ROLL_FAR, float(host.gates[u["team"]]))
+
 ## `front`: where his eyes are; the kind of dodge goes by it (TrojanKinds).
 func roll(u: Dictionary, way: Vector2, front := Vector2.ZERO) -> bool:
 	if not can_roll(u):
@@ -420,6 +425,10 @@ func roll(u: Dictionary, way: Vector2, front := Vector2.ZERO) -> bool:
 	if way.length() < 0.2:
 		way = Vector2(f.forward().x, f.forward().z)
 	way = way.normalized()
+	var far := room(u, way)
+	if far < ROLL_LEAST:
+		return false
+	u["roll_far"] = far
 	u["roll_v"] = way
 	u["roll_t"] = 0.0
 	var kind: String = host.kinds.dodge(u, way, front if front.length() > 0.1 else way)
@@ -450,7 +459,7 @@ func _roll_tick(u: Dictionary, dt: float) -> void:
 	var was: float = float(u["roll_t"]) / float(u["roll_long"])
 	u["roll_t"] = float(u["roll_t"]) + dt
 	var now := minf(1.0, float(u["roll_t"]) / float(u["roll_long"]))
-	var v: Vector2 = u["roll_v"] * ROLL_FAR * (sin(now * PI * 0.5) - sin(was * PI * 0.5)) * (0.62 if TrojanMap.in_river(host.flat(u)) else 1.0)
+	var v: Vector2 = u["roll_v"] * float(u["roll_far"]) * (sin(now * PI * 0.5) - sin(was * PI * 0.5)) * (0.62 if TrojanMap.in_river(host.flat(u)) else 1.0)
 	f.holder.position += Vector3(v.x, 0, v.y)
 	f.holder.rotation.y = lerp_angle(f.holder.rotation.y, u["roll_face"], 0.5)
 	if u["roll_kind"] == "roll":
@@ -704,6 +713,8 @@ func _fly(c: MeshInstance3D, v: Vector3, mid: Vector3) -> void:
 
 func tick(dt: float) -> void:
 	for u in host.units:
+		if is_instance_valid(u["plate"]):
+			(u["plate"] as TrojanShield).awake = host.cam.global_position.distance_to((u["f"] as Fighter3D).holder.global_position) < 24.0
 		if not is_instance_valid(u["pose"]):      # (the tests change bodies under way)
 			u["pose"] = null
 			continue

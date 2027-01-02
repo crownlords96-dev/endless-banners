@@ -621,7 +621,7 @@ def places():
             else: raise SystemExit("no room for the wall at %s" % ((x, z),))
             P[kind].append((a, b, yaw, L, top)); BLOCKS.extend((a + u, b + v, .7) for u, v in at)
     for z in (-6.6, 6.6): BLOCKS.append((86.4, z, 2.1))          # the gate's two towers, the corners
-    for z in (-18, 18): BLOCKS.append((88.4, z, 2.7))
+    for z in (-18, 18): BLOCKS.append((88.4, z, 3.1))
     wall_("wall", ((29, -21, .5, 5.5, 2.5), (11.5, -27.5, -.25, 5, 2.0), (55.5, -41, -.45, 5, 2.8), (22, -4, .35, 5.4, 2.1), (40, 7.6, -.5, 5.4, 2.3), (52, 2, .2, 5.0, 1.9), (53, -16.5, 1.3, 4.5, 1.9), (52, 20, 1.2, 4.5, 2.0), (71, -12, .6, 4, 1.8)))
     P["gateway"] = [(44, -41, -.3)]; BLOCKS.extend((44 + math.cos(-.3) * q, -41 - math.sin(-.3) * q, .9) for q in (-2.2, 2.2))
     put("column", ((23.5, -26, 4.2), (8, -27, 2.2), (18, .5, 3.0), (32, -3, 4.6), (47, 3.4, 1.8), (66, 8, 3.4), (68, 42, 3.2), (36, -35, 3.6), (53, 11, 2.6)), .9)

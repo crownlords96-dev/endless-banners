@@ -412,7 +412,9 @@ func _settle(u: Dictionary, dt: float) -> void:
 	if was.distance_to(now) > 6.0:
 		was = now
 	if alive(u):
-		var go := TrojanMap.step(was, now, u["y"], u["team"])
+		# who throws himself along a wall is eased off it: his legs and his shield need the room
+		var wide := 0.6 if float(u["roll_t"]) < 0.0 else lerpf(0.6, 1.25, minf(1.0, float(u["roll_t"]) * 4.0))
+		var go := TrojanMap.step(was, now, u["y"], u["team"], wide)
 		if int(u["push"]) >= 0:       # his hands are on the cart: he goes where it goes
 			go = now
 		elif float(u["y"]) < 4.0:       # the cart is solid, and its ring keeps everybody a step off it
@@ -1056,6 +1058,13 @@ func _hero(dt: float) -> void:
 func _keys() -> Vector2:
 	return Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))).limit_length(1.0)
 
+## Where the dodge button would throw him now: where the stick points, else ahead.
+func dodge_way() -> Vector2:
+	var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
+	if stick.length() < 0.2:
+		d = (me["f"] as Fighter3D).forward()
+	return Vector2(d.x, d.z).normalized()
+
 func _press(what: String) -> void:
 	if what == "exit":
 		TrojanMotion.drop.call_deferred()
@@ -1100,9 +1109,8 @@ func _press(what: String) -> void:
 		"ult":
 			ult.press()
 		"roll":
-			var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
 			var see := Vector3.BACK.rotated(Vector3.UP, yaw)
-			moves.roll(me, Vector2(d.x, d.z), Vector2(see.x, see.z))
+			moves.roll(me, dodge_way(), Vector2(see.x, see.z))
 		"rescue":
 			if (me["aid"] as Dictionary).is_empty():
 				moves.save(me, moves.fallen(me))
@@ -1182,12 +1190,18 @@ func _camera(dt: float) -> void:
 	if TrojanMap.in_castle(Vector2(at.x, at.z)) >= 0:
 		eye.x = signf(at.x) * clampf(absf(eye.x), TrojanMap.GATE_X + 1.3, 104.5) if absf(at.x) > TrojanMap.GATE_X + 1.3 else eye.x
 		eye.z = clampf(eye.z, -15.6, 15.6)
+	# and never through its wall from outside: with his back to a castle the camera comes up behind his shoulder
+	var eye0 := cam_to + Vector3(0, up, 0)
+	var free := TrojanMap.sight(eye0, eye)
+	near_wall = free if free < near_wall else move_toward(near_wall, free, dt * 1.5)
+	eye = eye0.lerp(eye, near_wall)
 	cam.position = eye + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.4
 	cam.basis = b
 	# with his back to a castle the camera stands in its front wall: that wall hides nothing then
 	for o: OccluderInstance3D in TrojanMap.fronts:
 		o.visible = absf(cam.position.x - o.position.x) > 5.0
 
+var near_wall := 1.0
 var film: Array = []         # dev: [eye, look at]
 
 # ---------------------------------------------------------------- the computer

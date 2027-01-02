@@ -635,16 +635,19 @@ func _roll_button(b: Rect2) -> void:
 	var c := b.get_center()
 	var r := b.size.x * 0.5
 	var wait := clampf(float(host.me["roll_cd"]) / TrojanMoves.ROLL_WAIT, 0.0, 1.0)
+	var off := wait > 0.0 or host.moves.room(host.me, host.dodge_way()) < TrojanMoves.ROLL_LEAST      # no room that way: it goes out
 	if art.has("roll"):
-		fit("roll", b, Color(0.5, 0.5, 0.55) if wait > 0.0 else Color.WHITE)
+		fit("roll", b, Color(0.5, 0.5, 0.55) if off else Color.WHITE)
 	else:
 		draw_circle(c, r, Color("#2a1408"))
-		draw_circle(c, r * 0.9, Color("#8a5a2a") if wait <= 0.0 else Color("#4a3626"))
-		draw_circle(c, r * 0.8, Color("#5a2418") if wait <= 0.0 else Color("#2e2019"))
-		var ink := Color("#ffe3a0") if wait <= 0.0 else Color("#8d7c62")
+		draw_circle(c, r * 0.9, Color("#8a5a2a") if not off else Color("#4a3626"))
+		draw_circle(c, r * 0.8, Color("#5a2418") if not off else Color("#2e2019"))
+		var ink := Color("#ffe3a0") if not off else Color("#8d7c62")
 		draw_arc(c, r * 0.42, -2.6, 1.5, 22, ink, 6 * k, true)
 		var e := c + Vector2.from_angle(1.5) * r * 0.42
 		draw_colored_polygon(PackedVector2Array([e + Vector2(-13, 0) * k, e + Vector2(4, -10) * k, e + Vector2(4, 10) * k]), ink)
+	if off and wait <= 0.0:
+		draw_line(c + Vector2(-0.62, 0.62) * r, c + Vector2(0.62, -0.62) * r, Color("#c9482e"), 5 * k, true)
 	if wait > 0.0:
 		draw_arc(c, r * 0.95, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - wait), 32, C_ME, 4 * k, true)
 

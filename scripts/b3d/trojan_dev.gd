@@ -26,6 +26,8 @@ func _ready() -> void:
 		_hurt.call_deferred()
 	elif opt.has("kinds"):
 		_kinds.call_deferred()
+	elif opt.has("edges"):
+		_edges.call_deferred()
 	elif opt.has("moves"):
 		_moves.call_deferred()
 	elif opt.has("bumps"):
@@ -1916,6 +1918,24 @@ func _demo_kinds() -> void:
 			f.energy = Fighter3D.MAX_ENERGY
 			t.hud.stick = Vector2(0.3, -0.6)
 			await wait(2.0)
+		"edge":       # up to the enemy's wall: the dodge button goes out, and comes back when he turns
+			t.hud.visible = true
+			t.film = []
+			t.auto = false
+			me["bot"] = false
+			put(me, Vector2(66, 13.6))
+			put(foe, Vector2(40, 40))
+			f.holder.rotation.y = PI * 0.5
+			t.yaw = PI * 0.5
+			t.cam_to = f.holder.position
+			for step in [[0.5, -1.0, false], [1.2, -1.0, true], [2.0, -1.0, false], [0.9, -0.3, true], [0.3, 1.0, false], [1.6, 1.0, true]]:
+				t.hud.stick = Vector2(0, step[1])
+				await wait(0.1)
+				if step[2]:
+					me["roll_cd"] = 0.0
+					t._press("roll")
+				await wait(step[0])
+				me["roll_cd"] = 0.0
 		"cart":
 			var d: Dictionary = men.filter(func(u): return u["f"] != f and not t.shooter(u))[0]
 			t.rider = d
@@ -1935,3 +1955,87 @@ func _demo_kinds() -> void:
 				t0 += minf(get_process_delta_time(), 0.1)
 				await get_tree().process_frame
 	get_tree().quit()
+
+## Nobody rolls or flips into a wall, an enemy castle or off the field (Yahya, Jan 2 2027): hundreds of dodges by
+## walls, gates, corners, towers and the field's edge, both teams; where there is no room the button is out.
+func _edges() -> void:
+	t.live = true
+	quiet()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(opt.get("seed", 1))
+	var did := 0
+	var none := 0
+	var wrong := []
+	var deep := 0.0
+	var where := ""
+	var short := 9.0
+	for round in 70:
+		for u in t.units:
+			var f: Fighter3D = u["f"]
+			var m := 1.0 if rng.randf() < 0.5 else -1.0
+			var z := 1.0 if rng.randf() < 0.5 else -1.0
+			var spots := [Vector2(rng.randf_range(83.5, 86.6), rng.randf_range(-18, 18)), Vector2(rng.randf_range(88, 103), rng.randf_range(19.4, 22)),
+				Vector2(rng.randf_range(20, 103), rng.randf_range(52, 56)), Vector2(rng.randf_range(100, 104), rng.randf_range(22, 56)),
+				Vector2(rng.randf_range(82, 86), rng.randf_range(-3.5, 3.5)), Vector2(43 + rng.randf_range(-6, 6), 15 + rng.randf_range(-5, 5)),
+				Vector2(43 + rng.randf_range(-2.5, 2.5), 15 + rng.randf_range(-2.5, 2.5))]
+			if u["team"] == (0 if m < 0 else 1):
+				spots.append(Vector2(rng.randf_range(90, 103), rng.randf_range(-15, 15)))
+				spots.append(Vector2(rng.randf_range(89.5, 92), rng.randf_range(-5, 5)))
+			var p: Vector2 = spots[rng.randi() % spots.size()] * Vector2(m, z)
+			var y := TrojanMap.height(p) if TrojanMap.height(p) >= TrojanMap.TOP else 0.0
+			if y == 0.0 and TrojanMap.height(p) > 0.0:
+				p.y += 9.0 * z
+			p = TrojanMap.step(p, p, y, u["team"])
+			put(u, p)
+			u["y"] = y
+			u["vy"] = 0.0
+			f.holder.position.y = y
+			f.hp = f.max_hp
+			u["roll_cd"] = 0.0
+			t.kinds.pick = TrojanKinds.DODGES.keys()[rng.randi() % TrojanKinds.DODGES.size()]
+			u["from"] = [p, y]
+			if t.moves.roll(u, Vector2.from_angle(rng.randf() * TAU), Vector2.from_angle(rng.randf() * TAU)):
+				did += 1
+				short = minf(short, u["roll_far"])
+			else:
+				none += 1
+		var left := 1.25
+		while left > 0.0:
+			await get_tree().process_frame
+			left -= 0.05
+			for u in t.units:
+				var f: Fighter3D = u["f"]
+				var p := t.flat(u)
+				var c := TrojanMap.in_castle(p)
+				if absf(p.x) > 104.01 or absf(p.y) > 56.01 or (c >= 0 and c != int(u["team"])) or (float(u["from"][1]) > 4.0 and float(u["y"]) < 4.0 and float(u["roll_t"]) >= 0.0):
+					if wrong.size() < 6:
+						wrong.append([f.id, u["roll_kind"], u["from"], p, snappedf(u["y"], 0.1)])
+				if float(u["roll_t"]) < 0.0:
+					continue
+				var sk: Skeleton3D = f.holder.get_meta("skel")
+				var x := f.holder.global_transform * Char3D._chain(sk, f.holder)
+				for n in ["Head", "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Hips"]:
+					var v := x * sk.get_bone_global_pose(Char3D.bone(sk, n)).origin
+					for w: Array in TrojanMap.WALLS:
+						var mid: Vector3 = w[0]
+						for zz in [1.0, -1.0]:
+							var q := (v - Vector3(mid.x * signf(v.x), mid.y, mid.z * zz)).abs()
+							var h: Vector3 = (w[1] as Vector3) * 0.5
+							var in_ := minf(h.x - q.x, h.z - q.z)
+							if q.y < h.y and in_ > deep:
+								deep = in_
+								where = "%s %s %s %s from %s" % [f.id, u["roll_kind"], n, v.snapped(Vector3.ONE * 0.1), u["from"][0]]
+	check("%d dodges by the walls and edges (%d more refused, shortest %.1f m): nobody where he may not be %s" % [did, none, short, wrong], wrong.is_empty() and did > 100 and none > 50)
+	check("no head, hand or foot in a castle wall: %.2f m %s" % [deep, where], deep < 0.25)
+	# the button goes out before the wall and comes back when he turns away
+	var me := t.me
+	put(me, Vector2(-86.0, 13.6))
+	(me["f"] as Fighter3D).holder.rotation.y = -PI * 0.5
+	t.stick = Vector2.ZERO
+	me["roll_cd"] = 0.0
+	await wait(0.2)
+	check("before the wall the button is out", t.moves.room(me, t.dodge_way()) < TrojanMoves.ROLL_LEAST and not t.moves.roll(me, t.dodge_way()))
+	(me["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+	check("turned away it is back", t.moves.room(me, t.dodge_way()) > 4.0)
+	print("edges: %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
