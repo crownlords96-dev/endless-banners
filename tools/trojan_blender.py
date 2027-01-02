@@ -195,8 +195,8 @@ def ico(sub):
 ICO = {k: ico(k) for k in (0, 1, 2)}
 
 # ------------------------------------------------------------------ nature
-def rock(s, x, z, r, tall=.8, col=rgb("d8b690"), y=0., cuts=9):
-    """A boulder: a ball cut by flat planes, warm on top, brown below (as in the picture)."""
+def rock(s, x, z, r, tall=.8, col=rgb("d8b690"), y=0., cuts=9, mat="paint"):
+    """A boulder: a ball cut by flat planes, light on top, dark below. mat: one of his stone sheets, which brings its own colour."""
     v, f = ICO[2]; p = v.copy()
     for _ in range(cuts):
         n = rng.normal(size=3); n[1] = abs(n[1]) * .7; n /= np.linalg.norm(n); d = rng.uniform(.58, .82)
@@ -207,7 +207,8 @@ def rock(s, x, z, r, tall=.8, col=rgb("d8b690"), y=0., cuts=9):
     for a in f:
         q = p[list(a)]; n = np.cross(q[1] - q[0], q[2] - q[0]); n /= np.linalg.norm(n) + 1e-9
         c = mixc(rgb("ab8865"), col, smooth(-.3, .55, n[1])); c = mixc(c, rgb("f2dab4"), smooth(.75, 1, n[1]) * .7)
-        s.face([i0 + k for k in a], np.clip(c * tint, 0, 1))
+        if mat != "paint": c = np.ones(3) * (.62 + .38 * smooth(-.4, .6, n[1])) * .96
+        s.face([i0 + k for k in a], np.clip(c * tint, 0, 1), mat)
 
 def round_light(s, i0, c, k=.75):
     """Every leaf since face i0 takes the light of the head round c it belongs to: a mass, not a heap of splinters."""
@@ -304,37 +305,36 @@ def thicket(s, seed, bloom=False):
             for _ in range(3): leaf(o, d + g.normal(size=3) * .62 + (0, .18, 0), g.uniform(.3, .5), tone(o[1]) * g.uniform(.86, 1.16))
 
 # ------------------------------------------------------------------ ruins
+PALE = np.array([.97, .96, .94])       # his sheets bring their own colour
 def column(s, x, z, h, whole=False):
     A = T(x, 0, z) @ RY(rng.random())
-    s.box((1.7, .34, 1.7), A @ T(0, .17, 0), MARBLE, .06); s.drum(.72, .66, .26, A @ T(0, .34, 0), 14, MARBLE)
+    s.box((1.7, .34, 1.7), A @ T(0, .17, 0), PALE, .06, "marble"); s.drum(.72, .66, .26, A @ T(0, .34, 0), 14, PALE, mat="marble")
     y = .6; i = 0
     while y < h - .05:
         d = min(1.15 + rng.uniform(-.1, .2), h - y); r = .56 - .012 * i
-        s.drum(r, r - .015, d, A @ T(rng.uniform(-.02, .02), y, 0) @ RY(rng.random()), 20, MARBLE * rng.uniform(.95, 1.03), .09, False, lip=.035); y += d; i += 1
+        s.drum(r, r - .015, d, A @ T(rng.uniform(-.02, .02), y, 0) @ RY(rng.random()), 20, PALE * rng.uniform(.95, 1.03), .09, False, "marble", .035); y += d; i += 1
     if whole:
-        s.drum(.56, .84, .34, A @ T(0, h, 0), 14, MARBLE); s.box((1.8, .3, 1.8), A @ T(0, h + .48, 0), MARBLE, .05)
+        s.drum(.56, .84, .34, A @ T(0, h, 0), 14, PALE, mat="marble"); s.box((1.8, .3, 1.8), A @ T(0, h + .48, 0), PALE, .05, "marble")
     else:       # a broken top
-        rock(s, x + .1, z, .45, .5, MARBLE, h - .1, 6)
+        rock(s, x + .1, z, .45, .5, PALE, h - .1, 6, "marble")
 
 def fallen(s, x, z, yaw):
     A = T(x, .5, z) @ RY(yaw) @ RX(math.pi / 2)
     for i in range(3):
-        s.drum(.53, .52, 1.15, A @ T(rng.uniform(-.04, .04), i * 1.3 - 1.7, rng.uniform(-.06, .06)) @ RY(rng.random()), 20, MARBLE * rng.uniform(.93, 1.03), .09, False, lip=.035)
+        s.drum(.53, .52, 1.15, A @ T(rng.uniform(-.04, .04), i * 1.3 - 1.7, rng.uniform(-.06, .06)) @ RY(rng.random()), 20, PALE * rng.uniform(.93, 1.03), .09, False, "marble", .035)
 
 def wall(s, x, z, yaw, L, top=2.4, seed=0):
-    """A broken wall: courses of cut blocks, stepping down to both ends."""
-    g = np.random.default_rng(seed); A = T(x, 0, z) @ RY(yaw); c = 0; y = 0; peak = g.uniform(-.25, .25) * L
-    while y < top:
-        h = .5; u = -L / 2 - (.35 if c % 2 else 0)
-        while u < L / 2:
-            w = g.uniform(.8, 1.25); m = u + w / 2; lim = top * (1 - abs(m - peak) / (L * .62)) + g.uniform(-.25, .2)
-            if y < .1 or y + h * .6 < lim:
-                s.box((w - .03, h - .02, .85 + g.uniform(-.05, .08)), A @ T(m, y + h / 2, g.uniform(-.03, .03)) @ RY(g.uniform(-.03, .03)), mixc(MARBLE, MARBLE2, g.random() * .8), .07)
-            u += w
-        y += h; c += 1
+    """A broken wall of his ruin stones: courses one over the other, stepping down to both ends, pale blocks left on top."""
+    g = np.random.default_rng(seed); A = T(x, 0, z) @ RY(yaw); y = 0; peak = g.uniform(-.25, .25) * L; lo, hi = -L / 2, L / 2
+    while y < top and hi - lo > .7:
+        s.box((hi - lo, .5, .86), A @ T((lo + hi) / 2, y + .25, 0), PALE, .04, "ruin", jit=.015, edge=1.06)
+        y += .5; k = max(0, 1 - y / top) ** .8; a, b = peak + (-L / 2 - peak) * k + g.uniform(-.25, .25), peak + (L / 2 - peak) * k + g.uniform(-.25, .25)
+        for u, v in ((lo, a), (b, hi)):       # what is left of the course above
+            if v - u > .8 and g.random() < .75: q = g.uniform(.5, .75); s.box((q, g.uniform(.24, .36), .7), A @ T(g.uniform(u + q / 2, v - q / 2), y + .14, g.uniform(-.06, .06)) @ RY(g.uniform(-.25, .25)), PALE * .95, .06, "marble")
+        lo, hi = max(lo, a), min(hi, b)
     for _ in range(int(L * .7)):
         a = g.uniform(-.6, .6) * L; b = g.choice([-1, 1]) * g.uniform(.8, 1.5); q = g.uniform(.25, .5)
-        s.box((q * 1.4, q, q), A @ T(a, q * .4, b) @ RY(g.random() * 3) @ RZ(g.uniform(-.3, .3)), MARBLE2, .05)
+        s.box((q * 1.4, q, q), A @ T(a, q * .4, b) @ RY(g.random() * 3) @ RZ(g.uniform(-.3, .3)), PALE * .92, .06, "marble")
 
 def gateway(s, x, z, yaw):
     """Two columns with their beam, and one that lost its neighbours."""
@@ -342,8 +342,8 @@ def gateway(s, x, z, yaw):
     for q in (-2.2, 2.2):
         p = A[:3, :3] @ np.array([q, 0, 0]); column(s, x + p[0], z + p[2], 5.0, True)
     B = T(x, 0, z) @ A
-    s.box((3.3, .7, 1.25), B @ T(-1.35, 5.98, 0), MARBLE, .07); s.box((3.0, .7, 1.25), B @ T(1.85, 5.98, 0), MARBLE, .07)
-    s.box((3.9, .5, 1.5), B @ T(-.9, 6.58, 0) @ RZ(.02), MARBLE2, .07); s.box((1.2, .5, 1.2), B @ T(1.9, 6.58, .1) @ RY(.2), MARBLE2, .07)
+    s.box((3.3, .7, 1.25), B @ T(-1.35, 5.98, 0), PALE, .07, "marble"); s.box((3.0, .7, 1.25), B @ T(1.85, 5.98, 0), PALE, .07, "marble")
+    s.box((3.9, .5, 1.5), B @ T(-.9, 6.58, 0) @ RZ(.02), PALE * .9, .07, "marble"); s.box((1.2, .5, 1.2), B @ T(1.9, 6.58, .1) @ RY(.2), PALE * .9, .07, "marble")
 
 # ------------------------------------------------------------------ carpentry
 def tower(s, x, z, d, TOP=5.0, R=2.9, RL=8.5, RW=1.3):
@@ -403,15 +403,8 @@ def rack(s, x, z):
     s.M = np.eye(4)
 
 def rune(s, x, z):
-    s.M = T(x, 0, z); c = rgb("a9b096")
-    s.drum(2.55, 2.5, .1, n=32, col=c * .8)
-    for i in range(16):       # a carved ring of stones
-        a0, a1 = TAU * i / 16 + .012, TAU * (i + 1) / 16 - .012; P = []
-        for y, r0, r1 in ((0, 2.5, 3.15), (.2, 2.55, 3.1)):
-            for r, a in ((r0, a0), (r1, a0), (r1, a1), (r0, a1)): P.append((r * math.cos(a), y, r * math.sin(a)))
-        i0 = s.pts(P); cl = np.clip(c * rng.uniform(.92, 1.1), 0, 1)
-        s.face([i0 + k for k in (7, 6, 5, 4)], cl * 1.06)
-        for q in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): s.face([i0 + k for k in q][::-1], cl * .9)
+    """The round stone that gives strength: two low steps. The sign on it is laid by the game (TrojanMap._rune)."""
+    s.M = T(x, 0, z); s.drum(3.42, 3.34, .05, n=40, col=PALE * .8, mat="carve", lip=.015); s.drum(3.2, 3.12, .1, n=40, col=PALE, mat="carve", lip=.03)
     s.M = np.eye(4)
 
 def ship(s, x, z, yaw, k=1.0):
@@ -785,17 +778,17 @@ def field(s):
         for x, z, yaw, L, top in P["wall"]: wall(s, m * x, z, m * yaw, L, top, k); k += 1
         for x, z, yaw in P["gateway"]: gateway(s, m * x, z, m * yaw)
         for x, z, h in P["column"]: column(s, m * x, z, h)
-        for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0))
+        for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0), mat="boulder")
         for _ in range(26):       # stones anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
             if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or any(math.hypot(abs(x) - a, z - b) < 2.6 for a, b in BUSHES) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
-            rock(s, x, z, rng.uniform(.18, .45), .6, MARBLE2, cuts=5)
+            rock(s, x, z, rng.uniform(.18, .45), .6, cuts=5, mat="boulder")
         L = R1 * (m, 1)         # pebbles and stones in the water
         for i in range(2, len(L) - 16, 2):
             if math.hypot(L[i][0] - m * BRIDGE[0], L[i][1] - BRIDGE[1]) < 5: continue
             d = L[i + 1] - L[i]; d = np.array([-d[1], d[0]]) / np.linalg.norm(d)
             for q in (-1, 1):
-                p = L[i] + d * q * rng.uniform(1.9, 2.7) + rng.uniform(-.5, .5, 2); kr = rng.uniform(.28, .6); rock(s, p[0], p[1], kr, .7, y=-.25, cuts=6); STONES.append((p[0], p[1], kr))
+                p = L[i] + d * q * rng.uniform(1.9, 2.7) + rng.uniform(-.5, .5, 2); kr = rng.uniform(.28, .6); rock(s, p[0], p[1], kr, .7, y=-.25, cuts=6, mat="wet"); STONES.append((p[0], p[1], kr))
         ship(s, m * 42, -112, m * .5); ship(s, m * 78, -146, -m * .7, 1.2); ship(s, m * 88, -92, m * 1.2, .8)
     for x, z in ((9.5, 17.5), (-9.5, -17.5)): rack(s, x, z)
     headlands(s)
@@ -826,9 +819,9 @@ def sheep_head(s):
 def brazier(s):
     """Yahya's picture: an open bowl of bent iron bars on feet, on a cut stone with a cap."""
     L1, L2 = rgb("dcc49c"), rgb("bda27a")
-    s.box((.92, .16, .92), T(0, .08, 0), L2, .04)
-    for j, (y, w) in enumerate(((.27, .74), (.47, .70), (.66, .67))): s.box((w, .19, w), T(0, y, 0), mixc(L1, L2, j % 2 * .6), .035)
-    s.box((.86, .17, .86), T(0, .84, 0), L1, .045)
+    s.box((.92, .16, .92), T(0, .08, 0), PALE * .9, .04, "marble")
+    for j, (y, w) in enumerate(((.27, .74), (.47, .70), (.66, .67))): s.box((w, .19, w), T(0, y, 0), PALE * (1 - .1 * (j % 2)), .035, "marble")
+    s.box((.86, .17, .86), T(0, .84, 0), PALE, .045, "marble")
     bar = [(.15, 1.06), (.32, 1.08), (.46, 1.18), (.53, 1.32), (.54, 1.44), (.60, 1.55)]
     for a in range(10):
         q = TAU * a / 10; c, d = math.cos(q), math.sin(q); s.tube([[(c * r, y, d * r), .032, .032] for r, y in bar], 5, IRON * .62)
@@ -945,8 +938,15 @@ def shade(s, reach=5.0, rays=20, floor=True, skin=.22, deep=.78):
         return out
     s.c = [c for part in split(work, parts) for c in part]; print("shade", n, "faces"); return tree
 
+KINDS = ["paint", "boulder", "wet", "marble", "ruin", "carve"]       # the same order as TrojanMap.KINDS
+
 def to_object(s, name, pick=None):
-    idx = range(len(s.f)) if pick is None else pick; remap = {}; vs, fs, keep = [], [], []
+    idx = range(len(s.f)) if pick is None else pick
+    # all stones of one field cell go out as one piece, each face naming its sheet by u: one draw instead of six
+    if name.startswith(("f_", "sea")) and any(s.mat[i] in KINDS[1:] for i in idx):
+        for i in idx:
+            if s.mat[i] in KINDS: s.uv[i] = [((KINDS.index(s.mat[i]) + .5) / 8, .5)] * len(s.f[i]); s.mat[i] = "stones"
+    remap = {}; vs, fs, keep = [], [], []
     for i in idx:
         t = []
         for k in s.f[i]:

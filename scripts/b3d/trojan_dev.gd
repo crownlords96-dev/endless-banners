@@ -1948,6 +1948,33 @@ func _demo_kinds() -> void:
 				if v[0] == Vector3(14.0, 2.6, 23.0) and men.size() > 1:
 					men[1]["y"] = TrojanMap.WADE
 				await wait(0.5)
+		"stones":     # the grounds, the stones and the circle of strength, each from close by
+			for i in men.size():
+				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))
+			men[0]["bot"] = false
+			for r: Dictionary in t.map["runes"]:
+				(r["lit"] as Node3D).visible = false
+			for v: Array in [[Vector3(-13, 3.4, 14), Vector3(-2, 1.0, 0)], [Vector3(-13.6, 4.6, 31.4), Vector3(-13, 0.0, 26.0)], [Vector3(-14.5, 3.0, 31.0), Vector3(-13, 0.3, 25.0)], [Vector3(37.5, 3.6, -33.5), Vector3(45, 2.6, -42)], [Vector3(27.0, 3.2, 29.0), Vector3(34.5, 0.6, 20.0)], [Vector3(24.5, 1.7, 26.5), Vector3(27.5, 0.0, 21.0)], [Vector3(22, 7.5, 6), Vector3(40, 0, -6)], [Vector3(14, 3.0, -42), Vector3(26, 0.0, -56)]]:
+				if v[0].y == 3.0 and v[0].x < 0.0:
+					for r: Dictionary in t.map["runes"]:
+						(r["lit"] as Node3D).visible = true
+				t.film = v
+				await wait(0.5)
+		"walk_stones":      # a slow walk: the plaza, a circle that wakes, the stream's bank, the ruins
+			for i in men.size():
+				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))
+			men[0]["bot"] = false
+			for r: Dictionary in t.map["runes"]:
+				(r["lit"] as Node3D).visible = false
+			for leg: Array in [[Vector3(-15, 4.6, 15), Vector3(-2, 0.4, 0), Vector3(-9, 2.6, 15), Vector3(2, 1.2, 0), 3.0], [Vector3(-16.5, 4.4, 31.4), Vector3(-13, 0.0, 26.0), Vector3(-11, 3.2, 31.6), Vector3(-13, 0.2, 25.6), 4.0], [Vector3(24.5, 2.2, 27.5), Vector3(28.5, 0.0, 21.0), Vector3(30.0, 2.6, 28.0), Vector3(34.5, 0.4, 20.5), 3.0], [Vector3(37.5, 3.0, -32.5), Vector3(44, 2.4, -42), Vector3(41.5, 2.6, -33.5), Vector3(46, 2.8, -42), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					if float(leg[4]) == 4.0 and at > 0.4:
+						for r: Dictionary in t.map["runes"]:
+							(r["lit"] as Node3D).visible = true
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
 		"wade":       # he runs up the stream, then the fire at the gate, then the sea
 			me["bot"] = false
 			t.auto = false

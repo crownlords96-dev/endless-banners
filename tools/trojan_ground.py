@@ -64,10 +64,10 @@ def paint(out, ao, roads, trails, river, area, width=1536):
     img = img * (1 - a * np.array([.72, .80, .82], np.float32) * 1.15)
     Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out + "/ground.jpg", quality=84)
     # where the game lays which of Yahya's materials: red how dry the grass is, green bare earth, blue the
-    # painted picture itself (river bed, beach), alpha how much light falls there
+    # pebbles of the river bed and the sand of the beach, alpha how much light falls there
     dry = np.clip(.47 + (n1 - .5) * 1.5 + (n0 - .5) * .9 + (n2 - .5) * .35 - a[..., 0] * .5, 0, 1); dry = np.maximum(dry, step(7.5, 5.0, rd) * .8)
     earth = np.maximum(np.maximum(step(5.5, 4.3, rd), step(1.6, .6, foot) * .95), step(14.9, 13.0, R)); earth = np.maximum(earth, step(3.6, 2.7, riv) * out_)
-    own = np.maximum(step(3.0, 2.2, riv) * out_, b)
+    own = np.maximum(step(3.9, 2.9, riv + (n2 - .5) * .5) * out_, b)
     rut = np.zeros_like(rd)
     for r, q in ((1.22, .34), (1.62, .16), (.8, .1)): rut += np.exp(-((road + (n1 - .5) * .5 - r) / .15) ** 2) * q * on - np.exp(-((road + (n1 - .5) * .5 - r - .26) / .1) ** 2) * q * .45 * on
     light = np.clip(.86 * (1 - np.clip(a[..., 0], 0, 1) * .85) * (1 - rut) * (1 + (n1 - .5) * .22), .2, 1)

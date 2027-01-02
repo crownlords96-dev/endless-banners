@@ -450,7 +450,8 @@ static var _painted := {}
 ## The surfaces of the Blender pieces, by the name they carry: colour is painted on their corners,
 ## a brush grain goes over it. `still` pieces take the grain from their place in the world.
 ## How many metres of wall one picture covers, wide and high.
-const SHEET := {"wall": Vector2(12.1, 7.2), "plaster": Vector2(4.4, 3.5), "worn": Vector2(4.1, 3.4), "block": Vector2(2.7, 2.15), "foot": Vector2(3.0, 2.6)}
+const SHEET := {"wall": Vector2(12.1, 7.2), "plaster": Vector2(4.4, 3.5), "worn": Vector2(4.1, 3.4), "block": Vector2(2.7, 2.15), "foot": Vector2(3.0, 2.6),
+	"boulder": Vector2(4.6, 3.5), "wet": Vector2(1.9, 1.6), "marble": Vector2(2.9, 2.3), "ruin": Vector2(3.6, 3.0), "carve": Vector2(3.4, 2.8)}
 
 static func paint(what: String, still: bool) -> Material:
 	var k := what + str(still)
@@ -458,6 +459,9 @@ static func paint(what: String, still: bool) -> Material:
 		return _painted[k]
 	if what in ["ground", "far"]:
 		_painted[k] = _soil(what == "far")
+		return _painted[k]
+	if what == "stones":
+		_painted[k] = _stones()
 		return _painted[k]
 	var m := StandardMaterial3D.new()
 	m.roughness = 1.0
@@ -469,9 +473,9 @@ static func paint(what: String, still: bool) -> Material:
 		"tile", "tile_blue":
 			m.albedo_texture = load(DIR + what + ".jpg")
 			m.albedo_color = Color(1.12, 1.12, 1.12)
-		"wall", "plaster", "worn", "block", "foot":      # his castle sheets, laid on from three sides
+		"wall", "plaster", "worn", "block", "foot", "boulder", "wet", "marble", "ruin", "carve":      # his castle and stone sheets, laid on from three sides
 			m.albedo_texture = load(DIR + what + ".jpg")
-			m.albedo_color = Color(1.14, 1.14, 1.14)
+			m.albedo_color = Color(0.90, 0.92, 0.95) if what in ["boulder", "carve"] else Color(1.14, 1.14, 1.14)
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = still
 			var size: Vector2 = SHEET[what]      # "wall" runs once from the ground to the battlements
@@ -504,6 +508,55 @@ static func paint(what: String, still: bool) -> Material:
 	_painted[k] = m
 	return m
 
+## The stones out in the field, every sheet in one material: a face says by its u which one it wears
+## (KINDS in tools/trojan_blender.py, the same order), so a stretch of field is one draw and not six.
+const KINDS := ["stone", "boulder", "wet", "marble", "ruin", "carve"]
+
+static func _stones() -> ShaderMaterial:
+	var all: Array[Image] = []
+	for t: String in KINDS:
+		var im := (load(DIR + t + ".jpg") as Texture2D).get_image()
+		if im == null or im.is_empty():
+			im = Image.create(512, 512, false, Image.FORMAT_RGB8)
+		im.convert(Image.FORMAT_RGB8)
+		im.clear_mipmaps()
+		im.resize(512, 512)
+		im.generate_mipmaps()
+		all.append(im)
+	var art := Texture2DArray.new()
+	art.create_from_images(all)
+	var size := PackedVector2Array([Vector2.ONE * 0.45])
+	for t: String in KINDS.slice(1):
+		size.append(Vector2.ONE / SHEET[t])
+	var s := Shader.new()
+	s.code = "shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2DArray art : source_color, repeat_enable, filter_linear_mipmap;
+uniform vec2 size[6];
+const float TONE[6] = float[6](1.12, 0.92, 1.14, 1.14, 1.14, 0.92);
+varying vec3 w;
+varying vec3 n;
+void vertex() {
+	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	n = MODEL_NORMAL_MATRIX * NORMAL;
+}
+void fragment() {
+	int k = clamp(int(UV.x * 8.0), 0, 5);
+	float l = float(k);
+	vec2 z = size[k];
+	vec3 b = pow(abs(normalize(n)), vec3(k == 0 ? 2.0 : 8.0));
+	b /= b.x + b.y + b.z;
+	vec3 p = w * vec3(1.0, -1.0, 1.0);
+	vec3 c = texture(art, vec3(p.zy * z, l)).rgb * b.x + texture(art, vec3(p.xz * z * vec2(1.0, -1.0), l)).rgb * b.y + texture(art, vec3(p.xy * z, l)).rgb * b.z;
+	ALBEDO = c * COLOR.rgb * TONE[k];
+	ROUGHNESS = 1.0;
+}"
+	var m := ShaderMaterial.new()
+	m.shader = s
+	m.set_shader_parameter("art", art)
+	m.set_shader_parameter("size", size)
+	return m
+
 ## The ground, laid with the materials of Yahya's sheet: meadow, straw and bare earth, each where
 ## ground_mask.png says (tools/trojan_ground.py), the edges between them broken up by their own light and
 ## dark. Every grass is laid twice, turned and larger the second time, so no tile is seen from a tower.
@@ -515,10 +568,13 @@ render_mode specular_disabled;
 uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D straw : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D own : source_color, repeat_disable, filter_linear_mipmap;
+uniform sampler2D pave : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D bed : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sand : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask : repeat_disable, filter_linear_mipmap;
 varying vec3 w;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+const float JOINTS[4] = float[4](0.006, 0.264, 0.527, 0.795);
 float wave(vec2 p) { return 0.5 + 0.25 * sin(p.x * 0.31 + 2.0 * sin(p.y * 0.17)) + 0.25 * sin(p.y * 0.27 + 2.0 * sin(p.x * 0.13 + 1.0)); }
 float bright(vec3 c) { return dot(c, vec3(0.4, 0.5, 0.1)); }
 void fragment() {
@@ -539,31 +595,32 @@ void fragment() {
 	vec3 c = mix(a * vec3(1.26, 1.22, 0.95), b * vec3(1.20, 1.14, 1.0), k);
 	float e = smoothstep(0.47, 0.64, m.g + (0.22 - la) * (1.0 - m.g) * 1.5);
 	c = mix(c * mix(1.0, 0.88, smoothstep(0.1, 0.45, m.g)), d * vec3(1.44, 1.46, 1.32), e);
-	c = mix(c, texture(own, UV).rgb, m.b);
+	vec2 px = dFdx(p), py = dFdy(p);
+	if (m.b > 0.004) {
+		vec2 o = p / 7.5 + vec2(0.05 * sin(p.y * 0.21), 0.0);
+		vec3 shore = p.y < -42.0 ? textureGrad(sand, o, px / 7.5, py / 7.5).rgb : textureGrad(bed, q / 2.9, mat2(vec2(0.78, 0.62), vec2(-0.62, 0.78)) * px / 2.9, mat2(vec2(0.78, 0.62), vec2(-0.62, 0.78)) * py / 2.9).rgb * 1.5;
+		c = mix(c, shore * (p.y < -42.0 ? vec3(1.12, 1.10, 0.98) : vec3(1.0)), smoothstep(0.25, 0.75, m.b + (bright(shore) - 0.35) * 0.5 * (1.0 - m.b)));
+	}
 	c *= m.a * vec3(0.68, 0.70, 0.80);
 	float r = length(p);
 	if (r < 13.3) {
-		float ring = floor(r / 1.62);
-		float n = max(5.0, floor(ring * 5.2 + 5.5));
-		float f = (atan(p.y, p.x) / 6.2831853 + 0.5) * n + sin(ring * 12.9) * 0.5;
-		float id = mod(floor(f), n);
-		float t = fract(sin(ring * 91.7 + id * 37.3) * 437.585);
-		float x = fract(f);
-		float y = r / 1.62 - ring;
-		float side = min(min(y, 1.0 - y) * 1.62, min(x, 1.0 - x) * 6.2831853 * max(r, 0.4) / n) + (la - 0.2) * 0.10;
-		float aa = length(fwidth(p));
-		vec3 st = mix(vec3(0.56, 0.47, 0.34), vec3(0.36, 0.31, 0.24), t) * (0.55 + 2.0 * bright(texture(dirt, q / 2.1 + vec2(t, t * 3.0)).rgb));
-		st *= 1.0 + 0.16 * smoothstep(0.20, 0.10, side);
-		st = mix(mix(vec3(0.12, 0.09, 0.05), a * 0.75, smoothstep(0.45, 0.7, v + t * 0.2)), st, smoothstep(0.045 - aa, 0.085 + aa, side));
-		c = mix(st * vec3(0.84, 0.82, 0.92) * mix(0.9, 1.0, m.a) * (1.0 - 0.35 * smoothstep(12.5, 12.96, r)), c, smoothstep(12.95, 13.1, r + (la - 0.2) * 0.3));
+		float ring = floor(r / 1.08);      // one course of his paving to a ring; the joints hide where the courses change
+		float n = max(1.0, floor(6.2831853 * (ring + 0.5) * 1.08 / 7.2 + 0.5));
+		float turn = (atan(p.y, p.x) / 6.2831853 + 0.5) * n + fract(sin(ring * 12.9) * 43.7);
+		float row = mod(ring, 3.0);
+		float y = r / 1.08 - ring;
+		vec2 at = vec2(turn, mix(JOINTS[int(row)], JOINTS[int(row) + 1], y));
+		vec2 out_ = p / max(r, 0.3), side = vec2(-out_.y, out_.x);
+		mat2 to = mat2(vec2(side.x / 7.2, out_.x / 4.3), vec2(side.y / 7.2, out_.y / 4.3));
+		vec3 st = textureGrad(pave, at, to * px, to * py).rgb * mix(0.92, 1.06, fract(sin(ring * 91.7) * 437.5)) * mix(vec3(1.0), vec3(1.05, 0.99, 0.90), v);
+		c = mix(st * vec3(0.88, 0.86, 0.92) * mix(0.9, 1.0, m.a) * (1.0 - 0.35 * smoothstep(12.5, 12.96, r)), c, smoothstep(12.9, 13.1, r + (la - 0.2) * 0.3));
 	}
 	ALBEDO = c * COLOR.rgb;")
 	var m := ShaderMaterial.new()
 	m.shader = s
-	for t in ["grass", "straw", "dirt"]:
+	for t in (["grass", "straw", "dirt"] if far else ["grass", "straw", "dirt", "pave", "bed", "sand"]):
 		m.set_shader_parameter(t, load(DIR + t + ".jpg"))
 	if not far:
-		m.set_shader_parameter("own", load(DIR + "ground.jpg"))
 		m.set_shader_parameter("mask", load(DIR + "ground_mask.png"))
 	return m
 
@@ -727,27 +784,59 @@ static func near_road(p: Vector2) -> float:
 	return best
 
 ## A circle that gives the skill back: a ring of carved stone, a light that rises when it is ready.
+static func _sign_look(glow: bool) -> ShaderMaterial:
+	var k := "sign" + str(glow)
+	if _painted.has(k):
+		return _painted[k]
+	var s := Shader.new()
+	s.code = ("shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+uniform sampler2D sign : repeat_disable, filter_linear_mipmap_anisotropic;
+void fragment() {
+	float s = texture(sign, UV).r;
+	vec2 p = UV - 0.5;
+	float r = length(p) * 2.0;
+	float run = pow(0.5 + 0.5 * cos(atan(p.y, p.x) * 2.0 - TIME * 1.4), 6.0) * smoothstep(0.66, 0.74, r);
+	float beat = 0.82 + 0.18 * sin(TIME * 2.2);
+	ALBEDO = (vec3(0.0, 0.74, 0.60) * s * (beat + run) + vec3(0.22, 0.42, 0.40) * smoothstep(0.55, 1.0, s) * (0.55 * beat + run * 0.6)) * (1.0 - smoothstep(0.97, 1.0, r));
+}" if glow else "shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D sign : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+float cut(vec2 uv) { return smoothstep(0.30, 0.80, texture(sign, uv).r); }
+void fragment() {
+	float r = length(UV - 0.5) * 2.0;
+	if (r > 0.995) discard;
+	float g = cut(UV);
+	vec2 d = vec2(cut(UV + vec2(0.004, 0.0)) - cut(UV - vec2(0.004, 0.0)), cut(UV + vec2(0.0, 0.004)) - cut(UV - vec2(0.0, 0.004)));
+	ALBEDO = texture(stone, UV * 1.9).rgb * vec3(0.60, 0.68, 0.74) * mix(1.0, 0.34, g) * (1.0 - 0.45 * dot(d, vec2(0.7, 0.7)));
+	NORMAL = normalize((VIEW_MATRIX * vec4(d.x * 0.7, 1.0, d.y * 0.7, 0.0)).xyz);
+	ROUGHNESS = 1.0;
+}")
+	var m := ShaderMaterial.new()
+	m.shader = s
+	m.set_shader_parameter("sign", load(DIR + "sign.jpg"))
+	if not glow:
+		m.set_shader_parameter("stone", load(DIR + "carve.jpg"))
+	_painted[k] = m
+	return m
+
 static func _rune(world: Node3D, p: Vector2) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(p.x, 0, p.y)
 	world.add_child(root)
 	var lit := Node3D.new()
 	root.add_child(lit)
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.albedo_color = Color("#39f0c0")
-	var gl := Melt.new()
-	for r in [1.0, 2.35]:
-		var t := TorusMesh.new()
-		t.inner_radius = r - 0.07
-		t.outer_radius = r + 0.07
-		t.rings = 32
-		t.ring_segments = 4
-		gl.put(gm, t, Vector3(0, 0.16, 0))
-	for i in 8:
-		var a := TAU * i / 8.0
-		gl.put(gm, Oasis3D._mesh("box"), Vector3(cos(a) * 1.7, 0.16, sin(a) * 1.7), Vector3(0.7 if i % 2 == 0 else 0.3, 0.06, 0.12), Vector3(0, -a + (0.0 if i % 2 == 0 else 0.7), 0))
-	gl.done(lit, false)
+	# Yahya's sign (Jan 2 2027): cut in the stone always, and filled with light when the circle is ready
+	var face := PlaneMesh.new()
+	face.size = Vector2(6.1, 6.1)
+	for k in 2:
+		var m := MeshInstance3D.new()
+		m.mesh = face
+		m.position.y = 0.112 + 0.012 * k
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.material_override = _sign_look(k == 1)
+		(lit if k == 1 else root).add_child(m)
 	var beam := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 2.35
@@ -765,7 +854,7 @@ void fragment() {
 	float k = 1.0 - UV.y * 2.0;
 	float s = 0.6 + 0.4 * sin(UV.x * 62.8 + TIME * 1.5);
 	ALBEDO = vec3(0.1, 0.9, 0.65) * s;
-	ALPHA = clamp(pow(clamp(UV.y * 2.0, 0.0, 1.0), 2.0) * 0.4, 0.0, 1.0);
+	ALPHA = clamp(pow(clamp(UV.y * 2.0, 0.0, 1.0), 2.0) * 0.26, 0.0, 1.0);
 }"
 	var bm := ShaderMaterial.new()
 	bm.shader = bs
