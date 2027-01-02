@@ -1,10 +1,12 @@
 class_name Fort3D
-extends Node3D
+extends Ult3D
 ## Constantine's ultimate, "Walls of the New Rome": a castle of four walls and four towers
 ## rises out of the sand around him. For HOLD seconds nothing gets in, no blow and no arrow,
-## and his health comes back a little every second; then the walls fall outward onto whoever
-## stands before them. Another ultimate brings them down early, and they hurt nobody then.
-## Both phones run the same clock, so nothing is sent for it.
+## and his health comes back a little every second. Fire burns on the four towers, and the one
+## nearest to the opponent throws it at him every few seconds (Greek fire, the city's own
+## weapon): the ring shows where, and it burns there a while. Then the walls fall outward onto
+## whoever stands before them. Another ultimate brings them down early, and they hurt nobody
+## then. Both phones run the same clock; only the places of the fire are sent.
 
 const HOLD := 10.0
 const HEAL := 0.005          # of his whole health, every second
@@ -12,8 +14,14 @@ const D := 2.73              # from the middle to the outer face of a wall
 const ROOM := 2.0            # how far from the middle he may walk inside
 const TOWER := 2.5           # a tower's middle, both ways
 const TALL := 4.4
+const TOP := 4.5             # where the fires burn on the towers
 const REACH := 6.1           # how far from the middle the falling walls strike
 const FALL_T := 0.62
+const THROWS := [1.0, 3.3, 5.6, 7.9]   # seconds into the hold
+const AIM := 0.45            # it still follows him
+const FLY := 0.85
+const FIRE_R := 1.6
+const BURN := 2.3
 
 const HEAD := "shader_type spatial;
 render_mode cull_back, %s;
@@ -37,27 +45,26 @@ void fragment() {
 static var _solid: Shader = null
 static var _ghost: Shader = null
 
-var war: Node
-var f: Fighter3D
-var world: Node3D
-var own := false
 var sides: Array = []        # {"n": Node3D, "mesh", "solid", "ghost", "see", "out": Vector3}
 var t := 0.0
 var land := 0.9
-var phase := "rise"          # rise / hold / fall / gone
-var clock := 0.0
+# phase: rise / hold / fall / gone
+var torches: Blaze3D
+var shot := -1.0             # seconds into the present throw, -1 between two
+var shots := 0
+var fixed := false
+var pt := Vector3.ZERO
+var burns: Array = []        # [Blaze3D, seconds, next bite]
 var beat := 0.0
 var strikes := true          # the falling walls hurt
 var flash_t := 1.0
 
-static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, mine: bool) -> Fort3D:
+static func raise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bool, far: bool) -> Fort3D:
 	var s := Fort3D.new()
-	s.war = battle
-	s.world = into
-	s.f = who
-	s.own = mine
-	s.land = float(u["hit"])
-	into.add_child(s)
+	s.tint = Color(1.0, 0.5, 0.15)
+	s.begin(battle, into, who, def, mine, far)
+	s.phase = "rise"
+	s.land = float(def["hit"])
 	var at := who.holder.global_position
 	# all of it inside the arena
 	var flat := Vector2(at.x, at.z).limit_length(battle.WALK_R - 3.2)
@@ -68,7 +75,7 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, min
 		_solid.code = HEAD % ["depth_draw_opaque", ""]
 		_ghost = Shader.new()
 		_ghost.code = HEAD % ["blend_mix, depth_draw_never", "ALPHA = clamp(clear + ring * 0.5, 0.0, 1.0);"]
-	var scene := load(String(u["model"])) as PackedScene
+	var scene := load(String(def["model"])) as PackedScene
 	for i in 4:
 		var hinge := Node3D.new()
 		s.add_child(hinge)
@@ -88,12 +95,25 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, min
 			ms.append(m)
 		mi.set_surface_override_material(0, ms[0])
 		s.sides.append({"n": hinge, "body": body, "mesh": mi, "solid": ms[0], "ghost": ms[1], "see": 1.0, "out": out})
+	# a fire on each tower
+	var spots := []
+	for x: float in [-TOWER, TOWER]:
+		for z: float in [-TOWER, TOWER]:
+			for i in 3:
+				var a := TAU * i / 3.0
+				spots.append([Vector3(x + sin(a) * 0.22, 0, z + cos(a) * 0.22), 0.4, 0.95])
+	s.torches = Blaze3D.lit(s, s.global_position, spots, Vector3(0.1, 0.1, 0.1), 1, 1, false)
+	s.torches.position = Vector3(0, TOP, 0)
+	s.torches.fires.custom_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 4, 8))
 	Sfx.play("quake")
 	battle.shake = maxf(battle.shake, 0.3)
 	return s
 
 func _process(dt: float) -> void:
 	t += dt
+	torches.warm(move_toward(torches.heat, 1.0 if phase == "hold" else 0.0, dt * (1.6 if phase == "hold" else 4.0)))
+	_torches_near()
+	_burning(dt)
 	if flash_t < 1.0:
 		flash_t = minf(1.0, flash_t + dt * 2.2)
 		for s in sides:
@@ -133,6 +153,7 @@ func _process(dt: float) -> void:
 			if beat <= 0.0:
 				beat += 1.0
 				war._fort_heal(f, HEAL)
+			_throw(dt)
 			if f.aegis <= 0.0:
 				_drop()
 		"fall":
@@ -146,7 +167,7 @@ func _process(dt: float) -> void:
 			clock += dt
 			for s in sides:
 				s["n"].position.y -= dt * 0.75 * smoothstep(0.7, 1.2, clock)
-			if clock > 2.8:
+			if clock > 2.8 and burns.is_empty():
 				queue_free()
 	if phase != "gone":
 		_look_through(dt)
@@ -229,7 +250,109 @@ func shatter() -> void:
 		strikes = false
 		_drop()
 
+## His own view stands close behind two of the towers: their fires sink there, or they would
+## hang before his eyes with the tower under them seen through.
+func _torches_near() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not torches.visible:
+		return
+	var mm := torches.fires.multimesh
+	for i in mm.instance_count:
+		var tr := mm.get_instance_transform(i)
+		var d := cam.global_position.distance_to(torches.to_global(tr.origin))
+		var k := smoothstep(5.0, 8.5, d) if own else smoothstep(2.0, 4.0, d)
+		tr.basis = Basis.from_scale(Vector3(0.4, 0.95, 0.4) * maxf(k, 0.01))
+		mm.set_instance_transform(i, tr)
+
+## The next throw: the ring runs after him, stops, and the fire comes over the wall into it.
+func _throw(dt: float) -> void:
+	if shot < 0.0:
+		if shots < THROWS.size() and clock >= float(THROWS[shots]) and f.foe.alive():
+			shots += 1
+			shot = 0.0
+			fixed = false
+			pt = at_foe()
+		return
+	shot += dt
+	if not fixed:
+		pt = pt.lerp(at_foe(), minf(1.0, dt * 9.0))
+		if shot >= AIM:
+			var to := settle(pt, shot - AIM)
+			if to != Vector3.INF:
+				pt = to
+				fixed = true
+				shot = AIM
+				_hurl(to)
+	mark(pt, FIRE_R, shot / (AIM + FLY))
+	if fixed and shot >= AIM + FLY:
+		unmark()
+		shot = -1.0
+
+func _hurl(to: Vector3) -> void:
+	var from := Vector3.INF
+	for x: float in [-TOWER, TOWER]:
+		for z: float in [-TOWER, TOWER]:
+			var p := to_global(Vector3(x, TOP + 0.5, z))
+			if from == Vector3.INF or p.distance_to(to) < from.distance_to(to):
+				from = p
+	Sfx.play("greek_throw")
+	Bits3D.sparks(world, from, (to - from).normalized(), Color(1.0, 0.7, 0.3), 18, 7.0)
+	var ball := Blaze3D.comet(world, 0.42)
+	var peak := 1.5 + from.distance_to(to) * 0.12
+	var last := [0.0]
+	var fly := func(k: float) -> void:
+		ball.global_position = from.lerp(to, k) + Vector3(0, peak * 4.0 * k * (1.0 - k), 0)
+		var way := ((to - from) + Vector3(0, peak * 4.0 * (1.0 - 2.0 * k), 0)).normalized()
+		ball.global_basis = Basis.looking_at(-way, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)
+		if k - float(last[0]) > 0.06:
+			last[0] = k
+			Blaze3D.wisp(world, ball.global_position - way * 0.4, randf_range(0.6, 0.95), 0.45)
+	fly.call(0.0)
+	var tw := ball.create_tween()
+	tw.tween_method(fly, 0.0, 1.0, FLY)
+	tw.tween_callback(func():
+		ball.queue_free()
+		if is_instance_valid(self) and is_inside_tree():
+			_lands(to))
+
+func _lands(at: Vector3) -> void:
+	Sfx.play("greek_land")
+	war.shake = maxf(war.shake, 0.5)
+	Blaze3D.fireball(world, at + Vector3(0, 0.3, 0), 0.6 if own else 0.42)
+	Bits3D.dirt(world, at, 18, 1.7)
+	Bits3D.ring(world, at + Vector3(0, 0.08, 0), Color(1.0, 0.5, 0.15), 3.8, 0.4)
+	war._volley_hits(f, at, FIRE_R, float(u["fire"]))
+	var spots := []
+	for i in 9:
+		var a := TAU * i / 8.0 + randf() * 0.4
+		var r := 0.0 if i == 8 else randf_range(0.6, 1.25)
+		spots.append([Vector3(sin(a) * r, 0, cos(a) * r), randf_range(0.5, 0.75), randf_range(0.9, 1.5)])
+	var b := Blaze3D.lit(world, at, spots, Vector3(FIRE_R * 0.8, 0.8, FIRE_R * 0.8), 5, 18)
+	b.warm(1.0)
+	burns.append([b, 0.0, 0.5])
+
+## What lies burning on the sand; twice a second it bites whoever stands in it.
+func _burning(dt: float) -> void:
+	for one: Array in burns.duplicate():
+		var b: Blaze3D = one[0]
+		one[1] = float(one[1]) + dt
+		b.warm(1.0 - smoothstep(BURN - 0.6, BURN, float(one[1])))
+		if float(one[1]) >= float(one[2]) and float(one[1]) < BURN - 0.3:
+			one[2] = float(one[2]) + 0.5
+			if at_foe().distance_to(b.global_position) < FIRE_R and not f.foe.airborne():
+				war._volley_poison(f)
+		if float(one[1]) >= BURN:
+			b.queue_free()
+			burns.erase(one)
+
+func _exit_tree() -> void:
+	for one: Array in burns:
+		if is_instance_valid(one[0]):
+			one[0].queue_free()
+
 func _drop() -> void:
+	unmark()
+	shot = -1.0
 	phase = "fall"
 	clock = 0.0
 	f.aegis = 0.0

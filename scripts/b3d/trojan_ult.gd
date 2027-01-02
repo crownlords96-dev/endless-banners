@@ -35,6 +35,7 @@ var tnet := false
 var ai_off := false
 var dev_cam := Vector3.ZERO
 var shake := 0.0
+var look_up := false         # the Arena lifts its view for what falls from the sky; here the camera stays
 var cam: Camera3D:
 	get: return host.cam
 var over: String:
@@ -195,7 +196,7 @@ func cast(u: Dictionary, o: Dictionary) -> void:
 			f.on_aegis = _on_aegis
 			return
 		"fort":
-			r["n"] = Fort3D.raise(self, stage, f, d, mine)
+			r["n"] = Fort3D.raise(self, stage, f, d, mine, false)
 			f.on_aegis = _on_aegis
 			return
 		"volley":

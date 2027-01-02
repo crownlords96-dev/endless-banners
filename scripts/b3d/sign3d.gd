@@ -1038,13 +1038,15 @@ static func _fire_rain(into: Node3D, at: Vector3, span: float) -> void:
 static func _flood(into: Node3D, at: Vector3, fwd: Vector3, far: float, hit: float, pal: Array) -> void:
 	var r := _root(into, Vector3(at.x, 0.0, at.z), hit + 1.7)
 	r.rotation.y = atan2(fwd.x, fwd.z)
-	var main: Color = pal[0]
+	var main := Color("#2f9cc4")     # river water, the same as Flood3D lays behind it
 	var foam := Color(0.92, 0.97, 1.0)
 	var rush := 0.4
 	var swell := maxf(0.3, hit - rush - 0.14)
-	var near := minf(1.9, far * 0.42)
-	var full := Vector3(4.9, 3.3, 2.0)
+	var near := minf(2.4, far * 0.45)
+	var full := Vector3(7.4, 4.5, 2.7)
 	var m := _water_mat(pal, 0.82)
+	m.set_shader_parameter("deep", Color("#0f5e96"))
+	m.set_shader_parameter("pale", Color("#74cfe4"))
 	m.set_shader_parameter("wide", 2.4)
 	m.set_shader_parameter("vein", 0.75)
 	var c := Bits3D._part(r, _surge_mesh(), m)
@@ -1056,19 +1058,19 @@ static func _flood(into: Node3D, at: Vector3, fwd: Vector3, far: float, hit: flo
 	t.tween_interval(0.14)
 	# over him with the blow, then on past him, falling as it goes
 	t.tween_property(c, "position:z", far - 1.0, rush).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	t.tween_property(c, "position:z", far + 2.6, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
-	t.parallel().tween_property(c, "scale", Vector3(full.x * 1.1, full.y * 0.16, full.z * 1.7), 0.85).set_ease(Tween.EASE_IN_OUT)
-	_burn(c, m, hit + 0.4, 0.55)
+	t.tween_property(c, "position:z", far + 7.0, 1.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	t.parallel().tween_property(c, "scale", Vector3(full.x * 1.15, full.y * 0.1, full.z * 1.6), 1.0).set_ease(Tween.EASE_IN_OUT)
+	_burn(c, m, hit + 0.5, 0.6)
 	# spray where the water comes up, and off the crest as it runs
 	var cols := [foam, foam, main.lerp(foam, 0.6), main]
 	for side: float in [-1.0, 0.0, 1.0]:
-		var p0 := at + fwd * near + fwd.cross(Vector3.UP) * side * 2.2
+		var p0 := at + fwd * near + fwd.cross(Vector3.UP) * side * 3.6
 		_grains(into, Vector3(p0.x, 0.1, p0.z), Vector3.UP, cols, 36, 7.0, Vector3(0.055, 0.1, 0), 0.9, 28.0, 9.0, false, 1.0)
 	var spray := r.create_tween()
 	spray.tween_interval(maxf(0.05, hit - rush))
 	for i in 4:
 		var z := lerpf(near, far, i / 3.0) + 0.9
-		for side: float in [-1.6, 0.0, 1.6]:
-			var p := at + fwd * z + fwd.cross(Vector3.UP) * side + Vector3(0, 3.0, 0)
+		for side: float in [-3.0, 0.0, 3.0]:
+			var p := at + fwd * z + fwd.cross(Vector3.UP) * side + Vector3(0, 4.1, 0)
 			spray.tween_callback(func(): _grains(into, p, (fwd + Vector3(0, 0.35, 0)).normalized(), cols, 16, 6.0, Vector3(0.05, 0.08, 0), 0.7, 32.0, 10.0, false, 0.7))
 		spray.tween_interval(rush / 4.0)

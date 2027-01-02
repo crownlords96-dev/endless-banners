@@ -173,7 +173,7 @@ func _cast_iron() -> void:
 				r += 0.06
 			prof.append([r, 0.93 - 0.93 * cos(a)])
 		prof.append_array([[0.3, 1.84], [0.3, 1.98], [0.0, 1.98]])
-		_ball = Ships3D._lathe(prof, 26)
+		_ball = Blaze3D.lathe(prof, 26)
 		_cord = _rope()
 		_shard = _plate()
 		_spark = Crescent3D._star(6, 1.0, 0.36, 0.4)
