@@ -266,7 +266,7 @@ func _tags() -> void:
 		var z := clampf(14.0 / d, 0.45, 1.0)
 		var w := 62 * k * z
 		draw_rect(Rect2(q.x - w * 0.5 - 1, q.y - 1, w + 2, 6 * k * z + 2), Color(0.08, 0.04, 0.02, 0.8 * seen))
-		draw_rect(Rect2(q.x - w * 0.5, q.y, w * clampf(f.hp / f.max_hp, 0, 1), 6 * k * z), Color(C_US if us else C_THEM, seen))
+		_life_bar(f, Rect2(q.x - w * 0.5, q.y, w, 6 * k * z), C_US if us else C_THEM, seen)
 		if d < 26.0:
 			if us and host.voice.speaks(u["name"]):
 				for i in 3:
@@ -456,8 +456,10 @@ func _mine() -> void:
 	var w := 250 * k
 	var x := size.x * 0.5 - w * 0.5
 	var y := size.y - 44 * k
+	_stings()
 	draw_rect(Rect2(x - 2 * k, y - 2 * k, w + 4 * k, 17 * k), Color(0.1, 0.05, 0.02, 0.85))
-	draw_rect(Rect2(x, y, w * clampf(f.hp / f.max_hp, 0, 1), 13 * k), Color("#57b843") if f.hp > f.max_hp * 0.3 else Color("#d8402e"))
+	var left := clampf(f.hp / f.max_hp, 0.0, 1.0)
+	_life_bar(f, Rect2(x, y, w, 13 * k), Color("#57b843") if left > 0.5 else Color("#e0a02c") if left > TrojanHurt.LOW else Color("#d8402e"), 1.0, true)
 	draw_rect(Rect2(x - 2 * k, y + 17 * k, w + 4 * k, 9 * k), Color(0.1, 0.05, 0.02, 0.85))
 	draw_rect(Rect2(x, y + 18 * k, w * f.energy / Fighter3D.MAX_ENERGY, 6 * k), Color("#8fd8ff") if f.energy >= Fighter3D.SKILL_COST else Color("#3f8fd0"))
 	words("%s  %s" % [String(host.me["rank"]).to_upper(), Trojan3D.RANK_SAYS[host.me["rank"]]], Vector2(size.x * 0.5, y - 8 * k), 13, C_ME)
@@ -477,6 +479,52 @@ func _mine() -> void:
 			draw_arc(c, 9 * k, 0, TAU, 24, Color.WHITE, 2 * k)
 	if host.riding(host.me):
 		_forks()
+
+## A bar that feels the blow: it jolts, what was just lost stays white and then drains away, chips of it break
+## off at the end of what is left, and close to death it beats with his heart. A gain runs over it in light.
+func _life_bar(f: Fighter3D, r: Rect2, col: Color, seen: float, mine := false) -> void:
+	var b: Dictionary = host.hurt.bar(f)
+	var left := clampf(f.hp / f.max_hp, 0.0, 1.0)
+	var kick := float(b["kick"])
+	var tm := Time.get_ticks_msec() * 0.001
+	if kick > 0.0:
+		r.position += Vector2(sin(tm * 71.0), cos(tm * 53.0)) * kick * r.size.y * (0.3 if mine else 0.45)
+	var x := r.position.x + r.size.x * left
+	var lost := r.size.x * maxf(0.0, float(b["ghost"]) - left)
+	if lost > 0.5:
+		draw_rect(Rect2(x, r.position.y, lost, r.size.y), Color(Color("#fff2d8").lerp(Color("#ff7a4a"), 1.0 - kick), 0.95 * seen))
+	var hurt: bool = left < TrojanHurt.LOW and f.alive()
+	if hurt:
+		var p: float = host.hurt.beat() if mine else absf(sin(tm * 5.0))
+		col = col.lerp(Color("#ffb09a"), 0.55 * p)
+		draw_rect(r.grow((1.5 + 2.5 * p) * r.size.y / 13.0), Color(1.0, 0.2, 0.1, 0.5 * p * seen), false, maxf(1.0, r.size.y * 0.16))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * left, r.size.y)), Color(col.lerp(Color.WHITE, kick * 0.55), seen))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * left, r.size.y * 0.35)), Color(1, 1, 1, 0.16 * seen))
+	if float(b["gain"]) > 0.0:
+		var g := 1.0 - float(b["gain"])
+		var gx := r.size.x * left * g
+		draw_rect(Rect2(r.position.x + gx, r.position.y, minf(r.size.x * 0.12, r.size.x * left - gx), r.size.y), Color(1, 1, 0.85, 0.7 * float(b["gain"]) * seen))
+	if kick > 0.05 and r.size.y > 4.0:
+		for i in 5 if mine else 3:
+			var g := 1.0 - kick
+			var a := -2.4 + i * 0.55 + sin(i * 7.3) * 0.2
+			var q := Vector2(x, r.get_center().y) + Vector2(cos(a), sin(a) + g * 1.3) * g * r.size.y * (2.6 + (i % 3))
+			var z := r.size.y * 0.32 * (1.0 - g * 0.7)
+			var cc := Color(col.lightened(0.35), seen * kick)
+			draw_primitive(PackedVector2Array([q + Vector2(-z, 0), q + Vector2(0, -z * 1.4), q + Vector2(z * 0.8, z * 0.4)]), PackedColorArray([cc, cc, cc]), PackedVector2Array())
+
+## Where he was struck from: a red arc round the middle, gold if his shield took it.
+func _stings() -> void:
+	var k := s()
+	for st in host.hurt.stings:
+		var d: Vector3 = host.cam.global_basis.inverse() * (st[0] as Vector3)
+		var a := atan2(d.z, d.x)
+		var p := clampf(float(st[1]) / 0.9, 0.0, 1.0)
+		var c := Color("#ffc75a") if st[2] else Color("#ff3322")
+		var mid := Vector2(size.x * 0.5, size.y * 0.47)
+		var r := (118 + 22 * (1.0 - p)) * k
+		for i in 3:
+			draw_arc(mid, r + i * 4 * k, a - 0.34 + i * 0.1, a + 0.34 - i * 0.1, 18, Color(c, p * (0.85 - i * 0.2)), (6 - i) * k, true)
 
 ## At a fork: an arrow on each road, gold on the one the stick leans to.
 func _forks() -> void:

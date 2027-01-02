@@ -140,14 +140,14 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe",
 	# Dec 31 (Yahya: more effects): the sword leaves its sheath, the shield goes up, blood on
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
-	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow",
+	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow", "shield_crack",
 	# Jan 2 2027: the Trojan Horse field (tools/trojan_field_sound.py)
 	"tstep_grass", "tstep_stone", "tstep_wood", "tbump", "tcart", "tarrow_wood", "tarrow_ground", "tpot", "tplank", "tbarrel"]
 const BANK_VARS := 3
 const BANK_DB := {"tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
 	"tarrow_ground": -9.0, "tpot": -5.0, "tplank": -4.0, "tbarrel": -8.0, "sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
-	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,

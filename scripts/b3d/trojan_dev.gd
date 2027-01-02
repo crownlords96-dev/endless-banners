@@ -22,6 +22,8 @@ func _ready() -> void:
 		_film.call_deferred()
 	elif opt.has("demo"):
 		_demo.call_deferred()
+	elif opt.has("hurt"):
+		_hurt.call_deferred()
 	elif opt.has("bumps"):
 		_bumps.call_deferred()
 	elif opt.has("rules3"):
@@ -419,6 +421,9 @@ func _shots() -> void:
 	await wait(0.3)
 	var only: String = opt.get("only", "")
 	var h := t.horse
+	if only == "hurt":
+		await _shots_hurt()
+		return
 	if only == "weight":
 		await _shots_weight()
 		get_tree().quit()
@@ -1111,6 +1116,9 @@ func _shots_weight() -> void:
 ## A short played piece for a film with sound (--write-movie): bodies, loose things, a fight, the end page.
 func _demo() -> void:
 	quiet()
+	if opt["demo"] == "hurt":
+		await _demo_hurt()
+		return
 	var me := t.me
 	var f: Fighter3D = me["f"]
 	var foe := find(1, func(u): return u["f"].id == "harald")
@@ -1161,3 +1169,155 @@ func _demo() -> void:
 func f_full(u: Dictionary) -> void:
 	(u["f"] as Fighter3D).rage = Fighter3D.MAX_RAGE
 	(u["f"] as Fighter3D).energy = Fighter3D.MAX_ENERGY
+
+# ---------------------------------------------------------------- health, sword and shield
+
+func _hurt() -> void:
+	quiet()
+	t.live = true
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var foe := find(1, func(u): return u["f"].id == "harald")
+	var g: Fighter3D = foe["f"]
+	put(me, Vector2(-12, -22))
+	put(foe, Vector2(-10.2, -22))
+	await wait(0.8)
+	var w: TrojanWounds = t.hurt.wounds[f]
+	var z: TrojanWounds = t.hurt.wounds[g]
+	check("every fighter wears his wounds", t.hurt.wounds.values().all(func(q): return q != null))
+	check("whole at first", not w.shown and w.gore == 0.0 and t.box.material == null)
+	f.face_to(g.holder.position, 1.0, 99.0)
+	g.face_to(f.holder.position, 1.0, 99.0)
+	g.guard = true
+	var hp := g.hp
+	for i in 6:
+		g.guard = true
+		g.take(12.0, f)
+	check("a guard takes the cracks, not the body", z.wear > 0.6 and z.blood == 0.0 and t.hurt.said["crack"] >= 2)
+	check("the damage is what it was", absf(hp - g.hp - 72.0 * f.power * f.fury * Fighter3D.GUARD_KEEP) < 0.6)
+	g.guard = false
+	g.take(12.0, f)
+	check("the blade is bloodied", w.blood > 0.1)
+	check("the lost part is still white", float(t.hurt.bars[g]["ghost"]) > g.hp / g.max_hp + 0.01)
+	f.hp = f.max_hp * 0.09
+	f.take(1.0, g)
+	check("the hero sees where it came from", t.hurt.stings.size() > 0)
+	await wait(1.6)
+	check("near death his body, back and screen show it", w.gore > 0.9 and w.k > 0.5 and t.hurt.screen_k > 0.5 and t.box.material != null)
+	check("the bar has drained", absf(float(t.hurt.bars[f]["ghost"]) - f.hp / f.max_hp) < 0.02)
+	f.take(999.0, g)
+	await wait(0.6)
+	check("the screen clears when he falls", t.hurt.screen_k < 0.9)
+	me["dead_t"] = 0.05
+	await wait(0.4)
+	check("he comes back whole", w.gore == 0.0 and w.wear == 0.0 and f.hp >= f.max_hp - 0.1)
+	await wait(1.5)
+	check("and his screen is clear", t.box.material == null)
+	print("DONE, failed: ", bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+func _pair(y := -22.0) -> Array:
+	var me := t.me
+	var foe := find(1, func(u): return u["f"].id == "harald")
+	put(me, Vector2(-12, y))
+	put(foe, Vector2(-10.3, y))
+	(me["f"] as Fighter3D).face_to(Vector3(-10.3, 0, y), 1.0, 99.0)
+	(foe["f"] as Fighter3D).face_to(Vector3(-12, 0, y), 1.0, 99.0)
+	return [me["f"], foe["f"]]
+
+func _shots_hurt() -> void:
+	t.live = true
+	t.hud.visible = false
+	var p := _pair()
+	var f: Fighter3D = p[0]
+	var g: Fighter3D = p[1]
+	t.film = [Vector3(-13.4, 2.1, -19.2), Vector3(-11.1, 1.25, -22)]
+	await wait(0.5)
+	f.guard = true
+	f.play("guard", 1.0, 0.1)
+	await wait(0.4)
+	f.take(20.0, g)
+	await wait(0.1)
+	await snap("h_block")
+	for i in 7:
+		f.guard = true
+		f.take(8.0, g)
+	t.film = [Vector3(-10.6, 1.7, -20.3), Vector3(-12, 1.35, -22)]
+	await wait(1.0)
+	await snap("h_cracks")
+	f.guard = false
+	g.take(30.0, f)
+	await wait(0.07)
+	t.film = [Vector3(-11.4, 1.9, -19.0), Vector3(-10.8, 1.25, -22)]
+	await snap("h_cut")
+	for i in 3:
+		g.take(12.0, f)
+	g.hp = g.max_hp * 0.4
+	await wait(1.4)
+	t.film = [Vector3(-11.1, 1.8, -19.6), Vector3(-11.1, 1.25, -22)]
+	await snap("h_wounds")
+	t.film = []
+	t.hud.visible = true
+	t.yaw = PI * 0.5
+	f.hp = f.max_hp * 0.6
+	await wait(0.4)
+	f.take(f.max_hp * 0.25, g)
+	await wait(0.12)
+	await snap("h_bar")
+	f.hp = f.max_hp * 0.08
+	await wait(1.6)
+	f.take(1.0, g)
+	await wait(0.1)
+	await snap("h_low")
+
+## The film of it: guard, blows both ways, close to death, the fall and the return.
+func _demo_hurt() -> void:
+	t.live = true
+	var p := _pair()
+	var f: Fighter3D = p[0]
+	var g: Fighter3D = p[1]
+	var foe := t._of(g)
+	t.yaw = PI * 0.5
+	var hit := func(a: Fighter3D, b: Fighter3D, mv: String) -> void:
+		var d := (b.holder.position - a.holder.position)
+		if d.length() > 2.0:
+			put(t._of(a), Vector2(b.holder.position.x, b.holder.position.z) - Vector2(d.x, d.z).normalized() * 1.75)
+		a.energy = Fighter3D.MAX_ENERGY
+		a.face_to(b.holder.position, 1.0, 99.0)
+		b.face_to(a.holder.position, 1.0, 99.0)
+		a.foe = b
+		b.foe = a
+		t._strike(t._of(a), mv)
+	f.hp = f.max_hp
+	g.hp = g.max_hp
+	t.film = [Vector3(-12.9, 1.9, -18.2), Vector3(-11.1, 1.15, -22)]
+	await wait(1.0)
+	for i in 4:                                   # his shield takes it
+		var left := 1.15
+		hit.call(g, f, "heavy" if i % 2 else "strike")
+		while left > 0.0:
+			f.guard = true
+			if f.can_act():
+				f.play("guard", 1.0, 0.1)
+			left -= minf(get_process_delta_time(), 0.1)
+			await get_tree().process_frame
+	f.guard = false
+	t.film = [Vector3(-10.0, 1.9, -18.0), Vector3(-11.1, 1.15, -22)]
+	for i in 4:
+		hit.call(f, g, "heavy" if i == 2 else "strike")
+		await wait(1.05)
+	t.film = []
+	for i in 3:
+		f.hp = minf(f.hp, f.max_hp * (0.62 - 0.2 * i))
+		hit.call(g, f, "strike")
+		await wait(1.2)
+	f.hp = f.max_hp * 0.09
+	await wait(3.2)
+	hit.call(g, f, "heavy")
+	await wait(1.6)
+	if f.alive():
+		f.take(999.0, g)
+	await wait(1.6)
+	t.me["dead_t"] = 0.05
+	await wait(2.4)
+	get_tree().quit()

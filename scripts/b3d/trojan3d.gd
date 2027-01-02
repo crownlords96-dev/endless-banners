@@ -86,6 +86,7 @@ var fader: OcclusionFader    # what stands between the camera and him is seen th
 var sound: TrojanSound       # each sound from its own place
 var bump: TrojanBump         # bodies that run into each other
 var voice: TrojanVoice       # the team's microphone
+var hurt: TrojanHurt         # wounds, bloodied blades, cracked shields, bars that feel a blow
 var props: TrojanProps       # barrels, crates and jars
 var ult: TrojanUlt           # the commanders' ultimates
 var guards := 0              # team-mates walking with the driver
@@ -149,6 +150,7 @@ func _ready() -> void:
 	hud.host = self
 	add_child(hud)
 	_muster()
+	hurt = TrojanHurt.new(self)
 	start()
 
 func _muster() -> void:
@@ -301,6 +303,7 @@ func _process(dt: float) -> void:
 	_gates(dt)
 	_shades(dt)
 	_camera(dt)
+	hurt.tick(dt)
 	for l in feed:
 		l[2] -= dt
 	while feed.size() > 0 and feed[-1][2] <= 0:
@@ -363,6 +366,7 @@ func _return(u: Dictionary) -> void:
 	u["vy"] = 0.0
 	u["goal"] = at
 	bump.clear(u)
+	hurt.clear(u)
 	Bits3D.rise(world, f.holder.position, TrojanMap.BLUE if u["team"] == 0 else TrojanMap.RED, 14)
 	if u["f"] == me["f"]:
 		yaw = PI * 0.5 if me["team"] == 0 else -PI * 0.5
@@ -557,6 +561,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 		Bits3D.sparks(world, at, -dir, Color("#ffd27a") if blocked else Color("#c5281c"), 8, 4.0)
 		Sfx.at(at, "block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
 	bump.blow(a, v, dmg, blocked)
+	hurt.blow(a, v, dmg, blocked, zone)
 	if v["f"] == me["f"]:
 		shake = maxf(shake, 0.12)
 	if a.get("f") == me["f"]:
