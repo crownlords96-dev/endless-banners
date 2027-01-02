@@ -149,9 +149,11 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# Jan 2 2027: the Trojan Horse field (tools/trojan_field_sound.py)
 	"tstep_grass", "tstep_stone", "tstep_wood", "tbump", "tcart", "tarrow_wood", "tarrow_ground", "tpot", "tplank", "tbarrel",
 	# ...and its movements (tools/trojan_move_sound.py)
-	"tkneel", "tgulp", "tpress", "tgasp", "troll", "tshield_break"]
+	"tkneel", "tgulp", "tpress", "tgasp", "troll", "tshield_break",
+	# ...and its big bushes (tools/trojan_bush_sound.py)
+	"tbush", "tleaves"]
 const BANK_VARS := 3
-const BANK_DB := {"tkneel": -9.0, "tgulp": -3.0, "tpress": -3.0, "tgasp": -4.0, "troll": -5.0, "tshield_break": 0.0, "tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
+const BANK_DB := {"tbush": -5.0, "tleaves": -12.0, "tkneel": -9.0, "tgulp": -3.0, "tpress": -3.0, "tgasp": -4.0, "troll": -5.0, "tshield_break": 0.0, "tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
 	"tarrow_ground": -9.0, "tpot": -5.0, "tplank": -4.0, "tbarrel": -8.0, "sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
 	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,

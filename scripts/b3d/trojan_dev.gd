@@ -24,6 +24,12 @@ func _ready() -> void:
 		_demo.call_deferred()
 	elif opt.has("hurt"):
 		_hurt.call_deferred()
+	elif opt.has("kinds"):
+		_kinds.call_deferred()
+	elif opt.has("edges"):
+		_edges.call_deferred()
+	elif opt.has("bushes"):
+		_bushes.call_deferred()
 	elif opt.has("moves"):
 		_moves.call_deferred()
 	elif opt.has("bumps"):
@@ -832,6 +838,7 @@ func _parts() -> void:
 		for x: Node3D in l:
 			x.visible = true
 	await hide.call("fighters", t.units.map(func(u): return u["f"].holder))
+	await hide.call("grass", t.world.find_children("*", "MultiMeshInstance3D", true, false).filter(func(x): return not t.life.is_ancestor_of(x)))
 	await hide.call("life", [t.life])
 	await hide.call("dusk", [t.dusk])
 	await hide.call("hold", [t.hold])
@@ -1128,6 +1135,9 @@ func _demo() -> void:
 	if opt["demo"] == "moves":
 		await _demo_moves()
 		return
+	if opt["demo"] == "kinds":
+		await _demo_kinds()
+		return
 	if opt["demo"] == "hurt":
 		await _demo_hurt()
 		return
@@ -1362,6 +1372,7 @@ func _moves() -> void:
 	check("the RESCUE button is there", t.hud.buttons().has("rescue"))
 	var left: float = o["dead_t"]
 	t._press("rescue")
+	(me["pose"] as TrojanPose).one = opt.has("one")
 	check("he kneels to save him", not me["aid"].is_empty() and o["by_aid"]["f"] == f)
 	await wait(2.3)
 	check("his return waits meanwhile", absf(float(o["dead_t"]) - left) < 0.1)
@@ -1636,3 +1647,610 @@ func _demo_moves() -> void:
 		t0 += minf(get_process_delta_time(), 0.1)
 		await get_tree().process_frame
 	get_tree().quit()
+
+## The kinds of movement: every one on every commander, and what each may not change.
+func _kinds() -> void:
+	t.live = true
+	quiet()
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var k := t.kinds
+	var miss := []
+	for u in t.units:
+		for nm: String in TrojanMotion.all():
+			var full := TrojanMotion.of(u["f"], nm)
+			if full == "" or not (u["f"] as Fighter3D).anim.has_animation(full):
+				miss.append([u["f"].id, nm])
+	check("all %d moves fit every one of them" % TrojanMotion.all().size(), miss.is_empty())
+	check("they do not all walk alike", t.units.map(func(u): return u["walk"]).reduce(func(a, x): return a if a.has(x) else a + [x], []).size() > 2)
+	# --- the dodges
+	for nm: String in TrojanKinds.DODGES:
+		k.pick = nm
+		put(me, Vector2(-16, -22))
+		me["roll_cd"] = 0.0
+		f.hp = f.max_hp
+		await wait(0.3)
+		t.moves.roll(me, Vector2(1, 0) if nm != "flip_back" else Vector2(-1, 0), Vector2(1, 0))
+		f.take(20.0, t.units[-1]["f"])
+		var safe := f.hp == f.max_hp
+		var right := absf(f.forward().x - 1.0) < 0.05
+		await wait(float(TrojanKinds.DODGES[nm][0]) + 0.25)
+		var far := t.flat(me).distance_to(Vector2(-16, -22))
+		check("%s: %.1f m, nothing hits him, back on his feet" % [nm, far], safe and right and absf(far - TrojanMoves.ROLL_FAR) < 0.5 and f.can_act() and f.cur == "idle")
+	# --- the cuts
+	k.pick = ""
+	var p := _pair()
+	var g: Fighter3D = p[1]
+	var foe := t._of(g)
+	var own := f.anim.get_animation("strike").length / Char3D.speed_of(f.holder, "strike")
+	for nm: String in TrojanKinds.CUTS:
+		k.pick = nm
+		_pair()
+		g.hp = g.max_hp
+		g.guard = false
+		await wait(0.3)
+		_pair()
+		t._strike(me, "strike")
+		var long := f.busy
+		await wait(long + 0.2)
+		var harm := g.max_hp - g.hp
+		check("%s: harm %.1f in %.2f s (his own strike %.2f s)" % [nm, harm, long, own], harm > 5.0 and harm < 20.0 and absf(long - own) < 0.45)
+	# --- struck from behind
+	k.pick = ""
+	f.face_to(Vector3(-14, 0, -22), 1.0, 99.0)
+	f.steady = 0.0
+	f.take(4.0, g)
+	check("struck from behind he is thrown forward", String(f.styles.get("hit", "")) == "t/hit_back")
+	await wait(1.0)
+	put(foe, Vector2(40, 30))
+	for u in t.units:
+		if u["team"] != me["team"]:
+			put(u, Vector2(60, 20))
+	# --- out of breath
+	me["wind"] = TrojanKinds.TIRED - 0.2
+	f.hp = f.max_hp
+	var left := 0.5
+	while left > 0.0:
+		f.walk(Vector3(-1, 0, 0), 0.05, Trojan3D.RUN, true, true)
+		left -= 0.05
+		await get_tree().process_frame
+	check("after %d s of running he runs tired" % int(TrojanKinds.TIRED), me["spent"] and f.styles.get("run", "") == "t/run_tired")
+	f.walk(Vector3.ZERO, 0.05, 0.0)
+	await wait(0.4)
+	check("he stops and pants", f.cur == "idle" and f.styles.get("idle", "") == "t/idle_tired")
+	await wait(5.5)
+	check("then he has his breath again", not me["spent"] and f.styles.get("idle", "") != "t/idle_tired")
+	# --- healing
+	for nm in ["heal_drink", "heal_bind"]:
+		k.pick = nm
+		put(me, Vector2(-16, -22))
+		me["mend_cd"] = 0.0
+		me["hit_t"] = 9.0
+		f.hp = f.max_hp * 0.4
+		await wait(TrojanKinds.HEAL_WAIT + 1.5)
+		check("%s: his weapon is away and he heals" % nm, me["mend"] == nm and not f.holder.get_meta("attach_weapon").visible and f.hp > f.max_hp * 0.41)
+		if nm == "heal_drink":
+			f.take(3.0, g)
+			await wait(0.1)
+			check("a blow ends it, the sword is in his hand", me["mend"] == "" and f.holder.get_meta("attach_weapon").visible)
+			await wait(1.0)
+		else:
+			await wait(9.5)
+			check("not beyond %d%%" % int(TrojanKinds.HEAL_TO * 100), me["mend"] == "" and absf(f.hp / f.max_hp - TrojanKinds.HEAL_TO) < 0.02 and f.holder.get_meta("attach_weapon").visible)
+	# --- rising
+	for nm: String in ["rise_side", "rise_knee", "rise_hand"]:
+		k.pick = ""
+		var o := _felled()
+		await wait(1.3)
+		k.pick = nm
+		t.moves.rise(o, me)
+		await wait(0.5)
+		var busy: bool = not o["f"].can_act()
+		await wait(TrojanKinds.RISE_T)
+		check("%s: he is up and can fight" % nm, busy and t.alive(o) and o["f"].can_act() and o["f"].cur == "idle" and o["pose"].mode == "")
+	# --- the shield
+	for i in 3:
+		k.pick = ""
+		t.moves.mend(me)
+		me["bare"] = false
+		t.moves._hands(me)
+		t.moves.break_as = i
+		t.moves.shatter(me, Vector3(1, 0, 0))
+		await wait(1.0)
+	check("the shield breaks in three ways", t.moves.broke_as[0] > 0 and t.moves.broke_as[1] > 0 and t.moves.broke_as[2] > 0 and me["bare"])
+	# --- the cart
+	var d := find(0, func(u): return u["f"] != f and not t.shooter(u))
+	t.rider = d
+	t._seat(d["f"], true)
+	var l := [me] + t.units.filter(func(u): return u["team"] == 0 and u["f"] != f and u["f"] != d["f"]).slice(0, 2)
+	for i in 3:
+		put(l[i], t.moves.spot(i))
+		t.moves.lean(l[i], i)
+	await wait(0.5)
+	var kinds := l.map(func(u): return u["push_kind"])
+	check("three at the cart push in three ways: %s" % [kinds], kinds[0] != kinds[1] and kinds[1] != kinds[2] and kinds[0] != kinds[2])
+	print("      hands off the beam by %s" % [l.map(func(u): return snappedf(maxf(u["pose"].short("al"), u["pose"].short("ar")), 0.01))])
+	# --- and they live it
+	for u in l:
+		t.moves.leave(u)
+	t._dismount(true)
+	k.said = {}
+	for u in t.units:
+		u["bot"] = true
+	await wait(45.0)
+	print("      seen in 45 s: ", k.said)
+	check("the computer's men show many kinds", k.said.size() > 14)
+	print("kinds: %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+## Films of them, in parts that can be made side by side: demo=kinds part=walk|stand|blows|dodge|heal|shield|cart
+func _demo_kinds() -> void:
+	t.live = true
+	quiet()
+	t.hud.visible = false
+	t.yaw = PI * 0.5
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var k := t.kinds
+	var p := _pair()
+	var g: Fighter3D = p[1]
+	var foe := t._of(g)
+	var men := t.units.filter(func(u): return u["team"] == 0)
+	for u in t.units:
+		if u["f"] != f:
+			put(u, Vector2(60 + randf() * 6, 20 + randf() * 6))
+		u["spent"] = false
+	match String(opt.get("part", "walk")):
+		"walk":
+			for run in [false, true]:
+				var l: Array = ["walk_strong", "walk_march", "walk_macho", "walk_low", "walk_hurt"] if not run else ["run_fast", "run_jog", "run_sprint", "run_long", "run_tired"]
+				for i in 5:
+					var u: Dictionary = men[i]
+					put(u, Vector2(-7 - (i % 2) * 0.4, -18.6 + i * 1.5))
+					(u["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+					u["walk"] = l[i]
+					u["run"] = l[i]
+					u["sly"] = false
+				var left := 4.2
+				while left > 0.0:
+					var dt := minf(get_process_delta_time(), 0.1)
+					for u in men:
+						(u["f"] as Fighter3D).walk(Vector3(1, 0, 0) * (0.8 if not run else 1.0), dt, Trojan3D.RUN * 0.9 if run else Trojan3D.WALK, true, run)
+					var x := t.flat(men[2]).x
+					t.film = [Vector3(x + 5.6, 1.8, -17.0), Vector3(x, 0.95, -15.6)]
+					left -= dt
+					await get_tree().process_frame
+		"stand":      # each his own way
+			var s := ["idle_look", "idle_stretch", "idle_hip", "idle_tired", "idle_ready"]
+			for i in 5:
+				put(men[i], Vector2(-13 + i * 1.7, -21))
+				(men[i]["f"] as Fighter3D).holder.rotation.y = PI - 0.3 + i * 0.15
+			t.film = [Vector3(-9.6, 1.7, -26.4), Vector3(-9.6, 0.95, -21)]
+			var left2 := 5.0
+			while left2 > 0.0:
+				for i in 5:
+					(men[i]["f"] as Fighter3D).walk(Vector3.ZERO, 0.05, 0.0)
+					men[i]["brk"] = s[i]
+					men[i]["brk_t"] = 9.0
+					men[i]["spent"] = s[i] == "idle_tired"
+					men[i]["wind"] = 8.0 if s[i] == "idle_tired" else 0.0
+				left2 -= minf(get_process_delta_time(), 0.1)
+				await get_tree().process_frame
+		"blows":
+			t.film = [Vector3(-12.3, 1.7, -26.3), Vector3(-11.1, 1.05, -22)]
+			for nm: String in TrojanKinds.CUTS:
+				_pair()
+				k.pick = nm
+				g.hp = g.max_hp
+				g.steady = 0.0
+				await wait(0.3)
+				t._strike(me, "strike")
+				await wait(f.busy + 0.15)
+			k.pick = ""
+			for kind in ["hit_chest", "hit_head", "hit_back"]:
+				_pair()
+				k.pick = ""
+				f.steady = 0.0
+				f.hp = f.max_hp
+				if kind == "hit_back":
+					f.holder.rotation.y = -PI * 0.5
+				g.foe = f
+				await wait(0.2)
+				k.pick = "hit_chest" if kind == "hit_chest" else "hit_head"
+				f.take(6.0, g)
+				await wait(1.1)
+		"dodge":
+			put(foe, Vector2(60, 20))
+			for nm: String in ["roll_low", "flip_front", "leap", "wheel", "flip_side", "flip_back"]:
+				put(me, Vector2(-13.4, -22) if nm != "flip_back" else Vector2(-9.2, -22))
+				f.holder.rotation.y = PI * 0.5
+				me["roll_cd"] = 0.0
+				k.pick = nm
+				var side := nm in ["wheel", "flip_side"]
+				t.film = [Vector3(-11.3, 1.6, -26.3), Vector3(-11.3, 0.95, -22)]
+				await wait(0.3)
+				t.moves.roll(me, Vector2(-1, 0) if nm == "flip_back" else Vector2(1, 0), Vector2(0, 1) if side else Vector2(1, 0))
+				await wait(float(TrojanKinds.DODGES[nm][0]) + 0.3)
+		"heal":
+			put(foe, Vector2(60, 20))
+			me["hit_t"] = 9.0
+			f.holder.rotation.y = PI - 0.5
+			t.film = [Vector3(-11.2, 1.7, -25.6), Vector3(-12, 1.0, -22)]
+			for nm in ["heal_drink", "heal_bind"]:
+				f.hp = f.max_hp * 0.3
+				k.pick = nm
+				k.mend(me)
+				await wait(4.2)
+				k.stop_mend(me)
+				await wait(0.3)
+			# three get up, each his own way
+			var l := men.filter(func(u): return u["f"] != f).slice(0, 3)
+			put(me, Vector2(-20, -12))
+			for i in 3:
+				put(l[i], Vector2(-14.4 + i * 2.7, -22))
+				(l[i]["f"] as Fighter3D).holder.rotation.y = PI - 0.5
+				(l[i]["f"] as Fighter3D).take(9999.0, g)
+			t.film = [Vector3(-11.6, 2.3, -27.6), Vector3(-11.6, 0.6, -21.8)]
+			await wait(1.5)
+			for i in 3:
+				k.pick = ["rise_side", "rise_knee", "rise_hand"][i]
+				t.moves.rise(l[i], me)
+			k.pick = ""
+			await wait(2.5)
+		"shield":
+			put(foe, Vector2(-10.2, -22))
+			t.film = [Vector3(-11.9, 1.8, -26.0), Vector3(-11.4, 0.9, -22)]
+			for i in 3:
+				put(me, Vector2(-12, -22))
+				t.moves.mend(me)
+				me["bare"] = false
+				t.moves._hands(me)
+				f.holder.rotation.y = PI * 0.5
+				await wait(0.3)
+				f.guard = true
+				f.play("guard", 1.0, 0.1)
+				await wait(0.35)
+				t.moves.break_as = i
+				t.moves.shatter(me, Vector3(1, 0, 0))
+				await wait(1.5)
+		"hud":
+			t.hud.visible = true
+			put(foe, Vector2(-6, -20))
+			put(men[1], Vector2(-10, -24))
+			f.rage = Fighter3D.MAX_RAGE * 0.7
+			f.energy = Fighter3D.MAX_ENERGY
+			t.hud.stick = Vector2(0.3, -0.6)
+			await wait(2.0)
+		"wide":       # the field as it looks now, for the art's sake
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(0.6)
+		"views":      # the gate, the trees, the grass and the ruins, each from close by
+			for i in men.size():
+				put(men[i], Vector2(76 + i * 1.6, -3 + i * 1.5))
+			for v: Array in [[Vector3(66, 3.2, -6), Vector3(90, 5.6, 1.5)], [Vector3(77.5, 2.0, 2.6), Vector3(82.6, 1.7, 5.9)], [Vector3(74, 6.5, 1), Vector3(88, 9.5, 7)], [Vector3(-52, 11, 26), Vector3(-92, 4, 0)], [Vector3(79, 2.4, 10.5), Vector3(87.5, 5.5, 6)], [Vector3(-14, 1.9, -25), Vector3(-22, 1.6, -38)], [Vector3(22, 2.1, 24), Vector3(34, 1.5, 42)], [Vector3(-8, 2.2, 24), Vector3(-30, 1.6, 20)]]:
+				t.film = v
+				await wait(0.5)
+			t.clock = 60.0
+			t.live = true
+			await wait(0.2)
+			t.dusk.k = 0.93
+			t.live = false
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(1.5)
+		"water":      # the stream with men wading, the bridge, the sea
+			me["bot"] = false
+			for i in men.size():
+				put(men[i], Vector2(19.5 + i * 2.0, 18.1 + i * 1.3))
+			for v: Array in [[Vector3(14.0, 2.6, 23.0), Vector3(23.0, 0.0, 18.5)], [Vector3(24.5, 6.5, 14.0), Vector3(28.0, 0, 29.0)], [Vector3(36.5, 1.9, 32.5), Vector3(28.0, 0.2, 29.5)], [Vector3(-14, 9.5, 2), Vector3(-30, 0, 32)], [Vector3(12, 2.6, -44), Vector3(26, 1.0, -74)], [Vector3(-26, 9.0, -30), Vector3(-10, 0.0, -84)]]:
+				t.film = v
+				if v[0] == Vector3(14.0, 2.6, 23.0) and men.size() > 1:
+					men[1]["y"] = TrojanMap.WADE
+				await wait(0.5)
+		"stones":     # the grounds, the stones and the circle of strength, each from close by
+			for i in men.size():
+				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))
+			men[0]["bot"] = false
+			for r: Dictionary in t.map["runes"]:
+				(r["lit"] as Node3D).visible = false
+			for v: Array in [[Vector3(-13, 3.4, 14), Vector3(-2, 1.0, 0)], [Vector3(-13.6, 4.6, 31.4), Vector3(-13, 0.0, 26.0)], [Vector3(-14.5, 3.0, 31.0), Vector3(-13, 0.3, 25.0)], [Vector3(37.5, 3.6, -33.5), Vector3(45, 2.6, -42)], [Vector3(27.0, 3.2, 29.0), Vector3(34.5, 0.6, 20.0)], [Vector3(24.5, 1.7, 26.5), Vector3(27.5, 0.0, 21.0)], [Vector3(22, 7.5, 6), Vector3(40, 0, -6)], [Vector3(14, 3.0, -42), Vector3(26, 0.0, -56)]]:
+				if v[0].y == 3.0 and v[0].x < 0.0:
+					for r: Dictionary in t.map["runes"]:
+						(r["lit"] as Node3D).visible = true
+				t.film = v
+				await wait(0.5)
+		"walk_stones":      # a slow walk: the plaza, a circle that wakes, the stream's bank, the ruins
+			for i in men.size():
+				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))
+			men[0]["bot"] = false
+			for r: Dictionary in t.map["runes"]:
+				(r["lit"] as Node3D).visible = false
+			for leg: Array in [[Vector3(-15, 4.6, 15), Vector3(-2, 0.4, 0), Vector3(-9, 2.6, 15), Vector3(2, 1.2, 0), 3.0], [Vector3(-16.5, 4.4, 31.4), Vector3(-13, 0.0, 26.0), Vector3(-11, 3.2, 31.6), Vector3(-13, 0.2, 25.6), 4.0], [Vector3(24.5, 2.2, 27.5), Vector3(28.5, 0.0, 21.0), Vector3(30.0, 2.6, 28.0), Vector3(34.5, 0.4, 20.5), 3.0], [Vector3(37.5, 3.0, -32.5), Vector3(44, 2.4, -42), Vector3(41.5, 2.6, -33.5), Vector3(46, 2.8, -42), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					if float(leg[4]) == 4.0 and at > 0.4:
+						for r: Dictionary in t.map["runes"]:
+							(r["lit"] as Node3D).visible = true
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
+		"wade":       # he runs up the stream, then the fire at the gate, then the sea
+			me["bot"] = false
+			t.auto = false
+			t.hud.visible = false
+			t.hud.stick = Vector2.ZERO
+			put(me, Vector2(17.6, 16.9))
+			me["y"] = TrojanMap.WADE
+			f.holder.rotation.y = 0.95
+			t.cam_to = f.holder.position
+			t.pitch = -0.2
+			for leg: Array in [[Vector3(25.5, 2.4, 15.0), Vector3(19.0, 0.2, 17.5), Vector3(28.0, 2.6, 17.5), Vector3(23.5, 0.2, 21.0), 3.6], [Vector3(77.0, 1.9, 2.4), Vector3(83.5, 2.0, 6.2), Vector3(78.2, 2.1, 3.2), Vector3(83.5, 2.2, 6.2), 3.0], [Vector3(64, 4.2, -5), Vector3(90, 6.2, 0), Vector3(70, 3.6, -2), Vector3(90, 6.4, 0), 3.0], [Vector3(-30, 7.0, -40), Vector3(-8, 0, -84), Vector3(-22, 6.0, -42), Vector3(0, 0, -84), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.hud.stick = Vector2(0, -1) if float(leg[4]) == 3.6 else Vector2.ZERO
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
+		"tour":       # a slow flight over the field and up to the gate
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			for leg: Array in [[Vector3(-26, 9.5, -27), Vector3(6, 2, 2), Vector3(-16, 6.5, -24), Vector3(14, 2.5, 4), 4.0], [Vector3(50, 2.6, -8), Vector3(90, 6, 0), Vector3(68, 3.2, -5), Vector3(90, 6, 1), 4.0], [Vector3(20, 2.4, 22), Vector3(34, 1.6, 42), Vector3(25, 2.0, 25), Vector3(40, 1.6, 42), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
+		"bush":       # he runs into a bush, the foe loses him, he comes out with a blow
+			me["bot"] = false
+			t.auto = false
+			t.hud.visible = true
+			t.hud.stick = Vector2.ZERO
+			var b: Vector2 = TrojanLayout.BUSHES[1]
+			put(me, b + Vector2(-7.0, 0.6))
+			put(foe, b + Vector2(5.4, 0.5))
+			var mate: Dictionary = men.filter(func(u): return u["f"] != f)[0]
+			put(mate, b + Vector2(-6.0, 3.0))
+			f.holder.rotation.y = PI * 0.5
+			g.holder.rotation.y = -PI * 0.5
+			t.cam_to = f.holder.position
+			t.pitch = -0.16
+			await wait(0.5)
+			t.hud.stick = Vector2(0, -1)
+			while f.holder.position.x < b.x - 0.4:
+				await get_tree().process_frame
+			t.hud.stick = Vector2.ZERO
+			await wait(1.6)
+			t.film = [Vector3(b.x + 7.5, 2.6, b.y + 4.5), Vector3(b.x, 1.2, b.y)]      # as the other side sees it
+			t.me = foe
+			await wait(1.6)
+			t.me = me
+			t.film = []
+			t.yaw = PI * 0.5
+			await wait(0.5)
+			t.hud.stick = Vector2(0, -1)
+			while f.holder.position.x < g.holder.position.x - 2.0:
+				await get_tree().process_frame
+			t.hud.stick = Vector2.ZERO
+			t._press("strike")
+			await wait(1.6)
+		"bushes":     # the same field with them, and one from near
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(0.6)
+			var c: Vector2 = TrojanLayout.BUSHES[3]
+			put(men[0], c + Vector2(-3.0, -1.2))
+			men[0]["f"].holder.rotation.y = -PI * 0.5
+			t.film = [Vector3(c.x - 8.5, 2.4, c.y - 4.0), Vector3(c.x, 1.3, c.y)]
+			await wait(0.6)
+		"edge":       # up to the enemy's wall: the dodge button goes out, and comes back when he turns
+			t.hud.visible = true
+			t.film = []
+			t.auto = false
+			me["bot"] = false
+			put(me, Vector2(66, 13.6))
+			put(foe, Vector2(40, 40))
+			f.holder.rotation.y = PI * 0.5
+			t.yaw = PI * 0.5
+			t.cam_to = f.holder.position
+			for step in [[0.5, -1.0, false], [1.2, -1.0, true], [2.0, -1.0, false], [0.9, -0.3, true], [0.3, 1.0, false], [1.6, 1.0, true]]:
+				t.hud.stick = Vector2(0, step[1])
+				await wait(0.1)
+				if step[2]:
+					me["roll_cd"] = 0.0
+					t._press("roll")
+				await wait(step[0])
+				me["roll_cd"] = 0.0
+		"cart":
+			var d: Dictionary = men.filter(func(u): return u["f"] != f and not t.shooter(u))[0]
+			t.rider = d
+			t._seat(d["f"], true)
+			d["bot"] = true
+			var l: Array = [me] + men.filter(func(u): return u["f"] != f and u["f"] != d["f"]).slice(0, 2)
+			var way := ["push_low", "push_arms", "push_steady"]
+			for i in 3:
+				put(l[i], t.moves.spot(i))
+				k.pick = way[i]
+				t.moves.lean(l[i], i)
+			var t0 := 0.0
+			while t0 < 6.0:
+				var s := t.moves._on_cart(4.0 - t0 * 1.2, -7.0)
+				var c := t.moves._on_cart(0, -3.2)
+				t.film = [Vector3(s.x, 2.0, s.y), Vector3(c.x, 1.2, c.y)]
+				t0 += minf(get_process_delta_time(), 0.1)
+				await get_tree().process_frame
+	get_tree().quit()
+
+## Nobody rolls or flips into a wall, an enemy castle or off the field (Yahya, Jan 2 2027): hundreds of dodges by
+## walls, gates, corners, towers and the field's edge, both teams; where there is no room the button is out.
+## The big bushes: who stands in one is not seen, and when he is.
+func _bushes() -> void:
+	t.live = true
+	quiet()
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var foe := find(1, func(u): return not t.shooter(u))
+	var bow := find(1, func(u): return t.shooter(u))
+	var mate := find(0, func(u): return u["f"] != f)
+	var c := t.cover
+	var all: Array = TrojanLayout.BUSHES
+	var far := Vector2(0, 50)
+	for u in t.units:
+		put(u, far + Vector2(float(u["i"]) * 2.0, 3.0 if u["team"] == 0 else -3.0))
+	check("as many bushes on both sides, each the mirror of another", all.size() >= 20 and all.all(func(p): return all.any(func(q): return q.distance_to(Vector2(-p.x, p.y)) < 0.02)))
+	check("no bush on a road, in the river, in a castle or round a stone", all.all(func(p): return TrojanMap.in_castle(p) < 0 and not TrojanMap.in_river(p) \
+		and not TrojanMap.blocks.any(func(b): return p.distance_to(Vector2(b[0].x, b[0].y)) < float(b[1]) + 1.6)))
+	for p: Vector2 in all:
+		for q: Array in TrojanMap.blocks:
+			if p.distance_to(q[0]) < float(q[1]) + 1.6:
+				print("      bush ", p, " stands in ", q)
+	check("one can walk to the middle of every bush", all.all(func(p): return TrojanMap.step(p + Vector2(0, 0.2), p, 0.0, 0).distance_to(p) < 0.05))
+	check("each is taller than a man and wider than he", c.bushes.all(func(b):
+		var box := (b["parts"][0] as MeshInstance3D).mesh.get_aabb().size
+		return box.y > 2.4 and box.x > 3.2))
+	var b: Vector2 = all[5]
+	put(me, b)
+	put(mate, b + Vector2(5, 0))
+	put(foe, b + Vector2(9, 0))
+	put(bow, b + Vector2(0, 14))
+	await wait(0.15)
+	check("the leaves need a blink to close", not c.hidden(me))
+	await wait(0.4)
+	check("then he is hidden", c.hidden(me) and c.inside(me) == 5)
+	check("the other side does not see him, his own does", not c.sees(foe, me) and not c.sees(bow, me) and c.sees(mate, me))
+	check("he himself and his mates stay drawn", f.holder.visible and (mate["f"] as Fighter3D).holder.visible)
+	check("the bush thins before his eyes, the others do not", float(c.bushes[5]["thin"]) < 0.9 and float(c.bushes[1]["thin"]) == 1.0)
+	for u: Dictionary in [foe, bow]:
+		u["foe"] = me
+		u["bot"] = true
+		t._foes(u)
+	check("he is no foe to the computer's men", not t._foes(foe).any(func(o): return o["f"] == f) and not t._foes(bow).any(func(o): return o["f"] == f))
+	t._bot(foe, 0.01)
+	t._bot(bow, 0.01)
+	check("who was after him loses him", (foe["foe"] as Dictionary).get("f") != f and (bow["foe"] as Dictionary).get("f") != f)
+	quiet()
+	put(foe, b + Vector2(3.6, 0))
+	check("no blade finds him from outside", t._mark(foe, 4.2).get("f") != f)
+	check("nor an ultimate", t.ult.target(foe).get("f") != f)
+	put(foe, b + Vector2(2.2, 0))
+	check("who comes right up to him finds him", c.sees(foe, me) and t._mark(foe, 4.2).get("f") == f)
+	put(foe, b + Vector2(9, 0))
+	f.hp = f.max_hp
+	f.take(5.0, foe["f"])
+	await wait(0.1)
+	check("a blow he takes shows him", not c.hidden(me) and c.sees(foe, me))
+	await wait(TrojanCover.SEEN_FOR + 0.2)
+	check("and he is gone again", c.hidden(me))
+	while not f.can_act():
+		await wait(0.1)
+	t._strike(me, "strike")
+	await wait(1.1)          # the slowest of his cuts falls after 0.85 s
+	check("a blow he gives shows him too", not c.hidden(me))
+	# the other way round: what the hero sees
+	put(me, b + Vector2(7, 0))
+	put(foe, b)
+	await wait(0.6)
+	check("an enemy in a bush is not drawn", c.hidden(foe) and not (foe["f"] as Fighter3D).holder.visible)
+	t.cam.look_at((foe["f"] as Fighter3D).chest())
+	check("the sight does not catch on him", t.aim_point().distance_to((foe["f"] as Fighter3D).chest()) > 1.0)
+	put(me, b + Vector2(1.0, 0))
+	await wait(0.1)
+	check("two in one bush see each other", c.sees(me, foe) and (foe["f"] as Fighter3D).holder.visible)
+	put(me, b + Vector2(7, 0))
+	await wait(0.5)
+	(foe["f"] as Fighter3D).take(999.0, f)
+	await wait(0.2)
+	check("a fallen man is always seen", (foe["f"] as Fighter3D).holder.visible)
+	await wait(0.5)
+	c.heard.clear()
+	put(mate, b + Vector2(-2.4, 0))
+	await wait(0.1)
+	for i in 30:
+		(mate["f"] as Fighter3D).holder.position.x += 0.16
+		await get_tree().process_frame
+	check("leaves rustle as one goes in, moves and comes out", int(c.heard.get("tbush", 0)) == 2 and int(c.heard.get("tleaves", 0)) >= 2)
+	print("BUSHES %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+func _edges() -> void:
+	t.live = true
+	quiet()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(opt.get("seed", 1))
+	var did := 0
+	var none := 0
+	var wrong := []
+	var deep := 0.0
+	var where := ""
+	var short := 9.0
+	for round in 70:
+		for u in t.units:
+			var f: Fighter3D = u["f"]
+			var m := 1.0 if rng.randf() < 0.5 else -1.0
+			var z := 1.0 if rng.randf() < 0.5 else -1.0
+			var spots := [Vector2(rng.randf_range(83.5, 86.6), rng.randf_range(-18, 18)), Vector2(rng.randf_range(88, 103), rng.randf_range(19.4, 22)),
+				Vector2(rng.randf_range(20, 103), rng.randf_range(52, 56)), Vector2(rng.randf_range(100, 104), rng.randf_range(22, 56)),
+				Vector2(rng.randf_range(82, 86), rng.randf_range(-3.5, 3.5)), Vector2(43 + rng.randf_range(-6, 6), 15 + rng.randf_range(-5, 5)),
+				Vector2(43 + rng.randf_range(-2.5, 2.5), 15 + rng.randf_range(-2.5, 2.5))]
+			if u["team"] == (0 if m < 0 else 1):
+				spots.append(Vector2(rng.randf_range(90, 103), rng.randf_range(-15, 15)))
+				spots.append(Vector2(rng.randf_range(89.5, 92), rng.randf_range(-5, 5)))
+			var p: Vector2 = spots[rng.randi() % spots.size()] * Vector2(m, z)
+			var y := TrojanMap.height(p) if TrojanMap.height(p) >= TrojanMap.TOP else 0.0
+			if y == 0.0 and TrojanMap.height(p) > 0.0:
+				p.y += 9.0 * z
+			p = TrojanMap.step(p, p, y, u["team"])
+			put(u, p)
+			u["y"] = y
+			u["vy"] = 0.0
+			f.holder.position.y = y
+			f.hp = f.max_hp
+			u["roll_cd"] = 0.0
+			t.kinds.pick = TrojanKinds.DODGES.keys()[rng.randi() % TrojanKinds.DODGES.size()]
+			u["from"] = [p, y]
+			if t.moves.roll(u, Vector2.from_angle(rng.randf() * TAU), Vector2.from_angle(rng.randf() * TAU)):
+				did += 1
+				short = minf(short, u["roll_far"])
+			else:
+				none += 1
+		var left := 1.25
+		while left > 0.0:
+			await get_tree().process_frame
+			left -= 0.05
+			for u in t.units:
+				var f: Fighter3D = u["f"]
+				var p := t.flat(u)
+				var c := TrojanMap.in_castle(p)
+				if absf(p.x) > 104.01 or absf(p.y) > 56.01 or (c >= 0 and c != int(u["team"])) or (float(u["from"][1]) > 4.0 and float(u["y"]) < 4.0 and float(u["roll_t"]) >= 0.0):
+					if wrong.size() < 6:
+						wrong.append([f.id, u["roll_kind"], u["from"], p, snappedf(u["y"], 0.1)])
+				if float(u["roll_t"]) < 0.0:
+					continue
+				var sk: Skeleton3D = f.holder.get_meta("skel")
+				var x := f.holder.global_transform * Char3D._chain(sk, f.holder)
+				for n in ["Head", "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Hips"]:
+					var v := x * sk.get_bone_global_pose(Char3D.bone(sk, n)).origin
+					for w: Array in TrojanMap.WALLS:
+						var mid: Vector3 = w[0]
+						for zz in [1.0, -1.0]:
+							var q := (v - Vector3(mid.x * signf(v.x), mid.y, mid.z * zz)).abs()
+							var h: Vector3 = (w[1] as Vector3) * 0.5
+							var in_ := minf(h.x - q.x, h.z - q.z)
+							if q.y < h.y and in_ > deep:
+								deep = in_
+								where = "%s %s %s %s from %s" % [f.id, u["roll_kind"], n, v.snapped(Vector3.ONE * 0.1), u["from"][0]]
+	check("%d dodges by the walls and edges (%d more refused, shortest %.1f m): nobody where he may not be %s" % [did, none, short, wrong], wrong.is_empty() and did > 100 and none > 50)
+	check("no head, hand or foot in a castle wall: %.2f m %s" % [deep, where], deep < 0.25)
+	# the button goes out before the wall and comes back when he turns away
+	var me := t.me
+	put(me, Vector2(-86.0, 13.6))
+	(me["f"] as Fighter3D).holder.rotation.y = -PI * 0.5
+	t.stick = Vector2.ZERO
+	me["roll_cd"] = 0.0
+	await wait(0.2)
+	check("before the wall the button is out", t.moves.room(me, t.dodge_way()) < TrojanMoves.ROLL_LEAST and not t.moves.roll(me, t.dodge_way()))
+	(me["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+	check("turned away it is back", t.moves.room(me, t.dodge_way()) > 4.0)
+	print("edges: %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)

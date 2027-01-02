@@ -1,0 +1,227 @@
+class_name TrojanCover
+extends Node3D
+## The big bushes of the Trojan Horse field (Yahya, Jan 2 2027: "make them bigger, and the character
+## vanishes when he goes in"). Whoever stands in one is gone for the other side: no body, no ring, no
+## name, and the computer's men lose him. His own side still sees him, and the bush he himself stands in
+## turns thin before his eyes. A blow he gives or takes shows him for a moment, and so does a foe who
+## comes right up to him or into the same bush. Leaves fly and rustle as he goes in, moves and comes out.
+## Models: tools/trojan_blender.py (thicket). Places: TrojanLayout.BUSHES.
+
+const IN := 1.5               # he is inside when his middle is this near to the bush's
+const OUT := 1.8              # and out again only beyond this, so the edge does not flicker
+const SEEN_FOR := 2.0         # seconds he stays seen after a blow
+const NOTICE := 2.4           # a foe this near finds him anyway
+const SETTLE := 0.3           # seconds until the leaves close behind him
+const THIN := 0.34            # how many of its leaves are left round the hero
+
+var host: Trojan3D
+var bushes := []              # {at, n, shake, thin, pivot}
+var leaf: ArrayMesh
+var leaf_mat: StandardMaterial3D
+var calm := {}                # mesh -> its material while nothing happens
+var heard := {}               # dev: what rustled
+
+func setup(h: Trojan3D) -> void:
+	host = h
+	host.world.add_child(self)
+	for u in host.units:
+		u["bush"] = -1
+		u["bush_t"] = 0.0
+		u["shown"] = 0.0
+		u["leaf_way"] = 0.0
+		u["bush_at"] = host.flat(u)
+	leaf_mat = StandardMaterial3D.new()
+	leaf_mat.vertex_color_use_as_albedo = true
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	leaf_mat.roughness = 1.0
+	leaf = _leaf()
+	for i in TrojanLayout.BUSHES.size():
+		var p: Vector2 = TrojanLayout.BUSHES[i]
+		var n: Node3D = (load(TrojanMap.DIR + "thicket_%d.glb" % (i / 2 % 2)) as PackedScene).instantiate()
+		n.position = Vector3(p.x, TrojanMap.height(p), p.y)
+		n.rotation.y = i * 2.4
+		n.scale = Vector3(1, 1, 1) * (0.96 + 0.05 * (i / 2 % 4))
+		add_child(n)
+		var parts: Array = n.find_children("*", "MeshInstance3D", true, false)
+		for m: MeshInstance3D in parts:
+			m.material_override = null
+			for k in m.mesh.get_surface_count():
+				m.set_surface_override_material(k, _coat(0))
+		bushes.append({"at": p, "n": n, "parts": parts, "shake": 0.0, "thin": 1.0, "own": null})
+
+static var _code: Shader
+
+## Leaves with the wind in them. `shake`: somebody moves inside. `thin`: how many of its leaves are left
+## to see. Every leaf has its lot (UV.x), the dark heart (2) goes first; round every one the light falls
+## as on one big ball, so the bush reads as a mass and not as a heap of splinters.
+func _coat(which: int) -> ShaderMaterial:
+	if which == 0 and calm.has(0):
+		return calm[0]
+	if _code == null:
+		_code = Shader.new()
+		_code.code = "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform float shake = 0.0;
+uniform float thin = 1.0;
+varying float far;
+varying vec3 out_;
+void vertex() {
+	out_ = normalize(mat3(MODEL_MATRIX) * normalize(VERTEX - vec3(0.0, 0.5, 0.0)) * vec3(1.0, 0.9, 1.0) + vec3(0.0, 0.25, 0.0));
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float up = smoothstep(0.0, 2.4, VERTEX.y);
+	VERTEX.x += up * (sin(TIME * 1.3 + w.x * 0.7 + w.z) * 0.035 + shake * sin(TIME * 23.0 + w.y * 5.0 + w.z * 3.0) * 0.10);
+	VERTEX.z += up * (sin(TIME * 1.1 + w.z * 0.8) * 0.03 + shake * cos(TIME * 19.0 + w.y * 4.0 + w.x * 3.0) * 0.10);
+	far = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
+}
+void fragment() {
+	float near = smoothstep(1.3, 4.2, far);
+	float t = min(thin, near);
+	float left = UV.x > 1.5 ? smoothstep(0.72, 1.0, t) : clamp((t - UV.x) * 9.0 + 1.0, 0.0, 1.0);
+	if (left < 0.995 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) > left) discard;
+	NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(out_, 0.0)).xyz), 0.8));
+	ALBEDO = COLOR.rgb * 1.15;
+	ROUGHNESS = 1.0;
+}"
+	var m := ShaderMaterial.new()
+	m.shader = _code
+	if which == 0:
+		calm[0] = m
+	return m
+
+func _leaf() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [Vector3(-0.13, 0, 0), Vector3(0, 0.025, 0.05), Vector3(0.13, 0, 0), Vector3(-0.13, 0, 0), Vector3(0.13, 0, 0), Vector3(0, 0.025, -0.05)]:
+		st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+# ---------------------------------------------------------------- who sees whom
+
+## The bush he stands in, or -1.
+func inside(u: Dictionary) -> int:
+	return int(u["bush"])
+
+## Gone for whoever does not stand close.
+func hidden(u: Dictionary) -> bool:
+	return int(u["bush"]) >= 0 and float(u["bush_t"]) >= SETTLE and float(u["shown"]) <= 0.0 and host.alive(u) and not host.riding(u)
+
+func sees(u: Dictionary, o: Dictionary) -> bool:
+	if u["team"] == o["team"] or not hidden(o):
+		return true
+	return u["bush"] == o["bush"] or host.flat(u).distance_to(host.flat(o)) < NOTICE
+
+## A blow given or taken.
+func reveal(u: Dictionary) -> void:
+	u["shown"] = SEEN_FOR
+
+func _at(p: Vector2, now: int) -> int:
+	if now >= 0 and p.distance_to(bushes[now]["at"]) < OUT:
+		return now
+	for i in bushes.size():
+		if p.distance_squared_to(bushes[i]["at"]) < IN * IN:
+			return i
+	return -1
+
+# ---------------------------------------------------------------- the frame
+
+func tick(dt: float) -> void:
+	for u in host.units:
+		var f: Fighter3D = u["f"]
+		var p := host.flat(u)
+		u["shown"] = maxf(0.0, float(u["shown"]) - dt)
+		u["bush_t"] = float(u["bush_t"]) + dt
+		var was: int = u["bush"]
+		var now := _at(p, was) if float(u["y"]) < 2.0 and not host.riding(u) else -1
+		var went := p.distance_to(u["bush_at"])
+		u["bush_at"] = p
+		if now != was:
+			u["bush"] = now
+			u["bush_t"] = 0.0
+			u["leaf_way"] = 0.0
+			if went < 4.0:       # not when he was set down somewhere else
+				_rustle(now if now >= 0 else was, f.chest(), true)
+		elif now >= 0 and went > 0.004:
+			bushes[now]["shake"] = maxf(float(bushes[now]["shake"]), minf(0.3, went / dt * 0.09))
+			u["leaf_way"] = float(u["leaf_way"]) + went
+			if float(u["leaf_way"]) > 0.9:
+				u["leaf_way"] = 0.0
+				_rustle(now, f.chest(), false)
+		if float(u["shown"]) > SEEN_FOR - dt * 1.5 and now >= 0:
+			bushes[now]["shake"] = 0.8
+		# the other side's man is not drawn at all: body, arms, ring and what hangs on him
+		var there := sees(host.me, u)
+		if f.holder.visible != there:
+			f.holder.visible = there
+	var mine := inside(host.me) if not host.me.is_empty() and host.film.is_empty() else -1
+	for i in bushes.size():
+		var b: Dictionary = bushes[i]
+		b["shake"] = move_toward(float(b["shake"]), 0.0, dt * 1.3)
+		b["thin"] = move_toward(float(b["thin"]), THIN if i == mine or _between(b["at"]) else 1.0, dt * 3.0)
+		var busy: bool = float(b["shake"]) > 0.0 or float(b["thin"]) < 1.0
+		if busy == (b["own"] != null):
+			if not busy:
+				continue
+		else:
+			b["own"] = _coat(1) if busy else null
+			for m: MeshInstance3D in b["parts"]:
+				for k in m.mesh.get_surface_count():
+					m.set_surface_override_material(k, b["own"] if busy else _coat(0))
+		if busy:
+			(b["own"] as ShaderMaterial).set_shader_parameter("shake", b["shake"])
+			(b["own"] as ShaderMaterial).set_shader_parameter("thin", b["thin"])
+
+## Does this bush stand between the lens and the hero?
+func _between(at: Vector2) -> bool:
+	if host.me.is_empty() or not host.film.is_empty() or host.riding(host.me):
+		return false
+	var c := Vector2(host.cam.global_position.x, host.cam.global_position.z)
+	var p := host.flat(host.me)
+	return Geometry2D.get_closest_point_to_segment(at, c, p).distance_to(at) < 1.7 and at.distance_to(c) < c.distance_to(p) + 0.5
+
+# ---------------------------------------------------------------- leaves
+
+func _rustle(i: int, at: Vector3, big: bool) -> void:
+	heard["tbush" if big else "tleaves"] = int(heard.get("tbush" if big else "tleaves", 0)) + 1
+	if big:
+		bushes[i]["shake"] = 1.0
+	if host.cam.global_position.distance_to(at) > 44.0:
+		return
+	Sfx.at(at, "tbush" if big else "tleaves")
+	var p := CPUParticles3D.new()
+	p.mesh = leaf
+	p.material_override = leaf_mat
+	p.amount = host.rng.randi_range(22, 30) if big else 5
+	p.lifetime = 1.7 if big else 1.2
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.75
+	p.direction = Vector3.UP
+	p.spread = 75.0
+	p.initial_velocity_min = 1.2 if big else 0.6
+	p.initial_velocity_max = 4.2 if big else 1.8
+	p.damping_min = 1.5
+	p.damping_max = 3.0
+	p.gravity = Vector3(0.3, -3.4, 0.1)
+	p.particle_flag_rotate_y = true
+	p.angle_max = 360.0
+	p.angular_velocity_min = -420.0
+	p.angular_velocity_max = 420.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.5
+	p.color_initial_ramp = _greens()
+	add_child(p)
+	p.global_position = at + Vector3(0, 0.35, 0)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+var _ramp: Gradient
+func _greens() -> Gradient:
+	if _ramp == null:
+		_ramp = Gradient.new()
+		_ramp.set_color(0, Color(0.06, 0.13, 0.03))
+		_ramp.set_color(1, Color(0.47, 0.58, 0.14))
+		_ramp.add_point(0.5, Color(0.17, 0.31, 0.06))
+	return _ramp

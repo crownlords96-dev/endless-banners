@@ -147,7 +147,7 @@ func target(u: Dictionary) -> Dictionary:
 	var bd := REACH_BOW if host.shooter(u) else REACH
 	var look := Vector2(sin(host.yaw), cos(host.yaw))
 	for o in host.units:
-		if not can_hurt(u, o):
+		if not can_hurt(u, o) or not host.cover.sees(u, o):
 			continue
 		var v := host.flat(o) - host.flat(u)
 		var l := v.length()
@@ -161,6 +161,7 @@ func target(u: Dictionary) -> Dictionary:
 	return best
 
 func cast(u: Dictionary, o: Dictionary) -> void:
+	host.cover.reveal(u)
 	var f: Fighter3D = u["f"]
 	var victim: Fighter3D = o["f"]
 	var d := row(f)
