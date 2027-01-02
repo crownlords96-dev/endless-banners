@@ -776,7 +776,7 @@ static func events_in(holder: Node3D, slot: String, p0: float, p1: float) -> Arr
 	var a: Dictionary = holder.get_meta("def", {}).get("anims", {}).get(slot, {})
 	if p1 < p0:   # a looping animation went round
 		return events_in(holder, slot, p0, 1.0001) + events_in(holder, slot, -0.0001, p1)
-	if slot in ATTACKS:
+	if slot in ATTACKS or a.has("hit"):
 		# a combo lands more than once: "hits" [0.2, 0.36 ...] instead of one "hit"
 		for hv in a.get("hits", [a.get("hit", 0.5)]):
 			var h := float(hv)

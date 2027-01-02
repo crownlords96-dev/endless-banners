@@ -22,7 +22,8 @@ var ult_art := {}
 var stage: TrojanStage       # the best three, at the end
 
 const ICON := {"attack": "attack", "heavy": "heavy", "skill": "skill", "guard": "guard", "exit": "exit", "again": "again"}
-const OWN_ART := ["attack", "heavy", "skill", "guard", "shoot", "ride", "spear", "ult_ring", "roll", "rescue", "stick_base", "stick_knob", "mic_on", "mic_off",
+## (the stick, the blows, the skill, the guard and the ring of the ultimate stay as in the Arena: Yahya, Jan 2)
+const OWN_ART := ["ride", "spear", "roll", "rescue", "mic_on", "mic_off",
 	"signal", "map_close", "exit", "again", "say", "say_on", "map_frame", "win_title", "lose_title", "win_plate", "win_panel", "win_crown",
 	"ic_sword", "ic_horse", "ic_shield", "ic_wheel", "ic_best"]
 const C_ME := Color("#ffd76a")
@@ -43,8 +44,6 @@ func _ready() -> void:
 		var p := "res://assets/art/b3d/trojan/%s.png" % nm
 		if ResourceLoader.exists(p):
 			art[nm] = load(p)
-			if nm == "attack":
-				art.erase("attack_" + host.hero_id)
 
 func s() -> float:
 	return size.y / 540.0

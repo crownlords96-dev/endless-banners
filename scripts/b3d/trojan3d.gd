@@ -86,6 +86,7 @@ var fader: OcclusionFader    # what stands between the camera and him is seen th
 var sound: TrojanSound       # each sound from its own place
 var bump: TrojanBump         # bodies that run into each other
 var voice: TrojanVoice       # the team's microphone
+var kinds: TrojanKinds       # several kinds of every movement
 var moves: TrojanMoves       # saving a fallen mate, the dodge, hands on the cart, a shield that breaks
 var hurt: TrojanHurt         # wounds, bloodied blades, cracked shields, bars that feel a blow
 var props: TrojanProps       # barrels, crates and jars
@@ -153,6 +154,7 @@ func _ready() -> void:
 	_muster()
 	hurt = TrojanHurt.new(self)
 	moves = TrojanMoves.new(self)
+	kinds = TrojanKinds.new(self)
 	start()
 
 func _muster() -> void:
@@ -280,6 +282,7 @@ func _process(dt: float) -> void:
 	_apart(dt)
 	bump.tick(dt)
 	moves.tick(dt)
+	kinds.tick(dt)
 	ult.tick(dt)
 	for u in units:
 		_settle(u, dt)
@@ -372,6 +375,7 @@ func _return(u: Dictionary) -> void:
 	bump.clear(u)
 	hurt.clear(u)
 	moves.clear(u)
+	kinds.clear(u)
 	Bits3D.rise(world, f.holder.position, TrojanMap.BLUE if u["team"] == 0 else TrojanMap.RED, 14)
 	if u["f"] == me["f"]:
 		yaw = PI * 0.5 if me["team"] == 0 else -PI * 0.5
@@ -390,6 +394,7 @@ func _down(u: Dictionary, by: Dictionary) -> void:
 		by["k"] = int(by["k"]) + 1
 		kills[by["team"]] += 1
 		tell("%s  >  %s" % [by["name"], u["name"]], by["team"])
+	kinds.clear(u)
 	moves.down(u)
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "fall")
 
@@ -535,6 +540,7 @@ func _strike(u: Dictionary, nm: String) -> bool:
 		if f.foe != null:
 			var v := f.foe.holder.position - f.holder.position
 			f.holder.rotation.y = atan2(v.x, v.z)
+	kinds.strike(u, nm)
 	return f.attack(nm)
 
 func _swing(_f: Fighter3D, _mv: String, u: Dictionary) -> void:
@@ -572,6 +578,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 		Sfx.at(at, "block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
 	bump.blow(a, v, dmg, blocked)
 	hurt.blow(a, v, dmg, blocked, zone)
+	kinds.struck(v, a, blocked, zone)
 	if v["f"] == me["f"]:
 		shake = maxf(shake, 0.12)
 	if a.get("f") == me["f"]:
@@ -1051,6 +1058,7 @@ func _keys() -> Vector2:
 
 func _press(what: String) -> void:
 	if what == "exit":
+		TrojanMotion.drop.call_deferred()
 		closed.emit()
 		queue_free()
 		return
@@ -1093,7 +1101,8 @@ func _press(what: String) -> void:
 			ult.press()
 		"roll":
 			var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
-			moves.roll(me, Vector2(d.x, d.z))
+			var see := Vector3.BACK.rotated(Vector3.UP, yaw)
+			moves.roll(me, Vector2(d.x, d.z), Vector2(see.x, see.z))
 		"rescue":
 			if (me["aid"] as Dictionary).is_empty():
 				moves.save(me, moves.fallen(me))
@@ -1204,7 +1213,7 @@ func _bot(u: Dictionary, dt: float) -> void:
 	if float(u["think"]) <= 0.0:
 		u["think"] = rng.randf_range(0.35, 0.6)
 		_plan(u)
-	if moves.bot(u, dt):
+	if moves.bot(u, dt) or kinds.bot(u, dt):
 		return
 	if u.get("mounting", false) and can_mount(u):
 		_mount_tick(u, dt)
