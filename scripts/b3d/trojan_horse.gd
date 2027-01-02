@@ -4,6 +4,7 @@ extends Node3D
 ## the carved horse, the cart and four wheels are pieces of their own. It knows its place on the roads; the driver gives `gas`.
 
 const SEAT := Vector3(0, 4.75, -0.15)
+const FORD := 0.55             # of its speed through the stream, once the bridge is gone
 const FWD := 0.75             # with the full escort 1.05 (see Trojan3D.ESCORT)
 const BACK := 0.5
 const AXLE := 2.6             # half the stretch of road the cart feels
@@ -81,7 +82,7 @@ func drive(team: int, gas: float, dt: float) -> float:
 		going = signf(gas)
 		moving = move_toward(moving, 1.0, dt * 1.2)
 	var back := going < 0
-	var go := (BACK if back else FWD) * push * moving * dt
+	var go := (BACK if back else FWD) * push * moving * dt * (FORD if TrojanMap.in_river(flat()) else 1.0)
 	var e := _ahead(team, back)
 	var on_way: bool = e["b"]          # toward the end of the road that is written last
 	if go >= float(e["left"]) - 0.001:
@@ -99,7 +100,8 @@ func drive(team: int, gas: float, dt: float) -> float:
 	var on := TrojanMap.at(TrojanMap.roads[key], d)
 	# he rounds the corner where two roads meet instead of cutting it square
 	var p := was.lerp(on, 1.0 - exp(-dt / 0.55)) if was.distance_to(on) < 2.5 else on
-	position = Vector3(p.x, move_toward(position.y, 0.2 if TrojanMap.on_bridge(p) else 0.0, dt * 0.35), p.y)
+	var wet := TrojanMap.in_river(p)      # the bridge is broken: through the stream, slowly
+	position = Vector3(p.x, move_toward(position.y, 0.2 if TrojanMap.on_bridge(p) else -0.38 if wet else 0.0, dt * 0.35), p.y)
 	_steer(on_way != back, dt)
 	var v := flat() - was
 	pace = v / maxf(dt, 0.001)

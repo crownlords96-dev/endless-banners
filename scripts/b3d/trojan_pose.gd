@@ -60,6 +60,7 @@ const AHEAD := [
 ]
 
 var mode := ""
+var stoop := 0.0             # how much deeper he bends over the fallen man
 var go := 0.0                # the place in the mode's keys
 var near := 0.0              # how much of the pose is on him now, 0..1
 var want := 0.0
@@ -160,6 +161,9 @@ func _process_modification() -> void:
 			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(sk.get_bone_rest(i).basis.get_rotation_quaternion(), k))
 	if mode in ["kneel", "push"]:
 		_square(sk, "Spine1", "LeftArm", "RightArm")
+	if mode == "kneel" and stoop > 0.0:
+		for n in ["Spine", "Spine1"]:
+			_turn(sk, n, Basis(Vector3.RIGHT, stoop * 0.5 * w))
 	for k: String in hands:
 		_reach(sk, k, hands[k][0], float(hands[k][1]) * w)
 	if int(b["Neck"]) >= 0:

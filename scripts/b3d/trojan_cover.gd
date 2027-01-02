@@ -188,16 +188,19 @@ func _rustle(i: int, at: Vector3, big: bool) -> void:
 	if host.cam.global_position.distance_to(at) > 44.0:
 		return
 	Sfx.at(at, "tbush" if big else "tleaves")
+	leaves(at, host.rng.randi_range(22, 30) if big else 5, 0.75, big)
+
+func leaves(at: Vector3, n: int, wide: float, big := true) -> void:
 	var p := CPUParticles3D.new()
 	p.mesh = leaf
 	p.material_override = leaf_mat
-	p.amount = host.rng.randi_range(22, 30) if big else 5
+	p.amount = n
 	p.lifetime = 1.7 if big else 1.2
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.75
+	p.emission_sphere_radius = wide
 	p.direction = Vector3.UP
 	p.spread = 75.0
 	p.initial_velocity_min = 1.2 if big else 0.6

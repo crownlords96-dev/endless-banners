@@ -77,6 +77,8 @@ var held := {}
 var shake := 0.0
 var cam_to := Vector3.ZERO
 var tint := false
+var ruin: TrojanRuin         # what the great blows break, and the marks of the battle
+var traits: TrojanTraits     # the gift of each kind of fighter
 var cart: TrojanCart         # the ring round the cart, its marks and sounds
 var hold: TrojanHold         # the half-way lines
 var life: TrojanLife
@@ -145,6 +147,9 @@ func _ready() -> void:
 			fader.watch(m)
 	props = TrojanProps.new()
 	props.setup(self)
+	traits = TrojanTraits.new(self)
+	ruin = TrojanRuin.new()
+	ruin.setup(self)
 	bump = TrojanBump.new(self)
 	sound = TrojanSound.new()
 	sound.setup(self)
@@ -185,7 +190,7 @@ func _muster() -> void:
 			f.on_shoot = _shoot.bind(u)
 			f.on_swing = _swing.bind(u)
 			f.on_blow = _blow
-			_ring(f.holder, t, u == me)
+			_ring(u, units.is_empty())
 			units.append(u)
 	me = units[0]
 	yaw = PI * 0.5
@@ -207,26 +212,51 @@ func _rank_gift(u: Dictionary) -> void:
 func _bay(team: int, i: int) -> Vector2:
 	return Vector2(TrojanMap.side_x(team) * (94.0 + (i % 3) * 2.6), ((i / 3) - 1.5) * 3.2 + (i % 3) * 0.9)
 
-func _ring(holder: Node3D, team: int, _mine: bool) -> void:
-	var t := TorusMesh.new()
-	t.inner_radius = 0.72
-	t.outer_radius = 0.82
-	t.rings = 24
-	t.ring_segments = 3
+## The marks under the fighters, from Yahya's Gemini sheet (Jan 2 2027): the shape says what kind of
+## fighter stands there, the colour whose he is: gold you, blue your side, red the enemy. Its point shows
+## the way he faces.
+const ARMOURED := ["robert_bruce", "bali_bey"]
+static var _marks := {}
+
+func kind_of(u: Dictionary) -> int:
+	var f: Fighter3D = u["f"]
+	if shooter(u) or f.id == "chakram":
+		return 2
+	if u["spearman"]:
+		return 1
+	if f.blunt():
+		return 4
+	if f.id in ARMOURED:
+		return 3
+	return 4 if f.axe() else 0
+
+func _ring(u: Dictionary, mine: bool) -> void:
+	var row := 2 if int(u["team"]) == 1 else 0 if mine else 1
+	var k := kind_of(u) * 3 + row
+	if not _marks.has(k):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = load(TrojanMap.DIR + "marks.png")
+		m.albedo_color = [Color(1.55, 1.38, 0.95), Color(1.15, 1.2, 1.3), Color(1.35, 1.1, 1.1)][row]
+		m.uv1_scale = Vector3(1.0 / 5.0, 1.0 / 3.0, 1)
+		m.uv1_offset = Vector3((k / 3) / 5.0, row / 3.0, 0)
+		_marks[k] = m
+	var face := PlaneMesh.new()
+	face.size = Vector2(2.4, 2.4)
 	var mi := MeshInstance3D.new()
-	mi.mesh = t
+	mi.mesh = face
 	mi.position.y = 0.05
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#3d9bff") if team == 0 else Color("#ff4a3a")
-	mi.material_override = m
+	mi.rotation.y = PI          # the point of the picture looks where he looks
+	mi.material_override = _marks[k]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.name = "team_ring"
-	holder.add_child(mi)
+	(u["f"] as Fighter3D).holder.add_child(mi)
 
 func start() -> void:
 	live = true
 	say("BRING THE HORSE HOME", 3.0)
+	tell(TrojanTraits.TELL[kind_of(me)], int(me["team"]))
 	Sfx.play("horn")
 
 func say(t: String, sec := 2.2) -> void:
@@ -296,6 +326,8 @@ func _process(dt: float) -> void:
 		_off_cart(u)
 	ult.settle()
 	props.tick(dt)
+	ruin.tick(dt)
+	traits.tick(dt)
 	sound.tick(dt)
 	cart.tick(dt, int(rider["team"]) if not rider.is_empty() else -1, cam.global_position, Data.sound_on)
 	var steps: Array = []
@@ -602,6 +634,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 		Bits3D.sparks(world, at, -dir, Color("#ffd27a") if blocked else Color("#c5281c"), 8, 4.0)
 		Sfx.at(at, "block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
 	bump.blow(a, v, dmg, blocked)
+	traits.blow(a, v, blocked, zone)
 	hurt.blow(a, v, dmg, blocked, zone)
 	kinds.struck(v, a, blocked, zone)
 	if v["f"] == me["f"]:
@@ -694,6 +727,8 @@ func _fly(dt: float) -> void:
 		if float(s["stuck"]) > 0.0:
 			s["stuck"] = float(s["stuck"]) - dt
 			if float(s["stuck"]) <= 0.0:
+				if not s["disc"] and float(s["dmg"]) == 0.0:
+					ruin.arrow(node)
 				node.queue_free()
 			else:
 				keep.append(s)
@@ -717,7 +752,7 @@ func _fly(dt: float) -> void:
 				continue
 			var dmg: float = s["dmg"]
 			if dmg == 0.0:
-				dmg = float(Fighter3D.ARROW.get(zone, 10.0)) * (Fighter3D.HEAVY_SHOT if s["heavy"] else 1.0)
+				dmg = float(Fighter3D.ARROW.get(zone, 10.0)) * (Fighter3D.HEAVY_SHOT if s["heavy"] else 1.0) * traits.shot(u)
 			f.take(dmg, u["f"], zone)
 			hit = true
 			break
@@ -1075,7 +1110,7 @@ func _hero(dt: float) -> void:
 			return
 	var run := stick.length() > 0.75
 	var wet := 0.62 if TrojanMap.in_river(flat(me)) else 1.0
-	f.walk(d.limit_length(1.0), dt, (RUN if run else WALK) * wet, true, run)
+	f.walk(d.limit_length(1.0), dt, (RUN if run else WALK) * wet * traits.pace(me), true, run)
 	if f.style == "bow" and f.state == "attack":
 		f.holder.rotation.y = lerp_angle(f.holder.rotation.y, yaw, minf(1.0, dt * 14.0))
 
@@ -1439,4 +1474,4 @@ func _go(u: Dictionary, to: Vector2, dt: float) -> void:
 				break
 	var run := l > 3.0
 	var wet := 0.62 if TrojanMap.in_river(p) else 1.0
-	f.walk(Vector3(v.x, 0, v.y), dt, (RUN * 0.92 if run else WALK) * wet, true, run)
+	f.walk(Vector3(v.x, 0, v.y), dt, (RUN * 0.92 if run else WALK) * wet * traits.pace(u), true, run)

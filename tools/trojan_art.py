@@ -106,6 +106,14 @@ laid_out("pave", take(ground, 25, 573, 655, 1103), 512, 512, .6, .3, 50); laid_o
 laid_out("boulder", of(stones, 0, 0), 512, 512, .8, .6, 110); laid_out("wet", of(stones, 1, 0), 512, 512, .8, .6, 110); laid_out("marble", of(stones, 2, 0), 512, 512, .8, .7, 90); laid_out("ruin", of(stones, 1, 1), 512, 512, .6, .5, 40); laid_out("carve", of(stones, 2, 1), 512, 512, .8, .7, 90)
 swatch("stone", 60, .9, size=256, a=of(stones, 0, 1)[20:660, 80:720], mild=(1.5, .86))      # his hewn limestone: the chisel's marks on every painted stone
 
+# his split rock and his pool (spring_parts.jpg, Jan 2 2027, 16:16)
+parts2 = np.asarray(Image.open(SRC + "/spring_parts.jpg").convert("RGB")).astype(np.float32)
+swatch("split", 34, .85, size=512, a=parts2[205:345, 985:1125])
+def pool():
+    """His pool from above, a round of it; the rim of the square is filled with its own colour."""
+    c, r = (967, 1088), 250; im = Image.fromarray(parts2[c[1] - r:c[1] + r, c[0] - r:c[0] + r].astype(np.uint8)).resize((512, 512), Image.LANCZOS); im.save(OUT + "/pool.jpg", quality=90)
+pool()
+
 def sign():
     """His glowing sign lies slanted in the picture; the two rings tell how, and it is set upright again."""
     a = np.asarray(Image.open(SRC + "/energy_glow.jpg").convert("RGB")).astype(np.float32).max(2); k = a.shape[1] / 2000; v = np.array([595., 560, 270, .1, .77])
@@ -117,4 +125,21 @@ def sign():
     o = (a[j, i] * (1 - fx) + a[j, i + 1] * fx) * (1 - fy) + (a[j + 1, i] * (1 - fx) + a[j + 1, i + 1] * fx) * fy
     Image.fromarray(np.clip(o, 0, 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(OUT + "/sign.jpg", quality=90)
 sign()
+
+def marks():
+    """The marks under the fighters, from his sheet (foot_marks_by_kind): a column for each kind of fighter, rows mine, mate, foe; the feet stand in the middle."""
+    a = np.asarray(Image.open(SRC + "/foot_marks.jpg").convert("RGB")).astype(np.float32); N = 256; R = 180
+    at = [(213, 225, 573, 930), (604, 217, 567, 930), (1000, 216, 567, 930), (1395, 228, 580, 932), (1786, 222, 572, 930)]      # foot, spear, shooter, armour, hammer
+    o = np.zeros((3 * N, len(at) * N, 4), np.uint8)
+    for c, (x, *rows) in enumerate(at):
+        for r, yy in enumerate(rows):
+            t = take(a, x - R, yy - R, x + R, yy + R); bg = np.median(t.reshape(-1, 3), 0); al = np.clip((np.abs(t - bg).max(2) - 11) / 20, 0, 1)[..., None]; e = int(t.shape[1] * .02); al[:, :e] = al[:, -e:] = 0; ys = np.linspace(yy - R, yy + R, al.shape[0]); al[(ys < (0, 378, 730)[r]) | (ys > (374, 725, 1100)[r])] = 0      # not the tip of the row next to it
+            sat = t.max(2) - t.min(2); own = t[sat > 60].mean(0); rgb = np.clip((t - bg * (1 - al)) / np.maximum(al, .05), 0, 255) * al + own * (1 - al)
+            im = Image.fromarray(np.concatenate([rgb, al * 255], 2).astype(np.uint8), "RGBA").resize((N, N), Image.LANCZOS); o[r * N:(r + 1) * N, c * N:(c + 1) * N] = np.asarray(im)
+    for c in range(5):       # a dark breath under each, so that gold is seen on pale stone too
+        for r in range(3):
+            q = o[r * N:(r + 1) * N, c * N:(c + 1) * N]; al = q[..., 3:] / 255.; sh = np.asarray(Image.fromarray(q[..., 3]).filter(ImageFilter.GaussianBlur(5))).astype(np.float32)[..., None] / 255
+            sh = np.clip(sh * 1.5, 0, 1) * .62; sh[:4] = sh[-4:] = 0; out = al + sh * (1 - al); q[..., :3] = np.clip(q[..., :3] * al / np.maximum(out, 1e-3) + np.array([26, 16, 10]) * (sh * (1 - al)) / np.maximum(out, 1e-3), 0, 255); q[..., 3:] = out * 255
+    Image.fromarray(o, "RGBA").quantize(256, method=Image.Quantize.FASTOCTREE).save(OUT + "/marks.png", optimize=True)
+marks()
 sky()

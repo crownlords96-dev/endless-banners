@@ -26,6 +26,8 @@ func _ready() -> void:
 		_hurt.call_deferred()
 	elif opt.has("kinds"):
 		_kinds.call_deferred()
+	elif opt.has("ruins"):
+		_ruins()
 	elif opt.has("edges"):
 		_edges.call_deferred()
 	elif opt.has("bushes"):
@@ -1006,10 +1008,11 @@ func _bumps() -> void:
 	check("an arrow meets a barrel", pr.shot(c + Vector3(-2, 0, 0), c + Vector3(2, 0, 0)))
 	pr.burst(c, 7.0)
 	check("an ultimate breaks it", float(left["gone"]) > 0.0)
+	check("and it stays broken", is_inf(float(left["gone"])))
 	left["gone"] = 0.05
 	put(me, Vector2(c.x + 40.0 if c.x < 0.0 else c.x - 40.0, -30))
 	await wait(4.5)
-	check("and it comes back", float(left["gone"]) <= 0.0 and (left["body"] as Node3D).visible)
+	check("a lost one is set back in its place", float(left["gone"]) <= 0.0 and (left["body"] as Node3D).visible)
 	check("the ground is heard: grass, stone, wood, water", TrojanSound.ground(Vector2(0, -30), 0.0) == "tstep_grass" and TrojanSound.ground(Vector2(5, 5), 0.0) == "tstep_stone" \
 		and TrojanSound.ground(TrojanLayout.BRIDGE, 0.2) == "tstep_wood" and TrojanSound.ground(TrojanLayout.RIVER[TrojanLayout.RIVER.size() / 2], 0.0) in ["water_step", "tstep_wood"])
 	# the team's voice: small, like what was said, and never trusted from the net
@@ -1381,8 +1384,12 @@ func _moves() -> void:
 	check("his things lie beside him", me["kit"].size() == 2 and me["kit"].all(func(n): return n.global_position.distance_to(f.holder.global_position) < 2.6 and n.global_position.y < 0.4))
 	check("his sword is out of his hand", not f.holder.get_meta("attach_weapon").visible)
 	await wait(1.8)
-	print("      presses: hands short by %.2f %.2f" % [me["pose"].short("al"), me["pose"].short("ar")])
-	check("both hands are on his chest", me["pose"].hands.size() == 2 and me["pose"].short("al") < 0.12 and me["pose"].short("ar") < 0.12)
+	var gap := 9.0                   # they rise and fall with the presses: the nearest of one whole beat
+	for i in 10:
+		gap = minf(gap, maxf(me["pose"].short("al"), me["pose"].short("ar")) if me["pose"].hands.size() == 2 else 9.0)
+		await wait(TrojanMoves.BEAT / 10.0)
+	print("      presses: hands short by %.2f" % gap)
+	check("both hands are on his chest", gap < 0.12)
 	await wait(2.2)
 	check("he is up where he fell with half his health", t.alive(o) and absf(of.hp / of.max_hp - TrojanMoves.SAVED) < 0.02 and t.flat(o).distance_to(Vector2(-10.6, -22)) < 1.0)
 	await wait(1.6)
@@ -1441,7 +1448,7 @@ func _moves() -> void:
 		f.face_to(g.holder.position, 1.0, 99.0)
 		f.take(8.0, g)
 		n += 1
-	check("his shield breaks after many blows (%d)" % n, me["bare"] and n >= 5 and n <= 10 and not f.holder.get_meta("attach_shield").visible)
+	check("his shield breaks after many blows (%d)" % n, me["bare"] and n >= (3 if t.kind_of(foe) == TrojanTraits.HAMMER else 5) and n <= (5 if t.kind_of(foe) == TrojanTraits.HAMMER else 10) and not f.holder.get_meta("attach_shield").visible)
 	t.held["guard"] = true
 	await wait(0.8)
 	check("without it he cannot guard", not f.guard)
@@ -1960,6 +1967,75 @@ func _demo_kinds() -> void:
 						(r["lit"] as Node3D).visible = true
 				t.film = v
 				await wait(0.5)
+		"spring":     # where the stream breaks out of the rock, and the marks under both sides' feet
+			for i in men.size():
+				put(men[i], Vector2(-9.5 + i * 2.4, 2.0))
+				men[i]["yaw"] = 0.0
+			men[0]["bot"] = false
+			var foes := t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)
+			for i in foes.size():
+				put(foes[i], Vector2(-9.5 + i * 2.4, 6.0))
+			for v: Array in [[Vector3(15.8, 5.6, 16.6), Vector3(9.9, 0.5, 10.9)], [Vector3(18.5, 3.4, 13.5), Vector3(9.5, 0.6, 10.6)], [Vector3(14.0, 2.2, 17.5), Vector3(9.5, 0.8, 10.4)], [Vector3(3.0, 3.6, 13.0), Vector3(10.0, 0.4, 10.6)], [Vector3(9.5, 11.0, 19.5), Vector3(11.0, 0.0, 12.0)], [Vector3(-5.5, 5.0, 11.0), Vector3(-5.5, 0.3, 4.0)], [Vector3(-5.0, 9.5, 6.0), Vector3(-5.0, 0.0, 3.8)]]:
+				t.film = v
+				await wait(0.7)
+		"ruin", "ruin2":       # the field breaks under great blows: each kind of thing once, and what stays
+			t.hud.visible = false
+			for i in men.size():
+				put(men[i], Vector2(-84, -9 + i * 4))
+			me["bot"] = false
+			var near := func(kind: String, p: Vector2) -> Vector2:
+				var best := Vector2.INF
+				for q: Array in TrojanLayout.THINGS:
+					if q[0] == kind and (q[1] as Vector2).distance_to(p) < best.distance_to(p):
+						best = q[1]
+				return best
+			for v: Array in [["bridge", Vector2(30, 31), Vector3(9.5, 4.2, 6.5), Vector2(0, 0)], ["column", Vector2(32, -3), Vector3(5.5, 3.0, 7.5), Vector2(-1.5, 1)], ["wall", Vector2(50, -27), Vector3(3.4, 2.6, 5.6), Vector2(0.5, -1.6)], ["olive", Vector2(54, 26), Vector3(7.0, 3.6, 9.0), Vector2(-1.5, 0.5)], ["cypress", Vector2(56, -25), Vector3(8.0, 4.0, 11.0), Vector2(-1.2, 0.8)], ["rock", Vector2(32, 22), Vector3(4.0, 3.0, 6.5), Vector2(1, -1.5)], ["gateway", Vector2(44, -41), Vector3(6.0, 4.0, 12.0), Vector2(0, -1.8)], ["", Vector2(-5, 7), Vector3(4.5, 3.6, 6.0), Vector2.ZERO]].slice(6 if opt["part"] == "ruin2" else 0):
+				if opt.has("only") and opt["only"] != v[0]:
+					continue
+				var c: Vector2 = near.call(v[0], v[1]) if v[0] != "" else v[1]
+				var mid := Vector3(c.x, 0.9, c.y)
+				t.film = [mid + v[2], mid]
+				await wait(0.7)
+				t.ruin.burst(Vector3(c.x + v[3].x, 0, c.y + v[3].y), 3.0)
+				await wait(4.0 if opt.has("only") else 2.3)
+			if opt["part"] == "ruin2":
+				for i in 40:             # shots that hit nobody
+					var n: Node3D = (load("res://assets/3d/chars/arrow.glb") as PackedScene).instantiate()
+					t.world.add_child(n)
+					var q := Vector2(-5, 7) + Vector2.from_angle(i * 2.4) * (1.0 + i * 0.14)
+					n.global_position = Vector3(q.x, 0.0, q.y)
+					n.look_at(n.global_position + Vector3(0.7 + i % 3 * 0.1, -1.0, 0.2 * (i % 5) - 0.4))
+					t.ruin.arrow(n)
+					n.queue_free()
+				await wait(0.7)
+				t.film = [Vector3(-3.2, 2.2, 10.4), Vector3(-5, 0.1, 7.0)]
+				await wait(0.7)
+				t.ruin.burst(Vector3(30.6, 0, 31.8), 3.0)        # the cart goes through the water
+				t.horse.key = "S>J1"
+				var line: PackedVector2Array = TrojanMap.roads["S>J1"]
+				var best := 0.0
+				for i in int(TrojanMap.length(line)):
+					if TrojanMap.at(line, i).distance_to(TrojanLayout.BRIDGE) < TrojanMap.at(line, best).distance_to(TrojanLayout.BRIDGE):
+						best = i
+				t.horse.d = best
+				t.horse._place()
+				t.horse.position.y = -0.38
+				t.film = [Vector3(38.5, 4.6, 41.0), Vector3(30.6, 1.0, 31.8)]
+				await wait(1.5)
+		"walk_spring":      # round the spring, then over the marks
+			t.hud.visible = false
+			for i in men.size():
+				put(men[i], Vector2(-10.0 + i * 2.6, -4.6 if i > 2 else -3.0))
+			men[0]["bot"] = false
+			var foes := t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)
+			for i in foes.size():
+				put(foes[i], Vector2(-10.5 + i * 2.6, 4.4))
+			for leg: Array in [[Vector3(20, 4.6, 17), Vector3(10, 0.8, 10.6), Vector3(12.5, 2.0, 18.0), Vector3(9.4, 1.0, 10.4), 4.0], [Vector3(3.5, 2.6, 15.5), Vector3(10, 1.0, 10.4), Vector3(5.0, 3.6, 17.5), Vector3(11, 0.6, 11.0), 3.0], [Vector3(-10, 4.4, 9.6), Vector3(-9.5, 0.2, 4.0), Vector3(-1, 4.4, 9.6), Vector3(-1.5, 0.2, 4.0), 3.5], [Vector3(-10, 4.2, 1.2), Vector3(-9.5, 0.2, -3.6), Vector3(-3, 4.2, 1.2), Vector3(-3.5, 0.2, -3.6), 2.5]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
 		"walk_stones":      # a slow walk: the plaza, a circle that wakes, the stream's bank, the ruins
 			for i in men.size():
 				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))
@@ -2253,4 +2329,106 @@ func _edges() -> void:
 	(me["f"] as Fighter3D).holder.rotation.y = PI * 0.5
 	check("turned away it is back", t.moves.room(me, t.dodge_way()) > 4.0)
 	print("edges: %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+## What breaks stays broken, and what each kind of fighter can do.
+func _ruins() -> void:
+	t.live = true
+	quiet()
+	check("both bridges stand at the start", TrojanMap.fallen == [false, false])
+	check("every thing on the field is whole", t.ruin.gone.count(0) == TrojanLayout.THINGS.size())
+	# how long one thing takes to come apart, kind by kind
+	for kind: String in ["rock", "column", "wall", "gateway", "olive", "cypress"]:
+		for i in TrojanLayout.THINGS.size():
+			if TrojanLayout.THINGS[i][0] == kind and t.ruin.gone[i] == 0:
+				var c: Vector2 = TrojanLayout.THINGS[i][1]
+				t.film = [Vector3(c.x + 6, 4, c.y + 6), Vector3(c.x, 1, c.y)]
+				await wait(0.4)
+				t.ruin.falls.said["slow"] = 0.0
+				var was_ := Time.get_ticks_usec()
+				t.ruin.fell(i, Vector3(c.x + 1, 0, c.y))
+				var took := (Time.get_ticks_usec() - was_) / 1000.0
+				await wait(1.5)
+				print("   %s: %.1f ms at the blow, %.1f ms the longest cut after it" % [kind, took, t.ruin.falls.said["slow"]])
+				break
+	await wait(6.0)
+	check("the pieces came to rest and are one mesh again", t.ruin.falls.heaps.is_empty() and t.ruin.falls.leans.is_empty() and t.ruin.falls.wrecks.size() >= 6)
+	# feet push small stones
+	var me := t.me
+	var run := Vector2(-60, -6)
+	for k in 14:
+		t.ruin.rubble("brown", Vector3(run.x + k * 0.3, 0.3, run.y), Vector3.ZERO)
+	await wait(2.5)
+	t.ruin.said["kicked"] = 0
+	for k in 20:
+		put(me, run + Vector2(-0.6 + k * 0.3, 0))
+		await wait(0.05)
+	check("a runner pushes small stones on (%d)" % t.ruin.said["kicked"], t.ruin.said["kicked"] > 0)
+	await wait(2.5)
+	check("what flew has come to rest (%d still move)" % t.ruin.fly.size(), t.ruin.fly.size() == 0)
+	# and the cart grinds what lies before it
+	var w: Dictionary = t.ruin.falls.wrecks[0]
+	var far := t.horse.global_position + t.horse.global_transform.basis.z * 1.0
+	w["pts"] = PackedVector3Array([far])
+	await wait(0.5)
+	check("the cart grinds what lies in its way", t.ruin.falls.said["crushed"] == 1 and not t.ruin.falls.wrecks.has(w))
+	t.ruin.rubble("plank", Vector3(28, 0.5, 30), Vector3.ZERO)
+	var mid := TrojanLayout.BRIDGE
+	var east := Vector2(mid.x, mid.y)
+	check("dry on the bridge", not TrojanMap.in_river(east) and not TrojanMap.in_river(Vector2(-east.x, east.y)))
+	var stood := TrojanMap.blocks.size()
+	t.ruin.burst(Vector3(east.x, 0, east.y), 3.0)
+	await wait(2.5)
+	check("a skill blow breaks the eastern bridge only", TrojanMap.fallen == [false, true])
+	check("there he wades now, and not on the other", TrojanMap.in_river(east) and not TrojanMap.in_river(Vector2(-east.x, east.y)))
+	# all the rest, one of each after the other
+	for i in TrojanLayout.THINGS.size():
+		var c: Vector2 = TrojanLayout.THINGS[i][1]
+		if String(TrojanLayout.THINGS[i][0]) != "bridge":
+			t.ruin.burst(Vector3(c.x, 0, c.y), 1.5)
+			if i % 6 == 0:
+				await wait(0.05)
+	await wait(3.0)
+	var left := []
+	for i in TrojanLayout.THINGS.size():
+		if t.ruin.gone[i] == 0:
+			left.append([i, TrojanLayout.THINGS[i][0]])
+	check("everything else breaks too, left: %s" % [left], left.size() == 1 and left[0][1] == "bridge")
+	check("nothing that fell stands in the way (%d of %d stops left)" % [TrojanMap.blocks.size(), stood], TrojanMap.blocks.size() < stood)
+	await wait(20.0)
+	check("it does not come back", t.ruin.gone.count(0) == 1 and TrojanMap.fallen == [false, true])
+	# the kinds
+	var spear := find(0, func(u: Dictionary) -> bool: return t.kind_of(u) == TrojanTraits.SPEAR)
+	var other := find(0, func(u: Dictionary) -> bool: return t.kind_of(u) == TrojanTraits.FOOT)
+	var foe: Dictionary = t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)[0]
+	check("a spearman and a man on foot are here", not spear.is_empty() and not other.is_empty())
+	put(foe, Vector2(20, -20))
+	foe["speed"] = 6.0
+	t.traits.blow(other, foe, false, "")
+	check("a sword does not stop a runner", t.traits.pace(foe) == 1.0)
+	foe["speed"] = 2.0
+	t.traits.blow(spear, foe, false, "")
+	check("a spear does not stop a walking man", t.traits.pace(foe) == 1.0)
+	foe["speed"] = 6.0
+	t.traits.blow(spear, foe, true, "")
+	check("nor one behind his shield", t.traits.pace(foe) == 1.0)
+	t.traits.blow(spear, foe, false, "")
+	check("a spear stops a runner", t.traits.pace(foe) < 0.6)
+	await wait(TrojanTraits.HALT + 0.3)
+	check("and lets him go again", t.traits.pace(foe) == 1.0)
+	check("a man on foot dodges again sooner", t.traits.roll_wait(other) < t.traits.roll_wait(spear))
+	check("a man on foot has no armour to hold", not t.traits.holds(other))
+	var was: String = other["f"].id
+	other["f"].id = Trojan3D.ARMOURED[0]      # the same man as an armoured knight
+	other["firm"] = -1.0
+	check("armour holds the first blow, not the second", t.traits.holds(other) and not t.traits.holds(other))
+	await wait(TrojanTraits.FIRM + 0.5)
+	check("after its rest it holds again", t.traits.holds(other))
+	other["f"].id = was
+	# a new match has the whole map again
+	var again := Node3D.new()
+	add_child(again)
+	TrojanMap.build(again)
+	check("in the next match the bridges stand and every stop is back", TrojanMap.fallen == [false, false] and TrojanMap.blocks.size() >= TrojanLayout.BLOCKS.size())
+	print("ruins: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)

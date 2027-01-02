@@ -47,13 +47,13 @@ def RZ(a):
 class Shape:
     """Faces with a colour per corner. mat: "paint", "wood", "leaf"."""
     def __init__(s):
-        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []; s.nm = {}; s.open = set()      # nm: leaves that take the light of the whole head; open: leaves that stay light among leaves
+        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []; s.who = []; s.now = 255; s.nm = {}; s.open = set()      # nm: leaves that take the light of the whole head; open: leaves that stay light among leaves
         s.M = np.eye(4)
     def pts(s, p, M=None):
         p = np.asarray(p, float); A = s.M if M is None else s.M @ M
         i = len(s.v); s.v.extend((p @ A[:3, :3].T + A[:3, 3]).tolist()); return i
     def face(s, idx, col, mat="paint", sm=False, uv=None):
-        s.f.append(tuple(idx)); s.mat.append(mat); s.sm.append(sm)
+        s.f.append(tuple(idx)); s.who.append(s.now); s.mat.append(mat); s.sm.append(sm)
         col = np.asarray(col, float)
         s.c.append([col] * len(idx) if col.ndim == 1 else list(col))
         s.uv.append(uv or [(0, 0)] * len(idx))
@@ -407,6 +407,74 @@ def rune(s, x, z):
     s.M = T(x, 0, z); s.drum(3.42, 3.34, .05, n=40, col=PALE * .8, mat="carve", lip=.015); s.drum(3.2, 3.12, .1, n=40, col=PALE, mat="carve", lip=.03)
     s.M = np.eye(4)
 
+SPRING = (9.9, 10.7)       # where each stream breaks out of the ground, and the way it runs
+def cliff(s, M, size, planes, fate, moss=.45, ball=3):
+    """One great piece of his split rock: a ball cut by flat planes, every edge chiselled light, moss at its foot."""
+    g = np.random.default_rng(fate); v, f = ICO3 if ball == 3 else ICO[2]; p = v.copy() * np.array(size); hit = np.zeros(len(p))
+    for n, d in planes:
+        n = np.array(n, float); n /= np.linalg.norm(n); k = p @ n - d; p = p - np.where(k > 0, k, 0)[:, None] * n
+    for n, d in planes:          # a corner that lies on two planes is an edge
+        n = np.array(n, float); n /= np.linalg.norm(n); hit += np.abs(p @ n - d) < .05
+    i0 = s.pts(p, M); W = np.array(s.v[i0:]); tone = g.uniform(.97, 1.03); side = 1 if np.linalg.det(M[:3, :3]) > 0 else -1
+    for a in f:
+        q = W[list(a)]; n = np.cross(q[1] - q[0], q[2] - q[0]); L = np.linalg.norm(n)
+        if L < 1e-7: continue
+        n *= side / L; c = np.ones(3) * (.86 + .12 * smooth(-.35, .6, n[1])) * tone; cs = []
+        for k in a:
+            y = W[k][1]; gr = smooth(moss + .22, moss - .22, y + .5 * (noise3(W[k] * 2.2 + 7) - .5)) * (.35 + .65 * (noise3(W[k] * 4 + 3) > .42))
+            e = c * (1 + .34 * (hit[k] >= 2)); cs.append(np.clip(mixc(e, e * MOSS, gr), 0, 1))
+        s.open.add(len(s.f)); s.face([i0 + k for k in a][::side], np.array(cs[::side]), "split")
+ICO3 = ico(3); MOSS = np.array([.47, .60, .30])
+
+def spring(s, m):
+    """Yahya's spring (gemini/spring_design.jpg, Jan 2 2027): a boulder split by the water, its two halves leaning
+    apart; a round pool in a ring of slabs thrown up on edge, more slabs lying round it, moss, reeds, and a gap where the water falls into the stream."""
+    e = np.array([m * .77, .64]); w = np.array([-e[1], e[0]]) * m; at = lambda a, b: np.array([m * SPRING[0], SPRING[1]]) + e * a + w * b; g = np.random.default_rng(31); turn = math.atan2(-e[1], e[0])
+    face = lambda a, b: np.array([[e[0], 0, w[0] * b, at(a, 0)[0]], [0, 1, 0, 0], [e[1], 0, w[1] * b, at(a, 0)[1]], [0, 0, 0, 1.]])       # x downstream, z away from the gap
+    for b in (-1, 1):
+        lean = RX(.20); TALL = 1.22
+        def piece(c, size, planes, fate, moss=.45):
+            M = face(0, b) @ T(*c) @ lean
+            M = M @ np.diag((1, TALL, 1, 1.)); cliff(s, M, size, planes, fate, moss)
+        piece((-.35, .75, 1.52), (1.25, 1.85, 1.2), [((.05, .03, -1), .86), ((.35, .8, -.1), 1.36), ((1, .25, .1), .98), ((.75, .45, .75), 1.02), ((-.2, .55, 1), 1.0), ((.3, -.15, 1), 1.02), ((-1, .3, .3), 1.06), ((.9, -.5, -.3), 1.0), ((.6, .75, .6), 1.24)], 5 + b)
+        piece((-1.35, .78, 1.38), (1.0, 2.0, 1.05), [((.0, .06, -1), .68), ((-.35, .85, .1), 1.52), ((.25, .7, .75), 1.3), ((-1, .2, .1), .82), ((-.6, .3, .8), .92), ((.1, .1, 1), .9), ((1, .1, .2), .70), ((-.8, .2, -.7), .84)], 15 + b)
+        piece((.52, .28, 1.78), (.62, .75, .7), [((.1, .0, -1), .5), ((.5, .9, 0), .62), ((1, .2, .2), .5), ((.2, .3, 1), .55), ((-.3, 1, .4), .64)], 25 + b, .5)
+    R = 2.62; n = 15
+    for k in range(n):       # the ring: slabs on edge, their inner side in the air
+        q = .50 + (TAU - 1.0) * (k + .5) / n + g.uniform(-.03, .03); wet = smooth(1.25, .6, min(q, TAU - q)); o = e * math.cos(q) + w * math.sin(q); L = g.uniform(.98, 1.12); D = g.uniform(.78, .95); t = g.uniform(.30, .52) + .12 * (math.cos(q) < -.2)
+        p = at(math.cos(q) * (R + D * .42), math.sin(q) * (R + D * .42)); M = T(p[0], .10 + math.sin(t) * D * .30 - .03 * wet, p[1]) @ RY(math.atan2(-o[1], o[0])) @ RZ(-t)
+        col = np.ones(3) * g.uniform(.80, .95); col = mixc(col, col * MOSS, wet * .75)
+        if k % 3 == 1:       # broken across
+            h = g.uniform(-.12, .12)
+            s.box((D, .26, L * (.5 + h) - .03), M @ T(0, 0, -L * (.25 - h / 2)) @ RY(.05), col, .06, "split"); s.box((D, .26, L * (.5 - h) - .03), M @ T(0, -.03, L * (.25 + h / 2)) @ RY(-.06) @ RZ(-.08), col * .97, .06, "split")
+        else: s.box((D, .27, L), M @ RY(g.uniform(-.06, .06)), col, .065, "split")
+        if g.random() < .55:          # moss hangs over its inner edge
+            s.box((D * .34, .05, L * .8), M @ T(-D * .36, .135, 0) @ RY(.1), rgb("6f8a30") * g.uniform(.85, 1.1), .02, "split")
+    for Ro, n, z in ((3.72, 17, .78), (4.58, 19, .7)):       # and those that lie flat round it, fewer the further out
+        for k in range(n):
+            q = k * TAU / n + g.uniform(-.06, .06)
+            if min(q, TAU - q) < .62 or g.random() < (.12 if Ro < 4 else .38): continue
+            r = Ro + g.uniform(-.1, .16); p = at(math.cos(q) * r, math.sin(q) * r); o = e * math.cos(q) + w * math.sin(q); L = z * g.uniform(.85, 1.3); D = z * g.uniform(.8, 1.05)
+            M = T(p[0], .03, p[1]) @ RY(math.atan2(-o[1], o[0]) + g.uniform(-.16, .16)) @ RZ(g.uniform(-.07, .05)) @ RX(g.uniform(-.05, .05)); col = np.ones(3) * g.uniform(.80, .96)
+            if k % 4 == 2: s.box((D * .55, .15, L), M @ T(-D * .24, 0, 0), col, .035, "split"); s.box((D * .42, .15, L * .9), M @ T(D * .29, -.02, .03) @ RY(.12), col, .035, "split")
+            else: s.box((D, .16, L), M, col, .04, "split")
+    for k in range(26):       # what it scattered
+        q = g.uniform(.7, TAU - .7); r = g.uniform(3.3, 5.5); p = at(math.cos(q) * r, math.sin(q) * r); z = g.uniform(.09, .24); s.box((z * 1.4, z * .8, z), T(p[0], z * .25, p[1]) @ RY(g.random() * 6) @ RZ(g.uniform(-.4, .4)), np.ones(3) * g.uniform(.7, .92), z * .2, "split")
+    def mossy(a, b, r, y, c=.5):
+        p = at(a, b); M = T(p[0], y, p[1]) @ RY(g.random() * 6)
+        cliff(s, M, (r, r * .72, r * .86), [(g.normal(size=3) * (1, .7, 1) + (0, .35, 0), r * g.uniform(.62, .8)) for _ in range(8)], int(g.integers(999)), c, 2)
+    for a, b, r in ((.96, -1.34, .33), (1.82, .0, .30), (.72, 1.95, .27), (-.36, 1.85, .28)): mossy(a, b, r, .08, .30)          # in the pool, as in his picture
+    for a, b, r in ((2.55, -1.25, .55), (2.62, 1.25, .58), (3.35, -1.75, .42), (3.5, 1.8, .46), (4.4, -2.5, .36), (4.9, 2.55, .42), (4.15, .55, .24)):       # where it falls into the stream
+        mossy(a, b, r, -.12, .22); p = at(a, b); STONES.append((p[0], p[1], r * .8))
+    for a, b in ((.35, -2.05), (.15, 2.1)):       # reeds
+        for k in range(11):
+            q = g.random() * TAU; r = g.uniform(.02, .2); p = at(a + math.cos(q) * r, b + math.sin(q) * r); h = g.uniform(.5, .95); d = np.array([math.cos(q), math.sin(q)]) * g.uniform(.12, .42)
+            pts = [(p[0] + d[0] * u * u, .05 + h * (u - .22 * u * u), p[1] + d[1] * u * u) for u in (0, .35, .7, 1)]; s.tube([[c, r0, r0 * .35] for c, r0 in zip(pts, (.025, .03, .02, .004))], 4, rgb("5f8a3a") * g.uniform(.8, 1.15), "paint", caps=False, tip=rgb("a9b85a"))
+        for k in range(3):
+            p = at(a + g.uniform(-.14, .14), b + g.uniform(-.14, .14)); h = g.uniform(.85, 1.15); d = g.uniform(-.08, .08, 2); top = (p[0] + d[0], h, p[1] + d[1]); s.tube([[(p[0], .05, p[1]), .014, .014], [top, .011, .011]], 4, rgb("7f9a48"), "paint", caps=False)
+            s.tube([[(top[0], h - .03, top[2]), .02, .02], [(top[0], h, top[2]), .042, .042], [(top[0], h + .2, top[2]), .042, .042], [(top[0], h + .23, top[2]), .012, .012], [(top[0], h + .33, top[2]), .006, .006]], 6, rgb("8a4f2a"), "paint")
+    p = at(0, 0); BLOCKS.append((p[0], p[1], 3.15)); p = at(2.5, -1.2); BLOCKS.append((p[0], p[1], .5)); p = at(2.5, 1.2); BLOCKS.append((p[0], p[1], .5))
+
 def ship(s, x, z, yaw, k=1.0):
     s.M = T(x, -.3, z) @ RY(yaw) @ np.diag([k, k, k, 1.]); N, M_ = 15, 5
     hull = lambda u, v: (lambda t, w: (t * 7.2, .1 + 2.0 * w + 2.0 * abs(t) ** 3.2 * (.35 + .65 * w), 0))(u * 2 - 1, abs(v * 2 - 1))
@@ -755,18 +823,25 @@ THICKETS = ((13, -8), (15, 14), (30, -12), (35, 14), (48, -7), (59, 6), (61, -18
 BUSHES = []
 STONES = []          # those that stand in the water: the foam goes round them (scripts/b3d/trojan_water.gd)
 
+THINGS = []          # what an ultimate breaks (scripts/b3d/trojan_ruin.gd): kind, x, z, yaw, size, height, its BLOCKS. Its number is the alpha of its corners.
+def thing(s, kind, x, z, yaw=0., size=1., tall=1., at=None):
+    """From here to s.now = 255 every face belongs to this one."""
+    at = at or [(x, z)]; s.now = len(THINGS); assert s.now < 255
+    THINGS.append((kind, x, z, yaw, size, tall, [i for i, b in enumerate(BLOCKS) if any(math.hypot(b[0] - p[0], b[1] - p[1]) < .05 for p in at)]))
+
 def field(s):
     P = places(); del BLOCKS[-4 - len(BUSHES):]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
         for z in (-15, 15): tower(s, m * 43, z, -m)
-        bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62)
+        thing(s, "bridge", m * BRIDGE[0], BRIDGE[1], m * .62, 11., 1.); bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62); s.now = 255
         for z in (-21, 26): rune(s, m * (19 if z < 0 else 13), z)
         for z in (-11, 11): rack(s, m * 82, z)
         for x, z in EXTRA["rack"]: rack(s, m * x, z)
         for x, z in EXTRA["rune"]: rune(s, m * x, z)
-        for x, z, q in P["olive"]: olive(s, m * x, z, q * 1.22, 11 + k); k += 1
-        for x, z, h in P["cypress"]: cypress(s, m * x, z, h, 40 + k); k += 1
+        for x, z, q in P["olive"]: thing(s, "olive", m * x, z, 0, q * 1.22, 4.5 * q); olive(s, m * x, z, q * 1.22, 11 + k); k += 1
+        for x, z, h in P["cypress"]: thing(s, "cypress", m * x, z, 0, 1., h); cypress(s, m * x, z, h, 40 + k); k += 1
+        s.now = 255
         # behind the edge of the field: groves that close the view
         for _ in range(16):
             x = m * rng.uniform(8, 118); z = rng.uniform(64, 84); 
@@ -775,10 +850,13 @@ def field(s):
         for _ in range(7):
             x = m * rng.uniform(128, 150); z = rng.uniform(-36, 52); s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.4, 300 + k, False); k += 1
         s.M = np.eye(4)
-        for x, z, yaw, L, top in P["wall"]: wall(s, m * x, z, m * yaw, L, top, k); k += 1
-        for x, z, yaw in P["gateway"]: gateway(s, m * x, z, m * yaw)
-        for x, z, h in P["column"]: column(s, m * x, z, h)
-        for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0), mat="boulder")
+        for x, z, yaw, L, top in P["wall"]:
+            n = max(1, int(round(L / 1.1))); u = [(i - (n - 1) / 2) * 1.1 for i in range(n)]
+            thing(s, "wall", m * x, z, m * yaw, L, top, [(m * (x + q * math.cos(yaw)), z - q * math.sin(yaw)) for q in u]); wall(s, m * x, z, m * yaw, L, top, k); k += 1
+        for x, z, yaw in P["gateway"]: thing(s, "gateway", m * x, z, m * yaw, 4.4, 6.8, [(m * (x + math.cos(yaw) * q), z - math.sin(yaw) * q) for q in (-2.2, 2.2)]); gateway(s, m * x, z, m * yaw)
+        for x, z, h in P["column"]: thing(s, "column", m * x, z, 0, .56, h); column(s, m * x, z, h)
+        for x, z, q in P["rock"]: thing(s, "rock", m * x, z, 0, q, q); rock(s, m * x, z, q, rng.uniform(.75, 1.0), mat="boulder")
+        s.now = 255
         for _ in range(26):       # stones anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
             if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or any(math.hypot(abs(x) - a, z - b) < 2.6 for a, b in BUSHES) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
@@ -789,6 +867,7 @@ def field(s):
             d = L[i + 1] - L[i]; d = np.array([-d[1], d[0]]) / np.linalg.norm(d)
             for q in (-1, 1):
                 p = L[i] + d * q * rng.uniform(1.9, 2.7) + rng.uniform(-.5, .5, 2); kr = rng.uniform(.28, .6); rock(s, p[0], p[1], kr, .7, y=-.25, cuts=6, mat="wet"); STONES.append((p[0], p[1], kr))
+        spring(s, m)
         ship(s, m * 42, -112, m * .5); ship(s, m * 78, -146, -m * .7, 1.2); ship(s, m * 88, -92, m * 1.2, .8)
     for x, z in ((9.5, 17.5), (-9.5, -17.5)): rack(s, x, z)
     headlands(s)
@@ -938,7 +1017,7 @@ def shade(s, reach=5.0, rays=20, floor=True, skin=.22, deep=.78):
         return out
     s.c = [c for part in split(work, parts) for c in part]; print("shade", n, "faces"); return tree
 
-KINDS = ["paint", "boulder", "wet", "marble", "ruin", "carve"]       # the same order as TrojanMap.KINDS
+KINDS = ["paint", "boulder", "wet", "marble", "ruin", "carve", "split"]       # the same order as TrojanMap.KINDS
 
 def to_object(s, name, pick=None):
     idx = range(len(s.f)) if pick is None else pick
@@ -960,7 +1039,7 @@ def to_object(s, name, pick=None):
     for n in names: me.materials.append(bpy.data.materials.get(n) or material(n))
     me.polygons.foreach_set("material_index", [names.index(s.mat[i]) for i in idx]); me.polygons.foreach_set("use_smooth", [s.sm[i] for i in idx])
     col = np.array([c for i in idx for c in s.c[i]]).clip(0, 1); lin = np.where(col <= .04045, col / 12.92, ((col + .055) / 1.055) ** 2.4)
-    at = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate([lin, np.ones((len(lin), 1))], 1).ravel())
+    at = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate([lin, np.array([s.who[i] / 255 for i in idx for _ in s.c[i]])[:, None]], 1).ravel())
     uv = me.uv_layers.new(name="UVMap"); uv.data.foreach_set("uv", np.array([(u, 1 - v) for i in idx for u, v in s.uv[i]], float).ravel())
     me.update()
     if any(i in s.nm for i in idx):
@@ -1023,6 +1102,9 @@ if __name__ == "__main__":
         f.write("}\nconst BRIDGE := Vector2(%.2f, %.2f)\n" % BRIDGE)
         both = lambda l: ", ".join("Vector2(%.2f, %.2f)" % (m * x, z) for x, z in l for m in (-1, 1))
         f.write("\n## The circles and the spear racks; the last four of each stand on the long roads.\nconst RUNES := [%s]\n" % both([(19, -21), (13, 26)] + EXTRA["rune"]))
+        f.write("\n## What an ultimate breaks: kind, place, yaw, size, height, its places in BLOCKS. Its number here is the alpha of its corners (255: nothing).\nconst THINGS := [\n")
+        for k, x, z, yaw, q, t, b in THINGS: f.write("\t[\"%s\", Vector2(%.2f, %.2f), %.2f, %.2f, %.2f, %s],\n" % (k, x, z, yaw, q, t, b))
+        f.write("]\n")
         f.write("const RACKS := [%s, %s]\n" % (both([(82, -11), (82, 11)]), "Vector2(9.5, 17.5), Vector2(-9.5, -17.5), " + both(EXTRA["rack"])))
         f.write("\n## The middles of the bushes men hide in, 1.9 m round.\nconst BUSHES := [%s]\n" % both(BUSHES))
         f.write("\n## Tops of the flag poles: x, y, z, team.\nconst FLAGS := [\n"); [f.write("\tVector4(%.2f, %.2f, %.2f, %d),\n" % q) for q in FLAGS]; f.write("]\n")

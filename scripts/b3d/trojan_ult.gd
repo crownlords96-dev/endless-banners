@@ -224,7 +224,6 @@ func _beast(f: Fighter3D, victim: Fighter3D, d: Dictionary) -> void:
 	var at := victim.holder.global_position
 	Sfx.play("ult_boom")
 	shake = maxf(shake, 0.45)
-	host.props.burst(at, 7.0)
 	var away := at - f.holder.global_position
 	away.y = 0
 	away = away.normalized() if away.length() > 0.1 else f.forward()
@@ -295,7 +294,7 @@ func _hurt(f: Fighter3D, o: Fighter3D, dmg: float, down: float) -> bool:
 	hitting = false
 	blows += 1
 	spared[o] = [f, now + REST]
-	if down > 0.0 and o.alive() and not o.fort and not host.riding(host._of(o)):
+	if down > 0.0 and o.alive() and not o.fort and not host.riding(host._of(o)) and not host.traits.holds(host._of(o)):
 		o.knock(down)
 	return true
 
@@ -310,6 +309,7 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 	if mult <= 0.0:
 		mult = float(d["mult"])
 	var prey: Fighter3D = r.get("prey")
+	host.ruin.burst(at, minf(rad, 4.5), f.holder.global_position)
 	for o in host.units:
 		if not can_hurt(u, o):
 			continue
@@ -335,6 +335,7 @@ func _volley_poison(f: Fighter3D) -> void:
 func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
 	var any := false
 	var r: Dictionary = runs.get(f, {})
+	host.ruin.line(at, dir, far, Aegis3D.WIDE)
 	for o in host.units:
 		if r.is_empty() or not can_hurt(host._of(f), o) or o["f"].downed():
 			continue
