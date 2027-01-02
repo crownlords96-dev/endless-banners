@@ -280,21 +280,22 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	qm.size = Vector2(1, 1)
 	glow.mesh = qm
 	glow.position = sun_at
-	glow.scale = Vector3.ONE * (70.0 if dark else 88.0)
+	glow.scale = Vector3.ONE * (66.0 if dark else 88.0)
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glow.material_override = _glow(dark)
 	root.add_child(glow)
 	glow.look_at_from_position(sun_at, Vector3(0, 2, 0), Vector3.UP, true)
-	var disc := Oasis3D._put(root, "ball", Color.WHITE, sun_at + (Vector3(0, 2, 0) - sun_at).normalized() * 2.0, Vector3(25, 25, 3) if dark else Vector3(19, 19, 3), Vector3.ZERO, false)
+	# the eclipse's black disc lies BEHIND his picture of the crown, so the bright ring draws over its edge
+	var disc := Oasis3D._put(root, "ball", Color.WHITE, sun_at + (Vector3(0, 2, 0) - sun_at).normalized() * (-2.0 if dark else 2.0), Vector3(23, 23, 2) if dark else Vector3(19, 19, 3), Vector3.ZERO, false)
 	disc.look_at_from_position(disc.position, Vector3(0, 2, 0), Vector3.UP, true)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_color = Color("#141a24") if dark else Color("#fffbe8")
+	sm.albedo_color = Color("#04060a") if dark else Color("#fffbe8")
 	sm.disable_fog = true
 	disc.material_override = sm
 	if dark:
 		Oasis3D._motes(root)
-		root.add_child(Oasis3D.Mist.new())
+		root.add_child(Dust.new())
 	else:
 		var airy := Node3D.new()
 		root.add_child(airy)
@@ -424,14 +425,156 @@ void fragment() {
 	ALPHA = clamp(g, 0.0, 1.0);
 }"
 	var m := ShaderMaterial.new()
-	m.shader = _glow_code
 	if dark:
-		m.set_shader_parameter("tint", Color("#cfe0ff"))
-		m.set_shader_parameter("inner", 0.34)
-		m.set_shader_parameter("power", 3.4)
-		m.set_shader_parameter("rays", 0.9)
-	else:
-		m.set_shader_parameter("tint", Color("#fff2c4"))
-		m.set_shader_parameter("inner", 0.12)
-		m.set_shader_parameter("power", 2.4)
+		# Yahya's Gemini picture of the eclipse (Jan 2 2027): black is empty sky, the rest is light
+		var em := ShaderMaterial.new()
+		em.shader = Shader.new()
+		em.shader.code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
+uniform sampler2D pic : source_color, filter_linear_mipmap;
+void fragment() {
+	vec3 c = texture(pic, UV).rgb;
+	float edge = 1.0 - smoothstep(0.42, 0.5, length(UV - vec2(0.5)));
+	ALBEDO = c * edge * (1.0 + 0.06 * sin(TIME * 0.9));
+	ALPHA = 1.0;
+}"
+		em.set_shader_parameter("pic", load("res://assets/art/b3d/sky/eclipse_sun.jpg"))
+		return em
+	m.shader = _glow_code
+	m.set_shader_parameter("tint", Color("#fff2c4"))
+	m.set_shader_parameter("inner", 0.12)
+	m.set_shader_parameter("power", 2.4)
 	return m
+
+
+## The dust of the eclipse, from Yahya's Gemini sheet (Jan 2 2027): pale ash in six solid
+## shapes of flat facets: long veils, low banks, curling wisps, flat sheets on the ground,
+## rising threads and loose flecks. Each is built once with its own random line, drifts
+## slowly round the court and sways; none is like the next.
+class Dust extends Node3D:
+	var t := 0.0
+	var bits: Array = []
+	var code: Shader
+
+	func _ready() -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2027
+		code = Shader.new()
+		code.code = "shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float thick = 0.4;
+uniform float ph = 0.0;
+void vertex() {
+	VERTEX.y += sin(TIME * 0.55 + VERTEX.x * 0.7 + ph) * 0.07;
+	VERTEX.z += sin(TIME * 0.4 + VERTEX.x * 0.45 + ph * 1.7) * 0.09;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ALPHA = COLOR.a * thick;
+}"
+		var n := 12 if Bits3D.lite else 26
+		for i in n:
+			var kind: String = ["veil", "bank", "sheet", "veil", "wisp", "thread", "sheet"][rng.randi() % 7]
+			var mi := MeshInstance3D.new()
+			mi.mesh = _shape(kind, rng)
+			var m := ShaderMaterial.new()
+			m.shader = code
+			m.set_shader_parameter("thick", rng.randf_range(0.3, 0.55))
+			m.set_shader_parameter("ph", rng.randf() * TAU)
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			var tall := kind == "wisp" or kind == "thread"
+			bits.append({"n": mi, "a": rng.randf() * TAU, "r": rng.randf_range(6.0, 19.0) if tall else rng.randf_range(2.5, 17.0),
+				"v": rng.randf_range(0.012, 0.045) * (1.0 if rng.randf() < 0.5 else -1.0), "ph": rng.randf() * TAU,
+				"y": 0.0 if tall else (0.06 if kind == "sheet" else rng.randf_range(0.25, 0.8)), "turn": rng.randf() * TAU, "tall": tall})
+		# loose flecks of ash turning in the air
+		var p := CPUParticles3D.new()
+		p.amount = 26 if Bits3D.lite else 60
+		p.lifetime = 7.0
+		p.preprocess = 7.0
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(15, 1.2, 15)
+		p.position = Vector3(0, 1.4, 0)
+		p.gravity = Vector3(0.12, -0.05, 0.05)
+		p.initial_velocity_min = 0.05
+		p.initial_velocity_max = 0.3
+		p.spread = 180.0
+		p.angular_velocity_min = -90.0
+		p.angular_velocity_max = 90.0
+		p.scale_amount_min = 0.5
+		p.scale_amount_max = 1.5
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.09, 0.08, 0.012)
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.albedo_color = Color(0.86, 0.84, 0.8, 0.8)
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pm.material = fm
+		p.mesh = pm
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(p)
+
+	## One dust shape: a ribbon of flat facets along a wandering line, thin at both ends.
+	func _shape(kind: String, rng: RandomNumberGenerator) -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var layers := 3 if kind == "bank" else 2
+		for l in layers:
+			var segs := rng.randi_range(9, 14)
+			var length := rng.randf_range(4.0, 8.5)
+			var wave := rng.randf_range(0.7, 1.6)
+			var amp := rng.randf_range(0.15, 0.5)
+			var wide := rng.randf_range(0.3, 0.6)
+			var off := Vector3(rng.randf_range(-0.6, 0.6), 0.22 * float(l), rng.randf_range(-0.35, 0.35))
+			var p0 := rng.randf() * TAU
+			var a_pts: Array = []
+			var b_pts: Array = []
+			for k in segs + 1:
+				var u := float(k) / float(segs)
+				var mid: Vector3
+				var w: Vector3
+				var full := sin(PI * u)
+				match kind:
+					"sheet":
+						mid = Vector3((u - 0.5) * length, 0.0, sin(u * TAU * wave + p0) * amp) + off * Vector3(1, 0.25, 2.5)
+						w = Vector3(0, 0, 0.5 + 1.1 * full * wide * 2.0)
+					"wisp":
+						mid = Vector3(sin(u * 5.2 + p0) * (0.25 + 0.5 * u), u * (1.6 + 0.5 * float(l)), cos(u * 4.1 + p0) * 0.3 * u) + off * 0.3
+						w = Vector3(0.1 + 0.38 * full, 0, 0.05)
+					"thread":
+						mid = Vector3(sin(u * 7.0 + p0) * 0.22 * (0.4 + u), u * (2.6 + 0.8 * float(l)), cos(u * 5.5 + p0) * 0.2 * u) + off * 0.25
+						w = Vector3(0.05 + 0.2 * full, 0, 0.03)
+					"bank":
+						mid = Vector3((u - 0.5) * length, 0.1 + absf(sin(u * PI * (2.0 + float(l)) + p0)) * (0.3 + amp) * full, 0.0) + off
+						w = Vector3(0, 0.25 + 0.5 * full, 0)
+					_:
+						mid = Vector3((u - 0.5) * length, sin(u * TAU * wave + p0) * amp, sin(u * 4.0 + p0) * 0.3) + off
+						w = Vector3(0, 0.1 + wide * full, 0)
+				var jig := Vector3(rng.randf_range(-0.08, 0.08), rng.randf_range(-0.06, 0.06), rng.randf_range(-0.08, 0.08))
+				a_pts.append(mid - w * 0.5 + jig)
+				b_pts.append(mid + w * 0.5 - jig)
+			for k in segs:
+				var u0 := float(k) / float(segs)
+				var u1 := float(k + 1) / float(segs)
+				var al0 := pow(sin(PI * u0), 0.8)
+				var al1 := pow(sin(PI * u1), 0.8)
+				for tri: Array in [[a_pts[k], b_pts[k], b_pts[k + 1], al0, al0, al1], [a_pts[k], b_pts[k + 1], a_pts[k + 1], al0, al1, al1]]:
+					# every facet its own shade of pale ash, as on his sheet
+					var sh := rng.randf_range(0.72, 0.9)
+					var c := Color(sh, sh * 0.975, sh * 0.93)
+					for q in 3:
+						c.a = tri[3 + q]
+						st.set_color(c)
+						st.add_vertex(tri[q])
+		return st.commit()
+
+	func _process(dt: float) -> void:
+		t += dt
+		for b: Dictionary in bits:
+			var a: float = b["a"] + t * b["v"]
+			var r: float = b["r"] + sin(t * 0.17 + b["ph"]) * 1.4
+			var n: MeshInstance3D = b["n"]
+			n.position = Vector3(sin(a) * r, b["y"] + (0.0 if b["tall"] else sin(t * 0.3 + b["ph"]) * 0.08), -cos(a) * r)
+			n.rotation.y = b["turn"] + (t * 0.12 if b["tall"] else -a)
