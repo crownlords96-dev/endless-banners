@@ -128,18 +128,18 @@ static func _shape(what: String) -> Mesh:
 		var ring := []
 		for i in 8:
 			var a := i * TAU / 8.0
-			var far := (0.062 if i % 4 == 0 else 0.042) if i % 2 == 0 else 0.013
+			var far := (0.13 if i % 4 == 0 else 0.085) if i % 2 == 0 else 0.024
 			ring.append(Vector3(sin(a) * far, cos(a) * far, 0))
 		for i in 8:
-			tri.call(ring[i], ring[(i + 1) % 8], Vector3(0, 0, 0.014))
-			tri.call(ring[(i + 1) % 8], ring[i], Vector3(0, 0, -0.014))
+			tri.call(ring[i], ring[(i + 1) % 8], Vector3(0, 0, 0.026))
+			tri.call(ring[(i + 1) % 8], ring[i], Vector3(0, 0, -0.026))
 	elif what == "gust":   # a curl of wind: a bent blade, thick in the middle, sharp at both ends
 		var rows := []
 		for i in 9:
 			var k := i / 8.0
 			var a := lerpf(-1.25, 1.25, k)
-			var w := sin(k * PI) * 0.011
-			var at := Vector3(cos(a) * 0.075 - 0.05, sin(a) * 0.12, 0)
+			var w := sin(k * PI) * 0.024
+			var at := Vector3(cos(a) * 0.12 - 0.08, sin(a) * 0.2, 0)
 			var out := Vector3(cos(a), sin(a) * 0.6, 0)
 			rows.append([at - out * w, at + Vector3(0, 0, w * 0.7), at + out * w, at - Vector3(0, 0, w * 0.7)])
 		for i in 8:
