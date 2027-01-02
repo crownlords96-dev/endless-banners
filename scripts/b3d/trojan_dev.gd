@@ -789,7 +789,10 @@ func _ults() -> void:
 		f.rage = Fighter3D.MAX_RAGE
 		t.auto = true
 		var was := t.ult.casts
-		await _ticks(13.0, func(): f.rage = 0.0 if t.ult.casts > was else 100.0)
+		await _ticks(13.0, func():
+			f.rage = 0.0 if t.ult.casts > was else 100.0
+			for o in reds:          # sixteen arrows fill the struck man's rage too: here only the hero answers
+				(o["f"] as Fighter3D).rage = 0.0)
 		t.auto = false
 		var hurt := reds.map(func(o): return 2000.0 - (o["f"] as Fighter3D).hp)
 		check("%-20s cast %d, took %s" % [id, t.ult.casts - was, str(hurt.map(func(h): return roundi(h)))], t.ult.casts == was + 1 and hurt[0] > 1.0 and hurt[2] == 0.0 and hurt[3] == 0.0)

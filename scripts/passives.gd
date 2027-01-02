@@ -52,6 +52,7 @@ const PAS := {
 	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
 	"foe_cleopatra": [["Cobra's Kiss", "crit"], ["Daughter of Isis", "regen"], ["Nine Tongues", "drain"]],
+	"foe_kusunoki": [["Falling Logs", "first_hit"], ["Straw Double", "dodge"], ["Flowing Flower", "en_hit"]],
 	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
 	"foe_bali_bey": [["Border Raider", "execute"], ["Wolf Skin", "dodge"], ["Faster than News", "en_hit"]],
 	"foe_digenes": [["Lion Hunter", "vs_guard"], ["Border Tower", "first_taken"], ["Two Bloods", "leech"]],
@@ -63,6 +64,7 @@ const PAS := {
 	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],
 	"foe_musashi": [["Oar of Ganryu", "first_hit"], ["Sixty Duels", "dodge"], ["Five Rings", "en_hit"]],
 	"foe_harald": [["Unshorn Oath", "every3"], ["Shield of the Fjord", "dr"], ["Crown of the North", "foe_slow"]],
+	"foe_jing_ke": [["Broken Pillar", "vs_guard"], ["Gift for a King", "first_taken"], ["Poisoned Edge", "drain"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes

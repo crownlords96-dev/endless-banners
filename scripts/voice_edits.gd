@@ -141,6 +141,53 @@ const V := {
 			}
 		}
 	},
+	"foe_kusunoki": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You counted a thousand men. Most of them are straw."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "A small castle. A very long siege."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Seven lives, one loyalty."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "One breath, one arrow!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "From every wall!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Fire on the slope!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Winter in the pass!"
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "Thunder over Chihaya!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "The crow sees all!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Straw army, rise!"
+			}
+		}
+	},
 	"foe_eulji_mundeok": {
 		"chance": 40,
 		"cd": 10,
@@ -495,6 +542,57 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "No one leaves this fjord!"
+			}
+		}
+	},
+	"foe_jing_ke": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I bring a gift for your king."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The river was cold. I did not look back."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Would you like to see the map?"
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Read this line!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "From the sleeve!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "No guard saw it!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "One scratch is enough!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The wind howls!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "For Yan!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "I do not miss twice!"
+			},
+			"ult": {
+				"f": "",
+				"t": "The map is open!"
 			}
 		}
 	},

@@ -153,6 +153,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_kusunoki",
+		"n": "Kusunoki Masashige",
+		"p": "res://assets/portraits/custom/c_kusunoki.png",
+		"req": {}
+	},
+	{
 		"id": "c_lu_bu",
 		"n": "Lu Bu",
 		"p": "res://assets/portraits/custom/c_lu_bu.png",
@@ -192,6 +198,12 @@ const LIST := [
 		"id": "c_zir_salim",
 		"n": "Al-Zir Salim",
 		"p": "res://assets/portraits/custom/c_zir_salim.png",
+		"req": {}
+	},
+	{
+		"id": "c_jing_ke",
+		"n": "The Envoy of Yan",
+		"p": "res://assets/portraits/custom/c_jing_ke.png",
 		"req": {}
 	},
 	{

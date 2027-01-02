@@ -1,0 +1,45 @@
+{
+	"id": "foe_jing_ke",
+	"short": "jing_ke",
+	"name": "Jing Ke",
+	"title": "The Hidden Dagger",
+	"civ": "china",
+	"class": "shooters",
+	"source": "Season 4 Battle Pass hero (joins on purchase); only from the pass, never in the shop or other commander sources",
+	"look": "the Chinese Bladecaster (bc_china): topknot with a gold ring, thin moustache, small beard, red tunic, chest plate of gold and steel scales, bare arms, jade buckle",
+	"weapon": "two flying daggers; the skill throws one, it sticks and bleeds, a new one comes after 4 seconds",
+	"secret": {
+		"kind": "name",
+		"before": "The Envoy of Yan, Bearer of the Map",
+		"after": "Jing Ke, The Hidden Dagger"
+	},
+	"ultimates": [
+		"The Map Unrolls",
+		"Cold Wind of the Yi"
+	],
+	"passives": [
+		{
+			"name": "Broken Pillar",
+			"branch": "attack",
+			"kind": "vs_guard"
+		},
+		{
+			"name": "Gift for a King",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Poisoned Edge",
+			"branch": "tactic",
+			"kind": "drain"
+		}
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	]
+}
