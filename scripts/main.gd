@@ -1738,15 +1738,21 @@ const LV_NUDGE := {"level": [1.6, -1.4], "level_10": [0.6, -0.85], "level_100": 
 const TOP_ART := {"top_gold": [0.28, 0.05], "top_gems": [0.28, 0.07], "top_bag": [0.37, 0.14]}
 const TOP_H := 36.0
 
+## The pill may be gone by the next frame (the page was rebuilt): count only if it is still there.
+func _count_later(b: Node, text: String, key: String) -> void:
+	(func():
+		if is_instance_valid(b):
+			CountUp.put(b, text, key)).call_deferred()
+
 func _res_pill(icon: String, text: String, col: Color, cb: Callable, art := "") -> Button:
 	var b := Button.new()
 	b.icon = tex(icon)
 	b.expand_icon = false
 	b.text = text
 	if art == "top_gold" or icon.ends_with("icons/gold.png"):
-		CountUp.put.call_deferred(b, text, "gold")
+		_count_later(b, text, "gold")
 	elif art == "top_gems" or icon == Store.GEM_ICON:
-		CountUp.put.call_deferred(b, text, "gems")
+		_count_later(b, text, "gems")
 	b.add_theme_font_override("font", F_BODY)
 	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", col)

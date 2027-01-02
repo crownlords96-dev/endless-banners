@@ -64,7 +64,7 @@ func _ready() -> void:
 			_stage.add_child(hub)
 		_text(WAYS[i], r.get_center() + Vector2(34, 0), r.size.x - 190, 28, CREAM)
 	var br := Rect2(1000 - 250, py + ph + 14, 500, 103)
-	_pic("btn_start", br, false)
+	_pic("res://assets/art/btnset/main.png", br, false)
 	_text("GOT IT", br.get_center() - Vector2(0, 4), 260, 44, Color.WHITE, true)
 	resized.connect(_fit)
 	_fit()
@@ -83,7 +83,7 @@ func _gui_input(e: InputEvent) -> void:
 
 func _pic(nm: String, r: Rect2, keep := true) -> void:
 	var t := TextureRect.new()
-	t.texture = load(ART + nm + ".png")
+	t.texture = load(nm if nm.begins_with("res://") else ART + nm + ".png")
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if keep else TextureRect.STRETCH_SCALE
 	t.position = r.position
