@@ -4,7 +4,8 @@ extends Node3D
 ## skill blows, and the bridge does not come back"; "battle scars stay"). Walls, columns, the arch, rocks,
 ## trees and the two bridges fall where an ultimate lands. What they leave lies there until the match ends,
 ## and so do the hollows in the ground, the broken paving and the arrows that hit nobody.
-## The towers, the castles, the circles, the racks and the bushes stand: the rules of the mode rest on them.
+## Since the same evening also the archers' towers (two blows each), the racks, the flags, the fire bowls and the
+## bushes (trojan_timber.gd). The castles, the circles and the springs stand: the rules of the mode rest on them.
 ##
 ## The field stays as few draws as before: every corner of a thing carries the thing's number (the alpha of
 ## its colour, TrojanLayout.THINGS). When it breaks, its corners in the big mesh are drawn together into one
@@ -21,6 +22,7 @@ var gone: PackedByteArray = []
 var parts := {}               # number -> [[mesh, surface, its corners in the index list]]
 var todo := []                # surfaces not read yet
 var falls: TrojanFall          # how the great things come down
+var timber: TrojanTimber       # and those of wood
 var fly: Array[Dictionary] = []
 var heap := {}                # look -> {mm, at}
 var lying := {}               # square of the field -> the small pieces that lie in it, [look, number, size, place]
@@ -36,9 +38,11 @@ func setup(h: Trojan3D) -> void:
 	h.world.add_child(self)
 	falls = TrojanFall.new()
 	falls.setup(h, self)
+	timber = TrojanTimber.new()
+	timber.setup(h, self, falls)
 	gone.resize(TrojanLayout.THINGS.size())
 	for m: MeshInstance3D in h.world.find_child("field", false, false).find_children("*", "MeshInstance3D", true, false):
-		if String(m.name).begins_with("f_") or String(m.name).begins_with("gateway_"):
+		if String(m.name).begins_with("f_") or String(m.name).begins_with("gateway_") or String(m.name).begins_with("tower_") or String(m.name).begins_with("front_"):
 			for s in m.mesh.get_surface_count():
 				todo.append([m.mesh, s])
 	for k: String in LUMPS:
@@ -306,7 +310,24 @@ func burst(at: Vector3, r: float, from := Vector3.INF) -> void:
 	scar(at, r)
 	for i in TrojanLayout.THINGS.size():
 		if gone[i] == 0 and _reach(i, Vector2(at.x, at.z)) < r:
-			fell(i, at if from == Vector3.INF else from)
+			fell(i, struck(TrojanLayout.THINGS[i][1], at, from))
+	timber.sweep(func(p: Vector2) -> float: return p.distance_to(Vector2(at.x, at.z)) - r, func(p: Vector2) -> Vector3: return struck(p, at, from))
+
+## Where the blow comes from for a thing that stands at p: it must always fall away from it (Yahya, Jan 2 2027).
+## A blow near him who strikes pushes away from him; one that comes down far from him pushes away from its own middle.
+func struck(p: Vector2, at: Vector3, from: Vector3) -> Vector3:
+	var c := Vector3(p.x, 0, p.y)
+	at.y = 0
+	var who := from
+	if who == Vector3.INF:
+		who = at
+	who.y = 0
+	var away := c - who
+	if who.distance_to(at) > 5.0 and at.distance_to(c) > 0.8:
+		away = c - at
+	elif away.length() < 0.5:      # right under it: away from the man who sees it
+		away = c - Vector3(host.cam.global_position.x, 0, host.cam.global_position.z)
+	return c - away.normalized() * 3.0
 
 ## And along a line (the wall of shields that runs out).
 func line(at: Vector3, dir: Vector3, far: float, wide: float) -> void:
@@ -317,7 +338,8 @@ func line(at: Vector3, dir: Vector3, far: float, wide: float) -> void:
 		var c: Vector2 = TrojanLayout.THINGS[i][1]
 		var q := Geometry2D.get_closest_point_to_segment(c, Vector2(at.x, at.z), Vector2(at.x + dir.x * far, at.z + dir.z * far))
 		if _reach(i, q) < wide:
-			fell(i, at)
+			fell(i, Vector3(c.x, 0, c.y) - ((Vector3(c.x - at.x, 0, c.y - at.z)).normalized() * 0.5 + dir).normalized() * 3.0)
+	timber.sweep(func(p: Vector2) -> float: return Geometry2D.get_closest_point_to_segment(p, Vector2(at.x, at.z), Vector2(at.x + dir.x * far, at.z + dir.z * far)).distance_to(p) - wide, func(p: Vector2) -> Vector3: return Vector3(p.x, 0, p.y) - ((Vector3(p.x - at.x, 0, p.y - at.z)).normalized() * 0.5 + dir).normalized() * 3.0)
 
 ## How far p is from the thing's edge.
 func _reach(i: int, p: Vector2) -> float:
@@ -328,7 +350,9 @@ func _reach(i: int, p: Vector2) -> float:
 		"wall", "gateway", "bridge":
 			var d := Vector2(cos(t[2]), -sin(t[2])) * size * 0.5
 			return Geometry2D.get_closest_point_to_segment(p, c - d, c + d).distance_to(p) - (3.6 if t[0] == "bridge" else 0.5)
-	return p.distance_to(c) - (size if t[0] == "rock" else 0.5)
+		"flag":                  # it stands on a roof: the walls carry the blow up to it
+			return p.distance_to(c) - 7.0
+	return p.distance_to(c) - (size if t[0] in ["rock", "tower", "rack"] else 0.5)
 
 func fell(i: int, from: Vector3) -> void:
 	if gone[i] != 0:
@@ -336,7 +360,7 @@ func fell(i: int, from: Vector3) -> void:
 	gone[i] = 1
 	while not todo.is_empty() and not parts.has(i):
 		_read()
-	while not todo.is_empty() and String(TrojanLayout.THINGS[i][0]) in ["bridge", "olive", "cypress"]:
+	while not todo.is_empty() and String(TrojanLayout.THINGS[i][0]) not in ["column", "wall", "rock"]:
 		_read()                  # it may lie in two squares of the field
 	said["broke"] += 1
 	var t: Array = TrojanLayout.THINGS[i]
@@ -345,17 +369,21 @@ func fell(i: int, from: Vector3) -> void:
 	var away := at - from
 	away.y = 0
 	away = away.normalized() if away.length() > 0.2 else Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
+	var near := host.cam.global_position.distance_to(at) < NEAR
+	if t[0] == "tower" and not timber.tower(i, at, away, near):
+		gone[i] = 0                # it still stands
+		said["broke"] -= 1
+		return
 	for b: int in t[5]:            # nobody is stopped by it any more
 		var q: Vector3 = TrojanLayout.BLOCKS[b]
 		TrojanMap.blocks.erase([Vector2(q.x, q.y), q.z])
 		host.props.free_block(b)
-	var near := host.cam.global_position.distance_to(at) < NEAR
 	match String(t[0]):
 		"bridge":
-			_bridge(i, t, at, near)
+			_bridge(i, t, at, near, away)
 		"olive", "cypress":
 			if near:
-				falls.tree(_cut(i, at).mesh, at, away, t[4])
+				timber.tree(_cut(i, at).mesh, at, away, t[4])
 			else:
 				_tree_down(t, at, away)
 		"column":
@@ -370,19 +398,35 @@ func fell(i: int, from: Vector3) -> void:
 			if not near:
 				_heap_wall(t, at, side)
 			elif t[0] == "wall":
-				falls.wall(_cut(i, at).mesh, at, side, run, t[3], t[4])
+				falls.wall(_cut(i, at).mesh, at, side, run, t[3], t[4], away)
 			else:
 				falls.gate(_cut(i, at).mesh, at, side, run, t[3], t[4], from)
+		"rack":
+			if near:
+				timber.rack(_cut(i, at).mesh, at, away)
+			else:
+				for r: Dictionary in (host.map["racks"] as Array).duplicate():
+					if (r["at"] as Vector2).distance_to(p) < 0.8:
+						timber._no_rack(r)
+				for k in 6:
+					_throw("plank", at + Vector3(rng.randf_range(-1, 1), 0.3, rng.randf_range(-1, 1)), away, rng.randf_range(0.6, 1.2), false)
+		"flag":
+			var n := host.life.flag_at(at)
+			if n >= 0:
+				var foot := at + Vector3(0, float(t[3]), 0)
+				timber.flag(_cut(i, foot), foot, away, t[4], int(t[2]), host.life.cloth, n, 2.5)
 		"rock":
 			var big: float = t[3]
 			if near:
 				falls.rock(_cut(i, at).mesh, at, away, big)
 			for k in int(4 + big * 4) if near else int(7 + big * 7):
 				var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 0.9), rng.randf_range(-1, 1)) * big * 0.8
-				_throw("brown", at + d, (Vector3(d.x, 0, d.z) * 1.4 + away) * rng.randf_range(0.6, 2.0), _size(big * (0.28 if near else 0.5)), near)
+				_throw("brown", at + d, (Vector3(d.x, 0, d.z) * 0.5 + away * 1.6) * rng.randf_range(0.6, 2.0), _size(big * (0.28 if near else 0.5)), near)
 	if near:
-		Sfx.at(at, {"bridge": "tplank", "olive": "tplank", "cypress": "tplank"}.get(t[0], "quake"))
-		Bits3D.dirt(host.world, at + Vector3(0, 0.2, 0), 12, 1.2)
+		if t[0] in ["column", "wall", "gateway", "rock"]:
+			Sfx.at(at, "tstonecrack")
+		if t[0] != "flag":
+			Bits3D.dirt(host.world, at + Vector3(0, 0.2, 0), 12, 1.2)
 	if t[0] != "bridge":
 		_hide(i)
 
@@ -439,24 +483,15 @@ func _heap_wall(t: Array, at: Vector3, side: Vector3) -> void:
 		var d := run * rng.randf_range(-0.5, 0.5) * size + side * rng.randf_range(-0.3, float(t[4]) * 0.8)
 		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.9), 0), side * rng.randf_range(0.0, 2.2) + run * rng.randf_range(-1.0, 1.0), _size(0.7), false)
 
-## The planks part in the middle and both ends go down into the water. It is not built again.
-func _bridge(i: int, t: Array, at: Vector3, near: bool) -> void:
+## It goes down into the water, and it is not built again.
+func _bridge(i: int, t: Array, at: Vector3, near: bool, away: Vector3) -> void:
 	var run := Vector3(cos(t[2]), 0, -sin(t[2]))
 	TrojanMap.fallen[int(at.x > 0.0)] = true
 	said["bridge"] += 1
-	for h: int in [-1, 1]:
-		var mi := _cut(i, at, h, run)
-		var end := Node3D.new()        # it hangs on its own bank
-		end.position = at + run * h * 5.3
-		add_child(end)
-		end.add_child(mi)
-		mi.position = -run * h * 5.3
-		var down := run.cross(Vector3.UP).normalized() * float(h)
-		falls.span(end, (down + run * rng.randf_range(-0.28, 0.28)).normalized(), deg_to_rad(rng.randf_range(11.5, 14.5)), 0.16 + 0.10 * (h + 1))
+	timber.bridge(_cut(i, at).mesh, at, run, away)      # far off too: what is left of it is seen all match long
 	_hide(i)
-	for k in 16:
-		_throw("plank", at + run * rng.randf_range(-2.0, 2.0) + Vector3(run.z, 0, -run.x) * rng.randf_range(-3.2, 3.2) + Vector3(0, 0.4, 0), Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), rng.randf_range(0.6, 1.5), near)
-	Sfx.at(at, "water")
+	for k in 8:
+		_throw("plank", at + run * rng.randf_range(-2.0, 2.0) + Vector3(run.z, 0, -run.x) * rng.randf_range(-3.2, 3.2) + Vector3(0, 0.4, 0), Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), rng.randf_range(0.6, 1.2), near)
 	host.tell("The %s bridge has fallen" % ("east" if at.x > 0.0 else "west"), -1)
 
 # ---------------------------------------------------------------- what stays
@@ -605,6 +640,7 @@ func tick(dt: float) -> void:
 	if not todo.is_empty():
 		_read()
 	falls.tick(dt)
+	timber.tick(dt)
 	_look -= dt
 	if _look <= 0.0:
 		_look = 0.1

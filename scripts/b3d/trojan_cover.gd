@@ -20,6 +20,7 @@ var leaf: ArrayMesh
 var leaf_mat: StandardMaterial3D
 var calm := {}                # mesh -> its material while nothing happens
 var heard := {}               # dev: what rustled
+var torn: Array[Vector2] = []      # bushes a great blow has torn apart: nobody hides there any more
 
 func setup(h: Trojan3D) -> void:
 	host = h
@@ -29,6 +30,8 @@ func setup(h: Trojan3D) -> void:
 		u["bush_t"] = 0.0
 		u["shown"] = 0.0
 		u["leaf_way"] = 0.0
+		u["foot_way"] = 0.0
+		u["foot_at"] = host.flat(u)
 		u["bush_at"] = host.flat(u)
 	leaf_mat = StandardMaterial3D.new()
 	leaf_mat.vertex_color_use_as_albedo = true
@@ -129,6 +132,7 @@ func tick(dt: float) -> void:
 	for u in host.units:
 		var f: Fighter3D = u["f"]
 		var p := host.flat(u)
+		_feet(u, p, dt)
 		u["shown"] = maxf(0.0, float(u["shown"]) - dt)
 		u["bush_t"] = float(u["bush_t"]) + dt
 		var was: int = u["bush"]
@@ -179,6 +183,16 @@ func _between(at: Vector2) -> bool:
 	var p := host.flat(host.me)
 	return Geometry2D.get_closest_point_to_segment(at, c, p).distance_to(at) < 1.7 and at.distance_to(c) < c.distance_to(p) + 0.5
 
+## Torn apart: its leaves fly and what is left is a low tangle that hides nobody.
+func tear(i: int) -> void:
+	var b: Dictionary = bushes[i]
+	torn.append(b["at"])
+	b["at"] = Vector2(9999, 9999)
+	b["shake"] = 1.0
+	var n: Node3D = b["n"]
+	var tw := n.create_tween()
+	tw.tween_property(n, "scale", n.scale * Vector3(1.18, 0.20, 1.18), 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 # ---------------------------------------------------------------- leaves
 
 func _rustle(i: int, at: Vector3, big: bool) -> void:
@@ -190,7 +204,43 @@ func _rustle(i: int, at: Vector3, big: bool) -> void:
 	Sfx.at(at, "tbush" if big else "tleaves")
 	leaves(at, host.rng.randi_range(22, 30) if big else 5, 0.75, big)
 
-func leaves(at: Vector3, n: int, wide: float, big := true) -> void:
+## Every step through a bush, or over what is left of one, throws leaves up from under his foot, behind him and to
+## the side, and they sail down again (Yahya, Jan 2 2027).
+const STEP := 0.55
+func _feet(u: Dictionary, p: Vector2, dt: float) -> void:
+	var go: Vector2 = p - (u["foot_at"] as Vector2)
+	u["foot_at"] = p
+	if go.length() < 0.004 or go.length() > 1.5 or float(u["y"]) > 1.0 or host.riding(u) or not (u["f"] as Fighter3D).alive():
+		return
+	var near := false
+	for b: Dictionary in bushes:
+		near = near or p.distance_squared_to(b["at"]) < 2.0 * 2.0
+	for q in torn:
+		near = near or p.distance_squared_to(q) < 2.2 * 2.2
+	if not near:
+		return
+	u["foot_way"] = float(u["foot_way"]) + go.length()
+	if float(u["foot_way"]) < STEP:
+		return
+	u["foot_way"] = 0.0
+	u["foot"] = -float(u.get("foot", 1.0))
+	heard["step"] = int(heard.get("step", 0)) + 1
+	var d := go.normalized()
+	var at := Vector3(p.x, 0.12, p.y) + Vector3(-d.y, 0, d.x) * 0.2 * float(u["foot"]) - Vector3(d.x, 0, d.y) * 0.15
+	if host.cam.global_position.distance_to(at) > 30.0:
+		return
+	var c := leaves(at + Vector3(0, 0.05, 0), 12 if Bits3D.lite else 24, 0.34, true, true)
+	var fast := clampf(go.length() / maxf(dt, 0.001) / 4.0, 0.6, 1.3)
+	c.direction = Vector3(-d.x * 0.5 - d.y * 0.6 * float(u["foot"]), 1.2, -d.y * 0.5 + d.x * 0.6 * float(u["foot"]))
+	c.spread = 48.0
+	c.initial_velocity_min = 2.8 * fast
+	c.initial_velocity_max = 6.4 * fast
+	c.damping_min = 1.2
+	c.damping_max = 2.4
+	c.scale_amount_min = 1.6
+	c.scale_amount_max = 3.4
+
+func leaves(at: Vector3, n: int, wide: float, big := true, torn_off := false) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.mesh = leaf
 	p.material_override = leaf_mat
@@ -212,19 +262,21 @@ func leaves(at: Vector3, n: int, wide: float, big := true) -> void:
 	p.angle_max = 360.0
 	p.angular_velocity_min = -420.0
 	p.angular_velocity_max = 420.0
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.5
-	p.color_initial_ramp = _greens()
+	p.scale_amount_min = 1.3 if torn_off else 0.7      # whole twigs of them when a tree goes down
+	p.scale_amount_max = 3.0 if torn_off else 1.5
+	p.color_initial_ramp = _greens(torn_off)
 	add_child(p)
 	p.global_position = at + Vector3(0, 0.35, 0)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+	return p
 
-var _ramp: Gradient
-func _greens() -> Gradient:
-	if _ramp == null:
-		_ramp = Gradient.new()
-		_ramp.set_color(0, Color(0.06, 0.13, 0.03))
-		_ramp.set_color(1, Color(0.47, 0.58, 0.14))
-		_ramp.add_point(0.5, Color(0.17, 0.31, 0.06))
-	return _ramp
+var _ramp := {}
+func _greens(light := false) -> Gradient:
+	if not _ramp.has(light):
+		var g := Gradient.new()
+		g.set_color(0, Color(0.13, 0.27, 0.05) if light else Color(0.06, 0.13, 0.03))
+		g.set_color(1, Color(0.66, 0.78, 0.22) if light else Color(0.47, 0.58, 0.14))
+		g.add_point(0.5, Color(0.32, 0.52, 0.10) if light else Color(0.17, 0.31, 0.06))
+		_ramp[light] = g
+	return _ramp[light]

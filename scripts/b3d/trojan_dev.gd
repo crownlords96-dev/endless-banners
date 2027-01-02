@@ -28,6 +28,8 @@ func _ready() -> void:
 		_kinds.call_deferred()
 	elif opt.has("ruins"):
 		_ruins()
+	elif opt.has("falls"):
+		_falls.call_deferred()
 	elif opt.has("edges"):
 		_edges.call_deferred()
 	elif opt.has("bushes"):
@@ -1989,15 +1991,35 @@ func _demo_kinds() -> void:
 					if q[0] == kind and (q[1] as Vector2).distance_to(p) < best.distance_to(p):
 						best = q[1]
 				return best
-			for v: Array in [["bridge", Vector2(30, 31), Vector3(9.5, 4.2, 6.5), Vector2(0, 0)], ["column", Vector2(32, -3), Vector3(5.5, 3.0, 7.5), Vector2(-1.5, 1)], ["wall", Vector2(50, -27), Vector3(3.4, 2.6, 5.6), Vector2(0.5, -1.6)], ["olive", Vector2(54, 26), Vector3(7.0, 3.6, 9.0), Vector2(-1.5, 0.5)], ["cypress", Vector2(56, -25), Vector3(8.0, 4.0, 11.0), Vector2(-1.2, 0.8)], ["rock", Vector2(32, 22), Vector3(4.0, 3.0, 6.5), Vector2(1, -1.5)], ["gateway", Vector2(44, -41), Vector3(6.0, 4.0, 12.0), Vector2(0, -1.8)], ["", Vector2(-5, 7), Vector3(4.5, 3.6, 6.0), Vector2.ZERO]].slice(6 if opt["part"] == "ruin2" else 0):
+			for v: Array in [["bridge", Vector2(30, 31), Vector3(9.5, 4.2, 6.5), Vector2(-1.0, -0.72)], ["column", Vector2(32, -3), Vector3(5.5, 3.0, 7.5), Vector2(-1.5, 1)], ["wall", Vector2(50, -27), Vector3(3.4, 2.6, 5.6), Vector2(0.5, -1.6)], ["olive", Vector2(54, 26), Vector3(-1.5, 2.8, 9.0), Vector2(-1.5, 0.3)], ["cypress", Vector2(56, -25), Vector3(5.5, 3.2, 8.5), Vector2(-1.2, 0.3)], ["rock", Vector2(32, 22), Vector3(4.0, 3.0, 6.5), Vector2(1, -1.5)], ["gateway", Vector2(44, -41), Vector3(6.0, 4.0, 12.0), Vector2(0, -1.8)], ["tower", Vector2(43, 15), Vector3(-9.5, 5.5, 13.0), Vector2(-1.5, 2.5)], ["rack", Vector2(9.5, 17.5), Vector3(3.0, 2.4, 5.0), Vector2(-0.6, 1.5)], ["flag", Vector2(87, 7), Vector3(-15.0, 9.0, 9.0), Vector2(-6.0, 0)], ["pole", Vector2(60, 0), Vector3(-3.0, 2.6, -6.5), Vector2(1.0, -0.5)], ["brazier", Vector2(18, 5), Vector3(2.6, 2.0, 4.2), Vector2(-0.9, 0.5)], ["bush", Vector2(13, -8), Vector3(4.0, 3.0, 6.5), Vector2(-0.8, 0.8)], ["", Vector2(-5, 7), Vector3(4.5, 3.6, 6.0), Vector2.ZERO]].slice(6 if opt["part"] == "ruin2" else 0):
 				if opt.has("only") and opt["only"] != v[0]:
 					continue
 				var c: Vector2 = near.call(v[0], v[1]) if v[0] != "" else v[1]
-				var mid := Vector3(c.x, 0.9, c.y)
-				t.film = [mid + v[2], mid]
-				await wait(0.7)
-				t.ruin.burst(Vector3(c.x + v[3].x, 0, c.y + v[3].y), 3.0)
-				await wait(4.0 if opt.has("only") else 2.3)
+				if v[0] in ["pole", "brazier", "bush"]:
+					var far := INF
+					for o: Dictionary in t.ruin.timber.loose_ones:
+						if o["kind"] == v[0] and (o["at"] as Vector2).distance_to(v[1]) < far:
+							far = (o["at"] as Vector2).distance_to(v[1])
+							c = o["at"]
+				var mid := Vector3(c.x, 2.4 if v[0] == "tower" else 9.0 if v[0] == "flag" else 0.9, c.y)
+				t.film = [mid + (v[2] as Vector3) * (Vector3(-1, 1, -1) if opt.has("flip") else Vector3.ONE), mid]
+				var hit: Vector2 = c + v[3]                 # he who strikes stands on that side, so that one sees which way it must fall
+				var side: Vector2 = (v[3] as Vector2).normalized() if (v[3] as Vector2).length() > 0.1 else Vector2(0.6, 0.8)
+				var stands := c + side * (6.2 if v[0] == "bridge" else 4.4 if v[0] == "tower" else 7.5 if v[0] == "flag" else 2.5)
+				put(me, stands)
+				(me["f"] as Fighter3D).holder.visible = true
+				(me["f"] as Fighter3D).face_to(Vector3(c.x, 0, c.y), 1.0, 99.0)
+				await wait(0.35)
+				(me["f"] as Fighter3D).play("heavy")
+				await wait(0.45)
+				var from := Vector3(stands.x, 0, stands.y)
+				t.ruin.burst(Vector3(hit.x, 0, hit.y), 3.0, from)
+				if v[0] == "tower":
+					await wait(1.4)
+					(me["f"] as Fighter3D).play("heavy")
+					await wait(0.45)
+					t.ruin.burst(Vector3(hit.x, 0, hit.y), 3.0, from)
+				await wait(float(opt.get("for", "4.0")) if opt.has("only") else 2.3)
 			if opt["part"] == "ruin2":
 				for i in 40:             # shots that hit nobody
 					var n: Node3D = (load("res://assets/3d/chars/arrow.glb") as PackedScene).instantiate()
@@ -2110,6 +2132,25 @@ func _demo_kinds() -> void:
 			t.hud.stick = Vector2.ZERO
 			t._press("strike")
 			await wait(1.6)
+		"steps":      # leaves fly up from under his feet: through a bush, and over one that is torn down
+			me["bot"] = false
+			t.auto = false
+			t.hud.visible = false
+			var b: Vector2 = TrojanLayout.BUSHES[1]
+			for i in men.size():
+				put(men[i], b + Vector2(-30, i * 2.0))
+			for way: float in [1.0, -1.0]:
+				put(me, b + Vector2(-3.6 * way, 0.5))
+				f.holder.rotation.y = PI * 0.5 * way
+				t.film = [Vector3(b.x + 0.6, 1.5, b.y + 5.0), Vector3(b.x, 0.75, b.y)]
+				await wait(0.3)
+				while (f.holder.position.x - b.x) * way < 3.4:
+					f.walk(Vector3(way, 0, 0), get_process_delta_time(), 3.4, true, true)
+					await get_tree().process_frame
+				await wait(0.5)
+				if way > 0.0:
+					t.ruin.burst(Vector3(b.x + 1.2, 0, b.y), 1.2, Vector3(b.x + 3.0, 0, b.y))
+					await wait(1.0)
 		"bushes":     # the same field with them, and one from near
 			for i in 5:
 				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
@@ -2338,7 +2379,7 @@ func _ruins() -> void:
 	check("both bridges stand at the start", TrojanMap.fallen == [false, false])
 	check("every thing on the field is whole", t.ruin.gone.count(0) == TrojanLayout.THINGS.size())
 	# how long one thing takes to come apart, kind by kind
-	for kind: String in ["rock", "column", "wall", "gateway", "olive", "cypress"]:
+	for kind: String in ["rock", "column", "wall", "gateway", "olive", "cypress", "rack", "flag"]:
 		for i in TrojanLayout.THINGS.size():
 			if TrojanLayout.THINGS[i][0] == kind and t.ruin.gone[i] == 0:
 				var c: Vector2 = TrojanLayout.THINGS[i][1]
@@ -2353,6 +2394,37 @@ func _ruins() -> void:
 				break
 	await wait(6.0)
 	check("the pieces came to rest and are one mesh again", t.ruin.falls.heaps.is_empty() and t.ruin.falls.leans.is_empty() and t.ruin.falls.wrecks.size() >= 6)
+	# an archers' tower takes two great blows, and then nobody stands on it any more
+	var k_ := 3
+	var c_: Vector2 = TrojanMap.TOWERS[k_]
+	var up_: Dictionary = t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)[1]
+	t.film = [Vector3(c_.x + 9, 6, c_.y + 9), Vector3(c_.x, 3, c_.y)]
+	put(up_, c_ + Vector2(0.4, 0.4))
+	await wait(0.6)
+	check("he stands on the tower (%.1f)" % up_["y"], float(up_["y"]) > TrojanMap.TOP - 0.3)
+	t.ruin.burst(Vector3(c_.x - 2, 0, c_.y), 3.0)
+	await wait(1.0)
+	check("one blow does not bring a tower down", not TrojanMap.down[k_] and float(up_["y"]) > TrojanMap.TOP - 0.3)
+	t.ruin.falls.said["slow"] = 0.0
+	var was2 := Time.get_ticks_usec()
+	t.ruin.burst(Vector3(c_.x - 2, 0, c_.y), 3.0)
+	var took2 := (Time.get_ticks_usec() - was2) / 1000.0
+	await wait(3.0)
+	print("   tower: %.1f ms at the blow, %.1f ms the longest cut, %d pieces at most" % [took2, t.ruin.falls.said["slow"], t.ruin.falls.said["most"]])
+	check("the second does, and he falls with it (%.1f)" % up_["y"], TrojanMap.down[k_] and TrojanMap.height(c_) == 0.0 and float(up_["y"]) < 0.3)
+	check("no shooter wants to climb it now", t._perch({"f": up_["f"], "i": 2, "team": 1, "spear": null}, c_) != c_)
+	check("its sign is gone", not t.signs.offers(c_ + Vector2(2, 1), 1).any(func(o: Array) -> bool: return o[0] == "tower"))
+	await wait(4.0)
+	# flags on the roads, fire bowls and bushes
+	var had := t.ruin.timber.loose_ones.size()
+	for what: String in ["pole", "brazier", "bush"]:
+		for o: Dictionary in t.ruin.timber.loose_ones.duplicate():
+			if o["kind"] == what:
+				t.ruin.burst(Vector3(o["at"].x + 0.5, 0, o["at"].y), 1.0)
+				break
+	await wait(4.0)
+	check("flags, bowls and bushes break too (%d of %d left)" % [t.ruin.timber.loose_ones.size(), had], t.ruin.timber.loose_ones.size() <= had - 3 and t.cover.torn.size() == 1)
+	check("nothing is still falling (%d, %d, %d) %s" % [t.ruin.timber.trees.size(), t.ruin.timber.flags.size(), t.ruin.timber.shaken.size(), str(t.ruin.timber.trees.map(func(q): return [q["a"], q["w"], q["sag"], q["v"]]))], t.ruin.timber.trees.is_empty() and t.ruin.timber.flags.is_empty() and t.ruin.timber.shaken.is_empty())
 	# feet push small stones
 	var me := t.me
 	var run := Vector2(-60, -6)
@@ -2386,6 +2458,8 @@ func _ruins() -> void:
 		var c: Vector2 = TrojanLayout.THINGS[i][1]
 		if String(TrojanLayout.THINGS[i][0]) != "bridge":
 			t.ruin.burst(Vector3(c.x, 0, c.y), 1.5)
+			if TrojanLayout.THINGS[i][0] == "tower" and t.ruin.gone[i] == 0:
+				t.ruin.burst(Vector3(c.x, 0, c.y), 1.5)
 			if i % 6 == 0:
 				await wait(0.05)
 	await wait(3.0)
@@ -2432,3 +2506,98 @@ func _ruins() -> void:
 	check("in the next match the bridges stand and every stop is back", TrojanMap.fallen == [false, false] and TrojanMap.blocks.size() >= TrojanLayout.BLOCKS.size())
 	print("ruins: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
+
+## --trojan falls: every kind of thing falls away from the blow, lies on the ground and not in it, and loses nothing;
+## the boards of a bridge go in one by one and float off with the river; steps in a bush throw leaves.
+func _falls() -> void:
+	t.live = true
+	quiet()
+	for u in t.units:
+		u["bot"] = false
+		put(u, Vector2(-97.0 if u["team"] == 0 else 97.0, -12 + t.units.find(u) % 5 * 5))
+	var low := func(n: Node3D) -> float:
+		var y := INF
+		for m: MeshInstance3D in ([n] if n is MeshInstance3D else []) + n.find_children("*", "MeshInstance3D", true, false):
+			if m.mesh is ArrayMesh and m.visible:
+				for s in m.mesh.get_surface_count():
+					for q: Vector3 in m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+						y = minf(y, (m.global_transform * q).y)
+		return y
+	var falls := t.ruin.falls
+	var near := func(kind: String) -> Vector2:
+		for q: Array in TrojanLayout.THINGS:
+			if q[0] == kind and absf((q[1] as Vector2).x) > 20.0 and not TrojanMap.in_river(q[1]) and t.ruin.gone[TrojanLayout.THINGS.find(q)] == 0 and TrojanLayout.THINGS.filter(func(o: Array) -> bool: return o[0] != "flag" and (o[1] as Vector2).distance_to(q[1]) < 5.0).size() == 1:
+				return q[1]
+		for o: Dictionary in t.ruin.timber.loose_ones:
+			if o["kind"] == kind:
+				return o["at"]
+		return Vector2.INF
+	for turn in 2:
+		for kind: String in ["rack", "brazier", "column", "rock", "wall", "tower", "pole"]:
+			var c: Vector2 = near.call(kind)
+			var side := Vector2.from_angle(t.rng.randf() * TAU)
+			if kind == "wall":
+				for q: Array in TrojanLayout.THINGS:
+					if q[1] == c:
+						side = Vector2(sin(q[2]), cos(q[2])) * (1.0 if turn else -1.0)
+			var from := c + side * 3.0
+			t.film = [Vector3(c.x + 6, 4, c.y + 6), Vector3(c.x, 1, c.y)]
+			await wait(0.3)
+			var old := falls.wrecks.size()
+			for blow in 2 if kind == "tower" else 1:
+				t.ruin.burst(Vector3(c.x + side.x * 1.2, 0, c.y + side.y * 1.2), 1.6 if kind != "tower" else 3.0, Vector3(from.x, 0, from.y))
+				await wait(1.5)
+			await wait(7.0)
+			var mid := Vector2.ZERO
+			var n := 0
+			var deep := 0.0
+			for w: Dictionary in falls.wrecks.slice(old):
+				if not is_instance_valid(w["n"]) or kind != "pole" and w["pts"].size() == 3:       # a castle's flag that fell with it
+					continue
+				deep = minf(deep, low.call(w["n"]))
+				for q: Vector3 in w["pts"]:
+					mid += Vector2(q.x, q.z)
+					n += 1
+			mid = mid / maxi(n, 1) - c
+			print("   %s at %s, struck from %s, blocks near %s" % [kind, c, side, TrojanMap.blocks.filter(func(q: Array) -> bool: return (q[0] as Vector2).distance_to(c) < 4.0)])
+			check("%s: falls away from the blow (%.2f m, %d pieces)" % [kind, mid.dot(-side), n], n > 0 and mid.dot(-side) > 0.1)
+			check("%s: lies on the ground (%.2f)" % [kind, deep], deep > -0.25)
+	# the bridge
+	var east := TrojanLayout.BRIDGE
+	t.film = [Vector3(east.x + 9, 4, east.y + 6), Vector3(east.x, 0, east.y)]
+	await wait(0.3)
+	t.ruin.burst(Vector3(east.x, 0, east.y), 3.0, Vector3(east.x - 5, 0, east.y - 4))
+	var times := {}
+	var clock := 0.0
+	while clock < 12.0:
+		await get_tree().process_frame
+		clock += get_process_delta_time()
+		for r: Dictionary in t.ruin.timber.rafts:
+			if r["wet"] and not times.has(r["n"]):
+				times[r["n"]] = clock
+	var when := times.values()
+	when.sort()
+	check("the boards go in one after the other (%d boards in %.1f s)" % [when.size(), when.back() - when.front()], when.size() > 8 and when.back() - when.front() > 1.5)
+	var on := 0
+	var far := 0.0
+	for r: Dictionary in t.ruin.timber.rafts:
+		var p := Vector2((r["n"] as Node3D).position.x, (r["n"] as Node3D).position.z)
+		far = maxf(far, r["s"])
+		if absf(float(r["off"])) < TrojanWater.HALF - 0.2 and absf((r["n"] as Node3D).position.y - TrojanWater.FACE) < 0.35:
+			on += 1
+		else:
+			print("   off: ", p, " y ", (r["n"] as Node3D).position.y, " wait ", r["wait"], " s ", r["s"], " off ", r["off"])
+	check("they float on the river (%d of %d)" % [on, t.ruin.timber.rafts.size()], on >= t.ruin.timber.rafts.size() - 1)
+	check("and go down it (%.0f m past the bridge)" % (far - TrojanTimber._on_river(east).x), far - TrojanTimber._on_river(east).x > 8.0)
+	# leaves from under the feet
+	var b: Vector2 = TrojanLayout.BUSHES[1]
+	put(t.me, b + Vector2(-3, 0))
+	t.film = []
+	await wait(0.3)
+	var steps := int(t.cover.heard.get("step", 0))
+	for i in 40:
+		put(t.me, b + Vector2(-3 + i * 0.15, 0))
+		await get_tree().process_frame
+	check("steps in a bush throw leaves (%d)" % (int(t.cover.heard.get("step", 0)) - steps), int(t.cover.heard.get("step", 0)) - steps >= 4)
+	print("falls: %d failed" % bad)
+	get_tree().quit(bad)

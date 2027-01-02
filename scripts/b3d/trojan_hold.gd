@@ -12,6 +12,8 @@ var left := [0.0, 0.0]       # seconds each line still holds
 var was := [true, true]      # the horse is on the far side of the line
 var rows := [[], []]         # the bollards of each side
 var up := [0.0, 0.0]
+var poles: Array[Dictionary] = []      # the flags beside the lines: {at, n, tall, team, i}
+var cloth: MultiMesh
 var closed := [[], []]       # what they add to TrojanMap.blocks
 
 ## The bollards' places of one side, one list entry for each: [place, radius].
@@ -77,8 +79,9 @@ func setup(world: Node3D) -> void:
 				foot.position = Vector3(q.x, 0.25, q.y)
 				add_child(foot)
 				TrojanMap.blocks.append([q, 0.45])
+				poles.append({"at": q, "n": pole, "tall": 4.6, "team": t, "i": tops.size()})
 				tops.append(Vector4(q.x, 4.55, q.y, t))
-	TrojanLife.flags(self, tops, 1.9)
+	cloth = TrojanLife.flags(self, tops, 1.9).multimesh
 
 func _plain(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

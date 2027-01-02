@@ -23,13 +23,14 @@ var fish_a := Vector3.ZERO
 var fish_b := Vector3.ZERO
 var splash: MeshInstance3D
 var sail: Node3D
+var cloth: MultiMesh             # the flags of both castles
 var leaves: CPUParticles3D
 
 func setup(world: Node3D, c: Camera3D) -> void:
 	cam = c
 	rng.seed = 1184
 	world.add_child(self)
-	flags(self, TrojanLayout.FLAGS, 2.5)
+	cloth = flags(self, TrojanLayout.FLAGS, 2.5).multimesh
 	_gulls()
 	_doves()
 	_butterflies()
@@ -74,8 +75,9 @@ void vertex() {
 	float u = UV.x; float p = d.y * 6.28; float w = 7.0 + d.y * 2.0;
 	float gust = 0.75 + 0.35 * sin(TIME * 0.7 + p) + 0.15 * sin(TIME * 1.9 + p * 3.0);
 	float a = u * 7.5 - TIME * w + p;
-	VERTEX.z += (sin(a) * 0.10 + sin(a * 0.53 + UV.y * 1.7) * 0.07) * u * gust;
-	VERTEX.y += (sin(a * 0.8 + 1.0) * 0.03 - (1.0 - gust) * 0.22 * u) * u;
+	float calm = 1.0 - 0.86 * d.z;          // d.z: it lies on the ground
+	VERTEX.z += (sin(a * mix(1.0, 0.45, d.z)) * 0.10 + sin(a * 0.53 + UV.y * 1.7) * 0.07) * u * gust * calm + 0.055 * d.z;
+	VERTEX.y += (sin(a * 0.8 + 1.0) * 0.03 - (1.0 - gust) * 0.22 * u) * u * calm;
 	VERTEX.x *= 0.93 + 0.05 * gust;
 	fold = cos(a) * u * gust;
 }
@@ -96,6 +98,14 @@ void fragment() {
 	mi.extra_cull_margin = 3.0
 	into.add_child(mi)
 	return mi
+
+## Which cloth flies from the pole that stands here.
+static func flag_at(at: Vector3) -> int:
+	for i in TrojanLayout.FLAGS.size():
+		var q: Vector4 = TrojanLayout.FLAGS[i]
+		if Vector2(q.x - at.x, q.z - at.z).length() < 0.3:
+			return i
+	return -1
 
 # ---------------------------------------------------------------- wings
 
