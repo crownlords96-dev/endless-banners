@@ -125,6 +125,8 @@ func _ready() -> void:
 			bt.demo_say.call_deferred()
 		elif "rangetest" in args:
 			bt.demo_range.call_deferred("shot" in args)
+		elif "kiku" in args:
+			bt.demo_kiku.call_deferred()
 		elif "bowshow" in args:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:
