@@ -53,6 +53,27 @@ const SEASONS := [
 		# one mission a week is harder: a part of the oath. [place in the week, mission]
 		"oath": [[3, ["clean", 3]], [3, ["proud", 3]], [3, ["swift", 3]], [3, ["clean", 5]], [3, ["swift", 5]],
 			[3, ["proud", 5]], [3, ["clean", 8]], [3, ["swift", 8]], [4, ["boss", 5]]]},
+	# Season four (Yahya, Jan 2 2027): two commanders, both throwers of hidden blades. What is
+	# hidden is their names. A rolled map opens a little more with every clue (map_open); the
+	# dagger at its end shows in the last week, and both names with it.
+	{"id": 4, "n": "The Hidden Dagger", "hero": "foe_jing_ke", "hero_name": "The Envoy of Yan", "civ": "china",
+		"frame": "season4", "stickers": ["jing_ke", "taabbata"], "effects": ["coldriver", "desertnight"], "start": -1,
+		"secret": "map", "real": {"n": "Jing Ke", "t": "The Dagger in the Map"},
+		"hero2": "foe_taabbata", "hero2_lv": 35, "hero2_name": "Thabit of Fahm",
+		"real2": {"n": "Ta'abbata Sharran", "t": "Evil Under His Arm"},
+		"clues": ["An envoy leaves Yan with a gift for a king: one rolled map.",
+			"Far away, a mother asks her son what he hides under his arm.",
+			"The wind howls. The river is cold. The envoy sings and does not look back.",
+			"His tribe calls him Thabit. His enemies have another name for him.",
+			"The guards searched the envoy. They did not search the map.",
+			"He fights by night and writes the poem by morning.",
+			"The king unrolls the map. One hand's width is left.",
+			"Two men, two hidden blades. Neither will miss again.",
+			"The map is open. We are Jing Ke and Ta'abbata Sharran."],
+		# the Duel of Blades: a Bladecaster of another land every week, all eight in the last
+		"oath": [[3, ["blade_egypt", 1]], [3, ["blade_scotland", 1]], [3, ["blade_spain", 1]], [3, ["blade_korea", 1]],
+			[3, ["blade_byzantium", 1]], [3, ["blade_ottomans", 1]], [3, ["blade_sparta", 1]], [3, ["blade_japan", 1]],
+			[4, ["blades", 8]]]},
 ]
 ## The mask breaks when the ninth week opens.
 const REVEAL_DAY := 56
@@ -74,7 +95,17 @@ static func season() -> Dictionary:
 
 ## A season cannot open before its commander is in the game.
 static func ready_hero(s: Dictionary) -> bool:
-	return RigTweaks.T.has(String(s["hero"]))
+	return heroes(s).all(func(id): return RigTweaks.T.has(id))
+
+## The commanders of a season: one, in season four two.
+static func heroes(s: Dictionary) -> Array:
+	var out := [String(s.get("hero", ""))]
+	if s.has("hero2"):
+		out.append(String(s["hero2"]))
+	return out
+
+static func _same(a: String, b: String) -> bool:
+	return a.trim_prefix("foe_") == b.trim_prefix("foe_")
 
 static func is_open() -> bool:
 	return not season().is_empty()
@@ -97,7 +128,7 @@ static func weeks_open() -> int:
 ## chest shards until the player owns them.
 static func only(id: String) -> bool:
 	for s in SEASONS:
-		if String(s["hero"]) == id:
+		if heroes(s).has(id):
 			return true
 	return false
 
@@ -112,16 +143,18 @@ static func _hero_day(s: Dictionary) -> int:
 
 static func _secret(id: String) -> Dictionary:
 	for s in SEASONS:
-		if s.has("real") and String(s["hero"]).trim_prefix("foe_") == id.trim_prefix("foe_"):
+		if s.has("real") and heroes(s).any(func(h): return _same(h, id)):
 			return s
 	return {}
 
 ## His name, title... once the mask is broken; {} for everybody else, and until then.
 static func real(id: String) -> Dictionary:
 	var s := _secret(id)
-	return s["real"] if not s.is_empty() and _hero_day(s) >= REVEAL_DAY else {}
+	if s.is_empty() or _hero_day(s) < REVEAL_DAY:
+		return {}
+	return s["real"] if _same(String(s["hero"]), id) else s["real2"]
 
-## What his secret is: "mask", "hair", "" = he has none.
+## What his secret is: "mask", "hair", "map", "" = he has none.
 static func secret(id: String) -> String:
 	var s := _secret(id)
 	return "" if s.is_empty() else String(s.get("secret", "mask"))
@@ -134,6 +167,8 @@ static func has_mask(id: String) -> bool:
 static func masked(id: String) -> bool:
 	if not has_mask(id):
 		return false
+	if secret(id) == "map":      # only a name was hidden: nothing to put on again
+		return real(id).is_empty()
 	return real(id).is_empty() or (Data.S != null and bool(Data.S.get(_look_key(id), false)))
 
 static func _look_key(id: String) -> String:
@@ -157,8 +192,18 @@ static func mask_cracks(id: String) -> int:
 	var s := _secret(id)
 	return 0 if s.is_empty() else clampi(_hero_day(s) / 7, 0, 8)
 
-static func hero_name(s: Dictionary) -> String:
-	return String(real(String(s.get("hero", ""))).get("n", s.get("hero_name", "")))
+## How far the map of season four is unrolled, 0..1: a ninth more every week.
+static func map_open(id: String) -> float:
+	var s := _secret(id)
+	return 0.0 if s.is_empty() else clampf((_hero_day(s) / 7 + 1) / 9.0, 0.0, 1.0)
+
+static func hero_name(s: Dictionary, id := "") -> String:
+	var second := s.has("hero2") and _same(id, String(s["hero2"]))
+	return String(real(String(s.get("hero2" if second else "hero", ""))).get("n", s.get("hero2_name" if second else "hero_name", "")))
+
+## One short name in the older seasons, a list in season four.
+static func sets_of(v) -> Array:
+	return v if v is Array else [String(v)]
 
 ## A picture of his: the open face has "_r" at the end of its file name.
 static func pic(path: String, id: String) -> String:
@@ -296,13 +341,22 @@ static func prize(lv: int, gold_row: bool, s: Dictionary = {}) -> Dictionary:
 			8: return {"items": {"xp_s": 5}}
 		return {}
 	var sh := "shard:" + String(s.get("hero", ""))
+	if s.has("hero2"):
+		var at := int(s["hero2_lv"])
+		if lv == at:
+			return {"hero": String(s["hero2"])}
+		var sh2 := "shard:" + String(s["hero2"])
+		if lv == LEVELS:
+			return {"items": {sh: 40, sh2: 40}, "keys": {"legend": 3}, "gems": 100}
+		if lv > at and lv % 10 == 5:
+			sh = sh2
 	match lv:
 		1: return {"hero": String(s.get("hero", ""))}
 		10: return {"gems": 100, "keys": {"legend": 1}}
 		20: return {"effect": String(s["effects"][0])}
 		30: return _with_look({"frame": String(s["frame"])}, s, 0)
 		40: return {"effect": String(s["effects"][1])}
-		50: return {"stickers": String(s["stickers"])}
+		50: return {"stickers": s["stickers"]}
 		60: return _with_look({"items": {sh: 70}, "keys": {"legend": 3}, "gems": 100}, s, 1)
 	match lv % 10:
 		1, 5: return {"items": {sh: 20}}
@@ -325,7 +379,8 @@ static func _with_look(p: Dictionary, s: Dictionary, i: int) -> Dictionary:
 static func solid(p: Dictionary, s: Dictionary) -> Dictionary:
 	var out := p.duplicate(true)
 	if out.has("hero"):
-		out.erase("hero")   # joins on purchase, never waits
+		_join(String(out["hero"]))   # a letter cannot carry a commander
+		out.erase("hero")
 	if out.has("effect"):
 		# a letter cannot carry an effect: hand it over now
 		var pid := "wfx_" + String(out["effect"])
@@ -343,16 +398,25 @@ static func solid(p: Dictionary, s: Dictionary) -> Dictionary:
 			Store._grant("wsk_" + wid)
 			Treasury.set_skin(String(Data.S["cls"]), wid)   # worn at once; taken off in the shop
 	if out.has("stickers"):
-		var short := String(out["stickers"])
-		out.erase("stickers")
+		var all := []
 		var set3d: Dictionary = load("res://scripts/b3d/battle3d.gd").EMOJI
-		if set3d.has(short):
-			out["stickers"] = (set3d[short] as Array).map(func(nm): return "%s/%s" % [short, nm])
-		else:
+		for short in sets_of(out["stickers"]):
+			all.append_array((set3d.get(short, []) as Array).map(func(nm): return "%s/%s" % [short, nm]))
+		out.erase("stickers")
+		if all.is_empty():
 			out["gems"] = int(out.get("gems", 0)) + DUP_GEMS
+		else:
+			out["stickers"] = all
 	if out.has("frame"):
 		out["frame_perm"] = true
 	return out
+
+## A commander of the season enters the player's army.
+static func _join(id: String) -> void:
+	var c := Cmdrs.get_c(id)
+	if int(c["st"]) < 1:
+		c["st"] = 1
+		Cmdrs._auto_equip(c)
 
 static func taken(lv: int, gold_row: bool) -> bool:
 	# numbers come back from the save as floats
@@ -382,11 +446,6 @@ static func take(lv: int, gold_row: bool) -> String:
 	var p := prize(lv, gold_row, s)
 	(_st()["gold" if gold_row else "free"] as Array).append(lv)
 	var words := text(p, s)
-	if p.has("hero"):
-		var c := Cmdrs.get_c(String(p["hero"]))
-		if int(c["st"]) < 1:
-			c["st"] = 1
-			Cmdrs._auto_equip(c)
 	Online.grant_reward(solid(p, s))
 	Data.save_game()
 	return words
@@ -402,7 +461,7 @@ static func take_all() -> int:
 static func text(p: Dictionary, s: Dictionary) -> String:
 	var out := PackedStringArray()
 	if p.has("hero"):
-		out.append(hero_name(s))
+		out.append(hero_name(s, String(p["hero"])))
 	if p.has("effect"):
 		out.append(String(Treasury.EFFECTS.get(p["effect"], {}).get("n", "Weapon effect")))
 	if p.has("look"):
@@ -410,7 +469,7 @@ static func text(p: Dictionary, s: Dictionary) -> String:
 	if p.has("frame"):
 		out.append("Season frame")
 	if p.has("stickers"):
-		out.append("%s stickers" % hero_name(s))
+		out.append("%s stickers" % " and ".join(PackedStringArray(sets_of(p["stickers"]).map(func(x): return hero_name(s, String(x))))))
 	if p.has("gems"):
 		out.append("%d gems" % int(p["gems"]))
 	if p.has("gold"):
@@ -420,7 +479,7 @@ static func text(p: Dictionary, s: Dictionary) -> String:
 	for it in p.get("items", {}):
 		var nm := Tavern.item_name(String(it))
 		if String(it).begins_with("shard:"):
-			nm = "%s shards" % hero_name(s)
+			nm = "%s shards" % hero_name(s, String(it).trim_prefix("shard:"))
 		out.append("%s x%d" % [nm, int(p["items"][it])])
 	return ", ".join(out)
 
@@ -447,7 +506,8 @@ const T := {"win": "Win %d map battles", "boss": "Defeat %d bosses", "arena": "W
 	"forge": "Forge %d items", "repair": "Repair weapons %d times", "sell": "Sell %d items",
 	"socket": "Socket %d runes", "smelt": "Smelt %d items",
 	"clean": "Win %d map battles without a potion", "swift": "Win %d map battles in 90 seconds",
-	"proud": "Win %d map battles with half your health left"}
+	"proud": "Win %d map battles with half your health left",
+	"blades": "Duel of Blades: beat all %d throwers"}
 
 ## The small line under each mission.
 const HINT := {"win": "Beat your enemies on the world map", "boss": "Bring down the boss of a chapter",
@@ -455,7 +515,26 @@ const HINT := {"win": "Beat your enemies on the world map", "boss": "Bring down 
 	"potion": "Heal yourself in battle", "forge": "Make gear at the Smith", "repair": "Mend worn weapons at the Smith",
 	"sell": "Sell gear you do not need", "socket": "Put runes into your gear", "smelt": "Melt old gear at the Smith",
 	"clean": "Oath mission: no potion in the whole battle", "swift": "Oath mission: strike hard, do not wait",
-	"proud": "Oath mission: do not let them wear you down"}
+	"proud": "Oath mission: do not let them wear you down",
+	"blades": "Eight lands, one after the other"}
+
+## The eight lands of the Duel of Blades, in the order of the weeks, and what each throws.
+const BLADES := [["egypt", "Egypt", "the throwing stick"], ["scotland", "Scotland", "the dirk"], ["spain", "Spain", "the Almogavar knife"],
+	["korea", "Korea", "the throwing dart"], ["byzantium", "Byzantium", "the lead-weighted dart"], ["ottomans", "the Ottomans", "the dagger"],
+	["sparta", "Sparta", "the bronze dagger"], ["japan", "Japan", "the throwing star"]]
+
+## The land a Duel of Blades mission calls next, "" = another kind of mission, or all beaten.
+static func duel_civ(id: String, have: int) -> String:
+	if id == "blades":
+		return String(BLADES[have][0]) if have < BLADES.size() else ""
+	return id.trim_prefix("blade_") if id.begins_with("blade_") and have < 1 else ""
+
+## A Duel of Blades was won. In the last week only the thrower whose turn it is counts for
+## the eight, so the same one cannot be beaten eight times.
+static func duel_won(civ: String, of_eight: bool) -> void:
+	Meta.track("blade_" + civ)
+	if of_eight:
+		Meta.track("blades")
 
 const WEEKS := [
 	[["win", 10], ["skill", 20], ["crit", 15], ["forge", 5], ["boss", 2]],
@@ -501,7 +580,16 @@ static func daily_list() -> Array:
 	return out
 
 static func _row(m: Array, have: int, pts: int) -> Dictionary:
-	return {"t": String(T[m[0]]) % int(m[1]), "have": mini(have, int(m[1])), "need": int(m[1]), "pts": pts, "d": HINT.get(m[0], "")}
+	if String(m[0]).begins_with("blade_"):
+		for b in BLADES:
+			if m[0] == "blade_" + b[0]:
+				return {"t": "Duel of Blades: %s" % b[1], "have": mini(have, 1), "need": 1, "pts": pts,
+					"d": "Beat the thrower who fights with %s" % b[2], "duel": duel_civ(m[0], have), "id": m[0]}
+	var next := ""
+	if m[0] == "blades" and have < BLADES.size():
+		next = "Next: %s, %s" % [BLADES[have][1], BLADES[have][2]]
+	return {"t": String(T[m[0]]) % int(m[1]), "have": mini(have, int(m[1])), "need": int(m[1]), "pts": pts, "d": next if next != "" else String(HINT.get(m[0], "")),
+		"duel": duel_civ(String(m[0]), have), "id": m[0]}
 
 ## Meta.track tells the pass everything it counts. A finished mission pays its points at once.
 static func track(id: String, n: int) -> void:
@@ -595,6 +683,7 @@ static func self_test() -> Array:
 	ok.call("hero stays", Cmdrs.owned(hero))
 	bad.append_array(_mask_test())
 	bad.append_array(_oath_test())
+	bad.append_array(_map_test())
 	test_day = -1
 	test_season = 0
 	return bad
@@ -646,10 +735,73 @@ static func _oath_test() -> Array:
 	var gems := int(Data.S["gem_bal"])
 	take(60, true)
 	ok.call("second look worn", Store.owns("wsk_kingsgold") and Treasury.skin_of("shooters") == "kingsgold" and int(Data.S["gem_bal"]) == gems + 100)
+	var me := Cmdrs.main_id()
+	Treasury.set_look(me, "north")
+	ok.call("a commander's own look", Treasury.my_look() == "north" and Treasury.look_of("foe_saladin") == "kingsgold")
+	Treasury.set_look(me, "")
+	ok.call("his plain weapon", Treasury.my_look() == "" and Treasury.look_of("foe_saladin") == "kingsgold")
+	Treasury.set_look(me, "soulreaper")
+	ok.call("no look he does not own", Treasury.my_look() == "")
 	Treasury.set_skin(String(Data.S["cls"]), "")
 	ok.call("look off", Treasury.skin_of(String(Data.S["cls"])) == "")
 	ok.call("no look in older seasons", not prize(30, true, SEASONS[0]).has("look") and not prize(60, true, SEASONS[1]).has("look"))
 	ok.call("frame", (Data.S.get("arena_frames", []) as Array).has("season3") and String(Social.frame_def("arena_season3")["n"]) == "Oath of the North")
+	return bad
+
+## Season four: two commanders, the map, the Duel of Blades.
+static func _map_test() -> Array:
+	var bad := []
+	var ok := func(what: String, yes: bool):
+		if not yes:
+			bad.append("season 4: " + what)
+	test_season = 3
+	var s: Dictionary = SEASONS[3]
+	var a := String(s["hero"])
+	var b := String(s["hero2"])
+	for d in [0, 7, 55, 56, 59, DAYS + 20]:
+		test_day = d
+		var open: bool = d >= REVEAL_DAY
+		ok.call("names on day %d" % d, hero_name(s) == ("Jing Ke" if open else "The Envoy of Yan") \
+			and hero_name(s, "taabbata") == ("Ta'abbata Sharran" if open else "Thabit of Fahm"))
+		ok.call("map on day %d" % d, is_equal_approx(map_open(b), minf(1.0, (d / 7 + 1) / 9.0)) and masked(a) != open)
+		if not open:
+			for lv in range(1, LEVELS + 1):
+				var w := text(prize(lv, true, s), s)
+				ok.call("level %d tells the end" % lv, not w.contains("Jing") and not w.contains("abbata"))
+	ok.call("both only here", only(a) and only(b) and secret(a) == "map" and secret("taabbata") == "map" and hair_stage(b) == -1 and mask_cracks("foe_saladin") == 0)
+	ok.call("no season without them", ready_hero(s) == (RigTweaks.T.has(a) and RigTweaks.T.has(b)))
+	ok.call("nine clues, nine duels", (s["clues"] as Array).size() == WEEKS.size() and (s["oath"] as Array).size() == WEEKS.size())
+	for i in BLADES.size():
+		ok.call("thrower of " + BLADES[i][0], s["oath"][i][1][0] == "blade_" + BLADES[i][0] and Char3D.BUILTIN.has("bc_" + BLADES[i][0]))
+	test_day = 0
+	roll()
+	Data.S["gem_bal"] = COST
+	ok.call("buys", buy() and Cmdrs.owned(a) and not Cmdrs.owned(b))
+	var before := int(_st()["pts"])
+	ok.call("calls Egypt", String(week_list(0)[3]["duel"]) == "egypt")
+	duel_won("egypt", false)
+	ok.call("a duel pays once", int(_st()["pts"]) == before + WEEK_PTS and String(week_list(0)[3]["duel"]) == "")
+	duel_won("egypt", false)
+	ok.call("not twice", int(_st()["pts"]) == before + WEEK_PTS)
+	test_day = 57
+	for x in BLADES:
+		ok.call("turn of " + x[0], String(week_list(8)[4]["duel"]) == x[0])
+		duel_won(x[0], true)
+	ok.call("all eight beaten", int(week_list(8)[4]["have"]) == 8 and String(week_list(8)[4]["duel"]) == "" and int(week_list(7)[3]["have"]) == 1)
+	_st()["pts"] = (LEVELS - 1) * LEVEL_PTS
+	take(35, true)
+	ok.call("the second joins", Cmdrs.owned(b))
+	take(20, true)
+	take(40, true)
+	ok.call("both effects", Store.owns("wfx_coldriver") and Store.owns("wfx_desertnight"))
+	var last := prize(60, true, s)
+	ok.call("two statues", last["items"].has("shard:" + a) and last["items"].has("shard:" + b))
+	# the season ends before he is taken: he comes all the same
+	Data.S["cm"].erase(b)
+	solid(prize(35, true, s), s)
+	ok.call("he is never lost", Cmdrs.owned(b))
+	for id in [a, b]:
+		Data.S["cm"].erase(id)
 	return bad
 
 ## Season two: nobody may learn who he is before the last week, everybody does in it.

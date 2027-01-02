@@ -43,7 +43,7 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
-var ult_key := ""          # of a commander with two ultimates: the one that comes next (battle3d._ult_pick)
+var ult_key := ""          # the ultimate that comes next, "" if he has none (battle3d._ult_pick)
 var ult_past: Array = []
 var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
@@ -139,6 +139,7 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 	anim.play(s, maxf(blend, 0.4) if soft > 0.0 else blend)
 
+var riding := false # in the saddle (RedHare3D): nobody blocks his way
 var hold := false   # online opponent: his life comes from his own phone
 
 ## He falls now, whatever his life says (online: the server gave the round away).
@@ -430,6 +431,7 @@ func step_of(dir: Vector3) -> String:
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
 ## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+const WALK_PACE := 1.52   # metres a second the shared walking clip covers at speed 1 (measured on the foot)
 func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
@@ -456,7 +458,10 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
 			return
 		# on the ice his feet run in vain
-		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
+		# His legs go as fast as his body really moves, so the planted foot holds on the
+		# ground instead of sliding (the walking clip covers WALK_PACE at its own speed).
+		var legs := clampf(dir.length() * speed * k * slow * drag / float(holder.get_meta("walk_pace", WALK_PACE)), 0.5, 2.4)
+		play("walk", legs * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
@@ -677,8 +682,12 @@ func _pas_take() -> float:
 		k *= 1.0 - float(pas["dr"]) / 100.0
 	return k
 
-## Where an arrow leaves him: chest height, a little in front.
+## Where an arrow leaves him: chest height, a little in front. A body whose bow is held
+## elsewhere says so: "muzzle": [to his left, up, ahead] in metres.
 func muzzle() -> Vector3:
+	var at = holder.get_meta("def", {}).get("muzzle")
+	if at is Array:
+		return holder.global_position + holder.global_basis.orthonormalized() * Char3D._v3(at)
 	var h := float(holder.get_meta("def", {}).get("height", 2.2))
 	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
 

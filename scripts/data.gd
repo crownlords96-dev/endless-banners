@@ -339,6 +339,15 @@ func build_weapons(ed = null) -> void:
 			o["n"] = String(ShopCfg.val(spid, "n", o["n"]))
 			o["d"] = String(ShopCfg.val(spid, "d", o.get("d", "")))
 
+## The old drawn signature weapons are out of sight (Yahya, Jan 1 2027): no list, no pick at
+## the start, no sale, no boss drop. The one a player carries still counts in his numbers.
+const OLD_ARMS := false
+
+## A class without one gets its first for free, unseen.
+func give_arm() -> void:
+	if S != null and sig().is_empty() and not arm_list(String(S["cls"])).is_empty():
+		arm_buy(String(arm_list(String(S["cls"]))[0]["id"]))
+
 func one_pick(cls: String) -> bool:
 	return cls in ONE_PICK and not sig(cls).is_empty()
 
@@ -1161,10 +1170,13 @@ func crown_title() -> String:
 func mk_foe(n: int) -> Dictionary:
 	var boss := n % 5 == 0
 	var cls: String = pick(ORDER)
+	# one stage in five past chapter 1's oasis is the land's Bladecaster, besides those drawn
+	if n > 10 and n % 5 == 2:
+		cls = "shooters"
 	var c: Dictionary = CL[cls]
 	var f := (0.8 + 0.15 * (n - 1)) * pow(1.02, n - 1)
 	var fd := (0.8 + 0.12 * (n - 1)) * pow(1.01, n - 1)
-	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + c["unit"])
+	var nm: String = (pick(BOSSN) + " " + pick(BOSST)) if boss else (pick(ADJ) + " " + ("Bladecaster" if StoryData.bladecaster(n, cls) != "" else c["unit"]))
 	return {"stage": n, "boss": boss, "cls": cls, "name": nm,
 		"hp": int(round(c["hp"] * f * (1.35 if boss else 1.0))), "atk": int(round(c["atk"] * f * (1.1 if boss else 1.0))),
 		"def": int(round(c["def"] * fd)), "crit": int(c["crit"]) + (5 if boss else 0), "rar": 3 if boss else mini(3, int(n / 12.0)),

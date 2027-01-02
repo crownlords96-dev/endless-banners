@@ -94,6 +94,245 @@ const V := {
 			}
 		}
 	},
+	"foe_cleopatra": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Rome sends soldiers. I send one arrow."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I am the Nile. You are only sand."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Bow now, and I may forget your name."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "Straight to the heart!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "The hood opens!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Burn like the harbour!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Sleep, little serpent."
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "The sea wind is mine!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "From the top of the lighthouse!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Night of the cobra!"
+			}
+		}
+	},
+	"foe_imhotep": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I measured this ground. You will fall right there."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Kings are forgotten. Stone remembers."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I can heal you. After I defeat you."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "One clean line!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "Turn with the stars!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "The sky has weight!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Straight as a plumb line!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "Reach for heaven!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "Down like a capstone!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rise, eternal stair!"
+			}
+		}
+	},
+	"foe_constantine": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The sky already told me how this ends."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Four men shared the empire. I ended the sharing."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I build cities. You only burn them."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Over the bridge!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise with the sun!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "The river takes you!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Feel the storm of Rome!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Hold nothing back!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Light, break the clouds!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Sun and steel!"
+			},
+			"ult": {
+				"f": "",
+				"t": "In this light, I win!"
+			}
+		}
+	},
+	"foe_belisarius": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Count your men. Then count them again after me."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I took Rome with less than this."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Stand behind the trench. It will not help you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground is my ally!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Iron first!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Hear a thousand hooves!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Ring of iron!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Down on your walls!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "For the last legion!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Cataphracts, charge!"
+			}
+		}
+	},
+	"foe_kusunoki": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You counted a thousand men. Most of them are straw."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "A small castle. A very long siege."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Seven lives, one loyalty."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "One breath, one arrow!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "From every wall!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Fire on the slope!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Winter in the pass!"
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "Thunder over Chihaya!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "The crow sees all!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Straw army, rise!"
+			}
+		}
+	},
 	"foe_eulji_mundeok": {
 		"chance": 40,
 		"cd": 10,
@@ -192,7 +431,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Run, my wolves!"
+				"t": "The crescent closes!"
 			}
 		}
 	},
@@ -243,7 +482,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "Roar, both of you!"
+				"t": "Five peaks, one fist!"
 			}
 		}
 	},
@@ -294,7 +533,7 @@ const V := {
 			},
 			"ult": {
 				"f": "",
-				"t": "White tiger, jump!"
+				"t": "Come closer. Look at it."
 			}
 		}
 	},
@@ -545,527 +784,6 @@ const V := {
 			}
 		}
 	},
-	"foe_gorgo": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Come back with your shield. Or do not come back."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "I read men faster than letters."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "You talk too long for Sparta."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "Short answer!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Stand up straight!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Turn and learn!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Hold the line!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "No second warning!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "Sparta answers!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Look closer!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Come and break my shield!"
-			}
-		}
-	},
-	"foe_osman": {
-		"chance": 40,
-		"cd": 5,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "res://assets/voice/chars/foe_osman/entry.mp3",
-				"t": ""
-			},
-			"crescent_tide": {
-				"f": "res://assets/voice/chars/foe_osman/crescent_tide.mp3",
-				"t": ""
-			},
-			"rising_fang": {
-				"f": "res://assets/voice/chars/foe_osman/rising_fang.mp3",
-				"t": ""
-			},
-			"entry_2": {
-				"f": "res://assets/voice/chars/foe_osman/entry_2.mp3",
-				"t": ""
-			},
-			"entry_3": {
-				"f": "res://assets/voice/chars/foe_osman/entry_3.mp3",
-				"t": ""
-			},
-			"entry_4": {
-				"f": "res://assets/voice/chars/foe_osman/entry_4.mp3",
-				"t": ""
-			}
-		}
-	},
-	"foe_robert_bruce": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Scotland is not yours to take."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "I have fallen before. I always rise."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "One blow of this axe is enough."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "The loch rises!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Up, lion!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Feel the highland storm!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Thunder over the glen!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "Break their line!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "Split them like de Bohun!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "For the crown of Scone!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Bannockburn!"
-			}
-		}
-	},
-	"foe_thutmose_iii": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Take this field, and we take a thousand cities."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "The narrow road brought me to you."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Kneel to the falcon of the Two Lands."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "The Nile rises!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Strike, cobra!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Drown in the flood!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "The sky answers me!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "Seventeen storms!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "By the light of Ra!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Blue fire of Thebes!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Megiddo falls today!"
-			}
-		}
-	},
-	"foe_cleopatra": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Rome sends soldiers. I send one arrow."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "I am the Nile. You are only sand."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Bow now, and I may forget your name."
-			},
-			"piercing_arrow": {
-				"f": "",
-				"t": "Straight to the heart!"
-			},
-			"fan_volley": {
-				"f": "",
-				"t": "The hood opens!"
-			},
-			"fire_rain": {
-				"f": "",
-				"t": "Burn like the harbour!"
-			},
-			"frost_snare": {
-				"f": "",
-				"t": "Sleep, little serpent."
-			},
-			"storm_arrow": {
-				"f": "",
-				"t": "The sea wind is mine!"
-			},
-			"eagle_shot": {
-				"f": "",
-				"t": "From the top of the lighthouse!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Night of the cobra!"
-			}
-		}
-	},
-	"foe_imhotep": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "I measured this ground. You will fall right there."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "Kings are forgotten. Stone remembers."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "I can heal you. After I defeat you."
-			},
-			"sunbolt_sweep": {
-				"f": "",
-				"t": "One clean line!"
-			},
-			"cyclone_twirl": {
-				"f": "",
-				"t": "Turn with the stars!"
-			},
-			"thunder_pike": {
-				"f": "",
-				"t": "The sky has weight!"
-			},
-			"charging_thrust": {
-				"f": "",
-				"t": "Straight as a plumb line!"
-			},
-			"heavens_spear": {
-				"f": "",
-				"t": "Reach for heaven!"
-			},
-			"sky_plunge": {
-				"f": "",
-				"t": "Down like a capstone!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Rise, eternal stair!"
-			}
-		}
-	},
-	"foe_constantine": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "The sky already told me how this ends."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "Four men shared the empire. I ended the sharing."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "I build cities. You only burn them."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "Over the bridge!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Rise with the sun!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "The river takes you!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Feel the storm of Rome!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "Hold nothing back!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "Light, break the clouds!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Sun and steel!"
-			},
-			"ult": {
-				"f": "",
-				"t": "In this light, I win!"
-			}
-		}
-	},
-	"foe_belisarius": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Count your men. Then count them again after me."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "I took Rome with less than this."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Stand behind the trench. It will not help you."
-			},
-			"ground_slam": {
-				"f": "",
-				"t": "The ground is my ally!"
-			},
-			"shield_bash": {
-				"f": "",
-				"t": "Iron first!"
-			},
-			"quake_wave": {
-				"f": "",
-				"t": "Hear a thousand hooves!"
-			},
-			"iron_spin": {
-				"f": "",
-				"t": "Ring of iron!"
-			},
-			"meteor_hammer": {
-				"f": "",
-				"t": "Down on your walls!"
-			},
-			"titans_roar": {
-				"f": "",
-				"t": "For the last legion!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Cataphracts, charge!"
-			}
-		}
-	},
-	"foe_kusunoki": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "You counted a thousand men. Most of them are straw."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "A small castle. A very long siege."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Seven lives, one loyalty."
-			},
-			"piercing_arrow": {
-				"f": "",
-				"t": "One breath, one arrow!"
-			},
-			"fan_volley": {
-				"f": "",
-				"t": "From every wall!"
-			},
-			"fire_rain": {
-				"f": "",
-				"t": "Fire on the slope!"
-			},
-			"frost_snare": {
-				"f": "",
-				"t": "Winter in the pass!"
-			},
-			"storm_arrow": {
-				"f": "",
-				"t": "Thunder over Chihaya!"
-			},
-			"eagle_shot": {
-				"f": "",
-				"t": "The crow sees all!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Straw army, rise!"
-			}
-		}
-	},
-	"foe_cao_cao": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "You brought an army. I only need its bread."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "The old horse still dreams of a thousand miles."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Fight well, and I will hire you."
-			},
-			"ground_slam": {
-				"f": "",
-				"t": "The ground answers me!"
-			},
-			"shield_bash": {
-				"f": "",
-				"t": "Out of my road!"
-			},
-			"quake_wave": {
-				"f": "",
-				"t": "Like waves on the stone shore!"
-			},
-			"iron_spin": {
-				"f": "",
-				"t": "Clear the field!"
-			},
-			"meteor_hammer": {
-				"f": "",
-				"t": "Fall, mountain!"
-			},
-			"titans_roar": {
-				"f": "",
-				"t": "The north is awake!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Burn it all!"
-			}
-		}
-	},
-	"foe_el_cid": {
-		"chance": 40,
-		"cd": 10,
-		"db": 0,
-		"lines": {
-			"entry": {
-				"f": "",
-				"t": "Send your champion. I am mine."
-			},
-			"entry_2": {
-				"f": "",
-				"t": "My king sent me away. My sword stayed."
-			},
-			"entry_3": {
-				"f": "",
-				"t": "Friends call me Cid. You may call me trouble."
-			},
-			"crescent_tide": {
-				"f": "",
-				"t": "Cut the wave!"
-			},
-			"rising_fang": {
-				"f": "",
-				"t": "Up, blade!"
-			},
-			"riptide_spin": {
-				"f": "",
-				"t": "Turn and strike!"
-			},
-			"static_edge": {
-				"f": "",
-				"t": "Stand still!"
-			},
-			"maelstrom_blade": {
-				"f": "",
-				"t": "For Valencia!"
-			},
-			"heaven_splitter": {
-				"f": "",
-				"t": "Heaven, open!"
-			},
-			"azure_wrath": {
-				"f": "",
-				"t": "Burn bright, my sword!"
-			},
-			"ult": {
-				"f": "",
-				"t": "Ride with me, one last time!"
-			}
-		}
-	},
 	"foe_lu_bu": {
 		"chance": 40,
 		"cd": 10,
@@ -1261,5 +979,287 @@ const V := {
 				"t": "Heavenly horses, descend!"
 			}
 		}
-	}
+	},
+	"foe_gorgo": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Come back with your shield. Or do not come back."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I read men faster than letters."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "You talk too long for Sparta."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Short answer!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Stand up straight!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and learn!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold the line!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "No second warning!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Sparta answers!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Look closer!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Come and break my shield!"
+			}
+		}
+	},
+	"foe_osman": {
+		"chance": 40,
+		"cd": 5,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "res://assets/voice/chars/foe_osman/entry.mp3",
+				"t": ""
+			},
+			"crescent_tide": {
+				"f": "res://assets/voice/chars/foe_osman/crescent_tide.mp3",
+				"t": ""
+			},
+			"rising_fang": {
+				"f": "res://assets/voice/chars/foe_osman/rising_fang.mp3",
+				"t": ""
+			},
+			"entry_2": {
+				"f": "res://assets/voice/chars/foe_osman/entry_2.mp3",
+				"t": ""
+			},
+			"entry_3": {
+				"f": "res://assets/voice/chars/foe_osman/entry_3.mp3",
+				"t": ""
+			},
+			"entry_4": {
+				"f": "res://assets/voice/chars/foe_osman/entry_4.mp3",
+				"t": ""
+			}
+		}
+	},
+	"foe_robert_bruce": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Scotland is not yours to take."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I have fallen before. I always rise."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "One blow of this axe is enough."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The loch rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, lion!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Feel the highland storm!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Thunder over the glen!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Break their line!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split them like de Bohun!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the crown of Scone!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Bannockburn!"
+			}
+		}
+	},
+	"foe_thutmose_iii": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Take this field, and we take a thousand cities."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The narrow road brought me to you."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Kneel to the falcon of the Two Lands."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "The Nile rises!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Strike, cobra!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Drown in the flood!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "The sky answers me!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Seventeen storms!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "By the light of Ra!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Blue fire of Thebes!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Megiddo falls today!"
+			}
+		}
+	},
+	"foe_cao_cao": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You brought an army. I only need its bread."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The old horse still dreams of a thousand miles."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Fight well, and I will hire you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground answers me!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Out of my road!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Like waves on the stone shore!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Clear the field!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Fall, mountain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "The north is awake!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride them down!"
+			}
+		}
+	},
+	"foe_el_cid": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Send your champion. I am mine."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My king sent me away. My sword stayed."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Friends call me Cid. You may call me trouble."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Cut the wave!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, blade!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and strike!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Stand still!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "For Valencia!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven, open!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Burn bright, my sword!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride with me, one last time!"
+			}
+		}
+	},
 }
