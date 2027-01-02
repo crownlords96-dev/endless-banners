@@ -16326,6 +16326,46 @@ const T := {
 			"t": "Emperor of the Long Road"
 		}
 	},
+	"foe_leonidas": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Leonidas",
+			"role": "hero",
+			"story": "Three hundred walked with him to a narrow pass. When their spears broke they used swords, and the pass still remembers their names.",
+			"t": "King of the Hot Gates"
+		}
+	},
+	"foe_ramesses": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "infantry",
+			"n": "Ramesses II",
+			"role": "hero",
+			"story": "At Kadesh his army broke and he stood alone among the chariots. He came home, carved the day into stone and signed the oldest peace we can still read.",
+			"t": "Lion of Kadesh"
+		}
+	},
+	"foe_paredes": {
+		"_game": {
+			"civ": "spain",
+			"cls": "armored",
+			"n": "Diego de Paredes",
+			"role": "hero",
+			"story": "Soldiers swore he once held a whole bridge alone. He laughed at the story, but he never said it was not true.",
+			"t": "Samson of Extremadura"
+		}
+	},
+	"foe_wallace": {
+		"_game": {
+			"civ": "scotland",
+			"cls": "armored",
+			"n": "William Wallace",
+			"role": "hero",
+			"story": "He had no crown and no castle. At a narrow bridge near Stirling a country without a king remembered that it was a country.",
+			"t": "Guardian of Scotland"
+		}
+	},
 	"foe_gorgo": {
 		"_game": {
 			"civ": "sparta",

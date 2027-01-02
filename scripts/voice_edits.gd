@@ -980,6 +980,202 @@ const V := {
 			}
 		}
 	},
+	"foe_leonidas": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Come and take them."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "This pass is narrow. So is your future."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "My spear is broken. I still have two answers."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Strike the wave!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, bronze!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn, Sparta!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Sparks for the gods!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Hold the pass!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "From the cliff!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the three hundred!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Stand with me, one last time!"
+			}
+		}
+	},
+	"foe_ramesses": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I am the sun. You are standing in my light."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My army ran. I did not."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Carve this day into the stone."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "River of gold!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise, cobra!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both blades to the sun!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Four stone kings!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The Nile turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Fall, horizon!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For Thebes!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Lions, drive!"
+			}
+		}
+	},
+	"foe_paredes": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "One of me on the bridge. How many of you?"
+			},
+			"entry_2": {
+				"f": "",
+				"t": "They say I am strong. Please check."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two swords, because one keeps breaking."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "Down, stones!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Move, little wall!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "The river shakes!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Around we go!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Catch this!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "Hear Spain roar!"
+			},
+			"ult": {
+				"f": "",
+				"t": "This bridge is closed!"
+			}
+		}
+	},
+	"foe_wallace": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I have no crown. I have a country."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You came over a very narrow bridge."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Ask the hills who I am."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "Break the bridge!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Out of our hills!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "The ground is ours!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Both blades, turn!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Fall like the rain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "Roar, highlands!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Freedom has thorns!"
+			}
+		}
+	},
 	"foe_gorgo": {
 		"chance": 40,
 		"cd": 10,

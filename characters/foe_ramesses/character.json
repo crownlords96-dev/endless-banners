@@ -1,0 +1,61 @@
+{
+	"id": "foe_ramesses",
+	"short": "ramesses",
+	"name": "Ramesses II",
+	"title": "Lion of Kadesh",
+	"civ": "egypt",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 30 years old, bronze skin, strong hooked nose, dark eyes with black eye paint, clean-shaven, a short straight gold and blue ceremonial chin beard. The rounded BLUE WAR CROWN of Egypt, low and smooth with small gold dots and one gold cobra in front, close to the head, face fully open. Armor: a wide collar of gold, blue and red plates over the shoulders and upper chest, a breastplate of small gold scales on the huge chest with one falcon with open wings on it, a stiff gold armor collar close to the neck, both upper arms BARE with a gold band on each, small gold shoulder guards, long gold and blue bracers, a wide red and gold belt, a short white pleated war skirt with gold scales that ends ABOVE the knees and is split between the legs, gold shin guards, leather sandals.",
+	"weapon": "ONE single Egyptian KHOPESH: a one-handed bronze sword whose blade first goes straight and then bends into a strong sickle curve with the sharp edge outside, a gold line along the blade, a straight grip wrapped in blue leather, and a small gold pommel shaped like a lion head (draw only one sword, the game copies it for the other hand)",
+	"colours": [
+		"#e6b335",
+		"#1f5fae",
+		"#b8322a",
+		"#f1e6cf"
+	],
+	"ultimate": {
+		"name": "Alone at Kadesh",
+		"idea": "He raises both khopesh to the sun, a chariot of golden light with two lions drives out of the ground behind him and runs over the foe."
+	},
+	"passives": [
+		{
+			"name": "Alone at Kadesh",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "King of Stone",
+			"branch": "defense",
+			"kind": "thorns"
+		},
+		{
+			"name": "The First Peace",
+			"branch": "tactic",
+			"kind": "potion"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "cao_cao (two swords, no shield)"
+}
