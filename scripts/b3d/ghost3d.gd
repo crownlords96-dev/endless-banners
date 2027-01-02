@@ -188,8 +188,13 @@ static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMateria
 		_code_grey.code = CODE_GREY
 	var m := ShaderMaterial.new()
 	m.shader = _code_grey
+	# what he holds is whole: the fray is measured from a piece's own place, and his sword's place is his hand,
+	# so with the body's material everything under the hand was eaten away and he seemed to hold nothing
+	var held: ShaderMaterial = m.duplicate()
+	held.set_shader_parameter("cut", -50.0)
+	held.set_shader_parameter("wave", 0.0)
 	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
-		mi.material_override = m
+		mi.material_override = m if mi.skin != null else held
 		mi.material_overlay = null
 	holder.scale *= size
 	ash = true
@@ -200,6 +205,7 @@ static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMateria
 		w.holder = holder
 		w.who = who
 		w.mat = m
+		w.held = held
 		w.find(sk)
 		# no two of them alike: his size, his grey, how he carries his head, and now and then an arm he has lost
 		if size < 1.2:
@@ -213,7 +219,7 @@ static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMateria
 		holder.set_meta("wraith", w)
 	holder.set_meta("trail_color", GREY)
 	holder.set_meta("fx_pal", [GREY, GREY.darkened(0.4), GREY.lightened(0.25)])
-	holder.set_meta("ghost_mats", [m])
+	holder.set_meta("ghost_mats", [m, held])
 	return m
 
 ## Dresses a built fighter (Char3D.build's holder) as a ghost.
@@ -249,6 +255,12 @@ class Wraith extends SkeletonModifier3D:
 	var holder: Node3D
 	var who = null                 # his Fighter3D (state, guard), or null in a film
 	var mat: ShaderMaterial
+	var held: ShaderMaterial       # his sword's material: the same, without the fray
+
+	func _fade(v: float) -> void:
+		mat.set_shader_parameter("fade", v)
+		if held != null:
+			held.set_shader_parameter("fade", v)
 	var b := {}                    # bone name -> index
 	var t := 0.0
 	var seed_t := 0.0
@@ -339,7 +351,7 @@ class Wraith extends SkeletonModifier3D:
 			if blink > 0.0:
 				blink -= dt
 				if mat != null:
-					mat.set_shader_parameter("fade", clampf(1.0 - absf(blink - 0.16) / 0.16, 0.0, 1.0) * 0.92)
+					_fade(clampf(1.0 - absf(blink - 0.16) / 0.16, 0.0, 1.0) * 0.92)
 				if blink <= 0.16 and not blinked:
 					blinked = true
 					Ghost3D.shed(self, holder.get_parent(), holder.position, 6, 0.9)
@@ -348,7 +360,7 @@ class Wraith extends SkeletonModifier3D:
 					last_at = holder.global_position
 					Ghost3D.shed(self, holder.get_parent(), blink_to, 6, 0.9)
 				if blink <= 0.0 and mat != null:
-					mat.set_shader_parameter("fade", 0.0)
+					_fade(0.0)
 			elif state == "free" and gap.length() > 5.5:
 				blink_in -= dt
 				if blink_in <= 0.0:
@@ -395,16 +407,16 @@ class Wraith extends SkeletonModifier3D:
 			flick -= dt
 			side = flick_side
 			if mat != null:
-				mat.set_shader_parameter("fade", 0.5 if flick > 0.0 else 0.0)
+				_fade(0.5 if flick > 0.0 else 0.0)
 		# ---- his guard is not a raised shield: he is smoke for the moment and the blade goes through
 		var guarding: bool = who != null and who.guard
 		smoke = move_toward(smoke, 1.0 if guarding else 0.0, dt * 7.0)
 		if mat != null and flick <= 0.0 and blink <= 0.0 and smoke > 0.01:
-			mat.set_shader_parameter("fade", smoke * (0.55 + 0.12 * sin(tt * 23.0)))
+			_fade(smoke * (0.55 + 0.12 * sin(tt * 23.0)))
 			smoked = true
 		elif mat != null and smoked and flick <= 0.0 and blink <= 0.0:
 			smoked = false
-			mat.set_shader_parameter("fade", 0.0)
+			_fade(0.0)
 		# ---- a heavy blow takes him apart at the waist for a moment
 		if who != null:
 			var hp_now := float(who.hp)
