@@ -1659,6 +1659,9 @@ func _open_sounds() -> void:
 ## Who the ghosts of a stage are: the grey soldier of Yahya's design (the stage's own
 ## opponent only lends him his strength).
 func _ghost_id() -> String:
+	# the temple on the Nile ends on its own boss, the Warden of the Eclipse
+	if ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("egypt") and Char3D.BUILTIN.has(Ghost3D.WARDEN_ID):
+		return Ghost3D.WARDEN_ID
 	return Ghost3D.SOLDIER_ID if Char3D.BUILTIN.has(Ghost3D.SOLDIER_ID) else foe_id
 
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
@@ -1669,6 +1672,8 @@ func _ghost_dress(f: Fighter3D) -> void:
 		Ghost3D.mount(f.holder, f)
 		if f.holder.has_meta("horse"):
 			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
+	elif f.id == Ghost3D.WARDEN_ID:
+		Ghost3D.dress_grey(f.holder, 1.5, f)
 	elif f.id == Ghost3D.SOLDIER_ID:
 		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0, f)
 	else:

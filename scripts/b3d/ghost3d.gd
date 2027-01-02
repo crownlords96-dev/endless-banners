@@ -135,6 +135,7 @@ static func mount(holder: Node3D, rider = null) -> void:
 ## The grey soldier (Yahya's design, Jan 2 2027): his own greys, read from the colours on
 ## his faces' corners, each facet flat; legs fray into ash below the knee; the eyes shine.
 const SOLDIER_ID := "ghost_soldier"
+const WARDEN_ID := "ghost_warden"     # the boss of the temple on the Nile
 const GREY := Color(0.74, 0.76, 0.8)
 const CODE_GREY := "shader_type spatial;
 render_mode cull_disabled, specular_disabled;
