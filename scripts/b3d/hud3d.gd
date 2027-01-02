@@ -574,6 +574,9 @@ func _draw() -> void:
 		if art.has(n_key):
 			var n_tx: Texture2D = art[n_key]
 			var n_h := (176.0 if host.banner == "FIGHT!" else 120.0) * s
+			# the count punches in: each number lands big and settles
+			if host.banner in ["1", "2", "3", "FIGHT!"]:
+				n_h *= 1.0 + 0.9 * exp(-float(host.banner_age) * 11.0)
 			var n_w := n_h * n_tx.get_width() / float(n_tx.get_height())
 			draw_texture_rect(n_tx, Rect2(size.x * 0.5 - n_w * 0.5, size.y * 0.36 - n_h * 0.5, n_w, n_h), false, Color(1, 1, 1, n_ba))
 		else:

@@ -152,6 +152,7 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 	anim.play(s, maxf(blend, 0.4) if soft > 0.0 else blend)
 
+var riding := false # in the saddle (RedHare3D): nobody blocks his way
 var hold := false   # online opponent: his life comes from his own phone
 
 ## He falls now, whatever his life says (online: the server gave the round away).

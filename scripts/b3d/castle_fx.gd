@@ -34,6 +34,14 @@ static func _shape(kind: String) -> Mesh:
 				var b4 := BoxMesh.new()
 				b4.size = Vector3(0.11, 0.012, 0.07)
 				m = b4
+			"shard":
+				var ps := PrismMesh.new()
+				ps.size = Vector3(0.14, 0.12, 0.03)
+				m = ps
+			"plank":
+				var bp := BoxMesh.new()
+				bp.size = Vector3(0.34, 0.035, 0.09)
+				m = bp
 			"tongue":
 				var p := PrismMesh.new()
 				p.size = Vector3(0.16, 0.5, 0.05)
@@ -218,6 +226,113 @@ static func petals(into: Node3D, a: float, col: Color) -> void:
 		p.particle_flag_rotate_y = false
 		p.angular_velocity_min = -220.0
 		p.angular_velocity_max = 220.0
+
+## The commander has won: petals fall over him from every side of the yard, in shades
+## of his colour, each cloud its own size.
+static func petal_rain(into: Node3D, at: Vector3, col: Color) -> void:
+	if Bits3D.lite:
+		return
+	for i in 5:
+		var off := Vector3(randf_range(-5.0, 5.0), randf_range(6.0, 8.5), randf_range(-5.0, 5.0))
+		var p := _burst(into, at + off, "petal", randi_range(35, 70), randf_range(4.5, 6.5), shades(col))
+		p.explosiveness = randf_range(0.1, 0.4)
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(randf_range(2.0, 3.5), 0.6, randf_range(2.0, 3.5))
+		p.direction = Vector3.DOWN
+		p.spread = 55.0
+		p.initial_velocity_min = 0.3
+		p.initial_velocity_max = 1.4
+		p.gravity = Vector3(randf_range(-0.3, 0.3), -1.5, randf_range(-0.3, 0.3))
+		p.damping_min = 0.6
+		p.damping_max = 1.2
+		p.scale_amount_min = 0.7
+		p.scale_amount_max = 1.5
+		p.particle_flag_rotate_y = false
+
+## A fighter is thrown onto the jars or the crates at the edge of the paving: they
+## break into real pieces that fly the way he was going. Each break is its own: the
+## count, the speed and the spread are drawn anew.
+static func smash(into: Node3D, at: Vector3, way: Vector3, kind: String) -> void:
+	var cols: Array = [Color("#c98a5a"), Color("#a9683f"), Color("#7d4a2c")] if kind == "jar" else [Color("#b98a55"), Color("#8a5f36"), Color("#5e3f24")]
+	var n := randi_range(7, 10) if Bits3D.lite else randi_range(14, 24)
+	for i in n:
+		var pc := Piece.new()
+		var mi := MeshInstance3D.new()
+		if kind == "jar":
+			# a curved sherd: a thin wedge, each its own size
+			var pm := PrismMesh.new()
+			pm.size = Vector3(randf_range(0.12, 0.3), randf_range(0.1, 0.26), randf_range(0.025, 0.05))
+			pm.left_to_right = randf_range(0.1, 0.9)
+			mi.mesh = pm
+		else:
+			# a plank or a splinter of one
+			var bm := BoxMesh.new()
+			bm.size = Vector3(randf_range(0.18, 0.62), 0.04, randf_range(0.05, 0.14))
+			mi.mesh = bm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = (cols[randi() % 3] as Color).lerp(cols[randi() % 3], randf())
+		mat.roughness = 1.0
+		mi.material_override = mat
+		pc.add_child(mi)
+		pc.position = at + Vector3(randf_range(-0.5, 0.5), randf_range(0.2, 1.0), randf_range(-0.5, 0.5))
+		pc.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		pc.vel = (way + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7))).normalized() * randf_range(1.0, 5.5) + Vector3(0, randf_range(1.5, 4.5), 0)
+		pc.spin = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		pc.flat_y = 0.03 if kind != "jar" else randf_range(0.02, 0.05)
+		into.add_child(pc)
+	Ghost3D.sound("castle_jar" if kind == "jar" else "castle_crate", -3.0)
+
+## One broken piece: it flies, falls, skids a little and then lies where it stopped for
+## the rest of the fight (Yahya: "their remains stay on the yard, they do not vanish").
+class Piece extends Node3D:
+	var vel := Vector3.ZERO
+	var spin := Vector3.ZERO
+	var flat_y := 0.03
+	var hops := 0
+	func _process(dt: float) -> void:
+		vel.y -= 13.0 * dt
+		position += vel * dt
+		rotation += spin * dt
+		# it never leaves the yard
+		var flat := Vector2(position.x, position.z)
+		if flat.length() > Castle3D.R - 1.2:
+			flat = flat.limit_length(Castle3D.R - 1.2)
+			position.x = flat.x
+			position.z = flat.y
+			vel.x *= -0.3
+			vel.z *= -0.3
+		if position.y <= flat_y and vel.y < 0.0:
+			position.y = flat_y
+			hops += 1
+			if hops >= 2 or absf(vel.y) < 1.6:
+				# at rest: lying flat, turned whichever way it came down
+				rotation = Vector3(0.0 if randf() < 0.8 else randf_range(-0.3, 0.3), rotation.y, PI / 2 if get_child(0).mesh is PrismMesh else 0.0)
+				if get_child(0).mesh is PrismMesh:
+					rotation = Vector3(PI / 2, rotation.y, 0)
+				set_process(false)
+				return
+			vel = Vector3(vel.x * 0.45, -vel.y * 0.3, vel.z * 0.45)
+			spin *= 0.5
+
+## A heavy blow shakes the walls: grit and small stones drop from the battlements at a
+## few places nearest the blow, never the same places twice.
+static func wall_grit(into: Node3D, near: Vector3) -> void:
+	if Bits3D.lite:
+		return
+	var a0 := atan2(near.x, -near.z)
+	for i in randi_range(3, 6):
+		var a := a0 + randf_range(-1.3, 1.3)
+		var d := _burst(into, Castle3D._at(a, Castle3D.R - randf_range(0.5, 0.9), randf_range(6.4, 7.2)), "crumb", randi_range(4, 10), 1.5, [Color("#dcc094"), Color("#b8996c"), Color("#8f7350")])
+		d.direction = Vector3.DOWN
+		d.spread = 20.0
+		d.initial_velocity_min = 0.0
+		d.initial_velocity_max = 0.9
+		d.gravity = Vector3(0, -8.5, 0)
+		d.explosiveness = randf_range(0.3, 0.7)
+		d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		d.emission_box_extents = Vector3(randf_range(0.5, 1.6), 0.1, randf_range(0.5, 1.6))
+		d.scale_amount_min = 0.35
+		d.scale_amount_max = randf_range(0.8, 1.3)
 
 # ---------------------------------------------------------------- the name
 ## His name in cut letters (real depth) rises out of the floor beside his way in.

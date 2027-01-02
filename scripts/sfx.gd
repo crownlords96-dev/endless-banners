@@ -107,6 +107,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# Dec 31: Tariq's ship and walking in its sea (tools/ship_sounds.py)
 	"sea_in", "sea_out", "water_step", "water_splash", "ship_creak", "ship_crash", "ship_blast",
 	"fire_catch", "fire_burn",
+	# Dec 31: Lu Bu's horse (Higgsfield sound effects)
+	"hare_neigh", "hare_gallop", "hare_sweep",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
 	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
 	"event_horn", "war_drums", "gong", "prize",
