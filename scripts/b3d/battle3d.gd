@@ -982,9 +982,15 @@ func _intro_tick(dt: float) -> void:
 			if n >= 3:
 				_intro_done()
 				say("FIGHT!", 1.2)
+				# the bell, the crowd on its feet, and every fire bowl leaps in his colour
+				Sfx.play("gong")
+				_cheer("crowd")
+				crowd_cheer = 1.0
+				CastleFx.flare(world, Castle3D.fires(-1), _intro_col(hero), 1.0)
 				return
 			if banner != str(n + 1):
 				say(str(n + 1), COUNT_BEAT + 0.3)
+				Ghost3D.sound("count_drum", -2.0)
 			hud.queue_redraw()
 	hero.tick(dt)
 	foe.tick(dt)
@@ -1010,6 +1016,75 @@ func _intro_done() -> void:
 	ai_cd = maxf(ai_cd, 1.2)
 	hud.visible = true
 	_open_sounds()
+
+## A warning before the opponent's heavy blow (Yahya, Jan 2): as he winds up, a small
+## solid mark in his own colour springs up over his head, so a block is a matter of
+## skill. Real 3D pieces (a tapering bar and a stud), never a picture card.
+var tell_n := -1
+func _tell_tick() -> void:
+	if foe == null or foe.atk_n == tell_n:
+		return
+	tell_n = foe.atk_n
+	if foe.atk_name != "heavy" or over != "" or intro_t >= 0.0:
+		return
+	var col: Color = foe.holder.get_meta("trail_color", Color(1.0, 0.45, 0.3))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col.lightened(0.25)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = col.darkened(0.55)
+	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mark := Node3D.new()
+	for d: Array in [[1.0, mat], [1.22, edge]]:
+		var bar := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.16, 0.42, 0.1) * float(d[0])
+		bar.mesh = pm
+		bar.rotation.z = PI            # the point down, like the stroke of "!"
+		bar.position = Vector3(0, 0.36, -0.03 if d[1] == edge else 0.0)
+		bar.material_override = d[1]
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(bar)
+		var dot := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.11, 0.11, 0.1) * float(d[0])
+		dot.mesh = bm
+		dot.rotation.z = PI / 4
+		dot.position = Vector3(0, 0.0, -0.03 if d[1] == edge else 0.0)
+		dot.material_override = d[1]
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(dot)
+	var tall := float(foe.holder.get_meta("def", {}).get("height", 2.2))
+	foe.holder.add_child(mark)
+	mark.top_level = true
+	mark.global_position = foe.holder.global_position + Vector3(0, tall * 0.96, 0)
+	mark.look_at(cam.global_position, Vector3.UP, true)
+	mark.rotation.z = randf_range(-0.18, 0.18)
+	mark.scale = Vector3.ONE * 0.1
+	var big := randf_range(1.25, 1.55)
+	var tw := mark.create_tween()
+	tw.tween_property(mark, "scale", Vector3.ONE * big, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.32)
+	tw.tween_property(mark, "scale", Vector3.ONE * 0.05, 0.1)
+	tw.tween_callback(mark.queue_free)
+
+## The castle answers the fight: its gate banners shake after a heavy blow, and the
+## crowd throws petals over the commander who has won (Yahya, Jan 2).
+var shake_banners := 0.0
+var win_petals := false
+func _castle_life(dt: float) -> void:
+	if intro_t < 0.0:
+		var was := shake_banners
+		shake_banners = maxf(0.0, shake_banners - dt)
+		if was > 0.0 or shake_banners > 0.0:
+			var k := clampf(shake_banners / 0.5, 0.0, 1.0)
+			Castle3D.gust(0, k)
+			Castle3D.gust(1, k)
+	if over == "win" and not win_petals and crowd_mat != null:
+		win_petals = true
+		CastleFx.petal_rain(world, hero.holder.position, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	elif over == "":
+		win_petals = false
 
 func _gates(dt: float) -> void:
 	for i in 2:
@@ -1059,6 +1134,9 @@ func _build_arena() -> void:
 		return
 	if arena_id == "":
 		castle = true
+		# one fight in three is by night (Yahya: "at random"); dev words force either
+		var words := OS.get_cmdline_user_args()
+		Castle3D.night = ("night" in words) or (randi() % 3 == 0 and not ("day" in words) and not ("--battle3d" in words))
 		Castle3D.build(self, world)
 		return
 	var env := Environment.new()
@@ -1897,6 +1975,32 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 ## The blow that ends it: the screen flashes and time drags for a moment.
+## The blow that wins, kept as a short run of small pictures of the 3D view (no HUD in
+## it): the Arena victory page plays them slowly as its background and rests on the
+## last. Only the winner's side keeps them; a loss keeps none.
+var reel: Array = []
+var reel_left := 0
+var reel_n := 0
+func _reel_begin() -> void:
+	reel.clear()
+	reel_left = 9 if Bits3D.lite else 16
+	reel_n = 0
+
+func _reel_tick() -> void:
+	if reel_left <= 0:
+		return
+	reel_n += 1
+	if reel_n % 2 == 1:
+		return            # every second frame is enough for a slow replay
+	var im := vp.get_texture().get_image()
+	if im == null or im.is_empty():
+		reel_left = 0
+		return
+	var w := 512 if Bits3D.lite else 640
+	im.resize(w, maxi(1, int(round(w * im.get_height() / float(im.get_width())))), Image.INTERPOLATE_BILINEAR)
+	reel.append(ImageTexture.create_from_image(im))
+	reel_left -= 1
+
 func _last_blow() -> void:
 	flash = 1.0
 	if net:
@@ -1920,6 +2024,8 @@ func _fx_tick(dt: float) -> void:
 		var np: Vector3 = f.holder.position + pd["v"] * dt
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
+		if castle:
+			Castle3D.smash_near(world, f.holder.position, (pd["v"] as Vector3).normalized())
 		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
@@ -1928,7 +2034,8 @@ func _fx_tick(dt: float) -> void:
 	# on its feet once the duel is over)
 	if sky_ring != null:
 		sky_ring.rotation.y += dt * 0.006
-	crowd_cheer = maxf(1.0 if over != "" else 0.0, crowd_cheer - dt * 0.55)
+	# (in the castle they fall still when the player's commander has fallen)
+	crowd_cheer = maxf(1.0 if over != "" and not (castle and over == "lose") else 0.0, crowd_cheer - dt * (2.5 if castle and over == "lose" else 0.55))
 	if crowd_mat != null:
 		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
@@ -2353,12 +2460,17 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			if castle:
 				# the fire bowls round the yard leap with the blow, in the striker's colour
 				CastleFx.flare(world, Castle3D.fires(-1), (hero if victim != hero else foe).holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)), 0.7)
+				# the walls feel it: grit falls from the battlements and the gate banners shake
+				CastleFx.wall_grit(world, feet)
+				shake_banners = 0.9
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		# (but the hook pulls him the other way)
 		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
 		if victim.hp <= 0.0:
 			_last_blow()
+			if victim == foe and team_n <= 1:
+				_reel_begin()      # the victory page plays this blow back, slowly (Yahya, Jan 2)
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
@@ -3195,8 +3307,14 @@ func _keep_apart() -> void:
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	banner_age += dt
+	_tell_tick()
+	_reel_tick()
+	if banner in ["1", "2", "3", "FIGHT!"] and not net:
+		banner_t = maxf(0.0, banner_t - dt)     # the count's words leave by themselves
 	if castle:
 		_gates(dt)
+		_castle_life(dt)
 	if intro_t >= 0.0:
 		_intro_tick(dt)
 		_fx_tick(dt)
@@ -3746,6 +3864,60 @@ func demo_hits(_save: bool) -> void:
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
 
+## dev `telltest`: the opponent winds up heavy blows; the warning mark shows each time.
+func demo_tell() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for i in 3:
+		foe.holder.position = Vector3(0, 0, -2.2)
+		hero.holder.position = Vector3(0, 0, 0.6)
+		hero.hp = Fighter3D.MAX_HP
+		foe.holder.rotation.y = 0.0
+		foe.attack("heavy")
+		await get_tree().create_timer(2.2).timeout
+
+## dev `smashtest`: the opponent is thrown onto the crates, then onto the jars.
+func demo_smash() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for deg: float in [52.0, -56.0]:
+		var at := Castle3D._at(deg_to_rad(deg), Castle3D.BREAK_R)
+		var inw := -at.normalized()
+		hud.visible = false
+		foe.holder.position = at + inw * 2.6
+		hero.holder.position = at + inw * 4.0
+		hero.holder.rotation.y = atan2(-inw.x, -inw.z)
+		dev_cam = at + inw * 7.5 + Vector3(-inw.z, 0, inw.x) * 3.5 + Vector3(0, 2.4, 0)
+		dev_look = at + Vector3(0, 0.8, 0)
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.hp = Fighter3D.MAX_HP
+		await get_tree().create_timer(0.8).timeout
+		act("heavy")
+		await get_tree().create_timer(2.6).timeout
+
+## dev `wintest`: a heavy blow (the walls answer), then the blow that wins: the crowd's
+## petals and the winner's pose. Film with --write-movie.
+func demo_win() -> void:
+	while intro_t >= 0.0:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.6).timeout
+	ai_cd = 999.0
+	for mv in ["heavy", "strike"]:
+		while not hero.can_act() or not foe.can_act():
+			await get_tree().process_frame
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.holder.position = Vector3(0, 0, -2)
+		hero.holder.position = Vector3(0, 0, -0.4)
+		hero.holder.rotation.y = PI
+		if mv == "strike":
+			foe.hp = 1.0
+		act(mv)
+		await get_tree().create_timer(1.6).timeout
+	# the reel of the winning blow, saved for a look and for `--arena-win-shots reel`
+	print("B3D REEL ", reel.size())
+	for i in reel.size():
+		(reel[i] as ImageTexture).get_image().save_png("user://reel_%02d.png" % i)
+
 ## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
 ## video run it with --write-movie.
 func demo_fx(save: bool, view := "") -> void:
@@ -4287,9 +4459,11 @@ func _on_net_go() -> void:
 		say("ROUND 1", 1.6)
 
 ## Words across the middle of the screen for a moment.
+var banner_age := 0.0     # seconds the word has stood: the count's numbers punch in (Hud3D)
 func say(txt: String, sec := 1.6) -> void:
 	banner = txt
 	banner_t = sec
+	banner_age = 0.0
 
 ## Online: nobody moves before the server says go, nor between two rounds.
 func _net_wait() -> bool:
