@@ -79,18 +79,5 @@
     if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; turn(); }).observe(h);
     turn();
   }
-
-  // Civilization cards lean towards the mouse.
-  function lean() {
-    if (!mouse) return;
-    all(".civ").forEach(function (b) {
-      b.addEventListener("pointermove", function (e) {
-        var r = b.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-        b.style.setProperty("--ry", ((x - 0.5) * 14).toFixed(1) + "deg"); b.style.setProperty("--rx", ((0.5 - y) * 10).toFixed(1) + "deg");
-        b.style.setProperty("--gx", (x * 100).toFixed(0) + "%"); b.style.setProperty("--gy", (y * 100).toFixed(0) + "%");
-      });
-      b.addEventListener("pointerleave", function () { b.style.setProperty("--rx", "0deg"); b.style.setProperty("--ry", "0deg"); });
-    });
-  }
-  document.addEventListener("DOMContentLoaded", function () { reveal(); hero(); lean(); });
+  document.addEventListener("DOMContentLoaded", function () { reveal(); hero(); });
 })();

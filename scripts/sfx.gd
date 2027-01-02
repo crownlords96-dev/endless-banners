@@ -107,6 +107,8 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# Dec 31: Tariq's ship and walking in its sea (tools/ship_sounds.py)
 	"sea_in", "sea_out", "water_step", "water_splash", "ship_creak", "ship_crash", "ship_blast",
 	"fire_catch", "fire_burn",
+	# Dec 31: Lu Bu's horse (Higgsfield sound effects)
+	"hare_neigh", "hare_gallop", "hare_sweep",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
 	"boss_roar", "boss_rage", "boss_slam", "boss_rocks", "boss_warn", "boss_hurt", "boss_step",
 	"event_horn", "war_drums", "gong", "prize",
@@ -130,6 +132,7 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"hammer_form", "hammer_lift", "hammer_swing", "hammer_slam", "hammer_crumble",
 	# Jan 2: what the old commanders build and send (tools/muster_sounds.py)
 	"muster_build", "muster_whole", "muster_go", "muster_hit", "muster_apart",
+	"phalanx_march", "phalanx_lower", "phalanx_run", "phalanx_raise",
 	# Dec 24: the arena crowd cheering a heavy blow or the end (Higgsfield, Mirelo SFX)
 	"crowd",
 	# Dec 30: a mace's own sounds (Baybars, Higgsfield): a dull blow on the body, iron on

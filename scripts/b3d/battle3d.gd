@@ -118,6 +118,11 @@ const ULTS := {
 	# in two ("oar"), and its two walls fall shut on him ("mult")
 	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
 		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
+	# "horse": Lu Bu's horse comes out of the sand under him and he rides through the opponent
+	# ("mult", "down"); the hoof prints burn ("sap")
+	"lu_bu": {"n": "Red Hare", "sign": "horse", "voice": "ult",
+		"model": "res://assets/3d/fx/lu_bu_ult_horse.glb", "mult": 4.6, "sap": 1.5, "down": 1.6,
+		"glow": Color(1.0, 0.45, 0.12), "t": 4.0, "hit": 1.7},
 	# "stone": the stone his brother wrote on with his blood rises, his two swords cut it crosswise
 	# ("cut" each) and it falls on the opponent ("mult", "down")
 	"zir_salim": {"n": "No Peace", "sign": "stone", "voice": "ult",
@@ -156,6 +161,9 @@ const ULTS := {
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	"osman": {"n": "Shield of the Founder", "sign": "muster", "make": "moons", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	# "phalanx": soldiers with lion shields march up, lower their spears and run him down together
+	"pelias": {"n": "Wall of Lions", "sign": "phalanx", "make": "wall", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.25},
 	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	# "scroll": a map as wide as a road unrolls under the opponent ("cut"), and the dagger out of
@@ -320,8 +328,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "scroll": Scroll3D.unroll, "yi": Yi3D.howl, "great_hammer": Hammer3D.swing, "muster": Muster3D.build}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "scroll": Scroll3D.unroll, "yi": Yi3D.howl, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -3176,7 +3184,7 @@ func _keep_apart() -> void:
 	var need := Fighter3D.gap(hero, foe)
 	if (hero.aegis_stops(foe) or foe.aegis_stops(hero)) and not (hero.fort or foe.fort):
 		need = maxf(need, Fighter3D.BODY_BLOW)   # nobody walks into the giant shield
-	if away.length() < need and hero.alive() and foe.alive() and charge_t < CHARGE_WARN:   # a charging horse rides through
+	if away.length() < need and not (hero.riding or foe.riding) and hero.alive() and foe.alive() and charge_t < CHARGE_WARN:   # a charging horse rides through
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
 		# the extra room for a blow opens quickly but not in one jump
@@ -4096,6 +4104,9 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
+	if view == "ride":
+		dev_cam = Vector3(5.2, 1.6, -3.4)     # near, from the front
+		dev_look = Vector3(0, 1.75, -0.6)
 	if view == "face":
 		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
 	if view != "taken":
@@ -4125,6 +4136,10 @@ func demo_ult(save: bool, view := "") -> void:
 		var flee := create_tween()
 		flee.tween_interval(0.25)
 		flee.tween_property(foe.holder, "position", Vector3(-4.0, 0, -6.0), 1.5)
+	if view == "jump":
+		while not is_instance_valid(volley.get(hero)) or String(volley[hero].phase) != "charge":
+			await get_tree().process_frame
+		foe.jump(Vector3.ZERO)       # over the blow: nothing may be lost
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout
 		await _snap("ult_%d" % i, save)
@@ -4136,7 +4151,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "scroll", "yi", "great_hammer", "muster"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "scroll", "yi", "great_hammer", "muster", "phalanx", "horse"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4342,6 +4357,7 @@ const EMOJI := {
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"antarah_ibn_shaddad": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"lu_bu": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"cao_cao": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"bali_bey": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"digenes": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
