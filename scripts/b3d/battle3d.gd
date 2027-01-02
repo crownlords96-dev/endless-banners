@@ -178,9 +178,9 @@ const ULTS := {
 	# ("cut"), and they all turn inward ("mult", "down")
 	"jing_ke_second": {"icon": "res://assets/art/commanders/ult_jing_ke_second.png", "n": "Cold Wind of the Yi", "sign": "yi", "voice": "ult",
 		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.55, 0.88, 1.0), "t": 1.0, "hit": 1.0},
-	# "straw": an army of straw soldiers all round him: two volleys ("shot" each), then it burns and blows up ("mult")
+	# "straw": four straw archers draw together, one rain of arrows comes down ("mult", "down")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
-		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.45, "mult": 3.3, "down": 1.5, "t": 1.0, "hit": 0.9},
+		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "mult": 5.3, "down": 1.7, "t": 1.0, "hit": 0.9},
 }
 static var ult_as := {}   # dev: this commander plays that one's ultimate ("ult=" on the command line)
 var aegis := {}        # Fighter3D -> Aegis3D standing before her, or the Fort3D round him
@@ -333,7 +333,7 @@ func _ult_cast(f: Fighter3D) -> void:
 			high_t = float(u["hit"]) + 7.6
 		return
 	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "scroll": Scroll3D.unroll, "yi": Yi3D.howl, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 3.4, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -2422,7 +2422,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# an arrow: a small splash back at the shooter, where it went in
 			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var aat := _blow_at(from, victim, zone, 0.42)
-			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
+			if Kiku3D.of(from) and not beast_blow:
+				Kiku3D.bloom(world, aat, dir, 1.25 if big else (1.1 if zone == "head" else 0.9))
+			else:
+				Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
 			Wfx3D.burst(world, from, aat, -dir, 0.8)
 			WeaponLook3D.flare(from.holder, 0.8)
 			if _armoured(victim, zone):
@@ -2786,6 +2789,8 @@ func can_jump() -> bool:
 
 func _on_dodge(who: Fighter3D) -> void:
 	Sfx.play("dodge")
+	if Kiku3D.of(who) and not who.airborne():     # the blow met a man of straw
+		Kiku3D.double(world, who.holder.global_position + who.forward() * 0.55, who.holder.rotation.y)
 	if hud != null:
 		hud.miss(who == foe, who.holder.global_position + Vector3(0, float(who.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0))
 
@@ -2994,7 +2999,10 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	var node := _arrow_mesh(heavy, String(who.holder.get_meta("def", {}).get("arrow", ARROW_GLB)))
 	world.add_child(node)
 	node.global_position = from
-	Bits3D.arrow_trail(node, heavy)
+	if Kiku3D.of(who):
+		Kiku3D.tail(node, heavy)
+	else:
+		Bits3D.arrow_trail(node, heavy)
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0, "dmg": dmg})
 	Sfx.play("bow")
 
@@ -4075,6 +4083,39 @@ func demo_bow_show() -> void:
 		foe.hp = foe.max_hp
 		await get_tree().process_frame
 		t += get_process_delta_time()
+	get_tree().quit()
+
+## Dev: `-- --battle3d hero=kusunoki foe=attila kiku`: his arrows go in, a blow meets the man of
+## straw, and he dashes away from one (Kiku3D).
+func demo_kiku() -> void:
+	ai_off = true
+	hero.holder.position = Vector3(0, 0, 3.0)
+	foe.holder.position = Vector3(0, 0, -2.6)
+	hero.holder.rotation.y = PI
+	foe.holder.rotation.y = 0.0
+	dev_cam = Vector3(5.6, 2.0, 0.6)
+	dev_look = Vector3(-0.2, 1.35, 0.1)
+	await get_tree().create_timer(0.9).timeout
+	for i in 4:
+		foe.hp = foe.max_hp
+		hero.cast(1.2)
+		hero.play("strike", 1.0, 0.08)
+		await get_tree().create_timer(0.55).timeout
+		_loose(hero, foe.chest(), i == 2)
+		await get_tree().create_timer(0.75).timeout
+	foe.holder.position = Vector3(0, 0, 1.2)
+	dev_cam = Vector3(3.6, 1.8, 0.4)
+	dev_look = Vector3(0, 1.2, 2.3)
+	for i in 2:
+		foe.cast(1.2)
+		foe.play("strike", 1.0, 0.08)
+		await get_tree().create_timer(0.55).timeout
+		_on_dodge(hero)
+		await get_tree().create_timer(0.95).timeout
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
+	Dash3D.start(hero, world, 5.0, Vector3(1, 0, 0.3), Dash3D.colour_of(hero.id))
+	await get_tree().create_timer(1.6).timeout
 	get_tree().quit()
 
 ## dev: the commander seen from the front, standing and guarding (to fit held things)

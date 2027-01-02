@@ -184,7 +184,7 @@ const BUILTIN := {
 			"string": {"a": [0.072, 0.383, 0], "b": [0.072, -0.387, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb"}}},
 		"anims": {"strike": {"hit": 0.58}}},
 	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
-	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb", "builtin": "res://assets/3d/chars/kusunoki.glb",
+	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "arrow_sign": "kiku", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb", "builtin": "res://assets/3d/chars/kusunoki.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
 		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],

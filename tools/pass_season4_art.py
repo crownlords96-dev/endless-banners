@@ -22,7 +22,7 @@ SRC = sys.argv[1]
 
 def find(n):
 	for d in ("gemini", ""):
-		for e in (".png", ".jpg", ".jpeg"):
+		for e in (".png", ".jpg", ".jpeg", ".gif"):
 			p = os.path.join(SRC, d, n + e)
 			if os.path.exists(p):
 				return p
@@ -104,6 +104,15 @@ def dark_hair(im):
 	return Image.fromarray((ndimage.gaussian_filter(m.astype(float), 1.5) * 255).astype(np.uint8))
 
 
+def night_hair(im):
+	"""Black hair and a green band before a night sky: the sky is blue, the man is not."""
+	a = np.asarray(im).astype(float)
+	m = (a[..., 2] - a[..., 0] < 14) & (a.max(2) < 215)
+	lab, n = ndimage.label(ndimage.binary_opening(m, iterations=2))
+	m = ndimage.binary_fill_holes(lab == 1 + int(np.argmax(ndimage.sum(m, lab, range(1, n + 1)))))
+	return Image.fromarray((ndimage.gaussian_filter(m.astype(float), 1.5) * 255).astype(np.uint8))
+
+
 p = find("jing_ke_portrait")
 if p:
 	im = Image.open(p).convert("RGB").resize((2048, 2048), Image.LANCZOS)
@@ -111,7 +120,7 @@ if p:
 p = find("taabbata_portrait")
 if p:
 	im = Image.open(p).convert("RGB").resize((2048, 2048), Image.LANCZOS)
-	card(im, dark_hair(im), 470, 95, 1080, "card_hero_4b")
+	card(im, night_hair(im), 410, 170, 1080, "card_hero_4b")
 elif find("arabia_body"):
 	man = off_white(find("arabia_body"))
 	s = 500
@@ -152,4 +161,6 @@ big.resize(em.size, Image.LANCZOS).save(os.path.join(PASS, "emblem_4.png"), opti
 p = find("pass4_frame")
 if p:
 	f = key_magenta(Image.open(p))
-	small(f.crop(box(f)), 384, 384).save(os.path.join(A, "frames", "frame_arena_season4.png"), optimize=True)
+	l, top, r, low = box(f)          # a square round the middle of the ring, or it comes out an oval
+	m, k = f.width // 2, max(f.width // 2 - min(l, top), max(r, low) - f.width // 2)
+	small(f.crop((m - k, m - k, m + k, m + k)), 384, 384).save(os.path.join(A, "frames", "frame_arena_season4.png"), optimize=True)
