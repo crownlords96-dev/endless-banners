@@ -454,7 +454,7 @@ static var _painted := {}
 ## a brush grain goes over it. `still` pieces take the grain from their place in the world.
 ## How many metres of wall one picture covers, wide and high.
 const SHEET := {"wall": Vector2(12.1, 7.2), "plaster": Vector2(4.4, 3.5), "worn": Vector2(4.1, 3.4), "block": Vector2(2.7, 2.15), "foot": Vector2(3.0, 2.6),
-	"boulder": Vector2(4.6, 3.5), "wet": Vector2(1.9, 1.6), "marble": Vector2(2.9, 2.3), "ruin": Vector2(3.6, 3.0), "carve": Vector2(3.4, 2.8)}
+	"boulder": Vector2(4.6, 3.5), "wet": Vector2(1.9, 1.6), "marble": Vector2(2.9, 2.3), "ruin": Vector2(3.6, 3.0), "carve": Vector2(3.4, 2.8), "split": Vector2(1.5, 1.5)}
 
 static func paint(what: String, still: bool) -> Material:
 	var k := what + str(still)
@@ -513,7 +513,7 @@ static func paint(what: String, still: bool) -> Material:
 
 ## The stones out in the field, every sheet in one material: a face says by its u which one it wears
 ## (KINDS in tools/trojan_blender.py, the same order), so a stretch of field is one draw and not six.
-const KINDS := ["stone", "boulder", "wet", "marble", "ruin", "carve"]
+const KINDS := ["stone", "boulder", "wet", "marble", "ruin", "carve", "split"]
 
 static func _stones() -> ShaderMaterial:
 	var all: Array[Image] = []
@@ -535,8 +535,8 @@ static func _stones() -> ShaderMaterial:
 	s.code = "shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2DArray art : source_color, repeat_enable, filter_linear_mipmap;
-uniform vec2 size[6];
-const float TONE[6] = float[6](1.12, 0.92, 1.14, 1.14, 1.14, 0.92);
+uniform vec2 size[7];
+const float TONE[7] = float[7](1.12, 0.92, 1.14, 1.14, 1.14, 0.92, 0.86);
 varying vec3 w;
 varying vec3 n;
 void vertex() {
@@ -544,7 +544,7 @@ void vertex() {
 	n = MODEL_NORMAL_MATRIX * NORMAL;
 }
 void fragment() {
-	int k = clamp(int(UV.x * 8.0), 0, 5);
+	int k = clamp(int(UV.x * 8.0), 0, 6);
 	float l = float(k);
 	vec2 z = size[k];
 	vec3 b = pow(abs(normalize(n)), vec3(k == 0 ? 2.0 : 8.0));

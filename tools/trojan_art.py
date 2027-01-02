@@ -106,6 +106,14 @@ laid_out("pave", take(ground, 25, 573, 655, 1103), 512, 512, .6, .3, 50); laid_o
 laid_out("boulder", of(stones, 0, 0), 512, 512, .8, .6, 110); laid_out("wet", of(stones, 1, 0), 512, 512, .8, .6, 110); laid_out("marble", of(stones, 2, 0), 512, 512, .8, .7, 90); laid_out("ruin", of(stones, 1, 1), 512, 512, .6, .5, 40); laid_out("carve", of(stones, 2, 1), 512, 512, .8, .7, 90)
 swatch("stone", 60, .9, size=256, a=of(stones, 0, 1)[20:660, 80:720], mild=(1.5, .86))      # his hewn limestone: the chisel's marks on every painted stone
 
+# his split rock and his pool (spring_parts.jpg, Jan 2 2027, 16:16)
+parts2 = np.asarray(Image.open(SRC + "/spring_parts.jpg").convert("RGB")).astype(np.float32)
+swatch("split", 34, .85, size=512, a=parts2[205:345, 985:1125])
+def pool():
+    """His pool from above, a round of it; the rim of the square is filled with its own colour."""
+    c, r = (967, 1088), 250; im = Image.fromarray(parts2[c[1] - r:c[1] + r, c[0] - r:c[0] + r].astype(np.uint8)).resize((512, 512), Image.LANCZOS); im.save(OUT + "/pool.jpg", quality=90)
+pool()
+
 def sign():
     """His glowing sign lies slanted in the picture; the two rings tell how, and it is set upright again."""
     a = np.asarray(Image.open(SRC + "/energy_glow.jpg").convert("RGB")).astype(np.float32).max(2); k = a.shape[1] / 2000; v = np.array([595., 560, 270, .1, .77])
