@@ -245,7 +245,7 @@ func req_text(req: Dictionary) -> String:
 
 ## the built-in pictures, then the ones Yahya added in the Rig Editor
 func icons() -> Array:
-	return ICONS + ProfileIcons.LIST
+	return ICONS + ProfileIcons.LIST.filter(func(i): return not BattlePass.coming(String(i["id"]).trim_prefix("c_")))
 
 
 func icon_def(id: String) -> Dictionary:

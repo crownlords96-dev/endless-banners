@@ -127,6 +127,8 @@ func _ready() -> void:
 			bt.demo_say.call_deferred()
 		elif "rangetest" in args:
 			bt.demo_range.call_deferred("shot" in args)
+		elif "kiku" in args:
+			bt.demo_kiku.call_deferred()
 		elif "bowshow" in args:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:
@@ -283,6 +285,7 @@ func open_trojan(id := "saladin", size := 5, opt := {}) -> Node:
 	t.size = clampi(int(opt.get("size", size)), 1, 11)
 	t.rank = String(opt.get("rank", "King")).replace("_", " ")
 	t.auto = opt.has("auto")
+	t.fate = int(opt.get("seed", "0"))
 	b3d = t
 	add_child(t)
 	t.closed.connect(func():

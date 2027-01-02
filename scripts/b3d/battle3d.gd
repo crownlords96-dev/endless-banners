@@ -166,9 +166,17 @@ const ULTS := {
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.25},
 	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
-	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
+	# "scroll": a map as wide as a road unrolls under the opponent ("cut"), and the dagger out of
+	# its last turn nails it to the ground ("mult", "down")
+	"jing_ke": {"also": ["jing_ke_second"], "icon": "res://assets/art/commanders/skill_foe_jing_ke_0.png", "n": "The Map Unrolls", "sign": "scroll", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.36, 0.18), "t": 1.0, "hit": 1.0},
+	# his second: a river freezes under the opponent, the wind drives a stream of daggers round him
+	# ("cut"), and they all turn inward ("mult", "down")
+	"jing_ke_second": {"icon": "res://assets/art/commanders/ult_jing_ke_second.png", "n": "Cold Wind of the Yi", "sign": "yi", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.55, 0.88, 1.0), "t": 1.0, "hit": 1.0},
+	# "straw": four straw archers draw together, one rain of arrows comes down ("mult", "down")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
-		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
+		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "mult": 5.3, "down": 1.7, "t": 1.0, "hit": 0.9},
 }
 static var ult_as := {}   # dev: this commander plays that one's ultimate ("ult=" on the command line)
 var aegis := {}        # Fighter3D -> Aegis3D standing before her, or the Fort3D round him
@@ -275,6 +283,10 @@ func _ult_told(f: Fighter3D, d: Dictionary) -> void:
 	if k in ult_keys(f.id):
 		f.ult_key = k
 
+## The ultimates that stay on the field for some seconds: sign -> what makes them.
+static func stay_kinds() -> Dictionary:
+	return {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "muster": Muster3D.build, "great_hammer": Hammer3D.swing, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise, "scroll": Scroll3D.unroll, "yi": Yi3D.howl}
+
 func _ult_cast(f: Fighter3D) -> void:
 	var u := ult_for(f)
 	f.ult_used = true     # the next one is picked once this is over
@@ -320,8 +332,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
+	var stays := stay_kinds()
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 3.4, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -331,7 +343,7 @@ func _ult_cast(f: Fighter3D) -> void:
 	if u.has("sign"):
 		Sign3D.ult(world, u, at, f.forward(), to.length(), f.holder.get_meta("fx_pal", []), victim.holder)
 	elif ResourceLoader.exists(String(u.get("model", ""))):
-		_ult_model(f, u, to)
+		ult_model(world, f, u, to)
 	else:
 		var bird := Fx3D.play(world, String(u["summon"]), at + Vector3(0, 0.03, 0), f.forward())
 		if bird != null and to.length() > 1.0:
@@ -350,7 +362,7 @@ func _ult_cast(f: Fighter3D) -> void:
 
 ## A summoned 3D creature: it rises behind and above its caster, wings spread, facing the
 ## opponent, hangs there glowing, then dives onto him with the blow and fades away.
-func _ult_model(f: Fighter3D, u: Dictionary, to: Vector3) -> void:
+static func ult_model(world: Node3D, f: Fighter3D, u: Dictionary, to: Vector3) -> void:
 	var pivot := Node3D.new()
 	world.add_child(pivot)
 	var g: Node3D = load(String(u["model"])).instantiate()
@@ -817,6 +829,7 @@ func _ready() -> void:
 	add_child(box)
 	vp = SubViewport.new()
 	vp.own_world_3d = true
+	vp.use_occlusion_culling = true      # the project's setting reaches only the main screen
 	vp.msaa_3d = Viewport.MSAA_2X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	box.add_child(vp)
@@ -830,6 +843,12 @@ func _ready() -> void:
 	cam.far = 420.0   # the castle and the oasis have a sky dome and far dunes
 	world.add_child(cam)
 	cam.make_current()
+	if castle:
+		var fader := OcclusionFader.new()
+		add_child(fader)
+		fader.setup(cam, func() -> Vector3: return _cam_who().holder.position + Vector3(0, 1.1, 0))
+		for m: MeshInstance3D in Castle3D.in_the_way(world):
+			fader.watch(m)
 	piv = hero.holder.position
 	_place_cam(1.0)
 	hud = load("res://scripts/b3d/hud3d.gd").new()
@@ -2439,7 +2458,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			# an arrow: a small splash back at the shooter, where it went in
 			var ac: Color = from.holder.get_meta("trail_color", Color(1.0, 0.72, 0.35))
 			var aat := _blow_at(from, victim, zone, 0.42)
-			Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
+			if Kiku3D.of(from) and not beast_blow:
+				Kiku3D.bloom(world, aat, dir, 1.25 if big else (1.1 if zone == "head" else 0.9))
+			else:
+				Bits3D.star(world, aat, dir, ac, 0.75 if zone == "head" else 0.6, Vector3.ZERO, false, "sword" if Disc3D.throws(from) else "arrow")
 			Wfx3D.burst(world, from, aat, -dir, 0.8)
 			WeaponLook3D.flare(from.holder, 0.8)
 			if _armoured(victim, zone):
@@ -2807,6 +2829,8 @@ func can_jump() -> bool:
 
 func _on_dodge(who: Fighter3D) -> void:
 	Sfx.play("dodge")
+	if Kiku3D.of(who) and not who.airborne():     # the blow met a man of straw
+		Kiku3D.double(world, who.holder.global_position + who.forward() * 0.55, who.holder.rotation.y)
 	if hud != null:
 		hud.miss(who == foe, who.holder.global_position + Vector3(0, float(who.holder.get_meta("def", {}).get("height", 2.2)) * 0.8, 0))
 
@@ -3015,7 +3039,10 @@ func _loose(who: Fighter3D, target: Vector3, heavy: bool, dmg := 0.0, side := 0.
 	var node := _arrow_mesh(heavy, String(who.holder.get_meta("def", {}).get("arrow", ARROW_GLB)))
 	world.add_child(node)
 	node.global_position = from
-	Bits3D.arrow_trail(node, heavy)
+	if Kiku3D.of(who):
+		Kiku3D.tail(node, heavy)
+	else:
+		Bits3D.arrow_trail(node, heavy)
 	arrows.append({"node": node, "pos": from, "vel": vel, "from": who, "heavy": heavy, "life": 3.0, "dmg": dmg})
 	Sfx.play("bow")
 
@@ -4096,6 +4123,39 @@ func demo_bow_show() -> void:
 		t += get_process_delta_time()
 	get_tree().quit()
 
+## Dev: `-- --battle3d hero=kusunoki foe=attila kiku`: his arrows go in, a blow meets the man of
+## straw, and he dashes away from one (Kiku3D).
+func demo_kiku() -> void:
+	ai_off = true
+	hero.holder.position = Vector3(0, 0, 3.0)
+	foe.holder.position = Vector3(0, 0, -2.6)
+	hero.holder.rotation.y = PI
+	foe.holder.rotation.y = 0.0
+	dev_cam = Vector3(5.6, 2.0, 0.6)
+	dev_look = Vector3(-0.2, 1.35, 0.1)
+	await get_tree().create_timer(0.9).timeout
+	for i in 4:
+		foe.hp = foe.max_hp
+		hero.cast(1.2)
+		hero.play("strike", 1.0, 0.08)
+		await get_tree().create_timer(0.55).timeout
+		_loose(hero, foe.chest(), i == 2)
+		await get_tree().create_timer(0.75).timeout
+	foe.holder.position = Vector3(0, 0, 1.2)
+	dev_cam = Vector3(3.6, 1.8, 0.4)
+	dev_look = Vector3(0, 1.2, 2.3)
+	for i in 2:
+		foe.cast(1.2)
+		foe.play("strike", 1.0, 0.08)
+		await get_tree().create_timer(0.55).timeout
+		_on_dodge(hero)
+		await get_tree().create_timer(0.95).timeout
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
+	Dash3D.start(hero, world, 5.0, Vector3(1, 0, 0.3), Dash3D.colour_of(hero.id))
+	await get_tree().create_timer(1.6).timeout
+	get_tree().quit()
+
 ## dev: the commander seen from the front, standing and guarding (to fit held things)
 func demo_front(save: bool) -> void:
 	set_process(false)
@@ -4355,7 +4415,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "great_hammer", "muster", "phalanx", "horse"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "scroll", "yi", "great_hammer", "muster", "phalanx", "horse"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4575,6 +4635,7 @@ const EMOJI := {
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"harald": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"jing_ke": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
@@ -5652,7 +5713,7 @@ static func team_pick(n: int, first: String, pool: Array) -> Array:
 	return out
 
 func _team_start() -> void:
-	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and not Char3D.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
+	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and not Char3D.def(String(x)).get("soldier", false) and String(x) != "boss_viking" and not BattlePass.coming(String(x)))
 	if team_ids.is_empty():
 		team_ids = team_pick(team_n, char_id, pool).slice(1)
 	if rival_ids.is_empty():
