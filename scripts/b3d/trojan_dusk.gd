@@ -12,17 +12,28 @@ varying float lit;
 void vertex() {
 	float s = INSTANCE_CUSTOM.x;
 	lit = INSTANCE_CUSTOM.y;
-	h = clamp(VERTEX.y / 1.25, 0.0, 1.0);
-	float w = TIME * 5.5 + s * 40.0;
-	VERTEX.x += (sin(w + h * 5.0) * 0.16 + sin(w * 1.7 + h * 8.0) * 0.07) * h;
-	VERTEX.z += (cos(w * 0.9 + h * 6.0) * 0.14) * h;
-	VERTEX.y *= 0.82 + 0.2 * sin(w * 1.3) + 0.1 * sin(w * 2.9);
+	h = UV.y;                       // along the tongue, 0 in the coals
+	float w = TIME * (5.0 + UV.x * 2.2) + s * 40.0 + UV.x * 23.0;
+	if (UV2.x > 0.5) {              // a shred torn off the tip: it rises, shrinks and is gone
+		float t = fract(TIME * (0.75 + UV.x * 0.5) + UV.x * 7.3 + s * 3.1);
+		vec3 c = vec3(UV2.y * 0.28, 0.95, (UV.x - 0.5) * 0.3);
+		VERTEX = c + (VERTEX - c) * sin(t * 3.14159) * (1.0 - t * 0.5);
+		VERTEX.y += t * 0.95 - 0.15;
+		VERTEX.x += sin(w * 0.7 + t * 5.0) * 0.13;
+	} else {                        // waves run up the tongue and grow on the way
+		float up = h * h;
+		VERTEX.x += sin(w - h * 6.5) * 0.15 * up + sin(w * 1.7 - h * 11.0) * 0.045 * h;
+		VERTEX.z += cos(w * 0.85 - h * 6.0) * 0.13 * up;
+		VERTEX.y *= 0.84 + 0.13 * sin(w * 0.9) + 0.07 * sin(w * 2.3);
+	}
 	VERTEX *= lit;
 }
 void fragment() {
+	// gold in the heart, orange on the rims and the tips, as in Yahya's picture
 	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-	vec3 c = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.42, 0.08), clamp(h * 0.9 + rim * 0.55, 0.0, 1.0));
-	ALBEDO = pow(mix(c, vec3(0.85, 0.16, 0.04), smoothstep(0.62, 1.0, h)), vec3(2.2)) * 1.25;
+	vec3 c = mix(vec3(1.0, 0.93, 0.56), vec3(1.0, 0.70, 0.20), smoothstep(0.10, 0.52, h + rim * 0.28));
+	c = mix(c, vec3(0.97, 0.45, 0.10), smoothstep(0.42, 0.95, h + rim * 0.32));
+	ALBEDO = pow(c, vec3(2.2)) * 1.3;
 }"
 const POOL := "shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
@@ -52,28 +63,17 @@ func setup(world: Node3D) -> void:
 	dome = world.get_meta("dome")
 	was = {"back": env.background_color, "amb": env.ambient_light_color, "amb_e": env.ambient_light_energy, "fog": env.fog_light_color, "fog_d": env.fog_density, "sun": sun.light_color, "sun_e": sun.light_energy, "turn": sun.rotation_degrees.x}
 	_place()
-	var fm := SphereMesh.new()
-	fm.radius = 0.34
-	fm.height = 0.68
-	fm.radial_segments = 10
-	fm.rings = 8
-	var mesh := ArrayMesh.new()
-	var arr := fm.get_mesh_arrays()
-	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in vs.size():             # a ball drawn up to a tongue
-		var v := vs[i]
-		var h := clampf(v.y / 0.68 + 0.5, 0.0, 1.0)
-		vs[i] = Vector3(v.x * (1.0 - h * 0.55), pow(h, 1.35) * 1.25, v.z * (1.0 - h * 0.55))
-	arr[Mesh.ARRAY_VERTEX] = vs
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	flames = _many(mesh, FLAME)
+	flames = many(self, flame(), FLAME, spots.size())
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(13, 13)
-	pools = _many(pl, POOL)
+	pools = many(self, pl, POOL, spots.size())
 	for i in spots.size():
 		var s := 0.85 + fposmod(i * 0.37, 0.4)
-		flames.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), Vector3(spots[i].x, 1.62, spots[i].y)))
+		flames.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), Vector3(spots[i].x, 1.2, spots[i].y)))
 		pools.set_instance_transform(i, Transform3D(Basis(), Vector3(spots[i].x, 0.16, spots[i].y)))
+	for mi in get_children():
+		if mi is MultiMeshInstance3D and mi.multimesh in [flames, pools]:
+			mi.visible = false
 	_light()
 	drum = AudioStreamPlayer.new()
 	var st: AudioStream = load("res://assets/sfx/trojan_drums.ogg")
@@ -83,13 +83,42 @@ func setup(world: Node3D) -> void:
 	drum.volume_db = -60
 	add_child(drum)
 
-func _many(mesh: Mesh, code: String) -> MultiMesh:
+## A low heart of gold and slender tongues that curl out of it, each a solid round body that runs to a
+## point, with a few shreds that tear loose above them.
+static func flame() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# foot x, foot z, height, thickness, curl, loose
+	var tongues := [[0.0, 0.0, 0.62, 0.30, 0.03, 0],
+		[0.03, 0.02, 1.52, 0.135, 0.15, 0], [0.16, 0.06, 1.12, 0.115, -0.17, 0], [-0.16, 0.04, 1.26, 0.12, 0.16, 0],
+		[0.05, -0.17, 0.95, 0.11, -0.14, 0], [-0.06, 0.18, 0.88, 0.11, 0.15, 0], [0.29, -0.08, 0.72, 0.085, 0.13, 0],
+		[-0.30, -0.07, 0.68, 0.085, -0.13, 0], [0.20, 0.22, 0.52, 0.07, 0.10, 0], [-0.20, -0.22, 0.55, 0.07, -0.10, 0],
+		[0.12, 0.0, 0.26, 0.045, 0.06, 1], [-0.16, 0.0, 0.22, 0.04, -0.06, 1], [0.02, 0.0, 0.18, 0.035, 0.05, 1]]
+	for k in tongues.size():
+		var g: Array = tongues[k]
+		var loose: bool = g[5] == 1
+		var rings := 4 if loose else 8
+		var sides := 4 if loose else 6
+		for i in rings:
+			for j in sides:
+				for c: Array in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					var u := float(c[0]) / rings
+					var a := TAU * float(c[1]) / sides
+					var r := float(g[3]) * 1.5 * (sin(u * PI) if loose else pow(u + 0.08, 0.3) * pow(1.0 - u, 0.9))
+					var bend := Vector2(sin(u * 5.6), cos(u * 4.4) - 1.0) * float(g[4]) * u * 1.3      # an S that widens upward
+					st.set_normal(Vector3(cos(a), 0.35, sin(a)).normalized())
+					st.set_uv(Vector2(k / float(tongues.size()), 0.72 + 0.28 * u if loose else u * (0.5 + 0.5 * float(g[2]) / 1.52)))
+					st.set_uv2(Vector2(1.0 if loose else 0.0, signf(float(g[0])) if absf(float(g[0])) > 0.05 else 0.0))
+					st.add_vertex(Vector3(float(g[0]) + bend.x + cos(a) * r, u * float(g[2]) + (0.84 if loose else 0.0), float(g[1]) + bend.y + sin(a) * r))
+	return st.commit()
+
+static func many(into: Node3D, mesh: Mesh, code: String, n: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = spots.size()
+	mm.instance_count = n
 	var sh := Shader.new()
 	sh.code = code
 	var m := ShaderMaterial.new()
@@ -98,8 +127,7 @@ func _many(mesh: Mesh, code: String) -> MultiMesh:
 	mi.multimesh = mm
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = false
-	add_child(mi)
+	into.add_child(mi)
 	return mm
 
 ## Cold fire bowls beside the three roads, the same on both halves.
@@ -129,6 +157,8 @@ func _place() -> void:
 	TrojanMap.crowd_of("brazier", at, self)
 
 func _free(p: Vector2) -> bool:
+	if TrojanLayout.BUSHES.any(func(b): return p.distance_to(b) < 3.4):      # no fire in the leaves
+		return false
 	if absf(p.x) > 78.0 or absf(p.x) < 4.0 or absf(p.y) > 50.0 or TrojanMap.near_road(p) < 4.4 or TrojanMap.height(p) > 0.05:
 		return false
 	for e in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
@@ -170,6 +200,8 @@ func tick(dt: float, clock: float, live: bool, sound: bool) -> void:
 		sun.light_color = (was["sun"] as Color).lerp(Color("#ffa468"), e)
 		sun.light_energy = lerpf(was["sun_e"], 0.9, e)
 		sun.rotation_degrees.x = lerpf(was["turn"], -15.0, e)
+		for t in 2:
+			(get_parent().get_meta("faces")[t] as DirectionalLight3D).light_energy = float(TrojanMap.EVENING[t]) * (1.0 - 0.55 * e)
 		dome.set_shader_parameter("late", e)
 		_light()
 	var loud := k > 0.0 and live and sound

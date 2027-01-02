@@ -22,7 +22,8 @@ var ult_art := {}
 var stage: TrojanStage       # the best three, at the end
 
 const ICON := {"attack": "attack", "heavy": "heavy", "skill": "skill", "guard": "guard", "exit": "exit", "again": "again"}
-const OWN_ART := ["attack", "heavy", "skill", "guard", "shoot", "ride", "spear", "ult_ring", "roll", "rescue", "stick_base", "stick_knob", "mic_on", "mic_off",
+## (the stick, the blows, the skill, the guard and the ring of the ultimate stay as in the Arena: Yahya, Jan 2)
+const OWN_ART := ["ride", "spear", "roll", "rescue", "mic_on", "mic_off",
 	"signal", "map_close", "exit", "again", "say", "say_on", "map_frame", "win_title", "lose_title", "win_plate", "win_panel", "win_crown",
 	"ic_sword", "ic_horse", "ic_shield", "ic_wheel", "ic_best"]
 const C_ME := Color("#ffd76a")
@@ -43,8 +44,6 @@ func _ready() -> void:
 		var p := "res://assets/art/b3d/trojan/%s.png" % nm
 		if ResourceLoader.exists(p):
 			art[nm] = load(p)
-			if nm == "attack":
-				art.erase("attack_" + host.hero_id)
 
 func s() -> float:
 	return size.y / 540.0
@@ -267,7 +266,7 @@ func _tags() -> void:
 		# an enemy's bar opens only when the hero comes near him (Yahya, Jan 2 2027)
 		var near := host.flat(u).distance_to(host.flat(host.me))
 		var seen := smoothstep(TAG_FOE + 1.5, TAG_FOE - 1.0, near) if not us else smoothstep(TAG_MATE + 3.0, TAG_MATE, near)
-		if seen <= 0.01:
+		if seen <= 0.01 or not host.cover.sees(host.me, u):
 			continue
 		var z := clampf(14.0 / d, 0.45, 1.0)
 		var w := 62 * k * z
@@ -417,6 +416,9 @@ func _draw_map(r: Rect2, k: float) -> void:
 	for i in TrojanMap.TOWERS.size():
 		var c: Vector2 = at.call(TrojanMap.TOWERS[i])
 		draw_rect(Rect2(c - Vector2(3, 3) * k, Vector2(6, 6) * k), Color("#6e4528"))
+	for p: Vector2 in TrojanLayout.BUSHES:
+		draw_circle(at.call(p), 2.6 * k, Color("#2f4a1e"))
+		draw_circle(at.call(p), 1.9 * k, Color("#7fae48"))
 	for p: Vector2 in TrojanMap.RUNES:
 		var on := host.rune_ready(p)
 		if on or host.rune_next < Trojan3D.RUNE_WARN:
@@ -471,6 +473,8 @@ func _mine() -> void:
 	words("%s  %s" % [String(host.me["rank"]).to_upper(), Trojan3D.RANK_SAYS[host.me["rank"]]], Vector2(size.x * 0.5, y - 8 * k), 13, C_ME)
 	if float(host.me["dead_t"]) > 0.0 and host.over == "":
 		words("YOU RETURN INSIDE YOUR CASTLE IN %d" % ceili(host.me["dead_t"]) if (host.me["by_aid"] as Dictionary).is_empty() else "%s IS SAVING YOU" % String(host.me["by_aid"]["name"]).to_upper(), Vector2(size.x * 0.5, size.y * 0.5), 24, Color("#ffe9c8"), true, 8)
+	if host.cover.inside(host.me) >= 0 and host.alive(host.me) and not host.riding(host.me):
+		_hiding(Vector2(size.x * 0.5, y - 40 * k), k)
 	for b in [[host.me["mount"], Trojan3D.MOUNT, "MOUNTING"], [host.me["rune"], Trojan3D.RUNE_HOLD, "SKILL RETURNS"], [host.me["aid_t"], TrojanMoves.SAVE_T, "HE DRINKS" if float(host.me["aid_t"]) < TrojanMoves.DRINK_T else "YOU PRESS HIS CHEST"]]:
 		if float(b[0]) > 0.0:
 			var r := Rect2(size.x * 0.5 - 80 * k, size.y * 0.63, 160 * k, 12 * k)
@@ -485,6 +489,19 @@ func _mine() -> void:
 			draw_arc(c, 9 * k, 0, TAU, 24, Color.WHITE, 2 * k)
 	if host.riding(host.me):
 		_forks()
+
+## In the leaves: does the enemy see him or not?
+func _hiding(c: Vector2, k: float) -> void:
+	var on := host.cover.hidden(host.me)
+	var t := "HIDDEN" if on else "SEEN"
+	var col := Color("#bfe58a") if on else Color("#ff8a5c")
+	plate(Rect2(c - Vector2(52, 15) * k, Vector2(104, 22) * k))
+	for a in [-0.5, 0.35]:       # two leaves on a stalk
+		var d := Vector2.from_angle(a - PI * 0.5) * 12 * k
+		var o := c + Vector2(-36, 3) * k
+		var w := d.orthogonal() * 0.36
+		draw_colored_polygon(PackedVector2Array([o, o + d * 0.5 + w, o + d, o + d * 0.5 - w]), col)
+	words(t, c + Vector2(9, 2) * k, 13, col)
 
 ## A bar that feels the blow: it jolts, what was just lost stays white and then drains away, chips of it break
 ## off at the end of what is left, and close to death it beats with his heart. A gain runs over it in light.
@@ -636,16 +653,19 @@ func _roll_button(b: Rect2) -> void:
 	var c := b.get_center()
 	var r := b.size.x * 0.5
 	var wait := clampf(float(host.me["roll_cd"]) / TrojanMoves.ROLL_WAIT, 0.0, 1.0)
+	var off := wait > 0.0 or host.moves.room(host.me, host.dodge_way()) < TrojanMoves.ROLL_LEAST      # no room that way: it goes out
 	if art.has("roll"):
-		fit("roll", b, Color(0.5, 0.5, 0.55) if wait > 0.0 else Color.WHITE)
+		fit("roll", b, Color(0.5, 0.5, 0.55) if off else Color.WHITE)
 	else:
 		draw_circle(c, r, Color("#2a1408"))
-		draw_circle(c, r * 0.9, Color("#8a5a2a") if wait <= 0.0 else Color("#4a3626"))
-		draw_circle(c, r * 0.8, Color("#5a2418") if wait <= 0.0 else Color("#2e2019"))
-		var ink := Color("#ffe3a0") if wait <= 0.0 else Color("#8d7c62")
+		draw_circle(c, r * 0.9, Color("#8a5a2a") if not off else Color("#4a3626"))
+		draw_circle(c, r * 0.8, Color("#5a2418") if not off else Color("#2e2019"))
+		var ink := Color("#ffe3a0") if not off else Color("#8d7c62")
 		draw_arc(c, r * 0.42, -2.6, 1.5, 22, ink, 6 * k, true)
 		var e := c + Vector2.from_angle(1.5) * r * 0.42
 		draw_colored_polygon(PackedVector2Array([e + Vector2(-13, 0) * k, e + Vector2(4, -10) * k, e + Vector2(4, 10) * k]), ink)
+	if off and wait <= 0.0:
+		draw_line(c + Vector2(-0.62, 0.62) * r, c + Vector2(0.62, -0.62) * r, Color("#c9482e"), 5 * k, true)
 	if wait > 0.0:
 		draw_arc(c, r * 0.95, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - wait), 32, C_ME, 4 * k, true)
 

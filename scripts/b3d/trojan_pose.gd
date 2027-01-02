@@ -17,6 +17,15 @@ const LIE := [
 		"ll": [Vector3(0.2, 0.02, 1.0), Vector3(0.12, -0.03, 1.0)], "lr": [Vector3(-0.2, 0.16, 1.0), Vector3(-0.1, -0.16, 1.0)],
 		"al": [Vector3(0.5, -0.06, 0.85), Vector3(0.28, 0.02, 1.0)], "ar": [Vector3(-0.5, -0.06, 0.85), Vector3(-0.3, 0.02, 1.0)]},
 ]
+## ...and on one knee, the other foot set down beside him
+const KNEEL_ONE := [
+	{"at": 0.0, "lean": -0.5, "curl": 0.5, "high": 0.0, "back": 0.0,
+		"ll": [Vector3(0.5, -0.1, 1.0), Vector3(0.05, -1.0, 0.0)], "lr": [Vector3(-0.3, -0.75, 0.6), Vector3(-0.04, -0.3, -1.0)],
+		"al": [Vector3(0.3, -0.7, 0.6), Vector3(-0.1, -0.3, 0.9)], "ar": [Vector3(-0.3, -0.7, 0.6), Vector3(0.1, -0.3, 0.9)]},
+	{"at": 1.0, "lean": -0.75, "curl": 0.42, "high": 0.0, "back": 0.0,
+		"ll": [Vector3(0.45, -0.3, 1.0), Vector3(0.05, -1.0, -0.1)], "lr": [Vector3(-0.26, -1.0, 0.16), Vector3(-0.04, -0.12, -1.0)],
+		"al": [Vector3(0.1, -0.9, 0.4), Vector3(-0.15, -0.9, 0.3)], "ar": [Vector3(-0.1, -0.9, 0.4), Vector3(0.15, -0.9, 0.3)]},
+]
 const KNEEL := [
 	{"at": 0.0, "lean": -0.34, "curl": 0.42, "high": 0.0, "back": 0.0,
 		"ll": [Vector3(0.3, -0.75, 0.6), Vector3(0.04, -0.3, -1.0)], "lr": [Vector3(-0.3, -0.75, 0.6), Vector3(-0.04, -0.3, -1.0)],
@@ -85,7 +94,14 @@ static func put(holder_: Node3D) -> TrojanPose:
 	m.tall = (holder_.global_transform.affine_inverse() * sk.global_transform * sk.get_bone_global_rest(m.b["Hips"]).origin).y
 	return m
 
+var one := false              # kneeling: on one knee this time
+var bend := 1.0              # pushing: how much of the bend is added to what the legs already do
+var slowly := false          # he comes out of it slowly (into a real rise)
+
 func start(what: String, quick := false) -> void:
+	one = false
+	bend = 1.0
+	slowly = false
 	mode = what
 	go = 0.0
 	want = 1.0
@@ -103,7 +119,7 @@ func stop(quick := false) -> void:
 		mode = ""
 
 func live(dt: float) -> void:
-	near = move_toward(near, want, dt * (12.0 if mode in ["down", "roll"] else 4.0))
+	near = move_toward(near, want, dt * (3.2 if slowly else 12.0 if mode in ["down", "roll"] else 4.0))
 	if near <= 0.0 and want <= 0.0:
 		mode = ""
 
@@ -117,7 +133,7 @@ func _process_modification() -> void:
 	if mode == "push":
 		_bend(sk)
 	else:
-		var ks: Array = KNEEL
+		var ks: Array = KNEEL_ONE if one else KNEEL
 		if mode == "roll":
 			ks = AHEAD
 		elif mode == "down":
@@ -152,7 +168,7 @@ func _process_modification() -> void:
 		elif mode == "kneel":
 			_turn(sk, "Neck", Basis(Vector3.RIGHT, 0.1 * w))
 		elif mode == "push":
-			_turn(sk, "Neck", Basis(Vector3.RIGHT, -0.3 * w))
+			_turn(sk, "Neck", Basis(Vector3.RIGHT, -0.3 * bend * w))
 	var H := holder.global_transform
 	var head := _pos(sk, "Head")
 	var breast := _pos(sk, "Spine2")
@@ -170,7 +186,7 @@ func _square(sk: Skeleton3D, n: String, l: String, r: String) -> void:
 ## Into the push: the back bends from the hips, the legs stay with the walk.
 func _bend(sk: Skeleton3D) -> void:
 	for n in ["Spine", "Spine1", "Spine2"]:
-		_turn(sk, n, Basis(Vector3.RIGHT, 0.2 * w))
+		_turn(sk, n, Basis(Vector3.RIGHT, 0.2 * bend * w))
 
 ## Shoulder and elbow turned so that the hand comes to `to`; the elbow hangs down and outward.
 func _reach(sk: Skeleton3D, k: String, to: Vector3, much: float) -> void:

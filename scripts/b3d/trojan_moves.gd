@@ -21,6 +21,7 @@ const SAVED := 0.5           # share of his health he gets up with
 const LATE := 0.6            # with less than this left before his return nobody begins
 const ROLL_T := 0.72
 const ROLL_FAR := 4.3
+const ROLL_LEAST := 2.2        # with less room than this he does not throw himself at all
 const ROLL_WAIT := 3.0
 const SPOTS := [Vector2(0.0, -3.66), Vector2(-0.98, -3.66), Vector2(0.98, -3.66)]   # behind the cart: across, along
 const EDGE := Vector2(1.12, -2.99)   # the beam under their hands: how high, how far back
@@ -31,8 +32,8 @@ var said := {"save": 0, "stop": 0, "roll": 0, "break": 0, "push": 0}
 func _init(h: Trojan3D) -> void:
 	host = h
 	for u in host.units:
-		u.merge({"pose": TrojanPose.put((u["f"] as Fighter3D).holder), "aid": {}, "aid_t": 0.0, "by_aid": {}, "roll_cd": 0.0, "roll_t": -1.0,
-			"roll_v": Vector2.ZERO, "push": -1, "still": 0.0, "ease": 0.0, "bare": false, "stow": "", "kit": [], "flask": null, "help": {}, "hands": false}, true)
+		u.merge({"pose": TrojanPose.put((u["f"] as Fighter3D).holder), "plate": TrojanShield.put((u["f"] as Fighter3D).holder), "aid": {}, "aid_t": 0.0, "by_aid": {}, "roll_cd": 0.0, "roll_t": -1.0,
+			"roll_v": Vector2.ZERO, "roll_far": 0.0, "push": -1, "still": 0.0, "ease": 0.0, "bare": false, "stow": "", "kit": [], "flask": null, "help": {}, "hands": false}, true)
 
 func busy(u: Dictionary) -> bool:
 	return not (u["aid"] as Dictionary).is_empty() or float(u["roll_t"]) >= 0.0
@@ -100,7 +101,10 @@ static func copy(pivot: Node3D) -> Array:
 		e[ax[1]] = -e[ax[1]]
 		r = Basis(e[0], e[1], e[2])
 	mid.transform = Transform3D(r.scaled(Vector3.ONE * s), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -box.get_center())
-	return [root, Vector3(box.size[ax[1]], box.size[ax[0]], box.size[ax[2]]) * s]
+	# ...and the way its flat side +z looks just now
+	var z := Vector3.ZERO
+	z[ax[2]] = 1.0
+	return [root, Vector3(box.size[ax[1]], box.size[ax[0]], box.size[ax[2]]) * s, (pivot.global_basis * z).normalized(), pivot.global_transform * box.get_center()]
 
 func _lay(u: Dictionary, slot: String, where: String) -> void:
 	var f: Fighter3D = u["f"]
@@ -109,11 +113,14 @@ func _lay(u: Dictionary, slot: String, where: String) -> void:
 	var n: Node3D = got[0]
 	var size: Vector3 = got[1]
 	var side := 1.0 if slot == "shield" else -1.0
+	var far: Vector3 = (got[3] as Vector3) - f.chest()
+	far.y = 0
+	var out_z := slot == "shield" and (got[2] as Vector3).dot(far) > 0.0
 	if where == "ground":
 		host.world.add_child(n)
 		var b := Basis(h.global_basis.y.normalized(), randf_range(-0.3, 0.3)) * h.global_basis.orthonormalized()
 		var out := 0.75 + size.x * 0.5
-		if (u["by_aid"] as Dictionary).is_empty():      # the one who saves lays them at his side, the fallen man's lie by his feet
+		if not (u["aid"] as Dictionary).is_empty():      # the one who saves lays them at his side, the fallen man's lie by his feet
 			var away := Vector3(u["aid_side"].x, 0, u["aid_side"].y)
 			var at: Vector3 = (u["aid"]["pose"] as TrojanPose).spots["chest"] + away * (1.35 + size.x * 0.4) + away.cross(Vector3.UP) * side * out * 0.75
 			n.global_transform = Transform3D(Basis.looking_at(-away, Vector3.UP).rotated(Vector3.UP, randf_range(-0.4, 0.4)) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(at.x, h.global_position.y + 0.02 + size.z * 0.5, at.z))
@@ -129,7 +136,11 @@ func _lay(u: Dictionary, slot: String, where: String) -> void:
 		var b := h.global_basis.orthonormalized()
 		var off := 0.2 if slot == "weapon" else 0.3
 		n.global_transform = Transform3D(b * (Basis(Vector3.BACK, 0.6) if slot == "weapon" else Basis.IDENTITY), ba.global_position - b.z * (off + size.z * 0.5) + Vector3(0, -0.05, 0))
-		n = ba
+	# the painted face of a shield is the one that looked away from him, and it stays in sight
+	if out_z:
+		n.transform = n.transform * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	if where != "ground":
+		n = n.get_parent()
 	(u["kit"] as Array).append(n)
 
 # ---------------------------------------------------------------- down, and saved
@@ -195,6 +206,7 @@ func save(u: Dictionary, o: Dictionary) -> bool:
 		side = -side
 	u["aid_side"] = side
 	(u["pose"] as TrojanPose).start("kneel")
+	(u["pose"] as TrojanPose).one = randf() < 0.5 and not host.kinds.off
 	stow(u, "ground")
 	stow(o, "ground")
 	u["flask"] = _flask()
@@ -306,14 +318,23 @@ func rise(o: Dictionary, by: Dictionary) -> void:
 	f.state = "hurt"
 	f.cur = ""
 	f.play("idle", 1.0, 0.05)
-	if f.tumble != null:
-		f.tumble.at = 1.0
-		f.tumble.roll = -1.0
-		f.down_t = f.rise_t() + 0.1
-	f.busy = f.rise_t() + 0.1
+	var kind: String = host.kinds.rise(o)
+	if kind != "":
+		f.cur = ""
+		f.styles["rise"] = "t/" + kind
+		f.play("rise", float(TrojanMotion.info(kind)["long"]) / TrojanKinds.RISE_T, 0.0)
+		f.busy = TrojanKinds.RISE_T
+		f.dodge_t = f.busy          # nobody strikes him while he gets up
+	else:
+		if f.tumble != null:
+			f.tumble.at = 1.0
+			f.tumble.roll = -1.0
+			f.down_t = f.rise_t() + 0.1
+		f.busy = f.rise_t() + 0.1
 	f.was_down = true
 	f.steady = f.busy + 1.0
 	(o["pose"] as TrojanPose).stop()
+	(o["pose"] as TrojanPose).slowly = kind != ""
 	host.bump.clear(o)
 	Bits3D.rise(host.world, f.holder.global_position, Color(0.4, 1.0, 0.5), 22, 0.9)
 	Sfx.at(f.holder.global_position, "potion_heal")
@@ -391,7 +412,12 @@ func _flask() -> Node3D:
 func can_roll(u: Dictionary) -> bool:
 	return host.alive(u) and not host.riding(u) and float(u["roll_cd"]) <= 0.0 and not busy(u) and (u["f"] as Fighter3D).can_act() and u["pose"] != null
 
-func roll(u: Dictionary, way: Vector2) -> bool:
+## How far he can throw himself that way; under ROLL_LEAST the button is out (Yahya, Jan 2 2027).
+func room(u: Dictionary, way: Vector2) -> float:
+	return TrojanMap.room(host.flat(u), way, float(u["y"]), int(u["team"]), ROLL_FAR, float(host.gates[u["team"]]))
+
+## `front`: where his eyes are; the kind of dodge goes by it (TrojanKinds).
+func roll(u: Dictionary, way: Vector2, front := Vector2.ZERO) -> bool:
 	if not can_roll(u):
 		return false
 	_leave(u)
@@ -399,31 +425,45 @@ func roll(u: Dictionary, way: Vector2) -> bool:
 	if way.length() < 0.2:
 		way = Vector2(f.forward().x, f.forward().z)
 	way = way.normalized()
+	var far := room(u, way)
+	if far < ROLL_LEAST:
+		return false
+	u["roll_far"] = far
 	u["roll_v"] = way
 	u["roll_t"] = 0.0
-	u["roll_cd"] = ROLL_WAIT + ROLL_T
+	var kind: String = host.kinds.dodge(u, way, front if front.length() > 0.1 else way)
+	var long := float(TrojanKinds.DODGES[kind][0])
+	u["roll_kind"] = kind
+	u["roll_long"] = long
+	u["roll_face"] = atan2(way.x, way.y) + (PI if kind == "flip_back" else 0.0)
+	u["roll_cd"] = ROLL_WAIT + long
 	u["mount"] = 0.0
 	f.guard = false
-	f.holder.rotation.y = atan2(way.x, way.y)
+	f.holder.rotation.y = u["roll_face"]
 	f.state = "hurt"
-	f.busy = ROLL_T
+	f.busy = long
 	f.cur = ""
-	f.play("idle", 1.0, 0.08)
-	f.dodge_t = ROLL_T * 0.9
-	(u["pose"] as TrojanPose).start("roll")
+	if kind == "roll":
+		f.play("idle", 1.0, 0.08)
+		(u["pose"] as TrojanPose).start("roll")
+	else:
+		f.styles["dodge"] = "t/" + kind
+		f.play("dodge", float(TrojanMotion.info(kind)["long"]) * float(TrojanKinds.DODGES[kind][1]) / long, 0.1)
+	f.dodge_t = ROLL_T * 0.9          # the same mercy for every kind
 	said["roll"] += 1
 	Sfx.at(f.holder.global_position, "troll")
 	return true
 
 func _roll_tick(u: Dictionary, dt: float) -> void:
 	var f: Fighter3D = u["f"]
-	var was: float = float(u["roll_t"]) / ROLL_T
+	var was: float = float(u["roll_t"]) / float(u["roll_long"])
 	u["roll_t"] = float(u["roll_t"]) + dt
-	var now := minf(1.0, float(u["roll_t"]) / ROLL_T)
-	var v: Vector2 = u["roll_v"] * ROLL_FAR * (sin(now * PI * 0.5) - sin(was * PI * 0.5)) * (0.62 if TrojanMap.in_river(host.flat(u)) else 1.0)
+	var now := minf(1.0, float(u["roll_t"]) / float(u["roll_long"]))
+	var v: Vector2 = u["roll_v"] * float(u["roll_far"]) * (sin(now * PI * 0.5) - sin(was * PI * 0.5)) * (0.62 if TrojanMap.in_river(host.flat(u)) else 1.0)
 	f.holder.position += Vector3(v.x, 0, v.y)
-	f.holder.rotation.y = lerp_angle(f.holder.rotation.y, atan2(u["roll_v"].x, u["roll_v"].y), 0.5)
-	(u["pose"] as TrojanPose).go = now
+	f.holder.rotation.y = lerp_angle(f.holder.rotation.y, u["roll_face"], 0.5)
+	if u["roll_kind"] == "roll":
+		(u["pose"] as TrojanPose).go = now
 	if was < 0.4 and now >= 0.4 and float(u["y"]) < 0.3 and host.cam.global_position.distance_to(f.holder.global_position) < 24.0:
 		Bits3D.dirt(host.world, f.holder.global_position, 7, 0.6)
 	if now > 0.94:
@@ -456,6 +496,10 @@ func lean(u: Dictionary, i: int) -> void:
 	u["push"] = i
 	said["push"] += 1
 	(u["pose"] as TrojanPose).start("push")
+	var kind: String = host.kinds.push(u)
+	if kind != "":
+		(u["pose"] as TrojanPose).bend = 0.0
+	host.kinds.wear(u, "walk", kind)
 	stow(u, "back")
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "tkneel")
 
@@ -483,7 +527,10 @@ func _push_tick(u: Dictionary, dt: float) -> void:
 	var a := host.horse.rotation.y
 	f.holder.rotation.y = lerp_angle(f.holder.rotation.y, a, 1.0 - exp(-dt * 10.0))
 	var v := host.horse.pace.length()
-	f.play("walk" if v > 0.12 else "idle", clampf(v / 1.52 * 1.35, 0.45, 1.4) if v > 0.12 else 1.0, 0.25)
+	if u["push_kind"] != "":      # the legs of a man who really pushes; they stop when the cart stops
+		f.play("walk", clampf(v / float(f.styles.get("walk_pace", 1.0)), 0.45, 1.6) if v > 0.12 else 0.04, 0.3)
+	else:
+		f.play("walk" if v > 0.12 else "idle", clampf(v / 1.52 * 1.35, 0.45, 1.4) if v > 0.12 else 1.0, 0.25)
 	var x := (SPOTS[int(u["push"])] as Vector2).x
 	var y := host.horse.position.y + EDGE.x
 	var l := _on_cart(x + 0.23, EDGE.y - 0.05)
@@ -529,7 +576,7 @@ func bot(u: Dictionary, dt: float) -> bool:
 		var ff: Fighter3D = near["f"]
 		if ff.state == "attack" and ff.foe == f and host.rng.randf() < dt * (3.0 if u["bare"] else 0.9):
 			var v := (host.flat(u) - host.flat(near)).normalized()
-			return roll(u, v.orthogonal() * float(u["strafe"]) + v * 0.5)
+			return roll(u, v.orthogonal() * float(u["strafe"]) + v * 0.5, -v)
 	var o: Dictionary = u["help"]
 	if not o.is_empty():
 		if d < 5.0 or not can_save(u, o):
@@ -553,6 +600,8 @@ func bot(u: Dictionary, dt: float) -> bool:
 # ---------------------------------------------------------------- the shield
 
 ## It has stopped too much: it flies apart along its cracks.
+var break_as := -1              # tests and films: this way of breaking
+var broke_as := [0, 0, 0]
 func shatter(u: Dictionary, from: Vector3) -> void:
 	var f: Fighter3D = u["f"]
 	if u["bare"] or not has_shield(f):
@@ -562,9 +611,15 @@ func shatter(u: Dictionary, from: Vector3) -> void:
 	f.guard = false
 	var pivot: Node3D = f.holder.get_meta("attach_shield")
 	if host.cam.global_position.distance_to(pivot.global_position) < 40.0 and pivot.is_visible_in_tree():
-		_shards(pivot, f.forward(), from)
+		# in pieces, split in two, or struck whole out of his hand
+		var way := randi() % 3 if not host.kinds.off else 0
+		if break_as >= 0:
+			way = break_as
+		broke_as[way] += 1
+		_shards(pivot, f.forward(), from, [4 if Bits3D.lite else 6, 2, 1][way])
 	_hands(u)
 	Sfx.at(pivot.global_position, "tshield_break")
+	host.kinds.react(u, ["hit_chest", "hit_head", "hit_back"][randi() % 3] if not host.kinds.off else "")
 	f.stun(0.5)
 	if u["f"] == host.me["f"]:
 		host.shake = maxf(host.shake, 0.5)
@@ -599,12 +654,11 @@ void fragment() {
 
 static var _shard_sh: Shader
 
-func _shards(pivot: Node3D, ahead: Vector3, from: Vector3) -> void:
+func _shards(pivot: Node3D, ahead: Vector3, from: Vector3, n := 6) -> void:
 	if _shard_sh == null:
 		_shard_sh = Shader.new()
 		_shard_sh.code = SHARD
 	var cuts := []
-	var n := 4 if Bits3D.lite else 6
 	for i in n:
 		cuts.append(fmod(TAU * i / n + randf_range(-0.3, 0.3) + TAU, TAU))
 	cuts.sort()
@@ -659,9 +713,12 @@ func _fly(c: MeshInstance3D, v: Vector3, mid: Vector3) -> void:
 
 func tick(dt: float) -> void:
 	for u in host.units:
-		var p: TrojanPose = u["pose"]
-		if p == null:
+		if is_instance_valid(u["plate"]):
+			(u["plate"] as TrojanShield).awake = host.cam.global_position.distance_to((u["f"] as Fighter3D).holder.global_position) < 24.0
+		if not is_instance_valid(u["pose"]):      # (the tests change bodies under way)
+			u["pose"] = null
 			continue
+		var p: TrojanPose = u["pose"]
 		u["roll_cd"] = maxf(0.0, float(u["roll_cd"]) - dt)
 		u["ease"] = move_toward(float(u["ease"]), 0.0, dt * 1.6)
 		if p.mode == "down":

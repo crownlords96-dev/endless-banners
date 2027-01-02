@@ -80,13 +80,16 @@ var tint := false
 var cart: TrojanCart         # the ring round the cart, its marks and sounds
 var hold: TrojanHold         # the half-way lines
 var life: TrojanLife
+var water: TrojanWater
 var signs: TrojanSign       # what the team tells one another
 var dusk: TrojanDusk         # the last two minutes
 var fader: OcclusionFader    # what stands between the camera and him is seen through
 var sound: TrojanSound       # each sound from its own place
 var bump: TrojanBump         # bodies that run into each other
 var voice: TrojanVoice       # the team's microphone
+var kinds: TrojanKinds       # several kinds of every movement
 var moves: TrojanMoves       # saving a fallen mate, the dodge, hands on the cart, a shield that breaks
+var cover: TrojanCover       # the big bushes: who stands in one is not seen
 var hurt: TrojanHurt         # wounds, bloodied blades, cracked shields, bars that feel a blow
 var props: TrojanProps       # barrels, crates and jars
 var ult: TrojanUlt           # the commanders' ultimates
@@ -126,6 +129,8 @@ func _ready() -> void:
 	cart.setup(horse, world)
 	hold = TrojanHold.new()
 	hold.setup(world)
+	water = TrojanWater.new()
+	water.setup(world)
 	life = TrojanLife.new()
 	life.setup(world, cam)
 	dusk = TrojanDusk.new()
@@ -153,6 +158,9 @@ func _ready() -> void:
 	_muster()
 	hurt = TrojanHurt.new(self)
 	moves = TrojanMoves.new(self)
+	kinds = TrojanKinds.new(self)
+	cover = TrojanCover.new()
+	cover.setup(self)
 	start()
 
 func _muster() -> void:
@@ -280,6 +288,7 @@ func _process(dt: float) -> void:
 	_apart(dt)
 	bump.tick(dt)
 	moves.tick(dt)
+	kinds.tick(dt)
 	ult.tick(dt)
 	for u in units:
 		_settle(u, dt)
@@ -295,6 +304,7 @@ func _process(dt: float) -> void:
 			steps.append(flat(u))
 	steps.append(horse.flat())
 	life.tick(dt, steps)
+	_wade(dt)
 	if live:
 		if clock <= TrojanDusk.FROM and clock + dt > TrojanDusk.FROM:
 			say("THE LAST TWO MINUTES", 3.0)
@@ -302,10 +312,12 @@ func _process(dt: float) -> void:
 			Sfx.play("gong")
 		signs.tick(dt)
 	dusk.tick(dt, clock, live, Data.sound_on)
+	water.dusk(dusk.k)
 	_fly(dt)
 	_gates(dt)
 	_shades(dt)
 	_camera(dt)
+	cover.tick(dt)
 	hurt.tick(dt)
 	for l in feed:
 		l[2] -= dt
@@ -372,6 +384,7 @@ func _return(u: Dictionary) -> void:
 	bump.clear(u)
 	hurt.clear(u)
 	moves.clear(u)
+	kinds.clear(u)
 	Bits3D.rise(world, f.holder.position, TrojanMap.BLUE if u["team"] == 0 else TrojanMap.RED, 14)
 	if u["f"] == me["f"]:
 		yaw = PI * 0.5 if me["team"] == 0 else -PI * 0.5
@@ -390,6 +403,7 @@ func _down(u: Dictionary, by: Dictionary) -> void:
 		by["k"] = int(by["k"]) + 1
 		kills[by["team"]] += 1
 		tell("%s  >  %s" % [by["name"], u["name"]], by["team"])
+	kinds.clear(u)
 	moves.down(u)
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "fall")
 
@@ -407,7 +421,9 @@ func _settle(u: Dictionary, dt: float) -> void:
 	if was.distance_to(now) > 6.0:
 		was = now
 	if alive(u):
-		var go := TrojanMap.step(was, now, u["y"], u["team"])
+		# who throws himself along a wall is eased off it: his legs and his shield need the room
+		var wide := 0.6 if float(u["roll_t"]) < 0.0 else lerpf(0.6, 1.25, minf(1.0, float(u["roll_t"]) * 4.0))
+		var go := TrojanMap.step(was, now, u["y"], u["team"], wide)
 		if int(u["push"]) >= 0:       # his hands are on the cart: he goes where it goes
 			go = now
 		elif float(u["y"]) < 4.0:       # the cart is solid, and its ring keeps everybody a step off it
@@ -502,7 +518,7 @@ func _mark(u: Dictionary, reach: float) -> Dictionary:
 	var bd := reach
 	var f: Fighter3D = u["f"]
 	for o in units:
-		if o["team"] == u["team"] or not alive(o) or safe(o):
+		if o["team"] == u["team"] or not alive(o) or safe(o) or not cover.sees(u, o):
 			continue
 		if riding(o):
 			if not u["spearman"]:
@@ -517,6 +533,18 @@ func _mark(u: Dictionary, reach: float) -> Dictionary:
 			bd = l
 			best = o
 	return best
+
+## Who stands in a stream, and how fast he goes through it.
+func _wade(dt: float) -> void:
+	var who := []
+	for i in units.size():
+		var p := flat(units[i])
+		if alive(units[i]) and not riding(units[i]) and float(units[i]["y"]) < -0.15 and TrojanMap.in_river(p):
+			who.append([p, p.distance_to(units[i].get("wet_at", p)) / maxf(dt, 0.001), fposmod(i * 0.618, 1.0)])
+		units[i]["wet_at"] = p
+	var eye := Vector2(cam.global_position.x, cam.global_position.z)
+	who.sort_custom(func(a, b): return eye.distance_squared_to(a[0]) < eye.distance_squared_to(b[0]))
+	water.tick(who)
 
 func _strike(u: Dictionary, nm: String) -> bool:
 	var f: Fighter3D = u["f"]
@@ -535,9 +563,11 @@ func _strike(u: Dictionary, nm: String) -> bool:
 		if f.foe != null:
 			var v := f.foe.holder.position - f.holder.position
 			f.holder.rotation.y = atan2(v.x, v.z)
+	kinds.strike(u, nm)
 	return f.attack(nm)
 
 func _swing(_f: Fighter3D, _mv: String, u: Dictionary) -> void:
+	cover.reveal(u)
 	if u["throwing"]:
 		_throw_spear(u)
 		return
@@ -562,6 +592,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 	if v.is_empty():
 		return
 	v["hit_t"] = 0.0
+	cover.reveal(v)
 	v["flash"] = 0.15
 	v["mount"] = 0.0
 	v["rune"] = 0.0
@@ -572,6 +603,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 		Sfx.at(at, "block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
 	bump.blow(a, v, dmg, blocked)
 	hurt.blow(a, v, dmg, blocked, zone)
+	kinds.struck(v, a, blocked, zone)
 	if v["f"] == me["f"]:
 		shake = maxf(shake, 0.12)
 	if a.get("f") == me["f"]:
@@ -588,7 +620,7 @@ func aim_point() -> Vector3:
 	var best := o + d * 50.0
 	var bd := 60.0
 	for u in units:
-		if u["team"] == me["team"] or not alive(u):
+		if u["team"] == me["team"] or not alive(u) or not cover.sees(me, u):
 			continue
 		for z in Char3D.zones((u["f"] as Fighter3D).holder):
 			var h := Geometry3D.segment_intersects_sphere(o, o + d * 60.0, z["pos"], float(z["r"]) * 1.25)
@@ -645,6 +677,7 @@ func _throw_spear(u: Dictionary) -> void:
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "whirl_spear")
 
 func _loose(u: Dictionary, node: Node3D, to: Vector3, k: float, heavy: bool, dmg: float, far: float) -> void:
+	cover.reveal(u)
 	var f: Fighter3D = u["f"]
 	var from := f.muzzle()
 	world.add_child(node)
@@ -1049,8 +1082,16 @@ func _hero(dt: float) -> void:
 func _keys() -> Vector2:
 	return Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))).limit_length(1.0)
 
+## Where the dodge button would throw him now: where the stick points, else ahead.
+func dodge_way() -> Vector2:
+	var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
+	if stick.length() < 0.2:
+		d = (me["f"] as Fighter3D).forward()
+	return Vector2(d.x, d.z).normalized()
+
 func _press(what: String) -> void:
 	if what == "exit":
+		TrojanMotion.drop.call_deferred()
 		closed.emit()
 		queue_free()
 		return
@@ -1092,8 +1133,8 @@ func _press(what: String) -> void:
 		"ult":
 			ult.press()
 		"roll":
-			var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
-			moves.roll(me, Vector2(d.x, d.z))
+			var see := Vector3.BACK.rotated(Vector3.UP, yaw)
+			moves.roll(me, dodge_way(), Vector2(see.x, see.z))
 		"rescue":
 			if (me["aid"] as Dictionary).is_empty():
 				moves.save(me, moves.fallen(me))
@@ -1173,18 +1214,24 @@ func _camera(dt: float) -> void:
 	if TrojanMap.in_castle(Vector2(at.x, at.z)) >= 0:
 		eye.x = signf(at.x) * clampf(absf(eye.x), TrojanMap.GATE_X + 1.3, 104.5) if absf(at.x) > TrojanMap.GATE_X + 1.3 else eye.x
 		eye.z = clampf(eye.z, -15.6, 15.6)
+	# and never through its wall from outside: with his back to a castle the camera comes up behind his shoulder
+	var eye0 := cam_to + Vector3(0, up, 0)
+	var free := TrojanMap.sight(eye0, eye)
+	near_wall = free if free < near_wall else move_toward(near_wall, free, dt * 1.5)
+	eye = eye0.lerp(eye, near_wall)
 	cam.position = eye + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.4
 	cam.basis = b
 	# with his back to a castle the camera stands in its front wall: that wall hides nothing then
 	for o: OccluderInstance3D in TrojanMap.fronts:
 		o.visible = absf(cam.position.x - o.position.x) > 5.0
 
+var near_wall := 1.0
 var film: Array = []         # dev: [eye, look at]
 
 # ---------------------------------------------------------------- the computer
 
 func _foes(u: Dictionary) -> Array:
-	return units.filter(func(o): return o["team"] != u["team"] and alive(o) and not safe(o))
+	return units.filter(func(o): return o["team"] != u["team"] and alive(o) and not safe(o) and cover.sees(u, o))
 
 func _nearest(list: Array, p: Vector2) -> Dictionary:
 	var best := {}
@@ -1204,14 +1251,14 @@ func _bot(u: Dictionary, dt: float) -> void:
 	if float(u["think"]) <= 0.0:
 		u["think"] = rng.randf_range(0.35, 0.6)
 		_plan(u)
-	if moves.bot(u, dt):
+	if moves.bot(u, dt) or kinds.bot(u, dt):
 		return
 	if u.get("mounting", false) and can_mount(u):
 		_mount_tick(u, dt)
 		return
 	u["mount"] = 0.0
 	var foe: Dictionary = u["foe"]
-	if not foe.is_empty() and (not alive(foe) or safe(foe)):
+	if not foe.is_empty() and (not alive(foe) or safe(foe) or not cover.sees(u, foe)):
 		u["foe"] = {}
 		foe = {}
 	f.guard = false
