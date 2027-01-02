@@ -132,6 +132,96 @@ static func mount(holder: Node3D, rider = null) -> void:
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", mats)
 
+## The grey soldier (Yahya's design, Jan 2 2027): his own greys, read from the colours on
+## his faces' corners, each facet flat; legs fray into ash below the knee; the eyes shine.
+const SOLDIER_ID := "ghost_soldier"
+const WARDEN_ID := "ghost_warden"     # the boss of the temple on the Nile
+const GREY := Color(0.74, 0.76, 0.8)
+const CODE_GREY := "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform vec3 rim_col : source_color = vec3(0.7, 0.78, 0.9);
+uniform float cut = 0.12;
+uniform float soft = 0.42;
+uniform float fade = 0.0;
+uniform float eye_k = 1.0;
+uniform float tone = 1.0;
+uniform float wave = 0.012;
+uniform float dark = 0.0;
+varying float h;
+varying vec3 wp;
+varying vec3 vc;
+float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	h = wp.y - NODE_POSITION_WORLD.y;
+	// the corner colours arrive darker than they were painted (made linear twice on the way in)
+	vc = pow(COLOR.rgb, vec3(0.4545));
+	// cloth (the warm greys) stirs in the air: more the lower it hangs. Moved in the world, by place, so a
+	// corner shared by two facets goes one way.
+	float cloth = smoothstep(0.015, 0.05, vc.r - vc.b) * smoothstep(1.9, 0.5, h);
+	float ph = wp.x * 3.1 + wp.z * 2.7 + wp.y * 4.0;
+	vec3 off = vec3(sin(TIME * 2.3 + ph), 0.25 * sin(TIME * 3.1 + ph * 1.7), cos(TIME * 1.9 + ph * 1.3)) * wave * cloth;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp + off, 1.0)).xyz;
+}
+void fragment() {
+	float gone = 1.0 - smoothstep(cut, cut + soft, h + 0.07 * sin(wp.x * 9.0 + TIME * 2.0) * sin(wp.z * 8.0 - TIME * 1.6));
+	gone = max(gone * 0.92, fade);
+	if (hash(wp * 52.0 + vec3(0.0, TIME * 6.0, 0.0)) < gone) discard;
+	// flat facets: the face's own normal, not the smoothed one
+	vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	if (dot(fn, VIEW) < 0.0) fn = -fn;
+	NORMAL = fn;
+	float rim = pow(1.0 - clamp(abs(dot(fn, VIEW)), 0.0, 1.0), 3.0);
+	float eye = smoothstep(0.2, 0.45, vc.b - vc.r);
+	vec3 body = mix(vc * tone, vc, eye);
+	ALBEDO = body;
+	ROUGHNESS = 1.0;
+	// he carries a little light of his own, so he stays grey under the eclipse and at night
+	EMISSION = (body * 0.3 + rim_col * rim * 0.2) * (1.0 - 0.9 * dark) + vec3(0.45, 0.85, 1.0) * eye * 2.2 * eye_k;
+}
+"
+static var _code_grey: Shader = null
+static var ash := false     # the grey soldier's mist is pale ash, not black
+static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMaterial:
+	if _code_grey == null:
+		_code_grey = Shader.new()
+		_code_grey.code = CODE_GREY
+	var m := ShaderMaterial.new()
+	m.shader = _code_grey
+	# what he holds is whole: the fray is measured from a piece's own place, and his sword's place is his hand,
+	# so with the body's material everything under the hand was eaten away and he seemed to hold nothing
+	var held: ShaderMaterial = m.duplicate()
+	held.set_shader_parameter("cut", -50.0)
+	held.set_shader_parameter("wave", 0.0)
+	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = m if mi.skin != null else held
+		mi.material_overlay = null
+	holder.scale *= size
+	ash = true
+	var sk: Skeleton3D = holder.get_meta("skel") if holder.has_meta("skel") else null
+	if sk != null:
+		var w := Wraith.new()
+		w.name = "Wraith"
+		w.holder = holder
+		w.who = who
+		w.mat = m
+		w.held = held
+		w.find(sk)
+		# no two of them alike: his size, his grey, how he carries his head, and now and then an arm he has lost
+		if size < 1.2:
+			holder.scale *= randf_range(0.93, 1.08)
+			w.lost_arm = randf() < 0.28
+		m.set_shader_parameter("tone", randf_range(0.78, 1.1))
+		m.set_shader_parameter("wave", 0.04 if size >= 1.4 else 0.014)   # the Warden's long cloak stirs more
+		w.head_set = Vector3(randf_range(-0.06, 0.1), randf_range(-0.25, 0.25), randf_range(-0.3, 0.3))
+		w.hunch = randf_range(-0.03, 0.12)
+		sk.add_child(w)
+		holder.set_meta("wraith", w)
+	holder.set_meta("trail_color", GREY)
+	holder.set_meta("fx_pal", [GREY, GREY.darkened(0.4), GREY.lightened(0.25)])
+	holder.set_meta("ghost_mats", [m, held])
+	return m
+
 ## Dresses a built fighter (Char3D.build's holder) as a ghost.
 static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 	if _code == null:
@@ -143,11 +233,309 @@ static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 		mi.material_override = m
 		mi.material_overlay = null
 	holder.scale *= size
+	ash = false
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", [m])
 	_eyes(holder)
 	return m
+
+## How a ghost moves (Yahya, Jan 2 2027: "motions of their own, not like a human"). It
+## works on top of the soldier's clips, every frame:
+## - he does not walk: he hangs in the air, rising and falling, and his legs trail behind
+##   him like rags, further the faster he is carried;
+## - his whole body leans into the way he drifts, hunched, swaying like a thing on a string;
+## - his head lolls to one side and now and then snaps to another angle; in a blow it
+##   turns right round once, as no neck can;
+## - his shield arm hangs dead and swings after him;
+## - every few seconds he flickers: half of him is not there and he stands a hand's
+##   breadth aside for a moment; when he is hurt he shudders.
+## All of it is random in time and size, so two ghosts never move alike.
+class Wraith extends SkeletonModifier3D:
+	var holder: Node3D
+	var who = null                 # his Fighter3D (state, guard), or null in a film
+	var mat: ShaderMaterial
+	var held: ShaderMaterial       # his sword's material: the same, without the fray
+
+	func _fade(v: float) -> void:
+		mat.set_shader_parameter("fade", v)
+		if held != null:
+			held.set_shader_parameter("fade", v)
+	var b := {}                    # bone name -> index
+	var t := 0.0
+	var seed_t := 0.0
+	var last_at := Vector3.ZERO
+	var vel := Vector3.ZERO        # in his own frame: x to his side, z ahead
+	var twitch := Vector3.ZERO     # the head's snapped angle, easing back
+	var twitch_in := 2.0
+	var flick := 0.0               # seconds left of a flicker
+	var flick_in := 3.0
+	var flick_side := 0.0
+	var atk := 9.0                 # seconds since his blow began
+	var was := ""
+	var arm_w := 1.0
+	var blow := 0                  # this blow's own shape: 0 the head turns round, 1 he drops from the air, 2 his whole body spins
+	var blink_in := 4.0
+	var blink := 0.0               # seconds left of a blink step
+	var blink_to := Vector3.ZERO
+	var blinked := false
+	var bal := 1.0
+	var lost_arm := false          # this one has no shield forearm
+	var head_set := Vector3.ZERO   # how this one carries his head
+	var hunch := 0.0
+	var ash_in := 0.3
+	var weak := false
+	var frail := 0.0               # 0 whole .. 1 at a quarter of his health and under
+	var eye_base := 1.0            # a copy's eyes are dimmer than the true one's
+	var dark := 0.0                # 0..1: the place is dark, only his eyes show
+	var pose := ""                 # a skill's own pose: "reach" (an arm out at the ground), "raise" (blade to the sun), "plant" (bowed over his blade)
+	var pose_w := 0.0
+	var last_hp := -1.0
+	var split := 0.0               # seconds left of his upper half standing apart from the lower
+	var split_side := 0.0
+	var smoke := 0.0               # 0..1: in his guard he is smoke
+	var bow := 0.0                 # 0..1: his foe is down, he bows over him and his eyes go out
+	var drag_in := 0.0
+	var drag_last := Vector3.ZERO
+	var smoked := false
+	var pose_was := ""
+
+	func find(sk: Skeleton3D) -> void:
+		for i in sk.get_bone_count():
+			var n := String(sk.get_bone_name(i))
+			b[n.get_slice(":", n.get_slice_count(":") - 1).trim_prefix("mixamorig_")] = i
+		seed_t = randf() * 40.0
+		twitch_in = randf_range(0.8, 3.5)
+		flick_in = randf_range(2.0, 6.0)
+		last_at = holder.global_position
+
+	## Turns bone `name` by `ang` about `axis`, given in HIS frame (x side, y up, z ahead).
+	func _turn(sk: Skeleton3D, name: String, axis: Vector3, ang: float, m: Basis) -> void:
+		if not b.has(name) or absf(ang) < 0.0005:
+			return
+		var g := sk.get_bone_global_pose(b[name])
+		g.basis = Basis((m * axis).normalized(), ang) * g.basis
+		sk.set_bone_global_pose(b[name], g)
+
+	func _rest(sk: Skeleton3D, name: String) -> void:
+		if b.has(name):
+			sk.set_bone_pose_rotation(b[name], sk.get_bone_rest(b[name]).basis.get_rotation_quaternion())
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or holder == null or not is_instance_valid(holder):
+			return
+		var dt := minf(get_process_delta_time(), 0.05)
+		t += dt
+		var tt := t + seed_t
+		# his frame -> the skeleton's frame
+		var m := sk.global_transform.basis.orthonormalized().inverse() * holder.global_transform.basis.orthonormalized()
+		var now := holder.global_position
+		var v := holder.global_transform.basis.orthonormalized().inverse() * ((now - last_at) / maxf(dt, 0.001))
+		last_at = now
+		v.y = 0.0
+		if v.length() > 20.0:
+			v = Vector3.ZERO           # he was put somewhere, not carried
+		vel = vel.lerp(v, clampf(dt * 5.0, 0.0, 1.0))
+		var speed := vel.length()
+		var state := String(who.state) if who != null else "free"
+		if state == "dead":
+			return
+		if state == "attack" and was != "attack":
+			atk = 0.0
+			blow = [0, 1, 1, 2, 2][randi() % 5]
+		# ---- the blink step: far from his foe he goes out, and is there beside him
+		if who != null and who.foe != null and is_instance_valid(who.foe.holder):
+			var gap: Vector3 = who.foe.holder.position - holder.position
+			gap.y = 0.0
+			if blink > 0.0:
+				blink -= dt
+				if mat != null:
+					_fade(clampf(1.0 - absf(blink - 0.16) / 0.16, 0.0, 1.0) * 0.92)
+				if blink <= 0.16 and not blinked:
+					blinked = true
+					Ghost3D.shed(self, holder.get_parent(), holder.position, 6, 0.9)
+					Ghost3D.sound("ghost_blink", -4.0)
+					holder.position = blink_to
+					last_at = holder.global_position
+					Ghost3D.shed(self, holder.get_parent(), blink_to, 6, 0.9)
+				if blink <= 0.0 and mat != null:
+					_fade(0.0)
+			elif state == "free" and gap.length() > 5.5:
+				blink_in -= dt
+				if blink_in <= 0.0:
+					blink_in = randf_range(3.5, 7.0)
+					blink = 0.32
+					blinked = false
+					var off := (-gap.normalized()).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(2.6, 3.2)
+					blink_to = who.foe.holder.position + off
+					blink_to.y = holder.position.y
+					if Vector2(blink_to.x, blink_to.z).length() > 13.0:
+						var fl := Vector2(blink_to.x, blink_to.z).normalized() * 13.0
+						blink_to.x = fl.x
+						blink_to.z = fl.y
+		was = state
+		atk += dt
+		# ---- under a quarter of his health he is coming apart: more flicker, more of him gone, plates falling as ash
+		var low: bool = who != null and float(who.hp) < float(who.max_hp) * 0.25
+		if low and not weak:
+			weak = true
+			Ghost3D.shed(self, holder.get_parent(), holder.position, 12, 1.1, 1.6 * holder.scale.y)
+			Ghost3D.sound("ghost_ash", -6.0)
+		frail = move_toward(frail, 1.0 if low else 0.0, dt * 1.5)
+		if mat != null:
+			mat.set_shader_parameter("cut", 0.12 + 0.4 * frail)
+			# his eyes burn up a moment before his blade comes: the player's sign to guard
+			var flare := 1.0
+			if state == "attack" and atk < 0.45:
+				flare = 2.0 + 2.5 * sin(minf(atk / 0.3, 1.0) * PI * 0.5) + 0.8 * sin(atk * 60.0)
+			mat.set_shader_parameter("eye_k", (flare * eye_base + 5.0 * dark) * (1.0 - bow))
+			mat.set_shader_parameter("dark", dark)
+		# ---- ash falls from him as he drifts, never the same twice
+		ash_in -= dt * (1.0 + 2.0 * frail) * clampf(speed / 1.5, 0.15 + 0.5 * frail, 1.6)
+		if ash_in <= 0.0:
+			ash_in = randf_range(0.12, 0.55)
+			Ghost3D.shed(self, holder.get_parent(), holder.position + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15)), 1 + randi() % (2 + int(frail * 2.0)), randf_range(0.2, 0.5), randf_range(0.3, 0.7))
+		# ---- the flicker and the shudder
+		flick_in -= dt * (1.0 + 2.5 * frail)
+		if flick_in <= 0.0:
+			flick_in = randf_range(2.5, 7.0)
+			flick = randf_range(0.07, 0.16)
+			flick_side = randf_range(0.08, 0.2) * (1.0 if randf() < 0.5 else -1.0)
+		var side := 0.0
+		if flick > 0.0:
+			flick -= dt
+			side = flick_side
+			if mat != null:
+				_fade(0.5 if flick > 0.0 else 0.0)
+		# ---- his guard is not a raised shield: he is smoke for the moment and the blade goes through
+		var guarding: bool = who != null and who.guard
+		smoke = move_toward(smoke, 1.0 if guarding else 0.0, dt * 7.0)
+		if mat != null and flick <= 0.0 and blink <= 0.0 and smoke > 0.01:
+			_fade(smoke * (0.55 + 0.12 * sin(tt * 23.0)))
+			smoked = true
+		elif mat != null and smoked and flick <= 0.0 and blink <= 0.0:
+			smoked = false
+			_fade(0.0)
+		# ---- a heavy blow takes him apart at the waist for a moment
+		if who != null:
+			var hp_now := float(who.hp)
+			if last_hp > 0.0 and last_hp - hp_now > float(who.max_hp) * 0.11 and hp_now > 0.0:
+				split = 0.32
+				split_side = randf_range(0.1, 0.22) * (1.0 if randf() < 0.5 else -1.0)
+				Ghost3D.shed(self, holder.get_parent(), holder.position, 7, 0.8, 1.2 * holder.scale.y)
+			last_hp = hp_now
+			# his foe is down: no cheer. He bows over him and the light in his eyes goes out
+			var won: bool = who.foe != null and not who.foe.alive()
+			bow = move_toward(bow, 1.0 if won else 0.0, dt * 0.7)
+		split = maxf(0.0, split - dt)
+		pose_w = move_toward(pose_w, 1.0 if pose != "" else 0.0, dt * 5.0)
+		var shake := Vector3.ZERO
+		if state == "hurt":
+			shake = Vector3(randf_range(-0.035, 0.035), randf_range(-0.02, 0.02), randf_range(-0.035, 0.035))
+		# ---- the body hangs in the air and leans into its way
+		if b.has("Hips"):
+			var lift := 0.11 + 0.055 * sin(tt * 1.7) + 0.02 * sin(tt * 3.1)
+			if state == "attack":
+				# his own blows: he climbs the air and comes down with the blade, or only lifts a little
+				lift += (0.75 if blow == 1 else 0.1) * sin(pow(minf(atk / 0.55, 1.0), 0.7) * PI)
+			var p := sk.get_bone_pose_position(b["Hips"])
+			sk.set_bone_pose_position(b["Hips"], p + m * (Vector3(side, lift, 0.0) + shake))
+			# balanced: whatever the clip does, his back stands nearly upright, with only a small lean into his way
+			var want := clampf(vel.z * 0.025, -0.08, 0.1)
+			var hold := 0.0 if state == "attack" else 1.0
+			bal = move_toward(bal, hold, dt * 4.0)
+			if b.has("Head") and bal > 0.01:
+				var up: Vector3 = m.inverse() * (sk.get_bone_global_pose(b["Head"]).origin - sk.get_bone_global_pose(b["Hips"]).origin)
+				want = (want - atan2(up.z, up.y)) * bal
+			_turn(sk, "Hips", Vector3.RIGHT, want, m)
+			if state == "attack" and blow == 2:
+				# the whole of him turns once round with the blade out
+				_turn(sk, "Hips", Vector3.UP, TAU * smoothstep(0.05, 0.5, atk), m)
+			_turn(sk, "Hips", Vector3.BACK, clampf(-vel.x * 0.1, -0.4, 0.4) + 0.05 * sin(tt * 0.9), m)
+		# ---- the legs do not step: they hang and trail
+		var trail := 0.22 + 0.55 * clampf(speed / 3.0, 0.0, 1.0) * signf(vel.z + 0.001) + 0.0
+		for sd: Array in [["Left", 0.0], ["Right", 1.9]]:
+			var n: String = sd[0]
+			_rest(sk, n + "UpLeg")
+			_rest(sk, n + "Leg")
+			_rest(sk, n + "Foot")
+			var sway: float = 0.12 * sin(tt * 2.1 + sd[1]) + 0.05 * sin(tt * 3.7 + sd[1])
+			_turn(sk, n + "UpLeg", Vector3.RIGHT, trail * 0.45 + sway, m)
+			_turn(sk, n + "UpLeg", Vector3.BACK, clampf(-vel.x * 0.12, -0.4, 0.4), m)
+			_turn(sk, n + "Leg", Vector3.RIGHT, 0.22 + absf(trail) * 0.35 + sway * 0.8, m)
+			_turn(sk, n + "Foot", Vector3.RIGHT, 0.7, m)
+		# ---- hunched, swaying like a thing on a string
+		_turn(sk, "Spine1", Vector3.RIGHT, 0.05 + hunch * bal + 0.04 * sin(tt * 1.3), m)
+		_turn(sk, "Spine1", Vector3.BACK, 0.07 * sin(tt * 1.1 + 0.8), m)
+		if split > 0.0 and b.has("Spine"):
+			var k := sin(split / 0.32 * PI)
+			var sp := sk.get_bone_pose_position(b["Spine"])
+			sk.set_bone_pose_position(b["Spine"], sp + m * Vector3(split_side * k, 0.34 * k, 0.0) / maxf(0.01, holder.scale.y))
+		if bow > 0.01:
+			_turn(sk, "Spine", Vector3.RIGHT, 0.32 * bow, m)
+			_turn(sk, "Spine2", Vector3.RIGHT, 0.3 * bow, m)
+		if pose != "":
+			pose_was = pose
+		if pose_w > 0.01:
+			if pose_was == "plant":
+				_turn(sk, "Spine", Vector3.RIGHT, 0.3 * pose_w, m)
+				_turn(sk, "Spine2", Vector3.RIGHT, 0.25 * pose_w, m)
+			elif pose_was == "raise":
+				_turn(sk, "Spine2", Vector3.RIGHT, -0.22 * pose_w, m)
+				_turn(sk, "RightArm", Vector3.BACK, -1.5 * pose_w, m)
+			elif pose_was == "reach":
+				_turn(sk, "Spine2", Vector3.RIGHT, 0.2 * pose_w, m)
+		# ---- the head: lolling, snapping, and once right round in a blow
+		twitch_in -= dt
+		if twitch_in <= 0.0:
+			twitch_in = randf_range(1.0, 4.5)
+			twitch = Vector3(randf_range(-0.3, 0.3), randf_range(-0.7, 0.7), randf_range(-0.55, 0.55))
+		twitch = twitch.lerp(Vector3.ZERO, clampf(dt * 2.2, 0.0, 1.0))
+		_turn(sk, "Head", Vector3.BACK, 0.28 * sin(tt * 0.7) + twitch.z + head_set.z, m)
+		_turn(sk, "Head", Vector3.RIGHT, 0.03 + twitch.x + head_set.x, m)
+		var spin := 0.0
+		if state == "attack" and blow == 0 and atk < 0.38:
+			spin = TAU * smoothstep(0.0, 0.38, atk)
+		# his head keeps to his foe whatever way his body turns
+		var look := 0.0
+		if who != null and who.foe != null and is_instance_valid(who.foe.holder) and state != "attack":
+			var lv: Vector3 = holder.global_transform.basis.orthonormalized().inverse() * (who.foe.holder.global_position - holder.global_position)
+			look = clampf(atan2(lv.x, lv.z), -1.9, 1.9)
+		_turn(sk, "Head", Vector3.UP, twitch.y + spin + head_set.y * (1.0 - bow) + look, m)
+		if bow > 0.01:
+			_turn(sk, "Head", Vector3.RIGHT, 0.45 * bow, m)
+		if lost_arm and b.has("LeftForeArm"):
+			sk.set_bone_pose_scale(b["LeftForeArm"], Vector3.ONE * 0.001)
+		# ---- the shield arm hangs dead and swings after him (not in his guard or his blows' own clips)
+		var free: bool = state == "free" and not (who != null and who.guard) and pose != "reach"
+		if pose_w > 0.01 and pose_was == "reach" and b.has("LeftArm"):
+			_turn(sk, "LeftArm", Vector3.BACK, 0.5 * pose_w, m)
+			_turn(sk, "LeftArm", Vector3.UP, -1.1 * pose_w, m)
+		# ---- between blows his blade hangs and its point draws a line in the sand behind him
+		if state == "free" and pose == "" and not guarding and b.has("RightHand"):
+			_turn(sk, "RightForeArm", Vector3.RIGHT, 0.45, m)
+			drag_in -= dt
+			var tip := holder.global_position + holder.global_transform.basis.orthonormalized() * Vector3(-0.42, 0.0, -0.55) * holder.scale.y
+			tip.y = 0.012
+			if drag_in <= 0.0 and speed > 0.35 and drag_last.distance_to(tip) > 0.16 and drag_last.distance_to(tip) < 1.2:
+				drag_in = 0.05
+				Ghost3D.scratch(self, holder.get_parent(), drag_last, tip)
+			if drag_last.distance_to(tip) > 0.16:
+				drag_last = tip
+		arm_w = move_toward(arm_w, 1.0 if free else 0.0, dt * 5.0)
+		if arm_w > 0.01 and b.has("LeftArm"):
+			var qa := sk.get_bone_pose_rotation(b["LeftArm"])
+			var qf := sk.get_bone_pose_rotation(b["LeftForeArm"]) if b.has("LeftForeArm") else Quaternion.IDENTITY
+			_rest(sk, "LeftArm")
+			_rest(sk, "LeftForeArm")
+			_turn(sk, "LeftArm", Vector3.RIGHT, 0.2 + clampf(vel.z * 0.16, -0.5, 0.7) + 0.14 * sin(tt * 1.9), m)
+			_turn(sk, "LeftArm", Vector3.BACK, 0.18 + 0.08 * sin(tt * 1.3), m)
+			_turn(sk, "LeftForeArm", Vector3.RIGHT, -0.25 + 0.1 * sin(tt * 2.3), m)
+			if arm_w < 0.99:
+				sk.set_bone_pose_rotation(b["LeftArm"], qa.slerp(sk.get_bone_pose_rotation(b["LeftArm"]), arm_w))
+				if b.has("LeftForeArm"):
+					sk.set_bone_pose_rotation(b["LeftForeArm"], qf.slerp(sk.get_bone_pose_rotation(b["LeftForeArm"]), arm_w))
 
 class LegHide extends SkeletonModifier3D:
 	var legs: PackedInt32Array = []
@@ -482,6 +870,15 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 	holder.position = Vector3(at.x, -DEPTH * holder.scale.y, at.z)
 	var tw := host.create_tween()
 	tw.tween_property(holder, "position:y", 0.0, RISE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if holder.has_meta("wraith"):
+		# the grey soldier stands up out of a heap of ash, which he takes into himself
+		var heap := pile(world, at, 1.25 * holder.scale.y)
+		var th := host.create_tween()
+		th.tween_property(heap, "scale", Vector3(0.2, 0.02, 0.2), RISE_T * 1.1).set_delay(RISE_T * 0.35).set_ease(Tween.EASE_IN)
+		th.tween_callback(heap.queue_free)
+		shed(host, world, at, 8, 1.1)
+		sound("ghost_rise", -3.0)
+		return
 	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
 	if holder.has_meta("horse"):
 		# out of the mist and straight up on its hind legs
@@ -493,6 +890,24 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
 	var mats: Array = holder.get_meta("ghost_mats", [])
+	if holder.has_meta("wraith"):
+		# the grey soldier does not lie down: he comes apart into ash where he is
+		var at := holder.position
+		var tf := host.create_tween()
+		tf.tween_method(func(v: float):
+			for m: ShaderMaterial in mats:
+				m.set_shader_parameter("fade", v), 0.0, 1.0, 0.45)
+		tf.tween_callback(func(): holder.visible = false)
+		shed(host, world, at, 22 if not Bits3D.lite else 10, 1.5 * holder.scale.y, 1.9 * holder.scale.y)
+		sound("ghost_ash", -2.0)
+		var heap := pile(world, Vector3(at.x, 0.0, at.z), 1.0 * holder.scale.y)
+		heap.scale = Vector3(0.1, 0.02, 0.1)
+		_ashes.append(Vector3(at.x, 0.0, at.z))
+		var th := host.create_tween()
+		th.tween_property(heap, "scale", Vector3.ONE, 0.7).set_delay(0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		th.tween_property(heap, "scale", Vector3(1.3, 0.02, 1.3), 2.5).set_delay(2.5)
+		th.tween_callback(heap.queue_free)
+		return
 	var tw := host.create_tween().set_parallel(true)
 	tw.tween_method(func(v: float):
 		for m: ShaderMaterial in mats:
@@ -854,6 +1269,195 @@ static func sound(name: String, db := 0.0) -> void:
 	if _snd[name] != null:
 		Sfx.play_stream(_snd[name], db, randf_range(0.94, 1.06))
 
+## A stroke of the line his dragging blade leaves: a thin dark cut lying on the sand, gone after a while.
+static func scratch(host: Node, world: Node3D, a: Vector3, c: Vector3) -> void:
+	if world == null:
+		return
+	var bm := BoxMesh.new()
+	bm.size = Vector3(randf_range(0.025, 0.05), 0.012, a.distance_to(c) * randf_range(1.0, 1.25))
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = Color(0.2, 0.17, 0.14).lightened(randf() * 0.12)
+	mm.roughness = 1.0
+	var p := MeshInstance3D.new()
+	p.mesh = bm
+	p.material_override = mm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(p)
+	p.look_at_from_position((a + c) * 0.5, c + Vector3(0, 0.0001, 0), Vector3.UP)
+	var tw := host.create_tween()
+	tw.tween_property(p, "scale:x", 0.05, 1.5).set_delay(randf_range(3.5, 5.5))
+	tw.tween_callback(p.queue_free)
+
+## The sign of a skill on the ground: a broken hoop of ash shards round `at`, which stays `sec` seconds.
+static func mark(host: Node, world: Node3D, at: Vector3, wide: float, sec: float) -> void:
+	var n := 14
+	for i in n:
+		if randf() < 0.2:
+			continue
+		var a := TAU * float(i) / float(n) + randf_range(-0.12, 0.12)
+		var pr := PrismMesh.new()
+		pr.size = Vector3(randf_range(0.16, 0.34), randf_range(0.1, 0.3), randf_range(0.06, 0.12))
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = GREY.darkened(randf_range(0.15, 0.55))
+		mm.roughness = 1.0
+		var p := MeshInstance3D.new()
+		p.mesh = pr
+		p.material_override = mm
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(p)
+		p.position = Vector3(at.x + cos(a) * wide, 0.0, at.z + sin(a) * wide)
+		p.rotation.y = -a + randf_range(-0.4, 0.4)
+		p.scale = Vector3.ONE * 0.05
+		var tw := host.create_tween()
+		tw.tween_property(p, "scale", Vector3.ONE, 0.18).set_delay(randf_range(0.0, 0.2)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(maxf(0.05, sec - 0.4))
+		tw.tween_property(p, "scale", Vector3.ONE * 0.02, 0.25)
+		tw.tween_callback(p.queue_free)
+
+## Hands of ash come up out of the ground round `at` and close: each a forearm and three crooked fingers,
+## no two the same. They stand `hold` seconds, then fall to shards.
+static func hands(host: Node, world: Node3D, at: Vector3, hold: float) -> void:
+	var n := 5 if not Bits3D.lite else 3
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf_range(-0.35, 0.35)
+		var root := Node3D.new()
+		world.add_child(root)
+		var r := randf_range(0.28, 0.5)
+		root.position = Vector3(at.x + cos(a) * r, -0.75, at.z + sin(a) * r)
+		root.rotation = Vector3(randf_range(-0.12, 0.12), -a + PI * 0.5, 0.0)
+		var col := GREY.darkened(randf_range(0.15, 0.45))
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = col
+		mm.roughness = 1.0
+		var arm := MeshInstance3D.new()
+		var am := PrismMesh.new()
+		var tall := randf_range(0.55, 0.85)
+		am.size = Vector3(randf_range(0.11, 0.16), tall, randf_range(0.09, 0.13))
+		am.left_to_right = randf_range(0.3, 0.7)
+		arm.mesh = am
+		arm.material_override = mm
+		arm.position.y = tall * 0.5
+		arm.rotation.x = PI       # the wide end up: a wrist that spreads into the palm
+		root.add_child(arm)
+		for fI in 3:
+			var fg := MeshInstance3D.new()
+			var fm := BoxMesh.new()
+			fm.size = Vector3(0.035, randf_range(0.16, 0.26), 0.035)
+			fg.mesh = fm
+			fg.material_override = mm
+			fg.position = Vector3((fI - 1) * 0.05, tall + 0.06, -0.05)
+			fg.rotation = Vector3(-randf_range(0.5, 1.1), 0.0, (fI - 1) * 0.25)   # curled in toward the one they hold
+			root.add_child(fg)
+		# leaning in over the feet
+		root.rotation.z = 0.0
+		root.rotate_object_local(Vector3.RIGHT, -randf_range(0.25, 0.5))
+		var tw := host.create_tween()
+		tw.tween_property(root, "position:y", randf_range(-0.12, 0.0), randf_range(0.12, 0.22)).set_delay(randf_range(0.0, 0.08)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(hold)
+		tw.tween_callback(func():
+			Ghost3D.shed(host, world, root.position, 4, 0.6, 0.8)
+			root.queue_free())
+
+## Where ghosts came apart in this fight: the light of the ending climbs from these places.
+static var _ashes: Array = []
+
+## The place is freed: what was ash turns to light, and the lights climb to the sun.
+static func ascend(host: Node, world: Node3D, sun: Vector3) -> void:
+	var from: Array = _ashes.duplicate()
+	_ashes.clear()
+	while from.size() < 5:
+		var a := randf() * TAU
+		from.append(Vector3(cos(a), 0.0, sin(a)) * randf_range(2.0, 9.0))
+	var n := 6 if Bits3D.lite else 12
+	for at: Vector3 in from:
+		for i in n:
+			var pr := PrismMesh.new()
+			pr.size = Vector3(randf_range(0.14, 0.38), randf_range(0.2, 0.6), randf_range(0.05, 0.14))
+			pr.left_to_right = randf()
+			var mm := StandardMaterial3D.new()
+			mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mm.albedo_color = GREY.darkened(randf_range(0.1, 0.4))
+			var p := MeshInstance3D.new()
+			p.mesh = pr
+			p.material_override = mm
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			world.add_child(p)
+			var a := randf() * TAU
+			p.position = at + Vector3(cos(a), 0.0, sin(a)) * randf_range(0.0, 0.7) + Vector3(0, 0.05, 0)
+			p.rotation = Vector3(randf(), randf(), randf()) * TAU
+			var d := randf_range(0.0, 1.6)
+			var lift := p.position + Vector3(randf_range(-0.6, 0.6), randf_range(1.2, 3.2), randf_range(-0.6, 0.6))
+			var end := lift.lerp(sun, randf_range(0.3, 0.55))
+			var warm := Color(1.0, randf_range(0.82, 0.95), randf_range(0.45, 0.7))
+			var tw := host.create_tween()
+			# grey ash lifts, takes light, and goes to the sun, each at its own pace and turn
+			tw.tween_interval(d)
+			tw.tween_property(p, "position", lift, randf_range(0.9, 1.5)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(mm, "albedo_color", warm, 1.0)
+			tw.parallel().tween_property(p, "rotation", p.rotation + Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4)), 1.2)
+			tw.tween_property(p, "position", end, randf_range(2.2, 3.6)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(p, "scale", Vector3.ONE * randf_range(2.0, 4.0), 2.2)
+			tw.tween_callback(p.queue_free)
+
+## A low heap of ash on the ground: a real faceted mound, each one cut differently.
+static func pile(world: Node3D, at: Vector3, wide: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 7 + randi() % 3
+	var top := Vector3(randf_range(-0.1, 0.1), randf_range(0.2, 0.32), randf_range(-0.1, 0.1)) * wide
+	var rim: Array = []
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf_range(-0.25, 0.25)
+		rim.append(Vector3(cos(a), 0.0, sin(a)) * wide * randf_range(0.42, 0.68))
+	for i in n:
+		var c := Color(0.62, 0.61, 0.6).darkened(randf() * 0.28)
+		for v: Vector3 in [top, rim[(i + 1) % n], rim[i]]:
+			st.set_color(c)
+			st.add_vertex(v)
+	st.generate_normals()
+	var mm := StandardMaterial3D.new()
+	mm.vertex_color_use_as_albedo = true
+	mm.roughness = 1.0
+	var p := MeshInstance3D.new()
+	p.mesh = st.commit()
+	p.material_override = mm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(p)
+	p.position = Vector3(at.x, 0.01, at.z)
+	p.rotation.y = randf() * TAU
+	return p
+
+## Grey flakes of him: small solid shards thrown out, each its own size, spin and fall, settling on the ground.
+static func shed(host: Node, world: Node3D, at: Vector3, n: int, reach: float, tall := 1.0) -> void:
+	if world == null:
+		return
+	for i in n:
+		var pr := PrismMesh.new()
+		pr.size = Vector3(randf_range(0.05, 0.16), randf_range(0.05, 0.2), randf_range(0.02, 0.07))
+		pr.left_to_right = randf()
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = GREY.darkened(randf_range(0.05, 0.5))
+		mm.roughness = 1.0
+		var p := MeshInstance3D.new()
+		p.mesh = pr
+		p.material_override = mm
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(p)
+		var a := randf() * TAU
+		p.position = Vector3(at.x, 0.0, at.z) + Vector3(cos(a) * 0.2, randf_range(0.15, tall), sin(a) * 0.2)
+		p.rotation = Vector3(randf(), randf(), randf()) * TAU
+		var far := randf_range(0.25, 1.0) * reach
+		var end := Vector3(at.x + cos(a) * far, 0.03, at.z + sin(a) * far)
+		var d := randf_range(0.0, 0.18)
+		var air := randf_range(0.45, 0.95)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_property(p, "position:x", end.x, air).set_delay(d).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position:z", end.z, air).set_delay(d).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position:y", 0.03, air).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(p, "rotation", p.rotation + Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6)), air).set_delay(d)
+		tw.chain().tween_property(p, "scale", Vector3.ONE * 0.01, 0.8).set_delay(randf_range(1.2, 2.6))
+		tw.chain().tween_callback(p.queue_free)
+
 ## A swell of black mist on the ground: solid dark lumps that well up, spread and thin out.
 static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
 	var n := 5 if Bits3D.lite else 11
@@ -864,7 +1468,7 @@ static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
 	ball.rings = 5
 	for i in n:
 		var mm := StandardMaterial3D.new()
-		mm.albedo_color = Color(0.03, 0.03, 0.045, 0.78)
+		mm.albedo_color = Color(0.66, 0.64, 0.6, 0.5).darkened(rng.randf() * 0.2) if ash else Color(0.03, 0.03, 0.045, 0.78)
 		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var p := MeshInstance3D.new()

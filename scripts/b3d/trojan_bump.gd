@@ -92,7 +92,8 @@ func meet(a: Dictionary, b: Dictionary, n: Vector2, dt: float) -> void:
 		if t - float(low.get("reeled", -9.0)) > REST:
 			low["reeled"] = t
 			said["fall"] += 1
-			(low["f"] as Fighter3D).knock(1.5)
+			if not host.traits.holds(low):
+				(low["f"] as Fighter3D).knock(1.5)
 			Sfx.at(at, "fall")
 	elif c > 4.6:
 		_reel(v, 0.34)

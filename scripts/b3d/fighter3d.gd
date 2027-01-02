@@ -49,6 +49,7 @@ var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
 var rage_k := 1.0              # how fast it fills (the Trojan Horse mode: 10% slower)
 var cur := ""
+var styles := {}           # move -> another kind of it, by its name on his player (TrojanKinds); empty = his own
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
 var move_now := ""         # the attack being played ("strike" / "heavy")
@@ -120,6 +121,8 @@ func name() -> String:
 func slot(nm: String) -> String:
 	if anim == null:
 		return ""
+	if styles.has(nm) and anim.has_animation(styles[nm]):
+		return styles[nm]
 	# a stand-in may itself need one (a skill without its own move: heavy, then strike)
 	for i in 3:
 		if anim.has_animation(nm):
@@ -235,12 +238,16 @@ func attack(nm: String, sp := {}) -> bool:
 	spec_done = false
 	atk_n += 1
 	atk_name = nm
-	# a second normal attack takes turns with the first
-	if nm == "strike":
+	# a second normal attack takes turns with the first; with three or more they come in no
+	# fixed order, never the same twice running (Yahya, Jan 2: "random" spear blows)
+	if nm == "strike" and lone <= 0.0 and anim.has_animation("strike3"):
+		nm = _any_strike()
+		s = nm
+	elif nm == "strike":
 		alt = not alt
 		if alt and lone <= 0.0 and anim.has_animation("strike2"):
 			nm = "strike2"
-			s = "strike2"
+			s = slot("strike2")
 	guard = false
 	state = "attack"
 	move_now = nm
@@ -251,6 +258,26 @@ func attack(nm: String, sp := {}) -> bool:
 	if not _own("heavy" if nm == "heavy" else "swing"):
 		_sound(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
+
+const STRIKES := ["strike", "strike2", "strike3", "strike4", "strike5"]
+var strike_bag: Array[String] = []      # the blows still to come before they are mixed again
+var last_strike := ""
+
+func _any_strike() -> String:
+	if strike_bag.is_empty():
+		for k: String in STRIKES:
+			if anim.has_animation(k):
+				strike_bag.append(k)
+		strike_bag.shuffle()
+		if strike_bag.back() == last_strike:
+			strike_bag.reverse()
+	last_strike = strike_bag.pop_back()
+	return last_strike
+
+## The other phone says which of his normal blows came up, so both show the same one.
+func next_strike(k: String) -> void:
+	if k in STRIKES and anim != null and anim.has_animation(k) and anim.has_animation("strike3"):
+		strike_bag.append(k)
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
 ## other. A bigger one (char.json / BUILTIN "swing_more", "front_more", metres) needs more
@@ -465,7 +492,8 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 		play("guard")
 	elif run and not guard:
 		# his own run if the Studio has one, otherwise the walk played faster
-		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
+		var pace := float(styles.get("run_pace", 0.0))
+		play("run", clampf(speed * k * slow * drag / pace, 0.75, 1.7) if pace > 0.0 else 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
 		var st := step_of(dir)
 		if st != "walk":
@@ -474,7 +502,7 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 		# on the ice his feet run in vain
 		# His legs go as fast as his body really moves, so the planted foot holds on the
 		# ground instead of sliding (the walking clip covers WALK_PACE at its own speed).
-		var legs := clampf(dir.length() * speed * k * slow * drag / float(holder.get_meta("walk_pace", WALK_PACE)), 0.5, 2.4)
+		var legs := clampf(dir.length() * speed * k * slow * drag / float(styles.get("walk_pace", holder.get_meta("walk_pace", WALK_PACE))), 0.5, 2.4)
 		play("walk", legs * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:

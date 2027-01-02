@@ -63,6 +63,8 @@ func blow(a: Dictionary, v: Dictionary, dmg: float, blocked: bool, zone: String)
 	if blocked:
 		said["stop"] += 1
 		if w != null:
+			if host.traits.kind(a) == TrojanTraits.HAMMER:      # his blows wear a shield out twice as fast
+				w.stopped(big)
 			var deeper := w.stopped(big)
 			if near:
 				w.splinter((1.7 if deeper else 0.6) if f.holder.has_meta("attach_shield") else 0.3)

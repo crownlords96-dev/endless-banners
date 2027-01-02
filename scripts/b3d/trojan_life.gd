@@ -380,6 +380,8 @@ func _leap(dt: float) -> void:
 			_splash(fish_b)
 
 func _fires() -> void:
+	var fire := TrojanDusk.many(self, TrojanDusk.flame(), TrojanDusk.FLAME, 4)      # the gates' own bowls, larger, always burning
+	var n := 0
 	for m in [-1.0, 1.0]:
 		for z in [-5.9, 5.9]:
 			var b := TrojanMap.piece("brazier")
@@ -387,7 +389,56 @@ func _fires() -> void:
 			add_child(b)
 			TrojanMap.far_off(b, 90.0)
 			TrojanMap.blocks.append([Vector2(m * 82.6, z), 0.5])
-			Bits3D.torch(self, b.position + Vector3(0, 1.75, 0))
+			b.scale = Vector3.ONE * 1.3
+			fire.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * 1.35), b.position + Vector3(0, 1.56, 0)))
+			fire.set_instance_custom_data(n, Color(n * 0.27, 1, 0, 0))
+			n += 1
+			_sparks(b.position + Vector3(0, 2.3, 0))
+			var glow := OmniLight3D.new()           # its light leaps on the tower behind it and on the ground
+			glow.light_color = Color("#ff8a34")
+			glow.omni_range = 8.5
+			glow.omni_attenuation = 1.3
+			glow.distance_fade_enabled = true
+			glow.distance_fade_begin = 48.0
+			glow.distance_fade_length = 12.0
+			add_child(glow)
+			glow.position = b.position + Vector3(-m * 0.1, 2.35, 0)
+			glows.append(glow)
+
+## The fire never stands still: three slow and quick waves that never meet, its light moving with them.
+func _flicker() -> void:
+	for i in glows.size():
+		var s := i * 2.7
+		var f := 0.5 * sin(t * 7.1 + s) + 0.3 * sin(t * 13.7 + s * 2.0) + 0.2 * sin(t * 23.3 + s * 3.0)
+		glows[i].light_energy = GLOW * (1.0 + 0.30 * f)
+		glows[i].position.y = 2.35 + 0.10 * f
+		glows[i].position.z = (-5.9 if i % 2 == 0 else 5.9) + 0.09 * sin(t * 9.0 + s)
+const GLOW := 5.0
+var glows: Array[OmniLight3D] = []
+
+func _sparks(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var bit := BoxMesh.new()
+	bit.size = Vector3(0.025, 0.09, 0.025)
+	p.mesh = bit
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.66, 0.2)
+	p.material_override = m
+	p.amount = 7
+	p.lifetime = 1.5
+	p.direction = Vector3.UP
+	p.spread = 16
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.5
+	p.gravity = Vector3(0.3, 0.35, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.28
+	p.scale_amount_min = 0.5
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_range_end = 40.0
+	p.position = at
+	add_child(p)
 
 func _leaves() -> void:
 	leaves = CPUParticles3D.new()
@@ -429,6 +480,7 @@ func _leaves() -> void:
 
 func tick(dt: float, who: Array) -> void:
 	t += dt
+	_flicker()
 	for i in flock.size():
 		var f: Array = flock[i]
 		var a := t * float(f[2]) + float(f[3])
