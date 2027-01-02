@@ -4542,6 +4542,7 @@ const EMOJI := {
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"harald": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"jing_ke": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
