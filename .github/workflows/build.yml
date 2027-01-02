@@ -153,6 +153,9 @@ jobs:
           bash tools/make_studio3d.sh "$RUNNER_TEMP/studio3d_src"
           mkdir -p build/web/studio3d
           godot --headless --path "$RUNNER_TEMP/studio3d_src" --import > ci/studio3d_import.log 2>&1 || true
+          # the page holds only part of the game: a 3D script that starts to use another
+          # game class needs a stand-in in tools/make_studio3d.sh, or the page will not start
+          if grep -A1 -E "SCRIPT ERROR|Failed to load script" ci/studio3d_import.log; then echo "::error::3D Tools page scripts do not load: add the missing class to tools/make_studio3d.sh"; exit 1; fi
           godot --headless --path "$RUNNER_TEMP/studio3d_src" --export-release "Web" "$PWD/build/web/studio3d/index.html" 2>&1 | tee ci/studio3d.log
           ls -la build/web/studio3d
           test -f build/web/studio3d/index.html

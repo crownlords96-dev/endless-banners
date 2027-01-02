@@ -316,7 +316,7 @@ func _build() -> void:
 	var why := String(st.get("why", ""))
 	var can := why == ""
 	var br := Rect2(1375, 950, 560, 115) if st.get("last") is Dictionary else Rect2(720, 950, 560, 115)
-	_pic(ART + ("btn_start.png" if can else "btn_off.png"), br, false)
+	_pic("res://assets/art/btnset/" + ("main.png" if can else "main_off.png"), br, false)
 	_text("START" if can else ("CLOSED" if not open else "LOCKED"), br.get_center() + Vector2(0, -2), 300, 46, Color.WHITE if can else DIM, "head")
 	if can:
 		_hit("start", Rect2(br.position + Vector2(90, 0), br.size - Vector2(180, 0)), "Start")

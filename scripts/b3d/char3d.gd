@@ -78,6 +78,14 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.95, 0.6, 0.1], "dark": [0.03, 0.028, 0.03], "third": [0.8, 0.8, 0.82]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/baybars_mace.glb", "raw": true, "size": 1.1, "pos": [-0.0547, 0.098, 0.2356], "rot": [-34.4, -88.9, -88.0]},
 			"shield": {"file": "res://assets/3d/chars/baybars_shield.glb", "raw": true, "size": 1.0, "pos": [-0.1027, 0.1808, -0.0517], "rot": [0, -116.7, -90.1]}}},
+	# Master Wenwu (Dec 22): first of the infantry, bound to the same skeleton the same way;
+	# until Yahya sends his own Mixamo clips he plays Saladin's sword moves, without a shield
+	"master_wenwu": {"id": "master_wenwu", "name": "Master Wenwu", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/master_wenwu.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/master_wenwu_sword.glb", "size": 1.15, "pos": [0, 0.1, -0.4], "rot": [-90, 0, 0]}}},
 	# Yi Seong-gye (Dec 22): second archer, bound to Attila's skeleton the same way and
 	# sharing his bow moves; his own bow in the left hand
 	"yi_seong_gye": {"id": "yi_seong_gye", "name": "Yi Seong-gye", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/yi_seong_gye.glb",
