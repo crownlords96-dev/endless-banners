@@ -532,8 +532,9 @@ func _way_to(u: Dictionary, o: Dictionary) -> Vector2:
 		return flat(o)
 	var best := flat(o)
 	var bd := 15.0
-	for c: Vector2 in TrojanMap.TOWERS:
-		if c.distance_to(flat(o)) < bd:
+	for i in TrojanMap.TOWERS.size():
+		var c: Vector2 = TrojanMap.TOWERS[i]
+		if not TrojanMap.down[i] and c.distance_to(flat(o)) < bd:
 			bd = c.distance_to(flat(o))
 			best = c
 	return best
@@ -1422,7 +1423,7 @@ func _perch(u: Dictionary, h: Vector2) -> Vector2:
 	if shooter(u):
 		for i in TrojanMap.TOWERS.size():
 			var c: Vector2 = TrojanMap.TOWERS[i]
-			if c.distance_to(h) < 36.0 and (signf(c.y) == (1.0 if int(u["i"]) % 2 == 0 else -1.0)) and p.distance_to(c) < 50.0:
+			if not TrojanMap.down[i] and c.distance_to(h) < 36.0 and (signf(c.y) == (1.0 if int(u["i"]) % 2 == 0 else -1.0)) and p.distance_to(c) < 50.0:
 				return c
 	return h + (p - h).normalized() * (17.0 if shooter(u) else 9.0 if u["spear"] != null else 2.5)
 
@@ -1437,6 +1438,8 @@ func _go(u: Dictionary, to: Vector2, dt: float) -> void:
 	if high and TrojanMap.height(to) > 0.3 and p.distance_to(to) < 12.0 and (absf(p.y - to.y) < 1.2 or TrojanMap.height(p) >= TrojanMap.TOP):
 		high = false                # the same stairs: straight to him
 	for i in TrojanMap.TOWERS.size():
+		if TrojanMap.down[i]:
+			continue
 		var c: Vector2 = TrojanMap.TOWERS[i]
 		var d := TrojanMap.ramp_dir(i)
 		if to.distance_to(c) < 2.5:

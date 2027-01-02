@@ -20,6 +20,7 @@ var leaf: ArrayMesh
 var leaf_mat: StandardMaterial3D
 var calm := {}                # mesh -> its material while nothing happens
 var heard := {}               # dev: what rustled
+var torn: Array[Vector2] = []      # bushes a great blow has torn apart: nobody hides there any more
 
 func setup(h: Trojan3D) -> void:
 	host = h
@@ -179,6 +180,16 @@ func _between(at: Vector2) -> bool:
 	var p := host.flat(host.me)
 	return Geometry2D.get_closest_point_to_segment(at, c, p).distance_to(at) < 1.7 and at.distance_to(c) < c.distance_to(p) + 0.5
 
+## Torn apart: its leaves fly and what is left is a low tangle that hides nobody.
+func tear(i: int) -> void:
+	var b: Dictionary = bushes[i]
+	torn.append(b["at"])
+	b["at"] = Vector2(9999, 9999)
+	b["shake"] = 1.0
+	var n: Node3D = b["n"]
+	var tw := n.create_tween()
+	tw.tween_property(n, "scale", n.scale * Vector3(1.18, 0.20, 1.18), 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 # ---------------------------------------------------------------- leaves
 
 func _rustle(i: int, at: Vector3, big: bool) -> void:
@@ -190,7 +201,7 @@ func _rustle(i: int, at: Vector3, big: bool) -> void:
 	Sfx.at(at, "tbush" if big else "tleaves")
 	leaves(at, host.rng.randi_range(22, 30) if big else 5, 0.75, big)
 
-func leaves(at: Vector3, n: int, wide: float, big := true) -> void:
+func leaves(at: Vector3, n: int, wide: float, big := true, torn_off := false) -> void:
 	var p := CPUParticles3D.new()
 	p.mesh = leaf
 	p.material_override = leaf_mat
@@ -212,19 +223,20 @@ func leaves(at: Vector3, n: int, wide: float, big := true) -> void:
 	p.angle_max = 360.0
 	p.angular_velocity_min = -420.0
 	p.angular_velocity_max = 420.0
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.5
-	p.color_initial_ramp = _greens()
+	p.scale_amount_min = 1.3 if torn_off else 0.7      # whole twigs of them when a tree goes down
+	p.scale_amount_max = 3.0 if torn_off else 1.5
+	p.color_initial_ramp = _greens(torn_off)
 	add_child(p)
 	p.global_position = at + Vector3(0, 0.35, 0)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-var _ramp: Gradient
-func _greens() -> Gradient:
-	if _ramp == null:
-		_ramp = Gradient.new()
-		_ramp.set_color(0, Color(0.06, 0.13, 0.03))
-		_ramp.set_color(1, Color(0.47, 0.58, 0.14))
-		_ramp.add_point(0.5, Color(0.17, 0.31, 0.06))
-	return _ramp
+var _ramp := {}
+func _greens(light := false) -> Gradient:
+	if not _ramp.has(light):
+		var g := Gradient.new()
+		g.set_color(0, Color(0.13, 0.27, 0.05) if light else Color(0.06, 0.13, 0.03))
+		g.set_color(1, Color(0.66, 0.78, 0.22) if light else Color(0.47, 0.58, 0.14))
+		g.add_point(0.5, Color(0.32, 0.52, 0.10) if light else Color(0.17, 0.31, 0.06))
+		_ramp[light] = g
+	return _ramp[light]

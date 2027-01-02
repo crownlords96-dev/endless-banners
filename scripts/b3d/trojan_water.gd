@@ -55,10 +55,10 @@ void fragment() {
 	vec3 c = mix(vec3(0.58, 0.82, 0.74), vec3(0.26, 0.66, 0.67), smoothstep(0.05, 0.75, mid));
 	c *= 0.94 + 0.12 * smoothstep(-0.25, 0.3, n1.x + n1.y);
 	float net = texture(cell, bent * vec2(0.34, 0.30) - vec2(0.0, t * 0.05)).r;      // the light's net on the bed
-	c += vec3(0.30, 0.30, 0.18) * smoothstep(0.16, 0.02, net) * (1.0 - mid) * 0.75;
+	c += vec3(0.30, 0.30, 0.18) * smoothstep(0.16, 0.02, net) * (1.0 - mid) * 0.35 * (1.0 - COLOR.b);
 	c = mix(c, sky(max(R.y, 0.0)), clamp(0.10 + fres * 0.75, 0.0, 0.7));
 	// foam: threads drawn out by the flow, a broken edge at the bank, collars round the stones
-	float lace = texture(cell, q * vec2(0.55, 0.42) - vec2(0.0, t * 0.34) + slope * 0.16).r;
+	float lace = 0.34 - 0.5 * (texture(raw, vec2(q.x * 1.15 + n1.x * 0.2, (q.y - t * 0.9) * 0.24)).r - 0.42) * 2.0;
 	// Yahya's way with the current (Jan 2 2027): raw noise, stretched downstream, and only its bright
 	// streaks kept. Two sheets of it run at their own pace, so that streaks are born and die on the way;
 	// the middle runs faster than the banks.
@@ -78,36 +78,49 @@ void fragment() {
 	foam = max(foam, smoothstep(0.80, 0.90, stone));
 	foam = max(foam, smoothstep(0.40, 0.66, stone) * smoothstep(0.17, 0.06, lace) * 0.85);
 	foam = max(foam, ring);
+	// where it pours out of the pool: the same streaks, closer and brighter, until the bed has calmed them
+	float pour = COLOR.a;
+	float rush = texture(raw, vec2(UV.x * 0.95 + bend, (UV.y - t * 2.3) * 0.085)).r * 0.6 + texture(raw, vec2(UV.x * 2.1 + 0.4, (UV.y - t * 2.9) * 0.16)).r * 0.4;
+	foam = max(foam, smoothstep(0.66 - pour * 0.22, 0.84 - pour * 0.20, rush) * smoothstep(0.0, 0.35, pour) * 0.95);
 	c = mix(c, mix(vec3(0.99, 0.98, 0.93), vec3(1.0, 0.82, 0.70), late), clamp(foam, 0.0, 1.0));
 	float glint = pow(max(dot(normalize(reflect(-V, normalize(vec3(slope.x * 0.9, 1.0, slope.y * 0.9)))), normalize(sunward)), 0.0), 90.0);
 	c += vec3(1.0, 0.80, 0.48) * glint * (0.15 + 0.5 * soft);
 	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
-	ALPHA = clamp(mix(0.50, 0.88, smoothstep(0.0, 0.7, mid)) + fres * 0.25 + foam * 0.5, 0.0, 0.97) * smoothstep(1.0, 0.93, COLOR.g);
+	ALPHA = clamp(mix(0.50, 0.88, smoothstep(0.0, 0.7, mid)) + fres * 0.25 + foam * 0.5, 0.0, 0.97) * smoothstep(1.0, 0.86, COLOR.g + n1.x * 0.08 * (1.0 - COLOR.b)) * smoothstep(0.0, 1.0, COLOR.b);
 }"
-## The water that bursts out of the split rock: streaks run along each arc, its edges torn.
+## The water that bursts out of the split rock: clear teal, and raw noise stretched along each arc with only
+## its bright streaks kept. No edge anywhere: its sides and its end melt away.
 const GUSH := "shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
+render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
 " + COMMON + "
 uniform sampler2D raw : repeat_enable, filter_linear_mipmap;
-void vertex() {      // UV: round and along (metres). COLOR: how far of the way, its lot
+void vertex() {      // UV: round and along (metres). COLOR: how far of the way, its lot, where it fades
 	float beat = sin(TIME * 5.0 + COLOR.g * 40.0 - UV.y * 2.2) * 0.5 + sin(TIME * 8.3 + COLOR.g * 17.0 - UV.y * 3.7) * 0.5;
-	VERTEX += NORMAL * beat * 0.075 * COLOR.r + vec3(0.0, 0.11 * beat * sin(COLOR.r * 3.14), 0.0);
+	VERTEX += NORMAL * beat * 0.022 + vec3(0.0, 0.05 * beat * sin(COLOR.r * 3.14), 0.0);
 }
 void fragment() {
-	float v = UV.y - TIME * 4.6;
-	float a = texture(raw, vec2(UV.x * 1.0 + COLOR.g, v * 0.11)).r;
-	float b = texture(raw, vec2(UV.x * 3.0 + COLOR.g * 3.0, v * 0.20)).r;
-	float white = smoothstep(0.40, 0.68, a * 0.55 + b * 0.45 + COLOR.r * 0.12);
-	float side = 1.0 - abs(dot(NORMAL, VIEW));
-	vec3 c = mix(vec3(0.36, 0.74, 0.77), vec3(0.66, 0.90, 0.88), side);
-	c = mix(c, mix(vec3(0.99, 0.99, 0.95), vec3(1.0, 0.82, 0.70), late), clamp(white + smoothstep(0.55, 0.95, side) * 0.5, 0.0, 1.0));
-	if (b < (COLOR.r - 0.62) * 1.25) discard;
+	float v = UV.y - TIME * 4.2;
+	float a = texture(raw, vec2(UV.x + COLOR.g, v * 0.085)).r;
+	float b = texture(raw, vec2(UV.x * 2.0 + COLOR.g * 3.0, v * 0.17)).r;
+	float n = a * 0.55 + b * 0.45;
+	float white = smoothstep(0.50, 0.66, n + COLOR.r * 0.10);
+	float face = abs(dot(normalize(NORMAL), VIEW));
+	vec3 c = mix(vec3(0.72, 0.93, 0.90), vec3(0.34, 0.72, 0.75), smoothstep(0.15, 0.95, face));
+	c = mix(c, mix(vec3(0.99, 0.99, 0.95), vec3(1.0, 0.82, 0.70), late), white * 0.9);
+	float end = smoothstep(0.0, 0.5, COLOR.b + (n - 0.5) * 1.3 * (1.0 - COLOR.b) * smoothstep(0.0, 0.2, COLOR.b));
 	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
+	ALPHA = clamp((0.62 + white * 0.36) * smoothstep(0.05, 0.50, face + white * 0.15) * end, 0.0, 1.0);
 }"
 const SPRING := Vector2(9.9, 10.7)      # as in tools/trojan_blender.py
 const RUNS := Vector2(0.77, 0.64)
+const LIP := 2.9                   # its edge dives under the stones there
 const POOL := 2.3                  # the round pool: how wide, and how high its water stands
 const BRIM := 0.10
+const MOUTH := 1.05                # half the stream's width where it leaves the pool
+
+## How high the water stands, so many metres downstream of the spring: pool and stream are one face.
+static func fall(out: float) -> float:
+	return lerpf(BRIM, FACE, smoothstep(POOL - 0.15, POOL + 1.15, out))
 ## The pool is Yahya's own picture of it (spring_parts.jpg), moved by its waves; rings run out from where the
 ## jets come down and the foam in the middle boils.
 const BASIN := "shader_type spatial;
@@ -119,20 +132,33 @@ varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float t = TIME;
-	vec2 q = UV * 2.0 - 1.0;
+	vec2 q = UV * 2.0 - 1.0;              // 1 = 2.3 m from its middle
 	float r = length(q);
 	vec3 n1 = texture(wave, wp.xz * 0.30 - vec2(t * 0.06, t * 0.10)).xyz - 0.5;
 	vec3 n2 = texture(wave, wp.xz * 0.70 + vec2(t * 0.15, -t * 0.09)).xyz - 0.5;
 	vec2 slope = n1.xy * 0.6 + n2.xy * 0.5;
-	float ring = sin(r * 26.0 - t * 5.5 + n1.x * 5.0) * smoothstep(0.95, 0.25, r);
+	float fall = 9.0;                     // the jets come down here; COLOR.rg: the same plane, downstream and aside
+	float ring = sin(r * 26.0 - t * 5.5 + n1.x * 5.0) * smoothstep(0.95, 0.25, r) * 0.6;
+	for (int i = 0; i < 2; i++) {
+		float d = length(UV2 - vec2(1.28, i == 0 ? 0.74 : -0.74));
+		fall = min(fall, d);
+		ring += sin(d * 15.0 - t * 7.5 + n1.y * 4.0) * smoothstep(1.3, 0.15, d) * 0.7;
+	}
 	vec2 at = (q * (1.0 + ring * 0.012) + slope * 0.07 * smoothstep(1.0, 0.7, r)) * 0.96;
+	at *= min(1.0, 0.97 / max(length(at), 0.001));
 	vec3 c = texture(art, at * 0.5 + 0.5).rgb;
 	c = pow(c, vec3(0.4545));
-	c = mix(vec3(dot(c, vec3(0.33))), c, 1.55) * 1.32 + vec3(-0.01, 0.05, 0.05);
+	c = mix(vec3(dot(c, vec3(0.33))), c, 1.25) * 1.12 + vec3(-0.01, 0.02, 0.02);
+	float gate = smoothstep(1.0, 2.25, UV2.x) * smoothstep(1.7, 1.0, abs(UV2.y));      // here it is already the stream
+	c = mix(c, vec3(0.28, 0.66, 0.67), gate * 0.85);
 	c += vec3(0.10, 0.13, 0.12) * smoothstep(0.35, 1.0, ring) * smoothstep(1.0, 0.5, r);
 	vec2 way = normalize(q + 1e-4);
 	float boil = texture(raw, vec2(atan(q.y, q.x) * 0.48, r * 0.5 - t * 0.42)).r * 0.6 + texture(raw, wp.xz * 0.22 + slope * 0.3 + vec2(0.0, t * 0.05)).r * 0.4;
-	float foam = smoothstep(0.50, 0.62, boil + max((0.42 - r) * 0.5, (r - 0.80) * 0.45));
+	float rise = length(UV2 - vec2(0.05, 0.0));
+	float froth = texture(raw, UV2 * 0.55 + slope * 0.25 - vec2(0.0, t * 0.10)).r * 0.55 + texture(raw, UV2 * 1.3 - slope * 0.3 + vec2(t * 0.16, 0.0)).r * 0.45;
+	float foam = smoothstep(0.50, 0.66, boil * 0.5 + froth * 0.5 + max((0.42 - r) * 0.30, (r - 0.90) * 0.30 * (1.0 - gate)));
+	foam = max(foam, smoothstep(0.40, 0.62, froth + 0.34 - min(fall * 0.55, rise * 0.45)) * smoothstep(0.9, 0.35, min(fall, rise * 0.8)));
+	foam *= 1.0 - gate * 0.85;
 	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 N = normalize(vec3(slope.x * 0.6 + way.x * ring * 0.06, 1.0, slope.y * 0.6 + way.y * ring * 0.06));
 	vec3 R = reflect(-V, N);
@@ -187,6 +213,7 @@ static var _stream: ShaderMaterial
 static var _sea: ShaderMaterial
 static var _gush: ShaderMaterial
 static var _basin: ShaderMaterial
+static var _ring: TorusMesh
 var feet := PackedVector4Array()
 var drops: Array[CPUParticles3D] = []
 
@@ -272,7 +299,7 @@ func _run(m: float) -> ArrayMesh:
 		var out := (line[i] - SPRING).dot(RUNS) if far < 12.0 else 99.0
 		var d := (line[mini(i + 3, line.size() - 1)] - line[maxi(i - 3, 0)]).normalized().orthogonal()
 		for j in across + 1:
-			var s := (float(j) / across * 2.0 - 1.0) * lerpf(0.62, HALF, smoothstep(POOL + 0.2, POOL + 3.0, out))      # it opens out of the gap in the pool's rim
+			var s := (float(j) / across * 2.0 - 1.0) * lerpf(MOUTH, HALF, smoothstep(POOL - 0.3, POOL + 3.6, out))      # it opens out of the gap in the pool's rim
 			var p := line[i] + d * s
 			var near := 9.0
 			for b: Vector3 in TrojanLayout.STONES:
@@ -280,9 +307,9 @@ func _run(m: float) -> ArrayMesh:
 					near = minf(near, Vector2(absf(b.x), b.y).distance_to(p) - b.z)
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(s, far))
-			near = minf(near, p.distance_to(SPRING + RUNS * (POOL + 0.75)) * 0.75 - 0.30) * 0.92      # where the burst falls it is all foam
-			st.set_color(Color(clampf(1.0 - near / 1.1, 0.0, 1.0), absf(float(j) / across * 2.0 - 1.0), 0))
-			st.add_vertex(Vector3(p.x * m, lerpf(BRIM - 0.02, FACE, smoothstep(POOL + 0.05, POOL + 0.75, out)) if out > POOL - 0.5 else -1.0, p.y))
+			st.set_color(Color(clampf(1.0 - near / 1.1, 0.0, 1.0), absf(float(j) / across * 2.0 - 1.0),
+				smoothstep(POOL - 1.1, POOL + 0.15, out), smoothstep(POOL - 0.9, POOL + 0.2, out) * (1.0 - smoothstep(POOL + 0.6, POOL + 4.2, out))))
+			st.add_vertex(Vector3(p.x * m, fall(out) + 0.015 if out > POOL - 1.3 else -1.0, p.y))
 	var w := across + 1
 	for i in line.size() - 1:
 		for j in across:
@@ -308,18 +335,14 @@ func _spring(m: float) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 0
 	# where it rises (along, aside), its way (along, up, aside: metres a second), thickness
-	for arc: Array in [[-0.15, 0.0, 0.10, 7.0, 0.0, 0.27], [-0.85, 0.16, -0.25, 4.9, 0.35, 0.13], [-0.85, -0.16, -0.25, 4.9, -0.35, 0.13], [0.35, 0.16, 1.45, 4.5, 0.85, 0.24], [0.35, -0.16, 1.45, 4.5, -0.85, 0.24]]:
-		n = _jet(st, n, mid + e * float(arc[0]) + w * float(arc[1]), e * float(arc[2]) + Vector3.UP * float(arc[3]) + w * float(arc[4]), float(arc[5]), 16)
-	var top := mid + e * -0.12 + Vector3.UP * 2.42
-	for k in 9:            # the crown of the tall one
-		var a := TAU * k / 9.0 + 0.2
-		var d := e * cos(a) + w * sin(a)
-		n = _jet(st, n, top + d * 0.08, d * (0.62 + 0.28 * (k % 3)) + Vector3.UP * (1.5 + 0.5 * (k % 2)), 0.115, 8, 0.62)
-	for ring: Array in [[0.30, 0.0, 13, 2.1, 0.9], [1.45, 0.95, 8, 1.5, 0.7], [1.45, -0.95, 8, 1.5, 0.7]]:      # foam thrown up where they start and where they land
-		for k in int(ring[2]):
-			var a := TAU * k / float(ring[2])
+	for arc: Array in [[-0.10, 0.0, 0.06, 6.7, 0.0, 0.15, 0.55], [-0.80, 0.17, -0.10, 4.9, 0.22, 0.085, 0.60], [-0.80, -0.17, -0.10, 4.9, -0.22, 0.085, 0.60], [0.22, 0.15, 1.15, 4.3, 0.66, 0.135, 1.0], [0.22, -0.15, 1.15, 4.3, -0.66, 0.135, 1.0]]:
+		n = _jet(st, n, mid + e * float(arc[0]) + w * float(arc[1]), e * float(arc[2]) + Vector3.UP * float(arc[3]) + w * float(arc[4]), float(arc[5]), 20, float(arc[6]))
+	for top: Array in [[-0.06, 0.0, 2.36, 11, 1.0], [-0.84, 0.28, 1.16, 6, 0.6], [-0.84, -0.28, 1.16, 6, 0.6]]:      # each column opens into a crown
+		for k in int(top[3]):
+			var a := TAU * k / float(top[3]) + 0.2
 			var d := e * cos(a) + w * sin(a)
-			n = _jet(st, n, mid + e * float(ring[0]) + w * float(ring[1]) + d * 0.22, d * float(ring[4]) * (0.8 + 0.4 * ((k * 7) % 3)) + Vector3.UP * float(ring[3]) * (0.75 + 0.25 * ((k * 5) % 3)), 0.085, 6, 1.0)
+			var size := float(top[4]) * (0.8 + 0.2 * ((k * 5) % 3))
+			n = _jet(st, n, mid + e * float(top[0]) + w * float(top[1]) + Vector3.UP * float(top[2]) + d * 0.05 * size, d * 0.85 * size + Vector3.UP * (1.3 + 0.35 * (k % 2)) * size, 0.075 * size, 9, 0.62)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _gush
@@ -357,13 +380,14 @@ func _jet(st: SurfaceTool, from_n: int, from: Vector3, go: Vector3, thick: float
 		var x := hold.cross(way).normalized() if absf(hold.dot(way)) < 0.97 else Vector3.FORWARD
 		var y := way.cross(x)
 		var k := t / all
-		var r := thick * (0.80 + 0.55 * k + 0.5 * exp(-pow((k - 0.5) * 6.0, 2.0)))
+		var r := thick * (0.92 + 0.55 * k * k + 0.10 * sin(far * 5.0 + lot * 30.0))
+		var left := smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.62 if part < 1.0 else 0.84, 1.0, k))
 		for j in 9:
 			var a := TAU * j / 8.0
 			var o := x * cos(a) + y * sin(a)
 			st.set_normal(o)
 			st.set_uv(Vector2(j / 8.0, far))
-			st.set_color(Color(k, lot, 0))
+			st.set_color(Color(k, lot, left))
 			st.add_vertex(p + o * r)
 		if i < steps - 1:
 			var b := from_n + i * 9
@@ -373,23 +397,64 @@ func _jet(st: SurfaceTool, from_n: int, from: Vector3, go: Vector3, thick: float
 	return from_n + steps * 9
 
 ## A round face; its picture's foot lies downstream.
+## It lies level, sinks with the stream where that leaves it, and its edge dives under the stones, so no rim of it shows.
 func _round(e: Vector3, side: Vector3) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 40
-	st.set_normal(Vector3.UP)
-	st.set_uv(Vector2(0.5, 0.5))
-	st.add_vertex(Vector3.ZERO)
-	for k in n + 1:
-		var a := TAU * k / n
-		var d := Vector3(cos(a), 0, sin(a))
-		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2(0.5 + 0.5 * d.dot(side), 0.5 + 0.5 * d.dot(e)))
-		st.add_vertex(d * (POOL - 0.10))
-	for k in n:
-		for v: int in [0, k + 1, k + 2]:
-			st.add_index(v)
+	var rings := [0.0, 0.9, 1.6, 2.0, 2.3, 2.5, 2.7, LIP]
+	for r: float in rings:
+		for k in n + 1:
+			var a := TAU * k / n
+			var d := Vector3(cos(a), 0, sin(a)) * r
+			var at := Vector2(d.dot(e), d.dot(side))
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0.5, 0.5) + Vector2(at.y, at.x) * 0.5 / POOL)
+			st.set_uv2(at)
+			st.add_vertex(d + Vector3.UP * (fall(at.x) - BRIM - 0.42 * smoothstep(2.3, LIP, r)))
+	for i in rings.size() - 1:
+		for k in n:
+			var b := i * (n + 1) + k
+			for v: int in [b, b + n + 1, b + n + 2, b, b + n + 2, b + 1]:
+				st.add_index(v)
 	return st.commit()
+
+## Something heavy falls in: a crown of drops and a ring of foam that runs out.
+func splash(at: Vector3, big: float) -> void:
+	var p := _drops()
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.amount = 12 if Bits3D.lite else 22
+	p.lifetime = 0.9
+	p.position = at
+	p.direction = Vector3.UP
+	p.spread = 38.0
+	p.initial_velocity_min = 2.0 * big
+	p.initial_velocity_max = 5.2 * big
+	p.scale_amount_max = 1.7
+	p.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+	var ring := MeshInstance3D.new()
+	if _ring == null:
+		_ring = TorusMesh.new()
+		_ring.inner_radius = 0.80
+		_ring.outer_radius = 1.0
+		_ring.rings = 20
+		_ring.ring_segments = 4
+	ring.mesh = _ring
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.97, 0.98, 0.94, 0.8)
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = at + Vector3(0, 0.02, 0)
+	ring.scale = Vector3(0.3, 0.12, 0.3)
+	add_child(ring)
+	var tw := ring.create_tween().set_parallel()
+	tw.tween_property(ring, "scale", Vector3(1.7, 0.02, 1.7) * big, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.9)
+	tw.chain().tween_callback(ring.queue_free)
 
 ## Drops that fly from running legs: little solid beads, a few at a time.
 func _drops() -> CPUParticles3D:

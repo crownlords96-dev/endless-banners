@@ -228,12 +228,12 @@ func _ready_then(m: ArrayMesh, at: Vector3, what: Callable) -> void:
 # ---------------------------------------------------------------- pieces
 
 ## Every cell becomes a body. `how`: (middle of the piece) -> [seconds it still holds, speed, turning].
-func _loose(cells: Array, place: Transform3D, how: Callable, k: String) -> void:
-	var h := {"parts": [], "t": 0.0, "k": k}
+func _loose(cells: Array, place: Transform3D, how: Callable, k: String, where := LAYER) -> void:
+	var h := {"parts": [], "t": 0.0, "k": "bed" if where != LAYER else k}
 	for c: Array in cells:
 		var b := RigidBody3D.new()
-		b.collision_layer = LAYER
-		b.collision_mask = TrojanProps.LAYER | TrojanProps.LOOSE | LAYER
+		b.collision_layer = where
+		b.collision_mask = TrojanProps.LAYER | TrojanProps.LOOSE | LAYER if where == LAYER else where
 		b.gravity_scale = G / 9.8
 		b.mass = clampf(c[3].x * c[3].y * c[3].z * 300.0, 4.0, 220.0)
 		b.physics_material_override = _pm
@@ -273,7 +273,7 @@ func _still(h: Dictionary) -> void:
 			b.queue_free()
 			continue
 		at.origin.y -= 0.03
-		if TrojanMap.in_river(Vector2(at.origin.x, at.origin.z)):
+		if h["k"] != "bed" and TrojanMap.in_river(Vector2(at.origin.x, at.origin.z)):
 			at.origin.y -= 0.45
 		pts.append(at.origin)
 		var m: ArrayMesh = (p[1] as MeshInstance3D).mesh
@@ -296,8 +296,8 @@ func _still(h: Dictionary) -> void:
 	mi.mesh = out
 	mi.visibility_range_end = 95.0
 	add_child(mi)
-	mi.create_tween().tween_property(mi, "position:y", -0.30 if h["k"] == "brown" else -0.10, 1.4).set_trans(Tween.TRANS_SINE)      # they press into the ground
-	wrecks.append({"n": mi, "pts": pts, "k": h["k"]})
+	mi.create_tween().tween_property(mi, "position:y", -0.30 if h["k"] == "brown" else 0.0 if h["k"] == "bed" else -0.06 if h["k"] == "plank" else -0.10, 1.4).set_trans(Tween.TRANS_SINE)      # they press into the ground
+	wrecks.append({"n": mi, "pts": pts, "k": "plank" if h["k"] == "bed" else h["k"]})
 
 # ---------------------------------------------------------------- what falls
 
@@ -354,6 +354,7 @@ func _over(m: ArrayMesh, at: Vector3, foot: Vector3, way: Vector3, tall: float, 
 			_shock(hit, big)
 			host.props.burst(hit, 1.3)
 			Sfx.at(hit, "quake")
+			Sfx.at(hit, "tcrumble")
 			Bits3D.dirt(host.world, hit + Vector3(0, 0.15, 0), 9, 1.3)
 			ruin.grit(hit, way, tall, int(4 + tall * 2.0))))
 
@@ -383,6 +384,7 @@ func gate(m: ArrayMesh, at: Vector3, side: Vector3, run: Vector3, size: float, t
 		_late(late, func() -> void:
 			_shock(at, 1.0)
 			Sfx.at(at, "quake")
+			Sfx.at(at, "tcrumble")
 			Bits3D.dirt(host.world, at + side * 1.2 + Vector3(0, 0.15, 0), 12, 1.6)
 			ruin.grit(at, side, tall * 0.6, 12))
 
@@ -399,94 +401,6 @@ func rock(m: ArrayMesh, at: Vector3, away: Vector3, big: float) -> void:
 		d = d.normalized()
 		return [0.04, d * rng.randf_range(2.2, 4.0) + away * rng.randf_range(1.0, 2.6) + Vector3.UP * rng.randf_range(0.8, 2.4), Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3))], "brown"))
 	_shock(at, 0.5 + big * 0.2)
-
-## A tree cracks over its stump, goes over, springs back once from its branches and lies with its crown crushed.
-func tree(m: ArrayMesh, at: Vector3, way: Vector3, tall: float) -> void:
-	const CUT := 0.42
-	var wood := []
-	var crown := []
-	var all := polys(m)
-	for p: Array in all:
-		(crown if m.surface_get_name(p[0]) in ["leaf", "leaves"] else wood).append(p)
-	var fresh := Color("#dcb27a")
-	var foot := clip(wood, Vector3(way.x * 0.3, 1, way.z * 0.3).normalized(), CUT, fresh)
-	var stem := clip(wood, -Vector3(way.x * 0.3, 1, way.z * 0.3).normalized(), -CUT, fresh)
-	var stump := MeshInstance3D.new()
-	stump.mesh = solid(foot, m, Vector3.ZERO)
-	stump.position = at
-	stump.visibility_range_end = 75.0
-	add_child(stump)
-	var hinge := Node3D.new()
-	add_child(hinge)
-	var up := Vector3(0, CUT, 0)
-	hinge.position = at + up
-	var bole := MeshInstance3D.new()
-	bole.mesh = solid(stem, m, up)
-	hinge.add_child(bole)
-	var head := MeshInstance3D.new()
-	head.mesh = solid(crown, m, up)
-	hinge.add_child(head)
-	Sfx.at(at, "tplank")
-	_lean(hinge, Vector3.UP.cross(way).normalized(), tall * 0.92, deg_to_rad(91), rng.randf_range(0.14, 0.26), 0.20, func(l: Dictionary) -> void:
-		if l["hit"]:
-			hinge.queue_free()
-			var tr := Transform3D(hinge.basis, hinge.position)
-			_lie(bole, tr, way, at, tall, false)
-			return
-		# the crown is down
-		var tr := Transform3D(hinge.basis, hinge.position)
-		_lie(head, tr, way, at, tall, true)
-		for k in 3:
-			host.cover.leaves(at + way * tall * (0.45 + 0.22 * k) + Vector3(0, 0.5, 0), 14 if Bits3D.lite else 30, 1.2)
-		var hit := at + way * tall * 0.65
-		_shock(hit, 0.7)
-		host.props.burst(hit, 1.6)
-		Sfx.at(hit, "tbush")
-		Sfx.at(hit, "quake")
-		Bits3D.dirt(host.world, hit + Vector3(0, 0.1, 0), 10, 1.4)
-		ruin.twigs(hit, way, tall), 1)
-
-## What was turned with the tree is laid out flat in the field's own directions: the crown sinks together
-## under its weight, the branches that would stand up or go into the ground are broken down.
-func _lie(part: MeshInstance3D, tr: Transform3D, way: Vector3, at: Vector3, tall: float, crown: bool) -> void:
-	var m: ArrayMesh = part.mesh
-	var out := ArrayMesh.new()
-	var low := 0.0
-	var high := 0.0
-	for s in m.get_surface_count():
-		var a := m.surface_get_arrays(s)
-		var v: PackedVector3Array = tr * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-		for i in v.size():
-			v[i] -= at
-			if not crown:
-				if v[i].y > 0.5:
-					v[i].y = 0.5 + (v[i].y - 0.5) * 0.18
-				elif v[i].y < 0.0:
-					v[i].y *= 0.2
-			low = minf(low, v[i].y)
-			high = maxf(high, v[i].y)
-		_surface(out, [v, Transform3D(tr.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array), a[Mesh.ARRAY_COLOR], a[Mesh.ARRAY_TEX_UV]], m.surface_get_material(s), m.surface_get_name(s))
-	var mi := MeshInstance3D.new()
-	mi.mesh = out
-	mi.position = at
-	mi.visibility_range_end = 75.0
-	add_child(mi)
-	part.visible = false
-	var pts := PackedVector3Array()
-	for k in 4:
-		pts.append(at + way * tall * (0.2 + 0.25 * k))
-	wrecks.append({"n": mi, "pts": pts, "k": "plank"})
-	if crown:
-		var flat := 0.62 / maxf(0.3, high - low)
-		var tw := mi.create_tween().set_parallel()
-		tw.tween_property(mi, "scale:y", flat, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(mi, "position:y", -low * flat - 0.06, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-## One end of the bridge hangs from its bank, strikes the bed and rocks.
-func span(end: Node3D, axis: Vector3, to: float, hold: float) -> void:
-	_lean(end, axis, 7.0, to, hold, 0.05, func(l: Dictionary) -> void:
-		if not l["hit"]:
-			_shock(end.position, 0.8), 3)
 
 var _waits: Array[Array] = []
 func _late(sec: float, what: Callable) -> void:
@@ -568,5 +482,5 @@ func _crush() -> void:
 					var side := signf((c.affine_inverse() * r).x + 0.001) * c.basis.x.normalized()
 					for k in 4:
 						ruin.rubble(w["k"], r + Vector3(0, 0.25, 0), side * rng.randf_range(1.2, 3.2))
-				Sfx.at(p, "quake")
+				Sfx.at(p, "tplank" if w["k"] == "plank" else "tcrumble")
 				break

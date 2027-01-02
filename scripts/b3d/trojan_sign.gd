@@ -40,13 +40,13 @@ func offers(p: Vector2, team: int) -> Array:
 		else:
 			out.append(["guard" if int(host.rider["team"]) == team else "driver", host.horse.flat()])
 	for c: Vector2 in TrojanMap.TOWERS:
-		if p.distance_to(c) < 7.0:
+		if p.distance_to(c) < 7.0 and not TrojanMap.down[TrojanMap.TOWERS.find(c)]:
 			out.append(["tower", c])
 	for c: Vector2 in TrojanMap.RUNES:
 		if p.distance_to(c) < 6.0:
 			out.append(["circle", c])
 	for c: Vector2 in TrojanMap.RACKS:
-		if p.distance_to(c) < 6.0:
+		if p.distance_to(c) < 6.0 and c not in TrojanMap.lost:
 			out.append(["rack", c])
 	if p.x * TrojanMap.side_x(team) > 76.0:
 		out.append(["home", Vector2(TrojanMap.side_x(team) * 82.0, 0)])

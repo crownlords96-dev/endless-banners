@@ -48,6 +48,7 @@ void fragment() {
 
 var k := 0.0                   # 0 the afternoon, 1 the dusk
 var spots: Array[Vector2] = []
+var bowls: MultiMesh
 var flames: MultiMesh
 var pools: MultiMesh
 var drum: AudioStreamPlayer
@@ -154,7 +155,7 @@ func _place() -> void:
 	for p in spots:
 		at.append(Transform3D(Basis(), Vector3(p.x, 0, p.y)))
 		TrojanMap.blocks.append([p, 0.5])
-	TrojanMap.crowd_of("brazier", at, self)
+	bowls = TrojanMap.crowd_of("brazier", at, self)
 
 func _free(p: Vector2) -> bool:
 	if TrojanLayout.BUSHES.any(func(b): return p.distance_to(b) < 3.4):      # no fire in the leaves
@@ -175,6 +176,12 @@ func _free(p: Vector2) -> bool:
 		if c.distance_to(p) < 9.0:
 			return false
 	return true
+
+## A bowl that was broken burns no more.
+func out(i: int) -> void:
+	var away := Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0, -9, 0))
+	for m: MultiMesh in [bowls, flames, pools]:
+		m.set_instance_transform(i, away)
 
 func _light() -> void:
 	for i in spots.size():

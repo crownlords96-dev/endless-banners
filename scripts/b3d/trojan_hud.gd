@@ -414,9 +414,13 @@ func _draw_map(r: Rect2, k: float) -> void:
 		var c: Vector2 = at.call(Vector2(TrojanMap.side_x(t) * 99.0, 0))
 		_castle(c, 9 * k, C_US if t == 0 else C_THEM)
 	for i in TrojanMap.TOWERS.size():
+		if TrojanMap.down[i]:
+			continue
 		var c: Vector2 = at.call(TrojanMap.TOWERS[i])
 		draw_rect(Rect2(c - Vector2(3, 3) * k, Vector2(6, 6) * k), Color("#6e4528"))
 	for p: Vector2 in TrojanLayout.BUSHES:
+		if p in host.cover.torn:
+			continue
 		draw_circle(at.call(p), 2.6 * k, Color("#2f4a1e"))
 		draw_circle(at.call(p), 1.9 * k, Color("#7fae48"))
 	for p: Vector2 in TrojanMap.RUNES:

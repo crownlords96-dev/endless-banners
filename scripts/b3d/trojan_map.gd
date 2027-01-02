@@ -37,6 +37,8 @@ const WADE := -0.5                           # the river's bed
 
 ## Round things nobody walks through: [Vector2, radius].
 static var fallen := [false, false]   # the western and the eastern bridge lie in the water (trojan_ruin.gd)
+static var down := [false, false, false, false]      # archers' towers that lie
+static var lost: Array[Vector2] = []                 # racks that are broken
 static var blocks: Array = []
 ## Edges of the road: key "a>b" -> PackedVector2Array from node a to node b.
 static var roads := {}
@@ -132,6 +134,8 @@ static func ramp_foot(i: int) -> Vector2:
 
 static func height(p: Vector2) -> float:
 	for i in TOWERS.size():
+		if down[i]:
+			continue
 		var q: Vector2 = p - TOWERS[i]
 		if absf(q.x) > 14.0 or absf(q.y) > 4.0:
 			continue
@@ -289,6 +293,8 @@ class Melt:
 static func build(world: Node3D) -> Dictionary:
 	blocks.clear()
 	fallen = [false, false]
+	down = [false, false, false, false]
+	lost.clear()
 	make_roads()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 96

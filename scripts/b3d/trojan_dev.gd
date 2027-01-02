@@ -1989,14 +1989,23 @@ func _demo_kinds() -> void:
 					if q[0] == kind and (q[1] as Vector2).distance_to(p) < best.distance_to(p):
 						best = q[1]
 				return best
-			for v: Array in [["bridge", Vector2(30, 31), Vector3(9.5, 4.2, 6.5), Vector2(0, 0)], ["column", Vector2(32, -3), Vector3(5.5, 3.0, 7.5), Vector2(-1.5, 1)], ["wall", Vector2(50, -27), Vector3(3.4, 2.6, 5.6), Vector2(0.5, -1.6)], ["olive", Vector2(54, 26), Vector3(7.0, 3.6, 9.0), Vector2(-1.5, 0.5)], ["cypress", Vector2(56, -25), Vector3(8.0, 4.0, 11.0), Vector2(-1.2, 0.8)], ["rock", Vector2(32, 22), Vector3(4.0, 3.0, 6.5), Vector2(1, -1.5)], ["gateway", Vector2(44, -41), Vector3(6.0, 4.0, 12.0), Vector2(0, -1.8)], ["", Vector2(-5, 7), Vector3(4.5, 3.6, 6.0), Vector2.ZERO]].slice(6 if opt["part"] == "ruin2" else 0):
+			for v: Array in [["bridge", Vector2(30, 31), Vector3(9.5, 4.2, 6.5), Vector2(0, 0)], ["column", Vector2(32, -3), Vector3(5.5, 3.0, 7.5), Vector2(-1.5, 1)], ["wall", Vector2(50, -27), Vector3(3.4, 2.6, 5.6), Vector2(0.5, -1.6)], ["olive", Vector2(54, 26), Vector3(-1.5, 2.8, 9.0), Vector2(-1.5, 0.3)], ["cypress", Vector2(56, -25), Vector3(5.5, 3.2, 8.5), Vector2(-1.2, 0.3)], ["rock", Vector2(32, 22), Vector3(4.0, 3.0, 6.5), Vector2(1, -1.5)], ["gateway", Vector2(44, -41), Vector3(6.0, 4.0, 12.0), Vector2(0, -1.8)], ["tower", Vector2(43, 15), Vector3(-9.5, 5.5, 13.0), Vector2(-1.5, 2.5)], ["rack", Vector2(9.5, 17.5), Vector3(3.0, 2.4, 5.0), Vector2(-0.6, 1.5)], ["flag", Vector2(87, 7), Vector3(-15.0, 9.0, 9.0), Vector2(-6.0, 0)], ["pole", Vector2(60, 0), Vector3(-3.0, 2.6, -6.5), Vector2(1.0, -0.5)], ["brazier", Vector2(18, 5), Vector3(2.6, 2.0, 4.2), Vector2(0.8, 0.8)], ["bush", Vector2(13, -8), Vector3(4.0, 3.0, 6.5), Vector2(-0.8, 0.8)], ["", Vector2(-5, 7), Vector3(4.5, 3.6, 6.0), Vector2.ZERO]].slice(6 if opt["part"] == "ruin2" else 0):
 				if opt.has("only") and opt["only"] != v[0]:
 					continue
 				var c: Vector2 = near.call(v[0], v[1]) if v[0] != "" else v[1]
-				var mid := Vector3(c.x, 0.9, c.y)
+				if v[0] in ["pole", "brazier", "bush"]:
+					var far := INF
+					for o: Dictionary in t.ruin.timber.loose_ones:
+						if o["kind"] == v[0] and (o["at"] as Vector2).distance_to(v[1]) < far:
+							far = (o["at"] as Vector2).distance_to(v[1])
+							c = o["at"]
+				var mid := Vector3(c.x, 2.4 if v[0] == "tower" else 9.0 if v[0] == "flag" else 0.9, c.y)
 				t.film = [mid + v[2], mid]
 				await wait(0.7)
 				t.ruin.burst(Vector3(c.x + v[3].x, 0, c.y + v[3].y), 3.0)
+				if v[0] == "tower":
+					await wait(1.8)
+					t.ruin.burst(Vector3(c.x + v[3].x, 0, c.y + v[3].y), 3.0)
 				await wait(4.0 if opt.has("only") else 2.3)
 			if opt["part"] == "ruin2":
 				for i in 40:             # shots that hit nobody
@@ -2338,7 +2347,7 @@ func _ruins() -> void:
 	check("both bridges stand at the start", TrojanMap.fallen == [false, false])
 	check("every thing on the field is whole", t.ruin.gone.count(0) == TrojanLayout.THINGS.size())
 	# how long one thing takes to come apart, kind by kind
-	for kind: String in ["rock", "column", "wall", "gateway", "olive", "cypress"]:
+	for kind: String in ["rock", "column", "wall", "gateway", "olive", "cypress", "rack", "flag"]:
 		for i in TrojanLayout.THINGS.size():
 			if TrojanLayout.THINGS[i][0] == kind and t.ruin.gone[i] == 0:
 				var c: Vector2 = TrojanLayout.THINGS[i][1]
@@ -2353,6 +2362,37 @@ func _ruins() -> void:
 				break
 	await wait(6.0)
 	check("the pieces came to rest and are one mesh again", t.ruin.falls.heaps.is_empty() and t.ruin.falls.leans.is_empty() and t.ruin.falls.wrecks.size() >= 6)
+	# an archers' tower takes two great blows, and then nobody stands on it any more
+	var k_ := 3
+	var c_: Vector2 = TrojanMap.TOWERS[k_]
+	var up_: Dictionary = t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)[1]
+	t.film = [Vector3(c_.x + 9, 6, c_.y + 9), Vector3(c_.x, 3, c_.y)]
+	put(up_, c_ + Vector2(0.4, 0.4))
+	await wait(0.6)
+	check("he stands on the tower (%.1f)" % up_["y"], float(up_["y"]) > TrojanMap.TOP - 0.3)
+	t.ruin.burst(Vector3(c_.x - 2, 0, c_.y), 3.0)
+	await wait(1.0)
+	check("one blow does not bring a tower down", not TrojanMap.down[k_] and float(up_["y"]) > TrojanMap.TOP - 0.3)
+	t.ruin.falls.said["slow"] = 0.0
+	var was2 := Time.get_ticks_usec()
+	t.ruin.burst(Vector3(c_.x - 2, 0, c_.y), 3.0)
+	var took2 := (Time.get_ticks_usec() - was2) / 1000.0
+	await wait(3.0)
+	print("   tower: %.1f ms at the blow, %.1f ms the longest cut, %d pieces at most" % [took2, t.ruin.falls.said["slow"], t.ruin.falls.said["most"]])
+	check("the second does, and he falls with it (%.1f)" % up_["y"], TrojanMap.down[k_] and TrojanMap.height(c_) == 0.0 and float(up_["y"]) < 0.3)
+	check("no shooter wants to climb it now", t._perch({"f": up_["f"], "i": 2, "team": 1, "spear": null}, c_) != c_)
+	check("its sign is gone", not t.signs.offers(c_ + Vector2(2, 1), 1).any(func(o: Array) -> bool: return o[0] == "tower"))
+	await wait(4.0)
+	# flags on the roads, fire bowls and bushes
+	var had := t.ruin.timber.loose_ones.size()
+	for what: String in ["pole", "brazier", "bush"]:
+		for o: Dictionary in t.ruin.timber.loose_ones.duplicate():
+			if o["kind"] == what:
+				t.ruin.burst(Vector3(o["at"].x + 0.5, 0, o["at"].y), 1.0)
+				break
+	await wait(4.0)
+	check("flags, bowls and bushes break too (%d of %d left)" % [t.ruin.timber.loose_ones.size(), had], t.ruin.timber.loose_ones.size() <= had - 3 and t.cover.torn.size() == 1)
+	check("nothing is still falling (%d, %d, %d) %s" % [t.ruin.timber.trees.size(), t.ruin.timber.flags.size(), t.ruin.timber.shaken.size(), str(t.ruin.timber.trees.map(func(q): return [q["a"], q["w"], q["sag"], q["v"]]))], t.ruin.timber.trees.is_empty() and t.ruin.timber.flags.is_empty() and t.ruin.timber.shaken.is_empty())
 	# feet push small stones
 	var me := t.me
 	var run := Vector2(-60, -6)
@@ -2386,6 +2426,8 @@ func _ruins() -> void:
 		var c: Vector2 = TrojanLayout.THINGS[i][1]
 		if String(TrojanLayout.THINGS[i][0]) != "bridge":
 			t.ruin.burst(Vector3(c.x, 0, c.y), 1.5)
+			if TrojanLayout.THINGS[i][0] == "tower" and t.ruin.gone[i] == 0:
+				t.ruin.burst(Vector3(c.x, 0, c.y), 1.5)
 			if i % 6 == 0:
 				await wait(0.05)
 	await wait(3.0)

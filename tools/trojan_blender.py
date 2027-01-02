@@ -443,13 +443,13 @@ def spring(s, m):
     for k in range(n):       # the ring: slabs on edge, their inner side in the air
         q = .50 + (TAU - 1.0) * (k + .5) / n + g.uniform(-.03, .03); wet = smooth(1.25, .6, min(q, TAU - q)); o = e * math.cos(q) + w * math.sin(q); L = g.uniform(.98, 1.12); D = g.uniform(.78, .95); t = g.uniform(.30, .52) + .12 * (math.cos(q) < -.2)
         p = at(math.cos(q) * (R + D * .42), math.sin(q) * (R + D * .42)); M = T(p[0], .10 + math.sin(t) * D * .30 - .03 * wet, p[1]) @ RY(math.atan2(-o[1], o[0])) @ RZ(-t)
-        col = np.ones(3) * g.uniform(.80, .95); col = mixc(col, col * MOSS, wet * .75)
+        col = np.ones(3) * g.uniform(.80, .95); col = mixc(col, col * MOSS, wet * .42)
         if k % 3 == 1:       # broken across
             h = g.uniform(-.12, .12)
             s.box((D, .26, L * (.5 + h) - .03), M @ T(0, 0, -L * (.25 - h / 2)) @ RY(.05), col, .06, "split"); s.box((D, .26, L * (.5 - h) - .03), M @ T(0, -.03, L * (.25 + h / 2)) @ RY(-.06) @ RZ(-.08), col * .97, .06, "split")
         else: s.box((D, .27, L), M @ RY(g.uniform(-.06, .06)), col, .065, "split")
-        if g.random() < .55:          # moss hangs over its inner edge
-            s.box((D * .34, .05, L * .8), M @ T(-D * .36, .135, 0) @ RY(.1), rgb("6f8a30") * g.uniform(.85, 1.1), .02, "split")
+        if g.random() < .40:          # moss hangs over its inner edge
+            s.box((D * .22, .05, L * .62), M @ T(-D * .40, .125, 0) @ RY(.1), rgb("93a552") * g.uniform(.9, 1.1), .02, "split")
     for Ro, n, z in ((3.72, 17, .78), (4.58, 19, .7)):       # and those that lie flat round it, fewer the further out
         for k in range(n):
             q = k * TAU / n + g.uniform(-.06, .06)
@@ -575,8 +575,10 @@ def crown(s, a, b, y, team, band=True):
 FLAGS = []          # the cloth flies in the game (scripts/b3d/trojan_life.gd): where each pole ends
 
 def flag(s, M, team, h=3.6):
+    q = s.M @ M @ np.array([0, 0, 0, 1.]); thing(s, "flag", q[0], q[2], 0 if team < 0 else 1, q[1], h, [(9999, 0)])      # yaw: whose, size: how high its foot stands
     s.tube([[(0, 0, 0), .07, .07], [(0, h, 0), .05, .05]], 6, WOOD_D, M=M); s.drum(.12, .1, .18, M @ T(0, h, 0), 7, GOLD)
     A = s.M @ M; p = A @ np.array([0, h - .12, 0, 1]); FLAGS.append((*p[:3], 0 if team < 0 else 1))
+    s.now = 255
 
 def leaf(s, g, o, d, L, col):
     """One folded leaf from o along d: two halves about its rib."""
@@ -833,11 +835,12 @@ def field(s):
     P = places(); del BLOCKS[-4 - len(BUSHES):]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
-        for z in (-15, 15): tower(s, m * 43, z, -m)
+        for z in (-15, 15): thing(s, "tower", m * 43, z, 0, 2.9, 5.); tower(s, m * 43, z, -m); s.now = 255
         thing(s, "bridge", m * BRIDGE[0], BRIDGE[1], m * .62, 11., 1.); bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62); s.now = 255
         for z in (-21, 26): rune(s, m * (19 if z < 0 else 13), z)
-        for z in (-11, 11): rack(s, m * 82, z)
-        for x, z in EXTRA["rack"]: rack(s, m * x, z)
+        for z in (-11, 11): thing(s, "rack", m * 82, z, 0, 1.6, 1.5); rack(s, m * 82, z)
+        for x, z in EXTRA["rack"]: thing(s, "rack", m * x, z, 0, 1.6, 1.5); rack(s, m * x, z)
+        s.now = 255
         for x, z in EXTRA["rune"]: rune(s, m * x, z)
         for x, z, q in P["olive"]: thing(s, "olive", m * x, z, 0, q * 1.22, 4.5 * q); olive(s, m * x, z, q * 1.22, 11 + k); k += 1
         for x, z, h in P["cypress"]: thing(s, "cypress", m * x, z, 0, 1., h); cypress(s, m * x, z, h, 40 + k); k += 1
@@ -869,7 +872,7 @@ def field(s):
                 p = L[i] + d * q * rng.uniform(1.9, 2.7) + rng.uniform(-.5, .5, 2); kr = rng.uniform(.28, .6); rock(s, p[0], p[1], kr, .7, y=-.25, cuts=6, mat="wet"); STONES.append((p[0], p[1], kr))
         spring(s, m)
         ship(s, m * 42, -112, m * .5); ship(s, m * 78, -146, -m * .7, 1.2); ship(s, m * 88, -92, m * 1.2, .8)
-    for x, z in ((9.5, 17.5), (-9.5, -17.5)): rack(s, x, z)
+    for x, z in ((9.5, 17.5), (-9.5, -17.5)): thing(s, "rack", x, z, 0, 1.6, 1.5); rack(s, x, z); s.now = 255
     headlands(s)
 
 # ------------------------------------------------------------------ the horse
