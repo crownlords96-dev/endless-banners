@@ -106,6 +106,41 @@ void fragment() {
 }"
 const SPRING := Vector2(9.9, 10.7)      # as in tools/trojan_blender.py
 const RUNS := Vector2(0.77, 0.64)
+const POOL := 2.3                  # the round pool: how wide, and how high its water stands
+const BRIM := 0.10
+## The pool is Yahya's own picture of it (spring_parts.jpg), moved by its waves; rings run out from where the
+## jets come down and the foam in the middle boils.
+const BASIN := "shader_type spatial;
+render_mode unshaded, shadows_disabled;
+" + COMMON + "
+uniform sampler2D art : source_color, filter_linear_mipmap;
+uniform sampler2D raw : repeat_enable, filter_linear_mipmap;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = TIME;
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
+	vec3 n1 = texture(wave, wp.xz * 0.30 - vec2(t * 0.06, t * 0.10)).xyz - 0.5;
+	vec3 n2 = texture(wave, wp.xz * 0.70 + vec2(t * 0.15, -t * 0.09)).xyz - 0.5;
+	vec2 slope = n1.xy * 0.6 + n2.xy * 0.5;
+	float ring = sin(r * 26.0 - t * 5.5 + n1.x * 5.0) * smoothstep(0.95, 0.25, r);
+	vec2 at = (q * (1.0 + ring * 0.012) + slope * 0.07 * smoothstep(1.0, 0.7, r)) * 0.96;
+	vec3 c = texture(art, at * 0.5 + 0.5).rgb;
+	c = pow(c, vec3(0.4545));
+	c = mix(vec3(dot(c, vec3(0.33))), c, 1.55) * 1.32 + vec3(-0.01, 0.05, 0.05);
+	c += vec3(0.10, 0.13, 0.12) * smoothstep(0.35, 1.0, ring) * smoothstep(1.0, 0.5, r);
+	vec2 way = normalize(q + 1e-4);
+	float boil = texture(raw, vec2(atan(q.y, q.x) * 0.48, r * 0.5 - t * 0.42)).r * 0.6 + texture(raw, wp.xz * 0.22 + slope * 0.3 + vec2(0.0, t * 0.05)).r * 0.4;
+	float foam = smoothstep(0.50, 0.62, boil + max((0.42 - r) * 0.5, (r - 0.80) * 0.45));
+	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 N = normalize(vec3(slope.x * 0.6 + way.x * ring * 0.06, 1.0, slope.y * 0.6 + way.y * ring * 0.06));
+	vec3 R = reflect(-V, N);
+	c = mix(c, sky(max(R.y, 0.0)), clamp(pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.6, 0.0, 0.5));
+	c = mix(c, mix(vec3(0.98, 0.99, 0.95), vec3(1.0, 0.82, 0.70), late), foam * 0.92);
+	c += vec3(1.0, 0.80, 0.48) * pow(max(dot(R, normalize(sunward)), 0.0), 70.0) * 0.5;
+	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
+}"
 const SEA := "shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 " + COMMON + "
@@ -151,6 +186,7 @@ void fragment() {
 static var _stream: ShaderMaterial
 static var _sea: ShaderMaterial
 static var _gush: ShaderMaterial
+static var _basin: ShaderMaterial
 var feet := PackedVector4Array()
 var drops: Array[CPUParticles3D] = []
 
@@ -191,9 +227,11 @@ func setup(world: Node3D) -> void:
 		_stream = _material(STREAM)
 		_sea = _material(SEA)
 		_gush = _material(GUSH)
+		_basin = _material(BASIN)
+		_basin.set_shader_parameter("art", load(TrojanMap.DIR + "pool.jpg"))
 	dusk(0.0)
 	var sun: DirectionalLight3D = world.get_meta("sun")
-	for m: ShaderMaterial in [_stream, _sea]:
+	for m: ShaderMaterial in [_stream, _sea, _basin]:
 		m.set_shader_parameter("sunward", sun.basis.z)
 	var deep := MeshInstance3D.new()
 	var sp := PlaneMesh.new()
@@ -231,9 +269,10 @@ func _run(m: float) -> ArrayMesh:
 	for i in line.size():
 		if i > 0:
 			far += line[i].distance_to(line[i - 1])
+		var out := (line[i] - SPRING).dot(RUNS) if far < 12.0 else 99.0
 		var d := (line[mini(i + 3, line.size() - 1)] - line[maxi(i - 3, 0)]).normalized().orthogonal()
 		for j in across + 1:
-			var s := (float(j) / across * 2.0 - 1.0) * HALF * sqrt(clampf((far - 0.3) / 2.6, 0.0, 1.0))      # it opens out of its spring
+			var s := (float(j) / across * 2.0 - 1.0) * lerpf(0.62, HALF, smoothstep(POOL + 0.2, POOL + 3.0, out))      # it opens out of the gap in the pool's rim
 			var p := line[i] + d * s
 			var near := 9.0
 			for b: Vector3 in TrojanLayout.STONES:
@@ -241,9 +280,9 @@ func _run(m: float) -> ArrayMesh:
 					near = minf(near, Vector2(absf(b.x), b.y).distance_to(p) - b.z)
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(s, far))
-			near = minf(near, p.distance_to(SPRING + RUNS * 1.35) * 0.55 - 0.75)      # where the burst falls it is all foam
+			near = minf(near, p.distance_to(SPRING + RUNS * (POOL + 0.75)) * 0.75 - 0.30) * 0.92      # where the burst falls it is all foam
 			st.set_color(Color(clampf(1.0 - near / 1.1, 0.0, 1.0), absf(float(j) / across * 2.0 - 1.0), 0))
-			st.add_vertex(Vector3(p.x * m, FACE, p.y))
+			st.add_vertex(Vector3(p.x * m, lerpf(BRIM - 0.02, FACE, smoothstep(POOL + 0.05, POOL + 0.75, out)) if out > POOL - 0.5 else -1.0, p.y))
 	var w := across + 1
 	for i in line.size() - 1:
 		for j in across:
@@ -252,43 +291,35 @@ func _run(m: float) -> ArrayMesh:
 				st.add_index(v)
 	return st.commit()
 
-## The burst itself: arcs of water out of the gap, one thick and the rest thin, and drops over them.
+## The burst itself, as in his picture: a tall jet that breaks into a crown, two thin ones behind it, two thick
+## ones that bend out over the pool, and the torn foam where they rise and fall.
 func _spring(m: float) -> void:
 	var e := Vector3(RUNS.x * m, 0, RUNS.y)
 	var w := Vector3(-e.z, 0, e.x)
-	var from := Vector3(SPRING.x * m, 0.55, SPRING.y) - e * 1.05
+	var mid := Vector3(SPRING.x * m, BRIM, SPRING.y)
+	var basin := MeshInstance3D.new()
+	basin.mesh = _round(e, w * m)
+	basin.position = mid
+	basin.material_override = _basin
+	basin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	basin.visibility_range_end = 110.0
+	add_child(basin)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 0
-	# along the stream, up, aside (metres a second), thickness
-	for arc: Array in [[1.9, 5.6, 0.0, 0.34], [2.5, 4.6, 0.45, 0.20], [2.4, 4.9, -0.5, 0.20], [1.2, 6.9, 0.25, 0.17], [0.9, 6.3, -0.4, 0.15], [3.2, 3.4, 0.9, 0.15], [3.1, 3.6, -0.95, 0.15], [0.2, 5.2, 1.3, 0.11], [0.3, 5.0, -1.35, 0.11]]:
-		var go: Vector3 = e * float(arc[0]) + Vector3.UP * float(arc[1]) + w * float(arc[2])
-		var g := 9.0
-		var all: float = (go.y + sqrt(go.y * go.y + 2.0 * g * (from.y - FACE + 0.1))) / g
-		var far := 0.0
-		var last := from
-		for i in 15:
-			var t := all * i / 14.0
-			var p := from + go * t + Vector3.DOWN * 0.5 * g * t * t
-			far += p.distance_to(last)
-			last = p
-			var way := (go + Vector3.DOWN * g * t).normalized()
-			var x := way.cross(w if absf(way.dot(w)) < 0.9 else e).normalized()
-			var y := way.cross(x)
-			var r: float = float(arc[3]) * (0.85 + 0.75 * t / all)
-			for j in 9:
-				var a := TAU * j / 8.0
-				var o := x * cos(a) + y * sin(a)
-				st.set_normal(o)
-				st.set_uv(Vector2(j / 8.0, far))
-				st.set_color(Color(t / all, fmod(n * 0.137, 1.0), 0))
-				st.add_vertex(p + o * r)
-			if i < 14:
-				var k := n * 135 + i * 9
-				for j in 8:
-					for v: int in [k + j, k + j + 1, k + j + 9, k + j + 1, k + j + 10, k + j + 9]:
-						st.add_index(v)
-		n += 1
+	# where it rises (along, aside), its way (along, up, aside: metres a second), thickness
+	for arc: Array in [[-0.15, 0.0, 0.10, 7.0, 0.0, 0.27], [-0.85, 0.16, -0.25, 4.9, 0.35, 0.13], [-0.85, -0.16, -0.25, 4.9, -0.35, 0.13], [0.35, 0.16, 1.45, 4.5, 0.85, 0.24], [0.35, -0.16, 1.45, 4.5, -0.85, 0.24]]:
+		n = _jet(st, n, mid + e * float(arc[0]) + w * float(arc[1]), e * float(arc[2]) + Vector3.UP * float(arc[3]) + w * float(arc[4]), float(arc[5]), 16)
+	var top := mid + e * -0.12 + Vector3.UP * 2.42
+	for k in 9:            # the crown of the tall one
+		var a := TAU * k / 9.0 + 0.2
+		var d := e * cos(a) + w * sin(a)
+		n = _jet(st, n, top + d * 0.08, d * (0.62 + 0.28 * (k % 3)) + Vector3.UP * (1.5 + 0.5 * (k % 2)), 0.115, 8, 0.62)
+	for ring: Array in [[0.30, 0.0, 13, 2.1, 0.9], [1.45, 0.95, 8, 1.5, 0.7], [1.45, -0.95, 8, 1.5, 0.7]]:      # foam thrown up where they start and where they land
+		for k in int(ring[2]):
+			var a := TAU * k / float(ring[2])
+			var d := e * cos(a) + w * sin(a)
+			n = _jet(st, n, mid + e * float(ring[0]) + w * float(ring[1]) + d * 0.22, d * float(ring[4]) * (0.8 + 0.4 * ((k * 7) % 3)) + Vector3.UP * float(ring[3]) * (0.75 + 0.25 * ((k * 5) % 3)), 0.085, 6, 1.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _gush
@@ -296,17 +327,69 @@ func _spring(m: float) -> void:
 	mi.visibility_range_end = 80.0
 	add_child(mi)
 	var d := _drops()
-	d.amount = 26
-	d.lifetime = 1.25
-	d.position = from + Vector3.UP * 0.3
-	d.direction = (e * 0.35 + Vector3.UP).normalized()
-	d.spread = 24
-	d.initial_velocity_min = 4.0
-	d.initial_velocity_max = 7.2
+	d.amount = 30
+	d.lifetime = 1.3
+	d.position = mid + Vector3.UP * 0.5
+	d.direction = (e * 0.12 + Vector3.UP).normalized()
+	d.spread = 15
+	d.initial_velocity_min = 4.2
+	d.initial_velocity_max = 6.6
 	d.scale_amount_max = 1.2
 	d.preprocess = 1.0
 	d.emitting = true
 	d.visibility_range_end = 55.0
+
+## One jet as a round skin along its flight; returns how many corners there are now.
+func _jet(st: SurfaceTool, from_n: int, from: Vector3, go: Vector3, thick: float, steps: int, part := 1.0) -> int:
+	var g := 9.0
+	var all: float = (go.y + sqrt(maxf(0.0, go.y * go.y + 2.0 * g * (from.y - BRIM + 0.05)))) / g * part
+	var far := 0.0
+	var last := from
+	var hold := Vector3.RIGHT if absf(go.normalized().x) < 0.8 else Vector3.BACK
+	var lot := fmod(from_n * 0.00137 + from.x * 0.71, 1.0)
+	for i in steps:
+		var t := all * i / float(steps - 1)
+		var p := from + go * t + Vector3.DOWN * 0.5 * g * t * t
+		far += p.distance_to(last)
+		last = p
+		var way := (go + Vector3.DOWN * g * t).normalized()
+		# at the top of a steep jet the way turns round: there it only grows thicker and does not fold
+		var x := hold.cross(way).normalized() if absf(hold.dot(way)) < 0.97 else Vector3.FORWARD
+		var y := way.cross(x)
+		var k := t / all
+		var r := thick * (0.80 + 0.55 * k + 0.5 * exp(-pow((k - 0.5) * 6.0, 2.0)))
+		for j in 9:
+			var a := TAU * j / 8.0
+			var o := x * cos(a) + y * sin(a)
+			st.set_normal(o)
+			st.set_uv(Vector2(j / 8.0, far))
+			st.set_color(Color(k, lot, 0))
+			st.add_vertex(p + o * r)
+		if i < steps - 1:
+			var b := from_n + i * 9
+			for j in 8:
+				for v: int in [b + j, b + j + 1, b + j + 9, b + j + 1, b + j + 10, b + j + 9]:
+					st.add_index(v)
+	return from_n + steps * 9
+
+## A round face; its picture's foot lies downstream.
+func _round(e: Vector3, side: Vector3) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 40
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(0.5, 0.5))
+	st.add_vertex(Vector3.ZERO)
+	for k in n + 1:
+		var a := TAU * k / n
+		var d := Vector3(cos(a), 0, sin(a))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.5 + 0.5 * d.dot(side), 0.5 + 0.5 * d.dot(e)))
+		st.add_vertex(d * (POOL - 0.10))
+	for k in n:
+		for v: int in [0, k + 1, k + 2]:
+			st.add_index(v)
+	return st.commit()
 
 ## Drops that fly from running legs: little solid beads, a few at a time.
 func _drops() -> CPUParticles3D:
@@ -341,6 +424,7 @@ func dusk(e: float) -> void:
 	_stream.set_shader_parameter("late", e)
 	_sea.set_shader_parameter("late", e)
 	_gush.set_shader_parameter("late", e)
+	_basin.set_shader_parameter("late", e)
 
 ## who: [where he stands, how fast he goes, his lot] of everyone in a stream, the nearest to the lens first.
 func tick(who: Array) -> void:

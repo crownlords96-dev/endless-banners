@@ -149,7 +149,7 @@ func _one(kind: String, p: Vector2, yaw: float) -> void:
 	var d: Dictionary = KINDS[kind]
 	var b := RigidBody3D.new()
 	b.collision_layer = LOOSE
-	b.collision_mask = LAYER | LOOSE
+	b.collision_mask = LAYER | LOOSE | TrojanFall.LAYER
 	b.mass = d["kg"]
 	b.linear_damp = 0.8
 	b.angular_damp = 1.6

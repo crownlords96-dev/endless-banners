@@ -14,15 +14,17 @@ const NEAR := 70.0            # beyond this from the camera it breaks unseen: no
 const LUMPS := {"pale": 420, "brown": 200, "plank": 90, "shard": 60}
 const HOLES := 44
 const ARROWS := 150
-const G := 13.0
+const G := 14.0
 
 var host: Trojan3D
 var gone: PackedByteArray = []
 var parts := {}               # number -> [[mesh, surface, its corners in the index list]]
 var todo := []                # surfaces not read yet
-var falls: Array[Dictionary] = []
+var falls: TrojanFall          # how the great things come down
 var fly: Array[Dictionary] = []
 var heap := {}                # look -> {mm, at}
+var lying := {}               # square of the field -> the small pieces that lie in it, [look, number, size, place]
+var lies := {}                # [look, number] -> its square
 var holes: Array[Vector2] = []
 var said := {"broke": 0, "scar": 0, "arrow": 0, "bridge": 0}
 var rng := RandomNumberGenerator.new()
@@ -32,6 +34,8 @@ func setup(h: Trojan3D) -> void:
 	host = h
 	rng.randomize()
 	h.world.add_child(self)
+	falls = TrojanFall.new()
+	falls.setup(h, self)
 	gone.resize(TrojanLayout.THINGS.size())
 	for m: MeshInstance3D in h.world.find_child("field", false, false).find_children("*", "MeshInstance3D", true, false):
 		if String(m.name).begins_with("f_") or String(m.name).begins_with("gateway_"):
@@ -60,6 +64,7 @@ func _add(k: String, at: Transform3D) -> int:
 	var h: Dictionary = heap[k]
 	var i: int = h["at"] % int(h["n"])
 	h["at"] = int(h["at"]) + 1
+	_lift(k, i)
 	var mm: MultiMesh = h["mm"]
 	mm.visible_instance_count = mini(int(h["n"]), int(h["at"]))
 	mm.set_instance_transform(i, at)
@@ -261,6 +266,7 @@ func _cut(i: int, pivot: Vector3, half := 0, way := Vector3.RIGHT) -> MeshInstan
 		b[Mesh.ARRAY_TEX_UV] = nu
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
 		var what: String = m.surface_get_material(e[1]).resource_name
+		out.surface_set_name(out.get_surface_count() - 1, what)
 		out.surface_set_material(out.get_surface_count() - 1, stones() if what == "stones" else TrojanMap.paint(what, false))
 	var mi := MeshInstance3D.new()
 	mi.mesh = out
@@ -348,19 +354,32 @@ func fell(i: int, from: Vector3) -> void:
 		"bridge":
 			_bridge(i, t, at, near)
 		"olive", "cypress":
-			_topple(i, at, away, 1.0, near, func(): _tree_down(t, at, away, near))
+			if near:
+				falls.tree(_cut(i, at).mesh, at, away, t[4])
+			else:
+				_tree_down(t, at, away)
 		"column":
-			_topple(i, at, away, 0.62, near, func(): _along(at, away, t[4], near))
+			if near:
+				falls.column(_cut(i, at).mesh, at, away, t[4])
+			else:
+				_along(at, away, t[4])
 		"wall", "gateway":
 			var side := Vector3(sin(t[2]), 0, cos(t[2]))
 			side *= signf(side.dot(away) + 0.001)
-			_topple(i, at, side, 0.42, near, func(): _heap_wall(t, at, side, near))
+			var run := Vector3(cos(t[2]), 0, -sin(t[2]))
+			if not near:
+				_heap_wall(t, at, side)
+			elif t[0] == "wall":
+				falls.wall(_cut(i, at).mesh, at, side, run, t[3], t[4])
+			else:
+				falls.gate(_cut(i, at).mesh, at, side, run, t[3], t[4], from)
 		"rock":
-			_hide(i)
 			var big: float = t[3]
-			for k in int(7 + big * 7):
+			if near:
+				falls.rock(_cut(i, at).mesh, at, away, big)
+			for k in int(4 + big * 4) if near else int(7 + big * 7):
 				var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 0.9), rng.randf_range(-1, 1)) * big * 0.8
-				_throw("brown", at + d, (Vector3(d.x, 0, d.z) * 1.4 + away) * rng.randf_range(0.6, 2.0), _size(big * 0.5), near)
+				_throw("brown", at + d, (Vector3(d.x, 0, d.z) * 1.4 + away) * rng.randf_range(0.6, 2.0), _size(big * (0.28 if near else 0.5)), near)
 	if near:
 		Sfx.at(at, {"bridge": "tplank", "olive": "tplank", "cypress": "tplank"}.get(t[0], "quake"))
 		Bits3D.dirt(host.world, at + Vector3(0, 0.2, 0), 12, 1.2)
@@ -371,26 +390,25 @@ func fell(i: int, from: Vector3) -> void:
 func _size(most: float) -> float:
 	return lerpf(0.14, minf(most, 0.72), pow(rng.randf(), 2.2))
 
-## The whole thing leans, falls and lies; then `done`.
-func _topple(i: int, at: Vector3, way: Vector3, sec: float, near: bool, done: Callable) -> void:
-	if not near:
-		done.call()
-		return
-	var mi := _cut(i, at)
-	mi.position = at
-	add_child(mi)
-	falls.append({"n": mi, "axis": Vector3.UP.cross(way).normalized(), "t": 0.0, "sec": sec, "to": deg_to_rad(86), "done": done, "stay": false})
-
-func _tree_down(t: Array, at: Vector3, away: Vector3, near: bool) -> void:
+## Far from every eye: only what is left.
+func _tree_down(t: Array, at: Vector3, away: Vector3) -> void:
 	var tall: float = t[4]
 	_log(at + Vector3(0, 0.12, 0), away, tall * 0.62, 0.17 if t[0] == "olive" else 0.13)
 	for k in 3:
-		var d := away.rotated(Vector3.UP, rng.randf_range(-0.8, 0.8))
-		_throw("plank", at + away * tall * rng.randf_range(0.3, 0.8) + Vector3(0, 0.4, 0), d * 2.0, rng.randf_range(0.5, 0.9), near)
-	if near:
-		for k in 3:
-			host.cover.leaves(at + away * tall * (0.45 + 0.25 * k) + Vector3(0, 0.4, 0), 16 if Bits3D.lite else 34, 1.1)
-		Sfx.at(at + away * tall * 0.5, "tbush")
+		_throw("plank", at + away * tall * rng.randf_range(0.3, 0.8) + Vector3(0, 0.4, 0), away.rotated(Vector3.UP, rng.randf_range(-0.8, 0.8)) * 2.0, rng.randf_range(0.5, 0.9), false)
+
+## Small stones and dust where something great struck the ground.
+func grit(at: Vector3, way: Vector3, wide: float, n: int) -> void:
+	var run := Vector3(way.z, 0, -way.x)
+	for k in n:
+		_throw("pale", at + run * rng.randf_range(-0.4, 0.4) * wide + way * rng.randf_range(-0.5, 0.8) + Vector3(0, 0.15, 0), way * rng.randf_range(0.4, 3.0) + run * rng.randf_range(-1.8, 1.8), _size(0.34), true)
+
+func twigs(at: Vector3, way: Vector3, tall: float) -> void:
+	for k in 4:
+		_throw("plank", at + way * tall * rng.randf_range(-0.2, 0.25) + Vector3(0, 0.4, 0), way.rotated(Vector3.UP, rng.randf_range(-1.6, 1.6)) * rng.randf_range(1.4, 3.0), rng.randf_range(0.35, 0.8), true)
+
+func rubble(k: String, at: Vector3, v: Vector3) -> void:
+	_throw(k, at, v, rng.randf_range(0.5, 0.9) if k == "plank" else _size(0.34), true)
 
 ## The bare trunk that stays lying.
 func _log(at: Vector3, way: Vector3, long: float, r: float) -> void:
@@ -409,17 +427,17 @@ func _log(at: Vector3, way: Vector3, long: float, r: float) -> void:
 	add_child(mi)
 
 ## A column breaks into its drums where it lies.
-func _along(at: Vector3, way: Vector3, tall: float, near: bool) -> void:
+func _along(at: Vector3, way: Vector3, tall: float) -> void:
 	for k in int(tall * 4.0) + 4:
 		var d := way * rng.randf_range(0.2, tall) + Vector3(way.z, 0, -way.x) * rng.randf_range(-0.5, 0.5)
-		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.8), 0), way * rng.randf_range(0.2, 1.8) + Vector3(way.z, 0, -way.x) * rng.randf_range(-1.6, 1.6), _size(0.66), near)
+		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.8), 0), way * rng.randf_range(0.2, 1.8) + Vector3(way.z, 0, -way.x) * rng.randf_range(-1.6, 1.6), _size(0.66), false)
 
-func _heap_wall(t: Array, at: Vector3, side: Vector3, near: bool) -> void:
+func _heap_wall(t: Array, at: Vector3, side: Vector3) -> void:
 	var run := Vector3(cos(t[2]), 0, -sin(t[2]))
 	var size: float = t[3]
 	for k in int(size * 4.5) + (26 if t[0] == "gateway" else 0):
 		var d := run * rng.randf_range(-0.5, 0.5) * size + side * rng.randf_range(-0.3, float(t[4]) * 0.8)
-		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.9), 0), side * rng.randf_range(0.0, 2.2) + run * rng.randf_range(-1.0, 1.0), _size(0.7), near)
+		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.9), 0), side * rng.randf_range(0.0, 2.2) + run * rng.randf_range(-1.0, 1.0), _size(0.7), false)
 
 ## The planks part in the middle and both ends go down into the water. It is not built again.
 func _bridge(i: int, t: Array, at: Vector3, near: bool) -> void:
@@ -434,7 +452,7 @@ func _bridge(i: int, t: Array, at: Vector3, near: bool) -> void:
 		end.add_child(mi)
 		mi.position = -run * h * 5.3
 		var down := run.cross(Vector3.UP).normalized() * float(h)
-		falls.append({"n": end, "axis": (down + run * rng.randf_range(-0.28, 0.28)).normalized(), "t": 0.0, "sec": 0.55 + 0.12 * h, "to": deg_to_rad(rng.randf_range(11.5, 14.5)), "done": Callable(), "stay": true})
+		falls.span(end, (down + run * rng.randf_range(-0.28, 0.28)).normalized(), deg_to_rad(rng.randf_range(11.5, 14.5)), 0.16 + 0.10 * (h + 1))
 	_hide(i)
 	for k in 16:
 		_throw("plank", at + run * rng.randf_range(-2.0, 2.0) + Vector3(run.z, 0, -run.x) * rng.randf_range(-3.2, 3.2) + Vector3(0, 0.4, 0), Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), rng.randf_range(0.6, 1.5), near)
@@ -458,8 +476,89 @@ func _throw(k: String, at: Vector3, v: Vector3, size: float, near: bool) -> void
 		_add(k, Transform3D(b, at))
 		return
 	v.y = rng.randf_range(1.8, 4.6)
-	var i := _add(k, Transform3D(b, at))
-	fly.append({"k": k, "i": i, "b": b, "at": at, "v": v, "size": size, "spin": Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized(), "w": rng.randf_range(3.0, 11.0), "hop": 1})
+	_fly(k, _add(k, Transform3D(b, at)), b, at, v, size)
+
+func _fly(k: String, i: int, b: Basis, at: Vector3, v: Vector3, size: float) -> void:
+	fly.append({"k": k, "i": i, "b": b, "at": at, "v": v, "size": size, "spin": Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized(), "w": rng.randf_range(3.0, 11.0), "down": false, "wet": 0.0, "hop": 3})
+
+static func _square(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / 0.8), floori(p.z / 0.8))
+
+## It lies, and the next one that comes here lies on it.
+func _rest(k: String, i: int, size: float, at: Vector3, b: Basis) -> void:
+	var s := _square(at)
+	if not lying.has(s):
+		lying[s] = []
+	lying[s].append([k, i, size, Transform3D(b, at)])
+	lies[[k, i]] = s
+
+func _lift(k: String, i: int) -> void:
+	var s: Variant = lies.get([k, i])
+	if s != null:
+		lies.erase([k, i])
+		lying[s] = (lying[s] as Array).filter(func(e: Array) -> bool: return e[0] != k or e[1] != i)
+
+func _high(at: Vector3, size: float) -> float:
+	var n := 0.0
+	for e: Array in lying.get(_square(at), []):
+		n += float(e[2])
+	return minf(n * 0.10, 0.32) * clampf(1.2 - size, 0.3, 1.0)
+
+## Feet and wheels push the small ones on.
+func _shove() -> void:
+	if lying.is_empty():
+		return
+	var n := 0
+	for u in host.units:
+		if not host.alive(u) or float(u["y"]) > 0.6 or host.riding(u):
+			continue
+		var q: Vector2 = host.flat(u)
+		var was: Vector2 = u.get("shoved", q)
+		u["shoved"] = q
+		var go := q - was
+		if go.length() < 0.16 or go.length() > 1.5:      # ten looks a second: slower than 1.6 m/s he steps over them
+			continue
+		var p := Vector3(q.x, 0, q.y) + Vector3(go.x, 0, go.y).normalized() * 0.25
+		n += _push(p, 0.42, Vector3(go.x, 0, go.y) * 5.5, 0.34, 3)
+		if n > 10:
+			return
+	var c := host.horse.global_transform
+	var at: Vector2 = Vector2(c.origin.x, c.origin.z)
+	if at.distance_to(_cart) > 0.05:
+		_cart = at
+		for z in range(floori(TrojanCart.REAR), ceili(TrojanCart.FRONT) + 2):
+			for x: float in [-1.5, -0.7, 0.0, 0.7, 1.5]:
+				_push(c * Vector3(x, 0, z), 0.5, c.basis.x.normalized() * (signf(x) if x != 0.0 else 1.0) * 2.2 + c.basis.z.normalized() * 0.6, 9.0, 6)
+var _cart := Vector2.INF
+var _look := 0.0
+
+func _push(p: Vector3, r: float, v: Vector3, most: float, n: int) -> int:
+	var done := 0
+	for e: Array in (lying.get(_square(p), []) as Array).duplicate():
+		if float(e[2]) > most or done >= n or e[0] == "shard":
+			continue
+		var at: Transform3D = e[3]
+		if Vector2(at.origin.x - p.x, at.origin.z - p.z).length() > r:
+			continue
+		_lift(e[0], e[1])
+		done += 1
+		said["kicked"] = int(said.get("kicked", 0)) + 1
+		var d := at.origin - p
+		_fly(e[0], e[1], at.basis, at.origin, v * rng.randf_range(0.5, 1.0) + Vector3(d.x, 0, d.z) * 1.5 + Vector3.UP * rng.randf_range(0.5, 1.6), e[2])
+	return done
+
+## Which way the stream runs at p.
+static func _flow(p: Vector3) -> Vector3:
+	var line := TrojanLayout.RIVER
+	var q := Vector2(absf(p.x), p.z)
+	var best := INF
+	var d := Vector2.ZERO
+	for i in line.size() - 1:
+		var far := Geometry2D.get_closest_point_to_segment(q, line[i], line[i + 1]).distance_to(q)
+		if far < best:
+			best = far
+			d = (line[i + 1] - line[i]).normalized()
+	return Vector3(d.x * signf(p.x), 0, d.y)
 
 ## The ground where something great came down: a hollow, and on paving the slabs round it stand up.
 func scar(at: Vector3, r: float) -> void:
@@ -505,37 +604,67 @@ func keep(k: String, at: Transform3D) -> void:
 func tick(dt: float) -> void:
 	if not todo.is_empty():
 		_read()
-	for f in falls.duplicate():
-		f["t"] = float(f["t"]) + dt
-		var k := clampf(float(f["t"]) / float(f["sec"]), 0.0, 1.0)
-		(f["n"] as Node3D).basis = Basis(f["axis"], float(f["to"]) * k * k)
-		if k >= 1.0:
-			falls.erase(f)
-			if not f["stay"]:
-				(f["n"] as Node3D).queue_free()
-			if (f["done"] as Callable).is_valid():
-				(f["done"] as Callable).call()
+	falls.tick(dt)
+	_look -= dt
+	if _look <= 0.0:
+		_look = 0.1
+		_shove()
 	var left: Array[Dictionary] = []
 	for p in fly:
 		var v: Vector3 = p["v"]
-		v.y -= G * dt
-		var at: Vector3 = p["at"] + v * dt
-		var low := _floor(at) + float(p["size"]) * (0.16 if p["k"] != "shard" else 0.02)
 		var b: Basis = p["b"]
-		if p["k"] != "plank":
-			b = Basis(p["spin"], float(p["w"]) * dt) * b
+		var size: float = p["size"]
+		var k: String = p["k"]
+		var at: Vector3 = p["at"]
 		var rest := false
-		if at.y <= low and v.y < 0.0:
-			at.y = low
-			if int(p["hop"]) > 0 and v.y < -2.4:
-				p["hop"] = int(p["hop"]) - 1
-				v = Vector3(v.x * 0.45, -v.y * 0.24, v.z * 0.45)
+		if float(p["wet"]) > 0.0:            # wood swims, turns slowly and goes with the stream until it catches somewhere
+			p["wet"] = float(p["wet"]) - dt
+			var run := _flow(at) * 1.05
+			v = v.lerp(run, minf(1.0, dt * 1.6))
+			var on := at + v * dt
+			if TrojanMap.in_river(Vector2(on.x, on.z)) and p["wet"] > 0.0:
+				at = on
 			else:
 				rest = true
+			at.y = TrojanWater.FACE + 0.03 + sin(float(p["wet"]) * 2.6 + float(p["i"])) * 0.03
+			b = Basis(Vector3.UP, sin(float(p["i"])) * 0.5 * dt) * b
+		else:
+			at += v * dt
+			if not p["down"]:
+				v.y -= G * dt
+			var flat := size * (0.16 if k != "shard" else 0.02)
+			var low := _floor(at) + flat
+			if k != "plank":
+				if p["down"]:                # it rolls: it turns as far as it goes
+					var go := Vector3(v.x, 0, v.z)
+					if go.length() > 0.05:
+						b = Basis(Vector3.UP.cross(go).normalized(), go.length() * dt / maxf(0.09, size * 0.42)) * b
+				else:
+					b = Basis(p["spin"], float(p["w"]) * dt) * b
+			if at.y <= low and v.y <= 0.0:
+				at.y = low
+				if k == "plank" and low < -0.15:
+					p["wet"] = rng.randf_range(7.0, 16.0)
+					at.y = TrojanWater.FACE + 0.03
+					v.y = 0.0
+				elif v.y < -1.5 and low > -0.15 and int(p["hop"]) > 0:          # every hop keeps a quarter of the fall, and the ground takes speed
+					p["hop"] = int(p["hop"]) - 1
+					v = Vector3(v.x * 0.62, -v.y * (0.27 if k != "plank" else 0.16), v.z * 0.62)
+					p["spin"] = Vector3.UP.cross(Vector3(v.x, 0, v.z) + Vector3(0.01, 0, 0)).normalized()
+					p["w"] = Vector2(v.x, v.z).length() / maxf(0.09, size * 0.42)
+				else:
+					p["down"] = true
+					v.y = 0.0
+			if p["down"]:
+				v = v.move_toward(Vector3.ZERO, dt * (3.4 if k != "plank" else 7.0))
+				at.y = move_toward(at.y, low + _high(at, size), dt * 1.5) if at.y > low - 0.01 else low
+				rest = v.length() < 0.06
 		p["v"] = v
 		p["at"] = at
 		p["b"] = b
-		(heap[p["k"]]["mm"] as MultiMesh).set_instance_transform(p["i"], Transform3D(b, at))
-		if not rest:
+		(heap[k]["mm"] as MultiMesh).set_instance_transform(p["i"], Transform3D(b, at))
+		if rest:
+			_rest(k, p["i"], size, at, b)
+		else:
 			left.append(p)
 	fly = left

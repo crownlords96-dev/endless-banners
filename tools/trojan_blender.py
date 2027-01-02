@@ -408,23 +408,72 @@ def rune(s, x, z):
     s.M = np.eye(4)
 
 SPRING = (9.9, 10.7)       # where each stream breaks out of the ground, and the way it runs
+def cliff(s, M, size, planes, fate, moss=.45, ball=3):
+    """One great piece of his split rock: a ball cut by flat planes, every edge chiselled light, moss at its foot."""
+    g = np.random.default_rng(fate); v, f = ICO3 if ball == 3 else ICO[2]; p = v.copy() * np.array(size); hit = np.zeros(len(p))
+    for n, d in planes:
+        n = np.array(n, float); n /= np.linalg.norm(n); k = p @ n - d; p = p - np.where(k > 0, k, 0)[:, None] * n
+    for n, d in planes:          # a corner that lies on two planes is an edge
+        n = np.array(n, float); n /= np.linalg.norm(n); hit += np.abs(p @ n - d) < .05
+    i0 = s.pts(p, M); W = np.array(s.v[i0:]); tone = g.uniform(.97, 1.03); side = 1 if np.linalg.det(M[:3, :3]) > 0 else -1
+    for a in f:
+        q = W[list(a)]; n = np.cross(q[1] - q[0], q[2] - q[0]); L = np.linalg.norm(n)
+        if L < 1e-7: continue
+        n *= side / L; c = np.ones(3) * (.86 + .12 * smooth(-.35, .6, n[1])) * tone; cs = []
+        for k in a:
+            y = W[k][1]; gr = smooth(moss + .22, moss - .22, y + .5 * (noise3(W[k] * 2.2 + 7) - .5)) * (.35 + .65 * (noise3(W[k] * 4 + 3) > .42))
+            e = c * (1 + .34 * (hit[k] >= 2)); cs.append(np.clip(mixc(e, e * MOSS, gr), 0, 1))
+        s.open.add(len(s.f)); s.face([i0 + k for k in a][::side], np.array(cs[::side]), "split")
+ICO3 = ico(3); MOSS = np.array([.47, .60, .30])
+
 def spring(s, m):
-    """The rock the water burst: a boulder split in two, the plaza's slabs thrown up round it, wet stones at its foot."""
-    e = np.array([m * .77, .64]); w = np.array([-e[1], e[0]]) * m; at = lambda a, b: np.array([m * SPRING[0], SPRING[1]]) + e * a + w * b; g = np.random.default_rng(31)
-    def put(a, b, r, tall, mat, y=0., hard=.0):
-        p = at(a, b); rock(s, p[0], p[1], r, tall, y=y, cuts=8, mat=mat)
-        if hard: BLOCKS.append((p[0], p[1], hard))
-        if a > -1.2 and mat == "wet": STONES.append((p[0], p[1], r * .8))
-    for b in (-1, 1):       # the two halves, leaning apart, their broken faces to the gap
-        p = at(-1.15, b * 1.12); n = np.array([w[0] * b, .32, w[1] * b]); n /= np.linalg.norm(n); i0 = len(s.v); rock(s, p[0], p[1], 1.42, 1.5, y=.1, cuts=7, mat="wet")
-        q = np.array(s.v[i0:]); d = (q - (p[0], .9, p[1])) @ n + .62; q = q - np.where(d < 0, d, 0)[:, None] * n; s.v[i0:] = q.tolist(); BLOCKS.append((p[0], p[1], 1.25)); STONES.append((p[0], p[1], 1.2))
-    put(-2.45, .1, 1.0, 1.25, "wet", 0, .9); put(-2.0, -1.75, .7, 1.0, "boulder", 0, .6); put(-1.9, 1.85, .8, .9, "boulder", 0, .65)
-    for a, b, r in ((.35, -2.75, .75), (.55, 2.7, .85), (1.9, -3.0, .5), (2.3, 3.05, .55), (-.1, .0, .34), (.9, -1.1, .3), (1.25, 1.0, .36), (2.9, -2.7, .36), (-.3, -1.9, .45), (-.2, 2.0, .4)): put(a, b, r, .85, "wet", -.2, r * .9 if r > .7 else 0)
-    for k in range(9):       # slabs pushed up by it, their inner edge in the air
-        q = math.pi + (k - 4) * .46 + g.uniform(-.1, .1); R = 2.9 + g.uniform(-.1, .55); p = at(math.cos(q) * R - .6, math.sin(q) * R); o = e * math.cos(q) + w * math.sin(q); t = g.uniform(.3, .75); L = g.uniform(1.0, 1.5)
-        s.box((L, .2, g.uniform(.8, 1.2)), T(p[0], math.sin(t) * L / 2 - .02, p[1]) @ RY(math.atan2(-o[1], o[0]) + g.uniform(-.25, .25)) @ RZ(-t), PALE * g.uniform(.82, .98), .05, "marble")
-    for k in range(16):       # what it scattered
-        q = g.uniform(1.7, 4.6); R = g.uniform(3.2, 5.0); p = at(math.cos(q) * R, math.sin(q) * R); z = g.uniform(.12, .3); s.box((z * 1.5, z * .8, z), T(p[0], z * .3, p[1]) @ RY(g.random() * 6) @ RZ(g.uniform(-.4, .4)), PALE * .9, .03, "marble")
+    """Yahya's spring (gemini/spring_design.jpg, Jan 2 2027): a boulder split by the water, its two halves leaning
+    apart; a round pool in a ring of slabs thrown up on edge, more slabs lying round it, moss, reeds, and a gap where the water falls into the stream."""
+    e = np.array([m * .77, .64]); w = np.array([-e[1], e[0]]) * m; at = lambda a, b: np.array([m * SPRING[0], SPRING[1]]) + e * a + w * b; g = np.random.default_rng(31); turn = math.atan2(-e[1], e[0])
+    face = lambda a, b: np.array([[e[0], 0, w[0] * b, at(a, 0)[0]], [0, 1, 0, 0], [e[1], 0, w[1] * b, at(a, 0)[1]], [0, 0, 0, 1.]])       # x downstream, z away from the gap
+    for b in (-1, 1):
+        lean = RX(.20); TALL = 1.22
+        def piece(c, size, planes, fate, moss=.45):
+            M = face(0, b) @ T(*c) @ lean
+            M = M @ np.diag((1, TALL, 1, 1.)); cliff(s, M, size, planes, fate, moss)
+        piece((-.35, .75, 1.52), (1.25, 1.85, 1.2), [((.05, .03, -1), .86), ((.35, .8, -.1), 1.36), ((1, .25, .1), .98), ((.75, .45, .75), 1.02), ((-.2, .55, 1), 1.0), ((.3, -.15, 1), 1.02), ((-1, .3, .3), 1.06), ((.9, -.5, -.3), 1.0), ((.6, .75, .6), 1.24)], 5 + b)
+        piece((-1.35, .78, 1.38), (1.0, 2.0, 1.05), [((.0, .06, -1), .68), ((-.35, .85, .1), 1.52), ((.25, .7, .75), 1.3), ((-1, .2, .1), .82), ((-.6, .3, .8), .92), ((.1, .1, 1), .9), ((1, .1, .2), .70), ((-.8, .2, -.7), .84)], 15 + b)
+        piece((.52, .28, 1.78), (.62, .75, .7), [((.1, .0, -1), .5), ((.5, .9, 0), .62), ((1, .2, .2), .5), ((.2, .3, 1), .55), ((-.3, 1, .4), .64)], 25 + b, .5)
+    R = 2.62; n = 15
+    for k in range(n):       # the ring: slabs on edge, their inner side in the air
+        q = .50 + (TAU - 1.0) * (k + .5) / n + g.uniform(-.03, .03); wet = smooth(1.25, .6, min(q, TAU - q)); o = e * math.cos(q) + w * math.sin(q); L = g.uniform(.98, 1.12); D = g.uniform(.78, .95); t = g.uniform(.30, .52) + .12 * (math.cos(q) < -.2)
+        p = at(math.cos(q) * (R + D * .42), math.sin(q) * (R + D * .42)); M = T(p[0], .10 + math.sin(t) * D * .30 - .03 * wet, p[1]) @ RY(math.atan2(-o[1], o[0])) @ RZ(-t)
+        col = np.ones(3) * g.uniform(.80, .95); col = mixc(col, col * MOSS, wet * .75)
+        if k % 3 == 1:       # broken across
+            h = g.uniform(-.12, .12)
+            s.box((D, .26, L * (.5 + h) - .03), M @ T(0, 0, -L * (.25 - h / 2)) @ RY(.05), col, .06, "split"); s.box((D, .26, L * (.5 - h) - .03), M @ T(0, -.03, L * (.25 + h / 2)) @ RY(-.06) @ RZ(-.08), col * .97, .06, "split")
+        else: s.box((D, .27, L), M @ RY(g.uniform(-.06, .06)), col, .065, "split")
+        if g.random() < .55:          # moss hangs over its inner edge
+            s.box((D * .34, .05, L * .8), M @ T(-D * .36, .135, 0) @ RY(.1), rgb("6f8a30") * g.uniform(.85, 1.1), .02, "split")
+    for Ro, n, z in ((3.72, 17, .78), (4.58, 19, .7)):       # and those that lie flat round it, fewer the further out
+        for k in range(n):
+            q = k * TAU / n + g.uniform(-.06, .06)
+            if min(q, TAU - q) < .62 or g.random() < (.12 if Ro < 4 else .38): continue
+            r = Ro + g.uniform(-.1, .16); p = at(math.cos(q) * r, math.sin(q) * r); o = e * math.cos(q) + w * math.sin(q); L = z * g.uniform(.85, 1.3); D = z * g.uniform(.8, 1.05)
+            M = T(p[0], .03, p[1]) @ RY(math.atan2(-o[1], o[0]) + g.uniform(-.16, .16)) @ RZ(g.uniform(-.07, .05)) @ RX(g.uniform(-.05, .05)); col = np.ones(3) * g.uniform(.80, .96)
+            if k % 4 == 2: s.box((D * .55, .15, L), M @ T(-D * .24, 0, 0), col, .035, "split"); s.box((D * .42, .15, L * .9), M @ T(D * .29, -.02, .03) @ RY(.12), col, .035, "split")
+            else: s.box((D, .16, L), M, col, .04, "split")
+    for k in range(26):       # what it scattered
+        q = g.uniform(.7, TAU - .7); r = g.uniform(3.3, 5.5); p = at(math.cos(q) * r, math.sin(q) * r); z = g.uniform(.09, .24); s.box((z * 1.4, z * .8, z), T(p[0], z * .25, p[1]) @ RY(g.random() * 6) @ RZ(g.uniform(-.4, .4)), np.ones(3) * g.uniform(.7, .92), z * .2, "split")
+    def mossy(a, b, r, y, c=.5):
+        p = at(a, b); M = T(p[0], y, p[1]) @ RY(g.random() * 6)
+        cliff(s, M, (r, r * .72, r * .86), [(g.normal(size=3) * (1, .7, 1) + (0, .35, 0), r * g.uniform(.62, .8)) for _ in range(8)], int(g.integers(999)), c, 2)
+    for a, b, r in ((.96, -1.34, .33), (1.82, .0, .30), (.72, 1.95, .27), (-.36, 1.85, .28)): mossy(a, b, r, .08, .30)          # in the pool, as in his picture
+    for a, b, r in ((2.55, -1.25, .55), (2.62, 1.25, .58), (3.35, -1.75, .42), (3.5, 1.8, .46), (4.4, -2.5, .36), (4.9, 2.55, .42), (4.15, .55, .24)):       # where it falls into the stream
+        mossy(a, b, r, -.12, .22); p = at(a, b); STONES.append((p[0], p[1], r * .8))
+    for a, b in ((.35, -2.05), (.15, 2.1)):       # reeds
+        for k in range(11):
+            q = g.random() * TAU; r = g.uniform(.02, .2); p = at(a + math.cos(q) * r, b + math.sin(q) * r); h = g.uniform(.5, .95); d = np.array([math.cos(q), math.sin(q)]) * g.uniform(.12, .42)
+            pts = [(p[0] + d[0] * u * u, .05 + h * (u - .22 * u * u), p[1] + d[1] * u * u) for u in (0, .35, .7, 1)]; s.tube([[c, r0, r0 * .35] for c, r0 in zip(pts, (.025, .03, .02, .004))], 4, rgb("5f8a3a") * g.uniform(.8, 1.15), "paint", caps=False, tip=rgb("a9b85a"))
+        for k in range(3):
+            p = at(a + g.uniform(-.14, .14), b + g.uniform(-.14, .14)); h = g.uniform(.85, 1.15); d = g.uniform(-.08, .08, 2); top = (p[0] + d[0], h, p[1] + d[1]); s.tube([[(p[0], .05, p[1]), .014, .014], [top, .011, .011]], 4, rgb("7f9a48"), "paint", caps=False)
+            s.tube([[(top[0], h - .03, top[2]), .02, .02], [(top[0], h, top[2]), .042, .042], [(top[0], h + .2, top[2]), .042, .042], [(top[0], h + .23, top[2]), .012, .012], [(top[0], h + .33, top[2]), .006, .006]], 6, rgb("8a4f2a"), "paint")
+    p = at(0, 0); BLOCKS.append((p[0], p[1], 3.15)); p = at(2.5, -1.2); BLOCKS.append((p[0], p[1], .5)); p = at(2.5, 1.2); BLOCKS.append((p[0], p[1], .5))
 
 def ship(s, x, z, yaw, k=1.0):
     s.M = T(x, -.3, z) @ RY(yaw) @ np.diag([k, k, k, 1.]); N, M_ = 15, 5
@@ -968,7 +1017,7 @@ def shade(s, reach=5.0, rays=20, floor=True, skin=.22, deep=.78):
         return out
     s.c = [c for part in split(work, parts) for c in part]; print("shade", n, "faces"); return tree
 
-KINDS = ["paint", "boulder", "wet", "marble", "ruin", "carve"]       # the same order as TrojanMap.KINDS
+KINDS = ["paint", "boulder", "wet", "marble", "ruin", "carve", "split"]       # the same order as TrojanMap.KINDS
 
 def to_object(s, name, pick=None):
     idx = range(len(s.f)) if pick is None else pick
