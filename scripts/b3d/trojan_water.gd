@@ -84,6 +84,28 @@ void fragment() {
 	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
 	ALPHA = clamp(mix(0.50, 0.88, smoothstep(0.0, 0.7, mid)) + fres * 0.25 + foam * 0.5, 0.0, 0.97) * smoothstep(1.0, 0.93, COLOR.g);
 }"
+## The water that bursts out of the split rock: streaks run along each arc, its edges torn.
+const GUSH := "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
+" + COMMON + "
+uniform sampler2D raw : repeat_enable, filter_linear_mipmap;
+void vertex() {      // UV: round and along (metres). COLOR: how far of the way, its lot
+	float beat = sin(TIME * 5.0 + COLOR.g * 40.0 - UV.y * 2.2) * 0.5 + sin(TIME * 8.3 + COLOR.g * 17.0 - UV.y * 3.7) * 0.5;
+	VERTEX += NORMAL * beat * 0.075 * COLOR.r + vec3(0.0, 0.11 * beat * sin(COLOR.r * 3.14), 0.0);
+}
+void fragment() {
+	float v = UV.y - TIME * 4.6;
+	float a = texture(raw, vec2(UV.x * 1.0 + COLOR.g, v * 0.11)).r;
+	float b = texture(raw, vec2(UV.x * 3.0 + COLOR.g * 3.0, v * 0.20)).r;
+	float white = smoothstep(0.40, 0.68, a * 0.55 + b * 0.45 + COLOR.r * 0.12);
+	float side = 1.0 - abs(dot(NORMAL, VIEW));
+	vec3 c = mix(vec3(0.36, 0.74, 0.77), vec3(0.66, 0.90, 0.88), side);
+	c = mix(c, mix(vec3(0.99, 0.99, 0.95), vec3(1.0, 0.82, 0.70), late), clamp(white + smoothstep(0.55, 0.95, side) * 0.5, 0.0, 1.0));
+	if (b < (COLOR.r - 0.62) * 1.25) discard;
+	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
+}"
+const SPRING := Vector2(9.9, 10.7)      # as in tools/trojan_blender.py
+const RUNS := Vector2(0.77, 0.64)
 const SEA := "shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 " + COMMON + "
@@ -128,6 +150,7 @@ void fragment() {
 
 static var _stream: ShaderMaterial
 static var _sea: ShaderMaterial
+static var _gush: ShaderMaterial
 var feet := PackedVector4Array()
 var drops: Array[CPUParticles3D] = []
 
@@ -167,6 +190,7 @@ func setup(world: Node3D) -> void:
 	if _stream == null:
 		_stream = _material(STREAM)
 		_sea = _material(SEA)
+		_gush = _material(GUSH)
 	dusk(0.0)
 	var sun: DirectionalLight3D = world.get_meta("sun")
 	for m: ShaderMaterial in [_stream, _sea]:
@@ -185,6 +209,7 @@ func setup(world: Node3D) -> void:
 		mi.material_override = _stream
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+		_spring(m)
 	feet.resize(WADERS)
 	_stream.set_shader_parameter("feet", feet)
 	for i in 3:
@@ -208,7 +233,7 @@ func _run(m: float) -> ArrayMesh:
 			far += line[i].distance_to(line[i - 1])
 		var d := (line[mini(i + 3, line.size() - 1)] - line[maxi(i - 3, 0)]).normalized().orthogonal()
 		for j in across + 1:
-			var s := (float(j) / across * 2.0 - 1.0) * HALF
+			var s := (float(j) / across * 2.0 - 1.0) * HALF * sqrt(clampf((far - 0.3) / 2.6, 0.0, 1.0))      # it opens out of its spring
 			var p := line[i] + d * s
 			var near := 9.0
 			for b: Vector3 in TrojanLayout.STONES:
@@ -216,7 +241,8 @@ func _run(m: float) -> ArrayMesh:
 					near = minf(near, Vector2(absf(b.x), b.y).distance_to(p) - b.z)
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(s, far))
-			st.set_color(Color(clampf(1.0 - near / 1.1, 0.0, 1.0), absf(s) / HALF, 0))
+			near = minf(near, p.distance_to(SPRING + RUNS * 1.35) * 0.55 - 0.75)      # where the burst falls it is all foam
+			st.set_color(Color(clampf(1.0 - near / 1.1, 0.0, 1.0), absf(float(j) / across * 2.0 - 1.0), 0))
 			st.add_vertex(Vector3(p.x * m, FACE, p.y))
 	var w := across + 1
 	for i in line.size() - 1:
@@ -225,6 +251,62 @@ func _run(m: float) -> ArrayMesh:
 			for v: int in ([a, a + 1, a + w, a + 1, a + w + 1, a + w] if m > 0 else [a, a + w, a + 1, a + 1, a + w, a + w + 1]):
 				st.add_index(v)
 	return st.commit()
+
+## The burst itself: arcs of water out of the gap, one thick and the rest thin, and drops over them.
+func _spring(m: float) -> void:
+	var e := Vector3(RUNS.x * m, 0, RUNS.y)
+	var w := Vector3(-e.z, 0, e.x)
+	var from := Vector3(SPRING.x * m, 0.55, SPRING.y) - e * 1.05
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
+	# along the stream, up, aside (metres a second), thickness
+	for arc: Array in [[1.9, 5.6, 0.0, 0.34], [2.5, 4.6, 0.45, 0.20], [2.4, 4.9, -0.5, 0.20], [1.2, 6.9, 0.25, 0.17], [0.9, 6.3, -0.4, 0.15], [3.2, 3.4, 0.9, 0.15], [3.1, 3.6, -0.95, 0.15], [0.2, 5.2, 1.3, 0.11], [0.3, 5.0, -1.35, 0.11]]:
+		var go: Vector3 = e * float(arc[0]) + Vector3.UP * float(arc[1]) + w * float(arc[2])
+		var g := 9.0
+		var all: float = (go.y + sqrt(go.y * go.y + 2.0 * g * (from.y - FACE + 0.1))) / g
+		var far := 0.0
+		var last := from
+		for i in 15:
+			var t := all * i / 14.0
+			var p := from + go * t + Vector3.DOWN * 0.5 * g * t * t
+			far += p.distance_to(last)
+			last = p
+			var way := (go + Vector3.DOWN * g * t).normalized()
+			var x := way.cross(w if absf(way.dot(w)) < 0.9 else e).normalized()
+			var y := way.cross(x)
+			var r: float = float(arc[3]) * (0.85 + 0.75 * t / all)
+			for j in 9:
+				var a := TAU * j / 8.0
+				var o := x * cos(a) + y * sin(a)
+				st.set_normal(o)
+				st.set_uv(Vector2(j / 8.0, far))
+				st.set_color(Color(t / all, fmod(n * 0.137, 1.0), 0))
+				st.add_vertex(p + o * r)
+			if i < 14:
+				var k := n * 135 + i * 9
+				for j in 8:
+					for v: int in [k + j, k + j + 1, k + j + 9, k + j + 1, k + j + 10, k + j + 9]:
+						st.add_index(v)
+		n += 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _gush
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 80.0
+	add_child(mi)
+	var d := _drops()
+	d.amount = 26
+	d.lifetime = 1.25
+	d.position = from + Vector3.UP * 0.3
+	d.direction = (e * 0.35 + Vector3.UP).normalized()
+	d.spread = 24
+	d.initial_velocity_min = 4.0
+	d.initial_velocity_max = 7.2
+	d.scale_amount_max = 1.2
+	d.preprocess = 1.0
+	d.emitting = true
+	d.visibility_range_end = 55.0
 
 ## Drops that fly from running legs: little solid beads, a few at a time.
 func _drops() -> CPUParticles3D:
@@ -258,6 +340,7 @@ func _drops() -> CPUParticles3D:
 func dusk(e: float) -> void:
 	_stream.set_shader_parameter("late", e)
 	_sea.set_shader_parameter("late", e)
+	_gush.set_shader_parameter("late", e)
 
 ## who: [where he stands, how fast he goes, his lot] of everyone in a stream, the nearest to the lens first.
 func tick(who: Array) -> void:

@@ -1960,6 +1960,31 @@ func _demo_kinds() -> void:
 						(r["lit"] as Node3D).visible = true
 				t.film = v
 				await wait(0.5)
+		"spring":     # where the stream breaks out of the rock, and the marks under both sides' feet
+			for i in men.size():
+				put(men[i], Vector2(-9.5 + i * 2.4, 2.0))
+				men[i]["yaw"] = 0.0
+			men[0]["bot"] = false
+			var foes := t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)
+			for i in foes.size():
+				put(foes[i], Vector2(-9.5 + i * 2.4, 6.0))
+			for v: Array in [[Vector3(18.5, 3.4, 13.5), Vector3(9.5, 0.6, 10.6)], [Vector3(14.0, 2.2, 17.5), Vector3(9.5, 0.8, 10.4)], [Vector3(3.0, 3.6, 13.0), Vector3(10.0, 0.4, 10.6)], [Vector3(9.5, 11.0, 19.5), Vector3(11.0, 0.0, 12.0)], [Vector3(-5.5, 5.0, 11.0), Vector3(-5.5, 0.3, 4.0)], [Vector3(-5.0, 9.5, 6.0), Vector3(-5.0, 0.0, 3.8)]]:
+				t.film = v
+				await wait(0.7)
+		"walk_spring":      # round the spring, then over the marks
+			t.hud.visible = false
+			for i in men.size():
+				put(men[i], Vector2(-10.0 + i * 2.6, -4.6 if i > 2 else -3.0))
+			men[0]["bot"] = false
+			var foes := t.units.filter(func(u: Dictionary) -> bool: return u["team"] == 1)
+			for i in foes.size():
+				put(foes[i], Vector2(-10.5 + i * 2.6, 4.4))
+			for leg: Array in [[Vector3(20, 4.6, 17), Vector3(10, 0.8, 10.6), Vector3(12.5, 2.0, 18.0), Vector3(9.4, 1.0, 10.4), 4.0], [Vector3(3.5, 2.6, 15.5), Vector3(10, 1.0, 10.4), Vector3(5.0, 3.6, 17.5), Vector3(11, 0.6, 11.0), 3.0], [Vector3(-10, 4.4, 9.6), Vector3(-9.5, 0.2, 4.0), Vector3(-1, 4.4, 9.6), Vector3(-1.5, 0.2, 4.0), 3.5], [Vector3(-10, 4.2, 1.2), Vector3(-9.5, 0.2, -3.6), Vector3(-3, 4.2, 1.2), Vector3(-3.5, 0.2, -3.6), 2.5]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
 		"walk_stones":      # a slow walk: the plaza, a circle that wakes, the stream's bank, the ruins
 			for i in men.size():
 				put(men[i], Vector2(-9.0 + i * 1.8, 8.5 + i * 0.6))

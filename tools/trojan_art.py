@@ -117,4 +117,21 @@ def sign():
     o = (a[j, i] * (1 - fx) + a[j, i + 1] * fx) * (1 - fy) + (a[j + 1, i] * (1 - fx) + a[j + 1, i + 1] * fx) * fy
     Image.fromarray(np.clip(o, 0, 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(OUT + "/sign.jpg", quality=90)
 sign()
+
+def marks():
+    """The marks under the fighters, from his sheet of ideas: a column for each kind of fighter, rows mine, mate, foe; the feet stand in the middle."""
+    a = np.asarray(Image.open(SRC + "/foot_marks.jpg").convert("RGB")).astype(np.float32); N = 256; R = 118
+    at = [(147, 346, 546, 363, 361), (147, 346, 544, 842, 842), (1456, 1655, 1855, 834, 838), (801, 1000, 1200, 846, 842), (801, 1000, 1200, 363, 362)]      # foot, spear, shooter, armour, hammer
+    o = np.zeros((3 * N, len(at) * N, 4), np.uint8)
+    for c, (x0, x1, x2, y, yr) in enumerate(at):
+        for r, (x, yy) in enumerate(((x0, y), (x1, y), (x2, yr))):
+            t = take(a, x - R, yy - R, x + R, yy + R); bg = np.median(t.reshape(-1, 3), 0); al = np.clip((np.abs(t - bg).max(2) - 11) / 20, 0, 1)[..., None]; e = int(t.shape[1] * .07); al[:, :e] = al[:, -e:] = 0; al[:3] = al[-3:] = 0
+            sat = t.max(2) - t.min(2); own = t[sat > 60].mean(0); rgb = np.clip((t - bg * (1 - al)) / np.maximum(al, .05), 0, 255) * al + own * (1 - al)
+            im = Image.fromarray(np.concatenate([rgb, al * 255], 2).astype(np.uint8), "RGBA").resize((N, N), Image.LANCZOS); o[r * N:(r + 1) * N, c * N:(c + 1) * N] = np.asarray(im)
+    for c in range(5):       # a dark breath under each, so that gold is seen on pale stone too
+        for r in range(3):
+            q = o[r * N:(r + 1) * N, c * N:(c + 1) * N]; al = q[..., 3:] / 255.; sh = np.asarray(Image.fromarray(q[..., 3]).filter(ImageFilter.GaussianBlur(5))).astype(np.float32)[..., None] / 255
+            sh = np.clip(sh * 1.5, 0, 1) * .62; sh[:4] = sh[-4:] = 0; out = al + sh * (1 - al); q[..., :3] = np.clip(q[..., :3] * al / np.maximum(out, 1e-3) + np.array([26, 16, 10]) * (sh * (1 - al)) / np.maximum(out, 1e-3), 0, 255); q[..., 3:] = out * 255
+    Image.fromarray(o, "RGBA").quantize(256, method=Image.Quantize.FASTOCTREE).save(OUT + "/marks.png", optimize=True)
+marks()
 sky()

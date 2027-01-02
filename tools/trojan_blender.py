@@ -407,6 +407,25 @@ def rune(s, x, z):
     s.M = T(x, 0, z); s.drum(3.42, 3.34, .05, n=40, col=PALE * .8, mat="carve", lip=.015); s.drum(3.2, 3.12, .1, n=40, col=PALE, mat="carve", lip=.03)
     s.M = np.eye(4)
 
+SPRING = (9.9, 10.7)       # where each stream breaks out of the ground, and the way it runs
+def spring(s, m):
+    """The rock the water burst: a boulder split in two, the plaza's slabs thrown up round it, wet stones at its foot."""
+    e = np.array([m * .77, .64]); w = np.array([-e[1], e[0]]) * m; at = lambda a, b: np.array([m * SPRING[0], SPRING[1]]) + e * a + w * b; g = np.random.default_rng(31)
+    def put(a, b, r, tall, mat, y=0., hard=.0):
+        p = at(a, b); rock(s, p[0], p[1], r, tall, y=y, cuts=8, mat=mat)
+        if hard: BLOCKS.append((p[0], p[1], hard))
+        if a > -1.2 and mat == "wet": STONES.append((p[0], p[1], r * .8))
+    for b in (-1, 1):       # the two halves, leaning apart, their broken faces to the gap
+        p = at(-1.15, b * 1.12); n = np.array([w[0] * b, .32, w[1] * b]); n /= np.linalg.norm(n); i0 = len(s.v); rock(s, p[0], p[1], 1.42, 1.5, y=.1, cuts=7, mat="wet")
+        q = np.array(s.v[i0:]); d = (q - (p[0], .9, p[1])) @ n + .62; q = q - np.where(d < 0, d, 0)[:, None] * n; s.v[i0:] = q.tolist(); BLOCKS.append((p[0], p[1], 1.25)); STONES.append((p[0], p[1], 1.2))
+    put(-2.45, .1, 1.0, 1.25, "wet", 0, .9); put(-2.0, -1.75, .7, 1.0, "boulder", 0, .6); put(-1.9, 1.85, .8, .9, "boulder", 0, .65)
+    for a, b, r in ((.35, -2.75, .75), (.55, 2.7, .85), (1.9, -3.0, .5), (2.3, 3.05, .55), (-.1, .0, .34), (.9, -1.1, .3), (1.25, 1.0, .36), (2.9, -2.7, .36), (-.3, -1.9, .45), (-.2, 2.0, .4)): put(a, b, r, .85, "wet", -.2, r * .9 if r > .7 else 0)
+    for k in range(9):       # slabs pushed up by it, their inner edge in the air
+        q = math.pi + (k - 4) * .46 + g.uniform(-.1, .1); R = 2.9 + g.uniform(-.1, .55); p = at(math.cos(q) * R - .6, math.sin(q) * R); o = e * math.cos(q) + w * math.sin(q); t = g.uniform(.3, .75); L = g.uniform(1.0, 1.5)
+        s.box((L, .2, g.uniform(.8, 1.2)), T(p[0], math.sin(t) * L / 2 - .02, p[1]) @ RY(math.atan2(-o[1], o[0]) + g.uniform(-.25, .25)) @ RZ(-t), PALE * g.uniform(.82, .98), .05, "marble")
+    for k in range(16):       # what it scattered
+        q = g.uniform(1.7, 4.6); R = g.uniform(3.2, 5.0); p = at(math.cos(q) * R, math.sin(q) * R); z = g.uniform(.12, .3); s.box((z * 1.5, z * .8, z), T(p[0], z * .3, p[1]) @ RY(g.random() * 6) @ RZ(g.uniform(-.4, .4)), PALE * .9, .03, "marble")
+
 def ship(s, x, z, yaw, k=1.0):
     s.M = T(x, -.3, z) @ RY(yaw) @ np.diag([k, k, k, 1.]); N, M_ = 15, 5
     hull = lambda u, v: (lambda t, w: (t * 7.2, .1 + 2.0 * w + 2.0 * abs(t) ** 3.2 * (.35 + .65 * w), 0))(u * 2 - 1, abs(v * 2 - 1))
@@ -789,6 +808,7 @@ def field(s):
             d = L[i + 1] - L[i]; d = np.array([-d[1], d[0]]) / np.linalg.norm(d)
             for q in (-1, 1):
                 p = L[i] + d * q * rng.uniform(1.9, 2.7) + rng.uniform(-.5, .5, 2); kr = rng.uniform(.28, .6); rock(s, p[0], p[1], kr, .7, y=-.25, cuts=6, mat="wet"); STONES.append((p[0], p[1], kr))
+        spring(s, m)
         ship(s, m * 42, -112, m * .5); ship(s, m * 78, -146, -m * .7, 1.2); ship(s, m * 88, -92, m * 1.2, .8)
     for x, z in ((9.5, 17.5), (-9.5, -17.5)): rack(s, x, z)
     headlands(s)

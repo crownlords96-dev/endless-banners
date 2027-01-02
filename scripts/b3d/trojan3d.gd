@@ -185,7 +185,7 @@ func _muster() -> void:
 			f.on_shoot = _shoot.bind(u)
 			f.on_swing = _swing.bind(u)
 			f.on_blow = _blow
-			_ring(f.holder, t, u == me)
+			_ring(u, units.is_empty())
 			units.append(u)
 	me = units[0]
 	yaw = PI * 0.5
@@ -207,22 +207,46 @@ func _rank_gift(u: Dictionary) -> void:
 func _bay(team: int, i: int) -> Vector2:
 	return Vector2(TrojanMap.side_x(team) * (94.0 + (i % 3) * 2.6), ((i / 3) - 1.5) * 3.2 + (i % 3) * 0.9)
 
-func _ring(holder: Node3D, team: int, _mine: bool) -> void:
-	var t := TorusMesh.new()
-	t.inner_radius = 0.72
-	t.outer_radius = 0.82
-	t.rings = 24
-	t.ring_segments = 3
+## The marks under the fighters, from Yahya's Gemini sheet (Jan 2 2027): the shape says what kind of
+## fighter stands there, the colour whose he is: gold you, blue your side, red the enemy. Its point shows
+## the way he faces.
+const ARMOURED := ["robert_bruce", "bali_bey"]
+static var _marks := {}
+
+func kind_of(u: Dictionary) -> int:
+	var f: Fighter3D = u["f"]
+	if shooter(u) or f.id == "chakram":
+		return 2
+	if u["spearman"]:
+		return 1
+	if f.blunt():
+		return 4
+	if f.id in ARMOURED:
+		return 3
+	return 4 if f.axe() else 0
+
+func _ring(u: Dictionary, mine: bool) -> void:
+	var row := 2 if int(u["team"]) == 1 else 0 if mine else 1
+	var k := kind_of(u) * 3 + row
+	if not _marks.has(k):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = load(TrojanMap.DIR + "marks.png")
+		m.albedo_color = [Color(1.55, 1.38, 0.95), Color(1.15, 1.2, 1.3), Color(1.35, 1.1, 1.1)][row]
+		m.uv1_scale = Vector3(1.0 / 5.0, 1.0 / 3.0, 1)
+		m.uv1_offset = Vector3((k / 3) / 5.0, row / 3.0, 0)
+		_marks[k] = m
+	var face := PlaneMesh.new()
+	face.size = Vector2(2.5, 2.5)
 	var mi := MeshInstance3D.new()
-	mi.mesh = t
+	mi.mesh = face
 	mi.position.y = 0.05
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#3d9bff") if team == 0 else Color("#ff4a3a")
-	mi.material_override = m
+	mi.rotation.y = PI          # the point of the picture looks where he looks
+	mi.material_override = _marks[k]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.name = "team_ring"
-	holder.add_child(mi)
+	(u["f"] as Fighter3D).holder.add_child(mi)
 
 func start() -> void:
 	live = true
