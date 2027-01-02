@@ -261,7 +261,7 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "raw": true, "size": 0.7, "pos": [-0.1078, 0.1501, 0.1173], "rot": [16.1, 59.5, 66.9]},
 			"shield": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.0966, 0.1582, 0.1126], "rot": [-15.9, 120.5, 66.3]}}},
 	# Jan 1: a Bladecaster for every civilization (Yahya's pictures, tools/b3d_blade.py for the weapons)
-	"bc_arabia": {"id": "bc_arabia", "name": "Ta'abbata Sharran", "soldier": true, "kind": "bladecaster", "civ": "arabia", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_arabia.glb",
+	"bc_arabia": {"id": "bc_arabia", "name": "Arabian Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "arabia", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_arabia.glb",
 		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.85, 0.45], "dark": [0.04, 0.2, 0.1], "third": [1, 0.85, 0.45]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "raw": true, "size": 0.7, "pos": [-0.1078, 0.1501, 0.1173], "rot": [16.1, 59.5, 66.9]},
 			"shield": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.0966, 0.1582, 0.1126], "rot": [-15.9, 120.5, 66.3]}}},
