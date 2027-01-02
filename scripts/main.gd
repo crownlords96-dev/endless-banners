@@ -3035,6 +3035,7 @@ func _wheel_pick(id: String) -> void:
 ## Battle Pass (Yahya, Dec 29): scripts/battle_pass.gd holds the rules and prizes,
 ## scripts/pass_page.gd draws. The lobby button shows only while a season runs.
 var pass_pg: Control = null
+const PassFilm := preload("res://scripts/pass_film.gd")
 
 func v_pass() -> void:
 	if BattlePass.roll():
@@ -3051,6 +3052,27 @@ func v_pass() -> void:
 	pass_pg = load("res://scripts/pass_page.gd").new()
 	pass_pg.pick.connect(_pass_pick)
 	overlay.add_child(pass_pg)
+	if _pass_film():
+		return
+	_pass_opened()
+
+## The season's film, once: the first time this player opens the pass in this season.
+func _pass_film() -> bool:
+	var s := BattlePass.season()
+	if int(Data.S.get("pass_film", 0)) == int(s["id"]) or not PassFilm.has_film(s):
+		return false
+	Data.S["pass_film"] = int(s["id"])
+	Data.save_game()
+	Sfx.music_off()
+	var f := PassFilm.new()
+	f.season = s
+	f.sound = Data.sound_on
+	f.done.connect(_pass_opened)
+	f.z_index = 50   # over a message scroll that is still on the screen (z 10)
+	pass_pg.add_child(f)
+	return true
+
+func _pass_opened() -> void:
 	Sfx.music("pass")
 	# the last week of a masked commander: everybody sees the mask break, once
 	var hid := String(BattlePass.season()["hero"])
@@ -3217,10 +3239,11 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots and ["season2", "season3", "season4"].any(func(a): return a in OS.get_cmdline_user_args()):
+	if shots and ["season1", "season2", "season3", "season4"].any(func(a): return a in OS.get_cmdline_user_args()):
 		await _pass_shots2()
 	elif shots:
 		BattlePass.test_day = 16
+		Data.S["pass_film"] = 1
 		Data.S.erase("pass")
 		Data.S["cm"].erase(String(BattlePass.SEASONS[0]["hero"]))
 		Data.S["gem_bal"] = 500
@@ -3268,6 +3291,25 @@ func _pass_test(shots: bool) -> void:
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 ## ... -- --pass-test shot season2: the masked commander, week three and the last week.
+func _pass_film_shots() -> void:
+	BattlePass.test_day = 3
+	Data.S.erase("pass")
+	BattlePass.roll()
+	for i in 2:
+		v_pass()
+		var f: Node = pass_pg.get_children().filter(func(c): return c is PassFilm).pop_back()
+		print("PASS-FILM open %d: %s, music '%s'" % [i + 1, "film" if f != null else "no film", Sfx.music_name])
+		await get_tree().create_timer(2.0).timeout
+		await _shot("film_%d_a" % i, true)
+		if f != null:
+			await get_tree().create_timer(maxf(0.1, f._len - f._film.stream_position - 2.0)).timeout
+			await _shot("film_%d_b" % i, true)
+			if is_instance_valid(f):
+				await f.done
+			print("PASS-FILM ended, music '%s'" % Sfx.music_name)
+		_pass_off()
+		await get_tree().process_frame
+
 func _pass_shots2() -> void:
 	if "looks" in OS.get_cmdline_user_args():   # the pass's won looks and effects in the shop
 		for w in ["wsk_north", "wsk_kingsgold", "wfx_aurora"]:
@@ -3282,8 +3324,12 @@ func _pass_shots2() -> void:
 		await get_tree().create_timer(1.0).timeout
 		await _shot("looks_open", true)
 		return
-	var no := 4 if "season4" in OS.get_cmdline_user_args() else (3 if "season3" in OS.get_cmdline_user_args() else 2)
+	var no := 4 if "season4" in OS.get_cmdline_user_args() else (3 if "season3" in OS.get_cmdline_user_args() else (1 if "season1" in OS.get_cmdline_user_args() else 2))
 	BattlePass.test_season = no - 1
+	if "film" in OS.get_cmdline_user_args():   # the opening film: plays, ends, does not come back
+		await _pass_film_shots()
+		return
+	Data.S["pass_film"] = no
 	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
 	for d in ([57] if "last" in OS.get_cmdline_user_args() else [16, 57]):
 		BattlePass.test_day = d
