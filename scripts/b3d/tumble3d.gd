@@ -177,6 +177,10 @@ func _process_modification() -> void:
 	if roll < 0.0 and i >= 4:
 		t = smoothstep(0.0, 1.0, t)     # the rise goes from pose to pose, the fall does not wait
 	w = 1.0 if roll >= 0.0 else smoothstep(0.0, 0.22, at) * (1.0 - smoothstep(1.86, 2.0, at))
+	_pose(sk, a, c, t, Basis(Vector3.UP, spin * smoothstep(0.6, 1.0, at) * (1.0 - smoothstep(1.1, 1.65, at)) * (1.0 - smoothstep(0.0, 0.6, roll))))
+
+## The body between two keys, `t` of the way, over what the animation does (by `w`).
+func _pose(sk: Skeleton3D, a: Dictionary, c: Dictionary, t: float, turn: Basis) -> void:
 	var was := {}
 	for n in b:
 		if int(b[n]) >= 0:
@@ -184,7 +188,6 @@ func _process_modification() -> void:
 	var hip0 := sk.get_bone_pose_position(b["Hips"])
 	var tall := _pos(sk, "Hips").y
 
-	var turn := Basis(Vector3.UP, spin * smoothstep(0.6, 1.0, at) * (1.0 - smoothstep(1.1, 1.65, at)) * (1.0 - smoothstep(0.0, 0.6, roll)))
 	var lean := lerpf(a["lean"], c["lean"], t)
 	var curl := lerpf(a["curl"], c["curl"], t)
 	var body := Basis(Vector3.RIGHT, -lean)

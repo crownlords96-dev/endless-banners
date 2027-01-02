@@ -152,17 +152,18 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
 	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow", "shield_crack",
 	# Jan 2 2027: the Trojan Horse field (tools/trojan_field_sound.py)
-	"tstep_grass", "tstep_stone", "tstep_wood", "tbump", "tcart", "tarrow_wood", "tarrow_ground", "tpot", "tplank", "tbarrel"]
+	"tstep_grass", "tstep_stone", "tstep_wood", "tbump", "tcart", "tarrow_wood", "tarrow_ground", "tpot", "tplank", "tbarrel",
+	# ...and its movements (tools/trojan_move_sound.py)
+	"tkneel", "tgulp", "tpress", "tgasp", "troll", "tshield_break"]
 const BANK_VARS := 3
-const BANK_DB := {"storm_rise": -4.0, "sky_fall": -6.0, "storm_far": -8.0, "storm_out": -7.0, "storm_bolt": -2.0,
-	"greek_throw": -6.0, "greek_land": -3.0, "night_fall": -5.0, "star_tick": -11.0, "sun_rise": -5.0, "flood_rise": -3.0,
-	"straw_rise": -5.0, "straw_volley": -4.0, "nile_rise": -4.0, "bow_draw": -9.0, "bow_giant": -6.0,
-	"cannon_roll": -5.0, "cannon_charge": -4.0,
-	"tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
+const BANK_DB := {"tkneel": -9.0, "tgulp": -3.0, "tpress": -3.0, "tgasp": -4.0, "troll": -5.0, "tshield_break": 0.0, "tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
 	"tarrow_ground": -9.0, "tpot": -5.0, "tplank": -4.0, "tbarrel": -8.0, "sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
 	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
+	"straw_rise": -5.0, "straw_volley": -4.0, "nile_rise": -4.0, "bow_draw": -9.0, "bow_giant": -6.0, "cannon_roll": -5.0, "cannon_charge": -4.0,
+	"storm_rise": -4.0, "sky_fall": -6.0, "storm_far": -8.0, "storm_out": -7.0, "storm_bolt": -2.0,
+	"greek_throw": -6.0, "greek_land": -3.0, "night_fall": -5.0, "star_tick": -11.0, "sun_rise": -5.0, "flood_rise": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
 	"war_drums": -4.0, "gong": -3.0, "prize": -3.0}

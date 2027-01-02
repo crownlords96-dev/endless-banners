@@ -190,6 +190,7 @@ func forward() -> Vector3:
 
 func reset(at: Vector3, face: float) -> void:
 	crowned = false
+	dodge_t = 0.0
 	hp = max_hp
 	down_t = 0.0
 	energy = 0.0
@@ -506,6 +507,7 @@ func tick(dt: float) -> void:
 		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
 			anim.pause()
 	steady = maxf(0.0, steady - dt)
+	dodge_t = maxf(0.0, dodge_t - dt)
 	_down_tick(dt)
 	if airborne():
 		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
@@ -588,6 +590,8 @@ func sap(dmg: float, from: Fighter3D) -> void:
 	hp = maxf(1.0, hp - dmg)
 
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
+	if dodge_t > 0.0:
+		return   # he rolls under it (Trojan Horse)
 	if from != null:
 		dmg *= from.power * from.fury
 	if not alive() or state == "cast" or downed():
@@ -739,11 +743,14 @@ const ROLL_TO := 1.2           # ...to here in Tumble3D.at, once in a fall
 var rolled := false              # the quick way up is behind him, the last step is left
 var roll_try := false           # he has asked already
 var tumble: Tumble3D           # his fall and how he gets up
+var dodge_t := 0.0              # seconds left of a dodge roll in which nothing finds him
 var down_t := 0.0               # seconds left on the ground, getting up included
 
 ## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
 ## strikes him meanwhile.
 func knock(sec: float, spin := 0.0) -> void:
+	if dodge_t > 0.0:
+		return
 	if not alive() or tumble == null:
 		stun(sec)
 		return
