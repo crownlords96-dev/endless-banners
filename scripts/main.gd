@@ -1387,7 +1387,7 @@ func _lobby_menu() -> Control:
 			"Smith": badge = _smith_alert()
 			"Skills": badge = Meta.points_free() > 0
 			"Armory": badge = Data.sig_id() == ""
-			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
+			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0 or ArenaTasks.ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
 			"Store": badge = Offers.waiting() > 0
 			"Weekend":
@@ -1403,7 +1403,6 @@ func _lobby_menu() -> Control:
 				if Meta.event().is_empty():
 					continue
 				badge = Store.gems() >= Meta.EVENT_RUNE
-			"Tasks": badge = ArenaTasks.ready() > 0   # the daily Arena tasks window (Yahya, Jan 2)
 			"Chat", "Mail":
 				continue  # their own round buttons in the bottom-left corner (_lobby_chat)
 		if UiCfg.hidden("lobby", label):
@@ -8033,6 +8032,16 @@ func v_quests() -> void:
 	if String(be.get("col", "")) != "":
 		bl.add_theme_color_override("font_color", Color(String(be["col"])))
 	_pg_add(PD, "bonus", _pg_place(bonus, be))
+	# the three daily Arena tasks have their own window (Yahya, Jan 2)
+	var at_ready := ArenaTasks.ready() > 0
+	var atb := btn("Arena Tasks %d/%d" % [ArenaTasks.done(), ArenaTasks.TASKS.size()], _daily_tasks_open, "gold" if at_ready else "alt")
+	atb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	atb.custom_minimum_size = Vector2(190, 44)
+	atb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if land():
+		col_l.add_child(atb)      # under the login reward, where the one-screen page has room
+	else:
+		add(atb)
 	# opt-in ad gold
 	if Ads.offered():
 		_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
@@ -11110,7 +11119,7 @@ func _events_off() -> void:
 		win.visible = true
 	events_pg = null
 
-## The daily tasks window over the Events page (Yahya, Jan 2: inside the Events button).
+## The daily Arena tasks window, opened from the Daily page (Yahya, Jan 2).
 func _daily_tasks_open() -> void:
 	UiCfg.click()
 	var bx = load("res://scripts/daily_tasks_box.gd").new()
@@ -11120,17 +11129,20 @@ func _daily_tasks_open() -> void:
 			Sfx.play("coin")
 			toast("Daily task done! +%d gold." % tg, 3.0)
 			bx.refresh()
-			if is_instance_valid(events_pg):
-				events_pg.refresh(_events_state())
-			elif view == "hub" and panel == "":
-				render_all())
-	overlay.add_child(bx)
+			if panel == "quests":
+				v_quests())
+	# on its own layer: the Daily page's crown and glows draw above the overlay
+	var ly := CanvasLayer.new()
+	ly.layer = 95
+	ly.name = "DailyTasksLayer"
+	root.add_child(ly)
+	ly.add_child(bx)
+	bx.tree_exited.connect(ly.queue_free)
 
 func _events_pick(id: String) -> void:
 	match id:
 		"back": _events_back()
 		"wheel": v_wheel()
-		"tasks": _daily_tasks_open()
 		"range":
 			# no shooter commander: the button still shows, but it opens the "Archers only" pop-up
 			if Archery.shooters().is_empty():
@@ -11149,8 +11161,7 @@ func _events_pick(id: String) -> void:
 
 func _events_state() -> Dictionary:
 	var ev: Dictionary = Online.event
-	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open(),
-		"tasks_done": ArenaTasks.done(), "tasks_of": ArenaTasks.TASKS.size(), "tasks_ready": ArenaTasks.ready() > 0}
+	var out := {"status": "loading", "kind": "boss", "title": "Weekend Event", "timer": "", "wheel_open": Wheel.is_open(), "range_open": Archery.is_open()}
 	if ev.is_empty() or (Online.status != "online" and not events_demo):
 		if Online.status == "online":
 			Online.event_ask()
@@ -14711,20 +14722,20 @@ func _ui_try(args: PackedStringArray) -> void:
 			await get_tree().create_timer(1.5).timeout
 	if "shot" in args:
 		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
-		if "tasks" in args and pg == "v_events":
-			# dev: the daily tasks window over the Events page, then one prize claimed
+		if "tasks" in args and pg == "v_quests":
+			# dev: the Daily page with the Arena tasks button, its window, then one prize claimed
 			ArenaTasks.note({"p": {"blocked": 3}, "broke": 1}, true)
-			events_pg.refresh(_events_state())
-			await get_tree().create_timer(0.3).timeout
-			await _shot("events_tasks_btn", true)
-			_events_pick("tasks")
+			v_quests()
 			await get_tree().create_timer(0.4).timeout
-			await _shot("events_tasks_0", true)
-			for c in overlay.get_children():
-				if c.has_signal("claim"):
-					c.claim.emit(2)
+			await _shot("daily_tasks_btn", true)
+			_daily_tasks_open()
 			await get_tree().create_timer(0.4).timeout
-			await _shot("events_tasks_1", true)
+			await _shot("daily_tasks_0", true)
+			var dl := root.get_node_or_null("DailyTasksLayer")
+			if dl != null:
+				dl.get_child(0).claim.emit(2)
+			await get_tree().create_timer(0.4).timeout
+			await _shot("daily_tasks_1", true)
 			print("ARENA TASKS ", Data.S["arena_tasks"], " gold ", Data.S["gold"])
 		get_tree().quit()
 

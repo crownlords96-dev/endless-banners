@@ -1,5 +1,5 @@
 extends Control
-## The daily tasks window (Yahya, Jan 2): opened from the Events page. Yahya's Gemini
+## The daily tasks window (Yahya, Jan 2): opened from the Daily page. Yahya's Gemini
 ## design is one picture with empty plates (tools/cut_tasks_window.py); the game writes
 ## the words and numbers on it, fills the three bars and lights the button of a task
 ## whose prize waits. The X or a tap outside the board closes it.

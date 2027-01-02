@@ -39,7 +39,6 @@ const LOBBY_MENU := [
 	["res://assets/icons/arena.png", "Arena", "v_arena"],
 	["res://assets/art/arena/icon_event.png", "Weekend", "v_weekend"],
 	["res://assets/icons/event.png", "Event", "v_quests"],
-	["res://assets/icons/daily.png", "Tasks", "_daily_tasks_open"],
 	["res://assets/icons/store.png", "Store", "_open_treasury"],
 	["res://assets/icons/style.png", "Style", "v_wardrobe"],
 	["res://assets/icons/chat_side.png", "Chat", "v_chat"],
