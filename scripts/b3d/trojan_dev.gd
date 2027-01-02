@@ -1202,11 +1202,11 @@ func _hurt() -> void:
 	g.face_to(f.holder.position, 1.0, 99.0)
 	g.guard = true
 	var hp := g.hp
-	for i in 6:
+	for i in 4:                # a fifth heavy one breaks it (see _moves)
 		g.guard = true
 		g.take(12.0, f)
 	check("a guard takes the cracks, not the body", z.wear > 0.6 and z.blood == 0.0 and t.hurt.said["crack"] >= 2)
-	check("the damage is what it was", absf(hp - g.hp - 72.0 * f.power * f.fury * Fighter3D.GUARD_KEEP) < 0.6)
+	check("the damage is what it was", absf(hp - g.hp - 48.0 * f.power * f.fury * Fighter3D.GUARD_KEEP) < 0.6)
 	g.guard = false
 	g.take(12.0, f)
 	check("the blade is bloodied", w.blood > 0.1)
@@ -1367,6 +1367,7 @@ func _moves() -> void:
 	check("his return waits meanwhile", absf(float(o["dead_t"]) - left) < 0.1)
 	check("he drinks lying: the flask is at his mouth", me["flask"].visible and me["flask"].global_position.distance_to(p.spots["mouth"]) < 0.3 * p.tall / 0.95)
 	print("      flask to mouth %.2f, hands short by %.2f %.2f" % [me["flask"].global_position.distance_to(p.spots["mouth"]), me["pose"].short("al"), me["pose"].short("ar")])
+	check("his things lie beside him", me["kit"].size() == 2 and me["kit"].all(func(n): return n.global_position.distance_to(f.holder.global_position) < 2.6 and n.global_position.y < 0.4))
 	check("his sword is out of his hand", not f.holder.get_meta("attach_weapon").visible)
 	await wait(1.8)
 	print("      presses: hands short by %.2f %.2f" % [me["pose"].short("al"), me["pose"].short("ar")])
@@ -1539,6 +1540,11 @@ func _shots_moves() -> void:
 	put(t._of(p[1]), Vector2(20, 20))
 	await hush(1.5)
 	await snap("m_hud")
+	t._press("rescue")
+	await hush(2.1)
+	await snap("m_hud_drink")
+	await hush(1.9)
+	await snap("m_hud_press")
 
 ## The film of the four movements.
 func _demo_moves() -> void:
@@ -1554,7 +1560,8 @@ func _demo_moves() -> void:
 	var m: Fighter3D = mate["f"]
 	# 1: the shield holds, cracks, breaks
 	t.film = [Vector3(-12.9, 1.9, -18.0), Vector3(-11.1, 1.15, -22)]
-	t.hurt.wounds[f].wear = 0.5
+	t.hud.visible = false
+	t.hurt.wounds[f].wear = 0.8
 	await wait(0.6)
 	for i in 4:
 		f.hp = f.max_hp
@@ -1575,7 +1582,7 @@ func _demo_moves() -> void:
 			break
 	await wait(0.5)
 	# 2: without it he rolls away from the blows
-	t.film = [Vector3(-11.6, 2.0, -16.6), Vector3(-11.6, 0.9, -22)]
+	t.film = [Vector3(-13.4, 1.9, -16.4), Vector3(-12.9, 0.9, -22)]
 	for way: Vector2 in [Vector2(-1, 0.25), Vector2(1, 0.3)]:
 		me["roll_cd"] = 0.0
 		g.face_to(f.holder.position, 1.0, 99.0)

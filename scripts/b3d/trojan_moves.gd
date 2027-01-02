@@ -76,7 +76,7 @@ static func copy(pivot: Node3D) -> Array:
 	var box := AABB()
 	var first := true
 	for mi: MeshInstance3D in pivot.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null:
+		if mi.mesh == null or mi.mesh is ImmediateMesh:      # the blade's trail is no part of it
 			continue
 		var c := MeshInstance3D.new()
 		c.mesh = mi.mesh
@@ -609,7 +609,7 @@ func _shards(pivot: Node3D, ahead: Vector3, from: Vector3) -> void:
 		cuts.append(fmod(TAU * i / n + randf_range(-0.3, 0.3) + TAU, TAU))
 	cuts.sort()
 	for mi: MeshInstance3D in pivot.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null:
+		if mi.mesh == null or mi.mesh is ImmediateMesh:      # the blade's trail is no part of it
 			continue
 		var box := mi.mesh.get_aabb()
 		var ax := [0, 1, 2]

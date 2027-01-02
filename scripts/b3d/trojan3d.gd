@@ -1157,6 +1157,12 @@ func _camera(dt: float) -> void:
 	elif not alive(me):
 		back = 7.0
 		up = 1.6
+	elif not (me["aid"] as Dictionary).is_empty():      # nearer, and past his shoulder: the man he saves is in sight
+		back = 3.9
+		up = 1.9
+		side = 0.7
+		if float(me["aid_t"]) < 1.1:      # the view turns to their side by itself, then it is his again
+			yaw = lerp_angle(yaw, f.holder.rotation.y + (1.15 if wrapf(yaw - f.holder.rotation.y, -PI, PI) >= 0.0 else -1.15), minf(1.0, dt * 4.5))
 	elif auto:
 		yaw = lerp_angle(yaw, f.holder.rotation.y, minf(1.0, dt * 2.0))
 	cam_to = cam_to.lerp(at, minf(1.0, dt * 14.0)) if cam_to.distance_to(at) < 12.0 else at
