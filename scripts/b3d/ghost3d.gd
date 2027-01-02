@@ -190,6 +190,7 @@ static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMateria
 		w.mat = m
 		w.find(sk)
 		sk.add_child(w)
+		holder.set_meta("wraith", w)
 	holder.set_meta("trail_color", GREY)
 	holder.set_meta("fx_pal", [GREY, GREY.darkened(0.4), GREY.lightened(0.25)])
 	holder.set_meta("ghost_mats", [m])
@@ -241,6 +242,12 @@ class Wraith extends SkeletonModifier3D:
 	var atk := 9.0                 # seconds since his blow began
 	var was := ""
 	var arm_w := 1.0
+	var blow := 0                  # this blow's own shape: 0 the head turns round, 1 he drops from the air, 2 his whole body spins
+	var blink_in := 4.0
+	var blink := 0.0               # seconds left of a blink step
+	var blink_to := Vector3.ZERO
+	var blinked := false
+	var bal := 1.0
 
 	func find(sk: Skeleton3D) -> void:
 		for i in sk.get_bone_count():
@@ -285,6 +292,36 @@ class Wraith extends SkeletonModifier3D:
 			return
 		if state == "attack" and was != "attack":
 			atk = 0.0
+			blow = [0, 1, 1, 2, 2][randi() % 5]
+		# ---- the blink step: far from his foe he goes out, and is there beside him
+		if who != null and who.foe != null and is_instance_valid(who.foe.holder):
+			var gap: Vector3 = who.foe.holder.position - holder.position
+			gap.y = 0.0
+			if blink > 0.0:
+				blink -= dt
+				if mat != null:
+					mat.set_shader_parameter("fade", clampf(1.0 - absf(blink - 0.16) / 0.16, 0.0, 1.0) * 0.92)
+				if blink <= 0.16 and not blinked:
+					blinked = true
+					Ghost3D.shed(self, holder.get_parent(), holder.position, 6, 0.9)
+					holder.position = blink_to
+					last_at = holder.global_position
+					Ghost3D.shed(self, holder.get_parent(), blink_to, 6, 0.9)
+				if blink <= 0.0 and mat != null:
+					mat.set_shader_parameter("fade", 0.0)
+			elif state == "free" and gap.length() > 5.5:
+				blink_in -= dt
+				if blink_in <= 0.0:
+					blink_in = randf_range(3.5, 7.0)
+					blink = 0.32
+					blinked = false
+					var off := (-gap.normalized()).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(2.6, 3.2)
+					blink_to = who.foe.holder.position + off
+					blink_to.y = holder.position.y
+					if Vector2(blink_to.x, blink_to.z).length() > 13.0:
+						var fl := Vector2(blink_to.x, blink_to.z).normalized() * 13.0
+						blink_to.x = fl.x
+						blink_to.z = fl.y
 		was = state
 		atk += dt
 		# ---- the flicker and the shudder
@@ -304,10 +341,23 @@ class Wraith extends SkeletonModifier3D:
 			shake = Vector3(randf_range(-0.035, 0.035), randf_range(-0.02, 0.02), randf_range(-0.035, 0.035))
 		# ---- the body hangs in the air and leans into its way
 		if b.has("Hips"):
-			var lift := 0.11 + 0.055 * sin(tt * 1.7) + 0.02 * sin(tt * 3.1) + (0.1 * sin(minf(atk / 0.5, 1.0) * PI) if state == "attack" else 0.0)
+			var lift := 0.11 + 0.055 * sin(tt * 1.7) + 0.02 * sin(tt * 3.1)
+			if state == "attack":
+				# his own blows: he climbs the air and comes down with the blade, or only lifts a little
+				lift += (0.75 if blow == 1 else 0.1) * sin(pow(minf(atk / 0.55, 1.0), 0.7) * PI)
 			var p := sk.get_bone_pose_position(b["Hips"])
 			sk.set_bone_pose_position(b["Hips"], p + m * (Vector3(side, lift, 0.0) + shake))
-			_turn(sk, "Hips", Vector3.RIGHT, clampf(vel.z * 0.08, -0.35, 0.42), m)
+			# balanced: whatever the clip does, his back stands nearly upright, with only a small lean into his way
+			var want := clampf(vel.z * 0.025, -0.08, 0.1)
+			var hold := 0.0 if state == "attack" else 1.0
+			bal = move_toward(bal, hold, dt * 4.0)
+			if b.has("Head") and bal > 0.01:
+				var up: Vector3 = m.inverse() * (sk.get_bone_global_pose(b["Head"]).origin - sk.get_bone_global_pose(b["Hips"]).origin)
+				want = (want - atan2(up.z, up.y)) * bal
+			_turn(sk, "Hips", Vector3.RIGHT, want, m)
+			if state == "attack" and blow == 2:
+				# the whole of him turns once round with the blade out
+				_turn(sk, "Hips", Vector3.UP, TAU * smoothstep(0.05, 0.5, atk), m)
 			_turn(sk, "Hips", Vector3.BACK, clampf(-vel.x * 0.1, -0.4, 0.4) + 0.05 * sin(tt * 0.9), m)
 		# ---- the legs do not step: they hang and trail
 		var trail := 0.22 + 0.55 * clampf(speed / 3.0, 0.0, 1.0) * signf(vel.z + 0.001) + 0.0
@@ -322,7 +372,7 @@ class Wraith extends SkeletonModifier3D:
 			_turn(sk, n + "Leg", Vector3.RIGHT, 0.22 + absf(trail) * 0.35 + sway * 0.8, m)
 			_turn(sk, n + "Foot", Vector3.RIGHT, 0.7, m)
 		# ---- hunched, swaying like a thing on a string
-		_turn(sk, "Spine1", Vector3.RIGHT, 0.2 + 0.05 * sin(tt * 1.3), m)
+		_turn(sk, "Spine1", Vector3.RIGHT, 0.05 + 0.04 * sin(tt * 1.3), m)
 		_turn(sk, "Spine1", Vector3.BACK, 0.07 * sin(tt * 1.1 + 0.8), m)
 		# ---- the head: lolling, snapping, and once right round in a blow
 		twitch_in -= dt
@@ -331,9 +381,9 @@ class Wraith extends SkeletonModifier3D:
 			twitch = Vector3(randf_range(-0.3, 0.3), randf_range(-0.7, 0.7), randf_range(-0.55, 0.55))
 		twitch = twitch.lerp(Vector3.ZERO, clampf(dt * 2.2, 0.0, 1.0))
 		_turn(sk, "Head", Vector3.BACK, 0.28 * sin(tt * 0.7) + twitch.z, m)
-		_turn(sk, "Head", Vector3.RIGHT, 0.12 + twitch.x, m)
+		_turn(sk, "Head", Vector3.RIGHT, 0.03 + twitch.x, m)
 		var spin := 0.0
-		if state == "attack" and atk < 0.38:
+		if state == "attack" and blow == 0 and atk < 0.38:
 			spin = TAU * smoothstep(0.0, 0.38, atk)
 		_turn(sk, "Head", Vector3.UP, twitch.y + spin, m)
 		# ---- the shield arm hangs dead and swings after him (not in his guard or his blows' own clips)
@@ -685,6 +735,14 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 	holder.position = Vector3(at.x, -DEPTH * holder.scale.y, at.z)
 	var tw := host.create_tween()
 	tw.tween_property(holder, "position:y", 0.0, RISE_T).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if holder.has_meta("wraith"):
+		# the grey soldier stands up out of a heap of ash, which he takes into himself
+		var heap := pile(world, at, 1.25 * holder.scale.y)
+		var th := host.create_tween()
+		th.tween_property(heap, "scale", Vector3(0.2, 0.02, 0.2), RISE_T * 1.1).set_delay(RISE_T * 0.35).set_ease(Tween.EASE_IN)
+		th.tween_callback(heap.queue_free)
+		shed(host, world, at, 8, 1.1)
+		return
 	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
 	if holder.has_meta("horse"):
 		# out of the mist and straight up on its hind legs
@@ -696,6 +754,22 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
 	var mats: Array = holder.get_meta("ghost_mats", [])
+	if holder.has_meta("wraith"):
+		# the grey soldier does not lie down: he comes apart into ash where he is
+		var at := holder.position
+		var tf := host.create_tween()
+		tf.tween_method(func(v: float):
+			for m: ShaderMaterial in mats:
+				m.set_shader_parameter("fade", v), 0.0, 1.0, 0.45)
+		tf.tween_callback(func(): holder.visible = false)
+		shed(host, world, at, 22 if not Bits3D.lite else 10, 1.5 * holder.scale.y, 1.9 * holder.scale.y)
+		var heap := pile(world, Vector3(at.x, 0.0, at.z), 1.0 * holder.scale.y)
+		heap.scale = Vector3(0.1, 0.02, 0.1)
+		var th := host.create_tween()
+		th.tween_property(heap, "scale", Vector3.ONE, 0.7).set_delay(0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		th.tween_property(heap, "scale", Vector3(1.3, 0.02, 1.3), 2.5).set_delay(2.5)
+		th.tween_callback(heap.queue_free)
+		return
 	var tw := host.create_tween().set_parallel(true)
 	tw.tween_method(func(v: float):
 		for m: ShaderMaterial in mats:
@@ -1058,6 +1132,65 @@ static func sound(name: String, db := 0.0) -> void:
 		Sfx.play_stream(_snd[name], db, randf_range(0.94, 1.06))
 
 ## A swell of black mist on the ground: solid dark lumps that well up, spread and thin out.
+## A low heap of ash on the ground: a real faceted mound, each one cut differently.
+static func pile(world: Node3D, at: Vector3, wide: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 7 + randi() % 3
+	var top := Vector3(randf_range(-0.1, 0.1), randf_range(0.2, 0.32), randf_range(-0.1, 0.1)) * wide
+	var rim: Array = []
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf_range(-0.25, 0.25)
+		rim.append(Vector3(cos(a), 0.0, sin(a)) * wide * randf_range(0.42, 0.68))
+	for i in n:
+		var c := Color(0.62, 0.61, 0.6).darkened(randf() * 0.28)
+		for v: Vector3 in [top, rim[(i + 1) % n], rim[i]]:
+			st.set_color(c)
+			st.add_vertex(v)
+	st.generate_normals()
+	var mm := StandardMaterial3D.new()
+	mm.vertex_color_use_as_albedo = true
+	mm.roughness = 1.0
+	var p := MeshInstance3D.new()
+	p.mesh = st.commit()
+	p.material_override = mm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(p)
+	p.position = Vector3(at.x, 0.01, at.z)
+	p.rotation.y = randf() * TAU
+	return p
+
+## Grey flakes of him: small solid shards thrown out, each its own size, spin and fall, settling on the ground.
+static func shed(host: Node, world: Node3D, at: Vector3, n: int, reach: float, tall := 1.0) -> void:
+	if world == null:
+		return
+	for i in n:
+		var pr := PrismMesh.new()
+		pr.size = Vector3(randf_range(0.05, 0.16), randf_range(0.05, 0.2), randf_range(0.02, 0.07))
+		pr.left_to_right = randf()
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = GREY.darkened(randf_range(0.05, 0.5))
+		mm.roughness = 1.0
+		var p := MeshInstance3D.new()
+		p.mesh = pr
+		p.material_override = mm
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(p)
+		var a := randf() * TAU
+		p.position = Vector3(at.x, 0.0, at.z) + Vector3(cos(a) * 0.2, randf_range(0.15, tall), sin(a) * 0.2)
+		p.rotation = Vector3(randf(), randf(), randf()) * TAU
+		var far := randf_range(0.25, 1.0) * reach
+		var end := Vector3(at.x + cos(a) * far, 0.03, at.z + sin(a) * far)
+		var d := randf_range(0.0, 0.18)
+		var air := randf_range(0.45, 0.95)
+		var tw := host.create_tween().set_parallel(true)
+		tw.tween_property(p, "position:x", end.x, air).set_delay(d).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position:z", end.z, air).set_delay(d).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position:y", 0.03, air).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(p, "rotation", p.rotation + Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6)), air).set_delay(d)
+		tw.chain().tween_property(p, "scale", Vector3.ONE * 0.01, 0.8).set_delay(randf_range(1.2, 2.6))
+		tw.chain().tween_callback(p.queue_free)
+
 static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
 	var n := 5 if Bits3D.lite else 11
 	var rng := RandomNumberGenerator.new()
