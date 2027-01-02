@@ -264,10 +264,10 @@ const BUILTIN := {
 			"shield": {"file": "res://assets/3d/chars/tariq_shield.glb", "raw": true, "size": 0.95, "pos": [-0.1163, 0.1544, 0.0335], "rot": [0.0, -73.9, -90.1]}}},
 	"imhotep": {"id": "imhotep", "name": "Imhotep", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/imhotep.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump", "strike3": "strike3", "strike4": "strike4", "strike5": "strike5"},
 		"weapon": "spear",     # his thrusts: tools/b3d_spear.py
-		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.51}, "skill1": {"hits": [0.12, 0.37, 0.7], "speed": 1.15},
-			"strike2": {"hit": 0.39}},
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.56}, "skill1": {"hits": [0.12, 0.38, 0.72], "speed": 1.15},
+			"strike2": {"hit": 0.42}, "strike3": {"hit": 0.38}, "strike4": {"hit": 0.38}, "strike5": {"hit": 0.43}},
 		"swing_more": 0.3, "front_more": 0.1,
 		"fx_colors": {"main": [1.0, 0.74, 0.26], "dark": [0.03, 0.08, 0.3], "third": [0.22, 0.42, 0.95]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/imhotep_staff.glb", "raw": true, "size": 1.85, "pos": [-0.1192, 0.2594, 0.141], "rot": [-15.9, -126.0, -66.0]},
