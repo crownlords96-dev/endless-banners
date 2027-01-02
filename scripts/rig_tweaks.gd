@@ -16146,6 +16146,16 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
 	"foe_eulji_mundeok": {
 		"_game": {
 			"civ": "korea",
@@ -16234,6 +16244,16 @@ const T := {
 			"role": "hero",
 			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
 			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
 		}
 	},
 	"foe_gorgo": {

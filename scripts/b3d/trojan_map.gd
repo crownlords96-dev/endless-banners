@@ -1,0 +1,589 @@
+class_name TrojanMap
+## The field of the Trojan Horse mode, after Yahya's Gemini picture (Jan 1 2027): the plain of
+## Troy at sunset, a blue castle in the west (-x), a red one in the east (+x), the horse on a
+## stone plaza between them and three roads to each gate. North (-z) is the sea.
+## Everything still comes from tools/trojan_blender.py in squares, so the camera skips what it does
+## not see: 22 fighters need the rest. This file knows the rules of the ground and dresses the pieces.
+
+const DIR := "res://assets/3d/map/trojan/"
+const HALF := Vector2(104.0, 56.0)          # where feet may go
+const GATE_X := 88.0                        # the castle's front wall
+const CASTLE_W := 17.0                      # half its width
+const GATE_W := 4.6                         # half the gate's opening
+const BACK_X := 110.0
+const TOWERS := [Vector2(-43, -15), Vector2(-43, 15), Vector2(43, -15), Vector2(43, 15)]
+const TOP := 5.0
+const TOP_R := 2.9                          # half the platform
+const RAMP_W := 1.3
+const RAMP_L := 8.5
+const RUNES := [Vector2(-19, -21), Vector2(19, -21), Vector2(-13, 26), Vector2(13, 26)]
+const RACKS := [Vector2(-82, -11), Vector2(-82, 11), Vector2(82, -11), Vector2(82, 11), Vector2(9.5, 17.5), Vector2(-9.5, -17.5)]
+const BLUE := Color("#2f6fd6")
+const RED := Color("#c8382c")
+const WADE := -0.5                           # the river's bed
+
+## Round things nobody walks through: [Vector2, radius].
+static var blocks: Array = []
+## Edges of the road: key "a>b" -> PackedVector2Array from node a to node b.
+static var roads := {}
+
+static func side_x(team: int) -> float:
+	return -1.0 if team == 0 else 1.0
+
+# ---------------------------------------------------------------- roads
+
+## Nodes: C the plaza, N and S the outer bends, J0/J1 where the roads meet again, H0/H1 home.
+static func make_roads() -> void:
+	roads.clear()
+	_road("C", "N", _half("C>N", 1.0))
+	_road("C", "S", _half("C>S", 1.0))
+	for t in 2:
+		var m := side_x(t)
+		for n in ["C", "N", "S"]:
+			_road(n, "J%d" % t, _half(n + ">J", m))
+		_road("J%d" % t, "H%d" % t, PackedVector2Array([Vector2(m * 74, 0), Vector2(m * 99, 0)]))
+
+## The winding roads are drawn once, in tools/trojan_blender.py; the west is the mirror of the east.
+static func _half(k: String, m: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var l: Array = TrojanLayout.ROADS[k]
+	var n := l.size()
+	for i in n - 1:
+		for j in 3:                      # rounder than the corners it was written with
+			var p: Vector2 = (l[i] as Vector2).cubic_interpolate(l[i + 1], l[maxi(i - 1, 0)], l[mini(i + 2, n - 1)], j / 3.0)
+			out.append(Vector2(p.x * m, p.y))
+	out.append(Vector2(l[n - 1].x * m, l[n - 1].y))
+	return out
+
+static func _road(a: String, b: String, line: PackedVector2Array) -> void:
+	roads[a + ">" + b] = line
+	var back := line.duplicate()
+	back.reverse()
+	roads[b + ">" + a] = back
+
+## Where a driver of this team may go from a node: toward his castle, or away from it.
+static func ways(node: String, team: int, back: bool) -> Array:
+	var t := 1 - team if back else team
+	if node == "C":
+		return ["J%d" % t] if back else ["J%d" % t, "N", "S"]
+	if node in ["N", "S"]:
+		return ["J%d" % t]
+	if node == "H%d" % (1 - t):
+		return ["J%d" % (1 - t)]
+	if back:
+		return []                    # never into the enemy's castle
+	return ["H%d" % t] if node == "J%d" % t else (["C", "N", "S"] if node == "J%d" % (1 - t) else [])
+
+static func length(line: PackedVector2Array) -> float:
+	var s := 0.0
+	for i in line.size() - 1:
+		s += line[i].distance_to(line[i + 1])
+	return s
+
+static func at(line: PackedVector2Array, d: float) -> Vector2:
+	for i in line.size() - 1:
+		var l := line[i].distance_to(line[i + 1])
+		if d <= l:
+			return line[i].lerp(line[i + 1], d / maxf(l, 0.001))
+		d -= l
+	return line[line.size() - 1]
+
+## How far the horse still has to go to a team's castle, by the shortest road.
+static func to_home(key: String, d: float, team: int) -> float:
+	var a := key.get_slice(">", 0)
+	var b := key.get_slice(">", 1)
+	return minf(d + _node_home(a, team), length(roads[key]) - d + _node_home(b, team))
+
+static func _node_home(n: String, team: int) -> float:
+	var gate := length(roads["J0>H0"])
+	var middle := length(roads["C>J0"])
+	if n == "H%d" % team:
+		return 0.0
+	if n == "J%d" % team:
+		return gate
+	if n == "C":
+		return middle + gate
+	if n in ["N", "S"]:
+		return minf(length(roads["C>" + n]) + middle, length(roads[n + ">J0"])) + gate
+	return middle * 2.0 + gate * (1.0 if n == "J%d" % (1 - team) else 2.0)
+
+# ---------------------------------------------------------------- feet
+
+## The ramp of a tower runs from its plaza side outward, away from the middle road.
+static func ramp_dir(i: int) -> Vector2:
+	return Vector2(-signf(TOWERS[i].x), 0)
+
+static func ramp_foot(i: int) -> Vector2:
+	return TOWERS[i] + ramp_dir(i) * (TOP_R + RAMP_L + 0.8)
+
+static func height(p: Vector2) -> float:
+	for i in TOWERS.size():
+		var q: Vector2 = p - TOWERS[i]
+		if absf(q.x) > 14.0 or absf(q.y) > 4.0:
+			continue
+		if absf(q.x) <= TOP_R and absf(q.y) <= TOP_R:
+			return TOP
+		var along := q.dot(ramp_dir(i)) - TOP_R
+		if absf(q.y) <= RAMP_W and along >= 0.0 and along <= RAMP_L:
+			return TOP * (1.0 - along / RAMP_L)
+	return 0.0
+
+static func in_castle(p: Vector2) -> int:
+	if absf(p.y) < CASTLE_W and absf(p.x) > GATE_X:
+		return 0 if p.x < 0 else 1
+	return -1
+
+static func in_river(p: Vector2) -> bool:
+	if p.y < 9.0 or absf(p.x) > 62.0 or p.length() < 13.2:
+		return false
+	var line := TrojanLayout.RIVER
+	p.x = absf(p.x)
+	for i in line.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p) < 2.1:
+			return not on_bridge(p)
+	return false
+
+static func on_bridge(p: Vector2) -> bool:
+	return Vector2(absf(p.x), p.y).distance_to(TrojanLayout.BRIDGE) < 5.2
+
+## A step from a to b for a fighter of this team: walls, towers, trees. His castle's gate opens
+## for him; the enemy's never does (Yahya, Jan 1 2027).
+static func step(a: Vector2, b: Vector2, y: float, team: int, r := 0.6) -> Vector2:
+	b.x = clampf(b.x, -HALF.x, HALF.x)
+	b.y = clampf(b.y, -HALF.y, HALF.y)
+	for c: Array in blocks:
+		var d: Vector2 = b - c[0]
+		var need: float = c[1] + r
+		if d.length_squared() < need * need:
+			b = c[0] + (d.normalized() if d.length() > 0.01 else Vector2.RIGHT) * need
+	# towers: only the ramp leads up
+	if height(b) - y > 0.75:
+		if height(Vector2(b.x, a.y)) - y <= 0.75:
+			b = Vector2(b.x, a.y)
+		elif height(Vector2(a.x, b.y)) - y <= 0.75:
+			b = Vector2(a.x, b.y)
+		else:
+			b = a
+	for t in 2:
+		var m := side_x(t)
+		var x := b.x * m
+		var was := a.x * m
+		if x < GATE_X - 1.2:
+			continue
+		var wide := CASTLE_W + 1.0 + r
+		if t != team:
+			# outside: push him back out of the walls
+			if absf(b.y) < wide:
+				if was <= GATE_X - 1.0:
+					x = GATE_X - 1.2
+				elif absf(a.y) >= wide - 0.1:
+					b.y = signf(a.y) * wide
+				else:
+					x = GATE_X - 1.2
+		else:
+			var inside := was > GATE_X and absf(a.y) < CASTLE_W
+			if inside:
+				b.y = clampf(b.y, -CASTLE_W + 1.2, CASTLE_W - 1.2)
+				if x < GATE_X + 1.2 and absf(b.y) > GATE_W - r:
+					if absf(a.y) <= GATE_W - r + 0.05:
+						b.y = clampf(b.y, -GATE_W + r, GATE_W - r)
+					else:
+						x = GATE_X + 1.2
+			elif absf(b.y) < wide and absf(b.y) > GATE_W - r:
+				if was <= GATE_X - 1.0:
+					x = GATE_X - 1.2
+				elif absf(a.y) <= GATE_W - r + 0.05:
+					b.y = clampf(b.y, -GATE_W + r, GATE_W - r)
+				else:
+					b.y = signf(a.y) * wide
+		b.x = x * m
+	return b
+
+# ---------------------------------------------------------------- building
+
+## Many small shapes, one mesh: a surface for every material.
+class Melt:
+	var tools := {}
+	var mats := {}
+	func put(mat: Material, mesh: Mesh, pos: Vector3, size := Vector3.ONE, rot := Vector3.ZERO) -> void:
+		var id := mat.get_instance_id()
+		if not tools.has(id):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[id] = st
+			mats[id] = mat
+		(tools[id] as SurfaceTool).append_from(mesh, 0, Transform3D(Basis.from_euler(rot) * Basis.from_scale(size), pos))
+	func done(into: Node3D, shadow := true) -> MeshInstance3D:
+		var out := ArrayMesh.new()
+		for id in tools:
+			(tools[id] as SurfaceTool).commit(out)
+			out.surface_set_material(out.get_surface_count() - 1, mats[id])
+		var mi := MeshInstance3D.new()
+		mi.mesh = out
+		if not shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		into.add_child(mi)
+		return mi
+
+static func build(world: Node3D) -> Dictionary:
+	blocks.clear()
+	make_roads()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 96
+	_sky(world)
+	_ground(world)
+	_rivers(world)
+	var gates := []
+	for t in 2:
+		var at := Node3D.new()           # a door looks to the field; the game slides it up
+		at.position.x = side_x(t) * GATE_X
+		at.rotation.y = PI if t == 0 else 0.0
+		world.add_child(at)
+		var door := piece("door_blue" if t == 0 else "door_red")
+		at.add_child(door)
+		gates.append(door)
+	var runes := []
+	for p: Vector2 in RUNES:
+		runes.append(_rune(world, p))
+	var racks := []
+	for p: Vector2 in RACKS:
+		racks.append(_rack(world, p))
+	_scatter(world, rng, 2600, false)
+	_scatter(world, rng, 800, true)
+	return {"gates": gates, "runes": runes, "racks": racks}
+
+static func _sky(world: Node3D) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#f0b070")
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#d8c2b0")
+	env.ambient_light_energy = 0.78
+	env.fog_enabled = true
+	env.fog_light_color = Color("#f0c89a")
+	env.fog_density = 0.0024
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.94
+	env.adjustment_contrast = 1.05
+	var we := WorldEnvironment.new()
+	we.environment = env
+	world.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-27, 152, 0)      # low over the sea
+	sun.light_color = Color("#ffe2b4")
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 46.0
+	world.add_child(sun)
+	var dome := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 330.0
+	ball.height = 660.0
+	ball.radial_segments = 32
+	ball.rings = 16
+	dome.mesh = ball
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;
+render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+uniform sampler2D puff : repeat_enable, filter_linear_mipmap;
+varying vec3 d;
+void vertex() { d = normalize(VERTEX); }
+void fragment() {
+	vec3 n = normalize(d);
+	vec3 c = mix(vec3(1.0, 0.88, 0.62), vec3(0.99, 0.79, 0.58), smoothstep(0.0, 0.14, n.y));
+	c = mix(c, vec3(0.88, 0.73, 0.66), smoothstep(0.10, 0.38, n.y));
+	c = mix(c, vec3(0.58, 0.65, 0.78), smoothstep(0.32, 0.85, n.y));
+	float s = distance(n, normalize(vec3(0.16, 0.085, -1.0)));
+	c += vec3(0.5, 0.36, 0.10) * exp(-s * 4.0) * 0.5;
+	c = mix(c, vec3(1.0, 0.98, 0.84), smoothstep(0.062, 0.054, s));
+	// heaps of cloud with a lit brow and a mauve belly
+	vec2 q = vec2(atan(n.x, n.z) * 0.9549, n.y * 1.9);
+	float a = texture(puff, q + vec2(TIME * 0.0006, 0.0)).r;
+	float up = texture(puff, q + vec2(TIME * 0.0006, 0.045)).r;
+	float k = smoothstep(0.55, 0.72, a) * smoothstep(0.02, 0.10, n.y) * smoothstep(0.62, 0.34, n.y);
+	c = mix(c, mix(vec3(0.90, 0.70, 0.62), vec3(1.0, 0.91, 0.76), smoothstep(-0.05, 0.09, a - up)), k * 0.7);
+	ALBEDO = pow(c, vec3(1.9));
+}"
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("puff", _noise(0.012, 5))
+	dome.material_override = sm
+	world.add_child(dome)
+
+static var _painted := {}
+
+## The surfaces of the Blender pieces, by the name they carry: colour is painted on their corners,
+## a brush grain goes over it. `still` pieces take the grain from their place in the world.
+static func paint(what: String, still: bool) -> StandardMaterial3D:
+	var k := what + str(still)
+	if _painted.has(k):
+		return _painted[k]
+	var m := StandardMaterial3D.new()
+	m.roughness = 1.0
+	m.vertex_color_use_as_albedo = true
+	match what:
+		"wood":
+			m.albedo_texture = load(DIR + "wood.jpg")
+			m.albedo_color = Color(1.12, 1.12, 1.12)
+		"plank", "paint", "far":
+			m.albedo_texture = load(DIR + ("plank.jpg" if what == "plank" else "stone.jpg"))
+			m.albedo_color = Color(1.1, 1.1, 1.1)
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = still
+			m.uv1_scale = Vector3.ONE * (0.42 if what == "plank" else (0.1 if what == "far" else 0.45))
+		"leaf":
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.albedo_color = Color(1.15, 1.15, 1.15)
+		"ground":
+			m.albedo_texture = load(DIR + "ground.jpg")
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m.albedo_color = Color(0.84, 0.82, 0.82)
+			m.texture_repeat = false
+			# close to the feet the picture alone would look soft: a fine grain over it
+			m.detail_enabled = true
+			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+			m.detail_albedo = load(DIR + "stone.jpg")
+			m.uv2_triplanar = true
+			m.uv2_world_triplanar = true
+			m.uv2_scale = Vector3.ONE * 0.55
+	_painted[k] = m
+	return m
+
+## One piece from tools/trojan_blender.py, dressed.
+static func piece(what: String, still := false) -> Node3D:
+	var n: Node3D = (load(DIR + what + (".scn" if what == "field" else ".glb")) as PackedScene).instantiate()
+	for c: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in c.mesh.get_surface_count():
+			c.set_surface_override_material(i, paint(c.mesh.surface_get_material(i).resource_name, still))
+		if String(c.name).begins_with("land") or String(c.name).begins_with("sea"):
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
+static func _ground(world: Node3D) -> void:
+	world.add_child(piece("field", true))
+	for b: Vector3 in TrojanLayout.BLOCKS:
+		blocks.append([Vector2(b.x, b.y), b.z])
+	var sea := MeshInstance3D.new()
+	var sp := PlaneMesh.new()
+	sp.size = Vector2(900, 280)
+	sea.mesh = sp
+	sea.position = Vector3(0, -0.3, -56 - 140)
+	sea.material_override = _sea()
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(sea)
+
+static func _sea() -> ShaderMaterial:
+	var s := Shader.new()
+	s.code = "shader_type spatial;
+render_mode unshaded, fog_disabled;
+uniform sampler2D n : repeat_enable, filter_linear_mipmap;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float a = texture(n, wp.xz * vec2(0.03, 0.07) + TIME * vec2(0.004, 0.012)).r;
+	float b = texture(n, wp.xz * vec2(0.07, 0.16) - TIME * vec2(0.006, -0.015)).r;
+	float k = a * 0.5 + b * 0.5;
+	float far = smoothstep(-70.0, -210.0, wp.z);
+	vec3 c = mix(vec3(0.36, 0.68, 0.68), vec3(0.98, 0.80, 0.56), far * 0.95);
+	float path = exp(-abs(wp.x - 30.0 + wp.z * 0.0) * 0.022);
+	c += vec3(1.0, 0.66, 0.32) * smoothstep(0.5, 0.66, k) * (0.12 + path * 0.6);
+	float foam = smoothstep(-66.0, -60.5, wp.z + (k - 0.5) * 7.0 + sin(TIME * 0.7 + wp.x * 0.07) * 0.9);
+	c = mix(c, vec3(1.0, 0.93, 0.82), foam * 0.85);
+	ALBEDO = pow(c, vec3(2.2));
+}"
+	var m := ShaderMaterial.new()
+	m.shader = s
+	m.set_shader_parameter("n", _noise(0.03, 3))
+	return m
+
+static func _noise(f: float, octaves: int) -> NoiseTexture2D:
+	var nz := FastNoiseLite.new()
+	nz.frequency = f
+	nz.fractal_octaves = octaves
+	var t := NoiseTexture2D.new()
+	t.seamless = true
+	t.width = 256
+	t.height = 256
+	t.generate_mipmaps = true
+	t.noise = nz
+	return t
+
+## The streams: clear over the stones, teal, with glints that run downhill.
+static func _stream() -> ShaderMaterial:
+	var s := Shader.new()
+	s.code = "shader_type spatial;
+render_mode unshaded, depth_draw_never;
+uniform sampler2D n : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	vec2 q = vec2(UV.x * 0.12, UV.y * 0.11);
+	float a = texture(n, q - vec2(0.0, TIME * 0.05)).r;
+	float b = texture(n, q * 1.9 + vec2(0.3, -TIME * 0.09)).r;
+	float e = abs(UV.x);
+	float glint = smoothstep(0.57, 0.66, a * 0.5 + b * 0.5);
+	float foam = smoothstep(0.50, 0.72, e + (a - 0.5) * 0.9) * smoothstep(0.95, 0.7, e);
+	vec3 c = mix(vec3(0.34, 0.63, 0.64), vec3(0.52, 0.76, 0.74), b);
+	c = mix(c, vec3(0.97, 0.97, 0.90), max(glint * 0.8, foam * 0.55));
+	ALBEDO = pow(c, vec3(2.2));
+	ALPHA = mix(0.72, 0.95, max(glint, foam));
+}"
+	var m := ShaderMaterial.new()
+	m.shader = s
+	m.set_shader_parameter("n", _noise(0.03, 3))
+	return m
+
+static func _rivers(world: Node3D) -> void:
+	for m in [-1.0, 1.0]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var pts := TrojanLayout.RIVER
+		for i in pts.size():
+			var d: Vector2 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized().orthogonal() * 3.0
+			for s in [-m, m]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(s, i))
+				st.add_vertex(Vector3((pts[i].x + d.x * s) * m, -0.2, pts[i].y + d.y * s))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _stream()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(mi)
+
+static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: bool) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if poppy:
+		# a stalk, four cupped petals, a dark heart
+		for f in 3:
+			var turn := Vector3(cos(f * 2.1), 0, sin(f * 2.1))
+			var o := Vector3(turn.x, 0, turn.z) * 0.13 * f
+			var top := o + Vector3(turn.z * 0.06, 0.4 + 0.07 * f, 0)
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0.2, 0.3, 0.08))
+			for v in [o - turn * 0.012, o + turn * 0.012, top]:
+				st.add_vertex(v)
+			for i in 4:
+				var a := TAU * i / 4.0 + f
+				var l := top + Vector3(cos(a - 0.75) * 0.085, 0.05, sin(a - 0.75) * 0.085)
+				var r := top + Vector3(cos(a + 0.75) * 0.085, 0.05, sin(a + 0.75) * 0.085)
+				st.set_color(Color(0.06, 0.01, 0.02))
+				st.add_vertex(top)
+				st.set_color(Color(0.85, 0.05, 0.03) if i % 2 else Color(0.62, 0.03, 0.03))
+				st.add_vertex(l)
+				st.add_vertex(r)
+	else:
+		for i in 7:
+			var a := TAU * i / 7.0
+			var o := Vector3(cos(a), 0, sin(a)) * 0.12
+			var s := Vector3(-sin(a), 0, cos(a)) * 0.035
+			st.set_normal(Vector3.UP)
+			st.add_vertex(o - s)
+			st.add_vertex(o + s)
+			st.add_vertex(o * 3.0 + Vector3(0, 0.55 + 0.12 * (i % 3), 0))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	var at: Array[Transform3D] = []
+	var tries := 0
+	while at.size() < n and tries < n * 12:
+		tries += 1
+		var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-50, 60))
+		if absf(p.x) > GATE_X - 3 and absf(p.y) < CASTLE_W + 4:
+			continue
+		if p.length() < 15 or near_road(p) < 5.0 or in_river(p) or on_bridge(p):
+			continue
+		if blocks.any(func(b: Array) -> bool: return p.distance_to(b[0]) < float(b[1]) + 0.3) or RUNES.any(func(c: Vector2) -> bool: return p.distance_to(c) < 3.6):
+			continue
+		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.55:
+			continue
+		at.append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.8, 1.5)), Vector3(p.x, 0, p.y)))
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = poppy
+	m.albedo_color = Color.WHITE if poppy else Color("#d9bd68")
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+
+static func near_road(p: Vector2) -> float:
+	var best := 999.0
+	for k in ["C>N", "C>S", "C>J0", "C>J1", "N>J0", "N>J1", "S>J0", "S>J1", "J0>H0", "J1>H1"]:
+		var line: PackedVector2Array = roads[k]
+		for i in range(0, line.size() - 1):
+			best = minf(best, Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p))
+	return best
+
+## A circle that gives the skill back: a ring of carved stone, a light that rises when it is ready.
+static func _rune(world: Node3D, p: Vector2) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, 0, p.y)
+	world.add_child(root)
+	var lit := Node3D.new()
+	root.add_child(lit)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.albedo_color = Color("#39f0c0")
+	var gl := Melt.new()
+	for r in [1.0, 2.35]:
+		var t := TorusMesh.new()
+		t.inner_radius = r - 0.07
+		t.outer_radius = r + 0.07
+		t.rings = 32
+		t.ring_segments = 4
+		gl.put(gm, t, Vector3(0, 0.16, 0))
+	for i in 8:
+		var a := TAU * i / 8.0
+		gl.put(gm, Oasis3D._mesh("box"), Vector3(cos(a) * 1.7, 0.16, sin(a) * 1.7), Vector3(0.7 if i % 2 == 0 else 0.3, 0.06, 0.12), Vector3(0, -a + (0.0 if i % 2 == 0 else 0.7), 0))
+	gl.done(lit, false)
+	var beam := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 2.35
+	cm.bottom_radius = 2.35
+	cm.height = 9.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	beam.mesh = cm
+	beam.position.y = 4.6
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bs := Shader.new()
+	bs.code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+void fragment() {
+	float k = 1.0 - UV.y * 2.0;
+	float s = 0.6 + 0.4 * sin(UV.x * 62.8 + TIME * 1.5);
+	ALBEDO = vec3(0.1, 0.9, 0.65) * s;
+	ALPHA = clamp(pow(clamp(UV.y * 2.0, 0.0, 1.0), 2.0) * 0.4, 0.0, 1.0);
+}"
+	var bm := ShaderMaterial.new()
+	bm.shader = bs
+	beam.material_override = bm
+	lit.add_child(beam)
+	lit.visible = false
+	return {"at": p, "node": root, "lit": lit}
+
+static func spear() -> Node3D:
+	return piece("spear")
+
+static func _rack(world: Node3D, p: Vector2) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(p.x, 0, p.y)
+	world.add_child(root)
+	blocks.append([p, 0.9])
+	var spears := []
+	for i in 4:
+		var s := spear()
+		s.position = Vector3(-0.95 + i * 0.63, 1.45, 0.16)
+		s.rotation.x = -PI * 0.5 + 0.12
+		root.add_child(s)
+		spears.append(s)
+	return {"at": p, "node": root, "spears": spears, "left": 4, "t": 0.0}

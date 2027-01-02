@@ -118,6 +118,11 @@ const ULTS := {
 	# in two ("oar"), and its two walls fall shut on him ("mult")
 	"musashi_dawn": {"icon": "res://assets/art/commanders/ult_musashi_dawn.png", "n": "Dawn at Ganryu", "sign": "dawn", "voice": "ult",
 		"cut": 0.6, "oar": 0.9, "mult": 3.9, "down": 1.7, "glow": Color(1.0, 0.7, 0.35), "t": 1.0, "hit": 1.1},
+	# "horse": Lu Bu's horse comes out of the sand under him and he rides through the opponent
+	# ("mult", "down"); the hoof prints burn ("sap")
+	"lu_bu": {"n": "Red Hare", "sign": "horse", "voice": "ult",
+		"model": "res://assets/3d/fx/lu_bu_ult_horse.glb", "mult": 4.6, "sap": 1.5, "down": 1.6,
+		"glow": Color(1.0, 0.45, 0.12), "t": 4.0, "hit": 1.7},
 	# "stone": the stone his brother wrote on with his blood rises, his two swords cut it crosswise
 	# ("cut" each) and it falls on the opponent ("mult", "down")
 	"zir_salim": {"n": "No Peace", "sign": "stone", "voice": "ult",
@@ -146,6 +151,21 @@ const ULTS := {
 	"cao_cao": {"n": "Tiger-Leopard Cavalry", "sign": "cavalry", "voice": "ult",
 		"model": "res://assets/3d/fx/cao_cao_ult_rider.glb",
 		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.95, 0.72, 0.42), "t": 1.0, "hit": 1.0},
+	# "great_hammer": his hammer grows over him and comes over in one swing, the ground splits ("mult", "down")
+	"zaid_ibn_tariq": {"n": "Mountain Breaker", "sign": "great_hammer", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.78, 0.34), "t": 1.0, "hit": 1.0},
+	# "muster": something huge comes together beside him and goes at the opponent ("make" in kit3d, "mult", "down")
+	"philip_ii": {"n": "Lion of Chaeronea", "sign": "muster", "make": "ram", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"arslan": {"n": "Arrow of Manzikert", "sign": "muster", "make": "bow", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	"osman": {"n": "Shield of the Founder", "sign": "muster", "make": "moons", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	# "phalanx": soldiers with lion shields march up, lower their spears and run him down together
+	"pelias": {"n": "Wall of Lions", "sign": "phalanx", "make": "wall", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.25},
+	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
+		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
 	# "straw": four straw archers ("shot" an arrow) that blow up under who comes near ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.3, "mult": 1.8, "down": 1.3, "t": 1.0, "hit": 0.9},
@@ -300,8 +320,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 5.4
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0}
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 8.5, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -416,7 +436,7 @@ func _ult_hit(f: Fighter3D, u: Dictionary) -> void:
 		Fx3D.play(world, "ground_crack", at + Vector3(0, 0.03, 0), victim.forward(), "", 0.0, 1.4)
 	shake = maxf(shake, 0.45)
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if not u.has("sign") and ResourceLoader.exists(String(u.get("model", ""))):
 		Bits3D.feathers(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.82, 0.3))
 	if team_on():
@@ -480,7 +500,7 @@ func _fort_hits(f: Fighter3D, at: Vector3) -> void:
 	if to.length() > Fort3D.REACH:
 		return
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if victim.aegis_stops(f):
 		_on_aegis(f, victim)
 		if is_instance_valid(aegis.get(victim)):
@@ -524,7 +544,7 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 	beast_blow = false
 	if down > 0.0 and victim.alive() and not victim.fort:
 		crowd_cheer = 1.0
-		Sfx.play("crowd")
+		_cheer("crowd")
 		victim.knock(down)
 
 ## The sea of Tariq's ultimate, where it covers this place now; else null.
@@ -564,7 +584,7 @@ func _aegis_hits(f: Fighter3D, at: Vector3, dir: Vector3, far: float) -> bool:
 	Sfx.play("block_mace")
 	shake = maxf(shake, 0.5)
 	crowd_cheer = 1.0
-	Sfx.play("crowd")
+	_cheer("crowd")
 	if victim.aegis_stops(f):
 		_on_aegis(f, victim)
 		if is_instance_valid(aegis.get(victim)):
@@ -806,7 +826,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 58.0
 	cam.near = 0.1
-	cam.far = 200.0 if arena_id == "" else 420.0   # the oasis has a sky dome and far dunes
+	cam.far = 420.0   # the castle and the oasis have a sky dome and far dunes
 	world.add_child(cam)
 	cam.make_current()
 	piv = hero.holder.position
@@ -814,10 +834,273 @@ func _ready() -> void:
 	hud = load("res://scripts/b3d/hud3d.gd").new()
 	hud.host = self
 	add_child(hud)
+	if _intro_ok():
+		_intro_begin()
+
+# ---------------- the walk in ----------------
+## A duel in the castle opens with both fighters coming in (Yahya, Jan 1 2027): the
+## player's gate swings open and his commander walks in, then the gate across the yard
+## opens and the opponent walks in; then the gates shut and the fight begins. Its
+## effects are CastleFx (approved by him as a draft, Jan 2). A touch
+## skips it. Not in online, team, boss, range and ghost fights (their starts are their own).
+var intro_on := true
+var intro_t := -1.0         # seconds into the walk in; below zero when there is none
+var intro_b := -1.0         # when the opponent's part began
+var intro_c := -1.0         # when the last shot began
+var intro_end := -1.0
+var gate_k := [0.0, 0.0]    # how far each gate stands open (0 the far one, 1 the player's)
+var gate_to := [0.0, 0.0]
+
+func _intro_ok() -> bool:
+	if not intro_on or not castle or net or boss or range_on or team_n > 1 or ghosts > 0:
+		return false
+	for a: String in ["--smoke", "--shots"]:
+		if a in OS.get_cmdline_args() or a in OS.get_cmdline_user_args():
+			return false
+	return true
+
+func _intro_begin() -> void:
+	intro_t = 0.0
+	intro_b = -1.0
+	intro_c = -1.0
+	intro_end = -1.0
+	ai_off = true
+	hud.visible = false
+	hero.holder.position = Castle3D.gate_at(1, 1.0)
+	hero.holder.rotation.y = PI
+	foe.holder.position = Castle3D.gate_at(0, 1.0)
+	foe.holder.rotation.y = 0.0
+	_intro_gate(1, hero)
+
+func _intro_col(f: Fighter3D) -> Color:
+	return f.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55))
+
+func _intro_name(f: Fighter3D) -> String:
+	return f.label if f.label != "" else f.id.replace("_", " ")
+
+## A gate opens for the one who comes in: its sound, crumbs and sparks, the banners in
+## a gust, birds off the gatehouse, the evening light through the doorway, his name.
+func _intro_gate(which: int, f: Fighter3D) -> void:
+	gate_to[which] = 1.0
+	Ghost3D.sound("castle_gate", -4.0)
+	var col := _intro_col(f)
+	var a := Castle3D.gate_angle(which)
+	CastleFx.gate(world, a, col)
+	CastleFx.birds(world, a)
+	Castle3D.gust(which, 1.0)
+	Castle3D.light(world, which, col)
+	var side := 1.0 if which == 1 else -1.0
+	CastleFx.name_up(world, _intro_name(f), Vector3(-4.1 * side, 1.0, 14.4 * side), atan2(0.5 * side, -side), col)
+	intro_step[f] = 0.0
+	intro_flared[f] = false
+
+## One of them comes in at a walk (Yahya: the run was too fast, and he must not slide):
+## the pace is what his walking clip really covers on the ground, so his feet hold.
+const INTRO_PACE := 2.3      # metres a second (the fight's walk is 3.4, a run 6.4)
+var intro_step := {}
+var intro_flared := {}
+func _intro_run(f: Fighter3D, to: Vector3, dt: float) -> bool:
+	var left := to - f.holder.position
+	left.y = 0.0
+	if left.length() < 0.12:
+		f.holder.position = to
+		f.walk(Vector3.ZERO, dt, 0.0)
+		return true
+	var way := left.normalized()
+	var pace := minf(INTRO_PACE, left.length() / maxf(dt, 0.001))
+	f.walk(way, dt, pace, true, false)
+	# a footfall every half stride: grains of sand fly
+	intro_step[f] = float(intro_step.get(f, 0.0)) + pace * dt
+	if float(intro_step[f]) > 0.75:
+		intro_step[f] = 0.0
+		CastleFx.step(world, f.holder.position, way)
+	# between the two fire bowls: they leap up in his colour
+	if not bool(intro_flared.get(f, true)) and Vector2(f.holder.position.x, f.holder.position.z).length() < 16.2:
+		intro_flared[f] = true
+		CastleFx.flare(world, Castle3D.fires(1 if f == hero else 0), _intro_col(f))
+	return false
+
+## The walk-in in three shots, so it stays short at a true walking pace: the commander
+## leaves his gate; the opponent leaves his; then, over the commander's shoulder, the
+## opponent walks his last steps and the fight opens.
+const INTRO_SHOT := 3.3
+const COUNT_BEAT := 0.7      # seconds each number of the count stands
+func _intro_tick(dt: float) -> void:
+	intro_t += dt
+	hero.guard = false      # nobody raises a shield on the way in
+	foe.guard = false
+	var hp := hero.holder.position
+	if intro_b < 0.0:
+		# shot 1: his gate opens, he comes towards the camera, which backs away before him
+		if intro_t < 0.75:
+			hero.walk(Vector3.ZERO, dt, 0.0)
+		else:
+			if intro_t - dt < 0.75:
+				crowd_cheer = 1.0
+				_cheer("crowd")
+				CastleFx.petals(world, Castle3D.gate_angle(1), _intro_col(hero))
+			_intro_run(hero, HERO_AT, dt)
+		foe.walk(Vector3.ZERO, dt, 0.0)
+		dev_cam = Vector3(2.5, 1.75, clampf(hp.z - 6.5, HERO_AT.z - 4.4, 11.5))
+		dev_look = hp + Vector3(0, 1.3, 0)
+		if intro_t >= 0.75 + INTRO_SHOT:
+			intro_b = intro_t
+			# the cut: unseen, he is already in his place
+			hero.holder.position = HERO_AT
+			hero.holder.rotation.y = PI
+			gate_to[1] = 0.0
+			Castle3D.gust(1, 0.0)
+			_intro_gate(0, foe)
+	elif intro_c < 0.0:
+		# shot 2: the same at the other gate
+		hero.walk(Vector3.ZERO, dt, 0.0)
+		if intro_t < intro_b + 0.75:
+			foe.walk(Vector3.ZERO, dt, 0.0)
+		else:
+			_intro_run(foe, FOE_AT, dt)
+		var fp := foe.holder.position
+		dev_cam = Vector3(-2.5, 1.75, clampf(fp.z + 6.5, -11.5, FOE_AT.z + 4.4))
+		dev_look = fp + Vector3(0, 1.3, 0)
+		if intro_t >= intro_b + 0.75 + INTRO_SHOT:
+			intro_c = intro_t
+			# the cut: he is a few steps short of his place, and the fight's own camera takes over
+			foe.holder.position = FOE_AT + Vector3(0, 0, -3.4)
+			gate_to[0] = 0.0
+			Castle3D.gust(0, 0.0)
+			dev_cam = Vector3.ZERO
+			dev_look = Vector3.INF
+			piv = hero.holder.position
+	else:
+		# shot 3: over the commander's shoulder
+		hero.walk(Vector3.ZERO, dt, 0.0)
+		if _intro_run(foe, FOE_AT, dt) and intro_end < 0.0:
+			intro_end = intro_t + 0.3
+			hud.visible = true
+		# both stand in their places: the count (Yahya: "after the scene a count 1 2 3 fight")
+		if intro_end >= 0.0 and intro_t >= intro_end:
+			var n := int((intro_t - intro_end) / COUNT_BEAT)
+			if n >= 3:
+				_intro_done()
+				say("FIGHT!", 1.2)
+				# the bell, the crowd on its feet, and every fire bowl leaps in his colour
+				Sfx.play("gong")
+				_cheer("crowd")
+				crowd_cheer = 1.0
+				CastleFx.flare(world, Castle3D.fires(-1), _intro_col(hero), 1.0)
+				return
+			if banner != str(n + 1):
+				say(str(n + 1), COUNT_BEAT + 0.3)
+				Ghost3D.sound("count_drum", -2.0)
+			hud.queue_redraw()
+	hero.tick(dt)
+	foe.tick(dt)
+
+## The walk in is over (or was skipped): both stand in their places and the fight opens.
+func _intro_done() -> void:
+	if intro_t < 0.0:
+		return
+	intro_t = -1.0
+	hero.holder.position = HERO_AT
+	hero.holder.rotation.y = PI
+	foe.holder.position = FOE_AT
+	foe.holder.rotation.y = 0.0
+	gate_to = [0.0, 0.0]
+	Castle3D.gust(0, 0.0)
+	Castle3D.gust(1, 0.0)
+	Castle3D.lights_off()
+	CastleFx.clear()
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
+	piv = hero.holder.position
+	ai_off = false
+	ai_cd = maxf(ai_cd, 1.2)
+	hud.visible = true
+	_open_sounds()
+
+## A warning before the opponent's heavy blow (Yahya, Jan 2): as he winds up, a small
+## solid mark in his own colour springs up over his head, so a block is a matter of
+## skill. Real 3D pieces (a tapering bar and a stud), never a picture card.
+var tell_n := -1
+func _tell_tick() -> void:
+	if foe == null or foe.atk_n == tell_n:
+		return
+	tell_n = foe.atk_n
+	if foe.atk_name != "heavy" or over != "" or intro_t >= 0.0:
+		return
+	var col: Color = foe.holder.get_meta("trail_color", Color(1.0, 0.45, 0.3))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col.lightened(0.25)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = col.darkened(0.55)
+	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mark := Node3D.new()
+	for d: Array in [[1.0, mat], [1.22, edge]]:
+		var bar := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.16, 0.42, 0.1) * float(d[0])
+		bar.mesh = pm
+		bar.rotation.z = PI            # the point down, like the stroke of "!"
+		bar.position = Vector3(0, 0.36, -0.03 if d[1] == edge else 0.0)
+		bar.material_override = d[1]
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(bar)
+		var dot := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.11, 0.11, 0.1) * float(d[0])
+		dot.mesh = bm
+		dot.rotation.z = PI / 4
+		dot.position = Vector3(0, 0.0, -0.03 if d[1] == edge else 0.0)
+		dot.material_override = d[1]
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(dot)
+	var tall := float(foe.holder.get_meta("def", {}).get("height", 2.2))
+	foe.holder.add_child(mark)
+	mark.top_level = true
+	mark.global_position = foe.holder.global_position + Vector3(0, tall * 0.96, 0)
+	mark.look_at(cam.global_position, Vector3.UP, true)
+	mark.rotation.z = randf_range(-0.18, 0.18)
+	mark.scale = Vector3.ONE * 0.1
+	var big := randf_range(1.25, 1.55)
+	var tw := mark.create_tween()
+	tw.tween_property(mark, "scale", Vector3.ONE * big, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.32)
+	tw.tween_property(mark, "scale", Vector3.ONE * 0.05, 0.1)
+	tw.tween_callback(mark.queue_free)
+
+## The castle answers the fight: its gate banners shake after a heavy blow, and the
+## crowd throws petals over the commander who has won (Yahya, Jan 2).
+var shake_banners := 0.0
+var win_petals := false
+func _castle_life(dt: float) -> void:
+	if intro_t < 0.0:
+		var was := shake_banners
+		shake_banners = maxf(0.0, shake_banners - dt)
+		if was > 0.0 or shake_banners > 0.0:
+			var k := clampf(shake_banners / 0.5, 0.0, 1.0)
+			Castle3D.gust(0, k)
+			Castle3D.gust(1, k)
+	if over == "win" and not win_petals and crowd_mat != null:
+		win_petals = true
+		CastleFx.petal_rain(world, hero.holder.position, hero.holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)))
+	elif over == "":
+		win_petals = false
+
+func _gates(dt: float) -> void:
+	for i in 2:
+		if gate_k[i] != gate_to[i]:
+			gate_k[i] = move_toward(gate_k[i], gate_to[i], dt / 0.9)
+			Castle3D.open(i, smoothstep(0.0, 1.0, gate_k[i]))
+
+func _input(e: InputEvent) -> void:
+	if intro_t > 0.5 and ((e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed)):
+		_intro_done()
 
 # ---------------- arena ----------------
-## Which place the fight stands in: "" = the Arena, "oasis" / "oasis_dark" = map chapter 1.
+## Which place the fight stands in: "" = the Arena (the castle courtyard), "oasis" /
+## "oasis_dark" = map chapter 1, "sand" = the old sand arena with its crowd (dev only).
 var arena_id := ""
+var castle := false         # the fight stands in the castle courtyard
 ## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
 ## opponent). One fights at a time; the next comes up out of the mist when he falls.
 var ghosts := 0
@@ -848,6 +1131,13 @@ var charge_side := 1.0
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
+		return
+	if arena_id == "":
+		castle = true
+		# one fight in three is by night (Yahya: "at random"); dev words force either
+		var words := OS.get_cmdline_user_args()
+		Castle3D.night = ("night" in words) or (randi() % 3 == 0 and not ("day" in words) and not ("--battle3d" in words))
+		Castle3D.build(self, world)
 		return
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -1280,13 +1570,18 @@ func _start_fight() -> void:
 	# the fight opens with the horn, then the commander's own entry line (his recordings)
 	voice_who = _voice_who()
 	_ambience()
+	if not _intro_ok():
+		_open_sounds()
+	if net:
+		_net_begin()
+
+## The horn, the blades drawn and the commander's entry line: when the fight opens.
+func _open_sounds() -> void:
 	_later(0.4, func(): Sfx.play("horn"))
 	for f: Fighter3D in [hero, foe]:   # both draw, a moment apart
 		if f.style != "bow" and not f.blunt() and not (boss and f == foe):
 			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
-	if net:
-		_net_begin()
 
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
 ## and the boss's size and name on the last one of a boss stage.
@@ -1583,10 +1878,15 @@ func _ghost_next() -> void:
 var amb: AudioStreamPlayer
 const AMB_DB := -17.0
 
+## The crowd's voice: only where a crowd watches.
+func _cheer(sound: String) -> void:
+	if not castle or crowd_mat != null:
+		Sfx.play(sound)
+
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/%s.ogg" % ("arena_amb" if arena_id == "" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
+	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -1675,6 +1975,32 @@ func _on_swing(who: Fighter3D, move: String) -> void:
 ## Things that go with the fight but not with one blow: dust under running
 ## feet, the sign that a skill is ready, the dust of a fall.
 ## The blow that ends it: the screen flashes and time drags for a moment.
+## The blow that wins, kept as a short run of small pictures of the 3D view (no HUD in
+## it): the Arena victory page plays them slowly as its background and rests on the
+## last. Only the winner's side keeps them; a loss keeps none.
+var reel: Array = []
+var reel_left := 0
+var reel_n := 0
+func _reel_begin() -> void:
+	reel.clear()
+	reel_left = 9 if Bits3D.lite else 16
+	reel_n = 0
+
+func _reel_tick() -> void:
+	if reel_left <= 0:
+		return
+	reel_n += 1
+	if reel_n % 2 == 1:
+		return            # every second frame is enough for a slow replay
+	var im := vp.get_texture().get_image()
+	if im == null or im.is_empty():
+		reel_left = 0
+		return
+	var w := 512 if Bits3D.lite else 640
+	im.resize(w, maxi(1, int(round(w * im.get_height() / float(im.get_width())))), Image.INTERPOLATE_BILINEAR)
+	reel.append(ImageTexture.create_from_image(im))
+	reel_left -= 1
+
 func _last_blow() -> void:
 	flash = 1.0
 	if net:
@@ -1698,6 +2024,8 @@ func _fx_tick(dt: float) -> void:
 		var np: Vector3 = f.holder.position + pd["v"] * dt
 		var flat := Vector2(np.x, np.z).limit_length(WALK_R)
 		f.holder.position = Vector3(flat.x, f.holder.position.y, flat.y)
+		if castle:
+			Castle3D.smash_near(world, f.holder.position, (pd["v"] as Vector3).normalized())
 		if randf() < dt * 30.0 and sea_at(f.holder.global_position) == null:
 			Bits3D.dirt(world, f.holder.global_position, 3, 0.45)
 		if float(pd["t"]) <= 0.0:
@@ -1706,7 +2034,8 @@ func _fx_tick(dt: float) -> void:
 	# on its feet once the duel is over)
 	if sky_ring != null:
 		sky_ring.rotation.y += dt * 0.006
-	crowd_cheer = maxf(1.0 if over != "" else 0.0, crowd_cheer - dt * 0.55)
+	# (in the castle they fall still when the player's commander has fallen)
+	crowd_cheer = maxf(1.0 if over != "" and not (castle and over == "lose") else 0.0, crowd_cheer - dt * (2.5 if castle and over == "lose" else 0.55))
 	if crowd_mat != null:
 		crowd_mat.set_shader_parameter("cheer", crowd_cheer)
 	if over == "":
@@ -1794,7 +2123,7 @@ func _fx_tick(dt: float) -> void:
 			"guard": f.guard, "near": near}
 	if over != "":
 		if not bits_over:
-			Sfx.play("crowd")
+			_cheer("crowd")
 		bits_over = true
 
 ## Where his chest is now (bones), or a point above his feet without a skeleton.
@@ -2127,13 +2456,21 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Bits3D.dirt(world, feet, 12, 1.1)
 			crowd_cheer = 1.0
 			# the crowd roars for the player's blow and gasps at one he takes
-			Sfx.play("crowd" if victim != hero else "crowd_gasp")
+			_cheer("crowd" if victim != hero else "crowd_gasp")
+			if castle:
+				# the fire bowls round the yard leap with the blow, in the striker's colour
+				CastleFx.flare(world, Castle3D.fires(-1), (hero if victim != hero else foe).holder.get_meta("trail_color", Color(1.0, 0.82, 0.55)), 0.7)
+				# the walls feel it: grit falls from the battlements and the gate banners shake
+				CastleFx.wall_grit(world, feet)
+				shake_banners = 0.9
 		# a heavy blow or a skill throws him back, his heels ploughing the sand
 		# (but the hook pulls him the other way)
 		if (big or not from.spec.is_empty()) and from.hook().is_empty() and from.style != "bow" and (not net or victim == hero):
 			push[victim] = {"v": -dir * 6.5, "t": 0.26}
 		if victim.hp <= 0.0:
 			_last_blow()
+			if victim == foe and team_n <= 1:
+				_reel_begin()      # the victory page plays this blow back, slowly (Yahya, Jan 2)
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
@@ -2951,7 +3288,7 @@ func _keep_apart() -> void:
 	var need := Fighter3D.gap(hero, foe)
 	if (hero.aegis_stops(foe) or foe.aegis_stops(hero)) and not (hero.fort or foe.fort):
 		need = maxf(need, Fighter3D.BODY_BLOW)   # nobody walks into the giant shield
-	if away.length() < need and hero.alive() and foe.alive() and charge_t < CHARGE_WARN:   # a charging horse rides through
+	if away.length() < need and not (hero.riding or foe.riding) and hero.alive() and foe.alive() and charge_t < CHARGE_WARN:   # a charging horse rides through
 		var n := away.normalized() if away.length() > 0.01 else Vector3.BACK
 		var push := need - away.length()
 		# the extra room for a blow opens quickly but not in one jump
@@ -2970,6 +3307,19 @@ func _keep_apart() -> void:
 
 # ---------------- every frame ----------------
 func _process(dt: float) -> void:
+	banner_age += dt
+	_tell_tick()
+	_reel_tick()
+	if banner in ["1", "2", "3", "FIGHT!"] and not net:
+		banner_t = maxf(0.0, banner_t - dt)     # the count's words leave by themselves
+	if castle:
+		_gates(dt)
+		_castle_life(dt)
+	if intro_t >= 0.0:
+		_intro_tick(dt)
+		_fx_tick(dt)
+		_place_cam(1.0 - exp(-dt * 12.0))
+		return
 	# finger moves arrive in uneven bursts: ease to them so the turn is even
 	var ek := 1.0 - exp(-dt * 22.0)
 	yaw = lerp(yaw, yaw_t, ek)
@@ -3445,6 +3795,13 @@ func demo_arena() -> void:
 		var ang := 0.5 * maxf(t - 2.0, 0.0)
 		dev_cam = Vector3(sin(ang) * 27.0, 12.5 - minf(maxf(t - 2.0, 0.0), 4.0) * 2.4, cos(ang) * 27.0)
 		dev_look = Vector3(0, 1.0, -3.0)
+		if castle:
+			# higher walls: first from above the near gate, then from inside, turning round
+			if t < 2.5:
+				dev_cam = Vector3(0, 27.0, 37.0)
+			else:
+				dev_cam = Vector3(sin(ang) * 14.5, 5.2, cos(ang) * 14.5)
+				dev_look = Vector3(-sin(ang) * 12.0, 3.4, -cos(ang) * 12.0)
 		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
 			Oasis3D.restore()
 		t += get_process_delta_time()
@@ -3506,6 +3863,60 @@ func demo_hits(_save: bool) -> void:
 					near = minf(near, hero.holder.position.distance_to(foe.holder.position))
 				print("B3D HIT ", mv, " dist=", d, " turned=", snappedf(face, 0.1), " lost=", snappedf(Fighter3D.MAX_HP - foe.hp, 0.1), " nearest=", snappedf(near, 0.01))
 	get_tree().quit()
+
+## dev `telltest`: the opponent winds up heavy blows; the warning mark shows each time.
+func demo_tell() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for i in 3:
+		foe.holder.position = Vector3(0, 0, -2.2)
+		hero.holder.position = Vector3(0, 0, 0.6)
+		hero.hp = Fighter3D.MAX_HP
+		foe.holder.rotation.y = 0.0
+		foe.attack("heavy")
+		await get_tree().create_timer(2.2).timeout
+
+## dev `smashtest`: the opponent is thrown onto the crates, then onto the jars.
+func demo_smash() -> void:
+	await get_tree().create_timer(1.0).timeout
+	ai_off = true
+	for deg: float in [52.0, -56.0]:
+		var at := Castle3D._at(deg_to_rad(deg), Castle3D.BREAK_R)
+		var inw := -at.normalized()
+		hud.visible = false
+		foe.holder.position = at + inw * 2.6
+		hero.holder.position = at + inw * 4.0
+		hero.holder.rotation.y = atan2(-inw.x, -inw.z)
+		dev_cam = at + inw * 7.5 + Vector3(-inw.z, 0, inw.x) * 3.5 + Vector3(0, 2.4, 0)
+		dev_look = at + Vector3(0, 0.8, 0)
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.hp = Fighter3D.MAX_HP
+		await get_tree().create_timer(0.8).timeout
+		act("heavy")
+		await get_tree().create_timer(2.6).timeout
+
+## dev `wintest`: a heavy blow (the walls answer), then the blow that wins: the crowd's
+## petals and the winner's pose. Film with --write-movie.
+func demo_win() -> void:
+	while intro_t >= 0.0:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.6).timeout
+	ai_cd = 999.0
+	for mv in ["heavy", "strike"]:
+		while not hero.can_act() or not foe.can_act():
+			await get_tree().process_frame
+		hero.energy = Fighter3D.MAX_ENERGY
+		foe.holder.position = Vector3(0, 0, -2)
+		hero.holder.position = Vector3(0, 0, -0.4)
+		hero.holder.rotation.y = PI
+		if mv == "strike":
+			foe.hp = 1.0
+		act(mv)
+		await get_tree().create_timer(1.6).timeout
+	# the reel of the winning blow, saved for a look and for `--arena-win-shots reel`
+	print("B3D REEL ", reel.size())
+	for i in reel.size():
+		(reel[i] as ImageTexture).get_image().save_png("user://reel_%02d.png" % i)
 
 ## dev: every effect in turn (slash, heavy slash, hit, block + clash); for a
 ## video run it with --write-movie.
@@ -3857,6 +4268,9 @@ func demo_ult(save: bool, view := "") -> void:
 	hero.holder.position = Vector3(0, 0, 0.1)
 	if view == "side":
 		dev_cam = Vector3(9.5, 3.0, -2.2)
+	if view == "ride":
+		dev_cam = Vector3(5.2, 1.6, -3.4)     # near, from the front
+		dev_look = Vector3(0, 1.75, -0.6)
 	if view == "face":
 		dev_cam = Vector3(3.4, 2.4, -7.6)     # from the opponent's side
 	if view != "taken":
@@ -3886,6 +4300,10 @@ func demo_ult(save: bool, view := "") -> void:
 		var flee := create_tween()
 		flee.tween_interval(0.25)
 		flee.tween_property(foe.holder, "position", Vector3(-4.0, 0, -6.0), 1.5)
+	if view == "jump":
+		while not is_instance_valid(volley.get(hero)) or String(volley[hero].phase) != "charge":
+			await get_tree().process_frame
+		foe.jump(Vector3.ZERO)       # over the blow: nothing may be lost
 	for i in 4:
 		await get_tree().create_timer(0.45).timeout
 		await _snap("ult_%d" % i, save)
@@ -3897,7 +4315,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "great_hammer", "muster", "phalanx", "horse"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4041,9 +4459,11 @@ func _on_net_go() -> void:
 		say("ROUND 1", 1.6)
 
 ## Words across the middle of the screen for a moment.
+var banner_age := 0.0     # seconds the word has stood: the count's numbers punch in (Hud3D)
 func say(txt: String, sec := 1.6) -> void:
 	banner = txt
 	banner_t = sec
+	banner_age = 0.0
 
 ## Online: nobody moves before the server says go, nor between two rounds.
 func _net_wait() -> bool:
@@ -4101,8 +4521,10 @@ const EMOJI := {
 	"baybars": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"cleopatra": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"antarah_ibn_shaddad": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"lu_bu": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"cao_cao": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"bali_bey": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"digenes": ["laugh", "thumbs", "cool", "love", "cry", "angry"],

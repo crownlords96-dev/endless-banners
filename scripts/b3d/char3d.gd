@@ -183,6 +183,13 @@ const BUILTIN := {
 		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
 			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.03, 0.035, 0.012]}}},
 		"anims": {"strike": {"hit": 0.58}}},
+	# Cleopatra (Dec 31): an archer. The bow sits in the left fist itself, the stave's back to the target
+	"cleopatra": {"id": "cleopatra", "name": "Cleopatra", "height": 2.1, "style": "bow", "muzzle": [-0.1, 1.7, 0.43], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb", "builtin": "res://assets/3d/chars/cleopatra.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.12, 0.72, 0.74], "dark": [0.02, 0.12, 0.2], "third": [1.0, 0.76, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cleopatra_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.35, "pos": [0.0566, 0.0719, -0.0151], "rot": [15.5, -63.6, -66.3],
+			"string": {"a": [0.072, 0.383, 0], "b": [0.072, -0.387, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
 	# Dec 30: more from Yahya's Gemini pictures, made the same way. Sejong's trident uses the
 	# sword's moves until spear moves exist.
 	"gorgo": {"id": "gorgo", "name": "Gorgo", "height": 2.15, "style": "melee", "builtin": "res://assets/3d/chars/gorgo.glb",
@@ -203,6 +210,17 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
 			"shield": {"file": "res://assets/3d/chars/sejong_shield.glb", "raw": true, "size": 0.95, "pos": [-0.109, 0.1596, 0.0143], "rot": [-0.0, -82.5, -90.1]}}},
+	# Dec 31: Lu Bu's crescent halberd cuts with the sword's moves; the word "halberd" stays out of
+	# the file name because it would give his cuts the narrow burst of a thrust.
+	"lu_bu": {"id": "lu_bu", "name": "Lu Bu", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/lu_bu.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.35, "front_more": 0.1,
+		"fx_colors": {"main": [0.9, 0.12, 0.08], "dark": [0.14, 0.02, 0.02], "third": [1.0, 0.68, 0.26]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/lu_bu_crescent.glb", "raw": true, "size": 2.1, "pos": [-0.0472, 0.2672, 0.0649], "rot": [-15.7, -125.3, -70.1]},
+			"shield": {"file": "res://assets/3d/chars/lu_bu_shield.glb", "raw": true, "size": 0.98, "pos": [-0.1334, 0.1506, 0.0162], "rot": [-0.0, -83.1, -90.1]}}},
 	"gang_gamchan": {"id": "gang_gamchan", "name": "Gang Gam-chan", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/gang_gamchan.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},

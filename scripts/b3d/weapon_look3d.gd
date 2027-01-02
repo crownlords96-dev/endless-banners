@@ -37,6 +37,12 @@ const PLACE := {
 	"philip_ii_spear": {"grip": [0.3, 0.5], "blade": [0.8, 0.97], "blade2": [0.52, 0.66], "medal": 0.735, "r": 0.03},
 	"sejong_trident": {"grip": [0.26, 0.5], "blade": [0.56, 0.67], "blade2": [0.08, 0.21], "medal": 0.7, "r": 0.03},
 	"yi_seong_gye_bow": {"grip": [0.44, 0.56], "blade": [0.13, 0.25], "blade2": [0.74, 0.87], "medal": 0.5, "r": 0.034, "yellow": 0.5},
+	"cao_cao_sword": {"grip": [0.065, 0.265], "blade": [0.38, 0.88], "medal": 0.31, "r": 0.05},
+	"bali_bey_kilij": {"grip": [0.075, 0.21], "blade": [0.33, 0.9], "medal": 0.256, "r": 0.042},
+	"digenes_sword": {"grip": [0.085, 0.245], "blade": [0.36, 0.9], "medal": 0.287, "r": 0.046},
+	"hwang_jin_blade": {"grip": [0.08, 0.31], "blade": [0.37, 0.92], "medal": 0.338, "r": 0.036},
+	"zir_salim_sword": {"grip": [0.08, 0.265], "blade": [0.37, 0.9], "medal": 0.305, "r": 0.046},
+	"antarah_bow": {"grip": [0.44, 0.56], "blade": [0.13, 0.25], "blade2": [0.74, 0.87], "medal": 0.5, "r": 0.034, "yellow": 0.5},
 }
 
 const CODE := "shader_type spatial;
