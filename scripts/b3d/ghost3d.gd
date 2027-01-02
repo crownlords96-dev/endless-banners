@@ -42,6 +42,7 @@ uniform vec3 rim_col : source_color = vec3(0.56, 0.52, 0.78);
 uniform float cut = -9.0;
 uniform float soft = 0.5;
 uniform float fade = 0.0;
+uniform float eye_k = 1.0;
 varying float h;
 varying vec3 wp;
 float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
@@ -59,7 +60,7 @@ void fragment() {
 	float eye = smoothstep(0.16, 0.4, t.b - t.r) * smoothstep(0.45, 0.7, t.b);
 	ALBEDO = t * 1.15 + vec3(0.01);
 	ROUGHNESS = 1.0;
-	EMISSION = t * 0.12 + rim_col * rim * 0.8 + vec3(0.6, 0.88, 1.0) * eye * 1.6;
+	EMISSION = t * 0.12 + rim_col * rim * 0.8 + vec3(0.6, 0.88, 1.0) * eye * 1.6 * eye_k;
 }
 "
 const BOSS_ID := "keeper_well"
@@ -138,6 +139,15 @@ static func mount(holder: Node3D, rider = null) -> void:
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", mats)
+	# a ghost's own ways, as the grey soldiers have them: he flickers, his eyes flare before a blow,
+	# his head stays on his foe, and under a quarter of his health he is coming apart
+	var ways := Rider.new()
+	ways.holder = holder
+	ways.who = rider
+	ways.mats = mats
+	ways.seat = holder.get_meta("seat") if holder.has_meta("seat") else null
+	holder.add_child(ways)
+	holder.set_meta("ways", ways)
 
 ## The grey soldier (Yahya's design, Jan 2 2027): his own greys, read from the colours on
 ## his faces' corners, each facet flat; legs fray into ash below the knee; the eyes shine.
@@ -553,6 +563,7 @@ class LegHide extends SkeletonModifier3D:
 	var chest := -1
 	var neck := -1
 	var horse: Horse = null
+	var look := 0.0                # his head's turn towards his foe, about his own up (radians)
 	func _lean(sk: Skeleton3D, b: int, r: Basis) -> void:
 		if b >= 0:
 			var g := sk.get_bone_global_pose(b)
@@ -575,6 +586,62 @@ class LegHide extends SkeletonModifier3D:
 			_lean(sk, hips, half)
 			_lean(sk, chest, half)
 			_lean(sk, neck, Basis(Vector3.RIGHT, -l.x * 0.7) * Basis(Vector3.BACK, -l.z * 0.75))
+		if absf(look) > 0.002 and neck >= 0:
+			# the world's up, in the skeleton's own frame
+			_lean(sk, neck, Basis((sk.global_transform.basis.orthonormalized().inverse() * Vector3.UP).normalized(), look))
+
+## The Keeper's ghost ways (Yahya, Jan 2 2027: the first boss takes the ghosts' own motions).
+class Rider extends Node:
+	var holder: Node3D
+	var who = null                 # his Fighter3D, or null in a film
+	var mats: Array = []
+	var seat: LegHide = null
+	var look_at_node: Node3D = null   # his foe: the head stays on him
+	var veil := 0.0                # 0..1 set by the fight: he is passing through the mist (the blink ride)
+	var flick := 0.0
+	var flick_in := 3.0
+	var eye := 1.0
+	var was := ""
+	var shed_in := 0.4
+	var look := 0.0
+	func _process(dt0: float) -> void:
+		if holder == null or not is_instance_valid(holder):
+			return
+		var dt := minf(dt0, 0.05)
+		var state := String(who.state) if who != null else "free"
+		if state == "dead":
+			return
+		var low: bool = who != null and float(who.hp) < float(who.max_hp) * 0.25
+		# the eyes flare as his blow begins
+		if state == "attack" and was != "attack":
+			eye = 3.4
+		was = state
+		eye = lerpf(eye, 1.35 if low else 1.0, clampf(dt * 3.2, 0.0, 1.0))
+		# a flicker now and then: for a moment half of him and his horse is not there
+		flick_in -= dt
+		if flick_in <= 0.0:
+			flick = randf_range(0.08, 0.2) * (1.6 if low else 1.0)
+			flick_in = randf_range(0.7, 2.0) if low else randf_range(2.5, 6.5)
+		flick = maxf(0.0, flick - dt)
+		var f := maxf(veil, (randf_range(0.35, 0.7) if flick > 0.0 else 0.0) + (0.12 if low else 0.0))
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("fade", f)
+			m.set_shader_parameter("eye_k", eye)
+		# coming apart: plates of ash fall from him and his horse
+		if low:
+			shed_in -= dt
+			if shed_in <= 0.0:
+				shed_in = randf_range(0.35, 0.8)
+				Ghost3D.shed(self, holder.get_parent() as Node3D, holder.global_position + Vector3(randf_range(-0.6, 0.6), randf_range(0.8, 2.0), randf_range(-0.8, 0.8)), 2, 0.5, 0.6)
+		# his head stays on his foe, whichever way the horse turns
+		var want := 0.0
+		if look_at_node != null and is_instance_valid(look_at_node):
+			var to := look_at_node.global_position - holder.global_position
+			if Vector2(to.x, to.z).length() > 0.6:
+				want = clampf(angle_difference(holder.global_rotation.y, atan2(to.x, to.z)), -1.25, 1.25)
+		look = lerp_angle(look, want, clampf(dt * 5.0, 0.0, 1.0))
+		if seat != null:
+			seat.look = look
 
 ## The horse's own life. Its legs trot as fast as it is carried over the ground, forwards
 ## or backwards; carried sideways it turns its body into the way it goes, as a horse must;
@@ -930,7 +997,15 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 		shed(host, world, at, 8, 1.1)
 		sound("ghost_rise", -3.0)
 		return
-	swell(host, world, at, 1.3 if holder.has_node("Horse") else 1.0)
+	if holder.has_meta("horse"):
+		var heap2 := pile(world, at, 2.1)
+		var th2 := host.create_tween()
+		th2.tween_property(heap2, "scale", Vector3(0.2, 0.02, 0.2), RISE_T * 1.2).set_delay(RISE_T * 0.4).set_ease(Tween.EASE_IN)
+		th2.tween_callback(heap2.queue_free)
+		shed(host, world, at, 14, 1.8, 1.4)
+		sound("ghost_rise", -2.0)
+	else:
+		swell(host, world, at, 1.0)
 	if holder.has_meta("horse"):
 		# out of the mist and straight up on its hind legs
 		var h: Horse = holder.get_meta("horse")
@@ -941,17 +1016,20 @@ static func rise(host: Node, world: Node3D, holder: Node3D, at: Vector3) -> void
 ## ...and goes back down into it when he falls.
 static func sink(host: Node, world: Node3D, holder: Node3D) -> void:
 	var mats: Array = holder.get_meta("ghost_mats", [])
-	if holder.has_meta("wraith"):
-		# the grey soldier does not lie down: he comes apart into ash where he is
+	if holder.has_meta("wraith") or holder.has_meta("horse"):
+		# a ghost does not lie down: he comes apart into ash where he is (the rider with his horse)
 		var at := holder.position
+		var big := 1.7 if holder.has_meta("horse") else 1.0
+		if holder.has_meta("ways"):
+			(holder.get_meta("ways") as Node).set_process(false)
 		var tf := host.create_tween()
 		tf.tween_method(func(v: float):
 			for m: ShaderMaterial in mats:
 				m.set_shader_parameter("fade", v), 0.0, 1.0, 0.45)
 		tf.tween_callback(func(): holder.visible = false)
-		shed(host, world, at, 22 if not Bits3D.lite else 10, 1.5 * holder.scale.y, 1.9 * holder.scale.y)
+		shed(host, world, at, int((22 if not Bits3D.lite else 10) * big), 1.5 * holder.scale.y * big, 1.9 * holder.scale.y * big)
 		sound("ghost_ash", -2.0)
-		var heap := pile(world, Vector3(at.x, 0.0, at.z), 1.0 * holder.scale.y)
+		var heap := pile(world, Vector3(at.x, 0.0, at.z), 1.0 * holder.scale.y * big)
 		heap.scale = Vector3(0.1, 0.02, 0.1)
 		_ashes.append(Vector3(at.x, 0.0, at.z))
 		var th := host.create_tween()
