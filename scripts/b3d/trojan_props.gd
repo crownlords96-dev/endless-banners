@@ -85,6 +85,12 @@ func _ground() -> void:
 func free_block(i: int) -> void:
 	stands[i].set_deferred("disabled", true)
 
+## What stood here is broken: its own pieces must not be thrown about by the room it took.
+func free_at(p: Vector2) -> void:
+	for q in stands:
+		if Vector2(q.position.x, q.position.z).distance_to(p) < 0.1:
+			q.disabled = true
+
 func _cart() -> void:
 	cart = AnimatableBody3D.new()
 	cart.sync_to_physics = false

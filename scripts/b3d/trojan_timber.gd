@@ -9,7 +9,6 @@ extends Node3D
 ##   rack, brazier, flag, bush: each in its own way
 ## Beams are never cut like stone: what was nailed as one piece falls as one piece, long ones break across.
 
-const BED := 1 << 13          # the bridge falls to the bed of the river, under the ground the others lie on
 const G := TrojanFall.G
 
 var host: Trojan3D
@@ -17,6 +16,7 @@ var ruin: TrojanRuin
 var falls: TrojanFall
 var trees: Array[Dictionary] = []
 var flags: Array[Dictionary] = []
+var rafts: Array[Dictionary] = []      # wood that floats
 var bodies := {}               # RigidBody3D -> how fast it fell a moment ago (to hear it strike)
 var hits := {}                 # tower -> great blows it has taken
 var shaken: Array[Dictionary] = []
@@ -32,29 +32,6 @@ func setup(h: Trojan3D, r: TrojanRuin, f: TrojanFall) -> void:
 	falls = f
 	rng.randomize()
 	r.add_child(self)
-	for m: float in [-1.0, 1.0]:          # the bed under each bridge and its two banks
-		var c := Vector3(TrojanLayout.BRIDGE.x * m, 0, TrojanLayout.BRIDGE.y)
-		var b := StaticBody3D.new()
-		b.collision_layer = BED
-		b.collision_mask = 0
-		add_child(b)
-		b.position = c
-		b.rotation.y = 0.62 * m
-		for q: Array in [[Vector3(0, -1.42, 0), Vector3(16, 2, 16), 0.0], [Vector3(4.55, -0.62, 0), Vector3(4, 1, 16), 0.42], [Vector3(-4.55, -0.62, 0), Vector3(4, 1, 16), -0.42]]:
-			var cs := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = q[1]
-			cs.shape = box
-			cs.position = q[0]
-			cs.rotation.z = q[2]
-			b.add_child(cs)
-		for k in 9:                     # stones of the bed: nothing comes to lie flat on them
-			var cs := CollisionShape3D.new()
-			var ball := SphereShape3D.new()
-			ball.radius = 0.30 + 0.05 * (k * 5 % 4)
-			cs.shape = ball
-			cs.position = Vector3(-1.9 + 1.9 * (k % 3) + 0.5 * sin(k * 2.3), -0.50 + 0.07 * (k * 7 % 3), -3.2 + 3.1 * (k / 3) + 0.7 * sin(k * 4.1))
-			b.add_child(cs)
 	for i in h.hold.poles.size():
 		loose_ones.append({"kind": "pole", "at": h.hold.poles[i]["at"], "i": i, "r": 0.3})
 	for i in h.dusk.spots.size():
@@ -124,7 +101,7 @@ static func _measure(list: Array) -> Array:
 	return [list, mid, way.normalized(), sqrt(far)]
 
 ## These beams as one body, in the form TrojanFall._loose takes.
-static func body(group: Array, like: ArrayMesh, tight := 0.72) -> Array:
+static func body(group: Array, like: ArrayMesh, tight := 0.97) -> Array:
 	var all := []
 	for b: Array in group:
 		all.append_array(b[0])
@@ -144,7 +121,7 @@ static func body(group: Array, like: ArrayMesh, tight := 0.72) -> Array:
 				if d.dot(q) > best:
 					best = d.dot(q)
 					at = q
-		hull.append((at - mid) * tight)
+		hull.append((at - mid) * tight + d * 0.025)        # a thin thing too has some body
 	return [mid, TrojanFall.solid(all, like, mid), hull, box.size]
 
 ## Beams gathered round the nearest of `seeds`, a body each; one job each, so that no frame carries it all.
@@ -181,6 +158,7 @@ void vertex() {
 	mat3 m = mat3(MODEL_MATRIX);
 	own = transpose(m) * (VERTEX - foot);
 	flatn = transpose(m) * NORMAL;
+	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.45 * (1.0 - up.y)));      // lying, its upper side has the light
 	float h = clamp(dot(VERTEX - foot, up) / tall, 0.0, 1.3);
 	VERTEX += way * bend * h * h;
 	VERTEX += vec3(sin(TIME * 19.0 + own.y * 5.0 + own.x * 3.0), sin(TIME * 23.0 + own.z * 4.0), cos(TIME * 17.0 + own.y * 4.0)) * stir * 0.07 * h;
@@ -327,7 +305,7 @@ func _landed(t: Dictionary) -> void:
 # ---------------------------------------------------------------- the bridge
 
 ## It groans and shivers, the middle goes, and the rest follows board by board toward both banks.
-func bridge(m: ArrayMesh, at: Vector3, run: Vector3) -> void:
+func bridge(m: ArrayMesh, at: Vector3, run: Vector3, push := Vector3.ZERO) -> void:
 	var cells := []
 	var ends := {-1: [], 1: []}
 	var stand := MeshInstance3D.new()
@@ -340,19 +318,23 @@ func bridge(m: ArrayMesh, at: Vector3, run: Vector3) -> void:
 		var middle := []
 		for b: Array in beams(m, 2.9):
 			var u := (b[1] as Vector3).dot(run)
-			if float(b[3]) > 0.9 and (b[0] as Array).size() > 60 and absf((b[1] as Vector3).dot(Vector3(run.z, 0, -run.x))) > 3.6 and (b[1] as Vector3).y > 0.45 and absf(u) < 5.0 and float(b[3]) * 2.0 > 1.5 and absf((b[2] as Vector3).y) < 0.5:
+			var thick := 0.0
+			for p: Array in b[0]:
+				for q: Vector3 in p[1]:
+					thick = maxf(thick, (q - (b[1] as Vector3)).slide(b[2]).length())
+			if thick < 0.16 and float(b[3]) > 0.25 and (b[1] as Vector3).y > 0.3:
 				continue            # the ropes snap and are gone
 			if absf(u) > 3.3:
 				ends[1 if u > 0.0 else -1].append(b)
 			else:
 				middle.append(b)
 		for b: Array in middle:
-			falls.jobs.append(func() -> void: cells.append(body([b], m, 0.94)))
+			falls.jobs.append(func() -> void: cells.append(body([b], m)))
 		falls.jobs.append(func() -> void:
 			stand.queue_free()
-			_bridge_goes(m, at, run, cells, ends)))
+			_bridge_goes(m, at, run, cells, ends, push)))
 
-func _bridge_goes(m: ArrayMesh, at: Vector3, run: Vector3, cells: Array, ends: Dictionary) -> void:
+func _bridge_goes(m: ArrayMesh, at: Vector3, run: Vector3, cells: Array, ends: Dictionary, push := Vector3.ZERO) -> void:
 	Sfx.at(at, "twoodcrack")
 	for h: int in [-1, 1]:
 		if (ends[h] as Array).is_empty():
@@ -371,9 +353,12 @@ func _bridge_goes(m: ArrayMesh, at: Vector3, run: Vector3, cells: Array, ends: D
 			if not l["hit"]:
 				falls._shock(end.position, 0.6)
 				Sfx.at(end.position, "tsplash"), 3)
-	falls._loose(cells, Transform3D(Basis.IDENTITY, at), func(c: Vector3) -> Array:
-		var u := c.dot(run)
-		return [absf(u + 0.3) * 0.15 + rng.randf_range(0.0, 0.07), Vector3.DOWN * 0.4 + run * -signf(u) * rng.randf_range(0.0, 0.5), run.cross(Vector3.UP) * signf(u) * rng.randf_range(0.8, 2.6) + run * rng.randf_range(-2.4, 2.4) + Vector3.UP * rng.randf_range(-1.2, 1.2)], "plank", BED)
+	cells.sort_custom(func(p: Array, q: Array) -> bool: return absf((p[0] as Vector3).dot(run)) < absf((q[0] as Vector3).dot(run)))
+	var k := 0
+	for c: Array in cells:                 # from the middle outward, one after the other
+		raft(c[1], Transform3D(Basis.IDENTITY, at + c[0]), c[3], push, 0.10 + k * 0.30 + rng.randf_range(0.0, 0.10))
+		rafts.back()["lane"] = [0.0, -1.5, 1.5, -0.7, 0.8][k % 5] + rng.randf_range(-0.25, 0.25)
+		k += 1
 	falls._shock(at, 0.8)
 
 # ---------------------------------------------------------------- towers, racks, bowls
@@ -482,25 +467,187 @@ func rack(m: ArrayMesh, at: Vector3, away: Vector3) -> void:
 				cells.append(c)
 			_no_rack(r)
 		falls._loose(cells, Transform3D(Basis.IDENTITY, at), func(_c: Vector3) -> Array:
-			return [0.0, away * rng.randf_range(1.0, 3.2) + Vector3.UP * rng.randf_range(0.6, 2.2), Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3))], "plank"))
+			return [0.0, away * rng.randf_range(2.0, 4.2) + Vector3.UP * rng.randf_range(0.6, 2.0), Vector3.UP.cross(away) * rng.randf_range(1.5, 4.0) + Vector3.UP * rng.randf_range(-1.5, 1.5)], "plank"))
 	Sfx.at(at, "twoodcrack")
 
 func _no_rack(r: Dictionary) -> void:
 	(host.map["racks"] as Array).erase(r)
 	TrojanMap.lost.append(r["at"])
 	TrojanMap.blocks.erase([r["at"], 0.9])
+	host.props.free_at(r["at"])
 	(r["node"] as Node3D).queue_free()
 
+## The fire bowl goes over whole, its coals roll out of it and every stone of its foot slides off the next: nothing
+## of it is lost (Yahya, Jan 2 2027: "some of its pieces vanish").
+func brazier(at: Vector3, away: Vector3) -> void:
+	var n := TrojanMap.piece("brazier", true)
+	var cells := []
+	for src: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var mesh := src.mesh.duplicate() as ArrayMesh
+		for s in mesh.get_surface_count():
+			mesh.surface_set_material(s, src.get_active_material(s))
+		var bowl := []
+		var foot := []
+		var coals := {}
+		for b: Array in beams(mesh, 99.0):
+			var c: Vector3 = b[1]
+			if c.y > 1.17 and Vector2(c.x, c.z).length() < 0.36 and float(b[3]) < 0.2:
+				var k := Vector2i(roundi(c.x * 4.5), roundi(c.z * 4.5))
+				if not coals.has(k):
+					coals[k] = []
+				coals[k].append(b)
+			elif c.y > 0.96:
+				bowl.append(b)
+			else:
+				foot.append_array(b[0])
+		for k: Vector2i in coals:
+			cells.append(body(coals[k], mesh))
+		if not bowl.is_empty():
+			cells.append(body(bowl, mesh))
+		var under := 0.0
+		for top: float in [0.165, 0.37, 0.568, 0.755, 2.0]:      # the foot comes apart between its stones
+			var part := TrojanFall.clip(TrojanFall.clip(foot, Vector3.UP, top, Color("#d9cdb8")), Vector3.DOWN, -under, Color("#d9cdb8"))
+			under = top
+			if part.size() > 3:
+				cells.append(body([[part]], mesh))
+	n.free()
+	var over := Vector3.UP.cross(away)
+	falls._loose(cells, Transform3D(Basis.IDENTITY, at), func(c: Vector3) -> Array:
+		return [0.0, away * (0.5 + 2.4 * c.y) * rng.randf_range(0.85, 1.15) + Vector3.UP * 0.9 * c.y, over * (0.4 + 2.6 * maxf(0.0, c.y - 0.5)) + Vector3.UP * rng.randf_range(-0.8, 0.8)], "iron")
+
+# ---------------------------------------------------------------- what floats
+
+## Wood in the river. It drops, goes under for a moment, comes up, turns its long side to the current and is
+## carried along the river's bends, one behind the other. Some are caught by the banks and stay for the match.
+func raft(mesh: ArrayMesh, place: Transform3D, size: Vector3, push := Vector3.ZERO, wait := 0.0, v := Vector3.ZERO) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.visibility_range_end = 95.0
+	add_child(n)
+	n.transform = place
+	var long := Vector3.RIGHT if size.x >= size.y and size.x >= size.z else Vector3.BACK if size.z >= size.y else Vector3.UP
+	var far := 0.0             # its true long way, which seldom is an axis
+	for s in mesh.get_surface_count():
+		for q: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			if q.length_squared() > far:
+				far = q.length_squared()
+				long = q
+	rafts.append({"n": n, "wait": wait, "v": v + push * rng.randf_range(0.5, 1.4), "spin": Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 0.6), rng.randf_range(-1, 1)) * 1.5,
+		"long": long.normalized(), "half": clampf(sqrt(far), 0.2, 1.8), "wet": false, "s": 0.0, "off": 0.0, "m": signf(place.origin.x), "up": 0.0,
+		"pace": rng.randf_range(0.93, 1.07), "lag": rng.randf() * TAU, "stop": INF, "t": 0.0, "side": 0.0})
+
+static var _line := PackedVector2Array()
+static var _reach := PackedFloat32Array()
+## The river as one way: [place, direction] at s metres from its spring (east bank; the west is its mirror).
+static func river(s: float) -> Array:
+	if _line.is_empty():
+		var far := 0.0
+		for i in TrojanLayout.RIVER.size():
+			_line.append(TrojanLayout.RIVER[i])
+			if i > 0:
+				far += _line[i].distance_to(_line[i - 1])
+			_reach.append(far)
+	var i := clampi(_reach.bsearch(s) - 1, 0, _line.size() - 2)
+	var d := (_line[i + 1] - _line[i]).normalized()
+	var k := clampf((s - _reach[i]) / (_reach[i + 1] - _reach[i]), 0.0, 1.0)
+	var was := (_line[i] - _line[maxi(i - 1, 0)]).normalized() if i > 0 else d
+	var next := (_line[mini(i + 2, _line.size() - 1)] - _line[i + 1]).normalized() if i < _line.size() - 2 else d
+	var turn := (was + d).normalized().lerp((d + next).normalized(), k).normalized()
+	return [_line[i].lerp(_line[i + 1], k), turn]
+
+static func _on_river(p: Vector2) -> Vector2:          # [metres along it, metres beside it]
+	river(0.0)
+	var best := INF
+	var out := Vector2.ZERO
+	for i in _line.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, _line[i], _line[i + 1])
+		if q.distance_to(p) < best:
+			best = q.distance_to(p)
+			out = Vector2(_reach[i] + q.distance_to(_line[i]), (p - _line[i]).dot((_line[i + 1] - _line[i]).normalized().orthogonal()))
+	return out
+
+func _float(r: Dictionary, dt: float) -> void:
+	var n: Node3D = r["n"]
+	if r["wait"] > 0.0:
+		r["wait"] -= dt
+		return
+	if not r["wet"]:
+		r["v"] += Vector3.DOWN * G * dt
+		n.position += r["v"] * dt
+		var w: Vector3 = r["spin"]
+		n.basis = (Basis(w.normalized(), w.length() * dt) * n.basis).orthonormalized()
+		if n.position.y > TrojanWater.FACE:
+			return
+		r["wet"] = true
+		var at := _on_river(Vector2(absf(n.position.x), n.position.z))
+		r["s"] = at.x
+		r["off"] = at.y
+		r["up"] = maxf(-3.0, (r["v"] as Vector3).y * 0.55)
+		r["y"] = n.position.y
+		if rng.randf() < 0.20:
+			r["stop"] = at.x + rng.randf_range(9.0, 40.0)
+			r["side"] = (1.0 if rng.randf() < 0.5 else -1.0) * (TrojanWater.HALF - 0.55)
+		said["splash"] += 1
+		host.water.splash(Vector3(n.position.x, TrojanWater.FACE, n.position.z), 1.0)
+		if _sound_t <= 0.0:
+			_sound_t = 0.10
+			Sfx.at(n.position, "tsplash")
+		return
+	r["t"] += dt
+	var half: float = r["half"]
+	var caught: bool = r["s"] >= r["stop"]
+	var pace := 0.0 if caught else 3.0 * float(r["pace"]) * (1.0 - 0.07 * float(r["off"]) * float(r["off"])) * smoothstep(0.0, 1.1, r["t"])
+	r["s"] += pace * dt
+	# room: the one behind waits for the one before it, both keep off the stones and the banks
+	var room := maxf(0.3, TrojanWater.HALF - 0.75)
+	var want := clampf(float(r.get("lane", r["off"])), -room, room)
+	if r["side"] != 0.0 and float(r["stop"]) - float(r["s"]) < 5.0:
+		want = r["side"]
+	for o in rafts:
+		if o == r or not o["wet"] or o["m"] != r["m"]:
+			continue
+		var gap: float = o["s"] - r["s"]
+		var beside: float = o["off"] - r["off"]
+		if absf(beside) < 0.55 and absf(gap) < (half + float(o["half"])) * 0.95:
+			want -= (signf(beside) if absf(beside) > 0.02 else (1.0 if r["lag"] > o["lag"] else -1.0)) * 0.9
+			if gap > 0.0:
+				r["s"] -= pace * 0.6 * dt
+	var here := river(r["s"])
+	var p: Vector2 = here[0]
+	var d: Vector2 = here[1]
+	var q := p + d.orthogonal() * float(r["off"])
+	for b: Vector3 in TrojanLayout.STONES:
+		if signf(b.x) == r["m"]:
+			var to := q - Vector2(absf(b.x), b.y)
+			if to.length() < b.z + 0.75 and not caught:
+				want += signf(to.dot(d.orthogonal()) + 0.01) * 1.6
+	r["off"] = clampf(move_toward(float(r["off"]), want, dt * 0.9), -room - 0.25, room + 0.25)
+	q = p + d.orthogonal() * float(r["off"])
+	# up and down: it is pushed under, comes up and rides the small waves
+	var rest := TrojanWater.FACE + 0.02 + 0.035 * sin(float(r["t"]) * 2.1 + float(r["lag"]))
+	r["up"] += ((rest - float(r["y"])) * 26.0 - float(r["up"]) * 4.0) * dt
+	r["y"] = maxf(float(r["y"]) + float(r["up"]) * dt, TrojanWater.FACE - 0.55)
+	n.position = Vector3(q.x * float(r["m"]), r["y"], q.y) if r["t"] > 0.9 else n.position.lerp(Vector3(q.x * float(r["m"]), r["y"], q.y), minf(1.0, dt * 6.0))
+	var way := Vector3(d.x * float(r["m"]), 0.05 * sin(float(r["t"]) * 1.7 + float(r["lag"]) * 2.0), d.y).rotated(Vector3.UP, 0.22 * sin(float(r["t"]) * 0.6 + float(r["lag"])) + (0.5 * signf(float(r["side"])) if caught else 0.0)).normalized()
+	var now := (n.basis * (r["long"] as Vector3)).normalized()
+	if now.dot(way) < 0.0:
+		way = -way
+	var axis := now.cross(way)
+	if axis.length() > 0.001:
+		n.basis = (Basis(axis.normalized(), now.angle_to(way) * minf(1.0, dt * 1.6)) * n.basis).orthonormalized()
+	if r["s"] > _reach[_reach.size() - 1] - 1.0:       # out of the field with the river
+		n.queue_free()
+		rafts.erase(r)
+
 ## What the blow reaches of the things the builders of the map do not number.
-func sweep(reach: Callable, from: Vector3) -> void:
+func sweep(reach: Callable, from: Callable) -> void:
 	for o in loose_ones.duplicate():
 		if float(reach.call(o["at"])) - float(o["r"]) > 0.0:
 			continue
 		loose_ones.erase(o)
+		host.props.free_at(o["at"])
 		var at := Vector3(o["at"].x, 0, o["at"].y)
-		var away := at - from
-		away.y = 0
-		away = away.normalized() if away.length() > 0.2 else Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
+		var away := (at - (from.call(o["at"]) as Vector3)).normalized()
 		ruin.said["broke"] += 1
 		match String(o["kind"]):
 			"pole":
@@ -517,15 +664,7 @@ func sweep(reach: Callable, from: Vector3) -> void:
 			"brazier":
 				TrojanMap.blocks.erase([o["at"], 0.5])
 				host.dusk.out(o["i"])
-				var n := TrojanMap.piece("brazier", true)
-				var parts := n.find_children("*", "MeshInstance3D", true, false)
-				if not parts.is_empty():
-					var src: MeshInstance3D = parts[0]
-					var mesh := src.mesh.duplicate() as ArrayMesh
-					for s in mesh.get_surface_count():
-						mesh.surface_set_material(s, src.get_active_material(s))
-					falls.column(mesh, at, away, 1.3)
-				n.free()
+				brazier(at, away)
 				Bits3D.rise(host.world, at + Vector3(0, 1.0, 0), Color("#ff9a3c"), 14)
 				Sfx.at(at, "tcrumble")
 			"bush":
@@ -562,7 +701,7 @@ func _flag(f: Dictionary, dt: float) -> void:
 		f["a"] += float(f["w"]) * dt
 		if n.position.y > 1.0 and f["a"] > 0.9:       # high on a roof: it slides off and comes down in the air
 			f["free"] = true
-			f["v"] = away * 7.0 + Vector3.UP * 2.6      # clear of the eaves
+			f["v"] = away * 5.0 + Vector3.UP * 2.2      # clear of the eaves
 		elif f["a"] > PI * 0.5 - 0.02:
 			f["free"] = true
 			f["v"] = Vector3.ZERO
@@ -627,6 +766,8 @@ func tick(dt: float) -> void:
 			n.transform = Transform3D(b, s["at"] + Vector3(0, -0.05 * minf(1.0, s["t"]), 0))
 		if k <= 0.0:
 			shaken.erase(s)
+	for r in rafts.duplicate():
+		_float(r, dt)
 	_strike(dt)
 
 ## Every heavy piece is heard where it strikes, and the water answers.
@@ -641,24 +782,7 @@ func _strike(dt: float) -> void:
 			var v := b.linear_velocity
 			var was: Vector3 = bodies.get(b, v)
 			now[b] = v
-			if h["k"] == "bed":
-				if b.global_position.y < -0.05 and not b.has_meta("wet"):
-					b.set_meta("wet", [rng.randf_range(0.6, 3.2), rng.randf_range(2.0, 9.0) * (1.0 if rng.randf() < 0.75 else 0.1), TrojanRuin._flow(b.global_position)])
-					b.linear_damp = 2.0
-					b.angular_damp = 3.0
-					b.gravity_scale *= 0.40
-					said["splash"] += 1
-					host.water.splash(Vector3(b.global_position.x, TrojanWater.FACE, b.global_position.z), 1.0)
-					if _sound_t <= 0.0:
-						_sound_t = 0.10
-						Sfx.at(b.global_position, "tsplash")
-				elif b.has_meta("wet"):       # the stream takes it along, some far, some hardly at all
-					var w: Array = b.get_meta("wet")
-					if w[0] > 0.0:
-						w[0] -= dt
-						b.linear_velocity += (w[2] * float(w[1]) + Vector3.UP * 2.2 * maxf(0.0, TrojanWater.FACE + 0.02 - b.global_position.y)) * dt
-						b.angular_velocity += Vector3.UP * sin(float(w[1]) * 9.0) * 1.6 * dt
-			elif (v - was).length() > 2.6 and was.y < -1.5:
+			if (v - was).length() > 2.6 and was.y < -1.5:
 				said["struck"] += 1
 				if _sound_t <= 0.0:
 					_sound_t = 0.07

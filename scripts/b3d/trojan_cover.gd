@@ -30,6 +30,8 @@ func setup(h: Trojan3D) -> void:
 		u["bush_t"] = 0.0
 		u["shown"] = 0.0
 		u["leaf_way"] = 0.0
+		u["foot_way"] = 0.0
+		u["foot_at"] = host.flat(u)
 		u["bush_at"] = host.flat(u)
 	leaf_mat = StandardMaterial3D.new()
 	leaf_mat.vertex_color_use_as_albedo = true
@@ -130,6 +132,7 @@ func tick(dt: float) -> void:
 	for u in host.units:
 		var f: Fighter3D = u["f"]
 		var p := host.flat(u)
+		_feet(u, p, dt)
 		u["shown"] = maxf(0.0, float(u["shown"]) - dt)
 		u["bush_t"] = float(u["bush_t"]) + dt
 		var was: int = u["bush"]
@@ -201,7 +204,43 @@ func _rustle(i: int, at: Vector3, big: bool) -> void:
 	Sfx.at(at, "tbush" if big else "tleaves")
 	leaves(at, host.rng.randi_range(22, 30) if big else 5, 0.75, big)
 
-func leaves(at: Vector3, n: int, wide: float, big := true, torn_off := false) -> void:
+## Every step through a bush, or over what is left of one, throws leaves up from under his foot, behind him and to
+## the side, and they sail down again (Yahya, Jan 2 2027).
+const STEP := 0.55
+func _feet(u: Dictionary, p: Vector2, dt: float) -> void:
+	var go: Vector2 = p - (u["foot_at"] as Vector2)
+	u["foot_at"] = p
+	if go.length() < 0.004 or go.length() > 1.5 or float(u["y"]) > 1.0 or host.riding(u) or not (u["f"] as Fighter3D).alive():
+		return
+	var near := false
+	for b: Dictionary in bushes:
+		near = near or p.distance_squared_to(b["at"]) < 2.0 * 2.0
+	for q in torn:
+		near = near or p.distance_squared_to(q) < 2.2 * 2.2
+	if not near:
+		return
+	u["foot_way"] = float(u["foot_way"]) + go.length()
+	if float(u["foot_way"]) < STEP:
+		return
+	u["foot_way"] = 0.0
+	u["foot"] = -float(u.get("foot", 1.0))
+	heard["step"] = int(heard.get("step", 0)) + 1
+	var d := go.normalized()
+	var at := Vector3(p.x, 0.12, p.y) + Vector3(-d.y, 0, d.x) * 0.2 * float(u["foot"]) - Vector3(d.x, 0, d.y) * 0.15
+	if host.cam.global_position.distance_to(at) > 30.0:
+		return
+	var c := leaves(at + Vector3(0, 0.05, 0), 12 if Bits3D.lite else 24, 0.34, true, true)
+	var fast := clampf(go.length() / maxf(dt, 0.001) / 4.0, 0.6, 1.3)
+	c.direction = Vector3(-d.x * 0.5 - d.y * 0.6 * float(u["foot"]), 1.2, -d.y * 0.5 + d.x * 0.6 * float(u["foot"]))
+	c.spread = 48.0
+	c.initial_velocity_min = 2.8 * fast
+	c.initial_velocity_max = 6.4 * fast
+	c.damping_min = 1.2
+	c.damping_max = 2.4
+	c.scale_amount_min = 1.6
+	c.scale_amount_max = 3.4
+
+func leaves(at: Vector3, n: int, wide: float, big := true, torn_off := false) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.mesh = leaf
 	p.material_override = leaf_mat
@@ -230,6 +269,7 @@ func leaves(at: Vector3, n: int, wide: float, big := true, torn_off := false) ->
 	p.global_position = at + Vector3(0, 0.35, 0)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+	return p
 
 var _ramp := {}
 func _greens(light := false) -> Gradient:

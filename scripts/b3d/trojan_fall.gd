@@ -138,6 +138,14 @@ static func polys(m: ArrayMesh) -> Array:
 		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
 		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		if a[Mesh.ARRAY_INDEX] != null and not (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]       # shared corners: read in any other order half its faces are lost
+			for t in range(0, ix.size(), 3):
+				var q := [s, PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
+				for k in 3:
+					q[1].append(v[ix[t + k]]); q[2].append(n[ix[t + k]]); q[3].append(c[ix[t + k]] if not c.is_empty() else Color.WHITE); q[4].append(u[ix[t + k]] if not u.is_empty() else Vector2.ZERO)
+				out.append(q)
+			continue
 		for t in range(0, v.size(), 3):
 			out.append([s, v.slice(t, t + 3), n.slice(t, t + 3), c.slice(t, t + 3), u.slice(t, t + 3)])
 	return out
@@ -228,12 +236,13 @@ func _ready_then(m: ArrayMesh, at: Vector3, what: Callable) -> void:
 # ---------------------------------------------------------------- pieces
 
 ## Every cell becomes a body. `how`: (middle of the piece) -> [seconds it still holds, speed, turning].
-func _loose(cells: Array, place: Transform3D, how: Callable, k: String, where := LAYER) -> void:
-	var h := {"parts": [], "t": 0.0, "k": "bed" if where != LAYER else k}
+func _loose(cells: Array, place: Transform3D, how: Callable, k: String) -> void:
+	var h := {"parts": [], "t": 0.0, "k": k}
 	for c: Array in cells:
 		var b := RigidBody3D.new()
-		b.collision_layer = where
-		b.collision_mask = TrojanProps.LAYER | TrojanProps.LOOSE | LAYER if where == LAYER else where
+		b.collision_layer = LAYER
+		b.collision_mask = TrojanProps.LAYER | TrojanProps.LOOSE | LAYER
+		b.continuous_cd = minf(c[3].x, minf(c[3].y, c[3].z)) < 0.2
 		b.gravity_scale = G / 9.8
 		b.mass = clampf(c[3].x * c[3].y * c[3].z * 300.0, 4.0, 220.0)
 		b.physics_material_override = _pm
@@ -272,11 +281,20 @@ func _still(h: Dictionary) -> void:
 		if at.origin.y < -3.0 or absf(at.origin.x) > 130.0:
 			b.queue_free()
 			continue
-		at.origin.y -= 0.03
-		if h["k"] != "bed" and TrojanMap.in_river(Vector2(at.origin.x, at.origin.z)):
-			at.origin.y -= 0.45
-		pts.append(at.origin)
 		var m: ArrayMesh = (p[1] as MeshInstance3D).mesh
+		var wet := TrojanMap.in_river(Vector2(at.origin.x, at.origin.z))
+		if wet and h["k"] == "plank":        # wood that fell in the river goes with it
+			ruin.timber.raft(m, at, m.get_aabb().size, Vector3.ZERO, 0.0, b.linear_velocity)
+			b.queue_free()
+			continue
+		var low := INF                     # on the ground: not under it, and not in the air when its time is up
+		for s in m.get_surface_count():
+			for q: Vector3 in m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				low = minf(low, (at * q).y)
+		var deep := 0.45 if wet else 0.10 if h["k"] == "brown" else 0.04 if h["k"] == "pale" else 0.01
+		if low < -deep or b.linear_velocity.length() > 0.5 and not b.sleeping:
+			at.origin.y -= low + deep
+		pts.append(at.origin)
 		for s in m.get_surface_count():
 			var what := m.surface_get_name(s)
 			if not per.has(what):
@@ -296,8 +314,8 @@ func _still(h: Dictionary) -> void:
 	mi.mesh = out
 	mi.visibility_range_end = 95.0
 	add_child(mi)
-	mi.create_tween().tween_property(mi, "position:y", -0.30 if h["k"] == "brown" else 0.0 if h["k"] == "bed" else -0.06 if h["k"] == "plank" else -0.10, 1.4).set_trans(Tween.TRANS_SINE)      # they press into the ground
-	wrecks.append({"n": mi, "pts": pts, "k": "plank" if h["k"] == "bed" else h["k"]})
+	mi.create_tween().tween_property(mi, "position:y", -0.10 if h["k"] == "brown" else -0.05 if h["k"] == "pale" else 0.0, 1.4).set_trans(Tween.TRANS_SINE)      # stone presses into the ground, wood and iron lie on it
+	wrecks.append({"n": mi, "pts": pts, "k": "plank" if h["k"] == "iron" else h["k"]})
 
 # ---------------------------------------------------------------- what falls
 
@@ -322,16 +340,16 @@ func column(m: ArrayMesh, at: Vector3, way: Vector3, tall: float) -> void:
 	var cells := []
 	var box := m.get_aabb()
 	_shatter(m, _seeds(Vector3i(1, clampi(int(tall / 0.72), 2, 6), 1), box.get_center(), Vector3.RIGHT * 0.25, Vector3.UP * box.size.y, Vector3.BACK * 0.25), cells)
-	_over(m, at, foot, way, tall, deg_to_rad(40.0 if tall > 2.6 else 28.0), cells, 0.9)
+	_over(m, at, foot, way, tall, deg_to_rad(40.0 if tall > 2.6 else 28.0), cells, 0.9, way)
 
 ## A wall: it leans, its stones part where it was hit, and it comes down as blocks.
-func wall(m: ArrayMesh, at: Vector3, side: Vector3, run: Vector3, size: float, tall: float) -> void:
+func wall(m: ArrayMesh, at: Vector3, side: Vector3, run: Vector3, size: float, tall: float, push := Vector3.ZERO) -> void:
 	var box := m.get_aabb()
 	var cells := []
 	_shatter(m, _seeds(Vector3i(clampi(int(size / 1.15), 3, 5), 3 if tall > 1.7 else 2, 1), Vector3(0, box.get_center().y, 0), run * size, Vector3.UP * box.size.y, side * 0.2), cells)
-	_over(m, at, side * 0.3, side, tall, deg_to_rad(20.0), cells, 1.0)
+	_over(m, at, side * 0.3, side, tall, deg_to_rad(20.0), cells, 1.0, push)
 
-func _over(m: ArrayMesh, at: Vector3, foot: Vector3, way: Vector3, tall: float, part: float, cells: Array, big: float) -> void:
+func _over(m: ArrayMesh, at: Vector3, foot: Vector3, way: Vector3, tall: float, part: float, cells: Array, big: float, push := Vector3.ZERO) -> void:
 	var hinge := Node3D.new()
 	add_child(hinge)
 	hinge.position = at + foot
@@ -347,7 +365,7 @@ func _over(m: ArrayMesh, at: Vector3, foot: Vector3, way: Vector3, tall: float, 
 		_loose(cells, base * Transform3D(Basis.IDENTITY, -foot), func(c: Vector3) -> Array:
 			var arm := base.basis * (c - foot)
 			var turn := axis * w * rng.randf_range(0.8, 1.25)
-			return [0.0, turn.cross(arm) + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5)), turn + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.9], "pale")
+			return [0.0, turn.cross(arm) + push * rng.randf_range(0.4, 1.1) + Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3)), turn + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.9], "pale")
 		hinge.queue_free()
 		_late(0.34, func() -> void:
 			var hit := at + way * tall * 0.6
@@ -399,7 +417,7 @@ func rock(m: ArrayMesh, at: Vector3, away: Vector3, big: float) -> void:
 		var d := (c - mid)
 		d.y = absf(d.y) * 0.5
 		d = d.normalized()
-		return [0.04, d * rng.randf_range(2.2, 4.0) + away * rng.randf_range(1.0, 2.6) + Vector3.UP * rng.randf_range(0.8, 2.4), Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3))], "brown"))
+		return [0.04, d * rng.randf_range(0.8, 1.8) + away * rng.randf_range(2.4, 4.4) + Vector3.UP * rng.randf_range(0.8, 2.4), Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3))], "brown"))
 	_shock(at, 0.5 + big * 0.2)
 
 var _waits: Array[Array] = []

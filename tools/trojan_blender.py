@@ -235,29 +235,43 @@ def olive(s, x, z, k=1.0, seed=0, fine=True):
         c = top + np.array([math.cos(a) * r, g.uniform(.1, .6) * k, math.sin(a) * r]); balls.append((c, g.uniform(.72, .95) * k))
         s.tube([[top * (.8, .72, .8), .13 * k, .13 * k], [mixc(top, c, .6), .07 * k, .07 * k]], 5, bark2, M=A)
     balls.append((top + (g.uniform(-.5, .5) * k, 1.45 * k, g.uniform(-.5, .5) * k), .8 * k))
-    dark, mid, lite = rgb("3f5f2a"), rgb("6f9a3c"), rgb("b4c95c")
+    dark, mid, lite = rgb("4a7434"), rgb("7fae45"), rgb("d0de6c")
+    hue = np.array([g.uniform(.92, 1.12), g.uniform(.95, 1.05), g.uniform(.85, 1.1)])      # no two trees of one green
+    dark, mid, lite = dark * hue, mid * hue, lite * hue
     yc = h + .7 * k
+    def tone(y, cy): t = smooth(-1.3 * k, 1.7 * k, y - yc + .8 * (y - cy)); return mixc(mixc(dark, mid, min(1, t * 1.7)), lite, max(0, t - .5) * 1.7)
     for bi, (c, r) in enumerate(balls):
         v, f = ICO[1 if fine else 0]
-        p = v * (1 + .28 * (noise3(v * 2.3 + bi * 7.1 + seed) - .5))[:, None] * r * (1, .82, 1) + c
-        i0 = s.pts(p, A)
-        for a in f:
-            q = p[list(a)]; cc = []
-            for w in q:
-                t = smooth(-1.3 * k, 1.7 * k, w[1] - yc + .8 * (w[1] - c[1])); u = mixc(dark, mid, min(1, t * 1.7)); cc.append(mixc(u, lite, max(0, t - .55) * 1.5))
-            s.face([i0 + t for t in a], np.clip(np.array(cc) * g.uniform(.95, 1.05), 0, 1), "leaf", True)
-        # tufts of leaves that break the round edge
-        for _ in range(34 if fine else 9):
-            d = g.normal(size=3); d[1] = d[1] * .8 + .25; d /= np.linalg.norm(d)
-            o = c + d * r * (1, .82, 1) * .96; u = np.cross(d, g.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(d, u); L = g.uniform(.17, .32) * k
-            i1 = s.pts([o - u * L * .6 - d * .06, o + d * L * .55 - w * L * .5, o + u * L * .9 + d * L * .6, o + d * L * .4 + w * L * .5], A)
-            t = smooth(-1.1 * k, 1.9 * k, o[1] - yc + .8 * (o[1] - c[1])); cl = mixc(mid, lite, t) * g.uniform(.82, 1.14)
-            s.face([i1, i1 + 1, i1 + 2, i1 + 3], np.clip(cl, 0, 1), "leaf", True)
+        p = v * (1 + .28 * (noise3(v * 2.3 + bi * 7.1 + seed) - .5))[:, None] * r * (1, .82, 1) * (.88 if fine else 1) + c
+        i0 = s.pts(p, A); deep = .60 if fine else 1.
+        for a in f: s.face([i0 + t for t in a], np.clip(np.array([tone(w[1], c[1]) * deep for w in p[list(a)]]) * g.uniform(.95, 1.05) * (np.array([.8, 1.12, .7]) if fine else 1), 0, 1), "leaf", True); s.open.add(len(s.f) - 1)
+        if not fine:            # far off: a few flat tufts break the round edge
+            for _ in range(9):
+                d = g.normal(size=3); d[1] = d[1] * .8 + .25; d /= np.linalg.norm(d)
+                o = c + d * r * (1, .82, 1) * .96; u = np.cross(d, g.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(d, u); L = g.uniform(.17, .32) * k
+                i1 = s.pts([o - u * L * .6 - d * .06, o + d * L * .55 - w * L * .5, o + u * L * .9 + d * L * .6, o + d * L * .4 + w * L * .5], A)
+                s.face([i1, i1 + 1, i1 + 2, i1 + 3], np.clip(tone(o[1], c[1]) * g.uniform(.82, 1.14), 0, 1), "leaf", True)
+            continue
+        # near: real leaves (Yahya, Jan 2 2027: "design the leaves again"). Sprays of folded leaves that lie over each
+        # other like tiles, each spray looking outward, the light ones on top
+        n = int(64 * r / k)
+        for j in range(n):
+            y = 1 - 1.75 * (j + .5) / n; q = math.sqrt(max(0, 1 - y * y)); a = j * 2.39996 + bi
+            d = np.array([math.cos(a) * q, y, math.sin(a) * q]) + g.normal(size=3) * .12; d /= np.linalg.norm(d); o = c + d * r * (1, .82, 1) * .86
+            if any(np.linalg.norm((o - c2) / (1, .82, 1)) < r2 * .84 for c2, r2 in balls if c2 is not c): continue
+            e = np.cross(d, (0, 1, 0)) + g.normal(size=3) * .05; e /= np.linalg.norm(e); fall = np.cross(e, d); fall = fall if fall[1] < 0 else -fall
+            for m in range(3):
+                t = (m - 1) * 2.1 + g.uniform(-.6, .6) + j; way = d * .80 + (fall * math.cos(t) + e * math.sin(t)) * .62 + np.array([0, .10, 0])
+                L = g.uniform(.27, .42) * k; W = L * .33; way /= np.linalg.norm(way); w = np.cross(way, d); w /= np.linalg.norm(w); up = np.cross(w, way); up = up if up @ d > 0 else -up
+                col = tone(o[1] + .1 * k, c[1]) * g.uniform(.84, 1.16)
+                i1 = s.pts([o, o + way * L * .48 + w * W - up * W * .35, o + way * L - up * L * .10, o + way * L * .48 - w * W - up * W * .35], A)
+                s.face([i1, i1 + 1, i1 + 2], np.array([col * .72, col * 1.02, col * 1.16]).clip(0, 1), "leaf", True); s.face([i1, i1 + 2, i1 + 3], np.array([col * .72, col * 1.16, col * .88]).clip(0, 1), "leaf", True); s.open.update((len(s.f) - 1, len(s.f) - 2))
     round_light(s, f0, (s.M @ A @ [*(top * (1, .9, 1)), 1])[:3])
 
-def cypress(s, x, z, h=8.5, seed=0):
+def cypress(s, x, z, h=8.5, seed=0, fine=True):
+    f0 = len(s.f)
     g = np.random.default_rng(seed); s.tube([[(x, -.1, z), .24, .24], [(x, 1.2, z), .18, .18]], 6, rgb("7a5639"))
-    dark, mid, lite = rgb("2f5530"), rgb("47753a"), rgb("86a34e")
+    dark, mid, lite = rgb("3c6636"), rgb("5a8a42"), rgb("a3bd5a")
     n, m = 11, 9; P = []
     for j in range(m + 1):
         t = j / m; r = 1.05 * math.sin(math.pi * min(1, .12 + t * .9) ** .75) * (1 - t * .35) * h / 8.5 if j < m else .02
@@ -268,7 +282,15 @@ def cypress(s, x, z, h=8.5, seed=0):
     for j in range(m):
         for i in range(n):
             i2 = (i + 1) % n; q = [j * n + i, (j + 1) * n + i, (j + 1) * n + i2, j * n + i2]
-            t = j / m; s.face([i0 + k for k in q], np.clip(mixc(mixc(dark, mid, t), lite, .28 if (i + j) % 2 else 0) * g.uniform(.94, 1.06), 0, 1), "leaf", True)
+            t = j / m; s.face([i0 + k for k in q], np.clip(mixc(mixc(dark, mid, t), lite, .28 if (i + j) % 2 else 0) * g.uniform(.94, 1.06) * (.72 if fine else 1), 0, 1), "leaf", True)
+    if not fine: return
+    N = int(34 * h)            # flames of scales that climb close to it, each over the one below
+    for q in range(N):
+        t = .02 + .95 * (q + .5) / N; a = q * 2.39996; r = (1.05 * math.sin(math.pi * min(1, .12 + t * .9) ** .75) * (1 - t * .35)) * h / 8.5 * g.uniform(.93, 1.08)
+        d = np.array([math.cos(a), 0, math.sin(a)]); e = np.array([-d[2], 0, d[0]]); o = np.array([x, .7 + t * (h - .7), z]) + d * r; L = g.uniform(.5, .85) * h / 8.5; W = L * .2
+        way = np.array([0, 1., 0]) + d * g.uniform(.12, .42) - d * (.5 * max(0, t - .55)) + e * g.uniform(-.22, .22); way /= np.linalg.norm(way); col = mixc(mixc(dark, mid, .25 + .75 * t), lite, g.random() ** 2 * .75) * g.uniform(.9, 1.12)
+        i1 = s.pts([o - way * L * .25, o + way * L * .35 + e * W - d * .05, o + way * L * .8 + d * .05, o + way * L * .35 - e * W - d * .05])
+        s.face([i1, i1 + 1, i1 + 2], np.array([col * .7, col, col * 1.2]).clip(0, 1), "leaf", True); s.face([i1, i1 + 2, i1 + 3], np.array([col * .7, col * 1.2, col * .86]).clip(0, 1), "leaf", True); s.open.update((len(s.f) - 1, len(s.f) - 2))
 
 def thicket(s, seed, bloom=False):
     """A bush a man can vanish in (Yahya, Jan 2 2027): some 3.8 m wide and 2.7 m high, dark inside, a coat of leaves over it."""
@@ -849,7 +871,7 @@ def field(s):
         for _ in range(16):
             x = m * rng.uniform(8, 118); z = rng.uniform(64, 84); 
             if bed(np.array([x]), np.array([z]))[0] < 7: continue
-            s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.35, 200 + k, False) if rng.random() < .6 else cypress(s, x, z, rng.uniform(7, 10), 200 + k); k += 1
+            s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.35, 200 + k, False) if rng.random() < .6 else cypress(s, x, z, rng.uniform(7, 10), 200 + k, False); k += 1
         for _ in range(7):
             x = m * rng.uniform(128, 150); z = rng.uniform(-36, 52); s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.4, 300 + k, False); k += 1
         s.M = np.eye(4)
