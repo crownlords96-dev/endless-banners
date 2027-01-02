@@ -1978,6 +1978,80 @@ func _demo_kinds() -> void:
 			for v: Array in [[Vector3(15.8, 5.6, 16.6), Vector3(9.9, 0.5, 10.9)], [Vector3(18.5, 3.4, 13.5), Vector3(9.5, 0.6, 10.6)], [Vector3(14.0, 2.2, 17.5), Vector3(9.5, 0.8, 10.4)], [Vector3(3.0, 3.6, 13.0), Vector3(10.0, 0.4, 10.6)], [Vector3(9.5, 11.0, 19.5), Vector3(11.0, 0.0, 12.0)], [Vector3(-5.5, 5.0, 11.0), Vector3(-5.5, 0.3, 4.0)], [Vector3(-5.0, 9.5, 6.0), Vector3(-5.0, 0.0, 3.8)]]:
 				t.film = v
 				await wait(0.7)
+		"joint":      # DRAFT: two mates strike the same enemy together
+			TrojanTraits.joint = true
+			var mate := find(0, func(u: Dictionary) -> bool: return u != me and u["f"].style != "bow" and u["spear"] == null)
+			var him := find(1, func(u: Dictionary) -> bool: return u["f"].id == "harald")
+			for u in t.units:
+				put(u, Vector2(-97.0 if u["team"] == 0 else 97.0, -12 + t.units.find(u) % 5 * 5))
+			me["bot"] = false
+			t.auto = false
+			t.hud.stick = Vector2.ZERO
+			t.yaw = PI * 0.5
+			for round in 3:
+				var at := Vector2(-20.0, -14.0)
+				var hf: Fighter3D = him["f"]
+				hf.hp = hf.max_hp
+				him["pair_rest"] = -1.0
+				put(him, at)
+				put(me, at + Vector2(-4.6, 1.7))
+				put(mate, at + Vector2(-4.6, -1.7))
+				var eye := [Vector3(-25.6, 2.5, -12.6), Vector3(-16.2, 2.2, -10.2), Vector3(-24.0, 1.7, -17.2)][round] as Vector3
+				t.film = [eye, Vector3(-20.6, 1.0, -14.0)]
+				var left := 0.95
+				while left > 0.0:          # both run at him, one from each side
+					var dt := get_process_delta_time()
+					left -= dt
+					for w: Dictionary in [me, mate]:
+						var wf: Fighter3D = w["f"]
+						var goal := Vector3(at.x - 0.75, 0, at.y + (1.6 if w == me else -1.6))
+						var d := goal - wf.holder.position
+						d.y = 0
+						wf.walk(d.normalized() if d.length() > 0.15 else Vector3.ZERO, dt, 4.6, true, true)
+					hf.face_to(Vector3(at.x - 3, 0, at.y), dt, 9.0)
+					await get_tree().process_frame
+				for w: Array in [[me, "heavy"], [mate, "heavy"]]:
+					var wf: Fighter3D = w[0]["f"]
+					wf.energy = Fighter3D.MAX_ENERGY
+					wf.face_to(hf.holder.position, 1.0, 99.0)
+					wf.foe = hf
+					t._strike(w[0], w[1])
+				await wait(2.6)
+			print("joint blows ", t.traits.said)
+		"catapult":   # DRAFT: the catapult beside each castle, what it does and where it stands
+			t.hud.visible = false
+			var c := TrojanDraft.catapult(t, -1.0)
+			TrojanDraft.catapult(t, 1.0)
+			for i in men.size():
+				put(men[i], Vector2(-72.0 + i * 1.6, 22.0))
+			me["bot"] = false
+			put(me, Vector2(-80.0, 17.6))
+			f.holder.rotation.y = PI * 0.5 + 0.3
+			for v: Array in [[Vector3(-69.5, 3.6, 24.5), Vector3(-78, 1.6, 15.0), 1.2], [Vector3(-84.0, 3.4, 23.0), Vector3(-75, 1.8, 15.4), 0.8]]:
+				t.film = [v[0], v[1]]
+				await wait(v[2])
+			c.throw(Vector3(-53.0, 0, 11.0))
+			await wait(1.0)
+			t.film = [Vector3(-60.0, 4.6, 20.0), Vector3(-54, 1.4, 11.0)]
+			await wait(3.4)
+			t.film = [Vector3(-60, 62, 42), Vector3(-66, 0, 12)]
+			await wait(0.8)
+		"cave":       # DRAFT: the way behind the waterfall
+			t.hud.visible = false
+			TrojanDraft.cave(t, -1.0)
+			TrojanDraft.cave(t, 1.0)
+			for i in TrojanLayout.THINGS.size():       # the tree that would stand in its mouth
+				if (TrojanLayout.THINGS[i][1] as Vector2).distance_to(Vector2(-62, 51)) < 3.0 or (TrojanLayout.THINGS[i][1] as Vector2).distance_to(Vector2(-76, 46)) < 2.0 or (TrojanLayout.THINGS[i][1] as Vector2).distance_to(Vector2(-80, 51)) < 3.0:
+					while not t.ruin.todo.is_empty():
+						t.ruin._read()
+					t.ruin._hide(i)
+			for i in men.size():
+				put(men[i], Vector2(-58.0 + i * 1.5, 52.0))
+			me["bot"] = false
+			for v: Array in [[Vector3(-50.5, 4.2, 42.5), Vector3(-66, 2.4, 50.0), 1.2], [Vector3(-56.5, 2.0, 46.5), Vector3(-66, 2.6, 50.0), 1.0], [Vector3(-71.5, 1.9, 50.3), Vector3(-60, 1.4, 50.0), 1.0], [Vector3(-85.0, 3.6, 46.5), Vector3(-74, 1.8, 50), 1.0], [Vector3(-60, 62, 72), Vector3(-66, 0, 42), 0.8]]:
+				t.film = [v[0], v[1]]
+				put(me, Vector2(-66.5, 50.2) if v[0].x > -60.0 else Vector2(-69.0, 50.6) if v[0].x > -80.0 else Vector2(-79.0, 50.0))
+				await wait(v[2])
 		"ruin", "ruin2":       # the field breaks under great blows: each kind of thing once, and what stays
 			t.hud.visible = false
 			for i in men.size():
@@ -2425,6 +2499,7 @@ func _ruins() -> void:
 	await wait(TrojanTraits.FIRM + 0.5)
 	check("after its rest it holds again", t.traits.holds(other))
 	other["f"].id = was
+	check("the joint blow (a draft) is off", not TrojanTraits.joint)
 	# a new match has the whole map again
 	var again := Node3D.new()
 	add_child(again)
