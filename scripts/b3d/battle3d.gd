@@ -4522,6 +4522,7 @@ const EMOJI := {
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"cleopatra": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"kusunoki": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"antarah_ibn_shaddad": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"lu_bu": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
