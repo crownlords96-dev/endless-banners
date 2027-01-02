@@ -20,6 +20,10 @@ func _ready() -> void:
 		_tour.call_deferred()
 	elif opt.has("film"):
 		_film.call_deferred()
+	elif opt.has("demo"):
+		_demo.call_deferred()
+	elif opt.has("bumps"):
+		_bumps.call_deferred()
 	elif opt.has("rules3"):
 		_rules3.call_deferred()
 	elif opt.has("ults"):
@@ -415,6 +419,10 @@ func _shots() -> void:
 	await wait(0.3)
 	var only: String = opt.get("only", "")
 	var h := t.horse
+	if only == "weight":
+		await _shots_weight()
+		get_tree().quit()
+		return
 	if only in ["", "wide"]:
 		t.hud.visible = false
 		t.film = [Vector3(0, 34, 62), Vector3(0, 0, -6)]
@@ -879,3 +887,277 @@ func _new_shots(h: TrojanHorse) -> void:
 		u["shot"] = 200.0 * randf()
 	await wait(3.2)
 	await snap("end")
+
+## Bodies, loose things and the sounds of the field (Jan 2 2027).
+func _bumps() -> void:
+	quiet()
+	await wait(0.5)
+	var me := t.me
+	var foe := find(1, func(u): return not t.shooter(u))
+	var mate := find(0, func(u): return u != me)
+	var run := func(u: Dictionary, d: Vector2, n: int, sp := 6.4) -> void:
+		for i in n:
+			(u["f"] as Fighter3D).walk(Vector3(d.x, 0, d.y), 0.05, sp, true, sp > 4.0)
+			await get_tree().process_frame
+	var y := -22.0
+	for c: Array in TrojanMap.blocks:          # an open piece of grass
+		if (c[0] as Vector2).distance_to(Vector2(0, y)) < 6.0:
+			y -= 2.0
+	put(me, Vector2(-5, y))
+	put(foe, Vector2(0, y))
+	var n0: int = t.bump.said["bump"]
+	await run.call(me, Vector2(1, 0), 14)
+	var lean: float = (foe.get("tilt", Vector2.ZERO) as Vector2).length()
+	await wait(0.5)
+	check("running into an enemy shoves him (%.2f m, leaned %.2f)" % [t.flat(foe).x, lean], t.bump.said["bump"] > n0 and t.flat(foe).x > 0.35)
+	await wait(1.2)
+	check("and he stands upright again", absf((foe["f"] as Fighter3D).holder.rotation.x) + absf((foe["f"] as Fighter3D).holder.rotation.z) < 0.01 and (foe["f"] as Fighter3D).state == "free")
+	n0 = t.bump.said["bump"]
+	put(me, Vector2(-4, y))
+	put(foe, Vector2(0, y))
+	await run.call(me, Vector2(1, 0), 30, 2.2)
+	check("walking up to him does not", t.bump.said["bump"] == n0)
+	await wait(2.5)
+	put(me, Vector2(-5, y))
+	put(foe, Vector2(0, y))
+	(foe["f"] as Fighter3D).holder.rotation.y = -PI * 0.5
+	(foe["f"] as Fighter3D).guard = true
+	n0 = t.bump.said["shield"]
+	await wait(0.6)
+	await run.call(me, Vector2(1, 0), 14)
+	await wait(0.4)
+	check("a raised shield throws the runner back (%.2f m, the other %.2f)" % [t.flat(me).x, t.flat(foe).x], t.bump.said["shield"] > n0 and t.flat(me).x < -2.0)
+	(foe["f"] as Fighter3D).guard = false
+	await wait(2.6)
+	put(me, Vector2(-5, y))
+	put(foe, Vector2(5, y))
+	n0 = t.bump.said["fall"]
+	for i in 16:
+		(me["f"] as Fighter3D).walk(Vector3(1, 0, 0), 0.05, 6.4, true, true)
+		(foe["f"] as Fighter3D).walk(Vector3(-1, 0, 0), 0.05, 6.4, true, true)
+		await get_tree().process_frame
+	check("two at full run: one falls", t.bump.said["fall"] == n0 + 1 and ((me["f"] as Fighter3D).downed() != (foe["f"] as Fighter3D).downed()))
+	await wait(3.5)
+	check("and gets up", (me["f"] as Fighter3D).state == "free" and (foe["f"] as Fighter3D).state == "free")
+	put(foe, Vector2(40, -45))
+	put(me, Vector2(-5, y))
+	put(mate, Vector2(0, y))
+	await run.call(me, Vector2(1, 0), 14)
+	check("a team-mate is only brushed", (mate["f"] as Fighter3D).state == "free" and (me["f"] as Fighter3D).state == "free" and t.bump.said["brush"] > 0)
+	put(mate, Vector2(-40, -45))
+	put(me, Vector2(-7.5, 0))
+	await run.call(me, Vector2(1, 0), 16)
+	check("he bounces off the cart", t.bump.said["cart"] > 0)
+	await wait(1.0)
+	# the last blow throws the body, never through a wall
+	put(me, Vector2(-2, y))
+	put(foe, Vector2(0, y))
+	(foe["f"] as Fighter3D).hp = 5.0
+	(foe["f"] as Fighter3D).take(22.0, me["f"])
+	await wait(1.0)
+	check("the last blow throws the body (%.2f m)" % t.flat(foe).x, t.flat(foe).x > 0.3 and not t.alive(foe))
+	# the loose things
+	var pr := t.props
+	var still := 0
+	for p in pr.all:
+		if (p["body"] as Node3D).position.distance_to((p["home"] as Transform3D).origin) < 0.12 and (p["body"] as Node3D).global_basis.y.y > 0.95:
+			still += 1
+	check("barrels, crates and jars stand in their places (%d of %d)" % [still, pr.all.size()], still == pr.all.size() and still >= 16)
+	for kind: String in ["barrel", "crate", "jar"]:
+		var p: Dictionary = pr.all.filter(func(q): return q["kind"] == kind and float(q["gone"]) <= 0.0)[0]
+		var b: Node3D = p["body"]
+		var from := b.position
+		var d := Vector2(1, 0)
+		for a in 16:                # from a side where nothing stands
+			d = Vector2.from_angle(a * TAU / 16.0)
+			var s := Vector2(from.x, from.z) - d * 3.0
+			if pr._free(s, 0.5) and not pr.all.any(func(q): return q != p and Vector2(q["body"].position.x, q["body"].position.z).distance_to(s + d * 1.5) < 1.5):
+				break
+		put(me, Vector2(from.x, from.z) - d * 3.0)
+		await run.call(me, d, 12)
+		await wait(1.2)
+		if kind == "jar":
+			check("a runner breaks a jar", float(p["gone"]) > 0.0)
+		else:
+			check("a runner kicks a %s over (%.2f m)" % [kind, b.position.distance_to(from)], b.position.distance_to(from) > 0.6 and b.position.y > 0.1 and b.position.y < 1.0)
+	var left: Dictionary = pr.all.filter(func(q): return q["kind"] == "barrel" and float(q["gone"]) <= 0.0)[1]
+	var c: Vector3 = (left["body"] as Node3D).position
+	check("an arrow meets a barrel", pr.shot(c + Vector3(-2, 0, 0), c + Vector3(2, 0, 0)))
+	pr.burst(c, 7.0)
+	check("an ultimate breaks it", float(left["gone"]) > 0.0)
+	left["gone"] = 0.05
+	put(me, Vector2(c.x + 40.0 if c.x < 0.0 else c.x - 40.0, -30))
+	await wait(4.5)
+	check("and it comes back", float(left["gone"]) <= 0.0 and (left["body"] as Node3D).visible)
+	check("the ground is heard: grass, stone, wood, water", TrojanSound.ground(Vector2(0, -30), 0.0) == "tstep_grass" and TrojanSound.ground(Vector2(5, 5), 0.0) == "tstep_stone" \
+		and TrojanSound.ground(TrojanLayout.BRIDGE, 0.2) == "tstep_wood" and TrojanSound.ground(TrojanLayout.RIVER[TrojanLayout.RIVER.size() / 2], 0.0) in ["water_step", "tstep_wood"])
+	# the team's voice: small, like what was said, and never trusted from the net
+	var tone := PackedVector2Array()
+	for i in 44100:
+		var v := 0.4 * sin(i * TAU * 440.0 / 44100.0) * (0.6 + 0.4 * sin(i * TAU * 3.0 / 44100.0))
+		tone.append(Vector2(v, v))
+	var got: Array[PackedByteArray] = []
+	t.voice.send = func(b: PackedByteArray): got.append(b)
+	t.voice.take(tone, 44100.0)
+	var bytes := 0
+	var err := 0.0
+	var all := 0.0
+	var ix := 0
+	for b in got:
+		bytes += b.size()
+		for v in TrojanVoice.unpack(b):
+			var w := 0.4 * sin((ix + 0.5) * TAU * 440.0 / 16000.0 - 0.06) * (0.6 + 0.4 * sin(ix * TAU * 3.0 / 16000.0))
+			err += (v.x - w) * (v.x - w)
+			all += w * w
+			ix += 1
+	check("a voice goes small and comes back (%d bytes a second, %.0f dB clean)" % [bytes, 10.0 * log(all / maxf(err, 1e-9)) / log(10.0)], got.size() >= 24 and bytes < 9000 and err < all * 0.02)
+	t.voice._open = 0.0
+	got.clear()
+	t.voice._rest.clear()
+	var hush := PackedVector2Array()
+	hush.resize(44100)
+	t.voice.take(hush, 44100.0)
+	check("silence sends nothing", got.is_empty())
+	check("broken packets are thrown away", TrojanVoice.unpack(PackedByteArray([1, 2])).is_empty() and TrojanVoice.unpack(PackedByteArray([0, 0, 200, 1, 1])).is_empty())
+	t.voice.hear(mate["name"], TrojanVoice.pack(PackedFloat32Array(Array(tone.slice(0, 640)).map(func(v): return v.x)), [0, 0]))
+	check("a team-mate who speaks is marked", t.voice.speaks(mate["name"]))
+	t.voice.send = Callable()
+	t._press("mic")
+	check("one tap opens the microphone", t.voice.on)
+	t._press("mic")
+	check("one tap shuts it", not t.voice.on)
+	print("BUMPS ", t.bump.said, "  PROPS ", pr.said, "  STEPS ", t.sound.count)
+	print("DONE, failed: ", bad)
+	get_tree().quit(1 if bad else 0)
+
+## The bodies, the loose things, the microphone and the end page.
+func _shots_weight() -> void:
+	var me := t.me
+	var foe := find(1, func(u): return u["f"].id == "harald")
+	var mate := find(0, func(u): return u != me)
+	var run := func(u: Dictionary, d: Vector2, n: int) -> void:
+		for i in n:
+			(u["f"] as Fighter3D).walk(Vector3(d.x, 0, d.y), 1.0 / 30.0, 6.4, true, true)
+			await get_tree().process_frame
+	t.hud.visible = false
+	var y := -22.0
+	t.film = [Vector3(1.5, 2.3, y + 5.6), Vector3(0.4, 1.1, y)]
+	put(me, Vector2(-3.0, y))
+	put(foe, Vector2(0.4, y))
+	(foe["f"] as Fighter3D).holder.rotation.y = PI * 0.5
+	await run.call(me, Vector2(1, 0), 11)
+	await snap("shove")
+	await wait(3.0)
+	put(me, Vector2(-2.6, y))
+	put(foe, Vector2(2.6, y))
+	await wait(0.6)
+	for i in 30:
+		(me["f"] as Fighter3D).walk(Vector3(1, 0, 0), 1.0 / 30.0, 6.4, true, true)
+		(foe["f"] as Fighter3D).walk(Vector3(-1, 0, 0), 1.0 / 30.0, 6.4, true, true)
+		await get_tree().process_frame
+		if (foe["f"] as Fighter3D).downed() or (me["f"] as Fighter3D).downed():
+			break
+	await wait(0.22)
+	await snap("fall")
+	await wait(3.0)
+	put(foe, Vector2(40, -45))
+	var jar: Dictionary = t.props.all.filter(func(q): return q["kind"] == "jar" and (q["body"] as Node3D).position.x < 0.0)[0]
+	var c: Vector3 = (jar["body"] as Node3D).position
+	t.film = [c + Vector3(2.6, 1.9, 4.4), c + Vector3(-0.2, 0.3, 0)]
+	put(me, Vector2(c.x - 30, -30))
+	await wait(0.3)
+	await snap("props")
+	put(me, Vector2(c.x - 1.6, c.z - 1.6))
+	await run.call(me, Vector2(1, 1).normalized(), 12)
+	await snap("kick")
+	t.film = []
+	t.hud.visible = true
+	t._press("mic")
+	t.voice._open = 5.0
+	t.voice.level = 0.8
+	t.voice.hear(mate["name"], PackedByteArray([0, 0, 1, 0, 0]))
+	put(me, Vector2(-14, y))
+	put(mate, Vector2(-10, y))
+	put(foe, Vector2(-9, y + 3))
+	t.yaw = PI * 0.5
+	await wait(0.15)
+	await snap("mic")
+	t.hud.say_t = 5.0
+	f_full(me)
+	put(me, Vector2(-3, 3))
+	await wait(0.1)
+	await snap("plates")
+	put(me, TrojanMap.RACKS[5] + Vector2(-1.2, 0))
+	t.hud.say_t = 0.0
+	await wait(0.1)
+	await snap("rack")
+	t.hud.open_map(true)
+	t.hud.spot = Vector2(20, 10)
+	t.hud.offers = t.signs.offers(t.hud.spot, 0)
+	await wait(0.1)
+	await snap("bigmap")
+	t.hud.open_map(false)
+	me["k"] = 7
+	me["drive"] = 83.0
+	me["beside"] = 41.0
+	t.units[2]["shot"] = 214.0
+	t.units[3]["beside"] = 96.0
+	t.kills = [23, 17]
+	t.clock = 412.0
+	t.finish(1 if opt.has("lose") else 0, "The horse is inside the castle")
+	await wait(4.4)
+	await snap("lose" if opt.has("lose") else "end2")
+
+## A short played piece for a film with sound (--write-movie): bodies, loose things, a fight, the end page.
+func _demo() -> void:
+	quiet()
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var foe := find(1, func(u): return u["f"].id == "harald")
+	var go := func(d: Vector2, sec: float) -> void:
+		var left := sec
+		while left > 0.0:
+			var dt := minf(get_process_delta_time(), 0.1)
+			t.yaw = lerp_angle(t.yaw, atan2(d.x, d.y), minf(1.0, dt * 5.0))
+			f.walk(Vector3(d.x, 0, d.y), dt, 6.4, true, true)
+			await get_tree().process_frame
+			left -= dt
+	var y := -22.0
+	t.yaw = PI * 0.5
+	put(me, Vector2(-10, y))
+	put(foe, Vector2(0, y))
+	(foe["f"] as Fighter3D).holder.rotation.y = -PI * 0.5
+	await wait(0.6)
+	await go.call(Vector2(1, 0), 1.45)            # he shoulders him away
+	await wait(1.6)
+	put(foe, Vector2(t.flat(me).x + 9.0, y))
+	await wait(0.6)
+	for i in 30:                                  # both at a run
+		f.walk(Vector3(1, 0, 0), get_process_delta_time(), 6.4, true, true)
+		(foe["f"] as Fighter3D).walk(Vector3(-1, 0, 0), get_process_delta_time(), 6.4, true, true)
+		await get_tree().process_frame
+		if f.downed() or (foe["f"] as Fighter3D).downed():
+			break
+	await wait(2.6)
+	put(foe, Vector2(40, -40))
+	for p: Dictionary in t.props.all.filter(func(q): return q["kind"] == "jar" and (q["body"] as Node3D).position.x < 0.0).slice(0, 2):
+		var c := Vector2((p["body"] as Node3D).position.x, (p["body"] as Node3D).position.z)
+		var from := c + (Vector2(0, 7) if t.props._free(c + Vector2(0, 7), 0.5) else Vector2(7, 0))
+		put(me, from)
+		t.yaw = atan2((c - from).x, (c - from).y)
+		await wait(0.3)
+		await go.call((c - from).normalized(), 1.35)
+		await wait(0.7)
+	# a fight round the cart, played by the computer
+	for u in t.units:
+		put(u, Vector2((-9.0 if u["team"] == 0 else 9.0) + int(u["i"]) % 2, -5.0 + 2.6 * int(u["i"])))
+		u["bot"] = true
+	await wait(float(opt.get("fight", "11")))
+	me["drive"] = 61.0
+	t.finish(0, "The horse is inside the castle")
+	await wait(5.5)
+	get_tree().quit()
+
+func f_full(u: Dictionary) -> void:
+	(u["f"] as Fighter3D).rage = Fighter3D.MAX_RAGE
+	(u["f"] as Fighter3D).energy = Fighter3D.MAX_ENERGY

@@ -129,6 +129,18 @@ func slot(nm: String) -> String:
 			break
 	return ""
 
+## His sounds come from where he stands, in a mode that listens to places (Sfx.field).
+func _sound(nm: String) -> void:
+	Sfx.here = holder.global_position if holder.is_inside_tree() else Vector3.INF
+	Sfx.play(nm)
+	Sfx.here = Vector3.INF
+
+func _own(key: String) -> bool:
+	Sfx.here = holder.global_position if holder.is_inside_tree() else Vector3.INF
+	var ok := Sfx.own(id, key)
+	Sfx.here = Vector3.INF
+	return ok
+
 func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	var s := slot(nm)
 	if s == "":
@@ -152,8 +164,8 @@ func fall() -> void:
 	busy = 0.0
 	cur = ""
 	play("death", 1.0, 0.1)
-	if not Sfx.own(id, "death"):
-		Sfx.play("death")
+	if not _own("death"):
+		_sound("death")
 
 func alive() -> bool:
 	return state != "dead"
@@ -234,8 +246,8 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
-		Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	if not _own("heavy" if nm == "heavy" else "swing"):
+		_sound(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
@@ -397,7 +409,7 @@ func jump(dir: Vector3, face := Vector3.ZERO) -> bool:
 		# no jump clip of his own: the jump is made in code over his standing pose
 		play("idle", 1.0, 0.08)
 		Flip3D.hop(self)
-	Sfx.play("dodge")
+	_sound("dodge")
 	return true
 
 ## A jump clip of his own, or a skeleton the code-made jump can bend.
@@ -524,9 +536,9 @@ func _events() -> void:
 	for e in Char3D.events_in(holder, s, ev_p, p):
 		match String(e.get("kind", "")):
 			"sound":
-				Sfx.play(String(e.get("name", "")))
+				_sound(String(e.get("name", "")))
 			"step":
-				Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
+				_sound(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
 			"hit":
 				if state == "attack" and not spec.is_empty():
 					# an equipped move: the battle plays its effect and deals its hits
@@ -631,12 +643,12 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		busy = 0.0
 		cur = ""
 		play("death", 1.0, 0.1)
-		if not Sfx.own(id, "death"):
-			Sfx.play("death")
+		if not _own("death"):
+			_sound("death")
 		return
 	if blocked:
-		if not Sfx.own(id, "block"):
-			Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+		if not _own("block"):
+			_sound("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
@@ -705,7 +717,7 @@ func win() -> void:
 	play("victory")
 	if not crowned:      # his own victory shout, once a fight
 		crowned = true
-		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): Sfx.own(id, "win"))
+		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): _own("win"))
 
 ## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
 func cast(sec: float) -> void:

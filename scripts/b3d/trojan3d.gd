@@ -83,6 +83,10 @@ var life: TrojanLife
 var signs: TrojanSign       # what the team tells one another
 var dusk: TrojanDusk         # the last two minutes
 var fader: OcclusionFader    # what stands between the camera and him is seen through
+var sound: TrojanSound       # each sound from its own place
+var bump: TrojanBump         # bodies that run into each other
+var voice: TrojanVoice       # the team's microphone
+var props: TrojanProps       # barrels, crates and jars
 var ult: TrojanUlt           # the commanders' ultimates
 var guards := 0              # team-mates walking with the driver
 var horn := [true, true]
@@ -132,6 +136,13 @@ func _ready() -> void:
 	for m: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		if String(m.name).begins_with("tower_") or String(m.name).begins_with("gateway_") or String(m.name).begins_with("front_"):
 			fader.watch(m)
+	props = TrojanProps.new()
+	props.setup(self)
+	bump = TrojanBump.new(self)
+	sound = TrojanSound.new()
+	sound.setup(self)
+	voice = TrojanVoice.new()
+	add_child(voice)
 	ult = TrojanUlt.new()
 	ult.setup(self)
 	hud = TrojanHud.new()
@@ -262,13 +273,16 @@ func _process(dt: float) -> void:
 			if u["bot"] and alive(u):
 				_bot(u, dt)
 		_drive(dt)
-	_apart()
+	_apart(dt)
+	bump.tick(dt)
 	ult.tick(dt)
 	for u in units:
 		_settle(u, dt)
 		(u["f"] as Fighter3D).tick(dt)
 		_off_cart(u)
 	ult.settle()
+	props.tick(dt)
+	sound.tick(dt)
 	cart.tick(dt, int(rider["team"]) if not rider.is_empty() else -1, cam.global_position, Data.sound_on)
 	var steps: Array = []
 	for u in units:
@@ -310,10 +324,11 @@ func _judge() -> void:
 
 func finish(team: int, why: String) -> void:
 	live = false
+	voice.shut()
 	over = "VICTORY" if team == int(me["team"]) else "DEFEAT"
 	over_why = why
 	over_t = 0.0
-	Sfx.play("win" if over == "VICTORY" else "gong")
+	Sfx.play_stream(load("res://assets/music/%s.ogg" % ("arena_win" if over == "VICTORY" else "arena_lose")), -2.0)
 	for u in units:
 		var f: Fighter3D = u["f"]
 		f.move_now = ""
@@ -347,6 +362,7 @@ func _return(u: Dictionary) -> void:
 	u["y"] = 0.0
 	u["vy"] = 0.0
 	u["goal"] = at
+	bump.clear(u)
 	Bits3D.rise(world, f.holder.position, TrojanMap.BLUE if u["team"] == 0 else TrojanMap.RED, 14)
 	if u["f"] == me["f"]:
 		yaw = PI * 0.5 if me["team"] == 0 else -PI * 0.5
@@ -365,7 +381,7 @@ func _down(u: Dictionary, by: Dictionary) -> void:
 		by["k"] = int(by["k"]) + 1
 		kills[by["team"]] += 1
 		tell("%s  >  %s" % [by["name"], u["name"]], by["team"])
-	Sfx.play("fall")
+	Sfx.at((u["f"] as Fighter3D).holder.global_position, "fall")
 
 ## Feet on the ground, on the ramp or on the platform; the driver in his saddle.
 func _settle(u: Dictionary, dt: float) -> void:
@@ -386,6 +402,7 @@ func _settle(u: Dictionary, dt: float) -> void:
 			var out := TrojanCart.outside(go, horse.flat(), horse.rotation.y)
 			if out != go:
 				cart.touch(go)
+				bump.cart(u, (out - go).normalized(), dt)
 				go = out
 		now = go
 	u["last"] = now
@@ -418,7 +435,7 @@ func _off_cart(u: Dictionary) -> void:
 func _hip(f: Fighter3D) -> float:
 	return float(f.holder.get_meta("def", {}).get("height", 2.2)) * 0.5
 
-func _apart() -> void:
+func _apart(dt: float) -> void:
 	for i in units.size():
 		var a := units[i]
 		if not alive(a) or riding(a):
@@ -434,6 +451,7 @@ func _apart() -> void:
 			var need := 1.5 if a["team"] == b["team"] else 1.8
 			var l := v.length()
 			if l < need:
+				bump.meet(a, b, Vector2(v.x, v.z) / l if l > 0.01 else Vector2.RIGHT, dt)
 				var push := (v / l if l > 0.01 else Vector3.RIGHT) * (need - l) * 0.5
 				fa.holder.position -= push
 				fb.holder.position += push
@@ -511,6 +529,7 @@ func _swing(_f: Fighter3D, _mv: String, u: Dictionary) -> void:
 		return
 	# he may have died, mounted or climbed since the blow began
 	var f: Fighter3D = u["f"]
+	props.swing(f, f.move_now != "strike")
 	for o in units:
 		if o["f"] == f.foe:
 			if not alive(o) or safe(o) or (riding(o) and not u["spearman"]) or (not riding(o) and not level(u, o)):
@@ -536,7 +555,8 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 	if cam.global_position.distance_to(at) < 45.0:
 		var dir := (at - attacker.holder.global_position).normalized() if attacker != null else Vector3.UP
 		Bits3D.sparks(world, at, -dir, Color("#ffd27a") if blocked else Color("#c5281c"), 8, 4.0)
-		Sfx.play("block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
+		Sfx.at(at, "block_mace" if blocked else ("hit_arrow" if zone != "" else "hit_sword"))
+	bump.blow(a, v, dmg, blocked)
 	if v["f"] == me["f"]:
 		shake = maxf(shake, 0.12)
 	if a.get("f") == me["f"]:
@@ -607,7 +627,7 @@ func _throw_spear(u: Dictionary) -> void:
 	var to := _target_of(u)
 	_drop_spear(u)
 	_loose(u, TrojanMap.spear(), to, 0.8, false, SPEAR_DMG, 30.0)
-	Sfx.play("whirl_spear")
+	Sfx.at((u["f"] as Fighter3D).holder.global_position, "whirl_spear")
 
 func _loose(u: Dictionary, node: Node3D, to: Vector3, k: float, heavy: bool, dmg: float, far: float) -> void:
 	var f: Fighter3D = u["f"]
@@ -656,8 +676,15 @@ func _fly(dt: float) -> void:
 		if hit:
 			node.queue_free()
 			continue
+		if props.shot(a, b):
+			node.queue_free()
+			continue
 		if _wall(a, b) or b.y < TrojanMap.height(Vector2(b.x, b.z)) - 0.15 or b.y < (TrojanMap.WADE if TrojanMap.in_river(Vector2(b.x, b.z)) else 0.0):
 			s["stuck"] = 6.0
+			if TrojanMap.in_river(Vector2(b.x, b.z)) and b.y < 0.3:
+				Sfx.at(b, "water_step")
+			else:
+				Sfx.at(b, "tarrow_wood" if b.y > 0.4 else "tarrow_ground")
 			node.global_position = b
 			keep.append(s)
 			continue
@@ -959,7 +986,7 @@ func take_spear(u: Dictionary) -> void:
 	hold.rotation = Vector3(-1.05, 0.5, 0)
 	hold.add_child(s)
 	u["spear"] = hold
-	Sfx.play("draw")
+	Sfx.at(f.holder.global_position, "draw")
 
 func _drop_spear(u: Dictionary) -> void:
 	if u["spear"] != null:
@@ -1010,6 +1037,10 @@ func _press(what: String) -> void:
 		return
 	if what == "map" or what == "map_close":
 		hud.open_map(what == "map" and live)
+		return
+	if what == "mic":
+		if voice.toggle() and not voice.send.is_valid():
+			say("TEAM VOICE OPENS WITH ONLINE TEAMS", 2.2)
 		return
 	if what == "signal":
 		hud.say_t = 0.0 if hud.say_t > 0.0 or not live else 5.0

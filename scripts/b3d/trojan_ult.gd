@@ -223,6 +223,7 @@ func _beast(f: Fighter3D, victim: Fighter3D, d: Dictionary) -> void:
 	var at := victim.holder.global_position
 	Sfx.play("ult_boom")
 	shake = maxf(shake, 0.45)
+	host.props.burst(at, 7.0)
 	var away := at - f.holder.global_position
 	away.y = 0
 	away = away.normalized() if away.length() > 0.1 else f.forward()
