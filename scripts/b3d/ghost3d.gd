@@ -170,7 +170,7 @@ void fragment() {
 "
 static var _code_grey: Shader = null
 static var ash := false     # the grey soldier's mist is pale ash, not black
-static func dress_grey(holder: Node3D, size := 1.0) -> ShaderMaterial:
+static func dress_grey(holder: Node3D, size := 1.0, who = null) -> ShaderMaterial:
 	if _code_grey == null:
 		_code_grey = Shader.new()
 		_code_grey.code = CODE_GREY
@@ -181,6 +181,15 @@ static func dress_grey(holder: Node3D, size := 1.0) -> ShaderMaterial:
 		mi.material_overlay = null
 	holder.scale *= size
 	ash = true
+	var sk: Skeleton3D = holder.get_meta("skel") if holder.has_meta("skel") else null
+	if sk != null:
+		var w := Wraith.new()
+		w.name = "Wraith"
+		w.holder = holder
+		w.who = who
+		w.mat = m
+		w.find(sk)
+		sk.add_child(w)
 	holder.set_meta("trail_color", GREY)
 	holder.set_meta("fx_pal", [GREY, GREY.darkened(0.4), GREY.lightened(0.25)])
 	holder.set_meta("ghost_mats", [m])
@@ -203,6 +212,145 @@ static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 	holder.set_meta("ghost_mats", [m])
 	_eyes(holder)
 	return m
+
+## How a ghost moves (Yahya, Jan 2 2027: "motions of their own, not like a human"). It
+## works on top of the soldier's clips, every frame:
+## - he does not walk: he hangs in the air, rising and falling, and his legs trail behind
+##   him like rags, further the faster he is carried;
+## - his whole body leans into the way he drifts, hunched, swaying like a thing on a string;
+## - his head lolls to one side and now and then snaps to another angle; in a blow it
+##   turns right round once, as no neck can;
+## - his shield arm hangs dead and swings after him;
+## - every few seconds he flickers: half of him is not there and he stands a hand's
+##   breadth aside for a moment; when he is hurt he shudders.
+## All of it is random in time and size, so two ghosts never move alike.
+class Wraith extends SkeletonModifier3D:
+	var holder: Node3D
+	var who = null                 # his Fighter3D (state, guard), or null in a film
+	var mat: ShaderMaterial
+	var b := {}                    # bone name -> index
+	var t := 0.0
+	var seed_t := 0.0
+	var last_at := Vector3.ZERO
+	var vel := Vector3.ZERO        # in his own frame: x to his side, z ahead
+	var twitch := Vector3.ZERO     # the head's snapped angle, easing back
+	var twitch_in := 2.0
+	var flick := 0.0               # seconds left of a flicker
+	var flick_in := 3.0
+	var flick_side := 0.0
+	var atk := 9.0                 # seconds since his blow began
+	var was := ""
+	var arm_w := 1.0
+
+	func find(sk: Skeleton3D) -> void:
+		for i in sk.get_bone_count():
+			var n := String(sk.get_bone_name(i))
+			b[n.get_slice(":", n.get_slice_count(":") - 1).trim_prefix("mixamorig_")] = i
+		seed_t = randf() * 40.0
+		twitch_in = randf_range(0.8, 3.5)
+		flick_in = randf_range(2.0, 6.0)
+		last_at = holder.global_position
+
+	## Turns bone `name` by `ang` about `axis`, given in HIS frame (x side, y up, z ahead).
+	func _turn(sk: Skeleton3D, name: String, axis: Vector3, ang: float, m: Basis) -> void:
+		if not b.has(name) or absf(ang) < 0.0005:
+			return
+		var g := sk.get_bone_global_pose(b[name])
+		g.basis = Basis((m * axis).normalized(), ang) * g.basis
+		sk.set_bone_global_pose(b[name], g)
+
+	func _rest(sk: Skeleton3D, name: String) -> void:
+		if b.has(name):
+			sk.set_bone_pose_rotation(b[name], sk.get_bone_rest(b[name]).basis.get_rotation_quaternion())
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or holder == null or not is_instance_valid(holder):
+			return
+		var dt := minf(get_process_delta_time(), 0.05)
+		t += dt
+		var tt := t + seed_t
+		# his frame -> the skeleton's frame
+		var m := sk.global_transform.basis.orthonormalized().inverse() * holder.global_transform.basis.orthonormalized()
+		var now := holder.global_position
+		var v := holder.global_transform.basis.orthonormalized().inverse() * ((now - last_at) / maxf(dt, 0.001))
+		last_at = now
+		v.y = 0.0
+		if v.length() > 20.0:
+			v = Vector3.ZERO           # he was put somewhere, not carried
+		vel = vel.lerp(v, clampf(dt * 5.0, 0.0, 1.0))
+		var speed := vel.length()
+		var state := String(who.state) if who != null else "free"
+		if state == "dead":
+			return
+		if state == "attack" and was != "attack":
+			atk = 0.0
+		was = state
+		atk += dt
+		# ---- the flicker and the shudder
+		flick_in -= dt
+		if flick_in <= 0.0:
+			flick_in = randf_range(2.5, 7.0)
+			flick = randf_range(0.07, 0.16)
+			flick_side = randf_range(0.08, 0.2) * (1.0 if randf() < 0.5 else -1.0)
+		var side := 0.0
+		if flick > 0.0:
+			flick -= dt
+			side = flick_side
+			if mat != null:
+				mat.set_shader_parameter("fade", 0.5 if flick > 0.0 else 0.0)
+		var shake := Vector3.ZERO
+		if state == "hurt":
+			shake = Vector3(randf_range(-0.035, 0.035), randf_range(-0.02, 0.02), randf_range(-0.035, 0.035))
+		# ---- the body hangs in the air and leans into its way
+		if b.has("Hips"):
+			var lift := 0.11 + 0.055 * sin(tt * 1.7) + 0.02 * sin(tt * 3.1) + (0.1 * sin(minf(atk / 0.5, 1.0) * PI) if state == "attack" else 0.0)
+			var p := sk.get_bone_pose_position(b["Hips"])
+			sk.set_bone_pose_position(b["Hips"], p + m * (Vector3(side, lift, 0.0) + shake))
+			_turn(sk, "Hips", Vector3.RIGHT, clampf(vel.z * 0.08, -0.35, 0.42), m)
+			_turn(sk, "Hips", Vector3.BACK, clampf(-vel.x * 0.1, -0.4, 0.4) + 0.05 * sin(tt * 0.9), m)
+		# ---- the legs do not step: they hang and trail
+		var trail := 0.22 + 0.55 * clampf(speed / 3.0, 0.0, 1.0) * signf(vel.z + 0.001) + 0.0
+		for sd: Array in [["Left", 0.0], ["Right", 1.9]]:
+			var n: String = sd[0]
+			_rest(sk, n + "UpLeg")
+			_rest(sk, n + "Leg")
+			_rest(sk, n + "Foot")
+			var sway: float = 0.12 * sin(tt * 2.1 + sd[1]) + 0.05 * sin(tt * 3.7 + sd[1])
+			_turn(sk, n + "UpLeg", Vector3.RIGHT, trail * 0.45 + sway, m)
+			_turn(sk, n + "UpLeg", Vector3.BACK, clampf(-vel.x * 0.12, -0.4, 0.4), m)
+			_turn(sk, n + "Leg", Vector3.RIGHT, 0.22 + absf(trail) * 0.35 + sway * 0.8, m)
+			_turn(sk, n + "Foot", Vector3.RIGHT, 0.7, m)
+		# ---- hunched, swaying like a thing on a string
+		_turn(sk, "Spine1", Vector3.RIGHT, 0.2 + 0.05 * sin(tt * 1.3), m)
+		_turn(sk, "Spine1", Vector3.BACK, 0.07 * sin(tt * 1.1 + 0.8), m)
+		# ---- the head: lolling, snapping, and once right round in a blow
+		twitch_in -= dt
+		if twitch_in <= 0.0:
+			twitch_in = randf_range(1.0, 4.5)
+			twitch = Vector3(randf_range(-0.3, 0.3), randf_range(-0.7, 0.7), randf_range(-0.55, 0.55))
+		twitch = twitch.lerp(Vector3.ZERO, clampf(dt * 2.2, 0.0, 1.0))
+		_turn(sk, "Head", Vector3.BACK, 0.28 * sin(tt * 0.7) + twitch.z, m)
+		_turn(sk, "Head", Vector3.RIGHT, 0.12 + twitch.x, m)
+		var spin := 0.0
+		if state == "attack" and atk < 0.38:
+			spin = TAU * smoothstep(0.0, 0.38, atk)
+		_turn(sk, "Head", Vector3.UP, twitch.y + spin, m)
+		# ---- the shield arm hangs dead and swings after him (not in his guard or his blows' own clips)
+		var free: bool = state == "free" and not (who != null and who.guard)
+		arm_w = move_toward(arm_w, 1.0 if free else 0.0, dt * 5.0)
+		if arm_w > 0.01 and b.has("LeftArm"):
+			var qa := sk.get_bone_pose_rotation(b["LeftArm"])
+			var qf := sk.get_bone_pose_rotation(b["LeftForeArm"]) if b.has("LeftForeArm") else Quaternion.IDENTITY
+			_rest(sk, "LeftArm")
+			_rest(sk, "LeftForeArm")
+			_turn(sk, "LeftArm", Vector3.RIGHT, 0.2 + clampf(vel.z * 0.16, -0.5, 0.7) + 0.14 * sin(tt * 1.9), m)
+			_turn(sk, "LeftArm", Vector3.BACK, 0.18 + 0.08 * sin(tt * 1.3), m)
+			_turn(sk, "LeftForeArm", Vector3.RIGHT, -0.25 + 0.1 * sin(tt * 2.3), m)
+			if arm_w < 0.99:
+				sk.set_bone_pose_rotation(b["LeftArm"], qa.slerp(sk.get_bone_pose_rotation(b["LeftArm"]), arm_w))
+				if b.has("LeftForeArm"):
+					sk.set_bone_pose_rotation(b["LeftForeArm"], qf.slerp(sk.get_bone_pose_rotation(b["LeftForeArm"]), arm_w))
 
 class LegHide extends SkeletonModifier3D:
 	var legs: PackedInt32Array = []
