@@ -1670,7 +1670,7 @@ func _ghost_dress(f: Fighter3D) -> void:
 		if f.holder.has_meta("horse"):
 			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
 	elif f.id == Ghost3D.SOLDIER_ID:
-		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0)
+		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0, f)
 	else:
 		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
