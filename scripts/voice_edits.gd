@@ -94,6 +94,53 @@ const V := {
 			}
 		}
 	},
+	"foe_cleopatra": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Rome sends soldiers. I send one arrow."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I am the Nile. You are only sand."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Bow now, and I may forget your name."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "Straight to the heart!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "The hood opens!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Burn like the harbour!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Sleep, little serpent."
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "The sea wind is mine!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "From the top of the lighthouse!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Night of the cobra!"
+			}
+		}
+	},
 	"foe_eulji_mundeok": {
 		"chance": 40,
 		"cd": 10,
