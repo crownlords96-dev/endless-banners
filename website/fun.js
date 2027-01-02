@@ -43,7 +43,7 @@
       ask.hidden = true; out.hidden = false; out.textContent = "";
       out.append(put("small", "", "You are", "أنت"), put("h1", "", m.en, m.ar));
       if (m.t[0]) out.append(put("p", "t", m.t[0], m.t[1]));
-      var i = el("img"); i.src = "img/commander/" + m.id + "_card.jpg"; i.alt = m.en; i.width = 540; i.height = 960; out.append(i);
+      var i = el("img"); i.src = "img/commander/" + m.id + "_card.webp"; i.alt = m.en; i.width = 540; i.height = 960; out.append(i);
       out.append(put("p", "why", WHY[best][0], WHY[best][1]), put("p", "story", m.s[0], m.s[1]));
       var acts = el("div", "acts"), share = put("button", "btn", "Share the result", "شارك النتيجة"), page = put("a", "btn plain", "Meet this commander", "تعرّف على هذا القائد"), again = put("button", "text", "Try again", "أعد المحاولة");
       share.type = again.type = "button"; page.href = "commanders/" + m.slug + ".html";
@@ -70,7 +70,7 @@
       sides.forEach(function (s, i) {
         var m = now[i], img = $("img", s);
         $("select", s).value = m.slug; $("a", s).href = "commanders/" + m.slug + ".html";
-        if (img.dataset.id !== m.id) { img.dataset.id = m.id; img.src = "img/commander/" + m.id + "_card.jpg"; img.alt = m.en; s.classList.remove("in"); void s.offsetWidth; s.classList.add("in"); }
+        if (img.dataset.id !== m.id) { img.dataset.id = m.id; img.src = "img/commander/" + m.id + "_card.webp"; img.alt = m.en; s.classList.remove("in"); void s.offsetWidth; s.classList.add("in"); }
       });
       rows.textContent = "";
       [["Civilization", "الحضارة", function (m) { return m.c; }], ["Weapon", "السلاح", function (m) { return m.w; }], ["Fights", "القتال", function (m) { return m.far ? ["From afar", "من بعيد"] : ["Up close", "عن قرب"]; }],

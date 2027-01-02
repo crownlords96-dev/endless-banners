@@ -84,7 +84,7 @@
     if (box.hidden) return;
     var taken = me && localStorage.getItem(giftKey()) === giftDay();
     box.textContent = "";
-    var i = el("img"); i.src = "img/shop/gems_1.png"; i.alt = ""; box.appendChild(i);
+    var i = el("img"); i.src = "img/shop/gems_1.webp"; i.alt = ""; box.appendChild(i);
     var d = el("div"); d.appendChild(el("h2", "", w("gift"))); d.appendChild(el("p", "", w("giftsub").replace("#", num(gift.gems)))); d.appendChild(clock("giftnext")); box.appendChild(d);
     if (gift_msg) { var n = el("p", "say", w(gift_msg)); n.setAttribute("role", "status"); d.appendChild(n); }
     var b = el("button", "btn", w(taken ? "gifttaken" : gift_busy ? "giftwait" : me ? "gifttake" : "giftsign")); b.type = "button"; b.disabled = !!taken || gift_busy;
@@ -129,7 +129,7 @@
     if (f) { $("featured").hidden = false; $("feat_txt").textContent = C96.lang() === "ar" ? f.ar : f.en; $("feat_img").src = f.img; }
     var box = $("packs"); box.textContent = "";
     document.querySelectorAll(".shop-tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === tab)); });
-    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") { $("tab_txt").textContent = w("n_" + tab) + " "; if (tab === "daily") $("tab_txt").appendChild(clock("next")); $("tab_note").style.backgroundImage = "url(img/shop/" + tab + "_banner.jpg)"; }
+    $("tab_note").hidden = tab === "gems"; if (tab !== "gems") { $("tab_txt").textContent = w("n_" + tab) + " "; if (tab === "daily") $("tab_txt").appendChild(clock("next")); $("tab_note").style.backgroundImage = "url(img/shop/" + tab + "_banner.webp)"; }
     (tab === "gems" ? data.items : data.offers.filter(function (o) { return o.tab === tab; })).forEach(function (it) {
       var c = el("article", "pack"); c.tabIndex = 0;
       if (data.web_extra && !it.tab) c.appendChild(el("span", "ribbon", w("extra") + " " + data.web_extra + "%"));

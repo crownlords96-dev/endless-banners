@@ -7,6 +7,7 @@ updates.html and shows the newest one on the home page. Every text has English +
 import html
 import json
 import os
+import re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "website")
 CUR = ' aria-current="page"'
@@ -116,8 +117,8 @@ def stores(center=False):
 
 
 def feat(img, h_en, h_ar, p_en, p_ar):
-    return ('<article class="feat"><img src="img/%s_s.jpg" srcset="img/%s_s.jpg 600w, img/%s.jpg 1200w" '
-            'sizes="(max-width: 640px) 100vw, 360px" alt="" loading="lazy" width="600" height="338">'
+    return ('<article class="feat"><img src="img/%s_s.jpg" srcset="img/%s_s.jpg 600w, img/%s_m.webp 900w" '
+            'sizes="(max-width: 640px) 74vw, 360px" alt="" loading="lazy" width="600" height="338">'
             '<div><h3>%s</h3><p>%s</p></div></article>') % (img, img, img, L(h_en, h_ar), L(p_en, p_ar))
 
 
@@ -361,7 +362,7 @@ def main():
     s += '''<main class="wide home">
 <section class="hero big"><div class="pic"><picture><source media="(max-width: 640px)" srcset="img/hero_phone.jpg" width="900" height="900"><img src="img/hero_wide.jpg" alt="Baybars, commander of Arabia, before his desert city" width="1920" height="1080" fetchpriority="high"></picture>%s<i class="embers" aria-hidden="true"></i></div><div class="in"><h1>%s</h1><p>%s</p>%s<span class="note-soon">%s</span></div></section>
 ''' % (
-        film("hero", "hero-film").replace(" loop", "").replace(' poster="img/film/hero.jpg"', "") if has("img/film/hero.mp4") else "",
+        film("hero", "hero-film").replace(" loop", ' data-phone="img/film/hero_phone.mp4"' if has("img/film/hero_phone.mp4") else "").replace(' poster="img/film/hero.jpg"', "") if has("img/film/hero.mp4") else "",
         L("Forge your legend", "اصنع أسطورتك"),
         L("Choose a civilization, take command of its legendary leaders and win real-time duels across endless stages. Then prove yourself against real players in the online Arena.",
           "اختر حضارتك وقُد أبطالها الأسطوريين، وانتصر في مبارزات مباشرة عبر مراحل لا تنتهي. ثم أثبت نفسك أمام لاعبين حقيقيين في الساحة أونلاين."),
@@ -549,7 +550,29 @@ SUPPORT_BODY = '''<main>
        L("Subject", "الموضوع"), L("Message", "الرسالة"), L("SEND", "إرسال"), L("Your tickets", "تذاكرك"))
 
 
+with open(os.path.join(ROOT, "..", "tools", "website_light.json"), encoding="utf-8") as _f:
+    TINY = json.load(_f)
+PIC = re.compile(r"img/([\w/]+)\.(?:jpg|png)")
+
+
+def light(text):
+    """The page's pictures as .webp (tools/website_light.py makes them), with a tiny blurred preview behind
+    each until it has loaded. The <head> keeps .jpg: chat apps need it for the picture of a shared link."""
+    top, cut, body = text.partition("</head>")
+    small = body.find("<dialog") if "<dialog" in body else len(body)  # no previews in windows that open later
+
+    def preview(m):
+        key = re.search(r' src="img/([\w/]+)\.', m[0])
+        key = key and ("hero_phone" if key[1] == "hero_wide" else key[1][:-2] if key[1].endswith("_s") else key[1])
+        return m[0] if m.start() > small or key not in TINY else '<img style="background:url(%s) center/cover"%s' % (TINY[key], m[0][4:])
+
+    body = re.sub(r"<img [^>]*>", preview, body)
+    body = PIC.sub(lambda m: "img/%s.webp" % m[1] if has("img/%s.webp" % m[1]) else m[0], body)
+    return top + cut + body
+
+
 def write(name, text):
+    text = light(text)
     with open(os.path.join(ROOT, name), "w", encoding="utf-8") as f:
         f.write(text)
     print("wrote", name)
