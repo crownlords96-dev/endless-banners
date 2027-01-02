@@ -836,7 +836,7 @@ func _draw_screen_fx() -> void:
 	var h = host.hero
 	if h != null and h.alive() and host.over == "" and h.hp < h.max_hp * 0.25:
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU / 0.95)
-		var a := 0.28 + 0.22 * beat
+		var a: float = (0.28 + 0.22 * beat) * (1.0 - 0.75 * host.screen_k)   # his last tenth has a screen of its own
 		var red := Color(0.75, 0.02, 0.02, a)
 		var none := Color(0.75, 0.02, 0.02, 0.0)
 		var w := size.x
