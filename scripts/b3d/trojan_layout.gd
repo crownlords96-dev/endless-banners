@@ -262,3 +262,25 @@ const ROADS := {
 	"C>S": [Vector2(0.00, 0.00), Vector2(-0.10, 3.07), Vector2(-0.19, 6.15), Vector2(0.00, 9.00), Vector2(0.74, 11.52), Vector2(1.77, 13.81), Vector2(2.60, 16.00), Vector2(3.22, 18.05), Vector2(3.64, 19.99), Vector2(3.40, 22.00), Vector2(1.90, 24.24), Vector2(-0.26, 26.54), Vector2(-1.80, 28.60), Vector2(-2.12, 30.28), Vector2(-1.81, 31.72), Vector2(-1.40, 33.00), Vector2(-1.01, 34.10), Vector2(-0.50, 35.05), Vector2(0.00, 36.00)],
 }
 const BRIDGE := Vector2(30.60, 31.80)
+
+## The circles and the spear racks; the last four of each stand on the long roads.
+const RUNES := [Vector2(-19.00, -21.00), Vector2(19.00, -21.00), Vector2(-13.00, 26.00), Vector2(13.00, 26.00), Vector2(-50.00, -39.00), Vector2(50.00, -39.00), Vector2(-49.40, 39.14), Vector2(49.40, 39.14)]
+const RACKS := [Vector2(-82.00, -11.00), Vector2(82.00, -11.00), Vector2(-82.00, 11.00), Vector2(82.00, 11.00), Vector2(9.5, 17.5), Vector2(-9.5, -17.5), Vector2(-41.00, -34.00), Vector2(41.00, -34.00), Vector2(-44.64, 32.94), Vector2(44.64, 32.94)]
+
+## Tops of the flag poles: x, y, z, team.
+const FLAGS := [
+	Vector4(-87.10, 13.88, 6.60, 0),
+	Vector4(-88.60, 18.58, 18.00, 0),
+	Vector4(-110.00, 20.58, 18.00, 0),
+	Vector4(-87.10, 13.88, -6.60, 0),
+	Vector4(-88.60, 18.58, -18.00, 0),
+	Vector4(-110.00, 20.58, -18.00, 0),
+	Vector4(-108.00, 25.28, -0.00, 0),
+	Vector4(87.10, 13.88, -6.60, 1),
+	Vector4(88.60, 18.58, -18.00, 1),
+	Vector4(110.00, 20.58, -18.00, 1),
+	Vector4(87.10, 13.88, 6.60, 1),
+	Vector4(88.60, 18.58, 18.00, 1),
+	Vector4(110.00, 20.58, 18.00, 1),
+	Vector4(108.00, 25.28, 0.00, 1),
+]

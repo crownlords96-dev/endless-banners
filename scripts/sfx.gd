@@ -145,11 +145,14 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"swing_axe", "hit_axe", "hit_axe_heavy", "block_axe",
 	# Dec 31 (Yahya: more effects): the sword leaves its sheath, the shield goes up, blood on
 	# the sand, the crowd's gasp, a fallen man's weapon, the weapon taking light
-	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow"]
+	"draw", "guard_up", "blood", "crowd_gasp", "clatter", "glow", "shield_crack",
+	# Jan 2 2027: the Trojan Horse field (tools/trojan_field_sound.py)
+	"tstep_grass", "tstep_stone", "tstep_wood", "tbump", "tcart", "tarrow_wood", "tarrow_ground", "tpot", "tplank", "tbarrel"]
 const BANK_VARS := 3
-const BANK_DB := {"sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
+const BANK_DB := {"tstep_grass": -15.0, "tstep_stone": -14.0, "tstep_wood": -13.0, "tbump": -3.0, "tcart": -5.0, "tarrow_wood": -6.0,
+	"tarrow_ground": -9.0, "tpot": -5.0, "tplank": -4.0, "tbarrel": -8.0, "sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_splash": -4.0,
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
-	"clatter": -7.0, "glow": -8.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
+	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
@@ -158,6 +161,11 @@ const BANK_DB := {"sea_in": -2.0, "sea_out": -7.0, "water_step": -9.0, "water_sp
 const NO_JITTER := ["horn", "heartbeat", "sing", "rank_up", "boss_roar", "boss_rage", "event_horn",
 	"war_drums", "gong", "prize"]
 const GAP := 0.07
+## A mode with a wide field (the Trojan Horse) puts itself here: what is played while `here` holds a
+## place sounds from that place, and is not heard at all from too far (TrojanSound.hears / out).
+var field: Node = null
+var here := Vector3.INF
+var _dice := RandomNumberGenerator.new()     # its own, so sound never shifts what the game rolls
 var last_at := {}
 
 ## Dec 31 (Yahya): a battle sound is three layers played together, each picked at random from
@@ -180,7 +188,7 @@ const LAYER_OF := {"swing_sword": "swing", "swing_spear": "swing", "swing_heavy"
 	"swing_axe": "swing", "hit_sword": "hit", "hit_spear": "hit", "hit_mace": "hit", "hit_axe": "hit",
 	"hit_heavy": "hit_big", "hit_mace_heavy": "hit_big", "hit_axe_heavy": "hit_big",
 	"block": "block", "block_mace": "block", "block_axe": "block", "bow": "bow", "hit_arrow": "arrow", "step": "step",
-	"crit": "head", "fall": "body", "jump_land": "body", "drop": "move", "dodge": "move", "jump_wind": "move"}
+	"crit": "head", "fall": "body", "jump_land": "body", "drop": "move", "dodge": "move", "tbump": "move", "jump_wind": "move"}
 ## the same for a commander's own sounds
 const OWN_LAYERS := {"swing": "swing", "heavy": "swing", "hit": "hit", "block": "block"}
 var last_take := {}
@@ -202,7 +210,7 @@ func _load_bank() -> void:
 			bank[n] = arr
 
 func play(name: String) -> void:
-	if not Data.sound_on:
+	if not Data.sound_on or _far():
 		return
 	var st = null
 	var pitch := 1.0
@@ -214,7 +222,7 @@ func play(name: String) -> void:
 	last_at[name] = now
 	if bank.has(name):
 		st = _take(name)
-		pitch = 1.0 if name in NO_JITTER else randf_range(0.93, 1.07)
+		pitch = 1.0 if name in NO_JITTER else _dice.randf_range(0.93, 1.07)
 		db = float(BANK_DB.get(name, 0.0))
 	elif streams.has(name):
 		st = streams[name]
@@ -227,13 +235,25 @@ func play(name: String) -> void:
 ## One of a sound's takes, never the one that played last.
 func _take(name: String) -> AudioStream:
 	var arr: Array = bank[name]
-	var n := randi() % arr.size()
+	var n := _dice.randi() % arr.size()
 	if arr.size() > 1 and n == int(last_take.get(name, -1)):
-		n = (n + 1 + randi() % (arr.size() - 1)) % arr.size()
+		n = (n + 1 + _dice.randi() % (arr.size() - 1)) % arr.size()
 	last_take[name] = n
 	return arr[n]
 
-func _voice_out(st: AudioStream, db: float, pitch: float) -> void:
+## A sound that comes from a place of the field.
+func at(place: Vector3, name: String) -> void:
+	here = place
+	play(name)
+	here = Vector3.INF
+
+func _far() -> bool:
+	return here != Vector3.INF and is_instance_valid(field) and not field.hears(here)
+
+func _voice_out(st: AudioStream, db: float, pitch: float, at := here) -> void:
+	if at != Vector3.INF and is_instance_valid(field):
+		field.out(st, db, pitch, at)
+		return
 	var pl: AudioStreamPlayer = players[idx]
 	idx = (idx + 1) % players.size()
 	pl.stream = st
@@ -247,13 +267,13 @@ func _layers(kind: String) -> void:
 		if not bank.has(l[0]):
 			continue
 		var st := _take(l[0])
-		var db := float(l[1]) + randf_range(-2.0, 1.5)
-		var pitch := randf_range(0.88, 1.12)
-		var wait := float(l[2]) + randf_range(0.0, 0.012)
+		var db := float(l[1]) + _dice.randf_range(-2.0, 1.5)
+		var pitch := _dice.randf_range(0.88, 1.12)
+		var wait := float(l[2]) + _dice.randf_range(0.0, 0.012)
 		if float(l[2]) <= 0.0:
 			_voice_out(st, db, pitch)
 		else:
-			get_tree().create_timer(wait).timeout.connect(_voice_out.bind(st, db, pitch))
+			get_tree().create_timer(wait).timeout.connect(_voice_out.bind(st, db, pitch, here))
 
 ## Several layers at once must not crackle: the master bus never goes over -1 dB.
 func _guard_master() -> void:
@@ -275,10 +295,12 @@ func own(id: String, key: String) -> bool:
 	var st: AudioStream = own_bank[path]
 	if st == null:
 		return false
+	if _far():
+		return true
 	var now := Time.get_ticks_msec() / 1000.0
 	if Data.sound_on and now - float(last_at.get(path, -1.0)) >= GAP:
 		last_at[path] = now
-		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else randf_range(0.93, 1.07))
+		play_stream(st, 0.0, 1.0 if key in OWN_FLAT else _dice.randf_range(0.93, 1.07))
 		if OWN_LAYERS.has(key):
 			_layers(String(OWN_LAYERS[key]))
 	return true

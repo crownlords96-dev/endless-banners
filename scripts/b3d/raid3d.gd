@@ -175,7 +175,7 @@ func _runner(i: int) -> void:
 
 func _round(a: float, r: float) -> Vector3:
 	var p := pt + Vector3(sin(a), 0, cos(a)) * r
-	var flat := Vector2(p.x, p.z).limit_length(13.4)
+	var flat := Vector2(p.x, p.z).limit_length(13.4 if war.ARENA_R < 100.0 else 9999.0)     # an open field has no wall
 	return Vector3(flat.x, 0, flat.y)
 
 ## Where he is on his way round, k 0..1 of the raid; he begins and ends behind the opponent's back.

@@ -139,6 +139,8 @@ static func build(host: Node, world: Node3D) -> void:
 	_ring(root)
 	_props(root)
 	_beyond(root)
+	_join(root)
+	_hide_behind(root)
 	# the people of the castle watch from the walls, the galleries and the gatehouses
 	host.set("crowd_mat", Crowd3D.build(world, crowd_places(), 0.72))
 
@@ -380,7 +382,8 @@ static func _props(root: Node3D) -> void:
 		# fire bowls: two at each gate, two more along each side
 		for d: Array in [[10.5, 16.0], [74.0, 16.8], [106.0, 16.8], [169.5, 16.0]]:
 			var a := deg_to_rad(d[0]) * side
-			_piece(root, "bowl", a, d[1])
+			var bowl := _piece(root, "bowl", a, d[1])
+			bowl.set_meta("fades", true)
 			var top := _at(a, d[1], 1.64)
 			var before := root.get_child_count()
 			Bits3D.torch(root, top)
@@ -394,6 +397,14 @@ static func _props(root: Node3D) -> void:
 					(_st["fires"][1] as Array).append(fl)
 			Polish3D.halo(root, top, n)
 			n += 1
+			# a flame cannot be half seen through: it goes while its bowl is
+			var fire: Array = []
+			for c in root.get_children().slice(before):
+				fire.append_array(c.find_children("*", "GeometryInstance3D", true, false))
+				if c is GeometryInstance3D:
+					fire.append(c)
+			for m in bowl.find_children("*", "MeshInstance3D", true, false):
+				m.set_meta("goes_along", fire)
 			if night and not Bits3D.lite:
 				# by night each bowl lights the stone and the paving round it
 				var fl2 := OmniLight3D.new()
@@ -406,24 +417,26 @@ static func _props(root: Node3D) -> void:
 				root.add_child(fl2)
 		for d: Array in [[21.5, 16.9, 0.62], [158.5, 16.9, 0.62]]:
 			var a := deg_to_rad(d[0]) * side
-			_piece(root, "planter", a, d[1], 0.0, 1.0, rng.randf_range(-0.2, 0.2))
+			_piece(root, "planter", a, d[1], 0.0, 1.0, rng.randf_range(-0.2, 0.2)).set_meta("fades", true)
 			var palm: Node3D = (load(Oasis3D.GLB + "palm.glb") as PackedScene).instantiate()
 			palm.position = _at(a, d[1], 0.6)
 			palm.rotation.y = rng.randf() * TAU
 			palm.scale = Vector3.ONE * float(d[2])
+			palm.set_meta("fades", true)
 			root.add_child(palm)
 		for d: Array in [[66.0, 17.9], [127.0, 18.0]]:
-			_piece(root, "rack", deg_to_rad(d[0]) * side, d[1])
+			_small(_piece(root, "rack", deg_to_rad(d[0]) * side, d[1])).set_meta("fades", true)
 		for d: Array in [[112.0, 17.9, 0.0], [114.4, 18.1, 0.0], [113.2, 18.0, 0.82], [136.0, 18.2, 0.0]]:
 			var c := _piece(root, "crate", deg_to_rad(d[0]) * side, d[1], d[2], 0.9 if d[2] > 0.0 else 1.0, rng.randf_range(-0.5, 0.5))
 			c.set_meta("prop", true)
+			_small(c)
 		for d: Array in [[60.0, 18.1], [142.0, 18.2]]:
 			var j: Node3D = (load(Oasis3D.GLB + "jars.glb") as PackedScene).instantiate()
 			var a := deg_to_rad(d[0]) * side
 			j.position = _at(a, d[1])
 			j.rotation.y = -a + PI
-			root.add_child(j)
-	_piece(root, "trough", deg_to_rad(120.0), 18.1, 0.0, 1.0, 0.0)
+			root.add_child(_small(j))
+	_small(_piece(root, "trough", deg_to_rad(120.0), 18.1, 0.0, 1.0, 0.0))
 	# at the very edge of the paving, where a thrown fighter lands: jars and crates that
 	# break under him (Yahya, Jan 2). Clear of the two ways in from the gates.
 	for d: Array in [[52.0, "crate"], [-128.0, "crate"], [-56.0, "jar"], [124.0, "jar"]]:
@@ -458,6 +471,80 @@ static func _beyond(root: Node3D) -> void:
 		var far := rng.randf_range(120, 215)
 		var tall := rng.randf_range(10, 26)
 		Oasis3D._put(root, "dune", Color("#dba572").lerp(Color("#c98a6e"), rng.randf()), _at(a, far, -tall * 0.25), Vector3(rng.randf_range(90, 150), tall, rng.randf_range(50, 80)), Vector3(0, -a + rng.randf_range(-0.4, 0.4), 0), false)
+
+# ---------------------------------------------------------------- what need not be drawn
+## The ring of walls hides what stands outside it: one box in the thickness of each piece (the
+## solid back of the arches too), none at the two gates, which open. Only these big blocks.
+static func _hide_behind(root: Node3D) -> void:
+	for k in N:
+		if k == 0 or k == N / 2:
+			continue
+		var box := BoxOccluder3D.new()
+		box.size = Vector3(5.5, 6.8, 0.5)
+		var o := OccluderInstance3D.new()
+		o.occluder = box
+		o.position = _at(TAU * k / N, R + 2.3, 3.4)
+		o.rotation.y = -TAU * k / N
+		root.add_child(o)
+
+## Every stone of the ring was a draw of its own, several for each piece. What never moves is joined
+## here: one mesh for each material in each quarter of the yard, so the quarters out of view are
+## still left out. Gate leaves, grates, banners, flames and whatever fades stay as they are.
+const JOINED := ["wall", "arcade", "tower", "block", "gate", "balcony", "door_small", "lantern", "keep"]
+static func _join(root: Node3D) -> void:
+	var tools := {}
+	var mats := {}
+	var used: Array = []
+	for n in root.get_children():
+		var file := n.scene_file_path.get_file().get_basename()
+		if not file in JOINED:
+			continue
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			var nm := String(mi.name)
+			if nm.begins_with("door_l") or nm.begins_with("door_r") or nm.begins_with("grille") or not mi.visible or mi.mesh == null:
+				continue
+			var at := mi.transform
+			var p := mi.get_parent()
+			while p != root:
+				at = (p as Node3D).transform * at
+				p = p.get_parent()
+			var far := (n as Node3D).position.length() > R + 5.0
+			var q := 9 if far else int(fposmod(atan2(at.origin.x, -at.origin.z) + PI * 0.25, TAU) / (PI * 0.5))
+			for i in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(i)
+				var b := m as BaseMaterial3D
+				var look := str(m.get_instance_id()) if b == null else "%s %s %s %.2f %.2f" % [b.resource_name, b.albedo_color.to_html(), b.emission if b.emission_enabled else "", b.roughness, b.metallic]
+				var key := "%d %d %s" % [q, mi.cast_shadow, look]
+				if not tools.has(key):
+					tools[key] = SurfaceTool.new()
+					mats[key] = [m, mi.cast_shadow, far]
+				(tools[key] as SurfaceTool).append_from(mi.mesh, i, at)
+			used.append(mi)
+	for key: String in tools:
+		var one := MeshInstance3D.new()
+		one.mesh = (tools[key] as SurfaceTool).commit()
+		one.material_override = mats[key][0]
+		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mats[key][2] else mats[key][1]
+		root.add_child(one)
+	for mi: MeshInstance3D in used:
+		mi.mesh = null        # the node stays where others look for it
+
+## Small furniture at the foot of the wall: not drawn from the other side of the yard.
+static func _small(n: Node3D) -> Node3D:
+	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+		g.visibility_range_end = 29.0
+		g.visibility_range_end_margin = 2.0
+	return n
+
+## What can come between the camera and the fighter: the fire bowls, planters, palms and racks.
+static func in_the_way(world: Node3D) -> Array:
+	return world.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool:
+		var p := m
+		while p != null and p != world:
+			if p.has_meta("fades"):
+				return true
+			p = p.get_parent()
+		return false)
 
 # ---------------------------------------------------------------- the crowd
 ## Where people stand to watch: behind the battlements of every wall, arcade, block and

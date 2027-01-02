@@ -201,7 +201,8 @@ func _come(dt: float) -> void:
 				var out := way.rotated(Vector3.UP, 0.34) if own else (-way).rotated(Vector3.UP, 0.5)
 				size = 0.95 if own else 0.76     # so that her head stays in the picture of the one below her
 				stand = pt + out * (4.1 if own else 5.3)
-				stand = Vector3(Vector2(stand.x, stand.z).limit_length(13.0).x, 0, Vector2(stand.x, stand.z).limit_length(13.0).y)
+				var flat := Vector2(stand.x, stand.z).limit_length(13.0 if war.ARENA_R < 100.0 else 9999.0)     # an open field has no wall
+				stand = Vector3(flat.x, 0, flat.y)
 				tip = (pt - stand).normalized()
 	if fixed and Engine.get_process_frames() % 4 == 0:
 		var a := randf() * TAU
