@@ -132,6 +132,60 @@ static func mount(holder: Node3D, rider = null) -> void:
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", mats)
 
+## The grey soldier (Yahya's design, Jan 2 2027): his own greys, read from the colours on
+## his faces' corners, each facet flat; legs fray into ash below the knee; the eyes shine.
+const SOLDIER_ID := "ghost_soldier"
+const GREY := Color(0.74, 0.76, 0.8)
+const CODE_GREY := "shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform vec3 rim_col : source_color = vec3(0.7, 0.78, 0.9);
+uniform float cut = 0.12;
+uniform float soft = 0.42;
+uniform float fade = 0.0;
+varying float h;
+varying vec3 wp;
+varying vec3 vc;
+float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	h = wp.y - NODE_POSITION_WORLD.y;
+	// the corner colours arrive darker than they were painted (made linear twice on the way in)
+	vc = pow(COLOR.rgb, vec3(0.4545));
+}
+void fragment() {
+	float gone = 1.0 - smoothstep(cut, cut + soft, h + 0.07 * sin(wp.x * 9.0 + TIME * 2.0) * sin(wp.z * 8.0 - TIME * 1.6));
+	gone = max(gone * 0.92, fade);
+	if (hash(wp * 52.0 + vec3(0.0, TIME * 6.0, 0.0)) < gone) discard;
+	// flat facets: the face's own normal, not the smoothed one
+	vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	if (dot(fn, VIEW) < 0.0) fn = -fn;
+	NORMAL = fn;
+	float rim = pow(1.0 - clamp(abs(dot(fn, VIEW)), 0.0, 1.0), 3.0);
+	float eye = smoothstep(0.2, 0.45, vc.b - vc.r);
+	ALBEDO = vc;
+	ROUGHNESS = 1.0;
+	// he carries a little light of his own, so he stays grey under the eclipse and at night
+	EMISSION = vc * 0.3 + rim_col * rim * 0.2 + vec3(0.45, 0.85, 1.0) * eye * 2.2;
+}
+"
+static var _code_grey: Shader = null
+static var ash := false     # the grey soldier's mist is pale ash, not black
+static func dress_grey(holder: Node3D, size := 1.0) -> ShaderMaterial:
+	if _code_grey == null:
+		_code_grey = Shader.new()
+		_code_grey.code = CODE_GREY
+	var m := ShaderMaterial.new()
+	m.shader = _code_grey
+	for mi: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = m
+		mi.material_overlay = null
+	holder.scale *= size
+	ash = true
+	holder.set_meta("trail_color", GREY)
+	holder.set_meta("fx_pal", [GREY, GREY.darkened(0.4), GREY.lightened(0.25)])
+	holder.set_meta("ghost_mats", [m])
+	return m
+
 ## Dresses a built fighter (Char3D.build's holder) as a ghost.
 static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 	if _code == null:
@@ -143,6 +197,7 @@ static func dress(holder: Node3D, size := 1.0) -> ShaderMaterial:
 		mi.material_override = m
 		mi.material_overlay = null
 	holder.scale *= size
+	ash = false
 	holder.set_meta("trail_color", HIT)
 	holder.set_meta("fx_pal", [HIT, HIT.darkened(0.35), HIT.lightened(0.3)])
 	holder.set_meta("ghost_mats", [m])
@@ -864,7 +919,7 @@ static func swell(host: Node, world: Node3D, at: Vector3, k: float) -> void:
 	ball.rings = 5
 	for i in n:
 		var mm := StandardMaterial3D.new()
-		mm.albedo_color = Color(0.03, 0.03, 0.045, 0.78)
+		mm.albedo_color = Color(0.66, 0.64, 0.6, 0.5).darkened(rng.randf() * 0.2) if ash else Color(0.03, 0.03, 0.045, 0.78)
 		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var p := MeshInstance3D.new()

@@ -10765,6 +10765,15 @@ func open_battle3d(stage := 0) -> Node:
 			if stage == 10:
 				b3d.ghost_boss = "Keeper of the Well"
 				b3d.free_on_win = true
+		elif stage <= 20:
+			# chapter 2: the temple on the Nile under an eclipse that does not end. Its
+			# boss has no design of his own yet: the stage's opponent as a bigger ghost.
+			b3d.arena_id = "egypt_dark"
+			b3d.ghosts = Ghost3D.count(stage)
+			Egypt3D.mood = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3][stage - 11]
+			if stage == 20:
+				b3d.ghost_boss = "Warden of the Eclipse"
+				b3d.free_on_win = true
 	add_child(b3d)
 	Sfx.music("duel")
 	b3d.closed.connect(func():

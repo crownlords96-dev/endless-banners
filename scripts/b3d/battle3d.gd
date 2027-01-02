@@ -1160,7 +1160,8 @@ func _breath_tick(dt: float) -> void:
 
 # ---------------- arena ----------------
 ## Which place the fight stands in: "" = the Arena (the castle courtyard), "oasis" /
-## "oasis_dark" = map chapter 1, "sand" = the old sand arena with its crowd (dev only).
+## "oasis_dark" = map chapter 1, "egypt" / "egypt_dark" = chapter 2 (the temple on the
+## Nile), "sand" = the old sand arena with its crowd (dev only).
 var arena_id := ""
 var castle := false         # the fight stands in the castle courtyard
 ## The map's ghost stages: this many black ghosts stand in the fight (0 = an ordinary
@@ -1190,9 +1191,19 @@ var charge_mark: MeshInstance3D = null
 var charge_fill: Node3D = null
 var charge_puff := 0.0
 var charge_side := 1.0
+## The chapter's boss is down: the place the fight stands in gets its life back.
+func _place_restore() -> void:
+	if arena_id.begins_with("egypt"):
+		Egypt3D.restore()
+	else:
+		Oasis3D.restore()
+
 func _build_arena() -> void:
 	if arena_id.begins_with("oasis"):
 		Oasis3D.build(self, world, arena_id == "oasis_dark")
+		return
+	if arena_id.begins_with("egypt"):
+		Egypt3D.build(self, world, arena_id == "egypt_dark")
 		return
 	if arena_id == "":
 		castle = true
@@ -1570,7 +1581,7 @@ var hits := 0
 
 func _start_fight() -> void:
 	hero = Fighter3D.new(char_id, world, HERO_AT, PI)
-	foe = Fighter3D.new(foe_id, world, FOE_AT, 0.0)
+	foe = Fighter3D.new(_ghost_id() if ghosts > 0 else foe_id, world, FOE_AT, 0.0)
 	if net:
 		_net_place()
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
@@ -1645,6 +1656,11 @@ func _open_sounds() -> void:
 			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
 
+## Who the ghosts of a stage are: the grey soldier of Yahya's design (the stage's own
+## opponent only lends him his strength).
+func _ghost_id() -> String:
+	return Ghost3D.SOLDIER_ID if Char3D.BUILTIN.has(Ghost3D.SOLDIER_ID) else foe_id
+
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
 ## and the boss's size and name on the last one of a boss stage.
 func _ghost_dress(f: Fighter3D) -> void:
@@ -1653,6 +1669,8 @@ func _ghost_dress(f: Fighter3D) -> void:
 		Ghost3D.mount(f.holder, f)
 		if f.holder.has_meta("horse"):
 			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
+	elif f.id == Ghost3D.SOLDIER_ID:
+		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	else:
 		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
@@ -1918,8 +1936,8 @@ func _ghost_next() -> void:
 	if best.length() > WALK_R - 3.0:
 		best = best.normalized() * (WALK_R - 3.0)
 	var to := hp0 - best
-	var boss_now := ghosts_left == 0 and ghost_boss != "" and Char3D.BUILTIN.has(Ghost3D.BOSS_ID)
-	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else foe_id, world, best, atan2(to.x, to.z))
+	var boss_now := ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("oasis") and Char3D.BUILTIN.has(Ghost3D.BOSS_ID)
+	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else _ghost_id(), world, best, atan2(to.x, to.z))
 	foe = g
 	_ghost_dress(g)
 	g.foe = hero
@@ -1948,7 +1966,7 @@ func _cheer(sound: String) -> void:
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else ("oasis_dark_amb" if arena_id == "oasis_dark" else "oasis_lit_amb")))
+	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else ("oasis_dark_amb" if arena_id.ends_with("_dark") else "oasis_lit_amb")))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -3513,7 +3531,7 @@ func _process(dt: float) -> void:
 		if ghosts > 0 and over == "win":
 			Ghost3D.sink(self, world, foe.holder)
 			if free_on_win:
-				_later(1.2, func(): Oasis3D.restore())
+				_later(1.2, _place_restore)
 				_amb_swap("oasis_lit_amb", 3.0)
 		hero.guard = false
 		(hero if over == "win" else foe).win()
@@ -3880,7 +3898,7 @@ func demo_arena() -> void:
 				dev_cam = Vector3(sin(ang) * 14.5, 5.2, cos(ang) * 14.5)
 				dev_look = Vector3(-sin(ang) * 12.0, 3.4, -cos(ang) * 12.0)
 		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
-			Oasis3D.restore()
+			_place_restore()
 		t += get_process_delta_time()
 		await get_tree().process_frame
 
