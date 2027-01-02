@@ -1,0 +1,8 @@
+total 2364820
+drwxr-xr-x  3 runner runner      4096 Jan  2 18:28 .
+drwxr-xr-x 19 runner runner      4096 Jan  2 18:26 ..
+-rw-r--r--  1 runner runner 806572906 Jan  2 18:28 Crown96-test.apk
+-rw-r--r--  1 runner runner 806572906 Jan  2 18:24 endless-banners-debug.apk
+-rw-r--r--  1 runner runner   6363058 Jan  2 18:24 endless-banners-debug.apk.idsig
+-rw-r--r--  1 runner runner 802030884 Jan  2 18:26 play-check.aab
+drwxr-xr-x  3 runner runner      4096 Jan  2 18:27 web

@@ -1,0 +1,78 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+ERROR: a bloody blade should drip
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:15778)
+ERROR: a bone-crushing blade should shed bone shards
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:15776)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ARENA STATS { "t0": 200.183961822234, "p": { "dmg": 476, "potions": 0, "crits": 6, "hits": 31, "uses": { "heavy": 8, "strike": 10 }, "hp": 238, "max": 238, "name": "Tester", "cls": "spears", "taken": 0 }, "e": { "dmg": 0, "potions": 0, "crits": 0, "hits": 0, "uses": {  }, "hp": 0, "max": 238, "name": "Rival", "cls": "spears", "taken": 476 }, "t1": 204.119483822238, "secs": 22.1471936000041, "rounds": [2, 0] }
+ERROR: gem pack failed: 2408
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:15980)
+ERROR: bundle did not cost gems
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:15983)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] _star (res://scripts/gold_shine.gd:62)
+       [1] _draw (res://scripts/gold_shine.gd:88)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: battle joystick did not move the hero
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:16253)
+ERROR: guard button did not fire while the joystick was held
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:16255)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Error calling deferred method: 'Node(button_fx.gd)::roll_button': Cannot convert argument 1 from Object to Object.
+   at: _call_function (core/object/message_queue.cpp:222)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: dragging a button in the editor did not move it
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:16296)
+ERROR: swap did not mirror the buttons
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _autotest (res://scripts/main.gd:16302)
+ERROR: armory boss drop failed
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _sword_test (res://scripts/main.gd:16693)
+       [1] _shot (res://scripts/main.gd:14180)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: Lambda capture at index 0 was freed. Passed "null" instead.
+   at: call (modules/gdscript/gdscript_lambda_callable.cpp:110)
+ERROR: scroll test: no button found (max 0)
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _scroll_test (res://scripts/main.gd:16591)
+SMOKE OK wins=6 losses=0 stage=9 level=12
+WARNING: 53 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2678)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
