@@ -183,6 +183,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_jing_ke",
+		"n": "The Envoy of Yan",
+		"p": "res://assets/portraits/custom/c_jing_ke.png",
+		"req": {}
+	},
+	{
 		"id": "c_gorgo",
 		"n": "Gorgo",
 		"p": "res://assets/portraits/custom/c_gorgo.png",

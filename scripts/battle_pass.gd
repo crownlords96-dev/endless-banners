@@ -95,7 +95,15 @@ static func weeks_open() -> int:
 
 ## Commanders that only a Battle Pass gives: hidden from the commander choice and from
 ## chest shards until the player owns them.
+const COMING := ["foe_jing_ke"]     # of a season that is not in SEASONS yet
+
+## A commander by his 3D id who must not show up anywhere yet: no fights, no picture to pick.
+static func coming(short: String) -> bool:
+	return COMING.has("foe_" + short)
+
 static func only(id: String) -> bool:
+	if COMING.has(id):
+		return true
 	for s in SEASONS:
 		if String(s["hero"]) == id:
 			return true

@@ -16216,6 +16216,16 @@ const T := {
 			"t": "The Uncut King"
 		}
 	},
+	"foe_jing_ke": {
+		"_game": {
+			"civ": "china",
+			"cls": "shooters",
+			"n": "The Envoy of Yan",
+			"role": "hero",
+			"story": "He sang at the cold river and did not look back. He brings a great king one gift, a rolled map. No guard has asked what is at the end of it.",
+			"t": "Bearer of the Map"
+		}
+	},
 	"foe_gang_gamchan": {
 		"_game": {
 			"civ": "korea",

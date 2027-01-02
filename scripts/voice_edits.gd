@@ -451,6 +451,57 @@ const V := {
 			}
 		}
 	},
+	"foe_jing_ke": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I bring a gift for your king."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The river was cold. I did not look back."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Would you like to see the map?"
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Read this line!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "From the sleeve!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "No guard saw it!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "One scratch is enough!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The wind howls!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "For Yan!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "I do not miss twice!"
+			},
+			"ult": {
+				"f": "",
+				"t": "The map is open!"
+			}
+		}
+	},
 	"foe_gang_gamchan": {
 		"chance": 40,
 		"cd": 10,
