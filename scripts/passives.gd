@@ -64,6 +64,7 @@ const PAS := {
 	"foe_gorgo": [["Queen's Reply", "crit"], ["With It or On It", "first_taken"], ["Under the Wax", "drain"]],
 	"foe_musashi": [["Oar of Ganryu", "first_hit"], ["Sixty Duels", "dodge"], ["Five Rings", "en_hit"]],
 	"foe_harald": [["Unshorn Oath", "every3"], ["Shield of the Fjord", "dr"], ["Crown of the North", "foe_slow"]],
+	"foe_jing_ke": [["Broken Pillar", "vs_guard"], ["Gift for a King", "first_taken"], ["Poisoned Edge", "drain"]],
 	"foe_robert_bruce": [["One Blow at Bannockburn", "vs_guard"], ["Schiltron Wall", "first_taken"], ["Patience of the Spider", "regen"]],
 	"foe_yi_seong_gye": [["Hundred-Step Shot", "crit"], ["Royal Armor", "dr"], ["Dawn of Joseon", "en_hit"]],
 	# the classic class heroes
