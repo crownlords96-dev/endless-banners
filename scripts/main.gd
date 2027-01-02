@@ -11454,7 +11454,7 @@ func _team_pick(n: int) -> void:
 ## for the computer fighters one not yet on their side where the models allow.
 func _team_models(m: Dictionary) -> Array:
 	var c3: GDScript = load("res://scripts/b3d/char3d.gd")
-	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and not c3.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
+	var pool: Array = c3.ids().filter(func(x): return c3.def(String(x)).get("style", "melee") != "" and not c3.def(String(x)).get("soldier", false) and String(x) != "boss_viking" and not BattlePass.coming(String(x)))
 	var n := int(m.get("n", 2))
 	var sl: Array = m.get("slots", [])
 	var out := []
