@@ -1,0 +1,62 @@
+{
+	"id": "foe_kusunoki",
+	"short": "kusunoki",
+	"name": "Kusunoki Masashige",
+	"title": "Ghost of Chihaya Castle",
+	"civ": "japan",
+	"class": "shooters",
+	"build": "exaggerated heroic proportions, a tall athletic V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 40 years old, light tan skin, narrow brave eyes, thick black eyebrows, short black moustache and small chin beard. A black samurai helmet with a gold front ornament shaped like a flowing water wave with a half flower (small, not taller than the helmet), short neck guard, face fully open, no mask. Samurai chest armor of black plates tied with pale green and white cord on the wide chest, one gold half flower on water waves on it, a stiff collar, right shoulder and both upper arms BARE, one small plated guard on the left shoulder, black and gold archer bracers, a wide white sash, a short skirt of black plates with pale green cord that ends ABOVE the knees and is split between the legs, black shin guards, straw sandals with dark socks.",
+	"weapon": "a very tall Japanese YUMI BOW without an arrow: the grip is below the middle, the upper arm longer than the lower arm, black lacquered bamboo with pale green and gold bands, a white grip, a thin straight bowstring",
+	"arrow": "one long samurai war ARROW: a straight pale bamboo shaft with black bands, a slim steel arrowhead, three white and pale green feathers at the end",
+	"colours": [
+		"#22262b",
+		"#8fc9a0",
+		"#e2b42e",
+		"#f2efe6"
+	],
+	"ultimate": {
+		"name": "Thousand Straw Army",
+		"idea": "A ring of glowing straw soldiers rises around the foe and all of them shoot with him at the same moment."
+	},
+	"passives": [
+		{
+			"name": "Falling Logs",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Straw Double",
+			"branch": "defense",
+			"kind": "dodge"
+		},
+		{
+			"name": "Flowing Flower",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "yi_seong_gye (bow skeleton)"
+}

@@ -168,6 +168,14 @@ const ULTS := {
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.25},
 	"master_wenwu": {"n": "The Gates Close", "sign": "muster", "make": "gates", "voice": "ult",
 		"mult": 5.3, "down": 1.7, "glow": Color(1.0, 0.76, 0.3), "t": 1.0, "hit": 1.05},
+	# "scroll": a map as wide as a road unrolls under the opponent ("cut"), and the dagger out of
+	# its last turn nails it to the ground ("mult", "down")
+	"jing_ke": {"also": ["jing_ke_second"], "icon": "res://assets/art/commanders/skill_foe_jing_ke_0.png", "n": "The Map Unrolls", "sign": "scroll", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(1.0, 0.36, 0.18), "t": 1.0, "hit": 1.0},
+	# his second: a river freezes under the opponent, the wind drives a stream of daggers round him
+	# ("cut"), and they all turn inward ("mult", "down")
+	"jing_ke_second": {"icon": "res://assets/art/commanders/ult_jing_ke_second.png", "n": "Cold Wind of the Yi", "sign": "yi", "voice": "ult",
+		"cut": 1.1, "mult": 4.2, "down": 1.7, "glow": Color(0.55, 0.88, 1.0), "t": 1.0, "hit": 1.0},
 	# "straw": an army of straw soldiers all round him: two volleys ("shot" each), then it burns and blows up ("mult")
 	"kusunoki": {"n": "Army of Straw", "sign": "straw", "voice": "ult",
 		"model": "res://assets/3d/fx/kusunoki_ult_straw.glb", "shot": 0.45, "mult": 3.3, "down": 1.5, "t": 1.0, "hit": 0.9},
@@ -322,8 +330,8 @@ func _ult_cast(f: Fighter3D) -> void:
 		if f == hero:
 			high_t = float(u["hit"]) + 7.6
 		return
-	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
-	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
+	var stays := {"sword": Heaven3D.raise, "dial": Dial3D.raise, "ships": Ships3D.raise, "straw": Straw3D.raise, "frost": Frost3D.raise, "duels": Duels3D.raise, "dawn": Dawn3D.rise, "chains": Chains3D.break_out, "fjord": Fjord3D.sail_in, "aurora": AuroraAxe3D.call_down, "stone": Stone3D.raise, "crescent": Crescent3D.call_down, "peaks": Peaks3D.break_out, "thunder": Thunder3D.throw_down, "arrows": Storm3D.loose, "cavalry": Cavalry3D.ride_out, "scroll": Scroll3D.unroll, "yi": Yi3D.howl, "great_hammer": Hammer3D.swing, "muster": Muster3D.build, "phalanx": Phalanx3D.form, "horse": RedHare3D.raise}
+	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 5.0, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
 	if stays.has(String(u.get("sign", ""))):
 		var kind := String(u["sign"])
 		volley[f] = stays[kind].call(self, world, f, u, f == hero, net and f == foe)
@@ -4317,7 +4325,7 @@ func demo_ult(save: bool, view := "") -> void:
 		await _demo_fort()
 	elif ult_of(hero.id).get("sign", "") in ["volley", "battery"]:
 		await _demo_volley()
-	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "great_hammer", "muster", "phalanx", "horse"]:
+	elif ult_of(hero.id).get("sign", "") in ["sword", "dial", "ships", "straw", "frost", "duels", "dawn", "chains", "fjord", "aurora", "stone", "crescent", "peaks", "thunder", "arrows", "cavalry", "scroll", "yi", "great_hammer", "muster", "phalanx", "horse"]:
 		await _demo_stays(view)
 	elif view == "taken":
 		while is_instance_valid(volley.get(foe)):
@@ -4523,6 +4531,8 @@ const EMOJI := {
 	"baybars": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"thutmose_iii": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"robert_bruce": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"cleopatra": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"kusunoki": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"antarah_ibn_shaddad": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"eulji_mundeok": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"lu_bu": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
@@ -4535,6 +4545,7 @@ const EMOJI := {
 	"sejong": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"gang_gamchan": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 	"harald": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
+	"jing_ke": ["laugh", "thumbs", "cool", "love", "cry", "angry"],
 }
 const EMOJI_SHOW := 4      # the half circle holds four: the ones the player chose
 const EMOJI_N := 30
@@ -4574,7 +4585,7 @@ const EMOJI_EVENT := ["saladin/shock", "saladin/dizzy", "saladin/sleep"]
 const EMOJI_LEVEL := {"laugh": 5, "thumbs": 10, "cool": 15, "love": 20, "cry": 25, "angry": 30}
 const EMOJI_FREE := ["saladin"]
 ## The season commander's stickers are a Battle Pass prize (level 50): no player level opens them.
-const EMOJI_PASS := ["baybars", "musashi", "harald"]
+const EMOJI_PASS := ["baybars", "musashi", "harald", "jing_ke", "taabbata"]
 
 ## The player level that opens a sticker ("set/name"), 0 = no level needed, -1 = no level opens it.
 static func sticker_level(key: String) -> int:
@@ -5612,7 +5623,7 @@ static func team_pick(n: int, first: String, pool: Array) -> Array:
 	return out
 
 func _team_start() -> void:
-	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and not Char3D.def(String(x)).get("soldier", false) and String(x) != "boss_viking")
+	var pool: Array = Char3D.ids().filter(func(x): return Char3D.def(String(x)).get("style", "melee") != "" and not Char3D.def(String(x)).get("soldier", false) and String(x) != "boss_viking" and not BattlePass.coming(String(x)))
 	if team_ids.is_empty():
 		team_ids = team_pick(team_n, char_id, pool).slice(1)
 	if rival_ids.is_empty():

@@ -16146,6 +16146,26 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
 	"foe_eulji_mundeok": {
 		"_game": {
 			"civ": "korea",
@@ -16214,6 +16234,16 @@ const T := {
 			"role": "hero",
 			"story": "A princess laughed at his small kingdom. He swore that no blade would touch his hair until all the North was his, and then he built ships.",
 			"t": "The Uncut King"
+		}
+	},
+	"foe_jing_ke": {
+		"_game": {
+			"civ": "china",
+			"cls": "shooters",
+			"n": "The Envoy of Yan",
+			"role": "hero",
+			"story": "He sang at the cold river and did not look back. He brings a great king one gift, a rolled map. No guard has asked what is at the end of it.",
+			"t": "Bearer of the Map"
 		}
 	},
 	"foe_gang_gamchan": {
