@@ -704,9 +704,10 @@ func _fly(c: MeshInstance3D, v: Vector3, mid: Vector3) -> void:
 
 func tick(dt: float) -> void:
 	for u in host.units:
-		var p: TrojanPose = u["pose"]
-		if p == null:
+		if not is_instance_valid(u["pose"]):      # (the tests change bodies under way)
+			u["pose"] = null
 			continue
+		var p: TrojanPose = u["pose"]
 		u["roll_cd"] = maxf(0.0, float(u["roll_cd"]) - dt)
 		u["ease"] = move_toward(float(u["ease"]), 0.0, dt * 1.6)
 		if p.mode == "down":

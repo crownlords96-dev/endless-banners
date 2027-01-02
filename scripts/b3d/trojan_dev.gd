@@ -1778,7 +1778,7 @@ func _kinds() -> void:
 	print("kinds: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
 
-## Films of them, in parts that can be made side by side: demo=kinds part=walk|blows|dodge|heal|shield|cart
+## Films of them, in parts that can be made side by side: demo=kinds part=walk|stand|blows|dodge|heal|shield|cart
 func _demo_kinds() -> void:
 	t.live = true
 	quiet()
@@ -1815,7 +1815,7 @@ func _demo_kinds() -> void:
 					t.film = [Vector3(x + 5.2, 1.9, -20.6), Vector3(x + 0.2, 0.95, -15.8)]
 					left -= dt
 					await get_tree().process_frame
-			# standing: each his own way
+		"stand":      # each his own way
 			var s := ["idle_look", "idle_stretch", "idle_hip", "idle_tired", "idle_ready"]
 			for i in 5:
 				put(men[i], Vector2(-13 + i * 1.7, -21))
@@ -1824,6 +1824,7 @@ func _demo_kinds() -> void:
 			var left2 := 5.0
 			while left2 > 0.0:
 				for i in 5:
+					(men[i]["f"] as Fighter3D).walk(Vector3.ZERO, 0.05, 0.0)
 					men[i]["brk"] = s[i]
 					men[i]["brk_t"] = 9.0
 					men[i]["spent"] = s[i] == "idle_tired"
