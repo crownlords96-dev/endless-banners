@@ -1659,6 +1659,9 @@ func _open_sounds() -> void:
 ## Who the ghosts of a stage are: the grey soldier of Yahya's design (the stage's own
 ## opponent only lends him his strength).
 func _ghost_id() -> String:
+	# the temple on the Nile ends on its own boss, the Warden of the Eclipse
+	if ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("egypt") and Char3D.BUILTIN.has(Ghost3D.WARDEN_ID):
+		return Ghost3D.WARDEN_ID
 	return Ghost3D.SOLDIER_ID if Char3D.BUILTIN.has(Ghost3D.SOLDIER_ID) else foe_id
 
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
@@ -1669,8 +1672,10 @@ func _ghost_dress(f: Fighter3D) -> void:
 		Ghost3D.mount(f.holder, f)
 		if f.holder.has_meta("horse"):
 			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
+	elif f.id == Ghost3D.WARDEN_ID:
+		Ghost3D.dress_grey(f.holder, 1.5, f)
 	elif f.id == Ghost3D.SOLDIER_ID:
-		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0)
+		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0, f)
 	else:
 		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
@@ -1963,10 +1968,15 @@ func _cheer(sound: String) -> void:
 	if not castle or crowd_mat != null:
 		Sfx.play(sound)
 
+## The place's own air: the temple on the Nile has its own, dark and freed.
+func _place_amb(dark: bool) -> String:
+	var n := ("egypt" if arena_id.begins_with("egypt") else "oasis") + ("_dark_amb" if dark else "_lit_amb")
+	return n if ResourceLoader.exists("res://assets/sfx/%s.ogg" % n) else ("oasis_dark_amb" if dark else "oasis_lit_amb")
+
 func _ambience() -> void:
 	if amb != null:
 		return
-	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else ("oasis_dark_amb" if arena_id.ends_with("_dark") else "oasis_lit_amb")))
+	var st = load("res://assets/sfx/%s.ogg" % ("castle_amb" if castle else "arena_amb" if arena_id == "sand" else _place_amb(arena_id.ends_with("_dark"))))
 	if not st is AudioStreamOggVorbis:
 		return
 	st.loop = true
@@ -3532,7 +3542,9 @@ func _process(dt: float) -> void:
 			Ghost3D.sink(self, world, foe.holder)
 			if free_on_win:
 				_later(1.2, _place_restore)
-				_amb_swap("oasis_lit_amb", 3.0)
+				_amb_swap(_place_amb(false), 3.0)
+				if Ghost3D.ash:
+					_later(0.6, func(): Ghost3D.ascend(self, world, Vector3(-52, 17, -72) if arena_id.begins_with("egypt") else Vector3(0, 30, -60)))
 		hero.guard = false
 		(hero if over == "win" else foe).win()
 		if over == "win":
@@ -3899,6 +3911,9 @@ func demo_arena() -> void:
 				dev_look = Vector3(-sin(ang) * 12.0, 3.4, -cos(ang) * 12.0)
 		if t > 2.5 and "restoretest" in OS.get_cmdline_user_args():
 			_place_restore()
+			if not has_meta("rose"):
+				set_meta("rose", true)
+				Ghost3D.ascend(self, world, Vector3(-52, 17, -72) if arena_id.begins_with("egypt") else Vector3(0, 30, -60))
 		t += get_process_delta_time()
 		await get_tree().process_frame
 

@@ -7,7 +7,8 @@ so he moves with Saladin's clips as they are. Colours are stored on the corners 
 faces (no texture): the game's ghost shader reads them.
 
     python3 tools/ghost_blender.py assets/3d/chars/saladin.glb assets/3d/chars
-        -> ghost_soldier.glb (body + skeleton + clips), ghost_soldier_sword.glb
+        -> ghost_soldier.glb (body + skeleton + clips), ghost_soldier_sword.glb,
+           ghost_warden.glb (the chapter's boss), ghost_warden_blade.glb
 """
 import math
 import random
@@ -158,7 +159,7 @@ class Build:
         return ob
 
 
-def body(arm):
+def body(arm, boss=False):
     mw = arm.matrix_world
     J = {b.name[len(B):]: (mw @ b.head_local, mw @ b.tail_local) for b in arm.data.bones}
     g = Build()
@@ -284,7 +285,114 @@ def body(arm):
         ec = Vector((s * 0.034, -0.1335, 1.612))
         g.face([ec + Vector((-0.02 * s, 0, -0.004)), ec + Vector((0, 0, 0.011)), ec + Vector((0.022 * s, 0, 0.008)), ec + Vector((0, 0, -0.011))], "eye", "Head")
     g.face([(-0.03, -0.142, 1.69), (0.03, -0.142, 1.69), (0.03, -0.14, 1.655), (-0.03, -0.14, 1.655)], "metal", "Head")
-    return g.mesh("GhostSoldier", arm)
+    if boss:
+        warden(g, J)
+    return g.mesh("GhostWarden" if boss else "GhostSoldier", arm)
+
+
+def warden(g, J):
+    """What the Warden of the Eclipse wears over the soldier's shape (Yahya's Gemini sheet, Jan 2 2027):
+    a broken spiked ring on his helmet like a black sun's rim, a third great plate on each shoulder with
+    a torn fringe, and a long torn cloak."""
+    # ---- the broken ring: stands on the helmet facing front, open at the top, thorns outward
+    c = Vector((0, 0.02, 1.9))
+    rad = 0.185
+    gap = math.radians(24)
+    n = 14
+    pts = []
+    for i in range(n + 1):
+        a = math.pi * 0.5 + gap + (math.tau - 2 * gap) * i / n      # from just left of the top, round under, to just right of it
+        pts.append(c + Vector((math.cos(a) * rad, 0, math.sin(a) * rad)))
+    for i in range(n):
+        g.seg(pts[i], pts[i + 1], 0.017, 0.017, 4, "metal", "Head", (1.0, 1.5))
+    for i in (0, 2, 4, 10, 12, 14):
+        d = (pts[i] - c).normalized()
+        g.seg(pts[i], pts[i] + d * (0.1 if i in (0, 14) else 0.075), 0.024, 0.002, 4, "metal", "Head")
+    # the broken ends turn in as two hooks
+    for i, sx in ((0, -1), (n, 1)):
+        g.seg(pts[i], pts[i] + Vector((sx * 0.02, 0, 0.07)), 0.018, 0.003, 4, "metal_dark", "Head")
+    # ---- a third, great plate on each shoulder, its rim kicked up, and a torn fringe under it
+    for s, side in ((1, "Left"), (-1, "Right")):
+        sh = J[side + "Arm"][0]
+        r = 0.2
+        cc = sh + Vector((s * -0.005, 0, 0.1))
+        top_p = cc + Vector((-s * 0.07, 0, 0.075))
+        rim = []
+        for i in range(7):
+            a = -math.pi * 0.5 + math.pi * i / 6.0
+            rim.append(cc + Vector((s * (0.03 + r * math.cos(a) * 0.9), r * math.sin(a), -0.05 - 0.03 * abs(math.sin(a)) + 0.04 * math.cos(a))))
+        inner_f = cc + Vector((-s * 0.1, -r * 0.8, 0.0))
+        inner_b = cc + Vector((-s * 0.1, r * 0.8, 0.0))
+        for i in range(6):
+            g.face([top_p, rim[i], rim[i + 1]], "metal", side + "Shoulder")
+        g.face([top_p, inner_f, rim[0]], "metal", side + "Shoulder")
+        g.face([top_p, rim[6], inner_b], "metal", side + "Shoulder")
+        for i in range(6):
+            tip = (rim[i] + rim[i + 1]) * 0.5 + Vector((s * 0.01, 0, -R.uniform(0.07, 0.16)))
+            g.face([rim[i], rim[i + 1], tip], "cloth", side + "Shoulder")
+    # ---- the cloak: from the shoulders down his back to his shins, torn at the hem
+    cols, rows = 7, 6
+    zs = [1.44, 1.25, 1.02, 0.8, 0.58, 0.36]
+    half = [0.2, 0.27, 0.31, 0.34, 0.37, 0.4]
+    back = [0.115, 0.17, 0.19, 0.22, 0.25, 0.28]
+    wts = [{"Spine2": 1.0}, {"Spine2": 0.6, "Spine1": 0.4}, {"Spine1": 0.5, "Spine": 0.5}, {"Spine": 0.6, "Hips": 0.4}, {"Hips": 0.7, "Spine": 0.3}, {"Hips": 0.85, "Spine": 0.15}]
+    grid = []
+    for rI in range(rows):
+        row = []
+        for cI in range(cols):
+            u = cI / (cols - 1) * 2.0 - 1.0
+            bulge = back[rI] - 0.05 * u * u + (R.uniform(-0.015, 0.015) if rI else 0.0)
+            z = zs[rI] + (R.choice([0.0, -0.09, 0.05, -0.15, 0.02]) if rI == rows - 1 else 0.0)
+            row.append(Vector((u * half[rI], bulge, z)))
+        grid.append(row)
+    for rI in range(rows - 1):
+        for cI in range(cols - 1):
+            a, b, c2, d = grid[rI][cI], grid[rI][cI + 1], grid[rI + 1][cI + 1], grid[rI + 1][cI]
+            wa, wb = wts[rI], wts[rI + 1]
+            key = "cloth_dark" if (rI + cI) % 3 else "cloth"
+            if rI == rows - 2 and cI % 3 == 1:
+                g.face([a, b, (c2 + d) * 0.5 + Vector((0, 0, 0.1))], key, [wa, wa, wb])     # a strip torn short
+            else:
+                g.face([a, b, c2], key, [wa, wa, wb])
+                g.face([a, c2, d], key, [wa, wb, wb])
+    # the fold of the cloak round the neck
+    fold = g.ring((0, 0.03, 1.45), (0, 0, 1), 0.2, 8, (1.15, 0.85))
+    fold2 = g.ring((0, 0.04, 1.4), (0, 0, 1), 0.24, 8, (1.15, 0.9))
+    for i in range(8):
+        j = (i + 1) % 8
+        if (fold[i].y + fold[j].y) * 0.5 > -0.02:
+            g.face([fold[i], fold[j], fold2[j], fold2[i]], "cloth_dark", "Spine2")
+
+
+def blade():
+    """The Warden's long curved blade, along +Z like Saladin's: a two-handed grip from -0.5, guard at -0.18,
+    the point at +0.95; flat in YZ, curving back toward +Y."""
+    g = Build()
+    g.seg((0, 0, -0.5), (0, 0, -0.46), 0.034, 0.038, 6, "metal_dark", "x")
+    g.seg((0, 0, -0.46), (0, 0, -0.2), 0.022, 0.024, 6, "leather", "x")
+    g.box((0, 0, -0.18), (0.045, 0.3, 0.04), "metal_dark", "x")
+    t = 0.014
+    st = []
+    n = 7
+    for i in range(n + 1):
+        u = i / n
+        z = -0.16 + 1.11 * u
+        yc = 0.2 * u * u
+        w = (0.055 + 0.035 * math.sin(math.pi * min(u * 1.25, 1.0))) * (1.0 if u < 0.8 else max(0.0, (1.0 - u) / 0.2))
+        st.append((z, yc, w))
+    for i in range(n):
+        (z0, y0, w0), (z1, y1, w1) = st[i], st[i + 1]
+        for sx in (1, -1):
+            e0, e1 = Vector((0, y0 - w0, z0)), Vector((0, y1 - w1, z1))       # the edge
+            b0, b1 = Vector((0, y0 + w0 * 0.6, z0)), Vector((0, y1 + w1 * 0.6, z1))   # the back
+            m0, m1 = Vector((sx * t, y0, z0)), Vector((sx * t, y1, z1))
+            if w1 <= 0.0001:
+                g.face([e0, m0, m1] if sx > 0 else [e0, m1, m0], "blade", "x")
+                g.face([b0, m1, m0] if sx > 0 else [b0, m0, m1], "blade", "x")
+            else:
+                g.face([e0, m0, m1, e1] if sx > 0 else [e1, m1, m0, e0], "blade", "x")
+                g.face([b0, b1, m1, m0] if sx > 0 else [m0, m1, b1, b0], "metal_dark", "x")
+    return g.mesh("WardenBlade")
 
 
 def sword():
@@ -324,4 +432,21 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sw = sword()
 print("SWORD tris", sum(len(p.vertices) - 2 for p in sw.data.polygons))
 export(OUT + "/ghost_soldier_sword.glb", False)
+
+# ---- the Warden of the Eclipse: the same shape with his ring, great shoulders and cloak, and his long blade
+R.seed(1996)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=SRC)
+arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
+for o in list(bpy.data.objects):
+    if o.type == "MESH":
+        bpy.data.objects.remove(o, do_unlink=True)
+ob = body(arm, True)
+print("WARDEN tris", sum(len(p.vertices) - 2 for p in ob.data.polygons))
+export(OUT + "/ghost_warden.glb", True)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sw = blade()
+print("BLADE tris", sum(len(p.vertices) - 2 for p in sw.data.polygons))
+export(OUT + "/ghost_warden_blade.glb", False)
 print("DONE")
