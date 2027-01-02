@@ -22,6 +22,7 @@ vec3 sky(float up) {
 const STREAM := "shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled;
 " + COMMON + "
+uniform sampler2D raw : repeat_enable, filter_linear_mipmap;      // plain noise, nothing done to it
 uniform vec4 feet[6];             // who wades: x, z, how fast, his lot
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -32,7 +33,7 @@ void fragment() {
 	vec2 q = vec2(UV.x, UV.y);
 	vec3 n1 = texture(wave, q * vec2(0.30, 0.13) - vec2(0.0, t * 0.16)).xyz - 0.5;
 	vec3 n2 = texture(wave, q * vec2(0.62, 0.34) + vec2(0.37, -t * 0.30)).xyz - 0.5;
-	vec2 slope = n1.xy * 0.9 + n2.xy * 0.6;
+	vec2 slope = n1.xy * 0.45 + n2.xy * 0.35;
 	float ring = 0.0;
 	for (int i = 0; i < 6; i++) {
 		vec2 d = wp.xz - feet[i].xy;
@@ -58,8 +59,18 @@ void fragment() {
 	c = mix(c, sky(max(R.y, 0.0)), clamp(0.10 + fres * 0.75, 0.0, 0.7));
 	// foam: threads drawn out by the flow, a broken edge at the bank, collars round the stones
 	float lace = texture(cell, q * vec2(0.55, 0.42) - vec2(0.0, t * 0.34) + slope * 0.16).r;
-	float thread = texture(cell, q * vec2(0.50, 0.085) - vec2(0.0, t * 0.11) + slope * 0.05).r;
-	float foam = smoothstep(0.055, 0.015, thread) * smoothstep(0.25, 0.7, mid) * 0.62;
+	// Yahya's way with the current (Jan 2 2027): raw noise, stretched downstream, and only its bright
+	// streaks kept. Two sheets of it run at their own pace, so that streaks are born and die on the way;
+	// the middle runs faster than the banks.
+	float pace = t * 1.25;
+	float bend = n1.x * 0.10;
+	float far_ = texture(raw, vec2(UV.x * 0.34 + bend, (UV.y - pace) * 0.030)).r;
+	float near_ = texture(raw, vec2(UV.x * 0.78 + 0.31 + bend, (UV.y - pace * 1.55) * 0.062)).r;
+	float streak = smoothstep(0.585, 0.71, far_ * 0.55 + near_ * 0.45);
+	float fine = smoothstep(0.69, 0.79, near_) * 0.5;
+	float soft = smoothstep(0.42, 0.62, far_);
+	c = mix(c, c * 1.18 + vec3(0.02, 0.05, 0.05), soft * 0.55);      // the body itself is drawn out with them
+	float foam = max(streak * 0.85, fine) * smoothstep(0.03, 0.22, mid);
 	float bank = COLOR.g + n1.x * 0.28 + sin(UV.y * 0.9 - t * 1.1) * 0.035;
 	foam = max(foam, smoothstep(0.80, 0.90, bank) * smoothstep(0.24, 0.10, lace) * 0.8);
 	foam = max(foam, smoothstep(0.03, 0.0, abs(bank - 0.80)) * 0.5);
@@ -69,7 +80,7 @@ void fragment() {
 	foam = max(foam, ring);
 	c = mix(c, mix(vec3(0.99, 0.98, 0.93), vec3(1.0, 0.82, 0.70), late), clamp(foam, 0.0, 1.0));
 	float glint = pow(max(dot(normalize(reflect(-V, normalize(vec3(slope.x * 0.9, 1.0, slope.y * 0.9)))), normalize(sunward)), 0.0), 90.0);
-	c += vec3(1.0, 0.80, 0.48) * glint * 0.9;
+	c += vec3(1.0, 0.80, 0.48) * glint * (0.15 + 0.5 * soft);
 	ALBEDO = pow(c, vec3(2.2)) * mix(1.0, 0.82, late);
 	ALPHA = clamp(mix(0.50, 0.88, smoothstep(0.0, 0.7, mid)) + fres * 0.25 + foam * 0.5, 0.0, 0.97) * smoothstep(1.0, 0.93, COLOR.g);
 }"
@@ -126,6 +137,7 @@ static func _material(code: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = s
 	m.set_shader_parameter("wave", _noise(0.022, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, true))
+	m.set_shader_parameter("raw", _noise(0.030, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, false))
 	m.set_shader_parameter("cell", _noise(0.035, 1, FastNoiseLite.TYPE_CELLULAR, false))
 	return m
 
