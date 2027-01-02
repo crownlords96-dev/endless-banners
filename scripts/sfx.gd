@@ -336,6 +336,15 @@ func music(name: String) -> void:
 		music_player.volume_db = -40.0 if jingle_player.playing else MUSIC_DB
 		music_player.play())
 
+## Silence, for a film with its own sound; the next music() starts again.
+func music_off() -> void:
+	music_name = ""
+	if music_tw != null and music_tw.is_valid():
+		music_tw.kill()
+	music_tw = create_tween()
+	music_tw.tween_property(music_player, "volume_db", -40.0, 0.3)
+	music_tw.tween_callback(music_player.stop)
+
 func _track(name: String, looped: bool):
 	if not music_cache.has(name):
 		var st = load("res://assets/music/%s.ogg" % name)
