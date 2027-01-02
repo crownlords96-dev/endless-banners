@@ -25,7 +25,7 @@ const COLS := {"saladin": Color(1.0, 0.7, 0.2), "attila": Color(1.0, 0.3, 0.18),
 	"baybars": Color(0.95, 0.6, 0.1), "robert_bruce": Color(0.9, 0.2, 0.12),
 	"thutmose_iii": Color(0.1, 0.75, 0.75), "eulji_mundeok": Color(0.25, 0.5, 1.0), "antarah_ibn_shaddad": Color(0.95, 0.2, 0.15),
 	"cleopatra": Color(0.15, 0.8, 0.8),
-	"kusunoki": Color(0.45, 0.85, 0.55)}
+	"kusunoki": Color(0.1, 0.72, 0.5)}
 const OTHER := Color(0.3, 0.85, 1.0)
 
 static func wait(lvl: int) -> float:
@@ -70,6 +70,8 @@ static func start(fighter: Fighter3D, into: Node3D, dist := 5.0, dir := Vector3.
 	d._light_up()
 	d._streaks(way, dist)
 	Bits3D.dirt(into, d.from, 16, 1.5)
+	if Kiku3D.of(fighter):      # he leaves a man of straw behind
+		Kiku3D.double(into, d.from, d.yaw, 0.38)
 	return d
 
 static func _glow(c: Color, alpha: float) -> StandardMaterial3D:
