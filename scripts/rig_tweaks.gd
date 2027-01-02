@@ -16266,6 +16266,16 @@ const T := {
 			"t": "The Uncut King"
 		}
 	},
+	"foe_taabbata": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "shooters",
+			"n": "Thabit of Fahm",
+			"role": "hero",
+			"story": "He raids by night, on foot, and no horse has caught him. He left his tent one evening with something hidden under his arm. His mother has given him a name for it.",
+			"t": "Runner of the Night"
+		}
+	},
 	"foe_jing_ke": {
 		"_game": {
 			"civ": "china",

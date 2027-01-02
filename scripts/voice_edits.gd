@@ -690,6 +690,57 @@ const V := {
 			}
 		}
 	},
+	"foe_taabbata": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The night is mine."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Your horse is too slow."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Guess what I carry."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "From the dark!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Too late to run!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Like the desert wind!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "One cut, one verse!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The raid begins!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "For Fahm!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "I will write this one down!"
+			},
+			"ult": {
+				"f": "",
+				"t": "You will not see me come!"
+			}
+		}
+	},
 	"foe_jing_ke": {
 		"chance": 40,
 		"cd": 10,

@@ -1387,7 +1387,7 @@ func _lobby_menu() -> Control:
 			"Smith": badge = _smith_alert()
 			"Skills": badge = Meta.points_free() > 0
 			"Armory": badge = Data.sig_id() == ""
-			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0
+			"Daily": badge = Meta.login_ready() or Meta.quests_ready() > 0 or ArenaTasks.ready() > 0
 			"Tavern": badge = Tavern.ready_count() > 0
 			"Store": badge = Offers.waiting() > 0
 			"Weekend":
@@ -8095,6 +8095,16 @@ func v_quests() -> void:
 	if String(be.get("col", "")) != "":
 		bl.add_theme_color_override("font_color", Color(String(be["col"])))
 	_pg_add(PD, "bonus", _pg_place(bonus, be))
+	# the three daily Arena tasks have their own window (Yahya, Jan 2)
+	var at_ready := ArenaTasks.ready() > 0
+	var atb := btn("Arena Tasks %d/%d" % [ArenaTasks.done(), ArenaTasks.TASKS.size()], _daily_tasks_open, "gold" if at_ready else "alt")
+	atb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	atb.custom_minimum_size = Vector2(190, 44)
+	atb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if land():
+		col_l.add_child(atb)      # under the login reward, where the one-screen page has room
+	else:
+		add(atb)
 	# opt-in ad gold
 	if Ads.offered():
 		_pg_add(PD, "gold_title", _pg_title(PD, "gold_title", "Free Gold"))
@@ -11174,6 +11184,26 @@ func _events_off() -> void:
 		win.visible = true
 	events_pg = null
 
+## The daily Arena tasks window, opened from the Daily page (Yahya, Jan 2).
+func _daily_tasks_open() -> void:
+	UiCfg.click()
+	var bx = load("res://scripts/daily_tasks_box.gd").new()
+	bx.claim.connect(func(i: int):
+		var tg := ArenaTasks.claim(i)
+		if tg > 0:
+			Sfx.play("coin")
+			toast("Daily task done! +%d gold." % tg, 3.0)
+			bx.refresh()
+			if panel == "quests":
+				v_quests())
+	# on its own layer: the Daily page's crown and glows draw above the overlay
+	var ly := CanvasLayer.new()
+	ly.layer = 95
+	ly.name = "DailyTasksLayer"
+	root.add_child(ly)
+	ly.add_child(bx)
+	bx.tree_exited.connect(ly.queue_free)
+
 func _events_pick(id: String) -> void:
 	match id:
 		"back": _events_back()
@@ -11417,6 +11447,8 @@ func _team_go(n: int) -> void:
 			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
 		else:
 			toast("Your team fell. Try again.", 3.0)
+		if b3d != null and is_instance_valid(b3d):
+			ArenaTasks.note(b3d.match_stats(), won)
 		Data.save_game()
 		if b3d != null and is_instance_valid(b3d):
 			b3d.close())
@@ -11523,6 +11555,8 @@ func _team_net_go(m: Dictionary) -> void:
 			toast("Team victory! +%d gold." % (TEAM_GOLD * n), 4.0)
 		else:
 			toast("Your team fell. Try again.", 3.0)
+		if b3d != null and is_instance_valid(b3d):
+			ArenaTasks.note(b3d.match_stats(), won)
 		Data.save_game()
 		if b3d != null and is_instance_valid(b3d):
 			b3d.close())
@@ -12128,6 +12162,7 @@ func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
 	Analytics.battle_end(0, won, true)
 	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
 	kill_reel = (b3d.reel.duplicate() if won and b3d != null and is_instance_valid(b3d) else [])
+	ArenaTasks.note(ms, won)
 	var waited := 0.0
 	while Online.last_end.is_empty() and waited < 6.0:
 		await get_tree().create_timer(0.25).timeout
@@ -14752,6 +14787,21 @@ func _ui_try(args: PackedStringArray) -> void:
 			await get_tree().create_timer(1.5).timeout
 	if "shot" in args:
 		await _shot("ui_try_" + (pg if pg != "" else ("settings" if "settings" in args else "lobby")), true)
+		if "tasks" in args and pg == "v_quests":
+			# dev: the Daily page with the Arena tasks button, its window, then one prize claimed
+			ArenaTasks.note({"p": {"blocked": 3}, "broke": 1}, true)
+			v_quests()
+			await get_tree().create_timer(0.4).timeout
+			await _shot("daily_tasks_btn", true)
+			_daily_tasks_open()
+			await get_tree().create_timer(0.4).timeout
+			await _shot("daily_tasks_0", true)
+			var dl := root.get_node_or_null("DailyTasksLayer")
+			if dl != null:
+				dl.get_child(0).claim.emit(2)
+			await get_tree().create_timer(0.4).timeout
+			await _shot("daily_tasks_1", true)
+			print("ARENA TASKS ", Data.S["arena_tasks"], " gold ", Data.S["gold"])
 		get_tree().quit()
 
 ## Every store button and tag, numbered with its size, for art swaps
