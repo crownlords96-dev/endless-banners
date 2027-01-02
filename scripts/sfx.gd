@@ -120,6 +120,9 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	"crescent_fall", "crescent_land", "crescent_shut",
 	# Jan 2: Jing Ke (tools/jingke_sounds.py)
 	"map_roll", "map_blade", "map_nail", "yi_wind", "yi_river", "yi_freeze", "yi_knives", "yi_burst",
+	# ...and Ta'abbata Sharran (tools/taabbata_sounds.py)
+	"raid_night", "raid_run", "raid_knife", "raid_hush", "raid_pass", "raid_cut",
+	"ghoul_wind", "ghoul_rise", "ghoul_roar", "ghoul_slam", "ghoul_cut", "ghoul_fall", "ghoul_burst",
 	# Jan 1: the five peaks of Digenes Akritas (tools/peaks_sounds.py)
 	"peaks_rise", "peaks_grip",
 	# Jan 1: the iron ball of Hwang Jin (tools/thunder_sounds.py)
