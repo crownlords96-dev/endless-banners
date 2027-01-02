@@ -47,13 +47,13 @@ def RZ(a):
 class Shape:
     """Faces with a colour per corner. mat: "paint", "wood", "leaf"."""
     def __init__(s):
-        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []; s.nm = {}; s.open = set()      # nm: leaves that take the light of the whole head; open: leaves that stay light among leaves
+        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []; s.who = []; s.now = 255; s.nm = {}; s.open = set()      # nm: leaves that take the light of the whole head; open: leaves that stay light among leaves
         s.M = np.eye(4)
     def pts(s, p, M=None):
         p = np.asarray(p, float); A = s.M if M is None else s.M @ M
         i = len(s.v); s.v.extend((p @ A[:3, :3].T + A[:3, 3]).tolist()); return i
     def face(s, idx, col, mat="paint", sm=False, uv=None):
-        s.f.append(tuple(idx)); s.mat.append(mat); s.sm.append(sm)
+        s.f.append(tuple(idx)); s.who.append(s.now); s.mat.append(mat); s.sm.append(sm)
         col = np.asarray(col, float)
         s.c.append([col] * len(idx) if col.ndim == 1 else list(col))
         s.uv.append(uv or [(0, 0)] * len(idx))
@@ -774,18 +774,25 @@ THICKETS = ((13, -8), (15, 14), (30, -12), (35, 14), (48, -7), (59, 6), (61, -18
 BUSHES = []
 STONES = []          # those that stand in the water: the foam goes round them (scripts/b3d/trojan_water.gd)
 
+THINGS = []          # what an ultimate breaks (scripts/b3d/trojan_ruin.gd): kind, x, z, yaw, size, height, its BLOCKS. Its number is the alpha of its corners.
+def thing(s, kind, x, z, yaw=0., size=1., tall=1., at=None):
+    """From here to s.now = 255 every face belongs to this one."""
+    at = at or [(x, z)]; s.now = len(THINGS); assert s.now < 255
+    THINGS.append((kind, x, z, yaw, size, tall, [i for i, b in enumerate(BLOCKS) if any(math.hypot(b[0] - p[0], b[1] - p[1]) < .05 for p in at)]))
+
 def field(s):
     P = places(); del BLOCKS[-4 - len(BUSHES):]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
         for z in (-15, 15): tower(s, m * 43, z, -m)
-        bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62)
+        thing(s, "bridge", m * BRIDGE[0], BRIDGE[1], m * .62, 11., 1.); bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62); s.now = 255
         for z in (-21, 26): rune(s, m * (19 if z < 0 else 13), z)
         for z in (-11, 11): rack(s, m * 82, z)
         for x, z in EXTRA["rack"]: rack(s, m * x, z)
         for x, z in EXTRA["rune"]: rune(s, m * x, z)
-        for x, z, q in P["olive"]: olive(s, m * x, z, q * 1.22, 11 + k); k += 1
-        for x, z, h in P["cypress"]: cypress(s, m * x, z, h, 40 + k); k += 1
+        for x, z, q in P["olive"]: thing(s, "olive", m * x, z, 0, q * 1.22, 4.5 * q); olive(s, m * x, z, q * 1.22, 11 + k); k += 1
+        for x, z, h in P["cypress"]: thing(s, "cypress", m * x, z, 0, 1., h); cypress(s, m * x, z, h, 40 + k); k += 1
+        s.now = 255
         # behind the edge of the field: groves that close the view
         for _ in range(16):
             x = m * rng.uniform(8, 118); z = rng.uniform(64, 84); 
@@ -794,10 +801,13 @@ def field(s):
         for _ in range(7):
             x = m * rng.uniform(128, 150); z = rng.uniform(-36, 52); s.M = T(0, float(hills(np.array([x]), np.array([z]))[0]) - .1, 0); olive(s, x, z, 1.4, 300 + k, False); k += 1
         s.M = np.eye(4)
-        for x, z, yaw, L, top in P["wall"]: wall(s, m * x, z, m * yaw, L, top, k); k += 1
-        for x, z, yaw in P["gateway"]: gateway(s, m * x, z, m * yaw)
-        for x, z, h in P["column"]: column(s, m * x, z, h)
-        for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0), mat="boulder")
+        for x, z, yaw, L, top in P["wall"]:
+            n = max(1, int(round(L / 1.1))); u = [(i - (n - 1) / 2) * 1.1 for i in range(n)]
+            thing(s, "wall", m * x, z, m * yaw, L, top, [(m * (x + q * math.cos(yaw)), z - q * math.sin(yaw)) for q in u]); wall(s, m * x, z, m * yaw, L, top, k); k += 1
+        for x, z, yaw in P["gateway"]: thing(s, "gateway", m * x, z, m * yaw, 4.4, 6.8, [(m * (x + math.cos(yaw) * q), z - math.sin(yaw) * q) for q in (-2.2, 2.2)]); gateway(s, m * x, z, m * yaw)
+        for x, z, h in P["column"]: thing(s, "column", m * x, z, 0, .56, h); column(s, m * x, z, h)
+        for x, z, q in P["rock"]: thing(s, "rock", m * x, z, 0, q, q); rock(s, m * x, z, q, rng.uniform(.75, 1.0), mat="boulder")
+        s.now = 255
         for _ in range(26):       # stones anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
             if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or any(math.hypot(abs(x) - a, z - b) < 2.6 for a, b in BUSHES) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
@@ -980,7 +990,7 @@ def to_object(s, name, pick=None):
     for n in names: me.materials.append(bpy.data.materials.get(n) or material(n))
     me.polygons.foreach_set("material_index", [names.index(s.mat[i]) for i in idx]); me.polygons.foreach_set("use_smooth", [s.sm[i] for i in idx])
     col = np.array([c for i in idx for c in s.c[i]]).clip(0, 1); lin = np.where(col <= .04045, col / 12.92, ((col + .055) / 1.055) ** 2.4)
-    at = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate([lin, np.ones((len(lin), 1))], 1).ravel())
+    at = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate([lin, np.array([s.who[i] / 255 for i in idx for _ in s.c[i]])[:, None]], 1).ravel())
     uv = me.uv_layers.new(name="UVMap"); uv.data.foreach_set("uv", np.array([(u, 1 - v) for i in idx for u, v in s.uv[i]], float).ravel())
     me.update()
     if any(i in s.nm for i in idx):
@@ -1043,6 +1053,9 @@ if __name__ == "__main__":
         f.write("}\nconst BRIDGE := Vector2(%.2f, %.2f)\n" % BRIDGE)
         both = lambda l: ", ".join("Vector2(%.2f, %.2f)" % (m * x, z) for x, z in l for m in (-1, 1))
         f.write("\n## The circles and the spear racks; the last four of each stand on the long roads.\nconst RUNES := [%s]\n" % both([(19, -21), (13, 26)] + EXTRA["rune"]))
+        f.write("\n## What an ultimate breaks: kind, place, yaw, size, height, its places in BLOCKS. Its number here is the alpha of its corners (255: nothing).\nconst THINGS := [\n")
+        for k, x, z, yaw, q, t, b in THINGS: f.write("\t[\"%s\", Vector2(%.2f, %.2f), %.2f, %.2f, %.2f, %s],\n" % (k, x, z, yaw, q, t, b))
+        f.write("]\n")
         f.write("const RACKS := [%s, %s]\n" % (both([(82, -11), (82, 11)]), "Vector2(9.5, 17.5), Vector2(-9.5, -17.5), " + both(EXTRA["rack"])))
         f.write("\n## The middles of the bushes men hide in, 1.9 m round.\nconst BUSHES := [%s]\n" % both(BUSHES))
         f.write("\n## Tops of the flag poles: x, y, z, team.\nconst FLAGS := [\n"); [f.write("\tVector4(%.2f, %.2f, %.2f, %d),\n" % q) for q in FLAGS]; f.write("]\n")

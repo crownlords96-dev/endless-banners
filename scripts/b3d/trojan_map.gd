@@ -36,6 +36,7 @@ const GRASS_FAR := 78.0
 const WADE := -0.5                           # the river's bed
 
 ## Round things nobody walks through: [Vector2, radius].
+static var fallen := [false, false]   # the western and the eastern bridge lie in the water (trojan_ruin.gd)
 static var blocks: Array = []
 ## Edges of the road: key "a>b" -> PackedVector2Array from node a to node b.
 static var roads := {}
@@ -150,14 +151,15 @@ static func in_river(p: Vector2) -> bool:
 	if p.y < 9.0 or absf(p.x) > 62.0 or p.length() < 13.2:
 		return false
 	var line := TrojanLayout.RIVER
+	var here := p
 	p.x = absf(p.x)
 	for i in line.size() - 1:
 		if Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p) < 2.1:
-			return not on_bridge(p)
+			return not on_bridge(here)
 	return false
 
 static func on_bridge(p: Vector2) -> bool:
-	return Vector2(absf(p.x), p.y).distance_to(TrojanLayout.BRIDGE) < 5.2
+	return not fallen[int(p.x > 0.0)] and Vector2(absf(p.x), p.y).distance_to(TrojanLayout.BRIDGE) < 5.2
 
 ## A step from a to b for a fighter of this team: walls, towers, trees. His castle's gate opens
 ## for him; the enemy's never does (Yahya, Jan 1 2027).
@@ -286,6 +288,7 @@ class Melt:
 
 static func build(world: Node3D) -> Dictionary:
 	blocks.clear()
+	fallen = [false, false]
 	make_roads()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 96
@@ -626,7 +629,9 @@ void fragment() {
 
 ## One piece from tools/trojan_blender.py, dressed.
 static func piece(what: String, still := false) -> Node3D:
-	var n: Node3D = (load(DIR + what + (".scn" if what == "field" else ".glb")) as PackedScene).instantiate()
+	# the field is its own in every match: what was broken in the last one stands again
+	var n: Node3D = (ResourceLoader.load(DIR + "field.scn", "", ResourceLoader.CACHE_MODE_IGNORE) if what == "field" else load(DIR + what + ".glb")).instantiate()
+	n.name = what
 	for c: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		for i in c.mesh.get_surface_count():
 			c.set_surface_override_material(i, paint(c.mesh.surface_get_material(i).resource_name, still))

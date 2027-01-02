@@ -252,6 +252,11 @@ func _save_tick(u: Dictionary, dt: float) -> void:
 	var side: Vector2 = u["aid_side"]
 	var high := smoothstep(DRINK_T, DOWN_T + 0.1, t) * (1.0 - smoothstep(PRESS_T, SAVE_T, t))
 	var over := chest.lerp(mouth, 0.45 * (1.0 - high))
+	# short arms, or a flat chest: he bends down until his hands lie on it
+	if high < 0.1:
+		p.stoop = 0.0
+	elif high > 0.6 and maxf(p.short("al"), p.short("ar")) > 0.06:
+		p.stoop = minf(0.6, p.stoop + dt * 1.1)
 	var stand := Vector2(over.x, over.z) + side * p.tall * lerpf(0.84, 0.6, high)
 	var now := host.flat(u).lerp(stand, 1.0 - exp(-dt * 7.0))
 	f.holder.position.x = now.x
@@ -436,7 +441,7 @@ func roll(u: Dictionary, way: Vector2, front := Vector2.ZERO) -> bool:
 	u["roll_kind"] = kind
 	u["roll_long"] = long
 	u["roll_face"] = atan2(way.x, way.y) + (PI if kind == "flip_back" else 0.0)
-	u["roll_cd"] = ROLL_WAIT + long
+	u["roll_cd"] = host.traits.roll_wait(u) + long
 	u["mount"] = 0.0
 	f.guard = false
 	f.holder.rotation.y = u["roll_face"]

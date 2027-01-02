@@ -1,0 +1,541 @@
+class_name TrojanRuin
+extends Node3D
+## The field is broken by the great blows and stays broken (Yahya, Jan 2 2027: "everything breaks under the
+## skill blows, and the bridge does not come back"; "battle scars stay"). Walls, columns, the arch, rocks,
+## trees and the two bridges fall where an ultimate lands. What they leave lies there until the match ends,
+## and so do the hollows in the ground, the broken paving and the arrows that hit nobody.
+## The towers, the castles, the circles, the racks and the bushes stand: the rules of the mode rest on them.
+##
+## The field stays as few draws as before: every corner of a thing carries the thing's number (the alpha of
+## its colour, TrojanLayout.THINGS). When it breaks, its corners in the big mesh are drawn together into one
+## point and a mesh of its own is cut out of the same corners, which can fall.
+
+const NEAR := 70.0            # beyond this from the camera it breaks unseen: no flight, only what is left
+const LUMPS := {"pale": 420, "brown": 200, "plank": 90, "shard": 60}
+const HOLES := 44
+const ARROWS := 150
+const G := 13.0
+
+var host: Trojan3D
+var gone: PackedByteArray = []
+var parts := {}               # number -> [[mesh, surface, its corners in the index list]]
+var todo := []                # surfaces not read yet
+var falls: Array[Dictionary] = []
+var fly: Array[Dictionary] = []
+var heap := {}                # look -> {mm, at}
+var holes: Array[Vector2] = []
+var said := {"broke": 0, "scar": 0, "arrow": 0, "bridge": 0}
+var rng := RandomNumberGenerator.new()
+static var _mesh := {}
+
+func setup(h: Trojan3D) -> void:
+	host = h
+	rng.randomize()
+	h.world.add_child(self)
+	gone.resize(TrojanLayout.THINGS.size())
+	for m: MeshInstance3D in h.world.find_child("field", false, false).find_children("*", "MeshInstance3D", true, false):
+		if String(m.name).begins_with("f_") or String(m.name).begins_with("gateway_"):
+			for s in m.mesh.get_surface_count():
+				todo.append([m.mesh, s])
+	for k: String in LUMPS:
+		_pile(k, LUMPS[k], mesh(k))
+	_pile("hole", HOLES, mesh("hole"))
+
+func _pile(k: String, n: int, of: Mesh) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = of
+	mm.instance_count = n
+	mm.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.custom_aabb = AABB(Vector3(-110, -2, -60), Vector3(220, 14, 120))
+	if k in ["hole", "arrow"]:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	heap[k] = {"mm": mm, "at": 0, "n": n}
+
+## One more of them; when the pile is full the oldest goes.
+func _add(k: String, at: Transform3D) -> int:
+	var h: Dictionary = heap[k]
+	var i: int = h["at"] % int(h["n"])
+	h["at"] = int(h["at"]) + 1
+	var mm: MultiMesh = h["mm"]
+	mm.visible_instance_count = mini(int(h["n"]), int(h["at"]))
+	mm.set_instance_transform(i, at)
+	return i
+
+# ---------------------------------------------------------------- shapes
+
+static func mesh(k: String) -> Mesh:
+	if _mesh.has(k):
+		return _mesh[k]
+	var out: Mesh
+	match k:
+		"pale", "brown":
+			out = _lump(5 if k == "pale" else 8, (3.5 if k == "pale" else 1.5) / 8.0)
+			out.surface_set_material(0, stones())
+		"plank":
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			TrojanProps._box(st, Vector3.ZERO, Vector3(0.26, 0.09, 1.0), Color("#7a5234"))
+			out = st.commit()
+			out.surface_set_material(0, TrojanMap.paint("wood", false))
+		"shard":
+			out = TrojanProps.mesh("shard")
+		"hole":
+			out = _hole()
+	_mesh[k] = out
+	return out
+
+## The stone of the field on things that moved: the picture goes with them.
+static func stones() -> ShaderMaterial:
+	if not _mesh.has("stones"):
+		var m: ShaderMaterial = TrojanMap.paint("stones", true).duplicate()
+		var s := Shader.new()
+		s.code = m.shader.code.replace("w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;", "w = VERTEX * length(MODEL_MATRIX[1].xyz) + NODE_POSITION_WORLD + vec3(float(INSTANCE_ID) * 1.37);").replace("n = MODEL_NORMAL_MATRIX * NORMAL;", "n = NORMAL;")
+		m.shader = s
+		_mesh["stones"] = m
+	return _mesh["stones"]
+
+## A cut stone with broken corners, about one metre.
+static func _lump(fate: int, u: float) -> ArrayMesh:
+	var g := RandomNumberGenerator.new()
+	g.seed = fate
+	var pts := PackedVector3Array()
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			for z in [-1, 1]:
+				var c := Vector3(x, y, z) * 0.5
+				for ax in 3:           # every corner is cut: three points instead of one
+					var q := c
+					q[ax] -= signf(c[ax]) * g.randf_range(0.06, 0.34)
+					pts.append(q * Vector3(1.0, 0.72, 0.84))
+	var f := _hull(pts)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t: Array in f:
+		var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
+		var light := clampf(0.66 + 0.16 * n.y + g.randf_range(-0.06, 0.06), 0.4, 0.9)
+		for v: Vector3 in t:
+			st.set_color(Color(light, light, light))
+			st.set_uv(Vector2(u, 0.5))
+			st.set_normal(n)
+			st.add_vertex(v)
+	return st.commit()
+
+## The faces of the smallest body round these few points (each triple that has all others on one side).
+static func _hull(p: PackedVector3Array) -> Array:
+	var out := []
+	for i in p.size():
+		for j in range(i + 1, p.size()):
+			for k in range(j + 1, p.size()):
+				var n := (p[j] - p[i]).cross(p[k] - p[i])
+				if n.length() < 1e-5:
+					continue
+				n = n.normalized()
+				var up := 0
+				var down := 0
+				for q in p:
+					var d := (q - p[i]).dot(n)
+					up += int(d > 1e-4)
+					down += int(d < -1e-4)
+				if up == 0:            # clockwise from outside
+					out.append([p[i], p[k], p[j]])
+				elif down == 0:
+					out.append([p[i], p[j], p[k]])
+	return out
+
+## A hollow beaten into the ground: dark inside, a torn rim of earth, cracks running out. Real shape, no picture.
+static func _hole() -> ArrayMesh:
+	var g := RandomNumberGenerator.new()
+	g.seed = 44
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 22
+	var deep := Color("#160e08")
+	var earth := Color("#5c4126")
+	var pale := Color("#8f6c42")
+	var rings := [[], [], [], []]
+	for i in n:
+		var a := i * TAU / n
+		var d := Vector3(cos(a), 0, sin(a))
+		var far := g.randf_range(0.86, 1.14)
+		rings[0].append(d * 0.3 + Vector3(0, 0.005, 0))
+		rings[1].append(d * 0.6 * g.randf_range(0.9, 1.1) + Vector3(0, 0.012, 0))
+		rings[2].append(d * 0.76 * g.randf_range(0.94, 1.08) + Vector3(0, g.randf_range(0.04, 0.17), 0))
+		rings[3].append(d * far * 1.12 + Vector3(0, -0.12, 0))
+	var cols := [deep, deep.lerp(earth, 0.25), earth.lerp(pale, 0.3), earth]
+	for i in n:
+		var j := (i + 1) % n
+		_tri(st, Vector3(0, 0.0, 0), rings[0][i], rings[0][j], deep, deep, deep)
+		for r in 3:
+			_tri(st, rings[r][i], rings[r + 1][i], rings[r + 1][j], cols[r], cols[r + 1], cols[r + 1])
+			_tri(st, rings[r][i], rings[r + 1][j], rings[r][j], cols[r], cols[r + 1], cols[r])
+	for i in 7:                    # cracks: long thin wedges
+		var a := (i + g.randf_range(-0.3, 0.3)) * TAU / 7.0
+		var at := Vector3(cos(a), 0, sin(a)) * 0.9
+		var wide := 0.05
+		for k in 3:
+			var b := a + g.randf_range(-0.5, 0.5)
+			var to := at + Vector3(cos(b), 0, sin(b)) * g.randf_range(0.18, 0.34)
+			var side := Vector3(-sin(b), 0, cos(b))
+			var w2 := wide * 0.55 if k < 2 else 0.0
+			var y := Vector3(0, -0.02, 0)
+			_tri(st, at - side * wide + y, to - side * w2 + y, to + side * w2 + y, deep, deep, deep)
+			_tri(st, at - side * wide + y, to + side * w2 + y, at + side * wide + y, deep, deep, deep)
+			at = to
+			wide = w2
+	st.index()
+	st.generate_normals()
+	var out := st.commit()
+	out.surface_set_material(0, TrojanProps._clay())
+	return out
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+	if (b - a).cross(c - a).y > 0.0:      # seen from above
+		var q := b
+		b = c
+		c = q
+		var w := cb
+		cb = cc
+		cc = w
+	for v: Array in [[a, ca], [b, cb], [c, cc]]:
+		st.set_color(v[1])
+		st.set_uv(Vector2(v[0].x, v[0].z))
+		st.add_vertex(v[0])
+
+# ---------------------------------------------------------------- taking a thing out of the field
+
+func _read() -> void:
+	var e: Array = todo.pop_back()
+	var m: ArrayMesh = e[0]
+	var a := m.surface_get_arrays(e[1])
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var per := {}
+	for i in range(0, ix.size(), 3):
+		var k := int(col[ix[i]].a * 255.0 + 0.5)
+		if k < 255:
+			if not per.has(k):
+				per[k] = []
+			per[k].append(i)
+	for k: int in per:
+		if not parts.has(k):
+			parts[k] = []
+		parts[k].append([m, e[1], PackedInt32Array(per[k])])
+
+## Cuts the thing out. `half`: -1 or 1 takes only the faces on that side of its middle along `way` (the bridge).
+func _cut(i: int, pivot: Vector3, half := 0, way := Vector3.RIGHT) -> MeshInstance3D:
+	var out := ArrayMesh.new()
+	for e: Array in parts.get(i, []):
+		var m: ArrayMesh = e[0]
+		var a := m.surface_get_arrays(e[1])
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var nv := PackedVector3Array()
+		var nn := PackedVector3Array()
+		var nc := PackedColorArray()
+		var nu := PackedVector2Array()
+		for t: int in e[2]:
+			if half != 0:
+				var mid := (v[ix[t]] + v[ix[t + 1]] + v[ix[t + 2]]) / 3.0 - pivot
+				if signf(mid.dot(way) + 0.001) != float(half):
+					continue
+			for q in 3:
+				var k := ix[t + q]
+				nv.append(v[k] - pivot)
+				nn.append(n[k])
+				nc.append(Color(c[k], 1.0))
+				nu.append(uv[k])
+		if nv.is_empty():
+			continue
+		var b := []
+		b.resize(Mesh.ARRAY_MAX)
+		b[Mesh.ARRAY_VERTEX] = nv
+		b[Mesh.ARRAY_NORMAL] = nn
+		b[Mesh.ARRAY_COLOR] = nc
+		b[Mesh.ARRAY_TEX_UV] = nu
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+		var what: String = m.surface_get_material(e[1]).resource_name
+		out.surface_set_material(out.get_surface_count() - 1, stones() if what == "stones" else TrojanMap.paint(what, false))
+	var mi := MeshInstance3D.new()
+	mi.mesh = out
+	return mi
+
+func _hide(i: int) -> void:
+	for e: Array in parts.get(i, []):
+		var m: ArrayMesh = e[0]
+		var ix: PackedInt32Array = m.surface_get_arrays(e[1])[Mesh.ARRAY_INDEX]
+		var mine := PackedInt32Array()
+		for t: int in e[2]:
+			mine.append_array([ix[t], ix[t + 1], ix[t + 2]])
+		mine.sort()
+		var size := 8 if m.surface_get_format(e[1]) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES else 12
+		m.shadow_mesh = null           # the light's copy knows nothing of it; from now on it takes the mesh itself
+		var from := -1
+		var last := -2
+		for k in mine:
+			if k > last + 1:
+				if from >= 0:
+					m.surface_update_vertex_region(e[1], from * size, _none((last - from + 1) * size))
+				from = k
+			last = k
+		if from >= 0:
+			m.surface_update_vertex_region(e[1], from * size, _none((last - from + 1) * size))
+
+func _none(n: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(n)
+	return b
+
+# ---------------------------------------------------------------- the blows
+
+## Something great lands at `at`: what stands within r falls away from `from`.
+func burst(at: Vector3, r: float, from := Vector3.INF) -> void:
+	host.props.burst(at, r + 1.5)
+	scar(at, r)
+	for i in TrojanLayout.THINGS.size():
+		if gone[i] == 0 and _reach(i, Vector2(at.x, at.z)) < r:
+			fell(i, at if from == Vector3.INF else from)
+
+## And along a line (the wall of shields that runs out).
+func line(at: Vector3, dir: Vector3, far: float, wide: float) -> void:
+	host.props.burst(at + dir * far * 0.5, far * 0.5)
+	for i in TrojanLayout.THINGS.size():
+		if gone[i] != 0:
+			continue
+		var c: Vector2 = TrojanLayout.THINGS[i][1]
+		var q := Geometry2D.get_closest_point_to_segment(c, Vector2(at.x, at.z), Vector2(at.x + dir.x * far, at.z + dir.z * far))
+		if _reach(i, q) < wide:
+			fell(i, at)
+
+## How far p is from the thing's edge.
+func _reach(i: int, p: Vector2) -> float:
+	var t: Array = TrojanLayout.THINGS[i]
+	var c: Vector2 = t[1]
+	var size: float = t[3]
+	match String(t[0]):
+		"wall", "gateway", "bridge":
+			var d := Vector2(cos(t[2]), -sin(t[2])) * size * 0.5
+			return Geometry2D.get_closest_point_to_segment(p, c - d, c + d).distance_to(p) - (3.6 if t[0] == "bridge" else 0.5)
+	return p.distance_to(c) - (size if t[0] == "rock" else 0.5)
+
+func fell(i: int, from: Vector3) -> void:
+	if gone[i] != 0:
+		return
+	gone[i] = 1
+	while not todo.is_empty() and not parts.has(i):
+		_read()
+	while not todo.is_empty() and String(TrojanLayout.THINGS[i][0]) in ["bridge", "olive", "cypress"]:
+		_read()                  # it may lie in two squares of the field
+	said["broke"] += 1
+	var t: Array = TrojanLayout.THINGS[i]
+	var p: Vector2 = t[1]
+	var at := Vector3(p.x, 0, p.y)
+	var away := at - from
+	away.y = 0
+	away = away.normalized() if away.length() > 0.2 else Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
+	for b: int in t[5]:            # nobody is stopped by it any more
+		var q: Vector3 = TrojanLayout.BLOCKS[b]
+		TrojanMap.blocks.erase([Vector2(q.x, q.y), q.z])
+		host.props.free_block(b)
+	var near := host.cam.global_position.distance_to(at) < NEAR
+	match String(t[0]):
+		"bridge":
+			_bridge(i, t, at, near)
+		"olive", "cypress":
+			_topple(i, at, away, 1.0, near, func(): _tree_down(t, at, away, near))
+		"column":
+			_topple(i, at, away, 0.62, near, func(): _along(at, away, t[4], near))
+		"wall", "gateway":
+			var side := Vector3(sin(t[2]), 0, cos(t[2]))
+			side *= signf(side.dot(away) + 0.001)
+			_topple(i, at, side, 0.42, near, func(): _heap_wall(t, at, side, near))
+		"rock":
+			_hide(i)
+			var big: float = t[3]
+			for k in int(7 + big * 7):
+				var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 0.9), rng.randf_range(-1, 1)) * big * 0.8
+				_throw("brown", at + d, (Vector3(d.x, 0, d.z) * 1.4 + away) * rng.randf_range(0.6, 2.0), _size(big * 0.5), near)
+	if near:
+		Sfx.at(at, {"bridge": "tplank", "olive": "tplank", "cypress": "tplank"}.get(t[0], "quake"))
+		Bits3D.dirt(host.world, at + Vector3(0, 0.2, 0), 12, 1.2)
+	if t[0] != "bridge":
+		_hide(i)
+
+## Few large ones, many small.
+func _size(most: float) -> float:
+	return lerpf(0.14, minf(most, 0.72), pow(rng.randf(), 2.2))
+
+## The whole thing leans, falls and lies; then `done`.
+func _topple(i: int, at: Vector3, way: Vector3, sec: float, near: bool, done: Callable) -> void:
+	if not near:
+		done.call()
+		return
+	var mi := _cut(i, at)
+	mi.position = at
+	add_child(mi)
+	falls.append({"n": mi, "axis": Vector3.UP.cross(way).normalized(), "t": 0.0, "sec": sec, "to": deg_to_rad(86), "done": done, "stay": false})
+
+func _tree_down(t: Array, at: Vector3, away: Vector3, near: bool) -> void:
+	var tall: float = t[4]
+	_log(at + Vector3(0, 0.12, 0), away, tall * 0.62, 0.17 if t[0] == "olive" else 0.13)
+	for k in 3:
+		var d := away.rotated(Vector3.UP, rng.randf_range(-0.8, 0.8))
+		_throw("plank", at + away * tall * rng.randf_range(0.3, 0.8) + Vector3(0, 0.4, 0), d * 2.0, rng.randf_range(0.5, 0.9), near)
+	if near:
+		for k in 3:
+			host.cover.leaves(at + away * tall * (0.45 + 0.25 * k) + Vector3(0, 0.4, 0), 16 if Bits3D.lite else 34, 1.1)
+		Sfx.at(at + away * tall * 0.5, "tbush")
+
+## The bare trunk that stays lying.
+func _log(at: Vector3, way: Vector3, long: float, r: float) -> void:
+	var mi := MeshInstance3D.new()
+	var w := Color("#7f5c3e")
+	var bent := []
+	for k in 6:
+		bent.append([long * k / 5.0, r * lerpf(1.25, 0.4, k / 5.0) * rng.randf_range(0.9, 1.1), w.lightened(rng.randf_range(0.0, 0.12))])
+	bent.push_front([-0.02, 0.0, Color("#c99b64")])
+	bent.append([long + 0.02, 0.0, w])
+	mi.mesh = TrojanProps._turned(bent, 7)
+	mi.mesh.surface_set_material(0, TrojanMap.paint("wood", false))
+	mi.basis = Basis(Quaternion(Vector3.UP, (way + Vector3(0, 0.03, 0)).normalized()))
+	mi.position = at
+	mi.visibility_range_end = 75.0
+	add_child(mi)
+
+## A column breaks into its drums where it lies.
+func _along(at: Vector3, way: Vector3, tall: float, near: bool) -> void:
+	for k in int(tall * 4.0) + 4:
+		var d := way * rng.randf_range(0.2, tall) + Vector3(way.z, 0, -way.x) * rng.randf_range(-0.5, 0.5)
+		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.8), 0), way * rng.randf_range(0.2, 1.8) + Vector3(way.z, 0, -way.x) * rng.randf_range(-1.6, 1.6), _size(0.66), near)
+
+func _heap_wall(t: Array, at: Vector3, side: Vector3, near: bool) -> void:
+	var run := Vector3(cos(t[2]), 0, -sin(t[2]))
+	var size: float = t[3]
+	for k in int(size * 4.5) + (26 if t[0] == "gateway" else 0):
+		var d := run * rng.randf_range(-0.5, 0.5) * size + side * rng.randf_range(-0.3, float(t[4]) * 0.8)
+		_throw("pale", at + d + Vector3(0, rng.randf_range(0.2, 0.9), 0), side * rng.randf_range(0.0, 2.2) + run * rng.randf_range(-1.0, 1.0), _size(0.7), near)
+
+## The planks part in the middle and both ends go down into the water. It is not built again.
+func _bridge(i: int, t: Array, at: Vector3, near: bool) -> void:
+	var run := Vector3(cos(t[2]), 0, -sin(t[2]))
+	TrojanMap.fallen[int(at.x > 0.0)] = true
+	said["bridge"] += 1
+	for h: int in [-1, 1]:
+		var mi := _cut(i, at, h, run)
+		var end := Node3D.new()        # it hangs on its own bank
+		end.position = at + run * h * 5.3
+		add_child(end)
+		end.add_child(mi)
+		mi.position = -run * h * 5.3
+		var down := run.cross(Vector3.UP).normalized() * float(h)
+		falls.append({"n": end, "axis": (down + run * rng.randf_range(-0.28, 0.28)).normalized(), "t": 0.0, "sec": 0.55 + 0.12 * h, "to": deg_to_rad(rng.randf_range(11.5, 14.5)), "done": Callable(), "stay": true})
+	_hide(i)
+	for k in 16:
+		_throw("plank", at + run * rng.randf_range(-2.0, 2.0) + Vector3(run.z, 0, -run.x) * rng.randf_range(-3.2, 3.2) + Vector3(0, 0.4, 0), Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), rng.randf_range(0.6, 1.5), near)
+	Sfx.at(at, "water")
+	host.tell("The %s bridge has fallen" % ("east" if at.x > 0.0 else "west"), -1)
+
+# ---------------------------------------------------------------- what stays
+
+func _floor(p: Vector3) -> float:
+	var q := Vector2(p.x, p.z)
+	return TrojanMap.WADE - 0.1 if TrojanMap.in_river(q) else TrojanMap.height(q)
+
+## A piece flies from `at` and stays where it lands.
+func _throw(k: String, at: Vector3, v: Vector3, size: float, near: bool) -> void:
+	var b := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU).scaled(Vector3.ONE * size)
+	if k == "plank":
+		b = Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf() * TAU, rng.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * size)
+	if not near:
+		at += v * 0.5
+		at.y = _floor(at) + size * 0.16
+		_add(k, Transform3D(b, at))
+		return
+	v.y = rng.randf_range(1.8, 4.6)
+	var i := _add(k, Transform3D(b, at))
+	fly.append({"k": k, "i": i, "b": b, "at": at, "v": v, "size": size, "spin": Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized(), "w": rng.randf_range(3.0, 11.0), "hop": 1})
+
+## The ground where something great came down: a hollow, and on paving the slabs round it stand up.
+func scar(at: Vector3, r: float) -> void:
+	var p := Vector2(at.x, at.z)
+	if TrojanMap.height(p) > 0.05 or TrojanMap.in_river(p) or TrojanMap.on_bridge(p) or TrojanMap.in_castle(p) >= 0:
+		return
+	if holes.any(func(q: Vector2) -> bool: return q.distance_to(p) < 1.6) or TrojanMap.RUNES.any(func(q: Vector2) -> bool: return q.distance_to(p) < 4.6):
+		return
+	holes.append(p)
+	said["scar"] += 1
+	var big := clampf(r * 0.42, 0.9, 1.7) * rng.randf_range(0.9, 1.1)
+	_add("hole", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(big, 1.0, big)), Vector3(p.x, 0.055 + 0.002 * (holes.size() % 9), p.y)))
+	var near := host.cam.global_position.distance_to(at) < NEAR
+	var paved := p.length() < 13.0
+	for k in 9 if paved else 6:
+		var a := (k + rng.randf_range(-0.3, 0.3)) * TAU / (9 if paved else 6)
+		var d := Vector3(cos(a), 0, sin(a))
+		if paved:             # a slab, its inner edge in the air
+			var b := Basis(d.cross(Vector3.UP), rng.randf_range(0.25, 0.6)) * Basis(Vector3.UP, -a + rng.randf_range(-0.3, 0.3))
+			_add("pale", Transform3D(b.scaled_local(Vector3(rng.randf_range(0.6, 0.9), 0.24, rng.randf_range(0.6, 0.95))), Vector3(p.x, 0.1, p.y) + d * big * rng.randf_range(0.92, 1.1)))
+		_throw("pale" if paved else "brown", Vector3(p.x, 0.2, p.y) + d * big * 0.6, d * rng.randf_range(0.8, 3.0), rng.randf_range(0.12, 0.3), near)
+
+## An arrow that hit nobody stays where it struck.
+func arrow(n: Node3D) -> void:
+	var at := n.global_position
+	if TrojanMap.in_river(Vector2(at.x, at.z)):
+		return
+	var ms := n.find_children("*", "MeshInstance3D", true, false)
+	if ms.is_empty():
+		return
+	var m: MeshInstance3D = ms[0]
+	if not heap.has("arrow"):
+		_pile("arrow", ARROWS, m.mesh)
+	elif (heap["arrow"]["mm"] as MultiMesh).mesh != m.mesh:
+		return
+	said["arrow"] += 1
+	_add("arrow", m.global_transform)
+
+## What the loose things leave (trojan_props.gd): boards and potsherds.
+func keep(k: String, at: Transform3D) -> void:
+	_add("plank" if k == "splinter" else "shard", at.scaled_local(Vector3(0.4, 0.4, 0.42)) if k == "splinter" else at)
+
+func tick(dt: float) -> void:
+	if not todo.is_empty():
+		_read()
+	for f in falls.duplicate():
+		f["t"] = float(f["t"]) + dt
+		var k := clampf(float(f["t"]) / float(f["sec"]), 0.0, 1.0)
+		(f["n"] as Node3D).basis = Basis(f["axis"], float(f["to"]) * k * k)
+		if k >= 1.0:
+			falls.erase(f)
+			if not f["stay"]:
+				(f["n"] as Node3D).queue_free()
+			if (f["done"] as Callable).is_valid():
+				(f["done"] as Callable).call()
+	var left: Array[Dictionary] = []
+	for p in fly:
+		var v: Vector3 = p["v"]
+		v.y -= G * dt
+		var at: Vector3 = p["at"] + v * dt
+		var low := _floor(at) + float(p["size"]) * (0.16 if p["k"] != "shard" else 0.02)
+		var b: Basis = p["b"]
+		if p["k"] != "plank":
+			b = Basis(p["spin"], float(p["w"]) * dt) * b
+		var rest := false
+		if at.y <= low and v.y < 0.0:
+			at.y = low
+			if int(p["hop"]) > 0 and v.y < -2.4:
+				p["hop"] = int(p["hop"]) - 1
+				v = Vector3(v.x * 0.45, -v.y * 0.24, v.z * 0.45)
+			else:
+				rest = true
+		p["v"] = v
+		p["at"] = at
+		p["b"] = b
+		(heap[p["k"]]["mm"] as MultiMesh).set_instance_transform(p["i"], Transform3D(b, at))
+		if not rest:
+			left.append(p)
+	fly = left

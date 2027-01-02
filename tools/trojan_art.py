@@ -119,13 +119,13 @@ def sign():
 sign()
 
 def marks():
-    """The marks under the fighters, from his sheet of ideas: a column for each kind of fighter, rows mine, mate, foe; the feet stand in the middle."""
-    a = np.asarray(Image.open(SRC + "/foot_marks.jpg").convert("RGB")).astype(np.float32); N = 256; R = 118
-    at = [(147, 346, 546, 363, 361), (147, 346, 544, 842, 842), (1456, 1655, 1855, 834, 838), (801, 1000, 1200, 846, 842), (801, 1000, 1200, 363, 362)]      # foot, spear, shooter, armour, hammer
+    """The marks under the fighters, from his sheet (foot_marks_by_kind): a column for each kind of fighter, rows mine, mate, foe; the feet stand in the middle."""
+    a = np.asarray(Image.open(SRC + "/foot_marks.jpg").convert("RGB")).astype(np.float32); N = 256; R = 180
+    at = [(213, 225, 573, 930), (604, 217, 567, 930), (1000, 216, 567, 930), (1395, 228, 580, 932), (1786, 222, 572, 930)]      # foot, spear, shooter, armour, hammer
     o = np.zeros((3 * N, len(at) * N, 4), np.uint8)
-    for c, (x0, x1, x2, y, yr) in enumerate(at):
-        for r, (x, yy) in enumerate(((x0, y), (x1, y), (x2, yr))):
-            t = take(a, x - R, yy - R, x + R, yy + R); bg = np.median(t.reshape(-1, 3), 0); al = np.clip((np.abs(t - bg).max(2) - 11) / 20, 0, 1)[..., None]; e = int(t.shape[1] * .07); al[:, :e] = al[:, -e:] = 0; al[:3] = al[-3:] = 0
+    for c, (x, *rows) in enumerate(at):
+        for r, yy in enumerate(rows):
+            t = take(a, x - R, yy - R, x + R, yy + R); bg = np.median(t.reshape(-1, 3), 0); al = np.clip((np.abs(t - bg).max(2) - 11) / 20, 0, 1)[..., None]; e = int(t.shape[1] * .02); al[:, :e] = al[:, -e:] = 0; ys = np.linspace(yy - R, yy + R, al.shape[0]); al[(ys < (0, 378, 730)[r]) | (ys > (374, 725, 1100)[r])] = 0      # not the tip of the row next to it
             sat = t.max(2) - t.min(2); own = t[sat > 60].mean(0); rgb = np.clip((t - bg * (1 - al)) / np.maximum(al, .05), 0, 255) * al + own * (1 - al)
             im = Image.fromarray(np.concatenate([rgb, al * 255], 2).astype(np.uint8), "RGBA").resize((N, N), Image.LANCZOS); o[r * N:(r + 1) * N, c * N:(c + 1) * N] = np.asarray(im)
     for c in range(5):       # a dark breath under each, so that gold is seen on pale stone too

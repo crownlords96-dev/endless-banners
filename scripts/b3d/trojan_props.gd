@@ -2,12 +2,12 @@ class_name TrojanProps
 extends Node3D
 ## Loose things on the field with real weight (Yahya, Jan 2 2027): barrels, crates and clay jars beside the
 ## roads. Runners kick them over, the cart shoves them aside, arrows knock them, blades and ultimates
-## break them. They block nobody and change no rule. They come back out of sight after a while.
+## break them. They block nobody and change no rule. What is broken stays broken.
 
 const LAYER := 1 << 10         # the ground and what stands on it, for these things only
 const LOOSE := 1 << 11
 const SEEN := 46.0
-const BACK := 50.0             # seconds until a broken one stands again
+const BACK := INF              # what is broken stays broken until the match ends (Yahya, Jan 2 2027)
 const BITS := 26               # pieces and clods in the air at most
 const KINDS := {
 	"barrel": {"r": 0.40, "h": 1.02, "kg": 14.0, "life": 2, "snd": "tbarrel", "end": "tplank"},
@@ -19,6 +19,7 @@ var all: Array[Dictionary] = []     # {body, kind, life, home, turn, gone, quiet
 var bits: Array[Dictionary] = []    # {body, mesh, left, size}
 var bit_ix := 0
 var cart: AnimatableBody3D
+var stands: Array[CollisionShape3D] = []   # of TrojanMap.blocks, in their order
 var rng := RandomNumberGenerator.new()
 var said := {"kicked": 0, "broken": 0, "shot": 0}
 static var _mesh := {}
@@ -46,7 +47,7 @@ func setup(h: Trojan3D) -> void:
 		b.freeze = true
 		b.visible = false
 		add_child(b)
-		bits.append({"body": b, "mesh": m, "left": 0.0, "size": 1.0})
+		bits.append({"body": b, "mesh": m, "left": 0.0, "size": 1.0, "what": "clod"})
 
 func _ground() -> void:
 	var s := StaticBody3D.new()
@@ -61,6 +62,7 @@ func _ground() -> void:
 	s.add_child(cs)
 	for c: Array in TrojanMap.blocks:
 		var q := CollisionShape3D.new()
+		stands.append(q)
 		var cy := CylinderShape3D.new()
 		cy.radius = c[1]
 		cy.height = 4.0
@@ -79,6 +81,9 @@ func _ground() -> void:
 				q.position = Vector3(w[0].x * m, w[0].y, w[0].z * z)
 				s.add_child(q)
 	add_child(s)
+
+func free_block(i: int) -> void:
+	stands[i].set_deferred("disabled", true)
 
 func _cart() -> void:
 	cart = AnimatableBody3D.new()
@@ -336,6 +341,9 @@ func _throw(what: String, at: Vector3, v: Vector3, n: int, wide: float, big := 1
 		bit_ix = (bit_ix + 1) % BITS
 		var b: RigidBody3D = d["body"]
 		(d["mesh"] as MeshInstance3D).mesh = mesh(what)
+		if float(d["left"]) > 0.0 and d["what"] != "clod":
+			host.ruin.keep(d["what"], (d["mesh"] as Node3D).global_transform)
+		d["what"] = what
 		d["size"] = rng.randf_range(0.7, 1.5) * big
 		(d["mesh"] as MeshInstance3D).scale = Vector3.ONE * float(d["size"])
 		d["left"] = rng.randf_range(2.2, 3.8)
@@ -421,8 +429,12 @@ func tick(dt: float) -> void:
 		if float(d["left"]) > 0.0:
 			d["left"] = float(d["left"]) - dt
 			var m: MeshInstance3D = d["mesh"]
-			m.scale = Vector3.ONE * maxf(0.01, float(d["size"]) * clampf(float(d["left"]) * 2.5, 0.0, 1.0))
+			var stays: bool = d["what"] != "clod"      # boards and potsherds lie until the match ends
+			if not stays:
+				m.scale = Vector3.ONE * maxf(0.01, float(d["size"]) * clampf(float(d["left"]) * 2.5, 0.0, 1.0))
 			if float(d["left"]) <= 0.0:
+				if stays:
+					host.ruin.keep(d["what"], m.global_transform)
 				(d["body"] as RigidBody3D).freeze = true
 				(d["body"] as RigidBody3D).visible = false
 
