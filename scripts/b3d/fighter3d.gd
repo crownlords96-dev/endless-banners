@@ -235,8 +235,12 @@ func attack(nm: String, sp := {}) -> bool:
 	spec_done = false
 	atk_n += 1
 	atk_name = nm
-	# a second normal attack takes turns with the first
-	if nm == "strike":
+	# a second normal attack takes turns with the first; with three or more they come in no
+	# fixed order, never the same twice running (Yahya, Jan 2: "random" spear blows)
+	if nm == "strike" and lone <= 0.0 and anim.has_animation("strike3"):
+		nm = _any_strike()
+		s = nm
+	elif nm == "strike":
 		alt = not alt
 		if alt and lone <= 0.0 and anim.has_animation("strike2"):
 			nm = "strike2"
@@ -251,6 +255,26 @@ func attack(nm: String, sp := {}) -> bool:
 	if not _own("heavy" if nm == "heavy" else "swing"):
 		_sound(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
+
+const STRIKES := ["strike", "strike2", "strike3", "strike4", "strike5"]
+var strike_bag: Array[String] = []      # the blows still to come before they are mixed again
+var last_strike := ""
+
+func _any_strike() -> String:
+	if strike_bag.is_empty():
+		for k: String in STRIKES:
+			if anim.has_animation(k):
+				strike_bag.append(k)
+		strike_bag.shuffle()
+		if strike_bag.back() == last_strike:
+			strike_bag.reverse()
+	last_strike = strike_bag.pop_back()
+	return last_strike
+
+## The other phone says which of his normal blows came up, so both show the same one.
+func next_strike(k: String) -> void:
+	if k in STRIKES and anim != null and anim.has_animation(k) and anim.has_animation("strike3"):
+		strike_bag.append(k)
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
 ## other. A bigger one (char.json / BUILTIN "swing_more", "front_more", metres) needs more
