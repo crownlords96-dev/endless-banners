@@ -1801,7 +1801,7 @@ func _demo_kinds() -> void:
 				var l: Array = ["walk_strong", "walk_march", "walk_macho", "walk_low", "walk_hurt"] if not run else ["run_fast", "run_jog", "run_sprint", "run_long", "run_tired"]
 				for i in 5:
 					var u: Dictionary = men[i]
-					put(u, Vector2(-6 - i * 0.9, -18.6 + i * 1.5))
+					put(u, Vector2(-7 - (i % 2) * 0.4, -18.6 + i * 1.5))
 					(u["f"] as Fighter3D).holder.rotation.y = PI * 0.5
 					u["walk"] = l[i]
 					u["run"] = l[i]
@@ -1812,7 +1812,7 @@ func _demo_kinds() -> void:
 					for u in men:
 						(u["f"] as Fighter3D).walk(Vector3(1, 0, 0) * (0.8 if not run else 1.0), dt, Trojan3D.RUN * 0.9 if run else Trojan3D.WALK, true, run)
 					var x := t.flat(men[2]).x
-					t.film = [Vector3(x + 5.2, 1.9, -20.6), Vector3(x + 0.2, 0.95, -15.8)]
+					t.film = [Vector3(x + 5.6, 1.8, -17.0), Vector3(x, 0.95, -15.6)]
 					left -= dt
 					await get_tree().process_frame
 		"stand":      # each his own way
