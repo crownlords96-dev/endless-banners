@@ -47,3 +47,24 @@ for c,a in ((1.78,1.0),(1.9,0.7)):
     d=t-c; m=d>0
     thud[m]+=a*(np.sin(2*np.pi*(62-20*d[m])*d[m])*np.exp(-d[m]*9)+0.5*rng.normal(size=m.sum())*np.exp(-d[m]*40))
 save('castle_gate',0.55*groan+rub+1.3*thud,0.8)
+# ---- the count: one beat of a big skin drum for each number (1, 2, 3)
+T=0.7; n=int(sr*T); t=np.arange(n)/sr
+skin=np.sin(2*np.pi*(88*t+38*(1-np.exp(-t*30))/30))*np.exp(-t*7)          # the pitch drops as the skin settles
+over=np.sin(2*np.pi*176*t)*np.exp(-t*16)*0.35
+stick=rng.normal(size=n)*np.exp(-t*90)*0.5
+save('count_drum',skin+over+stick,0.85)
+# ---- things break: a clay jar shatters, a wooden crate splinters
+T=0.7; n=int(sr*T); t=np.arange(n)/sr
+jar=np.zeros(n)
+for c in np.concatenate(([0.0],rng.uniform(0.01,0.32,22))):
+    d=t-c; m=d>0; f0=rng.uniform(1800,5200)
+    jar[m]+=np.sin(2*np.pi*f0*d[m])*np.exp(-d[m]*rng.uniform(35,90))*rng.uniform(0.2,0.9)*(1.0 if c==0 else 0.5)
+jar+=rng.normal(size=n)*np.exp(-t*45)*0.8+np.sin(2*np.pi*140*t)*np.exp(-t*25)*0.6
+save('castle_jar',jar,0.8)
+box=np.zeros(n)
+for c in np.concatenate(([0.0],rng.uniform(0.01,0.25,9))):
+    d=t-c; m=d>0
+    box[m]+=rng.normal(size=m.sum())*np.exp(-d[m]*rng.uniform(40,110))*rng.uniform(0.3,1.0)
+k=np.exp(-np.arange(120)/22.0); box=np.convolve(box,k/k.sum(),'same')
+box+=np.sin(2*np.pi*(95-30*t)*t)*np.exp(-t*14)*0.9+np.sin(2*np.pi*310*t)*np.exp(-t*30)*0.3
+save('castle_crate',box,0.85)

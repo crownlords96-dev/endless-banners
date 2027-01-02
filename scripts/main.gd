@@ -12062,6 +12062,7 @@ func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
 	var wr := Data.wear(won, false)
 	Analytics.battle_end(0, won, true)
 	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
+	kill_reel = (b3d.reel.duplicate() if won and b3d != null and is_instance_valid(b3d) else [])
 	var waited := 0.0
 	while Online.last_end.is_empty() and waited < 6.0:
 		await get_tree().create_timer(0.25).timeout
@@ -12404,12 +12405,16 @@ func v_result() -> void:
 ## The Arena victory page (scripts/arena_win_page.gd): a full screen of its own with
 ## the duel's numbers (damage, HP left, potions, uses of each skill) over the window layer.
 var arena_win_page: Control = null
+var kill_reel: Array = []     # Battle3D.reel of the duel just won: the victory page's moving background
 func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
 	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if bool(r.get("win", true)):
+		pg.reel = kill_reel
+	kill_reel = []
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
 		pg.cmdr3d = String(Data.S.get("cmdr", ""))
@@ -13356,8 +13361,14 @@ func _arena_win_shots() -> void:
 		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
+	if "reel" in OS.get_cmdline_user_args():
+		# dev: the winning blow saved by the 3D Tools page's `wintest` plays behind the page
+		var ri := 0
+		while FileAccess.file_exists("user://reel_%02d.png" % ri):
+			kill_reel.append(ImageTexture.create_from_image(Image.load_from_file("user://reel_%02d.png" % ri)))
+			ri += 1
 	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms, "arena_r": 7})
-	await get_tree().create_timer(3.5).timeout
+	await get_tree().create_timer(3.5 + kill_reel.size() / 7.0).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
 	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
