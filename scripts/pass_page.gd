@@ -136,6 +136,7 @@ func refresh() -> void:
 	_bg.texture = load(BattlePass.pic(ART + "bg_pass_%d.jpg" % no, String(BattlePass.season().get("hero", ""))) if tab == "prizes"
 		else ART + ("bg_missions.jpg" if no == 1 else "bg_missions_%d.jpg" % no))
 	_alive(no == 2 and not Data.fx_lite_on())
+	_north(no == 3 and not Data.fx_lite_on())
 	_bg2.texture = _bg.texture
 	_build()
 	_fit()
@@ -155,6 +156,50 @@ func _alive(on: bool) -> void:
 		_petals.visible = on
 	_bg.material = _live if on else null
 	_bg2.material = _bg.material
+
+## Season three: snow, and the northern lights of his picture move. Both grow every three weeks.
+const NORTH := """
+shader_type canvas_item;
+uniform float power = 0.6;
+uniform bool open = true;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (open) {
+		float cold = smoothstep(0.02, 0.22, c.g - c.r) * smoothstep(0.46, 0.18, UV.y);
+		vec2 w = vec2(sin(UV.y * 17.0 + TIME * 0.7) * 0.006 + sin(UV.x * 9.0 - TIME * 0.45) * 0.005, sin(UV.x * 13.0 + TIME * 0.6) * 0.007);
+		vec3 m = texture(TEXTURE, UV + w * cold).rgb;
+		float ray = 0.5 + 0.5 * sin(UV.x * 46.0 + sin(UV.x * 11.0 + TIME * 0.5) * 3.0 + TIME * 0.8);
+		float roll = 0.5 + 0.5 * sin(UV.x * 5.0 - TIME * 0.6);
+		c.rgb = mix(c.rgb, m, cold) + mix(vec3(0.12, 0.75, 0.42), vec3(0.42, 0.25, 0.85), roll) * cold * ray * roll * power * 0.55;
+		float sea = smoothstep(0.62, 0.66, UV.y) * smoothstep(0.84, 0.80, UV.y) * smoothstep(0.52, 0.44, UV.x);
+		c.rgb += vec3(0.10, 0.45, 0.38) * sea * power * 0.5 * pow(0.5 + 0.5 * sin(UV.y * 260.0 + sin(UV.x * 40.0 + TIME) * 2.0 + TIME * 1.3), 6.0);
+	}
+	COLOR = c;
+}
+"""
+var _sky: ShaderMaterial
+var _snow: Snow
+
+func _north(on: bool) -> void:
+	if not on:
+		if _snow != null:
+			_snow.visible = false
+		return
+	var third := clampi(BattlePass.weeks_open() - 1, 0, 8) / 3
+	if _sky == null:
+		var sh := Shader.new()
+		sh.code = NORTH
+		_sky = ShaderMaterial.new()
+		_sky.shader = sh
+		_snow = Snow.new()
+		_snow.count = [22, 46, 80][third]
+		add_child(_snow)
+		move_child(_snow, _wood.get_index())
+	_sky.set_shader_parameter("open", tab == "prizes")
+	_sky.set_shader_parameter("power", [0.55, 0.85, 1.2][third])
+	_snow.visible = true
+	_bg.material = _sky
+	_bg2.material = _sky
 
 # ---------------------------------------------------------------- pieces
 
@@ -441,18 +486,20 @@ func _secret(s: Dictionary) -> void:
 	var i := clampi(clue, 0, open - 1) if clue >= 0 else open - 1
 	var known := not BattlePass.real(String(s["hero"])).is_empty()
 	var r := Rect2(56, 516, 800, 146)
-	_flat(_body, r, Color(0.07, 0.03, 0.05, 0.84), Color("#a8242f"), 14, 3)
-	_text(_body, "THE MASK IS BROKEN" if known else "WHO IS BEHIND THE MASK?", Vector2(82, 545), 480, 28, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 6)
+	var oath := BattlePass.secret(String(s["hero"])) == "hair"
+	_flat(_body, r, Color(0.03, 0.05, 0.09, 0.86) if oath else Color(0.07, 0.03, 0.05, 0.84), Color("#4aa6d8") if oath else Color("#a8242f"), 14, 3)
+	_text(_body, ("THE OATH IS KEPT" if known else "THE OATH") if oath else ("THE MASK IS BROKEN" if known else "WHO IS BEHIND THE MASK?"), Vector2(82, 545), 480, 28, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 6)
 	_text(_body, "CLUE %d OF %d" % [i + 1, clues.size()], Vector2(832, 545), 260, 24, DIM, "head", HORIZONTAL_ALIGNMENT_RIGHT, 5)
 	var l := _text(_body, "\u201c%s\u201d" % String(clues[i]), Vector2(82, 588), 750, 33, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT, 6)
 	l.position.y = 566
 	# a dot for every week, dark ones still to come
 	for w in clues.size():
-		_flat(_body, Rect2(84 + w * 30, 630, 18, 18), Color("#e0334a") if w == i else (Color("#7d2430") if w < open else Color("#2a171b")), Color("#e8b9a0") if w == i else Color("#5a2a30"), 9, 2)
+		_flat(_body, Rect2(84 + w * 30, 630, 18, 18), (Color("#5fd0ff") if w == i else (Color("#2b6288") if w < open else Color("#17202c"))) if oath else (Color("#e0334a") if w == i else (Color("#7d2430") if w < open else Color("#2a171b"))),
+			(Color("#e4f6ff") if w == i else Color("#2f4a60")) if oath else (Color("#e8b9a0") if w == i else Color("#5a2a30")), 9, 2)
 	if open > 1:
 		_hit(_body, "clue", r)
 	if known:
-		_button("reveal", "btn_red.png", "SEE IT BREAK", Rect2(880, 540, 330, 92), CREAM)
+		_button("reveal", "btn_gold.png" if oath else "btn_red.png", "THE CROWNING" if oath else "SEE IT BREAK", Rect2(880, 540, 330, 92), CREAM)
 
 func _set_scroll(to: int) -> void:
 	await get_tree().process_frame
@@ -531,6 +578,8 @@ func _things(p: Dictionary, s: Dictionary) -> Array:
 	var out := []
 	if p.has("effect"):
 		out.append([ART + "p_sword.png", ""])
+	if p.has("look"):
+		out.append([ART + "p_look_%s.png" % String(p["look"]), ""])
 	if p.has("stickers"):
 		var h := "res://assets/art/tavern/head_%s.png" % String(s["stickers"])
 		out.append([h if ResourceLoader.exists(h) else BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), "x6"])

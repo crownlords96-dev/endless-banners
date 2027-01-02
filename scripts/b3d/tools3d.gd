@@ -20,11 +20,24 @@ func _ready() -> void:
 		if "=" in a:
 			opt[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if opt.has("maskday"):   # season two of the Battle Pass is on this day
-		BattlePass.test_season = 1
+		BattlePass.test_season = int(opt.get("season", "2")) - 1
 		BattlePass.test_day = int(opt["maskday"])
+	if "--trojan" in args:   # the Trojan Horse trial: size=5 rank=King auto rules watch shots=DIR
+		for a in args:
+			opt[a.get_slice("=", 0)] = a.get_slice("=", 1) if "=" in a else "1"
+		var tr := open_trojan(opt.get("hero", "saladin"), 5, opt)
+		var dev: Node = load("res://scripts/b3d/trojan_dev.gd").new()
+		dev.t = tr
+		dev.opt = opt
+		add_child(dev)
+		return
 	if "--battle3d" in args:
 		team_dev = int(opt.get("team", "1"))
+		Wfx3D.dev = opt.get("wfx", "")   # wfx=aurora tries a weapon effect
+		WeaponLook3D.dev = opt.get("look", "")   # look=north, look=kingsgold or a store finish
 		var bt := open_battle3d(opt.get("hero", "saladin"), opt.get("foe", "attila"), "bosstest" in args)
+		if "nohud" in args:   # films and pictures without the buttons and bars
+			bt.hud.modulate.a = 0.0
 		if opt.has("ult"):
 			bt.ult_as[opt.get("hero", "saladin")] = opt["ult"]
 		if opt.has("foeult"):
@@ -35,6 +48,16 @@ func _ready() -> void:
 			bt.demo_boss.call_deferred()
 		elif "arenaview" in args:
 			bt.demo_arena.call_deferred()
+		elif "headtest" in args:
+			bt.demo_head.call_deferred()
+		elif "keepertest" in args:
+			bt.demo_keeper.call_deferred()
+		elif "horsetest" in args:
+			bt.demo_horse.call_deferred()
+		elif "ghosttest" in args:
+			bt.demo_ghosts.call_deferred()
+		elif "teamult" in args:
+			bt.demo_team_ult.call_deferred()
 		elif "teamtest" in args:
 			bt.demo_team.call_deferred()
 		elif "hittest" in args:
@@ -57,10 +80,17 @@ func _ready() -> void:
 			bt.demo_movefx.call_deferred()
 		elif "fxset" in args:
 			bt.demo_fxset.call_deferred()
+		elif "disc" in args:
+			if "skill" in args:
+				bt.demo_disc_skill.call_deferred("save" in args)
+			else:
+				bt.demo_disc.call_deferred()
+		elif "hook" in args:
+			bt.demo_hook.call_deferred()
+		elif "steps" in args:
+			bt.demo_steps.call_deferred("grip" in args)
 		elif "starhit" in args:
 			bt.demo_starhit.call_deferred()
-		elif "steps" in args:
-			bt.demo_steps.call_deferred()
 		elif "startest" in args:
 			bt.demo_star.call_deferred()
 		elif "dashtest" in args:
@@ -99,6 +129,14 @@ func _ready() -> void:
 			bt.demo_bow_show.call_deferred()
 		elif "front" in args:
 			bt.demo_front.call_deferred("shot" in args)
+		elif "telltest" in args:
+			bt.demo_tell.call_deferred()
+		elif "smashtest" in args:
+			bt.demo_smash.call_deferred()
+		elif "wintest" in args:
+			bt.demo_win.call_deferred()
+		elif "introtest" in args:
+			pass      # the walk in plays by itself; the demo fight would take the commander over
 		else:
 			bt.demo_shots.call_deferred("shot" in args)
 	elif "--studio3d" in args:
@@ -136,6 +174,8 @@ func _build() -> void:
 	w_foe = _pick(col, "Opponent")
 	_fill()
 	col.add_child(_button("START 3D TEST", func(): open_battle3d(_id(w_hero), _id(w_foe))))
+	col.add_child(_button("TROJAN HORSE 5 v 5", func(): open_trojan(_id(w_hero), 5)))
+	col.add_child(_button("TROJAN HORSE 11 v 11", func(): open_trojan(_id(w_hero), 11)))
 	col.add_child(_button("CHARACTER STUDIO", func(): open_studio3d()))
 	if EditIO.web():
 		col.add_child(_button("SEND TO CLAUDE", func(): WebTools.open_send()))
@@ -199,10 +239,23 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 	b3d = load("res://scripts/b3d/battle3d.gd").new()
 	b3d.char_id = id
 	b3d.foe_id = foe
+	b3d.intro_on = "introtest" in OS.get_cmdline_user_args()   # dev films start in the fight; "introtest" shows the walk in
 	for a in OS.get_cmdline_user_args():   # dev: arena=oasis / arena=oasis_dark
 		if a.begins_with("arena="):
 			b3d.arena_id = a.get_slice("=", 1)
+		elif a.begins_with("ghosts="):   # dev: a ghost stage; "ghostboss" makes the last one the boss
+			b3d.ghosts = int(a.get_slice("=", 1))
+		elif a == "ghostboss":
+			b3d.ghost_boss = "Keeper of the Well"
+			b3d.free_on_win = true
+		elif a.begins_with("mood="):
+			Oasis3D.mood = int(a.get_slice("=", 1))
 	b3d.team_n = team_dev
+	for a in OS.get_cmdline_user_args():      # dev: mate=ID foe2=ID, the two others of a 2 against 2
+		if a.begins_with("mate="):
+			b3d.team_ids = [a.get_slice("=", 1)]
+		elif a.begins_with("foe2="):
+			b3d.rival_ids = [foe, a.get_slice("=", 1)]
 	if boss:
 		# dev: a World Boss fight against a shared bar of 15000 that is already down to 9000
 		b3d.boss = true
@@ -218,6 +271,23 @@ func open_battle3d(id := "saladin", foe := "attila", boss := false) -> Node:
 		_show())
 	_show()
 	return b3d
+
+## The Trojan Horse mode's trial against the computer.
+func open_trojan(id := "saladin", size := 5, opt := {}) -> Node:
+	if b3d != null and is_instance_valid(b3d):
+		return b3d
+	var t: Trojan3D = load("res://scripts/b3d/trojan3d.gd").new()
+	t.hero_id = id
+	t.size = clampi(int(opt.get("size", size)), 1, 11)
+	t.rank = String(opt.get("rank", "King")).replace("_", " ")
+	t.auto = opt.has("auto")
+	b3d = t
+	add_child(t)
+	t.closed.connect(func():
+		b3d = null
+		_show())
+	_show()
+	return t
 
 func open_studio3d() -> Node:
 	if studio3d != null and is_instance_valid(studio3d):

@@ -60,10 +60,13 @@ jobs:
 
       - name: Smoke test (plays 6 duels automatically)
         run: |
-          mkdir -p ci
+          # the test pictures and logs must not be imported and packed into the game
+          mkdir -p ci && touch ci/.gdignore
           timeout 600 godot --headless --path . -- --smoke 2>&1 | tee ci/smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid access|Invalid get index" ci/smoke.log; then echo "Script errors found"; exit 1; fi
           grep -q "SMOKE OK" ci/smoke.log
+          timeout 120 godot --headless --path . -- --offers-test 2>&1 | tee ci/offers.log
+          grep -q "OFFERS-TEST ok" ci/offers.log
 
       - name: Screenshots
         continue-on-error: true
@@ -140,6 +143,8 @@ jobs:
           # but keep its big source-picture folders out
           rm -f tools/.gdignore
           for d in tools/*/; do touch "$d.gdignore"; done
+          # GitHub Pages holds 1 GB: photos go in as high quality WebP (this build only)
+          python3 -I tools/web_lighter.py .
           godot --headless --path . --import > ci/web_import.log 2>&1 || true
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee ci/web.log
           ls -la build/web
@@ -414,8 +419,14 @@ jobs:
           touch site/.nojekyll
           test -f site/index.html && test -f site/play/index.html
           ls -la site site/play
+      # a name for each try, so that "Re-run failed jobs" does not find two of them
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: site
+      - name: Wait until GitHub lists the upload
+        run: sleep 20
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

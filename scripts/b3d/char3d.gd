@@ -30,6 +30,11 @@ const SLOT_HINT := {
 	"idle2": "another standing move (takes turns on the pages)", "idle3": "another standing move (takes turns on the pages)",
 	"strike2": "second normal attack (alternates with the first)",
 }
+## The Bladecasters share the chakram soldier's moves (tools/b3d_pole.py, disc=1 dual=1).
+const BC_MAP := {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+	"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+	"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"}
+const BC_ANIMS := {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.547}}
 ## the first test character, kept as one imported GLB
 const BUILTIN := {
 	"attila": {"id": "attila", "name": "Attila", "height": 2.2, "style": "bow", "builtin": "res://assets/3d/chars/attila.glb",
@@ -81,6 +86,16 @@ const BUILTIN := {
 	# Dec 30: three more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
 	# Their hands are closed by tools/b3d_grip.py and tools/b3d_fit_all.py gives the numbers
 	# under "attach". Effect colours come from each one's own armour and weapon.
+	# the map's first boss, the Keeper of the Well: the rider alone (Ghost3D.mount adds his horse)
+	"keeper_well": {"id": "keeper_well", "name": "Keeper of the Well", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/keeper_well.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"weapon": "spear",   # real spear moves (tools/b3d_spear.py)
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.51}, "skill1": {"hits": [0.12, 0.37, 0.7], "speed": 1.15},
+			"strike2": {"hit": 0.39}},
+		"swing_more": 0.9, "front_more": 0.6,
+		"fx_colors": {"main": [0.62, 0.56, 0.86], "dark": [0.1, 0.09, 0.16], "third": [0.72, 0.9, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/keeper_well_spear.glb", "raw": true, "size": 2.7, "pos": [-0.1465, 0.0908, 0.1208], "rot": [-16.1, -124.1, -71.3]}}},
 	"robert_bruce": {"id": "robert_bruce", "name": "Robert the Bruce", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/robert_bruce.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -90,6 +105,15 @@ const BUILTIN := {
 		"fx_sign": "cleave", "fx_colors": {"main": [0.86, 0.13, 0.1], "dark": [0.2, 0.02, 0.02], "third": [1.0, 0.75, 0.2]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/robert_bruce_axe.glb", "raw": true, "size": 1.1, "pos": [-0.1497, 0.2929, 0.1376], "rot": [-23.5, -143.9, -63.9]},
 			"shield": {"file": "res://assets/3d/chars/robert_bruce_shield.glb", "raw": true, "size": 1.05, "pos": [-0.096, 0.1541, 0.0235], "rot": [0, -76.2, -90.1]}}},
+	# Harald (Battle Pass season three): his hair and crown are Crown3D pieces, the king's gold
+	# armour is only another picture on the same body
+	"harald": {"id": "harald", "name": "Harald the Oathbound", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/harald.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1", "guard": "guard", "idle2": "guard", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35}, "strike2": {"hit": 0.42}},
+		"swing_more": 0.2, "front_more": 0.1,
+		"fx_sign": "cleave", "fx_colors": {"main": [0.25, 0.72, 1.0], "dark": [0.05, 0.14, 0.34], "third": [0.92, 0.97, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/harald_axe.glb", "raw": true, "size": 1.1, "pos": [-0.101, 0.3561, 0.1467], "rot": [-16.3, -128.2, -65.9]},
+			"shield": {"file": "res://assets/3d/chars/harald_shield.glb", "raw": true, "size": 1.05, "pos": [-0.1348, 0.1627, 0.0188], "rot": [0, -82.1, -90.1]}}},
 	"thutmose_iii": {"id": "thutmose_iii", "name": "Thutmose III", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/thutmose_iii.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -99,6 +123,50 @@ const BUILTIN := {
 		"fx_sign": "sun", "fx_colors": {"main": [0.1, 0.68, 0.7], "dark": [0.02, 0.1, 0.25], "third": [1.0, 0.74, 0.28]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/thutmose_iii_khopesh.glb", "raw": true, "size": 1.1, "pos": [-0.1923, 0.2221, 0.2211], "rot": [-25.0, -131.7, -80.7]},
 			"shield": {"file": "res://assets/3d/chars/thutmose_iii_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1181, 0.1474, 0.019], "rot": [0, -80.9, -90.1]}}},
+	# Dec 31: four more with two swords and no shield (tools/b3d_dual.py)
+	"bali_bey": {"id": "bali_bey", "name": "Bali Bey", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/bali_bey.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [0.75, 0.8, 0.9], "dark": [0.16, 0.02, 0.04], "third": [0.86, 0.12, 0.14]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bali_bey_kilij.glb", "raw": true, "size": 1.12, "pos": [-0.1975, 0.238, 0.2485], "rot": [-16.7, -125.8, -77.5]},
+			"shield": {"file": "res://assets/3d/chars/bali_bey_kilij.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1802, 0.2425, 0.2571], "rot": [-9.3, 117.0, 75.9]}}},
+	"digenes": {"id": "digenes", "name": "Digenes Akritas", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/digenes.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [1.0, 0.74, 0.26], "dark": [0.12, 0.03, 0.2], "third": [0.55, 0.24, 0.85]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/digenes_sword.glb", "raw": true, "size": 1.12, "pos": [-0.2082, 0.2214, 0.2144], "rot": [-24.0, -133.6, -76.4]},
+			"shield": {"file": "res://assets/3d/chars/digenes_sword.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.2058, 0.22, 0.2181], "rot": [-22.4, 131.5, 76.7]}}},
+	"hwang_jin": {"id": "hwang_jin", "name": "Hwang Jin", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/hwang_jin.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [0.3, 0.6, 1.0], "dark": [0.02, 0.06, 0.2], "third": [0.94, 0.97, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "raw": true, "size": 1.12, "pos": [-0.123, 0.276, 0.1889], "rot": [-15.6, -119.9, -63.9]},
+			"shield": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1242, 0.2729, 0.1925], "rot": [-15.5, 119.4, 64.7]}}},
+	# Antarah (Jan 1): the first of the old commanders with his new body. An archer, held as Cleopatra's (#393)
+	"antarah_ibn_shaddad": {"id": "antarah_ibn_shaddad", "name": "Antarah", "height": 2.3, "style": "bow", "muzzle": [-0.1, 1.86, 0.47], "arrow": "res://assets/3d/chars/antarah_arrow.glb", "builtin": "res://assets/3d/chars/antarah_ibn_shaddad.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.9, 0.14, 0.12], "dark": [0.13, 0.03, 0.05], "third": [1.0, 0.78, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/antarah_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.45, "pos": [0.0584, 0.1005, -0.0264], "rot": [9.5, -62.7, -71.1],
+			"string": {"a": [0.079, 0.405, 0], "b": [0.079, -0.405, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/antarah_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
+	"zir_salim": {"id": "zir_salim", "name": "Al-Zir Salim", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/zir_salim.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.1,
+		"fx_colors": {"main": [1.0, 0.42, 0.12], "dark": [0.1, 0.03, 0.02], "third": [1.0, 0.78, 0.36]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/zir_salim_sword.glb", "raw": true, "size": 1.12, "pos": [-0.1314, 0.2807, 0.2152], "rot": [-14.7, -118.4, -67.5]},
+			"shield": {"file": "res://assets/3d/chars/zir_salim_sword.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.13, 0.2817, 0.2148], "rot": [-13.9, 117.3, 67.2]}}},
 	"eulji_mundeok": {"id": "eulji_mundeok", "name": "Eulji Mundeok", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/eulji_mundeok.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -128,6 +196,17 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
 			"shield": {"file": "res://assets/3d/chars/sejong_shield.glb", "raw": true, "size": 0.95, "pos": [-0.109, 0.1596, 0.0143], "rot": [-0.0, -82.5, -90.1]}}},
+	# Dec 31: Lu Bu's crescent halberd cuts with the sword's moves; the word "halberd" stays out of
+	# the file name because it would give his cuts the narrow burst of a thrust.
+	"lu_bu": {"id": "lu_bu", "name": "Lu Bu", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/lu_bu.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.35, "front_more": 0.1,
+		"fx_colors": {"main": [0.9, 0.12, 0.08], "dark": [0.14, 0.02, 0.02], "third": [1.0, 0.68, 0.26]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/lu_bu_crescent.glb", "raw": true, "size": 2.1, "pos": [-0.0472, 0.2672, 0.0649], "rot": [-15.7, -125.3, -70.1]},
+			"shield": {"file": "res://assets/3d/chars/lu_bu_shield.glb", "raw": true, "size": 0.98, "pos": [-0.1334, 0.1506, 0.0162], "rot": [-0.0, -83.1, -90.1]}}},
 	"gang_gamchan": {"id": "gang_gamchan", "name": "Gang Gam-chan", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/gang_gamchan.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -137,6 +216,68 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.76, 0.25], "dark": [0.05, 0.09, 0.24], "third": [0.85, 0.92, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/gang_gamchan_sword.glb", "raw": true, "size": 1.25, "pos": [-0.2851, 0.227, 0.2876], "rot": [-24.6, -134.1, -83.1]},
 			"shield": {"file": "res://assets/3d/chars/gang_gamchan_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1018, 0.16, 0.0244], "rot": [0.0, -76.5, -90.1]}}},
+	# two swords: tools/b3d_dual.py
+	"cao_cao": {"id": "cao_cao", "name": "Cao Cao", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/cao_cao.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.4}},
+		"two_swords": true, "swing_more": 0.2, "front_more": 0.15,
+		"fx_colors": {"main": [0.85, 0.14, 0.14], "dark": [0.05, 0.03, 0.04], "third": [1.0, 0.74, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "raw": true, "size": 1.1, "pos": [-0.2012, 0.3154, 0.1559], "rot": [-25.1, -150.2, -61.7]},
+			"shield": {"file": "res://assets/3d/chars/cao_cao_sword.glb", "bone": "LeftHand", "raw": true, "size": 1.1, "pos": [0.2048, 0.3079, 0.1659], "rot": [-22.5, 144.8, 63.8]}}},
+	# a soldier with a new kind of weapon (Dec 31): moves from tools/b3d_pole.py.
+	# "soldier": not a commander, so he is not drawn among the bots of the team battles
+	"chakram": {"id": "chakram", "name": "Chakram Bladecaster", "soldier": true, "kind": "bladecaster", "height": 2.2, "style": "bow", "throws": true, "builtin": "res://assets/3d/chars/chakram.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump",
+			"walk_back": "walk_back", "walk_l": "walk_l", "walk_r": "walk_r"},
+		"anims": {"strike": {"hit": 0.35}, "strike2": {"hit": 0.35}, "heavy": {"hit": 0.515}, "skill1": {"hit": 0.547}},
+		"two_swords": true,
+		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]},
+			"shield": {"file": "res://assets/3d/chars/chakram_ring.glb", "bone": "LeftHand", "raw": true, "size": 0.75, "pos": [-0.0223, 0.3191, -0.0002], "rot": [-16.2, 129.1, -8.8]}}},
+	# Jan 1: a Bladecaster for every civilization (Yahya's pictures, tools/b3d_blade.py for the weapons)
+	"bc_arabia": {"id": "bc_arabia", "name": "Ta'abbata Sharran", "soldier": true, "kind": "bladecaster", "civ": "arabia", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_arabia.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.85, 0.45], "dark": [0.04, 0.2, 0.1], "third": [1, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "raw": true, "size": 0.7, "pos": [-0.1078, 0.1501, 0.1173], "rot": [16.1, 59.5, 66.9]},
+			"shield": {"file": "res://assets/3d/chars/bc_arabia_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.0966, 0.1582, 0.1126], "rot": [-15.9, 120.5, 66.3]}}},
+	"bc_japan": {"id": "bc_japan", "name": "Japanese Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "japan", "height": 2.2, "style": "bow", "throws": true, "flight": "star", "builtin": "res://assets/3d/chars/bc_japan.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [1, 0.4, 0.6], "dark": [0.25, 0.04, 0.12], "third": [0.8, 0.85, 1]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_japan_blade.glb", "raw": true, "size": 0.6, "pos": [0.002, 0.2299, -0.0247], "rot": [-15.2, -117.7, 13.8]},
+			"shield": {"file": "res://assets/3d/chars/bc_japan_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.6, "pos": [-0.0022, 0.246, -0.0223], "rot": [-14.6, 116.6, -12.8]}}},
+	"bc_china": {"id": "bc_china", "name": "Chinese Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "china", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_china.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [1, 0.35, 0.25], "dark": [0.28, 0.04, 0.03], "third": [1, 0.8, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_china_blade.glb", "raw": true, "size": 0.78, "pos": [-0.0877, 0.1733, 0.0515], "rot": [17.3, 46.3, 65.5]},
+			"shield": {"file": "res://assets/3d/chars/bc_china_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.78, "pos": [0.0996, 0.1553, 0.0779], "rot": [-15.3, 126.1, 77.2]}}},
+	"bc_korea": {"id": "bc_korea", "name": "Korean Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "korea", "height": 2.2, "style": "bow", "throws": true, "flight": "dart", "builtin": "res://assets/3d/chars/bc_korea.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.5, 1], "dark": [0.04, 0.08, 0.3], "third": [1, 0.85, 0.45]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_korea_blade.glb", "raw": true, "size": 0.8, "pos": [-0.0925, 0.1647, 0.0595], "rot": [16.5, 47.4, 68.8]},
+			"shield": {"file": "res://assets/3d/chars/bc_korea_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.8, "pos": [0.0882, 0.1696, 0.063], "rot": [-14.8, 130.1, 68.9]}}},
+	"bc_ottomans": {"id": "bc_ottomans", "name": "Ottoman Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "ottomans", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_ottomans.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.25, 0.9, 0.85], "dark": [0.25, 0.03, 0.05], "third": [1, 0.8, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_ottomans_blade.glb", "raw": true, "size": 0.7, "pos": [-0.1128, 0.2114, 0.1012], "rot": [16.0, 49.0, 68.9]},
+			"shield": {"file": "res://assets/3d/chars/bc_ottomans_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.1077, 0.2128, 0.1067], "rot": [-14.4, 128.6, 69.2]}}},
+	"bc_byzantium": {"id": "bc_byzantium", "name": "Byzantine Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "byzantium", "height": 2.2, "style": "bow", "throws": true, "flight": "dart", "builtin": "res://assets/3d/chars/bc_byzantium.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.7, 0.35, 1], "dark": [0.16, 0.04, 0.28], "third": [1, 0.82, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_byzantium_blade.glb", "raw": true, "size": 0.85, "pos": [-0.0759, 0.1972, 0.1317], "rot": [9.0, 74.6, 72.7]},
+			"shield": {"file": "res://assets/3d/chars/bc_byzantium_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.85, "pos": [0.0723, 0.1969, 0.1323], "rot": [-8.9, 104.4, 76.8]}}},
+	"bc_sparta": {"id": "bc_sparta", "name": "Spartan Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "sparta", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_sparta.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [1, 0.6, 0.25], "dark": [0.28, 0.05, 0.04], "third": [1, 0.3, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_sparta_blade.glb", "raw": true, "size": 0.7, "pos": [-0.128, 0.179, 0.1095], "rot": [16.6, 52.5, 76.8]},
+			"shield": {"file": "res://assets/3d/chars/bc_sparta_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.1258, 0.1752, 0.122], "rot": [-16.5, 127.0, 78.2]}}},
+	"bc_egypt": {"id": "bc_egypt", "name": "Egyptian Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "egypt", "height": 2.2, "style": "bow", "throws": true, "flight": "disc", "builtin": "res://assets/3d/chars/bc_egypt.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.65, 1], "dark": [0.04, 0.1, 0.28], "third": [1, 0.82, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_egypt_blade.glb", "raw": true, "size": 0.85, "pos": [-0.0626, 0.4354, 0.1842], "rot": [-22.1, -139.6, -80.8]},
+			"shield": {"file": "res://assets/3d/chars/bc_egypt_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.85, "pos": [-0.0055, 0.4816, 0.0924], "rot": [16.2, -41.8, -66.8]}}},
+	"bc_spain": {"id": "bc_spain", "name": "Spanish Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "spain", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_spain.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [1, 0.75, 0.2], "dark": [0.3, 0.05, 0.04], "third": [1, 0.3, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_spain_blade.glb", "raw": true, "size": 0.7, "pos": [-0.0995, 0.2311, 0.1158], "rot": [15.4, 58.3, 66.4]},
+			"shield": {"file": "res://assets/3d/chars/bc_spain_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.7, "pos": [0.1066, 0.207, 0.1384], "rot": [-15.8, 118.1, 77.4]}}},
+	"bc_scotland": {"id": "bc_scotland", "name": "Scottish Bladecaster", "soldier": true, "kind": "bladecaster", "civ": "scotland", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_scotland.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.8, 0.5], "dark": [0.04, 0.14, 0.12], "third": [1, 0.7, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_scotland_blade.glb", "raw": true, "size": 0.72, "pos": [-0.1135, 0.2113, 0.1016], "rot": [15.9, 52.4, 67.7]},
+			"shield": {"file": "res://assets/3d/chars/bc_scotland_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.72, "pos": [0.1061, 0.2204, 0.0968], "rot": [-14.7, 125.9, 67.1]}}},
 	# Dec 31: Musashi, two katanas and no shield
 	"musashi": {"id": "musashi", "name": "The Masked Ronin", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/musashi.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
@@ -390,7 +531,8 @@ static func build(id: String) -> Node3D:
 					a.track_set_path(t, NodePath(skel_path + ":" + bone))
 		# walks and attacks stay on the spot (the game moves the fighter): a clip that
 		# travels would slide away and jump back when it ends
-		if slot in LOOPS or slot in ATTACKS:
+		# (a move that steps out and comes back by itself says "travels")
+		if slot in LOOPS or (slot in ATTACKS and not bool((d.get("anims", {}).get(slot, {}) as Dictionary).get("travels", false))):
 			for t in a.get_track_count():
 				if a.track_get_type(t) == Animation.TYPE_POSITION_3D and String(a.track_get_path(t)).ends_with("Hips") and a.track_get_key_count(t) > 0:
 					# "up" in the hips' own space is wherever the hips rest above the root:
@@ -461,7 +603,8 @@ static func build(id: String) -> Node3D:
 		holder.set_meta("skel", skel)
 		Steps3D.add(holder, id, skel, ap)      # his steps back and aside
 		_attach_all(holder, d, id, skel)
-		if BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
+		Crown3D.dress(holder, id)
+		if BattlePass.secret(id) == "mask" and BattlePass.masked(id):   # Musashi's face is a secret until the season's last week
 			Mask3D.put(holder, BattlePass.mask_cracks(id))
 	return holder
 

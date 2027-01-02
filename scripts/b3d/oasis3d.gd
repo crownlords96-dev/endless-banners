@@ -87,6 +87,8 @@ const SPREAD := 22.0        # metres a second: how fast life runs out from the w
 static var _st := {}        # the place as built: host, world, env, sun, dome, the dark look's root
 
 ## Builds the whole place into the fight's world. host = the Battle3D (for its sand).
+static var mood := 0        # the dark look's hour, set before build: 0 grey day, 1 late dusk, 2 night, 3 the boss's storm
+
 static func build(host: Node, world: Node3D, dark: bool) -> void:
 	_mats.clear()
 	Polish3D._torches.clear()
@@ -113,6 +115,18 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	dm.disable_fog = true
 	dome.material_override = dm
 	var air := _air(dark)
+	if dark and mood > 0:
+		# the same place at another hour: the stages of a chapter do not all look alike
+		var m: Dictionary = [{}, {"tint": Color("#d9b8a0"), "k": 0.86, "yaw": -95.0, "pitch": -24.0},
+			{"tint": Color("#8d9bd0"), "k": 0.66, "yaw": -160.0, "pitch": -58.0},
+			{"tint": Color("#b79ad6"), "k": 0.74, "yaw": -128.0, "pitch": -36.0}][clampi(mood, 0, 3)]
+		var tint: Color = m["tint"]
+		for k2: String in ["background_color", "ambient_light_color", "fog_light_color", "sun_light_color", "dome"]:
+			var c: Color = air[k2]
+			air[k2] = Color(c.r * tint.r, c.g * tint.g, c.b * tint.b) * float(m["k"]) * 1.25
+			air[k2].a = 1.0
+		air["sun_light_energy"] = float(air["sun_light_energy"]) * float(m["k"])
+		sun.rotation_degrees = Vector3(float(m["pitch"]), float(m["yaw"]), 0)
 	for k: String in air:
 		if k == "dome":
 			dm.albedo_color = air[k]
@@ -387,9 +401,12 @@ static func _cloth_code() -> Shader:
 		_cloth.code = "shader_type spatial;
 render_mode cull_disabled;
 uniform float ph = 0.0;
+uniform float gust = 0.0;   // a gust of wind: 1 throws the cloth about (the castle's gate banners)
+uniform float wall = 0.0;   // 1 = it hangs before a wall on its -z side: it only ever swings away from it
 void vertex() {
 	float k = clamp(-VERTEX.y / 2.0, 0.0, 1.0);
-	VERTEX.z += sin(TIME * 2.3 + ph + VERTEX.y * 2.6) * 0.17 * k;
+	float sw = sin(TIME * (2.3 + gust * 4.0) + ph + VERTEX.y * 2.6);
+	VERTEX.z += mix(sw, sw * 0.5 + 0.5, wall) * 0.17 * (1.0 + gust * 2.4) * k;
 	VERTEX.x += sin(TIME * 1.4 + ph) * 0.05 * k;
 }
 void fragment() {

@@ -31,7 +31,7 @@ const LOBBY_MENU := [
 	["res://assets/icons/smith_tab.png", "Smith", "_open_smith"],
 	["res://assets/icons/shop_tab.png", "Shop", "_open_shop"],
 	["res://assets/icons/skill_tree.png", "Skills", "v_commanders"],
-	["res://assets/icons/armory.png", "Armory", "v_armory"],
+	["res://assets/icons/armory.png", "Armory", "v_weapons"],
 	["res://assets/icons/daily.png", "Daily", "v_quests"],
 	["res://assets/art/tavern/chest_gold.png", "Tavern", "v_tavern"],
 	["res://assets/art/events/badge_star.png", "Pass", "v_pass"],

@@ -145,6 +145,210 @@ const V := {
 			}
 		}
 	},
+	"foe_bali_bey": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The border begins where I stand."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You heard hooves? That was an hour ago."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two sabres. Count your steps."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Crescent, cut!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, wolf!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn with the wind!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Teeth and steel!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Circle them!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Down from the hills!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "The river is ours!"
+			},
+			"ult": {
+				"f": "",
+				"t": "The crescent closes!"
+			}
+		}
+	},
+	"foe_digenes": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "My father was an emir, my mother a Roman. You are only lost."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "This border has one guard. It is enough."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I fought a lion before breakfast."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "One for my father!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "One for my mother!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both together!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Run, little sparks!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The river turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Even death must knock!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Two bloods, one blade!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Five peaks, one fist!"
+			}
+		}
+	},
+	"foe_hwang_jin": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I saw this war three years ago."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "You will not cross this wall."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Two blades. No step back."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "River, rise!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, tiger!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both edges, turn!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold the line!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Close the gate!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "From the top of the wall!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For Jinju!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Come closer. Look at it."
+			}
+		}
+	},
+	"foe_zir_salim": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Give me back my brother, and I will give you peace."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I was a poet. You made me this."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Forty years. I am not tired."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Rise, sand!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up from the dune!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Both blades, one grief!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Sting!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The desert turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split the red moon!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For Kulayb!"
+			},
+			"ult": {
+				"f": "",
+				"t": "He wrote it in blood: no peace!"
+			}
+		}
+	},
 	"foe_musashi": {
 		"chance": 40,
 		"cd": 10,
@@ -193,6 +397,57 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "Two heavens, one path!"
+			}
+		}
+	},
+	"foe_harald": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You laughed too. So did she."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Kneel now. It is warmer than the sea."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "My hair grows. So does my kingdom."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Break the shield wall!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, from the cold!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Clear the deck!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Hold this!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "The sea turns!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "By my oath!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "For the North!"
+			},
+			"ult": {
+				"f": "",
+				"t": "No one leaves this fjord!"
 			}
 		}
 	},
@@ -287,6 +542,53 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "Your hour is over!"
+			}
+		}
+	},
+	"foe_lu_bu": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Three of you? Bring three more."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Lords come and go. I am still standing."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Do you hear hooves? That is your warning."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "Out of my reach!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "The wind has a blade!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "Sky, strike!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Too slow!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "Heaven, lend me your spear!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "Look up!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Red Hare, run!"
 			}
 		}
 	},
@@ -471,6 +773,53 @@ const V := {
 			"ult": {
 				"f": "",
 				"t": "Megiddo falls today!"
+			}
+		}
+	},
+	"foe_cao_cao": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You brought an army. I only need its bread."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "The old horse still dreams of a thousand miles."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Fight well, and I will hire you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground answers me!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Out of my road!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Like waves on the stone shore!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Clear the field!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Fall, mountain!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "The north is awake!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride them down!"
 			}
 		}
 	}

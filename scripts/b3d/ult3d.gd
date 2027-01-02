@@ -31,7 +31,7 @@ func begin(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bo
 	_ring_m = StandardMaterial3D.new()
 	_ring_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_m.albedo_color = tint
+	_ring_m.albedo_color = war.side_color(who) if war.team_on() else tint     # teams: whose it is
 	for i in 2:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.93
@@ -122,3 +122,23 @@ func settle(at: Vector3, late: float) -> Vector3:
 	if own:
 		war._volley_mark(f, at)
 	return at
+
+## Up, down, and it lies on the sand a moment while it cools.
+func _fling(mesh: Mesh, mat: Material, at: Vector3, v: Vector3, size: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	world.add_child(mi)
+	mi.global_position = at
+	mi.scale = Vector3.ONE * size
+	mi.rotation = Vector3(randf(), randf(), randf()) * TAU
+	var spin := Vector3(randf_range(-9, 9), randf_range(-5, 5), randf_range(-9, 9))
+	var r0 := mi.rotation
+	var t := (v.y + sqrt(v.y * v.y + 28.0 * maxf(at.y, 0.0))) / 14.0
+	var tw := mi.create_tween()
+	tw.tween_method(func(x: float):
+		mi.global_position = at + v * x + Vector3(0, -7.0 * x * x + 0.08, 0)
+		mi.rotation = r0 + spin * x, 0.0, t, t)
+	tw.tween_interval(randf_range(0.5, 1.1))
+	tw.tween_property(mi, "scale", Vector3.ONE * 0.01, 0.3)
+	tw.tween_callback(mi.queue_free)
