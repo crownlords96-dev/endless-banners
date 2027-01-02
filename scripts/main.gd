@@ -102,13 +102,13 @@ func _ready() -> void:
 	PlayGames.cloud_found.connect(func(info: Dictionary): social.v_cloud.call_deferred(info))
 	PlayGames.changed.connect(_on_play_games_changed)
 	get_viewport().size_changed.connect(_on_resize)
-	set_view("title")
-	v_title()
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("maskday="):   # dev: season two is on its day N, in any other test
 			BattlePass.test_season = 1
 			BattlePass.test_day = int(a.substr(8))
+	set_view("title")
+	v_title()
 	# Yahya (Dec 15): the title / sign-up screen is only for a first-time player
 	# (name, civilization, commander, weapon). Once a hero exists every launch
 	# opens straight on the lobby; test runs keep starting on the title.
@@ -2576,6 +2576,7 @@ func v_title() -> void:
 	fx_panel = "title"
 	overlay.visible = false
 	_cr_pick_bg_off()
+	title_bg.pick()
 	clear(title_ui)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2604,8 +2605,10 @@ func v_title() -> void:
 	col.add_child(logo)
 	# landscape: logo and menu share a column on the calm left side of the
 	# picture, so they never cover Baybars on the right
-	var side := minf(500.0, vw() * 0.44)
-	var tag := lbl("Forge your legend. Duel through endless stages.", 15, Color("#fff4e0"))
+	# (a duel picture has a fighter on each side: a narrower column in the middle, menu low)
+	var duel: bool = land() and title_bg.duel()
+	var side := minf(420.0, vw() * 0.42) if duel else minf(500.0, vw() * 0.44)
+	var tag := lbl("Forge your legend.%sDuel through endless stages." % ("\n" if duel else " "), 15, Color("#fff4e0"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.add_theme_color_override("font_outline_color", Color(0.18, 0.08, 0.04, 0.85))
 	tag.add_theme_constant_override("outline_size", 5)
@@ -2618,13 +2621,23 @@ func v_title() -> void:
 	# the glass menu
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(cc)
+	if duel:
+		# on the bottom edge, between the version and the gift, so the armor shows
+		var low := MarginContainer.new()
+		low.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		low.add_theme_constant_override("margin_bottom", 10)
+		cc.size_flags_vertical = Control.SIZE_SHRINK_END
+		low.add_child(cc)
+		title_ui.add_child(low)
+	else:
+		col.add_child(cc)
 	if land():
 		for k in ["left", "right"]:
 			m.add_theme_constant_override("margin_" + k, int(maxf(16.0, vw() * 0.03)))
 		for c: Control in [logo, tag, cc]:
 			c.custom_minimum_size.x = side
-			c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if duel else Control.SIZE_SHRINK_BEGIN
 	var glass := _glass_card(Vector2(side if land() else minf(400.0, vw() - 48.0), 0))
 	cc.add_child(glass)
 	var box: VBoxContainer = glass.get_meta("box")
@@ -12049,6 +12062,7 @@ func _b3d_online_finished(won: bool, foe: Dictionary) -> void:
 	var wr := Data.wear(won, false)
 	Analytics.battle_end(0, won, true)
 	var ms: Dictionary = b3d.match_stats() if b3d != null and is_instance_valid(b3d) else {}
+	kill_reel = (b3d.reel.duplicate() if won and b3d != null and is_instance_valid(b3d) else [])
 	var waited := 0.0
 	while Online.last_end.is_empty() and waited < 6.0:
 		await get_tree().create_timer(0.25).timeout
@@ -12391,12 +12405,16 @@ func v_result() -> void:
 ## The Arena victory page (scripts/arena_win_page.gd): a full screen of its own with
 ## the duel's numbers (damage, HP left, potions, uses of each skill) over the window layer.
 var arena_win_page: Control = null
+var kill_reel: Array = []     # Battle3D.reel of the duel just won: the victory page's moving background
 func _v_arena_win(r: Dictionary) -> void:
 	begin_win(false)
 	win.visible = false
 	var pg = load("res://scripts/arena_win_page.gd").new()
 	pg.setup(r.get("ms", {}), {"gold": int(r.get("gold", 0)), "rank": r.get("rank", 0), "name": String(r.get("name", "")), "opp": r.get("opp", {})}, bool(r.get("win", true)))
 	pg.make_btn = func(t: String, cb: Callable, k: String) -> Button: return btn(t, cb, k)
+	if bool(r.get("win", true)):
+		pg.reel = kill_reel
+	kill_reel = []
 	if Data.S != null:
 		pg.hero_tex = Look.hero_texture()
 		pg.cmdr3d = String(Data.S.get("cmdr", ""))
@@ -13343,8 +13361,14 @@ func _arena_win_shots() -> void:
 		"p": {"name": "Yahya", "cls": "knight", "dmg": 4820, "potions": 2, "crits": 7, "hits": 31, "hp": 912, "max": 2400,
 			"uses": {"strike": 18, "heavy": 6, "guard": 9, "skill": 3, "slide": 4, "potion": 2, "jump": 2}},
 		"e": {"name": "Saladin the Brave", "cls": "spears", "dmg": 1488, "potions": 1, "crits": 3, "hits": 19, "hp": 0, "max": 2650, "uses": {}}}
+	if "reel" in OS.get_cmdline_user_args():
+		# dev: the winning blow saved by the 3D Tools page's `wintest` plays behind the page
+		var ri := 0
+		while FileAccess.file_exists("user://reel_%02d.png" % ri):
+			kill_reel.append(ImageTexture.create_from_image(Image.load_from_file("user://reel_%02d.png" % ri)))
+			ri += 1
 	_v_arena_win({"arena": true, "win": true, "gold": 340, "rank": 7, "name": "Saladin the Brave", "ms": ms, "arena_r": 7})
-	await get_tree().create_timer(3.5).timeout
+	await get_tree().create_timer(3.5 + kill_reel.size() / 7.0).timeout
 	await _shot("arena_win_1", true)
 	_arena_win_off()
 	_v_arena_win({"arena": true, "win": false, "gold": 0, "rank": {"tier": "Silver II", "points": 1215, "delta": -18}, "name": "Foe", "ms": ms})
