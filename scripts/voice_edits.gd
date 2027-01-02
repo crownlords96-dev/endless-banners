@@ -545,6 +545,53 @@ const V := {
 			}
 		}
 	},
+	"foe_lu_bu": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Three of you? Bring three more."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Lords come and go. I am still standing."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Do you hear hooves? That is your warning."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "Out of my reach!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "The wind has a blade!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "Sky, strike!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Too slow!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "Heaven, lend me your spear!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "Look up!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Red Hare, run!"
+			}
+		}
+	},
 	"foe_gorgo": {
 		"chance": 40,
 		"cd": 10,
