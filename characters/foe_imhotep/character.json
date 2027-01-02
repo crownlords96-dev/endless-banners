@@ -1,0 +1,62 @@
+{
+	"id": "foe_imhotep",
+	"short": "imhotep",
+	"name": "Imhotep",
+	"title": "Builder of the Eternal Stair",
+	"civ": "egypt",
+	"class": "spears",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 45 years old, dark bronze skin, shaved head, strong bones, deep serious eyes with a thin black eye line, short straight black chin beard with one gold ring. A wide collar of sand-gold and deep blue stone plates around the neck and upper chest. Bare muscular chest and arms with one wide leather strap fixed flat across the chest, a gold disc with a small step pyramid on the strap, thick gold bands on the upper arms, heavy leather and bronze bracers, a wide leather builder's belt with bronze tools flat against it, a short white pleated kilt with a stiff blue and gold front panel that ends ABOVE the knees and is split at the sides, bronze shin guards, strong rope sandals.",
+	"weapon": "a long builder's WAR SPEAR: a straight dark wood shaft with four thin gold measuring rings along it, a broad leaf-shaped bronze blade, under the blade a small blue stone block carved like a step pyramid, a bronze cap at the bottom",
+	"shield": "a tall ancient Egyptian shield, flat bottom and rounded top, cream and brown hide field with one bold GOLD step pyramid in the centre and a small blue sun disc above it, a bronze rim with rivets",
+	"colours": [
+		"#d9a441",
+		"#1f4f8f",
+		"#efe2c4",
+		"#8a5a2b"
+	],
+	"ultimate": {
+		"name": "Stair to Heaven",
+		"idea": "He strikes the ground with the spear and a golden step pyramid of light rises under the foe and throws them up."
+	},
+	"passives": [
+		{
+			"name": "Measured Strike",
+			"branch": "attack",
+			"kind": "every3"
+		},
+		{
+			"name": "First Pyramid",
+			"branch": "defense",
+			"kind": "dr"
+		},
+		{
+			"name": "Healer's Scroll",
+			"branch": "tactic",
+			"kind": "potion"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "philip_ii (spear and shield skeleton)"
+}

@@ -141,6 +141,151 @@ const V := {
 			}
 		}
 	},
+	"foe_imhotep": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I measured this ground. You will fall right there."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Kings are forgotten. Stone remembers."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I can heal you. After I defeat you."
+			},
+			"sunbolt_sweep": {
+				"f": "",
+				"t": "One clean line!"
+			},
+			"cyclone_twirl": {
+				"f": "",
+				"t": "Turn with the stars!"
+			},
+			"thunder_pike": {
+				"f": "",
+				"t": "The sky has weight!"
+			},
+			"charging_thrust": {
+				"f": "",
+				"t": "Straight as a plumb line!"
+			},
+			"heavens_spear": {
+				"f": "",
+				"t": "Reach for heaven!"
+			},
+			"sky_plunge": {
+				"f": "",
+				"t": "Down like a capstone!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rise, eternal stair!"
+			}
+		}
+	},
+	"foe_constantine": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The sky already told me how this ends."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "Four men shared the empire. I ended the sharing."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "I build cities. You only burn them."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Over the bridge!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise with the sun!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "The river takes you!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Feel the storm of Rome!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Hold nothing back!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Light, break the clouds!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Sun and steel!"
+			},
+			"ult": {
+				"f": "",
+				"t": "In this light, I win!"
+			}
+		}
+	},
+	"foe_belisarius": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Count your men. Then count them again after me."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I took Rome with less than this."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Stand behind the trench. It will not help you."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground is my ally!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Iron first!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Hear a thousand hooves!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Ring of iron!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Down on your walls!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "For the last legion!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Cataphracts, charge!"
+			}
+		}
+	},
 	"foe_kusunoki": {
 		"chance": 40,
 		"cd": 10,
@@ -788,6 +933,155 @@ const V := {
 			}
 		}
 	},
+	"foe_selim": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "I crossed a desert for this. Do not waste my time."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My guards are tired. I am not."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "You smile a lot for a man in my way."
+			},
+			"ground_slam": {
+				"f": "",
+				"t": "The ground obeys!"
+			},
+			"shield_bash": {
+				"f": "",
+				"t": "Step back!"
+			},
+			"quake_wave": {
+				"f": "",
+				"t": "Feel the guns!"
+			},
+			"iron_spin": {
+				"f": "",
+				"t": "Around me, nothing stands!"
+			},
+			"meteor_hammer": {
+				"f": "",
+				"t": "Iron from the sky!"
+			},
+			"titans_roar": {
+				"f": "",
+				"t": "I gave an order!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Grand battery, fire!"
+			}
+		}
+	},
+	"foe_tariq": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The sea is behind me. You are in front. Easy choice."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "We came by night. We stay by day."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "A few men and one good reason. That is enough."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Like the tide!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up from the shore!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn with the sea!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "No way back!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Break the wave!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Split the sky!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Forward, always forward!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Rise, my mountain!"
+			}
+		}
+	},
+	"foe_liu_che": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "The road ends where I say it ends."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "I sent a man for horses. He came back with the world."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "One sword. I need nothing else."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Clear the road!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Rise, dragon!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Every side is mine!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Not one more step!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "Ride the storm!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven agrees with me!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Beyond the horizon!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Heavenly horses, descend!"
+			}
+		}
+	},
 	"foe_gorgo": {
 		"chance": 40,
 		"cd": 10,
@@ -1018,5 +1312,56 @@ const V := {
 				"t": "Ride them down!"
 			}
 		}
-	}
+	},
+	"foe_el_cid": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "Send your champion. I am mine."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "My king sent me away. My sword stayed."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Friends call me Cid. You may call me trouble."
+			},
+			"crescent_tide": {
+				"f": "",
+				"t": "Cut the wave!"
+			},
+			"rising_fang": {
+				"f": "",
+				"t": "Up, blade!"
+			},
+			"riptide_spin": {
+				"f": "",
+				"t": "Turn and strike!"
+			},
+			"static_edge": {
+				"f": "",
+				"t": "Stand still!"
+			},
+			"maelstrom_blade": {
+				"f": "",
+				"t": "For Valencia!"
+			},
+			"heaven_splitter": {
+				"f": "",
+				"t": "Heaven, open!"
+			},
+			"azure_wrath": {
+				"f": "",
+				"t": "Burn bright, my sword!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Ride with me, one last time!"
+			}
+		}
+	},
 }

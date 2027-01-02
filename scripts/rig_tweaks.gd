@@ -16156,6 +16156,36 @@ const T := {
 			"t": "Last Flame of the Nile"
 		}
 	},
+	"foe_imhotep": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "spears",
+			"n": "Imhotep",
+			"role": "hero",
+			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
+			"t": "Builder of the Eternal Stair"
+		}
+	},
+	"foe_constantine": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Constantine",
+			"role": "hero",
+			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
+			"t": "Founder of the New Capital"
+		}
+	},
+	"foe_belisarius": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "armored",
+			"n": "Belisarius",
+			"role": "hero",
+			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
+			"t": "Iron Rider of Dara"
+		}
+	},
 	"foe_kusunoki": {
 		"_game": {
 			"civ": "japan",
@@ -16284,6 +16314,36 @@ const T := {
 			"role": "hero",
 			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
 			"t": "Rider of the Red Hare"
+		}
+	},
+	"foe_selim": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "armored",
+			"n": "Selim I",
+			"role": "hero",
+			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
+			"t": "The Grim Sultan"
+		}
+	},
+	"foe_tariq": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Tariq ibn Ziyad",
+			"role": "hero",
+			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
+			"t": "Opener of the Strait"
+		}
+	},
+	"foe_liu_che": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Liu Che",
+			"role": "hero",
+			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
+			"t": "Emperor of the Long Road"
 		}
 	},
 	"foe_gorgo": {
@@ -21675,5 +21735,15 @@ const T := {
 			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
 			"t": "Old Warhorse of the North"
 		}
-	}
+	},
+	"foe_el_cid": {
+		"_game": {
+			"civ": "spain",
+			"cls": "infantry",
+			"n": "El Cid",
+			"role": "hero",
+			"story": "A king sent him away, so he won a city of his own. Warriors of two faiths rode with him and called him the same name: Sidi, my lord.",
+			"t": "Champion of Valencia"
+		}
+	},
 }

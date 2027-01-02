@@ -1,0 +1,61 @@
+{
+	"id": "foe_liu_che",
+	"short": "liu_che",
+	"name": "Liu Che",
+	"title": "Emperor of the Long Road",
+	"civ": "china",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 38 years old, light warm skin, a long proud face, straight sharp eyebrows, narrow confident eyes, a thin black moustache and a small pointed black chin beard, black hair in a high topknot inside a SMALL tall gold crown with one gold pin, no hanging beads or strings, face fully open. Battle armor of small gold plates over black silk on the big chest, one round jade plate with a PHOENIX on it in the middle, a stiff black collar with a red edge close to the neck, both upper arms BARE below curved black and gold shoulder guards, black leather bracers with gold edges, a wide red sash under a gold belt with a jade buckle, a short black and red battle skirt with gold edges that ends ABOVE the knees and is split between the legs, black trousers, gold shin guards, black boots.",
+	"weapon": "a Han dynasty imperial LONG SWORD: a long straight slim double-edged steel blade with a gold cloud line down the middle, a jade green guard shaped like two small phoenix wings, a long grip for one or two hands wrapped in red silk cord, a round gold pommel with a short red tassel",
+	"colours": [
+		"#1c1a20",
+		"#e6b23a",
+		"#c22a2f",
+		"#5fae8c"
+	],
+	"ultimate": {
+		"name": "Heavenly Horses",
+		"idea": "He points the long sword at the sky, the clouds open like a gate and a herd of golden horses runs down over the foe."
+	},
+	"passives": [
+		{
+			"name": "Beyond the Pass",
+			"branch": "attack",
+			"kind": "crit"
+		},
+		{
+			"name": "Jade Gate",
+			"branch": "defense",
+			"kind": "first_taken"
+		},
+		{
+			"name": "Silk Road",
+			"branch": "tactic",
+			"kind": "potion"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword, no shield skeleton)"
+}

@@ -1,0 +1,62 @@
+{
+	"id": "foe_tariq",
+	"short": "tariq",
+	"name": "Tariq ibn Ziyad",
+	"title": "Opener of the Strait",
+	"civ": "arabia",
+	"class": "infantry",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 38 years old, deep brown skin, strong calm face, dark eyes, a short full black beard. A SMALL tight sand coloured turban around a low pointed bronze helmet, face fully open, no cloth over the face. Armor of round bronze scales over sea blue leather on the big chest, one bronze ROCK MOUNTAIN over two waves in the middle, a stiff sand coloured armor collar with a bronze edge close to the neck, both upper arms BARE below round bronze scale shoulder guards, brown leather and bronze bracers, a wide sea blue sash under a brown belt with a bronze buckle, a short sand coloured battle skirt that ends ABOVE the knees and is split between the legs, sea blue trousers, bronze shin guards, brown leather boots.",
+	"weapon": "an early Arab SWORD of the year 700: a STRAIGHT double-edged steel blade with one groove, a short bronze guard with wave ends, a grip wrapped in sea blue leather, a round bronze pommel",
+	"shield": "a round Berber leather shield, slightly domed, sand coloured hide with a bold sea blue wave ring and a BRONZE rock mountain in the middle, a thick bronze rim with round rivets",
+	"colours": [
+		"#d9b878",
+		"#2473a8",
+		"#b0793a",
+		"#f1e7d2"
+	],
+	"ultimate": {
+		"name": "The Rock Awakens",
+		"idea": "He strikes the ground with the sword, a great wave rises behind him and a giant rock breaks out under the foe."
+	},
+	"passives": [
+		{
+			"name": "Night Crossing",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Sea Behind Us",
+			"branch": "defense",
+			"kind": "low_hp_dr"
+		},
+		{
+			"name": "Road to Toledo",
+			"branch": "tactic",
+			"kind": "en_hit"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "saladin (sword and shield skeleton)"
+}
