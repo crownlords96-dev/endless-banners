@@ -66,7 +66,10 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 
 static func _air(dark: bool) -> Dictionary:
 	if dark:
-		return {"background_color": Color("#3c4a60"), "ambient_light_color": Color("#8f9cba"), "ambient_light_energy": 0.5,
+		return {"background_color": Color("#2c3f66"), "ambient_light_color": Color("#c4c8dc"), "ambient_light_energy": 0.4,
+			"adjustment_saturation": 1.0, "adjustment_contrast": 1.08, "fog_light_color": Color("#5a6a8c"), "fog_density": 0.0035,
+			"sun_light_energy": 0.42, "sun_light_color": Color("#e4e6f6"), "dome": Color("#2a3c62")}
+	return {"background_color": Color("#3c4a60"), "ambient_light_color": Color("#8f9cba"), "ambient_light_energy": 0.5,
 			"adjustment_saturation": 0.78, "adjustment_contrast": 1.06, "fog_light_color": Color("#55647a"), "fog_density": 0.0055,
 			"sun_light_energy": 0.55, "sun_light_color": Color("#cfd9f2"), "dome": Color("#3c4a60")}
 	return {"background_color": Color("#79bdf0"), "ambient_light_color": Color("#e8e4e0"), "ambient_light_energy": 0.34,
@@ -154,13 +157,16 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		"wood_dark": Color("#463a31"), "rope": Color("#8d8576"), "clay": Color("#8a6c5e"), "clay_light": Color("#98796a"),
 		"clay_dark": Color("#6e564b"), "trunk": Color("#5a5048"), "trunk_ring": Color("#4a423c"), "leaf": Color("#5f6b68"),
 		"leaf_light": Color("#70807a"), "dates": Color("#5a5048"), "dates_ripe": Color("#5a5048")}
-	var tint := grey if dark else {}
-	var c_sand := Color("#8e939c") if dark else Color("#c09a64")
-	var c_far := Color("#8a8e98") if dark else Color("#e2c48e")
+	# Yahya, Jan 2 2027: the place does NOT turn grey; only the monster is grey. The eclipse
+	# dims the light, cloth is torn and walls broken, but every colour stays.
+	var tone := false
+	var tint := grey if tone else {}
+	var c_sand := Color("#8e939c") if tone else Color("#c09a64")
+	var c_far := Color("#8a8e98") if tone else Color("#e2c48e")
 
 	# ---- the river: one wide sheet of moving water under everything
 	var water := Oasis3D._put(root, "box", Color.WHITE, Vector3(0, -0.5, 0), Vector3(520, 0.02, 520), Vector3.ZERO, false)
-	water.material_override = _water(dark)
+	water.material_override = _water(tone)
 	water.set_meta("ground", true)
 	# ---- the island: sand, long towards the temple
 	var island := Oasis3D._put(root, "cyl12", c_sand, Vector3(0, -0.61, -7.0), Vector3(64, 1.2, 84), Vector3.ZERO, false)
@@ -184,10 +190,10 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	# ---- the paved court: rings of slabs round a plain middle
 	var court := Oasis3D._put(root, "cyl12", Color.WHITE, Vector3(0, 0.0, 0), Vector3(2.0 * COURT + 0.9, 0.03, 2.0 * COURT + 0.9), Vector3.ZERO, false)
 	court.mesh = Oasis3D._round(48)
-	court.material_override = _court(dark)
+	court.material_override = _court(tone)
 	court.set_meta("ground", true)
 	# the way from the court to the gate
-	var way := Oasis3D._put(root, "box", Color("#848a95") if dark else Color("#bf9a64"), Vector3(0, 0.005, -19.0), Vector3(5.2, 0.03, 9.6), Vector3.ZERO, false)
+	var way := Oasis3D._put(root, "box", Color("#848a95") if tone else Color("#bf9a64"), Vector3(0, 0.005, -19.0), Vector3(5.2, 0.03, 9.6), Vector3.ZERO, false)
 	way.set_meta("ground", true)
 
 	# ---- the temple gate and the two needles
@@ -231,7 +237,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		_piece(root, OASIS + ("palm_dead" if dark and rng.randf() < 0.55 else "palm"), Oasis3D._ring_at(deg_to_rad(p[0]), p[1]), rng.randf() * TAU, p[2] / 6.6, tint)
 	for b: Array in [[-86.0, 31.4, 20.0], [96.0, 31.2, -160.0], [104.0, 32.0, -140.0]]:
 		_piece(root, GLB + "boat", Oasis3D._ring_at(deg_to_rad(b[0]), b[1]) + Vector3(0, -0.12, 0), deg_to_rad(b[2]), 1.0, tint)
-	var c_reed := Color("#69727a") if dark else Color("#5fa03a")
+	var c_reed := Color("#69727a") if tone else Color("#5fa03a")
 	for i in 46:
 		var a := rng.randf() * TAU
 		var e := Vector3(sin(a) * 31.2, 0, -cos(a) * 41.2 - 7.0)
@@ -247,9 +253,9 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	for i in 26:
 		var at5 := Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 1.2, 27.0))
 		var s := rng.randf_range(0.2, 0.55)
-		Oasis3D._put(root, "box", (Color("#858b96") if dark else Color("#cfae7c")).darkened(rng.randf() * 0.15), at5 + Vector3(0, s * 0.18, 0), Vector3(s, s * 0.45, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
+		Oasis3D._put(root, "box", (Color("#858b96") if tone else Color("#cfae7c")).darkened(rng.randf() * 0.15), at5 + Vector3(0, s * 0.18, 0), Vector3(s, s * 0.45, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
 	for i in 18:
-		Oasis3D._grass(root, Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 2.0, 29.0)), Color("#6b727b") if dark else Color("#7fae48"), rng)
+		Oasis3D._grass(root, Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 2.0, 29.0)), Color("#6b727b") if tone else Color("#7fae48"), rng)
 
 	# ---- the far banks: a green strip with palms, and the dunes of the desert behind
 	var far_m := Oasis3D._mat(c_far)
@@ -257,7 +263,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var a2 := TAU * i / 30.0 + rng.randf_range(-0.06, 0.06)
 		var r2 := rng.randf_range(84.0, 100.0)
 		var bank := Oasis3D._put(root, "dune", c_far, Oasis3D._ring_at(a2, r2) + Vector3(0, -0.9, 0), Vector3(rng.randf_range(34.0, 50.0), 2.6, rng.randf_range(20.0, 30.0)), Vector3(0, -a2, 0), false)
-		bank.material_override = Oasis3D._mat(Color("#6a737b") if dark else Color("#6fae46"))
+		bank.material_override = Oasis3D._mat(Color("#6a737b") if tone else Color("#6fae46"))
 		if i % 2 == 0:
 			_piece(root, OASIS + ("palm_dead" if dark and i % 4 == 0 else "palm"), Oasis3D._ring_at(a2, r2 - 6.0) + Vector3(0, 0.2, 0), rng.randf() * TAU, rng.randf_range(1.0, 1.5), tint)
 	for i in 26:
