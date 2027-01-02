@@ -545,7 +545,8 @@ func flag(pole: Node3D, at: Vector3, away: Vector3, tall: float, team: int, clot
 	add_child(n)
 	n.add_child(pole)
 	var mine := TrojanLife.flags(n, [Vector4(0, tall - 0.12, 0, team)], long)
-	flags.append({"n": n, "cloth": mine.multimesh, "team": team, "away": away, "tall": tall, "a": 0.0, "w": 0.35, "hold": rng.randf_range(0.05, 0.25), "free": false, "v": Vector3.ZERO, "calm": 0.0, "turn": rng.randf_range(-0.5, 0.5), "roll": 0.0, "done": false})
+	mine.multimesh.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * long), Vector3(0, tall - 0.12, 0)))
+	flags.append({"n": n, "cloth": mine.multimesh, "team": team, "away": away, "tall": tall, "a": 0.0, "w": 0.35, "hold": rng.randf_range(0.05, 0.25), "free": false, "v": Vector3.ZERO, "calm": 0.0, "turn": away.cross(Vector3.UP).normalized().signed_angle_to(Vector3(1, 0, 0).rotated(Vector3.UP, -0.45), Vector3.UP), "roll": 0.0, "done": false})
 	Sfx.at(at, "twoodcrack")
 
 func _flag(f: Dictionary, dt: float) -> void:
@@ -555,13 +556,13 @@ func _flag(f: Dictionary, dt: float) -> void:
 		n.rotation.z = sin(float(f["hold"]) * 60.0) * 0.02
 		return
 	var away: Vector3 = f["away"]
-	var ground := TrojanMap.height(Vector2(n.position.x, n.position.z)) + 0.07
+	var ground := TrojanMap.height(Vector2(n.position.x, n.position.z)) + 0.12
 	if not f["free"]:
 		f["w"] += 1.5 * G * sin(float(f["a"]) + 0.08) / float(f["tall"]) * dt
 		f["a"] += float(f["w"]) * dt
 		if n.position.y > 1.0 and f["a"] > 0.9:       # high on a roof: it slides off and comes down in the air
 			f["free"] = true
-			f["v"] = away * 4.2 + Vector3.UP * 0.6
+			f["v"] = away * 7.0 + Vector3.UP * 2.6      # clear of the eaves
 		elif f["a"] > PI * 0.5 - 0.02:
 			f["free"] = true
 			f["v"] = Vector3.ZERO

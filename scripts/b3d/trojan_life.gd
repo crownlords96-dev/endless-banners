@@ -76,7 +76,7 @@ void vertex() {
 	float gust = 0.75 + 0.35 * sin(TIME * 0.7 + p) + 0.15 * sin(TIME * 1.9 + p * 3.0);
 	float a = u * 7.5 - TIME * w + p;
 	float calm = 1.0 - 0.86 * d.z;          // d.z: it lies on the ground
-	VERTEX.z += (sin(a * mix(1.0, 0.45, d.z)) * 0.10 + sin(a * 0.53 + UV.y * 1.7) * 0.07) * u * gust * calm + 0.016 * d.z;
+	VERTEX.z += (sin(a * mix(1.0, 0.45, d.z)) * 0.10 + sin(a * 0.53 + UV.y * 1.7) * 0.07) * u * gust * calm + 0.055 * d.z;
 	VERTEX.y += (sin(a * 0.8 + 1.0) * 0.03 - (1.0 - gust) * 0.22 * u) * u * calm;
 	VERTEX.x *= 0.93 + 0.05 * gust;
 	fold = cos(a) * u * gust;
