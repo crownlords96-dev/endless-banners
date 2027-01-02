@@ -109,10 +109,7 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	world.add_child(sun)
 	# the sky: a wide dome the haze does not touch
 	var dome := _put(world, "ball", Color.WHITE, Vector3.ZERO, Vector3(420, 300, 420), Vector3.ZERO, false)
-	var dm := StandardMaterial3D.new()
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.cull_mode = BaseMaterial3D.CULL_FRONT
-	dm.disable_fog = true
+	var dm := sky()
 	dome.material_override = dm
 	var air := _air(dark)
 	if dark and mood > 0:
@@ -129,7 +126,7 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 		sun.rotation_degrees = Vector3(float(m["pitch"]), float(m["yaw"]), 0)
 	for k: String in air:
 		if k == "dome":
-			dm.albedo_color = air[k]
+			dm.set_shader_parameter("tint", air[k])
 		elif k.begins_with("sun_"):
 			sun.set(k.trim_prefix("sun_"), air[k])
 		else:
@@ -137,15 +134,61 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	var root := _look(host, world, dark)
 	_st = {"host": host, "world": world, "env": env, "sun": sun, "dome": dm, "dark": root if dark else null}
 
+## Yahya, Jan 2 2027: every place of the map wears the colours of his two Troy pictures: the gold and
+## orange evening with teal gaps, warm stone, red cloth with gold, olive green, straw grass.
+const TROY := {"wood": Color("#6e4828"), "wood_light": Color("#8c6236"), "wood_dark": Color("#553a22"), "rope": Color("#d8c08a"),
+	"rock": Color("#c18f57"), "rock_band": Color("#d0a066"), "rock_top": Color("#deb67a"),
+	"wall": Color("#c9ab82"), "wall_light": Color("#dcc29a"), "wall_dark": Color("#a98b66"),
+	"stone": Color("#c9ab82"), "stone_light": Color("#dcc29a"), "stone_dark": Color("#a98b66"),
+	"cloth_a": Color("#c2452e"), "cloth_b": Color("#ecc264"), "cloth_wall": Color("#b5523a"), "rag": Color("#c2452e"),
+	"clay": Color("#b8643c"), "clay_light": Color("#cc7a4c"), "clay_dark": Color("#96502f"),
+	"trunk": Color("#8a6238"), "trunk_ring": Color("#a47848"), "leaf": Color("#6f7e34"), "leaf_light": Color("#8e9a40"),
+	"dates": Color("#e0a04a"), "dates_ripe": Color("#c2452e"),
+	"paint_blue": Color("#4f8f9c"), "paint_red": Color("#c2452e"), "paint_green": Color("#7d8a36"), "paint_gold": Color("#e9b94e"),
+	"gold": Color("#f2c14a")}
+const TROY_SAND := Color("#d6a468")
+const TROY_GRASS := Color("#8f9a3e")
+const TROY_STRAW := Color("#c9a64e")
+
+## The same colours under the ghosts: worn and a little colder, never grey.
+static func worn(k := 0.24) -> Dictionary:
+	var out := {}
+	for n: String in TROY:
+		var c: Color = TROY[n]
+		out[n] = c.lerp(Color("#7c6f78"), k).darkened(0.06)
+	return out
+
+## The evening sky of his Troy pictures on a dome (the Troy map's own sky picture), `tint` dims it.
+static func sky() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;
+render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+uniform sampler2D puff : source_color, repeat_enable, filter_linear_mipmap;
+uniform vec3 tint : source_color = vec3(1.0);
+varying vec3 d;
+void vertex() { d = normalize(VERTEX); }
+void fragment() {
+	vec3 n = normalize(d);
+	float q = fract((2.46 - atan(n.x, n.z)) / 3.14159265);
+	float up = clamp(degrees(asin(clamp(n.y, -1.0, 1.0))) / 36.0, 0.0, 0.995);
+	vec3 art = textureLod(puff, vec2(q, 1.0 - up), 0.0).rgb;
+	art = mix(art, vec3(0.10, 0.13, 0.24), smoothstep(0.55, 0.95, n.y));
+	ALBEDO = art * tint;
+}"
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("puff", load("res://assets/3d/map/trojan/sky.jpg"))
+	return sm
+
 ## The light and air of each look.
 static func _air(dark: bool) -> Dictionary:
 	if dark:
-		return {"background_color": Color("#a9a6b6"), "ambient_light_color": Color("#c9c6da"), "ambient_light_energy": 0.5,
-			"adjustment_saturation": 0.8, "adjustment_contrast": 1.05, "fog_light_color": Color("#a5a2b3"), "fog_density": 0.007,
-			"sun_light_energy": 0.62, "sun_light_color": Color("#e4e0f0"), "dome": Color("#a9a6b6")}
-	return {"background_color": Color("#8cc4ee"), "ambient_light_color": Color("#f2ebe0"), "ambient_light_energy": 0.4,
-		"adjustment_saturation": 0.95, "adjustment_contrast": 1.1, "fog_light_color": Color("#ecd2ac"), "fog_density": 0.002,
-		"sun_light_energy": 0.92, "sun_light_color": Color("#fff8ec"), "dome": Color("#7fbdea")}
+		return {"background_color": Color("#9c7c5e"), "ambient_light_color": Color("#cfc6b8"), "ambient_light_energy": 0.5,
+			"adjustment_saturation": 0.95, "adjustment_contrast": 1.05, "fog_light_color": Color("#a88a66"), "fog_density": 0.006,
+			"sun_light_energy": 0.7, "sun_light_color": Color("#f4d2a4"), "dome": Color("#b8aca8")}
+	return {"background_color": Color("#f0b070"), "ambient_light_color": Color("#d8c6b4"), "ambient_light_energy": 0.5,
+		"adjustment_saturation": 1.05, "adjustment_contrast": 1.08, "fog_light_color": Color("#eeb678"), "fog_density": 0.002,
+		"sun_light_energy": 1.1, "sun_light_color": Color("#ffcf92"), "dome": Color("#ffffff")}
 
 ## The well is whole again: water, colour and life run out from it across the place
 ## (the end of the chapter's boss fight). Only from the dark look, once.
@@ -160,7 +203,7 @@ static func restore() -> void:
 	var tw := host.create_tween().set_parallel()
 	for k: String in air:
 		if k == "dome":
-			tw.tween_property(_st["dome"], "albedo_color", air[k], 4.0)
+			tw.tween_property(_st["dome"], "shader_parameter/tint", air[k], 4.0)
 		elif k.begins_with("sun_"):
 			tw.tween_property(_st["sun"], k.trim_prefix("sun_"), air[k], 4.0)
 		else:
@@ -211,22 +254,20 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = "OasisDark" if dark else "OasisLit"
 	world.add_child(root)
-	var c_far := Color("#8a8793")
-	var c_rock := Color("#8d8a92") if dark else Color("#b98a62")
-	var grey := {"wood": Color("#4a3d36"), "wood_light": Color("#5c4e45"), "rope": Color("#8a8072"), "rock": Color("#77747c"),
-		"rock_band": Color("#8a8790"), "rock_top": Color("#9d9aa4"), "wall": Color("#8b7d76"), "wall_light": Color("#9a8c84"),
-		"wall_dark": Color("#786c66"), "cloth_a": Color("#8a7f7c"), "cloth_b": Color("#a59c96"), "cloth_wall": Color("#766d6a"),
-		"clay": Color("#8f6552"), "clay_light": Color("#a07663"), "clay_dark": Color("#75503f")}
-	var tint := grey if dark else {"water": _water(Vector2(0.0, 0.22))}
+	var c_far := Color("#b08e68")
+	var c_rock := Color("#a08a6c") if dark else Color("#c9ab82")
+	var tint: Dictionary = worn() if dark else TROY.duplicate()
+	if not dark:
+		tint["water"] = _water(Vector2(0.0, 0.22))
 
 	# the ground
 	var fm := StandardMaterial3D.new()
 	fm.roughness = 1.0
 	if dark:
-		# dried mud: wide cracks cut into the grey ground, plain grey sand beyond it
+		# dried mud: wide cracks cut into the ground, plain dry sand beyond it
 		var wide := _put(root, "cyl12", c_far, Vector3(0, -0.06, 0), Vector3(260, 0.1, 260), Vector3.ZERO, false)
 		wide.set_meta("ground", true)
-		fm.albedo_color = Color("#908d97")
+		fm.albedo_color = Color("#b8966c")
 		fm = Polish3D.cracked(fm, 7.5, 1.5)
 		var fl := _put(root, "cyl12", Color.WHITE, Vector3(0, -0.01, 0), Vector3(2.0 * (RING + 4.0), 0.02, 2.0 * (RING + 4.0)), Vector3.ZERO, false)
 		fl.mesh = _round(48)
@@ -234,7 +275,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		fl.set_meta("ground", true)
 	else:
 		# one sheet of sand from the well out to the dunes (it is what spreads when the well is restored)
-		fm.albedo_color = Color("#c2a47a")
+		fm.albedo_color = TROY_SAND
 		fm.uv1_triplanar = true
 		fm.uv1_world_triplanar = true
 		fm.uv1_scale = Vector3(0.11, 0.11, 0.11)
@@ -246,7 +287,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		sheet.set_meta("ground", true)
 		# dry cracked patches left from the drought, near the walls
 		var dry := StandardMaterial3D.new()
-		dry.albedo_color = Color("#b79d7c")
+		dry.albedo_color = Color("#c49a66")
 		dry.roughness = 1.0
 		var dry_m := Polish3D.cracked(dry, 4.0, 1.3)
 		for q: Array in [[-70.0, 11.5, 2.6], [112.0, 12.2, 2.1], [-150.0, 10.8, 3.0], [165.0, 12.4, 1.8], [52.0, 12.0, 2.2], [-112.0, 12.6, 1.7]]:
@@ -298,7 +339,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	for p: Array in [[-28.0, 23.0, 7.2], [-21.0, 26.5, 5.4], [28.0, 23.5, 7.0], [35.0, 27.0, 5.2],
 			[-72.0, 22.0, 6.6], [70.0, 24.0, 6.4], [-128.0, 20.5, 7.4], [126.0, 21.0, 7.0],
 			[-168.0, 22.0, 6.2], [178.0, 25.0, 6.8]]:
-		_piece(root, "palm_dead" if dark else "palm", _ring_at(deg_to_rad(p[0]), p[1]), rng.randf() * TAU, p[2] / 6.6)
+		_piece(root, "palm_dead" if dark else "palm", _ring_at(deg_to_rad(p[0]), p[1]), rng.randf() * TAU, p[2] / 6.6, {} if dark else tint)
 	# three tents behind the walls
 	for q: Array in [[-50.0, 25.0, 40.0], [52.0, 24.0, -48.0], [96.0, 27.0, -95.0]]:
 		_piece(root, "tent", _ring_at(deg_to_rad(q[0]), q[1]), deg_to_rad(q[2]), 1.0, tint)
@@ -315,7 +356,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var at2 := _ring_at(a2, RING + rng.randf_range(0.3, 9.0))
 		if at2.distance_to(WELL_AT) < 3.6:
 			continue
-		_grass(root, at2, Color("#6f6d76") if dark else Color("#6f9a3c"), rng)
+		_grass(root, at2, (Color("#9a8a52") if dark else TROY_GRASS) if i % 3 > 0 else (Color("#a89058") if dark else TROY_STRAW), rng)
 	# far away: dunes all round, rocky hills left and right
 	var dune_m := fm if not dark else _mat(c_far)
 	for i in 22:
@@ -334,7 +375,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var disc2 := _put(root, "ball", Color.WHITE, Vector3(60, 62, -150), Vector3(11, 11, 11), Vector3.ZERO, false)
 		var sm2 := StandardMaterial3D.new()
 		sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm2.albedo_color = Color("#e6e2ee")
+		sm2.albedo_color = Color("#ffd9a0")
 		sm2.disable_fog = true
 		disc2.material_override = sm2
 		_motes(root)
@@ -502,8 +543,8 @@ void fragment() {
 static func _banner(chevrons: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var green := Color("#2f8f3c")
-	var gold := Color("#e8b93a")
+	var green := Color("#c2452e")    # Troy's red cloth
+	var gold := Color("#f2c14a")
 	var w := 0.5
 	var rows := 10
 	var colsn := 6

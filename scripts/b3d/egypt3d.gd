@@ -37,10 +37,7 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 	Polish3D.sun(sun)
 	world.add_child(sun)
 	var dome := Oasis3D._put(world, "ball", Color.WHITE, Vector3.ZERO, Vector3(420, 300, 420), Vector3.ZERO, false)
-	var dm := StandardMaterial3D.new()
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.cull_mode = BaseMaterial3D.CULL_FRONT
-	dm.disable_fog = true
+	var dm := Oasis3D.sky()
 	dome.material_override = dm
 	var air := _air(dark)
 	if dark and mood > 0:
@@ -56,7 +53,7 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 		sun.rotation_degrees = Vector3(float(m["pitch"]), float(m["yaw"]), 0)
 	for k: String in air:
 		if k == "dome":
-			dm.albedo_color = air[k]
+			dm.set_shader_parameter("tint", air[k])
 		elif k.begins_with("sun_"):
 			sun.set(k.trim_prefix("sun_"), air[k])
 		else:
@@ -66,15 +63,13 @@ static func build(host: Node, world: Node3D, dark: bool) -> void:
 
 static func _air(dark: bool) -> Dictionary:
 	if dark:
-		return {"background_color": Color("#2c3f66"), "ambient_light_color": Color("#c4c8dc"), "ambient_light_energy": 0.4,
-			"adjustment_saturation": 1.0, "adjustment_contrast": 1.08, "fog_light_color": Color("#5a6a8c"), "fog_density": 0.0035,
-			"sun_light_energy": 0.42, "sun_light_color": Color("#e4e6f6"), "dome": Color("#2a3c62")}
-	return {"background_color": Color("#3c4a60"), "ambient_light_color": Color("#8f9cba"), "ambient_light_energy": 0.5,
-			"adjustment_saturation": 0.78, "adjustment_contrast": 1.06, "fog_light_color": Color("#55647a"), "fog_density": 0.0055,
-			"sun_light_energy": 0.55, "sun_light_color": Color("#cfd9f2"), "dome": Color("#3c4a60")}
-	return {"background_color": Color("#79bdf0"), "ambient_light_color": Color("#e8e4e0"), "ambient_light_energy": 0.34,
-		"adjustment_saturation": 1.0, "adjustment_contrast": 1.1, "fog_light_color": Color("#f0dcb4"), "fog_density": 0.0016,
-		"sun_light_energy": 0.8, "sun_light_color": Color("#fff6e4"), "dome": Color("#6fb6ee")}
+		# the eclipse over the Troy evening: the same sky, deep in shade
+		return {"background_color": Color("#4a3a4c"), "ambient_light_color": Color("#cdc0cc"), "ambient_light_energy": 0.4,
+			"adjustment_saturation": 1.0, "adjustment_contrast": 1.08, "fog_light_color": Color("#6e5a68"), "fog_density": 0.0035,
+			"sun_light_energy": 0.42, "sun_light_color": Color("#f0dcd8"), "dome": Color("#5c5068")}
+	return {"background_color": Color("#f0b070"), "ambient_light_color": Color("#d8c6b4"), "ambient_light_energy": 0.46,
+		"adjustment_saturation": 1.05, "adjustment_contrast": 1.08, "fog_light_color": Color("#eeb678"), "fog_density": 0.0016,
+		"sun_light_energy": 1.0, "sun_light_color": Color("#ffcf92"), "dome": Color("#ffffff")}
 
 ## The eclipse ends: light, paint and water come back, running out from the temple gate
 ## (the end of the chapter's boss fight). Only from the dark look, once.
@@ -89,7 +84,7 @@ static func restore() -> void:
 	var tw := host.create_tween().set_parallel()
 	for k: String in air:
 		if k == "dome":
-			tw.tween_property(_st["dome"], "albedo_color", air[k], 4.0)
+			tw.tween_property(_st["dome"], "shader_parameter/tint", air[k], 4.0)
 		elif k.begins_with("sun_"):
 			tw.tween_property(_st["sun"], k.trim_prefix("sun_"), air[k], 4.0)
 		else:
@@ -126,7 +121,7 @@ static func _piece(into: Node3D, path: String, at: Vector3, yaw: float, size := 
 	n.rotation.y = yaw
 	n.scale = Vector3.ONE * size
 	into.add_child(n)
-	if not tint.is_empty():
+	if not tint.is_empty() and not path.ends_with("palm_dead"):    # the dead palms stay burnt
 		for c in n.find_children("*", "MeshInstance3D", true, false):
 			var mi := c as MeshInstance3D
 			for i in mi.mesh.get_surface_count():
@@ -160,9 +155,10 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	# Yahya, Jan 2 2027: the place does NOT turn grey; only the monster is grey. The eclipse
 	# dims the light, cloth is torn and walls broken, but every colour stays.
 	var tone := false
-	var tint := grey if tone else {}
-	var c_sand := Color("#8e939c") if tone else Color("#c09a64")
-	var c_far := Color("#8a8e98") if tone else Color("#e2c48e")
+	# Yahya, Jan 2 2027 (later): the whole map wears the colours of his Troy pictures
+	var tint: Dictionary = grey if tone else (Oasis3D.worn(0.12) if dark else Oasis3D.TROY)
+	var c_sand := Color("#8e939c") if tone else Oasis3D.TROY_SAND
+	var c_far := Color("#8a8e98") if tone else Color("#d8a860")
 
 	# ---- the river: one wide sheet of moving water under everything
 	var water := Oasis3D._put(root, "box", Color.WHITE, Vector3(0, -0.5, 0), Vector3(520, 0.02, 520), Vector3.ZERO, false)
@@ -193,7 +189,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	court.material_override = _court(tone)
 	court.set_meta("ground", true)
 	# the way from the court to the gate
-	var way := Oasis3D._put(root, "box", Color("#848a95") if tone else Color("#bf9a64"), Vector3(0, 0.005, -19.0), Vector3(5.2, 0.03, 9.6), Vector3.ZERO, false)
+	var way := Oasis3D._put(root, "box", Color("#848a95") if tone else Color("#cea06a"), Vector3(0, 0.005, -19.0), Vector3(5.2, 0.03, 9.6), Vector3.ZERO, false)
 	way.set_meta("ground", true)
 
 	# ---- the temple gate and the two needles
@@ -237,7 +233,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		_piece(root, OASIS + ("palm_dead" if dark and rng.randf() < 0.55 else "palm"), Oasis3D._ring_at(deg_to_rad(p[0]), p[1]), rng.randf() * TAU, p[2] / 6.6, tint)
 	for b: Array in [[-86.0, 31.4, 20.0], [96.0, 31.2, -160.0], [104.0, 32.0, -140.0]]:
 		_piece(root, GLB + "boat", Oasis3D._ring_at(deg_to_rad(b[0]), b[1]) + Vector3(0, -0.12, 0), deg_to_rad(b[2]), 1.0, tint)
-	var c_reed := Color("#69727a") if tone else Color("#5fa03a")
+	var c_reed := Color("#69727a") if tone else Oasis3D.TROY_GRASS
 	for i in 46:
 		var a := rng.randf() * TAU
 		var e := Vector3(sin(a) * 31.2, 0, -cos(a) * 41.2 - 7.0)
@@ -253,9 +249,9 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 	for i in 26:
 		var at5 := Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 1.2, 27.0))
 		var s := rng.randf_range(0.2, 0.55)
-		Oasis3D._put(root, "box", (Color("#858b96") if tone else Color("#cfae7c")).darkened(rng.randf() * 0.15), at5 + Vector3(0, s * 0.18, 0), Vector3(s, s * 0.45, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
+		Oasis3D._put(root, "box", (Color("#858b96") if tone else Color("#c9ab82")).darkened(rng.randf() * 0.15), at5 + Vector3(0, s * 0.18, 0), Vector3(s, s * 0.45, s * 0.8), Vector3(0, rng.randf() * TAU, 0))
 	for i in 18:
-		Oasis3D._grass(root, Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 2.0, 29.0)), Color("#6b727b") if tone else Color("#7fae48"), rng)
+		Oasis3D._grass(root, Oasis3D._ring_at(rng.randf() * TAU, rng.randf_range(COURT + 2.0, 29.0)), Color("#6b727b") if tone else Oasis3D.TROY_STRAW.lerp(Oasis3D.TROY_GRASS, rng.randf()), rng)
 
 	# ---- the far banks: a green strip with palms, and the dunes of the desert behind
 	var far_m := Oasis3D._mat(c_far)
@@ -263,7 +259,7 @@ static func _look(host: Node, world: Node3D, dark: bool) -> Node3D:
 		var a2 := TAU * i / 30.0 + rng.randf_range(-0.06, 0.06)
 		var r2 := rng.randf_range(84.0, 100.0)
 		var bank := Oasis3D._put(root, "dune", c_far, Oasis3D._ring_at(a2, r2) + Vector3(0, -0.9, 0), Vector3(rng.randf_range(34.0, 50.0), 2.6, rng.randf_range(20.0, 30.0)), Vector3(0, -a2, 0), false)
-		bank.material_override = Oasis3D._mat(Color("#6a737b") if tone else Color("#6fae46"))
+		bank.material_override = Oasis3D._mat(Color("#6a737b") if tone else Oasis3D.TROY_GRASS)
 		if i % 2 == 0:
 			_piece(root, OASIS + ("palm_dead" if dark and i % 4 == 0 else "palm"), Oasis3D._ring_at(a2, r2 - 6.0) + Vector3(0, 0.2, 0), rng.randf() * TAU, rng.randf_range(1.0, 1.5), tint)
 	for i in 26:
@@ -354,7 +350,7 @@ void fragment() {
 		m.set_shader_parameter("joint", Color("#646a76"))
 		m.set_shader_parameter("curb", Color("#9ea4af"))
 	else:
-		m.set_shader_parameter("base", Color("#b89664"))
+		m.set_shader_parameter("base", Color("#cea06a"))
 		m.set_shader_parameter("joint", Color("#785834"))
 		m.set_shader_parameter("curb", Color("#cfae78"))
 	return m
@@ -367,8 +363,8 @@ static func _water(dark: bool) -> ShaderMaterial:
 		_water_code.code = "shader_type spatial;
 uniform sampler2D n : repeat_enable, filter_linear_mipmap;
 uniform vec2 flow = vec2(0.03, 0.09);
-uniform vec3 deep : source_color = vec3(0.1, 0.38, 0.74);
-uniform vec3 mid : source_color = vec3(0.24, 0.6, 0.9);
+uniform vec3 deep : source_color = vec3(0.17, 0.40, 0.52);    // the sea of his Troy picture
+uniform vec3 mid : source_color = vec3(0.33, 0.58, 0.68);
 uniform vec3 crest : source_color = vec3(0.86, 0.95, 1.0);
 uniform float glow = 0.2;
 varying vec3 wp;
