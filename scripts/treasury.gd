@@ -200,6 +200,10 @@ const EFFECTS := {
 		"d": "Icy mist and snow crystals."},
 	"aurora": {"n": "Northern Lights", "tier": 3, "pal": ["#f0fff8", "#a8ffd8", "#38f090", "#5a48d8", "#7fe0ff"], "hit": "#5affb0",
 		"d": "Green, blue and violet light drifts along the blade."},
+	"coldriver": {"n": "Cold River", "tier": 3, "pal": ["#ffffff", "#d8ecff", "#8fb8e8", "#3a5a8a", "#e0485a"], "hit": "#a8d0ff",
+		"d": "A howling wind and the ice of the Yi river follow the blade."},
+	"desertnight": {"n": "Desert Night", "tier": 3, "pal": ["#fff6dc", "#f0cf90", "#c8904a", "#2a2458", "#ffe08a"], "hit": "#ffd27a",
+		"d": "Dark sand and small stars rise from every cut."},
 	"feathers": {"n": "Wind Feathers", "tier": 0, "pal": ["#ffffff", "#e8ffe0", "#8fe07a", "#3a8a3a", "#ffffff"], "hit": "#8fe07a",
 		"d": "Green gusts and feathers ride every arrow."},
 	"mist": {"n": "Shadow Mist", "tier": 1, "pal": ["#f0e0ff", "#c58cff", "#7a3ad8", "#2a1a4a", "#ff9aff"], "hit": "#c58cff",
@@ -307,7 +311,11 @@ static func wear_leader(id: String) -> void:
 	look["leader"] = id
 	Data.save_game()
 
+## The look worn for a class. "leader" = what the army's leader carries, his own look first
+## (asked that way by scripts/b3d, whose stand-alone page has a small stand-in for this class).
 static func skin_of(cls: String) -> String:
+	if cls == "leader":
+		return my_look()
 	if Data.S == null:
 		return ""
 	var m = Data.S.get("wskin", {})
@@ -318,6 +326,31 @@ static func skin_of(cls: String) -> String:
 		if WSKINS.has(id) and owns("wsk_" + id):
 			return id
 	return ""
+
+## The look a commander's weapon wears: his own choice (the Weapons page), else the one worn
+## for his class or for all.
+static func look_of(cmdr: String) -> String:
+	if Data.S == null:
+		return ""
+	var m = Data.S.get("cskin", {})
+	if typeof(m) == TYPE_DICTIONARY and m.has(cmdr):
+		var id := String(m[cmdr])
+		if id == "" or (WSKINS.has(id) and owns("wsk_" + id)):
+			return id
+	return skin_of(String(Data.S["cls"]) if cmdr == Cmdrs.main_id() else String(RigTweaks.T.get(cmdr, {}).get("_game", {}).get("cls", "")))
+
+static func set_look(cmdr: String, id: String) -> void:
+	if Data.S == null or (id != "" and not (WSKINS.has(id) and owns("wsk_" + id))):
+		return
+	if typeof(Data.S.get("cskin")) != TYPE_DICTIONARY:
+		Data.S["cskin"] = {}
+	Data.S["cskin"][cmdr] = id
+	Look.clear_cache()
+	Data.save_game()
+
+## What the army's leader carries into battle.
+static func my_look() -> String:
+	return look_of(Cmdrs.main_id()) if Data.S != null and Data.S.has("cls") else ""
 
 static func for_all(id: String) -> bool:
 	return String(WSKINS.get(id, {}).get("cls", "")) == "all"
@@ -341,6 +374,7 @@ static func set_skin(cls: String, id: String) -> void:
 		var all: bool = id != "" and String(WSKINS[id]["cls"]) == "all"
 		Data.S["wskin"].erase("all")
 		Data.S["wskin"]["all" if all else cls] = id
+		Data.S.erase("cskin")   # worn from the shop or won in the pass: for every commander again
 	Look.clear_cache()
 	Data.save_game()
 

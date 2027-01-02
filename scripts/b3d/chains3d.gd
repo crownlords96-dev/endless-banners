@@ -333,25 +333,5 @@ static func _shard(r: float) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-## Up, down, one low bounce, and it lies on the sand a moment while it cools.
-func _fling(mesh: Mesh, mat: Material, at: Vector3, v: Vector3, size: float) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	world.add_child(mi)
-	mi.global_position = at
-	mi.scale = Vector3.ONE * size
-	mi.rotation = Vector3(randf(), randf(), randf()) * TAU
-	var spin := Vector3(randf_range(-9, 9), randf_range(-5, 5), randf_range(-9, 9))
-	var r0 := mi.rotation
-	var t := (v.y + sqrt(v.y * v.y + 28.0 * maxf(at.y, 0.0))) / 14.0
-	var tw := mi.create_tween()
-	tw.tween_method(func(x: float):
-		mi.global_position = at + v * x + Vector3(0, -7.0 * x * x + 0.08, 0)
-		mi.rotation = r0 + spin * x, 0.0, t, t)
-	tw.tween_interval(randf_range(0.5, 1.1))
-	tw.tween_property(mi, "scale", Vector3.ONE * 0.01, 0.3)
-	tw.tween_callback(mi.queue_free)
-
 func _exit_tree() -> void:
 	day(NIGHT, 0.0)

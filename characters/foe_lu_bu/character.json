@@ -1,0 +1,62 @@
+{
+	"id": "foe_lu_bu",
+	"short": "lu_bu",
+	"name": "Lu Bu",
+	"title": "Rider of the Red Hare",
+	"civ": "china",
+	"class": "spears",
+	"build": "exaggerated heroic proportions, a powerful V-shaped torso (characters/BODY_BUILD.md)",
+	"look": "about 32 years old, light skin, a hard handsome face with no beard, sharp black eyebrows, fierce dark eyes, long black hair tied up high in a tight ponytail that ends at the neck. A small dark red metal headband crown with TWO SHORT red pheasant feathers standing straight up at the back, face fully open. Armor of large dark red lacquer plates with bright bronze edges on the big chest, one bronze TIGER FACE in the middle of it, a stiff black armor collar close to the neck, both upper arms BARE below simple curved dark red shoulder guards with bronze edges, black cloth bands around the biceps, black and bronze bracers, a wide black sash under a bronze belt, a short skirt of dark red plates that ends ABOVE the knees and is split between the legs, black shin guards with bronze edges, plain black boots.",
+	"weapon": "an ancient Chinese HALBERD: a long straight black shaft with bronze rings, a straight double-edged steel spear point at the top, and ONE crescent moon blade fixed to the side of the shaft just below the point with two small bronze bars, a short red tassel under the blade, a small bronze cap at the bottom end",
+	"shield": "a round ancient Chinese shield, slightly domed, dark red lacquer field with one bold BRONZE tiger face with an open mouth in the middle, a wide black iron rim with bronze rivets",
+	"colours": [
+		"#8e1f24",
+		"#b9803a",
+		"#1d1a1e",
+		"#d9d2c4"
+	],
+	"ultimate": {
+		"name": "Red Hare",
+		"idea": "He whistles and a red horse of fire gallops through the arena. He rides it past the foe and the crescent blade cuts once."
+	},
+	"passives": [
+		{
+			"name": "Matchless Halberd",
+			"branch": "attack",
+			"kind": "low_hp_dmg"
+		},
+		{
+			"name": "Tiger of the Gate",
+			"branch": "defense",
+			"kind": "thorns"
+		},
+		{
+			"name": "One Arrow Peace",
+			"branch": "tactic",
+			"kind": "foe_slow"
+		}
+	],
+	"moves_3d": [
+		"idle",
+		"walk",
+		"run",
+		"strike",
+		"strike2",
+		"heavy",
+		"skill1",
+		"guard",
+		"hit",
+		"death",
+		"jump",
+		"victory"
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	],
+	"rig_from": "philip_ii (spear and shield skeleton)"
+}

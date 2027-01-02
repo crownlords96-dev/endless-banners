@@ -147,9 +147,69 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cleopatra",
+		"n": "Cleopatra",
+		"p": "res://assets/portraits/custom/c_cleopatra.png",
+		"req": {}
+	},
+	{
+		"id": "c_kusunoki",
+		"n": "Kusunoki Masashige",
+		"p": "res://assets/portraits/custom/c_kusunoki.png",
+		"req": {}
+	},
+	{
+		"id": "c_lu_bu",
+		"n": "Lu Bu",
+		"p": "res://assets/portraits/custom/c_lu_bu.png",
+		"req": {}
+	},
+	{
 		"id": "c_eulji_mundeok",
 		"n": "Eulji Mundeok",
 		"p": "res://assets/portraits/custom/c_eulji_mundeok.png",
+		"req": {}
+	},
+	{
+		"id": "c_cao_cao",
+		"n": "Cao Cao",
+		"p": "res://assets/portraits/custom/c_cao_cao.png",
+		"req": {}
+	},
+	{
+		"id": "c_bali_bey",
+		"n": "Bali Bey",
+		"p": "res://assets/portraits/custom/c_bali_bey.png",
+		"req": {}
+	},
+	{
+		"id": "c_digenes",
+		"n": "Digenes Akritas",
+		"p": "res://assets/portraits/custom/c_digenes.png",
+		"req": {}
+	},
+	{
+		"id": "c_hwang_jin",
+		"n": "Hwang Jin",
+		"p": "res://assets/portraits/custom/c_hwang_jin.png",
+		"req": {}
+	},
+	{
+		"id": "c_zir_salim",
+		"n": "Al-Zir Salim",
+		"p": "res://assets/portraits/custom/c_zir_salim.png",
+		"req": {}
+	},
+	{
+		"id": "c_jing_ke",
+		"n": "The Envoy of Yan",
+		"p": "res://assets/portraits/custom/c_jing_ke.png",
+		"req": {}
+	},
+	{
+		"id": "c_taabbata",
+		"n": "Thabit of Fahm",
+		"p": "res://assets/portraits/custom/c_taabbata.png",
 		"req": {}
 	},
 	{

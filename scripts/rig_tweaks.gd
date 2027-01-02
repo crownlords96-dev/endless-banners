@@ -16146,6 +16146,26 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
 	"foe_eulji_mundeok": {
 		"_game": {
 			"civ": "korea",
@@ -16154,6 +16174,46 @@ const T := {
 			"role": "hero",
 			"story": "He tired a giant army with one retreat after another, sent its general a polite poem, then broke it at the Salsu River.",
 			"t": "Poet of the Salsu River"
+		}
+	},
+	"foe_bali_bey": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "infantry",
+			"n": "Bali Bey",
+			"role": "hero",
+			"story": "His riders reached every river before the news did. The border had no walls, so he became the wall.",
+			"t": "Wolf of the Border"
+		}
+	},
+	"foe_digenes": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Digenes Akritas",
+			"role": "hero",
+			"story": "His father was an emir, his mother a Roman general's daughter. He guarded the border between both peoples and belonged to neither.",
+			"t": "Son of Two Bloods"
+		}
+	},
+	"foe_hwang_jin": {
+		"_game": {
+			"civ": "korea",
+			"cls": "infantry",
+			"n": "Hwang Jin",
+			"role": "hero",
+			"story": "He travelled to Japan with the king's envoys and saw the war before it came. At home he trained every day, and at Jinju he stood on the wall to the end.",
+			"t": "Shield of Jinju"
+		}
+	},
+	"foe_zir_salim": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Al-Zir Salim",
+			"role": "hero",
+			"story": "They called him a poet who loved only wine and songs. Then his brother was killed over one camel, and the desert burned for forty years.",
+			"t": "Avenger of Kulayb"
 		}
 	},
 	"foe_musashi": {
@@ -16176,6 +16236,26 @@ const T := {
 			"t": "The Uncut King"
 		}
 	},
+	"foe_taabbata": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "shooters",
+			"n": "Thabit of Fahm",
+			"role": "hero",
+			"story": "He raids by night, on foot, and no horse has caught him. He left his tent one evening with something hidden under his arm. His mother has given him a name for it.",
+			"t": "Runner of the Night"
+		}
+	},
+	"foe_jing_ke": {
+		"_game": {
+			"civ": "china",
+			"cls": "shooters",
+			"n": "The Envoy of Yan",
+			"role": "hero",
+			"story": "He sang at the cold river and did not look back. He brings a great king one gift, a rolled map. No guard has asked what is at the end of it.",
+			"t": "Bearer of the Map"
+		}
+	},
 	"foe_gang_gamchan": {
 		"_game": {
 			"civ": "korea",
@@ -16194,6 +16274,16 @@ const T := {
 			"role": "hero",
 			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
 			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
 		}
 	},
 	"foe_gorgo": {
@@ -21574,6 +21664,16 @@ const T := {
 					]
 				}
 			}
+		}
+	},
+	"foe_cao_cao": {
+		"_game": {
+			"civ": "china",
+			"cls": "armored",
+			"n": "Cao Cao",
+			"role": "hero",
+			"story": "He burned one supply camp and a far larger army fell apart. At night he wrote poems about the sea and an old horse that still dreams of the road.",
+			"t": "Old Warhorse of the North"
 		}
 	}
 }

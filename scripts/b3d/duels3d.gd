@@ -172,7 +172,7 @@ func _come(dt: float) -> void:
 	var many := 4 if Bits3D.lite else SHADES
 	if crew.size() < many and clock > 0.05 + crew.size() * show_t * 0.11:
 		_shade(crew.size(), many)
-	elif crew.size() == many and fixed and giant == null:
+	elif crew.size() >= many and fixed and giant == null:
 		_grow()
 	if k >= 1.0 and giant != null:
 		go("duels")
@@ -211,7 +211,7 @@ func _ink(n: Node3D) -> Array:
 func _place(s: Dictionary, k: float) -> void:
 	var d: Vector3 = s["dir"]
 	var p := pt - d * FAR * k
-	var flat := Vector2(p.x, p.z).limit_length(13.2)
+	var flat := Vector2(p.x, p.z).limit_length(13.2 if war.ARENA_R < 100.0 else 9999.0)
 	(s["n"] as Node3D).global_position = Vector3(flat.x, 0, flat.y)
 	(s["n"] as Node3D).rotation.y = atan2(-d.x, -d.z)
 

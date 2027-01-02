@@ -43,11 +43,13 @@ var max_hp := MAX_HP    # a map stage makes its foe tougher (battle3d.foe_hp_k)
 var power := 1.0         # ...and his blows harder
 var label := ""          # the name on the health bar, when it is not the model's own
 var energy := 0.0
-var ult_key := ""          # of a commander with two ultimates: the one that comes next (battle3d._ult_pick)
+var ult_key := ""          # the ultimate that comes next, "" if he has none (battle3d._ult_pick)
 var ult_past: Array = []
 var ult_used := false
 var rage := 0.0            # fills in the fight; full = his ultimate
+var rage_k := 1.0              # how fast it fills (the Trojan Horse mode: 10% slower)
 var cur := ""
+var styles := {}           # move -> another kind of it, by its name on his player (TrojanKinds); empty = his own
 var busy := 0.0            # seconds left of a one-shot move
 var state := "free"        # free / attack / hurt / dead
 var move_now := ""         # the attack being played ("strike" / "heavy")
@@ -119,6 +121,8 @@ func name() -> String:
 func slot(nm: String) -> String:
 	if anim == null:
 		return ""
+	if styles.has(nm) and anim.has_animation(styles[nm]):
+		return styles[nm]
 	# a stand-in may itself need one (a skill without its own move: heavy, then strike)
 	for i in 3:
 		if anim.has_animation(nm):
@@ -127,6 +131,18 @@ func slot(nm: String) -> String:
 		if nm == "":
 			break
 	return ""
+
+## His sounds come from where he stands, in a mode that listens to places (Sfx.field).
+func _sound(nm: String) -> void:
+	Sfx.here = holder.global_position if holder.is_inside_tree() else Vector3.INF
+	Sfx.play(nm)
+	Sfx.here = Vector3.INF
+
+func _own(key: String) -> bool:
+	Sfx.here = holder.global_position if holder.is_inside_tree() else Vector3.INF
+	var ok := Sfx.own(id, key)
+	Sfx.here = Vector3.INF
+	return ok
 
 func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	var s := slot(nm)
@@ -139,6 +155,7 @@ func play(nm: String, speed := 1.0, blend := 0.18) -> void:
 	anim.speed_scale = speed * slow * Char3D.speed_of(holder, s)
 	anim.play(s, maxf(blend, 0.4) if soft > 0.0 else blend)
 
+var riding := false # in the saddle (RedHare3D): nobody blocks his way
 var hold := false   # online opponent: his life comes from his own phone
 
 ## He falls now, whatever his life says (online: the server gave the round away).
@@ -151,8 +168,8 @@ func fall() -> void:
 	busy = 0.0
 	cur = ""
 	play("death", 1.0, 0.1)
-	if not Sfx.own(id, "death"):
-		Sfx.play("death")
+	if not _own("death"):
+		_sound("death")
 
 func alive() -> bool:
 	return state != "dead"
@@ -176,6 +193,7 @@ func forward() -> Vector3:
 
 func reset(at: Vector3, face: float) -> void:
 	crowned = false
+	dodge_t = 0.0
 	hp = max_hp
 	down_t = 0.0
 	energy = 0.0
@@ -220,12 +238,16 @@ func attack(nm: String, sp := {}) -> bool:
 	spec_done = false
 	atk_n += 1
 	atk_name = nm
-	# a second normal attack takes turns with the first
-	if nm == "strike":
+	# a second normal attack takes turns with the first; with three or more they come in no
+	# fixed order, never the same twice running (Yahya, Jan 2: "random" spear blows)
+	if nm == "strike" and lone <= 0.0 and anim.has_animation("strike3"):
+		nm = _any_strike()
+		s = nm
+	elif nm == "strike":
 		alt = not alt
 		if alt and lone <= 0.0 and anim.has_animation("strike2"):
 			nm = "strike2"
-			s = "strike2"
+			s = slot("strike2")
 	guard = false
 	state = "attack"
 	move_now = nm
@@ -233,9 +255,29 @@ func attack(nm: String, sp := {}) -> bool:
 	cur = ""
 	ev_slot = ""
 	play(nm)
-	if not Sfx.own(id, "heavy" if nm == "heavy" else "swing"):
-		Sfx.play(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
+	if not _own("heavy" if nm == "heavy" else "swing"):
+		_sound(("swing_sword" if Disc3D.throws(self) else "bow") if style == "bow" else ("swing_mace" if blunt() else "swing_axe" if axe() else ("swing_sword" if nm.begins_with("strike") else "swing_heavy")))
 	return true
+
+const STRIKES := ["strike", "strike2", "strike3", "strike4", "strike5"]
+var strike_bag: Array[String] = []      # the blows still to come before they are mixed again
+var last_strike := ""
+
+func _any_strike() -> String:
+	if strike_bag.is_empty():
+		for k: String in STRIKES:
+			if anim.has_animation(k):
+				strike_bag.append(k)
+		strike_bag.shuffle()
+		if strike_bag.back() == last_strike:
+			strike_bag.reverse()
+	last_strike = strike_bag.pop_back()
+	return last_strike
+
+## The other phone says which of his normal blows came up, so both show the same one.
+func next_strike(k: String) -> void:
+	if k in STRIKES and anim != null and anim.has_animation(k) and anim.has_animation("strike3"):
+		strike_bag.append(k)
 
 ## How far apart two fighters stand: BODY, or BODY_BLOW while one of them swings at the
 ## other. A bigger one (char.json / BUILTIN "swing_more", "front_more", metres) needs more
@@ -396,7 +438,7 @@ func jump(dir: Vector3, face := Vector3.ZERO) -> bool:
 		# no jump clip of his own: the jump is made in code over his standing pose
 		play("idle", 1.0, 0.08)
 		Flip3D.hop(self)
-	Sfx.play("dodge")
+	_sound("dodge")
 	return true
 
 ## A jump clip of his own, or a skeleton the code-made jump can bend.
@@ -430,6 +472,7 @@ func step_of(dir: Vector3) -> String:
 
 ## Walk this frame (dir = flat direction, length 0..1). Guarding slows him down.
 ## look = the way he keeps facing while he goes back or aside (zero = he turns to where he goes).
+const WALK_PACE := 1.52   # metres a second the shared walking clip covers at speed 1 (measured on the foot)
 func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, look := Vector3.ZERO) -> void:
 	if not can_act() or cheer:
 		return
@@ -449,14 +492,18 @@ func walk(dir: Vector3, dt: float, speed: float, turn := true, run := false, loo
 		play("guard")
 	elif run and not guard:
 		# his own run if the Studio has one, otherwise the walk played faster
-		play("run", 1.0 if anim != null and anim.has_animation("run") else 1.7)
+		var pace := float(styles.get("run_pace", 0.0))
+		play("run", clampf(speed * k * slow * drag / pace, 0.75, 1.7) if pace > 0.0 else 1.0 if anim != null and anim.has_animation("run") else 1.7)
 	else:
 		var st := step_of(dir)
 		if st != "walk":
 			play(st, clampf(dir.length() * speed * k / float((holder.get_meta("step_pace", STEP_PACE) as Dictionary)[st]), 0.5, 1.8) * (1.5 if ice else 1.0))
 			return
 		# on the ice his feet run in vain
-		play("walk", clampf(dir.length(), 0.45, 1.0) * 1.15 * k * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
+		# His legs go as fast as his body really moves, so the planted foot holds on the
+		# ground instead of sliding (the walking clip covers WALK_PACE at its own speed).
+		var legs := clampf(dir.length() * speed * k * slow * drag / float(styles.get("walk_pace", holder.get_meta("walk_pace", WALK_PACE))), 0.5, 2.4)
+		play("walk", legs * ((1.7 + (slip.fear if slip != null else 0.0)) if ice else 1.0))
 
 func face_to(p: Vector3, dt: float, rate := 8.0) -> void:
 	var d := p - holder.position
@@ -488,6 +535,7 @@ func tick(dt: float) -> void:
 		if hold >= 0.0 and anim.current_animation_position >= hold * anim.get_animation(hs).length:
 			anim.pause()
 	steady = maxf(0.0, steady - dt)
+	dodge_t = maxf(0.0, dodge_t - dt)
 	_down_tick(dt)
 	if airborne():
 		holder.position += jump_dir * JUMP_FAR / ((JUMP_AIR[1] - JUMP_AIR[0]) * jump_all) * dt
@@ -519,9 +567,9 @@ func _events() -> void:
 	for e in Char3D.events_in(holder, s, ev_p, p):
 		match String(e.get("kind", "")):
 			"sound":
-				Sfx.play(String(e.get("name", "")))
+				_sound(String(e.get("name", "")))
 			"step":
-				Sfx.play(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
+				_sound(String(e.get("name", "step")) if String(e.get("name", "")) != "" else "step")
 			"hit":
 				if state == "attack" and not spec.is_empty():
 					# an equipped move: the battle plays its effect and deals its hits
@@ -570,6 +618,8 @@ func sap(dmg: float, from: Fighter3D) -> void:
 	hp = maxf(1.0, hp - dmg)
 
 func take(dmg: float, from: Fighter3D, zone := "") -> void:
+	if dodge_t > 0.0:
+		return   # he rolls under it (Trojan Horse)
 	if from != null:
 		dmg *= from.power * from.fury
 	if not alive() or state == "cast" or downed():
@@ -604,11 +654,11 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 	# online: the other phone owns this fighter's life; here a blow never fells him
 	hp = maxf(1.0 if hold else 0.0, hp - dmg)
 	energy = minf(MAX_ENERGY, energy + (GAIN_BLOCK if blocked else GAIN_HURT))
-	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT))
+	rage = minf(MAX_RAGE, rage + (RAGE_BLOCK if blocked else RAGE_HURT) * rage_k)
 	if not blocked:
 		opened += 1
 		from.energy = minf(MAX_ENERGY, from.energy + GAIN_HIT)
-		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT)
+		from.rage = minf(MAX_RAGE, from.rage + RAGE_HIT * from.rage_k)
 		var fp: Dictionary = from.pas
 		if fp.has("leech") and from.alive():
 			from.hp = minf(from.max_hp, from.hp + dmg * float(fp["leech"]) / 100.0)
@@ -626,12 +676,12 @@ func take(dmg: float, from: Fighter3D, zone := "") -> void:
 		busy = 0.0
 		cur = ""
 		play("death", 1.0, 0.1)
-		if not Sfx.own(id, "death"):
-			Sfx.play("death")
+		if not _own("death"):
+			_sound("death")
 		return
 	if blocked:
-		if not Sfx.own(id, "block"):
-			Sfx.play("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
+		if not _own("block"):
+			_sound("block_mace" if from.blunt() else "block_axe" if from.axe() else "block")
 		return
 	# (the sound of the blow itself comes from the battle, which knows what struck him)
 	# no stun-lock: right after a stagger he keeps his feet and can answer
@@ -677,8 +727,12 @@ func _pas_take() -> float:
 		k *= 1.0 - float(pas["dr"]) / 100.0
 	return k
 
-## Where an arrow leaves him: chest height, a little in front.
+## Where an arrow leaves him: chest height, a little in front. A body whose bow is held
+## elsewhere says so: "muzzle": [to his left, up, ahead] in metres.
 func muzzle() -> Vector3:
+	var at = holder.get_meta("def", {}).get("muzzle")
+	if at is Array:
+		return holder.global_position + holder.global_basis.orthonormalized() * Char3D._v3(at)
 	var h := float(holder.get_meta("def", {}).get("height", 2.2))
 	return holder.global_position + Vector3(0, h * 0.68, 0) + forward() * 0.6
 
@@ -696,7 +750,7 @@ func win() -> void:
 	play("victory")
 	if not crowned:      # his own victory shout, once a fight
 		crowned = true
-		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): Sfx.own(id, "win"))
+		(Engine.get_main_loop() as SceneTree).create_timer(0.7).timeout.connect(func(): _own("win"))
 
 ## His ultimate rises: he stands in his casting pose for sec seconds, untouchable.
 func cast(sec: float) -> void:
@@ -717,11 +771,14 @@ const ROLL_TO := 1.2           # ...to here in Tumble3D.at, once in a fall
 var rolled := false              # the quick way up is behind him, the last step is left
 var roll_try := false           # he has asked already
 var tumble: Tumble3D           # his fall and how he gets up
+var dodge_t := 0.0              # seconds left of a dodge roll in which nothing finds him
 var down_t := 0.0               # seconds left on the ground, getting up included
 
 ## Thrown on his back: he falls, lies there, and gets up again (`sec` in all). Nothing
 ## strikes him meanwhile.
 func knock(sec: float, spin := 0.0) -> void:
+	if dodge_t > 0.0:
+		return
 	if not alive() or tumble == null:
 		stun(sec)
 		return
