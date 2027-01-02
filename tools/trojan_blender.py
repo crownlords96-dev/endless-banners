@@ -16,7 +16,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-OUT = sys.argv[-1]
+OUT = [a for a in sys.argv[1:] if a != "props"][-1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 rng = np.random.default_rng(96)
 TAU = math.tau
@@ -438,13 +438,11 @@ def crown(s, a, b, y, team, band=True):
         p = a + (b - a) * (i + .5) / n; s.box((L / n * .58, .95, 1.1), T(p[0], y + .76, p[1]) @ RY(yaw), STONE, .08)
         s.box((L / n * .58 + .14, .16, 1.24), T(p[0], y + 1.3, p[1]) @ RY(yaw), STONE2, .04)
 
+FLAGS = []          # the cloth flies in the game (scripts/b3d/trojan_life.gd): where each pole ends
+
 def flag(s, M, team, h=3.6):
-    c, cd, cl = TEAM[team]
     s.tube([[(0, 0, 0), .07, .07], [(0, h, 0), .05, .05]], 6, WOOD_D, M=M); s.drum(.12, .1, .18, M @ T(0, h, 0), 7, GOLD)
-    for f in (1, -1):
-        def fn(u, v, f=f):
-            u2 = u if f > 0 else 1 - u; w = math.sin(u2 * 5.2) * .2 * u2; notch = .28 * (1 - abs(v * 2 - 1)) * (u2 > .99); return (w, h - .12 - v * 1.15 * (1 - .25 * u2), .05 + (2.3 - notch) * u2)
-        s.grid(fn, 6, 2, lambda p: mixc(c, cl, .5 + .5 * math.sin(p[2] * 2.3)), "paint", M=M)
+    A = s.M @ M; p = A @ np.array([0, h - .12, 0, 1]); FLAGS.append((*p[:3], 0 if team < 0 else 1))
 
 def castle(s, team):
     """Front at x = 88, looking to the field; yard inside up to 105; houses and towers behind."""
@@ -630,16 +628,23 @@ def places():
     put("rock", ((32, 22.5, 2.0), (36, 21.4, 1.6), (29, 19.4, 1.3), (39.4, 21.8, 1.1), (18.5, 21.6, 1.1), (20.8, 25, 1.8), (19, 29, 1.4), (22.4, 29, 1.2), (36, 45, 2.1), (33, 47.6, 1.5), (47.5, 44, 1.9), (51, 47, 1.4), (38.5, 51.5, 1.7), (54, 54, 1.8), (45, 36, 1.3), (47, -22, 1.5), (68, -20, 1.4)), lambda t: t[2] * .95)
     put("olive", ((19, -47.5, 1.15), (26, -49, 1.25), (32, -45, 1.05), (68, -25, 1.2), (72, -33, 1.3), (78, -24, 1.1), (83, -33, 1.25), (51, -24, 1.1), (70, -42, 1.3), (77, -47, 1.2), (97, -27, 1.4), (100, -38, 1.3), (98, 27, 1.4), (97, 46, 1.3), (76, 46, 1.3), (54, 26, 1.0), (22, 48, 1.0), (73, 27, 1.2), (80, 36, 1.35), (71, 38, 1.15), (85, 25, 1.1), (88, 44, 1.3), (62, 51, 1.1), (9, 32, .8), (68, 17, 1.0)), .6, 4.4)
     put("cypress", ((37, -50, 8), (40, -46, 6.5), (13, -50, 7.2), (88, -43, 9), (62, -49, 8.2), (94, 36, 8.6), (80, 51, 7.5), (56, -25, 7), (67, 24, 7.5)), .6, 3.6)
+    # the long roads pay for their length: a rack and a circle beside each of them
+    for x, z in ((41, -34), (46, 34)): a, b = free(x, z, 1.4); EXTRA["rack"].append((a, b)); BLOCKS.append((a, b, 1.4))
+    for x, z in ((50, -39), (49, 40)): a, b = free(x, z, 3.0, 2.4); EXTRA["rune"].append((a, b)); BLOCKS.append((a, b, 3.0))
     return P
 
+EXTRA = {"rack": [], "rune": []}
+
 def field(s):
-    P = places(); BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
+    P = places(); del BLOCKS[-4:]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
         for z in (-15, 15): tower(s, m * 43, z, -m)
         bridge(s, m * BRIDGE[0], BRIDGE[1], m * .62)
         for z in (-21, 26): rune(s, m * (19 if z < 0 else 13), z)
         for z in (-11, 11): rack(s, m * 82, z)
+        for x, z in EXTRA["rack"]: rack(s, m * x, z)
+        for x, z in EXTRA["rune"]: rune(s, m * x, z)
         for x, z, q in P["olive"]: olive(s, m * x, z, q * 1.22, 11 + k); k += 1
         for x, z, h in P["cypress"]: cypress(s, m * x, z, h, 40 + k); k += 1
         # behind the edge of the field: groves that close the view
@@ -656,7 +661,7 @@ def field(s):
         for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0))
         for _ in range(26):       # stones and bushes anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
-            if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
+            if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
             if rng.random() < .55: rock(s, x, z, rng.uniform(.18, .45), .6, MARBLE2, cuts=5)
             else: bush(s, x, z, rng.uniform(.5, .85), k); k += 1
         L = R1 * (m, 1)         # pebbles and stones in the water
@@ -670,6 +675,39 @@ def field(s):
     headlands(s)
 
 # ------------------------------------------------------------------ the horse
+def blob(s, c, r, col, k=.12, sub=1, seed=0):
+    """A lumpy ball: fleece, a head, a coal."""
+    V, F = ICO[sub]; g = np.random.default_rng(seed); q = 1 + g.uniform(-k, k, len(V)); i = s.pts(V * np.array(r) * q[:, None] + np.array(c))
+    up = np.array([.72, .72, .74]) * col
+    for f in F: s.face([i + j for j in f], [mixc(up, col, smooth(-.7, .5, V[j][1])) * (1 + .1 * (q[j] - 1) / max(k, .01)) for j in f], sm=True)
+
+def sheep(s):
+    """Looks to +z, stands on y 0; the head is a piece of its own so it can graze."""
+    w = rgb("f3e6cd"); dark = rgb("4a382c")
+    blob(s, (0, .68, 0), (.34, .32, .52), w, .1, 2, 3)
+    for i in range(16):
+        a = i * 2.4; h = (i + .5) / 16; z = (h - .5) * .95; r = math.sqrt(max(0, 1 - (z / .56) ** 2)); blob(s, (.3 * r * math.cos(a), .72 + .24 * r * math.sin(a), z), (.15, .14, .16), w * (.94 + .1 * (i % 3) / 2), .12, 1, 9 + i)
+    for x in (-.17, .17):
+        for z in (-.3, .3): s.tube([[(x, .5, z), .07, .07], [(x * 1.05, .22, z), .045, .045], [(x * 1.05, .05, z), .05, .055], [(x * 1.05, 0, z), .045, .05]], 7, dark)
+    blob(s, (0, .74, -.58), (.07, .13, .07), w, .1, 1, 5)
+
+def sheep_head(s):
+    """Turns about the root of its neck."""
+    w = rgb("f3e6cd"); dark = rgb("4a382c")
+    blob(s, (0, .05, .06), (.16, .18, .2), w, .1, 1, 4); blob(s, (0, .14, .28), (.11, .12, .19), dark, .04, 2, 6); blob(s, (0, .26, .18), (.13, .09, .12), w, .14, 1, 7)
+    for b in (-1, 1): blob(s, (b * .17, .17, .19), (.1, .035, .05), dark * 1.15, .05, 1, 8); blob(s, (b * .085, .18, .38), (.022, .026, .02), rgb("fff3d8"), 0, 1, 2)
+
+def brazier(s):
+    for i in range(3):
+        a = TAU * i / 3; s.beam((.42 * math.cos(a), 0, .42 * math.sin(a)), (.16 * math.cos(a), 1.25, .16 * math.sin(a)), .09, .09, IRON)
+    s.tube([[(0, 1.1, 0), .12, .12], [(0, 1.22, 0), .34, .34], [(0, 1.5, 0), .46, .46], [(0, 1.56, 0), .5, .5], [(0, 1.56, 0), .4, .4], [(0, 1.42, 0), .34, .34]], 12, mixc(IRON, GOLD, .45))
+    for i in range(7): blob(s, (.2 * math.cos(i * 2.4) * (i > 0), 1.5, .2 * math.sin(i * 2.4) * (i > 0)), (.13, .11, .13), rgb("e8702a") * (.55 + .12 * (i % 4)), .2, 1, 20 + i)
+
+def bollard(s):
+    """Rises out of the road where the horse is held."""
+    s.tube([[(0, -.1, 0), .2, .2], [(0, .95, 0), .19, .19], [(0, 1.02, 0), .25, .25], [(0, 1.14, 0), .25, .25], [(0, 1.34, 0), .05, .05]], 10, GOLD * .8)
+    for y in (.3, .62): s.tube([[(0, y, 0), .22, .22], [(0, y + .1, 0), .22, .22]], 10, IRON)
+
 def cart(s):
     for i in range(7): s.box((.4, .22, 5.7 + rng.uniform(-.06, .06)), T(-1.26 + i * .42, 1.1, 0), mixc(WOOD, WOOD_L, rng.random()), .035, "wood", .08, bottom=True)
     for x in (-1.42, 1.42): s.beam((x, 1.02, -2.9), (x, 1.02, 2.9), .26, .44, WOOD_D)
@@ -801,7 +839,7 @@ def save(name, obs):
 
 if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for n, fn in (("horse", horse), ("cart", cart), ("wheel", wheel), ("spear", spear), ("door_blue", lambda s: door(s, -1)), ("door_red", lambda s: door(s, 1))):
+    for n, fn in (("horse", horse), ("cart", cart), ("wheel", wheel), ("spear", spear), ("sheep", sheep), ("sheep_head", sheep_head), ("brazier", brazier), ("bollard", bollard), ("ship", lambda s: ship(s, 0, 0, 0)), ("door_blue", lambda s: door(s, -1)), ("door_red", lambda s: door(s, 1))):
         s = Shape(); fn(s); shade(s, floor=False, reach=1.6 if n != "horse" else 2.2, skin=0, deep=.5 if n in ("wheel", "cart") else .7); save(n, [to_object(s, n)])
     if "props" in sys.argv: sys.exit()
     s = Shape(); field(s); tree = shade(s)
@@ -822,6 +860,10 @@ if __name__ == "__main__":
     cells = {}
     for i, f in enumerate(s.f):
         x, _, z = np.mean([s.v[k] for k in f], 0); k = "land_%d" % (x > 0) if s.mat[i] in ("ground", "far") else ("sea_%d" % (x > 0) if z < -66 else "f_%d_%d" % (int((x + 240) // 30), int((z + 90) // 32)))
+        if s.mat[i] not in ("ground", "far"):    # what the camera may have to look through stands by itself (scripts/occlusion_fader.gd)
+            if abs(abs(z) - 15) < 3.5 and 30.6 < abs(x) < 46.6: k = "tower_%d" % ((x > 0) * 2 + (z > 0))
+            elif math.hypot(abs(x) - 44, z + 41) < 3.4: k = "gateway_%d" % (x > 0)
+            elif 83.5 < abs(x) < 91.5 and abs(z) < 21: k = "front_%d" % ((x > 0) * 2 + (z > 0))
         cells.setdefault(k, []).append(i)
     save("field", [to_object(s, k, v) for k, v in sorted(cells.items())])
     with open(os.path.join(HERE, "../scripts/b3d/trojan_layout.gd"), "w") as f:
@@ -830,3 +872,7 @@ if __name__ == "__main__":
         f.write("]\n\n## The eastern stream; the western one is its mirror.\nconst RIVER := [\n"); [f.write("\tVector2(%.2f, %.2f),\n" % tuple(p)) for p in R1[::2]]; f.write("]\n\n## The roads of the eastern half, node to node: C plaza, N and S bends, J where they meet, H home.\nconst ROADS := {\n")
         for n, L in (("C>J", MIDDLE), ("N>J", NORTH), ("S>J", SOUTH), ("C>N", TO_N), ("C>S", TO_S)): f.write("\t\"%s\": [%s],\n" % (n, ", ".join("Vector2(%.2f, %.2f)" % tuple(p) for p in L[::2])))
         f.write("}\nconst BRIDGE := Vector2(%.2f, %.2f)\n" % BRIDGE)
+        both = lambda l: ", ".join("Vector2(%.2f, %.2f)" % (m * x, z) for x, z in l for m in (-1, 1))
+        f.write("\n## The circles and the spear racks; the last four of each stand on the long roads.\nconst RUNES := [%s]\n" % both([(19, -21), (13, 26)] + EXTRA["rune"]))
+        f.write("const RACKS := [%s, %s]\n" % (both([(82, -11), (82, 11)]), "Vector2(9.5, 17.5), Vector2(-9.5, -17.5), " + both(EXTRA["rack"])))
+        f.write("\n## Tops of the flag poles: x, y, z, team.\nconst FLAGS := [\n"); [f.write("\tVector4(%.2f, %.2f, %.2f, %d),\n" % q) for q in FLAGS]; f.write("]\n")
