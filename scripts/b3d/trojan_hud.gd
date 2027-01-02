@@ -22,7 +22,7 @@ var ult_art := {}
 var stage: TrojanStage       # the best three, at the end
 
 const ICON := {"attack": "attack", "heavy": "heavy", "skill": "skill", "guard": "guard", "exit": "exit", "again": "again"}
-const OWN_ART := ["attack", "heavy", "skill", "guard", "shoot", "ride", "spear", "ult_ring", "stick_base", "stick_knob", "mic_on", "mic_off",
+const OWN_ART := ["attack", "heavy", "skill", "guard", "shoot", "ride", "spear", "ult_ring", "roll", "rescue", "stick_base", "stick_knob", "mic_on", "mic_off",
 	"signal", "map_close", "exit", "again", "say", "say_on", "map_frame", "win_title", "lose_title", "win_plate", "win_panel", "win_crown",
 	"ic_sword", "ic_horse", "ic_shield", "ic_wheel", "ic_best"]
 const C_ME := Color("#ffd76a")
@@ -82,7 +82,12 @@ func buttons() -> Dictionary:
 		out["heavy"] = Rect2(w - 250 * k, h - 100 * k, 80 * k, 80 * k)
 		out["skill"] = Rect2(w - 128 * k, h - 240 * k, 80 * k, 80 * k)
 		out["guard"] = Rect2(w - 236 * k, h - 206 * k, 80 * k, 80 * k)
-		if host.can_mount(host.me):
+		out["roll"] = Rect2(w - 332 * k, h - 88 * k, 72 * k, 72 * k)
+		if not (host.me["aid"] as Dictionary).is_empty() or not host.moves.fallen(host.me).is_empty():
+			out["rescue"] = Rect2(w - 338 * k, h - 276 * k, 172 * k, 60 * k)      # by the thumb, so that the two bodies stay in sight
+		elif int(host.me["push"]) >= 0:
+			pass
+		elif host.can_mount(host.me):
 			out["ride"] = Rect2(w * 0.5 - 90 * k, h * 0.67, 180 * k, 96 * k)
 		elif not host.rack_near(host.me).is_empty():
 			out["spear"] = Rect2(w * 0.5 - 84 * k, h * 0.65, 168 * k, 112 * k)
@@ -248,6 +253,7 @@ const TAG_MATE := 20.0
 
 func _tags() -> void:
 	var k := s()
+	_fallen()
 	for u in host.units:
 		if not host.alive(u) or (u["f"] == host.me["f"]):
 			continue
@@ -464,8 +470,8 @@ func _mine() -> void:
 	draw_rect(Rect2(x, y + 18 * k, w * f.energy / Fighter3D.MAX_ENERGY, 6 * k), Color("#8fd8ff") if f.energy >= Fighter3D.SKILL_COST else Color("#3f8fd0"))
 	words("%s  %s" % [String(host.me["rank"]).to_upper(), Trojan3D.RANK_SAYS[host.me["rank"]]], Vector2(size.x * 0.5, y - 8 * k), 13, C_ME)
 	if float(host.me["dead_t"]) > 0.0 and host.over == "":
-		words("YOU RETURN INSIDE YOUR CASTLE IN %d" % ceili(host.me["dead_t"]), Vector2(size.x * 0.5, size.y * 0.5), 24, Color("#ffe9c8"), true, 8)
-	for b in [[host.me["mount"], Trojan3D.MOUNT, "MOUNTING"], [host.me["rune"], Trojan3D.RUNE_HOLD, "SKILL RETURNS"]]:
+		words("YOU RETURN INSIDE YOUR CASTLE IN %d" % ceili(host.me["dead_t"]) if (host.me["by_aid"] as Dictionary).is_empty() else "%s IS SAVING YOU" % String(host.me["by_aid"]["name"]).to_upper(), Vector2(size.x * 0.5, size.y * 0.5), 24, Color("#ffe9c8"), true, 8)
+	for b in [[host.me["mount"], Trojan3D.MOUNT, "MOUNTING"], [host.me["rune"], Trojan3D.RUNE_HOLD, "SKILL RETURNS"], [host.me["aid_t"], TrojanMoves.SAVE_T, "HE DRINKS" if float(host.me["aid_t"]) < TrojanMoves.DRINK_T else "YOU PRESS HIS CHEST"]]:
 		if float(b[0]) > 0.0:
 			var r := Rect2(size.x * 0.5 - 80 * k, size.y * 0.63, 160 * k, 12 * k)
 			plate(r.grow(3 * k))
@@ -570,6 +576,9 @@ func _keys() -> void:
 		if nm == "ult":
 			_ult_button(b[nm])
 			continue
+		if nm == "roll":
+			_roll_button(b[nm])
+			continue
 		if nm == "signal":
 			if art.has("signal"):
 				fit("signal", b[nm])
@@ -593,7 +602,15 @@ func _keys() -> void:
 				pic = "shoot"
 		if pic != "" and art.has(pic):
 			var dim: bool = nm == "skill" and (host.me["f"] as Fighter3D).energy < Fighter3D.SKILL_COST
+			if nm == "guard" and host.me["bare"]:      # the shield is gone until he is home
+				dim = true
 			fit(pic, r, Color(0.5, 0.5, 0.55) if dim else Color.WHITE)
+			if nm == "guard" and host.me["bare"]:
+				var g := r.get_center()
+				var z := r.size.x * 0.3
+				var crack := PackedVector2Array([g + Vector2(-0.35, -1.0) * z, g + Vector2(0.15, -0.35) * z, g + Vector2(-0.2, 0.15) * z, g + Vector2(0.3, 1.0) * z])
+				draw_polyline(crack, Color("#1a0d06"), 7 * k)
+				draw_polyline(crack, Color("#ff6a3c"), 2.5 * k)
 			continue
 		if nm.begins_with("say_"):
 			var kind := nm.trim_prefix("say_")
@@ -603,7 +620,7 @@ func _keys() -> void:
 				plate(r, Color(0.20, 0.10, 0.05, 0.9) if not on else Color("#a8452c"), TrojanSign.tint(kind))
 			_says(kind, r, 15)
 			continue
-		var t: String = {"ride": "GET DOWN" if host.riding(host.me) else "HOLD: RIDE", "spear": "TAKE A SPEAR", "attack": "THROW"}.get(nm, nm.to_upper())
+		var t: String = {"ride": "GET DOWN" if host.riding(host.me) else "HOLD: RIDE", "spear": "TAKE A SPEAR", "attack": "THROW", "rescue": "RESCUE" if (host.me["aid"] as Dictionary).is_empty() else "STOP"}.get(nm, nm.to_upper())
 		if art.has(nm) and nm != "attack":
 			fit(nm, r)
 			var two: PackedStringArray = {"HOLD: RIDE": "HOLD|TO RIDE", "GET DOWN": "GET|DOWN", "TAKE A SPEAR": "TAKE|A SPEAR"}.get(t, t + "|").split("|")
@@ -612,6 +629,46 @@ func _keys() -> void:
 			continue
 		plate(r, Color("#7a2a1c") if not on else Color("#a8452c"))
 		words(t, r.get_center() + Vector2(0, 6 * k), 16, Color("#ffe9b8"))
+
+## The dodge: an arrow that turns over, and its wait running round the rim.
+func _roll_button(b: Rect2) -> void:
+	var k := s()
+	var c := b.get_center()
+	var r := b.size.x * 0.5
+	var wait := clampf(float(host.me["roll_cd"]) / TrojanMoves.ROLL_WAIT, 0.0, 1.0)
+	if art.has("roll"):
+		fit("roll", b, Color(0.5, 0.5, 0.55) if wait > 0.0 else Color.WHITE)
+	else:
+		draw_circle(c, r, Color("#2a1408"))
+		draw_circle(c, r * 0.9, Color("#8a5a2a") if wait <= 0.0 else Color("#4a3626"))
+		draw_circle(c, r * 0.8, Color("#5a2418") if wait <= 0.0 else Color("#2e2019"))
+		var ink := Color("#ffe3a0") if wait <= 0.0 else Color("#8d7c62")
+		draw_arc(c, r * 0.42, -2.6, 1.5, 22, ink, 6 * k, true)
+		var e := c + Vector2.from_angle(1.5) * r * 0.42
+		draw_colored_polygon(PackedVector2Array([e + Vector2(-13, 0) * k, e + Vector2(4, -10) * k, e + Vector2(4, 10) * k]), ink)
+	if wait > 0.0:
+		draw_arc(c, r * 0.95, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - wait), 32, C_ME, 4 * k, true)
+
+## Where a team-mate lies, how long he can still be saved.
+func _fallen() -> void:
+	var k := s()
+	for u in host.units:
+		if float(u["dead_t"]) <= 0.0 or u["team"] != host.me["team"] or u["f"] == host.me["f"] or u["pose"] == null:
+			continue
+		var p: Vector3 = (u["f"] as Fighter3D).holder.global_position + Vector3(0, 1.15, 0)
+		var d := host.cam.global_position.distance_to(p)
+		if d > 30.0 or host.cam.is_position_behind(p):
+			continue
+		var q := host.cam.unproject_position(p) * _ratio()
+		var z := clampf(14.0 / d, 0.55, 1.0) * k
+		var helped := not (u["by_aid"] as Dictionary).is_empty()
+		var col := Color("#8dff9a") if helped else Color("#ffcf5a")
+		draw_circle(q, 13 * z, Color(0.1, 0.05, 0.02, 0.8))
+		draw_rect(Rect2(q - Vector2(7, 2.2) * z, Vector2(14, 4.4) * z), col)
+		draw_rect(Rect2(q - Vector2(2.2, 7) * z, Vector2(4.4, 14) * z), col)
+		var left: float = float(u["by_aid"]["aid_t"]) / TrojanMoves.SAVE_T if helped else clampf(float(u["dead_t"]) / host.wait_time(), 0.0, 1.0)
+		draw_arc(q, 13 * z, -PI * 0.5, -PI * 0.5 + TAU * left, 24, col, 2.5 * z, true)
+		words(u["name"], q - Vector2(0, 18 * z), 12 * maxf(z / k, 0.75), Color("#dcecff"), true, 4)
 
 ## The commander's ultimate: grey while the rage fills its rim, alight when it is full.
 func _ult_button(b: Rect2) -> void:

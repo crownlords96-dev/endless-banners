@@ -71,6 +71,8 @@ func blow(a: Dictionary, v: Dictionary, dmg: float, blocked: bool, zone: String)
 				said["crack"] += 1
 				if near:
 					Sfx.at(at, "shield_crack")
+			if w.wear >= 1.0:
+				host.moves.shatter(v, -from)
 		return
 	if w != null:
 		w.struck()

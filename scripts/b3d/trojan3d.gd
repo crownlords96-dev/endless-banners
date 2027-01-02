@@ -86,6 +86,7 @@ var fader: OcclusionFader    # what stands between the camera and him is seen th
 var sound: TrojanSound       # each sound from its own place
 var bump: TrojanBump         # bodies that run into each other
 var voice: TrojanVoice       # the team's microphone
+var moves: TrojanMoves       # saving a fallen mate, the dodge, hands on the cart, a shield that breaks
 var hurt: TrojanHurt         # wounds, bloodied blades, cracked shields, bars that feel a blow
 var props: TrojanProps       # barrels, crates and jars
 var ult: TrojanUlt           # the commanders' ultimates
@@ -151,6 +152,7 @@ func _ready() -> void:
 	add_child(hud)
 	_muster()
 	hurt = TrojanHurt.new(self)
+	moves = TrojanMoves.new(self)
 	start()
 
 func _muster() -> void:
@@ -277,6 +279,7 @@ func _process(dt: float) -> void:
 		_drive(dt)
 	_apart(dt)
 	bump.tick(dt)
+	moves.tick(dt)
 	ult.tick(dt)
 	for u in units:
 		_settle(u, dt)
@@ -347,7 +350,8 @@ func _life(u: Dictionary, dt: float) -> void:
 	if float(u["dead_t"]) <= 0.0 and not f.alive():
 		_down(u, u["by"])
 	elif float(u["dead_t"]) > 0.0:
-		u["dead_t"] = float(u["dead_t"]) - dt
+		if (u["by_aid"] as Dictionary).is_empty():      # while a team-mate works on him the time stands still
+			u["dead_t"] = float(u["dead_t"]) - dt
 		if float(u["dead_t"]) <= 0.0:
 			_return(u)
 	# a general's own skill hits a little harder
@@ -367,6 +371,7 @@ func _return(u: Dictionary) -> void:
 	u["goal"] = at
 	bump.clear(u)
 	hurt.clear(u)
+	moves.clear(u)
 	Bits3D.rise(world, f.holder.position, TrojanMap.BLUE if u["team"] == 0 else TrojanMap.RED, 14)
 	if u["f"] == me["f"]:
 		yaw = PI * 0.5 if me["team"] == 0 else -PI * 0.5
@@ -385,6 +390,7 @@ func _down(u: Dictionary, by: Dictionary) -> void:
 		by["k"] = int(by["k"]) + 1
 		kills[by["team"]] += 1
 		tell("%s  >  %s" % [by["name"], u["name"]], by["team"])
+	moves.down(u)
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "fall")
 
 ## Feet on the ground, on the ramp or on the platform; the driver in his saddle.
@@ -402,8 +408,10 @@ func _settle(u: Dictionary, dt: float) -> void:
 		was = now
 	if alive(u):
 		var go := TrojanMap.step(was, now, u["y"], u["team"])
-		if float(u["y"]) < 4.0:       # the cart is solid, and its ring keeps everybody a step off it
-			var out := TrojanCart.outside(go, horse.flat(), horse.rotation.y)
+		if int(u["push"]) >= 0:       # his hands are on the cart: he goes where it goes
+			go = now
+		elif float(u["y"]) < 4.0:       # the cart is solid, and its ring keeps everybody a step off it
+			var out := TrojanCart.outside(go, horse.flat(), horse.rotation.y, -float(u["ease"]))
 			if out != go:
 				cart.touch(go)
 				bump.cart(u, (out - go).normalized(), dt)
@@ -425,11 +433,11 @@ func _settle(u: Dictionary, dt: float) -> void:
 
 ## A lunge, a throw-back or a fallen body may have moved him since his feet were set: still outside.
 func _off_cart(u: Dictionary) -> void:
-	if riding(u) or float(u["y"]) > 4.0:
+	if riding(u) or float(u["y"]) > 4.0 or int(u["push"]) >= 0:
 		return
 	var h: Node3D = (u["f"] as Fighter3D).holder
 	var p := Vector2(h.position.x, h.position.z)
-	var out := TrojanCart.outside(p, horse.flat(), horse.rotation.y, 0.0 if alive(u) else 0.9)
+	var out := TrojanCart.outside(p, horse.flat(), horse.rotation.y, -float(u["ease"]) if alive(u) else 0.9)
 	if out != p:
 		h.position.x = out.x
 		h.position.z = out.y
@@ -450,6 +458,8 @@ func _apart(dt: float) -> void:
 				continue
 			var fa: Fighter3D = a["f"]
 			var fb: Fighter3D = b["f"]
+			if float(a["roll_t"]) >= 0.0 or float(b["roll_t"]) >= 0.0 or (moves.fixed(a) and moves.fixed(b)):
+				continue      # he rolls past them; those who work stay where they work
 			var v := fb.holder.position - fa.holder.position
 			v.y = 0
 			var need := 1.5 if a["team"] == b["team"] else 1.8
@@ -457,8 +467,8 @@ func _apart(dt: float) -> void:
 			if l < need:
 				bump.meet(a, b, Vector2(v.x, v.z) / l if l > 0.01 else Vector2.RIGHT, dt)
 				var push := (v / l if l > 0.01 else Vector3.RIGHT) * (need - l) * 0.5
-				fa.holder.position -= push
-				fb.holder.position += push
+				fa.holder.position -= push * (0.0 if moves.fixed(a) else 2.0 if moves.fixed(b) else 1.0)
+				fb.holder.position += push * (0.0 if moves.fixed(b) else 2.0 if moves.fixed(a) else 1.0)
 
 # ---------------------------------------------------------------- blows
 
@@ -1006,7 +1016,14 @@ func _hero(dt: float) -> void:
 	if not alive(me) or riding(me):
 		return
 	var f: Fighter3D = me["f"]
-	f.guard = bool(held.get("guard", false)) or Input.is_key_pressed(KEY_F)
+	if moves.fixed(me) or float(me["roll_t"]) >= 0.0:
+		# the stick, a blow or the shield takes him out of what he does
+		if stick.length() > 0.3 or held.get("guard", false) or held.get("attack", false) or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_J):
+			moves.stop_save(me)
+			moves.leave(me)
+		else:
+			return
+	f.guard = (bool(held.get("guard", false)) or Input.is_key_pressed(KEY_F)) and not me["bare"]
 	if held.get("ride", false) or Input.is_key_pressed(KEY_E):
 		if can_mount(me):
 			_mount_tick(me, dt)
@@ -1016,6 +1033,13 @@ func _hero(dt: float) -> void:
 		_press("attack")
 	var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
 	d.y = 0
+	# standing still behind his team's cart he puts his hands on it
+	me["still"] = float(me["still"]) + dt if stick.length() < 0.1 and f.can_act() and not f.guard and float(me["hit_t"]) > 1.0 else 0.0
+	if float(me["still"]) > 0.35:
+		var at := moves.free_spot(me, 1.5)
+		if at >= 0:
+			moves.lean(me, at)
+			return
 	var run := stick.length() > 0.75
 	var wet := 0.62 if TrojanMap.in_river(flat(me)) else 1.0
 	f.walk(d.limit_length(1.0), dt, (RUN if run else WALK) * wet, true, run)
@@ -1067,9 +1091,19 @@ func _press(what: String) -> void:
 			take_spear(me)
 		"ult":
 			ult.press()
+		"roll":
+			var d := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw + PI)
+			moves.roll(me, Vector2(d.x, d.z))
+		"rescue":
+			if (me["aid"] as Dictionary).is_empty():
+				moves.save(me, moves.fallen(me))
+			else:
+				moves.stop_save(me)
 		"attack", "heavy", "skill":
 			if riding(me):
 				return
+			moves.stop_save(me)
+			moves.leave(me)
 			var f: Fighter3D = me["f"]
 			if f.style == "bow" or me["spear"] != null:
 				f.holder.rotation.y = yaw
@@ -1096,6 +1130,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				_press("ride")
 			KEY_R:
 				_press("spear")
+			KEY_SPACE:
+				_press("roll")
+			KEY_H:
+				_press("rescue")
 			KEY_ESCAPE:
 				_press("exit")
 
@@ -1119,6 +1157,12 @@ func _camera(dt: float) -> void:
 	elif not alive(me):
 		back = 7.0
 		up = 1.6
+	elif not (me["aid"] as Dictionary).is_empty():      # nearer, and past his shoulder: the man he saves is in sight
+		back = 3.9
+		up = 1.9
+		side = 0.7
+		if float(me["aid_t"]) < 1.1:      # the view turns to their side by itself, then it is his again
+			yaw = lerp_angle(yaw, f.holder.rotation.y + (1.15 if wrapf(yaw - f.holder.rotation.y, -PI, PI) >= 0.0 else -1.15), minf(1.0, dt * 4.5))
 	elif auto:
 		yaw = lerp_angle(yaw, f.holder.rotation.y, minf(1.0, dt * 2.0))
 	cam_to = cam_to.lerp(at, minf(1.0, dt * 14.0)) if cam_to.distance_to(at) < 12.0 else at
@@ -1160,6 +1204,8 @@ func _bot(u: Dictionary, dt: float) -> void:
 	if float(u["think"]) <= 0.0:
 		u["think"] = rng.randf_range(0.35, 0.6)
 		_plan(u)
+	if moves.bot(u, dt):
+		return
 	if u.get("mounting", false) and can_mount(u):
 		_mount_tick(u, dt)
 		return
@@ -1196,7 +1242,7 @@ func _bot(u: Dictionary, dt: float) -> void:
 		elif d < 3.4 + (1.4 if riding(foe) else 0.0):
 			f.face_to((foe["f"] as Fighter3D).holder.position, dt, 9.0)
 			var ff: Fighter3D = foe["f"]
-			f.guard = ff.state == "attack" and ff.foe == f and int(u["i"]) % 2 == 0
+			f.guard = ff.state == "attack" and ff.foe == f and int(u["i"]) % 2 == 0 and not u["bare"]
 			# near enough for the blade first: a blow begun too far off holds him where he stands
 			if float(u["cd"]) <= 0.0 and not f.guard and d < NEAR + (1.4 if riding(foe) else 0.0):
 				var nm := "strike"
@@ -1232,6 +1278,7 @@ func _plan(u: Dictionary) -> void:
 	var ours: bool = not rider.is_empty() and rider["team"] == t
 	var theirs: bool = not rider.is_empty() and rider["team"] != t
 	u["road"] = u["road"] if riding(u) else ""
+	moves.plan(u, foes)
 	# a ready circle close by, when the skill is empty
 	if (u["f"] as Fighter3D).energy < 50.0 and (near.is_empty() or flat(near).distance_to(p) > 9.0):
 		for r: Vector2 in TrojanMap.RUNES:
