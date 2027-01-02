@@ -184,7 +184,7 @@ const BUILTIN := {
 			"string": {"a": [0.072, 0.383, 0], "b": [0.072, -0.387, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb"}}},
 		"anims": {"strike": {"hit": 0.58}}},
 	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
-	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb", "builtin": "res://assets/3d/chars/kusunoki.glb",
+	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "arrow_sign": "kiku", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb", "builtin": "res://assets/3d/chars/kusunoki.glb",
 		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
 		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
@@ -204,8 +204,10 @@ const BUILTIN := {
 	"sejong": {"id": "sejong", "name": "Sejong the Great", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/sejong.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
-		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
-			"strike2": {"hit": 0.42}},
+		# Dec 31: real spear moves (text-to-motion clips put on him by tools/b3d_spear.py)
+		"weapon": "spear",
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.51}, "skill1": {"hits": [0.12, 0.37, 0.7], "speed": 1.15},
+			"strike2": {"hit": 0.39}},
 		"swing_more": 0.3, "front_more": 0.1,
 		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
@@ -304,6 +306,11 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.25, 0.85, 0.8], "dark": [0.03, 0.2, 0.22], "third": [1.0, 0.85, 0.45]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/chakram_ring.glb", "raw": true, "size": 0.75, "pos": [0.0584, 0.3033, -0.0485], "rot": [-16.8, -134.5, 21.2]},
 			"shield": {"file": "res://assets/3d/chars/chakram_ring.glb", "bone": "LeftHand", "raw": true, "size": 0.75, "pos": [-0.0223, 0.3191, -0.0002], "rot": [-16.2, 129.1, -8.8]}}},
+	# Jan 2: two Bladecasters are the commanders of Battle Pass season four (same body and blades)
+	"jing_ke": {"id": "jing_ke", "name": "The Envoy of Yan", "kind": "bladecaster", "civ": "china", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_china.glb",
+		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [1, 0.35, 0.25], "dark": [0.28, 0.04, 0.03], "third": [1, 0.8, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/bc_china_blade.glb", "raw": true, "size": 0.78, "pos": [-0.0877, 0.1733, 0.0515], "rot": [17.3, 46.3, 65.5]},
+			"shield": {"file": "res://assets/3d/chars/bc_china_blade.glb", "bone": "LeftHand", "raw": true, "size": 0.78, "pos": [0.0996, 0.1553, 0.0779], "rot": [-15.3, 126.1, 77.2]}}},
 	# Jan 1: a Bladecaster for every civilization (Yahya's pictures, tools/b3d_blade.py for the weapons)
 	"bc_arabia": {"id": "bc_arabia", "name": "Ta'abbata Sharran", "soldier": true, "kind": "bladecaster", "civ": "arabia", "height": 2.2, "style": "bow", "throws": true, "flight": "knife", "builtin": "res://assets/3d/chars/bc_arabia.glb",
 		"map": BC_MAP, "anims": BC_ANIMS, "two_swords": true, "fx_colors": {"main": [0.3, 0.85, 0.45], "dark": [0.04, 0.2, 0.1], "third": [1, 0.85, 0.45]},

@@ -500,9 +500,10 @@ func _secret(s: Dictionary) -> void:
 	if open > 1:
 		_hit(_body, "clue", r)
 	if kind == "map":
-		MapRoll.put(_body, Rect2(880, 510 if known else 528, 430, 92 if known else 122), BattlePass.map_open(String(s["hero"])), known)
+		# over the strip, clear of the two men in the picture
+		MapRoll.put(_body, Rect2(440, 426, 416, 84), BattlePass.map_open(String(s["hero"])), known)
 		if known:
-			_button("reveal", "btn_red.png", "SEE IT OPEN", Rect2(930, 606, 330, 84), CREAM)
+			_button("reveal", "btn_red.png", "SEE IT OPEN", Rect2(600, 614, 252, 64), CREAM)
 	elif known:
 		_button("reveal", "btn_gold.png" if oath else "btn_red.png", "THE CROWNING" if oath else "SEE IT BREAK", Rect2(880, 540, 330, 92), CREAM)
 

@@ -124,6 +124,12 @@ static func days_left() -> int:
 static func weeks_open() -> int:
 	return mini(WEEKS.size(), day() / 7 + 1)
 
+## Season four's two (by 3D id) stay out of sight until it opens: no team battle, no picture to pick.
+const COMING := ["jing_ke", "taabbata"]
+
+static func coming(short: String) -> bool:
+	return COMING.has(short) and _hero_day(_secret(short)) < 0
+
 ## Commanders that only a Battle Pass gives: hidden from the commander choice and from
 ## chest shards until the player owns them.
 static func only(id: String) -> bool:

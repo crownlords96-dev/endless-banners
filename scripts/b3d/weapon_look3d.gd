@@ -42,6 +42,7 @@ const PLACE := {
 	"digenes_sword": {"grip": [0.085, 0.245], "blade": [0.36, 0.9], "medal": 0.287, "r": 0.046},
 	"hwang_jin_blade": {"grip": [0.08, 0.31], "blade": [0.37, 0.92], "medal": 0.338, "r": 0.036},
 	"zir_salim_sword": {"grip": [0.08, 0.265], "blade": [0.37, 0.9], "medal": 0.305, "r": 0.046},
+	"bc_china_blade": {"grip": [0.14, 0.37], "blade": [0.5, 0.9], "medal": 0.435, "r": 0.046},
 	"antarah_bow": {"grip": [0.44, 0.56], "blade": [0.13, 0.25], "blade2": [0.74, 0.87], "medal": 0.5, "r": 0.034, "yellow": 0.5},
 	"cleopatra_bow": {"grip": [0.44, 0.56], "blade": [0.13, 0.25], "blade2": [0.74, 0.87], "medal": 0.5, "r": 0.034, "yellow": 0.5},
 	"kusunoki_bow": {"grip": [0.44, 0.56], "blade": [0.13, 0.25], "blade2": [0.74, 0.87], "medal": 0.5, "r": 0.034, "yellow": 0.5},

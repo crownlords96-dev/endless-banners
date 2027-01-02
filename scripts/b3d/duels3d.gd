@@ -211,7 +211,7 @@ func _ink(n: Node3D) -> Array:
 func _place(s: Dictionary, k: float) -> void:
 	var d: Vector3 = s["dir"]
 	var p := pt - d * FAR * k
-	var flat := Vector2(p.x, p.z).limit_length(13.2)
+	var flat := Vector2(p.x, p.z).limit_length(13.2 if war.ARENA_R < 100.0 else 9999.0)
 	(s["n"] as Node3D).global_position = Vector3(flat.x, 0, flat.y)
 	(s["n"] as Node3D).rotation.y = atan2(-d.x, -d.z)
 
