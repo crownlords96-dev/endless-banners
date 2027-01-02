@@ -266,7 +266,7 @@ func _tags() -> void:
 		# an enemy's bar opens only when the hero comes near him (Yahya, Jan 2 2027)
 		var near := host.flat(u).distance_to(host.flat(host.me))
 		var seen := smoothstep(TAG_FOE + 1.5, TAG_FOE - 1.0, near) if not us else smoothstep(TAG_MATE + 3.0, TAG_MATE, near)
-		if seen <= 0.01:
+		if seen <= 0.01 or not host.cover.sees(host.me, u):
 			continue
 		var z := clampf(14.0 / d, 0.45, 1.0)
 		var w := 62 * k * z
@@ -416,6 +416,9 @@ func _draw_map(r: Rect2, k: float) -> void:
 	for i in TrojanMap.TOWERS.size():
 		var c: Vector2 = at.call(TrojanMap.TOWERS[i])
 		draw_rect(Rect2(c - Vector2(3, 3) * k, Vector2(6, 6) * k), Color("#6e4528"))
+	for p: Vector2 in TrojanLayout.BUSHES:
+		draw_circle(at.call(p), 2.6 * k, Color("#2f4a1e"))
+		draw_circle(at.call(p), 1.9 * k, Color("#7fae48"))
 	for p: Vector2 in TrojanMap.RUNES:
 		var on := host.rune_ready(p)
 		if on or host.rune_next < Trojan3D.RUNE_WARN:
@@ -470,6 +473,8 @@ func _mine() -> void:
 	words("%s  %s" % [String(host.me["rank"]).to_upper(), Trojan3D.RANK_SAYS[host.me["rank"]]], Vector2(size.x * 0.5, y - 8 * k), 13, C_ME)
 	if float(host.me["dead_t"]) > 0.0 and host.over == "":
 		words("YOU RETURN INSIDE YOUR CASTLE IN %d" % ceili(host.me["dead_t"]) if (host.me["by_aid"] as Dictionary).is_empty() else "%s IS SAVING YOU" % String(host.me["by_aid"]["name"]).to_upper(), Vector2(size.x * 0.5, size.y * 0.5), 24, Color("#ffe9c8"), true, 8)
+	if host.cover.inside(host.me) >= 0 and host.alive(host.me) and not host.riding(host.me):
+		_hiding(Vector2(size.x * 0.5, y - 40 * k), k)
 	for b in [[host.me["mount"], Trojan3D.MOUNT, "MOUNTING"], [host.me["rune"], Trojan3D.RUNE_HOLD, "SKILL RETURNS"], [host.me["aid_t"], TrojanMoves.SAVE_T, "HE DRINKS" if float(host.me["aid_t"]) < TrojanMoves.DRINK_T else "YOU PRESS HIS CHEST"]]:
 		if float(b[0]) > 0.0:
 			var r := Rect2(size.x * 0.5 - 80 * k, size.y * 0.63, 160 * k, 12 * k)
@@ -484,6 +489,19 @@ func _mine() -> void:
 			draw_arc(c, 9 * k, 0, TAU, 24, Color.WHITE, 2 * k)
 	if host.riding(host.me):
 		_forks()
+
+## In the leaves: does the enemy see him or not?
+func _hiding(c: Vector2, k: float) -> void:
+	var on := host.cover.hidden(host.me)
+	var t := "HIDDEN" if on else "SEEN"
+	var col := Color("#bfe58a") if on else Color("#ff8a5c")
+	plate(Rect2(c - Vector2(52, 15) * k, Vector2(104, 22) * k))
+	for a in [-0.5, 0.35]:       # two leaves on a stalk
+		var d := Vector2.from_angle(a - PI * 0.5) * 12 * k
+		var o := c + Vector2(-36, 3) * k
+		var w := d.orthogonal() * 0.36
+		draw_colored_polygon(PackedVector2Array([o, o + d * 0.5 + w, o + d, o + d * 0.5 - w]), col)
+	words(t, c + Vector2(9, 2) * k, 13, col)
 
 ## A bar that feels the blow: it jolts, what was just lost stays white and then drains away, chips of it break
 ## off at the end of what is left, and close to death it beats with his heart. A gain runs over it in light.

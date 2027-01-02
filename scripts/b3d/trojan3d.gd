@@ -88,6 +88,7 @@ var bump: TrojanBump         # bodies that run into each other
 var voice: TrojanVoice       # the team's microphone
 var kinds: TrojanKinds       # several kinds of every movement
 var moves: TrojanMoves       # saving a fallen mate, the dodge, hands on the cart, a shield that breaks
+var cover: TrojanCover       # the big bushes: who stands in one is not seen
 var hurt: TrojanHurt         # wounds, bloodied blades, cracked shields, bars that feel a blow
 var props: TrojanProps       # barrels, crates and jars
 var ult: TrojanUlt           # the commanders' ultimates
@@ -155,6 +156,8 @@ func _ready() -> void:
 	hurt = TrojanHurt.new(self)
 	moves = TrojanMoves.new(self)
 	kinds = TrojanKinds.new(self)
+	cover = TrojanCover.new()
+	cover.setup(self)
 	start()
 
 func _muster() -> void:
@@ -309,6 +312,7 @@ func _process(dt: float) -> void:
 	_gates(dt)
 	_shades(dt)
 	_camera(dt)
+	cover.tick(dt)
 	hurt.tick(dt)
 	for l in feed:
 		l[2] -= dt
@@ -509,7 +513,7 @@ func _mark(u: Dictionary, reach: float) -> Dictionary:
 	var bd := reach
 	var f: Fighter3D = u["f"]
 	for o in units:
-		if o["team"] == u["team"] or not alive(o) or safe(o):
+		if o["team"] == u["team"] or not alive(o) or safe(o) or not cover.sees(u, o):
 			continue
 		if riding(o):
 			if not u["spearman"]:
@@ -546,6 +550,7 @@ func _strike(u: Dictionary, nm: String) -> bool:
 	return f.attack(nm)
 
 func _swing(_f: Fighter3D, _mv: String, u: Dictionary) -> void:
+	cover.reveal(u)
 	if u["throwing"]:
 		_throw_spear(u)
 		return
@@ -570,6 +575,7 @@ func _blow(attacker: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zo
 	if v.is_empty():
 		return
 	v["hit_t"] = 0.0
+	cover.reveal(v)
 	v["flash"] = 0.15
 	v["mount"] = 0.0
 	v["rune"] = 0.0
@@ -597,7 +603,7 @@ func aim_point() -> Vector3:
 	var best := o + d * 50.0
 	var bd := 60.0
 	for u in units:
-		if u["team"] == me["team"] or not alive(u):
+		if u["team"] == me["team"] or not alive(u) or not cover.sees(me, u):
 			continue
 		for z in Char3D.zones((u["f"] as Fighter3D).holder):
 			var h := Geometry3D.segment_intersects_sphere(o, o + d * 60.0, z["pos"], float(z["r"]) * 1.25)
@@ -654,6 +660,7 @@ func _throw_spear(u: Dictionary) -> void:
 	Sfx.at((u["f"] as Fighter3D).holder.global_position, "whirl_spear")
 
 func _loose(u: Dictionary, node: Node3D, to: Vector3, k: float, heavy: bool, dmg: float, far: float) -> void:
+	cover.reveal(u)
 	var f: Fighter3D = u["f"]
 	var from := f.muzzle()
 	world.add_child(node)
@@ -1207,7 +1214,7 @@ var film: Array = []         # dev: [eye, look at]
 # ---------------------------------------------------------------- the computer
 
 func _foes(u: Dictionary) -> Array:
-	return units.filter(func(o): return o["team"] != u["team"] and alive(o) and not safe(o))
+	return units.filter(func(o): return o["team"] != u["team"] and alive(o) and not safe(o) and cover.sees(u, o))
 
 func _nearest(list: Array, p: Vector2) -> Dictionary:
 	var best := {}
@@ -1234,7 +1241,7 @@ func _bot(u: Dictionary, dt: float) -> void:
 		return
 	u["mount"] = 0.0
 	var foe: Dictionary = u["foe"]
-	if not foe.is_empty() and (not alive(foe) or safe(foe)):
+	if not foe.is_empty() and (not alive(foe) or safe(foe) or not cover.sees(u, foe)):
 		u["foe"] = {}
 		foe = {}
 	f.guard = false

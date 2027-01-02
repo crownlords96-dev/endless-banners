@@ -267,6 +267,9 @@ const BRIDGE := Vector2(30.60, 31.80)
 const RUNES := [Vector2(-19.00, -21.00), Vector2(19.00, -21.00), Vector2(-13.00, 26.00), Vector2(13.00, 26.00), Vector2(-50.00, -39.00), Vector2(50.00, -39.00), Vector2(-49.40, 39.14), Vector2(49.40, 39.14)]
 const RACKS := [Vector2(-82.00, -11.00), Vector2(82.00, -11.00), Vector2(-82.00, 11.00), Vector2(82.00, 11.00), Vector2(9.5, 17.5), Vector2(-9.5, -17.5), Vector2(-41.00, -34.00), Vector2(41.00, -34.00), Vector2(-44.64, 32.94), Vector2(44.64, 32.94)]
 
+## The middles of the bushes men hide in, 1.9 m round.
+const BUSHES := [Vector2(-13.00, -8.00), Vector2(13.00, -8.00), Vector2(-17.23, 10.72), Vector2(17.23, 10.72), Vector2(-29.94, -10.69), Vector2(29.94, -10.69), Vector2(-34.93, 10.65), Vector2(34.93, 10.65), Vector2(-49.32, -11.27), Vector2(49.32, -11.27), Vector2(-58.41, 5.90), Vector2(58.41, 5.90), Vector2(-64.13, -17.67), Vector2(64.13, -17.67), Vector2(-63.59, 16.45), Vector2(63.59, 16.45), Vector2(-25.00, -31.00), Vector2(25.00, -31.00), Vector2(-63.41, -34.64), Vector2(63.41, -34.64), Vector2(-28.00, 44.00), Vector2(28.00, 44.00), Vector2(-64.92, 34.77), Vector2(64.92, 34.77), Vector2(-76.00, -14.00), Vector2(76.00, -14.00)]
+
 ## Tops of the flag poles: x, y, z, team.
 const FLAGS := [
 	Vector4(-87.10, 13.88, 6.60, 0),

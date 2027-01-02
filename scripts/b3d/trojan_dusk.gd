@@ -129,6 +129,8 @@ func _place() -> void:
 	TrojanMap.crowd_of("brazier", at, self)
 
 func _free(p: Vector2) -> bool:
+	if TrojanLayout.BUSHES.any(func(b): return p.distance_to(b) < 3.4):      # no fire in the leaves
+		return false
 	if absf(p.x) > 78.0 or absf(p.x) < 4.0 or absf(p.y) > 50.0 or TrojanMap.near_road(p) < 4.4 or TrojanMap.height(p) > 0.05:
 		return false
 	for e in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:

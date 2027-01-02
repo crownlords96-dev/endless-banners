@@ -28,6 +28,8 @@ func _ready() -> void:
 		_kinds.call_deferred()
 	elif opt.has("edges"):
 		_edges.call_deferred()
+	elif opt.has("bushes"):
+		_bushes.call_deferred()
 	elif opt.has("moves"):
 		_moves.call_deferred()
 	elif opt.has("bumps"):
@@ -1918,6 +1920,54 @@ func _demo_kinds() -> void:
 			f.energy = Fighter3D.MAX_ENERGY
 			t.hud.stick = Vector2(0.3, -0.6)
 			await wait(2.0)
+		"wide":       # the field as it looks now, for the art's sake
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(0.6)
+		"bush":       # he runs into a bush, the foe loses him, he comes out with a blow
+			me["bot"] = false
+			t.auto = false
+			t.hud.visible = true
+			t.hud.stick = Vector2.ZERO
+			var b: Vector2 = TrojanLayout.BUSHES[1]
+			put(me, b + Vector2(-7.0, 0.6))
+			put(foe, b + Vector2(5.4, 0.5))
+			var mate: Dictionary = men.filter(func(u): return u["f"] != f)[0]
+			put(mate, b + Vector2(-6.0, 3.0))
+			f.holder.rotation.y = PI * 0.5
+			g.holder.rotation.y = -PI * 0.5
+			t.cam_to = f.holder.position
+			t.pitch = -0.16
+			await wait(0.5)
+			t.hud.stick = Vector2(0, -1)
+			while f.holder.position.x < b.x - 0.4:
+				await get_tree().process_frame
+			t.hud.stick = Vector2.ZERO
+			await wait(1.6)
+			t.film = [Vector3(b.x + 7.5, 2.6, b.y + 4.5), Vector3(b.x, 1.2, b.y)]      # as the other side sees it
+			t.me = foe
+			await wait(1.6)
+			t.me = me
+			t.film = []
+			t.yaw = PI * 0.5
+			await wait(0.5)
+			t.hud.stick = Vector2(0, -1)
+			while f.holder.position.x < g.holder.position.x - 2.0:
+				await get_tree().process_frame
+			t.hud.stick = Vector2.ZERO
+			t._press("strike")
+			await wait(1.6)
+		"bushes":     # the same field with them, and one from near
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(0.6)
+			var c: Vector2 = TrojanLayout.BUSHES[3]
+			put(men[0], c + Vector2(-3.0, -1.2))
+			men[0]["f"].holder.rotation.y = -PI * 0.5
+			t.film = [Vector3(c.x - 8.5, 2.4, c.y - 4.0), Vector3(c.x, 1.3, c.y)]
+			await wait(0.6)
 		"edge":       # up to the enemy's wall: the dodge button goes out, and comes back when he turns
 			t.hud.visible = true
 			t.film = []
@@ -1958,6 +2008,95 @@ func _demo_kinds() -> void:
 
 ## Nobody rolls or flips into a wall, an enemy castle or off the field (Yahya, Jan 2 2027): hundreds of dodges by
 ## walls, gates, corners, towers and the field's edge, both teams; where there is no room the button is out.
+## The big bushes: who stands in one is not seen, and when he is.
+func _bushes() -> void:
+	t.live = true
+	quiet()
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var foe := find(1, func(u): return not t.shooter(u))
+	var bow := find(1, func(u): return t.shooter(u))
+	var mate := find(0, func(u): return u["f"] != f)
+	var c := t.cover
+	var all: Array = TrojanLayout.BUSHES
+	var far := Vector2(0, 50)
+	for u in t.units:
+		put(u, far + Vector2(float(u["i"]) * 2.0, 3.0 if u["team"] == 0 else -3.0))
+	check("as many bushes on both sides, each the mirror of another", all.size() >= 20 and all.all(func(p): return all.any(func(q): return q.distance_to(Vector2(-p.x, p.y)) < 0.02)))
+	check("no bush on a road, in the river, in a castle or round a stone", all.all(func(p): return TrojanMap.in_castle(p) < 0 and not TrojanMap.in_river(p) \
+		and not TrojanMap.blocks.any(func(b): return p.distance_to(Vector2(b[0].x, b[0].y)) < float(b[1]) + 1.6)))
+	for p: Vector2 in all:
+		for q: Array in TrojanMap.blocks:
+			if p.distance_to(q[0]) < float(q[1]) + 1.6:
+				print("      bush ", p, " stands in ", q)
+	check("one can walk to the middle of every bush", all.all(func(p): return TrojanMap.step(p + Vector2(0, 0.2), p, 0.0, 0).distance_to(p) < 0.05))
+	check("each is taller than a man and wider than he", c.bushes.all(func(b):
+		var box := (b["parts"][0] as MeshInstance3D).mesh.get_aabb().size
+		return box.y > 2.4 and box.x > 3.2))
+	var b: Vector2 = all[5]
+	put(me, b)
+	put(mate, b + Vector2(5, 0))
+	put(foe, b + Vector2(9, 0))
+	put(bow, b + Vector2(0, 14))
+	await wait(0.15)
+	check("the leaves need a blink to close", not c.hidden(me))
+	await wait(0.4)
+	check("then he is hidden", c.hidden(me) and c.inside(me) == 5)
+	check("the other side does not see him, his own does", not c.sees(foe, me) and not c.sees(bow, me) and c.sees(mate, me))
+	check("he himself and his mates stay drawn", f.holder.visible and (mate["f"] as Fighter3D).holder.visible)
+	check("the bush thins before his eyes, the others do not", float(c.bushes[5]["thin"]) < 0.9 and float(c.bushes[1]["thin"]) == 1.0)
+	for u: Dictionary in [foe, bow]:
+		u["foe"] = me
+		u["bot"] = true
+		t._foes(u)
+	check("he is no foe to the computer's men", not t._foes(foe).any(func(o): return o["f"] == f) and not t._foes(bow).any(func(o): return o["f"] == f))
+	t._bot(foe, 0.01)
+	t._bot(bow, 0.01)
+	check("who was after him loses him", (foe["foe"] as Dictionary).get("f") != f and (bow["foe"] as Dictionary).get("f") != f)
+	quiet()
+	put(foe, b + Vector2(3.6, 0))
+	check("no blade finds him from outside", t._mark(foe, 4.2).get("f") != f)
+	check("nor an ultimate", t.ult.target(foe).get("f") != f)
+	put(foe, b + Vector2(2.2, 0))
+	check("who comes right up to him finds him", c.sees(foe, me) and t._mark(foe, 4.2).get("f") == f)
+	put(foe, b + Vector2(9, 0))
+	f.hp = f.max_hp
+	f.take(5.0, foe["f"])
+	await wait(0.1)
+	check("a blow he takes shows him", not c.hidden(me) and c.sees(foe, me))
+	await wait(TrojanCover.SEEN_FOR + 0.2)
+	check("and he is gone again", c.hidden(me))
+	while not f.can_act():
+		await wait(0.1)
+	t._strike(me, "strike")
+	await wait(0.7)
+	check("a blow he gives shows him too", not c.hidden(me))
+	# the other way round: what the hero sees
+	put(me, b + Vector2(7, 0))
+	put(foe, b)
+	await wait(0.6)
+	check("an enemy in a bush is not drawn", c.hidden(foe) and not (foe["f"] as Fighter3D).holder.visible)
+	t.cam.look_at((foe["f"] as Fighter3D).chest())
+	check("the sight does not catch on him", t.aim_point().distance_to((foe["f"] as Fighter3D).chest()) > 1.0)
+	put(me, b + Vector2(1.0, 0))
+	await wait(0.1)
+	check("two in one bush see each other", c.sees(me, foe) and (foe["f"] as Fighter3D).holder.visible)
+	put(me, b + Vector2(7, 0))
+	await wait(0.5)
+	(foe["f"] as Fighter3D).take(999.0, f)
+	await wait(0.2)
+	check("a fallen man is always seen", (foe["f"] as Fighter3D).holder.visible)
+	await wait(0.5)
+	c.heard.clear()
+	put(mate, b + Vector2(-2.4, 0))
+	await wait(0.1)
+	for i in 30:
+		(mate["f"] as Fighter3D).holder.position.x += 0.16
+		await get_tree().process_frame
+	check("leaves rustle as one goes in, moves and comes out", int(c.heard.get("tbush", 0)) == 2 and int(c.heard.get("tleaves", 0)) >= 2)
+	print("BUSHES %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
 func _edges() -> void:
 	t.live = true
 	quiet()

@@ -257,13 +257,39 @@ def cypress(s, x, z, h=8.5, seed=0):
             i2 = (i + 1) % n; q = [j * n + i, (j + 1) * n + i, (j + 1) * n + i2, j * n + i2]
             t = j / m; s.face([i0 + k for k in q], np.clip(mixc(mixc(dark, mid, t), lite, .28 if (i + j) % 2 else 0) * g.uniform(.94, 1.06), 0, 1), "leaf", True)
 
-def bush(s, x, z, r, seed):
-    g = np.random.default_rng(seed)
+def thicket(s, seed, bloom=False):
+    """A bush a man can vanish in (Yahya, Jan 2 2027): some 3.8 m wide and 2.7 m high, dark inside, a coat of leaves over it."""
+    g = np.random.default_rng(seed); dark, mid, lite = rgb("56753a"), rgb("86aa4c"), rgb("cfd978")
+    if bloom: dark, mid, lite = rgb("4b7040"), rgb("74a255"), rgb("b9d184")
+    tone = lambda y: mixc(mixc(dark, mid, min(1, smooth(.0, 1.7, y))), lite, smooth(1.3, 2.9, y) * .85)
+    for i in range(7):          # stems that show low down
+        a = TAU * i / 7 + g.uniform(-.3, .3); s.tube([[(math.cos(a) * .25, -.1, math.sin(a) * .25), .07, .07], [(math.cos(a) * .9, .9, math.sin(a) * .9), .05, .05], [(math.cos(a) * 1.15, 1.7, math.sin(a) * 1.15), .03, .03]], 5, rgb("6d4f35"))
+    balls = [(np.array([0, 1.55, 0]), 1.12)]
+    for i in range(6):
+        a = TAU * (i + g.uniform(-.2, .2)) / 6; balls.append((np.array([math.cos(a) * 1.05, g.uniform(.72, .95), math.sin(a) * 1.05]), g.uniform(.78, .9)))
     for i in range(3):
-        v, f = ICO[1]; c = np.array([x + g.uniform(-.6, .6) * r, r * .35, z + g.uniform(-.6, .6) * r]); q = r * g.uniform(.6, .9)
-        p = v * (1 + .3 * (noise3(v * 2.5 + seed + i) - .5))[:, None] * q * (1, .8, 1) + c; i0 = s.pts(p)
-        for a in f:
-            s.face([i0 + k for k in a], np.array([mixc(rgb("557034"), rgb("a9ba62"), smooth(0, r, p[k][1])) for k in a]), "leaf", True)
+        a = TAU * (i + g.uniform(-.2, .2)) / 3 + .5; balls.append((np.array([math.cos(a) * .62, g.uniform(1.75, 2.05), math.sin(a) * .62]), g.uniform(.62, .74)))
+    v, f = ICO[1]
+    for bi, (c, r) in enumerate(balls):
+        p = v * (1 + .34 * (noise3(v * 2.4 + bi * 5.3 + seed) - .5))[:, None] * r * .93 + c; i0 = s.pts(p)
+        for a in f: s.face([i0 + k for k in a], np.array([tone(p[k][1]) * (.7 + .2 * (p[k][1] > c[1])) for k in a]), "leaf", True, [(2, 0)] * 3)
+    def leaf(o, d, L, col):
+        """One folded leaf: two halves about its rib. Its u is its lot: the game takes leaves away by it (trojan_cover.gd)."""
+        lot = [(g.random(), 0)] * 3
+        d = d / np.linalg.norm(d); w = np.cross(d, g.normal(size=3)); w /= np.linalg.norm(w); up = np.cross(w, d); W = L * .3
+        i1 = s.pts([o, o + d * L * .5 + w * W + up * W * .35, o + d * L, o + d * L * .5 - w * W + up * W * .35])
+        s.face([i1, i1 + 1, i1 + 2], np.array([col * .8, col, col * 1.1]).clip(0, 1), "leaf", True, lot); s.face([i1, i1 + 2, i1 + 3], np.array([col * .8, col * 1.1, col * .94]).clip(0, 1), "leaf", True, lot)
+    for c, r in balls:
+        for _ in range(int(62 * r)):
+            d = g.normal(size=3); d[1] = d[1] * .9 + .12; d /= np.linalg.norm(d); o = c + d * r * .9
+            if o[1] < .05 or any(np.linalg.norm(o - c2) < r2 * .84 for c2, r2 in balls): continue
+            if bloom and g.random() < .11 and o[1] > .8:       # five white petals
+                e = np.cross(d, g.normal(size=3)); e /= np.linalg.norm(e); q = np.cross(d, e); o = o + d * .1
+                for k in range(5):
+                    a = TAU * k / 5; t = e * math.cos(a) + q * math.sin(a); n = e * -math.sin(a) + q * math.cos(a); i1 = s.pts([o, o + t * .1 + n * .05 + d * .03, o + t * .16 + d * .05, o + t * .1 - n * .05 + d * .03])
+                    s.face([i1, i1 + 1, i1 + 2, i1 + 3], np.array([rgb("f0c95a")] + [rgb("fff6ea")] * 3), "leaf", True, [(a % 1, 0)] * 4)
+                continue
+            for _ in range(3): leaf(o, d + g.normal(size=3) * .62 + (0, .18, 0), g.uniform(.3, .5), tone(o[1]) * g.uniform(.86, 1.16))
 
 # ------------------------------------------------------------------ ruins
 def column(s, x, z, h, whole=False):
@@ -585,11 +611,12 @@ def headlands(s):
 
 # ------------------------------------------------------------------ the whole field
 BLOCKS = []
-def free(x, z, r, room=3.0):
+def free(x, z, r, room=3.0, dry=False):
     """The nearest place to (x, z) where a thing of radius r leaves the roads, the towers and their
     stairs, the circles, the racks, the bridge and the earlier things alone (eastern half)."""
     def bad(a, b):
         q = np.array([a, b], float)
+        if dry and near(R1, q) < r + 2.6: return True
         if min(near(L, q) for L in ROADS) < r + room or math.hypot(a - BRIDGE[0], b - BRIDGE[1]) < r + 5.8: return True
         for c, d in ((19, -21), (13, 26)):
             if math.hypot(a - c, b - d) < r + 4: return True
@@ -631,12 +658,16 @@ def places():
     # the long roads pay for their length: a rack and a circle beside each of them
     for x, z in ((41, -34), (46, 34)): a, b = free(x, z, 1.4); EXTRA["rack"].append((a, b)); BLOCKS.append((a, b, 1.4))
     for x, z in ((50, -39), (49, 40)): a, b = free(x, z, 3.0, 2.4); EXTRA["rune"].append((a, b)); BLOCKS.append((a, b, 3.0))
+    # the bushes men hide in: beside the roads, the circles and the towers, and nothing else in their leaves
+    for x, z in THICKETS: a, b = free(x, z, 1.9, 2.2, True); BUSHES.append((a, b)); BLOCKS.append((a, b, 1.9))
     return P
 
 EXTRA = {"rack": [], "rune": []}
+THICKETS = ((13, -8), (15, 14), (30, -12), (35, 14), (48, -7), (59, 6), (61, -18), (60, 18), (25, -31), (62, -33), (28, 44), (64, 34), (76, -14))
+BUSHES = []
 
 def field(s):
-    P = places(); del BLOCKS[-4:]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
+    P = places(); del BLOCKS[-4 - len(BUSHES):]; BLOCKS.extend((-x, z, r) for x, z, r in list(BLOCKS)); k = 0
     for m in (-1, 1):
         castle(s, m)
         for z in (-15, 15): tower(s, m * 43, z, -m)
@@ -659,11 +690,10 @@ def field(s):
         for x, z, yaw in P["gateway"]: gateway(s, m * x, z, m * yaw)
         for x, z, h in P["column"]: column(s, m * x, z, h)
         for x, z, q in P["rock"]: rock(s, m * x, z, q, rng.uniform(.75, 1.0))
-        for _ in range(26):       # stones and bushes anywhere quiet
+        for _ in range(26):       # stones anywhere quiet
             x, z = m * rng.uniform(9, 84), rng.uniform(-52, 54); d = min(near(L, np.array([x, z])) for L in ROADS)
-            if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
-            if rng.random() < .55: rock(s, x, z, rng.uniform(.18, .45), .6, MARBLE2, cuts=5)
-            else: bush(s, x, z, rng.uniform(.5, .85), k); k += 1
+            if d < 5.6 or bed(np.array([x]), np.array([z]))[0] < 3.4 or any(math.hypot(x - b[0], z - b[1]) < b[2] + 1.6 for b in BLOCKS) or any(math.hypot(abs(x) - a, z - b) < 4 for q in EXTRA.values() for a, b in q) or any(math.hypot(abs(x) - a, z - b) < 2.6 for a, b in BUSHES) or math.hypot(abs(x) - 43, abs(z) - 15) < 7 or abs(abs(z) - 15) < 2.5 and 30 < abs(x) < 44: continue
+            rock(s, x, z, rng.uniform(.18, .45), .6, MARBLE2, cuts=5)
         L = R1 * (m, 1)         # pebbles and stones in the water
         for i in range(2, len(L) - 16, 2):
             if math.hypot(L[i][0] - m * BRIDGE[0], L[i][1] - BRIDGE[1]) < 5: continue
@@ -839,8 +869,8 @@ def save(name, obs):
 
 if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for n, fn in (("horse", horse), ("cart", cart), ("wheel", wheel), ("spear", spear), ("sheep", sheep), ("sheep_head", sheep_head), ("brazier", brazier), ("bollard", bollard), ("ship", lambda s: ship(s, 0, 0, 0)), ("door_blue", lambda s: door(s, -1)), ("door_red", lambda s: door(s, 1))):
-        s = Shape(); fn(s); shade(s, floor=False, reach=1.6 if n != "horse" else 2.2, skin=0, deep=.5 if n in ("wheel", "cart") else .7); save(n, [to_object(s, n)])
+    for n, fn in (("horse", horse), ("cart", cart), ("wheel", wheel), ("spear", spear), ("sheep", sheep), ("sheep_head", sheep_head), ("brazier", brazier), ("bollard", bollard), ("ship", lambda s: ship(s, 0, 0, 0)), ("thicket_0", lambda s: thicket(s, 5)), ("thicket_1", lambda s: thicket(s, 9, True)), ("door_blue", lambda s: door(s, -1)), ("door_red", lambda s: door(s, 1))):
+        s = Shape(); fn(s); shade(s, floor=False, reach=1.6 if n != "horse" else 2.2, skin=0, deep=.5 if n in ("wheel", "cart") else .32 if "thicket" in n else .7); save(n, [to_object(s, n)])
     if "props" in sys.argv: sys.exit()
     s = Shape(); field(s); tree = shade(s)
     # the sky each spot of the ground sees: soft shade under trees, towers and walls
@@ -875,4 +905,5 @@ if __name__ == "__main__":
         both = lambda l: ", ".join("Vector2(%.2f, %.2f)" % (m * x, z) for x, z in l for m in (-1, 1))
         f.write("\n## The circles and the spear racks; the last four of each stand on the long roads.\nconst RUNES := [%s]\n" % both([(19, -21), (13, 26)] + EXTRA["rune"]))
         f.write("const RACKS := [%s, %s]\n" % (both([(82, -11), (82, 11)]), "Vector2(9.5, 17.5), Vector2(-9.5, -17.5), " + both(EXTRA["rack"])))
+        f.write("\n## The middles of the bushes men hide in, 1.9 m round.\nconst BUSHES := [%s]\n" % both(BUSHES))
         f.write("\n## Tops of the flag poles: x, y, z, team.\nconst FLAGS := [\n"); [f.write("\tVector4(%.2f, %.2f, %.2f, %d),\n" % q) for q in FLAGS]; f.write("]\n")
