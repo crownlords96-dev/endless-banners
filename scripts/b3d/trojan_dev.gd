@@ -24,6 +24,8 @@ func _ready() -> void:
 		_demo.call_deferred()
 	elif opt.has("hurt"):
 		_hurt.call_deferred()
+	elif opt.has("moves"):
+		_moves.call_deferred()
 	elif opt.has("bumps"):
 		_bumps.call_deferred()
 	elif opt.has("rules3"):
@@ -421,6 +423,10 @@ func _shots() -> void:
 	await wait(0.3)
 	var only: String = opt.get("only", "")
 	var h := t.horse
+	if only == "moves":
+		await _shots_moves()
+		get_tree().quit()
+		return
 	if only == "hurt":
 		await _shots_hurt()
 		return
@@ -1119,6 +1125,9 @@ func _shots_weight() -> void:
 ## A short played piece for a film with sound (--write-movie): bodies, loose things, a fight, the end page.
 func _demo() -> void:
 	quiet()
+	if opt["demo"] == "moves":
+		await _demo_moves()
+		return
 	if opt["demo"] == "hurt":
 		await _demo_hurt()
 		return
@@ -1323,4 +1332,300 @@ func _demo_hurt() -> void:
 	await wait(1.6)
 	t.me["dead_t"] = 0.05
 	await wait(2.4)
+	get_tree().quit()
+
+# ---------------------------------------------------------------- saving, rolling, pushing, the broken shield
+
+## A blue man flat on his back beside the hero, and the red one who felled him far away.
+func _felled(y := -22.0) -> Dictionary:
+	var o := find(0, func(u): return u["f"] != t.me["f"] and not t.shooter(u))
+	put(t.me, Vector2(-12, y))
+	put(o, Vector2(-10.6, y))
+	(o["f"] as Fighter3D).holder.rotation.y = 0.0
+	(o["f"] as Fighter3D).take(9999.0, find(1, func(_u): return true)["f"])
+	return o
+
+func _moves() -> void:
+	t.live = true
+	quiet()
+	t.auto = false
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var foe := find(1, func(u): return not t.shooter(u))
+	var g: Fighter3D = foe["f"]
+	# --- saved
+	var o := _felled()
+	var of: Fighter3D = o["f"]
+	await wait(1.3)
+	var p: TrojanPose = o["pose"]
+	check("the fallen man lies flat on his back", p.mode == "down" and absf(p.spots["head"].y - p.spots["chest"].y) < 0.35 and p.spots["chest"].y < 0.6)
+	check("the RESCUE button is there", t.hud.buttons().has("rescue"))
+	var left: float = o["dead_t"]
+	t._press("rescue")
+	check("he kneels to save him", not me["aid"].is_empty() and o["by_aid"]["f"] == f)
+	await wait(2.3)
+	check("his return waits meanwhile", absf(float(o["dead_t"]) - left) < 0.1)
+	check("he drinks lying: the flask is at his mouth", me["flask"].visible and me["flask"].global_position.distance_to(p.spots["mouth"]) < 0.3 * p.tall / 0.95)
+	print("      flask to mouth %.2f, hands short by %.2f %.2f" % [me["flask"].global_position.distance_to(p.spots["mouth"]), me["pose"].short("al"), me["pose"].short("ar")])
+	check("his sword is out of his hand", not f.holder.get_meta("attach_weapon").visible)
+	await wait(1.8)
+	print("      presses: hands short by %.2f %.2f" % [me["pose"].short("al"), me["pose"].short("ar")])
+	check("both hands are on his chest", me["pose"].hands.size() == 2 and me["pose"].short("al") < 0.12 and me["pose"].short("ar") < 0.12)
+	await wait(2.2)
+	check("he is up where he fell with half his health", t.alive(o) and absf(of.hp / of.max_hp - TrojanMoves.SAVED) < 0.02 and t.flat(o).distance_to(Vector2(-10.6, -22)) < 1.0)
+	await wait(1.6)
+	check("he can fight again, and the other too", of.can_act() and f.can_act() and f.holder.get_meta("attach_weapon").visible and of.holder.get_meta("attach_weapon").visible)
+	check("the ground is clear of their things", me["kit"].is_empty() and o["kit"].is_empty())
+	# --- a blow stops it
+	of.take(9999.0, g)
+	await wait(1.2)
+	put(me, t.flat(o) + Vector2(1.2, 0))
+	t._press("rescue")
+	await wait(1.5)
+	check("he works on him again", not me["aid"].is_empty())
+	f.take(5.0, g)
+	await wait(0.2)
+	check("a blow stops him, and the other still lies there", me["aid"].is_empty() and not t.alive(o) and o["by_aid"].is_empty())
+	await wait(1.0)
+	t._press("rescue")
+	await wait(0.8)
+	t.hud.stick = Vector2(0, -1)
+	await wait(0.4)
+	t.hud.stick = Vector2.ZERO
+	check("the stick takes him away from it", me["aid"].is_empty())
+	check("nobody saves an enemy", not t.moves.can_save(foe, o))
+	o["dead_t"] = 0.05
+	await wait(0.3)
+	check("not saved: he returns in his castle, on his feet", t.alive(o) and t.safe(o) and o["pose"].mode == "")
+	# --- the roll
+	f.hp = f.max_hp
+	put(me, Vector2(-12, -22))
+	put(foe, Vector2(-10.4, -22))
+	t.hud.stick = Vector2(0, -1)
+	var from := t.flat(me)
+	t._press("roll")
+	t.hud.stick = Vector2.ZERO
+	await wait(0.2)
+	f.take(50.0, g)
+	check("nothing finds him while he rolls", f.hp == f.max_hp and float(me["roll_t"]) >= 0.0)
+	await wait(0.8)
+	var went := t.flat(me).distance_to(from)
+	check("he rolled about %.1f m (%.1f) and stands" % [TrojanMoves.ROLL_FAR, went], went > 3.0 and went < 5.5 and f.can_act())
+	t._press("roll")
+	check("not again at once", float(me["roll_t"]) < 0.0)
+	f.take(10.0, g)
+	check("and then blows find him again", f.hp < f.max_hp)
+	# --- the shield
+	f.hp = f.max_hp
+	put(me, Vector2(-12, -22))
+	put(foe, Vector2(-10.4, -22))
+	f.face_to(g.holder.position, 1.0, 99.0)
+	await wait(1.0)
+	var n := 0
+	while not me["bare"] and n < 20:
+		f.state = "free"
+		f.busy = 0.0
+		f.guard = true
+		f.face_to(g.holder.position, 1.0, 99.0)
+		f.take(8.0, g)
+		n += 1
+	check("his shield breaks after many blows (%d)" % n, me["bare"] and n >= 5 and n <= 10 and not f.holder.get_meta("attach_shield").visible)
+	t.held["guard"] = true
+	await wait(0.8)
+	check("without it he cannot guard", not f.guard)
+	t.held.erase("guard")
+	put(me, t._bay(0, 0))
+	await wait(0.3)
+	check("a new one waits at home", not me["bare"] and f.holder.get_meta("attach_shield").visible)
+	# --- hands on the cart
+	var d := find(0, func(u): return u["f"] != f and not t.shooter(u) and u["f"] != of)
+	put(foe, Vector2(60, 30))
+	t.rider = d
+	t._seat(d["f"], true)
+	await wait(0.3)
+	put(me, t.moves._on_cart(0.3, -4.5))
+	me["hit_t"] = 9.0
+	await wait(2.5)
+	check("standing behind his cart he puts his hands on it", int(me["push"]) >= 0 and me["pose"].short("al") < 0.12 and me["pose"].short("ar") < 0.12)
+	print("      hands short by %.2f %.2f, horse at %s, he at %s" % [me["pose"].short("al"), me["pose"].short("ar"), t.horse.flat(), t.flat(me)])
+	t.hud.stick = Vector2(0, 1)
+	await wait(0.9)
+	t.hud.stick = Vector2.ZERO
+	check("the stick takes him off it, and he stands outside the ring", int(me["push"]) < 0 and TrojanCart.gap(t.flat(me), t.horse.flat(), t.horse.rotation.y) >= TrojanCart.WIDE - 0.05)
+	# --- the computer's men do it too
+	t.auto = true
+	for u in t.units:
+		u["bot"] = true
+	var c0: Dictionary = t.moves.said.duplicate()
+	await wait(75.0)
+	print("      the computer's men: %s, before %s" % [t.moves.said, c0])
+	check("the computer's men push and roll", t.moves.said["push"] > c0["push"] and t.moves.said["roll"] > c0["roll"])
+	print("moves: %d failed" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+## Waits without drawing (needs --fixed-fps); snap() draws again.
+func hush(sec: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	await wait(sec)
+	RenderingServer.render_loop_enabled = true
+
+func _shots_moves() -> void:
+	t.live = true
+	t.hud.visible = false
+	var o := _felled()
+	var at := Vector3(-10.9, 0.5, -22.3)
+	t.film = [at + Vector3(1.9, 1.35, 1.9), at]
+	await hush(1.4)
+	await snap("m_lie")
+	t._press("rescue")
+	await hush(2.0)
+	var q: TrojanPose = o["pose"]
+	var look: Vector3 = q.spots["chest"] + Vector3(0, 0.15, 0)
+	var n := 0
+	for nm in ["m_drink", "m_press"]:
+		for v: Vector3 in [Vector3(1.5, 0.75, 0.5), Vector3(0.15, 1.1, 1.5), Vector3(0.3, 1.9, -0.9), Vector3(1.6, 0.35, -0.5)]:
+			t.film = [look + v, look]
+			await snap("%s%d" % [nm, n])
+			n += 1
+		await hush(1.3)
+	await hush(2.6)
+	await snap("m_up")
+	t.film = []
+	await hush(1.5)
+	var f: Fighter3D = t.me["f"]
+	put(t.me, Vector2(-14, -22))
+	t.film = [Vector3(-11.9, 1.5, -18.6), Vector3(-11.9, 0.7, -22)]
+	await hush(0.4)
+	t.moves.roll(t.me, Vector2(1, 0))
+	for i in 6:
+		await hush(0.034)
+		await snap("m_roll%d" % i)
+	await hush(1.0)
+	var d := find(0, func(u): return u["f"] != f and not t.shooter(u) and u["f"] != o["f"])
+	t.rider = d
+	t._seat(d["f"], true)
+	put(o, t.moves._on_cart(-1.0, -4.5))
+	put(t.me, t.moves._on_cart(0.1, -4.5))
+	await hush(0.3)
+	t.moves.lean(o, 1)
+	t.moves.lean(t.me, 0)
+	await hush(2.0)
+	var h := t.horse.position
+	var back := t.moves._on_cart(4.6, -5.0)
+	t.film = [Vector3(back.x, 2.0, back.y), h + Vector3(0, 1.5, 0)]
+	await snap("m_push")
+	var s := t.moves._on_cart(2.6, -3.9)
+	var c := t.moves._on_cart(0, -3.3)
+	t.film = [Vector3(s.x, 1.7, s.y), Vector3(c.x, 1.0, c.y)]
+	await snap("m_push2")
+	t.film = []
+	t.moves.leave(t.me)
+	t.moves.leave(o)
+	var p := _pair()
+	t.film = [Vector3(-9.9, 1.9, -19.6), Vector3(-12, 1.2, -22)]
+	await hush(0.5)
+	t.hurt.wounds[f].wear = 0.95
+	f.guard = true
+	f.take(8.0, p[1])
+	await hush(0.14)
+	await snap("m_break")
+	await hush(0.25)
+	await snap("m_break2")
+	t.film = []
+	t.hud.visible = true
+	t.yaw = PI * 0.5
+	put(o, Vector2(-10.6, -22))
+	(o["f"] as Fighter3D).take(9999.0, p[1])
+	put(t._of(p[1]), Vector2(20, 20))
+	await hush(1.5)
+	await snap("m_hud")
+
+## The film of the four movements.
+func _demo_moves() -> void:
+	t.live = true
+	quiet()
+	var me := t.me
+	var f: Fighter3D = me["f"]
+	var p := _pair()
+	var g: Fighter3D = p[1]
+	var foe := t._of(g)
+	t.yaw = PI * 0.5
+	var mate := find(0, func(u): return u["f"] != f and not t.shooter(u))
+	var m: Fighter3D = mate["f"]
+	# 1: the shield holds, cracks, breaks
+	t.film = [Vector3(-12.9, 1.9, -18.0), Vector3(-11.1, 1.15, -22)]
+	t.hurt.wounds[f].wear = 0.5
+	await wait(0.6)
+	for i in 4:
+		f.hp = f.max_hp
+		g.energy = Fighter3D.MAX_ENERGY
+		put(foe, t.flat(me) + Vector2(1.75, 0))
+		g.face_to(f.holder.position, 1.0, 99.0)
+		g.foe = f
+		t._strike(foe, "heavy" if i % 2 else "strike")
+		var left := 1.15
+		while left > 0.0:
+			f.face_to(g.holder.position, 1.0, 99.0)
+			f.guard = not me["bare"]
+			if f.can_act() and f.guard:
+				f.play("guard", 1.0, 0.1)
+			left -= minf(get_process_delta_time(), 0.1)
+			await get_tree().process_frame
+		if me["bare"]:
+			break
+	await wait(0.5)
+	# 2: without it he rolls away from the blows
+	t.film = [Vector3(-11.6, 2.0, -16.6), Vector3(-11.6, 0.9, -22)]
+	for way: Vector2 in [Vector2(-1, 0.25), Vector2(1, 0.3)]:
+		me["roll_cd"] = 0.0
+		g.face_to(f.holder.position, 1.0, 99.0)
+		g.foe = f
+		g.energy = Fighter3D.MAX_ENERGY
+		t._strike(foe, "heavy")
+		await wait(0.22)
+		t.moves.roll(me, way)
+		await wait(1.3)
+	# 3: a mate falls and is saved
+	put(foe, Vector2(40, 30))
+	put(mate, Vector2(-10.6, -22))
+	m.holder.rotation.y = 0.0
+	put(me, Vector2(-14.5, -21.4))
+	t.film = [Vector3(-8.5, 1.9, -19.6), Vector3(-10.9, 0.7, -22.2)]
+	await wait(0.5)
+	m.take(9999.0, g)
+	await wait(1.3)
+	while t.flat(me).distance_to(t.flat(mate)) > 1.5:
+		t._go(me, t.flat(mate), minf(get_process_delta_time(), 0.1))
+		await get_tree().process_frame
+	t.moves.save(me, mate)
+	await wait(1.1)
+	var look: Vector3 = (mate["pose"] as TrojanPose).spots["chest"] + Vector3(0, 0.2, 0)
+	t.film = [look + Vector3(1.7, 0.95, 0.75), look]
+	await wait(2.1)
+	t.film = [look + Vector3(1.9, 0.6, -0.5), look]
+	await wait(2.5)
+	t.film = [Vector3(-8.3, 1.9, -19.2), Vector3(-10.9, 0.9, -22.2)]
+	await wait(2.6)
+	# 4: to the cart
+	var d := find(0, func(u): return u["f"] != f and u["f"] != m and not t.shooter(u))
+	t.rider = d
+	t._seat(d["f"], true)
+	d["bot"] = true
+	put(mate, t.moves._on_cart(-1.6, -6.0))
+	put(me, t.moves._on_cart(0.6, -6.2))
+	await wait(0.2)
+	var t0 := 0.0
+	while t0 < 7.0:
+		for u: Dictionary in [me, mate]:
+			var i: int = 0 if u["f"] == f else 1
+			if int(u["push"]) < 0:
+				if t.flat(u).distance_to(t.moves.spot(i)) < 1.4:
+					t.moves.lean(u, i)
+				else:
+					t._go(u, t.moves.spot(i), minf(get_process_delta_time(), 0.1))
+		var s := t.moves._on_cart(4.4 - t0 * 0.25, -6.4)
+		var c := t.moves._on_cart(0, -2.6)
+		t.film = [Vector3(s.x, 2.1, s.y), Vector3(c.x, 1.5, c.y)]
+		t0 += minf(get_process_delta_time(), 0.1)
+		await get_tree().process_frame
 	get_tree().quit()
