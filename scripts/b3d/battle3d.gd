@@ -774,6 +774,7 @@ const CAM_OFF := Vector3(0.6, 0.3, 3.2)   # right, up, back from the shoulder pi
 const R_STICK := 62.0
 
 var vp: SubViewport
+var box: SubViewportContainer
 var world: Node3D
 var swings := 0
 var crowd_mat: ShaderMaterial   # the people on the seats; its "cheer" makes them jump
@@ -829,7 +830,7 @@ var foe_id := "attila"
 func _ready() -> void:
 	Bits3D.lite = Data.fx_lite_on()
 	layer = 120
-	var box := SubViewportContainer.new()
+	box = SubViewportContainer.new()
 	box.stretch = true
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -861,6 +862,7 @@ func _ready() -> void:
 	hud = load("res://scripts/b3d/hud3d.gd").new()
 	hud.host = self
 	add_child(hud)
+	LastBreath3D.warm(world, hero.chest(), box)
 	if _intro_ok():
 		_intro_begin()
 
@@ -1122,6 +1124,39 @@ func _gates(dt: float) -> void:
 func _input(e: InputEvent) -> void:
 	if intro_t > 0.5 and ((e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed)):
 		_intro_done()
+## The last tenth of a life (LastBreath3D): on every fighter, and on the player's screen.
+var screen_k := 0.0
+var screen_m: ShaderMaterial = null
+
+func _breath_of(f: Fighter3D) -> LastBreath3D:
+	var b = f.holder.get_meta("breath") if f.holder.has_meta("breath") else null
+	return b if b is LastBreath3D else null
+
+func _breath_tick(dt: float) -> void:
+	for f: Fighter3D in ([hero] + mates + rivals if team_on() else [hero, foe]):
+		if boss and f == foe:
+			continue      # the giant has a rage of his own
+		if not f.holder.has_meta("breath"):
+			if not LastBreath3D.low(f):
+				continue
+			var made := LastBreath3D.add(f, world)
+			f.holder.set_meta("breath", made if made != null else false)   # false = a stand-in without bones
+		var b := _breath_of(f)
+		if b != null:
+			b.f = f
+			b.step(dt)
+	screen_k = move_toward(screen_k, 1.0 if LastBreath3D.low(hero) and over == "" else 0.0, dt * 1.4)
+	if screen_k <= 0.0:
+		if screen_m != null and box.material == screen_m:
+			box.material = null
+		return
+	if screen_m == null:
+		screen_m = ShaderMaterial.new()
+		screen_m.shader = LastBreath3D.shader(LastBreath3D.SCREEN)
+	box.material = screen_m
+	var mine := _breath_of(hero)
+	screen_m.set_shader_parameter("k", screen_k)
+	screen_m.set_shader_parameter("beat", mine.beat if mine != null else 0.0)
 
 # ---------------- arena ----------------
 ## Which place the fight stands in: "" = the Arena (the castle courtyard), "oasis" /
@@ -2504,6 +2539,10 @@ func _on_blow(from: Fighter3D, victim: Fighter3D, dmg: float, blocked: bool, zon
 			Sfx.play("quake")
 			Fx3D.play(world, "stun", feet + Vector3(0, float(victim.holder.get_meta("def", {}).get("height", 2.2)) * 1.02, 0), dir)
 	if blocked:
+		var br := _breath_of(victim)
+		if br != null and LastBreath3D.low(victim):
+			br.splinter()
+			Sfx.play("shield_crack")
 		blocks += 1
 	if victim == hero and not blocked:
 		shake = 0.18
@@ -3385,6 +3424,7 @@ func _process(dt: float) -> void:
 		if has_ult(f.id):
 			f.weapon_glow(dt)
 		WeaponLook3D.tick(f.holder, world, dt)
+	_breath_tick(dt)
 	if hero.alive() and net_auto:
 		hero.walk(_net_auto(dt), dt, SPEED, true, false)
 	elif hero.alive():
@@ -3424,7 +3464,7 @@ func _process(dt: float) -> void:
 	if over == "" and hero.alive() and hero.hp < hero.max_hp * 0.25:
 		heart -= dt
 		if heart <= 0.0:
-			heart = 0.95
+			heart = LastBreath3D.BEAT if LastBreath3D.low(hero) else 0.95
 			Sfx.play("heartbeat")
 	_pas_tick(dt)
 	if boss:
@@ -6425,6 +6465,41 @@ func _on_tnet_end(d: Dictionary) -> void:
 	Sfx.play("win" if won else "lose")
 	if reason == "lost_connection":
 		say("CONNECTION LOST", 2.0)
+
+## Dev: `breathshow`: the last tenth of a life, seen from every side, then a potion.
+func demo_breath() -> void:
+	ai_off = true
+	await get_tree().create_timer(1.0).timeout
+	hero.hp = hero.max_hp * 0.2
+	foe.hp = foe.max_hp * 0.2
+	hero.holder.position = Vector3(0, hero.holder.position.y, 1.3)
+	foe.holder.position = Vector3(0, foe.holder.position.y, -1.3)
+	hero.holder.rotation.y = PI
+	foe.holder.rotation.y = 0.0
+	await get_tree().create_timer(1.2).timeout
+	hero.hp = hero.max_hp * 0.09
+	foe.hp = foe.max_hp * 0.09
+	await get_tree().create_timer(3.0).timeout
+	hud.visible = false
+	for v in [[Vector3(1.6, 1.5, 1.2), Vector3(0, 1.05, -1.3)], [Vector3(-1.5, 1.5, -0.9), Vector3(0, 1.05, 1.3)],
+			[Vector3(3.6, 1.6, 0), Vector3(0, 0.9, 0)]]:
+		dev_cam = v[0]
+		dev_look = v[1]
+		await get_tree().create_timer(1.6).timeout
+	for i in 3:
+		set_guard(true)
+		foe.attack("strike")
+		await get_tree().create_timer(1.3).timeout
+		hero.hp = hero.max_hp * 0.09
+	set_guard(false)
+	dev_cam = Vector3.ZERO
+	dev_look = Vector3.INF
+	hud.visible = true
+	await get_tree().create_timer(1.6).timeout
+	hero.hp = hero.max_hp * 0.6      # a potion: all of it goes
+	await get_tree().create_timer(1.8).timeout
+	print("BREATH end screen=%.2f %s" % [screen_k, [hero, foe].map(func(f): return snappedf(_breath_of(f).k, 0.01) if _breath_of(f) != null else -1.0)])
+	get_tree().quit()
 
 ## Dev: both fighters fall and get up again, seen from the side (Tumble3D).
 func demo_fall(quick := false, again := false) -> void:
