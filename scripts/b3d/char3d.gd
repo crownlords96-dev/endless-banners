@@ -88,6 +88,15 @@ const BUILTIN := {
 	# Dec 30: three more made from Yahya's Gemini pictures the same way (Meshy body and weapons).
 	# Their hands are closed by tools/b3d_grip.py and tools/b3d_fit_all.py gives the numbers
 	# under "attach". Effect colours come from each one's own armour and weapon.
+	# the map's ghost soldier (Yahya's Gemini design, Jan 2 2027), built in Blender by
+	# tools/ghost_blender.py on Saladin's skeleton: stiff grey parts, colours on the faces' corners
+	"ghost_soldier": {"id": "ghost_soldier", "name": "Bannerless Ghost", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/ghost_soldier.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"fx_colors": {"main": [0.72, 0.74, 0.78], "dark": [0.3, 0.31, 0.34], "third": [0.72, 0.9, 1.0]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/ghost_soldier_sword.glb", "size": 1.25, "pos": [0, 0.1, -0.45], "rot": [-90, 0, 0]}}},
 	# the map's first boss, the Keeper of the Well: the rider alone (Ghost3D.mount adds his horse)
 	"keeper_well": {"id": "keeper_well", "name": "Keeper of the Well", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/keeper_well.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",

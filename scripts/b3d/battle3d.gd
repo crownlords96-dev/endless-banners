@@ -1581,7 +1581,7 @@ var hits := 0
 
 func _start_fight() -> void:
 	hero = Fighter3D.new(char_id, world, HERO_AT, PI)
-	foe = Fighter3D.new(foe_id, world, FOE_AT, 0.0)
+	foe = Fighter3D.new(_ghost_id() if ghosts > 0 else foe_id, world, FOE_AT, 0.0)
 	if net:
 		_net_place()
 	foe.max_hp = Fighter3D.MAX_HP * foe_hp_k
@@ -1656,6 +1656,11 @@ func _open_sounds() -> void:
 			_later(0.75 if f == hero else 1.0, func(): Sfx.play("draw"))
 	_later(1.3, func(): voice_said = VoiceLines.say(voice_who, "entry", true))
 
+## Who the ghosts of a stage are: the grey soldier of Yahya's design (the stage's own
+## opponent only lends him his strength).
+func _ghost_id() -> String:
+	return Ghost3D.SOLDIER_ID if Char3D.BUILTIN.has(Ghost3D.SOLDIER_ID) else foe_id
+
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
 ## and the boss's size and name on the last one of a boss stage.
 func _ghost_dress(f: Fighter3D) -> void:
@@ -1664,6 +1669,8 @@ func _ghost_dress(f: Fighter3D) -> void:
 		Ghost3D.mount(f.holder, f)
 		if f.holder.has_meta("horse"):
 			f.holder.get_meta("horse").stomped.connect(_keeper_stomp.bind(f))
+	elif f.id == Ghost3D.SOLDIER_ID:
+		Ghost3D.dress_grey(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	else:
 		Ghost3D.dress(f.holder, GHOST_BOSS_SIZE if last else 1.0)
 	# the stage's opponent, shared out: together they are a little more than he was
@@ -1930,7 +1937,7 @@ func _ghost_next() -> void:
 		best = best.normalized() * (WALK_R - 3.0)
 	var to := hp0 - best
 	var boss_now := ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("oasis") and Char3D.BUILTIN.has(Ghost3D.BOSS_ID)
-	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else foe_id, world, best, atan2(to.x, to.z))
+	var g := Fighter3D.new(Ghost3D.BOSS_ID if boss_now else _ghost_id(), world, best, atan2(to.x, to.z))
 	foe = g
 	_ghost_dress(g)
 	g.foe = hero
