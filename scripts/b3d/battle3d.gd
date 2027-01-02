@@ -2614,7 +2614,7 @@ func act(nm: String) -> void:
 			move_cd_full[mi] = maxf(0.5, float(sp.get("cd", MOVE_CD)))
 			move_cd[mi] = move_cd_full[mi]
 		if net:
-			Online.send_act(asked if sp.is_empty() else "move", {"sp": sp} if not sp.is_empty() else {})
+			Online.send_act(asked if sp.is_empty() else "move", {"sp": sp} if not sp.is_empty() else ({"k": hero.move_now} if nm == "strike" else {}))
 		if not sp.is_empty():
 			VoiceLines.say(voice_who, String(sp.get("id", "")), false)
 		# near the opponent every sword blow goes for him: he turns to him and steps in
@@ -4133,6 +4133,40 @@ func demo_bow_show() -> void:
 		t += get_process_delta_time()
 	get_tree().quit()
 
+## Dev: `-- --battle3d hero=philip_ii foe=saladin spearshow [late]`: the spear moves one by one, from the side.
+func demo_spear() -> void:
+	ai_off = true
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 1.1)
+	foe.holder.position = Vector3(0, 0, -1.3)
+	hero.holder.rotation.y = PI
+	foe.holder.rotation.y = 0.0
+	dev_cam = Vector3(3.4, 1.6, 0.7)
+	dev_look = Vector3(0, 1.15, 0.2)
+	await get_tree().create_timer(1.4).timeout
+	var late := "late" in OS.get_cmdline_user_args()      # the blows as they come in a fight, then the big ones
+	hero.guard = not late
+	await get_tree().create_timer(0.8).timeout
+	hero.guard = false
+	await get_tree().create_timer(0.3).timeout
+	for m: String in ["strike", "strike2", "strike3", "strike4", "strike5", "heavy", "skill1"]:
+		if late and m == "strike5":
+			continue
+		foe.hp = foe.max_hp
+		hero.energy = 100.0
+		hero.holder.position = Vector3(0, 0, 1.1)
+		foe.holder.position = Vector3(0, 0, -1.3)
+		if late and m.begins_with("strike"):
+			hero.attack("strike")
+			print("SPEAR ", hero.move_now)
+		elif m.begins_with("strike"):
+			hero.next_strike(m)
+			hero.attack("strike")
+		else:
+			hero.attack(m)
+		await get_tree().create_timer(3.0 if m == "skill1" else 1.9).timeout
+	get_tree().quit()
+
 ## Dev: `-- --battle3d hero=kusunoki foe=attila kiku`: his arrows go in, a blow meets the man of
 ## straw, and he dashes away from one (Kiku3D).
 func demo_kiku() -> void:
@@ -4532,7 +4566,7 @@ var fight_t := 0.0
 
 ## One more use of a move, for the result page ("p" = me, "e" = the other).
 func _used(side: String, nm: String, sp: Dictionary) -> void:
-	var key: String = String(sp.get("n", "Move")) if not sp.is_empty() else String({"strike": "Strike", "strike2": "Strike", "heavy": "Heavy", "skill1": "Skill"}.get(nm, nm))
+	var key: String = String(sp.get("n", "Move")) if not sp.is_empty() else String({"strike": "Strike", "strike2": "Strike", "strike3": "Strike", "strike4": "Strike", "strike5": "Strike", "heavy": "Heavy", "skill1": "Skill"}.get(nm, nm))
 	var uses: Dictionary = stats[side]["uses"]
 	uses[key] = int(uses.get(key, 0)) + 1
 	if side == "p" and not sp.is_empty():
@@ -4872,6 +4906,7 @@ func _net_act(d: Dictionary) -> void:
 			if foe.state in ["attack", "hurt"]:
 				foe.state = "free"
 				foe.busy = 0.0
+			foe.next_strike(String(d.get("k", "")))
 			foe.energy = Fighter3D.MAX_ENERGY
 			var sp: Dictionary = d.get("sp", {}) if typeof(d.get("sp")) == TYPE_DICTIONARY else {}
 			if not net_to.is_empty():
@@ -6370,6 +6405,7 @@ func _tnet_act(f: Fighter3D, d: Dictionary) -> void:
 			if f.state in ["attack", "hurt"]:
 				f.state = "free"
 				f.busy = 0.0
+			f.next_strike(String(d.get("k", "")))
 			f.energy = Fighter3D.MAX_ENERGY   # his phone already paid for the move
 			var sp: Dictionary = d.get("sp", {}) if typeof(d.get("sp")) == TYPE_DICTIONARY else {}
 			var place := int(t_slot.get(f, -1))
@@ -6430,6 +6466,8 @@ func _tnet_tick(dt: float) -> void:
 				var ex := {"to": int(t_slot.get(f.foe, -1))}
 				if not f.spec.is_empty():
 					ex["sp"] = f.spec
+				elif f.atk_name == "strike":
+					ex["k"] = f.move_now      # which of his normal blows came up
 				Online.team_act(place, f.atk_name, ex)
 		elif not t_down.has(place):
 			t_down[place] = true

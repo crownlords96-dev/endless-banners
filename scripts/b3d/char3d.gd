@@ -11,7 +11,7 @@ extends RefCounted
 const DIR := "res://assets/3d/studio/"
 const INDEX := "res://assets/3d/studio/index.json"
 const SLOTS := ["idle", "walk", "run", "strike", "heavy", "guard", "hit", "death", "jump", "drink", "victory", "skill1", "skill2", "skill3",
-	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2", "walk_back", "walk_l", "walk_r"]
+	"idle_lobby", "idle_skills", "idle_tree", "idle2", "idle3", "strike2", "strike3", "strike4", "strike5", "walk_back", "walk_l", "walk_r"]
 ## How he stands on the game's pages (Yahya, Dec 21): one file each, his own for every
 ## character. A page without a file uses the battle "idle".
 const PAGE_SLOTS := ["idle_lobby", "idle_skills", "idle_tree"]
@@ -29,6 +29,7 @@ const SLOT_HINT := {
 	"idle_tree": "standing beside the skill tree",
 	"idle2": "another standing move (takes turns on the pages)", "idle3": "another standing move (takes turns on the pages)",
 	"strike2": "second normal attack (alternates with the first)",
+	"strike3": "one more normal attack (with three or more they come in no fixed order)", "strike4": "one more normal attack", "strike5": "one more normal attack",
 }
 ## The Bladecasters share the chakram soldier's moves (tools/b3d_pole.py, disc=1 dual=1).
 const BC_MAP := {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
@@ -57,10 +58,11 @@ const BUILTIN := {
 	# Saladin's moves; the spear is held in the right hand, point forward
 	"philip_ii": {"id": "philip_ii", "name": "Philip II", "height": 2.2, "style": "melee", "builtin": "res://assets/3d/chars/philip_ii.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
-		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
-			"strike2": {"hit": 0.42}},
-		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 1.55, "pos": [0, 0.1, -0.25], "rot": [-90, 0, 0]}}},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump", "strike3": "strike3", "strike4": "strike4", "strike5": "strike5"},
+		"weapon": "spear",     # his thrusts: tools/b3d_spear.py, both hands on the shaft
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.56}, "skill1": {"hits": [0.12, 0.38, 0.72], "speed": 1.15},
+			"strike2": {"hit": 0.42}, "strike3": {"hit": 0.38}, "strike4": {"hit": 0.38}, "strike5": {"hit": 0.43}},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/philip_ii_spear.glb", "size": 2.1, "pos": [0.2132, 0.2268, -0.4542], "rot": [41.5, -142.1, 64.6]}}},
 	# Baybars (Dec 29): made from Yahya's Gemini picture by Meshy (through Higgsfield) with its
 	# own skeleton; Saladin's moves are put on it by tools/b3d_retarget.py, his hands are closed
 	# by tools/b3d_fist.py and tools/b3d_fit_held.py gives the numbers under "attach"
@@ -203,11 +205,11 @@ const BUILTIN := {
 			"shield": {"file": "res://assets/3d/chars/gorgo_shield.glb", "raw": true, "size": 0.95, "pos": [-0.143, 0.1401, 0.0268], "rot": [0.0, -79.4, -90.1]}}},
 	"sejong": {"id": "sejong", "name": "Sejong the Great", "height": 2.25, "style": "melee", "builtin": "res://assets/3d/chars/sejong.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump", "strike3": "strike3", "strike4": "strike4", "strike5": "strike5"},
 		# Dec 31: real spear moves (text-to-motion clips put on him by tools/b3d_spear.py)
 		"weapon": "spear",
-		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.51}, "skill1": {"hits": [0.12, 0.37, 0.7], "speed": 1.15},
-			"strike2": {"hit": 0.39}},
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.56}, "skill1": {"hits": [0.12, 0.38, 0.72], "speed": 1.15},
+			"strike2": {"hit": 0.42}, "strike3": {"hit": 0.38}, "strike4": {"hit": 0.38}, "strike5": {"hit": 0.43}},
 		"swing_more": 0.3, "front_more": 0.1,
 		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
@@ -216,9 +218,10 @@ const BUILTIN := {
 	# the file name because it would give his cuts the narrow burst of a thrust.
 	"lu_bu": {"id": "lu_bu", "name": "Lu Bu", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/lu_bu.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
-			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
-		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
-			"strike2": {"hit": 0.42}},
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump", "strike3": "strike3", "strike4": "strike4", "strike5": "strike5"},
+		"weapon": "spear",     # his thrusts: tools/b3d_spear.py
+		"anims": {"strike": {"hit": 0.37}, "heavy": {"hit": 0.56}, "skill1": {"hits": [0.12, 0.38, 0.72], "speed": 1.15},
+			"strike2": {"hit": 0.42}, "strike3": {"hit": 0.38}, "strike4": {"hit": 0.38}, "strike5": {"hit": 0.43}},
 		"swing_more": 0.35, "front_more": 0.1,
 		"fx_colors": {"main": [0.9, 0.12, 0.08], "dark": [0.14, 0.02, 0.02], "third": [1.0, 0.68, 0.26]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/lu_bu_crescent.glb", "raw": true, "size": 2.1, "pos": [-0.0472, 0.2672, 0.0649], "rot": [-15.7, -125.3, -70.1]},
@@ -332,7 +335,7 @@ const ZONE_DEF := {
 	"chest": {"r": 0.27, "up": 0.0, "fwd": 0.0},
 	"legs": {"r": 0.16, "up": 0.0, "fwd": 0.0}}
 const ZONE_COL := {"head": Color(1, 0.25, 0.2, 0.38), "chest": Color(1, 0.8, 0.15, 0.3), "legs": Color(0.25, 0.6, 1, 0.33)}
-const ATTACKS := ["strike", "strike2", "heavy", "skill1", "skill2", "skill3"]
+const ATTACKS := ["strike", "strike2", "strike3", "strike4", "strike5", "heavy", "skill1", "skill2", "skill3"]
 const EVENT_KINDS := ["sound", "step"]
 ## How he fights: "melee" blows land on whoever is close and in front; "bow" attacks
 ## let an arrow fly to where the player aims. char.json "style".
