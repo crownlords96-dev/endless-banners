@@ -1930,8 +1930,323 @@ func _keeper_tick(dt: float) -> void:
 			foe.holder.position = Vector3(c.x, p.y, c.y)
 		_charge_end()
 
+# ---------------------------------------------------------------- the ghosts' own skills
+## The grey ghosts' skills (Yahya, Jan 2 2027). The soldier: Ash Grip (hands of ash hold the player's feet
+## and he is behind him with a blow; jump or leave the hoop in time) and Shadow Split (three of him come
+## from three sides, one true, with the brighter eyes; the false ones fall to ash at a touch). The Warden:
+## Eclipse (the place goes dark, only his eyes show, then a slam whose wave must be jumped) and the Call of
+## the Stolen Banner (once, at half his health: two soldiers stand up out of the ash and fight beside him).
+## Every skill has a sign the player can read, and a blow that lands on him in its wind-up breaks it.
+var gs := ""               # the skill that is running
+var gs_t := 0.0
+var gs_cd := 5.0           # seconds until his next skill
+var gs_at := Vector3.ZERO
+var gs_done := false
+var gs_called := false     # the Warden called his soldiers already
+var gx: Array = []         # the other ghosts on the field: {"f": Fighter3D, "kind": "copy"/"soldier", "cd": float}
+var gs_dim := 1.0          # the place's light in the Eclipse
+
+func _wraith(f: Fighter3D):
+	return f.holder.get_meta("wraith") if f != null and is_instance_valid(f.holder) and f.holder.has_meta("wraith") else null
+
+func _ghost_skill_end() -> void:
+	var w = _wraith(foe)
+	if w != null:
+		w.pose = ""
+		w.dark = 0.0
+	gs = ""
+	gs_cd = randf_range(7.0, 11.0)
+	_ghost_light(1.0, 0.6)
+
+## The place's light in the Eclipse: the sun and the air's own light go down to a quarter and the picture
+## is darkened a little on top, so his eyes (his own light) are the brightest thing left.
+var gs_lights := {}
+func _ghost_light(to: float, sec: float) -> void:
+	var k := clampf((1.0 - to) / 0.78, 0.0, 1.0)      # 0 = as it was, 1 = full dark
+	for we: WorldEnvironment in world.find_children("*", "WorldEnvironment", true, false):
+		if we.environment != null:
+			if not gs_lights.has(we):
+				gs_lights[we] = we.environment.ambient_light_energy
+			we.environment.adjustment_enabled = true
+			var tw := create_tween().set_parallel(true)
+			tw.tween_property(we.environment, "adjustment_brightness", lerpf(1.0, 0.5, k), sec)
+			tw.tween_property(we.environment, "ambient_light_energy", float(gs_lights[we]) * lerpf(1.0, 0.2, k), sec)
+	for l: DirectionalLight3D in world.find_children("*", "DirectionalLight3D", true, false):
+		if not gs_lights.has(l):
+			gs_lights[l] = l.light_energy
+		create_tween().tween_property(l, "light_energy", float(gs_lights[l]) * lerpf(1.0, 0.15, k), sec)
+
+## true = a skill holds him this frame (the plain fight logic is skipped).
+func _ghost_skill(dt: float, to: Vector3, dist: float) -> bool:
+	var w = _wraith(foe)
+	var warden := foe.id == Ghost3D.WARDEN_ID
+	# the others on the field live their own short lives
+	_ghost_extras(dt)
+	if gs == "":
+		if foe.state != "free" or over != "" or ghost_wait > 0.0:
+			return false
+		var forced := ""
+		if gs_cd < 4.0 and not gs_dev:
+			for a in OS.get_cmdline_user_args():      # dev: -- --battle3d ... gskill=grip|split|eclipse|call
+				if a.begins_with("gskill="):
+					forced = a.get_slice("=", 1)
+					gs_dev = true
+		if forced != "":
+			gs = forced
+		elif warden and not gs_called and foe.hp < foe.max_hp * 0.5:
+			gs = "call"
+		else:
+			gs_cd -= dt
+			if gs_cd > 0.0 or dist < 2.2 or dist > 10.0:
+				return false
+			if warden:
+				gs = "eclipse"
+			else:
+				gs = "grip" if (randf() < 0.5 and not hero.airborne()) or not gx.is_empty() else "split"
+		gs_t = 0.0
+		gs_done = false
+		match gs:
+			"grip":
+				gs_at = hero.holder.position
+				gs_at.y = 0.0
+				Ghost3D.mark(self, world, gs_at, 1.15, 0.85)
+				Ghost3D.sound("ghost_rise", -8.0)
+				w.pose = "reach"
+			"split":
+				w.blink = 0.32
+				w.blinked = false
+				var a0 := randf() * TAU
+				var spots: Array = []
+				for i in 3:
+					var sp := hero.holder.position + Vector3(cos(a0 + TAU * i / 3.0), 0.0, sin(a0 + TAU * i / 3.0)) * 5.2
+					sp.y = 0.0
+					if Vector2(sp.x, sp.z).length() > WALK_R - 0.5:
+						var fl := Vector2(sp.x, sp.z).normalized() * (WALK_R - 0.5)
+						sp = Vector3(fl.x, 0.0, fl.y)
+					spots.append(sp)
+				spots.shuffle()
+				w.blink_to = spots[0]
+				w.eye_base = 1.7
+				for i in [1, 2]:
+					_ghost_extra(spots[i], "copy")
+				say("WHICH ONE IS TRUE?", 1.4)
+			"eclipse":
+				w.pose = "raise"
+				say("ECLIPSE", 1.4)
+				Ghost3D.sound("ghost_rise", -2.0)
+				_ghost_light(0.22, 0.9)
+			"call":
+				gs_called = true
+				w.pose = "plant"
+				say("RISE, BANNERLESS", 1.6)
+				Ghost3D.sound("ghost_rise", -2.0)
+		return true
+	gs_t += dt
+	foe.guard = false
+	# a blow that lands on him in the wind-up breaks the skill
+	if foe.state == "hurt" and gs in ["grip", "eclipse"] and not gs_done:
+		_ghost_skill_end()
+		return false
+	if not foe.alive():
+		_ghost_skill_end()
+		return false
+	match gs:
+		"grip":
+			foe.walk(Vector3.ZERO, dt, 0.0)
+			foe.face_to(hero.holder.position, dt, 10.0)
+			if gs_t >= 0.8 and not gs_done:
+				gs_done = true
+				w.pose = ""
+				var hd := hero.holder.position - gs_at
+				hd.y = 0.0
+				var caught := hd.length() < 1.2 and not hero.airborne() and hero.alive()
+				Ghost3D.hands(self, world, hero.holder.position if caught else gs_at, 1.0 if caught else 0.35)
+				Ghost3D.sound("ghost_ash", -5.0)
+				if caught:
+					hero.stun(1.0)
+					say("HELD!", 0.9)
+					# he is out, and behind the one he holds
+					var back := -hero.forward() * 2.3
+					w.blink = 0.32
+					w.blinked = false
+					w.blink_to = hero.holder.position + back
+					w.blink_to.y = foe.holder.position.y
+			if gs_done and gs_t >= 1.25:
+				foe.face_to(hero.holder.position, 1.0, 60.0)
+				if hero.state == "hurt":
+					foe.attack("heavy")
+				_ghost_skill_end()
+			return true
+		"split":
+			# he comes on like his copies; the skill is over when they are gone, or at his first blow
+			if gs_t < 0.4:
+				return true
+			var copies := 0
+			for e: Dictionary in gx:
+				if e["kind"] == "copy":
+					copies += 1
+			if copies == 0 or gs_t > 6.0 or foe.state == "attack":
+				w.eye_base = 1.0
+				_ghost_skill_end()
+			return false
+		"eclipse":
+			if gs_t < 1.3:
+				foe.walk(Vector3.ZERO, dt, 0.0)
+				w.dark = minf(1.0, gs_t / 0.8)
+				return true
+			if not gs_done:
+				gs_done = true
+				# out of the dark he is beside the player, and the blade comes down on the ground
+				w.pose = ""
+				var off := (foe.holder.position - hero.holder.position)
+				off.y = 0.0
+				off = off.normalized() * 3.0 if off.length() > 0.1 else Vector3(0, 0, -3)
+				w.blink = 0.32
+				w.blinked = false
+				w.blink_to = hero.holder.position + off
+				w.blink_to.y = foe.holder.position.y
+				gs_at = hero.holder.position + off
+				gs_at.y = 0.0
+				Ghost3D.mark(self, world, gs_at, 1.0, 0.7)
+			if gs_t >= 2.0 and gs_t - dt < 2.0:
+				foe.face_to(hero.holder.position, 1.0, 60.0)
+				foe.attack("heavy")
+			if gs_t >= 2.45 and gs_t - dt < 2.45:
+				Ghost3D.ring(self, world, gs_at, 8.0)
+				Ghost3D.shed(self, world, gs_at, 16, 3.0, 1.4)
+				Ghost3D.sound("ghost_ash", 0.0)
+				shake = maxf(shake, 0.3)
+				_ghost_light(1.0, 1.2)
+			# the wave runs out: it takes the player when it reaches him, unless he is in the air
+			if gs_t >= 2.45 and gs_t < 3.05:
+				var reach := 8.0 * (gs_t - 2.45) / 0.55
+				var hd2 := hero.holder.position - gs_at
+				hd2.y = 0.0
+				if not gs_hit and hd2.length() <= reach and hd2.length() > reach - 8.0 * dt / 0.55 - 0.6 and hero.alive():
+					gs_hit = true
+					if not hero.airborne():
+						hero.take(ECLIPSE_DMG, foe)
+					else:
+						say("OVER THE WAVE!", 0.9)
+			w.dark = maxf(0.0, w.dark - dt * 1.2) if gs_t > 2.45 else 1.0
+			if gs_t >= 3.2:
+				gs_hit = false
+				_ghost_skill_end()
+			return gs_t < 2.0 or foe.state == "attack"
+		"call":
+			foe.walk(Vector3.ZERO, dt, 0.0)
+			if gs_t >= 0.9 and not gs_done:
+				gs_done = true
+				for sgn: float in [-1.0, 1.0]:
+					var side: Vector3 = foe.forward().cross(Vector3.UP) * sgn * 3.0 + foe.forward() * 1.2
+					var sp2: Vector3 = foe.holder.position + side
+					sp2.y = 0.0
+					if Vector2(sp2.x, sp2.z).length() > WALK_R - 0.5:
+						var fl2 := Vector2(sp2.x, sp2.z).normalized() * (WALK_R - 0.5)
+						sp2 = Vector3(fl2.x, 0.0, fl2.y)
+					_ghost_extra(sp2, "soldier")
+			if gs_t >= 1.9:
+				_ghost_skill_end()
+			return true
+	return false
+
+const ECLIPSE_DMG := 16.0
+var gs_dev := false
+var gs_hit := false
+
+## Another ghost stands up at `at`: a false copy of the soldier, or one of the Warden's soldiers.
+func _ghost_extra(at: Vector3, kind: String) -> void:
+	var to := hero.holder.position - at
+	var f := Fighter3D.new(Ghost3D.SOLDIER_ID, world, at, atan2(to.x, to.z))
+	var keep := Ghost3D.ash
+	Ghost3D.dress_grey(f.holder, 1.0, f)
+	Ghost3D.ash = keep
+	f.foe = hero
+	f.label = ""
+	f.max_hp = 1.0
+	f.hp = 1.0
+	if kind == "soldier":
+		f.power = foe.power * 0.55
+		f.on_blow = _on_blow
+		f.on_swing = _on_swing
+		Ghost3D.rise(self, world, f.holder, at)
+	else:
+		f.power = 0.0
+		var w = _wraith(f)
+		if w != null:
+			w.eye_base = 0.45
+		Ghost3D.shed(self, world, at, 6, 0.9)
+	gx.append({"f": f, "kind": kind, "cd": Ghost3D.RISE_T + randf_range(0.3, 0.9) if kind == "soldier" else 0.3, "t": 0.0})
+
+func _ghost_extra_end(e: Dictionary) -> void:
+	var f: Fighter3D = e["f"]
+	gx.erase(e)
+	if not is_instance_valid(f.holder):
+		return
+	f.hp = 0.0
+	f.state = "dead"
+	Ghost3D.sink(self, world, f.holder)
+	var h := f.holder
+	_later(1.0, func():
+		if is_instance_valid(h):
+			h.queue_free())
+
+func _ghost_extras_clear() -> void:
+	for e: Dictionary in gx.duplicate():
+		_ghost_extra_end(e)
+
+## The player's blade cuts the air: any other ghost it reaches comes apart.
+func _ghost_extras_cut(fwd: Vector3) -> void:
+	for e: Dictionary in gx.duplicate():
+		var d: Vector3 = e["f"].holder.position - hero.holder.position
+		d.y = 0.0
+		if d.length() < Fighter3D.REACH + 0.5 and (d.length() < 1.0 or d.normalized().dot(fwd) > 0.25):
+			_ghost_extra_end(e)
+
+func _ghost_extras(dt: float) -> void:
+	if gx.is_empty():
+		return
+	if not foe.alive() or not hero.alive() or over != "":
+		_ghost_extras_clear()
+		return
+	for e: Dictionary in gx.duplicate():
+		var f: Fighter3D = e["f"]
+		f.tick(dt)
+		e["t"] = float(e["t"]) + dt
+		e["cd"] = float(e["cd"]) - dt
+		var to := hero.holder.position - f.holder.position
+		to.y = 0.0
+		var dist := to.length()
+		if e["kind"] == "copy":
+			# a false one: it comes on, lifts its blade, and is ash the moment it would touch
+			if float(e["cd"]) > 0.0:
+				continue
+			if dist > 2.1 and f.state == "free":
+				f.walk(to.normalized(), dt, FOE_SPEED, false)
+			elif f.state == "free" and not e.has("struck"):
+				e["struck"] = float(e["t"])
+				f.face_to(hero.holder.position, 1.0, 60.0)
+				f.attack("strike")
+			if (e.has("struck") and float(e["t"]) - float(e["struck"]) > 0.3) or float(e["t"]) > 7.0:
+				_ghost_extra_end(e)
+			continue
+		if float(e["t"]) < Ghost3D.RISE_T or not f.can_act():
+			continue
+		f.face_to(hero.holder.position, dt)
+		if dist > Fighter3D.stand(hero, f) + 0.2:
+			f.walk(to.normalized(), dt, FOE_SPEED * 0.9, false)
+		elif float(e["cd"]) <= 0.0:
+			e["cd"] = randf_range(1.6, 2.8)
+			f.attack("strike")
+		else:
+			f.walk(Vector3.ZERO, dt, 0.0)
+
 ## The next ghost comes up out of the mist, away from the player and inside the ring.
 func _ghost_next() -> void:
+	_ghost_extras_clear()
+	gs = ""
+	gs_cd = 5.0
+	gs_called = false
 	ghosts_left -= 1
 	var hp0 := hero.holder.position
 	var dir := Vector3(-hp0.x, 0.0, -hp0.z)
@@ -2049,6 +2364,8 @@ func restart() -> void:
 func _on_swing(who: Fighter3D, move: String) -> void:
 	swings += 1
 	var fwd := who.forward()
+	if who == hero and not gx.is_empty():
+		_ghost_extras_cut(fwd)
 	if move.begins_with("skill"):
 		# the plain class move draws no picture of its own any more
 		return
@@ -2877,6 +3194,10 @@ func set_guard(on: bool) -> void:
 
 ## The opponent: walks up, circles a little, strikes when close, sometimes guards.
 func _ai(dt: float) -> void:
+	if (gs != "" or not gx.is_empty()) and (not foe.alive() or not hero.alive()):
+		_ghost_extras_clear()
+		if gs != "":
+			_ghost_skill_end()
 	if not foe.alive():
 		return
 	if not hero.alive():
@@ -2892,6 +3213,8 @@ func _ai(dt: float) -> void:
 		foe.face_to(hero.holder.position, dt, 14.0)
 	ai_mv["side"] = ai_side
 	if not boss and not range_on and _bot_moves(foe, foe_id, ai_mv, hero, dt):
+		return
+	if foe.holder.has_meta("wraith") and _ghost_skill(dt, to, dist):
 		return
 	if not foe.can_act():
 		return
