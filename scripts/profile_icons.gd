@@ -207,6 +207,12 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_taabbata",
+		"n": "Thabit of Fahm",
+		"p": "res://assets/portraits/custom/c_taabbata.png",
+		"req": {}
+	},
+	{
 		"id": "c_gorgo",
 		"n": "Gorgo",
 		"p": "res://assets/portraits/custom/c_gorgo.png",

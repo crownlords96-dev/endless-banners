@@ -1,0 +1,45 @@
+{
+	"id": "foe_taabbata",
+	"short": "taabbata",
+	"name": "Ta'abbata Sharran",
+	"title": "Evil Under His Arm",
+	"civ": "arabia",
+	"class": "shooters",
+	"source": "Season 4 Battle Pass, level 35; only from the pass, never in the shop or other commander sources",
+	"look": "the Arab Bladecaster (bc_arabia): black hair, green headband with gold, short beard, leather chest plate, sand-coloured tunic, green sash",
+	"weapon": "two khanjars; the skill throws one, it sticks and bleeds fast",
+	"secret": {
+		"kind": "name",
+		"before": "Thabit of Fahm, Runner of the Night",
+		"after": "Ta'abbata Sharran, Evil Under His Arm"
+	},
+	"ultimates": [
+		"Night Raid",
+		"The Hidden Khanjar"
+	],
+	"passives": [
+		{
+			"name": "Hidden Under the Arm",
+			"branch": "attack",
+			"kind": "first_hit"
+		},
+		{
+			"name": "Swifter than Horses",
+			"branch": "defense",
+			"kind": "dodge"
+		},
+		{
+			"name": "Verses of the Raid",
+			"branch": "tactic",
+			"kind": "every3"
+		}
+	],
+	"stickers": [
+		"laugh",
+		"thumbs",
+		"cool",
+		"love",
+		"cry",
+		"angry"
+	]
+}
