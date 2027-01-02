@@ -88,3 +88,9 @@ English and Arabic, and the page turns right-to-left in Arabic.
 - Do keep motion short, and still when the device asks for less motion.
 - Don't edit the generated pages by hand: change tools/website_public.py and run it.
 - Don't recolour the game's pictures; the page frames them.
+
+## Weight
+
+Many players are on weak networks. After adding or changing a picture run `python3 -I tools/website_light.py`
+(it makes the .webp the pages show), then `python3 -I tools/website_public.py`. On a phone the hero's film
+comes only when the network proves quick. The home page should stay under 600 KB on a slow phone.

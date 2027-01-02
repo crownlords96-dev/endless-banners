@@ -65,7 +65,7 @@
       var all = ["boss", "civ", "wheel", "range"].map(function (i) { return { i: i, r: when(i, now) }; });
       all.sort(function (x, y) { var a = now >= x.r.from, z = now >= y.r.from; return a !== z ? (a ? -1 : 1) : a ? x.r.to - y.r.to : x.r.from - y.r.from; });
       var n = all[0];
-      b.hidden = false; b.style.backgroundImage = 'linear-gradient(90deg, #441335f0 20%, #44133580), url("img/ev/' + n.i + '.jpg")';
+      b.hidden = false; b.style.backgroundImage = 'linear-gradient(90deg, #441335f0 20%, #44133580), url("img/ev/' + n.i + '.webp")';
       b.querySelectorAll("[data-name]").forEach(function (x) { x.hidden = x.dataset.name !== n.i; });
       b.querySelector("small").textContent = w(now >= n.r.from ? "now" : "next");
       left(b.querySelector(".left"), n.r, now);
