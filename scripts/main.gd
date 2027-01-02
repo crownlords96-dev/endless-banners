@@ -3062,6 +3062,7 @@ func _pass_film() -> bool:
 	f.season = s
 	f.sound = Data.sound_on
 	f.done.connect(_pass_opened)
+	f.z_index = 50   # over a message scroll that is still on the screen (z 10)
 	pass_pg.add_child(f)
 	return true
 
@@ -3232,7 +3233,7 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots and ["season2", "season3", "season4"].any(func(a): return a in OS.get_cmdline_user_args()):
+	if shots and ["season1", "season2", "season3", "season4"].any(func(a): return a in OS.get_cmdline_user_args()):
 		await _pass_shots2()
 	elif shots:
 		BattlePass.test_day = 16
@@ -3317,7 +3318,7 @@ func _pass_shots2() -> void:
 		await get_tree().create_timer(1.0).timeout
 		await _shot("looks_open", true)
 		return
-	var no := 4 if "season4" in OS.get_cmdline_user_args() else (3 if "season3" in OS.get_cmdline_user_args() else 2)
+	var no := 4 if "season4" in OS.get_cmdline_user_args() else (3 if "season3" in OS.get_cmdline_user_args() else (1 if "season1" in OS.get_cmdline_user_args() else 2))
 	BattlePass.test_season = no - 1
 	if "film" in OS.get_cmdline_user_args():   # the opening film: plays, ends, does not come back
 		await _pass_film_shots()
