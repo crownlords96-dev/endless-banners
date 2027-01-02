@@ -6,6 +6,8 @@
 # thrusts), idle (spear stance) and guard; the other clips stay. The right hand is turned so
 # that the spear's point looks at the enemy, whatever the wrist did in the motion, and the left
 # forearm is rolled so that the shield shows the enemy its face.
+# Without a shield:  both=x,y,z tall=H  puts the left hand on the shaft too (both = the weapon's
+# "pos" in metres, tall = the commander's "height" in char3d.gd).
 import bpy, sys, os, math, json, struct
 import numpy as np
 from mathutils import Vector, Quaternion, Matrix, Euler
@@ -29,6 +31,8 @@ CLIPS = {
         (1.6, "lunge", 26, -4, 0), (1.8, "lunge", 42, -2, 0), (2.06, "lunge", 58, -10, 0), (2.14, "lunge", 64, -14, 0),
         (2.45, "lunge", 74, -14, 0), (2.95, *S0, -8, 0)],
 }
+if "both" in opt:      # the spear stance keeps the right hand too far back for two hands: he stands as in guard
+    CLIPS = {c: [(t, "low", 33 + (f - 20) / 20, 1 + p, y) if m == "stance" else (t, m, f, p, y) for t, m, f, p, y in k] for c, k in CLIPS.items()}
 LEFT = {"stance": ("low", 32)}      # holds the shield like that motion does
 FACE = lambda m, f: 1.0 if m == "stance" else max(0.0, min(1.0, (50 - f) / 10)) if m == "low" else 0.0   # how much the shield is turned to the enemy
 BREATH = ("idle", "guard")
@@ -75,9 +79,47 @@ g = bind @ (Rg @ Vector((0, 1, 0)))
 fi = [i for i, k in enumerate(sk['joints']) if plain(J['nodes'][k]['name']) == "LeftForeArm"][0]
 bindf = Matrix(np.frombuffer(BIN, '<f4', 16, at + (fi - hi) * 64).reshape(4, 4).T.tolist()).inverted().to_quaternion()
 gd = lambda t: (lambda x, y, z: Matrix.Rotation(y, 3, 'Y') @ Matrix.Rotation(x, 3, 'X') @ Matrix.Rotation(z, 3, 'Z'))(*(math.radians(float(v)) for v in t.split(",")))
-nf_ = bindf @ (gd(opt["shield"]) @ Vector((0, 0, 1)))
+nf_ = bindf @ (gd(opt.get("shield", "0,0,0")) @ Vector((0, 0, 1)))
 SHIELD = rest_t[tb["LeftForeArm"].name].inverted() @ Vector((nf_.x, -nf_.z, nf_.y))
 SHAFT = rest_t[tb["RightHand"].name].inverted() @ Vector((g.x, -g.z, g.y))
+
+# both hands: where the shaft passes the right hand, and the same grip mirrored for the left
+BOTH = "both" in opt
+if BOTH:
+    zs = [(body.matrix_world @ v.co).z for v in body.data.vertices]; M = (max(zs) - min(zs)) / float(opt["tall"])
+    pv = Vector([float(x) for x in opt["both"].split(",")]) * M; sh = Rg @ Vector((0, 1, 0))
+    pv -= sh * pv.dot(sh); pw = bind @ pv; pw = Vector((pw.x, -pw.z, pw.y)); sw_ = Vector((g.x, -g.z, g.y))
+    GRIP_R = rest_t[tb["RightHand"].name].inverted() @ pw
+    mir = lambda v: Vector((-v.x, v.y, v.z))
+    GRIP_L = rest_t[tb["LeftHand"].name].inverted() @ mir(pw); SHAFT_L = rest_t[tb["LeftHand"].name].inverted() @ mir(sw_)
+    print("BOTH grip", [round(x, 3) for x in GRIP_L], "metre", round(M, 3))
+
+def left_on_shaft(loc, hip, want):
+    """two-bone reach: the left hand closes round the shaft in front of the right one"""
+    ua, fa, ha = (tb[k].name for k in ("LeftArm", "LeftForeArm", "LeftHand"))
+    _, _, W, P = fk_feet(loc, hip)
+    rh = tb["RightHand"].name; at0 = P[rh] + W[rh] @ GRIP_R
+    l1 = (P[fa] - P[ua]).length; l2 = (P[ha] - P[fa]).length; S = P[ua]
+    handq = W[ha]; gap = 0.0
+    for _i in range(4):
+        cur = handq @ SHAFT_L; turn = cur.rotation_difference(want if cur.dot(want) >= 0 else -want); handq = turn @ handq
+        for d in [x * 0.02 for x in range(32, 9, -1)]:       # as far forward as the arm is long
+            T = at0 + want * d * M - handq @ GRIP_L
+            if (T - S).length <= (l1 + l2) * 0.95: break
+        v = T - S; D = min(v.length, (l1 + l2) * 0.985); n = v.normalized(); gap = v.length - D
+        pole = Vector((0.55, 0.0, -1.0)); pole = (pole - n * pole.dot(n)).normalized()       # elbow down and out
+        c = (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D); c = max(-1, min(1, c)); E = S + n * (l1 * c) + pole * (l1 * math.sqrt(1 - c * c))
+        H = S + n * D
+        qu = (W[fa] @ Vector((0, 0, 0)) + (P[fa] - P[ua])).rotation_difference(E - S) @ W[ua]
+        up2 = (qu @ W[ua].inverted())
+        f_now = up2 @ (P[ha] - P[fa]); qf = f_now.rotation_difference(H - E) @ up2 @ W[fa]
+        # the wrist follows the forearm, then takes only the turn the shaft asks for
+        base_h = qf @ W[fa].inverted() @ W[ha]; cur = base_h @ SHAFT_L
+        handq = cur.rotation_difference(want if cur.dot(want) >= 0 else -want) @ base_h
+    loc[ua] = loc[ua] @ (W[ua].inverted() @ qu)
+    loc[fa] = loc[fa] @ (W[fa].inverted() @ up2.inverted() @ qf)
+    loc[ha] = loc[ha] @ (W[ha].inverted() @ (qf @ W[fa].inverted()).inverted() @ handq)
+    return d, gap, math.degrees(base_h.rotation_difference(handq).angle)
 
 def fk_feet(loc, hip):       # lowest sole bone for a pose
     world, pos = {}, {}
@@ -96,12 +138,13 @@ if old["idle"].slots: ta.animation_data.action_slot = old["idle"].slots[0]
 sc.frame_set(int(old["idle"].frame_range[0]))
 zz = lambda k: (tw @ ta.pose.bones[tb[k].name].head).z
 TOE = min(zz("LeftToeBase"), zz("RightToeBase")); ANK = min(zz("LeftFoot"), zz("RightFoot"))
+FINGERS = {b.name: ta.pose.bones[b.name].rotation_quaternion.copy() for b in order if any(x in b.name for x in ("Index", "Thumb", "Middle", "Ring", "Pinky"))}    # closed as they were
 ta.animation_data.action = None
 print("GROUND toe", round(TOE, 3), "ankle", round(ANK, 3))
 
 # --- read each motion as local turns of this body
 MO = {}
-for name in sorted({k[1] for c in CLIPS.values() for k in c}):
+for name in sorted({k[1] for c in CLIPS.values() for k in c} | {"stance"}):
     was = set(bpy.data.objects); wa = set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=os.path.join(mdir, name + ".fbx"))
     new = [o for o in bpy.data.objects if o not in was]
@@ -126,7 +169,7 @@ for name in sorted({k[1] for c in CLIPS.values() for k in c}):
             q = still
             if nm in sb and nm not in ("RightHand", "LeftHand", "LeftToeBase", "RightToeBase"):
                 q = (srot @ sa.pose.bones[sb[nm].name].matrix.to_quaternion()) @ rest_s[nm].inverted() @ fix.get(nm, Quaternion()) @ rest_t[b.name]
-            world[b.name] = q; loc[b.name] = still.inverted() @ q
+            world[b.name] = q; loc[b.name] = FINGERS.get(b.name) or still.inverted() @ q
         fr.append((loc, (sw @ sa.pose.bones[sb["Hips"].name].head) * k))
     MO[name] = fr
     for o in new: bpy.data.objects.remove(o, do_unlink=True)
@@ -153,51 +196,65 @@ for cname, keys in CLIPS.items():
         if i == 0 or keys[i - 1][1] != k[1]: runs.append(i)
         base[i] = runs[-1]
     N = int(round(keys[-1][0] * FPS)); act = bpy.data.actions.new(cname); ta.animation_data.action = act
-    last = {}; bend = roll = 0.0; faces = []
-    for f in range(N + 1):
-        t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1)
-        A, B = keys[i], keys[j]; u = 0.0 if i == j else (t - A[0]) / (B[0] - A[0])
-        def off(ki, p):
-            o = MO[keys[base[ki]][1]][int(keys[base[ki]][2])][1]; d = p - o
-            return Vector((d.x * TRAVEL, d.y * TRAVEL, 0.0))
-        if A[1] == B[1]:
-            loc, p = at_frame(A[1], A[2] + (B[2] - A[2]) * u); mv = off(i, p); hz = p.z
-        else:            # cross from one motion to the next while both stand near their key
-            e = ease(u); la, pa = at_frame(A[1], A[2]); lb, pb_ = at_frame(B[1], B[2])
-            loc = {n: la[n].slerp(lb[n], e) for n in la}; mv = off(i, pa).lerp(off(j, pb_), e); hz = pa.z + (pb_.z - pa.z) * e
-        pit, yaw = (math.radians(A[q] + (B[q] - A[q]) * ease(u)) for q in (3, 4))
-        if cname in BREATH:
-            br = math.sin(2 * math.pi * f / N)
-            for k, a in (("Spine1", 1.6), ("Neck", -1.2), ("LeftArm", 1.2), ("RightArm", 1.2)):
-                n = tb[k].name; ax_ = rest_t[n].inverted() @ Vector((1, 0, 0)); loc[n] = loc[n] @ Quaternion(ax_, math.radians(a) * br)
-        hip = Vector((mv.x, mv.y, 0.0))
-        toe, ank, world, pos = fk_feet(loc, hip)
-        hip.z = -min(toe - TOE, ank - ANK)
-        # the spear looks at the enemy (-Y here): the hand takes the smallest turn that does it
-        want = Vector((-math.sin(yaw) * math.cos(pit), -math.cos(yaw) * math.cos(pit), -math.sin(pit)))
-        hb, fb = tb["RightHand"].name, tb["RightForeArm"].name
-        now = world[hb] @ SHAFT; turn = now.rotation_difference(want)
-        # half of the roll goes to the forearm, as a real arm does it
-        ax = (pos[hb] - pos[fb]).normalized(); v = Vector((turn.x, turn.y, turn.z)); tws = Quaternion((turn.w, *(ax * v.dot(ax)))); tws.normalize()
-        half = Quaternion().slerp(tws if tws.w >= 0 else -tws, 0.6)
-        nf = half @ world[fb]; loc[fb] = loc[fb] @ (world[fb].inverted() @ nf)
-        nh0 = half @ world[hb]; nh = (nh0 @ SHAFT).rotation_difference(want) @ nh0
-        loc[hb] = loc[hb] @ (nh0.inverted() @ nh)
-        bend = max(bend, math.degrees((nh0.rotation_difference(nh)).angle))
-        w = FACE(*A[1:3]) + (FACE(*B[1:3]) - FACE(*A[1:3])) * ease(u); sb_, shb = tb["LeftForeArm"].name, tb["LeftHand"].name
-        ax = (pos[shb] - pos[sb_]).normalized(); face = world[sb_] @ SHIELD; to = Vector((0, -1, 0))
-        a_, b_ = face - ax * face.dot(ax), to - ax * to.dot(ax)
-        if w > 0 and b_.length > 0.15:
-            an = math.atan2(ax.dot(a_.cross(b_)), a_.dot(b_)); roll = max(roll, abs(math.degrees(an)))
-            loc[sb_] = loc[sb_] @ (world[sb_].inverted() @ Quaternion(ax, an * w) @ world[sb_])
-        faces.append(round(face.y, 1))
-        for b in order:
-            q = loc[b.name].copy()
-            if b.name in last and q.dot(last[b.name]) < 0: q.negate()
-            last[b.name] = q; pb = ta.pose.bones[b.name]; pb.rotation_quaternion = q; pb.keyframe_insert("rotation_quaternion", frame=f)
-        pb = ta.pose.bones[hips.name]; pb.location = rest_t[hips.name].inverted() @ hip / tw.to_scale().x
-        pb.keyframe_insert("location", frame=f)
-    made[cname] = act; print("CLIP", cname, N / FPS, "s  largest wrist turn", round(bend), "shield roll", round(roll), "degrees"); print("  shield looked at the enemy (-1 = yes) before the roll:", faces[::4])
+    last = {}; bend = roll = 0.0; faces = []; grips = []
+    reach = None
+    for go in ((0, 1) if BOTH else (1,)):
+      if BOTH and go:       # the left hand lets go before a thrust it cannot follow, and comes back after it
+        ok = [1.0 if x[1] < 0.01 and x[2] < 75 else 0.0 for x in grips]; W_ = 5
+        ok = [min(ok[max(0, q - W_):q + W_ + 1]) for q in range(N + 1)]
+        reach = [sum(ok[max(0, min(N, q + e))] for e in range(-W_ + 1, W_)) / (2 * W_ - 1) for q in range(N + 1)]; grips = []; last = {}
+      for f in range(N + 1):
+          t = f / FPS; i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-6); j = min(i + 1, len(keys) - 1)
+          A, B = keys[i], keys[j]; u = 0.0 if i == j else (t - A[0]) / (B[0] - A[0])
+          def off(ki, p):
+              o = MO[keys[base[ki]][1]][int(keys[base[ki]][2])][1]; d = p - o
+              return Vector((d.x * TRAVEL, d.y * TRAVEL, 0.0))
+          if A[1] == B[1]:
+              loc, p = at_frame(A[1], A[2] + (B[2] - A[2]) * u); mv = off(i, p); hz = p.z
+          else:            # cross from one motion to the next while both stand near their key
+              e = ease(u); la, pa = at_frame(A[1], A[2]); lb, pb_ = at_frame(B[1], B[2])
+              loc = {n: la[n].slerp(lb[n], e) for n in la}; mv = off(i, pa).lerp(off(j, pb_), e); hz = pa.z + (pb_.z - pa.z) * e
+          pit, yaw = (math.radians(A[q] + (B[q] - A[q]) * ease(u)) for q in (3, 4))
+          if cname in BREATH:
+              br = math.sin(2 * math.pi * f / N)
+              for k, a in (("Spine1", 1.6), ("Neck", -1.2), ("LeftArm", 1.2), ("RightArm", 1.2)):
+                  n = tb[k].name; ax_ = rest_t[n].inverted() @ Vector((1, 0, 0)); loc[n] = loc[n] @ Quaternion(ax_, math.radians(a) * br)
+          hip = Vector((mv.x, mv.y, 0.0))
+          toe, ank, world, pos = fk_feet(loc, hip)
+          hip.z = -min(toe - TOE, ank - ANK)
+          # the spear looks at the enemy (-Y here): the hand takes the smallest turn that does it
+          want = Vector((-math.sin(yaw) * math.cos(pit), -math.cos(yaw) * math.cos(pit), -math.sin(pit)))
+          hb, fb = tb["RightHand"].name, tb["RightForeArm"].name
+          now = world[hb] @ SHAFT; turn = now.rotation_difference(want)
+          # half of the roll goes to the forearm, as a real arm does it
+          ax = (pos[hb] - pos[fb]).normalized(); v = Vector((turn.x, turn.y, turn.z)); tws = Quaternion((turn.w, *(ax * v.dot(ax)))); tws.normalize()
+          half = Quaternion().slerp(tws if tws.w >= 0 else -tws, 0.6)
+          nf = half @ world[fb]; loc[fb] = loc[fb] @ (world[fb].inverted() @ nf)
+          nh0 = half @ world[hb]; nh = (nh0 @ SHAFT).rotation_difference(want) @ nh0
+          loc[hb] = loc[hb] @ (nh0.inverted() @ nh)
+          bend = max(bend, math.degrees((nh0.rotation_difference(nh)).angle))
+          w = FACE(*A[1:3]) + (FACE(*B[1:3]) - FACE(*A[1:3])) * ease(u); sb_, shb = tb["LeftForeArm"].name, tb["LeftHand"].name
+          ax = (pos[shb] - pos[sb_]).normalized(); face = world[sb_] @ SHIELD; to = Vector((0, -1, 0))
+          a_, b_ = face - ax * face.dot(ax), to - ax * to.dot(ax)
+          if BOTH:
+              keep = {k: loc[tb[k].name].copy() for k in ("LeftArm", "LeftForeArm", "LeftHand")}
+              held = left_on_shaft(loc, hip, want); grips.append(held)
+              if go:
+                  for k, q in keep.items(): loc[tb[k].name] = q.slerp(loc[tb[k].name], ease(reach[f]))
+          elif w > 0 and b_.length > 0.15:
+              an = math.atan2(ax.dot(a_.cross(b_)), a_.dot(b_)); roll = max(roll, abs(math.degrees(an)))
+              loc[sb_] = loc[sb_] @ (world[sb_].inverted() @ Quaternion(ax, an * w) @ world[sb_])
+          faces.append(round(face.y, 1))
+          if not go: continue
+          for b in order:
+              q = loc[b.name].copy()
+              if b.name in last and q.dot(last[b.name]) < 0: q.negate()
+              last[b.name] = q; pb = ta.pose.bones[b.name]; pb.rotation_quaternion = q; pb.keyframe_insert("rotation_quaternion", frame=f)
+          pb = ta.pose.bones[hips.name]; pb.location = rest_t[hips.name].inverted() @ hip / tw.to_scale().x
+          pb.keyframe_insert("location", frame=f)
+    made[cname] = act; print("CLIP", cname, N / FPS, "s  largest wrist turn", round(bend), "shield roll", round(roll), "degrees")
+    if grips: print("  both hands on it:", "".join(str(int(round(x * 9))) for x in reach)); print("  left hand %.2f-%.2f m before the right, misses by %.3f, wrist %d" % (min(x[0] for x in grips), max(x[0] for x in grips), max(x[1] for x in grips), max(x[2] for x in grips)))
+    else: print("  shield looked at the enemy (-1 = yes) before the roll:", faces[::4])
 ta.animation_data.action = None
 for name, a in {**{k: v for k, v in old.items() if k not in made}, **made}.items():
     if name in old and name in made: old[name].name = name + "_old"; a.name = name

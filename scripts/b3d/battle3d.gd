@@ -4123,6 +4123,30 @@ func demo_bow_show() -> void:
 		t += get_process_delta_time()
 	get_tree().quit()
 
+## Dev: `-- --battle3d hero=philip_ii foe=saladin spearshow`: the spear moves one by one, from the side.
+func demo_spear() -> void:
+	ai_off = true
+	hud.visible = false
+	hero.holder.position = Vector3(0, 0, 1.1)
+	foe.holder.position = Vector3(0, 0, -1.3)
+	hero.holder.rotation.y = PI
+	foe.holder.rotation.y = 0.0
+	dev_cam = Vector3(3.4, 1.6, 0.7)
+	dev_look = Vector3(0, 1.15, 0.2)
+	await get_tree().create_timer(1.4).timeout
+	hero.guard = true
+	await get_tree().create_timer(0.8).timeout
+	hero.guard = false
+	await get_tree().create_timer(0.3).timeout
+	for m: String in ["strike", "strike2", "heavy", "skill1"]:
+		foe.hp = foe.max_hp
+		hero.energy = 100.0
+		hero.holder.position = Vector3(0, 0, 1.1)
+		foe.holder.position = Vector3(0, 0, -1.3)
+		hero.attack(m)
+		await get_tree().create_timer(3.0 if m == "skill1" else 1.9).timeout
+	get_tree().quit()
+
 ## Dev: `-- --battle3d hero=kusunoki foe=attila kiku`: his arrows go in, a blow meets the man of
 ## straw, and he dashes away from one (Kiku3D).
 func demo_kiku() -> void:
