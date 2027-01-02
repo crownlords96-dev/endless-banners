@@ -1191,6 +1191,10 @@ var charge_mark: MeshInstance3D = null
 var charge_fill: Node3D = null
 var charge_puff := 0.0
 var charge_side := 1.0
+var kp_blink_cd := 0.6       # the Keeper's ride through the mist: he is gone here and comes out at the player's flank
+var kp_blink := -1.0
+var kp_blink_to := Vector3.ZERO
+const KP_BLINK_T := 0.7
 ## The chapter's boss is down: the place the fight stands in gets its life back.
 func _place_restore() -> void:
 	if arena_id.begins_with("egypt"):
@@ -1662,6 +1666,9 @@ func _ghost_id() -> String:
 	# the temple on the Nile ends on its own boss, the Warden of the Eclipse
 	if ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("egypt") and Char3D.BUILTIN.has(Ghost3D.WARDEN_ID):
 		return Ghost3D.WARDEN_ID
+	# the oasis ends on the Keeper of the Well, the rider on his ghost horse
+	if ghosts_left == 0 and ghost_boss != "" and arena_id.begins_with("oasis") and Char3D.BUILTIN.has(Ghost3D.BOSS_ID):
+		return Ghost3D.BOSS_ID
 	return Ghost3D.SOLDIER_ID if Char3D.BUILTIN.has(Ghost3D.SOLDIER_ID) else foe_id
 
 ## What a ghost fighter is in the fight: the look, his share of the stage's strength,
@@ -1859,6 +1866,11 @@ func _keeper_stomp(at: Vector3, f: Fighter3D) -> void:
 		hero.take(STOMP_DMG, f)
 
 func _charge_end() -> void:
+	if kp_blink >= 0.0:
+		kp_blink = -1.0
+		ai_off = false
+		if foe != null and foe.holder.has_meta("ways"):
+			foe.holder.get_meta("ways").veil = 0.0
 	if charge_mark != null:
 		charge_mark.queue_free()
 		charge_mark = null
@@ -1871,6 +1883,46 @@ func _keeper_tick(dt: float) -> void:
 	if over != "" or not foe.alive() or not hero.alive() or ghost_wait > 0.0:
 		_charge_end()
 		return
+	var ways = foe.holder.get_meta("ways", null)
+	if ways != null:
+		ways.look_at_node = hero.holder
+	# ---- the ride through the mist: far from the player he fades where he stands and comes out at his flank
+	if kp_blink >= 0.0:
+		kp_blink += dt
+		var half := KP_BLINK_T * 0.5
+		if kp_blink - dt < half and kp_blink >= half:
+			Ghost3D.shed(self, world, foe.holder.position + Vector3(0, 1.0, 0), 10, 1.4, 1.2)
+			foe.holder.position = kp_blink_to
+			var face := hero.holder.position - kp_blink_to
+			foe.holder.rotation.y = atan2(face.x, face.z)
+			Ghost3D.shed(self, world, kp_blink_to + Vector3(0, 1.0, 0), 10, 1.4, 1.2)
+		if ways != null:
+			ways.veil = clampf(1.0 - absf(kp_blink - half) / half, 0.0, 1.0) * 0.97
+		if kp_blink >= KP_BLINK_T:
+			kp_blink = -1.0
+			ai_off = false
+			if ways != null:
+				ways.veil = 0.0
+			charge_cd = maxf(charge_cd, 1.2)
+		return
+	if charge_t < 0.0 and not ai_off and foe.can_act():
+		kp_blink_cd -= dt
+		var away := hero.holder.position - foe.holder.position
+		away.y = 0
+		if kp_blink_cd <= 0.0 and away.length() > 5.0:
+			kp_blink_cd = randf_range(9.0, 13.0)
+			var side := Vector3(away.z, 0, -away.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			kp_blink_to = hero.holder.position + side * 4.6
+			kp_blink_to.y = foe.holder.position.y
+			if Vector2(kp_blink_to.x, kp_blink_to.z).length() > WALK_R - 1.0:
+				var fl := Vector2(kp_blink_to.x, kp_blink_to.z).normalized() * (WALK_R - 1.0)
+				kp_blink_to.x = fl.x
+				kp_blink_to.z = fl.y
+			kp_blink = 0.0
+			ai_off = true
+			foe.guard = false
+			Ghost3D.sound("ghost_blink", -2.0)
+			return
 	if charge_t < 0.0:
 		charge_cd -= dt
 		if charge_cd > 0.0 or not foe.can_act() or ai_off:
