@@ -1732,6 +1732,41 @@ func demo_horse() -> void:
 			t += dt
 			await get_tree().process_frame
 
+## Dev: the rider's seat: trot, turn left and right, backing, rearing, prance, shy, charge.
+func demo_seat() -> void:
+	hero.max_hp = 9999.0
+	hero.hp = 9999.0
+	hud.visible = false
+	ai_off = true
+	await get_tree().create_timer(3.2).timeout
+	hero.holder.position = Vector3(0, 0, 13.0)
+	foe.holder.position = Vector3(0, 0, -3.0)
+	var h = foe.holder.get_meta("horse")
+	h.next_act = 999.0
+	var steps := [["TROT", Vector3(0, 0, 1), 2.3, 2.2], ["TURN", Vector3(-1, 0, 0.3), 2.3, 2.0], ["TURN BACK", Vector3(1, 0, 0.3), 2.3, 2.0],
+		["BACKING", Vector3(0, 0, -1), 2.0, 2.0], ["REARING", Vector3.ZERO, 0.0, 2.4], ["PRANCE", Vector3(0, 0, 1), 1.9, 2.4],
+		["SHIES", Vector3.ZERO, 0.0, 1.3], ["GALLOP", Vector3(0, 0, 1), 9.0, 1.3]]
+	for st: Array in steps:
+		print("B3D SEAT ", st[0], " frame ", Engine.get_frames_drawn())
+		match String(st[0]):
+			"REARING": h.rear(2.0)
+			"PRANCE": h.do_act("prance")
+			"SHIES": h.flinch()
+			"GALLOP": foe.holder.position = Vector3(0, 0, -8.0)
+		var t := 0.0
+		while t < float(st[3]):
+			var dt := get_process_delta_time()
+			hero.holder.position = Vector3(0, 0, 13.0)
+			h.next_act = 999.0
+			if float(st[2]) > 0.0:
+				foe.walk(st[1], dt, float(st[2]), true, false, Vector3(0, 0, 1))
+			var at := foe.holder.position
+			dev_cam = at + Vector3(4.6, 2.2, 3.4)
+			dev_look = at + Vector3(0, 1.7, 0)
+			t += dt
+			await get_tree().process_frame
+	print("B3D SEAT END frame ", Engine.get_frames_drawn())
+
 ## Dev: the horse walks a circle and shows each of its walking habits in turn.
 func demo_head() -> void:
 	hero.max_hp = 9999.0
