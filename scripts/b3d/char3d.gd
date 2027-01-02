@@ -151,6 +151,13 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.3, 0.6, 1.0], "dark": [0.02, 0.06, 0.2], "third": [0.94, 0.97, 1.0]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "raw": true, "size": 1.12, "pos": [-0.123, 0.276, 0.1889], "rot": [-15.6, -119.9, -63.9]},
 			"shield": {"file": "res://assets/3d/chars/hwang_jin_blade.glb", "bone": "LeftHand", "raw": true, "size": 1.12, "pos": [0.1242, 0.2729, 0.1925], "rot": [-15.5, 119.4, 64.7]}}},
+	# Antarah (Jan 1): the first of the old commanders with his new body. An archer, held as Cleopatra's (#393)
+	"antarah_ibn_shaddad": {"id": "antarah_ibn_shaddad", "name": "Antarah", "height": 2.3, "style": "bow", "muzzle": [-0.1, 1.86, 0.47], "arrow": "res://assets/3d/chars/antarah_arrow.glb", "builtin": "res://assets/3d/chars/antarah_ibn_shaddad.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.9, 0.14, 0.12], "dark": [0.13, 0.03, 0.05], "third": [1.0, 0.78, 0.35]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/antarah_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.45, "pos": [0.0584, 0.1005, -0.0264], "rot": [9.5, -62.7, -71.1],
+			"string": {"a": [0.079, 0.405, 0], "b": [0.079, -0.405, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/antarah_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
 	"zir_salim": {"id": "zir_salim", "name": "Al-Zir Salim", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/zir_salim.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -169,9 +176,22 @@ const BUILTIN := {
 		"fx_sign": "tide", "fx_colors": {"main": [0.2, 0.42, 0.95], "dark": [0.03, 0.05, 0.16], "third": [1.0, 0.78, 0.3]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/eulji_mundeok_sword.glb", "raw": true, "size": 1.2, "pos": [-0.126, 0.2741, 0.1486], "rot": [-23.4, -137.6, -59.5]},
 			"shield": {"file": "res://assets/3d/chars/eulji_mundeok_shield.glb", "raw": true, "size": 0.95, "pos": [-0.0955, 0.1607, 0.0045], "rot": [0, -87.3, -90.1]}}},
-	# Dec 30: nine more from Yahya's Gemini pictures, made the same way. Selim swings a hammer;
-	# Sejong's trident and Imhotep's spear use the sword's moves until spear moves exist; Liu
-	# Che's own sword is not drawn yet, so his hands are empty. Cao Cao: tools/b3d_dual.py.
+	# Cleopatra (Dec 31): an archer. The bow sits in the left fist itself, the stave's back to the target
+	"cleopatra": {"id": "cleopatra", "name": "Cleopatra", "height": 2.1, "style": "bow", "muzzle": [-0.1, 1.7, 0.43], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb", "builtin": "res://assets/3d/chars/cleopatra.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.12, 0.72, 0.74], "dark": [0.02, 0.12, 0.2], "third": [1.0, 0.76, 0.25]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/cleopatra_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.35, "pos": [0.0566, 0.0719, -0.0151], "rot": [15.5, -63.6, -66.3],
+			"string": {"a": [0.072, 0.383, 0], "b": [0.072, -0.387, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.035, 0.04, 0.014], "arrow": "res://assets/3d/chars/cleopatra_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
+	# the bow sits in the left fist itself (his own skeleton), the stave's back to the target
+	"kusunoki": {"id": "kusunoki", "name": "Kusunoki Masashige", "height": 2.2, "style": "bow", "muzzle": [-0.1, 1.78, 0.45], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb", "builtin": "res://assets/3d/chars/kusunoki.glb",
+		"map": {"idle": "idle", "walk": "walk", "strike": "draw", "hit": "react", "death": "death"},
+		"fx_colors": {"main": [0.45, 0.8, 0.55], "dark": [0.03, 0.1, 0.06], "third": [0.95, 0.85, 0.55]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/kusunoki_bow.glb", "bone": "LeftHand", "raw": true, "size": 1.5, "pos": [0.0394, 0.1176, -0.0065], "rot": [14.3, -48.0, -64.8],
+			"string": {"a": [0.0559, 0.4475, 0], "b": [0.0559, -0.448, 0], "hand": "RightHand", "grab": [-0.0385, 0.1501, -0.0005], "from": 0.44, "pull": [0.087, 0.02, 0.19], "elbow": [-1, -0.25, -0.7], "rest": [-0.03, 0.035, 0.012], "arrow": "res://assets/3d/chars/kusunoki_arrow.glb"}}},
+		"anims": {"strike": {"hit": 0.58}}},
+	# Dec 30: more from Yahya's Gemini pictures, made the same way. Sejong's trident uses the
+	# sword's moves until spear moves exist.
 	"gorgo": {"id": "gorgo", "name": "Gorgo", "height": 2.15, "style": "melee", "builtin": "res://assets/3d/chars/gorgo.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -190,6 +210,17 @@ const BUILTIN := {
 		"fx_colors": {"main": [0.85, 0.12, 0.12], "dark": [0.05, 0.12, 0.1], "third": [0.25, 0.75, 0.55]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/sejong_trident.glb", "raw": true, "size": 1.9, "pos": [-0.1602, 0.3006, 0.2278], "rot": [-12.3, -120.9, -67.2]},
 			"shield": {"file": "res://assets/3d/chars/sejong_shield.glb", "raw": true, "size": 0.95, "pos": [-0.109, 0.1596, 0.0143], "rot": [-0.0, -82.5, -90.1]}}},
+	# Dec 31: Lu Bu's crescent halberd cuts with the sword's moves; the word "halberd" stays out of
+	# the file name because it would give his cuts the narrow burst of a thrust.
+	"lu_bu": {"id": "lu_bu", "name": "Lu Bu", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/lu_bu.glb",
+		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
+			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
+		"anims": {"strike": {"hit": 0.4}, "heavy": {"hit": 0.43}, "skill1": {"hits": [0.2, 0.36, 0.7], "speed": 1.35},
+			"strike2": {"hit": 0.42}},
+		"swing_more": 0.35, "front_more": 0.1,
+		"fx_colors": {"main": [0.9, 0.12, 0.08], "dark": [0.14, 0.02, 0.02], "third": [1.0, 0.68, 0.26]},
+		"attach": {"weapon": {"file": "res://assets/3d/chars/lu_bu_crescent.glb", "raw": true, "size": 2.1, "pos": [-0.0472, 0.2672, 0.0649], "rot": [-15.7, -125.3, -70.1]},
+			"shield": {"file": "res://assets/3d/chars/lu_bu_shield.glb", "raw": true, "size": 0.98, "pos": [-0.1334, 0.1506, 0.0162], "rot": [-0.0, -83.1, -90.1]}}},
 	"gang_gamchan": {"id": "gang_gamchan", "name": "Gang Gam-chan", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/gang_gamchan.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},
@@ -235,6 +266,7 @@ const BUILTIN := {
 		"fx_colors": {"main": [1.0, 0.74, 0.26], "dark": [0.03, 0.08, 0.3], "third": [0.22, 0.42, 0.95]},
 		"attach": {"weapon": {"file": "res://assets/3d/chars/imhotep_staff.glb", "raw": true, "size": 1.85, "pos": [-0.1192, 0.2594, 0.141], "rot": [-15.9, -126.0, -66.0]},
 			"shield": {"file": "res://assets/3d/chars/imhotep_shield.glb", "raw": true, "size": 1.15, "pos": [-0.1243, 0.1544, 0.0159], "rot": [-0.0, -82.7, -90.1]}}},
+	# two swords: tools/b3d_dual.py
 	"cao_cao": {"id": "cao_cao", "name": "Cao Cao", "height": 2.3, "style": "melee", "builtin": "res://assets/3d/chars/cao_cao.glb",
 		"map": {"idle": "idle", "walk": "walk", "run": "run", "strike": "strike", "heavy": "heavy", "hit": "hit", "death": "death", "skill1": "skill1",
 			"guard": "guard", "idle2": "idle2", "idle3": "guard", "strike2": "strike2", "victory": "victory", "jump": "jump"},

@@ -9,12 +9,18 @@ extends Control
 ## picture cut to 20:9 from its top edge, so on a phone the loading screen
 ## turns into this page without a jump. Change both together.
 
-const PIC := "res://assets/art/title_baybars.jpg"
-const SUN := Vector2(0.56, 0.62)         # the bright spot, as a share of the picture
-const FACE_X := 0.70                     # where he stands, kept in view on upright screens
+## The picture of each Battle Pass season (by its id); 0 = every other day.
+## sun = the bright spot, face = who stays in view on upright screens (shares of the picture),
+## duel = two fighters, one on each side: main.v_title puts logo and menu between them.
+const PICS := {
+	0: {"pic": "res://assets/art/title_baybars.jpg", "sun": Vector2(0.56, 0.62), "face": 0.70, "duel": false},
+	# season two (Yahya, Jan 2 2027): Baybars against the Masked Ronin
+	2: {"pic": "res://assets/art/title_season2.jpg", "sun": Vector2(0.86, 0.46), "face": 0.71, "duel": true},
+}
 const DUST := 34
 
 var t := 0.0
+var now := {}                            # the entry of PICS on show
 var _pic: Texture2D
 var _dust: Array = []                    # {p (share of the screen), v, r, ph, a}
 var _glow: Texture2D
@@ -22,11 +28,22 @@ var _glow: Texture2D
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_pic = load(PIC)
+	pick()
 	_glow = _make_glow()
 	for i in DUST:
 		_dust.append({"p": Vector2(randf(), randf_range(0.35, 1.0)), "v": Vector2(randf_range(0.012, 0.04), randf_range(-0.012, 0.004)),
 			"r": randf_range(1.5, 4.0), "ph": randf() * TAU, "a": randf_range(0.25, 0.6)})
+
+## Takes the picture of the running season (main.v_title asks each time the page opens).
+func pick() -> void:
+	var want: Dictionary = PICS.get(int(BattlePass.season().get("id", 0)), PICS[0])
+	if want != now:
+		now = want
+		_pic = load(String(now["pic"]))
+		queue_redraw()
+
+func duel() -> bool:
+	return bool(now["duel"])
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
@@ -46,13 +63,13 @@ func pic_rect() -> Rect2:
 	var full := s * k
 	var x := (size.x - full.x) * 0.5
 	if size.y > size.x:
-		x = clampf(size.x * 0.5 - full.x * FACE_X, size.x - full.x, 0.0)
+		x = clampf(size.x * 0.5 - full.x * float(now["face"]), size.x - full.x, 0.0)
 	return Rect2(Vector2(x, 0.0), full)
 
 func _draw() -> void:
 	var r := pic_rect()
 	draw_texture_rect(_pic, r, false)
-	var sun := r.position + r.size * SUN
+	var sun := r.position + r.size * (now["sun"] as Vector2)
 	var g := r.size.y * (0.36 + 0.02 * sin(t * 0.9))
 	draw_texture_rect(_glow, Rect2(sun - Vector2(g, g), Vector2(g, g) * 2.0), false, Color(1.0, 0.86, 0.5, 0.13 + 0.06 * sin(t * 0.9)))
 	for d in _dust:

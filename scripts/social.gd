@@ -62,6 +62,7 @@ const FRAMES := [
 	{"id": "arena_season2", "n": "Sixty Duels", "c": "#b3202e", "c2": "#1c1016", "glow": 10, "req": {"arena": "season2"}},
 	# season 3 moves: frame_arena_season3_anim.png = its pictures, 8 in a row ([how many, a second])
 	{"id": "arena_season3", "n": "Oath of the North", "c": "#7fd8f0", "c2": "#2c4a78", "glow": 10, "req": {"arena": "season3"}, "anim": [32, 12.0]},
+	{"id": "arena_season4", "n": "The Hidden Dagger", "c": "#e0485a", "c2": "#2a2438", "glow": 10, "req": {"arena": "season4"}},
 	{"id": "arena_gold", "n": "Arena Champion", "c": "#f2b03a", "c2": "#a86a00", "glow": 10, "req": {"arena": "gold"}, "hole": 0.215},
 	{"id": "arena_crown", "n": "Arena Crown", "c": "#ff5a5a", "c2": "#f2b03a", "glow": 12, "req": {"arena": "crown"}, "hole": 0.287},
 ]

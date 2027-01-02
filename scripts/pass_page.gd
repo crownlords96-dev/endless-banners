@@ -313,12 +313,12 @@ func _nine(on: Control, file: String, r: Rect2, l: int, rr: int) -> NinePatchRec
 	on.add_child(n)
 	return n
 
-func _button(id: String, file: String, word: String, r: Rect2, col: Color, gems := 0, on_ := true) -> void:
+func _button(id: String, file: String, word: String, r: Rect2, col: Color, gems := 0, on_ := true, on: Control = null) -> void:
 	var c := Control.new()
 	c.position = r.position
 	c.size = r.size
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_child(c)
+	(on if on != null else _body).add_child(c)
 	_plates[id] = c
 	_nine(c, file, Rect2(Vector2.ZERO, r.size), 70, 70)
 	if not on_:
@@ -486,9 +486,10 @@ func _secret(s: Dictionary) -> void:
 	var i := clampi(clue, 0, open - 1) if clue >= 0 else open - 1
 	var known := not BattlePass.real(String(s["hero"])).is_empty()
 	var r := Rect2(56, 516, 800, 146)
-	var oath := BattlePass.secret(String(s["hero"])) == "hair"
+	var kind := BattlePass.secret(String(s["hero"]))
+	var oath := kind == "hair"
 	_flat(_body, r, Color(0.03, 0.05, 0.09, 0.86) if oath else Color(0.07, 0.03, 0.05, 0.84), Color("#4aa6d8") if oath else Color("#a8242f"), 14, 3)
-	_text(_body, ("THE OATH IS KEPT" if known else "THE OATH") if oath else ("THE MASK IS BROKEN" if known else "WHO IS BEHIND THE MASK?"), Vector2(82, 545), 480, 28, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 6)
+	_text(_body, ("THE OATH IS KEPT" if known else "THE OATH") if oath else ("THE MAP IS OPEN" if known else "THE ENVOY'S MAP") if kind == "map" else ("THE MASK IS BROKEN" if known else "WHO IS BEHIND THE MASK?"), Vector2(82, 545), 480, 28, GOLD, "head", HORIZONTAL_ALIGNMENT_LEFT, 6)
 	_text(_body, "CLUE %d OF %d" % [i + 1, clues.size()], Vector2(832, 545), 260, 24, DIM, "head", HORIZONTAL_ALIGNMENT_RIGHT, 5)
 	var l := _text(_body, "\u201c%s\u201d" % String(clues[i]), Vector2(82, 588), 750, 33, CREAM, "bold", HORIZONTAL_ALIGNMENT_LEFT, 6)
 	l.position.y = 566
@@ -498,7 +499,11 @@ func _secret(s: Dictionary) -> void:
 			(Color("#e4f6ff") if w == i else Color("#2f4a60")) if oath else (Color("#e8b9a0") if w == i else Color("#5a2a30")), 9, 2)
 	if open > 1:
 		_hit(_body, "clue", r)
-	if known:
+	if kind == "map":
+		MapRoll.put(_body, Rect2(880, 510 if known else 528, 430, 92 if known else 122), BattlePass.map_open(String(s["hero"])), known)
+		if known:
+			_button("reveal", "btn_red.png", "SEE IT OPEN", Rect2(930, 606, 330, 84), CREAM)
+	elif known:
 		_button("reveal", "btn_gold.png" if oath else "btn_red.png", "THE CROWNING" if oath else "SEE IT BREAK", Rect2(880, 540, 330, 92), CREAM)
 
 func _set_scroll(to: int) -> void:
@@ -520,7 +525,7 @@ func _card(on: Control, lv: int, at: Vector2, s: Dictionary, paid: bool) -> void
 	on.add_child(c)
 	if p.has("hero"):
 		# his own card, taller than the rest, the helmet over its edge
-		_pic(c, BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), Rect2(-14, -65, 178, 262), false)
+		_pic(c, _hero_card(s, String(p["hero"])), Rect2(-14, -65, 178, 262), false)
 		_hit(c, "%s:%d:1" % ["take" if BattlePass.can_take(lv, true) else "info", lv], Rect2(Vector2.ZERO, CARD))
 		if BattlePass.taken(lv, true):
 			_pic(c, ART + "check.png", Rect2(100, -8, 56, 54))
@@ -573,6 +578,11 @@ func _half(on: Control, lv: int, gold_row: bool, p: Dictionary, r: Rect2, s: Dic
 			_text(on, all[0][1], r.position + Vector2(r.size.x - 6, 34), 52, 26, INK, "bold", HORIZONTAL_ALIGNMENT_RIGHT, 0)
 	_hit(on, "%s:%d:%d" % ["take" if can else "info", lv, 1 if gold_row else 0], r)
 
+## The card of a season's commander; the second one's has a "b".
+func _hero_card(s: Dictionary, id: String) -> String:
+	var second := s.has("hero2") and String(s["hero2"]).trim_prefix("foe_") == id.trim_prefix("foe_")
+	return BattlePass.pic(ART + "card_hero_%d%s.png" % [int(s["id"]), "b" if second else ""], id)
+
 ## Every part of a prize: [picture, count].
 func _things(p: Dictionary, s: Dictionary) -> Array:
 	var out := []
@@ -581,8 +591,10 @@ func _things(p: Dictionary, s: Dictionary) -> Array:
 	if p.has("look"):
 		out.append([ART + "p_look_%s.png" % String(p["look"]), ""])
 	if p.has("stickers"):
-		var h := "res://assets/art/tavern/head_%s.png" % String(s["stickers"])
-		out.append([h if ResourceLoader.exists(h) else BattlePass.pic(ART + "card_hero_%d.png" % int(s["id"]), String(s["hero"])), "x6"])
+		for short in BattlePass.sets_of(p["stickers"]):
+			var h := "res://assets/art/tavern/head_%s.png" % short
+			out.append([h if ResourceLoader.exists(h) else _hero_card(s, short), ""])
+		out[0][1] = "x%d" % (6 * out.size())
 	if p.has("frame"):
 		out.append([ART + "p_frame.png", ""])
 	for one in ["items", "keys", "gems", "gold"]:
@@ -707,6 +719,8 @@ func _mission(on: Control, m: Dictionary, r: Rect2, shine: bool) -> void:
 	_text(on, "%d / %d" % [int(m["have"]), int(m["need"])], b.get_center(), 300, 26, Color.WHITE)
 	if done:
 		_pic(on, ART + "check.png", Rect2(r.end - Vector2(284, 104), Vector2(74, 70)))
+	elif String(m.get("duel", "")) != "":      # a Duel of Blades starts right here
+		_button("duel:%s:%d" % [m["duel"], int(m["id"] == "blades")], "btn_red.png", "DUEL", Rect2(r.end - Vector2(300, 106), Vector2(186, 74)), CREAM, 0, true, on)
 	_text(on, "+%d" % int(m["pts"]), Vector2(r.end.x - 74, r.position.y + 68), 84, 36, CREAM)
 
 ## Tests: press a button by its id.

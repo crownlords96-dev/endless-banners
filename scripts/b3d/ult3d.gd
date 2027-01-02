@@ -31,7 +31,7 @@ func begin(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mine: bo
 	_ring_m = StandardMaterial3D.new()
 	_ring_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_m.albedo_color = tint
+	_ring_m.albedo_color = war.side_color(who) if war.team_on() else tint     # teams: whose it is
 	for i in 2:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.93

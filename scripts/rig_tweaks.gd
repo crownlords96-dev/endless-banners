@@ -16146,6 +16146,56 @@ const T := {
 			"uarm_b"
 		]
 	},
+	"foe_cleopatra": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "shooters",
+			"n": "Cleopatra",
+			"role": "hero",
+			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
+			"t": "Last Flame of the Nile"
+		}
+	},
+	"foe_imhotep": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "spears",
+			"n": "Imhotep",
+			"role": "hero",
+			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
+			"t": "Builder of the Eternal Stair"
+		}
+	},
+	"foe_constantine": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "infantry",
+			"n": "Constantine",
+			"role": "hero",
+			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
+			"t": "Founder of the New Capital"
+		}
+	},
+	"foe_belisarius": {
+		"_game": {
+			"civ": "byzantium",
+			"cls": "armored",
+			"n": "Belisarius",
+			"role": "hero",
+			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
+			"t": "Iron Rider of Dara"
+		}
+	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
 	"foe_eulji_mundeok": {
 		"_game": {
 			"civ": "korea",
@@ -16234,6 +16284,86 @@ const T := {
 			"role": "hero",
 			"story": "He gave his people an alphabet that a wise man learns in one morning. In the same years his generals built forts in the north and rocket carts for the walls.",
 			"t": "King of Twenty-Eight Letters"
+		}
+	},
+	"foe_lu_bu": {
+		"_game": {
+			"civ": "china",
+			"cls": "spears",
+			"n": "Lu Bu",
+			"role": "hero",
+			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
+			"t": "Rider of the Red Hare"
+		}
+	},
+	"foe_selim": {
+		"_game": {
+			"civ": "ottomans",
+			"cls": "armored",
+			"n": "Selim I",
+			"role": "hero",
+			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
+			"t": "The Grim Sultan"
+		}
+	},
+	"foe_tariq": {
+		"_game": {
+			"civ": "arabia",
+			"cls": "infantry",
+			"n": "Tariq ibn Ziyad",
+			"role": "hero",
+			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
+			"t": "Opener of the Strait"
+		}
+	},
+	"foe_liu_che": {
+		"_game": {
+			"civ": "china",
+			"cls": "infantry",
+			"n": "Liu Che",
+			"role": "hero",
+			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
+			"t": "Emperor of the Long Road"
+		}
+	},
+	"foe_leonidas": {
+		"_game": {
+			"civ": "sparta",
+			"cls": "infantry",
+			"n": "Leonidas",
+			"role": "hero",
+			"story": "Three hundred walked with him to a narrow pass. When their spears broke they used swords, and the pass still remembers their names.",
+			"t": "King of the Hot Gates"
+		}
+	},
+	"foe_ramesses": {
+		"_game": {
+			"civ": "egypt",
+			"cls": "infantry",
+			"n": "Ramesses II",
+			"role": "hero",
+			"story": "At Kadesh his army broke and he stood alone among the chariots. He came home, carved the day into stone and signed the oldest peace we can still read.",
+			"t": "Lion of Kadesh"
+		}
+	},
+	"foe_paredes": {
+		"_game": {
+			"civ": "spain",
+			"cls": "armored",
+			"n": "Diego de Paredes",
+			"role": "hero",
+			"story": "Soldiers swore he once held a whole bridge alone. He laughed at the story, but he never said it was not true.",
+			"t": "Samson of Extremadura"
+		}
+	},
+	"foe_wallace": {
+		"_game": {
+			"civ": "scotland",
+			"cls": "armored",
+			"n": "William Wallace",
+			"role": "hero",
+			"story": "He had no crown and no castle. At a narrow bridge near Stirling a country without a king remembered that it was a country.",
+			"t": "Guardian of Scotland"
 		}
 	},
 	"foe_gorgo": {
@@ -21616,56 +21746,6 @@ const T := {
 			}
 		}
 	},
-	"foe_cleopatra": {
-		"_game": {
-			"civ": "egypt",
-			"cls": "shooters",
-			"n": "Cleopatra",
-			"role": "hero",
-			"story": "She took back her throne at twenty-one, spoke the languages of nine peoples and kept Egypt free while Rome swallowed the world around it.",
-			"t": "Last Flame of the Nile"
-		}
-	},
-	"foe_imhotep": {
-		"_game": {
-			"civ": "egypt",
-			"cls": "spears",
-			"n": "Imhotep",
-			"role": "hero",
-			"story": "Born without a title, he raised the first pyramid stone by stone, and those who came after him prayed to him as the god of healing.",
-			"t": "Builder of the Eternal Stair"
-		}
-	},
-	"foe_constantine": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "infantry",
-			"n": "Constantine",
-			"role": "hero",
-			"story": "His soldiers named him emperor in distant York. He won at the Milvian Bridge, joined a broken empire and gave it a new capital on the Bosporus.",
-			"t": "Founder of the New Capital"
-		}
-	},
-	"foe_belisarius": {
-		"_game": {
-			"civ": "byzantium",
-			"cls": "armored",
-			"n": "Belisarius",
-			"role": "hero",
-			"story": "With only a few thousand riders he took back Carthage and Rome for his emperor, and at Dara he beat an army far larger than his own.",
-			"t": "Iron Rider of Dara"
-		}
-	},
-	"foe_kusunoki": {
-		"_game": {
-			"civ": "japan",
-			"cls": "shooters",
-			"n": "Kusunoki Masashige",
-			"role": "hero",
-			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
-			"t": "Ghost of Chihaya Castle"
-		}
-	},
 	"foe_cao_cao": {
 		"_game": {
 			"civ": "china",
@@ -21686,84 +21766,4 @@ const T := {
 			"t": "Champion of Valencia"
 		}
 	},
-	"foe_lu_bu": {
-		"_game": {
-			"civ": "china",
-			"cls": "spears",
-			"n": "Lu Bu",
-			"role": "hero",
-			"story": "He once stopped a war with a single arrow. No warrior of his age could beat him, and no lord could keep him.",
-			"t": "Rider of the Red Hare"
-		}
-	},
-	"foe_selim": {
-		"_game": {
-			"civ": "ottomans",
-			"cls": "armored",
-			"n": "Selim I",
-			"role": "hero",
-			"story": "He ruled eight years and doubled his empire. He crossed a desert in five days with his guns and slept less than his guards.",
-			"t": "The Grim Sultan"
-		}
-	},
-	"foe_tariq": {
-		"_game": {
-			"civ": "arabia",
-			"cls": "infantry",
-			"n": "Tariq ibn Ziyad",
-			"role": "hero",
-			"story": "He crossed the sea by night with a few thousand men and landed under a great rock. The rock still carries his name: Gibraltar.",
-			"t": "Opener of the Strait"
-		}
-	},
-	"foe_liu_che": {
-		"_game": {
-			"civ": "china",
-			"cls": "infantry",
-			"n": "Liu Che",
-			"role": "hero",
-			"story": "Emperor Wu took the throne at fifteen. He sent riders beyond the desert for faster horses, and the road they opened became the Silk Road.",
-			"t": "Emperor of the Long Road"
-		}
-	},
-	"foe_leonidas": {
-		"_game": {
-			"civ": "sparta",
-			"cls": "infantry",
-			"n": "Leonidas",
-			"role": "hero",
-			"story": "Three hundred walked with him to a narrow pass. When their spears broke they used swords, and the pass still remembers their names.",
-			"t": "King of the Hot Gates"
-		}
-	},
-	"foe_ramesses": {
-		"_game": {
-			"civ": "egypt",
-			"cls": "infantry",
-			"n": "Ramesses II",
-			"role": "hero",
-			"story": "At Kadesh his army broke and he stood alone among the chariots. He came home, carved the day into stone and signed the oldest peace we can still read.",
-			"t": "Lion of Kadesh"
-		}
-	},
-	"foe_paredes": {
-		"_game": {
-			"civ": "spain",
-			"cls": "armored",
-			"n": "Diego de Paredes",
-			"role": "hero",
-			"story": "Soldiers swore he once held a whole bridge alone. He laughed at the story, but he never said it was not true.",
-			"t": "Samson of Extremadura"
-		}
-	},
-	"foe_wallace": {
-		"_game": {
-			"civ": "scotland",
-			"cls": "armored",
-			"n": "William Wallace",
-			"role": "hero",
-			"story": "He had no crown and no castle. At a narrow bridge near Stirling a country without a king remembered that it was a country.",
-			"t": "Guardian of Scotland"
-		}
-	}
 }
