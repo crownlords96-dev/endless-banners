@@ -1929,7 +1929,7 @@ func _demo_kinds() -> void:
 		"views":      # the gate, the trees, the grass and the ruins, each from close by
 			for i in men.size():
 				put(men[i], Vector2(76 + i * 1.6, -3 + i * 1.5))
-			for v: Array in [[Vector3(66, 3.2, -6), Vector3(90, 5.6, 1.5)], [Vector3(-52, 11, 26), Vector3(-92, 4, 0)], [Vector3(79, 2.4, 10.5), Vector3(87.5, 5.5, 6)], [Vector3(-14, 1.9, -25), Vector3(-22, 1.6, -38)], [Vector3(22, 2.1, 24), Vector3(34, 1.5, 42)], [Vector3(-8, 2.2, 24), Vector3(-30, 1.6, 20)]]:
+			for v: Array in [[Vector3(66, 3.2, -6), Vector3(90, 5.6, 1.5)], [Vector3(77.5, 2.0, 2.6), Vector3(82.6, 1.7, 5.9)], [Vector3(74, 6.5, 1), Vector3(88, 9.5, 7)], [Vector3(-52, 11, 26), Vector3(-92, 4, 0)], [Vector3(79, 2.4, 10.5), Vector3(87.5, 5.5, 6)], [Vector3(-14, 1.9, -25), Vector3(-22, 1.6, -38)], [Vector3(22, 2.1, 24), Vector3(34, 1.5, 42)], [Vector3(-8, 2.2, 24), Vector3(-30, 1.6, 20)]]:
 				t.film = v
 				await wait(0.5)
 			t.clock = 60.0
@@ -2092,7 +2092,7 @@ func _bushes() -> void:
 	while not f.can_act():
 		await wait(0.1)
 	t._strike(me, "strike")
-	await wait(0.7)
+	await wait(1.1)          # the slowest of his cuts falls after 0.85 s
 	check("a blow he gives shows him too", not c.hidden(me))
 	# the other way round: what the hero sees
 	put(me, b + Vector2(7, 0))

@@ -380,6 +380,8 @@ func _leap(dt: float) -> void:
 			_splash(fish_b)
 
 func _fires() -> void:
+	var fire := TrojanDusk.many(self, TrojanDusk.flame(), TrojanDusk.FLAME, 4)      # the gates' own bowls, larger, always burning
+	var n := 0
 	for m in [-1.0, 1.0]:
 		for z in [-5.9, 5.9]:
 			var b := TrojanMap.piece("brazier")
@@ -387,7 +389,35 @@ func _fires() -> void:
 			add_child(b)
 			TrojanMap.far_off(b, 90.0)
 			TrojanMap.blocks.append([Vector2(m * 82.6, z), 0.5])
-			Bits3D.torch(self, b.position + Vector3(0, 1.75, 0))
+			b.scale = Vector3.ONE * 1.3
+			fire.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * 1.35), b.position + Vector3(0, 1.56, 0)))
+			fire.set_instance_custom_data(n, Color(n * 0.27, 1, 0, 0))
+			n += 1
+			_sparks(b.position + Vector3(0, 2.3, 0))
+
+func _sparks(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var bit := BoxMesh.new()
+	bit.size = Vector3(0.025, 0.09, 0.025)
+	p.mesh = bit
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.66, 0.2)
+	p.material_override = m
+	p.amount = 7
+	p.lifetime = 1.5
+	p.direction = Vector3.UP
+	p.spread = 16
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.5
+	p.gravity = Vector3(0.3, 0.35, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.28
+	p.scale_amount_min = 0.5
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_range_end = 40.0
+	p.position = at
+	add_child(p)
 
 func _leaves() -> void:
 	leaves = CPUParticles3D.new()

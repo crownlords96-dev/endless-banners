@@ -451,12 +451,12 @@ static func paint(what: String, still: bool) -> Material:
 		"wood":
 			m.albedo_texture = load(DIR + "wood.jpg")
 			m.albedo_color = Color(1.12, 1.12, 1.12)
-		"plank", "block":        # his oak boards and his limestone wall, laid on from three sides
-			m.albedo_texture = load(DIR + ("board.jpg" if what == "plank" else "block.jpg"))
-			m.albedo_color = Color(1.40, 1.80, 2.3) if what == "plank" else Color(1.12, 1.12, 1.12)
+		"plank", "block", "plaster":        # his oak boards, his limestone and his old plaster, laid on from three sides
+			m.albedo_texture = load(DIR + {"plank": "board.jpg", "block": "block.jpg", "plaster": "plaster.jpg"}[what])
+			m.albedo_color = Color(1.05, 1.18, 1.34) if what == "plank" else Color(1.12, 1.12, 1.12)
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = still
-			m.uv1_scale = Vector3.ONE * (0.42 if what == "plank" else 0.27)
+			m.uv1_scale = Vector3.ONE * {"plank": 0.42, "block": 0.27, "plaster": 0.24}[what]
 			m.uv1_triplanar_sharpness = 8.0
 		"paint":
 			m.albedo_texture = load(DIR + "stone.jpg")

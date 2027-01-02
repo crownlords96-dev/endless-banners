@@ -29,7 +29,8 @@ def smooth(a, b, x):
 
 STONE, STONE2, BRICK = rgb("ead6b2"), rgb("d9bf98"), rgb("c6a279")
 MARBLE, MARBLE2 = rgb("e6d8bd"), rgb("cbb995")
-WOOD, WOOD_D, WOOD_L = rgb("b28351"), rgb("86603b"), rgb("cfa06a")
+WOOD, WOOD_D, WOOD_L = rgb("ab8c6a"), rgb("866c52"), rgb("c09f7b")      # the weathered oak of his castle picture
+CARVED = rgb("b28351"), rgb("86603b"), rgb("cfa06a")                          # the horse and its cart: warmer, so that they stand out
 IRON, GOLD, ROPE = rgb("4c4a50"), rgb("e9b544"), rgb("c9a26a")
 TEAM = {-1: (rgb("3f7ccb"), rgb("2c5ea8"), rgb("6aa0e0")), 1: (rgb("cf4a35"), rgb("a63323"), rgb("e77858"))}
 
@@ -431,42 +432,60 @@ def ship(s, x, z, yaw, k=1.0):
     s.M = np.eye(4)
 
 # ------------------------------------------------------------------ castle
+ROOF = {-1: (rgb("4a74b4"), rgb("345a94"), rgb("7499cf")), 1: (rgb("b5744b"), rgb("905637"), rgb("d39a6a"))}     # fired clay, and the blue of the west
+
+def slope(s, A, run, half, h, team, rows, taper=True, cw=.46):
+    """Curved clay tiles in columns down one slope: from the ridge at (0, h) along +x to the eave at (run, 0), `half` wide
+    to either side there; tapering to a point, or as wide at the ridge."""
+    c, cd, cl = ROOF[team]; n = max(2, int(round(half * 2 / cw))); cw = half * 2 / n; wide = lambda t: half * t if taper else half
+    for r in range(rows):
+        t0, t1 = r / rows, (r + 1) / rows; x0, x1 = run * t0, run * t1; y0, y1 = h * (1 - t0), h * (1 - t1); w0, w1 = wide(t0), wide(t1)
+        for i in range(n):
+            z = -half + (i + .5) * cw
+            if abs(z) - cw * .5 >= w1 - .02: continue
+            k = rng.random(); cc = mixc(mixc(c, cd, k * .6), cl, max(0, k - .7) * 1.5); P = []
+            for q, up in ((-.5, 0), (-.24, .11), (.24, .11), (.5, 0)): P += [(x0, y0 + up, np.clip(z + q * cw, -w0, w0)), (x1, y1 + up + .07, np.clip(z + q * cw, -w1, w1))]
+            i0 = s.pts(P, A); lo, hi = np.clip(cc * .62, 0, 1), np.clip(cc * 1.08, 0, 1)
+            for j, (u, v) in enumerate(((lo, hi), (hi, hi), (hi, lo))): s.face([i0 + j * 2, i0 + j * 2 + 2, i0 + j * 2 + 3, i0 + j * 2 + 1], np.array([u * .8, v * .8, v, u]))
+            s.face([i0 + 1, i0 + 3, i0 + 5, i0 + 7], cc * .5)
+    P = [(run * .99, -.05, half * .99), (run * .99, -.05, -half * .99), (0, h - .06, 0)] if taper else [(run * .99, -.05, half * .99), (run * .99, -.05, -half * .99), (0, h - .06, -half), (0, h - .06, half)]
+    i0 = s.pts(P, A); q = list(range(i0, i0 + len(P))); w = half      # boards under the tiles, seen from above and from below
+    s.face(q, cd * .45); i0 = s.pts(np.array(P) - (0, .03, 0), A); q = list(range(i0, i0 + len(P)))      # two skins: Blender drops a second face on the same corners
+    s.face(q[::-1], WOOD_D * .8, "wood", uv=[(w, 0), (0, 0), (w, 2), (0, 2)][:3] if taper else [(w, 0), (0, 0), (0, 2), (w, 2)])
+
+def hips(s, M, corners, h, team, r=.13):
+    """Round caps where two slopes meet, and the iron point on top."""
+    cd = ROOF[team][1]
+    for x, z in corners:
+        for j in range(6): a, b = j / 6, (j + 1) / 6; s.tube([[(x * a, h * (1 - a) + .12, z * a), r * .8, r * .8], [(x * b, h * (1 - b) + .16, z * b), r, r]], 6, cd * (.9 + .25 * rng.random()), M=M, caps=False)
+    s.tube([[(0, h, 0), .26, .26], [(0, h + .2, 0), .2, .2], [(0, h + .3, 0), .1, .1], [(0, h + .8, 0), .02, .02]], 8, IRON * 1.3, M=M)
+
 def roof(s, M, w, d, h, team, rows=7, gable=False):
-    """Rows of tiles; a pyramid, or two slopes with a ridge along z."""
-    c, cd, cl = TEAM[team]; over = .35; w += over * 2; d += over * 2
-    sides = ((0, w, d), (1, d, w), (2, w, d), (3, d, w)) if not gable else ((0, w, d), (2, w, d))
-    for k, run, span in sides:       # the slope goes down along local +x
-        A = M @ RY(k * math.pi / 2)
-        for r in range(rows):
-            t0, t1 = r / rows, (r + 1) / rows + .03
-            x0, x1 = run / 2 * t0, run / 2 * t1; y0, y1 = h * (1 - t0), h * (1 - t1)
-            sp = (lambda t: span * .5 * min(t, 1.02)) if not gable else (lambda t: span * .5)
-            n = max(2, int(round(sp(t1) * 2 / .62)))
-            for i in range(n):
-                a, b = (i / n) * 2 - 1, ((i + 1) / n) * 2 - 1; g = .025
-                lift = .11; P = [(x0, y0, a * sp(t0)), (x0, y0, b * sp(t0)), (x1, y1 + lift, b * sp(t1) - g), (x1, y1 + lift, a * sp(t1) + g), (x1, y1 - .04, b * sp(t1) - g), (x1, y1 - .04, a * sp(t1) + g)]
-                i0 = s.pts(P, A); k2 = rng.random(); cc = np.clip(mixc(mixc(c, cd, k2 * .7), cl, max(0, k2 - .72) * 1.6), 0, 1)
-                s.face([i0 + 0, i0 + 1, i0 + 2, i0 + 3], np.array([cc * .84, cc * .84, cc * 1.08, cc * 1.08]).clip(0, 1)); s.face([i0 + 3, i0 + 2, i0 + 4, i0 + 5], cc * .55)
+    """A pyramid of tiles, or two slopes with a ridge along z."""
+    over = .4; w += over * 2; d += over * 2
+    for k, run, span in (((0, w, d), (1, d, w), (2, w, d), (3, d, w)) if not gable else ((0, w, d), (2, w, d))): slope(s, M @ RY(k * math.pi / 2), run / 2, span / 2, h, team, rows, not gable)
     if gable:
-        s.beam((M @ [0, h + .08, -d / 2, 1])[:3], (M @ [0, h + .08, d / 2, 1])[:3], .34, .26, cd, "paint")
+        s.beam((M @ [0, h + .08, -d / 2, 1])[:3], (M @ [0, h + .08, d / 2, 1])[:3], .34, .26, ROOF[team][1], "paint")
         for b in (-1, 1):       # the stone under the slopes
             P = [(-w / 2 + over, 0, b * (d / 2 - over)), (w / 2 - over, 0, b * (d / 2 - over)), (0, h * .96, b * (d / 2 - over))]
             i0 = s.pts(P, M); s.face([i0, i0 + 1, i0 + 2][::b], STONE)
+    else: hips(s, M, [(a * w / 2, b * d / 2) for a in (-1, 1) for b in (-1, 1)], h, team)
 
-def cone(s, M, r, h, team, rows=8, n=22):
-    """A round roof of clay tiles, one over the other."""
-    c, cd, cl = TEAM[team]
-    for i in range(16):      # boards under the tiles, seen from above and from below
-        a, b = TAU * i / 16, TAU * (i + 1) / 16; i0 = s.pts([(0, h - .08, 0), (math.cos(a) * r * .98, -.02, math.sin(a) * r * .98), (math.cos(b) * r * .98, -.02, math.sin(b) * r * .98)], M)
-        s.face([i0, i0 + 2, i0 + 1], cd * .55); s.face([i0, i0 + 1, i0 + 2], WOOD_D * .8, "wood", uv=[(.1, 1.2), (i * .4, 0), (i * .4 + .4, 0)])
-    for j in range(rows):
-        t0, t1 = j / rows, (j + 1) / rows + .03; m = max(8, int(n * min(1, t1 * 1.15)))
-        for i in range(m):
-            a, b = TAU * i / m + j * .5, TAU * (i + .96) / m + j * .5; e = (a + b) / 2; y0, y1 = h * (1 - t0), h * (1 - t1); q = []
-            for an, t, y, up in ((a, t0, y0, 0), (b, t0, y0, 0), (b, t1, y1, .05), (e, t1, y1, .16), (a, t1, y1, .05)): q.append((math.cos(an) * r * t, y + up, math.sin(an) * r * t))
-            i0 = s.pts(q, M); k2 = rng.random(); cc = np.clip(mixc(mixc(c, cd, k2 * .7), cl, max(0, k2 - .72) * 1.6), 0, 1)
-            s.face([i0, i0 + 1, i0 + 3, i0 + 4], np.array([cc * .84, cc * .84, cc * 1.12, cc]).clip(0, 1)); s.face([i0 + 1, i0 + 2, i0 + 3], np.array([cc * .84, cc * .9, cc * 1.12]).clip(0, 1))
-    s.tube([[(0, h - .1, 0), .16, .16], [(0, h + .25, 0), .1, .1]], 8, IRON, M=M)
+def cone(s, M, r, h, team, rows=8):
+    """The eight-sided roof of a gate tower, its rafters showing under the eave."""
+    half = r * math.tan(math.pi / 8)
+    for k in range(8):
+        A = M @ RY(k * math.pi / 4); slope(s, A, r, half, h, team, rows, cw=.4)
+        for z in (-.8, 0, .8): s.beam((A @ [r * .62, h * .38 - .13, z * .5, 1])[:3], (A @ [r * .97, h * .03 - .13, z, 1])[:3], .14, .16, WOOD)
+    hips(s, M, [(math.cos(a) * r / math.cos(math.pi / 8), math.sin(a) * r / math.cos(math.pi / 8)) for a in [(i + .5) * math.pi / 4 for i in range(8)]], h, team, .11)
+
+def quoins(s, M, w, d, y0, y1, step=.62):
+    """Cut stones up the four corners of a plastered tower, long and short by turns."""
+    n = int((y1 - y0) / step)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            for i in range(n):
+                l, m = (1.0, .62) if (i + (a * b > 0)) % 2 else (.62, 1.0); s.box((l, step - .05, m), M @ T(a * (w / 2 - l / 2 + .07), y0 + (i + .5) * step, b * (d / 2 - m / 2 + .07)), mixc(rgb("efd9b2"), rgb("d3b68a"), rng.random()), 0, jit=.04, bottom=True)
 
 def bricks(s, M, w, h, n, y0=.4):
     """A few stones that show through the plaster, on the face that looks to local -x."""
@@ -508,39 +527,39 @@ def castle(s, team):
     def band(M, w, y): s.box((.16, .34, w), M @ T(-.05, y, 0), c, .03, cell=2.5)
     for b in (-1, 1):
         half = (W - G) / 2; zc = b * (G + half)
-        s.box((1.9, H, half * 2), T(0, H / 2, zc), LIME, .08, "block", cell=1.8)
+        s.box((1.9, H, half * 2), T(0, H / 2, zc), LIME, .08, "plaster", cell=1.8); s.box((2.14, 2.0, half * 2), T(0, 1.0, zc), LIME, .1, "block", cell=.66)
         ledge((-.95, b * (G + 4)), (-.95, b * (W - 2.6)), H - .32, 0.); crown(s, (0, b * (G + 4)), (0, b * (W - 1.5)), H, team)
         s.box((2.5, .8, half * 2), T(0, .3, zc), LIME2, .1, "block", cell=2)
         # sides
-        s.box((23, H, 1.9), T(11, H / 2, b * W), LIME, .08, "block", cell=2.2); crown(s, (1.5, b * W), (21.5, b * W), H, team)
+        s.box((23, H, 1.9), T(11, H / 2, b * W), LIME, .08, "plaster", cell=2.2); s.box((23, 2.0, 2.14), T(11, 1.0, b * W), LIME, .1, "block", cell=.9); crown(s, (1.5, b * W), (21.5, b * W), H, team)
         # gate towers, round, with an oak gallery under a tiled cone (Yahya's picture of the gate, Jan 2 2027)
         M = T(-.9, 0, b * (G + 2.3)); rings = [(-.1, 2.55), (1.0, 2.5), (1.3, 2.28), (3.2, 2.22), (5.2, 2.18), (7.2, 2.18), (8.6, 2.2)]
-        for (y0, r0), (y1, r1) in zip(rings[:-1], rings[1:]): s.tube([[(0, y0, 0), r0, r0], [(0, y1, 0), r1, r1]], 20, LIME if y0 > 1 else LIME2, "block", caps=False, M=M, jit=0)
+        for (y0, r0), (y1, r1) in zip(rings[:-1], rings[1:]): s.tube([[(0, y0, 0), r0, r0], [(0, y1, 0), r1, r1]], 20, LIME if y0 > 1 else LIME2, "block" if y0 < 3 else "plaster", caps=False, M=M, jit=0)
         s.drum(2.34, 2.34, .3, M @ T(0, 8.5, 0), 20, STONE2); s.drum(2.75, 2.75, .2, M @ T(0, 8.8, 0), 16, WOOD_D, mat="wood")
         for i in range(8):
             a = TAU * i / 8 + TAU / 16; q = np.array([math.cos(a), math.sin(a)]); q2 = np.array([math.cos(a + TAU / 8), math.sin(a + TAU / 8)]); P = lambda v, r, y: (M @ [v[0] * r, y, v[1] * r, 1])[:3]
             s.beam(P(q, 2.1, 7.7), P(q, 2.72, 8.8), .2, .2, WOOD_D); s.beam(P(q, 2.55, 8.9), P(q, 2.55, 11.1), .22, .22, WOOD)                 # a strut below, a post above
             s.beam(P(q, 2.55, 9.75), P(q2, 2.55, 9.75), .16, .14, WOOD); s.beam(P(q, 2.55, 11.0), P(q2, 2.55, 11.0), .24, .24, WOOD_D)
-            for t in (.14, .32, .5, .68, .86): v = q * (1 - t) + q2 * t; s.beam(P(v, 2.55, 8.9), P(v, 2.55, 9.75), .3, .07, WOOD * (.84 + .08 * (int(t * 50) % 3)))
+            s.beam(P(q * .985 + q2 * .015, 2.55, 8.95), P(q2, 2.55, 9.7), .1, .1, WOOD); s.beam(P(q, 2.55, 9.7), P(q2, 2.55, 8.95), .1, .1, WOOD); m2 = (q + q2) / 2 / np.linalg.norm((q + q2) / 2); [s.beam(P(u, 2.5, 10.2), P(u * .72 + v * .28, 2.42, 10.95), .13, .13, WOOD) for u, v in ((q, q2), (q2, q))]
             s.box((.9, .9, .8), M @ RY(-a) @ T(1.75, 9.3, 0), STONE, .08)
-        cone(s, M @ T(0, 10.9, 0), 3.15, 3.0, team)
+        cone(s, M @ T(0, 11.05, 0), 3.45, 3.3, team)
         # the long banner
         B = M @ T(-2.36, 5.6, 0); s.box((.08, 4.2, 1.5), B, c, .02, cell=1.2); s.box((.09, 4.2, .1), B @ T(-.02, 0, .6), GOLD, .01); s.box((.09, 4.2, .1), B @ T(-.02, 0, -.6), GOLD, .01)
-        i0 = s.pts([(-.04, -2.1, -.75), (-.04, -2.1, .75), (-.04, -2.9, 0)], B); s.face([i0, i0 + 1, i0 + 2], c); i0 = s.pts([(-.04, -2.1, -.75), (-.04, -2.1, .75), (-.04, -2.9, 0)], B); s.face([i0 + 2, i0 + 1, i0], c)
+        i0 = s.pts([(-.04, -2.1, -.75), (-.04, -2.1, 0), (-.04, -3.1, -.66), (-.04, -2.1, .75), (-.04, -3.1, .66)], B); [s.face(f, c) for f in ([i0 + 2, i0 + 1, i0], [i0 + 4, i0 + 3, i0 + 1])]
         s.beam((B @ [-.05, 2.15, -1, 1])[:3], (B @ [-.05, 2.15, 1, 1])[:3], .14, col=WOOD_D)
         for i in range(8):
-            a = TAU * i / 8; s.box((.06, .34, .1), B @ T(-.06, .55, 0) @ RX(a) @ T(0, .32, 0), GOLD, .01)
-        s.tube([[(-.02, 0, 0), .24, .24], [(-.12, 0, 0), .2, .2]], 10, GOLD, M=B @ T(0, .55, 0)); flag(s, M @ T(0, 13.7, 0), team, 2.2)
+            a = TAU * i / 8; s.box((.06, .3, .13), B @ T(-.06, .55, 0) @ RX(a) @ T(0, .47, 0), GOLD, .01)
+        s.tube([[(-.02, 0, 0), .32, .32], [(-.12, 0, 0), .27, .27]], 10, GOLD, M=B @ T(0, .55, 0)); flag(s, M @ T(0, 14.9, 0), team, 2.2)
         # corner towers, square, steep tiled roofs
         for x, hh in ((.6, 11.), (22, 13.)):
-            M = T(x, 0, b * W); s.box((5.2, hh, 5.2), M @ T(0, hh / 2, 0), LIME, .1, "block", cell=1.9); s.box((5.8, 1.0, 5.8), M @ T(0, .4, 0), LIME2, .14, "block", cell=2.2); s.box((5.5, .3, 5.5), M @ T(0, hh - 2.9, 0), WOOD, .05, "wood", cell=2.4); s.box((5.8, .4, 5.8), M @ T(0, hh, 0), STONE2, .08, cell=2.4)
+            M = T(x, 0, b * W); s.box((5.2, hh, 5.2), M @ T(0, hh / 2, 0), LIME, .1, "plaster", cell=1.9); s.box((5.5, 2.5, 5.5), M @ T(0, 1.25, 0), LIME, .12, "block", cell=2); s.box((5.8, .9, 5.8), M @ T(0, .4, 0), LIME2, .14, "block", cell=2.2); quoins(s, M, 5.2, 5.2, 2.5, hh - 3.1); s.box((5.5, .3, 5.5), M @ T(0, hh - 2.9, 0), WOOD, .05, "wood", cell=2.4); s.box((5.8, .4, 5.8), M @ T(0, hh, 0), STONE2, .08, cell=2.4)
             for k in range(4):
                 Q = M @ RY(k * math.pi / 2)
                 window(s, Q @ T(-2.62, hh - 1.5, 0))
             roof(s, M @ T(0, hh + .15, 0), 5.2, 5.2, 4.6, team); flag(s, M @ T(0, hh + 4.5, 0), team, 3.2)
-    s.box((1.9, H, W * 2), T(22, H / 2, 0), LIME, .08, "block", cell=2.2)
+    s.box((1.9, H, W * 2), T(22, H / 2, 0), LIME, .08, "plaster", cell=2.2)
     # over the gate: an arch of cut stones
-    s.box((2.6, 2.2, G * 2 + .8), T(0, 8.5, 0), LIME, .08, "block", cell=1.6); ledge((-1.3, -G), (-1.3, G), 9.25, 0.); crown(s, (-.3, -G + .4), (-.3, G - .4), 9.5, team)
+    s.box((2.6, 2.2, G * 2 + .8), T(0, 8.5, 0), LIME, .08, "plaster", cell=1.6); ledge((-1.3, -G), (-1.3, G), 9.25, 0.); crown(s, (-.3, -G + .4), (-.3, G - .4), 9.5, team)
     n = 15
     for i in range(n):
         a = math.pi * (i + .5) / n; yy, zz = 3.6 + math.sin(a) * 4.25, math.cos(a) * (G + .1)
@@ -556,10 +575,10 @@ def castle(s, team):
             s.box((2.06, .1, 2.2), T(1.9 + i * 2.1, -.035 + rng.uniform(-.006, .01), -15.6 + j * 2.24), mixc(STONE2, rgb("d0b68f"), rng.random()), 0, jit=.025)
     # houses and the keep along the back, outside the players' yard
     def house(x, z, w, d, h, rh, yaw=0., win=1):
-        M = T(x, 0, z) @ RY(yaw); s.box((w, h, d), M @ T(0, h / 2, 0), LIME, .08, "block", cell=1.9); roof(s, M @ T(0, h, 0), w, d, rh, team, 6, True)
+        M = T(x, 0, z) @ RY(yaw); s.box((w, h, d), M @ T(0, h / 2, 0), LIME, .08, "plaster", cell=1.9); roof(s, M @ T(0, h, 0), w, d, rh, team, 6, True)
         for i in range(win): window(s, M @ T(-w / 2 - .02, h * .68, (i - (win - 1) / 2) * d / win), .7, 1.3)
     house(19.2, -11.5, 4.6, 7.5, 5.6, 2.8, 0, 2); house(19.2, 11.5, 4.6, 7.5, 6.4, 2.8, 0, 2); house(30, -9, 9, 11, 9, 4, 0, 3); house(30, 10, 8, 10, 10.5, 4, 0, 3)
-    M = T(20, 0, 0); s.box((7, 15, 9), M @ T(0, 7.5, 0), LIME, .1, "block", cell=2.1); s.box((7.4, .4, 9.4), M @ T(0, 12, 0), WOOD, .05, "wood", cell=2.4); s.box((7.8, .5, 9.8), M @ T(0, 15, 0), STONE2, .08, cell=2.4)
+    M = T(20, 0, 0); s.box((7, 15, 9), M @ T(0, 7.5, 0), LIME, .1, "plaster", cell=2.1); quoins(s, M, 7, 9, 7.4, 11.6); s.box((7.4, .4, 9.4), M @ T(0, 12, 0), WOOD, .05, "wood", cell=2.4); s.box((7.8, .5, 9.8), M @ T(0, 15, 0), STONE2, .08, cell=2.4)
     for z in (-2.6, 0, 2.6): window(s, M @ T(-3.52, 9.6, z), .8, 1.6)
     window(s, M @ T(-3.52, 13.6, -1.5)); window(s, M @ T(-3.52, 13.6, 1.5)); roof(s, M @ T(0, 15.2, 0), 7, 9, 6.0, team, 9); flag(s, M @ T(0, 21, 0), team, 4.4)
     s.box((.3, 3.6, 2.2), M @ T(-3.5, 1.8, 0), WOOD_D, .05, "wood")
@@ -763,13 +782,19 @@ def sheep_head(s):
     for b in (-1, 1): blob(s, (b * .17, .17, .19), (.1, .035, .05), dark * 1.15, .05, 1, 8); blob(s, (b * .085, .18, .38), (.022, .026, .02), rgb("fff3d8"), 0, 1, 2)
 
 def brazier(s):
-    s.box((.78, .16, .78), T(0, .08, 0), STONE2, .03); s.box((.66, .12, .66), T(0, .22, 0), STONE, .03); s.box((.5, .5, .5), T(0, .52, 0), STONE2, .05); s.box((.7, .12, .7), T(0, .82, 0), STONE, .03)
+    """Yahya's picture: an open bowl of bent iron bars on feet, on a cut stone with a cap."""
+    L1, L2 = rgb("dcc49c"), rgb("bda27a")
+    s.box((.92, .16, .92), T(0, .08, 0), L2, .04)
+    for j, (y, w) in enumerate(((.27, .74), (.47, .70), (.66, .67))): s.box((w, .19, w), T(0, y, 0), mixc(L1, L2, j % 2 * .6), .035)
+    s.box((.86, .17, .86), T(0, .84, 0), L1, .045)
+    bar = [(.15, 1.06), (.32, 1.08), (.46, 1.18), (.53, 1.32), (.54, 1.44), (.60, 1.55)]
     for a in range(10):
-        q = TAU * a / 10; c, d = math.cos(q), math.sin(q); s.tube([[(c * .16, .92, d * .16), .025, .025], [(c * .38, 1.12, d * .38), .028, .028], [(c * .46, 1.4, d * .46), .028, .028], [(c * .52, 1.66, d * .52), .012, .012]], 5, IRON)
-    for y, r in ((1.12, .385), (1.42, .47)):
-        for i in range(12): a, b = TAU * i / 12, TAU * (i + 1) / 12; s.beam((math.cos(a) * r, y, math.sin(a) * r), (math.cos(b) * r, y, math.sin(b) * r), .05, .03, IRON)
-    s.tube([[(0, .86, 0), .2, .2], [(0, .98, 0), .22, .22], [(0, 1.2, 0), .36, .36], [(0, 1.3, 0), .3, .3]], 10, IRON * .6)
-    for i in range(7): blob(s, (.2 * math.cos(i * 2.4) * (i > 0), 1.36, .2 * math.sin(i * 2.4) * (i > 0)), (.13, .11, .13), rgb("e8702a") * (.55 + .12 * (i % 4)), .2, 1, 20 + i)
+        q = TAU * a / 10; c, d = math.cos(q), math.sin(q); s.tube([[(c * r, y, d * r), .032, .032] for r, y in bar], 5, IRON * .62)
+        if a % 2: s.beam((c * .2, 1.08, d * .2), (c * .32, .92, d * .32), .07, .05, IRON * .6)
+    for y, r in ((1.42, .54), (1.14, .42)):
+        for i in range(14): a, b = TAU * i / 14, TAU * (i + 1) / 14; s.beam((math.cos(a) * r, y, math.sin(a) * r), (math.cos(b) * r, y, math.sin(b) * r), .07, .035, IRON * .7)
+    s.tube([[(0, 1.07, 0), .24, .24], [(0, 1.14, 0), .38, .38], [(0, 1.2, 0), .36, .36]], 12, IRON * .5)
+    for i in range(9): a = i * 2.4; r = .3 * math.sqrt(i / 9); blob(s, (r * math.cos(a), 1.23, r * math.sin(a)), (.12, .08, .12), rgb("e8602a") * (.5 + .16 * (i % 4)), .2, 1, 20 + i)
 
 def bollard(s):
     """Rises out of the road where the horse is held."""
@@ -777,6 +802,7 @@ def bollard(s):
     for y in (.3, .62): s.tube([[(0, y, 0), .22, .22], [(0, y + .1, 0), .22, .22]], 10, IRON)
 
 def cart(s):
+    WOOD, WOOD_D, WOOD_L = CARVED
     for i in range(7): s.box((.4, .22, 5.7 + rng.uniform(-.06, .06)), T(-1.26 + i * .42, 1.1, 0), mixc(WOOD, WOOD_L, rng.random()), .035, "wood", .08, bottom=True)
     for x in (-1.42, 1.42): s.beam((x, 1.02, -2.9), (x, 1.02, 2.9), .26, .44, WOOD_D)
     for z in (-2.85, 2.85): s.beam((-1.5, 1.02, z), (1.5, 1.02, z), .28, .42, WOOD_D)
@@ -788,6 +814,7 @@ def cart(s):
         for z in (-2.6, 2.6): s.tube([[(b * 1.45, 1.1, z), .12, .12], [(b * 1.45, 1.55, z), .1, .1]], 7, WOOD_D)
 
 def wheel(s):
+    WOOD, WOOD_D, WOOD_L = CARVED
     n = 20
     for i in range(n):
         a0, a1 = TAU * i / n + .01, TAU * (i + 1) / n - .01; P = [(x, r * math.sin(a), r * math.cos(a)) for x in (-.13, .13) for r in (.56, .8) for a in (a0, a1)]; i0 = s.pts(P); c = mixc(WOOD, WOOD_D, rng.random())
@@ -798,6 +825,7 @@ def wheel(s):
 
 def horse(s):
     """One carved body: tubes melted together in Blender (voxel remesh), then dressed."""
+    WOOD, WOOD_D, WOOD_L = CARVED
     b = Shape()
     def tube(r, n=14): b.tube(r, n)
     tube([[(0, 3.55, -2.15), .3, .34], [(0, 3.62, -1.95), .72, .74], [(0, 3.66, -1.45), .98, .98], [(0, 3.56, -.7), .98, .94], [(0, 3.5, .1), .96, .9], [(0, 3.56, .9), 1.0, .98], [(0, 3.72, 1.45), .9, .98], [(0, 3.85, 1.85), .6, .72], [(0, 3.9, 2.05), .25, .35]], 18)

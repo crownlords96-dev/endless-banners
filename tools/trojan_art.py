@@ -82,4 +82,7 @@ K = 2576 / 2000; take = lambda im, x0, y0, x1, y1: im[int(y0 * K):int(y1 * K), i
 swatch("leaves", 30, .9, size=256, a=take(parts, 99, 209, 205, 315), mild=(1.0, .80))
 wall = np.asarray(Image.open(SRC + "/graphics_3_castle.jpg").convert("RGB")).astype(np.float32)
 swatch("stone", 20, .9, size=256, a=take(wall, 200, 640, 380, 780), mild=(1.1, .86))
+swatch("plaster", 22, .75, a=take(wall, 226, 588, 428, 752))             # the old plaster of his curtain wall
+swatch("wood", 9, .5, size=256, a=parts[1048 + 166:1048 + 226, SW["board"] + 24:SW["board"] + 290].transpose(1, 0, 2), mild=(1.0, .84))       # the grain of one of his boards
+b = np.asarray(Image.open(OUT + "/block.jpg")).astype(np.float32); m = b.mean((0, 1)); Image.fromarray(np.clip(m + (b - m) * .68 + (16, 12, 4), 0, 255).astype(np.uint8)).save(OUT + "/block.jpg", quality=88)       # softer joints, as on the gate
 sky()

@@ -12,17 +12,19 @@ varying float lit;
 void vertex() {
 	float s = INSTANCE_CUSTOM.x;
 	lit = INSTANCE_CUSTOM.y;
-	h = clamp(VERTEX.y / 1.25, 0.0, 1.0);
-	float w = TIME * 5.5 + s * 40.0;
-	VERTEX.x += (sin(w + h * 5.0) * 0.16 + sin(w * 1.7 + h * 8.0) * 0.07) * h;
-	VERTEX.z += (cos(w * 0.9 + h * 6.0) * 0.14) * h;
-	VERTEX.y *= 0.82 + 0.2 * sin(w * 1.3) + 0.1 * sin(w * 2.9);
+	h = UV.y;                       // along the tongue, 0 in the coals
+	float w = TIME * (4.2 + UV.x * 1.6) + s * 40.0 + UV.x * 6.3;
+	VERTEX.x += (sin(w + h * 4.0) * 0.10 + sin(w * 1.9 + h * 7.0) * 0.05) * h;
+	VERTEX.z += (cos(w * 0.9 + h * 5.0) * 0.09) * h;
+	VERTEX.y *= 0.86 + 0.14 * sin(w * 1.3) + 0.07 * sin(w * 2.9);
 	VERTEX *= lit;
 }
 void fragment() {
+	// gold in the heart, orange on the rims and the tips, as in Yahya's picture
 	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-	vec3 c = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.42, 0.08), clamp(h * 0.9 + rim * 0.55, 0.0, 1.0));
-	ALBEDO = pow(mix(c, vec3(0.85, 0.16, 0.04), smoothstep(0.62, 1.0, h)), vec3(2.2)) * 1.25;
+	vec3 c = mix(vec3(1.0, 0.90, 0.48), vec3(1.0, 0.63, 0.16), smoothstep(0.18, 0.68, h + rim * 0.30));
+	c = mix(c, vec3(0.98, 0.50, 0.13), smoothstep(0.55, 1.05, h + rim * 0.30));
+	ALBEDO = pow(c, vec3(2.2)) * 1.3;
 }"
 const POOL := "shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
@@ -52,28 +54,17 @@ func setup(world: Node3D) -> void:
 	dome = world.get_meta("dome")
 	was = {"back": env.background_color, "amb": env.ambient_light_color, "amb_e": env.ambient_light_energy, "fog": env.fog_light_color, "fog_d": env.fog_density, "sun": sun.light_color, "sun_e": sun.light_energy, "turn": sun.rotation_degrees.x}
 	_place()
-	var fm := SphereMesh.new()
-	fm.radius = 0.34
-	fm.height = 0.68
-	fm.radial_segments = 10
-	fm.rings = 8
-	var mesh := ArrayMesh.new()
-	var arr := fm.get_mesh_arrays()
-	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in vs.size():             # a ball drawn up to a tongue
-		var v := vs[i]
-		var h := clampf(v.y / 0.68 + 0.5, 0.0, 1.0)
-		vs[i] = Vector3(v.x * (1.0 - h * 0.55), pow(h, 1.35) * 1.25, v.z * (1.0 - h * 0.55))
-	arr[Mesh.ARRAY_VERTEX] = vs
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	flames = _many(mesh, FLAME)
+	flames = many(self, flame(), FLAME, spots.size())
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(13, 13)
-	pools = _many(pl, POOL)
+	pools = many(self, pl, POOL, spots.size())
 	for i in spots.size():
 		var s := 0.85 + fposmod(i * 0.37, 0.4)
-		flames.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), Vector3(spots[i].x, 1.62, spots[i].y)))
+		flames.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), Vector3(spots[i].x, 1.2, spots[i].y)))
 		pools.set_instance_transform(i, Transform3D(Basis(), Vector3(spots[i].x, 0.16, spots[i].y)))
+	for mi in get_children():
+		if mi is MultiMeshInstance3D and mi.multimesh in [flames, pools]:
+			mi.visible = false
 	_light()
 	drum = AudioStreamPlayer.new()
 	var st: AudioStream = load("res://assets/sfx/trojan_drums.ogg")
@@ -83,13 +74,32 @@ func setup(world: Node3D) -> void:
 	drum.volume_db = -60
 	add_child(drum)
 
-func _many(mesh: Mesh, code: String) -> MultiMesh:
+## Five bent tongues of fire, each a solid round body that runs to a point.
+static func flame() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tongues := [[0.0, 0.0, 1.25, 0.24, 0.10], [0.17, 0.07, 0.86, 0.17, -0.16], [-0.18, 0.05, 0.98, 0.17, 0.15], [0.04, -0.18, 0.74, 0.16, 0.14], [-0.05, 0.19, 0.66, 0.16, -0.13], [0.26, -0.10, 0.48, 0.11, 0.12], [-0.27, -0.09, 0.44, 0.11, -0.10]]
+	for k in tongues.size():
+		var g: Array = tongues[k]
+		var rings := 7
+		for i in rings:
+			for j in 7:
+				for c: Array in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					var u := float(c[0]) / rings
+					var a := TAU * float(c[1]) / 7.0
+					var r := float(g[3]) * 1.55 * pow(u + 0.10, 0.35) * pow(1.0 - u, 0.85)
+					st.set_normal(Vector3(cos(a), 0.35, sin(a)).normalized())
+					st.set_uv(Vector2(k / 7.0, u * (0.55 + 0.45 * float(g[2]) / 1.25)))
+					st.add_vertex(Vector3(float(g[0]) + sin(u * 4.6) * float(g[4]) * 0.8 + cos(a) * r, u * float(g[2]), float(g[1]) + cos(u * 3.4) * float(g[4]) * 0.5 + sin(a) * r))
+	return st.commit()
+
+static func many(into: Node3D, mesh: Mesh, code: String, n: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = spots.size()
+	mm.instance_count = n
 	var sh := Shader.new()
 	sh.code = code
 	var m := ShaderMaterial.new()
@@ -98,8 +108,7 @@ func _many(mesh: Mesh, code: String) -> MultiMesh:
 	mi.multimesh = mm
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = false
-	add_child(mi)
+	into.add_child(mi)
 	return mm
 
 ## Cold fire bowls beside the three roads, the same on both halves.

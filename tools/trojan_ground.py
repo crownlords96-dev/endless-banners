@@ -73,13 +73,3 @@ def paint(out, ao, roads, trails, river, area, width=1536):
     light = np.clip(.86 * (1 - np.clip(a[..., 0], 0, 1) * .85) * (1 - rut) * (1 + (n1 - .5) * .22), .2, 1)
     m = np.stack([dry, earth, own, light], -1); m = (np.clip(m, 0, 1) * 255).astype(np.uint8)
     Image.fromarray(m, "RGBA").save(out + "/ground_mask.png", optimize=True)
-    grains(out)
-
-def grains(out, n=256):
-    """Brush marks for stone and lines for wood: near white, multiplied over the painted colours."""
-    def soft(rows, cols, seed):
-        a = np.random.default_rng(seed).random((rows, cols)).astype(np.float32); return np.asarray(Image.fromarray(np.tile(a, (3, 3))).resize((n * 3, n * 3), Image.BICUBIC))[n:2 * n, n:2 * n]
-    st = .5 + (soft(7, 7, 1) - .5) * .5 + (soft(22, 14, 2) - .5) * .45 + (soft(70, 44, 3) - .5) * .35
-    yy, xx = np.mgrid[0:n, 0:n]; bend = (soft(5, 4, 5) - .5) * 26
-    wd = .5 + .22 * np.sin((xx + bend) / n * 2 * np.pi * 11) + .16 * np.sin((xx + bend * 1.7) / n * 2 * np.pi * 27) + (soft(6, 90, 6) - .5) * .5
-    Image.fromarray((np.clip(.70 + .36 * wd, 0, 1) * 255).astype(np.uint8)).save(out + "/wood.jpg", quality=90)
