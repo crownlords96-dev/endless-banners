@@ -12,7 +12,7 @@ out="${1:?out dir}"
 rm -rf "$out"
 mkdir -p "$out/scripts" "$out/tools" "$out/assets/art"
 cp -r scripts/b3d "$out/scripts/"
-for f in edit_io web_tools web_pick sfx; do
+for f in edit_io web_tools web_pick sfx occlusion_fader; do
   cp "scripts/$f.gd" "$out/scripts/"
   [ -f "scripts/$f.gd.uid" ] && cp "scripts/$f.gd.uid" "$out/scripts/"
 done
