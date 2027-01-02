@@ -99,7 +99,7 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, min
 	s.mark_m = StandardMaterial3D.new()
 	s.mark_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	s.mark_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.mark_m.albedo_color = GREEN
+	s.mark_m.albedo_color = battle.side_color(who) if battle.team_on() else GREEN
 	for r: Array in [[HIT - 0.09, HIT], [0.16, 0.26]]:
 		var tm := TorusMesh.new()
 		tm.inner_radius = r[0]

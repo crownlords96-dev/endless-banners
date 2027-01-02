@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /studio/
+Disallow: /admin.html
+Sitemap: https://crownbot.app/sitemap.xml

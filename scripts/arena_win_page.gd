@@ -41,6 +41,13 @@ var font_b: Font
 var k := 1.0                 # scale against the 720x405 design screen
 var _t := 0.0
 var _hp_fill := 0.0          # HP bars fill in once the page is up
+## The winning blow (Battle3D.reel): played slowly behind the page, which then fades in
+## over its last picture (Yahya, Jan 2). Empty = the usual background.
+var reel: Array = []
+const REEL_FPS := 7.0
+var _reel_rect: TextureRect
+var _reel_t := 0.0
+var _reel_shown := false
 
 func setup(match_stats: Dictionary, rew: Dictionary, is_win := true) -> void:
 	ms = match_stats
@@ -60,7 +67,7 @@ func _ready() -> void:
 ## Higgsfield sounds (Dec 17): the stats card slams in, then a chime when the rank went up.
 ## The fanfare / defeat sting itself is the jingle main plays when the duel ends.
 func _sounds() -> void:
-	await get_tree().create_timer(0.35).timeout
+	await get_tree().create_timer(0.35 + (reel.size() / REEL_FPS if won else 0.0)).timeout
 	if not is_inside_tree():
 		return
 	Sfx.play("stat_reveal")
@@ -74,6 +81,15 @@ func _sounds() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _reel_rect != null and not reel.is_empty():
+		_reel_t += delta
+		_reel_rect.texture = reel[mini(reel.size() - 1, int(_reel_t * REEL_FPS))]
+		if not _reel_shown and _reel_t >= reel.size() / REEL_FPS + 0.35:
+			# the blow has played: the results come up over its last picture
+			_reel_shown = true
+			for c in get_children():
+				if c != _reel_rect:
+					c.create_tween().tween_property(c, "modulate:a", 1.0, 0.6)
 	_hp_fill = minf(1.0, _hp_fill + delta * 1.2)
 	queue_redraw()
 	for b in get_tree().get_nodes_in_group("aw_hpbar"):
@@ -333,6 +349,31 @@ func _build() -> void:
 	ft.add_child(rb)
 	ft.add_child(_button("Arena", func(): back_arena.emit(), "alt", "gold", "arena"))
 	ft.add_child(_button("Lobby", func(): to_lobby.emit(), "alt", "bronze", "lobby"))
+	_reel_under()
+
+## With a reel: its pictures cover the whole page behind everything, a little darkened so
+## the numbers read, and the rest waits unseen until the blow has played.
+func _reel_under() -> void:
+	_reel_rect = null
+	if not won or reel.is_empty():
+		return
+	_reel_rect = TextureRect.new()
+	_reel_rect.texture = reel[mini(reel.size() - 1, int(_reel_t * REEL_FPS))]
+	_reel_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_reel_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_reel_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_reel_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reel_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_reel_rect)
+	move_child(_reel_rect, 0)
+	for c in get_children():
+		if c == _reel_rect:
+			continue
+		if c is TextureRect and c.get_index() == 1 and _tex("bg") != null:
+			c.visible = false            # the still arena picture gives way to the blow
+			continue
+		if not _reel_shown:
+			c.modulate.a = 0.0
 
 ## Yahya's Gemini buttons (Dec 17): plate btn_<plate>.png / btn_<plate>_p.png (pressed)
 ## as 9-slices, icon bicon_<icon>.png on the left, the word written by the game.

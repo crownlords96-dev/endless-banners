@@ -147,9 +147,33 @@ const LIST := [
 		"req": {}
 	},
 	{
+		"id": "c_cleopatra",
+		"n": "Cleopatra",
+		"p": "res://assets/portraits/custom/c_cleopatra.png",
+		"req": {}
+	},
+	{
+		"id": "c_kusunoki",
+		"n": "Kusunoki Masashige",
+		"p": "res://assets/portraits/custom/c_kusunoki.png",
+		"req": {}
+	},
+	{
+		"id": "c_lu_bu",
+		"n": "Lu Bu",
+		"p": "res://assets/portraits/custom/c_lu_bu.png",
+		"req": {}
+	},
+	{
 		"id": "c_eulji_mundeok",
 		"n": "Eulji Mundeok",
 		"p": "res://assets/portraits/custom/c_eulji_mundeok.png",
+		"req": {}
+	},
+	{
+		"id": "c_cao_cao",
+		"n": "Cao Cao",
+		"p": "res://assets/portraits/custom/c_cao_cao.png",
 		"req": {}
 	},
 	{
