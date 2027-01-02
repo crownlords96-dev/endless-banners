@@ -107,6 +107,10 @@ const BANK := ["swing_sword", "swing_spear", "whirl_spear", "swing_heavy", "dodg
 	# Dec 31: Tariq's ship and walking in its sea (tools/ship_sounds.py)
 	"sea_in", "sea_out", "water_step", "water_splash", "ship_creak", "ship_crash", "ship_blast",
 	"fire_catch", "fire_burn",
+	# Dec 31: the straw army, the bow over the Nile, the great battery (tools/ult_sounds.py)
+	"straw_rise", "straw_volley", "straw_fire", "straw_blast",
+	"nile_rise", "nile_burst", "bow_draw", "bow_giant", "arrow_big", "arrow_giant",
+	"cannon_roll", "cannon_fire", "cannon_charge", "cannon_giant", "cannon_quake",
 	# Dec 31: Lu Bu's horse (Higgsfield sound effects)
 	"hare_neigh", "hare_gallop", "hare_sweep",
 	# Dec 25: weekend events (World Boss fight, event page), Higgsfield sound effects
@@ -153,6 +157,7 @@ const BANK_DB := {"tkneel": -9.0, "tgulp": -3.0, "tpress": -3.0, "tgasp": -4.0, 
 	"ship_creak": -8.0, "fire_catch": -2.0, "crowd": -7.0, "crowd_gasp": -7.0, "draw": -8.0, "guard_up": -11.0, "blood": -9.0,
 	"clatter": -7.0, "glow": -8.0, "shield_crack": -5.0, "fall": 2.0, "drop": -3.0, "dodge": -4.0, "whirl_spear": -2.0,
 	"step": -12.0, "heartbeat": -4.0, "grunt": -5.0, "horn": -4.0, "wind": -3.0, "skill": -3.0,
+	"straw_rise": -5.0, "straw_volley": -4.0, "nile_rise": -4.0, "bow_draw": -9.0, "bow_giant": -6.0, "cannon_roll": -5.0, "cannon_charge": -4.0,
 	"coin_clink": -7.0, "coin_toss": -4.0, "stat_reveal": -4.0, "rank_up": -3.0, "plate_click": -2.0,
 	"boss_rocks": -3.0, "boss_warn": -4.0, "boss_hurt": -5.0, "boss_step": -8.0, "event_horn": -5.0,
 	"war_drums": -4.0, "gong": -3.0, "prize": -3.0}

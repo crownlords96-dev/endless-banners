@@ -1,9 +1,11 @@
 class_name Volley3D
 extends Node3D
-## Cleopatra's ultimate, "Three Arrows of the Nile": a giant bow appears above her. She aims
+## Cleopatra's ultimate, "Three Arrows of the Nile": the river wells up under the opponent and
+## he wades in it at half his pace, while a giant bow appears above her. She aims
 ## each of its three arrows herself: a green ring on the sand shows where it comes down (the
 ## opponent's own ring follows him a little late, so he can run out of it). An arrow strikes
 ## who stands there, stays in the sand STAY seconds and breathes poison round itself.
+## The third arrow is a giant: a wider ring, a blow that throws him down.
 ## Online the shooter's phone says where each arrow goes ("mark").
 
 const SHOTS := 3
@@ -15,8 +17,13 @@ const HIT := 1.35            # metres: the arrow itself strikes
 const CLOUD := 2.3           # metres of poison round it
 const STAY := 5.0
 const BEAT := 0.5
-const BOW := 1.75            # metres of one unit of the bow
+const BOW := 3.3            # metres of one unit of the bow
 const ARROW := 0.78          # the arrow against the bow
+const BIG := 1.75            # the third arrow against the others
+const BIG_AIM := 1.25        # and how much longer she draws it
+const BIG_HIT := 2.7
+const FLOOD := 7.0           # metres of river round the place where he stood
+const SLOW := 0.55
 const REST := -0.27
 const FULL := -0.98
 const TIP := 0.80
@@ -44,8 +51,10 @@ void fragment() {
 	ALPHA = smoothstep(0.0, 0.75, face) * smoothstep(0.22, 0.7, m) * 0.62 * k;
 }"
 static var _smoke: Shader = null
+static var _wood: BaseMaterial3D = null
 
 var war: Node
+var u := {}
 var f: Fighter3D
 var world: Node3D
 var own := false
@@ -63,6 +72,11 @@ var phase := "come"          # come / aim / lock / loose / rest / leave
 var show_t := 0.9
 var draw := 0.0
 var face := Vector3.BACK
+var water: Water3D
+var mid := Vector3.ZERO      # of the river
+var tide := 0.0              # 0..1: how far it has come
+var slowed := false
+var last := false            # the giant one is on the string
 var stuck: Array = []        # {"n", "at", "life", "beat", "smoke": []}
 
 static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, mine: bool, far: bool) -> Volley3D:
@@ -70,6 +84,7 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, min
 	s.war = battle
 	s.world = into
 	s.f = who
+	s.u = u
 	s.own = mine
 	s.remote = far
 	s.show_t = float(u["hit"])
@@ -125,6 +140,15 @@ static func raise(battle: Node, into: Node3D, who: Fighter3D, u: Dictionary, min
 	s.mark.visible = false
 	s.face = who.forward()
 	s.pt = s._foe_at()
+	s.mid = s.pt
+	s.water = Water3D.lay(s, into, who, FLOOD, s._under)
+	s.water.m.set_shader_parameter("round", 1.0)
+	s.water.m.set_shader_parameter("mid", Vector2(s.mid.x, s.mid.z))
+	s.water.m.set_shader_parameter("deep", Vector3(0.0, 0.36, 0.37))
+	s.water.m.set_shader_parameter("clear", Vector3(0.04, 0.6, 0.5))
+	s.water.sheet.position = Vector3(s.mid.x, Water3D.LEVEL, s.mid.z)
+	Sfx.play("nile_rise")
+	Sfx.play("bow_giant")
 	s._hang(0.0)
 	return s
 
@@ -132,6 +156,14 @@ func _new_arrow(into: Node3D, k: float) -> Node3D:
 	var a: Node3D = (load("res://assets/3d/fx/cleopatra_ult_arrow.glb") as PackedScene).instantiate()
 	a.scale = Vector3.ONE * k
 	into.add_child(a)
+	for mi: MeshInstance3D in a.find_children("*", "MeshInstance3D", true, false):
+		if _wood == null:
+			# a shaft that stands right before the camera thins out
+			_wood = mi.get_active_material(0).duplicate()
+			_wood.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			_wood.distance_fade_min_distance = 2.4
+			_wood.distance_fade_max_distance = 5.0
+		mi.material_override = _wood
 	return a
 
 func _foe_at() -> Vector3:
@@ -147,9 +179,35 @@ func _aimed() -> Vector3:
 		return f.holder.global_position + off.limit_length(15.0)
 	return _foe_at()
 
+## Is this place under the river now?
+func _under(p: Vector3) -> bool:
+	return tide > 0.0 and Vector2(p.x - mid.x, p.z - mid.z).length() < FLOOD * (tide * 0.84 - 0.06)
+
+## It wells up while the bow comes and runs off after the last arrow; he is slow in it.
+func _river(dt: float) -> void:
+	# it stays a moment longer, so that the giant one is seen to strike water
+	var on := phase in ["come", "aim", "lock", "loose", "leave"] or phase == "done" and clock < 0.8
+	if on:
+		tide = minf(1.0, tide + dt / show_t)
+	elif tide > 0.0:
+		if tide >= 1.0:
+			Sfx.play("sea_out")
+		tide = maxf(0.0, tide - dt * 0.7)
+	water.visible = tide > 0.0
+	water.m.set_shader_parameter("front", lerpf(-0.2, 0.84, tide) if on else 0.84)
+	water.m.set_shader_parameter("gone", 0.0 if on else 1.0 - tide)
+	water.sheet.position.y = Water3D.LEVEL if on else lerpf(0.02, Water3D.LEVEL, tide)
+	if water.visible:
+		water.wade(dt)
+	var foe: Fighter3D = f.foe
+	var wades := on and foe.alive() and not foe.airborne() and _under(foe.holder.global_position)
+	if wades != slowed:
+		slowed = wades
+		foe.pace(SLOW if wades else 1.0)
+
 ## The bow hangs over her, tilted so that she sees its limbs, its arrow toward the ring.
 func _hang(k: float) -> void:
-	var at := f.holder.global_position + Vector3(0, 3.15 + 1.3 * (1.0 - k), 0) + face * 0.5
+	var at := f.holder.global_position + Vector3(0, 4.5 + 1.6 * (1.0 - k), 0) + face * 1.6
 	at.y += sin(Time.get_ticks_msec() * 0.0018) * 0.05
 	# held flat like a pair of wings and pointing up: the arrow goes over in a high arc, and
 	# from behind her the whole bow is seen, not its edge
@@ -159,7 +217,9 @@ func _hang(k: float) -> void:
 	bow.global_position = at
 	bow.global_basis = Basis.looking_at(-to, Vector3.UP) * Basis(Vector3.BACK, -PI * 0.5) * Basis.from_scale(Vector3.ONE * BOW * maxf(0.02, k))
 	var nock := Vector3(0, 0, lerpf(REST, FULL, draw))
-	arrow.position = nock + Vector3(0, 0, 2.0 * ARROW - 0.02)
+	var size := ARROW * (lerpf(1.0, BIG, smoothstep(0.1, 0.7, draw)) if last else 1.0)
+	arrow.scale = Vector3.ONE * size
+	arrow.position = nock + Vector3(0, 0, 2.0 * size - 0.02)
 	for i in 2:
 		var tip := Vector3(0, TIP * (1.0 if i == 0 else -1.0), REST)
 		var d := nock - tip
@@ -180,13 +240,13 @@ func _process(dt: float) -> void:
 			if k >= 1.0:
 				_go("aim")
 		"aim":
-			var k := clampf(clock / AIM, 0.0, 1.0)
+			var k := clampf(clock / (BIG_AIM if last else AIM), 0.0, 1.0)
 			draw = smoothstep(0.0, 0.8, k)
 			pt = pt.lerp(_aimed(), minf(1.0, dt * (9.0 if own else 4.5)))
 			mark.visible = true
 			mark_m.albedo_color.a = 0.45 + 0.35 * k
 			_hang(1.0)
-			if remote and k >= 1.0 and marks.is_empty() and clock < AIM + 0.7:
+			if remote and k >= 1.0 and marks.is_empty() and clock < (BIG_AIM if last else AIM) + 0.7:
 				pass      # his phone has not said yet
 			elif k >= 1.0:
 				if not marks.is_empty():
@@ -215,33 +275,37 @@ func _process(dt: float) -> void:
 				bow.visible = false
 				_go("done")
 		"done":
-			if stuck.is_empty():
+			if stuck.is_empty() and tide <= 0.0:
 				queue_free()
-	mark.global_position = pt + Vector3(0, 0.05, 0)
+	mark.global_position = pt + Vector3(0, 0.05 + (Water3D.LEVEL if _under(pt) else 0.0), 0)
+	mark.scale = mark.scale.lerp(Vector3.ONE * (BIG_HIT / HIT if last else 1.0), minf(1.0, dt * 8.0))
 	mark.rotation.y += dt * 1.4
+	_river(dt)
 	_poison(dt)
 
 func _go(p: String) -> void:
 	phase = p
 	clock = 0.0
 	if p == "aim":
-		Sfx.play("bow")
+		last = shot == SHOTS - 1
+		Sfx.play("bow_giant" if last else "bow_draw")
 
 func _loose() -> void:
 	_go("loose")
 	shot += 1
 	arrow.visible = false
-	Sfx.play("bow")
-	Sfx.play("wind")
-	var a := _new_arrow(world, ARROW * BOW)
+	Sfx.play("arrow_giant" if last else "arrow_big")
+	var size := ARROW * BOW * (BIG if last else 1.0)
+	var a := _new_arrow(world, size)
 	var from := arrow.global_position
 	var to := pt
 	# it leans back toward her where it stands
 	var way := to - from
 	way.y = 0
 	var lie := (way.normalized() * 0.55 + Vector3(0, -1.0, 0)).normalized()
-	var big := Basis.from_scale(Vector3.ONE * ARROW * BOW)
-	var end := to + lie * 0.35
+	var big := Basis.from_scale(Vector3.ONE * size)
+	var end := to + lie * 0.2 * size
+	var giant := last
 	var fly := func(k: float) -> void:
 		var p := from.lerp(end, k) + Vector3(0, PEAK * 4.0 * k * (1.0 - k), 0)
 		var d := (end - from) + Vector3(0, PEAK * 4.0 * (1.0 - 2.0 * k), 0)
@@ -253,18 +317,35 @@ func _loose() -> void:
 	tw.tween_method(fly, 0.0, 1.0, FLY)
 	tw.tween_callback(func():
 		a.global_basis = Basis.looking_at(-lie, Vector3.UP) * big
-		_land(a, to))
+		_land(a, to, giant))
 	tw.tween_property(a, "rotation:z", a.rotation.z + 0.05, 0.05)
 	tw.tween_property(a, "rotation:z", a.rotation.z, 0.12)
 
-func _land(a: Node3D, at: Vector3) -> void:
+func _land(a: Node3D, at: Vector3, giant: bool) -> void:
+	var k := 2.0 if giant else 1.0
 	Sfx.play("quake")
-	Sfx.play("hit_heavy")
-	war.shake = maxf(war.shake, 0.35)
-	Bits3D.dirt(world, at, 16, 1.4)
-	Bits3D.ring(world, at, GREEN, CLOUD, 0.45)
-	Bits3D.flash(world, at + Vector3(0, 0.8, 0), GREEN, 3.0, 0.3)
-	war._volley_hits(f, at, HIT)
+	Sfx.play("nile_burst" if giant else "hit_heavy")
+	war.shake = maxf(war.shake, 0.9 if giant else 0.4)
+	if _under(at):
+		water.plunge(at, 1.0 + 0.7 * k)
+		water.splash(at, 14 * int(k))
+		if giant:
+			water.crown(at, 4.6)
+			water.crown(at, 2.4)
+			for i in 6:     # the whole river is struck: rings run out to its banks
+				var b := i * TAU / 6.0
+				water.ripple(at + Vector3(sin(b), 0, cos(b)) * 1.6, 2.4)
+	else:
+		Bits3D.dirt(world, at, 16 * int(k), 1.4 * k)
+		if giant:
+			Bits3D.rocks(world, at, 2.6, 12)
+	Bits3D.ring(world, at + Vector3(0, 0.25, 0), GREEN, 6.5 if giant else CLOUD, 0.6 if giant else 0.45)
+	Bits3D.flash(world, at + Vector3(0, 0.8, 0), GREEN, 3.0 * k, 0.4)
+	if giant:
+		Bits3D.shell(world, at, GREEN, 3.6, 0.4)
+		war._volley_hits(f, at, BIG_HIT, float(u["last"]), float(u["down"]))
+	else:
+		war._volley_hits(f, at, HIT, float(u["mult"]))
 	if _smoke == null:
 		_smoke = Shader.new()
 		_smoke.code = SMOKE
@@ -323,6 +404,8 @@ func _clear(s: Dictionary) -> void:
 		c["n"].queue_free()
 
 func _exit_tree() -> void:
+	if slowed and f != null and is_instance_valid(f.foe):
+		f.foe.pace(1.0)
 	for s in stuck:
 		if is_instance_valid(s["n"]):
 			_clear(s)

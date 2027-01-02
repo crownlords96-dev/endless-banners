@@ -5,7 +5,7 @@ extends Ships3D
 ## fight, an oar as long as a ship rises over him and comes down on the closed ring, and the
 ## sea is split in two: two walls of water stand up along the cut, lean over the ring, and fall
 ## shut on it as one giant wave (Yahya, Jan 1: the sea itself is the blow).
-## The water, the splashes and the feet in it are Ships3D's.
+## The water, the splashes and the feet in it are Water3D's.
 
 const CATCH := 3.0
 const RAISE := 0.62     # the oar comes up out of the sea...
@@ -198,7 +198,8 @@ static func rise(battle: Node, into: Node3D, who: Fighter3D, def: Dictionary, mi
 	# the sun stands ahead of the one who watches; the sea comes from there
 	s.sun_way = s.line if mine else -s.line
 	s.dir = -s.sun_way
-	s._water()
+	s.water = Water3D.lay(s, into, who, SEA, s.wet)
+	s.water.m.set_shader_parameter("dir", Vector2(s.dir.x, s.dir.z))
 	s.day_find()
 	s._sun_up()
 	who.cast(s.show_t + RAISE + HUSH + FALL + 0.7)
@@ -223,7 +224,7 @@ func _sun_dress() -> void:
 	halo.scale = Vector3.ONE * 2.1
 	sun_ball.add_child(halo)
 	var side := Vector3(sun_way.z, 0, -sun_way.x)
-	var tongue := _lathe([[0.0, -0.06], [0.07, -0.03], [0.085, 0.05], [0.075, 0.13], [0.05, 0.23], [0.02, 0.34], [0.0, 0.4]], 10)
+	var tongue := Blaze3D.lathe([[0.0, -0.06], [0.07, -0.03], [0.085, 0.05], [0.075, 0.13], [0.05, 0.23], [0.02, 0.34], [0.0, 0.4]], 10)
 	var many := 9 if Bits3D.lite else TONGUES
 	for i in many:
 		# on the edge as it is seen, the upper half only
@@ -278,7 +279,7 @@ func _sun_live(dt: float) -> void:
 		c.global_position = sun_at - sun_way * (SUN_R + 0.4) + (clouds[i]["way"] as Vector3) * (3.6 - shine * 0.35) + Vector3(0, 4.9 if i == 0 else 3.3, 0)
 		c.scale = Vector3(s, s, s).max(Vector3.ONE * 0.01) * (1.0 if i == 0 else 0.75)
 	# its light lies on the water as a path of gold
-	sea_m.set_shader_parameter("sun", Vector4(sun_at.x, sun_at.z, warm * (1.0 + flare), 1.0))
+	water.m.set_shader_parameter("sun", Vector4(sun_at.x, sun_at.z, warm * (1.0 + flare), 1.0))
 
 var shine := 0.0
 var sun_at := Vector3.ZERO     # where it stands on the sea
@@ -317,7 +318,7 @@ func _process(dt: float) -> void:
 		"split":
 			_split()
 		"leave":
-			sea_m.set_shader_parameter("gone", clampf(clock / 0.9, 0.0, 1.0))
+			water.m.set_shader_parameter("gone", clampf(clock / 0.9, 0.0, 1.0))
 			if oar != null:
 				oar.scale = Vector3.ONE * maxf(0.01, 1.0 - clock * 3.0)
 			if clock > 1.3:
@@ -326,11 +327,11 @@ func _process(dt: float) -> void:
 	day(DAWN, warm)
 	sun_ball.position.y = lerpf(-SUN_R - 0.3, 1.9, smoothstep(0.0, 1.0, warm))
 	_sun_live(dt)
-	_wade(dt)
+	water.wade(dt)
 
 func _in(dt: float) -> void:
 	var k := clampf(clock / show_t, 0.0, 1.0)
-	sea_m.set_shader_parameter("front", lerpf(-1.15, 1.25, k))
+	water.m.set_shader_parameter("front", lerpf(-1.15, 1.25, k))
 	if not fixed:
 		pt = pt.lerp(at_foe(), minf(1.0, dt * lerpf(12.0, 3.0, k)))
 		if k >= 0.82:
@@ -342,9 +343,9 @@ func _in(dt: float) -> void:
 	if not waved and wet(pt):
 		# the first wave runs over the ring
 		waved = true
-		plunge(pt, 1.2)
+		water.plunge(pt, 1.2)
 		if own:
-			_splash(pt, 14)
+			water.splash(pt, 14)
 		war.shake = maxf(war.shake, 0.2)
 		war._volley_hits(f, pt, CATCH, float(u["cut"]))
 	if k >= 1.0 and fixed:
@@ -360,7 +361,7 @@ func _in(dt: float) -> void:
 		f.play("heavy", 1.33 * 0.38 / (RAISE + HUSH), 0.15)
 		Sfx.play("sea_out")
 		Sfx.play("draw")
-		plunge(start + line * 0.9, 1.3)
+		water.plunge(start + line * 0.9, 1.3)
 
 ## The oar: its grip in his hands, the blade away from him. Along its own +y.
 func _carve() -> void:
@@ -374,7 +375,7 @@ func _carve() -> void:
 		[[[0.0, -0.55], [0.2, -0.5], [0.22, -0.3], [0.13, -0.18], [0.14, 2.6], [0.19, 4.6], [0.2, 5.2]], 1.0],
 		[[[0.12, 4.4], [0.3, 4.9], [0.62, 5.6], [0.78, 6.6], [0.8, 7.9], [0.66, 8.6], [0.3, 8.95], [0.0, 9.0]], 0.24]]:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _lathe(part[0], 14)
+		mi.mesh = Blaze3D.lathe(part[0], 14)
 		mi.material_override = m
 		oar.add_child(mi)
 		mi.scale = Vector3(float(part[1]), g, 1.0)     # flat: the edge falls first
@@ -414,7 +415,7 @@ func _blow() -> void:
 	Sfx.play("sea_in")
 	war.shake = maxf(war.shake, 0.8)
 	Bits3D.flash(world, pt + Vector3(0, 1.2, 0), GOLD, 5.0, 0.4)
-	sea_m.set_shader_parameter("split", Vector4(start.x, start.z, line.x, line.z))
+	water.m.set_shader_parameter("split", Vector4(start.x, start.z, line.x, line.z))
 	# the walls end before the eyes of the one who is hit
 	var out_there := (pt - start).dot(line)
 	var far := length + 5.0 if own else out_there + 3.2
@@ -442,7 +443,7 @@ func _blow() -> void:
 		var a := float(i) / n
 		var sd := 1.0 if i % 2 == 0 else -1.0
 		var out := Vector3(line.z, 0, -line.x) * sd
-		_drop(start + line * (1.0 + a * length) + out * 0.7 + Vector3(0, LEVEL, 0), out * randf_range(2.5, 6.0) + line * 1.5 + Vector3(0, randf_range(5.0, 9.5), 0), randf_range(0.05, 0.13) * (1.0 if own else 0.6))
+		water.drop(start + line * (1.0 + a * length) + out * 0.7 + Vector3(0, LEVEL, 0), out * randf_range(2.5, 6.0) + line * 1.5 + Vector3(0, randf_range(5.0, 9.5), 0), randf_range(0.05, 0.13) * (1.0 if own else 0.6))
 	Bits3D.dirt(world, pt, 22, 1.8)
 	war._volley_hits(f, pt, CATCH, float(u["oar"]))
 
@@ -454,7 +455,7 @@ func _split() -> void:
 		m.set_shader_parameter("shut", fall * fall)
 		m.set_shader_parameter("sunk", sunk)
 	var wide := OPEN * smoothstep(0.0, 0.14, clock) * (1.0 - fall * fall)
-	sea_m.set_shader_parameter("open", Vector2(wide, clock * RACE))
+	water.m.set_shader_parameter("open", Vector2(wide, clock * RACE))
 	if not shut:
 		# the ring says when they come down: time to run out of the cut
 		mark(pt, CATCH, clock / (LOOM + SHUT))
@@ -486,16 +487,16 @@ func _shut() -> void:
 	flare = 1.0
 	var size := 1.0 if own else 0.7
 	Bits3D.flash(world, pt + Vector3(0, 1.4, 0), Color(0.75, 0.95, 1.0), 4.0, 0.35)
-	crown(pt, 2.7 * size)
-	crown(pt, 1.7 * size)
-	plunge(pt, 1.6)
+	water.crown(pt, 2.7 * size)
+	water.crown(pt, 1.7 * size)
+	water.plunge(pt, 1.6)
 	for i in 2:
-		plunge(pt + line * (2.2 if i == 0 else -2.2), 1.2)
+		water.plunge(pt + line * (2.2 if i == 0 else -2.2), 1.2)
 	var n := 18 if Bits3D.lite else 60
 	for i in n:
 		var a := TAU * i / n
 		var o := Vector3(cos(a), 0, sin(a))
-		_drop(pt + o * randf_range(0.3, 1.6) + Vector3(0, 0.5, 0), o * randf_range(1.0, 4.5) + Vector3(0, randf_range(6.0, 12.0), 0), randf_range(0.08, 0.24) * size * (1.0 if own else 0.7))
+		water.drop(pt + o * randf_range(0.3, 1.6) + Vector3(0, 0.5, 0), o * randf_range(1.0, 4.5) + Vector3(0, randf_range(6.0, 12.0), 0), randf_range(0.08, 0.24) * size * (1.0 if own else 0.7))
 	war._volley_hits(f, pt, CATCH, float(u["mult"]), float(u["down"]))
 
 func wet(p: Vector3) -> bool:

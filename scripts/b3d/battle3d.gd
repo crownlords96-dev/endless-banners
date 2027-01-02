@@ -91,12 +91,14 @@ const ULTS := {
 	# "fort": a castle round him for Fort3D.HOLD seconds; its walls fall on who stands near ("mult")
 	"constantine": {"n": "Walls of the New Rome", "sign": "fort", "voice": "ult",
 		"model": "res://assets/3d/fx/constantine_ult_wall.glb", "down": 1.75, "mult": 4.5, "t": 1.2, "hit": 1.0},
-	# "volley": a giant bow, three arrows she aims ("mult" each), then poison ("sap" twice a second)
+	# "volley": the Nile rises under him and slows him; a giant bow, three arrows she aims ("mult"
+	# each, the last and largest "last", "down"), then poison ("sap" twice a second)
 	"cleopatra": {"n": "Three Arrows of the Nile", "sign": "volley", "voice": "ult",
-		"model": "res://assets/3d/fx/cleopatra_ult_bow.glb", "mult": 1.4, "sap": 1.5, "t": 1.0, "hit": 0.9},
-	# "battery": a giant cannon at his side, three balls at the opponent ("mult" each), the holes burn ("sap")
+		"model": "res://assets/3d/fx/cleopatra_ult_bow.glb", "mult": 1.2, "last": 2.2, "down": 1.4, "sap": 1.5, "t": 1.0, "hit": 0.9},
+	# "battery": a giant cannon at his side, two balls at the opponent ("mult" each), then one huge
+	# ball of fire ("last", "down"); the holes burn ("sap")
 	"selim": {"n": "Grand Battery", "sign": "battery", "voice": "ult",
-		"model": "res://assets/3d/fx/selim_ult_cannon.glb", "mult": 1.6, "sap": 1.5, "glow": Color(1.0, 0.36, 0.12), "t": 1.0, "hit": 0.9},
+		"model": "res://assets/3d/fx/selim_ult_cannon.glb", "mult": 1.3, "last": 2.4, "down": 1.5, "sap": 1.5, "glow": Color(1.0, 0.36, 0.12), "t": 1.0, "hit": 0.9},
 	# "sword": it falls from the sky on him ("mult", "down"), then four bolts go down it ("zap" each)
 	"liu_che": {"n": "Sword of Heaven", "sign": "sword", "voice": "ult",
 		"model": "res://assets/3d/fx/liu_che_ult_sword.glb", "mult": 2.6, "zap": 0.9, "down": 1.3, "t": 1.1, "hit": 1.0},
@@ -325,12 +327,12 @@ func _ult_cast(f: Fighter3D) -> void:
 		volley[f] = Volley3D.raise(self, world, f, u, f == hero, net and f == foe)
 		Bits3D.rise(world, at, Volley3D.GREEN, 30, 1.3)
 		if f == hero:
-			high_t = float(u["hit"]) + 5.4
+			high_t = float(u["hit"]) + 7.4
 		return
 	if String(u.get("sign", "")) == "battery":
 		volley[f] = Battery3D.raise(self, world, f, u, f == hero, net and f == foe)
 		if f == hero:
-			high_t = float(u["hit"]) + 5.4
+			high_t = float(u["hit"]) + 7.6
 		return
 	var stays := stay_kinds()
 	var long := {"sword": 6.5, "dial": 6.5, "ships": 9.5, "straw": 3.4, "frost": 8.5, "duels": 2.6, "dawn": 4.1, "chains": 2.6, "fjord": 9.5, "aurora": 3.6, "stone": 3.3, "crescent": 2.6, "peaks": 2.9, "thunder": 2.6, "arrows": 2.8, "cavalry": 2.0, "scroll": 2.6, "yi": 2.6, "great_hammer": 2.9, "muster": 2.6, "phalanx": 3.3, "horse": -1.7}   # on the horse he is high enough himself
@@ -559,12 +561,12 @@ func _volley_hits(f: Fighter3D, at: Vector3, rad: float, mult := 0.0, down := 0.
 		_cheer("crowd")
 		victim.knock(down)
 
-## The sea of Tariq's ultimate, where it covers this place now; else null.
-func sea_at(p: Vector3) -> Ships3D:
+## The water of an ultimate (Tariq's sea, Cleopatra's Nile) where it covers this place; else null.
+func sea_at(p: Vector3) -> Water3D:
 	for who in volley:
 		var v = volley[who]
-		if is_instance_valid(v) and v is Ships3D and (v as Ships3D).wet(p):
-			return v
+		if is_instance_valid(v) and v.get("water") is Water3D and (v.water as Water3D).wet(p):
+			return v.water
 	return null
 
 ## He fell on the ice: the other phone shows it too.
