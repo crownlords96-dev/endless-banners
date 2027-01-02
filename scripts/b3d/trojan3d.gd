@@ -80,6 +80,7 @@ var tint := false
 var cart: TrojanCart         # the ring round the cart, its marks and sounds
 var hold: TrojanHold         # the half-way lines
 var life: TrojanLife
+var water: TrojanWater
 var signs: TrojanSign       # what the team tells one another
 var dusk: TrojanDusk         # the last two minutes
 var fader: OcclusionFader    # what stands between the camera and him is seen through
@@ -128,6 +129,8 @@ func _ready() -> void:
 	cart.setup(horse, world)
 	hold = TrojanHold.new()
 	hold.setup(world)
+	water = TrojanWater.new()
+	water.setup(world)
 	life = TrojanLife.new()
 	life.setup(world, cam)
 	dusk = TrojanDusk.new()
@@ -301,6 +304,7 @@ func _process(dt: float) -> void:
 			steps.append(flat(u))
 	steps.append(horse.flat())
 	life.tick(dt, steps)
+	_wade(dt)
 	if live:
 		if clock <= TrojanDusk.FROM and clock + dt > TrojanDusk.FROM:
 			say("THE LAST TWO MINUTES", 3.0)
@@ -308,6 +312,7 @@ func _process(dt: float) -> void:
 			Sfx.play("gong")
 		signs.tick(dt)
 	dusk.tick(dt, clock, live, Data.sound_on)
+	water.dusk(dusk.k)
 	_fly(dt)
 	_gates(dt)
 	_shades(dt)
@@ -528,6 +533,18 @@ func _mark(u: Dictionary, reach: float) -> Dictionary:
 			bd = l
 			best = o
 	return best
+
+## Who stands in a stream, and how fast he goes through it.
+func _wade(dt: float) -> void:
+	var who := []
+	for i in units.size():
+		var p := flat(units[i])
+		if alive(units[i]) and not riding(units[i]) and float(units[i]["y"]) < -0.15 and TrojanMap.in_river(p):
+			who.append([p, p.distance_to(units[i].get("wet_at", p)) / maxf(dt, 0.001), fposmod(i * 0.618, 1.0)])
+		units[i]["wet_at"] = p
+	var eye := Vector2(cam.global_position.x, cam.global_position.z)
+	who.sort_custom(func(a, b): return eye.distance_squared_to(a[0]) < eye.distance_squared_to(b[0]))
+	water.tick(who)
 
 func _strike(u: Dictionary, nm: String) -> bool:
 	var f: Fighter3D = u["f"]

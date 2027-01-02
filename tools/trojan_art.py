@@ -2,7 +2,8 @@
 """The materials and the sky of the Trojan Horse map, cut from Yahya's Gemini pictures of Jan 2 2027
 (kept in the project's folder crown96-trojan/gemini: graphics_2_player.jpg and graphics_4_parts.jpg).
   python3 tools/trojan_art.py PICTURES assets/3d/map/trojan
-Makes grass, straw, dirt, block and board .jpg, each without a seam, and sky.jpg."""
+Makes grass, straw, dirt and board .jpg, each without a seam, and sky.jpg; from his two castle sheets of the same
+day (castle_swatches.jpg, castle_wall.jpg) wall, plaster, worn, block, foot, tile, tile_blue and wood .jpg."""
 import os, sys
 import numpy as np
 from PIL import Image, ImageFilter
@@ -82,7 +83,19 @@ K = 2576 / 2000; take = lambda im, x0, y0, x1, y1: im[int(y0 * K):int(y1 * K), i
 swatch("leaves", 30, .9, size=256, a=take(parts, 99, 209, 205, 315), mild=(1.0, .80))
 wall = np.asarray(Image.open(SRC + "/graphics_3_castle.jpg").convert("RGB")).astype(np.float32)
 swatch("stone", 20, .9, size=256, a=take(wall, 200, 640, 380, 780), mild=(1.1, .86))
-swatch("plaster", 22, .75, a=take(wall, 226, 588, 428, 752))             # the old plaster of his curtain wall
-swatch("wood", 9, .5, size=256, a=parts[1048 + 166:1048 + 226, SW["board"] + 24:SW["board"] + 290].transpose(1, 0, 2), mild=(1.0, .84))       # the grain of one of his boards
-b = np.asarray(Image.open(OUT + "/block.jpg")).astype(np.float32); m = b.mean((0, 1)); Image.fromarray(np.clip(m + (b - m) * .68 + (16, 12, 4), 0, 255).astype(np.uint8)).save(OUT + "/block.jpg", quality=88)       # softer joints, as on the gate
+
+def laid_out(name, a, w, h, sides, flat=.5, ov=60, up=True, q=86):
+    """A swatch closed side to side (and top to bottom), cut where its joints meet; prints the share of it that is left."""
+    H0, W0 = a.shape[:2]; a = close(a, ov, range(int(W0 * sides), W0 - ov, 2))
+    if up: a = close(a.transpose(1, 0, 2), ov, range(int(H0 * sides), H0 - ov, 2)).transpose(1, 0, 2)
+    lo = blur(a, H0 / 7) if up else np.repeat(a.mean(1, keepdims=True), a.shape[1], 1) * 0 + blur(a, H0 / 6) - blur(a, H0 / 6).mean(1, keepdims=True) + a.mean((0, 1))
+    a = np.clip(a - (lo - a.mean((0, 1))) * flat, 0, 255).astype(np.uint8); t = Image.fromarray(np.tile(a, (1 + 2 * up, 3, 1))).resize((w * 3, h * (1 + 2 * up)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 50, 2)).crop((w, h * up, 2 * w, h * up + h))
+    t.save("%s/%s.jpg" % (OUT, name), quality=q); print(name, "wide", a.shape[1], "high", a.shape[0], "of", (W0, H0), np.asarray(t).mean((0, 1)).round())
+sheet = np.asarray(Image.open(SRC + "/castle_swatches.jpg").convert("RGB")).astype(np.float32); part = lambda c, r, d=5: take(sheet, 21 + 660 * c + d, 21 + 552 * r + d, 659 + 660 * c - d, 551 + 552 * r - d)
+laid_out("wall", np.asarray(Image.open(SRC + "/castle_wall.jpg").convert("RGB")).astype(np.float32), 2048, 1024, .8, .4, 90, False)       # one wall from its foot to its top
+laid_out("plaster", part(0, 0), 512, 512, .8, .8); laid_out("worn", part(1, 0), 512, 512, .7, .5); laid_out("block", part(2, 0), 512, 512, .6, .5, 40); laid_out("foot", part(0, 1), 512, 512, .6, .5, 40)
+t = part(1, 1, 3)[117:567, 88:498]; im = Image.fromarray(t.astype(np.uint8)).resize((512, 512), Image.LANCZOS); im.save(OUT + "/tile.jpg", quality=88)                # four tiles by four
+t = np.asarray(im).astype(np.float32); g = t.mean(2, keepdims=True); warm = (t[..., :1] - t[..., 2:]) / 90 - 1
+Image.fromarray(np.clip(g / g.mean() * np.array([60, 98, 160]) + warm * (-10, -4, 10), 0, 255).astype(np.uint8)).save(OUT + "/tile_blue.jpg", quality=88)          # the same clay for the west
+swatch("wood", 9, .5, size=256, a=take(sheet, 1590, 585, 1652, 790), mild=(.75, .85))       # the grain of one of his boards
 sky()

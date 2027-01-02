@@ -394,6 +394,27 @@ func _fires() -> void:
 			fire.set_instance_custom_data(n, Color(n * 0.27, 1, 0, 0))
 			n += 1
 			_sparks(b.position + Vector3(0, 2.3, 0))
+			var glow := OmniLight3D.new()           # its light leaps on the tower behind it and on the ground
+			glow.light_color = Color("#ff8a34")
+			glow.omni_range = 8.5
+			glow.omni_attenuation = 1.3
+			glow.distance_fade_enabled = true
+			glow.distance_fade_begin = 48.0
+			glow.distance_fade_length = 12.0
+			add_child(glow)
+			glow.position = b.position + Vector3(-m * 0.1, 2.35, 0)
+			glows.append(glow)
+
+## The fire never stands still: three slow and quick waves that never meet, its light moving with them.
+func _flicker() -> void:
+	for i in glows.size():
+		var s := i * 2.7
+		var f := 0.5 * sin(t * 7.1 + s) + 0.3 * sin(t * 13.7 + s * 2.0) + 0.2 * sin(t * 23.3 + s * 3.0)
+		glows[i].light_energy = GLOW * (1.0 + 0.30 * f)
+		glows[i].position.y = 2.35 + 0.10 * f
+		glows[i].position.z = (-5.9 if i % 2 == 0 else 5.9) + 0.09 * sin(t * 9.0 + s)
+const GLOW := 5.0
+var glows: Array[OmniLight3D] = []
 
 func _sparks(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
@@ -459,6 +480,7 @@ func _leaves() -> void:
 
 func tick(dt: float, who: Array) -> void:
 	t += dt
+	_flicker()
 	for i in flock.size():
 		var f: Array = flock[i]
 		var a := t * float(f[2]) + float(f[3])

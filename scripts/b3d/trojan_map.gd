@@ -291,7 +291,6 @@ static func build(world: Node3D) -> Dictionary:
 	rng.seed = 96
 	_sky(world)
 	_ground(world)
-	_rivers(world)
 	var gates := []
 	for t in 2:
 		var at := Node3D.new()           # a door looks to the field; the game slides it up
@@ -363,6 +362,7 @@ static func far_off(n: Node, metres: float) -> void:
 		g.visibility_range_end = metres
 		g.visibility_range_end_margin = 3.0
 
+const EVENING := [0.45, 0.75]
 static func _sky(world: Node3D) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -397,6 +397,18 @@ static func _sky(world: Node3D) -> void:
 	glow.light_color = Color("#ffc890")
 	glow.light_energy = 0.34
 	world.add_child(glow)
+	# each castle's own share of the evening: it falls on its front, as in Yahya's picture of the gate, and on
+	# nothing else, for the two fronts look at each other and no one sun could light them both
+	var faces := []
+	for t in 2:
+		var face := DirectionalLight3D.new()
+		face.rotation_degrees = Vector3(-30, 68 if t == 0 else -68, 0)
+		face.light_color = Color("#ffcf96")
+		face.light_energy = EVENING[t]
+		face.light_cull_mask = 2 << t
+		world.add_child(face)
+		faces.append(face)
+	world.set_meta("faces", faces)
 	var dome := MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radius = 330.0
@@ -437,6 +449,9 @@ static var _painted := {}
 
 ## The surfaces of the Blender pieces, by the name they carry: colour is painted on their corners,
 ## a brush grain goes over it. `still` pieces take the grain from their place in the world.
+## How many metres of wall one picture covers, wide and high.
+const SHEET := {"wall": Vector2(12.1, 7.2), "plaster": Vector2(4.4, 3.5), "worn": Vector2(4.1, 3.4), "block": Vector2(2.7, 2.15), "foot": Vector2(3.0, 2.6)}
+
 static func paint(what: String, still: bool) -> Material:
 	var k := what + str(still)
 	if _painted.has(k):
@@ -451,12 +466,23 @@ static func paint(what: String, still: bool) -> Material:
 		"wood":
 			m.albedo_texture = load(DIR + "wood.jpg")
 			m.albedo_color = Color(1.12, 1.12, 1.12)
-		"plank", "block", "plaster":        # his oak boards, his limestone and his old plaster, laid on from three sides
-			m.albedo_texture = load(DIR + {"plank": "board.jpg", "block": "block.jpg", "plaster": "plaster.jpg"}[what])
-			m.albedo_color = Color(1.05, 1.18, 1.34) if what == "plank" else Color(1.12, 1.12, 1.12)
+		"tile", "tile_blue":
+			m.albedo_texture = load(DIR + what + ".jpg")
+			m.albedo_color = Color(1.12, 1.12, 1.12)
+		"wall", "plaster", "worn", "block", "foot":      # his castle sheets, laid on from three sides
+			m.albedo_texture = load(DIR + what + ".jpg")
+			m.albedo_color = Color(1.14, 1.14, 1.14)
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = still
-			m.uv1_scale = Vector3.ONE * {"plank": 0.42, "block": 0.27, "plaster": 0.24}[what]
+			var size: Vector2 = SHEET[what]      # "wall" runs once from the ground to the battlements
+			m.uv1_scale = Vector3(1.0 / size.x, 1.0 / size.y, 1.0 / size.x)
+			m.uv1_triplanar_sharpness = 8.0
+		"plank":                            # his oak boards
+			m.albedo_texture = load(DIR + "board.jpg")
+			m.albedo_color = Color(1.05, 1.18, 1.34)
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = still
+			m.uv1_scale = Vector3.ONE * 0.42
 			m.uv1_triplanar_sharpness = 8.0
 		"paint":
 			m.albedo_texture = load(DIR + "stone.jpg")
@@ -549,96 +575,14 @@ static func piece(what: String, still := false) -> Node3D:
 			c.set_surface_override_material(i, paint(c.mesh.surface_get_material(i).resource_name, still))
 		if String(c.name).begins_with("land") or String(c.name).begins_with("sea"):
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif still and absf(c.get_aabb().get_center().x) > 83.0:
+			c.layers = 1 | (2 if c.get_aabb().get_center().x < 0.0 else 4)
 	return n
 
 static func _ground(world: Node3D) -> void:
 	world.add_child(piece("field", true))
 	for b: Vector3 in TrojanLayout.BLOCKS:
 		blocks.append([Vector2(b.x, b.y), b.z])
-	var sea := MeshInstance3D.new()
-	var sp := PlaneMesh.new()
-	sp.size = Vector2(900, 280)
-	sea.mesh = sp
-	sea.position = Vector3(0, -0.3, -56 - 140)
-	sea.material_override = _sea()
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(sea)
-
-static func _sea() -> ShaderMaterial:
-	var s := Shader.new()
-	s.code = "shader_type spatial;
-render_mode unshaded, fog_disabled;
-uniform sampler2D n : repeat_enable, filter_linear_mipmap;
-varying vec3 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	float a = texture(n, wp.xz * vec2(0.03, 0.07) + TIME * vec2(0.004, 0.012)).r;
-	float b = texture(n, wp.xz * vec2(0.07, 0.16) - TIME * vec2(0.006, -0.015)).r;
-	float k = a * 0.5 + b * 0.5;
-	float far = smoothstep(-70.0, -210.0, wp.z);
-	vec3 c = mix(vec3(0.36, 0.68, 0.68), vec3(0.98, 0.80, 0.56), far * 0.95);
-	float path = exp(-abs(wp.x - 30.0 + wp.z * 0.0) * 0.022);
-	c += vec3(1.0, 0.66, 0.32) * smoothstep(0.5, 0.66, k) * (0.12 + path * 0.6);
-	float foam = smoothstep(-66.0, -60.5, wp.z + (k - 0.5) * 7.0 + sin(TIME * 0.7 + wp.x * 0.07) * 0.9);
-	c = mix(c, vec3(1.0, 0.93, 0.82), foam * 0.85);
-	ALBEDO = pow(c, vec3(2.2));
-}"
-	var m := ShaderMaterial.new()
-	m.shader = s
-	m.set_shader_parameter("n", _noise(0.03, 3))
-	return m
-
-static func _noise(f: float, octaves: int) -> NoiseTexture2D:
-	var nz := FastNoiseLite.new()
-	nz.frequency = f
-	nz.fractal_octaves = octaves
-	var t := NoiseTexture2D.new()
-	t.seamless = true
-	t.width = 256
-	t.height = 256
-	t.generate_mipmaps = true
-	t.noise = nz
-	return t
-
-## The streams: clear over the stones, teal, with glints that run downhill.
-static func _stream() -> ShaderMaterial:
-	var s := Shader.new()
-	s.code = "shader_type spatial;
-render_mode unshaded, depth_draw_never;
-uniform sampler2D n : repeat_enable, filter_linear_mipmap;
-void fragment() {
-	vec2 q = vec2(UV.x * 0.12, UV.y * 0.11);
-	float a = texture(n, q - vec2(0.0, TIME * 0.05)).r;
-	float b = texture(n, q * 1.9 + vec2(0.3, -TIME * 0.09)).r;
-	float e = abs(UV.x);
-	float glint = smoothstep(0.57, 0.66, a * 0.5 + b * 0.5);
-	float foam = smoothstep(0.50, 0.72, e + (a - 0.5) * 0.9) * smoothstep(0.95, 0.7, e);
-	vec3 c = mix(vec3(0.34, 0.63, 0.64), vec3(0.52, 0.76, 0.74), b);
-	c = mix(c, vec3(0.97, 0.97, 0.90), max(glint * 0.8, foam * 0.55));
-	ALBEDO = pow(c, vec3(2.2));
-	ALPHA = mix(0.72, 0.95, max(glint, foam));
-}"
-	var m := ShaderMaterial.new()
-	m.shader = s
-	m.set_shader_parameter("n", _noise(0.03, 3))
-	return m
-
-static func _rivers(world: Node3D) -> void:
-	for m in [-1.0, 1.0]:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		var pts := TrojanLayout.RIVER
-		for i in pts.size():
-			var d: Vector2 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized().orthogonal() * 3.0
-			for s in [-m, m]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(s, i))
-				st.add_vertex(Vector3((pts[i].x + d.x * s) * m, -0.2, pts[i].y + d.y * s))
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		mi.material_override = _stream()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(mi)
 
 static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, kind: String) -> void:
 	var st := SurfaceTool.new()

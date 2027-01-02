@@ -1939,6 +1939,32 @@ func _demo_kinds() -> void:
 			t.live = false
 			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
 			await wait(1.5)
+		"water":      # the stream with men wading, the bridge, the sea
+			me["bot"] = false
+			for i in men.size():
+				put(men[i], Vector2(19.5 + i * 2.0, 18.1 + i * 1.3))
+			for v: Array in [[Vector3(14.0, 2.6, 23.0), Vector3(23.0, 0.0, 18.5)], [Vector3(24.5, 6.5, 14.0), Vector3(28.0, 0, 29.0)], [Vector3(36.5, 1.9, 32.5), Vector3(28.0, 0.2, 29.5)], [Vector3(-14, 9.5, 2), Vector3(-30, 0, 32)], [Vector3(12, 2.6, -44), Vector3(26, 1.0, -74)], [Vector3(-26, 9.0, -30), Vector3(-10, 0.0, -84)]]:
+				t.film = v
+				if v[0] == Vector3(14.0, 2.6, 23.0) and men.size() > 1:
+					men[1]["y"] = TrojanMap.WADE
+				await wait(0.5)
+		"wade":       # he runs up the stream, then the fire at the gate, then the sea
+			me["bot"] = false
+			t.auto = false
+			t.hud.visible = false
+			t.hud.stick = Vector2.ZERO
+			put(me, Vector2(17.6, 16.9))
+			me["y"] = TrojanMap.WADE
+			f.holder.rotation.y = 0.95
+			t.cam_to = f.holder.position
+			t.pitch = -0.2
+			for leg: Array in [[Vector3(25.5, 2.4, 15.0), Vector3(19.0, 0.2, 17.5), Vector3(28.0, 2.6, 17.5), Vector3(23.5, 0.2, 21.0), 3.6], [Vector3(77.0, 1.9, 2.4), Vector3(83.5, 2.0, 6.2), Vector3(78.2, 2.1, 3.2), Vector3(83.5, 2.2, 6.2), 3.0], [Vector3(64, 4.2, -5), Vector3(90, 6.2, 0), Vector3(70, 3.6, -2), Vector3(90, 6.4, 0), 3.0], [Vector3(-30, 7.0, -40), Vector3(-8, 0, -84), Vector3(-22, 6.0, -42), Vector3(0, 0, -84), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.hud.stick = Vector2(0, -1) if float(leg[4]) == 3.6 else Vector2.ZERO
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
 		"tour":       # a slow flight over the field and up to the gate
 			for i in 5:
 				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
