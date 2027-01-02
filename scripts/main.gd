@@ -12460,6 +12460,7 @@ func _map_result(won: bool, n: int, wr, lv0: int) -> Array:
 		var mats := Data.roll_mats(n, boss)
 		result = {"win": true, "n": n, "gold": gold, "xp": xp, "lv": lv, "gem": gem, "arm": arm, "mats": mats, "wear": wr, "poses": poses}
 		result["keys"] = Tavern.keys_from_map(boss)
+		result["prize"] = MapPrizes.grant(n)     # the stage's set prize (scripts/map_prizes.gd)
 		# bosses sometimes leave a whetstone
 		if boss and randf() < 0.4 and Data.whets() < Data.WHET_MAX:
 			Data.S["whet"] = Data.whets() + 1
@@ -12836,6 +12837,8 @@ func _vic_extras(r: Dictionary, parent: VBoxContainer) -> void:
 		add(_mat_row(mats, true))
 	_wear_line(r)
 	_keys_line(r)
+	if not (r.get("prize", {}) as Dictionary).is_empty():
+		add(rt("[color=#ffd86b]Stage prize:[/color] " + MapPrizes.text(r["prize"]), 15))
 	if int(r.get("event_gems", 0)) > 0:
 		add(rt("[color=%s]+%d ❖ gems[/color] (%s)" % [Meta.event().get("c", "#ffffff"), int(r["event_gems"]), Meta.event().get("n", "Event")], 15))
 	if String(r.get("gem", "")) != "":
