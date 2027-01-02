@@ -46,7 +46,7 @@ def RZ(a):
 class Shape:
     """Faces with a colour per corner. mat: "paint", "wood", "leaf"."""
     def __init__(s):
-        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []
+        s.v, s.f, s.c, s.uv, s.mat, s.sm = [], [], [], [], [], []; s.nm = {}      # nm: leaves that take the light of the whole head
         s.M = np.eye(4)
     def pts(s, p, M=None):
         p = np.asarray(p, float); A = s.M if M is None else s.M @ M
@@ -108,7 +108,7 @@ class Shape:
                 for sg in (-1, 1):
                     if a == 1 and sg < 0 and not bottom or u == 1 and su < 0 and not bottom: continue
                     q = [corner[(a, sg, su, -1)], corner[(a, sg, su, 1)], corner[(u, su, 1, sg)], corner[(u, su, -1, sg)]]
-                    if sg * su < 0: q = q[::-1]
+                    if sg * su > 0: q = q[::-1]
                     s.face([i0 + k for k in q], lite, mat, uv=[uvof(P[k], a) for k in q])
         for x in (-1, 1):
             for y in (-1, 1):
@@ -208,7 +208,17 @@ def rock(s, x, z, r, tall=.8, col=rgb("d8b690"), y=0., cuts=9):
         c = mixc(rgb("ab8865"), col, smooth(-.3, .55, n[1])); c = mixc(c, rgb("f2dab4"), smooth(.75, 1, n[1]) * .7)
         s.face([i0 + k for k in a], np.clip(c * tint, 0, 1))
 
+def round_light(s, i0, c, k=.75):
+    """Every leaf since face i0 takes the light of the head round c it belongs to: a mass, not a heap of splinters."""
+    c = np.array(c, float)
+    for i in range(i0, len(s.f)):
+        if s.mat[i] != "leaf": continue
+        p = np.array([s.v[q] for q in s.f[i]]); d = p - c; d[:, 1] += .25; d /= np.linalg.norm(d, axis=1)[:, None] + 1e-9; n = np.cross(p[1] - p[0], p[2] - p[0]); n /= np.linalg.norm(n) + 1e-9
+        if n @ d.mean(0) < 0: n = -n
+        d = d * k + n * (1 - k); s.nm[i] = d / np.linalg.norm(d, axis=1)[:, None]
+
 def olive(s, x, z, k=1.0, seed=0, fine=True):
+    f0 = len(s.f)
     g = np.random.default_rng(seed); A = T(x, 0, z) @ RY(g.random() * TAU)
     bark, bark2 = rgb("7f5c3e"), rgb("96734f")
     h = 2.5 * k
@@ -223,7 +233,7 @@ def olive(s, x, z, k=1.0, seed=0, fine=True):
         c = top + np.array([math.cos(a) * r, g.uniform(.1, .6) * k, math.sin(a) * r]); balls.append((c, g.uniform(.72, .95) * k))
         s.tube([[top * (.8, .72, .8), .13 * k, .13 * k], [mixc(top, c, .6), .07 * k, .07 * k]], 5, bark2, M=A)
     balls.append((top + (g.uniform(-.5, .5) * k, 1.45 * k, g.uniform(-.5, .5) * k), .8 * k))
-    dark, mid, lite = rgb("4d6a33"), rgb("85a351"), rgb("c6d07a")
+    dark, mid, lite = rgb("3f5f2a"), rgb("6f9a3c"), rgb("b4c95c")
     yc = h + .7 * k
     for bi, (c, r) in enumerate(balls):
         v, f = ICO[1 if fine else 0]
@@ -235,16 +245,17 @@ def olive(s, x, z, k=1.0, seed=0, fine=True):
                 t = smooth(-1.3 * k, 1.7 * k, w[1] - yc + .8 * (w[1] - c[1])); u = mixc(dark, mid, min(1, t * 1.7)); cc.append(mixc(u, lite, max(0, t - .55) * 1.5))
             s.face([i0 + t for t in a], np.clip(np.array(cc) * g.uniform(.95, 1.05), 0, 1), "leaf", True)
         # tufts of leaves that break the round edge
-        for _ in range(20 if fine else 7):
+        for _ in range(34 if fine else 9):
             d = g.normal(size=3); d[1] = d[1] * .8 + .25; d /= np.linalg.norm(d)
-            o = c + d * r * (1, .82, 1) * .96; u = np.cross(d, g.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(d, u); L = g.uniform(.2, .36) * k
+            o = c + d * r * (1, .82, 1) * .96; u = np.cross(d, g.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(d, u); L = g.uniform(.17, .32) * k
             i1 = s.pts([o - u * L * .6 - d * .06, o + d * L * .55 - w * L * .5, o + u * L * .9 + d * L * .6, o + d * L * .4 + w * L * .5], A)
             t = smooth(-1.1 * k, 1.9 * k, o[1] - yc + .8 * (o[1] - c[1])); cl = mixc(mid, lite, t) * g.uniform(.82, 1.14)
             s.face([i1, i1 + 1, i1 + 2, i1 + 3], np.clip(cl, 0, 1), "leaf", True)
+    round_light(s, f0, (s.M @ A @ [*(top * (1, .9, 1)), 1])[:3])
 
 def cypress(s, x, z, h=8.5, seed=0):
     g = np.random.default_rng(seed); s.tube([[(x, -.1, z), .24, .24], [(x, 1.2, z), .18, .18]], 6, rgb("7a5639"))
-    dark, mid, lite = rgb("345c35"), rgb("527f43"), rgb("8dab5c")
+    dark, mid, lite = rgb("2f5530"), rgb("47753a"), rgb("86a34e")
     n, m = 11, 9; P = []
     for j in range(m + 1):
         t = j / m; r = 1.05 * math.sin(math.pi * min(1, .12 + t * .9) ** .75) * (1 - t * .35) * h / 8.5 if j < m else .02
@@ -442,6 +453,21 @@ def roof(s, M, w, d, h, team, rows=7, gable=False):
             P = [(-w / 2 + over, 0, b * (d / 2 - over)), (w / 2 - over, 0, b * (d / 2 - over)), (0, h * .96, b * (d / 2 - over))]
             i0 = s.pts(P, M); s.face([i0, i0 + 1, i0 + 2][::b], STONE)
 
+def cone(s, M, r, h, team, rows=8, n=22):
+    """A round roof of clay tiles, one over the other."""
+    c, cd, cl = TEAM[team]
+    for i in range(16):      # boards under the tiles, seen from above and from below
+        a, b = TAU * i / 16, TAU * (i + 1) / 16; i0 = s.pts([(0, h - .08, 0), (math.cos(a) * r * .98, -.02, math.sin(a) * r * .98), (math.cos(b) * r * .98, -.02, math.sin(b) * r * .98)], M)
+        s.face([i0, i0 + 2, i0 + 1], cd * .55); s.face([i0, i0 + 1, i0 + 2], WOOD_D * .8, "wood", uv=[(.1, 1.2), (i * .4, 0), (i * .4 + .4, 0)])
+    for j in range(rows):
+        t0, t1 = j / rows, (j + 1) / rows + .03; m = max(8, int(n * min(1, t1 * 1.15)))
+        for i in range(m):
+            a, b = TAU * i / m + j * .5, TAU * (i + .96) / m + j * .5; e = (a + b) / 2; y0, y1 = h * (1 - t0), h * (1 - t1); q = []
+            for an, t, y, up in ((a, t0, y0, 0), (b, t0, y0, 0), (b, t1, y1, .05), (e, t1, y1, .16), (a, t1, y1, .05)): q.append((math.cos(an) * r * t, y + up, math.sin(an) * r * t))
+            i0 = s.pts(q, M); k2 = rng.random(); cc = np.clip(mixc(mixc(c, cd, k2 * .7), cl, max(0, k2 - .72) * 1.6), 0, 1)
+            s.face([i0, i0 + 1, i0 + 3, i0 + 4], np.array([cc * .84, cc * .84, cc * 1.12, cc]).clip(0, 1)); s.face([i0 + 1, i0 + 2, i0 + 3], np.array([cc * .84, cc * .9, cc * 1.12]).clip(0, 1))
+    s.tube([[(0, h - .1, 0), .16, .16], [(0, h + .25, 0), .1, .1]], 8, IRON, M=M)
+
 def bricks(s, M, w, h, n, y0=.4):
     """A few stones that show through the plaster, on the face that looks to local -x."""
     for _ in range(n):
@@ -462,7 +488,7 @@ def crown(s, a, b, y, team, band=True):
     s.box((L + .5, .42, 1.5), T(m[0], y + .1, m[1]) @ RY(yaw), STONE2, .07, cell=2.2)
     for i in range(n):
         p = a + (b - a) * (i + .5) / n; s.box((L / n * .58, .95, 1.1), T(p[0], y + .76, p[1]) @ RY(yaw), STONE, .08)
-        s.box((L / n * .58 + .14, .16, 1.24), T(p[0], y + 1.3, p[1]) @ RY(yaw), STONE2, .04)
+        s.box((L / n * .58 + .14, .16, 1.24), T(p[0], y + 1.3, p[1]) @ RY(yaw), STONE2, .04, bottom=True)
 
 FLAGS = []          # the cloth flies in the game (scripts/b3d/trojan_life.gd): where each pole ends
 
@@ -473,38 +499,48 @@ def flag(s, M, team, h=3.6):
 def castle(s, team):
     """Front at x = 88, looking to the field; yard inside up to 105; houses and towers behind."""
     base = T(team * 88, 0, 0) @ (np.eye(4) if team > 0 else RY(math.pi)); s.M = base
-    c, cd, cl = TEAM[team]; W, G, H = 18., 4.6, 7.2
+    c, cd, cl = TEAM[team]; W, G, H = 18., 4.6, 7.2; LIME, LIME2 = rgb("f4ecdc"), rgb("dccfb8")
+    def ledge(a, b, y, out=1.0):
+        """An oak beam on stone corbels under the battlements, from a to b (flat points)."""
+        a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); yaw = math.atan2(-(b - a)[1], (b - a)[0]); m = (a + b) / 2; A = T(m[0], y, m[1]) @ RY(yaw); n = max(2, int(L / 1.5))
+        s.box((L, .3, .34), A @ T(0, 0, out), WOOD, .05, "wood", cell=2, bottom=True)
+        for i in range(n): s.box((.3, .42, .42), A @ T((i + .5) * L / n - L / 2, -.34, out - .02), WOOD_D, .06, "wood", bottom=True)
     def band(M, w, y): s.box((.16, .34, w), M @ T(-.05, y, 0), c, .03, cell=2.5)
     for b in (-1, 1):
         half = (W - G) / 2; zc = b * (G + half)
-        s.box((1.9, H, half * 2), T(0, H / 2, zc), STONE, .08, cell=1.8); F = T(-.95, 0, zc + b * 1.8)
-        bricks(s, F, half * 2 - 6, H - 1, 9); band(T(-.95, 0, zc), half * 2, H - .35); crown(s, (0, b * (G + 4)), (0, b * (W - 1.5)), H, team)
-        s.box((2.5, .7, half * 2), T(0, .3, zc), STONE2, .1, cell=2)
+        s.box((1.9, H, half * 2), T(0, H / 2, zc), LIME, .08, "block", cell=1.8)
+        ledge((-.95, b * (G + 4)), (-.95, b * (W - 2.6)), H - .32, 0.); crown(s, (0, b * (G + 4)), (0, b * (W - 1.5)), H, team)
+        s.box((2.5, .8, half * 2), T(0, .3, zc), LIME2, .1, "block", cell=2)
         # sides
-        s.box((23, H, 1.9), T(11, H / 2, b * W), STONE, .08, cell=2.2); crown(s, (1.5, b * W), (21.5, b * W), H, team)
-        for side in (1, -1): bricks(s, T(11, 0, b * W + side * .95) @ RY(side * math.pi / 2 * 1), 20, H - 1, 10)
-        # gate towers
-        M = T(-.9, 0, b * (G + 2.0)); s.box((4.4, 10.4, 4.0), M @ T(0, 5.2, 0), STONE, .1, cell=1.6)
-        s.box((5.0, 1.0, 4.6), M @ T(0, .4, 0), STONE2, .14, cell=2); bricks(s, M @ T(-2.2, 0, 0), 4, 9.5, 7)
-        s.box((4.8, .4, 4.4), M @ T(0, 9.3, 0), c, .05, cell=2)
-        for p, q in (((-2, -1.8), (-2, 1.8)), ((2, -1.8), (2, 1.8)), ((-1.9, -1.8), (1.9, -1.8)), ((-1.9, 1.8), (1.9, 1.8))): crown(s, (p[0] - .9, p[1] + M[2, 3]), (q[0] - .9, q[1] + M[2, 3]), 10.4, team)
+        s.box((23, H, 1.9), T(11, H / 2, b * W), LIME, .08, "block", cell=2.2); crown(s, (1.5, b * W), (21.5, b * W), H, team)
+        # gate towers, round, with an oak gallery under a tiled cone (Yahya's picture of the gate, Jan 2 2027)
+        M = T(-.9, 0, b * (G + 2.3)); rings = [(-.1, 2.55), (1.0, 2.5), (1.3, 2.28), (3.2, 2.22), (5.2, 2.18), (7.2, 2.18), (8.6, 2.2)]
+        for (y0, r0), (y1, r1) in zip(rings[:-1], rings[1:]): s.tube([[(0, y0, 0), r0, r0], [(0, y1, 0), r1, r1]], 20, LIME if y0 > 1 else LIME2, "block", caps=False, M=M, jit=0)
+        s.drum(2.34, 2.34, .3, M @ T(0, 8.5, 0), 20, STONE2); s.drum(2.75, 2.75, .2, M @ T(0, 8.8, 0), 16, WOOD_D, mat="wood")
+        for i in range(8):
+            a = TAU * i / 8 + TAU / 16; q = np.array([math.cos(a), math.sin(a)]); q2 = np.array([math.cos(a + TAU / 8), math.sin(a + TAU / 8)]); P = lambda v, r, y: (M @ [v[0] * r, y, v[1] * r, 1])[:3]
+            s.beam(P(q, 2.1, 7.7), P(q, 2.72, 8.8), .2, .2, WOOD_D); s.beam(P(q, 2.55, 8.9), P(q, 2.55, 11.1), .22, .22, WOOD)                 # a strut below, a post above
+            s.beam(P(q, 2.55, 9.75), P(q2, 2.55, 9.75), .16, .14, WOOD); s.beam(P(q, 2.55, 11.0), P(q2, 2.55, 11.0), .24, .24, WOOD_D)
+            for t in (.14, .32, .5, .68, .86): v = q * (1 - t) + q2 * t; s.beam(P(v, 2.55, 8.9), P(v, 2.55, 9.75), .3, .07, WOOD * (.84 + .08 * (int(t * 50) % 3)))
+            s.box((.9, .9, .8), M @ RY(-a) @ T(1.75, 9.3, 0), STONE, .08)
+        cone(s, M @ T(0, 10.9, 0), 3.15, 3.0, team)
         # the long banner
-        B = M @ T(-2.36, 6.1, 0); s.box((.08, 4.2, 1.5), B, c, .02, cell=1.2); s.box((.09, 4.2, .1), B @ T(-.02, 0, .6), GOLD, .01); s.box((.09, 4.2, .1), B @ T(-.02, 0, -.6), GOLD, .01)
+        B = M @ T(-2.36, 5.6, 0); s.box((.08, 4.2, 1.5), B, c, .02, cell=1.2); s.box((.09, 4.2, .1), B @ T(-.02, 0, .6), GOLD, .01); s.box((.09, 4.2, .1), B @ T(-.02, 0, -.6), GOLD, .01)
         i0 = s.pts([(-.04, -2.1, -.75), (-.04, -2.1, .75), (-.04, -2.9, 0)], B); s.face([i0, i0 + 1, i0 + 2], c); i0 = s.pts([(-.04, -2.1, -.75), (-.04, -2.1, .75), (-.04, -2.9, 0)], B); s.face([i0 + 2, i0 + 1, i0], c)
         s.beam((B @ [-.05, 2.15, -1, 1])[:3], (B @ [-.05, 2.15, 1, 1])[:3], .14, col=WOOD_D)
         for i in range(8):
             a = TAU * i / 8; s.box((.06, .34, .1), B @ T(-.06, .55, 0) @ RX(a) @ T(0, .32, 0), GOLD, .01)
-        s.tube([[(-.02, 0, 0), .24, .24], [(-.12, 0, 0), .2, .2]], 10, GOLD, M=B @ T(0, .55, 0)); flag(s, M @ T(0, 10.4, 0), team)
+        s.tube([[(-.02, 0, 0), .24, .24], [(-.12, 0, 0), .2, .2]], 10, GOLD, M=B @ T(0, .55, 0)); flag(s, M @ T(0, 13.7, 0), team, 2.2)
         # corner towers, square, steep tiled roofs
         for x, hh in ((.6, 11.), (22, 13.)):
-            M = T(x, 0, b * W); s.box((5.2, hh, 5.2), M @ T(0, hh / 2, 0), STONE, .1, cell=1.9); s.box((5.8, 1.0, 5.8), M @ T(0, .4, 0), STONE2, .14, cell=2.2); s.box((5.5, .36, 5.5), M @ T(0, hh - 2.9, 0), c, .05, cell=2.4); s.box((5.8, .4, 5.8), M @ T(0, hh, 0), STONE2, .08, cell=2.4)
+            M = T(x, 0, b * W); s.box((5.2, hh, 5.2), M @ T(0, hh / 2, 0), LIME, .1, "block", cell=1.9); s.box((5.8, 1.0, 5.8), M @ T(0, .4, 0), LIME2, .14, "block", cell=2.2); s.box((5.5, .3, 5.5), M @ T(0, hh - 2.9, 0), WOOD, .05, "wood", cell=2.4); s.box((5.8, .4, 5.8), M @ T(0, hh, 0), STONE2, .08, cell=2.4)
             for k in range(4):
-                Q = M @ RY(k * math.pi / 2); bricks(s, Q @ T(-2.6, 0, 0), 5, hh - 3, 5)
+                Q = M @ RY(k * math.pi / 2)
                 window(s, Q @ T(-2.62, hh - 1.5, 0))
             roof(s, M @ T(0, hh + .15, 0), 5.2, 5.2, 4.6, team); flag(s, M @ T(0, hh + 4.5, 0), team, 3.2)
-    s.box((1.9, H, W * 2), T(22, H / 2, 0), STONE, .08, cell=2.2)
+    s.box((1.9, H, W * 2), T(22, H / 2, 0), LIME, .08, "block", cell=2.2)
     # over the gate: an arch of cut stones
-    s.box((2.6, 2.2, G * 2), T(0, 8.5, 0), STONE, .08, cell=1.6); band(T(-1.3, 0, 0), G * 2, 9.2); crown(s, (-.3, -G + .4), (-.3, G - .4), 9.5, team)
+    s.box((2.6, 2.2, G * 2 + .8), T(0, 8.5, 0), LIME, .08, "block", cell=1.6); ledge((-1.3, -G), (-1.3, G), 9.25, 0.); crown(s, (-.3, -G + .4), (-.3, G - .4), 9.5, team)
     n = 15
     for i in range(n):
         a = math.pi * (i + .5) / n; yy, zz = 3.6 + math.sin(a) * 4.25, math.cos(a) * (G + .1)
@@ -513,18 +549,17 @@ def castle(s, team):
         a0 = math.pi * i / 12; a1 = math.pi * (i + 1) / 12; P = []
         for x in (-1.0, 1.0):
             for a in (a0, a1): P += [(x, 3.6 + math.sin(a) * 4.0, math.cos(a) * G), (x, 7.6, math.cos(a) * G)]
-        i0 = s.pts(P); s.face([i0, i0 + 1, i0 + 3, i0 + 2], STONE); s.face([i0 + 4, i0 + 6, i0 + 7, i0 + 5], STONE); s.face([i0, i0 + 2, i0 + 6, i0 + 4], STONE2 * .8)
+        i0 = s.pts(P); s.face([i0, i0 + 1, i0 + 3, i0 + 2], LIME, "block"); s.face([i0 + 4, i0 + 6, i0 + 7, i0 + 5], LIME, "block"); s.face([i0, i0 + 2, i0 + 6, i0 + 4], STONE2 * .8)
     # the yard: big flags of stone
     for i in range(10):
         for j in range(15):
             s.box((2.06, .1, 2.2), T(1.9 + i * 2.1, -.035 + rng.uniform(-.006, .01), -15.6 + j * 2.24), mixc(STONE2, rgb("d0b68f"), rng.random()), 0, jit=.025)
     # houses and the keep along the back, outside the players' yard
     def house(x, z, w, d, h, rh, yaw=0., win=1):
-        M = T(x, 0, z) @ RY(yaw); s.box((w, h, d), M @ T(0, h / 2, 0), mixc(STONE, rgb("f0dcb4"), .5), .08, cell=1.9); roof(s, M @ T(0, h, 0), w, d, rh, team, 6, True)
-        bricks(s, M @ T(-w / 2, 0, 0), d, h, 6)
+        M = T(x, 0, z) @ RY(yaw); s.box((w, h, d), M @ T(0, h / 2, 0), LIME, .08, "block", cell=1.9); roof(s, M @ T(0, h, 0), w, d, rh, team, 6, True)
         for i in range(win): window(s, M @ T(-w / 2 - .02, h * .68, (i - (win - 1) / 2) * d / win), .7, 1.3)
     house(19.2, -11.5, 4.6, 7.5, 5.6, 2.8, 0, 2); house(19.2, 11.5, 4.6, 7.5, 6.4, 2.8, 0, 2); house(30, -9, 9, 11, 9, 4, 0, 3); house(30, 10, 8, 10, 10.5, 4, 0, 3)
-    M = T(20, 0, 0); s.box((7, 15, 9), M @ T(0, 7.5, 0), STONE, .1, cell=2.1); bricks(s, M @ T(-3.5, 0, 0), 9, 14, 12); s.box((7.4, .5, 9.4), M @ T(0, 12, 0), c, .05, cell=2.4); s.box((7.8, .5, 9.8), M @ T(0, 15, 0), STONE2, .08, cell=2.4)
+    M = T(20, 0, 0); s.box((7, 15, 9), M @ T(0, 7.5, 0), LIME, .1, "block", cell=2.1); s.box((7.4, .4, 9.4), M @ T(0, 12, 0), WOOD, .05, "wood", cell=2.4); s.box((7.8, .5, 9.8), M @ T(0, 15, 0), STONE2, .08, cell=2.4)
     for z in (-2.6, 0, 2.6): window(s, M @ T(-3.52, 9.6, z), .8, 1.6)
     window(s, M @ T(-3.52, 13.6, -1.5)); window(s, M @ T(-3.52, 13.6, 1.5)); roof(s, M @ T(0, 15.2, 0), 7, 9, 6.0, team, 9); flag(s, M @ T(0, 21, 0), team, 4.4)
     s.box((.3, 3.6, 2.2), M @ T(-3.5, 1.8, 0), WOOD_D, .05, "wood")
@@ -591,16 +626,16 @@ def land(s):
     xs = np.unique(np.concatenate([np.arange(-240, 241, 7.5), np.arange(6, 67, 1.5), -np.arange(6, 67, 1.5)])); zs = np.unique(np.concatenate([np.arange(-76, 9, 4.), np.arange(8, 64, 1.5), np.arange(64, 170, 6.)]))
     X, Z = np.meshgrid(xs, zs); Y = hills(X, Z); d = bed(X, Z); inn = np.hypot(X, Z) > 12.5
     dip = smooth(3.0, 1.5, d) * inn; Y = Y * (1 - smooth(9, 3, d)) - .62 * dip
-    nx = len(xs); i0 = s.pts(np.stack([X, Y, Z], -1).reshape(-1, 3)); g1, g2, rk = rgb("d6a94c"), rgb("c0923e"), rgb("b98558")
+    nx = len(xs); i0 = s.pts(np.stack([X, Y, Z], -1).reshape(-1, 3)); g1, g2, rk = rgb("c9ad52"), rgb("c0923e"), rgb("b98558")
     U = (X - GX0) / (GX1 - GX0); V = (Z - GZ0) / (GZ1 - GZ0)
     C = np.ones((*X.shape, 3))
     gy, gx = np.gradient(Y, zs, xs); st = smooth(.45, .9, np.hypot(gx, gy)) * (d > 6)
-    C = C * (1 - st[..., None] * (1 - rgb("c98f66"))); C *= (1 - .25 * smooth(.0, 1., dip))[..., None]
+    C = C * (1 - st[..., None] * (1 - rgb("d0a277"))); C *= (1 - .25 * smooth(.0, 1., dip))[..., None]
     for j in range(len(zs) - 1):
         for i in range(nx - 1):
             q = [(j, i), (j + 1, i), (j + 1, i + 1), (j, i + 1)]
             inside = xs[i] >= GX0 - .1 and xs[i + 1] <= GX1 + .1 and zs[j] >= GZ0 - .1 and zs[j + 1] <= GZ1 + .1
-            tint = [C[t] if inside else C[t] * mixc(rgb("c9a04a"), rgb("a8873f"), noise3(np.array([X[t] * .05 + 9, 3, Z[t] * .05 + 9]))) for t in q]
+            tint = [C[t] if inside else C[t] * mixc(rgb("c2ab50"), rgb("8f9343"), noise3(np.array([X[t] * .05 + 9, 3, Z[t] * .05 + 9]))) for t in q]
             s.face([i0 + a * nx + b for a, b in q], np.array(tint), "ground" if inside else "far", True, [(U[t], V[t]) for t in q])
 
 def headlands(s):
@@ -728,10 +763,13 @@ def sheep_head(s):
     for b in (-1, 1): blob(s, (b * .17, .17, .19), (.1, .035, .05), dark * 1.15, .05, 1, 8); blob(s, (b * .085, .18, .38), (.022, .026, .02), rgb("fff3d8"), 0, 1, 2)
 
 def brazier(s):
-    for i in range(3):
-        a = TAU * i / 3; s.beam((.42 * math.cos(a), 0, .42 * math.sin(a)), (.16 * math.cos(a), 1.25, .16 * math.sin(a)), .09, .09, IRON)
-    s.tube([[(0, 1.1, 0), .12, .12], [(0, 1.22, 0), .34, .34], [(0, 1.5, 0), .46, .46], [(0, 1.56, 0), .5, .5], [(0, 1.56, 0), .4, .4], [(0, 1.42, 0), .34, .34]], 12, mixc(IRON, GOLD, .45))
-    for i in range(7): blob(s, (.2 * math.cos(i * 2.4) * (i > 0), 1.5, .2 * math.sin(i * 2.4) * (i > 0)), (.13, .11, .13), rgb("e8702a") * (.55 + .12 * (i % 4)), .2, 1, 20 + i)
+    s.box((.78, .16, .78), T(0, .08, 0), STONE2, .03); s.box((.66, .12, .66), T(0, .22, 0), STONE, .03); s.box((.5, .5, .5), T(0, .52, 0), STONE2, .05); s.box((.7, .12, .7), T(0, .82, 0), STONE, .03)
+    for a in range(10):
+        q = TAU * a / 10; c, d = math.cos(q), math.sin(q); s.tube([[(c * .16, .92, d * .16), .025, .025], [(c * .38, 1.12, d * .38), .028, .028], [(c * .46, 1.4, d * .46), .028, .028], [(c * .52, 1.66, d * .52), .012, .012]], 5, IRON)
+    for y, r in ((1.12, .385), (1.42, .47)):
+        for i in range(12): a, b = TAU * i / 12, TAU * (i + 1) / 12; s.beam((math.cos(a) * r, y, math.sin(a) * r), (math.cos(b) * r, y, math.sin(b) * r), .05, .03, IRON)
+    s.tube([[(0, .86, 0), .2, .2], [(0, .98, 0), .22, .22], [(0, 1.2, 0), .36, .36], [(0, 1.3, 0), .3, .3]], 10, IRON * .6)
+    for i in range(7): blob(s, (.2 * math.cos(i * 2.4) * (i > 0), 1.36, .2 * math.sin(i * 2.4) * (i > 0)), (.13, .11, .13), rgb("e8702a") * (.55 + .12 * (i % 4)), .2, 1, 20 + i)
 
 def bollard(s):
     """Rises out of the road where the horse is held."""
@@ -854,7 +892,15 @@ def to_object(s, name, pick=None):
     col = np.array([c for i in idx for c in s.c[i]]).clip(0, 1); lin = np.where(col <= .04045, col / 12.92, ((col + .055) / 1.055) ** 2.4)
     at = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate([lin, np.ones((len(lin), 1))], 1).ravel())
     uv = me.uv_layers.new(name="UVMap"); uv.data.foreach_set("uv", np.array([(u, 1 - v) for i in idx for u, v in s.uv[i]], float).ravel())
-    me.update(); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
+    me.update()
+    if any(i in s.nm for i in idx):
+        N = np.zeros((len(me.loops), 3), np.float32); me.corner_normals.foreach_get("vector", N.ravel()) if False else None; N = np.array([q.vector for q in me.corner_normals], np.float32); k = 0
+        for i in idx:
+            n = len(s.f[i])
+            if i in s.nm: N[k:k + n] = s.nm[i][:, (0, 2, 1)] * (1, -1, 1)
+            k += n
+        me.normals_split_custom_set(N.tolist())
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
 
 def material(n):
     m = bpy.data.materials.new(n); m.use_nodes = True; nt = m.node_tree; a = nt.nodes.new("ShaderNodeVertexColor"); a.layer_name = "Color"
@@ -885,6 +931,7 @@ if __name__ == "__main__":
                 if h[0] is not None: out[i] += 1 - h[3] / 6.
         return out / len(dirs)
     ao = np.array(split(row, gh), np.float32)
+    np.save("/tmp/trojan_ao.npy", ao)          # so the ground alone can be painted again (trojan_ground.py)
     sys.path.insert(0, HERE); import trojan_ground; trojan_ground.paint(OUT, ao, ROADS, TRAILS, RIVER, (GX0, GX1, GZ0, GZ1))
     land(s)
     cells = {}

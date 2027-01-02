@@ -8,7 +8,7 @@ def step(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
 
-def paint(out, ao, roads, trails, river, area, width=3072):
+def paint(out, ao, roads, trails, river, area, width=1536):
     x0, x1, z0, z1 = area
     px = width / (x1 - x0); w, h = width, int((z1 - z0) * px)
     X, Z = np.meshgrid((np.arange(w, dtype=np.float32) + .5) / px + x0, (np.arange(h, dtype=np.float32) + .5) / px + z0)
@@ -62,7 +62,17 @@ def paint(out, ao, roads, trails, river, area, width=3072):
     b = step(-47, -55, Z + (n1 - .5) * 9); beach = mix(np.zeros_like(img) + np.array([240, 214, 160], np.float32), (222, 190, 134), step(.5, .8, n2)); beach = mix(beach, (176, 142, 98), step(-60, -63, Z)); img = img * (1 - b[..., None]) + beach * b[..., None]
     a = np.asarray(Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0)).resize((w, h), Image.BICUBIC)); a = (a.astype(np.float32) / 255)[..., None]
     img = img * (1 - a * np.array([.72, .80, .82], np.float32) * 1.15)
-    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out + "/ground.jpg", quality=86)
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out + "/ground.jpg", quality=84)
+    # where the game lays which of Yahya's materials: red how dry the grass is, green bare earth, blue the
+    # painted picture itself (river bed, beach), alpha how much light falls there
+    dry = np.clip(.47 + (n1 - .5) * 1.5 + (n0 - .5) * .9 + (n2 - .5) * .35 - a[..., 0] * .5, 0, 1); dry = np.maximum(dry, step(7.5, 5.0, rd) * .8)
+    earth = np.maximum(np.maximum(step(5.5, 4.3, rd), step(1.6, .6, foot) * .95), step(14.9, 13.0, R)); earth = np.maximum(earth, step(3.6, 2.7, riv) * out_)
+    own = np.maximum(step(3.0, 2.2, riv) * out_, b)
+    rut = np.zeros_like(rd)
+    for r, q in ((1.22, .34), (1.62, .16), (.8, .1)): rut += np.exp(-((road + (n1 - .5) * .5 - r) / .15) ** 2) * q * on - np.exp(-((road + (n1 - .5) * .5 - r - .26) / .1) ** 2) * q * .45 * on
+    light = np.clip(.86 * (1 - np.clip(a[..., 0], 0, 1) * .85) * (1 - rut) * (1 + (n1 - .5) * .22), .2, 1)
+    m = np.stack([dry, earth, own, light], -1); m = (np.clip(m, 0, 1) * 255).astype(np.uint8)
+    Image.fromarray(m, "RGBA").save(out + "/ground_mask.png", optimize=True)
     grains(out)
 
 def grains(out, n=256):
@@ -70,12 +80,6 @@ def grains(out, n=256):
     def soft(rows, cols, seed):
         a = np.random.default_rng(seed).random((rows, cols)).astype(np.float32); return np.asarray(Image.fromarray(np.tile(a, (3, 3))).resize((n * 3, n * 3), Image.BICUBIC))[n:2 * n, n:2 * n]
     st = .5 + (soft(7, 7, 1) - .5) * .5 + (soft(22, 14, 2) - .5) * .45 + (soft(70, 44, 3) - .5) * .35
-    Image.fromarray((np.clip(.80 + .24 * st, 0, 1) * 255).astype(np.uint8)).save(out + "/stone.jpg", quality=90)
     yy, xx = np.mgrid[0:n, 0:n]; bend = (soft(5, 4, 5) - .5) * 26
     wd = .5 + .22 * np.sin((xx + bend) / n * 2 * np.pi * 11) + .16 * np.sin((xx + bend * 1.7) / n * 2 * np.pi * 27) + (soft(6, 90, 6) - .5) * .5
     Image.fromarray((np.clip(.70 + .36 * wd, 0, 1) * 255).astype(np.uint8)).save(out + "/wood.jpg", quality=90)
-    # planks for the horse: the same lines cut in boards, with seams and pegs
-    f = (xx % 64); c = xx // 64; off = np.array([0, 90, 40, 150])[c]; e = np.minimum(f, 63 - f); y2 = (yy + off) % n
-    pl = np.clip(.70 + .36 * wd, 0, 1) * np.array([.96, 1.04, .9, 1.0])[c]; pl = np.where(e < 2, .46, np.where(e < 4, pl * 1.12, pl)); pl = np.where(y2 < 3, .5, pl)
-    for py in (14, n - 14): pl = np.where((f - 32) ** 2 + (y2 - py) ** 2 < 14, .5, pl)
-    Image.fromarray((np.clip(pl, 0, 1) * 255).astype(np.uint8)).save(out + "/plank.jpg", quality=90)

@@ -838,6 +838,7 @@ func _parts() -> void:
 		for x: Node3D in l:
 			x.visible = true
 	await hide.call("fighters", t.units.map(func(u): return u["f"].holder))
+	await hide.call("grass", t.world.find_children("*", "MultiMeshInstance3D", true, false).filter(func(x): return not t.life.is_ancestor_of(x)))
 	await hide.call("life", [t.life])
 	await hide.call("dusk", [t.dusk])
 	await hide.call("hold", [t.hold])
@@ -1925,6 +1926,28 @@ func _demo_kinds() -> void:
 				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
 			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
 			await wait(0.6)
+		"views":      # the gate, the trees, the grass and the ruins, each from close by
+			for i in men.size():
+				put(men[i], Vector2(76 + i * 1.6, -3 + i * 1.5))
+			for v: Array in [[Vector3(66, 3.2, -6), Vector3(90, 5.6, 1.5)], [Vector3(-52, 11, 26), Vector3(-92, 4, 0)], [Vector3(79, 2.4, 10.5), Vector3(87.5, 5.5, 6)], [Vector3(-14, 1.9, -25), Vector3(-22, 1.6, -38)], [Vector3(22, 2.1, 24), Vector3(34, 1.5, 42)], [Vector3(-8, 2.2, 24), Vector3(-30, 1.6, 20)]]:
+				t.film = v
+				await wait(0.5)
+			t.clock = 60.0
+			t.live = true
+			await wait(0.2)
+			t.dusk.k = 0.93
+			t.live = false
+			t.film = [Vector3(-26, 9.5, -27), Vector3(6, 2.0, 2)]
+			await wait(1.5)
+		"tour":       # a slow flight over the field and up to the gate
+			for i in 5:
+				put(men[i], Vector2(-9 + i * 3.1, -11 - (i % 2) * 2.0))
+			for leg: Array in [[Vector3(-26, 9.5, -27), Vector3(6, 2, 2), Vector3(-16, 6.5, -24), Vector3(14, 2.5, 4), 4.0], [Vector3(50, 2.6, -8), Vector3(90, 6, 0), Vector3(68, 3.2, -5), Vector3(90, 6, 1), 4.0], [Vector3(20, 2.4, 22), Vector3(34, 1.6, 42), Vector3(25, 2.0, 25), Vector3(40, 1.6, 42), 3.0]]:
+				var at := 0.0
+				while at < 1.0:
+					t.film = [(leg[0] as Vector3).lerp(leg[2], at), (leg[1] as Vector3).lerp(leg[3], at)]
+					await get_tree().process_frame
+					at += get_process_delta_time() / float(leg[4])
 		"bush":       # he runs into a bush, the foe loses him, he comes out with a blow
 			me["bot"] = false
 			t.auto = false

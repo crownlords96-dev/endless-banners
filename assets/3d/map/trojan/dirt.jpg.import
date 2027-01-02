@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d2ejwy2it5rys"
-path="res://.godot/imported/plank.jpg-99613dfbac4ac6bb350d7d5a69769ea3.ctex"
+uid="uid://c5fitussw8x0h"
+path="res://.godot/imported/dirt.jpg-81efb0c5ee86dc657ccae6bfed736f85.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/3d/map/trojan/plank.jpg"
-dest_files=["res://.godot/imported/plank.jpg-99613dfbac4ac6bb350d7d5a69769ea3.ctex"]
+source_file="res://assets/3d/map/trojan/dirt.jpg"
+dest_files=["res://.godot/imported/dirt.jpg-81efb0c5ee86dc657ccae6bfed736f85.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

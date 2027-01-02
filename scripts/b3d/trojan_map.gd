@@ -26,7 +26,7 @@ const WALLS := [
 	[Vector3(88, 3.5, 11.4), Vector3(1.5, 6.8, 13.0)],
 	[Vector3(99, 3.5, 18), Vector3(22, 6.8, 1.5)],
 	[Vector3(110, 3.5, 0), Vector3(1.5, 6.8, 35)],
-	[Vector3(87.1, 5.1, 6.6), Vector3(3.9, 10.0, 3.5)],
+	[Vector3(87.1, 4.3, 6.9), Vector3(3.0, 8.4, 3.0)],
 	[Vector3(88.6, 5.4, 18), Vector3(4.7, 10.6, 4.7)],
 	[Vector3(110, 6.4, 18), Vector3(4.7, 12.6, 4.7)],
 	[Vector3(88, 8.5, 0), Vector3(2.2, 1.9, 9.0)],
@@ -308,8 +308,10 @@ static func build(world: Node3D) -> Dictionary:
 	for p: Vector2 in RACKS:
 		racks.append(_rack(world, p))
 	_hide_behind(world)
-	_scatter(world, rng, 2600, false)
-	_scatter(world, rng, 800, true)
+	_scatter(world, rng, 1700, "green")
+	_scatter(world, rng, 5200, "straw")
+	_scatter(world, rng, 1500, "poppy")
+	_scatter(world, rng, 620, "daisy")
 	return {"gates": gates, "runes": runes, "racks": racks}
 
 ## What is solid enough to hide the rest: the walls of both castles, the gate left open
@@ -367,14 +369,14 @@ static func _sky(world: Node3D) -> void:
 	env.background_color = Color("#f0b070")
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#d8c2b0")
-	env.ambient_light_energy = 0.78
+	env.ambient_light_color = Color("#b9b4bd")
+	env.ambient_light_energy = 0.66
 	env.fog_enabled = true
-	env.fog_light_color = Color("#f0c89a")
-	env.fog_density = 0.0024
+	env.fog_light_color = Color("#eeb678")
+	env.fog_density = 0.0019
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.94
+	env.adjustment_saturation = 1.0
 	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -382,13 +384,19 @@ static func _sky(world: Node3D) -> void:
 	world.set_meta("env", env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-27, 152, 0)      # low over the sea
-	sun.light_color = Color("#ffe2b4")
-	sun.light_energy = 1.2
+	sun.light_color = Color("#ffcf92")
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 46.0
 	world.add_child(sun)
 	world.set_meta("sun", sun)
+	# the sky's own gold on what turns from the sun: without it the western gate stands in the dark
+	var glow := DirectionalLight3D.new()
+	glow.rotation_degrees = Vector3(-22, -62, 0)
+	glow.light_color = Color("#ffc890")
+	glow.light_energy = 0.34
+	world.add_child(glow)
 	var dome := MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radius = 330.0
@@ -400,33 +408,27 @@ static func _sky(world: Node3D) -> void:
 	var sh := Shader.new()
 	sh.code = "shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
-uniform sampler2D puff : repeat_enable, filter_linear_mipmap;
+uniform sampler2D puff : source_color, repeat_enable, filter_linear_mipmap;
 uniform float late = 0.0;    // 1: the last two minutes, the sun on the sea's edge
 varying vec3 d;
 void vertex() { d = normalize(VERTEX); }
 void fragment() {
 	vec3 n = normalize(d);
-	vec3 c = mix(vec3(1.0, 0.88, 0.62), vec3(0.99, 0.79, 0.58), smoothstep(0.0, 0.14, n.y));
-	c = mix(c, vec3(0.88, 0.73, 0.66), smoothstep(0.10, 0.38, n.y));
-	c = mix(c, vec3(0.58, 0.65, 0.78), smoothstep(0.32, 0.85, n.y));
 	float s = distance(n, normalize(vec3(0.16, mix(0.085, 0.030, late), -1.0)));
-	vec3 dusk = mix(vec3(1.0, 0.66, 0.36), vec3(0.86, 0.50, 0.50), smoothstep(0.0, 0.15, n.y));
-	dusk = mix(dusk, vec3(0.42, 0.37, 0.62), smoothstep(0.10, 0.36, n.y));
-	dusk = mix(dusk, vec3(0.24, 0.26, 0.50), smoothstep(0.32, 0.8, n.y));
-	c = mix(c, dusk, late);
-	c += vec3(0.5, mix(0.36, 0.22, late), 0.10) * exp(-s * 4.0) * 0.5;
-	c = mix(c, mix(vec3(1.0, 0.98, 0.84), vec3(1.0, 0.72, 0.42), late), smoothstep(0.062, 0.054, s));
-	// heaps of cloud with a lit brow and a mauve belly
-	vec2 q = vec2(atan(n.x, n.z) * 0.9549, n.y * 1.9);
-	float a = texture(puff, q + vec2(TIME * 0.0006, 0.0)).r;
-	float up = texture(puff, q + vec2(TIME * 0.0006, 0.045)).r;
-	float k = smoothstep(0.55, 0.72, a) * smoothstep(0.02, 0.10, n.y) * smoothstep(0.62, 0.34, n.y);
-	c = mix(c, mix(vec3(0.90, 0.70, 0.62), vec3(1.0, 0.91, 0.76), smoothstep(-0.05, 0.09, a - up)) * mix(vec3(1.0), vec3(0.86, 0.56, 0.66), late), k * 0.7);
-	ALBEDO = pow(c, vec3(1.9));
+	// the evening of Yahya's two pictures (tools/trojan_art.py), half the round, laid twice; east and west
+	// carry the field's own clouds
+	float q = fract((2.46 - atan(n.x, n.z)) / 3.14159265);
+	float up = clamp(degrees(asin(clamp(n.y, -1.0, 1.0))) / 36.0, 0.0, 0.995);
+	vec3 art = textureLod(puff, vec2(q, 1.0 - up), 0.0).rgb;
+	art = mix(art, vec3(0.10, 0.13, 0.24), smoothstep(0.55, 0.95, n.y));
+	art *= mix(vec3(1.0), vec3(0.62, 0.43, 0.64), late);
+	vec3 c = art + vec3(0.42, mix(0.25, 0.12, late), 0.06) * exp(-s * 5.0) * 0.4;
+	c = mix(c, mix(vec3(1.0, 0.97, 0.82), vec3(1.0, 0.72, 0.42), late), smoothstep(0.062, 0.050, s));
+	ALBEDO = c;
 }"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
-	sm.set_shader_parameter("puff", _noise(0.012, 5))
+	sm.set_shader_parameter("puff", load(DIR + "sky.jpg"))
 	dome.material_override = sm
 	world.set_meta("dome", sm)
 	world.add_child(dome)
@@ -435,9 +437,12 @@ static var _painted := {}
 
 ## The surfaces of the Blender pieces, by the name they carry: colour is painted on their corners,
 ## a brush grain goes over it. `still` pieces take the grain from their place in the world.
-static func paint(what: String, still: bool) -> StandardMaterial3D:
+static func paint(what: String, still: bool) -> Material:
 	var k := what + str(still)
 	if _painted.has(k):
+		return _painted[k]
+	if what in ["ground", "far"]:
+		_painted[k] = _soil(what == "far")
 		return _painted[k]
 	var m := StandardMaterial3D.new()
 	m.roughness = 1.0
@@ -446,33 +451,94 @@ static func paint(what: String, still: bool) -> StandardMaterial3D:
 		"wood":
 			m.albedo_texture = load(DIR + "wood.jpg")
 			m.albedo_color = Color(1.12, 1.12, 1.12)
-		"plank", "paint", "far":
-			m.albedo_texture = load(DIR + ("plank.jpg" if what == "plank" else "stone.jpg"))
-			m.albedo_color = Color(1.1, 1.1, 1.1)
+		"plank", "block":        # his oak boards and his limestone wall, laid on from three sides
+			m.albedo_texture = load(DIR + ("board.jpg" if what == "plank" else "block.jpg"))
+			m.albedo_color = Color(1.40, 1.80, 2.3) if what == "plank" else Color(1.12, 1.12, 1.12)
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = still
-			m.uv1_scale = Vector3.ONE * (0.42 if what == "plank" else (0.1 if what == "far" else 0.45))
+			m.uv1_scale = Vector3.ONE * (0.42 if what == "plank" else 0.27)
+			m.uv1_triplanar_sharpness = 8.0
+		"paint":
+			m.albedo_texture = load(DIR + "stone.jpg")
+			m.albedo_color = Color(1.12, 1.12, 1.12)
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = still
+			m.uv1_scale = Vector3.ONE * 0.45
 		"leaf":
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.albedo_color = Color(1.15, 1.15, 1.15)
+			m.albedo_color = Color(1.35, 1.35, 1.35)
+			m.albedo_texture = load(DIR + "leaves.jpg")
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = still
+			m.uv1_scale = Vector3.ONE * 0.62
 			if still:                # a crown between the lens and the hero is thinned out
 				m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 				m.distance_fade_min_distance = 2.2
 				m.distance_fade_max_distance = 4.6
-		"ground":
-			m.albedo_texture = load(DIR + "ground.jpg")
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			m.albedo_color = Color(0.84, 0.82, 0.82)
-			m.texture_repeat = false
-			# close to the feet the picture alone would look soft: a fine grain over it
-			m.detail_enabled = true
-			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-			m.detail_albedo = load(DIR + "stone.jpg")
-			m.uv2_triplanar = true
-			m.uv2_world_triplanar = true
-			m.uv2_scale = Vector3.ONE * 0.55
 	_painted[k] = m
+	return m
+
+## The ground, laid with the materials of Yahya's sheet: meadow, straw and bare earth, each where
+## ground_mask.png says (tools/trojan_ground.py), the edges between them broken up by their own light and
+## dark. Every grass is laid twice, turned and larger the second time, so no tile is seen from a tower.
+## The plaza's stones are reckoned here and stay sharp under the feet. `far`: the hills round the field.
+static func _soil(far: bool) -> ShaderMaterial:
+	var s := Shader.new()
+	s.code = "shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D straw : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D own : source_color, repeat_disable, filter_linear_mipmap;
+uniform sampler2D mask : repeat_disable, filter_linear_mipmap;
+varying vec3 w;
+void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float wave(vec2 p) { return 0.5 + 0.25 * sin(p.x * 0.31 + 2.0 * sin(p.y * 0.17)) + 0.25 * sin(p.y * 0.27 + 2.0 * sin(p.x * 0.13 + 1.0)); }
+float bright(vec3 c) { return dot(c, vec3(0.4, 0.5, 0.1)); }
+void fragment() {
+	vec2 p = w.xz;
+	vec2 q = mat2(vec2(0.78, 0.62), vec2(-0.62, 0.78)) * p;
+	float v = wave(p * 1.7);
+	FARCODE
+	ROUGHNESS = 1.0;
+}".replace("FARCODE", "vec3 a = mix(texture(grass, q / 9.0).rgb, texture(grass, p / 21.0).rgb, 0.5);
+	vec3 b = mix(texture(straw, q / 11.0).rgb, texture(straw, p / 27.0).rgb, 0.5);
+	float k = smoothstep(0.15, 0.75, wave(p * 0.35) * 0.55 + wave(q * 0.9) * 0.3 + 0.12);
+	ALBEDO = mix(a * vec3(1.15, 1.15, 1.0), b, k) * mix(vec3(1.0), COLOR.rgb * 1.7, 0.5) * vec3(0.53, 0.62, 0.74);" if far else "vec4 m = texture(mask, UV);
+	vec3 a = mix(texture(grass, p / 3.4).rgb, texture(grass, q / 5.9).rgb, smoothstep(0.3, 0.7, v));
+	vec3 b = mix(texture(straw, q / 3.7).rgb, texture(straw, p / 6.3).rgb, smoothstep(0.3, 0.7, 1.0 - v));
+	vec3 d = texture(dirt, q / 4.3).rgb;
+	float la = bright(a);
+	float k = smoothstep(0.36, 0.64, m.r + (bright(b) - 0.30) * 0.9 - (la - 0.2) * 0.9);
+	vec3 c = mix(a * vec3(1.26, 1.22, 0.95), b * vec3(1.20, 1.14, 1.0), k);
+	float e = smoothstep(0.47, 0.64, m.g + (0.22 - la) * (1.0 - m.g) * 1.5);
+	c = mix(c * mix(1.0, 0.88, smoothstep(0.1, 0.45, m.g)), d * vec3(1.44, 1.46, 1.32), e);
+	c = mix(c, texture(own, UV).rgb, m.b);
+	c *= m.a * vec3(0.68, 0.70, 0.80);
+	float r = length(p);
+	if (r < 13.3) {
+		float ring = floor(r / 1.62);
+		float n = max(5.0, floor(ring * 5.2 + 5.5));
+		float f = (atan(p.y, p.x) / 6.2831853 + 0.5) * n + sin(ring * 12.9) * 0.5;
+		float id = mod(floor(f), n);
+		float t = fract(sin(ring * 91.7 + id * 37.3) * 437.585);
+		float x = fract(f);
+		float y = r / 1.62 - ring;
+		float side = min(min(y, 1.0 - y) * 1.62, min(x, 1.0 - x) * 6.2831853 * max(r, 0.4) / n) + (la - 0.2) * 0.10;
+		float aa = length(fwidth(p));
+		vec3 st = mix(vec3(0.56, 0.47, 0.34), vec3(0.36, 0.31, 0.24), t) * (0.55 + 2.0 * bright(texture(dirt, q / 2.1 + vec2(t, t * 3.0)).rgb));
+		st *= 1.0 + 0.16 * smoothstep(0.20, 0.10, side);
+		st = mix(mix(vec3(0.12, 0.09, 0.05), a * 0.75, smoothstep(0.45, 0.7, v + t * 0.2)), st, smoothstep(0.045 - aa, 0.085 + aa, side));
+		c = mix(st * vec3(0.84, 0.82, 0.92) * mix(0.9, 1.0, m.a) * (1.0 - 0.35 * smoothstep(12.5, 12.96, r)), c, smoothstep(12.95, 13.1, r + (la - 0.2) * 0.3));
+	}
+	ALBEDO = c * COLOR.rgb;")
+	var m := ShaderMaterial.new()
+	m.shader = s
+	for t in ["grass", "straw", "dirt"]:
+		m.set_shader_parameter(t, load(DIR + t + ".jpg"))
+	if not far:
+		m.set_shader_parameter("own", load(DIR + "ground.jpg"))
+		m.set_shader_parameter("mask", load(DIR + "ground_mask.png"))
 	return m
 
 ## One piece from tools/trojan_blender.py, dressed.
@@ -574,10 +640,40 @@ static func _rivers(world: Node3D) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(mi)
 
-static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: bool) -> void:
+static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, kind: String) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if poppy:
+	var poppy := kind == "poppy"
+	if kind == "daisy":
+		# a low cushion of leaves with small white and yellow heads
+		for i in 9:
+			var a := TAU * i / 9.0 + 0.3 * (i % 2)
+			var o := Vector3(cos(a), 0, sin(a))
+			var w := Vector3(-sin(a), 0, cos(a)) * 0.07
+			var g := Color(0.20, 0.31, 0.07) if i % 2 else Color(0.30, 0.42, 0.11)
+			st.set_normal(Vector3.UP)
+			st.set_color(g * 0.5)
+			st.add_vertex(o * 0.04)
+			st.set_color(g)
+			st.add_vertex(o * 0.2 + w + Vector3(0, 0.13, 0))
+			st.add_vertex(o * 0.34 + Vector3(0, 0.07 + 0.06 * (i % 3), 0))
+			st.set_color(g * 0.5)
+			st.add_vertex(o * 0.04)
+			st.set_color(g)
+			st.add_vertex(o * 0.34 + Vector3(0, 0.07 + 0.06 * (i % 3), 0))
+			st.add_vertex(o * 0.2 - w + Vector3(0, 0.13, 0))
+		for i in 7:
+			var a := i * 2.4
+			var c := Vector3(cos(a) * 0.05 * (i + 1) * 0.8, 0.22 + 0.05 * (i % 3), sin(a) * 0.05 * (i + 1) * 0.8)
+			var col := Color(0.86, 0.83, 0.70) if i % 3 else Color(0.90, 0.58, 0.10)
+			for k in 4:
+				var b := TAU * k / 4.0 + i
+				st.set_color(Color(0.75, 0.42, 0.05))
+				st.add_vertex(c)
+				st.set_color(col)
+				st.add_vertex(c + Vector3(cos(b - 0.6) * 0.05, 0.015, sin(b - 0.6) * 0.05))
+				st.add_vertex(c + Vector3(cos(b + 0.6) * 0.05, 0.015, sin(b + 0.6) * 0.05))
+	elif poppy:
 		# a stalk, four cupped petals, a dark heart
 		for f in 3:
 			var turn := Vector3(cos(f * 2.1), 0, sin(f * 2.1))
@@ -597,16 +693,27 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 				st.add_vertex(l)
 				st.add_vertex(r)
 	else:
-		for i in 7:
-			var a := TAU * i / 7.0
-			var o := Vector3(cos(a), 0, sin(a)) * 0.12
-			var s := Vector3(-sin(a), 0, cos(a)) * 0.035
-			st.set_normal(Vector3.UP)
-			st.add_vertex(o - s)
-			st.add_vertex(o + s)
-			st.add_vertex(o * 3.0 + Vector3(0, 0.55 + 0.12 * (i % 3), 0))
+		# blades that arch over: a broad foot in the shade, a lit tip
+		var green := kind == "green"
+		var blades := 10 if green else 7
+		for i in blades:
+			var a := TAU * i / blades + 0.5 * (i % 3)
+			var o := Vector3(cos(a), 0, sin(a))
+			var w := Vector3(-sin(a), 0, cos(a)) * (0.032 if green else 0.026)
+			var tall := (0.42 + 0.16 * (i * 7 % 4)) if green else (0.26 + 0.09 * (i * 5 % 3))
+			var out := (0.16 + 0.09 * (i % 3)) if green else 0.22
+			var p0 := o * (0.05 if green else 0.14)
+			var p1 := p0 + o * out * 0.4 + Vector3(0, tall * 0.62, 0)
+			var p2 := p0 + o * out * 1.15 + Vector3(0, tall, 0)
+			st.set_normal((Vector3.UP * 2.0 + o * 0.4).normalized())
+			for v: Array in [[p0 - w, 0.38], [p0 + w, 0.38], [p1 + w * 0.8, 0.85], [p0 - w, 0.38], [p1 + w * 0.8, 0.85], [p1 - w * 0.8, 0.85], [p1 - w * 0.8, 0.85], [p1 + w * 0.8, 0.85], [p2, 1.25]]:
+				st.set_color(Color(v[1], v[1], v[1]))
+				st.add_vertex(v[0])
 	var at: Array[Transform3D] = []
 	var tries := 0
+	var soil := (load(DIR + "ground_mask.png") as Texture2D).get_image()
+	if soil.is_compressed():
+		soil.decompress()
 	while at.size() < n and tries < n * 12:
 		tries += 1
 		var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-50, 60))
@@ -616,7 +723,12 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 			continue
 		if blocks.any(func(b: Array) -> bool: return p.distance_to(b[0]) < float(b[1]) + 0.3) or RUNES.any(func(c: Vector2) -> bool: return p.distance_to(c) < 3.6):
 			continue
-		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.55:
+		# nothing grows on trodden earth (the ground picture covers x -150..150, z -64..88)
+		if soil.get_pixel(int((p.x + 150.0) / 300.0 * soil.get_width()), int((p.y + 64.0) / 152.0 * soil.get_height())).g > 0.4:
+			continue
+		if poppy and sin(p.x * 0.21) * sin(p.y * 0.27 + 1.0) < 0.42 or kind == "daisy" and sin(p.x * 0.33 + 2.0) * sin(p.y * 0.29) < 0.45:
+			continue
+		if kind == "straw" and sin(p.x * 0.17) + sin(p.y * 0.23 + 2.0) + rng.randf() < -0.1:
 			continue
 		at.append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.8, 1.5)), Vector3(p.x, 0, p.y)))
 	var mesh := st.commit()
@@ -625,16 +737,20 @@ static func _scatter(world: Node3D, rng: RandomNumberGenerator, n: int, poppy: b
 	sh.code = "shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform vec4 tint : source_color = vec4(1.0);
+uniform float sway = 1.0;
+varying vec3 hue;
 void vertex() {
 	vec2 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz;
 	float gust = sin(TIME * 1.1 - at.x * 0.16 - at.y * 0.07) * 0.6 + sin(TIME * 2.9 + at.x * 0.9 + at.y * 1.3) * 0.3;
-	vec3 w = vec3(0.20, 0.0, 0.07) * (0.5 + gust) * VERTEX.y * VERTEX.y * 2.2;
+	hue = mix(vec3(0.80, 0.90, 0.8), vec3(1.20, 1.05, 1.0), fract(at.x * 3.7 + at.y * 5.3));
+	vec3 w = sway * vec3(0.20, 0.0, 0.07) * (0.5 + gust) * VERTEX.y * VERTEX.y * 2.2;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * w;
 }
-void fragment() { ALBEDO = tint.rgb * COLOR.rgb; ROUGHNESS = 1.0; }"
+void fragment() { ALBEDO = tint.rgb * COLOR.rgb * hue; ROUGHNESS = 1.0; NORMAL = normalize((VIEW_MATRIX * vec4(hue.r - 1.0, 1.0, 0.25, 0.0)).xyz); }"
 	var m := ShaderMaterial.new()
 	m.shader = sh
-	m.set_shader_parameter("tint", Color.WHITE if poppy else Color("#d9bd68"))
+	m.set_shader_parameter("tint", {"green": Color("#9aa443"), "straw": Color("#d9b35c")}.get(kind, Color.WHITE))
+	m.set_shader_parameter("sway", 0.35 if kind == "daisy" else 1.0)
 	# cut in squares: one behind the camera, or too far to be told from the ground, is not drawn
 	var cells := {}
 	for x in at:
@@ -654,7 +770,7 @@ void fragment() { ALBEDO = tint.rgb * COLOR.rgb; ROUGHNESS = 1.0; }"
 		mi.position = mid
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = GRASS_FAR
+		mi.visibility_range_end = GRASS_FAR if kind == "green" else 52.0      # the small things are lost in the ground sooner
 		mi.visibility_range_end_margin = 4.0
 		world.add_child(mi)
 
