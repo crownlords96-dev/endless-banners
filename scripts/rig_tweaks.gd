@@ -16156,6 +16156,16 @@ const T := {
 			"t": "Last Flame of the Nile"
 		}
 	},
+	"foe_kusunoki": {
+		"_game": {
+			"civ": "japan",
+			"cls": "shooters",
+			"n": "Kusunoki Masashige",
+			"role": "hero",
+			"story": "With a small band and soldiers made of straw he held Chihaya castle against a huge army, and stayed loyal to his emperor to the last day.",
+			"t": "Ghost of Chihaya Castle"
+		}
+	},
 	"foe_eulji_mundeok": {
 		"_game": {
 			"civ": "korea",

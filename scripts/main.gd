@@ -3057,12 +3057,59 @@ func _mask_reveal() -> void:
 	var s := BattlePass.season()
 	var rv_id := String(s["hero"])
 	var r := BattlePass.real(rv_id)
-	var rv = load("res://scripts/mask_reveal.gd" if BattlePass.secret(rv_id) == "mask" else "res://scripts/oath_reveal.gd").new()
+	var rv = load("res://scripts/%s_reveal.gd" % {"mask": "mask", "hair": "oath", "map": "map"}[BattlePass.secret(rv_id)]).new()
 	rv.hero = String(s["hero"]).trim_prefix("foe_")
 	rv.title = String(r["n"]).to_upper()
 	rv.under = String(r["t"])
 	rv.clue = "\u201c%s\u201d" % String(s["clues"][7])
+	if s.has("hero2"):
+		rv.hero2 = String(s["hero2"]).trim_prefix("foe_")
+		rv.title2 = String(s["real2"]["n"]).to_upper()
+		rv.under2 = String(s["real2"]["t"])
 	pass_pg.add_child(rv)
+
+## Season four's Duel of Blades: this land's Bladecaster waits in the arena. A win counts for
+## the mission (and the throwers of all eight lands in the last week); nothing is lost by losing.
+func _pass_duel(civ: String, of_eight: bool) -> void:
+	if b3d != null and is_instance_valid(b3d):
+		return
+	close_win()
+	Sfx.play("war_drums")
+	var at := 0
+	var land := ""
+	for i in BattlePass.BLADES.size():
+		if BattlePass.BLADES[i][0] == civ:
+			at = i
+			land = String(BattlePass.BLADES[i][1]).trim_prefix("the ")
+	b3d = load("res://scripts/b3d/battle3d.gd").new()
+	b3d.char_id = _b3d_pair()[0]
+	b3d.foe_id = "bc_" + civ
+	b3d.linked = true
+	b3d.foe_hp_k = 1.25 if of_eight else 1.0 + at * 0.04      # every week a little stronger
+	b3d.foe_pow = 1.15 if of_eight else 1.0 + at * 0.025
+	b3d.foe_label = ("%s Bladecaster" % land).to_upper()
+	b3d.potions = int(Data.S["potions"])
+	b3d.moves = _b3d_moves()
+	b3d.hero_pas = Passives.battle()
+	b3d.potion_used.connect(func():
+		Meta.track("potion")
+		Data.S["potions"] = maxi(0, int(Data.S["potions"]) - 1))
+	b3d.finished.connect(func(won: bool):
+		if won:
+			BattlePass.duel_won(civ, of_eight)
+		Data.save_game()
+		if b3d != null and is_instance_valid(b3d):
+			b3d.close())
+	b3d.closed.connect(func():
+		b3d = null
+		set_view("lobby")
+		v_pass()
+		if is_instance_valid(pass_pg):
+			pass_pg.tab = "missions"
+			pass_pg.list = "week"
+			pass_pg.refresh())
+	add_child(b3d)
+	Sfx.music("duel")
 
 func _pass_off() -> void:
 	if is_instance_valid(pass_pg):
@@ -3101,6 +3148,10 @@ func _pass_pick(id: String) -> void:
 		Sfx.play("plate_click")
 	elif id == "reveal":
 		_mask_reveal()
+		return
+	elif id.begins_with("duel:"):
+		var du := id.split(":")
+		_pass_duel(du[1], du[2] == "1")
 		return
 	elif id.begins_with("info:"):
 		var f := id.split(":")
@@ -3160,7 +3211,7 @@ func _pass_test(shots: bool) -> void:
 	for b in bad:
 		print("PASS-TEST BAD: ", b)
 	print("PASS-TEST %s" % ("ok" if bad.is_empty() else "FAILED"))
-	if shots and ("season2" in OS.get_cmdline_user_args() or "season3" in OS.get_cmdline_user_args()):
+	if shots and ["season2", "season3", "season4"].any(func(a): return a in OS.get_cmdline_user_args()):
 		await _pass_shots2()
 	elif shots:
 		BattlePass.test_day = 16
@@ -3225,10 +3276,10 @@ func _pass_shots2() -> void:
 		await get_tree().create_timer(1.0).timeout
 		await _shot("looks_open", true)
 		return
-	var no := 3 if "season3" in OS.get_cmdline_user_args() else 2
+	var no := 4 if "season4" in OS.get_cmdline_user_args() else (3 if "season3" in OS.get_cmdline_user_args() else 2)
 	BattlePass.test_season = no - 1
 	var hid := String(BattlePass.SEASONS[no - 1]["hero"])
-	for d in [16, 57]:
+	for d in ([57] if "last" in OS.get_cmdline_user_args() else [16, 57]):
 		BattlePass.test_day = d
 		Data.S.erase("pass")
 		Data.S["cm"].erase(hid)
@@ -3239,10 +3290,11 @@ func _pass_shots2() -> void:
 		v_pass()
 		if d == 57:
 			var rv = pass_pg.get_child(-1)
-			for at in ([0.9, 3.2, 3.65, 4.0, 4.5, 8.0] if no == 2 else [0.9, 2.45, 2.8, 3.2, 4.3, 5.2, 6.0, 8.5]):
+			for at in {2: [0.9, 3.2, 3.65, 4.0, 4.5, 8.0], 3: [0.9, 2.45, 2.8, 3.2, 4.3, 5.2, 6.0, 8.5],
+					4: [0.9, 1.8, 2.4, 2.6, 2.95, 3.3, 3.75, 3.95, 4.1, 4.6, 5.2, 8.5]}[no]:
 				while rv.t < at:
 					await get_tree().process_frame
-				await _shot("%s_%d" % ["mask" if no == 2 else "oath", int(at * 100)], true)
+				await _shot("%s_%d" % [{2: "mask", 3: "oath", 4: "map"}[no], int(at * 100)], true)
 			rv.queue_free()
 		await get_tree().create_timer(1.0).timeout
 		await _shot("s%d_%d_prizes" % [no, d], true)
@@ -3253,6 +3305,17 @@ func _pass_shots2() -> void:
 		pass_pg.press("buy")
 		await get_tree().create_timer(3.0).timeout
 		await _shot("s%d_%d_bought" % [no, d], true)
+		if no == 4 and d == 57:      # the second commander's card, then the week's duel from its button
+			pass_pg._scroll.scroll_horizontal = 30 * pass_pg.STEP
+			await get_tree().create_timer(0.5).timeout
+			await _shot("s4_57_second", true)
+			pass_pg.press("tab:missions")
+			pass_pg.press("duel:egypt:1")
+			await get_tree().create_timer(9.0).timeout
+			await _shot("s4_57_duel", true)
+			b3d.finished.emit(true)
+			await get_tree().create_timer(1.5).timeout
+			await _shot("s4_57_duel_won", true)
 		pass_pg.press("back")
 		await get_tree().create_timer(0.4).timeout
 		v_commanders()
@@ -10752,6 +10815,8 @@ func _b3d_finished(won: bool, n: int) -> void:
 			Meta.track("swift")
 		if b3d.hero.hp >= b3d.hero.max_hp * 0.5:
 			Meta.track("proud")
+		if String(b3d.foe_id).begins_with("bc_"):      # a Bladecaster met on the map counts too
+			BattlePass.duel_won(String(b3d.foe_id).trim_prefix("bc_"), false)
 	result["b3d"] = true
 	result["foe_name"] = fname
 	panel = "result"

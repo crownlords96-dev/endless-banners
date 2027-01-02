@@ -141,6 +141,53 @@ const V := {
 			}
 		}
 	},
+	"foe_kusunoki": {
+		"chance": 40,
+		"cd": 10,
+		"db": 0,
+		"lines": {
+			"entry": {
+				"f": "",
+				"t": "You counted a thousand men. Most of them are straw."
+			},
+			"entry_2": {
+				"f": "",
+				"t": "A small castle. A very long siege."
+			},
+			"entry_3": {
+				"f": "",
+				"t": "Seven lives, one loyalty."
+			},
+			"piercing_arrow": {
+				"f": "",
+				"t": "One breath, one arrow!"
+			},
+			"fan_volley": {
+				"f": "",
+				"t": "From every wall!"
+			},
+			"fire_rain": {
+				"f": "",
+				"t": "Fire on the slope!"
+			},
+			"frost_snare": {
+				"f": "",
+				"t": "Winter in the pass!"
+			},
+			"storm_arrow": {
+				"f": "",
+				"t": "Thunder over Chihaya!"
+			},
+			"eagle_shot": {
+				"f": "",
+				"t": "The crow sees all!"
+			},
+			"ult": {
+				"f": "",
+				"t": "Straw army, rise!"
+			}
+		}
+	},
 	"foe_eulji_mundeok": {
 		"chance": 40,
 		"cd": 10,

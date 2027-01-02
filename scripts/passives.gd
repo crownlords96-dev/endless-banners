@@ -52,6 +52,7 @@ const PAS := {
 	"foe_thutmose_iii": [["Road of Aruna", "first_hit"], ["Siege Wall of Megiddo", "thorns"], ["Seventeen Campaigns", "drain"]],
 	"foe_eulji_mundeok": [["No Way Back", "execute"], ["Mountain Fortress", "dr"], ["Poem to the General", "drain"]],
 	"foe_cleopatra": [["Cobra's Kiss", "crit"], ["Daughter of Isis", "regen"], ["Nine Tongues", "drain"]],
+	"foe_kusunoki": [["Falling Logs", "first_hit"], ["Straw Double", "dodge"], ["Flowing Flower", "en_hit"]],
 	"foe_cao_cao": [["Strike the Camp", "first_hit"], ["Old Warhorse", "regen"], ["Plums Beyond the Hill", "potion"]],
 	"foe_bali_bey": [["Border Raider", "execute"], ["Wolf Skin", "dodge"], ["Faster than News", "en_hit"]],
 	"foe_digenes": [["Lion Hunter", "vs_guard"], ["Border Tower", "first_taken"], ["Two Bloods", "leech"]],
